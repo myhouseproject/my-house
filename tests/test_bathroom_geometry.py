@@ -153,7 +153,7 @@ class BathroomGeometryTests(unittest.TestCase):
                 self.assertTrue(polygon.buffer(.01).covers(footprint), part['name'])
                 self.assertLess(footprint.intersection(walls).area, .01, part['name'])
             self.assertLess(footprint.intersection(doorway).area, .01, part['name'])
-        self.assertEqual(room['floor_reference_polygon_mm'], [[25110,2169.2],[27737.4,2169.2],[27737.4,6419.2],[25110,6419.2]])
+        self.assertEqual(room['floor_reference_polygon_mm'], [[25057.4,2169.2],[27737.4,2169.2],[27737.4,6419.2],[25057.4,6419.2]])
 
     def local_vertices_mm(self, part):
         frame = self.cfg['frame']
@@ -329,7 +329,7 @@ class BathroomGeometryTests(unittest.TestCase):
         self.assertFalse(any(includes_part(p, exterior=False, variant='shell') for p in self.parts))
 
     def test_ceiling_fittings_reach_current_ceiling_and_glass_is_transparent(self):
-        ceiling = load_house_3d_params()['ceiling_level_mm']
+        ceiling = self.cfg['room_reference']['ceiling_level_mm']
         pendants, shower = self.cfg['fixtures']['pendants'], self.cfg['fixtures']['shower']
         self.assertEqual(pendants['canopy_z_mm']+pendants['canopy_height_mm'], ceiling)
         self.assertEqual(shower['stem_top_z_mm'], ceiling)

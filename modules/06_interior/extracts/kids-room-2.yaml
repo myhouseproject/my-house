@@ -22,6 +22,10 @@ room_reference:
   bounds_mm:
     - [0, 0]
     - [2875, 3750]
+  east_wall_step_mm:
+    y_mm: 1609.2
+    north_part_max_x_mm: 2822.4
+    status: derived_from_bathroom_r07_survey_pending_measurement
   ceiling_underside_mm: 2850
   ceiling_status: assumed_existing_model_height_preserved
   door_openings:
@@ -104,18 +108,33 @@ material_properties:
     roughness: 0.55
     metallic: 0
 surfaces:
+  # R05 po pomiarze R07: P12 przesunięta o 52,6 mm na zachód od Y=1609,2 (lico P21 bez zmian, wymaga pomiaru).
   - id: FIN_KIDS2_FLOOR
     role: floor
     bounds_mm:
       - [0, 0, -12]
-      - [2875, 3750, 0]
+      - [2875, 1609.2, 0]
+    uv_axes: [0, 1]
+    material: kids2_floor
+  - id: FIN_KIDS2_FLOOR_NORTH
+    role: floor
+    bounds_mm:
+      - [0, 1609.2, -12]
+      - [2822.4, 3750, 0]
     uv_axes: [0, 1]
     material: kids2_floor
   - id: FIN_KIDS2_CEILING
     role: ceiling
     bounds_mm:
       - [0, 0, 2850]
-      - [2875, 3750, 2870]
+      - [2875, 1609.2, 2870]
+    uv_axes: [0, 1]
+    material: kids2_ceiling
+  - id: FIN_KIDS2_CEILING_NORTH
+    role: ceiling
+    bounds_mm:
+      - [0, 1609.2, 2850]
+      - [2822.4, 3750, 2870]
     uv_axes: [0, 1]
     material: kids2_ceiling
   - id: FIN_KIDS2_SOUTH_WALL
@@ -131,7 +150,7 @@ surfaces:
     role: wall
     bounds_mm:
       - [0, 3738, 0]
-      - [2875, 3750, 2850]
+      - [2822.4, 3750, 2850]
     uv_axes: [0, 2]
     material: kids2_wall
     openings_uv_mm:
@@ -140,7 +159,21 @@ surfaces:
     role: wall
     bounds_mm:
       - [2863, 12, 0]
-      - [2875, 3738, 2850]
+      - [2875, 1597.2, 2850]
+    uv_axes: [1, 2]
+    material: kids2_accent_light
+  - id: FIN_KIDS2_EAST_WALL_STEP
+    role: wall
+    bounds_mm:
+      - [2822.4, 1597.2, 0]
+      - [2875, 1609.2, 2850]
+    uv_axes: [0, 2]
+    material: kids2_accent_light
+  - id: FIN_KIDS2_EAST_WALL_NORTH
+    role: wall
+    bounds_mm:
+      - [2810.4, 1597.2, 0]
+      - [2822.4, 3738, 2850]
     uv_axes: [1, 2]
     material: kids2_accent_light
   - id: FIN_KIDS2_WEST_WALL
@@ -154,46 +187,46 @@ elements:
   - id: SEL_KIDS2_BED_FRAME
     material: kids2_oak
     boxes_mm:
-      - - [2765, 1600, 180]
-        - [2815, 3700, 370]
-      - - [1815, 1600, 180]
-        - [1865, 3700, 370]
-      - - [1865, 1600, 180]
-        - [2765, 1650, 370]
-      - - [1865, 3650, 180]
-        - [2765, 3700, 370]
-      - - [1865, 1650, 290]
-        - [2765, 3650, 315]
-      - - [2705, 1640, 0]
-        - [2775, 1710, 200]
-      - - [1855, 1640, 0]
-        - [1925, 1710, 200]
-      - - [2705, 3580, 0]
-        - [2775, 3650, 200]
-      - - [1855, 3580, 0]
-        - [1925, 3650, 200]
+      - - [2712.4, 1600, 180]
+        - [2762.4, 3700, 370]
+      - - [1762.4, 1600, 180]
+        - [1812.4, 3700, 370]
+      - - [1812.4, 1600, 180]
+        - [2712.4, 1650, 370]
+      - - [1812.4, 3650, 180]
+        - [2712.4, 3700, 370]
+      - - [1812.4, 1650, 290]
+        - [2712.4, 3650, 315]
+      - - [2652.4, 1640, 0]
+        - [2722.4, 1710, 200]
+      - - [1802.4, 1640, 0]
+        - [1872.4, 1710, 200]
+      - - [2652.4, 3580, 0]
+        - [2722.4, 3650, 200]
+      - - [1802.4, 3580, 0]
+        - [1872.4, 3650, 200]
   - id: SEL_KIDS2_BED_HEADBOARD
     material: kids2_accent
     soft_volumes:
-      - center_mm: [2315, 3660, 705]
+      - center_mm: [2262.4, 3660, 705]
         size_mm: [980, 78, 630]
         shape_exponents: [0.22, 0.2]
   - id: SEL_KIDS2_MATTRESS
     material: kids2_fabric
     soft_volumes:
-      - center_mm: [2315, 2650, 420]
+      - center_mm: [2262.4, 2650, 420]
         size_mm: [900, 2000, 210]
         shape_exponents: [0.26, 0.18]
   - id: SEL_KIDS2_DUVET
     material: kids2_fabric
     textiles:
       - x_profile_mm:
-          - [1820, 300]
-          - [1860, 420]
-          - [1905, 555]
-          - [2725, 555]
-          - [2770, 420]
-          - [2805, 300]
+          - [1767.4, 300]
+          - [1807.4, 420]
+          - [1852.4, 555]
+          - [2672.4, 555]
+          - [2717.4, 420]
+          - [2752.4, 300]
         y_profile_mm:
           - [1610, 295]
           - [1650, 400]
@@ -214,8 +247,8 @@ elements:
     material: kids2_linen
     textiles:
       - bounds_xy_mm:
-          - [1870, 2990]
-          - [2760, 3180]
+          - [1817.4, 2990]
+          - [2707.4, 3180]
         support:
           element_id: SEL_KIDS2_DUVET
           textile_index: 0
@@ -230,14 +263,14 @@ elements:
   - id: SEL_KIDS2_PILLOW
     material: kids2_fabric
     soft_volumes:
-      - center_mm: [2315, 3410, 620]
+      - center_mm: [2262.4, 3410, 620]
         size_mm: [720, 180, 395]
         shape_exponents: [0.48, 0.4]
         rotation_degrees: [-15, 0, 0]
   - id: SEL_KIDS2_CUSHION
     material: kids2_accent
     soft_volumes:
-      - center_mm: [2205, 3245, 645]
+      - center_mm: [2152.4, 3245, 645]
         size_mm: [390, 160, 345]
         shape_exponents: [0.48, 0.4]
         rotation_degrees: [-12, 0, -6]
@@ -245,8 +278,8 @@ elements:
     material: kids2_linen
     textiles:
       - bounds_xy_mm:
-          - [1845, 2030]
-          - [2790, 2530]
+          - [1792.4, 2030]
+          - [2737.4, 2530]
         support:
           element_id: SEL_KIDS2_DUVET
           textile_index: 0
@@ -578,20 +611,20 @@ elements:
   - id: SEL_KIDS2_READING_LIGHT
     material: kids2_metal
     cylinders:
-      - start_mm: [2863, 3360, 1160]
-        end_mm: [2835, 3360, 1160]
+      - start_mm: [2810.4, 3360, 1160]
+        end_mm: [2782.4, 3360, 1160]
         radius_mm: 52
-      - start_mm: [2835, 3360, 1160]
-        end_mm: [2735, 3320, 1100]
+      - start_mm: [2782.4, 3360, 1160]
+        end_mm: [2682.4, 3320, 1100]
         radius_mm: 10
-      - start_mm: [2735, 3320, 1070]
-        end_mm: [2735, 3320, 1110]
+      - start_mm: [2682.4, 3320, 1070]
+        end_mm: [2682.4, 3320, 1110]
         radius_mm: 47
   - id: SEL_KIDS2_READING_DIFFUSER
     material: kids2_light
     cylinders:
-      - start_mm: [2735, 3320, 1066]
-        end_mm: [2735, 3320, 1070]
+      - start_mm: [2682.4, 3320, 1066]
+        end_mm: [2682.4, 3320, 1070]
         radius_mm: 40
   - id: SEL_KIDS2_CEILING_LIGHT_BODY
     material: kids2_cabinet

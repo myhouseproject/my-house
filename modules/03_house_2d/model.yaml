@@ -789,3 +789,85 @@ opening_policies:
     provenance:
       type: project
       source_id: architecture-primary
+as_built:
+  note: >
+    Pomiary z budowy nadpisują wybrane pola ekstrakcji PDF przy ładowaniu modelu. Ekstrakcja w
+    extracts/source-data.yaml pozostaje dowodem projektu; wartość projektowa trafia do project_values.
+  records:
+    - id: ASB-R07-2026-11
+      type: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: >
+        Łazienka R07 zmierzona na gotowym tynku: S1 (ściana wejściowa) 75 + drzwi 100 + 90 = 265 cm,
+        S2/S4 422 cm, wnęki okien 85 × 25 cm. Przy tynku 15 mm rdzeń ma 2680 × 4250 mm. Ścianka P12 ma
+        rdzeń 150 mm (potwierdzone przez inwestora), więc przesunięto ją o 52,6 mm w stronę R05/R06.
+        DR12 przesunięto o 37,6 mm tak, aby od narożnika N1 do otworu było 750 mm gotowej ściany.
+    - id: ASB-R07-2026-11-derived
+      type: derived
+      source_id: bathroom-r07-survey-2026-11
+      note: >
+        R05 i R06 zmniejszone o przesunięcie P12; ich ściany nie były mierzone. Styk P12 z DR06/P27
+        oraz uskok 52,6 mm na wschodniej ścianie R05 przy P21 wymagają pomiaru.
+  overrides:
+    wall_cut_profiles:
+      P12:
+        polygon_mm:
+          - [24907.4, 6419.2]
+          - [25057.4, 6419.2]
+          - [25057.4, 4460]
+          - [25057.4, 2169.2]
+          - [24907.4, 2169.2]
+          - [24907.4, 4310]
+          - [23835, 4310]
+          - [23835, 4460]
+          - [24907.4, 4460]
+        area_m2: 0.79836
+      P27:
+        polygon_mm:
+          - [24960, 6719.2]
+          - [24960, 6419.2]
+          - [25972.4, 6419.2]
+          - [25972.4, 6719.2]
+        area_m2: 0.30372
+      P13:
+        polygon_mm:
+          - [26972.4, 6419.2]
+          - [27437.2, 6419.2]
+          - [27737.4, 6419.2]
+          - [27737.4, 3069.2]
+          - [28037.4, 3069.2]
+          - [28037.4, 6719.2]
+          - [27737.4, 6719.2]
+          - [27737.1, 7139.6]
+          - [27437.2, 7139.6]
+          - [27437.2, 6719.2]
+          - [26972.4, 6719.2]
+        area_m2: 1.45064
+    rooms:
+      R05:
+        floor_reference_polygon_mm:
+          - [22085, 560]
+          - [24960, 560]
+          - [24960, 2169.2]
+          - [24907.4, 2169.2]
+          - [24907.4, 4310]
+          - [22085, 4310]
+      R06:
+        floor_reference_polygon_mm:
+          - [19060, 4460]
+          - [24907.4, 4460]
+          - [24907.4, 6419.2]
+          - [20360, 6419.2]
+          - [20360, 5620]
+          - [19060, 5620]
+      R07:
+        floor_reference_polygon_mm:
+          - [25057.4, 2169.2]
+          - [27737.4, 2169.2]
+          - [27737.4, 6419.2]
+          - [25057.4, 6419.2]
+        reference_bbox_width_mm: 2680
+        reference_area_m2: 11.39
+    doors:
+      DR12:
+        core_opening_bbox_mm: [25972.4, 6419.2, 26972.4, 6719.2]

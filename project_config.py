@@ -173,8 +173,27 @@ def load_terrain_model() -> dict[str, Any]:
     return load_module_model("terrain")
 
 
+def apply_as_built_overrides(model: dict[str, Any]) -> dict[str, Any]:
+    """Replace PDF-extracted fields with measured values; keep the project value beside each one."""
+    overrides = model.get("as_built", {}).get("overrides", {})
+    source = model["source_data"]
+    for collection, elements in overrides.items():
+        by_id = {item["id"]: item for item in source[collection]}
+        for element_id, fields in elements.items():
+            if element_id not in by_id:
+                raise ValueError(f"as_built override targets unknown {collection}.{element_id}")
+            item = by_id[element_id]
+            for field, value in fields.items():
+                if field not in item:
+                    raise ValueError(f"as_built override adds unknown field {collection}.{element_id}.{field}")
+                item.setdefault("project_values", {})[field] = item[field]
+                item[field] = value
+            item["as_built_status"] = "measured"
+    return model
+
+
 def load_house_2d_model() -> dict[str, Any]:
-    return load_module_model("house_2d")
+    return apply_as_built_overrides(load_module_model("house_2d"))
 
 
 def load_house_3d_model() -> dict[str, Any]:
