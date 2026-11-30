@@ -229,6 +229,7 @@ export function migrate(v1: V1Doc): { doc: Doc; report: MigrationReport } {
     project: { id: v1.project.id, name: v1.project.name, units: 'mm' },
     levels: v1.levels, walls, frozen_walls: frozen, openings, rooms,
     issues: v1.issues.map(i => Object.fromEntries(Object.entries(i).filter(([, x]) => x != null)) as Doc['issues'][number]),
+    items: [], specs: [],
   };
   return { doc, report };
 }

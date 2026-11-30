@@ -73,7 +73,7 @@ class Store {
   request(command: Command) {
     if (!this.s.doc) return;
     const p = targetParam(this.s.doc, command);
-    if (p && (p.status === 'measured' || p.status === 'ordered') && !command.claim.intent) {
+    if (p && 'claim' in command && (p.status === 'measured' || p.status === 'ordered') && !command.claim.intent) {
       this.set({ pending: { command, reason: p.status === 'measured' ? 'Ta wartość jest zmierzona na budowie.' : 'Ta wartość dotyczy zamówionego elementu.' } });
       return;
     }
@@ -86,7 +86,7 @@ class Store {
     const status = choice === 'correction' ? 'measured' : 'assumed';
     const note = choice === 'correction' ? 'Pomiar poprawiony przez właściciela' : choice === 'change' ? 'Planowana zmiana względem stanu zmierzonego' : 'Pomiar odblokowany jako założenie – do sprawdzenia';
     this.set({ pending: null });
-    this.execute({ ...pending.command, claim: { ...pending.command.claim, status, intent: choice, note } } as Command);
+    if ('claim' in pending.command) this.execute({ ...pending.command, claim: { ...pending.command.claim, status, intent: choice, note } } as Command);
   }
   execute(command: Command) {
     if (!this.s.doc) return;
