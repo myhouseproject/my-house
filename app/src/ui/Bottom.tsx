@@ -82,7 +82,7 @@ function History({ base, doc }: { base: Doc; doc: Doc }) {
         <button onClick={() => store.redoLast()} disabled={!redo.length}>↷ Ponów</button>
         <button className="ghost" onClick={() => store.discard()} disabled={!undo.length}>Odrzuć szkic</button>
       </div>
-      <ol>{undo.map((a, i) => <li key={i}>{describe(a.command)} <small>· {a.command.claim.intent ? { correction: 'korekta pomiaru', change: 'planowana zmiana', unlock: 'odblokowanie' }[a.command.claim.intent] : a.command.claim.status}</small></li>)}</ol>
+      <ol>{undo.map((a, i) => <li key={i}>{describe(a.command)} <small>· {'claim' in a.command ? (a.command.claim.intent ? { correction: 'korekta pomiaru', change: 'planowana zmiana', unlock: 'odblokowanie' }[a.command.claim.intent] : a.command.claim.status) : 'obszar roboczy'}</small></li>)}</ol>
       {undo.length > 0 && (
         <div className="save">
           <input type="password" value={token} onChange={e => setToken(e.target.value)} placeholder="Token GitHub (fine-grained: Contents + Pull requests)" autoComplete="off" />

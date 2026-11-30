@@ -3,11 +3,11 @@
 import yaml from 'js-yaml';
 import { Doc } from './schema';
 
-export const PROJECT_FILES = ['project.yaml', 'walls.yaml', 'openings.yaml', 'rooms.yaml', 'issues.yaml'] as const;
+export const PROJECT_FILES = ['project.yaml', 'workspace.yaml', 'specs.yaml', 'walls.yaml', 'openings.yaml', 'rooms.yaml', 'issues.yaml'] as const;
 export type ProjectFiles = Record<(typeof PROJECT_FILES)[number], string>;
 
 // Kolejność kluczy: najpierw te z listy, potem pozostałe alfabetycznie.
-const ORDER = ['schema', 'id', 'group', 'name', 'number', 'type', 'kind', 'level', 'axis', 'host', 'label',
+const ORDER = ['schema', 'id', 'group', 'name', 'number', 'type', 'kind', 'layer', 'planned', 'sources', 'inputs', 'refreshed', 'source', 'evidence', 'measurements', 'key', 'level', 'axis', 'host', 'label', 'pin',
   'value', 'status', 'datum', 'intent', 'expression', 'source_id', 'by', 'on', 'note', 'claims',
   'line', 'thickness', 'start', 'end', 'at', 'attach', 'wall', 'side', 'along', 'width', 'sill', 'head',
   'c', 'bind', 'edges', 'vertices_mm', 'footprint_mm', 'reason', 'rooms', 'reported_area_m2', 'clear_height_mm',
@@ -66,6 +66,8 @@ export function toFiles(doc: Doc): ProjectFiles {
   const file = (body: unknown) => HEADER + emit(body, '').replace(/^\n/, '') + '\n';
   return {
     'project.yaml': file({ schema: doc.schema, project: doc.project, levels: doc.levels }),
+    'workspace.yaml': file({ items: doc.items }),
+    'specs.yaml': file({ specs: doc.specs }),
     'walls.yaml': file({ walls: doc.walls, frozen_walls: doc.frozen_walls }),
     'openings.yaml': file({ openings: doc.openings }),
     'rooms.yaml': file({ rooms: doc.rooms }),
@@ -81,5 +83,6 @@ export function fromFiles(files: Partial<ProjectFiles>): Doc {
     walls: w.walls ?? [], frozen_walls: w.frozen_walls ?? [],
     openings: load('openings.yaml').openings ?? [], rooms: load('rooms.yaml').rooms ?? [],
     issues: load('issues.yaml').issues ?? [],
+    items: load('workspace.yaml').items ?? [], specs: load('specs.yaml').specs ?? [],
   });
 }
