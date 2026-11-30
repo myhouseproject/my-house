@@ -1,7 +1,7 @@
 // Rejestr komend (§5.13, §8.10): każda zmiana dokumentu to dane { type, ... }.
 // Wykonanie zwraca nowy dokument i migawkę zmienionych elementów → undo bez pisania „odwrotności”.
 // Komendy są serializowalne: szkic (draft) to lista komend odtwarzana na dokumencie bazowym.
-import type { Claim, Doc, Opening, Param, Status, Wall } from './schema';
+import type { Claim, Doc, Item, Measurement, Opening, Param, Spec, Status, Wall } from './schema';
 import { RANK } from './schema';
 import { wallRun } from './derive';
 
@@ -12,9 +12,15 @@ export type Command =
   | { type: 'setWallLine'; wall: string; value: number; claim: ClaimInput; label?: string }
   | { type: 'setThickness'; wall: string; value: number; claim: ClaimInput; label?: string }
   | { type: 'moveOpening'; opening: string; delta: number; claim: ClaimInput; label?: string }
-  | { type: 'setOpeningParam'; opening: string; param: 'along' | 'width' | 'sill' | 'head'; value: number; claim: ClaimInput; label?: string };
+  | { type: 'setOpeningParam'; opening: string; param: 'along' | 'width' | 'sill' | 'head'; value: number; claim: ClaimInput; label?: string }
+  | { type: 'setMeasurement'; spec: string; key: string; patch: Partial<Pick<Measurement, 'status' | 'value' | 'pin' | 'expression'>>; label?: string }
+  | { type: 'refresh'; stamps: Record<string, { inputs: string; on: string }>; label?: string };
 
-export interface Applied { command: Command; before: Record<string, Wall | Opening>; on: string }
+type Snapshot = Wall | Opening | Spec | Item[];
+export interface Applied { command: Command; before: Record<string, Snapshot>; on: string }
+
+const claimOf = (c: Command): ClaimInput | undefined => ('claim' in c ? c.claim : undefined);
+export { claimOf };
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -48,11 +54,23 @@ export function describe(c: Command): string {
     case 'setThickness': return `Grubość ${c.wall} = ${c.value.toLocaleString('pl-PL')} mm`;
     case 'moveOpening': return `Przesuń ${c.opening} o ${sign(c.delta)} mm`;
     case 'setOpeningParam': return `${c.opening}.${c.param} = ${c.value.toLocaleString('pl-PL')} mm`;
+    case 'setMeasurement': return `${c.spec}: ${c.key} → ${c.patch.status === 'measured' ? 'zatwierdzone' : c.patch.status === 'to_verify' ? 'do weryfikacji' : c.patch.pin ? 'pinezka na zdjęciu' : 'zmiana wartości'}`;
+    case 'refresh': return `Odśwież: ${Object.keys(c.stamps).join(', ')}`;
   }
 }
 
 export function apply(doc: Doc, command: Command, on = new Date().toISOString().slice(0, 10)): { doc: Doc; applied: Applied } {
-  const before: Record<string, Wall | Opening> = {};
+  if (command.type === 'setMeasurement') {
+    const spec = doc.specs.find(s => s.id === command.spec);
+    if (!spec || !spec.measurements.some(m => m.key === command.key)) throw new Error(`Nie ma pomiaru ${command.spec}.${command.key}`);
+    const next = { ...spec, measurements: spec.measurements.map(m => (m.key === command.key ? { ...m, ...command.patch } : m)) };
+    return { doc: { ...doc, specs: doc.specs.map(s => (s.id === spec.id ? next : s)) }, applied: { command, before: { ['spec:' + spec.id]: spec }, on } };
+  }
+  if (command.type === 'refresh') {
+    const items = doc.items.map(i => (command.stamps[i.id] ? { ...i, refreshed: command.stamps[i.id] } : i));
+    return { doc: { ...doc, items }, applied: { command, before: { 'workspace:items': doc.items }, on } };
+  }
+  const before: Record<string, Snapshot> = {};
   const snap = (e: Wall | Opening) => { before[e.id] = e; };
   let walls = doc.walls, openings = doc.openings;
 
@@ -87,11 +105,17 @@ export function apply(doc: Doc, command: Command, on = new Date().toISOString().
 }
 
 export function revert(doc: Doc, applied: Applied): Doc {
-  const items = Object.values(applied.before);
+  let out = doc;
+  const elements: (Wall | Opening)[] = [];
+  for (const [key, snap] of Object.entries(applied.before)) {
+    if (key === 'workspace:items') out = { ...out, items: snap as Item[] };
+    else if (key.startsWith('spec:')) out = { ...out, specs: out.specs.map(s => (s.id === (snap as Spec).id ? (snap as Spec) : s)) };
+    else elements.push(snap as Wall | Opening);
+  }
   return {
-    ...doc,
-    walls: replace(doc.walls, items.filter((i): i is Wall => 'axis' in i && 'line' in i)),
-    openings: replace(doc.openings, items.filter((i): i is Opening => 'host' in i)),
+    ...out,
+    walls: replace(out.walls, elements.filter((i): i is Wall => 'axis' in i && 'line' in i)),
+    openings: replace(out.openings, elements.filter((i): i is Opening => 'host' in i)),
   };
 }
 
@@ -105,6 +129,7 @@ export function replay(base: Doc, list: { command: Command; on: string }[]): { d
 
 /** Wartość, której dotyczy komenda – do reguł statusu w edytorze (§5.6). */
 export function targetParam(doc: Doc, c: Command): Param | undefined {
+  if (c.type === 'setMeasurement' || c.type === 'refresh') return undefined;
   if (c.type === 'moveWall' || c.type === 'setWallLine') return doc.walls.find(w => w.id === c.wall)?.line;
   if (c.type === 'setThickness') return doc.walls.find(w => w.id === c.wall)?.thickness;
   const o = doc.openings.find(x => x.id === c.opening);

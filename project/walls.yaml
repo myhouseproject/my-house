@@ -27,14 +27,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 83
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P02
     group: P02
     kind: partition
@@ -63,14 +63,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 4049
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P03
     group: P03
     kind: partition
@@ -101,14 +101,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 4369
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P04.1
     group: P04
     kind: partition
@@ -137,14 +137,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 4371
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P04.2
     group: P04
     kind: partition
@@ -173,14 +173,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 4371
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P05.1
     group: P05
     kind: partition
@@ -211,14 +211,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 4372
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P05.2
     group: P05
     kind: partition
@@ -247,14 +247,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 4372
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P06.1
     group: P06
     kind: wall_core
@@ -281,14 +281,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5149
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P06.2
     group: P06
     kind: wall_core
@@ -317,14 +317,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5149
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P06.3
     group: P06
     kind: wall_core
@@ -353,14 +353,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5149
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P07.1
     group: P07
     kind: wall_core
@@ -387,14 +387,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5150
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P07.2
     group: P07
     kind: wall_core
@@ -421,14 +421,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5150
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P08.1
     group: P08
     kind: partition
@@ -455,14 +455,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5152
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P08.2
     group: P08
     kind: partition
@@ -493,14 +493,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5152
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P09.1
     group: P09
     kind: partition
@@ -529,14 +529,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5153
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P09.2
     group: P09
     kind: partition
@@ -565,14 +565,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5153
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P09.3
     group: P09
     kind: partition
@@ -601,14 +601,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5153
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P10
     group: P10
     kind: partition
@@ -637,14 +637,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5154
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P11.1
     group: P11
     kind: wall_core
@@ -671,14 +671,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5156
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P11.2
     group: P11
     kind: wall_core
@@ -707,14 +707,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5156
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P12.1
     group: P12
     kind: partition
@@ -747,15 +747,15 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5157
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: measured
   - id: P12.2
     group: P12
     kind: partition
@@ -786,15 +786,15 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5157
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: measured
   - id: P13.1
     group: P13
     kind: wall_core
@@ -823,15 +823,15 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5158
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: measured
   - id: P13.2
     group: P13
     kind: wall_core
@@ -862,15 +862,15 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5158
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: measured
   - id: P13.3
     group: P13
     kind: wall_core
@@ -901,15 +901,15 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5158
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: measured
   - id: P14
     group: P14
     kind: wall_core
@@ -936,14 +936,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5159
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P15
     group: P15
     kind: wall_core
@@ -970,14 +970,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5160
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P16
     group: P16
     kind: partition
@@ -1006,14 +1006,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5162
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P17
     group: P17
     kind: partition
@@ -1042,14 +1042,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5163
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P18
     group: P18
     kind: partition
@@ -1080,14 +1080,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5164
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P19
     group: P19
     kind: wall_core
@@ -1114,14 +1114,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5165
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P20
     group: P20
     kind: partition
@@ -1150,14 +1150,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5166
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P21.1
     group: P21
     kind: wall_core
@@ -1184,14 +1184,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5167
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P21.2
     group: P21
     kind: wall_core
@@ -1220,14 +1220,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5167
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P21.3
     group: P21
     kind: wall_core
@@ -1256,14 +1256,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5167
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.1
     group: P22
     kind: wall_core
@@ -1290,14 +1290,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.2
     group: P22
     kind: wall_core
@@ -1324,14 +1324,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.3
     group: P22
     kind: wall_core
@@ -1360,14 +1360,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.4
     group: P22
     kind: wall_core
@@ -1396,14 +1396,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.5
     group: P22
     kind: wall_core
@@ -1432,14 +1432,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.6
     group: P22
     kind: wall_core
@@ -1468,14 +1468,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.7
     group: P22
     kind: wall_core
@@ -1506,14 +1506,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.8
     group: P22
     kind: wall_core
@@ -1542,14 +1542,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.9
     group: P22
     kind: wall_core
@@ -1578,14 +1578,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P22.10
     group: P22
     kind: wall_core
@@ -1614,14 +1614,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5168
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P23.1
     group: P23
     kind: wall_core
@@ -1648,14 +1648,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5170
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P23.2
     group: P23
     kind: wall_core
@@ -1682,14 +1682,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5170
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P24.1
     group: P24
     kind: wall_core
@@ -1716,14 +1716,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5173
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P24.2
     group: P24
     kind: wall_core
@@ -1750,14 +1750,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5173
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P24.3
     group: P24
     kind: wall_core
@@ -1786,14 +1786,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5173
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P24.4
     group: P24
     kind: wall_core
@@ -1822,14 +1822,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5173
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P25.1
     group: P25
     kind: wall_core
@@ -1856,14 +1856,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5177
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P25.2
     group: P25
     kind: wall_core
@@ -1892,14 +1892,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5177
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P25.3
     group: P25
     kind: wall_core
@@ -1928,14 +1928,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5177
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P25.4
     group: P25
     kind: wall_core
@@ -1962,14 +1962,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5177
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P26.1
     group: P26
     kind: wall_core
@@ -1996,14 +1996,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5336
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P26.2
     group: P26
     kind: wall_core
@@ -2032,14 +2032,14 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: project
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: extracted_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5336
         sheet: A-AA-0-01
+      status: project
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: extracted_from_vector
   - id: P27
     group: P27
     kind: wall_core
@@ -2068,12 +2068,12 @@ walls:
     z_bottom_mm: 0
     z_top_mm: 3100
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         pymupdf_drawing_index_0based: 5842
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: Przekrój poziomy rdzenia ściany / słupa. Bez automatycznego dodawania tynków, izolacji, podokienników i nadproży. Klasyfikacja ściany według grafiki, nie opinia konstrukcyjna.
+      source_status: measured

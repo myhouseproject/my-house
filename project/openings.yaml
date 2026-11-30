@@ -34,13 +34,13 @@ openings:
           status: project
     rooms: [15]
     provenance:
-      status: project
-      note: "hp przepisano z rzutu; nie określa grubości parapetu."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "hp przepisano z rzutu; nie określa grubości parapetu."
+      source_status: reconstructed_from_vector
   - id: W02
     type: window
     level: L0
@@ -75,13 +75,13 @@ openings:
           status: project
     rooms: [4]
     provenance:
-      status: project
-      note: "hp przepisano z rzutu; nie określa grubości parapetu."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "hp przepisano z rzutu; nie określa grubości parapetu."
+      source_status: reconstructed_from_vector
   - id: W03
     type: window
     level: L0
@@ -116,13 +116,13 @@ openings:
           status: project
     rooms: [5]
     provenance:
-      status: project
-      note: "hp przepisano z rzutu; nie określa grubości parapetu."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "hp przepisano z rzutu; nie określa grubości parapetu."
+      source_status: reconstructed_from_vector
   - id: W04
     type: window
     level: L0
@@ -157,13 +157,13 @@ openings:
           status: project
     rooms: [3]
     provenance:
-      status: project
-      note: "hp przepisano z rzutu; nie określa grubości parapetu."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "hp przepisano z rzutu; nie określa grubości parapetu."
+      source_status: reconstructed_from_vector
   - id: W05
     type: window
     level: L0
@@ -198,13 +198,13 @@ openings:
           status: derived
     rooms: [7]
     provenance:
-      status: project
-      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
+      source_status: reconstructed_from_vector
   - id: W06
     type: window
     level: L0
@@ -239,13 +239,13 @@ openings:
           status: derived
     rooms: [7]
     provenance:
-      status: project
-      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
+      source_status: reconstructed_from_vector
   - id: W07
     type: window
     level: L0
@@ -280,13 +280,13 @@ openings:
           status: derived
     rooms: [8]
     provenance:
-      status: project
-      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
+      source_status: reconstructed_from_vector
   - id: W08
     type: window
     level: L0
@@ -322,13 +322,13 @@ openings:
           status: derived
     rooms: [8]
     provenance:
-      status: project
-      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
+      source_status: reconstructed_from_vector
     cross_mm: [27437.1, 27737.1]
   - id: W09
     type: window
@@ -364,13 +364,13 @@ openings:
           status: derived
     rooms: [10]
     provenance:
-      status: project
-      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
+      source_status: reconstructed_from_vector
   - id: W10
     type: window
     level: L0
@@ -405,13 +405,13 @@ openings:
           status: derived
     rooms: [10]
     provenance:
-      status: project
-      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: Brak liczbowego hp. Elewacje pokazują przeszklenie nisko, ale nie zamieniono tego na potwierdzony poziom 0.
+      source_status: reconstructed_from_vector
   - id: W11
     type: window
     level: L0
@@ -446,13 +446,13 @@ openings:
           status: project
     rooms: [11]
     provenance:
-      status: project
-      note: "hp przepisano z rzutu; nie określa grubości parapetu."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "hp przepisano z rzutu; nie określa grubości parapetu."
+      source_status: reconstructed_from_vector
   - id: DR01
     type: door
     level: L0
@@ -487,13 +487,13 @@ openings:
           status: derived
     rooms: [13]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR02
     type: door
     level: L0
@@ -528,13 +528,13 @@ openings:
           status: derived
     rooms: [1]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR03
     type: door
     level: L0
@@ -569,13 +569,13 @@ openings:
           status: derived
     rooms: [13, 12]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR04
     type: door
     level: L0
@@ -610,13 +610,13 @@ openings:
           status: derived
     rooms: [1, 10]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR05
     type: door
     level: L0
@@ -651,13 +651,13 @@ openings:
           status: derived
     rooms: [6, 4]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR06
     type: door
     level: L0
@@ -692,13 +692,13 @@ openings:
           status: derived
     rooms: [6, 8]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR07
     type: door
     level: L0
@@ -733,13 +733,13 @@ openings:
           status: derived
     rooms: [1, 15]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR08
     type: door
     level: L0
@@ -774,13 +774,13 @@ openings:
           status: derived
     rooms: [6, 3]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR09
     type: door
     level: L0
@@ -815,13 +815,13 @@ openings:
           status: derived
     rooms: [6, 5]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR10
     type: door
     level: L0
@@ -856,13 +856,13 @@ openings:
           status: derived
     rooms: [11, 14]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR11
     type: door
     level: L0
@@ -897,13 +897,13 @@ openings:
           status: derived
     rooms: [10, 6]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: DR12
     type: door
     level: L0
@@ -942,14 +942,14 @@ openings:
           status: derived
     rooms: [8, 7]
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: measured
   - id: DR13
     type: door
     level: L0
@@ -984,13 +984,13 @@ openings:
           status: derived
     rooms: [8, 9]
     provenance:
-      status: project
-      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Wymiary przy symbolu są oddzielone od szerokości przerwy w murze. Przekrój A-A zawiera 205 cm przy wybranym otworze; brak pełnego zestawienia wysokości otworów konstrukcyjnych."
+      source_status: reconstructed_from_vector
   - id: PR01
     type: passage
     level: L0
@@ -1025,10 +1025,10 @@ openings:
           status: derived
     rooms: [2, 3]
     provenance:
-      status: project
-      note: Nieopisane przejście między pralnią a łazienką. Nie dodano wymyślonego skrzydła drzwi ani jego wysokości.
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: Nieopisane przejście między pralnią a łazienką. Nie dodano wymyślonego skrzydła drzwi ani jego wysokości.
+      source_status: reconstructed_from_vector
