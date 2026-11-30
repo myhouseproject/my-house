@@ -1,8 +1,7 @@
 name: Porównanie płytek łazienki R07
 
+# Tylko ręcznie: ~30 równoległych renderów zajmowało wszystkie runnery i blokowało publikację portalu.
 on:
-  push:
-    branches: [feat/bathroom-tile-variants, main]
   workflow_dispatch:
     inputs:
       quality:
