@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { CATALOGUE_V1, CHANGELOG, contracts, measurementsFromSpec, polygonPerimeterMm, RoomSet, Measurements, type RoomSet as RoomSetT } from './index';
+import { demoHouse, measurements, rooms } from './fixtures/demo-house';
+import { Doc, Spec, param } from '../doc/schema';
+import { derive } from '../doc/derive';
+
+const V1_IDS = ['FileSet', 'PdfPageSet', 'Measurements', 'ScaledUnderlay', 'LevelDefs', 'Geometry.Level', 'Geometry.Building', 'RoomSet',
+  'SurfaceSet', 'SemanticModel', 'ProductRef', 'TypeLibrary', 'PatternLibrary', 'PlacementSet', 'ServicePointSet', 'Quantities', 'Budget',
+  'Drawing2D', 'Table', 'Scene3D', 'VariantSet', 'Decision', 'Image', 'PdfDocument'];
+
+describe('contract registry', () => {
+  it('holds the whole v1 catalogue with semver, description and changelog', () => {
+    expect(contracts.list().map(c => c.id).sort()).toEqual([...V1_IDS].sort());
+    for (const c of CATALOGUE_V1) {
+      expect(c.version, c.id).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(c.description.length, c.id).toBeGreaterThan(5);
+      expect(CHANGELOG[c.id]?.length, c.id).toBeGreaterThan(0);
+      if (c.collection) expect(typeof c.key, `${c.id} has a collection but no key`).toBe('function');
+    }
+  });
+  it('resolves refs with caret, exact and bare ids', () => {
+    expect(contracts.resolve('Measurements@^1')?.id).toBe('Measurements');
+    expect(contracts.resolve('RoomSet@1.0.0')?.version).toBe('1.0.0');
+    expect(contracts.resolve('FileSet')?.id).toBe('FileSet');
+    expect(contracts.resolve('RoomSet@^2')).toBeUndefined();
+    expect(contracts.resolve('Nope@^1')).toBeUndefined();
+    expect(contracts.get('SurfaceSet')?.collection).toBe('surfaces');
+  });
+});
+
+describe('demo-house fixtures', () => {
+  for (const id of V1_IDS) {
+    it(`${id} fixture validates against its contract`, () => {
+      const c = contracts.get(id)!;
+      const r = c.schema.safeParse(demoHouse[id]);
+      expect(r.success, r.success ? '' : JSON.stringify(r.error.issues.slice(0, 3))).toBe(true);
+      if (c.collection && c.key) {
+        const recs = (c.collection.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], demoHouse[id]) as unknown[]);
+        const keys = recs.map(c.key);
+        expect(new Set(keys).size, `${id}: record keys must be unique`).toBe(keys.length);
+        expect(keys.every(k => k.length > 0)).toBe(true);
+      }
+    });
+  }
+  it('contains no real-world data markers (anonymised)', () => {
+    const text = JSON.stringify(demoHouse).toLowerCase();
+    for (const banned of ['gruszowa', 'częstochowa', 'kołobrzeg', 'calacatta', 'porcelanosa']) expect(text).not.toContain(banned);
+  });
+  it('bathroom: 2 windows + door, width from the survey expression 75+100+90cm', () => {
+    const r03 = rooms.rooms.find(r => r.urn.endsWith('#R03'))!;
+    expect(r03.openings.filter(o => o.type === 'window')).toHaveLength(2);
+    expect(r03.openings.filter(o => o.type === 'door')).toHaveLength(1);
+    const w = measurements.readings.find(r => r.key === 'r03_width_mm')!;
+    expect(w.expression).toBe('75+100+90cm');
+    expect(w.value_mm).toBe(2650);
+    expect(r03.area_m2).toBeCloseTo(6.36, 6);
+  });
+  it('statusOf summarises the weakest provenance', () => {
+    expect(Measurements.statusOf!(measurements)).toBe('to_verify');
+    expect(RoomSet.statusOf!(rooms)).toBe('project');
+  });
+  it('rejects invalid payloads', () => {
+    expect(Measurements.schema.safeParse({ readings: [{ key: 'a', label: 'a', value_mm: 'x', status: 'measured' }] }).success).toBe(false);
+    expect(Measurements.schema.safeParse({ readings: [
+      { key: 'a', label: 'a', value_mm: 1, status: 'measured' }, { key: 'a', label: 'b', value_mm: 2, status: 'measured' }] }).success).toBe(false);
+    expect(RoomSet.schema.safeParse({ rooms: [{ urn: 'x' }] }).success).toBe(false);
+  });
+});
+
+describe('fit with today’s document model (doc/schema.ts, doc/derive.ts)', () => {
+  it('a survey Spec converts to valid Measurements', () => {
+    const spec = Spec.parse({ id: 'spec-x', source: 'sketch', measurements: [
+      { key: 'w', label: 'Width', value: 2650, status: 'measured', expression: '75+100+90cm', pin: [10, 20] },
+      { key: 'h', label: 'Height', value: 2550, status: 'to_verify', note: 'check' },
+    ] });
+    const m = measurementsFromSpec(spec);
+    expect(Measurements.schema.safeParse(m).success).toBe(true);
+    expect(m.readings[0]).toMatchObject({ key: 'w', value_mm: 2650, expression: '75+100+90cm', pin: [10, 20] });
+  });
+
+  it('rooms computed by derive.ts map onto RoomSet (polygon, area, perimeter, height, openings)', () => {
+    const prov = { status: 'project' as const };
+    const wall = (id: string, axis: 'x' | 'y', line: number, t: number, a: number, b: number) => ({
+      id, group: id, kind: 'wall_core' as const, level: 'L0', axis, line: param(line, 'project'), thickness: param(t, 'project'),
+      start: { at: a }, end: { at: b }, z_bottom_mm: 0, z_top_mm: 2800, provenance: prov,
+    });
+    const opening = (id: string, type: 'window' | 'door', host: string, along: number, width: number, sill: number, head: number) => ({
+      id, type, level: 'L0', host, along: param(along, 'project'), width: param(width, 'project'), sill: param(sill, 'project'),
+      head: param(head, 'project'), rooms: [3], provenance: prov,
+    });
+    const doc = Doc.parse({
+      schema: 'myhouse.document/2', project: { id: 'demo', name: 'Demo', units: 'mm' },
+      levels: [{ id: 'L0', name: 'Ground', elevation_mm: 0, ceiling_mm: 2550, wall_top_mm: 2800, slab_thickness_mm: 200 }],
+      walls: [wall('WW', 'y', -150, 300, 3900, 6700), wall('WE', 'y', 2700, 100, 3900, 6500), wall('WS', 'x', 3950, 100, -300, 2750), wall('WN', 'x', 6550, 300, -300, 2750)],
+      frozen_walls: [],
+      openings: [opening('W01', 'window', 'WW', 4750, 900, 1200, 2100), opening('W02', 'window', 'WN', 1000, 600, 1500, 2100), opening('D01', 'door', 'WE', 4150, 800, 0, 2050)],
+      rooms: [{ id: 'R03', number: 3, name: 'Bathroom', level: 'L0', clear_height_mm: 2550, provenance: prov,
+        edges: [{ axis: 'x', c: 0, bind: { wall: 'WW', side: 1 } }, { axis: 'y', c: 4000, bind: { wall: 'WS', side: 1 } },
+          { axis: 'x', c: 2650, bind: { wall: 'WE', side: -1 } }, { axis: 'y', c: 6400, bind: { wall: 'WN', side: -1 } }],
+        vertices_mm: [[0, 6400], [0, 4000], [2650, 4000], [2650, 6400]] }],
+      issues: [], workspaces: [{ id: 'demo-house', name: 'Demo' }], items: [], specs: [],
+    });
+    const d = derive(doc);
+    const payload: RoomSetT = {
+      rooms: doc.rooms.map(r => {
+        const { polygon, area_m2 } = d.rooms.get(r.id)!;
+        return {
+          urn: `demo-house/model#${r.id}`, number: r.number, name: r.name, level: r.level, polygon, area_m2,
+          perimeter_mm: polygonPerimeterMm(polygon), clearHeight_mm: r.clear_height_mm, status: r.provenance.status,
+          openings: doc.openings.filter(o => o.rooms.includes(r.number)).map(o => ({
+            urn: `demo-house/model#${o.id}`, type: o.type, host: o.host, width_mm: o.width.value, sill_mm: o.sill.value, head_mm: o.head.value })),
+        };
+      }),
+    };
+    expect(RoomSet.schema.safeParse(payload).success).toBe(true);
+    expect(payload.rooms[0].area_m2).toBeCloseTo(6.36, 6);
+    expect(payload.rooms[0].perimeter_mm).toBe(10100);
+    expect(payload.rooms[0].openings).toHaveLength(3);
+  });
+});

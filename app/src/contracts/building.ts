@@ -1,0 +1,130 @@
+// Building contracts: levels, level/building geometry, rooms, surfaces, semantic model.
+import { z } from 'zod';
+import { Localized, Polygon, Pt3, ReadingStatusSchema, Urn, defineContract, keyBy, statusOfCollection, weakest } from './common';
+
+// ---------- LevelDefs@1 ----------
+export const LevelDefSchema = z.object({
+  id: z.string(), name: z.string(), elevation_mm: z.number(), ffl_mm: z.number().optional(),
+  ceiling_mm: z.number(), slab_mm: z.number().nonnegative(),
+});
+export const LevelDefsSchema = z.object({ levels: z.array(LevelDefSchema).min(1) });
+export type LevelDefs = z.infer<typeof LevelDefsSchema>;
+export const LevelDefs = defineContract({
+  id: 'LevelDefs', version: '1.0.0', schema: LevelDefsSchema, collection: 'levels', key: keyBy('id'),
+  description: 'Storey definitions: elevation, finished floor level, ceiling height, slab thickness (mm).',
+});
+
+// ---------- Geometry.Level@1 ----------
+export const WallGeomSchema = z.object({
+  urn: Urn, kind: z.enum(['wall_core', 'partition', 'column']), footprint: Polygon, thickness_mm: z.number().positive(),
+  z_bottom_mm: z.number(), z_top_mm: z.number(), type: z.string().optional(), status: ReadingStatusSchema,
+});
+export const OpeningGeomSchema = z.object({
+  urn: Urn, type: z.enum(['window', 'door', 'passage']), host: Urn, footprint: Polygon,
+  width_mm: z.number().positive(), sill_mm: z.number(), head_mm: z.number(), label: z.string().optional(),
+  status: ReadingStatusSchema,
+});
+export const RoomBoundarySchema = z.object({ urn: Urn, polygon: Polygon, status: ReadingStatusSchema });
+export const SlabGeomSchema = z.object({ urn: Urn, outline: Polygon, thickness_mm: z.number().positive(), top_mm: z.number(), status: ReadingStatusSchema });
+export const GeometryLevelSchema = z.object({
+  level: LevelDefSchema,
+  walls: z.array(WallGeomSchema),
+  openings: z.array(OpeningGeomSchema),
+  rooms: z.array(RoomBoundarySchema),
+  slabs: z.array(SlabGeomSchema).default([]),
+});
+export type GeometryLevel = z.infer<typeof GeometryLevelSchema>;
+export const GeometryLevel = defineContract({
+  id: 'Geometry.Level', version: '1.0.0', schema: GeometryLevelSchema, collection: 'walls', key: keyBy('urn'),
+  statusOf: p => weakest([...p.walls, ...p.openings, ...p.rooms, ...p.slabs].map(e => e.status)),
+  description: 'Resolved geometry of one storey: walls, openings, room boundaries, slabs – numbers + status.',
+});
+
+// ---------- Geometry.Building@1 ----------
+export const GeometryBuildingSchema = z.object({
+  levels: z.array(GeometryLevelSchema).min(1),
+  roofs: z.array(z.object({ urn: Urn, outline: Polygon, pitchDeg: z.number(), ridge_mm: z.number(), status: ReadingStatusSchema })).default([]),
+  stairs: z.array(z.object({ urn: Urn, from: z.string(), to: z.string(), outline: Polygon, risers: z.number().int().positive() })).default([]),
+  voids: z.array(z.object({ urn: Urn, level: z.string(), outline: Polygon })).default([]),
+});
+export type GeometryBuilding = z.infer<typeof GeometryBuildingSchema>;
+export const GeometryBuilding = defineContract({
+  id: 'Geometry.Building', version: '1.0.0', schema: GeometryBuildingSchema, collection: 'levels',
+  key: r => (r as { level?: { id?: string } })?.level?.id ?? '',
+  statusOf: p => weakest(p.levels.flatMap(l => [...l.walls, ...l.openings, ...l.rooms].map(e => e.status))),
+  description: 'All storeys + roofs + stairs + voids in project coordinates.',
+});
+
+// ---------- RoomSet@1 ----------
+// Fits doc/derive.ts: polygon (mm, 0.1 mm quantised), area_m2 (polygonArea / 1e6), plus perimeter,
+// clear height and openings (doc Opening.rooms references the room number).
+export const RoomOpeningSchema = z.object({
+  urn: Urn, type: z.enum(['window', 'door', 'passage']), host: z.string().optional(),
+  width_mm: z.number().positive(), sill_mm: z.number().optional(), head_mm: z.number().optional(), label: z.string().optional(),
+});
+export const RoomSchema = z.object({
+  urn: Urn, number: z.number().int(), name: z.string(), level: z.string(),
+  polygon: Polygon, area_m2: z.number().nonnegative(), perimeter_mm: z.number().nonnegative(),
+  clearHeight_mm: z.number().positive().optional(), reported_area_m2: z.number().optional(),
+  openings: z.array(RoomOpeningSchema),
+  status: ReadingStatusSchema,
+});
+export type RoomRecord = z.infer<typeof RoomSchema>;
+export const RoomSetSchema = z.object({ rooms: z.array(RoomSchema) });
+export type RoomSet = z.infer<typeof RoomSetSchema>;
+export const RoomSet = defineContract({
+  id: 'RoomSet', version: '1.0.0', schema: RoomSetSchema, collection: 'rooms', key: keyBy('urn'),
+  statusOf: statusOfCollection('rooms'),
+  description: 'Rooms with polygon (mm), area (m²), perimeter (mm), clear height and openings.',
+});
+
+/** Shoelace area in mm² (same formula as doc/derive.ts polygonArea). */
+export function polygonAreaMm2(p: [number, number][]): number {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; }
+  return Math.abs(a) / 2;
+}
+export function polygonPerimeterMm(p: [number, number][]): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; s += Math.hypot(q[0] - p[i][0], q[1] - p[i][1]); }
+  return Math.round(s * 10) / 10;
+}
+
+// ---------- SurfaceSet@1 ----------
+export const SurfaceSchema = z.object({
+  urn: Urn,                                         // 'R03.S2'
+  room: Urn,
+  kind: z.enum(['floor', 'wall', 'ceiling', 'reveal']),
+  polygon2d: Polygon,                               // in the surface's own frame, mm
+  frame3d: z.object({ origin: Pt3, u: Pt3, v: Pt3 }).optional(),
+  holes: z.array(Polygon).default([]),
+  grossArea_m2: z.number().nonnegative().optional(),
+  netArea_m2: z.number().nonnegative(),
+  datum: z.enum(['core', 'finished']).optional(),
+  status: ReadingStatusSchema,
+});
+export type SurfaceRecord = z.infer<typeof SurfaceSchema>;
+export const SurfaceSetSchema = z.object({ surfaces: z.array(SurfaceSchema) });
+export type SurfaceSet = z.infer<typeof SurfaceSetSchema>;
+export const SurfaceSet = defineContract({
+  id: 'SurfaceSet', version: '1.0.0', schema: SurfaceSetSchema, collection: 'surfaces', key: keyBy('urn'),
+  statusOf: statusOfCollection('surfaces'),
+  description: 'Finishable surfaces (floor/wall/ceiling/reveal) with 2D outline, holes and net area.',
+});
+
+// ---------- SemanticModel@1 (kept simple for R0: tables + relationships + measure catalogue) ----------
+const Cell = z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.string())]);
+export const SemanticModelSchema = z.object({
+  tables: z.record(z.array(z.record(Cell))),
+  relationships: z.array(z.object({ from: z.string(), to: z.string(), cardinality: z.enum(['1:n', 'n:n']) })).default([]),
+  measures: z.array(z.object({
+    id: z.string(), label: Localized, unit: z.enum(['m2', 'm', 'mm', 'm3', 'pcs', 'PLN']), expr: z.string(),
+    grain: z.array(z.enum(['house', 'level', 'room', 'surface', 'product', 'option'])).min(1),
+    description: z.string().optional(),
+  })),
+});
+export type SemanticModel = z.infer<typeof SemanticModelSchema>;
+export const SemanticModel = defineContract({
+  id: 'SemanticModel', version: '1.0.0', schema: SemanticModelSchema,
+  description: 'Entity tables of the house (Levels, Rooms, Surfaces, Openings…) + measure catalogue.',
+});
