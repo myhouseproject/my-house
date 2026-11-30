@@ -1,7 +1,7 @@
-// Obszar roboczy: wersje elementów (łańcuch skrótów jak lineage w Fabric/Delta) i status świeżości.
+// Powiązania elementów: wersje (skrót treści + wersji elementów, na których się opiera) i aktualność.
 // Wersja elementu = skrót jego treści + wersji wejść. Element jest „do odświeżenia”, gdy skrót wejść
 // różni się od zapisanego przy ostatnim odświeżeniu (refreshed.inputs).
-import type { Doc, Item, Layer } from './schema';
+import type { Doc, Item } from './schema';
 import { toFiles } from './yaml';
 
 export interface ManifestEntry { kind?: string; path?: string; sha256?: string; status?: string; note?: string; original_name?: string; availability?: string }
@@ -15,29 +15,15 @@ export function hash(text: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-export const LAYERS: { id: Layer; label: string; short: string }[] = [
-  { id: 'sources', label: 'Źródła', short: 'ŹRÓDŁA' },
-  { id: 'bronze', label: 'Brąz · specyfikacje', short: 'BRĄZ' },
-  { id: 'silver', label: 'Srebro · rzut 2D', short: 'SREBRO' },
-  { id: 'gold', label: 'Złoto · model 3D', short: 'ZŁOTO' },
-  { id: 'semantic', label: 'Semantyka', short: 'SEMANTYKA' },
-  { id: 'visual', label: 'Wizualizacja', short: 'WIZUALIZACJA' },
-];
-
-export const TYPE_LABEL: Record<Item['type'], string> = {
-  source: 'Źródło', spec: 'Specyfikacja YAML', plan2d: 'Rzut 2D', model3d: 'Model 3D',
-  semantic: 'Model semantyczny', interior: 'Projekt wnętrza', site: 'Teren i ogród', pipeline: 'Potok',
-};
-
 /** Treść własna elementu (bez wejść). */
 function ownContent(doc: Doc, item: Item, manifest: Manifest): string {
   const files = toFiles(doc);
   switch (item.type) {
-    case 'source': return (item.sources ?? []).map(id => `${id}:${manifest[id]?.sha256 ?? '?'}`).join('|');
-    case 'spec': return JSON.stringify(doc.specs.find(s => s.id === item.id) ?? null);
-    case 'plan2d': return files['walls.yaml'] + files['openings.yaml'] + files['rooms.yaml'];
-    case 'model3d': return files['project.yaml'];
-    default: return item.id;
+    case 'documents': return (item.sources ?? []).map(id => `${id}:${manifest[id]?.sha256 ?? '?'}`).join('|') + '|' + (item.files ?? []).map(f => `${f.path}:${f.size}`).join('|');
+    case 'survey': return JSON.stringify(doc.specs.find(s => s.id === item.id) ?? null);
+    case 'floorplan': return files['walls.yaml'] + files['openings.yaml'] + files['rooms.yaml'];
+    case 'model': return files['project.yaml'];
+    default: return item.id + JSON.stringify(item.settings ?? {});
   }
 }
 
@@ -66,7 +52,7 @@ export function freshness(doc: Doc, manifest: Manifest): Map<string, Freshness> 
   const v = versions(doc, manifest), out = new Map<string, Freshness>();
   for (const item of doc.items) {
     if (item.planned) { out.set(item.id, 'planned'); continue; }
-    const spec = item.type === 'spec' ? doc.specs.find(s => s.id === item.id) : undefined;
+    const spec = item.type === 'survey' ? doc.specs.find(s => s.id === item.id) : undefined;
     if (spec?.measurements.some(m => m.status === 'to_verify')) { out.set(item.id, 'to_verify'); continue; }
     if (!(item.inputs ?? []).length) { out.set(item.id, 'fresh'); continue; }
     if (!item.refreshed) { out.set(item.id, 'never'); continue; }

@@ -1,7 +1,8 @@
 // Rejestr komend (§5.13, §8.10): każda zmiana dokumentu to dane { type, ... }.
 // Wykonanie zwraca nowy dokument i migawkę zmienionych elementów → undo bez pisania „odwrotności”.
 // Komendy są serializowalne: szkic (draft) to lista komend odtwarzana na dokumencie bazowym.
-import type { Claim, Doc, Item, Measurement, Opening, Param, Spec, Status, Wall } from './schema';
+import type { Claim, Doc, FileRef, Item, Measurement, Opening, Param, Spec, Status, Wall, Workspace } from './schema';
+import { Doc as DocSchema } from './schema';
 import { RANK } from './schema';
 import { wallRun } from './derive';
 
@@ -14,9 +15,24 @@ export type Command =
   | { type: 'moveOpening'; opening: string; delta: number; claim: ClaimInput; label?: string }
   | { type: 'setOpeningParam'; opening: string; param: 'along' | 'width' | 'sill' | 'head'; value: number; claim: ClaimInput; label?: string }
   | { type: 'setMeasurement'; spec: string; key: string; patch: Partial<Pick<Measurement, 'status' | 'value' | 'pin' | 'expression'>>; label?: string }
-  | { type: 'refresh'; stamps: Record<string, { inputs: string; on: string }>; label?: string };
+  | { type: 'refresh'; stamps: Record<string, { inputs: string; on: string }>; label?: string }
+  | { type: 'addWorkspace'; workspace: Workspace; label?: string }
+  | { type: 'updateWorkspace'; id: string; patch: Partial<Omit<Workspace, 'id'>>; label?: string }
+  | { type: 'removeWorkspace'; id: string; label?: string }
+  | { type: 'addItem'; item: Item; spec?: Spec; label?: string }
+  | { type: 'updateItem'; id: string; patch: Partial<Omit<Item, 'id' | 'type'>>; label?: string }
+  | { type: 'removeItem'; id: string; label?: string }
+  | { type: 'addFiles'; item: string; files: FileRef[]; label?: string }
+  | { type: 'removeFile'; item: string; path: string; label?: string }
+  | { type: 'addMeasurement'; spec: string; measurement: Measurement; label?: string }
+  | { type: 'removeMeasurement'; spec: string; key: string; label?: string }
+  | { type: 'setEvidence'; spec: string; evidence: string | null; label?: string };
 
-type Snapshot = Wall | Opening | Spec | Item[];
+const WORKSPACE_COMMANDS = new Set(['addWorkspace', 'updateWorkspace', 'removeWorkspace', 'addItem', 'updateItem', 'removeItem', 'addFiles', 'removeFile', 'addMeasurement', 'removeMeasurement', 'setEvidence']);
+type WorkspaceCommand = Extract<Command, { type: 'addWorkspace' | 'updateWorkspace' | 'removeWorkspace' | 'addItem' | 'updateItem' | 'removeItem' | 'addFiles' | 'removeFile' | 'addMeasurement' | 'removeMeasurement' | 'setEvidence' }>;
+export const isWorkspaceCommand = (c: Command): c is WorkspaceCommand => WORKSPACE_COMMANDS.has(c.type);
+
+type Snapshot = Wall | Opening | Spec | Item[] | Workspace[] | Spec[];
 export interface Applied { command: Command; before: Record<string, Snapshot>; on: string }
 
 const claimOf = (c: Command): ClaimInput | undefined => ('claim' in c ? c.claim : undefined);
@@ -55,11 +71,65 @@ export function describe(c: Command): string {
     case 'moveOpening': return `Przesuń ${c.opening} o ${sign(c.delta)} mm`;
     case 'setOpeningParam': return `${c.opening}.${c.param} = ${c.value.toLocaleString('pl-PL')} mm`;
     case 'setMeasurement': return `${c.spec}: ${c.key} → ${c.patch.status === 'measured' ? 'zatwierdzone' : c.patch.status === 'to_verify' ? 'do weryfikacji' : c.patch.pin ? 'pinezka na zdjęciu' : 'zmiana wartości'}`;
-    case 'refresh': return `Odśwież: ${Object.keys(c.stamps).join(', ')}`;
+    case 'refresh': return `Zaktualizuj: ${Object.keys(c.stamps).join(', ')}`;
+    case 'addWorkspace': return `Nowy projekt „${c.workspace.name}”`;
+    case 'updateWorkspace': return `Projekt ${c.id}: zmiana ustawień`;
+    case 'removeWorkspace': return `Usuń projekt ${c.id}`;
+    case 'addItem': return `Nowy element „${c.item.name}”`;
+    case 'updateItem': return c.patch.name ? `Zmiana nazwy na „${c.patch.name}”` : `Element ${c.id}: zmiana ustawień`;
+    case 'removeItem': return `Usuń element ${c.id}`;
+    case 'addFiles': return `Prześlij: ${c.files.map(f => f.name).join(', ')}`;
+    case 'removeFile': return `Usuń plik ${c.path.split('/').pop()}`;
+    case 'addMeasurement': return `Nowy odczyt „${c.measurement.label}”`;
+    case 'removeMeasurement': return `${c.spec}: usuń odczyt ${c.key}`;
+    case 'setEvidence': return c.evidence ? `Zdjęcie dowodu: ${c.evidence.split('/').pop()}` : 'Usuń zdjęcie dowodu';
+  }
+}
+
+function applyWorkspace(doc: Doc, c: Command): Doc {
+  const items = (fn: (i: Item) => Item) => doc.items.map(fn);
+  const spec = (id: string, fn: (s: Spec) => Spec) => {
+    if (!doc.specs.some(s => s.id === id)) throw new Error(`Nie ma inwentaryzacji ${id}`);
+    return { ...doc, specs: doc.specs.map(s => (s.id === id ? fn(s) : s)) };
+  };
+  switch (c.type) {
+    case 'addWorkspace':
+      if (doc.workspaces.some(w => w.id === c.workspace.id)) throw new Error(`Projekt ${c.workspace.id} już istnieje`);
+      return { ...doc, workspaces: [...doc.workspaces, c.workspace] };
+    case 'updateWorkspace': return { ...doc, workspaces: doc.workspaces.map(w => (w.id === c.id ? { ...w, ...c.patch } : w)) };
+    case 'removeWorkspace':
+      if (doc.items.some(i => i.workspace === c.id)) throw new Error('Projekt zawiera elementy – najpierw je usuń lub przenieś');
+      if (doc.workspaces.length === 1) throw new Error('To jedyny projekt');
+      return { ...doc, workspaces: doc.workspaces.filter(w => w.id !== c.id) };
+    case 'addItem':
+      if (doc.items.some(i => i.id === c.item.id)) throw new Error(`Element ${c.item.id} już istnieje`);
+      return { ...doc, items: [...doc.items, c.item], specs: c.spec ? [...doc.specs, c.spec] : doc.specs };
+    case 'updateItem': return { ...doc, items: items(i => (i.id === c.id ? { ...i, ...c.patch } : i)) };
+    case 'removeItem':
+      return {
+        ...doc,
+        items: doc.items.filter(i => i.id !== c.id).map(i => (i.inputs?.includes(c.id) ? { ...i, inputs: i.inputs.filter(x => x !== c.id) } : i)),
+        specs: doc.specs.filter(s => s.id !== c.id),
+      };
+    case 'addFiles': return { ...doc, items: items(i => (i.id === c.item ? { ...i, files: [...(i.files ?? []).filter(f => !c.files.some(n => n.path === f.path)), ...c.files] } : i)) };
+    case 'removeFile': return { ...doc, items: items(i => (i.id === c.item ? { ...i, files: (i.files ?? []).filter(f => f.path !== c.path) } : i)) };
+    case 'addMeasurement': return spec(c.spec, s => {
+      if (s.measurements.some(m => m.key === c.measurement.key)) throw new Error(`Odczyt ${c.measurement.key} już istnieje`);
+      return { ...s, measurements: [...s.measurements, c.measurement] };
+    });
+    case 'removeMeasurement': return spec(c.spec, s => ({ ...s, measurements: s.measurements.filter(m => m.key !== c.key) }));
+    case 'setEvidence': return spec(c.spec, s => { const { evidence: _drop, ...rest } = s; return c.evidence ? { ...rest, evidence: c.evidence } : rest; });
+    default: return doc;
   }
 }
 
 export function apply(doc: Doc, command: Command, on = new Date().toISOString().slice(0, 10)): { doc: Doc; applied: Applied } {
+  if (isWorkspaceCommand(command)) {
+    const next = applyWorkspace(doc, command);
+    const check = DocSchema.safeParse(next);
+    if (!check.success) throw new Error(check.error.issues[0]?.message ?? 'Niepoprawna zmiana');
+    return { doc: next, applied: { command, before: { 'workspace:workspaces': doc.workspaces, 'workspace:items': doc.items, 'workspace:specs': doc.specs }, on } };
+  }
   if (command.type === 'setMeasurement') {
     const spec = doc.specs.find(s => s.id === command.spec);
     if (!spec || !spec.measurements.some(m => m.key === command.key)) throw new Error(`Nie ma pomiaru ${command.spec}.${command.key}`);
@@ -109,6 +179,8 @@ export function revert(doc: Doc, applied: Applied): Doc {
   const elements: (Wall | Opening)[] = [];
   for (const [key, snap] of Object.entries(applied.before)) {
     if (key === 'workspace:items') out = { ...out, items: snap as Item[] };
+    else if (key === 'workspace:workspaces') out = { ...out, workspaces: snap as Workspace[] };
+    else if (key === 'workspace:specs') out = { ...out, specs: snap as Spec[] };
     else if (key.startsWith('spec:')) out = { ...out, specs: out.specs.map(s => (s.id === (snap as Spec).id ? (snap as Spec) : s)) };
     else elements.push(snap as Wall | Opening);
   }
@@ -129,7 +201,7 @@ export function replay(base: Doc, list: { command: Command; on: string }[]): { d
 
 /** Wartość, której dotyczy komenda – do reguł statusu w edytorze (§5.6). */
 export function targetParam(doc: Doc, c: Command): Param | undefined {
-  if (c.type === 'setMeasurement' || c.type === 'refresh') return undefined;
+  if (c.type === 'setMeasurement' || c.type === 'refresh' || isWorkspaceCommand(c)) return undefined;
   if (c.type === 'moveWall' || c.type === 'setWallLine') return doc.walls.find(w => w.id === c.wall)?.line;
   if (c.type === 'setThickness') return doc.walls.find(w => w.id === c.wall)?.thickness;
   const o = doc.openings.find(x => x.id === c.opening);
