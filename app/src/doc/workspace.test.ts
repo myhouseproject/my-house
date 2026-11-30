@@ -39,3 +39,27 @@ describe('obszar roboczy', () => {
     expect(freshness(d, manifest).get('spec-r07')).toBe('to_verify');
   });
 });
+
+describe('projekty i elementy', () => {
+  it('nowy projekt, element z plikiem, zmiana nazwy, usunięcie – wszystko cofalne', () => {
+    let d = base;
+    const steps: ReturnType<typeof apply>[] = [];
+    const run = (c: Parameters<typeof apply>[1]) => { const r = apply(d, c, '2026-12-01'); steps.push(r); d = r.doc; };
+    run({ type: 'addWorkspace', workspace: { id: 'podczele', name: 'Dom – Podczele' } });
+    run({ type: 'addItem', item: { id: 'docs-1', name: 'Zdjęcia działki', type: 'documents', workspace: 'podczele' } });
+    run({ type: 'addFiles', item: 'docs-1', files: [{ path: 'sources/uploads/podczele/docs-1/a.jpg', name: 'a.jpg', size: 10 }] });
+    run({ type: 'addItem', item: { id: 'survey-1', name: 'Pomiary', type: 'survey', workspace: 'podczele', inputs: ['docs-1'] }, spec: { id: 'survey-1', measurements: [] } });
+    run({ type: 'addMeasurement', spec: 'survey-1', measurement: { key: 'a', label: 'Szerokość', value: 1200, status: 'to_verify' } });
+    run({ type: 'updateItem', id: 'docs-1', patch: { name: 'Zdjęcia' } });
+    expect(d.items.find(i => i.id === 'docs-1')!.name).toBe('Zdjęcia');
+    expect(freshness(d, manifest).get('survey-1')).toBe('to_verify');
+    run({ type: 'removeItem', id: 'docs-1' });
+    expect(d.items.find(i => i.id === 'survey-1')!.inputs).toEqual([]);
+    expect(() => apply(d, { type: 'removeWorkspace', id: 'podczele' })).toThrow();
+    for (const s of steps.reverse()) d = revert(d, s.applied);
+    expect(d).toEqual(base);
+  });
+  it('element w nieznanym projekcie jest odrzucany', () => {
+    expect(() => apply(base, { type: 'addItem', item: { id: 'x', name: 'X', type: 'documents', workspace: 'nie-ma' } })).toThrow();
+  });
+});
