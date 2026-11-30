@@ -80,9 +80,11 @@ export interface ProjectRuntime {
   stageFile(component: ComponentId, file: File): Promise<{ path: string; sha256: string; size: number }>;
   blobUrl(path: string): string;
 
-  save(message?: string): Promise<{ url: string; number: number }>;
-  setToken(token: string | null): void;              // fine-grained PAT, session storage only (E37-F01-S04)
-  hasToken(): boolean;
+  /** Save the draft as a new version in the project store (local-first; no GitHub, no token). */
+  save(message?: string): Promise<{ version: string }>;
+  history(limit?: number): Promise<{ id: string; message: string; at: string }[]>;
+  exportBundle(): Promise<Blob>;                     // .myhouse.json with all workspaces, files and blobs
+  importBundle(file: File): Promise<{ workspaces: string[] }>;
 
   component(id: ComponentId): LoadedComponent | undefined;
   find(query: string): { kind: 'component' | 'element'; id: string; label: string; urn?: Urn }[];
