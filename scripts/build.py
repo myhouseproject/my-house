@@ -182,6 +182,7 @@ def build(root=ROOT, scope='interior', test=False, tile_format=None):
             try:
                 for name in OUTPUT_FILES - {'build-manifest.json', 'sumy_sha256.txt'}:
                     if (stage / name).is_file():
+                        (release / name).parent.mkdir(parents=True, exist_ok=True)
                         shutil.copyfile(stage / name, release / name)
                 if (stage / 'google_models').is_dir():
                     shutil.copytree(stage / 'google_models', release / 'google_models')
