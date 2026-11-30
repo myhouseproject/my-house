@@ -48,5 +48,10 @@ Repozytorium: `app/` – nowa aplikacja; dotychczasowy kod Pythona zostaje jako 
 - [~] Faza 1 – część 1 (branch `feature/app-phase1`): aplikacja `app/` (React + three.js + manifold),
   schemat `myhouse.document/1`, importer `scripts/export_document.py`, rzut 2D + 3D zsynchronizowane,
   drzewo elementów, właściwości z pochodzeniem, widok na telefon, deploy `/app`, testy (Vitest + CI).
-- [ ] Faza 1 – część 2: wymiarowanie w 2D, przyciąganie do narożników, przekroje/widoki ścian,
+- [x] Projekt produktu i platformy: `docs/PRODUCT_DESIGN.md` (kierunek zaakceptowany; kolejność: korekta → wykończenie → udostępnianie → rysowanie).
+- [~] Faza 2 „Korekta” – część 1: `document/2` (ściany jako odcinki z przypięciami, otwory w ścianach, pomieszczenia
+  związane z licami, stosy twierdzeń), folder `project/` (kanoniczny YAML), komendy z undo/redo i szkicem w przeglądarce,
+  przeciąganie ścian/otworów z przyciąganiem, pole wymiaru (`+52,6`, `75+100+90cm`), reguły statusu (pomiar stawia opór),
+  panele Wpływ / Problemy / Historia, zapis jako PR (token). Aplikacja nie potrzebuje już Pythona.
+- [ ] Faza 1 – część 2 (przeniesione): wymiarowanie w 2D, przyciąganie do narożników, przekroje/widoki ścian,
   ostrość renderu (materiały), wnętrza istniejące jako odniesienie (meble z obecnego modelu).

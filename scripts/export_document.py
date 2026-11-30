@@ -27,6 +27,9 @@ STATUS = {  # słownik statusów źródła → statusy dokumentu
 }
 
 
+AS_BUILT_SOURCE = {}  # wypełniane w build_document z rekordów as_built
+
+
 def provenance(item, fallback='project', note=None):
     raw = item.get('as_built_status') or item.get('geometry_status') or item.get('status') or fallback
     record = {'status': STATUS.get(raw, 'assumed'), 'source_status': raw}
@@ -35,6 +38,8 @@ def provenance(item, fallback='project', note=None):
         record['source'] = {k: v for k, v in source.items() if isinstance(v, (str, int, float))}
     if item.get('as_built_source_id'):
         record['source_id'] = item['as_built_source_id']
+    elif item.get('as_built_status') and AS_BUILT_SOURCE.get(item['as_built_status']):
+        record['source_id'] = AS_BUILT_SOURCE[item['as_built_status']]
     text = note or item.get('note')
     if text:
         record['note'] = text.strip()
@@ -50,6 +55,8 @@ def build_document():
     house = project_config.load_house_2d_model()
     params = project_config.load_house_3d_params()
     source = house['source_data']
+    for record in (house.get('as_built') or {}).get('records', []):
+        AS_BUILT_SOURCE.setdefault(record.get('type'), record.get('source_id'))
     level = {'id': 'L0', 'name': 'Parter', 'elevation_mm': params['finished_floor_level_mm'],
              'ceiling_mm': params['finished_ceiling_height_mm'], 'wall_top_mm': params['wall_top_mm'],
              'slab_thickness_mm': params['slab_thickness_mm']}
@@ -59,6 +66,8 @@ def build_document():
         'z_bottom_mm': wall.get('z_bottom_mm') if wall.get('z_bottom_mm') is not None else 0.0,
         'z_top_mm': wall.get('z_top_mm') if wall.get('z_top_mm') is not None else float(params['wall_top_mm']),
         'provenance': provenance(wall),
+        **({'project_footprint_mm': (wall.get('project_values') or {}).get('polygon_mm')}
+           if (wall.get('project_values') or {}).get('polygon_mm') else {}),
     } for wall in source['wall_cut_profiles']]
 
     openings = []
@@ -82,7 +91,9 @@ def build_document():
             'sill_mm': 0.0, 'top_mm': float(height), 'nominal_width_mm': door.get('nominal_width_mm'),
             'nominal_height_mm': door.get('nominal_height_mm'), 'rooms': door.get('adjacent_room_numbers', []),
             'label': door.get('location') or door.get('source_tag'),
-            'height_status': 'derived', 'provenance': provenance(door)})
+            'height_status': 'derived', 'provenance': provenance(door),
+            **({'project_rect_mm': rect(door['project_values']['core_opening_bbox_mm'])}
+               if (door.get('project_values') or {}).get('core_opening_bbox_mm') else {})})
     for passage in source.get('unlabelled_passages', []):
         openings.append({
             'id': passage['id'], 'type': 'passage', 'level': 'L0', 'rect_mm': rect(passage['core_opening_bbox_mm']),
@@ -96,6 +107,8 @@ def build_document():
         'reported_area_m2': room.get('reported_area_m2'),
         'clear_height_mm': room.get('clear_height_reference_mm'),
         'provenance': provenance(room, note=room.get('geometry_note')),
+        **({'project_polygon_mm': (room.get('project_values') or {}).get('floor_reference_polygon_mm')}
+           if (room.get('project_values') or {}).get('floor_reference_polygon_mm') else {}),
     } for room in source['rooms']]
 
     issues = [{'id': i['id'], 'topic': i['topic'], 'priority': i.get('priority'),
