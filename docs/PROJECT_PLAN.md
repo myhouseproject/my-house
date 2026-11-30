@@ -55,3 +55,20 @@ Repozytorium: `app/` – nowa aplikacja; dotychczasowy kod Pythona zostaje jako 
   panele Wpływ / Problemy / Historia, zapis jako PR (token). Aplikacja nie potrzebuje już Pythona.
 - [ ] Faza 1 – część 2 (przeniesione): wymiarowanie w 2D, przyciąganie do narożników, przekroje/widoki ścian,
   ostrość renderu (materiały), wnętrza istniejące jako odniesienie (meble z obecnego modelu).
+
+## Faza 3 (część 1) – obszar roboczy w stylu Fabric
+
+Aplikacja nie jest już jednym ekranem edytora. Startuje od **obszaru roboczego** z elementami (items), połączonymi w przepływ jak w platformie danych:
+
+| Warstwa | Element | Plik |
+|---|---|---|
+| Źródła | PDF-y, zdjęcia, usługi geoportalu (z `sources/manifest.yaml`) | `project/workspace.yaml` |
+| Brąz | Specyfikacje YAML – odczyty ze statusem (pomiar / projekt / do weryfikacji) i pinezką na zdjęciu-dowodzie | `project/specs.yaml` |
+| Srebro | Rzut 2D – edytor ścian i otworów | `walls.yaml`, `openings.yaml`, `rooms.yaml` |
+| Złoto | Model 3D | `project.yaml` |
+| Semantyka | Elementy i miary (pola, obwody, ściany netto) | liczone z modelu |
+| Wizualizacja | Wnętrza, teren i ogród | na razie `planned` |
+
+Świeżość działa jak w lakehouse: każdy element ma wersję = hash własnej treści + wersje wejść. Element jest „do odświeżenia”, gdy jego zapisany `refreshed.inputs` różni się od bieżącego hasha wejść. Zmiana odczytu w specyfikacji natychmiast oznacza rzut, model i semantykę jako nieaktualne; „Odśwież w dół” stempluje je jako komenda (z cofaniem) i trafia do PR razem z resztą zmian.
+
+Następne kroki: dodawanie elementów z UI (upload plików do repo), definicje miar w semantyce, element „wnętrze” z kartami decyzji (płytki R07), teren/ogród.

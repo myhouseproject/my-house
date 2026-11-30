@@ -45,13 +45,13 @@ rooms:
     reported_area_m2: 9.9
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R02
     name: Pralnia
     number: 2
@@ -85,13 +85,13 @@ rooms:
     reported_area_m2: 4
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R03
     name: Łazienka
     number: 3
@@ -134,13 +134,13 @@ rooms:
     reported_area_m2: 5.3
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R04
     name: Sypialnia dziecięca
     number: 4
@@ -174,13 +174,13 @@ rooms:
     reported_area_m2: 10.8
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R05
     name: Sypialnia dziecięca
     number: 5
@@ -223,14 +223,14 @@ rooms:
     reported_area_m2: 10.8
     clear_height_mm: 2600
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: measured
   - id: R06
     name: Komunikacja
     number: 6
@@ -273,14 +273,14 @@ rooms:
     reported_area_m2: 10.5
     clear_height_mm: 2600
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: measured
   - id: R07
     name: Łazienka
     number: 7
@@ -314,14 +314,14 @@ rooms:
     reported_area_m2: 11.2
     clear_height_mm: 2600
     provenance:
-      status: measured
-      source_id: bathroom-r07-survey-2026-11
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: measured
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: measured
+      source_id: bathroom-r07-survey-2026-11
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: measured
   - id: R08
     name: Sypialnia
     number: 8
@@ -355,13 +355,13 @@ rooms:
     reported_area_m2: 12.7
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R09
     name: Garderoba
     number: 9
@@ -395,13 +395,13 @@ rooms:
     reported_area_m2: 13.1
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R10
     name: Salon
     number: 10
@@ -447,13 +447,13 @@ rooms:
     reported_area_m2: 34.1
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R11
     name: "Kuchnia + jadalnia"
     number: 11
@@ -484,13 +484,13 @@ rooms:
     reported_area_m2: 20.5
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R12
     name: Pom. gosp.
     number: 12
@@ -524,13 +524,13 @@ rooms:
     reported_area_m2: 9.2
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R13
     name: Garaż
     number: 13
@@ -576,13 +576,13 @@ rooms:
     reported_area_m2: 41.9
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R14
     name: Spiżarnia
     number: 14
@@ -616,13 +616,13 @@ rooms:
     reported_area_m2: 4.2
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector
   - id: R15
     name: Gabinet
     number: 15
@@ -656,10 +656,10 @@ rooms:
     reported_area_m2: 10.5
     clear_height_mm: 2600
     provenance:
-      status: project
-      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
-      source_status: reconstructed_from_vector
       source:
         location: "Rzut parteru, skala 1:50"
         pdf_page: 26
         sheet: A-AA-0-01
+      status: project
+      note: "Obrys kontrolny do modelowania, nie inwentaryzacja. Granice funkcjonalne między otwartymi strefami i w świetle drzwi zrekonstruowano; nie są dodatkowymi ścianami."
+      source_status: reconstructed_from_vector

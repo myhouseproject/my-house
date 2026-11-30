@@ -105,6 +105,33 @@ export const Room = z.object({
 });
 export type Room = z.infer<typeof Room>;
 
+// ---- obszar roboczy (elementy jak w Fabric) i specyfikacje (warstwa brązowa) ----
+export const ItemType = z.enum(['source', 'spec', 'plan2d', 'model3d', 'semantic', 'interior', 'site', 'pipeline']);
+export type ItemType = z.infer<typeof ItemType>;
+export const Layer = z.enum(['sources', 'bronze', 'silver', 'gold', 'semantic', 'visual']);
+export type Layer = z.infer<typeof Layer>;
+export const Item = z.object({
+  id: z.string(), name: z.string(), type: ItemType, layer: Layer,
+  sources: z.array(z.string()).optional(),       // identyfikatory z sources/manifest.yaml
+  inputs: z.array(z.string()).optional(),        // elementy, z których powstaje
+  planned: z.boolean().optional(),
+  refreshed: z.object({ inputs: z.string(), on: z.string() }).optional(),
+});
+export type Item = z.infer<typeof Item>;
+
+export const MeasurementStatus = z.enum(['measured', 'project', 'ordered', 'assumed', 'derived', 'to_verify']);
+export const Measurement = z.object({
+  key: z.string(), label: z.string(), value: z.number(), status: MeasurementStatus,
+  expression: z.string().optional(), note: z.string().optional(),
+  pin: z.tuple([z.number(), z.number()]).optional(),   // położenie na zdjęciu dowodu, % szer./wys.
+});
+export type Measurement = z.infer<typeof Measurement>;
+export const Spec = z.object({
+  id: z.string(), source: z.string(), evidence: z.string().optional(), note: z.string().optional(),
+  measurements: z.array(Measurement),
+});
+export type Spec = z.infer<typeof Spec>;
+
 export const Issue = z.object({ id: z.string(), topic: z.string(), priority: z.string().optional(), observation: z.string().optional(), handling: z.string().optional() });
 
 export const Doc = z.object({
@@ -116,7 +143,13 @@ export const Doc = z.object({
   openings: z.array(Opening),
   rooms: z.array(Room),
   issues: z.array(Issue),
+  items: z.array(Item),
+  specs: z.array(Spec),
 }).superRefine((d, ctx) => {
+  const itemIds = new Set(d.items.map(i => i.id));
+  for (const i of d.items) for (const input of i.inputs ?? [])
+    if (!itemIds.has(input)) ctx.addIssue({ code: 'custom', message: `${i.id}: nieznane wejście ${input}` });
+  for (const s of d.specs) if (!d.items.some(i => i.id === s.id && i.type === 'spec')) ctx.addIssue({ code: 'custom', message: `Specyfikacja ${s.id} nie ma elementu w obszarze roboczym` });
   const ids = new Set<string>();
   for (const e of [...d.walls, ...d.frozen_walls, ...d.openings, ...d.rooms]) {
     if (ids.has(e.id)) ctx.addIssue({ code: 'custom', message: `Powtórzony identyfikator ${e.id}` });
