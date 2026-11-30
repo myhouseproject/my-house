@@ -52,8 +52,58 @@ tile_layout:
   material: bathroom_tile_marble
   grout_material: bathroom_grout
   note: Umowny format 120×60 cm; liczba i docinki wynikają z modelu, bez zamówienia materiału.
+tile_design:
+  status: concept_variants_for_comparison
+  provenance:
+    type: assumed
+    source_id: user-bathroom-r07-tile-ideas
+    note: >
+      Warianty do porównania przez inwestora; wzory i formaty nie są wyborem produktu.
+      Wariant A odtwarza dotychczasowy układ prosty. Zapas na docinki jest roboczy –
+      do potwierdzenia z glazurnikiem.
+  plan_groups:
+    FLOOR: {label: Podłoga, view: plan_from_above}
+    S1: {label: 'S1 – ściana z drzwiami DR12', view: elevation_from_room}
+    S2: {label: 'S2 – prawa (WC, prysznic, P12)', view: elevation_from_room}
+    S3: {label: 'S3 – okienna (W05)', view: elevation_from_room}
+    S4: {label: 'S4 – lewa (umywalki, W06)', view: elevation_from_room}
+    CEILING: {label: Sufit podwieszany, view: reflected_plan_as_from_above}
+  patterns:
+    stack: Układ prosty (spoiny w krzyż)
+    offset_1_2: Przesunięcie o 1/2 płytki
+    offset_1_3: Przesunięcie o 1/3 płytki
+    herringbone: Jodełka
+    diagonal: Karo (45°)
+  waste_allowance_pct:
+    stack: 10
+    offset_1_2: 10
+    offset_1_3: 12
+    herringbone: 15
+    diagonal: 15
+  sliver_warning_mm: 100
+  active_variant: A
+  variants:
+    A:
+      label: Pomysł A – układ prosty (stan obecny)
+      note: Podłoga 120×120, ściany 120×60 poziomo, spoiny w krzyż.
+      roles:
+        floor: {pattern: stack, orientation: horizontal}
+        wall: {pattern: stack, orientation: horizontal}
+    B:
+      label: Pomysł B – jodełka na podłodze, ściany pionowo
+      note: Podłoga 120×60 w jodełkę, ściany 60×120 ustawione pionowo.
+      roles:
+        floor: {tile_format: '120x60', pattern: herringbone}
+        wall: {pattern: stack, orientation: vertical}
+    C:
+      label: Pomysł C – ściany z przesunięciem 1/2
+      note: Podłoga 120×120 prosto, ściany 120×60 poziomo z przesunięciem o pół płytki.
+      roles:
+        floor: {pattern: stack, orientation: horizontal}
+        wall: {pattern: offset_1_2, orientation: horizontal}
 surfaces:
   - id: FLOOR
+    plan_group: FLOOR
     role: floor
     finish: tile
     tile_format: '120x120'
@@ -63,6 +113,7 @@ surfaces:
     grid_origin_uv_mm: [140, 25]
     note: Gotowa powierzchnia płytek pozostaje dokładnie na Z=0.
   - id: EAST_BACKSPLASH
+    plan_group: S4
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -71,6 +122,7 @@ surfaces:
     face_side: max
     grid_origin_uv_mm: [15, 0]
   - id: EAST_UPPER_PAINT
+    plan_group: S4
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -79,6 +131,7 @@ surfaces:
     face_side: max
     grid_origin_uv_mm: [15, 0]
   - id: EAST_WET_WALL
+    plan_group: S4
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -90,6 +143,7 @@ surfaces:
       - id: W06
         rect_uv_mm: [[3350, 0], [4250, 2600]]
   - id: SOUTH_WET_WALL
+    plan_group: S3
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -101,6 +155,7 @@ surfaces:
       - id: W05
         rect_uv_mm: [[0, 0], [900, 2600]]
   - id: WEST_DRY_WALL
+    plan_group: S2
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -109,6 +164,7 @@ surfaces:
     face_side: min
     grid_origin_uv_mm: [15, 0]
   - id: NORTH_ENTRY_WALL
+    plan_group: S1
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -120,6 +176,7 @@ surfaces:
       - id: DR12
         rect_uv_mm: [[765, 0], [1765, 2100]]
   - id: CEILING
+    plan_group: CEILING
     role: ceiling
     finish: paint
     material: bathroom_ceiling
@@ -127,6 +184,7 @@ surfaces:
     uv_axes: [0, 1]
     face_side: min
   - id: WEST_WET_WALL
+    plan_group: S2
     role: wall
     finish: tile
     tile_format: '120x60'

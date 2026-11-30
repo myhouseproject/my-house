@@ -1,5 +1,14 @@
 schema_version: 1
 sources:
+  user-bathroom-r07-tile-ideas:
+    kind: user_statement
+    availability: unavailable
+    status: assumed
+    note: >
+      Dyspozycja inwestora z 2026-11-29/30: określić format, kształt i układ płytek
+      łazienki R07 na podłodze i ścianach („mamy kilka pomysłów”), z modelem 3D
+      oraz rzutami 2D podłogi, ścian i sufitu. Konkretne warianty A/B/C są propozycją
+      do porównania, nie wyborem inwestora ani produktu.
   user-family-rooms-furniture:
     kind: user_statement
     availability: unavailable

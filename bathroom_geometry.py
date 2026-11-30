@@ -13,6 +13,8 @@ import numpy as np
 import trimesh
 from shapely.geometry import box
 
+from tile_layout import layout_surface, resolve_tiling, visible_tile
+
 ROOT = Path(__file__).resolve().parent
 
 
@@ -209,6 +211,9 @@ def build_bathroom(configuration, emit, *, finishes=None):
                 extras['finish_tile_format'] = fixture['tile_format']
             if fixture.get('tile_size_uv_mm') is not None:
                 extras['finish_tile_size_uv_mm'] = list(fixture['tile_size_uv_mm'])
+            for key in ('tile_pattern', 'tile_orientation', 'tile_variant'):
+                if fixture.get(key) is not None:
+                    extras['finish_'+key] = fixture[key]
         emit(name, category, material, result,
              source, True, detail or fixture.get('role', ''), fixture['id'], extras)
 
@@ -544,19 +549,6 @@ def _build_finishes(configuration, add, box_mesh, cylinder, combine):
     or entry. No raster image is used to impersonate scene geometry.
     """
     cfg = configuration
-    base_tiling = dict(cfg['tile_layout'])
-    default_format = base_tiling.get('active_format')
-    force_format = base_tiling.get('force_format')
-    presets = cfg.get('tile_format_presets', {})
-
-    def surface_tiling(surface):
-        format_key = force_format or surface.get('tile_format') or default_format
-        tiling = dict(base_tiling)
-        if format_key:
-            if format_key not in presets:
-                raise ValueError(f"Unknown bathroom tile format: {format_key}")
-            tiling.update(presets[format_key])
-        return tiling, format_key
 
     def polygons(geometry):
         if geometry.is_empty:
@@ -595,9 +587,13 @@ def _build_finishes(configuration, add, box_mesh, cylinder, combine):
                 detail=surface.get('note', 'Wykończenie malowane według koncepcji jasnego wariantu'))
             continue
 
-        tiling, tile_format = surface_tiling(surface)
+        tiling = resolve_tiling(cfg, surface)
+        tile_format = tiling['tile_format']
         spec = finish_spec({**surface, 'tile_format': tile_format,
-                            'tile_size_uv_mm': list(tiling['size_uv_mm'])})
+                            'tile_size_uv_mm': list(tiling['size_uv_mm']),
+                            'tile_pattern': tiling['pattern'],
+                            'tile_orientation': tiling['orientation'],
+                            'tile_variant': tiling['variant']})
         side_max = surface['face_side'] == 'max'
         tile_depth = min(tiling['facing_depth_mm'], hi[normal_axis]-lo[normal_axis])
         recess = tiling['grout_recess_mm']
@@ -610,17 +606,11 @@ def _build_finishes(configuration, add, box_mesh, cylinder, combine):
             tile_lo, tile_hi = lo[normal_axis], lo[normal_axis]+tile_depth
         add(prefix+'_grout', tiling['grout_material'], combine(extrude_uv(area, back_lo, back_hi, [u, v])), spec,
             detail='Cofnięta spoina; kolor i szerokość robocze')
-        widths = np.asarray(tiling['size_uv_mm'], dtype=float)
-        origin = np.asarray(surface['grid_origin_uv_mm'], dtype=float)
-        first = np.floor((lo[[u, v]]-origin)/widths).astype(int)
-        last = np.ceil((hi[[u, v]]-origin)/widths).astype(int)
-        gap = tiling['grout_width_mm']/2
+        # Ten sam układ co w rzutach 2D (tile_layout) – wzór, docinki, punkt startu.
+        layout = layout_surface(surface, tiling, area=area)
         pieces = []
-        for i in range(first[0], last[0]):
-            for j in range(first[1], last[1]):
-                start = origin+np.array([i, j])*widths
-                tile = box(*(start+gap), *(start+widths-gap))
-                pieces.extend(extrude_uv(area.intersection(tile), tile_lo, tile_hi, [u, v]))
+        for piece in layout.pieces:
+            pieces.extend(extrude_uv(visible_tile(piece, tiling), tile_lo, tile_hi, [u, v]))
         add(prefix+'_tiles', tiling['material'], combine(pieces), spec,
             detail=tiling['note'])
 
