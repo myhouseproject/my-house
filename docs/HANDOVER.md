@@ -52,15 +52,18 @@ Patrząc z drzwi DR12 w stronę okien: **S1** ściana z drzwiami, **S2** prawa (
 Narożniki: N1 = S1/S4, N2 = S1/S2, N3 = S2/S3, N4 = S3/S4.
 Układ lokalny `bathroom.yaml`: origin (27737.4, 6419.2), x = −X świata (od S4 do S2), y = −Y (od S1 do S3).
 
-## 3a. Narzędzie płytek R07 (branch `feature/r07-tiles`, 2026-11-30)
-- `tile_layout.py` – jeden silnik układu (wzory: `stack`, `offset_1_2`, `offset_1_3`, `herringbone`, `diagonal`;
-  orientacja pozioma/pionowa; punkt startu; fuga). Zasila **model 3D** (`bathroom_geometry._build_finishes`)
-  i **rzuty 2D** – liczby i geometria nie mogą się rozjechać.
-- YAML: `bathroom-finishes.yaml` → `tile_design` (warianty A/B/C, `active_variant` = wariant w 3D,
-  zapas na docinki wg wzoru, próg wąskich docinek) + `plan_group` (FLOOR, S1–S4, CEILING) na powierzchniach.
-- Rzuty: `scripts/generate_tile_plans.py` → `plytki_R07.html` (podłoga, ściany z wnętrza, sufit z oczkami;
-  tabela: m², całe/docinane, zamówienie min–max, wąskie docinki). W buildzie i w `dist/`, link w podglądzie 3D.
-- Testy: `tests/test_tile_layout.py` (pokrycie bez szczelin dla każdego wzoru, warianty, zgodność 3D z układem).
+## 3a. Edytor w portalu + moduł płytek (branch `feature/r07-tiles`, PR #45)
+- **Edytor** (przycisk ✎ w portalu): zakładki *Właściwości* (dowolny element: dane, źródło, wycinek YAML),
+  *Płytki*, *YAML* (edycja pliku modułu z walidacją), *Zapis* (PR do repo przez GitHub API, token fine-grained
+  w przeglądarce). Kod: `editor/editor.js`, dane osadza `aktualizuj_podglad.py` (`editor_data`), adres repo
+  i pliki modułów w `project.yaml → editor`. Hooki w szablonie: `selectModelPart → editorSelect`,
+  `__editorReplaceGeometry` (WebGL i Canvas2D) – podmiana geometrii bez przebudowy sceny.
+- **Moduł płytek**: plik `modules/06_interior/extracts/bathroom-tile-design.yaml` (warianty, `active_variant`,
+  zapas, próg wąskich docinek); `project_config.load_interior_model` dołącza go do `bathroom_finishes.tile_design`.
+  Silnik: `tile_layout.py` (model 3D w buildzie) i port `editor/tile_layout.js` (na żywo w portalu) –
+  test zgodności Python↔JS dla każdego wariantu i ściany; test round-trip YAML z edytora.
+- Wzory: prosty, 1/2, 1/3, jodełka, karo; pion/poziom; punkt startu; „Wyśrodkuj układ”; nowy wariant = kopia.
+- Następne moduły edytora: ściany i otwory (rysowanie/przesuwanie), meble, katalog produktów, rzut 2D w edytorze.
 
 ## 4. Otwarte sprawy / do potwierdzenia
 1. ~~PR `feature/r07-as-built`~~ – otwarty jako #44.

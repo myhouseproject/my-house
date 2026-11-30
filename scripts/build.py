@@ -29,7 +29,6 @@ GENERATED_FILES = {
     'kontrola_modelu.json', 'google_model_georef.json', 'build-manifest.json',
     'sumy_sha256.txt', 'index.html', 'podglad_3d.html', 'walidacja_projektu.json',
     'decyzje_projektowe.json', 'polityki_pomieszczen.json', 'puzzle/index.html',
-    'plytki_R07.html',
 }
 GENERATED_SUFFIXES = {'.glb', '.kmz', '.obj', '.mtl', '.step'}
 MANUFACTURER_MODEL_SUFFIXES = {'.obj', '.mtl'}
@@ -174,7 +173,6 @@ def build(root=ROOT, scope='interior', test=False, tile_format=None):
             run(stage, sys.executable, 'export_scene_downloads.py', *(['--local-only'] if scope == 'interior' else []))
             run(stage, sys.executable, 'aktualizuj_podglad.py')
             run(stage, sys.executable, 'scripts/generate_puzzle_viewer.py', '--output', 'puzzle/index.html')
-            run(stage, sys.executable, 'scripts/generate_tile_plans.py', '--output', 'plytki_R07.html')
             report = write_reports(stage, scope)
             tests = run_tests(stage, scope) if test else {'status': 'not_requested'}
             if inventory['source_sha256'] != source_manifest(root)['source_sha256']:

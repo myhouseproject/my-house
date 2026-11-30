@@ -13,7 +13,6 @@ PUBLIC_FILES = {
     'dom_powloka.glb', 'dom_bryla.glb', 'dom_Gruszowa60.glb', 'dom_Gruszowa60.kmz',
     'google_model_georef.json', 'kontrola_modelu.json', 'lista_elementow.json',
     'build-manifest.json', 'sumy_sha256.txt', 'walidacja_projektu.json',
-    'plytki_R07.html',
 }
 
 

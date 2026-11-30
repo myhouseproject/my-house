@@ -3,7 +3,7 @@
 Moduł nie zawiera stałych geometrycznych ani materiałowych: format, fuga, wzór,
 punkt startu i zapas pochodzą z `bathroom-finishes.yaml` (sekcje `tile_layout`,
 `tile_format_presets`, `tile_design`). Ten sam wynik zasila model 3D
-(`bathroom_geometry._build_finishes`) i rzuty 2D (`scripts/generate_tile_plans.py`),
+(`bathroom_geometry._build_finishes`) i edytor w portalu (port JS: `editor/tile_layout.js`, testowany na zgodność),
 więc liczby w tabeli i geometria w scenie nie mogą się rozjechać.
 
 Konwencja: `size_uv_mm` to rozstaw siatki (płytka + fuga). Widoczna płytka jest
@@ -211,6 +211,15 @@ def _cut_size(cell, piece, tiling, rotated):
     return (round(a, 1), round(b, 1))
 
 
+def _polygonal(geometry):
+    """Tylko części powierzchniowe – styk z krawędzią otworu daje zdegenerowane linie,
+    które zawyżałyby wymiary docinki."""
+    if geometry.geom_type in ('Polygon', 'MultiPolygon'):
+        return geometry
+    parts = [g for g in getattr(geometry, 'geoms', []) if g.geom_type in ('Polygon', 'MultiPolygon') and g.area > 0]
+    return unary_union(parts) if parts else Polygon()
+
+
 def layout_surface(surface, tiling, area=None):
     area = surface_area(surface) if area is None else area
     layout = SurfaceLayout(surface['id'], area, tiling)
@@ -219,7 +228,7 @@ def layout_surface(surface, tiling, area=None):
     for cell, rotated in _cells(area.bounds, tiling):
         if not cell.intersects(area):
             continue
-        piece = cell.intersection(area)
+        piece = _polygonal(cell.intersection(area))
         if piece.is_empty or piece.area < 1.0:
             continue
         is_cut = piece.area < cell.area * FULL_TILE_RATIO

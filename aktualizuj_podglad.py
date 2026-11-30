@@ -18,6 +18,34 @@ def inline_json(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False).replace('</', '<\\/')
 
 
+def editor_data(interior):
+    """Dane edytora: moduł płytek, powierzchnie R07 z wycinkami YAML i adres repozytorium (project.yaml)."""
+    finishes = interior.get('bathroom_finishes')
+    if not (ROOT / 'project.yaml').exists():
+        return None
+    project = project_config.load_yaml(ROOT / 'project.yaml')
+    editor = project.get('editor') or {}
+    tiles = (editor.get('modules') or {}).get('tiles')
+    if not finishes or not finishes.get('tile_design') or not tiles or not (ROOT / tiles['surfaces_file']).exists():
+        return None
+    raw = (ROOT / tiles['surfaces_file']).read_text(encoding='utf-8').splitlines()
+    snippets, current = {}, None
+    for line in raw:
+        if line.startswith('  - id: '):
+            current = line.split(':', 1)[1].strip()
+            snippets[current] = []
+        elif current and not line.startswith('    '):
+            current = None
+        if current:
+            snippets[current].append(line)
+    keys = ('tile_layout', 'tile_format_presets', 'tile_design', 'surfaces', 'room_reference')
+    return {'finishes': {k: finishes[k] for k in keys if k in finishes},
+            'frame': interior['bathroom']['frame'],
+            'surface_yaml': {k: '\n'.join(v) for k, v in snippets.items()},
+            'repository': editor['repository'],
+            'tile_design_path': tiles['file'], 'finishes_path': tiles['surfaces_file']}
+
+
 def build_viewer():
     source = project_config.load_house_2d_model()['source_data']
     local_scene = read_json('scena_lokalna.json', {'parts': []})
@@ -56,6 +84,10 @@ def build_viewer():
                 'map_scene_available': bool(scene.get('parts')), 'google_available': bool(georef)}
     s = (ROOT / 'podglad_szablon.html').read_text(encoding='utf-8')
     s = s.replace('__CAPTURE_SCRIPT__', (ROOT / 'viewer_capture.js').read_text(encoding='utf-8'))
+    scripts = [ROOT / 'assets/vendor/js-yaml.min.js', ROOT / 'editor/tile_layout.js', ROOT / 'editor/editor.js']
+    s = s.replace('__EDITOR_SCRIPTS__', '\n'.join(p.read_text(encoding='utf-8').replace('</script', '<\\/script')
+                                                  for p in scripts if p.exists()))
+    s = s.replace('__EDITOR_DATA__', inline_json(editor_data(interior)))
     for marker, value in [('__SCENE__', scene), ('__SCENE_LOCAL__', local_scene), ('__ROOM_LABELS__', rooms),
                           ('__VIEWER_CONFIG__', metadata), ('__GOOGLE_MODEL_GEOREF__', georef)]:
         s = s.replace(marker, inline_json(value))

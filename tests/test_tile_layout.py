@@ -1,5 +1,9 @@
 """Układ płytek: pełne pokrycie bez nakładania, warianty z YAML, zgodność 3D z rzutami."""
 import copy
+import json
+from pathlib import Path
+import shutil
+import subprocess
 import unittest
 
 from shapely.geometry import box
@@ -123,14 +127,42 @@ class TileLayoutTests(unittest.TestCase):
                 depth = tiling['facing_depth_mm']
                 self.assertAlmostEqual(floor['mesh'].volume * 1e9, visible * depth, delta=visible * depth * 1e-3)
 
-    def test_plans_page_renders_every_variant_and_group(self):
-        from scripts.generate_tile_plans import build_page
-        html = build_page(self.cfg)
+    @unittest.skipUnless(shutil.which('node'), 'node niedostępny')
+    def test_browser_engine_matches_python_for_every_variant_and_wall(self):
+        """Edytor w portalu liczy układ w JS – musi dawać te same liczby co model 3D."""
+        root = Path(__file__).resolve().parents[1]
+        script = ("const T=require(process.argv[1]);const cfg=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+                  "const out={};for(const v of T.variantNames(cfg)){out[v]={};"
+                  "for(const [k,items] of Object.entries(T.groupLayouts(cfg,v)))"
+                  "out[v][k]=items.map(i=>{const q=T.orderQuantity(i.layout);"
+                  "return [q.full,q.cut,q.area_m2,q.order_min,T.cutList(i.layout)]});}"
+                  "process.stdout.write(JSON.stringify(out));")
+        result = subprocess.run(['node', '-e', script, str(root / 'editor/tile_layout.js')],
+                                input=json.dumps(self.cfg), capture_output=True, text=True, check=True)
+        js = json.loads(result.stdout)
         for name in tl.variant_names(self.cfg):
-            self.assertIn(f'id="sec{name}"', html)
-        for label in ('Podłoga', 'S1', 'S2', 'S3', 'S4', 'Sufit'):
-            self.assertIn(label, html)
-        self.assertNotIn('<script src', html)
+            for key, items in tl.group_layouts(self.cfg, name).items():
+                with self.subTest(variant=name, group=key):
+                    expected = []
+                    for _, layout in items:
+                        q = tl.order_quantity(layout)
+                        cuts = [['×'.join(map(str, size)), n] for size, n in layout.cut_list()]
+                        expected.append([q['full'], q['cut'], q['area_m2'], q['order_min'], sorted(cuts)])
+                    got = [[f, c, a, o, sorted(cl)] for f, c, a, o, cl in js[name][key]]
+                    self.assertEqual(got, expected)
+
+    @unittest.skipUnless(shutil.which('node'), 'node niedostępny')
+    def test_editor_yaml_roundtrips_into_python_unchanged(self):
+        """Zapis z edytora (js-yaml) musi wczytać się w Pythonie bez zmian – inaczej PR zepsułby dane."""
+        import yaml
+        root = Path(__file__).resolve().parents[1]
+        script = ("const Y=require(process.argv[1]);"
+                  "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+                  "process.stdout.write(Y.dump(d,{lineWidth:110,noRefs:true,flowLevel:3}));")
+        design = self.cfg['tile_design']
+        result = subprocess.run(['node', '-e', script, str(root / 'assets/vendor/js-yaml.min.js')],
+                                input=json.dumps(design), capture_output=True, text=True, check=True)
+        self.assertEqual(yaml.safe_load(result.stdout), design)
 
 
 if __name__ == '__main__':

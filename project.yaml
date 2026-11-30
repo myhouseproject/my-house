@@ -16,6 +16,14 @@ project:
     authoritative_dimensions: local_building_frame
     map_transform_changes_local_dimensions: false
 
+editor:
+  # Edytor w portalu zapisuje zmiany jako Pull Request do tego repozytorium.
+  repository: {owner: myhouseproject, name: my-house, base_branch: main}
+  modules:
+    tiles:
+      file: modules/06_interior/extracts/bathroom-tile-design.yaml
+      surfaces_file: modules/06_interior/extracts/bathroom-finishes.yaml
+
 evidence:
   source_manifest: sources/manifest.yaml
   decision_register: config/decisions.yaml
