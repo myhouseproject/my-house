@@ -56,19 +56,19 @@ Repozytorium: `app/` – nowa aplikacja; dotychczasowy kod Pythona zostaje jako 
 - [ ] Faza 1 – część 2 (przeniesione): wymiarowanie w 2D, przyciąganie do narożników, przekroje/widoki ścian,
   ostrość renderu (materiały), wnętrza istniejące jako odniesienie (meble z obecnego modelu).
 
-## Faza 3 (część 1) – obszar roboczy w stylu Fabric
+## Plan od 2026-11-30: platforma w modelu pracy Power BI Service / Fabric
 
-Aplikacja nie jest już jednym ekranem edytora. Startuje od **obszaru roboczego** z elementami (items), połączonymi w przepływ jak w platformie danych:
+Benchmark Fabric + narzędzi architektonicznych (Revit, Archicad, SketchUp, Chief Architect, Homestyler, Rayon, Arcol, magicplan) i docelowa koncepcja: dokument „my-house – benchmark” (claude.ai). W aplikacji obowiązuje słownictwo budowlane; terminy z platform danych służą tylko do porównań.
 
-| Warstwa | Element | Plik |
+| Etap | Zakres | Stan |
 |---|---|---|
-| Źródła | PDF-y, zdjęcia, usługi geoportalu (z `sources/manifest.yaml`) | `project/workspace.yaml` |
-| Brąz | Specyfikacje YAML – odczyty ze statusem (pomiar / projekt / do weryfikacji) i pinezką na zdjęciu-dowodzie | `project/specs.yaml` |
-| Srebro | Rzut 2D – edytor ścian i otworów | `walls.yaml`, `openings.yaml`, `rooms.yaml` |
-| Złoto | Model 3D | `project.yaml` |
-| Semantyka | Elementy i miary (pola, obwody, ściany netto) | liczone z modelu |
-| Wizualizacja | Wnętrza, teren i ogród | na razie `planned` |
+| 1. Powłoka i projekty | Wąski pasek nawigacji (Strona główna, Utwórz, Przeglądaj, Projekty + otwarty projekt), wyszukiwanie, projekty (obszary robocze) z listą, folderami, etapami i powiązaniami; galeria „Nowy element”; przesyłanie plików do repo; ustawienia elementu („Oparty na”); zmiany jako PR | ta zmiana |
+| 2. Model budynku | Kondygnacje, ściany warstwowe, stropy, dach, schody, otwory z biblioteki; rzut z rysowaniem i wstawianiem; podkład PDF w skali; fazy | następny |
+| 3. Widoki z modelu | Przekroje, elewacje, rozwinięcia ścian, sceny 3D, arkusze PDF z rewizjami | |
+| 4. Wykończenia i wyposażenie | Materiały, okładziny (w tym płytki), meble, armatura, światło, instalacje – dla każdego pomieszczenia, z biblioteki | |
+| 5. Zestawienia i koszty | Przedmiar, lista zakupów, ceny, budżet, harmonogram | |
+| 6. Warianty i decyzje | Warianty A/B/C, plansze decyzji, komentarze, widoki dla innych | |
+| 7. Działka i ogród | Geoportal, budynek na działce, nasadzenia | |
+| 8. Asystent | Pytania i polecenia w języku naturalnym | |
 
-Świeżość działa jak w lakehouse: każdy element ma wersję = hash własnej treści + wersje wejść. Element jest „do odświeżenia”, gdy jego zapisany `refreshed.inputs` różni się od bieżącego hasha wejść. Zmiana odczytu w specyfikacji natychmiast oznacza rzut, model i semantykę jako nieaktualne; „Odśwież w dół” stempluje je jako komenda (z cofaniem) i trafia do PR razem z resztą zmian.
-
-Następne kroki: dodawanie elementów z UI (upload plików do repo), definicje miar w semantyce, element „wnętrze” z kartami decyzji (płytki R07), teren/ogród.
+Model danych (`project/workspace.yaml`): `workspaces` (projekty, foldery) i `items` (id, nazwa, typ, projekt, folder, opis, pliki z manifestu albo przesłane, `inputs` = „Oparty na”, ustawienia, `refreshed`). Typy elementów i ich etapy: `app/src/ui/catalog.ts`. Aktualność: wersja elementu = skrót treści + wersji elementów, na których się opiera; „Wymaga aktualizacji”, gdy zapisany skrót wejść się różni.
