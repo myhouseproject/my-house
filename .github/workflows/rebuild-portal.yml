@@ -30,6 +30,12 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Build and test the interior without network services or datum grids
         run: python scripts/build.py --scope interior --test
+      - name: Test the new design app (document importer, model, geometry)
+        run: |
+          python scripts/export_document.py --output app/public/data/house.document.json
+          npm ci --prefix app
+          npm run typecheck --prefix app
+          npm test --prefix app
       - name: Ensure the build did not modify tracked source files
         run: git diff --exit-code
 
@@ -59,6 +65,13 @@ jobs:
           name: validated-model-${{ github.sha }}
           path: build/current/
           if-no-files-found: error
+      - name: Build the new design app into /app
+        run: |
+          python scripts/export_document.py --output app/public/data/house.document.json
+          npm ci --prefix app
+          npm test --prefix app
+          npm run build --prefix app
+          rm -rf dist/app && cp -r app/dist dist/app
       - name: Package only public website assets
         uses: actions/upload-pages-artifact@v3
         with:
