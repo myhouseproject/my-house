@@ -54,6 +54,7 @@ tile_layout:
   note: Umowny format 120×60 cm; liczba i docinki wynikają z modelu, bez zamówienia materiału.
 surfaces:
   - id: FLOOR
+    plan_group: FLOOR
     role: floor
     finish: tile
     tile_format: '120x120'
@@ -63,6 +64,7 @@ surfaces:
     grid_origin_uv_mm: [140, 25]
     note: Gotowa powierzchnia płytek pozostaje dokładnie na Z=0.
   - id: EAST_BACKSPLASH
+    plan_group: S4
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -71,6 +73,7 @@ surfaces:
     face_side: max
     grid_origin_uv_mm: [15, 0]
   - id: EAST_UPPER_PAINT
+    plan_group: S4
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -79,6 +82,7 @@ surfaces:
     face_side: max
     grid_origin_uv_mm: [15, 0]
   - id: EAST_WET_WALL
+    plan_group: S4
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -90,6 +94,7 @@ surfaces:
       - id: W06
         rect_uv_mm: [[3350, 0], [4250, 2600]]
   - id: SOUTH_WET_WALL
+    plan_group: S3
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -101,6 +106,7 @@ surfaces:
       - id: W05
         rect_uv_mm: [[0, 0], [900, 2600]]
   - id: WEST_DRY_WALL
+    plan_group: S2
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -109,6 +115,7 @@ surfaces:
     face_side: min
     grid_origin_uv_mm: [15, 0]
   - id: NORTH_ENTRY_WALL
+    plan_group: S1
     role: wall
     finish: tile
     tile_format: '120x60'
@@ -120,6 +127,7 @@ surfaces:
       - id: DR12
         rect_uv_mm: [[765, 0], [1765, 2100]]
   - id: CEILING
+    plan_group: CEILING
     role: ceiling
     finish: paint
     material: bathroom_ceiling
@@ -127,6 +135,7 @@ surfaces:
     uv_axes: [0, 1]
     face_side: min
   - id: WEST_WET_WALL
+    plan_group: S2
     role: wall
     finish: tile
     tile_format: '120x60'

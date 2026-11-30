@@ -212,6 +212,9 @@ def load_finishes_model() -> dict[str, Any]:
 
 def load_interior_model() -> dict[str, Any]:
     model = load_module_model("interior")
+    # Moduł płytek ma własny plik (zapisywany przez edytor); układ czyta go z bathroom_finishes.
+    if "bathroom_tile_design" in model:
+        model.setdefault("bathroom_finishes", {})["tile_design"] = model["bathroom_tile_design"]
     # Room extracts own their palettes; expose one canonical material registry.
     for room_key in ['small_bathroom', *model.get('furnished_rooms', ['bedroom'])]:
         room = model.get(room_key, {})

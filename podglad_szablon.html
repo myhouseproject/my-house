@@ -363,6 +363,7 @@ body.walking #interiorTools,body.walking #drawingOverlay{display:none!important}
       <button id="btnGmaps3D" class="nav-btn gmaps-btn" title="Google 3D z projektem domu" aria-label="Google 3D z projektem domu">🌍</button>
       <button id="btnResetView" class="nav-btn" title="Wyśrodkuj widok">⛶</button>
       <button id="openCapture" class="nav-btn" title="Zdjęcie i render HQ" aria-label="Zdjęcie i render HQ">📷</button>
+      <button id="btnEditor" class="nav-btn" title="Edytor: właściwości, płytki, YAML" aria-label="Edytor" aria-pressed="false">✎</button>
     </div>
 
     <div id="navigationModes" aria-label="Nawigacja modelem">
@@ -547,7 +548,7 @@ function setInteriorUI(mode){
  if(focusedRoom(mode)){$('#'+focusedZoneControls[focusedPresetKey(mode)]).checked=true;selectRoom('');}else if(Object.keys(focusedZoneControls).some(key=>presetRooms(VIEWER_CONFIG.room_presets?.[key]).some(r=>r.id===selectedRoom?.id)))selectRoom('');
  selectedPart=null;$('#hideSelectedWall').disabled=true;
 }
-function selectModelPart(o){selectedPart=o;$('#hideSelectedWall').disabled=!o||!['sciany','uzupelnienia'].includes(o.category)||!isLocalMode(viewerMode);}
+function selectModelPart(o){selectedPart=o;if(window.editorSelect)window.editorSelect(o);$('#hideSelectedWall').disabled=!o||!['sciany','uzupelnienia'].includes(o.category)||!isLocalMode(viewerMode);}
 function pointInPolygon(p,polygon){let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const a=polygon[i],b=polygon[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;}return inside;}
 function selectRoom(id){
  selectedRoom=ROOM_LABELS.find(r=>r.id===id)||null;$('#roomSelect').value=selectedRoom?.id||'';
@@ -1401,6 +1402,7 @@ function startSoftwareViewer(){
  const sub=(a,b)=>a.map((x,i)=>x-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),norm=a=>{let d=Math.hypot(...a)||1;return a.map(x=>x/d)};
  const parts=ALL_PARTS.map(o=>{let verts=o.positions_m.map(v=>[v[0],v[2],-v[1]]);return {...o,verts,tri:o.faces.map((f,index)=>{let v=f.map(i=>verts[i]);return {f,textured:texturedFace(o,index),n:norm(cross(sub(v[1],v[0]),sub(v[2],v[0])))}})};});
  let camera,selected=-1,dirty=true,screenFaces=[],VP,eye,mode='interior',lastPickBuffer,lastPickWidth,navigation;
+ window.__editorReplaceGeometry=(name,positions,faces)=>{const i=parts.findIndex(o=>o.name===name&&o.__local);if(i<0)return false;const o={...ALL_PARTS[i],positions_m:positions,faces};ALL_PARTS[i]=o;const verts=positions.map(v=>[v[0],v[2],-v[1]]);parts[i]={...o,verts,tri:faces.map(f=>{const v=f.map(k=>verts[k]);return {f,textured:false,n:norm(cross(sub(v[1],v[0]),sub(v[2],v[0])))}})};invalidate();return true;};
  const surfaceTextures=loadSurfaceTextures(entry=>{try{const sample=document.createElement('canvas'),scale=Math.min(1,1024/Math.max(entry.image.naturalWidth,entry.image.naturalHeight));sample.width=Math.max(1,Math.round(entry.image.naturalWidth*scale));sample.height=Math.max(1,Math.round(entry.image.naturalHeight*scale));const sampling=sample.getContext('2d');sampling.drawImage(entry.image,0,0,sample.width,sample.height);entry.pixels=sampling.getImageData(0,0,sample.width,sample.height).data;entry.width=sample.width;entry.height=sample.height;entry.ready=true;invalidate();}catch(error){entry.failed=true;}});
 
  function initialCamera(){let cw=canvas.clientWidth||window.innerWidth||800,ch=canvas.clientHeight||window.innerHeight||600,aspect=Math.max(0.2,cw/Math.max(ch,1));let dist=mode==='geo'?200:mode==='exterior'?48:mode==='top'?45:Math.max(32,34/(aspect*0.52));let yaw=mode==='geo'||mode==='top'?0:1.23;let pitch=mode==='geo'||mode==='top'?Math.PI/2-.0001:0.79;let yTgt=mode==='interior'?0.65:1.95;camera=isLocalMode(mode)?localCamera(mode):{target:[10.27,yTgt,25.38],yaw,pitch,distance:dist};updateModePills(mode);}
@@ -1530,6 +1532,8 @@ const orthoRaw=SCENE.parts.find(o=>o.category==='ortofoto');
 const orthoBounds=orthoRaw&&orthoRaw.positions_m?.length?{minx:Math.min(...orthoRaw.positions_m.map(v=>v[0])),maxx:Math.max(...orthoRaw.positions_m.map(v=>v[0])),miny:Math.min(...orthoRaw.positions_m.map(v=>v[1])),maxy:Math.max(...orthoRaw.positions_m.map(v=>v[1]))}:null;
 function makeBuffers(item){let vertices=item.positions_m.map(v=>[v[0],v[2],-v[1]]),p=[],n=[],uv=[],edges=new Map();let explicitUV=Array.isArray(item.texture_uv)&&item.texture_uv.length===item.positions_m.length;let useOrtho=item.category==='ortofoto'||item.use_ortho_texture;for(let [faceIndex,face] of item.faces.entries()){let vs=face.map(i=>vertices[i]),N=norm(cross(sub(vs[1],vs[0]),sub(vs[2],vs[0])));for(let k=0;k<3;k++){let idx=face[k],v=vertices[idx],ov=item.positions_m[idx];p.push(...v);n.push(...N);if(useOrtho&&explicitUV){let q=item.texture_uv[idx];uv.push(q[0],q[1]);}else if(useOrtho&&orthoBounds){uv.push((ov[0]-orthoBounds.minx)/Math.max(orthoBounds.maxx-orthoBounds.minx,1e-9),(ov[1]-orthoBounds.miny)/Math.max(orthoBounds.maxy-orthoBounds.miny,1e-9));}else if(texturedFace(item,faceIndex))uv.push(...item.texture_uv[idx]);else uv.push(-1,-1);}for(let j=0;j<3;j++){let a=face[j],b=face[(j+1)%3],key=a<b?a+','+b:b+','+a;if(!edges.has(key))edges.set(key,{a,b,N,visible:true});else{let e=edges.get(key);if(Math.abs(dot(e.N,N))>0.999)e.visible=false;}}}let lines=[];for(let e of edges.values())if(e.visible)lines.push(...vertices[e.a],...vertices[e.b]);return {...item,p:buffer(p),n:buffer(n),uv:buffer(uv),count:p.length/3,edge:buffer(lines),edgeCount:lines.length/3,center:vertices.reduce((c,v)=>c.map((x,i)=>x+v[i]/vertices.length),[0,0,0])};}
 const objects=ALL_PARTS.map(makeBuffers);
+// Edytor: podmiana geometrii elementu (np. płytek) bez przebudowy całej sceny.
+window.__editorReplaceGeometry=(name,positions,faces)=>{const i=objects.findIndex(o=>o.name===name&&o.__local);if(i<0)return false;ALL_PARTS[i]={...ALL_PARTS[i],positions_m:positions,faces};objects[i]=makeBuffers(ALL_PARTS[i]);invalidate();return true;};
 const orthoTexture=gl.createTexture();let orthoReady=false;
 if(ORTHO_JPG){const img=new Image();img.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,orthoTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);orthoReady=true;invalidate();};img.src='data:image/jpeg;base64,'+ORTHO_JPG;}
 const surfaceTextures=loadSurfaceTextures(entry=>{entry.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,entry.texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,entry.image);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);entry.ready=true;invalidate();});
@@ -1644,6 +1648,12 @@ window.__modelReady=true;window.__modelObjects=objects.length;window.__modelMode
 </script>
 <script>
 __CAPTURE_SCRIPT__
+</script>
+<script>
+const EDITOR_DATA=__EDITOR_DATA__;
+</script>
+<script>
+__EDITOR_SCRIPTS__
 </script>
 <script>
 (function(){

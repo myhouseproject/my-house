@@ -3,6 +3,7 @@ module: interior
 includes:
   bathroom: extracts/bathroom.yaml
   bathroom_finishes: extracts/bathroom-finishes.yaml
+  bathroom_tile_design: extracts/bathroom-tile-design.yaml
   bathroom_fixtures: extracts/bathroom-fixtures-catalog.yaml
   bathroom_render: extracts/bathroom-render.yaml
   viewer_navigation: extracts/viewer-navigation.yaml

@@ -1,4 +1,4 @@
-# Handover – my-house (stan na 2026-11-30)
+# Handover – my-house (stan na 2026-11-30, aktualizacja: narzędzie płytek)
 
 Dokument przekazania pracy dla kolejnej sesji AI (np. claude.ai) i dla inwestora.
 Zasady pracy: `AGENTS.md`. Źródła: `sources/manifest.yaml`.
@@ -52,8 +52,21 @@ Patrząc z drzwi DR12 w stronę okien: **S1** ściana z drzwiami, **S2** prawa (
 Narożniki: N1 = S1/S4, N2 = S1/S2, N3 = S2/S3, N4 = S3/S4.
 Układ lokalny `bathroom.yaml`: origin (27737.4, 6419.2), x = −X świata (od S4 do S2), y = −Y (od S1 do S3).
 
+## 3a. Edytor w portalu + moduł płytek (branch `feature/r07-tiles`, PR #45)
+- **Edytor** (przycisk ✎ w portalu): zakładki *Właściwości* (dowolny element: dane, źródło, wycinek YAML),
+  *Płytki*, *YAML* (edycja pliku modułu z walidacją), *Zapis* (PR do repo przez GitHub API, token fine-grained
+  w przeglądarce). Kod: `editor/editor.js`, dane osadza `aktualizuj_podglad.py` (`editor_data`), adres repo
+  i pliki modułów w `project.yaml → editor`. Hooki w szablonie: `selectModelPart → editorSelect`,
+  `__editorReplaceGeometry` (WebGL i Canvas2D) – podmiana geometrii bez przebudowy sceny.
+- **Moduł płytek**: plik `modules/06_interior/extracts/bathroom-tile-design.yaml` (warianty, `active_variant`,
+  zapas, próg wąskich docinek); `project_config.load_interior_model` dołącza go do `bathroom_finishes.tile_design`.
+  Silnik: `tile_layout.py` (model 3D w buildzie) i port `editor/tile_layout.js` (na żywo w portalu) –
+  test zgodności Python↔JS dla każdego wariantu i ściany; test round-trip YAML z edytora.
+- Wzory: prosty, 1/2, 1/3, jodełka, karo; pion/poziom; punkt startu; „Wyśrodkuj układ”; nowy wariant = kopia.
+- Następne moduły edytora: ściany i otwory (rysowanie/przesuwanie), meble, katalog produktów, rzut 2D w edytorze.
+
 ## 4. Otwarte sprawy / do potwierdzenia
-1. Otworzyć i zmergować PR `feature/r07-as-built`.
+1. ~~PR `feature/r07-as-built`~~ – otwarty jako #44.
 2. **Błąd w buildzie (z PR #43)**: `scripts/generate_puzzle_viewer.py` ignoruje `--output` i zapisuje do
    `/sdcard/Download/Dom_Lazienka_R07_Puzzle/` → `scripts/build.py` pada poza telefonem (prawdopodobnie też w CI).
    Obejście lokalne: `mkdir -p /sdcard/Download/Dom_Lazienka_R07_Puzzle`. Do naprawy osobnym branchem.
@@ -61,6 +74,9 @@ Układ lokalny `bathroom.yaml`: origin (27737.4, 6419.2), x = −X świata (od S
 4. Płytki we wnękach okiennych W05/W06 (ościeża 250 mm, od podłogi).
 5. Pozycja W06: model w granicach ~1,5 cm od szkicu (335 cm od N1) – pozostawiona.
 6. Druga łazienka (mała, R02/R03) – brak pomiarów; sufit 2600 założony.
+7. Powierzchnie S4 (`EAST_*`) sięgają y = 4250 (rdzeń), a S2 kończy się na 4235 (lico) – rozbieżność 15 mm w danych
+   wykończeń sprzed sesji; do ujednolicenia przy modelowaniu wnęk okiennych.
+8. Wybór wariantu płytek i punktów startu (S1 w wariancie A nie ma ani jednej całej płytki; B ma pasy 20–25 mm).
 
 ## 5. Następne kroki (uzgodniony plan)
 1. **Narzędzie płytek** (deklaratywne, per ściana/podłoga): produkt, wzór (prosty, przesunięcie 1/2 i 1/3,
@@ -83,8 +99,7 @@ Układ lokalny `bathroom.yaml`: origin (27737.4, 6419.2), x = −X świata (od S
 ## 6. Środowisko i workflow Git
 - Workflow inwestora: **branch `feature/...` → PR do main** (nie pytać, robić tak).
 - Inwestor wgrywa zdjęcia przez GitHub web UI do `sources/photos/` (brak uploadu w czacie agenta).
-- W sesji agenta push działa; tworzenie PR przez API nie działa (sesja nie przekazuje tokenu do api.github.com).
-  Propozycja: workflow `.github/workflows/auto-pr.yml` otwierający PR dla `feature/**`
-  (wymaga „Allow GitHub Actions to create and approve pull requests” i uprawnienia Workflows w tokenie).
+- Sesja claude.ai (Claude Code): push działa; PR przez REST: `gh api repos/myhouseproject/my-house/pulls -f title=… -f head=… -f base=main -F body=@plik`
+  (`gh pr create` używa GraphQL – zablokowane). Workflow auto-PR niepotrzebny.
 - `requirements*.txt` przypina wersje niedostępne w zwykłym indeksie pip (np. numpy 2.5.3) –
   lokalnie instalować bez pinów.
