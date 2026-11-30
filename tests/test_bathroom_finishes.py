@@ -51,11 +51,11 @@ class BathroomFinishesTests(unittest.TestCase):
             self.assertTrue(np.isfinite(mesh.vertices).all(), part['name'])
             vertices = self.local_vertices(part)
             self.assertGreaterEqual(vertices[:, 0].min(), -.001, part['name'])
-            self.assertLessEqual(vertices[:, 0].max(), 2627.401, part['name'])
+            self.assertLessEqual(vertices[:, 0].max(), self.room['room_reference']['width_mm']+.001, part['name'])
             self.assertGreaterEqual(vertices[:, 1].min(), -.001, part['name'])
             self.assertLessEqual(vertices[:, 1].max(), 4250.001, part['name'])
             self.assertGreaterEqual(vertices[:, 2].min(), -10.001, part['name'])
-            self.assertLessEqual(vertices[:, 2].max(), 2865.001, part['name'])
+            self.assertLessEqual(vertices[:, 2].max(), self.room['room_reference']['ceiling_level_mm']+15.001, part['name'])
             self.assertIn(part['material'], self.materials)
             self.assertEqual(part['room_number'], 7)
             self.assertEqual(part['material_status'], 'concept_palette_not_selected_product')
@@ -88,7 +88,7 @@ class BathroomFinishesTests(unittest.TestCase):
         # The old shelf aperture must now be covered; no empty recess or facing
         # remains suspended at the removed false wall's position.
         self.assertTrue(coverage.covers(box(2620, 1250, 3910, 1530)))
-        self.assertTrue(coverage.covers(box(2340, 0, 4235, 2850)))
+        self.assertTrue(coverage.covers(box(2340, 0, 4235, self.room['room_reference']['ceiling_level_mm'])))
         wall_face = (self.room['room_reference']['width_mm']
                      - self.cfg['room_reference']['wall_finish_mm'])
         for part in parts:
@@ -107,8 +107,8 @@ class BathroomFinishesTests(unittest.TestCase):
         gap = self.cfg['tile_layout']['grout_width_mm']
         self.assertFalse(top.covers(Point(u, v+100)))
         self.assertTrue(top.covers(Point(u+gap, v+100)))
-        self.assertLess(top.area, 2627.4*4250)
-        self.assertGreater(top.area, .99*2627.4*4250)
+        self.assertLess(top.area, self.room['room_reference']['width_mm']*4250)
+        self.assertGreater(top.area, .99*self.room['room_reference']['width_mm']*4250)
 
     def test_every_wall_and_floor_surface_uses_the_same_tile_series(self):
         surfaces = [surface for surface in self.cfg['surfaces']
@@ -164,7 +164,7 @@ class BathroomFinishesTests(unittest.TestCase):
     def test_ceiling_uses_ceiling_visibility_category(self):
         ceiling = next(p for p in self.finishes if p['finish_role'] == 'ceiling')
         self.assertEqual(ceiling['category'], 'sufity')
-        self.assertAlmostEqual(self.local_vertices(ceiling)[:, 2].min(), load_house_3d_params()['ceiling_level_mm'])
+        self.assertAlmostEqual(self.local_vertices(ceiling)[:, 2].min(), self.room['room_reference']['ceiling_level_mm'])
         lights = [p for p in self.finishes if p['finish_role'] == 'ceiling_light']
         self.assertTrue(lights)
         self.assertTrue(all(p['category'] == 'wnetrze_elementy' for p in lights))

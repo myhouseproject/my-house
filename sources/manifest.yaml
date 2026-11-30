@@ -442,3 +442,15 @@ sources:
     note: Usługi GUGiK wskazane w modules/01_map/model.yaml; zapisane dane i pochodzenie
       w module terenu oraz geodesy/provenance.json. Pobranie nowych danych wymaga
       odrębnej aktualizacji źródeł.
+  bathroom-r07-survey-2026-11:
+    kind: file
+    availability: repository
+    path: sources/photos/IMG-20261119-WA0000.jpg
+    original_name: IMG-20261119-WA0000.jpg
+    sha256: 1d47de0faa197d6d055cc9bbfac082a5ba2a12d135218991fe91b6bc209dc3c5
+    status: measured
+    note: >
+      Szkic wykonawcy z wymiarami łazienki R07 w cm na gotowym tynku (commit "Kitchen dimensions",
+      dotyczy łazienki). Interpretacja potwierdzona przez inwestora 2026-11-29: "288h" = 288 cm od
+      wylewki do gotowego sufitu podwieszanego (po płytkach 1,5 cm: 286,5 cm), "25" = głębokość wnęk
+      okiennych, "12" = powierzchnia podłogi ok. 12 m². Okna od podłogi, wnęki do obłożenia płytkami.
