@@ -11,6 +11,7 @@ import { Edit, newP, prov, setP } from './edit';
 import { buildModel, planParts, solveParts } from './plan-model';
 import type { Opening2, Wall2 } from './model';
 import { mergeRooms, splitRooms } from './rooms-fix';
+import { KIND_RANK, followMoved, framesOf, hostAt, kernelNormal, setEndPoint, type Fr } from './joins';
 
 const Pt = z.tuple([z.number().finite(), z.number().finite()]);
 const Side = z.union([z.literal(-1), z.literal(1)]);
@@ -67,18 +68,40 @@ function moveWallBy(e: Edit, id: string, delta: number, target?: number, express
   e.touch('walls');
 }
 
+/** moveWallBy + the joined walls follow (L corners extend/trim along their own lines, T stems follow) – one command. */
+function moveKeepingJoins(e: Edit, id: string, delta: number, target?: number, expression?: string) {
+  const before = framesOf(e.parts, e.ctx.component.settings);
+  const run = runOf(e, id).map(w => w.id);
+  moveWallBy(e, id, delta, target, expression);
+  followMoved(e, before, new Set(run.length ? run : [id]));
+}
+
+/** Translate wall `x` (and its run) so its line passes through P, keep its end at `old` on P, and let its own joins
+ *  follow. Returns false when `x` is stronger than `by` (a wall never drags a stronger wall). */
+function dragNeighbour(e: Edit, before: Map<string, Fr>, x: Wall2, by: Wall2, old: [number, number], P: [number, number], endAt?: 'start' | 'end'): boolean {
+  if (KIND_RANK[x.kind] > KIND_RANK[by.kind]) return false;
+  const g = before.get(x.id);
+  if (!g?.ok) return false;
+  const n = kernelNormal(x, g.d), delta = (P[0] - old[0]) * n[0] + (P[1] - old[1]) * n[1];
+  const run = runOf(e, x.id).map(w => w.id);
+  if (Math.abs(delta) > 0.05) moveWallBy(e, x.id, r1(delta));
+  if (endAt) setEndPoint(e, x, endAt, P, e.ctx);
+  followMoved(e, before, new Set(run), new Set([by.id]));
+  return true;
+}
+
 const PREFIX: Record<string, string> = { exterior: 'Z', structural: 'N', partition: 'P', column: 'K', window: 'O', door: 'D', passage: 'PR', niche: 'NI' };
 
 // ───────────── existing (R0) ─────────────
 export const moveWall = defineCommand<C['floorplan.moveWall']>({
   type: 'floorplan.moveWall', schema: z.object({ wall: z.string(), delta: len }),
-  update: (ctx, parts, p) => { const e = new Edit(ctx, parts); moveWallBy(e, p.wall, p.delta); return e.done(); },
+  update: (ctx, parts, p) => { const e = new Edit(ctx, parts); moveKeepingJoins(e, p.wall, p.delta); return e.done(); },
   describe: (p, l) => L(l, `Przesuń ${p.wall} o ${sign(p.delta, l)}`, `Move ${p.wall} by ${sign(p.delta, l)}`),
   examples: parts => firstWall(parts).map(w => ({ wall: w.id, delta: 52.6 })),
 });
 export const setWallLine = defineCommand<C['floorplan.setWallLine']>({
   type: 'floorplan.setWallLine', schema: z.object({ wall: z.string(), value: len, expression: z.string().optional() }),
-  update: (ctx, parts, p) => { const e = new Edit(ctx, parts); moveWallBy(e, p.wall, 0, p.value, p.expression); return e.done(); },
+  update: (ctx, parts, p) => { const e = new Edit(ctx, parts); moveKeepingJoins(e, p.wall, 0, p.value, p.expression); return e.done(); },
   describe: (p, l) => L(l, `Oś ${p.wall} = ${fmtMm(p.value, l)}`, `${p.wall} axis = ${fmtMm(p.value, l)}`),
   examples: parts => firstAxisWall(parts).map(w => ({ wall: w.id, value: w.line!.value + 100 })),
 });
@@ -260,6 +283,30 @@ export const setWallEnd = defineCommand<C['floorplan.setWallEnd']>({
     if (!p.snap && near(P, fixed, 10)) throw new Error('Wall too short');
     const ptEnd = (q: V2p, cur?: Wall2['start']): Wall2['start'] => (cur && 'pt' in cur ? { pt: [setP(cur.pt[0], q[0], ctx, p.expression), setP(cur.pt[1], q[1], ctx, p.expression)] } : { pt: [newP(q[0], ctx, p.expression), newP(q[1], ctx, p.expression)] });
     const cur = w[k];
+    // the end slides along the wall's own line (typed length, end handle along the wall): joined walls stay joined
+    const u0: V2p = [P[0] - old[0], P[1] - old[1]];
+    const slides = !p.snap && !('node' in cur) && !near(P, old, 0.05) && Math.abs(u0[0] * u[1] - u0[1] * u[0]) < 0.5;
+    if (slides) {
+      const keepAttach = 'attach' in cur && dragNeighbour(e, fr, e.wall(cur.attach.wall), w, old, P);
+      if (!keepAttach) {
+        const host = 'attach' in cur ? undefined : hostAt(e, fr, old, w.id);
+        if (w.axis && w.line) w[k] = { at: 'at' in cur ? setP(cur.at, w.axis === 'x' ? P[0] : P[1], ctx, p.expression) : newP(w.axis === 'x' ? P[0] : P[1], ctx, p.expression) };
+        else w[k] = ptEnd(P, cur);
+        if (host) dragNeighbour(e, fr, host, w, old, P);
+      }
+      e.touch('walls');
+      for (const x of [...e.pp.walls.walls]) {
+        if (x.id === w.id) continue;
+        const g = fr.get(x.id);
+        if (!g?.ok) continue;
+        (['start', 'end'] as const).forEach(xk => {
+          if ('attach' in x[xk] || !near(xk === 'start' ? g.a : g.b, old)) return;
+          if (Math.abs(g.d[0] * f.d[1] - g.d[1] * f.d[0]) < 1e-6) setEndPoint(e, x, xk, P, ctx);   // collinear continuation
+          else if (!dragNeighbour(e, fr, x, w, old, P, xk)) { /* stronger wall: this end detaches */ }
+        });
+      }
+      return e.done();
+    }
     if ('node' in cur && !p.snap) {
       // a shared node: every wall on it follows (the join stays)
       const n = e.pp.walls.nodes.find(x => x.id === cur.node);

@@ -1,0 +1,80 @@
+// Architect review B4 #2: typed length / position edits keep corners and T joints joined (one command, one undo).
+import { describe, expect, it } from 'vitest';
+import { applyCommand, type LoadedComponent } from './test-utils';
+import floorplan from './index';
+import { solveParts } from './plan-model';
+import type { PlanSolution } from '../../kernel';
+import { WALL_TYPES } from './editor/presets';
+
+const meta = { schema: 'myhouse.component/1' as const, workspace: 'w', settings: {}, connectors: [], lifecycle: { created: { at: 'x', by: 'owner' as const }, modified: { at: 'x', by: 'owner' as const } } };
+function empty(): LoadedComponent {
+  const parts = floorplan.definition.create({ workspace: 'w', componentId: 'rzut', locale: 'pl' } as never, {});
+  return { component: { ...meta, id: 'rzut', type: { id: floorplan.manifest.id, version: floorplan.manifest.version }, name: 'rzut', parts: Object.keys(parts).map(path => ({ path, schema: path })) } as never, parts };
+}
+const run = (c: LoadedComponent, type: string, payload: unknown): LoadedComponent => ({ ...c, parts: applyCommand(floorplan, c, type, payload as never) });
+const sol = (c: LoadedComponent): PlanSolution => solveParts(c.parts, c.component.settings).solution;
+const EXT = WALL_TYPES.find(t => t.kind === 'exterior')!;
+const wall = (c: LoadedComponent, id: string) => sol(c).walls.find(w => w.id === id)!;
+const closedArea = (c: LoadedComponent) => sol(c).rooms[0]?.area_m2.v;
+
+/** 10 × 8 m outline on the axes: Z1 top (0,0)→(10000,0), Z2 right, Z3 bottom, Z4 left; room R01 inside. */
+function box(): LoadedComponent {
+  let c = empty();
+  const pts = [[0, 0], [10000, 0], [10000, 8000], [0, 8000]];
+  for (let i = 0; i < 4; i++) c = run(c, 'floorplan.addWall', { id: `Z${i + 1}`, kind: 'exterior', type: EXT.id, a: pts[i], b: pts[(i + 1) % 4] });
+  return run(c, 'floorplan.addRoom', { number: 1, name: 'Salon', seed: [5000, 4000] });
+}
+const allL = (c: LoadedComponent) => sol(c).walls.every(w => w.id.startsWith('P') || (sol(c).problems.every(p => !p.elements.includes(w.id) || p.severity === 'info')));
+const innerW = (c: LoadedComponent) => (10000 - EXT.thickness) / 1000;
+
+describe('typed edits keep joins', () => {
+  it('L corner: typed length of Z1 moves Z2 (translated) and extends Z3 – the outline stays closed', () => {
+    const c0 = box(), a0 = closedArea(c0);
+    const c = run(c0, 'floorplan.setWallEnd', { wall: 'Z1', end: 'end', length: wall(c0, 'Z1').length.v + 2000 });
+    expect(wall(c, 'Z2').a[0]).toBeCloseTo(wall(c0, 'Z2').a[0] + 2000, 1);
+    expect(wall(c, 'Z3').length.v).toBeCloseTo(wall(c0, 'Z3').length.v + 2000, 1);
+    expect(sol(c).rooms).toHaveLength(1);
+    expect(closedArea(c)).toBeCloseTo(a0 + 2 * (8000 - EXT.thickness) / 1000, 2);
+    expect(allL(c)).toBe(true);
+  });
+  it('L corner: shortening works the same way (trim)', () => {
+    const c0 = box();
+    const c = run(c0, 'floorplan.setWallEnd', { wall: 'Z1', end: 'end', length: wall(c0, 'Z1').length.v - 1500 });
+    expect(wall(c, 'Z3').length.v).toBeCloseTo(wall(c0, 'Z3').length.v - 1500, 1);
+    expect(closedArea(c)).toBeCloseTo((innerW(c) - 1.5) * (8000 - EXT.thickness) / 1000, 2);
+  });
+  it('"Położenie osi" (setWallLine) of Z1: Z2 and Z4 extend along their own lines', () => {
+    const c0 = box();
+    const c = run(c0, 'floorplan.setWallLine', { wall: 'Z1', value: -1000 });
+    expect(wall(c, 'Z2').length.v).toBeCloseTo(wall(c0, 'Z2').length.v + 1000, 1);
+    expect(wall(c, 'Z4').length.v).toBeCloseTo(wall(c0, 'Z4').length.v + 1000, 1);
+    expect(closedArea(c)).toBeCloseTo(innerW(c) * (9000 - EXT.thickness) / 1000, 2);
+    const m = run(c0, 'floorplan.moveWall', { wall: 'Z2', delta: 500 });
+    expect(closedArea(m)).toBeCloseTo((10500 - EXT.thickness) * (8000 - EXT.thickness) / 1e6, 2);
+  });
+  it('T joint: a partition ending on Z1 (not attached) follows when Z1 moves; a stem attached to Z3 too', () => {
+    let c = box();
+    c = run(c, 'floorplan.addWall', { id: 'P1', kind: 'partition', type: 'DZ-12', a: [4000, 0], b: [4000, 8000] });
+    const c2 = run(c, 'floorplan.setWallLine', { wall: 'Z1', value: -600 });
+    expect(wall(c2, 'P1').length.v).toBeCloseTo(wall(c, 'P1').length.v + 600, 1);
+    expect(sol(c2).rooms.length).toBe(sol(c).rooms.length);
+  });
+  it('T joint at the edited end: a partition does not drag the exterior wall it tees into; a wall drags a weaker neighbour', () => {
+    let c = box();
+    c = run(c, 'floorplan.addWall', { id: 'P1', kind: 'partition', type: 'DZ-12', a: [4000, 0], b: [4000, 8000], snapA: { wall: 'Z1', side: 1, face: 'core' }, snapB: { wall: 'Z3', side: -1, face: 'core' } });
+    const d = run(c, 'floorplan.setWallEnd', { wall: 'P1', end: 'end', length: 3000 });
+    expect(wall(d, 'Z3').a).toEqual(wall(c, 'Z3').a);                 // the exterior wall stays
+    expect(wall(d, 'P1').length.v).toBeCloseTo(3000, 1);
+    // Z2 (exterior) lengthened at its end: Z3 (same rank) is translated, P1 attached to Z3 follows by itself
+    const e2 = run(c, 'floorplan.setWallEnd', { wall: 'Z2', end: 'end', length: wall(c, 'Z2').length.v + 1000 });
+    expect(wall(e2, 'Z3').a[1]).toBeCloseTo(wall(c, 'Z3').a[1] + 1000, 1);
+    expect(wall(e2, 'P1').length.v).toBeCloseTo(wall(c, 'P1').length.v + 1000, 1);
+    expect(wall(e2, 'Z4').length.v).toBeCloseTo(wall(c, 'Z4').length.v + 1000, 1);
+  });
+  it('one command = one changeset: the parts before the edit are restored by dropping it', () => {
+    const c0 = box();
+    const c = run(c0, 'floorplan.setWallEnd', { wall: 'Z1', end: 'end', length: 12000 });
+    expect(c.parts).not.toBe(c0.parts);
+    expect(wall(c0, 'Z2').a[0]).toBe(10000);                            // input parts untouched (pure command)
+  });
+});
