@@ -35,6 +35,9 @@ export interface PlanToolCtx {
   readOnly?(): boolean;
   /** Sign of `moveOpening.delta` for a move along the host direction a→b (corner / world datum, R1-A). */
   alongSign?(id: string): 1 | -1;
+  /** Wall tool, first click of a chain: let the editor pick the default wall type for this start point
+   *  (exterior outside / in an empty plan, partition inside a closed outline) unless the owner chose one. */
+  autoWallType?(start: Pt): void;
   /** Extra overlay items of the preview (drawn by the editor). */
   setGhost?(items: DItem[]): void;
 }

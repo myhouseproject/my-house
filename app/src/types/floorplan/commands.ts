@@ -10,6 +10,7 @@ import type { FloorplanCommands as C } from './commands.api';
 import { Edit, newP, prov, setP } from './edit';
 import { buildModel, planParts, solveParts } from './plan-model';
 import type { Opening2, Wall2 } from './model';
+import { mergeRooms, splitRooms } from './rooms-fix';
 
 const Pt = z.tuple([z.number().finite(), z.number().finite()]);
 const Side = z.union([z.literal(-1), z.literal(1)]);
@@ -141,7 +142,9 @@ export const addWall = defineCommand<C['floorplan.addWall']>({
       w = { ...base, start: p.snapA && !p.snapB ? { attach: p.snapA } : pt(a), end: p.snapB ? { attach: p.snapB } : pt(b) };
     }
     e.pp.walls.walls.push(w);
-    return e.touch('walls').done();
+    e.touch('walls');
+    splitRooms(e, parts);                  // a wall across a room: room stays on the larger part, new room for the rest
+    return e.done();
   },
   describe: (p, l) => L(l, `Nowa ściana ${p.id ?? ''} (${p.type})`.replace('  ', ' '), `New wall ${p.id ?? ''} (${p.type})`.replace('  ', ' ')),
   examples: () => [{ kind: 'partition' as const, type: 'DZ-12', a: [1000, 2000] as [number, number], b: [3000, 2000] as [number, number] }],
@@ -178,7 +181,9 @@ export const deleteElements = defineCommand<C['floorplan.deleteElements']>({
     pp.rooms.rooms = drop(pp.rooms.rooms).map(r => (r.s1 && walls.has(r.s1.wall) ? (({ s1: _s1, ...rest }) => rest)(r) : r));
     pp.rooms.separators = drop(pp.rooms.separators);
     pp.annotations.annotations = drop(pp.annotations.annotations);
-    return e.touch('walls', 'openings', 'rooms', 'annotations').done();
+    e.touch('walls', 'openings', 'rooms', 'annotations');
+    if (walls.size) mergeRooms(e, parts);  // rooms now in one region: the lower number stays
+    return e.done();
   },
   describe: (p, l) => L(l, `Usuń ${p.ids.join(', ')}`, `Delete ${p.ids.join(', ')}`),
   examples: parts => firstOpening(parts).map(o => ({ ids: [o.id] })),
@@ -231,6 +236,65 @@ export const setWallHeights = defineCommand<C['floorplan.setWallHeights']>({
   },
   describe: (p, l) => L(l, `Wysokości ${p.wall}: ${p.base ?? '–'} / ${p.top ?? '–'} mm`, `${p.wall} heights: ${p.base ?? '–'} / ${p.top ?? '–'} mm`),
   examples: parts => firstWall(parts).map(w => ({ wall: w.id, top: w.top.value - 100 })),
+});
+type V2p = [number, number];
+const near = (a: V2p, b: V2p, tol = 1) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
+export const setWallEnd = defineCommand<C['floorplan.setWallEnd']>({
+  type: 'floorplan.setWallEnd',
+  schema: z.object({ wall: z.string(), end: z.enum(['start', 'end']), at: Pt.optional(), length: pos.optional(), expression: z.string().optional(), snap: Face.optional() })
+    .refine(p => p.at !== undefined || p.length !== undefined || p.snap !== undefined, 'at, length or snap'),
+  update: (ctx, parts, p) => {
+    const e = new Edit(ctx, parts), w = e.wall(p.wall), fr = frames(e), f = fr.get(p.wall);
+    if (!f) throw new Error(`No wall ${p.wall}`);
+    if (p.snap) { e.wall(p.snap.wall); if (p.snap.wall === p.wall) throw new Error('A wall cannot attach to itself'); }
+    const k = p.end, other = k === 'end' ? 'start' : 'end';
+    const fixed: V2p = k === 'end' ? f.a : f.b, old: V2p = k === 'end' ? f.b : f.a;
+    const u: V2p = k === 'end' ? f.d : [-f.d[0], -f.d[1]];
+    let P: V2p;
+    if (p.length !== undefined) {
+      const sw = solveParts(parts, ctx.component.settings).solution.walls.find(x => x.id === p.wall);
+      const t = f.len + (p.length - (sw ? sw.length.v : f.len));         // keeps the joins' trim/extension
+      if (t < 10) throw new Error('Wall too short');
+      P = [r1(fixed[0] + u[0] * t), r1(fixed[1] + u[1] * t)];
+    } else P = p.at ? [r1(p.at[0]), r1(p.at[1])] : old;
+    if (!p.snap && near(P, fixed, 10)) throw new Error('Wall too short');
+    const ptEnd = (q: V2p, cur?: Wall2['start']): Wall2['start'] => (cur && 'pt' in cur ? { pt: [setP(cur.pt[0], q[0], ctx, p.expression), setP(cur.pt[1], q[1], ctx, p.expression)] } : { pt: [newP(q[0], ctx, p.expression), newP(q[1], ctx, p.expression)] });
+    const cur = w[k];
+    if ('node' in cur && !p.snap) {
+      // a shared node: every wall on it follows (the join stays)
+      const n = e.pp.walls.nodes.find(x => x.id === cur.node);
+      if (n) n.at = [setP(n.at[0], P[0], ctx, p.expression), setP(n.at[1], P[1], ctx, p.expression)];
+    } else {
+      const onLine = !!(w.axis && w.line && Math.abs((w.axis === 'x' ? P[1] : P[0]) - w.line.value) < 0.5);
+      if (w.axis && (onLine || (p.snap && !p.at))) {
+        w[k] = p.snap ? { attach: p.snap } : { at: 'at' in cur ? setP(cur.at, w.axis === 'x' ? P[0] : P[1], ctx, p.expression) : newP(w.axis === 'x' ? P[0] : P[1], ctx, p.expression) };
+      } else {
+        // a general wall (an axis wall becomes one when its end leaves the axis); at most one attached end
+        if (w.axis) { delete w.axis; delete w.line; }
+        const o = w[other];
+        if (!('pt' in o) && !('node' in o) && (p.snap || !('attach' in o))) w[other] = ptEnd(fixed);
+        else if ('attach' in o && p.snap) w[other] = ptEnd(fixed);
+        w[k] = p.snap ? { attach: p.snap } : ptEnd(P, cur);
+      }
+      // ends of other walls joined at the old point follow when they can keep their own line
+      if (!near(P, old, 0.05)) for (const x of e.pp.walls.walls) {
+        if (x.id === w.id) continue;
+        const g = fr.get(x.id);
+        if (!g) continue;
+        (['start', 'end'] as const).forEach(xk => {
+          const xe = x[xk], at = xk === 'start' ? g.a : g.b;
+          if (!near(at, old)) return;
+          if ('pt' in xe) x[xk] = { pt: [setP(xe.pt[0], P[0], ctx), setP(xe.pt[1], P[1], ctx)] };
+          else if ('at' in xe && x.axis && x.line && Math.abs((x.axis === 'x' ? P[1] : P[0]) - x.line.value) < 0.5) x[xk] = { at: setP(xe.at, x.axis === 'x' ? P[0] : P[1], ctx) };
+        });
+      }
+    }
+    return e.touch('walls').done();
+  },
+  describe: (p, l) => p.length !== undefined
+    ? L(l, `Długość ${p.wall} = ${fmtMm(p.length, l)}`, `${p.wall} length = ${fmtMm(p.length, l)}`)
+    : L(l, `Przesuń koniec ${p.wall}${p.snap ? ` do ${p.snap.wall}` : ''}`, `Move ${p.wall} end${p.snap ? ` to ${p.snap.wall}` : ''}`),
+  examples: parts => firstWall(parts).map(w => ({ wall: w.id, end: 'end' as const, length: 1500 })),
 });
 export const upsertWallType = defineCommand<C['floorplan.upsertWallType']>({
   type: 'floorplan.upsertWallType',
@@ -507,7 +571,7 @@ export const setLevel = defineCommand<C['floorplan.setLevel']>({
 
 export const commands = [
   moveWall, setWallLine, setThickness, moveOpening, setOpeningParam,
-  addWall, deleteElements, splitWall, setWallType, setLayer, setWallHeights, upsertWallType,
+  addWall, deleteElements, splitWall, setWallType, setLayer, setWallHeights, setWallEnd, upsertWallType,
   addOpening, setOpeningFromCorner, flipOpening, addRoom, setRoom, addSeparator, addDimension, setDimension,
   transform, addAnnotation, setLevel, setRoomHeights,
 ];
@@ -522,6 +586,7 @@ export function targetParam(parts: Readonly<Parts>, type: string, p: Record<stri
     case 'floorplan.setThickness': return w?.layers?.core;
     case 'floorplan.setLayer': return w?.layers?.[String(p.key)];
     case 'floorplan.setWallHeights': return p.top !== undefined ? w?.top : w?.base;
+    case 'floorplan.setWallEnd': { const end = w?.[p.end === 'start' ? 'start' : 'end']; return end && 'at' in end ? end.at : end && 'pt' in end ? end.pt[0] : undefined; }
     case 'floorplan.moveOpening': return o ? (o.corner?.offset ?? o.along) : undefined;
     case 'floorplan.setOpeningParam': return o ? (p.param === 'along' ? o.corner?.offset ?? o.along : (o as unknown as Record<string, Param | undefined>)[String(p.param)]) : undefined;
     case 'floorplan.setOpeningFromCorner': return o?.corner?.offset ?? o?.along;

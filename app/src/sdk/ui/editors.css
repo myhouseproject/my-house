@@ -209,6 +209,7 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-valuebox label span{flex:0 0 92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mh-valuebox input{flex:1;min-width:0;height:30px;border:1px solid var(--line-strong,#D5D9DF);border-radius:6px;padding:0 6px;font:14px ui-monospace,Menlo,Consolas,monospace;text-align:right}
 .mh-valuebox .vb-hint{color:var(--ink-muted,#6B7280);font-size:11px;padding:0 4px}
+.mh-valuebox .vb-actions{display:flex;gap:4px;flex-wrap:wrap;padding:0 4px}
 .mh-valuebox.phone{position:absolute;left:0;right:0;bottom:0;width:auto;border-radius:12px 12px 0 0;padding:10px;gap:6px}
 .mh-valuebox.phone label span{flex-basis:120px}
 .mh-valuebox.phone input{height:40px;font-size:18px}

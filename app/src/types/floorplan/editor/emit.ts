@@ -4,7 +4,7 @@ import type { Status } from '../../../kernel/api';
 import type { ClaimInput } from '../../../sdk';
 import type { Emitted } from '../../../sdk/ui';
 
-export const EXPR_IN_PAYLOAD = new Set(['floorplan.setWallLine', 'floorplan.setThickness', 'floorplan.setOpeningParam', 'floorplan.setLayer', 'floorplan.setOpeningFromCorner', 'floorplan.addDimension', 'floorplan.setDimension']);
+export const EXPR_IN_PAYLOAD = new Set(['floorplan.setWallLine', 'floorplan.setThickness', 'floorplan.setOpeningParam', 'floorplan.setLayer', 'floorplan.setOpeningFromCorner', 'floorplan.addDimension', 'floorplan.setDimension', 'floorplan.setWallEnd']);
 
 export function prepare(raw: Emitted, status?: Status): { cmd: Emitted; claim: ClaimInput; expression?: string } {
   const payload = { ...raw.payload };

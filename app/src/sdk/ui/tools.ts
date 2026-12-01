@@ -27,6 +27,9 @@ export interface ValueField {
   relative?: boolean;
 }
 
+/** A one-key action of the current tool step, offered as a button in the value box ('Do ściany', End). */
+export interface ToolAction { id: string; label: { pl: string; en: string }; key?: string }
+
 export interface Emitted { type: string; payload: Record<string, unknown>; label?: string }
 export type Emit = (cmd: Emitted) => void;
 
@@ -50,6 +53,12 @@ export interface Tool {
   cancel(): boolean;
   /** A gesture is in progress (Esc cancels it rather than the tool). */
   busy(): boolean;
+  /** Values being typed in the value box (not yet applied) – for a live preview of the typed result. */
+  typing?(values: Record<string, string>): void;
+  /** One-key actions of the current step (shown in the value box). */
+  actions?(): ToolAction[];
+  /** Run an action; returns an error text or null. */
+  action?(id: string, locale: 'pl' | 'en'): string | null;
 }
 
 /** Run a scripted sequence of events against a tool (tests and replays). */

@@ -18,6 +18,9 @@ export interface FloorplanCommands {
   'floorplan.setWallType': { wall: string; type: string };
   'floorplan.setLayer': { wall: string; key: string; value: number; expression?: string };   // key 'finish:-1'
   'floorplan.setWallHeights': { wall: string; base?: number; top?: number };
+  /** Additive (UX R2): move one end of a wall – to a point, to a length (the solved length as shown, measured from the
+   *  other end along the wall) or onto a wall face (`snap`). Ends joined at the old point follow where they can. */
+  'floorplan.setWallEnd': { wall: string; end: 'start' | 'end'; at?: Pt; length?: number; expression?: string; snap?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' } };
   // wall types library (per plan)
   'floorplan.upsertWallType': { type: { id: string; name: string; priority: number; layers: { name: string; material: string; thickness: number; fn: 'core' | 'finish' | 'insulation' | 'membrane' | 'air' }[] } };
   // openings

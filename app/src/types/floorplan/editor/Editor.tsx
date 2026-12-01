@@ -23,7 +23,7 @@ import { RoomHeightPanel } from './RoomHeight';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
 import { measureLines, measurementItems, underlayItems, underlayPages, underlayVectors } from './overlays';
-import { alongUnit, frame as wallFrame, kindIndex, openingOf, planBounds, wallOf } from './plan';
+import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
 import { planSnapSources, type FaceData } from './snapsource';
 import type { LocationLine, PlanToolCtx, ToolOptions } from './tools/context';
@@ -35,6 +35,7 @@ import { MatchTool, TransformTool } from './tools/transform';
 import { WallTool } from './tools/wall';
 import { TraceTool } from './tools/trace';
 import { mergeCollinear } from './trace';
+import { defaultWallType } from './walldraw';
 import type { GeometryLevel } from '../model';
 import { frameOf, type FrameRibbonGroup } from '../../../sdk/frame';
 import './editor.css';
@@ -181,9 +182,17 @@ export default function FloorplanEditor(props: EditorProps) {
 
   // ───────── tools ─────────
   const wallTypes = useMemo(() => { const own = planTypes(parts).map(t => presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) })); return [...own, ...WALL_TYPES.filter(w => !own.some(o => o.id === w.id))]; }, [parts]);
-  const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: WALL_TYPES.find(w => w.kind === 'partition') ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
-  const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines });
-  live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines };
+  const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
+  // default wall type: exterior in an empty plan / while the outline is open, partition inside a closed outline –
+  // until the owner picks a type in the selector (the selector always wins)
+  const typeChosen = useRef(false);
+  const autoWallType = useCallback((start?: [number, number]) => {
+    if (typeChosen.current) return;
+    const d = defaultWallType(live.current.wallTypes, live.current.base, start);
+    if (d) setOpts(o => (o.wallType.id === d.id ? o : { ...o, wallType: d }));
+  }, []);
+  const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines, wallTypes });
+  live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines, wallTypes };
   const [tick, bump] = useReducer((x: number) => x + 1, 0);
   const touchRef = useRef(false);
   const ctx: PlanToolCtx = useMemo(() => ({
@@ -206,6 +215,7 @@ export default function FloorplanEditor(props: EditorProps) {
     locale: () => live.current.locale,
     dimensions: () => live.current.drivingDims as never,
     alongSign: id => openingDeltaSign(live.current.parts, live.current.base, id),
+    autoWallType: start => autoWallType(start),
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   function tolMm() { return (touchRef.current ? 22 : 9) / view.current.k; }
   const tools = useMemo(() => ({
@@ -216,6 +226,15 @@ export default function FloorplanEditor(props: EditorProps) {
   const [toolId, setToolId] = useState<ToolId>('select');
   const toolRef = useRef<ToolId>('select'); toolRef.current = toolId;
   const tool = tools[toolId];
+  useEffect(() => { if (!tools.wall.busy()) autoWallType(); }, [base, toolId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a selected element that no longer exists (deleted, undone) leaves the selection
+  const prevIds = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = elementIds(base), prev = prevIds.current;
+    prevIds.current = ids;
+    const keep = prev && prunedSelection(selRef.current, prev, ids);
+    if (keep) select(keep);
+  }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectTool = tools.select as SelectTool;
   const activate = (id: ToolId) => {
     if (readOnly && id !== 'select') { setToast(t('Wersja archiwalna – tylko do odczytu.', 'Past version – read-only.')); return; }
@@ -340,6 +359,8 @@ export default function FloorplanEditor(props: EditorProps) {
     }
     if (/^[0-9.,+\-]$/.test(e.key) && !e.ctrlKey && !e.metaKey && tool.fields().length) { e.preventDefault(); setBox({ seed: e.key, key: Date.now() }); return; }
     if (e.key === 'Enter' && toolId === 'trace') { e.preventDefault(); (tool as TraceTool).commit(); bump(); return; }
+    if (e.key === 'Enter' && toolId === 'wall' && (tool as WallTool).endChain()) { e.preventDefault(); bump(); return; }
+    if (e.key === 'End' && tool.actions?.().some(a => a.key === 'End')) { e.preventDefault(); const a = tool.actions!().find(x => x.key === 'End')!; const err = tool.action?.(a.id, locale); if (err) setToast(err); bump(); return; }
     if (e.key === 'Enter' && tool.fields().length) { e.preventDefault(); setBox({ seed: '', key: Date.now() }); return; }
     if (k.endsWith('Arrow') && selRef.current.length && toolId === 'select') {
       e.preventDefault();
@@ -489,7 +510,7 @@ export default function FloorplanEditor(props: EditorProps) {
         </>}
         <div className="grp opts" role="group" aria-label={t('Opcje narzędzia', 'Tool options')}>
           {toolId === 'wall' && <>
-            <label>{t('Typ', 'Type')}<select value={opts.wallType.id} onChange={e => setOpts(o => ({ ...o, wallType: wallTypes.find(w => w.id === e.target.value)! }))}>{wallTypes.map(w => <option key={w.id} value={w.id}>{w.name[locale]}</option>)}</select></label>
+            <label>{t('Typ', 'Type')}<select value={opts.wallType.id} onChange={e => { typeChosen.current = true; setOpts(o => ({ ...o, wallType: wallTypes.find(w => w.id === e.target.value)! })); }}>{wallTypes.map(w => <option key={w.id} value={w.id}>{w.name[locale]}</option>)}</select></label>
             <label>{t('Linia odniesienia', 'Location line')}<select value={opts.location} onChange={e => setOpts(o => ({ ...o, location: e.target.value as LocationLine }))}>
               <option value="axis">{t('oś ściany', 'wall centre')}</option><option value="core:-1">{t('lico rdzenia (lewe)', 'core face (left)')}</option><option value="core:1">{t('lico rdzenia (prawe)', 'core face (right)')}</option>
               <option value="finish:-1">{t('lico wykończenia (lewe)', 'finish face (left)')}</option><option value="finish:1">{t('lico wykończenia (prawe)', 'finish face (right)')}</option>
@@ -527,6 +548,9 @@ export default function FloorplanEditor(props: EditorProps) {
           {showBox && (
             <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} phone={phone} seed={box!.seed} resetKey={box!.key}
               onSubmit={v => { const e = tool.submit?.(v, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
+              onChange={tool.typing ? (v => { tool.typing!(v); bump(); }) : undefined}
+              onEmptySubmit={toolId === 'wall' ? () => { (tool as WallTool).endChain(); setBox(null); bump(); refocus(); } : undefined}
+              actions={tool.actions?.()} onAction={id => { const e = tool.action?.(id, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
               onClose={() => { setBox(null); if (toolId === 'select' && selectTool.dim) { selectTool.cancel(); bump(); } refocus(); }} />)}
           {dim && (
             <div className="fp-chips" role="group" aria-label={t('Która strona się przesuwa', 'Which end moves')}>
