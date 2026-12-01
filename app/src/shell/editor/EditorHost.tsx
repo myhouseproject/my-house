@@ -10,7 +10,7 @@ import { Component as ReactComponent, Fragment, Suspense, lazy, useCallback, use
 import type { ComponentId, Json, LoadedComponent, ProjectState, Urn } from '../../core/model';
 import type { EditorProps, ResolvedInputs } from '../../sdk/plugin';
 import type { EditorFrame, EditorLifecycle, FrameRibbonGroup, FrameRibbonTab, FrameStatusItem } from '../../sdk/frame';
-import { Banner, Button, Dialog, EmptyState, I, IconButton, Menu, Pane, Pill, Ribbon, Skeleton, StatusPill, Tabs, cx, useMediaQuery, useToast, type RibbonGroup } from '../../ds';
+import { Banner, Button, Dialog, EmptyState, I, Icon, IconButton, Menu, Pane, Pill, Ribbon, Skeleton, StatusPill, Tabs, cx, useMediaQuery, useToast, type RibbonGroup } from '../../ds';
 import { useShell } from '../context';
 import { TypeIcon, folderPath, useVerbs } from '../common';
 import { fmtDateTime, fmtRelative } from '../format';
@@ -28,6 +28,7 @@ import { normalizeEditorCommands, unfilteredSource, type EditorCommand } from '.
 import { allTemplates, roomTemplateOptions, roomsOf, runTemplate } from '../typeTemplates';
 import { pickAndImport } from '../import/importHost';
 import { ModesStrip, isEmptyComponent } from './ModesStrip';
+import { consumerCandidates, planCreateConsumer } from '../../flows/assign';
 const YamlPanel = lazy(() => import('./YamlPanel').then(m => ({ default: m.YamlPanel })));
 // R2 views loaded on demand (keep the shell bundle within budget)
 const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
@@ -248,6 +249,20 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const missing = (m?.ports.inputs ?? []).filter(p => (p.required || p.cardinality === '1' || p.cardinality === '1..n') && !c.connectors.some(k => k.target.port === p.name));
   const sourcesFor = (contract: string) => registry.list().filter(p => p.manifest.ports.outputs.some(o => o.contract.split('@')[0] === contract.split('@')[0])).map(p => s.L(p.manifest.name));
 
+  // ---- "Użyj w nowym składniku": types whose inputs accept one of this component's outputs (port contracts) ----
+  const useInLabel = locale === 'pl' ? 'Użyj w nowym składniku' : 'Use in a new component';
+  const consumers = readOnly || planned ? [] : consumerCandidates(registry, c.type.id);
+  const useInNew = (type: string) => guard(() => {
+    const st = runtime.getSnapshot().current;
+    if (!st) throw new Error(t('new.workspaceFirst'));
+    const plan = planCreateConsumer(st, registry, { source: c.id, type, locale });
+    runtime.transact(plan.label, plan.commands as never);
+    const where = plan.assigned[0] ? (locale === 'pl' ? ` · przypisano do zadania „${plan.assigned[0].taskName.pl}”` : ` · assigned to task “${plan.assigned[0].taskName.en}”`) : '';
+    toast({ text: (locale === 'pl' ? `Utworzono „${plan.name}” połączony z „${c.name}”` : `Created “${plan.name}” connected to “${c.name}”`) + where, tone: 'success', action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+    navigate(R.component(ws, plan.id));
+  });
+  const consumerItems = consumers.map(x => ({ id: 'use-' + x.type, label: typeName(x.type), onSelect: () => useInNew(x.type) }));
+
   // ---- ribbon ----
   const openIO = () => { setParams({ pane: 'io' }); setPaneOpen(true); };
   const common: Record<string, RibbonGroup[]> = {
@@ -351,7 +366,16 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
           <IconButton icon={I.info} label={locale === 'pl' ? 'Szczegóły składnika' : 'Component details'} active={!!params.details} onClick={() => setParams({ details: params.details ? undefined : 'overview' })} />
           <IconButton icon={I.connections} label={t('ed.openCanvas')} onClick={() => navigate(R.connections(ws, c.id))} />
           <IconButton icon={paneOpen ? I.chevronRight : I.chevronLeft} label={t('ed.pane')} active={paneOpen} onClick={() => setPaneOpen(!paneOpen)} aria-keyshortcuts="Control+." />
-          {!readOnly && current && <Menu label={t('c.more')} items={verbs.items(current, { exclude: ['open'] })} />}
+          {consumerItems.length > 0 && current && (
+            <Menu label={useInLabel} icon={I.create} items={consumerItems} trigger={({ toggle, ref, open: o }) => (
+              <button ref={ref} type="button" className="ds-btn ds-btn--secondary ds-btn--sm" aria-haspopup="menu" aria-expanded={o} aria-label={useInLabel} title={useInLabel} data-use-in-new onClick={toggle}>
+                <Icon d={I.create} size={16} />{!isPhone && <span className="ds-btn__label">{useInLabel}</span>}
+              </button>)} />
+          )}
+          {!readOnly && current && <Menu label={t('c.more')} items={[
+            ...verbs.items(current, { exclude: ['open'] }),
+            ...(consumerItems.length ? [{ id: 'use-sep', label: '', separator: true }, ...consumerItems.map(x => ({ ...x, label: `${useInLabel}: ${x.label}` }))] : []),
+          ]} />}
         </header>
       )}
       {!focusMode && !isPhone && (

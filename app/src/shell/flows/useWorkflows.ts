@@ -64,6 +64,10 @@ export const COPY = {
   next: { pl: 'Następny krok', en: 'Next step' },
   nextCreate: { pl: 'utwórz „{type}” w zadaniu „{task}”', en: 'create “{type}” in task “{task}”' },
   nextCreateAny: { pl: 'dodaj składnik do zadania „{task}”', en: 'add a component to task “{task}”' },
+  nextAssign: { pl: 'przypisz „{c}” do zadania „{task}”', en: 'assign “{c}” to task “{task}”' },
+  assignNow: { pl: 'Przypisz', en: 'Assign' },
+  matchHint: { pl: 'Pasuje: {list} – przypisz', en: 'Fits: {list} – assign' },
+  matchAssign: { pl: 'Przypisz „{c}” do zadania „{task}”', en: 'Assign “{c}” to task “{task}”' },
   nextFix: { pl: 'rozwiąż problemy w „{c}” (zadanie „{task}”)', en: 'resolve problems in “{c}” (task “{task}”)' },
   nextUpdate: { pl: 'zaktualizuj „{c}” (zadanie „{task}”)', en: 'update “{c}” (task “{task}”)' },
   nextFinish: { pl: 'zadanie „{task}” jest aktualne – oznacz jako gotowe', en: 'task “{task}” is up to date – mark it done' },
@@ -168,7 +172,7 @@ export function useWorkflows(): WorkflowActions {
     }),
     applyFlow: (def, opts) => guard(() => run.applyFlow(def, opts)),
     saveAsFlow: (name, only) => guard(() => run.saveAsFlow(name, only)),
-    next: inst => nextStep(inst, statuses[inst.id] ?? {}, snap.statuses),
+    next: inst => nextStep(inst, statuses[inst.id] ?? {}, snap.statuses, snap.current ?? undefined),
   };
 }
 

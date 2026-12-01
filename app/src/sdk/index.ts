@@ -18,3 +18,4 @@ export { captureOf } from './capture';
 export type { CaptureProps, CaptureHook } from './capture';
 export * from './options';
 export * from './authoring';
+export { problemFix, fixCommand } from './problems';
