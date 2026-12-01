@@ -1,8 +1,6 @@
-// Kopiuje folder projektu (../project) do public/, skąd aplikacja wczytuje go w przeglądarce.
-import { cpSync, rmSync } from 'node:fs';
-const from = new URL('../../project/', import.meta.url), to = new URL('../public/project/', import.meta.url);
-rmSync(to, { recursive: true, force: true });
-cpSync(from, to, { recursive: true });
-// manifest źródeł (tylko do odczytu) – lista plików, sumy kontrolne, statusy
-cpSync(new URL('../../sources/manifest.yaml', import.meta.url), new URL('_manifest.yaml', to));
-console.log('project → public/project');
+// Privacy (E37-F01-S01, owner decision 2026-12-01): the app no longer ships house data. It loads projects from the
+// browser store (IndexedDB) or from an imported bundle (.myhouse.json). This script only removes a stale
+// public/project/ left by older builds so it can never end up in dist/ again.
+import { existsSync, rmSync } from 'node:fs';
+const stale = new URL('../public/project/', import.meta.url);
+if (existsSync(stale)) { rmSync(stale, { recursive: true, force: true }); console.log('removed stale public/project/ (house data is not part of the app)'); }

@@ -287,3 +287,39 @@ export function toDocument(states: ProjectState[], legacyPathOf: (blobPath: stri
 }
 
 export { PROJECT_FILES };
+
+/** Minimal engine surface needed to replace legacy stamps with real input hashes. */
+export interface RehashEngine {
+  evaluate(state: ProjectState, registry: import('../sdk/plugin').TypeRegistry): Promise<{ inputHashes?: Record<string, Record<string, string>> }>;
+  inputHash?(state: ProjectState, registry: import('../sdk/plugin').TypeRegistry, target: string, connectorId: string): Promise<string>;
+}
+
+/**
+ * Preserve today's freshness verdicts (E39-F01-S02): for components the legacy app considered fresh, replace the
+ * 'legacy-fnv1a:' marker in connector.accepted with the engine's current input hash; stale ones keep the marker
+ * (the engine then reports them stale). Returns the ids that were re-stamped.
+ */
+export async function rehashAccepted(state: ProjectState, fresh: Set<string>, engine: RehashEngine, registry: import('../sdk/plugin').TypeRegistry): Promise<{ state: ProjectState; restamped: string[] }> {
+  const result = await engine.evaluate(state, registry);
+  const components = { ...state.components }, restamped: string[] = [];
+  for (const [id, c] of Object.entries(state.components)) {
+    if (!fresh.has(id) || !c.component.connectors.some(k => k.accepted?.outputHash.startsWith(LEGACY_HASH_PREFIX))) continue;
+    const connectors: Connector[] = [];
+    for (const k of c.component.connectors) {
+      if (!k.accepted?.outputHash.startsWith(LEGACY_HASH_PREFIX)) { connectors.push(k); continue; }
+      const h = result.inputHashes?.[id]?.[k.id] ?? (engine.inputHash ? await engine.inputHash(state, registry, id, k.id).catch(() => undefined) : undefined);
+      connectors.push(h ? { ...k, accepted: { ...k.accepted, outputHash: h } } : k);
+    }
+    components[id] = { ...c, component: { ...c.component, connectors } };
+    if (connectors.some((k, i) => k !== c.component.connectors[i])) restamped.push(id);
+  }
+  return { state: { ...state, components }, restamped };
+}
+
+/** Legacy freshness verdicts of a document/2 (doc/workspace.ts), for rehashAccepted. */
+export async function legacyFreshIds(projectFiles: Partial<ProjectFiles>, manifestYaml?: string): Promise<Set<string>> {
+  const { freshness } = await import('../doc/workspace');
+  const doc = fromFiles(projectFiles);
+  const manifest = ((manifestYaml ? parseYaml(manifestYaml) : null) as { sources?: Record<string, never> } | null)?.sources ?? {};
+  return new Set([...freshness(doc, manifest)].filter(([, f]) => f === 'fresh').map(([id]) => id));
+}
