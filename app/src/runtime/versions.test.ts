@@ -169,3 +169,27 @@ describe('interaction preview, shadow, last impact (E06-F02-S05/S06, E06-F03-S02
     expect(li!.pinnedDependents).toEqual([]);
   });
 });
+
+describe('shadow with the real engine', () => {
+  it('reports what accepting the review update changes (record diff)', async () => {
+    const { createEngine } = await import('../engine/engine');
+    const { surveyType, modelType, registryOf, readings, roomsDef } = await import('../engine/testkit');
+    const rt = createRuntime(deps({ engine: createEngine(), registry: registryOf(surveyType, modelType) }));
+    await rt.ready;
+    await rt.createWorkspace({ name: 'Shadow' });
+    rt.transact('seed', [
+      { type: 'core.createComponent', target: 'shadow/', payload: { id: 'svy', type: 'test.survey', name: 'Survey', parts: { readings: readings() } } },
+      { type: 'core.createComponent', target: 'shadow/', payload: { id: 'mdl', type: 'test.model', name: 'Model', parts: { rooms: roomsDef } } },
+      { type: 'core.connect', target: 'shadow/mdl', payload: { connector: { id: 'c-m', target: { port: 'measurements' }, source: { component: 'svy', port: 'measurements' }, policy: 'review' } } },
+    ]);
+    await rt.idle();
+    rt.refresh('mdl'); await rt.idle();
+    expect(rt.getSnapshot().statuses.mdl.freshness).toBe('fresh');
+    rt.dispatch({ type: 'core.replaceDefinition', target: 'shadow/svy', payload: { parts: { readings: readings(2800) } } });
+    await rt.idle();
+    expect(rt.getSnapshot().statuses.mdl.freshness).toBe('stale');
+    const sh = await rt.shadow('mdl');
+    expect(sh.text).toBe('R1: area_m2 6.36 → 6.72, perimeter_mm 10100 → 10400');
+    expect(rt.getSnapshot().statuses.mdl.freshness).toBe('stale');   // not persisted
+  });
+});

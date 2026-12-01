@@ -848,22 +848,22 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       evaluate();                                   // pointer-up: full propagation
     },
     async shadow(component) {
+      // The engine already computes review targets IN SHADOW with the current input (ENGINE_NOTES); what the user
+      // needs is the consequence of accepting: outputs with the ACCEPTED input (fork with the connector pinned to the
+      // accepted hash – the engine serves that payload from its cache) → outputs with the current input.
       const o = need();
       const c = o.state.components[component];
-      const stale = staleConnectors().filter(k => k.component === component);
-      if (!c || !stale.length) return { component, items: [], problemsAdded: [], text: '' };
-      const accepted: Record<string, string> = {};
-      for (const k of stale) {
-        try { accepted[k.connectorId] = engine.inputHash ? await engine.inputHash(o.state, registry, component, k.connectorId) : await engine.outputHash(o.state, registry, { component: k.source.split('/').pop()!, port: k.port }); }
-        catch { /* blocked upstream: nothing to preview for this connector */ }
-      }
-      if (!Object.keys(accepted).length) return { component, items: [], problemsAdded: [], text: '' };
-      const fork = busApply(o.state, env.envelope({ type: 'core.refresh', target: target(component), payload: { accepted } }), bus);
-      const rep = await engine.impact(o.state, fork, registry);    // shadow: computed on a fork, never persisted
+      const stale = new Set(staleConnectors().filter(k => k.component === component).map(k => k.connectorId));
+      if (!c || !stale.size) return { component, items: [], problemsAdded: [], text: '' };
+      const at = clock();
+      const fork: ProjectState = { ...o.state, components: { ...o.state.components, [component]: { ...c, component: { ...c.component,
+        connectors: c.component.connectors.map(k => (stale.has(k.id) && k.accepted ? { ...k, policy: 'pinned' as const, pin: { outputHash: k.accepted.outputHash, at } } : k)) } } } };
+      const rep = await engine.impact(fork, o.state, registry);
       const items = rep.items.filter(i => i.change !== 'unchanged');
       const own = items.filter(i => i.component === component).map(i => i.summary).filter(Boolean);
-      const others = items.filter(i => i.component !== component).length;
-      const text = [own.join('; '), others ? (locale === 'pl' ? `+${others} dalej` : `+${others} downstream`) : '', rep.problemsAdded.length ? (locale === 'pl' ? `nowe problemy: ${rep.problemsAdded.length}` : `new problems: ${rep.problemsAdded.length}`) : '']
+      const others = new Set(items.filter(i => i.component !== component).map(i => i.component)).size;
+      const L = locale === 'pl';
+      const text = [own.join('; '), others ? (L ? `+${others} dalej` : `+${others} downstream`) : '', rep.problemsAdded.length ? (L ? `nowe problemy: ${rep.problemsAdded.length}` : `new problems: ${rep.problemsAdded.length}`) : '']
         .filter(Boolean).join(' · ');
       return { component, items, problemsAdded: rep.problemsAdded, text };
     },
