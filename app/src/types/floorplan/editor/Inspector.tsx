@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { Cell, PlanSolution, Status } from '../../../kernel/api';
 import type { Param } from '../../../sdk';
 import { fmtMm, fmtNum } from '../../../sdk';
-import { InspectorHeader, InspectorRows, L, ParamRow, ProvenanceGlyph, type Emitted } from '../../../sdk/ui';
+import { InspectorHeader, InspectorRows, L, ParamRow, ProvenanceGlyph, WhyButton, type Emitted } from '../../../sdk/ui';
 import { frame, kindIndex, openingOf, roomOf, wallOf } from './plan';
 import { WALL_TYPES } from './presets';
 
@@ -20,6 +20,8 @@ export interface InspectorProps {
   select(ids: string[]): void;
   /** Read-only source of a consumed value, e.g. a survey reading. */
   sourceOf?(id: string, param: string): { label: string; onJump?(): void } | undefined;
+  /** R2 E06-F02-S10: "why is this value what it is?" for an element (host explain). */
+  explain?(id: string, field?: string): void;
 }
 
 const KIND_LABEL: Record<string, { pl: string; en: string }> = {
@@ -42,7 +44,7 @@ export function Inspector(p: InspectorProps) {
     const f = frame(w), openings = sol.openings.filter(x => x.host === w.id);
     return (
       <div className="props">
-        <InspectorHeader title={w.id} kind={KIND_LABEL[w.kind]?.[locale]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /></InspectorHeader>
+        <InspectorHeader title={w.id} kind={KIND_LABEL[w.kind]?.[locale]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(w.id))} urn={w.id} locale={locale} /></InspectorHeader>
         <label className="field">{t('Typ ściany', 'Wall type')}
           <select disabled={p.readOnly} value={w.type} onChange={e => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: e.target.value } })}>
             {typeOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -67,7 +69,7 @@ export function Inspector(p: InspectorProps) {
     const labels = { along: t('Początek wzdłuż ściany', 'Start along wall'), width: t('Szerokość', 'Width'), sill: t('Dół (parapet)', 'Sill'), head: t('Góra (nadproże)', 'Head') };
     return (
       <div className="props">
-        <InspectorHeader title={o.id} kind={KIND_LABEL[o.kind]?.[locale]}><ProvenanceGlyph status={o.status} locale={locale} variant="glyph" /></InspectorHeader>
+        <InspectorHeader title={o.id} kind={KIND_LABEL[o.kind]?.[locale]}><ProvenanceGlyph status={o.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(o.id))} urn={o.id} locale={locale} /></InspectorHeader>
         {(['along', 'width', 'sill', 'head'] as const).map(k => (
           <ParamRow key={k} label={labels[k]} p={ps[k] ?? asParam(o[k])} locale={locale} allowRelative={k === 'along'} source={p.sourceOf?.(id, k)}
             onSet={p.readOnly ? undefined : (v, e, s, rel) => p.emit(rel ? { type: 'floorplan.moveOpening', payload: { opening: o.id, delta: v, expression: e } } : { type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: e } }, s)} />))}
@@ -98,7 +100,7 @@ function RoomPanel(p: InspectorProps & { id: string }) {
   const cellRow = (label: string, c: Cell, unit: string, digits = 2): [string, React.ReactNode] => [label, <span className="num">{fmtNum(c.v, locale, digits)} {unit} <ProvenanceGlyph status={c.status} locale={locale} variant="glyph" /></span>];
   return (
     <div className="props">
-      <InspectorHeader title={`${r.id} · ${r.name}`}><ProvenanceGlyph status={r.status} locale={locale} variant="glyph" /></InspectorHeader>
+      <InspectorHeader title={`${r.id} · ${r.name}`}><ProvenanceGlyph status={r.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(r.id, 'area_m2'))} urn={r.id} locale={locale} /></InspectorHeader>
       <form className="inline-set" onSubmit={e => { e.preventDefault(); const n = Number(num); p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, ...(name.trim() && name !== r.name ? { name: name.trim() } : {}), ...(Number.isInteger(n) && n > 0 && n !== r.number ? { number: n } : {}), ...(h ? { clearHeight: Number(h.replace(',', '.')) } : {}) } }); }}>
         <label className="field">{t('Nazwa', 'Name')}<input value={name} onChange={e => setName(e.target.value)} /></label>
         <div className="row">

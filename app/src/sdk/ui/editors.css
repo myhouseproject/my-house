@@ -246,3 +246,8 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor button.param-head:hover{background:var(--muted-bg)}
 .mh-editor .pglyph{font-size:15px}
 .mh-editor .pglyph,.mh-editor .plegend span,.mh-editor .badge span{font-family:"Segoe UI Symbol","Apple Symbols","Noto Sans Symbols 2","DejaVu Sans",system-ui,sans-serif}
+
+/* R2 "why" button (E06-F02-S10) */
+.mh-why { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 4px; border: 1px solid var(--line, #d4d4d8); border-radius: 50%; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: help; vertical-align: middle; }
+.mh-why:hover { background: var(--accent-tint, #eef2ff); }
+.mh-why:focus-visible { box-shadow: var(--focus-ring); outline: none; }

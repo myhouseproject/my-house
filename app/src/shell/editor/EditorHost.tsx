@@ -24,6 +24,7 @@ import type { LastImpact, PastView } from '../../runtime/runtime';
 import { ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
 import { OptionsBar } from './OptionsBar';
+import { whyStore } from './WhyDialog';
 import { isOptionsPlugin, VARIANTS_PORT } from '../../sdk/options';
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
@@ -200,7 +201,12 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
       navigate(R.component(workspace, target, select?.length ? { sel: select } : {}));
     },
     frame,
-    ...({ stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (msg: string) => toast({ text: msg }) }),
+    ...({
+      stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (msg: string) => toast({ text: msg }),
+      // R2 E06-F02-S10 "why"; R1 D-05 read-only output of another component
+      explain: (urn: string, field?: string) => whyStore.open({ urn: urn.includes('/') || !urn.includes('#') ? urn : `${ws}/${urn}`, ...(field ? { field } : {}) }),
+      outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
+    }),
   };
   const Editor = !planned && plugin ? editorFor(c.type.id, plugin.ui.editor) : null;
 

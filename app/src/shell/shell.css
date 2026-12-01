@@ -453,3 +453,9 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-devpanel { display: grid; gap: var(--s-3); }
 .sh-devpanel tr.is-error td { color: var(--danger-fg); }
 .sh-devpanel__log { max-height: 160px; overflow: auto; font-size: 12px; margin: 0; white-space: pre-wrap; }
+
+/* ---- R2 why dialog (E06-F02-S10) ---- */
+.sh-why { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.sh-why__link { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.sh-why__arrow { color: var(--muted); padding-top: 2px; }
+.sh-why__body { flex: 1; min-width: 0; display: grid; gap: 2px; }
