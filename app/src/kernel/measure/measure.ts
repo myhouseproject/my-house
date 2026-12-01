@@ -3,7 +3,7 @@
 import type { MeasureDef, MeasureResult, SemanticTables } from '../api';
 import { RELATIONSHIPS, TABLES } from '../semantic/schema';
 import { Evaluator, elementPart, statusOf, textEq, type RootFilter, type RowV, type Tables, type Val } from './eval';
-import { Checker, MeasureError, parseExpr, type Expr, type ExprType, type LangError, type LangSchema } from './lang';
+import { Checker, MeasureError, parseCond, parseExpr, type Cond, type Expr, type ExprType, type LangError, type LangSchema } from './lang';
 import { STANDARD_MEASURES } from './standard';
 
 /** The semantic model schema as the language sees it. */
@@ -12,7 +12,7 @@ export const SEMANTIC_SCHEMA: LangSchema = {
   relationships: RELATIONSHIPS,
 };
 
-interface Compiled { ast: Expr; type: ExprType }
+export interface Compiled { ast: Expr; type: ExprType }
 const cache = new Map<string, Compiled | { error: LangError }>();
 const CACHE_MAX = 500;
 
@@ -94,3 +94,42 @@ export function evaluateMeasure(expr: string, tables: SemanticTables, filter?: {
 export const standardMeasures = (): MeasureDef[] => STANDARD_MEASURES.map(m => ({ ...m, label: { ...m.label }, grain: [...m.grain], ...(m.description ? { description: { ...m.description } } : {}) }));
 
 export { MeasureError, elementPart };
+
+// ───────────── row context (calculated columns, filters) ─────────────
+const rowCache = new Map<string, Compiled | { error: LangError }>();
+/** Parse + check an expression in the context of one row of `table` (column refs, n:1 navigations, correlated
+ *  aggregates such as sum(Surfaces.netArea_m2 where kind = 'wall') on a Rooms row). */
+export function compileRow(expr: string, table: string): Compiled {
+  const k = `${table}\u0000${expr}`, hit = rowCache.get(k);
+  if (hit) { if ('error' in hit) throw new MeasureError(hit.error); return hit; }
+  let out: Compiled | { error: LangError };
+  try {
+    if (!SEMANTIC_SCHEMA.tables[table]) throw new MeasureError({ en: `Unknown table ${table}`, pl: `Nieznana tabela ${table}`, at: 0 });
+    const ast = parseExpr(expr);
+    const type = new Checker(SEMANTIC_SCHEMA).expr(ast, table);
+    out = { ast, type };
+  } catch (e) { if (!(e instanceof MeasureError)) throw e; out = { error: e.error }; }
+  if (rowCache.size >= CACHE_MAX) rowCache.delete(rowCache.keys().next().value as string);
+  rowCache.set(k, out);
+  if ('error' in out) throw new MeasureError(out.error);
+  return out;
+}
+export function checkRow(expr: string, table: string): { ok: true; type: ExprType } | { ok: false; error: LangError } {
+  try { return { ok: true, type: compileRow(expr, table).type }; } catch (e) { if (e instanceof MeasureError) return { ok: false, error: e.error }; throw e; }
+}
+/** Row filter (condition) for `table`. */
+export function compileFilter(cond: string, table: string): Cond {
+  const c = parseCond(cond);
+  new Checker(SEMANTIC_SCHEMA).cond(c, table);
+  return c;
+}
+export function checkFilter(cond: string, table: string): { ok: true } | { ok: false; error: LangError } {
+  try { compileFilter(cond, table); return { ok: true }; } catch (e) { if (e instanceof MeasureError) return { ok: false, error: e.error }; throw e; }
+}
+/** An evaluator over semantic tables (reuse it for all rows of one table – it caches relationship indexes). */
+export const rowEvaluator = (tables: SemanticTables | Record<string, unknown>) => new Evaluator(tables as unknown as Tables);
+/** Value of a compiled row expression: number, string or list (null when absent); status of what it aggregated. */
+export function evalRow(ev: Evaluator, c: Compiled, row: RowV): { value: number | string | string[] | null; status?: string } {
+  if (c.type === 'number' && c.ast.t !== 'path' && c.ast.t !== 'num') { const v = ev.value(c.ast, row); return v.kind === 'num' ? { value: v.v, ...(v.st.length ? { status: statusOf(v.st) } : {}) } : { value: null }; }
+  return { value: ev.scalar(c.ast, row) };
+}

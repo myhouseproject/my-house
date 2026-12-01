@@ -1,11 +1,25 @@
+// Building model commands: view settings and what the model owns (levels, slabs, roofs, stairs). Values are stored
+// with the status of the claim that set them (default 'project' – the model is design authoring).
 import { z } from 'zod';
+import type { ApplyContext, Parts } from '../../sdk';
 import { defineCommand, fmtMm, readPart, withPart } from '../../sdk';
-import { MODEL, type ModelPart } from './model';
+import { MODEL, ModelPart, type ModelLevel, type ModelRoof, type ModelSlab, type ModelStair, type PV } from './model';
+
+const part = (parts: Readonly<Parts>): ModelPart => ModelPart.parse(readPart<ModelPart>(parts, MODEL));
+const put = (parts: Readonly<Parts>, p: ModelPart): Parts => withPart(parts, MODEL, p);
+const pv = (ctx: ApplyContext, value: number): PV => ({ value: Math.round(value * 10) / 10, status: ctx.claim?.status ?? 'project' });
+const upsert = <T extends { id: string }>(xs: T[], x: T): T[] => (xs.some(y => y.id === x.id) ? xs.map(y => (y.id === x.id ? x : y)) : [...xs, x]);
+
+const Id = z.string().min(1).max(64).regex(/^[\p{L}\p{N}_.-]+$/u);
+const Mm = z.number().finite().min(-100000).max(100000);
+const Pos = z.number().finite().positive().max(100000);
+const Pt = z.tuple([Mm, Mm]);
+const Loop = z.array(Pt).min(3).max(200);
 
 export const setCut = defineCommand<{ cut_mm: number | null }>({
   type: 'model.setCut',
   schema: z.object({ cut_mm: z.number().positive().max(100000).nullable() }),
-  update: (_ctx, parts, p) => withPart(parts, MODEL, { ...readPart<ModelPart>(parts, MODEL), cut_mm: p.cut_mm }),
+  update: (_ctx, parts, p) => put(parts, { ...part(parts), cut_mm: p.cut_mm }),
   describe: (p, l) => (p.cut_mm ? (l === 'pl' ? 'Przekrój poziomy ' : 'Horizontal cut ') + fmtMm(p.cut_mm, l) : l === 'pl' ? 'Bez przekroju' : 'No cut'),
   examples: () => [{ cut_mm: 1600 }, { cut_mm: null }],
 });
@@ -13,9 +27,97 @@ export const setCut = defineCommand<{ cut_mm: number | null }>({
 export const setSurfaceDatum = defineCommand<{ datum: ModelPart['surfaceDatum'] }>({
   type: 'model.setSurfaceDatum',
   schema: z.object({ datum: z.enum(['core', 'finished']) }),
-  update: (_ctx, parts, p) => withPart(parts, MODEL, { ...readPart<ModelPart>(parts, MODEL), surfaceDatum: p.datum }),
+  update: (_ctx, parts, p) => put(parts, { ...part(parts), surfaceDatum: p.datum }),
   describe: (p, l) => (l === 'pl' ? `Powierzchnie liczone po licu: ${p.datum === 'core' ? 'rdzenia' : 'wykończenia'}` : `Surfaces measured on ${p.datum} faces`),
   examples: () => [{ datum: 'finished' as const }],
 });
 
-export const commands = [setCut, setSurfaceDatum];
+export const setAutoSlabs = defineCommand<{ on: boolean }>({
+  type: 'model.setAutoSlabs',
+  schema: z.object({ on: z.boolean() }),
+  update: (_ctx, parts, p) => put(parts, { ...part(parts), autoSlabs: p.on }),
+  describe: (p, l) => (l === 'pl' ? (p.on ? 'Stropy automatycznie na każdej kondygnacji' : 'Bez automatycznych stropów') : p.on ? 'Automatic slab per level' : 'No automatic slabs'),
+  examples: () => [{ on: false }, { on: true }],
+});
+
+type LevelIn = { id: string; name: string; elevation_mm: number; ceiling_mm?: number; wallTop_mm?: number; slab_mm?: number };
+export const putLevel = defineCommand<LevelIn>({
+  type: 'model.putLevel',
+  schema: z.object({ id: Id, name: z.string().min(1).max(100), elevation_mm: Mm, ceiling_mm: Pos.optional(), wallTop_mm: Pos.optional(), slab_mm: z.number().finite().min(0).max(5000).optional() }),
+  update: (ctx, parts, p) => {
+    const lvl: ModelLevel = { id: p.id, name: p.name, elevation_mm: pv(ctx, p.elevation_mm), ...(p.ceiling_mm !== undefined ? { ceiling_mm: pv(ctx, p.ceiling_mm) } : {}), ...(p.wallTop_mm !== undefined ? { wallTop_mm: pv(ctx, p.wallTop_mm) } : {}), ...(p.slab_mm !== undefined ? { slab_mm: pv(ctx, p.slab_mm) } : {}) };
+    const m = part(parts);
+    return put(parts, { ...m, levels: upsert(m.levels, lvl).sort((a, b) => a.elevation_mm.value - b.elevation_mm.value || a.id.localeCompare(b.id)) });
+  },
+  touches: p => [p.id],
+  describe: (p, l) => (l === 'pl' ? `Kondygnacja ${p.name}: poziom ${fmtMm(p.elevation_mm, l)}` : `Level ${p.name}: elevation ${fmtMm(p.elevation_mm, l)}`),
+  examples: () => [{ id: 'L0', name: 'Parter', elevation_mm: 0, ceiling_mm: 2600, wallTop_mm: 2700, slab_mm: 250 }, { id: 'L1', name: 'Poddasze', elevation_mm: 2950, ceiling_mm: 2500, wallTop_mm: 1200 }],
+});
+
+type SlabIn = { id: string; level: string; thickness_mm: number; follow?: 'outer-core' | 'outer-finish'; loop?: [number, number][]; holes?: [number, number][][] };
+export const putSlab = defineCommand<SlabIn>({
+  type: 'model.putSlab',
+  schema: z.object({ id: Id, level: Id, thickness_mm: Pos.max(2000), follow: z.enum(['outer-core', 'outer-finish']).optional(), loop: Loop.optional(), holes: z.array(Loop).max(50).optional() })
+    .refine(p => !(p.follow && p.loop), { message: 'follow or loop, not both' }),
+  update: (ctx, parts, p) => {
+    const slab: ModelSlab = { id: p.id, level: p.level, thickness_mm: pv(ctx, p.thickness_mm), boundary: p.loop ? { loop: p.loop } : { follow: p.follow ?? 'outer-core' }, holes: p.holes ?? [] };
+    const m = part(parts);
+    return put(parts, { ...m, slabs: upsert(m.slabs, slab) });
+  },
+  touches: p => [p.id],
+  describe: (p, l) => (l === 'pl' ? `Strop ${p.id} (${p.level}), grubość ${fmtMm(p.thickness_mm, l)}` : `Slab ${p.id} (${p.level}), ${fmtMm(p.thickness_mm, l)} thick`),
+  examples: () => [{ id: 'SL1', level: 'L1', thickness_mm: 220, follow: 'outer-core' as const, holes: [[[1000, 1000], [1900, 1000], [1900, 4000], [1000, 4000]]] }],
+});
+
+type RoofIn = { id: string; level: string; kind: ModelRoof['kind']; pitchDeg: number; overhang_mm: number; ridgeAxis?: 'x' | 'y'; footprint?: [number, number][] };
+export const putRoof = defineCommand<RoofIn>({
+  type: 'model.putRoof',
+  schema: z.object({ id: Id, level: Id, kind: z.enum(['gable', 'hip', 'mono', 'flat']), pitchDeg: z.number().finite().min(0).max(75), overhang_mm: z.number().finite().min(0).max(3000), ridgeAxis: z.enum(['x', 'y']).optional(), footprint: Loop.optional() }),
+  update: (ctx, parts, p) => {
+    const roof: ModelRoof = { id: p.id, level: p.level, kind: p.kind, pitchDeg: { value: p.pitchDeg, status: ctx.claim?.status ?? 'project' }, overhang_mm: pv(ctx, p.overhang_mm), ...(p.ridgeAxis ? { ridgeAxis: p.ridgeAxis } : {}), ...(p.footprint ? { footprint: p.footprint } : {}) };
+    const m = part(parts);
+    return put(parts, { ...m, roofs: upsert(m.roofs, roof) });
+  },
+  touches: p => [p.id],
+  describe: (p, l) => {
+    const kind = { gable: ['dwuspadowy', 'gable'], hip: ['kopertowy', 'hip'], mono: ['jednospadowy', 'mono-pitch'], flat: ['płaski', 'flat'] }[p.kind];
+    return l === 'pl' ? `Dach ${kind[0]} ${p.id}: ${p.pitchDeg}°, okap ${fmtMm(p.overhang_mm, l)}` : `${kind[1]} roof ${p.id}: ${p.pitchDeg}°, overhang ${fmtMm(p.overhang_mm, l)}`;
+  },
+  examples: () => [{ id: 'RF1', level: 'L1', kind: 'gable' as const, pitchDeg: 40, overhang_mm: 500, ridgeAxis: 'x' as const }, { id: 'RF2', level: 'L0', kind: 'hip' as const, pitchDeg: 30, overhang_mm: 600 }],
+});
+
+type StairIn = { id: string; from: string; to: string; kind: ModelStair['kind']; path: [number, number][]; width_mm: number; going_mm: number; risers?: number };
+export const putStair = defineCommand<StairIn>({
+  type: 'model.putStair',
+  schema: z.object({ id: Id, from: Id, to: Id, kind: z.enum(['straight', 'L', 'U']), path: z.array(Pt).min(2).max(4), width_mm: Pos.max(5000), going_mm: z.number().finite().min(150).max(500), risers: z.number().int().positive().max(40).optional() })
+    .refine(p => p.path.length === { straight: 2, L: 3, U: 4 }[p.kind], { message: 'path points: straight 2, L 3, U 4' }),
+  update: (ctx, parts, p) => {
+    const stair: ModelStair = { id: p.id, from: p.from, to: p.to, kind: p.kind, path: p.path, width_mm: pv(ctx, p.width_mm), going_mm: pv(ctx, p.going_mm), ...(p.risers ? { risers: p.risers } : {}) };
+    const m = part(parts);
+    return put(parts, { ...m, stairs: upsert(m.stairs, stair) });
+  },
+  touches: p => [p.id],
+  describe: (p, l) => (l === 'pl' ? `Schody ${p.id} (${p.from} → ${p.to}), szerokość ${fmtMm(p.width_mm, l)}` : `Stair ${p.id} (${p.from} → ${p.to}), ${fmtMm(p.width_mm, l)} wide`),
+  examples: () => [{ id: 'ST1', from: 'L0', to: 'L1', kind: 'straight' as const, path: [[1000, 1500], [1000, 5660]], width_mm: 900, going_mm: 260 }],
+});
+
+type RemoveIn = { kind: 'level' | 'slab' | 'roof' | 'stair'; id: string };
+export const removeElement = defineCommand<RemoveIn>({
+  type: 'model.removeElement',
+  schema: z.object({ kind: z.enum(['level', 'slab', 'roof', 'stair']), id: Id }),
+  update: (_ctx, parts, p) => {
+    const m = part(parts), key = ({ level: 'levels', slab: 'slabs', roof: 'roofs', stair: 'stairs' } as const)[p.kind];
+    const list = m[key] as { id: string }[];
+    if (!list.some(x => x.id === p.id)) throw new Error(`model.removeElement: no ${p.kind} ${p.id}`);
+    return put(parts, { ...m, [key]: list.filter(x => x.id !== p.id) });
+  },
+  touches: p => [p.id],
+  describe: (p, l) => (l === 'pl' ? `Usuń ${({ level: 'kondygnację', slab: 'strop', roof: 'dach', stair: 'schody' })[p.kind]} ${p.id}` : `Remove ${p.kind} ${p.id}`),
+  examples: parts => {
+    const m = ModelPart.safeParse(parts[MODEL]);
+    if (!m.success) return [];
+    return [...m.data.roofs.map(r => ({ kind: 'roof' as const, id: r.id })), ...m.data.stairs.map(s => ({ kind: 'stair' as const, id: s.id })), ...m.data.slabs.map(s => ({ kind: 'slab' as const, id: s.id })), ...m.data.levels.map(s => ({ kind: 'level' as const, id: s.id }))].slice(0, 4);
+  },
+});
+
+export const commands = [setCut, setSurfaceDatum, setAutoSlabs, putLevel, putSlab, putRoof, putStair, removeElement];
