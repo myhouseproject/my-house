@@ -109,9 +109,11 @@ const FLOWS = {
     // the closed loop is reported without a room → the inspector's one-click "Wstaw pomieszczenie" (= Room tool click)
     const place = await page.evaluateHandle(() => [...document.querySelectorAll('.mh-editor button')].find(x => /Wstaw pomieszczenie|Place a room/.test(x.textContent ?? '')) ?? null);
     if (!place.asElement()) throw new Error('closed loop not detected: no "Wstaw pomieszczenie" action');
-    await place.asElement().click(); await sleep(1000);
+    if (process.env.E2E_DEBUG) await page.screenshot({ path: "/tmp/e2e-before-place.png" });
+    await place.evaluate(b => b.click());   // DOM click: a toast may cover the inspector button await sleep(1000);
+    if (process.env.E2E_DEBUG) await page.screenshot({ path: "/tmp/e2e-after-place.png" });
     const rooms = Number((await editorText()).match(/Pomieszczenia\s+(\d+)/)?.[1] ?? 0);
-    if (rooms < 1) throw new Error('the room was not created');
+    if (rooms < 1) { if (process.env.E2E_DEBUG) console.log("TOASTS:", await page.evaluate(() => [...document.querySelectorAll("[role=status],[role=alert],.ds-toast")].map(x => x.textContent).join(" | "))); throw new Error("the room was not created"); }
     // select the room by URN and open "Dlaczego ta wartość?" from the inspector → the chain dialog
     let why = false, roomId = '';
     for (const id of ['R1', 'R01', 'R001']) {
@@ -159,9 +161,9 @@ const FLOWS = {
     await page.keyboard.press('Escape'); await sleep(800);
     const place = await page.evaluateHandle(() => [...document.querySelectorAll('.mh-editor button')].find(x => /Wstaw pomieszczenie|Place a room/.test(x.textContent ?? '')) ?? null);
     if (!place.asElement()) throw new Error('closed loop not detected');
-    await place.asElement().click(); await sleep(1200);
+    await place.evaluate(b => b.click());   // DOM click: a toast may cover the inspector button await sleep(1200);
     // the Wysokości view (ribbon View tab or the context menu) – then right-click the room → "Wysokość w świetle…"
-    await page.mouse.click(box.x + box.width * 0.3 + 40, box.y + box.height * 0.3 + 40, { button: 'right' }); await sleep(300);
+    await page.mouse.click(box.x + box.width * 0.3 + 140, box.y + box.height * 0.3 + 110, { button: 'right' });   // well inside the room (exterior walls are ~40 cm) await sleep(300);
     const item = await page.evaluateHandle(() => [...document.querySelectorAll('[role=menuitem]')].find(x => /Wysokość w świetle/.test(x.textContent ?? '')) ?? null);
     if (!item.asElement()) throw new Error('no "Wysokość w świetle…" in the room context menu');
     await item.asElement().click();
@@ -246,6 +248,7 @@ try {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message ?? e)));
+    if (process.env.E2E_DEBUG) { page.on("console", m => { if (m.type() === "error" || m.type() === "warning") console.log("console:", m.text().slice(0, 300)); }); page.on("pageerror", e => console.log("pageerror:", String(e.message ?? e).slice(0, 300))); }
     await page.setViewport(VP[vp]);
     const t0 = Date.now();
     try {

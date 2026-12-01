@@ -136,6 +136,20 @@ function createCommand(ws: string, id: ComponentId, type: string, name: string, 
   return { type: 'core.createComponent', target: `${ws}/`, payload: { id, type, name, ...(folder ? { folder } : {}), ...(!registry.get(type) ? { planned: true } : {}) } };
 }
 
+/**
+ * Create a component of `type` wired from the given sources (each source's first compatible output into the first free
+ * compatible input) – the create-with-inputs core shared by "Użyj w nowym składniku". No workflow assignment here.
+ */
+export function createConnected(state: ProjectState, registry: TypeRegistry, input: { type: string; name?: string; folder?: string; locale: Locale; from: ComponentId[] }): { id: ComponentId; name: string; commands: PlainCommand[]; created: ComponentId[]; wired: WireResult[] } {
+  const ws = state.workspace.id;
+  const name = input.name?.trim() || defaultName(state, registry, input.type, input.locale);
+  const [id] = newIds(state, [name]);
+  const w = new Wiring(state, registry, ws);
+  w.add(id, input.type);
+  for (const src of input.from) w.wire(src, id);
+  return { id, name, commands: [createCommand(ws, id, input.type, name, registry, input.folder), ...w.commands], created: [id], wired: w.wired };
+}
+
 export interface CreateForTaskInput { flowId: string; taskId: string; type: string; name?: string; folder?: string; locale: Locale; wire?: boolean }
 
 /** "Utwórz składnik dla zadania": create + assign + wire (one changeset). */

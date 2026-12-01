@@ -13,7 +13,7 @@ import { createHttp } from './http';
 import { capabilitiesUrl, parseFeatureInfo, parseWmsLayers, wfsGetFeatureUrl, wmsGetFeatureInfoUrl, wmsGetMapUrl } from './ogc';
 import { createTileFetchCount } from './test-helpers';
 import { createSessionRequest, tile2dUrl } from './providers/google';
-import { nmtPointListUrls, parseNmtPointList, parseUldk, uldkUrl } from './providers/gugik';
+import { nmtPointListUrls, parseNmtPointList, parseUldk, parseUug, uldkUrl, uugUrl } from './providers/gugik';
 import { overpassQuery, parseOverpass } from './providers/osm';
 import { xyzPieces, wmsPiece } from './raster';
 import { createExternalSources, SECRETS_KEY, SOURCES_KEY } from './registry';
@@ -50,8 +50,8 @@ describe('OGC builders', () => {
 
 describe('GUGiK', () => {
   it('ULDK URLs by id, by name+number, by point (any PL grid → 2180) and the answer parser', () => {
-    expect(new URL(uldkUrl('https://uldk.gugik.gov.pl/', { id: '141201_1.0001.6509' })).searchParams.get('request')).toBe('GetParcelById');
-    expect(new URL(uldkUrl('https://uldk.gugik.gov.pl/', { id: 'Krzewina 134' })).searchParams.get('request')).toBe('GetParcelByIdOrNr');
+    expect(new URL(uldkUrl('https://uldk.gugik.gov.pl/', { id: '000000_0.0000.1' })).searchParams.get('request')).toBe('GetParcelById');
+    expect(new URL(uldkUrl('https://uldk.gugik.gov.pl/', { id: 'Demowo 12' })).searchParams.get('request')).toBe('GetParcelByIdOrNr');
     const at = fromLonLat('EPSG:2177', [19, 52]);
     const u = new URL(uldkUrl('https://uldk.gugik.gov.pl/', { at, crs: 'EPSG:2177' }));
     expect(u.searchParams.get('xy')).toBe('500000.00,459309.21,2180');
@@ -61,6 +61,26 @@ describe('GUGiK', () => {
     expect(p.outline).toHaveLength(4);
     expect(parseUldk('-1 brak wyników')).toEqual([]);
     expect(() => parseUldk('-1 niepoprawny identyfikator')).toThrow(/ULDK/);
+  });
+  it('UUG geocoder: URL and JSON answer (WKT point preferred, x/y fallback, junk dropped)', () => {
+    const u = new URL(uugUrl('https://services.gugik.gov.pl/uug/', ' Demowo, Przykładowa 1 '));
+    expect(u.searchParams.get('request')).toBe('GetAddress');
+    expect(u.searchParams.get('address')).toBe('Demowo, Przykładowa 1');
+    expect(u.searchParams.get('srid')).toBe('2180');
+    // synthetic sample in the service's layout
+    const sample = { type: 'address', 'found objects': 3, 'returned objects': 3, results: {
+      1: { city: 'Demowo', street: 'ul. Przykładowa', number: '1', code: '00-000', x: '500020.5', y: '459320.25', geometry_wkt: 'POINT(500020.5 459320.25)' },
+      2: { city: 'Demowo', street: 'ul. Przykładowa', number: '3', x: '500030', y: '459330' },
+      3: { city: 'Demowo', geometry_wkt: 'POINT(1 2)' },
+    } };
+    const r = parseUug(JSON.stringify(sample));
+    expect(r).toHaveLength(2);
+    expect(r[0]).toEqual({ label: 'ul. Przykładowa 1, 00-000, Demowo', kind: 'address', crs: 'EPSG:2180', at: [500020.5, 459320.25], precise: true });
+    expect(r[1].at).toEqual([500030, 459330]);
+    expect(parseUug({ type: 'city', results: { 1: { city: 'Demowo', geometry_wkt: 'POINT(500000 459300)' } } })[0]).toMatchObject({ kind: 'place', precise: false, label: 'Demowo' });
+    expect(parseUug({ type: 'street', results: { 1: { city: 'Demowo', street: 'ul. Przykładowa', geometry_wkt: 'LINESTRING(500000 459300,500010 459300,500020 459300)' } } })[0].at).toEqual([500010, 459300]);
+    expect(parseUug('{"found objects":0,"results":null}')).toEqual([]);
+    expect(parseUug('<html>error</html>')).toEqual([]);
   });
   it('WKT polygons and multipolygons with holes', () => {
     const r = parseWktPolygons('MULTIPOLYGON(((0 0,10 0,10 10,0 10,0 0),(2 2,3 2,3 3,2 2)),((20 20,30 20,30 30,20 20)))');
@@ -235,6 +255,15 @@ describe('registry and cache policy', () => {
     // reload from storage: not re-seeded
     const m2 = createExternalSources({ storage: st, fetchImpl });
     expect(m2.sources().length).toBe(m.sources().length);
+    expect(m2.list('geocode').map(s => s.connector)).toEqual(['gugik.uug']);
+  });
+  it('browsers seeded before the geocoder existed get it once; a removed one is not brought back', () => {
+    const st = storage();
+    st.setItem(SOURCES_KEY, JSON.stringify({ sources: [], seeded: true }));
+    const m = createExternalSources({ storage: st });
+    expect(m.sources().map(s => s.connector)).toEqual(['gugik.uug']);
+    m.remove(m.sources()[0].id);
+    expect(createExternalSources({ storage: st }).sources()).toEqual([]);
   });
   it('no-store policy never caches; blocked fetch becomes a CORS error with fallback', async () => {
     const counter = createTileFetchCount();

@@ -4,7 +4,7 @@
 // show "Źródło: Geoportal.gov.pl (GUGiK)" (and the county for EGiB/KIEG data, which the integration services serve).
 // CORS: browser display of WMS images never needs CORS (<img>). GetCapabilities/GetFeatureInfo/ULDK/NMT/WFS need
 // CORS; when the browser blocks a request we raise CorsBlockedError with the file-import fallback.
-import type { ElevationRequest, FeatureInfoRequest, FeaturesRequest, ParcelQuery, ParcelRecord, RasterRequest } from '../../contracts/external';
+import type { ElevationRequest, FeatureInfoRequest, FeaturesRequest, GeocodeQuery, GeocodeResult, ParcelQuery, ParcelRecord, RasterRequest } from '../../contracts/external';
 import { transform, type GridCrs, type XY } from '../../contracts/geo';
 import { sampleDem } from '../files/grids';
 import { readTiff, tiffToDem } from '../files/tiff';
@@ -157,7 +157,7 @@ export function parseUldk(text: string): ParcelRecord[] {
 
 export const gugikUldk: ConnectorDef = {
   id: 'gugik.uldk', title: 'Geoportal – wyszukiwarka działek (ULDK)', provider: 'geoportal',
-  description: 'Usługa Lokalizacji Działek Katastralnych: granica działki po identyfikatorze (np. 141201_1.0001.6509), po nazwie obrębu i numerze („Krzewina 134”) albo po kliknięciu na mapie.',
+  description: 'Usługa Lokalizacji Działek Katastralnych: granica działki po identyfikatorze (WWPPGG_R.OOOO.NR), po nazwie obrębu i numerze działki albo po kliknięciu na mapie.',
   provides: ['parcels'], policies: ['import'],
   fields: [{ key: 'url', label: 'Adres usługi', kind: 'url', required: true }], defaults: { url: ULDK_URL },
   attribution: () => GUGIK_ATTRIBUTION, licence: GUGIK_LICENCE, terms: TERMS, termsUrl: 'https://uldk.gugik.gov.pl/opis.html', cache: CACHE, corsNote: CORS_NOTE,
@@ -170,6 +170,68 @@ export const gugikUldk: ConnectorDef = {
   async parcels(ctx, q) {
     const text = await ctx.http.text({ url: uldkUrl(ctx.config.url ?? ULDK_URL, q), cache: CACHE, timeout_ms: 30000, fallback: 'Granicę działki możesz też wczytać z pliku GML/DXF/SHP lub obrysować na podkładzie.' });
     return parseUldk(text);
+  },
+};
+
+// ---------- UUG geocoder (addresses, place names) ----------
+// Uniwersalna Usługa Geokodowania (services.gugik.gov.pl/uug, CORS-enabled). GetAddress answers JSON:
+//   { "type": "address" | "street" | "city", "found objects": n, "returned objects": n,
+//     "results": { "1": { "city", "street", "number", "x", "y", "geometry_wkt": "POINT(x y)", "jednostka", … }, … } | null }
+// with coordinates in EPSG:2180 (the srid we ask for). The WKT point is preferred (x = E, y = N as in any WKT);
+// the separate x/y fields are the fallback. Field layout cross-checked with public client code (rgugik, QGIS
+// plugins); anything unexpected degrades to "no result" with a clear message in the editor.
+export const UUG_URL = 'https://services.gugik.gov.pl/uug/';
+export const uugUrl = (base: string, text: string): string => withQuery(base, { request: 'GetAddress', address: text.trim(), srid: 2180 });
+
+// EPSG:2180 extent of Poland with a margin – a guard against swapped or garbage coordinates
+const inPoland2180 = (p: XY) => p[0] > 100000 && p[0] < 900000 && p[1] > 100000 && p[1] < 820000;
+
+export function parseUug(body: unknown, limit = 10): GeocodeResult[] {
+  const j = (typeof body === 'string' ? (() => { try { return JSON.parse(body); } catch { return null; } })() : body) as Record<string, unknown> | null;
+  if (!j || typeof j !== 'object') return [];
+  const res = j.results;
+  if (!res || typeof res !== 'object') return [];
+  const type = String(j.type ?? '');
+  const kind: GeocodeResult['kind'] = type === 'address' ? 'address' : type === 'street' ? 'street' : type === 'city' ? 'place' : 'other';
+  const out: GeocodeResult[] = [];
+  for (const r of Object.values(res as Record<string, unknown>)) {
+    if (!r || typeof r !== 'object') continue;
+    const e = r as Record<string, unknown>;
+    const str = (k: string) => (typeof e[k] === 'string' || typeof e[k] === 'number' ? String(e[k]).trim() : '');
+    let at: XY | null = null;
+    const m = /POINT\s*\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)/i.exec(str('geometry_wkt'));
+    if (m) at = [Number(m[1]), Number(m[2])];
+    else if (str('x') && str('y')) at = [Number(str('x')), Number(str('y'))];
+    else if (/(MULTI)?LINESTRING/i.test(str('geometry_wkt'))) {
+      // a street: take the middle vertex of its line
+      const pts = [...str('geometry_wkt').matchAll(/(-?[\d.]+)\s+(-?[\d.]+)/g)].map(q => [Number(q[1]), Number(q[2])] as XY);
+      if (pts.length) at = pts[Math.floor(pts.length / 2)];
+    }
+    if (!at || !at.every(Number.isFinite) || !inPoland2180(at)) continue;
+    const street = [str('street'), str('number')].filter(Boolean).join(' ');
+    const label = [street, str('code'), str('city')].filter(Boolean).join(', ') || str('name') || type;
+    out.push({ label, kind, crs: 'EPSG:2180', at, precise: kind === 'address' && !!str('number') });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export const gugikUug: ConnectorDef = {
+  id: 'gugik.uug', title: 'Geoportal – wyszukiwarka adresów (UUG)', provider: 'geoportal',
+  description: 'Uniwersalna Usługa Geokodowania GUGiK: adres (miejscowość, ulica, numer) lub nazwa miejscowości → punkt na mapie. Wyszukiwarka działek używa jej, gdy wpiszesz adres zamiast numeru działki.',
+  provides: ['geocode'], policies: ['import'],
+  fields: [{ key: 'url', label: 'Adres usługi', kind: 'url', required: true }], defaults: { url: UUG_URL },
+  attribution: () => GUGIK_ATTRIBUTION, licence: GUGIK_LICENCE, terms: TERMS, termsUrl: 'https://services.gugik.gov.pl/uug/opis.html', cache: CACHE, corsNote: CORS_NOTE,
+  async test(ctx) {
+    try {
+      const r = parseUug(await ctx.http.text({ url: uugUrl(ctx.config.url ?? UUG_URL, 'Warszawa'), timeout_ms: 20000 }));
+      return r.length ? { ok: true, message: 'Wyszukiwarka adresów odpowiada.', cors: 'ok' } : { ok: false, message: 'Usługa nie zwróciła punktu dla zapytania testowego.' };
+    } catch (e) { return { ok: false, message: (e as Error).message, cors: e instanceof CorsBlockedError ? 'blocked' : 'unknown' }; }
+  },
+  async geocode(ctx, q: GeocodeQuery) {
+    const text = await ctx.http.text({ url: uugUrl(ctx.config.url ?? UUG_URL, q.text), cache: CACHE, timeout_ms: 20000, fallback: 'Wpisz identyfikator działki albo obręb i numer, albo wskaż działkę na mapie.' });
+    const rs = parseUug(text, q.limit ?? 10);
+    return q.crs && q.crs !== 'EPSG:2180' ? rs.map(r => ({ ...r, crs: q.crs!, at: transform('EPSG:2180', q.crs!, r.at) })) : rs;
   },
 };
 
@@ -270,4 +332,4 @@ export function reproject<G extends { type: string; coords: unknown; holes?: XY[
   return { ...g, coords: (g.coords as XY[]).map(t), ...(g.holes ? { holes: g.holes.map(r => r.map(t)) } : {}) };
 }
 
-export const GUGIK_CONNECTORS = [gugikOrto, gugikTopo, gugikKieg, gugikUldk, gugikNmt, gugikBuildings, gugikKiut, gugikMpzp];
+export const GUGIK_CONNECTORS = [gugikOrto, gugikTopo, gugikKieg, gugikUldk, gugikUug, gugikNmt, gugikBuildings, gugikKiut, gugikMpzp];

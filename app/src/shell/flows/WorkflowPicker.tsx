@@ -6,13 +6,13 @@ import { Button, Dialog, Input, Segmented, Select, categoryToken, useToast } fro
 import { useShell } from '../context';
 import { R } from '../router';
 import {
-  WORKFLOWS, WORKFLOW_GROUPS, importWorkflow, kindInfo, taskColumns, type WorkflowDefinition,
+  WORKFLOWS, WORKFLOW_GROUPS, importWorkflow, kindInfo, taskColumns, topoOrder, type WorkflowDefinition,
 } from '../../flows';
 import { createWorkspaceWithFlow, tr, useWorkflows, type Locale } from './useWorkflows';
 import './flows.css';
 
-/** Mini lane preview of a flow (decorative; the card text carries the meaning). */
-export function FlowPreview({ def, width = 220, height = 64 }: { def: Pick<WorkflowDefinition, 'tasks' | 'edges'>; width?: number; height?: number }) {
+/** Mini lane preview of a flow; each bar names its task on hover (SVG title). The card's task line carries the meaning. */
+export function FlowPreview({ def, width = 220, height = 64, locale = 'pl' }: { def: Pick<WorkflowDefinition, 'tasks' | 'edges'>; width?: number; height?: number; locale?: Locale }) {
   const col = taskColumns(def);
   const cols = Math.max(1, ...Object.values(col).map(c => c + 1));
   const rows: Record<number, string[]> = {};
@@ -25,8 +25,21 @@ export function FlowPreview({ def, width = 220, height = 64 }: { def: Pick<Workf
   return (
     <svg className="fl-preview" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
       {def.edges.map(e => { const a = pos[e.from], b = pos[e.to]; return a && b ? <line key={e.from + e.to} x1={a.x + w} y1={a.y + h / 2} x2={b.x} y2={b.y + h / 2} stroke="var(--line-strong)" strokeWidth={1.5} /> : null; })}
-      {def.tasks.map(t => { const p = pos[t.id]; return p ? <rect key={t.id} x={p.x} y={p.y} width={w} height={h} rx={3} fill={categoryToken(kindInfo(t.kind).category).color} opacity={0.85} /> : null; })}
+      {def.tasks.map(t => { const p = pos[t.id]; return p ? <rect key={t.id} x={p.x} y={p.y} width={w} height={h} rx={3} fill={categoryToken(kindInfo(t.kind).category).color} opacity={0.85} data-task={t.id}><title>{t.name[locale]}</title></rect> : null; })}
     </svg>
+  );
+}
+
+/** Task names of a flow in suggested order as tiny chips (what the preview bars are); long flows end with "+N". */
+export function TaskChips({ def, locale, max = 6 }: { def: Pick<WorkflowDefinition, 'tasks' | 'edges'>; locale: Locale; max?: number }) {
+  const names = topoOrder(def).map(id => def.tasks.find(t => t.id === id)!).map(t => ({ id: t.id, name: t.name[locale], color: categoryToken(kindInfo(t.kind).category).color }));
+  const shown = names.slice(0, max), rest = names.length - shown.length;
+  return (
+    <span className="fl-pick__tasks" title={names.map(n => n.name).join(' → ')}>
+      <span className="ds-sr">{tr(locale, 'tasks')}: </span>
+      {shown.map(n => <span key={n.id} className="fl-taskchip"><span className="fl-taskchip__dot" style={{ background: n.color }} aria-hidden="true" />{n.name}</span>)}
+      {rest > 0 && <span className="fl-taskchip fl-taskchip--more">+{rest}</span>}
+    </span>
   );
 }
 
@@ -61,7 +74,11 @@ export function WorkflowPicker({ value, onChange, allowNone = true, extra = [] }
         className={'fl-pick' + (on ? ' is-on' : '')} data-flow={id ?? 'none'} onClick={() => onChange(id)}>
         <span className="fl-pick__title">{title}</span>
         <span className="fl-pick__lead">{lead}</span>
-        {def && def.tasks.length > 0 && <><FlowPreview def={def} /><span className="fl-pick__meta">{tr(locale, 'taskCount', { n: def.tasks.length })}</span></>}
+        {def && def.tasks.length > 0 && <>
+          <FlowPreview def={def} locale={locale as Locale} />
+          <TaskChips def={def} locale={locale as Locale} />
+          <span className="fl-pick__meta">{tr(locale, 'taskCount', { n: def.tasks.length })}</span>
+        </>}
       </button>
     );
   };

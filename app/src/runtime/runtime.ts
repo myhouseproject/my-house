@@ -29,7 +29,7 @@ import { applyCommand as busApply } from '../commands/bus';
 import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
 import { createEngine, type ExternalProvider } from '../engine/engine';
 import type { ChangeMode } from '../sdk/authoring';
-import { upgradeParts } from '../sdk/parts';
+import { upgradeComponent } from '../sdk/parts';
 import {
   changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
 } from './history';
@@ -155,10 +155,17 @@ export interface Runtime extends ProjectRuntime {
   /** Routed edit (EditorProps.dispatchTo, E07-F01-S03): the editor of `from` writes to `component`, which must be
    *  `from` itself or one of its upstream sources. Same bus, same undo stack. Throws a clear error otherwise. */
   dispatchTo(from: ComponentId, component: string, type: string, payload: Json, opts?: { label?: string; claim?: CommandEnvelope['claim']; group?: string }): string;
+  /** Register a changeset amender: called with the current state and the commands of every new changeset (transact,
+   *  dispatch, createComponent …) just before it is applied; the commands it returns are appended to the SAME changeset
+   *  (one undo step). Used by the shell to assign new components to workflow tasks. Returns an unregister function. */
+  amendChangesets(fn: ChangesetAmender): () => void;
   /** Wait until pending engine evaluations and draft writes settle (tests, before export). */
   idle(): Promise<void>;
   dispose(): void;
 }
+
+/** See Runtime.amendChangesets. Must be pure and fast; a throwing amender is ignored. */
+export type ChangesetAmender = (state: ProjectState, cmds: readonly CommandInput[]) => CommandInput[] | undefined | void;
 
 export const slugify = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[łŁ]/g, 'l').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'item';
@@ -364,9 +371,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     let components: ProjectState['components'] | undefined;
     for (const [id, lc] of Object.entries(state.components)) {
       const plugin = registry.get(lc.component.type.id);
-      if (!plugin || lc.component.lifecycle.planned) continue;
-      const r = upgradeParts(plugin, lc);
-      if (r.migrated.length) (components ??= { ...state.components })[id] = r.loaded;
+      if (!plugin) continue;
+      const r = upgradeComponent(plugin, lc);   // also promotes components created while the type was a placeholder
+      if (r.changed) (components ??= { ...state.components })[id] = r.loaded;
     }
     return components ? { ...state, components } : state;
   }
@@ -428,8 +435,26 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   // ---------- commands ----------
 
+  // ---- changeset amenders (Runtime.amendChangesets) ----
+  const amenders = new Set<ChangesetAmender>();
+  function amended(state: ProjectState, cmds: CommandInput[]): CommandInput[] {
+    if (!amenders.size) return cmds;
+    let out = cmds;
+    for (const a of amenders) {
+      try { const extra = a(state, out); if (extra?.length) out = [...out, ...extra]; } catch { /* an amender never blocks a change */ }
+    }
+    return out;
+  }
+
   function dispatch(cmd: CommandInput, opts?: { group?: string }): string {
     const o = need();
+    if (!opts?.group && amenders.size) {
+      const all = amended(o.state, [cmd]);
+      if (all.length > 1) {
+        const label = cmd.label ?? describeCommand(env.envelope(cmd), bus, o.state, locale);
+        return transactRaw(label, all);
+      }
+    }
     const e = env.envelope(cmd);
     const last = o.undo.length > o.savedAt ? o.undo.at(-1) : undefined;   // never merge into a saved changeset
     if (opts?.group && last?.group === opts.group) {
@@ -461,6 +486,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   function transact(label: string, cmds: CommandInput[], opts?: ChangeMode): string {
     if (opts) return withMode(opts, () => transact(label, cmds));
+    return transactRaw(label, amended(need().state, cmds));
+  }
+  function transactRaw(label: string, cmds: CommandInput[]): string {
     const o = need();
     const cs = withMeta(env.changeset(label, cmds));
     const r = applyChangeset(o.state, cs, bus);
@@ -485,7 +513,17 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       return { id, target: { port: req.target.port }, source: { component: ref, port: req.source.port }, policy,
         ...(policy === 'pinned' && hash ? { pin: { outputHash: hash, at: clock(), ...(ext && !('error' in ext) && ext.label ? { label: ext.label } : {}) } } : {}), ...(req.filter ? { filter: req.filter } : {}) };
     }
-    return { id, target: { port: req.target.port }, source: { component: req.source.component, port: req.source.port }, policy: req.policy ?? inPort?.defaultPolicy ?? 'review', ...(req.filter ? { filter: req.filter } : {}) };
+    // a 'pinned' input can't carry its pin before the source has been computed (e.g. a source created a moment ago):
+    // connect as 'review' and pin right after (connect() → pin()), instead of refusing the connection
+    const policy = req.policy ?? inPort?.defaultPolicy ?? 'review';
+    return { id, target: { port: req.target.port }, source: { component: req.source.component, port: req.source.port }, policy: policy === 'pinned' ? 'review' : policy, ...(req.filter ? { filter: req.filter } : {}) };
+  }
+  /** Same-workspace connection that should end up pinned (input default or explicit request) but has no pin yet. */
+  function wantsPin(state: ProjectState, req: ConnectRequest): boolean {
+    if (String(req.source.component).includes('/')) return false;
+    const c = state.components[req.target.component];
+    const inPort = c && registry.get(c.component.type.id)?.manifest.ports.inputs.find(p => p.name === req.target.port);
+    return (req.policy ?? inPort?.defaultPolicy) === 'pinned';
   }
 
   // ---------- E04-F03-S01: cross-workspace references (read-only) ----------
@@ -935,6 +973,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       dispatch({ type: 'core.updateWorkspace', target: wsTarget(), payload: { patch: patch as unknown as Json } });
     },
     dispatch, transact, createComponent, withMode,
+    amendChangesets(fn) { amenders.add(fn); return () => { amenders.delete(fn); }; },
     renameComponent: (id, name, description) => { dispatch({ type: 'core.renameComponent', target: target(id), payload: { name, ...(description !== undefined ? { description } : {}) } }); },
     moveComponent: (id, folder) => { dispatch({ type: 'core.moveComponent', target: target(id), payload: { folder: folder ?? null } }); },
     deleteComponent: id => { dispatch({ type: 'core.deleteComponent', target: target(id), payload: {} }); },
@@ -953,6 +992,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const check = checkConnect(o.state, req.target.component, k, bus);
       if (!check.ok) throw new Error(check.reason ?? 'Cannot connect');
       dispatch({ type: 'core.connect', target: target(req.target.component), payload: { connector: k as unknown as Json } });
+      if (wantsPin(o.state, req)) { try { pin(req.target.component, k.id); } catch { /* stays 'review' – the user can pin from the connection */ } }
       return k.id;
     },
     updateConnector: (t, connectorId, patch) => { dispatch({ type: 'core.updateConnector', target: target(t), payload: { connectorId, patch: patch as unknown as Json } }); },

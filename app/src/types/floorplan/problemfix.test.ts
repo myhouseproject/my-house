@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { applyCommand, type LoadedComponent } from './test-utils';
+import floorplan from './index';
+import { demoComponent, legacyParts, legacyRefs } from './fixtures';
+import { planProblems } from './compute';
+import { fixCommand, loadParts } from '../../sdk';
+
+const base = (): LoadedComponent => { const c = demoComponent(floorplan, 'p', legacyParts(), legacyRefs(floorplan)); return { ...c, parts: loadParts(floorplan, c).parts }; };
+const ctx = { componentId: 'p', workspace: 'demo' };
+
+describe('floor plan problem quick fixes', () => {
+  it('two rooms in one outline: the problem offers "Usuń <higher-numbered room>" and the fix removes the problem', () => {
+    const c = { ...base(), parts: applyCommand(floorplan, base(), 'floorplan.addRoom', { number: 3, name: 'Druga', seed: [7000, 5000] } as never) };
+    const p = planProblems(ctx, c.parts).find(x => x.id.startsWith('k-room-two-seeds'));
+    expect(p).toBeDefined();
+    expect(p!.message).toMatch(/leżą w jednym obrysie/);
+    expect(p!.urn).toMatch(/^demo\/p#R0[23]$/);
+    expect(p!.fix?.label).toBe('Usuń R03');
+    const cmd = fixCommand(p!.fix!);
+    expect(cmd).toEqual({ type: 'floorplan.deleteElements', target: 'demo/p', payload: { ids: ['R03'] }, label: 'Usuń R03' });
+    expect(cmd).not.toHaveProperty('author');
+    const fixed = { ...c, parts: applyCommand(floorplan, c, cmd.type, cmd.payload as never) };
+    expect(planProblems(ctx, fixed.parts).some(x => x.id.startsWith('k-room-two-seeds'))).toBe(false);
+  });
+  it('other problems carry no fix', () => {
+    expect(planProblems(ctx, base().parts).every(p => !p.fix)).toBe(true);
+  });
+});

@@ -88,12 +88,16 @@ export function NewComponentSheet() {
         if (!v) continue;
         const [component, srcPort] = v.split('::');
         const req = { target: { component: id, port }, source: { component, port: srcPort } };
-        if (runtime.canConnect(req).ok) runtime.connect(req);
+        const chk = runtime.canConnect(req);
+        if (chk.ok) runtime.connect(req);
+        else toast({ text: `${t('new.notConnected')} ${chk.reason ?? ''}`.trim(), tone: 'danger' });
       }
       if (preset.consumer) {
         const out = plugin.manifest.ports.outputs.find(o => contractsCompatible(o.contract, preset.consumer!.contract));
         const req = { target: { component: preset.consumer.component, port: preset.consumer.port }, source: { component: id, port: out?.name ?? '' } };
-        if (out && runtime.canConnect(req).ok) runtime.connect(req);
+        const chk = out ? runtime.canConnect(req) : { ok: false, reason: t('new.noCompatibleOutput') };
+        if (chk.ok) runtime.connect(req);
+        else toast({ text: `${t('new.notConnected')} ${chk.reason ?? ''}`.trim(), tone: 'danger' });
       }
       toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
       preset.onCreated?.(id);

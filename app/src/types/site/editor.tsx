@@ -9,14 +9,16 @@ import { frameOf, hostExtras, inputPayloads } from '../../sdk';
 import { L } from '../../sdk/ui';
 import { externalSources, type FeatureInfo, type ImportedFile, type SourceInfo } from '../../contracts/external';
 import {
-  CRS_LABEL, GRID_CRS, convergenceDeg, fromLonLat, isGridCrs, pl2000For, projectToGrid, toLonLat, transform, type GridCrs, type XY,
+  CRS_LABEL, GRID_CRS, convergenceDeg, fromLonLat, gridToProject, isGridCrs, pl2000For, projectToGrid, toLonLat, transform, type GridCrs, type XY,
 } from '../../contracts/geo';
 import { terrainHeightAt } from '../../contracts/site';
-import { boundaryDistances, buildingOf, featuresOut, frameOf as siteFrame, geoReference, sitePart, sitePlacement, terrainOut } from './compute';
-import type { GeoPart, LevelInput, SitePart } from './model';
-import { MapView, type MapData, type Tool, type View } from './MapView';
+import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, sitePart, sitePlacement, terrainOut } from './compute';
+import type { LevelInput, SitePart } from './model';
+import { MapView, type LayerIssue, type MapData, type Tool, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
+import { findPlot } from './search';
+import { defaultRotation, footprintCentre, placeCentred, placementCheck, rotateKeepingCentre, withRotation } from './placement';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
 import './site.css';
 
@@ -35,12 +37,6 @@ const ICONS = {
   pan: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4.5a1.5 1.5 0 0 1 2.6-1.5L8 13',
   view3d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
 };
-
-/** Rotate the placement by `deg` (clockwise) about a grid point, keeping that point fixed. */
-function rotateAbout(g: GeoPart, c: XY, deg: number): GeoPart {
-  const th = (deg * Math.PI) / 180, de = g.origin.e - c[0], dn = g.origin.n - c[1];
-  return { ...g, origin: { ...g.origin, e: c[0] + de * Math.cos(th) + dn * Math.sin(th), n: c[1] - de * Math.sin(th) + dn * Math.cos(th) }, rotationDeg: (((g.rotationDeg + deg) % 360) + 360) % 360 };
-}
 
 export default function SiteEditor(props: EditorProps) {
   const { component, locale, dispatch, inputs, blobUrl } = props;
@@ -79,6 +75,7 @@ export default function SiteEditor(props: EditorProps) {
   const [draft, setDraft] = useState<XY[]>([]);
   const [info, setInfo] = useState<(FeatureInfo & { source: SourceInfo })[]>([]);
   const [attr, setAttr] = useState<string[]>([]);
+  const [layerIssues, setLayerIssues] = useState<LayerIssue[]>([]);
   const [attr3d, setAttr3d] = useState('');
   const [showShadows, setShowShadows] = useState(true);
   const [showContours, setShowContours] = useState(true);
@@ -99,8 +96,10 @@ export default function SiteEditor(props: EditorProps) {
   const feats = useMemo(() => featuresOut(part, component.component.workspace, component.component.id), [part]);   // eslint-disable-line react-hooks/exhaustive-deps
   const geoRef = part.geo ? geoReference(part.geo) : null;
   const sun = useMemo(() => (geoRef ? sunPosition(geoRef.lonLat[0], geoRef.lonLat[1], part.sun.date, part.sun.time) : null), [geoRef?.lonLat[0], geoRef?.lonLat[1], part.sun.date, part.sun.time]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const distances = useMemo(() => boundaryDistances(part, levels), [part, inputs]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const setbackMin = (parcel: string, edge: number) => Math.max(0, ...part.setbacks.filter(s => s.parcel === parcel && (!s.edges || s.edges.includes(edge))).map(s => s.distance_mm));
+  const openings = useMemo(() => (levels.some(l => Array.isArray(l.openings)) ? levels.flatMap(l => (l.openings ?? []).filter(o => Array.isArray(o?.footprint)).map(o => ({ type: o.type, footprint: o.footprint as XY[] }))) : null), [inputs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const check = useMemo(() => placementCheck(part, building?.outline, openings), [part, building, openings]);
+  const distances = check.edges;
+  const pivot: XY = building ? footprintCentre(building.outline) : [0, 0];
 
   const mapData: MapData = useMemo(() => {
     const houseOutline = building && part.geo ? building.outline.map(pcsToView) : undefined;
@@ -115,13 +114,13 @@ export default function SiteEditor(props: EditorProps) {
     const cstep = (num(contourStep) ?? 0.5) * 1000;
     return {
       crs,
-      rasters: part.layers.filter(l => l.kind === 'raster' && l.visible && l.sourceId && !l.image).map(l => ({ key: l.id, sourceId: l.sourceId!, ...(l.layer ? { layer: l.layer } : {}), opacity: l.opacity })),
+      rasters: part.layers.filter(l => l.kind === 'raster' && l.visible && l.sourceId && !l.image).map(l => ({ key: l.id, sourceId: l.sourceId!, ...(l.layer ? { layer: l.layer } : {}), opacity: l.opacity, title: l.title })),
       images: part.layers.filter(l => l.visible && l.image).map(l => ({ key: l.id, url: blobUrl(l.image!.blob), corners: l.image!.corners.map(c => toView(l.image!.crs, c)) as [XY, XY, XY], opacity: l.opacity })),
       parcels: part.parcels.map(x => ({ id: x.id, ring: x.outline.map(q => toView(x.crs, q)), own: x.role === 'own', label: x.number ?? x.id })),
       setbacks: (site.setbacks.flatMap(s => s.line ?? []) as XY[][]).map(r => r.map(pcsToView)),
       features: part.features.map(f => ({ id: f.id, kind: f.kind, type: f.geometry.type, coords: (f.geometry.type === 'point' ? [f.geometry.coords] : f.geometry.coords).map(q => toView(f.crs, q as XY)), ...(f.kind === 'building' && f.height_m ? { label: `${fmt(f.height_m, 1)} m` } : f.name ? { label: f.name } : {}) })),
       contours: showContours && part.terrain && part.geo ? contours(terrain, cstep).map(s => ({ a: pcsToView(s.a), b: pcsToView(s.b), major: Math.abs(s.level % (cstep * 5)) < 1 })) : [],
-      ...(houseOutline && building ? { house: { walls: building.walls.map(w => w.map(pcsToView)), outline: houseOutline, center: [houseOutline.reduce((s, q) => s + q[0], 0) / houseOutline.length, houseOutline.reduce((s, q) => s + q[1], 0) / houseOutline.length] as XY } } : {}),
+      ...(houseOutline && building ? { house: { walls: building.walls.map(w => w.map(pcsToView)), outline: houseOutline, center: pcsToView(footprintCentre(building.outline)) } } : {}),
       shadows,
       distances: building && part.geo ? distances.map(d => {
         const par = site.parcels.find(p => p.id === d.parcel)!, a = par.outline[d.edge] as XY, b = par.outline[(d.edge + 1) % par.outline.length] as XY;
@@ -131,7 +130,7 @@ export default function SiteEditor(props: EditorProps) {
           const f: XY = [a[0] + tt * dx, a[1] + tt * dy], dd = Math.hypot(q[0] - f[0], q[1] - f[1]);
           if (dd < bd) { bd = dd; best = q; foot = f; }
         }
-        return { a: pcsToView(best), b: pcsToView(foot), text: `${fmt(d.distance_mm / 1000)} m`, warn: d.distance_mm < setbackMin(d.parcel, d.edge) };
+        return { a: pcsToView(best), b: pcsToView(foot), text: `${fmt(d.distance_mm / 1000)} m`, warn: d.warn };
       }) : [],
       draft, ...(marker ? { marker } : {}),
       trueNorthDeg: part.geo ? -convergenceDeg(crs, toLonLat(crs, [part.geo.origin.e, part.geo.origin.n])) : 0,
@@ -150,15 +149,22 @@ export default function SiteEditor(props: EditorProps) {
   });
   const [parcelQuery, setParcelQuery] = useState('');
   const findParcel = () => guard(t('Szukam działki…', 'Finding parcel…'), async () => {
-    const s = firstReady('parcels');
-    if (!svc || !s) throw new Error(t('Brak źródła działek (ULDK).', 'No parcel source.'));
-    const rs = await svc.parcels(s.id, { id: parcelQuery.trim() });
-    if (!rs.length) { say(t('Nie znaleziono działki o tym identyfikatorze.', 'Parcel not found.'), 'error'); return; }
+    const q = parcelQuery.trim();
+    const s = firstReady('parcels'), gs = firstReady('geocode');
+    if (!svc) throw new Error(t('Brak modułu źródeł danych.', 'No sources module.'));
+    const r = await findPlot(q, {
+      crs,
+      ...(s ? { byId: (x: string) => svc.parcels(s.id, { id: x }), byPoint: (p: XY) => svc.parcels(s.id, { at: p, crs }) } : {}),
+      ...(gs && svc.geocode ? { geocode: (x: string) => svc.geocode!(gs.id, { text: x, crs, limit: 5 }) } : {}),
+    });
+    if (r.point) { setMarker(r.point.at); setView({ cx: r.point.at[0], cy: r.point.at[1], mpp: 0.3 }); }
+    if (!r.ok || !s) { say(r.message, 'error'); return; }
+    const rs = r.parcels;
     const own = !part.parcels.some(x => x.role === 'own');
-    run('site.importParcels', { parcels: parcelsToPayload(rs.slice(0, 20), crs, own), source: stampFor(s, nowIso(), 'import', parcelQuery.trim()) }, t(`Działki z ULDK: ${rs.length}`, `Parcels: ${rs.length}`));
-    const box = boxOf(rs.flatMap(r => r.outline.map(q => toView(r.crs, q))), 15);
+    run('site.importParcels', { parcels: parcelsToPayload(rs.slice(0, 20), crs, own), source: stampFor(s, nowIso(), 'import', r.via === 'address' ? `${q} → ${rs[0].id}` : q) }, t(`Działki z ULDK: ${rs.length}`, `Parcels: ${rs.length}`));
+    const box = boxOf(rs.flatMap(x => x.outline.map(p => toView(x.crs, p))), 15);
     setView({ cx: (box[0] + box[2]) / 2, cy: (box[1] + box[3]) / 2, mpp: Math.max(0.05, (box[2] - box[0]) / 600) });
-    say(rs.length > 1 ? t(`Znaleziono ${rs.length} działek – usuń zbędne na liście.`, `${rs.length} parcels found.`) : t(`Wczytano działkę ${rs[0].id}.`, 'Parcel imported.'), 'ok');
+    say(r.message, 'ok');
   });
   const groundAt = async (p: XY): Promise<number | null> => {
     const local = part.geo ? terrainHeightAt(terrain, [0, 0]) : null;
@@ -166,15 +172,18 @@ export default function SiteEditor(props: EditorProps) {
     if (svc && s) { try { const r = await svc.elevation(s.id, { crs, points: [p] }); if (r.heights[0] !== null) return r.heights[0]; } catch { /* fall back */ } }
     return local !== null && part.geo ? part.geo.origin.h + local / 1000 : null;
   };
+  const ownGrid = (): XY[] | null => { const o = part.parcels.find(x => x.role === 'own'); return o ? o.outline.map(q => toView(o.crs, q)) : null; };
   const placeAt = (p: XY) => guard(t('Osadzam budynek…', 'Placing…'), async () => {
-    const rot = part.geo?.rotationDeg ?? 90;
-    const c = building ? [building.outline.reduce((s, q) => s + q[0], 0) / building.outline.length, building.outline.reduce((s, q) => s + q[1], 0) / building.outline.length] as XY : [0, 0] as XY;
-    const off = projectToGrid({ crs, origin: { e: 0, n: 0, h: 0 }, rotationDeg: rot }, c);
+    // keep a bearing already set; a first placement lays the building's long axis along the parcel's long axis
+    const rot = part.geo?.rotationDeg ?? defaultRotation(ownGrid(), building?.outline);
     const g = part.geo ? null : await groundAt(p);
     const h = part.geo?.origin.h ?? (g !== null ? Math.round((g + 0.3) * 100) / 100 : 100);
-    run('site.setGeo', { crs, origin: { e: p[0] - off[0], n: p[1] - off[1], h }, rotationDeg: rot, source: part.geo?.source ?? (g !== null ? t('teren z NMT + 0,30 m (do weryfikacji z PZT)', 'DTM + 0.30 m (verify)') : t('kliknięcie na mapie', 'map click')) }, t('Osadzenie budynku na mapie', 'Place building'));
-    setTool('move');
+    const next = placeCentred(crs, p, rot, pivot, h);   // footprint centre on the clicked point
+    run('site.setGeo', { ...next, source: part.geo?.source ?? (g !== null ? t('teren z NMT + 0,30 m (do weryfikacji z PZT)', 'DTM + 0.30 m (verify)') : t('kliknięcie na mapie', 'map click')) }, t('Osadzenie budynku na mapie', 'Place building'));
+    setTool('move'); setTab('place');
     if (view.mpp > 0.5) setView({ cx: p[0], cy: p[1], mpp: 0.15 });
+    const c = placementCheck({ ...part, geo: { ...next, ...(part.geo?.source ? { source: part.geo.source } : {}) } }, building?.outline, openings);
+    if (c.warnings.length) say(c.warnings.join(' '), 'error');
   });
   const quickStart = () => {
     const pick = (connector: string) => sources.find(s => s.connector === connector && s.ready);
@@ -204,8 +213,8 @@ export default function SiteEditor(props: EditorProps) {
   };
   const finishDraft = () => { if (draft.length >= 3) run('site.drawParcel', { crs, outline: draft }, t('Obrys działki', 'Parcel outline')); setDraft([]); setTool('pan'); };
   const moveHouse = (d: XY) => run('site.nudgeGeo', { de: d[0], dn: d[1] }, t('Przesunięcie budynku', 'Move building'));
-  const centerGrid = (): XY | null => mapData.house?.center ?? (part.geo ? [part.geo.origin.e, part.geo.origin.n] : null);
-  const rotateHouse = (deg: number) => { const c = centerGrid(); if (part.geo && c) run('site.setGeo', rotateAbout(part.geo, c, deg), t(`Obrót budynku ${fmt(deg, 1)}°`, `Rotate ${deg}°`)); };
+  // every rotation pivots on the footprint centre (the house turns in place instead of swinging round its insertion point)
+  const rotateHouse = (deg: number) => { if (part.geo) run('site.setGeo', rotateKeepingCentre(part.geo, deg, pivot), t(`Obrót budynku ${fmt(deg, 1)}°`, `Rotate ${deg}°`)); };
 
   const fetchTerrain = (margin: number) => guard(t('Pobieram wysokości terenu…', 'Fetching terrain…'), async () => {
     const s = firstReady('elevation');
@@ -287,7 +296,7 @@ export default function SiteEditor(props: EditorProps) {
   useEffect(() => {
     frame?.setRibbon([{ id: 'site', label: t('Działka', 'Site'), groups: [
       { id: 'tools', label: t('Narzędzia', 'Tools'), commands: ([['pan', t('Przesuń widok', 'Pan')], ['move', t('Przesuń budynek', 'Move building')], ['place', t('Osadź budynek', 'Place building')], ['parcel', t('Wskaż działkę', 'Pick parcel')], ['info', t('Informacja', 'Info')], ['draw', t('Obrysuj działkę', 'Draw parcel')]] as [Tool, string][]).map(([id, label]) => ({ id, label, icon: ICONS[id], active: tool === id, disabled: ro && id !== 'pan' && id !== 'info', onClick: () => { setTool(id); setMode('2d'); } })) },
-      { id: 'view', label: t('Widok', 'View'), commands: [{ id: 'view3d', label: mode === '3d' ? t('Mapa 2D', '2D map') : t('Teren 3D', '3D terrain'), icon: ICONS.view3d, active: mode === '3d', onClick: () => setMode(m => (m === '3d' ? '2d' : '3d')) }] },
+      { id: 'view', label: t('Widok', 'View'), commands: [{ id: 'view3d', label: mode === '3d' ? t('Mapa 2D', '2D map') : t('Widok 3D', '3D view'), icon: ICONS.view3d, active: mode === '3d', onClick: () => setMode(m => (m === '3d' ? '2d' : '3d')) }] },
     ] }]);
   }, [frame, tool, mode, ro]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -300,11 +309,33 @@ export default function SiteEditor(props: EditorProps) {
   // 3D inputs
   const g3dSource = sources.find(s => s.id === g3d && s.ready);
   const drapeLayer = part.layers.find(l => l.kind === 'raster' && l.visible && l.sourceId && !l.image);
+  // 3D: real walls and openings from the connected plan (z from ±0), the own parcel + house to frame, a square
+  // map-image box around them for the flat drape, and the fetch action for neighbour buildings
+  const house3d = useMemo(() => building ? {
+    outline: building.outline, height_mm: building.height_mm,
+    walls: levels.flatMap(l => [...l.walls.filter(w => w.kind !== 'partition').map(w => ({ footprint: w.footprint as XY[], z0: l.level.elevation_mm ?? 0, z1: (l.level.elevation_mm ?? 0) + w.z_top_mm })), ...(l.frozen ?? []).map(f => ({ footprint: f.footprint as XY[], z0: l.level.elevation_mm ?? 0, z1: (l.level.elevation_mm ?? 0) + f.z_top_mm }))]),
+    openings: levels.flatMap(l => (l.openings ?? []).filter(o => o.type !== 'passage' && Array.isArray(o.footprint) && o.head_mm !== undefined).map(o => ({ footprint: o.footprint as XY[], z0: (l.level.elevation_mm ?? 0) + (o.sill_mm ?? 0), z1: (l.level.elevation_mm ?? 0) + o.head_mm! }))),
+  } : undefined, [building, inputs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const parcels3d = useMemo(() => site.parcels.map(p => ({ ring: p.outline as XY[], own: p.role === 'own' })), [site]);
+  const ownPcs = site.parcels.filter(x => x.role === 'own');
+  const focus3d: XY[] = [...(ownPcs.length ? ownPcs : site.parcels).flatMap(x => x.outline as XY[]), ...(building?.outline ?? [])];
+  const flatBox = useMemo(() => {
+    const b = part.geo ? areaOfInterest(part, crs, building?.outline ?? [], 60) : null;
+    if (!b) return null;
+    const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, r = Math.max(b[2] - b[0], b[3] - b[1]) / 2;
+    // snapped to 10 m so small moves of the house do not refetch the map image
+    const R = Math.ceil(r / 10) * 10, X = Math.round(cx / 10) * 10, Y = Math.round(cy / 10) * 10;
+    return [X - R, Y - R, X + R, Y + R] as [number, number, number, number];
+  }, [part, building, crs]);
+  const buildingsSrc = (['gugik.buildings', 'osm.overpass'] as const).map(c => sources.find(s => s.connector === c && s.ready)).find(Boolean);
+  const sun3d = useMemo(() => (sun && geoRef && showShadows ? { ...sun, trueNorthDeg: geoRef.trueNorthDeg } : null), [sun, geoRef?.trueNorthDeg, showShadows]);   // eslint-disable-line react-hooks/exhaustive-deps
   const v3d = mode === '3d' ? (
     <View3D label={t('Podgląd terenu 3D z budynkiem', '3D terrain preview with the building')}
-      terrain={terrain} parcels={site.parcels.map(p => ({ ring: p.outline as XY[], own: p.role === 'own' }))} features={feats.features}
-      {...(building ? { house: { outline: building.outline, height_mm: building.height_mm } } : {})}
-      sun={sun && geoRef && showShadows ? { ...sun, trueNorthDeg: geoRef.trueNorthDeg } : null}
+      terrain={terrain} parcels={parcels3d} features={feats.features}
+      {...(building ? { house: house3d! } : {})} focus={focus3d}
+      {...(buildingsSrc ? { buildingsAction: { label: t(`Pobierz budynki sąsiednie (${buildingsSrc.name})`, 'Fetch neighbouring buildings'), run: () => fetchFeatures(buildingsSrc.id, 60) } } : {})}
+      sun={sun3d}
+      {...(drapeLayer && !part.terrain && part.geo && flatBox ? { drape: { sourceId: drapeLayer.sourceId!, ...(drapeLayer.layer ? { layer: drapeLayer.layer } : {}), crs, bbox: flatBox, toPcs: (q: XY) => gridToProject(siteFrame(part.geo!), q), flat: true } } : {})}
       {...(drapeLayer && part.terrain && part.geo && part.terrain.crs === crs ? { drape: { sourceId: drapeLayer.sourceId!, ...(drapeLayer.layer ? { layer: drapeLayer.layer } : {}), crs, bbox: [part.terrain.origin[0], part.terrain.origin[1] - (part.terrain.rows - 1) * part.terrain.step_m, part.terrain.origin[0] + (part.terrain.cols - 1) * part.terrain.step_m, part.terrain.origin[1]] as [number, number, number, number], toPcs: (p: XY) => p } } : {})}
       {...(g3dSource && geoRef ? { google: { sourceId: g3dSource.id, anchor: { lon: geoRef.lonLat[0], lat: geoRef.lonLat[1], height_m: geoRef.origin.h + (num(gOffset) ?? 32) }, trueNorthDeg: geoRef.trueNorthDeg } } : {})}
       onAttribution={setAttr3d} />
@@ -327,13 +358,17 @@ export default function SiteEditor(props: EditorProps) {
   const [sbEdges, setSbEdges] = useState<number[]>([]);
   const ownParcel = part.parcels.find(p => p.role === 'own');
   const [geoForm, setGeoForm] = useState<{ e: string; n: string; h: string; rot: string; crs: GridCrs } | null>(null);
-  const gf = geoForm ?? (part.geo ? { e: part.geo.origin.e.toFixed(3), n: part.geo.origin.n.toFixed(3), h: part.geo.origin.h.toFixed(2), rot: part.geo.rotationDeg.toFixed(2), crs: part.geo.crs } : { e: view.cx.toFixed(2), n: view.cy.toFixed(2), h: '100', rot: '90', crs });
+  const gf = geoForm ?? (part.geo ? { e: part.geo.origin.e.toFixed(3), n: part.geo.origin.n.toFixed(3), h: part.geo.origin.h.toFixed(2), rot: part.geo.rotationDeg.toFixed(2), crs: part.geo.crs } : { e: view.cx.toFixed(2), n: view.cy.toFixed(2), h: '100', rot: defaultRotation(ownGrid(), building?.outline).toFixed(2), crs });
   const saveGeo = () => {
     const e = num(gf.e), n = num(gf.n), h = num(gf.h), r = num(gf.rot);
     if ([e, n, h, r].some(v => v === undefined)) { say(t('Uzupełnij E, N, rzędną i obrót liczbami.', 'Fill numbers.'), 'error'); return; }
     let origin: XY = [e!, n!];
-    if (part.geo && gf.crs !== part.geo.crs && gf.e === part.geo.origin.e.toFixed(3) && gf.n === part.geo.origin.n.toFixed(3)) origin = transform(part.geo.crs, gf.crs, origin);
-    run('site.setGeo', { crs: gf.crs, origin: { e: origin[0], n: origin[1], h: h! }, rotationDeg: r!, ...(part.geo?.source ? { source: part.geo.source } : { source: t('wpisane ręcznie', 'typed') }) }, t('Położenie budynku (wpisane)', 'Placement (typed)'));
+    const untouchedEN = !!part.geo && gf.e === part.geo.origin.e.toFixed(3) && gf.n === part.geo.origin.n.toFixed(3);
+    if (part.geo && gf.crs !== part.geo.crs && untouchedEN) origin = transform(part.geo.crs, gf.crs, origin);
+    const src = part.geo?.source ? { source: part.geo.source } : { source: t('wpisane ręcznie', 'typed') };
+    // only the bearing was typed: turn about the footprint centre, as the ±° buttons and the handle do
+    if (part.geo && untouchedEN && gf.crs === part.geo.crs && Math.abs(r! - part.geo.rotationDeg) > 1e-9) run('site.setGeo', { ...withRotation({ ...part.geo, origin: { ...part.geo.origin, h: h! } }, r!, pivot), ...src }, t(`Obrót budynku ${fmt(r!, 2)}°`, `Rotate to ${r}°`));
+    else run('site.setGeo', { crs: gf.crs, origin: { e: origin[0], n: origin[1], h: h! }, rotationDeg: r!, ...src }, t('Położenie budynku (wpisane)', 'Placement (typed)'));
     setGeoForm(null);
   };
   const nudge = (de: number, dn: number) => run('site.nudgeGeo', { de, dn }, t('Przesunięcie budynku', 'Move building'));
@@ -346,7 +381,7 @@ export default function SiteEditor(props: EditorProps) {
       <section aria-label={t('Działka', 'Parcel')}>
         <h3>{t('Znajdź działkę', 'Find parcel')}</h3>
         <div className="st-row">
-          <input aria-label={t('Identyfikator działki lub obręb i numer', 'Parcel id or region + number')} placeholder={t('np. 141201_1.0001.6509 lub „Krzewina 134”', 'e.g. 141201_1.0001.6509')} value={parcelQuery} onChange={e => setParcelQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && parcelQuery.trim()) findParcel(); }} disabled={ro || noSvc} />
+          <input aria-label={t('Adres, numer działki lub obręb i numer', 'Address, parcel id or region + number')} placeholder={t('Adres, nr działki lub obręb i numer', 'Address, parcel id or region + number')} title={t('Pełny identyfikator działki (WWPPGG_R.OOOO.NR), nazwa obrębu i numer działki albo adres / miejscowość', 'Full parcel id, region + number, or an address / place')} value={parcelQuery} onChange={e => setParcelQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && parcelQuery.trim()) findParcel(); }} disabled={ro || noSvc} />
           <button className="st-btn primary" onClick={findParcel} disabled={ro || noSvc || !parcelQuery.trim()}>{t('Znajdź', 'Find')}</button>
         </div>
         <div className="st-row">
@@ -355,7 +390,7 @@ export default function SiteEditor(props: EditorProps) {
         </div>
         {tool === 'draw' && <div className="st-row"><span className="st-meta">{t(`Punkty: ${draft.length} – klikaj wierzchołki; Enter dodaje punkt w środku mapy.`, `Points: ${draft.length}`)}</span><button className="st-btn" onClick={finishDraft} disabled={draft.length < 3}>{t('Zakończ', 'Finish')}</button><button className="st-btn" onClick={() => setDraft(d => d.slice(0, -1))} disabled={!draft.length}>{t('Cofnij punkt', 'Undo point')}</button></div>}
         <h3>{t('Działki', 'Parcels')} ({part.parcels.length})</h3>
-        {!part.parcels.length && <p className="st-empty">{t('Brak działek. Wyszukaj po numerze, wskaż na mapie, obrysuj albo zaimportuj plik (GML, DXF, KML, SHP).', 'No parcels yet.')}</p>}
+        {!part.parcels.length && <p className="st-empty">{t('Brak działek. Wyszukaj po adresie lub numerze, wskaż na mapie, obrysuj albo zaimportuj plik (GML, DXF, KML, SHP).', 'No parcels yet.')}</p>}
         <ul className="st-list">{part.parcels.map(x => {
           const out = site.parcels.find(p => p.id === x.id);
           return (<li key={x.id}>
@@ -413,8 +448,10 @@ export default function SiteEditor(props: EditorProps) {
             <dt>{t('Sugerowana strefa PL-2000', 'Suggested PL-2000 zone')}</dt><dd>{CRS_LABEL[pl2000For(geoRef!.lonLat[0])]}</dd>
             {part.geo.source && <><dt>{t('Źródło rzędnej', 'Elevation source')}</dt><dd>{part.geo.source}</dd></>}
           </dl>
+          {!!check.warnings.length && <div className="st-warn" role="alert"><strong>{t('Sprawdź położenie budynku', 'Check the placement')}</strong><ul>{check.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+            <span className="st-meta">{t('WT § 12: 4 m od granicy dla ściany z oknami lub drzwiami, 3 m dla ściany bez otworów (wyjątki: plan miejscowy, zabudowa przy granicy). Od strony drogi obowiązuje linia zabudowy.', 'WT § 12: 4 m to a boundary for a wall with windows/doors, 3 m for a blank wall.')}</span></div>}
           {!!distances.length && <><h3>{t('Odległości od granic', 'Distances to boundaries')}</h3>
-            <ul className="st-list">{distances.map(d => <li key={`${d.parcel}-${d.edge}`} className={d.distance_mm < setbackMin(d.parcel, d.edge) ? 'warn' : ''}>{t('Bok', 'Edge')} {d.edge + 1}: <strong>{fmt(d.distance_mm / 1000)} m</strong>{setbackMin(d.parcel, d.edge) ? ` (${t('min.', 'min')} ${fmt(setbackMin(d.parcel, d.edge) / 1000, 1)} m)` : ''}</li>)}</ul></>}
+            <ul className="st-list">{distances.map(d => <li key={`${d.parcel}-${d.edge}`} className={d.warn ? 'warn' : ''}>{t('Bok', 'Edge')} {d.edge + 1}: <strong>{fmt(d.distance_mm / 1000)} m</strong> ({t('min.', 'min')} {fmt(d.required_mm / 1000, 1)} m{d.openings === null ? t(', przyjęto ścianę z otworami', ', openings assumed') : d.openings ? t(', ściana z otworami', ', wall with openings') : t(', ściana bez otworów', ', blank wall')})</li>)}</ul></>}
           <button className="st-link danger" onClick={() => run('site.clearGeo', {})} disabled={ro}>{t('Usuń osadzenie (wróć do czystego arkusza)', 'Remove placement')}</button>
         </>}
       </section>
@@ -544,19 +581,23 @@ export default function SiteEditor(props: EditorProps) {
             <button key={id} className="st-tool" aria-pressed={tool === id && mode === '2d'} disabled={ro && id !== 'pan' && id !== 'info'} title={({ pan: t('Przesuń widok', 'Pan'), move: t('Przesuń budynek', 'Move building'), place: t('Osadź budynek', 'Place building'), parcel: t('Wskaż działkę (ULDK)', 'Pick parcel'), info: t('Informacja (MPZP, działka, uzbrojenie)', 'Info'), draw: t('Obrysuj działkę', 'Draw parcel') })[id]}
               aria-label={({ pan: t('Przesuń widok', 'Pan'), move: t('Przesuń budynek', 'Move building'), place: t('Osadź budynek', 'Place building'), parcel: t('Wskaż działkę', 'Pick parcel'), info: t('Informacja', 'Info'), draw: t('Obrysuj działkę', 'Draw parcel') })[id]}
               onClick={() => { setTool(id); setMode('2d'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[id]} /></svg></button>))}
-          <button className="st-tool" aria-pressed={mode === '3d'} onClick={() => setMode(m => (m === '3d' ? '2d' : '3d'))} aria-label={t('Teren 3D', '3D terrain')} title={t('Teren 3D', '3D terrain')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.view3d} /></svg></button>
+          <button className="st-tool" aria-pressed={mode === '3d'} onClick={() => setMode(m => (m === '3d' ? '2d' : '3d'))} aria-label={t('Widok 3D', '3D view')} title={t('Widok 3D', '3D view')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.view3d} /></svg></button>
           <span className="st-grow" />
           <input className="st-goto" aria-label={t('Idź do: szerokość, długość lub E N', 'Go to: lat, lon or E N')} placeholder={t('Idź do: 52.2297, 21.0122', 'Go to: lat, lon')} value={goTo} onChange={e => setGoTo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') go(); }} />
           <button className="st-tool" onClick={myLocation} aria-label={t('Moja lokalizacja', 'My location')} title={t('Moja lokalizacja', 'My location')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z" /></svg></button>
         </div>
         {mode === '2d'
           ? <MapView data={mapData} view={view} onView={setView} tool={tool} label={t('Mapa otoczenia działki. Strzałki przesuwają widok, plus i minus zmieniają skalę, Enter wskazuje punkt w środku mapy.', 'Site map')}
-              onPick={onPick} onMoveHouse={moveHouse} onRotateHouse={rotateHouse} onAttribution={setAttr} onPointer={setCursor} />
+              onPick={onPick} onMoveHouse={moveHouse} onRotateHouse={rotateHouse} onAttribution={setAttr} onPointer={setCursor} onLayerIssues={setLayerIssues} />
           : v3d}
         <div className="st-attrib" aria-label={t('Źródła danych na mapie', 'Map data attribution')}>
           {googleVisible && <span className="st-glogo">Google Maps</span>}
           <span>{attributionText || t('Brak warstw podkładu – dodaj w zakładce „Warstwy”.', 'No background layers.')}</span>
         </div>
+        {mode === '2d' && layerIssues.length > 0 && <div className="st-layer-issues" role="status">
+          {layerIssues.map(i => <span key={i.key}>{i.state === 'error' ? t(`Warstwa „${i.title}” niedostępna – serwer nie zwrócił obrazu.`, `Layer "${i.title}" unavailable.`) : t(`Warstwa „${i.title}” wczytuje się wolno – serwer odpowiada z opóźnieniem; pozostałe warstwy działają.`, `Layer "${i.title}" is slow.`)}</span>)}
+          <button className="st-link" onClick={() => setTab('layers')}>{t('Warstwy', 'Layers')}</button>
+        </div>}
         {busy && <div className="st-busy" role="status">{busy}</div>}
         {mode === '2d' && !part.layers.length && !ro && (
           <div className="st-start" role="note">

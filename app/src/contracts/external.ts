@@ -18,6 +18,7 @@ export type SourceCapability =
   | 'raster'        // map images / tiles (orthophoto, topo, cadastre, MPZP, utilities, OSM, Google 2D)
   | 'tiles3d'       // 3D Tiles (Google Photorealistic)
   | 'parcels'       // parcel geometry by id or point (ULDK, KIEG)
+  | 'geocode'       // address or place name → point (GUGiK UUG)
   | 'elevation'     // heights at points (NMT/NMPT)
   | 'features'      // vector features in a box (buildings, roads, trees, utilities)
   | 'featureInfo'   // attributes at a point (MPZP designation, utilities)
@@ -50,6 +51,10 @@ export interface ParcelRecord {
   id: string; number?: string; region?: string; commune?: string; county?: string; voivodeship?: string; teryt?: string;
   crs: GridCrs; outline: XY[]; holes?: XY[][];
 }
+
+/** Address / place-name search. Results are points in `crs` (default EPSG:2180), best match first. */
+export interface GeocodeQuery { text: string; crs?: GridCrs; limit?: number }
+export interface GeocodeResult { label: string; kind: 'address' | 'street' | 'place' | 'other'; crs: GridCrs; at: XY; precise: boolean }
 
 export interface ElevationRequest { crs: GridCrs; points: XY[]; kind?: 'dtm' | 'dsm' }
 export interface ElevationResult { heights: (number | null)[]; datum: 'PL-EVRF2007-NH' | 'EGM96' | 'unknown' }
@@ -113,6 +118,8 @@ export interface ExternalSources {
   subscribe(listener: () => void): () => void;
   raster(sourceId: string, req: RasterRequest): Promise<RasterPiece[]>;
   parcels(sourceId: string, q: ParcelQuery): Promise<ParcelRecord[]>;
+  /** Address / place name → points (optional: older hosts may not offer it; callers degrade with a message). */
+  geocode?(sourceId: string, q: GeocodeQuery): Promise<GeocodeResult[]>;
   elevation(sourceId: string, req: ElevationRequest): Promise<ElevationResult>;
   features(sourceId: string, req: FeaturesRequest): Promise<GeoFeature[]>;
   featureInfo(sourceId: string, req: FeatureInfoRequest): Promise<FeatureInfo[]>;

@@ -10,6 +10,7 @@ import { ext } from './rt';
 import { activeCommands } from './commandRegistry';
 import { examplesOf } from '../sdk/define';
 import { fmtDateTime } from './format';
+import { fixCommand } from '../sdk/problems';
 
 interface PalItem { id: string; group: string; label: string; hint?: string; icon?: React.ReactNode; run(): void; disabled?: string }
 
@@ -140,6 +141,8 @@ export function ProblemsPanel() {
   const [sev, setSev] = useState<'all' | Problem['severity']>('all');
   const [comp, setComp] = useState('');
   const toast = useToast();
+  // opened from a component's status chip: filter to that component
+  useEffect(() => { if (overlays.problems) setComp(overlays.problemsFor ?? ''); }, [overlays.problems, overlays.problemsFor]);
   if (!overlays.problems) return null;
   const ws = snap.current?.workspace.id;
   const comps = snap.current?.components ?? {};
@@ -163,15 +166,24 @@ export function ProblemsPanel() {
         {list.map(p => {
           const sv = SEVERITY[p.severity];
           const name = comps[p.component]?.component.name ?? p.component;
+          // open the component with the element selected (the whole problem text is a link)
+          const show = () => { if (ws) { navigate(R.component(ws, p.component, { sel: p.urn ? [p.urn] : undefined })); if (isPhone) overlays.setProblems(false); } };
+          const el = p.urn ? p.urn.split('#')[1] : '';
           return (
-            <li key={p.id} className="sh-problem">
+            <li key={p.id} className="sh-problem" data-problem={p.id}>
               <Pill tone={sv.tone} glyph={sv.glyph}>{sv.label[locale]}</Pill>
               <div className="sh-problem__body">
-                <button type="button" className="sh-link" onClick={() => { if (ws) { navigate(R.component(ws, p.component, { sel: p.urn ? [p.urn] : undefined })); if (isPhone) overlays.setProblems(false); } }}>
-                  {name}{p.urn ? ` · ${p.urn.split('#')[1]}` : ''}
+                <button type="button" className="sh-link" onClick={show}>
+                  {name}{el ? ` · ${el}` : ''}
                 </button>
-                <p>{p.message}</p>
-                {p.fix && <Button size="sm" onClick={() => { runtime.dispatch(p.fix!.command); toast({ text: `${p.fix!.label} ✓`, action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{p.fix.label}</Button>}
+                <p><button type="button" className="sh-problem__msg" onClick={show}>{p.message}</button></p>
+                <div className="ds-row">
+                  {p.fix && <Button size="sm" variant="primary" data-fix onClick={() => {
+                    try { runtime.dispatch(fixCommand(p.fix!) as never); toast({ text: `${p.fix!.label} ✓`, action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }
+                    catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); }
+                  }}>{p.fix.label}</Button>}
+                  {ws && comps[p.component] && <Button size="sm" data-show onClick={show}>{locale === 'pl' ? 'Pokaż' : 'Show'}{el ? ` ${el}` : ''}</Button>}
+                </div>
               </div>
             </li>
           );

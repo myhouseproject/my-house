@@ -140,11 +140,24 @@ export const outputs: Record<string, OutputDef> = {
   semantic: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => semantic(asm(c, parts, inputs)) },
   scene: { dependsOn: { parts: [MODEL], inputs: ['levels', 'finishes', 'products', 'placements'] }, compute: (c, parts, inputs) => {
     const a = asm(c, parts, inputs), part = settings(parts);
-    return withInteriors(buildScene({ building: a.building, urn: a.urn, cut: part.cut_mm, roofs: part.roofs ?? [] }), a, part, inputs);
+    return dropDegenerate(withInteriors(buildScene({ building: a.building, urn: a.urn, cut: part.cut_mm, roofs: part.roofs ?? [] }), a, part, inputs));
   } },
   levelDefs: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => levelDefs(asm(c, parts, inputs), settings(parts)) },
   building: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => geometryBuilding(asm(c, parts, inputs)) },
 };
+
+/** One broken element (a room or slab whose outline collapsed to < 3 points while the plan is being edited) must not
+ *  invalidate the whole Scene3D – the plan's own problems list reports it; the 3D shows everything else. */
+export function dropDegenerate(scene: Scene3D): Scene3D {
+  const ok = (g: unknown): boolean => {
+    const x = g as { outline?: unknown[]; holes?: unknown[][]; pieces?: { outline?: unknown[] }[] };
+    if (x.outline && x.outline.length < 3) return false;
+    if (x.holes?.some(h => h.length < 3)) return false;
+    return true;
+  };
+  const nodes = scene.nodes.filter(n => ok(n.geometry));
+  return nodes.length === scene.nodes.length ? scene : { ...scene, nodes };
+}
 
 // ───────────── interiors: finishes (FinishLayout), furniture (PlacementSet), cameras (saved views) ─────────────
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;

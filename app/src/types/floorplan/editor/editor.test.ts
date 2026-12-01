@@ -163,9 +163,8 @@ describe('wall tool', () => {
     expect(t.busy()).toBe(false);
     expect(t.fields()[0].id).toBe('fix');
     t.submit({ fix: '1200' }, 'pl');
-    expect(f.sent.slice(2)).toEqual([
-      { type: 'floorplan.deleteElements', payload: { ids: ['W2'] } },
-      { type: 'floorplan.addWall', payload: { id: 'W2', group: 'W2', kind: 'partition', type: 'DZ-12', a: [2000, 2650], b: [3200, 2650], reference: 'axis' } },
+    expect(f.sent.slice(2)).toEqual([   // one command (one undo): the end moves along the wall
+      { type: 'floorplan.setWallEnd', payload: { wall: 'W2', end: 'end', length: 1200, expression: '1200' } },
     ]);
   });
   it('inference engine gives ortho and endpoint snaps for wall drawing', () => {

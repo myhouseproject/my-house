@@ -1,0 +1,144 @@
+// Building placement helpers for the site editor – pure, tested in placement.test.ts.
+//   footprintCentre    area centroid of the footprint (PCS mm) – the pivot for every rotation
+//   rotateKeepingCentre / withRotation   change the x-axis bearing so the footprint centre stays put on the map
+//   placeCentred       placement whose footprint centre lands on a clicked grid point
+//   defaultRotation    bearing that lays the building's long axis along the own parcel's long axis
+//   placementCheck     outside-the-parcel test + distances to each boundary vs WT § 12 (4 m / 3 m) and setbacks
+// Plan axes: x has grid bearing `rotationDeg` (clockwise from grid north), y has bearing `rotationDeg + 90`.
+import { distToSegment, pointInPolygon, polygonArea, projectToGrid, type GridCrs, type XY } from '../../contracts/geo';
+import { frameOf, toPcs } from './compute';
+import type { GeoPart, SitePart } from './model';
+
+const norm360 = (d: number) => ((d % 360) + 360) % 360;
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** Area centroid of a polygon (falls back to the vertex mean for degenerate rings). */
+export function footprintCentre(poly: XY[]): XY {
+  const a = polygonArea(poly);
+  if (Math.abs(a) < 1e-6) return [poly.reduce((s, q) => s + q[0], 0) / poly.length, poly.reduce((s, q) => s + q[1], 0) / poly.length];
+  let cx = 0, cy = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const f = poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+    cx += (poly[j][0] + poly[i][0]) * f; cy += (poly[j][1] + poly[i][1]) * f;
+  }
+  return [cx / (6 * a), cy / (6 * a)];
+}
+
+/** New placement with x-axis bearing `rotationDeg`, keeping the grid position of the PCS point `pivotPcs`. */
+export function withRotation(g: GeoPart, rotationDeg: number, pivotPcs: XY): GeoPart {
+  const c = projectToGrid(frameOf(g), pivotPcs);
+  const rot = norm360(rotationDeg);
+  const off = projectToGrid({ crs: g.crs, origin: { e: 0, n: 0, h: 0 }, rotationDeg: rot }, pivotPcs);
+  return { ...g, origin: { ...g.origin, e: r3(c[0] - off[0]), n: r3(c[1] - off[1]) }, rotationDeg: r3(rot) };
+}
+/** Rotate by `deg` clockwise about the PCS point `pivotPcs` (the footprint centre). */
+export const rotateKeepingCentre = (g: GeoPart, deg: number, pivotPcs: XY): GeoPart => withRotation(g, g.rotationDeg + deg, pivotPcs);
+
+/** Placement (crs, rotation) whose PCS point `centrePcs` lands on grid point `at`. */
+export function placeCentred(crs: GridCrs, at: XY, rotationDeg: number, centrePcs: XY, h: number): Pick<GeoPart, 'crs' | 'origin' | 'rotationDeg'> {
+  const off = projectToGrid({ crs, origin: { e: 0, n: 0, h: 0 }, rotationDeg }, centrePcs);
+  return { crs, origin: { e: r3(at[0] - off[0]), n: r3(at[1] - off[1]), h }, rotationDeg: r3(norm360(rotationDeg)) };
+}
+
+function hull(pts: XY[]): XY[] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o: XY, a: XY, b: XY) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: XY[] = [], up: XY[] = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of [...p].reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+
+/** Minimum-area bounding rectangle (rotating calipers over hull edges): unit vector of its LONG side, side lengths. */
+export function longAxis(pts: XY[]): { dir: XY; long: number; short: number } | null {
+  const h = hull(pts);
+  if (h.length < 3) return null;
+  let best: { area: number; dir: XY; long: number; short: number } | null = null;
+  for (let i = 0; i < h.length; i++) {
+    const a = h[i], b = h[(i + 1) % h.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-9) continue;
+    const u: XY = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], v: XY = [-u[1], u[0]];
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const q of h) { const pu = q[0] * u[0] + q[1] * u[1], pv = q[0] * v[0] + q[1] * v[1]; u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); v0 = Math.min(v0, pv); v1 = Math.max(v1, pv); }
+    const w = u1 - u0, hh = v1 - v0, area = w * hh;
+    if (!best || area < best.area - 1e-9) best = w >= hh ? { area, dir: u, long: w, short: hh } : { area, dir: v, long: hh, short: w };
+  }
+  return best && { dir: best.dir, long: best.long, short: best.short };
+}
+
+/**
+ * Default x-axis bearing for a new placement: the building's long axis along the parcel's long axis.
+ * `parcelGrid` – own parcel ring in grid metres (E, N); `footprintPcs` – footprint in PCS mm (or null).
+ * Result in [0, 180) (both directions align the axes); 0 without a parcel.
+ */
+export function defaultRotation(parcelGrid: XY[] | null | undefined, footprintPcs: XY[] | null | undefined): number {
+  const pa = parcelGrid && parcelGrid.length >= 3 ? longAxis(parcelGrid) : null;
+  if (!pa) return 0;
+  const beta = (Math.atan2(pa.dir[0], pa.dir[1]) * 180) / Math.PI;           // grid bearing of the parcel's long axis
+  const fa = footprintPcs && footprintPcs.length >= 3 ? longAxis(footprintPcs) : null;
+  // a near-square footprint has no meaningful long axis: lay plan x along the parcel
+  const phi = fa && fa.long > fa.short * 1.02 ? (Math.atan2(fa.dir[1], fa.dir[0]) * 180) / Math.PI : 0;   // plan angle x → y
+  return r3(((((beta - phi) % 180) + 180) % 180));
+}
+
+// ---------- WT § 12 distances ----------
+export const WT_WITH_OPENINGS_MM = 4000;
+export const WT_BLANK_WALL_MM = 3000;
+
+export interface OpeningLite { type: 'window' | 'door' | 'passage'; footprint: XY[] }
+export interface EdgeCheck {
+  parcel: string; edge: number; distance_mm: number;
+  /** Larger of the WT minimum and any setback line drawn for this edge. */
+  required_mm: number;
+  /** true/false = windows or doors face this edge; null = no opening data (4 m assumed). */
+  openings: boolean | null;
+  setback_mm: number;
+  warn: boolean;
+}
+export interface PlacementCheck { outside: boolean; parcel: string | null; edges: EdgeCheck[]; warnings: string[] }
+
+const fmtM = (mm: number) => (mm / 1000).toFixed(2).replace('.', ',');
+
+/** Does any window/door face boundary segment a–b from the wall nearest to it? (all PCS mm) */
+function facingOpenings(openings: OpeningLite[], a: XY, b: XY, dist_mm: number): boolean {
+  const ex = b[0] - a[0], ey = b[1] - a[1], el = Math.hypot(ex, ey) || 1;
+  return openings.some(o => {
+    if (o.type === 'passage' || o.footprint.length < 2) return false;
+    const la = longAxis(o.footprint)?.dir ?? [1, 0];
+    const parallel = Math.abs((la[0] * ex + la[1] * ey) / el) > Math.cos((30 * Math.PI) / 180);
+    const c = footprintCentre(o.footprint);
+    return parallel && distToSegment(c, a, b) <= dist_mm + 1000;   // in the wall closest to that boundary
+  });
+}
+
+/**
+ * Footprint (PCS mm) against the own parcel(s): outside test and per-edge distances with the WT § 12 minimum
+ * (4 m for a wall with windows/doors facing the boundary, 3 m for a blank wall; 4 m when openings are unknown)
+ * and any setback lines of the parcel.
+ */
+export function placementCheck(p: SitePart, footprintPcs: XY[] | null | undefined, openings?: OpeningLite[] | null): PlacementCheck {
+  const none: PlacementCheck = { outside: false, parcel: null, edges: [], warnings: [] };
+  if (!p.geo || !footprintPcs || footprintPcs.length < 3) return none;
+  const own = p.parcels.filter(x => x.role === 'own').map(x => ({ x, ring: x.outline.map(q => toPcs(p.geo!, x.crs, q)) }));
+  if (!own.length) return none;
+  const inside = (ring: XY[]) => footprintPcs.every(q => pointInPolygon(q, ring)) && !ring.some(q => pointInPolygon(q, footprintPcs));
+  const host = own.find(o => inside(o.ring)) ?? own.find(o => footprintPcs.some(q => pointInPolygon(q, o.ring))) ?? own[0];
+  const outside = !inside(host.ring);
+  const warnings: string[] = [];
+  if (outside) warnings.push('Część obrysu budynku leży poza granicą działki.');
+  const edges: EdgeCheck[] = host.ring.map((a, i) => {
+    const b = host.ring[(i + 1) % host.ring.length];
+    const d = Math.round(Math.min(...footprintPcs.map(q => distToSegment(q, a, b))));
+    const op = openings ? facingOpenings(openings, a, b, d) : null;
+    const wt = op === false ? WT_BLANK_WALL_MM : WT_WITH_OPENINGS_MM;
+    const sb = Math.max(0, ...p.setbacks.filter(s => s.parcel === host.x.id && (!s.edges || s.edges.includes(i))).map(s => s.distance_mm));
+    const required = Math.max(wt, sb);
+    return { parcel: host.x.id, edge: i, distance_mm: d, required_mm: required, openings: op, setback_mm: sb, warn: outside || d < required - 0.5 };
+  });
+  for (const e of edges) if (!outside && e.warn) {
+    const why = e.setback_mm >= e.required_mm && e.setback_mm > 0 ? 'linia odsunięcia' : e.openings === false ? 'WT § 12: ściana bez otworów' : e.openings ? 'WT § 12: ściana z oknami/drzwiami' : 'WT § 12: przyjęto ścianę z oknami/drzwiami';
+    warnings.push(`Bok ${e.edge + 1}: ${fmtM(e.distance_mm)} m od granicy – wymagane ${fmtM(e.required_mm)} m (${why}).`);
+  }
+  return { outside, parcel: host.x.id, edges, warnings };
+}

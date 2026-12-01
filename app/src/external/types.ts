@@ -3,7 +3,7 @@
 // A SOURCE is a configured connector instance kept in the browser's local settings (endpoint, layer, CRS; secrets
 // such as API keys in a separate local store – never in project files, payloads or the repository).
 import type {
-  ElevationRequest, ElevationResult, FeatureInfo, FeatureInfoRequest, FeaturesRequest, GeoFeature, ParcelQuery, ParcelRecord,
+  ElevationRequest, ElevationResult, FeatureInfo, FeatureInfoRequest, FeaturesRequest, GeoFeature, GeocodeQuery, GeocodeResult, ParcelQuery, ParcelRecord,
   RasterPiece, RasterRequest, SourceCapability, SourcePolicy, Tiles3dHandle, Tiles3dMount,
 } from '../contracts/external';
 import type { Http } from './http';
@@ -57,6 +57,7 @@ export interface ConnectorDef {
   test(ctx: ConnectorContext): Promise<TestResult>;
   raster?(ctx: ConnectorContext, req: RasterRequest): Promise<RasterPiece[]>;
   parcels?(ctx: ConnectorContext, q: ParcelQuery): Promise<ParcelRecord[]>;
+  geocode?(ctx: ConnectorContext, q: GeocodeQuery): Promise<GeocodeResult[]>;
   elevation?(ctx: ConnectorContext, req: ElevationRequest): Promise<ElevationResult>;
   features?(ctx: ConnectorContext, req: FeaturesRequest): Promise<GeoFeature[]>;
   featureInfo?(ctx: ConnectorContext, req: FeatureInfoRequest): Promise<FeatureInfo[]>;
