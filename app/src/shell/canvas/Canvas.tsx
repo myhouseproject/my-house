@@ -15,7 +15,7 @@ import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
 import {
-  autoLayout, buildGraph, compatibleInputs, contractsCompatible, fitView, lineageSets, nearestInDirection, portPoint, wireMid, wirePath, zoomAt,
+  autoLayout, buildGraph, compatibleInputs, contractsCompatible, fitView, keyboardOrder, lineageSets, nearestInDirection, nodeDescription, portPoint, wireMid, wirePath, zoomAt,
   type Box, type GraphEdge, type GraphNode, type View,
 } from './graph';
 
@@ -64,6 +64,9 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
   const gesture = useRef<{ kind: 'pan' | 'node'; id?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
 
   const nodeById = useMemo(() => new Map(graph.nodes.map(n => [n.id, n])), [graph]);
+  const order = useMemo(() => keyboardOrder(graph, boxes), [graph, boxes]);
+  const orderIdx = useMemo(() => new Map(order.map((o, i) => [o.id, { ...o, i }])), [order]);
+  const describe = (id: string) => nodeDescription(graph, id, { locale, L, typeName: s.typeName, status: f => (f ? FRESHNESS[f].label[locale] : '—') });
   const name = (id: string) => nodeById.get(id)?.name ?? id;
   const lineage = sel?.kind === 'node' ? lineageSets(graph.edges, sel.id) : null;
   const cycleSet = new Set(cycle?.path ?? []);
@@ -226,7 +229,17 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
     if (e.key === 'Escape') { if (drag) setDrag(null); else if (picker || quick) { setPicker(null); setQuick(null); } else setSel(null); return; }
     const cur = focusNode ?? (sel?.kind === 'node' ? sel.id : undefined);
     const dir = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft'];
-    if (dir && cur) { e.preventDefault(); const n = nearestInDirection(boxes, cur, dir); if (n) { setFocusNode(n); setSel({ kind: 'node', id: n }); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(n)}"]`)?.focus(); } return; }
+    const go = (n: string | undefined) => { if (!n) return; setFocusNode(n); setSel({ kind: 'node', id: n }); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(n)}"]`)?.focus(); };
+    if (dir && cur) { e.preventDefault(); go(nearestInDirection(boxes, cur, dir)); return; }
+    // E05-F01-S03: Tab / Shift+Tab walk the DFS order (Fabric); at either end Tab leaves the canvas normally
+    if (e.key === 'Tab' && cur && (e.target as HTMLElement).closest('[data-node]')) {
+      const i = order.findIndex(o => o.id === cur), j = i + (e.shiftKey ? -1 : 1);
+      if (i >= 0 && j >= 0 && j < order.length) { e.preventDefault(); go(order[j].id); }
+      return;
+    }
+    if (e.key === 'Home' && order.length) { e.preventDefault(); go(order[0].id); return; }
+    if (e.key === 'End' && order.length) { e.preventDefault(); go(order[order.length - 1].id); return; }
+    if ((e.key === 'i' || e.key === 'I') && cur && !nodeById.get(cur)?.external) { e.preventDefault(); navigate(R.component(ws.id, cur, { details: 'overview' })); return; }
     if (e.key === 'Enter' && cur && !nodeById.get(cur)?.external) { navigate(R.component(ws.id, cur)); return; }
     if ((e.key === 'c' || e.key === 'C') && cur && mode === 'wire' && nodeById.get(cur)?.outputs.length) { e.preventDefault(); setConnectFrom({ component: cur }); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel?.kind === 'edge') {
@@ -283,6 +296,7 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
         {mode === 'wire' && <Button variant={chain ? 'primary' : 'ghost'} size="sm" aria-pressed={chain} disabled={sel?.kind !== 'node'} onClick={() => setChain(c => !c)}>{t('cv.chain')}</Button>}
         <Button variant={needsUpdate ? 'primary' : 'ghost'} size="sm" aria-pressed={needsUpdate} onClick={() => setNeedsUpdate(v => !v)}>⚠ {t('cv.needsUpdate')}</Button>
         <span className="ds-grow" />
+        <span id="sh-cv-keys" className="ds-sr">{locale === 'pl' ? 'Tab – następny składnik w kolejności zależności, strzałki – sąsiad w kierunku, Enter – otwórz, C – połącz, I – szczegóły, Home/End – pierwszy/ostatni, Esc – odznacz.' : 'Tab – next component in dependency order, arrows – neighbour in that direction, Enter – open, C – connect, I – details, Home/End – first/last, Esc – clear.'}</span>
         {!isPhone && <span className="ds-hint sh-cv__hint">{mode === 'lineage' ? t('cv.hintLineage') : t('cv.hintWire')}</span>}
       </div>
       <div className="sh-cv__body">
@@ -291,7 +305,7 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
           onPointerDown={onBgPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onWheel={onWheel} onDoubleClick={onDoubleClick} onKeyDown={onKeyDown}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k}px ${24 * view.k}px` }}>
           {!graph.nodes.length && <div className="sh-cv__empty"><EmptyState text={t('cv.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('wsp.newComponent')}</Button>} /></div>}
-          <div className="sh-cv__world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+          <div className="sh-cv__world" role="tree" aria-label={t('cv.label')} aria-describedby="sh-cv-keys" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
             <svg className="sh-cv__wires" width={Math.max(auto.width, 4000)} height={Math.max(auto.height, 3000)} aria-hidden="true">
               {graph.edges.map(e => <Wire key={e.id} edge={e} graph={graph} boxes={boxes} selected={sel?.kind === 'edge' && sel.id === e.id}
                 dim={!!relSet && !(relSet.has(e.source.component) && relSet.has(e.target.component))}
@@ -318,7 +332,8 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
             })()}
             {graph.nodes.map(n => boxes[n.id] && (
               <NodeCard key={n.id} node={n} box={boxes[n.id]} mode={mode} selected={sel?.kind === 'node' && sel.id === n.id}
-                dim={!!dimmed(n.id)} cycle={cycleSet.has(n.id)} focusable={(focusNode ?? graph.nodes[0]?.id) === n.id}
+                dim={!!dimmed(n.id)} cycle={cycleSet.has(n.id)} focusable={(focusNode ?? order[0]?.id) === n.id}
+                aria={{ level: orderIdx.get(n.id)?.level ?? 1, pos: (orderIdx.get(n.id)?.i ?? 0) + 1, size: order.length, label: describe(n.id) }}
                 rel={lineage && sel?.kind === 'node' ? (lineage.up.has(n.id) ? 'up' : lineage.down.has(n.id) ? 'down' : undefined) : undefined}
                 drag={drag} onPointerDown={e => onNodePointerDown(e, n.id)} onPortDown={onPortDown}
                 onOpen={() => !n.external && navigate(R.component(ws.id, n.id))} onConnectMenu={port => setConnectFrom({ component: n.id, port })}
@@ -368,16 +383,18 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
 }
 
 // ---------- node card ----------
-function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable, onConnectMenu }: {
+function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable, onConnectMenu, aria }: {
   node: GraphNode; box: Box; mode: CanvasMode; selected: boolean; dim: boolean; cycle: boolean; rel?: 'up' | 'down'; drag: Drag | null; focusable: boolean; onConnectMenu?(port: string): void;
+  aria?: { level: number; pos: number; size: number; label: string };
   onPointerDown(e: RPointerEvent): void; onPortDown(e: RPointerEvent, n: GraphNode, port: string, contract: string): void; onOpen(): void; onFocus(): void;
 }) {
   const { t, L, locale, typeName } = useShell();
   const cat = categoryToken(n.category);
   const status = n.freshness ? FRESHNESS[n.freshness].label[locale] : '—';
   return (
-    <div data-node={n.id} role="button" tabIndex={focusable ? 0 : -1} aria-pressed={selected}
-      aria-label={t('cv.nodeAria', { name: n.name, type: n.external ? n.workspace ?? '' : typeName(n.typeId), status, i: n.inputs.length, o: n.outputs.length })}
+    <div data-node={n.id} role="treeitem" tabIndex={focusable ? 0 : -1} aria-selected={selected}
+      aria-level={aria?.level} aria-posinset={aria?.pos} aria-setsize={aria?.size} aria-keyshortcuts="Enter C I ArrowLeft ArrowRight ArrowUp ArrowDown Tab Home End"
+      aria-label={aria?.label ?? t('cv.nodeAria', { name: n.name, type: n.external ? n.workspace ?? '' : typeName(n.typeId), status, i: n.inputs.length, o: n.outputs.length })}
       className={cx('sh-node', selected && 'is-selected', dim && 'is-dim', cycle && 'is-cycle', n.external && 'is-ghost', n.planned && 'is-planned', rel && `is-${rel}`)}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderLeftColor: cat.color }}
       onPointerDown={onPointerDown} onDoubleClick={onOpen} onFocus={onFocus}>
