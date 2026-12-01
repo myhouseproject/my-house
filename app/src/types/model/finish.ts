@@ -28,6 +28,7 @@ export interface FinishMaterial extends SceneMaterial {
   joint?: { width: number; color: string };
   variation?: number;                   // 0..1 per-tile brightness variation (seeded)
   product?: string;                     // product URN shown in the inspector
+  productName?: string;                 // product name (inspector, render captions)
   pattern?: { kind: 'grid' | 'brick'; offset: number; rotationDeg: number; origin: P2 };   // procedural joints when no pieces
 }
 
@@ -186,7 +187,7 @@ export function finishScene(surfaces: Surface[], layouts: { connectorId: string;
         const common = { pick: s.urn, element: s.urn, layer: 'finishes' as const, kind: 'other' as const, ...(f.status ? { status: f.status === 'to_verify' ? 'assumed' as const : f.status } : {}), option: { group, id: option } };
         const geom = (outline: P2[], holes: P2[][], extra: object = {}) => ({ kind: 'polygon' as const, outline: outline.map(p => [m(p[0]), m(p[1])] as P2), z: 0, ...(holes.length ? { holes: holes.map(h => h.map(p => [m(p[0]), m(p[1])] as P2)) } : {}), ...extra });
         if (!tiled) {
-          const mat = material({ id: `fin:${b.kind}:${prodId || 'default'}`, kind: b.kind === 'paint' ? 'paint' : 'plaster', color: prod?.color ?? KIND_COLOR[b.kind], roughness: b.kind === 'paint' ? 0.85 : 0.92, ...(prodId ? { product: prod?.urn ?? prodId } : {}), ...(asset(prod, 'texture') ? { map: asset(prod, 'texture') } : {}) });
+          const mat = material({ id: `fin:${b.kind}:${prodId || 'default'}`, kind: b.kind === 'paint' ? 'paint' : 'plaster', color: prod?.color ?? KIND_COLOR[b.kind], roughness: b.kind === 'paint' ? 0.85 : 0.92, ...(prodId ? { product: prod?.urn ?? prodId, ...(prod ? { productName: prod.name } : {}) } : {}), ...(asset(prod, 'texture') ? { map: asset(prod, 'texture') } : {}) });
           nodes.push({ id, ...common, material: mat, geometry: geom(region.outline, region.holes), transform: surfaceTransform(s, centre, PAINT_OFFSET) } as SceneNode);
           continue;
         }
@@ -198,7 +199,7 @@ export function finishScene(surfaces: Surface[], layouts: { connectorId: string;
         const pattern = b.pattern ?? 'grid', brick = /brick/.test(pattern), offset = brick ? (/1\/3|third/.test(pattern) ? 1 / 3 : 0.5) : 0;
         const mat = material({
           id: `fin:tile:${prod?.urn ?? prodId}|${jw}|${jc}`, kind: b.kind === 'boards' ? 'board' : b.kind === 'panel' ? 'panel' : 'tile', color: prod?.color ?? KIND_COLOR[b.kind] ?? '#dddddd',
-          roughness: ROUGH[(prod?.finish ?? '').toLowerCase()] ?? (b.kind === 'boards' ? 0.6 : 0.45), product: prod?.urn ?? prodId,
+          roughness: ROUGH[(prod?.finish ?? '').toLowerCase()] ?? (b.kind === 'boards' ? 0.6 : 0.45), product: prod?.urn ?? prodId, ...(prod ? { productName: prod.name } : {}),
           ...(asset(prod, 'texture', 'image') ? { map: asset(prod, 'texture', 'image') } : {}),
           tile: [m(size.w), m(size.h)], joint: { width: m(jw), color: jc }, variation: b.kind === 'boards' ? 0.1 : 0.05,
         });
@@ -242,7 +243,7 @@ export function furnitureScene(sets: unknown[], products: Map<string, ProductInf
       const prod = products.get(pl.product) ?? products.get(parseUrn(pl.product).element);
       const { w, d, h } = furnitureSize(prod, pl.product);
       const mid = `prod:${prod?.urn ?? pl.product}`;
-      if (!mats.has(mid)) mats.set(mid, { id: mid, kind: 'product', color: prod?.color ?? '#f4f2ee', roughness: ROUGH[(prod?.finish ?? '').toLowerCase()] ?? 0.35, product: prod?.urn ?? pl.product, ...(asset(prod, 'texture') ? { map: asset(prod, 'texture') } : {}) });
+      if (!mats.has(mid)) mats.set(mid, { id: mid, kind: 'product', color: prod?.color ?? '#f4f2ee', roughness: ROUGH[(prod?.finish ?? '').toLowerCase()] ?? 0.35, product: prod?.urn ?? pl.product, ...(prod ? { productName: prod.name } : {}), ...(asset(prod, 'texture') ? { map: asset(prod, 'texture') } : {}) });
       const a = ((pl.transform.rotDeg ?? 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
       const model = asset(prod, 'model');
       nodes.push({

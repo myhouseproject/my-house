@@ -4,15 +4,18 @@
 // tool previews (ghosts), section caps and on-demand rendering (no frame is drawn while nothing changes).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { P3 } from '../model';
 import type { NormalisedScene, SceneItem } from './adapter';
+import { AmbientOcclusion, Lighting, configureRenderer, type LightTier } from './shared/lighting';
+import type { Resolve } from './shared/materials';
 import { easeInOut, frameDistance, interpolatePose, norm, closestOnAxis, orbit as orbitPose, pan as panPose, positionOf, sphereOf, transitionMs, zoom as zoomPose, type Pose } from './camera';
 import { capPoints, capsOf, isOpen, type ClipBox } from './caps';
 import { SceneComposer } from './composer';
 import { toViewer, type V3 } from './geometry';
 
+/** 'high' = desktop tier (soft shadows + SSAO), 'low' = phone tier (hemisphere + environment, no shadows). */
 export type Tier = 'high' | 'low';
+export const lightTierOf = (t: Tier): LightTier => (t === 'high' ? 'desktop' : 'phone');
 export interface ViewerEvents {
   onPick?(item: SceneItem | null, point: P3 | null, e: { shift: boolean; ctrl: boolean }): void;
   onHover?(item: SceneItem | null): void;
@@ -35,7 +38,8 @@ export class ModelViewer {
   readonly planes = Array.from({ length: 6 }, () => new THREE.Plane());
   private host: HTMLElement;
   private events: ViewerEvents;
-  private sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  private lighting: Lighting;
+  private ao: AmbientOcclusion | null = null;
   private ground: THREE.Mesh;
   private grid: THREE.GridHelper;
   private caps: THREE.Mesh;
@@ -52,7 +56,6 @@ export class ModelViewer {
   private anim: { from: Pose; to: Pose; t0: number; ms: number } | null = null;
   private ro: ResizeObserver;
   private disposed = false;
-  private envTex: THREE.Texture | null = null;
   private reducedMotion: boolean;
   private drag: { kind: 'box'; face: number; s0: number; box0: ClipBox } | { kind: 'gizmo'; s0: number } | null = null;
   private down: { x: number; y: number; id: number } | null = null;
@@ -62,31 +65,19 @@ export class ModelViewer {
   private lastHover = 0;
   readonly tier: Tier;
 
-  constructor(host: HTMLElement, opts: { tier: Tier; reducedMotion: boolean; events: ViewerEvents }) {
+  constructor(host: HTMLElement, opts: { tier: Tier; reducedMotion: boolean; events: ViewerEvents; resolve?: Resolve }) {
     this.host = host; this.events = opts.events; this.tier = opts.tier; this.reducedMotion = opts.reducedMotion;
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: opts.tier === 'high' || (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    // phone tier: cap the pixel ratio (fill rate and memory); desktop: up to 2
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.tier === 'high' ? 2 : 1.5));
     r.localClippingEnabled = true;
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
-    r.shadowMap.enabled = opts.tier === 'high'; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    configureRenderer(r, lightTierOf(opts.tier));
     r.domElement.setAttribute('aria-hidden', 'true');
     host.append(r.domElement);
     r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); this.events.onContextLost?.(); });
 
     this.scene.background = new THREE.Color(0xeef1f4);
-    try {
-      const pmrem = new THREE.PMREMGenerator(r);
-      const env = new RoomEnvironment();
-      this.envTex = pmrem.fromScene(env, 0.04).texture;
-      env.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
-      pmrem.dispose();
-      this.scene.environment = this.envTex;
-      this.scene.environmentIntensity = 0.55;
-    } catch { /* environment is a nicety */ }
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc9c2b4, 0.9));
-    this.sun.castShadow = opts.tier === 'high';
-    this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.02; this.sun.shadow.radius = 4;
-    this.scene.add(this.sun, this.sun.target);
+    this.lighting = new Lighting(this.scene, r, lightTierOf(opts.tier));
 
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.16 }));
     this.ground.rotation.x = -Math.PI / 2; this.ground.position.y = -0.005; this.ground.receiveShadow = true;
@@ -95,7 +86,10 @@ export class ModelViewer {
     this.grid.position.y = -0.01;
     this.scene.add(this.ground, this.grid);
 
-    this.composer = new SceneComposer({ clippingPlanes: this.planes, shadows: opts.tier === 'high' });
+    this.composer = new SceneComposer({ clippingPlanes: this.planes, shadows: opts.tier === 'high', resolve: opts.resolve, onChange: () => { this.dirty = true; } });
+    if (opts.tier === 'high') {
+      try { this.ao = new AmbientOcclusion(r, this.scene, this.camera, Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), this.planes); } catch { this.ao = null; }
+    }
     this.scene.add(this.composer.root);
     this.caps = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x4d575e, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     this.caps.name = 'caps';
@@ -141,16 +135,15 @@ export class ModelViewer {
   setEdges(on: boolean) { this.composer.setEdges(on); this.dirty = true; }
   setPreview(picks: string | string[] | null, offsetProject?: P3) { this.composer.setPreview(picks, offsetProject ? toViewer(offsetProject) : undefined); this.dirty = true; }
   setReducedMotion(v: boolean) { this.reducedMotion = v; this.controls.enableDamping = !v; }
+  /** Cladding option shown per option group (≤ 300 ms on the phone profile: a visibility switch + one frame). */
+  setOptions(chosen: ReadonlyMap<string, string>) { this.composer.setOptions(chosen); this.capsDirty = true; this.dirty = true; }
+  setResolve(r: Resolve | undefined) { this.composer.setResolve(r); }
+  /** Resolves when every texture requested so far has loaded (or failed). */
+  whenReady() { return this.composer.factory.ready(); }
+  /** Frames drawn so far (perf probes). */
+  frames = 0;
 
-  private fitSun() {
-    const b = this.composer.boundsOf(); if (!b) return;
-    const { center, radius } = sphereOf(b.min.toArray() as V3, b.max.toArray() as V3), r = Math.max(radius, 4);
-    const cam = this.sun.shadow.camera;
-    Object.assign(cam, { left: -r * 1.4, right: r * 1.4, top: r * 1.4, bottom: -r * 1.4, near: 0.5, far: r * 8 });
-    cam.updateProjectionMatrix();
-    this.sun.target.position.set(...center);
-    this.sun.position.set(center[0] + r * 1.4, center[1] + r * 2.6, center[2] + r * 1.9);
-  }
+  private fitSun() { this.lighting.fit(this.composer.boundsOf()); }
 
   /** Clip region (project metres): section box ∩ level cutaway; `box` (if any) also shows the six handles. */
   setClip(region: ClipBox | null, box: ClipBox | null) {
@@ -274,6 +267,10 @@ export class ModelViewer {
     return { target: [t.x, t.y, t.z], dir: norm(d), distance: Math.hypot(...d) };
   }
   get fov() { return this.camera.fov; }
+  /** The lens field of view (landscape vertical fov) – a saved camera's lens; null = the default 45°. */
+  get lens() { return this.lensFov ?? FOV; }
+  private lensFov: number | null = null;
+  setLens(fovDeg: number | null) { this.lensFov = fovDeg; this.resize(); }
 
   setPose(to: Pose, animate = true) {
     const from = this.pose();
@@ -418,7 +415,12 @@ export class ModelViewer {
   private resize() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.ao?.setSize(w, h);
+    this.camera.aspect = w / h;
+    // portrait (phone): widen the vertical field so the horizontal view stays usable
+    const f = this.lensFov ?? FOV;
+    this.camera.fov = w >= h ? f : Math.min(90, (2 * Math.atan(Math.tan((f * Math.PI) / 360) / Math.pow(w / h, 0.6)) * 180) / Math.PI);
+    this.camera.updateProjectionMatrix();
     this.dirty = true;
   }
   private loop = () => {
@@ -438,10 +440,16 @@ export class ModelViewer {
     if (this.capsDirty) this.rebuildCaps();
     this.scaleGizmo();
     this.composer.syncEdges();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   };
+  private draw() {
+    this.frames++;
+    if (this.ao) this.ao.render(); else this.renderer.render(this.scene, this.camera);
+  }
   /** Render synchronously now (screenshots/tests). */
-  renderNow() { this.dirty = true; if (this.capsDirty) this.rebuildCaps(); this.composer.syncEdges(); this.renderer.render(this.scene, this.camera); }
+  renderNow() { this.dirty = true; if (this.capsDirty) this.rebuildCaps(); this.composer.syncEdges(); this.draw(); }
+  /** PNG of the current view (rendered now, read back in the same task). */
+  capture(): string { this.renderNow(); return this.renderer.domElement.toDataURL('image/png'); }
 
   dispose() {
     this.disposed = true;
@@ -455,10 +463,11 @@ export class ModelViewer {
     this.controls.dispose();
     this.setGhost(null); this.setGizmo(null); this.sectionBox = null; this.updateBoxHandles();
     this.composer.dispose();
+    this.ao?.dispose();
+    this.lighting.dispose();
     this.scene.traverse(o => {
       if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) { o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : [m]).forEach(x => x.dispose()); }
     });
-    this.envTex?.dispose();
     this.renderer.dispose();
     el.remove();
   }

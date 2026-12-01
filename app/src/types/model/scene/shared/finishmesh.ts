@@ -53,7 +53,9 @@ export function buildRichGeometry(g: Extract<InlineGeometry, { kind: 'polygon' }
       const ax = Math.min(...rot.map(p => p[0])), ay = Math.min(...rot.map(p => p[1]));
       const flip = seeded(pc.s, 1) < 0.5, shade = 1 + (seeded(pc.s, 2) - 0.5) * 2 * variation;
       // texture anchored at the piece's lower-left corner in its rotated frame (one repeat = one full tile)
-      const uvOf = (p: P2): P2 => { const u = (p[0] - ax) / tile[0], v = (p[1] - ay) / tile[1]; return flip ? [1 - u, 1 - v] : [u, v]; };
+      // textured: one tile shows a seeded 70 % window of the texture, so neighbours never repeat the same pattern
+      const k = def?.map ? 0.7 : 1, ou = (1 - k) * seeded(pc.s, 3), ov = (1 - k) * seeded(pc.s, 4);
+      const uvOf = (p: P2): P2 => { const u = (p[0] - ax) / tile[0], v = (p[1] - ay) / tile[1]; const fu = flip ? 1 - u : u, fv = flip ? 1 - v : v; return [ou + k * fu, ov + k * fv]; };
       const { all, tris } = triangulate(o, []);
       const uvs = rot.map(uvOf);
       for (const [i, j, k] of tris) tri(all[i], all[j], all[k], uvs[i], uvs[j], uvs[k], shade);

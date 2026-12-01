@@ -35,6 +35,7 @@ export interface MaterialDef {
   variation?: number;
   pattern?: { kind: 'grid' | 'brick'; offset: number; rotationDeg: number; origin: [number, number] };
   product?: string;
+  productName?: string;
 }
 export interface OptionGroup { group: string; label: string; options: { id: string; name: string; active: boolean }[] }
 export interface SceneCamera { id: string; name: string; position: P3; target: P3; fovDeg: number; lens_mm?: number; verticalCorrection?: boolean; options?: Record<string, string>; categories?: string[]; level?: string | null; section?: { min: P3; max: P3 } | null }
@@ -73,7 +74,7 @@ function materialExtras(m: Record<string, unknown>): Partial<MaterialDef> {
   return {
     ...(typeof m.kind === 'string' ? { kind: m.kind } : {}), ...(typeof m.map === 'string' && m.map ? { map: m.map } : {}),
     ...tile, ...joint, ...pattern, ...(isNum(m.variation) ? { variation: Math.min(0.5, Math.max(0, m.variation)) } : {}),
-    ...(typeof m.product === 'string' ? { product: m.product } : {}),
+    ...(typeof m.product === 'string' ? { product: m.product } : {}), ...(typeof m.productName === 'string' ? { productName: m.productName } : {}),
   };
 }
 

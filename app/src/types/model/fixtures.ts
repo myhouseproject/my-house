@@ -50,7 +50,7 @@ const comp = (plugin: ComponentTypePlugin, parts: Json, levels: string[]): Loade
 
 /** The synthetic storey with room R02 used as a bathroom (name only). */
 export const bathLevel = (): GeometryLevel => JSON.parse(JSON.stringify(level).replaceAll('Sypialnia', 'Łazienka')) as GeometryLevel;
-export const BATH_VIEW = { id: 'V1', name: 'Łazienka od drzwi', camera: { target: [7.6, 3.6, 1.2], position: [5.25, 1.2, 1.6], fovDeg: 62, verticalCorrection: true }, section: null,
+export const BATH_VIEW = { id: 'V1', name: 'Łazienka od drzwi', camera: { target: [8.1, 1.4, 0.9], position: [5.4, 5.45, 1.6], fovDeg: 62, verticalCorrection: true }, section: null,
   categories: ['structure', 'openings', 'finishes', 'furniture'], level: null, cutaway: false } as ModelPart['views'][number];
 
 /** Bathroom case: level + two-option tile layout (FinishLayout) + products + WC/basin (PlacementSet) + a saved view. */

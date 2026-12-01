@@ -188,21 +188,34 @@ export function SectionPanel({ box, t, locale, onChange, onReset }: { box: ClipB
     </>);
 }
 
-export function ViewsPanel({ views, mode, t, onSave, onApply, onDelete }: { views: SavedView[]; mode: 'component' | 'local'; t: T; onSave(name: string): void; onApply(v: SavedView): void; onDelete(id: string): void }) {
+export function ViewsPanel({ views, t, lens, onLens, correction, onCorrection, onSave, onApply, onDelete, legacy, onImport, readOnly }: {
+  views: SavedView[]; t: T; lens: number; onLens(mm: number): void; correction: boolean; onCorrection(on: boolean): void;
+  onSave(name: string): void; onApply(v: SavedView): void; onDelete(id: string): void; legacy: number; onImport(): void; readOnly: boolean;
+}) {
   const [name, setName] = useState('');
+  const lensOf = (fov: number) => Math.round(12 / Math.tan((fov * Math.PI) / 360));
   return (
     <>
       <form className="me-row" onSubmit={e => { e.preventDefault(); if (name.trim()) { onSave(name.trim()); setName(''); } }}>
-        <input className="me-text" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={t('Nazwa widoku, np. Elewacja płd.', 'View name, e.g. South elevation')} aria-label={t('Nazwa widoku', 'View name')} />
-        <button className="btn sm primary" disabled={!name.trim()}>{t('Zapisz', 'Save')}</button>
+        <input className="me-text" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder={t('Nazwa ujęcia, np. Łazienka od drzwi', 'View name, e.g. Bathroom from the door')} aria-label={t('Nazwa widoku', 'View name')} disabled={readOnly} />
+        <button className="btn sm primary" disabled={!name.trim() || readOnly}>{t('Zapisz', 'Save')}</button>
       </form>
-      {mode === 'local' && <p className="hint">{t('Widoki są na razie zapisywane w tej przeglądarce; zapis w składniku i wyjście „Widoki” – po aktualizacji modelu.', 'Views are kept in this browser for now; storing in the component and the “Views” output come with the model update.')}</p>}
+      <div className="me-row">
+        <label className="me-check">{t('Obiektyw', 'Lens')}
+          <select value={String(lens)} onChange={e => onLens(Number(e.target.value))} aria-label={t('Ogniskowa (ekwiwalent 35 mm)', 'Focal length (35 mm equivalent)')}>
+            {[14, 18, 20, 24, 28, 35, 50].map(mm => <option key={mm} value={mm}>{mm} mm</option>)}
+          </select>
+        </label>
+        <label className="me-check"><input type="checkbox" checked={correction} onChange={e => onCorrection(e.target.checked)} /> {t('Piony pionowe (perspektywa 2-punktowa)', 'Vertical lines vertical (two-point perspective)')}</label>
+      </div>
+      <p className="hint">{t('Ujęcia zapisują się w modelu (cofanie Ctrl+Z) i są wyjściem „Scena 3D” – używają ich wizualizacje, tablice i arkusze.', 'Views are stored in the model (undo with Ctrl+Z) and published with the “3D scene” output – renders, boards and sheets use them.')}</p>
+      {legacy > 0 && <p className="hint">{t(`W tej przeglądarce są ${legacy} starsze widoki.`, `${legacy} older views are kept in this browser.`)} <button type="button" className="btn sm" onClick={onImport} disabled={readOnly}>{t('Przenieś do modelu', 'Move into the model')}</button></p>}
       <ul className="me-views">
         {views.map(v => (
           <li key={v.id}>
             <button type="button" className="link" onClick={() => onApply(v)}>{v.name}</button>
-            <span className="meta">{v.section ? t('ramka', 'box') : ''}{v.level ? ` · ${v.level}` : ''}</span>
-            <button type="button" className="icon-btn sm" aria-label={t(`Usuń widok ${v.name}`, `Delete view ${v.name}`)} onClick={() => onDelete(v.id)}>×</button>
+            <span className="meta">{lensOf(v.camera.fovDeg)} mm{v.camera.verticalCorrection ? t(' · piony', ' · verticals') : ''}{v.section ? t(' · ramka', ' · box') : ''}{v.level ? ` · ${v.level}` : ''}{v.options ? ` · ${Object.values(v.options).join('/')}` : ''}</span>
+            <button type="button" className="icon-btn sm" aria-label={t(`Usuń widok ${v.name}`, `Delete view ${v.name}`)} onClick={() => onDelete(v.id)} disabled={readOnly}>×</button>
           </li>))}
         {!views.length && <li className="meta">{t('Brak zapisanych widoków.', 'No saved views.')}</li>}
       </ul>
