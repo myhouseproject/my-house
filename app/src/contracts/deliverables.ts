@@ -1,0 +1,167 @@
+// Deliverable contracts: 2D drawings, tables, 3D scenes, variants and decisions.
+import { z } from 'zod';
+import { Localized, Mat4, ReadingStatusSchema, PayloadStatus, Polygon, Pt2, Pt3, Urn, defineContract, keyBy, statusOfCollection, statusOfPayload, weakest } from './common';
+import { RoomOpeningSchema } from './building';
+import { ReadingSchema } from './sources';
+
+// ---------- Drawing2D@1 ----------
+export const Drawing2DSchema = z.object({
+  units: z.literal('mm'),
+  layers: z.array(z.object({ id: z.string(), name: z.string(), visible: z.boolean().default(true) })),
+  items: z.array(z.object({
+    id: z.string(),
+    layer: z.string(),
+    kind: z.enum(['line', 'polyline', 'polygon', 'circle', 'arc', 'text', 'dimension', 'hatch']),
+    points: z.array(Pt2).min(1),
+    text: z.string().optional(),
+    style: z.object({ stroke: z.string().optional(), fill: z.string().optional(), width_mm: z.number().optional(), dash: z.array(z.number()).optional() }).optional(),
+    pick: Urn.optional(),
+  })),
+  status: PayloadStatus,
+});
+export type Drawing2D = z.infer<typeof Drawing2DSchema>;
+export const Drawing2D = defineContract({
+  id: 'Drawing2D', version: '1.0.0', schema: Drawing2DSchema, collection: 'items', key: keyBy('id'), statusOf: statusOfPayload,
+  description: 'Display list in mm with layers, dimensions and annotations.',
+});
+
+// ---------- Table@1 ----------
+const Cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const ColumnType = z.enum(['string', 'number', 'boolean', 'date']);
+function knownColumns(t: { columns: { id: string }[]; rows: { id: string; cells: Record<string, unknown> }[]; totals?: Record<string, unknown> }, ctx: z.RefinementCtx) {
+  const cols = new Set(t.columns.map(c => c.id));
+  if (cols.size !== t.columns.length) ctx.addIssue({ code: 'custom', message: 'duplicate column id', path: ['columns'] });
+  for (const r of t.rows) for (const k of Object.keys(r.cells))
+    if (!cols.has(k)) ctx.addIssue({ code: 'custom', message: `row ${r.id}: unknown column ${k}`, path: ['rows'] });
+  for (const k of Object.keys(t.totals ?? {}))
+    if (!cols.has(k)) ctx.addIssue({ code: 'custom', message: `totals: unknown column ${k}`, path: ['totals'] });
+}
+export const TableSchema = z.object({
+  columns: z.array(z.object({ id: z.string(), label: z.string(), type: ColumnType, unit: z.string().optional() })).min(1),
+  rows: z.array(z.object({ id: z.string(), cells: z.record(Cell) })),
+  status: PayloadStatus,
+}).superRefine(knownColumns);
+/** Table@1.0.0 – kept registered for producers that declare the exact 1.0.0 version. */
+export const TableV1_0 = defineContract({
+  id: 'Table', version: '1.0.0', schema: TableSchema, collection: 'rows', key: keyBy('id'), statusOf: statusOfPayload,
+  description: 'Typed columns + rows (schedules, cost tables).',
+});
+// 1.1.0 (additive): bilingual labels ({ pl, en } next to plain strings), display digits, a title, a totals row
+// keyed by column id and a per-row provenance status. A 1.0.0 payload is a valid 1.1.0 payload.
+/** A plain label or a PL/EN pair; read it with `labelText(label, locale)`. */
+export const Label = z.union([z.string(), Localized]);
+export type Label = z.infer<typeof Label>;
+export const labelText = (label: Label | undefined, locale: 'pl' | 'en'): string => (label === undefined ? '' : typeof label === 'string' ? label : label[locale]);
+export const TableSchemaV1_1 = z.object({
+  title: Label.optional(),
+  columns: z.array(z.object({
+    id: z.string(), label: Label, type: ColumnType, unit: z.string().optional(), digits: z.number().int().min(0).max(10).optional(),
+  })).min(1),
+  rows: z.array(z.object({ id: z.string(), cells: z.record(Cell), status: ReadingStatusSchema.optional() })),
+  totals: z.record(Cell).optional(),
+  status: PayloadStatus,
+}).superRefine(knownColumns);
+export type Table = z.infer<typeof TableSchemaV1_1>;
+export const Table = defineContract({
+  id: 'Table', version: '1.1.0', schema: TableSchemaV1_1, collection: 'rows', key: keyBy('id'), statusOf: statusOfCollection('rows'),
+  description: 'Typed columns (PL/EN labels, unit, digits) + rows (+ totals) – schedules, cost tables.',
+});
+
+// ---------- Scene3D@1 ----------
+const SceneNode = z.object({
+  id: z.string(), parent: z.string().optional(), name: z.string().optional(),
+  transform: Mat4.optional(),
+  geometry: z.object({ kind: z.enum(['box', 'extrusion', 'mesh']), buffer: z.string().optional(), params: z.record(z.number()).optional() }).optional(),
+  material: z.string().optional(),
+  pick: Urn.optional(),
+});
+const SceneMaterial = z.object({ id: z.string(), color: z.string().optional(), texture: z.string().optional(), roughness: z.number().optional() });
+export const Scene3DSchema = z.object({
+  units: z.literal('m'),                            // runtime scenes use metres (AGENTS.md rule 5)
+  nodes: z.array(SceneNode),
+  materials: z.array(SceneMaterial),
+  status: PayloadStatus,
+});
+/** Scene3D@1.0.0 – kept registered for producers that declare the exact 1.0.0 version. */
+export const Scene3DV1_0 = defineContract({
+  id: 'Scene3D', version: '1.0.0', schema: Scene3DSchema, collection: 'nodes', key: keyBy('id'), statusOf: statusOfPayload,
+  description: 'Scene node tree with geometry by reference, materials and pick ids (URNs).',
+});
+// 1.1.0 (additive): inline geometry for generated scenes, in scene units (metres) and project axes
+// (x, y = plan, z = up; viewers convert to their own up axis). A node's `transform` applies on top.
+//   box       – min/max corners (or params as in 1.0.0)
+//   extrusion – plan `outline` extruded from z0 to z1 (or params/buffer as in 1.0.0)
+//   polygon   – flat plan `outline` at height z (floor finishes, markers) – new kind
+//   mesh      – `buffer` (blob ref)
+// Plus a display `layer` per node, material opacity, scene `bounds` and the horizontal `cut` height.
+const SceneGeometryV1_1 = z.object({
+  kind: z.enum(['box', 'extrusion', 'mesh', 'polygon']),
+  buffer: z.string().optional(), params: z.record(z.number()).optional(),
+  min: Pt3.optional(), max: Pt3.optional(),
+  outline: Polygon.optional(), z0: z.number().optional(), z1: z.number().optional(), z: z.number().optional(),
+}).superRefine((g, ctx) => {
+  const need = (ok: boolean, what: string) => { if (!ok) ctx.addIssue({ code: 'custom', message: `${g.kind} geometry needs ${what}` }); };
+  if (g.kind === 'box') need(!!(g.min && g.max) || !!g.params, 'min + max (or params)');
+  if (g.kind === 'extrusion') need(!!(g.outline && g.z0 !== undefined && g.z1 !== undefined) || !!g.params || !!g.buffer, 'outline + z0 + z1 (or params/buffer)');
+  if (g.kind === 'polygon') need(!!g.outline && g.z !== undefined, 'outline + z');
+  if (g.kind === 'mesh') need(!!g.buffer, 'buffer');
+});
+export const Scene3DSchemaV1_1 = Scene3DSchema.extend({
+  nodes: z.array(SceneNode.extend({ geometry: SceneGeometryV1_1.optional(), layer: z.string().optional() })),
+  materials: z.array(SceneMaterial.extend({ opacity: z.number().min(0).max(1).optional() })),
+  bounds: z.tuple([Pt3, Pt3]).optional(),
+  cut: z.number().optional(),                       // horizontal section height (scene units), if any
+});
+export type Scene3D = z.infer<typeof Scene3DSchemaV1_1>;
+export const Scene3D = defineContract({
+  id: 'Scene3D', version: '1.1.0', schema: Scene3DSchemaV1_1, collection: 'nodes', key: keyBy('id'), statusOf: statusOfPayload,
+  description: 'Scene node tree (metres, z up) with inline or referenced geometry, materials, layers and pick ids (URNs).',
+});
+
+// ---------- VariantSet@1 ----------
+export const VariantSetSchema = z.object({
+  options: z.array(z.object({
+    id: z.string(), label: z.string(), ownerComponent: z.string(), summary: z.string(),
+    measures: z.record(z.number()),
+  })),
+  status: PayloadStatus,
+});
+export type VariantSet = z.infer<typeof VariantSetSchema>;
+export const VariantSet = defineContract({
+  id: 'VariantSet', version: '1.0.0', schema: VariantSetSchema, collection: 'options', key: keyBy('id'), statusOf: statusOfPayload,
+  description: 'Options offered by a component, with summary and measures, for the decision board.',
+});
+
+// ---------- Decision@1 ----------
+export const DecisionSchema = z.object({
+  chosen: z.string().nullable(),
+  approvals: z.array(z.object({ by: z.string(), at: z.string(), note: z.string().optional() })),
+  status: PayloadStatus,
+});
+export type Decision = z.infer<typeof DecisionSchema>;
+export const Decision = defineContract({
+  id: 'Decision', version: '1.0.0', schema: DecisionSchema, statusOf: statusOfPayload,
+  description: 'The chosen option and its approvals.',
+});
+
+// ---------- RoomSheet@1 ----------
+// One room as a sheet (system-design §1.4 room type): outline and areas, wall runs with lengths, openings and
+// the survey readings that concern it. `room` is null when no room is selected/available.
+export const RoomSheetSchema = z.object({
+  room: z.object({
+    urn: Urn, id: z.string().optional(), number: z.number().int(), name: z.string(), level: z.string(),
+    polygon: Polygon, area_m2: z.number().nonnegative(), perimeter_m: z.number().nonnegative(),
+    clearHeight_mm: z.number().nonnegative(),       // 0 when the room set gives no clear height (walls then 0 m²)
+    grossWall_m2: z.number().nonnegative(), netWall_m2: z.number(),
+  }).nullable(),
+  walls: z.array(z.object({ index: z.number().int().positive(), from: Pt2, to: Pt2, length_mm: z.number().nonnegative(), gross_m2: z.number().nonnegative() })),
+  openings: z.array(RoomOpeningSchema.extend({ id: z.string().optional(), height_mm: z.number().nonnegative().optional() })),
+  readings: z.array(ReadingSchema),
+  status: PayloadStatus,
+});
+export type RoomSheet = z.infer<typeof RoomSheetSchema>;
+export const RoomSheet = defineContract({
+  id: 'RoomSheet', version: '1.0.0', schema: RoomSheetSchema,
+  statusOf: p => weakest([p.status, ...p.readings.map(r => r.status)]),
+  description: 'One room: outline, areas (floor, gross/net walls), wall runs, openings and related survey readings.',
+});

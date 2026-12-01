@@ -1,0 +1,136 @@
+// @myhouse/sdk – the component type plugin contract (FROZEN INTERFACE for R0; change only via the tech lead).
+// A component type = one plugin in app/src/types/<name>/. Plugins never import each other; they couple
+// only through data contracts (app/src/contracts). Design: docs/design/system-design.md §6.
+import type { ComponentType as ReactComponentType } from 'react';
+import type { z } from 'zod';
+import type {
+  Author, ClaimInput, CommandEnvelope, Component, ComponentId, ComponentStatus, Json, LoadedComponent,
+  Parts, Patch, PortName, Problem, ProjectState, RefreshPolicy, Role, Status, Urn, WorkspaceId,
+} from '../core/model';
+
+export type Category = 'sources' | 'building' | 'interiors' | 'services' | 'site' | 'money' | 'deliverables' | 'assistant' | 'library';
+export type Maturity = 'ready' | 'basic' | 'preview' | 'planned';
+
+export interface Localized { en: string; pl: string }
+
+export interface InputPortDecl {
+  name: PortName;
+  contract: string;                              // 'Measurements@^1'
+  cardinality: '1' | '0..1' | '1..n' | '0..n';
+  filter?: 'none' | 'elements' | 'query';
+  defaultPolicy: RefreshPolicy;
+  required: boolean;
+  label: Localized;
+}
+
+export interface OutputPortDecl {
+  name: PortName;
+  contract: string;                              // exact version produced: 'Measurements@1.0.0'
+  cost: 'cheap' | 'heavy' | 'job';
+  label: Localized;
+}
+
+export interface SuggestedSource { port: PortName; fromType: string; fromPort: PortName }
+
+export interface ComponentTypeManifest {
+  id: string;                                    // 'myhouse.survey'
+  version: string;                               // semver of the type
+  name: Localized;                               // { en: 'Survey', pl: 'Inwentaryzacja' }
+  description: Localized;
+  category: Category;
+  icon: string;                                  // 24×24 SVG path data, stroke 1.5
+  ports: { inputs: InputPortDecl[]; outputs: OutputPortDecl[] };
+  suggestedSources?: SuggestedSource[];
+  capabilities: Array<'editor2d' | 'editor3d' | 'compute' | 'import' | 'export' | 'ai'>;
+  maturity: Maturity;
+}
+
+export interface PartDecl {
+  schema: z.ZodTypeAny;
+  version: number;                               // current schema version; written as `${part}/${version}`
+  migrate?: Record<number, (old: Json) => Json>; // from version n → n+1
+}
+
+export interface CreateContext { workspace: WorkspaceId; id: ComponentId; at: string; author: Author }
+
+/** Resolved inputs for compute: per input port, the payloads of all connected sources (after filter). */
+export type ResolvedInputs = Record<PortName, { connectorId: string; payload: unknown; status?: Status }[]>;
+
+export interface ComputeContext {
+  typeVersion: string;
+  componentId: ComponentId;
+  workspace: WorkspaceId;
+  settings: Record<string, Json>;
+  log(msg: string): void;
+  signal?: AbortSignal;
+}
+
+export interface OutputDef {
+  dependsOn: { parts?: string[]; settings?: boolean; inputs?: PortName[] };
+  /** Pure and deterministic: no Date, Math.random, network. */
+  compute(ctx: ComputeContext, parts: Parts, inputs: ResolvedInputs): unknown;
+}
+
+export interface ApplyContext { component: Component; at: string; author: Author; claim?: ClaimInput }
+
+export interface CommandDef<P = Json> {
+  type: string;                                  // namespaced by type: 'survey.addReading'
+  schema: z.ZodType<P>;
+  /** Pure: new parts (and optionally new settings) for the target component. The bus derives patches/inverse. */
+  apply(ctx: ApplyContext, parts: Readonly<Parts>, payload: P): { parts: Parts; settings?: Record<string, Json> };
+  touches?(payload: P, parts: Readonly<Parts>): Urn[];
+  rights: { minRole: Role; aiAllowed: boolean; forbidsStatuses?: Status[] };
+  describe(payload: P, locale: 'pl' | 'en'): string;
+}
+
+export interface CheckDef { id: string; run(ctx: ComputeContext, parts: Parts, outputs: Record<PortName, unknown>): Problem[] }
+export interface MeasureDef { id: string; label: Localized; unit: string; port: PortName; evaluate(payload: unknown): number }
+
+/** What every editor receives from the shell. Editors write ONLY through `dispatch`. */
+export interface EditorProps {
+  component: LoadedComponent;
+  status: ComponentStatus | undefined;
+  inputs: ResolvedInputs;                        // current input payloads (for display)
+  outputs: Record<PortName, unknown>;            // last computed own outputs
+  locale: 'pl' | 'en';
+  dispatch(type: string, payload: Json, opts?: { label?: string; claim?: ClaimInput }): void;
+  selection: Urn[];
+  select(urns: Urn[]): void;
+  /** Read-only access to the project, e.g. to list files of a connected Documents component. */
+  project: ProjectState;
+  blobUrl(path: string): string;                 // URL for a repo/blob path (local draft blob or remote)
+}
+
+export interface CardProps { component: Component; status: ComponentStatus | undefined; locale: 'pl' | 'en' }
+
+export interface FixtureSet {
+  /** Example components of this type with parts, plus input payloads, and expected outputs by port. */
+  cases: { name: string; component: LoadedComponent; inputs: ResolvedInputs; expected?: Record<PortName, unknown> }[];
+}
+
+export interface ComponentTypePlugin {
+  manifest: ComponentTypeManifest;
+  definition: {
+    parts: Record<string, PartDecl>;            // part path → declaration
+    create(ctx: CreateContext, settings: Record<string, Json>): Parts;
+    validate?(parts: Parts): Problem[];
+  };
+  outputs: Record<PortName, OutputDef>;
+  commands: CommandDef<any>[];                   // eslint-disable-line @typescript-eslint/no-explicit-any
+  checks?: CheckDef[];
+  measures?: MeasureDef[];
+  ui: {
+    editor: () => Promise<{ default: ReactComponentType<EditorProps> }>;
+    card?: ReactComponentType<CardProps>;
+  };
+  fixtures?: () => Promise<FixtureSet>;
+}
+
+/** Registry: the only way the shell and engine reach plugins. */
+export interface TypeRegistry {
+  register(plugin: ComponentTypePlugin): void;
+  get(typeId: string): ComponentTypePlugin | undefined;
+  list(): ComponentTypePlugin[];
+}
+
+export type { Patch, CommandEnvelope };
