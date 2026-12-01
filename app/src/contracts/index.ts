@@ -11,6 +11,7 @@ import { Decision, Drawing2D, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0,
 import { GeometryLevelV1_2, R1_STAGED_CHANGELOG, Scene3DV1_2, SemanticModelV1_1 } from './r1';
 import { FinishLayout } from './r2';
 import { PhotoSet, R2B_NEW_CHANGELOG } from './r2b';
+import { MapBackground, SITE_CHANGELOG, SiteFeatures, SitePlacement, Terrain } from './site';
 
 export * from './types';
 export * from './common';
@@ -23,6 +24,9 @@ export * from './deliverables';
 export * from './provenance';
 export * from './r1';
 export * from './r2b';
+export * from './site';
+export * from './geo';
+export * from './external';
 
 export interface ContractRegistry {
   /** Latest registered version of a contract id, or the exact version when given. */
@@ -70,6 +74,7 @@ export const CATALOGUE_V1: DataContract[] = [
   FileSet, PdfPageSet, Measurements, ScaledUnderlay, LevelDefs, GeometryLevelV1_2, GeometryBuilding, RoomSet, SurfaceSet,
   SemanticModelV1_1, ProductRef, TypeLibrary, PatternLibrary, PlacementSet, ServicePointSet, Quantities, Budget,
   Drawing2D, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayout, PhotoSet,
+  SitePlacement, Terrain, MapBackground, SiteFeatures,
 ] as DataContract[];
 
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
@@ -105,6 +110,7 @@ export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
   ],
   RoomSheet: [{ version: '1.0.0', note: 'New (R0 integration): the room type\'s output (§1.4), was referenced but not registered.' }],
   ...R2B_NEW_CHANGELOG,
+  ...SITE_CHANGELOG,
 };
 // R1 (contracts owner: kernel-building): the staged versions of contracts/r1.ts are live.
 for (const [id, entry] of Object.entries(R1_STAGED_CHANGELOG)) {
