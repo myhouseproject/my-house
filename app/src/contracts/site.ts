@@ -67,7 +67,9 @@ export const ZoningNoteSchema = z.object({
 });
 
 export const SitePlacementSchema = z.object({
-  geo: GeoReferenceSchema,
+  /** Absent while the site is not geo-referenced yet (house drawn on a raw canvas): consumers then get only
+   *  what is defined in PCS (footprint, drawn setbacks). */
+  geo: GeoReferenceSchema.optional(),
   parcels: z.array(ParcelSchema),
   setbacks: z.array(SetbackSchema).default([]),
   zoning: z.array(ZoningNoteSchema).default([]),
