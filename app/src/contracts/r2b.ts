@@ -347,7 +347,7 @@ export const SceneNodeV1_3 = SceneNodeV1_2.extend({
 });
 const baseMat = (Scene3DSchemaV1_2.shape.materials as z.ZodArray<z.AnyZodObject>).element;
 export const SceneMaterialV1_3 = baseMat.extend({
-  kind: z.enum(['tile', 'board', 'panel', 'paint', 'plaster', 'joint', 'product']).optional(),
+  kind: z.enum(['tile', 'board', 'panel', 'paint', 'plaster', 'joint', 'product', 'wallpaper', 'slats', 'carpet', 'stone', 'microcement', 'ceiling', 'led', 'trim', 'skirting', 'cornice']).optional(),
   map: z.string().optional(), tile: z.tuple([z.number().positive(), z.number().positive()]).optional(),
   joint: z.object({ width: z.number().nonnegative(), color: z.string().optional() }).optional(),
   variation: z.number().min(0).max(0.5).optional(),
