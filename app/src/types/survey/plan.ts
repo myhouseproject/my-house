@@ -21,6 +21,7 @@ export interface RoomSide {
   a: Pt; b: Pt; length: number;
   axis: 'x' | 'y';                               // direction of the side
   wall?: { id: string; side: -1 | 1 };          // wall face the side lies on (side: −1 smaller coordinate, +1 larger)
+  walls: { id: string; side: -1 | 1 }[];        // every wall with a face on this side (a side may run over several walls and gaps)
   openings: SideOpening[];                       // along the side, measured from corner a
 }
 export interface RoomGeom {
@@ -54,13 +55,16 @@ export function roomsOf(level: PlanLevelLike, tol = 2): RoomGeom[] {
       const c = horizontal ? a[1] : a[0];
       let wall: RoomSide['wall'];
       let best = 0;
+      const walls: RoomSide['walls'] = [];
       for (const w of level.walls) {
         const q = rectOf(w); if (!q) continue;
         const [qlo, qhi, f0, f1] = horizontal ? [q[0], q[2], q[1], q[3]] : [q[1], q[3], q[0], q[2]];
         const overlap = Math.min(hi, qhi) - Math.max(lo, qlo);
-        if (overlap <= Math.max(1, best)) continue;
-        if (Math.abs(f1 - c) <= tol) { wall = { id: idOf(w), side: 1 }; best = overlap; }
-        else if (Math.abs(f0 - c) <= tol) { wall = { id: idOf(w), side: -1 }; best = overlap; }
+        if (overlap <= 1) continue;
+        const side: -1 | 1 | 0 = Math.abs(f1 - c) <= tol ? 1 : Math.abs(f0 - c) <= tol ? -1 : 0;
+        if (!side) continue;
+        walls.push({ id: idOf(w), side });
+        if (overlap > best) { wall = { id: idOf(w), side }; best = overlap; }
       }
       const dir = horizontal ? Math.sign(b[0] - a[0]) || 1 : Math.sign(b[1] - a[1]) || 1;
       const start = horizontal ? a[0] : a[1];
@@ -74,7 +78,7 @@ export function roomsOf(level: PlanLevelLike, tol = 2): RoomGeom[] {
         openings.push({ id: idOf(o), type: o.type ?? 'door', from: r1(Math.min(d0, d1)), to: r1(Math.max(d0, d1)), width: r1(o.width_mm ?? qhi - qlo) });
       }
       openings.sort((p, q) => p.from - q.from);
-      return { name: `S${i + 1}`, element: `${id}.S${i + 1}`, a, b, length: r1(Math.hypot(b[0] - a[0], b[1] - a[1])), axis, ...(wall ? { wall } : {}), openings };
+      return { name: `S${i + 1}`, element: `${id}.S${i + 1}`, a, b, length: r1(Math.hypot(b[0] - a[0], b[1] - a[1])), axis, ...(wall ? { wall } : {}), walls, openings };
     });
     return { id, ...(r.number !== undefined ? { number: r.number } : {}), name: r.name ?? id, element: id, polygon: poly, corners, sides,
       ...(r.clearHeight_mm !== undefined ? { clearHeight_mm: r.clearHeight_mm } : {}), ...(r.area_m2 !== undefined ? { area_m2: r.area_m2 } : {}), ...(r.status ? { status: r.status } : {}) };

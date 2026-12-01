@@ -69,7 +69,7 @@ export function MappingDialog({ runtime, target, connectorId, locale, onClose, r
     setError(null);
     try {
       const id = runtime.transact(applyLabel(prep, locale), build.all);
-      try { runtime.refresh(target, connectorId); } catch { /* review policy: refresh is optional */ }
+      if (!build.refreshed) { try { runtime.refresh(target, connectorId); } catch { /* review policy: refresh is optional */ } }
       onApplied?.(id);
       onClose();
     } catch (e) { setError((e as Error).message); }

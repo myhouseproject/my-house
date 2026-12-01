@@ -270,15 +270,19 @@ export function buildCommands(rows: MappingRow[], accepted: Set<string>, idx: Pl
 /** Faces used by 'finish' side dimensions that have no finish layer in the plan (wall type or per-wall override).
  *  On such a face the kernel's finish face IS the core face, so a "na gotowo" reading would be applied to the core –
  *  the dialog warns and offers an assumed plaster layer (floor plan v2 parts: walls.yaml { types, walls[].layers }). */
-export function finishGaps(parts: Record<string, unknown>, commands: Envelope[]): { wall: string; side: -1 | 1 }[] {
+export function finishGaps(parts: Record<string, unknown>, commands: Envelope[], extraFaces: { wall: string; side: -1 | 1 }[] = []): { wall: string; side: -1 | 1 }[] {
   const w = parts['walls.yaml'] as { types?: { id: string; layers: { fn: string }[] }[]; walls?: { id: string; type?: string; layers?: Record<string, { value: number }> }[] } | undefined;
   if (!w?.walls) return [];
   const out = new Map<string, { wall: string; side: -1 | 1 }>();
+  const faces: { wall: string; side: -1 | 1; face: string }[] = extraFaces.map(f => ({ ...f, face: 'finish' }));
   for (const c of commands) {
     if (c.type !== 'floorplan.addDimension' && c.type !== 'floorplan.setDimension') continue;
     const p = c.payload as unknown as { a?: { wall: string; side: -1 | 1; face: string }; b?: { wall: string; side: -1 | 1; face: string } };
-    for (const f of [p.a, p.b]) {
-      if (!f || f.face !== 'finish') continue;
+    for (const f of [p.a, p.b]) if (f) faces.push(f);
+  }
+  {
+    for (const f of faces) {
+      if (f.face !== 'finish') continue;
       const wall = w.walls.find(x => x.id === f.wall); if (!wall) continue;
       if ((wall.layers?.[`finish:${f.side}`]?.value ?? 0) > 0) continue;
       const t = w.types?.find(x => x.id === wall.type), ci = t ? t.layers.findIndex(l => l.fn === 'core') : -1;
@@ -288,6 +292,13 @@ export function finishGaps(parts: Record<string, unknown>, commands: Envelope[])
     }
   }
   return [...out.values()].sort((a, b) => a.wall.localeCompare(b.wall) || a.side - b.side);
+}
+
+/** All wall faces around the rooms that receive finished readings (plaster is assumed for the whole room, as on site). */
+export function finishedRoomFaces(rows: MappingRow[], accepted: Set<string>, idx: PlanIndex): { wall: string; side: -1 | 1 }[] {
+  const rooms = new Set<string>();
+  for (const r of rows) if (accepted.has(r.key) && (r.reading.datum ?? 'finished') === 'finished') for (const t of r.targets) if ((t.kind === 'side' || t.kind === 'offset') && t.room) rooms.add(t.room);
+  return idx.rooms.filter(r => rooms.has(r.id)).flatMap(r => r.sides.flatMap(s => s.walls.map(w => ({ wall: w.id, side: w.side }))));
 }
 
 /** Assumed plaster on the gaps (one setLayer per face), so finished readings land on finish faces. */

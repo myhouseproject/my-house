@@ -66,7 +66,9 @@ export interface KOpening {
   id: string; host: string;
   kind: 'window' | 'door' | 'passage' | 'niche';
   /** Position of the opening start: along the host from its start, or from a named room corner ("750 mm from N1"). */
-  from: { along: PValue } | { corner: string; offset: PValue };   // corner: '<room>.N1'
+  from: { along: PValue } | { corner: string; offset: PValue; seedAlong?: number };   // corner: '<room>.N1'
+  // seedAlong (additive, R1 D): last known `along` of a corner-positioned opening. Only used to close the wall gap the
+  // opening stands in (a door between two walls) while rooms – and so the corner itself – are being derived.
   width: PValue; sill: PValue; head: PValue;
   depth?: PValue;                              // niche depth
   swing?: 'L' | 'R' | 'none'; side?: -1 | 1;

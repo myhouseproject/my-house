@@ -3,7 +3,7 @@
 import type { ComponentId, Connector, LoadedComponent, RefreshPolicy } from '../../core/model';
 import type { RuntimeSnapshot } from '../../core/runtime';
 import type { TypeRegistry } from '../../sdk/types';
-import { autoMatch, buildCommands, contextRoomOf, dimensionIds, finishGaps, indexPlan, mappingOf, plasterCommands, type BuildResult, type Envelope, type MappingRow, type PlanIndex, type ReadingLike, type Rule } from './match';
+import { autoMatch, buildCommands, contextRoomOf, dimensionIds, finishGaps, finishedRoomFaces, indexPlan, mappingOf, plasterCommands, type BuildResult, type Envelope, type MappingRow, type PlanIndex, type ReadingLike, type Rule } from './match';
 import { isPlanLevel, type PlanLevelLike } from './plan';
 
 export interface MappingState {
@@ -18,7 +18,7 @@ export interface Prepared {
   plan?: LoadedComponent; source?: LoadedComponent; connector?: Connector; sourceId?: string;
   readings?: ReadingLike[]; level?: PlanLevelLike; idx?: PlanIndex;
   rows: MappingRow[]; accepted: Set<string>;
-  build: (BuildResult & { all: Envelope[]; conflicts: string[]; gaps: { wall: string; side: -1 | 1 }[] }) | null;
+  build: (BuildResult & { all: Envelope[]; conflicts: string[]; gaps: { wall: string; side: -1 | 1 }[]; refreshed?: boolean }) | null;
   problem?: 'no-connector' | 'no-measurements' | 'no-geometry';
 }
 
@@ -67,10 +67,13 @@ export function prepareMapping(snap: RuntimeSnapshot, target: ComponentId, conne
     ...(st.policy !== connector.policy && st.policy !== 'pinned' ? { policy: st.policy } : {}),
   };
   const update: Envelope = { type: 'core.updateConnector', target: `${ws}/${target}`, payload: { connectorId, patch } as never };
-  const gaps = finishGaps(plan.parts, res.commands);
+  const gaps = finishGaps(plan.parts, res.commands, finishedRoomFaces(rows, accepted, idx));
   const plaster = st.plaster_mm && st.plaster_mm > 0 ? plasterCommands(gaps, st.plaster_mm, ws, target) : [];
   const commands = [...plaster, ...res.commands];
-  return { ...base, readings: m.readings, level, idx, rows, accepted, build: { ...res, commands, all: [update, ...commands], conflicts, gaps } };
+  // accept the reviewed source output in the same changeset (review policy → fresh), so Apply is ONE undo step
+  const srcHash = snap.statuses[sourceId]?.ports.find(x => x.port === connector.source.port)?.hash;
+  const refresh: Envelope[] = srcHash ? [{ type: 'core.refresh', target: `${ws}/${target}`, payload: { accepted: { [connectorId]: srcHash } } as never }] : [];
+  return { ...base, readings: m.readings, level, idx, rows, accepted, build: { ...res, commands, all: [update, ...commands, ...refresh], conflicts, gaps, refreshed: refresh.length > 0 } };
 }
 
 export function applyLabel(p: Prepared, locale: 'pl' | 'en'): string {

@@ -58,7 +58,8 @@ describe('R01 replay on the real runtime', () => {
     await rt.idle();
     const snap = rt.getSnapshot();
     expect(snap.undo.length).toBe(before + 1);
-    expect(snap.undo.at(-1)!.commands.map(c => c.type)).toEqual(['core.updateConnector', ...p.build!.commands.map(c => c.type)]);
+    expect(snap.undo.at(-1)!.commands.map(c => c.type)).toEqual(['core.updateConnector', ...p.build!.commands.map(c => c.type), 'core.refresh']);
+    expect(snap.statuses['plan-l0'].freshness).not.toBe('stale');            // the review is accepted in the same change
     const k = snap.current!.components['plan-l0'].component.connectors.find(x => x.id === connectorId)!;
     expect(k.mapping).toMatchObject({ m5: 'thickness:P2' });
     const level = snap.outputs['plan-l0'].level;
