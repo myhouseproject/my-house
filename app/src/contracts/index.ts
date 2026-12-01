@@ -17,6 +17,8 @@ export * from './library';
 export * from './interiors';
 export * from './money';
 export * from './deliverables';
+export * from './provenance';
+export * from './r1';
 
 export interface ContractRegistry {
   /** Latest registered version of a contract id, or the exact version when given. */

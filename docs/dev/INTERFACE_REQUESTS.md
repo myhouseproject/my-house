@@ -253,3 +253,58 @@ in-place edit is shown disabled with the explanation (owner banner). `openCompon
 If the floor plan's `Geometry.Level` output publishes its `slabs`, `roofs` and `stairs` (ids + params), the tools
 pre-fill and edit existing ones (read defensively already – `scene/levels.ts` `extra`; the roof tool opens the first published roof of the top level).
 Today they create new ids (`RF1`, `SL1`, `ST1`, next free).
+
+# R1 – B kernel-building
+
+Frozen files were not edited. Workarounds are local to `kernel/building|semantic|measure`, `types/model`, `types/schedule`, `contracts/`.
+
+## IR-B1 – flip the staged contract versions (tech lead; contracts/index.ts + sdk/ports.ts)
+`contracts/r1.ts` defines **SemanticModel@1.1.0**, **Scene3D@1.2.0**, **Geometry.Level@1.2.0** (all additive, tested as supersets in
+`contracts/r1.test.ts`). They are *not* registered yet because `sdk/ports.ts` `C` (agent F) pins the produced versions and
+`sdk/conformance.test.ts` checks the pin. To go live, in one commit:
+1. `contracts/index.ts`: add `SemanticModelV1_1, Scene3DV1_2, GeometryLevelV1_2` to `CATALOGUE_V1` (replacing the 1.0/1.1 entries),
+   move `SemanticModel` (1.0.0), `Scene3D` (1.1.0), `GeometryLevel` (1.1.0) to `SUPERSEDED_V1`, append `R1_STAGED_CHANGELOG` entries to `CHANGELOG`.
+2. `sdk/ports.ts` `C`: `SemanticModel: '1.1.0'`, `Scene3D: '1.2.0'`, `'Geometry.Level': '1.2.0'`.
+3. `types/model/compute.ts`: drop the `unit !== '%'` / grain filter in `SEMANTIC_MEASURES` (publish `standardMeasures()` as-is).
+Until then the model publishes payloads valid under both versions (the extra node/relationship fields pass the non-strict 1.x schemas).
+
+## IR-B2 – `migrate/integration.test.ts` line 34 (agent F / tech lead) – the ONE red test on this branch
+The Building model now publishes `levelDefs` (LevelDefs@1) and `building` (Geometry.Building@1) as E16-F01-S01 requires. Update:
+`expect(Object.keys(after.outputs['model-house'] ?? {}).sort()).toEqual(['building', 'levelDefs', 'rooms', 'scene', 'semantic', 'surfaces']);`
+(the same test proves the new outputs validate through the real engine: no contract errors.)
+
+## IR-B3 – `kernel/api.ts` additive (tech lead)
+- `SemanticTables`: add the R1 columns/tables declared in `kernel/semantic/schema.ts` (`SemanticTablesEx`): Levels `ceiling_mm, wallTop_mm, slab_mm`;
+  Rooms `area_h220_m2, area_h140_220_m2, area_h0_140_m2` (PN-ISO 9836 attic zones); Walls `group, volume_m3`; Surfaces `level, wall, side`;
+  Openings `level, head_mm, label`; Slabs `id, thickness_mm, holes`; Roofs `id, level, kind, area_m2, ridge_mm`; new tables `WallLayers`, `Stairs`.
+  `kernel.semantic()` already returns them (structurally a superset of the frozen type).
+- `Kernel.assemble(levels, authored?: AuthoredBuilding)`: optional second argument (slabs/roofs/stairs owned by the Building model,
+  `autoSlabs`). Implemented as `assembleBuilding` in `kernel/building/assemble.ts`; the frozen one-argument form only sorts + checks.
+- `SolvedRoof` / `SolvedStair`: the kernel returns `SolvedRoofEx` / `SolvedStairEx` (plane equations + plan outlines, gables, wall plate,
+  eave; stair `from/to/kind/width/flights/treads/landings`). Please add them as optional fields so A's solver and E's editor can rely on them.
+- `KRoof`: per-edge pitch (`pitchByEdge?: number[]`) is not supported yet (one pitch per roof).
+
+## IR-B4 – wiring (tech lead: `kernel/index.ts` is agent A's)
+`assemble` ← `kernel/building/index.ts`; `semantic` ← `kernel/semantic/index.ts`; `standardMeasures, checkMeasure, evaluateMeasure` ← `kernel/measure/index.ts`.
+
+## IR-B5 – floor plan (agent A): publish `Geometry.Level@1.2 solution`
+When `level` output carries `solution: PlanSolution`, the model uses it as-is (layers, wall faces, reveals). Without it, the model rebuilds
+the storey from the 1.1 rects (`types/model/adapter.ts`, one core layer per wall). Optional: A's `solvePlan` may call
+`solveSlab/solveRoof/solveStair` (`kernel/building/{slab,roof,stair}.ts`) for elements authored in `PlanModel`.
+
+## IR-B6 – engine (agent F): provenance and narrowing
+- E04-F01-S04: fill `ResolvedInputs[port][i].status` with `payloadStatus(contract, payload)` (`contracts/provenance.ts`), and when storing an
+  output use `stampStatus(payload, [], inputsStatus(inputs))` semantics – i.e. the payload `status` = weakest(own records, all inputs).
+  Wires / I/O panel / table cells read `payloadStatus` (Table rows carry `status`; the schedule sets it per row).
+- E04-F02-S05: replace the R0 `project()` filter code in `engine/engine.ts` with `narrow(payload, contract, filter)` from
+  `kernel/measure/narrow.ts` (element filters validated against the source with `filter-unknown-urn` warnings; query filters parsed and
+  type-checked against the contract's collection schema; status summary recomputed). Show `checkQuery(expr, contract)` errors (pl/en + position)
+  in the connector inspector; the chip text is the query string.
+
+## IR-B7 – 3D editor (agent E)
+Scene3D nodes now carry `element` (= `pick`), `owner` (component id → `dispatchTo` target), `level`, `kind`
+(`wall|opening|glass|frozen|floor|slab|roof|gable|stair|landing`), `materials` (layer material ids), `status`. Node ids are stable
+functions of element URNs (`<urn>`, `<urn>:s<k>` wall segments between openings, `<openingUrn>:below|above|glass`, `<roofUrn>:p<k>|g<k>`,
+`<stairUrn>:t<k>|l<k>`). Please support: `transform` (column-major 4×4, metres) on `polygon` nodes – roof planes and gable ends are drawn in a
+local frame (z = 0) placed by it; `holes` on `extrusion` (slab stair voids); new layer `'roof'`. Model commands for the editor:
+`model.putLevel / putSlab / putRoof / putStair / removeElement / setAutoSlabs` (see `types/model/commands.ts`).
