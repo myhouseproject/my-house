@@ -6,7 +6,7 @@ import { L } from './i18n';
 
 export type ResistDecision = 'correction' | 'change' | 'unlock' | 'cancel';
 
-export function DecisionBar({ reason, locale = 'pl', onDecide }: { reason: string; locale?: 'pl' | 'en'; onDecide(choice: ResistDecision): void }) {
+export function DecisionBar({ reason, locale = 'en', onDecide }: { reason: string; locale?: 'pl' | 'en'; onDecide(choice: ResistDecision): void }) {
   const t = L(locale);
   return (
     <div className="decision" role="alertdialog" aria-label={t('Wartość chroniona', 'Protected value')}>
@@ -18,7 +18,7 @@ export function DecisionBar({ reason, locale = 'pl', onDecide }: { reason: strin
     </div>);
 }
 
-export function ValueBox({ target, disabled, locale = 'pl', resetKey, onValue, pending, onDecide, allowRelative = true }: {
+export function ValueBox({ target, disabled, locale = 'en', resetKey, onValue, pending, onDecide, allowRelative = true }: {
   target: string; disabled?: boolean; locale?: 'pl' | 'en'; resetKey?: unknown; allowRelative?: boolean;
   onValue(parsed: ParsedLength): void;
   pending?: { reason: string } | null; onDecide?(choice: ResistDecision): void;

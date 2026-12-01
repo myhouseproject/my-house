@@ -228,7 +228,7 @@ function Summary({ sol, locale, emit, readOnly, heights, north }: InspectorProps
         <p className="hint">{t('Kierunek północy na rysunku, w stopniach zgodnie z ruchem wskazówek zegara od góry. Jedna północ projektu: strzałka na rzucie, osadzenie budynku na działce i nazwy elewacji.', 'Direction of north on the drawing, degrees clockwise from up. One project north: the plan arrow, the placement on the plot and the elevation names.')}</p>
       </div>}
       <InspectorRows rows={[
-        [t('Ściany', 'Walls'), String(sol.walls.length)], [t('Otwory', 'Openings'), String(sol.openings.length)], [t('Pomieszczenia', 'Rooms'), String(sol.rooms.length)],
+        [t('Ściany', 'Walls'), <span data-testid="fp-count-walls">{sol.walls.length}</span>], [t('Otwory', 'Openings'), String(sol.openings.length)], [t('Pomieszczenia', 'Rooms'), <span data-testid="fp-count-rooms">{sol.rooms.length}</span>],
         [t('Pole pomieszczeń', 'Room area'), <span className="num">{fmtNum(area, locale, 2)} m² <ProvenanceGlyph status="derived" locale={locale} variant="glyph" /></span>],
       ]} />
       {sol.problems.length > 0 && <ul className="problems">{sol.problems.map((x, i) => {
@@ -236,7 +236,7 @@ function Summary({ sol, locale, emit, readOnly, heights, north }: InspectorProps
         const at = x.code === 'face-no-seed' ? x.params?.map(String).find(q => q.startsWith('at/'))?.slice(3).split(',').map(Number) : undefined;
         const fix = at && at.length === 2 && at.every(Number.isFinite) && !readOnly ? () => emit({ type: 'floorplan.addRoom', payload: {
           number: Math.max(0, ...sol.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1, name: t('Pomieszczenie', 'Room'), seed: [at[0], at[1]] } }) : undefined;
-        return <li key={i} className={x.severity}>{x.message[locale]}{fix && <> <button type="button" className="btn sm" onClick={fix}>{t('Wstaw pomieszczenie', 'Place a room')}</button></>}</li>;
+        return <li key={i} className={x.severity}>{x.message[locale]}{fix && <> <button type="button" className="btn sm" data-testid="fp-place-room" onClick={fix}>{t('Wstaw pomieszczenie', 'Place a room')}</button></>}</li>;
       })}</ul>}
       <p className="hint">{t('Kliknij element, aby go zaznaczyć. Ściany przeciągnij albo wpisz wymiar (np. +52,6). Strzałki: 10 mm, Shift: 1 mm. „?” – skróty.', 'Click an element to select it. Drag walls or type a dimension (e.g. +52.6). Arrows: 10 mm, Shift: 1 mm. "?" – shortcuts.')}</p>
     </div>);

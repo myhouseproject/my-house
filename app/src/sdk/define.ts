@@ -35,7 +35,7 @@ export interface CommandSpec<P> {
 
 /** Builds a CommandDef with sensible defaults (editor role, AI allowed) and attaches examples for the kit. */
 export function defineCommand<P>(spec: CommandSpec<P>): CommandWithExamples<P> {
-  const describe = typeof spec.describe === 'function' ? spec.describe : (() => { const d = spec.describe as Localized; return (_p: P, l: 'pl' | 'en') => d[l]; })();
+  const describe = typeof spec.describe === 'function' ? spec.describe : (() => { const d = spec.describe as Localized; return (_p: P, l: 'pl' | 'en') => d[l] || d.en; })();
   const update = spec.update;
   const apply = spec.apply ?? (update ? (ctx: ApplyContext, parts: Readonly<Parts>, payload: P) => ({ parts: update(ctx, parts, payload) }) : undefined);
   if (!apply) throw new Error(`Command ${spec.type}: provide update() or apply()`);

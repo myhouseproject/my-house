@@ -298,7 +298,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       if (!room) return {} as Record<string, RibbonGroup[]>;
       return { insert2: [{ id: 'templates', label: locale === 'pl' ? 'Szablony' : 'Templates', commands: entries.map(e => ({
         id: 'tpl-' + e.template.id, label: `${e.template.title[locale]} ${locale === 'pl' ? 'dla' : 'for'} ${room.id}`, icon: I.create, size: 'small' as const,
-        onClick: () => guard(() => { const focus = runTemplate(runtime, registry, e, roomTemplateOptions(state, registry, room, locale)); toast({ text: e.template.title[locale], action: { label: t('c.undo'), onClick: () => runtime.undo() } }); navigate(R.component(ws, focus)); }),
+        onClick: () => guard(() => { const focus = runTemplate(runtime, registry, e, roomTemplateOptions(state, registry, room, locale)); toast({ text: e.template.title[locale] || e.template.title.en, action: { label: t('c.undo'), onClick: () => runtime.undo() } }); navigate(R.component(ws, focus)); }),
       })) }] as RibbonGroup[] } as Record<string, RibbonGroup[]>;
     })(),
     analyze: [

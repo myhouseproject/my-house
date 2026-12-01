@@ -36,7 +36,7 @@ export interface ParamRowProps {
   allowRelative?: boolean;
 }
 
-export function ParamRow({ label, p, locale = 'pl', onSet, mixed, source, driven, allowRelative = false }: ParamRowProps) {
+export function ParamRow({ label, p, locale = 'en', onSet, mixed, source, driven, allowRelative = false }: ParamRowProps) {
   const t = L(locale);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');

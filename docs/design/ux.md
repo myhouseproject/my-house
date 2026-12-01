@@ -136,6 +136,9 @@ Wire colour is always paired with a **port glyph** (shape) and a label on hover,
 
 ### 2.5 Global navigation (left rail, Fabric-style)
 
+> **Superseded by [`ux-v2.md`](./ux-v2.md) §3 (shell: top bar, rail, pages)** (owner, 2026-12-01). Kept for history; do not implement from this section.
+
+
 ```
 Home            Strona główna
 Create          Utwórz
@@ -197,6 +200,9 @@ Obszar roboczy / Workspace · Komponent / Component · Połączenie / Connector 
 ---
 
 ## 3. Shell anatomy
+
+> **Superseded by [`ux-v2.md`](./ux-v2.md) §3 (shell) and §11 (phone)** (owner, 2026-12-01). Kept for history; do not implement from this section.
+
 
 ### 3.1 Desktop (≥ 1280 px)
 
@@ -342,6 +348,9 @@ Tabs: **Recent · Favourites · Shared with me · Catalog**. Catalog is a filter
 
 ### 4.4 Workspace — list view
 
+> **Superseded by [`ux-v2.md`](./ux-v2.md) §3.3 (Project page)** (owner, 2026-12-01). Kept for history; do not implement from this section.
+
+
 ```
 ┌────┬──────────────────────────────────────────────────────────────────────────────────────┐
 │rail│ ▥ Dom Przykładowy  ⑂ main ▾       [+ New component ▾] [⇪ Upload] [⋯]   👤👤 Share        │
@@ -373,6 +382,9 @@ Tabs: **Recent · Favourites · Shared with me · Catalog**. Catalog is a filter
 - **Footer**: counts and bulk "Update all…" which opens the impact preview for all pinned dependents.
 
 ### 4.5 Workspace — connections canvas view
+
+> **Superseded by [`ux-v2.md`](./ux-v2.md) §3.3 (Project – Dependencies)** (owner, 2026-12-01). Kept for history; do not implement from this section.
+
 
 This is the signature screen: Fabric lineage + task flow + pipeline canvas + Grasshopper, in one.
 
@@ -420,6 +432,9 @@ This is the signature screen: Fabric lineage + task flow + pipeline canvas + Gra
 
 ### 4.6 New component flow
 
+> **Superseded by [`ux-v2.md`](./ux-v2.md) §3.3 (New part)** (owner, 2026-12-01). Kept for history; do not implement from this section.
+
+
 A modal sheet (desktop 720 px wide, phone full-screen) with three steps, all skippable except the type.
 
 ```
@@ -449,6 +464,9 @@ A modal sheet (desktop 720 px wide, phone full-screen) with three steps, all ski
 - **Create and open** is the primary button; on phone it's the only one.
 
 ### 4.7 Connector editing
+
+> **Superseded by [`ux-v2.md`](./ux-v2.md) §3.3 (Dependencies)** (owner, 2026-12-01). Kept for history; do not implement from this section.
+
 
 **(a) Canvas wiring.** Drag from an output port: compatible input ports on all nodes enlarge (16 px) and glow; incompatible ones fade. Release on a port → wire created in default mode. Release on a node body → **port picker**. Release on empty space → quick-add palette. Esc cancels. Dragging an existing wire's end re-targets it; dragging it to empty space and releasing deletes it (with undo toast).
 
@@ -490,6 +508,9 @@ A modal sheet (desktop 720 px wide, phone full-screen) with three steps, all ski
 
 ### 4.8 Inputs/Outputs panel (inside every editor)
 
+> **Superseded by [`ux-v2.md`](./ux-v2.md) §4.4 and §6 (panes)** (owner, 2026-12-01). Kept for history; do not implement from this section.
+
+
 ```
 ┌ Inputs & outputs ──────────────────── ✕ ┐
 │ INPUTS                                   │
@@ -514,6 +535,9 @@ A modal sheet (desktop 720 px wide, phone full-screen) with three steps, all ski
 Each row's ⋯: Open source, Change source, Edit mapping, Pin / Live, Disconnect, Show in canvas. Hovering a row highlights, in the editor's canvas, the elements that came through that wire (e.g. the room's surfaces).
 
 ### 4.9 Component editor template
+
+> **Superseded by [`ux-v2.md`](./ux-v2.md) §4 (editor contract)** (owner, 2026-12-01). Kept for history; do not implement from this section.
+
 
 ```
 ┌────┬──────────────────────────────────────────────────────────────────────────────────────┐

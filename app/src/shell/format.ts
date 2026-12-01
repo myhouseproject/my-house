@@ -1,27 +1,30 @@
-// Locale formatting (decimal comma and tabular figures in PL) and small local preferences.
+// Locale formatting via Intl with the locale tag (decimal comma in PL) and small local preferences.
 import type { ComponentId, WorkspaceId } from '../core/model';
 import type { Locale } from './i18n';
 import type { DisplayPrefs } from '../sdk/frame';
 import { emptyTabs, type TabsState } from './tabs';
 
+/** BCP 47 tag used for Intl formatting (English UI keeps British date/number style). */
+export const localeTag = (locale: Locale): string => ({ pl: 'pl-PL', en: 'en-GB' } as Record<string, string>)[locale] ?? locale;
+
 export const fmtNumber = (n: number, locale: Locale, digits = 0) =>
-  new Intl.NumberFormat(locale === 'pl' ? 'pl-PL' : 'en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+  new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
 
 export function fmtRelative(iso: string | undefined, locale: Locale, now = Date.now()): string {
   if (!iso) return '—';
   const t = Date.parse(iso); if (Number.isNaN(t)) return '—';
   const s = Math.round((now - t) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(locale === 'pl' ? 'pl' : 'en', { numeric: 'auto', style: 'short' });
-  if (Math.abs(s) < 45) return locale === 'pl' ? 'przed chwilą' : 'just now';
+  const rtf = new Intl.RelativeTimeFormat(localeTag(locale), { numeric: 'auto', style: 'short' });
+  if (Math.abs(s) < 45) return rtf.format(0, 'second');
   if (Math.abs(s) < 3600) return rtf.format(-Math.round(s / 60), 'minute');
   if (Math.abs(s) < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
   if (Math.abs(s) < 86400 * 30) return rtf.format(-Math.round(s / 86400), 'day');
   return fmtDate(iso, locale);
 }
 export const fmtDate = (iso: string, locale: Locale) =>
-  new Intl.DateTimeFormat(locale === 'pl' ? 'pl-PL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
+  new Intl.DateTimeFormat(localeTag(locale), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
 export const fmtDateTime = (iso: string, locale: Locale) =>
-  new Intl.DateTimeFormat(locale === 'pl' ? 'pl-PL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  new Intl.DateTimeFormat(localeTag(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
 /** Short monogram for a workspace chip ('Dom nad morzem' → 'DN'). */
 export const monogram = (name: string) => name.split(/[\s–-]+/).filter(w => /\p{L}|\d/u.test(w[0] ?? '')).slice(0, 2).map(w => w[0]!.toUpperCase()).join('') || '?';
@@ -45,7 +48,7 @@ export interface Prefs {
 }
 const KEY = 'myhouse.shell.prefs';
 export const DEFAULT_DISPLAY: DisplayPrefs = { units: 'mm', density: 'comfortable', touch: false, keyboard: 'default' };
-const DEFAULT: Prefs = { locale: 'pl', recent: [], favourites: [], pinnedWs: [], openWs: [], tabs: emptyTabs(), display: DEFAULT_DISPLAY, panes: {}, ribbonSimple: false, dismissed: [] };
+const DEFAULT: Prefs = { locale: 'en', recent: [], favourites: [], pinnedWs: [], openWs: [], tabs: emptyTabs(), display: DEFAULT_DISPLAY, panes: {}, ribbonSimple: false, dismissed: [] };
 
 type Listener = () => void;
 export function createPrefs(storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof localStorage !== 'undefined' ? localStorage : null) {

@@ -32,7 +32,7 @@ export function optionOutputs(plugin: ComponentTypePlugin, lc: LoadedComponent, 
   return out;
 }
 
-export interface MeasureDelta { id: string; label: { pl: string; en: string }; unit: string; a?: number; b?: number; delta?: number }
+export interface MeasureDelta { id: string; label: { en: string; pl?: string }; unit: string; a?: number; b?: number; delta?: number }
 export interface CompareResult {
   ports: { port: PortName; diff: PayloadDiff }[];
   measures: MeasureDelta[];

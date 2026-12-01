@@ -4,8 +4,9 @@
 //   · 2.4.7 / 2.4.11 focus visible and not obscured (first 20 Tab stops).
 // axe-core is requested in INTERFACE_REQUESTS (package.json is not owned by the platform agent); until then this
 // script runs in CI on synthetic data. Usage: node docs/dev/a11y/audit.mjs [app/dist] [out.json]
+// Env: E2E_LOCALE=en|pl (UI locale set explicitly before the app loads; default en).
 import { writeFileSync } from 'node:fs';
-import { chromePath, floorPlanId, loadPuppeteer, seedSynthetic, serve } from '../perf/lib.mjs';
+import { LOCALE, chromePath, floorPlanId, loadPuppeteer, seedSynthetic, serve, setLocale } from '../perf/lib.mjs';
 
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const puppeteer = await loadPuppeteer();
@@ -63,6 +64,7 @@ const report = [];
 try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
+  await setLocale(page, LOCALE);
   const ws = await seedSynthetic(page, srv.url);
   const plan = await floorPlanId(page, srv.url, ws);
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {

@@ -71,9 +71,9 @@ export function ShellProvider({ runtime, registry, children, isPhone, prefs: pre
 
   const locale = prefsState.locale;
   const t = useMemo(() => makeT(locale), [locale]);
-  const L = useCallback((l: Localized | undefined, fb = '') => (l ? l[locale] || l.pl : fb), [locale]);
+  const L = useCallback((l: Localized | undefined, fb = '') => (l ? l[locale] || l.en : fb), [locale]);
   const manifest = useCallback((id: string) => registry.get(id)?.manifest, [registry]);
-  const typeName = useCallback((id: string) => { const m = registry.get(id)?.manifest; return m ? m.name[locale] : `${t('c.unknownType')} (${id})`; }, [registry, locale, t]);
+  const typeName = useCallback((id: string) => { const m = registry.get(id)?.manifest; return m ? m.name[locale] || m.name.en : `${t('c.unknownType')} (${id})`; }, [registry, locale, t]);
 
   // open the route's workspace in the runtime
   const routeWs = route.page === 'workspace' || route.page === 'component' ? route.ws : route.page === 'create' ? route.ws : undefined;
