@@ -59,7 +59,7 @@ export function fnv(text: string): string {
 const fakeHash = (v: unknown): Hash => 'sha256:' + fnv(JSON.stringify(v ?? null)).repeat(8);
 
 /** Engine fake: outputs = plugin compute over live inputs; port hash = hash of output; component-level cycle check. */
-export class FakeEngine implements Engine {
+export class FakeEngine implements Omit<Engine, 'inputHash' | 'stateFor'> {
   evaluations = 0;
   async evaluate(state: ProjectState, registry: TypeRegistry): Promise<EngineResult> {
     this.evaluations++;
