@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { formatRoute, parseRoute, parseUrn, R, type Route } from './router';
+
+const roundTrip = (r: Route) => expect(parseRoute(formatRoute(r)).route).toEqual(r);
+
+describe('router', () => {
+  it('round-trips every canonical route', () => {
+    const routes: Route[] = [
+      R.home(), { page: 'create', ws: 'dom-demo', type: 'myhouse.cladding' }, { page: 'create', ws: undefined, type: undefined },
+      { page: 'browse', tab: 'catalog', q: 'łazienka' }, { page: 'library' }, { page: 'approvals' }, { page: 'help' },
+      { page: 'settings', section: 'ds' }, { page: 'settings', section: undefined },
+      R.ws('dom-demo', { folder: 'zrodla', cat: 'interiors', type: 'myhouse.room', status: 'stale', q: 'P07 i łazienka' }),
+      { page: 'workspace', ws: 'dom-demo', tab: 'components', filters: { folder: undefined, cat: undefined, type: undefined, status: undefined, q: undefined } },
+      { page: 'workspace', ws: 'dom-demo', tab: 'connections', mode: 'lineage', focus: 'model' },
+      ...(['variants', 'changes', 'members', 'settings', 'recycle'] as const).map(tab => ({ page: 'workspace', ws: 'w', tab }) as Route),
+      { page: 'component', ws: 'dom-demo', id: 'rzut-parter', params: { view: '3d', level: 'L0', sel: ['dom-demo/rzut-parter#W12', 'dom-demo/rzut-parter#D03'], pane: 'io', at: 'v2' } },
+    ];
+    routes.forEach(roundTrip);
+  });
+
+  it('formats stable deep links', () => {
+    expect(formatRoute(R.component('dom-demo', 'model', { sel: ['dom-demo/model#P07'], pane: 'props' }))).toBe('#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P07&pane=props');
+    expect(formatRoute(R.connections('dom-demo', 'model', 'wire'))).toBe('#/w/dom-demo/connections?mode=wire&focus=model');
+    expect(formatRoute(R.ws('a b'))).toBe('#/w/a%20b');
+  });
+
+  it('parses selection lists and ignores unknown pane values', () => {
+    const { route } = parseRoute('#/w/x/c/y?sel=a,b&pane=bogus');
+    expect(route).toEqual({ page: 'component', ws: 'x', id: 'y', params: { sel: ['a', 'b'], view: undefined, level: undefined, at: undefined, pane: undefined } });
+  });
+
+  it('redirects legacy links', () => {
+    expect(parseRoute('#/item/plan-ground', { lastWorkspace: 'gruszowa' }).redirect).toBe('#/w/gruszowa/c/plan-ground');
+    expect(parseRoute('#/item/plan-ground').redirect).toBe('#/home');
+    expect(parseRoute('#/ws/gruszowa').redirect).toBe('#/w/gruszowa');
+    expect(parseRoute('#/ws/gruszowa/links?focus=model').redirect).toBe('#/w/gruszowa/connections?focus=model');
+    expect(parseRoute('').redirect).toBe('#/home');
+    expect(parseRoute('#/projects').route).toEqual({ page: 'home' });
+    expect(parseRoute('#/w/a/components').redirect).toBe('#/w/a');
+  });
+
+  it('reports unknown paths as notfound', () => {
+    expect(parseRoute('#/nope/x').route).toEqual({ page: 'notfound', path: 'nope/x' });
+  });
+
+  it('splits element URNs', () => {
+    expect(parseUrn('dom-demo/model#P07')).toEqual({ workspace: 'dom-demo', component: 'model', element: 'P07' });
+    expect(parseUrn('model#W12.in')).toEqual({ component: 'model', element: 'W12.in' });
+    expect(parseUrn('lib/plytki')).toEqual({ workspace: 'lib', component: 'plytki', element: undefined });
+  });
+});
