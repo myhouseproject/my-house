@@ -21,6 +21,7 @@ import {
   applyChangeset, applyCommand, createEnvelopes, describeCommand, redoApplied, undoApplied, type Applied, type BusContext, type CommandInput,
 } from '../commands/bus';
 import { checkConnect } from '../commands/core';
+import { checkRoute } from '../commands/route';
 import { diff } from '../commands/patch';
 import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../commands/drafts';
 
@@ -58,6 +59,9 @@ export interface Runtime extends ProjectRuntime {
   readonly ready: Promise<void>;
   /** Changesets of the draft that no longer apply after a rebase (shown in a rebase panel). */
   conflicts(): { changeset: Changeset; error: string }[];
+  /** Routed edit (EditorProps.dispatchTo, E07-F01-S03): the editor of `from` writes to `component`, which must be
+   *  `from` itself or one of its upstream sources. Same bus, same undo stack. Throws a clear error otherwise. */
+  dispatchTo(from: ComponentId, component: string, type: string, payload: Json, opts?: { label?: string; claim?: CommandEnvelope['claim']; group?: string }): string;
   /** Wait until pending engine evaluations and draft writes settle (tests, before export). */
   idle(): Promise<void>;
   dispose(): void;
@@ -505,6 +509,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     component: (id): LoadedComponent | undefined => open?.state.components[id],
     find,
     conflicts: () => open?.conflicted ?? [],
+    dispatchTo(from, component, type, payload, opts) {
+      const o = need();
+      const r = checkRoute(o.state, from, component);
+      if (!r.ok) throw new Error(r.reason);
+      return dispatch({ type, target: `${o.ws}/${r.target}`, payload, ...(opts?.label ? { label: opts.label } : {}), ...(opts?.claim ? { claim: opts.claim } : {}) }, opts?.group ? { group: opts.group } : undefined);
+    },
     async idle() { while (pending.size) await Promise.all([...pending].map(p => p.catch(() => undefined))); },
     dispose() { disposed = true; listeners.clear(); unsubBlobs?.(); },
   };

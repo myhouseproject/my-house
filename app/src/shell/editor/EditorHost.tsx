@@ -11,6 +11,7 @@ import { TypeIcon, folderPath, useVerbs } from '../common';
 import { fmtDateTime, fmtRelative } from '../format';
 import { R, type EditorParams, type EditorPane } from '../router';
 import { IOPanel } from './IOPanel';
+import { checkRoute, routeTargetId } from '../../commands/route';
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
 function editorFor(typeId: string, load: () => Promise<{ default: ComponentType<EditorProps> }>) {
@@ -67,6 +68,18 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
     select: (urns: Urn[]) => setParams({ sel: urns.length ? urns : undefined }),
     project: snap.current!,
     blobUrl: path => runtime.blobUrl(path),
+    // E07-F01-S03: routed edit to the owning (upstream) component – same bus, same undo stack
+    dispatchTo: (component: string, type: string, payload: Json, opts) => {
+      const st = runtime.getSnapshot().current;
+      if (!st) throw new Error('dispatchTo: no workspace is open');
+      const r = checkRoute(st, c.id, component);
+      if (!r.ok) throw new Error(r.reason);
+      runtime.dispatch({ type, target: `${ws}/${r.target}`, payload, label: opts?.label, claim: opts?.claim });
+    },
+    openComponent: (component: string, select?: Urn[]) => {
+      const { workspace, id: target } = routeTargetId(component, ws);
+      navigate(R.component(workspace, target, select?.length ? { sel: select } : {}));
+    },
   };
   const Editor = !planned && plugin ? editorFor(c.type.id, plugin.ui.editor) : null;
 
