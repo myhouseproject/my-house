@@ -213,7 +213,7 @@ export default function CladdingEditor(props: EditorProps) {
 
   // ───────── panels ─────────
   const surfaceList = (
-    <SurfaceList t={t} locale={locale} layout={active} selected={sel?.rec.urn} onSelect={u => { setSurfaceUrn(u); if (phone) setSheet('none'); }}
+    <SurfaceList t={t} locale={locale} layout={active} products={ctx.products} selected={sel?.rec.urn} onSelect={u => { setSurfaceUrn(u); if (phone) setSheet('none'); }}
       armed={armed} onDropProduct={(s, id) => assign(s, id)} readOnly={readOnly}
       rooms={roomsOf(inputs)} room={part.room} onRoom={r => run('cladding.setRoom', { room: r })}
       onAddFree={() => run('cladding.addFreeSurface', { name: t('Ściana swobodna 2,40 × 2,10', 'Free-form wall 2.40 × 2.10'), kind: 'wall', width_mm: 2400, height_mm: 2100 })} />);
@@ -308,8 +308,8 @@ function OptionName({ t, id, name, readOnly, onName }: { t: T; id: string; name:
     onBlur={() => { if (v.trim() && v !== name) onName(v.trim()); }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
 }
 
-function SurfaceList({ t, locale, layout, selected, onSelect, armed, onDropProduct, readOnly, rooms, room, onRoom, onAddFree }: {
-  t: T; locale: 'pl' | 'en'; layout: OptionLayout; selected?: string; onSelect(u: string): void; armed?: string; onDropProduct(s: SurfaceRec, id: string): void; readOnly: boolean;
+function SurfaceList({ t, locale, layout, products, selected, onSelect, armed, onDropProduct, readOnly, rooms, room, onRoom, onAddFree }: {
+  t: T; locale: 'pl' | 'en'; layout: OptionLayout; products: ProductRec[]; selected?: string; onSelect(u: string): void; armed?: string; onDropProduct(s: SurfaceRec, id: string): void; readOnly: boolean;
   rooms: string[]; room?: string; onRoom(r: string | null): void; onAddFree(): void;
 }) {
   const groups = ['floor', 'wall', 'ceiling', 'reveal'].map(k => ({ k, items: layout.surfaces.filter(s => s.rec.kind === k) })).filter(g => g.items.length);
@@ -323,7 +323,7 @@ function SurfaceList({ t, locale, layout, selected, onSelect, armed, onDropProdu
         <div className="meta">{locale === 'pl' ? KIND_PL[g.k] : g.k}</div>
         <ul className="cl-surfaces">{g.items.map(s => {
           const st = !s.design ? 'none' : s.design.bands.every(b => b.product) ? 'full' : 'part';
-          const prod = s.design?.bands.map(b => b.product).filter(Boolean).join(', ');
+          const prod = [...new Set(s.design?.bands.map(b => products.find(p => p.id === b.product)?.name ?? b.product).filter(Boolean))].join(', ');
           return <li key={s.rec.urn}>
             <button className={(selected === s.rec.urn ? 'on ' : '') + (over === s.rec.urn ? 'drop ' : '') + st} aria-current={selected === s.rec.urn}
               onClick={() => (armed && !readOnly ? onDropProduct(s.rec, armed) : onSelect(s.rec.urn))}
@@ -333,7 +333,7 @@ function SurfaceList({ t, locale, layout, selected, onSelect, armed, onDropProdu
               <span className="cl-sname">{s.rec.name}{st === 'none' && <em> · {t('brak wykończenia', 'no finish')}</em>}</span>
               <span className="meta num">{(shapesArea(s.layout?.region ?? []) / 1e6 || 0).toFixed(2)} m²</span>
               <ProvenanceGlyph status={s.rec.status === 'derived' ? 'project' : s.rec.status} locale={locale} />
-              {prod && <span className="meta cl-prod">{prod.split('#').pop()}</span>}
+              {prod && <span className="meta cl-prod">{prod}</span>}
             </button></li>;
         })}</ul></div>)}
       <button className="btn sm" disabled={readOnly} onClick={onAddFree}>{t('+ Ściana swobodna', '+ Free-form wall')}</button>
@@ -358,7 +358,7 @@ function Palette({ t, products, armed, onArm, readOnly, onAdd, onAssign, selName
       {form ? (
         <form className="cl-form" onSubmit={e => {
           e.preventDefault();
-          const id = form.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `p${products.length + 1}`;
+          const id = form.name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `p${products.length + 1}`;
           const L = Number(form.L.replace(',', '.')), Wd = Number(form.W.replace(',', '.')), pack = Number(form.pack);
           onAdd({ id, name: form.name.trim() || id, kind: form.kind, ...(L > 0 && Wd > 0 ? { length_mm: L, width_mm: Wd } : {}), ...(pack > 0 ? { pack: form.kind === 'paint' ? { l: pack } : form.kind === 'tile' ? { pcs: Math.round(pack) } : { m2: pack } } : {}) });
           setForm(null);
