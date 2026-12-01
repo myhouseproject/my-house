@@ -5,7 +5,7 @@
 // axe-core is requested in INTERFACE_REQUESTS (package.json is not owned by the platform agent); until then this
 // script runs in CI on synthetic data. Usage: node docs/dev/a11y/audit.mjs [app/dist] [out.json]
 import { writeFileSync } from 'node:fs';
-import { chromePath, loadPuppeteer, seedSynthetic, serve } from '../perf/lib.mjs';
+import { chromePath, floorPlanId, loadPuppeteer, seedSynthetic, serve } from '../perf/lib.mjs';
 
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const puppeteer = await loadPuppeteer();
@@ -56,7 +56,7 @@ function inPage() {
 
 const pages = [
   { name: 'home', hash: '#/home', reflow: true }, { name: 'list', hash: '#/w/{ws}', reflow: true }, { name: 'canvas', hash: '#/w/{ws}/connections' },
-  { name: 'editor', hash: '#/w/{ws}/c/floor-plan-ground' }, { name: 'changes', hash: '#/w/{ws}/changes', reflow: true }, { name: 'settings', hash: '#/settings', reflow: true },
+  { name: 'editor', hash: '#/w/{ws}/c/{plan}' }, { name: 'changes', hash: '#/w/{ws}/changes', reflow: true }, { name: 'settings', hash: '#/settings', reflow: true },
   { name: 'create', hash: '#/create', reflow: true },
 ];
 const report = [];
@@ -64,10 +64,11 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   const ws = await seedSynthetic(page, srv.url);
+  const plan = await floorPlanId(page, srv.url, ws);
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
-      await page.goto(`${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws))}`, { waitUntil: 'networkidle0' });
+      await page.goto(`${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan))}`, { waitUntil: 'networkidle0' });
       await new Promise(r => setTimeout(r, 900));
       // transient toasts (seeding, autosave) are dismissed first – they are not part of the page under test
       await page.evaluate(() => document.querySelectorAll('.ds-toast__x').forEach(b => b.click()));

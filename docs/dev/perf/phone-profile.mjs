@@ -5,7 +5,7 @@
 // It looks for the first draggable wall in the plan editor ([data-urn*="#"] or svg [data-kind=wall]); if the editor
 // exposes none, it reports fps for a pan gesture on the editor canvas instead (still a useful frame-rate signal).
 import { writeFileSync } from 'node:fs';
-import { chromePath, loadPuppeteer, seedSynthetic, serve } from './lib.mjs';
+import { chromePath, floorPlanId, loadPuppeteer, seedSynthetic, serve } from './lib.mjs';
 
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const puppeteer = await loadPuppeteer();
@@ -15,11 +15,12 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   const ws = await seedSynthetic(page, srv.url);
+  const plan = await floorPlanId(page, srv.url, ws);
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
   const cdp = await page.createCDPSession();
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const t0 = Date.now();
-  await page.goto(`${srv.url}#/w/${encodeURIComponent(ws)}/c/floor-plan-ground`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${srv.url}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.mh-editor', { timeout: 20000 });
   const interactive = Date.now() - t0;
   await new Promise(r => setTimeout(r, 1500));
