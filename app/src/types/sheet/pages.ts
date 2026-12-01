@@ -8,7 +8,7 @@ import {
   placeItems, scaleBarPrims, startPiece, surfaceDrawing, tablePrims, templateOf, titleBlockPrims, wrapText,
   type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow,
 } from '../../sdk/drawing';
-import type { FinishLayoutIn, ProductIn, SheetPart, SheetSetPart, SurfaceSetIn, TableIn } from './model';
+import { STAGE_LABEL, sheetNo, stageOf, type FinishLayoutIn, type ProductIn, type SheetPart, type SheetSetPart, type SurfaceSetIn, type TableIn } from './model';
 
 export type Locale = 'pl' | 'en';
 const T = (l: Locale, pl: string, en: string) => (l === 'en' ? en : pl);
@@ -30,7 +30,7 @@ export const roomLabel = (urn: string) => frag(urn).split('.')[0];
 
 export function sourcesOf(inputs: ResolvedInputs): Sources {
   const s: Sources = { views: new Map(), tables: new Map(), finishes: [], options: [], products: new Map(), surfaces: new Map(), qty: new Map() };
-  for (const x of inputs.view ?? []) if (x.payload) s.views.set(x.connectorId, x.payload as Drawing);
+  for (const x of inputs.view ?? []) if (x.payload) s.views.set(x.connectorId, normalizeDrawing(x.payload as Drawing));
   for (const x of inputs.table ?? []) if (x.payload) s.tables.set(x.connectorId, x.payload as TableIn);
   for (const x of inputs.finishes ?? []) {
     const fl = x.payload as FinishLayoutIn | undefined;
@@ -48,6 +48,36 @@ export function sourcesOf(inputs: ResolvedInputs): Sources {
   }
   for (const x of inputs.surfaces ?? []) for (const f of (x.payload as SurfaceSetIn | undefined)?.surfaces ?? []) { s.surfaces.set(f.urn, f); s.surfaces.set(frag(f.urn), f); }
   return s;
+}
+
+// ---------- richer drawings (floor plan 'Rzut – rysunek' etc.) ----------
+const KNOWN_KINDS = new Set(['line', 'polyline', 'polygon', 'circle', 'arc', 'text', 'dimension', 'hatch']);
+type LooseItem = DItem & { kind: string; texts?: string[]; lines?: string[]; label?: string };
+/** Items of kinds this sheet does not know (a producer's 'dimChain', 'tag', …) are drawn generically, as given:
+ *  a chain of points → one dimension per segment (its `texts[i]` or the length in mm), a tag → its text lines
+ *  (plus its outline when it has one), anything else → polygon (3+ points with a fill or hatch), polyline or text.
+ *  Known kinds pass through untouched, so a Drawing2D@1/1.1 payload is returned as is. */
+export function normalizeDrawing(d: Drawing): Drawing {
+  if (!d?.items || d.items.every(i => KNOWN_KINDS.has(i.kind))) return d;
+  const items: DItem[] = [];
+  for (const raw of d.items as LooseItem[]) {
+    if (KNOWN_KINDS.has(raw.kind)) { items.push(raw); continue; }
+    const base = { layer: raw.layer, ...(raw.pick ? { pick: raw.pick } : {}), ...(raw.cat ? { cat: raw.cat } : {}), ...(raw.pen ? { pen: raw.pen } : {}), ...(raw.style ? { style: raw.style } : {}) };
+    const pts = raw.points ?? [];
+    const k = raw.kind.toLowerCase();
+    if (/dim|chain|wymiar/.test(k) && pts.length >= 2) {
+      for (let i = 0; i + 1 < pts.length; i++) items.push({ ...base, id: `${raw.id}~${i}`, kind: 'dimension', points: [pts[i], pts[i + 1]], text: raw.texts?.[i] ?? String(Math.round(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]))), ...(raw.offset !== undefined ? { offset: raw.offset } : {}), ...(raw.size ? { size: raw.size } : {}) });
+      continue;
+    }
+    const text = raw.text ?? raw.label ?? raw.lines?.join(' · ');
+    if (pts.length >= 3) items.push({ ...base, id: `${raw.id}~g`, kind: raw.style?.fill || raw.hatch ? 'polygon' : 'polyline', points: raw.style?.fill || raw.hatch ? pts : [...pts, pts[0]], ...(raw.hatch ? { hatch: raw.hatch } : {}), ...(raw.holes ? { holes: raw.holes } : {}) });
+    else if (pts.length === 2 && !text) items.push({ ...base, id: `${raw.id}~g`, kind: 'line', points: pts });
+    if (text && pts.length) {
+      const at: P = pts.length >= 3 ? [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length] : pts[0];
+      items.push({ ...base, id: `${raw.id}~t`, kind: 'text', points: [at], text, size: raw.size ?? 2.5, ...(raw.bold ? { bold: true } : {}), anchor: raw.anchor ?? 'middle', baseline: raw.baseline ?? 'middle', ...(raw.rot ? { rot: raw.rot } : {}) });
+    }
+  }
+  return { ...d, items };
 }
 
 /** Option shown on tiler sheets: the part's choice, else the active option, else the first. */
@@ -132,7 +162,10 @@ export interface RenderCtx {
   project: string;
   revision: string;
   date: string;
+  /** stamp the sheets 'WSTĘPNY' (survey with assumed values, or the user marked the issue preliminary). */
   provisional: boolean;
+  /** the stamp names the assumed values (Inwentaryzacja with assumed / unverified values). */
+  assumed?: boolean;
   stamp?: string;
 }
 
@@ -140,12 +173,17 @@ function furniture(p: PlannedSheet, part: SheetSetPart, ctx: RenderCtx, index: n
   const [w, h] = paperSize(p.size, p.orientation);
   const f = frameOf(w, h);
   const room = p.room ? roomLabel(p.room) : part.room;
+  const l = ctx.locale;
+  const stage = STAGE_LABEL[stageOf(part)].block[l];
+  const draft = ctx.revision === T(l, 'robocza', 'draft');
+  const status = `${stage}${ctx.provisional ? ` · ${T(l, 'WSTĘPNY', 'PROVISIONAL')}` : draft ? ` · ${T(l, 'ROBOCZY', 'DRAFT')}` : ''}`;
+  const no = p.kind === 'views' && p.sheet && !p.tableCont ? `${sheetNo(p.sheet.id)}  (${index + 1}/${total})` : `${index + 1} / ${total}`;
   const prims = [...framePrims(f), ...titleBlockPrims(f, {
-    project: ctx.project, title: p.title, room: room || '—', scale, revision: ctx.revision, date: ctx.date,
-    status: ctx.provisional ? T(ctx.locale, 'WSTĘPNY', 'PROVISIONAL') : ctx.revision === T(ctx.locale, 'robocza', 'draft') ? T(ctx.locale, 'ROBOCZY', 'DRAFT') : T(ctx.locale, 'DO WYKONANIA', 'FOR CONSTRUCTION'),
-    author: part.author || '—', sheet: `${index + 1} / ${total}`, units: part.units === 'mm' ? T(ctx.locale, 'Wymiary w mm', 'Dimensions in mm') : T(ctx.locale, 'Wymiary w cm', 'Dimensions in cm'),
-    stamp: ctx.stamp, provisional: ctx.provisional,
-  }, ctx.locale)];
+    project: part.project || ctx.project, title: p.title, room: room || '—', scale, revision: ctx.revision, date: ctx.date,
+    status, statusLabel: T(l, 'Etap', 'Stage'),
+    author: part.author || '—', sheet: no, units: part.units === 'mm' ? T(l, 'Wymiary w mm', 'Dimensions in mm') : T(l, 'Wymiary w cm', 'Dimensions in cm'),
+    stamp: ctx.stamp, provisional: ctx.provisional, ...(ctx.provisional && !ctx.assumed ? { stampText: T(l, 'WSTĘPNY', 'PROVISIONAL') } : {}),
+  }, l)];
   return { prims, f, w, h };
 }
 
@@ -198,7 +236,7 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
   }
   const tpl = templateOf(part.template);
   const scales = [...new Set(sh.viewports.map(v => v.scale))];
-  const F = furniture(p, part, ctx, index, total, scales.length === 1 ? `1:${scales[0]}` : scales.length ? T(ctx.locale, 'jak pokazano', 'as shown') : '—');
+  const F = furniture(p, part, ctx, index, total, scales.length ? scales.sort((a, b) => a - b).map(x => `1:${x}`).join(', ') : '—');
   const prims: Prim[] = [...F.prims];
   for (const v of sh.viewports) {
     const d = s.views.get(v.connector);
