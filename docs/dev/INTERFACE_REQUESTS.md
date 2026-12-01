@@ -973,3 +973,14 @@ After lazy-loading every R2 shell view the shell is at **299.9 KB gz of the 300 
 js-yaml (~104 KB raw) and the floor plan/schedule/survey/model command modules sit in the entry chunk because the
 runtime registry imports the plugins eagerly; any further growth trips the bench job. Suggest: register plugins with
 lazy `commands`/`outputs` or move YAML parsing to a lazily imported store module.
+
+### D-R2-11 (E) – the 3D ignores PlacementSet `size_mm` for products without a ProductRef
+Found in the end-to-end chain (`types/furnishing/chain.test.ts`): type-default products (`generic:*`, `kitchen:*`) have
+no ProductRef, so `types/model/finish.ts furnitureSize` sizes them by name (a 1000×600×2900 tall unit is drawn
+600×600×800). Placements carry `size_mm {w,d,h}` (D-R2-02): please use `pl.size_mm` before the name defaults
+(one line). Transform convention (E-R7) matches: centre, underside, rotDeg about +z from +x towards +y, w along local x.
+
+### D-R2-12 (tech lead / F) – template + editor hooks need only `transact(label, ops)`
+`bathroom` editor reads `props.transact` (same shape as documents' Use-as: `(label, {type, target, payload}[]) => id`).
+Shell templates: `plugin.templates[i].plan(state, opts, registry?)` returns `{ label, commands, focus }` → `transact(label,
+commands)` then open `focus`. Nothing else is needed from F.

@@ -64,6 +64,8 @@ export function resolveItem(item: Item, cat: CatalogItem, ctx: RoomContext): Res
 const name = (r: Resolved, l: 'pl' | 'en') => r.item.label ?? `${r.cat.name[l]} ${r.item.id}`;
 const zOverlap = (a: Resolved, b: Resolved) => Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 0.5;
 const fmt = (v: number) => String(Math.round(v));
+/** Door code for decision ids: the label when it is a code ('DR11'), else the opening id. */
+export const doorCode = (o: { id: string; label: string }) => (/^[A-Z]{1,4}\d+[A-Z]?$/.test(o.label) ? o.label : o.id);
 
 export function analyze(part: FurnishingPart, inputs: ResolvedInputs | undefined): Analysis {
   const ctx = readRooms(inputs);
@@ -98,9 +100,9 @@ export function analyze(part: FurnishingPart, inputs: ResolvedInputs | undefined
           const w = wallOf(room, o.wall)!;
           const us = r.footprint.map(p => dot(sub(p, w.a), w.dir));
           const over = r1(Math.max(0, Math.min(Math.max(...us), o.u1) - Math.max(Math.min(...us), o.u0)));
-          if (over > 0.5) findings.push({ code: `D-ART-${o.label}`, severity: 'warning', item: r.item.id, other: o.id, room: room.id, value_mm: over, message: {
-            pl: `[D-ART-${o.label}] ${name(r, 'pl')} wchodzi ${fmt(over)} mm przed światło ${o.kind === 'door' ? 'drzwi' : 'przejścia'} ${o.label}`,
-            en: `[D-ART-${o.label}] ${name(r, 'en')} projects ${fmt(over)} mm in front of the clear opening of ${o.kind === 'door' ? 'door' : 'passage'} ${o.label}` } });
+          if (over > 0.5) findings.push({ code: `D-ART-${doorCode(o)}`, severity: 'warning', item: r.item.id, other: o.id, room: room.id, value_mm: over, message: {
+            pl: `[D-ART-${doorCode(o)}] ${name(r, 'pl')} wchodzi ${fmt(over)} mm przed światło ${o.kind === 'door' ? 'drzwi' : 'przejścia'} ${doorCode(o)}${o.label !== doorCode(o) ? ` (${o.label})` : ''}`,
+            en: `[D-ART-${doorCode(o)}] ${name(r, 'en')} projects ${fmt(over)} mm in front of the clear opening of ${o.kind === 'door' ? 'door' : 'passage'} ${doorCode(o)}` } });
         }
       }
     }
