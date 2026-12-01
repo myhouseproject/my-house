@@ -53,20 +53,40 @@ export function roomsOf(inputs: ResolvedInputs | undefined): string[] {
   return [...set].sort();
 }
 
+const CLAD_CATEGORIES = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'carpet', 'ceiling', 'trim', 'material', 'other'];
+interface LibFinish { paint?: { coverage_m2_per_l: number; cans_l: number[]; hex?: string }; plaster?: { consumption_kg_m2: number; bag_kg: number }; wallpaper?: { roll_width_mm: number; roll_length_m: number };
+  panel?: { module_width_mm: number; length_mm: number; gap_mm?: number }; board?: { length_mm: number; width_mm: number }; stone?: { slab_mm?: [number, number] };
+  ceiling?: { board_mm: [number, number] }; trim?: { piece_length_mm: number; height_mm?: number } }
+
 export function productsOf(part: CladdingPart, inputs: ResolvedInputs | undefined): ProductRec[] {
   const out: ProductRec[] = [];
   for (const x of inputs?.products ?? []) {
-    const p = (x.payload as ProductRef | undefined)?.product;
-    if (!p) continue;
-    const dims = p.actual_mm ? [Math.max(p.actual_mm.w, p.actual_mm.h), Math.min(p.actual_mm.w, p.actual_mm.h)] : undefined;
-    const price = p.prices?.[0];
+    // ProductRef 1.1: a Library publishes its whole catalogue in `products` (1.0: the single `product`)
+    const pay = x.payload as (ProductRef & { products?: ProductRef['product'][] }) | undefined;
+    const list = (pay?.products ?? (pay?.product ? [pay.product] : [])) as (ProductRef['product'] & { status?: Status; color?: string; category?: string })[];
+    for (const p of list) {
+    if (out.some(o => o.id === p.urn)) continue;
+    if (p.category && !CLAD_CATEGORIES.includes(p.category)) continue;   // fittings/furniture are not claddings
+    const x = p as typeof p & LibFinish;
+    // library finish specs (paint, plaster/microcement, wallpaper, panels/slats, boards/LVT, stone, carpet, ceiling, trims) → cladding product
+    const kind: ProductRec['kind'] = x.paint || p.category === 'paint' ? 'paint' : x.plaster || p.category === 'plaster' ? 'plaster'
+      : x.trim || p.category === 'trim' ? 'skirting' : x.panel || p.category === 'panel' || p.category === 'wallpaper' || x.wallpaper ? 'panel'
+        : x.board || p.category === 'board' || p.category === 'carpet' ? 'board' : p.actual_mm || x.stone || x.ceiling ? 'tile' : 'paint';
+    const dims: number[] | undefined = x.board ? [x.board.length_mm, x.board.width_mm] : x.panel ? [x.panel.length_mm, x.panel.module_width_mm + (x.panel.gap_mm ?? 0)]
+      : x.ceiling ? [Math.max(...x.ceiling.board_mm), Math.min(...x.ceiling.board_mm)] : x.wallpaper ? [x.wallpaper.roll_length_m * 1000, x.wallpaper.roll_width_mm]
+        : x.trim ? [x.trim.piece_length_mm, x.trim.height_mm ?? 80]
+          : p.actual_mm ? [Math.max(p.actual_mm.w, p.actual_mm.h), Math.min(p.actual_mm.w, p.actual_mm.h)] : x.stone?.slab_mm ? [Math.max(...x.stone.slab_mm), Math.min(...x.stone.slab_mm)] : undefined;
+    const price = [...(p.prices ?? [])].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')).at(-1);
+    const coverage = x.paint ? x.paint.coverage_m2_per_l : x.plaster ? x.plaster.consumption_kg_m2 : undefined;
+    const pack = p.pack ? { pcs: p.pack.pcs, ...(p.pack.m2 ? { m2: p.pack.m2 } : {}) } : x.paint ? { l: Math.max(...x.paint.cans_l) } : x.plaster ? { kg: x.plaster.bag_kg } : undefined;
     out.push({
-      id: p.urn, name: p.name + (p.nominal ? ` ${p.nominal}` : ''), kind: dims ? 'tile' : 'paint', color: '#E8E4DC', source: 'library',
-      ...(dims ? { length_mm: dims[0], width_mm: dims[1] } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}),
-      ...(p.pack ? { pack: { pcs: p.pack.pcs, ...(p.pack.m2 ? { m2: p.pack.m2 } : {}) } } : {}),
+      id: p.urn, name: p.name + (p.nominal && !p.name.includes(p.nominal) ? ` ${p.nominal}` : ''), kind, color: x.paint?.hex ?? p.color ?? defaultColor(kind), source: 'library',
+      ...(dims && kind !== 'paint' && kind !== 'plaster' ? { length_mm: dims[0], width_mm: dims[1] } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}),
+      ...(pack ? { pack } : {}), ...(coverage ? { coverage } : {}),
       ...(price ? { price: { amount: price.amount, unit: price.unit } } : {}),
-      status: ((x.payload as ProductRef).status as Status | undefined) ?? 'project',
+      status: p.status ?? ((pay as ProductRef).status as Status | undefined) ?? 'project',
     });
+    }
   }
   for (const p of part.products) {
     if (out.some(o => o.id === p.id)) continue;

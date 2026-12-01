@@ -5,6 +5,7 @@
 import { MeasureError, parseExpr, type Expr } from '../../kernel/measure/lang';
 import type { ReadingStatus } from '../../sdk';
 import type { Unit } from './units';
+import { finishQuantity, type FinishSpecs } from '../../contracts/r2b';
 
 type Pt = [number, number];
 export interface FinishLayoutIn {
@@ -14,8 +15,8 @@ export interface FinishLayoutIn {
     status: ReadingStatus }[];
   status?: ReadingStatus;
 }
-export interface ProductIn { urn: string; id?: string; name: string; nominal?: string; pack?: { pcs: number; m2?: number }; actual_mm?: { w: number; h: number };
-  prices?: { amount: number; unit: 'pcs' | 'm2' | 'pack' | 'm'; date?: string; source?: string; status?: ReadingStatus }[]; status?: ReadingStatus }
+export interface ProductIn extends FinishSpecs { urn: string; id?: string; name: string; nominal?: string; pack?: { pcs: number; m2?: number }; actual_mm?: { w: number; h: number };
+  prices?: { amount: number; unit: 'pcs' | 'm2' | 'pack' | 'm' | 'l' | 'kg'; date?: string; source?: string; status?: ReadingStatus }[]; status?: ReadingStatus }
 
 export type Row = Record<string, unknown> & { urn: string; status?: ReadingStatus };
 
@@ -67,9 +68,10 @@ export function finishRows(fl: FinishLayoutIn | undefined, products: ProductIn[]
 export function tileRows(fl: FinishLayoutIn | undefined, products: ProductIn[], option?: string): Row[] {
   if (!fl) return [];
   const opt = activeOption(fl, option);
-  const by = new Map<string, { area: number; pieces: number; full: number; cut: number; small: number; boxes: number; wasteA: number; surfaces: Set<string>; st: (ReadingStatus | undefined)[] }>();
+  const by = new Map<string, { area: number; pieces: number; full: number; cut: number; small: number; boxes: number; wasteA: number; surfaces: Set<string>; st: (ReadingStatus | undefined)[]; height: number }>();
   for (const f of fl.finishes.filter(x => (x.option ?? 'A') === opt)) for (const q of f.quantities ?? []) {
-    const a = by.get(q.product) ?? { area: 0, pieces: 0, full: 0, cut: 0, small: 0, boxes: 0, wasteA: 0, surfaces: new Set(), st: [] };
+    const a = by.get(q.product) ?? { area: 0, pieces: 0, full: 0, cut: 0, small: 0, boxes: 0, wasteA: 0, surfaces: new Set(), st: [], height: 0 };
+    for (const b of f.bands) if (b.product === q.product && b.to_mm > b.from_mm) a.height = Math.max(a.height, b.to_mm - b.from_mm);
     a.area += q.area_m2; a.pieces += q.pieces; a.full += q.fullPieces; a.cut += q.cutPieces; a.small += q.smallCuts; a.boxes += q.boxes ?? 0; a.wasteA += q.wastePct * q.area_m2;
     a.surfaces.add(short(f.surface)); a.st.push(f.status);
     by.set(q.product, a);
@@ -78,10 +80,18 @@ export function tileRows(fl: FinishLayoutIn | undefined, products: ProductIn[], 
     const p = findProduct(products, id), price = priceM2(p);
     const waste = a.area ? r(a.wasteA / a.area, 1) : 0;
     const buy_m2 = a.boxes && p?.pack?.m2 ? r(a.boxes * p.pack.m2, 3) : r(a.area * (1 + waste / 100), 3);
+    // every finish kind: paint litres/cans, plaster bags, wallpaper rolls, panels, boards packs, carpet metres, ceiling boards
+    const fq = p && !(a.boxes && p.pack?.m2) ? finishQuantity(p, { area_m2: a.area, wastePct: waste, ...(a.height ? { height_mm: a.height } : {}) }) : undefined;
+    const last = p?.prices?.length ? [...p.prices].sort((x, y) => (x.date ?? '').localeCompare(y.date ?? '')).at(-1) : undefined;
+    const unitCost = !fq || !last ? undefined
+      : (last.unit === 'pcs' && (fq.unit === 'pcs' || fq.unit === 'roll' || fq.unit === 'kg')) || (last.unit === 'pack' && fq.unit === 'pack') || (last.unit === 'l' && fq.unit === 'l') ? r(fq.buy * last.amount, 2)
+        : last.unit === 'kg' && fq.unit === 'kg' && p?.plaster ? r(fq.buy * p.plaster.bag_kg * last.amount, 2)
+          : last.unit === 'm' && fq.unit === 'm' ? r(fq.buy * last.amount, 2) : undefined;
     return {
       urn: p?.urn ?? id, product: p?.name ?? id, nominal: p?.nominal ?? '', surfaces: [...a.surfaces].join(', '),
       area_m2: r(a.area), pieces: a.pieces, fullPieces: a.full, cutPieces: a.cut, smallCuts: a.small, boxes: a.boxes, wastePct: waste, buy_m2,
-      ...(price ? { price_PLNm2: price.value, cost_PLN: r(buy_m2 * price.value, 2) } : { price_PLNm2: null, cost_PLN: null }),
+      buy: fq?.buyUnit ?? (a.boxes ? `${a.boxes} kart.` : `${buy_m2} m²`),
+      ...(unitCost !== undefined ? { price_PLNm2: price?.value ?? null, cost_PLN: unitCost } : price ? { price_PLNm2: price.value, cost_PLN: r(buy_m2 * price.value, 2) } : { price_PLNm2: null, cost_PLN: null }),
       status: weak([...a.st, price?.status, p ? undefined : 'assumed']),
     };
   });

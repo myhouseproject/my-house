@@ -34,7 +34,11 @@ export function resolvePoint(p: Point, ctx: RoomContext): RPoint {
 
 const productWatts = (inputs: ResolvedInputs | undefined, urn?: string) => {
   if (!urn) return undefined;
+<<<<<<< HEAD
   return (inputs?.products ?? []).flatMap(x => productsOf(x.payload as never) as unknown as ProductLoose['product'][]).find(x => x?.urn === urn || x?.urn?.split('#').pop() === urn)?.watts;
+=======
+  return (inputs?.products ?? []).flatMap(x => { const pay = x.payload as ProductLoose & { products?: ProductLoose['product'][] }; return pay?.products ?? (pay?.product ? [pay.product] : []); }).find(p => p?.urn === urn)?.watts;
+>>>>>>> r2/library-docs-2
 };
 export const wattsOf = (rp: RPoint, inputs?: ResolvedInputs) => (rp.p.watts ?? productWatts(inputs, rp.p.product) ?? DEFAULT_WATTS[rp.p.kind]);
 

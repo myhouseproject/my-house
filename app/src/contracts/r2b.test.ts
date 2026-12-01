@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHANGELOG, contracts, PhotoSet, productsOf, R2B_STAGED, R2B_STAGED_CHANGELOG } from './index';
 import { demoHouse, demoHouseLatest } from './fixtures/demo-house';
 
-describe('R2 – B staged contract versions are additive', () => {
+describe('R2 – B contract versions are additive', () => {
   it('every registered payload of the same id validates against the staged version', () => {
     for (const c of Object.values(R2B_STAGED)) {
       for (const payload of [demoHouse[c.id], demoHouseLatest[c.id]].filter(Boolean)) {
@@ -11,8 +11,11 @@ describe('R2 – B staged contract versions are additive', () => {
       }
       expect(R2B_STAGED_CHANGELOG[c.id].version).toBe(c.version);
       expect(c.collection && typeof c.key).toBeTruthy();
-      // staged: not registered until the tech lead flips them (sdk/ports.ts C table)
-      expect(contracts.get(c.id, c.version)).toBeUndefined();
+      // live since the R2 integration (B-01): latest registered version, older ones still resolvable
+      expect(contracts.get(c.id)).toBe(c);
+      expect(contracts.resolve(`${c.id}@^1`)).toBe(c);
+      expect(contracts.resolve(`${c.id}@1.0.0`)?.version).toBe('1.0.0');
+      expect(CHANGELOG[c.id].at(-1)!.version).toBe(c.version);
     }
   });
   it('the staged versions check what they add', () => {

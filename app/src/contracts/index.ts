@@ -10,7 +10,7 @@ import { Budget, Quantities } from './money';
 import { Decision, Drawing2D, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
 import { GeometryLevelV1_2, R1_STAGED_CHANGELOG, Scene3DV1_2, SemanticModelV1_1 } from './r1';
 import { FinishLayout } from './r2';
-import { PhotoSet, R2B_NEW_CHANGELOG } from './r2b';
+import { FileSetV1_1, PhotoSet, PlacementSetV1_1, ProductRefV1_1, R2B_NEW_CHANGELOG, R2B_STAGED_CHANGELOG, ScaledUnderlayV1_1, Scene3DV1_3, ServicePointSetV1_1, TableV1_2, TypeLibraryV1_1 } from './r2b';
 
 export * from './types';
 export * from './common';
@@ -67,13 +67,14 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
 
 /** The v1 catalogue (latest version of each contract), in the order of system-design.md §1.5, plus RoomSheet (§1.4). */
 export const CATALOGUE_V1: DataContract[] = [
-  FileSet, PdfPageSet, Measurements, ScaledUnderlay, LevelDefs, GeometryLevelV1_2, GeometryBuilding, RoomSet, SurfaceSet,
-  SemanticModelV1_1, ProductRef, TypeLibrary, PatternLibrary, PlacementSet, ServicePointSet, Quantities, Budget,
-  Drawing2D, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayout, PhotoSet,
+  FileSetV1_1, PdfPageSet, Measurements, ScaledUnderlayV1_1, LevelDefs, GeometryLevelV1_2, GeometryBuilding, RoomSet, SurfaceSet,
+  SemanticModelV1_1, ProductRefV1_1, TypeLibraryV1_1, PatternLibrary, PlacementSetV1_1, ServicePointSetV1_1, Quantities, Budget,
+  Drawing2D, TableV1_2, Scene3DV1_3, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayout, PhotoSet,
 ] as DataContract[];
 
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
-export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D] as DataContract[];
+export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D,
+  Table, Scene3DV1_2, FileSet, ScaledUnderlay, ProductRef, TypeLibrary, PlacementSet, ServicePointSet] as DataContract[];
 
 /** Default registry with the full v1 catalogue. */
 export const contracts: ContractRegistry = createContractRegistry([...CATALOGUE_V1, ...SUPERSEDED_V1]);
@@ -108,5 +109,9 @@ export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
 };
 // R1 (contracts owner: kernel-building): the staged versions of contracts/r1.ts are live.
 for (const [id, entry] of Object.entries(R1_STAGED_CHANGELOG)) {
+  CHANGELOG[id] = [...(CHANGELOG[id] ?? [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]), entry];
+}
+// R2 (contracts owner: library-docs, B-01): the R2 versions are live.
+for (const [id, entry] of Object.entries(R2B_STAGED_CHANGELOG)) {
   CHANGELOG[id] = [...(CHANGELOG[id] ?? [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]), entry];
 }

@@ -984,3 +984,16 @@ no ProductRef, so `types/model/finish.ts furnitureSize` sizes them by name (a 10
 `bathroom` editor reads `props.transact` (same shape as documents' Use-as: `(label, {type, target, payload}[]) => id`).
 Shell templates: `plugin.templates[i].plan(state, opts, registry?)` returns `{ label, commands, focus }` → `transact(label,
 commands)` then open `focus`. Nothing else is needed from F.
+
+## B-12 (A – Finishes/cladding, all consumers) – finish products of every kind (owner priority)
+ProductRef 1.1 (and the Library part) carry optional spec groups (`contracts/r2b.ts FinishSpecs`): `paint {system NCS|RAL|
+manufacturer|other, code, sheen, coverage_m2_per_l, coats, cans_l[], hex}`, `plaster {consumption_kg_m2, bag_kg, layers,
+thickness_mm, sealer_m2_per_l}` (decorative plaster, microcement), `wallpaper {roll_width_mm, roll_length_m, repeat_mm,
+match}`, `panel {module_width_mm, length_mm, gap_mm, depth_mm, orientation}` (panels, slats), `board {length_mm, width_mm,
+layouts[], click, wear_class}` (wood, laminate, LVT), `carpet {roll_width_mm, pile}`, `stone {type, slab_mm, sealing}`,
+`ceiling {board_mm, profile_system, grid_mm, profile_m_per_m2}`, `trim {profile, piece_length_mm, height_mm}`; categories
+`stone, panel, plaster, wallpaper, carpet, ceiling, trim` added; price units `l`, `kg` added. Pure helper
+`finishQuantity(product, { area_m2 | length_m, height_mm?, wastePct? })` → purchase units (paint litres + least-volume
+can mix, plaster bags, wallpaper rolls with repeat, panel pieces/packs, board packs, carpet metres, ceiling boards +
+profiles, trim pieces). Integration: cladding `productsOf` maps every kind (A please review `types/cladding/engine.ts`);
+the finish-materials schedule (template `tiles`, now "Materiały wykończeniowe") shows the purchase and cost per product.
