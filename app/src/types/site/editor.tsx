@@ -174,7 +174,15 @@ export default function SiteEditor(props: EditorProps) {
     const h = part.geo?.origin.h ?? (g !== null ? Math.round((g + 0.3) * 100) / 100 : 100);
     run('site.setGeo', { crs, origin: { e: p[0] - off[0], n: p[1] - off[1], h }, rotationDeg: rot, source: part.geo?.source ?? (g !== null ? t('teren z NMT + 0,30 m (do weryfikacji z PZT)', 'DTM + 0.30 m (verify)') : t('kliknięcie na mapie', 'map click')) }, t('Osadzenie budynku na mapie', 'Place building'));
     setTool('move');
+    if (view.mpp > 0.5) setView({ cx: p[0], cy: p[1], mpp: 0.15 });
   });
+  const quickStart = () => {
+    const pick = (connector: string) => sources.find(s => s.connector === connector && s.ready);
+    const orto = pick('gugik.orto'), kieg = pick('gugik.kieg'), osm = pick('osm.tiles');
+    if (orto) addLayer(orto, 'standard'); else if (osm) addLayer(osm);
+    if (kieg) addLayer(kieg);
+    if (!orto && !osm) say(t('Brak źródeł podkładu – dodaj je w „Źródła danych”.', 'No background sources.'), 'error');
+  };
   const infoAt = (p: XY) => guard(t('Pobieram informacje…', 'Querying…'), async () => {
     if (!svc) return;
     const visibleSrc = new Set(part.layers.filter(l => l.visible).map(l => l.sourceId));
@@ -550,6 +558,12 @@ export default function SiteEditor(props: EditorProps) {
           <span>{attributionText || t('Brak warstw podkładu – dodaj w zakładce „Warstwy”.', 'No background layers.')}</span>
         </div>
         {busy && <div className="st-busy" role="status">{busy}</div>}
+        {mode === '2d' && !part.layers.length && !ro && (
+          <div className="st-start" role="note">
+            <strong>{t('Zacznij od mapy', 'Start with a map')}</strong>
+            <span>{t('Dodaj podkład (ortofotomapa + działki z Geoportalu), znajdź działkę po numerze, wpisz współrzędne albo użyj swojej lokalizacji. Bez podkładu też możesz pracować – osadzenie jest opcjonalne.', 'Add a background, find a parcel, or use your location. Site context is optional.')}</span>
+            <div className="st-row"><button className="st-btn primary" onClick={quickStart} disabled={noSvc}>{t('Dodaj podkład', 'Add background')}</button><button className="st-btn" onClick={() => setTab('parcel')}>{t('Znajdź działkę', 'Find parcel')}</button><button className="st-btn" onClick={myLocation}>{t('Moja lokalizacja', 'My location')}</button></div>
+          </div>)}
       </div>
       <aside className="st-side">
         <div className="st-tabs" role="tablist">{TABS.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className="st-tab" onClick={() => setTab(id)}>{label}</button>)}</div>

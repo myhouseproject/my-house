@@ -66,3 +66,4 @@
   .st-goto { flex: 1 1 100%; }
   .st-grid2 { grid-template-columns: 1fr; }
 }
+.st-start { position: absolute; left: 12px; top: 64px; max-width: min(460px, calc(100% - 24px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-card); box-shadow: var(--float-shadow); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
