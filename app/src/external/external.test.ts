@@ -171,6 +171,12 @@ describe('files', () => {
     expect(xyz).toMatchObject({ cols: 2, rows: 2, x0: 500000, y0: 459001 });
     expect(sampleDem(xyz, 500000.5, 459000.5)).toBeCloseTo(11.5, 6);
   });
+  it('LZW-compressed float TIFF (as written by PIL/GDAL)', async () => {
+    const b64 = 'SUkqAFgAAACAAAAEghQIlQUAEyEE6EFCEFKEFSEFaEFiEFqEFyEF6EGCEGKEGSEGaEGiEGqEGyEG6EHCEHKEHSEHaEHiEHqEHyEH6EICEIGEIKEIMhQEAAoAAAEDAAEAAAAIAAAAAQEDAAEAAAAEAAAAAgEDAAEAAAAgAAAAAwEDAAEAAAAFAAAABgEDAAEAAAABAAAAEQEEAAEAAAAIAAAAFgEDAAEAAAAEAAAAFwEEAAEAAABPAAAAHAEDAAEAAAABAAAAUwEDAAEAAAADAAAAAAAAAA==';
+    const t = await readTiff(Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
+    expect([t.width, t.height, t.crs]).toEqual([8, 4, 'unknown']);
+    expect([...(t.data as Float32Array)]).toEqual(Array.from({ length: 32 }, (_, i) => 50 + i * 0.5));
+  });
   it('GML 3.2 (northing first) and GML 2 coordinates; DXF entities; SHP polygon', () => {
     const gml = `<wfs:FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2"><wfs:member><ms:budynki gml:id="b.1"><ms:geom><gml:Polygon srsName="EPSG:2180"><gml:exterior><gml:LinearRing><gml:posList>459000 500000 459000 500010 459008 500010 459008 500000 459000 500000</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></ms:geom><ms:liczbaKondygnacji>2</ms:liczbaKondygnacji></ms:budynki></wfs:member></wfs:FeatureCollection>`;
     const r = parseGml(gml);
