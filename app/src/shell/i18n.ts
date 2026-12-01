@@ -588,6 +588,17 @@ const S = {
   'cv.canvasMoved': ['Przesunięto składnik na kanwie', 'Moved a component on the canvas'],
   'cv.canvasHidden': ['Ukryto składnik na kanwie', 'Hid a component on the canvas'],
   'cv.canvasShown': ['Pokazano składniki na kanwie', 'Showed components on the canvas'],
+  // R2 – engine dev panel (E38-F03-S04)
+  'dev.title': ['Dla programistów', 'Developers'],
+  'dev.mode': ['Tryb dewelopera', 'Developer mode'],
+  'dev.lead': ['Pokazuje panel silnika obliczeń: czasy każdego wyjścia, dziennik obliczeń, eksport do JSON (Ctrl Shift D).', 'Shows the compute engine panel: timing per output, compute log, JSON export (Ctrl Shift D).'],
+  'dev.panel': ['Silnik obliczeń', 'Compute engine'],
+  'dev.jobs': ['Przebiegi', 'Runs'],
+  'dev.export': ['Eksportuj JSON', 'Export JSON'],
+  'dev.empty': ['Brak przebiegów – otwórz obszar roboczy.', 'No runs yet – open a workspace.'],
+  'dev.total': ['{ms} ms · {ports} wyjść · {computed} obliczonych · {memo} z pamięci', '{ms} ms · {ports} outputs · {computed} computed · {memo} from memo'],
+  'dev.slowest': ['Najwolniejsze wyjścia', 'Slowest outputs'],
+  'dev.logs': ['Dziennik', 'Log'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type StringKey = keyof typeof S;

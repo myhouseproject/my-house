@@ -40,6 +40,8 @@ export interface Prefs {
   ribbonSimple: boolean;
   /** E01-F04-S02 dismissed recommendation ids (ws/rec-id). */
   dismissed: string[];
+  /** E38-F03-S04: developer mode (engine dev panel, dependsOn verification). */
+  devMode?: boolean;
 }
 const KEY = 'myhouse.shell.prefs';
 export const DEFAULT_DISPLAY: DisplayPrefs = { units: 'mm', density: 'comfortable', touch: false, keyboard: 'default' };
@@ -67,6 +69,7 @@ export function createPrefs(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     setDisplay: (d: Partial<DisplayPrefs>) => set({ display: { ...state.display, ...d } }),
     setPane: (typeId: string, p: Partial<PaneState>) => set({ panes: { ...state.panes, [typeId]: { ...{ width: 340, open: true }, ...state.panes[typeId], ...p } } }),
     setRibbonSimple: (v: boolean) => set({ ribbonSimple: v }),
+    setDevMode: (v: boolean) => set({ devMode: v }),
     dismiss: (id: string) => set({ dismissed: [...state.dismissed.filter(x => x !== id), id].slice(-200) }),
     /** Export / import of personal settings (pre-fill a new device until sign-in sync exists). */
     exportPrefs: () => JSON.stringify({ locale: state.locale, display: state.display, panes: state.panes, ribbonSimple: state.ribbonSimple }),

@@ -40,7 +40,13 @@ export interface EngineResultEx extends EngineResult {
   inputHashes: Record<ComponentId, Record<string, Hash>>;
   /** Port order used for this evaluation. */
   order: PortKey[];
+  /** E38-F03-S04: per-port timings (ms, memo hit, compute logs) and the total evaluation time – the engine dev panel. */
+  timings?: PortTiming[];
+  totalMs?: number;
 }
+
+export interface PortTiming { component: ComponentId; port: PortName; ms: number; memo: boolean; freshness: Freshness; logs: string[]; error?: string }
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export interface EngineEx extends Engine {
   evaluate(state: ProjectState, registry: TypeRegistry, opts?: EvaluateOptions): Promise<EngineResultEx>;
@@ -315,7 +321,18 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
 
     // ---- outputs in topological order
     const order: PortKey[] = [];
+    const timings: PortTiming[] = [];
+    const t0All = now();
+    let tPort = 0, memoHit = false, portLogs: string[] = [];
+    const recordTiming = (key: PortKey) => {
+      const r = ports.get(nodeId(key));
+      timings.push({ component: key.component, port: key.port, ms: Math.round((now() - tPort) * 1000) / 1000, memo: memoHit, freshness: r?.freshness ?? 'error', logs: portLogs, ...(r?.error ? { error: r.error } : {}) });
+    };
+    let prevKey: PortKey | null = null;
     for (const nid of [...graph.topo, ...[...graph.cyclic].sort()]) {
+      if (prevKey) recordTiming(prevKey);
+      tPort = now(); memoHit = false; portLogs = [];
+      prevKey = graph.nodes.get(nid)!.key;
       check();
       const node = graph.nodes.get(nid)!;
       const { component: id, port } = node.key;
@@ -362,14 +379,15 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
 
       let payload: unknown;
       const memo = memoOn ? cache.get(hash) : undefined;
-      if (memo) payload = memo.payload;
+      if (memo) { payload = memo.payload; memoHit = true; }
       else {
         const inputs: ResolvedInputs = {};
         for (const i of plugin.manifest.ports.inputs) if (dependsOnInput(def, i.name)) inputs[i.name] = [];
         for (const [k, r] of usable) (inputs[k.target.port] ??= []).push({ connectorId: k.id, payload: r.payload, ...(r.status && r.status !== 'to_verify' ? { status: r.status } : {}) });
         const task = { typeId: c.type.id, port, parts, inputs, ctx: { typeVersion: plugin.manifest.version, componentId: id, workspace: state.workspace.id, settings: c.settings } };
         try {
-          payload = (await executor.run(task, plugin, signal)).value;
+          const res = await executor.run(task, plugin, signal);
+          payload = res.value; portLogs = res.logs ?? [];
         } catch (e) {
           if (isAbort(e)) throw e;
           const msg = e instanceof Error ? e.message : String(e);
@@ -422,6 +440,9 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       ports.set(nid, { freshness, hash, computedWith, payload });
     }
 
+    if (prevKey) recordTiming(prevKey);
+    const totalMs = Math.round((now() - t0All) * 1000) / 1000;
+
     // ---- connectors of components without dependent outputs, checks, statuses
     const statuses: Record<ComponentId, ComponentStatus> = {};
     const outputs: EngineResultEx['outputs'] = {};
@@ -473,7 +494,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       statuses[id] = { component: id, freshness, ports: ps, problems: 0 };
     }
     for (const p of problems) if (statuses[p.component]) statuses[p.component].problems++;
-    return { statuses, outputs, hashes, problems, computedWith, inputHashes, order };
+    return { statuses, outputs, hashes, problems, computedWith, inputHashes, order, timings, totalMs };
   }
 
   const engine: EngineEx = {

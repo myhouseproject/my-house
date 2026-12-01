@@ -447,3 +447,9 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-cvsel { display: inline-flex; align-items: center; gap: var(--s-1); }
 .sh-cvsel__select { min-height: var(--control-h); max-width: 18ch; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); padding: 0 var(--s-2); }
 .sh-cvsel__list { display: grid; gap: var(--s-2); border: 0; padding: 0; margin: 0; max-height: 50vh; overflow: auto; }
+
+/* ---- R2 engine dev panel (E38-F03-S04) ---- */
+.sh-devfab { position: fixed; right: var(--s-4); bottom: calc(var(--s-7) + var(--s-4)); z-index: 30; background: var(--surface); border-radius: var(--radius-pill); box-shadow: var(--float-shadow); }
+.sh-devpanel { display: grid; gap: var(--s-3); }
+.sh-devpanel tr.is-error td { color: var(--danger-fg); }
+.sh-devpanel__log { max-height: 160px; overflow: auto; font-size: 12px; margin: 0; white-space: pre-wrap; }

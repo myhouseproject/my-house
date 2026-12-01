@@ -43,7 +43,12 @@ export interface EngineExtras {
   stateFor(result: EngineResult, id: ComponentId, at: string): Component['state'] | undefined;
 }
 export type RuntimeEngine = Omit<Engine, 'inputHash' | 'stateFor'> & Partial<EngineExtras>;
-type EvalResult = EngineResult & { inputHashes?: Record<ComponentId, Record<string, string>> };
+type EvalResult = EngineResult & { inputHashes?: Record<ComponentId, Record<string, string>>; timings?: EngineJob['timings']; totalMs?: number };
+/** E38-F03-S04: one engine evaluation as seen by the dev panel. */
+export interface EngineJob {
+  seq: number; at: string; kind: 'full' | 'preview'; totalMs: number; ports: number; computed: number; memo: number; problems: number;
+  timings: { component: ComponentId; port: string; ms: number; memo: boolean; freshness: string; logs: string[]; error?: string }[];
+}
 const isAbort = (e: unknown) => (e as Error)?.name === 'AbortError';
 
 export interface RuntimeDeps {
@@ -118,6 +123,8 @@ export interface Runtime extends ProjectRuntime {
   shadow(component: ComponentId): Promise<ShadowResult>;
   /** E06-F03-S02: impact of the last changeset (before → after), for the status-bar line or the impact modal. */
   lastImpact(): Promise<LastImpact | null>;
+  /** E38-F03-S04: the last engine evaluations (newest last, at most 50) with per-port timings and compute logs. */
+  engineJobs(): EngineJob[];
   /** E38-F03-S02: dev mode – declared dependsOn verified against a full recompute of the current state. */
   verifyDependsOn(): Promise<DependsOnMismatch[]>;
   /** E36-F02-S05: open the last saved version without replaying the stored draft (when the draft breaks loading). */
@@ -205,6 +212,14 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   let readOnlySaved = false;
   let open: Open | null = null;
   let lastEval: { result: EvalResult; state: ProjectState } | null = null;
+  const jobs: EngineJob[] = [];
+  let jobSeq = 0;
+  const recordJob = (result: EvalResult, kind: EngineJob['kind']) => {
+    const timings = result.timings ?? [];
+    jobs.push({ seq: ++jobSeq, at: new Date().toISOString(), kind, totalMs: result.totalMs ?? timings.reduce((a, x) => a + x.ms, 0), ports: timings.length,
+      computed: timings.filter(x => !x.memo && x.freshness !== 'planned').length, memo: timings.filter(x => x.memo).length, problems: result.problems.length, timings });
+    if (jobs.length > 50) jobs.splice(0, jobs.length - 50);
+  };
   let evalSeq = 0, disposed = false;
   const pending = new Set<Promise<unknown>>();
   const listeners = new Set<() => void>();
@@ -271,6 +286,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const seq = ++evalSeq, state = o.state;
     const { sub, scope } = previewState(state, it.component);
     track(engine.evaluate(sub, registry).then(result => {
+      recordJob(result, 'preview');
       if (disposed || seq !== evalSeq || open?.state !== state) return;
       const outputs = { ...snap.outputs }, statuses = { ...snap.statuses };
       for (const id of scope) { if (result.outputs[id]) outputs[id] = result.outputs[id]; if (result.statuses[id]) statuses[id] = result.statuses[id]; }
@@ -284,6 +300,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (interaction) { if (interaction.frame === null) interaction.frame = raf(previewEvaluate); return; }
     const seq = ++evalSeq, state = o.state;
     track(engine.evaluate(state, registry).then(result => {
+      recordJob(result, 'full');
       if (disposed || seq !== evalSeq || open?.state !== state) return;
       lastEval = { result, state };
       emit({ statuses: result.statuses, outputs: result.outputs, problems: result.problems, error: snap.error });
@@ -955,6 +972,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       await listWorkspaces();
       return ws;
     },
+    engineJobs: () => jobs.map(j => ({ ...j })),
     async verifyDependsOn() {
       const o = need();
       const res = lastEval?.state === o.state ? lastEval.result : await engine.evaluate(o.state, registry);
