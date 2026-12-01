@@ -5,7 +5,7 @@ import type { PlanSolution, Status } from '../../kernel/api';
 import { planFromRects, type RectPlanSpec } from '../../kernel/building/plan';
 import type { GeometryLevel, ModelLevel } from './model';
 
-const KIND: Record<string, PlanSolution['walls'][number]['kind']> = { wall_core: 'structural', partition: 'partition', column: 'column', exterior: 'exterior', structural: 'structural' };
+const KIND: Record<string, PlanSolution['walls'][number]['kind'] | undefined> = { wall_core: 'structural', partition: 'partition', column: 'column', exterior: 'exterior', structural: 'structural' };
 const st = (s: string | undefined): Status => (s === 'measured' || s === 'ordered' || s === 'project' || s === 'assumed' || s === 'derived' ? s : 'assumed');   // to_verify → assumed
 
 /** 'ws/comp#R01' → 'ws/comp' (the URN prefix of a storey, taken from its first element). */
@@ -32,8 +32,16 @@ export function levelHeights(g: GeometryLevel, own?: ModelLevel) {
 export function planOf(g: GeometryLevel, own?: ModelLevel): PlanSolution {
   const h = levelHeights(g, own);
   if (isSolution(g.solution)) {
-    const s = g.solution;
-    return { ...s, level: { ...s.level, ...(own ? { name: own.name } : {}), elevation: { v: h.elevation.value, status: h.elevation.status }, ceiling: own?.ceiling_mm ? { v: h.ceiling.value, status: h.ceiling.status } : s.level.ceiling, wallTop: own?.wallTop_mm ? { v: h.wallTop.value, status: h.wallTop.status } : s.level.wallTop, slab: own?.slab_mm ? { v: h.slab.value, status: h.slab.status } : s.level.slab } };
+    const s = g.solution, dz = h.elevation.value - s.level.elevation.v;
+    const cellOf = (p: { value: number; status: Status }) => ({ v: p.value, status: p.status });
+    return {
+      ...s,
+      level: { ...s.level, ...(own ? { name: own.name } : {}), elevation: cellOf(h.elevation), ...(own?.ceiling_mm ? { ceiling: cellOf(own.ceiling_mm) } : {}), ...(own?.wallTop_mm ? { wallTop: cellOf(own.wallTop_mm) } : {}), ...(own?.slab_mm ? { slab: cellOf(own.slab_mm) } : {}) },
+      // surface frames are in project z: follow the model's elevation of the storey
+      surfaces: dz ? s.surfaces.map(f => ({ ...f, frame: { ...f.frame, origin: [f.frame.origin[0], f.frame.origin[1], f.frame.origin[2] + dz] as [number, number, number] } })) : s.surfaces,
+      // slabs/roofs/stairs are owned by the Building model (R1): the plan's are ignored
+      slabs: [], roofs: [], stairs: [],
+    };
   }
   const roomId = new Map(g.rooms.map(r => [r.number, r.id]));
   const spec: RectPlanSpec = {

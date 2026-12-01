@@ -4,17 +4,28 @@
 import type { ComponentTypePlugin, FixtureSet, Json, LoadedComponent } from '../../sdk';
 import { partRefs } from '../../sdk';
 import level from './fixture-level.json';
+import type { PlanSolution } from '../../kernel/api';
 import type { GeometryLevel, ModelPart } from './model';
 
 export const DEMO_LEVEL = level;
 
 /** The ground floor re-published as an attic storey (other component, level id, elevation, knee walls). */
 export function atticLevel(): GeometryLevel {
-  const g = JSON.parse(JSON.stringify(level).replaceAll('demo/plan-l0#', 'demo/plan-l1#')) as GeometryLevel & { level: { wall_top_mm?: number } };
+  const text = JSON.stringify(level).replaceAll('demo/plan-l0#', 'demo/plan-l1#');
+  const g = JSON.parse(text) as GeometryLevel & { level: { wall_top_mm?: number } };
   g.level = { ...g.level, id: 'L1', name: 'Poddasze', elevation_mm: 2950, ceiling_mm: 2400, wall_top_mm: 1200 } as GeometryLevel['level'];
   g.walls = g.walls.map(w => ({ ...w, z_top_mm: w.kind === 'partition' ? 2400 : 1200 }));
   g.openings = g.openings.map(o => (o.type === 'window' ? { ...o, sill_mm: 300, head_mm: 1100 } : o));
   g.rooms = g.rooms.map(r => ({ ...r, id: r.id.replace('R0', 'R1'), number: r.number + 10, urn: r.urn.replace('#R0', '#R1'), name: `${r.name} (poddasze)`, clearHeight_mm: 2400 }));
+  if (g.solution) {
+    // the floor plan's kernel solution of the same storey, re-labelled as the attic (room ids R1x, level L1, knee walls)
+    const sol = JSON.parse(JSON.stringify(g.solution).replace(/"R0(\d)/g, '"R1$1')) as PlanSolution;
+    sol.level = { ...sol.level, id: 'L1', name: 'Poddasze', elevation: { v: 2950, status: 'project' }, ceiling: { v: 2400, status: 'project' }, wallTop: { v: 1200, status: 'project' } };
+    sol.walls = sol.walls.map(w => ({ ...w, top: { ...w.top, v: w.kind === 'partition' ? 2400 : 1200 } }));
+    sol.openings = sol.openings.map(o => (o.kind === 'window' ? { ...o, sill: { ...o.sill, v: 300 }, head: { ...o.head, v: 1100 } } : o));
+    sol.rooms = sol.rooms.map(r => ({ ...r, name: `${r.name} (poddasze)`, number: r.number + 10 }));
+    g.solution = sol;
+  }
   return g;
 }
 

@@ -8,6 +8,7 @@ import { PatternLibrary, ProductRef, TypeLibrary } from './library';
 import { PlacementSet, ServicePointSet } from './interiors';
 import { Budget, Quantities } from './money';
 import { Decision, Drawing2D, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
+import { GeometryLevelV1_2, R1_STAGED_CHANGELOG, Scene3DV1_2, SemanticModelV1_1 } from './r1';
 
 export * from './types';
 export * from './common';
@@ -63,13 +64,13 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
 
 /** The v1 catalogue (latest version of each contract), in the order of system-design.md §1.5, plus RoomSheet (§1.4). */
 export const CATALOGUE_V1: DataContract[] = [
-  FileSet, PdfPageSet, Measurements, ScaledUnderlay, LevelDefs, GeometryLevel, GeometryBuilding, RoomSet, SurfaceSet,
-  SemanticModel, ProductRef, TypeLibrary, PatternLibrary, PlacementSet, ServicePointSet, Quantities, Budget,
-  Drawing2D, Table, Scene3D, VariantSet, Decision, Image, PdfDocument, RoomSheet,
+  FileSet, PdfPageSet, Measurements, ScaledUnderlay, LevelDefs, GeometryLevelV1_2, GeometryBuilding, RoomSet, SurfaceSet,
+  SemanticModelV1_1, ProductRef, TypeLibrary, PatternLibrary, PlacementSet, ServicePointSet, Quantities, Budget,
+  Drawing2D, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet,
 ] as DataContract[];
 
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
-export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, RoomSetV1_0, SurfaceSetV1_0, TableV1_0, Scene3DV1_0] as DataContract[];
+export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D] as DataContract[];
 
 /** Default registry with the full v1 catalogue. */
 export const contracts: ContractRegistry = createContractRegistry([...CATALOGUE_V1, ...SUPERSEDED_V1]);
@@ -101,3 +102,7 @@ export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
   ],
   RoomSheet: [{ version: '1.0.0', note: 'New (R0 integration): the room type\'s output (§1.4), was referenced but not registered.' }],
 };
+// R1 (contracts owner: kernel-building): the staged versions of contracts/r1.ts are live.
+for (const [id, entry] of Object.entries(R1_STAGED_CHANGELOG)) {
+  CHANGELOG[id] = [...(CHANGELOG[id] ?? [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]), entry];
+}

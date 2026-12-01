@@ -91,7 +91,7 @@ export interface SurfaceSet { surfaces: Surface[]; status?: ReadingStatus }
 export interface SemanticModel {
   tables: { [K in keyof SemanticTablesEx]: SemanticTablesEx[K] };
   relationships: { from: string; to: string; cardinality: '1:n' | 'n:n'; name: string; fromColumn: string; toColumn: string }[];
-  measures: { id: string; label: { pl: string; en: string }; unit: 'm2' | 'm' | 'mm' | 'm3' | 'pcs' | 'PLN'; expr: string; grain: ('house' | 'level' | 'room' | 'surface' | 'product' | 'option')[]; description?: string }[];
+  measures: { id: string; label: { pl: string; en: string }; unit: 'm2' | 'm' | 'mm' | 'm3' | 'pcs' | 'PLN' | '%'; expr: string; grain: ('house' | 'level' | 'room' | 'surface' | 'opening' | 'product' | 'option')[]; description?: { pl: string; en: string } }[];
   status?: ReadingStatus;
 }
 
@@ -113,4 +113,4 @@ export interface Scene3D { units: 'm'; nodes: SceneNode[]; materials: SceneMater
 
 // Compile-time guarantee that the private shapes are valid contract payloads (produced) or contract subsets (consumed).
 type Assert<T extends true> = T;
-export type _ProducedFitContracts = Assert<RoomSet extends Contract.RoomSet ? SurfaceSet extends Contract.SurfaceSet ? Scene3D extends Contract.Scene3D ? SemanticModel extends Contract.SemanticModel ? true : false : false : false : false>;
+export type _ProducedFitContracts = Assert<RoomSet extends Contract.RoomSet ? SurfaceSet extends Contract.SurfaceSet ? Scene3D extends Contract.Scene3DV1_2 ? SemanticModel extends Contract.SemanticModelV1_1 ? true : false : false : false : false>;

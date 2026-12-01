@@ -31,7 +31,7 @@ describe('synthetic legacy project through the real engine and plugins', () => {
     expect(verdicts.site).toBe('planned');
     expect(verdicts.garden).toBe('planned');
     // every computed output carries a registered contract and validated (else it would be an error above)
-    expect(Object.keys(after.outputs['model-house'] ?? {}).sort()).toEqual(['rooms', 'scene', 'semantic', 'surfaces']);
+    expect(Object.keys(after.outputs['model-house'] ?? {}).sort()).toEqual(['building', 'levelDefs', 'rooms', 'scene', 'semantic', 'surfaces']);
     expect(Object.keys(after.outputs['room-r1'] ?? {})).toEqual(['room']);
   }, 60_000);
 });
