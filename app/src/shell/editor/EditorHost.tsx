@@ -25,6 +25,7 @@ import { ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
 import { OptionsBar } from './OptionsBar';
 import { whyStore } from './WhyDialog';
+import { CompareView } from './CompareView';
 import { isOptionsPlugin, VARIANTS_PORT } from '../../sdk/options';
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
@@ -235,6 +236,7 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
     analyze: [
       { id: 'impact', label: t('rb.impact'), commands: [
         { id: 'what', label: t('imp.showWhat'), icon: I.info, onClick: () => setShowWhat(true), disabled: !impact },
+        { id: 'compare', label: locale === 'pl' ? 'Porównaj' : 'Compare', icon: I.layout, size: 'small' as const, onClick: () => setParams({ compare: params.compare ? undefined : 'draft|draft' }), active: !!params.compare },
         { id: 'problems', label: t('cmd.problems'), icon: I.problems, size: 'small', onClick: () => s.overlays.setProblems(true) },
         { id: 'canvas', label: t('io.showInCanvas'), icon: I.connections, size: 'small', onClick: () => navigate(R.connections(ws, c.id)) },
         ...(rx.verifyDependsOn ? [{ id: 'verify', label: t('rb.verifyDeps'), icon: I.check, size: 'small' as const, onClick: () => { void rx.verifyDependsOn!().then(ms => toast({ text: ms.length ? ms.map(x => x.message).join('\n') : t('rb.verifyOk'), tone: ms.length ? 'warning' : 'success' })); } }] : []),
@@ -324,7 +326,9 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
           {Editor ? (
             <EditorBoundary resetKey={c.type.id + (params.at ?? '')} fallback={e => <FallbackEditor kind="error" detail={e.message} />}>
               <Suspense fallback={<div className="sh-page"><Skeleton rows={3} height={88} /><p className="ds-hint">{t('ed.loading')}</p></div>}>
-                <div className="mh-editor" data-readonly={readOnly || undefined}><Editor key={params.at ?? 'live'} {...props} /></div>
+                {params.compare && plugin
+                  ? <CompareView plugin={plugin} lc={lc} inputs={inputs} draftOutputs={outputs[c.id] ?? {}} param={params.compare} onChange={v => setParams({ compare: v })} onClose={() => setParams({ compare: undefined })} />
+                  : <div className="mh-editor" data-readonly={readOnly || undefined}><Editor key={params.at ?? 'live'} {...props} /></div>}
               </Suspense>
             </EditorBoundary>
           ) : <FallbackEditor kind={plugin ? 'planned' : 'unknown'} onIO={openIO} typeId={c.type.id} />}
