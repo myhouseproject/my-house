@@ -24,7 +24,12 @@ describe('migration document/2 → component layout', () => {
     expect(c['plan-ground'].component.type).toEqual({ id: 'myhouse.floorplan', version: '1.0.0' });
     expect(c['plan-ground'].component.parts.map(p => p.path)).toEqual(['levels.yaml', 'walls.yaml', 'openings.yaml', 'rooms.yaml', 'issues.yaml']);
     expect(c['plan-ground'].component.settings).toEqual({ level: 'L0' });
-    expect(c['spec-room'].component.parts).toEqual([{ path: 'readings.yaml', schema: 'readings/1' }]);
+    expect(c['spec-room'].component.parts).toEqual([{ path: 'readings.yaml', schema: 'readings/2' }]);
+    expect(c['spec-room'].component.evidence).toEqual([{ kind: 'source', id: 'sketch-1' }]);
+    expect((c['spec-room'].parts['readings.yaml'] as { readings: { value_mm: number }[] }).readings[0].value_mm).toBe(5800);
+    expect(c['room-r1'].parts['room.yaml']).toEqual({ room: 'R1' });
+    expect(c['room-r1'].component.settings).toEqual({});
+    expect(c['model-house'].component.parts.map(p => p.path)).toEqual(['model.yaml']);
     expect(c['src-plans'].component.folder).toBe('evidence');
     expect(c.site.component.lifecycle.planned).toBe(true);
     const ports = (id: string) => c[id].component.connectors.map(k => `${k.source.component}.${k.source.port}→${k.target.port}:${k.id}`);
@@ -49,8 +54,10 @@ describe('migration document/2 → component layout', () => {
     expect(report.missingSources.map(s => s.source)).toEqual(['plan-gone']);
     expect(report.notBundled.sort()).toEqual(['plan-gone', 'statement-1']);
     expect(report.warnings.some(w => w.startsWith('note-1: sha256 differs'))).toBe(true);
-    const docs = (states[0].components['src-plans'].parts['files.yaml'] as { files: { source?: string; path?: string; availability: string }[] }).files;
-    expect(docs.map(f => [f.source, !!f.path, f.availability])).toEqual([['plan-a', true, 'repository'], ['plan-gone', false, 'external'], ['note-1', true, 'repository'], [undefined, true, 'repository']]);
+    const docs = (states[0].components['src-plans'].parts['files.yaml'] as { files: { source?: string; path: string; mime: string; sha256: string }[] }).files;
+    expect(docs.map(f => [f.source, f.mime])).toEqual([['plan-a', 'application/pdf'], ['note-1', 'text/markdown'], [undefined, 'image/png']]);
+    expect(docs.every(f => /^[0-9a-f]{64}$/.test(f.sha256) && f.path === `blobs/${f.sha256}`)).toBe(true);
+    expect(states[0].components['src-plans'].component.evidence?.map(e => e.id)).toEqual(['plan-a', 'plan-gone', 'note-1']);
     expect((states[0].components['spec-room'].parts['readings.yaml'] as { evidence: string }).evidence).toBe(`blobs/${sha('sources/photos/sketch.jpg')}`);
   });
 
