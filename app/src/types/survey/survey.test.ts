@@ -43,7 +43,7 @@ describe('Measurements output', () => {
     const c = await fixture();
     const m = computeOutput(survey, c, 'measurements') as Measurements;
     expect(statusOf(m)).toBe('to_verify');
-    const approved = applyCommand(survey, c, 'survey.approve', { key: 'm2' });
+    const approved = applyCommand(survey, c, 'survey.approve', { key: 'm2', method: 'tape' });
     expect(statusOf(computeOutput(survey, withParts(c, approved), 'measurements') as Measurements)).toBe('assumed');
   });
 });
