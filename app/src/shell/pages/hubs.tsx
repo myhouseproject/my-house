@@ -278,7 +278,9 @@ function StartFrom() {
     setBusy(id);
     try {
       let ws = snap.current?.workspace.id ?? activeWs;
-      if (!ws) ws = await runtime.createWorkspace({ name: locale === 'pl' ? 'Mój dom' : 'My house' });
+      // "Nowy dom" starts its own workspace unless the open one is still empty
+      if (id === 'new-house' && ws && snap.current?.workspace.id === ws && Object.keys(snap.current.components).length > 0) ws = undefined;
+      if (!ws) ws = await runtime.createWorkspace({ name: id === 'new-house' ? (locale === 'pl' ? 'Nowy dom' : 'New house') : (locale === 'pl' ? 'Mój dom' : 'My house') });
       else if (snap.current?.workspace.id !== ws) await runtime.openWorkspace(ws);
       const state = runtime.getSnapshot().current!;
       // H-02: the start cards apply the matching predefined workflow with its starter components (one changeset);
@@ -287,12 +289,15 @@ function StartFrom() {
       if (def) {
         const fp = planApplyFlow(state, registry, def, { starters: true, locale });
         runtime.transact(fp.label, fp.commands as never);
-        navigate(R.connections(ws, fp.created[0]));
+        // open the editor of the template's focus component (the floor plan, the site …), not the connections canvas
+        const tpl = TEMPLATES.find(x => x.id === id);
+        const at = Math.max(0, def.starters?.findIndex(s => s.key === tpl?.focus) ?? 0);
+        navigate(R.component(ws, fp.created[at] ?? fp.created[0]));
         toast({ text: `${t('start.created', { n: fp.created.length, k: fp.wired.length })} ${TEMPLATES.find(x => x.id === id)?.next[locale] ?? ''}`, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
       } else {
         const plan = planTemplate(id, state, registry, locale);
         runtime.transact(plan.label, plan.commands as never);       // one changeset = one undo step
-        navigate(R.connections(ws, plan.focus));
+        navigate(R.component(ws, plan.focus));
         toast({ text: `${t('start.created', { n: Object.keys(plan.created).length, k: plan.wired.length })} ${plan.next}`, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
       }
     } catch (e) { toast({ text: `${t('err.action')} ${(e as Error).message}`, tone: 'danger' }); }
@@ -303,7 +308,7 @@ function StartFrom() {
       <h2 id="h-start" className="ds-caps">{t('start.title')}</h2>
       <div className="sh-startgrid">
         {TEMPLATES.map(tp => (
-          <button key={tp.id} type="button" className="ds-card is-clickable sh-startcard" disabled={!!busy} onClick={() => void start(tp.id)} aria-busy={busy === tp.id}>
+          <button key={tp.id} type="button" className={'ds-card is-clickable sh-startcard' + (tp.primary ? ' sh-startcard--primary' : '')} data-template={tp.id} disabled={!!busy} onClick={() => void start(tp.id)} aria-busy={busy === tp.id}>
             <span className="sh-startcard__title">{tp.title[locale]}</span>
             <span className="sh-startcard__lead">{tp.lead[locale]}</span>
           </button>

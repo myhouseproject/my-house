@@ -6,7 +6,7 @@ import type { ComponentId, Json, ProjectState } from '../core/model';
 import type { TypeRegistry } from '../sdk/plugin';
 import { contractsCompatible } from './canvas/graph';
 
-export type TemplateId = 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room';
+export type TemplateId = 'new-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room';
 
 interface Node { key: string; type: string; name: { pl: string; en: string } }
 interface TemplateDef {
@@ -15,13 +15,27 @@ interface TemplateDef {
   lead: { pl: string; en: string };
   /** What to do next (toast after creation). */
   next: { pl: string; en: string };
-  /** Component the "next step" points at. */
+  /** Component the "next step" points at – the start opens its editor directly (not the connections canvas). */
   focus: string;
+  /** The primary start (shown first, highlighted). */
+  primary?: boolean;
   nodes: Node[];
   edges: [from: string, to: string][];
 }
 
 export const TEMPLATES: TemplateDef[] = [
+  {
+    id: 'new-house', focus: 'plan', primary: true,
+    title: { pl: 'Nowy dom (projekt od zera)', en: 'New house (design from scratch)' },
+    lead: { pl: 'Projektujesz nowy dom: rzut parteru, model budynku i zestawienie pomieszczeń – zaczynasz od rysowania ścian.', en: 'Designing a new house: ground floor plan, building model and room schedule – start by drawing walls.' },
+    next: { pl: 'Następny krok: narysuj ściany zewnętrzne narzędziem Ściana (W) – wpisuj długości, np. 12 ⏎ 9 ⏎.', en: 'Next step: draw the exterior walls with the Wall tool (W) – type the lengths, e.g. 12 ⏎ 9 ⏎.' },
+    nodes: [
+      { key: 'plan', type: 'myhouse.floorplan', name: { pl: 'Rzut parteru', en: 'Ground floor plan' } },
+      { key: 'model', type: 'myhouse.model', name: { pl: 'Model budynku', en: 'Building model' } },
+      { key: 'schedule', type: 'myhouse.schedule', name: { pl: 'Zestawienie pomieszczeń', en: 'Room schedule' } },
+    ],
+    edges: [['plan', 'model'], ['model', 'schedule']],
+  },
   {
     id: 'existing-pdf', focus: 'docs',
     title: { pl: 'Istniejący dom z PDF', en: 'Existing house from PDF' },
@@ -51,9 +65,9 @@ export const TEMPLATES: TemplateDef[] = [
   },
   {
     id: 'blank-plot', focus: 'site',
-    title: { pl: 'Pusta działka', en: 'Blank plot' },
-    lead: { pl: 'Zaczynasz od działki: mapa, granice, ukształtowanie terenu.', en: 'Start from the plot: map, boundaries, terrain.' },
-    next: { pl: 'Następny krok: dodaj mapę do celów projektowych w „Dokumentach”.', en: 'Next step: add the site map to “Documents”.' },
+    title: { pl: 'Działka i zagospodarowanie', en: 'Plot and site layout' },
+    lead: { pl: 'Zaczynasz od działki: granice w metrach (albo z mapy), budynek na działce, ukształtowanie terenu.', en: 'Start from the plot: boundaries in metres (or from a map), the building on the plot, terrain.' },
+    next: { pl: 'Następny krok: narysuj granice działki (wpisz boki w metrach albo „Prostokąt 25 × 40 m”) lub dodaj mapę w „Dokumentach działki”.', en: 'Next step: draw the plot boundary (type the sides in metres or “Rectangle 25 × 40 m”) or add a map to “Plot documents”.' },
     nodes: [
       { key: 'docs', type: 'myhouse.documents', name: { pl: 'Dokumenty działki', en: 'Plot documents' } },
       { key: 'site', type: 'myhouse.site', name: { pl: 'Działka', en: 'Site' } },
