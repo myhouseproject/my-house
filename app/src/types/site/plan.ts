@@ -5,7 +5,7 @@ import { isGridCrs, projectToGrid, toLonLat, transform, type Crs, type GridCrs, 
 import type { SourceStamp, Terrain } from '../../contracts/site';
 import { terrainNode } from '../../contracts/site';
 import { frameOf } from './compute';
-import type { FeaturePart, GeoPart, ParcelPart, SitePart, TerrainPart } from './model';
+import type { FeaturePart, ParcelPart, SitePart, TerrainPart } from './model';
 
 export type Box = [number, number, number, number];
 
