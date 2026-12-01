@@ -10,15 +10,16 @@ const minStatus = (...s: Status[]): Status => s.reduce((a, b) => (RANK[b] < RANK
 export function geometryLevel(plan: PlanData, ws: string, comp: string): GeometryLevel {
   const d = derive(plan), urn = (id: string) => urnOf(ws, comp, id);
   const wallStatus = new Map(plan.walls.map(w => [w.id, minStatus(w.line.status, w.thickness.status)]));
+  const fp = (r: number[]): [number, number][] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
   const walls = plan.walls.map(w => {
     const rect = d.walls.get(w.id)!;
-    return { urn: urn(w.id), id: w.id, group: w.group, kind: w.kind, axis: w.axis, rect, thickness_mm: w.thickness.value,
+    return { urn: urn(w.id), id: w.id, group: w.group, kind: w.kind, axis: w.axis, rect, footprint: fp(rect), thickness_mm: w.thickness.value,
       length_mm: Math.max(rect[2] - rect[0], rect[3] - rect[1]), z_bottom_mm: w.z_bottom_mm, z_top_mm: w.z_top_mm, status: wallStatus.get(w.id)! };
   });
   const frozen = plan.frozen.map(f => ({ urn: urn(f.id), id: f.id, kind: f.kind, footprint: f.footprint_mm as [number, number][], z_bottom_mm: f.z_bottom_mm, z_top_mm: f.z_top_mm, status: f.provenance.status }));
   const openings = plan.openings.map(o => {
     const host = plan.walls.find(w => w.id === o.host);
-    return { urn: urn(o.id), id: o.id, type: o.type, host: o.host, axis: o.axis ?? host?.axis ?? 'x', rect: d.openings.get(o.id)!,
+    return { urn: urn(o.id), id: o.id, type: o.type, host: o.host, axis: o.axis ?? host?.axis ?? 'x', rect: d.openings.get(o.id)!, footprint: fp(d.openings.get(o.id)!),
       along_mm: o.along.value, width_mm: o.width.value, sill_mm: o.sill.value, head_mm: o.head.value, rooms: o.rooms,
       ...(o.label ? { label: o.label } : {}), status: minStatus(o.along.status, o.width.status) };
   });
@@ -30,7 +31,8 @@ export function geometryLevel(plan: PlanData, ws: string, comp: string): Geometr
       ...(r.reported_area_m2 !== undefined ? { reported_area_m2: r.reported_area_m2 } : {}), status: minStatus(r.provenance.status, ...bound) };
   });
   const status = weakest([...walls, ...openings, ...rooms].map(x => x.status));
-  return { level: plan.level, walls, frozen, openings, rooms, ...(status ? { status } : {}) };
+  const lv = plan.level as typeof plan.level & { slab_thickness_mm?: number; slab_mm?: number };
+  return { level: { ...plan.level, slab_mm: lv.slab_mm ?? lv.slab_thickness_mm ?? 0 } as typeof plan.level, ...({ slabs: [] } as object), walls, frozen, openings, rooms, ...(status ? { status } : {}) };
 }
 
 export function roomSet(g: GeometryLevel): RoomSet {
