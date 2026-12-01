@@ -241,9 +241,12 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
       ] },
     ],
   };
+  // E-7: editor tabs whose id equals a common tab are merged into it (editor groups first); others become extra tabs.
+  const lock = (g: RibbonGroup): RibbonGroup => ({ ...g, commands: g.commands.map(x => ({ ...x, disabled: x.disabled || readOnly })) });
+  for (const et of editorTabs.tabs) if (common[et.id] && et.id !== 'home') common[et.id] = [...et.groups.map(lock), ...common[et.id]];
   const ribbonTabs = [
     { id: 'home', label: t('rb.home') }, { id: 'insert', label: t('rb.insert') }, { id: 'analyze', label: t('rb.analyze') }, { id: 'view', label: t('rb.view') },
-    ...editorTabs.tabs.map(x => ({ id: `x:${x.id}`, label: x.label })),
+    ...editorTabs.tabs.filter(x => !common[x.id] || x.id === 'home').map(x => ({ id: `x:${x.id}`, label: x.label })),
   ];
   const groups: RibbonGroup[] = ribbonTab.startsWith('x:')
     ? (editorTabs.tabs.find(x => `x:${x.id}` === ribbonTab)?.groups ?? []).map(g => ({ ...g, commands: g.commands.map(x => ({ ...x, disabled: x.disabled || readOnly })) }))
