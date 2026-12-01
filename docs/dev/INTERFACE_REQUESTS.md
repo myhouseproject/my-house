@@ -417,3 +417,110 @@ in-place edit is shown disabled with the explanation (owner banner). `openCompon
 
 ## E-6 (resolved)
 Slabs/roofs/stairs are read from the model's own `model.yaml` (no floor plan payload needed).
+
+# R1 – D survey-underlay
+
+Branch `r1/survey-underlay`. Owned: `types/survey/`, `types/underlay/`, `shell/mapping/`. No frozen file and no file of
+another agent was edited; each item below says what works today and what needs the owner.
+
+## D-01 (F, blocking CI) – allow `pdfjs-dist` in `sdk/boundaries.ts`
+The mission adds `pdfjs-dist` (4.10, Apache-2.0) for the underlay. `sdk/boundaries.test.ts` fails with exactly these
+lines until the allowlist knows it:
+`types/underlay/render/{pdf-core.ts,pdf.worker.ts,render.test.ts}: 'pdfjs-dist…' is not in the shared-library allowlist`.
+**Change:** `SHARED_LIBS = [..., 'pdfjs-dist']` (or a per-type map `{ underlay: ['pdfjs-dist'] }`). pdf.js runs only inside
+the underlay's Web Worker chunk (`assets/pdf.worker-*.js`, 1.7 MB, loaded when a page is shown).
+(If C's plan editor should draw underlay tiles too, see D-09: then move `types/underlay/render/` to `sdk/render/`.)
+
+## D-02 (F, blocking CI) – `sdk/catalog.test.ts`: underlay is no longer planned
+`registry > ported types are usable, placeholders are planned` lists `'underlay'` in `PLANNED`. Move it to `READY`.
+
+## D-03 (tech lead + F) – Capture route `#/capture` (E13-F02-S01)
+The survey plugin exports the phone Capture flow as an extra UI entry (not yet in the frozen `ComponentTypePlugin`):
+```ts
+// sdk/plugin.ts (frozen – tech lead): ui: { editor; card?; capture?: () => Promise<{ default: ComponentType<CaptureProps> }> }
+// CaptureProps: types/survey/capture/api.ts
+//   { runtime: ProjectRuntime; registry?; locale; initial?: { ws?, survey?, room? }; onClose?(); onReview?({ target, connectorId }); storage?; author? }
+```
+**Shell (F):** route `{ page: 'capture'; ws?; survey?; room? }` ⇄ `#/capture?ws=&survey=&room=`; bottom-nav ⊕ and the
+desktop "Pomiar ⊕" open it; render full screen without rail:
+```tsx
+const p = registry.list().find(x => (x.ui as { capture?: unknown }).capture);   // myhouse.survey
+const { default: Capture } = await (p!.ui as { capture: () => Promise<CaptureModule> }).capture();
+<Capture runtime={runtime} registry={registry} locale={locale} initial={{ ws, survey, room }}
+  onClose={() => history.back()} onReview={({ target, connectorId }) => navigate(`#/w/${ws}/k/${target}/${connectorId}`)} />
+```
+Drafts live in `localStorage` (`myhouse.capture.v1.<ws>.<survey>`) until "Zapisz w inwentaryzacji" → one
+`survey.captureBatch` changeset. Offline banner from `navigator.onLine`.
+
+## D-04 (F) – mount the mapping dialog (E05-F04-S02)
+`import { MappingDialog } from '../mapping'` (`shell/mapping/index.ts`):
+`<MappingDialog runtime registry locale target={consumerComponentId} connectorId onClose onApplied? />`.
+Route: `#/w/{ws}/k/{component}/{connectorId}` (ux.md has only `{connectorId}`, which is unique per consumer only).
+Open it from: IOPanel row ⋯ "Edytuj mapowanie", the canvas wire, right after a `Measurements → floorplan` connect
+(first connection), and from Capture's "Przejrzyj Δ". Apply = **one** `runtime.transact` (core.updateConnector with
+`mapping` + `options {tolerance_mm, rule, conflicts?}` and the floor plan commands), then `runtime.refresh(target, connectorId)`.
+Pure parts are testable without a DOM: `shell/mapping/prepare.ts` (`prepareMapping(snapshot, target, connectorId, state)`).
+
+## D-05 (F, optional) – `EditorProps.outputOf(component, port)` (read-only)
+The survey sketch (E13-F01-S05) draws readings over the plan that *consumes* the survey (no connector the other way – it
+would be a cycle). The editor reads `(props as { outputOf? }).outputOf?.(planId, 'level')`; without it the sketch is a
+free sketch. Please pass `outputOf: (id, port) => snapshot.outputs[id]?.[port]` from EditorHost.
+
+## D-06 (F) – CSP (E37-F02-S02)
+`app/index.html` has no inline script (good). Add the policy for production builds only (Vite dev injects an inline
+React-refresh preamble), e.g. in `vite.config.ts`:
+```ts
+const CSP = "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'";
+plugins: [react(), { name: 'csp', apply: 'build', transformIndexHtml: html =>
+  html.replace('<head>', `<head>\n  <meta http-equiv="Content-Security-Policy" content="${CSP}" />`) }]
+```
+plus the header form (adds `frame-ancestors 'none'`, which a meta tag cannot carry) in the Pages/Worker `_headers`.
+`style-src 'unsafe-inline'` is needed for React `style={}` attributes. pdf.js is configured for this policy
+(`isEvalSupported:false`, `disableFontFace:true`, no scripting/XFA, runs in a module worker); uploads are sniffed by magic
+bytes (`types/underlay/render/sniff.ts`) – SVG/HTML are never rendered; tests include hostile PDF/SVG/HTML fixtures.
+
+## D-07 (B) – Measurements@1.1 (additive)
+Reading fields published today (zod strips them on parse, validation passes): `method: 'laser'|'tape'|'drawing'|'lidar'`,
+`by`, `at` (ISO), `device`, `room`, `target: { element, quantity: 'length'|'thickness'|'width'|'offset'|'sill'|'head'|'height'|'diagonal'|'other', from?, to? }`,
+`segmentOf`. Payload `spec: { id, evidence?, note? }` (already in 1.0) is now filled. Local superset: `types/survey/model.ts`.
+
+## D-08 (B) – ScaledUnderlay@1.1 (additive) + `collection: 'pages'`, `key: keyBy('id')`
+Top level stays the first page (1.0 consumers unchanged). Added: `id, name, kind: 'pdf'|'image', size, rotationDeg, locked,
+calibrated, scale { mmPerPx, measured?, declared?, deviationPct? }, residualPct?, rotationResidualDeg?,
+provenance { status:'project', source_status:'drawing', source_id:'<ws>/<comp>#<page>', source{kind,page,scale,file}, note, label{pl,en} },
+pages: [<same record per page>]`. With `collection: 'pages'` an element filter `{ kind:'elements', urns:['<ws>/<comp>#p2'] }`
+on a connector selects one page – "each page independently connectable" (E14-F01-S05) without dynamic ports.
+`transform` is row-major px→mm; px = PDF points at scale 1 (images: pixels), origin top-left, y down.
+
+## D-09 (C, + tech lead) – plan editor consumes the underlay as a locked layer
+Use `payload.pages[0] ?? payload`: draw tiles of `blob`/`page` with `transform` (px→mm, includes rotation and the
+anchor), clip to `crop` (px), `opacity`, locked unless the underlay page is unlocked. Tiles come from the underlay's
+`TileClient` (`tileClient().tile({ key: blob, url: blobUrl(blob), kind, page }, z, tx, ty)`, z = `levelFor(screenPxPerPagePx, dpr)`,
+tile px rect `[tx·512/2^z, ty·512/2^z, …]`). Types may not import each other, so please let the tech lead move
+`types/underlay/render/` (client, tiles, protocol, pdf.worker, pdf-core, sniff) to `sdk/render/` – no code change needed.
+Traced elements: claim `{ status: 'project', sourceId: provenance.source_id, note: provenance.note }` and element
+provenance `{ status:'project', source_status:'drawing', source_id, source, note }` → inspector ◐ "z rysunku (PDF s.7, skala 1:98,7)".
+
+## D-10 (A) – floor plan: bound claims and the R1 commands the mapping emits
+Mapping Apply emits (frozen catalogue): `addDimension` (id `M.<survey>.<key>`, faces of the walls at both ends of the
+room side, `face` from the reading datum: finished→`finish`, core→`core`), `setDimension` on re-apply, `setOpeningFromCorner`
+(`corner: '<room>.N<k>'`), `setRoom { clearHeight }`, `setThickness` (every segment of a wall group), `setOpeningParam`.
+Every command carries `claim { status, intent:'correction' (measured), expression, sourceId: '<survey>:measurements/<key>' }`.
+Please (1) implement them (`shell/mapping/replay.test.ts` "full replay" auto-enables when they exist), and (2) resolve
+claims whose `source_id` is `<survey>:measurements/<key>` against the connected Measurements on refresh (D5 bound claims),
+so a later corrected reading flows without re-running the dialog.
+**Convention used for S/N:** sides clockwise as drawn (y down), S1 = side with the room's entrance door, N(k) = start of
+S(k) (kernel `RoomTag.s1`). Readers in `types/survey/plan.ts` / `shell/mapping/plan.ts` prefer explicit `rooms[].corners`.
+
+## D-11 (A/B) – Geometry.Level 1.2: `rooms[].corners [{ name, at }]` and `rooms[].sides [{ name, face: FaceRef, length }]`
+From `SolvedRoom.corners` / `SolvedSurface.face`, so Capture and the mapping stop re-deriving sides from rects.
+
+## D-12 (documents owner) – PDF page inventory
+`types/documents/pdf.ts` returns no pages for PDFs with compressed object streams (all real architect PDFs tried).
+Workaround: the underlay also accepts the Documents `files` (FileSet) port and reads page count/size with pdf.js in its
+worker when a page is added. Better: Documents lists pages with pdf.js (same worker) so `PdfPageSet` is complete.
+
+## D-13 (F) – survey part stays `readings.yaml/2`
+New reading fields are optional; bumping the part version would break `sdk/catalog.test.ts` (it pins `readings.yaml/2`).
+An older app build would drop the new fields on save – acceptable only while all clients run R1.
