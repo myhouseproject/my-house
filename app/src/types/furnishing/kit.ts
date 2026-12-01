@@ -291,3 +291,35 @@ export function openingZone(room: RoomGeo, o: OpeningGeo, depth: number): Pt[] |
   const w = wallOf(room, o.wall); if (!w) return undefined;
   return [onWall(w, o.u0), onWall(w, o.u1), onWall(w, o.u1, depth), onWall(w, o.u0, depth)];
 }
+
+// ───────────────────────────── Drawing2D builder ─────────────────────────────
+// Conventions (Drawing2D@1, mm, plan axes): circle = [centre, point on circle]; arc = [centre, start, end];
+// dimension = [from, to, (optional) offset point] + text; text = [anchor].
+export type D2Kind = 'line' | 'polyline' | 'polygon' | 'circle' | 'arc' | 'text' | 'dimension' | 'hatch';
+export interface D2Item { id: string; layer: string; kind: D2Kind; points: Pt[]; text?: string; style?: { stroke?: string; fill?: string; width_mm?: number; dash?: number[] }; pick?: string }
+export class D2 {
+  items: D2Item[] = [];
+  private n = 0;
+  constructor(public layers: { id: string; name: string }[]) {}
+  add(layer: string, kind: D2Kind, points: Pt[], extra: Partial<Pick<D2Item, 'text' | 'style' | 'pick' | 'id'>> = {}) {
+    const { id, ...rest } = extra;
+    this.items.push({ id: id ?? `${layer}-${++this.n}`, layer, kind, points: points.map(p => [r1(p[0]), r1(p[1])] as Pt), ...rest });
+  }
+  /** Rooms, opening gaps and door swings as a thin background. */
+  rooms(ctx: RoomContext, layer = 'rooms') {
+    for (const r of ctx.rooms) {
+      this.add(layer, 'polygon', r.polygon, { style: { stroke: '#111827', width_mm: 0.5 } });
+      const b = bbox(r.polygon);
+      this.add(layer, 'text', [[(b[0] + b[2]) / 2, b[1] + 250]], { text: `${r.id} ${r.name}` });
+      for (const o of r.openings) {
+        const w = wallOf(r, o.wall); if (!w) continue;
+        this.add(layer, 'line', [onWall(w, o.u0), onWall(w, o.u1)], { style: { stroke: '#FFFFFF', width_mm: 1.2 } });
+        const sw = doorSwing(r, o);
+        if (sw) this.add(layer, 'polyline', sw, { style: { stroke: '#6B7280', width_mm: 0.18, dash: [3, 2] } });
+      }
+    }
+  }
+  payload(status: 'project' | 'derived' | 'to_verify' = 'project') {
+    return { units: 'mm' as const, layers: this.layers.map(l => ({ ...l, visible: true })), items: this.items, status };
+  }
+}
