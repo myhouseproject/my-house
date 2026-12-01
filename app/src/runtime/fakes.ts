@@ -116,3 +116,27 @@ export class FakeEngine implements Engine {
   }
   async hash(value: unknown): Promise<Hash> { return fakeHash(value as Json); }
 }
+
+/** Fake engine with the approved extras (inputHash, stateFor, inputHashes in results). */
+export class FakeEngineEx extends FakeEngine {
+  inputHashCalls = 0;
+  async evaluate(state: ProjectState, registry: TypeRegistry): Promise<EngineResult & { inputHashes: Record<string, Record<string, Hash>> }> {
+    const r = await super.evaluate(state, registry);
+    const inputHashes: Record<string, Record<string, Hash>> = {};
+    for (const [id, c] of Object.entries(state.components))
+      inputHashes[id] = Object.fromEntries(c.component.connectors.map(k => [k.id, 'in:' + (r.hashes[String(k.source.component)]?.outputs[k.source.port] ?? 'none')]));
+    for (const [id, c] of Object.entries(state.components)) {
+      const stale = c.component.connectors.some(k => k.policy === 'review' && k.accepted?.outputHash !== inputHashes[id][k.id]);
+      if (r.statuses[id].freshness !== 'planned') r.statuses[id] = { ...r.statuses[id], freshness: stale ? 'stale' : 'fresh' };
+    }
+    return { ...r, inputHashes };
+  }
+  async inputHash(state: ProjectState, registry: TypeRegistry, target: string, connectorId: string): Promise<Hash> {
+    this.inputHashCalls++;
+    return (await this.evaluate(state, registry)).inputHashes[target]?.[connectorId] ?? 'in:none';
+  }
+  stateFor(result: EngineResult, id: string, at: string) {
+    const h = result.hashes[id];
+    return h ? { definitionHash: h.definitionHash, outputs: Object.fromEntries(Object.entries(h.outputs).map(([p, hash]) => [p, { hash, computedWith: 'cw:' + h.definitionHash, at }])) } : undefined;
+  }
+}
