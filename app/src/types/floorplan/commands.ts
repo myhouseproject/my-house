@@ -459,12 +459,13 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
   return e.touch('walls', 'rooms').done();
 }
 
+type AnnotationFace = { wall: string; side: -1 | 1; face?: 'core' | 'finish' | 'axis' };
 // ───────────── annotations, level (slabs, roofs, stairs: building model) ─────────────
-export const addAnnotation = defineCommand<C['floorplan.addAnnotation']>({
-  type: 'floorplan.addAnnotation', schema: z.object({ id: z.string().min(1).optional(), kind: z.enum(['text', 'dimension', 'leader']), at: Pt, to: Pt.optional(), text: z.string().optional() }),
+export const addAnnotation = defineCommand<C['floorplan.addAnnotation'] & { a?: AnnotationFace; b?: AnnotationFace }>({   // a/b: R1 C-03, additive (requested for commands.api.ts)
+  type: 'floorplan.addAnnotation', schema: z.object({ id: z.string().min(1).optional(), kind: z.enum(['text', 'dimension', 'leader']), at: Pt, to: Pt.optional(), text: z.string().optional(), a: z.object({ wall: z.string().min(1), side: z.union([z.literal(-1), z.literal(1)]), face: z.enum(['core', 'finish', 'axis']).optional() }).optional(), b: z.object({ wall: z.string().min(1), side: z.union([z.literal(-1), z.literal(1)]), face: z.enum(['core', 'finish', 'axis']).optional() }).optional() }),
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts);
-    e.pp.annotations.annotations.push({ id: e.fresh(p.id, 'A'), kind: p.kind, at: p.at, ...(p.to ? { to: p.to } : {}), ...(p.text !== undefined ? { text: p.text } : {}) });
+    e.pp.annotations.annotations.push({ id: e.fresh(p.id, 'A'), kind: p.kind, at: p.at, ...(p.to ? { to: p.to } : {}), ...(p.text !== undefined ? { text: p.text } : {}), ...(p.kind === 'dimension' && p.a ? { a: p.a } : {}), ...(p.kind === 'dimension' && p.b ? { b: p.b } : {}) });
     return e.touch('annotations').done();
   },
   describe: (p, l) => L(l, `Opis: ${p.text ?? p.kind}`, `Annotation: ${p.text ?? p.kind}`),

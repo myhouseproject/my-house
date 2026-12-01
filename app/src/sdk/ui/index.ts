@@ -25,3 +25,4 @@ export { CanvasView, type CanvasViewApi, type CanvasViewProps, type CanvasPointe
 export { FloatingValueBox, type FloatingValueBoxProps } from './FloatingValueBox';
 export { BottomSheet, ContextMenu, ShortcutSheet, useIsPhone, type ContextItem } from './Overlays';
 export { poleOfInaccessibility, boxInPolygon, LabelSet, textWidthPx } from './labels';
+export { WhyButton } from './WhyButton';

@@ -96,6 +96,34 @@ jobs:
           name: a11y-report
           path: a11y-report.json
 
+  # E38-F03-S03 end-to-end flows (PDF start, phone capture, R07-like replay, option switch, canvas keyboard) on the
+  # desktop and phone viewports – synthetic data only, Chrome from the runner image. SVG display-list snapshots run in
+  # `npm test` (files under src/**/__snapshots__/*.svg, so drawing changes show up in the PR diff).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --prefix app
+      - run: npm run build --prefix app
+      - name: Browser tooling (puppeteer-core only, Chrome from the runner image)
+        run: mkdir -p /tmp/pt && npm install --prefix /tmp/pt --no-save --no-audit --no-fund puppeteer-core@23
+      - name: E2E flows (desktop + phone)
+        env: { PUPPETEER_CORE: /tmp/pt/node_modules/puppeteer-core, CHROME: /usr/bin/google-chrome }
+        run: node docs/dev/e2e/run.mjs app/dist e2e-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report
+          path: |
+            e2e-report.json
+            /tmp/e2e-*.png
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [build]

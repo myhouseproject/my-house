@@ -16,3 +16,4 @@ export { frameOf, formatDisplayLength, parseDisplayLength } from './frame';
 export type { EditorFrame, EditorLifecycle, FrameRibbonTab, FrameRibbonGroup, FrameRibbonCommand, FrameStatusItem, DisplayPrefs } from './frame';
 export { captureOf } from './capture';
 export type { CaptureProps, CaptureHook } from './capture';
+export * from './options';

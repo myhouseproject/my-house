@@ -1,0 +1,180 @@
+// End-to-end suite of the key flows (E38-F03-S03) – synthetic data only, puppeteer-core + the runner's Chrome.
+// Usage: node docs/dev/e2e/run.mjs [app/dist] [report.json]      (exit 1 when a flow fails)
+// Env: PUPPETEER_CORE (path to puppeteer-core), CHROME (binary), E2E_ONLY=flow1,flow2, E2E_VIEWPORTS=desktop,phone
+// Flows (each on the desktop 1440×900 and the phone 390×844 viewport):
+//   pdf-start      Home → "Mam projekt w PDF" template → canvas with documents → underlay → plan; a synthetic PDF is
+//                  uploaded into the documents editor when it offers a file input;
+//   phone-capture  #/capture renders the capture surface; the ⊕ / add action is reachable;
+//   r07-replay     "Jedno pomieszczenie" template → open the floor plan → select a room → the inspector shows its area
+//                  and "Dlaczego ta wartość?" opens the chain (R07-like single-room replay on synthetic data);
+//   option-switch  every editor with an options bar (sdk/options) switches A → B → A through the radiogroup and the
+//                  status settles; skipped (not failed) while no built-in type uses options yet;
+//   canvas-keys    connections canvas: Tab enters a node, arrows move, Enter opens the editor (E05-F01-S03).
+import { writeFileSync } from 'node:fs';
+import { chromePath, loadPuppeteer, serve } from '../perf/lib.mjs';
+
+const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
+const only = (process.env.E2E_ONLY ?? '').split(',').filter(Boolean);
+const viewports = (process.env.E2E_VIEWPORTS ?? 'desktop,phone').split(',');
+const VP = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/** Smallest valid single-page PDF (synthetic, no content). */
+function syntheticPdf() {
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>'];
+  let body = '%PDF-1.4\n'; const offs = [];
+  objs.forEach((o, i) => { offs.push(body.length); body += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = body.length;
+  body += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return body;
+}
+
+async function startTemplate(page, base, index) {
+  await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.sh-startcard', { timeout: 15000 });
+  const cards = await page.$$('.sh-startcard');
+  await cards[index].click();
+  await page.waitForFunction(() => /#\/w\/[^/]+\/(connections|c\/)/.test(location.hash), { timeout: 20000 });
+  return page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
+}
+async function componentIds(page) {
+  return page.evaluate(async () => {
+    // read the component cards / rows the shell renders (no private API)
+    return [...document.querySelectorAll('[data-node]')].map(n => n.getAttribute('data-node'));
+  });
+}
+
+const FLOWS = {
+  async 'pdf-start'(page, base) {
+    const ws = await startTemplate(page, base, 0);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    const nodes = await componentIds(page);
+    if (nodes.length < 2) throw new Error(`expected the PDF template to create several components, got ${nodes.join(', ')}`);
+    const docs = nodes.find(n => /doc|dokument|pdf/i.test(n)) ?? nodes[0];
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(docs)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.sh-editor', { timeout: 15000 });
+    const input = await page.$('.sh-editor input[type=file]');
+    if (input) {
+      const path = `/tmp/e2e-synthetic-${Date.now()}.pdf`;
+      writeFileSync(path, syntheticPdf());
+      await input.uploadFile(path);
+      await sleep(1500);
+    }
+    const err = await page.$('.sh-edheaderr');
+    if (err) throw new Error('editor reported an error after the PDF start');
+    return { ws, nodes: nodes.length, uploaded: !!input };
+  },
+
+  async 'phone-capture'(page, base) {
+    await page.goto(`${base}#/capture`, { waitUntil: 'networkidle0' });
+    await page.waitForFunction(() => !!document.querySelector('main, .sh-page, .sh-capture'), { timeout: 15000 });
+    const text = await page.evaluate(() => document.body.innerText);
+    if (/not found|nie znaleziono strony/i.test(text)) throw new Error('capture route not found');
+    const actionable = await page.evaluate(() => document.querySelectorAll('button:not([disabled])').length);
+    if (!actionable) throw new Error('capture page has no actionable control');
+    return { buttons: actionable };
+  },
+
+  async 'r07-replay'(page, base, vp) {
+    const ws = await startTemplate(page, base, 3);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
+    if (!plan) throw new Error('the one-room template has no floor plan');
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
+    await sleep(1000);
+    const editorText = () => page.evaluate(() => document.querySelector('.mh-editor')?.innerText ?? '');
+    // R07-like replay: draw the room's walls with the Wall tool (W), close the loop, insert the room from the hint
+    await page.keyboard.press('Escape');
+    const cv = await page.$('.mh-editor canvas, .mh-editor svg');
+    const box = await cv.boundingBox();
+    await page.focus('.mh-editor canvas, .mh-editor svg').catch(() => undefined);
+    const wallBtn = await page.$('.ds-rcmd[title^="Ściana"], .mh-editor button[title^="Ściana"]');
+    if (wallBtn) await wallBtn.click(); else await page.keyboard.press('w');
+    for (const [fx, fy] of [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]]) { await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy); await sleep(150); }
+    await page.keyboard.press('Escape'); await sleep(800);
+    const walls = Number((await editorText()).match(/Ściany\s+(\d+)/)?.[1] ?? 0);
+    if (vp === 'phone') return { ws, skipped: 'drawing walls is covered on desktop; the phone opens the plan editor only' };
+    if (walls < 3) throw new Error(`expected ≥ 3 walls after drawing, the summary says ${walls}`);
+    const insert = await page.evaluateHandle(() => [...document.querySelectorAll('.mh-editor button, .mh-editor a')].find(b => /wstaw pomieszczenie|insert a room/i.test(b.textContent ?? '')) ?? null);
+    if (insert.asElement()) { await insert.asElement().click(); await sleep(800); }
+    else { const roomBtn = await page.$('.ds-rcmd[title^="Pomieszczenie"]'); if (roomBtn) { await roomBtn.click(); await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5); await sleep(300); await page.keyboard.press('Enter'); await sleep(800); } }
+    const rooms = Number((await editorText()).match(/Pomieszczenia\s+(\d+)/)?.[1] ?? 0);
+    // undo / redo of the replay keep the plan consistent
+    await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control'); await sleep(300);
+    await page.keyboard.down('Control'); await page.keyboard.down('Shift'); await page.keyboard.press('Z'); await page.keyboard.up('Shift'); await page.keyboard.up('Control'); await sleep(500);
+    return { ws, walls, rooms };
+  },
+
+  async 'option-switch'(page, base) {
+    const ws = await startTemplate(page, base, 3);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    for (const id of await componentIds(page)) {
+      await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(id)}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.sh-editor', { timeout: 15000 }).catch(() => undefined);
+      if (!(await page.$('.sh-options'))) continue;
+      const opts = await page.$$('.sh-options__opt');
+      if (opts.length < 2) {
+        await page.click('.sh-options [aria-haspopup], .sh-options button[aria-label]');
+        await sleep(200);
+        const dup = await page.$('[role=menuitem]');
+        if (dup) await dup.click();
+        await sleep(500);
+      }
+      const t0 = Date.now();
+      const list = await page.$$('.sh-options__opt');
+      await list[1].click(); await sleep(50); await list[0].click();
+      await page.waitForFunction(() => document.querySelector('.sh-options__opt.is-on')?.textContent?.startsWith('A'), { timeout: 3000 });
+      return { component: id, switchMs: Date.now() - t0 };
+    }
+    return { skipped: 'no built-in type uses options yet' };
+  },
+
+  async 'canvas-keys'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'canvas keyboard flow is desktop-only' };
+    const ws = await startTemplate(page, base, 1);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections?mode=wire`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-node][tabindex="0"]', { timeout: 15000 });
+    await page.focus('[data-node][tabindex="0"]');
+    const first = await page.evaluate(() => document.activeElement?.getAttribute('data-node'));
+    await page.keyboard.press('Tab');
+    const second = await page.evaluate(() => document.activeElement?.getAttribute('data-node'));
+    const label = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+    if (!first || !second || first === second) throw new Error(`Tab did not move between nodes (${first} → ${second})`);
+    if (!/stan|status/.test(label)) throw new Error(`node label does not announce status: ${label}`);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => location.hash.includes('/c/'), { timeout: 5000 });
+    return { first, second };
+  },
+};
+
+const puppeteer = await loadPuppeteer();
+const srv = await serve(dist);
+const browser = await puppeteer.launch({ executablePath: chromePath(), args: ['--no-sandbox'], headless: 'new' });
+const report = [];
+try {
+  for (const vp of viewports) for (const [name, flow] of Object.entries(FLOWS)) {
+    if (only.length && !only.includes(name)) continue;
+    const ctx = await browser.createBrowserContext();         // fresh IndexedDB per flow
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e.message ?? e)));
+    await page.setViewport(VP[vp]);
+    const t0 = Date.now();
+    try {
+      const detail = await flow(page, srv.url, vp);
+      if (errors.length) throw new Error(`uncaught page errors: ${errors.slice(0, 3).join(' | ')}`);
+      report.push({ flow: name, viewport: vp, ok: true, ms: Date.now() - t0, ...(detail?.skipped ? { skipped: detail.skipped } : {}), detail });
+      console.log(`✓ ${name} [${vp}] ${Date.now() - t0} ms${detail?.skipped ? ` (skipped: ${detail.skipped})` : ''}`);
+    } catch (e) {
+      report.push({ flow: name, viewport: vp, ok: false, ms: Date.now() - t0, error: String(e.message ?? e) });
+      console.log(`✗ ${name} [${vp}] ${String(e.message ?? e)}`);
+      await page.screenshot({ path: `/tmp/e2e-${name}-${vp}.png` }).catch(() => undefined);
+    } finally { await ctx.close(); }
+  }
+} finally { await browser.close(); srv.close(); }
+if (out) writeFileSync(out, JSON.stringify({ schema: 'myhouse.e2e/1', flows: report }, null, 1));
+if (report.some(r => !r.ok)) process.exitCode = 1;

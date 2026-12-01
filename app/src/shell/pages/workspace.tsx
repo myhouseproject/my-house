@@ -1,7 +1,7 @@
 // Workspace page: header with tabs Składniki | Połączenia | Warianty | Zmiany | Członkowie | Ustawienia
 // (+ Kosz), components list with filters, folders and ⋯ verbs, changes/history/bundle, recycle bin.
 // No forced order anywhere – there is no stages strip (ux.md principle 2).
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { Folder, LoadedComponent, StageId } from '../../core/model';
 import {
   Banner, Button, CATEGORIES, Dialog, EmptyState, FRESHNESS, FRESHNESS_ORDER, I, Icon, Input, Menu, Pill, SearchBox, Select, Skeleton, StatusPill, Table, Tabs,
@@ -12,7 +12,8 @@ import { InputDots, TypeIcon, WsChip, folderNameError, folderPath, useVerbs } fr
 import { fmtRelative } from '../format';
 import { R, type ListFilters, type Route, type WorkspaceTab } from '../router';
 import { downloadBundle } from '../overlays';
-import { ConnectionsCanvas } from '../canvas/Canvas';
+// the connections canvas loads on demand (shell bundle budget, E38-F02-S01)
+const ConnectionsCanvas = lazy(() => import('../canvas/Canvas').then(m => ({ default: m.ConnectionsCanvas })));
 import { FlowStrip } from './FlowStrip';
 import { UpdateAllDialog } from '../updateAll';
 import { ChangesPanel } from '../editor/ChangesPanel';
@@ -59,7 +60,7 @@ export function WorkspacePage({ route }: { route: Extract<Route, { page: 'worksp
         <Tabs label={t('wsp.tabs')} value={route.tab} onChange={id => navigate(R.wsTab(ws.id, id as WorkspaceTab))} items={tabs} />
       </header>
       {route.tab === 'components' && <ComponentsList filters={route.filters} />}
-      {route.tab === 'connections' && <ConnectionsCanvas focus={route.focus} mode={route.mode ?? (isPhone ? 'lineage' : 'wire')} />}
+      {route.tab === 'connections' && <Suspense fallback={<div className="sh-page"><Skeleton rows={5} height={60} /></div>}><ConnectionsCanvas focus={route.focus} canvas={route.canvas} mode={route.mode ?? (isPhone ? 'lineage' : 'wire')} /></Suspense>}
       {route.tab === 'variants' && <div className="sh-page"><EmptyState icon={I.variants} title={t('wsp.variants')} text={t('var.lead')} /></div>}
       {route.tab === 'changes' && <ChangesTab />}
       {route.tab === 'members' && <MembersTab />}

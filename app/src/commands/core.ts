@@ -1,5 +1,7 @@
 // Platform commands 'core.*': the only way to write component envelopes (name, folder, connectors, lifecycle)
 // and the workspace record. Pure: (state, payload, envelope) → new state. Timestamps and authors come from the envelope.
+import { isMappable } from '../engine/fieldmap';
+import { contracts } from '../contracts/index';
 import { z } from 'zod';
 import type {
   CommandEnvelope, Component, ComponentId, Connector, Json, LoadedComponent, Parts, PartRef, ProjectState, Role,
@@ -100,7 +102,9 @@ export function checkConnect(state: ProjectState, targetId: ComponentId, k: Conn
       const want = parseContractRef(inPort.contract), have = parseContractRef(outPort.contract);
       if (want.id !== have.id || !satisfies(have.range, want.range)) {
         const b = bridge(outPort.contract, inPort.contract);   // E04-F01-S03: older minors bridged by adapters
-        if (!b.ok) return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract} (${b.reason})` };
+        // E04-F02-S07: a Table (CSV columns) can feed any record contract through a field mapping
+        const mappable = !b.ok && want.id !== have.id && isMappable(contracts.resolve(outPort.contract), contracts.resolve(inPort.contract), !!k.mapping && Object.keys(k.mapping).length > 0);
+        if (!b.ok && !mappable) return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract} (${b.reason})` };
       }
     }
   }

@@ -63,3 +63,38 @@ export function validateParts(plugin: ComponentTypePlugin, parts: Parts): string
   }
   return errors;
 }
+
+/**
+ * R1-A2: bring a loaded component up to its type's current part versions – migrate older parts (`migrate[n]`), take a
+ * declared-but-missing part from `create()` – and update the PartRefs so the next save writes the new versions.
+ * Returns the same object when nothing changed. Parts that fail to migrate stay as stored (the engine reports them).
+ */
+export function upgradeParts(plugin: ComponentTypePlugin, loaded: LoadedComponent): { loaded: LoadedComponent; migrated: string[] } {
+  const refs = new Map(loaded.component.parts.map(r => [r.path, r] as [string, PartRef]));
+  const parts: Parts = { ...loaded.parts };
+  const migrated: string[] = [];
+  let created: Parts | undefined;
+  for (const [path, decl] of Object.entries(plugin.definition.parts)) {
+    if (!(path in parts)) {
+      created ??= (() => { try { return plugin.definition.create({ workspace: loaded.component.workspace, id: loaded.component.id, at: loaded.component.lifecycle.created.at, author: loaded.component.lifecycle.created.by }, loaded.component.settings); } catch { return {}; } })();
+      if (path in created) { parts[path] = created[path]; migrated.push(`${path}: added`); }
+      continue;
+    }
+    const ref = refs.get(path);
+    const from = ref ? partVersionOf(ref.schema) : decl.version;
+    if (from >= decl.version) continue;
+    try { parts[path] = migratePart(decl, parts[path], from, path); migrated.push(`${path}: ${from} → ${decl.version}`); }
+    catch { /* leave as stored */ }
+  }
+  if (!migrated.length) return { loaded, migrated };
+  const known = new Set(Object.keys(plugin.definition.parts));
+  const partRefsNext: PartRef[] = [
+    ...loaded.component.parts.filter(r => !known.has(r.path)),
+    ...Object.entries(plugin.definition.parts).filter(([p]) => p in parts).map(([p, d]) => {
+      const old = refs.get(p);
+      const v = migrated.some(m => m.startsWith(`${p}:`)) ? d.version : old ? partVersionOf(old.schema) : d.version;
+      return { path: p, schema: partSchemaId(p, v) };
+    }),
+  ];
+  return { loaded: { component: { ...loaded.component, parts: partRefsNext }, parts }, migrated };
+}

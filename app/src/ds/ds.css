@@ -210,3 +210,7 @@
 .ds-card.is-clickable { cursor: pointer; }
 .ds-card.is-clickable:hover { border-color: var(--line-strong); }
 .ds-card.is-selected { border: 2px solid var(--accent); padding: 15px; }
+
+/* R2 tablet ribbon: one row of icon buttons + overflow menu (E34-F01-S02) */
+.ds-ribbon.is-overflow .ds-ribbon__body { height: 48px; align-items: center; gap: 4px; overflow: hidden; }
+.ds-rcmd--icon { width: 40px; height: 40px; display: inline-grid; place-items: center; padding: 0; }
