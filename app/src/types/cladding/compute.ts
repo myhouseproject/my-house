@@ -5,15 +5,15 @@ import type { Quantities } from '../../contracts/money';
 import type { FinishLayout } from '../../contracts/r2';
 import { bboxOf, pieceOutline } from '../../kernel/tiles';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
-import { readPart } from '../../sdk';
+import type { Json } from '../../sdk';
 import type { OptionLayout } from './engine';
-import { finishLayout, layoutAll, pointsInPieces, pointsOn, weakest } from './engine';
-import { CLADDING, CladdingPart, OPTIONS, OptionsPart } from './model';
+import { finishLayout, layoutAll, layoutOption, pointsInPieces, pointsOn, readCladding, totalsOf, evalContext, weakest } from './engine';
+import { CLADDING, FINISHES, OPTIONS } from './model';
 
-const deps = { parts: [CLADDING, OPTIONS], inputs: ['surfaces', 'products', 'patterns'] };
-const cutDeps = { parts: [CLADDING, OPTIONS], inputs: ['surfaces', 'products', 'patterns', 'points'] };
-export const partsOf = (parts: Readonly<Parts>) => ({ part: CladdingPart.parse(readPart(parts, CLADDING)), options: OptionsPart.parse(readPart(parts, OPTIONS)) });
-const all = (parts: Parts, inputs: ResolvedInputs) => { const p = partsOf(parts); return layoutAll(p.part, p.options, inputs, [parts[CLADDING], parts[OPTIONS]]); };
+const deps = { parts: [CLADDING, FINISHES, OPTIONS], settings: true, inputs: ['surfaces', 'products', 'patterns'] };
+const cutDeps = { parts: [CLADDING, FINISHES, OPTIONS], settings: true, inputs: ['surfaces', 'products', 'patterns', 'points'] };
+export const partsOf = (parts: Readonly<Parts>, settings?: Readonly<Record<string, Json>>) => readCladding(parts, settings);
+const all = (parts: Parts, inputs: ResolvedInputs, settings: Readonly<Record<string, Json>>) => { const p = partsOf(parts, settings); return layoutAll(p.part, p.options, inputs, [parts[CLADDING], parts[FINISHES], parts[OPTIONS], p.options.active]); };
 const activeOf = (layouts: OptionLayout[], active: string) => layouts.find(l => l.option.id === active) ?? layouts[0];
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -100,6 +100,16 @@ export function cutTable(o: OptionLayout, inputs?: ResolvedInputs): Table {
   };
 }
 
+/** sdk/options `variants` measures for one option view (one option laid out, not all of them). */
+export function optionMeasures(view: { id: string; name: string; parts: Parts }, ctx: ComputeContext, inputs: ResolvedInputs): Record<string, number> {
+  const { part, options } = readCladding(view.parts, { ...ctx.settings, option: view.id });
+  const opt = options.options.find(o => o.id === view.id);
+  if (!opt) return {};
+  const l = layoutOption(evalContext(part, options, inputs), opt); l.totals = totalsOf(l);
+  return { 'tiles.pieces': l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2 };
+}
+export const optionSummary = (_v: unknown, m: Record<string, number>) => `${m['tiles.pieces'] ?? 0} płytek, ${m['tiles.cuts'] ?? 0} docinek (${m['tiles.small'] ?? 0} poniżej minimum), ${m['tiles.boxes'] ?? 0} opak., ${m['tiles.area_m2'] ?? 0} m²`;
+
 export function variantPayload(layouts: OptionLayout[], componentId: string): VariantSet {
   return {
     options: layouts.map(l => ({
@@ -111,12 +121,11 @@ export function variantPayload(layouts: OptionLayout[], componentId: string): Va
 }
 
 export const outputs: Record<string, OutputDef> = {
-  layout: { dependsOn: deps, compute: (_c: ComputeContext, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return finishLayout(ctx, layouts) satisfies FinishLayout; } },
-  quantities: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return quantitiesPayload(activeOf(layouts, ctx.options.active)); } },
-  view: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return drawingPayload(activeOf(layouts, ctx.options.active)); } },
-  cuts: { dependsOn: cutDeps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return cutTable(activeOf(layouts, ctx.options.active), inputs); } },
-  options: { dependsOn: deps, compute: (c, parts, inputs) => variantPayload(all(parts, inputs).layouts, c.componentId) },
-};
+  layout: { dependsOn: deps, compute: (_c: ComputeContext, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return finishLayout(ctx, layouts) satisfies FinishLayout; } },
+  quantities: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return quantitiesPayload(activeOf(layouts, ctx.options.active)); } },
+  view: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return drawingPayload(activeOf(layouts, ctx.options.active)); } },
+  cuts: { dependsOn: cutDeps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return cutTable(activeOf(layouts, ctx.options.active), inputs); } },
+  };
 
 /** Measures over the published layout (active option): tiles.pieces, tiles.cuts, tiles.boxes, tiles.waste_pct. */
 const activeQuantities = (p: unknown) => {
@@ -135,7 +144,7 @@ export const checks: CheckDef[] = [{
   id: 'cladding.layout',
   run: (ctx, parts, outs): Problem[] => {
     const f = outs.layout as FinishLayout | undefined;
-    const { options, part } = partsOf(parts);
+    const { options, part } = partsOf(parts, ctx.settings);
     const out: Problem[] = [];
     const active = options.active;
     for (const s of f?.finishes.filter(x => x.option === active) ?? []) {

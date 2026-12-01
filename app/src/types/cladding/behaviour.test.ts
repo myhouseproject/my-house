@@ -1,6 +1,6 @@
 // Cladding behaviour: commands (assign, bands, options), quantities and measures, review diff inputs, scene helpers.
 import { describe, expect, it } from 'vitest';
-import { applyCommand, computeAll, type LoadedComponent } from '../../sdk';
+import { computeAll, type LoadedComponent } from '../../sdk';
 import type { FinishLayout } from '../../contracts/r2';
 import type { Quantities } from '../../contracts/money';
 import type { Table, VariantSet } from '../../contracts/deliverables';
@@ -8,12 +8,16 @@ import { optimiseOrigin, rect, surfaceRegion } from '../../kernel/tiles';
 import cladding from './index';
 import { bathroomCase, freeWallCase } from './fixtures';
 import { measures } from './compute';
-import { bandSpec, doorWidths, layoutAll } from './engine';
-import { CLADDING, CladdingPart, OPTIONS, OptionsPart } from './model';
+import { bandSpec, doorWidths, layoutAll, optionsViewOf } from './engine';
+import { CLADDING, CladdingPart } from './model';
 import { buildScene, projectPoints, snapLines } from './scene';
 
-const run = (c: LoadedComponent, type: string, payload: unknown): LoadedComponent => ({ ...c, parts: applyCommand(cladding, c, type, payload as never) });
-const opts = (c: LoadedComponent) => OptionsPart.parse(c.parts[OPTIONS]);
+const run = (c: LoadedComponent, type: string, payload: unknown): LoadedComponent => {
+  const cmd = cladding.commands.find(x => x.type === type)!;
+  const r = cmd.apply({ component: c.component, at: '2026-01-01T00:00:00Z', author: 'owner' }, c.parts, cmd.schema.parse(payload));
+  return { component: { ...c.component, settings: r.settings ?? c.component.settings }, parts: r.parts };
+};
+const opts = (c: LoadedComponent) => optionsViewOf(c.parts, c.component.settings);
 
 describe('commands', () => {
   it('assigning a product to an unfinished surface creates a full-height band; splitting gives tiles to 2400, paint above', () => {
@@ -31,15 +35,15 @@ describe('commands', () => {
   });
   it('options: Duplicate as B copies the finishes and activates B; remove falls back', () => {
     let c = freeWallCase(cladding).component;
-    c = run(c, 'cladding.duplicateOption', {});
+    c = run(c, 'cladding.option.duplicate', { activate: true });
     expect(opts(c).active).toBe('B');
     expect(opts(c).options[1].finishes).toEqual(opts(c).options[0].finishes);
     c = run(c, 'cladding.setBand', { surface: 'free:F1', band: { ...opts(c).options[1].finishes[0].bands[0], pattern: 'brick-1/2' } });
     expect(opts(c).options[0].finishes[0].bands[0].pattern).toBe('grid');           // A untouched
     expect(opts(c).options[1].finishes[0].bands[0].pattern).toBe('brick-1/2');
-    c = run(c, 'cladding.removeOption', { id: 'B' });
+    c = run(c, 'cladding.option.delete', { id: 'B' });
     expect(opts(c).active).toBe('A');
-    expect(() => run(c, 'cladding.removeOption', { id: 'A' })).toThrow(/ostatniej/);
+    expect(() => run(c, 'cladding.option.delete', { id: 'A' })).toThrow();
   });
   it('start point is stored in surface coordinates (0.1 mm)', () => {
     let c = freeWallCase(cladding).component;
@@ -72,7 +76,7 @@ describe('outputs', () => {
     const a = f.finishes.filter(x => x.option === 'A');
     const pieces = measures.find(m => m.id === 'tiles.pieces')!.evaluate(f);
     expect(pieces).toBe(a.flatMap(x => x.quantities).reduce((s, q) => s + q.pieces, 0));
-    const v = out.options as VariantSet;
+    const v = out.variants as VariantSet;
     expect(v.options.map(o => o.id)).toEqual(['A', 'B', 'C']);
     expect(v.options[0].measures['tiles.pieces']).toBeGreaterThan(0);
     const cuts = out.cuts as Table;
@@ -104,7 +108,7 @@ describe('optimise start point (E19-F02-S05 example: cuts below 200 mm 4 → 0)'
 describe('scene and snaps', () => {
   it('snap lines include opening edges, axis and the surface centre; service points project through frame3d', async () => {
     const c = bathroomCase(cladding);
-    const { ctx } = layoutAll(CladdingPart.parse(c.component.parts[CLADDING]), OptionsPart.parse(c.component.parts[OPTIONS]), c.inputs);
+    const { ctx } = layoutAll(CladdingPart.parse(c.component.parts[CLADDING]), optionsViewOf(c.component.parts, c.component.component.settings), c.inputs);
     const s1 = ctx.surfaces.find(s => s.urn.endsWith('R90.S1'))!;
     const sn = snapLines(s1);
     expect(sn.u.map(x => x.at)).toEqual(expect.arrayContaining([150, 950, 550, 1325]));
@@ -118,7 +122,7 @@ describe('scene and snaps', () => {
     const c0 = freeWallCase(cladding);
     const c = { ...c0, component: run(c0.component, 'cladding.setOrigin', { surface: 'free:F1', band: 'B1', origin: [80, 0] }) };
     const p = c.component.parts;
-    const { ctx, layouts } = layoutAll(CladdingPart.parse(p[CLADDING]), OptionsPart.parse(p[OPTIONS]), c.inputs);
+    const { ctx, layouts } = layoutAll(CladdingPart.parse(p[CLADDING]), optionsViewOf(p, c.component.component.settings), c.inputs);
     const s = layouts[0].surfaces[0];
     const list = buildScene(s.rec, s.design, s.layout, { labels: true, products: ctx.products });
     const cuts = list.layers.find(l => l.id === 'cuts')!.items;
@@ -166,7 +170,7 @@ describe('integration: library catalogue, bathroom façade commands, service poi
     expect(rows).toHaveLength(1);
     expect(rows[0].cells.surface).toBe('R90.S2');
     const p = c0.component.parts;
-    const { ctx, layouts } = layoutAll(CladdingPart.parse(p[CLADDING]), OptionsPart.parse(p[OPTIONS]), inputs);
+    const { ctx, layouts } = layoutAll(CladdingPart.parse(p[CLADDING]), optionsViewOf(p, c0.component.component.settings), inputs);
     const s = layouts[0].surfaces.find(x => x.rec.urn.endsWith('R90.S2'))!;
     const list = buildScene(s.rec, s.design, s.layout, { labels: true, products: ctx.products, points: [{ urn: 'demo/plumbing#P1', kind: 'socket', label: 'gniazdo', u: 700, v: 1100 }] });
     expect(list.layers.find(l => l.id === 'points')!.items.some(i => i.k === 'glyph')).toBe(true);
@@ -180,9 +184,28 @@ describe('regression: option totals over several surfaces', () => {
     const f = out.layout as FinishLayout;
     const tile = 'lib-demo#tile-60x120';
     const perSurface = f.finishes.filter(x => x.option === 'A').flatMap(x => x.quantities).filter(q => q.product === tile);
-    const v = (out.options as VariantSet).options.find(o => o.id === 'A')!;
+    const v = (out.variants as VariantSet).options.find(o => o.id === 'A')!;
     expect(v.measures['tiles.cuts']).toBe(perSurface.reduce((a, q) => a + q.cutPieces, 0));
     expect(v.measures['tiles.pieces']).toBeLessThanOrEqual(perSurface.reduce((a, q) => a + q.fullPieces + q.cutPieces, 0));
     expect(v.measures['tiles.pieces']).toBeGreaterThan(perSurface.reduce((a, q) => a + q.fullPieces, 0));
+  });
+});
+
+describe('migration: pre-sdk/options cladding parts', () => {
+  it('options.yaml/1 (old layout) upgrades on load: B stays active with its finishes, A kept, edits continue', async () => {
+    const { upgradeParts, validateParts } = await import('../../sdk');
+    const { preOptionsComponent } = await import('./fixtures');
+    const up = upgradeParts(cladding, preOptionsComponent(cladding));
+    expect(up.migrated).toEqual(expect.arrayContaining(['finishes.yaml: added', 'options.yaml: 1 → 2']));
+    expect(validateParts(cladding, up.loaded.parts)).toEqual([]);
+    const v = optionsViewOf(up.loaded.parts, up.loaded.component.settings);
+    expect(v.active).toBe('B');
+    expect(v.options.map(o => [o.id, o.finishes.length])).toEqual([['B', 1], ['A', 0]]);
+    const out = computeAll(cladding, up.loaded, {});
+    expect((out.layout as FinishLayout).finishes.filter(f => f.option === 'B')).toHaveLength(1);
+    // the first edit writes finishes.yaml and drops the migration copy
+    const c = run(up.loaded, 'cladding.setOrigin', { surface: 'free:F1', x: 40 });
+    expect(optionsViewOf(c.parts, c.component.settings).options[0].finishes[0].bands[0].origin[0]).toBe(40);
+    expect((c.parts['options.yaml'] as { list: { parts?: unknown }[] }).list[0].parts).toBeUndefined();
   });
 });

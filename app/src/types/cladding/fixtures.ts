@@ -4,8 +4,8 @@ import type { ProductRef } from '../../contracts/library';
 import type { SurfaceSet } from '../../contracts/building';
 import type { ComponentTypePlugin, FixtureSet, LoadedComponent } from '../../sdk';
 import { partRefs } from '../../sdk';
-import type { BandDesign, CladdingPart, OptionsPart } from './model';
-import { BandDesign as Band, CLADDING, OPTIONS, emptyCladding } from './model';
+import type { BandDesign, CladdingPart, OptionDef } from './model';
+import { BandDesign as Band, CLADDING, FINISHES, OPTIONS, emptyCladding } from './model';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const U = (e: string) => `model-demo#${e}`;
@@ -40,9 +40,7 @@ export const demoCladding = (): CladdingPart => ({
     { id: 'skirting-white', name: 'Listwa biała 60 mm', kind: 'skirting', length_mm: 2500 },
   ],
 });
-export const demoOptions = (): OptionsPart => ({
-  active: 'A',
-  options: [
+export const demoOptionList = (): OptionDef[] => ([
     { id: 'A', name: 'A – układ prosty', finishes: [
       { surface: U('R90.F'), bands: [band({ id: 'B1', kind: 'tiles', product: demoTile.product.urn, from_mm: -1e5, to_mm: 1e5, origin: [25, 0] })], skirting: { product: 'skirting-white', height_mm: 60 } },
       ...walls.map(w => ({ surface: w, bands: wallBands('grid') })),
@@ -53,7 +51,11 @@ export const demoOptions = (): OptionsPart => ({
       ...walls.map(w => ({ surface: w, bands: wallBands('brick-1/2') })),
     ] },
     { id: 'C', name: 'C – płytki pionowo', finishes: walls.map(w => ({ surface: w, bands: wallBands('grid', 'vertical') })) },
-  ],
+]);
+/** Option list → parts in the sdk/options swap layout (first option active: finishes.yaml; others: their own copy). */
+export const optionParts = (list: OptionDef[]): Record<string, unknown> => ({
+  [FINISHES]: { finishes: list[0].finishes },
+  [OPTIONS]: { list: list.map((o, i) => ({ id: o.id, name: o.name, ...(i > 0 ? { parts: { [FINISHES]: { finishes: o.finishes } } } : {}) })) },
 });
 
 const comp = (plugin: ComponentTypePlugin, connectors: LoadedComponent['component']['connectors'], parts: Record<string, unknown>): LoadedComponent => ({
@@ -69,7 +71,7 @@ export const freeWallCase = (plugin: ComponentTypePlugin): FixtureSet['cases'][n
   name: 'free-form wall, nothing connected',
   component: comp(plugin, [], {
     [CLADDING]: { ...emptyCladding(), products: [{ id: 'tile-30x60', name: 'Płytka 30×60', kind: 'tile', length_mm: 598, width_mm: 298, pack: { pcs: 8 } }], surfaces: [{ id: 'F1', name: 'Ściana 2,40 × 2,10', kind: 'wall', outline: rect(0, 0, 2400, 2100), holes: [] }] },
-    [OPTIONS]: { active: 'A', options: [{ id: 'A', name: 'A', finishes: [{ surface: 'free:F1', bands: [band({ id: 'B1', kind: 'tiles', product: 'tile-30x60', from_mm: 0, to_mm: 2100, origin: [0, 0] })] }] }] },
+    ...optionParts([{ id: 'A', name: 'A', finishes: [{ surface: 'free:F1', bands: [band({ id: 'B1', kind: 'tiles', product: 'tile-30x60', from_mm: 0, to_mm: 2100, origin: [0, 0] })] }] }]),
   }),
   inputs: {},
 });
@@ -79,14 +81,20 @@ export const bathroomCase = (plugin: ComponentTypePlugin): FixtureSet['cases'][n
   component: comp(plugin, [
     { id: 'c-surfaces', target: { port: 'surfaces' }, source: { component: 'model-demo', port: 'surfaces' }, policy: 'review', filter: { kind: 'elements', urns: demoSurfaces.surfaces.map(s => s.urn) } },
     { id: 'c-tile', target: { port: 'products' }, source: { component: 'lib-demo', port: 'products' }, policy: 'pinned' },
-  ], { [CLADDING]: demoCladding(), [OPTIONS]: demoOptions() }),
+  ], { [CLADDING]: demoCladding(), ...optionParts(demoOptionList()) }),
   inputs: { surfaces: [{ connectorId: 'c-surfaces', payload: demoSurfaces }], products: [{ connectorId: 'c-tile', payload: demoTile }] },
 });
+
+/** A component saved before cladding adopted sdk/options: options.yaml/1 in the old layout, no finishes.yaml. */
+export const preOptionsComponent = (plugin: ComponentTypePlugin): LoadedComponent => {
+  const c = comp(plugin, [], { [CLADDING]: freeWallCase(plugin).component.parts[CLADDING], [OPTIONS]: { active: 'B', options: [{ id: 'A', name: 'A', finishes: [] }, { id: 'B', name: 'B', finishes: (freeWallCase(plugin).component.parts[FINISHES] as { finishes: unknown[] }).finishes }] } });
+  return { ...c, component: { ...c.component, parts: [{ path: CLADDING, schema: `${CLADDING}/1` }, { path: OPTIONS, schema: `${OPTIONS}/1` }] } };
+};
 
 export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<FixtureSet> => ({
   cases: [
     bathroomCase(plugin),
     freeWallCase(plugin),
-    { name: 'new component, nothing connected', component: comp(plugin, [], { [CLADDING]: emptyCladding(), [OPTIONS]: { active: 'A', options: [{ id: 'A', name: 'A', finishes: [] }] } }), inputs: {} },
+    { name: 'new component, nothing connected', component: comp(plugin, [], { [CLADDING]: emptyCladding(), ...optionParts([{ id: 'A', name: 'A', finishes: [] }]) }), inputs: {} },
   ],
 });

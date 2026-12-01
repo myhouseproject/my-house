@@ -4,7 +4,7 @@
 // changes. Every write is a command; every drag has a non-drag alternative (buttons, value boxes, arrow keys).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorProps, FrameRibbonGroup, FrameRibbonTab, Json } from '../../sdk';
-import { frameOf, parseDisplayLength } from '../../sdk';
+import { frameOf, nextOptionId as nextOpt, parseDisplayLength } from '../../sdk';
 import { BottomSheet, CanvasView, L, ProvenanceGlyph, useIsPhone, type CanvasPointer, type CanvasViewApi } from '../../sdk/ui';
 import { toWorld } from '../../sdk/ui/view';
 import type { PlacementSet } from '../../contracts/interiors';
@@ -14,7 +14,8 @@ import type { EvalContext, OptionLayout, ProductRec, SurfaceRec } from './engine
 import { bandSpec, findProduct, layoutAll, layoutOf, pointsInPieces, pointsOn, roomsOf, seedOf } from './engine';
 import { partsOf } from './compute';
 import type { BandDesign, ProductKind, SurfaceDesign } from './model';
-import { CLADDING, OPTIONS, nextOptionId } from './model';
+import { CLADDING, FINISHES, OPTIONS } from './model';
+const nextOptionId = (ids: string[]) => nextOpt(ids.map(id => ({ id })));
 import { W, buildOverlay, buildScene, fromW, projectPoints, snapLines } from './scene';
 import './cladding.css';
 
@@ -33,8 +34,9 @@ export default function CladdingEditor(props: EditorProps) {
   const frame = frameOf(props);
   const readOnly = !!frame?.readOnly;
   const phone = useIsPhone();
-  const { part, options } = partsOf(component.parts);
-  const { ctx, layouts } = layoutAll(part, options, inputs, [component.parts[CLADDING], component.parts[OPTIONS]]);
+  const settings = component.component.settings;
+  const { part, options } = partsOf(component.parts, settings);
+  const { ctx, layouts } = layoutAll(part, options, inputs, [component.parts[CLADDING], component.parts[FINISHES], component.parts[OPTIONS], options.active]);
   const active = layouts.find(l => l.option.id === options.active) ?? layouts[0];
   const [surfaceUrn, setSurfaceUrn] = useState<string | undefined>(undefined);
   const sel = active.surfaces.find(s => s.rec.urn === surfaceUrn) ?? active.surfaces[0];
@@ -190,8 +192,8 @@ export default function CladdingEditor(props: EditorProps) {
     if (!frame) return;
     const C = (id: string, label: string, icon: string, onClick: () => void, o: { size?: 'large' | 'small'; active?: boolean; disabled?: boolean; shortcut?: string } = {}) => ({ id, label, icon, onClick, ...o });
     const optGroup: FrameRibbonGroup = { id: 'cl-options', label: t('Opcje', 'Options'), commands: [
-      ...options.options.map(o => C(`cl-opt-${o.id}`, o.id, IC.label, () => run('cladding.setActiveOption', { id: o.id }), { active: o.id === options.active, size: 'small' as const, disabled: readOnly })),
-      C('cl-dup', t(`Duplikuj jako ${nextOptionId(options.options.map(o => o.id))}`, `Duplicate as ${nextOptionId(options.options.map(o => o.id))}`), IC.dup, () => run('cladding.duplicateOption', { from: options.active }), { disabled: readOnly || options.options.length >= 8 }),
+      ...options.options.map(o => C(`cl-opt-${o.id}`, o.id, IC.label, () => run('cladding.option.activate', { id: o.id }), { active: o.id === options.active, size: 'small' as const, disabled: readOnly })),
+      C('cl-dup', t(`Duplikuj jako ${nextOptionId(options.options.map(o => o.id))}`, `Duplicate as ${nextOptionId(options.options.map(o => o.id))}`), IC.dup, () => run('cladding.option.duplicate', { from: options.active, activate: true }), { disabled: readOnly || options.options.length >= 8 }),
     ] };
     const startGroup: FrameRibbonGroup = { id: 'cl-start', label: t('Punkt startu', 'Start point'), commands: [
       C('cl-optimise', t('Optymalizuj punkt startu', 'Optimise start point'), IC.opt, optimise, { disabled: readOnly || !band || !isPieceKind(band.kind) }),
@@ -254,13 +256,13 @@ export default function CladdingEditor(props: EditorProps) {
       {options.options.map(o => {
         const l = layouts.find(x => x.option.id === o.id)!;
         return <button key={o.id} role="tab" aria-selected={o.id === options.active} className={o.id === options.active ? 'on' : ''} disabled={readOnly && o.id !== options.active}
-          onClick={() => run('cladding.setActiveOption', { id: o.id })} title={o.name}>
+          onClick={() => run('cladding.option.activate', { id: o.id })} title={o.name}>
           <b>{o.id}</b><span className="meta">{l.totals.pieces} {t('szt.', 'pcs')} · {l.totals.small ? `⚠ ${l.totals.small}` : '✓'}</span></button>;
       })}
-      <button className="btn sm" disabled={readOnly || options.options.length >= 8} onClick={() => run('cladding.duplicateOption', { from: options.active })}>
+      <button className="btn sm" disabled={readOnly || options.options.length >= 8} onClick={() => run('cladding.option.duplicate', { from: options.active, activate: true })}>
         {t(`Duplikuj jako ${nextOptionId(options.options.map(o => o.id))}`, `Duplicate as ${nextOptionId(options.options.map(o => o.id))}`)}</button>
-      <OptionName t={t} key={active.option.id} id={active.option.id} name={active.option.name} readOnly={readOnly} onName={n => run('cladding.renameOption', { id: active.option.id, name: n })} />
-      {options.options.length > 1 && <button className="btn sm ghost" disabled={readOnly} onClick={() => run('cladding.removeOption', { id: active.option.id })} aria-label={t(`Usuń opcję ${active.option.id}`, `Remove option ${active.option.id}`)}>✕</button>}
+      <OptionName t={t} key={active.option.id} id={active.option.id} name={active.option.name} readOnly={readOnly} onName={n => run('cladding.option.rename', { id: active.option.id, name: n })} />
+      {options.options.length > 1 && <button className="btn sm ghost" disabled={readOnly} onClick={() => run('cladding.option.delete', { id: active.option.id })} aria-label={t(`Usuń opcję ${active.option.id}`, `Remove option ${active.option.id}`)}>✕</button>}
     </div>);
 
   const canvas = sel ? (

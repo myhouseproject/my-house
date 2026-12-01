@@ -10,9 +10,10 @@ import {
   assignReuse, bboxOf, findPattern, inShape, fromLibraryRecord, layoutSurface, paintQuantity, pieceOutline, plasterQuantity,
   skirtingQuantity, tileQuantity,
 } from '../../kernel/tiles';
-import type { ResolvedInputs } from '../../sdk';
-import type { BandDesign, CladdingPart, OptionDef, OptionsPart, SurfaceDesign } from './model';
-import { freeUrn } from './model';
+import type { Json, Parts, ResolvedInputs } from '../../sdk';
+import { activeOptionId, optionViews, readOptions } from '../../sdk';
+import type { BandDesign, CladdingPart, OptionDef, OptionsView, SurfaceDesign } from './model';
+import { CLADDING, CladdingPart as CladdingSchema, FINISHES, FinishesPart, freeUrn } from './model';
 
 type Status = 'measured' | 'ordered' | 'project' | 'assumed' | 'derived' | 'to_verify';
 const WEAK: Record<Status, number> = { to_verify: 0, assumed: 1, project: 2, ordered: 3, measured: 4, derived: 5 };
@@ -163,8 +164,8 @@ export interface ProductQuantity {
   tiles?: ReturnType<typeof tileQuantity>; litres?: number; kg?: number; length_m?: number;
 }
 
-export interface EvalContext { part: CladdingPart; options: OptionsPart; surfaces: SurfaceRec[]; products: ProductRec[]; patterns: PatternDef[] }
-export function evalContext(part: CladdingPart, options: OptionsPart, inputs: ResolvedInputs | undefined): EvalContext {
+export interface EvalContext { part: CladdingPart; options: OptionsView; surfaces: SurfaceRec[]; products: ProductRec[]; patterns: PatternDef[] }
+export function evalContext(part: CladdingPart, options: OptionsView, inputs: ResolvedInputs | undefined): EvalContext {
   return { part, options, surfaces: surfacesOf(part, inputs), products: productsOf(part, inputs), patterns: patternsOf(part, inputs) };
 }
 
@@ -256,10 +257,37 @@ export function totalsOf(o: OptionLayout): OptionLayout['totals'] {
   return { pieces, cuts, small, boxes, area_m2: round2(area), wastePct, unassigned: o.totals.unassigned };
 }
 
+// ───────── options (sdk/options swap layout: finishes.yaml holds the active option) ─────────
+/** Finishes of the active option: finishes.yaml, or – right after the options.yaml 1 → 2 migration, while finishes.yaml
+ *  is still the created default – the copy the migration left on the active entry. */
+export function activeFinishes(parts: Readonly<Parts>, settings: Readonly<Record<string, Json>> | undefined): SurfaceDesign[] {
+  const own = FinishesPart.safeParse(parts[FINISHES]);
+  const list = readOptions(parts).list, active = activeOptionId(parts, settings);
+  const left = list.find(o => o.id === active)?.parts?.[FINISHES];
+  if ((!own.success || !own.data.finishes.length) && left) { const l = FinishesPart.safeParse(left); if (l.success) return l.data.finishes; }
+  return own.success ? own.data.finishes : [];
+}
+/** All options materialised for the engine (order = options list; FinishLayout publishes every one). */
+export function optionsViewOf(parts: Readonly<Parts>, settings: Readonly<Record<string, Json>> | undefined): OptionsView {
+  const active = activeOptionId(parts, settings), list = readOptions(parts).list;
+  return {
+    active,
+    options: optionViews(parts, settings, [FINISHES]).map(v => {
+      const note = list.find(o => o.id === v.id)?.note;
+      const finishes = v.active ? activeFinishes(parts, settings) : (FinishesPart.safeParse(v.parts[FINISHES]).data?.finishes ?? []);
+      return { id: v.id, name: v.name, ...(note ? { note } : {}), finishes };
+    }),
+  };
+}
+/** Parsed parts of a cladding component as the engine needs them. */
+export function readCladding(parts: Readonly<Parts>, settings: Readonly<Record<string, Json>> | undefined): { part: CladdingPart; options: OptionsView } {
+  return { part: CladdingSchema.parse(parts[CLADDING]), options: optionsViewOf(parts, settings) };
+}
+
 // ───────── single-slot memo: every output of one evaluation shares the layouts ─────────
 let memo: { key: unknown[]; ctx: EvalContext; value: OptionLayout[] } | null = null;
 /** `keys` are the raw (unparsed) part objects: identity of the stored parts and input payloads is the cache key. */
-export function layoutAll(part: CladdingPart, options: OptionsPart, inputs: ResolvedInputs | undefined, keys: unknown[] = [part, options]): { ctx: EvalContext; layouts: OptionLayout[] } {
+export function layoutAll(part: CladdingPart, options: OptionsView, inputs: ResolvedInputs | undefined, keys: unknown[] = [part, options]): { ctx: EvalContext; layouts: OptionLayout[] } {
   const key = [...keys, ...(['surfaces', 'products', 'patterns'] as const).flatMap(p => (inputs?.[p] ?? []).map(x => x.payload))];
   if (memo && memo.key.length === key.length && memo.key.every((k, i) => k === key[i])) return { ctx: memo.ctx, layouts: memo.value };
   const ctx = evalContext(part, options, inputs);

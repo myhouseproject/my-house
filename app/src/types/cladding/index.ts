@@ -3,13 +3,13 @@
 // (PatternLibrary, pinned), service points (snaps for the start point). Without a connected room the component
 // still works on free-form surfaces (ux principle 2). Outputs: FinishLayout@1 (frozen R2 contract), Quantities,
 // Drawing2D (unfolded surfaces), Table (cut list for the tiler) and VariantSet (options for the decision board).
-import { definePart, definePlugin, input, output } from '../../sdk';
+import { OPTIONS_PART, OptionsPartSchema, definePart, definePlugin, input, output, withOptions } from '../../sdk';
 import { commands } from './commands';
-import { checks, measures, outputs } from './compute';
+import { checks, measures, optionMeasures, optionSummary, outputs } from './compute';
 import { fixtures } from './fixtures';
-import { CLADDING, CladdingPart, ICON, OPTIONS, OptionsPart, emptyCladding, emptyOptions } from './model';
+import { CLADDING, CladdingPart, FINISHES, FinishesPart, ICON, emptyCladding, emptyFinishes, migrateOptionsPart } from './model';
 
-const plugin = definePlugin({
+const base = definePlugin({
   manifest: {
     id: 'myhouse.cladding', version: '1.0.0',
     name: { pl: 'Okładziny', en: 'Cladding' },
@@ -31,7 +31,6 @@ const plugin = definePlugin({
         output('quantities', 'Quantities', { pl: 'Ilości', en: 'Quantities' }),
         output('view', 'Drawing2D', { pl: 'Rozwinięcie ścian', en: 'Wall unfolding' }),
         output('cuts', 'Table', { pl: 'Lista docinek', en: 'Cut list' }),
-        output('options', 'VariantSet', { pl: 'Opcje A/B/C', en: 'Options A/B/C' }),
       ],
     },
     suggestedSources: [
@@ -43,8 +42,8 @@ const plugin = definePlugin({
     maturity: 'basic',
   },
   definition: {
-    parts: { [CLADDING]: definePart(CladdingPart), [OPTIONS]: definePart(OptionsPart) },
-    create: () => ({ [CLADDING]: emptyCladding(), [OPTIONS]: emptyOptions() }),
+    parts: { [CLADDING]: definePart(CladdingPart), [FINISHES]: definePart(FinishesPart) },
+    create: () => ({ [CLADDING]: emptyCladding(), [FINISHES]: emptyFinishes() }),
   },
   outputs,
   commands,
@@ -53,5 +52,14 @@ const plugin = definePlugin({
   ui: { editor: () => import('./editor') },
   fixtures: async () => fixtures(plugin)(),
 });
+
+// Options A/B/C through sdk/options (R2-F-01): finishes.yaml is the optioned part; `cladding.option.*` commands and the
+// `variants` VariantSet output come from the wrapper. options.yaml is version 2 here: version 1 was the pre-adoption
+// cladding layout ({ active, options[] }), migrated by `migrateOptionsPart` (an sdk/options v1 payload passes through).
+const wrapped = withOptions(base, {
+  parts: [FINISHES], measures: optionMeasures, summary: optionSummary,
+  label: { pl: 'Opcje A/B/C', en: 'Options A/B/C' },
+});
+const plugin = { ...wrapped, definition: { ...wrapped.definition, parts: { ...wrapped.definition.parts, [OPTIONS_PART]: definePart(OptionsPartSchema, 2, { 1: old => migrateOptionsPart(old) as never }) } } };
 
 export default plugin;
