@@ -103,6 +103,30 @@ describe('floor plan commands (full catalogue)', () => {
     c = run(c, 'floorplan.setLevel', { ceiling: 2650 });
     expect(sol(c).level.ceiling.v).toBe(2650);
   });
+  it('wall top follows clear height + slab while it is the derived value; an explicit wall top is kept (B5)', () => {
+    const lv = (c: LoadedComponent) => planParts(c.parts).levels.levels[0];
+    // derived: 2600 + 250 = 2850 → clear height 2700 moves the wall top to 2950, walls that took it move too
+    let c = run(base(), 'floorplan.setLevel', { ceiling: 2600, slab: 250, wallTop: 2850 });
+    c = run(c, 'floorplan.setLevel', { ceiling: 2700 });
+    expect(lv(c).wall_top_mm).toBe(2950);
+    c = run(c, 'floorplan.setLevel', { slab: 300 });
+    expect(lv(c).wall_top_mm).toBe(3000);
+    // explicit (not the derived value) → kept
+    c = run(c, 'floorplan.setLevel', { wallTop: 2800 });
+    c = run(c, 'floorplan.setLevel', { ceiling: 2500 });
+    expect(lv(c).wall_top_mm).toBe(2800);
+    expect(lv(c).ceiling_mm).toBe(2500);
+  });
+  it('walls that took the level wall top follow it; walls set apart keep theirs (B5)', () => {
+    let c = run(base(), 'floorplan.setLevel', { ceiling: 2600, slab: 250, wallTop: 2850 });
+    const walls = () => planParts(c.parts).walls.walls;
+    c = run(c, 'floorplan.addWall', { id: 'N1', kind: 'partition', type: 'DZ-12', a: [1000, 1000], b: [1000, 3000] });
+    c = run(c, 'floorplan.addWall', { id: 'N2', kind: 'partition', type: 'DZ-12', a: [2000, 1000], b: [2000, 3000] });
+    c = run(c, 'floorplan.setWallHeights', { wall: 'N2', top: 2400 });
+    c = run(c, 'floorplan.setLevel', { ceiling: 2700 });
+    expect(walls().find(w => w.id === 'N1')!.top.value).toBe(2950);
+    expect(walls().find(w => w.id === 'N2')!.top.value).toBe(2400);
+  });
 });
 
 describe('bound claims (E04-F03-S02)', () => {

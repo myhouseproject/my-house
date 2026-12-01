@@ -609,14 +609,29 @@ export const addAnnotation = defineCommand<C['floorplan.addAnnotation'] & { a?: 
   describe: (p, l) => L(l, `Opis: ${p.text ?? p.kind}`, `Annotation: ${p.text ?? p.kind}`),
   examples: () => [{ kind: 'text' as const, at: [1000, 1000] as [number, number], text: 'Sprawdzić nadproże' }],
 });
+/** Wall top implied by the level: clear height + ceiling slab thickness (relative to the FFL). */
+export const derivedWallTop = (lv: { ceiling_mm: number; slab_thickness_mm: number }) => lv.ceiling_mm + lv.slab_thickness_mm;
 export const setLevel = defineCommand<C['floorplan.setLevel']>({
   type: 'floorplan.setLevel', schema: z.object({ elevation: len.optional(), ceiling: pos.optional(), wallTop: pos.optional(), slab: z.number().finite().nonnegative().optional() }),
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts), lv = e.level();
+    const oldTop = lv.wall_top_mm;
+    // the wall top follows clear height + slab while it is the derived value (never set to anything else)
+    const follows = p.wallTop === undefined && Math.abs(lv.wall_top_mm - derivedWallTop(lv)) < 0.5;
     if (p.elevation !== undefined) lv.elevation_mm = r1(p.elevation);
     if (p.ceiling !== undefined) lv.ceiling_mm = r1(p.ceiling);
     if (p.wallTop !== undefined) lv.wall_top_mm = r1(p.wallTop);
     if (p.slab !== undefined) lv.slab_thickness_mm = r1(p.slab);
+    if (follows) lv.wall_top_mm = r1(derivedWallTop(lv));
+    // walls of the level that took the level's wall top (not measured, not set apart) move with it
+    if (Math.abs(lv.wall_top_mm - oldTop) >= 0.5) {
+      let moved = false;
+      for (const w of e.pp.walls.walls) {
+        if (w.level !== lv.id || w.top.status === 'measured' || Math.abs(w.top.value - oldTop) >= 0.5) continue;
+        w.top = setP(w.top, lv.wall_top_mm, ctx); moved = true;
+      }
+      if (moved) e.touch('walls');
+    }
     return e.touch('levels').done();
   },
   describe: (p, l) => L(l, 'Parametry kondygnacji', 'Level parameters') + ` (${Object.entries(p).map(([k, v]) => `${k} ${v}`).join(', ')})`,
