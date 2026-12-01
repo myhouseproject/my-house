@@ -53,9 +53,14 @@ export function buildRichGeometry(g: Extract<InlineGeometry, { kind: 'polygon' }
       const ax = Math.min(...rot.map(p => p[0])), ay = Math.min(...rot.map(p => p[1]));
       const flip = seeded(pc.s, 1) < 0.5, shade = 1 + (seeded(pc.s, 2) - 0.5) * 2 * variation;
       // texture anchored at the piece's lower-left corner in its rotated frame (one repeat = one full tile)
-      // textured: one tile shows a seeded 70 % window of the texture, so neighbours never repeat the same pattern
-      const k = def?.map ? 0.7 : 1, ou = (1 - k) * seeded(pc.s, 3), ov = (1 - k) * seeded(pc.s, 4);
-      const uvOf = (p: P2): P2 => { const u = (p[0] - ax) / tile[0], v = (p[1] - ay) / tile[1]; const fu = flip ? 1 - u : u, fv = flip ? 1 - v : v; return [ou + k * fu, ov + k * fv]; };
+      // textured: a texture repeat covering one tile shows a seeded 70 % window, so neighbours never repeat the same
+      // pattern; a texture covering several tiles (texSize) shows the tile-sized part at a seeded offset
+      const ts = def?.texSize ?? tile;
+      const sx = Math.min(1, tile[0] / ts[0]), sy = Math.min(1, tile[1] / ts[1]);
+      const one = sx > 0.95 && sy > 0.95;
+      const k = def?.map && one ? 0.7 : 1;
+      const ou = one ? (1 - k) * seeded(pc.s, 3) : Math.floor(seeded(pc.s, 3) / sx) * sx, ov = one ? (1 - k) * seeded(pc.s, 4) : Math.floor(seeded(pc.s, 4) / sy) * sy;
+      const uvOf = (p: P2): P2 => { const u = (p[0] - ax) / tile[0], v = (p[1] - ay) / tile[1]; const fu = flip ? 1 - u : u, fv = flip ? 1 - v : v; return [ou + k * sx * fu, ov + k * sy * fv]; };
       const { all, tris } = triangulate(o, []);
       const uvs = rot.map(uvOf);
       for (const [i, j, k] of tris) tri(all[i], all[j], all[k], uvs[i], uvs[j], uvs[k], shade);
@@ -66,7 +71,8 @@ export function buildRichGeometry(g: Extract<InlineGeometry, { kind: 'polygon' }
     const holes = (g.holes ?? []).map(cleanOutline).filter(h => h.length >= 3 && Math.abs(signedArea(h)) > 1e-10);
     const { all, tris } = triangulate(outline, holes);
     const org = def?.pattern?.origin ?? [0, 0];
-    const uvOf = (p: P2): P2 => (tile ? [(p[0] - org[0]) / tile[0], (p[1] - org[1]) / tile[1]] : [p[0], p[1]]);
+    const rep = def?.texSize ?? tile;
+    const uvOf = (p: P2): P2 => (rep ? [(p[0] - org[0]) / rep[0], (p[1] - org[1]) / rep[1]] : [p[0], p[1]]);
     for (const [i, j, k] of tris) tri(all[i], all[j], all[k], uvOf(all[i]), uvOf(all[j]), uvOf(all[k]), 1);
   }
   if (!pos.length) return null;

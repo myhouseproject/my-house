@@ -877,3 +877,24 @@ the editor would `await import()` it only for HEIC files.
 
 D-12 (documents page inventory) – **resolved**: pdf.js in a Documents worker (`types/documents/pdf/`), `documents.setPages`
 re-reads PDFs uploaded before R2. D-08 and R1-A7 – implemented as staged contracts (B-01).
+
+## E-R9 (F, engine) – "no output yet" for an output port
+Render's `image` output has nothing to publish until the first still is rendered. The compute no longer throws: it
+returns `undefined` only in that state (a published image stays published – `render.yaml kept` – once there was one).
+Today the engine validates `undefined` against Image@1 and reports "output violates Image@1.0.0: (root): Required"
+(seen in a real-runtime chain). Proposal: a compute result `undefined` = port freshness `empty` (no problem, no hash;
+downstream connectors read it like a missing source, which `run()` already handles for inputs); sdk/fuzz and the
+conformance kit skip contract validation for `undefined` on such ports (optionally only for ports declared
+`optional: true` in OutputPortDecl, additive). Nothing else in the model/render needs it.
+
+## E-R10 (info) – consuming B's ProductRef 1.1 and A's / D's real outputs (verified)
+- Products: `productsOf`-style read of `products[]`; keys urn / id / sku / `#id`; `texture {blob, size_mm}` = one texture
+  repeat (may cover several tiles – the 3D shows a seeded tile-sized window), `geometry.blob` = product GLB (preferred
+  over `assets[kind=model]`), `finish` in Polish or English (mat/matowy, poler, lappato, satyna, połysk, struktura…),
+  `colour` free text → first colour word (biały, szary, grafit, beż, drewno, …) when there is no texture, `size_mm` / `dims_mm`.
+- Cladding (A): pieces are published as pitch cells (tile + joint, neighbours touching) – the 3D insets every piece by
+  half a joint to draw the grout; pieces published with gaps are kept as is.
+- Furnishing (D): PlacementSet 1.1 `size_mm` and `footprint` (absolute plan mm, extruded as is) and `category`
+  (placeholder colour) are used; the GLB still needs `transform.rotDeg` (about +z from +x) – please keep that convention.
+- Draco/meshopt-compressed GLBs: the model viewer's GLTFLoader has no decoders yet (counted as failed, box stays).
+  B bundles them in the library editor; moving that loader setup into the shared sdk/three (E-R5) would cover both.

@@ -17,6 +17,9 @@ export interface ProductInfo {
   actual_mm?: { w: number; h: number }; thickness_mm?: number;
   assets: { kind: string; blob: string }[];
   color?: string; finish?: string; size_mm?: { w: number; d: number; h: number };
+  id?: string; category?: string;
+  texture?: { blob: string; size_mm: [number, number] };     // ProductRef 1.1: physical size of one texture repeat
+  geometry?: string;                                         // ProductRef 1.1: normalised GLB (m, Y up, pivot floor centre)
 }
 
 /** Scene material with the R2 additive fields (textures, tile size, joints, variation). Lengths in metres. */
@@ -24,7 +27,8 @@ export interface FinishMaterial extends SceneMaterial {
   metalness?: number;
   kind?: 'tile' | 'board' | 'paint' | 'plaster' | 'panel' | 'joint' | 'product';
   map?: string;                         // blob path of the colour texture (sRGB)
-  tile?: [number, number];              // one texture repeat = one tile (w, h)
+  tile?: [number, number];              // tile size (w, h): UVs are per tile
+  texSize?: [number, number];           // physical size of one texture repeat (default = tile)
   joint?: { width: number; color: string };
   variation?: number;                   // 0..1 per-tile brightness variation (seeded)
   product?: string;                     // product URN shown in the inspector
@@ -49,19 +53,76 @@ export function productIndex(raw: unknown[]): Map<string, ProductInfo> {
       const p = (y as { product?: Record<string, unknown> })?.product;
       if (!p || typeof p.urn !== 'string' || typeof p.name !== 'string') continue;
       const size = p.size_mm as Record<string, unknown> | undefined, act = p.actual_mm as Record<string, unknown> | undefined;
+      const tex = p.texture as { blob?: unknown; size_mm?: unknown[] } | undefined, geo = p.geometry as { blob?: unknown; format?: unknown } | undefined;
       const info: ProductInfo = {
         urn: p.urn, name: p.name, ...(typeof p.sku === 'string' ? { sku: p.sku } : {}), ...(typeof p.nominal === 'string' ? { nominal: p.nominal } : {}),
         ...(act && num(act.w) && num(act.h) ? { actual_mm: { w: num(act.w)!, h: num(act.h)! } } : {}),
         ...(num(p.thickness_mm) ? { thickness_mm: num(p.thickness_mm) } : {}),
         assets: Array.isArray(p.assets) ? (p.assets as { kind?: unknown; blob?: unknown }[]).filter(a => typeof a?.kind === 'string' && typeof a?.blob === 'string').map(a => ({ kind: a.kind as string, blob: a.blob as string })) : [],
-        ...(typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) ? { color: p.color } : {}),
+        ...(colourOf(p.color) ?? colourOf(p.colour) ? { color: (colourOf(p.color) ?? colourOf(p.colour))! } : {}),
         ...(typeof p.finish === 'string' ? { finish: p.finish } : {}),
-        ...(size && num(size.w) && num(size.d) && num(size.h) ? { size_mm: { w: num(size.w)!, d: num(size.d)!, h: num(size.h)! } } : {}),
+        ...(typeof p.id === 'string' ? { id: p.id } : {}), ...(typeof p.category === 'string' ? { category: p.category } : {}),
+        ...(dims(size) ?? dims(p.dims_mm) ? { size_mm: (dims(size) ?? dims(p.dims_mm))! } : {}),
+        ...(tex && typeof tex.blob === 'string' && Array.isArray(tex.size_mm) && num(tex.size_mm[0]) && num(tex.size_mm[1]) ? { texture: { blob: tex.blob, size_mm: [num(tex.size_mm[0])!, num(tex.size_mm[1])!] as [number, number] } } : {}),
+        ...(geo && typeof geo.blob === 'string' && (geo.format === undefined || geo.format === 'glb' || geo.format === 'gltf') ? { geometry: geo.blob } : {}),
       };
-      for (const k of [info.urn, info.sku, parseUrn(info.urn).element]) if (k && !idx.has(k)) idx.set(k, info);
+      for (const k of [info.urn, info.sku, info.id, parseUrn(info.urn).element]) if (k && !idx.has(k)) idx.set(k, info);
     }
   }
   return idx;
+}
+
+const dims = (d: unknown) => { const x = d as Record<string, unknown> | undefined; return x && num(x.w) && num(x.d) && num(x.h) ? { w: num(x.w)!, d: num(x.d)!, h: num(x.h)! } : undefined; };
+/** Colour: '#rrggbb', or a Polish / English colour word in a free-text description ('biały z szarym użyleniem'). */
+const COLOUR_WORDS: [RegExp, string][] = [
+  [/antracyt|anthracite/i, '#3d3f42'], [/grafit|graphite/i, '#4b4d50'], [/czarn|black/i, '#2a2a2a'], [/ciemnoszar|dark gr/i, '#6b6c6e'],
+  [/szar|grey|gray|beton|concrete/i, '#9a9a98'], [/beż|beige|piask|sand|kremow|cream|ecru/i, '#d9ccb4'], [/brąz|brown|orzech|walnut/i, '#7a5a3f'],
+  [/drewn|dąb|dab|oak|wood/i, '#b48a5e'], [/ziel|green|oliw|olive|szałw|sage/i, '#7f9c8f'], [/niebiesk|blue|granat|navy/i, '#5d7896'],
+  [/terakot|terracotta|ceglast|rust/i, '#b06a4c'], [/róż|pink/i, '#d8b2ad'], [/złot|gold|mosiądz|brass/i, '#b8963e'], [/chrom|chrome|srebr|silver|stal|steel/i, '#c8cacc'],
+  [/biał|white|kość|ivory|calacatta|carrara|marmur|marble/i, '#ece9e3'],
+];
+function colourOf(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  if (/^#[0-9a-f]{6}$/i.test(v.trim())) return v.trim();
+  // the first colour named wins ('biały z szarym użyleniem' → white)
+  let best: [number, string] | null = null;
+  for (const [re, hex] of COLOUR_WORDS) { const i = v.search(re); if (i >= 0 && (!best || i < best[0])) best = [i, hex]; }
+  return best?.[1];
+}
+
+/** Inset a simple polygon by d (mm) – miter offset of every edge towards the inside; null when it collapses. */
+export function insetPolygon(poly: P2[], d: number): P2[] | null {
+  const n = poly.length, a = area(poly);
+  if (n < 3 || !d) return poly;
+  const s = a > 0 ? 1 : -1;                                    // inward = left of the edge for a CCW loop
+  const lines = poly.map((p, i) => {
+    const q = poly[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / l) * s, ny = (dx / l) * s;
+    return { p: [p[0] + nx * d, p[1] + ny * d] as P2, dx, dy };
+  });
+  const out: P2[] = [];
+  for (let i = 0; i < n; i++) {
+    const L1 = lines[(i + n - 1) % n], L2 = lines[i];
+    const den = L1.dx * L2.dy - L1.dy * L2.dx;
+    if (Math.abs(den) < 1e-9) { out.push(L2.p); continue; }
+    const t = ((L2.p[0] - L1.p[0]) * L2.dy - (L2.p[1] - L1.p[1]) * L2.dx) / den;
+    out.push([L1.p[0] + L1.dx * t, L1.p[1] + L1.dy * t]);
+  }
+  const b = area(out);
+  return Math.sign(b) === Math.sign(a) && Math.abs(b) > 4 * d * d ? out : null;
+}
+
+/** Pieces published as pitch cells (touching neighbours, the joint inside) get the joint drawn by insetting half a
+ *  joint per side; pieces already published with gaps are kept as they are. */
+function touching(pieces: { outline: P2[] }[], jw: number): boolean {
+  const box = (o: P2[]) => { const xs = o.map(p => p[0]), ys = o.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const bs = pieces.slice(0, 40).map(p => box(p.outline));
+  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+    const [a, b] = [bs[i], bs[j]];
+    const overlapY = Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1, overlapX = Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1;
+    if ((overlapY && (Math.abs(a[2] - b[0]) < jw / 4 || Math.abs(b[2] - a[0]) < jw / 4)) || (overlapX && (Math.abs(a[3] - b[1]) < jw / 4 || Math.abs(b[3] - a[1]) < jw / 4))) return true;
+  }
+  return false;
 }
 
 /** '60×120' / '60x120' (cm) → mm. */
@@ -78,9 +139,14 @@ export function tileSize(p: ProductInfo | undefined, productId: string): { w: nu
   return nominalSize(p?.nominal) ?? nominalSize(productId.replace(/^\D+/, ''));
 }
 
-const ROUGH: Record<string, number> = { polished: 0.08, gloss: 0.14, glossy: 0.14, satin: 0.4, lappato: 0.3, semi: 0.4, matt: 0.72, matte: 0.72, structured: 0.85, natural: 0.8 };
+const ROUGH_WORDS: [RegExp, number][] = [
+  [/polish|poler|lustr/i, 0.08], [/gloss|połysk|polysk|błysz|blysz/i, 0.14], [/lappat|półpoler|polpoler/i, 0.3], [/satin|satyn|semi|półmat|polmat/i, 0.4],
+  [/struktur|struct|antypo|r11|r12|rough/i, 0.85], [/natur/i, 0.8], [/\bmat|matt|matow/i, 0.72], [/pvd|metal/i, 0.3],
+];
+const roughOf = (finish: string | undefined, d: number) => ROUGH_WORDS.find(([re]) => re.test(finish ?? ''))?.[1] ?? d;
 const KIND_COLOR: Record<string, string> = { tiles: '#d9d4cb', boards: '#b48a5e', paint: '#f1eee8', plaster: '#e7e0d4', panel: '#d8d2c6' };
-const asset = (p: ProductInfo | undefined, ...kinds: string[]) => kinds.map(k => p?.assets.find(a => a.kind === k)?.blob).find(Boolean);
+const asset = (p: ProductInfo | undefined, ...kinds: string[]) => kinds.map(k => (k === 'texture' && p?.texture ? p.texture.blob : k === 'model' && p?.geometry ? p.geometry : p?.assets.find(a => a.kind === k)?.blob)).find(Boolean);
+const texSizeOf = (p: ProductInfo | undefined): [number, number] | undefined => (p?.texture ? [m(p.texture.size_mm[0]), m(p.texture.size_mm[1])] : undefined);
 
 // ───────────── geometry helpers (surface frame, mm) ─────────────
 const area = (p: P2[]) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
@@ -194,14 +260,18 @@ export function finishScene(surfaces: Surface[], layouts: { connectorId: string;
         const size = tileSize(prod, prodId) ?? { w: 300, h: 300 };
         const jw = b.joint?.width_mm ?? 2, jc = b.joint?.color ?? '#c9c4bb';
         const inBand = (p: { outline: P2[] }) => { if (!wall) return true; const c = centroid(p.outline); return c[1] >= lo - 0.5 && c[1] <= hi + 0.5; };
-        const pieces: FinishPiece[] = (f.pieces ?? []).filter(p => (p.product === prodId || !prodId) && Array.isArray(p.outline) && p.outline.length >= 3 && inBand(p as { outline: P2[] }))
-          .map(p => ({ o: (p.outline as P2[]).map(q => [m(q[0]), m(q[1])] as P2), s: p.seed ?? (hash(`${s.urn}|${p.id}`) % 100000), r: r6((p.rotationDeg ?? 0) + 0) }));
+        const own = (f.pieces ?? []).filter(p => (p.product === prodId || !prodId) && Array.isArray(p.outline) && p.outline.length >= 3 && inBand(p as { outline: P2[] }));
+        const inset = jw > 0 && touching(own as { outline: P2[] }[], jw) ? jw / 2 : 0;
+        const pieces: FinishPiece[] = own.flatMap(p => {
+          const o = inset ? insetPolygon(p.outline as P2[], inset) : (p.outline as P2[]);
+          return o ? [{ o: o.map(q => [m(q[0]), m(q[1])] as P2), s: p.seed ?? (hash(`${s.urn}|${p.id}`) % 100000), r: r6(p.rotationDeg ?? 0) }] : [];
+        });
         const pattern = b.pattern ?? 'grid', brick = /brick/.test(pattern), offset = brick ? (/1\/3|third/.test(pattern) ? 1 / 3 : 0.5) : 0;
         const mat = material({
           id: `fin:tile:${prod?.urn ?? prodId}|${jw}|${jc}`, kind: b.kind === 'boards' ? 'board' : b.kind === 'panel' ? 'panel' : 'tile', color: prod?.color ?? KIND_COLOR[b.kind] ?? '#dddddd',
-          roughness: ROUGH[(prod?.finish ?? '').toLowerCase()] ?? (b.kind === 'boards' ? 0.6 : 0.45), product: prod?.urn ?? prodId, ...(prod ? { productName: prod.name } : {}),
+          roughness: roughOf(prod?.finish, b.kind === 'boards' ? 0.6 : 0.45), product: prod?.urn ?? prodId, ...(prod ? { productName: prod.name } : {}),
           ...(asset(prod, 'texture', 'image') ? { map: asset(prod, 'texture', 'image') } : {}),
-          tile: [m(size.w), m(size.h)], joint: { width: m(jw), color: jc }, variation: b.kind === 'boards' ? 0.1 : 0.05,
+          tile: [m(size.w), m(size.h)], ...(texSizeOf(prod) ? { texSize: texSizeOf(prod) } : {}), joint: { width: m(jw), color: jc }, variation: b.kind === 'boards' ? 0.1 : 0.05,
         });
         const jointMat = material({ id: `fin:joint:${jc}`, kind: 'joint', color: jc, roughness: 0.95 });
         if (pieces.length) {
@@ -219,7 +289,13 @@ export function finishScene(surfaces: Surface[], layouts: { connectorId: string;
 }
 
 // ───────────── furniture ─────────────
-export interface PlacementIn { urn: string; product: string; room: string; transform: { x_mm: number; y_mm: number; z_mm?: number; rotDeg?: number }; status?: string }
+export interface PlacementIn {
+  urn: string; product: string; room: string; transform: { x_mm: number; y_mm: number; z_mm?: number; rotDeg?: number }; status?: string;
+  // PlacementSet 1.1 (D-R2-02, additive): size, plan footprint (absolute mm), category, label
+  size_mm?: { w: number; d: number; h: number }; footprint?: P2[]; category?: string; label?: string;
+}
+/** Placeholder colours by furniture category (furnishing palette). */
+const CAT_COLOR: Record<string, string> = { sanitary: '#f6f7f8', kitchen: '#d6c7a1', storage: '#c9b48a', bed: '#b8c4d6', seating: '#94a3b8', table: '#a47d55', appliance: '#e5e7eb', decor: '#be185d', furniture: '#c9b48a', fixture: '#c8cacc', lighting: '#f2e6b8', other: '#c4c7cc' };
 
 /** Default sizes (mm) when the product has none – by name keyword (synthetic, conservative). */
 const DEFAULT_SIZE: [RegExp, { w: number; d: number; h: number }][] = [
@@ -241,15 +317,21 @@ export function furnitureScene(sets: unknown[], products: Map<string, ProductInf
       if (!pl || typeof pl.urn !== 'string' || seen.has(pl.urn) || !pl.transform || num(pl.transform.x_mm) === undefined || num(pl.transform.y_mm) === undefined) continue;
       seen.add(pl.urn);
       const prod = products.get(pl.product) ?? products.get(parseUrn(pl.product).element);
-      const { w, d, h } = furnitureSize(prod, pl.product);
+      const { w, d, h } = dims(pl.size_mm) ?? furnitureSize(prod, pl.product);
       const mid = `prod:${prod?.urn ?? pl.product}`;
-      if (!mats.has(mid)) mats.set(mid, { id: mid, kind: 'product', color: prod?.color ?? '#f4f2ee', roughness: ROUGH[(prod?.finish ?? '').toLowerCase()] ?? 0.35, product: prod?.urn ?? pl.product, ...(prod ? { productName: prod.name } : {}), ...(asset(prod, 'texture') ? { map: asset(prod, 'texture') } : {}) });
+      const cat = pl.category ?? prod?.category ?? 'other';
+      if (!mats.has(mid)) mats.set(mid, { id: mid, kind: 'product', color: prod?.color ?? CAT_COLOR[cat] ?? CAT_COLOR.other, roughness: roughOf(prod?.finish, cat === 'sanitary' ? 0.15 : 0.45), product: prod?.urn ?? pl.product, ...(prod || pl.label ? { productName: prod?.name ?? pl.label } : {}), ...(asset(prod, 'texture') ? { map: asset(prod, 'texture') } : {}) });
       const a = ((pl.transform.rotDeg ?? 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
       const model = asset(prod, 'model');
+      const z0 = pl.transform.z_mm ?? 0;
+      // a plan footprint (absolute mm) is extruded as is – exact for L-shaped counters; the box + transform otherwise
+      const fp = !model && Array.isArray(pl.footprint) && pl.footprint.length >= 3 && pl.footprint.every(q => Array.isArray(q) && num(q[0]) !== undefined && num(q[1]) !== undefined) ? pl.footprint : null;
       nodes.push({
         id: pl.urn, pick: pl.urn, element: pl.urn, layer: 'furniture' as never, material: mid, kind: 'other',
-        geometry: { kind: 'box', min: [m(-w / 2), m(-d / 2), 0], max: [m(w / 2), m(d / 2), m(h)] },
-        transform: [c, sn, 0, 0, -sn, c, 0, 0, 0, 0, 1, 0, m(pl.transform.x_mm), m(pl.transform.y_mm), m(pl.transform.z_mm ?? 0), 1].map(r6),
+        ...(fp ? { geometry: { kind: 'extrusion', outline: fp.map(q => [m(q[0]), m(q[1])] as P2), z0: m(z0), z1: m(z0 + h) } } : {
+          geometry: { kind: 'box', min: [m(-w / 2), m(-d / 2), 0], max: [m(w / 2), m(d / 2), m(h)] },
+          transform: [c, sn, 0, 0, -sn, c, 0, 0, 0, 0, 1, 0, m(pl.transform.x_mm), m(pl.transform.y_mm), m(z0), 1].map(r6),
+        }),
         ...(pl.status ? { status: pl.status === 'to_verify' ? 'assumed' : pl.status } : {}),
         ...(model ? { model } : {}), size: [m(w), m(d), m(h)],
       } as SceneNode);

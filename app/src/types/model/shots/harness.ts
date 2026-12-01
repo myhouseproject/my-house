@@ -14,7 +14,8 @@ const textures = q.get('textures') !== '0';
 const resolve = (p: string) => (textures ? syntheticTexture(p) : null);
 const cases = (await model.fixtures!()).cases;
 const c = cases[3];
-const raw = computeOutput(model, c.component, 'scene', c.inputs);
+// ?scene=<url>: a Scene3D dumped by chain.test.ts (E_DUMP) – the real producers' output
+const raw = q.get('scene') ? await (await fetch(q.get('scene')!)).json() : computeOutput(model, c.component, 'scene', c.inputs);
 const scene = normaliseScene(raw, [{ id: 'L0', elevation: 0 }]);
 const v = new ModelViewer(document.getElementById('host')!, { tier, reducedMotion: true, events: {}, resolve });
 v.setScene(scene);
@@ -24,6 +25,7 @@ v.setOptions(chosen);
 const cam = scene.cameras[0];
 const poseOf = (pos: V3, tgt: V3) => { const p = toViewer(pos), t = toViewer(tgt), d: V3 = [p[0] - t[0], p[1] - t[1], p[2] - t[2]], l = Math.hypot(...d); return { target: t, dir: [d[0] / l, d[1] / l, d[2] / l] as V3, distance: l }; };
 if (q.get('view') === 'camera' && cam) { v.setLens(cam.fovDeg); v.setPose(poseOf(cam.position, cam.target), false); }
+if (q.get('opt') && scene.options[0]) v.setOptions(new Map([[scene.options[0].group, q.get('opt')!]]));
 if (q.get('view') === 'cut') v.setClip({ min: [-1e5, -1e5, -1e5], max: [1e5, 1e5, 2.0] }, null);
 await v.whenReady();
 v.renderNow();
