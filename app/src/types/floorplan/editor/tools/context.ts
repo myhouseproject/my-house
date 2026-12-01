@@ -29,6 +29,10 @@ export interface PlanToolCtx {
   options(): ToolOptions;
   notify(msg: string): void;
   locale(): 'pl' | 'en';
+  /** Stored driving dimensions of the plan. */
+  dimensions?(): import('../display').DrivingDimView[];
+  /** Sign of `moveOpening.delta` for a move along the host direction a→b (corner / world datum, R1-A). */
+  alongSign?(id: string): 1 | -1;
   /** Extra overlay items of the preview (drawn by the editor). */
   setGhost?(items: DItem[]): void;
 }

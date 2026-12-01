@@ -5,7 +5,12 @@ import type { Pt } from '../../../sdk/ui';
 import { add, dist, dot, mul, norm, perp, projectOnSegment, sub } from '../../../sdk/ui';
 
 export interface WallFrame { a: Pt; b: Pt; dir: Pt; n: Pt; L: number }
-export const frame = (w: Pick<SolvedWall, 'a' | 'b'>): WallFrame => { const d = sub(w.b, w.a), dir = norm(d); return { a: w.a, b: w.b, dir, n: perp(dir), L: Math.hypot(d[0], d[1]) }; };
+/** Wall frame. n points to side +1 as in the kernel (walls.ts normalOf): +y for X walls, +x for Y walls, else (−dy, dx). */
+export const frame = (w: Pick<SolvedWall, 'a' | 'b'>): WallFrame => {
+  const d = sub(w.b, w.a), dir = norm(d);
+  const n: Pt = Math.abs(dir[1]) < 1e-9 ? [0, 1] : Math.abs(dir[0]) < 1e-9 ? [1, 0] : perp(dir);
+  return { a: w.a, b: w.b, dir, n, L: Math.hypot(d[0], d[1]) };
+};
 
 export const faceOffset = (w: SolvedWall, side: -1 | 1, face: 'core' | 'finish' | 'axis' = 'core'): number =>
   face === 'axis' ? 0 : (w.faces[`${face}:${side}`]?.v ?? side * w.thickness.v / 2);
@@ -22,7 +27,7 @@ export function kindIndex(sol: PlanSolution): (id: string) => ElementKind {
   for (const o of sol.openings) m.set(o.id, 'opening');
   for (const r of sol.rooms) m.set(r.id, 'room');
   for (const f of sol.frozen) m.set(f.id, 'frozen');
-  return id => m.get(id) ?? (id.startsWith('dim:') || id.startsWith('odim:') ? 'dimension' : id.startsWith('meas:') ? 'measurement' : id.startsWith('ann:') ? 'annotation' : 'other');
+  return id => m.get(id) ?? (id.startsWith('dim:') || id.startsWith('ddim:') || id.startsWith('odim:') ? 'dimension' : id.startsWith('meas:') ? 'measurement' : id.startsWith('ann:') ? 'annotation' : 'other');
 }
 
 export const wallOf = (sol: PlanSolution, id: string) => sol.walls.find(w => w.id === id);
@@ -76,7 +81,7 @@ export function openingSpan(sol: PlanSolution, o: Pick<SolvedOpening, 'host' | '
 
 /** Legacy openings store `along` as an absolute plan coordinate; the kernel (KOpening.from.along) measures from
  *  the host start. INTEGRATION: set to false when the editor runs on kernel.solvePlan. */
-export const LEGACY_ALONG = true;
+export const LEGACY_ALONG = false;
 
 /** Position along the reference line (from a) of an opening `along` value. */
 export function legacyAlong(host: SolvedWall, along: number): number {

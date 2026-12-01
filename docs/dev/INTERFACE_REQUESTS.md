@@ -252,6 +252,7 @@ problems (code `unresolved-bind`). No schema change needed; the mapping dialog (
 Opening types need nominal and structural sizes (issue U05). The floor plan's `typeLibrary()` (types/floorplan/
 library.ts) emits `nominal`/`structural` as extra fields; please add them to TypeLibrary 1.1 (optional).
 
+
 # R1 – C plan-editor
 
 No frozen file was changed. Workarounds live in `types/floorplan/editor/` and `sdk/ui/`.
@@ -304,6 +305,9 @@ Polish comma, spaces); use one implementation for both.
 ## C-07 – `openComponent` from the shell (agent F, EditorHost)
 The level switcher, "edit at source" and the Δ badge use `EditorProps.openComponent`; EditorHost does not pass it yet.
 **Workaround:** the editor navigates with `location.hash = '#/w/{ws}/c/{id}'` and `'#/w/{ws}/k/{connectorId}'` (ux.md §2.8).
+
+
+# R1 – A kernel-plan
 
 # R1 – F platform
 
@@ -524,3 +528,15 @@ worker when a page is added. Better: Documents lists pages with pdf.js (same wor
 ## D-13 (F) – survey part stays `readings.yaml/2`
 New reading fields are optional; bumping the part version would break `sdk/catalog.test.ts` (it pins `readings.yaml/2`).
 An older app build would drop the new fields on save – acceptable only while all clients run R1.
+
+## R1-A7 – TypeLibrary contract (E31-F01-S03)
+Opening types need nominal and structural sizes (issue U05). The floor plan's `typeLibrary()` (types/floorplan/
+library.ts) emits `nominal`/`structural` as extra fields; please add them to TypeLibrary 1.1 (optional).
+
+## C-08 – after the A merge (status)
+The editor now runs on `solveParts` (kernel); `fromLegacy.ts` keeps only part readers. Previews apply any catalogue
+command locally (`commands.ts` apply) and solve with `{ preview: true }`. Conventions adopted from A: wall side +1 =
++y/+x for axis walls (kernel `normalOf`), opening `along` from the host start; `moveOpening.delta` sign follows the
+stored rule (corner offset away from the corner, migrated 'world' datum along the plan axis) – `openingDeltaSign`.
+`sdk/ui/length.ts` re-exports `kernel/length.ts parseLength` (one parser). C-01, C-02, C-03, C-04 (swing/side and
+types in PlanSolution) and C-07 remain open; C-05/C-06 are resolved.

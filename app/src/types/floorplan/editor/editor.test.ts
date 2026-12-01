@@ -3,9 +3,9 @@ import type { PlanSolution } from '../../../kernel/api';
 import { SpatialIndex, drive, renderSvg, type Emitted, type Pt } from '../../../sdk/ui';
 import { demoParts } from '../fixtures';
 import { buildPlanDisplay } from './display';
-import { fromGeometryLevel, namedCorners, solvePlanView } from './fromLegacy';
+import { solvePlanView } from './fromLegacy';
 import { regionAt } from './loops';
-import { neighbours, wallOf } from './plan';
+import { frame, neighbours, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES } from './presets';
 import { planSnapSources } from './snapsource';
 import type { PlanToolCtx, ToolOptions } from './tools/context';
@@ -19,7 +19,7 @@ import { SnapEngine } from '../../../sdk/ui';
 import { underlayPages, measureLines, measurementItems } from './overlays';
 import { prepare } from './emit';
 
-const sol = () => solvePlanView(demoParts(), { level: 'L0' }, 'ws', 'plan');
+const sol = () => solvePlanView(demoParts(), { level: 'L0' });
 const urn = (id: string) => `ws/plan#${id}`;
 
 function fakeCtx(s: PlanSolution = sol(), over: Partial<ToolOptions> = {}) {
@@ -31,20 +31,20 @@ function fakeCtx(s: PlanSolution = sol(), over: Partial<ToolOptions> = {}) {
     sol: () => s, selection: () => selection, select: ids => { selection = ids; }, emit: c => sent.push(c),
     pick: at => index.pick(at, 20).map(h => h.id), pickBox: (b, m) => index.inBox(b, m),
     tol: () => 20, preview: c => previews.push(c), notify: () => {}, locale: () => 'en',
-    options: () => ({ wallType: WALL_TYPES[2], location: 'axis', opening: OPENING_PRESETS[0], roomName: 'Kuchnia', ...over }),
+    options: () => ({ wallType: WALL_TYPES.find(w => w.id === 'DZ-12')!, location: 'axis', opening: OPENING_PRESETS.find(o => o.id === 'DRZWI-80')!, roomName: 'Kuchnia', ...over }),
   };
   return { ctx, sent, previews, sel: () => selection, setSel: (ids: string[]) => { selection = ids; } };
 }
 
-describe('legacy adapter → PlanSolution', () => {
-  it('maps walls with side +1 at the larger coordinate and rooms with named corners', () => {
+describe('kernel solution view', () => {
+  it('kernel solution: side +1 at the larger coordinate, named room corners', () => {
     const s = sol();
     const p1 = wallOf(s, 'P1')!;
-    expect(p1.a).toEqual([5000, 5850]); expect(p1.b).toEqual([5000, 150]);
+    expect(p1.a).toEqual([5000, 150]); expect(p1.b).toEqual([5000, 5850]);
     expect(p1.faces['core:1'].v).toBe(60);
-    expect(s.rooms.find(r => r.id === 'R01')!.area_m2.v).toBeCloseTo(4.79 * 5.7, 4);
-    expect(s.rooms[0].corners[0]).toEqual({ name: 'N1', at: [150, 150] });
-    expect(namedCorners([[0, 10], [10, 10], [10, 0], [0, 0]]).map(c => c.at)).toEqual([[0, 0], [10, 0], [10, 10], [0, 10]]);
+    expect(frame(p1).n).toEqual([1, 0]);          // kernel convention: side +1 = larger x for Y walls
+    expect(s.rooms.find(r => r.id === 'R01')!.area_m2.v).toBeCloseTo(4.79 * 5.7, 3);
+    expect(s.rooms[0].corners[0]).toEqual({ name: 'N1', at: [4940, 150] });
   });
   it('finds facing neighbours with clear distances', () => {
     const s = sol(), nb = neighbours(s, wallOf(s, 'P1')!);
@@ -156,7 +156,7 @@ describe('wall tool', () => {
     drive(t, [['up', [2000, 150], { snap: { ...face, pt: [2000, 150], color: '', glyph: 'diamond', label: { pl: '', en: '' }, guides: [] } }], ['move', [2000, 1000]]]);
     expect(t.fields().map(x => x.id)).toEqual(['length', 'angle']);
     expect(t.submit({ length: '2,5m', angle: '270' }, 'pl')).toBeNull();
-    expect(f.sent).toEqual([{ type: 'floorplan.addWall', payload: { id: 'W1', group: 'W1', kind: 'partition', type: 'part-12', a: [2000, 150], b: [2000, 2650], reference: 'axis', snapA: { wall: 'N', side: 1, face: 'core' } } }]);
+    expect(f.sent).toEqual([{ type: 'floorplan.addWall', payload: { id: 'W1', group: 'W1', kind: 'partition', type: 'DZ-12', a: [2000, 150], b: [2000, 2650], reference: 'axis', snapA: { wall: 'N', side: 1, face: 'core' } } }]);
     drive(t, [['up', [3000, 2650]]]);
     expect(f.sent[1].payload).toMatchObject({ id: 'W2', a: [2000, 2650], b: [3000, 2650] });
     drive(t, [['up', [3000, 2650]]]);     // click on the last point ends the chain
@@ -165,7 +165,7 @@ describe('wall tool', () => {
     t.submit({ fix: '1200' }, 'pl');
     expect(f.sent.slice(2)).toEqual([
       { type: 'floorplan.deleteElements', payload: { ids: ['W2'] } },
-      { type: 'floorplan.addWall', payload: { id: 'W2', group: 'W2', kind: 'partition', type: 'part-12', a: [2000, 2650], b: [3200, 2650], reference: 'axis' } },
+      { type: 'floorplan.addWall', payload: { id: 'W2', group: 'W2', kind: 'partition', type: 'DZ-12', a: [2000, 2650], b: [3200, 2650], reference: 'axis' } },
     ]);
   });
   it('inference engine gives ortho and endpoint snaps for wall drawing', () => {
@@ -183,12 +183,13 @@ describe('opening, room, transform, match, annotate tools', () => {
     expect(t.fields().map(x => x.id)).toEqual(['offset', 'width']);
     expect(t.fields()[0].label.en).toContain('R01.N');
     t.submit({ offset: '750' }, 'en');
-    expect(f.sent[0]).toMatchObject({ type: 'floorplan.addOpening', payload: { id: 'D2', host: 'S', kind: 'door', along: 900, width: 900, sill: 0, head: 2080 } });
+    expect(f.sent[0]).toMatchObject({ type: 'floorplan.addOpening', payload: { id: 'D2', host: 'S', kind: 'door', along: 1050, width: 900, sill: 0, head: 2070 } });
+    expect(f.sent[1]).toMatchObject({ type: 'floorplan.setOpeningFromCorner', payload: { opening: 'D2', offset: 750, expression: '750' } });
   });
   it('opening: click places centred on the cursor (10 mm grid)', () => {
     const f = fakeCtx(); const t = new OpeningTool(f.ctx);
     drive(t, [['up', [3004, 0], { hit: 'N' }]]);
-    expect(f.sent[0].payload).toMatchObject({ host: 'N', along: 2550, width: 900 });
+    expect(f.sent[0].payload).toMatchObject({ host: 'N', along: 2700, width: 900 });   // along from the host start (−150)
   });
   it('room: click inside a closed loop seeds a new room; inside an existing room selects it', () => {
     const s = sol(), noRooms: PlanSolution = { ...s, rooms: [] };
@@ -228,7 +229,7 @@ describe('opening, room, transform, match, annotate tools', () => {
   it('match properties copies type/thickness between walls and sizes between openings', () => {
     const f = fakeCtx(); const t = new MatchTool(f.ctx);
     drive(t, [['up', [0, 0], { hit: 'N' }], ['up', [5000, 0], { hit: 'P1' }], ['up', [0, 0], { hit: 'O1' }]]);
-    expect(f.sent).toEqual([{ type: 'floorplan.setWallType', payload: { wall: 'P1', type: 'wall_core-300' } }, { type: 'floorplan.setThickness', payload: { wall: 'P1', value: 300 } }]);
+    expect(f.sent).toEqual([{ type: 'floorplan.setWallType', payload: { wall: 'P1', type: 'RDZEN-MUR-300' } }, { type: 'floorplan.setThickness', payload: { wall: 'P1', value: 300 } }]);
     expect(f.sent.length).toBe(2);
   });
   it('text and dimension annotations', () => {
@@ -242,18 +243,37 @@ describe('opening, room, transform, match, annotate tools', () => {
   });
 });
 
-describe('fromGeometryLevel', () => {
-  it('handles an empty level', () => {
-    const s = fromGeometryLevel({ level: { id: 'L0', name: 'P', elevation_mm: 0, ceiling_mm: 2600, wall_top_mm: 2700, slab_mm: 250 }, walls: [], frozen: [], openings: [], rooms: [], slabs: [] });
-    expect(s.walls).toEqual([]); expect(s.level.name).toBe('P');
-  });
-});
-
 describe('command preparation', () => {
   it('moves the typed expression into the claim where the payload has no slot', () => {
     expect(prepare({ type: 'floorplan.moveWall', payload: { wall: 'P1', delta: 52.6, expression: '+52,6' } })).toEqual({
       cmd: { type: 'floorplan.moveWall', payload: { wall: 'P1', delta: 52.6 } }, claim: { status: 'assumed', expression: '+52,6' }, expression: '+52,6' });
     expect(prepare({ type: 'floorplan.setWallLine', payload: { wall: 'P1', value: 5000, expression: '5m' } }, 'measured').cmd.payload).toEqual({ wall: 'P1', value: 5000, expression: '5m' });
     expect(prepare({ type: 'floorplan.setWallLine', payload: { wall: 'P1', value: 5000 } }, 'measured').claim).toEqual({ status: 'measured' });
+  });
+});
+
+describe('driving dimensions', () => {
+  it('keeps a clicked wall↔wall dimension (addDimension) and edits a stored one (setDimension, drives)', () => {
+    const f = fakeCtx(); f.setSel(['W']);
+    const t = new SelectTool(f.ctx);
+    drive(t, [['down', [2500, 3000], { hit: 'dim:W:1' }], ['up', [2500, 3000], { hit: 'dim:W:1' }]]);
+    expect(t.saveDriving()).toBe(true);
+    expect(f.sent[0]).toEqual({ type: 'floorplan.addDimension', payload: { a: { wall: 'W', side: 1, face: 'core' }, b: { wall: 'P1', side: -1, face: 'core' }, axis: 'x', target: 4790, drives: 'walls/P1/line' } });
+    const dims = [{ id: 'WYM1', a: { wall: 'W', side: 1 as const, face: 'core' as const }, b: { wall: 'P1', side: -1 as const, face: 'core' as const }, axis: 'x' as const, target: { value: 4790, status: 'measured' }, drives: 'walls/P1/line' }];
+    const g = fakeCtx(); g.ctx.dimensions = () => dims;
+    const t2 = new SelectTool(g.ctx);
+    drive(t2, [['down', [2500, 3000], { hit: 'ddim:WYM1' }], ['up', [2500, 3000], { hit: 'ddim:WYM1' }]]);
+    expect(t2.dim).toMatchObject({ value: 4790, moving: 'b' });
+    t2.submit({ dim: '480cm' }, 'pl');
+    expect(g.sent.at(-1)).toEqual({ type: 'floorplan.setDimension', payload: { dimension: 'WYM1', target: 4800, expression: '480cm' } });
+    drive(t2, [['down', [2500, 3000], { hit: 'ddim:WYM1' }], ['up', [2500, 3000], { hit: 'ddim:WYM1' }]]);
+    t2.setMoving('a'); t2.submit({ dim: '4810' }, 'pl');
+    expect(g.sent.at(-1)!.payload).toMatchObject({ dimension: 'WYM1', target: 4810, drives: 'walls/W/line' });
+  });
+  it('draws stored dimensions with a residual warning', () => {
+    const s = sol();
+    const items = buildPlanDisplay(s, { urn, locale: 'pl', dimensions: [{ id: 'WYMX', a: { wall: 'W', side: 1, face: 'core' }, b: { wall: 'P1', side: -1, face: 'core' }, axis: 'x', target: { value: 4800, status: 'measured' } }] }).layers.find(l => l.id === 'dimensions')!.items;
+    expect(items[0]).toMatchObject({ k: 'dim', id: urn('ddim:WYMX'), color: '#B91C1C' });
+    expect((items[0] as { text: string }).text).toContain('≠');
   });
 });

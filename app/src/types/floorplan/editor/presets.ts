@@ -1,25 +1,26 @@
-// Default wall types and door/window presets for the authoring tools (until the TypeLibrary / product library
-// is connected – E31). Generic construction values, not data of any real house.
+// Wall types and door/window presets for the authoring tools, taken from the kernel's default library
+// (kernel/library.ts: DEFAULT_WALL_TYPES, DEFAULT_OPENING_TYPES). `floorplan.addWall` copies a library type into the
+// plan on first use (Edit.ensureType), so no upsert is needed. Plan-local types are merged in by the editor.
+import { DEFAULT_OPENING_TYPES, DEFAULT_WALL_TYPES, type WallType } from '../../../kernel';
 import type { OpeningPreset, WallTypePreset } from './tools/context';
 
-export const WALL_TYPES: WallTypePreset[] = [
-  { id: 'ext-44', name: { pl: 'Ściana zewnętrzna 44 cm (ocieplona)', en: 'Exterior wall 44 cm (insulated)' }, kind: 'exterior', thickness: 440, priority: 30,
-    layers: [{ name: 'tynk wewn.', material: 'tynk gipsowy', thickness: 15, fn: 'finish' }, { name: 'mur', material: 'pustak ceramiczny', thickness: 250, fn: 'core' }, { name: 'ocieplenie', material: 'EPS', thickness: 160, fn: 'insulation' }, { name: 'tynk zewn.', material: 'tynk cienkowarstwowy', thickness: 15, fn: 'finish' }] },
-  { id: 'str-24', name: { pl: 'Ściana nośna 24 cm', en: 'Load-bearing wall 24 cm' }, kind: 'structural', thickness: 270, priority: 20,
-    layers: [{ name: 'tynk', material: 'tynk gipsowy', thickness: 15, fn: 'finish' }, { name: 'mur', material: 'silikat', thickness: 240, fn: 'core' }, { name: 'tynk', material: 'tynk gipsowy', thickness: 15, fn: 'finish' }] },
-  { id: 'part-12', name: { pl: 'Ścianka działowa 12 cm', en: 'Partition 12 cm' }, kind: 'partition', thickness: 150, priority: 10,
-    layers: [{ name: 'tynk', material: 'tynk gipsowy', thickness: 15, fn: 'finish' }, { name: 'mur', material: 'silikat', thickness: 120, fn: 'core' }, { name: 'tynk', material: 'tynk gipsowy', thickness: 15, fn: 'finish' }] },
-  { id: 'part-gk-10', name: { pl: 'Ścianka GK 10 cm', en: 'Drywall partition 10 cm' }, kind: 'partition', thickness: 100, priority: 10,
-    layers: [{ name: 'płyta GK', material: 'płyta g-k', thickness: 12.5, fn: 'finish' }, { name: 'stelaż + wełna', material: 'CW 75 + wełna', thickness: 75, fn: 'core' }, { name: 'płyta GK', material: 'płyta g-k', thickness: 12.5, fn: 'finish' }] },
-];
+const KIND_OF = (priority: number): WallTypePreset['kind'] => (priority >= 30 ? 'exterior' : priority >= 20 ? 'structural' : 'partition');
+
+export function presetOf(t: Pick<WallType, 'id' | 'name' | 'priority'> & { layers: { name: string; material: string; fn: WallType['layers'][number]['fn']; thickness: { value: number } }[] }): WallTypePreset {
+  return {
+    id: t.id, name: { pl: t.name, en: t.name }, kind: KIND_OF(t.priority), priority: t.priority,
+    thickness: t.layers.reduce((s, l) => s + l.thickness.value, 0),
+    layers: t.layers.map(l => ({ name: l.name, material: l.material, thickness: l.thickness.value, fn: l.fn })),
+  };
+}
+
+export const WALL_TYPES: WallTypePreset[] = DEFAULT_WALL_TYPES.map(presetOf);
 
 export const OPENING_PRESETS: OpeningPreset[] = [
-  { id: 'door-80', name: { pl: 'Drzwi 80 × 205', en: 'Door 80 × 205' }, kind: 'door', width: 900, sill: 0, head: 2080, swing: 'L' },
-  { id: 'door-90', name: { pl: 'Drzwi 90 × 205', en: 'Door 90 × 205' }, kind: 'door', width: 1000, sill: 0, head: 2080, swing: 'L' },
-  { id: 'door-ext-100', name: { pl: 'Drzwi wejściowe 100 × 210', en: 'Entrance door 100 × 210' }, kind: 'door', width: 1100, sill: 0, head: 2150, swing: 'R' },
-  { id: 'win-120', name: { pl: 'Okno 120 × 150', en: 'Window 120 × 150' }, kind: 'window', width: 1200, sill: 850, head: 2350 },
-  { id: 'win-90', name: { pl: 'Okno 90 × 120', en: 'Window 90 × 120' }, kind: 'window', width: 900, sill: 900, head: 2100 },
-  { id: 'win-balcony', name: { pl: 'Okno balkonowe 90 × 220', en: 'Balcony door 90 × 220' }, kind: 'window', width: 900, sill: 0, head: 2200 },
+  ...DEFAULT_OPENING_TYPES.map(o => {
+    const door = o.kind === 'door', sill = door || /taras/i.test(o.id) ? 0 : 850;
+    return { id: o.id, name: { pl: o.name, en: o.name }, kind: o.kind as OpeningPreset['kind'], width: o.structural.width_mm, sill, head: sill + o.structural.height_mm, ...(door ? { swing: 'L' as const } : {}) };
+  }),
   { id: 'passage-90', name: { pl: 'Przejście 90 cm', en: 'Passage 90 cm' }, kind: 'passage', width: 900, sill: 0, head: 2100 },
   { id: 'niche-60', name: { pl: 'Wnęka 60 cm', en: 'Niche 60 cm' }, kind: 'niche', width: 600, sill: 900, head: 2000 },
 ];

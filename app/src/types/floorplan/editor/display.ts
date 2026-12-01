@@ -7,7 +7,7 @@ import type { DItem, DisplayList, Layer, Pt } from '../../../sdk/ui';
 import { add, centroid, dist, mul, polygonArea, STATUS_GLYPH } from '../../../sdk/ui';
 import { STATUS_COLOR, fmtNum } from '../../../sdk';
 import type { StoredAnnotation } from './fromLegacy';
-import { faceOffset, frame, openingSpan } from './plan';
+import { faceLine, faceOffset, frame, openingSpan } from './plan';
 
 export const PLAN_BG = '#FBFCFC';
 const WALL_FILL: Record<string, string> = { exterior: '#2F3A3F', structural: '#3A474C', partition: '#6D7A7F', column: '#2F3A3F' };
@@ -20,6 +20,8 @@ export interface PlanDisplayOptions {
   underlay?: DItem[];
   underlayOpacity?: number;
   measurements?: DItem[];
+  /** Stored driving dimensions (pickable). */
+  dimensions?: DrivingDimView[];
   annotations?: StoredAnnotation[];
   /** Area before the running preview, to show the change (+0,25) in the room tags. */
   areaBefore?: Map<string, number>;
@@ -40,6 +42,7 @@ export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): Disp
   layers.push({ id: 'tags', items: roomTags(sol, o), pickable: false });
   const ann = annotationItems(o.annotations ?? [], o);
   if (ann.length) layers.push({ id: 'annotations', items: ann });
+  if (o.dimensions?.length) layers.push({ id: 'dimensions', items: drivingDimItems(sol, o.dimensions, o.urn, o.locale) });
   if (o.measurements?.length) layers.push({ id: 'measurements', items: o.measurements });
   return { layers };
 }
@@ -116,3 +119,29 @@ function annotationItems(list: StoredAnnotation[], o: PlanDisplayOptions): DItem
 
 /** Signed polygon area helper re-exported for room previews. */
 export const areaM2 = (p: Pt[]) => Math.abs(polygonArea(p)) / 1e6;
+
+/** Stored driving dimensions (walls.yaml `dimensions`) drawn between their faces; pick id 'ddim:<id>' → click to edit. */
+export interface DrivingDimView { id: string; a: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; b: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; axis: 'x' | 'y'; target: { value: number; status: string }; drives?: string }
+export function dimensionGeometry(sol: PlanSolution, d: Pick<DrivingDimView, 'a' | 'b' | 'axis'>): { p: Pt; q: Pt; actual: number } | null {
+  const wa = sol.walls.find(w => w.id === d.a.wall), wb = sol.walls.find(w => w.id === d.b.wall);
+  if (!wa || !wb) return null;
+  const [a0, a1] = faceLine(wa, d.a.side, d.a.face), [b0, b1] = faceLine(wb, d.b.side, d.b.face);
+  const k = d.axis === 'x' ? 0 : 1, o = 1 - k;
+  // place the dimension where both faces overlap across the measured axis
+  const lo = Math.max(Math.min(a0[o], a1[o]), Math.min(b0[o], b1[o])), hi = Math.min(Math.max(a0[o], a1[o]), Math.max(b0[o], b1[o]));
+  const m = lo <= hi ? (lo + hi) / 2 : (a0[o] + a1[o] + b0[o] + b1[o]) / 4;
+  const p: Pt = k === 0 ? [(a0[0] + a1[0]) / 2, m] : [m, (a0[1] + a1[1]) / 2];
+  const q: Pt = k === 0 ? [(b0[0] + b1[0]) / 2, m] : [m, (b0[1] + b1[1]) / 2];
+  return { p, q, actual: Math.abs(q[k] - p[k]) };
+}
+export function drivingDimItems(sol: PlanSolution, dims: DrivingDimView[], urn: (id: string) => string, locale: 'pl' | 'en'): DItem[] {
+  const out: DItem[] = [];
+  for (const d of dims) {
+    const g = dimensionGeometry(sol, d);
+    if (!g) continue;
+    const res = sol.dimensions.find(x => x.id === d.id), off = Math.abs(res?.residual_mm ?? g.actual - d.target.value) > 0.5;
+    out.push({ k: 'dim', id: urn('ddim:' + d.id), a: g.p, b: g.q, offset: 0, emphasis: true, color: off ? '#B91C1C' : '#7C3AED',
+      text: `${STATUS_GLYPH[(d.target.status as Status) ?? 'assumed'] ?? ''} ${fmtNum(d.target.value, locale)}${off ? ` ≠ ${fmtNum(g.actual, locale)}` : ''}` });
+  }
+  return out;
+}

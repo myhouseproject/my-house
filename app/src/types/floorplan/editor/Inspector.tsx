@@ -46,12 +46,13 @@ export function Inspector(p: InspectorProps) {
             {typeOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
-        <ParamRow label={t('Położenie osi', 'Axis position')} p={ps.line ?? asParam({ v: Math.abs(f.dir[1]) < 1e-9 ? w.a[1] : w.a[0], status: w.status })} locale={locale} allowRelative
+        {(ps.line || Math.abs(f.dir[0]) < 1e-9 || Math.abs(f.dir[1]) < 1e-9) && <ParamRow label={t('Położenie osi', 'Axis position')} p={ps.line ?? asParam({ v: Math.abs(f.dir[1]) < 1e-9 ? w.a[1] : w.a[0], status: w.status })} locale={locale} allowRelative
           source={p.sourceOf?.(id, 'line')} driven={!!sol.driven[`walls/${w.id}/line`]}
-          onSet={(v, e, s, rel) => p.emit(rel ? { type: 'floorplan.moveWall', payload: { wall: w.id, delta: v, expression: e } } : { type: 'floorplan.setWallLine', payload: { wall: w.id, value: v, expression: e } }, s)} />
-        <ParamRow label={t('Grubość', 'Thickness')} p={ps.thickness ?? asParam(w.thickness)} locale={locale}
+          onSet={(v, e, s, rel) => p.emit(rel ? { type: 'floorplan.moveWall', payload: { wall: w.id, delta: v, expression: e } } : { type: 'floorplan.setWallLine', payload: { wall: w.id, value: v, expression: e } }, s)} />}
+        <ParamRow label={t('Grubość muru (rdzeń)', 'Core thickness')} p={ps.thickness ?? asParam({ v: w.layers.filter(l => l.fn === 'core').reduce((a, l) => a + l.thickness.v, 0) || w.thickness.v, status: w.thickness.status })} locale={locale}
           onSet={(v, e, s) => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: e } }, s)} />
         <InspectorRows rows={[
+          [t('Grubość całkowita', 'Total thickness'), fmtMm(w.thickness.v, locale)],
           [t('Długość', 'Length'), <span className="num">{fmtMm(w.length.v, locale)} <ProvenanceGlyph status="derived" locale={locale} variant="glyph" /></span>],
           [t('Kierunek', 'Direction'), Math.abs(f.dir[1]) < 1e-9 ? t('poziomy (oś X)', 'horizontal (X)') : Math.abs(f.dir[0]) < 1e-9 ? t('pionowy (oś Y)', 'vertical (Y)') : t('ukośny', 'oblique')],
           [t('Wysokość', 'Height'), `${fmtMm(w.base.v, locale)} → ${fmtMm(w.top.v, locale)}`],

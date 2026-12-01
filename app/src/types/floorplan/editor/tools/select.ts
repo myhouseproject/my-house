@@ -12,7 +12,7 @@ import { T } from './context';
 
 type Drag = { kind: 'wall' | 'opening'; id: string; start: Pt; delta: number; moved: boolean };
 type Band = { start: Pt; cur: Pt };
-export interface DimTarget { id: string; value: number; moving: 'a' | 'b'; canMoveB: boolean; label: string }
+export interface DimTarget { id: string; value: number; moving: 'a' | 'b'; canMoveB: boolean; label: string; driving?: { a: string; b: string; drives?: string; changed?: boolean } }
 
 const sign = (v: number, l: 'pl' | 'en') => (v > 0 ? '+' : '') + fmtNum(v, l);
 
@@ -71,7 +71,7 @@ export class SelectTool implements Tool {
       }
     }
     const hit = press?.hit ?? p.hit ?? null;
-    if (hit && (hit.startsWith('dim:') || hit.startsWith('odim:'))) { this.openDim(hit); return; }
+    if (hit && (hit.startsWith('dim:') || hit.startsWith('ddim:') || hit.startsWith('odim:'))) { this.openDim(hit); return; }
     this.dim = null; this.last = null;
     this.ctx.select(clickSelect(this.ctx.selection(), hit, { shift: press?.shift ?? p.shift, ctrl: press?.ctrl ?? p.ctrl }));
   }
@@ -90,7 +90,7 @@ export class SelectTool implements Tool {
   }
   private cmd(kind: 'wall' | 'opening', id: string, delta: number): Emitted {
     const r = Math.round(delta * 10) / 10;
-    return kind === 'wall' ? { type: 'floorplan.moveWall', payload: { wall: id, delta: r } } : { type: 'floorplan.moveOpening', payload: { opening: id, delta: r } };
+    return kind === 'wall' ? { type: 'floorplan.moveWall', payload: { wall: id, delta: r } } : { type: 'floorplan.moveOpening', payload: { opening: id, delta: (r * (this.ctx.alongSign?.(id) ?? 1)) + 0 } };
   }
 
   fields(): ValueField[] {
@@ -133,6 +133,13 @@ export class SelectTool implements Tool {
   // ───────── driving dimensions (S06) ─────────
   openDim(dimId: string) {
     const s = this.ctx.sol(), parts = dimId.split(':');
+    if (parts[0] === 'ddim') {
+      const d = this.ctx.dimensions?.().find(x => x.id === parts.slice(1).join(':'));
+      if (!d) return;
+      const drivesB = d.drives === `walls/${d.b.wall}/line`;
+      this.dim = { id: dimId, value: d.target.value, moving: drivesB ? 'b' : 'a', canMoveB: true, label: `${d.a.wall} ↔ ${d.b.wall}`, driving: { a: d.a.wall, b: d.b.wall, drives: d.drives } };
+      return;
+    }
     if (parts[0] === 'dim') {
       const w = wallOf(s, parts[1]), side = Number(parts[2]) as -1 | 1;
       const nb = w && neighbours(s, w).find(n => n.side === side);
@@ -147,11 +154,29 @@ export class SelectTool implements Tool {
     }
   }
   toggleMoving() { if (this.dim?.canMoveB) this.dim = { ...this.dim, moving: this.dim.moving === 'a' ? 'b' : 'a' }; }
-  setMoving(m: 'a' | 'b') { if (this.dim && (m === 'a' || this.dim.canMoveB)) this.dim = { ...this.dim, moving: m }; }
+  setMoving(m: 'a' | 'b') { if (this.dim && (m === 'a' || this.dim.canMoveB)) this.dim = { ...this.dim, moving: m, ...(this.dim.driving ? { driving: { ...this.dim.driving, changed: true } } : {}) }; }
+
+  /** Store the clicked wall↔wall dimension as a driving dimension (kernel keeps it satisfied, drives the moving wall). */
+  saveDriving(): boolean {
+    const d = this.dim, s = this.ctx.sol();
+    if (!d || !d.id.startsWith('dim:')) return false;
+    const [, wid, sd] = d.id.split(':'), w = wallOf(s, wid), side = Number(sd) as -1 | 1, nb = w && neighbours(s, w).find(n => n.side === side);
+    if (!w || !nb) return false;
+    const n = frame(w).n, axis = Math.abs(n[0]) > Math.abs(n[1]) ? 'x' : 'y';
+    const mover = d.moving === 'a' ? w.id : nb.wall.id;
+    this.ctx.emit({ type: 'floorplan.addDimension', payload: { a: { wall: w.id, side, face: 'core' }, b: { wall: nb.wall.id, side: nb.otherSide, face: 'core' }, axis, target: r1(nb.distance), drives: `walls/${mover}/line` } });
+    this.dim = null;
+    return true;
+  }
 
   private applyDim(d: DimTarget, target: number, expression: string): string | null {
     const s = this.ctx.sol(), parts = d.id.split(':'), diff = target - d.value;
     if (target < 0) return T(this.ctx)('Wymiar nie może być ujemny', 'A dimension cannot be negative');
+    if (parts[0] === 'ddim' && d.driving) {
+      const drives = d.driving.changed ? `walls/${d.moving === 'a' ? d.driving.a : d.driving.b}/line` : undefined;
+      this.ctx.emit({ type: 'floorplan.setDimension', payload: { dimension: parts.slice(1).join(':'), target: r1(target), expression, ...(drives ? { drives } : {}) } });
+      return null;
+    }
     if (Math.abs(diff) < 0.05) return null;
     if (parts[0] === 'dim') {
       const w = wallOf(s, parts[1])!, side = Number(parts[2]) as -1 | 1, nb = neighbours(s, w).find(n => n.side === side)!;
@@ -165,7 +190,7 @@ export class SelectTool implements Tool {
       this.ctx.emit({ type: 'floorplan.setOpeningFromCorner', payload: { opening: o.id, corner: v.corner, offset: target, expression } });
       return null;
     }
-    const delta = dt * dot(frame(host).dir, alongUnit(host));
+    const delta = dt * dot(frame(host).dir, alongUnit(host)) * (this.ctx.alongSign?.(o.id) ?? 1);
     this.ctx.emit({ type: 'floorplan.moveOpening', payload: { opening: o.id, delta: r1(delta), expression } });
     return null;
   }
