@@ -1,14 +1,20 @@
 // Roof and slab tools (E16-F02-S01): the inspector edits a roof per footprint edge (pitch, overhang, gable end);
-// the draft maps onto the FROZEN floorplan.upsertRoof payload when representable and is previewed locally.
+// the draft maps onto the model's own `model.putRoof` payload when representable and is previewed locally until saved.
 // Plan axes: N = min y edge, S = max y, W = min x, E = max x (plan drawn north-up, y down). Lengths mm.
 import type { P3, Rect } from '../model';
-import type { PlanCommands, Pt } from './routing';
+import type { ModelCommands, Pt } from './routing';
 
 export type Side = 'N' | 'E' | 'S' | 'W';
 export const SIDES: Side[] = ['N', 'E', 'S', 'W'];
 export interface RoofEdge { side: Side; slope: boolean; pitchDeg: number; overhang: number }
 export interface RoofDraft { id: string; level: string; edges: RoofEdge[]; footprint?: Pt[] }
-export type RoofPayload = PlanCommands['floorplan.upsertRoof']['roof'];
+/** Roof shape (level-independent); `toPutRoof` adds the level and the payload naming of model.putRoof. */
+export interface RoofPayload { id: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] }
+export const toPutRoof = (r: RoofPayload, level: string): ModelCommands['model.putRoof'] =>
+  ({ id: r.id, level, kind: r.kind, pitchDeg: r.pitchDeg, overhang_mm: r.overhang, ...(r.ridgeAxis && (r.kind === 'gable' || r.kind === 'mono') ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}) });
+/** A stored model roof (model.yaml) → draft. */
+export const roofFromModel = (r: { id: string; level: string; kind: RoofPayload['kind']; pitchDeg: { value: number }; overhang_mm: { value: number }; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] }): RoofDraft =>
+  roofFromPayload({ id: r.id, kind: r.kind, pitchDeg: r.pitchDeg.value, overhang: r.overhang_mm.value, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}) }, r.level);
 
 export const defaultRoof = (id: string, level: string, kind: RoofPayload['kind'] = 'gable', pitchDeg = 38, overhang = 500, ridgeAxis: 'x' | 'y' = 'x'): RoofDraft =>
   roofFromPayload({ id, kind, pitchDeg, overhang, ridgeAxis }, level);
@@ -90,17 +96,22 @@ export function roofPreview(roof: RoofPayload, rect: Rect, zTop: number): Tri[] 
 }
 
 // ---------- slabs ----------
-export type SlabPayload = PlanCommands['floorplan.upsertSlab']['slab'];
+export type SlabPayload = ModelCommands['model.putSlab'];
 export interface SlabDraft { id: string; level: string; thickness: number; boundary: 'outer-core' | 'outer-finish' | 'room'; room?: string; holes?: Pt[][] }
 
 export function slabPayload(d: SlabDraft, roomPolygon?: Pt[]): { ok: true; slab: SlabPayload } | { ok: false; reason: 'no-room' | 'thickness' } {
   if (!(d.thickness > 0 && d.thickness <= 1000)) return { ok: false, reason: 'thickness' };
+  const holes = d.holes?.length ? { holes: d.holes } : {};
   if (d.boundary === 'room') {
     if (!roomPolygon || roomPolygon.length < 3) return { ok: false, reason: 'no-room' };
-    return { ok: true, slab: { id: d.id, thickness: d.thickness, boundary: { loop: roomPolygon.map(p => [p[0], p[1]] as Pt) }, ...(d.holes?.length ? { holes: d.holes } : {}) } };
+    return { ok: true, slab: { id: d.id, level: d.level, thickness_mm: d.thickness, loop: roomPolygon.map(p => [p[0], p[1]] as Pt), ...holes } };
   }
-  return { ok: true, slab: { id: d.id, thickness: d.thickness, boundary: { follow: d.boundary }, ...(d.holes?.length ? { holes: d.holes } : {}) } };
+  return { ok: true, slab: { id: d.id, level: d.level, thickness_mm: d.thickness, follow: d.boundary, ...holes } };
 }
+
+/** A stored model slab → draft (a custom loop is kept as `room` boundary without a room – shown as "own outline"). */
+export const slabFromModel = (s: { id: string; level: string; thickness_mm: { value: number }; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Pt[] }; holes?: Pt[][] }): SlabDraft & { loop?: Pt[] } =>
+  ({ id: s.id, level: s.level, thickness: s.thickness_mm.value, boundary: 'follow' in s.boundary ? s.boundary.follow : 'room', ...('loop' in s.boundary ? { loop: s.boundary.loop } : {}), ...(s.holes?.length ? { holes: s.holes } : {}) });
 
 /** Next free id with a prefix ('RF1', 'SL2'). */
 export function nextId(prefix: string, taken: Iterable<string>): string {

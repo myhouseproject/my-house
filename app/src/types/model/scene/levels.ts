@@ -89,3 +89,18 @@ export function floorToFloor(levels: LevelInfo[], id: string): number {
   const l = levels[i], next = levels[i + 1];
   return next ? next.elevation - l.elevation : l.wallTop + l.slab;
 }
+
+/** Effective storey values: the model's LevelDefs output (its own level definitions override the plans) and its own
+ *  wall tops; levels defined only in the model are added without plan content (owner = null). */
+export function applyLevelDefs(levels: LevelInfo[], defs: unknown, ownLevels: { id: string; name: string; wallTop_mm?: { value: number } }[] = []): LevelInfo[] {
+  const list = Array.isArray((defs as { levels?: unknown } | undefined)?.levels) ? (defs as { levels: Record<string, unknown>[] }).levels : [];
+  const out = levels.map(l => ({ ...l }));
+  for (const d of list) {
+    const id = str(d.id); if (!id) continue;
+    let l = out.find(x => x.id === id);
+    if (!l) { l = { id, name: str(d.name, id), elevation: 0, ceiling: 2600, wallTop: 2700, slab: 250, owner: null, walls: [], openings: [], rooms: [], frozen: [], extra: { slabs: [], roofs: [], stairs: [] } }; out.push(l); }
+    l.name = str(d.name, l.name); l.elevation = num(d.elevation_mm, l.elevation); l.ceiling = num(d.ceiling_mm, l.ceiling); l.slab = num(d.slab_mm, l.slab);
+  }
+  for (const o of ownLevels) { const l = out.find(x => x.id === o.id); if (l && o.wallTop_mm) l.wallTop = o.wallTop_mm.value; }
+  return out.sort((a, b) => a.elevation - b.elevation || a.id.localeCompare(b.id));
+}

@@ -120,3 +120,5 @@
 .mh-editor .me-fabprops{position:absolute;left:10px;bottom:10px;z-index:3;height:40px}
 }
 @media (prefers-reduced-motion:reduce){.mh-editor .me-root *{transition:none !important;animation:none !important}}
+.mh-editor .me-picker{display:inline-flex;gap:6px;align-items:center}
+.mh-editor .me-picker select{height:30px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);font:inherit;font-size:13px;padding:0 6px}

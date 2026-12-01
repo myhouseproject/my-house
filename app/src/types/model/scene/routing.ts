@@ -1,5 +1,5 @@
-// Edit routing (E07-F01-S03 editor side, E16-F01-S03): an edit of an element shown in 3D is sent to the component
-// that owns the element (URN '<ws>/<component>#<element>'), through EditorProps.dispatchTo – same bus, same undo
+// Edit routing (E07-F01-S03 editor side, E16-F01-S03): an edit of a plan-owned element shown in 3D (walls, openings)
+// is sent to the component that owns the element (URN '<ws>/<component>#<element>'), through EditorProps.dispatchTo – same bus, same undo
 // stack. The payload shapes mirror the FROZEN catalogue app/src/types/floorplan/commands.api.ts (types may not
 // import each other, so the subset the model editor sends is restated here; keep in sync – see INTERFACE_REQUESTS).
 import type { ClaimInput, EditorProps, Json } from '../../../sdk';
@@ -11,11 +11,18 @@ export interface PlanCommands {
   'floorplan.setThickness': { wall: string; value: number; expression?: string };
   'floorplan.setWallHeights': { wall: string; base?: number; top?: number };
   'floorplan.moveOpening': { opening: string; delta: number };
-  'floorplan.upsertSlab': { slab: { id: string; thickness: number; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Pt[] }; holes?: Pt[][] } };
-  'floorplan.upsertRoof': { roof: { id: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] } };
-  'floorplan.upsertStair': { stair: { id: string; to: string; kind: 'straight' | 'L' | 'U'; path: Pt[]; width: number; going: number; risers?: number } };
 }
 export type PlanCommandType = keyof PlanCommands;
+
+/** The model's own commands (types/model/commands.ts, agent B) used by the Slab/Roof/Stair tools – plain dispatch:
+ *  slabs, roofs and stairs are owned by the building model (tech lead decision, E16-F01-S01). */
+export interface ModelCommands {
+  'model.putSlab': { id: string; level: string; thickness_mm: number; follow?: 'outer-core' | 'outer-finish'; loop?: Pt[]; holes?: Pt[][] };
+  'model.putRoof': { id: string; level: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang_mm: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] };
+  'model.putStair': { id: string; from: string; to: string; kind: 'straight' | 'L' | 'U'; path: Pt[]; width_mm: number; going_mm: number; risers?: number };
+  'model.removeElement': { kind: 'level' | 'slab' | 'roof' | 'stair'; id: string };
+  'model.setAutoSlabs': { on: boolean };
+}
 
 export type RouteBlock = 'no-dispatchTo' | 'no-owner' | 'not-upstream' | 'read-only';
 export type RouteCheck = { ok: true; component: string } | { ok: false; reason: RouteBlock; component?: string };

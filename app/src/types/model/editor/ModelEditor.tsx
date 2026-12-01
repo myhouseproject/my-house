@@ -4,18 +4,18 @@
 // pick a wall and move it in place – the edit is routed by URN to the floor plan that owns it (dispatchTo).
 import './model.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { ClaimInput, EditorProps, ParsedLength } from '../../../sdk';
+import type { ClaimInput, EditorProps, Json, ParsedLength } from '../../../sdk';
 import { claimForIntent, readPart } from '../../../sdk';
 import { L, type ResistDecision } from '../../../sdk/ui';
-import { MODEL, type ModelPart, type P3 } from '../model';
+import { MODEL, ModelPart, type P3 } from '../model';
 import { CATEGORIES, normaliseScene, ownerOfUrn, type Category, type SceneItem } from '../scene/adapter';
 import { NAMED_VIEWS, POLE, snapMm, type NamedView, type Pose } from '../scene/camera';
 import { intersectBoxes, OPEN_BOX, type ClipBox } from '../scene/caps';
 import { toProject, toViewer, type V3 } from '../scene/geometry';
-import { floorToFloor, levelExtent, levelsFromInputs, type LevelInfo } from '../scene/levels';
-import { defaultRoof, nextId, roofFromPayload, roofPayload, roofPreview, slabPayload, type RoofDraft, type RoofPayload, type SlabDraft } from '../scene/roof';
-import { canRoute, routeCommand, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
-import { risersFor, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
+import { applyLevelDefs, floorToFloor, levelExtent, levelsFromInputs, type LevelInfo } from '../scene/levels';
+import { defaultRoof, nextId, roofFromModel, roofPayload, roofPreview, slabFromModel, slabPayload, toPutRoof, type RoofDraft, type SlabDraft } from '../scene/roof';
+import { canRoute, routeCommand, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
+import { risersFor, stairFromModel, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
 import type { SavedView } from '../scene/views';
 import { ModelViewer, deviceTier, prefersReducedMotion } from '../scene/viewer';
 import { Seg } from './fields';
@@ -45,7 +45,10 @@ export default function ModelEditor(props: EditorProps) {
   const t = L(locale);
   const part = readPart<ModelPart>(component.parts, MODEL);
   const cut = part.cut_mm;
-  const levels = useMemo(() => levelsFromInputs(inputs, component.component.connectors), [inputs, component.component.connectors]);
+  const myId = component.component.id;
+  const own = useMemo(() => { const r = ModelPart.safeParse(component.parts[MODEL]); return r.success ? r.data : null; }, [component.parts]);
+  const levels = useMemo(() => applyLevelDefs(levelsFromInputs(inputs, component.component.connectors), outputs.levelDefs, own?.levels),
+    [inputs, component.component.connectors, outputs.levelDefs, own?.levels]);
   const bands = useMemo(() => levels.map(l => ({ id: l.id, elevation: l.elevation / 1000 })), [levels]);
   const scene = useMemo(() => normaliseScene(outputs.scene, bands), [outputs.scene, bands]);
 
@@ -94,6 +97,7 @@ export default function ModelEditor(props: EditorProps) {
 
   const ownerLabel = (owner: string | null) => {
     if (!owner) return t('nieznany', 'unknown');
+    if (owner === myId) return t('Ten model budynku', 'This building model');
     const c = project?.components?.[owner]?.component;
     const lvl = levels.find(l => l.owner === owner);
     const typeName = c?.type.id === 'myhouse.floorplan' ? t('Rzut kondygnacji', 'Floor plan') : t('Składnik', 'Component');
@@ -200,64 +204,91 @@ export default function ModelEditor(props: EditorProps) {
     v.setGizmo({ origin: [mmToM((x0 + x1) / 2), mmToM((y0 + y1) / 2), mmToM(zc) + 0.25], axis: w.axis === 'x' ? 'y' : 'x', reach: Math.max(0.5, mmToM(w.thickness) + 0.35) });
   }, [gizmoWall?.wall, gizmoWall?.level, cutZ]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---------- tools: drafts ----------
+  // ---------- tools: drafts (slabs, roofs, stairs are owned by this model – plain dispatch of model.put*) ----------
   const topLevel = levels[levels.length - 1] ?? null;
   const [roof, setRoof] = useState<RoofDraft | null>(null);
-  const [slab, setSlab] = useState<SlabDraft | null>(null);
+  const [slab, setSlab] = useState<(SlabDraft & { loop?: Pt[] }) | null>(null);
   const [stair, setStair] = useState<StairDraft | null>(null);
   const [pickStart, setPickStart] = useState(false);
-  const existingIds = (l: LevelInfo | null | undefined) => (l ? [...l.extra.roofs, ...l.extra.slabs, ...l.extra.stairs].map(x => String((x as { id?: string }).id ?? '')) : []);
+  const ownIds = own ? [...own.roofs, ...own.slabs, ...own.stairs].map(x => x.id) : [];
+  const heightFrom = (from: string, to?: string) => {
+    const a = levels.find(l => l.id === from), b = levels.find(l => l.id === to);
+    return a && b ? b.elevation - a.elevation : floorToFloor(levels, from);
+  };
+  const newRoof = () => defaultRoof(nextId('RF', ownIds), topLevel?.id ?? 'L0');
+  const newSlab = (): SlabDraft => { const l = planLevel ?? topLevel; return { id: nextId('SL', ownIds), level: l?.id ?? 'L0', thickness: l?.slab || 250, boundary: 'outer-core' }; };
+  const newStair = (): StairDraft => {
+    const l = planLevel ?? levels[0], ext = (l && levelExtent(l)) ?? [0, 0, 4000, 4000], next = l ? levels[levels.indexOf(l) + 1] : undefined;
+    return { id: nextId('ST', ownIds), from: l?.id ?? 'L0', to: next?.id ?? '', kind: 'straight', start: [Math.round((ext[0] + ext[2]) / 20) * 10, Math.round((ext[1] + ext[3]) / 20) * 10], dir: '+x', turn: 'left', width: 1000, going: 280, risers: risersFor(l ? heightFrom(l.id, next?.id) : 2900) };
+  };
+  const loadRoof = (id: string | null) => { const r = id && own?.roofs.find(x => x.id === id); setRoof(r ? roofFromModel(r) : newRoof()); };
+  const loadSlab = (id: string | null) => { const r = id && own?.slabs.find(x => x.id === id); setSlab(r ? slabFromModel(r) : newSlab()); };
+  const loadStair = (id: string | null) => { const r = id && own?.stairs.find(x => x.id === id); setStair(r ? stairFromModel(r, risersFor(heightFrom(r.from, r.to))) : newStair()); };
   useEffect(() => {
-    if (tool === 'roof' && !roof && topLevel) {
-      const have = topLevel.extra.roofs[0] as Partial<RoofPayload> | undefined;      // edit the existing roof when the plan publishes it
-      setRoof(have && typeof have.id === 'string' && typeof have.kind === 'string' && typeof have.pitchDeg === 'number' && typeof have.overhang === 'number'
-        ? roofFromPayload(have as RoofPayload, topLevel.id) : defaultRoof(nextId('RF', existingIds(topLevel)), topLevel.id));
-    }
-    if (tool === 'slab' && !slab && planLevel) setSlab({ id: nextId('SL', existingIds(planLevel)), level: planLevel.id, thickness: planLevel.slab || 250, boundary: 'outer-core' });
-    if (tool === 'stair' && !stair && planLevel) {
-      const ext = levelExtent(planLevel) ?? [0, 0, 4000, 4000], next = levels[levels.indexOf(planLevel) + 1];
-      const h = floorToFloor(levels, planLevel.id);
-      setStair({ id: nextId('ST', existingIds(planLevel)), from: planLevel.id, to: next?.id ?? '', kind: 'straight', start: [Math.round((ext[0] + ext[2]) / 20) * 10, Math.round((ext[1] + ext[3]) / 20) * 10], dir: '+x', turn: 'left', width: 1000, going: 280, risers: risersFor(h) });
-    }
+    if (tool === 'roof' && !roof) loadRoof(own?.roofs[0]?.id ?? null);
+    if (tool === 'slab' && !slab) loadSlab(own?.slabs[0]?.id ?? null);
+    if (tool === 'stair' && !stair) loadStair(own?.stairs[0]?.id ?? null);
     if (tool !== 'stair') setPickStart(false);
   }, [tool]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // picking a model-owned roof / slab / stair in 3D opens its tool with that element
+  useEffect(() => {
+    if (!selItem || selItem.owner !== myId || !own) return;
+    const id = selItem.element;
+    if (own.roofs.some(r => r.id === id)) { loadRoof(id); setTool('roof'); }
+    else if (own.slabs.some(r => r.id === id)) { loadSlab(id); setTool('slab'); }
+    else if (own.stairs.some(r => r.id === id)) { loadStair(id); setTool('stair'); }
+  }, [selUrn]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const levelById = (id: string | undefined) => levels.find(l => l.id === id);
   const roofLevel = levelById(roof?.level), slabLevel = levelById(slab?.level), stairLevel = levelById(stair?.from);
-  const stairHeight = stair ? (levelById(stair.to) ? levelById(stair.to)!.elevation - (stairLevel?.elevation ?? 0) : floorToFloor(levels, stair.from)) : 0;
+  const stairHeight = stair ? heightFrom(stair.from, stair.to || undefined) : 0;
   const slabRoom = slab?.room ? elements.get(slab.room)?.room : undefined;
-  const slabCheck = slab ? slabPayload(slab, slabRoom?.polygon as Pt[] | undefined) : null;
+  const slabCheck = slab ? slabPayload(slab, (slabRoom?.polygon as Pt[] | undefined) ?? slab.loop) : null;
 
-  // ghost preview of the active tool
+  // saved state of the drafts (the ghost shows only unsaved changes; saved ones come back in the Scene3D)
+  const roofPutOf = (d: RoofDraft) => { const r = roofPayload(d); return r.ok ? toPutRoof(r.roof, d.level) : null; };
+  const slabPutOf = (d: SlabDraft & { loop?: Pt[] }, poly?: Pt[]) => { const r = slabPayload(d, poly ?? d.loop); return r.ok ? r.slab : null; };
+  const stairPutOf = (d: StairDraft) => { const r = stairPayload(d); return r.ok ? r.stair : null; };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const roofMap = roof ? roofPayload(roof) : null;
+  const roofPut = roof ? roofPutOf(roof) : null;
+  const savedRoof = roof && own?.roofs.find(r => r.id === roof.id);
+  const roofDirty = !!roofPut && (!savedRoof || !same(roofPut, roofPutOf(roofFromModel(savedRoof))));
+  const savedSlab = slab && own?.slabs.find(r => r.id === slab.id);
+  const slabDirty = !!slabCheck?.ok && (!savedSlab || !same(slabCheck.slab, slabPutOf(slabFromModel(savedSlab))));
+  const stairCheck = stair ? stairPayload(stair) : null;
+  const savedStair = stair && own?.stairs.find(r => r.id === stair.id);
+  const stairDirty = !!stairCheck?.ok && (!savedStair || !same(stairCheck.stair, stairPutOf(stairFromModel(savedStair, stairCheck.stair.risers ?? 0))));
+
+  // ghost preview of the active tool (unsaved drafts only)
   useEffect(() => {
     const v = viewer.current; if (!v) return;
-    if (tool === 'roof' && roof && roofLevel) {
-      const m = roofPayload(roof), ext = levelExtent(roofLevel);
-      v.setGhost(m.ok && ext ? roofPreview(m.roof, ext, roofLevel.elevation + roofLevel.wallTop) : null);
-    } else if (tool === 'slab' && slab && slabLevel) {
-      const ext = levelExtent(slabLevel), z1 = slabLevel.elevation, z0 = z1 - slab.thickness;
-      if (slab.boundary === 'room' && slabRoom) {
-        const xs = slabRoom.polygon.map(p => p[0]), ys = slabRoom.polygon.map(p => p[1]);
+    if (tool === 'roof' && roof && roofLevel && roofDirty && roofMap?.ok) {
+      const ext = levelExtent(roofLevel);
+      v.setGhost(ext ? roofPreview(roofMap.roof, ext, roofLevel.elevation + roofLevel.wallTop) : null);
+    } else if (tool === 'slab' && slab && slabLevel && slabDirty) {
+      const ext = levelExtent(slabLevel), z1 = slabLevel.elevation, z0 = z1 - slab.thickness, poly = (slabRoom?.polygon as Pt[] | undefined) ?? slab.loop;
+      if (slab.boundary === 'room' && poly) {
+        const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
         v.setGhost(null, [{ min: [mmToM(Math.min(...xs)), mmToM(Math.min(...ys)), mmToM(z0)], max: [mmToM(Math.max(...xs)), mmToM(Math.max(...ys)), mmToM(z1)] }]);
       } else v.setGhost(null, ext ? [{ min: [mmToM(ext[0]), mmToM(ext[1]), mmToM(z0)], max: [mmToM(ext[2]), mmToM(ext[3]), mmToM(z1)] }] : []);
-    } else if (tool === 'stair' && stair && stairLevel && stairHeight > 0) {
+    } else if (tool === 'stair' && stair && stairLevel && stairHeight > 0 && stairDirty) {
       v.setGhost(null, stairPreview(stair, stairLevel.elevation, stairHeight));
     } else v.setGhost(null);
-  }, [tool, roof, slab, stair, roofLevel, slabLevel, stairLevel, stairHeight, slabRoom]);
+  }, [tool, roof, slab, stair, roofLevel, slabLevel, stairLevel, stairHeight, slabRoom, roofDirty, slabDirty, stairDirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const applyRoof = () => {
-    if (!roof || !roofLevel) return;
-    const m = roofPayload(roof); if (!m.ok) return;
-    request(roofLevel.owner, 'floorplan.upsertRoof', { roof: m.roof }, { label: t(`Dach ${m.roof.id} (z modelu 3D)`, `Roof ${m.roof.id} (from 3D)`) });
+  const put = <K extends keyof ModelCommands>(type: K, payload: ModelCommands[K], label: string) => {
+    dispatch(type, payload as unknown as Json, { label });
+    setStatus(t(`Zapisano w modelu: ${label}`, `Saved in the model: ${label}`));
   };
-  const applySlab = () => {
-    if (!slab || !slabLevel || !slabCheck?.ok) return;
-    request(slabLevel.owner, 'floorplan.upsertSlab', { slab: slabCheck.slab }, { label: t(`Strop ${slab.id} (z modelu 3D)`, `Slab ${slab.id} (from 3D)`) });
-  };
-  const applyStair = () => {
-    if (!stair || !stairLevel) return;
-    const p = stairPayload(stair); if (!p.ok) return;
-    request(stairLevel.owner, 'floorplan.upsertStair', { stair: p.stair }, { label: t(`Schody ${stair.id} (z modelu 3D)`, `Stair ${stair.id} (from 3D)`) });
+  const applyRoof = () => { if (roof && roofPut) put('model.putRoof', roofPut, t(`Dach ${roof.id}`, `Roof ${roof.id}`)); };
+  const applySlab = () => { if (slab && slabCheck?.ok) put('model.putSlab', slabCheck.slab, t(`Strop ${slab.id}`, `Slab ${slab.id}`)); };
+  const applyStair = () => { if (stair && stairCheck?.ok) put('model.putStair', stairCheck.stair, t(`Schody ${stair.id}`, `Stair ${stair.id}`)); };
+  const removeOwn = (kind: 'roof' | 'slab' | 'stair', id: string) => {
+    put('model.removeElement', { kind, id }, t(`Usunięto ${id}`, `Removed ${id}`));
+    if (kind === 'roof') setRoof(null); if (kind === 'slab') setSlab(null); if (kind === 'stair') setStair(null);
+    setTool('select');
   };
 
   // ---------- pointer handlers (kept current through a ref) ----------
@@ -349,10 +380,21 @@ export default function ModelEditor(props: EditorProps) {
 
   // ---------- inspector ----------
   const inspector = (() => {
-    if (tool === 'roof' && roof) return <Section title={t('Dach', 'Roof')}><RoofPanel draft={roof} levels={levels} t={t} locale={locale} route={canRoute(props, roofLevel?.owner)} onChange={setRoof} onApply={applyRoof} /></Section>;
-    if (tool === 'slab' && slab) return <Section title={t('Strop', 'Slab')}><SlabPanel draft={slab} levels={levels} rooms={(slabLevel?.rooms ?? []).map(r => ({ urn: r.urn, label: `${r.id} ${r.name}` }))} t={t} locale={locale} route={canRoute(props, slabLevel?.owner)} onChange={setSlab} onApply={applySlab}
+    const OWN: RouteCheck = { ok: true, component: myId };
+    const picker = (kind: 'roof' | 'slab' | 'stair', current: string, list: { id: string }[], load: (id: string | null) => void) => (
+      <span className="me-picker">
+        <select aria-label={t('Element', 'Element')} value={list.some(x => x.id === current) ? current : ''} onChange={e => load(e.target.value || null)}>
+          <option value="">{t('+ nowy', '+ new')}{list.some(x => x.id === current) ? '' : ` (${current})`}</option>
+          {list.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
+        </select>
+        {list.some(x => x.id === current) && <button type="button" className="btn sm danger" onClick={() => removeOwn(kind, current)}>{t('Usuń', 'Delete')}</button>}
+      </span>);
+    const ownNote = <p className="hint">{t('Właściciel: ten model budynku – zapis od razu, cofanie Ctrl+Z.', 'Owned by this building model – saved directly, undo with Ctrl+Z.')}</p>;
+    if (tool === 'roof' && roof) return <Section title={t('Dach', 'Roof')} actions={picker('roof', roof.id, own?.roofs ?? [], loadRoof)}>{ownNote}<RoofPanel draft={roof} levels={levels} t={t} locale={locale} route={OWN} dirty={roofDirty} onChange={setRoof} onApply={applyRoof} /></Section>;
+    if (tool === 'slab' && slab) return <Section title={t('Strop', 'Slab')} actions={picker('slab', slab.id, own?.slabs ?? [], loadSlab)}>{ownNote}<SlabPanel draft={slab} levels={levels} rooms={(slabLevel?.rooms ?? []).map(r => ({ urn: r.urn, label: `${r.id} ${r.name}` }))} t={t} locale={locale} route={OWN} dirty={slabDirty} onChange={d => setSlab({ ...d, ...(d.boundary === 'room' && !d.room ? { loop: slab.loop } : { loop: undefined }) })} onApply={applySlab}
+      autoSlabs={own?.autoSlabs ?? true} onAutoSlabs={on => put('model.setAutoSlabs', { on }, on ? t('Stropy automatyczne', 'Automatic slabs') : t('Bez stropów automatycznych', 'No automatic slabs'))}
       error={slabCheck && !slabCheck.ok ? (slabCheck.reason === 'no-room' ? t('Wybierz pomieszczenie.', 'Choose a room.') : t('Grubość 50–1000 mm.', 'Thickness 50–1000 mm.')) : null} /></Section>;
-    if (tool === 'stair' && stair) return <Section title={t('Schody', 'Stair')}><StairPanel draft={stair} levels={levels} t={t} locale={locale} route={canRoute(props, stairLevel?.owner)} picking={pickStart} onPick={() => setPickStart(p => !p)} onChange={setStair} onApply={applyStair} height={stairHeight} /></Section>;
+    if (tool === 'stair' && stair) return <Section title={t('Schody', 'Stair')} actions={picker('stair', stair.id, own?.stairs ?? [], loadStair)}>{ownNote}<StairPanel draft={stair} levels={levels} t={t} locale={locale} route={OWN} dirty={stairDirty} picking={pickStart} onPick={() => setPickStart(p => !p)} onChange={setStair} onApply={applyStair} height={stairHeight} /></Section>;
     if (tool === 'section' && sectionOn && section) return <Section title={t('Ramka przekroju', 'Section box')} actions={<button type="button" className="btn sm" onClick={toggleSection}>{t('Wyłącz', 'Turn off')}</button>}><SectionPanel box={section} t={t} locale={locale} onChange={setSection} onReset={() => setSection(fitSection())} /></Section>;
     if (tool === 'views') return <Section title={t('Zapisane widoki', 'Saved views')}><ViewsPanel views={savedViews.views} mode={savedViews.mode} t={t} onSave={saveView} onApply={applyView} onDelete={savedViews.remove} /></Section>;
     if (selection.length > 1) return <Section title={t('Zaznaczenie', 'Selection')}><p>{t(`Zaznaczono ${selection.length} elementy.`, `${selection.length} elements selected.`)}</p><button type="button" className="btn sm" onClick={frameSel}>{t('Pokaż zaznaczenie (F)', 'Frame selection (F)')}</button></Section>;

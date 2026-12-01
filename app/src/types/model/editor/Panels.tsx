@@ -71,8 +71,8 @@ export function OpeningPanel({ opening, route, t, locale, onMove }: { opening: L
 // ---------- roof ----------
 const SIDE_LABEL: Record<Side, { pl: string; en: string }> = { N: { pl: 'Północ (góra rzutu)', en: 'North (plan top)' }, E: { pl: 'Wschód (prawo)', en: 'East (right)' }, S: { pl: 'Południe (dół)', en: 'South (bottom)' }, W: { pl: 'Zachód (lewo)', en: 'West (left)' } };
 
-export function RoofPanel({ draft, levels, t, locale, route, onChange, onApply }: {
-  draft: RoofDraft; levels: LevelInfo[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; onChange(d: RoofDraft): void; onApply(): void;
+export function RoofPanel({ draft, levels, t, locale, route, dirty, onChange, onApply }: {
+  draft: RoofDraft; levels: LevelInfo[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; dirty: boolean; onChange(d: RoofDraft): void; onApply(): void;
 }) {
   const m = roofPayload(draft);
   const set = (side: Side, patch: Partial<RoofDraft['edges'][number]>) => onChange({ ...draft, edges: draft.edges.map(e => (e.side === side ? { ...e, ...patch } : e)) });
@@ -81,13 +81,13 @@ export function RoofPanel({ draft, levels, t, locale, route, onChange, onApply }
     const slope: Record<Side, boolean> = kind === 'hip' ? { N: true, E: true, S: true, W: true } : kind === 'gable-x' ? { N: true, S: true, E: false, W: false } : kind === 'gable-y' ? { N: false, S: false, E: true, W: true } : kind === 'mono' ? { N: false, E: false, S: true, W: false } : { N: false, E: false, S: false, W: false };
     onChange({ ...draft, edges: SIDES.map(side => ({ side, slope: slope[side], pitchDeg: kind === 'flat' ? 0 : p, overhang: o })) });
   };
-  const reason = !m.ok ? { 'pitch-differs': t('Różne spadki na krawędziach – polecenie dachu w R1 przyjmuje jeden spadek (zgłoszono rozszerzenie).', 'Different pitches per edge – the R1 roof command takes one pitch (extension requested).'),
-    'overhang-differs': t('Różne okapy na krawędziach – polecenie dachu w R1 przyjmuje jeden okap (zgłoszono rozszerzenie).', 'Different overhangs per edge – the R1 roof command takes one overhang (extension requested).'),
+  const reason = !m.ok ? { 'pitch-differs': t('Różne spadki na krawędziach – polecenie model.putRoof przyjmuje jeden spadek (zgłoszono rozszerzenie).', 'Different pitches per edge – model.putRoof takes one pitch (extension requested).'),
+    'overhang-differs': t('Różne okapy na krawędziach – polecenie model.putRoof przyjmuje jeden okap (zgłoszono rozszerzenie).', 'Different overhangs per edge – model.putRoof takes one overhang (extension requested).'),
     'adjacent-slopes': t('Dwie sąsiednie połacie bez pozostałych nie tworzą dachu dwu-, cztero- ani jednospadowego.', 'Two adjacent slopes alone are not a gable, hip or mono roof.'),
     'pitch-range': t('Spadek musi być między 1° a 75°.', 'Pitch must be between 1° and 75°.') }[m.reason] : '';
   return (
     <>
-      <SelectField label={t('Kondygnacja (właściciel dachu)', 'Level (roof owner)')} value={draft.level} options={levels.map(l => ({ value: l.id, label: l.name }))} onChange={v => onChange({ ...draft, level: v })} />
+      <SelectField label={t('Kondygnacja (dach na jej ścianach)', 'Level (roof on its walls)')} value={draft.level} options={levels.map(l => ({ value: l.id, label: l.name }))} onChange={v => onChange({ ...draft, level: v })} />
       <div className="me-presets" role="group" aria-label={t('Typ dachu', 'Roof type')}>
         <button type="button" className="btn sm" onClick={() => preset('gable-x')}>{t('Dwuspadowy ↔', 'Gable ↔')}</button>
         <button type="button" className="btn sm" onClick={() => preset('gable-y')}>{t('Dwuspadowy ↕', 'Gable ↕')}</button>
@@ -110,29 +110,31 @@ export function RoofPanel({ draft, levels, t, locale, route, onChange, onApply }
       {!m.ok && <p className="me-warn" role="alert">{reason}</p>}
       {!route.ok && <p className="me-warn">{routeExplanation(route, t)}</p>}
       <p className="hint">{t('Materiał pokrycia: z wejścia Biblioteka (R2) – na razie domyślny.', 'Covering material: from the Library input (R2) – default for now.')}</p>
-      <button type="button" className="btn primary" disabled={!m.ok || !route.ok} onClick={onApply}>{t('Zapisz dach w rzucie', 'Save roof to the plan')}</button>
+      <button type="button" className="btn primary" disabled={!m.ok || !route.ok || !dirty} onClick={onApply}>{dirty ? t('Zapisz dach', 'Save roof') : t('Zapisano', 'Saved')}</button>
     </>);
 }
 
-export function SlabPanel({ draft, levels, rooms, t, locale, route, onChange, onApply, error }: {
-  draft: SlabDraft; levels: LevelInfo[]; rooms: { urn: string; label: string }[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; onChange(d: SlabDraft): void; onApply(): void; error: string | null;
+export function SlabPanel({ draft, levels, rooms, t, locale, route, dirty, onChange, onApply, error, autoSlabs, onAutoSlabs }: {
+  draft: SlabDraft & { loop?: unknown }; levels: LevelInfo[]; rooms: { urn: string; label: string }[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; dirty: boolean; onChange(d: SlabDraft): void; onApply(): void; error: string | null;
+  autoSlabs: boolean; onAutoSlabs(on: boolean): void;
 }) {
   return (
     <>
       <SelectField label={t('Kondygnacja (strop pod nią)', 'Level (slab below it)')} value={draft.level} options={levels.map(l => ({ value: l.id, label: l.name }))} onChange={v => onChange({ ...draft, level: v })} />
       <LengthField label={t('Grubość', 'Thickness')} value={draft.thickness} min={50} max={1000} locale={locale} onChange={v => onChange({ ...draft, thickness: v })} />
       <SelectField label={t('Obrys', 'Boundary')} value={draft.boundary} onChange={v => onChange({ ...draft, boundary: v })}
-        options={[{ value: 'outer-core', label: t('Zewnętrzne lico rdzenia ścian', 'Outer core face of walls') }, { value: 'outer-finish', label: t('Zewnętrzne lico wykończenia', 'Outer finish face') }, { value: 'room', label: t('Obrys pomieszczenia', 'Room outline') }]} />
+        options={[{ value: 'outer-core', label: t('Zewnętrzne lico rdzenia ścian', 'Outer core face of walls') }, { value: 'outer-finish', label: t('Zewnętrzne lico wykończenia', 'Outer finish face') }, { value: 'room', label: draft.loop && !draft.room ? t('Własny obrys', 'Own outline') : t('Obrys pomieszczenia', 'Room outline') }]} />
       {draft.boundary === 'room' && <SelectField label={t('Pomieszczenie', 'Room')} value={draft.room ?? ''} options={[{ value: '', label: '—' }, ...rooms.map(r => ({ value: r.urn, label: r.label }))]} onChange={v => onChange({ ...draft, room: v || undefined })} />}
       {draft.holes?.length ? <p className="hint">{t(`Otwory w stropie: ${draft.holes.length} (np. nad schodami).`, `Holes: ${draft.holes.length} (e.g. above stairs).`)}</p> : null}
       {error && <p className="me-warn" role="alert">{error}</p>}
       {!route.ok && <p className="me-warn">{routeExplanation(route, t)}</p>}
-      <button type="button" className="btn primary" disabled={!!error || !route.ok} onClick={onApply}>{t('Zapisz strop w rzucie', 'Save slab to the plan')}</button>
+      <button type="button" className="btn primary" disabled={!!error || !route.ok || !dirty} onClick={onApply}>{dirty ? t('Zapisz strop', 'Save slab') : t('Zapisano', 'Saved')}</button>
+      <label className="me-check"><input type="checkbox" checked={autoSlabs} onChange={e => onAutoSlabs(e.target.checked)} /> {t('Stropy automatyczne na kondygnacjach bez własnego stropu', 'Automatic slab on levels without an own slab')}</label>
     </>);
 }
 
-export function StairPanel({ draft, levels, t, locale, route, picking, onPick, onChange, onApply, height }: {
-  draft: StairDraft; levels: LevelInfo[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; picking: boolean; onPick(): void; onChange(d: StairDraft): void; onApply(): void; height: number;
+export function StairPanel({ draft, levels, t, locale, route, dirty, picking, onPick, onChange, onApply, height }: {
+  draft: StairDraft; levels: LevelInfo[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; dirty: boolean; picking: boolean; onPick(): void; onChange(d: StairDraft): void; onApply(): void; height: number;
 }) {
   const p = stairPayload(draft), f = flights(draft), rh = height / draft.risers;
   const err = !p.ok ? { width: t('Szerokość biegu 600–3000 mm.', 'Flight width 600–3000 mm.'), going: t('Głębokość stopnia 200–400 mm.', 'Going 200–400 mm.'), risers: t('Liczba podstopni 2–40.', 'Risers 2–40.'), 'same-level': t('Wybierz inną kondygnację docelową.', 'Choose another target level.') }[p.reason] : null;
@@ -158,10 +160,10 @@ export function StairPanel({ draft, levels, t, locale, route, picking, onPick, o
       <LengthField label={t('Podstopnie', 'Risers')} unit={t('szt.', 'pcs')} value={draft.risers} min={2} max={40} locale={locale} onChange={v => onChange({ ...draft, risers: Math.round(v) })} />
       <p className="hint">{t(`Wysokość ${fmtMm(height, locale)} → podstopień ${fmtMm(rh, locale)}; biegi: ${f.join(' + ')} stopni. 2h+s = ${Math.round(rule)} mm ${rule >= 600 && rule <= 650 ? '✓' : '(zalecane 600–650)'}.`,
         `Height ${fmtMm(height, locale)} → riser ${fmtMm(rh, locale)}; flights: ${f.join(' + ')} treads. 2R+G = ${Math.round(rule)} mm ${rule >= 600 && rule <= 650 ? '✓' : '(600–650 recommended)'}.`)}</p>
-      <p className="hint">{t('Otwór w stropie nad schodami dodaje generator schodów w jądrze modelu.', 'The slab hole above the stair is added by the kernel stair generator.')}</p>
+      <p className="hint">{t('Otwór w stropie nad schodami model wycina automatycznie.', 'The model cuts the slab hole above the stair automatically.')}</p>
       {err && <p className="me-warn" role="alert">{err}</p>}
       {!route.ok && <p className="me-warn">{routeExplanation(route, t)}</p>}
-      <button type="button" className="btn primary" disabled={!p.ok || !route.ok} onClick={onApply}>{t('Zapisz schody w rzucie', 'Save stair to the plan')}</button>
+      <button type="button" className="btn primary" disabled={!p.ok || !route.ok || !dirty} onClick={onApply}>{dirty ? t('Zapisz schody', 'Save stair') : t('Zapisano', 'Saved')}</button>
     </>);
 }
 

@@ -3,9 +3,9 @@ import type { EditorProps } from '../../../sdk';
 import { DEMO_LEVEL } from '../fixtures';
 import { NAMED_VIEWS, POLE, cellDirection, closestOnAxis, frameDistance, interpolatePose, orbit, pan, positionOf, snapMm, toSpherical, transitionMs, zoom, type Pose } from './camera';
 import { floorToFloor, levelExtent, levelsFromInputs } from './levels';
-import { defaultRoof, nextId, roofFromPayload, roofPayload, roofPreview, slabPayload } from './roof';
+import { defaultRoof, nextId, roofFromModel, roofFromPayload, roofPayload, roofPreview, slabFromModel, slabPayload, toPutRoof } from './roof';
 import { canRoute, canRouteUrn, routeCommand, routeExplanation } from './routing';
-import { flights, risersFor, stairPath, stairPayload, stairPreview, type StairDraft } from './stair';
+import { flights, risersFor, stairFromModel, stairPath, stairPayload, stairPreview, type StairDraft } from './stair';
 import { CUBE_CELLS, projectCube } from './viewcube';
 import { parseStoredViews, viewsInPart, type SavedView } from './views';
 
@@ -110,6 +110,11 @@ describe('routing by URN', () => {
 describe('roof tool', () => {
   it('maps per-edge drafts to the frozen payload', () => {
     expect(roofPayload(defaultRoof('RF1', 'L1')).ok && roofPayload(defaultRoof('RF1', 'L1'))).toMatchObject({ roof: { id: 'RF1', kind: 'gable', ridgeAxis: 'x', pitchDeg: 38, overhang: 500 } });
+    const m = roofPayload(defaultRoof('RF1', 'L1'));
+    if (m.ok) expect(toPutRoof(m.roof, 'L1')).toEqual({ id: 'RF1', level: 'L1', kind: 'gable', pitchDeg: 38, overhang_mm: 500, ridgeAxis: 'x' });
+    const stored = { id: 'RF1', level: 'L1', kind: 'hip' as const, pitchDeg: { value: 30 }, overhang_mm: { value: 600 } };
+    const r = roofPayload(roofFromModel(stored));
+    expect(r.ok && toPutRoof(r.roof, 'L1')).toEqual({ id: 'RF1', level: 'L1', kind: 'hip', pitchDeg: 30, overhang_mm: 600 });
     for (const kind of ['hip', 'flat', 'mono', 'gable'] as const) for (const axis of ['x', 'y'] as const) {
       const r = { id: 'R', kind, pitchDeg: kind === 'flat' ? 0 : 30, overhang: 400, ridgeAxis: axis };
       const back = roofPayload(roofFromPayload(r, 'L0'));
@@ -131,9 +136,11 @@ describe('roof tool', () => {
     expect(Math.min(...withOverhang.flat().map(p => p[2]))).toBeCloseTo(2.2, 6);      // eave drops by the overhang run
   });
   it('slab payloads and ids', () => {
-    expect(slabPayload({ id: 'SL1', level: 'L1', thickness: 250, boundary: 'outer-core' })).toEqual({ ok: true, slab: { id: 'SL1', thickness: 250, boundary: { follow: 'outer-core' } } });
+    expect(slabPayload({ id: 'SL1', level: 'L1', thickness: 250, boundary: 'outer-core' })).toEqual({ ok: true, slab: { id: 'SL1', level: 'L1', thickness_mm: 250, follow: 'outer-core' } });
     expect(slabPayload({ id: 'SL1', level: 'L1', thickness: 250, boundary: 'room' })).toEqual({ ok: false, reason: 'no-room' });
-    expect(slabPayload({ id: 'SL1', level: 'L1', thickness: 250, boundary: 'room' }, [[0, 0], [1, 0], [1, 1]])).toMatchObject({ ok: true, slab: { boundary: { loop: [[0, 0], [1, 0], [1, 1]] } } });
+    expect(slabPayload({ id: 'SL1', level: 'L1', thickness: 250, boundary: 'room' }, [[0, 0], [1, 0], [1, 1]])).toMatchObject({ ok: true, slab: { loop: [[0, 0], [1, 0], [1, 1]] } });
+    const back = slabFromModel({ id: 'SL2', level: 'L1', thickness_mm: { value: 220 }, boundary: { loop: [[0, 0], [1, 0], [1, 1]] }, holes: [[[0, 0], [1, 0], [0, 1]]] });
+    expect(slabPayload(back, back.loop)).toEqual({ ok: true, slab: { id: 'SL2', level: 'L1', thickness_mm: 220, loop: [[0, 0], [1, 0], [1, 1]], holes: [[[0, 0], [1, 0], [0, 1]]] } });
     expect(nextId('RF', ['RF1', 'RF3'])).toBe('RF2');
   });
 });
@@ -143,7 +150,14 @@ describe('stair tool', () => {
   it('risers ≤ 180 mm; straight path length = treads × going', () => {
     expect(d.risers).toBe(17);
     expect(stairPath(d)).toEqual([[1000, 1000], [1000 + 16 * 280, 1000]]);
-    expect(stairPayload(d)).toMatchObject({ ok: true, stair: { id: 'ST1', to: 'L1', kind: 'straight', risers: 17, width: 1000, going: 280 } });
+    expect(stairPayload(d)).toMatchObject({ ok: true, stair: { id: 'ST1', from: 'L0', to: 'L1', kind: 'straight', risers: 17, width_mm: 1000, going_mm: 280 } });
+    for (const kind of ['straight', 'L', 'U'] as const) for (const turn of ['left', 'right'] as const) for (const dir of ['+x', '-y'] as const) {
+      const x = { ...d, kind, turn, dir }, p = stairPayload(x);
+      if (!p.ok) throw new Error('payload');
+      expect(p.stair.path).toHaveLength({ straight: 2, L: 3, U: 4 }[kind]);        // model.putStair path rule
+      const back = stairFromModel({ ...p.stair, width_mm: { value: p.stair.width_mm }, going_mm: { value: p.stair.going_mm } }, 0);
+      expect(stairPayload(back)).toEqual(p);
+    }
   });
   it('L and U stairs split the treads around a landing', () => {
     const L = { ...d, kind: 'L' as const }, U = { ...d, kind: 'U' as const, turn: 'right' as const };
@@ -175,5 +189,30 @@ describe('saved views', () => {
   it('detects component storage only when the model part has a views list', () => {
     expect(viewsInPart({ cut_mm: null })).toBeNull();
     expect(viewsInPart({ views: [v] })).toEqual([v]);
+  });
+});
+
+describe('tool payloads are accepted by the model plugin (model.put*, round trip through model.yaml)', async () => {
+  const { applyCommand, computeOutput } = await import('../../../sdk');
+  const model = (await import('../index')).default;
+  const c = (await model.fixtures!()).cases[1];
+  it('roof, slab with a hole, U stair: saved, read back into drafts unchanged, rendered in the scene', () => {
+    const roof = roofPayload({ ...defaultRoof('RF2', 'L1', 'hip', 35, 400) });
+    if (!roof.ok) throw new Error('roof');
+    const slab = slabPayload({ id: 'SL9', level: 'L1', thickness: 220, boundary: 'outer-core', holes: [[[800, 800], [1800, 800], [1800, 3000], [800, 3000]]] });
+    const stair = stairPayload({ id: 'ST2', from: 'L0', to: 'L1', kind: 'U', start: [6000, 1000], dir: '+y', turn: 'left', width: 900, going: 260, risers: 17 });
+    if (!slab.ok || !stair.ok) throw new Error('payload');
+    let parts = applyCommand(model, c.component, 'model.putRoof', toPutRoof(roof.roof, 'L1') as never);
+    parts = applyCommand(model, { ...c.component, parts }, 'model.putSlab', slab.slab as never);
+    parts = applyCommand(model, { ...c.component, parts }, 'model.putStair', stair.stair as never);
+    const m = parts['model.yaml'] as { roofs: Parameters<typeof roofFromModel>[0][]; slabs: Parameters<typeof slabFromModel>[0][]; stairs: Parameters<typeof stairFromModel>[0][] };
+    const r2 = roofPayload(roofFromModel(m.roofs.find(r => r.id === 'RF2')!));
+    expect(r2.ok && toPutRoof(r2.roof, 'L1')).toEqual(toPutRoof(roof.roof, 'L1'));
+    expect(slabPayload(slabFromModel(m.slabs.find(s => s.id === 'SL9')!))).toEqual(slab);
+    expect(stairPayload(stairFromModel(m.stairs.find(s => s.id === 'ST2')!, 0))).toEqual(stair);
+    const scene = computeOutput(model, { ...c.component, parts }, 'scene', c.inputs) as { nodes: { id: string; owner?: string }[] };
+    for (const id of ['RF2', 'SL9', 'ST2']) expect(scene.nodes.some(n => n.id.startsWith(`demo/model#${id}`) && n.owner === 'model')).toBe(true);
+    const removed = applyCommand(model, { ...c.component, parts }, 'model.removeElement', { kind: 'roof', id: 'RF2' }) as { 'model.yaml': { roofs: { id: string }[] } };
+    expect(removed['model.yaml'].roofs.map(r => r.id)).toEqual(['RF1']);
   });
 });
