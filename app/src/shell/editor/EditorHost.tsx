@@ -1,6 +1,7 @@
 // Component editor host: #/w/{ws}/c/{id} lazily loads registry.get(type).ui.editor() inside the common template
 // (ux.md §4.9): header (icon, editable name, type, status, version/time, ⋯), editor body (the editor renders its
 // own Ribbon from ds/), right pane tabs Properties | Inputs & outputs | Changes. Planned/unknown types get a fallback.
+import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Fragment, Suspense, lazy, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { ComponentId, Json, Urn } from '../../core/model';
 import type { EditorProps, ResolvedInputs } from '../../sdk/plugin';
@@ -94,7 +95,7 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
           {Editor ? (
             <EditorBoundary resetKey={c.type.id} fallback={<FallbackEditor kind="error" />}>
               <Suspense fallback={<div className="sh-page"><Skeleton rows={3} height={88} /><p className="ds-hint">{t('ed.loading')}</p></div>}>
-                <Editor {...props} />
+                <div className="mh-editor"><Editor {...props} /></div>
               </Suspense>
             </EditorBoundary>
           ) : <FallbackEditor kind={plugin ? 'planned' : 'unknown'} onIO={() => { setParams({ pane: 'io' }); setPaneOpen(true); }} />}

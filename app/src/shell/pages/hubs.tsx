@@ -1,16 +1,35 @@
 // Hub pages: Home (recent, favourites, needs attention), Create hub (types by category), Browse (recent,
 // favourites, catalog with detail pane). ux.md §4.1–4.3.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Freshness, LoadedComponent } from '../../core/model';
 import {
   Button, Card, CATEGORIES, EmptyState, FRESHNESS, FRESHNESS_ORDER, I, Icon, MaturityBadge, Menu, PortGlyph, SearchBox, Select, StatusPill, Table, Tabs,
-  categoryToken, dataTypeOf, type Column,
+  categoryToken, dataTypeOf, useToast, type Column,
 } from '../../ds';
 import { useShell } from '../context';
 import { InputDots, PortLabel, TypeIcon, WsChip, useVerbs } from '../common';
 import { fmtRelative, type RecentEntry } from '../format';
 import { R, type BrowseTab } from '../router';
 import { contractsCompatible, lineageSets, buildGraph } from '../canvas/graph';
+
+/** Import a whole project from a .myhouse.json bundle (house data never lives in the code repository). */
+function ImportProjectCard() {
+  const { t, runtime, navigate } = useShell();
+  const toast = useToast();
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <button type="button" className="sh-wscard sh-wscard--new" disabled={busy} onClick={() => ref.current?.click()}>
+      <Icon d={I.upload} /> {busy ? t('home.importing') : t('home.import')}
+      <input ref={ref} type="file" accept=".json,application/json" hidden onChange={async e => {
+        const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+        setBusy(true);
+        try { const r = await runtime.importBundle(f); toast({ text: t('wsp.imported', { list: r.workspaces.join(', ') }), tone: 'success' }); if (r.workspaces[0]) navigate(R.ws(r.workspaces[0])); }
+        catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
+        setBusy(false);
+      }} />
+    </button>);
+}
 
 export function HomePage() {
   const { t, snap, prefsState, overlays, navigate, locale, activeWs } = useShell();
@@ -28,10 +47,10 @@ export function HomePage() {
     <div className="sh-page">
       <header className="sh-pagehead">
         <div className="ds-grow"><h1 className="ds-h1">{t('home.greeting')}</h1><p className="sh-lead">{t('home.lead')}</p></div>
-        <div className="ds-row">
+        {snap.workspaces.length > 0 && <div className="ds-row">
           <Button icon={I.upload} onClick={() => overlays.openNew({ ws: activeWs, type: 'myhouse.documents' })}>{t('home.upload')}</Button>
           <Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: activeWs })}>{t('home.newComponent')}</Button>
-        </div>
+        </div>}
       </header>
 
       <section aria-labelledby="h-att">
@@ -63,7 +82,9 @@ export function HomePage() {
             </a>
           ))}
           <button type="button" className="sh-wscard sh-wscard--new" onClick={() => overlays.setNewWorkspace(true)}><Icon d={I.create} /> {t('ws.new')}</button>
+          <ImportProjectCard />
         </div>
+        {!snap.workspaces.length && <p className="ds-hint">{t('home.importHint')}</p>}
       </section>
 
       <section aria-labelledby="h-recent" className="ds-card sh-tablecard">
