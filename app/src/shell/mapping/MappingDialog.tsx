@@ -1,7 +1,7 @@
 // Mapping dialog Survey → Floor plan (E05-F04-S02, ux.md §4.7c). Mounted by the shell (agent F) over the canvas or an
 // editor at `#/w/{ws}/k/{component}/{connector}`; see INTERFACE_REQUESTS.md "R1 – D". Reads the source Measurements
 // and the plan's Geometry.Level from the runtime snapshot; Apply = ONE changeset: core.updateConnector (mapping,
-// options) + floor plan commands whose claims are bound to the readings (sourceId '<survey>:measurements/<key>').
+// options) + floor plan commands whose claims are bound to the readings (sourceId 'bind:<survey>:measurements/<key>').
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ComponentId } from '../../core/model';
 import type { ImpactReport, ProjectRuntime } from '../../core/runtime';

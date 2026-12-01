@@ -8,7 +8,7 @@ import { createBuiltinRegistry } from '../../sdk/catalog';
 import { MemoryBlobStore } from '../../store/browser';
 import { MemoryStore } from '../../store/versioned';
 import { createRuntime } from '../../runtime/runtime';
-import { R01_CAPTURE, R01_PLAN_PARTS } from './fixtures';
+import { R01_CAPTURE, R01_PLAN_PARTS, migratePlanParts } from './fixtures';
 import { applyLabel, initialState, prepareMapping } from './prepare';
 import { isPlanLevel, roomsOf } from './plan';
 import { buildCommands } from './match';
@@ -20,7 +20,7 @@ async function setup() {
     clock: () => new Date(Date.UTC(2026, 1, 1, 10, 0, t++)).toISOString() });
   await rt.ready;
   const ws = await rt.createWorkspace({ name: 'Dom testowy' });
-  rt.transact('Rzut', [{ type: 'core.createComponent', target: `${ws}/`, payload: { id: 'plan-l0', type: 'myhouse.floorplan', name: 'Rzut parteru', settings: { level: 'L0' }, parts: R01_PLAN_PARTS() as unknown as Json } }]);
+  rt.transact('Rzut', [{ type: 'core.createComponent', target: `${ws}/`, payload: { id: 'plan-l0', type: 'myhouse.floorplan', name: 'Rzut parteru', settings: { level: 'L0' }, parts: migratePlanParts(createBuiltinRegistry().get('myhouse.floorplan')!, R01_PLAN_PARTS()) as unknown as Json } }]);
   const survey = rt.createComponent({ type: 'myhouse.survey', name: 'Pomiary R01' });
   const connectorId = rt.connect({ target: { component: 'plan-l0', port: 'measurements' }, source: { component: survey, port: 'measurements' }, policy: 'review' });
   await rt.idle();
@@ -63,8 +63,8 @@ describe('R01 replay on the real runtime', () => {
     expect(k.mapping).toMatchObject({ m5: 'thickness:P2' });
     const level = snap.outputs['plan-l0'].level;
     expect(isPlanLevel(level) && level.walls.find(w => w.id === 'P2')!.thickness_mm).toBe(120);
-    const walls = (snap.current!.components['plan-l0'].parts['walls.yaml'] as { walls: { id: string; thickness: { claims: { source_id?: string; status: string }[] } }[] }).walls;
-    expect(walls.find(w => w.id === 'P2')!.thickness.claims.at(-1)).toMatchObject({ status: 'measured', source_id: `${survey}:measurements/m5` });
+    const walls = (snap.current!.components['plan-l0'].parts['walls.yaml'] as { walls: { id: string; layers: { core: { claims: { source_id?: string; status: string }[] } } }[] }).walls;
+    expect(walls.find(w => w.id === 'P2')!.layers.core.claims.at(-1)).toMatchObject({ status: 'measured', source_id: `bind:${survey}:measurements/m5` });
     // undo removes the whole mapping change at once
     rt.undo();
     await rt.idle();

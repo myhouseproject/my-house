@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, computeOutput, partRefs, type LoadedComponent } from '../../sdk';
 import { createBuiltinRegistry } from '../../sdk/catalog';
-import { R01_CAPTURE, R01_PLAN_PARTS, R01_TYPED } from './fixtures';
+import { R01_CAPTURE, R01_PLAN_PARTS, R01_TYPED, migratePlanParts } from './fixtures';
 import { autoMatch, buildCommands, contextRoomOf, guessSpecs, indexPlan, mappingOf } from './match';
 import type { PlanLevelLike } from './plan';
 
 const registry = createBuiltinRegistry();
 const floorplan = registry.get('myhouse.floorplan')!;
-const planComponent = (parts = R01_PLAN_PARTS()): LoadedComponent => ({
+const planComponent = (parts = migratePlanParts(createBuiltinRegistry().get('myhouse.floorplan')!, R01_PLAN_PARTS())): LoadedComponent => ({
   component: { schema: 'myhouse.component/1', id: 'plan-l0', workspace: 'demo', type: { id: floorplan.manifest.id, version: floorplan.manifest.version }, name: 'Rzut parteru',
     parts: partRefs(floorplan), settings: { level: 'L0' }, connectors: [{ id: 'c-m', target: { port: 'measurements' }, source: { component: 'spec-r01', port: 'measurements' }, policy: 'review' }],
     lifecycle: { created: { at: '2026-01-01T00:00:00Z', by: 'owner' }, modified: { at: '2026-01-01T00:00:00Z', by: 'owner' } } },
@@ -20,7 +20,7 @@ describe('plan index (rooms, sides, corners, targets)', () => {
   it('numbers sides S1…Sn from the polygon, finds wall faces and openings along them', () => {
     const idx = indexPlan(levelOf(planComponent()));
     const r01 = idx.rooms.find(r => r.id === 'R01')!;
-    expect(r01.sides.map(s => [s.name, s.length, s.wall?.id, s.wall?.side])).toEqual([['S1', 3980, 'P2', -1], ['S2', 2510, 'Z3', -1], ['S3', 3980, 'Z2', 1], ['S4', 2510, 'Z1', 1]]);
+    expect(r01.sides.map(s => [s.name, s.length, s.wall?.id, s.wall?.side])).toEqual([['S1', 3980, 'P2', -1], ['S2', 2510, 'P3', -1], ['S3', 3980, 'Z2', 1], ['S4', 2510, 'Z1', 1]]);
     expect(r01.sides[0].openings).toEqual([{ id: 'D1', type: 'door', from: 650, to: 1450, width: 800 }]);
     expect(idx.targets.get('offset:D1@R01.N1')?.current).toBe(650);
     expect(idx.targets.get('thickness:P2')?.current).toBe(100);
@@ -76,13 +76,13 @@ describe('commands from accepted rows', () => {
     const rows = autoMatch(R01_CAPTURE, idx, undefined, opts);
     const res = buildCommands(rows, new Set(rows.filter(r => r.apply).map(r => r.key)), idx, { workspace: 'demo', plan: 'plan-l0', survey: 'spec-r01' });
     expect(res.commands.map(c => [c.type, c.payload])).toEqual([
-      ['floorplan.addDimension', { a: { wall: 'Z1', side: 1, face: 'finish' }, b: { wall: 'Z3', side: -1, face: 'finish' }, axis: 'y', id: 'M.spec-r01.m1', target: 3950, expression: '70+250+75cm' }],
+      ['floorplan.addDimension', { a: { wall: 'Z1', side: 1, face: 'finish' }, b: { wall: 'P3', side: -1, face: 'finish' }, axis: 'y', id: 'M.spec-r01.m1', target: 3950, expression: '70+250+75cm' }],
       ['floorplan.addDimension', { a: { wall: 'P2', side: -1, face: 'finish' }, b: { wall: 'Z2', side: 1, face: 'finish' }, axis: 'x', id: 'M.spec-r01.m2', target: 2480, expression: '248cm' }],
       ['floorplan.setOpeningFromCorner', { opening: 'D1', corner: 'R01.N1', offset: 700, expression: '700mm' }],
       ['floorplan.setThickness', { wall: 'P2', value: 120, expression: '120mm' }],
     ]);
-    expect(res.commands[0]).toMatchObject({ target: 'demo/plan-l0', claim: { status: 'measured', intent: 'correction', sourceId: 'spec-r01:measurements/m1', expression: '70+250+75cm' } });
-    expect([...res.changes.walls].sort()).toEqual(['P2', 'Z1', 'Z2', 'Z3']);
+    expect(res.commands[0]).toMatchObject({ target: 'demo/plan-l0', claim: { status: 'measured', intent: 'correction', sourceId: 'bind:spec-r01:measurements/m1', expression: '70+250+75cm' } });
+    expect([...res.changes.walls].sort()).toEqual(['P2', 'P3', 'Z1', 'Z2']);
     // re-apply after the dimension exists → setDimension
     const again = buildCommands(rows, new Set(['m1']), idx, { workspace: 'demo', plan: 'plan-l0', survey: 'spec-r01', existingDimensions: new Set(['M.spec-r01.m1']) });
     expect(again.commands[0]).toMatchObject({ type: 'floorplan.setDimension', payload: { dimension: 'M.spec-r01.m1', target: 3950 } });
@@ -98,7 +98,7 @@ describe('commands from accepted rows', () => {
     const after = levelOf({ ...c, parts });
     expect(after.walls.find(w => w.id === 'P2')).toMatchObject({ thickness_mm: 120 });
     expect(after.openings.find(o => o.id === 'D1')).toMatchObject({ width_mm: 800 });
-    const p2 = ((parts['walls.yaml'] as { walls: { id: string; thickness: { claims: { source_id?: string }[] } }[] }).walls.find(w => w.id === 'P2')!);
-    expect(p2.thickness.claims.at(-1)!.source_id).toBe('spec-r01:measurements/p2_core_thickness_mm');
+    const p2 = ((parts['walls.yaml'] as { walls: { id: string; layers: { core: { claims: { source_id?: string }[] } } }[] }).walls.find(w => w.id === 'P2')!);
+    expect(p2.layers.core.claims.at(-1)!.source_id).toBe('bind:spec-r01:measurements/p2_core_thickness_mm');
   });
 });

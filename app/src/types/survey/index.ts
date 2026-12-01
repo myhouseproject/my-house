@@ -1,16 +1,15 @@
 import type { ComponentTypePlugin } from '../../sdk';
 import { definePart, definePlugin, input, output } from '../../sdk';
-import type { CaptureModule } from './capture/api';
+import type { CaptureHook } from '../../sdk/capture';
 import { commands } from './commands';
 import { checks, measures, outputs } from './compute';
 import { fixtures } from './fixtures';
 import { ICON, READINGS, ReadingsPart, migrateV1 } from './model';
 
-/** `ui.capture` is the phone Capture flow (E13-F02-S01), opened by the shell at `#/capture`. It is not in the frozen
- *  plugin interface yet (requested in INTERFACE_REQUESTS.md, R1 – D); the shell reads it as an optional extra. */
-const ui: ComponentTypePlugin['ui'] & { capture: () => Promise<CaptureModule> } = {
+/** `ui.capture` = the phone Capture flow (E13-F02-S01) through the shell's Capture ⊕ hook (sdk/capture.ts, IR-F-02). */
+const ui: ComponentTypePlugin['ui'] & { capture: CaptureHook } = {
   editor: () => import('./editor'),
-  capture: () => import('./capture'),
+  capture: { label: { pl: 'Pomiar', en: 'Measure' }, order: 10, view: () => import('./capture/hooked') },
 };
 
 const plugin = definePlugin({

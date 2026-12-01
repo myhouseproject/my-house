@@ -19,6 +19,11 @@ import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
 import { WorkspacePage } from './pages/workspace';
 import { NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
 import { EditorHost } from './editor/EditorHost';
+import { registerMappingDialog } from './editor/mappingSlot';
+import { SlotMappingDialog } from './mapping';
+
+// D's mapping dialog (E05-F04-S02) behind F's slot (IR-F-03)
+registerMappingDialog(SlotMappingDialog);
 import type { PrefsStore } from './format';
 import { I } from '../ds';
 

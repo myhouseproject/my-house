@@ -198,6 +198,9 @@ export function mappingOf(rows: MappingRow[]): Record<string, string> {
 }
 
 // ───────── commands ─────────
+/** Bound-claim reference (kernel/bind.ts, A's R1-A5): the claim re-reads the reading on every refresh. */
+export const bindRef = (survey: string, key: string, port = 'measurements') => `bind:${survey}:${port}/${key}`;
+
 type PlanCommand = { [K in keyof FloorplanCommands]: { type: K; payload: FloorplanCommands[K] } }[keyof FloorplanCommands];
 export type Envelope = Omit<CommandEnvelope, 'id' | 'at' | 'author'>;
 export interface BuildResult { commands: Envelope[]; skipped: { key: string; reason: { pl: string; en: string } }[]; changes: { walls: Set<string>; openings: Set<string>; rooms: Set<string>; dimensions: number } }
@@ -219,7 +222,7 @@ export interface BuildOptions {
   existingDimensions?: Set<string>;
 }
 
-/** Floor plan commands for the accepted rows. Each carries a claim bound to the reading: sourceId '<survey>:measurements/<key>'. */
+/** Floor plan commands for the accepted rows. Each carries a claim bound to the reading: sourceId 'bind:<survey>:measurements/<key>'. */
 export function buildCommands(rows: MappingRow[], accepted: Set<string>, idx: PlanIndex, o: BuildOptions): BuildResult {
   const out: Envelope[] = [], skipped: BuildResult['skipped'] = [];
   const changes = { walls: new Set<string>(), openings: new Set<string>(), rooms: new Set<string>(), dimensions: 0 };
@@ -230,7 +233,7 @@ export function buildCommands(rows: MappingRow[], accepted: Set<string>, idx: Pl
     const r = row.reading;
     const claim: ClaimInput = {
       status: STATUS[r.status] ?? 'assumed', ...(r.status === 'measured' ? { intent: 'correction' as const } : {}),
-      ...(r.expression ? { expression: r.expression } : {}), sourceId: `${o.survey}:measurements/${r.key}`, note: r.label,
+      ...(r.expression ? { expression: r.expression } : {}), sourceId: bindRef(o.survey, r.key), note: r.label,
     };
     const push = (c: PlanCommand, label: string) => out.push({ type: c.type, target, payload: c.payload as unknown as Json, claim, label });
     for (const t of row.targets) {
