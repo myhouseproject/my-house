@@ -138,7 +138,8 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
     setNewFolder(null);
   };
 
-  if (!live.length && !ws.folders.length) {
+  // an empty workspace with a workflow shows the workflow (its tasks are the way to start); without one, the empty state
+  if (!live.length && !ws.folders.length && !wfa.wf.flows.length) {
     return <div className="sh-page"><EmptyState icon={I.workspaces} text={t('wsp.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('wsp.newComponent')}</Button>}
       secondary={<Button onClick={() => navigate(R.create(ws.id))}>{t('nav.create')}</Button>} /></div>;
   }
