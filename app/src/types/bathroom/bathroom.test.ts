@@ -71,7 +71,7 @@ describe('bathroom room (never silently the first room)', () => {
   const sq = (x: number): [number, number][] => [[x, 0], [x + 3000, 0], [x + 3000, 2500], [x, 2500]];
   const rooms = (names: string[]) => ({ rooms: [{ connectorId: 'c-rooms', payload: { rooms: names.map((n, i) => ({ urn: `demo/plan#R0${i + 1}`, id: `R0${i + 1}`, number: i + 1, name: n, level: 'L0', polygon: sq(i * 4000), openings: [] })) } }] });
   it('picks the room named łazienka / WC, else asks', async () => {
-    const { roomForPurpose } = await import('./kit');
+    const { roomForPurpose } = await import('./rooms');
     expect(view({ room: null, members: {} }, rooms(['Garaż', 'Salon', 'Łazienka'])).room?.id).toBe('R03');
     expect(view({ room: null, members: {} }, rooms(['Garaż', 'Salon', 'Łazienka'])).guessed).toBe(true);
     expect(view({ room: null, members: {} }, rooms(['Garaż', 'WC', 'Lazienka gościnna'])).room?.id).toBe('R03');

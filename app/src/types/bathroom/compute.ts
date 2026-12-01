@@ -2,7 +2,8 @@
 // a combined room plan (Drawing2D) with fixtures, outlets, light points and open requests.
 import type { ComputeContext, OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
-import { D2, type RoomContext, type RoomGeo, lastSeg, readRooms, roomById, roomForPurpose } from './kit';
+import { D2, type RoomContext, type RoomGeo, lastSeg, readRooms, roomById } from './kit';
+import { roomForPurpose } from './rooms';
 import { type BathroomPart, type FinishLayoutLoose, PART, type PlacementLoose, type PointLoose } from './model';
 
 export interface View { ctx: RoomContext; room?: RoomGeo; /** room picked by name (or the only one) – not chosen by the user */ guessed?: boolean; placements: PlacementLoose[]; points: PointLoose[]; requests: PointLoose[]; openRequests: PointLoose[]; layout?: FinishLayoutLoose }
