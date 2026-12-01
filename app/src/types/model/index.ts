@@ -16,6 +16,12 @@ const plugin = definePlugin({
         input('finishes', 'FinishLayout', '0..n', { pl: 'Układy okładzin', en: 'Finish layouts' }),
         input('placements', 'PlacementSet', '0..n', { pl: 'Wyposażenie', en: 'Placements' }),
         input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'pinned' }),
+        // R2 (G-06): optional site context – drawn around the building in the 3D editor only (the published scene
+        // stays the building's; consumers that want the context connect the Site component themselves)
+        input('site', 'SitePlacement', '0..1', { pl: 'Położenie na działce', en: 'Placement on the plot' }),
+        input('terrain', 'Terrain', '0..1', { pl: 'Teren', en: 'Terrain' }),
+        input('context', 'Scene3D', '0..1', { pl: 'Otoczenie (sąsiednie budynki)', en: 'Surroundings (neighbouring buildings)' }),
+        input('background', 'MapBackground', '0..1', { pl: 'Podkład 3D (Google)', en: '3D backdrop (Google)' }),
       ],
       outputs: [
         output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }),
@@ -31,6 +37,10 @@ const plugin = definePlugin({
       { port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' },
       { port: 'placements', fromType: 'myhouse.furnishing', fromPort: 'placements' },
       { port: 'products', fromType: 'myhouse.library', fromPort: 'products' },
+      { port: 'site', fromType: 'myhouse.site', fromPort: 'site' },
+      { port: 'terrain', fromType: 'myhouse.site', fromPort: 'terrain' },
+      { port: 'context', fromType: 'myhouse.site', fromPort: 'scene' },
+      { port: 'background', fromType: 'myhouse.site', fromPort: 'background' },
     ],
     capabilities: ['editor3d', 'compute'], maturity: 'basic',
   },

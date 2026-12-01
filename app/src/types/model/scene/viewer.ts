@@ -12,6 +12,7 @@ import { easeInOut, frameDistance, interpolatePose, norm, closestOnAxis, orbit a
 import { capPoints, capsOf, isOpen, type ClipBox } from './caps';
 import { SceneComposer } from './composer';
 import { toViewer, type V3 } from './geometry';
+import type { TerrainGeometry } from './site';
 
 /** 'high' = desktop tier (soft shadows + SSAO), 'low' = phone tier (hemisphere + environment, no shadows). */
 export type Tier = 'high' | 'low';
@@ -24,9 +25,10 @@ export interface ViewerEvents {
   onGizmoDrag?(deltaMm: number, done: boolean, e: { shift: boolean; alt: boolean }): void;
   onContextLost?(): void;
 }
-export interface Gizmo { origin: P3; axis: 'x' | 'y'; reach: number }   // project metres; reach = arrow length
+export interface Gizmo { origin: P3; axis: 'x' | 'y' | 'z'; reach: number }   // project metres; reach = arrow length
 
 const BIG = 1e5;
+const axisVec = (a: 'x' | 'y' | 'z'): P3 => (a === 'x' ? [1, 0, 0] : a === 'y' ? [0, 1, 0] : [0, 0, 1]);
 const FOV = 45;
 
 export class ModelViewer {
@@ -51,6 +53,10 @@ export class ModelViewer {
   private gizmo = new THREE.Group();
   private gizmoSpec: Gizmo | null = null;
   private ghost = new THREE.Group();
+  private dims = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e4e8c, depthTest: false, transparent: true, opacity: 0.95 }));
+  private site = new THREE.Group();
+  private terrain: THREE.Mesh | null = null;
+  private hooks = new Set<() => void>();
   private dirty = true;
   private raf = 0;
   private anim: { from: Pose; to: Pose; t0: number; ms: number } | null = null;
@@ -91,13 +97,16 @@ export class ModelViewer {
       try { this.ao = new AmbientOcclusion(r, this.scene, this.camera, Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), this.planes); } catch { this.ao = null; }
     }
     this.scene.add(this.composer.root);
+    this.site.name = 'site-context';
+    this.scene.add(this.site);
     this.caps = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x4d575e, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     this.caps.name = 'caps';
     this.scene.add(this.caps);
     this.boxFrame = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e4e8c, transparent: true, opacity: 0.8, depthTest: false }));
     this.boxFrame.renderOrder = 10;
     this.boxHandles.add(this.boxFrame);
-    this.scene.add(this.boxHandles, this.gizmo, this.ghost);
+    this.dims.renderOrder = 13; this.dims.frustumCulled = false; this.dims.name = 'dims';
+    this.scene.add(this.boxHandles, this.gizmo, this.ghost, this.dims);
     this.boxHandles.visible = false;
     this.setClip(null, null);
 
@@ -143,7 +152,36 @@ export class ModelViewer {
   /** Frames drawn so far (perf probes). */
   frames = 0;
 
-  private fitSun() { this.lighting.fit(this.composer.boundsOf()); }
+  private fitSun() { this.lighting.fit(this.buildingBounds()); }
+  /** Bounds of the building (site context – neighbours, parcels, trees – left out, so framing stays on the house). */
+  private buildingBounds(): THREE.Box3 | null {
+    const picks = this.composer.visibleItems(c => c !== 'site').map(i => i.pick);
+    return (picks.length ? this.composer.boundsOf(picks) : null) ?? this.composer.boundsOf();
+  }
+
+  // ---------- site context (G-06): terrain mesh; 3D tiles hook in via frame hooks ----------
+  /** Terrain (project metres, z up) under the building; null removes it. Clipped by the section box like the rest. */
+  setTerrain(g: TerrainGeometry | null) {
+    if (this.terrain) { this.site.remove(this.terrain); this.terrain.geometry.dispose(); (this.terrain.material as THREE.Material).dispose(); this.terrain = null; }
+    this.grid.visible = !g;
+    if (g) {
+      const pos = new Float32Array(g.positions.length);
+      for (let k = 0; k < g.positions.length; k += 3) { pos[k] = g.positions[k]; pos[k + 1] = g.positions[k + 2] - 0.02; pos[k + 2] = g.positions[k + 1]; }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(new THREE.BufferAttribute(g.indices, 1));
+      geo.computeVertexNormals(); geo.computeBoundingSphere();
+      const mat = new THREE.MeshStandardMaterial({ color: g.kind === 'dsm' ? 0xb8b3a6 : 0xa9b98f, roughness: 1, metalness: 0, side: THREE.DoubleSide, clippingPlanes: this.planes, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const m = this.terrain = new THREE.Mesh(geo, mat);
+      m.name = 'terrain'; m.receiveShadow = this.tier === 'high'; m.userData.site = true;
+      this.site.add(m);
+    }
+    this.dirty = true;
+  }
+  /** Run `fn` every frame (and keep rendering) until the returned function is called – 3D tiles streaming. */
+  addFrameHook(fn: () => void): () => void { this.hooks.add(fn); this.dirty = true; return () => { this.hooks.delete(fn); this.dirty = true; }; }
+  /** Request a redraw (external content changed). */
+  invalidate() { this.dirty = true; }
 
   /** Clip region (project metres): section box ∩ level cutaway; `box` (if any) also shows the six handles. */
   setClip(region: ClipBox | null, box: ClipBox | null) {
@@ -230,7 +268,7 @@ export class ModelViewer {
     for (const o of [...this.gizmo.children]) { this.gizmo.remove(o); (o as THREE.Mesh).geometry.dispose(); ((o as THREE.Mesh).material as THREE.Material).dispose(); }
     if (g) {
       // built at unit size around the origin; scaled every frame to a constant screen size
-      const o = toViewer(g.origin), axis = toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]), dir = new THREE.Vector3(...axis);
+      const o = toViewer(g.origin), axis = toViewer(axisVec(g.axis)), dir = new THREE.Vector3(...axis);
       const mat = () => new THREE.MeshBasicMaterial({ color: 0xd9480f, depthTest: false, transparent: true, opacity: 0.95 });
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2, 10), mat());
@@ -258,6 +296,28 @@ export class ModelViewer {
     const d = this.camera.position.distanceTo(this.gizmo.position);
     const s = Math.max(this.gizmoSpec.reach * 0.5, d * Math.tan((this.camera.fov * Math.PI) / 360) * 0.14);
     if (Math.abs(this.gizmo.scale.x - s) > 1e-4) this.gizmo.scale.setScalar(s);
+  }
+
+  /** Height dimension lines (project metres): a vertical line with end ticks per entry, drawn on top. */
+  setDims(lines: { a: P3; b: P3 }[]) {
+    const pos: number[] = [];
+    const tick = 0.12;
+    for (const l of lines) {
+      const a = toViewer(l.a), b = toViewer(l.b);
+      pos.push(...a, ...b);
+      for (const p of [a, b]) pos.push(p[0] - tick, p[1], p[2], p[0] + tick, p[1], p[2], p[0], p[1], p[2] - tick, p[0], p[1], p[2] + tick);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.dims.geometry.dispose(); this.dims.geometry = g;
+    this.dims.visible = pos.length > 0;
+    this.dirty = true;
+  }
+  /** Canvas CSS-pixel position of a project point (labels over the 3D view); null when behind the camera. */
+  toScreen(p: P3): { x: number; y: number } | null {
+    const v = new THREE.Vector3(...toViewer(p)).project(this.camera);
+    if (v.z > 1 || v.z < -1) return null;
+    const el = this.renderer.domElement;
+    return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
   }
 
   // ---------- camera ----------
@@ -289,7 +349,7 @@ export class ModelViewer {
   }
   /** Frame the given viewer-space box (default: everything visible), keeping the view direction unless `dir`. */
   frame(box?: THREE.Box3 | null, animate = true, dir?: V3) {
-    const b = box ?? this.composer.boundsOf();
+    const b = box ?? this.buildingBounds();
     const cur = this.pose();
     if (!b) { this.setPose({ ...cur, dir: dir ?? cur.dir }, animate); return; }
     const { center, radius } = sphereOf(b.min.toArray() as V3, b.max.toArray() as V3);
@@ -297,7 +357,7 @@ export class ModelViewer {
   }
   frameSelection(picks: string[], animate = true) { this.frame(picks.length ? this.composer.boundsOf(picks) : null, animate); }
   view(dir: V3, animate = true) {
-    const b = this.composer.boundsOf();
+    const b = this.buildingBounds();
     if (!b) { this.setPose({ ...this.pose(), dir }, animate); return; }
     this.frame(b, animate, dir);
   }
@@ -333,7 +393,7 @@ export class ModelViewer {
     if (this.gizmoSpec) {
       const hit = ray.intersectObjects(this.gizmo.children, false)[0];
       if (hit) {
-        const g = this.gizmoSpec, s0 = this.axisParam(e, toViewer(g.origin), toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
+        const g = this.gizmoSpec, s0 = this.axisParam(e, toViewer(g.origin), toViewer(axisVec(g.axis)));
         if (s0 !== null) { this.startDrag(e); this.drag = { kind: 'gizmo', s0 }; }
       }
     }
@@ -357,9 +417,9 @@ export class ModelViewer {
       return;
     }
     if (d?.kind === 'gizmo' && this.gizmoSpec) {
-      const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
+      const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(axisVec(g.axis)));
       if (s !== null) {
-        const o = toViewer(g.origin), a = toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]), k = s - d.s0;
+        const o = toViewer(g.origin), a = toViewer(axisVec(g.axis)), k = s - d.s0;
         this.gizmo.position.set(o[0] + a[0] * k, o[1] + a[1] * k, o[2] + a[2] * k); this.dirty = true;
         this.events.onGizmoDrag?.(k * 1000, false, { shift: e.shiftKey, alt: e.altKey });
       }
@@ -396,7 +456,7 @@ export class ModelViewer {
         this.events.onBoxDrag?.(this.movedBox(d.box0, d.face, s === null ? 0 : s - d.s0), true);
       }
       if (d.kind === 'gizmo' && this.gizmoSpec) {
-        const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
+        const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(axisVec(g.axis)));
         this.events.onGizmoDrag?.(s === null ? 0 : (s - d.s0) * 1000, true, { shift: e.shiftKey, alt: e.altKey });
         this.gizmo.position.set(...toViewer(g.origin));
       }
@@ -432,11 +492,12 @@ export class ModelViewer {
       if (k >= 1) this.anim = null;
     }
     if (this.controls.update()) this.dirty = true;
+    if (this.hooks.size) { for (const h of this.hooks) { try { h(); } catch { /* a backdrop must never break the model view */ } } this.dirty = true; }
     if (!this.dirty) return;
     this.dirty = false;
     // keep near/far tight for depth precision
     const dist = this.camera.position.distanceTo(this.controls.target);
-    this.camera.near = Math.max(0.02, dist / 400); this.camera.far = Math.max(200, dist * 30); this.camera.updateProjectionMatrix();
+    this.camera.near = Math.max(0.02, dist / 400); this.camera.far = Math.max(this.hooks.size ? 6000 : 200, dist * 30); this.camera.updateProjectionMatrix();
     if (this.capsDirty) this.rebuildCaps();
     this.scaleGizmo();
     this.composer.syncEdges();
@@ -461,6 +522,7 @@ export class ModelViewer {
     el.removeEventListener('pointerup', this.onUp);
     el.removeEventListener('pointerleave', this.onLeave);
     this.controls.dispose();
+    this.hooks.clear(); this.setTerrain(null);
     this.setGhost(null); this.setGizmo(null); this.sectionBox = null; this.updateBoxHandles();
     this.composer.dispose();
     this.ao?.dispose();
