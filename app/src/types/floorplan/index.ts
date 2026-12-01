@@ -2,25 +2,40 @@ import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { checks, measures, outputs, validate } from './compute';
 import { fixtures } from './fixtures';
-import { ICON, ISSUES, IssuesPart, LEVELS, LevelsPart, OPENINGS, OpeningsPart, ROOMS, RoomsPart, WALLS, WallsPart } from './model';
+import { migrateOpenings1to2, migrateRooms1to2, migrateWalls1to2 } from './migrate';
+import { ANNOTATIONS, AnnotationsPart, ICON, ISSUES, IssuesPart, LEVELS, LevelsPart, OPENINGS, OpeningsPart2, ROOMS, RoomsPart2, WALLS, WallsPart2 } from './model';
+import { defaultTypes } from './library';
 
 const plugin = definePlugin({
   manifest: {
     id: 'myhouse.floorplan', version: '1.0.0',
     name: { pl: 'Rzut kondygnacji', en: 'Floor plan' },
-    description: { pl: 'Ściany, otwory i pomieszczenia jednej kondygnacji. Edycja przeciąganiem albo wpisaniem wymiaru; wartości zmierzone stawiają opór.', en: 'Walls, openings and rooms of one level. Edit by dragging or typing a dimension; measured values resist.' },
+    description: { pl: 'Ściany (typy warstwowe), otwory, pomieszczenia, wymiary sterujące, stropy, dach i schody jednej kondygnacji. Edycja przeciąganiem albo wpisaniem wymiaru; wartości zmierzone stawiają opór.', en: 'Walls (layered types), openings, rooms, driving dimensions and annotations of one level. Edit by dragging or typing a dimension; measured values resist.' },
     category: 'building', icon: ICON,
     ports: {
-      inputs: [input('measurements', 'Measurements', '0..n', { pl: 'Pomiary', en: 'Measurements' }, { policy: 'review' })],
+      inputs: [
+        input('measurements', 'Measurements', '0..n', { pl: 'Pomiary', en: 'Measurements' }, { policy: 'review' }),
+        input('underlay', 'ScaledUnderlay', '0..1', { pl: 'Podkład (rzut PDF)', en: 'Underlay (PDF plan)' }),
+        // 'levelDefs: LevelDefs@^1' (from the building model) is read by plan-model.ts when connected; the port is
+        // declared once the model publishes LevelDefs (kernel-building, E16-F01-S01) – see INTERFACE_REQUESTS.
+        input('wallTypes', 'TypeLibrary', '0..1', { pl: 'Typy ścian', en: 'Wall types' }),
+      ],
       outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Level geometry' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' })],
     },
-    suggestedSources: [{ port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }],
+    suggestedSources: [{ port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }, { port: 'underlay', fromType: 'myhouse.underlay', fromPort: 'underlay' }],
     capabilities: ['editor2d', 'compute'], maturity: 'basic',
   },
   definition: {
-    parts: { [WALLS]: definePart(WallsPart), [OPENINGS]: definePart(OpeningsPart), [ROOMS]: definePart(RoomsPart), [LEVELS]: definePart(LevelsPart), [ISSUES]: definePart(IssuesPart) },
+    parts: {
+      [WALLS]: definePart(WallsPart2, 2, { 1: migrateWalls1to2 }),
+      [OPENINGS]: definePart(OpeningsPart2, 2, { 1: migrateOpenings1to2 }),
+      [ROOMS]: definePart(RoomsPart2, 2, { 1: migrateRooms1to2 }),
+      [LEVELS]: definePart(LevelsPart), [ISSUES]: definePart(IssuesPart),
+      [ANNOTATIONS]: definePart(AnnotationsPart),
+    },
     create: (_ctx, settings) => ({
-      [WALLS]: { walls: [], frozen_walls: [] }, [OPENINGS]: { openings: [] }, [ROOMS]: { rooms: [] }, [ISSUES]: { issues: [] },
+      [WALLS]: { types: defaultTypes(), nodes: [], walls: [], frozen_walls: [], dimensions: [] }, [OPENINGS]: { openings: [] }, [ROOMS]: { rooms: [], separators: [] }, [ISSUES]: { issues: [] },
+      [ANNOTATIONS]: { annotations: [] },
       [LEVELS]: { levels: [{ id: typeof settings.level === 'string' ? settings.level : 'L0', name: typeof settings.levelName === 'string' ? settings.levelName : 'Parter', elevation_mm: 0, ceiling_mm: 2600, wall_top_mm: 2700, slab_thickness_mm: 250 }] },
     }),
     validate,

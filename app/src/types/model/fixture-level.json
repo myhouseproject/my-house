@@ -22,10 +22,6 @@
    ],
    "footprint": [
     [
-     -150,
-     -150
-    ],
-    [
      9150,
      -150
     ],
@@ -36,12 +32,17 @@
     [
      -150,
      150
+    ],
+    [
+     -150,
+     -150
     ]
    ],
    "thickness_mm": 300,
    "length_mm": 9300,
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
+   "type": "RDZEN-MUR-300",
    "status": "project"
   },
   {
@@ -58,10 +59,6 @@
    ],
    "footprint": [
     [
-     -150,
-     5850
-    ],
-    [
      9150,
      5850
     ],
@@ -72,12 +69,17 @@
     [
      -150,
      6150
+    ],
+    [
+     -150,
+     5850
     ]
    ],
    "thickness_mm": 300,
    "length_mm": 9300,
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
+   "type": "RDZEN-MUR-300",
    "status": "project"
   },
   {
@@ -114,6 +116,7 @@
    "length_mm": 5700,
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
+   "type": "RDZEN-MUR-300",
    "status": "project"
   },
   {
@@ -150,6 +153,7 @@
    "length_mm": 5700,
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
+   "type": "RDZEN-MUR-300",
    "status": "project"
   },
   {
@@ -186,6 +190,7 @@
    "length_mm": 5700,
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
+   "type": "RDZEN-DZ-120",
    "status": "project"
   }
  ],
@@ -209,19 +214,19 @@
      2500
     ],
     [
-     5060,
-     2500
-    ],
-    [
-     5060,
-     3400
-    ],
-    [
      4940,
      3400
+    ],
+    [
+     5060,
+     3400
+    ],
+    [
+     5060,
+     2500
     ]
    ],
-   "along_mm": 2500,
+   "along_mm": 2350,
    "width_mm": 900,
    "sill_mm": 0,
    "head_mm": 2050,
@@ -261,7 +266,7 @@
      6150
     ]
    ],
-   "along_mm": 1500,
+   "along_mm": 1650,
    "width_mm": 1200,
    "sill_mm": 900,
    "head_mm": 2100,
@@ -288,19 +293,19 @@
      2000
     ],
     [
-     9150,
-     2000
-    ],
-    [
-     9150,
-     3500
-    ],
-    [
      8850,
      3500
+    ],
+    [
+     9150,
+     3500
+    ],
+    [
+     9150,
+     2000
     ]
    ],
-   "along_mm": 2000,
+   "along_mm": 1850,
    "width_mm": 1500,
    "sill_mm": 900,
    "head_mm": 2100,
@@ -370,5 +375,3642 @@
   }
  ],
  "slabs": [],
- "status": "project"
+ "status": "project",
+ "solution": {
+  "level": {
+   "id": "L0",
+   "name": "Parter",
+   "elevation": {
+    "v": 0,
+    "status": "project",
+    "from": [
+     "level/elevation"
+    ]
+   },
+   "ceiling": {
+    "v": 2600,
+    "status": "project",
+    "from": [
+     "level/ceiling"
+    ]
+   },
+   "wallTop": {
+    "v": 2700,
+    "status": "project",
+    "from": [
+     "level/wallTop"
+    ]
+   },
+   "slab": {
+    "v": 250,
+    "status": "project",
+    "from": [
+     "level/slab"
+    ]
+   }
+  },
+  "walls": [
+   {
+    "id": "N",
+    "group": "N",
+    "kind": "exterior",
+    "type": "RDZEN-MUR-300",
+    "a": [
+     -150,
+     0
+    ],
+    "b": [
+     9150,
+     0
+    ],
+    "length": {
+     "v": 9300,
+     "status": "project",
+     "from": [
+      "walls/N/layers/core",
+      "walls/N/line"
+     ]
+    },
+    "thickness": {
+     "v": 300,
+     "status": "project",
+     "from": [
+      "walls/N/layers/core"
+     ]
+    },
+    "faces": {
+     "core:-1": {
+      "v": -150,
+      "status": "project",
+      "from": [
+       "walls/N/line"
+      ]
+     },
+     "core:1": {
+      "v": 150,
+      "status": "project",
+      "from": [
+       "walls/N/line"
+      ]
+     },
+     "finish:-1": {
+      "v": -150,
+      "status": "project",
+      "from": [
+       "walls/N/line"
+      ]
+     },
+     "finish:1": {
+      "v": 150,
+      "status": "project",
+      "from": [
+       "walls/N/line"
+      ]
+     },
+     "axis:-1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/N/line"
+      ]
+     },
+     "axis:1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/N/line"
+      ]
+     }
+    },
+    "outline": [
+     [
+      9150,
+      -150
+     ],
+     [
+      9150,
+      150
+     ],
+     [
+      -150,
+      150
+     ],
+     [
+      -150,
+      -150
+     ]
+    ],
+    "layers": [
+     {
+      "name": "rdzeń",
+      "material": "mur",
+      "fn": "core",
+      "thickness": {
+       "v": 300,
+       "status": "project",
+       "from": [
+        "walls/N/layers/core"
+       ]
+      },
+      "outline": [
+       [
+        -150,
+        -150
+       ],
+       [
+        9150,
+        -150
+       ],
+       [
+        9150,
+        150
+       ],
+       [
+        -150,
+        150
+       ]
+      ]
+     }
+    ],
+    "base": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "walls/N/base"
+     ]
+    },
+    "top": {
+     "v": 2700,
+     "status": "project",
+     "from": [
+      "walls/N/top"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "id": "S",
+    "group": "S",
+    "kind": "exterior",
+    "type": "RDZEN-MUR-300",
+    "a": [
+     -150,
+     6000
+    ],
+    "b": [
+     9150,
+     6000
+    ],
+    "length": {
+     "v": 9300,
+     "status": "project",
+     "from": [
+      "walls/S/layers/core",
+      "walls/S/line"
+     ]
+    },
+    "thickness": {
+     "v": 300,
+     "status": "project",
+     "from": [
+      "walls/S/layers/core"
+     ]
+    },
+    "faces": {
+     "core:-1": {
+      "v": -150,
+      "status": "project",
+      "from": [
+       "walls/S/line"
+      ]
+     },
+     "core:1": {
+      "v": 150,
+      "status": "project",
+      "from": [
+       "walls/S/line"
+      ]
+     },
+     "finish:-1": {
+      "v": -150,
+      "status": "project",
+      "from": [
+       "walls/S/line"
+      ]
+     },
+     "finish:1": {
+      "v": 150,
+      "status": "project",
+      "from": [
+       "walls/S/line"
+      ]
+     },
+     "axis:-1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/S/line"
+      ]
+     },
+     "axis:1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/S/line"
+      ]
+     }
+    },
+    "outline": [
+     [
+      9150,
+      5850
+     ],
+     [
+      9150,
+      6150
+     ],
+     [
+      -150,
+      6150
+     ],
+     [
+      -150,
+      5850
+     ]
+    ],
+    "layers": [
+     {
+      "name": "rdzeń",
+      "material": "mur",
+      "fn": "core",
+      "thickness": {
+       "v": 300,
+       "status": "project",
+       "from": [
+        "walls/S/layers/core"
+       ]
+      },
+      "outline": [
+       [
+        -150,
+        5850
+       ],
+       [
+        9150,
+        5850
+       ],
+       [
+        9150,
+        6150
+       ],
+       [
+        -150,
+        6150
+       ]
+      ]
+     }
+    ],
+    "base": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "walls/S/base"
+     ]
+    },
+    "top": {
+     "v": 2700,
+     "status": "project",
+     "from": [
+      "walls/S/top"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "id": "W",
+    "group": "W",
+    "kind": "exterior",
+    "type": "RDZEN-MUR-300",
+    "a": [
+     0,
+     150
+    ],
+    "b": [
+     0,
+     5850
+    ],
+    "length": {
+     "v": 5700,
+     "status": "project",
+     "from": [
+      "walls/W/layers/core",
+      "walls/W/line"
+     ]
+    },
+    "thickness": {
+     "v": 300,
+     "status": "project",
+     "from": [
+      "walls/W/layers/core"
+     ]
+    },
+    "faces": {
+     "core:-1": {
+      "v": -150,
+      "status": "project",
+      "from": [
+       "walls/W/line"
+      ]
+     },
+     "core:1": {
+      "v": 150,
+      "status": "project",
+      "from": [
+       "walls/W/line"
+      ]
+     },
+     "finish:-1": {
+      "v": -150,
+      "status": "project",
+      "from": [
+       "walls/W/line"
+      ]
+     },
+     "finish:1": {
+      "v": 150,
+      "status": "project",
+      "from": [
+       "walls/W/line"
+      ]
+     },
+     "axis:-1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/W/line"
+      ]
+     },
+     "axis:1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/W/line"
+      ]
+     }
+    },
+    "outline": [
+     [
+      -150,
+      150
+     ],
+     [
+      150,
+      150
+     ],
+     [
+      150,
+      5850
+     ],
+     [
+      -150,
+      5850
+     ]
+    ],
+    "layers": [
+     {
+      "name": "rdzeń",
+      "material": "mur",
+      "fn": "core",
+      "thickness": {
+       "v": 300,
+       "status": "project",
+       "from": [
+        "walls/W/layers/core"
+       ]
+      },
+      "outline": [
+       [
+        150,
+        150
+       ],
+       [
+        150,
+        5850
+       ],
+       [
+        -150,
+        5850
+       ],
+       [
+        -150,
+        150
+       ]
+      ]
+     }
+    ],
+    "base": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "walls/W/base"
+     ]
+    },
+    "top": {
+     "v": 2700,
+     "status": "project",
+     "from": [
+      "walls/W/top"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "id": "E",
+    "group": "E",
+    "kind": "exterior",
+    "type": "RDZEN-MUR-300",
+    "a": [
+     9000,
+     150
+    ],
+    "b": [
+     9000,
+     5850
+    ],
+    "length": {
+     "v": 5700,
+     "status": "project",
+     "from": [
+      "walls/E/layers/core",
+      "walls/E/line"
+     ]
+    },
+    "thickness": {
+     "v": 300,
+     "status": "project",
+     "from": [
+      "walls/E/layers/core"
+     ]
+    },
+    "faces": {
+     "core:-1": {
+      "v": -150,
+      "status": "project",
+      "from": [
+       "walls/E/line"
+      ]
+     },
+     "core:1": {
+      "v": 150,
+      "status": "project",
+      "from": [
+       "walls/E/line"
+      ]
+     },
+     "finish:-1": {
+      "v": -150,
+      "status": "project",
+      "from": [
+       "walls/E/line"
+      ]
+     },
+     "finish:1": {
+      "v": 150,
+      "status": "project",
+      "from": [
+       "walls/E/line"
+      ]
+     },
+     "axis:-1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/E/line"
+      ]
+     },
+     "axis:1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/E/line"
+      ]
+     }
+    },
+    "outline": [
+     [
+      8850,
+      150
+     ],
+     [
+      9150,
+      150
+     ],
+     [
+      9150,
+      5850
+     ],
+     [
+      8850,
+      5850
+     ]
+    ],
+    "layers": [
+     {
+      "name": "rdzeń",
+      "material": "mur",
+      "fn": "core",
+      "thickness": {
+       "v": 300,
+       "status": "project",
+       "from": [
+        "walls/E/layers/core"
+       ]
+      },
+      "outline": [
+       [
+        9150,
+        150
+       ],
+       [
+        9150,
+        5850
+       ],
+       [
+        8850,
+        5850
+       ],
+       [
+        8850,
+        150
+       ]
+      ]
+     }
+    ],
+    "base": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "walls/E/base"
+     ]
+    },
+    "top": {
+     "v": 2700,
+     "status": "project",
+     "from": [
+      "walls/E/top"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "id": "P1",
+    "group": "P1",
+    "kind": "partition",
+    "type": "RDZEN-DZ-120",
+    "a": [
+     5000,
+     150
+    ],
+    "b": [
+     5000,
+     5850
+    ],
+    "length": {
+     "v": 5700,
+     "status": "project",
+     "from": [
+      "walls/P1/layers/core",
+      "walls/P1/line"
+     ]
+    },
+    "thickness": {
+     "v": 120,
+     "status": "project",
+     "from": [
+      "walls/P1/layers/core"
+     ]
+    },
+    "faces": {
+     "core:-1": {
+      "v": -60,
+      "status": "project",
+      "from": [
+       "walls/P1/line"
+      ]
+     },
+     "core:1": {
+      "v": 60,
+      "status": "project",
+      "from": [
+       "walls/P1/line"
+      ]
+     },
+     "finish:-1": {
+      "v": -60,
+      "status": "project",
+      "from": [
+       "walls/P1/line"
+      ]
+     },
+     "finish:1": {
+      "v": 60,
+      "status": "project",
+      "from": [
+       "walls/P1/line"
+      ]
+     },
+     "axis:-1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/P1/line"
+      ]
+     },
+     "axis:1": {
+      "v": 0,
+      "status": "project",
+      "from": [
+       "walls/P1/line"
+      ]
+     }
+    },
+    "outline": [
+     [
+      4940,
+      150
+     ],
+     [
+      5060,
+      150
+     ],
+     [
+      5060,
+      5850
+     ],
+     [
+      4940,
+      5850
+     ]
+    ],
+    "layers": [
+     {
+      "name": "rdzeń",
+      "material": "mur",
+      "fn": "core",
+      "thickness": {
+       "v": 120,
+       "status": "project",
+       "from": [
+        "walls/P1/layers/core"
+       ]
+      },
+      "outline": [
+       [
+        5060,
+        150
+       ],
+       [
+        5060,
+        5850
+       ],
+       [
+        4940,
+        5850
+       ],
+       [
+        4940,
+        150
+       ]
+      ]
+     }
+    ],
+    "base": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "walls/P1/base"
+     ]
+    },
+    "top": {
+     "v": 2700,
+     "status": "project",
+     "from": [
+      "walls/P1/top"
+     ]
+    },
+    "status": "project"
+   }
+  ],
+  "openings": [
+   {
+    "id": "D1",
+    "host": "P1",
+    "kind": "door",
+    "along": {
+     "v": 2350,
+     "status": "project",
+     "from": [
+      "openings/D1/along"
+     ]
+    },
+    "width": {
+     "v": 900,
+     "status": "project",
+     "from": [
+      "openings/D1/width"
+     ]
+    },
+    "sill": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/D1/sill"
+     ]
+    },
+    "head": {
+     "v": 2050,
+     "status": "project",
+     "from": [
+      "openings/D1/head"
+     ]
+    },
+    "gap": [
+     [
+      4940,
+      2500
+     ],
+     [
+      4940,
+      3400
+     ],
+     [
+      5060,
+      3400
+     ],
+     [
+      5060,
+      2500
+     ]
+    ],
+    "rooms": [
+     "R01",
+     "R02"
+    ],
+    "status": "project"
+   },
+   {
+    "id": "O1",
+    "host": "S",
+    "kind": "window",
+    "along": {
+     "v": 1650,
+     "status": "project",
+     "from": [
+      "openings/O1/along"
+     ]
+    },
+    "width": {
+     "v": 1200,
+     "status": "project",
+     "from": [
+      "openings/O1/width"
+     ]
+    },
+    "sill": {
+     "v": 900,
+     "status": "project",
+     "from": [
+      "openings/O1/sill"
+     ]
+    },
+    "head": {
+     "v": 2100,
+     "status": "project",
+     "from": [
+      "openings/O1/head"
+     ]
+    },
+    "gap": [
+     [
+      1500,
+      5850
+     ],
+     [
+      2700,
+      5850
+     ],
+     [
+      2700,
+      6150
+     ],
+     [
+      1500,
+      6150
+     ]
+    ],
+    "rooms": [
+     "R01"
+    ],
+    "status": "project"
+   },
+   {
+    "id": "O2",
+    "host": "E",
+    "kind": "window",
+    "along": {
+     "v": 1850,
+     "status": "project",
+     "from": [
+      "openings/O2/along"
+     ]
+    },
+    "width": {
+     "v": 1500,
+     "status": "project",
+     "from": [
+      "openings/O2/width"
+     ]
+    },
+    "sill": {
+     "v": 900,
+     "status": "project",
+     "from": [
+      "openings/O2/sill"
+     ]
+    },
+    "head": {
+     "v": 2100,
+     "status": "project",
+     "from": [
+      "openings/O2/head"
+     ]
+    },
+    "gap": [
+     [
+      8850,
+      2000
+     ],
+     [
+      8850,
+      3500
+     ],
+     [
+      9150,
+      3500
+     ],
+     [
+      9150,
+      2000
+     ]
+    ],
+    "rooms": [
+     "R02"
+    ],
+    "status": "project"
+   }
+  ],
+  "rooms": [
+   {
+    "id": "R01",
+    "number": 1,
+    "name": "Pokój dzienny",
+    "polygon": [
+     [
+      4940,
+      150
+     ],
+     [
+      4940,
+      5850
+     ],
+     [
+      150,
+      5850
+     ],
+     [
+      150,
+      150
+     ]
+    ],
+    "corners": [
+     {
+      "name": "N1",
+      "at": [
+       4940,
+       150
+      ]
+     },
+     {
+      "name": "N2",
+      "at": [
+       4940,
+       5850
+      ]
+     },
+     {
+      "name": "N3",
+      "at": [
+       150,
+       5850
+      ]
+     },
+     {
+      "name": "N4",
+      "at": [
+       150,
+       150
+      ]
+     }
+    ],
+    "area_m2": {
+     "v": 27.303,
+     "status": "project"
+    },
+    "perimeter_m": {
+     "v": 20.98,
+     "status": "project"
+    },
+    "clearHeight": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "volume_m3": {
+     "v": 70.988,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "surfaces": [
+     "R01.S1",
+     "R01.D1.reveal.left",
+     "R01.D1.reveal.right",
+     "R01.D1.reveal.head",
+     "R01.S2",
+     "R01.O1.reveal.left",
+     "R01.O1.reveal.right",
+     "R01.O1.reveal.head",
+     "R01.O1.reveal.sill",
+     "R01.S3",
+     "R01.S4",
+     "R01.F",
+     "R01.C"
+    ],
+    "openings": [
+     "D1",
+     "O1"
+    ],
+    "status": "project"
+   },
+   {
+    "id": "R02",
+    "number": 2,
+    "name": "Sypialnia",
+    "polygon": [
+     [
+      5060,
+      5850
+     ],
+     [
+      5060,
+      150
+     ],
+     [
+      8850,
+      150
+     ],
+     [
+      8850,
+      5850
+     ]
+    ],
+    "corners": [
+     {
+      "name": "N1",
+      "at": [
+       5060,
+       5850
+      ]
+     },
+     {
+      "name": "N2",
+      "at": [
+       5060,
+       150
+      ]
+     },
+     {
+      "name": "N3",
+      "at": [
+       8850,
+       150
+      ]
+     },
+     {
+      "name": "N4",
+      "at": [
+       8850,
+       5850
+      ]
+     }
+    ],
+    "area_m2": {
+     "v": 21.603,
+     "status": "project"
+    },
+    "perimeter_m": {
+     "v": 18.98,
+     "status": "project"
+    },
+    "clearHeight": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "volume_m3": {
+     "v": 56.168,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "surfaces": [
+     "R02.S1",
+     "R02.D1.reveal.left",
+     "R02.D1.reveal.right",
+     "R02.D1.reveal.head",
+     "R02.S2",
+     "R02.S3",
+     "R02.O2.reveal.left",
+     "R02.O2.reveal.right",
+     "R02.O2.reveal.head",
+     "R02.O2.reveal.sill",
+     "R02.S4",
+     "R02.F",
+     "R02.C"
+    ],
+    "openings": [
+     "D1",
+     "O2"
+    ],
+    "status": "project"
+   }
+  ],
+  "surfaces": [
+   {
+    "urn": "R01.S1",
+    "room": "R01",
+    "kind": "wall",
+    "face": {
+     "wall": "P1",
+     "side": -1,
+     "face": "finish"
+    },
+    "corners": [
+     "N1",
+     "N2"
+    ],
+    "frame": {
+     "origin": [
+      4940,
+      150,
+      0
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      5700,
+      0
+     ],
+     [
+      5700,
+      2600
+     ],
+     [
+      0,
+      2600
+     ]
+    ],
+    "openings": [
+     {
+      "id": "D1",
+      "outline": [
+       [
+        2350,
+        0
+       ],
+       [
+        3250,
+        0
+       ],
+       [
+        3250,
+        2050
+       ],
+       [
+        2350,
+        2050
+       ]
+      ]
+     }
+    ],
+    "width": {
+     "v": 5700,
+     "status": "project"
+    },
+    "height": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 14.82,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "netArea_m2": {
+     "v": 12.975,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width",
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 1.845,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 16.6,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.D1.reveal.left",
+    "room": "R01",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      4940,
+      2500,
+      0
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      60,
+      0
+     ],
+     [
+      60,
+      2050
+     ],
+     [
+      0,
+      2050
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 60,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "height": {
+     "v": 2050,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.123,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.123,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 4.22,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.D1.reveal.right",
+    "room": "R01",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      4940,
+      3400,
+      0
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      60,
+      0
+     ],
+     [
+      60,
+      2050
+     ],
+     [
+      0,
+      2050
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 60,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "height": {
+     "v": 2050,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.123,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.123,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 4.22,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.D1.reveal.head",
+    "room": "R01",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      4940,
+      2500,
+      2050
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "v": [
+      1,
+      0,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      900,
+      0
+     ],
+     [
+      900,
+      60
+     ],
+     [
+      0,
+      60
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 900,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "height": {
+     "v": 60,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.054,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.054,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 1.92,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.S2",
+    "room": "R01",
+    "kind": "wall",
+    "face": {
+     "wall": "S",
+     "side": -1,
+     "face": "finish"
+    },
+    "corners": [
+     "N2",
+     "N3"
+    ],
+    "frame": {
+     "origin": [
+      4940,
+      5850,
+      0
+     ],
+     "u": [
+      -1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      4790,
+      0
+     ],
+     [
+      4790,
+      2600
+     ],
+     [
+      0,
+      2600
+     ]
+    ],
+    "openings": [
+     {
+      "id": "O1",
+      "outline": [
+       [
+        2240,
+        900
+       ],
+       [
+        3440,
+        900
+       ],
+       [
+        3440,
+        2100
+       ],
+       [
+        2240,
+        2100
+       ]
+      ]
+     }
+    ],
+    "width": {
+     "v": 4790,
+     "status": "project"
+    },
+    "height": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 12.454,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "netArea_m2": {
+     "v": 11.014,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width",
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 1.44,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 14.78,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.O1.reveal.left",
+    "room": "R01",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      2700,
+      5850,
+      900
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      150,
+      0
+     ],
+     [
+      150,
+      1200
+     ],
+     [
+      0,
+      1200
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 150,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "height": {
+     "v": 1200,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 2.7,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.O1.reveal.right",
+    "room": "R01",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      1500,
+      5850,
+      900
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      150,
+      0
+     ],
+     [
+      150,
+      1200
+     ],
+     [
+      0,
+      1200
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 150,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "height": {
+     "v": 1200,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 2.7,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.O1.reveal.head",
+    "room": "R01",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      2700,
+      5850,
+      2100
+     ],
+     "u": [
+      -1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      1,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      1200,
+      0
+     ],
+     [
+      1200,
+      150
+     ],
+     [
+      0,
+      150
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 1200,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "height": {
+     "v": 150,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 2.7,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.O1.reveal.sill",
+    "room": "R01",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      2700,
+      5850,
+      900
+     ],
+     "u": [
+      -1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      1,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      1200,
+      0
+     ],
+     [
+      1200,
+      150
+     ],
+     [
+      0,
+      150
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 1200,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "height": {
+     "v": 150,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 2.7,
+     "status": "project",
+     "from": [
+      "openings/O1/along",
+      "openings/O1/head",
+      "openings/O1/sill",
+      "openings/O1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.S3",
+    "room": "R01",
+    "kind": "wall",
+    "face": {
+     "wall": "W",
+     "side": 1,
+     "face": "finish"
+    },
+    "corners": [
+     "N3",
+     "N4"
+    ],
+    "frame": {
+     "origin": [
+      150,
+      5850,
+      0
+     ],
+     "u": [
+      0,
+      -1,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      5700,
+      0
+     ],
+     [
+      5700,
+      2600
+     ],
+     [
+      0,
+      2600
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 5700,
+     "status": "project"
+    },
+    "height": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 14.82,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "netArea_m2": {
+     "v": 14.82,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "derived"
+    },
+    "perimeter_m": {
+     "v": 16.6,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.S4",
+    "room": "R01",
+    "kind": "wall",
+    "face": {
+     "wall": "N",
+     "side": 1,
+     "face": "finish"
+    },
+    "corners": [
+     "N4",
+     "N1"
+    ],
+    "frame": {
+     "origin": [
+      150,
+      150,
+      0
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      4790,
+      0
+     ],
+     [
+      4790,
+      2600
+     ],
+     [
+      0,
+      2600
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 4790,
+     "status": "project"
+    },
+    "height": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 12.454,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "netArea_m2": {
+     "v": 12.454,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "derived"
+    },
+    "perimeter_m": {
+     "v": 14.78,
+     "status": "project",
+     "from": [
+      "rooms/R01/clearHeight"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.F",
+    "room": "R01",
+    "kind": "floor",
+    "frame": {
+     "origin": [
+      4940,
+      150,
+      0
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      1,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      5700
+     ],
+     [
+      -4790,
+      5700
+     ],
+     [
+      -4790,
+      0
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 4790,
+     "status": "project"
+    },
+    "height": {
+     "v": 5700,
+     "status": "project"
+    },
+    "grossArea_m2": {
+     "v": 27.303,
+     "status": "project"
+    },
+    "netArea_m2": {
+     "v": 27.303,
+     "status": "project"
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project"
+    },
+    "perimeter_m": {
+     "v": 20.98,
+     "status": "project"
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R01.C",
+    "room": "R01",
+    "kind": "ceiling",
+    "frame": {
+     "origin": [
+      4940,
+      150,
+      2600
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      1,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      5700
+     ],
+     [
+      -4790,
+      5700
+     ],
+     [
+      -4790,
+      0
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 4790,
+     "status": "project"
+    },
+    "height": {
+     "v": 5700,
+     "status": "project"
+    },
+    "grossArea_m2": {
+     "v": 27.303,
+     "status": "project"
+    },
+    "netArea_m2": {
+     "v": 27.303,
+     "status": "project"
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project"
+    },
+    "perimeter_m": {
+     "v": 20.98,
+     "status": "project"
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.S1",
+    "room": "R02",
+    "kind": "wall",
+    "face": {
+     "wall": "P1",
+     "side": 1,
+     "face": "finish"
+    },
+    "corners": [
+     "N1",
+     "N2"
+    ],
+    "frame": {
+     "origin": [
+      5060,
+      5850,
+      0
+     ],
+     "u": [
+      0,
+      -1,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      5700,
+      0
+     ],
+     [
+      5700,
+      2600
+     ],
+     [
+      0,
+      2600
+     ]
+    ],
+    "openings": [
+     {
+      "id": "D1",
+      "outline": [
+       [
+        2450,
+        0
+       ],
+       [
+        3350,
+        0
+       ],
+       [
+        3350,
+        2050
+       ],
+       [
+        2450,
+        2050
+       ]
+      ]
+     }
+    ],
+    "width": {
+     "v": 5700,
+     "status": "project"
+    },
+    "height": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 14.82,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "netArea_m2": {
+     "v": 12.975,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width",
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 1.845,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 16.6,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.D1.reveal.left",
+    "room": "R02",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      5060,
+      3400,
+      0
+     ],
+     "u": [
+      -1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      60,
+      0
+     ],
+     [
+      60,
+      2050
+     ],
+     [
+      0,
+      2050
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 60,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "height": {
+     "v": 2050,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.123,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.123,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 4.22,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.D1.reveal.right",
+    "room": "R02",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      5060,
+      2500,
+      0
+     ],
+     "u": [
+      -1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      60,
+      0
+     ],
+     [
+      60,
+      2050
+     ],
+     [
+      0,
+      2050
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 60,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "height": {
+     "v": 2050,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.123,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.123,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 4.22,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.D1.reveal.head",
+    "room": "R02",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      5060,
+      3400,
+      2050
+     ],
+     "u": [
+      0,
+      -1,
+      0
+     ],
+     "v": [
+      -1,
+      0,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      900,
+      0
+     ],
+     [
+      900,
+      60
+     ],
+     [
+      0,
+      60
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 900,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "height": {
+     "v": 60,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.054,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.054,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 1.92,
+     "status": "project",
+     "from": [
+      "openings/D1/along",
+      "openings/D1/head",
+      "openings/D1/sill",
+      "openings/D1/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.S2",
+    "room": "R02",
+    "kind": "wall",
+    "face": {
+     "wall": "N",
+     "side": 1,
+     "face": "finish"
+    },
+    "corners": [
+     "N2",
+     "N3"
+    ],
+    "frame": {
+     "origin": [
+      5060,
+      150,
+      0
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      3790,
+      0
+     ],
+     [
+      3790,
+      2600
+     ],
+     [
+      0,
+      2600
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 3790,
+     "status": "project"
+    },
+    "height": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 9.854,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "netArea_m2": {
+     "v": 9.854,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "derived"
+    },
+    "perimeter_m": {
+     "v": 12.78,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.S3",
+    "room": "R02",
+    "kind": "wall",
+    "face": {
+     "wall": "E",
+     "side": -1,
+     "face": "finish"
+    },
+    "corners": [
+     "N3",
+     "N4"
+    ],
+    "frame": {
+     "origin": [
+      8850,
+      150,
+      0
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      5700,
+      0
+     ],
+     [
+      5700,
+      2600
+     ],
+     [
+      0,
+      2600
+     ]
+    ],
+    "openings": [
+     {
+      "id": "O2",
+      "outline": [
+       [
+        1850,
+        900
+       ],
+       [
+        3350,
+        900
+       ],
+       [
+        3350,
+        2100
+       ],
+       [
+        1850,
+        2100
+       ]
+      ]
+     }
+    ],
+    "width": {
+     "v": 5700,
+     "status": "project"
+    },
+    "height": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 14.82,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "netArea_m2": {
+     "v": 13.02,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width",
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 1.8,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 16.6,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.O2.reveal.left",
+    "room": "R02",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      8850,
+      2000,
+      900
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      150,
+      0
+     ],
+     [
+      150,
+      1200
+     ],
+     [
+      0,
+      1200
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 150,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "height": {
+     "v": 1200,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 2.7,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.O2.reveal.right",
+    "room": "R02",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      8850,
+      3500,
+      900
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      150,
+      0
+     ],
+     [
+      150,
+      1200
+     ],
+     [
+      0,
+      1200
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 150,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "height": {
+     "v": 1200,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.18,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 2.7,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.O2.reveal.head",
+    "room": "R02",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      8850,
+      2000,
+      2100
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "v": [
+      1,
+      0,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      1500,
+      0
+     ],
+     [
+      1500,
+      150
+     ],
+     [
+      0,
+      150
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 1500,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "height": {
+     "v": 150,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.225,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.225,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 3.3,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.O2.reveal.sill",
+    "room": "R02",
+    "kind": "reveal",
+    "frame": {
+     "origin": [
+      8850,
+      2000,
+      900
+     ],
+     "u": [
+      0,
+      1,
+      0
+     ],
+     "v": [
+      1,
+      0,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      1500,
+      0
+     ],
+     [
+      1500,
+      150
+     ],
+     [
+      0,
+      150
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 1500,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "height": {
+     "v": 150,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 0.225,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "netArea_m2": {
+     "v": 0.225,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "perimeter_m": {
+     "v": 3.3,
+     "status": "project",
+     "from": [
+      "openings/O2/along",
+      "openings/O2/head",
+      "openings/O2/sill",
+      "openings/O2/width"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.S4",
+    "room": "R02",
+    "kind": "wall",
+    "face": {
+     "wall": "S",
+     "side": -1,
+     "face": "finish"
+    },
+    "corners": [
+     "N4",
+     "N1"
+    ],
+    "frame": {
+     "origin": [
+      8850,
+      5850,
+      0
+     ],
+     "u": [
+      -1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      0,
+      1
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      3790,
+      0
+     ],
+     [
+      3790,
+      2600
+     ],
+     [
+      0,
+      2600
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 3790,
+     "status": "project"
+    },
+    "height": {
+     "v": 2600,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "grossArea_m2": {
+     "v": 9.854,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "netArea_m2": {
+     "v": 9.854,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "derived"
+    },
+    "perimeter_m": {
+     "v": 12.78,
+     "status": "project",
+     "from": [
+      "rooms/R02/clearHeight"
+     ]
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.F",
+    "room": "R02",
+    "kind": "floor",
+    "frame": {
+     "origin": [
+      5060,
+      5850,
+      0
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      1,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      -5700
+     ],
+     [
+      3790,
+      -5700
+     ],
+     [
+      3790,
+      0
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 3790,
+     "status": "project"
+    },
+    "height": {
+     "v": 5700,
+     "status": "project"
+    },
+    "grossArea_m2": {
+     "v": 21.603,
+     "status": "project"
+    },
+    "netArea_m2": {
+     "v": 21.603,
+     "status": "project"
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project"
+    },
+    "perimeter_m": {
+     "v": 18.98,
+     "status": "project"
+    },
+    "status": "project"
+   },
+   {
+    "urn": "R02.C",
+    "room": "R02",
+    "kind": "ceiling",
+    "frame": {
+     "origin": [
+      5060,
+      5850,
+      2600
+     ],
+     "u": [
+      1,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      1,
+      0
+     ]
+    },
+    "outline": [
+     [
+      0,
+      0
+     ],
+     [
+      0,
+      -5700
+     ],
+     [
+      3790,
+      -5700
+     ],
+     [
+      3790,
+      0
+     ]
+    ],
+    "openings": [],
+    "width": {
+     "v": 3790,
+     "status": "project"
+    },
+    "height": {
+     "v": 5700,
+     "status": "project"
+    },
+    "grossArea_m2": {
+     "v": 21.603,
+     "status": "project"
+    },
+    "netArea_m2": {
+     "v": 21.603,
+     "status": "project"
+    },
+    "openingsArea_m2": {
+     "v": 0,
+     "status": "project"
+    },
+    "perimeter_m": {
+     "v": 18.98,
+     "status": "project"
+    },
+    "status": "project"
+   }
+  ],
+  "slabs": [],
+  "roofs": [],
+  "stairs": [],
+  "frozen": [],
+  "dimensions": [
+   {
+    "id": "WYM1",
+    "target": {
+     "v": 4790,
+     "status": "measured",
+     "from": [
+      "dimensions/WYM1/target"
+     ]
+    },
+    "actual": {
+     "v": 4790,
+     "status": "project"
+    },
+    "drove": "walls/P1/line",
+    "residual_mm": 0
+   }
+  ],
+  "driven": {
+   "walls/P1/line": {
+    "v": 5000,
+    "status": "project",
+    "from": [
+     "dimensions/WYM1/target",
+     "walls/W/line"
+    ]
+   }
+  },
+  "problems": []
+ }
 }

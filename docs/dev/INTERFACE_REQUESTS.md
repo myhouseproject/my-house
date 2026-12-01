@@ -262,3 +262,45 @@ Polish comma, spaces); use one implementation for both.
 ## C-07 – `openComponent` from the shell (agent F, EditorHost)
 The level switcher, "edit at source" and the Δ badge use `EditorProps.openComponent`; EditorHost does not pass it yet.
 **Workaround:** the editor navigates with `location.hash = '#/w/{ws}/c/{id}'` and `'#/w/{ws}/k/{connectorId}'` (ux.md §2.8).
+
+# R1 – A kernel-plan
+
+## R1-A1 – Geometry.Level 1.2: `solution` (= B's IR-B5)
+The floor plan's `level` output carries the full storey `PlanSolution` (kernel/api.ts) in an additive optional
+field `solution` (walls with layers/faces, openings, rooms, surfaces, dimensions, driven, problems). Please declare
+it in the Geometry.Level 1.2 schema (B's contracts/r1.ts) and bump the floor plan's output contract to 1.2.
+Room polygons in the contract fields keep the R0 vertex order for migrated rooms (start at the evidence polygon's
+first vertex); the kernel order (N1 first, drawn clockwise) is in `solution.rooms[].corners`.
+
+## R1-A2 – part loading: new parts and v1 → v2 migrations
+Floor plan parts are now walls/2, openings/2, rooms/2 (migrate[1] functions, idempotent) plus a new
+`annotations.yaml/1`. Nothing in store/runtime migrates parts on load yet (`loadParts` is used only by the
+conformance kit). Please (a) run `loadParts`/`migratePart` when a component is opened and write the new PartRef
+versions on the next save, and (b) treat a part declared by the type but missing on disk as `create()`'s default
+(today `loadParts` reports "missing"). Workaround: the plugin migrates v1 parts in memory (plan-model.ts
+`planParts`) and treats a missing annotations.yaml as empty; commands write only the parts they touch, in v2.
+
+## R1-A3 – input port `levelDefs: LevelDefs@^1`
+plan-model.ts already reads `inputs.levelDefs` (elevation/ceiling/slab override the plan's levels.yaml). The port
+is not declared because no built-in type produces LevelDefs yet (catalog test). Add
+`input('levelDefs', 'LevelDefs', '0..1', …, { policy: 'review' })` to the floor plan manifest and 'levelDefs' to
+`INPUTS` in compute.ts once the model publishes LevelDefs.
+
+## R1-A4 – commands.api.ts
+`floorplan.upsertSlab/upsertRoof/upsertStair` are not implemented (tech lead decision: slabs/roofs/stairs belong
+to the building model) – remove them from the frozen catalogue. The kernel still solves `PlanModel.slabs/roofs/
+stairs` when given (baseline in kernel/extras.ts) so `assemble` can reuse it.
+
+## R1-A5 – claims: `bind:` references in `source_id`
+Bound claims use the existing `Claim.source_id` with the syntax `bind:<component>:<port>/<key>` (or `bind:<key>`),
+resolved against connected Measurements on every compute (kernel/bind.ts, plan-model.ts). Unresolved binds are
+problems (code `unresolved-bind`). No schema change needed; the mapping dialog (E05-F04-S02) should dispatch with
+`claim: { status: 'measured', sourceId: 'bind:…' }`.
+
+## R1-A6 – generated fixtures
+`types/model/fixture-level.json`, `types/schedule/fixture-*.json`, `types/room/fixture-rooms.json` were regenerated
+(`npx vite-node scripts/gen-fixtures.ts`) because the floor plan output changed. Re-run the script after merging B.
+
+## R1-A7 – TypeLibrary contract (E31-F01-S03)
+Opening types need nominal and structural sizes (issue U05). The floor plan's `typeLibrary()` (types/floorplan/
+library.ts) emits `nominal`/`structural` as extra fields; please add them to TypeLibrary 1.1 (optional).
