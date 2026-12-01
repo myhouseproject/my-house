@@ -16,7 +16,8 @@ export interface Arrangement { faces: ArrFace[]; unbounded: ArrCycle[] }
 interface Seg { a: V; b: V; leftPoly?: string; sep?: string }
 interface HalfEdge { from: number; to: number; twin: number; next: number; left: string[]; sep: string[]; cycle: number; angle: number }
 
-const key = (p: V) => `${p[0]},${p[1]}`;
+const KX = 33554432;                                     // 2^25 units: integer coordinates within ±3.3 km, keys < 2^52
+const key = (p: V) => (p[0] + KX) * 2 * KX + (p[1] + KX);
 
 export function buildArrangement(polys: ArrPolygon[], segs: ArrSegment[]): Arrangement {
   // 1. raw segments: polygons oriented CCW so the interior lies on the left of each edge
@@ -45,7 +46,7 @@ export function buildArrangement(polys: ArrPolygon[], segs: ArrSegment[]): Arran
   }
   // 3. elementary edges, merged when undirected-equal
   // vertices closer than the coincidence tolerance are one vertex (snap to the first one seen)
-  const vid = new Map<string, number>(), verts: V[] = [], grid = new Map<string, number[]>();
+  const vid = new Map<number, number>(), verts: V[] = [], grid = new Map<number, number[]>();
   const G = COINCIDE_Q + 1;
   const vertex = (p: V) => {
     const k = key(p);
@@ -53,16 +54,16 @@ export function buildArrangement(polys: ArrPolygon[], segs: ArrSegment[]): Arran
     if (id !== undefined) return id;
     const gx = Math.floor(p[0] / G), gy = Math.floor(p[1] / G);
     let best = -1, bd = Infinity;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of grid.get(`${gx + i},${gy + j}`) ?? []) {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of grid.get((gx + i) * 16777216 + gy + j) ?? []) {
       const d = Math.hypot(verts[c][0] - p[0], verts[c][1] - p[1]);
       if (d <= COINCIDE_Q && (d < bd || (d === bd && c < best))) { bd = d; best = c; }
     }
     if (best >= 0) { vid.set(k, best); return best; }
     id = verts.length; verts.push(p); vid.set(k, id);
-    const gk = `${gx},${gy}`; if (!grid.has(gk)) grid.set(gk, []); grid.get(gk)!.push(id);
+    const gk = gx * 16777216 + gy; const cellList = grid.get(gk); if (cellList) cellList.push(id); else grid.set(gk, [id]);
     return id;
   };
-  const edges = new Map<string, { u: number; v: number; leftUV: Set<string>; leftVU: Set<string>; sep: Set<string> }>();
+  const edges = new Map<number, { u: number; v: number; leftUV: Set<string>; leftVU: Set<string>; sep: Set<string> }>();
   raw.forEach((s, i) => {
     const d: V = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
     const t = (p: V) => (p[0] - s.a[0]) * d[0] + (p[1] - s.a[1]) * d[1];
@@ -72,7 +73,7 @@ export function buildArrangement(polys: ArrPolygon[], segs: ArrSegment[]): Arran
       if (p[0] === q[0] && p[1] === q[1]) continue;
       const u = vertex(p), v = vertex(q);
       if (u === v) continue;
-      const ek = u < v ? `${u}|${v}` : `${v}|${u}`;
+      const ek = u < v ? u * 4194304 + v : v * 4194304 + u;
       let e = edges.get(ek);
       if (!e) { e = { u: Math.min(u, v), v: Math.max(u, v), leftUV: new Set(), leftVU: new Set(), sep: new Set() }; edges.set(ek, e); }
       if (s.leftPoly) (u === e.u ? e.leftUV : e.leftVU).add(s.leftPoly);

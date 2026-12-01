@@ -16,12 +16,24 @@ export function weakestStatus(statuses: Iterable<Status | undefined>): Status {
 export interface Src { status: Status; from?: ParamPath[] }
 export const src = (p: PValue | undefined, path?: ParamPath): Src => ({ status: p?.status ?? 'derived', ...(path ? { from: [path] } : p?.ref ? { from: [p.ref] } : {}) });
 
-/** A cell from a value and its inputs (statuses and lineage merged, paths sorted and unique). */
+/** A cell from a value and its inputs (statuses and lineage merged, paths sorted and unique). Hot path. */
 export function cell<T = number>(v: T, ...inputs: (Src | Cell<unknown> | undefined)[]): Cell<T> {
-  const ins = inputs.filter((x): x is Src | Cell<unknown> => !!x);
-  const status = weakestStatus(ins.map(i => i.status));
-  const from = [...new Set(ins.flatMap(i => i.from ?? []))].sort();
-  return from.length ? { v, status, from } : { v, status };
+  let status: Status | undefined;
+  let from: ParamPath[] | undefined, merged = false;
+  for (const i of inputs) {
+    if (!i) continue;
+    const s = i.status;
+    if (s && s !== 'derived' && (status === undefined || STATUS_STRENGTH[s] < STATUS_STRENGTH[status])) status = s;
+    const f = i.from;
+    if (f && f.length) {
+      if (!from) from = f;
+      else if (from !== f) { from = merged ? (from.push(...f), from) : [...from, ...f]; merged = true; }
+    }
+  }
+  const st = status ?? 'derived';
+  if (!from) return { v, status: st };
+  const out = merged || from.length > 1 ? [...new Set(from)].sort() : [...from];
+  return { v, status: st, from: out };
 }
 export const pv = (value: number, status: Status = 'project', extra: Partial<PValue> = {}): PValue => ({ value, status, ...extra });
 export const num = (p: PValue | undefined, fallback = 0): number => (p && Number.isFinite(p.value) ? p.value : fallback);

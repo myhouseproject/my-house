@@ -121,10 +121,10 @@ describe('rooms – problems', () => {
 
 describe('robustness', () => {
   it('never throws on bad input', () => {
-    const bad = [
+    const bad: PlanModel[] = [
       {} as PlanModel,
       { ...twoRoomPlan(), walls: [{ id: 'X', group: 'X', kind: 'partition', type: 'nope', reference: 'axis', start: { attach: { wall: 'X', side: 1, face: 'core' } }, end: { at: P(0) }, base: P(0), top: P(1) } as KWall] },
-      { ...twoRoomPlan(), openings: [{ id: 'O', host: 'none', kind: 'door', from: { corner: 'R9.N9', offset: P(1) }, width: P(-1), sill: P(5), head: P(1) }] },
+      { ...twoRoomPlan(), openings: [{ id: 'O', host: 'none', kind: 'door' as const, from: { corner: 'R9.N9', offset: P(1) }, width: P(-1), sill: P(5), head: P(1) }] },
       { ...twoRoomPlan(), walls: twoRoomPlan().walls.map(w => ({ ...w, line: P(NaN) })) },
     ];
     for (const m of bad) expect(() => solvePlan(m)).not.toThrow();
