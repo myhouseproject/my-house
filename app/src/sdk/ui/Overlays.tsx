@@ -1,6 +1,6 @@
 // Small overlay primitives for editors: bottom sheet (phone inspector), context menu (right click / long-press),
 // shortcut sheet ('?'), and a phone-size hook.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ACTIONS, SCHEMES, type SchemeId } from './keyboard';
 import { L } from './i18n';
 import { ProvenanceLegend } from './ProvenanceGlyph';
@@ -34,7 +34,15 @@ export function BottomSheet({ open, title, onClose, children, locale = 'pl' }: {
 }
 
 export interface ContextItem { id: string; label: string; hint?: string; danger?: boolean; disabled?: boolean; onSelect(): void }
+/** Context menu at viewport (client) coordinates, kept inside the window. */
 export function ContextMenu({ at, items, onClose, label }: { at: [number, number]; items: ContextItem[]; onClose(): void; label: string }) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [pos, setPos] = useState(at);
+  useLayoutEffect(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r || typeof window === 'undefined') return;
+    setPos([Math.max(4, Math.min(at[0], window.innerWidth - r.width - 4)), Math.max(4, Math.min(at[1], window.innerHeight - r.height - 4))]);
+  }, [at]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k);
@@ -43,7 +51,7 @@ export function ContextMenu({ at, items, onClose, label }: { at: [number, number
   return (
     <>
       <div className="mh-ctx-backdrop" onPointerDown={onClose} />
-      <ul className="mh-ctx" role="menu" aria-label={label} style={{ left: at[0], top: at[1] }}>
+      <ul ref={ref} className="mh-ctx" role="menu" aria-label={label} style={{ left: pos[0], top: pos[1] }}>
         {items.map((it, i) => (
           <li key={it.id} role="none">
             <button role="menuitem" type="button" autoFocus={i === 0} disabled={it.disabled} className={it.danger ? 'danger' : ''} onClick={() => { onClose(); it.onSelect(); }}>

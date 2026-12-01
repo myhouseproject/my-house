@@ -174,6 +174,8 @@ export default function FloorplanEditor(props: EditorProps) {
   const cycler = useRef(new PickCycler());
   const alt = useRef(false);
   const api = useRef<CanvasViewApi>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const refocus = () => setTimeout(() => root.current?.focus({ preventScroll: true }), 0);
   const [box, setBox] = useState<{ seed: string; key: number } | null>(null);
   const [menu, setMenu] = useState<{ at: [number, number]; hit: string | null } | null>(null);
   const [help, setHelp] = useState(false);
@@ -194,7 +196,7 @@ export default function FloorplanEditor(props: EditorProps) {
     const anchor = tool.anchor?.();
     const s = wantsSnap ? snapEngine.infer(p.world, { tol: tolMm(), from: anchor, ortho: p.shift && !!anchor, suppress: !snapsOn || p.alt || alt.current, grid: 10 }) : null;
     const info: PointerInfo = { world: p.world, at: s?.pt ?? p.world, snap: s, shift: p.shift, ctrl: p.ctrl, alt: p.alt, touch: p.touch, hit: top, hits };
-    if (kind === 'down') tool.down?.(info);
+    if (kind === 'down') { if (document.activeElement !== root.current && !(document.activeElement as HTMLElement | null)?.closest?.('.mh-valuebox')) root.current?.focus({ preventScroll: true }); tool.down?.(info); }
     else if (kind === 'up') {
       if (top?.startsWith('meas:') && toolId === 'select') { openMapping(top.slice(5)); return; }
       tool.up?.(info);
@@ -204,6 +206,10 @@ export default function FloorplanEditor(props: EditorProps) {
     setHover(toolId === 'select' || toolId === 'match' || toolId === 'move' || toolId === 'copy' ? top : null);
     setSnap(s);
     bump();
+  };
+  const openLevel = (id: string) => {
+    if (props.openComponent) props.openComponent(id);
+    else if (typeof window !== 'undefined') window.location.hash = `#/w/${ws}/c/${id}`;   // URL scheme (ux.md §2.8)
   };
   const openMapping = (key: string) => {
     const m = mlines.find(x => x.key === key);
@@ -309,7 +315,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const showBox = !!box && fields.length > 0;
 
   return (
-    <div className={'fp-editor' + (phone ? ' is-phone' : '')} tabIndex={0} onKeyDown={onKey} onKeyUp={onKeyUp} aria-label={t('Edytor rzutu', 'Floor plan editor')}>
+    <div ref={root} className={'fp-editor' + (phone ? ' is-phone' : '')} tabIndex={0} onKeyDown={onKey} onKeyUp={onKeyUp} aria-label={t('Edytor rzutu', 'Floor plan editor')}>
       <div className="fp-ribbon" role="toolbar" aria-label={t('Narzędzia rzutu', 'Plan tools')}>
         <div className="grp" role="group" aria-label={t('Rysuj', 'Draw')}>
           {(['select', 'wall', 'opening', 'room'] as ToolId[]).map(id => (
@@ -341,7 +347,7 @@ export default function FloorplanEditor(props: EditorProps) {
           {toolId === 'room' && <label>{t('Nazwa', 'Name')}<input value={opts.roomName} placeholder={t('Pomieszczenie', 'Room')} onChange={e => setOpts(o => ({ ...o, roomName: e.target.value }))} /></label>}
         </div>
         <div className="grp view" role="group" aria-label={t('Widok', 'View')}>
-          {levels.length > 0 && <label>{t('Kondygnacja', 'Level')}<select value={compId} onChange={e => props.openComponent?.(e.target.value)} disabled={!props.openComponent && levels.length < 2}>
+          {levels.length > 0 && <label>{t('Kondygnacja', 'Level')}<select value={compId} onChange={e => openLevel(e.target.value)} disabled={levels.length < 2}>
             {levels.map(l => <option key={l.component} value={l.component}>{l.level} ({fmtNum(l.elevation / 1000, locale, 2)} m) · {l.name}</option>)}
           </select></label>}
           <label className="chk" title={withShortcut(t('Cień kondygnacji poniżej (15 %)', 'Ghost of the level below (15 %)'), 'view.ghost', scheme)}><input type="checkbox" checked={ghostOn} disabled={!below} onChange={e => { setGhostOn(e.target.checked); saveGhost(compId, e.target.checked); }} />{t('Poniżej', 'Below')}</label>
@@ -359,15 +365,15 @@ export default function FloorplanEditor(props: EditorProps) {
         <div className="fp-canvas">
           <CanvasView ref={api} list={list} overlay={overlay} initialBox={initialBox} label={t('Rzut kondygnacji', 'Floor plan')} background={PLAN_BG}
             cursor={toolId === 'select' ? (hover ? 'pointer' : 'default') : 'crosshair'} imageUrl={props.blobUrl}
-            panOnDrag={panOnDrag} onPointer={onPointer} onContext={p => { const hit = candidates(p.world)[0] ?? null; setMenu({ at: p.screen, hit }); }}
+            panOnDrag={panOnDrag} onPointer={onPointer} onContext={p => { const hit = candidates(p.world)[0] ?? null, r = root.current?.querySelector('.fp-canvas')?.getBoundingClientRect(); setMenu({ at: [p.screen[0] + (r?.left ?? 0), p.screen[1] + (r?.top ?? 0)], hit }); }}
             onView={v => { view.current = v; setViewTick(x => x + 1); }} />
           {!base.walls.length && !tool.busy() && toolId === 'select' && (
             <div className="fp-empty"><p>{t('Rzut jest pusty. Narysuj ściany narzędziem Ściana (W): kliknij początek, wpisz długość ⏎, Tab – kąt.', 'The plan is empty. Draw walls with the Wall tool (W): click the start, type the length ⏎, Tab – angle.')}</p>
               <button type="button" className="btn primary" onClick={() => activate('wall')}>{t('Rysuj ściany', 'Draw walls')}</button></div>)}
           {showBox && (
-            <FloatingValueBox fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} phone={phone} seed={box!.seed} resetKey={box!.key}
-              onSubmit={v => { const e = tool.submit?.(v, locale) ?? null; if (!e) { setBox(tool.fields().length && (tool.busy() || toolId !== 'select') ? { seed: '', key: Date.now() } : null); bump(); } return e; }}
-              onClose={() => { setBox(null); if (toolId === 'select' && selectTool.dim) { selectTool.cancel(); bump(); } }} />)}
+            <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} phone={phone} seed={box!.seed} resetKey={box!.key}
+              onSubmit={v => { const e = tool.submit?.(v, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
+              onClose={() => { setBox(null); if (toolId === 'select' && selectTool.dim) { selectTool.cancel(); bump(); } refocus(); }} />)}
           {dim && (
             <div className="fp-chips" role="group" aria-label={t('Która strona się przesuwa', 'Which end moves')}>
               <span>{dim.label}</span>
@@ -383,7 +389,7 @@ export default function FloorplanEditor(props: EditorProps) {
       </div>
 
       <div className="fp-status" role="status" aria-live="polite">
-        <span className="hint">{pending ? '' : tool.hint(locale)}</span>
+        <span className="hint">{pending ? '' : phone && toolId === 'select' && !tool.busy() ? t('Dotknij element · jeden palec przesuwa widok · dwa palce – powiększenie · przytrzymaj – menu', 'Tap an element · one finger pans · pinch zooms · long-press – menu') : tool.hint(locale)}</span>
         <span className="grow" />
         {snap && <span className="snap" style={{ color: snap.color }}>⌖ {snap.label[locale]}</span>}
         <button type="button" className={'mini' + (snapsOn ? ' on' : '')} aria-pressed={snapsOn} title={withShortcut(t('Przyciąganie', 'Snapping'), 'snap.toggle', scheme)} onClick={() => setSnapsOn(s => !s)}>{t('Przyciąganie', 'Snaps')}</button>

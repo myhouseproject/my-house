@@ -165,7 +165,7 @@ export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function Ca
 
   return (
     <div ref={wrap} className={'mh-canvas ' + (props.className ?? '')} role="application" aria-label={props.label} tabIndex={-1}
-      style={{ position: 'relative', touchAction: 'none', cursor: props.cursor ?? 'default', userSelect: 'none' }}
+      style={{ touchAction: 'none', cursor: props.cursor ?? 'default', userSelect: 'none' }}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
       onPointerLeave={e => { if (!gesture.current.kind) propsRef.current.onPointer?.('hover', { ...info(e), world: [NaN, NaN] }); }}
       onContextMenu={e => { e.preventDefault(); const r = wrap.current!.getBoundingClientRect(), s: Pt = [e.clientX - r.left, e.clientY - r.top]; propsRef.current.onContext?.({ world: toWorld(view.current, s), screen: s, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, button: 2, touch: false }); }}>

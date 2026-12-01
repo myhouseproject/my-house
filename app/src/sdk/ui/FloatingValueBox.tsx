@@ -22,13 +22,18 @@ export interface FloatingValueBoxProps {
 
 export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, onSubmit, onClose, bounds }: FloatingValueBoxProps) {
   const t = L(locale);
-  const [vals, setVals] = useState<Record<string, string>>({});
+  // seed is applied synchronously on mount (fast typing must not lose characters); the caller remounts per gesture
+  const [vals, setVals] = useState<Record<string, string>>(() => (seed && fields[0] ? { [fields[0].id]: seed } : {}));
   const [active, setActive] = useState(0);
   const [err, setErr] = useState('');
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const ids = fields.map(f => f.id).join('|');
-
-  useEffect(() => { setVals(seed && fields[0] ? { [fields[0].id]: seed } : {}); setActive(0); setErr(''); }, [resetKey, ids]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prev = useRef({ resetKey, ids });
+  useEffect(() => {
+    if (prev.current.resetKey === resetKey && prev.current.ids === ids) return;
+    prev.current = { resetKey, ids };
+    setVals({}); setActive(0); setErr('');
+  }, [resetKey, ids]);
   useLayoutEffect(() => {
     if (phone) return;
     const el = refs.current[active];

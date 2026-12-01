@@ -226,7 +226,7 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-sheet .close{width:44px;height:44px;border:0;background:none;font-size:18px}
 .mh-sheet .body{overflow:auto;padding:8px 14px 24px}
 .mh-ctx-backdrop{position:fixed;inset:0;z-index:30}
-.mh-ctx{position:absolute;z-index:31;list-style:none;margin:0;padding:4px;min-width:200px;background:var(--surface,#fff);border:1px solid var(--line,#E3E6EA);border-radius:8px;box-shadow:0 8px 24px rgba(17,24,39,.18)}
+.mh-ctx{position:fixed;z-index:31;white-space:nowrap;list-style:none;margin:0;padding:4px;min-width:200px;background:var(--surface,#fff);border:1px solid var(--line,#E3E6EA);border-radius:8px;box-shadow:0 8px 24px rgba(17,24,39,.18)}
 .mh-ctx button{width:100%;display:flex;justify-content:space-between;gap:12px;min-height:36px;padding:0 10px;border:0;background:none;border-radius:6px;text-align:left;font:inherit;font-size:13px}
 .mh-ctx button:hover:not(:disabled),.mh-ctx button:focus-visible{background:var(--accent-tint,#EEF3FA)}
 .mh-ctx button.danger{color:var(--err-fg,#8C2F0E)}
@@ -241,3 +241,8 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-modal dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:13px}
 .mh-modal dd{margin:0}
 @media (pointer:coarse){.mh-editor .chip{height:44px}.mh-ctx button{min-height:44px}.mh-editor .param-head{min-height:44px}}
+.mh-canvas{position:relative;width:100%;height:100%;min-height:200px}
+.mh-editor button.param-head{width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit;border-radius:8px}
+.mh-editor button.param-head:hover{background:var(--muted-bg)}
+.mh-editor .pglyph{font-size:15px}
+.mh-editor .pglyph,.mh-editor .plegend span,.mh-editor .badge span{font-family:"Segoe UI Symbol","Apple Symbols","Noto Sans Symbols 2","DejaVu Sans",system-ui,sans-serif}
