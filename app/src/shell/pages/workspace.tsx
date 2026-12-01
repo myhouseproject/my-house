@@ -12,6 +12,7 @@ import { InputDots, TypeIcon, WsChip, folderNameError, folderPath, useVerbs } fr
 import { fmtRelative } from '../format';
 import { R, type ListFilters, type Route, type WorkspaceTab } from '../router';
 import { downloadBundle } from '../overlays';
+import { statusReason } from '../statusReason';
 // the connections canvas loads on demand (shell bundle budget, E38-F02-S01)
 const ConnectionsCanvas = lazy(() => import('../canvas/Canvas').then(m => ({ default: m.ConnectionsCanvas })));
 import { FlowStrip } from './FlowStrip';
@@ -119,7 +120,17 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
         {filtering && r.lc.component.folder && <span className="ds-muted sh-small">{folderPath(ws.folders, r.lc.component.folder)}</span>}</span> },
     { key: 'type', header: t('c.type'), render: r => r.kind === 'comp' ? <span className="sh-dim">{typeName(r.lc.component.type.id)}</span> : null },
     { key: 'inputs', header: t('c.inputs'), render: r => r.kind === 'comp' ? <InputDots lc={r.lc} /> : null },
-    { key: 'status', header: t('c.status'), render: r => r.kind === 'comp' ? <StatusPill locale={locale} freshness={snap.statuses[r.lc.component.id]?.freshness} /> : null },
+    { key: 'status', header: t('c.status'), render: r => {
+      if (r.kind !== 'comp') return null;
+      const st = snap.statuses[r.lc.component.id], f = st?.freshness;
+      const why = f && f !== 'fresh' ? statusReason(r.lc.component.id, snap.problems, snap.current, st, locale) : undefined;
+      if (!why || !f) return <StatusPill locale={locale} freshness={f} />;
+      // the chip names the reason (tooltip + accessible name) and opens the problems of the component that has them
+      const label = `${FRESHNESS[f].label[locale]}: ${why.message}`;
+      return <button type="button" className="sh-statusbtn" title={label} aria-label={label} data-status-reason={why.component}
+        onClick={e => { e.stopPropagation(); if (overlays.openProblemsFor) overlays.openProblemsFor(why.component); else overlays.setProblems(true); }}>
+        <StatusPill locale={locale} freshness={f} /></button>;
+    } },
     { key: 'mod', header: t('c.modified'), render: r => r.kind === 'comp' ? <span className="ds-num sh-dim">{fmtRelative(r.lc.component.lifecycle.modified.at, locale)}</span> : null },
     { key: 'more', header: <span className="ds-sr">{t('c.more')}</span>, width: 48, render: r => r.kind === 'comp' ? <Menu size="sm" label={`${t('c.more')}: ${r.lc.component.name}`} items={[...verbs.items(r.lc), ...assignItems(r.lc.component.id)]} />
       : <Menu size="sm" label={`${t('c.more')}: ${r.folder.name}`} items={[{ id: 'del', label: t('wsp.deleteFolder'), icon: I.trash, danger: true, onSelect: () => {

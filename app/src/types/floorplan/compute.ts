@@ -3,7 +3,7 @@
 // parts object so outputs and checks share one solve.
 import { heightWhy } from './heights';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs, Status } from '../../sdk';
-import { urnOf, weakest } from '../../sdk';
+import { problemFix, urnOf, weakest } from '../../sdk';
 import type { PlanSolution } from '../../kernel';
 import { planParts, solveParts } from './plan-model';
 import { ANNOTATIONS, LEVELS, OPENINGS, ROOMS, WALLS, type GeometryLevel, type P2, type Rect, type RoomSet } from './model';
@@ -95,7 +95,11 @@ export function planProblems(ctx: Pick<ComputeContext, 'componentId' | 'workspac
   const pp = planParts(parts), out: Problem[] = [];
   s.problems.forEach((p, i) => {
     const res = p.residual_mm !== undefined ? ` [${p.params?.join(', ')}]` : '';
-    out.push({ id: `k-${p.code}-${p.elements.join('-') || i}`, severity: SEV[p.severity], component, ...(p.elements[0] ? { urn: urn(p.elements[0]) } : {}), message: p.message.pl + res });
+    // two rooms in one outline: quick fix = delete the higher-numbered room (floorplan.deleteElements, undoable)
+    const extra = p.code === 'room-two-seeds' && p.elements.length >= 2 && component
+      ? (() => { const drop = [...p.elements].sort((a, b) => a.localeCompare(b, 'pl', { numeric: true })).at(-1)!; return { fix: problemFix(`Usuń ${drop}`, ctx.workspace, component, 'floorplan.deleteElements', { ids: [drop] }) }; })()
+      : {};
+    out.push({ id: `k-${p.code}-${p.elements.join('-') || i}`, severity: SEV[p.severity], component, ...(p.elements[0] ? { urn: urn(p.elements[0]) } : {}), message: p.message.pl + res, ...extra });
   });
   for (const w of pp.walls.walls) for (const [name, p] of [['oś', w.line], ['grubość', w.layers?.core], ...Object.entries(w.layers ?? {}).filter(([k]) => k !== 'core').map(([k, v]) => [`warstwa ${k}`, v] as const)] as const) {
     if (!p) continue;

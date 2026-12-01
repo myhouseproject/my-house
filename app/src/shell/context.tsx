@@ -29,6 +29,8 @@ export interface ShellCtx {
   overlays: {
     palette: boolean; setPalette(v: boolean): void;
     problems: boolean; setProblems(v: boolean): void;
+    /** Component the problems panel is filtered to when opened from a status chip (null = all). */
+    problemsFor?: string | null; openProblemsFor?(component: string): void;
     newComponent: NewComponentPreset | null; openNew(p?: NewComponentPreset): void; closeNew(): void;
     save: boolean; setSave(v: boolean): void;
     newWorkspace: boolean; setNewWorkspace(v: boolean): void;
@@ -88,7 +90,9 @@ export function ShellProvider({ runtime, registry, children, isPhone, prefs: pre
   }, [snap.workspaces.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [palette, setPalette] = useState(false);
-  const [problems, setProblems] = useState(false);
+  const [problems, setProblemsState] = useState(false);
+  const [problemsFor, setProblemsFor] = useState<string | null>(null);
+  const setProblems = (v: boolean) => { setProblemsState(v); if (!v) setProblemsFor(null); };
   const [newComponent, setNewComponent] = useState<NewComponentPreset | null>(null);
   const [save, setSave] = useState(false);
   const [newWorkspace, setNewWorkspace] = useState(false);
@@ -98,7 +102,7 @@ export function ShellProvider({ runtime, registry, children, isPhone, prefs: pre
     runtime, registry, snap, locale, t, L, prefs, prefsState, route, navigate, manifest, typeName, isPhone, activeWs,
     liveComponents: () => Object.values(snap.current?.components ?? {}).filter(c => !c.component.lifecycle.deleted),
     overlays: {
-      palette, setPalette, problems, setProblems, save, setSave, newWorkspace, setNewWorkspace,
+      palette, setPalette, problems, setProblems, problemsFor, openProblemsFor: (c: string) => { setProblemsFor(c); setProblemsState(true); }, save, setSave, newWorkspace, setNewWorkspace,
       newComponent, openNew: p => setNewComponent({ ...p }), closeNew: () => setNewComponent(null),
     },
   };
