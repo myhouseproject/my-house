@@ -25,11 +25,11 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
   const snap = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot, runtime.getSnapshot);
   const store = useMemo(() => storage ?? defaultStore(), [storage]);
   const ws = snap.current?.workspace.id;
-  const [step, setStep] = useState<Step>(initial?.survey ? 'room' : initial?.ws ? 'survey' : 'ws');
+  const [step, setStep] = useState<Step>(initial?.survey ? (initial.room ? 'measure' : 'room') : initial?.ws ? 'survey' : 'ws');
   const [survey, setSurvey] = useState<ComponentId | undefined>(initial?.survey);
   const [roomId, setRoomId] = useState<string | undefined>(initial?.room);
   const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine !== false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [committed, setCommitted] = useState(false);
 

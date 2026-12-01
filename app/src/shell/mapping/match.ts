@@ -192,7 +192,7 @@ export function mappingOf(rows: MappingRow[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const r of rows) {
     if (r.ignored) out[r.key] = '-';
-    else if (r.targets.length && (r.confidence === 'manual' || r.apply)) out[r.key] = r.targets.map(t => t.spec).join(',');
+    else if (r.targets.length && (r.confidence === 'manual' || r.confidence === 'high' || r.apply)) out[r.key] = r.targets.map(t => t.spec).join(',');
   }
   return out;
 }
