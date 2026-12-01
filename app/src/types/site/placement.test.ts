@@ -1,4 +1,4 @@
-// Placement helpers: rotation about the footprint centre, centred placement, default bearing, WT § 12 check.
+// Placement helpers: rotation about the footprint centre, centred placement, default bearing, WT 2026 § 11 check.
 // Synthetic parcels and footprints only.
 import { describe, expect, it } from 'vitest';
 import { projectToGrid, type XY } from '../../contracts/geo';
@@ -58,7 +58,7 @@ describe('default bearing follows the parcel', () => {
   });
 });
 
-describe('placement check (WT § 12 + setbacks)', () => {
+describe('placement check (WT 2026 § 11 + setbacks)', () => {
   const site = (geo: SitePart['geo'], setbacks: SitePart['setbacks'] = []): SitePart => SitePartSchema.parse({ ...SAMPLE, geo, setbacks });
   it('fixture house: inside, ≥ 5 m from every edge, no warnings', () => {
     const r = placementCheck(site(SAMPLE.geo), HOUSE);

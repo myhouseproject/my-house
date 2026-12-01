@@ -3,7 +3,7 @@
 //   rotateKeepingCentre / withRotation   change the x-axis bearing so the footprint centre stays put on the map
 //   placeCentred       placement whose footprint centre lands on a clicked grid point
 //   defaultRotation    bearing that lays the building's long axis along the own parcel's long axis
-//   placementCheck     outside-the-parcel test + distances to each boundary vs WT § 12 (4 m / 3 m) and setbacks
+//   placementCheck     outside-the-parcel test + distances to each boundary vs WT 2026 § 11 (4 m / 3 m) and setbacks
 // Plan axes: x has grid bearing `rotationDeg` (clockwise from grid north), y has bearing `rotationDeg + 90`.
 import { distToSegment, pointInPolygon, polygonArea, projectToGrid, type GridCrs, type XY } from '../../contracts/geo';
 import { frameOf, toPcs } from './compute';
@@ -82,7 +82,8 @@ export function defaultRotation(parcelGrid: XY[] | null | undefined, footprintPc
   return r3(((((beta - phi) % 180) + 180) % 180));
 }
 
-// ---------- WT § 12 distances ----------
+// ---------- boundary distances: WT 2026 § 11 ust. 1 (3 m, wall) and ust. 2 pkt 1 (4 m, windows/doors facing the boundary);
+// formerly WT 2002 § 12 ust. 1 pkt 1–2 – verified 2026-12-01 (kernel/rules/pack.ts lists the sources) ----------
 export const WT_WITH_OPENINGS_MM = 4000;
 export const WT_BLANK_WALL_MM = 3000;
 
@@ -113,7 +114,7 @@ function facingOpenings(openings: OpeningLite[], a: XY, b: XY, dist_mm: number):
 }
 
 /**
- * Footprint (PCS mm) against the own parcel(s): outside test and per-edge distances with the WT § 12 minimum
+ * Footprint (PCS mm) against the own parcel(s): outside test and per-edge distances with the WT 2026 § 11 minimum
  * (4 m for a wall with windows/doors facing the boundary, 3 m for a blank wall; 4 m when openings are unknown)
  * and any setback lines of the parcel.
  */
@@ -137,7 +138,7 @@ export function placementCheck(p: SitePart, footprintPcs: XY[] | null | undefine
     return { parcel: host.x.id, edge: i, distance_mm: d, required_mm: required, openings: op, setback_mm: sb, warn: outside || d < required - 0.5 };
   });
   for (const e of edges) if (!outside && e.warn) {
-    const why = e.setback_mm >= e.required_mm && e.setback_mm > 0 ? 'linia odsunięcia' : e.openings === false ? 'WT § 12: ściana bez otworów' : e.openings ? 'WT § 12: ściana z oknami/drzwiami' : 'WT § 12: przyjęto ścianę z oknami/drzwiami';
+    const why = e.setback_mm >= e.required_mm && e.setback_mm > 0 ? 'linia odsunięcia' : e.openings === false ? 'WT 2026 § 11 ust. 1: ściana bez otworów' : e.openings ? 'WT 2026 § 11 ust. 2: ściana z oknami/drzwiami' : 'WT 2026 § 11 ust. 2: przyjęto ścianę z oknami/drzwiami';
     warnings.push(`Bok ${e.edge + 1}: ${fmtM(e.distance_mm)} m od granicy – wymagane ${fmtM(e.required_mm)} m (${why}).`);
   }
   return { outside, parcel: host.x.id, edges, warnings };

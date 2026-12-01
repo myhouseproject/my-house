@@ -17,7 +17,7 @@ import { productsOf } from '../../contracts/r2b';
 import { xlsx } from './xlsx';
 import { classifyRoom, daylightOkPct, needsDaylight } from '../../kernel/rules';
 
-/** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2002 §57 ust. 1, to verify in WT 2026) on the row's own "Okna / podłoga [%]"
+/** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2026 §53 ust. 2, formerly WT 2002 §57 ust. 2) on the row's own "Okna / podłoga [%]"
  *  value: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
 export function daylightCell(room: Record<string, unknown>, windowFloor_pct: unknown): string {
   if (!needsDaylight(classifyRoom(String(room.name ?? '')).uses)) return '–';

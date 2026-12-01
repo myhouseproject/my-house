@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
-import { checkBuilding, classifyRoom, daylight, factsFromLevel, RULES, ROOM_USE_SYSTEM, type LevelLike } from '../kernel/rules';
+import { checkBuilding, citation, classifyRoom, daylight, factsFromLevel, needsVerify, RULES, ROOM_USE_SYSTEM, type LevelLike } from '../kernel/rules';
+import { DEFAULT_OPENING_TYPES } from '../kernel';
 
 type Room = LevelLike['rooms'][number]; type Op = LevelLike['openings'][number];
 const room = (n: number, name: string, area_m2: number, extra: Partial<Room> = {}): Room => ({ urn: `ws/plan#R${n}`, id: `R${n}`, number: n, name, area_m2, clearHeight_mm: 2700, ...extra });
@@ -48,8 +49,9 @@ describe('building checks (WT 2026)', () => {
     expect(f.severity).toBe('error');
     expect(f.message.pl).toContain('0,70');
     expect(f.message.pl).toContain('0,80');
-    expect(f.source.pl).toBe('WT 2002 §79 ust. 1–2 (WT 2026 §74 ust. 1–2) – do weryfikacji w WT 2026 · wt26.openings.door-sanitary');
-    expect(f.source.verify).toBe(true);
+    expect(f.source.pl).toBe('WT 2026 §74 ust. 1–2 (dawniej WT 2002 §79 ust. 1–2) · wt26.openings.door-sanitary');
+    expect(f.source.en).toBe('WT 2026 §74 ust. 1–2 (formerly WT 2002 §79 ust. 1–2) · wt26.openings.door-sanitary');
+    expect(f.source.verify).toBe(false);
     expect(f.fix?.intent).toEqual({ kind: 'opening-width', opening: 'D4', value_mm: 900 });
     expect(f.elementUrn).toBe('ws/plan#D4');
   });
@@ -61,14 +63,32 @@ describe('building checks (WT 2026)', () => {
     expect(run(low).find(f => f.key === 'wt26.openings.door-habitable:D2')!.fix).toBeUndefined();   // too low, not too narrow
   });
 
-  it('garage without a gate → error; a narrow gate → warning marked verify; a door straight into a bedroom → warning', () => {
+  it('garage gate (WT 2026 §100 pkt 2, ≥ 2,60 × 2,00 m): none → error; a narrow gate → error with a widen fix; the library presets pass', () => {
     const noGate = house(); noGate.openings = noGate.openings.filter(o => o.id !== 'D7');
     const f = run(noGate).find(x => x.key === 'wt26.openings.garage-door:R7:no-gate')!;
     expect(f.severity).toBe('error');
     expect(f.message.pl).toContain('brak bramy');
+    expect(f.message.pl).toContain('2,60 × 2,00 m');
+    expect(f.message.pl).not.toContain('2,30');
+    expect(f.hint.pl).toContain('Brama garażowa 260 × 212');
+    expect(f.source.pl).toBe('WT 2026 §100 pkt 2 (dawniej WT 2002 §102 pkt 2) · wt26.openings.garage-door');
+    expect(f.source.verify).toBe(false);
     const narrow = house(); narrow.openings.find(o => o.id === 'D7')!.width_mm = 2400;
     const n = run(narrow).find(x => x.key === 'wt26.openings.garage-door:D7')!;
-    expect(n.severity).toBe('warning'); expect(n.source.verify).toBe(true); expect(n.source.pl).toContain('WT 2002 §102');
+    expect(n.severity).toBe('error'); expect(n.message.pl).toContain('2,40 × 2,10 m');
+    expect(n.fix?.intent).toEqual({ kind: 'opening-width', opening: 'D7', value_mm: 2600 });
+    const low = house(); low.openings.find(o => o.id === 'D7')!.head_mm = 1950;
+    expect(run(low).find(x => x.key === 'wt26.openings.garage-door:D7')!.fix).toBeUndefined();
+    // every garage-door preset of the opening library is a compliant gate
+    const gates = DEFAULT_OPENING_TYPES.filter(o => /^BRAMA-/.test(o.id));
+    expect(gates.map(o => o.name)).toEqual(['Brama garażowa 260 × 212', 'Brama garażowa 300 × 212']);
+    for (const o of gates) {
+      const g = house(); Object.assign(g.openings.find(x => x.id === 'D7')!, { width_mm: o.structural.width_mm, head_mm: o.structural.height_mm });
+      expect(rules(g), o.name).toEqual([]);
+    }
+    // a labelled gate narrower than the vehicle-door threshold is still the gate (and too narrow)
+    const lab = house(); Object.assign(lab.openings.find(x => x.id === 'D7')!, { width_mm: 2000, label: 'Brama' });
+    expect(rules(lab)).toEqual(['wt26.openings.garage-door:D7']);
     const toBed = house(); toBed.openings.push(door('D9', [7, 3], 900));
     expect(rules(toBed)).toEqual(['wt26.fire.fire-garage-separation:D9:to-habitable']);
     expect(run(toBed).map(x => x.key)).toContain('prac.fire.garage-door-ei30:D9');
@@ -78,7 +98,7 @@ describe('building checks (WT 2026)', () => {
   it('sanitary rooms and kitchens without window or ventilation marker → "brak wentylacji" warning with a hint', () => {
     const g = house(); g.openings = g.openings.filter(o => !['O4', 'O5'].includes(o.id));
     const keys = rules(g);
-    expect(keys).toEqual(['wt26.ventilation.vent-flow-direction:R4', 'wt26.ventilation.vent-flow-direction:R5']);
+    expect(keys).toEqual(['wt26.ventilation.vent-wet-rooms:R4', 'wt26.ventilation.vent-wet-rooms:R5']);
     const f = run(g).find(x => x.element === 'R4')!;
     expect(f.severity).toBe('warning'); expect(f.message.pl).toContain('brak wentylacji'); expect(f.hint.pl).toContain('wentylacja');
     // markers: room name, opening label, authored use code, whole-house mechanical ventilation
@@ -99,7 +119,7 @@ describe('building checks (WT 2026)', () => {
     const small = house(); small.openings.find(o => o.id === 'O6')!.width_mm = 300;
     expect(rules(small)).toEqual([]);
     const kNo = house(); kNo.openings = kNo.openings.filter(o => o.id !== 'O6');
-    expect(rules(kNo)).toEqual(['wt26.spaces.daylight-direct:R6', 'wt26.ventilation.vent-flow-direction:R6']);
+    expect(rules(kNo)).toEqual(['wt26.spaces.daylight-direct:R6', 'wt26.ventilation.vent-wet-rooms:R6']);
     expect(daylight(3.75, 30).ok).toBe(true);
     expect(daylight(3.74, 30).ok).toBe(false);
   });
@@ -117,18 +137,30 @@ describe('building checks (WT 2026)', () => {
   });
 });
 
+describe('citations', () => {
+  it('verified law rules cite WT 2026 first; unverified ones keep the verify label; practice rules never carry it', () => {
+    expect(citation(RULES.hHabitable)).toBe('WT 2026 §67 ust. 1 (dawniej WT 2002 §72 ust. 1) · wt26.spaces.h-habitable');
+    expect(citation(RULES.garageSeparation)).toBe('WT 2026 §287 ust. 5 · wt26.fire.fire-garage-separation');
+    const draft = { ...RULES.doorHabitable, verified: false };
+    expect(citation(draft)).toBe('WT 2002 §75 ust. 1 (WT 2026 §70 ust. 1) – do weryfikacji w WT 2026 · wt26.openings.door-habitable');
+    expect(needsVerify(draft)).toBe(true);
+    expect(Object.values(RULES).filter(needsVerify)).toEqual([]);
+    expect(needsVerify(RULES.garageDoorPractice)).toBe(false);
+  });
+});
+
 describe('rule table follows the rule packs', () => {
   const load = (pack: string) => (yaml.load(readFileSync(new URL(`../../../docs/design/standards/rules/${pack}.yaml`, import.meta.url), 'utf8')) as { rules: Record<string, unknown>[] }).rules;
   const packs: Record<string, Record<string, unknown>[]> = {};
   it.each(Object.values(RULES).map(r => [r.id, r] as const))('%s', (_id, r) => {
     const rows = (packs[r.pack] ??= load(r.pack));
-    const y = rows.find(x => x.id === r.id) as { kind: string; severity: string; confidence: string; params: Record<string, number>; legal_basis: { ref: string }; equivalent?: string } | undefined;
+    const y = rows.find(x => x.id === r.id) as { kind: string; severity: string; confidence: string; params: Record<string, number>; legal_basis: { ref: string }; equivalent?: string; verified?: string } | undefined;
     expect(y, `${r.id} in ${r.pack}.yaml`).toBeDefined();
     if (r.ref02 || y!.equivalent) {
       const w02 = (packs['pl-wt2002t'] ??= load('pl-wt2002t')).find(x => x.id === y!.equivalent) as { legal_basis: { ref: string } } | undefined;
       expect(r.ref02, `${r.id}: WT 2002 paragraph of ${y!.equivalent}`).toBe(w02?.legal_basis.ref);
     }
-    expect({ kind: r.kind, severity: r.severity, confidence: r.confidence, ref: r.ref, params: r.params }).toEqual({ kind: y!.kind, severity: y!.severity, confidence: y!.confidence, ref: y!.legal_basis.ref, params: y!.params ?? {} });
+    expect({ kind: r.kind, severity: r.severity, confidence: r.confidence, ref: r.ref, params: r.params, verified: !!r.verified }).toEqual({ kind: y!.kind, severity: y!.severity, confidence: y!.confidence, ref: y!.legal_basis.ref, params: y!.params ?? {}, verified: !!y!.verified });
   });
 });
 
@@ -147,7 +179,7 @@ describe('engine: rules run on every published Geometry.Level (the real floor pl
     const rule = res.problems.filter(p => p.source);
     expect(rule.map(p => p.source!.rule).sort()).toEqual(['wt26.openings.door-habitable', 'wt26.spaces.daylight-ratio', 'wt26.spaces.daylight-ratio']);
     const d = rule.find(p => p.source!.rule === 'wt26.openings.door-habitable')!;
-    expect(d).toMatchObject({ severity: 'error', component: 'plan-l0', urn: expect.stringContaining('#D1'), source: { label: 'WT 2002 §75 ust. 1 (WT 2026 §70 ust. 1) – do weryfikacji w WT 2026 · wt26.openings.door-habitable', verify: true } });
+    expect(d).toMatchObject({ severity: 'error', component: 'plan-l0', urn: expect.stringContaining('#D1'), source: { label: 'WT 2026 §70 ust. 1 (dawniej WT 2002 §75 ust. 1) · wt26.openings.door-habitable', verify: false } });
     expect(d.hint).toContain('80');
     expect(d.fix!.command).toMatchObject({ type: 'floorplan.setOpeningParam', payload: { opening: 'D1', param: 'width', value: 900 } });
     const fixed = { ...c, parts: applyCommand(fp, c, d.fix!.command.type, d.fix!.command.payload) };
