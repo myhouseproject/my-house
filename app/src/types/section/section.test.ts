@@ -40,3 +40,12 @@ describe('section (E17-F01-S01)', () => {
     expect(permit.scale).toBe(100);
   });
 });
+
+describe('section SVG snapshot', () => {
+  it('is stable', async () => {
+    const { drawingPage, pageToSvg } = await import('../../sdk/drawing');
+    const [c] = (await section.fixtures!()).cases;
+    const d = computeOutput(section, c.component, 'view', c.inputs) as Drawing;
+    expect(pageToSvg(drawingPage(d, 50))).toMatchSnapshot();
+  });
+});

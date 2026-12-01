@@ -564,7 +564,9 @@ model groups appear under Wstaw / Widok / Analiza with no editor change.
 ## R2-C1 (F) – `sdk/catalog.test.ts`: `section` and `sheet` are no longer placeholders
 `myhouse.section` and `myhouse.sheet` are real (maturity `basic`). Please remove `'section'` and `'sheet'` from the
 `PLANNED` list in `app/src/sdk/catalog.test.ts` (and add them to `READY` if you keep that list). This is the only red
-test on `r2/drawings` (owned by F, not edited).
+test on `r2/drawings` together with the next one (owned by F, not edited).
+Also `app/src/migrate/integration.test.ts:35` expects the room sheet's outputs to be `['room']`; the room sheet now
+publishes `['room', 'view', 'unfolding']` (E18-F01-S03/S04) – please update the expectation.
 
 ## R2-C2 (B, contracts) – `Drawing2D@1.1` (additive presentation keys)
 Room sheets, sections, elevations and sheets need paper-space annotation. Today the keys travel as unknown keys

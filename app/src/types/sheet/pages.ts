@@ -47,7 +47,7 @@ export function tilerOption(part: SheetSetPart, s: Sources): string {
 
 // ---------- planning ----------
 export type PlannedKind = 'views' | 'tiler-overview' | 'tiler-surface' | 'tiler-quantities';
-export interface PlannedSheet { id: string; title: string; kind: PlannedKind; size: 'A4' | 'A3' | 'A2'; orientation: 'landscape' | 'portrait'; room?: string; surface?: string; cutPage?: number; cutPages?: number; sheet?: SheetPart }
+export interface PlannedSheet { tableCont?: { table: string; from: number; to: number }; id: string; title: string; kind: PlannedKind; size: 'A4' | 'A3' | 'A2'; orientation: 'landscape' | 'portrait'; room?: string; surface?: string; cutPage?: number; cutPages?: number; sheet?: SheetPart }
 
 const SURF_ORDER = (label: string) => { const m = label.match(/^S(\d+)/); if (m) return Number(m[1]); if (label === 'F') return 1000; if (label === 'C') return 1001; return 2000; };
 const roomFinishes = (s: Sources, option: string) => {
@@ -61,12 +61,30 @@ const roomFinishes = (s: Sources, option: string) => {
   return [...byRoom.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 };
 
+const tableCapacity = (h: number) => Math.max(1, Math.floor((h - 7 - 6 - 4) / 5));
 // surface page layout constants (A3 landscape)
 const PANEL_W = TITLE_W, CUT_ROW = 4.2;
 function cutCapacity(h: number, first: boolean): number { return Math.max(4, Math.floor((h - 10 - TITLE_H - (first ? 70 : 20) - 13) / CUT_ROW)); }
 
 export function planSheets(part: SheetSetPart, s: Sources, l: Locale = 'pl'): PlannedSheet[] {
-  const out: PlannedSheet[] = part.sheets.map(sh => ({ id: sh.id, title: sh.title, kind: 'views', size: sh.size ?? part.size, orientation: sh.orientation ?? part.orientation, sheet: sh }));
+  const out: PlannedSheet[] = [];
+  for (const sh of part.sheets) {
+    const size = sh.size ?? part.size, orientation = sh.orientation ?? part.orientation;
+    out.push({ id: sh.id, title: sh.title, kind: 'views', size, orientation, sheet: sh });
+    // tables longer than the space below their placement continue on extra sheets (E28-F01-S02)
+    const fr = frameOf(...paperSize(size, orientation));
+    for (const tp of sh.tables) {
+      const t = s.tables.get(tp.connector);
+      if (!t) continue;
+      const rows = t.rows.length + (t.totals ? 1 : 0);
+      const first = tableCapacity(fr.titleTop - tp.y), next = tableCapacity(fr.titleTop - fr.inner[1] - 8);
+      let from = first, k = 2;
+      while (from < rows) {
+        out.push({ id: `${sh.id}-${tp.id}-${k}`, title: `${sh.title} – ${T(l, 'tabela (cd.)', 'table (cont.)')}`, kind: 'views', size, orientation, sheet: sh, tableCont: { table: tp.id, from, to: Math.min(rows, from + next) } });
+        from += next; k++;
+      }
+    }
+  }
   if (!part.tiler.enabled) return out;
   const option = tilerOption(part, s);
   for (const [room, list] of roomFinishes(s, option)) {
@@ -150,6 +168,12 @@ export function renderAll(part: SheetSetPart, s: Sources, ctx: RenderCtx): Page[
 // ----- manual view sheets -----
 function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
   const sh = p.sheet!;
+  if (p.tableCont) {
+    const F = furniture(p, part, ctx, index, total, '—');
+    const tp = sh.tables.find(x => x.id === p.tableCont!.table)!, t = s.tables.get(tp.connector)!;
+    const { cols, rows, title } = tableFromContract(t, tp.w, ctx.locale);
+    return { id: p.id, w: F.w, h: F.h, title: p.title, prims: [...F.prims, ...tablePrims(F.f.inner[0] + 5, F.f.inner[1] + 6, cols, rows.slice(p.tableCont.from, p.tableCont.to), `${title ?? ''} (${T(ctx.locale, 'cd.', 'cont.')})`).prims] };
+  }
   const tpl = templateOf(part.template);
   const scales = [...new Set(sh.viewports.map(v => v.scale))];
   const F = furniture(p, part, ctx, index, total, scales.length === 1 ? `1:${scales[0]}` : scales.length ? T(ctx.locale, 'jak pokazano', 'as shown') : '—');
@@ -169,7 +193,7 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
     const t = s.tables.get(tp.connector);
     if (!t) continue;
     const { cols, rows, title } = tableFromContract(t, tp.w, ctx.locale);
-    prims.push(...tablePrims(tp.x, tp.y, cols, rows.slice(0, Math.max(1, Math.floor((F.f.titleTop - tp.y - 15) / 5))), title).prims);
+    prims.push(...tablePrims(tp.x, tp.y, cols, rows.slice(0, tableCapacity(F.f.titleTop - tp.y)), title).prims);
   }
   return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
 }
