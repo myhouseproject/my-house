@@ -556,3 +556,69 @@ model groups appear under Wstaw / Widok / Analiza with no editor change.
 - Shell (F): on a phone in landscape (844×390) the shell chrome (header, tabs, ribbon, status) leaves ~150 px for the
   canvas and the page scrolls; the editor fits the plan into the visible part only. Suggest the phone layout (or a
   compact ribbon) whenever height < 520 px.
+
+## R2 – D interiors
+
+Types furnishing, lighting, plumbing, kitchen, bathroom are now real (`maturity: 'basic'`). They share an
+"interiors kit" (`kit.ts`, `kitview.tsx`, `fixture-house.ts`) copied verbatim into each folder (types never import
+each other; `furnishing/kit.test.ts` fails when a copy drifts). Producers emit the additive fields below today as
+extra keys (valid under the registered 1.x schemas); please declare them so consumers can rely on them.
+
+### D-R2-01 (B) ProductRef 1.1 – optional furniture fields
+`product.category` ('sanitary'|'kitchen'|'storage'|'bed'|'seating'|'table'|'appliance'|'decor'|'other'), `supplier`,
+`dims_mm {w,d,h}`, `mount 'floor'|'wall'`, `mountHeight_mm`, `clearance_mm {front, side?}`, `services [{kind, h, dx?}]`
+(kind as ServicePointSet), `watts` (lighting load). Read by `furnishing/model.ts catalogFromProduct` (falls back to
+`actual_mm`/name heuristics) – catalogue filters category / supplier / price / dimensions use them.
+
+### D-R2-02 (B) PlacementSet 1.1 – optional fields
+`id`, `label`, `category`, `mount`, `size_mm {w,d,h}`, `footprint Pt2[]` (plan polygon, mm), `host {surface, u_mm,
+from: 'start'|'end', gap_mm}` (offset stored in the surface frame – E20-F01-S02), `services string[]`.
+Producers: furnishing.placements, kitchen.placements. Consumers: lighting, plumbing, bathroom, model (E), costs.
+
+### D-R2-03 (B) ServicePointSet 1.1 – optional fields
+`id`, `subtype` (light|wall_light|socket|switch|data|tv / cold|hot|drain|wc|shower|riser), `label`, `u_mm` + `corner`
+(offset along `surface` from the named corner – what unfoldings and tile cut analysis need), `count`, `dn`,
+`controls Urn[]` (switch → lights), and for service requests: `request: true`, `for` (placement URN),
+`resolves` (on the real point: URN of the request it fulfils). Requests: furnishing.requests / kitchen.requests
+(status `to_verify`); lighting/plumbing `points` carry `resolves`.
+
+### D-R2-04 (B, E) Scene3D 1.3 – node `product?: Urn`
+Furniture nodes (furnishing.scene, kitchen.scene: layer `furniture`, extrusion of the footprint, `pick` = placement URN,
+`owner`, `level`) carry `product` so the model viewer can swap in the product GLB (E: "furniture GLB in the model").
+
+### D-R2-05 (F) Templates contributed by types + `transact` for editors
+`types/bathroom/index.ts` exports `templates = [{ id: 'bathroom-fit-out', title, lead, plan(state, opts, registry) }]`
+and sets it on the plugin object (`plugin.templates`). `plan` = `planBathroomFitOut` (template.ts): Room sheet (reused
+when one already covers the room – element filter or room.yaml), Cladding, Furniture, Plumbing, Lighting and the
+Bathroom façade, created by type id and wired, returned as commands for `runtime.transact` (one undo step), with
+`focus` = the façade. opts: `{ room, roomUrn?, rooms: {component, port}, level?, surfaces?, surfaceUrns?, products? }`.
+Please list type templates in "Start from" / Create → Templates (pick the room from the selection) and open
+`focus`. Also expose `transact(label, cmds)` to editors (EditorHostExtras) – the façade offers "Utwórz zestaw" when
+members are missing and uses it when present (degrades to a hint otherwise).
+
+### D-R2-06 (A) cladding command names used by the bathroom façade
+The façade (E21-F01-S02) dispatchTo()s the cladding component with `cladding.assignProduct { surface, product }`
+(surface = 'R07.S2' / 'R07.F', product = Library URN) and reserves `cladding.setOrigin { surface, x, y }`. Names live
+in `types/bathroom/model.ts CMD.cladding` – please confirm or send yours and the tech lead (or I) will align.
+
+### D-R2-07 (F) `sdk/catalog.test.ts` – five types left 'planned'
+Move furnishing, kitchen, bathroom, lighting, plumbing from PLANNED to READY (they are `basic`). This is the only
+failing test on this branch.
+
+### D-R2-08 (C) Drawing2D outputs for sheets + conventions
+Outputs: `furnishing.view` (furniture plan, clearance zones hatched when violated), `lighting.plan` (electrical plan,
+PN-EN 60617-style symbols, dashed switching, hollow "?" requests, generated legend on layer `legend`),
+`plumbing.sheet` (plumber's sheet: plan + one elevation per wall, dimensions from the named corner on the finished
+face and heights from the finished floor), `kitchen.elevation` (front elevation, ceiling line, red units),
+`bathroom.view`. Conventions: circle = [centre, point on circle], arc = [centre, start, end], dimension = [from, to]
++ text, text = [anchor]. Please render these in the sheet type and draw ServicePointSet points (surface + u_mm +
+height_mm) on wall unfoldings.
+
+### D-R2-09 (F) sdk/ui Viewport: clicks on child elements
+`Viewport` captures the pointer on the svg, so `onClick` of child elements never fires (the click retargets to the
+svg). The interiors editors work around it with `document.elementFromPoint` on pointer-up (`[data-req]`). Suggest
+the Viewport forward a click on a `[data-id]`/`[data-click]` element (or call `onSelect` for any data attribute).
+
+### D-R2-10 (tech lead) `app/scripts/import-legacy-furnishing.ts`
+New script (E20-F01-S06, assigned in the task although scripts/ is not in D's folders). Reads the private legacy tree
+given as argument, writes `{ "furnishing.yaml": FurnishingPart, report }` OUTSIDE the repo (refuses paths inside).
