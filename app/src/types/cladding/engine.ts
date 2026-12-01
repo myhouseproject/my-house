@@ -199,7 +199,8 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
       if (!bd.product || bd.kind === 'none') return;
       const pid = findProduct(c.products, bd.product)?.id ?? bd.product;
       const e = by.get(pid) ?? { pieces: [], area: 0, joint: 0, waste: 0, coats: 0, scope: new Set<string>(), status: [] };
-      e.pieces.push(...bl.pieces); e.area += bl.area_mm2; e.joint = Math.max(e.joint, bd.joint.width_mm);
+      // cell ids repeat on every surface: key the pieces by surface for the option-wide count
+      e.pieces.push(...bl.pieces.map(pc => ({ ...pc, band: `${s.rec.urn}|${pc.band}` }))); e.area += bl.area_mm2; e.joint = Math.max(e.joint, bd.joint.width_mm);
       e.waste = Math.max(e.waste, wasteOf(bd, c)); e.coats = Math.max(e.coats, bd.coats ?? 2); e.scope.add(s.rec.urn); e.status.push(s.rec.status);
       by.set(pid, e);
     });

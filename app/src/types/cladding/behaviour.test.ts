@@ -172,3 +172,17 @@ describe('integration: library catalogue, bathroom façade commands, service poi
     expect(list.layers.find(l => l.id === 'points')!.items.some(i => i.k === 'glyph')).toBe(true);
   });
 });
+
+describe('regression: option totals over several surfaces', () => {
+  it('option quantities count the cells of every surface (cell ids repeat per surface)', () => {
+    const c = bathroomCase(cladding);
+    const out = computeAll(cladding, c.component, c.inputs);
+    const f = out.layout as FinishLayout;
+    const tile = 'lib-demo#tile-60x120';
+    const perSurface = f.finishes.filter(x => x.option === 'A').flatMap(x => x.quantities).filter(q => q.product === tile);
+    const v = (out.options as VariantSet).options.find(o => o.id === 'A')!;
+    expect(v.measures['tiles.cuts']).toBe(perSurface.reduce((a, q) => a + q.cutPieces, 0));
+    expect(v.measures['tiles.pieces']).toBeLessThanOrEqual(perSurface.reduce((a, q) => a + q.fullPieces + q.cutPieces, 0));
+    expect(v.measures['tiles.pieces']).toBeGreaterThan(perSurface.reduce((a, q) => a + q.fullPieces, 0));
+  });
+});
