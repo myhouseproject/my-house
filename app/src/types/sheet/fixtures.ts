@@ -38,23 +38,25 @@ const comp = (plugin: ComponentTypePlugin, part: SheetSetPart): LoadedComponent 
       { id: 'c-products', target: { port: 'products' }, source: { component: 'tile-6030', port: 'product' }, policy: 'review' },
       { id: 'c-surfaces', target: { port: 'surfaces' }, source: { component: 'model', port: 'surfaces' }, policy: 'review' },
       { id: 'c-view', target: { port: 'view' }, source: { component: 'room-r03', port: 'view' }, policy: 'review' },
+      { id: 'c-table', target: { port: 'table' }, source: { component: 'schedule-r03', port: 'table' }, policy: 'review' },
     ],
     lifecycle: { created: { at: '2026-01-12T09:00:00Z', by: 'owner' }, modified: { at: '2026-01-12T09:00:00Z', by: 'owner' } },
   },
   parts: { 'sheets.yaml': part as unknown as Json },
 });
 
+const roomTable = { title: { pl: 'Powierzchnie R03', en: 'R03 surfaces' }, columns: [{ id: 's', label: { pl: 'Powierzchnia', en: 'Surface' }, type: 'string' }, { id: 'a', label: 'm²', type: 'number', digits: 2 }], rows: [{ id: 'S1', cells: { s: 'S1', a: 5.12 } }, { id: 'S4', cells: { s: 'S4', a: 6.12 }, status: 'assumed' }], totals: { s: 'Razem', a: 11.24 }, status: 'project' };
 export const fixtureInputs = (W = 2650): ResolvedInputs => ({
   finishes: [{ connectorId: 'c-finishes', payload: bathLayout(W) }],
   products: [{ connectorId: 'c-products', payload: bathProduct }],
   surfaces: [{ connectorId: 'c-surfaces', payload: bathSurfaceSet(W) }],
   view: [{ connectorId: 'c-view', payload: planView() }],
-  table: [], image: [],
+  table: [{ connectorId: 'c-table', payload: roomTable }], image: [],
 });
 
 export const fixturePart = (): SheetSetPart => SheetSetSchema.parse({
   title: 'Plan dla glazurnika R03', room: 'R03 Łazienka', author: 'owner', template: 'tiling',
-  sheets: [{ id: 'A01', title: 'Rzut łazienki', viewports: [{ id: 'V01', connector: 'c-view', x: 120, y: 120, w: 180, h: 150, scale: 25 }] }],
+  sheets: [{ id: 'A01', title: 'Rzut łazienki', viewports: [{ id: 'V01', connector: 'c-view', x: 120, y: 120, w: 180, h: 150, scale: 25 }], tables: [{ id: 'T01', connector: 'c-table', x: 230, y: 30, w: 170 }] }],
 });
 
 export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<FixtureSet> => {
