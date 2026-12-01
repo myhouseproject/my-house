@@ -1,0 +1,88 @@
+// Editor frame (E03-F03-S01) and tab lifecycle contract (E01-F01-S04) – OPTIONAL host extras next to the frozen
+// EditorProps (requested for freezing in INTERFACE_REQUESTS.md, R1 – F platform, IR-F-01). The shell passes
+// `frame` to every editor; editors must work without it (conformance renders them without a frame).
+//
+//   const frame = frameOf(props);
+//   useEffect(() => frame?.registerLifecycle({
+//     onDeactivate: () => ({ camera, tool }),               // cached while the tab is in the background
+//     hasUncommittedToolState: () => !!pendingPolyline,     // closing the tab asks save / discard / cancel
+//     commitToolState: () => finishPolyline(), discardToolState: () => cancelPolyline(),
+//   }), [frame]);
+//   const restored = frame?.restored as { camera?: Camera } | undefined;   // state from the last onDeactivate
+//   useEffect(() => frame?.setRibbon([{ id: 'walls', label: 'Ściany', groups: [...] }]), [frame, ...]);
+//   frame?.beginInteraction(); … dispatch(…) … frame?.endInteraction();  // E06-F02-S05: drag preview / pointer-up
+import type { Json, Urn } from '../core/model';
+import type { EditorProps } from './plugin';
+
+/** Tab lifecycle contract: heavy (3D) editors are unmounted when their tab is deactivated – WebGL contexts are
+ *  released – and get their view state back through `frame.restored` on return. */
+export interface EditorLifecycle {
+  /** false = keep this tab active (e.g. mid-gesture); the shell retries later. */
+  canDeactivate?(): boolean;
+  /** View state to cache while the tab is in the background (camera, selection, active tool). Plain JSON. */
+  onDeactivate?(): Json | undefined;
+  /** True when the editor holds tool state that is not a command yet (an unfinished polyline). */
+  hasUncommittedToolState?(): boolean;
+  /** "Save" in the close prompt: turn the tool state into commands. */
+  commitToolState?(): void;
+  /** "Discard" in the close prompt. */
+  discardToolState?(): void;
+}
+
+export interface FrameRibbonCommand {
+  id: string; label: string; icon: string; onClick(): void;
+  size?: 'large' | 'small'; disabled?: boolean; active?: boolean; shortcut?: string;
+}
+export interface FrameRibbonGroup { id: string; label: string; commands: FrameRibbonCommand[] }
+/** A type-specific ribbon tab shown after the common Home / Insert / Analyze / View tabs. */
+export interface FrameRibbonTab { id: string; label: string; groups: FrameRibbonGroup[] }
+
+export interface FrameStatusItem { id: string; text: string; tone?: 'neutral' | 'success' | 'warning' | 'danger' }
+
+export interface DisplayPrefs {
+  /** Display unit for lengths; storage stays mm quantised to 0.1 mm (E01-F06-S03). */
+  units: 'mm' | 'cm' | 'm';
+  density: 'comfortable' | 'compact';
+  touch: boolean;
+  keyboard: 'default' | 'cad';
+}
+
+export interface EditorFrame {
+  /** View state returned by the last `onDeactivate` of this tab (undefined on first open). */
+  readonly restored?: Json;
+  registerLifecycle(l: EditorLifecycle): () => void;
+  /** Type-specific ribbon tabs + groups merged into the common Home group. */
+  setRibbon(tabs: FrameRibbonTab[], home?: FrameRibbonGroup[]): void;
+  setStatus(items: FrameStatusItem[]): void;
+  /** Element URNs to highlight (hover in the Inputs & outputs panel). */
+  readonly highlight: Urn[];
+  /** Past version (?at=) or no edit rights: the editor must not dispatch. */
+  readonly readOnly: boolean;
+  readonly focusMode: boolean;
+  readonly prefs: DisplayPrefs;
+  /** Drag preview (E06-F02-S05): between begin and end, propagation is coalesced to animation frames. */
+  beginInteraction(): void;
+  endInteraction(): void;
+  /** Continuous edit: every call with the same group merges into one undo step. */
+  dispatchGrouped(type: string, payload: Json, group: string, opts?: { label?: string }): void;
+  /** Show a short message (toast). */
+  notify(message: string, tone?: 'neutral' | 'success' | 'warning' | 'danger'): void;
+}
+
+export const frameOf = (props: EditorProps): EditorFrame | undefined => (props as EditorProps & { frame?: EditorFrame }).frame;
+
+const UNIT = { mm: 1, cm: 10, m: 1000 } as const;
+/** Format a length stored in mm for display in the user's unit (pl: decimal comma). */
+export function formatDisplayLength(mm: number, units: DisplayPrefs['units'] = 'mm', locale: 'pl' | 'en' = 'pl'): string {
+  const v = mm / UNIT[units];
+  const digits = units === 'mm' ? (Number.isInteger(Math.round(mm * 10) / 10) ? 0 : 1) : units === 'cm' ? 1 : 3;
+  const s = new Intl.NumberFormat(locale === 'pl' ? 'pl-PL' : 'en-GB', { minimumFractionDigits: 0, maximumFractionDigits: digits }).format(v);
+  return `${s} ${units}`;
+}
+/** Parse a typed length in the user's unit back to mm (quantised to 0.1 mm). Accepts '2,65', '265 cm', '2.65m'. */
+export function parseDisplayLength(text: string, units: DisplayPrefs['units'] = 'mm'): number | undefined {
+  const m = text.trim().replace(',', '.').match(/^(-?\d+(?:\.\d+)?)\s*(mm|cm|m)?$/i);
+  if (!m) return undefined;
+  const u = (m[2]?.toLowerCase() ?? units) as DisplayPrefs['units'];
+  return Math.round(Number(m[1]) * UNIT[u] * 10) / 10;
+}
