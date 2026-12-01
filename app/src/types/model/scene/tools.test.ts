@@ -216,3 +216,15 @@ describe('tool payloads are accepted by the model plugin (model.put*, round trip
     expect(removed['model.yaml'].roofs.map(r => r.id)).toEqual(['RF1']);
   });
 });
+
+describe('2D plan labels on dense plans', async () => {
+  const { roomLabel } = await import('../editor/Plan2D');
+  const room = (w: number, h: number, name = 'Pokój dzienny') => ({ polygon: [[0, 0], [w, 0], [w, h], [0, h]] as [number, number][], name, id: 'R07', number: 7 });
+  it('name when it fits, number only below the threshold, nothing in slivers', () => {
+    const px = 20;                                            // 1 screen px ≈ 20 mm
+    expect(roomLabel(room(5000, 4000), px)?.text).toBe('Pokój dzienny');
+    expect(roomLabel(room(1200, 2000), px)?.text).toBe('7');
+    expect(roomLabel(room(5000, 300), px)).toBeNull();
+    expect(roomLabel(room(100, 2000), px)).toBeNull();
+  });
+});
