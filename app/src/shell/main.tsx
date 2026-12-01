@@ -17,7 +17,7 @@ import { PhoneSwitcher, TabBar, useTabSync } from './TabBar';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
 import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
-import { NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
+import { LibraryPage, NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
 import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
 import { EnginePanelHost } from './dev/EnginePanelHost';
@@ -99,7 +99,7 @@ function Shell() {
     case 'home': page = <HomePage />; break;
     case 'create': page = <CreatePage />; break;
     case 'browse': page = <BrowsePage />; break;
-    case 'library': page = <PlaceholderPage title={t('nav.library')} text={t('lib.lead')} icon={I.library} />; break;
+    case 'library': page = <LibraryPage />; break;
     case 'approvals': page = <PlaceholderPage title={t('nav.approvals')} text={t('appr.lead')} icon={I.approvals} />; break;
     case 'capture': page = <Suspense fallback={null}><CapturePage type={route.type} /></Suspense>; break;
     case 'help': page = <PlaceholderPage title={t('nav.help')} text={t('help.lead')} icon={I.help} />; break;
