@@ -1,23 +1,45 @@
-// Placeholder ('planned') – manifest, ports and a friendly planned editor; the real editor comes in R5.
-import { definePlannedPlugin, input, output } from '../../sdk';
+// Lighting & electrics (E22-F01): light points, sockets, switches, data and TV outlets on wall surfaces (offset from
+// a named corner, height from finished floor) or on the ceiling; switching by dragging a switch onto lights;
+// circuits with load; electrical plan with PN-EN 60617-style symbols and a generated legend; furniture service
+// requests shown as hollow "?" and resolved by placing a real point.
+import { definePart, definePlugin, input, output } from '../../sdk';
+import { commands } from './commands';
+import { checks, measures, outputs } from './compute';
+import { fixtures } from './fixtures';
+import { ICON, LightingPart, PART, TYPE_ID, emptyPart } from './model';
 
-export default definePlannedPlugin({
-  name: 'lighting',
-  title: { pl: 'Światło i elektryka', en: 'Lighting & electrics' },
-  description: { pl: "Punkty świetlne, łączniki, gniazda na ścianach z wysokościami; obwody.", en: "Light points, switches, sockets on walls with heights; circuits." },
-  category: 'services',
-  icon: 'M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM10 21h4',
-  inputs: [
-    input('rooms', 'RoomSet', '1', { pl: 'Pomieszczenia', en: 'Rooms' }),
-    input('placements', 'PlacementSet', '0..1', { pl: 'Ustawienie', en: 'Placements' }),
-    input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'pinned' }),
-  ],
-  outputs: [
-    output('points', 'ServicePointSet', { pl: 'Punkty', en: 'Points' }),
-    output('quantities', 'Quantities', { pl: 'Ilości', en: 'Quantities' }),
-    output('scene', 'Scene3D', { pl: 'Scena 3D', en: '3D scene' }, 'heavy'),
-  ],
-  suggestedSources: [{ port: 'rooms', fromType: 'myhouse.model', fromPort: 'rooms' }],
-  capabilities: ['editor2d'],
-  coming: { pl: 'R5 – instalacje', en: 'R5 – services' },
+const plugin = definePlugin({
+  manifest: {
+    id: TYPE_ID, version: '2.0.0',
+    name: { pl: 'Światło i elektryka', en: 'Lighting & electrics' },
+    description: { pl: 'Punkty świetlne, łączniki, gniazda, gniazda RTV i teleinformatyczne na ścianach z wysokościami od narożników; łączenia, obwody z mocą; rzut instalacji z legendą.', en: 'Light points, switches, sockets, TV and data outlets on walls with heights from named corners; switching, circuits with load; installation plan with legend.' },
+    category: 'services', icon: ICON,
+    ports: {
+      inputs: [
+        input('rooms', 'RoomSet', '1', { pl: 'Pomieszczenia', en: 'Rooms' }),
+        input('level', 'Geometry.Level', '0..1', { pl: 'Rzut kondygnacji', en: 'Floor plan level' }),
+        input('surfaces', 'SurfaceSet', '0..1', { pl: 'Powierzchnie', en: 'Surfaces' }),
+        input('levelDefs', 'LevelDefs', '0..1', { pl: 'Kondygnacje', en: 'Levels' }),
+        input('placements', 'PlacementSet', '0..n', { pl: 'Ustawienie wyposażenia', en: 'Furniture placements' }),
+        input('requests', 'ServicePointSet', '0..n', { pl: 'Zapotrzebowanie z wyposażenia', en: 'Requests from furnishing' }),
+        input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'pinned' }),
+      ],
+      outputs: [
+        output('points', 'ServicePointSet', { pl: 'Punkty', en: 'Points' }),
+        output('circuits', 'Table', { pl: 'Obwody', en: 'Circuits' }),
+        output('quantities', 'Quantities', { pl: 'Ilości', en: 'Quantities' }),
+        output('plan', 'Drawing2D', { pl: 'Rzut instalacji elektrycznej', en: 'Electrical plan' }),
+        output('checks', 'Table', { pl: 'Kontrole', en: 'Checks' }),
+        output('scene', 'Scene3D', { pl: 'Scena 3D', en: '3D scene' }, 'heavy'),
+      ],
+    },
+    suggestedSources: [{ port: 'rooms', fromType: 'myhouse.model', fromPort: 'rooms' }, { port: 'level', fromType: 'myhouse.floorplan', fromPort: 'level' }, { port: 'requests', fromType: 'myhouse.furnishing', fromPort: 'requests' }, { port: 'placements', fromType: 'myhouse.furnishing', fromPort: 'placements' }],
+    capabilities: ['editor2d', 'compute'], maturity: 'basic',
+  },
+  definition: { parts: { [PART]: definePart(LightingPart, 1) }, create: () => ({ [PART]: emptyPart() }) },
+  outputs, commands, checks, measures,
+  ui: { editor: () => import('./editor') },
+  fixtures: async () => fixtures(plugin)(),
 });
+
+export default plugin;

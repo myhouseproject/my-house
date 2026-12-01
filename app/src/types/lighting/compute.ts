@@ -1,0 +1,205 @@
+// Lighting & electrics – resolution of points against the room geometry, requests, circuits, outputs, checks.
+import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
+import { readPart } from '../../sdk';
+import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, bbox, lastSeg, onWall, polygonArea, r1, readRooms, roomById, wallOf, wallRot } from './kit';
+import {
+  type Circuit, DEFAULT_HEIGHT, DEFAULT_WATTS, KIND_LABEL, type LightingPart, PART, type Point, type PointKind,
+  type ProductLoose, type RequestLoose,
+} from './model';
+import { LEGEND, type Shape, placeShapes, symbolShapes } from './symbols';
+
+export interface RPoint { p: Point; room?: RoomGeo; wall?: WallGeo; pos: Pt; rot: number; height: number; placed: boolean; u?: number; corner?: string }
+export interface Req { r: RequestLoose; room?: RoomGeo; wall?: WallGeo; resolvedBy?: string; host?: { wall: string; u: number; from: 'start' } }
+export interface CircuitLoad { c: Circuit; points: RPoint[]; watts: number; capacity: number }
+export interface Analysis { ctx: RoomContext; points: RPoint[]; requests: Req[]; circuits: CircuitLoad[]; findings: Finding[]; lux: { room: RoomGeo; lux: number; target: number; watts: number }[] }
+export interface Finding { code: string; severity: 'error' | 'warning' | 'info'; item: string; message: { pl: string; en: string } }
+
+export const ELECTRIC_KINDS = ['socket', 'data', 'switch', 'light'];
+
+export function resolvePoint(p: Point, ctx: RoomContext): RPoint {
+  const room = roomById(ctx, p.room);
+  const defH = DEFAULT_HEIGHT[p.kind];
+  const height = p.height ?? defH ?? room?.clearHeight ?? ctx.ceiling ?? 2600;
+  if (p.host) {
+    const wall = wallOf(room, p.host.wall);
+    if (wall) {
+      const u = p.host.from === 'end' ? wall.length - p.host.u : p.host.u;
+      return { p, room, wall, pos: onWall(wall, u), rot: wallRot(wall), height, placed: true, u: r1(u), corner: p.host.from === 'end' ? wall.corners[1] : wall.corners[0] };
+    }
+    return { p, ...(room ? { room } : {}), pos: room?.polygon[0] ?? [0, 0], rot: 0, height, placed: false };
+  }
+  return { p, ...(room ? { room } : {}), pos: p.at ?? [0, 0], rot: 0, height, placed: !!room };
+}
+
+const productWatts = (inputs: ResolvedInputs | undefined, urn?: string) => {
+  if (!urn) return undefined;
+  return (inputs?.products ?? []).map(x => x.payload as ProductLoose).find(x => x?.product?.urn === urn)?.product.watts;
+};
+export const wattsOf = (rp: RPoint, inputs?: ResolvedInputs) => (rp.p.watts ?? productWatts(inputs, rp.p.product) ?? DEFAULT_WATTS[rp.p.kind]);
+
+const LUX_TARGET: [RegExp, number][] = [[/kuch|kitchen/i, 300], [/łazien|bath|wc/i, 200], [/sypial|bed/i, 150], [/salon|dzien|living/i, 150], [/hol|korytarz|hall/i, 100], [/gabinet|biur|office/i, 500]];
+const luxTarget = (name: string) => LUX_TARGET.find(([r]) => r.test(name))?.[1] ?? 200;
+
+/** Requests from Furniture/Kitchen this component handles (electrical kinds by default). */
+export function readRequests(inputs: ResolvedInputs | undefined, kinds: string[]): RequestLoose[] {
+  return (inputs?.requests ?? []).flatMap(x => ((x.payload as { points?: RequestLoose[] })?.points ?? [])).filter(r => r && kinds.includes(r.kind) && r.status !== 'measured' && r.status !== 'ordered');
+}
+
+export function analyze(part: LightingPart, inputs: ResolvedInputs | undefined): Analysis {
+  const ctx = readRooms(inputs);
+  const points = part.points.map(p => resolvePoint(p, ctx));
+  const requests: Req[] = readRequests(inputs, ['socket', 'data']).map(r => {
+    const room = roomById(ctx, lastSeg(r.room));
+    const wid = r.surface ? lastSeg(r.surface).split('.').pop() : undefined;
+    const wall = wallOf(room, wid);
+    const by = part.points.find(p => p.resolves === r.urn)?.id;
+    return { r, ...(room ? { room } : {}), ...(wall ? { wall } : {}), ...(by ? { resolvedBy: by } : {}), ...(wall && r.u_mm !== undefined ? { host: { wall: wall.id, u: r.u_mm, from: 'start' as const } } : {}) };
+  });
+  const circuits = part.circuits.map(c => {
+    const ps = points.filter(x => x.p.circuit === c.id);
+    const watts = r1(ps.reduce((s, x) => s + wattsOf(x, inputs) * (x.p.kind === 'socket' ? (x.p.count ?? 1) : 1), 0));
+    return { c, points: ps, watts, capacity: Math.round((c.breaker_A ?? (c.kind === 'lighting' ? 10 : 16)) * 230) };
+  });
+  const findings: Finding[] = [];
+  for (const x of points) {
+    const name = `${KIND_LABEL[x.p.kind].pl} ${x.p.id}`, nameEn = `${KIND_LABEL[x.p.kind].en} ${x.p.id}`;
+    if (!x.placed) findings.push({ code: 'unplaced', severity: 'info', item: x.p.id, message: { pl: `${name}: brak pomieszczenia/ściany na wejściu`, en: `${nameEn}: room/wall not in the inputs` } });
+    if ((x.p.kind === 'light' || x.p.kind === 'wall_light') && !points.some(s => s.p.kind === 'switch' && s.p.controls?.includes(x.p.id)))
+      findings.push({ code: 'not-switched', severity: 'warning', item: x.p.id, message: { pl: `${name} nie ma łącznika`, en: `${nameEn} has no switch` } });
+    if (x.p.kind === 'switch' && !x.p.controls?.length) findings.push({ code: 'switch-idle', severity: 'info', item: x.p.id, message: { pl: `${name} niczego nie łączy – przeciągnij go na oprawę`, en: `${nameEn} switches nothing – drag it onto a light` } });
+    if (x.placed && x.room && x.height > x.room.clearHeight + 0.5) findings.push({ code: 'above-ceiling', severity: 'error', item: x.p.id, message: { pl: `${name} na ${Math.round(x.height)} mm – powyżej sufitu ${Math.round(x.room.clearHeight)} mm`, en: `${nameEn} at ${Math.round(x.height)} mm – above the ceiling ${Math.round(x.room.clearHeight)} mm` } });
+  }
+  for (const cl of circuits) if (cl.watts > cl.capacity) findings.push({ code: 'overload', severity: 'warning', item: cl.c.id, message: { pl: `Obwód ${cl.c.id}: ${cl.watts} W > ${cl.capacity} W`, en: `Circuit ${cl.c.id}: ${cl.watts} W > ${cl.capacity} W` } });
+  for (const q of requests.filter(q => !q.resolvedBy)) findings.push({ code: 'request-open', severity: 'warning', item: lastSeg(q.r.urn), message: { pl: `Nierozwiązane zapotrzebowanie: ${q.r.label ?? q.r.kind} (h ${Math.round(q.r.height_mm)} mm)`, en: `Open request: ${q.r.label ?? q.r.kind} (h ${Math.round(q.r.height_mm)} mm)` } });
+  const lux = ctx.rooms.map(room => {
+    const watts = points.filter(x => x.room?.id === room.id && (x.p.kind === 'light' || x.p.kind === 'wall_light')).reduce((s, x) => s + wattsOf(x, inputs), 0);
+    const area = Math.abs(polygonArea(room.polygon)) / 1e6;
+    return { room, watts, lux: area > 0 ? Math.round((watts * 90 * 0.5) / area) : 0, target: luxTarget(room.name) };   // LED ≈ 90 lm/W, utilisation 0.5
+  });
+  return { ctx, points, requests, circuits, findings, lux };
+}
+
+const urnOf = (ctx: ComputeContext, id: string) => `${ctx.workspace}/${ctx.componentId}#${id}`;
+const KIND_OUT: Record<PointKind, 'light' | 'socket' | 'switch' | 'data'> = { light: 'light', wall_light: 'light', socket: 'socket', switch: 'switch', data: 'data', tv: 'data' };
+const part = (parts: Parts) => readPart<LightingPart>(parts, PART);
+const DEPS = { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'levelDefs', 'requests', 'products', 'placements'] };
+
+export function symbolFor(x: RPoint): Shape[] {
+  return placeShapes(symbolShapes(x.p.kind, { count: x.p.count, ...(x.p.letter ? { letter: x.p.letter } : {}), ...(x.p.ip ? { ip: x.p.ip } : {}) }), x.pos, x.wall ? x.rot : 0);
+}
+
+export function electricalPlan(ctx: ComputeContext, a: Analysis, locale: 'pl' | 'en' = 'pl') {
+  const d = new D2([{ id: 'rooms', name: 'Pomieszczenia' }, { id: 'furniture', name: 'Wyposażenie' }, { id: 'symbols', name: 'Osprzęt' }, { id: 'switching', name: 'Łączenia' }, { id: 'labels', name: 'Opisy' }, { id: 'requests', name: 'Zapotrzebowanie' }, { id: 'legend', name: 'Legenda' }]);
+  d.rooms(a.ctx);
+  const draw = (shapes: Shape[], layer: string, pick?: string) => {
+    for (const s of shapes) {
+      if (s.k === 'circle') d.add(layer, 'circle', [s.c, [s.c[0] + s.r, s.c[1]]], { style: { stroke: '#111827', width_mm: 0.25, ...(s.fill ? { fill: '#111827' } : {}) }, ...(pick ? { pick } : {}) });
+      else if (s.k === 'line') d.add(layer, 'line', [s.a, s.b], { style: { stroke: '#111827', width_mm: 0.25 }, ...(pick ? { pick } : {}) });
+      else if (s.k === 'arc') { const p = (deg: number): Pt => [s.c[0] + s.r * Math.cos((deg * Math.PI) / 180), s.c[1] + s.r * Math.sin((deg * Math.PI) / 180)]; d.add(layer, 'arc', [s.c, p(s.a0), p(s.a1)], { style: { stroke: '#111827', width_mm: 0.25 } }); }
+      else d.add(layer, 'text', [s.at], { text: s.t });
+    }
+  };
+  for (const x of a.points.filter(p => p.placed)) {
+    draw(symbolFor(x), 'symbols', urnOf(ctx, x.p.id));
+    if (x.wall) d.add('labels', 'text', [onWall(x.wall, x.u!, 330)], { text: `${x.p.id}${x.p.kind === 'light' ? '' : ` h${Math.round(x.height)}`}` });
+    else d.add('labels', 'text', [[x.pos[0] + 150, x.pos[1] - 150]], { text: x.p.id });
+  }
+  for (const s of a.points.filter(p => p.p.kind === 'switch' && p.placed)) for (const lid of s.p.controls ?? []) {
+    const l = a.points.find(p => p.p.id === lid && p.placed); if (!l) continue;
+    const m: Pt = [(s.pos[0] + l.pos[0]) / 2 + (l.pos[1] - s.pos[1]) * 0.15, (s.pos[1] + l.pos[1]) / 2 - (l.pos[0] - s.pos[0]) * 0.15];
+    d.add('switching', 'polyline', [s.pos, m, l.pos], { style: { stroke: '#374151', width_mm: 0.18, dash: [2, 1.5] } });
+  }
+  for (const q of a.requests.filter(q => !q.resolvedBy)) {
+    const pos = q.wall && q.host ? onWall(q.wall, q.host.u) : q.r.position;
+    draw(placeShapes(symbolShapes('request'), pos, q.wall ? wallRot(q.wall) : 0), 'requests');
+  }
+  // legend (generated from the symbols in use), right of the plan
+  const b = bbox(a.ctx.rooms.flatMap(r => r.polygon));
+  const used = [...new Set(a.points.map(p => p.p.kind))] as (PointKind | 'request')[];
+  if (a.requests.some(q => !q.resolvedBy)) used.push('request');
+  let y = b[1];
+  d.add('legend', 'text', [[b[2] + 600, y]], { text: locale === 'pl' ? 'LEGENDA' : 'LEGEND' });
+  for (const k of used) { y += 450; draw(placeShapes(symbolShapes(k, k === 'switch' ? { count: 1 } : {}), [b[2] + 700, y - 150], 0), 'legend'); d.add('legend', 'text', [[b[2] + 1000, y]], { text: LEGEND[k][locale] }); }
+  return d.payload('project');
+}
+
+export const outputs: Record<string, OutputDef> = {
+  points: {
+    dependsOn: DEPS,
+    compute(ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs);
+      const points = a.points.map(x => ({
+        urn: urnOf(ctx, x.p.id), kind: KIND_OUT[x.p.kind], room: x.room?.urn ?? x.p.room, ...(x.wall ? { surface: x.wall.surface } : {}),
+        position: x.pos, height_mm: r1(x.height), ...(x.p.circuit ? { circuit: x.p.circuit } : {}), status: x.placed ? x.p.status : 'to_verify' as const,
+        // additive (requested ServicePointSet 1.1, D-R2-03)
+        id: x.p.id, subtype: x.p.kind, label: x.p.label ?? KIND_LABEL[x.p.kind].pl, ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}),
+        ...(x.p.resolves ? { resolves: x.p.resolves } : {}), ...(x.p.controls ? { controls: x.p.controls.map(c => urnOf(ctx, c)) } : {}), ...(x.p.count ? { count: x.p.count } : {}),
+      }));
+      return { points, status: points.some(p => p.status === 'to_verify') ? 'to_verify' : 'project' };
+    },
+  },
+  circuits: {
+    dependsOn: DEPS,
+    compute(_ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs);
+      return {
+        title: { pl: 'Obwody', en: 'Circuits' },
+        columns: [
+          { id: 'circuit', label: { pl: 'Obwód', en: 'Circuit' }, type: 'string' }, { id: 'name', label: { pl: 'Nazwa', en: 'Name' }, type: 'string' },
+          { id: 'kind', label: { pl: 'Rodzaj', en: 'Kind' }, type: 'string' }, { id: 'points', label: { pl: 'Punkty', en: 'Points' }, type: 'number', digits: 0 },
+          { id: 'load_W', label: { pl: 'Moc', en: 'Load' }, type: 'number', unit: 'W', digits: 0 }, { id: 'breaker_A', label: { pl: 'Zabezpieczenie', en: 'Breaker' }, type: 'number', unit: 'A', digits: 0 },
+        ],
+        rows: a.circuits.map(cl => ({ id: cl.c.id, cells: { circuit: cl.c.id, name: cl.c.name, kind: cl.c.kind, points: cl.points.length, load_W: cl.watts, breaker_A: cl.c.breaker_A ?? null }, status: 'project' as const })),
+        totals: { points: a.circuits.reduce((s, c) => s + c.points.length, 0), load_W: r1(a.circuits.reduce((s, c) => s + c.watts, 0)) },
+        status: 'project',
+      };
+    },
+  },
+  quantities: {
+    dependsOn: { parts: [PART] },
+    compute(ctx, parts) {
+      const p = part(parts); const by = new Map<string, Point[]>();
+      for (const x of p.points) { const k = `${x.kind}${x.count && x.count > 1 ? `x${x.count}` : ''}${x.product ? `:${x.product}` : ''}`; by.set(k, [...(by.get(k) ?? []), x]); }
+      const lines = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, xs]) => ({
+        id: `el.${k.replace(/[^A-Za-z0-9]+/g, '-')}`, item: `${KIND_LABEL[xs[0].kind].pl}${xs[0].count && xs[0].count > 1 ? ` ${xs[0].count}-krotne` : ''}`, ...(xs[0].product ? { product: xs[0].product } : {}),
+        unit: 'pcs' as const, qty: xs.length, scope: xs.map(x => urnOf(ctx, x.id)), status: 'project' as const, derivation: `${xs.length} szt.`,
+      }));
+      return { lines, status: 'project' };
+    },
+  },
+  plan: { dependsOn: DEPS, compute: (ctx, parts, inputs) => electricalPlan(ctx, analyze(part(parts), inputs)) },
+  scene: {
+    dependsOn: DEPS,
+    compute(ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs); const m = (v: number) => Math.round(v) / 1000;
+      const nodes = a.points.filter(x => x.placed).map(x => {
+        const z = (x.room?.elevation ?? 0) + x.height, s = x.p.kind === 'light' ? 60 : 40;
+        const off: Pt = x.wall ? [x.wall.n[0] * 10, x.wall.n[1] * 10] : [0, 0];
+        return { id: `el-${x.p.id}`, name: `${x.p.id} ${KIND_LABEL[x.p.kind].pl}`, layer: 'electrical', geometry: { kind: 'box' as const, min: [m(x.pos[0] + off[0] - s), m(x.pos[1] + off[1] - s), m(z - (x.p.kind === 'light' ? 20 : s))] as [number, number, number], max: [m(x.pos[0] + off[0] + s), m(x.pos[1] + off[1] + s), m(z + (x.p.kind === 'light' ? 0 : s))] as [number, number, number] }, material: `el-${KIND_OUT[x.p.kind]}`, pick: urnOf(ctx, x.p.id), element: urnOf(ctx, x.p.id), owner: ctx.componentId, level: x.room?.level, kind: 'other' as const, status: x.p.status };
+      });
+      return { units: 'm', nodes, materials: [{ id: 'el-light', color: '#FDE68A' }, { id: 'el-socket', color: '#F9FAFB' }, { id: 'el-switch', color: '#E5E7EB' }, { id: 'el-data', color: '#BFDBFE' }], status: 'project' };
+    },
+  },
+  checks: {
+    dependsOn: DEPS,
+    compute(_ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs);
+      return {
+        title: { pl: 'Kontrole instalacji elektrycznej', en: 'Electrical checks' },
+        columns: [{ id: 'code', label: { pl: 'Kod', en: 'Code' }, type: 'string' }, { id: 'severity', label: { pl: 'Waga', en: 'Severity' }, type: 'string' }, { id: 'item', label: { pl: 'Element', en: 'Item' }, type: 'string' }, { id: 'message_pl', label: { pl: 'Opis', en: 'Description (PL)' }, type: 'string' }, { id: 'message_en', label: { pl: 'Opis (EN)', en: 'Description' }, type: 'string' }],
+        rows: a.findings.map((f, i) => ({ id: `${f.code}:${f.item}:${i}`, cells: { code: f.code, severity: f.severity, item: f.item, message_pl: f.message.pl, message_en: f.message.en } })),
+        status: 'derived',
+      };
+    },
+  },
+};
+
+export const checks: CheckDef[] = [{
+  id: 'lighting.findings',
+  run(ctx, _parts, outs): Problem[] {
+    const t = outs.checks as { rows?: { cells: Record<string, string> }[] } | undefined;
+    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => ({ id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`, message: r.cells.message_pl }));
+  },
+}];
+
+export const measures = [{ id: 'openRequests', label: { pl: 'Otwarte zapotrzebowania', en: 'Open requests' }, unit: 'pcs', port: 'checks', evaluate: (p: unknown) => ((p as { rows?: { cells: { code: string } }[] })?.rows ?? []).filter(r => r.cells.code === 'request-open').length }];

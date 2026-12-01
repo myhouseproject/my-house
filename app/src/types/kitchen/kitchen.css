@@ -1,0 +1,34 @@
+/* Kitchen run editor. Desktop: walls/runs | elevation + plan | inspector; phone (< 768 px): one column. */
+.kt { max-width: none; }
+.kt-grid { display: grid; grid-template-columns: 250px minmax(0, 1fr) 260px; gap: 12px; align-items: start; }
+.kt-side { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.kt-side h2 { margin: 4px 0 0; font-size: 14px; } .kt-side h3 { margin: 8px 0 0; font-size: 13px; color: var(--ink-3); }
+.kt-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.kt-walls li { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.kt-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.kt-palette { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; align-items: center; }
+.kt-palette .grow { flex: 1; }
+.kt .btn.on, .kt .link.on { background: var(--accent-tint); border-color: var(--accent); font-weight: 600; }
+.kt-elev { padding: 8px; } .kt-elev svg { width: 100%; max-height: 46vh; display: block; }
+.kt-wall { fill: #FFFFFF; stroke: #9CA3AF; stroke-width: 8; }
+.kt-ceil { stroke: #9B1C1C; stroke-width: 10; stroke-dasharray: 40 20; }
+.kt-open { fill: #EFF6FF; stroke: #93C5FD; stroke-width: 6; stroke-dasharray: 30 15; }
+.kt-wtop { fill: #F5E6C8; stroke: #92400E; stroke-width: 6; }
+.kt-eu rect { fill: #F5F5F4; stroke: #111827; stroke-width: 8; cursor: pointer; }
+.kt-eu.fill rect { fill: rgba(229,231,235,.4); stroke: #9CA3AF; stroke-dasharray: 30 20; }
+.kt-eu.bad rect { fill: #FDEEEE; stroke: #9B1C1C; stroke-width: 16; }
+.kt-eu.sel rect { stroke: var(--accent); stroke-width: 16; fill: var(--accent-tint); }
+.kt-eu:focus-visible rect { stroke: var(--accent); stroke-width: 24; }
+.kt-t { font-size: 80px; fill: #111827; } .kt-t.small { font-size: 64px; fill: #4B5563; }
+.kt-plan { padding: 0; overflow: hidden; } .kt-vp { width: 100%; height: 36vh; min-height: 260px; display: block; background: var(--canvas); touch-action: none; }
+.kt-u { fill: #F5F5F4; stroke: #111827; cursor: pointer; } .kt-u.up { fill: none; stroke-dasharray: 6 4; } .kt-u.sel { stroke: var(--accent); fill: var(--accent-tint); }
+.kt-wt { fill: #F5E6C8; stroke: #92400E; } .kt-zone { fill: rgba(156,163,175,.08); stroke: #9CA3AF; stroke-dasharray: 4 3; pointer-events: none; }
+.kt-lbl { fill: #0F766E; font-weight: 600; }
+.kt-find li { border-left: 3px solid var(--line-strong); padding: 2px 6px; } .kt-find li.sev-error { border-color: #9B1C1C; background: var(--danger-bg); } .kt-find li.sev-warning { border-color: #B45309; background: var(--warning-bg); }
+.kt .link { background: none; border: 0; padding: 0; text-align: left; font: inherit; color: var(--ink); cursor: pointer; min-height: 24px; }
+.kt-num { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-3); }
+.kt input, .kt select { min-height: 32px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); font: inherit; padding: 0 8px; box-sizing: border-box; background: var(--surface); }
+.kt-row { display: flex; gap: 6px; } .kt-insp { display: flex; flex-direction: column; gap: 6px; }
+.ik-d2 { width: 100%; max-height: 60vh; background: #fff; }
+@media (max-width: 1200px) { .kt-grid { grid-template-columns: 220px minmax(0, 1fr); } .kt-grid > .kt-side:last-child { grid-column: 1 / -1; } }
+@media (max-width: 767px) { .kt-grid { grid-template-columns: 1fr; } }
