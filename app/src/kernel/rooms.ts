@@ -7,7 +7,7 @@ import type { FaceRef, KOpening, Pt, RoomTag } from './api';
 import type { ArrCycle, ArrEdge, ArrFace, Arrangement } from './arrangement';
 import { area, dist, dot, fromQpt, perimeter, pointInPolygon, signedArea, sub, unit, type V } from './geom';
 import { fmtPl, type Problems } from './problems';
-import { AREA_TOL_M2, Q, SLIVER_MM2, fromQ, toQ } from './tolerance';
+import { AREA_TOL_M2, COINCIDE_Q, Q, SLIVER_MM2, fromQ, toQ } from './tolerance';
 import type { WCtx } from './walls';
 
 export interface Side {
@@ -33,9 +33,14 @@ export interface RoomGeom {
 function sidesOf(c: ArrCycle, walls: Map<string, WCtx>, hole: boolean): Side[] {
   const E = c.edges;
   if (!E.length) return [];
-  const coll = (x: ArrEdge, y: ArrEdge) => {
+  // collinear within the coincidence tolerance: the shared vertex lies ≤ 0.5 mm off the merged line
+  const coll = (x: ArrEdge, y: ArrEdge, from: V = x.a) => {
     const ux = [x.b[0] - x.a[0], x.b[1] - x.a[1]], uy = [y.b[0] - y.a[0], y.b[1] - y.a[1]];
-    return ux[0] * uy[1] - ux[1] * uy[0] === 0 && ux[0] * uy[0] + ux[1] * uy[1] > 0;
+    if (ux[0] * uy[0] + ux[1] * uy[1] <= 0) return false;
+    const cr = ux[0] * uy[1] - ux[1] * uy[0];
+    if (cr === 0) return true;
+    const L = [y.b[0] - from[0], y.b[1] - from[1]], l = Math.hypot(L[0], L[1]);
+    return l > 0 && Math.abs(L[0] * (x.b[1] - from[1]) - L[1] * (x.b[0] - from[0])) / l <= COINCIDE_Q;
   };
   // start at an edge that is not collinear with its predecessor
   let s0 = 0;
@@ -43,7 +48,8 @@ function sidesOf(c: ArrCycle, walls: Map<string, WCtx>, hole: boolean): Side[] {
   const groups: ArrEdge[][] = [];
   for (let k = 0; k < E.length; k++) {
     const e = E[(s0 + k) % E.length];
-    if (groups.length && coll(groups[groups.length - 1][groups[groups.length - 1].length - 1], e)) groups[groups.length - 1].push(e);
+    const g = groups[groups.length - 1];
+    if (g && coll(g[g.length - 1], e, g[0].a)) g.push(e);
     else groups.push([e]);
   }
   return groups.map(g => {

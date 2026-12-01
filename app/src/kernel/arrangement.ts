@@ -4,6 +4,7 @@
 // polygons on its far side (which wall a room boundary belongs to).
 import type { V } from './geom';
 import { pointInPolygon, signedArea } from './geom';
+import { COINCIDE_Q } from './tolerance';
 
 export interface ArrPolygon { id: string; pts: V[] }            // integer coordinates, any orientation
 export interface ArrSegment { id: string; a: V; b: V }
@@ -37,14 +38,30 @@ export function buildArrangement(polys: ArrPolygon[], segs: ArrSegment[]): Arran
     const i = idx[ii];
     for (let jj = ii + 1; jj < n; jj++) {
       const j = idx[jj];
-      if (bx[j][0] > bx[i][2]) break;
-      if (bx[j][1] > bx[i][3] || bx[j][3] < bx[i][1]) continue;
+      if (bx[j][0] > bx[i][2] + COINCIDE_Q) break;
+      if (bx[j][1] > bx[i][3] + COINCIDE_Q || bx[j][3] < bx[i][1] - COINCIDE_Q) continue;
       intersect(raw[i], raw[j], splits[i], splits[j]);
     }
   }
   // 3. elementary edges, merged when undirected-equal
-  const vid = new Map<string, number>(), verts: V[] = [];
-  const vertex = (p: V) => { const k = key(p); let id = vid.get(k); if (id === undefined) { id = verts.length; verts.push(p); vid.set(k, id); } return id; };
+  // vertices closer than the coincidence tolerance are one vertex (snap to the first one seen)
+  const vid = new Map<string, number>(), verts: V[] = [], grid = new Map<string, number[]>();
+  const G = COINCIDE_Q + 1;
+  const vertex = (p: V) => {
+    const k = key(p);
+    let id = vid.get(k);
+    if (id !== undefined) return id;
+    const gx = Math.floor(p[0] / G), gy = Math.floor(p[1] / G);
+    let best = -1, bd = Infinity;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of grid.get(`${gx + i},${gy + j}`) ?? []) {
+      const d = Math.hypot(verts[c][0] - p[0], verts[c][1] - p[1]);
+      if (d <= COINCIDE_Q && (d < bd || (d === bd && c < best))) { bd = d; best = c; }
+    }
+    if (best >= 0) { vid.set(k, best); return best; }
+    id = verts.length; verts.push(p); vid.set(k, id);
+    const gk = `${gx},${gy}`; if (!grid.has(gk)) grid.set(gk, []); grid.get(gk)!.push(id);
+    return id;
+  };
   const edges = new Map<string, { u: number; v: number; leftUV: Set<string>; leftVU: Set<string>; sep: Set<string> }>();
   raw.forEach((s, i) => {
     const d: V = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
@@ -54,6 +71,7 @@ export function buildArrangement(polys: ArrPolygon[], segs: ArrSegment[]): Arran
       const p = pts[k], q = pts[k + 1];
       if (p[0] === q[0] && p[1] === q[1]) continue;
       const u = vertex(p), v = vertex(q);
+      if (u === v) continue;
       const ek = u < v ? `${u}|${v}` : `${v}|${u}`;
       let e = edges.get(ek);
       if (!e) { e = { u: Math.min(u, v), v: Math.max(u, v), leftUV: new Set(), leftVU: new Set(), sep: new Set() }; edges.set(ek, e); }
@@ -141,7 +159,18 @@ function box(p: V[]): [number, number, number, number] {
   return [x0, y0, x1, y1];
 }
 
+/** Endpoint of one segment within the coincidence tolerance of the other's interior: split there (snap). */
+function snapEnd(p: V, s: Seg, sp: V[]): void {
+  const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l2 = dx * dx + dy * dy;
+  if (!l2) return;
+  const k = ((p[0] - s.a[0]) * dx + (p[1] - s.a[1]) * dy) / l2;
+  if (k <= 0 || k >= 1) return;
+  const cr = Math.abs((p[0] - s.a[0]) * dy - (p[1] - s.a[1]) * dx) / Math.sqrt(l2);
+  if (cr > 0 && cr <= COINCIDE_Q) sp.push(p);
+}
+
 function intersect(s: Seg, t: Seg, sp: V[], tp: V[]): void {
+  snapEnd(t.a, s, sp); snapEnd(t.b, s, sp); snapEnd(s.a, t, tp); snapEnd(s.b, t, tp);
   const r: V = [s.b[0] - s.a[0], s.b[1] - s.a[1]], q: V = [t.b[0] - t.a[0], t.b[1] - t.a[1]];
   const den = r[0] * q[1] - r[1] * q[0];
   const w: V = [t.a[0] - s.a[0], t.a[1] - s.a[1]];
