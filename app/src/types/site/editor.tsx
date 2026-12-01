@@ -234,7 +234,7 @@ export default function SiteEditor(props: EditorProps) {
     const fileCrs = preview.crsPick === '4326' ? 'EPSG:4326' : preview.crsPick || 'unknown';
     const file: ImportedFile = { ...preview.file, crs: fileCrs as ImportedFile['crs'], ...(preview.file.dem ? { dem: { ...preview.file.dem, crs: preview.file.dem.crs === 'unknown' ? fileCrs as ImportedFile['crs'] : preview.file.dem.crs } } : {}) };
     const stamp = { connector: 'file.geo', source: preview.file.name, at: nowIso(), policy: 'file' as const };
-    const r = importedToPayloads(file, crs, stamp, { box: areaOfInterest(part, crs, building?.outline ?? [], 60) });
+    const r = importedToPayloads(file, crs, stamp, { box: areaOfInterest(part, crs, building?.outline ?? [], 60), parcelsAsOwn: !part.parcels.some(x => x.role === 'own') });
     if (what.parcels && r.parcels.length) run('site.importParcels', { parcels: r.parcels.slice(0, 50), source: stamp }, t(`Działki z pliku ${file.name}`, 'Parcels from file'));
     if (what.features && r.features.length) run('site.importFeatures', { features: r.features.slice(0, 3000), source: stamp }, t(`Obiekty z pliku ${file.name}`, 'Features from file'));
     if (what.terrain && r.terrain) run('site.setTerrain', { terrain: r.terrain }, t(`Teren z pliku ${file.name}`, 'Terrain from file'));

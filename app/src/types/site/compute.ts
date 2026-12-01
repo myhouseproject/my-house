@@ -235,7 +235,9 @@ export function boundaryDistances(p: SitePart, levels: LevelInput[]): { parcel: 
   const b = buildingOf(levels);
   if (!b) return [];
   const out: { parcel: string; edge: number; distance_mm: number }[] = [];
-  for (const { x, outline } of ownParcelsPcs(p).filter(q => q.x.role === 'own')) {
+  const own = ownParcelsPcs(p).filter(q => q.x.role === 'own');
+  const containing = own.filter(q => b.outline.some(pt => pointInPolygon(pt, q.outline)));
+  for (const { x, outline } of containing.length ? containing : own) {
     outline.forEach((a, i) => {
       const c = outline[(i + 1) % outline.length];
       out.push({ parcel: x.id, edge: i, distance_mm: Math.round(Math.min(...b.outline.map(q => distToSegment(q, a, c)))) });
