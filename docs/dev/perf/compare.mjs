@@ -11,11 +11,14 @@ const cur = read(curPath), base = read(basePath);
 const rows = [], failures = [];
 for (const [k, m] of Object.entries(cur)) {
   const b = base[k]?.value;
-  const delta = b ? (m.value - b) / b : 0;
-  const overBudget = m.value > m.budget;
-  const regressed = b !== undefined && delta > 0.10 && m.value - b > 0.02 * m.budget;
-  if (overBudget) failures.push(`${k}: ${m.value} ${m.unit} > budget ${m.budget}`);
-  if (regressed) failures.push(`${k}: ${b} → ${m.value} ${m.unit} (+${(delta * 100).toFixed(0)} %)`);
+  // higher-is-better metrics (fps): the budget is a minimum and a regression is a drop
+  const up = m.higherIsBetter ?? /fps/i.test(k + ' ' + (m.unit ?? ''));
+  const sign = up ? -1 : 1;
+  const delta = b ? sign * (m.value - b) / b : 0;
+  const overBudget = up ? m.value < m.budget : m.value > m.budget;
+  const regressed = b !== undefined && delta > 0.10 && sign * (m.value - b) > 0.02 * m.budget;
+  if (overBudget) failures.push(`${k}: ${m.value} ${m.unit} ${up ? '<' : '>'} budget ${m.budget}`);
+  if (regressed) failures.push(`${k}: ${b} → ${m.value} ${m.unit} (${up ? '−' : '+'}${(delta * 100).toFixed(0)} %)`);
   rows.push(`| ${k} | ${b ?? '—'} | ${m.value} | ${b ? `${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)} %` : 'new'} | ${m.budget} ${m.unit} | ${overBudget || regressed ? '✗' : '✓'} |`);
 }
 const md = ['### Benchmarks (synthetic fixtures)', '', '| Metric | main | this run | trend | budget | |', '|---|---|---|---|---|---|', ...rows, '',
