@@ -18,7 +18,7 @@ const FORBIDDEN_FOR_TYPES = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime',
 const FORBIDDEN_FOR_SDK = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'ds', 'migrate'];
 const SDK_MAY_IMPORT_TYPES = new Set(['catalog.ts', 'pipeline.ts', 'scaffold.ts']);
 /** Test-only sdk helpers that drive the real bus and canonical YAML (never exported from sdk/index.ts). */
-const SDK_TEST_HELPERS = new Map([['fuzz.ts', ['commands', 'store']]]);
+const SDK_TEST_HELPERS = new Map([['fuzz.ts', ['commands', 'store']], ['cells.ts', ['engine']]]);   // cells.ts: re-export of pure engine/cells.ts
 
 export interface Violation { file: string; spec: string; rule: string }
 

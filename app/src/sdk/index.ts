@@ -11,3 +11,4 @@ export { manifestProblems, pluginProblems, CATEGORIES } from './manifest';
 export { hostExtras, type EditorHostExtras, type StagedFile } from './host';
 export { definePlannedPlugin, unknownTypePlugin, NotesPart, type PlannedSpec } from './planned';
 export { computeContext, computeOutput, computeAll, applyCommand } from './compute';
+export * from './cells';
