@@ -6,7 +6,8 @@ import '../ds/ds.css';
 import './shell.css';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry } from '../sdk/plugin';
-import { ToastProvider, useMediaQuery } from '../ds';
+import { ToastProvider, useMediaQuery, useToast } from '../ds';
+import { OUT_OF_SCOPE_EN, OUT_OF_SCOPE_PL, scopedStep } from './undoScope';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { BottomNav, Rail, TopBar } from './chrome';
@@ -58,6 +59,7 @@ export function ShellApp({ runtime, registry, prefs }: ShellAppProps) {
 function Shell() {
   const s = useShell();
   const { route, isPhone, overlays, runtime, snap, t, locale } = s;
+  const toast = useToast();
   const [assistant, setAssistant] = useState(false);
   const [switcher, setSwitcher] = useState(false);
   useTabSync();
@@ -83,12 +85,13 @@ function Shell() {
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); overlays.setPalette(!overlays.palette); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (runtime.getSnapshot().current) overlays.setSave(true); return; }
       if (typing) return;
-      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) runtime.redo(); else runtime.undo(); return; }
-      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); runtime.redo(); return; }
+      const step = (dir: 'undo' | 'redo') => { if (!scopedStep(runtime, route as never, dir)) toast({ text: locale === 'pl' ? OUT_OF_SCOPE_PL : OUT_OF_SCOPE_EN, tone: 'warning' }); };
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey ? 'redo' : 'undo'); return; }
+      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); step('redo'); return; }
       if (mod && e.key === 'j') { e.preventDefault(); setAssistant(a => !a); }
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
-  }, [overlays, runtime]);
+  }, [overlays, runtime, route, locale, toast]);
 
   let page: JSX.Element;
   let full = false;
