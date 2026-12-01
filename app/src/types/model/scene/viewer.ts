@@ -194,10 +194,12 @@ export class ModelViewer {
     const pos: number[] = [];
     if (!isOpen(this.clip)) {
       for (const item of this.composer.visibleItems(c => c === 'structure')) {
+        if (item.transform) continue;                              // placed planar parts (gables) have no volume
         for (const cap of capsOf(item.geometry, this.clip)) {
-          const pts = capPoints(cap).map(toViewer);
-          const flat = cap.loop.map(([a, b]) => new THREE.Vector2(a, b));
-          for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(flat, [])) pos.push(...pts[i], ...pts[j], ...pts[k]);
+          const loops = [cap.loop, ...(cap.holes ?? [])];
+          const pts = loops.flatMap(l => capPoints({ ...cap, loop: l })).map(toViewer);
+          const v2 = (l: [number, number][]) => l.map(([a, b]) => new THREE.Vector2(a, b));
+          for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(v2(cap.loop), (cap.holes ?? []).map(v2))) pos.push(...pts[i], ...pts[j], ...pts[k]);
         }
       }
     }

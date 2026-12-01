@@ -101,7 +101,7 @@ export class SceneComposer {
   }
 
   private add(item: SceneItem): boolean {
-    const built = buildGeometry(item.geometry);
+    const built = buildGeometry(item.geometry, item.transform);
     if (!built) return false;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(built.position, 3));

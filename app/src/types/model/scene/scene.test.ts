@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { scene as computeScene } from '../compute';
-import { DEMO_LEVEL } from '../fixtures';
-import type { GeometryLevel, Scene3D } from '../model';
+import { computeOutput } from '../../../sdk';
+import model from '../index';
+import type { Scene3D } from '../model';
 import { normaliseScene, levelAt } from './adapter';
 import { SceneComposer } from './composer';
 import { buildGeometry, toViewer } from './geometry';
 import { capsOf, clipPolygonToRect, lineIntervals } from './caps';
 
-const level = DEMO_LEVEL as unknown as GeometryLevel;
-const demo = (): Scene3D => computeScene([level], null);
+const cases = (await model.fixtures!()).cases;
+const sceneOf = (i: number): Scene3D => computeOutput(model, cases[i].component, 'scene', cases[i].inputs) as Scene3D;
+const ONE = sceneOf(0), TWO = sceneOf(1);
+const demo = (): Scene3D => JSON.parse(JSON.stringify(ONE));
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
 describe('geometry', () => {
@@ -98,9 +100,9 @@ describe('composer diff by URN', () => {
     expect(c.stats.geometriesDisposed).toBe(1);
 
     // remove a node
-    const fewer = clone(moved); fewer.nodes = fewer.nodes.filter(x => x.id !== 'demo/plan-l0#S');
+    const fewer = clone(moved); fewer.nodes = fewer.nodes.filter(x => x.id !== 'demo/plan-l0#S:s0');
     const r4 = c.update(normaliseScene(fewer));
-    expect(r4.removed).toEqual(['demo/plan-l0#S']);
+    expect(r4.removed).toEqual(['demo/plan-l0#S:s0']);
     expect(c.stats.geometriesDisposed).toBe(2);
 
     c.dispose();
@@ -155,6 +157,47 @@ describe('composer diff by URN', () => {
     const ray = new THREE.Raycaster(new THREE.Vector3(4, 1.0, 20), new THREE.Vector3(0, 0, -1));
     expect(c.pick(ray)?.item.pick).toBe('demo/plan-l0#S');      // S at y≈6 m is hit before N moved to ~1 m
     c.dispose();
+  });
+});
+
+describe('B fixture: two storeys, gable roof, stair (Scene3D@1.2)', () => {
+  const n = normaliseScene(TWO, [{ id: 'L0', elevation: 0 }, { id: 'L1', elevation: 2.95 }]);
+  it('uses node owner/level/kind; model-owned elements route to the model', () => {
+    const roof = n.items.filter(i => i.kind === 'roof');
+    expect(roof.length).toBeGreaterThanOrEqual(2);
+    expect(roof.every(i => i.category === 'roof' && i.owner === 'model' && i.level === 'L1' && i.transform)).toBe(true);
+    expect(n.items.find(i => i.id === 'demo/plan-l1#N')).toMatchObject({ owner: 'plan-l1', level: 'L1' });
+    expect(n.items.filter(i => i.kind === 'stair').every(i => i.owner === 'model')).toBe(true);
+  });
+  it('roof planes are placed by their transform above the attic knee walls; gable ends stand vertical', () => {
+    const c = new SceneComposer();
+    c.update(n);
+    const roof = c.boundsOf(n.items.filter(i => i.kind === 'roof').map(i => i.pick))!;
+    expect(roof.max.y).toBeGreaterThan(2.95 + 1.2 + 1);              // ridge well above the knee walls
+    expect(roof.min.y).toBeLessThan(2.95 + 1.2 + 0.01);               // eaves at/below the wall top (overhang)
+    const g = n.items.find(i => i.kind === 'gable')!;
+    const built = buildGeometry(g.geometry, g.transform)!;
+    for (let k = 0; k < built.normal.length; k += 3) expect(Math.abs(built.normal[k + 1])).toBeLessThan(1e-6);   // vertical plane
+    c.dispose();
+    expect(c.stats.geometriesDisposed).toBe(c.stats.geometriesCreated);
+  });
+  it('extrusion holes (stair voids) are cut: no cap triangle covers the hole centre', () => {
+    const g = buildGeometry({ kind: 'extrusion', outline: [[0, 0], [4, 0], [4, 4], [0, 4]], z0: 0, z1: 0.2, holes: [[[1, 1], [2, 1], [2, 3], [1, 3]]] })!;
+    const hit = (px: number, pz: number) => {
+      for (let t = 0; t < g.position.length; t += 9) {
+        if (Math.abs(g.normal[t + 1]) < 0.5) continue;
+        const a = [g.position[t], g.position[t + 2]], b = [g.position[t + 3], g.position[t + 5]], c2 = [g.position[t + 6], g.position[t + 8]];
+        const s = (p: number[], q: number[]) => (px - q[0]) * (p[1] - q[1]) - (p[0] - q[0]) * (pz - q[1]);
+        const d1 = s(a, b), d2 = s(b, c2), d3 = s(c2, a);
+        if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) return true;
+      }
+      return false;
+    };
+    expect(hit(1.5, 2)).toBe(false); expect(hit(3, 3)).toBe(true);
+    expect(g.position.length / 9).toBe(2 * 8 + 4 * 2 + 4 * 2);        // two holed caps (8 tris each) + 4 outer + 4 inner sides
+    const caps = capsOf({ kind: 'extrusion', outline: [[0, 0], [4, 0], [4, 4], [0, 4]], z0: 0, z1: 0.2, holes: [[[1, 1], [2, 1], [2, 3], [1, 3]]] },
+      { min: [-Infinity, 2, -Infinity], max: [Infinity, Infinity, Infinity] });
+    expect(caps.map(c => c.loop)).toEqual([[[0, 0], [1, 0], [1, 0.2], [0, 0.2]], [[2, 0], [4, 0], [4, 0.2], [2, 0.2]]]);
   });
 });
 

@@ -5,7 +5,7 @@ import type { P2, P3 } from '../model';
 import { cleanOutline, type InlineGeometry } from './geometry';
 
 export interface ClipBox { min: P3; max: P3 }              // project metres; ±Infinity = open
-export interface CapLoop { axis: 0 | 1 | 2; value: number; loop: P2[] }   // loop in the two other project axes (ascending order)
+export interface CapLoop { axis: 0 | 1 | 2; value: number; loop: P2[]; holes?: P2[][] }   // loop in the two other project axes (ascending order)
 
 const EPS = 1e-6;
 
@@ -43,6 +43,13 @@ export function lineIntervals(poly: P2[], axis: 0 | 1, c: number): [number, numb
   return out;
 }
 
+/** Intervals `a` minus the union of intervals `b`. */
+export function subtractIntervals(a: [number, number][], b: [number, number][]): [number, number][] {
+  let cur = a;
+  for (const [s, e] of b) cur = cur.flatMap(([x, y]): [number, number][] => (e <= x || s >= y ? [[x, y]] : [...(s > x ? [[x, s] as [number, number]] : []), ...(e < y ? [[e, y] as [number, number]] : [])]));
+  return cur.filter(([x, y]) => y - x > EPS);
+}
+
 const rect = (a0: number, b0: number, a1: number, b1: number): P2[] => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]];
 const strictlyInside = (v: number, lo: number, hi: number) => v > lo + EPS && v < hi - EPS;
 
@@ -64,19 +71,20 @@ export function capsOf(g: InlineGeometry, box: ClipBox): CapLoop[] {
   }
   const z0 = Math.max(Math.min(g.z0, g.z1), box.min[2]), z1 = Math.min(Math.max(g.z0, g.z1), box.max[2]);
   if (z1 - z0 <= EPS) return out;
-  const outline = cleanOutline(g.outline);
+  const outline = cleanOutline(g.outline), holes = (g.holes ?? []).map(cleanOutline).filter(h => h.length >= 3);
   // horizontal planes
   for (const v of [box.min[2], box.max[2]]) {
     if (!Number.isFinite(v) || !strictlyInside(v, Math.min(g.z0, g.z1), Math.max(g.z0, g.z1))) continue;
     const c = clipPolygonToRect(outline, box.min[0], box.min[1], box.max[0], box.max[1]);
-    if (c.length >= 3) out.push({ axis: 2, value: v, loop: c });
+    const hs = holes.map(h => clipPolygonToRect(h, box.min[0], box.min[1], box.max[0], box.max[1])).filter(h => h.length >= 3);
+    if (c.length >= 3) out.push({ axis: 2, value: v, loop: c, ...(hs.length ? { holes: hs } : {}) });
   }
   // vertical planes
   for (const axis of [0, 1] as const) {
     const o = 1 - axis;
     for (const v of [box.min[axis], box.max[axis]]) {
       if (!Number.isFinite(v)) continue;
-      for (const [a, b] of lineIntervals(outline, axis, v)) {
+      for (const [a, b] of subtractIntervals(lineIntervals(outline, axis, v), holes.flatMap(h => lineIntervals(h, axis, v)))) {
         const s = Math.max(a, box.min[o]), e = Math.min(b, box.max[o]);
         if (e - s > EPS) out.push({ axis, value: v, loop: rect(s, z0, e, z1) });
       }

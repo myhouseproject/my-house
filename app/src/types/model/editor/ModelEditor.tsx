@@ -29,7 +29,7 @@ type Tool = 'select' | 'roof' | 'slab' | 'stair' | 'section' | 'views';
 interface Pending { owner: string; type: PlanCommandType; payload: PlanCommands[PlanCommandType]; expression?: string; reason: string; label: string }
 
 const CAT_LABEL: Record<Category, { pl: string; en: string }> = {
-  structure: { pl: 'Konstrukcja', en: 'Structure' }, openings: { pl: 'Otwory', en: 'Openings' }, finishes: { pl: 'Wykończenia', en: 'Finishes' },
+  structure: { pl: 'Konstrukcja', en: 'Structure' }, roof: { pl: 'Dach', en: 'Roof' }, openings: { pl: 'Otwory', en: 'Openings' }, finishes: { pl: 'Wykończenia', en: 'Finishes' },
   furniture: { pl: 'Meble', en: 'Furniture' }, services: { pl: 'Instalacje', en: 'Services' }, site: { pl: 'Teren', en: 'Site' }, annotation: { pl: 'Opisy', en: 'Annotations' },
 };
 const VIEW_LABEL: Record<NamedView, { pl: string; en: string }> = {
