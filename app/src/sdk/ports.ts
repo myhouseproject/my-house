@@ -3,17 +3,17 @@
 import type { InputPortDecl, Localized, OutputPortDecl, RefreshPolicy } from './types';
 
 // Versions produced (latest registered in app/src/contracts; contracts.test pins that they agree).
-// SitePlacement and Terrain are referenced by planned types only and not registered yet.
+// SitePlacement, Terrain, MapBackground, SiteFeatures: R2 – G site-context (contracts/site.ts).
 export const C = {
   FileSet: '1.1.0', PdfPageSet: '1.0.0', Measurements: '1.0.0', ScaledUnderlay: '1.1.0', LevelDefs: '1.0.0',
   'Geometry.Level': '1.2.0', 'Geometry.Building': '1.0.0', RoomSet: '1.1.0', SurfaceSet: '1.1.0', SemanticModel: '1.1.0',
   ProductRef: '1.1.0', TypeLibrary: '1.1.0', PatternLibrary: '1.0.0', PlacementSet: '1.1.0', ServicePointSet: '1.1.0',
   Quantities: '1.0.0', Budget: '1.0.0', Drawing2D: '1.1.0', Table: '1.2.0', Scene3D: '1.3.0', VariantSet: '1.0.0',
   Decision: '1.0.0', Image: '1.0.0', PdfDocument: '1.0.0', SitePlacement: '1.0.0', Terrain: '1.0.0', RoomSheet: '1.0.0',
-  FinishLayout: '1.1.0', PhotoSet: '1.0.0',
+  FinishLayout: '1.1.0', PhotoSet: '1.0.0', MapBackground: '1.0.0', SiteFeatures: '1.0.0',
 } as const;
 /** Contract ids that planned types reference before any producer exists (not in the registry yet). */
-export const UNREGISTERED_PLANNED: readonly ContractId[] = ['SitePlacement', 'Terrain'];
+export const UNREGISTERED_PLANNED: readonly ContractId[] = [];
 export type ContractId = keyof typeof C;
 
 /** 'Measurements' → 'Measurements@1.0.0' (exact version produced). */

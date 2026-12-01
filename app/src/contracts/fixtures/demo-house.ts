@@ -8,6 +8,7 @@
 //   R02 living    2000..7000 × 0..5000      │R1│   R02        │
 //                                           └──┴──────────────┘ 0 → x
 // The bathroom width was surveyed as "75+100+90cm" = 2650 mm; it has two windows and a door.
+import { SITE_DEMO } from './site';
 import type { Budget, Decision, Drawing2D, FileSet, GeometryBuilding, GeometryLevel, ImagePayload, LevelDefs, Measurements,
   PatternLibrary, PdfDocumentPayload, PdfPageSet, PlacementSet, ProductRef, Quantities, RoomRecord, RoomSet, RoomSheet, ScaledUnderlay,
   Scene3D, SemanticModel, ServicePointSet, SurfaceSet, Table, TypeLibrary, VariantSet } from '../index';
@@ -297,6 +298,7 @@ export const demoHouse: Record<string, unknown> = {
   PlacementSet: placements, ServicePointSet: servicePoints, Quantities: quantities, Budget: budget, Drawing2D: drawing,
   Table: table, Scene3D: scene, VariantSet: variants, Decision: decision, Image: image, PdfDocument: pdfDocument,
   RoomSheet: roomSheet, FinishLayout: finishLayout, PhotoSet: photoSet,
+  ...SITE_DEMO,
 };
 
 /** Examples using the fields added in later 1.x versions (validated against the latest version only). */
