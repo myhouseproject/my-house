@@ -9,7 +9,7 @@ import type { PlanToolCtx } from './context';
 import { T } from './context';
 
 export type TransformOp = 'move' | 'copy' | 'rotate' | 'mirror' | 'array';
-const r1 = (v: number) => Math.round(v * 10) / 10;
+const r1 = (v: number) => (Math.round(v * 10) / 10) + 0;
 
 export class TransformTool implements Tool {
   readonly id: string;

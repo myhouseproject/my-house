@@ -181,7 +181,7 @@ export class SelectTool implements Tool {
   }
 }
 
-const r1 = (v: number) => Math.round(v * 10) / 10;
+const r1 = (v: number) => (Math.round(v * 10) / 10) + 0;
 /** The typed expression travels with the command; the editor moves it into the claim where the payload has no slot. */
 export const withExpr = (c: Emitted, expression: string): Emitted => ({ ...c, payload: { ...c.payload, expression } });
 

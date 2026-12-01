@@ -12,7 +12,7 @@ export const dist = (a: Pt, b: Pt): number => Math.hypot(a[0] - b[0], a[1] - b[1
 export const mid = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 export const norm = (a: Pt): Pt => { const l = len(a); return l ? [a[0] / l, a[1] / l] : [0, 0]; };
 export const perp = (a: Pt): Pt => [-a[1], a[0]];
-export const r1 = (v: number): number => Math.round(v * 10) / 10;
+export const r1 = (v: number): number => (Math.round(v * 10) / 10) + 0;
 export const rpt = (p: Pt): Pt => [r1(p[0]), r1(p[1])];
 
 /** Parameter t ∈ [0,1] of the projection of p on segment ab (clamped) and the projected point. */
