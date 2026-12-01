@@ -1,15 +1,21 @@
-// Hash routing with stable deep links (ux.md §2.8, E01-F06-S01). Pure functions – no DOM access here.
-//   #/home  #/create?ws=&type=  #/browse?tab=&q=  #/library  #/approvals  #/capture?type=  #/help  #/sources  #/settings/{section}
+// Hash routing with stable deep links (ux.md §2.8, E01-F06-S01; ux-v2 S1b). Pure functions – no DOM access here.
+//   #/home  #/projects  #/catalog  #/create?ws=&type=  #/capture?type=  #/help  #/settings/{section}  (#/settings/sources)
 //   #/w/{ws}?folder=&cat=&type=&status=&q=     components list
 //   #/w/{ws}/connections?mode=&focus=           canvas
 //   #/w/{ws}/variants|changes|members|settings|recycle
 //   #/w/{ws}/c/{id}?view=&sel=&pane=&level=&at= component editor
-// Legacy links (#/item/{id}, #/ws/{id}, #/ws/{id}/links, #/projects) redirect to the new scheme.
+// Legacy links redirect to the new scheme (E01-F04-S03): #/item/{id}, #/ws/{id}, #/ws/{id}/links, and the v1 hubs
+//   #/browse → #/projects, #/library → #/catalog, #/approvals → #/home (to-review parts are in Notifications),
+//   #/sources → #/settings/sources.
+// Adding a page (S5 and later): 1. add it to `Route` and to `parseRoute`/`formatRoute` below; 2. add its entry to the
+// page table `PAGES` in shell/main.tsx (the compiler asks for it); 3. the rail marks it through `railKey` (chrome.tsx).
 import type { ComponentId, WorkspaceId } from '../core/model';
 
 export type WorkspaceTab = 'components' | 'connections' | 'variants' | 'changes' | 'members' | 'settings' | 'recycle';
 export const WORKSPACE_TABS: WorkspaceTab[] = ['components', 'connections', 'variants', 'changes', 'members', 'settings', 'recycle'];
-export type EditorPane = 'props' | 'io' | 'changes' | 'yaml';
+/** v2 panes (spec §6) plus the v1 panes the editor host still renders until S2 replaces them (io, changes, yaml). */
+export type EditorPane = 'props' | 'check' | 'list' | 'catalog' | 'comments' | 'io' | 'changes' | 'yaml';
+export const EDITOR_PANES: EditorPane[] = ['props', 'check', 'list', 'catalog', 'comments', 'io', 'changes', 'yaml'];
 export type CanvasMode = 'lineage' | 'wire';
 export type BrowseTab = 'recent' | 'favourites' | 'catalog';
 
@@ -26,12 +32,18 @@ export interface EditorParams {
 
 export type Route =
   | { page: 'home' }
+  | { page: 'projects' }
+  | { page: 'catalog' }
   | { page: 'create'; ws?: WorkspaceId; type?: string }
+  /** @deprecated v1 hub – parseRoute redirects #/browse to #/projects. */
   | { page: 'browse'; tab?: BrowseTab; q?: string }
+  /** @deprecated v1 hub – parseRoute redirects #/library to #/catalog. */
   | { page: 'library' }
+  /** @deprecated v1 hub – parseRoute redirects #/approvals to #/home. */
   | { page: 'approvals' }
   | { page: 'capture'; type?: string }
   | { page: 'help' }
+  /** @deprecated parseRoute redirects #/sources to #/settings/sources. */
   | { page: 'sources' }
   | { page: 'settings'; section?: string }
   | { page: 'workspace'; ws: WorkspaceId; tab: 'components'; filters: ListFilters }
@@ -65,19 +77,18 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
     const route: Route = c === 'links' ? { page: 'workspace', ws: b, tab: 'connections', focus: opt(q.get('focus')) } : { page: 'workspace', ws: b, tab: 'components', filters: {} };
     return { route, redirect: formatRoute(route) };
   }
-  if (a === 'projects') return { route: { page: 'home' }, redirect: '#/home' };
+  if (a === 'projects') return { route: { page: 'projects' } };
+  if (a === 'catalog') return { route: { page: 'catalog' } };
+  // v1 hubs → their v2 place (E01-F04-S03)
+  if (a === 'browse') return { route: { page: 'projects' }, redirect: '#/projects' };
+  if (a === 'library') return { route: { page: 'catalog' }, redirect: '#/catalog' };
+  if (a === 'approvals') return { route: { page: 'home' }, redirect: '#/home' };
+  if (a === 'sources') return { route: { page: 'settings', section: 'sources' }, redirect: '#/settings/sources' };
 
   if (!a || a === 'home') return { route: { page: 'home' }, redirect: a ? undefined : '#/home' };
   if (a === 'create') return { route: { page: 'create', ws: opt(q.get('ws')), type: opt(q.get('type')) } };
-  if (a === 'browse') {
-    const tab = q.get('tab');
-    return { route: { page: 'browse', tab: tab === 'favourites' || tab === 'catalog' || tab === 'recent' ? tab : undefined, q: opt(q.get('q')) } };
-  }
-  if (a === 'library') return { route: { page: 'library' } };
-  if (a === 'approvals') return { route: { page: 'approvals' } };
   if (a === 'capture') return { route: { page: 'capture', type: opt(q.get('type')) } };
   if (a === 'help') return { route: { page: 'help' } };
-  if (a === 'sources') return { route: { page: 'sources' } };
   if (a === 'settings') return { route: { page: 'settings', section: b } };
   if (a === 'w' && b) {
     if (c === 'c' && d) {
@@ -89,7 +100,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
           params: {
             view: opt(q.get('view')), level: opt(q.get('level')), at: opt(q.get('at')),
             compare: opt(q.get('compare')), split: opt(q.get('split')), details: opt(q.get('details')),
-            pane: pane === 'props' || pane === 'io' || pane === 'changes' || pane === 'yaml' ? pane : undefined,
+            pane: (EDITOR_PANES as (string | null)[]).includes(pane) ? pane as EditorPane : undefined,
             sel: sel ? sel.split(',').map(s => s.trim()).filter(Boolean) : undefined,
           },
         },
@@ -115,6 +126,8 @@ function qs(entries: [string, string | undefined][]): string {
 export function formatRoute(r: Route): string {
   switch (r.page) {
     case 'home': return '#/home';
+    case 'projects': return '#/projects';
+    case 'catalog': return '#/catalog';
     case 'create': return '#/create' + qs([['ws', r.ws], ['type', r.type]]);
     case 'browse': return '#/browse' + qs([['tab', r.tab], ['q', r.q]]);
     case 'library': return '#/library';
@@ -140,6 +153,10 @@ export function formatRoute(r: Route): string {
 // convenience builders
 export const R = {
   home: (): Route => ({ page: 'home' }),
+  projects: (): Route => ({ page: 'projects' }),
+  catalog: (): Route => ({ page: 'catalog' }),
+  help: (): Route => ({ page: 'help' }),
+  settings: (section?: string): Route => ({ page: 'settings', section }),
   create: (ws?: WorkspaceId, type?: string): Route => ({ page: 'create', ws, type }),
   browse: (tab?: BrowseTab): Route => ({ page: 'browse', tab }),
   capture: (type?: string): Route => ({ page: 'capture', type }),

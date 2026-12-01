@@ -50,9 +50,9 @@ export function useShell(): ShellCtx {
 function readHash() { return typeof location !== 'undefined' ? location.hash : '#/home'; }
 
 export function ShellProvider({ runtime, registry, children, isPhone, prefs: prefsIn }: { runtime: ProjectRuntime; registry: TypeRegistry; children: ReactNode; isPhone: boolean; prefs?: PrefsStore }) {
-  const snap = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
+  const snap = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot, runtime.getSnapshot);
   const prefs = useMemo(() => prefsIn ?? createPrefs(), [prefsIn]);
-  const prefsState = useSyncExternalStore(prefs.subscribe, prefs.get);
+  const prefsState = useSyncExternalStore(prefs.subscribe, prefs.get, prefs.get);
   const [hash, setHash] = useState(readHash);
   useEffect(() => {
     const on = () => setHash(readHash());

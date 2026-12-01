@@ -10,17 +10,22 @@ import './css/editor.css';
 import './css/phone.css';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry } from '../sdk/plugin';
-import { ToastProvider, useMediaQuery, useToast } from '../ds';
-import { OUT_OF_SCOPE_EN, OUT_OF_SCOPE_PL, scopedStep } from './undoScope';
+import { Button, I, Table, ToastProvider, useMediaQuery } from '../sdk/ui/kit';
+import { OUT_OF_SCOPE_KEY, scopedStep } from './undoScope';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { BottomNav, Rail, TopBar } from './chrome';
-import { AssistantPane, CommandPalette, ConflictBanner, ProblemsPanel, SaveDialog, useAutosave } from './overlays';
+import { AssistantPane, CommandPalette, ConflictBanner, ProblemsPanel, SaveDialog, shellActions, useAutosave } from './overlays';
 import { NewWorkspaceHost, WorkflowAutoAssign } from './flowsMount';
-import { PhoneSwitcher, TabBar, useTabSync } from './TabBar';
+import { PhoneSwitcher, useTabSync } from './TabBar';
+import { classifyToast, notify } from './notify/notify';
+import { ErrorNotice, MessageSlot } from './notify/NoticeHost';
+import { PartBanner } from './notify/PartBanner';
+import type { Route } from './router';
+import { R } from './router';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
-import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
+import { CreatePage, HomePage } from './pages/hubs';
 import { LibraryPage, NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
 import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
@@ -42,7 +47,6 @@ import type { MappingDialogProps } from './editor/mappingSlot';
 const LazyMapping = lazy(() => import('./mapping').then(m => ({ default: m.SlotMappingDialog })));
 registerMappingDialog((p: MappingDialogProps) => createElement(Suspense, { fallback: null }, createElement(LazyMapping, p)));
 import type { PrefsStore } from './format';
-import { I } from '../ds';
 
 export interface ShellAppProps { runtime: ProjectRuntime; registry: TypeRegistry; prefs?: PrefsStore }
 
@@ -50,7 +54,7 @@ export function ShellApp({ runtime, registry, prefs }: ShellAppProps) {
   // phone layout below 768 px, and on landscape phones whose height leaves too little canvas (R1 C-09: 844×390)
   const isPhone = useMediaQuery('(max-width: 767px), (max-height: 519px) and (max-width: 1023px)');
   return (
-    <ToastProvider>
+    <ToastProvider sink={t => notify(classifyToast(t))}>
       <ShellProvider runtime={runtime} registry={registry} isPhone={isPhone} prefs={prefs}>
         <VerbsProvider>
           <Shell />
@@ -60,14 +64,36 @@ export function ShellApp({ runtime, registry, prefs }: ShellAppProps) {
   );
 }
 
+/** One entry per page (Route['page']): what renders and whether the page fills the main area (no scrolling).
+ *  Extension point for S5 and later stages – see the header of router.ts. */
+type PageEntry<P extends Route['page']> = (route: Extract<Route, { page: P }>, ctx: { t: ReturnType<typeof useShell>['t']; locale: ReturnType<typeof useShell>['locale'] }) => { el: JSX.Element; full?: boolean };
+const lazyPage = (el: JSX.Element) => <Suspense fallback={<PageLoading />}>{el}</Suspense>;
+export const PAGES: { [P in Route['page']]: PageEntry<P> } = {
+  home: () => ({ el: <HomePage /> }),
+  projects: () => ({ el: <ProjectsPage /> }),                          // S5 replaces with the Projects page
+  catalog: () => ({ el: <LibraryPage /> }),                            // the product library until the Catalog page (E01-F08-S01)
+  create: () => ({ el: <CreatePage /> }),                              // "New part" page until S5's New part menu
+  capture: r => ({ el: lazyPage(<CapturePage type={r.type} />) }),
+  help: (_r, { t }) => ({ el: <PlaceholderPage title={t('shell.help')} text={t('help.lead')} icon={I.help} /> }),
+  settings: (r, { locale }) => ({ el: r.section === 'sources' ? lazyPage(<div className="sh-page"><SourcesPage locale={locale} /></div>) : <SettingsPage section={r.section} /> }),
+  workspace: r => ({ el: lazyPage(<WorkspacePage route={r} />), full: r.tab === 'connections' }),
+  component: r => ({ el: <><PartBanner part={r.id} /><SplitHost key={r.ws + '/' + r.id} ws={r.ws} id={r.id} params={r.params} /></>, full: true }),
+  notfound: () => ({ el: <NotFoundPage /> }),
+  // v1 hubs: parseRoute redirects these hashes; the entries only cover a stale in-memory route
+  browse: () => ({ el: <ProjectsPage /> }),
+  library: () => ({ el: <LibraryPage /> }),
+  approvals: () => ({ el: <HomePage /> }),
+  sources: (_r, { locale }) => ({ el: lazyPage(<div className="sh-page"><SourcesPage locale={locale} /></div>) }),
+};
+
 function Shell() {
   const s = useShell();
   const { route, isPhone, overlays, runtime, snap, t, locale } = s;
-  const toast = useToast();
   const [assistant, setAssistant] = useState(false);
   const [switcher, setSwitcher] = useState(false);
   useTabSync();
   useAutosave();
+  useEffect(() => { shellActions.toggleAssistant = () => setAssistant(a => !a); return () => { shellActions.toggleAssistant = undefined; }; }, []);
   // E38-F03-S02 dev mode: localStorage.myhouseDevVerify = '1' verifies declared dependsOn after each evaluation
   useEffect(() => {
     let on = false; try { on = localStorage.getItem('myhouseDevVerify') === '1'; } catch { /* no storage */ }
@@ -79,7 +105,8 @@ function Shell() {
     const d = s.prefsState.display;
     document.documentElement.dataset.density = d.density;
     document.documentElement.dataset.touch = d.touch ? 'on' : 'off';
-  }, [s.prefsState.display]);
+    document.documentElement.dataset.mode = s.prefsState.mode;
+  }, [s.prefsState.display, s.prefsState.mode]);
 
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   useEffect(() => {
@@ -88,46 +115,31 @@ function Shell() {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); overlays.setPalette(!overlays.palette); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (runtime.getSnapshot().current) overlays.setSave(true); return; }
+      if (mod && e.key === 'j') { e.preventDefault(); setAssistant(a => !a); return; }
       if (typing) return;
-      const step = (dir: 'undo' | 'redo') => { if (!scopedStep(runtime, route as never, dir)) toast({ text: locale === 'pl' ? OUT_OF_SCOPE_PL : OUT_OF_SCOPE_EN, tone: 'warning' }); };
+      const step = (dir: 'undo' | 'redo') => { if (!scopedStep(runtime, route as never, dir)) notify({ kind: 'result', text: t(OUT_OF_SCOPE_KEY) }); };
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey ? 'redo' : 'undo'); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); step('redo'); return; }
-      if (mod && e.key === 'j') { e.preventDefault(); setAssistant(a => !a); }
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
-  }, [overlays, runtime, route, locale, toast]);
+  }, [overlays, runtime, route, t]);
 
-  let page: JSX.Element;
-  let full = false;
-  switch (route.page) {
-    case 'home': page = <HomePage />; break;
-    case 'create': page = <CreatePage />; break;
-    case 'browse': page = <BrowsePage />; break;
-    case 'library': page = <LibraryPage />; break;
-    case 'approvals': page = <PlaceholderPage title={t('nav.approvals')} text={t('appr.lead')} icon={I.approvals} />; break;
-    case 'capture': page = <Suspense fallback={null}><CapturePage type={route.type} /></Suspense>; break;
-    case 'help': page = <PlaceholderPage title={t('nav.help')} text={t('help.lead')} icon={I.help} />; break;
-    case 'settings': page = <SettingsPage section={route.section} />; break;
-    case 'sources': page = <Suspense fallback={null}><div className="sh-page"><SourcesPage locale={locale} /></div></Suspense>; break;
-    case 'workspace': page = <Suspense fallback={null}><WorkspacePage route={route} /></Suspense>; full = route.tab === 'connections'; break;
-    case 'component': page = <SplitHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
-    default: page = <NotFoundPage />;
-  }
+  const { el: page, full } = (PAGES[route.page] as PageEntry<Route['page']>)(route as never, { t, locale });
 
   return (
     <div className={'ds-root sh-app' + (isPhone ? ' is-phone' : '') + (full ? ' is-full' : '')}>
-      <a className="sh-skip" href="#sh-main">{locale === 'pl' ? 'Przejdź do treści' : 'Skip to content'}</a>
-      <TopBar onSwitcher={() => setSwitcher(true)} />
+      <a className="sh-skip" href="#sh-main">{t('shell.skip')}</a>
+      <TopBar onSwitcher={isPhone ? () => setSwitcher(true) : undefined} />
       <EnginePanelHost />
       <WhyDialogHost />
       <ObjectExplorerHost />
       <ImportHost />
       <SourceBindingHost />
-      {!isPhone && <Rail assistant={assistant} onAssistant={() => setAssistant(a => !a)} />}
+      {!isPhone && <Rail />}
       <div className="sh-mainwrap">
         <main id="sh-main" className="sh-main" tabIndex={-1}>
-          {!isPhone && <TabBar />}
           <ConflictBanner />
+          <ErrorNotice />
           {snap.error && route.page !== 'workspace' && route.page !== 'component' && <ErrorBanner error={snap.error} />}
           {page}
         </main>
@@ -137,8 +149,8 @@ function Shell() {
       {isPhone && overlays.problems && <ProblemsPanel />}
       {isPhone && route.page !== 'component' && <BottomNav />}
       {isPhone && <PhoneSwitcher open={switcher} onClose={() => setSwitcher(false)} />}
-      {isPhone && <TabBar />}
-      <CommandPalette />
+      {isPhone && <CommandPalette />}
+      <MessageSlot />
       <NewComponentSheet />
       <SaveDialog />
       <NewWorkspaceHost />
@@ -147,6 +159,33 @@ function Shell() {
   );
 }
 
+function PageLoading() {
+  const { t } = useShell();
+  return <div className="sh-page" role="status"><p className="ds-hint">{t('shell.loadingPage')}</p></div>;
+}
+
+/** Interim Projects page (#/projects) until S5's: every local project with its kind and number of parts. */
+function ProjectsPage() {
+  const { t, snap, navigate, overlays } = useShell();
+  type W = (typeof snap.workspaces)[number];
+  return (
+    <div className="sh-page">
+      <header className="sh-pagehead">
+        <h1 className="ds-h1 ds-grow">{t('shell.projects')}</h1>
+        <Button variant="primary" icon={I.create} onClick={() => overlays.setNewWorkspace(true)} data-testid="projects-new">{t('projects.new')}</Button>
+      </header>
+      <div className="ds-card sh-tablecard">
+        <Table<W> label={t('shell.projects')} rows={snap.workspaces} rowKey={w => w.id} rowLabel={w => w.name} onRowClick={w => navigate(R.ws(w.id))}
+          empty={<p className="ds-hint" style={{ padding: 16 }}>{t('projects.none')}</p>}
+          columns={[
+            { key: 'name', header: t('projects.name'), render: w => <a className="sh-strong sh-rowlink" href={`#/w/${encodeURIComponent(w.id)}`} data-testid={`projects-row-${w.id}`}>{w.name}</a> },
+            { key: 'kind', header: t('projects.kind'), render: w => <span className="sh-dim">{t(`ws.kind.${w.kind}` as 'ws.kind.house')}</span> },
+            { key: 'parts', header: t('projects.parts'), align: 'right', render: w => <span className="ds-num">{w.components}</span> },
+          ]} />
+      </div>
+    </div>
+  );
+}
 
 /** E36-F02-S05: a banner (never a full page) that says what happened and what to do; the code goes in a details expander. */
 function ErrorBanner({ error }: { error: string }) {

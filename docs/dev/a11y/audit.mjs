@@ -91,6 +91,8 @@ const pages = [
   { name: 'home', hash: '#/home', reflow: true }, { name: 'list', hash: '#/w/{ws}', reflow: true }, { name: 'canvas', hash: '#/w/{ws}/connections' },
   { name: 'editor', hash: '#/w/{ws}/c/{plan}' }, { name: 'changes', hash: '#/w/{ws}/changes', reflow: true }, { name: 'settings', hash: '#/settings', reflow: true },
   { name: 'create', hash: '#/create', reflow: true }, { name: 'kit', hash: '#/settings/ds' },
+  // ux-v2 S1b: new shell pages
+  { name: 'projects', hash: '#/projects', reflow: true }, { name: 'catalog', hash: '#/catalog', reflow: true }, { name: 'sources', hash: '#/settings/sources' },
 ];
 const report = [];
 try {
@@ -105,7 +107,7 @@ try {
       await page.goto(`${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan))}`, { waitUntil: 'networkidle0' });
       await new Promise(r => setTimeout(r, 900));
       // transient toasts (seeding, autosave) are dismissed first – they are not part of the page under test
-      await page.evaluate(() => document.querySelectorAll('.ds-toast__x').forEach(b => b.click()));
+      await page.evaluate(() => document.querySelectorAll('.ds-toast__x, .sh-message__x').forEach(b => b.click()));
       const v = await page.evaluate(inPage);
       // focus visible and not obscured: first 20 tab stops
       await page.evaluate(() => document.activeElement?.blur());

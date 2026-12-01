@@ -360,10 +360,13 @@ interface ToastEntry extends ToastInput { id: number }
 export const toastDuration = (t: Pick<ToastInput, 'action' | 'tone'>) => (t.action || t.tone === 'danger' ? 8000 : 5000);
 const ToastCtx = createContext<(t: ToastInput) => void>(() => undefined);
 export const useToast = () => useContext(ToastCtx);
-export function ToastProvider({ children }: { children: ReactNode }) {
+/** `sink` (ux-v2 S1b): hand every toast to the host's notification service instead of showing it here. */
+export function ToastProvider({ children, sink }: { children: ReactNode; sink?: (t: ToastInput) => void }) {
   const [items, setItems] = useState<ToastEntry[]>([]);
   const seq = useRef(0);
+  const sinkRef = useRef(sink); sinkRef.current = sink;
   const push = useCallback((t: ToastInput) => {
+    if (sinkRef.current) { sinkRef.current(t); return; }
     const id = ++seq.current;
     setItems(xs => [...xs, { ...t, id }].slice(-2));
     setTimeout(() => setItems(xs => xs.filter(x => x.id !== id)), toastDuration(t));

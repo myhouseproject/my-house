@@ -1,4 +1,4 @@
-// Undo boundary for component editors: inside an editor, Ctrl+Z / "Cofnij" only undoes edits of that component.
+// Undo boundary for project-part editors: inside an editor, Ctrl+Z / Undo only undoes edits of that part.
 // Creating (or otherwise changing) the component itself is undone from the workspace view or the history panel –
 // so a few Ctrl+Z too many never deletes the plan the user is drawing.
 import type { Changeset } from '../core/model';
@@ -33,5 +33,5 @@ export function scopedStep(rt: UndoRuntime, route: UndoRoute, dir: 'undo' | 'red
   return true;
 }
 
-export const OUT_OF_SCOPE_PL = 'Ten krok nie dotyczy tego składnika (np. jego utworzenie) – cofnij go z widoku obszaru roboczego albo z panelu Historia.';
-export const OUT_OF_SCOPE_EN = 'This step is not an edit of this component (e.g. its creation) – undo it from the workspace view or the History panel.';
+/** String key of the message shown when Ctrl Z / Ctrl Y is out of the editor's scope (i18n/shell.ts). */
+export const OUT_OF_SCOPE_KEY = 'undo.outOfScope' as const;

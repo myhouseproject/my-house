@@ -13,7 +13,9 @@
 //                  and the why button opens the chain (R07-like single-room replay on synthetic data);
 //   option-switch  every editor with an options bar (sdk/options) switches A → B → A through the radiogroup and the
 //                  status settles (a Finishes/cladding component is created first – it uses sdk/options);
-//   canvas-keys    connections canvas: Tab enters a node, arrows move, Enter opens the editor (E05-F01-S03).
+//   canvas-keys    connections canvas: Tab enters a node, arrows move, Enter opens the editor (E05-F01-S03);
+//   shell-nav      ux-v2 S1b: Home → Projects (rail) → project → part via the rail → switch part via the breadcrumb →
+//                  Ctrl K "floor plan" → Enter; never more than one transient message on screen.
 import { writeFileSync } from 'node:fs';
 import { LOCALE, chromePath, loadPuppeteer, serve, setLocale } from '../perf/lib.mjs';
 
@@ -53,6 +55,9 @@ async function componentIds(page) {
     return [...document.querySelectorAll('[data-node]')].map(n => n.getAttribute('data-node'));
   });
 }
+
+/** Transient messages on screen (spec §7: at most one). */
+const transientCount = page => page.evaluate(() => document.querySelectorAll('.sh-message, .ds-toast').length);
 
 const FLOWS = {
   async 'new-house'(page, base) {
@@ -246,6 +251,50 @@ const FLOWS = {
       return { component: id, switchMs: Date.now() - t0 };
     }
     return { skipped: 'no type with options could be created' };
+  },
+
+  async 'shell-nav'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'the rail, breadcrumb switcher and top-bar search are desktop chrome (phone: S6p)' };
+    const ws = await startTemplate(page, base, 'new-house');
+    let maxMsgs = await transientCount(page);
+    await page.waitForSelector('[data-testid^="rail-part-"]', { timeout: 15000 });
+    await page.goto(`${base}#/home`, { waitUntil: 'domcontentloaded' });
+    await page.click('[data-testid="rail-projects"]');
+    await page.waitForFunction(() => location.hash === '#/projects', { timeout: 5000 });
+    const row = `[data-testid="projects-row-${ws}"]`;
+    await page.waitForSelector(row, { timeout: 10000 });
+    await page.click(row);
+    await page.waitForFunction(w => decodeURIComponent(location.hash) === `#/w/${w}`, { timeout: 5000 }, ws);
+    if (!(await page.$('[data-testid="rail-project"][aria-current="page"]'))) throw new Error('the rail does not mark the project page as current');
+    await page.click('[data-testid^="rail-part-"]');
+    await page.waitForFunction(() => location.hash.includes('/c/'), { timeout: 10000 });
+    const first = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));
+    if (!(await page.$(`[data-testid="rail-part-${first}"][aria-current="page"]`))) throw new Error('the open part is not marked current in the rail');
+    maxMsgs = Math.max(maxMsgs, await transientCount(page));
+    // breadcrumb part switcher: open, pick another part with the keyboard
+    await page.click('[data-testid="crumb-part"]');
+    await page.waitForSelector('[data-testid="crumb-part-menu"] [role=menuitemradio]', { timeout: 5000 });
+    const other = await page.evaluate(() => [...document.querySelectorAll('[data-testid="crumb-part-menu"] [role=menuitemradio][aria-checked="false"]')].map(b => b.dataset.testid)[0]);
+    if (!other) throw new Error('the part switcher lists no other part');
+    await page.click(`[data-testid="${other}"]`);
+    const otherId = other.replace(/^menu-part-/, '');
+    await page.waitForFunction(id => decodeURIComponent(location.hash).includes(`/c/${id}`), { timeout: 5000 }, otherId);
+    await page.waitForSelector('.sh-editor', { timeout: 15000 }); await sleep(1000);   // let the editor take its initial focus first
+    // Ctrl K → "floor plan" → Enter opens a floor plan part
+    await page.keyboard.down('Control'); await page.keyboard.press('k'); await page.keyboard.up('Control');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'top-search', { timeout: 3000 });
+    await page.keyboard.type('floor plan');
+    await page.waitForFunction(() => [...document.querySelectorAll('[role=listbox] [role=option]')].some(o => /^pal-k:/.test(o.dataset.testid ?? '')), { timeout: 5000 })
+      .catch(() => { throw new Error('Ctrl K found no part for "floor plan"'); });
+    await sleep(300);
+    const selected = () => page.evaluate(() => document.querySelector('[role=listbox] [role=option][aria-selected=true]')?.dataset.testid ?? '');
+    for (let i = 0; i < 12 && !/^pal-k:/.test(await selected()); i++) await page.keyboard.press('ArrowDown');
+    if (!/^pal-k:/.test(await selected())) throw new Error('could not reach the part result with the arrow keys');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /\/c\/[^?]*(plan|rzut)/i.test(decodeURIComponent(location.hash)), { timeout: 5000 });
+    maxMsgs = Math.max(maxMsgs, await transientCount(page));
+    if (maxMsgs > 1) throw new Error(`${maxMsgs} transient messages on screen at once`);
+    return { ws, first, switchedTo: otherId, maxMsgs };
   },
 
   async 'canvas-keys'(page, base, vp) {

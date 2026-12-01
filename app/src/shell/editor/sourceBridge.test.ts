@@ -30,8 +30,8 @@ describe('source bindings mounted in the shell', () => {
     const site = createBuiltinRegistry().get('myhouse.site')!;
     expect(authoringOf({ ...site, manifest: { ...site.manifest, authoring: ['file', 'drawing', 'external'] } })).toEqual(['file', 'yaml', 'draw', 'external']);
   });
-  it('#/sources is a route', () => {
-    expect(parseRoute('#/sources').route).toEqual({ page: 'sources' });
-    expect(formatRoute({ page: 'sources' })).toBe('#/sources');
+  it('data sources have a route (ux-v2 S1b: under Settings; the old #/sources redirects)', () => {
+    expect(parseRoute('#/settings/sources').route).toEqual({ page: 'settings', section: 'sources' });
+    expect(parseRoute(formatRoute({ page: 'sources' })).redirect).toBe('#/settings/sources');
   });
 });
