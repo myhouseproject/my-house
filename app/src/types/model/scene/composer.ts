@@ -34,7 +34,7 @@ export class SceneComposer {
   private visible: (i: SceneItem) => boolean = () => true;
   private selected = new Set<string>();
   private hover: string | null = null;
-  private preview: { pick: string; offset: THREE.Vector3 } | null = null;
+  private preview: { picks: Set<string>; offset: THREE.Vector3 } | null = null;
   private xray = false;
   private edgesOn = true;
   private edgesDirty = true;
@@ -184,9 +184,10 @@ export class SceneComposer {
   setVisibility(pred: (i: SceneItem) => boolean) { this.visible = pred; this.refreshAll(); this.edgesDirty = true; }
   setSelection(picks: Iterable<string>, hover: string | null = null) { this.selected = new Set(picks); this.hover = hover; this.refreshAll(); }
   setHover(hover: string | null) { if (hover !== this.hover) { this.hover = hover; this.refreshAll(); } }
-  /** Live preview of a move: translate every item picked as `pick` (viewer metres). */
-  setPreview(pick: string | null, offset?: V3) {
-    this.preview = pick && offset ? { pick, offset: new THREE.Vector3(...offset) } : null;
+  /** Live preview of a move: translate every item picked as one of `picks` (viewer metres). */
+  setPreview(picks: string | string[] | null, offset?: V3) {
+    const set = new Set(picks === null ? [] : typeof picks === 'string' ? [picks] : picks);
+    this.preview = set.size && offset ? { picks: set, offset: new THREE.Vector3(...offset) } : null;
     this.refreshAll(); this.edgesDirty = true;
   }
   setXray(on: boolean) {
@@ -209,7 +210,7 @@ export class SceneComposer {
     b.mesh.setVisibleAt(e.instId, this.visible(e.item));
     const c = this.selected.has(e.item.pick) ? SELECTED : this.hover === e.item.pick ? HOVER : WHITE;
     b.mesh.setColorAt(e.instId, c);
-    if (this.preview && this.preview.pick === e.item.pick) this.matrix.makeTranslation(this.preview.offset);
+    if (this.preview && this.preview.picks.has(e.item.pick)) this.matrix.makeTranslation(this.preview.offset);
     else this.matrix.identity();
     b.mesh.setMatrixAt(e.instId, this.matrix);
   }
@@ -222,7 +223,7 @@ export class SceneComposer {
     let n = 0;
     if (this.edgesOn) for (const e of this.entries.values()) {
       if (!this.visible(e.item) || e.item.category === 'finishes') continue;
-      const o = this.preview && this.preview.pick === e.item.pick ? this.preview.offset : null;
+      const o = this.preview && this.preview.picks.has(e.item.pick) ? this.preview.offset : null;
       parts.push({ a: e.edges, o }); n += e.edges.length;
     }
     const arr = new Float32Array(n);

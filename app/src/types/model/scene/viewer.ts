@@ -137,7 +137,7 @@ export class ModelViewer {
   setVisibility(pred: (i: SceneItem) => boolean) { this.composer.setVisibility(pred); this.capsDirty = true; this.dirty = true; }
   setXray(on: boolean) { this.composer.setXray(on); this.dirty = true; }
   setEdges(on: boolean) { this.composer.setEdges(on); this.dirty = true; }
-  setPreview(pick: string | null, offsetProject?: P3) { this.composer.setPreview(pick, offsetProject ? toViewer(offsetProject) : undefined); this.dirty = true; }
+  setPreview(picks: string | string[] | null, offsetProject?: P3) { this.composer.setPreview(picks, offsetProject ? toViewer(offsetProject) : undefined); this.dirty = true; }
   setReducedMotion(v: boolean) { this.reducedMotion = v; this.controls.enableDamping = !v; }
 
   private fitSun() {
