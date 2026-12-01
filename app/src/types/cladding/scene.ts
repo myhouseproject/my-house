@@ -4,7 +4,9 @@ import type { DisplayList, DItem, Layer } from '../../sdk/ui/display';
 import type { P, Piece, Ring, SurfaceLayout } from '../../kernel/tiles';
 import { apply, bboxOf, invert, visibleTile } from '../../kernel/tiles';
 import type { BandDesign, SurfaceDesign } from './model';
-import type { ProductRec, SurfaceRec } from './engine';
+import type { ProductRec, SurfacePoint, SurfaceRec } from './engine';
+import { findProduct } from './engine';
+export { projectPoints } from './engine';
 
 export const W = (p: P): P => [p[0], -p[1]];
 export const fromW = (p: P): P => [p[0], -p[1]];
@@ -19,6 +21,8 @@ export interface SceneOptions {
   hover?: string;
   /** Ghost outlines (optimise preview / review: layout with the accepted geometry). */
   ghost?: { pieces: Piece[]; outline?: Ring; label: string };
+  /** Service points on this surface (sockets, outlets) – drawn with their label; pieces they fall in are marked. */
+  points?: readonly SurfacePoint[];
 }
 
 /** Snap lines (u and v values) for the start point: outline corners, opening edges and centres, the surface centre,
@@ -37,23 +41,6 @@ export function snapLines(rec: SurfaceRec, points: readonly { u: number; v: numb
   return { u, v };
 }
 
-/** Service points (plan position + height) projected into a surface frame (needs frame3d). */
-export function projectPoints(rec: SurfaceRec, pts: readonly { urn: string; kind: string; position: [number, number]; height_mm: number; surface?: string }[]): { u: number; v: number; label: string }[] {
-  const f = rec.frame3d;
-  if (!f) return [];
-  const out: { u: number; v: number; label: string }[] = [];
-  for (const p of pts) {
-    if (p.surface && p.surface !== rec.urn && p.surface.split('#').pop() !== rec.urn.split('#').pop()) continue;
-    const d = [p.position[0] - f.origin[0], p.position[1] - f.origin[1], p.height_mm - f.origin[2]];
-    const n = [f.u[1] * f.v[2] - f.u[2] * f.v[1], f.u[2] * f.v[0] - f.u[0] * f.v[2], f.u[0] * f.v[1] - f.u[1] * f.v[0]];
-    const dist = Math.abs(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
-    if (!p.surface && dist > 300) continue;                       // not on this wall
-    const uu = d[0] * f.u[0] + d[1] * f.u[1] + d[2] * f.u[2], vv = d[0] * f.v[0] + d[1] * f.v[1] + d[2] * f.v[2];
-    out.push({ u: Math.round(uu * 10) / 10, v: Math.round(vv * 10) / 10, label: `${p.kind} ${p.urn.split('#').pop()}` });
-  }
-  return out;
-}
-
 function visible(p: Piece, band: BandDesign | undefined, prod: ProductRec | undefined): Ring[] {
   const j = band?.joint.width_mm ?? 0;
   if (!prod?.length_mm || !prod.width_mm || j <= 0) return [p.shape.outer];
@@ -70,7 +57,7 @@ export function buildScene(rec: SurfaceRec, design: SurfaceDesign | undefined, l
   for (const s of layout?.region ?? []) base.push({ k: 'path', pts: ring(s.outer), holes: s.holes.map(ring), closed: true, style: { fill: '#FFFFFF' } });
   const b = bboxOf(rec.outline);
   if (layout && design) layout.bands.forEach((bl, i) => {
-    const bd = design.bands[i], prod = o.products.find(p => p.id === bd?.product);
+    const bd = design.bands[i], prod = findProduct(o.products, bd?.product);
     const paintLike = !bl.pieces.length;
     for (const s of bl.region) (paintLike ? tiles : joints).push({ k: 'path', id: `band:${bd?.id}`, pts: ring(s.outer), holes: s.holes.map(ring), closed: true,
       style: { fill: paintLike ? (prod?.color ?? '#F4F1EA') : (bd?.joint.color ?? '#B8B2A7'), ...(paintLike && bd?.kind === 'plaster' ? { hatch: { kind: 'dots', color: '#9CA3AF', spacing: 9 } } : {}) } });
@@ -102,9 +89,15 @@ export function buildScene(rec: SurfaceRec, design: SurfaceDesign | undefined, l
     for (const p of o.ghost.pieces) if (!p.full) ghost.push({ k: 'path', pts: ring(p.shape.outer), closed: true, style: { stroke: TINT.ghost, width: 1.2, dash: [4, 3], fill: p.small ? 'rgba(124,58,237,0.18)' : undefined } });
     if (o.ghost.outline) ghost.push({ k: 'path', pts: ring(o.ghost.outline), closed: true, style: { stroke: TINT.ghost, width: 2, dash: [10, 5] } });
   }
+  const pts: DItem[] = [];
+  for (const q of o.points ?? []) {
+    const shape = /socket|switch|data|tv|light/.test(q.kind) ? 'square' as const : 'circle' as const;
+    pts.push({ k: 'glyph', id: `point:${q.urn}`, at: W([q.u, q.v]), shape, size: 7, color: '#0F766E', fill: false, label: q.label });
+    pts.push({ k: 'text', at: W([q.u + 45, q.v + 45]), text: `${q.label} (${Math.round(q.u)}; h ${Math.round(q.v)})`, size: 10, color: '#0F766E', anchor: 'start', baseline: 'bottom', halo: '#FFFFFF' });
+  }
   const layers: Layer[] = [
     { id: 'base', items: base }, { id: 'joints', items: joints }, { id: 'tiles', items: tiles, pickable: true }, { id: 'cuts', items: cuts, pickable: true },
-    { id: 'holes', items: holes }, { id: 'outline', items: [outline] }, { id: 'bands', items: bands }, { id: 'labels', items: labels }, { id: 'dims', items: dims }, { id: 'ghost', items: ghost },
+    { id: 'holes', items: holes }, { id: 'outline', items: [outline] }, { id: 'bands', items: bands }, { id: 'labels', items: labels }, { id: 'dims', items: dims }, { id: 'points', items: pts }, { id: 'ghost', items: ghost },
   ];
   return { layers };
 }

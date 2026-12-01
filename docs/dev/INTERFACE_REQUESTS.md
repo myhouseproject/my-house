@@ -877,3 +877,16 @@ the editor would `await import()` it only for HEIC files.
 
 D-12 (documents page inventory) – **resolved**: pdf.js in a Documents worker (`types/documents/pdf/`), `documents.setPages`
 re-reads PDFs uploaded before R2. D-08 and R1-A7 – implemented as staged contracts (B-01).
+
+## A2-08 – integration round (status)
+- E-R6 / B-10 done: products come from ProductRef 1.0 or 1.1 (`productsOf()` of contracts/r2b.ts – whole library
+  catalogue; categories tile/board/paint/material are finishes, fixtures and furniture are skipped). Bands and pieces carry
+  the library URN `<ws>/<lib>#<id>` (a band that stored the bare id or `#id` is resolved to the URN). Pieces are
+  published for every tiles/boards/panel band of every option.
+- D-R2-06 confirmed, no rename needed: `cladding.assignProduct { surface, product }` works as the façade sends it
+  (kind defaults to tile, band = whole surface; `surface` may be the element id 'R07.S2' – it updates the existing finish
+  of the full SurfaceSet URN instead of adding a second one). `cladding.setOrigin { surface, x, y }` is accepted as an
+  alias of `{ surface, band, origin: [u, v] }` (first tile band when `band` is omitted).
+- D-R2-08 done for cladding: ServicePointSet points with `surface` + `u_mm` + `height_mm` (1.1) – or a plan position
+  projected through `frame3d` – are drawn on the wall view (glyph + label + u/h) and listed in the cut analysis; the
+  cut-list Table gets a `points` column ("Otwory na punkty") and rows for full tiles that need a hole.

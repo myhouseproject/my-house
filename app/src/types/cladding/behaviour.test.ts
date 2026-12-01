@@ -110,7 +110,7 @@ describe('scene and snaps', () => {
     expect(sn.u.map(x => x.at)).toEqual(expect.arrayContaining([150, 950, 550, 1325]));
     expect(doorWidths(s1)).toEqual([800]);
     const rec = { ...s1, frame3d: { origin: [0, 0, 0] as [number, number, number], u: [1, 0, 0] as [number, number, number], v: [0, 0, 1] as [number, number, number] } };
-    expect(projectPoints(rec, [{ urn: 'x#SP1', kind: 'water_cold', position: [1200, 10], height_mm: 900 }])).toEqual([{ u: 1200, v: 900, label: 'water_cold SP1' }]);
+    expect(projectPoints(rec, [{ urn: 'x#SP1', kind: 'water_cold', position: [1200, 10], height_mm: 900 }])).toEqual([{ urn: 'x#SP1', kind: 'water_cold', u: 1200, v: 900, label: 'water_cold SP1' }]);
     const design = ctx.options.options[0].finishes.find(f => f.surface === s1.urn)!;
     expect(bandSpec(design.bands[0], ctx.products).tile).toEqual({ length_mm: 1197, width_mm: 597 });
   });
@@ -126,5 +126,49 @@ describe('scene and snaps', () => {
     const small = cuts.filter(i => i.k === 'path' && i.style.hatch);
     expect(small.length).toBe(s.layout!.bands[0].pieces.filter(x => x.small).length);
     expect(list.layers.find(l => l.id === 'labels')!.items.some(i => i.k === 'text' && /^⚠?C\d+$/.test(i.text))).toBe(true);
+  });
+});
+
+describe('integration: library catalogue, bathroom façade commands, service points', () => {
+  const lib = {
+    product: { urn: 'demo/lib#tile-a', id: 'tile-a', name: 'Płytka A', category: 'tile', actual_mm: { w: 1197, h: 597 }, pack: { pcs: 2 }, prices: [], assets: [], tags: [], colour: '#ddd8cc' },
+    products: [
+      { urn: 'demo/lib#tile-a', id: 'tile-a', name: 'Płytka A', category: 'tile', actual_mm: { w: 1197, h: 597 }, pack: { pcs: 2 }, prices: [], assets: [], tags: [], colour: '#ddd8cc' },
+      { urn: 'demo/lib#wc-1', id: 'wc-1', name: 'WC', category: 'fixture', size_mm: { w: 360, d: 540, h: 400 }, prices: [], assets: [], tags: [] },
+    ],
+    library: { component: 'lib', revision: 3 },
+  };
+  it('ProductRef 1.1: finish products from the catalogue (fixtures skipped), URNs published on bands and pieces', () => {
+    const c0 = bathroomCase(cladding);
+    const inputs = { ...c0.inputs, products: [{ connectorId: 'c-lib', payload: lib }] };
+    // the bathroom façade sends { surface: 'R90.S2', product } – element id, no kind / height
+    const comp = run(c0.component, 'cladding.assignProduct', { surface: 'R90.S2', product: 'demo/lib#tile-a' });
+    const fin = opts(comp).options[0].finishes.filter(f => f.surface.endsWith('R90.S2'));
+    expect(fin).toHaveLength(1);                                    // the existing finish was updated, not duplicated
+    const out = computeAll(cladding, comp, inputs);
+    const f = (out.layout as FinishLayout).finishes.find(x => x.option === 'A' && x.surface.endsWith('R90.S2'))!;
+    expect(f.bands[0].product).toBe('demo/lib#tile-a');
+    expect(f.pieces.length).toBeGreaterThan(0);
+    expect(f.pieces.every(p => p.product === 'demo/lib#tile-a')).toBe(true);
+    const { ctx } = layoutAll(CladdingPart.parse(comp.parts[CLADDING]), opts(comp), inputs);
+    expect(ctx.products.some(p => p.id === 'demo/lib#wc-1')).toBe(false);
+  });
+  it('setOrigin alias { surface, x, y } moves the first tile band', () => {
+    const c = run(bathroomCase(cladding).component, 'cladding.setOrigin', { surface: 'R90.S1', x: 300, y: 10 });
+    expect(opts(c).options[0].finishes.find(f => f.surface.endsWith('R90.S1'))!.bands[0].origin).toEqual([300, 10]);
+  });
+  it('ServicePointSet 1.1 points (surface + u_mm + height) are drawn and listed with the pieces they fall in', () => {
+    const c0 = bathroomCase(cladding);
+    const points = { points: [{ urn: 'demo/plumbing#P1', kind: 'socket', subtype: 'socket', label: 'gniazdo', room: 'model-demo#R90', surface: 'R90.S2', u_mm: 700, corner: 'N2', position: [0, 0], height_mm: 1100, status: 'project' }] };
+    const inputs = { ...c0.inputs, points: [{ connectorId: 'c-pts', payload: points }] };
+    const out = computeAll(cladding, c0.component, inputs);
+    const rows = (out.cuts as Table).rows.filter(r => String(r.cells.points).includes('gniazdo'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].cells.surface).toBe('R90.S2');
+    const p = c0.component.parts;
+    const { ctx, layouts } = layoutAll(CladdingPart.parse(p[CLADDING]), OptionsPart.parse(p[OPTIONS]), inputs);
+    const s = layouts[0].surfaces.find(x => x.rec.urn.endsWith('R90.S2'))!;
+    const list = buildScene(s.rec, s.design, s.layout, { labels: true, products: ctx.products, points: [{ urn: 'demo/plumbing#P1', kind: 'socket', label: 'gniazdo', u: 700, v: 1100 }] });
+    expect(list.layers.find(l => l.id === 'points')!.items.some(i => i.k === 'glyph')).toBe(true);
   });
 });

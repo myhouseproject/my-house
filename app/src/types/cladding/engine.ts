@@ -2,12 +2,12 @@
 // catalogue) and the option designs into kernel/tiles layouts, then into the published contracts. Shared by
 // compute (outputs) and the editor (live canvas), so both always show the same numbers.
 import type { FinishLayout, SurfaceFinish } from '../../contracts/r2';
-import type { ProductRef } from '../../contracts/library';
+import { productsOf as libraryProducts } from '../../contracts/r2b';
 import type { SurfaceSet } from '../../contracts/building';
 import type { PatternLibrary } from '../../contracts/library';
 import type { BandSpec, LayoutOptions, Piece, PatternDef, ProductInfo, Ring, SurfaceLayout } from '../../kernel/tiles';
 import {
-  assignReuse, bboxOf, findPattern, fromLibraryRecord, layoutSurface, paintQuantity, pieceOutline, plasterQuantity,
+  assignReuse, bboxOf, findPattern, inShape, fromLibraryRecord, layoutSurface, paintQuantity, pieceOutline, plasterQuantity,
   skirtingQuantity, tileQuantity,
 } from '../../kernel/tiles';
 import type { ResolvedInputs } from '../../sdk';
@@ -53,26 +53,84 @@ export function roomsOf(inputs: ResolvedInputs | undefined): string[] {
   return [...set].sort();
 }
 
+const CATEGORY_KIND: Record<string, ProductInfo['kind']> = { tile: 'tile', board: 'board', paint: 'paint', material: 'plaster' };
+/** Finish products: ProductRef 1.0 (one product) or 1.1 (a whole library catalogue; B-10) + the local catalogue.
+ *  Library products keep their URN ('<ws>/<library>#<id>') as id – FinishLayout bands and pieces carry it (E-R6). */
 export function productsOf(part: CladdingPart, inputs: ResolvedInputs | undefined): ProductRec[] {
   const out: ProductRec[] = [];
   for (const x of inputs?.products ?? []) {
-    const p = (x.payload as ProductRef | undefined)?.product;
-    if (!p) continue;
-    const dims = p.actual_mm ? [Math.max(p.actual_mm.w, p.actual_mm.h), Math.min(p.actual_mm.w, p.actual_mm.h)] : undefined;
-    const price = p.prices?.[0];
-    out.push({
-      id: p.urn, name: p.name + (p.nominal ? ` ${p.nominal}` : ''), kind: dims ? 'tile' : 'paint', color: '#E8E4DC', source: 'library',
-      ...(dims ? { length_mm: dims[0], width_mm: dims[1] } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}),
-      ...(p.pack ? { pack: { pcs: p.pack.pcs, ...(p.pack.m2 ? { m2: p.pack.m2 } : {}) } } : {}),
-      ...(price ? { price: { amount: price.amount, unit: price.unit } } : {}),
-      status: ((x.payload as ProductRef).status as Status | undefined) ?? 'project',
-    });
+    const payload = x.payload as { status?: Status; product?: unknown; products?: unknown[] } | undefined;
+    for (const p of libraryProducts(payload)) {
+      if (!p?.urn || out.some(o => o.id === p.urn)) continue;
+      const kind = (p.category ? CATEGORY_KIND[p.category] : undefined) ?? (p.category ? undefined : p.actual_mm ? 'tile' : 'paint');
+      if (!kind) continue;                                         // fixtures, furniture, lighting… are not finishes
+      const dims = p.actual_mm ? [Math.max(p.actual_mm.w, p.actual_mm.h), Math.min(p.actual_mm.w, p.actual_mm.h)] : undefined;
+      const price = p.prices?.[0];
+      out.push({
+        id: p.urn, name: p.name + (p.nominal ? ` ${p.nominal}` : ''), kind, color: p.colour && /^#[0-9a-f]{3,8}$/i.test(p.colour) ? p.colour : defaultColor(kind), source: 'library',
+        ...(dims ? { length_mm: dims[0], width_mm: dims[1] } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}),
+        ...(p.pack ? { pack: { pcs: p.pack.pcs, ...(p.pack.m2 ? { m2: p.pack.m2 } : {}) } } : {}),
+        ...(price ? { price: { amount: price.amount, unit: price.unit } } : {}),
+        status: (p.status as Status | undefined) ?? payload?.status ?? 'project',
+      });
+    }
   }
   for (const p of part.products) {
     if (out.some(o => o.id === p.id)) continue;
     out.push({ ...p, kind: p.kind, color: p.color ?? defaultColor(p.kind), status: 'project', source: 'local', ...(p.price ? { price: p.price } : {}) });
   }
   return out;
+}
+/** A product reference as stored in a band: exact id, or the library URN's '#id' / bare id (sku) form. */
+export function findProduct(products: readonly ProductRec[], ref: string | undefined): ProductRec | undefined {
+  if (!ref) return undefined;
+  return products.find(p => p.id === ref) ?? products.find(p => p.id.split('#').pop() === ref.split('#').pop());
+}
+/** Surface references: the full SurfaceSet URN or its element id ('R07.S2', as the bathroom façade sends). */
+export const sameSurface = (a: string, b: string): boolean => a === b || (!a.includes('#') || !b.includes('#')) && a.split('#').pop() === b.split('#').pop();
+
+/** Service points on a surface (u from the start corner, v = height): ServicePointSet 1.1 `surface` + `u_mm`
+ *  (D-R2-03), otherwise the plan position projected through the surface's frame3d. */
+export interface SurfacePoint { urn: string; kind: string; label: string; u: number; v: number }
+export function pointsOn(rec: SurfaceRec, inputs: ResolvedInputs | undefined): SurfacePoint[] {
+  const out: SurfacePoint[] = [];
+  const all = (inputs?.points ?? []).flatMap(x => ((x.payload as { points?: RawPoint[] } | undefined)?.points ?? []));
+  for (const p of all) {
+    if (p.surface && p.u_mm !== undefined) {
+      if (!sameSurface(p.surface, rec.urn)) continue;
+      out.push({ urn: p.urn, kind: p.subtype ?? p.kind, label: p.label ?? p.id ?? p.urn.split('#').pop() ?? p.kind, u: r1(p.u_mm), v: r1(p.height_mm) });
+    }
+  }
+  const rest = all.filter(p => !(p.surface && p.u_mm !== undefined));
+  for (const q of projectPoints(rec, rest)) out.push({ urn: q.urn, kind: q.kind, label: q.label, u: q.u, v: q.v });
+  return out;
+}
+interface RawPoint { urn: string; kind: string; subtype?: string; id?: string; label?: string; surface?: string; u_mm?: number; corner?: string; position: [number, number]; height_mm: number; request?: boolean }
+
+/** Plan positions (+ height) projected into a surface frame (needs frame3d); points off the wall plane are skipped. */
+export function projectPoints(rec: SurfaceRec, pts: readonly { urn: string; kind: string; position: [number, number]; height_mm: number; surface?: string }[]): { urn: string; kind: string; u: number; v: number; label: string }[] {
+  const f = rec.frame3d;
+  if (!f) return [];
+  const out: { urn: string; kind: string; u: number; v: number; label: string }[] = [];
+  for (const p of pts) {
+    if (p.surface && !sameSurface(p.surface, rec.urn)) continue;
+    const d = [p.position[0] - f.origin[0], p.position[1] - f.origin[1], p.height_mm - f.origin[2]];
+    const n = [f.u[1] * f.v[2] - f.u[2] * f.v[1], f.u[2] * f.v[0] - f.u[0] * f.v[2], f.u[0] * f.v[1] - f.u[1] * f.v[0]];
+    if (!p.surface && Math.abs(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) > 300) continue;
+    const uu = d[0] * f.u[0] + d[1] * f.u[1] + d[2] * f.u[2], vv = d[0] * f.v[0] + d[1] * f.v[1] + d[2] * f.v[2];
+    out.push({ urn: p.urn, kind: p.kind, u: r1(uu), v: r1(vv), label: `${p.kind} ${p.urn.split('#').pop()}` });
+  }
+  return out;
+}
+
+/** Pieces with a service point inside (a cut-out or a drilled hole for the tiler). */
+export function pointsInPieces(layout: SurfaceLayout | undefined, pts: readonly SurfacePoint[]): Map<string, SurfacePoint[]> {
+  const m = new Map<string, SurfacePoint[]>();
+  for (const b of layout?.bands ?? []) for (const pc of b.pieces) for (const q of pts) {
+    if (!inShape([q.u, q.v], pc.shape)) continue;
+    const k = `${pc.band}|${pc.id}`; const l = m.get(k); if (l) l.push(q); else m.set(k, [q]);
+  }
+  return m;
 }
 const defaultColor = (k: string) => ({ tile: '#E8E4DC', board: '#C8A27A', panel: '#D9D2C5', paint: '#F4F1EA', plaster: '#E2DDD3', skirting: '#FFFFFF' } as Record<string, string>)[k] ?? '#E8E4DC';
 
@@ -83,10 +141,10 @@ export function patternsOf(part: CladdingPart, inputs: ResolvedInputs | undefine
 
 /** Engine band for a designed band (tile size from the product; boards: direction → +90°). */
 export function bandSpec(b: BandDesign, products: readonly ProductRec[]): BandSpec {
-  const p = products.find(x => x.id === b.product);
+  const p = findProduct(products, b.product);
   const tile = p && p.length_mm && p.width_mm && ['tiles', 'boards', 'panel'].includes(b.kind) ? { length_mm: p.length_mm, width_mm: p.width_mm } : undefined;
   return {
-    id: b.id, kind: b.kind, ...(b.product ? { product: b.product } : {}), from_mm: b.from_mm, to_mm: b.to_mm,
+    id: b.id, kind: b.kind, ...(b.product ? { product: p?.id ?? b.product } : {}), from_mm: b.from_mm, to_mm: b.to_mm,
     ...(tile ? { tile } : {}), pattern: b.pattern, origin: b.origin, rotationDeg: b.rotationDeg + (b.direction === 'v' ? 90 : 0),
     orientation: b.orientation, joint_mm: b.joint.width_mm,
   };
@@ -123,12 +181,12 @@ export function wasteOf(b: BandDesign, c: EvalContext): number {
 
 export function layoutOption(c: EvalContext, option: OptionDef): OptionLayout {
   const surfaces = c.surfaces.map(rec => {
-    const design = option.finishes.find(f => f.surface === rec.urn);
+    const design = option.finishes.find(f => f.surface === rec.urn) ?? option.finishes.find(f => sameSurface(f.surface, rec.urn));
     return { rec, ...(design ? { design, layout: layoutOf(c, rec, design) } : {}) };
   });
   // offcut reuse across the whole room, per product (deterministic: surfaces in input order)
   const allPieces = surfaces.flatMap(s => s.layout?.bands.flatMap(b => b.pieces) ?? []);
-  assignReuse(allPieces, { kerf_mm: c.part.kerf_mm, tileOf: p => { const pr = c.products.find(x => x.id === p.product); return pr?.length_mm && pr.width_mm ? [pr.length_mm, pr.width_mm] : undefined; } });
+  assignReuse(allPieces, { kerf_mm: c.part.kerf_mm, tileOf: p => { const pr = findProduct(c.products, p.product); return pr?.length_mm && pr.width_mm ? [pr.length_mm, pr.width_mm] : undefined; } });
   return { option, surfaces, quantities: quantitiesOf(c, surfaces), totals: { pieces: 0, cuts: 0, small: 0, boxes: 0, area_m2: 0, wastePct: 0, unassigned: surfaces.filter(s => !s.design).length } };
 }
 
@@ -139,15 +197,16 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
     s.layout.bands.forEach((bl, i) => {
       const bd = s.design!.bands[i];
       if (!bd.product || bd.kind === 'none') return;
-      const e = by.get(bd.product) ?? { pieces: [], area: 0, joint: 0, waste: 0, coats: 0, scope: new Set<string>(), status: [] };
+      const pid = findProduct(c.products, bd.product)?.id ?? bd.product;
+      const e = by.get(pid) ?? { pieces: [], area: 0, joint: 0, waste: 0, coats: 0, scope: new Set<string>(), status: [] };
       e.pieces.push(...bl.pieces); e.area += bl.area_mm2; e.joint = Math.max(e.joint, bd.joint.width_mm);
       e.waste = Math.max(e.waste, wasteOf(bd, c)); e.coats = Math.max(e.coats, bd.coats ?? 2); e.scope.add(s.rec.urn); e.status.push(s.rec.status);
-      by.set(bd.product, e);
+      by.set(pid, e);
     });
   }
   const out: ProductQuantity[] = [];
   for (const [id, e] of [...by.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const p = c.products.find(x => x.id === id);
+    const p = findProduct(c.products, id);
     const name = p?.name ?? id, status = weakest([...e.status, p?.status ?? 'assumed']);
     const scope = [...e.scope];
     if (!p) { out.push({ product: id, name, kind: 'other', unit: 'm2', area_m2: round2(e.area / 1e6), qty: round2(e.area / 1e6), wastePct: 0, scope, derivation: 'brak produktu w katalogu – tylko powierzchnia', status: 'to_verify' }); continue; }
@@ -168,7 +227,7 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
     e.len += per; e.doors.push(...doors); e.scope.push(s.rec.urn); sk.set(k.product, e);
   }
   for (const [id, e] of sk) {
-    const p = c.products.find(x => x.id === id);
+    const p = findProduct(c.products, id);
     const q = skirtingQuantity(e.len, e.doors, p?.length_mm ?? 2500);
     out.push({ product: id, name: p?.name ?? id, kind: 'skirting', unit: 'm', area_m2: 0, qty: q.length_m, length_m: q.length_m, wastePct: 10, scope: e.scope, derivation: `${q.derivation} (listwa ${e.h} mm)`, status: weakest([p?.status ?? 'assumed']), boxes: q.pieces });
   }
@@ -218,22 +277,22 @@ export function finishLayout(ctx: EvalContext, layouts: OptionLayout[]): FinishL
       ...(p.full ? {} : { cut: { minDim_mm: r1(p.minDim), small: p.small, kind: p.kind, ...(p.reuseOf ? { reuseOf: p.reuseOf } : {}) } }),
       product: p.product, rotationDeg: r1(p.rotationDeg), seed: seedOf(`${s.rec.urn}|${p.band}|${p.id}`),
     }));
-    const prods = [...new Set(s.design.bands.map(b => b.product).filter((x): x is string => !!x))];
+    const prods = [...new Set(s.design.bands.map(b => (b.product ? findProduct(ctx.products, b.product)?.id ?? b.product : undefined)).filter((x): x is string => !!x))];
     const quantities = prods.flatMap(pid => {
-      const p = ctx.products.find(x => x.id === pid);
-      const bands = s.design!.bands.map((b, i) => ({ b, l: s.layout!.bands[i] })).filter(x => x.b.product === pid);
+      const p = findProduct(ctx.products, pid);
+      const bands = s.design!.bands.map((b, i) => ({ b, l: s.layout!.bands[i] })).filter(x => x.b.product && (findProduct(ctx.products, x.b.product)?.id ?? x.b.product) === pid);
       const area = bands.reduce((a, x) => a + x.l.area_mm2, 0);
       const ps = bands.flatMap(x => x.l.pieces);
       if (!p || !p.length_mm || !p.width_mm || !ps.length) return [{ product: pid, area_m2: round2(area / 1e6), pieces: 0, fullPieces: 0, cutPieces: 0, smallCuts: 0, wastePct: 0 }];
       const q = tileQuantity(p, ps, area, { joint_mm: Math.max(...bands.map(x => x.b.joint.width_mm)), wastePct: Math.max(...bands.map(x => wasteOf(x.b, ctx))) });
       return [{ product: pid, area_m2: q.area_m2, pieces: q.pieces, fullPieces: q.fullPieces, cutPieces: q.cutPieces, smallCuts: q.smallCuts, ...(q.boxes !== undefined ? { boxes: q.boxes } : {}), wastePct: q.wastePct, ...(q.adhesive_kg !== undefined ? { adhesive_kg: q.adhesive_kg } : {}), ...(q.grout_kg !== undefined ? { grout_kg: q.grout_kg } : {}) }];
     });
-    const prodStatus = prods.map(pid => ctx.products.find(x => x.id === pid)?.status ?? 'to_verify');
+    const prodStatus = prods.map(pid => findProduct(ctx.products, pid)?.status ?? 'to_verify');
     finishes.push({
       surface: s.rec.urn, room: s.rec.room, option: ol.option.id, outline: s.rec.outline.map(p => [r1(p[0]), r1(p[1])] as [number, number]),
       holes: s.rec.holes.map(h => h.map(p => [r1(p[0]), r1(p[1])] as [number, number])),
       bands: s.design.bands.map(b => ({
-        id: b.id, kind: b.kind, ...(b.product ? { product: b.product } : {}), from_mm: b.from_mm, to_mm: b.to_mm, pattern: b.pattern,
+        id: b.id, kind: b.kind, ...(b.product ? { product: findProduct(ctx.products, b.product)?.id ?? b.product } : {}), from_mm: b.from_mm, to_mm: b.to_mm, pattern: b.pattern,
         origin: b.origin, rotationDeg: b.rotationDeg, joint: { width_mm: b.joint.width_mm, color: b.joint.color }, ...(b.direction ? { direction: b.direction } : {}),
       })),
       pieces, startCorner: 'N1', quantities, status: weakest([s.rec.status, ...prodStatus]),

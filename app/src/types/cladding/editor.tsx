@@ -7,11 +7,11 @@ import type { EditorProps, FrameRibbonGroup, FrameRibbonTab, Json } from '../../
 import { frameOf, parseDisplayLength } from '../../sdk';
 import { BottomSheet, CanvasView, L, ProvenanceGlyph, useIsPhone, type CanvasPointer, type CanvasViewApi } from '../../sdk/ui';
 import { toWorld } from '../../sdk/ui/view';
-import type { PlacementSet, ServicePointSet } from '../../contracts/interiors';
+import type { PlacementSet } from '../../contracts/interiors';
 import type { P, Piece } from '../../kernel/tiles';
 import { BUILTIN_PATTERNS, bboxOf, inShape, optimiseOrigin, scoreBand, shapesArea } from '../../kernel/tiles';
 import type { EvalContext, OptionLayout, ProductRec, SurfaceRec } from './engine';
-import { bandSpec, layoutAll, layoutOf, roomsOf, seedOf } from './engine';
+import { bandSpec, findProduct, layoutAll, layoutOf, pointsInPieces, pointsOn, roomsOf, seedOf } from './engine';
 import { partsOf } from './compute';
 import type { BandDesign, ProductKind, SurfaceDesign } from './model';
 import { CLADDING, OPTIONS, nextOptionId } from './model';
@@ -60,8 +60,10 @@ export default function CladdingEditor(props: EditorProps) {
   const shownDesign = drag && sel?.design && band ? { ...sel.design, bands: sel.design.bands.map(b => (b.id === band.id ? { ...b, origin: drag.origin } : b)) } : sel?.design;
 
   // service points projected on the selected surface (start point snaps)
+  const surfacePoints = useMemo(() => (sel ? pointsOn(sel.rec, inputs) : []), [sel, inputs]);
+  const pointHits = useMemo(() => pointsInPieces(shownLayout, surfacePoints), [shownLayout, surfacePoints]);
   const points = useMemo(() => (sel ? [
-    ...projectPoints(sel.rec, (inputs.points ?? []).flatMap(x => (x.payload as ServicePointSet | undefined)?.points ?? [])),
+    ...surfacePoints.map(q => ({ u: q.u, v: q.v, label: q.label })),
     // fixture axes (washbasin, WC, shower drain…): the placement point projected onto the surface
     ...projectPoints(sel.rec, (inputs.placements ?? []).flatMap(x => (x.payload as PlacementSet | undefined)?.placements ?? [])
       .map(p => ({ urn: p.urn, kind: p.product.split('#').pop() ?? 'armatura', position: [p.transform.x_mm, p.transform.y_mm] as [number, number], height_mm: p.transform.z_mm }))),
@@ -80,7 +82,7 @@ export default function CladdingEditor(props: EditorProps) {
   }, [showReview, sel, part.accepted, ctx, t]);
 
   const ghost = proposal && sel && proposal.surface === sel.rec.urn ? { pieces: proposal.pieces, label: t('propozycja', 'proposal') } : reviewGhost;
-  const list = useMemo(() => (sel ? buildScene(sel.rec, shownDesign, shownLayout, { labels, products: ctx.products, ...(band ? { selectedBand: band.id } : {}), ...(hover ? { hover: hover.id } : {}), ...(ghost ? { ghost } : {}) }) : { layers: [] }), [sel, shownDesign, shownLayout, labels, ctx.products, band, hover, ghost]);
+  const list = useMemo(() => (sel ? buildScene(sel.rec, shownDesign, shownLayout, { labels, products: ctx.products, points: surfacePoints, ...(band ? { selectedBand: band.id } : {}), ...(hover ? { hover: hover.id } : {}), ...(ghost ? { ghost } : {}) }) : { layers: [] }), [sel, shownDesign, shownLayout, labels, ctx.products, band, hover, ghost, surfacePoints]);
   const overlay = useMemo(() => (sel ? buildOverlay(sel.rec, shownDesign?.bands.find(b => b.id === band?.id), { guides: drag?.guides ?? [], dragging: !!drag, locale }) : { layers: [] }), [sel, shownDesign, band, drag, locale]);
   const box = useMemo(() => { if (!sel) return null; const b = bboxOf(sel.rec.outline); return [b[0] - 450, -b[3] - 300, b[2] + 450, -b[1] + 450] as [number, number, number, number]; }, [sel]);
   useEffect(() => { if (box) api.current?.fitBox(box); }, [sel?.rec.urn]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -232,7 +234,7 @@ export default function CladdingEditor(props: EditorProps) {
       onCopyToWalls={() => { const to = active.surfaces.filter(s => s.rec.kind === sel.rec.kind && s.rec.urn !== sel.rec.urn).map(s => s.rec.urn); if (to.length) run('cladding.copyFinish', { from: sel.rec.urn, to }); }}
       onOptimise={optimise} proposal={proposal && proposal.surface === sel.rec.urn ? proposal : null}
       onAcceptProposal={() => { if (proposal) { setOrigin(proposal.origin, t('Optymalny punkt startu', 'Optimal start point')); setProposal(null); } }} onRejectProposal={() => setProposal(null)} />);
-  const cutsPanel = sel && <CutsPanel t={t} layout={sel.layout} hover={hover?.id} onHover={id => setHover(sel.layout?.bands.flatMap(b => b.pieces).find(p => p.id === id))} minCut={part.minCut} readOnly={readOnly} onRules={mc => run('cladding.setRules', { minCut: mc })} />;
+  const cutsPanel = sel && <CutsPanel t={t} layout={sel.layout} hits={pointHits} hover={hover?.id} onHover={id => setHover(sel.layout?.bands.flatMap(b => b.pieces).find(p => p.id === id))} minCut={part.minCut} readOnly={readOnly} onRules={mc => run('cladding.setRules', { minCut: mc })} />;
   const qtyPanel = <QuantityPanel t={t} layouts={layouts} active={active} ctx={ctx} />;
   const reviewBar = (changed.length > 0 || (unsnapped.length > 0 && part.accepted.length === 0 && ctx.surfaces.some(s => !s.free))) && (
     <div className={'cl-review' + (changed.length ? ' warn' : '')} role="status">
@@ -328,7 +330,7 @@ function SurfaceList({ t, locale, layout, products, selected, onSelect, armed, o
         <div className="meta">{locale === 'pl' ? KIND_PL[g.k] : g.k}</div>
         <ul className="cl-surfaces">{g.items.map(s => {
           const st = !s.design ? 'none' : s.design.bands.every(b => b.product) ? 'full' : 'part';
-          const prod = [...new Set(s.design?.bands.map(b => products.find(p => p.id === b.product)?.name ?? b.product).filter(Boolean))].join(', ');
+          const prod = [...new Set(s.design?.bands.map(b => findProduct(products, b.product)?.name ?? b.product).filter(Boolean))].join(', ');
           return <li key={s.rec.urn}>
             <button className={(selected === s.rec.urn ? 'on ' : '') + (over === s.rec.urn ? 'drop ' : '') + st} aria-current={selected === s.rec.urn}
               onClick={() => (armed && !readOnly ? onDropProduct(s.rec, armed) : onSelect(s.rec.urn))}
@@ -402,7 +404,7 @@ function BandPanel(p: {
       <h3 className="caps">{rec.name} · {t('pasy', 'bands')}</h3>
       <ul className="cl-bands">{[...design.bands].reverse().map(x => (
         <li key={x.id}><button className={band?.id === x.id ? 'on' : ''} aria-pressed={band?.id === x.id} onClick={() => p.onBand(x.id)}>
-          <b>{x.id}</b> {x.kind} · {(p.products.find(q => q.id === x.product)?.name ?? x.product ?? t('bez produktu', 'no product'))}
+          <b>{x.id}</b> {x.kind} · {(findProduct(p.products, x.product)?.name ?? x.product ?? t('bez produktu', 'no product'))}
           <span className="meta num"> {Math.max(r1(x.from_mm), r1(b[1]))}–{Math.min(r1(x.to_mm), r1(b[3]))}</span></button></li>))}</ul>
       {rec.kind !== 'floor' && rec.kind !== 'ceiling' && <form className="cl-inline" onSubmit={e => { e.preventDefault(); const n = parseDisplayLength(splitAt); if (n !== undefined) p.onSplit(n, 'paint'); }}>
         <label>{t('Podziel na wysokości', 'Split at height')}<input inputMode="decimal" value={splitAt} onChange={e => setSplitAt(e.target.value)} /></label>
@@ -458,12 +460,13 @@ function BandPanel(p: {
     </section>);
 }
 
-function CutsPanel({ t, layout, hover, onHover, minCut, readOnly, onRules }: { t: T; layout?: { bands: { band: { id: string }; pieces: Piece[] }[] }; hover?: string; onHover(id?: string): void; minCut: { fraction?: number; mm?: number }; readOnly: boolean; onRules(mc: { fraction?: number; mm?: number }): void }) {
-  const cuts = (layout?.bands ?? []).flatMap(b => b.pieces.filter(p => !p.full));
+function CutsPanel({ t, layout, hits, hover, onHover, minCut, readOnly, onRules }: { t: T; hits: Map<string, { label: string }[]>; layout?: { bands: { band: { id: string }; pieces: Piece[] }[] }; hover?: string; onHover(id?: string): void; minCut: { fraction?: number; mm?: number }; readOnly: boolean; onRules(mc: { fraction?: number; mm?: number }): void }) {
+  const cuts = (layout?.bands ?? []).flatMap(b => b.pieces.filter(p => !p.full || hits.has(`${p.band}|${p.id}`)));
   const small = cuts.filter(p => p.small);
+  const holes = cuts.filter(p => hits.has(`${p.band}|${p.id}`)).length;
   return (
     <section className="cl-panel" aria-label={t('Analiza docinek', 'Cut analysis')}>
-      <h3 className="caps">{t('Docinki', 'Cuts')} {cuts.length ? `(${cuts.length}, ${small.length} ${t('poniżej minimum', 'below minimum')})` : ''}</h3>
+      <h3 className="caps">{t('Docinki', 'Cuts')} {cuts.length ? `(${cuts.length}, ${small.length} ${t('poniżej minimum', 'below minimum')}${holes ? `, ${holes} ${t('z otworem na punkt', 'with a hole for a point')}` : ''})` : ''}</h3>
       <div className="cl-grid">
         <NumField label={t('Minimum [mm]', 'Minimum [mm]')} value={minCut.mm ?? 0} disabled={readOnly} onCommit={v => onRules({ ...minCut, mm: Math.max(0, v) })} />
         <label className="cl-num">{t('Minimum [część płytki]', 'Minimum [tile fraction]')}<select value={String(minCut.fraction ?? 0)} disabled={readOnly} onChange={e => onRules({ ...minCut, fraction: Number(e.target.value) })}>
@@ -471,7 +474,7 @@ function CutsPanel({ t, layout, hover, onHover, minCut, readOnly, onRules }: { t
       </div>
       {cuts.length > 0 && <table className="cl-table"><thead><tr><th>{t('Nr', 'No.')}</th><th className="r">{t('Wymiar [mm]', 'Size [mm]')}</th><th>{t('Cięcie', 'Cut')}</th><th>{t('Odpad', 'Offcut')}</th></tr></thead>
         <tbody>{cuts.map(p => <tr key={p.band + p.id} className={(p.small ? 'small ' : '') + (hover === p.id ? 'hover' : '')} onMouseEnter={() => onHover(p.id)} onMouseLeave={() => onHover(undefined)}>
-          <td>{p.small && <span aria-label={t('poniżej minimum', 'below minimum')}>⚠ </span>}{p.label}</td><td className="r num">{r1(p.cutDims[0])} × {r1(p.cutDims[1])}</td><td>{p.kind}</td><td className="meta">{p.reuseOf ? `← ${p.reuseOf}` : ''}</td></tr>)}</tbody></table>}
+          <td>{p.small && <span aria-label={t('poniżej minimum', 'below minimum')}>⚠ </span>}{p.label ?? p.id}</td><td className="r num">{p.full ? t('cała', 'full') : `${r1(p.cutDims[0])} × ${r1(p.cutDims[1])}`}</td><td>{p.full ? t('otwór', 'hole') : p.kind}{hits.get(`${p.band}|${p.id}`) ? ` · ${hits.get(`${p.band}|${p.id}`)!.map(q => q.label).join(', ')}` : ''}</td><td className="meta">{p.reuseOf ? `← ${p.reuseOf}` : ''}</td></tr>)}</tbody></table>}
     </section>);
 }
 

@@ -7,10 +7,11 @@ import { bboxOf, pieceOutline } from '../../kernel/tiles';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
 import type { OptionLayout } from './engine';
-import { finishLayout, layoutAll, weakest } from './engine';
+import { finishLayout, layoutAll, pointsInPieces, pointsOn, weakest } from './engine';
 import { CLADDING, CladdingPart, OPTIONS, OptionsPart } from './model';
 
 const deps = { parts: [CLADDING, OPTIONS], inputs: ['surfaces', 'products', 'patterns'] };
+const cutDeps = { parts: [CLADDING, OPTIONS], inputs: ['surfaces', 'products', 'patterns', 'points'] };
 export const partsOf = (parts: Readonly<Parts>) => ({ part: CladdingPart.parse(readPart(parts, CLADDING)), options: OptionsPart.parse(readPart(parts, OPTIONS)) });
 const all = (parts: Parts, inputs: ResolvedInputs) => { const p = partsOf(parts); return layoutAll(p.part, p.options, inputs, [parts[CLADDING], parts[OPTIONS]]); };
 const activeOf = (layouts: OptionLayout[], active: string) => layouts.find(l => l.option.id === active) ?? layouts[0];
@@ -66,14 +67,19 @@ export function drawingPayload(o: OptionLayout): Drawing2D {
 }
 
 /** Cut list for the tiler: every cut part of the active option, with label, size and reuse. */
-export function cutTable(o: OptionLayout): Table {
+export function cutTable(o: OptionLayout, inputs?: ResolvedInputs): Table {
   const rows: Table['rows'] = [];
-  for (const s of o.surfaces) if (s.layout) for (const bl of s.layout.bands) for (const p of bl.pieces) {
-    if (p.full) continue;
+  for (const s of o.surfaces) if (s.layout) {
+   const hits = pointsInPieces(s.layout, pointsOn(s.rec, inputs));
+   for (const bl of s.layout.bands) for (const p of bl.pieces) {
+    const pts = hits.get(`${bl.band.id}|${p.id}`);
+    if (p.full && !pts) continue;
     rows.push({
       id: `${s.rec.urn}|${bl.band.id}|${p.id}`, status: s.rec.status,
-      cells: { surface: s.rec.name, label: p.label ?? '', piece: p.id, product: p.product, a: r1(p.cutDims[0]), b: r1(p.cutDims[1]), kind: p.kind, small: p.small, reuse: p.reuseOf ?? '' },
+      cells: { surface: s.rec.name, label: p.label ?? '', piece: p.id, product: p.product, a: r1(p.cutDims[0]), b: r1(p.cutDims[1]), kind: p.full ? 'hole' : p.kind, small: p.small, reuse: p.reuseOf ?? '',
+        points: pts ? pts.map(q => `${q.label} (u ${Math.round(q.u)}, h ${Math.round(q.v)})`).join('; ') : '' },
     });
+   }
   }
   return {
     title: { pl: `Lista docinek – opcja ${o.option.id}`, en: `Cut list – option ${o.option.id}` },
@@ -87,6 +93,7 @@ export function cutTable(o: OptionLayout): Table {
       { id: 'kind', label: { pl: 'Rodzaj cięcia', en: 'Cut kind' }, type: 'string' },
       { id: 'small', label: { pl: 'Poniżej minimum', en: 'Below minimum' }, type: 'boolean' },
       { id: 'reuse', label: { pl: 'Z odpadu płytki', en: 'From offcut of' }, type: 'string' },
+      { id: 'points', label: { pl: 'Otwory na punkty', en: 'Holes for points' }, type: 'string' },
     ],
     rows,
     ...(rows.length ? { status: weakest(rows.map(r => r.status)) } : {}),
@@ -107,7 +114,7 @@ export const outputs: Record<string, OutputDef> = {
   layout: { dependsOn: deps, compute: (_c: ComputeContext, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return finishLayout(ctx, layouts) satisfies FinishLayout; } },
   quantities: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return quantitiesPayload(activeOf(layouts, ctx.options.active)); } },
   view: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return drawingPayload(activeOf(layouts, ctx.options.active)); } },
-  cuts: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return cutTable(activeOf(layouts, ctx.options.active)); } },
+  cuts: { dependsOn: cutDeps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return cutTable(activeOf(layouts, ctx.options.active), inputs); } },
   options: { dependsOn: deps, compute: (c, parts, inputs) => variantPayload(all(parts, inputs).layouts, c.componentId) },
 };
 
