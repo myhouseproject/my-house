@@ -1,0 +1,94 @@
+// Shell entry: export ShellApp({ runtime, registry }). The tech lead swaps the app entry during integration;
+// app/src/App.tsx stays untouched. Demo: app/shell-demo.html → src/shell/dev/demo.tsx (fake runtime + registry).
+import { useEffect, useState } from 'react';
+import '../ds/tokens.css';
+import '../ds/ds.css';
+import './shell.css';
+import type { ProjectRuntime } from '../core/runtime';
+import type { TypeRegistry } from '../sdk/plugin';
+import { ToastProvider, useMediaQuery } from '../ds';
+import { ShellProvider, useShell } from './context';
+import { VerbsProvider } from './common';
+import { BottomNav, Rail, TopBar } from './chrome';
+import { AssistantPane, CommandPalette, NewWorkspaceDialog, ProblemsPanel, SaveDialog } from './overlays';
+import { NewComponentSheet } from './NewComponentSheet';
+import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
+import { WorkspacePage } from './pages/workspace';
+import { NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
+import { EditorHost } from './editor/EditorHost';
+import type { PrefsStore } from './format';
+import { I } from '../ds';
+
+export interface ShellAppProps { runtime: ProjectRuntime; registry: TypeRegistry; prefs?: PrefsStore }
+
+export function ShellApp({ runtime, registry, prefs }: ShellAppProps) {
+  const isPhone = useMediaQuery('(max-width: 767px)');
+  return (
+    <ToastProvider>
+      <ShellProvider runtime={runtime} registry={registry} isPhone={isPhone} prefs={prefs}>
+        <VerbsProvider>
+          <Shell />
+        </VerbsProvider>
+      </ShellProvider>
+    </ToastProvider>
+  );
+}
+
+function Shell() {
+  const s = useShell();
+  const { route, isPhone, overlays, runtime, snap, t, locale } = s;
+  const [assistant, setAssistant] = useState(false);
+
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); overlays.setPalette(!overlays.palette); return; }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (runtime.getSnapshot().dirty) overlays.setSave(true); return; }
+      if (typing) return;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) runtime.redo(); else runtime.undo(); return; }
+      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); runtime.redo(); return; }
+      if (mod && e.key === 'j') { e.preventDefault(); setAssistant(a => !a); }
+    };
+    addEventListener('keydown', key); return () => removeEventListener('keydown', key);
+  }, [overlays, runtime]);
+
+  let page: JSX.Element;
+  let full = false;
+  switch (route.page) {
+    case 'home': page = <HomePage />; break;
+    case 'create': page = <CreatePage />; break;
+    case 'browse': page = <BrowsePage />; break;
+    case 'library': page = <PlaceholderPage title={t('nav.library')} text={t('lib.lead')} icon={I.library} />; break;
+    case 'approvals': page = <PlaceholderPage title={t('nav.approvals')} text={t('appr.lead')} icon={I.approvals} />; break;
+    case 'help': page = <PlaceholderPage title={t('nav.help')} text={t('help.lead')} icon={I.help} />; break;
+    case 'settings': page = <SettingsPage section={route.section} />; break;
+    case 'workspace': page = <WorkspacePage route={route} />; full = route.tab === 'connections'; break;
+    case 'component': page = <EditorHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
+    default: page = <NotFoundPage />;
+  }
+
+  return (
+    <div className={'ds-root sh-app' + (isPhone ? ' is-phone' : '') + (full ? ' is-full' : '')}>
+      <a className="sh-skip" href="#sh-main">{locale === 'pl' ? 'Przejdź do treści' : 'Skip to content'}</a>
+      <TopBar />
+      {!isPhone && <Rail assistant={assistant} onAssistant={() => setAssistant(a => !a)} />}
+      <div className="sh-mainwrap">
+        <main id="sh-main" className="sh-main" tabIndex={-1}>
+          {snap.error && route.page !== 'workspace' && route.page !== 'component' && <div className="sh-errbanner" role="alert">{snap.error}</div>}
+          {page}
+        </main>
+        {overlays.problems && !isPhone && <ProblemsPanel />}
+        {assistant && !isPhone && <AssistantPane onClose={() => setAssistant(false)} />}
+      </div>
+      {isPhone && overlays.problems && <ProblemsPanel />}
+      {isPhone && route.page !== 'component' && <BottomNav />}
+      <CommandPalette />
+      <NewComponentSheet />
+      <SaveDialog />
+      <NewWorkspaceDialog />
+    </div>
+  );
+}
+
