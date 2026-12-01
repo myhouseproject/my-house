@@ -3,18 +3,18 @@
 // quantities (paint on the room's walls and ceiling), the room sheet (KPI, unfolding) and sections/elevations –
 // through the REAL runtime, engine and built-in types. Undo restores all of them in one step.
 import { describe, expect, it } from 'vitest';
-import type { Json } from '../../core/model';
-import { createEngine } from '../../engine';
-import { MemoryDraftStore } from '../../commands/drafts';
-import { createBuiltinRegistry } from '../../sdk/catalog';
-import { MemoryBlobStore } from '../../store/browser';
-import { MemoryStore } from '../../store/versioned';
-import { createRuntime } from '../../runtime/runtime';
-import { demoParts } from './fixtures';
-import type { PlanSolution } from '../../kernel/api';
-import type { Param } from '../../sdk';
-import { heightReadings, heightWhy, roomHeights } from './heights';
-import { acceptCommand } from './editor/RoomHeight';
+import type { Json } from '../core/model';
+import { createEngine } from '../engine';
+import { MemoryDraftStore } from '../commands/drafts';
+import { createBuiltinRegistry } from '../sdk/catalog';
+import { MemoryBlobStore } from '../store/browser';
+import { MemoryStore } from '../store/versioned';
+import { createRuntime } from './runtime';
+import { demoParts } from '../types/floorplan/fixtures';
+import type { PlanSolution } from '../kernel/api';
+import type { Param } from '../sdk';
+import { heightReadings, heightWhy, roomHeights } from '../types/floorplan/heights';
+import { acceptCommand } from '../types/floorplan/editor/RoomHeight';
 
 async function setup() {
   let t = 0;

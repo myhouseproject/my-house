@@ -28,6 +28,11 @@
    "perimeter_mm": 20980,
    "clearHeight_mm": 2600,
    "reported_area_m2": 27.3,
+   "why": {
+    "clearHeight_mm": {
+     "derivation": "pomieszczenie: 2600 mm (z projektu) – nadpisuje domyślną kondygnacji 2600 mm"
+    }
+   },
    "openings": [
     {
      "urn": "demo/plan-l0#D1",
@@ -75,6 +80,11 @@
    "area_m2": 21.603,
    "perimeter_mm": 18980,
    "clearHeight_mm": 2600,
+   "why": {
+    "clearHeight_mm": {
+     "derivation": "pomieszczenie: 2600 mm (z projektu) – nadpisuje domyślną kondygnacji 2600 mm"
+    }
+   },
    "openings": [
     {
      "urn": "demo/plan-l0#D1",
