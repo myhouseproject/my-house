@@ -984,3 +984,71 @@ no ProductRef, so `types/model/finish.ts furnitureSize` sizes them by name (a 10
 `bathroom` editor reads `props.transact` (same shape as documents' Use-as: `(label, {type, target, payload}[]) => id`).
 Shell templates: `plugin.templates[i].plan(state, opts, registry?)` returns `{ label, commands, focus }` → `transact(label,
 commands)` then open `focus`. Nothing else is needed from F.
+
+# R2 – G site-context
+
+Agent G (branch `r2/site`): site context component `myhouse.site` (Otoczenie działki), the external data-source
+connector framework `app/src/external/` (authoring mode "External connector" for all types, Import/Live policies) and
+the "Źródła danych" page `app/src/shell/sources/`. Details: `app/src/external/README.md`.
+
+## G-01 (F, shell) – mount "Źródła danych" and install the service
+- At boot: `import './sources/install';` in `shell/main.tsx` (or `boot.ts`). It creates the browser-local source
+  manager and installs it into the port `contracts/external.ts` (`installExternalSources`). Without it the Site editor
+  shows "Moduł Źródła danych nie jest dostępny" and only renders stored data.
+- Route `#/sources` → `<SourcesPage />` from `shell/sources` (default export too). Suggested entries: Settings →
+  "Źródła danych", Create hub → "ze źródła". `openManager()` of the service sets `location.hash = '#/sources'`.
+- "Nowy składnik → ze źródła": `sourceBindings(typeId?, capability?)` lists `{ typeId, capability, policy, label,
+  command, help }`; `<SourcePicker capability=… value onChange readyOnly />` picks a configured source. Proposed flow:
+  pick capability/source → pick binding → create the component (`createComponent`) → for Live dispatch
+  `binding.command` with `{ id, title, kind, sourceId, connector, policy: 'live', attribution }` (site.addLayer);
+  for Import open the new component's editor on the matching panel (the editor runs the request, needs user input
+  such as a parcel id). API for other types: `registerSourceBinding()` (external/bindings.ts), `registerConnector()`.
+- Router/i18n tests may need the new route; no change in `shell/` was made by G.
+
+## G-02 (B / tech lead, contracts) – four new contract ids registered (additive)
+`contracts/site.ts`: SitePlacement@1.0.0, Terrain@1.0.0, MapBackground@1.0.0, SiteFeatures@1.0.0 (+ helpers
+`terrainNode`, `terrainHeightAt`, `terrainMesh`). `contracts/geo.ts`: PL-1992/PL-2000 (Krüger n⁶, < 1 mm vs PROJ),
+Web Mercator tiles, project-frame transforms identical to `kernel/coords.ts`. `contracts/external.ts`: the
+ExternalSources port. Edits outside G's folders, minimal and additive – please review at integration:
+`contracts/index.ts` (imports, CATALOGUE_V1, CHANGELOG, re-exports), `contracts/fixtures/demo-house.ts`
+(`...SITE_DEMO` from the new `fixtures/site.ts`), `contracts/contracts.test.ts` (V1_IDS list).
+SitePlacement.geo is optional (raw canvas – the house can exist without site context).
+
+## G-03 (F, sdk) – ports and catalogue test
+`sdk/ports.ts`: `C` gains MapBackground/SiteFeatures; `UNREGISTERED_PLANNED` is now empty (approved in the task).
+`sdk/catalog.test.ts`: 'site' moved from PLANNED to READY (the type is real now, maturity `basic`).
+
+## G-04 (tech lead) – .gitignore anchoring
+`.gitignore` had unanchored `site/`, `sources/`, `project/` which silently ignored `app/src/types/site/**` and
+`app/src/shell/sources/**`. Anchored to the repo root (`/site/`, `/sources/`, `/project/`); the house-data rule is
+unchanged (`*.myhouse.json`, `app/public/project/`).
+
+## G-05 (tech lead) – dependency
+`3d-tiles-renderer@^0.5.4` (Google Photorealistic 3D Tiles). Imported only dynamically from `external/google3d.ts`
+→ separate chunk, not in the boot bundle. No proj4 needed.
+
+## G-06 (consumers) – how to use the site outputs (integration later)
+- **Floor plan (F)**: optional inputs `site: SitePlacement 0..1` (parcel outlines, setback lines `setbacks[].line`,
+  all PCS mm – draw as underlay) and `background: MapBackground 0..1` (live raster: `externalSources()?.raster(
+  layer.sourceId, { crs: geo.crs, bbox, width, height, layer })`, bbox from `projectToGrid(geo, …)` of the view;
+  imported images: `layer.image.corners` in PCS). Show `layer.attribution` (and the "Google Maps" logo for
+  `connector` starting with `google.`).
+- **Building model 3D (E)**: inputs `site: SitePlacement 0..1`, `terrain: Terrain 0..1` (use `terrainMesh()`;
+  PCS mm, z rel. ±0.00 → scene (x, z, y)/1000), `scene: Scene3D` from site (parcels, neighbour volumes, trees,
+  layer 'site') and `background: MapBackground 0..1` for `kind: 'tiles3d'` → `externalSources()?.mountTiles3d(
+  sourceId, { scene, camera, renderer, anchor: { lon: geo.lonLat[0], lat: geo.lonLat[1], height_m: geo.origin.h +
+  N }, trueNorthDeg: geo.trueNorthDeg })` where N ≈ 29–36 m quasi-geoid undulation in Poland (user-adjustable; the
+  Site editor exposes it). Call `handle.update()` per frame and show `handle.attributions()`.
+- **Sheets (C)** – PZT (site plan): SitePlacement (parcels with numbers, setbacks, footprint, `geo.trueNorthDeg` for
+  the north arrow, CRS/coordinates of the origin for the title block) + SiteFeatures (neighbours, roads, trees).
+- **Garden (future)**: the planned type's input `site: SitePlacement` is produced now.
+
+## G-07 (F) – manifest `authoring` (AUTHORING-MODES rule 3)
+Site supports file (KML/KMZ, GeoJSON, GeoTIFF, ASC/XYZ, DXF, GML, SHP), drawing (parcel outline, house drag/rotate),
+form (placement fields), external (Geoportal/Google/OSM). Please add the optional manifest field
+`authoring?: ('file' | 'yaml' | 'drawing' | 'form' | 'external')[]` to ComponentTypeManifest; G will fill it.
+
+## G-08 (tech lead) – types reaching platform services
+Types may import only sdk/contracts/core/kernel, so external services are reached through the port in
+`contracts/external.ts` (install/get). If a direct `types → external` import is preferred later, add 'external' to
+the allowed areas in `sdk/boundaries.ts`; nothing in G depends on it.
