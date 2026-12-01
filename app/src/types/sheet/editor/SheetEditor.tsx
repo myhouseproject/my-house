@@ -144,7 +144,7 @@ export default function SheetEditor(props: EditorProps) {
       {stale.length > 0 && issued && (
         <div className="sh-banner warn" role="status">
           <b>📌 {t(`Źródło zmieniło się od wydania ${issued.id}`, `Source changed since issue ${issued.id}`)}:</b>{' '}
-          {stale.map(s => `${nameOf(s.connector)}${s.cuts ? ` (${s.cuts} ${t(s.cuts === 1 ? 'docinka' : s.cuts < 5 ? 'docinki' : 'docinek', s.cuts === 1 ? 'cut' : 'cuts')})` : ''}`).join(', ')}
+          {[...stale.reduce((m, s) => m.set(nameOf(s.connector), (m.get(nameOf(s.connector)) ?? 0) + s.cuts), new Map<string, number>())].map(([n, c]) => `${n}${c ? ` (${c} ${t(c === 1 ? 'docinka' : c < 5 ? 'docinki' : 'docinek', c === 1 ? 'cut' : 'cuts')})` : ''}`).join(', ')}
           <span className="grow" />
           <button className="btn sm" onClick={() => setShowDiff(x => !x)} aria-expanded={showDiff}>{t('Przejrzyj', 'Review')}</button>
           <button className="btn sm primary" disabled={readOnly} onClick={() => startExport('issue')}>{t(`Zaktualizuj (rewizja ${nextRev})`, `Update (revision ${nextRev})`)}</button>

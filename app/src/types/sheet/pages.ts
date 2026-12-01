@@ -21,13 +21,15 @@ export interface Sources {
   options: { id: string; name: string; active: boolean }[];
   products: Map<string, ProductIn['product']>;
   surfaces: Map<string, SurfaceSetIn['surfaces'][number]>;
+  /** cladding Quantities lines (order quantities per option/product: '<opt>:<product>:pcs|pack|adhesive|grout'). */
+  qty: Map<string, number>;
 }
 const frag = (urn: string) => urn.split('#').pop() ?? urn;
 export const surfaceLabel = (urn: string) => { const f = frag(urn); const i = f.indexOf('.'); return i < 0 ? f : f.slice(i + 1); };
 export const roomLabel = (urn: string) => frag(urn).split('.')[0];
 
 export function sourcesOf(inputs: ResolvedInputs): Sources {
-  const s: Sources = { views: new Map(), tables: new Map(), finishes: [], options: [], products: new Map(), surfaces: new Map() };
+  const s: Sources = { views: new Map(), tables: new Map(), finishes: [], options: [], products: new Map(), surfaces: new Map(), qty: new Map() };
   for (const x of inputs.view ?? []) if (x.payload) s.views.set(x.connectorId, x.payload as Drawing);
   for (const x of inputs.table ?? []) if (x.payload) s.tables.set(x.connectorId, x.payload as TableIn);
   for (const x of inputs.finishes ?? []) {
@@ -38,6 +40,11 @@ export function sourcesOf(inputs: ResolvedInputs): Sources {
   }
   for (const x of inputs.products ?? []) for (const p of productsOf(x.payload as ProductIn | undefined) as ProductIn['product'][]) {
     s.products.set(p.urn, p); s.products.set(frag(p.urn), p); if (p.id) s.products.set(p.id, p);
+  }
+  for (const x of inputs.quantities ?? []) for (const ln of (x.payload as { lines?: { id: string; item: string; product?: string; qty: number }[] } | undefined)?.lines ?? []) {
+    s.qty.set(ln.id, ln.qty);
+    // local cladding products have no ProductRef: take the name from the quantity line ('Płytka 30×60 – sztuki')
+    if (ln.product && !s.products.has(ln.product) && !/^(Klej|Fuga|Adhesive|Grout)/.test(ln.item)) s.products.set(ln.product, { urn: ln.product, name: ln.item.split(' – ')[0] });
   }
   for (const x of inputs.surfaces ?? []) for (const f of (x.payload as SurfaceSetIn | undefined)?.surfaces ?? []) { s.surfaces.set(f.urn, f); s.surfaces.set(frag(f.urn), f); }
   return s;
@@ -222,7 +229,7 @@ function tilerSurfacePage(p: PlannedSheet, index: number, total: number, part: S
   const [w, h] = paperSize(p.size, p.orientation);
   const fr = frameOf(w, h);
   const vx0 = fr.inner[0] + 2, vx1 = fr.inner[2] - PANEL_W - 4, vy0 = fr.inner[1] + 2, vy1 = fr.inner[3] - 2;
-  const scale = p.cutPage ? 0 : fitScale(d, vx1 - vx0, vy1 - vy0, 24, [5, 10, 20, 25, 50, 100]);
+  const scale = p.cutPage ? 0 : fitScale(d, vx1 - vx0, vy1 - vy0, 18, [5, 10, 20, 25, 50, 100]);
   const F = furniture(p, part, ctx, index, total, scale ? `1:${scale}` : '—');
   const prims: Prim[] = [...F.prims];
   const px = fr.inner[2] - PANEL_W, cuts = numberCuts(f);
@@ -246,7 +253,7 @@ function tilerSurfacePage(p: PlannedSheet, index: number, total: number, part: S
       line(`${T(l, 'Format', 'Format')}: ${fmtTxt || '—'}   ${T(l, 'Fuga', 'Joint')}: ${band.joint ? `${band.joint.width_mm} mm` : '—'}   ${T(l, 'Układ', 'Pattern')}: ${band.pattern ?? 'grid'}${band.rotationDeg ? ` ${band.rotationDeg}°` : ''}`, 2.4);
       const st = startPiece(f);
       if (st) line(`${T(l, 'Płytka startowa (zielona)', 'Start tile (green)')}: ${T(l, 'od narożnika', 'from corner')} ${si.corners?.[0] ?? f.startCorner ?? 'N1'} ${fmtLen(st.origin[0] - bbox(si.outline)[0], unit)} ${unit}, ${T(l, 'od dołu', 'from bottom')} ${fmtLen(st.origin[1] - bbox(si.outline)[1], unit)} ${unit}`, 2.4, false, '#0B7A3E');
-      for (const b of f.bands) if (b !== band && b.kind !== 'none') line(`${b.id}: ${b.kind}${b.product ? ` ${productName(s)(b.product)}` : ''} ${fmtLen(b.from_mm, unit)}–${fmtLen(b.to_mm, unit)} ${unit}`, 2.3);
+      for (const b of f.bands) if (b !== band && b.kind !== 'none') line(`${b.id}: ${b.kind}${b.product ? ` ${productName(s)(b.product)}` : ''} ${fmtLen(Math.max(b.from_mm, bbox(si.outline)[1]), unit)}–${fmtLen(Math.min(b.to_mm, bbox(si.outline)[3]), unit)} ${unit}`, 2.3);
     }
     const q = f.quantities[0];
     if (q) line(`${T(l, 'Ilość', 'Quantity')}: ${fmtArea(q.area_m2)} m² · ${q.pieces} ${T(l, 'szt.', 'pcs')} (${q.fullPieces} ${T(l, 'całych', 'full')}, ${q.cutPieces} ${T(l, 'docinanych', 'cut')}${q.smallCuts ? `, ${q.smallCuts} ${T(l, 'poniżej min.', 'below min.')}` : ''})${q.boxes !== undefined ? ` · ${q.boxes} ${T(l, 'op.', 'boxes')}` : ''}`, 2.4, true);
@@ -330,8 +337,13 @@ function quantitiesPage(p: PlannedSheet, index: number, total: number, part: She
     const pr = s.products.get(id);
     // boxes: from the pack when known (ceil of pieces incl. waste / pcs per pack), else the sum reported per surface
     const withWaste = Math.ceil(a.pieces * (1 + a.waste / a.n / 100));
-    const boxes = pr?.pack ? Math.ceil(withWaste / pr.pack.pcs) : a.hasBoxes ? a.boxes : undefined;
-    return { cells: { p: pr?.name ?? id, sku: pr?.sku ?? '—', f: pr?.nominal ?? (pr?.actual_mm ? `${fmtLen(pr.actual_mm.w)}×${fmtLen(pr.actual_mm.h)}` : '—'), a: fmtArea(a.area), n: String(a.pieces), w: `${Math.round(a.waste / a.n)} %`, nw: String(withWaste), b: boxes !== undefined ? String(boxes) : '—', k: a.adhesive ? `${Math.round(a.adhesive * 10) / 10}` : '—', g: a.grout ? `${Math.round(a.grout * 10) / 10}` : '—' } };
+    // the cladding's own order quantities win when its Quantities output is connected
+    const q = (k: string) => s.qty.get(`${option}:${id}:${k}`);
+    const order = q('pcs');
+    const boxes = q('pack') ?? (pr?.pack ? Math.ceil((order ?? withWaste) / pr.pack.pcs) : a.hasBoxes ? a.boxes : undefined);
+    if (q('adhesive') !== undefined) a.adhesive = q('adhesive')!;
+    if (q('grout') !== undefined) a.grout = q('grout')!;
+    return { cells: { p: pr?.name ?? id, sku: pr?.sku ?? '—', f: pr?.nominal ?? (pr?.actual_mm ? `${fmtLen(pr.actual_mm.w)}×${fmtLen(pr.actual_mm.h)}` : '—'), a: fmtArea(a.area), n: String(a.pieces), w: `${Math.round(a.waste / a.n)} %`, nw: String(order ?? withWaste), b: boxes !== undefined ? String(boxes) : '—', k: a.adhesive ? `${Math.round(a.adhesive * 10) / 10}`.replace('.', ',') : '—', g: a.grout ? `${Math.round(a.grout * 10) / 10}`.replace('.', ',') : '—', ...(a.pieces ? {} : { n: '—', w: '—', nw: '—' }) } };
   });
   const x0 = fr.inner[0] + 5;
   const pcols: TableCol[] = [

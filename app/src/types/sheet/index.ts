@@ -19,6 +19,7 @@ const plugin = definePlugin({
         input('image', 'Image', '0..n', { pl: 'Obrazy', en: 'Images' }, { policy: 'review' }),
         input('finishes', 'FinishLayout', '0..n', { pl: 'Układ okładzin', en: 'Finish layout' }, { policy: 'review' }),
         input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'review' }),
+        input('quantities', 'Quantities', '0..n', { pl: 'Ilości (okładziny)', en: 'Quantities (cladding)' }, { policy: 'review' }),
         input('surfaces', 'SurfaceSet', '0..1', { pl: 'Powierzchnie', en: 'Surfaces' }, { policy: 'review' }),
       ],
       outputs: [
@@ -26,7 +27,7 @@ const plugin = definePlugin({
         output('index', 'Table', { pl: 'Spis arkuszy', en: 'Sheet index' }),
       ],
     },
-    suggestedSources: [{ port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' }, { port: 'view', fromType: 'myhouse.room', fromPort: 'unfolding' }, { port: 'surfaces', fromType: 'myhouse.model', fromPort: 'surfaces' }],
+    suggestedSources: [{ port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' }, { port: 'quantities', fromType: 'myhouse.cladding', fromPort: 'quantities' }, { port: 'view', fromType: 'myhouse.room', fromPort: 'unfolding' }, { port: 'surfaces', fromType: 'myhouse.model', fromPort: 'surfaces' }],
     capabilities: ['editor2d', 'export'], maturity: 'basic',
   },
   definition: {
