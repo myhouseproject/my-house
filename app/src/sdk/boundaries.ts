@@ -4,6 +4,8 @@
 //   kernel/**        pure TS: imports only kernel/, contracts/ and KERNEL_LIBS (no react/three/DOM); types may import kernel.
 //   sdk/**           never imports shell/, ui/, doc/, store/, engine/, runtime/; only catalog.ts, pipeline.ts
 //                    and tests may import types/* (the registry is how everybody else reaches types).
+//   sdk/ui/kit/**    the one UI kit (ux-v2 S1a): imports nothing outside sdk/ and React (react, react-dom), so the
+//                    shell and every component type can import it.
 // Node-only helper (used by tests and scripts; not part of the browser bundle).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative, sep } from 'node:path';
@@ -16,6 +18,8 @@ const TEST_LIBS = ['vitest', 'node:fs', 'node:path', 'node:url', 'node:os'];
 const NODE_ONLY = new Set(['boundaries.ts', 'scaffold.ts']);   // node-side helpers (tests, scripts)
 const FORBIDDEN_FOR_TYPES = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'ds', 'migrate', 'App.tsx', 'main.tsx'];
 const FORBIDDEN_FOR_SDK = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'ds', 'migrate'];
+/** Packages the UI kit may import (React only). */
+export const KIT_LIBS = ['react', 'react-dom', 'react/jsx-runtime'];
 const SDK_MAY_IMPORT_TYPES = new Set(['catalog.ts', 'pipeline.ts', 'scaffold.ts']);
 /** Test-only sdk helpers that drive the real bus and canonical YAML (never exported from sdk/index.ts). */
 const SDK_TEST_HELPERS = new Map([['fuzz.ts', ['commands', 'store']], ['cells.ts', ['engine']]]);   // cells.ts: re-export of pure engine/cells.ts
@@ -37,7 +41,17 @@ export function checkFile(file: string, source: string): Violation[] {
   const parts = file.split('/');
   const area = parts[0];
   if (area !== 'types' && area !== 'sdk' && area !== 'kernel') return out;
+  const kit = file.startsWith('sdk/ui/kit/');
   for (const spec of importsOf(source)) {
+    if (kit) {
+      if (!spec.startsWith('.')) {
+        if (!(KIT_LIBS.includes(spec) || KIT_LIBS.includes(pkgName(spec)) || (isTest(file) && (TEST_LIBS.includes(spec) || TEST_LIBS.includes(pkgName(spec))))))
+          out.push({ file, spec, rule: `sdk/ui/kit imports only React (${KIT_LIBS.join(', ')}) and sdk/ – package "${pkgName(spec)}" not allowed` });
+      } else {
+        const t = normalize(join(dirname(file), spec)).split(sep).join('/');
+        if (!t.startsWith('sdk/')) out.push({ file, spec, rule: `sdk/ui/kit imports nothing outside sdk/ and React (got ${t.split('/')[0]}/)` });
+      }
+    }
     if (!spec.startsWith('.')) {
       const pkg = pkgName(spec);
       if (area === 'kernel') { if (!(KERNEL_LIBS.includes(pkg) || (isTest(file) && TEST_LIBS.includes(spec)))) out.push({ file, spec, rule: `kernel/ is pure TS: package "${pkg}" not allowed (allowed: ${KERNEL_LIBS.join(', ')})` }); continue; }

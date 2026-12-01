@@ -1323,3 +1323,18 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
 - Commands (additive, not in the frozen catalogue): `floorplan.setRoom { use?: string; ventilation?: … | 'auto' }` –
   `use` writes the existing `myhouse.use` classification (comma-separated `kernel/rules/classify.ts` ROOM_USES, ''
   = from the name), keeping the IFC/Uniclass defaults next to it.
+
+## UXV2-S1a – one UI kit (`sdk/ui/kit`), info for S1b / S2 / S3–S6
+- **Kit location.** Shell and component types import the kit from `sdk/ui/kit` (types: also via `sdk/ui`). `ds/` is a
+  re-export shim (`ds/index.ts`, `ds/tokens.ts`, `ds/tokens.css`, `ds/ds.css`), deleted in S7. Boundary rule: the kit
+  imports nothing outside `sdk/` and React (`sdk/boundaries.ts`).
+- **Edits outside S1a's area (CSS/one component, no behaviour change):** `shell/css/chrome.css` (`.sh-search` border
+  → `--control-border`, S1b area); `shell/pages/misc.tsx` (Settings › Design system renders the lazily loaded kit
+  gallery `sdk/ui/kit/Gallery.tsx`, S5 area). The `.sh-gallery*` rules in `shell/css/pages.css` are now unused (S5/S7).
+- **Name clashes in `sdk/ui`:** `Icon` (18 px default) and `StatusPill` (reading status) keep their editor meaning; the
+  kit's freshness pill is also exported as `FreshnessPill`.
+- **Bundle:** keep heavy modules out of `sdk/ui/kit` – anything the kit imports lands in the shell chunk, and a module
+  shared with the boot chunk is split out of it (that is why `NumberField` has its own small parser, `kit/parse.ts`,
+  and takes the kernel grammar through its `parse` prop).
+
+- Shared sdk files also touched by S1a (no caller changed behaviour, all pass locale explicitly): `sdk/frame.ts` (formatDisplayLength default locale 'en' — S2 owns this file), `sdk/expr.ts` (fmt* default 'en'), `sdk/ui/{InspectorRows,WhyButton,Icon}.tsx` (thin wrappers over the kit), `sdk/ui/editors.css` (token aliases).

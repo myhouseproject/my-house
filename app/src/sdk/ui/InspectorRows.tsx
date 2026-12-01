@@ -2,6 +2,8 @@
 // shows the effective value with its provenance glyph, the claim stack (newest first, winner marked) and an
 // inline editor where the status of the new claim is chosen with chips (measured / from drawing / assumed).
 // Protected values resist: the caller runs the three-choice rule (DecisionBar) before dispatching.
+// Since ux-v2 S1a these are thin wrappers over the kit's Field family (sdk/ui/kit/form.tsx) with the editors'
+// legacy markup kept (classic classes), so editors render unchanged until their migration (S3–S6).
 import { useState, type ReactNode } from 'react';
 import type { Param } from '../claims';
 import type { Status } from '../types';
@@ -9,13 +11,16 @@ import { fmtMm } from '../expr';
 import { parseLength } from './length';
 import { ProvenanceGlyph, STATUS_GLYPH, STATUS_HINT } from './ProvenanceGlyph';
 import { L } from './i18n';
+import { Field, FieldHeader, FieldList } from './kit/form';
 
+/** Inspector heading → kit FieldHeader (legacy classes). */
 export function InspectorHeader({ title, kind, children }: { title: string; kind?: string; children?: ReactNode }) {
-  return <div className="props-head"><strong>{title}</strong>{kind && <span className="kind">{kind}</span>}{children}</div>;
+  return <FieldHeader classic title={title} kind={kind}>{children}</FieldHeader>;
 }
 
+/** Key/value facts → kit FieldList (a dl of read-only FieldRows). */
 export function InspectorRows({ rows }: { rows: [string, ReactNode][] }) {
-  return <dl>{rows.map(([k, v]) => [<dt key={'k' + k}>{k}</dt>, <dd key={'v' + k}>{v}</dd>])}</dl>;
+  return <FieldList rows={rows} />;
 }
 
 const INTENT = { correction: { pl: 'korekta pomiaru', en: 'measurement correction' }, change: { pl: 'planowana zmiana', en: 'planned change' }, unlock: { pl: 'odblokowane', en: 'unlocked' } };
@@ -79,12 +84,15 @@ export function ParamRow({ label, p, locale = 'en', onSet, mixed, source, driven
                     <span aria-hidden="true">{STATUS_GLYPH[s]}</span> {{ measured: t('pomiar', 'measured'), project: t('z rysunku', 'drawing'), assumed: t('założenie', 'assumed') }[s as 'measured']}
                   </button>))}
               </div>
-              <div className="row">
-                <input value={text} onChange={e => setText(e.target.value)} inputMode="decimal" autoComplete="off"
-                  placeholder={mixed ? t('wartość dla wszystkich', 'value for all') : t('np. 150, 15cm, +12', 'e.g. 150, 15cm, +12')} aria-label={label} />
-                <button className="btn sm primary">{t('Ustaw', 'Set')}</button>
-              </div>
-              {err && <div className="err" role="alert">{err}</div>}
+              {/* the entry is a kit Field: label (visually hidden – the row head shows it), error linked by aria-describedby */}
+              <Field label={label} hideLabel error={err || undefined} alertError className="grow">
+                {f => (
+                  <div className="row">
+                    <input {...f} value={text} onChange={e => setText(e.target.value)} inputMode="decimal" autoComplete="off"
+                      placeholder={mixed ? t('wartość dla wszystkich', 'value for all') : t('np. 150, 15cm, +12', 'e.g. 150, 15cm, +12')} />
+                    <button className="btn sm primary">{t('Ustaw', 'Set')}</button>
+                  </div>)}
+              </Field>
             </form>)}
         </div>)}
     </div>);

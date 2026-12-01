@@ -1,13 +1,28 @@
-// Line icons (1.5 px stroke on a 24 grid) and the port glyph shapes for data types.
+// Line icons (1.5 px stroke on a 24 grid) and the port glyph shapes for data types. One Icon for the shell and the
+// editors (merges the former ds/icons.tsx and sdk/ui/Icon.tsx, ux-v2 plan S1a): decorative by default, a `title`
+// makes it an image with an accessible name.
 import type { CSSProperties } from 'react';
 import type { Glyph } from './tokens';
 
-export function Icon({ d, size = 20, style, className }: { d: string; size?: number; style?: CSSProperties; className?: string }) {
+export interface IconProps { d: string; size?: number; title?: string; style?: CSSProperties; className?: string }
+export function Icon({ d, size = 20, title, style, className }: IconProps) {
   return (
-    <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={style} className={className}><path d={d} /></svg>
+    <svg aria-hidden={title ? undefined : true} role={title ? 'img' : undefined} focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={style} className={className}>{title && <title>{title}</title>}<path d={d} /></svg>
   );
 }
+
+/** Icons of the type manifests (formerly sdk/ui/Icon.tsx ICONS; kept as is – manifests reference them). */
+export const ICONS = {
+  create: 'M12 5v14M5 12h14',
+  upload: 'M12 16V4m0 0-4 4m4-4 4 4M4 16v4h16v-4',
+  close: 'M6 6l12 12M18 6 6 18',
+  pin: 'M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11zM12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  download: 'M12 4v12m0 0-4-4m4 4 4-4M4 20h16',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+  check: 'M5 12l5 5L20 7',
+};
 
 export const I = {
   home: 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6',

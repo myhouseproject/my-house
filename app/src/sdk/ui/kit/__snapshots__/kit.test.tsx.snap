@@ -1,0 +1,1044 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`gallery (Settings › Design system) > renders every kit component (snapshot for visual review) 1`] = `
+"<div class="ds-gallery">
+<div class="ds-card">
+<h3 class="ds-h3">Button</h3>
+<div class="ds-row">
+<button type="button" class="ds-btn ds-btn--primary ds-btn--md">
+<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>
+<span class="ds-btn__label">Primary</span>
+</button>
+<button type="button" class="ds-btn ds-btn--secondary ds-btn--md">
+<span class="ds-btn__label">Secondary</span>
+</button>
+<button type="button" class="ds-btn ds-btn--ghost ds-btn--md">
+<span class="ds-btn__label">Ghost</span>
+</button>
+<button type="button" class="ds-btn ds-btn--danger ds-btn--md">
+<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3">
+</path>
+</svg>
+<span class="ds-btn__label">Danger</span>
+</button>
+<button type="button" disabled="" aria-busy="true" class="ds-btn ds-btn--primary ds-btn--md is-loading">
+<span class="ds-spinner" style="width:14px;height:14px" role="status" aria-label="Loading…">
+</span>
+<span class="ds-btn__label">Loading</span>
+</button>
+<button type="button" disabled="" class="ds-btn ds-btn--secondary ds-btn--md">
+<span class="ds-btn__label">Disabled</span>
+</button>
+<button type="button" class="ds-btn ds-btn--secondary ds-btn--sm">
+<span class="ds-btn__label">Small</span>
+</button>
+<button type="button" class="ds-btn ds-btn--primary ds-btn--lg">
+<span class="ds-btn__label">Large</span>
+</button>
+</div>
+<div class="ds-row">
+<span class="ds-tip ds-tip--bottom">
+<button type="button" aria-label="Icon button" class="ds-iconbtn">
+<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3">
+</path>
+</svg>
+</button>
+<span class="ds-tip__bubble" aria-hidden="true">Icon button</span>
+</span>
+<span class="ds-tip ds-tip--bottom">
+<button type="button" aria-label="Active" aria-pressed="true" class="ds-iconbtn is-active">
+<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15 4l5 5-3 1-4 4 1 5-2 1-3-4-5 5M9 15l-4-4 1-2 5 1 4-4 1-3">
+</path>
+</svg>
+</button>
+<span class="ds-tip__bubble" aria-hidden="true">Active</span>
+</span>
+<span class="ds-tip ds-tip--bottom">
+<button type="button" aria-label="Disabled" disabled="" class="ds-iconbtn">
+<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3">
+</path>
+</svg>
+</button>
+<span class="ds-tip__bubble" aria-hidden="true">Disabled</span>
+</span>
+<span class="ds-tip ds-tip--bottom">
+<button type="button" aria-label="Badge" class="ds-iconbtn">
+<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3 2 20h20zM12 10v4M12 17h.01">
+</path>
+</svg>
+<span class="ds-badge" aria-hidden="true">3</span>
+</button>
+<span class="ds-tip__bubble" aria-hidden="true">Badge</span>
+</span>
+<button type="button" class="ds-iconbtn ds-iconbtn--outline" aria-label="Outlined icon button">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4">
+</path>
+</svg>
+</button>
+<span class="ds-tip ds-tip--bottom">
+<button type="button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" class="ds-iconbtn">
+<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 12h.01M12 12h.01M19 12h.01">
+</path>
+</svg>
+</button>
+<span class="ds-tip__bubble" aria-hidden="true">Menu</span>
+</span>
+<kbd class="ds-kbd">Ctrl K</kbd>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">Toolbar (roving tabindex)</h3>
+<div role="toolbar" aria-label="Draw" aria-orientation="horizontal" class="ds-toolbar ds-toolbar--horizontal">
+<button type="button" data-tb-item="" data-testid="rcmd-g-select" tabindex="0" class="ds-tbtn is-active" aria-pressed="true" aria-keyshortcuts="V" title="Select (V)">
+<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 12l5 5L20 6">
+</path>
+</svg>
+<span class="ds-tbtn__label">Select</span>
+<kbd class="ds-tbtn__key" aria-hidden="true">V</kbd>
+</button>
+<button type="button" data-tb-item="" data-testid="rcmd-g-wall" tabindex="-1" class="ds-tbtn" aria-pressed="false" aria-keyshortcuts="W" title="Wall (W)">
+<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4">
+</path>
+</svg>
+<span class="ds-tbtn__label">Wall</span>
+<kbd class="ds-tbtn__key" aria-hidden="true">W</kbd>
+</button>
+<button type="button" data-tb-item="" data-testid="rcmd-g-room" tabindex="-1" class="ds-tbtn" aria-pressed="false" aria-keyshortcuts="R" title="Room (R)">
+<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 5h5v4H4zM15 5h5v4h-5zM4 15h5v4H4zM15 15h5v4h-5zM9 7h6M9 17h6M6.5 9v6">
+</path>
+</svg>
+<span class="ds-tbtn__label">Room</span>
+<kbd class="ds-tbtn__key" aria-hidden="true">R</kbd>
+</button>
+<span role="separator" aria-orientation="vertical" class="ds-toolbar__sep">
+</span>
+<button type="button" data-tb-item="" data-testid="rcmd-g-dim" tabindex="-1" class="ds-tbtn is-disabled" aria-disabled="true" aria-describedby=":R13:-g-dim-why" title="Draw a wall first">
+<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5">
+</path>
+</svg>
+<span class="ds-tbtn__label">Dimension</span>
+<span id=":R13:-g-dim-why" hidden="">Draw a wall first</span>
+</button>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">StatusPill · Pill · Maturity</h3>
+<div class="ds-row">
+<span class="ds-pill ds-pill--success">
+<span class="ds-pill__glyph" aria-hidden="true">✓</span>
+<span>Up to date</span>
+</span>
+<span class="ds-pill ds-pill--warning">
+<span class="ds-pill__glyph" aria-hidden="true">⚠</span>
+<span>Needs update</span>
+</span>
+<span class="ds-pill ds-pill--warning">
+<span class="ds-pill__glyph" aria-hidden="true">📌</span>
+<span>Pinned – source newer</span>
+</span>
+<span class="ds-pill ds-pill--accent">
+<span class="ds-pill__glyph ds-spin-glyph" aria-hidden="true">◌</span>
+<span>Updating…</span>
+</span>
+<span class="ds-pill ds-pill--danger">
+<span class="ds-pill__glyph" aria-hidden="true">✕</span>
+<span>Error</span>
+</span>
+<span class="ds-pill ds-pill--danger">
+<span class="ds-pill__glyph" aria-hidden="true">⊘</span>
+<span>Blocked</span>
+</span>
+<span class="ds-pill ds-pill--warning">
+<span class="ds-pill__glyph" aria-hidden="true">?</span>
+<span>To verify</span>
+</span>
+<span class="ds-pill ds-pill--neutral ds-pill--dashed">
+<span class="ds-pill__glyph" aria-hidden="true">◇</span>
+<span>Planned</span>
+</span>
+<span class="ds-pill ds-pill--neutral">
+<span class="ds-pill__glyph" aria-hidden="true">○</span>
+<span>Incomplete</span>
+</span>
+</div>
+<div class="ds-row">
+<span class="ds-pill ds-pill--neutral">
+<span>Neutral</span>
+</span>
+<span class="ds-pill ds-pill--accent">
+<span>Accent</span>
+</span>
+<span class="ds-pill ds-pill--success">
+<span class="ds-pill__glyph" aria-hidden="true">✓</span>
+<span>Success</span>
+</span>
+<span class="ds-pill ds-pill--warning">
+<span class="ds-pill__glyph" aria-hidden="true">⚠</span>
+<span>Warning</span>
+</span>
+<span class="ds-pill ds-pill--danger">
+<span class="ds-pill__glyph" aria-hidden="true">✕</span>
+<span>Danger</span>
+</span>
+<span class="ds-pill ds-pill--neutral">
+<span>Removable</span>
+<button type="button" class="ds-pill__x" aria-label="Remove">
+<svg aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 6l12 12M18 6 6 18">
+</path>
+</svg>
+</button>
+</span>
+<span class="ds-pill ds-pill--success">
+<span>Ready</span>
+</span>
+<span class="ds-pill ds-pill--accent">
+<span>Basic</span>
+</span>
+<span class="ds-pill ds-pill--warning">
+<span>Preview</span>
+</span>
+<span class="ds-pill ds-pill--neutral ds-pill--dashed">
+<span>Planned</span>
+</span>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">Data types · port glyphs (filled / hollow / ring / error)</h3>
+<div class="ds-gallery__dt">
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<circle cx="6" cy="6" r="4.6" fill="#0E7490" stroke="#0E7490" stroke-width="1.6" stroke-linejoin="round">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<circle cx="6" cy="6" r="4.6" fill="#FFFFFF" stroke="#0E7490" stroke-width="1.6" stroke-linejoin="round">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<circle cx="6" cy="6" r="4.6" fill="#FFFFFF" stroke="#0E7490" stroke-width="2.6" stroke-linejoin="round">
+</circle>
+<circle cx="6" cy="6" r="1.2" fill="#0E7490">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<circle cx="6" cy="6" r="4.6" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</circle>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#0E7490" stroke-width="2">
+</path>
+</svg>
+<span>Measurements</span>
+<code>--dt-measure</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<rect x="1" y="3.4" width="10" height="5.2" rx="2.6" fill="#6B7280" stroke="#6B7280" stroke-width="1.6" stroke-linejoin="round">
+</rect>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<rect x="1" y="3.4" width="10" height="5.2" rx="2.6" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.6" stroke-linejoin="round">
+</rect>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<rect x="1" y="3.4" width="10" height="5.2" rx="2.6" fill="#FFFFFF" stroke="#6B7280" stroke-width="2.6" stroke-linejoin="round">
+</rect>
+<circle cx="6" cy="6" r="1.2" fill="#6B7280">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<rect x="1" y="3.4" width="10" height="5.2" rx="2.6" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</rect>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#6B7280" stroke-width="2">
+</path>
+</svg>
+<span>Underlay</span>
+<code>--dt-underlay</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M2 1.4h5.4L10 4v6.6H2z" fill="#4B5563" stroke="#4B5563" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M2 1.4h5.4L10 4v6.6H2z" fill="#FFFFFF" stroke="#4B5563" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M2 1.4h5.4L10 4v6.6H2z" fill="#FFFFFF" stroke="#4B5563" stroke-width="2.6" stroke-linejoin="round">
+</path>
+<circle cx="6" cy="6" r="1.2" fill="#4B5563">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M2 1.4h5.4L10 4v6.6H2z" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</path>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#4B5563" stroke-width="2">
+</path>
+</svg>
+<span>Files</span>
+<code>--dt-file</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<rect x="1.6" y="1.6" width="8.8" height="8.8" rx="1" fill="#1E4E8C" stroke="#1E4E8C" stroke-width="1.6" stroke-linejoin="round">
+</rect>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<rect x="1.6" y="1.6" width="8.8" height="8.8" rx="1" fill="#FFFFFF" stroke="#1E4E8C" stroke-width="1.6" stroke-linejoin="round">
+</rect>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<rect x="1.6" y="1.6" width="8.8" height="8.8" rx="1" fill="#FFFFFF" stroke="#1E4E8C" stroke-width="2.6" stroke-linejoin="round">
+</rect>
+<circle cx="6" cy="6" r="1.2" fill="#1E4E8C">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<rect x="1.6" y="1.6" width="8.8" height="8.8" rx="1" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</rect>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#1E4E8C" stroke-width="2">
+</path>
+</svg>
+<span>Levels &amp; shell</span>
+<code>--dt-shell</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 1.2 10.6 5v5.6H1.4V5z" fill="#0F766E" stroke="#0F766E" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 1.2 10.6 5v5.6H1.4V5z" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 1.2 10.6 5v5.6H1.4V5z" fill="#FFFFFF" stroke="#0F766E" stroke-width="2.6" stroke-linejoin="round">
+</path>
+<circle cx="6" cy="6" r="1.2" fill="#0F766E">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 1.2 10.6 5v5.6H1.4V5z" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</path>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#0F766E" stroke-width="2">
+</path>
+</svg>
+<span>Rooms &amp; surfaces</span>
+<code>--dt-room</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 .8 11.2 6 6 11.2.8 6z" fill="#7C3AED" stroke="#7C3AED" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 .8 11.2 6 6 11.2.8 6z" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 .8 11.2 6 6 11.2.8 6z" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2.6" stroke-linejoin="round">
+</path>
+<circle cx="6" cy="6" r="1.2" fill="#7C3AED">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 .8 11.2 6 6 11.2.8 6z" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</path>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#7C3AED" stroke-width="2">
+</path>
+</svg>
+<span>Products &amp; materials</span>
+<code>--dt-product</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 .8l1.6 3.6 3.6 1.6-3.6 1.6L6 11.2 4.4 7.6.8 6l3.6-1.6z" fill="#BE185D" stroke="#BE185D" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 .8l1.6 3.6 3.6 1.6-3.6 1.6L6 11.2 4.4 7.6.8 6l3.6-1.6z" fill="#FFFFFF" stroke="#BE185D" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 .8l1.6 3.6 3.6 1.6-3.6 1.6L6 11.2 4.4 7.6.8 6l3.6-1.6z" fill="#FFFFFF" stroke="#BE185D" stroke-width="2.6" stroke-linejoin="round">
+</path>
+<circle cx="6" cy="6" r="1.2" fill="#BE185D">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 .8l1.6 3.6 3.6 1.6-3.6 1.6L6 11.2 4.4 7.6.8 6l3.6-1.6z" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</path>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#BE185D" stroke-width="2">
+</path>
+</svg>
+<span>Selections</span>
+<code>--dt-decision</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 1.2 11 10.4H1z" fill="#B45309" stroke="#B45309" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 1.2 11 10.4H1z" fill="#FFFFFF" stroke="#B45309" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 1.2 11 10.4H1z" fill="#FFFFFF" stroke="#B45309" stroke-width="2.6" stroke-linejoin="round">
+</path>
+<circle cx="6" cy="6" r="1.2" fill="#B45309">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M6 1.2 11 10.4H1z" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</path>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#B45309" stroke-width="2">
+</path>
+</svg>
+<span>Quantities</span>
+<code>--dt-qty</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M1 1.6h10L6 10.8z" fill="#92400E" stroke="#92400E" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M1 1.6h10L6 10.8z" fill="#FFFFFF" stroke="#92400E" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M1 1.6h10L6 10.8z" fill="#FFFFFF" stroke="#92400E" stroke-width="2.6" stroke-linejoin="round">
+</path>
+<circle cx="6" cy="6" r="1.2" fill="#92400E">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M1 1.6h10L6 10.8z" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</path>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#92400E" stroke-width="2">
+</path>
+</svg>
+<span>Costs</span>
+<code>--dt-cost</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M3.2 1.2h5.6L11.4 6 8.8 10.8H3.2L.6 6z" fill="#9F1239" stroke="#9F1239" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M3.2 1.2h5.6L11.4 6 8.8 10.8H3.2L.6 6z" fill="#FFFFFF" stroke="#9F1239" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M3.2 1.2h5.6L11.4 6 8.8 10.8H3.2L.6 6z" fill="#FFFFFF" stroke="#9F1239" stroke-width="2.6" stroke-linejoin="round">
+</path>
+<circle cx="6" cy="6" r="1.2" fill="#9F1239">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M3.2 1.2h5.6L11.4 6 8.8 10.8H3.2L.6 6z" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</path>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#9F1239" stroke-width="2">
+</path>
+</svg>
+<span>Views</span>
+<code>--dt-view</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M4.2 1h3.6v3.2H11v3.6H7.8V11H4.2V7.8H1V4.2h3.2z" fill="#15803D" stroke="#15803D" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M4.2 1h3.6v3.2H11v3.6H7.8V11H4.2V7.8H1V4.2h3.2z" fill="#FFFFFF" stroke="#15803D" stroke-width="1.6" stroke-linejoin="round">
+</path>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M4.2 1h3.6v3.2H11v3.6H7.8V11H4.2V7.8H1V4.2h3.2z" fill="#FFFFFF" stroke="#15803D" stroke-width="2.6" stroke-linejoin="round">
+</path>
+<circle cx="6" cy="6" r="1.2" fill="#15803D">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<path d="M4.2 1h3.6v3.2H11v3.6H7.8V11H4.2V7.8H1V4.2h3.2z" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</path>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#15803D" stroke-width="2">
+</path>
+</svg>
+<span>Site</span>
+<code>--dt-site</code>
+</div>
+<div class="ds-row">
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<circle cx="6" cy="6" r="3.4" fill="#4B5563" stroke="#4B5563" stroke-width="1.6" stroke-linejoin="round">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<circle cx="6" cy="6" r="3.4" fill="#FFFFFF" stroke="#4B5563" stroke-width="1.6" stroke-linejoin="round">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<circle cx="6" cy="6" r="3.4" fill="#FFFFFF" stroke="#4B5563" stroke-width="2.6" stroke-linejoin="round">
+</circle>
+<circle cx="6" cy="6" r="1.2" fill="#4B5563">
+</circle>
+</svg>
+<svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" class="ds-glyph">
+<circle cx="6" cy="6" r="3.4" fill="#FFFFFF" stroke="#9B1C1C" stroke-width="1.6" stroke-linejoin="round">
+</circle>
+<path d="M3.5 3.5l5 5M8.5 3.5l-5 5" stroke="#9B1C1C" stroke-width="1.6">
+</path>
+</svg>
+<svg width="40" height="8" aria-hidden="true">
+<path d="M0 4h40" stroke="#4B5563" stroke-width="2">
+</path>
+</svg>
+<span>Other data</span>
+<code>--dt-other</code>
+</div>
+</div>
+<div class="ds-row">
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#475569">
+</span>Sources</span>
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#1E4E8C">
+</span>Building</span>
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#0F766E">
+</span>Interiors</span>
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#6D28D9">
+</span>Services</span>
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#15803D">
+</span>Site</span>
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#B45309">
+</span>Quantities &amp; money</span>
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#BE185D">
+</span>Deliverables</span>
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#163A69">
+</span>Assistant</span>
+<span class="ds-gallery__cat">
+<span class="ds-gallery__dot" style="background:#4B5563">
+</span>Library</span>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">Inputs</h3>
+<div class="ds-gallery__inputs">
+<div class="ds-field">
+<label for=":R56:" class="ds-label">Input</label>
+<div class="ds-input">
+<input id=":R56:" placeholder="Placeholder"/>
+</div>
+</div>
+<div class="ds-field">
+<label for=":R96:" class="ds-label">With unit</label>
+<div class="ds-input">
+<input id=":R96:" value="2680"/>
+<span class="ds-input__suffix">mm</span>
+</div>
+</div>
+<div class="ds-field has-error">
+<label for=":Rd6:" class="ds-label">Error</label>
+<div class="ds-input">
+<input id=":Rd6:" aria-invalid="true" aria-describedby=":Rd6:-msg" value="12"/>
+</div>
+<div id=":Rd6:-msg" class="ds-error">Enter a thickness between 50 and 600 mm</div>
+</div>
+<div class="ds-field">
+<label for=":Rh6:" class="ds-label">Disabled</label>
+<div class="ds-input">
+<input id=":Rh6:" disabled="" value="—"/>
+</div>
+</div>
+<div class="ds-field">
+<label for=":Rl6:" class="ds-label">Select</label>
+<div class="ds-select">
+<select id=":Rl6:">
+<option value="a" selected="">Option A</option>
+<option value="b">Option B</option>
+</select>
+<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ds-select__chev">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</div>
+</div>
+<div class="ds-field">
+<span class="ds-label">SearchBox</span>
+<div class="ds-search">
+<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4">
+</path>
+</svg>
+<input type="search" aria-label="Search" placeholder="Search or type a command" value=""/>
+<kbd class="ds-kbd">Ctrl K</kbd>
+</div>
+</div>
+</div>
+<div class="ds-row">
+<div class="ds-seg" role="radiogroup" aria-label="Mode">
+<button type="button" role="radio" aria-checked="true" tabindex="0" class="is-on">Basic</button>
+<button type="button" role="radio" aria-checked="false" tabindex="-1" class="">Pro</button>
+</div>
+<div class="ds-seg ds-seg--sm" role="radiogroup" aria-label="View">
+<button type="button" role="radio" aria-checked="true" tabindex="0" class="is-on">Plan</button>
+<button type="button" role="radio" aria-checked="false" tabindex="-1" class="">Terrain 3D</button>
+</div>
+</div>
+<div role="tablist" aria-label="Tabs" class="ds-tabs">
+<button type="button" role="tab" aria-selected="true" tabindex="0" class="ds-tab is-active">
+<span>Parts</span>
+<span class="ds-tab__count">7</span>
+</button>
+<button type="button" role="tab" aria-selected="false" tabindex="-1" class="ds-tab">
+<span>Dependencies</span>
+</button>
+<button type="button" role="tab" aria-selected="false" tabindex="-1" class="ds-tab">
+<span>History</span>
+</button>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">Field · NumberField · Checkbox · Disclosure</h3>
+<div class="ds-gallery__inputs">
+<div class="ds-field">
+<label for=":R57:" class="ds-label">Room name</label>
+<div class="ds-field__control">
+<div class="ds-input">
+<input id=":R57:" aria-describedby=":R57:-hint" value="Living room"/>
+</div>
+</div>
+<div id=":R57:-hint" class="ds-hint">Shown on the plan and in schedules.</div>
+</div>
+<div class="ds-field">
+<label for=":R97:" class="ds-label">Width</label>
+<div class="ds-field__control">
+<div class="ds-input ds-number">
+<input id=":R97:" aria-describedby=":R97:-hint :R97:-unit" type="text" inputMode="decimal" autoComplete="off" spellcheck="false" value="90"/>
+<span id=":R97:-unit" class="ds-input__suffix">cm</span>
+</div>
+</div>
+<div id=":R97:-hint" class="ds-hint">Type 90, 90 cm or 900 mm.</div>
+</div>
+<div class="ds-field has-error">
+<label for=":Rd7:" class="ds-label">Height</label>
+<div class="ds-field__control">
+<div class="ds-input ds-number is-invalid">
+<input id=":Rd7:" aria-describedby=":Rd7:-err :Rd7:-unit" aria-invalid="true" type="text" inputMode="decimal" autoComplete="off" spellcheck="false" value="2650"/>
+<span id=":Rd7:-unit" class="ds-input__suffix">mm</span>
+</div>
+</div>
+<div id=":Rd7:-err" class="ds-error">Enter a height between 2200 and 4000 mm.</div>
+</div>
+<div class="ds-field">
+<label for=":Rh7:" class="ds-label">Angle</label>
+<div class="ds-field__control">
+<div class="ds-input ds-number">
+<input id=":Rh7:" aria-describedby=":Rh7:-unit" type="text" inputMode="decimal" autoComplete="off" spellcheck="false" placeholder="— mixed —" value=""/>
+<span id=":Rh7:-unit" class="ds-input__suffix">°</span>
+</div>
+</div>
+</div>
+</div>
+<div class="ds-row">
+<div class="ds-check">
+<input id=":R5n:" type="checkbox" class="ds-check__box" checked=""/>
+<label for=":R5n:" class="ds-check__label">Show dimensions</label>
+</div>
+<div class="ds-check">
+<input id=":R9n:" type="checkbox" class="ds-check__box" aria-checked="mixed"/>
+<label for=":R9n:" class="ds-check__label">Some layers</label>
+</div>
+<div class="ds-check is-disabled">
+<input id=":Rdn:" type="checkbox" class="ds-check__box" disabled=""/>
+<label for=":Rdn:" class="ds-check__label">Disabled</label>
+</div>
+</div>
+<div class="ds-field ds-field--row ds-field--static">
+<span class="ds-label">Net area</span>
+<span class="ds-field__value">37.73 m²</span>
+</div>
+<dl class="ds-flist">
+<dt>Perimeter</dt>
+<dd>25.6 m</dd>
+<dt>Volume</dt>
+<dd>100.0 m³</dd>
+</dl>
+<div class="ds-disclosure">
+<button type="button" class="ds-disclosure__btn" aria-expanded="false" aria-controls=":R37:">
+<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ds-disclosure__chev">
+<path d="m9 6 6 6-6 6">
+</path>
+</svg>
+<span>More settings</span>
+<span class="ds-disclosure__dot" role="img" aria-label="contains changed values">
+</span>
+</button>
+<div id=":R37:" class="ds-disclosure__body" hidden="">
+<div class="ds-field ds-field--row ds-field--static">
+<span class="ds-label">Floor finish</span>
+<span class="ds-field__value">Oak boards</span>
+</div>
+</div>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">StateView</h3>
+<div class="ds-gallery__states">
+<div class="ds-state ds-state--empty ds-state--compact">
+<span class="ds-state__icon" aria-hidden="true">
+<svg aria-hidden="true" focusable="false" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 5h5v4H4zM15 5h5v4h-5zM4 15h5v4H4zM15 15h5v4h-5zM9 7h6M9 17h6M6.5 9v6">
+</path>
+</svg>
+</span>
+<p class="ds-state__text">The plan is empty. Draw the first wall, or start from a file.</p>
+<div class="ds-row ds-state__actions">
+<button type="button" class="ds-btn ds-btn--primary ds-btn--md">
+<span class="ds-btn__label">Draw walls</span>
+</button>
+<button type="button" class="ds-btn ds-btn--secondary ds-btn--md">
+<span class="ds-btn__label">Upload a plan</span>
+</button>
+</div>
+</div>
+<div class="ds-state ds-state--loading" aria-busy="true">
+<div class="ds-skeleton" aria-busy="true" aria-label="Loading…">
+<div style="height:36px">
+</div>
+<div style="height:36px">
+</div>
+</div>
+<p class="ds-state__text" role="status">Opening the 3D model…</p>
+</div>
+<div class="ds-state ds-state--error ds-state--compact" role="alert" aria-labelledby=":R78:">
+<span class="ds-state__icon ds-state__icon--error" aria-hidden="true">
+<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3 2 20h20zM12 10v4M12 17h.01">
+</path>
+</svg>
+</span>
+<h3 id=":R78:" class="ds-state__title">The 3D view could not start</h3>
+<p class="ds-state__text">The 3D view could not start on this device. Your project is safe.</p>
+<div class="ds-row ds-state__actions">
+<button type="button" class="ds-btn ds-btn--primary ds-btn--md">
+<span class="ds-btn__label">Try again</span>
+</button>
+<button type="button" class="ds-btn ds-btn--secondary ds-btn--md">
+<span class="ds-btn__label">Open the floor plan</span>
+</button>
+</div>
+<div class="ds-disclosure ds-state__details">
+<button type="button" class="ds-disclosure__btn" aria-expanded="false" aria-controls=":R5n8:">
+<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ds-disclosure__chev">
+<path d="m9 6 6 6-6 6">
+</path>
+</svg>
+<span>Details</span>
+</button>
+<div id=":R5n8:" class="ds-disclosure__body" hidden="">
+<pre class="ds-state__pre">WebGL context lost (synthetic sample)</pre>
+</div>
+</div>
+</div>
+<div class="ds-state ds-state--nothing-selected">
+<p class="ds-state__text">Nothing selected. Click an element on the drawing, or pick one in the List.</p>
+</div>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">RemarkCard</h3>
+<article class="ds-remark ds-remark--fix" aria-labelledby=":R19:">
+<div class="ds-remark__tag">
+<span aria-hidden="true">⚠</span> To fix</div>
+<h3 id=":R19:" class="ds-remark__title">Living room: too little daylight</h3>
+<div class="ds-remark__text">Windows give 1/10 of the floor area; at least 1/8 is required.</div>
+<p class="ds-remark__basis">Basis: WT 2026 §53 ust. 2</p>
+<div class="ds-row">
+<button type="button" class="ds-btn ds-btn--primary ds-btn--sm">
+<span class="ds-btn__label">Enlarge window O2 to 180 × 150 cm</span>
+</button>
+<button type="button" class="ds-btn ds-btn--ghost ds-btn--sm">
+<span class="ds-btn__label">Show on the plan</span>
+</button>
+</div>
+</article>
+<article class="ds-remark ds-remark--consider" aria-labelledby=":R1p:">
+<div class="ds-remark__tag">
+<span aria-hidden="true">i</span> To consider</div>
+<h3 id=":R1p:" class="ds-remark__title">Hall: door swings into the corridor</h3>
+<div class="ds-remark__text">A sliding door would free 0.8 m² of floor.</div>
+</article>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">ListRows · CatalogGrid · PageStrip</h3>
+<div class="ds-gallery__panes">
+<div role="listbox" aria-label="Elements" class="ds-listrows">
+<div role="group" aria-labelledby=":R3a:-lr-rooms" class="ds-listrows__group">
+<div id=":R3a:-lr-rooms" role="presentation" class="ds-listrows__head">Rooms (2)</div>
+<div role="option" aria-selected="false" tabindex="-1" class="ds-listrows__row">
+<span class="ds-grow ds-listrows__label">Living room</span>
+<span class="ds-listrows__value ds-num">37.7 m²</span>
+</div>
+<div role="option" aria-selected="true" tabindex="0" class="ds-listrows__row is-selected">
+<span class="ds-grow ds-listrows__label">Kitchen</span>
+<span class="ds-listrows__value ds-num">12.4 m²</span>
+</div>
+</div>
+<div role="group" aria-labelledby=":R3a:-lr-windows" class="ds-listrows__group">
+<div id=":R3a:-lr-windows" role="presentation" class="ds-listrows__head">Windows (1)</div>
+<div role="option" aria-selected="false" tabindex="-1" class="ds-listrows__row">
+<span class="ds-grow ds-listrows__label">O1</span>
+<span class="ds-listrows__value ds-num">120 × 150</span>
+</div>
+</div>
+</div>
+<div class="ds-catalog">
+<div class="ds-search">
+<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4">
+</path>
+</svg>
+<input type="search" aria-label="Search: Catalog" placeholder="Search…" value=""/>
+</div>
+<div class="ds-row ds-catalog__chips" role="group" aria-label="Catalog">
+<button type="button" class="ds-chip is-on" aria-pressed="true">All</button>
+<button type="button" class="ds-chip" aria-pressed="false">Bathroom</button>
+</div>
+<p class="ds-hint ds-catalog__hint">Click a product, then a place on the drawing. Dragging works too.</p>
+<div role="group" aria-label="Catalog" class="ds-catalog__grid">
+<button type="button" class="ds-catalog__card" aria-pressed="false" tabindex="0">
+<span class="ds-catalog__title">Washbasin 60</span>
+<span class="ds-catalog__sub">600 × 460 mm</span>
+</button>
+<button type="button" class="ds-catalog__card" aria-pressed="false" tabindex="-1">
+<span class="ds-catalog__title">Shower tray 90</span>
+<span class="ds-catalog__sub">900 × 900 mm</span>
+</button>
+</div>
+</div>
+<div role="listbox" aria-label="Pages" aria-orientation="vertical" class="ds-pagestrip ds-pagestrip--vertical">
+<div role="option" aria-selected="true" tabindex="0" class="ds-pagestrip__page is-selected">
+<span class="ds-pagestrip__thumb" aria-hidden="true">1</span>
+<span class="ds-pagestrip__label">A-01 Plan</span>
+</div>
+<div role="option" aria-selected="false" tabindex="-1" class="ds-pagestrip__page">
+<span class="ds-pagestrip__thumb" aria-hidden="true">2</span>
+<span class="ds-pagestrip__label">A-02 Sections</span>
+</div>
+</div>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">Ribbon (legacy, replaced in S2)</h3>
+<div class="ds-ribbon">
+<div class="ds-ribbon__tabs">
+<div role="tablist" aria-label="Ribbon" class="ds-tabs ds-tabs--sm">
+<button type="button" role="tab" aria-selected="true" tabindex="0" class="ds-tab is-active">
+<span>Home</span>
+</button>
+<button type="button" role="tab" aria-selected="false" tabindex="-1" class="ds-tab">
+<span>Insert</span>
+</button>
+</div>
+<span class="ds-grow">
+</span>
+<span class="ds-tip ds-tip--bottom">
+<button type="button" aria-label="Collapse the ribbon (Ctrl F1)" style="transform:rotate(180deg)" class="ds-iconbtn ds-iconbtn--sm">
+<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</button>
+<span class="ds-tip__bubble" aria-hidden="true">Collapse the ribbon (Ctrl F1)</span>
+</span>
+</div>
+<div class="ds-ribbon__body" role="toolbar" aria-label="Ribbon">
+<div class="ds-ribbon__group" role="group" aria-label="Edit">
+<div class="ds-ribbon__cmds">
+<button type="button" data-testid="rcmd-g-undo" class="ds-rcmd ds-rcmd--large" title="Undo">
+<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3">
+</path>
+</svg>
+<span>Undo</span>
+</button>
+<button type="button" data-testid="rcmd-g-redo" class="ds-rcmd ds-rcmd--large" disabled="" title="Redo">
+<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3">
+</path>
+</svg>
+<span>Redo</span>
+</button>
+</div>
+<div class="ds-ribbon__label">Edit</div>
+</div>
+<div class="ds-ribbon__group" role="group" aria-label="Tools">
+<div class="ds-ribbon__cmds">
+<button type="button" data-testid="rcmd-g-sel" class="ds-rcmd ds-rcmd--large is-active" aria-pressed="true" title="Select">
+<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 12l5 5L20 6">
+</path>
+</svg>
+<span>Select</span>
+</button>
+<button type="button" data-testid="rcmd-g-draw" class="ds-rcmd ds-rcmd--large" title="Draw">
+<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4">
+</path>
+</svg>
+<span>Draw</span>
+</button>
+<button type="button" data-testid="rcmd-g-move" class="ds-rcmd ds-rcmd--small" title="Move">
+<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 6h7l2 2h9v11H3zM10 14h6m-2-2 2 2-2 2">
+</path>
+</svg>
+<span>Move</span>
+</button>
+</div>
+<div class="ds-ribbon__label">Tools</div>
+</div>
+</div>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">Table · Skeleton · Banner · EmptyState</h3>
+<div class="ds-table-wrap">
+<table class="ds-table" aria-label="Parts">
+<thead>
+<tr>
+<th scope="col">Name</th>
+<th scope="col">State</th>
+<th scope="col" style="text-align:right">Area</th>
+</tr>
+</thead>
+<tbody>
+<tr class="is-clickable" aria-selected="false" tabindex="0">
+<td>Floor plan – ground floor</td>
+<td>
+<span class="ds-pill ds-pill--success">
+<span class="ds-pill__glyph" aria-hidden="true">✓</span>
+<span>Up to date</span>
+</span>
+</td>
+<td style="text-align:right">
+<span class="ds-num">5.62 m²</span>
+</td>
+</tr>
+<tr class="is-clickable is-selected" aria-selected="true" tabindex="0">
+<td>Finishes – bathroom</td>
+<td>
+<span class="ds-pill ds-pill--warning">
+<span class="ds-pill__glyph" aria-hidden="true">⚠</span>
+<span>Needs update</span>
+</span>
+</td>
+<td style="text-align:right">
+<span class="ds-num">5.62 m²</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="ds-skeleton" aria-busy="true" aria-label="Loading…">
+<div style="height:36px">
+</div>
+<div style="height:36px">
+</div>
+</div>
+<div class="ds-banner ds-banner--warning" role="status">
+<span aria-hidden="true">⚠</span>
+<div class="ds-grow">Two parts need a review.</div>
+<button type="button" class="ds-btn ds-btn--secondary ds-btn--sm">
+<span class="ds-btn__label">Review</span>
+</button>
+</div>
+<div class="ds-empty ds-empty--compact">
+<p>One sentence about what belongs here, and one primary action.</p>
+<div class="ds-row">
+<button type="button" class="ds-btn ds-btn--primary ds-btn--md">
+<span class="ds-btn__label">Action</span>
+</button>
+</div>
+</div>
+</div>
+<div class="ds-card">
+<h3 class="ds-h3">Dialog · Toast</h3>
+<div class="ds-row">
+<button type="button" class="ds-btn ds-btn--secondary ds-btn--md">
+<span class="ds-btn__label">Dialog</span>
+</button>
+<button type="button" class="ds-btn ds-btn--secondary ds-btn--md">
+<span class="ds-btn__label">Toast</span>
+</button>
+</div>
+</div>
+</div>"
+`;
