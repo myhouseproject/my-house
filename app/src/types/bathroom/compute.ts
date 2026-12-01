@@ -2,16 +2,19 @@
 // a combined room plan (Drawing2D) with fixtures, outlets, light points and open requests.
 import type { ComputeContext, OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
-import { D2, type RoomContext, type RoomGeo, lastSeg, readRooms, roomById } from './kit';
+import { D2, type RoomContext, type RoomGeo, lastSeg, readRooms, roomById, roomForPurpose } from './kit';
 import { type BathroomPart, type FinishLayoutLoose, PART, type PlacementLoose, type PointLoose } from './model';
 
-export interface View { ctx: RoomContext; room?: RoomGeo; placements: PlacementLoose[]; points: PointLoose[]; requests: PointLoose[]; openRequests: PointLoose[]; layout?: FinishLayoutLoose }
+export interface View { ctx: RoomContext; room?: RoomGeo; /** room picked by name (or the only one) – not chosen by the user */ guessed?: boolean; placements: PlacementLoose[]; points: PointLoose[]; requests: PointLoose[]; openRequests: PointLoose[]; layout?: FinishLayoutLoose }
 
 const list = <T>(inputs: ResolvedInputs | undefined, port: string, key: string): T[] => (inputs?.[port] ?? []).flatMap(x => ((x.payload as Record<string, T[]> | undefined)?.[key] ?? []));
 
 export function view(part: BathroomPart, inputs: ResolvedInputs | undefined): View {
   const ctx = readRooms(inputs);
-  const room = (part.room ? roomById(ctx, part.room) : undefined) ?? ctx.rooms[0];
+  // the chosen room; else the only room / the one named łazienka, WC…; never silently the first room of the set
+  const chosen = part.room ? roomById(ctx, part.room) : undefined;
+  const room = chosen ?? (part.room ? undefined : roomForPurpose(ctx.rooms, 'bathroom'));
+  const guessed = !!room && !chosen;
   const inRoom = (u: string) => !room || lastSeg(u) === room.id || u === room.urn;
   const placements = list<PlacementLoose>(inputs, 'placements', 'placements').filter(p => inRoom(p.room));
   const all = list<PointLoose>(inputs, 'points', 'points').filter(p => inRoom(p.room));
@@ -20,7 +23,7 @@ export function view(part: BathroomPart, inputs: ResolvedInputs | undefined): Vi
   const resolved = new Set(points.map(p => p.resolves).filter(Boolean));
   const requests = [...new Map(reqs.map(r => [r.urn, r])).values()];
   const layout = (inputs?.layout ?? [])[0]?.payload as FinishLayoutLoose | undefined;
-  return { ctx, ...(room ? { room } : {}), placements, points, requests, openRequests: requests.filter(r => !resolved.has(r.urn)), ...(layout ? { layout } : {}) };
+  return { ctx, ...(room ? { room } : {}), ...(guessed ? { guessed } : {}), placements, points, requests, openRequests: requests.filter(r => !resolved.has(r.urn)), ...(layout ? { layout } : {}) };
 }
 
 const part = (parts: Parts) => readPart<BathroomPart>(parts, PART);

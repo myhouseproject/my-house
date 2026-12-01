@@ -6,7 +6,7 @@ import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { L, Viewport, fitView, useIsPhone } from '../../sdk/ui';
 import { type Analysis, type LRun, type LUnit, analyze } from './compute';
-import { onWall } from './kit';
+import { onWall, roomForPurpose, roomsByPurpose } from './kit';
 import { Drawing2DView, KIT_CSS, RoomsPlan, planBounds, pts } from './kitview';
 import { BASE_TYPES, type KitchenPart, MODULE_WIDTHS, PART, UNIT_LABEL, UPPER_TYPES, type UnitType } from './model';
 import './kitchen.css';
@@ -24,6 +24,7 @@ export default function KitchenEditor(props: EditorProps) {
   const [runId, setRunId] = useState<string | undefined>();
   const [unitId, setUnitId] = useState<string | undefined>();
   const [view, setView] = useState<'edit' | 'drawing'>('edit');
+  const [focusRoom, setFocusRoom] = useState<string | undefined>();
   const lr = a.runs.find(r => r.run.id === runId) ?? a.runs[0];
   const sel = lr?.units.find(x => x.unit.id === unitId);
   const run = (type: string, payload: unknown) => { if (!readOnly) dispatch(type, payload as Json); };
@@ -35,6 +36,9 @@ export default function KitchenEditor(props: EditorProps) {
   }, [frame, part, errs, locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!a.ctx.rooms.length) return <div className="page kt"><div className="card empty"><p>{t('Brak pomieszczeń. Połącz wejście „Pomieszczenia”.', 'No rooms. Connect “Rooms”.')}</p></div></div>;
+  // the kitchen room: the current run's, the user's pick, else the one named kuchnia/aneks – never silently the first
+  const kitchenRoom = lr?.room?.id ?? focusRoom ?? roomForPurpose(a.ctx.rooms, 'kitchen')?.id;
+  const orderedRooms = roomsByPurpose(a.ctx.rooms, 'kitchen');
   const insert = (type: UnitType, width: number) => { if (lr) run('kitchen.insertUnit', { run: lr.run.id, type, width, ...(sel && sel.row === (UPPER_TYPES.includes(type) && type !== 'filler' ? 'upper' : 'base') ? { index: lr.run[sel.row].findIndex(u => u.id === sel.unit.id) + 1 } : {}) }); };
 
   return (
@@ -43,7 +47,11 @@ export default function KitchenEditor(props: EditorProps) {
       <div className="kt-grid">
         <aside className="card kt-side">
           <h2>{t('Ściany', 'Walls')}</h2>
-          {a.ctx.rooms.map(room => <details key={room.id} open={room.id === (lr?.room?.id ?? a.ctx.rooms[0].id)}><summary>{room.id} · {room.name}</summary>
+          {!kitchenRoom && <div className="kt-pickroom" role="group" aria-label={t('Pomieszczenie kuchni', 'Kitchen room')}>
+            <p className="meta">{t('Które pomieszczenie to kuchnia? Żadna nazwa nie wskazuje kuchni – wybierz:', 'Which room is the kitchen? No room is named kitchen – choose:')}</p>
+            {orderedRooms.map(r => <button key={r.id} className="btn sm" onClick={() => setFocusRoom(r.id)}>{r.id} · {r.name}</button>)}
+          </div>}
+          {orderedRooms.map(room => <details key={room.id + (room.id === kitchenRoom ? ':k' : '')} open={room.id === kitchenRoom}><summary>{room.id} · {room.name}</summary>
             <ul className="kt-walls">{room.walls.map(w => <li key={w.id}><span>{w.id} <span className="meta">{w.corners[0]}→{w.corners[1]} · {n(w.length)}</span></span>
               <button className="btn sm" disabled={readOnly} onClick={() => run('kitchen.addRun', { room: room.id, wall: w.id, start: 0 })}>{t('+ ciąg', '+ run')}</button></li>)}</ul></details>)}
           <h2>{t('Ciągi', 'Runs')}</h2>

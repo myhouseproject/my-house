@@ -78,7 +78,7 @@ export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<Fixtu
   cases: [
     { name: 'R02 with surfaces, tiles to 1.2 m, service points', component: comp(plugin, { room: 'R02', function: 'sypialnia', checklist: [{ id: 'k1', text: 'Sprawdzić wysokość gniazd', done: false }], unfolding: { layout: 'cross', start: 0, direction: 'cw' } }), inputs: fullInputs() },
     { name: 'selected R02 with a reading', component: comp(plugin, { room: 'R02' }), inputs: { rooms: [{ connectorId: 'c-rooms', payload: rooms }], measurements: [{ connectorId: 'c-spec', payload: readings }] } },
-    { name: 'default room, strip unfolding', component: comp(plugin, { room: null, unfolding: { layout: 'strip', start: 1, direction: 'ccw' } }), inputs: { rooms: [{ connectorId: 'c-rooms', payload: rooms }], surfaces: [{ connectorId: 'c-surfaces', payload: surfaces }] } },
+    { name: 'R01, strip unfolding', component: comp(plugin, { room: 'R01', unfolding: { layout: 'strip', start: 1, direction: 'ccw' } }), inputs: { rooms: [{ connectorId: 'c-rooms', payload: rooms }], surfaces: [{ connectorId: 'c-surfaces', payload: surfaces }] } },
     { name: 'no input', component: comp(plugin, { room: null }), inputs: {}, expected: { room: { room: null, walls: [], openings: [], readings: [] } } },
   ],
 });
