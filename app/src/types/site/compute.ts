@@ -13,6 +13,7 @@ import {
 } from '../../contracts/geo';
 import type { GeoReference, MapBackground, SiteFeatures, SitePlacement, Terrain } from '../../contracts/site';
 import { terrainHeightAt } from '../../contracts/site';
+import { fmtArea, LARGE_PLOT_M2, ringArea } from './manual';
 import { SITE, SitePartSchema, type FeaturePart, type GeoPart, type LevelInput, type SitePart, type TerrainPart } from './model';
 
 export const sitePart = (parts: Readonly<Parts>): SitePart => SitePartSchema.parse(readPart<SitePart>(parts, SITE) ?? {});
@@ -209,6 +210,11 @@ export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefi
   const out: Problem[] = [];
   const b = footprint && footprint.length >= 3 ? { outline: footprint } : null;
   const parcels = ownParcelsPcs(p).filter(x => x.x.role === 'own');
+  // a residential plot over 5 ha is almost always a scale mistake (hand-drawn on the country-wide view)
+  for (const x of p.parcels.filter(q => q.role === 'own')) {
+    const a = ringArea(x.outline as XY[]);
+    if (a > LARGE_PLOT_M2) out.push({ id: `site.large.${x.id}`, severity: 'warning', component: comp, urn: `parcel-${x.id}`, message: `Działka ${x.number ?? x.id} ma ${fmtArea(a)} – ponad 5 ha jak na działkę pod dom. Sprawdź skalę obrysu (rysuj w metrach: boki wpisywane z klawiatury lub „Prostokąt 25 × 40 m”).` });
+  }
   if (!p.geo && (p.parcels.length || p.features.length)) out.push({ id: 'site.unplaced', severity: 'info', component: comp, message: 'Dane otoczenia są wczytane, ale budynek nie jest osadzony na mapie – ustaw położenie.' });
   if (!b || !parcels.length) return out;
   const own = parcels.find(x => b.outline.every(q => pointInPolygon(q, x.outline)));

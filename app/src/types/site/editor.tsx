@@ -20,6 +20,7 @@ import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads,
 import { findPlot } from './search';
 import { defaultRotation, footprintCentre, placeCentred, placementCheck, rotateKeepingCentre, withRotation } from './placement';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
+import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle } from './manual';
 import './site.css';
 
 type Tab = 'parcel' | 'place' | 'layers' | 'context' | 'terrain' | 'sun' | 'files';
@@ -133,6 +134,8 @@ export default function SiteEditor(props: EditorProps) {
         return { a: pcsToView(best), b: pcsToView(foot), text: `${fmt(d.distance_mm / 1000)} m`, warn: d.warn };
       }) : [],
       draft, ...(marker ? { marker } : {}),
+      // no background map: a metric grid so a hand-drawn plot has a scale
+      grid: !part.layers.some(l => l.visible),
       trueNorthDeg: part.geo ? -convergenceDeg(crs, toLonLat(crs, [part.geo.origin.e, part.geo.origin.n])) : 0,
     };
   }, [part, building, site, terrain, feats, sun, showShadows, showContours, contourStep, draft, marker, distances]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -211,7 +214,39 @@ export default function SiteEditor(props: EditorProps) {
       setDraft(d => [...d, [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]]);
     }
   };
-  const finishDraft = () => { if (draft.length >= 3) run('site.drawParcel', { crs, outline: draft }, t('Obrys działki', 'Parcel outline')); setDraft([]); setTool('pan'); };
+  // a plot outline is saved only after the > 5 ha sanity check (a hand-drawn ring at country scale is a scale mistake)
+  const savePlot = (ring: XY[], label: string): boolean => {
+    const q = largePlotQuestion(ring);
+    if (q && typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(q)) { say(t('Obrys nie został zapisany – narysuj działkę w metrach.', 'Outline not saved.'), 'error'); return false; }
+    run('site.drawParcel', { crs, outline: ring }, label);
+    return true;
+  };
+  const finishDraft = () => { if (draft.length >= 3 && !savePlot(draft, t('Obrys działki', 'Parcel outline'))) return; setDraft([]); setTool('pan'); };
+  // where typed sides and the rectangle start: the house (placed) or the middle of the view
+  const drawCentre = (): XY => (building && part.geo ? pcsToView(footprintCentre(building.outline)) : [view.cx, view.cy]);
+  /** Drawing by hand happens in metres: at country scale (no map yet) the view zooms to a local metric grid centred on
+   *  the house – an unplaced house is placed there in a local frame (to be geo-referenced later). */
+  const startDraw = () => {
+    setTool('draw'); setDraft([]); setMode('2d'); setTab('parcel');
+    if (view.mpp <= 2) return;
+    const c: XY = part.geo ? drawCentre() : [Math.round(view.cx), Math.round(view.cy)];
+    if (!part.geo && building) run('site.setGeo', { ...placeCentred(crs, c, 0, pivot, 100), source: t('układ lokalny bez mapy – do georeferencji', 'local frame without a map – to geo-reference') }, t('Budynek w układzie lokalnym', 'Building in a local frame'));
+    setView({ cx: c[0], cy: c[1], mpp: LOCAL_MPP });
+  };
+  const [sideText, setSideText] = useState('');
+  const [rectText, setRectText] = useState('25 × 40');
+  const typeSides = () => {
+    const sides = parseSides(sideText);
+    if (!sides) { say(t('Wpisz długość boku w metrach, np. 25 (albo 25@90 – kierunek w stopniach, 0 = wschód).', 'Type a side length in metres, e.g. 25 (or 25@90).'), 'error'); return; }
+    setDraft(d => addSides(d, sides, drawCentre())); setSideText('');
+  };
+  const placeRectangle = () => {
+    const wd = parseRectangle(rectText);
+    if (!wd) { say(t('Podaj wymiary prostokąta w metrach, np. 25 × 40.', 'Enter the rectangle in metres, e.g. 25 × 40.'), 'error'); return; }
+    const c = drawCentre();
+    if (view.mpp > 2) setView({ cx: c[0], cy: c[1], mpp: Math.max(LOCAL_MPP, Math.max(...wd) / 500) });
+    if (savePlot(rectangle(c, wd[0], wd[1]), t(`Działka – prostokąt ${rectText}`, `Plot – rectangle ${rectText}`))) { setDraft([]); setTool('pan'); }
+  };
   const moveHouse = (d: XY) => run('site.nudgeGeo', { de: d[0], dn: d[1] }, t('Przesunięcie budynku', 'Move building'));
   // every rotation pivots on the footprint centre (the house turns in place instead of swinging round its insertion point)
   const rotateHouse = (deg: number) => { if (part.geo) run('site.setGeo', rotateKeepingCentre(part.geo, deg, pivot), t(`Obrót budynku ${fmt(deg, 1)}°`, `Rotate ${deg}°`)); };
@@ -295,7 +330,7 @@ export default function SiteEditor(props: EditorProps) {
   // ribbon + status
   useEffect(() => {
     frame?.setRibbon([{ id: 'site', label: t('Działka', 'Site'), groups: [
-      { id: 'tools', label: t('Narzędzia', 'Tools'), commands: ([['pan', t('Przesuń widok', 'Pan')], ['move', t('Przesuń budynek', 'Move building')], ['place', t('Osadź budynek', 'Place building')], ['parcel', t('Wskaż działkę', 'Pick parcel')], ['info', t('Informacja', 'Info')], ['draw', t('Obrysuj działkę', 'Draw parcel')]] as [Tool, string][]).map(([id, label]) => ({ id, label, icon: ICONS[id], active: tool === id, disabled: ro && id !== 'pan' && id !== 'info', onClick: () => { setTool(id); setMode('2d'); } })) },
+      { id: 'tools', label: t('Narzędzia', 'Tools'), commands: ([['pan', t('Przesuń widok', 'Pan')], ['move', t('Przesuń budynek', 'Move building')], ['place', t('Osadź budynek', 'Place building')], ['parcel', t('Wskaż działkę', 'Pick parcel')], ['info', t('Informacja', 'Info')], ['draw', t('Obrysuj działkę', 'Draw parcel')]] as [Tool, string][]).map(([id, label]) => ({ id, label, icon: ICONS[id], active: tool === id, disabled: ro && id !== 'pan' && id !== 'info', onClick: () => { if (id === 'draw') startDraw(); else { setTool(id); setMode('2d'); } } })) },
       { id: 'view', label: t('Widok', 'View'), commands: [{ id: 'view3d', label: mode === '3d' ? t('Mapa 2D', '2D map') : t('Widok 3D', '3D view'), icon: ICONS.view3d, active: mode === '3d', onClick: () => setMode(m => (m === '3d' ? '2d' : '3d')) }] },
     ] }]);
   }, [frame, tool, mode, ro]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -386,9 +421,22 @@ export default function SiteEditor(props: EditorProps) {
         </div>
         <div className="st-row">
           <button className="st-btn" aria-pressed={tool === 'parcel'} onClick={() => { setTool('parcel'); setMode('2d'); }} disabled={ro}>{t('Wskaż na mapie', 'Pick on map')}</button>
-          <button className="st-btn" aria-pressed={tool === 'draw'} onClick={() => { setTool('draw'); setDraft([]); setMode('2d'); }} disabled={ro}>{t('Obrysuj ręcznie', 'Draw by hand')}</button>
+          <button className="st-btn" aria-pressed={tool === 'draw'} onClick={startDraw} disabled={ro} data-draw-plot>{t('Obrysuj ręcznie (w metrach)', 'Draw by hand (metres)')}</button>
         </div>
-        {tool === 'draw' && <div className="st-row"><span className="st-meta">{t(`Punkty: ${draft.length} – klikaj wierzchołki; Enter dodaje punkt w środku mapy.`, `Points: ${draft.length}`)}</span><button className="st-btn" onClick={finishDraft} disabled={draft.length < 3}>{t('Zakończ', 'Finish')}</button><button className="st-btn" onClick={() => setDraft(d => d.slice(0, -1))} disabled={!draft.length}>{t('Cofnij punkt', 'Undo point')}</button></div>}
+        <div className="st-row">
+          <label className="st-meta" htmlFor="st-rect">{t('Prostokąt', 'Rectangle')}</label>
+          <input id="st-rect" aria-label={t('Prostokąt: szerokość × głębokość w metrach', 'Rectangle: width × depth in metres')} value={rectText} onChange={e => setRectText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') placeRectangle(); }} disabled={ro} style={{ width: '7em' }} data-plot-rect />
+          <span className="st-meta">m</span>
+          <button className="st-btn" onClick={placeRectangle} disabled={ro || !parseRectangle(rectText)}>{t('Wstaw działkę', 'Insert plot')}</button>
+        </div>
+        {tool === 'draw' && <>
+          <div className="st-row">
+            <input aria-label={t('Długość boku w metrach (Enter dodaje bok)', 'Side length in metres (Enter adds a side)')} placeholder={t('bok [m], np. 25 ⏎', 'side [m], e.g. 25 ⏎')} value={sideText} onChange={e => setSideText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (sideText.trim()) typeSides(); else if (draft.length >= 3) finishDraft(); } }} disabled={ro} style={{ width: '9em' }} data-plot-side autoFocus />
+            <button className="st-btn" onClick={finishDraft} disabled={draft.length < 3}>{t('Zakończ', 'Finish')}</button>
+            <button className="st-btn" onClick={() => setDraft(d => d.slice(0, -1))} disabled={!draft.length}>{t('Cofnij punkt', 'Undo point')}</button>
+          </div>
+          <p className="st-meta" data-plot-summary>{draft.length ? draftSummary(draft) : t('Klikaj wierzchołki na siatce albo wpisuj boki w metrach: 25 ⏎ 40 ⏎ 25 ⏎ (każdy bok skręca o 90°; 25@90 – kierunek w stopniach). Pusty Enter zamyka obrys.', 'Click corners on the grid or type sides in metres: 25 ⏎ 40 ⏎ 25 ⏎ (each side turns 90°; 25@90 sets the direction). An empty Enter closes the outline.')}</p>
+        </>}
         <h3>{t('Działki', 'Parcels')} ({part.parcels.length})</h3>
         {!part.parcels.length && <p className="st-empty">{t('Brak działek. Wyszukaj po adresie lub numerze, wskaż na mapie, obrysuj albo zaimportuj plik (GML, DXF, KML, SHP).', 'No parcels yet.')}</p>}
         <ul className="st-list">{part.parcels.map(x => {
@@ -580,7 +628,7 @@ export default function SiteEditor(props: EditorProps) {
           {(['pan', 'move', 'place', 'parcel', 'info', 'draw'] as Tool[]).map(id => (
             <button key={id} className="st-tool" aria-pressed={tool === id && mode === '2d'} disabled={ro && id !== 'pan' && id !== 'info'} title={({ pan: t('Przesuń widok', 'Pan'), move: t('Przesuń budynek', 'Move building'), place: t('Osadź budynek', 'Place building'), parcel: t('Wskaż działkę (ULDK)', 'Pick parcel'), info: t('Informacja (MPZP, działka, uzbrojenie)', 'Info'), draw: t('Obrysuj działkę', 'Draw parcel') })[id]}
               aria-label={({ pan: t('Przesuń widok', 'Pan'), move: t('Przesuń budynek', 'Move building'), place: t('Osadź budynek', 'Place building'), parcel: t('Wskaż działkę', 'Pick parcel'), info: t('Informacja', 'Info'), draw: t('Obrysuj działkę', 'Draw parcel') })[id]}
-              onClick={() => { setTool(id); setMode('2d'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[id]} /></svg></button>))}
+              onClick={() => { if (id === 'draw') startDraw(); else { setTool(id); setMode('2d'); } }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[id]} /></svg></button>))}
           <button className="st-tool" aria-pressed={mode === '3d'} onClick={() => setMode(m => (m === '3d' ? '2d' : '3d'))} aria-label={t('Widok 3D', '3D view')} title={t('Widok 3D', '3D view')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.view3d} /></svg></button>
           <span className="st-grow" />
           <input className="st-goto" aria-label={t('Idź do: szerokość, długość lub E N', 'Go to: lat, lon or E N')} placeholder={t('Idź do: 52.2297, 21.0122', 'Go to: lat, lon')} value={goTo} onChange={e => setGoTo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') go(); }} />
@@ -599,11 +647,11 @@ export default function SiteEditor(props: EditorProps) {
           <button className="st-link" onClick={() => setTab('layers')}>{t('Warstwy', 'Layers')}</button>
         </div>}
         {busy && <div className="st-busy" role="status">{busy}</div>}
-        {mode === '2d' && !part.layers.length && !ro && (
+        {mode === '2d' && !part.layers.length && !ro && tool !== 'draw' && !part.parcels.length && (
           <div className="st-start" role="note">
             <strong>{t('Zacznij od mapy', 'Start with a map')}</strong>
             <span>{t('Dodaj podkład (ortofotomapa + działki z Geoportalu), znajdź działkę po numerze, wpisz współrzędne albo użyj swojej lokalizacji. Bez podkładu też możesz pracować – osadzenie jest opcjonalne.', 'Add a background, find a parcel, or use your location. Site context is optional.')}</span>
-            <div className="st-row"><button className="st-btn primary" onClick={quickStart} disabled={noSvc}>{t('Dodaj podkład', 'Add background')}</button><button className="st-btn" onClick={() => setTab('parcel')}>{t('Znajdź działkę', 'Find parcel')}</button><button className="st-btn" onClick={myLocation}>{t('Moja lokalizacja', 'My location')}</button></div>
+            <div className="st-row"><button className="st-btn primary" onClick={quickStart} disabled={noSvc}>{t('Dodaj podkład', 'Add background')}</button><button className="st-btn" onClick={() => setTab('parcel')}>{t('Znajdź działkę', 'Find parcel')}</button><button className="st-btn" onClick={startDraw}>{t('Narysuj działkę w metrach', 'Draw the plot in metres')}</button><button className="st-btn" onClick={myLocation}>{t('Moja lokalizacja', 'My location')}</button></div>
           </div>)}
       </div>
       <aside className="st-side">
