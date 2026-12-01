@@ -10,7 +10,7 @@ import { claimForIntent, elementOf, fmtNum, parseUrn, urnOf } from '../../../sdk
 import {
   BottomSheet, CanvasView, ContextMenu, DecisionBar, FloatingValueBox, KeyMatcher, PickCycler, ShortcutSheet, SnapEngine, SpatialIndex,
   shortcutOf, keyOf, loadScheme, saveScheme, scaleLabel, useIsPhone, withShortcut, escapeStep, applyFilter,
-  type CanvasPointer, type CanvasViewApi, type ContextItem, type Emitted, type FilterKind, type PointerInfo, type ResistDecision, type SchemeId, type Snap, type Tool, type View,
+  type CanvasPointer, type CanvasViewApi, type ContextItem, type Emitted, type FilterKind, type PointerInfo, type ResistDecision, type SchemeId, type Snap, type SnapKind, type Tool, type View, SNAP_META,
 } from '../../../sdk/ui';
 import { commands as legacyCommands, resistanceOf } from '../commands';
 import { buildPlanDisplay, PLAN_BG } from './display';
@@ -91,6 +91,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const mlines = useMemo(() => measureLines(inputs, sol), [inputs, sol]);
   const annotations = useMemo(() => storedAnnotations(parts), [parts]);
   const [snapsOn, setSnapsOn] = useState(true);
+  const [snapKinds, setSnapKinds] = useState<Partial<Record<SnapKind, boolean>>>({});
   const [filter, setFilter] = useState<Set<FilterKind>>(new Set(FILTER_ALL));
   const [scheme, setScheme] = useState<SchemeId>(() => loadScheme());
   const matcher = useRef(new KeyMatcher(scheme));
@@ -172,6 +173,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const [snap, setSnap] = useState<Snap | null>(null);
   const cursor = useRef<{ screen: [number, number]; world: [number, number] } | null>(null);
   const cycler = useRef(new PickCycler());
+  const dimIndex = useRef(new SpatialIndex());
   const alt = useRef(false);
   const api = useRef<CanvasViewApi>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -182,7 +184,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const [sheet, setSheet] = useState(false);
 
   const candidates = (world: [number, number]) => {
-    const raw = index.pick(world, tolMm()).map(h => elementOf(h.id));
+    const raw = [...dimIndex.current.pick(world, tolMm()), ...index.pick(world, tolMm())].map(h => elementOf(h.id));
     return raw.filter(id => id.startsWith('dim:') || id.startsWith('odim:') || id.startsWith('meas:') || filter.has(kindOf(id) as FilterKind));
   };
   const onPointer = (kind: 'down' | 'move' | 'up' | 'cancel' | 'hover', p: CanvasPointer) => {
@@ -194,7 +196,7 @@ export default function FloorplanEditor(props: EditorProps) {
     const top = cycler.current.update(p.world, hits, tolMm());
     const wantsSnap = tool.snaps?.() ?? false;
     const anchor = tool.anchor?.();
-    const s = wantsSnap ? snapEngine.infer(p.world, { tol: tolMm(), from: anchor, ortho: p.shift && !!anchor, suppress: !snapsOn || p.alt || alt.current, grid: 10 }) : null;
+    const s = wantsSnap ? snapEngine.infer(p.world, { tol: tolMm(), from: anchor, ortho: p.shift && !!anchor, suppress: !snapsOn || p.alt || alt.current, grid: snapKinds.grid === false ? 0 : 10, enabled: snapKinds }) : null;
     const info: PointerInfo = { world: p.world, at: s?.pt ?? p.world, snap: s, shift: p.shift, ctrl: p.ctrl, alt: p.alt, touch: p.touch, hit: top, hits };
     if (kind === 'down') { if (document.activeElement !== root.current && !(document.activeElement as HTMLElement | null)?.closest?.('.mh-valuebox')) root.current?.focus({ preventScroll: true }); tool.down?.(info); }
     else if (kind === 'up') {
@@ -289,6 +291,7 @@ export default function FloorplanEditor(props: EditorProps) {
     sol, urn, selection, hover, snap, tool: tool.overlay(mmPerPx), dim: toolId === 'select' ? selectTool.dim : null, locale, mmPerPx,
   }), [sol, urn, selection, hover, snap, tool, toolId, selectTool, locale, mmPerPx, previewCmd, viewTick, box, pending, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  dimIndex.current = SpatialIndex.of({ layers: overlay.layers.filter(l => l.id === 'dims') }, mmPerPx);
   const fields = tool.fields();
   const initialBox = useMemo(() => planBounds(base) ?? [-1000, -1000, 9000, 7000] as [number, number, number, number], []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -306,9 +309,19 @@ export default function FloorplanEditor(props: EditorProps) {
   };
   const shortcutHint = (id: ToolId) => shortcutOf(TOOL_ACTION[id], scheme);
 
+  const sourceOf = (id: string, param: string) => {
+    const path = `${kindOf(id) === 'wall' ? 'walls' : 'openings'}/${id}/${param}`;
+    for (const [port, list] of Object.entries(inputs)) for (const { connectorId, payload } of list) {
+      const r = ((payload as { readings?: { key: string; label: string; param?: string }[] })?.readings ?? []).find(x => x.param === path);
+      if (!r) continue;
+      const k = component.component.connectors.find(c => c.id === connectorId), src = k ? String(k.source.component) : port;
+      return { label: `${src} · ${r.label}`, onJump: () => (props.openComponent ? props.openComponent(src, [urnOf(ws, src, r.key)]) : openLevel(src)) };
+    }
+    return undefined;
+  };
   const inspector = (
     <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select}
-      sourceOf={() => undefined} />
+      sourceOf={sourceOf} />
   );
   const size = api.current?.size();
   const dim = toolId === 'select' ? selectTool.dim : null;
@@ -376,9 +389,10 @@ export default function FloorplanEditor(props: EditorProps) {
               onClose={() => { setBox(null); if (toolId === 'select' && selectTool.dim) { selectTool.cancel(); bump(); } refocus(); }} />)}
           {dim && (
             <div className="fp-chips" role="group" aria-label={t('Która strona się przesuwa', 'Which end moves')}>
-              <span>{dim.label}</span>
-              <button type="button" className={dim.moving === 'a' ? 'on' : ''} aria-pressed={dim.moving === 'a'} onClick={() => { selectTool.setMoving('a'); bump(); }}>◀ {t('przesuń zaznaczoną', 'move selected')}</button>
-              {dim.canMoveB && <button type="button" className={dim.moving === 'b' ? 'on' : ''} aria-pressed={dim.moving === 'b'} onClick={() => { selectTool.setMoving('b'); bump(); }}>{t('przesuń sąsiednią', 'move neighbour')} ▶</button>}
+              <span>{t('Wymiar', 'Dimension')} {dim.label}</span>
+              <span className="muted">{t('przesuwa się:', 'moves:')}</span>
+              <button type="button" className={dim.moving === 'a' ? 'on' : ''} aria-pressed={dim.moving === 'a'} onClick={() => { selectTool.setMoving('a'); bump(); }}>{dim.label.split(' ↔ ')[0]}</button>
+              {dim.canMoveB && <button type="button" className={dim.moving === 'b' ? 'on' : ''} aria-pressed={dim.moving === 'b'} onClick={() => { selectTool.setMoving('b'); bump(); }}>{dim.label.split(' ↔ ')[1]}</button>}
             </div>)}
           {phone && fields.length > 0 && !showBox && <button type="button" className="fp-keypad-btn" onClick={() => setBox({ seed: '', key: Date.now() })}>⌨ {fields[0].label[locale]}</button>}
           {pending && <div className="fp-decision"><DecisionBar reason={pending.reason} locale={locale} onDecide={decide} /></div>}
@@ -390,13 +404,16 @@ export default function FloorplanEditor(props: EditorProps) {
 
       <div className="fp-status" role="status" aria-live="polite">
         <span className="hint">{pending ? '' : phone && toolId === 'select' && !tool.busy() ? t('Dotknij element · jeden palec przesuwa widok · dwa palce – powiększenie · przytrzymaj – menu', 'Tap an element · one finger pans · pinch zooms · long-press – menu') : tool.hint(locale)}</span>
-        <span className="grow" />
         {snap && <span className="snap" style={{ color: snap.color }}>⌖ {snap.label[locale]}</span>}
         <button type="button" className={'mini' + (snapsOn ? ' on' : '')} aria-pressed={snapsOn} title={withShortcut(t('Przyciąganie', 'Snapping'), 'snap.toggle', scheme)} onClick={() => setSnapsOn(s => !s)}>{t('Przyciąganie', 'Snaps')}</button>
-        <details className="filter"><summary>{t('Filtr', 'Filter')}</summary>
+        <details className="filter"><summary title={t('Rodzaje przyciągania', 'Snap kinds')}>{t('Rodzaje ▾', 'Kinds ▾')}</summary><div className="dd">
+          {(['endpoint', 'midpoint', 'intersection', 'perpendicular', 'parallel', 'extension', 'onFace', 'axis', 'grid'] as SnapKind[]).map(k => (
+            <label key={k} style={{ color: SNAP_META[k].color }}><input type="checkbox" checked={snapKinds[k] !== false} onChange={e => setSnapKinds(m => ({ ...m, [k]: e.target.checked }))} />{SNAP_META[k].label[locale]}</label>))}
+        </div></details>
+        <details className="filter"><summary title={t('Filtr zaznaczania', 'Selection filter')}>{t('Filtr ▾', 'Filter ▾')}</summary><div className="dd">
           {(['wall', 'opening', 'room', 'annotation'] as FilterKind[]).map(k => (
             <label key={k}><input type="checkbox" checked={filter.has(k)} onChange={e => setFilter(f => { const n = new Set(f); if (e.target.checked) n.add(k); else n.delete(k); return n; })} />{({ wall: t('Ściany', 'Walls'), opening: t('Otwory', 'Openings'), room: t('Pomieszczenia', 'Rooms'), annotation: t('Opisy', 'Annotations') } as Record<string, string>)[k]}</label>))}
-        </details>
+        </div></details>
         {!phone && cursor.current && <span className="num coords">{fmtNum(cursor.current.world[0], locale, 0)} ; {fmtNum(cursor.current.world[1], locale, 0)}</span>}
         <span className="num">{scaleLabel(view.current)}</span>
         {selection.length > 0 && <span>{t(`zazn. ${selection.length}`, `${selection.length} sel.`)}</span>}
