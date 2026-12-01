@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import type { EditorProps } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { L } from '../../sdk/ui';
-import { VIEW_TEMPLATES, drawingBounds, drawingPage, pageToSvg, type Drawing, type P } from '../../sdk/drawing';
+import { VIEW_TEMPLATES, drawingExtents, drawingPage, pageToSvg, type Drawing, type P } from '../../sdk/drawing';
 import { DIR_NAME, snapCut, type Dir } from './compute';
 import { SECTION, SectionPart } from './model';
 import './section.css';
@@ -13,7 +13,7 @@ function Svg({ d, scale, label, onPoint }: { d: Drawing | undefined; scale: numb
   const page = useMemo(() => (d ? drawingPage(d, scale) : null), [d, scale]);
   const svg = useMemo(() => (page ? pageToSvg(page, { picks: true, idPrefix: label.replace(/\W/g, '') }) : ''), [page, label]);
   if (!page || !d) return <p className="meta">—</p>;
-  const b = drawingBounds(d), c: P = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const b = drawingExtents(d, scale), c: P = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
   return <div className={`se-draw${onPoint ? ' pick' : ''}`} role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }}
     onClick={e => {
       if (!onPoint) return;

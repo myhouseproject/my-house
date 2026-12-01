@@ -8,6 +8,7 @@ import {
   placeItems, scaleBarPrims, startPiece, surfaceDrawing, tablePrims, templateOf, titleBlockPrims, wrapText,
   type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow,
 } from '../../sdk/drawing';
+import { viewportFrame } from './layout';
 import { STAGE_LABEL, sheetNo, stageOf, type FinishLayoutIn, type ProductIn, type SheetPart, type SheetSetPart, type SurfaceSetIn, type TableIn } from './model';
 
 export type Locale = 'pl' | 'en';
@@ -238,8 +239,9 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
   const scales = [...new Set(sh.viewports.map(v => v.scale))];
   const F = furniture(p, part, ctx, index, total, scales.length ? scales.sort((a, b) => a - b).map(x => `1:${x}`).join(', ') : '—');
   const prims: Prim[] = [...F.prims];
-  for (const v of sh.viewports) {
-    const d = s.views.get(v.connector);
+  for (const v0 of sh.viewports) {
+    const d = s.views.get(v0.connector);
+    const v = { ...v0, ...viewportFrame(v0, d) };
     const x = v.x - v.w / 2, y = v.y - v.h / 2;
     if (!d) {
       prims.push(P_.rect(x, y, v.w, v.h, { width: 0.18, color: '#999', dash: [2, 1] }), P_.text(v.x, v.y, T(ctx.locale, 'Brak widoku (rozłączony)', 'View missing (disconnected)'), { anchor: 'middle', baseline: 'middle', color: '#999' }));
