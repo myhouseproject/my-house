@@ -4,7 +4,7 @@ import type { SemanticTables } from '../../kernel/api';
 import { evaluateMeasure, standardMeasures } from '../../kernel/measure';
 import { applyCommand, computeOutput, loadParts, type Json } from '../../sdk';
 import schedule from './index';
-import { schedule as run, toCsv, toXlsx, daylightCell } from './compute';
+import { schedule as run, toCsv, toXlsx, daylightCell, displayNames } from './compute';
 import { emptySchedule, type Table } from './model';
 import semantic from './fixture-semantic.json';
 import { crc32 } from './xlsx';
@@ -58,7 +58,7 @@ describe('schedule (E26-F01-S01..S02)', () => {
   it('templates, filter and calculated columns (expression or standard measure); rows carry status', async () => {
     const c = (await cases())[3];
     const t = computeOutput(schedule, c.component, 'table', c.inputs) as Table;
-    expect(t.rows.every(r => r.cells.kind === 'window')).toBe(true);
+    expect(t.rows.every(r => r.cells.kind === 'okno')).toBe(true);   // stored 'window', shown in Polish
     expect(t.rows.map(r => r.cells.glass_m2)).toEqual(t.rows.map(r => Math.round((r.cells.area_m2 as number) * 0.8 * 1e4) / 1e4));
     expect(t.rows.every(r => r.status)).toBe(true);
     const withMeasure = applyCommand(schedule, (await cases())[0].component, 'schedule.addColumn', { id: 'attic', label: { pl: 'A', en: 'A' }, measure: 'room.areaAttic', total: 'sum' });
@@ -163,7 +163,8 @@ describe('schedule – field list, groups, units, consumed cells, templates (E26
     const cs = await cases(), by = (n: string) => cs.find(c => c.name.startsWith(n))!;
     const doors = computeOutput(schedule, by('doors').component, 'table', by('doors').inputs) as Table;
     expect(doors.rows.length).toBeGreaterThan(0);
-    expect(doors.rows.every(r => r.cells.kind === 'door' || r.cells.kind === 'passage')).toBe(true);
+    expect(doors.rows.every(r => r.cells.kind === 'drzwi' || r.cells.kind === 'przejście')).toBe(true);
+    expect(doors.rows.every(r => typeof r.cells.level !== 'string' || !/^L\d+$/.test(r.cells.level))).toBe(true);   // level names, not ids
     expect(doors.groups!.length).toBeGreaterThan(0);
     const tiles = computeOutput(schedule, by('tiles').component, 'table', by('tiles').inputs) as Table;
     expect(tiles.rows.map(r => [r.cells.product, r.cells.area_m2, r.cells.boxes, r.cells.buy_m2, r.cells.cost_PLN])).toEqual([
@@ -174,7 +175,7 @@ describe('schedule – field list, groups, units, consumed cells, templates (E26
     expect(fin.rows.map(r => r.cells.surface)).toEqual(['R02.F', 'R02.S1', 'R02.S2']);
     expect(fin.groups).toEqual([expect.objectContaining({ key: 'R02', depth: 0, totals: expect.objectContaining({ area_m2: 19 }) })]);
     const b = with_(by('finishes'), ['schedule.setOption', { option: 'B' }]);
-    expect(b.rows.map(r => [r.cells.surface, r.cells.kinds])).toEqual([['R02.S1', 'paint']]);
+    expect(b.rows.map(r => [r.cells.surface, r.cells.kinds])).toEqual([['R02.S1', 'farba']]);
     for (const tpl of ['doors', 'windows', 'finishes', 'tiles']) {
       const p = applyCommand(schedule, by('tiles').component, 'schedule.setTemplate', { template: tpl });
       const out = computeOutput(schedule, { ...by('tiles').component, parts: p }, 'table', { ...by('tiles').inputs, ...cs[0].inputs }) as Table;
@@ -233,5 +234,17 @@ describe('finish materials schedule – every finish kind', () => {
     ];
     const rows = tileRows(fl, products);
     expect(rows.map(r => [r.product, r.buy, r.cost_PLN])).toEqual([['Farba', '5 l + 1 l + 1 l', 210], ['Tapeta', '3 rol.', 600], ['Deska', '9 opak. (22.57 m²)', 5400]]);
+  });
+});
+
+describe('schedule display names (Polish UI, no raw codes or ids)', () => {
+  it('kinds in Polish, level ids → level names, room urns → number and name', () => {
+    const d = displayNames({ Levels: [{ id: 'L0', name: 'Parter' }], Rooms: [{ urn: 'ws/plan#R08', id: 'R08', number: '1.08', name: 'Łazienka' }] });
+    expect(d.cell('kind', 'door', {})).toBe('drzwi');
+    expect(d.cell('kind', 'window', {})).toBe('okno');
+    expect(d.cell('kinds', 'tiles, paint', {})).toBe('płytki, farba');
+    expect(d.cell('level', 'L0', {})).toBe('Parter');
+    expect(d.cell('rooms', 'R08', {})).toBe('1.08 Łazienka');
+    expect(d.cell('level', 'L9', {})).toBe('L9');
   });
 });
