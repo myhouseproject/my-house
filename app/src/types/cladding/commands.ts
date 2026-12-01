@@ -123,9 +123,9 @@ export const addPattern = defineCommand<z.input<typeof CustomPattern>>({
 });
 
 // ───────── finishes (active option) ─────────
-export const assignProduct = defineCommand<{ surface: string; product: string; productKind: z.infer<typeof ProductKind>; height_mm: number; option?: string; band?: string }>({
+export const assignProduct = defineCommand<{ surface: string; product: string; productKind: z.infer<typeof ProductKind>; height_mm: number; from_mm?: number; option?: string; band?: string }>({
   type: 'cladding.assignProduct',
-  schema: z.object({ surface: z.string().min(1), product: z.string().min(1), productKind: ProductKind, height_mm: z.number().positive().max(100000), option: OptionRef, band: z.string().optional() }),
+  schema: z.object({ surface: z.string().min(1), product: z.string().min(1), productKind: ProductKind, height_mm: z.number().positive().max(100000), from_mm: z.number().min(-100000).max(100000).optional(), option: OptionRef, band: z.string().optional() }),
   update: (_c, parts, p) => editFinish(parts, p.option, p.surface, d => {
     const kind = bandKindFor(p.productKind);
     if (p.productKind === 'skirting') return { ...(d ?? { surface: p.surface, bands: [] }), skirting: { product: p.product, height_mm: 60 } };
@@ -133,7 +133,7 @@ export const assignProduct = defineCommand<{ surface: string; product: string; p
       const target = d.bands.find(b => b.id === p.band) ?? d.bands[0];
       return { ...d, bands: d.bands.map(b => (b.id === target.id ? BandSchema.parse({ ...b, kind, product: p.product }) : b)) };
     }
-    return { surface: p.surface, bands: [BandSchema.parse({ id: 'B1', kind, product: p.product, from_mm: 0, to_mm: q(p.height_mm), origin: [0, 0] })] };
+    return { surface: p.surface, bands: [BandSchema.parse({ id: 'B1', kind, product: p.product, from_mm: q(p.from_mm ?? 0), to_mm: q(p.height_mm), origin: [0, 0] })] };
   }),
   touches: p => [p.surface],
   describe: (p, l) => (l === 'pl' ? `${p.product} → ${p.surface}` : `${p.product} → ${p.surface}`),

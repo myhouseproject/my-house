@@ -8,7 +8,7 @@ import cladding from './index';
 
 describe('cladding – conformance', () => {
   it('passes the conformance kit', async () => {
-    const r = await runConformance(cladding, { skipEditor: true });
+    const r = await runConformance(cladding);
     expect(r.ok, formatReport(r)).toBe(true);
   });
 });
