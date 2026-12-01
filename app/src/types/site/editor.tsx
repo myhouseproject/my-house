@@ -17,6 +17,7 @@ import type { GeoPart, LevelInput, SitePart } from './model';
 import { MapView, type LayerIssue, type MapData, type Tool, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
+import { findPlot } from './search';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
 import './site.css';
 
@@ -151,15 +152,22 @@ export default function SiteEditor(props: EditorProps) {
   });
   const [parcelQuery, setParcelQuery] = useState('');
   const findParcel = () => guard(t('Szukam działki…', 'Finding parcel…'), async () => {
-    const s = firstReady('parcels');
-    if (!svc || !s) throw new Error(t('Brak źródła działek (ULDK).', 'No parcel source.'));
-    const rs = await svc.parcels(s.id, { id: parcelQuery.trim() });
-    if (!rs.length) { say(t('Nie znaleziono działki o tym identyfikatorze.', 'Parcel not found.'), 'error'); return; }
+    const q = parcelQuery.trim();
+    const s = firstReady('parcels'), gs = firstReady('geocode');
+    if (!svc) throw new Error(t('Brak modułu źródeł danych.', 'No sources module.'));
+    const r = await findPlot(q, {
+      crs,
+      ...(s ? { byId: (x: string) => svc.parcels(s.id, { id: x }), byPoint: (p: XY) => svc.parcels(s.id, { at: p, crs }) } : {}),
+      ...(gs && svc.geocode ? { geocode: (x: string) => svc.geocode!(gs.id, { text: x, crs, limit: 5 }) } : {}),
+    });
+    if (r.point) { setMarker(r.point.at); setView({ cx: r.point.at[0], cy: r.point.at[1], mpp: 0.3 }); }
+    if (!r.ok || !s) { say(r.message, 'error'); return; }
+    const rs = r.parcels;
     const own = !part.parcels.some(x => x.role === 'own');
-    run('site.importParcels', { parcels: parcelsToPayload(rs.slice(0, 20), crs, own), source: stampFor(s, nowIso(), 'import', parcelQuery.trim()) }, t(`Działki z ULDK: ${rs.length}`, `Parcels: ${rs.length}`));
-    const box = boxOf(rs.flatMap(r => r.outline.map(q => toView(r.crs, q))), 15);
+    run('site.importParcels', { parcels: parcelsToPayload(rs.slice(0, 20), crs, own), source: stampFor(s, nowIso(), 'import', r.via === 'address' ? `${q} → ${rs[0].id}` : q) }, t(`Działki z ULDK: ${rs.length}`, `Parcels: ${rs.length}`));
+    const box = boxOf(rs.flatMap(x => x.outline.map(p => toView(x.crs, p))), 15);
     setView({ cx: (box[0] + box[2]) / 2, cy: (box[1] + box[3]) / 2, mpp: Math.max(0.05, (box[2] - box[0]) / 600) });
-    say(rs.length > 1 ? t(`Znaleziono ${rs.length} działek – usuń zbędne na liście.`, `${rs.length} parcels found.`) : t(`Wczytano działkę ${rs[0].id}.`, 'Parcel imported.'), 'ok');
+    say(r.message, 'ok');
   });
   const groundAt = async (p: XY): Promise<number | null> => {
     const local = part.geo ? terrainHeightAt(terrain, [0, 0]) : null;
@@ -347,7 +355,7 @@ export default function SiteEditor(props: EditorProps) {
       <section aria-label={t('Działka', 'Parcel')}>
         <h3>{t('Znajdź działkę', 'Find parcel')}</h3>
         <div className="st-row">
-          <input aria-label={t('Identyfikator działki lub obręb i numer', 'Parcel id or region + number')} placeholder={t('np. 141201_1.0001.6509 lub „Krzewina 134”', 'e.g. 141201_1.0001.6509')} value={parcelQuery} onChange={e => setParcelQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && parcelQuery.trim()) findParcel(); }} disabled={ro || noSvc} />
+          <input aria-label={t('Adres, numer działki lub obręb i numer', 'Address, parcel id or region + number')} placeholder={t('Adres, nr działki lub obręb i numer', 'Address, parcel id or region + number')} title={t('Pełny identyfikator działki (WWPPGG_R.OOOO.NR), nazwa obrębu i numer działki albo adres / miejscowość', 'Full parcel id, region + number, or an address / place')} value={parcelQuery} onChange={e => setParcelQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && parcelQuery.trim()) findParcel(); }} disabled={ro || noSvc} />
           <button className="st-btn primary" onClick={findParcel} disabled={ro || noSvc || !parcelQuery.trim()}>{t('Znajdź', 'Find')}</button>
         </div>
         <div className="st-row">
@@ -356,7 +364,7 @@ export default function SiteEditor(props: EditorProps) {
         </div>
         {tool === 'draw' && <div className="st-row"><span className="st-meta">{t(`Punkty: ${draft.length} – klikaj wierzchołki; Enter dodaje punkt w środku mapy.`, `Points: ${draft.length}`)}</span><button className="st-btn" onClick={finishDraft} disabled={draft.length < 3}>{t('Zakończ', 'Finish')}</button><button className="st-btn" onClick={() => setDraft(d => d.slice(0, -1))} disabled={!draft.length}>{t('Cofnij punkt', 'Undo point')}</button></div>}
         <h3>{t('Działki', 'Parcels')} ({part.parcels.length})</h3>
-        {!part.parcels.length && <p className="st-empty">{t('Brak działek. Wyszukaj po numerze, wskaż na mapie, obrysuj albo zaimportuj plik (GML, DXF, KML, SHP).', 'No parcels yet.')}</p>}
+        {!part.parcels.length && <p className="st-empty">{t('Brak działek. Wyszukaj po adresie lub numerze, wskaż na mapie, obrysuj albo zaimportuj plik (GML, DXF, KML, SHP).', 'No parcels yet.')}</p>}
         <ul className="st-list">{part.parcels.map(x => {
           const out = site.parcels.find(p => p.id === x.id);
           return (<li key={x.id}>
