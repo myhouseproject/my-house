@@ -31,6 +31,8 @@ export interface InspectorProps {
   send?(cmd: Emitted, claim: ClaimInput): void;
   /** B5: authored room use code and stated ventilation (from the rooms part). */
   roomMeta?(id: string): { use: string; ventilation?: 'gravity' | 'mechanical' | 'none' };
+  /** B5: the project north – the floor plan's `northDeg` setting (north arrow, published on Geometry.Level). */
+  north?: { deg: number; set?(deg: number): void };
 }
 
 /** Room uses offered by "Funkcja pomieszczenia" (written as the 'myhouse.use' classification the building rules read). */
@@ -195,7 +197,7 @@ function Multi(p: InspectorProps) {
     </div>);
 }
 
-function Summary({ sol, locale, emit, readOnly, heights }: InspectorProps) {
+function Summary({ sol, locale, emit, readOnly, heights, north }: InspectorProps) {
   const t = L(locale), area = sol.rooms.reduce((s, r) => s + r.area_m2.v, 0);
   const lv = sol.level, overrides = (heights ?? []).filter(h => h.override).length;
   const levelRow = (label: string, c: Cell, key: 'ceiling' | 'elevation' | 'slab' | 'wallTop', allowZero = false) => (
@@ -217,6 +219,14 @@ function Summary({ sol, locale, emit, readOnly, heights }: InspectorProps) {
         {levelRow(t('Grubość stropu', 'Slab thickness'), lv.slab, 'slab', true)}
         {levelRow(t('Góra ścian', 'Wall top'), lv.wallTop, 'wallTop')}
       </div>
+      {north && <div className="fp-north">
+        <label className="field">{t('Północ rzutu [°]', 'Plan north [°]')}
+          <input key={north.deg} data-plan-north type="number" step="any" defaultValue={north.deg} disabled={readOnly || !north.set}
+            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            onBlur={e => { const v = Number(e.target.value.replace(',', '.')); if (Number.isFinite(v) && Math.abs(v - north.deg) > 1e-9) north.set?.(((v % 360) + 360) % 360); }} />
+        </label>
+        <p className="hint">{t('Kierunek północy na rysunku, w stopniach zgodnie z ruchem wskazówek zegara od góry. Jedna północ projektu: strzałka na rzucie, osadzenie budynku na działce i nazwy elewacji.', 'Direction of north on the drawing, degrees clockwise from up. One project north: the plan arrow, the placement on the plot and the elevation names.')}</p>
+      </div>}
       <InspectorRows rows={[
         [t('Ściany', 'Walls'), String(sol.walls.length)], [t('Otwory', 'Openings'), String(sol.openings.length)], [t('Pomieszczenia', 'Rooms'), String(sol.rooms.length)],
         [t('Pole pomieszczeń', 'Room area'), <span className="num">{fmtNum(area, locale, 2)} m² <ProvenanceGlyph status="derived" locale={locale} variant="glyph" /></span>],

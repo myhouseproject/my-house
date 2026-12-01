@@ -20,6 +20,7 @@ type Props = Partial<Pick<SectionPart, 'mode' | 'name' | 'flip' | 'depth_mm' | '
 };
 export const setProps = defineCommand<Props>({
   type: 'section.setProps',
+  // northDeg: still accepted so older histories replay, but no longer read – the project north is the floor plan's (B5)
   schema: z.object({
     mode: z.enum(['section', 'elevation']).optional(), name: z.string().min(1).max(20).optional(), flip: z.boolean().optional(), depth_mm: z.number().positive().max(1e6).nullable().optional(),
     direction: z.enum(['N', 'E', 'S', 'W']).optional(), northDeg: z.number().min(-360).max(360).optional(), template: z.enum(['permit', 'electrical', 'tiling', 'client']).optional(), units: z.enum(['cm', 'mm']).optional(),

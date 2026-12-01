@@ -5,7 +5,7 @@ import type { EditorProps } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { L } from '../../sdk/ui';
 import { VIEW_TEMPLATES, drawingBounds, drawingPage, pageToSvg, type Drawing, type P } from '../../sdk/drawing';
-import { DIR_NAME, snapCut, type Dir } from './compute';
+import { building, DIR_NAME, projectNorth, snapCut, type Dir } from './compute';
 import { SECTION, SectionPart } from './model';
 import './section.css';
 
@@ -26,6 +26,8 @@ function Svg({ d, scale, label, onPoint }: { d: Drawing | undefined; scale: numb
 export default function SectionEditor(props: EditorProps) {
   const { component, outputs, locale, dispatch } = props;
   const t = L(locale);
+  const north = projectNorth(building(props.inputs));
+  const fmtDeg = (d: number) => (Math.round(d * 10) / 10).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB');
   const ro = !!frameOf(props)?.readOnly;
   const part = SectionPart.parse(readPart<SectionPart>(component.parts, SECTION) ?? {});
   const [pending, setPending] = useState<P | null>(null);
@@ -57,7 +59,7 @@ export default function SectionEditor(props: EditorProps) {
             <label>{t('Głębokość widoku [mm]', 'View depth [mm]')} <input type="number" defaultValue={part.depth_mm ?? ''} disabled={ro} placeholder={t('cały budynek', 'whole building')} onBlur={e => dispatch('section.setProps', { depth_mm: e.target.value ? Math.max(100, Number(e.target.value)) : null })} /></label></>
           : <label>{t('Elewacja', 'Elevation')} <select value={part.direction} disabled={ro} onChange={e => dispatch('section.setProps', { direction: e.target.value })}>{(['N', 'E', 'S', 'W'] as Dir[]).map(d => <option key={d} value={d}>{DIR_NAME[d]}</option>)}</select></label>}
         <label>{t('Szablon', 'Template')} <select value={part.template} disabled={ro} onChange={e => dispatch('section.setProps', { template: e.target.value })}>{Object.values(VIEW_TEMPLATES).map(v => <option key={v.id} value={v.id}>{v.name[locale]}</option>)}</select></label>
-        <label>{t('Północ [°]', 'North [°]')} <input type="number" defaultValue={part.northDeg} disabled={ro} style={{ width: 70 }} onBlur={e => { const n = num(e.target.value); if (n !== undefined && n !== part.northDeg) dispatch('section.setProps', { northDeg: n }); }} /></label>
+        <span className="se-north" data-section-north title={t('Północ projektu ustawia się w rzucie (Północ rzutu) – ta sama dla strzałki na rzucie, działki i nazw elewacji.', 'The project north is set in the floor plan (Plan north) – the same for the plan arrow, the site and the elevation names.')}>{t('Północ', 'North')}: {fmtDeg(north)}° {t('(z rzutu)', '(from the plan)')}</span>
         <details className="se-more">
           <summary>{t('Teren, fundamenty, dach', 'Terrain, foundations, roof')}</summary>
           <div className="se-more-body">

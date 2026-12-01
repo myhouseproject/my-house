@@ -38,6 +38,7 @@ import { TraceTool } from './tools/trace';
 import { mergeCollinear } from './trace';
 import { defaultWallType } from './walldraw';
 import type { GeometryLevel } from '../model';
+import { planNorthDeg } from '../compute';
 import { frameOf, type FrameRibbonGroup } from '../../../sdk/frame';
 import './editor.css';
 
@@ -478,10 +479,18 @@ export default function FloorplanEditor(props: EditorProps) {
     }
     return undefined;
   };
+  // one project north: the setting is written to every storey's floor plan in one undo step
+  const setNorth = (deg: number) => {
+    const label = t(`Północ rzutu ${fmtNum(deg, locale, 1)}°`, `Plan north ${deg}°`), payload = { settings: { northDeg: deg } };
+    const others = levels.map(l => l.component).filter(id => id !== compId);
+    if (others.length && props.transact) props.transact(label, [compId, ...others].map(id => ({ type: 'core.updateSettings', target: id, payload })));
+    else dispatch('core.updateSettings', payload, { label });
+  };
   const inspector = (
     <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select} readOnly={readOnly}
       sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} heights={heights} send={sendChecked}
-      roomMeta={id => roomMeta(parts, id)} />
+      roomMeta={id => roomMeta(parts, id)}
+      north={{ deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) }} />
   );
   const size = api.current?.size();
   const dim = toolId === 'select' ? selectTool.dim : null;
