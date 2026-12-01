@@ -1,0 +1,1712 @@
+# my-house rule pack: pl-prawo-budowlane – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: pl-prawo-budowlane
+  family: legal
+  jurisdiction: PL
+  title:
+    pl: Prawo budowlane – procedury (pozwolenie / zgłoszenie / bez formalności)
+    en: Construction Law – procedures (permit / notification / none)
+  act: Ustawa z 7.07.1994 Prawo budowlane
+  publication: t.j. Dz.U. 2026 poz. 524; amended incl. Dz.U. 2026 poz. 1161 (art. 102a–102c)
+  version: 2026.12.01
+  status: in-force
+  in_force_from: '2026-09-02'
+  selection: always (project.jurisdiction == 'PL')
+  notes: 'Classifier: every element/work item gets procedure ∈ {none, zgloszenie, permit} plus required documents. First matching classify rule
+    by ascending priority wins; anything unmatched defaults to ''permit'' (not listed in art. 29). WT/MPZP rules still apply to works needing
+    no formalities.'
+counts:
+  rules: 59
+  defaults: 0
+  drawing_requirements: 3
+rules:
+- id: pb.proc.house-70
+  title:
+    pl: Dom jednorodzinny do 70 m² zabudowy – zgłoszenie uproszczone
+    en: SFH ≤ 70 m² footprint – simplified notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 1a; art. 30 ust. 2a, 5k; art. 42
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'new_building' and work.building_kind == 'sfh' and work.detached and work.footprint_m2 <= $max_m2 and work.storeys <= 2
+    and work.impact_within_own_plot and work.own_housing_needs
+  params:
+    max_m2: 70
+  effect:
+    classify:
+      procedure: zgloszenie-1a
+    priority: 10
+    documents:
+    - zgłoszenie with projekt budowlany (PZT+PAB)
+    - investor declaration of responsibility (no kierownik)
+    - own-housing-needs declaration
+    - site sign (art. 45a ust. 3a)
+    - floor-area measurement declaration on completion (art. 57 ust. 1ba)
+  sources:
+  - pb-tj-2026-524
+  note: Footprint = powierzchnia zabudowy (not usable area). Works may start on delivery of the notification. Dziennik budowy requirement to verify.
+- id: pb.proc.house-std
+  title:
+    pl: Dom jednorodzinny wolnostojący – zgłoszenie z projektem
+    en: Detached SFH – notification with full design
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 1; art. 29 ust. 5
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind in ['new_building','extension'] and work.building_kind == 'sfh' and work.detached and work.impact_within_own_plot and not work.derogation
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 20
+    documents:
+    - projekt budowlany (PZT+PAB)
+    - kierownik budowy
+    - dziennik budowy
+  sources:
+  - pb-tj-2026-524
+  note: Impact area must lie fully within own plot(s); siting under WT2026 §11 ust. 3 extends the impact area onto the neighbour plot (§11 ust.
+    10). Investor may choose a permit instead.
+- id: pb.proc.house-impact
+  title:
+    pl: Dom z obszarem oddziaływania poza działką – pozwolenie
+    en: SFH with impact area beyond own plot – permit
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 3 pkt 20; art. 29 ust. 1 pkt 1
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind in ['new_building','extension'] and work.building_kind == 'sfh' and not work.impact_within_own_plot
+  params: {}
+  effect:
+    classify:
+      procedure: permit
+    priority: 15
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.derogation
+  title:
+    pl: Odstępstwo od WT – tylko pozwolenie
+    en: Derogation from WT – permit only
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 9; art. 29 ust. 5a
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.derogation
+  params: {}
+  effect:
+    classify:
+      procedure: permit
+    priority: 1
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.public-200
+  title:
+    pl: Budynek użyteczności publicznej do 200 m² – zgłoszenie
+    en: Public-use building ≤ 200 m² – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - public
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 1b
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'new_building' and work.building_kind == 'public' and work.storeys <= 2 and work.usable_area_m2 <= $max_m2 and work.impact_within_own_plot
+  params:
+    max_m2: 200
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 20
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.shelter
+  title:
+    pl: Przydomowa budowla ochronna do 35 m²
+    en: Home shelter ≤ 35 m²
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 2a
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'home_shelter' and work.usable_area_m2 <= $max_m2
+  params:
+    max_m2: 35
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.wiata-free
+  title:
+    pl: Wiata do 50 m² (2 na 1000 m²) – bez formalności
+    en: Carport/shelter ≤ 50 m² (2 per 1000 m²) – none
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 2
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'wiata' and work.footprint_m2 <= $max_m2 and work.count_on_plot <= 2 * plot.area_m2 / 1000 and plot.has_or_plans_housing
+  params:
+    max_m2: 50
+  effect:
+    classify:
+      procedure: none
+    priority: 30
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.altana-free
+  title:
+    pl: Altana do 35 m² (2 na 500 m²) – bez formalności
+    en: Gazebo ≤ 35 m² (2 per 500 m²) – none
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 3
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'altana' and work.footprint_m2 <= $max_m2 and work.count_on_plot <= 2 * plot.area_m2 / 500
+  params:
+    max_m2: 35
+  effect:
+    classify:
+      procedure: none
+    priority: 30
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.outbuilding-35
+  title:
+    pl: Parterowy budynek gospodarczy, garaż, wiata do 35 m² (2 na 500 m²) – zgłoszenie
+    en: Single-storey outbuilding/garage/carport ≤ 35 m² (2 per 500 m²) – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 14
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind in ['outbuilding','garage','wiata','altana','winter_garden'] and work.storeys == 1 and work.footprint_m2 <= $max_m2 and work.count_on_plot
+    <= 2 * plot.area_m2 / 500
+  params:
+    max_m2: 35
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 40
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.porch
+  title:
+    pl: Ganek, ogród zimowy do 35 m²
+    en: Porch, conservatory ≤ 35 m²
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 15
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind in ['porch','winter_garden'] and work.footprint_m2 <= $max_m2 and work.count_on_plot <= 2 * plot.area_m2 / 500
+  params:
+    max_m2: 35
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 40
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.recreation
+  title:
+    pl: Budynek rekreacji indywidualnej
+    en: Individual recreation building
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 16
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'recreation_building' and work.storeys == 1 and (work.footprint_m2 <= 35 or (work.footprint_m2 <= 70 and work.max_span_m
+    <= 6 and work.max_cantilever_m <= 2)) and work.count_on_plot <= plot.area_m2 / 500
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 40
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.terrace-free
+  title:
+    pl: Taras przydomowy do 35 m² – bez formalności
+    en: Ground terrace ≤ 35 m² – none
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 31
+  kind: law
+  severity: info
+  confidence: medium
+  mode: classify
+  scope: work
+  check: work.kind == 'terrace' and work.footprint_m2 <= $max_m2
+  params:
+    max_m2: 35
+  effect:
+    classify:
+      procedure: none
+    priority: 30
+  sources:
+  - pb-tj-2026-524
+  note: Further conditions were cut off in the extract – verify.
+- id: pb.proc.terrace-zgl
+  title:
+    pl: Taras przydomowy > 35 m² (niezadaszony lub dach ≤ 50 m²) – zgłoszenie
+    en: Ground terrace > 35 m² (unroofed or roof ≤ 50 m²) – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 22
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'terrace' and work.footprint_m2 > 35 and work.roof_area_m2 <= $max_roof_m2
+  params:
+    max_roof_m2: 50
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 31
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.pool-free
+  title:
+    pl: Basen / oczko wodne do 50 m² – bez formalności
+    en: Pool / pond ≤ 50 m² – none
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 13
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind in ['pool','pond'] and work.area_m2 <= $max_m2
+  params:
+    max_m2: 50
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+  note: File 05 hinted 30 m² for ponds – superseded by the art. 29 reading (50 m²).
+- id: pb.proc.fence-free
+  title:
+    pl: Ogrodzenie do 2,20 m – bez formalności
+    en: Fence ≤ 2.20 m – none
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 20
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'fence' and work.height_m <= $max_m
+  params:
+    max_m: 2.2
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.fence-zgl
+  title:
+    pl: Ogrodzenie > 2,20 m – zgłoszenie
+    en: Fence > 2.20 m – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 21
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'fence' and work.height_m > $max_m
+  params:
+    max_m: 2.2
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.retaining-free
+  title:
+    pl: Mur oporowy do 0,80 m – bez formalności
+    en: Retaining wall ≤ 0.80 m – none
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 38
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'retaining_wall' and work.height_m <= $max_m
+  params:
+    max_m: 0.8
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+  note: Higher retaining walls are not listed → permit (verify locally).
+- id: pb.proc.paving-free
+  title:
+    pl: Utwardzenie powierzchni działki – bez formalności
+    en: Hardening plot surfaces – none
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 4 pkt 4
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind in ['driveway','path','patio','parking_own_plot']
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+  note: Car parks ≤ 10 spaces need nothing (ust. 2 pkt 7). PBC and rainwater rules still apply.
+- id: pb.proc.zjazd-local
+  title:
+    pl: Zjazd z drogi gminnej/powiatowej – bez formalności budowlanych
+    en: Driveway exit to a municipal/county road – no PB formality
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 11
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'zjazd' and work.road_class in ['gminna','powiatowa']
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+    documents:
+    - road manager's permit for the exit location (roads act art. 29)
+    - permit to occupy the road strip (art. 40)
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.zjazd-major
+  title:
+    pl: Zjazd z drogi krajowej/wojewódzkiej – zgłoszenie
+    en: Driveway exit to a national/voivodeship road – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 11
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'zjazd' and work.road_class in ['krajowa','wojewodzka']
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+    documents:
+    - road manager's permit
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.culvert
+  title:
+    pl: Przepust do 0,85 m² – bez formalności
+    en: Culvert ≤ 0.85 m² – none
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 12
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'culvert' and work.cross_section_m2 <= $max_m2
+  params:
+    max_m2: 0.85
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.small-arch
+  title:
+    pl: Obiekty małej architektury (poza miejscami publicznymi)
+    en: Small architecture (outside public places)
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 19; art. 3 pkt 4
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'small_architecture' and not work.public_place
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.small-arch-public
+  title:
+    pl: Mała architektura w miejscu publicznym – zgłoszenie
+    en: Small architecture in a public place – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 28
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'small_architecture' and work.public_place
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.mast
+  title:
+    pl: Maszt wolnostojący do 7 m
+    en: Free-standing mast ≤ 7 m
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 37
+  kind: law
+  severity: info
+  confidence: medium
+  mode: classify
+  scope: work
+  check: work.kind == 'mast' and work.height_m <= $max_m
+  params:
+    max_m: 7.0
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.sports
+  title:
+    pl: Boiska, korty
+    en: Sports pitches, courts
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 20
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'sports_pitch'
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.ramp-disabled
+  title:
+    pl: Pochylnie dla osób niepełnosprawnych
+    en: Ramps for disabled persons
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 16
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'accessible_ramp'
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.drainage
+  title:
+    pl: Urządzenia melioracji wodnych
+    en: Land drainage installations
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 14
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'land_drainage'
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+  note: A water-law notification may be needed when it changes water flow – verify.
+- id: pb.proc.connections
+  title:
+    pl: Przyłącza (elektr., wod., kan., gaz., ciepl., telekom.)
+    en: Utility connections
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 23; art. 29a
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'utility_connection'
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie-or-plan
+    priority: 50
+    documents:
+    - zgłoszenie, or a situation plan on a current base map + operator connection conditions (art. 29a)
+    - as-built survey
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.holding-tank
+  title:
+    pl: Zbiornik bezodpływowy do 10 m³ – zgłoszenie
+    en: Holding tank ≤ 10 m³ – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 6
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'holding_tank' and work.volume_m3 <= $max_m3
+  params:
+    max_m3: 10
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.wwtp
+  title:
+    pl: Przydomowa oczyszczalnia do 7,5 m³/d – zgłoszenie
+    en: Household WWTP ≤ 7.5 m³/day – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 5
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'household_wwtp' and work.capacity_m3d <= $max_m3d
+  params:
+    max_m3d: 7.5
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+    documents:
+    - discharge ≤ 5 m³/d for own needs = ordinary water use (no water permit)
+    - installation notification (POŚ art. 152 – verify)
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.rain-tank-free
+  title:
+    pl: Zbiornik na deszczówkę do 5 m³
+    en: Rainwater tank ≤ 5 m³
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 36
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'rain_tank' and work.volume_m3 <= $max_m3
+  params:
+    max_m3: 5
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.rain-tank-zgl
+  title:
+    pl: Zbiornik na deszczówkę 5–15 m³ – zgłoszenie
+    en: Rainwater tank 5–15 m³ – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 38
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'rain_tank' and work.volume_m3 > 5 and work.volume_m3 <= $max_m3
+  params:
+    max_m3: 15
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.lpg-tank
+  title:
+    pl: Zbiornik LPG do 7 m³ zasilający dom – zgłoszenie
+    en: LPG tank ≤ 7 m³ for a house – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 9
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'lpg_tank' and work.volume_m3 <= $max_m3
+  params:
+    max_m3: 7
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.oil-tank
+  title:
+    pl: Naziemny zbiornik paliwa III klasy do 5 m³
+    en: Above-ground class III fuel tank ≤ 5 m³
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 30
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'oil_tank' and work.volume_m3 <= $max_m3
+  params:
+    max_m3: 5
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.pv
+  title:
+    pl: Instalacja fotowoltaiczna do 150 kW
+    en: PV installation ≤ 150 kW
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 4 pkt 3 lit. c
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'pv' and work.kw <= $max_kw
+  params:
+    max_kw: 150
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+    documents:
+    - '> 6.5 kW: design agreed with a fire-safety expert and PSP notified (art. 56 ust. 1a–1b)'
+    - DSO micro-installation notification ≤ 50 kW (Prawo energetyczne)
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.heat-pump
+  title:
+    pl: Pompa ciepła, kolektory słoneczne wolnostojące
+    en: Heat pump, free-standing solar collectors
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 4 pkt 3 lit. c
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind in ['heat_pump','solar_collectors']
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+  note: 'No kW limit. WT2026 §138: outdoor unit ≥ 3 m from boundary. Ground loops: geological law.'
+- id: pb.proc.bess-free
+  title:
+    pl: Magazyn energii do 30 kWh
+    en: Battery storage ≤ 30 kWh
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 39 / ust. 4
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'battery' and work.kwh <= $max_kwh
+  params:
+    max_kwh: 30
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.bess-zgl
+  title:
+    pl: Magazyn energii 30–300 kWh – zgłoszenie
+    en: Battery storage 30–300 kWh – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 40 / ust. 3
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'battery' and work.kwh > 30 and work.kwh <= $max_kwh
+  params:
+    max_kwh: 300
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.ev-point
+  title:
+    pl: Punkt ładowania EV (niepubliczny)
+    en: EV charging point (non-public)
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 26
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'ev_charging_point'
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.ev-station
+  title:
+    pl: Stacja ładowania EV – zgłoszenie
+    en: EV charging station – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 25
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'ev_charging_station'
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.wind-small
+  title:
+    pl: Urządzenia wiatrowe na masztach 3–12 m – zgłoszenie
+    en: Wind devices on masts 3–12 m – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 3 pkt 3 lit. g
+  kind: law
+  severity: info
+  confidence: medium
+  mode: classify
+  scope: work
+  check: work.kind == 'wind_mast' and work.height_m > 3 and work.height_m <= $max_m
+  params:
+    max_m: 12
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.antenna
+  title:
+    pl: Konstrukcje antenowe do 3 m
+    en: Antenna structures ≤ 3 m
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 4 pkt 3 lit. a
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'antenna' and work.height_m <= $max_m
+  params:
+    max_m: 3
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.intake-housing
+  title:
+    pl: Obudowa ujęcia wód podziemnych
+    en: Groundwater intake housing
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 2 pkt 25
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'well_housing'
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+  note: 'Drilling ≤ 30 m / ≤ 5 m³/d: ordinary water use; some authorities still ask for a notification – verify locally.'
+- id: pb.proc.gshp-borehole
+  title:
+    pl: Odwiert pompy ciepła 30–100 m – projekt robót geologicznych (zgłoszenie do starosty)
+    en: GSHP borehole 30–100 m – geological works project notified to the starosta
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: Prawo geologiczne i górnicze art. 85, 92
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'gshp_borehole' and work.depth_m > 30 and work.depth_m <= $max_m
+  params:
+    max_m: 100
+  effect:
+    classify:
+      procedure: geological-notification
+    priority: 50
+    documents:
+    - geological works project notified (30-day objection window)
+    - documentation within 6 months after works
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.reno-internal
+  title:
+    pl: Przebudowa domu bez ingerencji w ściany zewn. i konstrukcję
+    en: SFH alteration not affecting external walls or structure
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 4 pkt 1 lit. a
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'alteration' and work.building_kind == 'sfh' and not work.affects_external_walls and not work.affects_structure
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.reno-structural
+  title:
+    pl: Przebudowa ścian zewnętrznych / konstrukcji domu – zgłoszenie
+    en: SFH alteration of external walls/structure – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 3 pkt 1 lit. a
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'alteration' and work.building_kind == 'sfh' and (work.affects_external_walls or work.affects_structure) and work.impact_within_own_plot
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.insulation
+  title:
+    pl: Docieplenie budynku do 12 m wysokości
+    en: Thermal insulation of buildings ≤ 12 m high
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 4 pkt 1 lit. c
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'thermal_insulation' and work.building_height_m <= $max_m
+  params:
+    max_m: 12
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.remont
+  title:
+    pl: Remont obiektów niewymagających pozwolenia; instalowanie urządzeń
+    en: Repair of objects not requiring a permit; installing equipment
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 4 pkt 2
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind in ['repair','equipment_install'] and not work.structural
+  params: {}
+  effect:
+    classify:
+      procedure: none
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.proc.demolition
+  title:
+    pl: Rozbiórka budynku < 8 m wysokości – zgłoszenie
+    en: Demolition of a building < 8 m high – notification
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 31
+  kind: law
+  severity: info
+  confidence: high
+  mode: classify
+  scope: work
+  check: work.kind == 'demolition' and work.building_height_m < 8 and work.dist_to_boundary_m >= work.building_height_m / 2
+  params: {}
+  effect:
+    classify:
+      procedure: zgloszenie
+    priority: 50
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.deviation
+  title:
+    pl: Istotne odstąpienie od zatwierdzonego projektu
+    en: Material deviation from the approved design
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 36a ust. 5–6
+  kind: law
+  severity: warning
+  confidence: high
+  scope: variant_diff
+  check: diff.base == 'approved' => abs(diff.footprint_change_pct) <= $footprint_pct and abs(diff.max_dimension_change_pct) <= $dim_pct and diff.storeys_change
+    == 0 and not diff.use_changed and not diff.impact_area_changed
+  params:
+    footprint_pct: 5.0
+    dim_pct: 2.0
+  message:
+    pl: Zmiana względem projektu zatwierdzonego jest istotnym odstąpieniem ({actual}) – wymaga zmiany pozwolenia/zgłoszenia.
+    en: The change versus the approved design is a material deviation ({actual}) – needs an amended permit/notification.
+  fix_hint:
+    pl: Ogranicz zmianę (zabudowa ≤ 5 %, wymiary ≤ 2 %) albo przygotuj projekt zamienny.
+    en: Limit the change (footprint ≤ 5 %, dimensions ≤ 2 %) or prepare an amended design.
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.transitional-deadline
+  title:
+    pl: Termin stosowania WT2002 (art. 102a)
+    en: Deadline for using WT2002 (art. 102a)
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 102a–102c
+  kind: law
+  severity: error
+  confidence: high
+  scope: project
+  check: project.legal_basis == 'pl-wt2002t' and project.wt2002_declaration == 'art102a' => project.application_date <= '2028-03-20'
+  params: {}
+  message:
+    pl: Wniosek po 20.03.2028 nie może korzystać z WT2002.
+    en: Applications after 2028-03-20 cannot use WT2002.
+  fix_hint:
+    pl: Przełącz projekt na pakiet pl-wt2026.
+    en: Switch the project to pl-wt2026.
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.declaration-present
+  title:
+    pl: Oświadczenie inwestora o stosowaniu WT2002
+    en: Investor declaration for WT2002
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 102a
+  kind: law
+  severity: error
+  confidence: high
+  scope: project
+  check: project.legal_basis == 'pl-wt2002t' and project.wt2002_declaration == 'art102a' => project.documents.has('wt2002-declaration')
+  params: {}
+  message:
+    pl: Brak oświadczenia inwestora o przygotowaniu projektu wg dotychczasowych WT.
+    en: Missing investor declaration that the design follows the previous WT.
+  fix_hint:
+    pl: Wygeneruj oświadczenie (szablon dokumentu) i dołącz do wniosku.
+    en: Generate the declaration (document template) and attach it.
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.gap-window
+  title:
+    pl: Wniosek złożony 21.09–30.11.2026 (brak WT)
+    en: Application filed 2026-09-21 to 2026-11-30 (no WT in force)
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 5 ust. 1; art. 102a–102c
+  kind: law
+  severity: warning
+  confidence: high
+  scope: project
+  check: not between(project.application_date, '2026-09-21', '2026-11-30')
+  params: {}
+  message:
+    pl: Projekt złożony w okresie bez obowiązujących WT – wymaga ręcznej oceny.
+    en: Application filed while no WT was in force – needs manual review.
+  fix_hint:
+    pl: Ustal podstawę (deklaracja art. 102a lub §394 WT2026).
+    en: Decide the basis (art. 102a declaration or §394 WT2026).
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.zgloszenie-21d
+  title:
+    pl: Zgłoszenie – 21 dni na sprzeciw
+    en: Notification – 21 days for objection
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 30 ust. 5
+  kind: law
+  severity: warning
+  confidence: high
+  scope: work
+  check: work.procedure == 'zgloszenie' and is_set(work.filed_date) => work.start_date >= work.filed_date + 21 or work.objection_waived
+  params: {}
+  message:
+    pl: Planowany start robót przed upływem 21 dni od zgłoszenia.
+    en: Planned start before the 21-day objection period ends.
+  fix_hint:
+    pl: Przesuń termin rozpoczęcia.
+    en: Move the start date.
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.permit-expiry
+  title:
+    pl: Ważność pozwolenia / zgłoszenia – 3 lata
+    en: Permit / notification validity – 3 years
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 37
+  kind: law
+  severity: warning
+  confidence: high
+  scope: work
+  check: work.procedure in ['permit','zgloszenie'] and is_set(work.granted_date) => work.start_date <= work.granted_date + 1095
+  params: {}
+  message:
+    pl: Roboty nie rozpoczęte w ciągu 3 lat – decyzja/zgłoszenie wygasa.
+    en: Works not started within 3 years – the decision/notification expires.
+  fix_hint:
+    pl: Rozpocznij roboty lub złóż ponownie.
+    en: Start works or reapply.
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.kierownik
+  title:
+    pl: Kierownik budowy
+    en: Site manager (kierownik budowy)
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 42 ust. 2
+  kind: law
+  severity: warning
+  confidence: high
+  scope: project
+  check: project.procedure in ['permit','zgloszenie'] => project.roles.has('kierownik_budowy')
+  params: {}
+  message:
+    pl: Brak kierownika budowy (wymagany poza trybem 70 m²).
+    en: No site manager assigned (required except for the 70 m² route).
+  fix_hint:
+    pl: Dodaj rolę kierownika budowy.
+    en: Add the site-manager role.
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.pv-fire-agreement
+  title:
+    pl: PV > 6,5 kW – uzgodnienie z rzeczoznawcą ppoż. i zawiadomienie PSP
+    en: PV > 6.5 kW – fire-expert agreement and PSP notification
+  domain: energy
+  component: energy
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 56 ust. 1a–1b
+  kind: law
+  severity: warning
+  confidence: high
+  scope: pv_array
+  check: pv_array.kw > $kw => project.documents.has('pv-fire-expert-agreement') and project.documents.has('psp-notification')
+  params:
+    kw: 6.5
+  message:
+    pl: PV {actual} kW wymaga uzgodnienia projektu z rzeczoznawcą ppoż. i zawiadomienia PSP.
+    en: PV {actual} kW needs a fire-expert design agreement and PSP notification.
+  fix_hint:
+    pl: Dodaj zadanie i dokumenty do przepływu pracy.
+    en: Add the task and documents to the workflow.
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.70-footprint-basis
+  title:
+    pl: Tryb 70 m² – liczona powierzchnia zabudowy
+    en: 70 m² route – footprint measured as built-up area
+  domain: procedure
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29 ust. 1 pkt 1a
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: project.procedure == 'zgloszenie-1a' => building.footprint_pn_iso_9836_m2 <= $max_m2 and building.storeys_above_ground <= 2
+  params:
+    max_m2: 70
+  message:
+    pl: Powierzchnia zabudowy {actual} m² > {$max_m2} m² lub > 2 kondygnacje – tryb uproszczony niedostępny.
+    en: Footprint {actual} m² > {$max_m2} m² or > 2 storeys – simplified route unavailable.
+  fix_hint:
+    pl: Zmniejsz zabudowę lub przejdź na zgłoszenie z kierownikiem / pozwolenie.
+    en: Reduce the footprint or use the standard route.
+  sources:
+  - pb-tj-2026-524
+- id: pb.fact.use-notification
+  title:
+    pl: Zakończenie budowy – zawiadomienie, 14 dni
+    en: Completion – notification, 14 days
+  domain: procedure
+  component: project
+  applies_to:
+  - any
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 54–55
+  kind: law
+  severity: info
+  confidence: high
+  scope: project
+  check: project.stage == 'completed' => project.documents.has('completion-notification')
+  params: {}
+  message:
+    pl: Brak zawiadomienia o zakończeniu budowy (organ ma 14 dni na sprzeciw).
+    en: No completion notification (authority has 14 days to object).
+  fix_hint:
+    pl: Przygotuj pakiet powykonawczy.
+    en: Prepare the as-built package.
+  sources:
+  - pb-tj-2026-524
+drawing_requirements:
+- id: pb.doc.as-built-package
+  title:
+    pl: Pakiet zakończenia budowy
+    en: Completion (as-built) package
+  component: documents
+  applies_to:
+  - sfh
+  deliverable: completion notification
+  contents:
+  - dziennik budowy (where required)
+  - PT with recorded changes
+  - kierownik's declaration
+  - utility and installation protocols (gas tightness mandatory for SFH)
+  - geodetic as-built survey
+  - copy of the energy performance certificate
+  - immaterial changes marked on drawings and confirmed by designer and inspector
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 57
+  sources:
+  - pb-tj-2026-524
+  note: Scope of the SFH waiver (art. 57 ust. 1b) to verify.
+- id: pb.doc.parts
+  title:
+    pl: Części projektu budowlanego
+    en: Parts of the building design
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: projekt budowlany
+  contents:
+  - PZT (projekt zagospodarowania działki)
+  - PAB (projekt architektoniczno-budowlany)
+  - PT (projekt techniczny – not submitted; required before works except pkt 1a)
+  kind: law
+  confidence: high
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 33–34; art. 42 ust. 1 pkt 1
+  sources:
+  - pb-tj-2026-524
+- id: pb.doc.legal-list
+  title:
+    pl: Lista formalności na elementy
+    en: Formalities list per element
+  component: schedule
+  applies_to:
+  - sfh
+  deliverable: permits & notifications schedule
+  contents:
+  - element
+  - procedure (none / zgłoszenie / permit / other law)
+  - legal reference
+  - documents
+  - deadlines (21-day zgłoszenie, tree 21+14 days, GSHP 30 days)
+  - status
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: Prawo budowlane, t.j. Dz.U. 2026 poz. 524 (+ Dz.U. 2026 poz. 1161)
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: art. 29–30
+  sources:
+  - pb-tj-2026-524

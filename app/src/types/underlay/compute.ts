@@ -2,6 +2,7 @@
 import type { CheckDef, OutputDef, Parts, Problem } from '../../sdk';
 import { inputPayloads, readPart } from '../../sdk';
 import { payloadOf } from './calibrate';
+import { decodeSegments, segmentsToMm } from './vectors';
 import { UNDERLAY, type PdfPageSet, type ScaledUnderlayOut, type UnderlayPage, type UnderlayPart } from './model';
 
 /** Pages of the part; when none were added yet, the first connected PDF page is shown uncalibrated (assumed 1:100). */
@@ -14,7 +15,13 @@ export function pagesOf(parts: Readonly<Parts>, inputs: Record<string, { payload
 
 export function scaledUnderlay(pages: UnderlayPage[], ws: string, comp: string): ScaledUnderlayOut {
   if (!pages.length) throw new Error('Podkład nie ma stron – podłącz Dokumentację z PDF lub obrazem i dodaj stronę / no pages – connect a PDF or image and add a page');
-  const all = pages.map(p => payloadOf(p, `${ws}/${comp}#${p.id}`));
+  const all = pages.map(p => {
+    const out = payloadOf(p, `${ws}/${comp}#${p.id}`);
+    if (!p.vectors) return out;
+    // ScaledUnderlay 1.1 (staged): the vector snap layer in project mm
+    const segments = segmentsToMm(decodeSegments(p.vectors.data), out.transform, p.crop as [number, number, number, number] | undefined);
+    return { ...out, vectors: { segments, count: segments.length / 4, truncated: p.vectors.truncated, minLength_mm: Math.round(p.vectors.minLength_pt * out.scale.mmPerPx * 10) / 10 } };
+  });
   return { ...all[0], pages: all };
 }
 

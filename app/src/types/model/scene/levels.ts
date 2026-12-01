@@ -8,7 +8,7 @@ import { ownerOfUrn } from './adapter';
 
 export interface LevelWall { urn: string; id: string; kind: string; axis: 'x' | 'y'; rect: Rect; zBottom: number; zTop: number; thickness: number; length: number; status: string }
 export interface LevelOpening { urn: string; id: string; type: string; host: string; rect: Rect; sill: number; head: number; width: number; status: string }
-export interface LevelRoom { urn: string; id: string; number: number; name: string; polygon: P2[]; area: number }
+export interface LevelRoom { urn: string; id: string; number: number; name: string; polygon: P2[]; area: number; clearHeight: number | null }
 
 export interface LevelInfo {
   id: string; name: string;
@@ -59,7 +59,7 @@ export function levelsFromInputs(inputs: ResolvedInputs, connectors: Connector[]
     }
     const rooms: LevelRoom[] = arr(p.rooms).map(r => {
       const urn = str(r.urn);
-      return { urn, id: str(r.id, ownerOfUrn(urn).element), number: num(r.number), name: str(r.name), polygon: arr(r.polygon) as unknown as P2[], area: num(r.area_m2) };
+      return { urn, id: str(r.id, ownerOfUrn(urn).element), number: num(r.number), name: str(r.name), polygon: arr(r.polygon) as unknown as P2[], area: num(r.area_m2), clearHeight: typeof r.clearHeight_mm === 'number' ? r.clearHeight_mm : null };
     }).filter(r => r.polygon.length >= 3);
     const frozen = arr(p.frozen).map(f => ({ urn: str(f.urn), footprint: arr(f.footprint) as unknown as P2[] })).filter(f => f.footprint.length >= 3);
     const conn = byId.get(entry.connectorId);

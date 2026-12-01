@@ -8,6 +8,12 @@ import { useShell } from './context';
 import { PortLabel, TypeIcon, folderPath } from './common';
 import { contractsCompatible } from './canvas/graph';
 import { R } from './router';
+import { TemplatePicker, runTemplate } from './typeTemplates';
+import { MODE_LABEL, authoringOf } from '../sdk/authoring';
+import type { AuthoringMode } from '../sdk/plugin';
+import { typeHasImporter } from '../sdk/importers';
+import { pickAndImport } from './import/importHost';
+import { sourceBindingsFor } from './editor/sourceSlot';
 
 type Choice = Record<string, string>; // port → 'componentId::port' | ''
 
@@ -23,6 +29,8 @@ export function NewComponentSheet() {
   const [folder, setFolder] = useState('');
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  /** AUTHORING-MODES rule 3: how the new component is started (z pliku / z YAML / rysuj / formularz / ze źródła). */
+  const [startMode, setStartMode] = useState<AuthoringMode>('draw');
   const toast = useToast();
   const plugin = type ? registry.get(type) : undefined;
   const live = s.liveComponents();
@@ -34,6 +42,7 @@ export function NewComponentSheet() {
   const pickType = (id: string) => {
     const pl = registry.get(id); if (!pl) return;
     setType(id);
+    setStartMode(pl.manifest.capabilities.some(c => c === 'editor2d' || c === 'editor3d') ? 'draw' : 'form');
     const ch: Choice = {};
     let usedSource = false;
     for (const p of pl.manifest.ports.inputs) {
@@ -90,7 +99,14 @@ export function NewComponentSheet() {
       preset.onCreated?.(id);
       close();
       const wsId = preset.ws ?? runtime.getSnapshot().current?.workspace.id;
-      if (openAfter && wsId) navigate(R.component(wsId, id));
+      if (openAfter && wsId) {
+        if (startMode === 'yaml') navigate(R.component(wsId, id, { pane: 'yaml' }));
+        else if (startMode === 'form') navigate(R.component(wsId, id, { pane: 'props' }));
+        else if (startMode === 'capture') navigate(R.capture(type));
+        else navigate(R.component(wsId, id));
+        if (startMode === 'file') pickAndImport({ component: id });
+        if (startMode === 'external') sourceBindingsFor(type)[0]?.start({ ws: wsId, type, component: id, locale });
+      }
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
 
@@ -118,6 +134,17 @@ export function NewComponentSheet() {
       {preset.source && <Banner tone="accent" glyph="→">{t('cv.quickAdd', { port: preset.source.port })}</Banner>}
 
       {step === 1 && <>
+        {!preset.source && !preset.consumer && (
+          <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={(e, opts) => {
+            try {
+              const focus = runTemplate(runtime, registry, e, opts);
+              toast({ text: e.template.title[locale], action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+              close();
+              const wsId = runtime.getSnapshot().current?.workspace.id;
+              if (wsId) navigate(R.component(wsId, focus));
+            } catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
+          }} />
+        )}
         <SearchBox label={t('create.searchTypes')} placeholder={t('create.searchTypes')} value={q} onChange={setQ} autoFocus />
         {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
         {CATEGORIES.map(cat => {
@@ -176,6 +203,12 @@ export function NewComponentSheet() {
           <Input label={t('c.name')} value={name} onChange={e => setName(e.target.value)} data-autofocus />
           <Select label={t('c.folder')} value={folder} onChange={setFolder}
             options={[{ value: '', label: t('c.noFolder') }, ...(ws?.folders ?? []).map(f => ({ value: f.id, label: folderPath(ws!.folders, f.id) }))]} />
+          <fieldset className="sh-startmodes"><legend>{locale === 'pl' ? 'Jak zaczniesz?' : 'How will you start?'}</legend>
+            {authoringOf(plugin, typeHasImporter(plugin.manifest.id, plugin)).filter(m => m !== 'assistant').map(m => {
+              const ext = m === 'external' ? sourceBindingsFor(plugin.manifest.id) : [];
+              return <label key={m} className="sh-radio"><input type="radio" name="startmode" checked={startMode === m} disabled={m === 'external' && !ext.length} onChange={() => setStartMode(m)} /> {MODE_LABEL[m].verb[locale]}{m === 'external' && !ext.length ? (locale === 'pl' ? ' (brak źródeł)' : ' (no sources)') : ''}</label>;
+            })}
+          </fieldset>
         </form>
         {Object.entries(choice).filter(([, v]) => v).length > 0 && (
           <div className="ds-row">{Object.entries(choice).filter(([, v]) => v).map(([port, v]) => {

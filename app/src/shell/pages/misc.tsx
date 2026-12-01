@@ -26,7 +26,7 @@ export function NotFoundPage() {
 }
 
 export function SettingsPage({ section }: { section?: string }) {
-  const { t, locale, prefs, navigate, runtime } = useShell();
+  const { t, locale, prefs, prefsState, navigate, runtime } = useShell();
   const toast = useToast();
   const tab = section === 'ds' ? 'ds' : 'personal';
   return (
@@ -40,6 +40,16 @@ export function SettingsPage({ section }: { section?: string }) {
           <Segmented label={t('set.language')} value={locale} onChange={l => prefs.setLocale(l)} options={[{ value: 'pl', label: 'Polski' }, { value: 'en', label: 'English' }]} />
         </section>
         <PersonalDisplay />
+        <section className="ds-card sh-section">
+          <h2 className="ds-h3">{t('dev.title')}</h2>
+          <label className="sh-check"><input type="checkbox" checked={!!prefsState.devMode} onChange={e => prefs.setDevMode(e.target.checked)} /> {t('dev.mode')}</label>
+          <p className="ds-hint" style={{ margin: 0 }}>{t('dev.lead')}</p>
+        </section>
+        <section className="ds-card sh-section">
+          <h2 className="ds-h3">{t('nav.sources')}</h2>
+          <p className="ds-hint" style={{ margin: 0 }}>{t('set.sources')}</p>
+          <div><Button icon={I.plug} onClick={() => navigate({ page: 'sources' })}>{t('nav.sources')}</Button></div>
+        </section>
         <section className="ds-card sh-section">
           <h2 className="ds-h3">{t('set.data')}</h2>
           <p className="ds-hint" style={{ margin: 0 }}>{t('set.dataLead')}</p>

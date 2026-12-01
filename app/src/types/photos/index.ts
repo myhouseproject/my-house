@@ -1,15 +1,36 @@
-// Placeholder ('planned') – manifest, ports and a friendly planned editor; the real editor comes in R2.
-import { definePlannedPlugin, output } from '../../sdk';
+// Photos & scans (Zdjęcia i skany) – E12-F02-S01: gallery, pins on the plan where each photo was taken, camera
+// direction, annotations (arrow, text, circle, measurement overlay) and links to element URNs. Publishes FileSet
+// (files) and PhotoSet (pins/links – the room sheet shows the photos linked to its room).
+import { definePart, definePlugin, input, output } from '../../sdk';
+import { commands } from './commands';
+import { outputs } from './compute';
+import { fixtures } from './fixtures';
+import { ICON, PHOTOS, PhotosPart } from './model';
 
-export default definePlannedPlugin({
-  name: 'photos',
-  title: { pl: 'Zdjęcia z budowy', en: 'Site photos' },
-  description: { pl: "Zdjęcia z telefonu z datą, miejscem i pinezkami na rzucie – dokumentacja postępu prac.", en: "Phone photos with date, place and pins on the plan \u2013 progress documentation." },
-  category: 'sources',
-  icon: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
-  outputs: [
-    output('photos', 'FileSet', { pl: 'Zdjęcia', en: 'Photos' }),
-  ],
-  capabilities: ['import'],
-  coming: { pl: 'R2 – telefon i aparat', en: 'R2 – phone camera' },
+const plugin = definePlugin({
+  manifest: {
+    id: 'myhouse.photos', version: '1.0.0',
+    name: { pl: 'Zdjęcia i skany', en: 'Photos & scans' },
+    description: { pl: 'Zdjęcia z budowy i skany z datą, pinezką na rzucie (miejsce i kierunek), adnotacjami (strzałka, tekst, wymiar) i powiązaniem z elementami – dokumentacja postępu prac.', en: 'Site photos and scans with date, a pin on the plan (place and direction), annotations (arrow, text, dimension) and links to elements – progress documentation.' },
+    category: 'sources', icon: ICON,
+    ports: {
+      inputs: [input('plan', 'Geometry.Level', '0..n', { pl: 'Rzut (do pinezek)', en: 'Plan (for pins)' })],
+      outputs: [
+        output('photos', 'FileSet', { pl: 'Zdjęcia (pliki)', en: 'Photos (files)' }),
+        { name: 'pins', contract: 'PhotoSet@1.0.0', cost: 'cheap', label: { pl: 'Zdjęcia na rzucie', en: 'Photos on the plan' } },
+      ],
+    },
+    suggestedSources: [{ port: 'plan', fromType: 'myhouse.floorplan', fromPort: 'level' }],
+    capabilities: ['editor2d', 'import'], maturity: 'basic',
+  },
+  definition: {
+    parts: { [PHOTOS]: definePart(PhotosPart) },
+    create: () => ({ [PHOTOS]: { photos: [] } }),
+  },
+  outputs,
+  commands,
+  ui: { editor: () => import('./editor') },
+  fixtures: async () => fixtures(plugin)(),
 });
+
+export default plugin;

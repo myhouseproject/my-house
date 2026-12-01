@@ -314,6 +314,26 @@ export const setRoom = defineCommand<C['floorplan.setRoom']>({
   describe: (p, l) => L(l, `Pomieszczenie ${p.room}${p.name ? ` „${p.name}”` : ''}`, `Room ${p.room}${p.name ? ` "${p.name}"` : ''}`),
   examples: parts => firstRoom(parts).map(r => ({ room: r.id, name: `${r.name} (zmiana)`, clearHeight: 2550 })),
 });
+/** R2 heights: clear height of one or many rooms in ONE command (multi-select), or `reset` back to the level default. */
+export const setRoomHeights = defineCommand<{ rooms: string[]; clearHeight?: number; reset?: boolean; expression?: string }>({
+  type: 'floorplan.setRoomHeights',
+  schema: z.object({ rooms: z.array(z.string().min(1)).min(1), clearHeight: pos.optional(), reset: z.boolean().optional(), expression: z.string().optional() })
+    .refine(p => p.reset || p.clearHeight !== undefined, 'clearHeight or reset'),
+  update: (ctx, parts, p) => {
+    const e = new Edit(ctx, parts);
+    for (const id of [...new Set(p.rooms)]) {
+      const r = e.room(id);
+      if (p.reset) delete r.clear_height;
+      else r.clear_height = setP(r.clear_height, p.clearHeight!, ctx, p.expression);
+    }
+    return e.touch('rooms').done();
+  },
+  describe: (p, l) => p.reset
+    ? L(l, `Wysokość w świetle ${p.rooms.join(', ')}: domyślna kondygnacji`, `Clear height ${p.rooms.join(', ')}: level default`)
+    : L(l, `Wysokość w świetle ${p.rooms.join(', ')} = ${p.clearHeight} mm`, `Clear height ${p.rooms.join(', ')} = ${p.clearHeight} mm`),
+  examples: parts => firstRoom(parts).map(r => ({ rooms: [r.id], clearHeight: 2880 })),
+  fuzz: (parts, rng) => { const rs = planParts(parts).rooms.rooms.map(r => r.id); return rs.length ? [{ rooms: [rng.pick(rs)], ...(rng.bool(0.25) ? { reset: true } : { clearHeight: 2200 + rng.int(0, 12) * 50 }) }] : []; },
+});
 export const addSeparator = defineCommand<C['floorplan.addSeparator']>({
   type: 'floorplan.addSeparator', schema: z.object({ a: Pt, b: Pt }),
   update: (ctx, parts, p) => {
@@ -459,12 +479,13 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
   return e.touch('walls', 'rooms').done();
 }
 
+type AnnotationFace = { wall: string; side: -1 | 1; face?: 'core' | 'finish' | 'axis' };
 // ───────────── annotations, level (slabs, roofs, stairs: building model) ─────────────
-export const addAnnotation = defineCommand<C['floorplan.addAnnotation']>({
-  type: 'floorplan.addAnnotation', schema: z.object({ id: z.string().min(1).optional(), kind: z.enum(['text', 'dimension', 'leader']), at: Pt, to: Pt.optional(), text: z.string().optional() }),
+export const addAnnotation = defineCommand<C['floorplan.addAnnotation'] & { a?: AnnotationFace; b?: AnnotationFace }>({   // a/b: R1 C-03, additive (requested for commands.api.ts)
+  type: 'floorplan.addAnnotation', schema: z.object({ id: z.string().min(1).optional(), kind: z.enum(['text', 'dimension', 'leader']), at: Pt, to: Pt.optional(), text: z.string().optional(), a: z.object({ wall: z.string().min(1), side: z.union([z.literal(-1), z.literal(1)]), face: z.enum(['core', 'finish', 'axis']).optional() }).optional(), b: z.object({ wall: z.string().min(1), side: z.union([z.literal(-1), z.literal(1)]), face: z.enum(['core', 'finish', 'axis']).optional() }).optional() }),
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts);
-    e.pp.annotations.annotations.push({ id: e.fresh(p.id, 'A'), kind: p.kind, at: p.at, ...(p.to ? { to: p.to } : {}), ...(p.text !== undefined ? { text: p.text } : {}) });
+    e.pp.annotations.annotations.push({ id: e.fresh(p.id, 'A'), kind: p.kind, at: p.at, ...(p.to ? { to: p.to } : {}), ...(p.text !== undefined ? { text: p.text } : {}), ...(p.kind === 'dimension' && p.a ? { a: p.a } : {}), ...(p.kind === 'dimension' && p.b ? { b: p.b } : {}) });
     return e.touch('annotations').done();
   },
   describe: (p, l) => L(l, `Opis: ${p.text ?? p.kind}`, `Annotation: ${p.text ?? p.kind}`),
@@ -488,7 +509,7 @@ export const commands = [
   moveWall, setWallLine, setThickness, moveOpening, setOpeningParam,
   addWall, deleteElements, splitWall, setWallType, setLayer, setWallHeights, upsertWallType,
   addOpening, setOpeningFromCorner, flipOpening, addRoom, setRoom, addSeparator, addDimension, setDimension,
-  transform, addAnnotation, setLevel,
+  transform, addAnnotation, setLevel, setRoomHeights,
 ];
 
 /** The parameter a command writes – for the status rules in the editor (three choices when it resists). */
@@ -506,6 +527,7 @@ export function targetParam(parts: Readonly<Parts>, type: string, p: Record<stri
     case 'floorplan.setOpeningFromCorner': return o?.corner?.offset ?? o?.along;
     case 'floorplan.setDimension': return pp.walls.dimensions.find(d => d.id === p.dimension)?.target;
     case 'floorplan.setRoom': return p.clearHeight !== undefined ? pp.rooms.rooms.find(r => r.id === p.room)?.clear_height : undefined;
+    case 'floorplan.setRoomHeights': return (p.rooms as string[] | undefined)?.map(id => pp.rooms.rooms.find(r => r.id === id)?.clear_height).find(x => x && (x.status === 'measured' || x.status === 'ordered'));
     default: return undefined;
   }
 }

@@ -58,3 +58,27 @@
   .mh-editor .fp-canvas{min-height:240px;border-right:0}
   .mh-editor .fp-inspector{display:none}
 }
+/* R2 heights: on-plan clear height box, Wysokości legend, inspector panel */
+.mh-editor .fp-hpop{position:absolute;width:300px;max-width:calc(100% - 16px);background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--float-shadow);padding:10px 12px;z-index:24;font-size:13px}
+.mh-editor .fp-hpop.phone{width:auto;left:8px;right:8px}
+.mh-editor .fp-hpop .close{position:absolute;right:6px;top:4px;width:32px;height:32px;border:0;background:none;font-size:18px;color:var(--ink-3);cursor:pointer}
+.mh-editor .fp-hpop-title{font-weight:600;color:var(--ink-2);margin-right:32px;margin-bottom:4px}
+.mh-editor .fp-height{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.mh-editor .fp-height-head{display:flex;align-items:center;gap:8px}
+.mh-editor .fp-height-head .big{font-size:18px;font-weight:700;color:var(--ink)}
+.mh-editor .fp-height-src{margin:0;color:var(--muted);font-size:12px}
+.mh-editor .fp-height-set .row{display:flex;gap:6px}
+.mh-editor .fp-height-set input{flex:1;min-width:0;height:36px;font-size:15px;padding:0 8px;border:1px solid var(--line-strong);border-radius:6px}
+.mh-editor .fp-height-set input:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.mh-editor .fp-height-set .chips{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.mh-editor .fp-height-set .chip{min-height:28px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);padding:0 10px;font-size:12px;cursor:pointer}
+.mh-editor .fp-height-set .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.mh-editor .fp-height-set .err{color:var(--danger-fg);font-size:12px;margin-top:4px}
+.mh-editor .fp-height-delta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--warning-bg);color:var(--warning-fg);border-radius:6px;padding:6px 8px}
+.mh-editor .fp-height-delta .badge{font-weight:700}
+.mh-editor .fp-height-delta .muted{color:var(--ink-3);font-size:11px}
+.mh-editor .fp-height-why{font-size:12px;color:var(--ink-3);margin:0}
+.mh-editor .fp-hlegend{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;z-index:20;max-width:calc(100% - 20px)}
+.mh-editor .fp-hlegend i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid var(--line-strong);margin-right:4px;vertical-align:-2px}
+.mh-editor .fp-hlegend .muted{color:var(--muted)}
+.mh-editor .fp-level{margin-bottom:8px}

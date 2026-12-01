@@ -1,0 +1,108 @@
+// Site context (Otoczenie działki) – part schema. One part 'site.yaml':
+//   geo       – placement of the project on the grid (PCS origin E/N, elevation of ±0.00, x-axis bearing); null =
+//               raw canvas (not geo-referenced yet – the house can be designed without any site context)
+//   parcels   – parcel boundaries in their source CRS (ULDK answers in EPSG:2180), stamped with provenance
+//   features  – context features (neighbour buildings with heights, roads, trees, utilities) in their CRS
+//   terrain   – height grid snapshot (metres, EVRF2007) aligned with its CRS axes, rows going south
+//   layers    – background map bindings (Live: source id only – keys stay in the browser) or imported images
+//   setbacks, zoning, sun study settings
+// Canonical storage is in grid CRS so a placement change never rewrites the imported data; outputs project to PCS.
+import { z } from 'zod';
+import { GridCrsSchema, SourceStamp } from '../../contracts/site';
+
+export const SITE = 'site.yaml';
+export const ICON = 'M3 20 9 4l6 10 3-4 3 10zM14 7.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z';
+
+const XYs = z.tuple([z.number().finite(), z.number().finite()]);
+const Ring = z.array(XYs).min(3).max(5000);
+const Id = z.string().min(1).max(80).regex(/^[A-Za-z0-9_.\-/ ]+$/);
+
+export const GeoPart = z.object({
+  crs: GridCrsSchema,
+  origin: z.object({ e: z.number().finite(), n: z.number().finite(), h: z.number().finite() }),
+  rotationDeg: z.number().finite().min(-360).max(720),
+  source: z.string().max(300).optional(),
+});
+export type GeoPart = z.infer<typeof GeoPart>;
+
+export const ParcelPart = z.object({
+  id: Id, crs: GridCrsSchema, outline: Ring, holes: z.array(Ring).optional(),
+  number: z.string().max(40).optional(), region: z.string().max(120).optional(), commune: z.string().max(120).optional(),
+  county: z.string().max(120).optional(), voivodeship: z.string().max(60).optional(), teryt: z.string().max(40).optional(),
+  role: z.enum(['own', 'neighbour']).default('own'),
+  source: SourceStamp.optional(),
+  status: z.enum(['measured', 'project', 'assumed', 'to_verify']).default('measured'),
+});
+export type ParcelPart = z.infer<typeof ParcelPart>;
+
+const Geometry = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('polygon'), coords: Ring, holes: z.array(Ring).optional() }),
+  z.object({ type: z.literal('line'), coords: z.array(XYs).min(2).max(5000) }),
+  z.object({ type: z.literal('point'), coords: XYs }),
+]);
+export const FeaturePart = z.object({
+  id: Id, kind: z.enum(['building', 'road', 'tree', 'utility', 'water', 'fence', 'landuse', 'annotation', 'other']),
+  crs: GridCrsSchema, geometry: Geometry,
+  height_m: z.number().min(0).max(300).optional(), base_m: z.number().finite().optional(),
+  name: z.string().max(200).optional(), attrs: z.record(z.string().max(500)).default({}),
+  source: SourceStamp.optional(),
+  status: z.enum(['measured', 'project', 'assumed', 'to_verify']).default('assumed'),
+});
+export type FeaturePart = z.infer<typeof FeaturePart>;
+
+export const TerrainPart = z.object({
+  crs: GridCrsSchema,
+  origin: XYs,                                   // grid node (0,0) – north-west corner, metres
+  step_m: z.number().positive().max(100),
+  cols: z.number().int().min(2).max(129), rows: z.number().int().min(2).max(129),
+  h: z.array(z.number().finite().nullable()),    // metres PL-EVRF2007-NH, row-major, rows going south
+  kind: z.enum(['dtm', 'dsm']).default('dtm'),
+  source: SourceStamp.optional(),
+  status: z.enum(['measured', 'project', 'assumed', 'to_verify']).default('measured'),
+}).superRefine((t, ctx) => { if (t.h.length !== t.cols * t.rows) ctx.addIssue({ code: 'custom', message: `terrain: ${t.h.length} heights, expected ${t.cols * t.rows}` }); });
+export type TerrainPart = z.infer<typeof TerrainPart>;
+
+export const LayerPart = z.object({
+  id: Id, title: z.string().min(1).max(120), kind: z.enum(['raster', 'tiles3d']),
+  sourceId: z.string().max(80).optional(), connector: z.string().min(1).max(80), layer: z.string().max(80).optional(),
+  policy: z.enum(['live', 'import', 'file']).default('live'),
+  visible: z.boolean().default(true), opacity: z.number().min(0).max(1).default(1),
+  attribution: z.string().max(500).default(''), licence: z.string().max(300).optional(),
+  image: z.object({ blob: z.string().min(1), crs: GridCrsSchema, corners: z.tuple([XYs, XYs, XYs]) }).optional(),
+});
+export type LayerPart = z.infer<typeof LayerPart>;
+
+export const SetbackPart = z.object({ id: Id, parcel: Id, distance_mm: z.number().positive().max(100000), edges: z.array(z.number().int().min(0)).optional(), label: z.string().max(80).optional() });
+export const ZoningPart = z.object({ id: Id, title: z.string().max(200), text: z.string().max(4000), attrs: z.record(z.string().max(500)).default({}), source: SourceStamp.optional() });
+
+export const SitePartSchema = z.object({
+  geo: GeoPart.nullable().default(null),
+  parcels: z.array(ParcelPart).default([]),
+  features: z.array(FeaturePart).max(5000).default([]),
+  terrain: TerrainPart.nullable().default(null),
+  layers: z.array(LayerPart).default([]),
+  setbacks: z.array(SetbackPart).default([]),
+  zoning: z.array(ZoningPart).default([]),
+  sun: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) }).default({ date: '2026-06-21', time: '12:00' }),
+}).superRefine((p, ctx) => {
+  const dup = (xs: { id: string }[], what: string) => { const s = new Set<string>(); for (const x of xs) { if (s.has(x.id)) ctx.addIssue({ code: 'custom', message: `duplicate ${what} id ${x.id}` }); s.add(x.id); } };
+  dup(p.parcels, 'parcel'); dup(p.features, 'feature'); dup(p.layers, 'layer'); dup(p.setbacks, 'setback'); dup(p.zoning, 'zoning');
+  for (const s of p.setbacks) if (!p.parcels.some(x => x.id === s.parcel)) ctx.addIssue({ code: 'custom', message: `setback ${s.id}: unknown parcel ${s.parcel}` });
+});
+export type SitePart = z.infer<typeof SitePartSchema>;
+
+export const emptySite = (): SitePart => SitePartSchema.parse({});
+
+/** Inputs consumed: Geometry.Level (walls/frozen footprints, level elevation) for the placed footprint. */
+export interface LevelInput {
+  level: { id: string; name?: string; elevation_mm?: number };
+  walls: { urn: string; footprint: [number, number][]; z_top_mm: number; kind?: string }[];
+  frozen?: { footprint: [number, number][]; z_top_mm: number }[];
+}
+
+export function nextId(prefix: string, used: { id: string }[]): string {
+  const s = new Set(used.map(x => x.id));
+  let n = used.length + 1;
+  while (s.has(`${prefix}${n}`)) n++;
+  return `${prefix}${n}`;
+}

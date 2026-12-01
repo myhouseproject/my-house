@@ -28,6 +28,11 @@
    "perimeter_mm": 20980,
    "clearHeight_mm": 2600,
    "reported_area_m2": 27.3,
+   "why": {
+    "clearHeight_mm": {
+     "derivation": "pomieszczenie: 2600 mm (z projektu) – nadpisuje domyślną kondygnacji 2600 mm"
+    }
+   },
    "openings": [
     {
      "urn": "demo/plan-l0#D1",
@@ -35,7 +40,21 @@
      "type": "door",
      "width_mm": 900,
      "height_mm": 2050,
-     "sill_mm": 0
+     "sill_mm": 0,
+     "classification": [
+      {
+       "system": "ifc4x3",
+       "code": "IfcDoor.DOOR"
+      },
+      {
+       "system": "uniclass2015",
+       "code": "EF_25_30"
+      },
+      {
+       "system": "uniformat2",
+       "code": "C1020"
+      }
+     ]
     },
     {
      "urn": "demo/plan-l0#O1",
@@ -43,7 +62,31 @@
      "type": "window",
      "width_mm": 1200,
      "height_mm": 1200,
-     "sill_mm": 900
+     "sill_mm": 900,
+     "classification": [
+      {
+       "system": "ifc4x3",
+       "code": "IfcWindow.WINDOW"
+      },
+      {
+       "system": "uniclass2015",
+       "code": "EF_25_30"
+      },
+      {
+       "system": "uniformat2",
+       "code": "B2020"
+      }
+     ]
+    }
+   ],
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcSpace.INTERNAL"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "SL"
     }
    ],
    "status": "project"
@@ -75,6 +118,11 @@
    "area_m2": 21.603,
    "perimeter_mm": 18980,
    "clearHeight_mm": 2600,
+   "why": {
+    "clearHeight_mm": {
+     "derivation": "pomieszczenie: 2600 mm (z projektu) – nadpisuje domyślną kondygnacji 2600 mm"
+    }
+   },
    "openings": [
     {
      "urn": "demo/plan-l0#D1",
@@ -82,7 +130,21 @@
      "type": "door",
      "width_mm": 900,
      "height_mm": 2050,
-     "sill_mm": 0
+     "sill_mm": 0,
+     "classification": [
+      {
+       "system": "ifc4x3",
+       "code": "IfcDoor.DOOR"
+      },
+      {
+       "system": "uniclass2015",
+       "code": "EF_25_30"
+      },
+      {
+       "system": "uniformat2",
+       "code": "C1020"
+      }
+     ]
     },
     {
      "urn": "demo/plan-l0#O2",
@@ -90,7 +152,31 @@
      "type": "window",
      "width_mm": 1500,
      "height_mm": 1200,
-     "sill_mm": 900
+     "sill_mm": 900,
+     "classification": [
+      {
+       "system": "ifc4x3",
+       "code": "IfcWindow.WINDOW"
+      },
+      {
+       "system": "uniclass2015",
+       "code": "EF_25_30"
+      },
+      {
+       "system": "uniformat2",
+       "code": "B2020"
+      }
+     ]
+    }
+   ],
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcSpace.INTERNAL"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "SL"
     }
    ],
    "status": "project"

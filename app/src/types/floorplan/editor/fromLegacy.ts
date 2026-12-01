@@ -39,6 +39,7 @@ export function authoredParams(parts: Readonly<Parts>): Map<string, Record<strin
       if (o.corner) r.offset = o.corner.offset;
       out.set(o.id, r);
     }
+    for (const r of pp.rooms.rooms) if (r.clear_height) out.set(r.id, { clearHeight: r.clear_height });
     for (const d of pp.walls.dimensions) out.set('ddim:' + d.id, { target: d.target });
   } catch { /* unreadable parts */ }
   return out;
@@ -65,7 +66,8 @@ export function openingDeltaSign(parts: Readonly<Parts>, sol: PlanSolution, id: 
 }
 
 /** Stored plan annotations (annotations.yaml). */
-export interface StoredAnnotation { id: string; kind: 'text' | 'dimension' | 'leader'; at: [number, number]; to?: [number, number]; text?: string }
+export interface AnnFace { wall: string; side: -1 | 1; face?: 'core' | 'finish' | 'axis' }
+export interface StoredAnnotation { id: string; kind: 'text' | 'dimension' | 'leader'; at: [number, number]; to?: [number, number]; text?: string; a?: AnnFace; b?: AnnFace }
 export function storedAnnotations(parts: Readonly<Parts>): StoredAnnotation[] {
   try { return planParts(parts).annotations.annotations as StoredAnnotation[]; } catch { return []; }
 }

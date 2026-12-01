@@ -10,6 +10,7 @@ import { parseContractRef, satisfies } from '../contracts/types';
 import { contracts as defaultContracts, type ContractRegistry } from '../contracts/index';
 import { getPath } from '../contracts/common';
 import { adapt, bridge, defaultAdapters, type AdapterRegistry, type ContractAdapter } from './adapters';
+import { applyFieldMapping, fieldMapMessage, isMappable } from './fieldmap';
 import { canonicalJson, hashValue } from './canonical';
 import { buildGraph, dependsOnInput, isActive, nodeId, resolveSource, wouldCycleIn, type GraphIndex } from './graph';
 import { InThreadExecutor, abortError, isAbort, type ComputeExecutor } from './scheduler';
@@ -39,9 +40,27 @@ export interface EngineResultEx extends EngineResult {
   inputHashes: Record<ComponentId, Record<string, Hash>>;
   /** Port order used for this evaluation. */
   order: PortKey[];
+  /** E38-F03-S04: per-port timings (ms, memo hit, compute logs) and the total evaluation time – the engine dev panel. */
+  timings?: PortTiming[];
+  totalMs?: number;
+}
+
+export interface PortTiming { component: ComponentId; port: PortName; ms: number; memo: boolean; freshness: Freshness; logs: string[]; error?: string }
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+/**
+ * E04-F03-S01: read-only outputs of OTHER workspaces (library/porcelanosa-calacatta). Provided by the runtime, which
+ * loads the referenced workspaces' saved state; the engine never writes anything back to the source workspace.
+ */
+export interface ExternalProvider {
+  output(ref: string, port: PortName): { payload: unknown; hash: Hash; contract: string; label?: string } | { error: string } | undefined;
+  /** An older payload by output hash (pinned connectors behind the source). */
+  pinned?(ref: string, port: PortName, hash: Hash): unknown;
 }
 
 export interface EngineEx extends Engine {
+  /** E04-F03-S01: set the provider of cross-workspace source outputs (null = none). */
+  setExternals?(provider: ExternalProvider | null): void;
   evaluate(state: ProjectState, registry: TypeRegistry, opts?: EvaluateOptions): Promise<EngineResultEx>;
   /** Hash a connector's current input (what refresh/pin should store as outputHash). */
   inputHash(state: ProjectState, registry: TypeRegistry, target: ComponentId, connectorId: string): Promise<Hash>;
@@ -99,15 +118,27 @@ export async function definitionHash(component: Component, parts: Parts): Promis
   return hashValue({ envelope, parts: Object.fromEntries(partHashes) });
 }
 
-interface ConnCheck { broken?: string; inputDecl?: InputPortDecl; srcDecl?: OutputPortDecl; srcId?: ComponentId; srcContract?: DataContract; adapters?: ContractAdapter[] }
+interface ConnCheck { broken?: string; inputDecl?: InputPortDecl; srcDecl?: OutputPortDecl; srcId?: ComponentId; srcContract?: DataContract; adapters?: ContractAdapter[]; fieldMap?: DataContract; external?: { payload: unknown; hash: Hash; ref: string } }
 
 /** Structural connector check (no compute): source exists, port exists, contracts compatible. */
-function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: ComponentTypePlugin, c: Connector, contracts: ContractRegistry, adapters: AdapterRegistry = defaultAdapters): ConnCheck {
+function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: ComponentTypePlugin, c: Connector, contracts: ContractRegistry, adapters: AdapterRegistry = defaultAdapters, externals: ExternalProvider | null = null): ConnCheck {
   const inputDecl = plugin.manifest.ports.inputs.find(i => i.name === c.target.port);
   if (!inputDecl) return { broken: `connector ${c.id} targets unknown input port '${c.target.port}' of ${plugin.manifest.id}` };
   const src = resolveSource(state, registry, c);
   switch (src.kind) {
-    case 'external': return { inputDecl, broken: `connector ${c.id}: cross-workspace source ${src.ref} is not loaded` };
+    case 'external': {
+      const ext = externals?.output(src.ref, c.source.port);
+      if (!ext) return { inputDecl, broken: `connector ${c.id}: cross-workspace source ${src.ref} is not loaded` };
+      if ('error' in ext) return { inputDecl, broken: `connector ${c.id}: ${src.ref}: ${ext.error}` };
+      const want = parseContractRef(inputDecl.contract), have = parseContractRef(ext.contract);
+      let adaptersX: ContractAdapter[] | undefined;
+      if (want.id !== have.id || !satisfies(have.range, want.range)) {
+        const b = bridge(ext.contract, inputDecl.contract, adapters);
+        if (!b.ok) return { inputDecl, broken: `connector ${c.id}: ${src.ref}.${c.source.port} produces ${ext.contract}, input '${c.target.port}' needs ${inputDecl.contract} – ${b.reason}` };
+        adaptersX = b.adapters;
+      }
+      return { inputDecl, srcId: src.ref, srcContract: contracts.resolve(ext.contract), ...(adaptersX ? { adapters: adaptersX } : {}), external: { payload: ext.payload, hash: ext.hash, ref: src.ref } };
+    }
     case 'missing': return { inputDecl, broken: `connector ${c.id}: source component '${src.id}' does not exist` };
     case 'deleted': return { inputDecl, broken: `connector ${c.id}: source component '${src.id}' is deleted` };
     case 'unknown-type': return { inputDecl, broken: `connector ${c.id}: source '${src.id}' has unknown type ${src.type}` };
@@ -118,6 +149,11 @@ function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: Com
   if (want.id !== have.id || !satisfies(have.range, want.range)) {
     // E04-F01-S03: minor versions are bridged by adapters; a major mismatch is a hard error naming both versions
     const b = bridge(srcDecl.contract, inputDecl.contract, adapters);
+    // E04-F02-S07: different but mappable contracts (Table → Quantities) go through the connector's field mapping
+    if (!b.ok && want.id !== have.id) {
+      const sc = contracts.resolve(srcDecl.contract), tc = contracts.resolve(inputDecl.contract);
+      if (isMappable(sc, tc, !!c.mapping && Object.keys(c.mapping).length > 0)) return { inputDecl, srcDecl, srcId: src.id, srcContract: sc, fieldMap: tc };
+    }
     if (!b.ok) return { inputDecl, srcDecl, srcId: src.id, broken: `connector ${c.id}: source ${src.id}.${c.source.port} produces ${srcDecl.contract}, input '${c.target.port}' needs ${inputDecl.contract} – ${b.reason}` };
     return { inputDecl, srcDecl, srcId: src.id, srcContract: contracts.resolve(srcDecl.contract), adapters: b.adapters };
   }
@@ -180,6 +216,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
   const memoOn = options.memo ?? true;
   const cache = new LruCache<{ payload: unknown }>(options.cacheSize ?? 1000);
   let current: AbortController | null = null;
+  let externals: ExternalProvider | null = null;
 
   async function project(srcContract: DataContract | undefined, payload: unknown, raw: Hash, c: Connector, problems: Problem[], target: ComponentId):
     Promise<{ payload: unknown; hash: Hash }> {
@@ -232,7 +269,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       }
       const m = new Map<string, ConnCheck>();
       for (const k of c.connectors) {
-        const r = checkConnector(state, registry, plugin, k, contracts);
+        const r = checkConnector(state, registry, plugin, k, contracts, defaultAdapters, externals);
         if (r.broken) problems.push({ id: `${id}:broken:${k.id}`, severity: 'error', component: id, message: r.broken });
         m.set(k.id, r);
       }
@@ -259,15 +296,25 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       let r: ConnRun;
       if (!ck || ck.broken) r = { verdict: 'blocked', required, reason: ck?.broken ?? 'unknown connector' };
       else {
-        const src = ports.get(nodeId({ component: ck.srcId!, port: c.source.port }));
-        const srcComp = state.components[ck.srcId!].component;
+        if (ck.external) cache.set(ck.external.hash, { payload: ck.external.payload });
+        const src = ck.external ? { payload: ck.external.payload, hash: ck.external.hash, freshness: 'fresh' as Freshness } : ports.get(nodeId({ component: ck.srcId!, port: c.source.port }));
+        const srcComp = ck.external ? undefined : state.components[ck.srcId!].component;
         if (!src || src.payload === undefined || !src.hash) {
           const f = src?.freshness;
           r = f === 'error' || f === 'blocked'
             ? { verdict: 'blocked', required, reason: `upstream ${ck.srcId}.${c.source.port} is ${f}` }
-            : { verdict: 'incomplete', required, reason: isPlanned(srcComp, registry.get(srcComp.type.id)) || f === 'planned' ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
+            : { verdict: 'incomplete', required, reason: (srcComp && isPlanned(srcComp, registry.get(srcComp.type.id))) || f === 'planned' ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
         } else {
-          const cur = await project(ck.srcContract, ck.adapters?.length ? adapt(src.payload, ck.adapters) : src.payload, src.hash, c, problems, id);
+          const cur0 = await project(ck.srcContract, ck.adapters?.length ? adapt(src.payload, ck.adapters) : src.payload, src.hash, c, problems, id);
+          const mapped = ck.fieldMap ? applyFieldMapping(ck.srcContract, ck.fieldMap, cur0.payload, c.mapping, { sourceName: `${ck.srcId}.${c.source.port}` }) : undefined;
+          if (mapped && !mapped.ok) {
+            const reason = fieldMapMessage(mapped, c.target.port);
+            problems.push({ id: `${id}:mapping:${c.id}`, severity: 'error', component: id, message: reason });
+            const blockedRun: ConnRun = { verdict: 'blocked', required, reason };
+            conns.set(key, blockedRun);
+            return blockedRun;
+          }
+          const cur = mapped ? { payload: mapped.payload, hash: await hashValue({ mapped: cur0.hash, mapping: (c.mapping ?? {}) as Json }) } : cur0;
           let used = cur, withHash = src.hash, verdict: Freshness = 'fresh';
           if (c.policy === 'review') {
             const a = c.accepted?.outputHash;
@@ -277,8 +324,16 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             if (!p) verdict = 'stale';
             else {
               withHash = p;
-              const pinned = p !== src.hash ? cache.get(p) : undefined;
+              let pinned = p !== src.hash ? cache.get(p) : undefined;
+              if (!pinned && p !== src.hash && ck.external && externals?.pinned) {
+                const old = externals.pinned(ck.external.ref, c.source.port, p);
+                if (old !== undefined) { pinned = { payload: old }; cache.set(p, pinned); }
+              }
               if (pinned) used = await project(ck.srcContract, ck.adapters?.length ? adapt(pinned.payload, ck.adapters) : pinned.payload, p, c, [], id);
+              if (pinned && ck.fieldMap) {
+                const mm = applyFieldMapping(ck.srcContract, ck.fieldMap, used.payload, c.mapping);
+                if (mm.ok) used = { payload: mm.payload, hash: await hashValue({ mapped: used.hash, mapping: (c.mapping ?? {}) as Json }) };
+              }
               if (p !== src.hash && p !== cur.hash && used.hash !== cur.hash) verdict = 'pinned-behind';
               if (verdict === 'pinned-behind' && !pinned) {
                 problems.push({ id: `${id}:pin-unavailable:${c.id}`, severity: 'info', component: id,
@@ -296,7 +351,18 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
 
     // ---- outputs in topological order
     const order: PortKey[] = [];
+    const timings: PortTiming[] = [];
+    const t0All = now();
+    let tPort = 0, memoHit = false, portLogs: string[] = [];
+    const recordTiming = (key: PortKey) => {
+      const r = ports.get(nodeId(key));
+      timings.push({ component: key.component, port: key.port, ms: Math.round((now() - tPort) * 1000) / 1000, memo: memoHit, freshness: r?.freshness ?? 'error', logs: portLogs, ...(r?.error ? { error: r.error } : {}) });
+    };
+    let prevKey: PortKey | null = null;
     for (const nid of [...graph.topo, ...[...graph.cyclic].sort()]) {
+      if (prevKey) recordTiming(prevKey);
+      tPort = now(); memoHit = false; portLogs = [];
+      prevKey = graph.nodes.get(nid)!.key;
       check();
       const node = graph.nodes.get(nid)!;
       const { component: id, port } = node.key;
@@ -343,14 +409,15 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
 
       let payload: unknown;
       const memo = memoOn ? cache.get(hash) : undefined;
-      if (memo) payload = memo.payload;
+      if (memo) { payload = memo.payload; memoHit = true; }
       else {
         const inputs: ResolvedInputs = {};
         for (const i of plugin.manifest.ports.inputs) if (dependsOnInput(def, i.name)) inputs[i.name] = [];
         for (const [k, r] of usable) (inputs[k.target.port] ??= []).push({ connectorId: k.id, payload: r.payload, ...(r.status && r.status !== 'to_verify' ? { status: r.status } : {}) });
         const task = { typeId: c.type.id, port, parts, inputs, ctx: { typeVersion: plugin.manifest.version, componentId: id, workspace: state.workspace.id, settings: c.settings } };
         try {
-          payload = (await executor.run(task, plugin, signal)).value;
+          const res = await executor.run(task, plugin, signal);
+          payload = res.value; portLogs = res.logs ?? [];
         } catch (e) {
           if (isAbort(e)) throw e;
           const msg = e instanceof Error ? e.message : String(e);
@@ -359,6 +426,8 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
           continue;
         }
         check();
+        // E-R9: `undefined` = "no output yet" (e.g. no rendered still): no hash, no problem, downstream sees a missing source
+        if (payload === undefined) { ports.set(nid, { freshness: 'incomplete' }); continue; }
         // contract validation of the output
         const contract = contracts.resolve(decl.contract);
         if (!contract) {
@@ -402,6 +471,9 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       ]);
       ports.set(nid, { freshness, hash, computedWith, payload });
     }
+
+    if (prevKey) recordTiming(prevKey);
+    const totalMs = Math.round((now() - t0All) * 1000) / 1000;
 
     // ---- connectors of components without dependent outputs, checks, statuses
     const statuses: Record<ComponentId, ComponentStatus> = {};
@@ -454,10 +526,11 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       statuses[id] = { component: id, freshness, ports: ps, problems: 0 };
     }
     for (const p of problems) if (statuses[p.component]) statuses[p.component].problems++;
-    return { statuses, outputs, hashes, problems, computedWith, inputHashes, order };
+    return { statuses, outputs, hashes, problems, computedWith, inputHashes, order, timings, totalMs };
   }
 
   const engine: EngineEx = {
+    setExternals(p) { externals = p; },
     async evaluate(state, registry, opts = {}) {
       current?.abort();
       const ctl = new AbortController();
@@ -489,14 +562,14 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
         if (!plugin) { out[id] = { component: id, freshness: 'error', ports: [], problems: 1 }; continue; }
         let problems = 0;
         const verdicts: Freshness[] = [];
-        const cks = new Map(c.connectors.map(k => [k.id, checkConnector(state, registry, plugin, k, contracts)] as const));
+        const cks = new Map(c.connectors.map(k => [k.id, checkConnector(state, registry, plugin, k, contracts, defaultAdapters, externals)] as const));
         for (const [, ck] of cks) if (ck.broken) { verdicts.push('blocked'); problems++; }
         if (requiredMissing(plugin, c).length) verdicts.push('incomplete');
         if (overfilled(plugin, c).length) { verdicts.push('blocked'); problems++; }
         for (const k of c.connectors) {
           const ck = cks.get(k.id)!;
           if (ck.broken) continue;
-          const src = storedHash(ck.srcId, k.source.port);
+          const src = ck.external ? ck.external.hash : storedHash(ck.srcId, k.source.port);
           if (k.policy === 'review' && k.accepted?.outputHash !== src) verdicts.push('stale');
           if (k.policy === 'pinned' && k.pin?.outputHash !== src) verdicts.push(k.pin ? 'pinned-behind' : 'stale');
         }
@@ -512,7 +585,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             const def = plugin.outputs[port];
             const rel = c.connectors.filter(k => dependsOnInput(def, k.target.port) && !cks.get(k.id)!.broken);
             const cw = await computedWithHash(defHash, rel.map(k => ({
-              id: k.id, hash: k.policy === 'pinned' && k.pin ? k.pin.outputHash : storedHash(cks.get(k.id)!.srcId, k.source.port),
+              id: k.id, hash: k.policy === 'pinned' && k.pin ? k.pin.outputHash : cks.get(k.id)!.external?.hash ?? storedHash(cks.get(k.id)!.srcId, k.source.port),
             })));
             if (cw !== stored.computedWith) f = 'stale';
           }

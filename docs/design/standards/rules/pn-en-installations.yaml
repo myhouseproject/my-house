@@ -1,0 +1,1403 @@
+# my-house rule pack: pn-en-installations – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: pn-en-installations
+  family: standard
+  jurisdiction: PL/EU
+  title:
+    pl: Normy instalacyjne PN-EN / PN-B
+    en: Installation standards PN-EN / PN-B
+  act: PN-EN 806, 1717, 12056, 752, 1253, 12566, 16941, 12831-1, 1264, 378, 12464-1, 17037, 16798-1, 14604, 50291-1, 14676; PN-83/B-03430/Az3:2000;
+    PN-B-02151-2/-3
+  version: 2026.12.01
+  status: in-force (voluntary unless referenced by WT – marked 'standard-ref' in notes)
+  in_force_from: '2000-01-01'
+  selection: always (PL/EU)
+  notes: PN-83/B-03430/Az3 and PN-B-02151 are referenced by WT (annex 1) and therefore binding by reference; others are 'rules of technical knowledge'
+    (art. 5 PB).
+counts:
+  rules: 49
+  defaults: 0
+  drawing_requirements: 0
+rules:
+- id: pn.water.pressure-test
+  title:
+    pl: Próba ciśnieniowa i płukanie instalacji wody
+    en: Water pressure test and flushing
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 806-4:2010
+    version: PN-EN 806-4:2010
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: high
+  scope: project
+  check: project.stage in ['before_concealment','handover'] => project.documents.has('water-pressure-test')
+  params: {}
+  message:
+    pl: Brak protokołu próby ciśnieniowej przed zakryciem.
+    en: No pressure-test protocol before concealment.
+  fix_hint:
+    pl: Dodaj zadanie i szablon protokołu.
+    en: Add the task and protocol template.
+  sources:
+  - PN-EN 806-4:2010
+- id: pn.water.cold-temp
+  title:
+    pl: Woda zimna ≤ 25 °C – izolacja od rur ciepłych
+    en: Cold water ≤ 25 °C – separate from hot pipes
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 806-2:2005
+    version: PN-EN 806-2:2005
+    in_force_from: '2000-01-01'
+    ref: '3.6'
+  kind: standard
+  severity: warning
+  confidence: verify
+  scope: pipe
+  check: pipe.medium == 'cold' => all(pipe.parallel_neighbours, it.medium not in ['heating','dhw'] or it.insulated or it.distance_m >= 0.1)
+  params: {}
+  message:
+    pl: Rura zimnej wody {subject} biegnie przy nieizolowanej rurze ciepłej.
+    en: Cold pipe {subject} runs next to an uninsulated hot pipe.
+  fix_hint:
+    pl: Zaizoluj lub rozsuń rury.
+    en: Insulate or separate the pipes.
+  sources:
+  - PN-EN 806-2:2005
+- id: pn.water.velocity
+  title:
+    pl: Prędkość przepływu w rurach wody
+    en: Water flow velocity in pipes
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 806-3:2006
+    version: PN-EN 806-3:2006
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: verify
+  scope: pipe
+  check: pipe.medium in ['cold','dhw'] and is_set(pipe.velocity_ms) => pipe.velocity_ms <= $max
+  params:
+    max: 2.0
+  message:
+    pl: Prędkość {actual} m/s > {$max} m/s.
+    en: Velocity {actual} m/s > {$max} m/s.
+  fix_hint:
+    pl: Zwiększ średnicę.
+    en: Increase the diameter.
+  sources:
+  - PN-EN 806-3:2006
+- id: pn.water.circulation-volume
+  title:
+    pl: Cyrkulacja c.w.u. przy dużej objętości odgałęzienia (zalecenie)
+    en: DHW circulation for long branches (recommended)
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 806-2:2005
+    version: PN-EN 806-2:2005
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: info
+  confidence: medium
+  scope: pipe
+  check: pipe.medium == 'dhw' and pipe.branch_volume_l > $max_l => pipe.has_circulation
+  params:
+    max_l: 3.0
+  message:
+    pl: Odgałęzienie c.w.u. {actual} l – czas oczekiwania na ciepłą wodę długi.
+    en: DHW branch {actual} l – long wait for hot water.
+  fix_hint:
+    pl: Dodaj cyrkulację lub przybliż źródło (domy jednorodzinne – brak obowiązku).
+    en: Add circulation or move the source closer (no SFH obligation).
+  sources:
+  - PN-EN 806-2:2005
+- id: pn.water.backflow-garden
+  title:
+    pl: Punkty ogrodowe – zabezpieczenie HA/EA
+    en: Garden taps – HA/EA backflow device
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1717:2003
+    version: PN-EN 1717:2003
+    in_force_from: '2000-01-01'
+    ref: zał. B
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'water_cold' and point.outdoor => point.backflow_class in ['HA','HD','EA','BA','AA','AB']
+  params: {}
+  message:
+    pl: Kran ogrodowy {subject} bez zabezpieczenia przed przepływem zwrotnym.
+    en: Garden tap {subject} without a backflow device.
+  fix_hint:
+    pl: Zawór HA lub EA + przerywacz próżni; nawadnianie z nawozem – BA.
+    en: HA or EA + vacuum breaker; fertigation – BA.
+  sources:
+  - PN-EN 1717:2003
+- id: pn.water.backflow-heating-fill
+  title:
+    pl: Napełnianie instalacji grzewczej – zabezpieczenie BA/CA
+    en: Heating fill connection – BA/CA device
+  domain: water
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1717:2003
+    version: PN-EN 1717:2003
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: heating_system
+  check: system.has_fill_connection => system.fill_backflow_class in ['BA','CA']
+  params: {}
+  message:
+    pl: Napełnianie c.o. bez zaworu BA/CA.
+    en: Heating fill without a BA/CA device.
+  fix_hint:
+    pl: Dodaj zawór BA (z inhibitorami) lub CA.
+    en: Add a BA (with inhibitors) or CA device.
+  sources:
+  - PN-EN 1717:2003
+- id: pn.water.rain-separate
+  title:
+    pl: Instalacja deszczówki/szarej wody oddzielona od wody pitnej
+    en: Rain/grey-water system separate from potable water
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1717:2003
+    version: PN-EN 1717:2003
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: error
+  confidence: high
+  scope: plumbing_system
+  check: system.has_rainwater_use => not system.rainwater_connected_to_potable and system.top_up_air_gap in ['AA','AB']
+  params: {}
+  message:
+    pl: System deszczówki połączony z wodą pitną.
+    en: Rainwater system connected to potable water.
+  fix_hint:
+    pl: Uzupełnianie tylko przez przerwę powietrzną AA/AB.
+    en: Top up only via an AA/AB air gap.
+  sources:
+  - PN-EN 1717:2003
+- id: pn.water.frost-depth
+  title:
+    pl: Przyłącze wody poniżej głębokości przemarzania
+    en: Water service below frost depth
+  domain: water
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-81/B-03020 (withdrawn, practice)
+    version: PN-81/B-03020 (withdrawn, practice)
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'water' and line.buried => line.cover_m >= project.frost_depth_m + $margin_m
+  params:
+    margin_m: 0.2
+  message:
+    pl: Przykrycie {actual} m < głębokość przemarzania + {$margin_m} m.
+    en: Cover {actual} m < frost depth + {$margin_m} m.
+  fix_hint:
+    pl: Zagłęb rurę lub zaizoluj.
+    en: Bury deeper or insulate.
+  sources:
+  - PN-81/B-03020 (withdrawn, practice)
+  note: 'Frost zones I–IV: 0.8 / 1.0 / 1.2 / 1.4 m (PN-81/B-03020 map).'
+- id: pn.sewage.trap-seal
+  title:
+    pl: Zamknięcie wodne syfonów
+    en: Trap water seal
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12056-2:2002
+    version: PN-EN 12056-2:2002
+    in_force_from: '2000-01-01'
+    ref: '6.5'
+  kind: standard
+  severity: warning
+  confidence: high
+  scope: fixture
+  check: fixture.has_trap => fixture.trap_seal_mm >= $min
+  params:
+    min: 50
+  message:
+    pl: 'Syfon {subject}: zamknięcie {actual} mm < {$min} mm.'
+    en: 'Trap {subject}: seal {actual} mm < {$min} mm.'
+  fix_hint:
+    pl: Wybierz syfon ≥ 50 mm.
+    en: Use a ≥ 50 mm trap.
+  sources:
+  - PN-EN 12056-2:2002
+- id: pn.sewage.min-dn
+  title:
+    pl: Minimalne średnice podejść kanalizacyjnych
+    en: Minimum drain branch diameters
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12056-2:2002
+    version: PN-EN 12056-2:2002
+    in_force_from: '2000-01-01'
+    ref: tab. 5–6
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'waste' => point.dn >= point.fixture_min_dn
+  params: {}
+  message:
+    pl: Podejście {subject} DN{actual} za małe.
+    en: Branch {subject} DN{actual} too small.
+  fix_hint:
+    pl: Umywalka/bidet DN40, natrysk/wanna/zlew/pralka DN50, WC DN90/100, pion z WC ≥ DN100.
+    en: Basin/bidet DN40, shower/bath/sink/WM DN50, WC DN90/100, stack with WC ≥ DN100.
+  sources:
+  - PN-EN 12056-2:2002
+- id: pn.sewage.unvented-branch
+  title:
+    pl: Nieodpowietrzone przewody odpływowe – ograniczenia
+    en: Unvented branch limits
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12056-2:2002
+    version: PN-EN 12056-2:2002
+    in_force_from: '2000-01-01'
+    ref: tab. 5 (system I)
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: drain_branch
+  check: not branch.vented => branch.length_m <= (branch.dn >= 100) * $l_wc + (branch.dn < 100) * $l_small and branch.bends <= $bends and branch.drop_m
+    <= $drop and branch.gradient_pct >= $min_grad
+  params:
+    l_wc: 10
+    l_small: 4
+    bends: 3
+    drop: 1.0
+    min_grad: 1.0
+  message:
+    pl: Odcinek {subject} przekracza limity dla przewodu nieodpowietrzonego.
+    en: Branch {subject} exceeds unvented-branch limits.
+  fix_hint:
+    pl: Odpowietrz odcinek lub dodaj zawór napowietrzający.
+    en: Vent the branch or add an AAV.
+  sources:
+  - PN-EN 12056-2:2002
+- id: pn.sewage.gradient
+  title:
+    pl: Spadki przewodów kanalizacyjnych
+    en: Drain gradients
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12056-2:2002; PN-EN 752:2017
+    version: PN-EN 12056-2:2002; PN-EN 752:2017
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: drain_branch
+  check: branch.gradient_pct >= branch.min_gradient_pct and branch.gradient_pct <= $max_pct
+  params:
+    max_pct: 5.0
+  message:
+    pl: Spadek {actual} % poza zakresem.
+    en: Gradient {actual} % out of range.
+  fix_hint:
+    pl: Wewn. DN40–50 2–3 % (min 1,5), DN100 2 % (min 1); zewn. DN160 ≥ 1 %, DN110 ≥ 2 %.
+    en: Inside DN40–50 2–3 % (min 1.5), DN100 2 % (min 1); outside DN160 ≥ 1 %, DN110 ≥ 2 %.
+  sources:
+  - PN-EN 12056-2:2002; PN-EN 752:2017
+- id: pn.sewage.cleanouts
+  title:
+    pl: Czyszczaki i studzienki rewizyjne
+    en: Cleanouts and inspection chambers
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12056-2; PN-EN 752
+    version: PN-EN 12056-2; PN-EN 752
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'sewage' => line.has_chamber_at_turns_over(45) and line.max_chamber_spacing_m <= $max_m
+  params:
+    max_m: 35
+  message:
+    pl: 'Kanał {subject}: brak studzienki na załamaniu lub odstęp > {$max_m} m.'
+    en: 'Sewer {subject}: no chamber at a bend or spacing > {$max_m} m.'
+  fix_hint:
+    pl: Dodaj studzienkę/czyszczak.
+    en: Add a chamber/cleanout.
+  sources:
+  - PN-EN 12056-2; PN-EN 752
+- id: pn.sewage.floor-drain
+  title:
+    pl: Odpływ podłogowy – przepustowość i spadek posadzki
+    en: Floor drain – capacity and floor fall
+  domain: sewage
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1253
+    version: PN-EN 1253
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: fixture
+  check: fixture.kind in ['floor_drain','linear_drain'] => fixture.flow_ls >= fixture.served_shower_flow_ls and fixture.trap_seal_mm >= 50 and
+    fixture.floor_fall_pct >= $min_fall
+  params:
+    min_fall: 1.5
+  message:
+    pl: Odpływ {subject} za mały lub posadzka bez spadku.
+    en: Drain {subject} too small or floor without fall.
+  fix_hint:
+    pl: ≥ 0,8 l/s pod deszczownicę; spadek 1,5–2 %.
+    en: ≥ 0.8 l/s for a rain head; 1.5–2 % fall.
+  sources:
+  - PN-EN 1253
+- id: pn.sewage.stack-terminal
+  title:
+    pl: Wywiewka pionu ≥ 0,5 m nad dachem
+    en: Stack terminal ≥ 0.5 m above roof
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: practice
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: stack
+  check: stack.vented_through_roof => stack.terminal_above_roof_m >= $min and not stack.under_eaves
+  params:
+    min: 0.5
+  message:
+    pl: Wywiewka {actual} m nad dachem.
+    en: Terminal {actual} m above the roof.
+  fix_hint:
+    pl: Podnieś wywiewkę; nie pod okapem.
+    en: Raise it; not under eaves.
+  sources:
+  - practice
+- id: pn.sewage.rain-gutter-sizing
+  title:
+    pl: Rynny i rury spustowe – wymiarowanie
+    en: Gutters and downpipes – sizing
+  domain: sewage
+  component: roofing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12056-3:2002
+    version: PN-EN 12056-3:2002
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: roof
+  check: roof.has_gutters => sum(roof.downpipes, it.area_cm2) >= roof.plan_area_m2 * $cm2_per_m2
+  params:
+    cm2_per_m2: 1.0
+  message:
+    pl: Przekrój rur spustowych za mały dla {actual} m² dachu.
+    en: Downpipe area too small for {actual} m² of roof.
+  fix_hint:
+    pl: ≈ 1 cm² na 1 m² rzutu; DN90 ≈ 100 m², DN110 ≈ 150 m²; r = 300 l/(s·ha) lub PANDa.
+    en: ≈ 1 cm² per m² of plan; DN90 ≈ 100 m², DN110 ≈ 150 m²; r = 300 l/(s·ha) or PANDa.
+  sources:
+  - PN-EN 12056-3:2002
+- id: pn.sewage.rain-harvest
+  title:
+    pl: Zbiornik na deszczówkę – przelew i zabezpieczenia
+    en: Rainwater tank – overflow and protection
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 16941-1:2018
+    version: PN-EN 16941-1:2018
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: tank
+  check: tank.kind == 'rainwater' => tank.has_overflow_to in ['soakaway','sewer','ditch'] and tank.has_inlet_filter
+  params: {}
+  message:
+    pl: Zbiornik deszczówki bez przelewu lub filtra.
+    en: Rainwater tank without overflow or filter.
+  fix_hint:
+    pl: Dodaj przelew do rozsączania i filtr.
+    en: Add an overflow to a soakaway and a filter.
+  sources:
+  - PN-EN 16941-1:2018
+- id: pn.sewage.wwtp-product
+  title:
+    pl: Oczyszczalnia przydomowa – wyrób z CE i DoP
+    en: Household WWTP – CE-marked product with DoP
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12566
+    version: PN-EN 12566
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: high
+  scope: tank
+  check: tank.kind == 'wwtp' => tank.product_standard in ['PN-EN 12566-3','PN-EN 12566-1'] and is_set(tank.dop_number)
+  params: {}
+  message:
+    pl: Oczyszczalnia bez deklaracji wg PN-EN 12566.
+    en: WWTP without PN-EN 12566 declaration.
+  fix_hint:
+    pl: Wybierz produkt z CE i DoP.
+    en: Choose a CE-marked product with DoP.
+  sources:
+  - PN-EN 12566
+- id: pn.heating.design-outdoor-temp
+  title:
+    pl: Temperatura zewnętrzna obliczeniowa wg strefy
+    en: Design outdoor temperature by climate zone
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12831-1:2017 + NA; PN-82/B-02403
+    version: PN-EN 12831-1:2017 + NA; PN-82/B-02403
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: project
+  check: is_set(project.climate_zone) => project.design_outdoor_temp_c == project.climate_zone_temp_c
+  params: {}
+  message:
+    pl: Temperatura obliczeniowa niezgodna ze strefą klimatyczną.
+    en: Design temperature does not match the climate zone.
+  fix_hint:
+    pl: Strefa I −16 °C, II −18, III −20, IV −22, V −24.
+    en: Zone I −16 °C, II −18, III −20, IV −22, V −24.
+  sources:
+  - PN-EN 12831-1:2017 + NA; PN-82/B-02403
+- id: pn.heating.emitter-output
+  title:
+    pl: Moc grzejników ≥ obciążenie cieplne pomieszczenia
+    en: Emitter output ≥ room heat load
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12831-1:2017
+    version: PN-EN 12831-1:2017
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: error
+  confidence: high
+  scope: room
+  check: room.heated and is_set(room.heat_load_w) => sum(room.emitters, it.output_w) >= room.heat_load_w
+  params: {}
+  message:
+    pl: '{subject}: moc {actual} W < obciążenie cieplne.'
+    en: '{subject}: output {actual} W < heat load.'
+  fix_hint:
+    pl: Zwiększ grzejnik / zagęść pętlę.
+    en: Enlarge the emitter / tighten loop spacing.
+  sources:
+  - PN-EN 12831-1:2017
+- id: pn.heating.heat-load-plausibility
+  title:
+    pl: Wiarygodność wskaźnika obciążenia cieplnego
+    en: Heat-load plausibility
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: practice
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: building
+  check: is_set(building.heat_load_w) and building.new_build => between(building.heat_load_w / building.heated_area_m2, $min, $max)
+  params:
+    min: 20
+    max: 60
+  message:
+    pl: Wskaźnik {actual} W/m² nietypowy dla nowego domu (30–50 W/m²).
+    en: '{actual} W/m² unusual for a new house (30–50 W/m²).'
+  fix_hint:
+    pl: Sprawdź dane wejściowe obliczeń.
+    en: Check the calculation inputs.
+  sources:
+  - practice
+- id: pn.heating.ufh-surface-temp
+  title:
+    pl: Ogrzewanie podłogowe – maks. temperatura powierzchni
+    en: UFH – maximum floor surface temperature
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1264-2:2009+A1:2012
+    version: PN-EN 1264-2:2009+A1:2012
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: error
+  confidence: high
+  scope: ufh_loop
+  check: true => loop.surface_temp_c <= (loop.zone == 'peripheral') * $perim + (loop.zone == 'bathroom') * $bath + (loop.zone == 'occupied') *
+    $occ
+  params:
+    occ: 29
+    perim: 35
+    bath: 33
+  message:
+    pl: 'Pętla {subject}: {actual} °C powyżej limitu strefy.'
+    en: 'Loop {subject}: {actual} °C above the zone limit.'
+  fix_hint:
+    pl: Obniż temperaturę zasilania / zagęść pętlę.
+    en: Lower supply temperature / tighten spacing.
+  sources:
+  - PN-EN 1264-2:2009+A1:2012
+- id: pn.heating.ufh-covering-r
+  title:
+    pl: Opór cieplny posadzki nad ogrzewaniem podłogowym
+    en: Floor covering resistance over UFH
+  domain: heating
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1264-2/-3
+    version: PN-EN 1264-2/-3
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: error
+  confidence: high
+  scope: surface
+  check: surface.kind == 'floor' and surface.room.has_ufh => surface.finish.r_total_m2k_w <= $max_r
+  params:
+    max_r: 0.15
+  message:
+    pl: '{subject}: opór posadzki {actual} m²K/W > {$max_r}.'
+    en: '{subject}: covering resistance {actual} m²K/W > {$max_r}.'
+  fix_hint:
+    pl: Wybierz cieńszą/klejoną posadzkę (płytki 0,01; deska warstwowa 0,09–0,11; lita 20 mm 0,13–0,16).
+    en: Choose a thinner/glued covering (tile 0.01; engineered 0.09–0.11; solid 20 mm 0.13–0.16).
+  sources:
+  - PN-EN 1264-2/-3
+- id: pn.heating.ufh-screed-cover
+  title:
+    pl: Ogrzewanie podłogowe – grubość jastrychu nad rurami
+    en: UFH – screed cover above pipes
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1264-4:2009
+    version: PN-EN 1264-4:2009
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: ufh_loop
+  check: true => loop.screed_cover_mm >= (loop.screed_type == 'CT') * $ct + (loop.screed_type == 'CA') * $ca
+  params:
+    ct: 45
+    ca: 35
+  message:
+    pl: Jastrych nad rurami {actual} mm za cienki.
+    en: Screed cover {actual} mm too thin.
+  fix_hint:
+    pl: CT ≥ 45 mm, CA ≥ 35 mm (lub wg aprobaty systemu).
+    en: CT ≥ 45 mm, CA ≥ 35 mm (or per system approval).
+  sources:
+  - PN-EN 1264-4:2009
+- id: pn.heating.ufh-joints
+  title:
+    pl: Ogrzewanie podłogowe – dylatacje jastrychu
+    en: UFH – screed movement joints
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1264-4; DIN 18560-2
+    version: PN-EN 1264-4; DIN 18560-2
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: ufh_loop
+  check: true => loop.field_area_m2 <= $max_m2 and loop.field_max_side_m <= $max_side and loop.field_aspect <= 2 and loop.joint_at_doorways
+  params:
+    max_m2: 40
+    max_side: 8
+  message:
+    pl: Pole grzewcze {subject} za duże lub bez dylatacji w drzwiach.
+    en: Heating field {subject} too large or no joint at doorways.
+  fix_hint:
+    pl: ≤ 40 m², bok ≤ 8 m, proporcje ≤ 1:2, dylatacja w progach.
+    en: ≤ 40 m², side ≤ 8 m, aspect ≤ 1:2, joints at thresholds.
+  sources:
+  - PN-EN 1264-4; DIN 18560-2
+- id: pn.heating.ufh-loop-length
+  title:
+    pl: Długość pętli ogrzewania podłogowego
+    en: UFH loop length
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: manufacturer practice
+    version: manufacturer practice
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: ufh_loop
+  check: true => loop.length_m <= (loop.pipe_od_mm <= 16) * $l16 + (loop.pipe_od_mm > 16) * $l20
+  params:
+    l16: 100
+    l20: 120
+  message:
+    pl: Pętla {subject} ma {actual} m.
+    en: Loop {subject} is {actual} m long.
+  fix_hint:
+    pl: Podziel pętlę.
+    en: Split the loop.
+  sources:
+  - manufacturer practice
+- id: pn.heating.ufh-insulation
+  title:
+    pl: Izolacja pod ogrzewaniem podłogowym
+    en: Insulation under UFH
+  domain: heating
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1264-4 tab. 1
+    version: PN-EN 1264-4 tab. 1
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: ufh_loop
+  check: true => loop.insulation_r_below >= (loop.below == 'heated') * $heated + (loop.below == 'unheated_or_ground') * $ground + (loop.below
+    == 'outdoor') * $outdoor
+  params:
+    heated: 0.75
+    ground: 1.25
+    outdoor: 2.0
+  message:
+    pl: Izolacja pod pętlą {subject} za mała.
+    en: Insulation under loop {subject} too low.
+  fix_hint:
+    pl: Zwiększ izolację (WT U ≤ 0,30 dla podłogi na gruncie zwykle decyduje).
+    en: Increase it (WT U ≤ 0.30 for ground floors usually governs).
+  sources:
+  - PN-EN 1264-4 tab. 1
+- id: pn.heating.ufh-commissioning
+  title:
+    pl: Ogrzewanie podłogowe – próba i wygrzewanie
+    en: UFH – pressure test and functional heating
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1264-4 4.4–4.5
+    version: PN-EN 1264-4 4.4–4.5
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: project
+  check: project.has_ufh and project.stage in ['screed','handover'] => project.documents.has('ufh-pressure-test') and project.documents.has('ufh-functional-heating')
+  params: {}
+  message:
+    pl: Brak protokołu próby ciśnieniowej lub wygrzewania.
+    en: No pressure-test or functional-heating protocol.
+  fix_hint:
+    pl: Próba ≥ 6 bar przed wylewką; wygrzewanie CT ≥ 21 dni, CA ≥ 7 dni (3 dni 25 °C + 4 dni maks.).
+    en: Test ≥ 6 bar before screed; heat-up CT ≥ 21 days, CA ≥ 7 days (3 d 25 °C + 4 d max).
+  sources:
+  - PN-EN 1264-4 4.4–4.5
+- id: pn.heating.r290-zone
+  title:
+    pl: Pompa ciepła R290 – strefa bezpieczeństwa
+    en: R290 heat pump – safety zone
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 378-1…4
+    version: PN-EN 378-1…4
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: heat_source
+  check: heat_source.refrigerant == 'R290' => count(heat_source.safety_zone_elements, it.kind in ['drain','gully','cellar_window','opening','ignition_source'])
+    == 0
+  params: {}
+  message:
+    pl: W strefie bezpieczeństwa jednostki R290 są otwory/wpusty/źródła zapłonu.
+    en: R290 unit safety zone contains openings/gullies/ignition sources.
+  fix_hint:
+    pl: Przesuń jednostkę (typ. ~1 m strefy wg producenta).
+    en: Move the unit (typically ~1 m zone per maker).
+  sources:
+  - PN-EN 378-1…4
+- id: pn.ventilation.extract-kitchen-gas
+  title:
+    pl: 'Wywiew: kuchnia z kuchenką gazową'
+    en: 'Extract: kitchen with gas cooker'
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-83/B-03430/Az3:2000
+    version: PN-83/B-03430/Az3:2000
+    in_force_from: '2000-01-01'
+    ref: 2.3.2
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.kind == 'kitchen' and room.cooker == 'gas' => room.extract_m3h >= $min
+  params:
+    min: 70
+  message:
+    pl: '{subject}: wywiew {actual} m³/h < {$min} m³/h.'
+    en: '{subject}: extract {actual} m³/h < {$min} m³/h.'
+  fix_hint:
+    pl: Zwiększ wywiew (kanał, wentylator, rekuperacja).
+    en: Increase extract (duct, fan, MVHR).
+  sources:
+  - PN-83/B-03430/Az3:2000
+  note: Standard referenced by WT annex 1 (binding by reference). Check whether WT2026 still references it.
+- id: pn.ventilation.extract-kitchen-el-small
+  title:
+    pl: 'Wywiew: kuchnia elektryczna, mieszkanie ≤ 3 os.'
+    en: 'Extract: electric kitchen, dwelling ≤ 3 persons'
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-83/B-03430/Az3:2000
+    version: PN-83/B-03430/Az3:2000
+    in_force_from: '2000-01-01'
+    ref: 2.3.2
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.kind == 'kitchen' and room.cooker == 'electric' and room.has_window and dwelling.occupants <= 3 => room.extract_m3h >= $min
+  params:
+    min: 30
+  message:
+    pl: '{subject}: wywiew {actual} m³/h < {$min} m³/h.'
+    en: '{subject}: extract {actual} m³/h < {$min} m³/h.'
+  fix_hint:
+    pl: Zwiększ wywiew (kanał, wentylator, rekuperacja).
+    en: Increase extract (duct, fan, MVHR).
+  sources:
+  - PN-83/B-03430/Az3:2000
+  note: Standard referenced by WT annex 1 (binding by reference). Check whether WT2026 still references it.
+- id: pn.ventilation.extract-kitchen-el-large
+  title:
+    pl: 'Wywiew: kuchnia elektryczna, > 3 os. lub bez okna'
+    en: 'Extract: electric kitchen, > 3 persons or windowless'
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-83/B-03430/Az3:2000
+    version: PN-83/B-03430/Az3:2000
+    in_force_from: '2000-01-01'
+    ref: 2.3.2
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.kind == 'kitchen' and room.cooker == 'electric' and (dwelling.occupants > 3 or not room.has_window) => room.extract_m3h >= $min
+  params:
+    min: 50
+  message:
+    pl: '{subject}: wywiew {actual} m³/h < {$min} m³/h.'
+    en: '{subject}: extract {actual} m³/h < {$min} m³/h.'
+  fix_hint:
+    pl: Zwiększ wywiew (kanał, wentylator, rekuperacja).
+    en: Increase extract (duct, fan, MVHR).
+  sources:
+  - PN-83/B-03430/Az3:2000
+  note: Standard referenced by WT annex 1 (binding by reference). Check whether WT2026 still references it.
+- id: pn.ventilation.extract-bathroom
+  title:
+    pl: 'Wywiew: łazienka'
+    en: 'Extract: bathroom'
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-83/B-03430/Az3:2000
+    version: PN-83/B-03430/Az3:2000
+    in_force_from: '2000-01-01'
+    ref: 2.3.2
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.kind in ['bathroom','shower_room'] => room.extract_m3h >= $min
+  params:
+    min: 50
+  message:
+    pl: '{subject}: wywiew {actual} m³/h < {$min} m³/h.'
+    en: '{subject}: extract {actual} m³/h < {$min} m³/h.'
+  fix_hint:
+    pl: Zwiększ wywiew (kanał, wentylator, rekuperacja).
+    en: Increase extract (duct, fan, MVHR).
+  sources:
+  - PN-83/B-03430/Az3:2000
+  note: Standard referenced by WT annex 1 (binding by reference). Check whether WT2026 still references it.
+- id: pn.ventilation.extract-wc
+  title:
+    pl: 'Wywiew: wydzielone WC'
+    en: 'Extract: separate WC'
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-83/B-03430/Az3:2000
+    version: PN-83/B-03430/Az3:2000
+    in_force_from: '2000-01-01'
+    ref: 2.3.2
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.kind == 'wc' => room.extract_m3h >= $min
+  params:
+    min: 30
+  message:
+    pl: '{subject}: wywiew {actual} m³/h < {$min} m³/h.'
+    en: '{subject}: extract {actual} m³/h < {$min} m³/h.'
+  fix_hint:
+    pl: Zwiększ wywiew (kanał, wentylator, rekuperacja).
+    en: Increase extract (duct, fan, MVHR).
+  sources:
+  - PN-83/B-03430/Az3:2000
+  note: Standard referenced by WT annex 1 (binding by reference). Check whether WT2026 still references it.
+- id: pn.ventilation.extract-auxiliary
+  title:
+    pl: 'Wywiew: pomieszczenie pomocnicze bez okna'
+    en: 'Extract: windowless auxiliary room'
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-83/B-03430/Az3:2000
+    version: PN-83/B-03430/Az3:2000
+    in_force_from: '2000-01-01'
+    ref: 2.3.2
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.kind in ['pantry','wardrobe','laundry','storage'] and not room.has_window => room.extract_m3h >= $min
+  params:
+    min: 15
+  message:
+    pl: '{subject}: wywiew {actual} m³/h < {$min} m³/h.'
+    en: '{subject}: extract {actual} m³/h < {$min} m³/h.'
+  fix_hint:
+    pl: Zwiększ wywiew (kanał, wentylator, rekuperacja).
+    en: Increase extract (duct, fan, MVHR).
+  sources:
+  - PN-83/B-03430/Az3:2000
+  note: Standard referenced by WT annex 1 (binding by reference). Check whether WT2026 still references it.
+- id: pn.ventilation.extract-duct-own
+  title:
+    pl: Własny kanał wywiewny kuchni, łazienki, WC
+    en: Own extract duct for kitchen, bathroom, WC
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-83/B-03430/Az3:2000
+    version: PN-83/B-03430/Az3:2000
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.kind in ['kitchen','bathroom','wc'] and room.gravity_ventilated => room.has_own_extract_duct and not room.hood_into_shared_gravity_duct
+  params: {}
+  message:
+    pl: '{subject} bez własnego kanału lub okap podłączony do wspólnego kanału grawitacyjnego.'
+    en: '{subject} lacks its own duct or the hood discharges into a shared gravity duct.'
+  fix_hint:
+    pl: Osobny kanał; okap – osobny przewód lub obieg zamknięty.
+    en: Separate duct; hood – own duct or recirculation.
+  sources:
+  - PN-83/B-03430/Az3:2000
+- id: pn.ventilation.transfer-openings
+  title:
+    pl: Otwory transferowe w drzwiach pomieszczeń z wywiewem
+    en: Transfer openings in doors of extract rooms
+  domain: ventilation
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-83/B-03430/Az3:2000
+    version: PN-83/B-03430/Az3:2000
+    in_force_from: '2000-01-01'
+    ref: '3.2'
+  kind: standard
+  severity: warning
+  confidence: verify
+  scope: door
+  check: door.serves_room_kind in ['kitchen','bathroom','wc'] and not door.room.has_own_supply => door.vent_area_m2 >= $min
+  params:
+    min: 0.022
+  message:
+    pl: 'Drzwi {subject}: otwór transferowy {actual} m².'
+    en: 'Door {subject}: transfer opening {actual} m².'
+  fix_hint:
+    pl: Kratka lub podcięcie (dla WC część źródeł podaje 0,015 m²).
+    en: Grille or undercut (some sources give 0.015 m² for WC).
+  sources:
+  - PN-83/B-03430/Az3:2000
+- id: pn.ventilation.16798-categories
+  title:
+    pl: Wentylacja wg PN-EN 16798-1 (alternatywnie)
+    en: Ventilation per PN-EN 16798-1 (alternative)
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 16798-1:2019
+    version: PN-EN 16798-1:2019
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: info
+  confidence: verify
+  scope: dwelling
+  check: dwelling.design_method == 'en16798' => dwelling.supply_l_s_m2 >= $cat2
+  params:
+    cat2: 0.42
+  message:
+    pl: Strumień poniżej kategorii II PN-EN 16798-1.
+    en: Airflow below category II of PN-EN 16798-1.
+  fix_hint:
+    pl: Zwiększ nawiew (wartości NA do weryfikacji).
+    en: Increase supply (NA values to verify).
+  sources:
+  - PN-EN 16798-1:2019
+- id: pn.ventilation.n50-test
+  title:
+    pl: Test szczelności (blower-door)
+    en: Airtightness test (blower door)
+  domain: ventilation
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN ISO 9972
+    version: PN-EN ISO 9972
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: info
+  confidence: medium
+  scope: project
+  check: project.has_mvhr and project.stage == 'handover' => project.documents.has('blower-door-test')
+  params: {}
+  message:
+    pl: Brak testu szczelności przy wentylacji mechanicznej.
+    en: No airtightness test with mechanical ventilation.
+  fix_hint:
+    pl: Zleć test n50 (zalecenie ≤ 1,5 1/h).
+    en: Order an n50 test (recommended ≤ 1.5 1/h).
+  sources:
+  - PN-EN ISO 9972
+- id: pn.acoustics.semi-detached-wall
+  title:
+    pl: Ściana między domami bliźniaczymi – izolacyjność
+    en: Wall between semi-detached houses – sound insulation
+  domain: acoustics
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-B-02151-3:2015-10
+    version: PN-B-02151-3:2015-10
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: building_wall
+  check: wall.separates_dwellings => wall.r_a1_db >= $min
+  params:
+    min: 52
+  message:
+    pl: 'Ściana {subject}: R''A1 = {actual} dB < {$min} dB.'
+    en: 'Wall {subject}: R''A1 = {actual} dB < {$min} dB.'
+  fix_hint:
+    pl: Ściana podwójna dylatowana.
+    en: Separated double wall.
+  sources:
+  - PN-B-02151-3:2015-10
+  note: Standard-ref via WT; 2015 table values to verify.
+- id: pn.acoustics.internal-partitions
+  title:
+    pl: Przegrody wewnątrz domu – izolacyjność (zalecenie)
+    en: Partitions inside the house – sound insulation (recommended)
+  domain: acoustics
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-B-02151-3 (1999 tab. 2)
+    version: PN-B-02151-3 (1999 tab. 2)
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: info
+  confidence: verify
+  scope: building_wall
+  check: wall.internal and wall.between_rooms => wall.r_a1_db >= (wall.adjacent_sanitary * $sanit + (not wall.adjacent_sanitary) * $rooms)
+  params:
+    rooms: 30
+    sanit: 35
+  message:
+    pl: 'Przegroda {subject}: R''A1 {actual} dB poniżej zalecenia.'
+    en: 'Partition {subject}: R''A1 {actual} dB below the recommendation.'
+  fix_hint:
+    pl: Ścianka z wełną mineralną / podwójne płyty.
+    en: Stud wall with mineral wool / double boards.
+  sources:
+  - PN-B-02151-3 (1999 tab. 2)
+- id: pn.acoustics.services-noise
+  title:
+    pl: Hałas instalacji w pokojach
+    en: Building-services noise in rooms
+  domain: acoustics
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-B-02151-2:2018-01
+    version: PN-B-02151-2:2018-01
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: verify
+  scope: room
+  check: room.habitable and is_set(room.services_noise_db) => room.services_noise_db <= (room.kind == 'bedroom') * $night + (room.kind != 'bedroom')
+    * $day
+  params:
+    day: 30
+    night: 25
+  message:
+    pl: '{subject}: hałas instalacji {actual} dB(A).'
+    en: '{subject}: services noise {actual} dB(A).'
+  fix_hint:
+    pl: Tłumiki, mniejsze prędkości w kanałach (≤ 2–3 m/s przy anemostatach).
+    en: Silencers, lower duct velocities (≤ 2–3 m/s at terminals).
+  sources:
+  - PN-B-02151-2:2018-01
+- id: pn.lighting.17037-daylight
+  title:
+    pl: Oświetlenie dzienne wg PN-EN 17037 (zalecenie)
+    en: Daylight per PN-EN 17037 (recommended)
+  domain: lighting
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 17037:2019+A1:2021
+    version: PN-EN 17037:2019+A1:2021
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: info
+  confidence: medium
+  scope: room
+  check: room.habitable and is_set(room.daylight_target_300lx_share) => room.daylight_target_300lx_share >= 0.5
+  params: {}
+  message:
+    pl: '{subject}: < 50 % powierzchni z ≥ 300 lx przez połowę godzin dziennych.'
+    en: '{subject}: < 50 % of area reaches 300 lx for half the daylight hours.'
+  fix_hint:
+    pl: Większe okna, jaśniejsze powierzchnie.
+    en: Larger windows, lighter surfaces.
+  sources:
+  - PN-EN 17037:2019+A1:2021
+- id: pn.lighting.12464-office
+  title:
+    pl: Gabinet domowy – natężenie na biurku
+    en: Home office – desk illuminance
+  domain: lighting
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12464-1:2021 (analogia)
+    version: PN-EN 12464-1:2021 (analogia)
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: info
+  confidence: medium
+  scope: room
+  check: room.kind == 'office' and is_set(room.task_lux) => room.task_lux >= $lux and room.ugr <= 19
+  params:
+    lux: 500
+  message:
+    pl: Biurko {actual} lx < {$lux} lx.
+    en: Desk {actual} lx < {$lux} lx.
+  fix_hint:
+    pl: Dodaj oświetlenie zadaniowe.
+    en: Add task lighting.
+  sources:
+  - PN-EN 12464-1:2021 (analogia)
+- id: pn.fire.smoke-siting
+  title:
+    pl: Lokalizacja czujek dymu
+    en: Smoke alarm siting
+  domain: fire
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 14676; instrukcja producenta
+    version: PN-EN 14676; instrukcja producenta
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'smoke_detector' => point.on_ceiling and point.dist_to_wall_m >= 0.5 and point.dist_to_light_m >= 0.5
+  params: {}
+  message:
+    pl: Czujka {subject} za blisko ściany/oprawy.
+    en: Alarm {subject} too close to a wall/luminaire.
+  fix_hint:
+    pl: Środek sufitu, ≥ 0,5 m od ścian i opraw.
+    en: Ceiling centre, ≥ 0.5 m from walls and lights.
+  sources:
+  - PN-EN 14676; instrukcja producenta
+- id: pn.fire.co-siting
+  title:
+    pl: Lokalizacja czujek CO
+    en: CO alarm siting
+  domain: fire
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 50292; instrukcja producenta
+    version: PN-EN 50292; instrukcja producenta
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'co_detector' => between(distance(point, point.room.fuel_appliances), 1.0, 3.0)
+  params: {}
+  message:
+    pl: Czujka CO {subject} {actual} m od urządzenia.
+    en: CO alarm {subject} {actual} m from the appliance.
+  fix_hint:
+    pl: 1–3 m od urządzenia, wysokość wg producenta.
+    en: 1–3 m from the appliance, height per maker.
+  sources:
+  - PN-EN 50292; instrukcja producenta
+- id: pn.fire.alarm-products
+  title:
+    pl: Czujki zgodne z normami wyrobu
+    en: Detectors compliant with product standards
+  domain: fire
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 14604; PN-EN 50291-1
+    version: PN-EN 14604; PN-EN 50291-1
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: high
+  scope: product
+  check: (product.kind == 'smoke_detector' => product.standard == 'PN-EN 14604') and (product.kind == 'co_detector' => product.standard == 'PN-EN
+    50291-1')
+  params: {}
+  message:
+    pl: Czujka {subject} bez zgodności z normą wyrobu.
+    en: Detector {subject} lacks product-standard compliance.
+  fix_hint:
+    pl: Wybierz czujkę PN-EN 14604 / 50291-1.
+    en: Choose an EN 14604 / 50291-1 device.
+  sources:
+  - PN-EN 14604; PN-EN 50291-1
+- id: pn.energy.pv-structure
+  title:
+    pl: PV – sprawdzenie nośności dachu
+    en: PV – roof structural check
+  domain: energy
+  component: energy
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1991-1-3/-1-4
+    version: PN-EN 1991-1-3/-1-4
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: high
+  scope: pv_array
+  check: pv_array.mount == 'roof' => pv_array.roof_load_checked
+  params: {}
+  message:
+    pl: Brak sprawdzenia dachu na obciążenie PV (12–20 kg/m² + śnieg/wiatr).
+    en: No roof check for PV load (12–20 kg/m² + snow/wind).
+  fix_hint:
+    pl: Dodaj zadanie dla konstruktora.
+    en: Add a task for the structural engineer.
+  sources:
+  - PN-EN 1991-1-3/-1-4
+- id: pn.energy.solar-thermal
+  title:
+    pl: Kolektory słoneczne – zabezpieczenia obiegu
+    en: Solar collectors – circuit protection
+  domain: energy
+  component: energy
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 12975 / 12976
+    version: PN-EN 12975 / 12976
+    in_force_from: '2000-01-01'
+    ref: ''
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: solar_collector
+  check: true => collector.has_expansion_vessel and collector.has_safety_valve and collector.stagnation_protection
+  params: {}
+  message:
+    pl: Obieg solarny bez naczynia/zaworu/ochrony przed stagnacją.
+    en: Solar loop without vessel/valve/stagnation protection.
+  fix_hint:
+    pl: Dodaj grupę bezpieczeństwa.
+    en: Add the safety group.
+  sources:
+  - PN-EN 12975 / 12976

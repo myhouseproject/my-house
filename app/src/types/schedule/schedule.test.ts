@@ -8,6 +8,10 @@ import { schedule as run, toCsv, toXlsx } from './compute';
 import { emptySchedule, type Table } from './model';
 import semantic from './fixture-semantic.json';
 import { crc32 } from './xlsx';
+import { TableV1_2 } from '../../contracts';
+import { checkUnits, unitOfColumn } from './units';
+import { runConformance, formatReport } from '../../sdk/conformance';
+import { runFuzz, formatFuzzReport } from '../../sdk/fuzz';
 
 const cases = async () => (await schedule.fixtures!()).cases;
 
@@ -72,9 +76,9 @@ describe('schedule (E26-F01-S01..S02)', () => {
     expect(() => applyCommand(schedule, c, 'schedule.setFilter', { filter: "area_m2 > 'x'" })).toThrow(/Nie można porównać/);
   });
   it('v1 definition migrates on load', async () => {
-    const r = loadParts(schedule, (await cases())[4].component);
+    const r = loadParts(schedule, (await cases()).find(c => c.name.startsWith('schedule.yaml v1'))!.component);
     expect(r.errors).toEqual([]);
-    expect(r.parts['schedule.yaml']).toMatchObject({ template: 'rooms', sort: { column: 'area_m2', dir: 'desc' }, title: 'Stare zestawienie' });
+    expect(r.parts['schedule.yaml']).toMatchObject({ template: 'rooms', sort: { column: 'area_m2', dir: 'desc' }, title: 'Stare zestawienie', hidden: ['level'], groupBy: [], filters: [], order: [] });
   });
   it('exports CSV for Polish spreadsheets', async () => {
     const c = (await cases())[0];
@@ -97,6 +101,93 @@ describe('schedule (E26-F01-S01..S02)', () => {
   });
 });
 
+describe('schedule – field list, groups, units, consumed cells, templates (E26-F01-S03..S06)', () => {
+  const sem = async () => (await cases())[0];
+  const with_ = (c: Awaited<ReturnType<typeof sem>>, ...cmds: [string, unknown][]) => {
+    let comp = c.component;
+    for (const [t, p] of cmds) comp = { ...comp, parts: applyCommand(schedule, comp, t, p as never) };
+    return computeOutput(schedule, comp, 'table', c.inputs) as Table;
+  };
+  it('groups by Level ▸ Room with totals per group; config stored in the definition', async () => {
+    const c = await sem();
+    const t = with_(c, ['schedule.setGroupBy', { columns: ['level', 'room'] }]);
+    expect(TableV1_2.schema.safeParse(t).success).toBe(true);
+    const lv = t.groups!.filter(g => g.depth === 0);
+    expect(lv.length).toBeGreaterThan(0);
+    for (const g of lv) expect(g.totals.area_m2).toBeCloseTo(t.rows.filter(r => g.rows.includes(r.id)).reduce((s, r) => s + (r.cells.area_m2 as number), 0), 4);
+    expect(t.groups!.filter(g => g.depth === 1).every(g => g.key.includes(' ▸ '))).toBe(true);
+    expect(t.rows.every(r => r.group)).toBe(true);
+    const def = applyCommand(schedule, c.component, 'schedule.setGroupBy', { columns: ['level', 'room'] })['schedule.yaml'] as { groupBy: string[] };
+    expect(def.groupBy).toEqual(['level', 'room']);
+    expect(() => applyCommand(schedule, c.component, 'schedule.setGroupBy', { columns: ['nope'] })).toThrow(/Brak kolumny/);
+  });
+  it('field filters and column order', async () => {
+    const c = await sem();
+    const all = with_(c);
+    const t = with_(c, ['schedule.setFieldFilters', { filters: [{ column: 'area_m2', op: '>', value: 22 }] }], ['schedule.setOrder', { order: ['area_m2', 'room'] }]);
+    expect(t.rows.length).toBe(all.rows.filter(r => (r.cells.area_m2 as number) > 22).length);
+    expect(t.columns.slice(0, 2).map(x => x.id)).toEqual(['area_m2', 'room']);
+    const n = with_(c, ['schedule.setFieldFilters', { filters: [{ column: 'name', op: 'contains', value: 'dzien' }] }]);
+    expect(n.rows.map(r => r.cells.room)).toEqual(['R01']);
+  });
+  it('calculated fields check units: mismatch is an inline (positioned) error; mm ÷ 1000 → m', async () => {
+    const c = await sem();
+    expect(() => applyCommand(schedule, c.component, 'schedule.addColumn', { id: 'x', label: { pl: 'x', en: 'x' }, expr: 'area_m2 + perimeter_m', unit: 'm²' })).toThrow(/Nie można dodać m do m² \(znak 9\)/);
+    expect(() => applyCommand(schedule, c.component, 'schedule.addColumn', { id: 'x', label: { pl: 'x', en: 'x' }, expr: 'perimeter_m - clearHeight_mm', unit: 'm' })).toThrow(/Różne skale: m i mm/);
+    expect(() => applyCommand(schedule, c.component, 'schedule.addColumn', { id: 'x', label: { pl: 'x', en: 'x' }, expr: 'perimeter_m * clearHeight_mm / 1000', unit: 'm' })).toThrow(/daje m², a kolumna ma jednostkę m/);
+    const t = with_(c, ['schedule.addColumn', { id: 'walls_m2', label: { pl: 'Ściany', en: 'Walls' }, expr: 'perimeter_m * clearHeight_mm / 1000', unit: 'm²', digits: 2, total: 'sum' }]);
+    expect(t.rows[0].cells.walls_m2).toBeCloseTo((t.rows[0].cells.perimeter_m as number) * 2.6, 3);
+    expect(checkUnits("sum(Surfaces.netArea_m2 where kind = 'wall') * 1.1", n => unitOfColumn(n), 'm²').ok).toBe(true);
+    expect(checkUnits('count(Openings) * 2', n => unitOfColumn(n), 'szt.').ok).toBe(true);
+  });
+  it('calculated fields inherit the weakest status; rows name their source for "Edit at source"', async () => {
+    const c = await sem();
+    const t = with_(c, ['schedule.addColumn', { id: 'k', label: { pl: 'k', en: 'k' }, expr: "sum(Surfaces.netArea_m2 where kind = 'wall')", unit: 'm²', total: 'sum' }]);
+    const weakestOf = (xs: string[]) => ['to_verify', 'assumed', 'project', 'ordered', 'measured', 'derived'].find(s => xs.includes(s));
+    for (const r of t.rows) {
+      const surf = (semantic.tables.Surfaces as { room: string; kind: string; status: string }[]).filter(s => s.room === r.id && s.kind === 'wall').map(s => s.status);
+      const room = (semantic.tables.Rooms as { urn: string; status: string }[]).find(x => x.urn === r.id)!.status;
+      expect(r.status).toBe(weakestOf([...surf, room, ...Object.values(r.cellStatus ?? {})]) ?? r.status);
+      expect(r.source).toEqual({ component: 'plan-l0', element: r.id });
+    }
+  });
+  it('templates: doors, windows, finishes (FinishLayout) and tiles with prices; XLSX exports them', async () => {
+    const cs = await cases(), by = (n: string) => cs.find(c => c.name.startsWith(n))!;
+    const doors = computeOutput(schedule, by('doors').component, 'table', by('doors').inputs) as Table;
+    expect(doors.rows.length).toBeGreaterThan(0);
+    expect(doors.rows.every(r => r.cells.kind === 'door' || r.cells.kind === 'passage')).toBe(true);
+    expect(doors.groups!.length).toBeGreaterThan(0);
+    const tiles = computeOutput(schedule, by('tiles').component, 'table', by('tiles').inputs) as Table;
+    expect(tiles.rows.map(r => [r.cells.product, r.cells.area_m2, r.cells.boxes, r.cells.buy_m2, r.cells.cost_PLN])).toEqual([
+      ['Płytka demo 120×60', 13, 10, 14.4, 1440], ['tile-120x120', 6, 6, 6.9, null]]);
+    expect(tiles.rows[0].status).toBe('assumed');                  // weakest of the surfaces (one assumed)
+    expect(tiles.totals.cost_PLN).toBe(1440);
+    const fin = computeOutput(schedule, by('finishes').component, 'table', by('finishes').inputs) as Table;
+    expect(fin.rows.map(r => r.cells.surface)).toEqual(['R02.F', 'R02.S1', 'R02.S2']);
+    expect(fin.groups).toEqual([expect.objectContaining({ key: 'R02', depth: 0, totals: expect.objectContaining({ area_m2: 19 }) })]);
+    const b = with_(by('finishes'), ['schedule.setOption', { option: 'B' }]);
+    expect(b.rows.map(r => [r.cells.surface, r.cells.kinds])).toEqual([['R02.S1', 'paint']]);
+    for (const tpl of ['doors', 'windows', 'finishes', 'tiles']) {
+      const p = applyCommand(schedule, by('tiles').component, 'schedule.setTemplate', { template: tpl });
+      const out = computeOutput(schedule, { ...by('tiles').component, parts: p }, 'table', { ...by('tiles').inputs, ...cs[0].inputs }) as Table;
+      expect(contracts.get('Table')!.schema.safeParse(out).success, tpl).toBe(true);
+      expect(unzip(toXlsx(out, 'pl'))['xl/worksheets/sheet1.xml']).toContain('<sheetData>');
+    }
+    expect(() => applyCommand(schedule, by('tiles').component, 'schedule.setFilter', { filter: "kind = 'x'" })).toThrow(/filtrów pól/);
+    const calc = with_(by('tiles'), ['schedule.addColumn', { id: 'waste_m2', label: { pl: 'Zapas', en: 'Extra' }, expr: 'buy_m2 - area_m2', unit: 'm²', digits: 2, total: 'sum' }]);
+    expect(calc.rows[0].cells.waste_m2).toBeCloseTo(1.4, 6);
+    expect(() => applyCommand(schedule, by('tiles').component, 'schedule.addColumn', { id: 'x', label: { pl: 'x', en: 'x' }, expr: 'cost_PLN + area_m2' })).toThrow(/Nie można dodać/);
+  });
+  it('passes the conformance kit and the shared 300-step fuzz', async () => {
+    const r = await runConformance(schedule);
+    expect(r.ok, formatReport(r)).toBe(true);
+    for (const fx of [(await cases())[0], (await cases()).find(c => c.name.startsWith('tiles'))!]) {
+      const f = runFuzz(schedule, { fixture: { component: fx.component, inputs: fx.inputs }, steps: 300, seed: 21 });
+      expect(f.ok, formatFuzzReport(f)).toBe(true);
+    }
+  }, 60_000);
+});
+
 describe('schedule – 300-step command fuzz', () => {
   it('random commands + undo/redo keep every invariant', async () => {
     const { fuzzCommands, pick } = await import('./fuzz');
@@ -116,4 +207,23 @@ describe('schedule – 300-step command fuzz', () => {
     expect(rep.failures).toEqual([]);
     expect(rep.applied).toBeGreaterThan(100);
   }, 60_000);
+});
+
+describe('finish materials schedule – every finish kind', () => {
+  it('paint, wallpaper and boards get purchase units and costs from the product specs', async () => {
+    const { tileRows } = await import('./virtual');
+    const sq: [number, number][] = [[0, 0], [1, 0], [1, 1]];
+    const fl = { options: [{ id: 'A', name: 'A', active: true }], finishes: [
+      { surface: 'w/p#R1.S1', room: 'w/p#R1', option: 'A', outline: sq, bands: [{ kind: 'paint', product: 'farba', from_mm: 0, to_mm: 2600 }], quantities: [{ product: 'farba', area_m2: 40, pieces: 0, fullPieces: 0, cutPieces: 0, smallCuts: 0, wastePct: 0 }], status: 'measured' as const },
+      { surface: 'w/p#R1.S2', room: 'w/p#R1', option: 'A', outline: sq, bands: [{ kind: 'panel', product: 'tapeta', from_mm: 0, to_mm: 2600 }], quantities: [{ product: 'tapeta', area_m2: 10.4, pieces: 0, fullPieces: 0, cutPieces: 0, smallCuts: 0, wastePct: 0 }], status: 'measured' as const },
+      { surface: 'w/p#R1.F', room: 'w/p#R1', option: 'A', outline: sq, bands: [{ kind: 'boards', product: 'deska', from_mm: 0, to_mm: 0 }], quantities: [{ product: 'deska', area_m2: 20, pieces: 0, fullPieces: 0, cutPieces: 0, smallCuts: 0, wastePct: 8 }], status: 'measured' as const },
+    ] };
+    const products = [
+      { urn: 'w/lib#farba', id: 'farba', name: 'Farba', paint: { system: 'NCS' as const, code: 'S 0502-Y', coverage_m2_per_l: 12, coats: 2, cans_l: [10, 5, 1] }, prices: [{ amount: 30, unit: 'l' as const, date: '2026-01-01' }] },
+      { urn: 'w/lib#tapeta', id: 'tapeta', name: 'Tapeta', wallpaper: { roll_width_mm: 530, roll_length_m: 10.05, repeat_mm: 640, match: 'offset' as const }, prices: [{ amount: 200, unit: 'pcs' as const, date: '2026-01-01' }] },
+      { urn: 'w/lib#deska', id: 'deska', name: 'Deska', board: { length_mm: 2200, width_mm: 190, layouts: ['straight' as const] }, pack: { pcs: 6, m2: 2.508 }, prices: [{ amount: 600, unit: 'pack' as const, date: '2026-01-01' }] },
+    ];
+    const rows = tileRows(fl, products);
+    expect(rows.map(r => [r.product, r.buy, r.cost_PLN])).toEqual([['Farba', '5 l + 1 l + 1 l', 210], ['Tapeta', '3 rol.', 600], ['Deska', '9 opak. (22.57 m²)', 5400]]);
+  });
 });

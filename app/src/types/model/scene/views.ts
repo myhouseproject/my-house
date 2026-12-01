@@ -1,22 +1,13 @@
-// Saved 3D views (E16-F02-S02): camera, section box, category visibility, active level/cutaway. Stored in the model
-// component through `model.saveView` / `model.deleteView` once agent B adds them (views live in model.yaml `views`);
-// until then the editor keeps them in this browser (localStorage) and says so. Shape proposed for the `views`
-// output port (contract request in docs/dev/INTERFACE_REQUESTS.md).
-import { z } from 'zod';
-import { CATEGORIES } from './adapter';
+// Saved 3D views (E16-F02-S02, E30-F01-S02): camera (lens, position, target, two-point correction), section box,
+// category visibility, active level/cutaway, option per option group. Stored in model.yaml `views` through
+// `model.saveView` / `model.deleteView` and published as Scene3D `cameras`; a browser-local list (localStorage) is
+// kept only for parts that predate model.yaml v3 (read-only legacy import).
+import { SavedViewSchema, type SavedView } from '../model';
+export { SavedViewSchema, type SavedView };
 
-const V3 = z.tuple([z.number(), z.number(), z.number()]);
-export const SavedViewSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1).max(80),
-  camera: z.object({ target: V3, position: V3, fovDeg: z.number().positive().max(120) }),     // project metres (x, y plan; z up)
-  section: z.object({ min: V3, max: V3 }).nullable(),                                         // project metres
-  categories: z.array(z.enum(CATEGORIES)),                                                   // visible categories
-  level: z.string().nullable(),                                                              // active level (cutaway) or all
-  cutaway: z.boolean(),
-  xray: z.boolean().optional(),
-});
-export type SavedView = z.infer<typeof SavedViewSchema>;
+/** 35 mm-equivalent focal length ↔ vertical field of view (24 mm frame height). */
+export const lensOfFov = (fovDeg: number) => Math.round((12 / Math.tan((fovDeg * Math.PI) / 360)) * 10) / 10;
+export const fovOfLens = (lens: number) => Math.round(((2 * Math.atan(12 / Math.max(1, lens)) * 180) / Math.PI) * 100) / 100;
 
 /** Views stored in the model part (B's `views` field), if that field exists; null = not supported yet. */
 export function viewsInPart(part: unknown): SavedView[] | null {

@@ -1,7 +1,7 @@
 // Workspace page: header with tabs Składniki | Połączenia | Warianty | Zmiany | Członkowie | Ustawienia
 // (+ Kosz), components list with filters, folders and ⋯ verbs, changes/history/bundle, recycle bin.
 // No forced order anywhere – there is no stages strip (ux.md principle 2).
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { Folder, LoadedComponent, StageId } from '../../core/model';
 import {
   Banner, Button, CATEGORIES, Dialog, EmptyState, FRESHNESS, FRESHNESS_ORDER, I, Icon, Input, Menu, Pill, SearchBox, Select, Skeleton, StatusPill, Table, Tabs,
@@ -12,8 +12,10 @@ import { InputDots, TypeIcon, WsChip, folderNameError, folderPath, useVerbs } fr
 import { fmtRelative } from '../format';
 import { R, type ListFilters, type Route, type WorkspaceTab } from '../router';
 import { downloadBundle } from '../overlays';
-import { ConnectionsCanvas } from '../canvas/Canvas';
+// the connections canvas loads on demand (shell bundle budget, E38-F02-S01)
+const ConnectionsCanvas = lazy(() => import('../canvas/Canvas').then(m => ({ default: m.ConnectionsCanvas })));
 import { FlowStrip } from './FlowStrip';
+import { WorkflowView, componentsOfTask, setComponentDrag, useTaskAssignItems, useWorkflows } from '../flows';
 import { UpdateAllDialog } from '../updateAll';
 import { ChangesPanel } from '../editor/ChangesPanel';
 import { ext, unsavedOf } from '../rt';
@@ -59,7 +61,7 @@ export function WorkspacePage({ route }: { route: Extract<Route, { page: 'worksp
         <Tabs label={t('wsp.tabs')} value={route.tab} onChange={id => navigate(R.wsTab(ws.id, id as WorkspaceTab))} items={tabs} />
       </header>
       {route.tab === 'components' && <ComponentsList filters={route.filters} />}
-      {route.tab === 'connections' && <ConnectionsCanvas focus={route.focus} mode={route.mode ?? (isPhone ? 'lineage' : 'wire')} />}
+      {route.tab === 'connections' && <Suspense fallback={<div className="sh-page"><Skeleton rows={5} height={60} /></div>}><ConnectionsCanvas focus={route.focus} canvas={route.canvas} mode={route.mode ?? (isPhone ? 'lineage' : 'wire')} /></Suspense>}
       {route.tab === 'variants' && <div className="sh-page"><EmptyState icon={I.variants} title={t('wsp.variants')} text={t('var.lead')} /></div>}
       {route.tab === 'changes' && <ChangesTab />}
       {route.tab === 'members' && <MembersTab />}
@@ -84,14 +86,19 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
   const live = Object.values(snap.current!.components).filter(c => !c.component.lifecycle.deleted);
   const flowSet = filters.flow ? new Set([filters.flow, ...live.filter(c => c.component.connectors.some(k => String(k.source.component) === filters.flow)).map(c => c.component.id),
     ...(snap.current!.components[filters.flow]?.component.connectors.map(k => String(k.source.component)) ?? [])]) : null;
-  const filtering = !!(filters.q || filters.cat || filters.type || filters.status || filters.flow);
+  // H-01: workflow task filter (?task=flow:task) – the WorkflowView above the list selects it
+  const wfa = useWorkflows();
+  const taskSel = filters.task?.includes(':') ? { flow: filters.task.slice(0, filters.task.indexOf(':')), task: filters.task.slice(filters.task.indexOf(':') + 1) } : undefined;
+  const taskSet = taskSel ? new Set(componentsOfTask(wfa.wf, taskSel.flow, taskSel.task, live).map(c => c.component.id)) : null;
+  const assignItems = useTaskAssignItems();
+  const filtering = !!(filters.q || filters.cat || filters.type || filters.status || filters.flow || filters.task);
   const [updateAll, setUpdateAll] = useState(false);
   useEffect(() => { const on = () => setUpdateAll(true); addEventListener('myhouse:update-all', on); return () => removeEventListener('myhouse:update-all', on); }, []);
   const statusMatch = (f: string | undefined) => !filters.status || f === filters.status || (filters.status === 'stale' && f === 'pinned-behind');
   const matches = live.filter(lc => {
     const m = registry.get(lc.component.type.id)?.manifest;
     return (!filters.q || lc.component.name.toLowerCase().includes(filters.q.toLowerCase()) || lc.component.id.includes(filters.q.toLowerCase()))
-      && (!filters.cat || m?.category === filters.cat) && (!filters.type || lc.component.type.id === filters.type) && statusMatch(snap.statuses[lc.component.id]?.freshness)
+      && (!filters.cat || m?.category === filters.cat) && (!filters.type || lc.component.type.id === filters.type) && statusMatch(snap.statuses[lc.component.id]?.freshness) && (!taskSet || taskSet.has(lc.component.id))
       && (!flowSet || flowSet.has(lc.component.id));
   });
   const folder = filters.folder;
@@ -108,13 +115,13 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
   const cols: Column<Row>[] = [
     { key: 'icon', header: '', width: 44, render: r => r.kind === 'folder' ? <span className="sh-ticon"><Icon d={I.folder} size={18} /></span> : <TypeIcon typeId={r.lc.component.type.id} /> },
     { key: 'name', header: t('c.name'), render: r => r.kind === 'folder' ? <span className="sh-strong">{r.folder.name} <span className="ds-muted">({r.count})</span></span>
-      : <span className="sh-namecell"><a className="sh-strong sh-rowlink" href={`#/w/${encodeURIComponent(ws.id)}/c/${encodeURIComponent(r.lc.component.id)}`} onClick={e => e.stopPropagation()}>{r.lc.component.name}</a>
+      : <span className="sh-namecell" draggable onDragStart={e => setComponentDrag(e, r.lc.component.id)}><a className="sh-strong sh-rowlink" href={`#/w/${encodeURIComponent(ws.id)}/c/${encodeURIComponent(r.lc.component.id)}`} onClick={e => e.stopPropagation()}>{r.lc.component.name}</a>
         {filtering && r.lc.component.folder && <span className="ds-muted sh-small">{folderPath(ws.folders, r.lc.component.folder)}</span>}</span> },
     { key: 'type', header: t('c.type'), render: r => r.kind === 'comp' ? <span className="sh-dim">{typeName(r.lc.component.type.id)}</span> : null },
     { key: 'inputs', header: t('c.inputs'), render: r => r.kind === 'comp' ? <InputDots lc={r.lc} /> : null },
     { key: 'status', header: t('c.status'), render: r => r.kind === 'comp' ? <StatusPill locale={locale} freshness={snap.statuses[r.lc.component.id]?.freshness} /> : null },
     { key: 'mod', header: t('c.modified'), render: r => r.kind === 'comp' ? <span className="ds-num sh-dim">{fmtRelative(r.lc.component.lifecycle.modified.at, locale)}</span> : null },
-    { key: 'more', header: <span className="ds-sr">{t('c.more')}</span>, width: 48, render: r => r.kind === 'comp' ? <Menu size="sm" label={`${t('c.more')}: ${r.lc.component.name}`} items={verbs.items(r.lc)} />
+    { key: 'more', header: <span className="ds-sr">{t('c.more')}</span>, width: 48, render: r => r.kind === 'comp' ? <Menu size="sm" label={`${t('c.more')}: ${r.lc.component.name}`} items={[...verbs.items(r.lc), ...assignItems(r.lc.component.id)]} />
       : <Menu size="sm" label={`${t('c.more')}: ${r.folder.name}`} items={[{ id: 'del', label: t('wsp.deleteFolder'), icon: I.trash, danger: true, onSelect: () => {
         if (r.count > 0 || ws.folders.some(f => f.parent === r.folder.id)) { toast({ text: t('wsp.folderNotEmpty'), tone: 'danger' }); return; }
         runtime.updateWorkspace(ws.id, { folders: ws.folders.filter(f => f.id !== r.folder.id) });
@@ -137,6 +144,7 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
   }
   return (
     <div className="sh-page sh-page--wide">
+      <WorkflowView selected={taskSel} onSelect={sel => setF({ task: sel ? `${sel.flow}:${sel.task}` : undefined })} onOpenComponent={id => navigate(R.component(ws.id, id))} />
       {!isPhone && <FlowStrip selected={filters.flow} onSelect={id => setF({ flow: id })} />}
       {filters.flow && <p className="ds-hint sh-flowfilter">{t('wsp.flowFilter', { name: snap.current!.components[filters.flow]?.component.name ?? filters.flow })} <button type="button" className="sh-link" onClick={() => setF({ flow: undefined })}>{t('wsp.flowClear')}</button></p>}
       <div className="sh-filters">

@@ -41,7 +41,7 @@ export interface SheetColumn { header: string; type: 'string' | 'number'; digits
 export type SheetCell = string | number | null | undefined;
 
 /** One-sheet workbook. Number columns get a fixed-decimals format (style per digits 0…4). */
-export function xlsx(sheet: { name: string; columns: SheetColumn[]; rows: SheetCell[][]; totals?: SheetCell[] }): Uint8Array {
+export function xlsx(sheet: { name: string; columns: SheetColumn[]; rows: SheetCell[][]; totals?: SheetCell[]; bold?: boolean[] }): Uint8Array {
   const digitsStyle = (d: number | undefined) => 2 + Math.max(0, Math.min(4, d ?? 2));        // cellXfs index: 0 normal, 1 bold, 2..6 numbers 0..4 decimals, 7..11 bold numbers
   const cell = (ref: string, v: SheetCell, col: SheetColumn, bold: boolean) => {
     if (v === null || v === undefined || v === '') return '';
@@ -50,7 +50,7 @@ export function xlsx(sheet: { name: string; columns: SheetColumn[]; rows: SheetC
   };
   const rowsXml: string[] = [];
   rowsXml.push(`<row r="1">${sheet.columns.map((c, i) => `<c r="${colName(i)}1" t="inlineStr" s="1"><is><t xml:space="preserve">${xml(c.header)}</t></is></c>`).join('')}</row>`);
-  sheet.rows.forEach((r, k) => rowsXml.push(`<row r="${k + 2}">${sheet.columns.map((c, i) => cell(`${colName(i)}${k + 2}`, r[i], c, false)).join('')}</row>`));
+  sheet.rows.forEach((r, k) => rowsXml.push(`<row r="${k + 2}">${sheet.columns.map((c, i) => cell(`${colName(i)}${k + 2}`, r[i], c, !!sheet.bold?.[k])).join('')}</row>`));
   if (sheet.totals) { const n = sheet.rows.length + 2; rowsXml.push(`<row r="${n}">${sheet.columns.map((c, i) => cell(`${colName(i)}${n}`, sheet.totals![i], c, true)).join('')}</row>`); }
   const cols = `<cols>${sheet.columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? Math.max(10, Math.min(60, c.header.length + 4))}" customWidth="1"/>`).join('')}</cols>`;
   const ws = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rowsXml.join('')}</sheetData></worksheet>`;

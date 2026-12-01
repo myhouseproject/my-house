@@ -1,0 +1,185 @@
+// Kitchen – run layout along the wall surface, worktop generation, checks (ceiling, openings, run length,
+// clearance) and outputs: placements, front elevation (Drawing2D), quantities, service requests, scene.
+import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
+import { readPart } from '../../sdk';
+import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, onWall, polygonInside, r1, readRooms, roomById, wallOf } from './kit';
+import { type KitchenPart, PART, type Run, type Settings, UNIT_LABEL, UNIT_SERVICES, type Unit, isTall } from './model';
+
+export interface LUnit { run: Run; unit: Unit; row: 'base' | 'upper'; u0: number; u1: number; z0: number; z1: number; depth: number; footprint: Pt[] }
+export interface LRun { run: Run; room?: RoomGeo; wall?: WallGeo; units: LUnit[]; worktops: { u0: number; u1: number; footprint: Pt[] }[]; end: number; placed: boolean; zone?: Pt[] }
+export interface Finding { code: string; severity: 'error' | 'warning' | 'info'; item: string; value_mm?: number; message: { pl: string; en: string } }
+export const solid = (x: LUnit) => !(x.row === 'upper' && x.unit.type === 'filler');
+export interface Analysis { ctx: RoomContext; runs: LRun[]; findings: Finding[]; s: Settings }
+
+const fp = (w: WallGeo, u0: number, u1: number, d: number): Pt[] => [onWall(w, u0), onWall(w, u1), onWall(w, u1, d), onWall(w, u0, d)];
+
+export function layoutRun(run: Run, ctx: RoomContext, s: Settings): LRun {
+  const room = roomById(ctx, run.room), wall = wallOf(room, run.wall);
+  const units: LUnit[] = []; let u = run.start;
+  for (const unit of run.base) {
+    const tall = isTall(unit.type);
+    const h = unit.height ?? (tall ? s.tallHeight : s.body);
+    const d = unit.depth ?? (unit.type === 'filler' ? 20 : s.baseDepth);
+    units.push({ run, unit, row: 'base', u0: r1(u), u1: r1(u + unit.width), z0: s.plinth, z1: r1(s.plinth + h), depth: d, footprint: wall ? fp(wall, u, u + unit.width, d) : [] });
+    u += unit.width;
+  }
+  const end = u; u = run.start;
+  for (const unit of run.upper) {
+    const h = unit.height ?? (unit.type === 'hood' ? 500 : s.body);
+    const d = unit.depth ?? (unit.type === 'filler' ? 20 : s.upperDepth);
+    const z0 = unit.type === 'hood' ? s.upperBottom + 150 : s.upperBottom;
+    units.push({ run, unit, row: 'upper', u0: r1(u), u1: r1(u + unit.width), z0, z1: r1(z0 + h), depth: d, footprint: wall ? fp(wall, u, u + unit.width, d) : [] });
+    u += unit.width;
+  }
+  const worktops: LRun['worktops'] = [];
+  let cur: { u0: number; u1: number } | undefined;
+  for (const x of units.filter(x => x.row === 'base')) {
+    const onTop = !isTall(x.unit.type) && x.unit.type !== 'filler';
+    if (onTop) { if (cur && Math.abs(cur.u1 - x.u0) < 0.5) cur.u1 = x.u1; else { if (cur) worktops.push({ ...cur, footprint: [] }); cur = { u0: x.u0, u1: x.u1 }; } }
+    else if (cur) { worktops.push({ ...cur, footprint: [] }); cur = undefined; }
+  }
+  if (cur) worktops.push({ ...cur, footprint: [] });
+  const wd = s.baseDepth + s.frontGap + 19 + s.worktopOverhang;   // carcass + gap + 19 mm front + overhang
+  for (const w of worktops) w.footprint = wall ? fp(wall, w.u0, w.u1, wd) : [];
+  const zone = wall && run.base.length ? fp(wall, run.start, end, wd + s.clearanceFront).map((p, i) => (i < 2 ? onWall(wall, i === 0 ? run.start : end, wd) : p)) : undefined;
+  return { run, ...(room ? { room } : {}), ...(wall ? { wall } : {}), units, worktops, end: r1(end), placed: !!wall, ...(zone ? { zone } : {}) };
+}
+
+const nm = (x: LUnit, l: 'pl' | 'en') => `${x.unit.label ?? UNIT_LABEL[x.unit.type][l]} ${x.unit.id} (${Math.round(x.unit.width)})`;
+
+export function analyze(part: KitchenPart, inputs: ResolvedInputs | undefined): Analysis {
+  const ctx = readRooms(inputs); const s = part.settings;
+  const runs = part.runs.map(r => layoutRun(r, ctx, s));
+  const findings: Finding[] = [];
+  for (const lr of runs) {
+    if (!lr.placed) { findings.push({ code: 'unplaced', severity: 'info', item: lr.run.id, message: { pl: `Ciąg ${lr.run.id}: brak ściany ${lr.run.room}.${lr.run.wall} na wejściu`, en: `Run ${lr.run.id}: wall ${lr.run.room}.${lr.run.wall} not in the inputs` } }); continue; }
+    const room = lr.room!, wall = lr.wall!;
+    const upperEnd = Math.max(lr.run.start, ...lr.units.filter(x => x.row === 'upper').map(x => x.u1));
+    const runEnd = Math.max(lr.end, upperEnd);
+    if (runEnd > wall.length + 0.5) findings.push({ code: 'run-too-long', severity: 'error', item: lr.run.id, value_mm: r1(runEnd - wall.length), message: { pl: `Ciąg ${lr.run.id} dłuższy od ściany ${wall.id} o ${Math.round(runEnd - wall.length)} mm`, en: `Run ${lr.run.id} is ${Math.round(runEnd - wall.length)} mm longer than wall ${wall.id}` } });
+    for (const x of lr.units) {
+      if (x.z1 > room.clearHeight + 0.5) findings.push({ code: 'D-CEILING', severity: 'error', item: x.unit.id, value_mm: r1(x.z1 - room.clearHeight), message: {
+        pl: `[D-CEILING] ${nm(x, 'pl')}: góra ${Math.round(x.z1)} mm > sufit ${Math.round(room.clearHeight)} mm${room.clearHeightKnown ? '' : ' (przyjęty)'}`,
+        en: `[D-CEILING] ${nm(x, 'en')}: top ${Math.round(x.z1)} mm > ceiling ${Math.round(room.clearHeight)} mm${room.clearHeightKnown ? '' : ' (assumed)'}` } });
+      for (const o of room.openings.filter(o => o.wall === wall.id)) {
+        const du = Math.min(x.u1, o.u1) - Math.max(x.u0, o.u0), dz = Math.min(x.z1, o.head) - Math.max(x.z0, o.sill);
+        if (du > 0.5 && dz > 0.5 && x.unit.type !== 'filler') findings.push({ code: 'opening', severity: o.kind === 'window' ? 'warning' : 'error', item: x.unit.id, value_mm: r1(du), message: { pl: `${nm(x, 'pl')} zasłania ${o.kind === 'window' ? 'okno' : 'otwór'} ${o.label} (${Math.round(du)} mm)`, en: `${nm(x, 'en')} blocks ${o.kind} ${o.label} (${Math.round(du)} mm)` } });
+      }
+    }
+    if (lr.zone && !polygonInside(lr.zone, room.polygon, 2)) findings.push({ code: 'clearance', severity: 'warning', item: lr.run.id, value_mm: part.settings.clearanceFront, message: { pl: `Przed ciągiem ${lr.run.id} brak ${part.settings.clearanceFront} mm wolnej przestrzeni`, en: `Less than ${part.settings.clearanceFront} mm free in front of run ${lr.run.id}` } });
+  }
+  return { ctx, runs, findings, s };
+}
+
+const urnOf = (ctx: ComputeContext, id: string) => `${ctx.workspace}/${ctx.componentId}#${id}`;
+const part = (parts: Parts) => readPart<KitchenPart>(parts, PART);
+const DEPS = { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'levelDefs'] };
+
+/** Front elevation of every run, viewed from the room: x = along the wall from its start corner, y down from the
+ *  ceiling. Units over the clear height are drawn red. */
+export function elevation(a: Analysis) {
+  const d = new D2([{ id: 'wall', name: 'Ściana' }, { id: 'units', name: 'Szafki' }, { id: 'worktop', name: 'Blat' }, { id: 'dims', name: 'Wymiary' }, { id: 'labels', name: 'Opisy' }, { id: 'warn', name: 'Kolizje' }]);
+  let y = 0;
+  for (const lr of a.runs.filter(r => r.placed)) {
+    const w = lr.wall!, H = lr.room!.clearHeight, B = y + H;
+    const bad = new Set(a.findings.filter(f => f.severity === 'error').map(f => f.item));
+    d.add('wall', 'polygon', [[0, y], [w.length, y], [w.length, B], [0, B]], { style: { stroke: '#6B7280', width_mm: 0.35 } });
+    d.add('labels', 'text', [[0, y - 150]], { text: `${lr.run.id}: ${lr.room!.id}.${w.id}  ${w.corners[0]} → ${w.corners[1]}  (${Math.round(w.length)} mm, sufit ${Math.round(H)} mm)` });
+    for (const o of lr.room!.openings.filter(o => o.wall === w.id)) d.add('wall', 'polygon', [[o.u0, B - o.head], [o.u1, B - o.head], [o.u1, B - o.sill], [o.u0, B - o.sill]], { style: { stroke: '#9CA3AF', width_mm: 0.25, dash: [3, 2] } });
+    for (const x of lr.units.filter(solid)) {
+      const red = bad.has(x.unit.id);
+      d.add(red ? 'warn' : 'units', 'polygon', [[x.u0, B - x.z1], [x.u1, B - x.z1], [x.u1, B - x.z0], [x.u0, B - x.z0]], { style: { stroke: red ? '#9B1C1C' : '#111827', width_mm: red ? 0.7 : 0.35, ...(red ? { fill: '#FDEEEE' } : {}) } });
+      if (x.row === 'base') d.add('units', 'line', [[x.u0, B], [x.u1, B]], { style: { stroke: '#111827', width_mm: 0.18 } });
+      if (x.unit.type === 'sink' || x.unit.type === 'hob') d.add('units', 'line', [[x.u0 + 50, B - x.z1 - a.s.worktop / 2], [x.u1 - 50, B - x.z1 - a.s.worktop / 2]], { style: { stroke: '#6B7280', width_mm: 0.18, dash: [2, 1] } });
+      d.add('labels', 'text', [[(x.u0 + x.u1) / 2 - 60, B - (x.z0 + x.z1) / 2]], { text: `${x.unit.id} ${Math.round(x.unit.width)}` });
+    }
+    for (const wt of lr.worktops) { const top = a.s.plinth + a.s.body; d.add('worktop', 'polygon', [[wt.u0, B - top - a.s.worktop], [wt.u1, B - top - a.s.worktop], [wt.u1, B - top], [wt.u0, B - top]], { style: { stroke: '#92400E', width_mm: 0.5, fill: '#F5E6C8' } }); }
+    // dimension chains: base row widths, overall run, start offset, heights
+    const base = lr.units.filter(x => x.row === 'base');
+    if (lr.run.start > 0) d.add('dims', 'dimension', [[0, B + 250], [lr.run.start, B + 250]], { text: String(Math.round(lr.run.start)) });
+    for (const x of base) d.add('dims', 'dimension', [[x.u0, B + 250], [x.u1, B + 250]], { text: String(Math.round(x.unit.width)) });
+    if (base.length) d.add('dims', 'dimension', [[lr.run.start, B + 500], [lr.end, B + 500]], { text: String(Math.round(lr.end - lr.run.start)) });
+    for (const x of lr.units.filter(x => x.row === 'upper')) d.add('dims', 'dimension', [[x.u0, y - 60], [x.u1, y - 60]], { text: String(Math.round(x.unit.width)) });
+    const hx = w.length + 250, top = a.s.plinth + a.s.body + a.s.worktop;
+    if (base.length) d.add('dims', 'dimension', [[hx, B], [hx, B - top]], { text: String(Math.round(top)) });
+    if (lr.units.some(x => x.row === 'upper')) d.add('dims', 'dimension', [[hx + 250, B], [hx + 250, B - a.s.upperBottom]], { text: String(Math.round(a.s.upperBottom)) });
+    const tallTop = Math.max(0, ...lr.units.map(x => x.z1));
+    if (tallTop) d.add('dims', 'dimension', [[hx + 500, B], [hx + 500, B - tallTop]], { text: String(Math.round(tallTop)) });
+    d.add('dims', 'dimension', [[hx + 750, B], [hx + 750, y]], { text: String(Math.round(H)) });
+    y = B + 1400;
+  }
+  return d.payload('project');
+}
+
+export const outputs: Record<string, OutputDef> = {
+  placements: {
+    dependsOn: DEPS,
+    compute(ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs);
+      const placements = a.runs.filter(r => r.placed).flatMap(lr => [
+        ...lr.units.filter(solid).map(x => {
+          const c = onWall(lr.wall!, (x.u0 + x.u1) / 2, x.depth / 2);
+          return { urn: urnOf(ctx, x.unit.id), product: `kitchen:${x.unit.type}-${Math.round(x.unit.width)}`, room: lr.room!.urn, transform: { x_mm: c[0], y_mm: c[1], z_mm: x.z0, rotDeg: r1(((Math.atan2(lr.wall!.n[1], lr.wall!.n[0]) * 180) / Math.PI - 90 + 360) % 360) }, ...(x.row === 'base' ? { clearance_mm: a.s.clearanceFront } : {}), status: 'project' as const,
+            id: x.unit.id, label: x.unit.label ?? UNIT_LABEL[x.unit.type].pl, category: 'kitchen', mount: x.row === 'upper' ? 'wall' : 'floor', size_mm: { w: x.unit.width, d: x.depth, h: r1(x.z1 - x.z0) }, footprint: x.footprint, host: { surface: lr.wall!.surface, u_mm: r1((x.u0 + x.u1) / 2), from: 'start', gap_mm: 0 } };
+        }),
+        ...lr.worktops.map((wt, i) => { const c = onWall(lr.wall!, (wt.u0 + wt.u1) / 2, 300); return { urn: urnOf(ctx, `${lr.run.id}.worktop${i + 1}`), product: 'kitchen:worktop', room: lr.room!.urn, transform: { x_mm: c[0], y_mm: c[1], z_mm: a.s.plinth + a.s.body, rotDeg: 0 }, status: 'project' as const, id: `${lr.run.id}.worktop${i + 1}`, label: 'Blat', category: 'kitchen', mount: 'floor', size_mm: { w: r1(wt.u1 - wt.u0), d: 600, h: a.s.worktop }, footprint: wt.footprint }; }),
+      ]);
+      return { placements, status: 'project' };
+    },
+  },
+  elevation: { dependsOn: DEPS, compute: (_ctx, parts, inputs) => elevation(analyze(part(parts), inputs)) },
+  quantities: {
+    dependsOn: DEPS,
+    compute(ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs); const by = new Map<string, LUnit[]>();
+      for (const x of a.runs.flatMap(r => r.units.filter(solid))) { const k = `${x.unit.type}-${Math.round(x.unit.width)}`; by.set(k, [...(by.get(k) ?? []), x]); }
+      const lines = [...by.entries()].sort((p, q) => p[0].localeCompare(q[0])).map(([k, xs]) => ({ id: `kit.${k}`, item: `${UNIT_LABEL[xs[0].unit.type].pl} ${Math.round(xs[0].unit.width)}`, unit: 'pcs' as 'pcs' | 'm', qty: xs.length, scope: xs.map(x => urnOf(ctx, x.unit.id)), status: 'project' as const, derivation: `${xs.length} szt.` }));
+      const wt = a.runs.flatMap(r => r.worktops.map(w => w.u1 - w.u0)); const plinth = a.runs.flatMap(r => r.units.filter(x => x.row === 'base')).reduce((s, x) => s + x.unit.width, 0);
+      if (wt.length) lines.push({ id: 'kit.worktop', item: `Blat ${a.s.worktop} mm`, unit: 'm' as const, qty: r1(wt.reduce((s, v) => s + v, 0) / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: wt.map(v => `${Math.round(v)} mm`).join(' + ') });
+      if (plinth) lines.push({ id: 'kit.plinth', item: `Cokół ${a.s.plinth} mm`, unit: 'm' as const, qty: r1(plinth / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: `suma szerokości szafek dolnych ${Math.round(plinth)} mm` });
+      return { lines, status: 'project' };
+    },
+  },
+  requests: {
+    dependsOn: DEPS,
+    compute(ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs); const points: Record<string, unknown>[] = [];
+      for (const lr of a.runs.filter(r => r.placed)) for (const x of lr.units) for (const [i, s] of (UNIT_SERVICES[x.unit.type] ?? []).entries()) {
+        const u = r1((x.u0 + x.u1) / 2 + s.dx);
+        points.push({ urn: urnOf(ctx, `${x.unit.id}.req.${s.kind}${i}`), kind: s.kind, room: lr.room!.urn, surface: lr.wall!.surface, position: onWall(lr.wall!, u), height_mm: s.h, status: 'to_verify', request: true, for: urnOf(ctx, x.unit.id), label: s.label, u_mm: u, corner: lr.wall!.corners[0] });
+      }
+      return { points, status: points.length ? 'to_verify' : 'project' };
+    },
+  },
+  checks: {
+    dependsOn: DEPS,
+    compute(_ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs);
+      return {
+        title: { pl: 'Kontrole kuchni', en: 'Kitchen checks' },
+        columns: [{ id: 'code', label: { pl: 'Kod', en: 'Code' }, type: 'string' }, { id: 'severity', label: { pl: 'Waga', en: 'Severity' }, type: 'string' }, { id: 'item', label: { pl: 'Element', en: 'Item' }, type: 'string' }, { id: 'value_mm', label: { pl: 'Wartość', en: 'Value' }, type: 'number', unit: 'mm', digits: 0 }, { id: 'message_pl', label: { pl: 'Opis', en: 'Description (PL)' }, type: 'string' }, { id: 'message_en', label: { pl: 'Opis (EN)', en: 'Description' }, type: 'string' }],
+        rows: a.findings.map((f, i) => ({ id: `${f.code}:${f.item}:${i}`, cells: { code: f.code, severity: f.severity, item: f.item, value_mm: f.value_mm ?? null, message_pl: f.message.pl, message_en: f.message.en } })),
+        status: 'derived',
+      };
+    },
+  },
+  scene: {
+    dependsOn: DEPS,
+    compute(ctx, parts, inputs) {
+      const a = analyze(part(parts), inputs); const m = (v: number) => Math.round(v) / 1000;
+      const nodes = a.runs.filter(r => r.placed).flatMap(lr => [
+        ...lr.units.filter(solid).map(x => ({ id: `kit-${x.unit.id}`, name: `${x.unit.id} ${UNIT_LABEL[x.unit.type].pl}`, layer: 'furniture', geometry: { kind: 'extrusion' as const, outline: x.footprint.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(lr.room!.elevation + x.z0), z1: m(lr.room!.elevation + x.z1) }, material: x.row === 'upper' ? 'kit-upper' : 'kit-base', pick: urnOf(ctx, x.unit.id), element: urnOf(ctx, x.unit.id), owner: ctx.componentId, level: lr.room!.level, kind: 'other' as const, status: 'project' as const })),
+        ...lr.worktops.map((wt, i) => ({ id: `kit-${lr.run.id}-wt${i + 1}`, name: 'Blat', layer: 'furniture', geometry: { kind: 'extrusion' as const, outline: wt.footprint.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(lr.room!.elevation + a.s.plinth + a.s.body), z1: m(lr.room!.elevation + a.s.plinth + a.s.body + a.s.worktop) }, material: 'kit-worktop', pick: urnOf(ctx, lr.run.id), owner: ctx.componentId, level: lr.room!.level, kind: 'other' as const })),
+      ]);
+      return { units: 'm', nodes, materials: [{ id: 'kit-base', color: '#E7E5E4' }, { id: 'kit-upper', color: '#F5F5F4' }, { id: 'kit-worktop', color: '#A8A29E' }], status: 'project' };
+    },
+  },
+};
+
+export const checks: CheckDef[] = [{
+  id: 'kitchen.findings',
+  run(ctx, _parts, outs): Problem[] {
+    const t = outs.checks as { rows?: { cells: Record<string, string> }[] } | undefined;
+    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => ({ id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`, message: r.cells.message_pl }));
+  },
+}];

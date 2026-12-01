@@ -126,3 +126,20 @@
 .mh-editor .me-picker select{height:30px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);font:inherit;font-size:13px;padding:0 6px}
 .mh-editor .me-plan__room.is-hl{fill:#fde7c4}
 .mh-editor .me-plan__wall.is-hl,.mh-editor .me-plan__opening.is-hl{fill:#d9822b}
+
+/* R2: finish options A/B/C – one tap, bottom of the 3D view (phone first) */
+.mh-editor .me-options{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 24px)}
+.mh-editor .me-options__group{display:flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 12px;box-shadow:0 4px 14px rgba(17,24,39,.12)}
+.mh-editor .me-options__label{font-size:12px;color:var(--ink2);margin-right:4px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mh-editor .me-options__btn{min-width:44px;min-height:44px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}
+.mh-editor .me-options__btn.on{background:var(--accent, #1e4e8c);border-color:var(--accent, #1e4e8c);color:#fff}
+.mh-editor .me-options__btn:focus-visible{outline:2px solid var(--focus, #1e4e8c);outline-offset:2px}
+.mh-editor .me-options__star{font-size:10px;margin-left:2px;vertical-align:super}
+@media (max-width:767px){.mh-editor .me-options{bottom:64px}}
+.mh-editor .me-dim{position:absolute;z-index:3;transform:translate(6px,-50%);background:var(--surface);color:#1e4e8c;border:1px solid #1e4e8c;border-radius:4px;padding:0 5px;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+.mh-editor .me-dim--override{background:#1e4e8c;color:#fff}
+.mh-editor .me-heights{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;font-size:13px;margin:6px 0}
+.mh-editor .me-heights .num{text-align:right;font-variant-numeric:tabular-nums}
+.mh-editor .me-heights .on{font-weight:600}
+.mh-editor .me-attribution{position:absolute;right:8px;bottom:6px;z-index:3;background:rgba(255,255,255,.85);color:#333;font-size:11px;padding:1px 6px;border-radius:3px;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh-editor .me-field input[type=number]{width:7em;padding:2px 6px;border:1px solid var(--line, #c3c9cf);border-radius:4px;font:inherit}

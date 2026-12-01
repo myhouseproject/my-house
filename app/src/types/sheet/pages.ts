@@ -1,0 +1,407 @@
+// Sheet planning and page rendering (pure): the planned list (ids, titles, sizes) is cheap and used by compute; the
+// rendered Pages (paper mm) feed the on-screen preview (SVG) and the vector PDF – the same primitives.
+import type { ResolvedInputs } from '../../sdk';
+import type { SurfaceFinish } from '../../contracts/r2';
+import { productsOf } from '../../contracts/r2b';
+import {
+  P_, TITLE_H, TITLE_W, bbox, finishKind, finishLegend, finishSchedule, composeView, fitScale, fmtArea, fmtLen, framePrims, frameOf, legendPrims, numberCuts, paginateRows, paperSize,
+  placeItems, scaleBarPrims, startPiece, surfaceDrawing, tablePrims, templateOf, titleBlockPrims, wrapText,
+  type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow,
+} from '../../sdk/drawing';
+import type { FinishLayoutIn, ProductIn, SheetPart, SheetSetPart, SurfaceSetIn, TableIn } from './model';
+
+export type Locale = 'pl' | 'en';
+const T = (l: Locale, pl: string, en: string) => (l === 'en' ? en : pl);
+
+// ---------- sources ----------
+export interface Sources {
+  views: Map<string, Drawing>;
+  tables: Map<string, TableIn>;
+  finishes: { connector: string; f: SurfaceFinish }[];
+  options: { id: string; name: string; active: boolean }[];
+  products: Map<string, ProductIn['product']>;
+  surfaces: Map<string, SurfaceSetIn['surfaces'][number]>;
+  /** cladding Quantities lines (order quantities per option/product: '<opt>:<product>:pcs|pack|adhesive|grout'). */
+  qty: Map<string, number>;
+}
+const frag = (urn: string) => urn.split('#').pop() ?? urn;
+export const surfaceLabel = (urn: string) => { const f = frag(urn); const i = f.indexOf('.'); return i < 0 ? f : f.slice(i + 1); };
+export const roomLabel = (urn: string) => frag(urn).split('.')[0];
+
+export function sourcesOf(inputs: ResolvedInputs): Sources {
+  const s: Sources = { views: new Map(), tables: new Map(), finishes: [], options: [], products: new Map(), surfaces: new Map(), qty: new Map() };
+  for (const x of inputs.view ?? []) if (x.payload) s.views.set(x.connectorId, x.payload as Drawing);
+  for (const x of inputs.table ?? []) if (x.payload) s.tables.set(x.connectorId, x.payload as TableIn);
+  for (const x of inputs.finishes ?? []) {
+    const fl = x.payload as FinishLayoutIn | undefined;
+    if (!fl) continue;
+    for (const o of fl.options ?? []) if (!s.options.some(q => q.id === o.id)) s.options.push(o);
+    for (const f of fl.finishes ?? []) s.finishes.push({ connector: x.connectorId, f });
+  }
+  for (const x of inputs.products ?? []) for (const p of productsOf(x.payload as ProductIn | undefined) as ProductIn['product'][]) {
+    s.products.set(p.urn, p); s.products.set(frag(p.urn), p); if (p.id) s.products.set(p.id, p);
+  }
+  for (const x of inputs.quantities ?? []) for (const ln of (x.payload as { lines?: { id: string; item: string; product?: string; qty: number }[] } | undefined)?.lines ?? []) {
+    s.qty.set(ln.id, ln.qty);
+    // local cladding products have no ProductRef: take the name from the quantity line ('Płytka 30×60 – sztuki')
+    if (ln.product && !s.products.has(ln.product) && !/^(Klej|Fuga|Adhesive|Grout)/.test(ln.item)) s.products.set(ln.product, { urn: ln.product, name: ln.item.split(' – ')[0] });
+  }
+  for (const x of inputs.surfaces ?? []) for (const f of (x.payload as SurfaceSetIn | undefined)?.surfaces ?? []) { s.surfaces.set(f.urn, f); s.surfaces.set(frag(f.urn), f); }
+  return s;
+}
+
+/** Option shown on tiler sheets: the part's choice, else the active option, else the first. */
+export function tilerOption(part: SheetSetPart, s: Sources): string {
+  return part.tiler.option ?? s.options.find(o => o.active)?.id ?? s.options[0]?.id ?? 'A';
+}
+
+// ---------- planning ----------
+export type PlannedKind = 'views' | 'tiler-overview' | 'tiler-surface' | 'tiler-quantities' | 'finishes';
+export interface PlannedSheet { rows?: [number, number]; tableCont?: { table: string; from: number; to: number }; id: string; title: string; kind: PlannedKind; size: 'A4' | 'A3' | 'A2'; orientation: 'landscape' | 'portrait'; room?: string; surface?: string; cutPage?: number; cutPages?: number; sheet?: SheetPart }
+
+const SURF_ORDER = (label: string) => { const m = label.match(/^S(\d+)/); if (m) return Number(m[1]); if (label === 'F') return 1000; if (label === 'C') return 1001; return 2000; };
+const roomFinishes = (s: Sources, option: string) => {
+  const byRoom = new Map<string, SurfaceFinish[]>();
+  for (const { f } of s.finishes) {
+    if ((f.option ?? 'A') !== option) continue;
+    if (!byRoom.has(f.room)) byRoom.set(f.room, []);
+    byRoom.get(f.room)!.push(f);
+  }
+  for (const list of byRoom.values()) list.sort((a, b) => SURF_ORDER(surfaceLabel(a.surface)) - SURF_ORDER(surfaceLabel(b.surface)) || a.surface.localeCompare(b.surface));
+  return [...byRoom.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+};
+
+const tableCapacity = (h: number) => Math.max(1, Math.floor((h - 7 - 6 - 4) / 5));
+const surfaceNoun = (label: string, l: Locale) => (/^S\d/.test(label) ? T(l, 'ściana', 'wall') : label === 'F' ? T(l, 'podłoga', 'floor') : label === 'C' ? T(l, 'sufit', 'ceiling') : T(l, 'powierzchnia', 'surface'));
+// surface page layout constants (A3 landscape)
+const PANEL_W = TITLE_W, CUT_ROW = 4.2;
+function cutCapacity(h: number, first: boolean): number { return Math.max(4, Math.floor((h - 10 - TITLE_H - (first ? 70 : 20) - 13) / CUT_ROW)); }
+
+export function planSheets(part: SheetSetPart, s: Sources, l: Locale = 'pl'): PlannedSheet[] {
+  const out: PlannedSheet[] = [];
+  for (const sh of part.sheets) {
+    const size = sh.size ?? part.size, orientation = sh.orientation ?? part.orientation;
+    out.push({ id: sh.id, title: sh.title, kind: 'views', size, orientation, sheet: sh });
+    // tables longer than the space below their placement continue on extra sheets (E28-F01-S02)
+    const fr = frameOf(...paperSize(size, orientation));
+    for (const tp of sh.tables) {
+      const t = s.tables.get(tp.connector);
+      if (!t) continue;
+      const rows = t.rows.length + (t.totals ? 1 : 0);
+      const first = tableCapacity(fr.titleTop - tp.y), next = tableCapacity(fr.titleTop - fr.inner[1] - 8);
+      let from = first, k = 2;
+      while (from < rows) {
+        out.push({ id: `${sh.id}-${tp.id}-${k}`, title: `${sh.title} – ${T(l, 'tabela (cd.)', 'table (cont.)')}`, kind: 'views', size, orientation, sheet: sh, tableCont: { table: tp.id, from, to: Math.min(rows, from + next) } });
+        from += next; k++;
+      }
+    }
+  }
+  if (!part.tiler.enabled) return out;
+  const option = tilerOption(part, s);
+  // finishes schedule (all rooms, all finish kinds) – paginated
+  if (part.tiler.finishes) {
+    const n = finishRows(s, option).length;
+    if (n) {
+      const [, H] = paperSize(part.size, 'landscape');
+      const per = Math.max(5, Math.floor((H - 10 - TITLE_H - 30) / 5));
+      for (let i = 0, k = 1; i < n; i += per, k++) out.push({ id: `W-finishes${k > 1 ? `-${k}` : ''}`, title: `${T(l, 'Zestawienie wykończeń', 'Finishes schedule')}${k > 1 ? ` (${T(l, 'cd.', 'cont.')})` : ''} (${T(l, 'opcja', 'option')} ${option})`, kind: 'finishes', size: part.size, orientation: 'landscape', rows: [i, Math.min(n, i + per)] });
+    }
+  }
+  for (const [room, list] of roomFinishes(s, option)) {
+    const R = roomLabel(room);
+    const tiled = list.filter(f => f.pieces.length || f.bands.some(b => b.kind === 'tiles'));
+    if (!tiled.length) continue;
+    if (part.tiler.overview) out.push({ id: `T-${R}-overview`, title: `${R} – ${T(l, 'rozwinięcie okładzin', 'finish unfolding')} (${T(l, 'opcja', 'option')} ${option})`, kind: 'tiler-overview', size: part.size, orientation: 'landscape', room });
+    for (const f of tiled) {
+      const [, H] = paperSize(part.size, 'landscape');
+      const n = numberCuts(f).length;
+      const first = cutCapacity(H, true), next = cutCapacity(H, false);
+      const pages = n <= first ? 1 : 1 + Math.ceil((n - first) / next);
+      for (let i = 0; i < pages; i++) {
+        out.push({ id: `T-${R}-${surfaceLabel(f.surface)}${i ? `-${i + 1}` : ''}`, title: `${R} – ${surfaceNoun(surfaceLabel(f.surface), l)} ${surfaceLabel(f.surface)}${i ? ` – ${T(l, 'docinki (cd.)', 'cuts (cont.)')}` : ''}`, kind: 'tiler-surface', size: part.size, orientation: 'landscape', room, surface: f.surface, cutPage: i, cutPages: pages });
+      }
+    }
+    if (part.tiler.quantities) out.push({ id: `T-${R}-quantities`, title: `${R} – ${T(l, 'zestawienie materiałów', 'material quantities')}`, kind: 'tiler-quantities', size: part.size, orientation: 'landscape', room });
+  }
+  return out;
+}
+
+// ---------- rendering ----------
+export interface RenderCtx {
+  locale: Locale;
+  project: string;
+  revision: string;
+  date: string;
+  provisional: boolean;
+  stamp?: string;
+}
+
+function furniture(p: PlannedSheet, part: SheetSetPart, ctx: RenderCtx, index: number, total: number, scale: string): { prims: Prim[]; f: ReturnType<typeof frameOf>; w: number; h: number } {
+  const [w, h] = paperSize(p.size, p.orientation);
+  const f = frameOf(w, h);
+  const room = p.room ? roomLabel(p.room) : part.room;
+  const prims = [...framePrims(f), ...titleBlockPrims(f, {
+    project: ctx.project, title: p.title, room: room || '—', scale, revision: ctx.revision, date: ctx.date,
+    status: ctx.provisional ? T(ctx.locale, 'WSTĘPNY', 'PROVISIONAL') : ctx.revision === T(ctx.locale, 'robocza', 'draft') ? T(ctx.locale, 'ROBOCZY', 'DRAFT') : T(ctx.locale, 'DO WYKONANIA', 'FOR CONSTRUCTION'),
+    author: part.author || '—', sheet: `${index + 1} / ${total}`, units: part.units === 'mm' ? T(ctx.locale, 'Wymiary w mm', 'Dimensions in mm') : T(ctx.locale, 'Wymiary w cm', 'Dimensions in cm'),
+    stamp: ctx.stamp, provisional: ctx.provisional,
+  }, ctx.locale)];
+  return { prims, f, w, h };
+}
+
+const productName = (s: Sources) => (id: string) => { const p = s.products.get(id); return p ? `${p.name}${p.nominal ? ` ${p.nominal}` : ''}` : id; };
+
+/** SurfaceInput for a finish record (+ SurfaceSet labels for the holes when connected). */
+export function surfaceInputOf(f: SurfaceFinish, s: Sources): SurfaceInput {
+  const ss = s.surfaces.get(f.surface) ?? s.surfaces.get(frag(f.surface));
+  const label = surfaceLabel(f.surface);
+  const holes = (f.holes ?? []).map((h, i) => {
+    const op = ss?.openings?.[i];
+    return { outline: h as P[], ...(op ? { urn: op.urn, label: frag(op.urn) } : {}) };
+  });
+  let corners: [string, string] | undefined;
+  const m = label.match(/^S(\d+)$/);
+  if (m) {
+    const walls = [...s.surfaces.values()].filter(x => x.room === ss?.room && x.kind === 'wall' && /^S\d+$/.test(surfaceLabel(x.urn)));
+    const n = new Set(walls.map(x => x.urn)).size;
+    const k = Number(m[1]);
+    // kernel convention: Sk runs from Nk to Nk+1 (the producer's startCorner is used only when it names a different datum)
+    const start = f.startCorner && f.startCorner !== 'N1' ? f.startCorner : `N${k}`;
+    corners = [start, n ? `N${(k % n) + 1}` : '…'];
+  }
+  return { urn: f.surface, label, kind: m ? 'wall' : label === 'F' ? 'floor' : label === 'C' ? 'ceiling' : 'wall', outline: f.outline as P[], holes, ...(corners ? { corners } : {}), status: f.status, datum: 'finished' };
+}
+
+export function renderSheet(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
+  switch (p.kind) {
+    case 'tiler-surface': return tilerSurfacePage(p, index, total, part, s, ctx);
+    case 'tiler-overview': return tilerOverviewPage(p, index, total, part, s, ctx);
+    case 'tiler-quantities': return quantitiesPage(p, index, total, part, s, ctx);
+    case 'finishes': return finishesPage(p, index, total, part, s, ctx);
+    default: return viewsPage(p, index, total, part, s, ctx);
+  }
+}
+
+export function renderAll(part: SheetSetPart, s: Sources, ctx: RenderCtx): Page[] {
+  const planned = planSheets(part, s, ctx.locale);
+  return planned.map((p, i) => renderSheet(p, i, planned.length, part, s, ctx));
+}
+
+// ----- manual view sheets -----
+function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
+  const sh = p.sheet!;
+  if (p.tableCont) {
+    const F = furniture(p, part, ctx, index, total, '—');
+    const tp = sh.tables.find(x => x.id === p.tableCont!.table)!, t = s.tables.get(tp.connector)!;
+    const { cols, rows, title } = tableFromContract(t, tp.w, ctx.locale);
+    return { id: p.id, w: F.w, h: F.h, title: p.title, prims: [...F.prims, ...tablePrims(F.f.inner[0] + 5, F.f.inner[1] + 6, cols, rows.slice(p.tableCont.from, p.tableCont.to), `${title ?? ''} (${T(ctx.locale, 'cd.', 'cont.')})`).prims] };
+  }
+  const tpl = templateOf(part.template);
+  const scales = [...new Set(sh.viewports.map(v => v.scale))];
+  const F = furniture(p, part, ctx, index, total, scales.length === 1 ? `1:${scales[0]}` : scales.length ? T(ctx.locale, 'jak pokazano', 'as shown') : '—');
+  const prims: Prim[] = [...F.prims];
+  for (const v of sh.viewports) {
+    const d = s.views.get(v.connector);
+    const x = v.x - v.w / 2, y = v.y - v.h / 2;
+    if (!d) {
+      prims.push(P_.rect(x, y, v.w, v.h, { width: 0.18, color: '#999', dash: [2, 1] }), P_.text(v.x, v.y, T(ctx.locale, 'Brak widoku (rozłączony)', 'View missing (disconnected)'), { anchor: 'middle', baseline: 'middle', color: '#999' }));
+      continue;
+    }
+    prims.push(...composeView(d, { x, y, w: v.w, h: v.h, scale: v.scale, ...(v.center ? { center: v.center } : {}), ...(v.crop ? { crop: v.crop } : {}), hidden: v.hidden, weight: tpl.weight }, { hiddenCats: tpl.hidden, hatches: tpl.hatches }));
+    const title = v.title ?? d.title ?? '';
+    prims.push(P_.text(x, y + v.h + 5, `${title}${title ? '  ' : ''}1:${v.scale}`, { size: 3, bold: true }), P_.line(x, y + v.h + 6, x + Math.min(v.w, 60), y + v.h + 6, { width: 0.35, color: '#000' }));
+  }
+  for (const tp of sh.tables) {
+    const t = s.tables.get(tp.connector);
+    if (!t) continue;
+    const { cols, rows, title } = tableFromContract(t, tp.w, ctx.locale);
+    prims.push(...tablePrims(tp.x, tp.y, cols, rows.slice(0, tableCapacity(F.f.titleTop - tp.y)), title).prims);
+  }
+  return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
+}
+
+export function tableFromContract(t: TableIn, width: number, l: Locale): { cols: TableCol[]; rows: TableRow[]; title?: string } {
+  const lab = (x: string | { pl: string; en: string } | undefined) => (x === undefined ? '' : typeof x === 'string' ? x : x[l]);
+  const cw = width / Math.max(1, t.columns.length);
+  const cols: TableCol[] = t.columns.map(c => ({ id: c.id, label: `${lab(c.label)}${c.unit ? ` [${c.unit}]` : ''}`, w: cw, align: c.type === 'number' ? 'right' : 'left' }));
+  const fmt = (v: unknown, digits?: number) => (typeof v === 'number' ? (digits !== undefined ? v.toFixed(digits) : String(Math.round(v * 1000) / 1000)).replace('.', ',') : v === null || v === undefined ? '' : String(v));
+  const rows: TableRow[] = t.rows.map(r => ({ cells: Object.fromEntries(t.columns.map(c => [c.id, fmt(r.cells[c.id], c.digits)])), ...(r.status === 'assumed' || r.status === 'to_verify' ? { tone: 'warn' as const } : {}) }));
+  if (t.totals) rows.push({ cells: Object.fromEntries(t.columns.map(c => [c.id, fmt(t.totals![c.id], c.digits)])), tone: 'total' });
+  return { cols, rows, ...(t.title ? { title: lab(t.title) } : {}) };
+}
+
+// ----- tiler: one surface -----
+function tilerSurfacePage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
+  const l = ctx.locale, unit = part.units;
+  const f = s.finishes.find(x => x.f.surface === p.surface && (x.f.option ?? 'A') === tilerOption(part, s))!.f;
+  const si = surfaceInputOf(f, s);
+  const d = surfaceDrawing(si, { unit, detail: 'tiler', finish: f, locale: l, productName: productName(s) });
+  const [w, h] = paperSize(p.size, p.orientation);
+  const fr = frameOf(w, h);
+  const vx0 = fr.inner[0] + 2, vx1 = fr.inner[2] - PANEL_W - 4, vy0 = fr.inner[1] + 2, vy1 = fr.inner[3] - 2;
+  const scale = p.cutPage ? 0 : fitScale(d, vx1 - vx0, vy1 - vy0, 18, [5, 10, 20, 25, 50, 100]);
+  const F = furniture(p, part, ctx, index, total, scale ? `1:${scale}` : '—');
+  const prims: Prim[] = [...F.prims];
+  const px = fr.inner[2] - PANEL_W, cuts = numberCuts(f);
+  prims.push(P_.line(px - 2, fr.inner[1], px - 2, fr.titleTop, { width: 0.35, color: '#000' }));
+  let y = fr.inner[1] + 7;
+  const line = (str: string, size = 2.6, bold = false, color = '#000') => {
+    for (const ln of wrapText(str, size, PANEL_W - 4, bold)) { prims.push(P_.text(px + 1, y, ln, { size, bold, color })); y += size * 1.45; }
+  };
+  const band = f.bands.find(b => b.kind === 'tiles' || b.kind === 'boards' || b.kind === 'panel');
+  const prod = band?.product ? s.products.get(band.product) : undefined;
+  if (!p.cutPage) {
+    prims.push(...composeView(d, { x: vx0, y: vy0, w: vx1 - vx0, h: vy1 - vy0, scale }));
+    prims.push(...scaleBarPrims(vx0 + 4, vy1 - 6, scale, l));
+    line(`${roomLabel(f.room)} · ${T(l, 'powierzchnia', 'surface')} ${si.label}${si.corners ? ` (${si.corners[0]}–${si.corners[1]})` : ''}`, 4, true);
+    y += 1;
+    line(T(l, `Wymiary w ${unit} od lica wykończenia. Punkt odniesienia: narożnik ${si.corners?.[0] ?? f.startCorner ?? 'N1'} (lewy dolny róg widoku), poziom posadzki wykończonej.`, `Dimensions in ${unit} from the finished faces. Datum: corner ${si.corners?.[0] ?? f.startCorner ?? 'N1'} (bottom-left of the view), finished floor level.`), 2.4);
+    y += 1.5;
+    if (band) {
+      line(`${T(l, 'Produkt', 'Product')}: ${prod?.name ?? band.product ?? '—'}${prod?.sku ? `  (SKU ${prod.sku})` : ''}`, 2.6, true);
+      const fmtTxt = prod?.actual_mm ? `${fmtLen(prod.actual_mm.w, unit)}×${fmtLen(prod.actual_mm.h, unit)} ${unit}` : prod?.nominal ?? '';
+      line(`${T(l, 'Format', 'Format')}: ${fmtTxt || '—'}   ${T(l, 'Fuga', 'Joint')}: ${band.joint ? `${band.joint.width_mm} mm` : '—'}   ${T(l, 'Układ', 'Pattern')}: ${band.pattern ?? 'grid'}${band.rotationDeg ? ` ${band.rotationDeg}°` : ''}`, 2.4);
+      const st = startPiece(f);
+      if (st) line(`${T(l, 'Płytka startowa (zielona)', 'Start tile (green)')}: ${T(l, 'od narożnika', 'from corner')} ${si.corners?.[0] ?? f.startCorner ?? 'N1'} ${fmtLen(st.origin[0] - bbox(si.outline)[0], unit)} ${unit}, ${T(l, 'od dołu', 'from bottom')} ${fmtLen(st.origin[1] - bbox(si.outline)[1], unit)} ${unit}`, 2.4, false, '#0B7A3E');
+      for (const b of f.bands) if (b !== band && b.kind !== 'none') line(`${b.id}: ${b.kind}${b.product ? ` ${productName(s)(b.product)}` : ''} ${fmtLen(Math.max(b.from_mm, bbox(si.outline)[1]), unit)}–${fmtLen(Math.min(b.to_mm, bbox(si.outline)[3]), unit)} ${unit}`, 2.3);
+    }
+    const q = f.quantities[0];
+    if (q) line(`${T(l, 'Ilość', 'Quantity')}: ${fmtArea(q.area_m2)} m² · ${q.pieces} ${T(l, 'szt.', 'pcs')} (${q.fullPieces} ${T(l, 'całych', 'full')}, ${q.cutPieces} ${T(l, 'docinanych', 'cut')}${q.smallCuts ? `, ${q.smallCuts} ${T(l, 'poniżej min.', 'below min.')}` : ''})${q.boxes !== undefined ? ` · ${q.boxes} ${T(l, 'op.', 'boxes')}` : ''}`, 2.4, true);
+    if (f.status === 'assumed' || f.status === 'to_verify') line(T(l, '⚠ Zawiera wartości założone / do weryfikacji – sprawdzić przed cięciem.', '⚠ Contains assumed / unverified values – check before cutting.'), 2.4, true, '#B03A2E');
+    y += 1;
+    const lg = legendPrims(px + 1, y, [
+      { fill: '#CDEBD8', stroke: '#0B7A3E', label: T(l, 'płytka startowa', 'start tile') },
+      { hatch: 'cutpiece', label: T(l, 'docinka (numer = lista obok)', 'cut piece (number = list)') },
+      { hatch: 'small', label: T(l, 'docinka poniżej minimum', 'cut below minimum') },
+      { fill: '#fff', label: T(l, 'otwór – bez okładziny', 'opening – no finish') },
+    ]);
+    prims.push(...lg.prims); y += lg.h + 2;
+  } else {
+    line(`${roomLabel(f.room)} · ${si.label} – ${T(l, 'lista docinek (cd.)', 'cut list (cont.)')}`, 4, true);
+    y += 2;
+  }
+  // cut list (paginated)
+  const [, H] = paperSize(p.size, p.orientation);
+  const first = cutCapacity(H, true), next = cutCapacity(H, false);
+  const from = p.cutPage ? first + (p.cutPage - 1) * next : 0, to = p.cutPage ? from + next : first;
+  const cols: TableCol[] = [
+    { id: 'no', label: T(l, 'Nr', 'No'), w: 12, align: 'right' }, { id: 'dim', label: T(l, `Wymiar [${unit}]`, `Size [${unit}]`), w: 40, align: 'center' },
+    { id: 'kind', label: T(l, 'Cięcie', 'Cut'), w: 30 }, { id: 'note', label: T(l, 'Uwagi', 'Notes'), w: PANEL_W - 82 - 2 },
+  ];
+  const KIND: Record<string, [string, string]> = { straight: ['proste', 'straight'], L: ['L', 'L'], notch: ['wycięcie', 'notch'], diagonal: ['skos', 'diagonal'], complex: ['złożone', 'complex'] };
+  const rows: TableRow[] = cuts.slice(from, to).map(c => ({
+    cells: { no: String(c.no), dim: `${fmtLen(c.w, unit)} × ${fmtLen(c.h, unit)}`, kind: KIND[c.kind]?.[l === 'en' ? 1 : 0] ?? c.kind, note: [c.small ? T(l, `min. ${fmtLen(c.minDim, unit)} – poniżej minimum`, `min. ${fmtLen(c.minDim, unit)} – below minimum`) : '', c.reuseOf ? (c.part ? T(l, `część ${c.part} płytki ${c.reuseOf}`, `part ${c.part} of tile ${c.reuseOf}`) : T(l, `z odpadu ${c.reuseOf}`, `offcut of ${c.reuseOf}`)) : ''].filter(Boolean).join('; ') },
+    ...(c.small ? { tone: 'warn' as const } : {}),
+  }));
+  if (cuts.length) prims.push(...tablePrims(px + 1, y, cols, rows, `${T(l, 'Docinki', 'Cut pieces')} ${from + 1}–${Math.min(to, cuts.length)} / ${cuts.length}`, CUT_ROW, 2.3).prims);
+  else line(T(l, 'Brak docinek.', 'No cut pieces.'), 2.6);
+  return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
+}
+
+// ----- tiler: overview (strip of walls + floor) -----
+function tilerOverviewPage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
+  const l = ctx.locale, option = tilerOption(part, s);
+  const list = roomFinishes(s, option).find(([r]) => r === p.room)?.[1] ?? [];
+  const items: DItem[] = [];
+  let x = 0, top = 0;
+  const gap = 900;
+  for (const f of list) {
+    const si = surfaceInputOf(f, s);
+    const d = surfaceDrawing(si, { unit: part.units, detail: 'overview', finish: f, locale: l, productName: productName(s) });
+    const b = bbox(si.outline), dx = x - b[0];
+    items.push(...placeItems(d.items, ([u, v]) => [u + dx, v], true, true, `${si.label}/`));
+    x += b[2] - b[0] + gap; top = Math.max(top, b[3] - b[1]);
+  }
+  const d: Drawing = { units: 'mm', layers: [...new Set(items.map(i => i.layer))].map(id => ({ id, name: id, visible: true })), items, yUp: true, bounds: [-300, -700, Math.max(1, x - gap) + 300, top + 600] };
+  const [w, h] = paperSize(p.size, p.orientation);
+  const fr = frameOf(w, h);
+  const vw = fr.inner[2] - fr.inner[0] - 6, vh = fr.titleTop - fr.inner[1] - 14;
+  const scale = fitScale(d, vw, vh, 6, [20, 25, 50, 75, 100, 200]);
+  const F = furniture(p, part, ctx, index, total, `1:${scale}`);
+  const prims: Prim[] = [...F.prims, ...composeView(d, { x: fr.inner[0] + 3, y: fr.inner[1] + 10, w: vw, h: vh, scale })];
+  prims.push(P_.text(fr.inner[0] + 4, fr.inner[1] + 7, T(l, `Rozwinięcie powierzchni ${roomLabel(p.room!)} – ściany widziane od wewnątrz, kolejno od S1; opcja ${option}. Numery docinek na kolejnych arkuszach.`, `Surfaces of ${roomLabel(p.room!)} unfolded – walls seen from inside, from S1; option ${option}. Cut numbers on the following sheets.`), { size: 2.8 }));
+  prims.push(...scaleBarPrims(fr.inner[0] + 6, fr.titleTop - 4, scale, l));
+  return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
+}
+
+// ----- tiler: quantities -----
+function quantitiesPage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
+  const l = ctx.locale, option = tilerOption(part, s);
+  const list = roomFinishes(s, option).find(([r]) => r === p.room)?.[1] ?? [];
+  const F = furniture(p, part, ctx, index, total, '—');
+  const fr = F.f;
+  const prims: Prim[] = [...F.prims];
+  const byProduct = new Map<string, { area: number; pieces: number; full: number; cut: number; small: number; boxes: number; hasBoxes: boolean; waste: number; adhesive: number; grout: number; n: number }>();
+  const surfRows: TableRow[] = [];
+  for (const f of list) {
+    for (const q of f.quantities) {
+      const a = byProduct.get(q.product) ?? { area: 0, pieces: 0, full: 0, cut: 0, small: 0, boxes: 0, hasBoxes: false, waste: 0, adhesive: 0, grout: 0, n: 0 };
+      a.area += q.area_m2; a.pieces += q.pieces; a.full += q.fullPieces; a.cut += q.cutPieces; a.small += q.smallCuts; a.n++;
+      if (q.boxes !== undefined) { a.boxes += q.boxes; a.hasBoxes = true; }
+      a.waste += q.wastePct; a.adhesive += q.adhesive_kg ?? 0; a.grout += q.grout_kg ?? 0;
+      byProduct.set(q.product, a);
+      surfRows.push({ cells: { s: surfaceLabel(f.surface), p: productName(s)(q.product), a: fmtArea(q.area_m2), n: String(q.pieces), c: String(q.cutPieces), sm: String(q.smallCuts), b: q.boxes !== undefined ? String(q.boxes) : '—' }, ...(q.smallCuts ? { tone: 'warn' as const } : {}) });
+    }
+  }
+  const prodRows: TableRow[] = [...byProduct.entries()].map(([id, a]) => {
+    const pr = s.products.get(id);
+    // boxes: from the pack when known (ceil of pieces incl. waste / pcs per pack), else the sum reported per surface
+    const withWaste = Math.ceil(a.pieces * (1 + a.waste / a.n / 100));
+    // the cladding's own order quantities win when its Quantities output is connected
+    const q = (k: string) => s.qty.get(`${option}:${id}:${k}`);
+    const order = q('pcs');
+    const boxes = q('pack') ?? (pr?.pack ? Math.ceil((order ?? withWaste) / pr.pack.pcs) : a.hasBoxes ? a.boxes : undefined);
+    if (q('adhesive') !== undefined) a.adhesive = q('adhesive')!;
+    if (q('grout') !== undefined) a.grout = q('grout')!;
+    return { cells: { p: pr?.name ?? id, sku: pr?.sku ?? '—', f: pr?.nominal ?? (pr?.actual_mm ? `${fmtLen(pr.actual_mm.w)}×${fmtLen(pr.actual_mm.h)}` : '—'), a: fmtArea(a.area), n: String(a.pieces), w: `${Math.round(a.waste / a.n)} %`, nw: String(order ?? withWaste), b: boxes !== undefined ? String(boxes) : '—', k: a.adhesive ? `${Math.round(a.adhesive * 10) / 10}`.replace('.', ',') : '—', g: a.grout ? `${Math.round(a.grout * 10) / 10}`.replace('.', ',') : '—', ...(a.pieces ? {} : { n: '—', w: '—', nw: '—' }) } };
+  });
+  const x0 = fr.inner[0] + 5;
+  const pcols: TableCol[] = [
+    { id: 'p', label: T(l, 'Produkt', 'Product'), w: 70 }, { id: 'sku', label: 'SKU', w: 30 }, { id: 'f', label: T(l, 'Format', 'Format'), w: 24 },
+    { id: 'a', label: T(l, 'Pow. [m²]', 'Area [m²]'), w: 22, align: 'right' }, { id: 'n', label: T(l, 'Szt. netto', 'Pcs net'), w: 22, align: 'right' },
+    { id: 'w', label: T(l, 'Zapas', 'Waste'), w: 16, align: 'right' }, { id: 'nw', label: T(l, 'Szt. z zapasem', 'Pcs incl. waste'), w: 28, align: 'right' },
+    { id: 'b', label: T(l, 'Opakowania', 'Boxes'), w: 24, align: 'right' }, { id: 'k', label: T(l, 'Klej [kg]', 'Adhesive [kg]'), w: 22, align: 'right' }, { id: 'g', label: T(l, 'Fuga [kg]', 'Grout [kg]'), w: 22, align: 'right' },
+  ];
+  const t1 = tablePrims(x0, fr.inner[1] + 6, pcols, prodRows, T(l, `Materiały – ${roomLabel(p.room!)}, opcja ${option}`, `Materials – ${roomLabel(p.room!)}, option ${option}`));
+  prims.push(...t1.prims);
+  const scols: TableCol[] = [
+    { id: 's', label: T(l, 'Powierzchnia', 'Surface'), w: 26 }, { id: 'p', label: T(l, 'Produkt', 'Product'), w: 80 }, { id: 'a', label: 'm²', w: 20, align: 'right' },
+    { id: 'n', label: T(l, 'Szt.', 'Pcs'), w: 18, align: 'right' }, { id: 'c', label: T(l, 'Docinki', 'Cuts'), w: 20, align: 'right' }, { id: 'sm', label: T(l, 'Poniżej min.', 'Below min.'), w: 24, align: 'right' }, { id: 'b', label: T(l, 'Op.', 'Boxes'), w: 16, align: 'right' },
+  ];
+  const avail = fr.titleTop - (fr.inner[1] + 6 + t1.h + 10) - 4;
+  const pages = paginateRows(surfRows, avail);
+  prims.push(...tablePrims(x0, fr.inner[1] + 6 + t1.h + 10, scols, pages[0], T(l, 'Według powierzchni', 'By surface')).prims);
+  if (pages.length > 1) prims.push(P_.text(x0, fr.titleTop - 2, T(l, `… oraz ${surfRows.length - pages[0].length} kolejnych pozycji`, `… and ${surfRows.length - pages[0].length} more rows`), { size: 2.4 }));
+  prims.push(P_.text(x0, fr.titleTop - 8, T(l, 'Zapas wg ustawień okładziny; opakowania zaokrąglone w górę. Ilości obliczone z układu płytek (docinki liczone jako całe płytki, chyba że oznaczono odzysk z odpadu).', 'Waste per cladding settings; boxes rounded up. Quantities from the tile layout (cut pieces count as whole tiles unless an offcut is reused).'), { size: 2.2, color: '#444' }));
+  return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
+}
+
+// ----- finishes schedule (all kinds) -----
+function finishRows(s: Sources, option: string) {
+  return finishSchedule(s.finishes.map(x => x.f), id => { const p = s.products.get(id) as (ProductIn['product'] & { colour?: string; finish?: string; thickness_mm?: number }) | undefined; return p ? { name: p.name, ...(p.colour ? { colour: p.colour } : {}), ...(p.finish ? { finish: p.finish } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}) } : undefined; }, option);
+}
+function finishesPage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
+  const l = ctx.locale, option = tilerOption(part, s);
+  const all = finishRows(s, option);
+  const rows = all.slice(p.rows![0], p.rows![1]);
+  const F = furniture(p, part, ctx, index, total, '—');
+  const fr = F.f;
+  const G = { floor: T(l, 'Podłoga', 'Floor'), walls: T(l, 'Ściany', 'Walls'), ceiling: T(l, 'Sufit', 'Ceiling') };
+  const cols: TableCol[] = [
+    { id: 'room', label: T(l, 'Pomieszcz.', 'Room'), w: 22 }, { id: 'group', label: T(l, 'Element', 'Element'), w: 20 }, { id: 'kind', label: T(l, 'Wykończenie', 'Finish'), w: 42 },
+    { id: 'product', label: T(l, 'Produkt', 'Product'), w: 70 }, { id: 'colour', label: T(l, 'Kolor / kod', 'Colour / code'), w: 34 }, { id: 'buildUp', label: T(l, 'Układ warstw', 'Build-up'), w: 70 },
+    { id: 'qty', label: T(l, 'Ilość', 'Qty'), w: 22, align: 'right' }, { id: 'surf', label: T(l, 'Powierzchnie', 'Surfaces'), w: 36 },
+  ];
+  let prev = '';
+  const trs: TableRow[] = rows.map(r => {
+    const first = r.room !== prev; prev = r.room;
+    return { cells: { room: first ? r.room : '', group: G[r.group], kind: finishKind(r.kind).label[l], product: r.productName, colour: r.colour, buildUp: r.buildUp, qty: r.length_m !== undefined ? `${String(r.length_m).replace('.', ',')} m` : `${fmtArea(r.area_m2)} m²`, surf: r.surfaces.join(', ') }, ...(r.status === 'assumed' || r.status === 'to_verify' ? { tone: 'warn' as const } : {}) };
+  });
+  const x0 = fr.inner[0] + 5, tw = cols.reduce((a, c) => a + c.w, 0);
+  const t = tablePrims(x0, fr.inner[1] + 6, cols, trs, T(l, `Zestawienie wykończeń – opcja ${option}`, `Finishes schedule – option ${option}`));
+  const prims: Prim[] = [...F.prims, ...t.prims];
+  const lg = legendPrims(Math.min(x0 + tw + 8, fr.inner[2] - 70), fr.inner[1] + 13, finishLegend(new Set(all.map(r => r.kind)), l));
+  prims.push(P_.text(Math.min(x0 + tw + 8, fr.inner[2] - 70), fr.inner[1] + 11, T(l, 'Legenda', 'Legend'), { size: 3, bold: true }), ...lg.prims);
+  prims.push(P_.text(x0, fr.titleTop - 3, T(l, 'Ilości netto z układu wykończeń (pasy × powierzchnie bez otworów); listwy w metrach bieżących. Wiersze podświetlone: wartości założone.', 'Net quantities from the finish layout (bands × surfaces minus openings); skirting/cornices in running metres. Highlighted: assumed values.'), { size: 2.2, color: '#444' }));
+  return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
+}

@@ -1,0 +1,23 @@
+/* Bathroom façade editor. Desktop: plan | inspector; phone (< 768 px): one column. */
+.ba { max-width: none; }
+.ba-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.ba-tabs { display: flex; gap: 4px; }
+.ba .btn.on { background: var(--accent-tint); border-color: var(--accent); font-weight: 600; }
+.ba-missing { display: flex; gap: 12px; align-items: center; padding: 8px 12px; margin-bottom: 8px; background: var(--warning-bg); color: var(--warning-fg); flex-wrap: wrap; }
+.ba-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
+.ba-plan { padding: 0; overflow: hidden; } .ba-plan.placing .ba-vp { cursor: crosshair; }
+.ba-palette { display: flex; gap: 4px; flex-wrap: wrap; padding: 8px; border-bottom: 1px solid var(--line); align-items: center; min-height: 32px; }
+.ba-vp { width: 100%; height: min(66vh, 700px); min-height: 340px; display: block; touch-action: none; background: var(--canvas); }
+.ba-fix { fill: rgba(15,118,110,.06); stroke: #0F766E; cursor: move; } .ba-fix.active { fill: #EAF6F4; } .ba-fix.sel { stroke: var(--accent); fill: var(--sel-fill); }
+.ba-pt { cursor: move; } .ba-pt.sel circle { stroke: var(--accent) !important; }
+.ba-lbl { fill: #374151; font-weight: 600; pointer-events: none; }
+.ba-req { cursor: pointer; } .ba-req circle { fill: #fff; stroke: #6D28D9; stroke-dasharray: 4 3; } .ba-req text { fill: #6D28D9; font-weight: 700; }
+.ba-side { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.ba-side h2 { margin: 0; font-size: 15px; } .ba-side h3 { margin: 8px 0 0; font-size: 13px; color: var(--ink-3); }
+.ba-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ba-list li { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+.ba-insp { display: flex; flex-direction: column; gap: 6px; } .ba-row { display: flex; gap: 6px; }
+.ba-num { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-3); } .ba-num span { display: flex; gap: 4px; align-items: center; }
+.ba input { min-height: 32px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); font: inherit; padding: 0 8px; width: 100%; box-sizing: border-box; }
+.ba-drawing { margin-top: 12px; padding: 8px 12px; } .ik-d2 { width: 100%; max-height: 60vh; }
+@media (max-width: 767px) { .ba-grid { grid-template-columns: 1fr; } .ba-vp { height: 56vh; } }

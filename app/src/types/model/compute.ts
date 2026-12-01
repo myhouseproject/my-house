@@ -11,6 +11,10 @@ import { inputPayloads, r1, readPart, weakest } from '../../sdk';
 import { levelHeights, planOf, urnPrefixOf } from './adapter';
 import { MODEL, type GeometryLevel, type ModelPart, type P2, type RoomSet, type SemanticModel, type Surface, type SurfaceSet } from './model';
 import { buildScene } from './scene3d';
+import { finishScene, furnitureScene, productIndex } from './finish';
+import type { FinishLayout } from '../../contracts/r2';
+import type { Scene3D, SceneCamera, SceneMaterial } from './model';
+import { roofKernelOf } from './roofedges';
 
 const levelsOf = (inputs: ResolvedInputs) => inputPayloads<GeometryLevel>(inputs, 'levels').slice().sort((a, b) => a.level.elevation_mm - b.level.elevation_mm || a.level.id.localeCompare(b.level.id));
 const status = <T extends { status: Status }>(xs: T[]) => weakest(xs.map(x => x.status));
@@ -42,7 +46,7 @@ export function authored(part: ModelPart): AuthoredBuilding {
   return {
     autoSlabs: part.autoSlabs !== false,
     slabs: (part.slabs ?? []).map(s => ({ id: s.id, level: s.level, thickness: s.thickness_mm, boundary: s.boundary, holes: s.holes })),
-    roofs: (part.roofs ?? []).map(r => ({ id: r.id, level: r.level, kind: r.kind, pitchDeg: r.pitchDeg, overhang: r.overhang_mm, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}) })),
+    roofs: (part.roofs ?? []).map(r => roofKernelOf(r)),
     stairs: (part.stairs ?? []).map(s => ({ id: s.id, from: s.from, to: s.to, kind: s.kind, path: s.path, width: s.width_mm, going: s.going_mm, ...(s.risers ? { risers: s.risers } : {}) })),
   };
 }
@@ -134,10 +138,50 @@ export const outputs: Record<string, OutputDef> = {
   rooms: { dependsOn: { inputs: ['levels'] }, compute: (_c: ComputeContext, _p, inputs) => rooms(levelsOf(inputs)) },
   surfaces: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => surfaces(asm(c, parts, inputs), settings(parts).surfaceDatum) },
   semantic: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => semantic(asm(c, parts, inputs)) },
-  scene: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => { const a = asm(c, parts, inputs); return buildScene({ building: a.building, urn: a.urn, cut: settings(parts).cut_mm }); } },
+  scene: { dependsOn: { parts: [MODEL], inputs: ['levels', 'finishes', 'products', 'placements'] }, compute: (c, parts, inputs) => {
+    const a = asm(c, parts, inputs), part = settings(parts);
+    return withInteriors(buildScene({ building: a.building, urn: a.urn, cut: part.cut_mm, roofs: part.roofs ?? [] }), a, part, inputs);
+  } },
   levelDefs: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => levelDefs(asm(c, parts, inputs), settings(parts)) },
   building: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => geometryBuilding(asm(c, parts, inputs)) },
 };
+
+// ───────────── interiors: finishes (FinishLayout), furniture (PlacementSet), cameras (saved views) ─────────────
+const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+export function sceneCameras(part: ModelPart): SceneCamera[] {
+  return (part.views ?? []).map(v => ({
+    id: v.id, name: v.name, position: v.camera.position, target: v.camera.target, fovDeg: v.camera.fovDeg,
+    lens_mm: Math.round((12 / Math.tan((v.camera.fovDeg * Math.PI) / 360)) * 10) / 10,
+    ...(v.camera.verticalCorrection ? { verticalCorrection: true } : {}), ...(v.options ? { options: v.options } : {}),
+    categories: [...v.categories], level: v.level, section: v.section,
+  }));
+}
+export function withInteriors(scene: Scene3D, a: Assembly, part: ModelPart, inputs: ResolvedInputs): Scene3D {
+  const products = productIndex(inputPayloads<unknown>(inputs, 'products'));
+  const layouts = (inputs.finishes ?? []).filter(x => x.payload).map(x => ({ connectorId: x.connectorId, payload: x.payload as FinishLayout }));
+  const surf = layouts.length ? surfaces(a, part.surfaceDatum).surfaces : [];
+  const names = new Map(a.building.levels.flatMap(L => L.rooms.map(r => [a.urn(L.level.id, r.id), r.name] as const)));
+  const fin = finishScene(surf, layouts, products, urn => names.get(urn));
+  const fur = furnitureScene(inputPayloads<unknown>(inputs, 'placements'), products);
+  const extra = [...fin.nodes, ...fur.nodes];
+  const cameras = sceneCameras(part);
+  if (!extra.length && !cameras.length) return scene;
+  const mats = new Map<string, SceneMaterial>(scene.materials.map(mt => [mt.id, mt]));
+  for (const mt of [...fin.materials, ...fur.materials]) if (!mats.has(mt.id)) mats.set(mt.id, mt);
+  // bounds grow by the placed furniture (finishes lie on surfaces inside the building)
+  let [lo, hi] = scene.bounds;
+  const empty = !scene.nodes.length;
+  for (const n of fur.nodes) {
+    const t = n.transform!, sz = (n as { size?: [number, number, number] }).size ?? [0, 0, 0], rr = Math.hypot(sz[0], sz[1]) / 2;
+    const p0: [number, number, number] = [t[12] - rr, t[13] - rr, t[14]], p1: [number, number, number] = [t[12] + rr, t[13] + rr, t[14] + sz[2]];
+    lo = empty && n === fur.nodes[0] ? p0 : [Math.min(lo[0], p0[0]), Math.min(lo[1], p0[1]), Math.min(lo[2], p0[2])].map(r4) as [number, number, number];
+    hi = empty && n === fur.nodes[0] ? p1 : [Math.max(hi[0], p1[0]), Math.max(hi[1], p1[1]), Math.max(hi[2], p1[2])].map(r4) as [number, number, number];
+  }
+  return {
+    ...scene, nodes: [...scene.nodes, ...extra], materials: [...mats.values()].sort((x, y) => x.id.localeCompare(y.id)), bounds: [lo, hi],
+    ...(cameras.length ? { cameras } : {}), ...(fin.options.length ? { options: fin.options } : {}),
+  };
+}
 
 export const checks: CheckDef[] = [
   { id: 'model.assembly', run: (ctx, _parts, out) => problemsOf(ctx.componentId, ctx.workspace, ((out.building as { problems?: KProblem[] } | undefined)?.problems) ?? []) },

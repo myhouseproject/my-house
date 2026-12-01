@@ -1,20 +1,43 @@
-// Placeholder ('planned') – manifest, ports and a friendly planned editor; the real editor comes in R3.
-import { definePlannedPlugin, input, output } from '../../sdk';
+// Drawing sheet set (E28-F01-S01..S06): sheets with viewports onto Drawing2D outputs, tables, auto title block,
+// generated tiler pages from FinishLayout, vector PDF export, issued revisions with staleness, pre-flight.
+import { definePart, definePlugin, input, output } from '../../sdk';
+import { commands } from './commands';
+import { outputs } from './compute';
+import { fixtures } from './fixtures';
+import { ICON, SHEETS, SheetSetSchema, emptySheetSet } from './model';
 
-export default definePlannedPlugin({
-  name: 'sheet',
-  title: { pl: 'Arkusz rysunkowy', en: 'Drawing sheet' },
-  description: { pl: "Rysunek z wymiarami i opisami w ramce, eksport PDF dla wykonawcy, rewizje.", en: "A drawing with dimensions and notes in a title block, PDF export for contractors, revisions." },
-  category: 'deliverables',
-  icon: 'M5 3h14v18H5zM5 17h14M9 7h6',
-  inputs: [
-    input('view', 'Drawing2D', '0..n', { pl: 'Rysunki', en: 'Drawings' }, { policy: 'pinned' }),
-    input('table', 'Table', '0..n', { pl: 'Tabele', en: 'Tables' }, { policy: 'pinned' }),
-    input('image', 'Image', '0..n', { pl: 'Obrazy', en: 'Images' }, { policy: 'pinned' }),
-  ],
-  outputs: [
-    output('pdf', 'PdfDocument', { pl: 'PDF', en: 'PDF' }, 'job'),
-  ],
-  capabilities: ['editor2d', 'export'],
-  coming: { pl: 'R3 – arkusze', en: 'R3 – sheets' },
+const plugin = definePlugin({
+  manifest: {
+    id: 'myhouse.sheet', version: '1.0.0',
+    name: { pl: 'Arkusz rysunkowy', en: 'Drawing sheet' },
+    description: { pl: 'Zestaw arkuszy A4/A3/A2 z tabelką: widoki w skali, tabele, plan dla glazurnika z listą docinek, eksport PDF wektorowy w skali, rewizje i kontrola przed wydaniem.', en: 'A4/A3/A2 sheet set with title block: scaled views, tables, tiler plan with cut list, true-scale vector PDF, revisions and pre-flight check.' },
+    category: 'deliverables', icon: ICON,
+    ports: {
+      inputs: [
+        input('view', 'Drawing2D', '0..n', { pl: 'Rysunki', en: 'Drawings' }, { policy: 'review' }),
+        input('table', 'Table', '0..n', { pl: 'Tabele', en: 'Tables' }, { policy: 'review' }),
+        input('image', 'Image', '0..n', { pl: 'Obrazy', en: 'Images' }, { policy: 'review' }),
+        input('finishes', 'FinishLayout', '0..n', { pl: 'Układ okładzin', en: 'Finish layout' }, { policy: 'review' }),
+        input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'review' }),
+        input('quantities', 'Quantities', '0..n', { pl: 'Ilości (okładziny)', en: 'Quantities (cladding)' }, { policy: 'review' }),
+        input('surfaces', 'SurfaceSet', '0..1', { pl: 'Powierzchnie', en: 'Surfaces' }, { policy: 'review' }),
+      ],
+      outputs: [
+        output('pdf', 'PdfDocument', { pl: 'PDF', en: 'PDF' }),
+        output('index', 'Table', { pl: 'Spis arkuszy', en: 'Sheet index' }),
+      ],
+    },
+    suggestedSources: [{ port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' }, { port: 'quantities', fromType: 'myhouse.cladding', fromPort: 'quantities' }, { port: 'view', fromType: 'myhouse.room', fromPort: 'unfolding' }, { port: 'surfaces', fromType: 'myhouse.model', fromPort: 'surfaces' }],
+    capabilities: ['editor2d', 'export'], maturity: 'basic',
+  },
+  definition: {
+    parts: { [SHEETS]: definePart(SheetSetSchema) },
+    create: (_ctx, settings) => ({ [SHEETS]: emptySheetSet(typeof settings.title === 'string' ? settings.title : 'Arkusze') as never }),
+  },
+  outputs,
+  commands,
+  ui: { editor: () => import('./editor') },
+  fixtures: async () => fixtures(plugin)(),
 });
+
+export default plugin;

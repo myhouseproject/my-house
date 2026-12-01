@@ -556,3 +556,754 @@ model groups appear under Wstaw / Widok / Analiza with no editor change.
 - Shell (F): on a phone in landscape (844×390) the shell chrome (header, tabs, ribbon, status) leaves ~150 px for the
   canvas and the page scrolls; the editor fits the plan into the visible part only. Suggest the phone layout (or a
   compact ribbon) whenever height < 520 px.
+
+# R2 – A tiles
+
+## A2-01 (F) – `sdk/catalog.test.ts`: cladding is no longer planned
+`types/cladding` is a real plugin now (maturity `basic`). Please move `'cladding'` from `PLANNED` to `READY` in
+`sdk/catalog.test.ts` – it is the only failing test in the r2/tiles clone ("ported types are usable, placeholders are
+planned"). The input ports it declares (SurfaceSet, ProductRef, PatternLibrary, ServicePointSet, PlacementSet) all have
+built-in producers, so "every input of a non-planned type has a built-in producer" stays green.
+
+## A2-02 (tech lead / E) – FinishLayout@1 producer notes (no change to the frozen schema)
+- `pieces[].outline` is the clipped tile CELL (tile + half a joint on each side, legacy convention) so pieces sum to the
+  net area; the visible tile is the cell shrunk by `joint.width_mm / 2`. A piece with an inner cut-out (socket box in
+  the middle of a tile) is a weakly simple "keyhole" ring (holes bridged; shoelace area is exact).
+- A cell split into separate parts (a tile straddling a narrow pier) is published as `r3c7`, `r3c7~2`, … with
+  `cut.reuseOf: 'r3c7'` on the further parts (one tile); offcut reuse across the room also sets `cut.reuseOf`.
+- `cut.minDim_mm` is the NET cut size (what the tiler cuts, joint excluded) along the cut axes.
+- `finishes` carry ALL options; `options[].active` marks the active one (measures and Quantities use it).
+- The Scene3D output of the old placeholder is dropped: the 3D model (E) renders tiles from FinishLayout
+  (one mesh per surface, `seed` per piece, `joint.color`).
+Additive wishes for FinishLayout 1.1 (optional): `pieces[].label` ('C1'…, today in the cut-list Table only),
+`pieces[].cutSize_mm: [a, b]` (net cut size in the tile frame), `bands[].orientation`, `bands[].anchor`.
+
+## A2-03 (B) – PatternLibrary 1.1 and ProductRef 1.1 (additive)
+- PatternLibrary: `unit?: { a, b, tiles: { at, rot }[] }` (custom repeat unit; lengths as `n` mm or `[cL, cW]`
+  multiples of the tile pitch – format in `kernel/tiles/patterns.ts` `CustomUnit`) and `wastePct?`. Until then custom
+  patterns stay local to the cladding component (`cladding.addPattern`).
+- ProductRef: `product.kind?: 'tile' | 'board' | 'panel' | 'paint' | 'plaster' | 'skirting'`, `product.color?` (swatch)
+  and `coverage?` (paint m²/l per coat, plaster kg/m²). Today cladding infers `tile` when `actual_mm` is present,
+  `paint` otherwise.
+
+## A2-04 (F) – review policy: accept from the editor (E19-F03-S03)
+The editor shows the layout consequence of changed surfaces (shadow layouts with the previously accepted geometry →
+changed cuts per surface, ghost on the drawing). The accepted geometry is a snapshot in the component's own part
+(`cladding.acceptSurfaces`), because the editor cannot read the accepted payload nor write `connector.accepted`.
+Request: `EditorProps.acceptInput?(connectorId)` (runtime.refresh of a review connector) and/or
+`EditorProps.acceptedInputs?: ResolvedInputs`, so "Akceptuj zmianę" writes `connector.accepted` and the snapshot goes away.
+
+## A2-05 (F) – options A/B/C (E08-F03-S01) adoption point
+Local, small API in `types/cladding` (part `options.yaml`: `{ active, options: [{ id, name, note?, finishes }] }`,
+commands `cladding.duplicateOption / setActiveOption / renameOption / removeOption`, `nextOptionId`). When the generic
+option helper lands in `sdk/`, cladding can map onto it 1:1 (options part + active setting). "Send to decision board"
+(E19-F02-S06) needs a platform action to create/connect a Decision component from an editor (`EditorProps.createConnected?`);
+until then the VariantSet output `options` is connected by hand.
+
+## A2-06 (tech lead) – tile engine in a worker (E19-F01-S01 NFR)
+`kernel/tiles` is pure and deterministic; it runs inside the engine's compute (in-thread today: 10 m² wall < 20 ms, a
+bathroom < 150 ms, 5k tiles < 1 s). Moving cladding compute to the worker executor needs no change in the plugin.
+
+## A2-07 (tech lead) – legacy parity script is local only
+`app/scripts/tiles-parity.ts <legacy-checkout>` (runs tile_layout.py next to kernel/tiles on every surface, plan group
+and option, plus a pattern × orientation sweep) is kept out of the repository on purpose (local exit criterion).
+
+---
+
+# R2 – C drawings
+
+## R2-C1 (F) – `sdk/catalog.test.ts`: `section` and `sheet` are no longer placeholders
+`myhouse.section` and `myhouse.sheet` are real (maturity `basic`). Please remove `'section'` and `'sheet'` from the
+`PLANNED` list in `app/src/sdk/catalog.test.ts` (and add them to `READY` if you keep that list). This is the only red
+test on `r2/drawings` together with the next one (owned by F, not edited).
+Also `app/src/migrate/integration.test.ts:35` expects the room sheet's outputs to be `['room']`; the room sheet now
+publishes `['room', 'view', 'unfolding']` (E18-F01-S03/S04) – please update the expectation.
+
+## R2-C2 (B, contracts) – `Drawing2D@1.1` (additive presentation keys)
+Room sheets, sections, elevations and sheets need paper-space annotation. Today the keys travel as unknown keys
+(the engine validates with a non-strict object and keeps the payload as computed). Please declare them optionally on
+items (all optional, so every 1.0 payload stays valid):
+`pen?: 'cut'|'outline'|'beyond'|'thin'|'dim'|'hidden'|'axis'|'tile'|'frame'|'highlight'|'cloud'`, `size?: number`
+(text height, PAPER mm), `anchor?: 'start'|'middle'|'end'`, `baseline?: 'top'|'middle'|'bottom'`, `rot?: number`
+(deg CCW on paper), `bold?: boolean`, `hatch?: string` (sdk/drawing/hatch.ts ids), `holes?: Pt2[][]`, `offset?: number`
+(dimension line offset, paper mm), `r?: number`, `paperR?: boolean`, `a0?/a1?: number` (arc), `cat?: string`
+(view-template category). Payload level: `title?`, `yUp?: boolean`, `scale?: number`, `bounds?: [n,n,n,n]`,
+`datum?: string`, `assumed?: { urn, label, status }[]` (pre-flight, E28-F01-S06). Shape reference:
+`app/src/sdk/drawing/types.ts` (`DItem`, `Drawing`).
+
+## R2-C3 (F, shell) – host extras for the drawing editors
+Optional extras next to `EditorProps` (the editors degrade gracefully without them):
+- `transact(label: string, commands: { type, target, payload, label? }[]): string` – apply several commands as ONE
+  changeset (runtime `transact` exists). Used by the room sheet's "Sheets for all rooms…" (E18-F01-S02: one
+  changeset creating N room sheets with element-filtered connectors; planner: `types/room/bulk.ts`). Workspace-scope
+  commands (`core.createComponent`) must be allowed in it.
+- `sourcePayload(connectorId: string): unknown` – the UNFILTERED source output of a connector (the room list behind
+  the room sheet's element filter). Without it the planner only sees the filtered room.
+- (already passed) `stageFile` – the sheet editor stores the issued PDF with it and records `{ blob, sha256, pages }`
+  in the revision.
+
+## R2-C4 (F, engine/runtime) – pinned sheets
+The sheet set records what it showed at issue (per-connector content digests + per-surface cut signatures, part
+`sheets.yaml` → `revisions[]`) and compares on every compute, so a 10 mm change flags the set stale in the same
+propagation (test: `types/sheet/sheet.test.ts`). Its input ports default to `review` because a `pinned` default makes
+`core.connect` fail (`checkConnect` requires a pin hash the shell does not have at connect time). Proposal: when a
+connector is created on a port whose `defaultPolicy` is `pinned`, the runtime pins it to the current input hash
+(`runtime.pin`) in the same changeset. The engine's pinned payload is cache-only (lost on reload); the issued PDF blob is
+the durable frozen artefact.
+
+## R2-C5 (B, contracts) – `PdfDocument` for drafts
+`sheet.pdf` publishes `PdfDocument@1` with the issued revision's blob, or `blob: 'draft/<component>.pdf'`,
+`revision: 'draft'` before the first issue (compute cannot write blobs). Extras: `sheets[]`, `stale[]`, `preflight[]`.
+Consider an optional `draft?: boolean` and the review extras in a `PdfDocument@1.1`.
+
+## R2-C6 (F/model owner) – `Geometry.Building` slabs and gable walls
+The model's `building` output strips `solution` and publishes `slabs: []` per level, and gable walls are not modelled, so
+sections derive slabs from `level.slab_mm` across the outer wall bbox and elevations draw the roof silhouette as the
+gable. Publishing the solved slabs (and gable triangles, wall layers) would make the poché exact.
+
+## R2 – D interiors
+
+Types furnishing, lighting, plumbing, kitchen, bathroom are now real (`maturity: 'basic'`). They share an
+"interiors kit" (`kit.ts`, `kitview.tsx`, `fixture-house.ts`) copied verbatim into each folder (types never import
+each other; `furnishing/kit.test.ts` fails when a copy drifts). Producers emit the additive fields below today as
+extra keys (valid under the registered 1.x schemas); please declare them so consumers can rely on them.
+
+### D-R2-01 (B) ProductRef 1.1 – optional furniture fields
+`product.category` ('sanitary'|'kitchen'|'storage'|'bed'|'seating'|'table'|'appliance'|'decor'|'other'), `supplier`,
+`dims_mm {w,d,h}`, `mount 'floor'|'wall'`, `mountHeight_mm`, `clearance_mm {front, side?}`, `services [{kind, h, dx?}]`
+(kind as ServicePointSet), `watts` (lighting load). Read by `furnishing/model.ts catalogFromProduct` (falls back to
+`actual_mm`/name heuristics) – catalogue filters category / supplier / price / dimensions use them.
+
+### D-R2-02 (B) PlacementSet 1.1 – optional fields
+`id`, `label`, `category`, `mount`, `size_mm {w,d,h}`, `footprint Pt2[]` (plan polygon, mm), `host {surface, u_mm,
+from: 'start'|'end', gap_mm}` (offset stored in the surface frame – E20-F01-S02), `services string[]`.
+Producers: furnishing.placements, kitchen.placements. Consumers: lighting, plumbing, bathroom, model (E), costs.
+
+### D-R2-03 (B) ServicePointSet 1.1 – optional fields
+`id`, `subtype` (light|wall_light|socket|switch|data|tv / cold|hot|drain|wc|shower|riser), `label`, `u_mm` + `corner`
+(offset along `surface` from the named corner – what unfoldings and tile cut analysis need), `count`, `dn`,
+`controls Urn[]` (switch → lights), and for service requests: `request: true`, `for` (placement URN),
+`resolves` (on the real point: URN of the request it fulfils). Requests: furnishing.requests / kitchen.requests
+(status `to_verify`); lighting/plumbing `points` carry `resolves`.
+
+### D-R2-04 (B, E) Scene3D 1.3 – node `product?: Urn`
+Furniture nodes (furnishing.scene, kitchen.scene: layer `furniture`, extrusion of the footprint, `pick` = placement URN,
+`owner`, `level`) carry `product` so the model viewer can swap in the product GLB (E: "furniture GLB in the model").
+
+### D-R2-05 (F) Templates contributed by types + `transact` for editors
+`types/bathroom/index.ts` exports `templates = [{ id: 'bathroom-fit-out', title, lead, plan(state, opts, registry) }]`
+and sets it on the plugin object (`plugin.templates`). `plan` = `planBathroomFitOut` (template.ts): Room sheet (reused
+when one already covers the room – element filter or room.yaml), Cladding, Furniture, Plumbing, Lighting and the
+Bathroom façade, created by type id and wired, returned as commands for `runtime.transact` (one undo step), with
+`focus` = the façade. opts: `{ room, roomUrn?, rooms: {component, port}, level?, surfaces?, surfaceUrns?, products? }`.
+Please list type templates in "Start from" / Create → Templates (pick the room from the selection) and open
+`focus`. Also expose `transact(label, cmds)` to editors (EditorHostExtras) – the façade offers "Utwórz zestaw" when
+members are missing and uses it when present (degrades to a hint otherwise).
+
+### D-R2-06 (A) cladding command names used by the bathroom façade
+The façade (E21-F01-S02) dispatchTo()s the cladding component with `cladding.assignProduct { surface, product }`
+(surface = 'R07.S2' / 'R07.F', product = Library URN) and reserves `cladding.setOrigin { surface, x, y }`. Names live
+in `types/bathroom/model.ts CMD.cladding` – please confirm or send yours and the tech lead (or I) will align.
+
+### D-R2-07 (F) `sdk/catalog.test.ts` – five types left 'planned'
+Move furnishing, kitchen, bathroom, lighting, plumbing from PLANNED to READY (they are `basic`). This is the only
+failing test on this branch.
+
+### D-R2-08 (C) Drawing2D outputs for sheets + conventions
+Outputs: `furnishing.view` (furniture plan, clearance zones hatched when violated), `lighting.plan` (electrical plan,
+PN-EN 60617-style symbols, dashed switching, hollow "?" requests, generated legend on layer `legend`),
+`plumbing.sheet` (plumber's sheet: plan + one elevation per wall, dimensions from the named corner on the finished
+face and heights from the finished floor), `kitchen.elevation` (front elevation, ceiling line, red units),
+`bathroom.view`. Conventions: circle = [centre, point on circle], arc = [centre, start, end], dimension = [from, to]
++ text, text = [anchor]. Please render these in the sheet type and draw ServicePointSet points (surface + u_mm +
+height_mm) on wall unfoldings.
+
+### D-R2-09 (F) sdk/ui Viewport: clicks on child elements
+`Viewport` captures the pointer on the svg, so `onClick` of child elements never fires (the click retargets to the
+svg). The interiors editors work around it with `document.elementFromPoint` on pointer-up (`[data-req]`). Suggest
+the Viewport forward a click on a `[data-id]`/`[data-click]` element (or call `onSelect` for any data attribute).
+
+### D-R2-10 (tech lead) `app/scripts/import-legacy-furnishing.ts`
+New script (E20-F01-S06, assigned in the task although scripts/ is not in D's folders). Reads the private legacy tree
+given as argument, writes `{ "furnishing.yaml": FurnishingPart, report }` OUTSIDE the repo (refuses paths inside).
+
+# R2 – E model-render
+
+Branch `r2/model-render`. Owned: `types/model/`, `types/render/`. No frozen file and no other agent's file was edited
+(this section is the only edit outside the owned folders). Each item says what works meanwhile.
+
+## E-R1 (tech lead / F) – Render becomes a real type
+`types/render/plugin.ts` is the real R2 plugin (maturity `preview`, parts `render.yaml` + the planned `notes.yaml`,
+commands `render.putShot/removeShot/setImage/publish/setNotes`, output `image` Image@1). `sdk/catalog.test.ts` pins
+`render` in PLANNED, so `types/render/index.ts` still exports the planned placeholder unless the browser opts in
+(`localStorage['myhouse.dev.render'] = '1'`). At integration: move `render` to READY in catalog.test.ts and set
+`REAL = true` in `types/render/index.ts` (one line). The real plugin passes the conformance kit and the 300-step fuzz in
+`types/render/render.test.ts` (fuzz with `computeMustSucceed: false`: after the last image is removed the `image` port
+reports "Brak obrazu…" instead of publishing a placeholder – please confirm this is the wanted engine behaviour).
+
+## E-R2 (B) – Scene3D@1.3 (additive; today the model publishes these fields on a 1.2 payload, zod strips nothing it needs)
+- node: `option?: { group, id }` (option membership, group = the FinishLayout connector id), `model?: string` (product GLB
+  blob path), `size?: [w, d, h]` (m), layer `'furniture'`;
+- `polygon` geometry: `pieces?: { o: Pt2[] (local m), s: int seed, r: rotationDeg }[]` – clipped tiles of one band;
+- material: `kind?` (tile | board | panel | paint | plaster | joint | product), `map?` (blob path, sRGB colour texture),
+  `tile?: [w, h]` (m, one texture repeat = one tile), `joint?: { width (m), color }`, `variation?` (0–0.5),
+  `pattern?: { kind: grid|brick, offset, rotationDeg, origin }` (procedural joints when no pieces), `metalness?`,
+  `product?` (URN), `productName?`;
+- scene: `cameras?: { id, name, position, target (project m), fovDeg, lens_mm, verticalCorrection?, options?, categories?,
+  level?, section? }[]` and `options?: { group, label, options: { id, name, active }[] }[]`.
+Please register Scene3D@1.3.0 with these; the model output then declares 1.3.0 (one line in `types/model/index.ts`).
+
+## E-R3 (B) – ProductRef@1.1 (additive)
+`product.color?: '#rrggbb'` (shown when there is no texture), `product.finish?: 'matt'|'satin'|'gloss'|'polished'|
+'lappato'|'structured'` (→ roughness), `product.size_mm?: { w, d, h }` (furniture box / GLB fit). Assets: `texture` =
+seamless colour map covering ONE tile (fallback `image`), `model` = GLB in metres, y up. The model reads these loosely
+today (`types/model/finish.ts productIndex`); without them tiles use neutral colours and furniture default sizes by name.
+
+## E-R4 (B, optional) – Views@1
+Saved cameras are published inside Scene3D (`cameras`, E-R2), so Render/Boards/Sheets need no new port. If a separate
+port is preferred: `Views@1 { views: SceneCamera[] }` from the model – the shape is `SceneCamera` in `types/model/model.ts`.
+
+## E-R5 (F) – shared three.js scene core in sdk/
+Types may not import each other, so `types/model/scene/shared/` (adapter, geometry, composer, materials, finishmesh,
+lighting, assets, still) is copied byte-identically to `types/render/scene/shared/`; `render.test.ts` fails on any
+drift. Proposal: move the folder to `sdk/three/` (imports only three, three/examples and sdk) and delete both copies.
+
+## E-3b (F, kernel) – per-edge roofs in the kernel
+`model.putRoof` accepts `edges: [{ side N|E|S|W, slope, pitchDeg, overhang_mm }]` (stored in model.yaml); the scene
+draws the exact per-edge roof (`types/model/roofedges.ts`: lower envelope of the edge planes over the rectangle grown
+by per-edge overhangs, gable infill on non-sloped edges). The kernel (`KRoof`) still receives the closest single kind
+with the largest pitch/overhang, so Roofs.slopeArea_m2 / ridge in the semantic model are approximate when pitches or
+overhangs differ. Proposal: `KRoof.edges?` with the same shape, solved by the kernel (the algorithm in roofedges.ts
+can move to kernel/building/roof.ts as is). Mono roofs: low side = the sloped edge (confirms E-3's question).
+
+## E-R6 (A, cladding) – what the 3D reads from FinishLayout
+Per band: `kind`, `product`, `from_mm/to_mm` (walls), `joint.width_mm/color`, `pattern`, `origin`, `rotationDeg`. Per piece:
+`outline`, `product`, `rotationDeg`, `seed` (used as is; default = hash(surface, piece id)). Pieces are assigned to a
+band by product and centroid height. Please publish `pieces` for every tiled band (without pieces the 3D falls back to
+a procedural grid/brick joint shader from origin + rotation). Product ids should be ProductRef URNs (sku or the URN's
+element id also match). Surface URNs are matched exactly, then by `component#element`.
+
+## E-R7 (D, furnishing) – PlacementSet convention used by the 3D
+`transform.x_mm/y_mm` = centre of the product footprint in plan (project mm), `z_mm` = underside, `rotDeg` about +z from
++x towards +y; box size from ProductRef `size_mm` (E-R3), the product GLB (`assets.kind = 'model'`) is fitted into it.
+
+## E-R8 (F) – reference-phone option-switch probe
+`types/model/shots/shoot.mjs` (puppeteer-core, swiftshader, 390×844, 4× CPU throttle) measures the option switch on
+the synthetic bathroom; suggest moving it to `docs/dev/perf/option-switch.mjs` next to phone-profile.mjs and adding it
+to the nightly. Software GL makes one frame cost ≈ 170–260 ms there, the switch itself costs ≤ 2 ms (see report).
+
+# R2 – B library-docs
+
+Branch `r2/library-docs`. Owned: `types/library/`, `types/documents/`, `types/photos/`, `types/underlay/`, `types/schedule/`,
+`contracts/` (FinishLayout@1 untouched). One file outside the ownership was edited – see B-07.
+
+## B-01 (tech lead + F) – flip the staged R2 contract versions (`contracts/r2b.ts`)
+Defined, tested (`contracts/r2b.test.ts`), additive, NOT registered yet because `sdk/conformance.test.ts` pins
+`sdk/ports.ts C` to the latest registered version. Producers already publish payloads valid under both versions.
+**Change:** add `...Object.values(R2B_STAGED)` to `CATALOGUE_V1` (move the replaced 1.0.0 entries – `ProductRef`, `TypeLibrary`,
+`ScaledUnderlay`, `FileSet`, and `Table` 1.1.0 – to `SUPERSEDED_V1`), append `R2B_STAGED_CHANGELOG` entries to `CHANGELOG`
+(same loop as R1), and in `sdk/ports.ts`: `ProductRef: '1.1.0', TypeLibrary: '1.1.0', ScaledUnderlay: '1.1.0', FileSet: '1.1.0',
+Table: '1.2.0', PhotoSet: '1.0.0'`. `PhotoSet@1.0.0` (new id) is registered already; the photos plugin declares its port by
+hand until `C` knows it. Optional: a data-type colour for PhotoSet in `ds/tokens.ts` (`file` group fits).
+- ProductRef 1.1: `products[]` = whole library on one port (`product` stays the first; `productsOf(payload)` reads both
+  shapes), `library {component, revision}`, product `id/category/manufacturer/collection/supplier/finish/colour/tags/size_mm/
+  texture/geometry/status`; collection `products` keyed by urn → element filters select single products.
+- TypeLibrary 1.1 (= R1-A7): opening type `name`, `nominal`, `structural`.
+- ScaledUnderlay 1.1 (= D-08) + `vectors` (B-02). FileSet 1.1: `version/versions/tags/kind/added/status`.
+- Table 1.2: `groups[] {key,label,depth,rows,totals}`, row `group`, `source {component, element}`, `cellStatus`.
+
+## B-02 (F – floor plan editor) – PDF vector snap layer + Trace mode (E14-F01-S07)
+The underlay publishes, per page, `ScaledUnderlay.pages[i].vectors = { segments: number[] /* flat x1,y1,x2,y2 in project mm */,
+count, truncated, minLength_mm }` (also on the top level for the first page). Segments are the page's own line work
+(pdf.js operator list in the render worker), cleaned (dups, < 1 pt dropped, collinear axis-aligned overlaps merged,
+longest first, ≤ 20 000), already transformed with the page `transform` and clipped to `crop`.
+Requested in the plan editor (types/floorplan, needs the underlay input port C-01):
+1. Snap targets from `vectors.segments`: endpoint, midpoint, nearest point on segment, segment–segment intersection; glyph
+   **"◇ PDF"** (label "wektor PDF"), visually distinct from model snaps; lower priority than model snaps at equal distance.
+2. Trace mode ("Obrys"): click inside a pair of parallel segments 50–500 mm apart → preview wall with axis on the midline,
+   thickness = distance (rounded to the nearest library wall type when within 10 mm), length = overlap; Enter accepts.
+3. Elements created from vectors carry the page provenance (D-09: `{ status:'project', source_status:'drawing', source_id }`).
+A spatial index (`sdk/ui SpatialIndex`) over the segments is enough (20 k segments).
+
+## B-03 (F – EditorHost) – `transact` host extra for "Użyj jako…" (E12-F01-S04)
+Documents plans one changeset (`core.createComponent` + `core.connect` with an element filter + `underlay.addPage` ×n, or
+`core.updateConnector` to widen an existing filter) – `types/documents/useas.ts planUseAs()`. Please pass
+`transact: (label, cmds) => runtime.transact(label, cmds)` next to `stageFile` in EditorHost (`EditorHostExtras.transact?`).
+Without it the button is disabled with an explanation. Undo removes the whole "Use as" in one step.
+
+## B-04 (F – shell Home) – "Upload anywhere" suggests a type
+`types/documents/useas.ts suggest({ name, mime }, firstBytes)` → `{ kind, uses: ('underlay'|'pricelist'|'quote'|'evidence')[] }`
+(pure). The Documents editor asks "Co to jest?" right after an upload. For Home's upload button please either move
+`suggest` + `USE_AS` to `sdk/` (no code change) or, after staging into a Documents component, open its editor – it shows
+the question for the newest file.
+
+## B-05 (costs owner / tech lead) – `costs` input `quotes: FileSet@^1 0..n`
+"Użyj jako → Wycena w kosztach" connects Documents `files` → `myhouse.costs.quotes`. The port does not exist yet; the
+connect is refused with the core message until it does.
+
+## B-06 (C – room sheet) – photos on the room sheet (E12-F02-S01 AC)
+Photos publish `pins: PhotoSet@1.0.0` (`photos[] { urn, blob, name, takenAt, caption, level, pin, heading_deg, elements[],
+annotations, tags, status }`). Please add `photos: PhotoSet@^1 0..n` to `types/room` and list photos whose `elements`
+contain the room URN or any element URN starting with `<roomUrn>.` (surfaces); show thumbnail, caption, date, ● measured.
+
+## B-07 (tech lead) – edited `sdk/catalog.test.ts` (F) – one line
+Library and Photos are no longer placeholders: moved `'library'`, `'photos'` from `PLANNED` to `READY` so the suite is
+green. Other agents making planned types ready will touch the same line – trivial merge.
+
+## B-08 (info) – part versions
+`documents files.yaml` stays version 1 (additive optional `history`, `tags`, `kind`), so `migrate/legacy.ts` (files/1) and
+its reverse mapping keep working. `schedule.yaml` is now version 3 (migrate 2→3: `groupBy/filters/order`, `level` hidden on
+room schedules); compute also reads unmigrated v1/v2 parts (`normalizeDef`). `library.yaml/1`, `photos.yaml/1` new.
+`underlay.yaml` stays 1 (optional `vectors` per page).
+
+## B-09 (F – package.json) – HEIC on demand
+E12-F02-S01 asks for HEIC decoded via WASM. No decoder is a dependency (e.g. `libheif-js`, LGPL-3). Today: HEIC uploads
+are stored and listed; Safari shows them, other browsers show an "open file" placeholder. Please decide on the dependency;
+the editor would `await import()` it only for HEIC files.
+
+## B-10 (A – cladding, D – interiors, E – model) – consuming the library
+- Read products with `productsOf(payload)` (contracts/r2b.ts). `FinishLayout.pieces[].product` / `bands[].product` = the
+  library product **id** (URN `<ws>/<library>#<id>` is stable across renames; the schedule matches id, URN or `#id`).
+- PatternLibrary ids: `grid`, `brick-1/2`, `brick-1/3`, `herringbone`, `chevron` (+ user patterns).
+- Tiles: `actual_mm {w,h}` (rectified size, w ≥ h), `thickness_mm`, `pack {pcs, m2}`, `texture {blob, size_mm}`.
+- Furniture/fittings: `size_mm {w,d,h}`; `geometry {blob (normalised GLB: metres, Y up, pivot at floor centre), bbox_m,
+  footprint_mm (plan: x right, y = −z), triangles, lods[]}`; plan symbols in the library part (`symbols[]`, id `sym-<product>`).
+
+## B-11 (info) – deviations
+- XLSX: own dependency-free writer (`types/schedule/xlsx.ts`) instead of SheetJS from a CDN – the CSP (`script-src 'self'`,
+  `connect-src 'self'`) forbids CDN code; output has group subtotal rows, frozen header, number formats.
+- Draco: decoder files are bundled (`?url`, same origin) and loaded only for Draco-compressed GLBs; meshopt likewise.
+  Not yet exercised in a real browser.
+
+D-12 (documents page inventory) – **resolved**: pdf.js in a Documents worker (`types/documents/pdf/`), `documents.setPages`
+re-reads PDFs uploaded before R2. D-08 and R1-A7 – implemented as staged contracts (B-01).
+
+## E-R9 (F, engine) – "no output yet" for an output port
+Render's `image` output has nothing to publish until the first still is rendered. The compute no longer throws: it
+returns `undefined` only in that state (a published image stays published – `render.yaml kept` – once there was one).
+Today the engine validates `undefined` against Image@1 and reports "output violates Image@1.0.0: (root): Required"
+(seen in a real-runtime chain). Proposal: a compute result `undefined` = port freshness `empty` (no problem, no hash;
+downstream connectors read it like a missing source, which `run()` already handles for inputs); sdk/fuzz and the
+conformance kit skip contract validation for `undefined` on such ports (optionally only for ports declared
+`optional: true` in OutputPortDecl, additive). Nothing else in the model/render needs it.
+
+## E-R10 (info) – consuming B's ProductRef 1.1 and A's / D's real outputs (verified)
+- Products: `productsOf`-style read of `products[]`; keys urn / id / sku / `#id`; `texture {blob, size_mm}` = one texture
+  repeat (may cover several tiles – the 3D shows a seeded tile-sized window), `geometry.blob` = product GLB (preferred
+  over `assets[kind=model]`), `finish` in Polish or English (mat/matowy, poler, lappato, satyna, połysk, struktura…),
+  `colour` free text → first colour word (biały, szary, grafit, beż, drewno, …) when there is no texture, `size_mm` / `dims_mm`.
+- Cladding (A): pieces are published as pitch cells (tile + joint, neighbours touching) – the 3D insets every piece by
+  half a joint to draw the grout; pieces published with gaps are kept as is.
+- Furnishing (D): PlacementSet 1.1 `size_mm` and `footprint` (absolute plan mm, extruded as is) and `category`
+  (placeholder colour) are used; the GLB still needs `transform.rotDeg` (about +z from +x) – please keep that convention.
+- Draco/meshopt-compressed GLBs: the model viewer's GLTFLoader has no decoders yet (counted as failed, box stays).
+  B bundles them in the library editor; moving that loader setup into the shared sdk/three (E-R5) would cover both.
+
+## A2-08 – integration round (status)
+- E-R6 / B-10 done: products come from ProductRef 1.0 or 1.1 (`productsOf()` of contracts/r2b.ts – whole library
+  catalogue; categories tile/board/paint/material are finishes, fixtures and furniture are skipped). Bands and pieces carry
+  the library URN `<ws>/<lib>#<id>` (a band that stored the bare id or `#id` is resolved to the URN). Pieces are
+  published for every tiles/boards/panel band of every option.
+- D-R2-06 confirmed, no rename needed: `cladding.assignProduct { surface, product }` works as the façade sends it
+  (kind defaults to tile, band = whole surface; `surface` may be the element id 'R07.S2' – it updates the existing finish
+  of the full SurfaceSet URN instead of adding a second one). `cladding.setOrigin { surface, x, y }` is accepted as an
+  alias of `{ surface, band, origin: [u, v] }` (first tile band when `band` is omitted).
+- D-R2-08 done for cladding: ServicePointSet points with `surface` + `u_mm` + `height_mm` (1.1) – or a plan position
+  projected through `frame3d` – are drawn on the wall view (glyph + label + u/h) and listed in the cut analysis; the
+  cut-list Table gets a `points` column ("Otwory na punkty") and rows for full tiles that need a hole.
+---
+
+# R2 – F platform
+
+## R2-F-01 – Component options A/B/C: `sdk/options.ts` (for agent A, cladding – adopt at integration)
+E08-F03-S01 is a generic SDK helper; nothing in core/, engine or the bus changes.
+
+```ts
+import { withOptions, optionViews, activeOptionId } from '../../sdk';
+export default withOptions(claddingPlugin, { parts: ['layout.yaml'] /* the parts that differ per option */ });
+```
+What the wrapper adds:
+- part `options.yaml/1` `{ list: [{ id: 'A', name: 'A', note?, parts? }] }`. **Swap layout:** the type's ordinary
+  parts always hold the ACTIVE option, so existing commands and the editor keep working unchanged; inactive options
+  keep their own copy of the optioned parts in `list[i].parts`. Active id = component setting `option`
+  (`activeOptionId(parts, settings)` falls back to the first option).
+- commands `<ns>.option.duplicate {from?, id?, name?, activate?}`, `.rename {id, name, note?}`, `.delete {id}`,
+  `.activate {id}` (`<ns>` = last segment of the type id, e.g. `cladding.option.*`); each is one undo step, carries
+  fuzz generators, the last option cannot be deleted, at most 8 options.
+- output `variants: VariantSet@1.0.0` computed by the engine over ALL options at once: per option `measures` = the
+  type's `MeasureDef`s evaluated on that option's parts (or `spec.measures(view, ctx, inputs)`), `summary` (or
+  `spec.summary`). Every other output keeps computing the active option, so downstream follows a switch.
+- Outputs that must carry all options (FinishLayout has `finishes[].option` and `options[]`) use
+  `optionViews(parts, ctx.settings, ['layout.yaml'])` → `[{ id, name, active, parts }]` and compute each view.
+- The editor host shows an option switcher (radiogroup A | B | C, menu: duplicate, rename, compare, delete) for any
+  wrapped type – the cladding editor needs no option UI of its own (it may still offer one).
+- Components created before the type adopted options: `ensureOptionsPart(parts)`; readers are tolerant (missing part = A only).
+
+Requests:
+- **(B, contracts, additive VariantSet 1.1):** `options[].active?: boolean` and `options[].name?` – today the active
+  flag is only derivable from the owner's settings; the compare view and decision board would like it in the payload.
+- **(A):** wrap the cladding plugin as above, declare `MeasureDef`s (area m², pieces, cuts, boxes, waste %) so the
+  VariantSet carries them, and emit FinishLayout `options[]` from `optionViews`.
+
+## R2-F-02 – Field mapping on connectors (E04-F02-S07) – info for all consumers
+`Connector.mapping` (already in core/model) now has a meaning for connectors whose source contract differs from the
+input's: `{ <target record field>: <source column id> | '=<constant>' }`. A `Table` output may be connected to any
+input whose contract has a record collection (Quantities.lines, Budget.lines, …); other collection contracts need an
+explicit mapping. Unmapped fields are auto-matched by name/synonym (Nazwa→item, Ilość→qty, J.m.→unit, Zapas→waste);
+`id ← row id`, arrays ← `[]`, `status ← row status | 'assumed'`, `derivation ← "<source> wiersz <id> (…)"`. Values are
+coerced (comma decimals, `10%` → 0.1, unit aliases m²/szt./mb). Unmapped required fields block the consumer's
+outputs with "Mapowanie pól wejścia „…”: brak przypisania dla wymaganych pól: …" (problem id
+`<component>:mapping:<connector>`). Code: `engine/fieldmap.ts`; UI: `shell/editor/FieldMappingDialog.tsx` (opened
+from Inputs & outputs → Edit mapping…, and right after connecting a mapped source). No interface change requested.
+- **(B, optional):** a CSV/XLSX import that publishes `Table@1.1` (e.g. in documents or library) makes this usable
+  without a costs-specific importer.
+
+## R2-F-03 – Underlay vector segments for Trace (agent B, `types/underlay/`, additive)
+The floor plan reads `pages[].vectors: { a: [x, y], b: [x, y] }[]` in **mm, plan frame** (already transformed – not
+px) from the underlay output (`ScaledUnderlay` page list). The editor merges collinear strokes (`editor/trace.ts`),
+offers them as Trace snaps and a "Ściana z podkładu" tool (click/Enter: one face → wall on the location line; two
+parallel faces 60–600 mm apart → wall on the axis, thickness reported). Older px polylines (`vectors: Pt[][]`)
+keep working. Please declare the field additively (ScaledUnderlay 1.x) and cap it (e.g. ≤ 50 000 segments/page,
+strokes shorter than 20 mm dropped) – the merge handles 20 k strokes in ~100 ms.
+
+## R2-F-04 – "Why is this value what it is?" from any editor (E06-F02-S10) – for schedule/costs/room/cladding owners
+EditorHost now passes two host extras (sdk/host.ts `EditorHostExtras`, read with `hostExtras(props)`):
+- `explain(urn, field?)` opens the chain dialog (engine/why.ts: record → URN references / expression identifiers /
+  same element upstream → … → survey reading with its spec as source). Put `<WhyButton explain={hostExtras(props).explain}
+  urn="ws/comp#R07.S2" field="netArea_m2" />` (sdk/ui) next to numbers in schedule cells, cost lines and inspectors.
+  Records are found by their contract key, so payload records need a stable key and, ideally, `scope`/`source` URNs or an
+  `expression`/`derivation` naming upstream record keys.
+- `outputOf(component, port)` – read-only output of any component (R1 D-05, done).
+Request (tech lead): freeze both in `EditorProps` (optional).
+
+## R2-F-05 – Object Explorer drop payload (E01-F01-S06) – for agent C (sheets)
+Dragging a component from the explorer (Ctrl Shift E) sets `dataTransfer` type `application/x-myhouse-component` with
+JSON `{ ws, id, type, name }` (`shell/explorerHost.ts COMPONENT_MIME`). The connections canvas shows/selects the node.
+**Request (C):** the sheet editor accepts this drop and adds the component's view (Drawing2D output) to the sheet.
+
+## R2-F-06 – `floorplan.addAnnotation` a?/b? (R1 C-03, done in F's types/floorplan) – catalogue freeze
+Dimension annotations may carry `a?/b?: { wall, side, face? }`; the stored points follow the faces when walls move
+(editor/display.ts `followFace`), the Dimension tool binds ends snapped onto faces. `commands.api.ts` is frozen, so the
+command type extends it locally – **request (tech lead):** add `a?: FaceRef; b?: FaceRef` to the catalogue entry.
+
+## R2-F-07 – engine / runtime additions (F-owned, additive; please merge into core/ at integration)
+- `EngineEx.setExternals(provider)` + `ExternalProvider` (engine/engine.ts): cross-workspace sources (E04-F03-S01).
+- `EngineResultEx.timings[] / totalMs` (per port ms, memo hit, logs) – dev panel (E38-F03-S04).
+- `Runtime.engineJobs()`, `externalConsumers(id)`, `externalUpdates()`, `externalComponents()`, `reloadExternal(ws)`.
+- Field mapping in the engine (R2-F-02) and part upgrades on load (`sdk/parts.ts upgradeParts`, R1-A2 done: older part
+  versions migrate, parts a type added later come from `create()`, PartRefs updated, written at the next save).
+- `EditorParams` gains `compare`, `split`, `details`; the connections route gains `canvas` (router.ts).
+
+## R2-F-08 – status of R1 items addressed to F
+- A2 part migrations on load – **done** (R2-F-07). A3 `levelDefs` input on the floor plan – **not done**: the model's
+  `levelDefs` output depends on its `levels` input (the plans), so plan ← model.levelDefs is a port cycle. Needs the
+  model (E/B) to publish LevelDefs from its own parts only; then add the port (one line in floorplan/index.ts + INPUTS).
+- C-03 – **done** (R2-F-06). D-05 – **done** (R2-F-04). C-09 landscape phone – **done** (phone layout when
+  height < 520 px and width < 1024 px).
+
+## R2-F-09 – shell bundle budget (tech lead, all agents)
+After lazy-loading every R2 shell view the shell is at **299.9 KB gz of the 300 KB budget** (docs/dev/perf/bundle-size.mjs).
+js-yaml (~104 KB raw) and the floor plan/schedule/survey/model command modules sit in the entry chunk because the
+runtime registry imports the plugins eagerly; any further growth trips the bench job. Suggest: register plugins with
+lazy `commands`/`outputs` or move YAML parsing to a lazily imported store module.
+
+### D-R2-11 (E) – the 3D ignores PlacementSet `size_mm` for products without a ProductRef
+Found in the end-to-end chain (`types/furnishing/chain.test.ts`): type-default products (`generic:*`, `kitchen:*`) have
+no ProductRef, so `types/model/finish.ts furnitureSize` sizes them by name (a 1000×600×2900 tall unit is drawn
+600×600×800). Placements carry `size_mm {w,d,h}` (D-R2-02): please use `pl.size_mm` before the name defaults
+(one line). Transform convention (E-R7) matches: centre, underside, rotDeg about +z from +x towards +y, w along local x.
+
+### D-R2-12 (tech lead / F) – template + editor hooks need only `transact(label, ops)`
+`bathroom` editor reads `props.transact` (same shape as documents' Use-as: `(label, {type, target, payload}[]) => id`).
+Shell templates: `plugin.templates[i].plan(state, opts, registry?)` returns `{ label, commands, focus }` → `transact(label,
+commands)` then open `focus`. Nothing else is needed from F.
+
+## B-12 (A – Finishes/cladding, all consumers) – finish products of every kind (owner priority)
+ProductRef 1.1 (and the Library part) carry optional spec groups (`contracts/r2b.ts FinishSpecs`): `paint {system NCS|RAL|
+manufacturer|other, code, sheen, coverage_m2_per_l, coats, cans_l[], hex}`, `plaster {consumption_kg_m2, bag_kg, layers,
+thickness_mm, sealer_m2_per_l}` (decorative plaster, microcement), `wallpaper {roll_width_mm, roll_length_m, repeat_mm,
+match}`, `panel {module_width_mm, length_mm, gap_mm, depth_mm, orientation}` (panels, slats), `board {length_mm, width_mm,
+layouts[], click, wear_class}` (wood, laminate, LVT), `carpet {roll_width_mm, pile}`, `stone {type, slab_mm, sealing}`,
+`ceiling {board_mm, profile_system, grid_mm, profile_m_per_m2}`, `trim {profile, piece_length_mm, height_mm}`; categories
+`stone, panel, plaster, wallpaper, carpet, ceiling, trim` added; price units `l`, `kg` added. Pure helper
+`finishQuantity(product, { area_m2 | length_m, height_mm?, wastePct? })` → purchase units (paint litres + least-volume
+can mix, plaster bags, wallpaper rolls with repeat, panel pieces/packs, board packs, carpet metres, ceiling boards +
+profiles, trim pieces). Integration: cladding `productsOf` maps every kind (A please review `types/cladding/engine.ts`);
+the finish-materials schedule (template `tiles`, now "Materiały wykończeniowe") shows the purchase and cost per product.
+
+## R2-C7 (integration round, info) – done / edited outside my folders
+- Registered `Drawing2D@1.1.0` (approved by the tech lead): `contracts/deliverables.ts` (`Drawing2DV1_1`), catalogue +
+  superseded list + changelog in `contracts/index.ts`, `sdk/ports.ts` `C.Drawing2D = '1.1.0'`. Every 1.0 payload
+  (including D's) validates.
+- `migrate/integration.test.ts:35`: room-sheet outputs are now `ceiling, finishes, floor, room, unfolding, view`
+  (one-line expectation update, same as the tech lead's earlier integration edit).
+
+## R2-C8 (A – cladding) – observations from the tiler sheets on the real output
+- `startCorner` is `'N1'` on every surface; the sheets use the kernel convention `Sk: Nk → Nk+1` unless a different
+  corner is given. Please publish the surface's own start corner (SolvedSurface.corners[0]).
+- Local cladding products (part `products`) have no ProductRef, so FinishLayout consumers only see the id. The
+  sheets read names and order quantities from the cladding's `quantities` output (connect it to the sheet's
+  `Ilości` input). A `products` or `labels` map in FinishLayout 1.1 would make this direct.
+- Finishes addendum: the sheets/room sheet already read FinishLayout 1.1-style extras as optional strings/fields:
+  any band `kind` string (wallpaper, slats, carpet, stone, ceiling, ceiling-system, gypsum, cove, cornice, skirting…),
+  `bands[].colour`, `buildUp` (string or string[]), `outline` (zone polygon in the surface frame – ceiling drops,
+  coves, partial finishes), `height_mm` (ceiling zone height), `direction`/`rotationDeg` (laying direction).
+  Catalogue: `sdk/drawing/finishes.ts`.
+
+## R2-C9 (D – interiors) – drawings on sheets
+Rendered per D-R2-08 (circle `[centre, point]`, arc `[centre, start, end]`, dimension `[from, to, offset point]`).
+Your dimension texts are absolute mm (`'2400'`) while contractor sheets state "Wymiary w cm" in the title block; either
+leave `text` empty (the sheet then formats the length in the sheet's unit) or set the sheet units to mm. Polygons
+without `pen` are stroked when they carry `style.stroke`/`style.width_mm` or no fill.
+
+## E-R11 (A, B) – FinishLayout 1.1: what the 3D renders today (build against these, additive)
+The model renders every band kind; fields it reads loosely (synthetic payload: `types/model/fixtures-interiors.ts
+livingLayout`). Please align FinishLayout 1.1 with these names or tell me yours – the reader is one function
+(`types/model/finish.ts bandKind` + `BandExtras`):
+- `band.kind`: 1.0 kinds plus `microcement`, `wallpaper`, `carpet`, `stone`, `slats`, `ceiling` (aliases: lamele,
+  ceiling-system, laminate, lvt, parquet, tapeta, wykładzina, kamień, mikrocement) – or 1.0 kind + `band.material`
+  subtype (`plaster` + `microcement`, `panel` + `slats`, `paint` + `ceiling`).
+- `band.color` ('#rrggbb' | 'RAL 9010' | 'NCS S 1050-Y90R'), `band.sheen` (mat / satyna / połysk …), `band.repeat_mm`
+  (wallpaper texture repeat), `band.direction` (u | v, boards/slats), `band.board { length_mm, width_mm, stagger: 0.33 |
+  'random' }` (boards are generated in 3D when no pieces are published), `band.slat { width_mm, gap_mm, depth_mm,
+  backing }`, `band.ceiling { drop_mm, inset_mm, led: false | { color, intensity, margin_mm } }`.
+- `finish.trims: [{ kind: 'skirting'|'cornice', height_mm, depth_mm, profile: 'flat'|'ogee'|'classic', color, product }]`
+  – drawn as profiles along the wall bottom / top, split where an opening reaches the edge.
+- B: a paint/RAL/NCS `colour` on ProductRef is read the same way (parseColour).
+Without these fields: paint/plaster use product colour or neutral defaults; tiles keep working as before.
+
+## R2 – H workflows (Przepływy pracy = Fabric task flows; optional overlay, never a gate)
+Code: `app/src/flows/` (pure: model, 18 predefined flows, settings ops, status, planners, YAML/JSON io) and
+`app/src/shell/flows/` (UI). Storage: `workspace.settings.workflows = { active, flows: [{ id, def, source, assignments,
+done }] }`, every edit = ONE `core.updateWorkspace` (undoable); create-for-task / apply-flow / save-as-flow = ONE
+`runtime.transact`. No core change needed. A workspace has none, one or several flows (owner decision, AUTHORING-MODES §5–7).
+
+### H-01 (F) – mount points (all exported from `shell/flows/index.ts`; load lazily – R2-F-09 bundle budget)
+1. **New workspace** (`overlays.tsx NewWorkspaceDialog`): replace with `<NewWorkspaceFlowDialog open onClose />`
+   (same name/kind fields + `WorkflowPicker`; default "Bez przepływu"; starter-components checkbox for flows that have
+   starters). Load it with `lazy(() => import('./flows'))` so the flow library stays out of the entry chunk. Or keep F's
+   dialog and call `createWorkspaceWithFlow(runtime, registry, { name, kind, flow, starters, locale })`.
+2. **Workspace page, components tab** (`pages/workspace.tsx ComponentsList`): render `<WorkflowView selected onSelect />`
+   above the list (desktop beside/instead of FlowStrip; phone too – it has its own vertical layout). Route param
+   proposal: `?task=<flow>:<task>` in `ListFilters`; filter rows with `componentsOfTask(wf, flow, task, live)` (from
+   `useWorkflows().wf`). With no workflow the view is a one-line invitation (add / save as workflow / import).
+3. **Row menu** (`common.tsx useVerbs` or the list's ⋯): append `useTaskAssignItems()(componentId)` ("Przypisz do zadania:
+   …", "Odepnij od zadania") – the keyboard alternative to drag. Make list rows draggable with
+   `setComponentDrag(e, id)` so they can be dropped on task cards; add a "Zadanie" column if wanted
+   (`taskOf(activeFlow(wf), id)?.name`).
+4. **Connections canvas** (`canvas/Canvas.tsx`): `<WorkflowCanvasOverlay onHighlight={ids => …dim others…} />` as an
+   absolutely positioned child of the canvas host; or draw hulls yourself from `canvasTaskGroups(wf, statuses, locale)`
+   (task colour, glyph, state, component ids). Canvas nodes may call `setComponentDrag` on HTML5 drag to assign by drop.
+   "Zapisz jako przepływ" from a saved canvas: `useWorkflows().saveAsFlow(name, visibleNodeIds)`.
+5. **Purge**: after `core.purgeComponent`, optionally dispatch `planEdit(state, wf => workflowOps.prune(wf, state))`
+   (readers ignore missing components anyway).
+
+### H-02 (tech lead) – R1 workspace templates → flows
+`shell/templates.ts` (4 templates) can be retired: each template is a flow with starters (`flowForTemplate(id)` →
+existing-pdf = Inwentaryzacja, measure = Rzut 2D + 3D, blank-plot = Ogród, one-room = Remont). `planApplyFlow(state,
+registry, def, { starters: true, locale })` creates the same components and wires every template edge (tested in
+`flows.test.ts`), plus assigns them to tasks. Proposal: Home "Zacznij od" cards call `planApplyFlow` instead of
+`planTemplate`; keep `templates.ts` until E2E `pdf-start`/`r07-replay` are switched (they click `.sh-startcard`).
+
+### H-03 (F, i18n) – copy
+UI strings live in `shell/flows/useWorkflows.ts COPY` (pl/en). Move into `i18n.ts` at will.
+
+### H-04 (all type owners) – info
+Task recommendations use type ids only; suggested connections are resolved from manifests by contract
+(`shell/canvas/graph contractsCompatible`), loop-safe, inputs with default policy `pinned` start as `review`.
+`flows.test.ts` fails if a flow recommends an unregistered type or a suggested pair no longer has compatible ports –
+adjust `flows/library.ts FEEDS` when you remove a port.
+
+## A2-09 – Finishes (owner priority) and FinishLayout 1.1 (registered, approved by the tech lead)
+- Cladding is now **Wykończenia / Finishes** (type id stays `myhouse.cladding`): floors, walls, ceilings and trims.
+  Families: tiles / stone / veneer (pieces + cut plan), boards / laminate / vinyl (pieces, stagger pattern), wall panels,
+  paint (NCS / RAL / manufacturer code, primer + coats), decorative plaster, microcement / epoxy (`resin`), wallpaper
+  (roll, repeat, match → drops and rolls), slats / lamele (module, gap, battens), carpet (roll strips), ceiling systems
+  (plasterboard with drops / levels / LED cove / hatches, suspended grid, stretch, slat, acoustic), floor build-up layers
+  (finished floor level), trims (skirting with corners and door ends, cornice, corner beads, transitions, edge profiles),
+  expansion gap; cost per line when the product has a price in a matching unit.
+- **FinishLayout@1.1.0** (`contracts/r2.ts`, CATALOGUE_V1; 1.0.0 stays registered in SUPERSEDED_V1; CHANGELOG entry;
+  `sdk/ports.ts C.FinishLayout = '1.1.0'`): band kinds `wallpaper | slats | carpet | resin | ceiling | veneer`, band
+  `finish`, `colour {system, code, hex?}`, `module {width_mm, gap_mm?, length_mm?, repeat_mm?, match?}`,
+  `ceiling {system, drop_mm?, levels?, cove?, hatches?}`, `layers[]`; finish `finishedLevel_mm`, `expansionGap_mm`,
+  `trims[] {kind, product?, length_m, height_mm?, profile?, corners?}`. Pieces are published for tiles, boards, panel and
+  veneer bands; the other kinds are area finishes (E: paint-like fill with `colour.hex` or the product swatch; wallpaper
+  drops every `module.width_mm`, slats `width + gap` stripes, ceiling board joints; C: same on unfoldings and plans).
+- New commands: `cladding.applyToSurfaces { surfaces[], product, productKind? }` (whole floor / all walls / whole room in
+  one click), `cladding.setTrims { surface, trims?, skirtingProfile?, skirtingHeight_mm?, expansionGap_mm? }`.
+- Requests: (B) ProductRef 1.2 optional `kind` (the Finishes product families above), `roll {width_mm, length_mm}`,
+  `repeat_mm`, `coverage` – today the library category (tile/board/paint/material) + tags/name refine the family.
+  (E/C) render the new kinds as described above.
+
+## A2-10 (F, shell) – editor area grows with the component panel instead of scrolling it
+With the "Panel składnika" open on Inputs & outputs, a type with five inputs (cladding) makes `.sh-edbody` / `.sh-editor`
+taller than the viewport (812 px split → 1335 px editor): the side panel's content height drives the flex row, so
+canvas editors are fitted into an area that extends below the screen. Suggest `min-height: 0` on `.sh-edbody` and
+`.sh-editor` and `overflow: auto` on the panel body. The cladding root is now `flex: 1 1 0; min-height: 0; overflow: hidden`
+so it never drives the height itself.
+
+## A2-11 – B-12 reconciled (status)
+Finishes reads the ProductRef 1.1 finish spec groups (contracts/r2b.ts `FinishSpecs`) as the source of family, size,
+coverage, pack, colour and roll: paint (coverage, coats, NCS/RAL code + hex, can sizes → least-volume can mix via
+`cansFor`), plaster/microcement (consumption, bag), wallpaper (roll, repeat, match), panel/slats (module + gap →
+pitch, module for lamele quantities), board (length × width, pack), carpet (roll width), stone (slab), ceiling
+(board size, CD/UD → plasterboard), trim (piece length, height; profile/name → skirting, cornice or profile); the latest
+dated price is used. A2-09's ProductRef request is covered by these groups – no further contract change needed.
+
+## R2-F-10 – integration round (done)
+- `EditorProps` (frozen, optional): `transact(label, cmds)` (targets: missing = own component, `'comp'` = same workspace,
+  `'ws/'` workspace commands), `explain`, `outputOf`, `sourcePayload(connectorId)` (unfiltered source output).
+  `ComponentTypePlugin.templates?: TypeTemplate[]`. Headless test: `shell/editor/transact.test.ts` (Use-as, room
+  sheets for all rooms, bathroom fit-out, shell templates through the real runtime).
+- Type templates: "Nowy składnik" → Szablony (room picker) and the editor ribbon (Wstaw → Szablony) for a selected room.
+- WhyButton in schedule cells / finishes quantities / room-sheet areas: **owners (B, A, C)** – use
+  `props.explain?.(urn, field)` or `<WhyButton explain={props.explain} …/>` (sdk/ui); records need contract keys.
+- E-R9 done: a compute returning `undefined` = no output yet (port `incomplete`, no hash, no problem); fuzz and the
+  conformance kit skip it.
+- H-01 mounted (new-workspace flow dialog lazily, WorkflowView + `?task=` filter, row-menu assign items, draggable name
+  cells, canvas overlay); H-02 Home start cards apply `flowForTemplate` + `planApplyFlow` (templates.ts kept as fallback).
+  H-03 (COPY → i18n) not done (H's file). Drag payloads: `application/x-myhouse-component` = component id (`ws/id`
+  across workspaces, same as H's DRAG_MIME); the explorer adds `application/x-myhouse-component+json` `{ws,id,type,name}`.
+
+## R2-F-11 – authoring modes framework (docs/design/AUTHORING-MODES.md)
+- `ComponentTypeManifest.authoring?: { modes, importers?, tableCommand?, sources? }`; `sdk/authoring.ts authoringOf()`
+  derives defaults (YAML + form always, drawing for 2D/3D editors, file when an importer matches).
+- YAML tab in every editor (pane `?pane=yaml`): canonical YAML per part, zod validation, field docs + key completion
+  (`sdk/schemaDoc.ts` zod → JSON Schema), diff preview, Apply = ONE `core.replacePart { path, value }` (new core
+  command, validated against the part schema), read-only on `?at=`.
+- `sdk/importers.ts`: `registerImporter({ id, kinds, types, sniff, parse → { preview, commands, focus, source } })`;
+  generic `yaml-parts` (any type) and `csv-table` (CSV/TSV/XLSX → Table@1 handed to `authoring.tableCommand`).
+  **Type owners:** register importers for your formats (DXF walls, IFC, KML, GLB …) and declare `tableCommand` where a
+  table makes sense (costs price lists, library products, schedule extra rows).
+- Shell: "Importuj plik…" (Wstaw tab), file drop on editor / canvas / Home → preview → one changeset with the file kept
+  in Documents (`documents.addFiles`); empty-state modes strip; "Nowy składnik → Jak zaczniesz?".
+- **(G)** external sources: `shell/editor/sourceSlot.ts registerSourceBinding({ id, label, types, policies, start(ctx) })`
+  – write through commands inside `runtime.withMode({ mode: 'external', source }, …)` or `transact(label, cmds, { mode:
+  'external', source })`.
+- Provenance: every changeset carries `meta: { mode: file|yaml|draw|form|capture|assistant|external, source? }`
+  (`runtime.withMode`, `transact(…, mode)`; editor dispatch = draw, YAML = yaml, import = file, default form).
+  **Request (tech lead):** add `meta?: { mode; source? }` to `core/model Changeset` and show it in history.
+- Conformance: standalone checks (compute with no inputs, no required input ports, ≥ 2 authoring modes); current
+  offenders in `sdk/conformance-required-inputs.ts` (required inputs: model, section, room, furnishing, kitchen,
+  bathroom, lighting, plumbing, garden, decision, render; compute throws without inputs: underlay).
+- Known upstream failure (not F): `types/cladding` 2 tests (library catalogue / finish kinds) fail on feature/r2 itself.
+- I resolved leftover conflict markers in `types/furnishing/model.ts` and `types/lighting/compute.ts` (HEAD side) in the
+  previous merge – owners please confirm.
+
+# R2 – G site-context
+
+Agent G (branch `r2/site`): site context component `myhouse.site` (Otoczenie działki), the external data-source
+connector framework `app/src/external/` (authoring mode "External connector" for all types, Import/Live policies) and
+the "Źródła danych" page `app/src/shell/sources/`. Details: `app/src/external/README.md`.
+
+## G-01 (F, shell) – mount "Źródła danych" and install the service
+- At boot: `import './sources/install';` in `shell/main.tsx` (or `boot.ts`). It creates the browser-local source
+  manager and installs it into the port `contracts/external.ts` (`installExternalSources`). Without it the Site editor
+  shows "Moduł Źródła danych nie jest dostępny" and only renders stored data.
+- Route `#/sources` → `<SourcesPage />` from `shell/sources` (default export too). Suggested entries: Settings →
+  "Źródła danych", Create hub → "ze źródła". `openManager()` of the service sets `location.hash = '#/sources'`.
+- "Nowy składnik → ze źródła": `sourceBindings(typeId?, capability?)` lists `{ typeId, capability, policy, label,
+  command, help }`; `<SourcePicker capability=… value onChange readyOnly />` picks a configured source. Proposed flow:
+  pick capability/source → pick binding → create the component (`createComponent`) → for Live dispatch
+  `binding.command` with `{ id, title, kind, sourceId, connector, policy: 'live', attribution }` (site.addLayer);
+  for Import open the new component's editor on the matching panel (the editor runs the request, needs user input
+  such as a parcel id). API for other types: `registerSourceBinding()` (external/bindings.ts), `registerConnector()`.
+- Router/i18n tests may need the new route; no change in `shell/` was made by G.
+
+## G-02 (B / tech lead, contracts) – four new contract ids registered (additive)
+`contracts/site.ts`: SitePlacement@1.0.0, Terrain@1.0.0, MapBackground@1.0.0, SiteFeatures@1.0.0 (+ helpers
+`terrainNode`, `terrainHeightAt`, `terrainMesh`). `contracts/geo.ts`: PL-1992/PL-2000 (Krüger n⁶, < 1 mm vs PROJ),
+Web Mercator tiles, project-frame transforms identical to `kernel/coords.ts`. `contracts/external.ts`: the
+ExternalSources port. Edits outside G's folders, minimal and additive – please review at integration:
+`contracts/index.ts` (imports, CATALOGUE_V1, CHANGELOG, re-exports), `contracts/fixtures/demo-house.ts`
+(`...SITE_DEMO` from the new `fixtures/site.ts`), `contracts/contracts.test.ts` (V1_IDS list).
+SitePlacement.geo is optional (raw canvas – the house can exist without site context).
+
+## G-03 (F, sdk) – ports and catalogue test
+`sdk/ports.ts`: `C` gains MapBackground/SiteFeatures; `UNREGISTERED_PLANNED` is now empty (approved in the task).
+`sdk/catalog.test.ts`: 'site' moved from PLANNED to READY (the type is real now, maturity `basic`).
+
+## G-04 (tech lead) – .gitignore anchoring
+`.gitignore` had unanchored `site/`, `sources/`, `project/` which silently ignored `app/src/types/site/**` and
+`app/src/shell/sources/**`. Anchored to the repo root (`/site/`, `/sources/`, `/project/`); the house-data rule is
+unchanged (`*.myhouse.json`, `app/public/project/`).
+
+## G-05 (tech lead) – dependency
+`3d-tiles-renderer@^0.5.4` (Google Photorealistic 3D Tiles). Imported only dynamically from `external/google3d.ts`
+→ separate chunk, not in the boot bundle. No proj4 needed.
+
+## G-06 (consumers) – how to use the site outputs (integration later)
+- **Floor plan (F)**: optional inputs `site: SitePlacement 0..1` (parcel outlines, setback lines `setbacks[].line`,
+  all PCS mm – draw as underlay) and `background: MapBackground 0..1` (live raster: `externalSources()?.raster(
+  layer.sourceId, { crs: geo.crs, bbox, width, height, layer })`, bbox from `projectToGrid(geo, …)` of the view;
+  imported images: `layer.image.corners` in PCS). Show `layer.attribution` (and the "Google Maps" logo for
+  `connector` starting with `google.`).
+- **Building model 3D (E)**: inputs `site: SitePlacement 0..1`, `terrain: Terrain 0..1` (use `terrainMesh()`;
+  PCS mm, z rel. ±0.00 → scene (x, z, y)/1000), `scene: Scene3D` from site (parcels, neighbour volumes, trees,
+  layer 'site') and `background: MapBackground 0..1` for `kind: 'tiles3d'` → `externalSources()?.mountTiles3d(
+  sourceId, { scene, camera, renderer, anchor: { lon: geo.lonLat[0], lat: geo.lonLat[1], height_m: geo.origin.h +
+  N }, trueNorthDeg: geo.trueNorthDeg })` where N ≈ 29–36 m quasi-geoid undulation in Poland (user-adjustable; the
+  Site editor exposes it). Call `handle.update()` per frame and show `handle.attributions()`.
+- **Sheets (C)** – PZT (site plan): SitePlacement (parcels with numbers, setbacks, footprint, `geo.trueNorthDeg` for
+  the north arrow, CRS/coordinates of the origin for the title block) + SiteFeatures (neighbours, roads, trees).
+- **Garden (future)**: the planned type's input `site: SitePlacement` is produced now.
+
+## G-07 (F) – manifest `authoring` (AUTHORING-MODES rule 3)
+Site supports file (KML/KMZ, GeoJSON, GeoTIFF, ASC/XYZ, DXF, GML, SHP), drawing (parcel outline, house drag/rotate),
+form (placement fields), external (Geoportal/Google/OSM). Please add the optional manifest field
+`authoring?: ('file' | 'yaml' | 'drawing' | 'form' | 'external')[]` to ComponentTypeManifest; G will fill it.
+
+## G-08 (tech lead) – types reaching platform services
+Types may import only sdk/contracts/core/kernel, so external services are reached through the port in
+`contracts/external.ts` (install/get). If a direct `types → external` import is preferred later, add 'external' to
+the allowed areas in `sdk/boundaries.ts`; nothing in G depends on it.
+
+# R2 – E model-render (heights + site context)
+
+## E-R12 (A, floor plan catalogue) – clear a room height override
+Height editing in 3D routes `floorplan.setRoom { room, clearHeight }` (room override) and `floorplan.setLevel { ceiling }`
+(level default). The frozen catalogue has no way to REMOVE a room override (back to the level default) – the 3D panel
+therefore offers only "set". Request (additive): `floorplan.setRoom { …, clearHeight: null }` (or a separate
+`floorplan.clearRoomHeight { room }`) that deletes `rooms.yaml clear_height`. The model editor will show a
+"Wróć do domyślnej kondygnacji" button once it exists.
+
+## E-R13 (info, G-06 consumed) – site inputs of the Building model
+`myhouse.model` now declares optional inputs `site: SitePlacement 0..1`, `terrain: Terrain 0..1`,
+`context: Scene3D 0..1` (Site's `scene` output) and `background: MapBackground 0..1` (suggested sources from
+`myhouse.site`). They are drawn in the 3D editor only (terrain mesh cut under the lowest storey, neighbour volumes /
+parcels / trees in the 'site' layer, Google 3D tiles mounted lazily through `externalSources().mountTiles3d` with the
+anchor `geo.lonLat` + `geo.origin.h + undulation` – default 33 m, adjustable in the panel – and live attribution).
+The published `scene` output stays building-only (its dependsOn is unchanged), so recomputes are not triggered by
+site changes. Placement is the identity (everything is PCS); nothing else needed from G.
+
+# R2 – F platform (heights, sources mount, classification)
+
+## F-R2-20 – heights (owner feedback) – no frozen change
+`floorplan.setRoom { room, clearHeight }` and `floorplan.setLevel { ceiling, elevation, slab, wallTop }` are implemented
+fully. New (additive, NOT in the frozen catalogue – please add it): `floorplan.setRoomHeights { rooms[], clearHeight? | reset? }`
+– one command for a multi-selection and for "reset to level default". Geometry.Level/RoomSet rooms carry an additive
+`why.clearHeight_mm { derivation, source }` that `engine/why.ts` reads (level default vs room override vs measurement).
+Accepting a survey height reading dispatches `floorplan.setRoom` with `claim { status: 'measured', sourceId:
+'bind:<survey>:measurements/<key>' }` (R1-A5) – readings are found by `target: { element: 'R01', quantity: 'height' }`.
+
+## F-R2-21 – G-01/G-03/G-07 mounted
+`#/sources` route + rail entry + Settings card "Źródła danych"; the external sources service is imported lazily at
+boot (own chunk). "Nowy składnik → ze źródła" goes through `shell/editor/sourceSlot.ts` (`shell/editor/sourceBridge.tsx`
+registers one slot entry per type from `external/bindings.ts`; Live → `binding.command` with `{ id, title, kind,
+sourceId, connector, policy: 'live', attribution }`, Import → opens the editor). `manifest.authoring` accepts the
+array form `['file','yaml','drawing','form','external']` ('drawing' = 'draw'); read it through `sdk/authoring.ts
+authoringDecl()`.
+
+## F-R2-22 – classification (tech lead addendum, approved additive)
+`contracts/classification.ts` (+ generated `classification-data.ts`, `app/scripts/gen-classification.mjs` from
+`docs/design/standards/rules/classification.yaml`): schema, `defaultClassification(kind)`, `classificationOr()` and
+kind mappers (`wallKind`, `openingKind`, `surfaceKind`, `servicePointKind`, `placementKind`, `sceneNodeKind`).
+`contracts/r2c.ts`: Geometry.Level@1.3.0, RoomSet@1.2.0, SurfaceSet@1.2.0, PlacementSet@1.2.0, ServicePointSet@1.2.0,
+Scene3D@1.4.0 (optional element `classification`), registered with changelog; `contracts.test.ts` latest map and
+`r2b.test.ts` (B's staged versions are no longer the latest) adjusted. Kernel: optional `classification` on KWall,
+KOpening, RoomTag, KSlab/KRoof/KStair and their solved records – the solver fills the default. The floor plan stores
+an authored override (`classification` on walls/openings/rooms parts) and emits it on Geometry.Level and RoomSet.
+**Requests to the other producers** (not my folders): fill the default when absent with the helpers –
+E `types/model` (SurfaceSet surfaces: `classificationOr(undefined, surfaceKind(s.kind))`; Scene3D nodes: pass the
+element's classification through, else `sceneNodeKind(node.kind)`), D `types/furnishing` (PlacementSet:
+`placementKind(category)`), D `types/lighting`/`types/plumbing` (ServicePointSet: `servicePointKind(kind)`).

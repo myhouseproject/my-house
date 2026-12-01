@@ -29,6 +29,10 @@ export interface PlanDisplayOptions {
   k?: number;
   /** Element ids hidden from the static layer (being previewed in the overlay). */
   hide?: ReadonlySet<string>;
+  /** R2 Wysokości view: room fill by clear height (falls back to the plain room fill). */
+  roomFill?(id: string): string | undefined;
+  /** R2 heights: values and Δ badges drawn above the tags (not pickable). */
+  heights?: DItem[];
 }
 
 export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): DisplayList {
@@ -37,12 +41,13 @@ export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): Disp
   if (o.underlay?.length) layers.push({ id: 'underlay', items: o.underlay, opacity: o.underlayOpacity ?? 0.4, pickable: false });
   if (o.ghost) layers.push({ id: 'ghost', opacity: 0.15, pickable: false, items: wallItems(o.ghost, () => undefined, new Set()) });
 
-  const rooms: DItem[] = sol.rooms.filter(r => !hide.has(r.id)).map(r => ({ k: 'path', id: o.urn(r.id), pts: r.polygon, closed: true, style: { fill: ROOM_FILL, stroke: ROOM_STROKE, width: 1 } }));
+  const rooms: DItem[] = sol.rooms.filter(r => !hide.has(r.id)).map(r => ({ k: 'path', id: o.urn(r.id), pts: r.polygon, closed: true, style: { fill: o.roomFill?.(r.id) ?? ROOM_FILL, stroke: ROOM_STROKE, width: 1 } }));
   layers.push({ id: 'rooms', items: rooms });
   layers.push({ id: 'walls', items: wallItems(sol, o.urn, hide) });
   layers.push({ id: 'openings', items: openingItems(sol, o.urn, hide) });
   layers.push({ id: 'tags', items: roomTags(sol, o), pickable: false });
-  const ann = annotationItems(o.annotations ?? [], o);
+  if (o.heights?.length) layers.push({ id: 'heights', items: o.heights, pickable: false });
+  const ann = annotationItems(o.annotations ?? [], o, sol);
   if (ann.length) layers.push({ id: 'annotations', items: ann });
   if (o.dimensions?.length) layers.push({ id: 'dimensions', items: drivingDimItems(sol, o.dimensions, o.urn, o.locale) });
   if (o.measurements?.length) layers.push({ id: 'measurements', items: o.measurements });
@@ -129,9 +134,21 @@ export function roomTags(sol: PlanSolution, o: Pick<PlanDisplayOptions, 'locale'
   return out;
 }
 
-function annotationItems(list: StoredAnnotation[], o: PlanDisplayOptions): DItem[] {
+/** R1 C-03: a stored point bound to a wall face moves perpendicular onto the face's current line (keeps its position along). */
+export function followFace(sol: PlanSolution, p: Pt, ref: { wall: string; side: -1 | 1; face?: 'core' | 'finish' | 'axis' } | undefined): Pt {
+  const w = ref && sol.walls.find(x => x.id === ref.wall);
+  if (!w) return p;
+  const [f0, f1] = faceLine(w, ref!.side, ref!.face ?? 'core');
+  const d = [f1[0] - f0[0], f1[1] - f0[1]], L2 = d[0] * d[0] + d[1] * d[1];
+  if (!L2) return p;
+  const t = ((p[0] - f0[0]) * d[0] + (p[1] - f0[1]) * d[1]) / L2;
+  return [f0[0] + d[0] * t, f0[1] + d[1] * t];
+}
+
+function annotationItems(list: StoredAnnotation[], o: PlanDisplayOptions, sol?: PlanSolution): DItem[] {
   const out: DItem[] = [];
-  for (const a of list) {
+  for (const a0 of list) {
+    const a = a0.kind === 'dimension' && sol && (a0.a || a0.b) ? { ...a0, at: followFace(sol, a0.at, a0.a), ...(a0.to ? { to: followFace(sol, a0.to, a0.b) } : {}) } : a0;
     const id = o.urn('ann:' + a.id);
     if (a.kind === 'text') out.push({ k: 'text', id, at: a.at, text: a.text ?? '', size: 12, sizeMm: 120, anchor: 'start', color: '#111827', halo: PLAN_BG });
     else if (a.kind === 'dimension' && a.to) out.push({ k: 'dim', id, a: a.at, b: a.to, offset: 0, text: fmtNum(dist(a.at, a.to), o.locale) });

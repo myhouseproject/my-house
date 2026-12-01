@@ -1,0 +1,198 @@
+// Furniture & fixtures – part schema, built-in generic catalogue and the private shapes of consumed contracts.
+import { z } from 'zod';
+import type { ResolvedInputs } from '../../sdk';
+import { productsOf } from '../../contracts/r2b';
+
+export const PART = 'furnishing.yaml';
+export const TYPE_ID = 'myhouse.furnishing';
+export const ICON = 'M4 14h16v4H4zM6 14V9h12v5M6 18v2M18 18v2';
+
+export const SERVICE_KINDS = ['socket', 'data', 'water_cold', 'water_hot', 'waste'] as const;
+export type ServiceKind = typeof SERVICE_KINDS[number];
+export const CATEGORIES = ['sanitary', 'kitchen', 'storage', 'bed', 'seating', 'table', 'appliance', 'decor', 'other'] as const;
+export type Category = typeof CATEGORIES[number];
+export const SYMBOLS = ['wc', 'basin', 'bath', 'shower', 'bed', 'sofa', 'table', 'cabinet', 'appliance', 'art', 'tv', 'mirror', 'box'] as const;
+
+const mm = z.number().finite();
+const pos = z.number().finite().positive();
+const nonneg = z.number().finite().nonnegative();
+export const Size = z.object({ w: pos, d: pos, h: pos });
+export type Size = z.infer<typeof Size>;
+export const Clearance = z.object({ front: nonneg, side: nonneg });
+export const ServiceNeed = z.object({ kind: z.enum(SERVICE_KINDS), h: nonneg, dx: mm });
+export type ServiceNeed = z.infer<typeof ServiceNeed>;
+export const Status = z.enum(['measured', 'ordered', 'project', 'assumed', 'derived']);
+
+export const CatalogItem = z.object({
+  key: z.string().min(1),
+  name: z.object({ pl: z.string(), en: z.string() }),
+  category: z.enum(CATEGORIES),
+  supplier: z.string().optional(),
+  price: nonneg.optional(),                       // PLN per piece
+  size: Size,
+  mount: z.enum(['floor', 'wall']),
+  z: nonneg.default(0),                           // default mounting height of the bottom (mm from FFL)
+  clearance: Clearance.default({ front: 0, side: 0 }),
+  services: z.array(ServiceNeed).default([]),
+  symbol: z.enum(SYMBOLS).default('box'),
+});
+export type CatalogItem = z.infer<typeof CatalogItem>;
+
+export const Host = z.object({
+  wall: z.string().min(1),                        // wall surface id in the room ('S2')
+  u: nonneg,                                      // distance of the item axis from the corner (mm)
+  from: z.enum(['start', 'end']),                 // measured from the surface start corner (N_i) or its end corner
+  gap: nonneg,                                    // back of the item to the finished wall face (mm)
+});
+export type Host = z.infer<typeof Host>;
+
+export const Item = z.object({
+  id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/),
+  product: z.string().min(1),                     // catalogue key ('generic:wc') or a Library product URN
+  label: z.string().optional(),
+  room: z.string().min(1),                        // room id ('R07')
+  host: Host.optional(),                          // back-to-wall placement, stored in the surface frame
+  at: z.tuple([mm, mm]).optional(),               // free placement: plan centre (mm)
+  rot: mm.default(0),                             // deg; hosted: extra rotation (0 = back to wall), free: plan rotation
+  z: nonneg.optional(),                           // mounting height of the bottom (mm from FFL); default from catalogue
+  size: Size.optional(),
+  clearance: Clearance.optional(),
+  services: z.array(ServiceNeed).optional(),
+  status: Status.default('project'),
+  source: z.string().optional(),                  // e.g. 'legacy:bathroom' for imported items
+});
+export type Item = z.infer<typeof Item>;
+
+export const Settings = z.object({
+  /** Depth of the zone in front of a door opening that wall-mounted items must keep clear (D-ART-*). */
+  doorZone_mm: nonneg.default(200),
+  /** Clearance in front of fixtures checks against door swings too. */
+  swingChecks: z.boolean().default(true),
+});
+
+export const FurnishingPart = z.object({
+  items: z.array(Item).default([]),
+  products: z.array(CatalogItem).default([]),     // project-specific products (legacy import, custom)
+  settings: Settings.default({}),
+}).superRefine((p, ctx) => {
+  const ids = new Set<string>();
+  p.items.forEach((it, i) => { if (ids.has(it.id)) ctx.addIssue({ code: 'custom', message: `duplicate item id ${it.id}`, path: ['items', i, 'id'] }); ids.add(it.id); });
+});
+export type FurnishingPart = z.infer<typeof FurnishingPart>;
+export const emptyPart = (): FurnishingPart => ({ items: [], products: [], settings: { doorZone_mm: 200, swingChecks: true } });
+
+const C = (key: string, pl: string, en: string, category: Category, size: Size, mount: 'floor' | 'wall', z: number, front: number, services: ServiceNeed[], symbol: CatalogItem['symbol'], price?: number): CatalogItem =>
+  ({ key: `generic:${key}`, name: { pl, en }, category, supplier: 'typowe', ...(price !== undefined ? { price } : {}), size, mount, z, clearance: { front, side: 0 }, services, symbol });
+const S = (kind: ServiceKind, h: number, dx = 0): ServiceNeed => ({ kind, h, dx });
+
+/** Generic type defaults (synthetic, rounded – real products come from the Library input). */
+export const BUILTIN: CatalogItem[] = [
+  C('wc', 'Miska WC podwieszana', 'Wall-hung WC', 'sanitary', { w: 360, d: 540, h: 400 }, 'wall', 0, 600, [S('waste', 220), S('water_cold', 1000, 150)], 'wc', 900),
+  C('wc-floor', 'WC kompakt', 'Close-coupled WC', 'sanitary', { w: 370, d: 650, h: 780 }, 'floor', 0, 600, [S('waste', 180), S('water_cold', 150, 150)], 'wc', 700),
+  C('basin', 'Umywalka 60', 'Washbasin 60', 'sanitary', { w: 600, d: 450, h: 180 }, 'wall', 670, 700, [S('water_cold', 550, -80), S('water_hot', 550, 80), S('waste', 500)], 'basin', 600),
+  C('vanity', 'Szafka z umywalką 80', 'Vanity unit 80', 'sanitary', { w: 800, d: 460, h: 520 }, 'wall', 330, 700, [S('water_cold', 550, -80), S('water_hot', 550, 80), S('waste', 500)], 'basin', 1800),
+  C('bath', 'Wanna 170', 'Bathtub 170', 'sanitary', { w: 1700, d: 750, h: 560 }, 'floor', 0, 700, [S('waste', 50, -600), S('water_cold', 700, -60), S('water_hot', 700, 60)], 'bath', 1500),
+  C('shower', 'Brodzik 90×90', 'Shower tray 90×90', 'sanitary', { w: 900, d: 900, h: 40 }, 'floor', 0, 700, [S('waste', 0), S('water_cold', 1100, -80), S('water_hot', 1100, 80)], 'shower', 900),
+  C('mirror', 'Lustro 80', 'Mirror 80', 'decor', { w: 800, d: 30, h: 1000 }, 'wall', 1000, 0, [], 'mirror', 400),
+  C('towel-rail', 'Grzejnik łazienkowy', 'Towel radiator', 'sanitary', { w: 500, d: 100, h: 1200 }, 'wall', 200, 0, [S('socket', 300)], 'box', 700),
+  C('washer', 'Pralka', 'Washing machine', 'appliance', { w: 600, d: 600, h: 850 }, 'floor', 0, 900, [S('socket', 1100), S('water_cold', 1100, 150), S('waste', 600, -150)], 'appliance', 1800),
+  C('dryer', 'Suszarka', 'Tumble dryer', 'appliance', { w: 600, d: 600, h: 850 }, 'floor', 0, 900, [S('socket', 1100)], 'appliance', 2000),
+  C('fridge', 'Lodówka', 'Fridge', 'kitchen', { w: 600, d: 650, h: 2000 }, 'floor', 0, 900, [S('socket', 2100)], 'appliance', 2500),
+  C('base-600', 'Szafka dolna 60', 'Base unit 60', 'kitchen', { w: 600, d: 600, h: 870 }, 'floor', 0, 900, [], 'cabinet', 600),
+  C('wall-600', 'Szafka górna 60', 'Wall unit 60', 'kitchen', { w: 600, d: 350, h: 720 }, 'wall', 1450, 0, [], 'cabinet', 450),
+  C('tall-unit', 'Zabudowa wysoka', 'Tall built-in unit', 'storage', { w: 1000, d: 600, h: 2400 }, 'floor', 0, 800, [], 'cabinet', 3000),
+  C('wardrobe', 'Szafa 200', 'Wardrobe 200', 'storage', { w: 2000, d: 600, h: 2400 }, 'floor', 0, 800, [], 'cabinet', 4000),
+  C('bed-160', 'Łóżko 160×200', 'Bed 160×200', 'bed', { w: 1600, d: 2100, h: 450 }, 'floor', 0, 600, [S('socket', 300, -950), S('socket', 300, 950)], 'bed', 2500),
+  C('bedside', 'Szafka nocna', 'Bedside table', 'storage', { w: 450, d: 400, h: 500 }, 'floor', 0, 0, [], 'box', 300),
+  C('sofa', 'Sofa 3-os.', 'Sofa 3-seat', 'seating', { w: 2200, d: 900, h: 850 }, 'floor', 0, 600, [], 'sofa', 3000),
+  C('table', 'Stół 160', 'Dining table 160', 'table', { w: 1600, d: 900, h: 750 }, 'floor', 0, 0, [], 'table', 1500),
+  C('desk', 'Biurko 120', 'Desk 120', 'table', { w: 1200, d: 600, h: 750 }, 'floor', 0, 700, [S('socket', 300), S('data', 300, 200)], 'table', 800),
+  C('tv', 'Telewizor 65″', 'TV 65″', 'appliance', { w: 1450, d: 60, h: 830 }, 'wall', 900, 0, [S('socket', 1100), S('data', 1100, 200)], 'tv', 3500),
+  C('picture', 'Obraz', 'Picture', 'decor', { w: 1000, d: 40, h: 700 }, 'wall', 1300, 0, [], 'art', 500),
+  C('panel', 'Panel ścienny', 'Wall panel', 'decor', { w: 1200, d: 25, h: 2400 }, 'wall', 0, 0, [], 'art', 900),
+];
+
+// ---------- consumed contract shapes (private) ----------
+/** ProductRef@1 payload, plus the optional furniture fields requested from the Library (INTERFACE_REQUESTS D-R2-01). */
+export interface ProductRefLoose {
+  product: {
+    urn: string; sku?: string; name: string; nominal?: string;
+    actual_mm?: { w: number; h: number }; thickness_mm?: number;
+    prices?: { amount: number; currency: string; unit: string; source?: string; date?: string }[];
+    category?: string; supplier?: string;
+    dims_mm?: { w: number; d: number; h: number };
+    size_mm?: { w: number; d: number; h: number };           // ProductRef 1.1 (library, B-10)
+    mount?: 'floor' | 'wall'; mountHeight_mm?: number;
+    clearance_mm?: { front: number; side?: number };
+    services?: { kind: string; h: number; dx?: number }[];
+  };
+}
+
+const guessCategory = (name: string): Category => {
+  const n = name.toLowerCase();
+  if (/wc|miska|umywal|wann|brodzik|prysznic|basin|bath|shower|toilet|bidet/.test(n)) return 'sanitary';
+  if (/pralk|susz|lodów|zmyw|piekar|płyt|okap|washer|dryer|fridge|oven|hob/.test(n)) return 'appliance';
+  if (/szaf|komod|regał|wardrobe|cabinet/.test(n)) return 'storage';
+  if (/łóż|bed/.test(n)) return 'bed';
+  if (/sofa|fotel|krzes|chair/.test(n)) return 'seating';
+  if (/stół|biurk|table|desk/.test(n)) return 'table';
+  if (/obraz|lustr|panel|picture|mirror/.test(n)) return 'decor';
+  return 'other';
+};
+const symbolFor = (c: Category, name: string): CatalogItem['symbol'] => {
+  const n = name.toLowerCase();
+  if (/wc|miska|toilet/.test(n)) return 'wc'; if (/umywal|basin/.test(n)) return 'basin'; if (/wann|bath/.test(n)) return 'bath';
+  if (/brodzik|shower/.test(n)) return 'shower'; if (/lustr|mirror/.test(n)) return 'mirror'; if (/obraz|panel|picture/.test(n)) return 'art';
+  return c === 'bed' ? 'bed' : c === 'seating' ? 'sofa' : c === 'table' ? 'table' : c === 'storage' ? 'cabinet' : c === 'appliance' ? 'appliance' : 'box';
+};
+
+/** Library product → catalogue entry (dimensions from `dims_mm`, else `actual_mm` w × h with a type default depth). */
+/** Library categories that are not furniture/fittings (tiles, paints… belong to Cladding; lights to Lighting). */
+const NOT_FURNITURE = new Set(['tile', 'board', 'paint', 'material', 'door', 'window', 'lighting', 'plaster', 'wallpaper', 'panel', 'carpet', 'stone', 'ceiling', 'trim']);
+const LIB_CATEGORY: Record<string, Category | undefined> = { fixture: 'sanitary', appliance: 'appliance' };
+
+export function catalogFromProduct(p: ProductRefLoose): CatalogItem | undefined {
+  return catalogFromProductRecord(p?.product);
+}
+export function catalogFromProductRecord(x: ProductRefLoose['product'] | undefined): CatalogItem | undefined {
+  if (!x?.urn || !x.name || NOT_FURNITURE.has(x.category ?? '')) return undefined;
+  const guessed = guessCategory(x.name);
+  const category = (CATEGORIES as readonly string[]).includes(x.category ?? '') ? x.category as Category
+    : x.category === 'furniture' ? (guessed === 'sanitary' ? 'other' : guessed) : LIB_CATEGORY[x.category ?? ''] ?? guessed;
+  const box = [x.size_mm, x.dims_mm].find(b => b && b.w > 0 && b.d > 0 && b.h > 0);
+  const size = box ?? { w: x.actual_mm?.w ?? 600, d: x.thickness_mm ?? 600, h: x.actual_mm?.h ?? 850 };
+  const price = x.prices?.find(q => q.unit === 'pcs')?.amount;
+  const services = (x.services ?? []).filter(s => (SERVICE_KINDS as readonly string[]).includes(s.kind)).map(s => ({ kind: s.kind as ServiceKind, h: s.h, dx: s.dx ?? 0 }));
+  const generic = BUILTIN.find(b => b.symbol === symbolFor(category, x.name) && b.category === category);
+  return {
+    key: x.urn, name: { pl: x.name, en: x.name }, category, ...(x.supplier ? { supplier: x.supplier } : {}), ...(price !== undefined ? { price } : {}),
+    size, mount: x.mount ?? generic?.mount ?? 'floor', z: x.mountHeight_mm ?? generic?.z ?? 0,
+    clearance: x.clearance_mm ? { front: x.clearance_mm.front, side: x.clearance_mm.side ?? 0 } : generic?.clearance ?? { front: 0, side: 0 },
+    services: x.services ? services : generic?.services ?? [], symbol: symbolFor(category, x.name),
+  };
+}
+
+/** The full catalogue: Library products (input) first, then project products (part), then built-in type defaults. */
+export function catalogue(part: FurnishingPart, inputs: ResolvedInputs | undefined): CatalogItem[] {
+  const lib = (inputs?.products ?? []).flatMap(x => productsOf(x.payload as never) as unknown as ProductRefLoose['product'][]).map(catalogFromProductRecord).filter((x): x is CatalogItem => !!x);
+  const seen = new Set<string>(); const out: CatalogItem[] = [];
+  for (const c of [...lib, ...part.products, ...BUILTIN]) if (!seen.has(c.key)) { seen.add(c.key); out.push(c); }
+  return out;
+}
+
+export const CATEGORY_LABEL: Record<Category, { pl: string; en: string }> = {
+  sanitary: { pl: 'Sanitariaty', en: 'Sanitary' }, kitchen: { pl: 'Kuchnia', en: 'Kitchen' }, storage: { pl: 'Szafy i zabudowy', en: 'Storage' },
+  bed: { pl: 'Łóżka', en: 'Beds' }, seating: { pl: 'Siedziska', en: 'Seating' }, table: { pl: 'Stoły i biurka', en: 'Tables' },
+  appliance: { pl: 'AGD i RTV', en: 'Appliances' }, decor: { pl: 'Dekoracje', en: 'Decor' }, other: { pl: 'Inne', en: 'Other' },
+};
+export const SERVICE_LABEL: Record<ServiceKind, { pl: string; en: string }> = {
+  socket: { pl: 'gniazdo', en: 'socket' }, data: { pl: 'gniazdo danych', en: 'data outlet' }, water_cold: { pl: 'woda zimna', en: 'cold water' },
+  water_hot: { pl: 'woda ciepła', en: 'hot water' }, waste: { pl: 'odpływ', en: 'drain' },
+};
+
+/** Next free item id with a prefix ('F' → F1, F2…). Deterministic from the data. */
+export function nextId(items: { id: string }[], prefix = 'F'): string {
+  let n = 0;
+  for (const it of items) { const m = it.id.match(new RegExp(`^${prefix}(\\d+)$`)); if (m) n = Math.max(n, Number(m[1])); }
+  return `${prefix}${n + 1}`;
+}

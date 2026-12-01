@@ -17,6 +17,9 @@ import { buildPlanDisplay, PLAN_BG } from './display';
 import { prepare } from './emit';
 import { authoredParams, openingDeltaSign, planTypes, readable, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
 import { Inspector } from './Inspector';
+import { heightColor, heightItems, labelPoint } from './heights';
+import { heightReadings, roomHeights } from '../heights';
+import { RoomHeightPanel } from './RoomHeight';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
 import { measureLines, measurementItems, underlayItems, underlayPages, underlayVectors } from './overlays';
@@ -30,16 +33,18 @@ import { RoomTool } from './tools/room';
 import { SelectTool } from './tools/select';
 import { MatchTool, TransformTool } from './tools/transform';
 import { WallTool } from './tools/wall';
+import { TraceTool } from './tools/trace';
+import { mergeCollinear } from './trace';
 import type { GeometryLevel } from '../model';
 import { frameOf, type FrameRibbonGroup } from '../../../sdk/frame';
 import './editor.css';
 
-type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension';
-const TOOL_ACTION: Record<ToolId, string> = { select: 'tool.select', wall: 'tool.wall', opening: 'tool.opening', room: 'tool.room', move: 'tool.move', copy: 'tool.copy', rotate: 'tool.rotate', mirror: 'tool.mirror', array: 'tool.array', match: 'tool.match', text: 'tool.text', dimension: 'tool.dimension' };
+type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension' | 'trace';
+const TOOL_ACTION: Record<ToolId, string> = { select: 'tool.select', wall: 'tool.wall', opening: 'tool.opening', room: 'tool.room', move: 'tool.move', copy: 'tool.copy', rotate: 'tool.rotate', mirror: 'tool.mirror', array: 'tool.array', match: 'tool.match', text: 'tool.text', dimension: 'tool.dimension', trace: 'tool.trace' };
 const TOOL_LABEL: Record<ToolId, [string, string, string]> = {
   select: ['Zaznacz', 'Select', '⬚'], wall: ['Ściana', 'Wall', '━'], opening: ['Otwór', 'Opening', '⌐'], room: ['Pomieszczenie', 'Room', '▢'],
   move: ['Przesuń', 'Move', '✥'], copy: ['Kopiuj', 'Copy', '⧉'], rotate: ['Obróć', 'Rotate', '⟳'], mirror: ['Odbij', 'Mirror', '⇋'], array: ['Szyk', 'Array', '⋯'],
-  match: ['Dopasuj', 'Match', '⌖'], text: ['Tekst', 'Text', 'T'], dimension: ['Wymiar', 'Dimension', '↔'],
+  match: ['Dopasuj', 'Match', '⌖'], text: ['Tekst', 'Text', 'T'], dimension: ['Wymiar', 'Dimension', '↔'], trace: ['Ściana z podkładu', 'Wall from underlay', '⟋'],
 };
 /** 24×24 stroke icons for the frame ribbon (path data, ds Icon convention). */
 const TOOL_ICON: Record<ToolId, string> = {
@@ -55,11 +60,12 @@ const TOOL_ICON: Record<ToolId, string> = {
   match: 'M14 4l6 6-9 9H5v-6zM12 6l6 6',
   dimension: 'M4 8v8M20 8v8M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3',
   text: 'M5 6V4h14v2M12 4v16M9 20h6',
+  trace: 'M4 18 10 6l4 8 2-4 4 8M3 21h18',
 };
 const ICON = {
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', ghost: 'M4 8h16v12H4zM8 4h12v12', underlay: 'M4 6h16v12H4zM4 14l5-4 4 3 3-2 4 3',
   trace: 'M4 18 10 6l4 8 2-4 4 8', help: 'M9 9a3 3 0 1 1 4 2.8c-.8.4-1 1-1 2.2M12 17h.01', snap: 'M12 4v4M12 16v4M4 12h4M16 12h4M12 12h.01',
-  wall: 'M3 9h18v6H3z', opening: 'M3 9h6v6H3zM15 9h6v6h-6z', room: 'M4 4h16v16H4z', annotation: 'M5 6h14M5 12h10M5 18h7', level: 'M3 8l9-5 9 5-9 5zM3 14l9 5 9-5',
+  height: 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4M3 3h4M3 21h4', wall: 'M3 9h18v6H3z', opening: 'M3 9h6v6H3zM15 9h6v6h-6z', room: 'M4 4h16v16H4z', annotation: 'M5 6h14M5 12h10M5 18h7', level: 'M3 8l9-5 9 5-9 5zM3 14l9 5 9-5',
 };
 const commandByType = new Map(planCommands.map(c => [c.type, c]));
 const FILTER_ALL: FilterKind[] = ['wall', 'opening', 'room', 'annotation', 'other'];
@@ -114,6 +120,12 @@ export default function FloorplanEditor(props: EditorProps) {
   const [trace, setTrace] = useState(false);
   const tolerance = useMemo(() => { const k = component.component.connectors.find(c => c.target.port === 'measurements'); const v = k?.options?.tolerance_mm; return typeof v === 'number' ? v : 5; }, [component.component.connectors]);
   const mlines = useMemo(() => measureLines(inputs, sol), [inputs, sol]);
+  // R2 heights: level default / room override / survey reading per room
+  const hReadings = useMemo(() => heightReadings(inputs), [inputs]);
+  const heights = useMemo(() => roomHeights(sol, hReadings, params, tolerance), [sol, hReadings, params, tolerance]);
+  const [heightsMode, setHeightsMode] = useState(() => { try { return globalThis.localStorage?.getItem('myhouse.floorplan.heights') === '1'; } catch { return false; } });
+  const toggleHeights = () => setHeightsMode(m => { try { globalThis.localStorage?.setItem('myhouse.floorplan.heights', m ? '0' : '1'); } catch { /* ignore */ } return !m; });
+  const [hpop, setHpop] = useState<{ rooms: string[]; key: number } | null>(null);
   const annotations = useMemo(() => storedAnnotations(parts), [parts]);
   const drivingDims = useMemo(() => storedDimensions(parts), [parts]);
   const [snapsOn, setSnapsOn] = useState(true);
@@ -130,10 +142,14 @@ export default function FloorplanEditor(props: EditorProps) {
   const list = useMemo(() => buildPlanDisplay(sol, {
     urn, locale, k: kBucket, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),
-  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims, kBucket]);
+    ...(heightsMode ? { roomFill: (id: string) => { const h = heights.find(x => x.room === id); return h ? heightColor(h.value, h.levelDefault) : undefined; } } : {}),
+    heights: heightItems(sol, heights, { mode: heightsMode, locale, k: kBucket }),
+  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base, { underlay: trace ? underlayVectors(pages) : [] })), [base, trace, pages]);
+  // R2: underlay vector segments (mm) merged into maximal collinear lines – Trace snaps and the trace tool
+  const traceLines = useMemo(() => mergeCollinear(underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b })))), [pages]);
+  const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base, { underlay: trace ? traceLines.map(l => [l.a, l.b]) : [] })), [base, trace, traceLines]);
   const kindOf = useMemo(() => kindIndex(sol), [sol]);
 
   // ───────── commands ─────────
@@ -157,13 +173,17 @@ export default function FloorplanEditor(props: EditorProps) {
     }
     send(cmd, claim);
   }, [parts, send]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sendChecked = useCallback((cmd: Emitted, claim: ClaimInput) => {
+    if (readOnlyRef.current) { setToast(t('Wersja archiwalna – tylko do odczytu.', 'Past version – read-only.')); return; }
+    send(cmd, claim);
+  }, [send]); // eslint-disable-line react-hooks/exhaustive-deps
   const decide = (choice: ResistDecision) => { const p = pending; setPending(null); if (p && choice !== 'cancel') send(p.cmd, claimForIntent(choice, p.expression)); };
 
   // ───────── tools ─────────
   const wallTypes = useMemo(() => { const own = planTypes(parts).map(t => presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) })); return [...own, ...WALL_TYPES.filter(w => !own.some(o => o.id === w.id))]; }, [parts]);
   const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: WALL_TYPES.find(w => w.kind === 'partition') ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
-  const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims });
-  live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims };
+  const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines });
+  live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines };
   const [tick, bump] = useReducer((x: number) => x + 1, 0);
   const touchRef = useRef(false);
   const ctx: PlanToolCtx = useMemo(() => ({
@@ -191,7 +211,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const tools = useMemo(() => ({
     select: new SelectTool(ctx), wall: new WallTool(ctx), opening: new OpeningTool(ctx), room: new RoomTool(ctx),
     move: new TransformTool(ctx, 'move'), copy: new TransformTool(ctx, 'copy'), rotate: new TransformTool(ctx, 'rotate'), mirror: new TransformTool(ctx, 'mirror'), array: new TransformTool(ctx, 'array'),
-    match: new MatchTool(ctx), text: new TextTool(ctx), dimension: new DimensionTool(ctx),
+    match: new MatchTool(ctx), text: new TextTool(ctx), dimension: new DimensionTool(ctx), trace: new TraceTool(ctx, () => live.current.traceLines),
   }) as Record<ToolId, Tool>, [ctx]);
   const [toolId, setToolId] = useState<ToolId>('select');
   const toolRef = useRef<ToolId>('select'); toolRef.current = toolId;
@@ -221,6 +241,18 @@ export default function FloorplanEditor(props: EditorProps) {
     const raw = [...dimIndex.current.pick(world, tolMm()), ...index.pick(world, tolMm())].map(h => elementOf(h.id));
     return raw.filter(id => id.startsWith('dim:') || id.startsWith('ddim:') || id.startsWith('odim:') || id.startsWith('meas:') || filter.has(kindOf(id) as FilterKind));
   };
+  const downAt = useRef<[number, number] | null>(null);
+  /** R2 heights: a click (no drag) on a room's tag – or anywhere in a room in the Wysokości view – opens the height box. */
+  const roomTagClick = (p: CanvasPointer, top: string | null) => {
+    const d = downAt.current;
+    if (!d || Math.hypot(p.screen[0] - d[0], p.screen[1] - d[1]) > 4 || p.shift || p.ctrl) return false;
+    const r = top ? sol.rooms.find(x => x.id === top) : undefined;
+    if (!r || r.polygon.length < 3 || !api.current) return false;
+    const c = api.current.toScreen(labelPoint(r.polygon as [number, number][]));
+    if (!heightsMode && Math.hypot(p.screen[0] - c[0], p.screen[1] - c[1]) > 48) return false;
+    setHpop({ rooms: [r.id], key: Date.now() });
+    return true;
+  };
   const onPointer = (kind: 'down' | 'move' | 'up' | 'cancel' | 'hover', p: CanvasPointer) => {
     touchRef.current = p.touch;
     if (kind === 'cancel') { tool.cancel(); setPreviewCmd(null); bump(); return; }
@@ -232,11 +264,12 @@ export default function FloorplanEditor(props: EditorProps) {
     const anchor = tool.anchor?.();
     const s = wantsSnap ? snapEngine.infer(p.world, { tol: tolMm(), from: anchor, ortho: p.shift && !!anchor, suppress: !snapsOn || p.alt || alt.current, grid: snapKinds.grid === false ? 0 : 10, enabled: snapKinds }) : null;
     const info: PointerInfo = { world: p.world, at: s?.pt ?? p.world, snap: s, shift: p.shift, ctrl: p.ctrl, alt: p.alt, touch: p.touch, hit: top, hits };
-    if (kind === 'down') { if (document.activeElement !== root.current && !(document.activeElement as HTMLElement | null)?.closest?.('.mh-valuebox')) root.current?.focus({ preventScroll: true }); tool.down?.(info); }
+    if (kind === 'down') { downAt.current = p.screen; if (hpop) setHpop(null); if (document.activeElement !== root.current && !(document.activeElement as HTMLElement | null)?.closest?.('.mh-valuebox')) root.current?.focus({ preventScroll: true }); tool.down?.(info); }
     else if (kind === 'up') {
       if (top?.startsWith('meas:') && toolId === 'select') { openMapping(top.slice(5)); return; }
       tool.up?.(info);
       if (toolId === 'select' && selectTool.dim) setBox({ seed: '', key: Date.now() });
+      else if (toolId === 'select') roomTagClick(p, top);
     }
     else tool.move?.(info);
     setHover(toolId === 'select' || toolId === 'match' || toolId === 'move' || toolId === 'copy' ? top : null);
@@ -306,6 +339,7 @@ export default function FloorplanEditor(props: EditorProps) {
       return;
     }
     if (/^[0-9.,+\-]$/.test(e.key) && !e.ctrlKey && !e.metaKey && tool.fields().length) { e.preventDefault(); setBox({ seed: e.key, key: Date.now() }); return; }
+    if (e.key === 'Enter' && toolId === 'trace') { e.preventDefault(); (tool as TraceTool).commit(); bump(); return; }
     if (e.key === 'Enter' && tool.fields().length) { e.preventDefault(); setBox({ seed: '', key: Date.now() }); return; }
     if (k.endsWith('Arrow') && selRef.current.length && toolId === 'select') {
       e.preventDefault();
@@ -328,11 +362,11 @@ export default function FloorplanEditor(props: EditorProps) {
   dimIndex.current = SpatialIndex.of({ layers: overlay.layers.filter(l => l.id === 'dims') }, mmPerPx);
   // ───────── editor frame (IR-F-01): ribbon, status, lifecycle ─────────
   const cmdOf = (id: ToolId) => ({ id, label: t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), icon: TOOL_ICON[id], onClick: () => activate(id), active: toolId === id, disabled: readOnly && id !== 'select', shortcut: shortcutOf(TOOL_ACTION[id], scheme), size: (['select', 'wall', 'opening', 'room'].includes(id) ? 'large' : 'small') as 'large' | 'small' });
-  const ribbonKey = JSON.stringify([toolId, ghostOn, !!below, underlayOn, pages.length, trace, snapsOn, [...filter], levels.map(l => l.component), scheme, locale, readOnly]);
+  const ribbonKey = JSON.stringify([heightsMode, toolId, ghostOn, !!below, underlayOn, pages.length, traceLines.length, trace, snapsOn, [...filter], levels.map(l => l.component), scheme, locale, readOnly]);
   useEffect(() => {
     if (!framed || !frame) return;
     const home: FrameRibbonGroup[] = [
-      { id: 'fp-draw', label: t('Rysuj', 'Draw'), commands: (['select', 'wall', 'opening', 'room'] as ToolId[]).map(cmdOf) },
+      { id: 'fp-draw', label: t('Rysuj', 'Draw'), commands: ([...(['select', 'wall', 'opening', 'room'] as ToolId[]), ...(traceLines.length ? ['trace' as ToolId] : [])]).map(cmdOf) },
       { id: 'fp-modify', label: t('Zmień', 'Modify'), commands: (['move', 'copy', 'rotate', 'mirror', 'array', 'match'] as ToolId[]).map(cmdOf) },
     ];
     const toggle = (id: string, label: string, icon: string, on: boolean, fn: () => void, disabled = false) => ({ id, label, icon, onClick: fn, active: on, disabled, size: 'small' as const });
@@ -340,12 +374,14 @@ export default function FloorplanEditor(props: EditorProps) {
     const filterGroup = { id: 'fp-filter', label: t('Filtr zaznaczania', 'Selection filter'), commands: (['wall', 'opening', 'room', 'annotation'] as FilterKind[]).map(k => toggle('f-' + k, ({ wall: t('Ściany', 'Walls'), opening: t('Otwory', 'Openings'), room: t('Pomieszczenia', 'Rooms'), annotation: t('Opisy', 'Annotations') } as Record<string, string>)[k], ICON[k as 'wall'], filter.has(k), () => setFilter(f => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; }))) };
     frame.setRibbon([
       { id: 'insert', label: t('Wstaw', 'Insert'), groups: [{ id: 'fp-annotate', label: t('Opisz', 'Annotate'), commands: (['dimension', 'text'] as ToolId[]).map(cmdOf) }] },
-      { id: 'analyze', label: t('Analiza', 'Analyze'), groups: [filterGroup] },
+      { id: 'analyze', label: t('Analiza', 'Analyze'), groups: [filterGroup, { id: 'fp-heights', label: t('Wysokości', 'Heights'), commands: [toggle('heights-a', t('Wysokości', 'Heights'), ICON.height, heightsMode, toggleHeights)] }] },
       { id: 'view', label: t('Widok', 'View'), groups: [
       { id: 'fp-view', label: t('Widok', 'View'), commands: [
         { id: 'fit', label: t('Pokaż wszystko', 'Zoom to fit'), icon: ICON.fit, onClick: fitAll, shortcut: shortcutOf('view.fit', scheme) },
+        toggle('heights', t('Wysokości', 'Heights'), ICON.height, heightsMode, toggleHeights),
         toggle('ghost', t('Kondygnacja poniżej', 'Level below'), ICON.ghost, ghostOn, () => setGhostOn(g => { saveGhost(compId, !g); return !g; }), !below),
         ...(pages.length ? [toggle('underlay', t('Podkład', 'Underlay'), ICON.underlay, underlayOn, () => setUnderlayOn(u => !u)), toggle('trace', t('Obrys podkładu', 'Trace underlay'), ICON.trace, trace, () => setTrace(x => !x))] : []),
+        ...(traceLines.length ? [cmdOf('trace')] : []),
         toggle('help', t('Skróty klawiszowe', 'Keyboard shortcuts'), ICON.help, false, () => setHelp(true)),
       ] },
       { id: 'fp-snap', label: t('Przyciąganie', 'Snapping'), commands: [toggle('snaps', t('Przyciąganie', 'Snapping'), ICON.snap, snapsOn, () => setSnapsOn(x => !x))] },
@@ -400,6 +436,9 @@ export default function FloorplanEditor(props: EditorProps) {
     const ensure = () => { if (hit && !selRef.current.includes(hit) && !hit.includes(':')) select([hit]); };
     for (const id of ['move', 'copy', 'rotate', 'mirror', 'array'] as ToolId[]) items.push({ id, label: t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), hint: shortcutHint(id), disabled: !any, onSelect: () => { ensure(); activate(id); } });
     items.push({ id: 'match', label: t('Dopasuj właściwości', 'Match properties'), hint: shortcutHint('match'), onSelect: () => activate('match') });
+    const hRooms = (selRef.current.length ? selRef.current : hit ? [hit] : []).filter(id => sol.rooms.some(r => r.id === id));
+    if (hRooms.length) items.push({ id: 'height', label: hRooms.length > 1 ? t(`Wysokość w świetle (${hRooms.length} pomieszczenia)…`, `Clear height (${hRooms.length} rooms)…`) : t('Wysokość w świetle…', 'Clear height…'), onSelect: () => { ensure(); setHpop({ rooms: hRooms, key: Date.now() }); } });
+    items.push({ id: 'heights', label: heightsMode ? t('Ukryj widok Wysokości', 'Hide the Heights view') : t('Widok Wysokości', 'Heights view'), onSelect: toggleHeights });
     if (phone) items.push({ id: 'props', label: t('Właściwości', 'Properties'), disabled: !any, onSelect: () => { ensure(); setSheet(true); } });
     items.push({ id: 'fit', label: t('Pokaż wszystko', 'Zoom to fit'), onSelect: fitAll });
     if (any) items.push({ id: 'del', label: t('Usuń', 'Delete'), danger: true, onSelect: () => { const ids = selRef.current.length ? selRef.current : hit ? [hit] : []; if (ids.length) emit({ type: 'floorplan.deleteElements', payload: { ids } }); } });
@@ -419,7 +458,7 @@ export default function FloorplanEditor(props: EditorProps) {
   };
   const inspector = (
     <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select} readOnly={readOnly}
-      sourceOf={sourceOf} />
+      sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} heights={heights} send={sendChecked} />
   );
   const size = api.current?.size();
   const dim = toolId === 'select' ? selectTool.dim : null;
@@ -464,6 +503,7 @@ export default function FloorplanEditor(props: EditorProps) {
           {levels.length > 0 && <label>{t('Kondygnacja', 'Level')}<select value={compId} onChange={e => openLevel(e.target.value)} disabled={levels.length < 2}>
             {levels.map(l => <option key={l.component} value={l.component}>{l.level} ({fmtNum(l.elevation / 1000, locale, 2)} m) · {l.name}</option>)}
           </select></label>}
+          <label className="chk" title={t('Pomieszczenia w kolorach wysokości w świetle', 'Rooms coloured by clear height')}><input type="checkbox" checked={heightsMode} onChange={toggleHeights} />{t('Wysokości', 'Heights')}</label>
           <label className="chk" title={withShortcut(t('Cień kondygnacji poniżej (15 %)', 'Ghost of the level below (15 %)'), 'view.ghost', scheme)}><input type="checkbox" checked={ghostOn} disabled={!below} onChange={e => { setGhostOn(e.target.checked); saveGhost(compId, e.target.checked); }} />{t('Poniżej', 'Below')}</label>
           {pages.length > 0 && <>
             <label className="chk"><input type="checkbox" checked={underlayOn} onChange={e => setUnderlayOn(e.target.checked)} />{t('Podkład', 'Underlay')}</label>
@@ -497,6 +537,29 @@ export default function FloorplanEditor(props: EditorProps) {
               {dim.id.startsWith('dim:') && <button type="button" title={t('Zapisz jako wymiar wiodący – jądro utrzyma tę wartość', 'Save as a driving dimension – the kernel keeps this value')} onClick={() => { selectTool.saveDriving(); setBox(null); bump(); refocus(); }}>⨍ {t('Zapisz wymiar', 'Keep dimension')}</button>}
             </div>)}
           {phone && fields.length > 0 && !showBox && <button type="button" className="fp-keypad-btn" onClick={() => setBox({ seed: '', key: Date.now() })}>⌨ {fields[0].label[locale]}</button>}
+          {heightsMode && (
+            <div className="fp-hlegend" aria-label={t('Legenda wysokości', 'Height legend')}>
+              <b>{t('Wysokości w świetle', 'Clear heights')}</b>
+              <span><i style={{ background: heightColor(sol.level.ceiling.v - 300, sol.level.ceiling.v) }} />{t('niższe', 'lower')}</span>
+              <span><i style={{ background: heightColor(sol.level.ceiling.v, sol.level.ceiling.v) }} />{t('domyślna', 'default')} {fmtNum(sol.level.ceiling.v, locale)}</span>
+              <span><i style={{ background: heightColor(sol.level.ceiling.v + 300, sol.level.ceiling.v) }} />{t('wyższe', 'higher')}</span>
+              <span className="muted">{t('kliknij pomieszczenie, aby zmienić', 'click a room to change')}</span>
+            </div>)}
+          {hpop && (() => {
+            const r = sol.rooms.find(x => x.id === hpop.rooms[0]);
+            if (!r || r.polygon.length < 3) return null;
+            const c = api.current?.toScreen(labelPoint(r.polygon as [number, number][])) ?? [100, 100];
+            const W = 300, sz = size ?? { width: 800, height: 600 };
+            const left = phone ? 8 : Math.max(8, Math.min(sz.width - W - 8, c[0] - W / 2)), top = phone ? undefined : Math.max(8, Math.min(sz.height - 260, c[1] + 24));
+            return (
+              <div key={hpop.key} className={'fp-hpop' + (phone ? ' phone' : '')} role="dialog" aria-label={t('Wysokość w świetle', 'Clear height')} style={{ left, ...(top !== undefined ? { top } : { bottom: 8, right: 8 }) }}
+                onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setHpop(null); refocus(); } }} onPointerDown={e => e.stopPropagation()}>
+                <button type="button" className="close" aria-label={t('Zamknij', 'Close')} onClick={() => { setHpop(null); refocus(); }}>×</button>
+                <div className="fp-hpop-title">{hpop.rooms.length > 1 ? hpop.rooms.join(', ') : `${r.id} · ${r.name}`}</div>
+                <RoomHeightPanel sol={sol} rooms={hpop.rooms} heights={heights} params={params} locale={locale} readOnly={readOnly} emit={emit} send={sendChecked}
+                  explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} autoFocus={!phone} compact />
+              </div>);
+          })()}
           {pending && <div className="fp-decision"><DecisionBar reason={pending.reason} locale={locale} onDecide={decide} /></div>}
           {menu && <ContextMenu at={menu.at} items={ctxItems(menu.hit)} onClose={() => setMenu(null)} label={t('Menu kontekstowe', 'Context menu')} />}
           {toast && <div className="fp-toast" role="status">{toast}</div>}

@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import type * as Contract from '../../contracts';
 import { ParamSchema, ProvenanceSchema } from '../../sdk';
+import { ClassificationSchema, type Classification } from '../../contracts/classification';
 import type { ReadingStatus, Status } from '../../sdk';
 
 export const WALLS = 'walls.yaml', OPENINGS = 'openings.yaml', ROOMS = 'rooms.yaml', LEVELS = 'levels.yaml', ISSUES = 'issues.yaml';
@@ -52,6 +53,7 @@ export const Wall2 = z.object({
   start: WallEnd2, end: WallEnd2,
   base: ParamSchema, top: ParamSchema,
   layers: z.record(ParamSchema).optional(),      // measured per-side overrides: 'finish:-1', 'core', …
+  classification: ClassificationSchema.optional(), // R2: authored override of the kind's default (IFC/Uniclass/Uniformat)
   provenance: ProvenanceSchema,
 });
 export type Wall2 = z.infer<typeof Wall2>;
@@ -85,6 +87,7 @@ export const Opening2 = z.object({
   label: z.string().optional(), product: z.string().optional(), type: z.string().optional(),
   axis: z.enum(['x', 'y']).optional(),            // document/2: opening runs along another axis than its host
   cross_mm: Pt.optional(),                       // document/2 evidence: cross-section not following the host
+  classification: ClassificationSchema.optional(),
   provenance: ProvenanceSchema,
 });
 export type Opening2 = z.infer<typeof Opening2>;
@@ -98,6 +101,7 @@ export const Room2 = z.object({
   s1: FaceRefSchema.optional(),                  // room-local naming: first wall surface (clockwise from it)
   evidence: z.object({ polygon_mm: z.array(Pt).min(3), area_m2: z.number().optional() }).optional(),
   finishes: z.record(z.string()).optional(),
+  classification: ClassificationSchema.optional(),
   provenance: ProvenanceSchema,
 });
 export type Room2 = z.infer<typeof Room2>;
@@ -105,7 +109,9 @@ export const SeparatorSchema = z.object({ id: z.string().min(1), a: Pt, b: Pt })
 export const RoomsPart2 = z.object({ rooms: z.array(Room2), separators: z.array(SeparatorSchema) });
 export type RoomsPart2 = z.infer<typeof RoomsPart2>;
 
-export const AnnotationSchema = z.object({ id: z.string().min(1), kind: z.enum(['text', 'dimension', 'leader']), at: Pt, to: Pt.optional(), text: z.string().optional() });
+// R1 C-03 (additive): a dimension's ends may be bound to wall faces – they follow the faces when walls move
+export const AnnotationFaceRef = z.object({ wall: z.string().min(1), side: z.union([z.literal(-1), z.literal(1)]), face: z.enum(['core', 'finish', 'axis']).optional() });
+export const AnnotationSchema = z.object({ id: z.string().min(1), kind: z.enum(['text', 'dimension', 'leader']), at: Pt, to: Pt.optional(), text: z.string().optional(), a: AnnotationFaceRef.optional(), b: AnnotationFaceRef.optional() });
 export const AnnotationsPart = z.object({ annotations: z.array(AnnotationSchema) });
 export type AnnotationsPart = z.infer<typeof AnnotationsPart>;
 
@@ -160,10 +166,10 @@ export type P2 = [number, number];
 /** Geometry.Level@1.1 payload (+ `solution`: the kernel PlanSolution, additive – see INTERFACE_REQUESTS). */
 export interface GeometryLevel {
   level: { id: string; name: string; elevation_mm: number; ceiling_mm: number; wall_top_mm: number; slab_mm: number };
-  walls: { urn: string; id: string; group: string; kind: 'wall_core' | 'partition' | 'column'; axis?: 'x' | 'y'; rect: Rect; footprint: P2[]; thickness_mm: number; length_mm: number; z_bottom_mm: number; z_top_mm: number; type?: string; status: Status }[];
+  walls: { urn: string; id: string; group: string; kind: 'wall_core' | 'partition' | 'column'; axis?: 'x' | 'y'; rect: Rect; footprint: P2[]; thickness_mm: number; length_mm: number; z_bottom_mm: number; z_top_mm: number; type?: string; classification?: Classification; status: Status }[];
   frozen: { urn: string; id: string; kind: string; footprint: P2[]; z_bottom_mm: number; z_top_mm: number; status: Status }[];
-  openings: { urn: string; id: string; type: 'window' | 'door' | 'passage'; host: string; axis?: 'x' | 'y'; rect: Rect; footprint: P2[]; along_mm: number; width_mm: number; sill_mm: number; head_mm: number; rooms: number[]; label?: string; status: Status }[];
-  rooms: { urn: string; id: string; number: number; name: string; polygon: P2[]; area_m2: number; perimeter_mm: number; clearHeight_mm: number; reported_area_m2?: number; status: Status }[];
+  openings: { urn: string; id: string; type: 'window' | 'door' | 'passage'; host: string; axis?: 'x' | 'y'; rect: Rect; footprint: P2[]; along_mm: number; width_mm: number; sill_mm: number; head_mm: number; rooms: number[]; label?: string; classification?: Classification; status: Status }[];
+  rooms: { urn: string; id: string; number: number; name: string; polygon: P2[]; area_m2: number; perimeter_mm: number; clearHeight_mm: number; reported_area_m2?: number; classification?: Classification; status: Status }[];
   slabs: { urn: string; outline: P2[]; thickness_mm: number; top_mm: number; status: Status }[];
   status?: ReadingStatus;
   solution?: unknown;
@@ -172,7 +178,7 @@ export interface GeometryLevel {
 /** RoomSet@1.1 payload. */
 export interface RoomSet {
   rooms: { urn: string; id: string; number: number; name: string; level: string; polygon: P2[]; area_m2: number; perimeter_mm: number; clearHeight_mm: number;
-    reported_area_m2?: number; openings: { urn: string; id: string; type: 'window' | 'door' | 'passage'; width_mm: number; height_mm: number; sill_mm: number }[]; status: Status }[];
+    reported_area_m2?: number; openings: { urn: string; id: string; type: 'window' | 'door' | 'passage'; width_mm: number; height_mm: number; sill_mm: number; classification?: Classification }[]; classification?: Classification; status: Status }[];
   status?: ReadingStatus;
 }
 

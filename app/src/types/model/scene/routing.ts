@@ -11,6 +11,8 @@ export interface PlanCommands {
   'floorplan.setThickness': { wall: string; value: number; expression?: string };
   'floorplan.setWallHeights': { wall: string; base?: number; top?: number };
   'floorplan.moveOpening': { opening: string; delta: number };
+  'floorplan.setRoom': { room: string; clearHeight?: number };
+  'floorplan.setLevel': { elevation?: number; ceiling?: number; wallTop?: number; slab?: number };
 }
 export type PlanCommandType = keyof PlanCommands;
 

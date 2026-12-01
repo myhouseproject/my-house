@@ -181,7 +181,7 @@ function fuzzCore(plugin: ComponentTypePlugin, opts: FuzzOptions, replayLog?: Fu
       try {
         const v = def.compute(ctx, lc.parts, init.inputs);
         if (v instanceof Promise) { failures.push({ step, invariant: 'outputs compute', detail: `${port}: async compute`, action }); continue; }
-        if (opts.checkContracts !== false) {
+        if (opts.checkContracts !== false && v !== undefined) {   // E-R9: undefined = no output yet
           const ref = outPorts.get(port);
           const schema = ref ? contracts.resolve(ref)?.schema : undefined;
           if (schema) { const r = schema.safeParse(v); if (!r.success) failures.push({ step, invariant: 'output contract', detail: `${port} vs ${ref}: ${r.error.issues.slice(0, 2).map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`, action }); }

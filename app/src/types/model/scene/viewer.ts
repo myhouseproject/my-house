@@ -4,15 +4,19 @@
 // tool previews (ghosts), section caps and on-demand rendering (no frame is drawn while nothing changes).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { P3 } from '../model';
 import type { NormalisedScene, SceneItem } from './adapter';
+import { AmbientOcclusion, Lighting, configureRenderer, type LightTier } from './shared/lighting';
+import type { Resolve } from './shared/materials';
 import { easeInOut, frameDistance, interpolatePose, norm, closestOnAxis, orbit as orbitPose, pan as panPose, positionOf, sphereOf, transitionMs, zoom as zoomPose, type Pose } from './camera';
 import { capPoints, capsOf, isOpen, type ClipBox } from './caps';
 import { SceneComposer } from './composer';
 import { toViewer, type V3 } from './geometry';
+import type { TerrainGeometry } from './site';
 
+/** 'high' = desktop tier (soft shadows + SSAO), 'low' = phone tier (hemisphere + environment, no shadows). */
 export type Tier = 'high' | 'low';
+export const lightTierOf = (t: Tier): LightTier => (t === 'high' ? 'desktop' : 'phone');
 export interface ViewerEvents {
   onPick?(item: SceneItem | null, point: P3 | null, e: { shift: boolean; ctrl: boolean }): void;
   onHover?(item: SceneItem | null): void;
@@ -21,9 +25,10 @@ export interface ViewerEvents {
   onGizmoDrag?(deltaMm: number, done: boolean, e: { shift: boolean; alt: boolean }): void;
   onContextLost?(): void;
 }
-export interface Gizmo { origin: P3; axis: 'x' | 'y'; reach: number }   // project metres; reach = arrow length
+export interface Gizmo { origin: P3; axis: 'x' | 'y' | 'z'; reach: number }   // project metres; reach = arrow length
 
 const BIG = 1e5;
+const axisVec = (a: 'x' | 'y' | 'z'): P3 => (a === 'x' ? [1, 0, 0] : a === 'y' ? [0, 1, 0] : [0, 0, 1]);
 const FOV = 45;
 
 export class ModelViewer {
@@ -35,7 +40,8 @@ export class ModelViewer {
   readonly planes = Array.from({ length: 6 }, () => new THREE.Plane());
   private host: HTMLElement;
   private events: ViewerEvents;
-  private sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  private lighting: Lighting;
+  private ao: AmbientOcclusion | null = null;
   private ground: THREE.Mesh;
   private grid: THREE.GridHelper;
   private caps: THREE.Mesh;
@@ -47,46 +53,40 @@ export class ModelViewer {
   private gizmo = new THREE.Group();
   private gizmoSpec: Gizmo | null = null;
   private ghost = new THREE.Group();
+  private dims = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e4e8c, depthTest: false, transparent: true, opacity: 0.95 }));
+  private site = new THREE.Group();
+  private terrain: THREE.Mesh | null = null;
+  private hooks = new Set<() => void>();
   private dirty = true;
   private raf = 0;
   private anim: { from: Pose; to: Pose; t0: number; ms: number } | null = null;
   private ro: ResizeObserver;
   private disposed = false;
-  private envTex: THREE.Texture | null = null;
   private reducedMotion: boolean;
   private drag: { kind: 'box'; face: number; s0: number; box0: ClipBox } | { kind: 'gizmo'; s0: number } | null = null;
   private down: { x: number; y: number; id: number } | null = null;
   private ray = new THREE.Raycaster();
   private framed = false;
+  private navigated = false;                 // user moved the camera since the last automatic framing
+  private lastSize: [number, number] = [0, 0];
+  private refit = false;
   private hoverItem: string | null = null;
   private lastHover = 0;
   readonly tier: Tier;
 
-  constructor(host: HTMLElement, opts: { tier: Tier; reducedMotion: boolean; events: ViewerEvents }) {
+  constructor(host: HTMLElement, opts: { tier: Tier; reducedMotion: boolean; events: ViewerEvents; resolve?: Resolve }) {
     this.host = host; this.events = opts.events; this.tier = opts.tier; this.reducedMotion = opts.reducedMotion;
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: opts.tier === 'high' || (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    // phone tier: cap the pixel ratio (fill rate and memory); desktop: up to 2
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.tier === 'high' ? 2 : 1.5));
     r.localClippingEnabled = true;
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
-    r.shadowMap.enabled = opts.tier === 'high'; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    configureRenderer(r, lightTierOf(opts.tier));
     r.domElement.setAttribute('aria-hidden', 'true');
     host.append(r.domElement);
     r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); this.events.onContextLost?.(); });
 
     this.scene.background = new THREE.Color(0xeef1f4);
-    try {
-      const pmrem = new THREE.PMREMGenerator(r);
-      const env = new RoomEnvironment();
-      this.envTex = pmrem.fromScene(env, 0.04).texture;
-      env.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
-      pmrem.dispose();
-      this.scene.environment = this.envTex;
-      this.scene.environmentIntensity = 0.55;
-    } catch { /* environment is a nicety */ }
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc9c2b4, 0.9));
-    this.sun.castShadow = opts.tier === 'high';
-    this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.02; this.sun.shadow.radius = 4;
-    this.scene.add(this.sun, this.sun.target);
+    this.lighting = new Lighting(this.scene, r, lightTierOf(opts.tier));
 
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.16 }));
     this.ground.rotation.x = -Math.PI / 2; this.ground.position.y = -0.005; this.ground.receiveShadow = true;
@@ -95,15 +95,21 @@ export class ModelViewer {
     this.grid.position.y = -0.01;
     this.scene.add(this.ground, this.grid);
 
-    this.composer = new SceneComposer({ clippingPlanes: this.planes, shadows: opts.tier === 'high' });
+    this.composer = new SceneComposer({ clippingPlanes: this.planes, shadows: opts.tier === 'high', resolve: opts.resolve, onChange: () => { this.dirty = true; } });
+    if (opts.tier === 'high') {
+      try { this.ao = new AmbientOcclusion(r, this.scene, this.camera, Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), this.planes); } catch { this.ao = null; }
+    }
     this.scene.add(this.composer.root);
+    this.site.name = 'site-context';
+    this.scene.add(this.site);
     this.caps = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x4d575e, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     this.caps.name = 'caps';
     this.scene.add(this.caps);
     this.boxFrame = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e4e8c, transparent: true, opacity: 0.8, depthTest: false }));
     this.boxFrame.renderOrder = 10;
     this.boxHandles.add(this.boxFrame);
-    this.scene.add(this.boxHandles, this.gizmo, this.ghost);
+    this.dims.renderOrder = 13; this.dims.frustumCulled = false; this.dims.name = 'dims';
+    this.scene.add(this.boxHandles, this.gizmo, this.ghost, this.dims);
     this.boxHandles.visible = false;
     this.setClip(null, null);
 
@@ -112,7 +118,7 @@ export class ModelViewer {
     c.zoomToCursor = true; c.screenSpacePanning = true;
     c.minDistance = 0.3; c.maxDistance = 600; c.maxPolarAngle = Math.PI * 0.98;
     c.addEventListener('change', () => { this.dirty = true; this.events.onPose?.(this.pose()); });
-    c.addEventListener('start', () => { this.anim = null; });
+    c.addEventListener('start', () => { this.anim = null; this.navigated = true; });
 
     const el = r.domElement;
     el.addEventListener('pointerdown', this.onDown, { capture: true });
@@ -141,16 +147,44 @@ export class ModelViewer {
   setEdges(on: boolean) { this.composer.setEdges(on); this.dirty = true; }
   setPreview(picks: string | string[] | null, offsetProject?: P3) { this.composer.setPreview(picks, offsetProject ? toViewer(offsetProject) : undefined); this.dirty = true; }
   setReducedMotion(v: boolean) { this.reducedMotion = v; this.controls.enableDamping = !v; }
+  /** Cladding option shown per option group (≤ 300 ms on the phone profile: a visibility switch + one frame). */
+  setOptions(chosen: ReadonlyMap<string, string>) { this.composer.setOptions(chosen); this.capsDirty = true; this.dirty = true; }
+  setResolve(r: Resolve | undefined) { this.composer.setResolve(r); }
+  /** Resolves when every texture requested so far has loaded (or failed). */
+  whenReady() { return this.composer.factory.ready(); }
+  /** Frames drawn so far (perf probes). */
+  frames = 0;
 
-  private fitSun() {
-    const b = this.composer.boundsOf(); if (!b) return;
-    const { center, radius } = sphereOf(b.min.toArray() as V3, b.max.toArray() as V3), r = Math.max(radius, 4);
-    const cam = this.sun.shadow.camera;
-    Object.assign(cam, { left: -r * 1.4, right: r * 1.4, top: r * 1.4, bottom: -r * 1.4, near: 0.5, far: r * 8 });
-    cam.updateProjectionMatrix();
-    this.sun.target.position.set(...center);
-    this.sun.position.set(center[0] + r * 1.4, center[1] + r * 2.6, center[2] + r * 1.9);
+  private fitSun() { this.lighting.fit(this.buildingBounds()); }
+  /** Bounds of the building (site context – neighbours, parcels, trees – left out, so framing stays on the house). */
+  private buildingBounds(): THREE.Box3 | null {
+    const picks = this.composer.visibleItems(c => c !== 'site').map(i => i.pick);
+    return (picks.length ? this.composer.boundsOf(picks) : null) ?? this.composer.boundsOf();
   }
+
+  // ---------- site context (G-06): terrain mesh; 3D tiles hook in via frame hooks ----------
+  /** Terrain (project metres, z up) under the building; null removes it. Clipped by the section box like the rest. */
+  setTerrain(g: TerrainGeometry | null) {
+    if (this.terrain) { this.site.remove(this.terrain); this.terrain.geometry.dispose(); (this.terrain.material as THREE.Material).dispose(); this.terrain = null; }
+    this.grid.visible = !g;
+    if (g) {
+      const pos = new Float32Array(g.positions.length);
+      for (let k = 0; k < g.positions.length; k += 3) { pos[k] = g.positions[k]; pos[k + 1] = g.positions[k + 2] - 0.02; pos[k + 2] = g.positions[k + 1]; }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(new THREE.BufferAttribute(g.indices, 1));
+      geo.computeVertexNormals(); geo.computeBoundingSphere();
+      const mat = new THREE.MeshStandardMaterial({ color: g.kind === 'dsm' ? 0xb8b3a6 : 0xa9b98f, roughness: 1, metalness: 0, side: THREE.DoubleSide, clippingPlanes: this.planes, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const m = this.terrain = new THREE.Mesh(geo, mat);
+      m.name = 'terrain'; m.receiveShadow = this.tier === 'high'; m.userData.site = true;
+      this.site.add(m);
+    }
+    this.dirty = true;
+  }
+  /** Run `fn` every frame (and keep rendering) until the returned function is called – 3D tiles streaming. */
+  addFrameHook(fn: () => void): () => void { this.hooks.add(fn); this.dirty = true; return () => { this.hooks.delete(fn); this.dirty = true; }; }
+  /** Request a redraw (external content changed). */
+  invalidate() { this.dirty = true; }
 
   /** Clip region (project metres): section box ∩ level cutaway; `box` (if any) also shows the six handles. */
   setClip(region: ClipBox | null, box: ClipBox | null) {
@@ -237,7 +271,7 @@ export class ModelViewer {
     for (const o of [...this.gizmo.children]) { this.gizmo.remove(o); (o as THREE.Mesh).geometry.dispose(); ((o as THREE.Mesh).material as THREE.Material).dispose(); }
     if (g) {
       // built at unit size around the origin; scaled every frame to a constant screen size
-      const o = toViewer(g.origin), axis = toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]), dir = new THREE.Vector3(...axis);
+      const o = toViewer(g.origin), axis = toViewer(axisVec(g.axis)), dir = new THREE.Vector3(...axis);
       const mat = () => new THREE.MeshBasicMaterial({ color: 0xd9480f, depthTest: false, transparent: true, opacity: 0.95 });
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2, 10), mat());
@@ -267,6 +301,28 @@ export class ModelViewer {
     if (Math.abs(this.gizmo.scale.x - s) > 1e-4) this.gizmo.scale.setScalar(s);
   }
 
+  /** Height dimension lines (project metres): a vertical line with end ticks per entry, drawn on top. */
+  setDims(lines: { a: P3; b: P3 }[]) {
+    const pos: number[] = [];
+    const tick = 0.12;
+    for (const l of lines) {
+      const a = toViewer(l.a), b = toViewer(l.b);
+      pos.push(...a, ...b);
+      for (const p of [a, b]) pos.push(p[0] - tick, p[1], p[2], p[0] + tick, p[1], p[2], p[0], p[1], p[2] - tick, p[0], p[1], p[2] + tick);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.dims.geometry.dispose(); this.dims.geometry = g;
+    this.dims.visible = pos.length > 0;
+    this.dirty = true;
+  }
+  /** Canvas CSS-pixel position of a project point (labels over the 3D view); null when behind the camera. */
+  toScreen(p: P3): { x: number; y: number } | null {
+    const v = new THREE.Vector3(...toViewer(p)).project(this.camera);
+    if (v.z > 1 || v.z < -1) return null;
+    const el = this.renderer.domElement;
+    return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
+  }
+
   // ---------- camera ----------
   pose(): Pose {
     const t = this.controls.target, p = this.camera.position;
@@ -274,6 +330,10 @@ export class ModelViewer {
     return { target: [t.x, t.y, t.z], dir: norm(d), distance: Math.hypot(...d) };
   }
   get fov() { return this.camera.fov; }
+  /** The lens field of view (landscape vertical fov) – a saved camera's lens; null = the default 45°. */
+  get lens() { return this.lensFov ?? FOV; }
+  private lensFov: number | null = null;
+  setLens(fovDeg: number | null) { this.lensFov = fovDeg; this.resize(); }
 
   setPose(to: Pose, animate = true) {
     const from = this.pose();
@@ -292,7 +352,7 @@ export class ModelViewer {
   }
   /** Frame the given viewer-space box (default: everything visible), keeping the view direction unless `dir`. */
   frame(box?: THREE.Box3 | null, animate = true, dir?: V3) {
-    const b = box ?? this.composer.boundsOf();
+    const b = box ?? this.buildingBounds();
     const cur = this.pose();
     if (!b) { this.setPose({ ...cur, dir: dir ?? cur.dir }, animate); return; }
     const { center, radius } = sphereOf(b.min.toArray() as V3, b.max.toArray() as V3);
@@ -300,7 +360,7 @@ export class ModelViewer {
   }
   frameSelection(picks: string[], animate = true) { this.frame(picks.length ? this.composer.boundsOf(picks) : null, animate); }
   view(dir: V3, animate = true) {
-    const b = this.composer.boundsOf();
+    const b = this.buildingBounds();
     if (!b) { this.setPose({ ...this.pose(), dir }, animate); return; }
     this.frame(b, animate, dir);
   }
@@ -336,7 +396,7 @@ export class ModelViewer {
     if (this.gizmoSpec) {
       const hit = ray.intersectObjects(this.gizmo.children, false)[0];
       if (hit) {
-        const g = this.gizmoSpec, s0 = this.axisParam(e, toViewer(g.origin), toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
+        const g = this.gizmoSpec, s0 = this.axisParam(e, toViewer(g.origin), toViewer(axisVec(g.axis)));
         if (s0 !== null) { this.startDrag(e); this.drag = { kind: 'gizmo', s0 }; }
       }
     }
@@ -360,9 +420,9 @@ export class ModelViewer {
       return;
     }
     if (d?.kind === 'gizmo' && this.gizmoSpec) {
-      const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
+      const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(axisVec(g.axis)));
       if (s !== null) {
-        const o = toViewer(g.origin), a = toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]), k = s - d.s0;
+        const o = toViewer(g.origin), a = toViewer(axisVec(g.axis)), k = s - d.s0;
         this.gizmo.position.set(o[0] + a[0] * k, o[1] + a[1] * k, o[2] + a[2] * k); this.dirty = true;
         this.events.onGizmoDrag?.(k * 1000, false, { shift: e.shiftKey, alt: e.altKey });
       }
@@ -399,7 +459,7 @@ export class ModelViewer {
         this.events.onBoxDrag?.(this.movedBox(d.box0, d.face, s === null ? 0 : s - d.s0), true);
       }
       if (d.kind === 'gizmo' && this.gizmoSpec) {
-        const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
+        const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(axisVec(g.axis)));
         this.events.onGizmoDrag?.(s === null ? 0 : (s - d.s0) * 1000, true, { shift: e.shiftKey, alt: e.altKey });
         this.gizmo.position.set(...toViewer(g.origin));
       }
@@ -417,8 +477,18 @@ export class ModelViewer {
   requestRender() { this.dirty = true; }
   private resize() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    // fit the house to the visible pane on open and when the pane changes (split ratio, phone sheet): always while the
+    // user has not navigated, and after navigation only for a real change of the pane (> 15 % in width or height)
+    const [w0, h0] = this.lastSize;
+    if (this.framed && (w !== w0 || h !== h0) && (!this.navigated || Math.abs(w - w0) > 0.15 * w0 || Math.abs(h - h0) > 0.15 * h0)) this.refit = true;
+    this.lastSize = [w, h];
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.ao?.setSize(w, h);
+    this.camera.aspect = w / h;
+    // portrait (phone): widen the vertical field so the horizontal view stays usable
+    const f = this.lensFov ?? FOV;
+    this.camera.fov = w >= h ? f : Math.min(90, (2 * Math.atan(Math.tan((f * Math.PI) / 360) / Math.pow(w / h, 0.6)) * 180) / Math.PI);
+    this.camera.updateProjectionMatrix();
     this.dirty = true;
   }
   private loop = () => {
@@ -429,19 +499,27 @@ export class ModelViewer {
       this.applyPose(interpolatePose(this.anim.from, this.anim.to, easeInOut(k)));
       if (k >= 1) this.anim = null;
     }
+    if (this.refit) { this.refit = false; this.navigated = false; this.frame(undefined, false); }
     if (this.controls.update()) this.dirty = true;
+    if (this.hooks.size) { for (const h of this.hooks) { try { h(); } catch { /* a backdrop must never break the model view */ } } this.dirty = true; }
     if (!this.dirty) return;
     this.dirty = false;
     // keep near/far tight for depth precision
     const dist = this.camera.position.distanceTo(this.controls.target);
-    this.camera.near = Math.max(0.02, dist / 400); this.camera.far = Math.max(200, dist * 30); this.camera.updateProjectionMatrix();
+    this.camera.near = Math.max(0.02, dist / 400); this.camera.far = Math.max(this.hooks.size ? 6000 : 200, dist * 30); this.camera.updateProjectionMatrix();
     if (this.capsDirty) this.rebuildCaps();
     this.scaleGizmo();
     this.composer.syncEdges();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   };
+  private draw() {
+    this.frames++;
+    if (this.ao) this.ao.render(); else this.renderer.render(this.scene, this.camera);
+  }
   /** Render synchronously now (screenshots/tests). */
-  renderNow() { this.dirty = true; if (this.capsDirty) this.rebuildCaps(); this.composer.syncEdges(); this.renderer.render(this.scene, this.camera); }
+  renderNow() { this.dirty = true; if (this.capsDirty) this.rebuildCaps(); this.composer.syncEdges(); this.draw(); }
+  /** PNG of the current view (rendered now, read back in the same task). */
+  capture(): string { this.renderNow(); return this.renderer.domElement.toDataURL('image/png'); }
 
   dispose() {
     this.disposed = true;
@@ -453,12 +531,14 @@ export class ModelViewer {
     el.removeEventListener('pointerup', this.onUp);
     el.removeEventListener('pointerleave', this.onLeave);
     this.controls.dispose();
+    this.hooks.clear(); this.setTerrain(null);
     this.setGhost(null); this.setGizmo(null); this.sectionBox = null; this.updateBoxHandles();
     this.composer.dispose();
+    this.ao?.dispose();
+    this.lighting.dispose();
     this.scene.traverse(o => {
       if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) { o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : [m]).forEach(x => x.dispose()); }
     });
-    this.envTex?.dispose();
     this.renderer.dispose();
     el.remove();
   }

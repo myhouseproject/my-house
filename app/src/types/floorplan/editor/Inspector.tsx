@@ -3,11 +3,13 @@
 // editor's decision bar). Multi-select shows common values or '— mixed —' and applies edits to all.
 import { useState } from 'react';
 import type { Cell, PlanSolution, Status } from '../../../kernel/api';
-import type { Param } from '../../../sdk';
+import type { ClaimInput, Param } from '../../../sdk';
 import { fmtMm, fmtNum } from '../../../sdk';
-import { InspectorHeader, InspectorRows, L, ParamRow, ProvenanceGlyph, type Emitted } from '../../../sdk/ui';
+import { InspectorHeader, InspectorRows, L, ParamRow, ProvenanceGlyph, WhyButton, type Emitted } from '../../../sdk/ui';
 import { frame, kindIndex, openingOf, roomOf, wallOf } from './plan';
 import { WALL_TYPES } from './presets';
+import { RoomHeightPanel } from './RoomHeight';
+import type { RoomHeight } from '../heights';
 
 export interface InspectorProps {
   sol: PlanSolution;
@@ -20,6 +22,12 @@ export interface InspectorProps {
   select(ids: string[]): void;
   /** Read-only source of a consumed value, e.g. a survey reading. */
   sourceOf?(id: string, param: string): { label: string; onJump?(): void } | undefined;
+  /** R2 E06-F02-S10: "why is this value what it is?" for an element (host explain). */
+  explain?(id: string, field?: string): void;
+  /** R2 heights: effective clear heights (level default / override / reading Δ) per room. */
+  heights?: RoomHeight[];
+  /** Direct dispatch with an explicit claim (accept a survey reading as a bound claim). */
+  send?(cmd: Emitted, claim: ClaimInput): void;
 }
 
 const KIND_LABEL: Record<string, { pl: string; en: string }> = {
@@ -42,7 +50,7 @@ export function Inspector(p: InspectorProps) {
     const f = frame(w), openings = sol.openings.filter(x => x.host === w.id);
     return (
       <div className="props">
-        <InspectorHeader title={w.id} kind={KIND_LABEL[w.kind]?.[locale]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /></InspectorHeader>
+        <InspectorHeader title={w.id} kind={KIND_LABEL[w.kind]?.[locale]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(w.id))} urn={w.id} locale={locale} /></InspectorHeader>
         <label className="field">{t('Typ ściany', 'Wall type')}
           <select disabled={p.readOnly} value={w.type} onChange={e => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: e.target.value } })}>
             {typeOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -67,7 +75,7 @@ export function Inspector(p: InspectorProps) {
     const labels = { along: t('Początek wzdłuż ściany', 'Start along wall'), width: t('Szerokość', 'Width'), sill: t('Dół (parapet)', 'Sill'), head: t('Góra (nadproże)', 'Head') };
     return (
       <div className="props">
-        <InspectorHeader title={o.id} kind={KIND_LABEL[o.kind]?.[locale]}><ProvenanceGlyph status={o.status} locale={locale} variant="glyph" /></InspectorHeader>
+        <InspectorHeader title={o.id} kind={KIND_LABEL[o.kind]?.[locale]}><ProvenanceGlyph status={o.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(o.id))} urn={o.id} locale={locale} /></InspectorHeader>
         {(['along', 'width', 'sill', 'head'] as const).map(k => (
           <ParamRow key={k} label={labels[k]} p={ps[k] ?? asParam(o[k])} locale={locale} allowRelative={k === 'along'} source={p.sourceOf?.(id, k)}
             onSet={p.readOnly ? undefined : (v, e, s, rel) => p.emit(rel ? { type: 'floorplan.moveOpening', payload: { opening: o.id, delta: v, expression: e } } : { type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: e } }, s)} />))}
@@ -94,19 +102,19 @@ export function Inspector(p: InspectorProps) {
 
 function RoomPanel(p: InspectorProps & { id: string }) {
   const { locale } = p, t = L(locale), r = roomOf(p.sol, p.id)!;
-  const [name, setName] = useState(r.name), [num, setNum] = useState(String(r.number)), [h, setH] = useState('');
+  const [name, setName] = useState(r.name), [num, setNum] = useState(String(r.number));
   const cellRow = (label: string, c: Cell, unit: string, digits = 2): [string, React.ReactNode] => [label, <span className="num">{fmtNum(c.v, locale, digits)} {unit} <ProvenanceGlyph status={c.status} locale={locale} variant="glyph" /></span>];
   return (
     <div className="props">
-      <InspectorHeader title={`${r.id} · ${r.name}`}><ProvenanceGlyph status={r.status} locale={locale} variant="glyph" /></InspectorHeader>
-      <form className="inline-set" onSubmit={e => { e.preventDefault(); const n = Number(num); p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, ...(name.trim() && name !== r.name ? { name: name.trim() } : {}), ...(Number.isInteger(n) && n > 0 && n !== r.number ? { number: n } : {}), ...(h ? { clearHeight: Number(h.replace(',', '.')) } : {}) } }); }}>
+      <InspectorHeader title={`${r.id} · ${r.name}`}><ProvenanceGlyph status={r.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(r.id, 'area_m2'))} urn={r.id} locale={locale} /></InspectorHeader>
+      <form className="inline-set" onSubmit={e => { e.preventDefault(); const n = Number(num); p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, ...(name.trim() && name !== r.name ? { name: name.trim() } : {}), ...(Number.isInteger(n) && n > 0 && n !== r.number ? { number: n } : {}) } }); }}>
         <label className="field">{t('Nazwa', 'Name')}<input value={name} onChange={e => setName(e.target.value)} /></label>
         <div className="row">
           <label className="field">{t('Numer', 'Number')}<input value={num} inputMode="numeric" onChange={e => setNum(e.target.value)} /></label>
-          <label className="field">{t('Wys. w świetle (mm)', 'Clear height (mm)')}<input value={h} placeholder={fmtNum(r.clearHeight.v, locale)} inputMode="decimal" onChange={e => setH(e.target.value)} /></label>
         </div>
-        <button className="btn sm primary">{t('Zapisz', 'Save')}</button>
+        <button className="btn sm primary" hidden={p.readOnly}>{t('Zapisz', 'Save')}</button>
       </form>
+      {p.heights && p.send && <RoomHeightPanel sol={p.sol} rooms={[r.id]} heights={p.heights} params={p.params} locale={locale} readOnly={p.readOnly} emit={p.emit} send={p.send} explain={p.explain} />}
       <InspectorRows rows={[
         cellRow(t('Pole', 'Area'), r.area_m2, 'm²'), cellRow(t('Obwód', 'Perimeter'), r.perimeter_m, 'm'), cellRow(t('Kubatura', 'Volume'), r.volume_m3, 'm³'),
         [t('Narożniki', 'Corners'), r.corners.map(c => c.name).join(' ') || '—'],
@@ -121,6 +129,7 @@ function Multi(p: InspectorProps) {
   const { sol, selection, locale } = p, t = L(locale), kind = kindIndex(sol);
   const walls = selection.map(id => wallOf(sol, id)).filter((w): w is NonNullable<typeof w> => !!w);
   const ops = selection.map(id => openingOf(sol, id)).filter((o): o is NonNullable<typeof o> => !!o);
+  const rooms = selection.filter(id => !!roomOf(sol, id));
   const counts = new Map<string, number>(); for (const id of selection) counts.set(kind(id), (counts.get(kind(id)) ?? 0) + 1);
   const KN: Record<string, string> = { wall: t('ściany', 'walls'), opening: t('otwory', 'openings'), room: t('pomieszczenia', 'rooms'), frozen: t('zamrożone', 'frozen'), other: t('inne', 'other') };
   const common = (vals: number[]) => vals.every(v => Math.abs(v - vals[0]) < 0.05) ? vals[0] : null;
@@ -144,6 +153,7 @@ function Multi(p: InspectorProps) {
         return <ParamRow key={k} label={{ width: t('Szerokość otworów', 'Opening width'), sill: t('Parapet', 'Sill'), head: t('Nadproże', 'Head') }[k]} p={c !== null ? asParam({ v: c, status: ops[0][k].status }) : undefined} mixed={c === null} locale={locale}
           onSet={p.readOnly ? undefined : (v, e, s) => ops.forEach(o => p.emit({ type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: e } }, s))} />;
       })}
+      {rooms.length > 0 && p.heights && p.send && <RoomHeightPanel sol={sol} rooms={rooms} heights={p.heights} params={p.params} locale={locale} readOnly={p.readOnly} emit={p.emit} send={p.send} explain={p.explain} />}
       <div className="acts" hidden={p.readOnly}>
         <button type="button" className="btn sm" onClick={() => p.select([])}>{t('Wyczyść zaznaczenie', 'Clear selection')}</button>
         <button type="button" className="btn sm danger" onClick={() => p.emit({ type: 'floorplan.deleteElements', payload: { ids: selection } })}>{t('Usuń wszystkie', 'Delete all')}</button>
@@ -151,17 +161,39 @@ function Multi(p: InspectorProps) {
     </div>);
 }
 
-function Summary({ sol, locale }: InspectorProps) {
+function Summary({ sol, locale, emit, readOnly, heights }: InspectorProps) {
   const t = L(locale), area = sol.rooms.reduce((s, r) => s + r.area_m2.v, 0);
+  const lv = sol.level, overrides = (heights ?? []).filter(h => h.override).length;
+  const levelRow = (label: string, c: Cell, key: 'ceiling' | 'elevation' | 'slab' | 'wallTop', allowZero = false) => (
+    <ParamRow key={key} label={label} p={asParam(c)} locale={locale}
+      onSet={readOnly ? undefined : (v, e, _s, rel) => { const value = rel ? c.v + v : v; if (allowZero ? value >= 0 || key === 'elevation' : value > 0) emit({ type: 'floorplan.setLevel', payload: { [key]: value }, label: `${label} = ${value}${e && e !== String(value) ? ` („${e}”)` : ''}` }); }} allowRelative />);
   return (
     <div className="props empty">
       <InspectorHeader title={sol.level.name} kind={t('kondygnacja', 'level')} />
+      <div className="fp-level">
+        {levelRow(t('Wysokość w świetle (domyślna)', 'Clear height (default)'), lv.ceiling, 'ceiling')}
+        <p className="hint">{overrides ? t(`${sol.rooms.length - overrides} z ${sol.rooms.length} pomieszczeń dziedziczy tę wartość; ${overrides} ma własną.`, `${sol.rooms.length - overrides} of ${sol.rooms.length} rooms inherit it; ${overrides} have their own.`) : t('Wszystkie pomieszczenia dziedziczą tę wartość. Kliknij etykietę pomieszczenia, aby nadać mu własną.', 'All rooms inherit this value. Click a room tag to give it its own.')}</p>
+        {(() => {
+          // rooms that store the same value as the level default (typical after import) – one click makes them inherit
+          const same = (heights ?? []).filter(h => h.override && Math.abs(h.value - lv.ceiling.v) < 0.5 && h.status !== 'measured' && h.status !== 'ordered');
+          return !readOnly && same.length > 0 && <button type="button" className="btn sm" onClick={() => emit({ type: 'floorplan.setRoomHeights', payload: { rooms: same.map(h => h.room), reset: true } })}>
+            {t(`Niech ${same.length} pomieszcz. z tą samą wartością dziedziczy domyślną`, `Make ${same.length} room(s) with the same value inherit the default`)}</button>;
+        })()}
+        {levelRow(t('Rzędna posadzki (FFL)', 'Floor level (FFL)'), lv.elevation, 'elevation', true)}
+        {levelRow(t('Grubość stropu', 'Slab thickness'), lv.slab, 'slab', true)}
+        {levelRow(t('Góra ścian', 'Wall top'), lv.wallTop, 'wallTop')}
+      </div>
       <InspectorRows rows={[
-        [t('Rzędna', 'Elevation'), fmtMm(sol.level.elevation.v, locale)],
         [t('Ściany', 'Walls'), String(sol.walls.length)], [t('Otwory', 'Openings'), String(sol.openings.length)], [t('Pomieszczenia', 'Rooms'), String(sol.rooms.length)],
         [t('Pole pomieszczeń', 'Room area'), <span className="num">{fmtNum(area, locale, 2)} m² <ProvenanceGlyph status="derived" locale={locale} variant="glyph" /></span>],
       ]} />
-      {sol.problems.length > 0 && <ul className="problems">{sol.problems.map((x, i) => <li key={i} className={x.severity}>{x.message[locale]}</li>)}</ul>}
+      {sol.problems.length > 0 && <ul className="problems">{sol.problems.map((x, i) => {
+        // a closed area without a room gets a one-click fix (same command as the Room tool's click)
+        const at = x.code === 'face-no-seed' ? x.params?.map(String).find(q => q.startsWith('at/'))?.slice(3).split(',').map(Number) : undefined;
+        const fix = at && at.length === 2 && at.every(Number.isFinite) && !readOnly ? () => emit({ type: 'floorplan.addRoom', payload: {
+          number: Math.max(0, ...sol.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1, name: t('Pomieszczenie', 'Room'), seed: [at[0], at[1]] } }) : undefined;
+        return <li key={i} className={x.severity}>{x.message[locale]}{fix && <> <button type="button" className="btn sm" onClick={fix}>{t('Wstaw pomieszczenie', 'Place a room')}</button></>}</li>;
+      })}</ul>}
       <p className="hint">{t('Kliknij element, aby go zaznaczyć. Ściany przeciągnij albo wpisz wymiar (np. +52,6). Strzałki: 10 mm, Shift: 1 mm. „?” – skróty.', 'Click an element to select it. Drag walls or type a dimension (e.g. +52.6). Arrows: 10 mm, Shift: 1 mm. "?" – shortcuts.')}</p>
     </div>);
 }

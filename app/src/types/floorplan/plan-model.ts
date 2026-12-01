@@ -92,6 +92,7 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
     ...(w.line ? { line: P(w.line, `walls/${w.id}/line`, w.id) } : {}), reference: w.reference,
     start: end(w, w.start, 'start'), end: end(w, w.end, 'end'),
     base: P(w.base, `walls/${w.id}/base`, w.id), top: P(w.top, `walls/${w.id}/top`, w.id),
+    ...(w.classification?.length ? { classification: w.classification } : {}),
     ...(w.layers && Object.keys(w.layers).length ? { layerOverrides: Object.fromEntries(Object.entries(w.layers).map(([k, v]) => [k, P(v, `walls/${w.id}/layers/${k}`, w.id)])) } : {}),
   }));
   const nodes = pp.walls.nodes.map(n => ({ id: n.id, at: [P(n.at[0], `nodes/${n.id}/x`, n.id), P(n.at[1], `nodes/${n.id}/y`, n.id)] as [PValue, PValue] }));
@@ -123,6 +124,7 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
       sill: P(o.sill, `openings/${o.id}/sill`, o.id), head: P(o.head, `openings/${o.id}/head`, o.id),
       ...(o.depth ? { depth: P(o.depth, `openings/${o.id}/depth`, o.id) } : {}),
       ...(o.swing ? { swing: o.swing } : {}), ...(o.side ? { side: o.side } : {}), ...(o.label ? { label: o.label } : {}), ...(o.product ? { product: o.product } : {}),
+      ...(o.classification?.length ? { classification: o.classification } : {}),
     };
   });
   const model: PlanModel = {
@@ -131,6 +133,7 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
       id: r.id, number: r.number, name: r.name, seed: r.seed,
       ...(r.clear_height ? { clearHeight: P(r.clear_height, `rooms/${r.id}/clearHeight`, r.id) } : {}),
       ...(r.s1 ? { s1: r.s1 } : {}),
+      ...(r.classification?.length ? { classification: r.classification } : {}),
       ...(r.evidence ? { evidence: { polygon: r.evidence.polygon_mm, ...(r.evidence.area_m2 !== undefined ? { area_m2: r.evidence.area_m2 } : {}) } } : {}),
     })),
     // document/2 openings with an explicit cross-section (and possibly another axis than the host) close the

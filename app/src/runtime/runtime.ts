@@ -27,6 +27,9 @@ import { entryText, readZip, textEntry, writeZip, type ZipEntry } from '../store
 import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../commands/drafts';
 import { applyCommand as busApply } from '../commands/bus';
 import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
+import { createEngine, type ExternalProvider } from '../engine/engine';
+import type { ChangeMode } from '../sdk/authoring';
+import { upgradeParts } from '../sdk/parts';
 import {
   changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
 } from './history';
@@ -43,7 +46,12 @@ export interface EngineExtras {
   stateFor(result: EngineResult, id: ComponentId, at: string): Component['state'] | undefined;
 }
 export type RuntimeEngine = Omit<Engine, 'inputHash' | 'stateFor'> & Partial<EngineExtras>;
-type EvalResult = EngineResult & { inputHashes?: Record<ComponentId, Record<string, string>> };
+type EvalResult = EngineResult & { inputHashes?: Record<ComponentId, Record<string, string>>; timings?: EngineJob['timings']; totalMs?: number };
+/** E38-F03-S04: one engine evaluation as seen by the dev panel. */
+export interface EngineJob {
+  seq: number; at: string; kind: 'full' | 'preview'; totalMs: number; ports: number; computed: number; memo: number; problems: number;
+  timings: { component: ComponentId; port: string; ms: number; memo: boolean; freshness: string; logs: string[]; error?: string }[];
+}
 const isAbort = (e: unknown) => (e as Error)?.name === 'AbortError';
 
 export interface RuntimeDeps {
@@ -118,6 +126,20 @@ export interface Runtime extends ProjectRuntime {
   shadow(component: ComponentId): Promise<ShadowResult>;
   /** E06-F03-S02: impact of the last changeset (before → after), for the status-bar line or the impact modal. */
   lastImpact(): Promise<LastImpact | null>;
+  /** E04-F03-S01: components of other workspaces consuming a component of the open workspace. */
+  externalConsumers(component: ComponentId): Promise<{ workspace: WorkspaceId; component: ComponentId; name: string; port: string; policy: string }[]>;
+  /** E04-F03-S01: pinned cross-workspace references whose source moved (Update available …, affects N). */
+  externalUpdates(): { component: ComponentId; connectorId: string; source: string; port: string; from?: string; to: string; affects: ComponentId[]; outputHash: string }[];
+  /** Loaded cross-workspace sources: name, type, commit and current output hashes (ghost cards, pickers). */
+  externalComponents(): { ref: string; workspace: WorkspaceId; workspaceName: string; id: ComponentId; name: string; typeId: string; commit: string; label: string; hashes: Record<string, string> }[];
+  /** Reload a referenced workspace (after it was saved elsewhere). */
+  reloadExternal(ws: WorkspaceId): Promise<void>;
+  /** Authoring-mode provenance: changesets created inside `fn` carry `meta: { mode, source }` (AUTHORING-MODES rule 2). */
+  withMode<T>(mode: ChangeMode, fn: () => T): T;
+  /** transact with an explicit authoring mode (file import, YAML apply, template…). */
+  transact(label: string, cmds: Omit<CommandEnvelope, 'id' | 'at' | 'author'>[], mode?: ChangeMode): string;
+  /** E38-F03-S04: the last engine evaluations (newest last, at most 50) with per-port timings and compute logs. */
+  engineJobs(): EngineJob[];
   /** E38-F03-S02: dev mode – declared dependsOn verified against a full recompute of the current state. */
   verifyDependsOn(): Promise<DependsOnMismatch[]>;
   /** E36-F02-S05: open the last saved version without replaying the stored draft (when the draft breaks loading). */
@@ -205,6 +227,14 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   let readOnlySaved = false;
   let open: Open | null = null;
   let lastEval: { result: EvalResult; state: ProjectState } | null = null;
+  const jobs: EngineJob[] = [];
+  let jobSeq = 0;
+  const recordJob = (result: EvalResult, kind: EngineJob['kind']) => {
+    const timings = result.timings ?? [];
+    jobs.push({ seq: ++jobSeq, at: new Date().toISOString(), kind, totalMs: result.totalMs ?? timings.reduce((a, x) => a + x.ms, 0), ports: timings.length,
+      computed: timings.filter(x => !x.memo && x.freshness !== 'planned').length, memo: timings.filter(x => x.memo).length, problems: result.problems.length, timings });
+    if (jobs.length > 50) jobs.splice(0, jobs.length - 50);
+  };
   let evalSeq = 0, disposed = false;
   const pending = new Set<Promise<unknown>>();
   const listeners = new Set<() => void>();
@@ -271,6 +301,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const seq = ++evalSeq, state = o.state;
     const { sub, scope } = previewState(state, it.component);
     track(engine.evaluate(sub, registry).then(result => {
+      recordJob(result, 'preview');
       if (disposed || seq !== evalSeq || open?.state !== state) return;
       const outputs = { ...snap.outputs }, statuses = { ...snap.statuses };
       for (const id of scope) { if (result.outputs[id]) outputs[id] = result.outputs[id]; if (result.statuses[id]) statuses[id] = result.statuses[id]; }
@@ -281,9 +312,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   function evaluate() {
     const o = open;
     if (!o) return;
+    const missing = crossRefs(o.state).filter(w => !extWs.has(w));
+    if (missing.length) { track(Promise.all(missing.map(w => loadExternal(w))).then(() => { if (!disposed && open === o) evaluate(); })); return; }
     if (interaction) { if (interaction.frame === null) interaction.frame = raf(previewEvaluate); return; }
     const seq = ++evalSeq, state = o.state;
     track(engine.evaluate(state, registry).then(result => {
+      recordJob(result, 'full');
       if (disposed || seq !== evalSeq || open?.state !== state) return;
       lastEval = { result, state };
       emit({ statuses: result.statuses, outputs: result.outputs, problems: result.problems, error: snap.error });
@@ -325,6 +359,18 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return out;
   }
 
+  /** R1-A2: part migrations on load (older part versions, parts a type added later). */
+  function upgradeState(state: ProjectState): ProjectState {
+    let components: ProjectState['components'] | undefined;
+    for (const [id, lc] of Object.entries(state.components)) {
+      const plugin = registry.get(lc.component.type.id);
+      if (!plugin || lc.component.lifecycle.planned) continue;
+      const r = upgradeParts(plugin, lc);
+      if (r.migrated.length) (components ??= { ...state.components })[id] = r.loaded;
+    }
+    return components ? { ...state, components } : state;
+  }
+
   async function readWorkspaceFiles(commit: CommitId, ws: WorkspaceId) {
     const paths = (await store.list(commit, workspaceDir(ws))).filter(p => p.endsWith('.yaml'));
     return store.read(commit, paths);
@@ -335,7 +381,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     try {
       const head = await store.head(branch);
       const files = await readWorkspaceFiles(head, id);
-      const base = deserializeState(id, files);
+      const base = upgradeState(deserializeState(id, files));
       let state = base, mid = base, undo: Applied[] = [], conflicted: Open['conflicted'] = [], error: string | null = null;
       const draft = opts.skipDraft ? undefined : await drafts.load(id, branch);   // skipDraft: the draft stays stored, untouched
       if (draft) {
@@ -397,16 +443,26 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       changed();
       return changeset.id;
     }
-    const changeset: Changeset = { id: e.id, label: describeCommand(e, bus, o.state, locale), author: e.author, at: e.at, commands: [e] };
+    const changeset: Changeset = withMeta({ id: e.id, label: describeCommand(e, bus, o.state, locale), author: e.author, at: e.at, commands: [e] });
     const r = applyChangeset(o.state, changeset, bus);
     if (opts?.group) r.applied.group = opts.group;
     commitApplied(r.applied, r.state);
     return changeset.id;
   }
 
-  function transact(label: string, cmds: CommandInput[]): string {
+  // ---- authoring mode provenance (docs/design/AUTHORING-MODES.md rule 2): every changeset carries `meta.mode`
+  let modeCtx: ChangeMode | null = null;
+  /** Run `fn` with an authoring mode: changesets created inside carry { mode, source } (default mode: 'form'). */
+  function withMode<T>(mode: ChangeMode, fn: () => T): T {
+    const prev = modeCtx; modeCtx = mode;
+    try { return fn(); } finally { modeCtx = prev; }
+  }
+  const withMeta = (cs: Changeset): Changeset => ({ ...cs, meta: modeCtx ?? { mode: 'form' } } as Changeset);
+
+  function transact(label: string, cmds: CommandInput[], opts?: ChangeMode): string {
+    if (opts) return withMode(opts, () => transact(label, cmds));
     const o = need();
-    const cs = env.changeset(label, cmds);
+    const cs = withMeta(env.changeset(label, cmds));
     const r = applyChangeset(o.state, cs, bus);
     commitApplied(r.applied, r.state);
     return cs.id;
@@ -420,7 +476,91 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const inPort = c && registry.get(c.component.type.id)?.manifest.ports.inputs.find(p => p.name === req.target.port);
     const used = new Set([...(c?.component.connectors.map(k => k.id) ?? []), ...taken]);
     const id = uniqueId(`c-${req.target.port}`, x => used.has(x));
+    const ref = String(req.source.component);
+    if (ref.includes('/') && !ref.startsWith(state.workspace.id + '/')) {
+      // E04-F03-S01: cross-workspace references are read-only and default to PINNED at the source's current output
+      const ext = externalProvider.output(ref, req.source.port);
+      const hash = ext && !('error' in ext) ? ext.hash : undefined;
+      const policy = req.policy ?? (hash ? 'pinned' : 'review');
+      return { id, target: { port: req.target.port }, source: { component: ref, port: req.source.port }, policy,
+        ...(policy === 'pinned' && hash ? { pin: { outputHash: hash, at: clock(), ...(ext && !('error' in ext) && ext.label ? { label: ext.label } : {}) } } : {}), ...(req.filter ? { filter: req.filter } : {}) };
+    }
     return { id, target: { port: req.target.port }, source: { component: req.source.component, port: req.source.port }, policy: req.policy ?? inPort?.defaultPolicy ?? 'review', ...(req.filter ? { filter: req.filter } : {}) };
+  }
+
+  // ---------- E04-F03-S01: cross-workspace references (read-only) ----------
+  interface ExtWs { state: ProjectState; outputs: Record<ComponentId, Record<string, unknown>>; hashes: EngineResult['hashes']; commit: string; at?: string; readable: boolean; label: string }
+  const extWs = new Map<WorkspaceId, ExtWs | { error: string }>();
+  const extLoading = new Map<WorkspaceId, Promise<void>>();
+  const extEngine = createEngine({ purityCheck: false });
+  const crossRefs = (state: ProjectState): WorkspaceId[] => [...new Set(Object.values(state.components).flatMap(c => c.component.connectors
+    .map(k => String(k.source.component)).filter(r => r.includes('/')).map(r => r.slice(0, r.indexOf('/'))).filter(w => w !== state.workspace.id)))];
+  const externalProvider: ExternalProvider = {
+    output(ref: string, port: string) {
+      const wsId = ref.slice(0, ref.indexOf('/')), id = ref.slice(ref.indexOf('/') + 1);
+      const e = extWs.get(wsId);
+      if (!e) return undefined;
+      if ('error' in e) return { error: e.error };
+      if (!e.readable) return { error: `no read permission on workspace ${wsId}` };
+      const lc = e.state.components[id];
+      if (!lc || lc.component.lifecycle.deleted) return { error: `component ${id} does not exist in ${wsId}` };
+      const decl = registry.get(lc.component.type.id)?.manifest.ports.outputs.find(o => o.name === port);
+      const hash = e.hashes[id]?.outputs[port], payload = e.outputs[id]?.[port];
+      if (!decl || !hash || payload === undefined) return { error: `${ref}.${port} has no output` };
+      return { payload, hash, contract: decl.contract, label: e.label };
+    },
+  };
+  (engine as { setExternals?(p: unknown): void }).setExternals?.(externalProvider);
+
+  /** Load (or reload after a save in the source) the referenced workspaces at the head version. */
+  function loadExternal(wsId: WorkspaceId, force = false): Promise<void> {
+    if (!force && extWs.has(wsId)) return Promise.resolve();
+    const running = extLoading.get(wsId);
+    if (running) return running;
+    const p = (async () => {
+      try {
+        const head = await store.head(branch);
+        const st = upgradeState(deserializeState(wsId, await readWorkspaceFiles(head, wsId)));
+        const roles = st.workspace.roles ?? [];
+        const readable = roles.length === 0 || roles.some(r => r.user === user);
+        const result = await extEngine.evaluate(st, registry);
+        const log = await store.log(branch, 200).catch(() => [] as { id: string; message: string; at: string }[]);
+        extWs.set(wsId, { state: st, outputs: result.outputs, hashes: result.hashes, commit: head, at: log[0]?.at, readable, label: `${st.workspace.name} · ${(log[0]?.at ?? '').slice(0, 10) || head.slice(0, 7)}` });
+      } catch (e) { extWs.set(wsId, { error: `cross-workspace source ${wsId} could not be loaded: ${(e as Error).message}` }); }
+      finally { extLoading.delete(wsId); }
+    })();
+    extLoading.set(wsId, p);
+    return p;
+  }
+
+  /** Components in OTHER workspaces that consume `component` of the open workspace (listed in impact analysis, never drawn). */
+  async function externalConsumers(component: ComponentId): Promise<{ workspace: WorkspaceId; component: ComponentId; name: string; port: string; policy: string }[]> {
+    const o = need(), head = await store.head(branch), out: { workspace: WorkspaceId; component: ComponentId; name: string; port: string; policy: string }[] = [];
+    for (const wsId of await listWorkspaceIds(store, head)) {
+      if (wsId === o.ws) continue;
+      let st: ProjectState;
+      try { st = deserializeState(wsId, await readWorkspaceFiles(head, wsId)); } catch { continue; }
+      for (const c of Object.values(st.components)) for (const k of c.component.connectors)
+        if (String(k.source.component) === `${o.ws}/${component}`) out.push({ workspace: wsId, component: c.component.id, name: c.component.name, port: k.target.port, policy: k.policy });
+    }
+    return out;
+  }
+
+  /** Pinned cross-workspace connectors whose source moved: 'Update available …, affects N components'. */
+  function externalUpdates(): { component: ComponentId; connectorId: string; source: string; port: string; from?: string; to: string; affects: ComponentId[]; outputHash: string }[] {
+    const o = open; if (!o) return [];
+    const out: ReturnType<typeof externalUpdates> = [];
+    for (const c of Object.values(o.state.components)) for (const k of c.component.connectors) {
+      const ref = String(k.source.component);
+      if (!ref.includes('/') || ref.startsWith(o.ws + '/') || k.policy !== 'pinned') continue;
+      const ext = externalProvider.output(ref, k.source.port);
+      if (!ext || 'error' in ext || ext.hash === k.pin?.outputHash) continue;
+      // affected: this component and everything downstream of it in the open workspace
+      const affects = new Set<ComponentId>([c.component.id]);
+      for (let grew = true; grew;) { grew = false; for (const d of Object.values(o.state.components)) if (!affects.has(d.component.id) && d.component.connectors.some(x => affects.has(String(x.source.component)))) { affects.add(d.component.id); grew = true; } }
+      out.push({ component: c.component.id, connectorId: k.id, source: ref, port: k.source.port, ...(k.pin?.label ? { from: k.pin.label } : {}), to: ext.label ?? ext.hash.slice(7, 15), affects: [...affects], outputHash: ext.hash });
+    }
+    return out;
   }
 
   function canConnect(req: ConnectRequest): ConnectCheck {
@@ -686,7 +826,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   async function loadAt(version: string): Promise<PastView> {
     const o = need();
-    const state = deserializeState(o.ws, await readWorkspaceFiles(version, o.ws));
+    const state = upgradeState(deserializeState(o.ws, await readWorkspaceFiles(version, o.ws)));
     const result = await engine.evaluate(state, registry);
     const entry = (await store.log(branch, 500)).find(v => v.id === version);
     return { version, state, result, ...(entry ? { at: entry.at, message: entry.message } : {}) };
@@ -794,7 +934,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       if (need().ws !== id) throw new Error(`Workspace ${id} is not open`);
       dispatch({ type: 'core.updateWorkspace', target: wsTarget(), payload: { patch: patch as unknown as Json } });
     },
-    dispatch, transact, createComponent,
+    dispatch, transact, createComponent, withMode,
     renameComponent: (id, name, description) => { dispatch({ type: 'core.renameComponent', target: target(id), payload: { name, ...(description !== undefined ? { description } : {}) } }); },
     moveComponent: (id, folder) => { dispatch({ type: 'core.moveComponent', target: target(id), payload: { folder: folder ?? null } }); },
     deleteComponent: id => { dispatch({ type: 'core.deleteComponent', target: target(id), payload: {} }); },
@@ -955,6 +1095,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       await listWorkspaces();
       return ws;
     },
+    engineJobs: () => jobs.map(j => ({ ...j })),
+    externalConsumers, externalUpdates,
+    externalComponents: () => [...extWs.entries()].flatMap(([w, e]) => ('error' in e || !e.readable ? [] : Object.values(e.state.components).filter(c => !c.component.lifecycle.deleted).map(c => ({
+      ref: `${w}/${c.component.id}`, workspace: w, workspaceName: e.state.workspace.name, id: c.component.id, name: c.component.name, typeId: c.component.type.id, commit: e.commit, label: e.label,
+      hashes: e.hashes[c.component.id]?.outputs ?? {} })))),
+    reloadExternal: async (w: WorkspaceId) => { await loadExternal(w, true); evaluate(); },
     async verifyDependsOn() {
       const o = need();
       const res = lastEval?.state === o.state ? lastEval.result : await engine.evaluate(o.state, registry);

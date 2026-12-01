@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import type { ApplyContext, Parts } from '../../sdk';
 import { defineCommand, fmtMm, readPart, withPart } from '../../sdk';
-import { MODEL, ModelPart, type ModelLevel, type ModelRoof, type ModelSlab, type ModelStair, type PV } from './model';
+import { MODEL, ModelPart, RoofEdgeS, SavedViewSchema, type ModelLevel, type ModelRoof, type ModelSlab, type ModelStair, type PV, type RoofEdgeS as RoofEdge, type SavedView } from './model';
 
 const part = (parts: Readonly<Parts>): ModelPart => ModelPart.parse(readPart<ModelPart>(parts, MODEL));
 const put = (parts: Readonly<Parts>, p: ModelPart): Parts => withPart(parts, MODEL, p);
@@ -69,12 +69,15 @@ export const putSlab = defineCommand<SlabIn>({
   examples: () => [{ id: 'SL1', level: 'L1', thickness_mm: 220, follow: 'outer-core' as const, holes: [[[1000, 1000], [1900, 1000], [1900, 4000], [1000, 4000]]] }],
 });
 
-type RoofIn = { id: string; level: string; kind: ModelRoof['kind']; pitchDeg: number; overhang_mm: number; ridgeAxis?: 'x' | 'y'; footprint?: [number, number][] };
+type RoofIn = { id: string; level: string; kind: ModelRoof['kind']; pitchDeg: number; overhang_mm: number; ridgeAxis?: 'x' | 'y'; footprint?: [number, number][]; edges?: RoofEdge[] };
 export const putRoof = defineCommand<RoofIn>({
   type: 'model.putRoof',
-  schema: z.object({ id: Id, level: Id, kind: z.enum(['gable', 'hip', 'mono', 'flat']), pitchDeg: z.number().finite().min(0).max(75), overhang_mm: z.number().finite().min(0).max(3000), ridgeAxis: z.enum(['x', 'y']).optional(), footprint: Loop.optional() }),
+  schema: z.object({ id: Id, level: Id, kind: z.enum(['gable', 'hip', 'mono', 'flat']), pitchDeg: z.number().finite().min(0).max(75), overhang_mm: z.number().finite().min(0).max(3000), ridgeAxis: z.enum(['x', 'y']).optional(), footprint: Loop.optional(),
+    // R1 E-3: per-edge pitch / overhang / gable (N, E, S, W once each); overrides kind/pitchDeg/overhang_mm
+    edges: z.array(RoofEdgeS).length(4).refine(es => new Set(es.map(e => e.side)).size === 4, { message: 'edges: N, E, S, W once each' }).optional() }),
   update: (ctx, parts, p) => {
-    const roof: ModelRoof = { id: p.id, level: p.level, kind: p.kind, pitchDeg: { value: p.pitchDeg, status: ctx.claim?.status ?? 'project' }, overhang_mm: pv(ctx, p.overhang_mm), ...(p.ridgeAxis ? { ridgeAxis: p.ridgeAxis } : {}), ...(p.footprint ? { footprint: p.footprint } : {}) };
+    const edges = p.edges ? (['N', 'E', 'S', 'W'] as const).map(side => { const e = p.edges!.find(x => x.side === side)!; return { side, slope: e.slope, pitchDeg: Math.round(e.pitchDeg * 10) / 10, overhang_mm: Math.round(e.overhang_mm * 10) / 10 }; }) : undefined;
+    const roof: ModelRoof = { id: p.id, level: p.level, kind: p.kind, pitchDeg: { value: p.pitchDeg, status: ctx.claim?.status ?? 'project' }, overhang_mm: pv(ctx, p.overhang_mm), ...(p.ridgeAxis ? { ridgeAxis: p.ridgeAxis } : {}), ...(p.footprint ? { footprint: p.footprint } : {}), ...(edges ? { edges } : {}) };
     const m = part(parts);
     return put(parts, { ...m, roofs: upsert(m.roofs, roof) });
   },
@@ -83,7 +86,8 @@ export const putRoof = defineCommand<RoofIn>({
     const kind = { gable: ['dwuspadowy', 'gable'], hip: ['kopertowy', 'hip'], mono: ['jednospadowy', 'mono-pitch'], flat: ['płaski', 'flat'] }[p.kind];
     return l === 'pl' ? `Dach ${kind[0]} ${p.id}: ${p.pitchDeg}°, okap ${fmtMm(p.overhang_mm, l)}` : `${kind[1]} roof ${p.id}: ${p.pitchDeg}°, overhang ${fmtMm(p.overhang_mm, l)}`;
   },
-  examples: () => [{ id: 'RF1', level: 'L1', kind: 'gable' as const, pitchDeg: 40, overhang_mm: 500, ridgeAxis: 'x' as const }, { id: 'RF2', level: 'L0', kind: 'hip' as const, pitchDeg: 30, overhang_mm: 600 }],
+  examples: () => [{ id: 'RF1', level: 'L1', kind: 'gable' as const, pitchDeg: 40, overhang_mm: 500, ridgeAxis: 'x' as const }, { id: 'RF2', level: 'L0', kind: 'hip' as const, pitchDeg: 30, overhang_mm: 600 },
+    { id: 'RF1', level: 'L1', kind: 'gable' as const, pitchDeg: 40, overhang_mm: 500, edges: [{ side: 'N' as const, slope: true, pitchDeg: 40, overhang_mm: 500 }, { side: 'E' as const, slope: false, pitchDeg: 0, overhang_mm: 300 }, { side: 'S' as const, slope: true, pitchDeg: 30, overhang_mm: 800 }, { side: 'W' as const, slope: false, pitchDeg: 0, overhang_mm: 300 }] }],
 });
 
 type StairIn = { id: string; from: string; to: string; kind: ModelStair['kind']; path: [number, number][]; width_mm: number; going_mm: number; risers?: number };
@@ -120,4 +124,26 @@ export const removeElement = defineCommand<RemoveIn>({
   },
 });
 
-export const commands = [setCut, setSurfaceDatum, setAutoSlabs, putLevel, putSlab, putRoof, putStair, removeElement];
+// ───────────── saved views / cameras (R1 E-2, E30-F01-S02) ─────────────
+export const saveView = defineCommand<{ view: SavedView }>({
+  type: 'model.saveView',
+  schema: z.object({ view: SavedViewSchema }),
+  update: (_ctx, parts, p) => { const m = part(parts); return put(parts, { ...m, views: upsert(m.views ?? [], SavedViewSchema.parse(p.view)) }); },
+  touches: p => [p.view.id],
+  describe: (p, l) => (l === 'pl' ? `Zapisz widok „${p.view.name}”` : `Save view “${p.view.name}”`),
+  examples: () => [{ view: { id: 'V1', name: 'Łazienka od drzwi', camera: { target: [7, 3, 1.3], position: [5.4, 4.6, 1.6], fovDeg: 60, verticalCorrection: true }, section: null, categories: ['structure', 'openings', 'finishes', 'furniture'], level: null, cutaway: false } }],
+});
+export const deleteView = defineCommand<{ id: string }>({
+  type: 'model.deleteView',
+  schema: z.object({ id: Id }),
+  update: (_ctx, parts, p) => {
+    const m = part(parts);
+    if (!(m.views ?? []).some(v => v.id === p.id)) throw new Error(`model.deleteView: no view ${p.id}`);
+    return put(parts, { ...m, views: m.views.filter(v => v.id !== p.id) });
+  },
+  touches: p => [p.id],
+  describe: (p, l) => (l === 'pl' ? `Usuń widok ${p.id}` : `Delete view ${p.id}`),
+  examples: parts => { const m = ModelPart.safeParse(parts[MODEL]); return m.success ? m.data.views.slice(0, 2).map(v => ({ id: v.id })) : []; },
+});
+
+export const commands = [setCut, setSurfaceDatum, setAutoSlabs, putLevel, putSlab, putRoof, putStair, removeElement, saveView, deleteView];

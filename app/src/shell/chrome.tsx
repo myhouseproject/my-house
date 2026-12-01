@@ -2,6 +2,7 @@
 // undo/redo, save-state pill) and the phone bottom navigation (ux.md §3).
 import { useEffect, useRef, useState } from 'react';
 import { Button, I, Icon, IconButton, Menu, Pill, Tooltip, cx, type MenuItem } from '../ds';
+import { explorer } from './explorerHost';
 import { useShell } from './context';
 import { WsChip, folderPath } from './common';
 import { R, href, type Route } from './router';
@@ -17,6 +18,7 @@ function railActive(route: Route): string {
     case 'approvals': return 'approvals';
     case 'capture': return 'capture';
     case 'settings': return 'settings';
+    case 'sources': return 'sources';
     case 'help': return 'help';
     case 'workspace': case 'component': return 'ws:' + route.ws;
     default: return '';
@@ -61,6 +63,7 @@ export function Rail({ assistant, onAssistant }: { assistant: boolean; onAssista
         <span className="sh-rail__icon"><Icon d={I.assistant} size={20} /></span><span className="sh-rail__label">{t('nav.assistant')}</span>
       </button>
       <span className="ds-grow" />
+      {item('sources', I.plug, t('nav.sources'), href({ page: 'sources' }))}
       {item('settings', I.settings, t('nav.settings'), href({ page: 'settings' }))}
       {item('help', I.help, t('nav.help'), href({ page: 'help' }))}
     </nav>
@@ -108,7 +111,7 @@ function WorkspacesFlyout({ onClose, onNew }: { onClose(): void; onNew(): void }
 
 // ---------- top bar ----------
 export function TopBar({ onSwitcher }: { onSwitcher?(): void }) {
-  const { t, snap, runtime, overlays, isPhone, route, navigate } = useShell();
+  const { t, snap, runtime, overlays, isPhone, route, navigate, locale } = useShell();
   const problems = snap.problems.filter(p => p.severity !== 'info').length;
   const title = usePageTitle();
   if (isPhone) {
@@ -138,6 +141,7 @@ export function TopBar({ onSwitcher }: { onSwitcher?(): void }) {
         <Icon d={I.search} size={16} /><span className="ds-grow">{t('top.search')}</span><kbd className="ds-kbd">Ctrl K</kbd>
       </button>
       <span className="ds-grow" />
+      <IconButton icon={I.browse} label={locale === 'pl' ? 'Eksplorator obiektów (Ctrl Shift E)' : 'Object explorer (Ctrl Shift E)'} onClick={() => explorer.toggle()} aria-keyshortcuts="Control+Shift+E" />
       <IconButton icon={I.problems} label={`${t('top.problems')} (${snap.problems.length})`} badge={problems || undefined} active={overlays.problems} onClick={() => overlays.setProblems(!overlays.problems)} />
       <IconButton icon={I.undo} label={t('top.undo')} disabled={!snap.undo.length} onClick={() => runtime.undo()} />
       <IconButton icon={I.redo} label={t('top.redo')} disabled={!snap.redo.length} onClick={() => runtime.redo()} />
@@ -155,6 +159,7 @@ function usePageTitle(): string {
     case 'library': return t('nav.library');
     case 'approvals': return t('nav.approvals');
     case 'settings': return t('nav.settings');
+    case 'sources': return t('nav.sources');
     case 'help': return t('nav.help');
     case 'workspace': return snap.workspaces.find(w => w.id === route.ws)?.name ?? route.ws;
     case 'component': return snap.current?.components[route.id]?.component.name ?? route.id;

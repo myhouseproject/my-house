@@ -1,22 +1,45 @@
-// Placeholder ('planned') – manifest, ports and a friendly planned editor; the real editor comes in R4.
-import { definePlannedPlugin, input, output } from '../../sdk';
+// Furniture & fixtures (E20-F01): catalogue from the Library, placement in the surface frame (back-to-wall,
+// typed offset from a named corner, mounting height), clearance zones, checks (D-CEILING, D-ART-*, door swings,
+// clashes) and service requests consumed by Lighting and Plumbing.
+import { definePart, definePlugin, input, output } from '../../sdk';
+import { commands } from './commands';
+import { checks, outputs } from './compute';
+import { fixtures } from './fixtures';
+import { FurnishingPart, ICON, PART, TYPE_ID, emptyPart } from './model';
 
-export default definePlannedPlugin({
-  name: 'furnishing',
-  title: { pl: 'Umeblowanie i armatura', en: 'Furnishing' },
-  description: { pl: "Meble, zabudowy, AGD i armatura z biblioteki; odległości i kolizje.", en: "Furniture, built-ins, appliances and fittings from the library; clearances and clashes." },
-  category: 'interiors',
-  icon: 'M4 14h16v4H4zM6 14V9h12v5M6 18v2M18 18v2',
-  inputs: [
-    input('rooms', 'RoomSet', '1', { pl: 'Pomieszczenia', en: 'Rooms' }, { filter: 'elements' }),
-    input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'pinned' }),
-  ],
-  outputs: [
-    output('placements', 'PlacementSet', { pl: 'Ustawienie', en: 'Placements' }),
-    output('quantities', 'Quantities', { pl: 'Ilości', en: 'Quantities' }),
-    output('scene', 'Scene3D', { pl: 'Scena 3D', en: '3D scene' }, 'heavy'),
-  ],
-  suggestedSources: [{ port: 'rooms', fromType: 'myhouse.model', fromPort: 'rooms' }],
-  capabilities: ['editor2d', 'editor3d'],
-  coming: { pl: 'R4 – wyposażenie', en: 'R4 – furnishing' },
+const plugin = definePlugin({
+  manifest: {
+    id: TYPE_ID, version: '2.0.0',
+    name: { pl: 'Umeblowanie i armatura', en: 'Furniture & fixtures' },
+    description: { pl: 'Meble, zabudowy, AGD i armatura z biblioteki; ustawienie od narożnika, strefy dojścia, kolizje i wysokość sufitu; zapotrzebowanie na gniazda, wodę i odpływ.', en: 'Furniture, built-ins, appliances and fittings from the library; placement from a corner, clearance zones, clashes and ceiling height; requests for sockets, water and drains.' },
+    category: 'interiors', icon: ICON,
+    ports: {
+      inputs: [
+        input('rooms', 'RoomSet', '1', { pl: 'Pomieszczenia', en: 'Rooms' }),
+        input('level', 'Geometry.Level', '0..1', { pl: 'Rzut kondygnacji', en: 'Floor plan level' }),
+        input('surfaces', 'SurfaceSet', '0..1', { pl: 'Powierzchnie', en: 'Surfaces' }),
+        input('levelDefs', 'LevelDefs', '0..1', { pl: 'Kondygnacje', en: 'Levels' }),
+        input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'pinned' }),
+      ],
+      outputs: [
+        output('placements', 'PlacementSet', { pl: 'Ustawienie', en: 'Placements' }),
+        output('requests', 'ServicePointSet', { pl: 'Zapotrzebowanie na przyłącza', en: 'Service requests' }),
+        output('quantities', 'Quantities', { pl: 'Ilości', en: 'Quantities' }),
+        output('checks', 'Table', { pl: 'Kontrole', en: 'Checks' }),
+        output('view', 'Drawing2D', { pl: 'Rzut wyposażenia', en: 'Furniture plan' }),
+        output('scene', 'Scene3D', { pl: 'Scena 3D', en: '3D scene' }, 'heavy'),
+      ],
+    },
+    suggestedSources: [{ port: 'rooms', fromType: 'myhouse.model', fromPort: 'rooms' }, { port: 'level', fromType: 'myhouse.floorplan', fromPort: 'level' }, { port: 'products', fromType: 'myhouse.library', fromPort: 'products' }],
+    capabilities: ['editor2d', 'compute'], maturity: 'basic',
+  },
+  definition: {
+    parts: { [PART]: definePart(FurnishingPart, 1) },
+    create: () => ({ [PART]: emptyPart() }),
+  },
+  outputs, commands, checks,
+  ui: { editor: () => import('./editor') },
+  fixtures: async () => fixtures(plugin)(),
 });
+
+export default plugin;

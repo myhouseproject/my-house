@@ -10,16 +10,26 @@ import { ToastProvider, useMediaQuery } from '../ds';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { BottomNav, Rail, TopBar } from './chrome';
-import { AssistantPane, CommandPalette, ConflictBanner, NewWorkspaceDialog, ProblemsPanel, SaveDialog, useAutosave } from './overlays';
+import { AssistantPane, CommandPalette, ConflictBanner, ProblemsPanel, SaveDialog, useAutosave } from './overlays';
+import { NewWorkspaceHost } from './flowsMount';
 import { PhoneSwitcher, TabBar, useTabSync } from './TabBar';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
 import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
 import { NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
-import { EditorHost } from './editor/EditorHost';
+import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
+import { EnginePanelHost } from './dev/EnginePanelHost';
+import { WhyDialogHost } from './editor/whyHost';
+import { ObjectExplorerHost } from './explorerHost';
+import { ImportHost } from './import/importHost';
+import { SourceBindingHost, registerExternalBindings } from './editor/sourceBridge';
+registerExternalBindings();   // G-01: "Nowy składnik → ze źródła" through F's source slot
 import { lazy, Suspense, createElement } from 'react';
 const CapturePage = lazy(() => import('./pages/capture').then(m => ({ default: m.CapturePage })));
+// G-01: "Źródła danych" – the page and the external sources service load in their own chunks (boot budget)
+const SourcesPage = lazy(() => import('./sources/SourcesPage').then(m => ({ default: m.SourcesPage })));
+if (typeof window !== 'undefined') void import('./sources/install').catch(() => { /* offline first load: the Site editor shows its own notice */ });
 const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
 import type { MappingDialogProps } from './editor/mappingSlot';
 
@@ -32,7 +42,8 @@ import { I } from '../ds';
 export interface ShellAppProps { runtime: ProjectRuntime; registry: TypeRegistry; prefs?: PrefsStore }
 
 export function ShellApp({ runtime, registry, prefs }: ShellAppProps) {
-  const isPhone = useMediaQuery('(max-width: 767px)');
+  // phone layout below 768 px, and on landscape phones whose height leaves too little canvas (R1 C-09: 844×390)
+  const isPhone = useMediaQuery('(max-width: 767px), (max-height: 519px) and (max-width: 1023px)');
   return (
     <ToastProvider>
       <ShellProvider runtime={runtime} registry={registry} isPhone={isPhone} prefs={prefs}>
@@ -90,8 +101,9 @@ function Shell() {
     case 'capture': page = <Suspense fallback={null}><CapturePage type={route.type} /></Suspense>; break;
     case 'help': page = <PlaceholderPage title={t('nav.help')} text={t('help.lead')} icon={I.help} />; break;
     case 'settings': page = <SettingsPage section={route.section} />; break;
+    case 'sources': page = <Suspense fallback={null}><div className="sh-page"><SourcesPage locale={locale} /></div></Suspense>; break;
     case 'workspace': page = <Suspense fallback={null}><WorkspacePage route={route} /></Suspense>; full = route.tab === 'connections'; break;
-    case 'component': page = <EditorHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
+    case 'component': page = <SplitHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
     default: page = <NotFoundPage />;
   }
 
@@ -99,6 +111,11 @@ function Shell() {
     <div className={'ds-root sh-app' + (isPhone ? ' is-phone' : '') + (full ? ' is-full' : '')}>
       <a className="sh-skip" href="#sh-main">{locale === 'pl' ? 'Przejdź do treści' : 'Skip to content'}</a>
       <TopBar onSwitcher={() => setSwitcher(true)} />
+      <EnginePanelHost />
+      <WhyDialogHost />
+      <ObjectExplorerHost />
+      <ImportHost />
+      <SourceBindingHost />
       {!isPhone && <Rail assistant={assistant} onAssistant={() => setAssistant(a => !a)} />}
       <div className="sh-mainwrap">
         <main id="sh-main" className="sh-main" tabIndex={-1}>
@@ -117,7 +134,7 @@ function Shell() {
       <CommandPalette />
       <NewComponentSheet />
       <SaveDialog />
-      <NewWorkspaceDialog />
+      <NewWorkspaceHost />
     </div>
   );
 }

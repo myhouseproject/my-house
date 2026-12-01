@@ -1,26 +1,42 @@
-// Schedules on the semantic model (E26-F01-S01..S02): a template picks the base table and its standard columns;
-// calculated fields are measure-language expressions evaluated per row (or standard measures at the row's grain);
-// an optional filter (condition on the base table), sorting and totals. Falls back to a RoomSet when no semantic
-// model is connected. Publishes Table@1.1; CSV and XLSX exports read the same Table.
+// Schedules (E26-F01-S01..S06): a template picks the base table (semantic model, or the FinishLayout for finishes and
+// tiles) and its standard columns; calculated fields are measure-language expressions with units checking (or
+// standard measures at the row's grain); an expression filter, field-list filters, column order, grouping with
+// subtotals (Level ▸ Room), sorting and totals – all stored in the definition. Every cell is consumed (read-only):
+// rows carry their source element and owner component ('Edit at source') and per-cell provenance. Falls back to a
+// RoomSet when no semantic model is connected. Publishes Table (1.2 superset); CSV and XLSX read the same Table.
 import type { SemanticTables } from '../../kernel/api';
 import { evaluateMeasure, standardMeasures } from '../../kernel/measure';
-import { compileFilter, compileRow, evalRow, rowEvaluator } from '../../kernel/measure/measure';
+import { SEMANTIC_SCHEMA, compileFilter, compileRow, evalRow, rowEvaluator } from '../../kernel/measure/measure';
 import { MeasureError } from '../../kernel/measure/lang';
-import type { CheckDef, OutputDef, Problem, ReadingStatus, ResolvedInputs } from '../../sdk';
+import type { CheckDef, ComponentId, OutputDef, Problem, ReadingStatus, ResolvedInputs } from '../../sdk';
 import { inputPayloads, readPart, weakest } from '../../sdk';
-import { SCHEDULE, type Cell, type RoomSet, type ScheduleColumn, type SchedulePart, type SemanticModel, type Table, type Template } from './model';
+import { SCHEDULE, SchedulePart, emptySchedule, migrateSchedulePart, type Cell, type FieldFilter, type RoomSet, type ScheduleColumn, type SemanticModel, type Table, type Template } from './model';
+import { checkUnits, unitOfColumn } from './units';
+import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
+import { productsOf } from '../../contracts/r2b';
 import { xlsx } from './xlsx';
 
-type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string };
+type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean };
 const s = (id: string, pl: string, en: string, expr: string): Col => ({ id, label: { pl, en }, type: 'string', expr, total: 'none' });
 const n = (id: string, pl: string, en: string, expr: string, unit?: string, digits = 2, total: 'sum' | 'none' = 'sum'): Col => ({ id, label: { pl, en }, type: 'number', expr, ...(unit ? { unit } : {}), digits, total });
 
 /** Templates: base table + standard columns (each column is itself an expression on the base row). */
-export const TEMPLATE_DEFS: Record<Template, { table: string; label: { pl: string; en: string }; title: { pl: string; en: string }; grain?: 'room' | 'level'; columns: Col[] }> = {
+export interface TemplateDef {
+  table: string; label: { pl: string; en: string }; title: { pl: string; en: string }; grain?: 'room' | 'level'; columns: Col[];
+  /** Where rows come from: the semantic model (default), or the FinishLayout (finishes per surface / tiles per product). */
+  source?: 'semantic' | 'finishes' | 'tiles';
+  /** Fixed condition of the template (measure language), e.g. doors only. */
+  baseFilter?: string;
+  /** Default grouping and sort applied when the template is chosen. */
+  groupBy?: string[]; sort?: { column: string; dir: 'asc' | 'desc' };
+  /** Columns hidden when the template is chosen (still available to group and filter by). */
+  hidden?: string[];
+}
+export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
   rooms: {
-    table: 'Rooms', grain: 'room', label: { pl: 'Pomieszczenia', en: 'Rooms' }, title: { pl: 'Zestawienie powierzchni', en: 'Room schedule' },
+    table: 'Rooms', grain: 'room', hidden: ['level'], label: { pl: 'Pomieszczenia', en: 'Rooms' }, title: { pl: 'Zestawienie powierzchni', en: 'Room schedule' },
     columns: [
-      s('room', 'Pomieszczenie', 'Room', 'id'), s('name', 'Nazwa', 'Name', 'name'),
+      s('room', 'Pomieszczenie', 'Room', 'id'), s('name', 'Nazwa', 'Name', 'name'), s('level', 'Kondygnacja', 'Level', 'level'),
       n('area_m2', 'Pole', 'Area', 'area_m2', 'm²'), n('perimeter_m', 'Obwód', 'Perimeter', 'perimeter_m', 'm'),
       n('height_mm', 'Wysokość', 'Height', 'clearHeight_mm', 'mm', 0, 'none'),
       n('netWall_m2', 'Ściany netto', 'Net walls', "sum(Surfaces.netArea_m2 where kind = 'wall')", 'm²'),
@@ -59,7 +75,37 @@ export const TEMPLATE_DEFS: Record<Template, { table: string; label: { pl: strin
       n('area_m2', 'Pow. pomieszczeń', 'Room area', 'sum(Rooms.area_m2)', 'm²'), n('usable_m2', 'Pow. użytkowa (wysokość)', 'Usable (height rule)', 'sum(Rooms.area_h220_m2) + 0.5 * sum(Rooms.area_h140_220_m2)', 'm²'),
       n('rooms', 'Pomieszczenia', 'Rooms', 'count(Rooms)', undefined, 0), n('walls_m2', 'Ściany netto', 'Net walls', 'sum(Walls.netArea_m2)', 'm²'), n('slab_m2', 'Strop', 'Slab', 'sum(Slabs.area_m2)', 'm²')],
   },
+  doors: {
+    table: 'Openings', baseFilter: "kind in ('door', 'passage')", groupBy: ['level'], sort: { column: 'opening', dir: 'asc' },
+    label: { pl: 'Drzwi', en: 'Doors' }, title: { pl: 'Zestawienie drzwi', en: 'Door schedule' },
+    columns: [s('opening', 'Drzwi', 'Door', 'id'), s('label', 'Oznaczenie', 'Mark', 'label'), s('kind', 'Rodzaj', 'Kind', 'kind'), s('level', 'Kondygnacja', 'Level', 'level'), s('rooms', 'Pomieszczenia', 'Rooms', 'rooms'),
+      n('width_mm', 'Szerokość', 'Width', 'width_mm', 'mm', 0, 'none'), n('height_mm', 'Wysokość', 'Height', 'height_mm', 'mm', 0, 'none'), n('area_m2', 'Powierzchnia', 'Area', 'area_m2', 'm²'), n('count', 'Szt.', 'Pcs', '1', undefined, 0)],
+  },
+  windows: {
+    table: 'Openings', baseFilter: "kind = 'window'", groupBy: ['level'], sort: { column: 'opening', dir: 'asc' },
+    label: { pl: 'Okna', en: 'Windows' }, title: { pl: 'Zestawienie okien', en: 'Window schedule' },
+    columns: [s('opening', 'Okno', 'Window', 'id'), s('label', 'Oznaczenie', 'Mark', 'label'), s('level', 'Kondygnacja', 'Level', 'level'), s('rooms', 'Pomieszczenia', 'Rooms', 'rooms'),
+      n('width_mm', 'Szerokość', 'Width', 'width_mm', 'mm', 0, 'none'), n('height_mm', 'Wysokość', 'Height', 'height_mm', 'mm', 0, 'none'), n('sill_mm', 'Parapet', 'Sill', 'sill_mm', 'mm', 0, 'none'),
+      n('head_mm', 'Nadproże', 'Head', 'head_mm', 'mm', 0, 'none'), n('area_m2', 'Powierzchnia', 'Area', 'area_m2', 'm²'), n('count', 'Szt.', 'Pcs', '1', undefined, 0)],
+  },
+  finishes: {
+    table: 'Finishes', source: 'finishes', groupBy: ['room'], sort: { column: 'surface', dir: 'asc' },
+    label: { pl: 'Wykończenia (powierzchnie)', en: 'Finishes (surfaces)' }, title: { pl: 'Zestawienie wykończeń', en: 'Finish schedule' },
+    columns: [s('surface', 'Powierzchnia', 'Surface', 'surface'), s('room', 'Pomieszczenie', 'Room', 'room'), s('option', 'Opcja', 'Option', 'option'), s('kinds', 'Wykończenie', 'Finish', 'kinds'),
+      s('products', 'Produkty', 'Products', 'products'), s('patterns', 'Układ', 'Pattern', 'patterns'), n('area_m2', 'Powierzchnia', 'Area', 'area_m2', 'm²'),
+      n('pieces', 'Płytki', 'Tiles', 'pieces', 'szt.', 0), n('cutPieces', 'Docinki', 'Cuts', 'cutPieces', 'szt.', 0), n('smallCuts', 'Małe docinki', 'Small cuts', 'smallCuts', 'szt.', 0),
+      n('boxes', 'Kartony', 'Boxes', 'boxes', 'szt.', 0), n('wastePct', 'Odpad', 'Waste', 'wastePct', '%', 1, 'none')],
+  },
+  tiles: {
+    table: 'Tiles', source: 'tiles', sort: { column: 'product', dir: 'asc' },
+    label: { pl: 'Materiały wykończeniowe (produkty)', en: 'Finish materials (products)' }, title: { pl: 'Zestawienie materiałów wykończeniowych', en: 'Finish materials schedule' },
+    columns: [s('product', 'Produkt', 'Product', 'product'), s('nominal', 'Format', 'Size', 'nominal'), s('surfaces', 'Powierzchnie', 'Surfaces', 'surfaces'),
+      n('area_m2', 'Powierzchnia', 'Area', 'area_m2', 'm²'), n('pieces', 'Płytki', 'Tiles', 'pieces', 'szt.', 0), n('fullPieces', 'Całe', 'Full', 'fullPieces', 'szt.', 0),
+      n('cutPieces', 'Docinki', 'Cuts', 'cutPieces', 'szt.', 0), n('smallCuts', 'Małe docinki', 'Small cuts', 'smallCuts', 'szt.', 0), n('boxes', 'Kartony', 'Boxes', 'boxes', 'szt.', 0),
+      n('wastePct', 'Odpad', 'Waste', 'wastePct', '%', 1, 'none'), n('buy_m2', 'Do zakupu', 'To buy', 'buy_m2', 'm²'), s('buy', 'Zakup', 'Purchase', 'buy'), n('price_PLNm2', 'Cena', 'Price', 'price_PLNm2', 'zł/m²', 2, 'none'), n('cost_PLN', 'Koszt', 'Cost', 'cost_PLN', 'zł')],
+  },
 };
+
 
 const round = (v: number, d = 4) => { const r = Math.round(v * 10 ** d) / 10 ** d; return Object.is(r, -0) ? 0 : r; };
 
@@ -80,79 +126,177 @@ export function tablesFromRoomSet(rs: RoomSet): Record<string, Record<string, un
   return { Rooms, Openings: [...openings.values()], Surfaces, Levels: [...new Set(rs.rooms.map(r => r.level))].map(id => ({ id, name: id, elevation_mm: 0, status: 'derived' })) };
 }
 
+/** Columns a field list offers for a template: the base table's columns (semantic schema or virtual row keys). */
+export function availableFields(tpl: TemplateDef): { id: string; type: 'string' | 'number' | 'list' }[] {
+  if (tpl.source === 'finishes' || tpl.source === 'tiles') return tpl.columns.map(c => ({ id: c.expr!, type: c.type }));
+  const cols = SEMANTIC_SCHEMA.tables[tpl.table]?.columns ?? {};
+  return Object.entries(cols).filter(([, t]) => t !== 'status').map(([id, t]) => ({ id, type: t === 'list' ? 'list' : t === 'number' ? 'number' : 'string' }));
+}
+
+/** Unit of a base column (name suffix, or the virtual table's explicit units). */
+export const columnUnit = (tpl: TemplateDef) => (name: string) => unitOfColumn(name, tpl.source && tpl.source !== 'semantic' ? VIRTUAL_UNITS : undefined);
+
 export interface ScheduleResult { table: Table; errors: { column?: string; filter?: boolean; en: string; pl: string; at: number }[] }
 
-export function schedule(def: SchedulePart, inputs: ResolvedInputs): ScheduleResult {
-  const sm = inputPayloads<SemanticModel>(inputs, 'semantic')[0], rs = inputPayloads<RoomSet>(inputs, 'rooms')[0];
-  const tables = sm?.tables ?? (rs ? tablesFromRoomSet(rs) : {});
+const cellText = (v: Cell | undefined) => (v === null || v === undefined ? '' : String(v));
+function passes(f: FieldFilter, v: Cell | undefined): boolean {
+  if (f.op === 'contains') return cellText(v).toLowerCase().includes(String(f.value).toLowerCase());
+  if (typeof f.value === 'number' || (typeof v === 'number' && f.value !== '' && Number.isFinite(Number(f.value)))) {
+    const a = typeof v === 'number' ? v : Number(v), b = Number(f.value);
+    if (!Number.isFinite(a)) return f.op === '!=';
+    return f.op === '=' ? a === b : f.op === '!=' ? a !== b : f.op === '<' ? a < b : f.op === '<=' ? a <= b : f.op === '>' ? a > b : a >= b;
+  }
+  const a = cellText(v), b = String(f.value);
+  const c = a.localeCompare(b, 'pl', { numeric: true, sensitivity: 'base' });
+  return f.op === '=' ? c === 0 : f.op === '!=' ? c !== 0 : f.op === '<' ? c < 0 : f.op === '<=' ? c <= 0 : f.op === '>' ? c > 0 : c >= 0;
+}
+
+/** Owner component of a row: the component part of a '<ws>/<component>#<id>' URN, else the input's source. */
+function sourceOf(urn: string, fallback: string | undefined): { component: string; element: string } | undefined {
+  const m = urn.match(/^[^/#]+\/([^/#]+)#/);
+  const component = m?.[1] ?? fallback;
+  return component ? { component, element: urn } : undefined;
+}
+
+/** Tolerant read of a definition: older part versions (when a caller hands unmigrated parts) are migrated here. */
+export function normalizeDef(raw: unknown): SchedulePart {
+  let v = raw as Record<string, unknown> | undefined;
+  if (v && typeof v.sort === 'string') v = migrateSchedulePart[1](v) as Record<string, unknown>;
+  if (v && !Array.isArray(v.groupBy)) v = migrateSchedulePart[2](v) as Record<string, unknown>;
+  const r = SchedulePart.safeParse(v);
+  return r.success ? r.data : { ...emptySchedule(), ...(typeof v?.title === 'string' ? { title: v.title } : {}) };
+}
+
+export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors: { port: string; component: string }[] = []): ScheduleResult {
+  const def = normalizeDef(defIn);
   const tpl = TEMPLATE_DEFS[def.template] ?? TEMPLATE_DEFS.rooms;
+  const src = tpl.source ?? 'semantic';
   const errors: ScheduleResult['errors'] = [];
-  const custom: Col[] = (def.columns ?? []).map((c: ScheduleColumn) => ({ id: c.id, label: c.label, type: 'number', ...(c.unit ? { unit: c.unit } : {}), digits: c.digits ?? 2, total: c.total ?? 'sum', ...(c.expr ? { expr: c.expr } : {}), ...(c.measure ? { measure: c.measure } : {}) }));
-  const cols = [...tpl.columns.filter(c => !def.hidden?.includes(c.id)), ...custom.filter(c => !tpl.columns.some(t => t.id === c.id))];
+  const srcComponent = (port: string) => connectors.find(k => k.port === port)?.component;
+
+  // ---- base rows ----
+  let tables: Record<string, Record<string, unknown>[]> = {};
+  let fallback: string | undefined;
+  if (src === 'semantic') {
+    const sm = inputPayloads<SemanticModel>(inputs, 'semantic')[0], rs = inputPayloads<RoomSet>(inputs, 'rooms')[0];
+    tables = sm?.tables ?? (rs ? tablesFromRoomSet(rs) : {});
+    fallback = sm ? srcComponent('semantic') : srcComponent('rooms');
+  } else {
+    const fl = inputPayloads<FinishLayoutIn>(inputs, 'finishes')[0];
+    const products = inputPayloads<{ product?: ProductIn; products?: ProductIn[] }>(inputs, 'products').flatMap(p => productsOf(p as never) as unknown as ProductIn[]);
+    tables = { [tpl.table]: src === 'finishes' ? finishRows(fl, products, def.option) : tileRows(fl, products, def.option) };
+    fallback = srcComponent('finishes');
+  }
+
+  // ---- columns: template + custom, all computed (hidden ones too, for filters), then ordered/visible ----
+  const custom: Col[] = def.columns.map((c: ScheduleColumn) => ({ id: c.id, label: c.label, type: 'number', ...(c.unit ? { unit: c.unit } : {}), digits: c.digits ?? 2, total: c.total ?? 'sum', ...(c.expr ? { expr: c.expr } : {}), ...(c.measure ? { measure: c.measure } : {}), custom: true }));
+  const all: Col[] = [...tpl.columns.map(c => ({ ...c })), ...custom.filter(c => !tpl.columns.some(t => t.id === c.id))];
   const ev = rowEvaluator(tables);
-  const compiled = new Map<string, ReturnType<typeof compileRow>>();
+  type Compiled = { kind: 'kernel'; k: ReturnType<typeof compileRow> } | { kind: 'virtual'; f: (r: Row) => number | string | null };
+  const compiled = new Map<string, Compiled>();
   const measures = new Map(standardMeasures().map(m => [m.id, m]));
-  for (const c of cols) {
+  const virtualCols = src === 'semantic' ? [] : Object.keys((tables[tpl.table] ?? [])[0] ?? Object.fromEntries(tpl.columns.map(c => [c.expr!, 0])));
+  for (const c of all) {
     if (c.measure) {
       if (!measures.has(c.measure)) errors.push({ column: c.id, en: `Unknown measure ${c.measure}`, pl: `Nieznana miara ${c.measure}`, at: 0 });
       else if (!tpl.grain) errors.push({ column: c.id, en: `Measures need a room or level schedule`, pl: 'Miary wymagają zestawienia pomieszczeń lub kondygnacji', at: 0 });
       continue;
     }
     try {
-      const k = compileRow(c.expr!, tpl.table);
-      if (c.type === 'number' && k.type !== 'number') c.type = 'string';
-      compiled.set(c.id, k);
+      if (src === 'semantic') {
+        const k = compileRow(c.expr!, tpl.table);
+        if (c.type === 'number' && k.type !== 'number') c.type = 'string';
+        compiled.set(c.id, { kind: 'kernel', k });
+      } else compiled.set(c.id, { kind: 'virtual', f: compileVirtual(c.expr!, virtualCols.length ? virtualCols : tpl.columns.map(x => x.expr!)) });
+      if (c.custom) { const u = checkUnits(c.expr!, columnUnit(tpl), c.unit); if (!u.ok) errors.push({ column: c.id, ...u.error }); }
     } catch (e) { if (e instanceof MeasureError) errors.push({ column: c.id, ...e.error }); else throw e; }
   }
-  let filter: ReturnType<typeof compileFilter> | undefined;
+  let filter: ReturnType<typeof compileFilter> | undefined, base: ReturnType<typeof compileFilter> | undefined;
   if (def.filter?.trim()) {
-    try { filter = compileFilter(def.filter, tpl.table); } catch (e) { if (e instanceof MeasureError) errors.push({ filter: true, ...e.error }); else throw e; }
+    if (src !== 'semantic') errors.push({ filter: true, en: 'Use the field filters on this schedule', pl: 'W tym zestawieniu użyj filtrów pól', at: 0 });
+    else try { filter = compileFilter(def.filter, tpl.table); } catch (e) { if (e instanceof MeasureError) errors.push({ filter: true, ...e.error }); else throw e; }
   }
-  const base = (Array.isArray(tables[tpl.table]) ? tables[tpl.table] : []).filter(r => !filter || ev.test(filter, r));
-  const rows = base.map(r => {
-    const cells: Record<string, Cell> = {}, st: (ReadingStatus | undefined)[] = [r.status as ReadingStatus];
-    for (const c of cols) {
+  if (tpl.baseFilter) base = compileFilter(tpl.baseFilter, tpl.table);
+  const baseRows = (Array.isArray(tables[tpl.table]) ? tables[tpl.table] : []).filter(r => (!base || ev.test(base, r)) && (!filter || ev.test(filter, r)));
+
+  const rows = baseRows.map(r => {
+    const cells: Record<string, Cell> = {}, rowSt = r.status as ReadingStatus | undefined, st: (ReadingStatus | undefined)[] = [rowSt];
+    const cellStatus: Record<string, ReadingStatus> = {};
+    for (const c of all) {
       if (c.measure) {
         const m = measures.get(c.measure);
         if (!m || !tpl.grain) { cells[c.id] = null; continue; }
         const key = String(tpl.grain === 'room' ? r.urn : r.id);
-        try { const v = evaluateMeasure(m.expr, tables as unknown as SemanticTables, { by: tpl.grain, key }); cells[c.id] = round(v.value); st.push(v.status); }
+        try { const v = evaluateMeasure(m.expr, tables as unknown as SemanticTables, { by: tpl.grain, key }); cells[c.id] = round(v.value); st.push(v.status); if (v.status && v.status !== rowSt) cellStatus[c.id] = v.status as ReadingStatus; }
         catch { cells[c.id] = null; }
         continue;
       }
       const k = compiled.get(c.id);
       if (!k) { cells[c.id] = null; continue; }
-      const v = evalRow(ev, k, r);
-      cells[c.id] = typeof v.value === 'number' ? (Number.isFinite(v.value) ? round(v.value) : null) : Array.isArray(v.value) ? v.value.join(', ') : v.value;
-      if (v.status) st.push(v.status as ReadingStatus);
+      if (k.kind === 'virtual') { const v = k.f(r as Row); cells[c.id] = typeof v === 'number' ? (Number.isFinite(v) ? round(v) : null) : v; continue; }
+      const v = evalRow(ev, k.k, r);
+      cells[c.id] = typeof v.value === 'number' ? (Number.isFinite(v.value) ? round(v.value) : null) : Array.isArray(v.value) ? v.value.map(x => String(x).split('#').pop()).join(', ') : v.value;
+      if (v.status) { st.push(v.status as ReadingStatus); if (v.status !== rowSt) cellStatus[c.id] = weakest([v.status as ReadingStatus, rowSt]) as ReadingStatus; }
     }
     if (def.template === 'surfaces' && typeof cells.surface === 'string') cells.surface = cells.surface.split('#').pop()!;
     if (def.template === 'layers' && typeof cells.layer === 'string') cells.layer = cells.layer.split('#').pop()!;
-    return { id: String(r.urn ?? r.id), cells, sortNumber: typeof r.number === 'number' ? r.number : undefined, status: weakest(st) };
-  });
+    const id = String(r.urn ?? r.id);
+    return { id, cells, sortNumber: typeof r.number === 'number' ? r.number : undefined, status: weakest(st), source: sourceOf(id, fallback), cellStatus };
+  }).filter(r => def.filters.every(f => passes(f, r.cells[f.column])));
+
+  // ---- sort (groups first) ----
+  const groupBy = def.groupBy.filter(g => all.some(c => c.id === g));
   const sortCol = def.sort?.column ?? 'number', dir = def.sort?.dir === 'desc' ? -1 : 1;
   const keyOf = (x: (typeof rows)[number]): Cell | undefined => (sortCol === 'number' ? x.sortNumber : x.cells[sortCol]);
+  const cmp = (p: Cell | undefined, q: Cell | undefined) => (typeof p === 'number' && typeof q === 'number' ? p - q : String(p ?? '').localeCompare(String(q ?? ''), 'pl', { numeric: true }));
   rows.sort((a, b) => {
-    const p = keyOf(a), q = keyOf(b);
-    const c = typeof p === 'number' && typeof q === 'number' ? p - q : String(p ?? '').localeCompare(String(q ?? ''), 'pl', { numeric: true });
-    return c * dir || (a.sortNumber ?? 0) - (b.sortNumber ?? 0) || a.id.localeCompare(b.id);
+    for (const g of groupBy) { const c = cmp(a.cells[g], b.cells[g]); if (c) return c; }
+    return cmp(keyOf(a), keyOf(b)) * dir || (a.sortNumber ?? 0) - (b.sortNumber ?? 0) || a.id.localeCompare(b.id);
   });
-  const totals: Record<string, Cell> = {};
-  if (def.totals !== false) for (const c of cols) totals[c.id] = c.type === 'number' && c.total !== 'none' ? round(rows.reduce((a, r) => a + (typeof r.cells[c.id] === 'number' ? (r.cells[c.id] as number) : 0), 0)) : '';
+
+  // ---- visible columns in field-list order ----
+  const visible = all.filter(c => !def.hidden.includes(c.id));
+  const rank = (id: string) => { const i = def.order.indexOf(id); return i < 0 ? def.order.length + all.findIndex(c => c.id === id) : i; };
+  visible.sort((a, b) => rank(a.id) - rank(b.id));
+  const totalOf = (rs: typeof rows) => {
+    const t: Record<string, Cell> = {};
+    for (const c of visible) t[c.id] = c.type === 'number' && c.total !== 'none' ? round(rs.reduce((a, r) => a + (typeof r.cells[c.id] === 'number' ? (r.cells[c.id] as number) : 0), 0)) : '';
+    return t;
+  };
+  const totals: Record<string, Cell> = def.totals !== false ? totalOf(rows) : {};
+  const groups: NonNullable<Table['groups']> = [];
+  const groupKey = (r: (typeof rows)[number], depth: number) => groupBy.slice(0, depth + 1).map(g => cellText(r.cells[g]) || '–').join(' ▸ ');
+  for (let d = 0; d < groupBy.length; d++) {
+    const byKey = new Map<string, typeof rows>();
+    for (const r of rows) { const k = groupKey(r, d); (byKey.get(k) ?? byKey.set(k, []).get(k)!).push(r); }
+    for (const [key, rs] of byKey) groups.push({ key, label: key.split(' ▸ ').pop()!, depth: d, rows: rs.map(r => r.id), totals: totalOf(rs) });
+  }
+  groups.sort((a, b) => rows.findIndex(r => r.id === a.rows[0]) - rows.findIndex(r => r.id === b.rows[0]) || a.depth - b.depth);
   const status = weakest(rows.map(r => r.status));
+  const visIds = new Set(visible.map(c => c.id));
   return {
     table: {
-      title: def.title, columns: cols.map(c => ({ id: c.id, label: c.label, type: c.type, ...(c.unit ? { unit: c.unit } : {}), ...(c.digits !== undefined ? { digits: c.digits } : {}) })),
-      rows: rows.map(r => ({ id: r.id, cells: r.cells, ...(r.status ? { status: r.status } : {}) })), totals, ...(status ? { status } : {}),
+      title: def.title, columns: visible.map(c => ({ id: c.id, label: c.label, type: c.type, ...(c.unit ? { unit: c.unit } : {}), ...(c.digits !== undefined ? { digits: c.digits } : {}) })),
+      rows: rows.map(r => {
+        const cs = Object.fromEntries(Object.entries(r.cellStatus).filter(([k]) => visIds.has(k)));
+        return { id: r.id, cells: Object.fromEntries(visible.map(c => [c.id, r.cells[c.id] ?? null])), ...(r.status ? { status: r.status } : {}),
+          ...(groupBy.length ? { group: groupKey(r, groupBy.length - 1) } : {}), ...(r.source ? { source: r.source } : {}), ...(Object.keys(cs).length ? { cellStatus: cs } : {}) };
+      }),
+      totals, ...(groups.length ? { groups } : {}), ...(status ? { status } : {}),
     },
     errors,
   };
 }
 
-export const table = (def: SchedulePart, inputs: ResolvedInputs): Table => schedule(def, inputs).table;
+/** Source component per input port (from the component's connectors). */
+export const connectorSources = (connectors: { target: { port: string }; source: { component: ComponentId | string } }[] = []) =>
+  connectors.map(k => ({ port: k.target.port, component: String(k.source.component).split('/').pop()! }));
+
+export const table = (def: SchedulePart, inputs: ResolvedInputs, connectors: { port: string; component: string }[] = []): Table => schedule(def, inputs, connectors).table;
 
 export const outputs: Record<string, OutputDef> = {
-  table: { dependsOn: { parts: [SCHEDULE], inputs: ['semantic', 'rooms'] }, compute: (_ctx, parts, inputs) => table(readPart<SchedulePart>(parts, SCHEDULE), inputs) },
+  table: { dependsOn: { parts: [SCHEDULE], inputs: ['semantic', 'rooms', 'finishes', 'products'] }, compute: (_ctx, parts, inputs) => table(readPart<SchedulePart>(parts, SCHEDULE), inputs) },
+  // rows whose URN names no component (virtual finish/tile rows) get their 'Edit at source' target in the editor (connectors)
 };
 
 export const checks: CheckDef[] = [{
@@ -174,13 +318,20 @@ export function toCsv(t: Table, locale: 'pl' | 'en' = 'pl'): string {
   return [head, ...t.rows.map(r => line(r.cells))].join('\n');
 }
 
-/** XLSX bytes of a Table (header, rows, totals row). */
+/** XLSX bytes of a Table (header, rows with bold group subtotal rows after each group, totals row). */
 export function toXlsx(t: Table, locale: 'pl' | 'en' = 'pl'): Uint8Array {
   const hasTotals = Object.values(t.totals ?? {}).some(v => v !== '' && v !== null);
+  const rows: Cell[][] = [], bold: boolean[] = [];
+  const word = locale === 'pl' ? 'Razem' : 'Total';
+  for (const r of t.rows) {
+    rows.push(t.columns.map(c => r.cells[c.id] ?? null)); bold.push(false);
+    const closing = (t.groups ?? []).filter(g => g.rows[g.rows.length - 1] === r.id).sort((a, b) => b.depth - a.depth);
+    for (const g of closing) { rows.push(t.columns.map((c, i) => (i === 0 ? `${word} ${g.key}` : typeof g.totals[c.id] === 'number' ? g.totals[c.id] : null))); bold.push(true); }
+  }
   return xlsx({
     name: t.title || 'Zestawienie',
     columns: t.columns.map(c => ({ header: c.label[locale] + (c.unit ? ` [${c.unit}]` : ''), type: c.type, digits: c.digits })),
-    rows: t.rows.map(r => t.columns.map(c => r.cells[c.id])),
-    ...(hasTotals ? { totals: t.columns.map((c, i) => (i === 0 && (t.totals[c.id] === '' || t.totals[c.id] === undefined) ? (locale === 'pl' ? 'Razem' : 'Total') : t.totals[c.id])) } : {}),
+    rows, bold,
+    ...(hasTotals ? { totals: t.columns.map((c, i) => (i === 0 && (t.totals[c.id] === '' || t.totals[c.id] === undefined) ? word : t.totals[c.id])) } : {}),
   });
 }

@@ -37,3 +37,12 @@ export async function seedSynthetic(page, base) {
   await new Promise(r => setTimeout(r, 3500));    // autosave
   return ws;
 }
+
+/** Id of the seeded floor plan component. Ids are slugs of the (localised) names, so read them from the
+ *  workspace's own links instead of hard-coding one ("rzut-parter" in Polish, "floor-plan-ground" in R1). */
+export async function floorPlanId(page, base, ws) {
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('a[href*="/c/"]', { timeout: 15000 });
+  const ids = await page.$$eval('a[href*="/c/"]', as => as.map(a => decodeURIComponent(a.getAttribute('href').split('/c/')[1].split(/[?/]/)[0])));
+  return ids.find(id => /^(rzut|floor-plan)/.test(id)) ?? ids[0];
+}

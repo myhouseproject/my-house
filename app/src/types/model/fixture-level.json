@@ -43,6 +43,20 @@
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
    "type": "RDZEN-MUR-300",
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcWall.STANDARD"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "EF_25_10"
+    },
+    {
+     "system": "uniformat2",
+     "code": "B2010"
+    }
+   ],
    "status": "project"
   },
   {
@@ -80,6 +94,20 @@
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
    "type": "RDZEN-MUR-300",
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcWall.STANDARD"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "EF_25_10"
+    },
+    {
+     "system": "uniformat2",
+     "code": "B2010"
+    }
+   ],
    "status": "project"
   },
   {
@@ -117,6 +145,20 @@
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
    "type": "RDZEN-MUR-300",
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcWall.STANDARD"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "EF_25_10"
+    },
+    {
+     "system": "uniformat2",
+     "code": "B2010"
+    }
+   ],
    "status": "project"
   },
   {
@@ -154,6 +196,20 @@
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
    "type": "RDZEN-MUR-300",
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcWall.STANDARD"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "EF_25_10"
+    },
+    {
+     "system": "uniformat2",
+     "code": "B2010"
+    }
+   ],
    "status": "project"
   },
   {
@@ -191,6 +247,20 @@
    "z_bottom_mm": 0,
    "z_top_mm": 2700,
    "type": "RDZEN-DZ-120",
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcWall.PARTITIONING"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "EF_25_10"
+    },
+    {
+     "system": "uniformat2",
+     "code": "C1010"
+    }
+   ],
    "status": "project"
   }
  ],
@@ -234,6 +304,20 @@
     1,
     2
    ],
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcDoor.DOOR"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "EF_25_30"
+    },
+    {
+     "system": "uniformat2",
+     "code": "C1020"
+    }
+   ],
    "status": "project"
   },
   {
@@ -272,6 +356,20 @@
    "head_mm": 2100,
    "rooms": [
     1
+   ],
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcWindow.WINDOW"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "EF_25_30"
+    },
+    {
+     "system": "uniformat2",
+     "code": "B2020"
+    }
    ],
    "status": "project"
   },
@@ -312,6 +410,20 @@
    "rooms": [
     2
    ],
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcWindow.WINDOW"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "EF_25_30"
+    },
+    {
+     "system": "uniformat2",
+     "code": "B2020"
+    }
+   ],
    "status": "project"
   }
  ],
@@ -343,7 +455,22 @@
    "perimeter_mm": 20980,
    "clearHeight_mm": 2600,
    "reported_area_m2": 27.3,
-   "status": "project"
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcSpace.INTERNAL"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "SL"
+    }
+   ],
+   "status": "project",
+   "why": {
+    "clearHeight_mm": {
+     "derivation": "pomieszczenie: 2600 mm (z projektu) – nadpisuje domyślną kondygnacji 2600 mm"
+    }
+   }
   },
   {
    "urn": "demo/plan-l0#R02",
@@ -371,7 +498,22 @@
    "area_m2": 21.603,
    "perimeter_mm": 18980,
    "clearHeight_mm": 2600,
-   "status": "project"
+   "classification": [
+    {
+     "system": "ifc4x3",
+     "code": "IfcSpace.INTERNAL"
+    },
+    {
+     "system": "uniclass2015",
+     "code": "SL"
+    }
+   ],
+   "status": "project",
+   "why": {
+    "clearHeight_mm": {
+     "derivation": "pomieszczenie: 2600 mm (z projektu) – nadpisuje domyślną kondygnacji 2600 mm"
+    }
+   }
   }
  ],
  "slabs": [],
@@ -546,7 +688,21 @@
       "walls/N/top"
      ]
     },
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcWall.STANDARD"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "EF_25_10"
+     },
+     {
+      "system": "uniformat2",
+      "code": "B2010"
+     }
+    ]
    },
    {
     "id": "S",
@@ -684,7 +840,21 @@
       "walls/S/top"
      ]
     },
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcWall.STANDARD"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "EF_25_10"
+     },
+     {
+      "system": "uniformat2",
+      "code": "B2010"
+     }
+    ]
    },
    {
     "id": "W",
@@ -822,7 +992,21 @@
       "walls/W/top"
      ]
     },
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcWall.STANDARD"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "EF_25_10"
+     },
+     {
+      "system": "uniformat2",
+      "code": "B2010"
+     }
+    ]
    },
    {
     "id": "E",
@@ -960,7 +1144,21 @@
       "walls/E/top"
      ]
     },
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcWall.STANDARD"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "EF_25_10"
+     },
+     {
+      "system": "uniformat2",
+      "code": "B2010"
+     }
+    ]
    },
    {
     "id": "P1",
@@ -1098,7 +1296,21 @@
       "walls/P1/top"
      ]
     },
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcWall.PARTITIONING"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "EF_25_10"
+     },
+     {
+      "system": "uniformat2",
+      "code": "C1010"
+     }
+    ]
    }
   ],
   "openings": [
@@ -1156,7 +1368,21 @@
      "R01",
      "R02"
     ],
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcDoor.DOOR"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "EF_25_30"
+     },
+     {
+      "system": "uniformat2",
+      "code": "C1020"
+     }
+    ]
    },
    {
     "id": "O1",
@@ -1211,7 +1437,21 @@
     "rooms": [
      "R01"
     ],
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcWindow.WINDOW"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "EF_25_30"
+     },
+     {
+      "system": "uniformat2",
+      "code": "B2020"
+     }
+    ]
    },
    {
     "id": "O2",
@@ -1266,7 +1506,21 @@
     "rooms": [
      "R02"
     ],
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcWindow.WINDOW"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "EF_25_30"
+     },
+     {
+      "system": "uniformat2",
+      "code": "B2020"
+     }
+    ]
    }
   ],
   "rooms": [
@@ -1363,7 +1617,17 @@
      "D1",
      "O1"
     ],
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcSpace.INTERNAL"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "SL"
+     }
+    ]
    },
    {
     "id": "R02",
@@ -1458,7 +1722,17 @@
      "D1",
      "O2"
     ],
-    "status": "project"
+    "status": "project",
+    "classification": [
+     {
+      "system": "ifc4x3",
+      "code": "IfcSpace.INTERNAL"
+     },
+     {
+      "system": "uniclass2015",
+      "code": "SL"
+     }
+    ]
    }
   ],
   "surfaces": [

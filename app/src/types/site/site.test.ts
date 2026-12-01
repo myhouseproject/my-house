@@ -1,0 +1,155 @@
+// Site context (R2 – G site-context): outputs in PCS, placement, setbacks, terrain, sun, commands, conformance, fuzz.
+import { describe, expect, it } from 'vitest';
+import { applyCommand, computeOutput, type LoadedComponent } from '../../sdk';
+import { runConformance, formatReport } from '../../sdk/conformance';
+import { runFuzz, formatFuzzReport } from '../../sdk/fuzz';
+import { MapBackground, SiteFeatures, SitePlacement, Terrain, terrainHeightAt, terrainMesh, type SitePlacement as SP, type Terrain as T, type SiteFeatures as SF } from '../../contracts/site';
+import { contracts } from '../../contracts';
+import site from './index';
+import { PLAN, SAMPLE, siteComponent } from './fixtures';
+import { boundaryDistances, offsetPolygon, sitePart, siteProblems } from './compute';
+import { SitePartSchema } from './model';
+import { prismShadow, shadowVector, sunPosition, sunTimes, warsawOffset } from './sun';
+
+const comp = (part = SAMPLE) => siteComponent(site, 'site', part);
+const inputs = { plan: [{ connectorId: 'c-plan', payload: PLAN }] };
+const out = <X,>(c: LoadedComponent, port: string) => computeOutput(site, c, port, inputs) as X;
+
+describe('site context outputs (PCS)', () => {
+  it('SitePlacement: geo-reference, parcel in PCS mm, area, footprint, setback line', () => {
+    const p = out<SP>(comp(), 'site');
+    expect(SitePlacement.schema.safeParse(p).success).toBe(true);
+    expect(p.geo).toMatchObject({ crs: 'EPSG:2180', heightDatum: 'PL-EVRF2007-NH', origin: { e: 500010, n: 459330, h: 120 } });
+    expect(p.geo!.lonLat[0]).toBeCloseTo(19.000146, 5);
+    expect(Math.abs(p.geo!.trueNorthDeg) < 0.01 || Math.abs(p.geo!.trueNorthDeg - 360) < 0.01).toBe(true);
+    // rotation 90: grid E → plan x, grid N → plan −y; parcel NW corner (500000, 459335) → (−10 m, −5 m)
+    expect(p.parcels[0].outline).toContainEqual([-10000, -5000]);
+    expect(p.parcels[0].outline).toContainEqual([30000, 30000]);
+    expect(p.parcels[0].area_m2).toBe(1400);
+    expect(p.parcels[0].urn).toBe('demo/site#parcel-000000_0.0000.1');
+    expect(p.footprint).toHaveLength(4);
+    const line = p.setbacks[0].line![0];
+    expect(line).toContainEqual([-6000, -1000]);
+    expect(line).toContainEqual([26000, 26000]);
+  });
+  it('raw canvas: no geo, flat assumed terrain, empty features – all outputs valid', () => {
+    const c = siteComponent(site, 'e', SitePartSchema.parse({}), false);
+    const p = computeOutput(site, c, 'site') as SP, t = computeOutput(site, c, 'terrain') as T;
+    expect(p.geo).toBeUndefined();
+    expect(Terrain.schema.safeParse(t).success).toBe(true);
+    expect(t.status).toBe('assumed');
+    expect(SiteFeatures.schema.safeParse(computeOutput(site, c, 'features')).success).toBe(true);
+    expect(MapBackground.schema.safeParse(computeOutput(site, c, 'background')).success).toBe(true);
+  });
+  it('Terrain: grid rotated into PCS, heights relative to ±0.00, missing node kept, mesh', () => {
+    const t = out<T>(comp(), 'terrain');
+    expect(Terrain.schema.safeParse(t).success).toBe(true);
+    expect(t.origin).toEqual([-30000, -30000]);                 // NW node (499980, 459360)
+    expect(t.colDir).toEqual([1, 0]);                           // east = +x
+    expect(t.rowDir).toEqual([0, 1]);                           // south = +y (plan y down)
+    expect(t.step_mm).toBe(20000);
+    expect(t.z_mm[0]).toBe(600);
+    expect(t.z_mm[15]).toBeNull();
+    expect(terrainHeightAt(t, [-30000, -30000])).toBeCloseTo(600, 6);
+    expect(terrainHeightAt(t, [-20000, -30000])).toBeCloseTo(500, 6);
+    expect(terrainMesh(t).indices.length).toBe(6 * 8);          // 9 cells − 1 touching the hole
+  });
+  it('SiteFeatures and Scene3D: neighbour extrusion on terrain, tree with assumed height', () => {
+    const f = out<SF>(comp(), 'features');
+    expect(SiteFeatures.schema.safeParse(f).success).toBe(true);
+    const b = f.features.find(x => x.id === 'osm-w1')!;
+    expect(b).toMatchObject({ kind: 'building', height_mm: 7500, urn: 'demo/site#osm-w1' });
+    expect(b.base_mm).toBeUndefined();                         // outside the imported terrain grid
+    const tree = f.features.find(x => x.id === 'osm-n2')!;
+    expect(tree).toMatchObject({ height_mm: 8000, status: 'assumed' });
+    expect(tree.base_mm).toBeGreaterThan(0);
+    const scene = out<{ nodes: { id: string; geometry?: { kind: string } }[] }>(comp(), 'scene');
+    expect(contracts.resolve('Scene3D@1.2.0')!.schema.safeParse(scene).success).toBe(true);
+    expect(scene.nodes.find(n => n.id === 'osm-w1')?.geometry?.kind).toBe('extrusion');
+    expect(scene.nodes.find(n => n.id === 'parcel-000000_0.0000.1')?.geometry?.kind).toBe('polygon');
+  });
+  it('MapBackground: live layer reference without keys', () => {
+    const bg = out<{ layers: { sourceId?: string; policy: string }[] }>(comp(), 'background');
+    expect(bg.layers[0]).toMatchObject({ sourceId: 'gugik-orto-1', policy: 'live' });
+    expect(JSON.stringify(bg)).not.toMatch(/key=/i);
+  });
+});
+
+describe('placement and setbacks (E24-F01-S03/S05)', () => {
+  it('live distances to each boundary edge; moving the house north triggers the setback warning', () => {
+    const d = boundaryDistances(SAMPLE, [PLAN]).map(x => x.distance_mm);
+    expect(d).toEqual([21000, 18000, 5000, 10000]);           // S, E, N, W edges of the parcel ring
+    expect(siteProblems(SAMPLE, 'site', out<SP>(comp(), 'site').footprint as [number, number][])).toEqual([]);
+    const moved = applyCommand(site, comp(), 'site.nudgeGeo', { dn: 2 });
+    const c2 = { ...comp(), parts: moved };
+    const ps = siteProblems(sitePart(moved), 'site', out<SP>(c2, 'site').footprint as [number, number][]);
+    expect(ps).toHaveLength(1);
+    expect(ps[0]).toMatchObject({ severity: 'warning', id: 'site.setback.s1' });
+    expect(ps[0].message).toContain('3,00 m');
+    const away = applyCommand(site, comp(), 'site.nudgeGeo', { de: 40 });
+    expect(siteProblems(sitePart(away), 'site', out<SP>({ ...comp(), parts: away }, 'site').footprint as [number, number][])[0].id).toBe('site.outside');
+  });
+  it('offsets selected edges only; non-convex L-shape keeps its notch', () => {
+    const sq: [number, number][] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    expect(offsetPolygon(sq, () => 1)).toEqual([[1, 1], [9, 1], [9, 9], [1, 9]]);
+    expect(offsetPolygon(sq, i => (i === 0 ? 2 : 0))).toEqual([[0, 2], [10, 2], [10, 10], [0, 10]]);
+    const L: [number, number][] = [[0, 0], [10, 0], [10, 4], [4, 4], [4, 10], [0, 10]];
+    expect(offsetPolygon(L, () => 1)).toContainEqual([3, 3]);
+  });
+  it('setGeo normalises rotation; clearGeo returns to a raw canvas', () => {
+    const p = applyCommand(site, comp(), 'site.setGeo', { crs: 'EPSG:2177', origin: { e: 6500000.12345, n: 5763000, h: 210 }, rotationDeg: -30 });
+    expect(sitePart(p).geo).toEqual({ crs: 'EPSG:2177', origin: { e: 6500000.123, n: 5763000, h: 210 }, rotationDeg: 330 });
+    expect(sitePart(applyCommand(site, comp(), 'site.clearGeo', {})).geo).toBeNull();
+    expect(() => applyCommand(site, siteComponent(site, 'e', SitePartSchema.parse({}), false), 'site.nudgeGeo', { de: 1 })).toThrow(/osadź/);
+  });
+  it('imports parcels with provenance, replaces by id, drops orphan setbacks on removal', () => {
+    const stamp = { connector: 'gugik.uldk', source: 'ULDK', at: '2026-12-01T12:00:00Z', policy: 'import' };
+    const p = applyCommand(site, comp(), 'site.importParcels', { parcels: [{ id: '000000_0.0000.2', crs: 'EPSG:2180', outline: [[500040, 459300], [500080, 459300], [500080, 459335]], role: 'neighbour' }], source: stamp });
+    expect(sitePart(p).parcels[1]).toMatchObject({ id: '000000_0.0000.2', role: 'neighbour', source: { connector: 'gugik.uldk' }, status: 'measured' });
+    const r = applyCommand(site, { ...comp(), parts: p }, 'site.removeParcel', { id: '000000_0.0000.1' });
+    expect(sitePart(r).setbacks).toEqual([]);
+    const drawn = applyCommand(site, comp(), 'site.drawParcel', { crs: 'EPSG:2180', outline: [[0, 0], [1, 0], [1, 1]] }, { at: '2026-12-02T00:00:00Z' });
+    expect(sitePart(drawn).parcels.at(-1)).toMatchObject({ id: 'dz2', status: 'to_verify', source: { policy: 'drawn', at: '2026-12-02T00:00:00Z' } });
+  });
+});
+
+describe('sun study', () => {
+  it('Polish civil time offsets (CET/CEST)', () => {
+    expect(warsawOffset('2026-01-15')).toBe(1);
+    expect(warsawOffset('2026-06-21')).toBe(2);
+    expect(warsawOffset('2026-03-29', '03:00')).toBe(2);
+    expect(warsawOffset('2026-10-25', '04:00')).toBe(1);
+  });
+  it('noon elevation at Warsaw: ≈ 61.2° in June, ≈ 14.3° in December; azimuth ≈ south at solar noon', () => {
+    const peak = (date: string) => { let best = { azimuth: 0, elevation: -90 }; for (let m = 10 * 60; m <= 15 * 60; m += 2) { const s = sunPosition(21.0122, 52.2297, date, `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`); if (s.elevation > best.elevation) best = s; } return best; };
+    const jun = peak('2026-06-21'), dec = peak('2026-12-21');
+    expect(jun.elevation).toBeGreaterThan(60.9); expect(jun.elevation).toBeLessThan(61.6);
+    expect(dec.elevation).toBeGreaterThan(14.0); expect(dec.elevation).toBeLessThan(14.8);
+    expect(Math.abs(jun.azimuth - 180)).toBeLessThan(3);
+    const t = sunTimes(21.0122, 52.2297, '2026-06-21');
+    expect(t.sunrise).toMatch(/^04:1\d$/);
+    expect(t.sunset).toMatch(/^21:0\d$/);
+  });
+  it('shadow vector points away from the sun on the plan; prism shadow quads', () => {
+    // sun due south (180°), true north = plan up → shadow towards plan up (−y)
+    const v = shadowVector(180, 45, 0)!;
+    expect(v[0]).toBeCloseTo(0, 9); expect(v[1]).toBeCloseTo(-1, 9);
+    expect(shadowVector(90, 0.2, 0)).toBeNull();
+    const sh = prismShadow([[0, 0], [10, 0], [10, 10], [0, 10]], 5, v);
+    sh[0].forEach((p, i) => { expect(p[0]).toBeCloseTo([0, 10, 10, 0][i], 9); expect(p[1]).toBeCloseTo([-5, -5, 5, 5][i], 9); });
+    expect(sh).toHaveLength(5);
+  });
+});
+
+describe('site context plugin', () => {
+  it('passes the conformance kit', async () => {
+    const r = await runConformance(site);
+    expect(r.ok, formatReport(r)).toBe(true);
+  }, 30_000);
+  it('300-step fuzz', async () => {
+    const fx = (await site.fixtures!()).cases[0];
+    const r = runFuzz(site, { fixture: { component: fx.component, inputs: fx.inputs }, steps: 300, seed: 7 });
+    expect(r.ok, formatFuzzReport(r)).toBe(true);
+    expect(r.applied).toBeGreaterThan(100);
+  }, 60_000);
+});

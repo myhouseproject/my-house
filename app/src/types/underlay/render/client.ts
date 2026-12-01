@@ -41,7 +41,7 @@ export class TileClient {
   }
 
   open(s: SourceRef) { return this.call({ type: 'open', ...s }).then(r => ({ size: r.size!, pages: r.pages ?? 1 })); }
-  vectors(s: SourceRef) { return this.call({ type: 'vectors', ...s }).then(r => ({ endpoints: r.endpoints ?? new Float32Array(0), truncated: !!r.truncated })); }
+  vectors(s: SourceRef) { return this.call({ type: 'vectors', ...s }).then(r => ({ endpoints: r.endpoints ?? new Float32Array(0), segments: r.segments ?? new Float32Array(0), truncated: !!r.truncated })); }
 
   /** Cached synchronously? (for drawing fallbacks without waiting). */
   peek(s: SourceRef, z: number, tx: number, ty: number) { return this.memory.get(tileId(s.key, s.page, z, tx, ty)); }

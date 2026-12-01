@@ -4,6 +4,8 @@
 // semantic model). Units: millimetres in, quantised to 0.1 mm; areas m² (3 decimals); angles degrees in data.
 
 // ───────────────────────────── statuses & parameters ─────────────────────────────
+import type { Classification } from '../contracts/classification';
+export type { Classification } from '../contracts/classification';
 export type Status = 'measured' | 'ordered' | 'project' | 'assumed' | 'derived';
 /** Weakest-first order used for propagation: a derived value carries the weakest input status. */
 export const STATUS_STRENGTH: Record<Status, number> = { measured: 4, ordered: 3, project: 2, assumed: 1, derived: 0 };
@@ -60,6 +62,8 @@ export interface KWall {
   base: PValue; top: PValue;                   // relative to level FFL
   /** Measured per-wall overrides of type layers, keyed '<fn>:<side>' (e.g. 'finish:-1' = 12 mm plaster). */
   layerOverrides?: Record<string, PValue>;
+  /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
+  classification?: Classification;
 }
 
 export interface KOpening {
@@ -73,6 +77,8 @@ export interface KOpening {
   depth?: PValue;                              // niche depth
   swing?: 'L' | 'R' | 'none'; side?: -1 | 1;
   label?: string; product?: string;
+  /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
+  classification?: Classification;
 }
 
 export interface RoomTag {
@@ -82,6 +88,8 @@ export interface RoomTag {
   /** First wall surface (S1) of the room, clockwise numbering from there; default: the wall with the entrance door. */
   s1?: FaceRef;
   evidence?: { polygon: Loop; area_m2?: number };
+  /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
+  classification?: Classification;
 }
 
 /** Virtual room boundary (open plan zones). */
@@ -96,9 +104,9 @@ export interface DrivingDimension {
   drives?: ParamPath;                          // free parameter; default chosen by priority (partition line, never exterior)
 }
 
-export interface KSlab { id: string; type?: string; thickness: PValue; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Loop }; holes?: Loop[] }
-export interface KRoof { id: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: PValue; overhang: PValue; ridgeAxis?: 'x' | 'y'; footprint?: Loop }
-export interface KStair { id: string; to: string; kind: 'straight' | 'L' | 'U'; path: Pt[]; width: PValue; risers?: number; going: PValue }
+export interface KSlab { id: string; type?: string; classification?: Classification; thickness: PValue; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Loop }; holes?: Loop[] }
+export interface KRoof { id: string; classification?: Classification; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: PValue; overhang: PValue; ridgeAxis?: 'x' | 'y'; footprint?: Loop }
+export interface KStair { id: string; classification?: Classification; to: string; kind: 'straight' | 'L' | 'U'; path: Pt[]; width: PValue; risers?: number; going: PValue }
 /** Geometry kept as-is from evidence (not yet modelled parametrically). */
 export interface FrozenSolid { id: string; kind: KWall['kind']; footprint: Loop; base: Mm; top: Mm; reason: string; status: Status }
 
@@ -140,6 +148,8 @@ export interface SolvedWall {
   layers: SolvedLayer[];
   base: Cell; top: Cell;
   status: Status;
+  /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
+  classification?: Classification;
 }
 export interface SolvedOpening {
   id: string; host: string; kind: KOpening['kind'];
@@ -151,6 +161,8 @@ export interface SolvedOpening {
   swing?: 'L' | 'R' | 'none';
   side?: -1 | 1;
   label?: string;
+  /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
+  classification?: Classification;
 }
 export interface SolvedSurface {
   urn: string;                                 // element part: 'R07.S2', 'R07.F', 'R07.C', 'R07.W05.reveal.left'
@@ -173,10 +185,12 @@ export interface SolvedRoom {
   surfaces: string[];                          // surface urns
   openings: string[];
   status: Status;
+  /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
+  classification?: Classification;
 }
-export interface SolvedSlab { id: string; outline: Loop; holes: Loop[]; thickness: Cell; top: Cell; area_m2: Cell; volume_m3: Cell; status: Status }
-export interface SolvedRoof { id: string; outline: Loop; planes: { outline3d: [Mm, Mm, Mm][] }[]; pitchDeg: Cell; ridge: Cell; slopeArea_m2: Cell; status: Status }
-export interface SolvedStair { id: string; outline: Loop; risers: number; riser: Cell; going: Cell; status: Status }
+export interface SolvedSlab { id: string; classification?: Classification; outline: Loop; holes: Loop[]; thickness: Cell; top: Cell; area_m2: Cell; volume_m3: Cell; status: Status }
+export interface SolvedRoof { id: string; classification?: Classification; outline: Loop; planes: { outline3d: [Mm, Mm, Mm][] }[]; pitchDeg: Cell; ridge: Cell; slopeArea_m2: Cell; status: Status }
+export interface SolvedStair { id: string; classification?: Classification; outline: Loop; risers: number; riser: Cell; going: Cell; status: Status }
 
 /** Residual report for each driving dimension. */
 export interface DimensionResult { id: string; target: Cell; actual: Cell; drove?: ParamPath; residual_mm: number }

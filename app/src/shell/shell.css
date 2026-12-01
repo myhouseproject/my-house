@@ -417,3 +417,124 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-wspage { min-width: 0; }
 .sh-rec { min-width: 0; } .sh-rec > .ds-card, .sh-typecard { min-width: 0; overflow-wrap: anywhere; }
 .sh-io__shadow { flex-basis: 100%; font-size: 12px; color: var(--warning-fg); }
+
+/* ---- R2 options A/B/C switcher (E08-F03-S01) ---- */
+.sh-options { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.sh-options__group { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
+.sh-options__opt { display: inline-flex; gap: 6px; align-items: baseline; min-height: 32px; min-width: 32px; padding: 0 10px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.sh-options__opt + .sh-options__opt { border-left: 1px solid var(--line); }
+.sh-options__opt.is-on { background: var(--accent-tint); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.sh-options__opt:focus-visible { box-shadow: var(--focus-ring); }
+.sh-options__id { font-variant-numeric: tabular-nums; }
+.sh-options__name { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85em; }
+.sh-options__summary { font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
+@media (max-width: 767px) { .sh-options__summary, .sh-options__name { display: none; } }
+
+/* ---- R2 field mapping (E04-F02-S07) ---- */
+.sh-fmap { display: grid; gap: var(--s-3); }
+.sh-fmap select, .sh-fmap input { min-height: 32px; font: inherit; max-width: 100%; }
+.sh-fmap tr.is-missing th { color: var(--danger-fg); }
+.sh-fmap__h { font-size: 0.95em; margin: var(--s-2) 0 0; }
+
+/* ---- R2 incompatible drop (E05-F02-S07) ---- */
+.sh-refusal { max-width: 340px; border-color: var(--danger-line); }
+.sh-refusal p { margin: 0 0 var(--s-3); }
+.sh-node.is-shake { animation: sh-shake 320ms var(--ease) 1; outline: 2px solid var(--danger-line); }
+@keyframes sh-shake { 0%, 100% { translate: 0 0; } 20% { translate: -6px 0; } 40% { translate: 6px 0; } 60% { translate: -4px 0; } 80% { translate: 4px 0; } }
+@media (prefers-reduced-motion: reduce) { .sh-node.is-shake { animation: none; } }
+
+/* ---- R2 saved canvases (E05-F03-S01) ---- */
+.sh-cvsel { display: inline-flex; align-items: center; gap: var(--s-1); }
+.sh-cvsel__select { min-height: var(--control-h); max-width: 18ch; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); padding: 0 var(--s-2); }
+.sh-cvsel__list { display: grid; gap: var(--s-2); border: 0; padding: 0; margin: 0; max-height: 50vh; overflow: auto; }
+
+/* ---- R2 engine dev panel (E38-F03-S04) ---- */
+.sh-devfab { position: fixed; right: var(--s-4); bottom: calc(var(--s-7) + var(--s-4)); z-index: 30; background: var(--surface); border-radius: var(--radius-pill); box-shadow: var(--float-shadow); }
+.sh-devpanel { display: grid; gap: var(--s-3); }
+.sh-devpanel tr.is-error td { color: var(--danger-fg); }
+.sh-devpanel__log { max-height: 160px; overflow: auto; font-size: 12px; margin: 0; white-space: pre-wrap; }
+
+/* ---- R2 why dialog (E06-F02-S10) ---- */
+.sh-why { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.sh-why__link { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.sh-why__arrow { color: var(--muted); padding-top: 2px; }
+.sh-why__body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+
+/* ---- R2 compare view (E08-F02-S03) ---- */
+.sh-compare { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.sh-compare__bar { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: end; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); }
+.sh-compare__side { display: grid; gap: 2px; }
+.sh-compare__side select { min-height: var(--control-h); font: inherit; max-width: 36ch; }
+.sh-compare__body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 320px; }
+.sh-compare__views { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; }
+.sh-compare__view { margin: 0; background: var(--canvas); display: flex; flex-direction: column; min-height: 0; padding: var(--s-2); }
+.sh-compare__svg { flex: 1; width: 100%; min-height: 240px; }
+.sh-compare__side-panel { overflow: auto; padding: var(--s-3); border-left: 1px solid var(--line); display: grid; align-content: start; gap: var(--s-2); }
+.sh-compare__legend { display: flex; flex-wrap: wrap; gap: var(--s-3); font-size: 0.85em; }
+.sh-compare__list, .sh-compare__list ul { margin: 0; padding-left: var(--s-4); }
+.sh-compare__list .is-added { color: var(--success-fg); } .sh-compare__list .is-removed { color: var(--danger-fg); } .sh-compare__list .is-changed { color: var(--warning-fg); }
+@media (max-width: 1023px) { .sh-compare__body { grid-template-columns: 1fr; } .sh-compare__views { grid-template-columns: 1fr; } }
+
+/* ---- R2 component details page (E03-F03-S04) ---- */
+.sh-details { padding: var(--s-4); display: grid; gap: var(--s-3); align-content: start; overflow: auto; height: 100%; }
+.sh-details__head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.sh-details__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s-3); }
+.sh-dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--s-1) var(--s-3); margin: var(--s-2) 0; }
+.sh-dl dt { color: var(--muted); }
+.sh-dl dd { margin: 0; }
+.sh-depgraph { display: flex; gap: var(--s-4); overflow-x: auto; padding: var(--s-3) 0; }
+.sh-depgraph__col { display: grid; gap: var(--s-2); align-content: center; min-width: 160px; }
+.sh-depgraph__node { min-height: 40px; padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); font: inherit; text-align: left; cursor: pointer; }
+.sh-depgraph__node.is-self { border: 2px solid var(--accent); background: var(--accent-tint); font-weight: 600; }
+.sh-depgraph__node.is-ghost { border-style: dashed; }
+
+/* ---- R2 cross-workspace references (E04-F03-S01) ---- */
+.sh-io__update { flex-basis: 100%; font-size: 0.85em; color: var(--info-fg); background: var(--info-bg); border-radius: var(--radius-control); padding: var(--s-1) var(--s-2); }
+.sh-cv__qitem.is-ghost { border: 1px dashed var(--line-strong); }
+
+/* ---- R2 split editor area (E01-F01-S05) ---- */
+.sh-split { position: relative; display: flex; height: 100%; min-height: 0; min-width: 0; }
+.sh-split__pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; flex-grow: 0; flex-shrink: 1; }
+.sh-split__pane > * { flex: 1; min-height: 0; }
+.sh-split__divider { flex: 0 0 6px; cursor: col-resize; background: var(--line); }
+.sh-split__divider:hover, .sh-split__divider:focus-visible { background: var(--accent); outline: none; }
+.sh-split__drop { position: absolute; top: 0; right: 0; bottom: 0; width: 22%; min-width: 120px; display: grid; place-items: center; background: var(--overlay); border-left: 3px dashed var(--accent); color: var(--ink); z-index: 20; text-align: center; padding: var(--s-3); }
+.sh-split__drop.is-over { background: var(--accent-tint); }
+
+/* ---- R2 object explorer (E01-F01-S06) ---- */
+.sh-explorer { position: fixed; top: 56px; bottom: 0; left: 64px; width: 280px; z-index: 40; background: var(--surface); border-right: 1px solid var(--line); box-shadow: var(--float-shadow); display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); }
+.sh-explorer__head { display: flex; align-items: center; gap: var(--s-2); }
+.sh-explorer__tree { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+.sh-explorer__tree ul { list-style: none; margin: 0; padding: 0 0 0 var(--s-3); }
+.sh-explorer__wsbtn { width: 100%; text-align: left; min-height: 32px; border: 0; background: transparent; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+.sh-explorer__item { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: 0 var(--s-2); border-radius: var(--radius-control); cursor: grab; }
+.sh-explorer__item:hover, .sh-explorer__item:focus-visible, .sh-explorer__ws:focus-visible { background: var(--accent-tint); outline: none; }
+.sh-explorer__item.is-ghost { border: 1px dashed var(--line); }
+.sh-explorer__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-explorer__hint { margin: 0; font-size: 12px; }
+
+/* ---- R2 tablet layout (E34-F01-S02): panes overlay the canvas below 1024 px ---- */
+.sh-edpane.is-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 25; background: var(--surface); box-shadow: var(--float-shadow); }
+.sh-edpane.is-overlay .sh-edpane__resize { display: none; }
+.sh-edpane__scrim { position: absolute; inset: 0; z-index: 24; background: var(--overlay); border: 0; padding: 0; cursor: default; }
+@media (min-width: 768px) and (max-width: 1279px) { .sh-edhead__type { display: none; } .sh-search { width: 180px; } }
+
+/* ---- R2 type templates (D-R2-05/12) ---- */
+.sh-templates { display: grid; gap: var(--s-2); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); margin-bottom: var(--s-3); }
+.sh-templates__row { display: flex; align-items: center; gap: var(--s-3); }
+
+/* ---- R2 authoring modes: YAML tab, modes strip, import ---- */
+.sh-yaml { display: grid; gap: var(--s-2); padding: var(--s-2); }
+.sh-yaml__bar { display: flex; align-items: end; gap: var(--s-3); flex-wrap: wrap; }
+.sh-yaml__ok { color: var(--success-fg); font-size: 0.85em; } .sh-yaml__bad { color: var(--danger-fg); font-size: 0.85em; }
+.sh-yaml__text { min-height: 320px; width: 100%; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--s-2); tab-size: 2; resize: vertical; background: var(--surface); color: var(--ink); }
+.sh-yaml__keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.sh-yaml__key { font: 12px ui-monospace, monospace; border: 1px solid var(--line); background: var(--accent-tint); border-radius: var(--radius-pill); padding: 2px 8px; cursor: pointer; min-height: 24px; }
+.sh-yaml__diff { max-height: 240px; overflow: auto; font: 12px/1.4 ui-monospace, monospace; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.sh-yaml__diff .is-add { background: var(--success-bg); } .sh-yaml__diff .is-del { background: var(--danger-bg); text-decoration: line-through; }
+.sh-yaml__foot { display: flex; gap: var(--s-2); align-items: center; }
+.sh-modes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); background: var(--info-bg); border-bottom: 1px solid var(--line); }
+.sh-modes__lead { font-weight: 600; }
+.sh-import__preview { display: grid; gap: var(--s-2); margin: var(--s-2) 0; }
+.sh-startmodes { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--s-2) var(--s-3); }
+.sh-cv__flows { position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 5; max-width: calc(100% - 2 * var(--s-2)); }

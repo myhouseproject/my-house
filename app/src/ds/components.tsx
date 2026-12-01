@@ -397,9 +397,36 @@ export function Table<T>({ columns, rows, rowKey, onRowClick, selected, empty, d
 // ---------- Ribbon (for editors) ----------
 export interface RibbonCommand { id: string; label: string; icon: string; onClick?: () => void; size?: 'large' | 'small'; active?: boolean; disabled?: boolean; shortcut?: string }
 export interface RibbonGroup { id: string; label: string; commands: RibbonCommand[] }
-export function Ribbon({ tabs, activeTab, onTab, groups, label = 'Wstążka', right, simplified: simplifiedIn, onSimplified }: {
+export function Ribbon({ tabs, activeTab, onTab, groups, label = 'Wstążka', right, simplified: simplifiedIn, onSimplified, overflow }: {
   tabs?: TabItem[]; activeTab?: string; onTab?(id: string): void; groups: RibbonGroup[]; label?: string; right?: ReactNode;
   /** Controlled simplified (single-row) mode – Ctrl F1 in the editor frame. */
+  simplified?: boolean; onSimplified?(v: boolean): void;
+  /** R2 tablet: one row of icon buttons; commands that do not fit go to a "Więcej" menu (E34-F01-S02). */
+  overflow?: boolean;
+}) {
+  const [bodyRef, bodySize] = useElementSize<HTMLDivElement>();
+  if (overflow) {
+    const all = groups.flatMap(g => g.commands.map(c => ({ ...c, group: g.label })));
+    const cap = Math.max(1, Math.floor(((bodySize.width || 800) - 56) / 44));
+    const shown = all.length > cap ? all.slice(0, cap - 1) : all, rest = all.length > cap ? all.slice(cap - 1) : [];
+    return (
+      <div className="ds-ribbon is-simplified is-overflow">
+        {tabs && <div className="ds-ribbon__tabs"><Tabs items={tabs} value={activeTab ?? tabs[0].id} onChange={id => onTab?.(id)} label={label} size="sm" /><span className="ds-grow" />{right}</div>}
+        <div className="ds-ribbon__body" role="toolbar" aria-label={label} ref={bodyRef}>
+          {shown.map((c, i) => (
+            <button key={c.id + i} type="button" className={cx('ds-rcmd', 'ds-rcmd--icon', c.active && 'is-active')} disabled={c.disabled} aria-pressed={c.active === undefined ? undefined : c.active}
+              aria-label={c.label} title={c.shortcut ? `${c.label} (${c.shortcut})` : c.label} onClick={c.onClick}><Icon d={c.icon} size={20} /></button>
+          ))}
+          {rest.length > 0 && <Menu label={`Więcej (${rest.length})`} items={rest.map((c, i) => ({ id: c.id + i, label: `${c.label}${c.group ? ` · ${c.group}` : ''}`, icon: c.icon, disabled: c.disabled, onSelect: c.onClick }))} />}
+        </div>
+      </div>
+    );
+  }
+  return <RibbonFull {...{ tabs, activeTab, onTab, groups, label, right, simplified: simplifiedIn, onSimplified }} />;
+}
+
+function RibbonFull({ tabs, activeTab, onTab, groups, label = 'Wstążka', right, simplified: simplifiedIn, onSimplified }: {
+  tabs?: TabItem[]; activeTab?: string; onTab?(id: string): void; groups: RibbonGroup[]; label?: string; right?: ReactNode;
   simplified?: boolean; onSimplified?(v: boolean): void;
 }) {
   const [own, setOwn] = useState(false);

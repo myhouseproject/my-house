@@ -1,5 +1,5 @@
 // Hash routing with stable deep links (ux.md §2.8, E01-F06-S01). Pure functions – no DOM access here.
-//   #/home  #/create?ws=&type=  #/browse?tab=&q=  #/library  #/approvals  #/capture?type=  #/help  #/settings/{section}
+//   #/home  #/create?ws=&type=  #/browse?tab=&q=  #/library  #/approvals  #/capture?type=  #/help  #/sources  #/settings/{section}
 //   #/w/{ws}?folder=&cat=&type=&status=&q=     components list
 //   #/w/{ws}/connections?mode=&focus=           canvas
 //   #/w/{ws}/variants|changes|members|settings|recycle
@@ -9,12 +9,20 @@ import type { ComponentId, WorkspaceId } from '../core/model';
 
 export type WorkspaceTab = 'components' | 'connections' | 'variants' | 'changes' | 'members' | 'settings' | 'recycle';
 export const WORKSPACE_TABS: WorkspaceTab[] = ['components', 'connections', 'variants', 'changes', 'members', 'settings', 'recycle'];
-export type EditorPane = 'props' | 'io' | 'changes';
+export type EditorPane = 'props' | 'io' | 'changes' | 'yaml';
 export type CanvasMode = 'lineage' | 'wire';
 export type BrowseTab = 'recent' | 'favourites' | 'catalog';
 
-export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string; flow?: string }
-export interface EditorParams { view?: string; sel?: string[]; pane?: EditorPane; level?: string; at?: string }
+export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string; flow?: string; /** H-01: workflow task filter 'flowId:taskId' */ task?: string }
+export interface EditorParams {
+  view?: string; sel?: string[]; pane?: EditorPane; level?: string; at?: string;
+  /** R2 E08-F02-S03: compare view – 'A|B' (two options) or 'v:<version>' (a past version vs the draft). */
+  compare?: string;
+  /** R2 E01-F01-S05: second component shown side by side (split editor area). */
+  split?: string;
+  /** R2 E03-F03-S04: component details page tab (overview | deps | activity | perms). */
+  details?: string;
+}
 
 export type Route =
   | { page: 'home' }
@@ -24,9 +32,10 @@ export type Route =
   | { page: 'approvals' }
   | { page: 'capture'; type?: string }
   | { page: 'help' }
+  | { page: 'sources' }
   | { page: 'settings'; section?: string }
   | { page: 'workspace'; ws: WorkspaceId; tab: 'components'; filters: ListFilters }
-  | { page: 'workspace'; ws: WorkspaceId; tab: 'connections'; mode?: CanvasMode; focus?: ComponentId }
+  | { page: 'workspace'; ws: WorkspaceId; tab: 'connections'; mode?: CanvasMode; focus?: ComponentId; canvas?: string }
   | { page: 'workspace'; ws: WorkspaceId; tab: Exclude<WorkspaceTab, 'components' | 'connections'> }
   | { page: 'component'; ws: WorkspaceId; id: ComponentId; params: EditorParams }
   | { page: 'notfound'; path: string };
@@ -68,6 +77,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
   if (a === 'approvals') return { route: { page: 'approvals' } };
   if (a === 'capture') return { route: { page: 'capture', type: opt(q.get('type')) } };
   if (a === 'help') return { route: { page: 'help' } };
+  if (a === 'sources') return { route: { page: 'sources' } };
   if (a === 'settings') return { route: { page: 'settings', section: b } };
   if (a === 'w' && b) {
     if (c === 'c' && d) {
@@ -78,16 +88,17 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
           page: 'component', ws: b, id: d,
           params: {
             view: opt(q.get('view')), level: opt(q.get('level')), at: opt(q.get('at')),
-            pane: pane === 'props' || pane === 'io' || pane === 'changes' ? pane : undefined,
+            compare: opt(q.get('compare')), split: opt(q.get('split')), details: opt(q.get('details')),
+            pane: pane === 'props' || pane === 'io' || pane === 'changes' || pane === 'yaml' ? pane : undefined,
             sel: sel ? sel.split(',').map(s => s.trim()).filter(Boolean) : undefined,
           },
         },
       };
     }
-    if (!c) return { route: { page: 'workspace', ws: b, tab: 'components', filters: { folder: opt(q.get('folder')), cat: opt(q.get('cat')), type: opt(q.get('type')), status: opt(q.get('status')), q: opt(q.get('q')), flow: opt(q.get('flow')) } } };
+    if (!c) return { route: { page: 'workspace', ws: b, tab: 'components', filters: { folder: opt(q.get('folder')), cat: opt(q.get('cat')), type: opt(q.get('type')), status: opt(q.get('status')), q: opt(q.get('q')), flow: opt(q.get('flow')), task: opt(q.get('task')) } } };
     if (c === 'connections') {
       const mode = q.get('mode');
-      return { route: { page: 'workspace', ws: b, tab: 'connections', mode: mode === 'wire' || mode === 'lineage' ? mode : undefined, focus: opt(q.get('focus')) } };
+      return { route: { page: 'workspace', ws: b, tab: 'connections', mode: mode === 'wire' || mode === 'lineage' ? mode : undefined, focus: opt(q.get('focus')), canvas: opt(q.get('canvas')) } };
     }
     if (c === 'components') return { route: { page: 'workspace', ws: b, tab: 'components', filters: {} }, redirect: `#/w/${enc(b)}` };
     if ((WORKSPACE_TABS as string[]).includes(c)) return { route: { page: 'workspace', ws: b, tab: c as 'variants' } };
@@ -110,16 +121,17 @@ export function formatRoute(r: Route): string {
     case 'approvals': return '#/approvals';
     case 'capture': return '#/capture' + qs([['type', r.type]]);
     case 'help': return '#/help';
+    case 'sources': return '#/sources';
     case 'settings': return '#/settings' + (r.section ? '/' + enc(r.section) : '');
     case 'workspace': {
       const base = `#/w/${enc(r.ws)}`;
-      if (r.tab === 'components') { const f = r.filters; return base + qs([['folder', f.folder], ['cat', f.cat], ['type', f.type], ['status', f.status], ['q', f.q], ['flow', f.flow]]); }
-      if (r.tab === 'connections') return `${base}/connections` + qs([['mode', r.mode], ['focus', r.focus]]);
+      if (r.tab === 'components') { const f = r.filters; return base + qs([['folder', f.folder], ['cat', f.cat], ['type', f.type], ['status', f.status], ['q', f.q], ['flow', f.flow], ['task', f.task]]); }
+      if (r.tab === 'connections') return `${base}/connections` + qs([['mode', r.mode], ['focus', r.focus], ['canvas', r.canvas]]);
       return `${base}/${r.tab}`;
     }
     case 'component': {
       const p = r.params;
-      return `#/w/${enc(r.ws)}/c/${enc(r.id)}` + qs([['view', p.view], ['level', p.level], ['sel', p.sel?.length ? p.sel.join(',') : undefined], ['pane', p.pane], ['at', p.at]]);
+      return `#/w/${enc(r.ws)}/c/${enc(r.id)}` + qs([['view', p.view], ['level', p.level], ['sel', p.sel?.length ? p.sel.join(',') : undefined], ['pane', p.pane], ['at', p.at], ['compare', p.compare], ['split', p.split], ['details', p.details]]);
     }
     case 'notfound': return '#/' + r.path.replace(/^\//, '');
   }
@@ -134,7 +146,7 @@ export const R = {
   ws: (ws: WorkspaceId, filters: ListFilters = {}): Route => ({ page: 'workspace', ws, tab: 'components', filters }),
   wsTab: (ws: WorkspaceId, tab: WorkspaceTab): Route =>
     tab === 'components' ? { page: 'workspace', ws, tab, filters: {} } : tab === 'connections' ? { page: 'workspace', ws, tab } : { page: 'workspace', ws, tab },
-  connections: (ws: WorkspaceId, focus?: ComponentId, mode?: CanvasMode): Route => ({ page: 'workspace', ws, tab: 'connections', focus, mode }),
+  connections: (ws: WorkspaceId, focus?: ComponentId, mode?: CanvasMode, canvas?: string): Route => ({ page: 'workspace', ws, tab: 'connections', focus, mode, ...(canvas ? { canvas } : {}) }),
   component: (ws: WorkspaceId, id: ComponentId, params: EditorParams = {}): Route => ({ page: 'component', ws, id, params }),
 };
 export const href = (r: Route) => formatRoute(r);

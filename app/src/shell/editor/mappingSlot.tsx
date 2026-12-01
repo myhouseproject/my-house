@@ -2,10 +2,11 @@
 // lead registers it at integration:   import { MappingDialog } from '../mapping/MappingDialog'; registerMappingDialog(MappingDialog);
 // Until then a minimal built-in editor (one "target field = source field" per line) keeps "Edit mapping" usable.
 // Props are requested for freezing in INTERFACE_REQUESTS.md (R1 – F platform, IR-F-03).
-import { useEffect, useState, type ComponentType } from 'react';
+import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
 import type { ComponentId, Connector, WorkspaceId } from '../../core/model';
 import type { InputPortDecl, OutputPortDecl } from '../../sdk/plugin';
 import { Button, Dialog } from '../../ds';
+const FieldMappingDialog = lazy(() => import('./FieldMappingDialog').then(m => ({ default: m.FieldMappingDialog })));
 
 export interface MappingDialogProps {
   open: boolean;
@@ -32,8 +33,10 @@ export function registerMappingDialog(c: ComponentType<MappingDialogProps>) { im
 export function MappingDialogSlot(props: MappingDialogProps) {
   const [, force] = useState(0);
   useEffect(() => { const f = () => force(n => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []);
-  const Impl = impl ?? FallbackMappingDialog;
-  return <Impl {...props} />;
+  // E04-F02-S07: different contracts (Table → Quantities …) use the field mapping editor; same contract → D's dialog
+  const differs = !!props.source && props.source.port.contract.split('@')[0] !== props.targetPort.contract.split('@')[0];
+  const Impl = differs ? FieldMappingDialog : impl ?? FallbackMappingDialog;
+  return <Suspense fallback={null}><Impl {...props} /></Suspense>;
 }
 
 const T = {

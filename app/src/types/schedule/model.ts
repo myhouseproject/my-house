@@ -6,7 +6,7 @@ import type * as Contract from '../../contracts';
 export const SCHEDULE = 'schedule.yaml';
 export const ICON = 'M4 4h16v16H4zM4 9h16M4 14h16M10 4v16';
 
-export const TEMPLATES = ['rooms', 'openings', 'walls', 'surfaces', 'layers', 'levels'] as const;
+export const TEMPLATES = ['rooms', 'openings', 'walls', 'surfaces', 'layers', 'levels', 'doors', 'windows', 'finishes', 'tiles'] as const;
 export type Template = typeof TEMPLATES[number];
 
 /** A calculated field: an expression of the measure language evaluated on each row of the template's table
@@ -23,7 +23,15 @@ export const ScheduleColumn = z.object({
 }).refine(c => !!c.expr !== !!c.measure, { message: 'expr or measure (exactly one)' });
 export type ScheduleColumn = z.infer<typeof ScheduleColumn>;
 
-/** schedule.yaml v2 – the schedule's definition (E26-F01-S02). */
+/** Field-list filter (E26-F01-S03): column, operator, value – combined with AND (and with the expression filter). */
+export const FieldFilter = z.object({
+  column: z.string().min(1).max(40),
+  op: z.enum(['=', '!=', '<', '<=', '>', '>=', 'contains']),
+  value: z.union([z.string().max(200), z.number().finite()]),
+});
+export type FieldFilter = z.infer<typeof FieldFilter>;
+
+/** schedule.yaml v3 – the schedule's definition (E26-F01-S02/S03): v2 + groupBy, field filters, column order. */
 export const SchedulePart = z.object({
   title: z.string(),
   template: z.enum(TEMPLATES),
@@ -32,16 +40,22 @@ export const SchedulePart = z.object({
   columns: z.array(ScheduleColumn).max(30).default([]),
   hidden: z.array(z.string()).default([]),
   totals: z.boolean().default(true),
+  groupBy: z.array(z.string().min(1).max(40)).max(3).default([]),
+  filters: z.array(FieldFilter).max(20).default([]),
+  order: z.array(z.string().min(1).max(40)).max(60).default([]),
+  option: z.string().max(40).optional(),            // finishes / tiles: FinishLayout option (default: the active one)
 });
 export type SchedulePart = z.infer<typeof SchedulePart>;
 /** v1 { sort: 'number' | 'area', title } → v2. */
 export const migrateSchedulePart = {
   1: (old: unknown) => {
     const o = old as { sort?: string; title?: string };
-    return { title: o.title ?? 'Zestawienie', template: 'rooms', sort: o.sort === 'area' ? { column: 'area_m2', dir: 'desc' } : { column: 'number', dir: 'asc' }, filter: '', columns: [], hidden: [], totals: true };
+    return { title: o.title ?? 'Zestawienie', template: 'rooms', sort: o.sort === 'area' ? { column: 'area_m2', dir: 'desc' } : { column: 'number', dir: 'asc' }, filter: '', columns: [], hidden: [], totals: true };   // v2 shape (→ v3 adds 'level' to hidden)
   },
+  /** v2 → v3: field-list configuration (empty). */
+  2: (old: unknown) => { const o = old as Record<string, unknown> & { template?: string; hidden?: string[] }; return { ...o, hidden: o.template === 'rooms' || !o.template ? [...new Set([...(o.hidden ?? []), 'level'])].sort() : o.hidden ?? [], groupBy: [], filters: [], order: [] }; },
 };
-export const emptySchedule = (): SchedulePart => ({ title: 'Zestawienie powierzchni', template: 'rooms', sort: { column: 'number', dir: 'asc' }, filter: '', columns: [], hidden: [], totals: true });
+export const emptySchedule = (): SchedulePart => ({ title: 'Zestawienie powierzchni', template: 'rooms', sort: { column: 'number', dir: 'asc' }, filter: '', columns: [], hidden: ['level'], totals: true, groupBy: [], filters: [], order: [] });
 
 export interface RoomSet {
   rooms: { urn: string; id: string; number: number; name: string; level: string; area_m2: number; perimeter_mm: number; clearHeight_mm: number;
@@ -55,8 +69,9 @@ export type Cell = string | number | null;
 export interface Table {
   title: string;
   columns: { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number }[];
-  rows: { id: string; cells: Record<string, Cell>; status?: ReadingStatus }[];
+  rows: { id: string; cells: Record<string, Cell>; status?: ReadingStatus; group?: string; source?: { component: string; element: string }; cellStatus?: Record<string, ReadingStatus> }[];
   totals: Record<string, Cell>;
+  groups?: { key: string; label: string; depth: number; rows: string[]; totals: Record<string, Cell> }[];
   status?: ReadingStatus;
 }
 type Assert<T extends true> = T;

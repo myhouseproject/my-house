@@ -1,0 +1,556 @@
+# my-house rule pack: pl-planning – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: pl-planning
+  family: legal
+  jurisdiction: PL
+  title:
+    pl: Planowanie przestrzenne – MPZP, WZ, plan ogólny, drogi
+    en: Spatial planning – local plan, WZ decision, general plan, roads
+  act: Ustawa o planowaniu i zagospodarowaniu przestrzennym (po reformie Dz.U. 2023 poz. 1688); ustawa o drogach publicznych; Kodeks cywilny
+  version: 2026.12.01
+  status: in-force
+  in_force_from: '2023-09-24'
+  selection: 'always; parameters come from the project''s zoning source (site.zoning: mpzp | wz | plan_ogolny+wz | none)'
+  notes: Index limits are project-specific parameters imported per plot (connector or form); no universal defaults. Studia lapsed 2026-08-31;
+    gminas without a plan ogólny cannot issue new WZ decisions.
+counts:
+  rules: 19
+  defaults: 0
+  drawing_requirements: 0
+rules:
+- id: plan.zoning-source
+  title:
+    pl: Źródło ustaleń planistycznych dla działki
+    en: Zoning source for the plot
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: art. 13a, 61
+  kind: law
+  severity: warning
+  confidence: high
+  scope: project
+  check: is_set(project.zoning.source)
+  params: {}
+  message:
+    pl: Nie określono źródła ustaleń (MPZP / WZ / plan ogólny).
+    en: Zoning source not set (local plan / WZ / general plan).
+  fix_hint:
+    pl: Zaimportuj MPZP z geoportalu lub wpisz parametry WZ.
+    en: Import the local plan from the geoportal or enter the WZ parameters.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.no-general-plan
+  title:
+    pl: Brak planu ogólnego – brak nowych decyzji WZ
+    en: No general plan – no new WZ decisions
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: upzp transitional provisions; art. 13a ust. 5
+  kind: law
+  severity: warning
+  confidence: high
+  scope: project
+  check: project.zoning.source == 'wz' and not project.zoning.wz_final and project.application_date > '2026-08-31' => project.zoning.gmina_has_plan_ogolny
+    and project.zoning.in_infill_area
+  params: {}
+  message:
+    pl: Gmina bez planu ogólnego lub działka poza obszarem uzupełnienia zabudowy – decyzja WZ niedostępna.
+    en: Municipality without a general plan or plot outside the infill area – WZ decision unavailable.
+  fix_hint:
+    pl: Sprawdź MPZP lub postępowanie w toku.
+    en: Check for a local plan or a pending proceeding.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.intensity
+  title:
+    pl: Intensywność zabudowy
+    en: Building intensity
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: art. 15 ust. 2 pkt 6
+  kind: law
+  severity: error
+  confidence: high
+  scope: site
+  check: is_set(project.zoning.intensity_max) => site.above_ground_gfa_m2 / plot.area_m2 <= project.zoning.intensity_max and site.above_ground_gfa_m2
+    / plot.area_m2 >= project.zoning.intensity_min
+  params: {}
+  message:
+    pl: Intensywność {actual} poza zakresem MPZP/WZ.
+    en: Intensity {actual} outside the local-plan range.
+  fix_hint:
+    pl: Zmień powierzchnię kondygnacji nadziemnych.
+    en: Change above-ground floor area.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.coverage
+  title:
+    pl: Udział powierzchni zabudowy
+    en: Built-up area share
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: art. 15 ust. 2 pkt 6; PN-ISO 9836
+  kind: law
+  severity: error
+  confidence: high
+  scope: site
+  check: is_set(project.zoning.coverage_max_pct) => 100 * site.footprint_pn_iso_9836_m2 / plot.area_m2 <= project.zoning.coverage_max_pct
+  params: {}
+  message:
+    pl: Powierzchnia zabudowy {actual} % > limit.
+    en: Built-up share {actual} % > limit.
+  fix_hint:
+    pl: Zmniejsz zabudowę (garaże i wiaty zwykle się liczą – sprawdź definicję w MPZP).
+    en: Reduce footprint (garages/carports usually count – check the plan definition).
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.pbc
+  title:
+    pl: Udział powierzchni biologicznie czynnej
+    en: Biologically active area share
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: art. 15 ust. 2 pkt 6; art. 2 pkt 28
+  kind: law
+  severity: error
+  confidence: high
+  scope: site
+  check: is_set(project.zoning.pbc_min_pct) => 100 * site.pbc_area_m2 / plot.area_m2 >= project.zoning.pbc_min_pct
+  params: {}
+  message:
+    pl: PBC {actual} % < minimum.
+    en: PBC {actual} % < minimum.
+  fix_hint:
+    pl: Zwiększ trawniki/rabaty; ażur i żwir się nie liczą; zielony dach/taras ≥ 10 m² liczy się w 50 %.
+    en: Add lawns/beds; grass pavers and gravel do not count; green roofs/terraces ≥ 10 m² count 50 %.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.pbc-factor
+  title:
+    pl: Liczenie PBC – współczynniki
+    en: PBC counting – factors
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: upzp art. 2 pkt 28
+  kind: law
+  severity: error
+  confidence: medium
+  mode: classify
+  scope: surface_site
+  check: surface.kind in ['lawn','bed','meadow','natural_soil','surface_water']
+  params: {}
+  effect:
+    set:
+      surface.pbc_factor: 1.0
+    else_rules: 'green roof / green terrace ≥ 10 m²: 0.5; grass pavers, gravel, permeable paving: 0'
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.height
+  title:
+    pl: Maksymalna wysokość zabudowy
+    en: Maximum building height
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: MPZP / WZ
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: is_set(project.zoning.height_max_m) => building.height_per_plan_definition_m <= project.zoning.height_max_m
+  params: {}
+  message:
+    pl: Wysokość {actual} m > limit planu.
+    en: Height {actual} m > plan limit.
+  fix_hint:
+    pl: Sprawdź definicję wysokości w MPZP; obniż kalenicę.
+    en: Check the plan's height definition; lower the ridge.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.storeys
+  title:
+    pl: Liczba kondygnacji
+    en: Number of storeys
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: MPZP / WZ
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: is_set(project.zoning.storeys_max) => building.storeys_above_ground <= project.zoning.storeys_max
+  params: {}
+  message:
+    pl: '{actual} kondygnacji > limit.'
+    en: '{actual} storeys > limit.'
+  fix_hint:
+    pl: Zmniejsz liczbę kondygnacji.
+    en: Reduce storeys.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.roof-geometry
+  title:
+    pl: Geometria dachu wg planu
+    en: Roof geometry per plan
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: MPZP / WZ
+  kind: law
+  severity: error
+  confidence: high
+  scope: roof
+  check: is_set(project.zoning.roof_pitch_min_deg) => between(roof.main_pitch_deg, project.zoning.roof_pitch_min_deg, project.zoning.roof_pitch_max_deg)
+    and (not is_set(project.zoning.roof_kinds) or roof.kind in project.zoning.roof_kinds)
+  params: {}
+  message:
+    pl: 'Dach {subject}: kąt {actual}° lub forma niezgodna z planem.'
+    en: 'Roof {subject}: pitch {actual}° or form not allowed by the plan.'
+  fix_hint:
+    pl: Zmień kąt/formę dachu.
+    en: Change roof pitch/form.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.ridge-direction
+  title:
+    pl: Kierunek kalenicy
+    en: Ridge direction
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: MPZP / WZ
+  kind: law
+  severity: warning
+  confidence: high
+  scope: roof
+  check: is_set(project.zoning.ridge_direction) => roof.ridge_direction_matches(project.zoning.ridge_direction)
+  params: {}
+  message:
+    pl: Kalenica niezgodna z kierunkiem wymaganym w planie.
+    en: Ridge direction does not match the plan.
+  fix_hint:
+    pl: Obróć dach/budynek.
+    en: Rotate the roof/building.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.colours
+  title:
+    pl: Kolorystyka i materiały wg planu
+    en: Colours and materials per plan
+  domain: zoning
+  component: cladding
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: MPZP
+  kind: law
+  severity: warning
+  confidence: high
+  scope: surface
+  check: surface.kind in ['facade','roof'] and is_set(project.zoning.allowed_colours) => surface.finish.colour_family in project.zoning.allowed_colours
+  params: {}
+  message:
+    pl: Kolor {actual} niezgodny z planem.
+    en: Colour {actual} not allowed by the plan.
+  fix_hint:
+    pl: Wybierz kolor z dopuszczonych w MPZP.
+    en: Pick an allowed colour.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.line-mandatory
+  title:
+    pl: Obowiązująca linia zabudowy
+    en: Mandatory building line
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: MPZP
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: is_set(project.zoning.mandatory_line) => building.facade_on_line(project.zoning.mandatory_line)
+  params: {}
+  message:
+    pl: Elewacja nie stoi na obowiązującej linii zabudowy.
+    en: The façade is not on the mandatory building line.
+  fix_hint:
+    pl: Przesuń budynek na linię.
+    en: Move the building onto the line.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.line-max
+  title:
+    pl: Nieprzekraczalna linia zabudowy
+    en: Non-exceedable building line
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: MPZP
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: is_set(project.zoning.max_line) => not building.crosses(project.zoning.max_line, project.zoning.allowed_projection_m)
+  params: {}
+  message:
+    pl: Budynek przekracza nieprzekraczalną linię zabudowy.
+    en: The building crosses the non-exceedable building line.
+  fix_hint:
+    pl: Odsuń budynek; dopuszczalne wysięgi wg tekstu planu.
+    en: Move it back; allowed projections per plan text.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.parking-count
+  title:
+    pl: Minimalna liczba miejsc postojowych
+    en: Minimum number of parking spaces
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: MPZP / WZ (WT §15 refers to it)
+  kind: law
+  severity: error
+  confidence: high
+  scope: site
+  check: is_set(project.zoning.parking_min) => site.parking_spaces >= project.zoning.parking_min
+  params: {}
+  message:
+    pl: '{actual} miejsc < minimum planu.'
+    en: '{actual} spaces < plan minimum.'
+  fix_hint:
+    pl: Dodaj stanowiska.
+    en: Add bays.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.road-setback
+  title:
+    pl: Odległość od zewnętrznej krawędzi jezdni (bez MPZP)
+    en: Distance from the carriageway edge (no local plan)
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: ustawa o drogach publicznych art. 43 ust. 1
+  kind: law
+  severity: error
+  confidence: medium
+  scope: building
+  check: project.zoning.source != 'mpzp' and not plot.road_manager_reduction => dist_to_road(building) >= plot.road_setback_required_m
+  params: {}
+  message:
+    pl: Budynek {actual} m od krawędzi jezdni.
+    en: Building {actual} m from the carriageway edge.
+  fix_hint:
+    pl: Gminna 6 m (teren zabudowy) / 15 m; powiatowa i wojewódzka 8/20 m; krajowa 10/25 m; zgoda zarządcy może zmniejszyć.
+    en: Municipal road 6 m (built-up) / 15 m; county & voivodeship 8/20 m; national 10/25 m; the road manager may reduce.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.wz-validity
+  title:
+    pl: Ważność decyzji WZ po reformie – 5 lat
+    en: WZ decision validity after the reform – 5 years
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: art. 65 (verify)
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: project
+  check: project.zoning.source == 'wz' and project.zoning.wz_new_rules => project.application_date <= project.zoning.wz_issued + 1826
+  params: {}
+  message:
+    pl: Decyzja WZ wygasła (5 lat bez pozwolenia).
+    en: The WZ decision has expired (5 years without a permit).
+  fix_hint:
+    pl: Wystąp o nową decyzję lub sprawdź MPZP.
+    en: Apply for a new decision or check for a local plan.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.landscape-resolution
+  title:
+    pl: Uchwała krajobrazowa – ogrodzenia
+    en: Landscape resolution – fences
+  domain: zoning
+  component: garden
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: upzp art. 37a
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: fence
+  check: is_set(project.zoning.fence_height_max_m) => fence.height_m <= project.zoning.fence_height_max_m and (not is_set(project.zoning.fence_types)
+    or fence.type in project.zoning.fence_types)
+  params: {}
+  message:
+    pl: Ogrodzenie niezgodne z uchwałą krajobrazową.
+    en: Fence conflicts with the landscape resolution.
+  fix_hint:
+    pl: Zmień wysokość/typ ogrodzenia.
+    en: Change fence height/type.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.necessary-way
+  title:
+    pl: Dostęp do drogi publicznej
+    en: Access to a public road
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: KC art. 145; ugn
+  kind: law
+  severity: warning
+  confidence: high
+  scope: plot
+  check: plot.has_public_road_access or plot.has_access_easement
+  params: {}
+  message:
+    pl: Działka bez dostępu do drogi publicznej ani służebności.
+    en: Plot without public-road access or an easement.
+  fix_hint:
+    pl: Ustanów służebność drogi koniecznej.
+    en: Establish a necessary-way easement.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31
+- id: plan.easement-strip
+  title:
+    pl: Pasy ochronne sieci / służebności
+    en: Utility protection strips / easements
+  domain: zoning
+  component: site
+  applies_to:
+  - any
+  legal_basis:
+    act: upzp (t.j. to verify) + project MPZP/WZ
+    version: '2026-08-31'
+    in_force_from: '2023-09-24'
+    ref: KC art. 285, 305¹; ugn art. 124
+  kind: law
+  severity: warning
+  confidence: high
+  scope: building
+  check: count(site.easements) > 0 => not intersects(building, site.easements)
+  params: {}
+  message:
+    pl: Budynek w pasie służebności / ochronnym sieci.
+    en: Building inside an easement / utility protection strip.
+  fix_hint:
+    pl: Przesuń budynek lub uzgodnij z operatorem.
+    en: Move it or agree with the operator.
+  sources:
+  - upzp-2023-1688
+  - muratordom-2026-08-31

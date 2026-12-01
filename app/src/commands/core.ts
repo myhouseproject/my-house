@@ -1,5 +1,7 @@
 // Platform commands 'core.*': the only way to write component envelopes (name, folder, connectors, lifecycle)
 // and the workspace record. Pure: (state, payload, envelope) → new state. Timestamps and authors come from the envelope.
+import { isMappable } from '../engine/fieldmap';
+import { contracts } from '../contracts/index';
 import { z } from 'zod';
 import type {
   CommandEnvelope, Component, ComponentId, Connector, Json, LoadedComponent, Parts, PartRef, ProjectState, Role,
@@ -100,7 +102,9 @@ export function checkConnect(state: ProjectState, targetId: ComponentId, k: Conn
       const want = parseContractRef(inPort.contract), have = parseContractRef(outPort.contract);
       if (want.id !== have.id || !satisfies(have.range, want.range)) {
         const b = bridge(outPort.contract, inPort.contract);   // E04-F01-S03: older minors bridged by adapters
-        if (!b.ok) return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract} (${b.reason})` };
+        // E04-F02-S07: a Table (CSV columns) can feed any record contract through a field mapping
+        const mappable = !b.ok && want.id !== have.id && isMappable(contracts.resolve(outPort.contract), contracts.resolve(inPort.contract), !!k.mapping && Object.keys(k.mapping).length > 0);
+        if (!b.ok && !mappable) return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract} (${b.reason})` };
       }
     }
   }
@@ -238,6 +242,28 @@ def({
     const refs = partRefsFor(plugin, [], p.parts).map(r => (p.partSchemas?.[r.path] ? { ...r, schema: p.partSchemas[r.path] } : r));
     const next = touch(component, env, { parts: refs, ...(p.settings ? { settings: p.settings } : {}), ...(p.name ? { name: p.name } : {}) });
     return put(state, { component: next, parts: structuredClone(p.parts) as Parts });
+  },
+});
+
+def({
+  // R2 authoring mode YAML / File: replace ONE part with new content, validated against the type's part schema
+  // (the YAML tab and the generic yaml-parts importer). The part's version is written as the type's current one.
+  type: 'core.replacePart', scope: 'component', rights: editor,
+  schema: z.object({ path: z.string().min(1), value: JsonValue }),
+  apply(state, p, env, ctx, id) {
+    const { component, parts } = live(state, id!);
+    const plugin = ctx.registry.get(component.type.id);
+    const decl = plugin?.definition.parts[p.path];
+    if (plugin && !decl) throw new CommandError(`${component.type.id} has no part ${p.path}`, env);
+    let value: unknown = p.value;
+    if (decl) {
+      const r = decl.schema.safeParse(p.value);
+      if (!r.success) throw new CommandError(`${p.path}: ${r.error.issues.slice(0, 3).map(i => `${i.path.join('.') || '(root)'} ${i.message}`).join('; ')}`, env);
+      value = r.data;
+    }
+    const nextParts = { ...parts, [p.path]: structuredClone(value) } as Parts;
+    const refs = partRefsFor(plugin, component.parts.filter(r => r.path !== p.path), nextParts);
+    return put(state, { component: touch(component, env, { parts: refs }), parts: nextParts });
   },
 });
 
