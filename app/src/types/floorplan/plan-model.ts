@@ -74,11 +74,7 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
   // types: plan library first, then a connected TypeLibrary, then the default Polish library
   const types = new Map<string, WallType>();
   for (const t of pp.walls.types) types.set(t.id, { id: t.id, name: t.name, priority: t.priority, layers: t.layers.map((l, i) => ({ name: l.name, material: l.material, fn: l.fn, thickness: P(l.thickness, `types/${t.id}/layers/${i}`, t.id) })) });
-  const lib = inputs?.wallTypes?.[0]?.payload as { wallTypes?: { id: string; name: string; layers: { material: string; thickness_mm: number; function?: string }[] }[] } | undefined;
-  for (const t of lib?.wallTypes ?? []) if (!types.has(t.id)) types.set(t.id, {
-    id: t.id, name: t.name, priority: /zewn|ext/i.test(t.id + t.name) ? 30 : /dział|partition/i.test(t.name) ? 10 : 20,
-    layers: t.layers.map(l => ({ name: l.material, material: l.material, thickness: { value: l.thickness_mm, status: 'project' }, fn: l.function === 'structure' ? 'core' : l.function === 'insulation' ? 'insulation' : l.function === 'membrane' ? 'membrane' : l.function === 'finish' ? 'finish' : 'air' })),
-  });
+  for (const t of libraryWallTypes(inputs)) if (!types.has(t.id)) types.set(t.id, t);
   for (const t of DEFAULT_WALL_TYPES) if (!types.has(t.id)) types.set(t.id, t);
 
   const end = (w: Wall2, e: Wall2['start'], which: 'start' | 'end'): KWall['start'] => {
@@ -168,4 +164,13 @@ export function solveParts(parts: Readonly<Parts>, settings: Record<string, unkn
   const entry = { key, inputs, built, solution };
   solveCache.set(parts, [entry, ...list].slice(0, 4));
   return entry;
+}
+
+/** Wall types published by a connected TypeLibrary (Biblioteka → "Typy przegród"), as plan wall types. */
+export function libraryWallTypes(inputs: unknown): WallType[] {
+  const lib = (inputs as { wallTypes?: { payload?: unknown }[] } | undefined)?.wallTypes?.[0]?.payload as { wallTypes?: { id: string; name: string; layers: { material: string; thickness_mm: number; function?: string }[] }[] } | undefined;
+  return (lib?.wallTypes ?? []).map(t => ({
+    id: t.id, name: t.name, priority: /zewn|ext/i.test(t.id + t.name) ? 30 : /dział|partition/i.test(t.name) ? 10 : 20,
+    layers: t.layers.map(l => ({ name: l.material, material: l.material, thickness: { value: l.thickness_mm, status: 'project' as const }, fn: (l.function === 'structure' ? 'core' : l.function === 'insulation' ? 'insulation' : l.function === 'membrane' ? 'membrane' : l.function === 'finish' ? 'finish' : 'air') as WallType['layers'][number]['fn'] })),
+  }));
 }
