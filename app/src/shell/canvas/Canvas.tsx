@@ -570,7 +570,7 @@ export function ConnectorPane({ edge, graph, onClose }: { edge: GraphEdge; graph
   const k = target?.connectors.find(c => c.id === edge.connectorId);
   useEffect(() => {
     let on = true; setImpact(null);
-    void runtime.impact([{ type: 'core.disconnect', target: `${ws}/${edge.target.component}`, payload: { connector: edge.connectorId } }]).then(r => { if (on) setImpact(r); });
+    void runtime.impact([{ type: 'core.disconnect', target: `${ws}/${edge.target.component}`, payload: { connectorId: edge.connectorId } }]).then(r => { if (on) setImpact(r); }, () => { if (on) setImpact({ items: [], problemsAdded: [], problemsRemoved: [] }); });
     return () => { on = false; };
   }, [edge.id, edge.connectorId, snap.current]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!k || !target) return null;
