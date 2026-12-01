@@ -1,2 +1,0 @@
-# One canonical mesh build; the archived STEP generator is not a build dependency.
--r requirements_portal.txt

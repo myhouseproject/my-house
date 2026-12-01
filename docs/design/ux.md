@@ -66,7 +66,7 @@ What we deliberately improve: in Fabric, lineage is read-only and task flows are
 
 ```
 Tenant (the family account)
-└── Workspace            one per property, e.g. "Dom Gruszowa"; can hold several buildings
+└── Workspace            one per property, e.g. "Dom Przykładowy"; can hold several buildings
     ├── Variant          workspace-wide branch: "main", "Wariant B – poddasze otwarte"
     │   └── Component    typed item: Floor plan · Parter, Cladding · Łazienka R07, Costs · Wykończenie
     │       ├── Elements     walls, openings, rooms, tiles, fixtures, circuits, plants, lines…
@@ -144,7 +144,7 @@ Workspaces      Obszary robocze (flyout list)
 Library         Biblioteka   (products, materials, assemblies, templates)
 Approvals       Do akceptacji (badge with count)
 ──────────────
-[open workspace]  e.g. "Dom Gruszowa"  (up to 3, colour-numbered like Fabric multitasking)
+[open workspace]  e.g. "Dom Przykładowy"  (up to 3, colour-numbered like Fabric multitasking)
 ──────────────
 Assistant       Asystent (toggles the right pane)
 Settings (bottom), Help (bottom)
@@ -202,7 +202,7 @@ Obszar roboczy / Workspace · Komponent / Component · Połączenie / Connector 
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ▦ my-house   Dom Gruszowa › Łazienka R07 › Cladding     [ Search  Ctrl K ]   ⑂ main ▾  ● Saved  🔔 ? ◯ │ 48 px top bar
+│ ▦ my-house   Dom Przykładowy › Łazienka R07 › Cladding     [ Search  Ctrl K ]   ⑂ main ▾  ● Saved  🔔 ? ◯ │ 48 px top bar
 ├────┬─────────────────────────────────────────────────────────────────────────────────────────┤
 │ ⌂  │ [▣ Floor plan · Parter ×] [▦ Cladding · R07 ×] [◫ Costs ×]  +                            │ 36 px tabs (open components)
 │ ＋ │─────────────────────────────────────────────────────────────────────────────────────────│
@@ -276,14 +276,14 @@ Rail stays at 56 px; right panes become overlays (slide over the canvas, pinned 
 │    │ NEEDS YOUR ATTENTION                                                                 │
 │    │ ┌──────────────────────┐ ┌──────────────────────┐ ┌──────────────────────┐           │
 │    │ │⚠ 3 components need   │ │✓ 2 approvals waiting │ │◌ AI: tile layout     │           │
-│    │ │  update (Dom Gruszowa)│ │  Płytki R07 – wariant│ │  proposal ready      │           │
+│    │ │  update (Dom Przykładowy)│ │  Płytki R07 – wariant│ │  proposal ready      │           │
 │    │ │  [Review impact]      │ │  [Open board]        │ │  [Review diff]       │           │
 │    │ └──────────────────────┘ └──────────────────────┘ └──────────────────────┘           │
 │    │                                                                                      │
 │    │ WORKSPACES                                                    [See all]              │
 │    │ ┌────────────────┐ ┌────────────────┐ ┌ ─ ─ ─ ─ ─ ─ ─ ┐                              │
 │    │ │ ▒▒ thumbnail ▒ │ │ ▒▒ thumbnail ▒ │   + New workspace                               │
-│    │ │ Dom Gruszowa   │ │ Dom nad morzem │ └ ─ ─ ─ ─ ─ ─ ─ ┘                              │
+│    │ │ Dom Przykładowy   │ │ Dom nad morzem │ └ ─ ─ ─ ─ ─ ─ ─ ┘                              │
 │    │ │ 24 comp · 2 ⚠  │ │ 3 comp         │                                                │
 │    │ └────────────────┘ └────────────────┘                                                │
 │    │                                                                                      │
@@ -291,8 +291,8 @@ Rail stays at 56 px; right panes become overlays (slide over the canvas, pinned 
 │    │ ┌──┬───────────────────────────┬──────────────┬────────────┬──────────┬────────┐    │
 │    │ │  │ Name                      │ Type         │ Workspace  │ Status   │ Opened │    │
 │    │ ├──┼───────────────────────────┼──────────────┼────────────┼──────────┼────────┤    │
-│    │ │▦ │ Cladding · Łazienka R07   │ Okładziny    │ Gruszowa   │ ⚠ Needs  │ 10 min │    │
-│    │ │▣ │ Floor plan · Parter       │ Rzut         │ Gruszowa   │ ✓        │ 1 h    │    │
+│    │ │▦ │ Cladding · Łazienka R07   │ Okładziny    │ reference-house   │ ⚠ Needs  │ 10 min │    │
+│    │ │▣ │ Floor plan · Parter       │ Rzut         │ reference-house   │ ✓        │ 1 h    │    │
 │    │ └──┴───────────────────────────┴──────────────┴────────────┴──────────┴────────┘    │
 │    │ START FROM                                                                           │
 │    │ [ PDF of an existing house ] [ Measure on site ] [ Blank plot ] [ One room only ]    │
@@ -309,7 +309,7 @@ Rail stays at 56 px; right panes become overlays (slide over the canvas, pinned 
 
 ```
 ┌────┬──────────────────────────────────────────────────────────────────────────────────────┐
-│rail│ Create                           Workspace: [Dom Gruszowa ▾]   [⌕ Search types…]     │
+│rail│ Create                           Workspace: [Dom Przykładowy ▾]   [⌕ Search types…]     │
 │    │ [All] [Sources] [Building] [Interiors] [Services] [Site] [Quantities] [Deliverables] │
 │    │                                                                                      │
 │    │ RECOMMENDED FOR THIS WORKSPACE (based on what exists and what's unconnected)         │
@@ -344,7 +344,7 @@ Tabs: **Recent · Favourites · Shared with me · Catalog**. Catalog is a filter
 
 ```
 ┌────┬──────────────────────────────────────────────────────────────────────────────────────┐
-│rail│ ▥ Dom Gruszowa  ⑂ main ▾       [+ New component ▾] [⇪ Upload] [⋯]   👤👤 Share        │
+│rail│ ▥ Dom Przykładowy  ⑂ main ▾       [+ New component ▾] [⇪ Upload] [⋯]   👤👤 Share        │
 │    │ Components | Connections | Variants | Changes | Members | Settings                    │
 │    │ ┌ Flow: [Całość ▾]  ───────────────────────────────────────────── [⤢ expand] [—] ┐  │
 │    │ │  ⌖Survey ─▶ ▣Parter ─▶ ⬡Model ─▶ ▤R07 ─▶ ▦Cladding ─▶ €Costs ─▶ ▭Sheets       │  │ collapsed mini-canvas
@@ -378,7 +378,7 @@ This is the signature screen: Fabric lineage + task flow + pipeline canvas + Gra
 
 ```
 ┌────┬──────────────────────────────────────────────────────────────────────────────────────┐
-│rail│ ▥ Dom Gruszowa › Connections   Canvas: [Całość ▾] [+]   Mode: (●Wire) (○Lineage)     │
+│rail│ ▥ Dom Przykładowy › Connections   Canvas: [Całość ▾] [+]   Mode: (●Wire) (○Lineage)     │
 │    │ ┌Toolbar─────────────────────────────────────────────────────────────────────────┐   │
 │    │ │ ＋Add  ⌕Find  ⇲Auto-layout  ◧Group  ⧉Show: all|selected chain  ⚑Needs update  │   │
 │    │ └────────────────────────────────────────────────────────────────────────────────┘   │
@@ -970,7 +970,7 @@ Each flow lists steps, the screen, and the key UI moment. "→" means a click/ta
 
 ### 5.1 Start a new house from a PDF (desktop)
 
-1. Home → **Start from: PDF of an existing house**. Dialog: workspace name "Dom Gruszowa", address (for sun/north), drop the PDF.
+1. Home → **Start from: PDF of an existing house**. Dialog: workspace name "Dom Przykładowy", address (for sun/north), drop the PDF.
 2. Template creates and wires: Documents (with PDF) → PDF underlay → Floor plan · Parter → Building model → Room sheets (empty, will appear per room) → Schedule. The **Connections canvas opens** with these nodes laid out, a toast: "6 components created and connected. Next: calibrate the underlay."
 3. Underlay node shows ring port "needs calibration" → open. Choose page 7, pick A/B on a dimensioned 9 450 mm line with loupe, enter 9450, add a check pair, residual 0.2 % → Done.
 4. Status bar of underlay: "✓ Output ready — Floor plan · Parter updated". Open floor plan (tab).

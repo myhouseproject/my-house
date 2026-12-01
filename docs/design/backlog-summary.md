@@ -58,7 +58,7 @@ Story counts per release are given as R0 / R1 / R2 / R3 / R4 / R5.
 
 ## 2. Release plan
 
-The releases follow the system-design roadmap. First build the spine and three reference types (survey, floor plan, model) end-to-end. After that, every other type can be built in parallel against stable contracts and Gruszowa fixtures.
+The releases follow the system-design roadmap. First build the spine and three reference types (survey, floor plan, model) end-to-end. After that, every other type can be built in parallel against stable contracts and reference-house fixtures.
 
 ### R0 Platform core (system P0) — 74 stories
 **Goal:** today's app runs on the new spine and the house data is private.
@@ -144,7 +144,7 @@ The critical path is computed from story dependencies, weighted by size.
 | 7 | **Tile engine parity (XL)** may take longer than planned. | Fixtures-first development in late R0. Keep Python until parity is green. |
 | 8 | **Contract churn** blocking parallel streams. | Contracts-first PRs, semver plus adapters, a single contract owner. |
 | 9 | Wrong `dependsOn` declarations could show stale data as fresh. | Dev-mode verification and a nightly full recompute (E38). |
-| 10 | Is an attic level (L1) needed for Gruszowa in R1? | Default: ground floor only in R1. Stairs are in R2. |
+| 10 | Is an attic level (L1) needed for reference-house in R1? | Default: ground floor only in R1. Stairs are in R2. |
 | 11 | Who besides the owner and his wife needs write access in the next 6 months? | This sets the R3 backend date. Default: owner and wife only. |
 | 12 | Revision scheme for issued sheets: letters (A/B/C) or date + hash? | Default: letters plus a hash stamp (E28-F02-S01). |
 | 13 | Will Podczele start from an architect's DWG/IFC? | If yes, move IFC reference import (E32) from R4 to R2. |
@@ -156,7 +156,7 @@ The critical path is computed from story dependencies, weighted by size.
 ## 5. Definition of Ready
 
 A story can enter a sprint when:
-1. It follows the "As a <role>…" format and has 2–4 testable acceptance criteria, with real Gruszowa references (R07, P12, W05) where geometry is involved.
+1. It follows the "As a <role>…" format and has 2–4 testable acceptance criteria, with real reference-house references (R07, P12, W05) where geometry is involved.
 2. Every contract it consumes or produces exists in `@myhouse/contracts` with a fixture. If one does not, the contract PR is a listed dependency.
 3. All Must dependencies are Done, or are scheduled earlier in the same sprint.
 4. Its component type, ownership of data ("which component owns this fact?") and default connector policy are stated.

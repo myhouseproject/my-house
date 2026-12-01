@@ -51,7 +51,7 @@ my-house is a **local-first browser application** over a **git-versioned project
 | my-house | Fabric / Power BI analogue | Notes |
 |---|---|---|
 | Tenant (one family account) | Tenant | Later: other households |
-| **Workspace** — e.g. "Dom – Gruszowa 60", "Dom – Podczele", "Biblioteka produktów" | Workspace | Unit of access, storage folder, stage pipeline |
+| **Workspace** — e.g. "Dom – Przykładowa 1", "Dom – Podczele", "Biblioteka produktów" | Workspace | Unit of access, storage folder, stage pipeline |
 | Folder | Workspace folder | Organisational only, no semantics |
 | **Component** | Item | Typed, versioned, opens in its own editor |
 | **Component type** | Item type / workload | Registered plugin |
@@ -72,7 +72,7 @@ my-house is a **local-first browser application** over a **git-versioned project
 // @myhouse/core — workspace.ts
 export interface Workspace {
   id: WorkspaceId;                 // slug, stable: "gruszowa-60"
-  name: string;                    // "Dom – Gruszowa 60"
+  name: string;                    // "Dom – Przykładowa 1"
   description?: string;
   kind: 'house' | 'library' | 'sandbox';
   units: { length: 'mm'; area: 'm2'; currency: 'PLN' };
@@ -314,7 +314,7 @@ export interface Connector {
 | Library product → Cladding | `pinned` | Changes only on explicit "update to v15" |
 | Cladding → Sheet "Plan dla glazurnika rev B" (issued) | `pinned` | An issued sheet is frozen; staleness shown as "source changed since issue" |
 
-### 1.7 The Gruszowa workspace as a graph
+### 1.7 The reference-house workspace as a graph
 
 ```mermaid
 flowchart LR
@@ -1023,7 +1023,7 @@ The **Scene composer** (`@myhouse/render3d`) builds one three.js scene from many
 | Drag wall: preview frame | ≥ 50 fps phone (preview path only), ≥ 60 fps desktop |
 | Pointer-up → rooms, areas, Impact updated | < 150 ms |
 | Option switch A/B/C → 3D updated | < 300 ms phone |
-| Full workspace recompute (Gruszowa: ~30 walls, 25 openings, 15 rooms, 5k tiles) | < 1 s desktop, < 3 s phone, in workers |
+| Full workspace recompute (reference-house: ~30 walls, 25 openings, 15 rooms, 5k tiles) | < 1 s desktop, < 3 s phone, in workers |
 | Staleness of all components after load (from stored hashes) | < 100 ms, no compute |
 | Sheet set of 10 pages to PDF | < 10 s |
 | JS shell bundle | < 300 KB gz; each editor chunk < 250 KB gz; three.js and pdf.js loaded on demand |
@@ -1154,7 +1154,7 @@ PWA with a service worker caching the app shell and plugin chunks; IndexedDB hol
 
 | Area | Requirement |
 |---|---|
-| Correctness | Kernel results equal the legacy Python on the Gruszowa parity suite (areas ± 0.01 m², positions ± 0.1 mm, tile counts exact) before Python code is deleted |
+| Correctness | Kernel results equal the legacy Python on the reference-house parity suite (areas ± 0.01 m², positions ± 0.1 mm, tile counts exact) before Python code is deleted |
 | Determinism | Same definition + inputs → same output hash on every device and in CI |
 | Durability | No accepted change lost: drafts persisted on every command; saves atomic; git history immutable |
 | Performance | Budgets of §7.4 enforced by CI benchmarks on fixtures |
@@ -1195,7 +1195,7 @@ gantt
 **P0 — Platform core (the spine).** Deliverables:
 
 1. `@myhouse/core`: `Workspace`, `Component` envelope, `Connector`, registry, port graph with cycle check, hashing (WebCrypto), freshness states, engine scheduler with worker pool, impact dry-run.
-2. `@myhouse/contracts` v1 with the catalogue of §1.5 (schemas + Gruszowa fixtures), even for contracts whose producers do not exist yet.
+2. `@myhouse/contracts` v1 with the catalogue of §1.5 (schemas + reference-house fixtures), even for contracts whose producers do not exist yet.
 3. `@myhouse/sdk` skeleton: plugin interface, editor primitives extracted from today's `Plan.tsx`/`Panels.tsx`.
 4. Command bus with inverse patches, changesets, IndexedDB drafts, rebase.
 5. `ProjectStore` interface with `GitHubDirectStore` (current PAT flow refactored) and `LocalFsStore` (CLI, tests).
@@ -1238,7 +1238,7 @@ Exit criterion: today's app features work on the new spine; changing a Survey re
 
 | Risk | Mitigation |
 |---|---|
-| Over-engineering: a Fabric-grade platform for one family | Spine kept small (P0 ≈ the size of today's `doc/` ×3); every abstraction justified by a real Gruszowa scenario; no marketplace, no multi-tenant until asked |
+| Over-engineering: a Fabric-grade platform for one family | Spine kept small (P0 ≈ the size of today's `doc/` ×3); every abstraction justified by a real reference-house scenario; no marketplace, no multi-tenant until asked |
 | Contract churn blocks parallel streams | Contracts first with fixtures; semver + adapters; one owner reviews contract PRs |
 | Port-level dependency declarations wrong → stale data shown as fresh | Dev mode verifies by recomputing with "all inputs" and comparing hashes; CI full recompute nightly |
 | Kernel robustness (joins, room detection) on non-orthogonal Podczele design | Integer coordinates, property tests, frozen-wall fallback, general solver only per group when needed |
@@ -1249,7 +1249,7 @@ Exit criterion: today's app features work on the new spine; changing a Survey re
 Open questions for the owner:
 
 1. Should library products be a **separate workspace** shared by both houses (recommended), or per-house?
-2. Is an attic (L1) planned for Gruszowa, i.e. do we need multi-level and stairs in P1 or can P1 be ground-floor only?
+2. Is an attic (L1) planned for reference-house, i.e. do we need multi-level and stairs in P1 or can P1 be ground-floor only?
 3. Who besides you and your wife needs write access in the next six months (architect? site manager?) — this sets the date for backend v1.
 4. Are issued drawings expected to carry a formal revision scheme (A, B, C) matching the contractor's practice, or is date + hash enough?
 5. For Podczele: will the design start from an architect's DWG/IFC, or be drawn in my-house from a concept? This decides whether IFC import moves earlier than P6.
