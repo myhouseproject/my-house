@@ -218,7 +218,7 @@ function MeasureRoom({ room, level, locale, tolerance, existing, drafts, author,
 function RoomSketch({ room, slots, values, tolerance, locale, next, onPick }: { room: RoomGeom; slots: Slot[]; values: Map<string, number>; tolerance: number; locale: 'pl' | 'en'; next?: Slot; onPick(s: Slot): void }) {
   const xs = room.polygon.map(p => p[0]), ys = room.polygon.map(p => p[1]);
   const minx = Math.min(...xs), miny = Math.min(...ys), w = Math.max(...xs) - minx || 1, h = Math.max(...ys) - miny || 1;
-  const W = 340, pad = 46, s = Math.min((W - 2 * pad) / w, 300 / h), H = h * s + 2 * pad;
+  const W = 340, pad = 58, s = Math.min((W - 2 * pad) / w, 300 / h), H = h * s + 2 * pad;
   const P = (p: [number, number]) => [pad + (p[0] - minx) * s, pad + (p[1] - miny) * s] as const;
   const cx = pad + (w * s) / 2, cy = pad + (h * s) / 2;
   return (
@@ -239,7 +239,7 @@ function RoomSketch({ room, slots, values, tolerance, locale, next, onPick }: { 
               const L = sd.length || 1, f0 = o.from / L, f1 = o.to / L;
               return <line key={o.id} className="cap-open" x1={x1 + (x2 - x1) * f0} y1={y1 + (y2 - y1) * f0} x2={x1 + (x2 - x1) * f1} y2={y1 + (y2 - y1) * f1} />;
             })}
-            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle">{sd.name} {v !== undefined ? fmtNum(v, locale) : ''}{d?.over ? ` Δ${d.d > 0 ? '+' : ''}${fmtNum(d.d, locale)}` : ''}</text>
+            <text x={Math.min(W - 44, Math.max(44, lx))} y={ly} textAnchor="middle" dominantBaseline="middle">{sd.name} {v !== undefined ? fmtNum(v, locale) : ''}{d?.over ? ` Δ${d.d > 0 ? '+' : ''}${fmtNum(d.d, locale)}` : ''}</text>
           </g>);
       })}
       {room.corners.map(c => { const [x, y] = P(c.at); return <text key={c.name} x={x + (x < cx ? -10 : 10)} y={y + (y < cy ? -8 : 14)} className="cap-corner" textAnchor="middle">{c.name}</text>; })}

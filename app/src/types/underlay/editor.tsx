@@ -10,6 +10,7 @@ import { MM_PER_PT, dist, paperOf, payloadOf, solve } from './calibrate';
 import { UNDERLAY, type Calibration, type FileSet, type PdfPageSet, type Pt, type ScaledUnderlayOut, type UnderlayPage, type UnderlayPart } from './model';
 import { pagesOf } from './compute';
 import { UnderlayView, type Mark, type Seg } from './view';
+import { tileClient } from './render/client';
 import './underlay.css';
 
 type Pick = 'a' | 'b' | 'c' | 'd' | 'align-a' | 'align-b' | 'crop-a' | 'crop-b' | null;
@@ -42,11 +43,16 @@ export default function UnderlayEditor({ component, locale, dispatch, inputs, ou
   const offered = useMemo(() => {
     const have = new Set(part.pages.map(p => `${p.source.blob}#${p.source.page}`));
     const pdf = inputPayloads<PdfPageSet>(inputs, 'source').flatMap(s => s.pages).map(p => ({ kind: 'pdf' as const, blob: p.blob, page: p.page, size: p.sizePt, name: p.blob.split('/').pop() ?? p.blob }));
-    const img = inputPayloads<FileSet>(inputs, 'files').flatMap(s => s.files).filter(isImage).map(f => ({ kind: 'image' as const, blob: f.blob, page: 1, size: [0, 0] as Pt, name: f.name }));
-    return [...pdf, ...img].filter(x => !have.has(`${x.blob}#${x.page}`));
+    const files = inputPayloads<FileSet>(inputs, 'files').flatMap(s => s.files);
+    const img = files.filter(isImage).map(f => ({ kind: 'image' as const, blob: f.blob, page: 1, size: [0, 0] as Pt, name: f.name }));
+    // PDFs whose pages the Documents component could not list (compressed object streams): pdf.js reads them on add
+    const listed = new Set(pdf.map(x => x.blob));
+    const pdfFiles = files.filter(f => (f.mime === 'application/pdf' || /\.pdf$/i.test(f.name)) && !listed.has(f.blob)).map(f => ({ kind: 'pdf' as const, blob: f.blob, page: 0, size: [0, 0] as Pt, name: f.name }));
+    return [...pdf, ...pdfFiles, ...img].filter(x => !have.has(`${x.blob}#${x.page}`));
   }, [inputs, part.pages]);
 
   const out = outputs.underlay as ScaledUnderlayOut | undefined;
+  const blobReady = useBlobUrl(blobUrl, page?.source.blob);
   const pub = out?.pages?.find(p => p.id === page?.id);
 
   // live preview of the draft calibration
@@ -67,7 +73,8 @@ export default function UnderlayEditor({ component, locale, dispatch, inputs, ou
       {offered.length > 0 && <AddPage offered={offered} locale={locale} blobUrl={blobUrl} onAdd={a => dispatch('underlay.addPage', a as never)} />}
     </section></div>);
 
-  const source = page.source.kind === 'image' && !page.source.size[0] ? null : { key: page.source.blob, url: blobUrl(page.source.blob), kind: page.source.kind, page: page.source.page };
+  const url = blobReady;
+  const source = !url || (page.source.kind === 'image' && !page.source.size[0]) ? null : { key: page.source.blob, url, kind: page.source.kind, page: page.source.page };
   const locked = !!page.locked && !virtual;
   const setPoint = (p: Pt) => {
     const next: Record<Exclude<Pick, null>, () => void> = {
@@ -196,6 +203,24 @@ export default function UnderlayEditor({ component, locale, dispatch, inputs, ou
     </div>);
 }
 
+/** blobUrl() may return '' while the store loads the bytes (BrowserBlobStore.url) – poll briefly until it resolves. */
+export function useBlobUrl(blobUrl: (p: string) => string, path: string | undefined): string {
+  const [url, setUrl] = useState(() => (path ? blobUrl(path) : ''));
+  useEffect(() => {
+    if (!path) { setUrl(''); return; }
+    let n = 0, h: ReturnType<typeof setTimeout> | undefined;
+    const tryIt = () => { const u = blobUrl(path); if (u) setUrl(u); else if (n++ < 100) h = setTimeout(tryIt, 200); };
+    tryIt();
+    return () => { if (h) clearTimeout(h); };
+  }, [path, blobUrl]);
+  return url;
+}
+
+export async function waitBlobUrl(blobUrl: (p: string) => string, path: string, ms = 20000): Promise<string> {
+  for (let t = 0; t < ms; t += 200) { const u = blobUrl(path); if (u) return u; await new Promise(r => setTimeout(r, 200)); }
+  throw new Error('Plik niedostępny / file not available: ' + path);
+}
+
 function PointRow({ label, p, onPick, onSet, locale, active }: { label: string; p?: Pt; onPick(): void; onSet(p: Pt): void; locale: 'pl' | 'en'; active: boolean }) {
   const t = L(locale);
   const [txt, setTxt] = useState('');
@@ -219,24 +244,33 @@ function AddPage({ offered, locale, onAdd, blobUrl }: { offered: { kind: 'pdf' |
   const [i, setI] = useState(0);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pageNo, setPageNo] = useState('1');
+  const [err, setErr] = useState<string | null>(null);
   const o = offered[Math.min(i, offered.length - 1)];
   const add = async () => {
     if (!o) return;
-    let size = o.size;
-    if (o.kind === 'image' && !size[0] && typeof createImageBitmap !== 'undefined') {
+    let size = o.size, page = o.page || Math.max(1, Math.round(Number(pageNo)) || 1);
+    if (!size[0]) {
       setBusy(true);
-      try { const b = await createImageBitmap(await (await fetch(blobUrl(o.blob))).blob()); size = [b.width, b.height]; b.close(); }
-      catch { size = [1000, 1000]; } finally { setBusy(false); }
+      try {
+        const info = await tileClient().open({ key: o.blob, url: await waitBlobUrl(blobUrl, o.blob), kind: o.kind, page });
+        if (o.kind === 'pdf' && page > info.pages) throw new Error(t(`PDF ma ${info.pages} stron`, `The PDF has ${info.pages} pages`));
+        size = [Math.round(info.size[0] * 100) / 100, Math.round(info.size[1] * 100) / 100];
+      } catch (e) { setBusy(false); setErr((e as Error).message); return; }
+      setBusy(false);
     }
-    onAdd({ name: name.trim() || (o.kind === 'pdf' ? `${t('Strona', 'Page')} ${o.page}` : o.name), source: { kind: o.kind, blob: o.blob, page: o.page, size, name: o.name } });
+    setErr(null);
+    onAdd({ name: name.trim() || (o.kind === 'pdf' ? `${t('Strona', 'Page')} ${page}` : o.name), source: { kind: o.kind, blob: o.blob, page, size, name: o.name } });
     setName('');
   };
   return (
     <div className="ul-add">
       <select value={i} onChange={e => setI(Number(e.target.value))} aria-label={t('Strona do dodania', 'Page to add')}>
-        {offered.map((x, k) => <option key={x.blob + x.page} value={k}>{x.kind === 'pdf' ? `${x.name} – s.${x.page}` : x.name}</option>)}
+        {offered.map((x, k) => <option key={x.blob + x.page} value={k}>{x.kind === 'pdf' ? (x.page ? `${x.name} – s.${x.page}` : `${x.name} (PDF)`) : x.name}</option>)}
       </select>
+      {o?.kind === 'pdf' && !o.page && <label className="ul-inline">{t('Strona', 'Page')} <input inputMode="numeric" value={pageNo} onChange={e => setPageNo(e.target.value)} aria-label={t('Numer strony PDF', 'PDF page number')} /></label>}
       <input value={name} onChange={e => setName(e.target.value)} placeholder={t('Nazwa, np. Rzut parteru', 'Name, e.g. Ground floor')} aria-label={t('Nazwa strony', 'Page name')} />
-      <button className="btn sm" disabled={busy} onClick={add}>{t('Dodaj stronę', 'Add page')}</button>
+      <button className="btn sm" disabled={busy} onClick={add}>{busy ? t('Czytam PDF…', 'Reading PDF…') : t('Dodaj stronę', 'Add page')}</button>
+      {err && <p className="ul-err" role="alert">{err}</p>}
     </div>);
 }
