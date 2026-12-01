@@ -112,3 +112,74 @@ describe('section line snapping (UX batch 3)', () => {
     expect(snapCut([0, 0], [5000, 300], true)).toEqual([5000, 300]);  // Alt
   });
 });
+
+describe('acceptance test B5: extents, scales, marks, elevation dimensions, label collisions', () => {
+  const texts = (d: Drawing, layer?: string) => d.items.filter(i => i.kind === 'text' && (!layer || i.layer === layer)).map(i => (i.text ?? '').trim());
+  const one = async (extra: object = {}) => {
+    const [, , c] = (await section.fixtures!()).cases;
+    return computeOutput(section, { ...c.component, parts: { 'section.yaml': { ...(c.component.parts['section.yaml'] as object), ...extra } } }, 'view', c.inputs) as Drawing;
+  };
+  it('the full extents hold the level-mark labels, the title and the bottom dimension row (nothing cropped)', async () => {
+    const { drawingExtents, drawingBounds, composeView, primsBounds } = await import('../../sdk/drawing');
+    for (const d of [await one(), await one({ mode: 'elevation', direction: 'S' })]) {
+      for (const scale of [50, 100, 150]) {
+        const e = drawingExtents(d, scale), g = drawingBounds(d);
+        expect(e[0]).toBeLessThan(g[0]);   // labels reach left of the geometry
+        // every primitive lies inside a viewport sized to the extents
+        const w = (e[2] - e[0]) / scale, h = (e[3] - e[1]) / scale;
+        const pb = primsBounds(composeView(d, { x: 0, y: 0, w, h, scale, clip: false }, { hatches: false }));
+        expect(pb[0]).toBeGreaterThanOrEqual(-0.01); expect(pb[1]).toBeGreaterThanOrEqual(-0.01);
+        expect(pb[2]).toBeLessThanOrEqual(w + 0.01); expect(pb[3]).toBeLessThanOrEqual(h + 0.01);
+      }
+    }
+  });
+  it('the scale caption states the scale the drawing is shown at', async () => {
+    const { composeView, scaleCaption } = await import('../../sdk/drawing');
+    expect(scaleCaption('skala 1:100', 50)).toBe('skala 1:50');
+    expect(scaleCaption('Pokój 1:100 m', 50)).toBe('Pokój 1:100 m');
+    const d = await one();
+    const strs = (scale: number) => composeView(d, { x: 0, y: 0, w: 400, h: 300, scale }).flatMap(p => (p.t === 'clip' ? p.prims : [p])).filter(p => p.t === 'text').map(p => (p as { str: string }).str);
+    expect(strs(50)).toContain('skala 1:50');
+    expect(strs(150)).toContain('skala 1:150');
+    expect(strs(150)).not.toContain('skala 1:100');
+  });
+  it('separate marks for top of the ceiling slab, top of the walls and the eaves – each at its own height', async () => {
+    const d = await one();
+    const marks = texts(d, 'levels').filter(t => t !== '▼');
+    expect(marks).toContain('+2,85  wierzch stropu');
+    expect(marks).toContain('+2,70  wierzch ściany');
+    expect(marks.some(t => /^\+2,7\d  okap$/.test(t))).toBe(true);
+    expect(marks.some(t => t.includes(' / '))).toBe(false);
+    // each ▼ sits at its true height, labels of close marks are moved apart (readable)
+    const tri = d.items.filter(i => i.layer === 'levels' && i.text === '▼').map(i => i.points[0][1]);
+    for (const z of [2850, 2700, -300, 0, -1300]) expect(tri).toContain(z);
+    const ys = d.items.filter(i => i.layer === 'levels' && i.kind === 'text' && i.text !== '▼').map(i => i.points[0][1]).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(279);
+  });
+  it('elevation: overall dimension wall corner to wall corner, roof overhangs dimensioned separately', async () => {
+    const d = await one({ mode: 'elevation', direction: 'S' });
+    const dims = d.items.filter(i => i.kind === 'dimension' && i.layer === 'dims' && i.points[0][1] === i.points[1][1]);
+    const len = (i: Drawing['items'][number]) => Math.abs(i.points[1][0] - i.points[0][0]);
+    const walls = d.items.filter(i => i.layer === 'walls' && i.pen === 'outline').flatMap(i => i.points.map(p => p[0]));
+    const width = Math.max(...walls) - Math.min(...walls);
+    const roof = d.items.filter(i => i.layer === 'roof').flatMap(i => i.points.map(p => p[0]));
+    const eaves = Math.max(...roof) - Math.min(...roof);
+    expect(eaves).toBeGreaterThan(width);
+    expect(dims.some(i => Math.abs(len(i) - width) < 1)).toBe(true);
+    expect(dims.some(i => Math.abs(len(i) - eaves) < 1)).toBe(false);
+    expect(dims.filter(i => Math.abs(len(i) - (eaves - width) / 2) < 1)).toHaveLength(2);
+  });
+  it('opening names that would collide with other texts are lifted or dropped', async () => {
+    const { DrawingBuilder, declutterTexts } = await import('../../sdk/drawing');
+    const b = new DrawingBuilder('t');
+    b.dim('dims', [0, 0], [2000, 0], 0, 'cm');
+    b.text('openings', [1000, 150], 'O1', { size: 2 });           // on the dimension text → lifted one line
+    b.text('openings', [1000, 150], 'O2', { size: 2 });           // same spot → lifted onto O1? no: dropped or lifted elsewhere
+    b.text('openings', [5000, 150], 'O3', { size: 2 });           // free → stays
+    const d = declutterTexts(b.drawing({ yUp: true }), 100, i => i.layer === 'openings');
+    const o = Object.fromEntries(d.items.filter(i => i.layer === 'openings').map(i => [i.text, i.points[0]]));
+    expect(o.O3).toEqual([5000, 150]);
+    expect(o.O1[1]).toBeGreaterThan(150);
+    expect(o.O2).toBeUndefined();
+  });
+});
