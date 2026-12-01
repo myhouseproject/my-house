@@ -6,19 +6,31 @@ import { ICON, ROOM, RoomPart } from './model';
 
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.room', version: '1.0.0',
+    id: 'myhouse.room', version: '1.1.0',
     name: { pl: 'Karta pomieszczenia', en: 'Room sheet' },
-    description: { pl: 'Jedno pomieszczenie: obrys, ściany z długościami, otwory, powierzchnie podłogi i ścian netto, pomiary.', en: 'One room: outline, walls with lengths, openings, floor and net wall areas, readings.' },
+    description: { pl: 'Jedno pomieszczenie: wymiary, powierzchnie netto z narożnikami N1…, otwory, wykończenia, punkty instalacyjne, wyposażenie; rzut z wymiarami w cm i rozwinięcie ścian dla wykonawców.', en: 'One room: dimensions, net surfaces with corners N1…, openings, finishes, service points, fixtures; dimensioned plan in cm and wall unfolding for contractors.' },
     category: 'interiors', icon: ICON,
     ports: {
       inputs: [
         input('rooms', 'RoomSet', '1', { pl: 'Pomieszczenia', en: 'Rooms' }, { filter: 'elements' }),
         input('measurements', 'Measurements', '0..n', { pl: 'Pomiary', en: 'Measurements' }, { policy: 'review' }),
+        input('surfaces', 'SurfaceSet', '0..1', { pl: 'Powierzchnie', en: 'Surfaces' }),
+        input('finishes', 'FinishLayout', '0..n', { pl: 'Wykończenia (układ okładzin)', en: 'Finishes (finish layout)' }),
+        input('services', 'ServicePointSet', '0..n', { pl: 'Punkty instalacyjne', en: 'Service points' }),
+        input('placements', 'PlacementSet', '0..n', { pl: 'Wyposażenie', en: 'Fixtures' }),
+        input('level', 'Geometry.Level', '0..1', { pl: 'Kondygnacja (ściany na rzucie)', en: 'Level (walls on the plan)' }),
       ],
-      outputs: [output('room', 'RoomSheet', { pl: 'Karta pomieszczenia', en: 'Room sheet' })],
+      outputs: [
+        output('room', 'RoomSheet', { pl: 'Karta pomieszczenia', en: 'Room sheet' }),
+        output('view', 'Drawing2D', { pl: 'Rzut pomieszczenia', en: 'Room plan' }),
+        output('unfolding', 'Drawing2D', { pl: 'Rozwinięcie ścian', en: 'Wall unfolding' }),
+      ],
     },
-    suggestedSources: [{ port: 'rooms', fromType: 'myhouse.model', fromPort: 'rooms' }, { port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }],
-    capabilities: ['compute'], maturity: 'basic',
+    suggestedSources: [
+      { port: 'rooms', fromType: 'myhouse.model', fromPort: 'rooms' }, { port: 'surfaces', fromType: 'myhouse.model', fromPort: 'surfaces' },
+      { port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' }, { port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' },
+    ],
+    capabilities: ['compute', 'editor2d'], maturity: 'basic',
   },
   definition: {
     parts: { [ROOM]: definePart(RoomPart) },

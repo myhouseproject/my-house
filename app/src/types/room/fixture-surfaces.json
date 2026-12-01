@@ -1,0 +1,1335 @@
+{
+ "surfaces": [
+  {
+   "urn": "demo/plan-l0#R01.S1",
+   "room": "demo/plan-l0#R01",
+   "kind": "wall",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     5700,
+     0
+    ],
+    [
+     5700,
+     2600
+    ],
+    [
+     0,
+     2600
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     4940,
+     150,
+     0
+    ],
+    "u": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [
+    [
+     [
+      2350,
+      0
+     ],
+     [
+      3250,
+      0
+     ],
+     [
+      3250,
+      2050
+     ],
+     [
+      2350,
+      2050
+     ]
+    ]
+   ],
+   "openings": [
+    {
+     "urn": "demo/plan-l0#D1",
+     "x": 2350,
+     "y": 0,
+     "w": 900,
+     "h": 2050
+    }
+   ],
+   "grossArea_m2": 14.82,
+   "netArea_m2": 12.975,
+   "perimeter_m": 16.6,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.D1.reveal.left",
+   "room": "demo/plan-l0#R01",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     60,
+     0
+    ],
+    [
+     60,
+     2050
+    ],
+    [
+     0,
+     2050
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     4940,
+     2500,
+     0
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.123,
+   "netArea_m2": 0.123,
+   "perimeter_m": 4.22,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.D1.reveal.right",
+   "room": "demo/plan-l0#R01",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     60,
+     0
+    ],
+    [
+     60,
+     2050
+    ],
+    [
+     0,
+     2050
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     4940,
+     3400,
+     0
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.123,
+   "netArea_m2": 0.123,
+   "perimeter_m": 4.22,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.D1.reveal.head",
+   "room": "demo/plan-l0#R01",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     900,
+     0
+    ],
+    [
+     900,
+     60
+    ],
+    [
+     0,
+     60
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     4940,
+     2500,
+     2050
+    ],
+    "u": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     1,
+     0,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.054,
+   "netArea_m2": 0.054,
+   "perimeter_m": 1.92,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.S2",
+   "room": "demo/plan-l0#R01",
+   "kind": "wall",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     4790,
+     0
+    ],
+    [
+     4790,
+     2600
+    ],
+    [
+     0,
+     2600
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     4940,
+     5850,
+     0
+    ],
+    "u": [
+     -1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [
+    [
+     [
+      2240,
+      900
+     ],
+     [
+      3440,
+      900
+     ],
+     [
+      3440,
+      2100
+     ],
+     [
+      2240,
+      2100
+     ]
+    ]
+   ],
+   "openings": [
+    {
+     "urn": "demo/plan-l0#O1",
+     "x": 2240,
+     "y": 900,
+     "w": 1200,
+     "h": 1200
+    }
+   ],
+   "grossArea_m2": 12.454,
+   "netArea_m2": 11.014,
+   "perimeter_m": 14.78,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.O1.reveal.left",
+   "room": "demo/plan-l0#R01",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     150,
+     0
+    ],
+    [
+     150,
+     1200
+    ],
+    [
+     0,
+     1200
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     2700,
+     5850,
+     900
+    ],
+    "u": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.18,
+   "netArea_m2": 0.18,
+   "perimeter_m": 2.7,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.O1.reveal.right",
+   "room": "demo/plan-l0#R01",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     150,
+     0
+    ],
+    [
+     150,
+     1200
+    ],
+    [
+     0,
+     1200
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     1500,
+     5850,
+     900
+    ],
+    "u": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.18,
+   "netArea_m2": 0.18,
+   "perimeter_m": 2.7,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.O1.reveal.head",
+   "room": "demo/plan-l0#R01",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     1200,
+     0
+    ],
+    [
+     1200,
+     150
+    ],
+    [
+     0,
+     150
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     2700,
+     5850,
+     2100
+    ],
+    "u": [
+     -1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     1,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.18,
+   "netArea_m2": 0.18,
+   "perimeter_m": 2.7,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.O1.reveal.sill",
+   "room": "demo/plan-l0#R01",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     1200,
+     0
+    ],
+    [
+     1200,
+     150
+    ],
+    [
+     0,
+     150
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     2700,
+     5850,
+     900
+    ],
+    "u": [
+     -1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     1,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.18,
+   "netArea_m2": 0.18,
+   "perimeter_m": 2.7,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.S3",
+   "room": "demo/plan-l0#R01",
+   "kind": "wall",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     5700,
+     0
+    ],
+    [
+     5700,
+     2600
+    ],
+    [
+     0,
+     2600
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     150,
+     5850,
+     0
+    ],
+    "u": [
+     0,
+     -1,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 14.82,
+   "netArea_m2": 14.82,
+   "perimeter_m": 16.6,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.S4",
+   "room": "demo/plan-l0#R01",
+   "kind": "wall",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     4790,
+     0
+    ],
+    [
+     4790,
+     2600
+    ],
+    [
+     0,
+     2600
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     150,
+     150,
+     0
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 12.454,
+   "netArea_m2": 12.454,
+   "perimeter_m": 14.78,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.F",
+   "room": "demo/plan-l0#R01",
+   "kind": "floor",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     5700
+    ],
+    [
+     -4790,
+     5700
+    ],
+    [
+     -4790,
+     0
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     4940,
+     150,
+     0
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     1,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 27.303,
+   "netArea_m2": 27.303,
+   "perimeter_m": 20.98,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R01.C",
+   "room": "demo/plan-l0#R01",
+   "kind": "ceiling",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     5700
+    ],
+    [
+     -4790,
+     5700
+    ],
+    [
+     -4790,
+     0
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     4940,
+     150,
+     2600
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     1,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 27.303,
+   "netArea_m2": 27.303,
+   "perimeter_m": 20.98,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.S1",
+   "room": "demo/plan-l0#R02",
+   "kind": "wall",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     5700,
+     0
+    ],
+    [
+     5700,
+     2600
+    ],
+    [
+     0,
+     2600
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     5060,
+     5850,
+     0
+    ],
+    "u": [
+     0,
+     -1,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [
+    [
+     [
+      2450,
+      0
+     ],
+     [
+      3350,
+      0
+     ],
+     [
+      3350,
+      2050
+     ],
+     [
+      2450,
+      2050
+     ]
+    ]
+   ],
+   "openings": [
+    {
+     "urn": "demo/plan-l0#D1",
+     "x": 2450,
+     "y": 0,
+     "w": 900,
+     "h": 2050
+    }
+   ],
+   "grossArea_m2": 14.82,
+   "netArea_m2": 12.975,
+   "perimeter_m": 16.6,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.D1.reveal.left",
+   "room": "demo/plan-l0#R02",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     60,
+     0
+    ],
+    [
+     60,
+     2050
+    ],
+    [
+     0,
+     2050
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     5060,
+     3400,
+     0
+    ],
+    "u": [
+     -1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.123,
+   "netArea_m2": 0.123,
+   "perimeter_m": 4.22,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.D1.reveal.right",
+   "room": "demo/plan-l0#R02",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     60,
+     0
+    ],
+    [
+     60,
+     2050
+    ],
+    [
+     0,
+     2050
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     5060,
+     2500,
+     0
+    ],
+    "u": [
+     -1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.123,
+   "netArea_m2": 0.123,
+   "perimeter_m": 4.22,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.D1.reveal.head",
+   "room": "demo/plan-l0#R02",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     900,
+     0
+    ],
+    [
+     900,
+     60
+    ],
+    [
+     0,
+     60
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     5060,
+     3400,
+     2050
+    ],
+    "u": [
+     0,
+     -1,
+     0
+    ],
+    "v": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.054,
+   "netArea_m2": 0.054,
+   "perimeter_m": 1.92,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.S2",
+   "room": "demo/plan-l0#R02",
+   "kind": "wall",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     3790,
+     0
+    ],
+    [
+     3790,
+     2600
+    ],
+    [
+     0,
+     2600
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     5060,
+     150,
+     0
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 9.854,
+   "netArea_m2": 9.854,
+   "perimeter_m": 12.78,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.S3",
+   "room": "demo/plan-l0#R02",
+   "kind": "wall",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     5700,
+     0
+    ],
+    [
+     5700,
+     2600
+    ],
+    [
+     0,
+     2600
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     8850,
+     150,
+     0
+    ],
+    "u": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [
+    [
+     [
+      1850,
+      900
+     ],
+     [
+      3350,
+      900
+     ],
+     [
+      3350,
+      2100
+     ],
+     [
+      1850,
+      2100
+     ]
+    ]
+   ],
+   "openings": [
+    {
+     "urn": "demo/plan-l0#O2",
+     "x": 1850,
+     "y": 900,
+     "w": 1500,
+     "h": 1200
+    }
+   ],
+   "grossArea_m2": 14.82,
+   "netArea_m2": 13.02,
+   "perimeter_m": 16.6,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.O2.reveal.left",
+   "room": "demo/plan-l0#R02",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     150,
+     0
+    ],
+    [
+     150,
+     1200
+    ],
+    [
+     0,
+     1200
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     8850,
+     2000,
+     900
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.18,
+   "netArea_m2": 0.18,
+   "perimeter_m": 2.7,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.O2.reveal.right",
+   "room": "demo/plan-l0#R02",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     150,
+     0
+    ],
+    [
+     150,
+     1200
+    ],
+    [
+     0,
+     1200
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     8850,
+     3500,
+     900
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.18,
+   "netArea_m2": 0.18,
+   "perimeter_m": 2.7,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.O2.reveal.head",
+   "room": "demo/plan-l0#R02",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     1500,
+     0
+    ],
+    [
+     1500,
+     150
+    ],
+    [
+     0,
+     150
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     8850,
+     2000,
+     2100
+    ],
+    "u": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     1,
+     0,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.225,
+   "netArea_m2": 0.225,
+   "perimeter_m": 3.3,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.O2.reveal.sill",
+   "room": "demo/plan-l0#R02",
+   "kind": "reveal",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     1500,
+     0
+    ],
+    [
+     1500,
+     150
+    ],
+    [
+     0,
+     150
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     8850,
+     2000,
+     900
+    ],
+    "u": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     1,
+     0,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 0.225,
+   "netArea_m2": 0.225,
+   "perimeter_m": 3.3,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.S4",
+   "room": "demo/plan-l0#R02",
+   "kind": "wall",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     3790,
+     0
+    ],
+    [
+     3790,
+     2600
+    ],
+    [
+     0,
+     2600
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     8850,
+     5850,
+     0
+    ],
+    "u": [
+     -1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     0,
+     1
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 9.854,
+   "netArea_m2": 9.854,
+   "perimeter_m": 12.78,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.F",
+   "room": "demo/plan-l0#R02",
+   "kind": "floor",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -5700
+    ],
+    [
+     3790,
+     -5700
+    ],
+    [
+     3790,
+     0
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     5060,
+     5850,
+     0
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     1,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 21.603,
+   "netArea_m2": 21.603,
+   "perimeter_m": 18.98,
+   "datum": "core",
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02.C",
+   "room": "demo/plan-l0#R02",
+   "kind": "ceiling",
+   "polygon2d": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -5700
+    ],
+    [
+     3790,
+     -5700
+    ],
+    [
+     3790,
+     0
+    ]
+   ],
+   "frame3d": {
+    "origin": [
+     5060,
+     5850,
+     2600
+    ],
+    "u": [
+     1,
+     0,
+     0
+    ],
+    "v": [
+     0,
+     1,
+     0
+    ]
+   },
+   "holes": [],
+   "openings": [],
+   "grossArea_m2": 21.603,
+   "netArea_m2": 21.603,
+   "perimeter_m": 18.98,
+   "datum": "core",
+   "status": "project"
+  }
+ ],
+ "status": "project"
+}

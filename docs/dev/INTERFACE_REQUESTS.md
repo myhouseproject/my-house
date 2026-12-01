@@ -607,3 +607,56 @@ bathroom < 150 ms, 5k tiles < 1 s). Moving cladding compute to the worker execut
 ## A2-07 (tech lead) – legacy parity script is local only
 `app/scripts/tiles-parity.ts <legacy-checkout>` (runs tile_layout.py next to kernel/tiles on every surface, plan group
 and option, plus a pattern × orientation sweep) is kept out of the repository on purpose (local exit criterion).
+
+---
+
+# R2 – C drawings
+
+## R2-C1 (F) – `sdk/catalog.test.ts`: `section` and `sheet` are no longer placeholders
+`myhouse.section` and `myhouse.sheet` are real (maturity `basic`). Please remove `'section'` and `'sheet'` from the
+`PLANNED` list in `app/src/sdk/catalog.test.ts` (and add them to `READY` if you keep that list). This is the only red
+test on `r2/drawings` together with the next one (owned by F, not edited).
+Also `app/src/migrate/integration.test.ts:35` expects the room sheet's outputs to be `['room']`; the room sheet now
+publishes `['room', 'view', 'unfolding']` (E18-F01-S03/S04) – please update the expectation.
+
+## R2-C2 (B, contracts) – `Drawing2D@1.1` (additive presentation keys)
+Room sheets, sections, elevations and sheets need paper-space annotation. Today the keys travel as unknown keys
+(the engine validates with a non-strict object and keeps the payload as computed). Please declare them optionally on
+items (all optional, so every 1.0 payload stays valid):
+`pen?: 'cut'|'outline'|'beyond'|'thin'|'dim'|'hidden'|'axis'|'tile'|'frame'|'highlight'|'cloud'`, `size?: number`
+(text height, PAPER mm), `anchor?: 'start'|'middle'|'end'`, `baseline?: 'top'|'middle'|'bottom'`, `rot?: number`
+(deg CCW on paper), `bold?: boolean`, `hatch?: string` (sdk/drawing/hatch.ts ids), `holes?: Pt2[][]`, `offset?: number`
+(dimension line offset, paper mm), `r?: number`, `paperR?: boolean`, `a0?/a1?: number` (arc), `cat?: string`
+(view-template category). Payload level: `title?`, `yUp?: boolean`, `scale?: number`, `bounds?: [n,n,n,n]`,
+`datum?: string`, `assumed?: { urn, label, status }[]` (pre-flight, E28-F01-S06). Shape reference:
+`app/src/sdk/drawing/types.ts` (`DItem`, `Drawing`).
+
+## R2-C3 (F, shell) – host extras for the drawing editors
+Optional extras next to `EditorProps` (the editors degrade gracefully without them):
+- `transact(label: string, commands: { type, target, payload, label? }[]): string` – apply several commands as ONE
+  changeset (runtime `transact` exists). Used by the room sheet's "Sheets for all rooms…" (E18-F01-S02: one
+  changeset creating N room sheets with element-filtered connectors; planner: `types/room/bulk.ts`). Workspace-scope
+  commands (`core.createComponent`) must be allowed in it.
+- `sourcePayload(connectorId: string): unknown` – the UNFILTERED source output of a connector (the room list behind
+  the room sheet's element filter). Without it the planner only sees the filtered room.
+- (already passed) `stageFile` – the sheet editor stores the issued PDF with it and records `{ blob, sha256, pages }`
+  in the revision.
+
+## R2-C4 (F, engine/runtime) – pinned sheets
+The sheet set records what it showed at issue (per-connector content digests + per-surface cut signatures, part
+`sheets.yaml` → `revisions[]`) and compares on every compute, so a 10 mm change flags the set stale in the same
+propagation (test: `types/sheet/sheet.test.ts`). Its input ports default to `review` because a `pinned` default makes
+`core.connect` fail (`checkConnect` requires a pin hash the shell does not have at connect time). Proposal: when a
+connector is created on a port whose `defaultPolicy` is `pinned`, the runtime pins it to the current input hash
+(`runtime.pin`) in the same changeset. The engine's pinned payload is cache-only (lost on reload); the issued PDF blob is
+the durable frozen artefact.
+
+## R2-C5 (B, contracts) – `PdfDocument` for drafts
+`sheet.pdf` publishes `PdfDocument@1` with the issued revision's blob, or `blob: 'draft/<component>.pdf'`,
+`revision: 'draft'` before the first issue (compute cannot write blobs). Extras: `sheets[]`, `stale[]`, `preflight[]`.
+Consider an optional `draft?: boolean` and the review extras in a `PdfDocument@1.1`.
+
+## R2-C6 (F/model owner) – `Geometry.Building` slabs and gable walls
+The model's `building` output strips `solution` and publishes `slabs: []` per level, and gable walls are not modelled, so
+sections derive slabs from `level.slab_mm` across the outer wall bbox and elevations draw the roof silhouette as the
+gable. Publishing the solved slabs (and gable triangles, wall layers) would make the poché exact.
