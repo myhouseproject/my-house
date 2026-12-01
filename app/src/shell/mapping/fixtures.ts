@@ -1,5 +1,6 @@
 // Synthetic test data for the mapping dialog and the R01 replay (an invented bathroom, NOT the real house):
-// a 5 × 4.43 m box with a 100 mm partition P2; bathroom R01 (core 2510 × 3980 mm) west of P2, door D1 in P2.
+// a 5 × 4.43 m box with a 100 mm partition P2; bathroom R01 (core 2510 × 3980 mm) west of P2, door D1 in P2 –
+// so S1 (the side with the entrance door) lies on P2 and N1 is its north end.
 import type { Json, Parts } from '../../core/model';
 import { param } from '../../sdk';
 import type { ReadingLike } from './match';
@@ -35,19 +36,19 @@ export const R01_PLAN_PARTS = (): Parts => ({
 
 /** R01 replay readings, as phone Capture records them (target hints) – the synthetic twin of the R07 scenario. */
 export const R01_CAPTURE: ReadingLike[] = [
-  { key: 'm1', label: 'R01 S1 na gotowo', value_mm: 2480, status: 'measured', datum: 'finished', expression: '70+100+78cm', method: 'laser', room: 'R01', target: { element: 'R01.S1', quantity: 'length' } },
-  { key: 'm2', label: 'R01 S2 na gotowo', value_mm: 3950, status: 'measured', datum: 'finished', expression: '395cm', method: 'laser', room: 'R01', target: { element: 'R01.S2', quantity: 'length' } },
-  { key: 'm3', label: 'R01 S4 na gotowo', value_mm: 3950, status: 'measured', datum: 'finished', expression: '395cm', method: 'laser', room: 'R01', target: { element: 'R01.S4', quantity: 'length' } },
-  { key: 'm4', label: 'D1 od narożnika N2', value_mm: 700, status: 'measured', datum: 'finished', expression: '700mm', method: 'tape', room: 'R01', target: { element: 'D1', quantity: 'offset', from: 'R01.N2' } },
+  { key: 'm1', label: 'R01 S1 na gotowo', value_mm: 3950, status: 'measured', datum: 'finished', expression: '70+250+75cm', method: 'laser', room: 'R01', target: { element: 'R01.S1', quantity: 'length' } },
+  { key: 'm2', label: 'R01 S2 na gotowo', value_mm: 2480, status: 'measured', datum: 'finished', expression: '248cm', method: 'laser', room: 'R01', target: { element: 'R01.S2', quantity: 'length' } },
+  { key: 'm3', label: 'R01 S4 na gotowo', value_mm: 2480, status: 'measured', datum: 'finished', expression: '248cm', method: 'laser', room: 'R01', target: { element: 'R01.S4', quantity: 'length' } },
+  { key: 'm4', label: 'D1 od narożnika N1', value_mm: 700, status: 'measured', datum: 'finished', expression: '700mm', method: 'tape', room: 'R01', target: { element: 'D1', quantity: 'offset', from: 'R01.N1' } },
   { key: 'm5', label: 'Ścianka P2 rdzeń', value_mm: 120, status: 'measured', datum: 'core', expression: '120mm', method: 'tape', room: 'R01', target: { element: 'P2', quantity: 'thickness' } },
   { key: 'm6', label: 'R01 przekątna N1–N3', value_mm: 4682, status: 'measured', datum: 'finished', method: 'laser', room: 'R01', target: { element: 'R01', quantity: 'diagonal', from: 'R01.N1', to: 'R01.N3' } },
 ];
 
 /** The same survey typed by hand on desktop, without hints – auto-match must work from the names. */
 export const R01_TYPED: ReadingLike[] = [
-  { key: 's1_finished_mm', label: 'Ściana S1 na gotowo', value_mm: 2480, status: 'measured', expression: '70+100+78cm' },
-  { key: 's2_s4_finished_mm', label: 'Ściany S2 i S4 na gotowo', value_mm: 3950, status: 'measured', expression: '395cm' },
-  { key: 'd1_from_n2_mm', label: 'Od narożnika N2 do otworu D1', value_mm: 700, status: 'measured', expression: '70cm' },
+  { key: 's1_finished_mm', label: 'Ściana S1 (z drzwiami) na gotowo', value_mm: 3950, status: 'measured', expression: '70+250+75cm' },
+  { key: 's2_s4_finished_mm', label: 'Ściany S2 i S4 na gotowo', value_mm: 2480, status: 'measured', expression: '248cm' },
+  { key: 'd1_from_n1_mm', label: 'Od narożnika N1 do otworu D1', value_mm: 700, status: 'measured', expression: '70cm' },
   { key: 'd1_width_mm', label: 'Otwór drzwi D1', value_mm: 800, status: 'measured', expression: '80cm' },
   { key: 'p2_core_thickness_mm', label: 'Rdzeń ścianki P2', value_mm: 120, status: 'measured' },
   { key: 'ceiling_mm', label: 'Od wylewki do sufitu', value_mm: 2580, status: 'measured', expression: '258cm' },

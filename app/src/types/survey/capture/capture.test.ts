@@ -46,9 +46,10 @@ describe('room slots and suggestions', () => {
   it('lists sides clockwise, height, diagonals, openings from corners and walls', () => {
     expect(slots.map(s => s.id)).toEqual([
       'R01.S1|length||', 'R01.S2|length||', 'R01.S3|length||', 'R01.S4|length||', 'R01|height||',
-      'R01|diagonal|R01.N1|R01.N3', 'R01|diagonal|R01.N2|R01.N4', 'D1|width||', 'D1|offset|R01.N2|', 'Z1|thickness||', 'P2|thickness||', 'Z3|thickness||', 'Z2|thickness||',
+      'R01|diagonal|R01.N1|R01.N3', 'R01|diagonal|R01.N2|R01.N4', 'D1|width||', 'D1|offset|R01.N1|', 'P2|thickness||', 'Z3|thickness||', 'Z2|thickness||', 'Z1|thickness||',
     ]);
-    expect(slots.find(s => s.id === 'D1|offset|R01.N2|')!.plan).toBe(650);
+    expect(slots.find(s => s.id === 'D1|offset|R01.N1|')!.plan).toBe(650);
+    expect(room.corners[0].at).toEqual([2660, 150]);              // S1 = the side with the entrance door
   });
   it('suggests the next unmeasured slot after the last one (clockwise)', () => {
     const done = new Set(['R01.S1|length||', 'R01.S2|length||']);
@@ -104,11 +105,11 @@ describe('sketch view lines over the plan (E13-F01-S05)', () => {
   it('draws a line per mapped reading, coloured by status', async () => {
     const { planLines } = await import('../editor');
     const { R01 } = await import('../fixtures');
-    const readings = R01.readings.map(r => (r.key === 'm4' ? { ...r, target: { element: 'D1', quantity: 'offset' as const, from: 'R01.N2' } } : r));
+    const readings = R01.readings.map(r => (r.key === 'm4' ? { ...r, target: { element: 'D1', quantity: 'offset' as const, from: 'R01.N1' } } : r));
     const lines = planLines(readings, LEVEL);
     expect(lines.map(l => l.key)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6']);
     const s1 = lines[0];
-    expect(s1.a[1]).toBe(400);                       // S1 (y = 150) drawn 250 mm inside the room
+    expect(s1.a[0]).toBe(2410);                      // S1 (x = 2660, door side) drawn 250 mm inside the room
     const b = lines.find(l => l.key === 'm4')!.b;
     expect(Math.hypot(b[0] - 2660, b[1] - 800)).toBeCloseTo(120, 3);   // to the start of D1, 120 mm inside the room
     expect(lines.every(l => l.status === 'measured')).toBe(true);

@@ -1,5 +1,5 @@
 /* Phone Capture (E13-F02-S01). Phone first: 390×844, one-handed, targets ≥ 44 px, keypad keys 64 px. Tokens from ds/tokens.css. */
-.cap { min-height: 100%; background: var(--canvas, #F6F7F9); color: var(--ink, #111827); font-family: var(--font-ui, system-ui, sans-serif); padding-bottom: 168px; max-width: 640px; margin: 0 auto; }
+.cap { min-height: 100vh; background: var(--canvas, #F6F7F9); color: var(--ink, #111827); font-family: var(--font-ui, system-ui, sans-serif); padding-bottom: 168px; max-width: 640px; margin: 0 auto; }
 .cap-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 8px; background: var(--surface, #fff); border-bottom: 1px solid var(--line, #E3E6EA); }
 .cap-head h1 { flex: 1; font-size: 18px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cap-icon { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 22px; border-radius: var(--radius-control, 6px); color: var(--ink-2, #374151); cursor: pointer; }

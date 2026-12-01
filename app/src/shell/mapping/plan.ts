@@ -1,7 +1,8 @@
 // Room sides, corners and openings read from a Geometry.Level@1.1 payload (what a floor plan publishes), for the
-// sketch view and phone Capture. Convention (same as the building model's SurfaceSet): side S(i+1) runs from
-// polygon vertex i (corner N(i+1)) to vertex i+1. When the payload carries explicit `corners` (requested from the
-// kernel as Geometry.Level 1.2) they win. NOTE: types/survey/plan.ts holds the same reader for phone Capture
+// sketch view and phone Capture. Convention (kernel api.ts RoomTag.s1): sides are numbered
+// clockwise as drawn (y down) starting with S1 = the side holding the room's entrance door (else the first polygon
+// edge); corner N(k) is the start of S(k). When the payload carries explicit `corners` (requested from the kernel as
+// Geometry.Level 1.2) they win. NOTE: types/survey/plan.ts holds the same reader for phone Capture
 // (the shell reaches types only through the registry); keep both in step.
 export type Pt = [number, number];
 
@@ -45,7 +46,7 @@ export function isPlanLevel(v: unknown): v is PlanLevelLike {
 /** Rooms with sides S1…Sn, corners N1…Nn, the wall face under each side and the openings along it. */
 export function roomsOf(level: PlanLevelLike, tol = 2): RoomGeom[] {
   return level.rooms.map(r => {
-    const id = idOf(r), poly = r.polygon;
+    const id = idOf(r), poly = r.corners ? r.polygon : orderFromDoor(level, r, tol);
     const corners = (r.corners ?? poly.map((at, i) => ({ name: `N${i + 1}`, at }))).map(c => ({ ...c, element: `${id}.${c.name}` }));
     const sides: RoomSide[] = poly.map((a, i) => {
       const b = poly[(i + 1) % poly.length], horizontal = Math.abs(a[1] - b[1]) <= tol, axis: 'x' | 'y' = horizontal ? 'x' : 'y';
@@ -78,6 +79,26 @@ export function roomsOf(level: PlanLevelLike, tol = 2): RoomGeom[] {
     return { id, ...(r.number !== undefined ? { number: r.number } : {}), name: r.name ?? id, element: id, polygon: poly, corners, sides,
       ...(r.clearHeight_mm !== undefined ? { clearHeight_mm: r.clearHeight_mm } : {}), ...(r.area_m2 !== undefined ? { area_m2: r.area_m2 } : {}), ...(r.status ? { status: r.status } : {}) };
   });
+}
+
+/** Polygon re-ordered clockwise (y down = positive shoelace) and rotated so that vertex 0 starts the door side. */
+export function orderFromDoor(level: PlanLevelLike, r: PlanLevelLike['rooms'][number], tol = 2): Pt[] {
+  let poly = [...r.polygon];
+  let a2 = 0;
+  for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+  if (a2 < 0) poly = poly.reverse();
+  const doors = level.openings.filter(o => (o.type ?? 'door') === 'door' && (r.number === undefined || !o.rooms || o.rooms.includes(r.number)));
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], horizontal = Math.abs(a[1] - b[1]) <= tol;
+    const lo = horizontal ? Math.min(a[0], b[0]) : Math.min(a[1], b[1]), hi = horizontal ? Math.max(a[0], b[0]) : Math.max(a[1], b[1]), c = horizontal ? a[1] : a[0];
+    const hit = doors.some(o => {
+      const q = rectOf(o); if (!q) return false;
+      const [qlo, qhi, f0, f1] = horizontal ? [q[0], q[2], q[1], q[3]] : [q[1], q[3], q[0], q[2]];
+      return c >= f0 - tol - 1 && c <= f1 + tol + 1 && Math.min(hi, qhi) - Math.max(lo, qlo) > 1;
+    });
+    if (hit) return [...poly.slice(i), ...poly.slice(0, i)];
+  }
+  return poly;
 }
 
 /** Current plan value for a target hint (used for the Δ shown on the phone and in the sketch). */

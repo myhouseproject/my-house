@@ -39,7 +39,7 @@ describe('R01 replay on the real runtime', () => {
     const p = prepareMapping(rt.getSnapshot(), 'plan-l0', connectorId, initialState(undefined), registry);
     expect(p.problem).toBeUndefined();
     expect(p.rows.map(r => [r.key, r.confidence, r.delta])).toEqual([['m1', 'high', -30], ['m2', 'high', -30], ['m3', 'high', -30], ['m4', 'high', 50], ['m5', 'high', 20], ['m6', 'n/a', undefined]]);
-    expect(p.build!.all[0]).toMatchObject({ type: 'core.updateConnector', payload: { connectorId, patch: { mapping: { m1: 'side:R01.S1', m2: 'side:R01.S2', m3: 'side:R01.S4', m4: 'offset:D1@R01.N2', m5: 'thickness:P2' }, options: { tolerance_mm: 5, rule: 'source' } } } });
+    expect(p.build!.all[0]).toMatchObject({ type: 'core.updateConnector', payload: { connectorId, patch: { mapping: { m1: 'side:R01.S1', m2: 'side:R01.S2', m3: 'side:R01.S4', m4: 'offset:D1@R01.N1', m5: 'thickness:P2' }, options: { tolerance_mm: 5, rule: 'source' } } } });
     expect(applyLabel(p, 'pl')).toBe('Mapowanie pomiarów Pomiary R01 → Rzut parteru: 4 zmiany');
   });
 
@@ -82,8 +82,8 @@ describe('R01 replay on the real runtime', () => {
     const level = rt.getSnapshot().outputs['plan-l0'].level;
     expect(isPlanLevel(level)).toBe(true);
     const r01 = roomsOf(level as never).find(r => r.id === 'R01')!;
-    expect(r01.sides[0].length).toBeCloseTo(2480, 1);
-    expect(r01.sides[1].length).toBeCloseTo(3950, 1);
+    expect(r01.sides[0].length).toBeCloseTo(3950, 1);
+    expect(r01.sides[1].length).toBeCloseTo(2480, 1);
   });
 });
 
