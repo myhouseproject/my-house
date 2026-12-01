@@ -94,7 +94,9 @@
 .ds-tip--bottom .ds-tip__bubble { top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .ds-tip--top .ds-tip__bubble { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .ds-tip--right .ds-tip__bubble { left: calc(100% + 8px); top: 50%; transform: translateY(-50%); }
-.ds-tip:hover .ds-tip__bubble, .ds-tip:has(:focus-visible) .ds-tip__bubble { opacity: 1; }
+.ds-tip__bubble { visibility: hidden; }
+.ds-tip:not(:hover):not(:has(:focus-visible)) .ds-tip__bubble { display: none; }   /* hidden bubbles must not widen the page (1.4.10 reflow) */
+.ds-tip:hover .ds-tip__bubble, .ds-tip:has(:focus-visible) .ds-tip__bubble { opacity: 1; visibility: visible; }
 @media (pointer: coarse) { .ds-tip__bubble { display: none; } }
 
 /* ---------- overlays ---------- */
@@ -128,7 +130,7 @@
 @media (pointer: coarse) { .ds-menu__item { height: 44px; } }
 
 /* ---------- Tabs ---------- */
-.ds-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.ds-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; min-width: 0; max-width: 100%; }
 .ds-tab { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px; border: 0; background: none; color: var(--ink-2); font-size: 14px; font-weight: 500; cursor: pointer; position: relative; white-space: nowrap; border-radius: 6px 6px 0 0; }
 .ds-tab:hover { color: var(--ink); background: var(--canvas); }
 .ds-tab.is-active { color: var(--ink); }
@@ -142,9 +144,9 @@
 .ds-toast--danger { background: var(--danger-fg); }
 .ds-toast--warning { background: var(--warning-fg); }
 .ds-toast .ds-grow { white-space: pre-line; }
-.ds-toast__action { border: 0; background: none; color: #A9C4EA; font-weight: 600; cursor: pointer; padding: 4px 8px; border-radius: 4px; }
+.ds-toast__action { border: 0; background: none; color: #A9C4EA; font-weight: 600; cursor: pointer; padding: 4px 8px; border-radius: 4px; min-height: 32px; }
 .ds-toast__action:hover { background: rgba(255,255,255,.1); }
-.ds-toast__x { border: 0; background: none; color: #D1D5DB; display: inline-flex; padding: 6px; border-radius: 4px; cursor: pointer; }
+.ds-toast__x { border: 0; background: none; color: #D1D5DB; display: inline-flex; align-items: center; justify-content: center; padding: 6px; min-width: 28px; min-height: 28px; border-radius: 4px; cursor: pointer; }
 @media (max-width: 767px) { .ds-toasts { bottom: 80px; } }
 
 /* ---------- Empty, banner, skeleton ---------- */

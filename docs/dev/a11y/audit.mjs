@@ -1,0 +1,109 @@
+// WCAG 2.2 AA automated checks for the shell (E36-F02-S01), dependency-free (puppeteer-core only):
+//   1.4.3 text contrast ≥ 4.5:1 (≥ 3:1 for large text) · 1.4.11 non-text: focus ring present · 2.5.8 targets ≥ 24 px
+//   · 4.1.2 every control has an accessible name · 1.4.10 reflow at 320 CSS px (= 1280 px at 400 %) on document pages
+//   · 2.4.7 / 2.4.11 focus visible and not obscured (first 20 Tab stops).
+// axe-core is requested in INTERFACE_REQUESTS (package.json is not owned by the platform agent); until then this
+// script runs in CI on synthetic data. Usage: node docs/dev/a11y/audit.mjs [app/dist] [out.json]
+import { writeFileSync } from 'node:fs';
+import { chromePath, loadPuppeteer, seedSynthetic, serve } from '../perf/lib.mjs';
+
+const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
+const puppeteer = await loadPuppeteer();
+const srv = await serve(dist);
+const browser = await puppeteer.launch({ executablePath: chromePath(), args: ['--no-sandbox'], headless: 'new' });
+
+function inPage() {
+  const v = [];
+  const lum = c => { const [r, g, b] = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const parse = s => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { rgb: p.slice(0, 3), a: p[3] ?? 1 }; };
+  const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0.5) return c.rgb; } return [255, 255, 255]; };
+  const visible = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.1; };
+  const desc = el => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''} «${(el.textContent ?? '').trim().slice(0, 30)}»`;
+  // contrast
+  const seen = new Set();
+  for (const el of document.querySelectorAll('body *')) {
+    if (!visible(el) || el.closest('svg, [aria-hidden=true], .is-dim, .is-fade, [disabled], [aria-disabled=true], .is-disabled')) continue;
+    const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    if (!own) continue;
+    const s = getComputedStyle(el), fg = parse(s.color);
+    if (!fg) continue;
+    const bg = bgOf(el), mix = fg.rgb.map((c, i) => c * fg.a + bg[i] * (1 - fg.a));
+    const L1 = lum(mix), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    const size = parseFloat(s.fontSize), bold = Number(s.fontWeight) >= 700;
+    const need = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+    if (ratio + 0.01 < need) { const k = desc(el); if (!seen.has(k)) { seen.add(k); v.push({ rule: '1.4.3 contrast', el: k, detail: `${ratio.toFixed(2)}:1 < ${need}:1` }); } }
+  }
+  // names and target size (2.5.8 spacing exception: an undersized target passes when a 24 px square centred on it
+  // overlaps no other target)
+  const targets = [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab], [role=option], [role=menuitem], [role=radio]')].filter(visible);
+  const rects = targets.map(t => t.getBoundingClientRect());
+  const spaced = (i) => { const r = rects[i], cx = r.left + r.width / 2, cy = r.top + r.height / 2, sq = { l: cx - 12, r: cx + 12, t: cy - 12, b: cy + 12 };
+    return rects.every((o, j) => j === i || targets[j].contains(targets[i]) || targets[i].contains(targets[j]) || o.right <= sq.l || o.left >= sq.r || o.bottom <= sq.t || o.top >= sq.b); };
+  for (const [i, el] of targets.entries()) {
+    if (!visible(el) || el.closest('[aria-hidden=true]')) continue;
+    const label = el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') && document.getElementById(el.getAttribute('aria-labelledby'))?.textContent) || el.textContent?.trim()
+      || el.getAttribute('title') || (el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || el.closest('label')?.textContent?.trim() || el.getAttribute('placeholder');
+    if (!label) v.push({ rule: '4.1.2 name', el: desc(el), detail: 'control without an accessible name' });
+    const r = el.getBoundingClientRect();
+    const inline = el.tagName === 'A' && getComputedStyle(el).display === 'inline';
+    // a text input inside a styled field wrapper: the wrapper is the target
+    const field = el.matches('input, select, textarea') ? el.closest('.ds-field, .ds-search, .ds-select, .ds-input') : null;
+    const fr = field ? field.getBoundingClientRect() : r;
+    if (!inline && !el.disabled && (fr.width < 24 || fr.height < 24) && !spaced(i) && !el.matches('input[type=checkbox], input[type=radio]')) v.push({ rule: '2.5.8 target size', el: desc(el), detail: `${Math.round(r.width)}×${Math.round(r.height)} px` });
+  }
+  return v;
+}
+
+const pages = [
+  { name: 'home', hash: '#/home', reflow: true }, { name: 'list', hash: '#/w/{ws}', reflow: true }, { name: 'canvas', hash: '#/w/{ws}/connections' },
+  { name: 'editor', hash: '#/w/{ws}/c/floor-plan-ground' }, { name: 'changes', hash: '#/w/{ws}/changes', reflow: true }, { name: 'settings', hash: '#/settings', reflow: true },
+  { name: 'create', hash: '#/create', reflow: true },
+];
+const report = [];
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 900 });
+  const ws = await seedSynthetic(page, srv.url);
+  for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
+    await page.setViewport(vp);
+    for (const pg of pages) {
+      await page.goto(`${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws))}`, { waitUntil: 'networkidle0' });
+      await new Promise(r => setTimeout(r, 900));
+      // transient toasts (seeding, autosave) are dismissed first – they are not part of the page under test
+      await page.evaluate(() => document.querySelectorAll('.ds-toast__x').forEach(b => b.click()));
+      const v = await page.evaluate(inPage);
+      // focus visible and not obscured: first 20 tab stops
+      await page.evaluate(() => document.activeElement?.blur());
+      for (let i = 0; i < 20; i++) {
+        await page.keyboard.press('Tab');
+        const f = await page.evaluate(() => {
+          const el = document.activeElement; if (!el || el === document.body) return null;
+          const s = getComputedStyle(el), r = el.getBoundingClientRect();
+          const has = st => (st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) > 0) || (st.boxShadow && st.boxShadow !== 'none');
+          // the ring may be drawn by the field wrapper (:focus-within)
+          const ring = has(s) || (el.parentElement && has(getComputedStyle(el.parentElement))) || (el.parentElement?.parentElement && has(getComputedStyle(el.parentElement.parentElement)));
+          const cx = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), cy = Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2));
+          const top = document.elementFromPoint(cx, cy);
+          const obscured = top && !el.contains(top) && !top.contains(el) && !top.closest('.ds-tooltip, .ds-tip__bubble, .ds-tip');
+          return { el: `${el.tagName.toLowerCase()} «${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}»`, ring, obscured, offscreen: r.bottom < 0 || r.top > innerHeight };
+        });
+        if (!f) continue;
+        if (!f.ring) v.push({ rule: '2.4.7 focus visible', el: f.el, detail: 'no outline / focus ring' });
+        if (f.obscured && !f.offscreen) v.push({ rule: '2.4.11 focus not obscured', el: f.el, detail: 'covered by another element' });
+      }
+      if (pg.reflow && vp.tag === 'desktop') {
+        await page.setViewport({ width: 320, height: 640 });
+        await new Promise(r => setTimeout(r, 400));
+        const sw = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector('.sh-main')?.scrollWidth ?? 0));
+        if (sw > 322) v.push({ rule: '1.4.10 reflow', el: pg.name, detail: `content ${sw}px wide at 320 CSS px (400 % zoom)` });
+        await page.setViewport(vp);
+      }
+      report.push(...v.map(x => ({ page: `${vp.tag}:${pg.name}`, ...x })));
+    }
+  }
+} finally { await browser.close(); srv.close(); }
+const byRule = report.reduce((m, x) => ({ ...m, [x.rule]: (m[x.rule] ?? 0) + 1 }), {});
+console.log(JSON.stringify(byRule, null, 1));
+for (const x of report.slice(0, 80)) console.log(`${x.page}  [${x.rule}]  ${x.el}  ${x.detail}`);
+if (out) writeFileSync(out, JSON.stringify(report, null, 1));
+if (report.length) process.exitCode = 1;

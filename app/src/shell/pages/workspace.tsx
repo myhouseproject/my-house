@@ -42,7 +42,7 @@ export function WorkspacePage({ route }: { route: Extract<Route, { page: 'worksp
           <div className="ds-grow"><h1 className="ds-h2">{ws.name}</h1>{!isPhone && ws.description && <p className="sh-wshead__desc">{ws.description}</p>}</div>
           {summary && summary.attention > 0 && !isPhone && <Pill tone="warning" glyph="⚠">{t('ws.attention', { n: summary.attention })}</Pill>}
           {!isPhone && <Button icon={I.upload} onClick={() => overlays.openNew({ ws: ws.id, type: 'myhouse.documents' })}>{t('wsp.upload')}</Button>}
-          <Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id, folder: route.tab === 'components' ? route.filters.folder : undefined })}>{isPhone ? undefined : t('wsp.newComponent')}</Button>
+          <Button variant="primary" icon={I.create} aria-label={t('wsp.newComponent')} onClick={() => overlays.openNew({ ws: ws.id, folder: route.tab === 'components' ? route.filters.folder : undefined })}>{isPhone ? undefined : t('wsp.newComponent')}</Button>
         </div>
         <Tabs label={t('wsp.tabs')} value={route.tab} onChange={id => navigate(R.wsTab(ws.id, id as WorkspaceTab))} items={tabs} />
       </header>

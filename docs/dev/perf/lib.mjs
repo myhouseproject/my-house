@@ -1,0 +1,39 @@
+// Shared helpers for the browser measurements (puppeteer-core, no dependency of the app).
+// PUPPETEER_CORE: path to a puppeteer-core install (default: resolve 'puppeteer-core'); CHROME: Chrome binary.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { createRequire } from 'node:module';
+
+export async function loadPuppeteer() {
+  const req = createRequire(import.meta.url);
+  const id = process.env.PUPPETEER_CORE ?? 'puppeteer-core';
+  try { return req(id); } catch { return (await import(id)).default; }
+}
+export const chromePath = () => process.env.CHROME ?? '/usr/bin/google-chrome';
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.map': 'application/json', '.woff2': 'font/woff2' };
+/** Static server for app/dist on a free port. */
+export function serve(dir) {
+  return new Promise(resolve => {
+    const srv = createServer(async (req, res) => {
+      const path = normalize(decodeURIComponent((req.url ?? '/').split('?')[0])).replace(/^(\.\.[/\\])+/, '');
+      const file = join(dir, path.endsWith('/') ? path + 'index.html' : path);
+      try { const body = await readFile(file); res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }); res.end(body); }
+      catch { res.writeHead(404); res.end('not found'); }
+    });
+    srv.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}/`, close: () => srv.close() }));
+  });
+}
+
+/** Seed a synthetic workspace through the UI (Home → Start from → "Measure on site"). Returns its workspace id. */
+export async function seedSynthetic(page, base) {
+  await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.sh-startcard');
+  const cards = await page.$$('.sh-startcard');
+  await cards[1].click();
+  await page.waitForFunction(() => location.hash.includes('/connections'), { timeout: 15000 });
+  const ws = await page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
+  await new Promise(r => setTimeout(r, 3500));    // autosave
+  return ws;
+}

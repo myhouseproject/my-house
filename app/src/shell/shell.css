@@ -24,7 +24,7 @@
 
 /* ---------- top bar ---------- */
 .sh-top { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 0; background: var(--surface); border-bottom: 1px solid var(--line); z-index: 20; min-width: 0; }
-.sh-brand { display: flex; align-items: center; gap: 8px; width: 160px; padding-left: 20px; flex: none; color: var(--ink); text-decoration: none; font: 700 16px/1 var(--font-display); }
+.sh-brand { display: flex; align-items: center; gap: 8px; width: 160px; min-height: 32px; padding-left: 20px; flex: none; color: var(--ink); text-decoration: none; font: 700 16px/1 var(--font-display); }
 .sh-brand svg { color: var(--accent); }
 .sh-crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
 .sh-crumb { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font-size: 14px; cursor: pointer; text-decoration: none; min-width: 0; max-width: 280px; }
@@ -38,7 +38,7 @@
 .sh-search:hover { border-color: #B9C0CA; background: var(--surface); }
 .sh-top > .ds-pill, .sh-top > .ds-btn { margin-left: 6px; }
 .sh-top--phone { padding: 0 4px 0 4px; gap: 2px; height: 56px; }
-.sh-top--phone .sh-brand { width: auto; padding: 0 8px; }
+.sh-top--phone .sh-brand { width: auto; padding: 0 8px; min-height: 44px; min-width: 44px; justify-content: center; }
 .sh-top__title { flex: 1; min-width: 0; margin: 0; font: 600 16px/20px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sh-top--phone .ds-iconbtn { width: 44px; height: 44px; }
 
@@ -85,7 +85,7 @@
 .sh-pagehead { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .sh-lead { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; line-height: 22px; max-width: 720px; }
 section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; align-items: center; }
-.sh-attgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.sh-attgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
 .sh-att { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .sh-att p { margin: 0; color: var(--ink-2); font-size: 13px; }
 .sh-att__title { display: flex; gap: 8px; align-items: center; font: 600 15px/20px var(--font-display); }
@@ -93,7 +93,7 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-att--warning .sh-att__glyph { background: var(--warning-bg); color: var(--warning-fg); }
 .sh-att--danger .sh-att__glyph { background: var(--danger-bg); color: var(--danger-fg); }
 .sh-att--accent .sh-att__glyph { background: var(--accent-tint); color: var(--accent-strong); }
-.sh-wsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.sh-wsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .sh-wscard { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); }
 .sh-wscard__name { display: block; font: 600 15px/20px var(--font-display); }
 .sh-wscard__meta { display: block; font-size: 12px; color: var(--ink-3); }
@@ -106,7 +106,7 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-chip { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 500; cursor: pointer; }
 .sh-chip:hover { border-color: #B9C0CA; }
 .sh-chip.is-on { background: var(--accent-tint); color: var(--accent-strong); border-color: #C5D6EC; font-weight: 600; }
-.sh-typegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.sh-typegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; }
 .sh-typecard { display: flex; flex-direction: column; gap: 8px; align-items: stretch; font: inherit; color: inherit; padding: 14px; }
 .sh-typecard__head { display: flex; align-items: center; gap: 10px; }
 .sh-typecard__name { flex: 1; font: 600 15px/20px var(--font-display); min-width: 0; }
@@ -120,7 +120,7 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-namecell { display: flex; flex-direction: column; }
 .sh-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sh-filters .ds-select { min-width: 170px; }
-.sh-listfoot { display: flex; gap: 12px; align-items: center; color: var(--ink-3); font-size: 13px; }
+.sh-listfoot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; color: var(--ink-3); font-size: 13px; }
 .sh-folderpath { display: flex; align-items: center; gap: 2px; font-size: 14px; flex-wrap: wrap; }
 .sh-folderpath a { color: var(--accent); text-decoration: none; }
 .sh-folderpath .ds-btn { margin-left: 8px; }
@@ -387,7 +387,7 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 html[data-density=compact] .ds-root { --control-h: 30px; }
 html[data-touch=on] .ds-root { --control-h: 44px; }
 html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-height: 44px; }
-.sh-startgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.sh-startgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
 .sh-startcard { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-align: left; font: inherit; color: inherit; border: 1px solid var(--line); background: var(--surface); }
 .sh-startcard__title { font-weight: 600; font-size: 15px; }
 .sh-startcard__lead { font-size: 13px; color: var(--ink-3); }
@@ -412,3 +412,7 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-cv__find { width: 200px; }
 .sh-targetgroup { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .sh-targetgroup__name { margin: 4px 0 2px; font-weight: 600; font-size: 13px; }
+
+.sh-wshead { min-width: 0; }
+.sh-wspage { min-width: 0; }
+.sh-rec { min-width: 0; } .sh-rec > .ds-card, .sh-typecard { min-width: 0; overflow-wrap: anywhere; }
