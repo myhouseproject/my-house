@@ -120,7 +120,7 @@ export default function LightingEditor(props: EditorProps) {
         </aside>
         <section className={'card el-plan' + (tool ? ' placing' : '')} ref={host} aria-label={t('Rzut instalacji', 'Installation plan')}
           onPointerDown={e => { down.current = [e.clientX, e.clientY]; }}
-          onPointerUp={e => { const d0 = down.current; down.current = null; if (!tool || !d0 || Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) > 4 || (e.target as Element).closest?.('[data-id]')) return; const p = clientToPlan(host.current, e.clientX, e.clientY); if (p) placeAt(tool, p); }}>
+          onPointerUp={e => { const d0 = down.current; down.current = null; if (!tool && d0 && Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) <= 4) { const el = (typeof document !== 'undefined' ? document.elementFromPoint(e.clientX, e.clientY) : null)?.closest?.('[data-req]'); const hit = el && a.requests.find(q => q.r.urn === el.getAttribute('data-req')); if (hit) resolve(hit); return; } if (!tool || !d0 || Math.hypot(e.clientX - d0[0], e.clientY - d0[1]) > 4 || (e.target as Element).closest?.('[data-id]')) return; const p = clientToPlan(host.current, e.clientX, e.clientY); if (p) placeAt(tool, p); }}>
           <Viewport initial={fitView(planBounds(a.ctx), 0.08)} className="el-vp" label={t('Rzut', 'Plan')} onSelect={id => pick(id && part.points.some(p => p.id === id) ? id : null)} tools={tools}>
             {api => (
               <g>
@@ -134,7 +134,7 @@ export default function LightingEditor(props: EditorProps) {
                     <text x={x.wall ? onWall(x.wall, x.u!, 340)[0] : x.pos[0] + 160} y={x.wall ? onWall(x.wall, x.u!, 340)[1] : x.pos[1] - 160} fontSize={api.px(10)} className="el-lbl" textAnchor="middle">{x.p.id}{x.wall ? ` h${n(x.height)}` : ''}</text>
                   </g>); })}
                 {openReq.map(q => { const pos = q.wall && q.host ? onWall(q.wall, q.host.u) : q.r.position; return (
-                  <g key={q.r.urn} className="el-request" role="button" tabIndex={0} aria-label={`${t('Zapotrzebowanie', 'Request')}: ${q.r.label ?? q.r.kind}`} onClick={() => resolve(q)} onKeyDown={e => { if (e.key === 'Enter') resolve(q); }}>
+                  <g key={q.r.urn} className="el-request" data-req={q.r.urn} role="button" tabIndex={0} aria-label={`${t('Zapotrzebowanie', 'Request')}: ${q.r.label ?? q.r.kind}`} onClick={() => resolve(q)} onKeyDown={e => { if (e.key === 'Enter') resolve(q); }}>
                     <Shapes shapes={placeShapes(symbolShapes('request'), pos, q.wall ? wallRot(q.wall) : 0)} px={api.px} /><title>{q.r.label} – {t('kliknij, aby umieścić', 'click to place')}</title>
                   </g>); })}
               </g>)}
