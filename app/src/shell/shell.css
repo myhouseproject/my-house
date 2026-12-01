@@ -500,3 +500,15 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-split__divider:hover, .sh-split__divider:focus-visible { background: var(--accent); outline: none; }
 .sh-split__drop { position: absolute; top: 0; right: 0; bottom: 0; width: 22%; min-width: 120px; display: grid; place-items: center; background: var(--overlay); border-left: 3px dashed var(--accent); color: var(--ink); z-index: 20; text-align: center; padding: var(--s-3); }
 .sh-split__drop.is-over { background: var(--accent-tint); }
+
+/* ---- R2 object explorer (E01-F01-S06) ---- */
+.sh-explorer { position: fixed; top: 56px; bottom: 0; left: 64px; width: 280px; z-index: 40; background: var(--surface); border-right: 1px solid var(--line); box-shadow: var(--float-shadow); display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); }
+.sh-explorer__head { display: flex; align-items: center; gap: var(--s-2); }
+.sh-explorer__tree { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+.sh-explorer__tree ul { list-style: none; margin: 0; padding: 0 0 0 var(--s-3); }
+.sh-explorer__wsbtn { width: 100%; text-align: left; min-height: 32px; border: 0; background: transparent; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+.sh-explorer__item { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: 0 var(--s-2); border-radius: var(--radius-control); cursor: grab; }
+.sh-explorer__item:hover, .sh-explorer__item:focus-visible, .sh-explorer__ws:focus-visible { background: var(--accent-tint); outline: none; }
+.sh-explorer__item.is-ghost { border: 1px dashed var(--line); }
+.sh-explorer__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-explorer__hint { margin: 0; font-size: 12px; }

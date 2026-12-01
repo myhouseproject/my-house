@@ -15,6 +15,7 @@ import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
 import { ext } from '../rt';
+import { COMPONENT_MIME, explorerTargets, type ComponentDrag } from '../ObjectExplorer';
 import { DEFAULT_CANVAS, canvasOps, readCanvases, visibleOn, withCanvases, type SavedCanvas } from './canvases';
 import {
   autoLayout, buildGraph, compatibleInputs, contractsCompatible, explainRefusal, fitView, keyboardOrder, lineageSets, nearestInDirection, nodeDescription, portPoint, wireMid, wirePath, zoomAt,
@@ -94,6 +95,16 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
   const nodeById = useMemo(() => new Map(graph.nodes.map(n => [n.id, n])), [graph]);
   const order = useMemo(() => keyboardOrder(graph, boxes), [graph, boxes]);
   const orderIdx = useMemo(() => new Map(order.map((o, i) => [o.id, { ...o, i }])), [order]);
+  /** E01-F01-S06: a component dropped from the Object Explorer is shown on the current canvas and selected. */
+  const addFromExplorer = (d: ComponentDrag, at?: { x: number; y: number }) => {
+    if (d.ws !== ws.id) { toast({ text: locale === 'pl' ? `„${d.name}” jest w innym obszarze roboczym – pojawi się jako karta-cień po połączeniu z wejściem (Wejścia i wyjścia → Połącz).` : `“${d.name}” is in another workspace – it appears as a ghost card once connected to an input.` }); return; }
+    if (!fullGraph.nodes.some(n => n.id === d.id)) return;
+    const pos = at ?? { x: (size.width / 2 - view.x) / view.k, y: (size.height / 2 - view.y) / view.k };
+    setOverrides(o => ({ ...o, [d.id]: { x: pos.x, y: pos.y } }));
+    if (cur) commitCanvases(canvasOps.move(canvasOps.show(saved, cur.id, d.id, true, fullGraph.nodes.filter(n => !n.external).map(n => n.id)), cur.id, d.id, pos), t('cv.canvasShown'));
+    setSel({ kind: 'node', id: d.id }); setFocusNode(d.id);
+  };
+  useEffect(() => { explorerTargets.addToCanvas = d => addFromExplorer(d); return () => { explorerTargets.addToCanvas = null; }; });
   /** Own nodes open the editor; ghost cards open the source read-only (its saved version). */
   const openNode = (id: string) => {
     const n = nodeById.get(id); if (!n) return;
@@ -357,6 +368,8 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
         <div ref={ref} className={cx('sh-cv__canvas', drag && 'is-dragging', mode === 'lineage' && 'is-lineage')} tabIndex={-1}
           role="application" aria-label={t('cv.label')} aria-roledescription={t('cv.label')}
           onPointerDown={onBgPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onWheel={onWheel} onDoubleClick={onDoubleClick} onKeyDown={onKeyDown}
+          onDragOver={e => { if (e.dataTransfer.types.includes(COMPONENT_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+          onDrop={e => { const raw = e.dataTransfer.getData(COMPONENT_MIME); if (!raw) return; e.preventDefault(); const w = toWorld(e.clientX, e.clientY); addFromExplorer(JSON.parse(raw) as ComponentDrag, w); }}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k}px ${24 * view.k}px` }}>
           {!graph.nodes.length && <div className="sh-cv__empty"><EmptyState text={t('cv.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('wsp.newComponent')}</Button>} /></div>}
           <div className="sh-cv__world" role="tree" aria-label={t('cv.label')} aria-describedby="sh-cv-keys" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>

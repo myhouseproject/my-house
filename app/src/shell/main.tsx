@@ -20,6 +20,7 @@ import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
 import { EnginePanelHost } from './dev/EnginePanel';
 import { WhyDialogHost } from './editor/WhyDialog';
+import { ObjectExplorer } from './ObjectExplorer';
 import { lazy, Suspense, createElement } from 'react';
 const CapturePage = lazy(() => import('./pages/capture').then(m => ({ default: m.CapturePage })));
 const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
@@ -103,6 +104,7 @@ function Shell() {
       <TopBar onSwitcher={() => setSwitcher(true)} />
       <EnginePanelHost />
       <WhyDialogHost />
+      <ObjectExplorer />
       {!isPhone && <Rail assistant={assistant} onAssistant={() => setAssistant(a => !a)} />}
       <div className="sh-mainwrap">
         <main id="sh-main" className="sh-main" tabIndex={-1}>
