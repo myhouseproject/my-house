@@ -12,16 +12,16 @@ import {
   shortcutOf, keyOf, loadScheme, saveScheme, scaleLabel, useIsPhone, withShortcut, escapeStep, applyFilter,
   type CanvasPointer, type CanvasViewApi, type ContextItem, type Emitted, type FilterKind, type PointerInfo, type ResistDecision, type SchemeId, type Snap, type SnapKind, type Tool, type View, SNAP_META,
 } from '../../../sdk/ui';
-import { commands as legacyCommands, resistanceOf } from '../commands';
+import { commands as planCommands, resistanceOf } from '../commands';
 import { buildPlanDisplay, PLAN_BG } from './display';
 import { prepare } from './emit';
-import { authoredParams, readable, solvePlanView, storedAnnotations, fromGeometryLevel } from './fromLegacy';
+import { authoredParams, openingDeltaSign, planTypes, readable, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
 import { Inspector } from './Inspector';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
 import { measureLines, measurementItems, underlayItems, underlayPages, underlayVectors } from './overlays';
 import { alongUnit, frame, kindIndex, openingOf, planBounds, wallOf } from './plan';
-import { OPENING_PRESETS, WALL_TYPES } from './presets';
+import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
 import { planSnapSources, type FaceData } from './snapsource';
 import type { LocationLine, PlanToolCtx, ToolOptions } from './tools/context';
 import { DimensionTool, TextTool } from './tools/annotate';
@@ -40,7 +40,7 @@ const TOOL_LABEL: Record<ToolId, [string, string, string]> = {
   move: ['Przesuń', 'Move', '✥'], copy: ['Kopiuj', 'Copy', '⧉'], rotate: ['Obróć', 'Rotate', '⟳'], mirror: ['Odbij', 'Mirror', '⇋'], array: ['Szyk', 'Array', '⋯'],
   match: ['Dopasuj', 'Match', '⌖'], text: ['Tekst', 'Text', 'T'], dimension: ['Wymiar', 'Dimension', '↔'],
 };
-const legacyByType = new Map(legacyCommands.map(c => [c.type, c]));
+const commandByType = new Map(planCommands.map(c => [c.type, c]));
 const FILTER_ALL: FilterKind[] = ['wall', 'opening', 'room', 'annotation', 'other'];
 
 interface Pending { cmd: Emitted; expression?: string; reason: string; status?: Status }
@@ -55,27 +55,28 @@ export default function FloorplanEditor(props: EditorProps) {
 
   // ───────── solution (legacy adapter today, kernel.solvePlan after integration) ─────────
   const base: PlanSolution = useMemo(() => {
-    if (readable(parts)) { try { return solvePlanView(parts, settings, ws, compId); } catch { /* fall through */ } }
-    const out = props.outputs?.level as GeometryLevel | undefined;
-    return out ? fromGeometryLevel(out) : fromGeometryLevel({ level: { id: 'L0', name: '—', elevation_mm: 0, ceiling_mm: 2600, wall_top_mm: 2700, slab_mm: 250 }, walls: [], frozen: [], openings: [], rooms: [], slabs: [] });
-  }, [parts, settings, ws, compId, props.outputs]);
+    if (readable(parts)) { try { return solvePlanView(parts, settings, inputs); } catch { /* fall through */ } }
+    const out = (props.outputs?.level as GeometryLevel & { solution?: PlanSolution } | undefined)?.solution;
+    return out ?? solvePlanView({}, settings);
+  }, [parts, settings, inputs, props.outputs]);
   const params = useMemo(() => authoredParams(parts), [parts]);
   const [previewCmd, setPreviewCmd] = useState<Emitted | null>(null);
+  // drag preview: apply ANY catalogue command locally (pure apply) and solve in preview mode (no surfaces)
   const sol: PlanSolution = useMemo(() => {
     if (!previewCmd) return base;
-    const def = legacyByType.get(previewCmd.type);
+    const def = commandByType.get(previewCmd.type);
     if (!def) return base;
     try {
-      const next = def.apply({ component: component.component, at: '1970-01-01T00:00:00Z', author: 'owner', claim: { status: 'assumed', intent: 'change' } }, parts, previewCmd.payload as never).parts as Parts;
-      return solvePlanView(next, settings, ws, compId);
+      const next = def.apply({ component: component.component, at: '1970-01-01T00:00:00Z', author: 'owner', claim: { status: 'assumed', intent: 'change' } }, parts, def.schema.parse(previewCmd.payload) as never).parts as Parts;
+      return solvePlanView({ ...parts, ...next }, settings, inputs, true);
     } catch { return base; }
-  }, [previewCmd, base, parts, component.component, settings, ws, compId]);
+  }, [previewCmd, base, parts, component.component, settings, inputs]);
   const areaBefore = useMemo(() => (sol === base ? undefined : new Map(base.rooms.map(r => [r.id, r.area_m2.v]))), [sol, base]);
 
   // ───────── selection (shared URNs ↔ element ids) ─────────
   const selection = useMemo(() => props.selection.map(u => parseUrn(u)).filter(p => !p.component || p.component === compId).map(p => p.element).filter(Boolean), [props.selection, compId]);
   const selRef = useRef(selection); selRef.current = selection;
-  const select = useCallback((ids: string[]) => props.select(ids.filter(id => !id.startsWith('dim:') && !id.startsWith('odim:') && !id.startsWith('meas:')).map(urn)), [props, urn]);
+  const select = useCallback((ids: string[]) => props.select(ids.filter(id => !id.startsWith('dim:') && !id.startsWith('ddim:') && !id.startsWith('odim:') && !id.startsWith('meas:')).map(urn)), [props, urn]);
 
   // ───────── view options ─────────
   const levels = useMemo(() => levelsOf(props.project, component.component.type.id), [props.project, component.component.type.id]);
@@ -89,6 +90,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const tolerance = useMemo(() => { const k = component.component.connectors.find(c => c.target.port === 'measurements'); const v = k?.options?.tolerance_mm; return typeof v === 'number' ? v : 5; }, [component.component.connectors]);
   const mlines = useMemo(() => measureLines(inputs, sol), [inputs, sol]);
   const annotations = useMemo(() => storedAnnotations(parts), [parts]);
+  const drivingDims = useMemo(() => storedDimensions(parts), [parts]);
   const [snapsOn, setSnapsOn] = useState(true);
   const [snapKinds, setSnapKinds] = useState<Partial<Record<SnapKind, boolean>>>({});
   const [filter, setFilter] = useState<Set<FilterKind>>(new Set(FILTER_ALL));
@@ -98,9 +100,9 @@ export default function FloorplanEditor(props: EditorProps) {
 
   // ───────── display lists ─────────
   const list = useMemo(() => buildPlanDisplay(sol, {
-    urn, locale, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, areaBefore,
+    urn, locale, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),
-  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance]);
+  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims]);
   const view = useRef<View>({ x: 0, y: 0, k: 0.1 });
   const [viewTick, setViewTick] = useState(0);
   const mmPerPx = 1 / view.current.k;
@@ -112,31 +114,26 @@ export default function FloorplanEditor(props: EditorProps) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => { if (!toast) return; const h = setTimeout(() => setToast(null), 3500); return () => clearTimeout(h); }, [toast]);
-  const upserted = useRef(new Set<string>());
   const send = useCallback((cmd: Emitted, claim: ClaimInput) => {
     try { dispatch(cmd.type, cmd.payload as Json, { claim, ...(cmd.label ? { label: cmd.label } : {}) }); }
     catch (e) { setToast(t('Nie udało się: ', 'Failed: ') + (e instanceof Error ? e.message : String(e))); }
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
   const emit = useCallback((raw: Emitted, status?: Status) => {
     const { cmd, claim, expression } = prepare(raw, status), payload = cmd.payload;
-    if (cmd.type === 'floorplan.addWall' && typeof payload.type === 'string' && !upserted.current.has(payload.type)) {
-      const preset = WALL_TYPES.find(w => w.id === payload.type);
-      if (preset && !base.walls.some(w => w.type === preset.id)) send({ type: 'floorplan.upsertWallType', payload: { type: { id: preset.id, name: preset.name.pl, priority: preset.priority, layers: preset.layers } } }, { status: 'project' });
-      upserted.current.add(payload.type);
-    }
-    const r = legacyByType.has(cmd.type) ? resistanceOf(parts, cmd.type, payload, status === 'measured' ? { status: 'measured' } : undefined) : null;
+    const r = resistanceOf(parts, cmd.type, payload, status === 'measured' ? { status: 'measured' } : undefined);
     if (r) {
       setPending({ cmd, expression, status, reason: r === 'measured' ? t('Ta wartość jest zmierzona na budowie.', 'This value was measured on site.') : t('Ta wartość dotyczy zamówionego elementu.', 'This value belongs to an ordered element.') });
       return;
     }
     send(cmd, claim);
-  }, [parts, send, base]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parts, send]); // eslint-disable-line react-hooks/exhaustive-deps
   const decide = (choice: ResistDecision) => { const p = pending; setPending(null); if (p && choice !== 'cancel') send(p.cmd, claimForIntent(choice, p.expression)); };
 
   // ───────── tools ─────────
-  const [opts, setOpts] = useState<ToolOptions>({ wallType: WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS[0], roomName: '' });
-  const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter });
-  live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter };
+  const wallTypes = useMemo(() => { const own = planTypes(parts).map(t => presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) })); return [...own, ...WALL_TYPES.filter(w => !own.some(o => o.id === w.id))]; }, [parts]);
+  const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: WALL_TYPES.find(w => w.kind === 'partition') ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
+  const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims });
+  live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims };
   const [tick, bump] = useReducer((x: number) => x + 1, 0);
   const touchRef = useRef(false);
   const ctx: PlanToolCtx = useMemo(() => ({
@@ -151,6 +148,8 @@ export default function FloorplanEditor(props: EditorProps) {
     options: () => live.current.opts,
     notify: m => setToast(m),
     locale: () => live.current.locale,
+    dimensions: () => live.current.drivingDims as never,
+    alongSign: id => openingDeltaSign(live.current.parts, live.current.base, id),
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   function tolMm() { return (touchRef.current ? 22 : 9) / view.current.k; }
   const tools = useMemo(() => ({
@@ -180,7 +179,7 @@ export default function FloorplanEditor(props: EditorProps) {
 
   const candidates = (world: [number, number]) => {
     const raw = [...dimIndex.current.pick(world, tolMm()), ...index.pick(world, tolMm())].map(h => elementOf(h.id));
-    return raw.filter(id => id.startsWith('dim:') || id.startsWith('odim:') || id.startsWith('meas:') || filter.has(kindOf(id) as FilterKind));
+    return raw.filter(id => id.startsWith('dim:') || id.startsWith('ddim:') || id.startsWith('odim:') || id.startsWith('meas:') || filter.has(kindOf(id) as FilterKind));
   };
   const onPointer = (kind: 'down' | 'move' | 'up' | 'cancel' | 'hover', p: CanvasPointer) => {
     touchRef.current = p.touch;
@@ -232,7 +231,7 @@ export default function FloorplanEditor(props: EditorProps) {
     for (const id of selRef.current) {
       const w = wallOf(base, id), o = openingOf(base, id);
       if (w) { const n = frame(w).n, d = Math.round((dx * n[0] + dy * n[1]) * 1e6) / 1e6; if (d) emit({ type: 'floorplan.moveWall', payload: { wall: id, delta: Math.sign(d) * step } }); }
-      else if (o) { const host = wallOf(base, o.host); if (!host) continue; const u = alongUnit(host), d = dx * u[0] + dy * u[1]; if (Math.abs(d) > 1e-9) emit({ type: 'floorplan.moveOpening', payload: { opening: id, delta: Math.sign(d) * step } }); }
+      else if (o) { const host = wallOf(base, o.host); if (!host) continue; const u = alongUnit(host), d = dx * u[0] + dy * u[1]; if (Math.abs(d) > 1e-9) emit({ type: 'floorplan.moveOpening', payload: { opening: id, delta: Math.sign(d) * step * openingDeltaSign(parts, base, id) } }); }
     }
   };
   const runAction = (a: string) => {
@@ -345,7 +344,7 @@ export default function FloorplanEditor(props: EditorProps) {
         </div>
         <div className="grp opts" role="group" aria-label={t('Opcje narzędzia', 'Tool options')}>
           {toolId === 'wall' && <>
-            <label>{t('Typ', 'Type')}<select value={opts.wallType.id} onChange={e => setOpts(o => ({ ...o, wallType: WALL_TYPES.find(w => w.id === e.target.value)! }))}>{WALL_TYPES.map(w => <option key={w.id} value={w.id}>{w.name[locale]}</option>)}</select></label>
+            <label>{t('Typ', 'Type')}<select value={opts.wallType.id} onChange={e => setOpts(o => ({ ...o, wallType: wallTypes.find(w => w.id === e.target.value)! }))}>{wallTypes.map(w => <option key={w.id} value={w.id}>{w.name[locale]}</option>)}</select></label>
             <label>{t('Linia odniesienia', 'Location line')}<select value={opts.location} onChange={e => setOpts(o => ({ ...o, location: e.target.value as LocationLine }))}>
               <option value="axis">{t('oś ściany', 'wall centre')}</option><option value="core:-1">{t('lico rdzenia (lewe)', 'core face (left)')}</option><option value="core:1">{t('lico rdzenia (prawe)', 'core face (right)')}</option>
               <option value="finish:-1">{t('lico wykończenia (lewe)', 'finish face (left)')}</option><option value="finish:1">{t('lico wykończenia (prawe)', 'finish face (right)')}</option>
@@ -388,6 +387,7 @@ export default function FloorplanEditor(props: EditorProps) {
               <span className="muted">{t('przesuwa się:', 'moves:')}</span>
               <button type="button" className={dim.moving === 'a' ? 'on' : ''} aria-pressed={dim.moving === 'a'} onClick={() => { selectTool.setMoving('a'); bump(); }}>{dim.label.split(' ↔ ')[0]}</button>
               {dim.canMoveB && <button type="button" className={dim.moving === 'b' ? 'on' : ''} aria-pressed={dim.moving === 'b'} onClick={() => { selectTool.setMoving('b'); bump(); }}>{dim.label.split(' ↔ ')[1]}</button>}
+              {dim.id.startsWith('dim:') && <button type="button" title={t('Zapisz jako wymiar wiodący – jądro utrzyma tę wartość', 'Save as a driving dimension – the kernel keeps this value')} onClick={() => { selectTool.saveDriving(); setBox(null); bump(); refocus(); }}>⨍ {t('Zapisz wymiar', 'Keep dimension')}</button>}
             </div>)}
           {phone && fields.length > 0 && !showBox && <button type="button" className="fp-keypad-btn" onClick={() => setBox({ seed: '', key: Date.now() })}>⌨ {fields[0].label[locale]}</button>}
           {pending && <div className="fp-decision"><DecisionBar reason={pending.reason} locale={locale} onDecide={decide} /></div>}
