@@ -556,3 +556,54 @@ model groups appear under Wstaw / Widok / Analiza with no editor change.
 - Shell (F): on a phone in landscape (844×390) the shell chrome (header, tabs, ribbon, status) leaves ~150 px for the
   canvas and the page scrolls; the editor fits the plan into the visible part only. Suggest the phone layout (or a
   compact ribbon) whenever height < 520 px.
+
+# R2 – A tiles
+
+## A2-01 (F) – `sdk/catalog.test.ts`: cladding is no longer planned
+`types/cladding` is a real plugin now (maturity `basic`). Please move `'cladding'` from `PLANNED` to `READY` in
+`sdk/catalog.test.ts` – it is the only failing test in the r2/tiles clone ("ported types are usable, placeholders are
+planned"). The input ports it declares (SurfaceSet, ProductRef, PatternLibrary, ServicePointSet, PlacementSet) all have
+built-in producers, so "every input of a non-planned type has a built-in producer" stays green.
+
+## A2-02 (tech lead / E) – FinishLayout@1 producer notes (no change to the frozen schema)
+- `pieces[].outline` is the clipped tile CELL (tile + half a joint on each side, legacy convention) so pieces sum to the
+  net area; the visible tile is the cell shrunk by `joint.width_mm / 2`. A piece with an inner cut-out (socket box in
+  the middle of a tile) is a weakly simple "keyhole" ring (holes bridged; shoelace area is exact).
+- A cell split into separate parts (a tile straddling a narrow pier) is published as `r3c7`, `r3c7~2`, … with
+  `cut.reuseOf: 'r3c7'` on the further parts (one tile); offcut reuse across the room also sets `cut.reuseOf`.
+- `cut.minDim_mm` is the NET cut size (what the tiler cuts, joint excluded) along the cut axes.
+- `finishes` carry ALL options; `options[].active` marks the active one (measures and Quantities use it).
+- The Scene3D output of the old placeholder is dropped: the 3D model (E) renders tiles from FinishLayout
+  (one mesh per surface, `seed` per piece, `joint.color`).
+Additive wishes for FinishLayout 1.1 (optional): `pieces[].label` ('C1'…, today in the cut-list Table only),
+`pieces[].cutSize_mm: [a, b]` (net cut size in the tile frame), `bands[].orientation`, `bands[].anchor`.
+
+## A2-03 (B) – PatternLibrary 1.1 and ProductRef 1.1 (additive)
+- PatternLibrary: `unit?: { a, b, tiles: { at, rot }[] }` (custom repeat unit; lengths as `n` mm or `[cL, cW]`
+  multiples of the tile pitch – format in `kernel/tiles/patterns.ts` `CustomUnit`) and `wastePct?`. Until then custom
+  patterns stay local to the cladding component (`cladding.addPattern`).
+- ProductRef: `product.kind?: 'tile' | 'board' | 'panel' | 'paint' | 'plaster' | 'skirting'`, `product.color?` (swatch)
+  and `coverage?` (paint m²/l per coat, plaster kg/m²). Today cladding infers `tile` when `actual_mm` is present,
+  `paint` otherwise.
+
+## A2-04 (F) – review policy: accept from the editor (E19-F03-S03)
+The editor shows the layout consequence of changed surfaces (shadow layouts with the previously accepted geometry →
+changed cuts per surface, ghost on the drawing). The accepted geometry is a snapshot in the component's own part
+(`cladding.acceptSurfaces`), because the editor cannot read the accepted payload nor write `connector.accepted`.
+Request: `EditorProps.acceptInput?(connectorId)` (runtime.refresh of a review connector) and/or
+`EditorProps.acceptedInputs?: ResolvedInputs`, so "Akceptuj zmianę" writes `connector.accepted` and the snapshot goes away.
+
+## A2-05 (F) – options A/B/C (E08-F03-S01) adoption point
+Local, small API in `types/cladding` (part `options.yaml`: `{ active, options: [{ id, name, note?, finishes }] }`,
+commands `cladding.duplicateOption / setActiveOption / renameOption / removeOption`, `nextOptionId`). When the generic
+option helper lands in `sdk/`, cladding can map onto it 1:1 (options part + active setting). "Send to decision board"
+(E19-F02-S06) needs a platform action to create/connect a Decision component from an editor (`EditorProps.createConnected?`);
+until then the VariantSet output `options` is connected by hand.
+
+## A2-06 (tech lead) – tile engine in a worker (E19-F01-S01 NFR)
+`kernel/tiles` is pure and deterministic; it runs inside the engine's compute (in-thread today: 10 m² wall < 20 ms, a
+bathroom < 150 ms, 5k tiles < 1 s). Moving cladding compute to the worker executor needs no change in the plugin.
+
+## A2-07 (tech lead) – legacy parity script is local only
+`app/scripts/tiles-parity.ts <legacy-checkout>` (runs tile_layout.py next to kernel/tiles on every surface, plan group
+and option, plus a pattern × orientation sweep) is kept out of the repository on purpose (local exit criterion).

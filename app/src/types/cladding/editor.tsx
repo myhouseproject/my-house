@@ -7,7 +7,7 @@ import type { EditorProps, FrameRibbonGroup, FrameRibbonTab, Json } from '../../
 import { frameOf, parseDisplayLength } from '../../sdk';
 import { BottomSheet, CanvasView, L, ProvenanceGlyph, useIsPhone, type CanvasPointer, type CanvasViewApi } from '../../sdk/ui';
 import { toWorld } from '../../sdk/ui/view';
-import type { ServicePointSet } from '../../contracts/interiors';
+import type { PlacementSet, ServicePointSet } from '../../contracts/interiors';
 import type { P, Piece } from '../../kernel/tiles';
 import { BUILTIN_PATTERNS, bboxOf, inShape, optimiseOrigin, scoreBand, shapesArea } from '../../kernel/tiles';
 import type { EvalContext, OptionLayout, ProductRec, SurfaceRec } from './engine';
@@ -60,7 +60,12 @@ export default function CladdingEditor(props: EditorProps) {
   const shownDesign = drag && sel?.design && band ? { ...sel.design, bands: sel.design.bands.map(b => (b.id === band.id ? { ...b, origin: drag.origin } : b)) } : sel?.design;
 
   // service points projected on the selected surface (start point snaps)
-  const points = useMemo(() => (sel ? projectPoints(sel.rec, (inputs.points ?? []).flatMap(x => (x.payload as ServicePointSet | undefined)?.points ?? [])) : []), [sel, inputs.points]);
+  const points = useMemo(() => (sel ? [
+    ...projectPoints(sel.rec, (inputs.points ?? []).flatMap(x => (x.payload as ServicePointSet | undefined)?.points ?? [])),
+    // fixture axes (washbasin, WC, shower drain…): the placement point projected onto the surface
+    ...projectPoints(sel.rec, (inputs.placements ?? []).flatMap(x => (x.payload as PlacementSet | undefined)?.placements ?? [])
+      .map(p => ({ urn: p.urn, kind: p.product.split('#').pop() ?? 'armatura', position: [p.transform.x_mm, p.transform.y_mm] as [number, number], height_mm: p.transform.z_mm }))),
+  ] : []), [sel, inputs.points, inputs.placements]);
   const snaps = useMemo(() => (sel ? snapLines(sel.rec, points) : { u: [], v: [] }), [sel, points]);
 
   // review: surfaces whose geometry changed since it was accepted

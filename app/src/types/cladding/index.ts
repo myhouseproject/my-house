@@ -24,6 +24,7 @@ const plugin = definePlugin({
         input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'pinned' }),
         input('patterns', 'PatternLibrary', '0..1', { pl: 'Wzory układu', en: 'Patterns' }, { policy: 'pinned' }),
         input('points', 'ServicePointSet', '0..n', { pl: 'Punkty instalacji', en: 'Service points' }),
+        input('placements', 'PlacementSet', '0..n', { pl: 'Armatura i meble', en: 'Fixtures' }),
       ],
       outputs: [
         output('layout', 'FinishLayout', { pl: 'Układ okładzin', en: 'Finish layout' }, 'heavy'),
