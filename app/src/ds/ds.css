@@ -139,7 +139,8 @@
 .ds-tabs--sm .ds-tab { height: 32px; font-size: 13px; padding: 0 8px; }
 
 /* ---------- Toast ---------- */
-.ds-toasts { font: 14px/20px var(--font-ui); position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; width: min(520px, calc(100vw - 24px)); pointer-events: none; }
+/* bottom-left, above the status bar and right of the rail: never over the inspector / right panel or its buttons */
+.ds-toasts { font: 14px/20px var(--font-ui); position: fixed; left: 76px; bottom: 40px; z-index: 200; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: min(420px, calc(100vw - 88px)); pointer-events: none; }
 .ds-toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; border-radius: var(--radius-control); padding: 10px 8px 10px 14px; font-size: 14px; box-shadow: var(--float-shadow); }
 .ds-toast--danger { background: var(--danger-fg); }
 .ds-toast--warning { background: var(--warning-fg); }
@@ -147,7 +148,7 @@
 .ds-toast__action { border: 0; background: none; color: #A9C4EA; font-weight: 600; cursor: pointer; padding: 4px 8px; border-radius: 4px; min-height: 32px; }
 .ds-toast__action:hover { background: rgba(255,255,255,.1); }
 .ds-toast__x { border: 0; background: none; color: #D1D5DB; display: inline-flex; align-items: center; justify-content: center; padding: 6px; min-width: 28px; min-height: 28px; border-radius: 4px; cursor: pointer; }
-@media (max-width: 767px) { .ds-toasts { bottom: 80px; } }
+@media (max-width: 767px) { .ds-toasts { left: 12px; bottom: 80px; width: calc(100vw - 24px); } }
 
 /* ---------- Empty, banner, skeleton ---------- */
 .ds-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 24px; color: var(--ink-2); }

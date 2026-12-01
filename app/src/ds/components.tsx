@@ -318,6 +318,8 @@ export function Tabs({ items, value, onChange, label, size = 'md' }: { items: Ta
 // ---------- Toast ----------
 export interface ToastInput { text: string; tone?: 'neutral' | 'danger' | 'success' | 'warning'; action?: { label: string; onClick(): void } }
 interface ToastEntry extends ToastInput { id: number }
+/** Auto-dismiss: 5 s, 8 s when the toast carries an action (Cofnij …) or reports an error. */
+export const toastDuration = (t: Pick<ToastInput, 'action' | 'tone'>) => (t.action || t.tone === 'danger' ? 8000 : 5000);
 const ToastCtx = createContext<(t: ToastInput) => void>(() => undefined);
 export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -326,7 +328,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((t: ToastInput) => {
     const id = ++seq.current;
     setItems(xs => [...xs, { ...t, id }].slice(-2));
-    setTimeout(() => setItems(xs => xs.filter(x => x.id !== id)), t.action || t.tone === 'danger' ? 10000 : 6000);
+    setTimeout(() => setItems(xs => xs.filter(x => x.id !== id)), toastDuration(t));
   }, []);
   return (
     <ToastCtx.Provider value={push}>
