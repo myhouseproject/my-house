@@ -116,15 +116,18 @@ export function Input({ label, hint, error, suffix, hideLabel, id, className, ..
 }
 
 export interface SelectOption { value: string; label: string; disabled?: boolean }
-export function Select({ label, options, value, onChange, hideLabel, id, className, disabled, placeholder }: {
+/** aria-* a wrapping kit Field passes to its control. */
+export type FieldAria = { 'aria-describedby'?: string; 'aria-invalid'?: boolean; 'aria-required'?: boolean };
+
+export function Select({ label, options, value, onChange, hideLabel, id, className, disabled, placeholder, ...aria }: {
   label?: string; options: SelectOption[]; value: string; onChange(v: string): void; hideLabel?: boolean; id?: string; className?: string; disabled?: boolean; placeholder?: string;
-}) {
+} & FieldAria) {
   const auto = useId(); const sid = id ?? auto;
   return (
     <div className={cx('ds-field', className)}>
       {label && <label htmlFor={sid} className={cx('ds-label', hideLabel && 'ds-sr')}>{label}</label>}
       <div className="ds-select">
-        <select id={sid} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
+        <select id={sid} value={value} disabled={disabled} {...aria} onChange={e => onChange(e.target.value)}>
           {placeholder !== undefined && <option value="">{placeholder}</option>}
           {options.map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
         </select>
@@ -150,9 +153,9 @@ export function SearchBox({ value, onChange, placeholder, label, kbd, onFocus, o
 
 /** Single choice among 2–5 short options: a radiogroup with roving tabindex (only the checked option is a tab stop;
  *  arrow keys, Home and End move and select, WAI-ARIA radio group pattern). */
-export function Segmented<T extends string>({ options, value, onChange, label, size = 'md' }: {
-  options: { value: T; label: string; icon?: string; title?: string }[]; value: T; onChange(v: T): void; label: string; size?: 'sm' | 'md';
-}) {
+export function Segmented<T extends string>({ options, value, onChange, label, size = 'md', id, ...aria }: {
+  options: { value: T; label: string; icon?: string; title?: string }[]; value: T; onChange(v: T): void; label: string; size?: 'sm' | 'md'; id?: string;
+} & FieldAria) {
   const ref = useRef<HTMLDivElement>(null);
   const cur = Math.max(0, options.findIndex(o => o.value === value));
   const onKey = (e: ReactKeyboardEvent) => {
@@ -162,7 +165,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
     ref.current?.querySelectorAll<HTMLElement>('[role=radio]')[n]?.focus();
   };
   return (
-    <div ref={ref} className={cx('ds-seg', size === 'sm' && 'ds-seg--sm')} role="radiogroup" aria-label={label} onKeyDown={onKey}>
+    <div ref={ref} className={cx('ds-seg', size === 'sm' && 'ds-seg--sm')} role="radiogroup" id={id} aria-label={label} {...aria} onKeyDown={onKey}>
       {options.map((o, i) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} title={o.title} tabIndex={i === cur ? 0 : -1}
           className={cx(o.value === value && 'is-on')} onClick={() => onChange(o.value)}>

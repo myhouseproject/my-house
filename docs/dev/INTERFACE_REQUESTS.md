@@ -1336,3 +1336,5 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
 - **Bundle:** keep heavy modules out of `sdk/ui/kit` – anything the kit imports lands in the shell chunk, and a module
   shared with the boot chunk is split out of it (that is why `NumberField` has its own small parser, `kit/parse.ts`,
   and takes the kernel grammar through its `parse` prop).
+
+- Shared sdk files also touched by S1a (no caller changed behaviour, all pass locale explicitly): `sdk/frame.ts` (formatDisplayLength default locale 'en' — S2 owns this file), `sdk/expr.ts` (fmt* default 'en'), `sdk/ui/{InspectorRows,WhyButton,Icon}.tsx` (thin wrappers over the kit), `sdk/ui/editors.css` (token aliases).

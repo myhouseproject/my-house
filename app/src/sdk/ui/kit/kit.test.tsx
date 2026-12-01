@@ -334,7 +334,7 @@ describe('kit stylesheet', () => {
   it('every form control and the secondary button draw their boundary with --control-border (ux-v2 §12)', () => {
     for (const sel of ['.ds-btn, .mh-editor .btn', '.ds-input, .ds-select', '.ds-search', '.ds-seg', '.ds-check__box', '.ds-chip', '.ds-iconbtn--outline, .mh-editor .icon-btn'])
       expect(rule(sel), sel).toContain('var(--control-border)');
-    expect(rule('input, select, textarea')).toContain('--line-strong: var(--control-border)');
+    expect(rule('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')).toContain('--line-strong: var(--control-border)');
   });
   it('the legacy editor classes are aliases of the kit rules, and editors.css no longer defines them or copies token colours', () => {
     expect(css).toContain('.ds-btn--primary, .mh-editor .btn.primary {');

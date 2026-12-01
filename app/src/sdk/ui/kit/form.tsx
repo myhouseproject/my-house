@@ -7,7 +7,7 @@ import {
   type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode,
 } from 'react';
 import { parseKitLength, parseKitNumber, type KitParseResult } from './parse';
-import { cx } from './components';
+import { cx, type FieldAria } from './components';
 import { I, Icon } from './icons';
 import { kitStrings } from './strings';
 
@@ -73,16 +73,17 @@ export function FieldHeader({ title, kind, children, classic }: { title: ReactNo
 }
 
 // ---------- Checkbox ----------
-export function Checkbox({ label, checked, onChange, indeterminate, disabled, hint, id, className }: {
+export function Checkbox({ label, checked, onChange, indeterminate, disabled, hint, id, className, ...aria }: {
   label: ReactNode; checked: boolean; onChange(v: boolean): void; indeterminate?: boolean; disabled?: boolean; hint?: ReactNode; id?: string; className?: string;
-}) {
+} & FieldAria) {
   const auto = useId(); const cid = id ?? auto;
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (ref.current) ref.current.indeterminate = !!indeterminate; }, [indeterminate]);
   return (
     <div className={cx('ds-check', disabled && 'is-disabled', className)}>
       <input ref={ref} id={cid} type="checkbox" className="ds-check__box" checked={checked} disabled={disabled}
-        aria-checked={indeterminate ? 'mixed' : undefined} aria-describedby={hint ? `${cid}-hint` : undefined} onChange={e => onChange(e.target.checked)} />
+        aria-checked={indeterminate ? 'mixed' : undefined} aria-describedby={[aria['aria-describedby'], hint ? `${cid}-hint` : ''].filter(Boolean).join(' ') || undefined}
+        aria-invalid={aria['aria-invalid']} aria-required={aria['aria-required']} onChange={e => onChange(e.target.checked)} />
       <label htmlFor={cid} className="ds-check__label">{label}</label>
       {hint && <div id={`${cid}-hint`} className="ds-hint ds-check__hint">{hint}</div>}
     </div>
@@ -140,10 +141,10 @@ export function NumberField({ label, value, onCommit, kind = 'length', unit = ki
     if (min !== undefined && max !== undefined) return S.between(f(min), f(max), unitText);
     return min !== undefined ? S.atLeast(f(min), unitText) : S.atMost(f(max!), unitText);
   };
+  // Leaves edit mode only on success: on an error the typed text stays so the user can correct it.
   const commit = (): boolean => {
-    setEditing(false);
     const raw = text.trim();
-    if (raw === shown || raw === '') { setText(shown); setOwn(''); return true; }
+    if (raw === shown || raw === '') { setEditing(false); setText(shown); setOwn(''); return true; }
     let mm: number, relative = false;
     if (kind === 'length') {
       const r = parse(raw, lenUnit ?? 'mm');
@@ -157,7 +158,7 @@ export function NumberField({ label, value, onCommit, kind = 'length', unit = ki
     }
     const abs = relative && value !== null ? value + mm : mm;
     if ((min !== undefined && abs < min) || (max !== undefined && abs > max)) { setOwn(rangeText()); return false; }
-    setOwn('');
+    setOwn(''); setEditing(false);
     onCommit(mm, { expression: raw, relative });
     return true;
   };
@@ -166,6 +167,7 @@ export function NumberField({ label, value, onCommit, kind = 'length', unit = ki
     else if (e.key === 'Escape') { if (text !== shown || own) { e.preventDefault(); e.stopPropagation(); setText(shown); setOwn(''); setEditing(false); } }
     else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && value !== null && !readOnly) {
       e.preventDefault();
+      if (text.trim() !== shown) { commit(); return; } // typed text first; the next arrow steps from it
       const d = (step ?? scale) * (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
       const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value + d));
       if (next !== value) onCommit(next, { expression: String(next), relative: false });

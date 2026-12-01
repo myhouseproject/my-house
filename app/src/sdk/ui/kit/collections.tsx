@@ -74,6 +74,7 @@ export interface ListGroup { id: string; label: string; rows: ListRow[] }
 export function ListRows({ groups, selected, onSelect, label, empty, className }: {
   groups: ListGroup[]; selected?: string | null; onSelect(id: string): void; label: string; empty?: ReactNode; className?: string;
 }) {
+  const uid = useId();
   const ref = useRef<HTMLDivElement>(null);
   const flat = groups.flatMap(g => g.rows);
   const selIdx = flat.findIndex(r => r.id === selected);
@@ -90,8 +91,8 @@ export function ListRows({ groups, selected, onSelect, label, empty, className }
   return (
     <div ref={ref} role="listbox" aria-label={label} className={cx('ds-listrows', className)} onKeyDown={onKey}>
       {groups.filter(g => g.rows.length).map(g => (
-        <div key={g.id} role="group" aria-labelledby={`lr-${g.id}`} className="ds-listrows__group">
-          <div id={`lr-${g.id}`} role="presentation" className="ds-listrows__head">{g.label} ({g.rows.length})</div>
+        <div key={g.id} role="group" aria-labelledby={`${uid}-lr-${g.id}`} className="ds-listrows__group">
+          <div id={`${uid}-lr-${g.id}`} role="presentation" className="ds-listrows__head">{g.label} ({g.rows.length})</div>
           {g.rows.map(r => {
             const i = ++k;
             return (

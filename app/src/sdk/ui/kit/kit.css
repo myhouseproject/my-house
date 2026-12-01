@@ -23,7 +23,7 @@
 
 /* Form controls anywhere – kit, shell pages, editors' own stylesheets: a boundary drawn with a divider token is
    re-pointed to --control-border on the control itself (borderless controls stay borderless). */
-input, select, textarea { --line: var(--control-border); --line-strong: var(--control-border); --line-subtle: var(--control-border); }
+input:not(:disabled), select:not(:disabled), textarea:not(:disabled) { --line: var(--control-border); --line-strong: var(--control-border); --line-subtle: var(--control-border); }
 
 /* ---------- Button (aliases: .mh-editor .btn …) ---------- */
 .ds-btn, .mh-editor .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--control-h); padding: 0 14px; border-radius: var(--radius-control);

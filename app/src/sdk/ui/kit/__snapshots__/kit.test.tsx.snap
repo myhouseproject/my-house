@@ -840,8 +840,8 @@ exports[`gallery (Settings › Design system) > renders every kit component (sna
 <h3 class="ds-h3">ListRows · CatalogGrid · PageStrip</h3>
 <div class="ds-gallery__panes">
 <div role="listbox" aria-label="Elements" class="ds-listrows">
-<div role="group" aria-labelledby="lr-rooms" class="ds-listrows__group">
-<div id="lr-rooms" role="presentation" class="ds-listrows__head">Rooms (2)</div>
+<div role="group" aria-labelledby=":R3a:-lr-rooms" class="ds-listrows__group">
+<div id=":R3a:-lr-rooms" role="presentation" class="ds-listrows__head">Rooms (2)</div>
 <div role="option" aria-selected="false" tabindex="-1" class="ds-listrows__row">
 <span class="ds-grow ds-listrows__label">Living room</span>
 <span class="ds-listrows__value ds-num">37.7 m²</span>
@@ -851,8 +851,8 @@ exports[`gallery (Settings › Design system) > renders every kit component (sna
 <span class="ds-listrows__value ds-num">12.4 m²</span>
 </div>
 </div>
-<div role="group" aria-labelledby="lr-windows" class="ds-listrows__group">
-<div id="lr-windows" role="presentation" class="ds-listrows__head">Windows (1)</div>
+<div role="group" aria-labelledby=":R3a:-lr-windows" class="ds-listrows__group">
+<div id=":R3a:-lr-windows" role="presentation" class="ds-listrows__head">Windows (1)</div>
 <div role="option" aria-selected="false" tabindex="-1" class="ds-listrows__row">
 <span class="ds-grow ds-listrows__label">O1</span>
 <span class="ds-listrows__value ds-num">120 × 150</span>
