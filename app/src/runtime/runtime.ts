@@ -35,7 +35,7 @@ export interface EngineExtras {
   /** Component.state to persist at save. */
   stateFor(result: EngineResult, id: ComponentId, at: string): Component['state'] | undefined;
 }
-export type RuntimeEngine = Engine & Partial<EngineExtras>;
+export type RuntimeEngine = Omit<Engine, 'inputHash' | 'stateFor'> & Partial<EngineExtras>;
 type EvalResult = EngineResult & { inputHashes?: Record<ComponentId, Record<string, string>> };
 const isAbort = (e: unknown) => (e as Error)?.name === 'AbortError';
 
