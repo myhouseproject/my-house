@@ -1,5 +1,8 @@
 # my-house — Product, Platform, UX and Architecture Design
 
+> **Update 2026-12-01:** superseded in parts by `docs/design/` (Fabric-style workspaces, components and typed connectors, no forced order). Where this document describes a phase order, read it as build priority only.
+
+
 | | |
 |---|---|
 | Status | Proposal v1 — 2026-11-30 |
