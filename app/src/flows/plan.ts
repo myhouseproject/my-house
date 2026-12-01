@@ -92,7 +92,8 @@ class Wiring {
     const fm = this.registry.get(f.type)?.manifest, tm = this.registry.get(t.type)?.manifest;
     if (!fm || !tm) return false;
     let any = false;
-    // a pinned connector needs an output hash, which a pure planner does not have: start as 'review' (pin later)
+    // 'pinned' inputs are planned without a pin: core accepts a pending pin and the runtime pins the source's current
+    // output right after the changeset commits
     for (const inp of tm.ports.inputs) {
       const single = inp.cardinality === '1' || inp.cardinality === '0..1';
       if (single && t.connectors.some(k => k.port === inp.name)) continue;
@@ -101,7 +102,7 @@ class Wiring {
       const taken = new Set(t.connectors.map(k => k.id));
       const kid = uniqueId(`c-${inp.name}`, taken);
       t.connectors.push({ id: kid, port: inp.name, source: from, sourcePort: out.name });
-      this.commands.push({ type: 'core.connect', target: `${this.ws}/${to}`, payload: { connector: { id: kid, target: { port: inp.name }, source: { component: from, port: out.name }, policy: inp.defaultPolicy === 'pinned' ? 'review' : inp.defaultPolicy } as unknown as Json } });
+      this.commands.push({ type: 'core.connect', target: `${this.ws}/${to}`, payload: { connector: { id: kid, target: { port: inp.name }, source: { component: from, port: out.name }, policy: inp.defaultPolicy } as unknown as Json } });
       this.wired.push({ from, to, port: inp.name });
       any = true;
     }

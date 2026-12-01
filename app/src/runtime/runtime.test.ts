@@ -195,3 +195,26 @@ describe('connect to a pinned input from a source created a moment ago (UX walkt
     expect(k.pin?.outputHash).toBeTruthy();
   });
 });
+
+describe('pin-pending connectors (one rule for every creation path)', () => {
+  it('a transaction may create a same-workspace connector "pinned" without a pin; the runtime pins it after commit', async () => {
+    const d = deps(), rt = createRuntime(d);
+    await rt.ready;
+    await rt.createWorkspace({ name: 'Pin house 2' });
+    const a = rt.createComponent({ type: 'test.source', name: 'Src' });
+    const s = rt.createComponent({ type: 'test.sink', name: 'Sum' });
+    const ws = rt.getSnapshot().current!.workspace.id;
+    rt.transact('template', [{ type: 'core.connect', target: `${ws}/${s}`, payload: { connector: { id: 'c-values', target: { port: 'values' }, source: { component: a, port: 'values' }, policy: 'pinned' } } }]);
+    await rt.idle();
+    const k = rt.getSnapshot().current!.components[s].component.connectors.find(x => x.id === 'c-values')!;
+    expect(k.policy).toBe('pinned');
+    expect(k.pin?.outputHash).toBeTruthy();
+  });
+  it('a cross-workspace reference still needs its pin', async () => {
+    const { checkConnect } = await import('../commands/core');
+    const { rt, a, s } = await seeded();
+    const st = rt.getSnapshot().current!;
+    const r = checkConnect(st, s, { id: 'x', target: { port: 'values' }, source: { component: `other/${a}`, port: 'values' }, policy: 'pinned' }, { registry: fakeRegistry() } as never);
+    expect(r.ok).toBe(false);
+  });
+});

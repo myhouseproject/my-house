@@ -110,7 +110,11 @@ export function checkConnect(state: ProjectState, targetId: ComponentId, k: Conn
   }
   if (inPort && (inPort.cardinality === '1' || inPort.cardinality === '0..1') && target.component.connectors.some(x => x.target.port === k.target.port))
     return { ok: false, reason: `Input '${k.target.port}' accepts one connector` };
-  if (k.policy === 'pinned' && !k.pin) return { ok: false, reason: 'A pinned connector needs a pin (output hash)' };
+  // A same-workspace connector may be created 'pinned' without a pin: the pin is pending and the runtime sets it to the
+  // source's current output hash right after the changeset commits (one rule for every creation path – templates,
+  // workflow planners, Nowy składnik, runtime.connect). Until then the engine uses the current output. A cross-workspace
+  // reference must carry its pin (its hash comes from the other workspace, known when the connector is made).
+  if (k.policy === 'pinned' && !k.pin && crossWs) return { ok: false, reason: 'A pinned connector needs a pin (output hash)' };
   return ctx.validateConnect?.(state, targetId, k) ?? { ok: true };
 }
 
