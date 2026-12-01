@@ -13,7 +13,7 @@ export type Tool = 'pan' | 'move' | 'place' | 'parcel' | 'info' | 'draw';
 export interface MapFeature { id: string; kind: string; type: 'polygon' | 'line' | 'point'; coords: XY[]; label?: string }
 export interface MapData {
   crs: GridCrs;
-  rasters: { key: string; sourceId: string; layer?: string; opacity: number }[];
+  rasters: { key: string; sourceId: string; layer?: string; opacity: number; title?: string }[];
   images: { key: string; url: string; corners: [XY, XY, XY]; opacity: number }[];
   parcels: { id: string; ring: XY[]; own: boolean; label: string }[];
   setbacks: XY[][];
@@ -27,6 +27,9 @@ export interface MapData {
   trueNorthDeg: number;            // map rotation of true north vs grid north (deg, clockwise)
 }
 
+export interface LayerIssue { key: string; title: string; state: 'slow' | 'error' }
+export const LAYER_SLOW_MS = 8000;
+
 const W2S = (v: View, w: number, h: number) => (p: XY): XY => [(p[0] - v.cx) / v.mpp + w / 2, (v.cy - p[1]) / v.mpp + h / 2];
 const S2W = (v: View, w: number, h: number) => (s: XY): XY => [v.cx + (s[0] - w / 2) * v.mpp, v.cy - (s[1] - h / 2) * v.mpp];
 const css = (name: string, fallback: string) => (typeof getComputedStyle !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback : fallback);
@@ -34,13 +37,19 @@ const css = (name: string, fallback: string) => (typeof getComputedStyle !== 'un
 export function MapView(props: {
   data: MapData; view: View; onView(v: View): void; tool: Tool; label: string;
   onPick?(p: XY): void; onMoveHouse?(d: XY): void; onRotateHouse?(deg: number): void; onAttribution?(a: string[]): void; onPointer?(p: XY | null): void;
+  /** Layers whose current image is slow (> LAYER_SLOW_MS) or failed – the editor names them instead of a white map. */
+  onLayerIssues?(issues: LayerIssue[]): void;
 }) {
   const { data, view, tool } = props;
   const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number]>([800, 600]);
   const [pieces, setPieces] = useState<Record<string, RasterPiece[]>>({});
-  const [, force] = useState(0);
+  // bumped on every image load/error: the draw effect depends on it, so each layer appears as soon as it arrives
+  // (one slow source never holds back the others)
+  const [tick, force] = useState(0);
   const images = useRef(new Map<string, HTMLImageElement>());
+  const failed = useRef(new Set<string>());
+  const [slowTick, setSlowTick] = useState(0);
   const drag = useRef<{ mode: 'pan' | 'house' | 'rotate'; start: XY; view: View; last: XY; pointers: Map<number, XY>; pinch?: number } | null>(null);
   const [ghost, setGhost] = useState<{ d: XY; rot: number }>({ d: [0, 0], rot: 0 });
 
@@ -64,6 +73,7 @@ export function MapView(props: {
         try { next[r.key] = await svc.raster(r.sourceId, { crs: data.crs, bbox, width: w, height: h, ...(r.layer ? { layer: r.layer } : {}) }); } catch { next[r.key] = []; }
       }));
       setPieces(next);
+      setTimeout(() => setSlowTick(x => x + 1), LAYER_SLOW_MS);
       props.onAttribution?.([...new Set(Object.values(next).flat().map(p => p.attribution).filter(Boolean))]);
     }, 220);
     return () => clearTimeout(t);
@@ -74,7 +84,8 @@ export function MapView(props: {
     if (!im && typeof Image !== 'undefined') {
       im = new Image();
       if (cors) im.crossOrigin = 'anonymous';
-      im.onload = () => force(x => x + 1);
+      im.onload = () => { failed.current.delete(url); force(x => x + 1); };
+      im.onerror = () => { failed.current.add(url); force(x => x + 1); };
       im.src = url;
       images.current.set(url, im);
       if (images.current.size > 300) { const k = images.current.keys().next().value as string; images.current.delete(k); }
@@ -157,7 +168,22 @@ export function MapView(props: {
     const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(m => m / view.mpp > 70) ?? 5000, px = nice / view.mpp;
     g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(10, h - 28, px + 50, 20);
     g.fillStyle = '#111827'; g.fillRect(16, h - 16, px, 4); g.font = '11px system-ui'; g.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, 20 + px, h - 12);
-  }, [data, view, size, pieces, ghost, tool]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, view, size, pieces, ghost, tool, tick]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // layer health: a layer whose image errored, or is still loading LAYER_SLOW_MS after it was requested
+  const issueKey = useRef('');
+  useEffect(() => {
+    const issues: LayerIssue[] = [];
+    for (const r of data.rasters) {
+      const ps = pieces[r.key] ?? [];
+      if (!ps.length) continue;
+      const ims = ps.map(p => images.current.get(p.url));
+      const state = ps.some(p => failed.current.has(p.url)) ? 'error' : slowTick && ims.some(im => !im || !im.complete) ? 'slow' : null;
+      if (state) issues.push({ key: r.key, title: r.title ?? r.sourceId, state });
+    }
+    const k = JSON.stringify(issues);
+    if (k !== issueKey.current) { issueKey.current = k; props.onLayerIssues?.(issues); }
+  }, [tick, slowTick, pieces, data.rasters]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const local = (e: { clientX: number; clientY: number }): XY => { const r = cv.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const onDown = (e: RPointerEvent<HTMLCanvasElement>) => {

@@ -14,6 +14,7 @@
 .st-3d canvas { display: block; }
 .st-3d-err { position: absolute; left: 12px; top: 12px; background: var(--warning-bg); color: var(--warning-fg); padding: 6px 10px; border-radius: var(--radius-control); max-width: 80%; }
 .st-attrib { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--ink-2); padding: 3px 8px; background: var(--surface); border-top: 1px solid var(--line); min-height: 22px; flex-wrap: wrap; }
+.st-layer-issues { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; padding: 4px 8px; background: var(--warn-bg, #fef3c7); color: var(--warn-ink, #92400e); border-top: 1px solid var(--line); }
 .st-glogo { font-weight: 700; letter-spacing: .01em; color: #3c4043; white-space: nowrap; }
 .st-busy { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-pill); padding: 6px 14px; box-shadow: var(--float-shadow); font-size: 13px; }
 .st-side { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--surface); }

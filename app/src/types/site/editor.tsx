@@ -14,7 +14,7 @@ import {
 import { terrainHeightAt } from '../../contracts/site';
 import { boundaryDistances, buildingOf, featuresOut, frameOf as siteFrame, geoReference, sitePart, sitePlacement, terrainOut } from './compute';
 import type { GeoPart, LevelInput, SitePart } from './model';
-import { MapView, type MapData, type Tool, type View } from './MapView';
+import { MapView, type LayerIssue, type MapData, type Tool, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
@@ -79,6 +79,7 @@ export default function SiteEditor(props: EditorProps) {
   const [draft, setDraft] = useState<XY[]>([]);
   const [info, setInfo] = useState<(FeatureInfo & { source: SourceInfo })[]>([]);
   const [attr, setAttr] = useState<string[]>([]);
+  const [layerIssues, setLayerIssues] = useState<LayerIssue[]>([]);
   const [attr3d, setAttr3d] = useState('');
   const [showShadows, setShowShadows] = useState(true);
   const [showContours, setShowContours] = useState(true);
@@ -115,7 +116,7 @@ export default function SiteEditor(props: EditorProps) {
     const cstep = (num(contourStep) ?? 0.5) * 1000;
     return {
       crs,
-      rasters: part.layers.filter(l => l.kind === 'raster' && l.visible && l.sourceId && !l.image).map(l => ({ key: l.id, sourceId: l.sourceId!, ...(l.layer ? { layer: l.layer } : {}), opacity: l.opacity })),
+      rasters: part.layers.filter(l => l.kind === 'raster' && l.visible && l.sourceId && !l.image).map(l => ({ key: l.id, sourceId: l.sourceId!, ...(l.layer ? { layer: l.layer } : {}), opacity: l.opacity, title: l.title })),
       images: part.layers.filter(l => l.visible && l.image).map(l => ({ key: l.id, url: blobUrl(l.image!.blob), corners: l.image!.corners.map(c => toView(l.image!.crs, c)) as [XY, XY, XY], opacity: l.opacity })),
       parcels: part.parcels.map(x => ({ id: x.id, ring: x.outline.map(q => toView(x.crs, q)), own: x.role === 'own', label: x.number ?? x.id })),
       setbacks: (site.setbacks.flatMap(s => s.line ?? []) as XY[][]).map(r => r.map(pcsToView)),
@@ -551,12 +552,16 @@ export default function SiteEditor(props: EditorProps) {
         </div>
         {mode === '2d'
           ? <MapView data={mapData} view={view} onView={setView} tool={tool} label={t('Mapa otoczenia działki. Strzałki przesuwają widok, plus i minus zmieniają skalę, Enter wskazuje punkt w środku mapy.', 'Site map')}
-              onPick={onPick} onMoveHouse={moveHouse} onRotateHouse={rotateHouse} onAttribution={setAttr} onPointer={setCursor} />
+              onPick={onPick} onMoveHouse={moveHouse} onRotateHouse={rotateHouse} onAttribution={setAttr} onPointer={setCursor} onLayerIssues={setLayerIssues} />
           : v3d}
         <div className="st-attrib" aria-label={t('Źródła danych na mapie', 'Map data attribution')}>
           {googleVisible && <span className="st-glogo">Google Maps</span>}
           <span>{attributionText || t('Brak warstw podkładu – dodaj w zakładce „Warstwy”.', 'No background layers.')}</span>
         </div>
+        {mode === '2d' && layerIssues.length > 0 && <div className="st-layer-issues" role="status">
+          {layerIssues.map(i => <span key={i.key}>{i.state === 'error' ? t(`Warstwa „${i.title}” niedostępna – serwer nie zwrócił obrazu.`, `Layer "${i.title}" unavailable.`) : t(`Warstwa „${i.title}” wczytuje się wolno – serwer odpowiada z opóźnieniem; pozostałe warstwy działają.`, `Layer "${i.title}" is slow.`)}</span>)}
+          <button className="st-link" onClick={() => setTab('layers')}>{t('Warstwy', 'Layers')}</button>
+        </div>}
         {busy && <div className="st-busy" role="status">{busy}</div>}
         {mode === '2d' && !part.layers.length && !ro && (
           <div className="st-start" role="note">
