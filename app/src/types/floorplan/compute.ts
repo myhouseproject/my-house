@@ -1,6 +1,7 @@
 // Floor plan outputs on the kernel: Geometry.Level@1.1 (+ the PlanSolution as `solution`) and RoomSet@1.1,
 // checks (kernel problems + claim checks) and measures. Pure and deterministic; the solve is memoised per
 // parts object so outputs and checks share one solve.
+import { heightWhy } from './heights';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs, Status } from '../../sdk';
 import { urnOf, weakest } from '../../sdk';
 import type { PlanSolution } from '../../kernel';
@@ -45,6 +46,8 @@ export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: strin
   const rooms = s.rooms.filter(r => r.polygon.length >= 3).map(r => ({
     urn: urn(r.id), id: r.id, number: r.number, name: r.name, polygon: stableStart(r.polygon as P2[], evStart.get(r.id)), area_m2: r.area_m2.v, perimeter_mm: Math.round(r.perimeter_m.v * 10000) / 10,
     clearHeight_mm: r.clearHeight.v, ...(ev.get(r.id) !== undefined ? { reported_area_m2: ev.get(r.id)! } : {}), status: r.status,
+    // R2 heights (additive, read by engine/why.ts): level default vs room override vs measurement
+    why: { clearHeight_mm: heightWhy(pp.rooms.rooms.find(x => x.id === r.id)?.clear_height, s.level.ceiling.v, r.clearHeight.v) },
   }));
   const slabs: GeometryLevel['slabs'] = [];          // slabs are owned by the building model
   const status = weakest([...walls, ...openings, ...rooms].map(x => x.status));
@@ -58,6 +61,7 @@ export function roomSet(g: GeometryLevel): RoomSet {
   const rooms = g.rooms.map(r => ({
     urn: r.urn, id: r.id, number: r.number, name: r.name, level: g.level.id, polygon: r.polygon, area_m2: r.area_m2,
     perimeter_mm: r.perimeter_mm, clearHeight_mm: r.clearHeight_mm, ...(r.reported_area_m2 !== undefined ? { reported_area_m2: r.reported_area_m2 } : {}),
+    ...((r as { why?: unknown }).why ? { why: (r as { why?: unknown }).why } : {}),
     openings: g.openings.filter(o => o.rooms.includes(r.number)).map(o => ({ urn: o.urn, id: o.id, type: o.type, width_mm: o.width_mm, height_mm: Math.round((o.head_mm - o.sill_mm) * 10) / 10, sill_mm: o.sill_mm })),
     status: r.status,
   }));

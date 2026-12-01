@@ -39,6 +39,7 @@ export function authoredParams(parts: Readonly<Parts>): Map<string, Record<strin
       if (o.corner) r.offset = o.corner.offset;
       out.set(o.id, r);
     }
+    for (const r of pp.rooms.rooms) if (r.clear_height) out.set(r.id, { clearHeight: r.clear_height });
     for (const d of pp.walls.dimensions) out.set('ddim:' + d.id, { target: d.target });
   } catch { /* unreadable parts */ }
   return out;
