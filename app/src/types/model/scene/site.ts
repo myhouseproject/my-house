@@ -87,8 +87,9 @@ export function contextScene(raw: unknown): SiteContext['scene'] {
   const s = raw as { nodes?: unknown; materials?: unknown; status?: unknown } | null;
   if (!s || !Array.isArray(s.nodes)) return null;
   const pre = (id: unknown) => `site:${String(id)}`;
-  const nodes = (s.nodes as Record<string, unknown>[]).filter(n => n && typeof n.id === 'string').map(n => ({
-    ...n, id: pre(n.id), ...(typeof n.parent === 'string' ? { parent: pre(n.parent) } : {}),
+  // group nodes (no geometry) are dropped – the viewer draws a flat list, the site layer is the grouping
+  const nodes = (s.nodes as Record<string, unknown>[]).filter(n => n && typeof n.id === 'string' && n.geometry).map(({ parent: _p, ...n }) => ({
+    ...n, id: pre(n.id),
     ...(typeof n.material === 'string' ? { material: pre(n.material) } : {}), layer: 'site',
     // the Site's own element kind / owner are kept; never routed (category 'site' is read-only in this editor)
   }));

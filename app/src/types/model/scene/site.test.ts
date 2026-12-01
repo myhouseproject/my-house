@@ -50,8 +50,8 @@ describe('site context inputs of the building model (G-06)', () => {
   });
   it('neighbour buildings join the scene in the site layer with prefixed ids and materials', () => {
     const s = contextScene(ctxScene)!;
-    expect(s.nodes.map(n => n.id)).toEqual(['site:site', 'site:b1']);
-    expect(s.nodes[1]).toMatchObject({ parent: 'site:site', material: 'site:site-building', layer: 'site' });
+    expect(s.nodes.map(n => n.id)).toEqual(['site:b1']);
+    expect(s.nodes[0]).toMatchObject({ material: 'site:site-building', layer: 'site', pick: 'ws/site#b1' });
     const merged = withContext({ units: 'm', nodes: [{ id: 'b1', layer: 'structure', geometry: { kind: 'box', min: [0, 0, 0], max: [1, 1, 1] } }], materials: [{ id: 'site-building' }], status: 'assumed' }, s);
     const n = normaliseScene(merged);
     expect(n.items.map(i => [i.id, i.category])).toEqual([['b1', 'structure'], ['site:b1', 'site']]);

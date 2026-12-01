@@ -1257,3 +1257,21 @@ form (placement fields), external (Geoportal/Google/OSM). Please add the optiona
 Types may import only sdk/contracts/core/kernel, so external services are reached through the port in
 `contracts/external.ts` (install/get). If a direct `types → external` import is preferred later, add 'external' to
 the allowed areas in `sdk/boundaries.ts`; nothing in G depends on it.
+
+# R2 – E model-render (heights + site context)
+
+## E-R12 (A, floor plan catalogue) – clear a room height override
+Height editing in 3D routes `floorplan.setRoom { room, clearHeight }` (room override) and `floorplan.setLevel { ceiling }`
+(level default). The frozen catalogue has no way to REMOVE a room override (back to the level default) – the 3D panel
+therefore offers only "set". Request (additive): `floorplan.setRoom { …, clearHeight: null }` (or a separate
+`floorplan.clearRoomHeight { room }`) that deletes `rooms.yaml clear_height`. The model editor will show a
+"Wróć do domyślnej kondygnacji" button once it exists.
+
+## E-R13 (info, G-06 consumed) – site inputs of the Building model
+`myhouse.model` now declares optional inputs `site: SitePlacement 0..1`, `terrain: Terrain 0..1`,
+`context: Scene3D 0..1` (Site's `scene` output) and `background: MapBackground 0..1` (suggested sources from
+`myhouse.site`). They are drawn in the 3D editor only (terrain mesh cut under the lowest storey, neighbour volumes /
+parcels / trees in the 'site' layer, Google 3D tiles mounted lazily through `externalSources().mountTiles3d` with the
+anchor `geo.lonLat` + `geo.origin.h + undulation` – default 33 m, adjustable in the panel – and live attribution).
+The published `scene` output stays building-only (its dependsOn is unchanged), so recomputes are not triggered by
+site changes. Placement is the identity (everything is PCS); nothing else needed from G.
