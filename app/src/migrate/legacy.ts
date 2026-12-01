@@ -21,12 +21,12 @@ export const IN_PORTS: Record<string, Record<string, string>> = {
   model: { floorplan: 'levels' },
   schedule: { model: 'semantic' },
   room: { model: 'rooms', survey: 'measurements' },
-  site: { documents: 'evidence' },          // provisional (planned type)
-  garden: { site: 'site' },                 // provisional (planned type)
+  site: { documents: 'files' },             // planned type (plugins: input 'files')
+  garden: { site: 'site' },                 // planned type
 };
 /** Output port a source type publishes towards a given target port. */
 export const OUT_PORTS: Record<string, Record<string, string>> = {
-  documents: { evidence: 'files' },
+  documents: { evidence: 'files', files: 'files' },
   survey: { measurements: 'measurements' },
   floorplan: { levels: 'level' },
   model: { semantic: 'semantic', rooms: 'rooms', surfaces: 'surfaces', scene: 'scene' },
