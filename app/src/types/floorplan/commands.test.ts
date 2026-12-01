@@ -102,3 +102,16 @@ describe('floor plan commands (full catalogue)', () => {
     expect(sol(c).level.ceiling.v).toBe(2650);
   });
 });
+
+describe('bound claims (E04-F03-S02)', () => {
+  it('a claim bound to a survey reading is re-read on every compute; unresolved binds are problems', async () => {
+    const { computeOutput } = await import('./test-utils');
+    const c = run(base(), 'floorplan.setWallLine', { wall: 'P1', value: 5100 }, { status: 'measured', sourceId: 'bind:spec-r07:measurements/p1_axis' } as never);
+    const inputs = (v: number) => ({ measurements: [{ connectorId: 'c-measurements-spec-r07', payload: { spec: { id: 'spec-r07' }, readings: [{ key: 'p1_axis', label: 'P1', value_mm: v, status: 'measured' }] } }] });
+    const area = (v: number) => (computeOutput(floorplan, c, 'rooms', inputs(v)) as { rooms: { id: string; area_m2: number }[] }).rooms[0].area_m2;
+    expect(area(5100)).toBe(+((5040 - 150) * 5700 / 1e6).toFixed(3));
+    expect(area(5200)).toBe(+((5140 - 150) * 5700 / 1e6).toFixed(3));        // refresh re-reads the bound value
+    const lvl = computeOutput(floorplan, c, 'level', {}) as { solution: PlanSolution };
+    expect(lvl.solution.problems.find(p => p.code === 'unresolved-bind')!.elements).toEqual(['P1']);
+  });
+});
