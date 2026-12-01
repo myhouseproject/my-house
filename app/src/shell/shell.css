@@ -491,3 +491,12 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 /* ---- R2 cross-workspace references (E04-F03-S01) ---- */
 .sh-io__update { flex-basis: 100%; font-size: 0.85em; color: var(--info-fg); background: var(--info-bg); border-radius: var(--radius-control); padding: var(--s-1) var(--s-2); }
 .sh-cv__qitem.is-ghost { border: 1px dashed var(--line-strong); }
+
+/* ---- R2 split editor area (E01-F01-S05) ---- */
+.sh-split { position: relative; display: flex; height: 100%; min-height: 0; min-width: 0; }
+.sh-split__pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; flex-grow: 0; flex-shrink: 1; }
+.sh-split__pane > * { flex: 1; min-height: 0; }
+.sh-split__divider { flex: 0 0 6px; cursor: col-resize; background: var(--line); }
+.sh-split__divider:hover, .sh-split__divider:focus-visible { background: var(--accent); outline: none; }
+.sh-split__drop { position: absolute; top: 0; right: 0; bottom: 0; width: 22%; min-width: 120px; display: grid; place-items: center; background: var(--overlay); border-left: 3px dashed var(--accent); color: var(--ink); z-index: 20; text-align: center; padding: var(--s-3); }
+.sh-split__drop.is-over { background: var(--accent-tint); }

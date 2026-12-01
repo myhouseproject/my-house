@@ -45,8 +45,13 @@ class EditorBoundary extends ReactComponent<{ fallback: (e: Error) => ReactNode;
 
 const IMPACT_THRESHOLD_DEFAULT = 500;   // zł (E06-F03-S02), workspace setting `impactThresholdPLN`
 
-export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; params: EditorParams }) {
+/** E01-F01-S05: the right pane of a split editor area – its own view state, selection shared with the primary. */
+export interface SecondaryPane { primaryId: ComponentId; primaryParams: EditorParams; onClose(): void }
+
+export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: string; id: ComponentId; params: EditorParams; secondary?: SecondaryPane }) {
   const s = useShell();
+  const [localParams, setLocalParams] = useState<EditorParams>({});
+  const params: EditorParams = secondary ? { ...localParams, sel: secondary.primaryParams.sel } : routeParams;
   const { t, snap, registry, runtime, navigate, locale, isPhone, prefs, prefsState, typeName } = s;
   const rx = ext(runtime);
   const verbs = useVerbs();
@@ -108,7 +113,13 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
     return () => { live = false; clearTimeout(h); };
   }, [topId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setParams = (p: Partial<EditorParams>) => navigate(R.component(ws, id, { ...params, ...p }), { replace: true });
+  const setParams = (p: Partial<EditorParams>) => {
+    if (!secondary) { navigate(R.component(ws, id, { ...params, ...p }), { replace: true }); return; }
+    // secondary pane: selection is shared through the primary's URL; everything else stays local
+    const { sel, ...rest } = p;
+    if ('sel' in p) navigate(R.component(ws, secondary.primaryId, { ...secondary.primaryParams, sel }), { replace: true });
+    if (Object.keys(rest).length) setLocalParams(lp => ({ ...lp, ...rest }));
+  };
   const outputs = (params.at ? past?.result.outputs : snap.outputs) ?? {};
   const state: ProjectState | undefined = params.at ? past?.state : snap.current ?? undefined;
   const inputs = useMemo<ResolvedInputs>(() => {
@@ -131,6 +142,9 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
   // ---- keyboard: F focus mode, Ctrl F1 ribbon, Ctrl . pane ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // split area: only the pane holding focus reacts to the editor shortcuts
+      const paneEl = (e.target as HTMLElement | null)?.closest?.('[data-split-pane]');
+      if (paneEl ? paneEl.getAttribute('data-split-pane') !== key : !!secondary) return;
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
       if (e.key === 'F1' && e.ctrlKey) { e.preventDefault(); prefs.setRibbonSimple(!prefs.get().ribbonSimple); return; }
       if ((e.ctrlKey || e.metaKey) && e.key === '.') { e.preventDefault(); setPaneOpen(!paneOpen); return; }
@@ -295,6 +309,7 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
           {!isPhone && <button type="button" className="sh-edhead__ver ds-num" onClick={() => { setParams({ pane: 'changes' }); setPaneOpen(true); }}>v{c.type.version} · {readOnly ? t('past.version', { v: params.at!, at: past?.at ? fmtDateTime(past.at, locale) : '' }) : t('ed.editingAt', { t: fmtRelative(c.lifecycle.modified.at, locale) })}</button>}
           <span className="ds-grow" />
           {!isPhone && !readOnly && <IconButton icon={I.edit} label={t('c.rename')} onClick={() => setEditingName(true)} />}
+          {secondary && <IconButton icon={I.close} label={locale === 'pl' ? 'Zamknij podział' : 'Close split'} onClick={secondary.onClose} />}
           <IconButton icon={I.info} label={locale === 'pl' ? 'Szczegóły składnika' : 'Component details'} active={!!params.details} onClick={() => setParams({ details: params.details ? undefined : 'overview' })} />
           <IconButton icon={I.connections} label={t('ed.openCanvas')} onClick={() => navigate(R.connections(ws, c.id))} />
           <IconButton icon={paneOpen ? I.chevronRight : I.chevronLeft} label={t('ed.pane')} active={paneOpen} onClick={() => setPaneOpen(!paneOpen)} aria-keyshortcuts="Control+." />

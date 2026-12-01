@@ -569,6 +569,7 @@ const S = {
   'ver.nameRequired': ['Wpisz nazwę wersji – bez niej zapis i tak dzieje się automatycznie.', 'Enter a version name – saving happens automatically anyway.'],
   'ver.named': ['Nazwano wersję „{name}” ({v})', 'Named version “{name}” ({v})'],
   'ver.save': ['Nazwij wersję', 'Name version'],
+  'tabs.openBeside': ['Otwórz obok (podział)', 'Open side by side (split)'],
   // R2 – saved canvases (E05-F03-S01)
   'cv.canvas': ['Kanwa', 'Canvas'],
   'cv.canvasAll': ['Całość', 'Everything'],

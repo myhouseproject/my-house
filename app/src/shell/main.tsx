@@ -16,7 +16,7 @@ import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
 import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
 import { NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
-import { EditorHost } from './editor/EditorHost';
+import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
 import { EnginePanelHost } from './dev/EnginePanel';
 import { WhyDialogHost } from './editor/WhyDialog';
@@ -93,7 +93,7 @@ function Shell() {
     case 'help': page = <PlaceholderPage title={t('nav.help')} text={t('help.lead')} icon={I.help} />; break;
     case 'settings': page = <SettingsPage section={route.section} />; break;
     case 'workspace': page = <Suspense fallback={null}><WorkspacePage route={route} /></Suspense>; full = route.tab === 'connections'; break;
-    case 'component': page = <EditorHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
+    case 'component': page = <SplitHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
     default: page = <NotFoundPage />;
   }
 

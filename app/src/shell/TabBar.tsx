@@ -10,6 +10,7 @@ import { TypeIcon } from './common';
 import { R } from './router';
 import { activateTab, closeTab, moveTab, openTab, pruneTabs, tabKey, togglePinTab, workspaceBadges, type Tab } from './tabs';
 import { lifecycles } from './editor/lifecycle';
+import { TAB_MIME } from './editor/SplitHost';
 
 /** Keeps the tab list in sync with the route (opening an editor opens/activates its tab). */
 export function useTabSync() {
@@ -79,7 +80,7 @@ export function TabBar() {
           const key = tabKey(tab), active = key === activeKey;
           return (
             <div key={key} role="presentation" className={cx('sh-tab', active && 'is-active', tab.pinned && 'is-pinned')} draggable
-              onDragStart={e => { drag.current = key; e.dataTransfer.effectAllowed = 'move'; }}
+              onDragStart={e => { drag.current = key; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData(TAB_MIME, key); }}
               onDragOver={e => { if (drag.current && drag.current !== key) e.preventDefault(); }}
               onDrop={e => { e.preventDefault(); if (drag.current) prefs.setTabs(moveTab(prefs.get().tabs, drag.current, i)); drag.current = null; }}
               onAuxClick={e => { if (e.button === 1) { e.preventDefault(); close(tab); } }}
@@ -94,6 +95,8 @@ export function TabBar() {
                 { id: 'pin', label: tab.pinned ? t('tabs.unpin') : t('tabs.pin'), icon: I.pin, onSelect: () => prefs.setTabs(togglePinTab(prefs.get().tabs, key)) },
                 { id: 'left', label: t('tabs.left'), icon: I.chevronLeft, disabled: i === 0, onSelect: () => prefs.setTabs(moveTab(prefs.get().tabs, key, i - 1)) },
                 { id: 'right', label: t('tabs.right'), icon: I.chevronRight, disabled: i === tabs.length - 1, onSelect: () => prefs.setTabs(moveTab(prefs.get().tabs, key, i + 1)) },
+                { id: 'beside', label: t('tabs.openBeside'), icon: I.layout, disabled: route.page !== 'component' || route.ws !== tab.ws || route.id === tab.id,
+                  onSelect: () => { if (route.page === 'component') navigate(R.component(route.ws, route.id, { ...route.params, split: tab.id })); } },
                 { id: 'others', label: t('tabs.closeOthers'), icon: I.close, onSelect: () => tabs.filter(x => tabKey(x) !== key && !x.pinned).forEach(close) },
               ]} />
               <IconButton size="sm" icon={I.close} label={`${t('c.close')}: ${tab.name}`} onClick={() => close(tab)} />
