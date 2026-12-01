@@ -8,9 +8,11 @@ import type { ComponentId, Connector, Json, Urn } from '../../core/model';
 import { Button, Dialog, I, Menu, Pill, StatusPill, cx, useToast } from '../../ds';
 import { useShell } from '../context';
 import { PortLabel } from '../common';
-import { contractsCompatible } from '../canvas/graph';
+import { contractsCompatible, contractsMappable } from '../canvas/graph';
 import { R } from '../router';
 import { MappingDialogSlot } from './mappingSlot';
+import { ImpactReportView } from '../impactView';
+import type { ImpactReport } from '../../core/runtime';
 import { ext } from '../rt';
 
 /** Element URNs inside a payload (record `urn` fields and Scene3D `pick`s), capped. */
@@ -38,6 +40,21 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   // E06-F02-S06: what accepting the pending source changes would do, computed in shadow (never persisted)
   const [shadow, setShadow] = useState<string>('');
   const rx = ext(runtime);
+  // E04-F03-S01: read-only references to other workspaces (library) – default pinned, update with impact first
+  const extList = rx.externalComponents?.() ?? [];
+  const extUpdates = rx.externalUpdates?.() ?? [];
+  const [update, setUpdate] = useState<NonNullable<typeof extUpdates>[number] | null>(null);
+  const [updImpact, setUpdImpact] = useState<ImpactReport | null>(null);
+  useEffect(() => {
+    setUpdImpact(null);
+    if (!update) return;
+    let live = true;
+    void runtime.impact([{ type: 'core.pin', target: `${ws}/${update.component}`, payload: { connectorId: update.connectorId, outputHash: update.outputHash, label: update.to } }])
+      .then(r => { if (live) setUpdImpact(r); }, () => { if (live) setUpdImpact({ items: [], problemsAdded: [], problemsRemoved: [] }); });
+    return () => { live = false; };
+  }, [update]); // eslint-disable-line react-hooks/exhaustive-deps
+  const libraries = snap.workspaces.filter(w => w.id !== snap.current?.workspace.id && w.kind === 'library');
+  useEffect(() => { if (pick) for (const w of libraries) if (!extList.some(e => e.workspace === w.id)) void rx.reloadExternal?.(w.id); }, [pick]); // eslint-disable-line react-hooks/exhaustive-deps
   const stale = snap.statuses[id]?.freshness === 'stale';
   useEffect(() => {
     setShadow('');
@@ -58,7 +75,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const payloadOf = (k: Connector) => snap.outputs[String(k.source.component).split('/').pop()!]?.[k.source.port];
 
   const candidates = pick ? Object.values(comps).filter(d => !d.component.lifecycle.deleted && d.component.id !== id).flatMap(d =>
-    (registry.get(d.component.type.id)?.manifest.ports.outputs ?? []).filter(o => contractsCompatible(o.contract, pick.contract)).map(o => ({ comp: d.component, out: o }))) : [];
+    (registry.get(d.component.type.id)?.manifest.ports.outputs ?? []).filter(o => contractsCompatible(o.contract, pick.contract) || contractsMappable(o.contract, pick.contract)).map(o => ({ comp: d.component, out: o }))) : [];
 
   const choose = (comp: { id: string; name: string }, outPort: string) => {
     const p = pick!;
@@ -78,7 +95,15 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
     }
     const chk = runtime.canConnect(req);
     if (!chk.ok) { toast({ text: `${t('cv.refused')}: ${chk.reason}${chk.cyclePath ? ' ' + chk.cyclePath.map(x => comps[x]?.component.name ?? x).join(' → ') : ''}`, tone: 'danger' }); return; }
-    guard(() => { runtime.connect(req); setPick(null); undoToast(t('cv.connected', { src: comp.name, dst: c.name })); });
+    guard(() => {
+      const kid = runtime.connect(req); setPick(null); undoToast(t('cv.connected', { src: comp.name, dst: c.name }));
+      // E04-F02-S07: a mapped connector opens the field mapping editor right away
+      const srcOut = registry.get(comp.id in comps ? comps[comp.id].component.type.id : '')?.manifest.ports.outputs.find(o => o.name === outPort);
+      if (srcOut && contractsMappable(srcOut.contract, p.contract)) {
+        const k = runtime.component(id)?.component.connectors.find(x => x.id === kid);
+        if (k) setMapping(k);
+      }
+    });
   };
 
   const mapSrc = mapping ? comps[String(mapping.source.component)] : undefined;
@@ -97,6 +122,8 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
             {ks.map(k => {
               const ref = String(k.source.component);
               const src = ref.includes('/') ? undefined : comps[ref];
+              const xref = ref.includes('/') && !ref.startsWith(ws + '/') ? extList.find(e => e.ref === ref) : undefined;
+              const xup = xref ? extUpdates.find(u => u.component === id && u.connectorId === k.id) : undefined;
               const reason = brokenReason(k);
               const broken = !!reason || (!ref.includes('/') && (!src || !!src.component.lifecycle.deleted));
               const srcHash = src?.component.state?.outputs[k.source.port]?.hash;
@@ -105,7 +132,8 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
               return (
                 <div key={k.id} className={cx('sh-io__row', broken && 'is-broken')} onMouseEnter={hl} onFocus={hl} data-connector={k.id}>
                   <span className="ds-grow sh-io__src" title={reason}>
-                    <span className="sh-strong">{src?.component.name ?? ref}</span>
+                    <span className="sh-strong">{src?.component.name ?? xref?.name ?? ref}</span>
+                    {ref.includes('/') && !ref.startsWith(ws + '/') && <span className="ds-muted"> ↗ {xref?.workspaceName ?? ref.split('/')[0]} · {locale === 'pl' ? 'tylko do odczytu' : 'read-only'}</span>}
                     {k.filter?.kind === 'elements' && <span className="ds-muted"> · {k.filter.urns.map(u => u.split('#')[1]).join(', ')}</span>}
                     {k.mapping && <span className="ds-muted"> · {t('io.mapped')}</span>}
                   </span>
@@ -123,6 +151,12 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
                     { id: 'sep', label: '', separator: true },
                     { id: 'disc', label: t('k.disconnect'), icon: I.unplug, danger: true, disabled: readOnly, onSelect: () => guard(() => { runtime.disconnect(id, k.id); undoToast(t('k.disconnected')); }) },
                   ]} />
+                  {xup && !readOnly && (
+                    <span className="sh-io__update" role="note">
+                      {locale === 'pl' ? `Dostępna aktualizacja ${xup.from ?? 'przypięta'} → ${xup.to}, dotyczy ${xup.affects.length} ${xup.affects.length === 1 ? 'składnika' : 'składników'}` : `Update available ${xup.from ?? 'pinned'} → ${xup.to}, affects ${xup.affects.length} component${xup.affects.length === 1 ? '' : 's'}`}
+                      {' '}<Button size="sm" onClick={() => setUpdate(xup)}>{locale === 'pl' ? 'Pokaż wpływ…' : 'Show impact…'}</Button>
+                    </span>
+                  )}
                   {broken && reason && <span className="sh-io__reason" role="note">{reason}</span>}
                   {behind && k.policy === 'review' && shadow && <span className="sh-io__shadow" role="note">{t('io.shadow', { text: shadow })}</span>}
                 </div>
@@ -159,6 +193,15 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
       })}
       <Button icon={I.connections} onClick={() => navigate(R.connections(ws, id))}>{t('io.showInCanvas')} ↗</Button>
       <Dialog open={!!pick} onClose={() => setPick(null)} title={pick?.replace ? t('io.changeSource') : t('ed.connect')} closeLabel={t('c.close')} footer={<Button onClick={() => setPick(null)}>{t('c.cancel')}</Button>}>
+        {pick && extList.length > 0 && (() => {
+          const xs = extList.flatMap(e => (registry.get(e.typeId)?.manifest.ports.outputs ?? []).filter(o => contractsCompatible(o.contract, pick.contract)).map(o => ({ e, o })));
+          return xs.length ? <div className="sh-targetlist" aria-label={locale === 'pl' ? 'Z innych obszarów (tylko do odczytu, przypięte)' : 'From other workspaces (read-only, pinned)'}>
+            <h4 className="ds-caps">{locale === 'pl' ? 'Z biblioteki i innych obszarów – tylko do odczytu, przypięte' : 'From the library and other workspaces – read-only, pinned'}</h4>
+            {xs.map(({ e, o }) => <button key={e.ref + o.name} type="button" className="sh-cv__qitem is-ghost" onClick={() => choose({ id: e.ref, name: e.name }, o.name)}>
+              <span className="ds-grow"><strong>{e.name}</strong> · {L(o.label)} <span className="ds-muted">↗ {e.workspaceName}</span></span><PortLabel contract={o.contract} label="" />
+            </button>)}
+          </div> : null;
+        })()}
         {!candidates.length ? <p className="ds-hint">{t('new.noneYet')}</p> : (
           <div className="sh-targetlist">{candidates.map(({ comp, out }) => (
             <button key={comp.id + out.name} type="button" className="sh-cv__qitem" disabled={!!pick?.replace && String(pick.replace.source.component) === comp.id && pick.replace.source.port === out.name} onClick={() => choose(comp, out.name)}>
@@ -166,6 +209,14 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
             </button>
           ))}</div>
         )}
+      </Dialog>
+      <Dialog open={!!update} onClose={() => setUpdate(null)} title={locale === 'pl' ? 'Aktualizacja odwołania do innego obszaru' : 'Update a cross-workspace reference'} closeLabel={t('c.close')}
+        footer={<><Button onClick={() => setUpdate(null)}>{t('c.cancel')}</Button><Button variant="primary" disabled={!updImpact} onClick={() => guard(() => {
+          runtime.dispatch({ type: 'core.pin', target: `${ws}/${update!.component}`, payload: { connectorId: update!.connectorId, outputHash: update!.outputHash, label: update!.to } });
+          setUpdate(null); undoToast(t('k.pinnedDone'));
+        })}>{locale === 'pl' ? 'Zastosuj aktualizację' : 'Apply update'}</Button></>}>
+        {update && <p>{update.source} · {update.from ?? '—'} → {update.to}</p>}
+        {updImpact ? <ImpactReportView report={updImpact} /> : <p className="ds-hint">…</p>}
       </Dialog>
       {mapping && mapPort && (
         <MappingDialogSlot open onClose={() => setMapping(null)} workspace={ws} target={id} connector={mapping} targetPort={mapPort}

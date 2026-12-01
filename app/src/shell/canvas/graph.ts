@@ -1,5 +1,7 @@
 // Connections-canvas model and layout logic (pure; tested in graph.test.ts). Lineage is derived ONLY from
 // declared connectors (E05-F01-S01). Auto layout: left→right by dependency depth, barycenter ordering in columns.
+import { isMappable } from '../../engine/fieldmap';
+import { contracts } from '../../contracts/index';
 import type { ComponentId, ComponentStatus, Freshness, ProjectState, RefreshPolicy } from '../../core/model';
 import type { CategoryId, DataTypeId } from '../../ds/tokens';
 import { dataTypeOf } from '../../ds/tokens';
@@ -25,7 +27,10 @@ export interface Graph { nodes: GraphNode[]; edges: GraphEdge[] }
 const CATEGORY_ORDER: CategoryId[] = ['sources', 'library', 'building', 'site', 'interiors', 'services', 'money', 'deliverables', 'assistant'];
 
 /** Build nodes and edges from the open project. Soft-deleted components are excluded; their outgoing wires become broken. */
-export function buildGraph(state: ProjectState | null, statuses: Record<ComponentId, ComponentStatus>, registry: TypeRegistry): Graph {
+/** E05-F01-S02: names/types of cross-workspace sources (ghost cards), from runtime.externalComponents(). */
+export type ExternalInfo = (ref: string) => { name: string; typeId: string; pinnedBehind?: (port: string, pin?: string) => boolean } | undefined;
+
+export function buildGraph(state: ProjectState | null, statuses: Record<ComponentId, ComponentStatus>, registry: TypeRegistry, externalInfo?: ExternalInfo): Graph {
   if (!state) return { nodes: [], edges: [] };
   const ws = state.workspace.id;
   const nodes = new Map<string, GraphNode>();
@@ -56,7 +61,9 @@ export function buildGraph(state: ProjectState | null, statuses: Record<Componen
       if (external) {
         sourceKey = srcRef;
         if (!nodes.has(srcRef)) {
-          nodes.set(srcRef, { id: srcRef, name: srcId, typeId: '', category: 'library', freshness: undefined, planned: false, external: true, workspace: srcWs, problems: 0, inputs: [], outputs: [] });
+          const info = externalInfo?.(srcRef);
+          const em = info ? registry.get(info.typeId)?.manifest : undefined;
+          nodes.set(srcRef, { id: srcRef, name: info?.name ?? srcId, typeId: info?.typeId ?? '', typeName: em?.name, category: (em?.category ?? 'library') as CategoryId, freshness: undefined, planned: false, external: true, workspace: srcWs, problems: 0, inputs: [], outputs: [] });
         }
         const ext = nodes.get(srcRef)!;
         if (!ext.outputs.some(o => o.name === k.source.port)) {
@@ -69,7 +76,7 @@ export function buildGraph(state: ProjectState | null, statuses: Record<Componen
       const srcHash = src?.component.state?.outputs?.[k.source.port]?.hash;
       let st: EdgeState = 'ok';
       if (broken) st = 'broken';
-      else if (k.policy === 'pinned') st = k.pin && srcHash && k.pin.outputHash !== srcHash ? 'pinned-behind' : 'pinned';
+      else if (k.policy === 'pinned') st = (k.pin && srcHash && k.pin.outputHash !== srcHash) || (external && externalInfo?.(srcRef)?.pinnedBehind?.(k.source.port, k.pin?.outputHash)) ? 'pinned-behind' : 'pinned';
       else if (k.policy === 'review' && srcHash && k.accepted?.outputHash !== srcHash) st = 'stale';
       else if (statuses[c.id]?.freshness === 'stale' && k.policy !== 'live') st = 'stale';
       edges.push({
@@ -92,6 +99,12 @@ export function contractsCompatible(output: string, input: string): boolean {
   const version = o.range.replace(/^[\^~]/, '') || '0.0.0';
   const full = version === '*' ? '0.0.0' : version.split('.').concat(['0', '0']).slice(0, 3).join('.');
   return i.range === '*' || satisfies(full, i.range) || bridge(output, input).ok;   // minors bridged by adapters (E04-F01-S03)
+}
+
+/** E04-F02-S07: different contracts joinable through a connector field mapping (Table → Quantities …). */
+export function contractsMappable(output: string, input: string): boolean {
+  const o = parseContractRef(output), i = parseContractRef(input);
+  return o.id !== i.id && isMappable(contracts.resolve(output), contracts.resolve(input));
 }
 
 export interface PortTarget { component: string; port: string; label: Localized; contract: string; occupied: boolean }
@@ -266,3 +279,4 @@ export function dfsOrder(graph: Graph): string[] {
   graph.nodes.forEach(n => visit(n.id));
   return out;
 }
+

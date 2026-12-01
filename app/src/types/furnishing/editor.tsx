@@ -7,7 +7,7 @@ import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { L, Viewport, fitView, useIsPhone } from '../../sdk/ui';
 import { type Analysis, type Resolved, analyze, servicePoint, zoneViolated } from './compute';
-import { type Pt, add, onWall, rectPoly, wallOf } from './kit';
+import { type Pt, add, bbox, onWall, rectPoly, wallOf } from './kit';
 import { KIT_CSS, RoomsPlan, clientToPlan, planBounds, pts } from './kitview';
 import { type CatalogItem, type Category, type FurnishingPart, CATEGORIES, CATEGORY_LABEL, PART, SERVICE_LABEL } from './model';
 import { snapPlacement } from './snap';
@@ -152,7 +152,7 @@ export default function FurnishingEditor(props: EditorProps) {
             <label>{t('Pomieszczenie', 'Room')} <select value={room?.id} onChange={e => setRoomId(e.target.value)}>{a.ctx.rooms.map(r => <option key={r.id} value={r.id}>{r.id} · {r.name}</option>)}</select></label>
             <span className="meta">{t('sufit', 'ceiling')} {n(room?.clearHeight ?? 0)} mm{room && !room.clearHeightKnown ? ` (${t('przyjęty', 'assumed')})` : ''} · {a.ctx.source === 'solution' ? t('drzwi z rzutu', 'doors from the plan') : t('bez położenia drzwi – połącz rzut kondygnacji', 'no door positions – connect the floor plan level')}</span>
           </div>
-          <Viewport initial={fitView(b, 0.08)} className="fu-vp" label={t('Rzut', 'Plan')} onSelect={id => pick(id && part.items.some(i => i.id === id) ? id : null)} tools={tools}>
+          <Viewport key={a.ctx.rooms.length > 3 ? room?.id : 'all'} initial={fitView(a.ctx.rooms.length > 3 && room ? bbox(room.polygon) : b, a.ctx.rooms.length > 3 ? 0.25 : 0.08)} className="fu-vp" label={t('Rzut', 'Plan')} onSelect={id => pick(id && part.items.some(i => i.id === id) ? id : null)} tools={tools}>
             {api => (
               <g>
                 <RoomsPlan ctx={a.ctx} px={api.px} activeRoom={room?.id} onRoom={id => setRoomId(id)} />

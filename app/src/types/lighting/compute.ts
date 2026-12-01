@@ -1,6 +1,7 @@
 // Lighting & electrics – resolution of points against the room geometry, requests, circuits, outputs, checks.
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
+import { productsOf } from '../../contracts/r2b';
 import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, bbox, lastSeg, onWall, polygonArea, r1, readRooms, roomById, wallOf, wallRot } from './kit';
 import {
   type Circuit, DEFAULT_HEIGHT, DEFAULT_WATTS, KIND_LABEL, type LightingPart, PART, type Point, type PointKind,
@@ -33,7 +34,7 @@ export function resolvePoint(p: Point, ctx: RoomContext): RPoint {
 
 const productWatts = (inputs: ResolvedInputs | undefined, urn?: string) => {
   if (!urn) return undefined;
-  return (inputs?.products ?? []).map(x => x.payload as ProductLoose).find(x => x?.product?.urn === urn)?.product.watts;
+  return (inputs?.products ?? []).flatMap(x => productsOf(x.payload as never) as unknown as ProductLoose['product'][]).find(x => x?.urn === urn || x?.urn?.split('#').pop() === urn)?.watts;
 };
 export const wattsOf = (rp: RPoint, inputs?: ResolvedInputs) => (rp.p.watts ?? productWatts(inputs, rp.p.product) ?? DEFAULT_WATTS[rp.p.kind]);
 

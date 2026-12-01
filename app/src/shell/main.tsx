@@ -16,8 +16,11 @@ import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
 import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
 import { NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
-import { EditorHost } from './editor/EditorHost';
+import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
+import { EnginePanelHost } from './dev/EnginePanelHost';
+import { WhyDialogHost } from './editor/whyHost';
+import { ObjectExplorerHost } from './explorerHost';
 import { lazy, Suspense, createElement } from 'react';
 const CapturePage = lazy(() => import('./pages/capture').then(m => ({ default: m.CapturePage })));
 const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
@@ -32,7 +35,8 @@ import { I } from '../ds';
 export interface ShellAppProps { runtime: ProjectRuntime; registry: TypeRegistry; prefs?: PrefsStore }
 
 export function ShellApp({ runtime, registry, prefs }: ShellAppProps) {
-  const isPhone = useMediaQuery('(max-width: 767px)');
+  // phone layout below 768 px, and on landscape phones whose height leaves too little canvas (R1 C-09: 844×390)
+  const isPhone = useMediaQuery('(max-width: 767px), (max-height: 519px) and (max-width: 1023px)');
   return (
     <ToastProvider>
       <ShellProvider runtime={runtime} registry={registry} isPhone={isPhone} prefs={prefs}>
@@ -91,7 +95,7 @@ function Shell() {
     case 'help': page = <PlaceholderPage title={t('nav.help')} text={t('help.lead')} icon={I.help} />; break;
     case 'settings': page = <SettingsPage section={route.section} />; break;
     case 'workspace': page = <Suspense fallback={null}><WorkspacePage route={route} /></Suspense>; full = route.tab === 'connections'; break;
-    case 'component': page = <EditorHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
+    case 'component': page = <SplitHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
     default: page = <NotFoundPage />;
   }
 
@@ -99,6 +103,9 @@ function Shell() {
     <div className={'ds-root sh-app' + (isPhone ? ' is-phone' : '') + (full ? ' is-full' : '')}>
       <a className="sh-skip" href="#sh-main">{locale === 'pl' ? 'Przejdź do treści' : 'Skip to content'}</a>
       <TopBar onSwitcher={() => setSwitcher(true)} />
+      <EnginePanelHost />
+      <WhyDialogHost />
+      <ObjectExplorerHost />
       {!isPhone && <Rail assistant={assistant} onAssistant={() => setAssistant(a => !a)} />}
       <div className="sh-mainwrap">
         <main id="sh-main" className="sh-main" tabIndex={-1}>

@@ -14,6 +14,10 @@ import { useShell } from '../context';
 import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
+import { ext } from '../rt';
+import { COMPONENT_MIME, explorerTargets, type ComponentDrag } from '../explorerHost';
+import { explainRefusal, keyboardOrder, nodeDescription } from './keyboard';
+import { DEFAULT_CANVAS, canvasOps, readCanvases, visibleOn, withCanvases, type SavedCanvas } from './canvases';
 import {
   autoLayout, buildGraph, compatibleInputs, contractsCompatible, fitView, lineageSets, nearestInDirection, portPoint, wireMid, wirePath, zoomAt,
   type Box, type GraphEdge, type GraphNode, type View,
@@ -24,15 +28,39 @@ interface Drag { source: { component: string; port: string; contract: string }; 
 const portKey = (c: string, p: string) => `${c}::${p}`;
 const POS_KEY = (ws: string) => `myhouse.canvas.${ws}.positions`;
 
-export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: CanvasMode }) {
+export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: ComponentId; mode: CanvasMode; canvas?: string }) {
   const s = useShell();
   const { t, snap, registry, runtime, navigate, L, locale, isPhone, overlays } = s;
   const toast = useToast();
   const ws = snap.current!.workspace;
-  const graph = useMemo(() => buildGraph(snap.current, snap.statuses, registry), [snap.current, snap.statuses, registry]);
+  // E05-F01-S02: library items / components of other workspaces are ghost cards labelled with their workspace
+  const rxc = ext(runtime);
+  const extList = rxc.externalComponents?.() ?? [];
+  const extKey = extList.map(e => `${e.ref}:${Object.values(e.hashes).join(',')}`).join('|');
+  const extByRef = useMemo(() => new Map(extList.map(e => [e.ref, e])), [extKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fullGraph = useMemo(() => buildGraph(snap.current, snap.statuses, registry, ref => {
+    const e = extByRef.get(ref);
+    return e ? { name: e.name, typeId: e.typeId, pinnedBehind: (port, pin) => !!pin && !!e.hashes[port] && e.hashes[port] !== pin } : undefined;
+  }), [snap.current, snap.statuses, registry, extByRef]);
+  // E05-F03-S01: saved canvases store positions and visibility only; the wiring is the same everywhere
+  const saved = useMemo(() => readCanvases(ws), [ws]);
+  const cur = saved.find(c => c.id === canvasId);
+  const graph = useMemo(() => {
+    if (!cur?.nodes) return fullGraph;
+    const own = visibleOn(cur, fullGraph.nodes.filter(n => !n.external).map(n => n.id));
+    const edges = fullGraph.edges.filter(e => own.has(e.target.component) && (own.has(e.source.component) || fullGraph.nodes.find(n => n.id === e.source.component)?.external));
+    const ext = new Set(edges.map(e => e.source.component));
+    return { nodes: fullGraph.nodes.filter(n => own.has(n.id) || (n.external && ext.has(n.id))), edges };
+  }, [fullGraph, cur]);
+  const commitCanvases = (list: SavedCanvas[], label: string) => {
+    try { runtime.dispatch({ type: 'core.updateWorkspace', target: `${ws.id}/`, payload: { patch: { settings: withCanvases(ws, list) } } as never, label }); }
+    catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); }
+  };
   const auto = useMemo(() => autoLayout(graph), [graph]);
-  const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>(() => { try { return JSON.parse(localStorage.getItem(POS_KEY(ws.id)) ?? '{}'); } catch { return {}; } });
-  useEffect(() => { try { localStorage.setItem(POS_KEY(ws.id), JSON.stringify(overrides)); } catch { /* quota */ } }, [overrides, ws.id]);
+  const localPositions = () => { try { return JSON.parse(localStorage.getItem(POS_KEY(ws.id)) ?? '{}'); } catch { return {}; } };
+  const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>(() => cur ? cur.positions : localPositions());
+  useEffect(() => { setOverrides(cur ? cur.positions : localPositions()); }, [canvasId, cur?.positions]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cur) return; try { localStorage.setItem(POS_KEY(ws.id), JSON.stringify(overrides)); } catch { /* quota */ } }, [overrides, ws.id, cur]);
   const boxes = useMemo(() => {
     if (mode === 'lineage') return auto.boxes;
     const b: Record<string, Box> = {};
@@ -60,10 +88,32 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
   const [quick, setQuick] = useState<{ source?: Drag['source']; wx: number; wy: number; sx: number; sy: number } | null>(null);
   const [connectFrom, setConnectFrom] = useState<{ component: string; port?: string } | null>(null);
   const [cycle, setCycle] = useState<{ path: string[]; reason: string } | null>(null);
+  /** E05-F02-S07: explanation after an incompatible drop, with one-click create of a type that accepts the data. */
+  const [refusal, setRefusal] = useState<{ node: string; source: Drag['source']; text: string; suggestions: string[]; sx: number; sy: number; wx: number; wy: number } | null>(null);
   const [focusNode, setFocusNode] = useState<string | undefined>(focus);
   const gesture = useRef<{ kind: 'pan' | 'node'; id?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
 
   const nodeById = useMemo(() => new Map(graph.nodes.map(n => [n.id, n])), [graph]);
+  const order = useMemo(() => keyboardOrder(graph, boxes), [graph, boxes]);
+  const orderIdx = useMemo(() => new Map(order.map((o, i) => [o.id, { ...o, i }])), [order]);
+  /** E01-F01-S06: a component dropped from the Object Explorer is shown on the current canvas and selected. */
+  const addFromExplorer = (d: ComponentDrag, at?: { x: number; y: number }) => {
+    if (d.ws !== ws.id) { toast({ text: locale === 'pl' ? `„${d.name}” jest w innym obszarze roboczym – pojawi się jako karta-cień po połączeniu z wejściem (Wejścia i wyjścia → Połącz).` : `“${d.name}” is in another workspace – it appears as a ghost card once connected to an input.` }); return; }
+    if (!fullGraph.nodes.some(n => n.id === d.id)) return;
+    const pos = at ?? { x: (size.width / 2 - view.x) / view.k, y: (size.height / 2 - view.y) / view.k };
+    setOverrides(o => ({ ...o, [d.id]: { x: pos.x, y: pos.y } }));
+    if (cur) commitCanvases(canvasOps.move(canvasOps.show(saved, cur.id, d.id, true, fullGraph.nodes.filter(n => !n.external).map(n => n.id)), cur.id, d.id, pos), t('cv.canvasShown'));
+    setSel({ kind: 'node', id: d.id }); setFocusNode(d.id);
+  };
+  useEffect(() => { explorerTargets.addToCanvas = d => addFromExplorer(d); return () => { explorerTargets.addToCanvas = null; }; });
+  /** Own nodes open the editor; ghost cards open the source read-only (its saved version). */
+  const openNode = (id: string) => {
+    const n = nodeById.get(id); if (!n) return;
+    if (!n.external) { navigate(R.component(ws.id, id)); return; }
+    const e = extByRef.get(id), [w, cid] = [id.slice(0, id.indexOf('/')), id.slice(id.indexOf('/') + 1)];
+    navigate(R.component(w, cid, e ? { at: e.commit } : {}));
+  };
+  const describe = (id: string) => nodeDescription(graph, id, { locale, L, typeName: s.typeName, status: f => (f ? FRESHNESS[f].label[locale] : '—') });
   const name = (id: string) => nodeById.get(id)?.name ?? id;
   const lineage = sel?.kind === 'node' ? lineageSets(graph.edges, sel.id) : null;
   const cycleSet = new Set(cycle?.path ?? []);
@@ -103,6 +153,7 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
       id = runtime.createComponent({ type, name: nm, ...(source && port ? { connect: [{ target: { component: '', port: port.name }, source: { component: source.component, port: source.port } }] } : {}) });
     } catch (e) { toast({ text: `${t('cv.refused')}: ${(e as Error).message}`, tone: 'danger' }); return; }
     setOverrides(o => ({ ...o, [id]: { x: wx, y: wy - 20 } }));
+    if (cur) commitCanvases(canvasOps.move(cur.nodes ? canvasOps.show(saved, cur.id, id, true, [...fullGraph.nodes.map(n => n.id), id]) : saved, cur.id, id, { x: wx, y: wy - 20 }), t('cv.canvasMoved'));
     setSel({ kind: 'node', id });
     toast({ text: t('new.created', { name: nm }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
   };
@@ -194,18 +245,28 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
       if (inPort) {
         const [component, port] = inPort.dataset.portIn!.split('::');
         if (drag.ok.has(portKey(component, port))) tryConnect({ target: { component, port }, source: { component: drag.source.component, port: drag.source.port } });
-        else { const tn = nodeById.get(component); const ip = tn?.inputs.find(p => p.name === port); toast({ text: `${t('cv.refused')}: ${tn?.name} · ${ip ? L(ip.label) : port} ≠ ${dataTypeOf(drag.source.contract).label[locale]}`, tone: 'danger' }); }
-      } else if (node && node.dataset.node !== drag.source.component) setPicker({ node: node.dataset.node!, source: drag.source, sx: w.sx, sy: w.sy });
+        else refuse(component, w);
+      } else if (node && node.dataset.node !== drag.source.component) {
+        const tn = nodeById.get(node.dataset.node!);
+        if (tn && !tn.external && !tn.inputs.some(p => contractsCompatible(drag.source.contract, p.contract))) refuse(tn.id, w);
+        else setPicker({ node: node.dataset.node!, source: drag.source, sx: w.sx, sy: w.sy });
+      }
       else if (!node) setQuick({ source: drag.source, wx: w.x, wy: w.y, sx: w.sx, sy: w.sy });
       setDrag(null);
       return;
     }
     const g = gesture.current; gesture.current = null;
     if (!g) return;
+    if (g.moved && g.kind === 'node' && cur && overrides[g.id!]) commitCanvases(canvasOps.move(saved, cur.id, g.id!, overrides[g.id!]), t('cv.canvasMoved'));
     if (!g.moved) {
       if (g.kind === 'node') { setSel({ kind: 'node', id: g.id! }); setFocusNode(g.id); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(g.id!)}"]`)?.focus({ preventScroll: true }); }
       else setSel(null);
     }
+  };
+  const refuse = (component: string, w: { x: number; y: number; sx: number; sy: number }) => {
+    const tn = nodeById.get(component); if (!tn || !drag) return;
+    const r = explainRefusal(registry, tn.typeId, drag.source.contract, locale);
+    setRefusal({ node: component, source: drag.source, ...r, sx: w.sx, sy: w.sy, wx: w.x + 40, wy: w.y + 60 });
   };
   const onWheel = (e: React.WheelEvent) => {
     const r = ref.current!.getBoundingClientRect();
@@ -226,8 +287,18 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
     if (e.key === 'Escape') { if (drag) setDrag(null); else if (picker || quick) { setPicker(null); setQuick(null); } else setSel(null); return; }
     const cur = focusNode ?? (sel?.kind === 'node' ? sel.id : undefined);
     const dir = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft'];
-    if (dir && cur) { e.preventDefault(); const n = nearestInDirection(boxes, cur, dir); if (n) { setFocusNode(n); setSel({ kind: 'node', id: n }); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(n)}"]`)?.focus(); } return; }
-    if (e.key === 'Enter' && cur && !nodeById.get(cur)?.external) { navigate(R.component(ws.id, cur)); return; }
+    const go = (n: string | undefined) => { if (!n) return; setFocusNode(n); setSel({ kind: 'node', id: n }); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(n)}"]`)?.focus(); };
+    if (dir && cur) { e.preventDefault(); go(nearestInDirection(boxes, cur, dir)); return; }
+    // E05-F01-S03: Tab / Shift+Tab walk the DFS order (Fabric); at either end Tab leaves the canvas normally
+    if (e.key === 'Tab' && cur && (e.target as HTMLElement).closest('[data-node]')) {
+      const i = order.findIndex(o => o.id === cur), j = i + (e.shiftKey ? -1 : 1);
+      if (i >= 0 && j >= 0 && j < order.length) { e.preventDefault(); go(order[j].id); }
+      return;
+    }
+    if (e.key === 'Home' && order.length) { e.preventDefault(); go(order[0].id); return; }
+    if (e.key === 'End' && order.length) { e.preventDefault(); go(order[order.length - 1].id); return; }
+    if ((e.key === 'i' || e.key === 'I') && cur && !nodeById.get(cur)?.external) { e.preventDefault(); navigate(R.component(ws.id, cur, { details: 'overview' })); return; }
+    if (e.key === 'Enter' && cur) { openNode(cur); return; }
     if ((e.key === 'c' || e.key === 'C') && cur && mode === 'wire' && nodeById.get(cur)?.outputs.length) { e.preventDefault(); setConnectFrom({ component: cur }); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel?.kind === 'edge') {
       const ed = graph.edges.find(x => x.id === sel.id); if (!ed) return;
@@ -266,7 +337,15 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
         {!isPhone && <Segmented label={t('cv.mode')} value={mode} onChange={m => navigate(R.connections(ws.id, sel?.kind === 'node' ? sel.id : undefined, m), { replace: true })}
           options={[{ value: 'wire', label: t('cv.wire'), icon: I.link }, { value: 'lineage', label: t('cv.lineage'), icon: I.connections }]} />}
         {mode === 'wire' && <Button icon={I.create} onClick={() => { const c = { wx: (size.width / 2 - view.x) / view.k, wy: (size.height / 2 - view.y) / view.k }; setQuick({ ...c, sx: size.width / 2 - 140, sy: 60 }); }}>{t('cv.add')}</Button>}
-        {mode === 'wire' && <Button variant="ghost" icon={I.layout} onClick={() => { setOverrides({}); setTimeout(fit, 0); }}>{t('cv.autoLayout')}</Button>}
+        {mode === 'wire' && <Button variant="ghost" icon={I.layout} onClick={() => { setOverrides({}); if (cur) commitCanvases(saved.map(c => (c.id === cur.id ? { ...c, positions: {} } : c)), t('cv.autoLayout')); setTimeout(fit, 0); }}>{t('cv.autoLayout')}</Button>}
+        <CanvasSelector saved={saved} current={cur?.id ?? DEFAULT_CANVAS} selected={sel?.kind === 'node' ? sel.id : undefined}
+          onSelect={id => navigate(R.connections(ws.id, undefined, mode, id === DEFAULT_CANVAS ? undefined : id), { replace: true })}
+          onCreate={(name, withSel) => { const r = canvasOps.create(saved, name, withSel && sel?.kind === 'node' ? [sel.id, ...[...(lineage?.up ?? []), ...(lineage?.down ?? [])].filter(x => !nodeById.get(x)?.external)] : undefined, cur ? cur.positions : overrides); commitCanvases(r.list, t('cv.canvasCreated', { name })); navigate(R.connections(ws.id, undefined, mode, r.id), { replace: true }); }}
+          onRename={name => cur && commitCanvases(canvasOps.rename(saved, cur.id, name), t('cv.canvasRenamed'))}
+          onDelete={() => { if (!cur) return; commitCanvases(canvasOps.remove(saved, cur.id), t('cv.canvasDeleted', { name: cur.name })); navigate(R.connections(ws.id, undefined, mode), { replace: true }); }}
+          onHide={id => cur && commitCanvases(canvasOps.show(saved, cur.id, id, false, fullGraph.nodes.filter(n => !n.external).map(n => n.id)), t('cv.canvasHidden'))}
+          onShow={ids => cur && commitCanvases(ids.reduce((l, id) => canvasOps.show(l, cur.id, id, true, fullGraph.nodes.filter(n => !n.external).map(n => n.id)), saved), t('cv.canvasShown'))}
+          hidden={cur ? fullGraph.nodes.filter(n => !n.external && !graph.nodes.some(g => g.id === n.id)).map(n => ({ id: n.id, name: n.name })) : []} />
         {!isPhone && (
           <form className="sh-cv__find" role="search" onSubmit={e => {
             e.preventDefault();
@@ -283,15 +362,18 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
         {mode === 'wire' && <Button variant={chain ? 'primary' : 'ghost'} size="sm" aria-pressed={chain} disabled={sel?.kind !== 'node'} onClick={() => setChain(c => !c)}>{t('cv.chain')}</Button>}
         <Button variant={needsUpdate ? 'primary' : 'ghost'} size="sm" aria-pressed={needsUpdate} onClick={() => setNeedsUpdate(v => !v)}>⚠ {t('cv.needsUpdate')}</Button>
         <span className="ds-grow" />
+        <span id="sh-cv-keys" className="ds-sr">{locale === 'pl' ? 'Tab – następny składnik w kolejności zależności, strzałki – sąsiad w kierunku, Enter – otwórz, C – połącz, I – szczegóły, Home/End – pierwszy/ostatni, Esc – odznacz.' : 'Tab – next component in dependency order, arrows – neighbour in that direction, Enter – open, C – connect, I – details, Home/End – first/last, Esc – clear.'}</span>
         {!isPhone && <span className="ds-hint sh-cv__hint">{mode === 'lineage' ? t('cv.hintLineage') : t('cv.hintWire')}</span>}
       </div>
       <div className="sh-cv__body">
         <div ref={ref} className={cx('sh-cv__canvas', drag && 'is-dragging', mode === 'lineage' && 'is-lineage')} tabIndex={-1}
           role="application" aria-label={t('cv.label')} aria-roledescription={t('cv.label')}
           onPointerDown={onBgPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onWheel={onWheel} onDoubleClick={onDoubleClick} onKeyDown={onKeyDown}
+          onDragOver={e => { if (e.dataTransfer.types.includes(COMPONENT_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+          onDrop={e => { const raw = e.dataTransfer.getData(COMPONENT_MIME); if (!raw) return; e.preventDefault(); const w = toWorld(e.clientX, e.clientY); addFromExplorer(JSON.parse(raw) as ComponentDrag, w); }}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k}px ${24 * view.k}px` }}>
           {!graph.nodes.length && <div className="sh-cv__empty"><EmptyState text={t('cv.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('wsp.newComponent')}</Button>} /></div>}
-          <div className="sh-cv__world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+          <div className="sh-cv__world" role="tree" aria-label={t('cv.label')} aria-describedby="sh-cv-keys" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
             <svg className="sh-cv__wires" width={Math.max(auto.width, 4000)} height={Math.max(auto.height, 3000)} aria-hidden="true">
               {graph.edges.map(e => <Wire key={e.id} edge={e} graph={graph} boxes={boxes} selected={sel?.kind === 'edge' && sel.id === e.id}
                 dim={!!relSet && !(relSet.has(e.source.component) && relSet.has(e.target.component))}
@@ -318,14 +400,26 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
             })()}
             {graph.nodes.map(n => boxes[n.id] && (
               <NodeCard key={n.id} node={n} box={boxes[n.id]} mode={mode} selected={sel?.kind === 'node' && sel.id === n.id}
-                dim={!!dimmed(n.id)} cycle={cycleSet.has(n.id)} focusable={(focusNode ?? graph.nodes[0]?.id) === n.id}
+                dim={!!dimmed(n.id)} cycle={cycleSet.has(n.id)} shake={refusal?.node === n.id} focusable={(focusNode ?? order[0]?.id) === n.id}
+                aria={{ level: orderIdx.get(n.id)?.level ?? 1, pos: (orderIdx.get(n.id)?.i ?? 0) + 1, size: order.length, label: describe(n.id) }}
                 rel={lineage && sel?.kind === 'node' ? (lineage.up.has(n.id) ? 'up' : lineage.down.has(n.id) ? 'down' : undefined) : undefined}
                 drag={drag} onPointerDown={e => onNodePointerDown(e, n.id)} onPortDown={onPortDown}
-                onOpen={() => !n.external && navigate(R.component(ws.id, n.id))} onConnectMenu={port => setConnectFrom({ component: n.id, port })}
+                onOpen={() => openNode(n.id)} onConnectMenu={port => setConnectFrom({ component: n.id, port })}
                 onFocus={() => setFocusNode(n.id)} />
             ))}
           </div>
           {drag && <div className="sh-cv__dragtip" style={{ left: drag.x * view.k + view.x + 14, top: drag.y * view.k + view.y + 14 }}>{t('cv.dragHint', { port: dataTypeOf(drag.source.contract).label[locale] })}</div>}
+          {refusal && (
+            <div className="sh-cv__popover sh-refusal" role="alertdialog" aria-labelledby="sh-refusal-t" style={{ left: Math.max(8, Math.min(refusal.sx, size.width - 340)), top: Math.max(8, Math.min(refusal.sy, size.height - 200)) }}
+              onKeyDown={e => { if (e.key === 'Escape') setRefusal(null); }}>
+              <p id="sh-refusal-t">{refusal.text}</p>
+              <div className="ds-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                {refusal.suggestions.map((id, i) => <Button key={id} size="sm" variant={i === 0 ? 'primary' : 'secondary'} icon={I.create} autoFocus={i === 0}
+                  onClick={() => { quickCreate(id, refusal.source, refusal.wx, refusal.wy); setRefusal(null); }}>{locale === 'pl' ? 'Utwórz: ' : 'Create '}{L(registry.get(id)!.manifest.name)}</Button>)}
+                <Button size="sm" variant="ghost" onClick={() => setRefusal(null)} autoFocus={!refusal.suggestions.length}>{t('c.close')}</Button>
+              </div>
+            </div>
+          )}
           {picker && <PortPicker picker={{ ...picker, sx: Math.min(picker.sx, size.width - 316), sy: Math.min(picker.sy, size.height - 240) }} graph={graph} onClose={() => setPicker(null)} onConnect={port => { tryConnect({ target: { component: picker.node, port }, source: { component: picker.source.component, port: picker.source.port } }); setPicker(null); }} />}
           {quick && <QuickAdd quick={{ ...quick, sx: Math.min(quick.sx, size.width - 316), sy: Math.min(quick.sy, size.height - 420) }} onClose={() => setQuick(null)} onPick={type => { quickCreate(type, quick.source, quick.wx, quick.wy); setQuick(null); }}
             onMore={() => { const q = quick; setQuick(null); overlays.openNew({ ws: ws.id, source: q.source }); }} />}
@@ -368,17 +462,19 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
 }
 
 // ---------- node card ----------
-function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable, onConnectMenu }: {
-  node: GraphNode; box: Box; mode: CanvasMode; selected: boolean; dim: boolean; cycle: boolean; rel?: 'up' | 'down'; drag: Drag | null; focusable: boolean; onConnectMenu?(port: string): void;
+function NodeCard({ node: n, box, mode, selected, dim, cycle, shake, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable, onConnectMenu, aria }: {
+  node: GraphNode; box: Box; mode: CanvasMode; selected: boolean; dim: boolean; cycle: boolean; shake?: boolean; rel?: 'up' | 'down'; drag: Drag | null; focusable: boolean; onConnectMenu?(port: string): void;
+  aria?: { level: number; pos: number; size: number; label: string };
   onPointerDown(e: RPointerEvent): void; onPortDown(e: RPointerEvent, n: GraphNode, port: string, contract: string): void; onOpen(): void; onFocus(): void;
 }) {
   const { t, L, locale, typeName } = useShell();
   const cat = categoryToken(n.category);
   const status = n.freshness ? FRESHNESS[n.freshness].label[locale] : '—';
   return (
-    <div data-node={n.id} role="button" tabIndex={focusable ? 0 : -1} aria-pressed={selected}
-      aria-label={t('cv.nodeAria', { name: n.name, type: n.external ? n.workspace ?? '' : typeName(n.typeId), status, i: n.inputs.length, o: n.outputs.length })}
-      className={cx('sh-node', selected && 'is-selected', dim && 'is-dim', cycle && 'is-cycle', n.external && 'is-ghost', n.planned && 'is-planned', rel && `is-${rel}`)}
+    <div data-node={n.id} role="treeitem" tabIndex={focusable ? 0 : -1} aria-selected={selected}
+      aria-level={aria?.level} aria-posinset={aria?.pos} aria-setsize={aria?.size} aria-keyshortcuts="Enter C I ArrowLeft ArrowRight ArrowUp ArrowDown Tab Home End"
+      aria-label={aria?.label ?? t('cv.nodeAria', { name: n.name, type: n.external ? n.workspace ?? '' : typeName(n.typeId), status, i: n.inputs.length, o: n.outputs.length })}
+      className={cx('sh-node', selected && 'is-selected', dim && 'is-dim', cycle && 'is-cycle', shake && 'is-shake', n.external && 'is-ghost', n.planned && 'is-planned', rel && `is-${rel}`)}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderLeftColor: cat.color }}
       onPointerDown={onPointerDown} onDoubleClick={onOpen} onFocus={onFocus}>
       {mode === 'wire' && !n.external && n.outputs.length > 0 && onConnectMenu && (
@@ -621,6 +717,57 @@ function Legend() {
       <span className="sh-portlabel"><svg width="28" height="8" aria-hidden="true"><path d="M0 4h28" stroke="#B45309" strokeWidth="2" strokeDasharray="5 4" /></svg>{FRESHNESS.stale.label[locale]}</span>
       <span className="sh-portlabel"><svg width="28" height="8" aria-hidden="true"><path d="M0 4h28" stroke="#9B1C1C" strokeWidth="2" /></svg>✕ {t('k.broken').split(' – ')[0]}</span>
       <span className="sh-portlabel">📌 {t('k.pinned')}</span>
+    </div>
+  );
+}
+
+// ---------- saved canvases selector (E05-F03-S01) ----------
+function CanvasSelector({ saved, current, selected, hidden, onSelect, onCreate, onRename, onDelete, onHide, onShow }: {
+  saved: SavedCanvas[]; current: string; selected?: string; hidden: { id: string; name: string }[];
+  onSelect(id: string): void; onCreate(name: string, withSelection: boolean): void; onRename(name: string): void; onDelete(): void; onHide(id: string): void; onShow(ids: string[]): void;
+}) {
+  const { t } = useShell();
+  const [dlg, setDlg] = useState<null | 'new' | 'rename' | 'show'>(null);
+  const [name, setName] = useState('');
+  const [withSel, setWithSel] = useState(false);
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const cur = saved.find(c => c.id === current);
+  const ok = () => {
+    if (dlg === 'show') { if (pick.size) onShow([...pick]); setDlg(null); return; }
+    const n = name.trim(); if (!n) return;
+    if (dlg === 'new') onCreate(n, withSel); else onRename(n);
+    setDlg(null);
+  };
+  return (
+    <div className="sh-cvsel">
+      <label className="ds-sr" htmlFor="sh-cvsel">{t('cv.canvas')}</label>
+      <select id="sh-cvsel" className="sh-cvsel__select" value={current} onChange={e => onSelect(e.target.value)} title={t('cv.canvasHint')}>
+        <option value={DEFAULT_CANVAS}>{t('cv.canvasAll')}</option>
+        {saved.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+      <Menu size="sm" label={t('cv.canvas')} items={[
+        { id: 'new', label: t('cv.canvasNew'), icon: I.create, onSelect: () => { setName(''); setWithSel(!!selected); setDlg('new'); } },
+        ...(cur ? [
+          { id: 'show', label: t('cv.canvasAdd'), icon: I.connections, disabled: !hidden.length, onSelect: () => { setPick(new Set()); setDlg('show'); } },
+          ...(selected ? [{ id: 'hide', label: t('cv.canvasHide'), icon: I.close, onSelect: () => onHide(selected) }] : []),
+          { id: 'ren', label: t('cv.canvasRename'), icon: I.edit, onSelect: () => { setName(cur.name); setDlg('rename'); } },
+          { id: 'sep', label: '', separator: true },
+          { id: 'del', label: t('cv.canvasDelete'), danger: true, onSelect: onDelete },
+        ] : []),
+      ]} />
+      <Dialog open={!!dlg} onClose={() => setDlg(null)} title={dlg === 'show' ? t('cv.canvasAddTitle', { name: cur?.name ?? '' }) : dlg === 'new' ? t('cv.canvasNewTitle') : t('cv.canvasRename')}
+        footer={<><Button onClick={() => setDlg(null)}>{t('c.cancel')}</Button><Button variant="primary" onClick={ok} disabled={dlg === 'show' ? !pick.size : !name.trim()}>{t('c.save')}</Button></>}>
+        {dlg === 'show' ? (
+          <fieldset className="sh-cvsel__list"><legend className="ds-sr">{t('cv.canvasAdd')}</legend>
+            {hidden.map(h => <label key={h.id} className="sh-check"><input type="checkbox" checked={pick.has(h.id)} onChange={e => setPick(p => { const n = new Set(p); if (e.target.checked) n.add(h.id); else n.delete(h.id); return n; })} /> {h.name}</label>)}
+          </fieldset>
+        ) : <>
+          <label className="ds-field"><span className="ds-label">{t('cv.canvasName')}</span>
+            <input className="ds-input" autoFocus value={name} maxLength={60} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') ok(); }} /></label>
+          {dlg === 'new' && selected && <label className="sh-check"><input type="checkbox" checked={withSel} onChange={e => setWithSel(e.target.checked)} /> {t('cv.canvasWithSel')}</label>}
+          <p className="ds-hint">{t('cv.canvasHint')}</p>
+        </>}
+      </Dialog>
     </div>
   );
 }
