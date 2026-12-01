@@ -80,6 +80,11 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const groups = pick ? sourceCandidates(snap.current!, registry, { component: id, port: pick.port, contract: pick.contract }) : { compatible: [], mapped: [] };
 
   const isCurrent = (cid: string, port: string) => !!pick?.replace && String(pick.replace.source.component) === cid && pick.replace.source.port === port;
+  /** The source already feeds this input (another connector of the same port) – shown with a badge, not offered again. */
+  const lastId = (x: unknown) => String(x).split('/').pop()!;
+  const isConnected = (cid: string, port: string) => !!pick && c.connectors.some(k => k.target.port === pick.port && k.source.port === port && (String(k.source.component) === cid || lastId(k.source.component) === lastId(cid)));
+  const taken = (cid: string, port: string) => isCurrent(cid, port) || isConnected(cid, port);
+  const badge = (cid: string, port: string) => (taken(cid, port) ? <Pill tone="success" glyph="✓">{t('io.alreadyConnected')}</Pill> : null);
   const choose = (comp: { id: string; name: string }, outPort: string) => {
     const p = pick!;
     const req = { target: { component: id, port: p.port }, source: { component: comp.id, port: outPort } };
@@ -200,16 +205,16 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
           const xs = extList.flatMap(e => (registry.get(e.typeId)?.manifest.ports.outputs ?? []).filter(o => contractsCompatible(o.contract, pick.contract)).map(o => ({ e, o })));
           return xs.length ? <div className="sh-targetlist" aria-label={locale === 'pl' ? 'Z innych obszarów (tylko do odczytu, przypięte)' : 'From other workspaces (read-only, pinned)'}>
             <h4 className="ds-caps">{locale === 'pl' ? 'Z biblioteki i innych obszarów – tylko do odczytu, przypięte' : 'From the library and other workspaces – read-only, pinned'}</h4>
-            {xs.map(({ e, o }) => <button key={e.ref + o.name} type="button" className="sh-cv__qitem is-ghost" onClick={() => choose({ id: e.ref, name: e.name }, o.name)}>
-              <span className="ds-grow"><strong>{e.name}</strong> · {L(o.label)} <span className="ds-muted">↗ {e.workspaceName}</span></span><PortLabel contract={o.contract} label="" />
+            {xs.map(({ e, o }) => <button key={e.ref + o.name} type="button" className="sh-cv__qitem is-ghost" disabled={taken(e.ref, o.name)} aria-disabled={taken(e.ref, o.name) || undefined} onClick={() => choose({ id: e.ref, name: e.name }, o.name)}>
+              <span className="ds-grow"><strong>{e.name}</strong> · {L(o.label)} <span className="ds-muted">↗ {e.workspaceName}</span></span>{badge(e.ref, o.name)}<PortLabel contract={o.contract} label="" />
             </button>)}
           </div> : null;
         })()}
         {!groups.compatible.length && !groups.mapped.length && <p className="ds-hint">{t('new.noneYet')}</p>}
         {groups.compatible.length > 0 && (
           <div className="sh-targetlist" aria-label={t('io.pickCompatible')}>{groups.compatible.map(({ comp, out, match }) => (
-            <button key={comp.id + out.name} type="button" className="sh-cv__qitem" disabled={isCurrent(comp.id, out.name)} onClick={() => choose(comp, out.name)}>
-              <span className="ds-grow"><strong>{comp.name}</strong> · {L(out.label)}{match === 'bridged' && <span className="ds-muted"> · {t('io.pickBridged')}</span>}</span><PortLabel contract={out.contract} label="" />
+            <button key={comp.id + out.name} type="button" className="sh-cv__qitem" disabled={taken(comp.id, out.name)} onClick={() => choose(comp, out.name)}>
+              <span className="ds-grow"><strong>{comp.name}</strong> · {L(out.label)}{match === 'bridged' && <span className="ds-muted"> · {t('io.pickBridged')}</span>}</span>{badge(comp.id, out.name)}<PortLabel contract={out.contract} label="" />
             </button>
           ))}</div>
         )}
@@ -218,8 +223,8 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
             <summary className="ds-caps">{t('io.pickMapped')} ({groups.mapped.length})</summary>
             <p className="ds-hint">{t('io.pickMappedHint')}</p>
             {groups.mapped.map(({ comp, out }) => (
-              <button key={comp.id + out.name} type="button" className="sh-cv__qitem is-ghost" disabled={isCurrent(comp.id, out.name)} onClick={() => choose(comp, out.name)}>
-                <span className="ds-grow"><strong>{comp.name}</strong> · {L(out.label)} <span className="ds-muted">· {t('io.mapped')}</span></span><PortLabel contract={out.contract} label="" />
+              <button key={comp.id + out.name} type="button" className="sh-cv__qitem is-ghost" disabled={taken(comp.id, out.name)} onClick={() => choose(comp, out.name)}>
+                <span className="ds-grow"><strong>{comp.name}</strong> · {L(out.label)} <span className="ds-muted">· {t('io.mapped')}</span></span>{badge(comp.id, out.name)}<PortLabel contract={out.contract} label="" />
               </button>
             ))}
           </details>
