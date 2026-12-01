@@ -366,6 +366,17 @@ const S = {
   'ed.noChanges': ['Brak niezapisanych zmian tego składnika.', 'No unsaved changes for this component.'],
   'ed.openSource': ['Otwórz źródło', 'Open source'],
   'ed.consumers': ['Odbiorcy', 'Consumers'],
+  'io.noInputs': ['Ten typ nie ma wejść – działa samodzielnie.', 'This type has no inputs – it works on its own.'],
+  'io.noOutputs': ['Ten typ nie ma wyjść.', 'This type has no outputs.'],
+  'io.mapped': ['mapowanie pól', 'field mapping'],
+  'io.broken': ['Przerwane', 'Broken'],
+  'io.accept': ['Przyjmij', 'Accept'],
+  'io.changeSource': ['Zmień źródło…', 'Change source…'],
+  'io.changedSource': ['Zmieniono źródło na „{src}”', 'Source changed to “{src}”'],
+  'io.editMapping': ['Edytuj mapowanie…', 'Edit mapping…'],
+  'io.mappingSaved': ['Zapisano mapowanie pól', 'Field mapping saved'],
+  'io.showInCanvas': ['Pokaż na płótnie', 'Show in canvas'],
+  'err.action': ['Nie wykonano:', 'Not done:'],
   'ed.noConsumers': ['Nikt jeszcze nie używa tego wyjścia.', 'Nothing uses this output yet.'],
 
   // problems

@@ -316,3 +316,8 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 
 @media (max-width: 1100px) { .sh-search { width: 220px; } .sh-cv__hint { display: none; } .sh-brand span { display: none; } .sh-brand { width: 64px; } }
 @media (pointer: coarse) { .sh-port__hit { width: 28px; height: 28px; } .ds-table td { height: 48px; } }
+.sh-io__row { flex-wrap: wrap; }
+.sh-io__reason { flex-basis: 100%; font-size: 12px; color: var(--danger-fg); line-height: 1.35; }
+.sh-textarea { width: 100%; box-sizing: border-box; font: 13px/1.5 ui-monospace, monospace; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+.sh-textarea:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sh-inline-err { margin: 6px 0 0; font-size: 12px; color: var(--danger-fg); }

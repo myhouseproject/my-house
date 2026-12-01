@@ -229,6 +229,19 @@ def({
 });
 
 def({
+  // E08-F02-S02: restore a component's definition from a past version as a NEW change (append-only history).
+  type: 'core.replaceDefinition', scope: 'component', rights: editor,
+  schema: z.object({ parts: z.record(JsonValue), partSchemas: z.record(z.string()).optional(), settings: Settings.optional(), name: z.string().min(1).optional(), restoredFrom: z.string().optional() }),
+  apply(state, p, env, ctx, id) {
+    const { component } = live(state, id!);
+    const plugin = ctx.registry.get(component.type.id);
+    const refs = partRefsFor(plugin, [], p.parts).map(r => (p.partSchemas?.[r.path] ? { ...r, schema: p.partSchemas[r.path] } : r));
+    const next = touch(component, env, { parts: refs, ...(p.settings ? { settings: p.settings } : {}), ...(p.name ? { name: p.name } : {}) });
+    return put(state, { component: next, parts: structuredClone(p.parts) as Parts });
+  },
+});
+
+def({
   type: 'core.changeId', scope: 'component', rights: editor,
   schema: z.object({ newId: Id }),
   apply(state, p, env, _ctx, id) {
