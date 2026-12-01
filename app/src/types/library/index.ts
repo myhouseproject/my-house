@@ -1,17 +1,38 @@
-// Placeholder ('planned') – manifest, ports and a friendly planned editor; the real editor comes in R4.
-import { definePlannedPlugin, output } from '../../sdk';
+// Library (Biblioteka produktów) – E31-F01-S01/S05/S06: products with nominal and actual size, thickness, pack,
+// dated prices with source, supplier, finish, colour, images/textures, datasheets, 3D geometry; materials,
+// assemblies, opening types, symbols, templates and tile patterns. Publishes ProductRef (whole catalogue, 1.1
+// superset), TypeLibrary and PatternLibrary.
+import { definePart, definePlugin, output } from '../../sdk';
+import { commands } from './commands';
+import { checks, outputs } from './compute';
+import { fixtures } from './fixtures';
+import { ICON, LIBRARY, LibraryPart, emptyLibrary } from './model';
 
-export default definePlannedPlugin({
-  name: 'library',
-  title: { pl: 'Biblioteka produktów', en: 'Product library' },
-  description: { pl: "Produkty z wymiarami rzeczywistymi, opakowaniami i cenami; typy ścian i wzory układu płytek.", en: "Products with actual sizes, packs and prices; wall types and tile patterns." },
-  category: 'library',
-  icon: 'M5 4h4v16H5zM11 4h4v16h-4zM17 5l3 1-3 14-3-1z',
-  outputs: [
-    output('products', 'ProductRef', { pl: 'Produkty', en: 'Products' }),
-    output('types', 'TypeLibrary', { pl: 'Typy przegród', en: 'Wall types' }),
-    output('patterns', 'PatternLibrary', { pl: 'Wzory układu', en: 'Patterns' }),
-  ],
-  capabilities: ['import'],
-  coming: { pl: 'R4 – biblioteka', en: 'R4 – library' },
+const plugin = definePlugin({
+  manifest: {
+    id: 'myhouse.library', version: '1.0.0',
+    name: { pl: 'Biblioteka produktów', en: 'Product library' },
+    description: { pl: 'Produkty z wymiarami rzeczywistymi, opakowaniami i cenami (z datą i źródłem), tekstury, karty techniczne i modele 3D; materiały, typy przegród, typy otworów, symbole, szablony i wzory układu płytek.', en: 'Products with actual sizes, packs and dated prices with source, textures, datasheets and 3D models; materials, assemblies, opening types, symbols, templates and tile patterns.' },
+    category: 'library', icon: ICON,
+    ports: {
+      inputs: [],
+      outputs: [
+        output('products', 'ProductRef', { pl: 'Produkty', en: 'Products' }),
+        output('types', 'TypeLibrary', { pl: 'Typy przegród i otworów', en: 'Wall and opening types' }),
+        output('patterns', 'PatternLibrary', { pl: 'Wzory układu', en: 'Patterns' }),
+      ],
+    },
+    capabilities: ['import', 'export'], maturity: 'basic',
+  },
+  definition: {
+    parts: { [LIBRARY]: definePart(LibraryPart) },
+    create: () => ({ [LIBRARY]: emptyLibrary() as never }),
+  },
+  outputs,
+  commands,
+  checks,
+  ui: { editor: () => import('./editor') },
+  fixtures: async () => fixtures(plugin)(),
 });
+
+export default plugin;

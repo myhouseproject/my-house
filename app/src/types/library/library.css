@@ -1,0 +1,41 @@
+/* Library hub, Documents and Photos share this visual language (each type ships its own copy of the rules it uses). */
+.lib { display: grid; grid-template-columns: 180px minmax(0, 1fr) minmax(300px, 380px); gap: 12px; padding: 12px; min-height: 100%; box-sizing: border-box; font-family: var(--font-ui); color: var(--ink); }
+.lib-nav { display: flex; flex-direction: column; gap: 2px; }
+.lib-nav button { text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: var(--radius-control); color: var(--ink-2); cursor: pointer; font: inherit; min-height: 36px; display: flex; justify-content: space-between; }
+.lib-nav button[aria-current="true"] { background: var(--accent-tint); color: var(--accent-strong); font-weight: 600; }
+.lib-nav button:focus-visible, .lib button:focus-visible, .lib input:focus-visible, .lib select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.lib-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lib-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.lib-bar label { display: flex; flex-direction: column; font-size: 12px; color: var(--ink-3); gap: 2px; }
+.lib input, .lib select, .lib textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); min-height: 32px; box-sizing: border-box; }
+.lib-btn { font: inherit; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: var(--radius-control); padding: 6px 12px; min-height: 36px; cursor: pointer; }
+.lib-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lib-btn.danger { color: var(--danger-fg); }
+.lib-btn:disabled { opacity: .5; cursor: default; }
+.lib-link { border: 0; background: none; color: var(--accent-strong); padding: 0; cursor: pointer; font: inherit; text-decoration: underline; }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.lib-card { border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); padding: 10px; text-align: left; cursor: pointer; font: inherit; color: inherit; display: flex; flex-direction: column; gap: 4px; min-height: 96px; }
+.lib-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.lib-card .meta, .lib .meta { font-size: 12px; color: var(--ink-3); }
+.lib-swatch { height: 56px; border-radius: 6px; background: var(--canvas); background-size: cover; background-position: center; display: grid; place-items: center; color: var(--ink-3); font-size: 12px; }
+.lib-pane { border-left: 1px solid var(--line); padding-left: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lib-pane h2, .lib-main h2 { font-size: 16px; margin: 0; font-family: var(--font-display); }
+.lib-pane h3 { font-size: 13px; margin: 6px 0 0; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.lib-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.lib-form label { display: flex; flex-direction: column; font-size: 12px; color: var(--ink-3); gap: 2px; min-width: 0; }
+.lib-form label.wide { grid-column: 1 / -1; }
+.lib table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.lib th, .lib td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+.lib td.r, .lib th.r { text-align: right; font-variant-numeric: tabular-nums; }
+.lib-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--canvas); font-size: 12px; color: var(--ink-2); margin: 0 4px 2px 0; }
+.lib-pill.ok { background: var(--success-bg); color: var(--success-fg); }
+.lib-pill.warn { background: var(--warning-bg); color: var(--warning-fg); }
+.lib-empty { padding: 24px; border: 1px dashed var(--line-strong); border-radius: var(--radius-card); color: var(--ink-3); text-align: center; }
+.lib-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 767px) {
+  .lib { grid-template-columns: 1fr; padding: 8px; }
+  .lib-nav { flex-direction: row; overflow-x: auto; }
+  .lib-nav button { white-space: nowrap; }
+  .lib-pane { border-left: 0; border-top: 1px solid var(--line); padding: 10px 0 0; }
+  .lib-form { grid-template-columns: 1fr; }
+}
