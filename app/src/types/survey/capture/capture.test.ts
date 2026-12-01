@@ -99,3 +99,18 @@ describe('CaptureFlow renders on the server (smoke)', () => {
     expect(html).toContain('Next:');
   });
 });
+
+describe('sketch view lines over the plan (E13-F01-S05)', () => {
+  it('draws a line per mapped reading, coloured by status', async () => {
+    const { planLines } = await import('../editor');
+    const { R01 } = await import('../fixtures');
+    const readings = R01.readings.map(r => (r.key === 'm4' ? { ...r, target: { element: 'D1', quantity: 'offset' as const, from: 'R01.N2' } } : r));
+    const lines = planLines(readings, LEVEL);
+    expect(lines.map(l => l.key)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6']);
+    const s1 = lines[0];
+    expect(s1.a[1]).toBe(400);                       // S1 (y = 150) drawn 250 mm inside the room
+    const b = lines.find(l => l.key === 'm4')!.b;
+    expect(Math.hypot(b[0] - 2660, b[1] - 800)).toBeCloseTo(120, 3);   // to the start of D1, 120 mm inside the room
+    expect(lines.every(l => l.status === 'measured')).toBe(true);
+  });
+});
