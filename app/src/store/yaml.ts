@@ -16,20 +16,21 @@ export interface CanonicalOptions { quantize?: Quantize; header?: string }
 // Key order: listed keys first (envelope, then legacy document/2 order), the rest alphabetically.
 const ORDER = [
   // envelopes
-  'schema', 'format', 'id', 'workspace', 'type', 'version', 'group', 'name', 'number', 'kind', 'description', 'folder', 'parent', 'tags',
+  'path', 'schema', 'format', 'id', 'workspace', 'type', 'version', 'group', 'name', 'number', 'kind', 'description', 'folder', 'parent', 'tags',
   'units', 'length', 'area', 'currency', 'geo', 'crs', 'origin', 'rotationDeg', 'stage', 'folders',
-  'parts', 'path', 'settings', 'connectors', 'target', 'source', 'component', 'port', 'policy', 'pin', 'filter', 'urns', 'expr',
+  'parts', 'settings', 'connectors', 'target', 'source', 'component', 'port', 'policy', 'pin', 'filter', 'urns', 'expr',
   'mapping', 'options', 'accepted', 'outputHash', 'commit', 'evidence', 'lifecycle', 'created', 'modified', 'planned',
   'deleted', 'locked', 'reason', 'roles', 'user', 'role', 'state', 'definitionHash', 'outputs', 'computedWith',
   // blobs / files
   'sha256', 'size', 'mime', 'added', 'availability', 'original_name', 'legacy_path',
   // legacy document/2 order (doc/yaml.ts)
   'workspaces', 'items', 'files', 'sources', 'inputs', 'refreshed', 'measurements', 'readings', 'key', 'level', 'axis', 'host', 'label',
-  'value', 'status', 'datum', 'intent', 'expression', 'source_id', 'hash', 'at', 'by', 'on', 'note', 'claims',
+  'value', 'value_mm', 'status', 'datum', 'intent', 'expression', 'source_id', 'hash', 'at', 'by', 'on', 'note', 'claims',
   'line', 'thickness', 'start', 'end', 'attach', 'wall', 'side', 'along', 'width', 'sill', 'head',
   'c', 'bind', 'edges', 'vertices_mm', 'footprint_mm', 'rooms', 'reported_area_m2', 'clear_height_mm',
   'z_bottom_mm', 'z_top_mm', 'elevation_mm', 'ceiling_mm', 'wall_top_mm', 'slab_thickness_mm',
-  'topic', 'priority', 'observation', 'handling', 'project', 'levels', 'provenance', 'source_status',
+  'topic', 'priority', 'observation', 'handling', 'project', 'levels', 'walls', 'frozen_walls', 'openings', 'issues',
+  'provenance', 'source_status',
 ];
 const RANK = new Map(ORDER.map((k, i) => [k, i]));
 const rank = (k: string) => RANK.get(k) ?? ORDER.length;
