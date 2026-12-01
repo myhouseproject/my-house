@@ -153,7 +153,7 @@ function Multi(p: InspectorProps) {
     </div>);
 }
 
-function Summary({ sol, locale }: InspectorProps) {
+function Summary({ sol, locale, emit, readOnly }: InspectorProps) {
   const t = L(locale), area = sol.rooms.reduce((s, r) => s + r.area_m2.v, 0);
   return (
     <div className="props empty">
@@ -163,7 +163,13 @@ function Summary({ sol, locale }: InspectorProps) {
         [t('Ściany', 'Walls'), String(sol.walls.length)], [t('Otwory', 'Openings'), String(sol.openings.length)], [t('Pomieszczenia', 'Rooms'), String(sol.rooms.length)],
         [t('Pole pomieszczeń', 'Room area'), <span className="num">{fmtNum(area, locale, 2)} m² <ProvenanceGlyph status="derived" locale={locale} variant="glyph" /></span>],
       ]} />
-      {sol.problems.length > 0 && <ul className="problems">{sol.problems.map((x, i) => <li key={i} className={x.severity}>{x.message[locale]}</li>)}</ul>}
+      {sol.problems.length > 0 && <ul className="problems">{sol.problems.map((x, i) => {
+        // a closed area without a room gets a one-click fix (same command as the Room tool's click)
+        const at = x.code === 'face-no-seed' ? x.params?.map(String).find(q => q.startsWith('at/'))?.slice(3).split(',').map(Number) : undefined;
+        const fix = at && at.length === 2 && at.every(Number.isFinite) && !readOnly ? () => emit({ type: 'floorplan.addRoom', payload: {
+          number: Math.max(0, ...sol.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1, name: t('Pomieszczenie', 'Room'), seed: [at[0], at[1]] } }) : undefined;
+        return <li key={i} className={x.severity}>{x.message[locale]}{fix && <> <button type="button" className="btn sm" onClick={fix}>{t('Wstaw pomieszczenie', 'Place a room')}</button></>}</li>;
+      })}</ul>}
       <p className="hint">{t('Kliknij element, aby go zaznaczyć. Ściany przeciągnij albo wpisz wymiar (np. +52,6). Strzałki: 10 mm, Shift: 1 mm. „?” – skróty.', 'Click an element to select it. Drag walls or type a dimension (e.g. +52.6). Arrows: 10 mm, Shift: 1 mm. "?" – shortcuts.')}</p>
     </div>);
 }
