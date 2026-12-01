@@ -64,3 +64,18 @@ describe('cladding maps library finish kinds (paint, plaster, boards, panels, tr
     expect(list[0].color).toBe('#EEEAE0');
   });
 });
+
+describe('cladding surface list area (UX batch 3)', () => {
+  it('shows the SurfaceSet net area before a finish is assigned, the finished region after', async () => {
+    const { surfacesOf, surfaceArea_m2 } = await import('./engine');
+    const { demoSurfaces, demoCladding } = await import('./fixtures');
+    const recs = surfacesOf(demoCladding(), { surfaces: [{ connectorId: 'c', payload: demoSurfaces }] });
+    const wall = recs.find(r => r.urn.endsWith('R90.S1'))!;
+    expect(wall.netArea_m2).toBe(5.118);
+    expect(surfaceArea_m2({ rec: wall })).toBeCloseTo(5.118, 3);
+    // a finished region wins
+    expect(surfaceArea_m2({ rec: wall, layout: { region: [{ outer: [[0, 0], [1000, 0], [1000, 1000], [0, 1000]], holes: [] }] } })).toBeCloseTo(1, 6);
+    // free-form surface (no netArea_m2): outline minus holes
+    expect(surfaceArea_m2({ rec: { outline: [[0, 0], [2400, 0], [2400, 2100], [0, 2100]], holes: [] } })).toBeCloseTo(5.04, 6);
+  });
+});

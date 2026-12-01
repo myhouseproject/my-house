@@ -4,14 +4,14 @@
 // changes. Every write is a command; every drag has a non-drag alternative (buttons, value boxes, arrow keys).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorProps, FrameRibbonGroup, FrameRibbonTab, Json } from '../../sdk';
-import { frameOf, nextOptionId as nextOpt, parseDisplayLength } from '../../sdk';
+import { fmtFixed, frameOf, nextOptionId as nextOpt, parseDisplayLength } from '../../sdk';
 import { BottomSheet, CanvasView, L, ProvenanceGlyph, useIsPhone, type CanvasPointer, type CanvasViewApi } from '../../sdk/ui';
 import { toWorld } from '../../sdk/ui/view';
 import type { PlacementSet } from '../../contracts/interiors';
 import type { P, Piece } from '../../kernel/tiles';
-import { BUILTIN_PATTERNS, bboxOf, inShape, optimiseOrigin, scoreBand, shapesArea } from '../../kernel/tiles';
+import { BUILTIN_PATTERNS, bboxOf, inShape, optimiseOrigin, scoreBand } from '../../kernel/tiles';
 import type { EvalContext, OptionLayout, ProductRec, SurfaceRec } from './engine';
-import { bandSpec, findProduct, layoutAll, layoutOf, pointsInPieces, pointsOn, roomsOf, seedOf } from './engine';
+import { bandSpec, findProduct, layoutAll, layoutOf, pointsInPieces, pointsOn, roomsOf, seedOf, surfaceArea_m2 } from './engine';
 import { partsOf } from './compute';
 import type { BandDesign, ProductKind, SurfaceDesign } from './model';
 import { ProductKind as ProductKindSchema } from './model';
@@ -360,7 +360,7 @@ function SurfaceList({ t, locale, layout, products, selected, onSelect, armed, o
               onDrop={e => { e.preventDefault(); setOver(undefined); const id = e.dataTransfer.getData('text/x-cladding-product'); if (id) onDropProduct(s.rec, id); }}>
               <span className={'cl-dot ' + st} aria-label={st === 'none' ? t('brak wykończenia', 'no finish') : st === 'part' ? t('częściowo', 'partial') : t('wykończona', 'finished')} />
               <span className="cl-sname">{s.rec.name}{st === 'none' && <em> · {t('brak wykończenia', 'no finish')}</em>}</span>
-              <span className="meta num">{((s.layout?.region?.length ? shapesArea(s.layout.region) / 1e6 : (s.rec as { netArea_m2?: number }).netArea_m2) || 0).toFixed(2)} m²</span>
+              <span className="meta num">{fmtFixed(surfaceArea_m2(s), 2, locale)} m²</span>
               <ProvenanceGlyph status={s.rec.status === 'derived' ? 'project' : s.rec.status} locale={locale} />
               {prod && <span className="meta cl-prod">{prod}</span>}
             </button></li>;
