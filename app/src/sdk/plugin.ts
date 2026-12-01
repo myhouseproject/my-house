@@ -166,6 +166,9 @@ export interface ComponentTypePlugin {
   fixtures?: () => Promise<FixtureSet>;
   /** R2: templates offered by the shell (Create page, "Nowy składnik", room context menu). */
   templates?: TypeTemplate<any>[];   // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** Optional: is the component still empty (the shell then offers the authoring modes strip)? Default: parts equal
+   *  what create() makes AND – when it has connections – its outputs carry no content (shell/editor/ModesStrip.tsx). */
+  isEmpty?(parts: Readonly<Parts>, outputs: Readonly<Record<string, unknown>>): boolean;
 }
 
 /** Registry: the only way the shell and engine reach plugins. */

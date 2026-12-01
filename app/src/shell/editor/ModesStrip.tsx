@@ -5,22 +5,46 @@ import type { ComponentTypePlugin } from '../../sdk/plugin';
 import { MODE_LABEL, authoringOf } from '../../sdk/authoring';
 import { typeHasImporter } from '../../sdk/importers';
 import { stableStringify } from '../../sdk/json';
-import { Button, Menu } from '../../ds';
+import { useState } from 'react';
+import { Button, I, IconButton, Menu } from '../../ds';
 import { useShell } from '../context';
 import { R } from '../router';
 import { pickAndImport } from '../import/importHost';
 import { sourceBindingsFor } from './sourceSlot';
 
+/** Does an output payload carry content (a non-empty collection somewhere)? Status/titles alone do not count. */
+export function hasContent(v: unknown, depth = 0): boolean {
+  if (v === null || v === undefined || depth > 4) return false;
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v !== 'object') return false;
+  return Object.entries(v as Record<string, unknown>).some(([k, x]) => !['status', 'title', 'units', 'unit', 'bounds', 'spec'].includes(k) && typeof x === 'object' && hasContent(x, depth + 1));
+}
+
+/** The component is empty: the plugin says so (`isEmpty`), or – by default – nothing is authored (every part equals
+ *  what create() makes) AND, when it has connections, its outputs carry no content (a Building model fed by plans
+ *  is not empty although its own parts are near-empty). */
+export function isEmptyComponent(plugin: ComponentTypePlugin, lc: LoadedComponent, outputs: Readonly<Record<string, unknown>> = {}): boolean {
+  if (plugin.isEmpty) { try { return plugin.isEmpty(lc.parts, outputs); } catch { return false; } }
+  if (!partsPristine(plugin, lc)) return false;
+  return !lc.component.connectors.length || !Object.values(outputs).some(v => hasContent(v));
+}
+
 /** True when every part still equals what create() makes (nothing authored yet). */
-export function isEmptyComponent(plugin: ComponentTypePlugin, lc: LoadedComponent): boolean {
+export function partsPristine(plugin: ComponentTypePlugin, lc: LoadedComponent): boolean {
   try {
     const fresh = plugin.definition.create({ workspace: lc.component.workspace, id: lc.component.id, at: lc.component.lifecycle.created.at, author: lc.component.lifecycle.created.by }, lc.component.settings);
     return Object.keys(plugin.definition.parts).every(p => stableStringify(fresh[p] ?? null) === stableStringify(lc.parts[p] ?? null));
   } catch { return false; }
 }
 
+const dismissKey = (lc: LoadedComponent) => `myhouse.modes.dismissed.${lc.component.workspace}/${lc.component.id}`;
+export const modesDismissed = (lc: LoadedComponent) => { try { return globalThis.localStorage?.getItem(dismissKey(lc)) === '1'; } catch { return false; } };
+
 export function ModesStrip({ plugin, lc, onYaml, onForm }: { plugin: ComponentTypePlugin; lc: LoadedComponent; onYaml(): void; onForm(): void }) {
   const { locale, navigate } = useShell();
+  const [dismissed, setDismissed] = useState(() => modesDismissed(lc));
+  if (dismissed) return null;
+  const dismiss = () => { try { globalThis.localStorage?.setItem(dismissKey(lc), '1'); } catch { /* no storage */ } setDismissed(true); };
   const modes = authoringOf(plugin, typeHasImporter(plugin.manifest.id, plugin));
   const sources = sourceBindingsFor(plugin.manifest.id);
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
@@ -41,6 +65,7 @@ export function ModesStrip({ plugin, lc, onYaml, onForm }: { plugin: ComponentTy
         return <Button key={m} size="sm" disabled>{label}</Button>;
       })}
       <span className="ds-hint">{t('Połączenia z innymi składnikami są opcjonalne – wzbogacają, nie blokują.', 'Connections to other components are optional – they enrich, never gate.')}</span>
+      <IconButton size="sm" icon={I.close} label={t('Nie pokazuj więcej dla tego składnika', 'Do not show again for this component')} onClick={dismiss} />
     </div>
   );
 }
