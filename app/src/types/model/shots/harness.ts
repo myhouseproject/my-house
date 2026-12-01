@@ -22,10 +22,11 @@ v.setScene(scene);
 v.setEdges(q.get('edges') === '1');
 const chosen = defaultOptions(scene.options);
 v.setOptions(chosen);
-const cam = scene.cameras[0];
+const cam = scene.cameras.find(c => c.id === q.get('cam')) ?? scene.cameras[0];
 const poseOf = (pos: V3, tgt: V3) => { const p = toViewer(pos), t = toViewer(tgt), d: V3 = [p[0] - t[0], p[1] - t[1], p[2] - t[2]], l = Math.hypot(...d); return { target: t, dir: [d[0] / l, d[1] / l, d[2] / l] as V3, distance: l }; };
-if (q.get('view') === 'camera' && cam) { v.setLens(cam.fovDeg); v.setPose(poseOf(cam.position, cam.target), false); }
-if (q.get('opt') && scene.options[0]) v.setOptions(new Map([[scene.options[0].group, q.get('opt')!]]));
+if (q.get('pos') && q.get('tgt')) { const P = (k: string) => q.get(k)!.split(',').map(Number) as V3; v.setLens(62); v.setPose(poseOf(P('pos'), P('tgt')), false); }
+else if (q.get('view') === 'camera' && cam) { v.setLens(cam.fovDeg); v.setPose(poseOf(cam.position, cam.target), false); }
+if (q.get('opt')) v.setOptions(new Map(scene.options.map(g => [g.group, q.get('opt')!])));
 if (q.get('view') === 'cut') v.setClip({ min: [-1e5, -1e5, -1e5], max: [1e5, 1e5, 2.0] }, null);
 await v.whenReady();
 v.renderNow();
@@ -49,7 +50,7 @@ const api = {
   /** JS cost of the switch alone (visibility update, no frame). */
   switchCpu: (id: string) => { const t0 = performance.now(); v.setOptions(new Map([[scene.options[0].group, id]])); return performance.now() - t0; },
   still: async (w: number, h: number, option?: string) => {
-    const r = await renderStill({ scene, camera: cam, width: w, height: h, resolve, ...(option ? { options: new Map([[scene.options[0].group, option]]) } : {}) });
+    const r = await renderStill({ scene, camera: cam, width: w, height: h, resolve, ...(option ? { options: new Map(scene.options.map(g => [g.group, option])) } : {}) });
     const url = await new Promise<string>(res => { const fr = new FileReader(); fr.onload = () => res(fr.result as string); fr.readAsDataURL(r.blob); });
     return { url, ms: r.ms, items: r.items, textures: r.textures };
   },

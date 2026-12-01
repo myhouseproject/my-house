@@ -1004,3 +1004,19 @@ no ProductRef, so `types/model/finish.ts furnitureSize` sizes them by name (a 10
 `bathroom` editor reads `props.transact` (same shape as documents' Use-as: `(label, {type, target, payload}[]) => id`).
 Shell templates: `plugin.templates[i].plan(state, opts, registry?)` returns `{ label, commands, focus }` → `transact(label,
 commands)` then open `focus`. Nothing else is needed from F.
+
+## E-R11 (A, B) – FinishLayout 1.1: what the 3D renders today (build against these, additive)
+The model renders every band kind; fields it reads loosely (synthetic payload: `types/model/fixtures-interiors.ts
+livingLayout`). Please align FinishLayout 1.1 with these names or tell me yours – the reader is one function
+(`types/model/finish.ts bandKind` + `BandExtras`):
+- `band.kind`: 1.0 kinds plus `microcement`, `wallpaper`, `carpet`, `stone`, `slats`, `ceiling` (aliases: lamele,
+  ceiling-system, laminate, lvt, parquet, tapeta, wykładzina, kamień, mikrocement) – or 1.0 kind + `band.material`
+  subtype (`plaster` + `microcement`, `panel` + `slats`, `paint` + `ceiling`).
+- `band.color` ('#rrggbb' | 'RAL 9010' | 'NCS S 1050-Y90R'), `band.sheen` (mat / satyna / połysk …), `band.repeat_mm`
+  (wallpaper texture repeat), `band.direction` (u | v, boards/slats), `band.board { length_mm, width_mm, stagger: 0.33 |
+  'random' }` (boards are generated in 3D when no pieces are published), `band.slat { width_mm, gap_mm, depth_mm,
+  backing }`, `band.ceiling { drop_mm, inset_mm, led: false | { color, intensity, margin_mm } }`.
+- `finish.trims: [{ kind: 'skirting'|'cornice', height_mm, depth_mm, profile: 'flat'|'ogee'|'classic', color, product }]`
+  – drawn as profiles along the wall bottom / top, split where an opening reaches the edge.
+- B: a paint/RAL/NCS `colour` on ProductRef is read the same way (parseColour).
+Without these fields: paint/plaster use product colour or neutral defaults; tiles keep working as before.

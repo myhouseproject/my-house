@@ -3,7 +3,7 @@
 // two-storey case stacks a copy of it as an attic under a gable roof with a straight stair.
 import type { ComponentTypePlugin, FixtureSet, Json, LoadedComponent } from '../../sdk';
 import { computeOutput, partRefs } from '../../sdk';
-import { BATH_PRODUCTS, bathLayout, bathPlacements } from './fixtures-interiors';
+import { BATH_PRODUCTS, LIVING_PRODUCTS, bathLayout, bathPlacements, livingLayout } from './fixtures-interiors';
 import level from './fixture-level.json';
 import type { PlanSolution } from '../../kernel/api';
 import type { GeometryLevel, ModelPart, SurfaceSet } from './model';
@@ -53,14 +53,19 @@ export const bathLevel = (): GeometryLevel => JSON.parse(JSON.stringify(level).r
 export const BATH_VIEW = { id: 'V1', name: 'Łazienka od drzwi', camera: { target: [8.1, 1.4, 0.9], position: [5.4, 5.45, 1.6], fovDeg: 62, verticalCorrection: true }, section: null,
   categories: ['structure', 'openings', 'finishes', 'furniture'], level: null, cutaway: false } as ModelPart['views'][number];
 
+export const LIVING_VIEW = { id: 'V2', name: 'Pokój dzienny – wykończenia', camera: { target: [1.2, 2.2, 1.2], position: [4.6, 5.55, 1.55], fovDeg: 62, verticalCorrection: true }, section: null,
+  categories: ['structure', 'openings', 'finishes', 'furniture'], level: null, cutaway: false } as ModelPart['views'][number];
+
 /** Bathroom case: level + two-option tile layout (FinishLayout) + products + WC/basin (PlacementSet) + a saved view. */
 export function bathCase(plugin: ComponentTypePlugin) {
   const lvl = bathLevel();
-  const part: ModelPart = { cut_mm: null, surfaceDatum: 'core', autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [], views: [BATH_VIEW] };
+  const part: ModelPart = { cut_mm: null, surfaceDatum: 'core', autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [], views: [BATH_VIEW, LIVING_VIEW] };
   const component = comp(plugin, part as unknown as Json, ['l0']);
   component.component = { ...component.component, connectors: [...component.component.connectors,
     { id: 'c-tiles', target: { port: 'finishes' }, source: { component: 'cladding-r02', port: 'layout' }, policy: 'live' as const },
     { id: 'c-furn', target: { port: 'placements' }, source: { component: 'furnishing', port: 'placements' }, policy: 'live' as const },
+    { id: 'c-living', target: { port: 'finishes' }, source: { component: 'cladding-r01', port: 'layout' }, policy: 'live' as const },
+    { id: 'c-plib', target: { port: 'products' }, source: { component: 'library-floor', port: 'products' }, policy: 'pinned' as const },
     ...BATH_PRODUCTS.map((_, i) => ({ id: `c-p${i}`, target: { port: 'products' }, source: { component: 'library', port: 'products' }, policy: 'pinned' as const })),
   ] };
   const levels = [{ connectorId: 'c-l0', payload: lvl }];
@@ -69,8 +74,8 @@ export function bathCase(plugin: ComponentTypePlugin) {
   return {
     name: 'bathroom: tiles in two options, furniture, saved view',
     component,
-    inputs: { levels, finishes: [{ connectorId: 'c-tiles', payload: bathLayout(surfaces, room) }], placements: [{ connectorId: 'c-furn', payload: bathPlacements(room) }],
-      products: BATH_PRODUCTS.map((p, i) => ({ connectorId: `c-p${i}`, payload: p })) },
+    inputs: { levels, finishes: [{ connectorId: 'c-tiles', payload: bathLayout(surfaces, room) }, { connectorId: 'c-living', payload: livingLayout(surfaces, 'demo/plan-l0#R01') }], placements: [{ connectorId: 'c-furn', payload: bathPlacements(room) }],
+      products: [...BATH_PRODUCTS.map((p, i) => ({ connectorId: `c-p${i}`, payload: p })), { connectorId: 'c-plib', payload: { product: LIVING_PRODUCTS[0].product, products: LIVING_PRODUCTS.map(p => p.product) } }] },
   };
 }
 

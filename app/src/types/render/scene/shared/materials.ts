@@ -10,7 +10,7 @@ export interface MaterialStats { materialsCreated: number; materialsDisposed: nu
 export type Resolve = (blobPath: string) => string | null;
 
 /** A material needs the rich (uv + colour) geometry path: textured, tiled or procedural joints. */
-export const isRichMaterial = (d: MaterialDef | undefined) => !!d && (!!d.map || !!d.tile || !!d.pattern);
+export const isRichMaterial = (d: MaterialDef | undefined) => !!d && (!!d.map || !!d.tile || !!d.pattern || !!d.procedural);
 
 const hexToVec = (hex: string) => { const c = new THREE.Color(hex); return new THREE.Vector3(c.r, c.g, c.b); };   // linear (ColorManagement)
 
@@ -51,10 +51,11 @@ export class MaterialFactory {
       mat.userData.mapUrl = url ?? undefined;
       mat.needsUpdate = true;
     } else if (url) mat.color.set('#ffffff');
-    const key = d.pattern && d.tile ? JSON.stringify([d.pattern, d.tile, d.joint, d.variation]) : '';
+    mat.emissive.set(d.emissive ?? '#000000'); mat.emissiveIntensity = d.emissive ? d.emissiveIntensity ?? 1 : 0;
+    const key = (d.pattern && d.tile) || d.procedural ? JSON.stringify([d.pattern && d.tile ? [d.pattern, d.tile, d.joint, d.variation] : null, d.procedural ?? null]) : '';
     if (key !== (mat.userData.patternKey ?? '')) {
       mat.userData.patternKey = key;
-      if (key) patchPattern(mat, d); else { mat.onBeforeCompile = () => undefined; mat.customProgramCacheKey = () => 'std'; }
+      if (key) patchSurface(mat, d); else { mat.onBeforeCompile = () => undefined; mat.customProgramCacheKey = () => 'std'; }
       mat.needsUpdate = true;
     }
   }
@@ -94,26 +95,45 @@ export class MaterialFactory {
   dispose() { for (const e of this.textures.values()) { e.tex.dispose(); this.stats.texturesDisposed++; } this.textures.clear(); }
 }
 
-/** Procedural joints for a tiled band without pieces: grid or brick bond in local metres (attribute `aLocal`),
- *  rotated and offset from the band origin, seeded per-tile brightness variation; antialiased with fwidth. */
-function patchPattern(mat: THREE.MeshStandardMaterial, d: MaterialDef) {
-  const p = d.pattern!, tile = d.tile!, j = d.joint ?? { width: 0.002, color: '#cccccc' };
+/** Procedural surface shader on MeshStandardMaterial: joints for a tiled band without pieces (grid / brick bond in
+ *  local metres, attribute `aLocal`, rotated and offset from the band origin, seeded per-tile brightness), and/or a
+ *  procedural texture – plaster (soft cloud), microcement (trowel clouds), stone (veins), carpet (fine pile), linen
+ *  (wallpaper weave), wood (grain along the board, from the per-board UVs). Antialiased with fwidth. */
+function patchSurface(mat: THREE.MeshStandardMaterial, d: MaterialDef) {
+  const p = d.pattern && d.tile ? d.pattern : null, tile = d.tile ?? [1, 1], j = d.joint ?? { width: 0.002, color: '#cccccc' };
+  const pr = d.procedural ?? null;
+  const PK: Record<string, number> = { plaster: 1, microcement: 2, stone: 3, carpet: 4, linen: 5, wood: 6 };
   const uniforms = {
     uTile: { value: new THREE.Vector2(tile[0], tile[1]) }, uJoint: { value: j.width }, uJointColor: { value: hexToVec(j.color) },
-    uOffset: { value: p.kind === 'brick' ? p.offset : 0 }, uRot: { value: (p.rotationDeg * Math.PI) / 180 }, uOrigin: { value: new THREE.Vector2(p.origin[0], p.origin[1]) },
-    uVar: { value: d.variation ?? 0.05 },
+    uOffset: { value: p?.kind === 'brick' ? p.offset : 0 }, uRot: { value: ((p?.rotationDeg ?? 0) * Math.PI) / 180 }, uOrigin: { value: new THREE.Vector2(p?.origin[0] ?? 0, p?.origin[1] ?? 0) },
+    uVar: { value: d.variation ?? 0.05 }, uPattern: { value: p ? 1 : 0 },
+    uProc: { value: pr ? PK[pr.kind] ?? 0 : 0 }, uScale: { value: pr?.scale ?? 1 }, uContrast: { value: pr?.contrast ?? 0 },
   };
-  mat.customProgramCacheKey = () => 'mh-pattern';
+  mat.customProgramCacheKey = () => 'mh-surface';
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aLocal;\nvarying vec2 vLocal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = aLocal;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aLocal;\nvarying vec2 vLocal;\nvarying vec2 vTileUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = aLocal;\nvTileUv = uv;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec2 vLocal;
+varying vec2 vLocal; varying vec2 vTileUv;
 uniform vec2 uTile; uniform float uJoint; uniform vec3 uJointColor; uniform float uOffset; uniform float uRot; uniform vec2 uOrigin; uniform float uVar;
-float mhHash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }`)
+uniform float uPattern; uniform float uProc; uniform float uScale; uniform float uContrast;
+float mhHash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+float mhNoise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mhHash(i), mhHash(i + vec2(1.0, 0.0)), f.x), mix(mhHash(i + vec2(0.0, 1.0)), mhHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float mhFbm(vec2 x) { float v = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { v += a * mhNoise(x); x = x * 2.03 + vec2(17.1, 9.3); a *= 0.5; } return v; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-{
+if (uProc > 0.5) {
+  vec2 q = vLocal * uScale; float t = 0.0;
+  if (uProc < 1.5) t = mhFbm(q) - 0.5;                                                   // plaster
+  else if (uProc < 2.5) t = (mhFbm(q) - 0.5) + 0.6 * (mhFbm(q * 3.7 + 5.0) - 0.5);       // microcement
+  else if (uProc < 3.5) { float v = abs(sin((q.x + q.y * 0.4 + mhFbm(q * 1.5) * 3.0) * 3.1)); t = (mhFbm(q * 2.0) - 0.5) * 0.6 - smoothstep(0.93, 1.0, 1.0 - v) * 1.4; }  // stone veins
+  else if (uProc < 4.5) t = (mhHash(floor(vLocal * uScale)) - 0.5) + 0.5 * (mhFbm(vLocal * 8.0) - 0.5);  // carpet pile
+  else if (uProc < 5.5) t = 0.5 * (sin(vLocal.x * uScale * 6.283) * sin(vLocal.y * uScale * 6.283)) + (mhNoise(vLocal * uScale) - 0.5);  // linen
+  else { vec2 g = uScale > 0.0 ? vTileUv : vTileUv.yx; t = (mhFbm(vec2(g.x * 2.5, g.y * 9.0)) - 0.5) + 0.3 * sin((g.y + (mhFbm(vec2(g.x * 3.0, g.y * 2.0)) - 0.5) * 0.25) * 56.0); }  // wood grain
+  diffuseColor.rgb *= 1.0 + t * 2.0 * uContrast;
+}
+if (uPattern > 0.5) {
   vec2 q = vLocal - uOrigin; float cr = cos(uRot), sr = sin(uRot);
   q = vec2(cr * q.x + sr * q.y, -sr * q.x + cr * q.y);
   vec2 pitch = uTile + vec2(uJoint);

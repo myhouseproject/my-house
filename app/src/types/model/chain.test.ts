@@ -64,7 +64,7 @@ describe('real producers → 3D (R2 integration)', () => {
   it('the library tile brings its texture (repeat covering 2 × 1 tiles), size, finish and colour', () => {
     const mat = scene.materials.find(m => m.id.startsWith(`fin:tile:${TILE}`)) as unknown as Record<string, unknown>;
     expect(mat).toMatchObject({ map: 'blobs/demo/tex-stone-light.png', tile: [1.198, 0.598], texSize: [2.396, 0.598], productName: 'Demo Marmur Biały 120×60 mat' });
-    expect(mat.roughness).toBeCloseTo(0.72, 6);                      // 'mat'
+    expect(mat.roughness).toBeCloseTo(0.8, 6);                       // 'mat'
   });
   it('D placements: size and footprint from PlacementSet 1.1 become furniture nodes', () => {
     const fur = scene.nodes.filter(n => n.layer === 'furniture');

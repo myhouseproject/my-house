@@ -30,11 +30,11 @@ describe('finishes in the scene (E19-F03-S02)', () => {
   it('Scene3D stays valid (1.2) and carries the R2 additive fields', () => {
     const r = contracts.resolve('Scene3D@1.2.0')!.schema.safeParse(scene);
     expect(r.success).toBe(true);
-    expect(scene.options).toEqual([{ group: 'c-tiles', label: 'Łazienka', options: [{ id: 'A', name: 'A · 60×120 + farba', active: true }, { id: 'B', name: 'B · 30×60 cegiełka', active: false }] }]);
+    expect(scene.options!.filter(o => o.group === 'c-tiles')).toEqual([{ group: 'c-tiles', label: 'Łazienka', options: [{ id: 'A', name: 'A · 60×120 + farba', active: true }, { id: 'B', name: 'B · 30×60 cegiełka', active: false }] }]);
     expect(scene.cameras?.[0]).toMatchObject({ id: 'V1', fovDeg: 62, lens_mm: 20, verticalCorrection: true });
   });
   it('never one mesh per tile: one node per surface band (+ its joint backing), the pieces travel inside', () => {
-    const fin = scene.nodes.filter(n => n.id.startsWith('fin:')) as PNode[];
+    const fin = scene.nodes.filter(n => n.id.startsWith('fin:c-tiles:')) as PNode[];
     const tiled = fin.filter(n => n.geometry.pieces?.length);
     const pieces = tiled.reduce((a, n) => a + n.geometry.pieces!.length, 0);
     const layoutPieces = layout.finishes.reduce((a, f) => a + f.pieces.length, 0);
@@ -47,8 +47,8 @@ describe('finishes in the scene (E19-F03-S02)', () => {
   });
   it('placed with the surface frame and pushed towards the room (walls, floor)', () => {
     const centres = roomCentres(surfaces);
-    for (const n of scene.nodes.filter(x => x.id.startsWith('fin:') && !x.id.endsWith(':j'))) {
-      const t = n.transform!, c = centres.get('demo/plan-l0#R02')!;
+    for (const n of scene.nodes.filter(x => x.id.startsWith('fin:') && !x.id.endsWith(':j') && !/:T\d/.test(x.id))) {
+      const t = n.transform!, c = centres.get(n.id.includes('#R01') ? 'demo/plan-l0#R01' : 'demo/plan-l0#R02')!;
       const nrm = [t[8], t[9], t[10]], o = [t[12] * 1000, t[13] * 1000, t[14] * 1000];
       expect(nrm[0] * (c[0] - o[0]) + nrm[1] * (c[1] - o[1]) + nrm[2] * (c[2] - o[2]), n.id).toBeGreaterThan(0);
     }
@@ -135,7 +135,8 @@ describe('rich finish geometry (one buffer per band, per-piece UVs, seeded varia
 
 describe('composer: option switch, rich meshes, no leaks', () => {
   it('one mesh per band; switching the option is a visibility change (no geometry built)', () => {
-    const ns = normaliseScene(scene);
+    const all = normaliseScene(scene);
+    const ns = { ...all, items: all.items.filter(i => !i.option || i.option.group === 'c-tiles'), options: all.options.filter(o => o.group === 'c-tiles') };
     const c = new SceneComposer();
     c.update(ns);
     expect(c.stats.rich).toBe(10);
