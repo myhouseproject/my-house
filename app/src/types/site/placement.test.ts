@@ -1,15 +1,33 @@
-// Placement helpers: rotation about the footprint centre, centred placement, default bearing, WT § 12 check.
+// Placement helpers: rotation about the footprint centre, centred placement, default bearing, WT 2026 § 11 check.
 // Synthetic parcels and footprints only.
 import { describe, expect, it } from 'vitest';
-import { projectToGrid, type XY } from '../../contracts/geo';
+import { projectToGrid, trueNorthOnPlanDeg, type XY } from '../../contracts/geo';
 import { frameOf } from './compute';
 import { SAMPLE } from './fixtures';
 import { SitePartSchema, type SitePart } from './model';
-import { defaultRotation, footprintCentre, longAxis, placeCentred, placementCheck, rotateKeepingCentre, withRotation } from './placement';
+import { angleDiff, defaultRotation, footprintCentre, longAxis, placeCentred, placementCheck, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): XY[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const HOUSE = rect(0, 0, 12000, 9000);   // PCS mm, long along plan x
 const close = (a: XY, b: XY, eps = 0.002) => { expect(a[0]).toBeCloseTo(b[0], 2); expect(Math.abs(a[1] - b[1])).toBeLessThan(eps); };
+
+describe('one project north: the default placement follows the floor plan north arrow', () => {
+  it('rotationForNorth is the inverse of trueNorthOnPlanDeg (convergence included); plan north 0 → plan up is north', () => {
+    for (const [crs, at] of [['EPSG:2180', [500000, 459300]], ['EPSG:2180', [250000, 600000]], ['EPSG:2177', [6500000, 5800000]]] as const)
+      for (const n of [0, 30, 90, 271.5]) {
+        const rotationDeg = rotationForNorth(crs, at as unknown as XY, n);
+        expect(Math.abs(angleDiff(trueNorthOnPlanDeg({ crs, origin: { e: at[0], n: at[1], h: 0 }, rotationDeg }), n))).toBeLessThan(0.002);
+      }
+    // at the PL-1992 central meridian the convergence is ~0: north up = plan x due east (bearing 90°, the site fixture)
+    expect(rotationForNorth('EPSG:2180', [500000, 459300], 0)).toBeCloseTo(90, 1);
+  });
+  it('planNorthOf: lowest storey publishing northDeg; 0 for an older plan; null without a plan', () => {
+    expect(planNorthOf([])).toBeNull();
+    expect(planNorthOf([{ level: { elevation_mm: 0 } }])).toBe(0);
+    expect(planNorthOf([{ level: { elevation_mm: 2800 }, northDeg: 10 }, { level: { elevation_mm: 0 }, northDeg: -20 }])).toBe(340);
+    expect(angleDiff(359, 1)).toBe(-2); expect(angleDiff(1, 359)).toBe(2);
+  });
+});
 
 describe('rotation pivots on the footprint centre', () => {
   it('centroid of a rectangle and of an L shape', () => {
@@ -58,7 +76,7 @@ describe('default bearing follows the parcel', () => {
   });
 });
 
-describe('placement check (WT § 12 + setbacks)', () => {
+describe('placement check (WT 2026 § 11 + setbacks)', () => {
   const site = (geo: SitePart['geo'], setbacks: SitePart['setbacks'] = []): SitePart => SitePartSchema.parse({ ...SAMPLE, geo, setbacks });
   it('fixture house: inside, ≥ 5 m from every edge, no warnings', () => {
     const r = placementCheck(site(SAMPLE.geo), HOUSE);

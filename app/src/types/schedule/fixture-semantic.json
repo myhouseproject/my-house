@@ -951,8 +951,8 @@
     "room"
    ],
    "description": {
-    "en": "Window area (structural opening) per floor area; WT §57 asks for at least 1:8 (12.5 %) in habitable rooms.",
-    "pl": "Powierzchnia okien (otwór w murze) do powierzchni podłogi; WT §57 wymaga co najmniej 1:8 (12,5 %) w pokojach."
+    "en": "Window area (structural opening) per floor area; WT 2026 §53 ust. 2 asks for at least 1:8 (12.5 %) in rooms for people.",
+    "pl": "Powierzchnia okien (otwór w murze) do powierzchni podłogi; WT 2026 §53 ust. 2 wymaga co najmniej 1:8 (12,5 %) w pokojach."
    }
   },
   {

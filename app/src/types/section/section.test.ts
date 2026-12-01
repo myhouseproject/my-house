@@ -3,7 +3,7 @@ import { computeOutput } from '../../sdk';
 import { snapCut } from './compute';
 import type { Drawing } from '../../sdk/drawing';
 import section from './index';
-import { lineIntervals, markText, minus, viewDir } from './compute';
+import { lineIntervals, markText, minus, projectNorth, viewDir } from './compute';
 import { applyCommand } from '../../sdk';
 
 describe('section (E17-F01-S01)', () => {
@@ -32,6 +32,24 @@ describe('section (E17-F01-S01)', () => {
     const s = computeOutput(section, e.component, 'view', e.inputs) as Drawing;
     expect(s.items.some(i => i.layer === 'openings')).toBe(true);
     expect(viewDir('N')).toEqual([-0, 1]);
+  });
+  it('one project north: elevations follow the floor plan north (Geometry.Level@1.4 northDeg in the building levels), not a section setting', async () => {
+    const [c] = (await section.fixtures!()).cases;
+    const B = (c.inputs.building as { payload: { levels: { northDeg?: number }[] } }[] | { payload: { levels: { northDeg?: number }[] } })
+    const pl = Array.isArray(B) ? B[0].payload : B.payload;
+    expect(projectNorth(pl as never)).toBe(0);
+    const turned = { ...pl, levels: pl.levels.map(l => ({ ...l, northDeg: 90 })) };
+    expect(projectNorth(turned as never)).toBe(90);
+    expect(projectNorth({ levels: [{ level: { elevation_mm: 2800 }, northDeg: 45 }, { level: { elevation_mm: 0 }, northDeg: -90 }] } as never)).toBe(270);
+    // north 90° (north = plan right): the north façade is the plan's right side – the viewer looks along −x
+    const v = viewDir('N', projectNorth(turned as never));
+    expect(v[0]).toBeCloseTo(-1, 9); expect(v[1]).toBeCloseTo(0, 9);
+    const inp = Array.isArray(c.inputs.building) ? { ...c.inputs, building: [{ ...c.inputs.building[0], payload: turned }] } : { ...c.inputs, building: { ...(c.inputs.building as object), payload: turned } };
+    const a = computeOutput(section, c.component, 'elevations', c.inputs) as Drawing, b = computeOutput(section, c.component, 'elevations', inp as never) as Drawing;
+    expect(JSON.stringify(a.items)).not.toBe(JSON.stringify(b.items));
+    // the section's own (deprecated) northDeg no longer turns anything
+    const own = { ...c.component, parts: { ...c.component.parts, 'section.yaml': { ...(c.component.parts['section.yaml'] as object), northDeg: 90 } } };
+    expect(JSON.stringify((computeOutput(section, own, 'elevations', c.inputs) as Drawing).items)).toBe(JSON.stringify(a.items));
   });
   it('view templates change categories, weights and scale (E17-F01-S03)', async () => {
     const [, e] = (await section.fixtures!()).cases;

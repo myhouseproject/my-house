@@ -518,6 +518,7 @@
  ],
  "slabs": [],
  "status": "project",
+ "northDeg": 0,
  "solution": {
   "level": {
    "id": "L0",

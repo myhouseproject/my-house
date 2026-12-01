@@ -136,7 +136,7 @@ pack:
     - building.radon
     - acoustics.acoustic-aq0
 counts:
-  rules: 158
+  rules: 159
   defaults: 8
   drawing_requirements: 0
 rules:
@@ -1818,7 +1818,7 @@ rules:
     version: '2026-09-20'
     in_force_from: '2002-12-16'
     in_force_to: '2028-03-20'
-    ref: §102
+    ref: §102 pkt 1
   kind: law
   severity: error
   confidence: high
@@ -1883,7 +1883,7 @@ rules:
     version: '2026-09-20'
     in_force_from: '2002-12-16'
     in_force_to: '2028-03-20'
-    ref: §57 ust. 1
+    ref: §57 ust. 2
   kind: law
   severity: error
   confidence: high
@@ -1946,7 +1946,7 @@ rules:
     version: '2026-09-20'
     in_force_from: '2002-12-16'
     in_force_to: '2028-03-20'
-    ref: §57 / §94 (verify)
+    ref: §93 ust. 1
   kind: law
   severity: warning
   confidence: verify
@@ -2919,7 +2919,7 @@ rules:
     version: '2026-09-20'
     in_force_from: '2002-12-16'
     in_force_to: '2028-03-20'
-    ref: §102
+    ref: §102 pkt 2
   kind: law
   severity: error
   confidence: high
@@ -3741,6 +3741,36 @@ rules:
   - wt2002-tj-2022-1225
   - pb-102a
   equivalent: wt26.ventilation.vent-supply-rate
+- id: wt02.ventilation.vent-wet-rooms
+  diff_vs_wt2026: same
+  title:
+    pl: Wentylacja kuchni, łazienki i WC
+    en: Ventilation of kitchen, bathroom and WC
+  domain: ventilation
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §147 ust. 2; §150 ust. 2
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: room
+  check: room.kind in ['kitchen','bathroom','wc'] => (room.ventilation in ['gravity','mechanical'] or (not is_set(room.ventilation) and room.windows > 0))
+  params: {}
+  message:
+    pl: '{subject}: brak wentylacji (wywiewu) – brak okna i nieoznaczona wentylacja.'
+    en: '{subject}: no ventilation (extract) – no window and no ventilation set.'
+  fix_hint:
+    pl: Ustaw wentylację pomieszczenia (grawitacyjna / mechaniczna) albo dodaj kanał lub wentylator wywiewny.
+    en: Set the room ventilation (gravity / mechanical) or add an extract duct or fan.
+  sources:
+  - wt2002-tj-2022-1225
+  equivalent: wt26.ventilation.vent-wet-rooms
 - id: wt02.ventilation.vent-flow-direction
   diff_vs_wt2026: same
   title:

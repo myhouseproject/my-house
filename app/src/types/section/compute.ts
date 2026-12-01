@@ -310,6 +310,13 @@ const DIRS = { N: 0, E: 90, S: 180, W: 270 } as const;
 export type Dir = keyof typeof DIRS;
 export const DIR_NAME: Record<Dir, string> = { N: 'północna', E: 'wschodnia', S: 'południowa', W: 'zachodnia' };
 
+/** The project north: the floor plan's `northDeg` (Geometry.Level@1.4, passed through Geometry.Building) of the lowest
+ *  storey that publishes one; 0 (north = plan up) when no plan publishes it. */
+export function projectNorth(B: BuildingIn | undefined): number {
+  const lv = [...(B?.levels ?? [])].sort((x, y) => x.level.elevation_mm - y.level.elevation_mm).find(l => typeof l.northDeg === 'number' && Number.isFinite(l.northDeg));
+  return lv ? ((lv.northDeg! % 360) + 360) % 360 : 0;
+}
+
 /** Viewing direction (plan, y down) for the façade facing `dir`: the viewer stands on that side looking at the house. */
 export function viewDir(dir: Dir, northDeg = 0): P {
   const ang = ((DIRS[dir] + northDeg) * Math.PI) / 180;
@@ -320,7 +327,7 @@ export function viewDir(dir: Dir, northDeg = 0): P {
 export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, dir: Dir): Drawing {
   const b = new DrawingBuilder(`el${dir}`);
   if (!B) { b.text('note', [0, 0], 'Podłącz model budynku (Geometria budynku).', { size: 3.5, anchor: 'start' }); return { ...b.drawing({ title: `Elewacja ${DIR_NAME[dir]}`, yUp: true }), bounds: [0, -500, 8000, 3000] }; }
-  const v = viewDir(dir, part.northDeg), right: P = [-v[1], v[0]];
+  const v = viewDir(dir, projectNorth(B)), right: P = [-v[1], v[0]];
   const sOf = (p: P) => dot(p, right), dOf = (p: P) => dot(p, v);
   const levels = [...B.levels].sort((x, y) => x.level.elevation_mm - y.level.elevation_mm);
   type Face = { depth: number; draw: () => void };
@@ -458,7 +465,7 @@ export function cutPlan(part: SectionPart, B: BuildingIn | undefined): Drawing {
   return b.drawing({ title: 'Rzut z linią przekroju' });
 }
 
-const building = (inputs: ResolvedInputs) => inputPayloads<BuildingIn>(inputs, 'building')[0];
+export const building = (inputs: ResolvedInputs) => inputPayloads<BuildingIn>(inputs, 'building')[0] as BuildingIn | undefined;
 const sec = (parts: Parts) => SectionPart.parse(readPart<SectionPart>(parts, SECTION) ?? {});
 export const outputs: Record<string, OutputDef> = {
   view: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => { const p = sec(parts); return p.mode === 'elevation' ? elevationDrawing(p, building(inputs), p.direction) : sectionDrawing(p, building(inputs)); } },

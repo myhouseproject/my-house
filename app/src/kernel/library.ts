@@ -42,7 +42,9 @@ export const DEFAULT_OPENING_TYPES: OpeningTypeDef[] = [
   { id: 'DRZWI-90', kind: 'door', name: 'Drzwi wewnętrzne 90', nominal: { width_mm: 900, height_mm: 2000 }, structural: { width_mm: 1000, height_mm: 2070 } },
   { id: 'DRZWI-ZEWN-100', kind: 'door', name: 'Drzwi zewnętrzne 100', nominal: { width_mm: 1000, height_mm: 2100 }, structural: { width_mm: 1100, height_mm: 2150 } },
   { id: 'DRZWI-WEJ-110', kind: 'door', name: 'Drzwi wejściowe 110', nominal: { width_mm: 1100, height_mm: 2100 }, structural: { width_mm: 1200, height_mm: 2150 } },
-  { id: 'BRAMA-2500x2120', kind: 'door', name: 'Brama garażowa 250 × 212', nominal: { width_mm: 2500, height_mm: 2120 }, structural: { width_mm: 2500, height_mm: 2120 }, swing: 'none' },
+  // garage doors: WT 2026 §100 pkt 2 asks for ≥ 2,60 × 2,00 m in the clear – the smallest preset meets it (the opening
+  // as drawn is the clear width of a sectional/up-and-over door)
+  { id: 'BRAMA-2600x2120', kind: 'door', name: 'Brama garażowa 260 × 212', nominal: { width_mm: 2600, height_mm: 2120 }, structural: { width_mm: 2600, height_mm: 2120 }, swing: 'none' },
   { id: 'BRAMA-3000x2120', kind: 'door', name: 'Brama garażowa 300 × 212', nominal: { width_mm: 3000, height_mm: 2120 }, structural: { width_mm: 3000, height_mm: 2120 }, swing: 'none' },
   { id: 'OKNO-900x1500', kind: 'window', name: 'Okno 90 × 150', nominal: { width_mm: 865, height_mm: 1465 }, structural: { width_mm: 900, height_mm: 1500 } },
   { id: 'OKNO-1200x1500', kind: 'window', name: 'Okno 120 × 150', nominal: { width_mm: 1165, height_mm: 1465 }, structural: { width_mm: 1200, height_mm: 1500 } },

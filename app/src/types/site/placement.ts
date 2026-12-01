@@ -2,15 +2,36 @@
 //   footprintCentre    area centroid of the footprint (PCS mm) – the pivot for every rotation
 //   rotateKeepingCentre / withRotation   change the x-axis bearing so the footprint centre stays put on the map
 //   placeCentred       placement whose footprint centre lands on a clicked grid point
-//   defaultRotation    bearing that lays the building's long axis along the own parcel's long axis
-//   placementCheck     outside-the-parcel test + distances to each boundary vs WT § 12 (4 m / 3 m) and setbacks
+//   rotationForNorth   bearing that makes true north on the plan equal the floor plan's north arrow (the default)
+//   planNorthOf        the project north published by the connected floor plan(s) (Geometry.Level@1.4 northDeg)
+//   defaultRotation    bearing that lays the building's long axis along the own parcel's long axis (not the default
+//                      any more – one project north: the building arrives as the plan's north arrow says)
+//   placementCheck     outside-the-parcel test + distances to each boundary vs WT 2026 § 11 (4 m / 3 m) and setbacks
 // Plan axes: x has grid bearing `rotationDeg` (clockwise from grid north), y has bearing `rotationDeg + 90`.
-import { distToSegment, pointInPolygon, polygonArea, projectToGrid, type GridCrs, type XY } from '../../contracts/geo';
+import { convergenceDeg, distToSegment, pointInPolygon, polygonArea, projectToGrid, toLonLat, type GridCrs, type XY } from '../../contracts/geo';
 import { frameOf, toPcs } from './compute';
 import type { GeoPart, SitePart } from './model';
 
 const norm360 = (d: number) => ((d % 360) + 360) % 360;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** The project north of the connected floor plans: `northDeg` (deg clockwise from plan up) of the lowest storey that
+ *  publishes it; 0 when a plan is connected but publishes none (pre-1.4); null without any plan. */
+export function planNorthOf(levels: readonly { level: { elevation_mm?: number }; northDeg?: number }[]): number | null {
+  if (!levels.length) return null;
+  const lv = [...levels].sort((a, b) => (a.level.elevation_mm ?? 0) - (b.level.elevation_mm ?? 0)).find(l => typeof l.northDeg === 'number' && Number.isFinite(l.northDeg));
+  return lv ? norm360(lv.northDeg!) : 0;
+}
+
+/** Bearing of plan x (clockwise from grid north) for which TRUE north on the plan points `northDeg` clockwise from plan
+ *  up – the inverse of contracts/geo trueNorthOnPlanDeg at grid point `at` (meridian convergence included). With the
+ *  plan's north arrow pointing up (0°) the building arrives unrotated: plan up = north. */
+export function rotationForNorth(crs: GridCrs, at: XY, northDeg: number): number {
+  const gamma = convergenceDeg(crs, toLonLat(crs, at));
+  return r3(norm360(90 - gamma - northDeg));
+}
+/** Smallest signed difference a − b in degrees (−180, 180]. */
+export const angleDiff = (a: number, b: number) => { const d = norm360(a - b); return d > 180 ? d - 360 : d; };
 
 /** Area centroid of a polygon (falls back to the vertex mean for degenerate rings). */
 export function footprintCentre(poly: XY[]): XY {
@@ -82,7 +103,8 @@ export function defaultRotation(parcelGrid: XY[] | null | undefined, footprintPc
   return r3(((((beta - phi) % 180) + 180) % 180));
 }
 
-// ---------- WT § 12 distances ----------
+// ---------- boundary distances: WT 2026 § 11 ust. 1 (3 m, wall) and ust. 2 pkt 1 (4 m, windows/doors facing the boundary);
+// formerly WT 2002 § 12 ust. 1 pkt 1–2 – verified 2026-12-01 (kernel/rules/pack.ts lists the sources) ----------
 export const WT_WITH_OPENINGS_MM = 4000;
 export const WT_BLANK_WALL_MM = 3000;
 
@@ -113,7 +135,7 @@ function facingOpenings(openings: OpeningLite[], a: XY, b: XY, dist_mm: number):
 }
 
 /**
- * Footprint (PCS mm) against the own parcel(s): outside test and per-edge distances with the WT § 12 minimum
+ * Footprint (PCS mm) against the own parcel(s): outside test and per-edge distances with the WT 2026 § 11 minimum
  * (4 m for a wall with windows/doors facing the boundary, 3 m for a blank wall; 4 m when openings are unknown)
  * and any setback lines of the parcel.
  */
@@ -137,7 +159,7 @@ export function placementCheck(p: SitePart, footprintPcs: XY[] | null | undefine
     return { parcel: host.x.id, edge: i, distance_mm: d, required_mm: required, openings: op, setback_mm: sb, warn: outside || d < required - 0.5 };
   });
   for (const e of edges) if (!outside && e.warn) {
-    const why = e.setback_mm >= e.required_mm && e.setback_mm > 0 ? 'linia odsunięcia' : e.openings === false ? 'WT § 12: ściana bez otworów' : e.openings ? 'WT § 12: ściana z oknami/drzwiami' : 'WT § 12: przyjęto ścianę z oknami/drzwiami';
+    const why = e.setback_mm >= e.required_mm && e.setback_mm > 0 ? 'linia odsunięcia' : e.openings === false ? 'WT 2026 § 11 ust. 1: ściana bez otworów' : e.openings ? 'WT 2026 § 11 ust. 2: ściana z oknami/drzwiami' : 'WT 2026 § 11 ust. 2: przyjęto ścianę z oknami/drzwiami';
     warnings.push(`Bok ${e.edge + 1}: ${fmtM(e.distance_mm)} m od granicy – wymagane ${fmtM(e.required_mm)} m (${why}).`);
   }
   return { outside, parcel: host.x.id, edges, warnings };

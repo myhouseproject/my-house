@@ -8,6 +8,14 @@ sources:
   title: Inżynier Budownictwa – Nowe warunki techniczne opublikowane (2026-12-01)
   url: https://inzynierbudownictwa.pl/nowe-warunki-techniczne-opublikowane-od-kiedy-obowiazuja/
   type: secondary
+- key: wt2026-text-ib
+  title: WT 2026 – copy of the signed regulation (text used for the 2026-12-01 paragraph verification; the register blocks automated reads)
+  url: https://inzynierbudownictwa.pl/wp-content/uploads/2026/12/Rozporzadzenie_z_dnia_20.11.2026_r.pdf
+  type: law
+- key: wt2002-tj-2022-1225-text
+  title: WT2002 t.j. Dz.U. 2022 poz. 1225 – text (Sejm ELI API)
+  url: https://api.sejm.gov.pl/eli/acts/DU/2022/1225/text.pdf
+  type: law
 - key: wt2002-tj-2022-1225
   title: WT2002 t.j. Dz.U. 2022 poz. 1225
   url: https://eli.gov.pl/eli/DU/2022/1225/ogl

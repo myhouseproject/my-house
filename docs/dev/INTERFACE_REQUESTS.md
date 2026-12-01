@@ -1307,3 +1307,19 @@ an authored override (`classification` on walls/openings/rooms parts) and emits 
 E `types/model` (SurfaceSet surfaces: `classificationOr(undefined, surfaceKind(s.kind))`; Scene3D nodes: pass the
 element's classification through, else `sceneNodeKind(node.kind)`), D `types/furnishing` (PlacementSet:
 `placementKind(category)`), D `types/lighting`/`types/plumbing` (ServicePointSet: `servicePointKind(kind)`).
+
+# B5 – rules batch (floor plan owner)
+
+## B5-01 – Geometry.Level@1.4.0 (additive, `contracts/b5.ts`)
+- `rooms[].ventilation?: 'gravity' | 'mechanical' | 'none'` – set in the floor plan's room inspector ("Wentylacja");
+  absent = not stated. The building rules (`kernel/rules`, rule `wt26.ventilation.vent-wet-rooms`, renamed from the
+  misnamed `vent-flow-direction`) read it first and fall back to the room name / classification 'vent' / opening labels.
+- `northDeg?: number` – plan bearing of true north (deg clockwise from plan up), the floor plan's `northDeg` setting
+  (default 0) that also draws the north arrow. One project north: `myhouse.site` reads it from its `plan` input for the
+  default placement bearing and the north check; `myhouse.section` reads it from the Geometry.Building levels.
+  **Request to E (`types/model`)**: keep passing the Geometry.Level payloads through `Geometry.Building.levels`
+  unchanged (today `geometryBuilding` spreads them, so `northDeg` arrives); if Geometry.Building ever gets its own
+  parse/strip step, carry `northDeg` (a Geometry.Building minor bump would make it explicit).
+- Commands (additive, not in the frozen catalogue): `floorplan.setRoom { use?: string; ventilation?: … | 'auto' }` –
+  `use` writes the existing `myhouse.use` classification (comma-separated `kernel/rules/classify.ts` ROOM_USES, ''
+  = from the name), keeping the IFC/Uniclass defaults next to it.

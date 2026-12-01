@@ -20,7 +20,7 @@ pack:
     the August 2026 TRIS draft; per-row confidence applies and rows marked ''verify'' must be checked against the final text. Exceptions: §358
     ust. 2/4 from 2026-12-31; §358 ust. 3 (solar on residential) from 2029-12-31.'
 counts:
-  rules: 182
+  rules: 183
   defaults: 12
   drawing_requirements: 2
 rules:
@@ -40,6 +40,7 @@ rules:
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: building_wall
   check: wall.exterior and wall.faces_boundary and not is_set(wall.reduced_distance_basis) => dist_to_boundary(wall) >= $min_m
   params:
@@ -70,6 +71,7 @@ rules:
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: opening
   check: opening.exterior and opening.faces_boundary => dist_to_boundary(opening.outer_edge) >= $min_m
   params:
@@ -1746,6 +1748,7 @@ rules:
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: room
   check: room.kind == 'garage' and room.in_dwelling_building and not room.separate_fire_zone => room.separating_walls_rei_min >= $rei and room.separating_slab_rei_min
     >= $rei and room.door_to_house_ei_min >= $ei
@@ -1952,6 +1955,7 @@ rules:
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: room
   check: room.habitable and not room.in_attic => room.clear_height_m >= $min_m
   params:
@@ -2102,10 +2106,11 @@ rules:
     act: WT2026 (Dz.U. 2026 poz. 1579)
     version: '2026-11-30'
     in_force_from: '2026-12-01'
-    ref: §100 ust. 1
+    ref: §100 pkt 1
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: room
   check: room.kind == 'garage' => room.clear_height_m >= $min_m and room.min_height_under_services_m >= $min_under_m
   params:
@@ -2167,6 +2172,7 @@ rules:
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: room
   check: room.habitable => sum(room.windows, it.clear_glazed_area_m2) >= room.floor_area_m2 * $min_ratio
   params:
@@ -2196,7 +2202,8 @@ rules:
     ref: §87 ust. 1
   kind: law
   severity: warning
-  confidence: medium
+  confidence: high
+  verified: '2026-12-01'
   scope: room
   check: room.habitable or room.kind == 'kitchen' => count(room.windows) + count(room.roof_windows) >= 1
   params: {}
@@ -2256,6 +2263,7 @@ rules:
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: door
   check: door.serves_room_kind in ['habitable','kitchen'] => door.clear_width_m >= $w_m and door.clear_height_m >= $h_m
   params:
@@ -2317,6 +2325,7 @@ rules:
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: door
   check: door.kind == 'entrance' => door.clear_width_m >= $w_m and door.clear_height_m >= $h_m
   params:
@@ -2377,6 +2386,7 @@ rules:
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: door
   check: door.serves_room_kind in ['bathroom','wc','shower_room'] => door.clear_width_m >= $w_m and door.clear_height_m >= $h_m and (door.opens_outward
     or door.kind in ['sliding','folding','pocket'])
@@ -2409,6 +2419,7 @@ rules:
   kind: law
   severity: error
   confidence: medium
+  verified: '2026-12-01'
   scope: door
   check: door.serves_room_kind in ['bathroom','wc','shower_room'] => door.vent_area_m2 > 0
   params: {}
@@ -3224,10 +3235,11 @@ rules:
     act: WT2026 (Dz.U. 2026 poz. 1579)
     version: '2026-11-30'
     in_force_from: '2026-12-01'
-    ref: §100 ust. 2
+    ref: §100 pkt 2
   kind: law
-  severity: warning
-  confidence: verify
+  severity: error
+  confidence: high
+  verified: '2026-12-01'
   scope: door
   check: door.kind == 'garage' => door.clear_width_m >= $w_m and door.clear_height_m >= $h_m
   params:
@@ -3243,7 +3255,8 @@ rules:
   - wt2026-pdf
   - ib-2026-12-01
   equivalent: wt02.openings.garage-door
-  note: Whether 2.6 m applies per single bay of an SFH garage is to verify.
+  note: 'Verified 2026-12-01: §100 pkt 2 – "wjazd lub bramę garażową o szerokości co najmniej 2,6 m i wysokości co najmniej
+    2 m w świetle"; no exception for single-family houses and no per-bay variant (WT2002 §102 pkt 2: 2,3 × 2,0 m).'
 - id: wt26.ventilation.garage-ventilation
   title:
     pl: Garaż nieogrzewany – otwory wentylacyjne
@@ -3256,10 +3269,11 @@ rules:
     act: WT2026 (Dz.U. 2026 poz. 1579)
     version: '2026-11-30'
     in_force_from: '2026-12-01'
-    ref: §106 ust. 2
+    ref: §106 ust. 2 pkt 1
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: room
   check: room.kind == 'garage' and not room.heated => room.natural_vent_area_m2 >= $per_space_m2 * room.parking_spaces
   params:
@@ -3924,10 +3938,11 @@ rules:
     act: WT2026 (Dz.U. 2026 poz. 1579)
     version: '2026-11-30'
     in_force_from: '2026-12-01'
-    ref: §148
+    ref: §149 ust. 1–2
   kind: law
   severity: warning
   confidence: high
+  verified: '2026-12-01'
   scope: dwelling
   check: true => all(dwelling.rooms, (it.habitable => it.net_supply) and (it.kind in ['kitchen','bathroom','wc'] => it.net_extract))
   params: {}
@@ -3941,6 +3956,39 @@ rules:
   - wt2026-pdf
   - ib-2026-12-01
   equivalent: wt02.ventilation.vent-flow-direction
+- id: wt26.ventilation.vent-wet-rooms
+  title:
+    pl: Wentylacja kuchni, łazienki i WC
+    en: Ventilation of kitchen, bathroom and WC
+  domain: ventilation
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2026 (Dz.U. 2026 poz. 1579)
+    version: '2026-11-30'
+    in_force_from: '2026-12-01'
+    ref: §146 ust. 2; §149 ust. 2
+  kind: law
+  severity: warning
+  confidence: medium
+  verified: '2026-12-01'
+  scope: room
+  check: room.kind in ['kitchen','bathroom','wc'] => (room.ventilation in ['gravity','mechanical'] or (not is_set(room.ventilation) and room.windows > 0))
+  params: {}
+  message:
+    pl: '{subject}: brak wentylacji (wywiewu) – brak okna i nieoznaczona wentylacja.'
+    en: '{subject}: no ventilation (extract) – no window and no ventilation set.'
+  fix_hint:
+    pl: Ustaw wentylację pomieszczenia (grawitacyjna / mechaniczna) albo dodaj kanał lub wentylator wywiewny.
+    en: Set the room ventilation (gravity / mechanical) or add an extract duct or fan.
+  sources:
+  - wt2026-pdf
+  - ib-2026-12-01
+  equivalent: wt02.ventilation.vent-wet-rooms
+  note: §146 ust. 2 – ventilation in rooms for people and rooms without a window; §149 ust. 2 – air flows from the rooms
+    into the kitchen and the sanitary room (the extract side). Confidence medium = the paragraphs are verified, reading them
+    as "a windowless kitchen/bathroom/WC needs extract" is the app's interpretation.
 - id: wt26.ventilation.vent-open-flue-exhaust
   title:
     pl: Zakaz wentylacji wywiewnej mechanicznej przy urządzeniu z otwartą komorą
@@ -4988,10 +5036,11 @@ rules:
     act: WT2026 (Dz.U. 2026 poz. 1579)
     version: '2026-11-30'
     in_force_from: '2026-12-01'
-    ref: zał. 7 §1.1
+    ref: zał. 7 pkt 1.1
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: thermal_element
   check: element.kind == 'external_wall' and element.ti_c >= 16 => element.u_w_m2k <= $max_u
   params:
@@ -5198,10 +5247,11 @@ rules:
     act: WT2026 (Dz.U. 2026 poz. 1579)
     version: '2026-11-30'
     in_force_from: '2026-12-01'
-    ref: zał. 7 §1.2
+    ref: zał. 7 pkt 1.2
   kind: law
   severity: error
   confidence: high
+  verified: '2026-12-01'
   scope: thermal_element
   check: element.kind in ['external_door','door_to_unheated','garage_door_heated'] => element.u_w_m2k <= $max_u
   params:

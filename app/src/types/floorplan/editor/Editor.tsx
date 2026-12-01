@@ -16,7 +16,7 @@ import {
 import { commands as planCommands, resistanceOf } from '../commands';
 import { buildPlanDisplay, PLAN_BG } from './display';
 import { prepare } from './emit';
-import { authoredParams, openingDeltaSign, planTypes, readable, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
+import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
 import { Inspector } from './Inspector';
 import { heightColor, heightItems, labelPoint } from './heights';
 import { heightReadings, roomHeights } from '../heights';
@@ -38,6 +38,7 @@ import { TraceTool } from './tools/trace';
 import { mergeCollinear } from './trace';
 import { defaultWallType } from './walldraw';
 import type { GeometryLevel } from '../model';
+import { planNorthDeg } from '../compute';
 import { frameOf, type FrameRibbonGroup } from '../../../sdk/frame';
 import './editor.css';
 
@@ -478,9 +479,18 @@ export default function FloorplanEditor(props: EditorProps) {
     }
     return undefined;
   };
+  // one project north: the setting is written to every storey's floor plan in one undo step
+  const setNorth = (deg: number) => {
+    const label = t(`Północ rzutu ${fmtNum(deg, locale, 1)}°`, `Plan north ${deg}°`), payload = { settings: { northDeg: deg } };
+    const others = levels.map(l => l.component).filter(id => id !== compId);
+    if (others.length && props.transact) props.transact(label, [compId, ...others].map(id => ({ type: 'core.updateSettings', target: id, payload })));
+    else dispatch('core.updateSettings', payload, { label });
+  };
   const inspector = (
     <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select} readOnly={readOnly}
-      sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} heights={heights} send={sendChecked} />
+      sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} heights={heights} send={sendChecked}
+      roomMeta={id => roomMeta(parts, id)}
+      north={{ deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) }} />
   );
   const size = api.current?.size();
   const dim = toolId === 'select' ? selectTool.dim : null;

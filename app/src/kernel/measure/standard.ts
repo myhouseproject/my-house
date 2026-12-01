@@ -24,7 +24,7 @@ export const STANDARD_MEASURES: MeasureDef[] = [
   M('room.volume', 'Room volume', 'Kubatura pomieszczeń', 'm3', 'sum(Rooms.volume_m3)', ['house', 'level', 'room']),
   M('room.windowToFloor', 'Window-to-floor ratio (daylight)', 'Stosunek okien do podłogi (doświetlenie)', '%',
     "sum(Rooms.Openings.area_m2 where kind = 'window') / sum(Rooms.area_m2) * 100", ['house', 'level', 'room'],
-    'Window area (structural opening) per floor area; WT §57 asks for at least 1:8 (12.5 %) in habitable rooms.', 'Powierzchnia okien (otwór w murze) do powierzchni podłogi; WT §57 wymaga co najmniej 1:8 (12,5 %) w pokojach.'),
+    'Window area (structural opening) per floor area; WT 2026 §53 ust. 2 asks for at least 1:8 (12.5 %) in rooms for people.', 'Powierzchnia okien (otwór w murze) do powierzchni podłogi; WT 2026 §53 ust. 2 wymaga co najmniej 1:8 (12,5 %) w pokojach.'),
   M('openings.count', 'Openings by kind', 'Otwory wg rodzaju', 'pcs', 'count(Openings by kind)', ['house', 'level', 'room']),
   M('openings.area', 'Openings area', 'Powierzchnia otworów', 'm2', 'sum(Openings.area_m2)', ['house', 'level', 'room', 'opening']),
   M('openings.windowArea', 'Window area', 'Powierzchnia okien', 'm2', "sum(Openings.area_m2 where kind = 'window')", ['house', 'level', 'room']),

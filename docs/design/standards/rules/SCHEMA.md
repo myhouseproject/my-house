@@ -64,6 +64,7 @@ drawing_requirements: [...]     # optional
 | `kind` | enum | law \| standard \| practice \| draft |
 | `severity` | enum | error \| warning \| info |
 | `confidence` | enum | high (read in the primary text) \| medium (consistent secondary / long-standing value) \| verify (single secondary source or recalled) |
+| `verified` | date | optional – the date the `legal_basis.ref` and the params were checked against the published text of the act (WT 2026: Dz.U. 2026 poz. 1579). Law rules without it are cited as "do weryfikacji" in Problems |
 | `mode` | enum | `check` (default) or `classify` |
 | `scope` | string | element kind the rule iterates over (see §6 for the variable it binds) |
 | `check` | expression | §5 grammar; for `check` mode the rule is violated when the expression is false |

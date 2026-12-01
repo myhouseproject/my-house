@@ -69,7 +69,7 @@ export function OpeningPanel({ opening, route, t, locale, onMove }: { opening: L
 }
 
 // ---------- roof ----------
-const SIDE_LABEL: Record<Side, { pl: string; en: string }> = { N: { pl: 'Północ (góra rzutu)', en: 'North (plan top)' }, E: { pl: 'Wschód (prawo)', en: 'East (right)' }, S: { pl: 'Południe (dół)', en: 'South (bottom)' }, W: { pl: 'Zachód (lewo)', en: 'West (left)' } };
+const SIDE_LABEL: Record<Side, { pl: string; en: string }> = { N: { pl: 'Krawędź górna rzutu', en: 'Plan top edge' }, E: { pl: 'Krawędź prawa rzutu', en: 'Plan right edge' }, S: { pl: 'Krawędź dolna rzutu', en: 'Plan bottom edge' }, W: { pl: 'Krawędź lewa rzutu', en: 'Plan left edge' } };
 
 export function RoofPanel({ draft, levels, t, locale, route, dirty, onChange, onApply }: {
   draft: RoofDraft; levels: LevelInfo[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; dirty: boolean; onChange(d: RoofDraft): void; onApply(): void;

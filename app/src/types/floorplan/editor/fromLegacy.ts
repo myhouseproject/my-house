@@ -5,6 +5,7 @@ import type { PlanSolution } from '../../../kernel/api';
 import type { Param, Parts, ResolvedInputs } from '../../../sdk';
 import { planParts, solveParts } from '../plan-model';
 import type { WallsPart2 } from '../model';
+import { ROOM_USE_SYSTEM } from '../../../kernel/rules/classify';
 
 /** Solve the parts (kernel). `preview` skips surfaces for drag frames. */
 export function solvePlanView(parts: Readonly<Parts>, settings: Record<string, unknown>, inputs?: ResolvedInputs, preview = false): PlanSolution {
@@ -14,6 +15,16 @@ export function solvePlanView(parts: Readonly<Parts>, settings: Record<string, u
 /** Can the editor read these parts? */
 export function readable(parts: Readonly<Parts>): boolean {
   try { return Array.isArray(planParts(parts).walls.walls); } catch { return false; }
+}
+
+/** B5: authored room facts the inspector edits – the use code ('myhouse.use', without the legacy 'vent' token) and
+ *  the stated ventilation. */
+export function roomMeta(parts: Readonly<Parts>, id: string): { use: string; ventilation?: 'gravity' | 'mechanical' | 'none' } {
+  try {
+    const r = planParts(parts).rooms.rooms.find(x => x.id === id);
+    const code = r?.classification?.find(c => c.system === ROOM_USE_SYSTEM)?.code ?? '';
+    return { use: code.split(/[,+\s]+/).filter(u => u && u !== 'vent').join(','), ...(r?.ventilation ? { ventilation: r.ventilation } : {}) };
+  } catch { return { use: '' }; }
 }
 
 /** The plan's own wall types (library entries copied into walls.yaml). */

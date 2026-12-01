@@ -18,7 +18,7 @@ import { MapView, type LayerIssue, type MapData, type Tool, type View } from './
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
 import { findPlot } from './search';
-import { defaultRotation, footprintCentre, placeCentred, placementCheck, rotateKeepingCentre, withRotation } from './placement';
+import { angleDiff, footprintCentre, placeCentred, placementCheck, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
 import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle } from './manual';
 import './site.css';
@@ -47,6 +47,10 @@ export default function SiteEditor(props: EditorProps) {
   const part: SitePart = useMemo(() => { try { return sitePart(component.parts); } catch { return sitePart({}); } }, [component.parts]);
   const levels = inputPayloads<LevelInput>(inputs, 'plan').filter(l => Array.isArray(l?.walls));
   const building = useMemo(() => buildingOf(levels), [inputs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /** One project north: the floor plan's north arrow (Geometry.Level@1.4 northDeg); null without a connected plan. */
+  const planNorth = planNorthOf(levels);
+  /** Floor plan components behind the 'plan' input (same workspace) – "Przyjmij do rzutu" writes their north. */
+  const planSources = component.component.connectors.filter(k => k.target.port === 'plan' && typeof k.source.component === 'string').map(k => k.source.component as string);
   const svc = externalSources();
   const [rev, setRev] = useState(0);
   useEffect(() => svc?.subscribe(() => setRev(r => r + 1)), [svc]);
@@ -175,10 +179,9 @@ export default function SiteEditor(props: EditorProps) {
     if (svc && s) { try { const r = await svc.elevation(s.id, { crs, points: [p] }); if (r.heights[0] !== null) return r.heights[0]; } catch { /* fall back */ } }
     return local !== null && part.geo ? part.geo.origin.h + local / 1000 : null;
   };
-  const ownGrid = (): XY[] | null => { const o = part.parcels.find(x => x.role === 'own'); return o ? o.outline.map(q => toView(o.crs, q)) : null; };
   const placeAt = (p: XY) => guard(t('Osadzam budynek…', 'Placing…'), async () => {
-    // keep a bearing already set; a first placement lays the building's long axis along the parcel's long axis
-    const rot = part.geo?.rotationDeg ?? defaultRotation(ownGrid(), building?.outline);
+    // keep a bearing already set; a first placement follows the plan's north arrow (one project north)
+    const rot = part.geo?.rotationDeg ?? rotationForNorth(crs, p, planNorth ?? 0);
     const g = part.geo ? null : await groundAt(p);
     const h = part.geo?.origin.h ?? (g !== null ? Math.round((g + 0.3) * 100) / 100 : 100);
     const next = placeCentred(crs, p, rot, pivot, h);   // footprint centre on the clicked point
@@ -397,7 +400,7 @@ export default function SiteEditor(props: EditorProps) {
   const [sbEdges, setSbEdges] = useState<number[]>([]);
   const ownParcel = part.parcels.find(p => p.role === 'own');
   const [geoForm, setGeoForm] = useState<{ e: string; n: string; h: string; rot: string; crs: GridCrs } | null>(null);
-  const gf = geoForm ?? (part.geo ? { e: part.geo.origin.e.toFixed(3), n: part.geo.origin.n.toFixed(3), h: part.geo.origin.h.toFixed(2), rot: part.geo.rotationDeg.toFixed(2), crs: part.geo.crs } : { e: view.cx.toFixed(2), n: view.cy.toFixed(2), h: '100', rot: defaultRotation(ownGrid(), building?.outline).toFixed(2), crs });
+  const gf = geoForm ?? (part.geo ? { e: part.geo.origin.e.toFixed(3), n: part.geo.origin.n.toFixed(3), h: part.geo.origin.h.toFixed(2), rot: part.geo.rotationDeg.toFixed(2), crs: part.geo.crs } : { e: view.cx.toFixed(2), n: view.cy.toFixed(2), h: '100', rot: rotationForNorth(crs, [view.cx, view.cy], planNorth ?? 0).toFixed(2), crs });
   const saveGeo = () => {
     const e = num(gf.e), n = num(gf.n), h = num(gf.h), r = num(gf.rot);
     if ([e, n, h, r].some(v => v === undefined)) { say(t('Uzupełnij E, N, rzędną i obrót liczbami.', 'Fill numbers.'), 'error'); return; }
@@ -496,12 +499,20 @@ export default function SiteEditor(props: EditorProps) {
           <dl className="st-dl">
             <dt>WGS84</dt><dd>{geoRef!.lonLat[1].toFixed(7)}°, {geoRef!.lonLat[0].toFixed(7)}°</dd>
             <dt>{t('Zbieżność południków', 'Grid convergence')}</dt><dd>{fmt(geoRef!.convergenceDeg, 4)}°</dd>
-            <dt>{t('Północ na rzucie', 'True north on plan')}</dt><dd>{fmtDeg(geoRef!.trueNorthDeg, 2)}° {t('od góry rysunku', 'from plan up')}</dd>
+            <dt>{t('Północ na rzucie', 'True north on plan')}</dt><dd data-site-north>{fmtDeg(geoRef!.trueNorthDeg, 2)}° {t('od góry rysunku', 'from plan up')}{planNorth !== null && Math.abs(angleDiff(geoRef!.trueNorthDeg, planNorth)) <= 0.05 ? t(' – zgodnie z rzutem', ' – as in the plan') : ''}</dd>
             <dt>{t('Sugerowana strefa PL-2000', 'Suggested PL-2000 zone')}</dt><dd>{CRS_LABEL[pl2000For(geoRef!.lonLat[0])]}</dd>
             {part.geo.source && <><dt>{t('Źródło rzędnej', 'Elevation source')}</dt><dd>{part.geo.source}</dd></>}
           </dl>
+          {planNorth !== null && Math.abs(angleDiff(geoRef!.trueNorthDeg, planNorth)) > 0.05 && <div className="st-warn" role="alert" data-north-mismatch>
+            <strong>{t('Północ na mapie różni się od rzutu', 'North on the map differs from the plan')}</strong>
+            <p className="st-meta">{t(`Strzałka północy na rzucie: ${fmtDeg(planNorth, 1)}°, budynek na mapie: ${fmtDeg(geoRef!.trueNorthDeg, 1)}° (różnica ${fmtDeg(angleDiff(geoRef!.trueNorthDeg, planNorth), 1)}°). Nazwy elewacji i nasłonecznienie wynikają z rzutu – obróć budynek albo przyjmij ten kierunek do rzutu.`, `Plan north arrow ${fmtDeg(planNorth, 1)}°, building on the map ${fmtDeg(geoRef!.trueNorthDeg, 1)}°. Elevation names follow the plan – rotate the building or take this north into the plan.`)}</p>
+            <div className="st-row">
+              <button className="st-btn" disabled={ro} data-north-rotate onClick={() => run('site.setGeo', { ...withRotation(part.geo!, rotationForNorth(part.geo!.crs, [part.geo!.origin.e, part.geo!.origin.n], planNorth), pivot), ...(part.geo!.source ? { source: part.geo!.source } : {}) }, t('Obrót budynku zgodnie z północą rzutu', 'Rotate to the plan north'))}>{t('Obróć budynek zgodnie z rzutem', 'Rotate the building to the plan')}</button>
+              {planSources.length > 0 && props.transact && <button className="st-btn" disabled={ro} data-north-adopt onClick={() => props.transact!(t(`Północ rzutu ${fmtDeg(geoRef!.trueNorthDeg, 1)}° (z działki)`, 'Plan north from the site'), planSources.map(id => ({ type: 'core.updateSettings', target: id, payload: { settings: { northDeg: Math.round(geoRef!.trueNorthDeg * 100) / 100 } } })))}>{t('Przyjmij do rzutu', 'Use in the plan')}</button>}
+            </div>
+          </div>}
           {!!check.warnings.length && <div className="st-warn" role="alert"><strong>{t('Sprawdź położenie budynku', 'Check the placement')}</strong><ul>{check.warnings.map(w => <li key={w}>{w}</li>)}</ul>
-            <span className="st-meta">{t('WT § 12: 4 m od granicy dla ściany z oknami lub drzwiami, 3 m dla ściany bez otworów (wyjątki: plan miejscowy, zabudowa przy granicy). Od strony drogi obowiązuje linia zabudowy.', 'WT § 12: 4 m to a boundary for a wall with windows/doors, 3 m for a blank wall.')}</span></div>}
+            <span className="st-meta">{t('WT 2026 § 11 ust. 1–2 (dawniej WT 2002 § 12): 4 m od granicy dla ściany z oknami lub drzwiami, 3 m dla ściany bez otworów (wyjątki § 11 ust. 3: plan miejscowy, zabudowa przy granicy). Od strony drogi obowiązuje linia zabudowy.', 'WT 2026 § 11 ust. 1–2 (formerly WT 2002 § 12): 4 m to a boundary for a wall with windows/doors, 3 m for a blank wall.')}</span></div>}
           {!!distances.length && <><h3>{t('Odległości od granic', 'Distances to boundaries')}</h3>
             <ul className="st-list">{distances.map(d => <li key={`${d.parcel}-${d.edge}`} className={d.warn ? 'warn' : ''}>{t('Bok', 'Edge')} {d.edge + 1}: <strong>{fmt(d.distance_mm / 1000)} m</strong> ({t('min.', 'min')} {fmt(d.required_mm / 1000, 1)} m{d.openings === null ? t(', przyjęto ścianę z otworami', ', openings assumed') : d.openings ? t(', ściana z otworami', ', wall with openings') : t(', ściana bez otworów', ', blank wall')})</li>)}</ul></>}
           <button className="st-link danger" onClick={() => run('site.clearGeo', {})} disabled={ro}>{t('Usuń osadzenie (wróć do czystego arkusza)', 'Remove placement')}</button>
