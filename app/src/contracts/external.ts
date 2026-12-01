@@ -77,7 +77,8 @@ export interface ImportedFile {
   crs: Crs | 'unknown';
   features: GeoFeature[];
   dem?: DemGrid;
-  image?: { mime: string; bytes: Uint8Array; corners?: [XY, XY, XY] };   // georeferenced raster (GeoTIFF RGB, KML GroundOverlay)
+  /** Georeferenced raster (KML GroundOverlay image, GeoTIFF RGB). mime 'image/x-raw-rgba' = width×height×4 bytes. */
+  image?: { mime: string; bytes: Uint8Array; corners?: [XY, XY, XY]; width?: number; height?: number };
   warnings: string[];
 }
 
