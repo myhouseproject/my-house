@@ -27,6 +27,8 @@ export interface FloorplanCommands {
   // rooms
   'floorplan.addRoom': { id?: string; number: number; name: string; seed: Pt };
   'floorplan.setRoom': { room: string; name?: string; number?: number; seed?: Pt; clearHeight?: number; s1?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' } };
+  /** R2: set or reset (inherit the level default) the clear height of several rooms in one command (F-R2-20, E-R12). */
+  'floorplan.setRoomHeights': { rooms: string[]; clearHeight?: number; reset?: boolean; expression?: string };
   'floorplan.addSeparator': { a: Pt; b: Pt };
   // driving dimensions
   'floorplan.addDimension': { id?: string; a: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; b: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; axis: 'x' | 'y'; target: number; expression?: string; drives?: string };
