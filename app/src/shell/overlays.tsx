@@ -6,12 +6,16 @@ import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Kbd, Pane, Pill, Se
 import { useShell } from './context';
 import { TypeIcon, WsChip } from './common';
 import { R, parseUrn } from './router';
+import { ext } from './rt';
+import { activeCommands } from './commandRegistry';
+import { examplesOf } from '../sdk/define';
+import { fmtDateTime } from './format';
 
-interface PalItem { id: string; group: string; label: string; hint?: string; icon?: React.ReactNode; run(): void }
+interface PalItem { id: string; group: string; label: string; hint?: string; icon?: React.ReactNode; run(): void; disabled?: string }
 
 export function CommandPalette() {
   const s = useShell();
-  const { t, overlays, snap, runtime, registry, navigate, L, prefs, locale } = s;
+  const { t, overlays, snap, runtime, registry, navigate, L, prefs, locale, route } = s;
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -35,8 +39,35 @@ export function CommandPalette() {
       { id: 'c:lang', group: t('pal.commands'), label: t('cmd.language'), icon: <Icon d={I.settings} size={16} />, run: () => { close(); prefs.setLocale(locale === 'pl' ? 'en' : 'pl'); } },
       { id: 'c:export', group: t('pal.commands'), label: t('cmd.export'), icon: <Icon d={I.download} size={16} />, run: () => { close(); void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') })); } },
     ];
+    // E01-F02-S02: registered commands – platform, the active editor's commands, every plugin command (greyed with the reason)
+    const rx = ext(runtime);
+    const stale = rx.staleConnectors?.().length ?? 0;
+    commands.push(
+      { id: 'c:name', group: t('pal.commands'), label: t('ver.name'), hint: 'Ctrl S', icon: <Icon d={I.star} size={16} />, disabled: ws ? undefined : t('pal.needWs'), run: () => { close(); overlays.setSave(true); } },
+      { id: 'c:updall', group: t('pal.commands'), label: t('wsp.updateAll'), icon: <Icon d={I.refresh} size={16} />, disabled: !ws ? t('pal.needWs') : !stale ? t('upd.nothing') : undefined, run: () => { close(); if (ws) navigate(R.ws(ws, { status: 'stale' })); window.dispatchEvent(new CustomEvent('myhouse:update-all')); } },
+    );
+    const act = activeCommands.get();
+    const editorCmds: PalItem[] = (route.page === 'component' && act && act.component === `${route.ws}/${route.id}` ? act.commands : []).map(c => ({
+      id: `e:${c.id}`, group: `${t('pal.editor')} · ${c.group}`, label: c.label, hint: c.shortcut, icon: <Icon d={c.icon} size={16} />,
+      disabled: c.disabled ? t('pal.notNow') : undefined, run: () => { close(); c.onClick(); },
+    }));
+    const pluginCmds: PalItem[] = registry.list().flatMap(p => p.commands.map(cmd => {
+      const ex = examplesOf(cmd);
+      let label = cmd.type;
+      try { const e = ex?.({})?.[0]; if (e !== undefined) label = cmd.describe(cmd.schema.parse(e), locale); } catch { /* label falls back to the type */ }
+      if (label === cmd.type) label = `${L(p.manifest.name)}: ${cmd.type.split('.').pop()}`;
+      const here = route.page === 'component' && snap.current?.components[route.id]?.component.type.id === p.manifest.id;
+      return { id: `p:${cmd.type}`, group: t('pal.typeCommands'), label, hint: L(p.manifest.name),
+        icon: <TypeIcon typeId={p.manifest.id} size={16} />,
+        disabled: here ? t('pal.useEditor') : t('pal.openTypeFirst', { type: L(p.manifest.name) }),
+        run: () => undefined } as PalItem;
+    }));
     const query = q.trim().toLowerCase();
-    if (query.startsWith('>')) { const cq = query.slice(1).trim(); return commands.filter(c => !cq || c.label.toLowerCase().includes(cq)); }
+    if (query.startsWith('>')) {
+      const cq = query.slice(1).trim();
+      const all = [...editorCmds, ...commands, ...pluginCmds];
+      return all.filter(c => !cq || c.label.toLowerCase().includes(cq) || c.group.toLowerCase().includes(cq)).sort((a, b) => Number(!!a.disabled) - Number(!!b.disabled));
+    }
     if (!query) {
       const recent = s.prefsState.recent.slice(0, 5).map<PalItem>(r => ({ id: `r:${r.ws}/${r.id}`, group: t('home.recent'), label: r.name, hint: snap.workspaces.find(w => w.id === r.ws)?.name, icon: <TypeIcon typeId={r.type} size={16} />, run: () => { close(); navigate(R.component(r.ws, r.id)); } }));
       return [...recent, ...commands.slice(0, 4)];
@@ -54,7 +85,7 @@ export function CommandPalette() {
     const types = registry.list().filter(p => L(p.manifest.name).toLowerCase().includes(query) || p.manifest.id.includes(query)).slice(0, 5)
       .map<PalItem>(p => ({ id: `t:${p.manifest.id}`, group: t('pal.types'), label: L(p.manifest.name), hint: t('cmd.newComponent'), icon: <TypeIcon typeId={p.manifest.id} size={16} tinted />, run: () => { close(); overlays.openNew({ ws, type: p.manifest.id }); } }));
     return [...comps, ...els, ...wss, ...types, ...commands.filter(c => c.label.toLowerCase().includes(query))];
-  }, [open, q, snap, s.prefsState.recent, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, q, snap, s.prefsState.recent, locale, route]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setActive(0); }, [q]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }, [active]);
@@ -62,7 +93,7 @@ export function CommandPalette() {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(a => Math.min(items.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(0, a - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); items[active]?.run(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const it = items[active]; if (it && !it.disabled) it.run(); }
     else if (e.key === 'Escape') { e.preventDefault(); overlays.setPalette(false); }
   };
   let lastGroup = '';
@@ -82,9 +113,9 @@ export function CommandPalette() {
             return (
               <div key={it.id} role="presentation">
                 {head && <div className="sh-pal__group" role="presentation">{head}</div>}
-                <div id={`pal-${i}`} role="option" aria-selected={i === active} className={cx('sh-pal__item', i === active && 'is-active')}
-                  onMouseMove={() => setActive(i)} onClick={() => it.run()}>
-                  <span className="sh-pal__icon">{it.icon}</span><span className="ds-grow">{it.label}</span>{it.hint && <span className="sh-pal__hint">{it.hint}</span>}
+                <div id={`pal-${i}`} role="option" aria-selected={i === active} aria-disabled={it.disabled ? true : undefined} className={cx('sh-pal__item', i === active && 'is-active', it.disabled && 'is-disabled')}
+                  onMouseMove={() => setActive(i)} onClick={() => { if (!it.disabled) it.run(); }}>
+                  <span className="sh-pal__icon">{it.icon}</span><span className="ds-grow">{it.label}{it.disabled && <span className="sh-pal__reason">{it.disabled}</span>}</span>{it.hint && <span className="sh-pal__hint">{it.hint}</span>}
                 </div>
               </div>
             );
@@ -156,29 +187,103 @@ export function ProblemsPanel() {
   );
 }
 
-// ---------- Save version ----------
+// ---------- Name a version (Ctrl S) – autosave is continuous (E07-F03-S04) ----------
 export function SaveDialog() {
   const { t, overlays, runtime, snap } = useShell();
-  const [msg, setMsg] = useState('');
+  const rx = ext(runtime);
+  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const toast = useToast();
-  useEffect(() => { if (overlays.save) setMsg(snap.undo.slice(-3).map(c => c.label).join(', ')); }, [overlays.save]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (overlays.save) { setName(''); setErr(null); } }, [overlays.save]);
   const doSave = async () => {
+    if (!name.trim()) { setErr(t('ver.nameRequired')); return; }
     setBusy(true);
-    try { const r = await runtime.save(msg.trim() || undefined); toast({ text: t('save.done', { v: r.version }), tone: 'success' }); overlays.setSave(false); }
-    catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); }
+    try {
+      const r = rx.nameVersion ? await rx.nameVersion(name.trim()) : await runtime.save(name.trim());
+      toast({ text: t('ver.named', { name: name.trim(), v: r.version }), tone: 'success' }); overlays.setSave(false);
+    } catch (e) { setErr((e as Error).message); }
     finally { setBusy(false); }
   };
   return (
-    <Dialog open={overlays.save} onClose={() => overlays.setSave(false)} title={t('save.title')} closeLabel={t('c.close')} subtitle={t('save.unsaved', { n: snap.undo.length })}
+    <Dialog open={overlays.save} onClose={() => overlays.setSave(false)} title={t('ver.title')} closeLabel={t('c.close')} subtitle={t('ver.lead')}
       footer={<>
-        <Button variant="ghost" onClick={() => { runtime.discardDraft(); overlays.setSave(false); toast({ text: t('save.discarded') }); }}>{t('save.discard')}</Button>
+        {snap.dirty && <Button variant="ghost" onClick={() => { runtime.discardDraft(); overlays.setSave(false); toast({ text: t('save.discarded'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('save.discard')}</Button>}
         <span className="ds-grow" />
         <Button onClick={() => overlays.setSave(false)}>{t('c.cancel')}</Button>
-        <Button variant="primary" loading={busy} onClick={doSave}>{t('save.save')}</Button></>}>
+        <Button variant="primary" loading={busy} onClick={doSave}>{t('ver.save')}</Button></>}>
       <form onSubmit={e => { e.preventDefault(); void doSave(); }}>
-        <Input label={t('save.message')} hint={t('save.messageHint')} value={msg} onChange={e => setMsg(e.target.value)} data-autofocus />
+        <Input label={t('ver.nameLabel')} hint={t('ver.nameHint')} value={name} onChange={e => { setName(e.target.value); setErr(null); }} data-autofocus error={err ?? undefined} />
       </form>
+    </Dialog>
+  );
+}
+
+/** Continuous autosave: the draft is committed as a version ~2.5 s after the last edit (undo keeps working). */
+export function useAutosave() {
+  const { runtime, snap } = useShell();
+  const toast = useToast();
+  const { t } = useShell();
+  const failed = useRef(false);
+  useEffect(() => {
+    if (!snap.dirty || !snap.current || snap.loading) return;
+    const conflicts = ext(runtime).conflicts?.() ?? [];
+    if (conflicts.length) return;                                  // resolve the rebase first
+    const h = setTimeout(() => {
+      ext(runtime).save(undefined, { auto: true }).then(() => { failed.current = false; }, e => {
+        if (!failed.current) toast({ text: `${t('save.autoFailed')} ${(e as Error).message}`, tone: 'danger' });
+        failed.current = true;
+      });
+    }, 2500);
+    return () => clearTimeout(h);
+  }, [snap.undo.length, snap.redo.length, snap.current, snap.dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// ---------- Draft rebase conflicts (E07-F03-S02) ----------
+export function ConflictBanner() {
+  const { t, runtime, snap } = useShell();
+  const [open, setOpen] = useState(false);
+  const conflicts = ext(runtime).conflicts?.() ?? [];
+  if (!conflicts.length || !snap.current) return null;
+  return (
+    <>
+      <div className="sh-conflictbar"><Banner tone="warning" glyph="⇄" action={<Button size="sm" variant="primary" onClick={() => setOpen(true)}>{t('cf.resolve')}</Button>}>{t('cf.banner', { n: conflicts.length })}</Banner></div>
+      <ConflictPanel open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+function ConflictPanel({ open, onClose }: { open: boolean; onClose(): void }) {
+  const { t, runtime, snap, navigate, locale } = useShell();
+  const rx = ext(runtime);
+  const toast = useToast();
+  const conflicts = rx.conflicts?.() ?? [];
+  useEffect(() => { if (open && !conflicts.length) onClose(); }, [open, conflicts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ws = snap.current?.workspace.id;
+  const resolve = (id: string, choice: 'mine' | 'theirs') => {
+    try { rx.resolveConflict?.(id, choice); } catch (e) { toast({ text: `${t('cf.mineFailed')} ${(e as Error).message}`, tone: 'danger' }); }
+  };
+  return (
+    <Dialog open={open} onClose={onClose} width={720} title={t('cf.title')} subtitle={t('cf.lead')} closeLabel={t('c.close')} footer={<Button onClick={onClose}>{t('c.close')}</Button>}>
+      <ul className="sh-conflicts">
+        {conflicts.map(c => {
+          const target = c.changeset.commands[0]?.target.split('/')[1];
+          return (
+            <li key={c.changeset.id} className="sh-conflict">
+              <div className="ds-grow">
+                <p className="sh-strong">{c.changeset.label}</p>
+                <p className="ds-hint">{c.error}</p>
+                <p className="ds-muted sh-small">{fmtDateTime(c.changeset.at, locale)}</p>
+              </div>
+              <div className="sh-conflict__actions">
+                <Button size="sm" variant="primary" disabled={!c.changeset.commands.length} onClick={() => resolve(c.changeset.id, 'mine')}>{t('cf.mine')}</Button>
+                <Button size="sm" onClick={() => resolve(c.changeset.id, 'theirs')}>{t('cf.theirs')}</Button>
+                {target && ws && <Button size="sm" variant="ghost" onClick={() => { resolve(c.changeset.id, 'theirs'); onClose(); navigate(R.component(ws, target)); toast({ text: t('cf.editHint', { label: c.changeset.label }) }); }}>{t('cf.edit')}</Button>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </Dialog>
   );
 }

@@ -17,6 +17,8 @@ const NODE_ONLY = new Set(['boundaries.ts', 'scaffold.ts']);   // node-side help
 const FORBIDDEN_FOR_TYPES = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'ds', 'migrate', 'App.tsx', 'main.tsx'];
 const FORBIDDEN_FOR_SDK = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'ds', 'migrate'];
 const SDK_MAY_IMPORT_TYPES = new Set(['catalog.ts', 'pipeline.ts', 'scaffold.ts']);
+/** Test-only sdk helpers that drive the real bus and canonical YAML (never exported from sdk/index.ts). */
+const SDK_TEST_HELPERS = new Map([['fuzz.ts', ['commands', 'store']], ['cells.ts', ['engine']]]);   // cells.ts: re-export of pure engine/cells.ts
 
 export interface Violation { file: string; spec: string; rule: string }
 
@@ -53,7 +55,7 @@ export function checkFile(file: string, source: string): Violation[] {
       else if (FORBIDDEN_FOR_TYPES.includes(tArea)) out.push({ file, spec, rule: `types/* must not import ${tArea}/ (allowed: sdk, contracts, core, shared libs)` });
       else if (tArea !== 'types' && !['sdk', 'contracts', 'core', 'kernel'].includes(tArea)) out.push({ file, spec, rule: `types/* may import only sdk, contracts, core (got ${tArea})` });
     } else {
-      if (FORBIDDEN_FOR_SDK.includes(tArea)) out.push({ file, spec, rule: `sdk/ must not import ${tArea}/` });
+      if (FORBIDDEN_FOR_SDK.includes(tArea) && !(SDK_TEST_HELPERS.get(parts[parts.length - 1])?.includes(tArea))) out.push({ file, spec, rule: `sdk/ must not import ${tArea}/` });
       if (tArea === 'types' && !SDK_MAY_IMPORT_TYPES.has(parts[parts.length - 1]) && !isTest(file)) out.push({ file, spec, rule: 'only sdk/catalog.ts (and pipeline/tests) may import types/* – everything else goes through the registry' });
     }
   }

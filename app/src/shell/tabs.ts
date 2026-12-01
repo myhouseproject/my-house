@@ -1,0 +1,63 @@
+// Open-component tabs (E01-F01-S03): pure state functions; the shell keeps the state in local prefs (per device).
+// Max 12 tabs; opening a 13th closes the least recently used UNPINNED, non-active tab (the caller toasts it).
+import type { ComponentId, WorkspaceId } from '../core/model';
+
+export const MAX_TABS = 12;
+export interface Tab { ws: WorkspaceId; id: ComponentId; name: string; type: string; pinned?: boolean; lastActive: number }
+export interface TabsState { tabs: Tab[]; active?: string }
+
+export const tabKey = (t: { ws: string; id: string }) => `${t.ws}/${t.id}`;
+export const emptyTabs = (): TabsState => ({ tabs: [] });
+
+export function openTab(s: TabsState, t: Omit<Tab, 'lastActive' | 'pinned'>, now: number): { state: TabsState; evicted?: Tab } {
+  const key = tabKey(t);
+  const existing = s.tabs.find(x => tabKey(x) === key);
+  if (existing) return { state: { tabs: s.tabs.map(x => (x === existing ? { ...x, name: t.name, type: t.type, lastActive: now } : x)), active: key } };
+  let tabs = [...s.tabs, { ...t, lastActive: now }];
+  let evicted: Tab | undefined;
+  if (tabs.length > MAX_TABS) {
+    const victims = tabs.filter(x => !x.pinned && tabKey(x) !== key && tabKey(x) !== s.active).sort((a, b) => a.lastActive - b.lastActive);
+    evicted = victims[0];
+    if (evicted) tabs = tabs.filter(x => x !== evicted);
+    else tabs = tabs.slice(0, -1);                     // all pinned: refuse silently by not adding
+  }
+  return { state: { tabs, active: tabs.some(x => tabKey(x) === key) ? key : s.active }, evicted };
+}
+
+export function closeTab(s: TabsState, key: string): TabsState {
+  const i = s.tabs.findIndex(x => tabKey(x) === key);
+  if (i < 0) return s;
+  const tabs = s.tabs.filter((_, j) => j !== i);
+  let active = s.active;
+  if (s.active === key) {
+    const next = tabs[i] ?? tabs[i - 1];
+    active = next ? tabKey(next) : undefined;
+  }
+  return { tabs, active };
+}
+
+export const activateTab = (s: TabsState, key: string, now: number): TabsState =>
+  ({ tabs: s.tabs.map(x => (tabKey(x) === key ? { ...x, lastActive: now } : x)), active: key });
+
+export function moveTab(s: TabsState, key: string, to: number): TabsState {
+  const i = s.tabs.findIndex(x => tabKey(x) === key);
+  if (i < 0) return s;
+  const tabs = [...s.tabs];
+  const [t] = tabs.splice(i, 1);
+  tabs.splice(Math.max(0, Math.min(tabs.length, to)), 0, t);
+  return { ...s, tabs };
+}
+
+export const togglePinTab = (s: TabsState, key: string): TabsState => ({ ...s, tabs: s.tabs.map(x => (tabKey(x) === key ? { ...x, pinned: !x.pinned } : x)) });
+
+/** Workspace number badge per tab: shown only when tabs of more than one workspace are open. */
+export function workspaceBadges(s: TabsState): Map<string, number> | null {
+  const order = [...new Set(s.tabs.map(t => t.ws))];
+  return order.length > 1 ? new Map(order.map((w, i) => [w, i + 1])) : null;
+}
+
+/** Remove tabs whose component no longer exists (deleted) in an open workspace. */
+export const pruneTabs = (s: TabsState, ws: WorkspaceId, alive: (id: ComponentId) => boolean): TabsState => {
+  const gone = s.tabs.filter(t => t.ws === ws && !alive(t.id));
+  return gone.reduce((acc, t) => closeTab(acc, tabKey(t)), s);
+};

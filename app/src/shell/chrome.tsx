@@ -5,6 +5,8 @@ import { Button, I, Icon, IconButton, Menu, Pill, Tooltip, cx, type MenuItem } f
 import { useShell } from './context';
 import { WsChip, folderPath } from './common';
 import { R, href, type Route } from './router';
+import { ext } from './rt';
+import { captureOf } from '../sdk/capture';
 
 function railActive(route: Route): string {
   switch (route.page) {
@@ -13,6 +15,7 @@ function railActive(route: Route): string {
     case 'browse': return 'browse';
     case 'library': return 'library';
     case 'approvals': return 'approvals';
+    case 'capture': return 'capture';
     case 'settings': return 'settings';
     case 'help': return 'help';
     case 'workspace': case 'component': return 'ws:' + route.ws;
@@ -104,7 +107,7 @@ function WorkspacesFlyout({ onClose, onNew }: { onClose(): void; onNew(): void }
 }
 
 // ---------- top bar ----------
-export function TopBar() {
+export function TopBar({ onSwitcher }: { onSwitcher?(): void }) {
   const { t, snap, runtime, overlays, isPhone, route, navigate } = useShell();
   const problems = snap.problems.filter(p => p.severity !== 'info').length;
   const title = usePageTitle();
@@ -115,6 +118,7 @@ export function TopBar() {
           <IconButton icon={I.chevronLeft} label={t('nav.back')} onClick={() => (history.length > 1 ? history.back() : navigate(R.home()))} />
         ) : <a className="sh-brand" href={href(R.home())} aria-label={t('app.name')}><Icon d={I.logo} size={22} /></a>}
         <h1 className="sh-top__title">{title}</h1>
+        {onSwitcher && <IconButton icon={I.layout} label={t('tabs.switcher')} onClick={onSwitcher} />}
         <IconButton icon={I.search} label={t('top.searchShort')} onClick={() => overlays.setPalette(true)} />
         <SaveState compact />
         <Menu label={t('c.more')} items={[
@@ -187,24 +191,27 @@ function Breadcrumb() {
   );
 }
 
+/** Save pill (E07-F03-S04): no Save button – autosave is continuous; clicking names a version (Ctrl S). */
 export function SaveState({ compact }: { compact?: boolean }) {
-  const { t, snap, overlays } = useShell();
+  const { t, snap, overlays, runtime } = useShell();
   if (snap.loading) return <Pill tone="accent" glyph="◌">{t('save.loading')}</Pill>;
-  if (snap.error) return <Pill tone="danger" glyph="✕" title={snap.error}>{t('save.error')}</Pill>;
   if (!snap.current) return null;
-  if (snap.dirty) {
-    return (
-      <Button variant="primary" size="sm" icon={I.history} onClick={() => overlays.setSave(true)} title={t('save.unsaved', { n: snap.undo.length })} aria-keyshortcuts="Control+S">
-        {compact ? undefined : t('save.save')}
-      </Button>
-    );
-  }
-  return <Pill tone="success" glyph="✓">{compact ? <span className="ds-sr">{t('save.saved')}</span> : t('save.saved')}</Pill>;
+  const conflicts = ext(runtime).conflicts?.().length ?? 0;
+  const tone = snap.error || conflicts ? 'warning' : snap.dirty ? 'accent' : 'success';
+  const glyph = snap.error || conflicts ? '⚠' : snap.dirty ? '●' : '✓';
+  const label = conflicts ? t('save.conflicts', { n: conflicts }) : snap.dirty ? t('save.pending') : t('save.saved');
+  return (
+    <button type="button" className={cx('sh-savepill', `is-${tone}`)} onClick={() => overlays.setSave(true)} aria-keyshortcuts="Control+S"
+      title={`${label} – ${t('ver.title')} (Ctrl S)`} aria-label={`${label}. ${t('ver.title')} (Ctrl S)`}>
+      <span aria-hidden="true">{glyph}</span>{!compact && <span>{label}</span>}
+    </button>
+  );
 }
 
 // ---------- phone bottom navigation ----------
 export function BottomNav() {
-  const { t, route, overlays, snap } = useShell();
+  const { t, route, overlays, snap, registry, navigate } = useShell();
+  const hasCapture = registry.list().some(p => !!captureOf(p));
   const active = railActive(route);
   const approvals = Object.values(snap.statuses).filter(s => s.freshness === 'to_verify').length;
   const item = (key: string, icon: string, label: string, to: string, badge?: number) => (
@@ -216,7 +223,7 @@ export function BottomNav() {
     <nav className="sh-bnav" aria-label={t('nav.main')}>
       {item('home', I.home, t('nav.homeShort'), href(R.home()))}
       {item('browse', I.browse, t('nav.browse'), href(R.browse()))}
-      <button type="button" className="sh-bnav__item sh-bnav__capture" onClick={() => overlays.openNew({})}>
+      <button type="button" className={cx('sh-bnav__item sh-bnav__capture', active === 'capture' && 'is-active')} onClick={() => (hasCapture ? navigate(R.capture()) : overlays.openNew({}))}>
         <span className="sh-bnav__plus"><Icon d={I.create} size={24} /></span><span>{t('nav.capture')}</span>
       </button>
       {item('approvals', I.approvals, t('nav.approvalsShort'), href({ page: 'approvals' }), approvals)}

@@ -7,6 +7,7 @@ import type {
 import type { ComponentTypePlugin, TypeRegistry } from '../sdk/plugin';
 import type { ConnectCheck } from '../core/runtime';
 import { parseContractRef, satisfies } from '../contracts/types';
+import { bridge } from '../engine/adapters';
 import { ConnectorSchema, JsonValue, SLUG } from '../store/schema';
 
 export class CommandError extends Error {
@@ -97,8 +98,10 @@ export function checkConnect(state: ProjectState, targetId: ComponentId, k: Conn
     if (sPlugin && !outPort) return { ok: false, reason: `${source.component.type.id} has no output port '${k.source.port}'` };
     if (inPort && outPort) {
       const want = parseContractRef(inPort.contract), have = parseContractRef(outPort.contract);
-      if (want.id !== have.id || !satisfies(have.range, want.range))
-        return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract}` };
+      if (want.id !== have.id || !satisfies(have.range, want.range)) {
+        const b = bridge(outPort.contract, inPort.contract);   // E04-F01-S03: older minors bridged by adapters
+        if (!b.ok) return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract} (${b.reason})` };
+      }
     }
   }
   if (inPort && (inPort.cardinality === '1' || inPort.cardinality === '0..1') && target.component.connectors.some(x => x.target.port === k.target.port))
@@ -226,6 +229,19 @@ def({
 });
 
 def({
+  // E08-F02-S02: restore a component's definition from a past version as a NEW change (append-only history).
+  type: 'core.replaceDefinition', scope: 'component', rights: editor,
+  schema: z.object({ parts: z.record(JsonValue), partSchemas: z.record(z.string()).optional(), settings: Settings.optional(), name: z.string().min(1).optional(), restoredFrom: z.string().optional() }),
+  apply(state, p, env, ctx, id) {
+    const { component } = live(state, id!);
+    const plugin = ctx.registry.get(component.type.id);
+    const refs = partRefsFor(plugin, [], p.parts).map(r => (p.partSchemas?.[r.path] ? { ...r, schema: p.partSchemas[r.path] } : r));
+    const next = touch(component, env, { parts: refs, ...(p.settings ? { settings: p.settings } : {}), ...(p.name ? { name: p.name } : {}) });
+    return put(state, { component: next, parts: structuredClone(p.parts) as Parts });
+  },
+});
+
+def({
   type: 'core.changeId', scope: 'component', rights: editor,
   schema: z.object({ newId: Id }),
   apply(state, p, env, _ctx, id) {
@@ -316,10 +332,12 @@ def({
       name: z.string().min(1).optional(), description: z.string().nullable().optional(),
       folders: z.array(z.object({ id: z.string(), name: z.string(), parent: z.string().optional() })).optional(),
       stage: z.enum(['concept', 'permit', 'construction', 'as_built']).optional(),
+      settings: Settings.optional(),
     }),
   }),
   apply(state, p, env) {
     const ws = { ...state.workspace };
+    if (p.patch.settings) ws.settings = p.patch.settings;
     if (p.patch.name !== undefined) ws.name = p.patch.name;
     if (p.patch.description === null || p.patch.description === '') delete ws.description; else if (p.patch.description !== undefined) ws.description = p.patch.description;
     if (p.patch.stage) ws.stage = p.patch.stage;

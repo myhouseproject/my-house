@@ -10,7 +10,7 @@ import type { Engine, EngineResult } from '../core/engine';
 import type { TypeRegistry } from '../sdk/plugin';
 import type { BlobStore, CommitId, ProjectStore } from '../store/types';
 import {
-  BLOB_MANIFEST, blobPath, deserializeState, diffFiles, listWorkspaceIds, referencedBlobs, serializeState, workspaceDir, workspaceFile,
+  BLOB_MANIFEST, blobPath, isBlobPath, deserializeState, diffFiles, listWorkspaceIds, referencedBlobs, serializeState, workspaceDir, workspaceFile,
 } from '../store/layout';
 import { BlobManifestSchema, SLUG, WorkspaceSchema, type BlobManifest } from '../store/schema';
 import { parseYaml, toCanonicalYaml } from '../store/yaml';
@@ -21,8 +21,15 @@ import {
   applyChangeset, applyCommand, createEnvelopes, describeCommand, redoApplied, undoApplied, type Applied, type BusContext, type CommandInput,
 } from '../commands/bus';
 import { checkConnect } from '../commands/core';
+import { checkRoute } from '../commands/route';
 import { diff } from '../commands/patch';
+import { entryText, readZip, textEntry, writeZip, type ZipEntry } from '../store/zip';
 import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../commands/drafts';
+import { applyCommand as busApply } from '../commands/bus';
+import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
+import {
+  changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
+} from './history';
 
 /**
  * Engine additions approved by the tech lead (to be merged into core/engine.ts at integration).
@@ -53,11 +60,79 @@ export interface RuntimeDeps {
   locale?: 'pl' | 'en';
 }
 
+export interface SaveOptions { /** Ctrl S named version (E07-F03-S04). */ name?: string; /** Autosave (continuous). */ auto?: boolean; restoredFrom?: string }
+
+export interface HistoryEntry {
+  id: string; at: string; message: string; meta: CommitMeta;
+  /** Components whose files this version wrote (from the store when it can tell, else the trailer). */
+  components: ComponentId[];
+}
+
+export interface StaleConnector { component: ComponentId; connectorId: string; source: string; port: string }
+export interface RefreshPlan {
+  /** core.refresh commands in topological order (one changeset when applied). */
+  commands: CommandInput[];
+  /** Connectors that could not be refreshed (blocked/error upstream) – listed, independent branches still refresh. */
+  failures: { component: ComponentId; connectorId: string; reason: string }[];
+  impact: ImpactReport;
+}
+
+/** Snapshot additions (RuntimeSnapshot is frozen; extra keys are read through RuntimeSnapshotEx). */
+export interface RuntimeSnapshotEx extends RuntimeSnapshot {
+  lastSaved?: { version: string; at: string; name?: string };
+  /** Number of `undo` entries already saved (undo survives autosave): unsaved = undo.slice(saved). */
+  saved?: number;
+}
+
+export interface ShadowResult { component: ComponentId; items: ImpactReport['items']; problemsAdded: ImpactReport['problemsAdded']; text: string }
+export interface LastImpact { changeset: Changeset; report: ImpactReport; summary: ImpactSummary; pinnedDependents: ComponentId[]; lockedChanged: ComponentId[]; costDelta: number }
+
+/** Past version opened read-only (?at=, E08-F02-S02). */
+export interface PastView { version: string; at?: string; message?: string; state: ProjectState; result: EngineResult }
+
 export interface Runtime extends ProjectRuntime {
+  /** Save with options; `save(message)` (frozen) = save(message, {}). */
+  save(message?: string, opts?: SaveOptions): Promise<{ version: string }>;
+  /** Ctrl S: name a version (saves pending edits in the same commit). */
+  nameVersion(name: string): Promise<{ version: string }>;
+  /** History of the open workspace, optionally only versions that changed one component (E08-F02-S01). */
+  historyOf(opts?: { component?: ComponentId; limit?: number }): Promise<HistoryEntry[]>;
+  /** Element-level diff of a component between a version and its parent (or another version). */
+  versionDiff(version: string, component: ComponentId, against?: string): Promise<ElementChange[]>;
+  /** Load the open workspace at a past version into a read-only engine evaluation. */
+  loadAt(version: string): Promise<PastView>;
+  /** Restore one component's definition from a past version as a new change (undoable; autosave commits it). */
+  restoreFrom(version: string, component: ComponentId): Promise<void>;
+  /** Rebase conflict resolution (E07-F03-S02): keep mine = re-apply the changeset on the current state; take theirs = drop it. */
+  resolveConflict(changesetId: string, choice: 'mine' | 'theirs'): void;
+  /** Review connectors whose source moved since acceptance (needs update). */
+  staleConnectors(): StaleConnector[];
+  /** Refresh all (E06-F02-S08): plan + consolidated impact; apply with applyRefreshAll(plan). */
+  planRefreshAll(): Promise<RefreshPlan>;
+  applyRefreshAll(plan: RefreshPlan, label?: string): string | undefined;
+  /** E06-F02-S05: during a drag, evaluations are coalesced to animation frames and limited to the cheap live
+   *  neighbourhood of `component`; endInteraction() runs the full evaluation (pointer-up). */
+  beginInteraction(component: ComponentId): void;
+  endInteraction(): void;
+  /** E06-F02-S06: consequences of accepting a stale review connector, computed in shadow (never persisted). */
+  shadow(component: ComponentId): Promise<ShadowResult>;
+  /** E06-F03-S02: impact of the last changeset (before → after), for the status-bar line or the impact modal. */
+  lastImpact(): Promise<LastImpact | null>;
+  /** E38-F03-S02: dev mode – declared dependsOn verified against a full recompute of the current state. */
+  verifyDependsOn(): Promise<DependsOnMismatch[]>;
+  /** E36-F02-S05: open the last saved version without replaying the stored draft (when the draft breaks loading). */
+  openSaved(id: WorkspaceId): Promise<void>;
+  /** E02-F04-S02: the open workspace (current draft) as a ZIP of canonical YAML + its files; no engine cache. */
+  exportWorkspaceZip(): Promise<Blob>;
+  /** Import a workspace ZIP into an empty (or new) workspace with the same id – definition hashes are identical. */
+  importWorkspaceZip(file: Blob): Promise<WorkspaceId>;
   /** Resolves when the workspace list has been loaded. */
   readonly ready: Promise<void>;
   /** Changesets of the draft that no longer apply after a rebase (shown in a rebase panel). */
   conflicts(): { changeset: Changeset; error: string }[];
+  /** Routed edit (EditorProps.dispatchTo, E07-F01-S03): the editor of `from` writes to `component`, which must be
+   *  `from` itself or one of its upstream sources. Same bus, same undo stack. Throws a clear error otherwise. */
+  dispatchTo(from: ComponentId, component: string, type: string, payload: Json, opts?: { label?: string; claim?: CommandEnvelope['claim']; group?: string }): string;
   /** Wait until pending engine evaluations and draft writes settle (tests, before export). */
   idle(): Promise<void>;
   dispose(): void;
@@ -80,6 +155,31 @@ interface Open {
   undo: Applied[];
   redo: Applied[];
   conflicted: { changeset: Changeset; error: string }[];
+  /** Number of undo entries already saved in baseCommit (undo survives autosave, E07-F03-S04). */
+  savedAt: number;
+  /** State the unsaved changesets (undo.slice(savedAt)) start from; ≠ base after undoing past a saved version. */
+  mid: ProjectState;
+}
+
+export const versionsFile = (ws: WorkspaceId) => `versions/${ws}.yaml`;
+
+/** Why a draft changeset conflicts after a rebase: it touches elements that changed between the old base and head. */
+export function upstreamConflict(oldBase: ProjectState, head: ProjectState, cs: Changeset): string | undefined {
+  for (const cmd of cs.commands) {
+    const id = cmd.target.split('/')[1];
+    if (!id) continue;
+    const a = oldBase.components[id], b = head.components[id];
+    if (!a || !b || JSON.stringify(a.parts) === JSON.stringify(b.parts)) continue;
+    const changed = changedElements(a, b);
+    const touched = new Set<string>();
+    const p = cmd.payload as Record<string, unknown> | null;
+    // element ids named in the payload (id, key, wall, host, room …) – plugin `touches` would be more precise
+    const walk = (v: unknown) => { if (typeof v === 'string') touched.add(v.split('#').pop()!); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+    walk(p);
+    const hit = [...touched].filter(x => changed.has(x));
+    if (hit.length) return `Zmienione równolegle w zapisanej wersji: ${id} › ${hit.slice(0, 5).join(', ')} – wybierz: zachowaj moje / przyjmij zapisane / edytuj`;
+  }
+  return undefined;
 }
 
 const EMPTY_SNAPSHOT: RuntimeSnapshot = { workspaces: [], current: null, statuses: {}, outputs: {}, problems: [], undo: [], redo: [], dirty: false, loading: true, error: null };
@@ -100,7 +200,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
-  let snap: RuntimeSnapshot = EMPTY_SNAPSHOT;
+  let snap: RuntimeSnapshotEx = EMPTY_SNAPSHOT;
+  /** Opened as the last saved copy without its draft (E36-F02-S05): the stored draft must not be overwritten. */
+  let readOnlySaved = false;
   let open: Open | null = null;
   let lastEval: { result: EvalResult; state: ProjectState } | null = null;
   let evalSeq = 0, disposed = false;
@@ -115,7 +217,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       current: o?.state ?? null,
       undo: o?.undo.map(a => a.changeset) ?? [],
       redo: o?.redo.map(a => a.changeset) ?? [],
-      dirty: !!o && o.undo.length > 0,
+      dirty: !!o && (o.undo.length !== o.savedAt || o.state !== o.base || o.mid !== o.base),
+      saved: o?.savedAt ?? 0,
     };
     listeners.forEach(l => l());
   }
@@ -135,9 +238,50 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   // ---------- evaluation and drafts ----------
 
+  // ---------- interactions (drag preview) ----------
+  let interaction: { component: ComponentId; frame: number | null } | null = null;
+  const raf: (f: () => void) => number = typeof requestAnimationFrame === 'function' ? f => requestAnimationFrame(f) : f => setTimeout(f, 16) as unknown as number;
+  const caf: (h: number) => void = typeof cancelAnimationFrame === 'function' ? h => cancelAnimationFrame(h) : h => clearTimeout(h);
+
+  /** Focus + live downstream consumers whose outputs are all cheap (transitively) + their upstream closure. */
+  function previewState(state: ProjectState, focus: ComponentId): { sub: ProjectState; scope: Set<ComponentId> } {
+    const scope = new Set<ComponentId>([focus]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const { component: c } of Object.values(state.components)) {
+        if (scope.has(c.id) || c.lifecycle.deleted) continue;
+        const cheap = registry.get(c.type.id)?.manifest.ports.outputs.every(o => o.cost === 'cheap') ?? false;
+        if (cheap && c.connectors.some(k => k.policy === 'live' && scope.has(String(k.source.component).split('/').pop()!))) { scope.add(c.id); grew = true; }
+      }
+    }
+    const keep = new Set(scope);
+    const stack = [...scope];
+    while (stack.length) for (const k of state.components[stack.pop()!]?.component.connectors ?? []) {
+      const src = String(k.source.component).split('/').pop()!;
+      if (state.components[src] && !keep.has(src)) { keep.add(src); stack.push(src); }
+    }
+    return { sub: { ...state, components: Object.fromEntries([...keep].map(id => [id, state.components[id]])) }, scope };
+  }
+
+  function previewEvaluate() {
+    const o = open, it = interaction;
+    if (!o || !it) return;
+    it.frame = null;
+    const seq = ++evalSeq, state = o.state;
+    const { sub, scope } = previewState(state, it.component);
+    track(engine.evaluate(sub, registry).then(result => {
+      if (disposed || seq !== evalSeq || open?.state !== state) return;
+      const outputs = { ...snap.outputs }, statuses = { ...snap.statuses };
+      for (const id of scope) { if (result.outputs[id]) outputs[id] = result.outputs[id]; if (result.statuses[id]) statuses[id] = result.statuses[id]; }
+      emit({ outputs, statuses });
+    }).catch(e => { if (!isAbort(e) && seq === evalSeq) fail(e); }));
+  }
+
   function evaluate() {
     const o = open;
     if (!o) return;
+    if (interaction) { if (interaction.frame === null) interaction.frame = raf(previewEvaluate); return; }
     const seq = ++evalSeq, state = o.state;
     track(engine.evaluate(state, registry).then(result => {
       if (disposed || seq !== evalSeq || open?.state !== state) return;
@@ -148,9 +292,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   function persistDraft() {
     const o = open;
-    if (!o) return;
-    const d: Draft = { workspace: o.ws, branch, baseVersion: o.baseCommit, changesets: o.undo.map(a => a.changeset), ...(o.conflicted.length ? { conflicted: o.conflicted } : {}), updatedAt: clock() };
-    track((o.undo.length || o.conflicted.length ? drafts.save(d) : drafts.clear(o.ws, branch)).catch(fail));
+    if (!o || (readOnlySaved && !o.undo.length)) return;
+    readOnlySaved = false;
+    const changesets = o.undo.slice(o.savedAt).map(a => a.changeset);
+    const revert = o.mid !== o.base ? diff(o.base, o.mid) : [];
+    const d: Draft = { workspace: o.ws, branch, baseVersion: o.baseCommit, changesets, ...(revert.length ? { revert } : {}), ...(o.conflicted.length ? { conflicted: o.conflicted } : {}), updatedAt: clock() };
+    track((changesets.length || revert.length || o.conflicted.length ? drafts.save(d) : drafts.clear(o.ws, branch)).catch(fail));
   }
 
   function changed() { persistDraft(); emit({ error: null }); evaluate(); }
@@ -183,22 +330,26 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return store.read(commit, paths);
   }
 
-  async function openWorkspace(id: WorkspaceId): Promise<void> {
+  async function openWorkspace(id: WorkspaceId, opts: { skipDraft?: boolean } = {}): Promise<void> {
     emit({ loading: true, error: null });
     try {
       const head = await store.head(branch);
       const files = await readWorkspaceFiles(head, id);
       const base = deserializeState(id, files);
-      let state = base, undo: Applied[] = [], conflicted: Open['conflicted'] = [], error: string | null = null;
-      const draft = await drafts.load(id, branch);
+      let state = base, mid = base, undo: Applied[] = [], conflicted: Open['conflicted'] = [], error: string | null = null;
+      const draft = opts.skipDraft ? undefined : await drafts.load(id, branch);   // skipDraft: the draft stays stored, untouched
       if (draft) {
-        const r = replayDraft(base, head, draft, bus);
-        state = r.state; undo = r.applied; conflicted = r.conflicted;
+        // E07-F03-S02: on a moved head, commands touching elements changed upstream (old base → head) are conflicted
+        let oldBase: ProjectState | undefined;
+        if (draft.baseVersion !== head) { try { oldBase = deserializeState(id, await readWorkspaceFiles(draft.baseVersion, id)); } catch { oldBase = undefined; } }
+        const r = replayDraft(base, head, draft, bus, { touchedChanged: cs => (oldBase ? upstreamConflict(oldBase, base, cs) : undefined) });
+        state = r.state; mid = r.mid; undo = r.applied; conflicted = r.conflicted;
         if (r.conflicted.length) error = `${r.conflicted.length} unsaved change(s) no longer apply to the saved version: ${r.conflicted.map(c => c.changeset.label).join(', ')}`;
       }
       evalSeq++; lastEval = null;
-      open = { ws: id, baseCommit: head, baseFiles: files, base, state, undo, redo: [], conflicted };
+      open = { ws: id, baseCommit: head, baseFiles: files, base, state, undo, redo: [], conflicted, savedAt: 0, mid };
       if (draft && (draft.baseVersion !== head || conflicted.length !== (draft.conflicted?.length ?? 0))) persistDraft();
+      readOnlySaved = !!opts.skipDraft;
       const statuses = await engine.quickStatus(state, registry).catch(() => ({}));
       emit({ loading: false, error, statuses, outputs: {}, problems: [] });
       evaluate();
@@ -234,7 +385,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   function dispatch(cmd: CommandInput, opts?: { group?: string }): string {
     const o = need();
     const e = env.envelope(cmd);
-    const last = o.undo.at(-1);
+    const last = o.undo.length > o.savedAt ? o.undo.at(-1) : undefined;   // never merge into a saved changeset
     if (opts?.group && last?.group === opts.group) {
       // merge into the previous changeset (continuous drags = one undo step)
       const before = undoApplied(o.state, last);
@@ -352,7 +503,36 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return { ...state, components };
   }
 
-  async function save(message?: string): Promise<{ version: string }> {
+  /** Engine result at the last saved version (measure deltas for the impact trailer). */
+  let baseEval: EvalResult | null = null;
+  let saving: Promise<unknown> = Promise.resolve();
+
+  async function measureDeltas(state: ProjectState, beforeOutputs?: EngineResult['outputs']): Promise<ImpactSummary['measures']> {
+    const out: ImpactSummary['measures'] = [];
+    const after = lastEval?.state === state ? lastEval.result.outputs : undefined;
+    if (!after) return out;
+    for (const { component: c } of Object.values(state.components)) {
+      const plugin = registry.get(c.type.id);
+      for (const m of plugin?.measures ?? []) {
+        const ev = (outs: Record<string, Record<string, unknown>> | undefined) => {
+          const v = outs?.[c.id]?.[m.port];
+          if (v === undefined) return null;
+          try { const n = m.evaluate(v); return Number.isFinite(n) ? n : null; } catch { return null; }
+        };
+        out.push({ component: c.id, measure: m.id, label: m.label[locale], unit: m.unit, before: ev(beforeOutputs ?? baseEval?.outputs), after: ev(after) });
+      }
+    }
+    return out;
+  }
+
+  /** Save = one version in the project store. Keeps undo/redo (autosave must not cut the undo history). */
+  function save(message?: string, opts: SaveOptions = {}): Promise<{ version: string }> {
+    const run = saving.then(() => doSave(message, opts));
+    saving = run.catch(() => undefined);
+    return run;
+  }
+
+  async function doSave(message: string | undefined, opts: SaveOptions): Promise<{ version: string }> {
     const o = need();
     await Promise.all([...pending]);
     const at = clock();
@@ -363,7 +543,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       if (JSON.stringify(now) !== JSON.stringify(o.baseFiles)) throw new Error(`Workspace ${o.ws} was changed elsewhere since it was opened – reopen it to rebase the draft`);
       o.baseCommit = head;
     }
-    const state = withEngineState(o.state, at);
+    const snapState = o.state, snapUndo = o.undo.length;
+    const state = withEngineState(snapState, at);
     const after = serializeState(state);
     const files: Record<string, string | Uint8Array | null> = diffFiles(o.baseFiles, after);
     const used = new Set(referencedBlobs(state));
@@ -381,17 +562,43 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       manifest.blobs.sort((a, b) => a.path.localeCompare(b.path));
       files[BLOB_MANIFEST] = toCanonicalYaml(manifest, { header: 'my-house blob manifest (myhouse.blobs/1) – canonical file written by the app.' });
     }
-    if (!Object.keys(files).length) return { version: o.baseCommit };
-    const labels = o.undo.map(a => a.changeset.label);
-    const msg = message ?? (labels.length ? `${labels[0]}${labels.length > 1 ? ` (+${labels.length - 1})` : ''}` : 'Save');
-    const body = labels.length > 1 ? `${msg}\n\n${labels.map(l => `- ${l}`).join('\n')}` : msg;
+    const changedDefinition = Object.keys(files).some(p => p.startsWith(workspaceDir(o.ws)));
+    if (opts.name) {
+      // E07-F03-S04: a named version is a labelled marker; the names file guarantees the commit even without edits
+      const vf = versionsFile(o.ws);
+      const prev = (await store.read(head, [vf]))[vf];
+      const doc = prev ? (parseYaml(prev) as { schema: string; workspace: string; versions: { name: string; at: string; by: string }[] }) : { schema: 'myhouse.versions/1', workspace: o.ws, versions: [] };
+      doc.versions.push({ name: opts.name, at, by: user });
+      files[vf] = toCanonicalYaml(doc, { header: 'my-house named versions (myhouse.versions/1) – canonical file written by the app.' });
+    }
+    if (!Object.keys(files).length) {
+      // nothing to write (e.g. undo + redo back to the saved content): the draft is clean again
+      if (o.state === snapState) { o.base = snapState; o.mid = snapState; o.savedAt = o.undo.length; persistDraft(); emit(); }
+      return { version: o.baseCommit };
+    }
+    const labels = o.undo.slice(o.savedAt, snapUndo).map(a => a.changeset.label);
+    const authors = [...new Set(o.undo.slice(o.savedAt, snapUndo).map(a => a.changeset.author))];
+    let impact: ImpactSummary | undefined;
+    if (changedDefinition) {
+      try { impact = summarizeImpact(await engine.impact(o.base, state, registry), state, await measureDeltas(snapState)); } catch { impact = undefined; }
+    }
+    const title = opts.name ? `★ ${opts.name}` : message ?? (labels.length ? `${labels[0]}${labels.length > 1 ? ` (+${labels.length - 1})` : ''}` : opts.restoredFrom ? `Przywrócono z ${opts.restoredFrom}` : 'Zapis');
+    // components whose DEFINITION changed (engine cache churn in Component.state is not a change of the component)
+    const defOf = (lc: LoadedComponent | undefined) => (lc ? JSON.stringify({ ...lc.component, state: undefined, lifecycle: { ...lc.component.lifecycle, modified: undefined }, parts: lc.parts }) : '');
+    const touched = [...new Set([...Object.keys(o.base.components), ...Object.keys(snapState.components)])].filter(id => defOf(o.base.components[id]) !== defOf(snapState.components[id])).sort();
+    const body = formatCommitMessage({ title, body: labels, author: authors.length === 1 ? authors[0] : user, ...(authors.some(a => a.startsWith('agent:')) ? { onBehalf: `Asystent (dla ${user})` } : {}),
+      ...(opts.name ? { versionName: opts.name } : {}), ...(opts.auto ? { auto: true } : {}), ...(opts.restoredFrom ? { restoredFrom: opts.restoredFrom } : {}), components: touched.length ? touched : undefined, ...(impact ? { impact } : {}) });
     head = await store.commit(branch, o.baseCommit, files, body);
     if (open !== o) return { version: head };
-    o.baseCommit = head; o.baseFiles = after; o.base = state; o.state = state; o.undo = []; o.redo = []; o.conflicted = [];
-    if (lastEval) lastEval = { ...lastEval, state };
-    await drafts.clear(o.ws, branch);
+    o.baseCommit = head; o.baseFiles = after; o.base = state; o.conflicted = [];
+    if (o.state === snapState) { o.state = state; o.mid = state; o.savedAt = o.undo.length; }
+    else if (o.undo.length >= snapUndo) { o.mid = state; o.savedAt = snapUndo; }   // edits made while saving stay unsaved
+    else { o.savedAt = o.undo.length; o.mid = o.state; }                            // undone past the snapshot while saving
+    if (lastEval && lastEval.state === snapState) lastEval = { ...lastEval, state };
+    if (lastEval) baseEval = lastEval.result;
+    persistDraft();
     await blobs.clear(staged);
-    emit({ error: null });
+    emit({ error: null, lastSaved: { version: head, at, ...(opts.name ? { name: opts.name } : {}) } } as Partial<RuntimeSnapshot>);
     void listWorkspaces().catch(() => undefined);
     return { version: head };
   }
@@ -434,6 +641,148 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return out.slice(0, 50);
   }
 
+  // ---------- history, past versions (E08-F02) ----------
+
+  async function historyOf(opts: { component?: ComponentId; limit?: number } = {}): Promise<HistoryEntry[]> {
+    const o = need();
+    const log = await store.log(branch, opts.limit ? opts.limit * 4 : 200);
+    const changesOf = (store as { changes?(c: string): Promise<string[]> }).changes?.bind(store);
+    const out: HistoryEntry[] = [];
+    for (const v of log) {
+      const meta = parseCommitMessage(v.message);
+      let comps = meta.components ?? [];
+      let inWs = true;
+      if (meta.components) {
+        inWs = meta.components.length > 0 || !!meta.versionName || !changesOf || (await changesOf(v.id)).some(p => p.startsWith(workspaceDir(o.ws)) || p === versionsFile(o.ws));
+      } else if (changesOf) {
+        const paths = await changesOf(v.id);
+        inWs = paths.some(p => p.startsWith(workspaceDir(o.ws)) || p === versionsFile(o.ws));
+        comps = [...new Set(paths.map(p => p.match(/^workspaces\/[^/]+\/(?:components|\.recycle)\/([^/]+)\//)?.[1]).filter((x): x is string => !!x))].sort();
+      }
+      if (!inWs) continue;
+      if (opts.component && !comps.includes(opts.component)) continue;
+      out.push({ id: v.id, at: v.at, message: v.message, meta, components: comps });
+      if (opts.limit && out.length >= opts.limit) break;
+    }
+    return out;
+  }
+
+  async function componentAt(version: string, id: ComponentId): Promise<LoadedComponent | undefined> {
+    const o = need();
+    if (version === 'empty') return undefined;
+    try { return deserializeState(o.ws, await readWorkspaceFiles(version, o.ws)).components[id]; } catch { return undefined; }
+  }
+
+  async function versionDiff(version: string, component: ComponentId, against?: string): Promise<ElementChange[]> {
+    let base = against;
+    if (!base) {
+      const log = await store.log(branch, 500);
+      const i = log.findIndex(v => v.id === version);
+      base = i >= 0 ? log[i + 1]?.id ?? 'empty' : 'empty';
+    }
+    const [a, b] = await Promise.all([componentAt(base, component), componentAt(version, component)]);
+    return elementDiff(a?.parts, b?.parts);
+  }
+
+  async function loadAt(version: string): Promise<PastView> {
+    const o = need();
+    const state = deserializeState(o.ws, await readWorkspaceFiles(version, o.ws));
+    const result = await engine.evaluate(state, registry);
+    const entry = (await store.log(branch, 500)).find(v => v.id === version);
+    return { version, state, result, ...(entry ? { at: entry.at, message: entry.message } : {}) };
+  }
+
+  async function restoreFrom(version: string, id: ComponentId): Promise<void> {
+    const past = await componentAt(version, id);
+    if (!past) throw new Error(`${id} did not exist in version ${version}`);
+    const o = need();
+    if (!o.state.components[id]) throw new Error(`${id} no longer exists – restore it from the recycle bin first`);
+    dispatch({ type: 'core.replaceDefinition', target: target(id), payload: {
+      parts: past.parts, partSchemas: Object.fromEntries(past.component.parts.map(r => [r.path, r.schema])), settings: past.component.settings, restoredFrom: version,
+    } as unknown as Json });
+  }
+
+  function resolveConflict(changesetId: string, choice: 'mine' | 'theirs') {
+    const o = need();
+    const i = o.conflicted.findIndex(c => c.changeset.id === changesetId);
+    if (i < 0) return;
+    const { changeset } = o.conflicted[i];
+    if (choice === 'mine' && changeset.commands.length) {
+      const r = applyChangeset(o.state, changeset, bus);    // throws (and keeps the conflict) when it no longer applies
+      o.state = r.state; o.undo = [...o.undo, r.applied]; o.redo = [];
+    }
+    o.conflicted = o.conflicted.filter((_, j) => j !== i);
+    if (!o.conflicted.length) emit({ error: null });
+    changed();
+  }
+
+  // ---------- refresh all (E06-F02-S08, E02-F02-S05) ----------
+
+  function staleConnectors(): StaleConnector[] {
+    const o = open;
+    if (!o) return [];
+    const out: StaleConnector[] = [];
+    const ih = lastEval?.state === o.state ? lastEval.result.inputHashes : undefined;
+    for (const { component: c } of Object.values(o.state.components)) {
+      if (c.lifecycle.deleted) continue;
+      for (const k of c.connectors) {
+        if (k.policy !== 'review') continue;
+        const cur = ih?.[c.id]?.[k.id];
+        const stale = cur ? k.accepted?.outputHash !== cur : snap.statuses[c.id]?.freshness === 'stale';
+        if (stale) out.push({ component: c.id, connectorId: k.id, source: String(k.source.component), port: k.source.port });
+      }
+    }
+    return out;
+  }
+
+  /** Components in dependency order (sources first). */
+  function topoOrder(state: ProjectState): ComponentId[] {
+    const ids = Object.keys(state.components).sort(), seen = new Set<string>(), out: string[] = [];
+    const visit = (id: string, path: Set<string>) => {
+      if (seen.has(id) || path.has(id)) return;
+      path.add(id);
+      for (const k of state.components[id]?.component.connectors ?? []) { const s = String(k.source.component).split('/').pop()!; if (state.components[s]) visit(s, path); }
+      path.delete(id); seen.add(id); out.push(id);
+    };
+    ids.forEach(id => visit(id, new Set()));
+    return out;
+  }
+
+  async function planRefreshAll(): Promise<RefreshPlan> {
+    const o = need();
+    const stale = staleConnectors();
+    const byComp = new Map<string, StaleConnector[]>();
+    for (const s of stale) byComp.set(s.component, [...(byComp.get(s.component) ?? []), s]);
+    let work = o.state;
+    const commands: CommandInput[] = [], failures: RefreshPlan['failures'] = [];
+    for (const id of topoOrder(work)) {
+      const ks = byComp.get(id);
+      if (!ks) continue;
+      const accepted: Record<string, string> = {};
+      for (const k of ks) {
+        try {
+          // hashes are taken from the working state: upstream refreshes earlier in topo order are already applied
+          const h = engine.inputHash
+            ? await engine.inputHash(work, registry, id, k.connectorId)
+            : await engine.outputHash(work, registry, { component: k.source.split('/').pop()!, port: k.port });
+          if (!h) throw new Error('no input');
+          accepted[k.connectorId] = h;
+        } catch (e) { failures.push({ component: id, connectorId: k.connectorId, reason: (e as Error).message }); }
+      }
+      if (!Object.keys(accepted).length) continue;
+      const cmd: CommandInput = { type: 'core.refresh', target: target(id), payload: { accepted } };
+      try { work = busApply(work, env.envelope(cmd), bus); commands.push(cmd); }
+      catch (e) { failures.push({ component: id, connectorId: Object.keys(accepted).join(','), reason: (e as Error).message }); }
+    }
+    const impact = commands.length ? await engine.impact(o.state, work, registry) : { items: [], problemsAdded: [], problemsRemoved: [] };
+    return { commands, failures, impact };
+  }
+
+  function applyRefreshAll(plan: RefreshPlan, label?: string): string | undefined {
+    if (!plan.commands.length) return undefined;
+    return transact(label ?? (locale === 'pl' ? `Aktualizuj wszystko (${plan.commands.length})` : `Update all (${plan.commands.length})`), plan.commands);
+  }
+
   const ready = track(listWorkspaces().then(() => emit({ loading: false }), fail)) as Promise<void>;
 
   const runtime: Runtime = {
@@ -473,6 +822,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const o = need(), a = o.undo.at(-1);
       if (!a) return;
       o.state = undoApplied(o.state, a); o.undo = o.undo.slice(0, -1); o.redo = [...o.redo, a];
+      if (o.undo.length < o.savedAt) { o.savedAt = o.undo.length; o.mid = o.state; }   // undo past a saved version
       changed();
     },
     redo() {
@@ -483,7 +833,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
     discardDraft() {
       const o = need();
-      o.state = o.base; o.undo = []; o.redo = []; o.conflicted = [];
+      o.state = o.base; o.mid = o.base; o.undo = []; o.redo = []; o.savedAt = 0; o.conflicted = [];
       changed();
     },
     async impact(cmds): Promise<ImpactReport> {
@@ -505,6 +855,118 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     component: (id): LoadedComponent | undefined => open?.state.components[id],
     find,
     conflicts: () => open?.conflicted ?? [],
+    nameVersion: name => save(undefined, { name }),
+    openSaved: id => openWorkspace(id, { skipDraft: true }),
+    beginInteraction(component) { if (interaction?.frame != null) caf(interaction.frame); interaction = { component, frame: null }; },
+    endInteraction() {
+      if (!interaction) return;
+      if (interaction.frame !== null) caf(interaction.frame);
+      interaction = null;
+      evaluate();                                   // pointer-up: full propagation
+    },
+    async shadow(component) {
+      // The engine already computes review targets IN SHADOW with the current input (ENGINE_NOTES); what the user
+      // needs is the consequence of accepting: outputs with the ACCEPTED input (fork with the connector pinned to the
+      // accepted hash – the engine serves that payload from its cache) → outputs with the current input.
+      const o = need();
+      const c = o.state.components[component];
+      const stale = new Set(staleConnectors().filter(k => k.component === component).map(k => k.connectorId));
+      if (!c || !stale.size) return { component, items: [], problemsAdded: [], text: '' };
+      const at = clock();
+      const fork: ProjectState = { ...o.state, components: { ...o.state.components, [component]: { ...c, component: { ...c.component,
+        connectors: c.component.connectors.map(k => (stale.has(k.id) && k.accepted ? { ...k, policy: 'pinned' as const, pin: { outputHash: k.accepted.outputHash, at } } : k)) } } } };
+      const rep = await engine.impact(fork, o.state, registry);
+      const items = rep.items.filter(i => i.change !== 'unchanged');
+      const own = items.filter(i => i.component === component).map(i => i.summary).filter(Boolean);
+      const others = new Set(items.filter(i => i.component !== component).map(i => i.component)).size;
+      const L = locale === 'pl';
+      const text = [own.join('; '), others ? (L ? `+${others} dalej` : `+${others} downstream`) : '', rep.problemsAdded.length ? (L ? `nowe problemy: ${rep.problemsAdded.length}` : `new problems: ${rep.problemsAdded.length}`) : '']
+        .filter(Boolean).join(' · ');
+      return { component, items, problemsAdded: rep.problemsAdded, text };
+    },
+    async lastImpact() {
+      const o = open;
+      const a = o?.undo.at(-1);
+      if (!o || !a) return null;
+      const before = undoApplied(o.state, a);
+      const report = await engine.impact(before, o.state, registry);
+      const touched = new Set(a.changeset.commands.map(c => c.target.split('/')[1]).filter(Boolean));
+      const affected = new Set(report.items.filter(i => i.change !== 'unchanged').map(i => i.component));
+      const pinnedDependents = [...new Set(report.items.filter(i => i.change === 'pinned-behind').map(i => i.component))];
+      const lockedChanged = [...affected].filter(id => !touched.has(id) && !!o.state.components[id]?.component.lifecycle.locked);
+      const hasMeasures = Object.values(o.state.components).some(c => registry.get(c.component.type.id)?.measures?.length);
+      const beforeEval = hasMeasures ? await engine.evaluate(before, registry).catch(() => undefined) : undefined;
+      const measures = hasMeasures ? await measureDeltas(o.state, beforeEval?.outputs ?? {}).catch(() => []) : [];
+      // cost delta: measures in PLN / zł, before → after this changeset
+      const costDelta = measures.filter(m => /PLN|zł/i.test(m.unit)).reduce((s, m) => s + ((m.after ?? 0) - (m.before ?? 0)), 0);
+      return { changeset: a.changeset, report, summary: summarizeImpact(report, o.state, measures), pinnedDependents, lockedChanged, costDelta };
+    },
+    async exportWorkspaceZip() {
+      const o = need();
+      // canonical YAML of the current state WITHOUT the engine cache (Component.state)
+      const clean: ProjectState = { ...o.state, components: Object.fromEntries(Object.entries(o.state.components).map(([id, lc]) => {
+        const { state: _s, ...component } = lc.component;
+        return [id, { ...lc, component: component as Component }];
+      })) };
+      const entries: ZipEntry[] = Object.entries(serializeState(clean)).map(([p, t]) => textEntry(p, t));
+      const used = referencedBlobs(clean);
+      if (used.length) {
+        const head = await store.head(branch);
+        const manifestText = (await store.read(head, [BLOB_MANIFEST]))[BLOB_MANIFEST];
+        const manifest: BlobManifest = manifestText ? BlobManifestSchema.parse(parseYaml(manifestText)) : { schema: 'myhouse.blobs/1', blobs: [], sources: {} };
+        const sub: BlobManifest = { ...manifest, blobs: manifest.blobs.filter(b => used.includes(b.path)), sources: {} };
+        for (const p of used) {
+          const staged = await blobs.get(p);
+          const bytes = staged ? new Uint8Array(await staged.arrayBuffer()) : canReadBinary(store) ? await store.readBinary(head, p) : undefined;
+          if (!bytes) continue;
+          entries.push({ path: p, bytes });
+          if (!sub.blobs.some(b => b.path === p)) sub.blobs.push({ sha256: p.slice(6), path: p, size: bytes.length, ...(staged?.type ? { mime: staged.type } : {}) });
+        }
+        sub.blobs.sort((a, b) => a.path.localeCompare(b.path));
+        entries.push(textEntry(BLOB_MANIFEST, toCanonicalYaml(sub, { header: 'my-house blob manifest (myhouse.blobs/1) – canonical file written by the app.' })));
+      }
+      return new Blob([writeZip(entries) as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
+    },
+    async importWorkspaceZip(file) {
+      const entries = readZip(new Uint8Array(await file.arrayBuffer()));
+      const ids = [...new Set(entries.map(e => e.path.match(/^workspaces\/([^/]+)\/workspace\.yaml$/)?.[1]).filter((x): x is string => !!x))];
+      if (ids.length !== 1) throw new Error(`Plik ZIP powinien zawierać dokładnie jeden obszar roboczy (znaleziono: ${ids.length}).`);
+      const ws = ids[0];
+      const texts: Record<string, string> = {}, files: Record<string, string | Uint8Array | null> = {};
+      for (const e of entries) {
+        if (e.path.startsWith(workspaceDir(ws))) { texts[e.path] = entryText(e); files[e.path] = texts[e.path]; }
+        else if (isBlobPath(e.path)) files[e.path] = e.bytes;
+        else if (e.path !== BLOB_MANIFEST) throw new Error(`Nieoczekiwany plik w archiwum: ${e.path}`);
+      }
+      deserializeState(ws, texts);                       // validates every envelope before anything is written
+      const head = await store.head(branch);
+      const existing = (await store.list(head, workspaceDir(ws))).filter(p => p.endsWith('/component.yaml'));
+      if (existing.length) throw new Error(`Obszar roboczy „${ws}” już istnieje i ma składniki – usuń go albo importuj do pustej instalacji.`);
+      const manifestEntry = entries.find(e => e.path === BLOB_MANIFEST);
+      if (manifestEntry) {
+        const incoming = BlobManifestSchema.parse(parseYaml(entryText(manifestEntry)));
+        const curText = (await store.read(head, [BLOB_MANIFEST]))[BLOB_MANIFEST];
+        const cur: BlobManifest = curText ? BlobManifestSchema.parse(parseYaml(curText)) : { schema: 'myhouse.blobs/1', blobs: [], sources: {} };
+        for (const b of incoming.blobs) if (!cur.blobs.some(x => x.path === b.path)) cur.blobs.push(b);
+        cur.blobs.sort((a, b) => a.path.localeCompare(b.path));
+        files[BLOB_MANIFEST] = toCanonicalYaml(cur, { header: 'my-house blob manifest (myhouse.blobs/1) – canonical file written by the app.' });
+      }
+      await store.commit(branch, head, files, formatCommitMessage({ title: `Import ZIP ${ws}`, body: [], author: user }));
+      await listWorkspaces();
+      return ws;
+    },
+    async verifyDependsOn() {
+      const o = need();
+      const res = lastEval?.state === o.state ? lastEval.result : await engine.evaluate(o.state, registry);
+      return verifyDeps(o.state, registry, res);
+    },
+    historyOf, versionDiff, loadAt, restoreFrom, resolveConflict, staleConnectors, planRefreshAll, applyRefreshAll,
+    dispatchTo(from, component, type, payload, opts) {
+      const o = need();
+      const r = checkRoute(o.state, from, component);
+      if (!r.ok) throw new Error(r.reason);
+      return dispatch({ type, target: `${o.ws}/${r.target}`, payload, ...(opts?.label ? { label: opts.label } : {}), ...(opts?.claim ? { claim: opts.claim } : {}) }, opts?.group ? { group: opts.group } : undefined);
+    },
     async idle() { while (pending.size) await Promise.all([...pending].map(p => p.catch(() => undefined))); },
     dispose() { disposed = true; listeners.clear(); unsubBlobs?.(); },
   };

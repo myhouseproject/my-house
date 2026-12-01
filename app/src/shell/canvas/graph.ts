@@ -5,6 +5,7 @@ import type { CategoryId, DataTypeId } from '../../ds/tokens';
 import { dataTypeOf } from '../../ds/tokens';
 import type { Localized, TypeRegistry } from '../../sdk/plugin';
 import { parseContractRef, satisfies } from '../../contracts/types';
+import { bridge } from '../../engine/adapters';
 
 export interface PortInfo {
   name: string; label: Localized; contract: string; dataType: DataTypeId;
@@ -90,7 +91,7 @@ export function contractsCompatible(output: string, input: string): boolean {
   if (!o.id || o.id !== i.id) return false;
   const version = o.range.replace(/^[\^~]/, '') || '0.0.0';
   const full = version === '*' ? '0.0.0' : version.split('.').concat(['0', '0']).slice(0, 3).join('.');
-  return i.range === '*' || satisfies(full, i.range);
+  return i.range === '*' || satisfies(full, i.range) || bridge(output, input).ok;   // minors bridged by adapters (E04-F01-S03)
 }
 
 export interface PortTarget { component: string; port: string; label: Localized; contract: string; occupied: boolean }
