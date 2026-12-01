@@ -1,0 +1,189 @@
+// Furniture & fixtures – pure commands. Geometry-aware decisions (snap to wall, edge-to-edge) are made in the
+// editor, which sees the inputs; commands store the result in the surface frame (host wall + offset).
+import { z } from 'zod';
+import type { Parts } from '../../sdk';
+import { defineCommand, readPart, withPart } from '../../sdk';
+import { CatalogItem, Clearance, FurnishingPart, Host, Item, PART, ServiceNeed, Size, Status, nextId } from './model';
+
+const read = (parts: Readonly<Parts>) => readPart<FurnishingPart>(parts, PART);
+const write = (parts: Readonly<Parts>, p: FurnishingPart): Parts => withPart(parts, PART, FurnishingPart.parse(p));
+const need = (p: FurnishingPart, id: string) => { const it = p.items.find(i => i.id === id); if (!it) throw new Error(`Unknown item ${id}`); return it; };
+const patch = (parts: Readonly<Parts>, id: string, f: (it: Item) => Item): Parts => {
+  const p = read(parts); need(p, id);
+  return write(parts, { ...p, items: p.items.map(i => (i.id === id ? f(i) : i)) });
+};
+const first = (parts: Readonly<Parts>) => read(parts).items[0]?.id;
+const ids = (parts: Readonly<Parts>) => read(parts).items.map(i => i.id);
+const Pt = z.tuple([z.number().finite(), z.number().finite()]);
+const q = (v: number) => Math.round(v * 10) / 10;
+
+export const PlacePayload = z.object({
+  id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/).optional(),
+  product: z.string().min(1), room: z.string().min(1), label: z.string().optional(),
+  host: Host.optional(), at: Pt.optional(), rot: z.number().finite().optional(), z: z.number().finite().nonnegative().optional(),
+  size: Size.optional(), status: Status.optional(),
+}).refine(p => !!p.host || !!p.at, 'host or at is required');
+export type PlacePayload = z.infer<typeof PlacePayload>;
+
+const toItem = (p: PlacePayload, id: string): Item => Item.parse({
+  id, product: p.product, room: p.room, ...(p.label ? { label: p.label } : {}), ...(p.host ? { host: p.host } : {}), ...(p.at && !p.host ? { at: [q(p.at[0]), q(p.at[1])] } : {}),
+  rot: p.rot ?? 0, ...(p.z !== undefined ? { z: q(p.z) } : {}), ...(p.size ? { size: p.size } : {}), status: p.status ?? 'project',
+});
+
+export const place = defineCommand({
+  type: 'furnishing.place', schema: PlacePayload,
+  describe: (p, l) => (l === 'pl' ? `Wstaw ${p.label ?? p.product} w ${p.room}` : `Place ${p.label ?? p.product} in ${p.room}`),
+  update(_ctx, parts, p) {
+    const part = read(parts);
+    const id = p.id ?? nextId(part.items);
+    if (part.items.some(i => i.id === id)) throw new Error(`Item ${id} exists`);
+    return write(parts, { ...part, items: [...part.items, toItem(p, id)] });
+  },
+  examples: () => [
+    { product: 'generic:wc', room: 'R01', host: { wall: 'S1', u: 450, from: 'start' as const, gap: 0 } },
+    { product: 'generic:table', room: 'R01', at: [2500, 3000] as [number, number], rot: 90 },
+  ],
+  fuzz: (_parts, rng) => [{ product: rng.pick(['generic:wc', 'generic:basin', 'generic:bath', 'generic:tall-unit', 'generic:picture']), room: rng.pick(['R01', 'R02']), ...(rng.bool() ? { host: { wall: rng.pick(['S1', 'S2', 'S3', 'S4']), u: rng.int(0, 4000), from: rng.pick(['start', 'end'] as const), gap: rng.int(0, 50) } } : { at: [rng.int(200, 8000), rng.int(200, 5800)] as [number, number] }), rot: rng.pick([0, 90, 180, 270]) }],
+});
+
+export const move = defineCommand({
+  type: 'furnishing.move',
+  schema: z.object({ id: z.string(), room: z.string().min(1).optional(), host: Host.optional(), at: Pt.optional(), rot: z.number().finite().optional() }).refine(p => !!p.host || !!p.at, 'host or at is required'),
+  describe: (p, l) => (l === 'pl' ? `Przesuń ${p.id}` : `Move ${p.id}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => {
+    const { host: _h, at: _a, ...rest } = it;
+    return { ...rest, ...(p.room ? { room: p.room } : {}), ...(p.host ? { host: p.host } : { at: [q(p.at![0]), q(p.at![1])] as [number, number] }), ...(p.rot !== undefined ? { rot: q(p.rot) } : {}) };
+  }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, host: { wall: 'S2', u: 900, from: 'start' as const, gap: 0 } }, { id: first(parts)!, at: [1200, 1500] as [number, number] }] : []),
+  fuzz: (parts, rng) => ids(parts).slice(0, 3).map(id => (rng.bool() ? { id, host: { wall: rng.pick(['S1', 'S2', 'S3']), u: rng.int(0, 3000), from: 'start' as const, gap: 0 } } : { id, at: [rng.int(0, 6000), rng.int(0, 6000)] as [number, number], rot: rng.int(0, 359) })),
+});
+
+export const setOffset = defineCommand({
+  type: 'furnishing.setOffset',
+  schema: z.object({ id: z.string(), u: z.number().finite().nonnegative().optional(), from: z.enum(['start', 'end']).optional(), gap: z.number().finite().nonnegative().optional() }),
+  describe: (p, l) => (l === 'pl' ? `Odległość ${p.id}${p.u !== undefined ? ` ${p.u} mm od narożnika` : ''}` : `Offset ${p.id}${p.u !== undefined ? ` ${p.u} mm from the corner` : ''}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => {
+    if (!it.host) throw new Error(`${p.id} is not placed on a wall`);
+    return { ...it, host: { ...it.host, ...(p.u !== undefined ? { u: q(p.u) } : {}), ...(p.from ? { from: p.from } : {}), ...(p.gap !== undefined ? { gap: q(p.gap) } : {}) } };
+  }),
+  touches: p => [p.id],
+  examples: parts => { const it = read(parts).items.find(i => i.host); return it ? [{ id: it.id, u: 450 }, { id: it.id, from: 'end' as const }] : []; },
+  fuzz: (parts, rng) => read(parts).items.filter(i => i.host).slice(0, 2).map(i => ({ id: i.id, u: rng.int(0, 3000), gap: rng.int(0, 40) })),
+});
+
+export const rotate = defineCommand({
+  type: 'furnishing.rotate', schema: z.object({ id: z.string(), rot: z.number().finite() }),
+  describe: (p, l) => (l === 'pl' ? `Obrót ${p.id} ${p.rot}°` : `Rotate ${p.id} ${p.rot}°`),
+  update: (_c, parts, p) => patch(parts, p.id, it => ({ ...it, rot: q(((p.rot % 360) + 360) % 360) })),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, rot: 180 }] : []),
+  fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, rot: rng.pick([0, 90, 180, 270, 45]) })),
+});
+
+export const setHeight = defineCommand({
+  type: 'furnishing.setHeight', schema: z.object({ id: z.string(), z: z.number().finite().nonnegative().nullable() }),
+  describe: (p, l) => (l === 'pl' ? `Wysokość montażu ${p.id}: ${p.z ?? 'domyślna'}` : `Mounting height ${p.id}: ${p.z ?? 'default'}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { z: _z, ...rest } = it; return p.z === null ? rest : { ...rest, z: q(p.z) }; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, z: 850 }, { id: first(parts)!, z: null }] : []),
+  fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, z: rng.bool(0.2) ? null : rng.int(0, 2000) })),
+});
+
+export const setSize = defineCommand({
+  type: 'furnishing.setSize', schema: z.object({ id: z.string(), size: Size.nullable() }),
+  describe: (p, l) => (l === 'pl' ? `Wymiary ${p.id}` : `Size ${p.id}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { size: _s, ...rest } = it; return p.size === null ? rest : { ...rest, size: { w: q(p.size.w), d: q(p.size.d), h: q(p.size.h) } }; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, size: { w: 1000, d: 600, h: 2900 } }] : []),
+  fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, size: rng.bool(0.2) ? null : { w: rng.int(200, 2000), d: rng.int(20, 900), h: rng.int(100, 3000) } })),
+});
+
+export const setClearance = defineCommand({
+  type: 'furnishing.setClearance', schema: z.object({ id: z.string(), clearance: Clearance.nullable() }),
+  describe: (p, l) => (l === 'pl' ? `Strefa dojścia ${p.id}` : `Clearance ${p.id}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { clearance: _x, ...rest } = it; return p.clearance === null ? rest : { ...rest, clearance: p.clearance }; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, clearance: { front: 600, side: 0 } }] : []),
+});
+
+export const setServices = defineCommand({
+  type: 'furnishing.setServices', schema: z.object({ id: z.string(), services: z.array(ServiceNeed).nullable() }),
+  describe: (p, l) => (l === 'pl' ? `Przyłącza ${p.id}` : `Services ${p.id}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { services: _x, ...rest } = it; return p.services === null ? rest : { ...rest, services: p.services }; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, services: [{ kind: 'socket' as const, h: 1100, dx: 0 }] }] : []),
+});
+
+export const setLabel = defineCommand({
+  type: 'furnishing.setLabel', schema: z.object({ id: z.string(), label: z.string().max(80).nullable() }),
+  describe: (p, l) => (l === 'pl' ? `Opis ${p.id}` : `Label ${p.id}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { label: _x, ...rest } = it; return p.label ? { ...rest, label: p.label } : rest; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, label: 'Szafka' }] : []),
+});
+
+export const setProduct = defineCommand({
+  type: 'furnishing.setProduct', schema: z.object({ id: z.string(), product: z.string().min(1) }),
+  describe: (p, l) => (l === 'pl' ? `Zamień produkt ${p.id}` : `Swap product ${p.id}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => ({ ...it, product: p.product })),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, product: 'generic:vanity' }] : []),
+});
+
+export const setStatus = defineCommand({
+  type: 'furnishing.setStatus', schema: z.object({ id: z.string(), status: Status }),
+  describe: (p, l) => (l === 'pl' ? `Status ${p.id}: ${p.status}` : `Status ${p.id}: ${p.status}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => ({ ...it, status: p.status })),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, status: 'ordered' as const }] : []),
+});
+
+export const remove = defineCommand({
+  type: 'furnishing.remove', schema: z.object({ id: z.string() }),
+  describe: (p, l) => (l === 'pl' ? `Usuń ${p.id}` : `Remove ${p.id}`),
+  update(_c, parts, p) { const part = read(parts); need(part, p.id); return write(parts, { ...part, items: part.items.filter(i => i.id !== p.id) }); },
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)! }] : []),
+});
+
+export const duplicate = defineCommand({
+  type: 'furnishing.duplicate', schema: z.object({ id: z.string(), shift: z.number().finite() }),
+  describe: (p, l) => (l === 'pl' ? `Powiel ${p.id}` : `Duplicate ${p.id}`),
+  update(_c, parts, p) {
+    const part = read(parts); const it = need(part, p.id); const id = nextId(part.items);
+    const copy: Item = it.host
+      ? { ...it, id, host: { ...it.host, u: q(Math.max(0, it.host.from === 'end' ? it.host.u - p.shift : it.host.u + p.shift)) } }
+      : { ...it, id, at: [q((it.at?.[0] ?? 0) + p.shift), q((it.at?.[1] ?? 0) + p.shift)] };
+    return write(parts, { ...part, items: [...part.items, copy] });
+  },
+  examples: parts => (first(parts) ? [{ id: first(parts)!, shift: 600 }] : []),
+});
+
+export const defineProduct = defineCommand({
+  type: 'furnishing.defineProduct', schema: CatalogItem,
+  describe: (p, l) => (l === 'pl' ? `Produkt projektu ${p.name.pl}` : `Project product ${p.name.en}`),
+  update(_c, parts, p) { const part = read(parts); return write(parts, { ...part, products: [...part.products.filter(x => x.key !== p.key), CatalogItem.parse(p)] }); },
+  examples: () => [{ key: 'project:szafa-2900', name: { pl: 'Zabudowa 2900', en: 'Built-in 2900' }, category: 'storage' as const, size: { w: 1200, d: 600, h: 2900 }, mount: 'floor' as const, z: 0, clearance: { front: 800, side: 0 }, services: [], symbol: 'cabinet' as const }],
+});
+
+/** Bulk insert (bathroom template, legacy import): products and items in one undo step. Existing ids are replaced. */
+export const importItems = defineCommand({
+  type: 'furnishing.importItems', schema: z.object({ items: z.array(Item).max(500), products: z.array(CatalogItem).optional() }),
+  describe: (p, l) => (l === 'pl' ? `Import ${p.items.length} elementów` : `Import ${p.items.length} items`),
+  update(_c, parts, p) {
+    const part = read(parts); const items = p.items.map(i => Item.parse(i)), products = (p.products ?? []).map(x => CatalogItem.parse(x));
+    const ids = new Set(items.map(i => i.id)), keys = new Set(products.map(x => x.key));
+    return write(parts, { ...part, items: [...part.items.filter(i => !ids.has(i.id)), ...items], products: [...part.products.filter(x => !keys.has(x.key)), ...products] });
+  },
+  examples: () => [{ items: [{ id: 'B1', product: 'generic:bath', room: 'R01', host: { wall: 'S3', u: 850, from: 'start' as const, gap: 0 }, rot: 0, status: 'project' as const }], products: [] }],
+});
+
+export const setSettings = defineCommand({
+  type: 'furnishing.setSettings', schema: z.object({ doorZone_mm: z.number().finite().nonnegative().optional(), swingChecks: z.boolean().optional() }),
+  describe: { pl: 'Ustawienia kontroli', en: 'Check settings' },
+  update(_c, parts, p) { const part = read(parts); return write(parts, { ...part, settings: { ...part.settings, ...p } }); },
+  examples: () => [{ doorZone_mm: 300 }, { swingChecks: false }],
+});
+
+export const commands = [place, move, setOffset, rotate, setHeight, setSize, setClearance, setServices, setLabel, setProduct, setStatus, remove, duplicate, defineProduct, importItems, setSettings];
