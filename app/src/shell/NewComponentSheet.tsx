@@ -151,12 +151,14 @@ export function NewComponentSheet() {
         )}
         <SearchBox label={t('create.searchTypes')} placeholder={t('create.searchTypes')} value={q} onChange={setQ} autoFocus />
         {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
-        {CATEGORIES.map(cat => {
-          const list = types.filter(p => p.manifest.category === cat.id);
+        {[...CATEGORIES.map(cat => ({ id: cat.id as string, label: cat.label[locale], list: types.filter(p => p.manifest.category === cat.id && p.manifest.maturity !== 'planned') })),
+          // placeholder types (maturity 'planned') in one final group, never mixed with the ready ones
+          { id: 'soon', label: locale === 'pl' ? 'Wkrótce' : 'Coming soon', list: types.filter(p => p.manifest.maturity === 'planned') }].map(cat => {
+          const list = cat.list;
           if (!list.length) return null;
           return (
-            <section key={cat.id} className="sh-typegroup">
-              <h3 className="ds-caps">{cat.label[locale]}</h3>
+            <section key={cat.id} className={cx('sh-typegroup', cat.id === 'soon' && 'is-soon')}>
+              <h3 className="ds-caps">{cat.label}</h3>
               <div className="sh-typelist" role="list">
                 {list.map(p => (
                   <button key={p.manifest.id} type="button" role="listitem" className={cx('sh-typeopt', type === p.manifest.id && 'is-selected')} onClick={() => pickType(p.manifest.id)}>

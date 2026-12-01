@@ -7,7 +7,7 @@ import {
   taskColumns, type WorkflowDefinition,
 } from './index';
 import { readWorkflows, workflowOps, withWorkflows, type WorkflowSettings } from './settings';
-import { computeTaskStatuses, nextStep } from './status';
+import { computeTaskStatuses, flowProgress, nextStep } from './status';
 import { deriveFlowFromWorkspace, planApplyFlow, planCreateForTask, planEdit, planSaveAsFlow } from './plan';
 import { exportWorkflow, importWorkflow } from './io';
 import { buildGraph, wouldCycleIn } from '../engine/graph';
@@ -268,5 +268,26 @@ describe('check ids', () => {
   it('every check used by the library has a readable label', async () => {
     const { CHECK_LABELS } = await import('./model');
     for (const w of WORKFLOWS) for (const t of w.tasks) for (const c of t.checks ?? []) expect(CHECK_LABELS[c], c).toBeDefined();
+  });
+});
+
+describe('planned ("wkrótce") types in workflow tasks', () => {
+  const isPlanned = (ty: string) => registry.get(ty)?.manifest.maturity === 'planned';
+  it('a task whose recommended types are all planned is "soon", skipped by nextStep and by the progress total', () => {
+    const def = workflowById('pelny-projekt')!;
+    const inst = { id: 'f', def, assignments: {}, done: [] };
+    const r = computeTaskStatuses(inst, { components: {} }, {}, isPlanned);
+    expect(r.teren.soon).toBe(true);            // Ogród
+    expect(r.warianty.soon).toBe(true);         // Warianty i decyzje
+    expect(r.wycena.soon).toBe(false);          // costs planned, schedule ready
+    expect(r.wycena.plannedTypes).toEqual(['myhouse.costs']);
+    expect(r.rzut.soon).toBe(false);
+    // only the soon tasks left empty → nextStep never suggests them
+    const allButSoon = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.soon ? v : { ...v, state: 'done' as const }]));
+    expect(nextStep(inst, allButSoon, {})).toEqual({ kind: 'complete' });
+    expect(flowProgress(allButSoon).total).toBe(Object.values(r).filter(v => !v.soon).length);
+    // a mixed task suggests its first READY type
+    const onlyCosts = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'wycena' ? v : v.soon ? v : { ...v, state: 'done' as const }]));
+    expect(nextStep(inst, onlyCosts, {})).toEqual({ kind: 'create', task: 'wycena', type: 'myhouse.schedule' });
   });
 });

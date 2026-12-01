@@ -93,6 +93,10 @@ export const COPY = {
   preview: { pl: 'Podgląd przepływu', en: 'Workflow preview' },
   taskCount: { pl: '{n} zadań', en: '{n} tasks' },
   onCanvas: { pl: 'Zadania na kanwie', en: 'Tasks on the canvas' },
+  soon: { pl: 'Wkrótce', en: 'Coming soon' },
+  soonSuffix: { pl: '(wkrótce)', en: '(coming soon)' },
+  soonTip: { pl: 'Ten typ składnika jest w przygotowaniu – na razie można tylko zobaczyć jego zapowiedź.', en: 'This component type is in preparation – for now only a preview is available.' },
+  soonTask: { pl: 'Składniki tego zadania są w przygotowaniu.', en: 'The components for this task are in preparation.' },
 } as const;
 export type CopyKey = keyof typeof COPY;
 export const tr = (locale: Locale, k: CopyKey, vars?: Record<string, string | number>) =>
@@ -150,9 +154,10 @@ export function useWorkflows(): WorkflowActions {
   const { snap, runtime, registry, locale } = useShell();
   const toast = useToast();
   const wf = useMemo(() => readWorkflows(snap.current?.workspace), [snap.current?.workspace]);
+  const isPlanned = (type: string) => registry.get(type)?.manifest.maturity === 'planned';
   const statuses = useMemo(() => {
     const out: Record<string, Record<string, TaskStatus>> = {};
-    if (snap.current) for (const f of wf.flows) out[f.id] = computeTaskStatuses(f, snap.current, snap.statuses);
+    if (snap.current) for (const f of wf.flows) out[f.id] = computeTaskStatuses(f, snap.current, snap.statuses, isPlanned);
     return out;
   }, [wf, snap.current, snap.statuses]);
   const run = useMemo(() => workflowRunner(runtime, registry, locale), [runtime, registry, locale]);

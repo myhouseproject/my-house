@@ -52,7 +52,8 @@ function download(text: string, name: string, type: string) {
 }
 
 export function WorkflowView({ selected: selIn, onSelect, onOpenComponent, showPanel = true }: WorkflowViewProps) {
-  const { locale: loc, snap, navigate, isPhone, typeName } = useShell();
+  const { locale: loc, snap, navigate, isPhone, typeName, registry } = useShell();
+  const isPlannedType = (ty: string) => registry.get(ty)?.manifest.maturity === 'planned';
   const locale = loc as Locale;
   const api = useWorkflows();
   const toast = useToast();
@@ -168,11 +169,15 @@ export function WorkflowView({ selected: selIn, onSelect, onOpenComponent, showP
     const s: TaskStatus | undefined = st[taskId];
     const info = kindInfo(t.kind), cat = categoryToken(info.category);
     const on = sel?.flow === inst.id && sel.task === taskId;
-    const ts = s ? TASK_STATE[s.state] : TASK_STATE.empty;
+    const soon = !!s?.soon;
+    const ts = soon ? { label: { pl: tr('pl', 'soon'), en: tr('en', 'soon') }, glyph: '◌', tone: 'neutral' as const } : s ? TASK_STATE[s.state] : TASK_STATE.empty;
     const shown = s?.components.slice(0, phone ? 6 : 2) ?? [];
     const rest = (s?.components.length ?? 0) - shown.length;
     const createItems: MenuItem[] = [
-      ...t.recommendedTypes.map(ty => ({ id: ty, label: `${tr(locale, 'create')}: ${typeName(ty)}`, onSelect: () => { createForTask(inst.id, taskId, ty); } })),
+      // planned placeholder types stay visible but disabled ("(wkrótce)"), after the ready ones
+      ...[...t.recommendedTypes].sort((a, b) => Number(isPlannedType(a)) - Number(isPlannedType(b))).map(ty => isPlannedType(ty)
+        ? { id: ty, label: `${tr(locale, 'create')}: ${typeName(ty)} ${tr(locale, 'soonSuffix')}`, disabled: true, title: tr(locale, 'soonTip') }
+        : { id: ty, label: `${tr(locale, 'create')}: ${typeName(ty)}`, onSelect: () => { createForTask(inst.id, taskId, ty); } }),
       ...(t.recommendedTypes.length ? [{ id: 'sep', label: '', separator: true }] : []),
       { id: 'assign', label: tr(locale, 'assignExisting'), icon: I.link, onSelect: () => select({ flow: inst.id, task: taskId }) },
     ];
@@ -181,7 +186,8 @@ export function WorkflowView({ selected: selIn, onSelect, onOpenComponent, showP
     const pos = layout.pos[taskId];
     const before = inst.def.edges.filter(e => e.to === taskId).map(e => taskName(e.from));
     return (
-      <div key={taskId} className={'fl-card' + (on ? ' is-on' : '') + (dropOn === taskId ? ' is-drop' : '') + (phone ? ' fl-card--phone' : '')} data-task={taskId} data-state={s?.state ?? 'empty'}
+      <div key={taskId} className={'fl-card' + (on ? ' is-on' : '') + (dropOn === taskId ? ' is-drop' : '') + (phone ? ' fl-card--phone' : '') + (soon ? ' is-soon' : '')} data-task={taskId} data-state={soon ? 'soon' : s?.state ?? 'empty'}
+        title={soon ? tr(locale, 'soonTask') : undefined}
         style={phone ? { borderLeftColor: cat.color } : { left: pos?.x, top: pos?.y, width: CW, height: CH, borderLeftColor: cat.color }}
         onDragOver={dragOver(taskId)} onDragLeave={() => setDropOn(d => (d === taskId ? null : d))} onDrop={onDrop(taskId)}>
         <button type="button" className="fl-card__head" aria-pressed={on} onClick={() => select(on ? undefined : { flow: inst.id, task: taskId })}
