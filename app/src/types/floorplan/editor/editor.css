@@ -51,3 +51,10 @@
 .mh-editor .fp-editor.is-phone .fp-status .hint{flex-basis:100%!important;white-space:normal}
 .mh-editor .inline-set .row .field{min-width:0}
 .mh-editor .field input,.mh-editor .field select{width:100%;box-sizing:border-box;font-family:inherit}
+/* short screens (phone landscape): canvas first, inspector folds away (selection opens it from the context menu / sheet) */
+@media (max-height:520px){
+  .mh-editor .fp-editor{min-height:300px}
+  .mh-editor .fp-main{grid-template-columns:minmax(0,1fr);min-height:240px}
+  .mh-editor .fp-canvas{min-height:240px;border-right:0}
+  .mh-editor .fp-inspector{display:none}
+}

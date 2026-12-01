@@ -15,6 +15,8 @@ export interface InspectorProps {
   selection: string[];
   locale: 'pl' | 'en';
   emit(cmd: Emitted, status?: Status): void;
+  /** Past version: show values, no editing. */
+  readOnly?: boolean;
   select(ids: string[]): void;
   /** Read-only source of a consumed value, e.g. a survey reading. */
   sourceOf?(id: string, param: string): { label: string; onJump?(): void } | undefined;
@@ -42,15 +44,15 @@ export function Inspector(p: InspectorProps) {
       <div className="props">
         <InspectorHeader title={w.id} kind={KIND_LABEL[w.kind]?.[locale]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /></InspectorHeader>
         <label className="field">{t('Typ ściany', 'Wall type')}
-          <select value={w.type} onChange={e => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: e.target.value } })}>
+          <select disabled={p.readOnly} value={w.type} onChange={e => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: e.target.value } })}>
             {typeOptions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
         {(ps.line || Math.abs(f.dir[0]) < 1e-9 || Math.abs(f.dir[1]) < 1e-9) && <ParamRow label={t('Położenie osi', 'Axis position')} p={ps.line ?? asParam({ v: Math.abs(f.dir[1]) < 1e-9 ? w.a[1] : w.a[0], status: w.status })} locale={locale} allowRelative
           source={p.sourceOf?.(id, 'line')} driven={!!sol.driven[`walls/${w.id}/line`]}
-          onSet={(v, e, s, rel) => p.emit(rel ? { type: 'floorplan.moveWall', payload: { wall: w.id, delta: v, expression: e } } : { type: 'floorplan.setWallLine', payload: { wall: w.id, value: v, expression: e } }, s)} />}
+          onSet={p.readOnly ? undefined : (v, e, s, rel) => p.emit(rel ? { type: 'floorplan.moveWall', payload: { wall: w.id, delta: v, expression: e } } : { type: 'floorplan.setWallLine', payload: { wall: w.id, value: v, expression: e } }, s)} />}
         <ParamRow label={t('Grubość muru (rdzeń)', 'Core thickness')} p={ps.thickness ?? asParam({ v: w.layers.filter(l => l.fn === 'core').reduce((a, l) => a + l.thickness.v, 0) || w.thickness.v, status: w.thickness.status })} locale={locale}
-          onSet={(v, e, s) => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: e } }, s)} />
+          onSet={p.readOnly ? undefined : (v, e, s) => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: e } }, s)} />
         <InspectorRows rows={[
           [t('Grubość całkowita', 'Total thickness'), fmtMm(w.thickness.v, locale)],
           [t('Długość', 'Length'), <span className="num">{fmtMm(w.length.v, locale)} <ProvenanceGlyph status="derived" locale={locale} variant="glyph" /></span>],
@@ -58,7 +60,7 @@ export function Inspector(p: InspectorProps) {
           [t('Wysokość', 'Height'), `${fmtMm(w.base.v, locale)} → ${fmtMm(w.top.v, locale)}`],
           [t('Otwory', 'Openings'), openings.length ? <span>{openings.map(x => <button key={x.id} type="button" className="link" onClick={() => p.select([x.id])}>{x.id} </button>)}</span> : '—'],
         ]} />
-        <div className="acts">{del}</div>
+        <div className="acts" hidden={p.readOnly}>{del}</div>
       </div>);
   }
   if (o) {
@@ -68,13 +70,13 @@ export function Inspector(p: InspectorProps) {
         <InspectorHeader title={o.id} kind={KIND_LABEL[o.kind]?.[locale]}><ProvenanceGlyph status={o.status} locale={locale} variant="glyph" /></InspectorHeader>
         {(['along', 'width', 'sill', 'head'] as const).map(k => (
           <ParamRow key={k} label={labels[k]} p={ps[k] ?? asParam(o[k])} locale={locale} allowRelative={k === 'along'} source={p.sourceOf?.(id, k)}
-            onSet={(v, e, s, rel) => p.emit(rel ? { type: 'floorplan.moveOpening', payload: { opening: o.id, delta: v, expression: e } } : { type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: e } }, s)} />))}
+            onSet={p.readOnly ? undefined : (v, e, s, rel) => p.emit(rel ? { type: 'floorplan.moveOpening', payload: { opening: o.id, delta: v, expression: e } } : { type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: e } }, s)} />))}
         <InspectorRows rows={[
           [t('Ściana', 'Wall'), <button type="button" className="link" onClick={() => p.select([o.host])}>{o.host}</button>],
           [t('Pomieszczenia', 'Rooms'), o.rooms.join(', ') || '—'],
           [t('Wysokość otworu', 'Opening height'), fmtMm(o.head.v - o.sill.v, locale)],
         ]} />
-        <div className="acts">
+        <div className="acts" hidden={p.readOnly}>
           {o.kind === 'door' && <>
             <button type="button" className="btn sm" onClick={() => p.emit({ type: 'floorplan.flipOpening', payload: { opening: o.id, swing: 'L' } })}>{t('Zawias lewy', 'Hinge left')}</button>
             <button type="button" className="btn sm" onClick={() => p.emit({ type: 'floorplan.flipOpening', payload: { opening: o.id, swing: 'R' } })}>{t('Zawias prawy', 'Hinge right')}</button>
@@ -111,7 +113,7 @@ function RoomPanel(p: InspectorProps & { id: string }) {
         [t('Otwory', 'Openings'), r.openings.length ? <span>{r.openings.map(x => <button key={x} type="button" className="link" onClick={() => p.select([x])}>{x} </button>)}</span> : '—'],
       ]} />
       <p className="hint">⨍ {t('Obrys i pole wynikają ze ścian – przesuń ścianę, a pole przeliczy się samo.', 'Outline and area follow the walls – move a wall and the area updates.')}</p>
-      <div className="acts"><button type="button" className="btn sm danger" onClick={() => p.emit({ type: 'floorplan.deleteElements', payload: { ids: [r.id] } })}>{t('Usuń', 'Delete')}</button></div>
+      <div className="acts" hidden={p.readOnly}><button type="button" className="btn sm danger" onClick={() => p.emit({ type: 'floorplan.deleteElements', payload: { ids: [r.id] } })}>{t('Usuń', 'Delete')}</button></div>
     </div>);
 }
 
@@ -135,14 +137,14 @@ function Multi(p: InspectorProps) {
           </select>
         </label>
         <ParamRow label={t('Grubość', 'Thickness')} p={thick !== null ? asParam({ v: thick, status: walls[0].thickness.status }) : undefined} mixed={thick === null} locale={locale}
-          onSet={(v, e, s) => walls.forEach(w => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: e } }, s))} />
+          onSet={p.readOnly ? undefined : (v, e, s) => walls.forEach(w => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: e } }, s))} />
       </>}
       {ops.length > 0 && (['width', 'sill', 'head'] as const).map(k => {
         const c = common(ops.map(o => o[k].v));
         return <ParamRow key={k} label={{ width: t('Szerokość otworów', 'Opening width'), sill: t('Parapet', 'Sill'), head: t('Nadproże', 'Head') }[k]} p={c !== null ? asParam({ v: c, status: ops[0][k].status }) : undefined} mixed={c === null} locale={locale}
-          onSet={(v, e, s) => ops.forEach(o => p.emit({ type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: e } }, s))} />;
+          onSet={p.readOnly ? undefined : (v, e, s) => ops.forEach(o => p.emit({ type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: e } }, s))} />;
       })}
-      <div className="acts">
+      <div className="acts" hidden={p.readOnly}>
         <button type="button" className="btn sm" onClick={() => p.select([])}>{t('Wyczyść zaznaczenie', 'Clear selection')}</button>
         <button type="button" className="btn sm danger" onClick={() => p.emit({ type: 'floorplan.deleteElements', payload: { ids: selection } })}>{t('Usuń wszystkie', 'Delete all')}</button>
       </div>

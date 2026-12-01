@@ -188,3 +188,21 @@ describe('keyboard schemes', () => {
     expect(su.feed('L', 0)).toBe('tool.wall');
   });
 });
+
+import { boxInPolygon, LabelSet, poleOfInaccessibility } from './labels';
+describe('label placement', () => {
+  it('pole of inaccessibility stays inside an L-shaped room (centroid would not)', () => {
+    const L: Pt[] = [[0, 0], [4000, 0], [4000, 1000], [1000, 1000], [1000, 4000], [0, 4000]];
+    const { pt, dist } = poleOfInaccessibility(L);
+    expect(dist).toBeGreaterThan(450);
+    expect(boxInPolygon([pt[0] - 100, pt[1] - 100, pt[0] + 100, pt[1] + 100], L)).toBe(true);
+  });
+  it('box fit and collisions', () => {
+    const sq: Pt[] = [[0, 0], [100, 0], [100, 100], [0, 100]];
+    expect(boxInPolygon([10, 10, 90, 90], sq)).toBe(true);
+    expect(boxInPolygon([10, 10, 110, 90], sq)).toBe(false);
+    const s = new LabelSet();
+    expect(s.tryAdd([0, 0, 10, 10])).toBe(true);
+    expect(s.tryAdd([5, 5, 15, 15])).toBe(false);
+  });
+});

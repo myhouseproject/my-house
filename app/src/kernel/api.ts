@@ -147,6 +147,10 @@ export interface SolvedOpening {
   gap: Loop;                                   // 2D cut through the host footprint
   rooms: string[];                             // room ids on each side (0–2)
   status: Status;
+  /** R1 additive (C-04): door hinge side seen from `side` ('L' = hinge at the start u0) and the leaf side. */
+  swing?: 'L' | 'R' | 'none';
+  side?: -1 | 1;
+  label?: string;
 }
 export interface SolvedSurface {
   urn: string;                                 // element part: 'R07.S2', 'R07.F', 'R07.C', 'R07.W05.reveal.left'

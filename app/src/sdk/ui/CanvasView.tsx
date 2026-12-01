@@ -34,6 +34,10 @@ export interface CanvasViewProps {
   onView?(v: View): void;
   cursor?: string;
   imageUrl?(src: string): string;
+  /** Screen insets (px) covered by overlays (phone bottom sheet) – fitting keeps the drawing out of them. */
+  insets?(): { top?: number; right?: number; bottom?: number; left?: number };
+  /** Fit padding (fraction of the drawing size). */
+  fitPad?: number;
 }
 
 export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function CanvasView(props, ref) {
@@ -71,16 +75,30 @@ export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function Ca
     if (d.over && over.current) { const c = over.current.getContext('2d'); if (c) renderCanvas(c, propsRef.current.overlay, view.current, { width, height, dpr, image }); d.over = false; }
   }
   const setView = (v: View) => { view.current = v; schedule('both'); propsRef.current.onView?.(v); };
+  /** The user panned / zoomed: stop auto-fitting on layout changes. */
+  const touched = useRef(false);
+  const userView = (v: View) => { touched.current = true; setView(v); };
+  const fitInto = (b: Box, pad?: number): View => {
+    const { width, height } = size.current, ins = propsRef.current.insets?.() ?? {};
+    const l = ins.left ?? 0, t = ins.top ?? 0, w = Math.max(40, width - l - (ins.right ?? 0)), h = Math.max(40, height - t - (ins.bottom ?? 0));
+    const v = fit(b, w, h, pad ?? propsRef.current.fitPad ?? 0.08);
+    return { ...v, x: v.x - l / v.k, y: v.y - t / v.k };
+  };
 
   useImperativeHandle(ref, () => ({
     view: () => view.current,
     size: () => ({ width: size.current.width, height: size.current.height }),
-    fitBox: (b, pad) => setView(fit(b, size.current.width, size.current.height, pad)),
+    fitBox: (b, pad) => { touched.current = false; setView(fitInto(b, pad)); },
     setView,
     toScreen: p => toScreen(view.current, p),
     redraw: () => schedule('both'),
   }));
 
+  const boxKey = props.initialBox ? props.initialBox.map(x => Math.round(x)).join(',') : '';
+  useEffect(() => {   // the drawing appeared or grew before the user touched the view → fit it
+    if (!boxKey || touched.current || size.current.width <= 1 || !propsRef.current.initialBox) return;
+    fitted.current = true; setView(fitInto(propsRef.current.initialBox));
+  }, [boxKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { schedule('base'); }, [props.list]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { schedule('over'); }, [props.overlay]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -88,9 +106,13 @@ export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function Ca
     const el = wrap.current; if (!el) return;
     const resize = () => {
       const r = el.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const before = size.current;
       size.current = { width: Math.max(1, r.width), height: Math.max(1, r.height), dpr };
+      // orientation change (aspect flips) or layout settling before the first user gesture → fit again
+      const flipped = (before.width > before.height) !== (r.width > r.height) && before.width > 1;
+      if (fitted.current && propsRef.current.initialBox && r.width > 0 && (flipped || !touched.current)) { view.current = fitInto(propsRef.current.initialBox); propsRef.current.onView?.(view.current); }
       for (const c of [base.current, over.current]) if (c) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
-      if (!fitted.current && propsRef.current.initialBox && r.width > 0) { fitted.current = true; view.current = fit(propsRef.current.initialBox, r.width, r.height); propsRef.current.onView?.(view.current); }
+      if (!fitted.current && propsRef.current.initialBox && r.width > 0) { fitted.current = true; view.current = fitInto(propsRef.current.initialBox); propsRef.current.onView?.(view.current); }
       schedule('both');
     };
     resize();
@@ -100,8 +122,8 @@ export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function Ca
       e.preventDefault();
       const r = el.getBoundingClientRect(), s: Pt = [e.clientX - r.left, e.clientY - r.top];
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(dy) * 0.5 && e.deltaMode === 0 && Math.abs(e.deltaX) > 0) setView(panBy(view.current, -e.deltaX, -dy));   // trackpad two-finger scroll
-      else setView(zoomAt(view.current, s, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015))));
+      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(dy) * 0.5 && e.deltaMode === 0 && Math.abs(e.deltaX) > 0) userView(panBy(view.current, -e.deltaX, -dy));   // trackpad two-finger scroll
+      else userView(zoomAt(view.current, s, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015))));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     const kd = (e: KeyboardEvent) => { if (e.key === ' ' && !(e.target as HTMLElement)?.closest?.('input,textarea,select')) space.current = true; };
@@ -145,12 +167,12 @@ export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function Ca
         const c0: Pt = [(prev[0] + other[0]) / 2, (prev[1] + other[1]) / 2], c1: Pt = [(p.screen[0] + other[0]) / 2, (p.screen[1] + other[1]) / 2];
         let v = panBy(view.current, c1[0] - c0[0], c1[1] - c0[1]);
         if (d0 > 0 && d1 > 0) v = zoomAt(v, c1, d1 / d0);
-        setView(v); return;
+        userView(v); return;
       }
     }
     if (!g.kind) { propsRef.current.onPointer?.('hover', p); return; }
     if (Math.hypot(p.screen[0] - g.start[0], p.screen[1] - g.start[1]) > (p.touch ? 8 : 3)) { g.moved = true; clearLong(); }
-    if (g.kind === 'pan') { setView(panBy(view.current, p.screen[0] - g.last[0], p.screen[1] - g.last[1])); g.last = p.screen; return; }
+    if (g.kind === 'pan') { userView(panBy(view.current, p.screen[0] - g.last[0], p.screen[1] - g.last[1])); g.last = p.screen; return; }
     if (g.kind === 'tool') propsRef.current.onPointer?.('move', p);
   };
   const onUp = (e: React.PointerEvent) => {

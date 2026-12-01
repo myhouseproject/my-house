@@ -24,3 +24,4 @@ export * from './keyboard';
 export { CanvasView, type CanvasViewApi, type CanvasViewProps, type CanvasPointer } from './CanvasView';
 export { FloatingValueBox, type FloatingValueBoxProps } from './FloatingValueBox';
 export { BottomSheet, ContextMenu, ShortcutSheet, useIsPhone, type ContextItem } from './Overlays';
+export { poleOfInaccessibility, boxInPolygon, LabelSet, textWidthPx } from './labels';

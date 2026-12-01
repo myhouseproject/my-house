@@ -38,7 +38,7 @@ export class SelectTool implements Tool {
   down(p: PointerInfo) {
     this.press = { at: p.world, hit: p.hit ?? null, shift: !!p.shift, ctrl: !!p.ctrl };
     const k = p.hit ? this.kindOf(p.hit) : null;
-    if (p.hit && (k === 'wall' || k === 'opening') && !p.shift && !p.ctrl) this.drag = { kind: k, id: p.hit, start: p.world, delta: 0, moved: false };
+    if (p.hit && (k === 'wall' || k === 'opening') && !p.shift && !p.ctrl && !this.ctx.readOnly?.()) this.drag = { kind: k, id: p.hit, start: p.world, delta: 0, moved: false };
     else if (!p.hit && !p.touch) this.band = { start: p.world, cur: p.world };
   }
 

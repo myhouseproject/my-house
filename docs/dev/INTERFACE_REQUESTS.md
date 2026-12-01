@@ -546,3 +546,13 @@ The model editor sends `frame.setRibbon` tabs with ids `insert`, `view`, `analyz
 "Analiza 3D") plus Home groups (Układ, Elementy modelu). EditorHost shows them as extra tabs after the common ones.
 Proposal: when an editor tab id equals a common tab id, append its groups to that common tab (label ignored), so the
 model groups appear under Wstaw / Widok / Analiza with no editor change.
+
+## C-09 – polish round (status)
+- C-04 done: `SolvedOpening.swing? / side? / label?` added additively (kernel/api.ts, kernel/openings.ts – tech lead
+  approved); door swings drawn from them (swing 'L' = hinge at the gap start u0, 'R' = at u1; leaf on `side`, default +1).
+- Editor frame (IR-F-01): tool groups go to Home via `frame.setRibbon(tabs, home)`; Annotate → tab id 'insert',
+  selection filter → 'analyze', view/snap/levels → 'view' (merged by EditorHost). Status texts via `frame.setStatus`;
+  `frame.highlight` drawn amber dashed; `frame.readOnly` blocks tools/dispatch; lifecycle registered (view restored).
+- Shell (F): on a phone in landscape (844×390) the shell chrome (header, tabs, ribbon, status) leaves ~150 px for the
+  canvas and the page scrolls; the editor fits the plan into the visible part only. Suggest the phone layout (or a
+  compact ribbon) whenever height < 520 px.
