@@ -14,11 +14,13 @@ import { intersectBoxes, OPEN_BOX, type ClipBox } from '../scene/caps';
 import { toProject, toViewer, type V3 } from '../scene/geometry';
 import { applyLevelDefs, floorToFloor, levelExtent, levelsFromInputs, type LevelInfo } from '../scene/levels';
 import { defaultRoof, nextId, roofFromModel, roofPayload, roofPreview, slabFromModel, slabPayload, toPutRoof, type RoofDraft, type SlabDraft } from '../scene/roof';
+import { heightCommand, resolveHeight, roomHeights, snapHeight, type HeightScope } from '../scene/heights';
 import { canRoute, ownerParamStatus, routeCommand, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
 import { risersFor, stairFromModel, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
 import { fovOfLens, lensOfFov, type SavedView } from '../scene/views';
 import { ModelViewer, deviceTier, prefersReducedMotion, type Tier } from '../scene/viewer';
 import { Seg } from './fields';
+import { HeightPanel, LevelHeights } from './HeightPanel';
 import { OpeningPanel, OwnerBanner, RoofPanel, Section, SectionPanel, SlabPanel, StairPanel, ViewsPanel, WallPanel } from './Panels';
 import { Plan2D } from './Plan2D';
 import { useSavedViews } from './useSavedViews';
@@ -77,6 +79,10 @@ export default function ModelEditor(props: EditorProps) {
   const [section, setSection] = useState<ClipBox | null>(null);
   const [dir, setDir] = useState<V3>(NAMED_VIEWS.isoSE);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [poseTick, setPoseTick] = useState(0);
+  const poseRaf = useRef(0);
+  const [heightScope, setHeightScope] = useState<HeightScope>('room');
+  const [heightDrag, setHeightDrag] = useState<number | null>(null);
   const [dragDelta, setDragDelta] = useState<number | null>(null);
   const [hover, setHover] = useState<SceneItem | null>(null);
   const [status, setStatus] = useState('');
@@ -166,7 +172,7 @@ export default function ModelEditor(props: EditorProps) {
         events: {
           onPick: (i, p, e) => handlers.current.pick(i, p, e),
           onHover: i => setHover(i),
-          onPose: p => setDir(p.dir),
+          onPose: p => { setDir(p.dir); if (!poseRaf.current) poseRaf.current = requestAnimationFrame(() => { poseRaf.current = 0; setPoseTick(k => k + 1); }); },
           onGizmoDrag: (d, done, m) => handlers.current.gizmo(d, done, m),
           onBoxDrag: (b, done) => handlers.current.box(b, done),
           onContextLost: () => setGlError(t('Przeglądarka zwolniła kontekst grafiki 3D. Odśwież stronę.', 'The browser dropped the 3D graphics context. Reload the page.')),
@@ -228,15 +234,52 @@ export default function ModelEditor(props: EditorProps) {
     request(selOwner, 'floorplan.moveWall', { wall: sel.wall.id, delta: v.value }, { expression: v.expression, status: ownerParamStatus(project, selOwner, 'walls.yaml', sel.wall.id, 'line') ?? sel.wall.status, label: t(`Przesuń ${sel.wall.id} (z modelu 3D)`, `Move ${sel.wall.id} (from 3D)`) });
   };
 
-  // gizmo for a selected wall
+  // ---------- room / level heights (owner feedback R2): drag the ceiling or type '2880', '+50' ----------
+  const roomCentroid = (poly: Pt[]): Pt => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+  const heights = sel?.room ? roomHeights(project, selOwner, sel.room.id, { levelCeiling: sel.level.ceiling, clear: sel.room.clearHeight }) : null;
+  const setHeight = (value: number, scope: HeightScope, expression?: string) => {
+    if (!sel?.room || !heights) return;
+    const cmd = heightCommand(scope, sel.room.id, value);
+    const label = scope === 'room' ? t(`Wysokość ${sel.room.id}: ${value} mm (z modelu 3D)`, `Height of ${sel.room.id}: ${value} mm (from 3D)`) : t(`Wysokość kondygnacji ${sel.level.name}: ${value} mm (z modelu 3D)`, `Level ${sel.level.name} ceiling: ${value} mm (from 3D)`);
+    request(selOwner, cmd.type, cmd.payload as never, { ...(expression ? { expression } : {}), status: scope === 'room' ? heights.status : 'project', label });
+  };
+  const setLevelCeiling = (l: LevelInfo, value: number, expression?: string) => {
+    if (!l.owner) return;
+    request(l.owner, 'floorplan.setLevel', { ceiling: value }, { ...(expression ? { expression } : {}), label: t(`Wysokość kondygnacji ${l.name}: ${value} mm (z modelu 3D)`, `Level ${l.name} ceiling: ${value} mm (from 3D)`) });
+  };
+
+  // height dimensions in the cutaway / section box: the selected room, else every room of the active (first) level
+  const dims = useMemo(() => {
+    if (cut === null && !sectionOn) return [];
+    const list: { key: string; at: P3; a: P3; b: P3; h: number; override: boolean }[] = [];
+    const add = (l: LevelInfo, r: LevelInfo['rooms'][number]) => {
+      const c = roomCentroid(r.polygon as Pt[]), h = r.clearHeight ?? l.ceiling;
+      const a: P3 = [mmToM(c[0]), mmToM(c[1]), mmToM(l.elevation)], b: P3 = [a[0], a[1], mmToM(l.elevation + h)];
+      list.push({ key: r.urn, at: [a[0], a[1], (a[2] + b[2]) / 2], a, b, h, override: r.clearHeight !== null && Math.abs(r.clearHeight - l.ceiling) > 0.5 });
+    };
+    if (sel?.room) add(sel.level, sel.room);
+    else { const l = active ?? levels[0]; for (const r of (l?.rooms ?? []).slice(0, 16)) add(l!, r); }
+    return list;
+  }, [cut, sectionOn, sel?.room, sel?.level, active, levels]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { viewer.current?.setDims(dims.map(d => ({ a: d.a, b: d.b }))); }, [dims, gen]);
+  const dimLabels = dims.map(d => ({ ...d, s: viewer.current?.toScreen(d.at) ?? null })).filter(d => d.s);
+  void poseTick;
+
+  // gizmo for a selected wall, or the ceiling handle of a selected room (vertical)
   const gizmoWall = tool === 'select' && sel?.wall && selRoute.ok && !pending ? sel : null;
+  const gizmoRoom = tool === 'select' && sel?.room && selRoute.ok && !pending ? sel : null;
   useEffect(() => {
     const v = viewer.current; if (!v) return;
+    if (gizmoRoom?.room && heights) {
+      const c = roomCentroid(gizmoRoom.room.polygon as Pt[]);
+      v.setGizmo({ origin: [mmToM(c[0]), mmToM(c[1]), mmToM(gizmoRoom.level.elevation + heights.effective)], axis: 'z', reach: 0.6 });
+      return;
+    }
     if (!gizmoWall?.wall) { v.setGizmo(null); return; }
     const w = gizmoWall.wall, l = gizmoWall.level, [x0, y0, x1, y1] = w.rect;
     const top = l.elevation + w.zTop, zc = cutZ !== null ? Math.min(cutZ * 1000, top) : top;
     v.setGizmo({ origin: [mmToM((x0 + x1) / 2), mmToM((y0 + y1) / 2), mmToM(zc) + 0.25], axis: w.axis === 'x' ? 'y' : 'x', reach: Math.max(0.5, mmToM(w.thickness) + 0.35) });
-  }, [gizmoWall?.wall, gizmoWall?.level, cutZ, gen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gizmoWall?.wall, gizmoWall?.level, gizmoRoom?.room, heights?.effective, cutZ, gen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- tools: drafts (slabs, roofs, stairs are owned by this model – plain dispatch of model.put*) ----------
   const topLevel = levels[levels.length - 1] ?? null;
@@ -335,6 +378,20 @@ export default function ModelEditor(props: EditorProps) {
       else select([i.pick]);
     },
     gizmo: (raw, done, m) => {
+      if (sel?.room && heights && viewer.current) {
+        // ceiling handle: live preview plane at the snapped height (10 mm; Shift 1 mm, Alt 50 mm)
+        const v = viewer.current, step = m.shift ? 1 : m.alt ? 50 : 10;
+        const next = snapHeight(heights.effective + raw, step), xs = sel.room.polygon.map(p => p[0]), ys = sel.room.polygon.map(p => p[1]);
+        if (!done) {
+          setHeightDrag(next);
+          const z = mmToM(sel.level.elevation + next);
+          v.setGhost(null, [{ min: [mmToM(Math.min(...xs)), mmToM(Math.min(...ys)), z - 0.004], max: [mmToM(Math.max(...xs)), mmToM(Math.max(...ys)), z + 0.004] }]);
+          return;
+        }
+        v.setGhost(null); setHeightDrag(null);
+        if (next !== heights.effective && next >= 1500 && next <= 6000) setHeight(next, heightScope);
+        return;
+      }
       const w = sel?.wall, v = viewer.current; if (!w || !v) return;
       const d = snapMm(raw, m.shift ? 'fine' : m.alt ? 'coarse' : 'normal');
       const hosted = sel!.level.openings.filter(o => o.host === w.id).map(o => o.urn);
@@ -526,6 +583,8 @@ export default function ModelEditor(props: EditorProps) {
           <dt>{t('Kondygnacje', 'Levels')}</dt><dd>{levels.map(l => l.name).join(', ') || '—'}</dd>
           <dt>{t('Elementy 3D', '3D nodes')}</dt><dd className="num">{scene.items.length}{scene.skipped ? ` (+${scene.skipped})` : ''}</dd>
         </dl>
+        <LevelHeights t={t} locale={locale} levels={levels} readOnly={readOnly} canEdit={l => (readOnly ? false : canRoute(props, l.owner).ok)} pending={pending ? { reason: pending.reason } : null} onDecide={decide}
+          onValue={(l, v) => { const h = resolveHeight(v, l.ceiling); if (h !== null) setLevelCeiling(l, h, v.expression); else setStatus(t('Wysokość poza zakresem 1500–6000 mm.', 'Height outside 1500–6000 mm.')); }} />
         <p className="hint">{t('Nawigacja: lewy przycisk – obrót, prawy lub Shift – przesuwanie, kółko – powiększenie, F – pokaż zaznaczenie, H – widok domyślny. Klawiatura (fokus na widoku 3D): strzałki – obrót, Shift+strzałki – przesuwanie, +/− – powiększenie, T – rzut z góry.', 'Navigation: left button orbit, right or Shift pan, wheel zoom, F frame selection, H home. Keyboard (focus on the 3D view): arrows orbit, Shift+arrows pan, +/− zoom, T top view.')}</p>
       </Section>);
     // finishes and furniture: what is on the picked surface in the shown option (product, tile, joint)
@@ -555,6 +614,9 @@ export default function ModelEditor(props: EditorProps) {
           onThickness={v => request(selOwner, 'floorplan.setThickness', { wall: sel.wall!.id, value: v }, { status: sel.wall!.status, label: t(`Grubość ${sel.wall!.id} (z modelu 3D)`, `Thickness of ${sel.wall!.id} (from 3D)`) })} />}
         {sel?.opening && <OpeningPanel opening={sel.opening} route={selRoute} t={t} locale={locale}
           onMove={v => request(selOwner, 'floorplan.moveOpening', { opening: sel.opening!.id, delta: v.value }, { expression: v.expression, status: ownerParamStatus(project, selOwner, 'openings.yaml', sel.opening!.id, 'along') ?? sel.opening!.status, label: t(`Przesuń ${sel.opening!.id} (z modelu 3D)`, `Move ${sel.opening!.id} (from 3D)`) })} />}
+        {sel?.room && heights && <HeightPanel t={t} locale={locale} info={heights} roomId={sel.room.id} levelName={sel.level.name} scope={heightScope} onScope={setHeightScope}
+          route={selRoute} drag={heightDrag} pending={pending ? { reason: pending.reason } : null} onDecide={decide}
+          onValue={v => { const h = resolveHeight(v, heightScope === 'room' ? heights.effective : heights.level); if (h !== null) setHeight(h, heightScope, v.expression); else setStatus(t('Wysokość poza zakresem 1500–6000 mm.', 'Height outside 1500–6000 mm.')); }} />}
         {sel?.room && <dl className="me-kv"><dt>{t('Nazwa', 'Name')}</dt><dd>{sel.room.name}</dd><dt>{t('Powierzchnia', 'Area')}</dt><dd className="num">{sel.room.area.toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB', { maximumFractionDigits: 2 })} m²</dd><dt>{t('Kondygnacja', 'Level')}</dt><dd>{sel.level.name}</dd></dl>}
       </Section>);
   })();
@@ -628,6 +690,11 @@ export default function ModelEditor(props: EditorProps) {
             aria-label={t('Widok 3D modelu. Strzałki – obrót, Shift+strzałki – przesuwanie, plus/minus – powiększenie, F – pokaż zaznaczenie, H – widok domyślny.', '3D model view. Arrows orbit, Shift+arrows pan, plus/minus zoom, F frame selection, H home view.')} />
           {glError && <div className="me-glerror" role="alert">{glError}</div>}
           {!outputs.scene && <div className="me-empty"><p>{t('Podłącz kondygnację (rzut) do wejścia „Kondygnacje”.', 'Connect a level (floor plan) to the “Levels” input.')}</p></div>}
+          {dimLabels.map(d => (
+            <span key={d.key} className={`me-dim${d.override ? ' me-dim--override' : ''}`} style={{ left: d.s!.x, top: d.s!.y }}
+              title={d.override ? t('Wysokość w świetle – nadpisana dla pomieszczenia', 'Clear height – room override') : t('Wysokość w świetle – domyślna kondygnacji', 'Clear height – level default')}>
+              {(heightDrag !== null && sel?.room?.urn === d.key ? heightDrag : d.h).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB')}
+            </span>))}
           <ViewCube dir={dir} locale={locale} onView={d => viewer.current?.view(d)} onHome={home} />
           {scene.options.length > 0 && (
             <div className="me-options" role="group" aria-label={t('Warianty wykończenia', 'Finish options')}>

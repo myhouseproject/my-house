@@ -136,3 +136,8 @@
 .mh-editor .me-options__btn:focus-visible{outline:2px solid var(--focus, #1e4e8c);outline-offset:2px}
 .mh-editor .me-options__star{font-size:10px;margin-left:2px;vertical-align:super}
 @media (max-width:767px){.mh-editor .me-options{bottom:64px}}
+.mh-editor .me-dim{position:absolute;z-index:3;transform:translate(6px,-50%);background:var(--surface);color:#1e4e8c;border:1px solid #1e4e8c;border-radius:4px;padding:0 5px;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+.mh-editor .me-dim--override{background:#1e4e8c;color:#fff}
+.mh-editor .me-heights{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;font-size:13px;margin:6px 0}
+.mh-editor .me-heights .num{text-align:right;font-variant-numeric:tabular-nums}
+.mh-editor .me-heights .on{font-weight:600}
