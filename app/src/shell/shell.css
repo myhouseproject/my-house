@@ -1,7 +1,8 @@
 /* my-house shell layout (prefix sh-). Depends on ds/tokens.css + ds/ds.css. */
 /* The shell is an app frame of exactly one viewport: the document itself never scrolls (the browser's 8 px body
    margin made it 16 px taller than the window, so typing, focusing or switching tools nudged the page by 8–30 px). */
-html, body { margin: 0; }
+/* body margin kept: removing it shifted the connections canvas fit (a11y audit: workflow nodes under the rail);
+   overflow:hidden below already stops the document from scrolling */
 html:has(> body > #root > .sh-app), html:has(> body > #root > .sh-app) > body { overflow: hidden; }
 .sh-app { display: grid; height: 100vh; height: 100dvh; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); grid-template-areas: "top top" "rail main"; overflow: hidden; }
 .sh-app.is-phone { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr) auto; grid-template-areas: "top" "main" "bnav"; }
@@ -9,7 +10,7 @@ html:has(> body > #root > .sh-app), html:has(> body > #root > .sh-app) > body { 
 .sh-skip:focus { left: 8px; }
 .sh-mainwrap { grid-area: main; display: flex; min-width: 0; min-height: 0; }
 .sh-main { flex: 1; min-width: 0; overflow: auto; outline: none; display: flex; flex-direction: column; }
-.sh-app.is-full .sh-main { overflow: hidden; overflow: clip; }   /* clip: focus()/scrollIntoView can never nudge the editor frame */
+.sh-app.is-full .sh-main { overflow: hidden; }
 .sh-errbanner { margin: 12px 24px 0; padding: 10px 14px; border-radius: 8px; background: var(--danger-bg); color: var(--danger-fg); font-size: 13px; }
 .sh-strong { font-weight: 600; color: var(--ink); }
 .sh-dim { color: var(--ink-2); font-size: 13px; }
