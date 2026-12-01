@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Button, Dialog, Sheet } from '../sdk/ui/kit';
 import { useShell } from './context';
 import { TypeIcon } from './common';
-import { R } from './router';
+import { R, type EditorParams } from './router';
 import { activateTab, closeTab, openTab, pruneTabs, tabKey, type Tab } from './tabs';
 import { lifecycles } from './editor/lifecycle';
 import { notify } from './notify/notify';
@@ -26,8 +26,10 @@ export function useTabSync() {
   const comp = route.page === 'component' && snap.current?.workspace.id === route.ws ? snap.current.components[route.id]?.component : undefined;
   useEffect(() => {
     if (!comp || route.page !== 'component') return;
-    const r = openTab(prefs.get().tabs, { ws: route.ws, id: comp.id, name: comp.name, type: comp.type.id }, Date.now());
+    // a part whose editor holds unfinished work is never closed to make room
+    const r = openTab(prefs.get().tabs, { ws: route.ws, id: comp.id, name: comp.name, type: comp.type.id }, Date.now(), k => lifecycles.needsPrompt(k));
     prefs.setTabs(r.state);
+    if (r.refused) notify({ kind: 'transient', text: t('rail.refused', { name: comp.name }) });
     if (r.evicted) { lifecycles.forget(tabKey(r.evicted)); if (firstEvictionThisSession()) notify({ kind: 'transient', text: t('rail.evicted', { name: r.evicted.name }) }); }
   }, [route.page === 'component' ? `${route.ws}/${route.id}` : '', comp?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   // drop parts that were deleted
@@ -39,16 +41,27 @@ export function useTabSync() {
   }, [snap.current]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** Switch to / close open parts, with the lifecycle checks. `prompt` is the part waiting for Save / Discard. */
-export function useOpenParts() {
+/** The one way to switch the editor to another part (rail, Alt 1…5, breadcrumb switcher, Ctrl K): refuses while the
+ *  current editor cannot be left (lifecycles.canDeactivate – e.g. a drag in progress). Returns false when refused. */
+export function useSwitchPart() {
   const { t, prefs, navigate, route } = useShell();
+  return (ws: string, id: string, params: EditorParams = {}): boolean => {
+    const activeKey = route.page === 'component' ? `${route.ws}/${route.id}` : undefined;
+    const key = `${ws}/${id}`;
+    if (activeKey && activeKey !== key && !lifecycles.canDeactivate(activeKey)) { notify({ kind: 'transient', text: t('rail.busy') }); return false; }
+    if (prefs.get().tabs.tabs.some(x => tabKey(x) === key)) prefs.setTabs(activateTab(prefs.get().tabs, key, Date.now()));
+    navigate(R.component(ws, id, params));
+    return true;
+  };
+}
+
+/** Switch to / close open parts, with the lifecycle checks. `promptEl` renders the Save / Discard prompt. */
+export function useOpenParts() {
+  const { prefs, navigate, route } = useShell();
+  const switchTo = useSwitchPart();
   const [prompt, setPrompt] = useState<Tab | null>(null);
   const activeKey = route.page === 'component' ? `${route.ws}/${route.id}` : undefined;
-  const go = (tab: Tab) => {
-    if (activeKey && activeKey !== tabKey(tab) && !lifecycles.canDeactivate(activeKey)) { notify({ kind: 'transient', text: t('rail.busy') }); return; }
-    prefs.setTabs(activateTab(prefs.get().tabs, tabKey(tab), Date.now()));
-    navigate(R.component(tab.ws, tab.id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {}));
-  };
+  const go = (tab: Tab) => switchTo(tab.ws, tab.id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {});
   const reallyClose = (tab: Tab) => {
     const key = tabKey(tab);
     const next = closeTab(prefs.get().tabs, key);
@@ -61,7 +74,7 @@ export function useOpenParts() {
   };
   const close = (tab: Tab) => { if (lifecycles.needsPrompt(tabKey(tab))) setPrompt(tab); else reallyClose(tab); };
   const promptEl = <ClosePrompt tab={prompt} onDone={() => setPrompt(null)} onClose={reallyClose} />;
-  return { go, close, activeKey, promptEl };
+  return { go, close, switchTo, activeKey, promptEl };
 }
 
 function ClosePrompt({ tab, onDone, onClose }: { tab: Tab | null; onDone(): void; onClose(t: Tab): void }) {

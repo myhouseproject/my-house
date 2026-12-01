@@ -30,7 +30,7 @@ export const SHELL = {
   'state.up-to-date': 'Up to date',
   'state.toFix': 'To fix: {n}',
   'state.to-review': 'To review',
-  'state.refreshing': 'Updating…',          // spec: "Refreshing…" – 'refresh' is still in FORBIDDEN_UI_WORDS (i18n/index.ts), see INTERFACE_REQUESTS UXV2-S1b
+  'state.refreshing': 'Updating…',
   'state.not-started': 'Not started',
 
   // save state (spec §2 "Save state"; no toast)
@@ -87,6 +87,7 @@ export const SHELL = {
   'rail.recentParts': 'Recent parts',
   'rail.busy': 'Finish the current step in the editor before you switch parts.',
   'rail.evicted': 'Closed “{name}”, the part you used least recently. The rail keeps 5 open parts per project.',
+  'rail.refused': '“{name}” is open but not kept in the rail: the other open parts have unfinished steps. Finish or close one of them.',
   'rail.promptTitle': 'Close “{name}”?',
   'rail.promptBody': 'The editor has an unfinished step (for example, a wall being drawn). Keep it as a change, discard it, or stay.',
   'part.short.floorplan': 'Floor plan',

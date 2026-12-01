@@ -265,13 +265,21 @@ const FLOWS = {
     await page.waitForSelector(row, { timeout: 10000 });
     await page.click(row);
     await page.waitForFunction(w => decodeURIComponent(location.hash) === `#/w/${w}`, { timeout: 5000 }, ws);
-    if (!(await page.$('[data-testid="rail-project"][aria-current="page"]'))) throw new Error('the rail does not mark the project page as current');
+    await page.waitForSelector('[data-testid="rail-project"][aria-current="page"]', { timeout: 5000 }).catch(() => { throw new Error('the rail does not mark the project page as current'); });
     await page.click('[data-testid^="rail-part-"]');
     await page.waitForFunction(() => location.hash.includes('/c/'), { timeout: 10000 });
     const first = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));
-    if (!(await page.$(`[data-testid="rail-part-${first}"][aria-current="page"]`))) throw new Error('the open part is not marked current in the rail');
+    await page.waitForSelector(`[data-testid="rail-part-${first}"][aria-current="page"]`, { timeout: 5000 }).catch(() => { throw new Error('the open part is not marked current in the rail'); });
     maxMsgs = Math.max(maxMsgs, await transientCount(page));
-    // breadcrumb part switcher: open, pick another part with the keyboard
+    // focus alone never opens the search dropdown
+    await page.focus('[data-testid="top-search"]'); await sleep(150);
+    if (await page.$eval('[data-testid="top-search"]', e => e.getAttribute('aria-expanded')) !== 'false') throw new Error('focusing the search field opened the dropdown');
+    // breadcrumb part switcher: a second click on the trigger closes it
+    await page.click('[data-testid="crumb-part"]');
+    await page.waitForSelector('[data-testid="crumb-part-menu"]', { timeout: 5000 });
+    await page.click('[data-testid="crumb-part"]'); await sleep(200);
+    if (await page.$('[data-testid="crumb-part-menu"]')) throw new Error('clicking the switcher again did not close it');
+    // open it again and pick another part
     await page.click('[data-testid="crumb-part"]');
     await page.waitForSelector('[data-testid="crumb-part-menu"] [role=menuitemradio]', { timeout: 5000 });
     const other = await page.evaluate(() => [...document.querySelectorAll('[data-testid="crumb-part-menu"] [role=menuitemradio][aria-checked="false"]')].map(b => b.dataset.testid)[0]);
@@ -292,6 +300,8 @@ const FLOWS = {
     if (!/^pal-k:/.test(await selected())) throw new Error('could not reach the part result with the arrow keys');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => /\/c\/[^?]*(plan|rzut)/i.test(decodeURIComponent(location.hash)), { timeout: 5000 });
+    await sleep(300);
+    if (await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'top-search')) throw new Error('focus stayed in the search field after opening a part');
     maxMsgs = Math.max(maxMsgs, await transientCount(page));
     if (maxMsgs > 1) throw new Error(`${maxMsgs} transient messages on screen at once`);
     return { ws, first, switchedTo: otherId, maxMsgs };

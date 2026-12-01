@@ -13,7 +13,21 @@ describe('component tabs (E01-F01-S03)', () => {
     expect(r.evicted?.id).toBe('c1');
     expect(r.state.tabs.filter(x => x.ws === 'a')).toHaveLength(MAX_PER_PROJECT);
     expect(r.state.tabs.some(x => x.ws === 'b')).toBe(true);
-    expect(openParts(r.state, 'a').map(x => x.id)).toEqual(['c99', 'c3', 'c4', 'c2', 'c0']);
+    // stable order: the order of opening, the newcomer last
+    expect(openParts(r.state, 'a').map(x => x.id)).toEqual(['c0', 'c2', 'c3', 'c4', 'c99']);
+    expect(openParts(activateTab(r.state, 'a/c0', 300), 'a').map(x => x.id)).toEqual(['c0', 'c2', 'c3', 'c4', 'c99']);
+  });
+  it('never evicts a part with unfinished work; refuses when every candidate has some', () => {
+    let s = emptyTabs();
+    for (let i = 0; i < MAX_PER_PROJECT; i++) s = openTab(s, tab(i), i).state;
+    const busy = new Set(['a/c0', 'a/c1']);
+    const r = openTab(s, tab(50), 100, k => busy.has(k));
+    expect(r.evicted?.id).toBe('c2');
+    const all = openTab(s, tab(51), 100, () => true);
+    expect(all.refused).toBe(true);
+    expect(all.evicted).toBeUndefined();
+    expect(all.state.tabs.some(x => x.id === 'c51')).toBe(false);
+    expect(all.state.tabs).toHaveLength(MAX_PER_PROJECT);
   });
   it('max 12 overall: the 13th evicts the least recently used unpinned tab', () => {
     let s = emptyTabs();

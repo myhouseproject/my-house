@@ -7,14 +7,16 @@ import type { Problem } from '../core/model';
 import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Kbd, Pane, Pill, Segmented, Select, SEVERITY, cx } from '../sdk/ui/kit';
 import { useShell, type ShellCtx } from './context';
 import { TypeIcon, WsChip } from './common';
-import { R, parseUrn } from './router';
+import { R, parseUrn, type EditorParams, type Route } from './router';
+import { useSwitchPart } from './TabBar';
 import { ext } from './rt';
 import { activeCommands } from './commandRegistry';
 import { examplesOf } from '../sdk/define';
 import { fmtDateTime } from './format';
 import { fixCommand } from '../sdk/problems';
 import { explorer } from './explorerHost';
-import { AUTOSAVE_NOTIFY_AFTER, notifier, notify, retryDelay, saveStatus } from './notify/notify';
+import { notifier, notify, saveStatus } from './notify/notify';
+import { createAutosaver } from './notify/autosave';
 
 interface PalItem { id: string; group: string; label: string; hint?: string; icon?: React.ReactNode; run(): void; disabled?: string }
 
@@ -23,8 +25,14 @@ export const shellActions: { toggleAssistant?: () => void; share?: () => void; n
 
 /** Ctrl K sources in the spec's order (§3.1): commands of the open editor → parts and elements of the open project →
  *  other projects → catalog (new part kinds) → help; then the shell's own commands and places. '>' lists commands only. */
-function buildItems(s: ShellCtx, q: string, close: () => void): PalItem[] {
-  const { t, overlays, snap, runtime, registry, navigate, L, prefs, locale, route, prefsState } = s;
+function buildItems(s: ShellCtx, q: string, close: () => void, switchTo: (ws: string, id: string, params?: EditorParams) => boolean): PalItem[] {
+  const { t, overlays, snap, runtime, registry, L, prefs, locale, route, prefsState } = s;
+  // a command that changes the page hands focus to the page (so the editor's shortcuts work), not back to the field
+  const navigate = (r: Route) => { s.navigate(r); focusMain(); };
+  const openPart = (ws: string, id: string, params?: EditorParams) => {
+    const same = route.page === 'component' && route.ws === ws && route.id === id;
+    if (same) navigate(R.component(ws, id, params)); else if (switchTo(ws, id, params)) focusMain();
+  };
   const ws = snap.current?.workspace.id;
   const G = { cmd: t('pal2.commands'), editor: t('pal2.editor'), parts: t('pal2.parts'), els: t('pal2.elements'), projects: t('pal2.projects'), catalog: t('pal2.catalog'), help: t('pal2.help'), go: t('pal2.goTo'), recent: t('pal2.recent') };
   const ic = (d: string) => <Icon d={d} size={16} />;
@@ -78,17 +86,17 @@ function buildItems(s: ShellCtx, q: string, close: () => void): PalItem[] {
     return [...editorCmds, ...commands, ...places, ...pluginCmds].filter(c => !cq || has(c, cq)).sort((a, b) => Number(!!a.disabled) - Number(!!b.disabled));
   }
   if (!query) {
-    const recent = prefsState.recent.slice(0, 5).map<PalItem>(r => ({ id: `r:${r.ws}/${r.id}`, group: G.recent, label: r.name, hint: snap.workspaces.find(w => w.id === r.ws)?.name, icon: <TypeIcon typeId={r.type} size={16} />, run: () => { close(); navigate(R.component(r.ws, r.id)); } }));
+    const recent = prefsState.recent.slice(0, 5).map<PalItem>(r => ({ id: `r:${r.ws}/${r.id}`, group: G.recent, label: r.name, hint: snap.workspaces.find(w => w.id === r.ws)?.name, icon: <TypeIcon typeId={r.type} size={16} />, run: () => { close(); openPart(r.ws, r.id); } }));
     return [...editorCmds.slice(0, 7), ...recent, ...commands.filter(c => !c.disabled).slice(0, 4)];
   }
   const found = runtime.find(query);
   const comps = found.filter(f => f.kind === 'component').slice(0, 8).map<PalItem>(f => {
     const c = snap.current?.components[f.id]?.component;
-    return { id: `k:${f.id}`, group: G.parts, label: f.label, hint: c ? s.typeName(c.type.id) : undefined, icon: c ? <TypeIcon typeId={c.type.id} size={16} /> : undefined, run: () => { close(); if (ws) navigate(R.component(ws, f.id)); } };
+    return { id: `k:${f.id}`, group: G.parts, label: f.label, hint: c ? s.typeName(c.type.id) : undefined, icon: c ? <TypeIcon typeId={c.type.id} size={16} /> : undefined, run: () => { close(); if (ws) openPart(ws, f.id); } };
   });
   const els = found.filter(f => f.kind === 'element').slice(0, 10).map<PalItem>(f => {
     const u = parseUrn(f.urn ?? '');
-    return { id: `el:${f.urn ?? f.id}`, group: G.els, label: f.label, hint: f.id, icon: <span className="sh-elid">{f.id}</span>, run: () => { close(); if (u.component) navigate(R.component(u.workspace ?? ws ?? '', u.component, { sel: f.urn ? [f.urn] : undefined })); } };
+    return { id: `el:${f.urn ?? f.id}`, group: G.els, label: f.label, hint: f.id, icon: <span className="sh-elid">{f.id}</span>, run: () => { close(); if (u.component) openPart(u.workspace ?? ws ?? '', u.component, { sel: f.urn ? [f.urn] : undefined }); } };
   });
   const wss = snap.workspaces.filter(w => w.id !== ws && w.name.toLowerCase().includes(query)).map<PalItem>((w, i) => ({ id: `w:${w.id}`, group: G.projects, label: w.name, icon: <WsChip name={w.name} index={i} size={20} />, run: () => { close(); navigate(R.ws(w.id)); } }));
   const kinds = registry.list().filter(p => L(p.manifest.name).toLowerCase().includes(query) || p.manifest.id.includes(query)).slice(0, 5)
@@ -98,13 +106,19 @@ function buildItems(s: ShellCtx, q: string, close: () => void): PalItem[] {
     ...placesHit.filter(p => p.group === G.help), ...commands.filter(c => has(c, query)), ...placesHit.filter(p => p.group === G.go)];
 }
 
+/** Move focus to the page (after a navigating command; the editor may take it from there). */
+function focusMain() {
+  requestAnimationFrame(() => document.getElementById('sh-main')?.focus({ preventScroll: true }));
+}
+
 /** Items + keyboard state shared by the top-bar dropdown and the phone dialog. */
 function usePalette(open: boolean) {
   const s = useShell();
+  const switchTo = useSwitchPart();
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const close = () => s.overlays.setPalette(false);
-  const items = useMemo(() => (open ? buildItems(s, q, close) : []), [open, q, s.snap, s.prefsState, s.locale, s.route]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useMemo(() => (open ? buildItems(s, q, close, switchTo) : []), [open, q, s.snap, s.prefsState, s.locale, s.route]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setActive(0); }, [q]);
   useEffect(() => { if (!open) setQ(''); }, [open]);
   const onKey = (e: React.KeyboardEvent) => {
@@ -141,7 +155,8 @@ function PaletteList({ id, items, active, setActive, t }: { id: string; items: P
 }
 
 /** The top-bar search field (spec §3.1 item 3): one field for search and commands; Ctrl K focuses it and the results
- *  drop down below it (combobox + listbox). */
+ *  drop down below it (combobox + listbox). Focus alone never opens it (a dialog started from it returns focus here):
+ *  a click, typing, ArrowDown or Ctrl K does. */
 export function CommandSearch() {
   const s = useShell();
   const { t, overlays } = s;
@@ -157,7 +172,7 @@ export function CommandSearch() {
       <input ref={input} type="search" className="sh-search__input" value={p.q} placeholder={t('search.placeholder')} aria-label={t('search.label')} aria-keyshortcuts="Control+K"
         role="combobox" aria-expanded={open} aria-controls={id} aria-autocomplete="list" aria-activedescendant={open && p.items[p.active] ? `${id}-${p.active}` : undefined}
         data-testid="top-search" autoComplete="off" spellCheck={false}
-        onChange={e => { p.setQ(e.target.value); if (!open) overlays.setPalette(true); }} onFocus={() => { if (!open) overlays.setPalette(true); }}
+        onChange={e => { p.setQ(e.target.value); if (!open) overlays.setPalette(true); }}
         onClick={() => { if (!open) overlays.setPalette(true); }} onKeyDown={p.onKey} />
       <kbd className="sh-search__kbd" aria-hidden="true">Ctrl K</kbd>
       {open && (
@@ -300,28 +315,37 @@ export function SaveDialog() {
 }
 
 /** Continuous autosave: the draft is committed as a version ~2.5 s after the last edit (undo keeps working).
- *  Spec §7: never a toast. A failure turns the save state into "Not saved – retrying" (retry with back-off); the
- *  third failure in a row raises one decision notice; a later success clears it. */
+ *  Spec §7: never a toast. A failure turns the save state into "Not saved – retrying" (one retry timer with
+ *  back-off); the third failure in a row raises one decision notice; a later success clears it. Timing lives in
+ *  notify/autosave.ts (tested). */
 export function useAutosave() {
   const { runtime, snap, t } = useShell();
-  const [retry, setRetry] = useState(0);
+  const tRef = useRef(t); tRef.current = t;
+  const saverRef = useRef<ReturnType<typeof createAutosaver> | null>(null);
+  // created in an effect (not a memo) so StrictMode's mount → cleanup → mount gets a live controller
+  useEffect(() => {
+    const saver = createAutosaver({
+    save: () => ext(runtime).save(undefined, { auto: true }),
+    canSave: () => {
+      const sn = runtime.getSnapshot();
+      return sn.dirty && !!sn.current && !sn.loading && !(ext(runtime).conflicts?.() ?? []).length;
+    },
+    status: saveStatus,
+    onPersistentFailure: () => {
+      if (notifier.has('autosave')) return;
+      notify({ kind: 'decision', id: 'autosave', title: tRef.current('save.notSavedTitle'), body: tRef.current('save.notSavedBody'),
+        actions: [{ label: tRef.current('save.tryAgain'), primary: true, run: () => saver.retryNow() }] });
+    },
+    onRecovered: () => notifier.dismiss('autosave'),
+    });
+    saverRef.current = saver;
+    if (runtime.getSnapshot().dirty) saver.edited();
+    return () => { saver.dispose(); if (saverRef.current === saver) saverRef.current = null; };
+  }, [runtime]);
   useEffect(() => {
     if (!snap.dirty || !snap.current || snap.loading) return;
-    const conflicts = ext(runtime).conflicts?.() ?? [];
-    if (conflicts.length) return;                                  // resolve the rebase first
-    const failures = saveStatus.get().failures;
-    const h = setTimeout(() => {
-      ext(runtime).save(undefined, { auto: true }).then(() => { saveStatus.saved(); notifier.dismiss('autosave'); }, e => {
-        const n = saveStatus.failed(String((e as Error)?.message ?? e));
-        if (n >= AUTOSAVE_NOTIFY_AFTER && !notifier.has('autosave')) notify({
-          kind: 'decision', id: 'autosave', title: t('save.notSavedTitle'), body: t('save.notSavedBody'),
-          actions: [{ label: t('save.tryAgain'), primary: true, run: () => setRetry(r => r + 1) }],
-        });
-        setTimeout(() => setRetry(r => r + 1), retryDelay(n));
-      });
-    }, failures ? 0 : 2500);
-    return () => clearTimeout(h);
-  }, [snap.undo.length, snap.redo.length, snap.current, snap.dirty, retry]); // eslint-disable-line react-hooks/exhaustive-deps
+    saverRef.current?.edited();
+  }, [snap.undo.length, snap.redo.length, snap.current, snap.dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ---------- Draft rebase conflicts (E07-F03-S02) ----------

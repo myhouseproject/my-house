@@ -59,8 +59,8 @@ describe('shell chrome (spec §3.1–3.2)', () => {
     expect(html).toContain('data-testid="rail-part-model"');
     expect(html).toContain('aria-keyshortcuts="Alt+1"');
     expect(html).toContain('data-testid="top-share"');
-    // most recent first: the floor plan (opened last) comes before the model
-    expect(html.indexOf('rail-part-rzut-parter')).toBeLessThan(html.indexOf('rail-part-model'));
+    // stable order: the order the parts were opened (the model first)
+    expect(html.indexOf('rail-part-model')).toBeLessThan(html.indexOf('rail-part-rzut-parter'));
   });
 
   it('marks the rail item of every page', () => {

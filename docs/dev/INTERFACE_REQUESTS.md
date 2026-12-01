@@ -1377,12 +1377,12 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
   render (editors publish duplicate command ids, e.g. the model's two `roof` commands). `shellActions` (overlays.tsx)
   lets main/chrome register `toggleAssistant` and `share` for Ctrl K. The palette is now the top-bar field's dropdown
   (`CommandSearch`); the phone keeps the dialog (`CommandPalette`).
-- **Parts helpers** `shell/parts.ts` (new, S1b): `partGroup(typeId)` (Building / Surroundings / Numbers and
+- **Parts helpers** `shell/parts.ts` (S1b owns it, in the plan's S1b row; S5 reads it): `partGroup(typeId)` (Building / Surroundings / Numbers and
   documents), `partShortKey(typeId)` (rail labels), `partState(status, problems, id)` → `up-to-date | to-fix (n) |
   to-review | refreshing | not-started` (tested mapping, E04-F02-S01). **S5:** reuse for the Parts table and stage
-  logic (or move the file to your area and re-export).
+  logic (read-only; ask S1b for changes).
 - **Open parts:** `tabs.ts` keeps at most 5 per project (`MAX_PER_PROJECT`, LRU within the project) and 12 overall;
-  `openParts(state, ws)` lists them most recent first. `TabBar.tsx` no longer renders a strip: it exports
+  `openParts(state, ws)` lists them in opening order. `TabBar.tsx` no longer renders a strip: it exports
   `useTabSync`, `useOpenParts` (switch/close with the lifecycle prompt) and `PhoneSwitcher` (**S6p** takes it over).
   Rail parts are draggable with `TAB_MIME`, so drag-to-split (SplitHost) keeps working.
 - **Prefs:** `mode: 'basic' | 'pro'` (default basic, in the prefs store, exported/imported; set from the account menu
@@ -1391,9 +1391,16 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
 - **Boot locale:** `app/src/boot.ts` reads the stored UI language (`storedLocale()`, default `'en'`) instead of
   hard-coding `'pl'`; the key is duplicated on purpose (no shared module with the shell chunk) and pinned by
   `boot.test.ts`.
-- **Vocabulary conflict:** spec §2 says "Refreshing…" but `FORBIDDEN_UI_WORDS` (`shell/i18n/index.ts`) still bans
-  `refresh` (v1 rule). The part state reads "Updating…" for now; the tech lead decides whether to drop `refresh` from
-  the list (then change `state.refreshing` in `i18n/shell.ts`).
+- **Vocabulary (decided):** the `refresh` ban stays; the part state is "Updating…" and ux-v2.md now says so
+  ("Updated 5 linked parts", "Updating A-02…").
+- **Switching parts (all entry points):** `useSwitchPart()` (TabBar.tsx) is the one way to move the editor to another
+  part – rail, Alt 1…5, breadcrumb switcher and Ctrl K results go through it, so `lifecycles.canDeactivate` (busy
+  guard) applies everywhere. **S2/S5:** use it for any "open part" action while an editor is open.
+- **Rail order (decided):** open parts keep a STABLE order (the order they were opened; Alt 1…5 follow it); eviction
+  stays least-recently-used and never closes a part whose editor has unfinished work (`openTab(…, keep)`); when every
+  candidate has unfinished work the new part is not kept in the rail and the user is told why.
+- **Autosave timing** lives in `shell/notify/autosave.ts` (`createAutosaver`: 2.5 s debounce for every edit, one save in
+  flight, one back-off retry timer, tested).
 - **Edits outside S1b's files** (smallest possible): `sdk/ui/kit/components.tsx` (ToastProvider `sink`),
   `shell/editor/sourceBridge.test.ts` (the `#/sources` expectation follows the redirect), `shell/context.tsx`
   (`useSyncExternalStore` server snapshot for render tests), `shell/format.ts` (`mode`, `PREFS_KEY`),

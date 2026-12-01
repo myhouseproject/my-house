@@ -15,7 +15,7 @@ import { NotificationsMenu } from './notify/NotificationsMenu';
 import { notify, saveStatus } from './notify/notify';
 import { PART_GROUPS, partGroup, partShortKey, partState, PART_STATE_GLYPH, type PartStateInfo } from './parts';
 import { openParts, tabKey, type Tab } from './tabs';
-import { useOpenParts } from './TabBar';
+import { useOpenParts, useSwitchPart } from './TabBar';
 import { TAB_MIME } from './editor/SplitHost';
 import { localeTag } from './format';
 import type { StringKey } from './i18n';
@@ -38,8 +38,10 @@ export function railKey(route: Route): string {
 // ---------- popup menu with groups, radio items and type-ahead (part switcher, account, rail context menu) ----------
 export interface PopItem { id: string; label: string; hint?: string; onSelect(): void; checked?: boolean; disabled?: boolean; icon?: ReactNode }
 export interface PopGroup { label?: string; items: PopItem[] }
-export function PopupMenu({ label, groups, at, onClose, testid }: {
+export function PopupMenu({ label, groups, at, onClose, testid, trigger }: {
   label: string; groups: PopGroup[]; at: { x: number; y: number; alignEnd?: boolean }; onClose(focusBack: boolean): void; testid?: string;
+  /** The button that opened the menu: a mousedown on it is not "outside" (its click toggles the menu itself). */
+  trigger?: React.RefObject<HTMLElement>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: at.y, left: at.x });
@@ -53,7 +55,7 @@ export function PopupMenu({ label, groups, at, onClose, testid }: {
   useEffect(() => {
     const els = [...(ref.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([disabled])') ?? [])];
     (els.find(e => e.getAttribute('aria-checked') === 'true') ?? els[0])?.focus();
-    const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(false); };
+    const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !trigger?.current?.contains(e.target as Node)) onClose(false); };
     addEventListener('mousedown', out); return () => removeEventListener('mousedown', out);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onKey = (e: React.KeyboardEvent) => {
@@ -99,7 +101,7 @@ function MenuButton({ label, groups, className, children, ariaLabel, testid, ali
     <>
       <button ref={btn} type="button" className={className} aria-haspopup="menu" aria-expanded={!!at} aria-label={ariaLabel} data-testid={testid}
         onClick={() => (at ? setAt(null) : open())} onKeyDown={e => { if (e.key === 'ArrowDown' && !at) { e.preventDefault(); open(); } }}>{children}</button>
-      {at && <PopupMenu label={label} groups={groups()} at={at} onClose={back => { setAt(null); if (back) btn.current?.focus(); }} testid={testid && `${testid}-menu`} />}
+      {at && <PopupMenu label={label} groups={groups()} at={at} trigger={btn} onClose={back => { setAt(null); if (back) btn.current?.focus(); }} testid={testid && `${testid}-menu`} />}
     </>
   );
 }
@@ -248,6 +250,7 @@ function usePageTitle(): string {
 /** Breadcrumb (spec §3.1 item 2): Projects / {project} / {part ▾}; the last crumb in an editor switches parts. */
 function Breadcrumb() {
   const { t, route, snap, navigate } = useShell();
+  const switchTo = useSwitchPart();
   const title = usePageTitle();
   const crumbs: ReactNode[] = [];
   const link = (key: string, to: string, label: string, current?: boolean) => (
@@ -274,7 +277,7 @@ function Breadcrumb() {
                   items: live.filter(c => partGroup(c.component.type.id) === g).map(c => {
                     const st = partState(snap.statuses[c.component.id], snap.problems, c.component.id);
                     return { id: `part-${c.component.id}`, label: c.component.name, hint: `${PART_STATE_GLYPH[st.state]} ${stateLabel(t, st)}`, checked: c.component.id === route.id,
-                      onSelect: () => navigate(R.component(route.ws, c.component.id, pane ? { pane } : {})) };
+                      onSelect: () => { if (c.component.id !== route.id) switchTo(route.ws, c.component.id, pane ? { pane } : {}); } };
                   }),
                 })),
                 { items: [{ id: 'all-parts', label: t('crumb.allParts'), onSelect: () => navigate(R.ws(route.ws)) }] },
