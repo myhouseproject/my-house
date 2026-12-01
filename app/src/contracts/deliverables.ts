@@ -151,7 +151,8 @@ export const RoomSheetSchema = z.object({
   room: z.object({
     urn: Urn, id: z.string().optional(), number: z.number().int(), name: z.string(), level: z.string(),
     polygon: Polygon, area_m2: z.number().nonnegative(), perimeter_m: z.number().nonnegative(),
-    clearHeight_mm: z.number().positive(), grossWall_m2: z.number().nonnegative(), netWall_m2: z.number(),
+    clearHeight_mm: z.number().nonnegative(),       // 0 when the room set gives no clear height (walls then 0 m²)
+    grossWall_m2: z.number().nonnegative(), netWall_m2: z.number(),
   }).nullable(),
   walls: z.array(z.object({ index: z.number().int().positive(), from: Pt2, to: Pt2, length_mm: z.number().nonnegative(), gross_m2: z.number().nonnegative() })),
   openings: z.array(RoomOpeningSchema.extend({ id: z.string().optional(), height_mm: z.number().nonnegative().optional() })),

@@ -14,12 +14,12 @@ import { clone, deepEqual, deepFreeze, stableStringify } from './json';
 import { pluginProblems } from './manifest';
 import { loadParts, partSchemaId, validateParts } from './parts';
 import { computeContext } from './compute';
-import { shapeFor } from './contract-shapes';
+import { contracts } from '../contracts/index';
 
 export interface CheckResult { check: string; ok: boolean; detail?: string }
 export interface ConformanceReport { type: string; ok: boolean; results: CheckResult[] }
 export interface ConformanceOptions {
-  /** Real contract schemas (app/src/contracts) – defaults to the local stand-in shapes. */
+  /** Contract schema for a ref – defaults to the real registry in app/src/contracts. An unknown contract fails. */
   contractSchema?: (ref: string) => z.ZodTypeAny | undefined;
   /** Skip importing the editor module (e.g. environments without the editor's runtime deps). */
   skipEditor?: boolean;
@@ -47,7 +47,7 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
   const results: CheckResult[] = [];
   const pass = (check: string, detail?: string) => results.push({ check, ok: true, ...(detail ? { detail } : {}) });
   const fail = (check: string, detail: string) => results.push({ check, ok: false, detail });
-  const contract = opts.contractSchema ?? shapeFor;
+  const contract = opts.contractSchema ?? ((ref: string) => contracts.resolve(ref)?.schema);
   const id = plugin.manifest?.id ?? '(no id)';
 
   // 1. manifest and cross references
@@ -148,7 +148,8 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
         outputs[port] = a;
         const ref = outPorts.get(port)?.contract;
         const shape = ref ? contract(ref) : undefined;
-        if (shape) { const r = shape.safeParse(a); if (!r.success) errs.push(`${port}: payload does not match ${ref}: ${r.error.issues.slice(0, 3).map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`); }
+        if (!shape) errs.push(`${port}: contract ${ref ?? '(none)'} is not registered – the output cannot be validated`);
+        else { const r = shape.safeParse(a); if (!r.success) errs.push(`${port}: payload does not match ${ref}: ${r.error.issues.slice(0, 3).map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`); }
         if (c.expected && port in c.expected && !deepEqual(a, c.expected[port])) errs.push(`${port}: differs from the expected fixture payload`);
       } catch (e) { errs.push(`${port}: ${errText(e)}`); }
     }

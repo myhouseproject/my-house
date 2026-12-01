@@ -57,6 +57,12 @@ export interface EngineEx extends Engine {
 const SEVERITY: Record<Freshness, number> = {
   error: 8, blocked: 7, incomplete: 6, stale: 5, 'pinned-behind': 4, to_verify: 3, computing: 2, fresh: 1, planned: 0,
 };
+/** Planned: the component's lifecycle says so, or its type is a placeholder (maturity 'planned') without any
+ *  compute – its declared ports exist for lineage only (R0-IR-06). Planned components never compute or error. */
+const isPlannedType = (plugin: ComponentTypePlugin | undefined): boolean =>
+  !!plugin && plugin.manifest.maturity === 'planned' && Object.keys(plugin.outputs).length === 0;
+const isPlanned = (c: Component, plugin: ComponentTypePlugin | undefined): boolean => !!c.lifecycle.planned || isPlannedType(plugin);
+
 const worst = (xs: Freshness[], fallback: Freshness = 'fresh'): Freshness =>
   xs.reduce<Freshness>((a, b) => (SEVERITY[b] > SEVERITY[a] ? b : a), fallback);
 
@@ -227,7 +233,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
         m.set(k.id, r);
       }
       checks.set(id, m);
-      if (!c.lifecycle.planned) {
+      if (!isPlanned(c, plugin)) {
         for (const i of requiredMissing(plugin, c))
           problems.push({ id: `${id}:missing-input:${i.name}`, severity: 'info', component: id, message: `required input '${i.name}' (${i.contract}) is not connected` });
         for (const i of overfilled(plugin, c))
@@ -255,7 +261,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
           const f = src?.freshness;
           r = f === 'error' || f === 'blocked'
             ? { verdict: 'blocked', required, reason: `upstream ${ck.srcId}.${c.source.port} is ${f}` }
-            : { verdict: 'incomplete', required, reason: srcComp.lifecycle.planned ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
+            : { verdict: 'incomplete', required, reason: isPlanned(srcComp, registry.get(srcComp.type.id)) || f === 'planned' ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
         } else {
           const cur = await project(ck.srcContract, src.payload, src.hash, c, problems, id);
           let used = cur, withHash = src.hash, verdict: Freshness = 'fresh';
@@ -295,12 +301,13 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       const plugin = registry.get(c.type.id)!;
       const decl = plugin.manifest.ports.outputs.find(o => o.name === port)!;
       const def = plugin.outputs[port];
-      if (c.lifecycle.planned) { ports.set(nid, { freshness: 'planned' }); continue; }
+      if (isPlanned(c, plugin)) { ports.set(nid, { freshness: 'planned' }); continue; }
       if (graph.cyclic.has(nid)) {
         problems.push({ id: `${id}:cycle:${port}`, severity: 'error', component: id, message: `output '${port}' is part of (or behind) a dependency cycle` });
         ports.set(nid, { freshness: 'error', error: 'dependency cycle' });
         continue;
       }
+      if (!def && plugin.manifest.maturity === 'planned') { ports.set(nid, { freshness: 'planned' }); continue; }   // port not implemented yet
       if (!def) {
         problems.push({ id: `${id}:no-compute:${port}`, severity: 'error', component: id, message: `${plugin.manifest.id}: output '${port}' has no compute` });
         ports.set(nid, { freshness: 'error', error: 'no compute' });
@@ -408,7 +415,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
         return { port: graph.nodes.get(n)!.key.port, freshness: r.freshness, ...(r.hash ? { hash: r.hash } : {}), ...(r.error ? { error: r.error } : {}) };
       });
       let freshness: Freshness;
-      if (c.lifecycle.planned) freshness = 'planned';
+      if (isPlanned(c, plugin)) freshness = 'planned';
       else if (!plugin) freshness = 'error';
       else {
         const cr = await Promise.all(c.connectors.map(k => resolveConn(id, k)));
@@ -471,7 +478,10 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
         const { component: c, parts } = state.components[id];
         if (!isActive(c)) continue;
         const plugin = registry.get(c.type.id);
-        if (c.lifecycle.planned) { out[id] = { component: id, freshness: 'planned', ports: [], problems: 0 }; continue; }
+        if (isPlanned(c, plugin)) {
+          out[id] = { component: id, freshness: 'planned', ports: plugin?.manifest.ports.outputs.map(o => ({ port: o.name, freshness: 'planned' as const })) ?? [], problems: 0 };
+          continue;
+        }
         if (!plugin) { out[id] = { component: id, freshness: 'error', ports: [], problems: 1 }; continue; }
         let problems = 0;
         const verdicts: Freshness[] = [];

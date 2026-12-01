@@ -31,8 +31,8 @@ export function geometryLevel(plan: PlanData, ws: string, comp: string): Geometr
       ...(r.reported_area_m2 !== undefined ? { reported_area_m2: r.reported_area_m2 } : {}), status: minStatus(r.provenance.status, ...bound) };
   });
   const status = weakest([...walls, ...openings, ...rooms].map(x => x.status));
-  const lv = plan.level as typeof plan.level & { slab_thickness_mm?: number; slab_mm?: number };
-  return { level: { ...plan.level, slab_mm: lv.slab_mm ?? lv.slab_thickness_mm ?? 0 } as typeof plan.level, ...({ slabs: [] } as object), walls, frozen, openings, rooms, ...(status ? { status } : {}) };
+  const { id, name, elevation_mm, ceiling_mm, wall_top_mm, slab_thickness_mm } = plan.level;
+  return { level: { id, name, elevation_mm, ceiling_mm, wall_top_mm, slab_mm: slab_thickness_mm }, walls, frozen, openings, rooms, slabs: [], ...(status ? { status } : {}) };
 }
 
 export function roomSet(g: GeometryLevel): RoomSet {

@@ -19,7 +19,7 @@ export function generateTypeFiles(name: string, opts: ScaffoldOptions = {}): Rec
   const P = pascal(name), part = `${name}.yaml`;
   const pl = opts.pl ?? P, en = opts.en ?? P, icon = opts.icon ?? 'M4 5h16v14H4zM8 9h8M8 13h5';
   return {
-    'model.ts': `// ${en} – part schema and the private shape of the contract it publishes (Table@1, system-design §1.5).
+    'model.ts': `// ${en} – part schema; the published payload is the shared contract type (Table@1, app/src/contracts).
 import { z } from 'zod';
 
 export const PART = ${q(part)};
@@ -29,13 +29,8 @@ export const Entry = z.object({ key: z.string().regex(/^[A-Za-z0-9_.-]+$/), labe
 export const ${P}Part = z.object({ title: z.string(), entries: z.array(Entry) });
 export type ${P}Part = z.infer<typeof ${P}Part>;
 
-/** Table@1 payload (columns + rows). */
-export interface Table {
-  title: string;
-  columns: { key: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string }[];
-  rows: Record<string, string | number>[];
-  totals: Record<string, string | number>;
-}
+/** Table@1 payload: typed columns, rows { id, cells }, totals keyed by column id. */
+export type { Table } from '../../contracts';
 `,
     'commands.ts': `import { z } from 'zod';
 import { defineCommand, readPart, withPart } from '../../sdk';
@@ -66,10 +61,10 @@ export function table(p: ${P}Part): Table {
   return {
     title: p.title,
     columns: [
-      { key: 'label', label: { pl: 'Pozycja', en: 'Item' }, type: 'string' },
-      { key: 'value', label: { pl: 'Wartość', en: 'Value' }, type: 'number' },
+      { id: 'label', label: { pl: 'Pozycja', en: 'Item' }, type: 'string' },
+      { id: 'value', label: { pl: 'Wartość', en: 'Value' }, type: 'number' },
     ],
-    rows: p.entries.map(e => ({ label: e.label, value: e.value })),
+    rows: p.entries.map(e => ({ id: e.key, cells: { label: e.label, value: e.value } })),
     totals: { label: '', value: p.entries.reduce((s, e) => s + e.value, 0) },
   };
 }
@@ -96,8 +91,8 @@ export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<Fixtu
     inputs: {},
     expected: { table: {
       title: 'Demo',
-      columns: [{ key: 'label', label: { pl: 'Pozycja', en: 'Item' }, type: 'string' }, { key: 'value', label: { pl: 'Wartość', en: 'Value' }, type: 'number' }],
-      rows: [{ label: 'A', value: 1 }, { label: 'B', value: 2.5 }],
+      columns: [{ id: 'label', label: { pl: 'Pozycja', en: 'Item' }, type: 'string' }, { id: 'value', label: { pl: 'Wartość', en: 'Value' }, type: 'number' }],
+      rows: [{ id: 'e1', cells: { label: 'A', value: 1 } }, { id: 'e2', cells: { label: 'B', value: 2.5 } }],
       totals: { label: '', value: 3.5 },
     } },
   }],
@@ -120,7 +115,7 @@ export default function ${P}Editor({ component, outputs, locale, dispatch }: Edi
     <div className="page"><section className="card">
       <h2>{part.title || ${q(pl)}}</h2>
       <table className="items"><tbody>{part.entries.map(e => <tr key={e.key}><td>{e.label}</td><td className="r num">{e.value}</td></tr>)}</tbody>
-        {table && <tfoot><tr><td>{t('Razem', 'Total')}</td><td className="r num">{table.totals.value}</td></tr></tfoot>}</table>
+        {table?.totals && <tfoot><tr><td>{t('Razem', 'Total')}</td><td className="r num">{table.totals.value}</td></tr></tfoot>}</table>
       <form className="add-row" onSubmit={e => { e.preventDefault(); const v = Number(value.replace(',', '.')); if (label.trim() && Number.isFinite(v)) { dispatch(${q(name + '.addEntry')}, { label, value: v }); setLabel(''); setValue(''); } }}>
         <input value={label} onChange={e => setLabel(e.target.value)} placeholder={t('Pozycja', 'Item')} aria-label={t('Pozycja', 'Item')} />
         <input value={value} onChange={e => setValue(e.target.value)} placeholder={t('Wartość', 'Value')} aria-label={t('Wartość', 'Value')} inputMode="decimal" />
@@ -173,7 +168,7 @@ describe(${q('myhouse.' + name)}, () => {
   it('addEntry appends a row to the table', async () => {
     const c = (await plugin.fixtures!()).cases[0].component;
     const parts = applyCommand(plugin, c, ${q(name + '.addEntry')}, { label: 'C', value: 4 });
-    expect((computeOutput(plugin, { ...c, parts }, 'table') as Table).totals.value).toBe(7.5);
+    expect((computeOutput(plugin, { ...c, parts }, 'table') as Table).totals?.value).toBe(7.5);
   });
 });
 `,

@@ -2,7 +2,7 @@ import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { checks, measures, outputs, validate } from './compute';
 import { fixtures } from './fixtures';
-import { ICON, LEVELS, LevelsPart, OPENINGS, OpeningsPart, ROOMS, RoomsPart, WALLS, WallsPart } from './model';
+import { ICON, ISSUES, IssuesPart, LEVELS, LevelsPart, OPENINGS, OpeningsPart, ROOMS, RoomsPart, WALLS, WallsPart } from './model';
 
 const plugin = definePlugin({
   manifest: {
@@ -18,9 +18,9 @@ const plugin = definePlugin({
     capabilities: ['editor2d', 'compute'], maturity: 'basic',
   },
   definition: {
-    parts: { [WALLS]: definePart(WallsPart), [OPENINGS]: definePart(OpeningsPart), [ROOMS]: definePart(RoomsPart), [LEVELS]: definePart(LevelsPart) },
+    parts: { [WALLS]: definePart(WallsPart), [OPENINGS]: definePart(OpeningsPart), [ROOMS]: definePart(RoomsPart), [LEVELS]: definePart(LevelsPart), [ISSUES]: definePart(IssuesPart) },
     create: (_ctx, settings) => ({
-      [WALLS]: { walls: [], frozen_walls: [] }, [OPENINGS]: { openings: [] }, [ROOMS]: { rooms: [] },
+      [WALLS]: { walls: [], frozen_walls: [] }, [OPENINGS]: { openings: [] }, [ROOMS]: { rooms: [] }, [ISSUES]: { issues: [] },
       [LEVELS]: { levels: [{ id: typeof settings.level === 'string' ? settings.level : 'L0', name: typeof settings.levelName === 'string' ? settings.levelName : 'Parter', elevation_mm: 0, ceiling_mm: 2600, wall_top_mm: 2700, slab_thickness_mm: 250 }] },
     }),
     validate,

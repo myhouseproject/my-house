@@ -34,10 +34,10 @@ export default function ScheduleEditor({ component, outputs, locale, dispatch }:
       </div>
       <section className="card table-wrap">
         <table className="items">
-          <thead><tr>{table.columns.filter(c => c.key !== 'name').map(c => <th key={c.key} className={c.type === 'number' ? 'r' : ''}>{c.label[locale]}</th>)}</tr></thead>
-          <tbody>{table.rows.map(r => (
-            <tr key={String(r.room)}>{table.columns.filter(c => c.key !== 'name').map(c => (
-              <td key={c.key} className={c.type === 'number' ? 'r num' : ''}>{c.key === 'room' ? `${r.room} · ${r.name}` : c.type === 'number' ? `${num(r[c.key], c.digits)}${c.unit ? ' ' + c.unit : ''}` : String(r[c.key])}</td>))}</tr>))}</tbody>
+          <thead><tr>{table.columns.filter(c => c.id !== 'name').map(c => <th key={c.id} className={c.type === 'number' ? 'r' : ''}>{c.label[locale]}</th>)}</tr></thead>
+          <tbody>{table.rows.map(({ id, cells: r }) => (
+            <tr key={id}>{table.columns.filter(c => c.id !== 'name').map(c => (
+              <td key={c.id} className={c.type === 'number' ? 'r num' : ''}>{c.id === 'room' ? `${r.room} · ${r.name}` : c.type === 'number' ? `${num(r[c.id], c.digits)}${c.unit ? ' ' + c.unit : ''}` : String(r[c.id] ?? '')}</td>))}</tr>))}</tbody>
           <tfoot><tr><td>{t('Razem', 'Total')}</td><td className="r num">{num(tot.area_m2)} m²</td><td className="r num">{num(tot.perimeter_m)} m</td><td /><td className="r num">{num(tot.netWall_m2)} m²</td><td className="r num">{num(tot.openings, 0)}</td></tr></tfoot>
         </table>
       </section>

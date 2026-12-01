@@ -8,28 +8,27 @@ import { readPart } from '../../sdk';
 import { L } from '../../sdk/ui';
 import { MODEL, type ModelPart, type Scene3D, type SceneNode } from './model';
 
-const M = 1 / 1000;
-const COLORS: Record<string, number> = { wall_core: 0xe9e5dd, partition: 0xf2efe9, column: 0xd9d4ca, frozen: 0xd8cfc0, floor: 0xcdbfa8, glass: 0x9fc6d8 };
+const MM = 1 / 1000;                               // the part's cut_mm → metres
 
 interface Ctx { scene: THREE.Scene; group: THREE.Group; clip: THREE.Plane; pickable: THREE.Mesh[]; base: Map<THREE.Mesh, number>; camera: THREE.PerspectiveCamera; controls: OrbitControls; framed: boolean; sun: THREE.DirectionalLight }
 
-/** Scene node (project mm, z up) → three mesh (metres, y up). */
+/** Scene node (Scene3D@1.1: metres, project axes, z up) → three mesh (metres, y up). */
 function meshOf(n: SceneNode, mat: THREE.Material): THREE.Mesh {
   const g = n.geometry;
   if (g.kind === 'box') {
-    const geo = new THREE.BoxGeometry((g.max[0] - g.min[0]) * M, (g.max[2] - g.min[2]) * M, (g.max[1] - g.min[1]) * M);
+    const geo = new THREE.BoxGeometry(g.max[0] - g.min[0], g.max[2] - g.min[2], g.max[1] - g.min[1]);
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set((g.min[0] + g.max[0]) / 2 * M, (g.min[2] + g.max[2]) / 2 * M, (g.min[1] + g.max[1]) / 2 * M);
+    mesh.position.set((g.min[0] + g.max[0]) / 2, (g.min[2] + g.max[2]) / 2, (g.min[1] + g.max[1]) / 2);
     return mesh;
   }
-  const shape = new THREE.Shape(g.outline.map(([x, y]) => new THREE.Vector2(x * M, y * M)));
-  if (g.kind === 'prism') {
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: (g.z1 - g.z0) * M, bevelEnabled: false });
-    geo.rotateX(Math.PI / 2); geo.translate(0, g.z1 * M, 0);
+  const shape = new THREE.Shape(g.outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  if (g.kind === 'extrusion') {
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: g.z1 - g.z0, bevelEnabled: false });
+    geo.rotateX(Math.PI / 2); geo.translate(0, g.z1, 0);
     return new THREE.Mesh(geo, mat);
   }
   const geo = new THREE.ShapeGeometry(shape); geo.rotateX(Math.PI / 2);
-  const mesh = new THREE.Mesh(geo, mat); mesh.position.y = g.z * M;
+  const mesh = new THREE.Mesh(geo, mat); mesh.position.y = g.z;
   return mesh;
 }
 
@@ -37,18 +36,19 @@ function build(ctx: Ctx, s: Scene3D) {
   const { group, clip, pickable, base } = ctx;
   for (const child of [...group.children]) { group.remove(child); if (child instanceof THREE.Mesh) { child.geometry.dispose(); (child.material as THREE.Material).dispose(); } }
   pickable.length = 0; base.clear();
+  const materials = new Map(s.materials.map(m => [m.id, m]));
   for (const n of s.nodes) {
-    const color = COLORS[n.material] ?? 0xdddddd;
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: n.material === 'glass' ? 0.05 : 0.9, clippingPlanes: n.layer === 'finishes' ? [] : [clip], side: THREE.DoubleSide,
-      ...(n.material === 'glass' ? { transparent: true, opacity: 0.45 } : {}) });
+    const def = materials.get(n.material), color = new THREE.Color(def?.color ?? '#dddddd').getHex(), opacity = def?.opacity ?? 1;
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: def?.roughness ?? 0.9, clippingPlanes: n.layer === 'finishes' ? [] : [clip], side: THREE.DoubleSide,
+      ...(opacity < 1 ? { transparent: true, opacity } : {}) });
     const mesh = meshOf(n, mat);
-    mesh.userData.pick = n.pick; mesh.castShadow = n.material !== 'glass' && n.layer !== 'finishes'; mesh.receiveShadow = true;
+    mesh.userData.pick = n.pick; mesh.castShadow = opacity === 1 && n.layer !== 'finishes'; mesh.receiveShadow = true;
     group.add(mesh); pickable.push(mesh); base.set(mesh, color);
   }
   if (!ctx.framed && s.nodes.length) {
     ctx.framed = true;
-    const [lo, hi] = s.bounds, center = new THREE.Vector3((lo[0] + hi[0]) / 2 * M, 0, (lo[1] + hi[1]) / 2 * M);
-    const span = Math.max(hi[0] - lo[0], hi[1] - lo[1], 1000) * M;
+    const [lo, hi] = s.bounds, center = new THREE.Vector3((lo[0] + hi[0]) / 2, 0, (lo[1] + hi[1]) / 2);
+    const span = Math.max(hi[0] - lo[0], hi[1] - lo[1], 1);
     const sc = ctx.sun.shadow.camera as THREE.OrthographicCamera;
     Object.assign(sc, { left: -span, right: span, top: span, bottom: -span, far: span * 6 }); sc.updateProjectionMatrix();
     ctx.sun.position.copy(center).add(new THREE.Vector3(span * 0.6, span * 1.2, span * 0.9)); ctx.sun.target.position.copy(center);
@@ -122,7 +122,7 @@ export default function ModelEditor({ component, outputs, locale, dispatch, sele
 
   useEffect(() => { if (ctx.current && scene) { build(ctx.current, scene); paint(); } }, [scene]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { selRef.current = selection; paint(); }, [selection]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ctx.current) ctx.current.clip.constant = cut ? cut * M : 100; }, [cut]);
+  useEffect(() => { if (ctx.current) ctx.current.clip.constant = cut ? cut * MM : 100; }, [cut]);
 
   return (
     <div className="view3d" ref={host}>
