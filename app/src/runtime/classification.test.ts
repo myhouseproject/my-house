@@ -57,7 +57,7 @@ describe('classification defaults', () => {
     const rooms = computeOutput(fp, c, 'rooms') as { rooms: { classification?: unknown; openings: { classification?: unknown }[] }[] };
     expect([...level.walls, ...level.openings, ...level.rooms].every(e => Array.isArray(e.classification))).toBe(true);
     expect(rooms.rooms.every(r => Array.isArray(r.classification) && r.openings.every(o => Array.isArray(o.classification)))).toBe(true);
-    expect(contracts.get('Geometry.Level')!.version).toBe('1.3.0');
+    expect(contracts.get('Geometry.Level')!.version).toBe('1.4.0');
     expect(contracts.get('Geometry.Level')!.schema.safeParse(level).success).toBe(true);
     expect(contracts.get('RoomSet')!.schema.safeParse(rooms).success).toBe(true);
     // the new versions keep classification (not stripped) and reject a malformed one

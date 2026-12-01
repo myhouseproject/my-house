@@ -15,6 +15,8 @@ export interface FloatingValueBoxProps {
   seed?: string;
   phone?: boolean;
   resetKey?: unknown;
+  /** Field focused when the box opens (default 0; a seed always goes into field 0). */
+  initialField?: number;
   onSubmit(values: Record<string, string>): string | null;
   onClose(): void;
   bounds?: { width: number; height: number };
@@ -27,11 +29,11 @@ export interface FloatingValueBoxProps {
   onAction?(id: string): string | null;
 }
 
-export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, onSubmit, onClose, bounds, onChange, onEmptySubmit, actions, onAction }: FloatingValueBoxProps) {
+export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, initialField, onSubmit, onClose, bounds, onChange, onEmptySubmit, actions, onAction }: FloatingValueBoxProps) {
   const t = L(locale);
   // seed is applied synchronously on mount (fast typing must not lose characters); the caller remounts per gesture
   const [vals, setVals] = useState<Record<string, string>>(() => (seed && fields[0] ? { [fields[0].id]: seed } : {}));
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() => (seed ? 0 : Math.min(Math.max(0, initialField ?? 0), Math.max(0, fields.length - 1))));
   const [err, setErr] = useState('');
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const ids = fields.map(f => f.id).join('|');

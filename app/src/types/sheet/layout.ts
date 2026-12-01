@@ -2,7 +2,7 @@
 // title block), the paper size of a drawing at a scale, the first free slot in reading order, the scale to use when
 // the preferred one does not fit, and "Rozmieść automatycznie" (one drawing per sheet, or a grid over as few sheets
 // as needed). Paper millimetres, origin top-left; a viewport is stored by its centre (ViewportSchema).
-import { drawingBounds, frameOf, paperSize, type Drawing } from '../../sdk/drawing';
+import { drawingExtents, frameOf, paperSize, type Drawing } from '../../sdk/drawing';
 import { FIT_SCALES, type SheetPart, type SheetSetPart, type ViewportPart } from './model';
 import { nextId } from './commands';
 
@@ -17,11 +17,20 @@ export function usableArea(size: SheetSetPart['size'], orientation: SheetSetPart
 }
 export const sheetArea = (part: SheetSetPart, sh: SheetPart) => usableArea(sh.size ?? part.size, sh.orientation ?? part.orientation);
 
-/** Viewport size on paper (mm) for a drawing at 1:scale (its extents plus PAD on each side). */
+/** Viewport size on paper (mm) for a drawing at 1:scale (its full extents – geometry, level marks, titles, dimension
+ *  chains – plus PAD on each side). */
 export function viewSize(d: Drawing | undefined, scale: number): { w: number; h: number } {
   if (!d) return { w: 160, h: 110 };
-  const b = drawingBounds(d);
+  const b = drawingExtents(d, scale);
   return { w: Math.max(40, Math.ceil((b[2] - b[0]) / scale + 2 * PAD)), h: Math.max(30, Math.ceil((b[3] - b[1]) / scale + 2 * PAD)) };
+}
+
+/** Paper size a viewport is drawn at: its stored size, grown to the drawing's full extents at its scale when it shows
+ *  the whole drawing (no crop) – a view placed before its drawing grew annotations is never cut. */
+export function viewportFrame(v: Pick<ViewportPart, 'w' | 'h' | 'scale' | 'crop'>, d: Drawing | undefined): { w: number; h: number } {
+  if (!d || v.crop) return { w: v.w, h: v.h };
+  const z = viewSize(d, v.scale);
+  return { w: Math.max(v.w, z.w), h: Math.max(v.h, z.h) };
 }
 
 const fits = (s: { w: number; h: number }, a: Rect) => s.w <= a.x1 - a.x0 + 1e-6 && s.h + LABEL <= a.y1 - a.y0 + 1e-6;

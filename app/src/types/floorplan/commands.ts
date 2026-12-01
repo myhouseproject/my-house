@@ -10,6 +10,12 @@ import type { FloorplanCommands as C } from './commands.api';
 import { Edit, newP, prov, setP } from './edit';
 import { buildModel, planParts, solveParts } from './plan-model';
 import type { Opening2, Wall2 } from './model';
+import { defaultClassification, ROOM_KIND } from '../../contracts/classification';
+import { ROOM_USE_SYSTEM, ROOM_USES } from '../../kernel/rules/classify';
+
+/** 'myhouse.use' code: comma-separated room uses (kernel/rules/classify.ts ROOM_USES), '' = read the use from the name. */
+const USE_ONE = ROOM_USES.join('|'), USE_CODE = new RegExp(`^((${USE_ONE})(,(${USE_ONE}))*)?$`);
+const VENT_PL = { gravity: 'grawitacyjna', mechanical: 'mechaniczna', none: 'brak', auto: 'nieokreślona' } as const;
 import { mergeRooms, splitRooms } from './rooms-fix';
 import { KIND_RANK, followMoved, framesOf, hostAt, kernelNormal, setEndPoint, type Fr } from './joins';
 
@@ -419,18 +425,31 @@ export const addRoom = defineCommand<C['floorplan.addRoom']>({
   examples: () => [{ number: 99, name: 'Schowek', seed: [100, 100] as [number, number] }],
 });
 export const setRoom = defineCommand<C['floorplan.setRoom']>({
-  type: 'floorplan.setRoom', schema: z.object({ room: z.string(), name: z.string().optional(), number: z.number().int().optional(), seed: Pt.optional(), clearHeight: pos.optional(), s1: Face.optional() }),
+  type: 'floorplan.setRoom', schema: z.object({ room: z.string(), name: z.string().optional(), number: z.number().int().optional(), seed: Pt.optional(), clearHeight: pos.optional(), s1: Face.optional(),
+    use: z.string().regex(USE_CODE).optional(), ventilation: z.enum(['gravity', 'mechanical', 'none', 'auto']).optional() }),
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts), r = e.room(p.room);
     if (p.name !== undefined) r.name = p.name;
+    if (p.ventilation !== undefined) { if (p.ventilation === 'auto') delete r.ventilation; else r.ventilation = p.ventilation; }
+    if (p.use !== undefined) {
+      // the use lives in the room's classification ('myhouse.use'); the IFC/Uniclass defaults stay next to it
+      const had = r.classification, base = had ?? defaultClassification(ROOM_KIND) ?? [];
+      const old = base.find(c => c.system === ROOM_USE_SYSTEM)?.code.split(/[,+\s]+/) ?? [];
+      const rest = base.filter(c => c.system !== ROOM_USE_SYSTEM);
+      const code = [...p.use.split(/[,+\s]+/).filter(Boolean), ...(old.includes('vent') ? ['vent'] : [])].join(',');
+      if (code) r.classification = [...rest, { system: ROOM_USE_SYSTEM, code }];
+      else if (!had || JSON.stringify(rest) === JSON.stringify(defaultClassification(ROOM_KIND) ?? [])) delete r.classification;
+      else r.classification = rest;
+    }
     if (p.number !== undefined) r.number = p.number;
     if (p.seed) r.seed = [r1(p.seed[0]), r1(p.seed[1])];
     if (p.clearHeight !== undefined) r.clear_height = setP(r.clear_height, p.clearHeight, ctx);
     if (p.s1) { e.wall(p.s1.wall); r.s1 = p.s1; }
     return e.touch('rooms').done();
   },
-  describe: (p, l) => L(l, `Pomieszczenie ${p.room}${p.name ? ` „${p.name}”` : ''}`, `Room ${p.room}${p.name ? ` "${p.name}"` : ''}`),
-  examples: parts => firstRoom(parts).map(r => ({ room: r.id, name: `${r.name} (zmiana)`, clearHeight: 2550 })),
+  describe: (p, l) => L(l, `Pomieszczenie ${p.room}${p.name ? ` „${p.name}”` : ''}${p.use !== undefined ? ` – funkcja: ${p.use || 'z nazwy'}` : ''}${p.ventilation ? ` – wentylacja: ${VENT_PL[p.ventilation]}` : ''}`,
+    `Room ${p.room}${p.name ? ` "${p.name}"` : ''}${p.use !== undefined ? ` – use: ${p.use || 'from name'}` : ''}${p.ventilation ? ` – ventilation: ${p.ventilation}` : ''}`),
+  examples: parts => firstRoom(parts).flatMap(r => [{ room: r.id, name: `${r.name} (zmiana)`, clearHeight: 2550 }, { room: r.id, use: 'bathroom', ventilation: 'gravity' as const }, { room: r.id, use: '', ventilation: 'auto' as const }]),
 });
 /** R2 heights: clear height of one or many rooms in ONE command (multi-select), or `reset` back to the level default. */
 export const setRoomHeights = defineCommand<{ rooms: string[]; clearHeight?: number; reset?: boolean; expression?: string }>({
@@ -609,14 +628,29 @@ export const addAnnotation = defineCommand<C['floorplan.addAnnotation'] & { a?: 
   describe: (p, l) => L(l, `Opis: ${p.text ?? p.kind}`, `Annotation: ${p.text ?? p.kind}`),
   examples: () => [{ kind: 'text' as const, at: [1000, 1000] as [number, number], text: 'Sprawdzić nadproże' }],
 });
+/** Wall top implied by the level: clear height + ceiling slab thickness (relative to the FFL). */
+export const derivedWallTop = (lv: { ceiling_mm: number; slab_thickness_mm: number }) => lv.ceiling_mm + lv.slab_thickness_mm;
 export const setLevel = defineCommand<C['floorplan.setLevel']>({
   type: 'floorplan.setLevel', schema: z.object({ elevation: len.optional(), ceiling: pos.optional(), wallTop: pos.optional(), slab: z.number().finite().nonnegative().optional() }),
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts), lv = e.level();
+    const oldTop = lv.wall_top_mm;
+    // the wall top follows clear height + slab while it is the derived value (never set to anything else)
+    const follows = p.wallTop === undefined && Math.abs(lv.wall_top_mm - derivedWallTop(lv)) < 0.5;
     if (p.elevation !== undefined) lv.elevation_mm = r1(p.elevation);
     if (p.ceiling !== undefined) lv.ceiling_mm = r1(p.ceiling);
     if (p.wallTop !== undefined) lv.wall_top_mm = r1(p.wallTop);
     if (p.slab !== undefined) lv.slab_thickness_mm = r1(p.slab);
+    if (follows) lv.wall_top_mm = r1(derivedWallTop(lv));
+    // walls of the level that took the level's wall top (not measured, not set apart) move with it
+    if (Math.abs(lv.wall_top_mm - oldTop) >= 0.5) {
+      let moved = false;
+      for (const w of e.pp.walls.walls) {
+        if (w.level !== lv.id || w.top.status === 'measured' || Math.abs(w.top.value - oldTop) >= 0.5) continue;
+        w.top = setP(w.top, lv.wall_top_mm, ctx); moved = true;
+      }
+      if (moved) e.touch('walls');
+    }
     return e.touch('levels').done();
   },
   describe: (p, l) => L(l, 'Parametry kondygnacji', 'Level parameters') + ` (${Object.entries(p).map(([k, v]) => `${k} ${v}`).join(', ')})`,

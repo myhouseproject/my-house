@@ -60,10 +60,10 @@ export function SplitHost({ ws, id, params }: { ws: string; id: ComponentId; par
 
   if (isPhone || !split) {
     return (
-      <div className="sh-split" ref={box}>
-        <div className="sh-split__pane" data-split-pane={`${ws}/${id}`} style={{ flexBasis: '100%' }}><EditorHost ws={ws} id={id} params={params} /></div>
+      <div className="sh-edsplit" ref={box}>
+        <div className="sh-edsplit__pane" data-split-pane={`${ws}/${id}`} style={{ flexBasis: '100%' }}><EditorHost ws={ws} id={id} params={params} /></div>
         {dragOn && !isPhone && (
-          <div className={'sh-split__drop' + (over ? ' is-over' : '')} aria-hidden="true"
+          <div className={'sh-edsplit__drop' + (over ? ' is-over' : '')} aria-hidden="true"
             onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={e => { e.preventDefault(); const k = e.dataTransfer.getData(TAB_MIME); setDragOn(false); setOver(false); if (k) openRight(k); }}>
             <span>{t('Upuść tutaj, aby otworzyć obok', 'Drop here to open side by side')}</span>
@@ -73,12 +73,12 @@ export function SplitHost({ ws, id, params }: { ws: string; id: ComponentId; par
     );
   }
   return (
-    <div className="sh-split is-split" ref={box}>
-      <div className="sh-split__pane" data-split-pane={`${ws}/${id}`} style={{ flexBasis: `${ratio * 100}%` }}><EditorHost ws={ws} id={id} params={params} /></div>
-      <div className="sh-split__divider" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('Podział edytorów – strzałki zmieniają szerokość', 'Editor split – arrows resize')}
+    <div className="sh-edsplit is-split" ref={box}>
+      <div className="sh-edsplit__pane" data-split-pane={`${ws}/${id}`} style={{ flexBasis: `${ratio * 100}%` }}><EditorHost ws={ws} id={id} params={params} /></div>
+      <div className="sh-edsplit__divider" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('Podział edytorów – strzałki zmieniają szerokość', 'Editor split – arrows resize')}
         aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(ratio * 100)} onPointerDown={startResize}
         onKeyDown={e => { if (e.key === 'ArrowLeft') setRatio(r => clampRatio(r - 0.05)); if (e.key === 'ArrowRight') setRatio(r => clampRatio(r + 0.05)); if (e.key === 'Escape') close(); }} />
-      <div className="sh-split__pane" data-split-pane={`${ws}/${split}`} style={{ flexBasis: `${(1 - ratio) * 100}%` }}>
+      <div className="sh-edsplit__pane" data-split-pane={`${ws}/${split}`} style={{ flexBasis: `${(1 - ratio) * 100}%` }}>
         <EditorHost key={split} ws={ws} id={split} params={{}} secondary={{ primaryId: id, primaryParams: params, onClose: close }} />
       </div>
     </div>

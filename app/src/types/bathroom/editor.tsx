@@ -10,12 +10,14 @@ import { view } from './compute';
 import { type Pt, add, bbox, lastSeg, nearestWall, onWall, pointInPolygon, wallOf } from './kit';
 import { roomsByPurpose } from './rooms';
 import { Drawing2DView, KIT_CSS, RoomsPlan, clientToPlan, pts } from './kitview';
-import { type BathroomPart, CMD, FIXTURES, MEMBER_ROLES, MEMBER_TYPE, type MemberRole, PART, type PointLoose } from './model';
+import { type BathroomPart, CMD, FIXTURES, MEMBER_ROLES, MEMBER_TYPE, type MemberRole, PART, type PointLoose, finishProduct } from './model';
 import { planBathroomFitOut } from './template';
 import './bathroom.css';
 
 type Tab = 'furnishing' | 'plumbing' | 'lighting' | 'cladding';
 const TABS: Tab[] = ['furnishing', 'plumbing', 'lighting', 'cladding'];
+/** How a person names a room: its number and name (the internal id only when it has neither). */
+const roomLabel = (r: { id: string; number?: number | string; name?: string }) => [r.number ? String(r.number) : '', r.name ?? ''].filter(Boolean).join(' ') || r.id;
 const TAB_LABEL: Record<Tab, { pl: string; en: string }> = { furnishing: { pl: 'Wyposażenie', en: 'Fixtures' }, plumbing: { pl: 'Wod-kan', en: 'Plumbing' }, lighting: { pl: 'Elektryka', en: 'Electrical' }, cladding: { pl: 'Okładziny', en: 'Cladding' } };
 const PLUMB: { kind: string; pl: string; en: string; wall: boolean }[] = [{ kind: 'cold', pl: 'Woda zimna', en: 'Cold water', wall: true }, { kind: 'hot', pl: 'Ciepła woda', en: 'Hot water', wall: true }, { kind: 'drain', pl: 'Odpływ', en: 'Drain', wall: true }, { kind: 'wc', pl: 'Odpływ WC', en: 'WC drain', wall: true }, { kind: 'shower', pl: 'Odpływ prysznica', en: 'Shower drain', wall: false }];
 const ELEC: { kind: string; pl: string; en: string; wall: boolean }[] = [{ kind: 'light', pl: 'Punkt świetlny', en: 'Ceiling light', wall: false }, { kind: 'wall_light', pl: 'Kinkiet', en: 'Wall light', wall: true }, { kind: 'socket', pl: 'Gniazdo', en: 'Socket', wall: true }, { kind: 'switch', pl: 'Łącznik', en: 'Switch', wall: true }];
@@ -134,7 +136,7 @@ export default function BathroomEditor(props: EditorProps) {
   useEffect(() => {
     if (!frame) return;
     frame.setRibbon(TABS.map(tb => ({ id: 'bath-' + tb, label: TAB_LABEL[tb][locale], groups: [{ id: 'insert', label: t('Wstaw', 'Insert'), commands: (tb === 'furnishing' ? FIXTURES.map(f => ({ id: f.key, label: f[locale] })) : tb === 'plumbing' ? PLUMB.map(k => ({ id: k.kind, label: k[locale] })) : tb === 'lighting' ? ELEC.map(k => ({ id: k.kind, label: k[locale] })) : []).map(c => ({ ...c, icon: 'M12 5v14M5 12h14', active: tab === tb && tool === c.id, disabled: readOnly || !members[tb], onClick: () => { setTab(tb); setTool(c.id); } })) }] })));
-    frame.setStatus([{ id: 'room', text: room ? `${room.id} · ${room.name}` : t('brak pomieszczenia', 'no room') }, { id: 'req', text: `${v.openRequests.length} ${t('otwartych zapotrzebowań', 'open requests')}`, tone: v.openRequests.length ? 'warning' : 'success' }, ...(missing.length ? [{ id: 'miss', text: `${t('brak składników', 'missing')}: ${missing.join(', ')}`, tone: 'warning' as const }] : [])]);
+    frame.setStatus([{ id: 'room', text: room ? roomLabel(room) : t('brak pomieszczenia', 'no room') }, { id: 'req', text: `${v.openRequests.length} ${t('otwartych zapotrzebowań', 'open requests')}`, tone: v.openRequests.length ? 'warning' : 'success' }, ...(missing.length ? [{ id: 'miss', text: `${t('brak składników', 'missing')}: ${missing.map(r => TAB_LABEL[r as Tab]?.[locale] ?? r).join(', ')}`, tone: 'warning' as const }] : [])]);
   }, [frame, tab, tool, readOnly, locale, room?.id, v.openRequests.length, missing.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!room) {
@@ -230,15 +232,17 @@ function productCatalogue(project: EditorProps['project'], cladding: string | un
   return { products, library: libId, connected: !!k };
 }
 
-const FINISH_CATS = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'ceiling', 'trim'];
-const CAT_PL: Record<string, string> = { tile: 'Płytki', stone: 'Kamień', board: 'Deski / panele', panel: 'Panele ścienne', paint: 'Farby', plaster: 'Tynki', wallpaper: 'Tapety', ceiling: 'Sufity', trim: 'Listwy' };
+const FINISH_CATS = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'carpet', 'ceiling', 'trim'];
+/** Library categories (Product@1 category codes) as the chips show them – every code, so no English code leaks. */
+const CAT_PL: Record<string, string> = { tile: 'Płytki', stone: 'Kamień', board: 'Deski / panele', panel: 'Panele ścienne', paint: 'Farby', plaster: 'Tynki', wallpaper: 'Tapety', carpet: 'Wykładziny', ceiling: 'Sufity', trim: 'Listwy',
+  material: 'Materiały', fixture: 'Armatura i ceramika', furniture: 'Meble', lighting: 'Oświetlenie', appliance: 'AGD', door: 'Drzwi', window: 'Okna', other: 'Inne' };
 
 function Cladding({ v, room, t, has, readOnly, catalogue, blobUrl, onAssign }: { v: ReturnType<typeof view>; room: NonNullable<ReturnType<typeof view>['room']>; t: (pl: string, en: string) => string; has: boolean; readOnly: boolean; catalogue: Catalogue; blobUrl?: (p: string) => string; onAssign(surfaces: string[], urn: string): void }) {
   const [product, setProduct] = useState<CatProduct | null>(null);
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
-  const surfaces = [...room.walls.map(w => ({ id: w.surface, label: `${w.surface} (${Math.round(w.length)} mm)` })), { id: `${room.id}.F`, label: `${room.id}.F ${t('posadzka', 'floor')}` }];
-  const fin = (id: string) => v.layout?.surfaces?.find(s => s.surface === id || lastSeg(s.surface) === id);
+  const surfaces = [...room.walls.map(w => ({ id: w.surface, label: `${t('Ściana', 'Wall')} ${lastSeg(w.surface).split('.').pop()} (${Math.round(w.length)} mm)` })), { id: `${room.id}.F`, label: t('Posadzka', 'Floor') }];
+  const fin = (id: string) => finishProduct(v.finishes.find(s => s.surface === id || lastSeg(s.surface) === id));
   const nameOf = (urn: string) => catalogue.products.find(p => p.urn === urn || lastSeg(p.urn) === lastSeg(urn))?.name ?? lastSeg(urn);
   const cats = [...new Set(catalogue.products.map(p => p.category).filter((c): c is string => !!c))].sort((a, b) => (FINISH_CATS.indexOf(a) + 100) % 100 - (FINISH_CATS.indexOf(b) + 100) % 100);
   const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
@@ -260,7 +264,7 @@ function Cladding({ v, room, t, has, readOnly, catalogue, blobUrl, onAssign }: {
         {!catalogue.connected && <p className="meta">{t('Okładziny nie są jeszcze połączone z biblioteką – wybór produktu użyje biblioteki obszaru roboczego.', 'The cladding is not connected to a library yet – the workspace library is used.')}</p>}
       </div> : <p className="meta">{t('Brak biblioteki produktów w obszarze roboczym. Dodaj składnik „Biblioteka produktów” albo dodaj produkty w edytorze okładzin.', 'No product library in the workspace. Add a “Product library” component, or add products in the cladding editor.')}</p>}
       {product && <p className="ba-chosen"><span className="ba-sw" style={{ background: product.color ?? '#E5E7EB' }} aria-hidden="true" /> {t('Wybrany', 'Chosen')}: <b>{product.name}</b></p>}
-      <ul className="ba-list">{surfaces.map(s => <li key={s.id}><span>{s.label}{fin(s.id)?.product ? ` · ${nameOf(fin(s.id)!.product!)}` : ''}</span>
+      <ul className="ba-list">{surfaces.map(s => <li key={s.id}><span>{s.label}{fin(s.id) ? ` · ${nameOf(fin(s.id)!)}` : ''}</span>
         <button className="btn sm" disabled={readOnly || !has || !product} onClick={() => assign(s.id)}>{t('Przypisz', 'Assign')}</button></li>)}</ul>
       {product && <button className="btn sm" disabled={readOnly || !has} onClick={() => onAssign(room.walls.map(w => w.surface), product.urn)}>{t('Przypisz do wszystkich ścian', 'Assign to all walls')}</button>}
     </div>);

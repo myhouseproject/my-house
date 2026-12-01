@@ -1,4 +1,4 @@
-// Floor plan outputs on the kernel: Geometry.Level@1.1 (+ the PlanSolution as `solution`) and RoomSet@1.1,
+// Floor plan outputs on the kernel: Geometry.Level@1.4 (+ the PlanSolution as `solution`, room ventilation, plan north) and RoomSet@1.2,
 // checks (kernel problems + claim checks) and measures. Pure and deterministic; the solve is memoised per
 // parts object so outputs and checks share one solve.
 import { heightWhy } from './heights';
@@ -25,7 +25,14 @@ function stableStart(p: P2[], first?: [number, number]): P2[] {
 const contractKind = (k: string): 'wall_core' | 'partition' | 'column' => (k === 'partition' ? 'partition' : k === 'column' ? 'column' : 'wall_core');
 const openingType = (k: string): 'window' | 'door' | 'passage' => (k === 'window' ? 'window' : k === 'door' ? 'door' : 'passage');
 
-export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: string, comp: string, levelId: string): GeometryLevel {
+/** The plan north (deg clockwise from plan up) from the floor plan settings; 0 when unset. */
+export const planNorthDeg = (settings: Record<string, unknown> | undefined): number => {
+  const v = settings?.northDeg;
+  const n = v === undefined || v === null || v === '' ? NaN : Number(v);
+  return Number.isFinite(n) ? ((n % 360) + 360) % 360 : 0;
+};
+
+export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: string, comp: string, levelId: string, opts: { northDeg?: number } = {}): GeometryLevel {
   const pp = planParts(parts), urn = (id: string) => urnOf(ws, comp, id);
   const lv = pp.levels.levels.find(l => l.id === levelId) ?? pp.levels.levels[0];
   const authored = new Map(pp.walls.walls.map(w => [w.id, w]));
@@ -43,10 +50,11 @@ export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: strin
     rooms: o.rooms.map(r => numberOf.get(r) ?? 0), ...(labels.get(o.id) ? { label: labels.get(o.id)! } : {}), ...(o.classification ? { classification: o.classification } : {}), status: o.status,
   }));
   const ev = new Map(pp.rooms.rooms.map(r => [r.id, r.evidence?.area_m2]));
+  const vent = new Map(pp.rooms.rooms.map(r => [r.id, r.ventilation]));
   const evStart = new Map(pp.rooms.rooms.map(r => [r.id, r.evidence?.polygon_mm[0]]));
   const rooms = s.rooms.filter(r => r.polygon.length >= 3).map(r => ({
     urn: urn(r.id), id: r.id, number: r.number, name: r.name, polygon: stableStart(r.polygon as P2[], evStart.get(r.id)), area_m2: r.area_m2.v, perimeter_mm: Math.round(r.perimeter_m.v * 10000) / 10,
-    clearHeight_mm: r.clearHeight.v, ...(ev.get(r.id) !== undefined ? { reported_area_m2: ev.get(r.id)! } : {}), ...(r.classification ? { classification: r.classification } : {}), status: r.status,
+    clearHeight_mm: r.clearHeight.v, ...(ev.get(r.id) !== undefined ? { reported_area_m2: ev.get(r.id)! } : {}), ...(r.classification ? { classification: r.classification } : {}), ...(vent.get(r.id) ? { ventilation: vent.get(r.id)! } : {}), status: r.status,
     // R2 heights (additive, read by engine/why.ts): level default vs room override vs measurement
     why: { clearHeight_mm: heightWhy(pp.rooms.rooms.find(x => x.id === r.id)?.clear_height, s.level.ceiling.v, r.clearHeight.v) },
   }));
@@ -54,7 +62,7 @@ export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: strin
   const status = weakest([...walls, ...openings, ...rooms].map(x => x.status));
   return {
     level: { id: lv.id, name: lv.name, elevation_mm: s.level.elevation.v, ceiling_mm: s.level.ceiling.v, wall_top_mm: s.level.wallTop.v, slab_mm: s.level.slab.v },
-    walls, frozen, openings, rooms, slabs, ...(status ? { status } : {}), solution: s,
+    walls, frozen, openings, rooms, slabs, ...(status ? { status } : {}), northDeg: opts.northDeg ?? 0, solution: s,
   };
 }
 
@@ -76,7 +84,7 @@ const levelOf = (ctx: Pick<ComputeContext, 'settings'>, parts: Parts) => {
   return (lv.find(l => l.id === ctx.settings?.level) ?? lv[0]).id;
 };
 const solved = (ctx: ComputeContext, parts: Parts, inputs?: ResolvedInputs) => solveParts(parts, ctx.settings, inputs);
-const level = (ctx: ComputeContext, parts: Parts, inputs: ResolvedInputs) => geometryLevel(parts, solved(ctx, parts, inputs).solution, ctx.workspace, ctx.componentId, levelOf(ctx, parts));
+const level = (ctx: ComputeContext, parts: Parts, inputs: ResolvedInputs) => geometryLevel(parts, solved(ctx, parts, inputs).solution, ctx.workspace, ctx.componentId, levelOf(ctx, parts), { northDeg: planNorthDeg(ctx.settings) });
 const ALL = [WALLS, OPENINGS, ROOMS, LEVELS, ANNOTATIONS];
 const INPUTS = ['measurements', 'wallTypes'];   // + 'levelDefs' once the port is declared (see index.ts)
 
@@ -86,7 +94,7 @@ export const outputs: Record<string, OutputDef> = {
   // B4: annotated plan for documentation (Drawing2D@1.2) – settings drawingScale (100 | 50) and northDeg are optional
   drawing: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: (ctx, parts, inputs) => {
     const st = ctx.settings ?? {}, scale = Number(st.drawingScale) === 50 ? 50 : 100;
-    return planDrawing(parts, solved(ctx, parts, inputs).solution, { ws: ctx.workspace, comp: ctx.componentId, scale, ...(Number.isFinite(Number(st.northDeg)) && st.northDeg !== undefined ? { northDeg: Number(st.northDeg) } : {}) });
+    return planDrawing(parts, solved(ctx, parts, inputs).solution, { ws: ctx.workspace, comp: ctx.componentId, scale, northDeg: planNorthDeg(st) });
   } },
 };
 

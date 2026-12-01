@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, type LoadedComponent } from './test-utils';
+import { applyCommand, computeOutput, type LoadedComponent } from './test-utils';
+import { contracts } from '../../contracts';
+import type { GeometryLevel } from './model';
 import floorplan from './index';
 import { demoComponent, legacyParts, legacyRefs } from './fixtures';
 import { planParts, solveParts } from './plan-model';
@@ -77,6 +79,26 @@ describe('floor plan commands (full catalogue)', () => {
     c = run(c, 'floorplan.addSeparator', { a: [150, 3000], b: [4940, 3000] });
     expect(sol(c).problems.map(p => p.code)).toContain('face-no-seed');
   });
+  it('B5: room use picker and ventilation property → classification myhouse.use + Geometry.Level@1.4 ventilation; plan north on the level', () => {
+    let c = run(base(), 'floorplan.setRoom', { room: 'R01', use: 'bathroom', ventilation: 'gravity' });
+    const r = planParts(c.parts).rooms.rooms.find(x => x.id === 'R01')!;
+    expect(r.ventilation).toBe('gravity');
+    expect(r.classification?.find(x => x.system === 'myhouse.use')).toEqual({ system: 'myhouse.use', code: 'bathroom' });
+    expect(r.classification?.some(x => x.system === 'ifc4x3')).toBe(true);           // the kind's defaults stay next to the use
+    const lvl = computeOutput(floorplan, c, 'level', {}) as GeometryLevel;
+    expect(lvl.rooms.find(x => x.id === 'R01')).toMatchObject({ ventilation: 'gravity' });
+    expect(lvl.northDeg).toBe(0);
+    expect(contracts.get('Geometry.Level')!.version).toBe('1.4.0');
+    expect(contracts.get('Geometry.Level')!.schema.safeParse(lvl).success).toBe(true);
+    expect(contracts.get('Geometry.Level')!.schema.safeParse({ ...lvl, rooms: lvl.rooms.map(x => ({ ...x, ventilation: 'windy' })) }).success).toBe(false);
+    // back to "from the name" / "not stated": nothing authored is left
+    c = run(c, 'floorplan.setRoom', { room: 'R01', use: '', ventilation: 'auto' });
+    const back = planParts(c.parts).rooms.rooms.find(x => x.id === 'R01')!;
+    expect(back.ventilation).toBeUndefined(); expect(back.classification).toBeUndefined();
+    expect(() => run(c, 'floorplan.setRoom', { room: 'R01', use: 'sauna' })).toThrow();
+    const n = { ...c, component: { ...c.component, settings: { ...c.component.settings, northDeg: -30 } } };
+    expect((computeOutput(floorplan, n, 'level', {}) as GeometryLevel).northDeg).toBe(330);
+  });
   it('driving dimensions: add, then retarget (R07-style replay: +52,6 mm)', () => {
     let c = run(base(), 'floorplan.addDimension', { a: { wall: 'W', side: 1, face: 'finish' }, b: { wall: 'P1', side: -1, face: 'finish' }, axis: 'x', target: 4790 }, { status: 'measured' });
     const id = planParts(c.parts).walls.dimensions[0].id;
@@ -102,6 +124,30 @@ describe('floor plan commands (full catalogue)', () => {
     expect(planParts(c.parts).annotations.annotations[0].id).toBe('A1');
     c = run(c, 'floorplan.setLevel', { ceiling: 2650 });
     expect(sol(c).level.ceiling.v).toBe(2650);
+  });
+  it('wall top follows clear height + slab while it is the derived value; an explicit wall top is kept (B5)', () => {
+    const lv = (c: LoadedComponent) => planParts(c.parts).levels.levels[0];
+    // derived: 2600 + 250 = 2850 → clear height 2700 moves the wall top to 2950, walls that took it move too
+    let c = run(base(), 'floorplan.setLevel', { ceiling: 2600, slab: 250, wallTop: 2850 });
+    c = run(c, 'floorplan.setLevel', { ceiling: 2700 });
+    expect(lv(c).wall_top_mm).toBe(2950);
+    c = run(c, 'floorplan.setLevel', { slab: 300 });
+    expect(lv(c).wall_top_mm).toBe(3000);
+    // explicit (not the derived value) → kept
+    c = run(c, 'floorplan.setLevel', { wallTop: 2800 });
+    c = run(c, 'floorplan.setLevel', { ceiling: 2500 });
+    expect(lv(c).wall_top_mm).toBe(2800);
+    expect(lv(c).ceiling_mm).toBe(2500);
+  });
+  it('walls that took the level wall top follow it; walls set apart keep theirs (B5)', () => {
+    let c = run(base(), 'floorplan.setLevel', { ceiling: 2600, slab: 250, wallTop: 2850 });
+    const walls = () => planParts(c.parts).walls.walls;
+    c = run(c, 'floorplan.addWall', { id: 'N1', kind: 'partition', type: 'DZ-12', a: [1000, 1000], b: [1000, 3000] });
+    c = run(c, 'floorplan.addWall', { id: 'N2', kind: 'partition', type: 'DZ-12', a: [2000, 1000], b: [2000, 3000] });
+    c = run(c, 'floorplan.setWallHeights', { wall: 'N2', top: 2400 });
+    c = run(c, 'floorplan.setLevel', { ceiling: 2700 });
+    expect(walls().find(w => w.id === 'N1')!.top.value).toBe(2950);
+    expect(walls().find(w => w.id === 'N2')!.top.value).toBe(2400);
   });
 });
 

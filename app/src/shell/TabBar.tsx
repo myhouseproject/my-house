@@ -12,6 +12,16 @@ import { activateTab, closeTab, moveTab, openTab, pruneTabs, tabKey, togglePinTa
 import { lifecycles } from './editor/lifecycle';
 import { TAB_MIME } from './editor/SplitHost';
 
+/** The LRU eviction is explained once per browser session; after that tabs close silently (the toast appeared on
+ *  almost every navigation once 12 tabs were open). */
+let evictionTold = false;
+export function firstEvictionThisSession(): boolean {
+  if (evictionTold) return false;
+  evictionTold = true;
+  try { if (sessionStorage.getItem('myhouseTabEvictionTold')) return false; sessionStorage.setItem('myhouseTabEvictionTold', '1'); } catch { /* no storage */ }
+  return true;
+}
+
 /** Keeps the tab list in sync with the route (opening an editor opens/activates its tab). */
 export function useTabSync() {
   const { route, snap, prefs, t } = useShell();
@@ -21,7 +31,7 @@ export function useTabSync() {
     if (!comp || route.page !== 'component') return;
     const r = openTab(prefs.get().tabs, { ws: route.ws, id: comp.id, name: comp.name, type: comp.type.id }, Date.now());
     prefs.setTabs(r.state);
-    if (r.evicted) { lifecycles.forget(tabKey(r.evicted)); toast({ text: t('tabs.evicted', { name: r.evicted.name }) }); }
+    if (r.evicted) { lifecycles.forget(tabKey(r.evicted)); if (firstEvictionThisSession()) toast({ text: t('tabs.evicted', { name: r.evicted.name }) }); }
   }, [route.page === 'component' ? `${route.ws}/${route.id}` : '', comp?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   // drop tabs of components that were deleted
   useEffect(() => {

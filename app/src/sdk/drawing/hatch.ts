@@ -11,6 +11,8 @@ export const HATCHES: Record<HatchId, HatchDef> = {
   concrete: { families: [], dots: 1.2, label: { pl: 'beton', en: 'concrete' } },
   insulation: { families: [{ angle: 60, spacing: 2.2 }, { angle: 120, spacing: 2.2 }], width: 0.1, label: { pl: 'izolacja', en: 'insulation' } },
   partition: { families: [{ angle: 45, spacing: 2.5 }], label: { pl: 'ścianka działowa', en: 'partition' } },
+  aac: { families: [{ angle: 45, spacing: 2.8 }], dots: 1.4, label: { pl: 'beton komórkowy', en: 'aerated concrete' } },
+  drywall: { families: [{ angle: 45, spacing: 3, dash: [1.5, 1] }, { angle: 135, spacing: 3, dash: [1.5, 1] }], width: 0.1, label: { pl: 'płyta g-k na stelażu', en: 'drywall on studs' } },
   solid: { families: [], fill: '#000', label: { pl: 'wypełnienie', en: 'solid' } },
   wood: { families: [{ angle: 0, spacing: 1.2, dash: [3, 1] }], label: { pl: 'drewno', en: 'wood' } },
   ground: { families: [{ angle: 45, spacing: 3, dash: [1, 1] }], label: { pl: 'grunt', en: 'ground' } },

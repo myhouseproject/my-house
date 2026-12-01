@@ -354,7 +354,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
             ) : <h1 className="sh-edhead__name" onDoubleClick={() => setEditingName(true)} title={t('c.rename')}>{c.name}</h1>}
             {!isPhone && <span className="sh-edhead__type">{typeName(c.type.id)}</span>}
           </div>
-          {isOptionsPlugin(plugin) ? (
+          {/* phone: options live in the bottom bar – the header has no room and squeezed the radiogroup to 32 px */}
+          {isOptionsPlugin(plugin) && !isPhone ? (
             <Suspense fallback={null}><OptionsBar plugin={plugin!} lc={lc} variants={(outputs[c.id] ?? {}).variants as never} locale={locale} readOnly={readOnly}
               dispatch={(type, payload, label) => guard(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload: payload as Json, label }))}
               onCompare={(a, b) => setParams({ compare: `${a}|${b}` })} /></Suspense>

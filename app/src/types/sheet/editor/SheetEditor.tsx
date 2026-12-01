@@ -7,7 +7,7 @@ import { frameOf, hostExtras, readPart } from '../../../sdk';
 import { pageToSvg, templateOf, VIEW_TEMPLATES, type Drawing } from '../../../sdk/drawing';
 import { summarizeSources } from '../compute';
 import { nextId } from '../commands';
-import { arrangeViews, placeOn, type ArrangeItem } from '../layout';
+import { arrangeViews, placeOn, viewSize, viewportFrame, type ArrangeItem } from '../layout';
 import { SCALE_PRESETS, SHEETS, STAGES, STAGE_LABEL, SheetSetSchema, sheetNo, stageOf, watermarkOf, type SheetOutput, type SheetSetPart, type ViewportPart } from '../model';
 import { planSheets, renderSheet, sourcesOf, type RenderCtx } from '../pages';
 import { download, fileName, pdfBytes, sha256Hex } from './export';
@@ -231,8 +231,8 @@ export default function SheetEditor(props: EditorProps) {
               onClick={e => { const pick = (e.target as Element).closest?.('[data-pick]')?.getAttribute('data-pick'); if (pick && pick.includes('#') && props.select) props.select([pick]); }}>
               <div className="sh-svg" dangerouslySetInnerHTML={{ __html: svg }} />
               {sheet?.viewports.map(v => {
-                const g = ghost?.id === v.id ? ghost : null, x = (g?.x ?? v.x) - v.w / 2, y = (g?.y ?? v.y) - v.h / 2;
-                return <div key={v.id} className={`sh-vp${sel === v.id ? ' on' : ''}`} style={{ left: pct(x, page.w), top: pct(y, page.h), width: pct(v.w, page.w), height: pct(v.h, page.h) }}
+                const g = ghost?.id === v.id ? ghost : null, fr = viewportFrame(v, src.views.get(v.connector)), x = (g?.x ?? v.x) - fr.w / 2, y = (g?.y ?? v.y) - fr.h / 2;
+                return <div key={v.id} className={`sh-vp${sel === v.id ? ' on' : ''}`} style={{ left: pct(x, page.w), top: pct(y, page.h), width: pct(fr.w, page.w), height: pct(fr.h, page.h) }}
                   onPointerDown={e => onVpDown(e, v)} role="button" tabIndex={-1} aria-label={`${t('Widok', 'View')} ${v.title ?? v.id} 1:${v.scale}`} />;
               })}
             </div>) : <div className="sh-empty">{t('Brak arkusza do pokazania.', 'No sheet to show.')}</div>}
@@ -240,7 +240,7 @@ export default function SheetEditor(props: EditorProps) {
         <aside className="sh-insp" aria-label={t('Właściwości', 'Properties')}>
           {vp && sheet ? <>
             <div className="sh-head">{t('Widok', 'View')} {vp.title ?? vp.id}</div>
-            <label>{t('Skala', 'Scale')} <select value={vp.scale} disabled={readOnly} onChange={e => dispatch('sheet.updateViewport', { sheet: sheet.id, id: vp.id, patch: { scale: Number(e.target.value) } })}>
+            <label>{t('Skala', 'Scale')} <select value={vp.scale} disabled={readOnly} onChange={e => { const sc = Number(e.target.value); dispatch('sheet.updateViewport', { sheet: sheet.id, id: vp.id, patch: { scale: sc, ...(vp.crop ? {} : viewSize(src.views.get(vp.connector), sc)) } }); }}>
               {[...new Set([...SCALE_PRESETS, vp.scale])].sort((a, b) => a - b).map(s => <option key={s} value={s}>1:{s}</option>)}</select></label>
             <div className="grid2">
               {(['x', 'y', 'w', 'h'] as const).map(k => <label key={k}>{k === 'x' ? t('Środek X [mm]', 'Centre X [mm]') : k === 'y' ? t('Środek Y [mm]', 'Centre Y [mm]') : k === 'w' ? t('Szerokość [mm]', 'Width [mm]') : t('Wysokość [mm]', 'Height [mm]')}

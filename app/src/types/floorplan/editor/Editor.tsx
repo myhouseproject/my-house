@@ -16,7 +16,7 @@ import {
 import { commands as planCommands, resistanceOf } from '../commands';
 import { buildPlanDisplay, PLAN_BG } from './display';
 import { prepare } from './emit';
-import { authoredParams, openingDeltaSign, planTypes, readable, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
+import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
 import { Inspector } from './Inspector';
 import { heightColor, heightItems, labelPoint } from './heights';
 import { heightReadings, roomHeights } from '../heights';
@@ -38,6 +38,7 @@ import { TraceTool } from './tools/trace';
 import { mergeCollinear } from './trace';
 import { defaultWallType } from './walldraw';
 import type { GeometryLevel } from '../model';
+import { planNorthDeg } from '../compute';
 import { frameOf, type FrameRibbonGroup } from '../../../sdk/frame';
 import './editor.css';
 
@@ -251,8 +252,11 @@ export default function FloorplanEditor(props: EditorProps) {
   const alt = useRef(false);
   const api = useRef<CanvasViewApi>(null);
   const root = useRef<HTMLDivElement>(null);
-  const refocus = () => setTimeout(() => root.current?.focus({ preventScroll: true }), 0);
-  const [box, setBox] = useState<{ seed: string; key: number } | null>(null);
+  // focus the canvas at once (keys typed right after ⏎ must reach the canvas, not the closing value box or the
+  // page), and again after the box has unmounted
+  const refocus = () => { root.current?.focus({ preventScroll: true }); setTimeout(() => root.current?.focus({ preventScroll: true }), 0); };
+  /** Value box: `field` = the field focused first (digits / ⏎ → length, Tab → the second field, e.g. the angle). */
+  const [box, setBox] = useState<{ seed: string; key: number; field?: number } | null>(null);
   const [menu, setMenu] = useState<{ at: [number, number]; hit: string | null } | null>(null);
   const [help, setHelp] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -355,7 +359,8 @@ export default function FloorplanEditor(props: EditorProps) {
     if (e.key === 'Tab') {
       e.preventDefault();
       if (cycler.current.count() > 1) { setHover(cycler.current.next()); return; }
-      if (tool.fields().length) setBox({ seed: '', key: Date.now() });
+      const n = tool.fields().length;
+      if (n) setBox({ seed: '', key: Date.now(), field: n > 1 ? (e.shiftKey ? n - 1 : 1) : 0 });
       return;
     }
     if (/^[0-9.,+\-]$/.test(e.key) && !e.ctrlKey && !e.metaKey && tool.fields().length) { e.preventDefault(); setBox({ seed: e.key, key: Date.now() }); return; }
@@ -478,9 +483,18 @@ export default function FloorplanEditor(props: EditorProps) {
     }
     return undefined;
   };
+  // one project north: the setting is written to every storey's floor plan in one undo step
+  const setNorth = (deg: number) => {
+    const label = t(`Północ rzutu ${fmtNum(deg, locale, 1)}°`, `Plan north ${deg}°`), payload = { settings: { northDeg: deg } };
+    const others = levels.map(l => l.component).filter(id => id !== compId);
+    if (others.length && props.transact) props.transact(label, [compId, ...others].map(id => ({ type: 'core.updateSettings', target: id, payload })));
+    else dispatch('core.updateSettings', payload, { label });
+  };
   const inspector = (
     <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select} readOnly={readOnly}
-      sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} heights={heights} send={sendChecked} />
+      sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} heights={heights} send={sendChecked}
+      roomMeta={id => roomMeta(parts, id)}
+      north={{ deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) }} />
   );
   const size = api.current?.size();
   const dim = toolId === 'select' ? selectTool.dim : null;
@@ -550,7 +564,7 @@ export default function FloorplanEditor(props: EditorProps) {
             <div className="fp-empty"><p>{t('Rzut jest pusty. Narysuj ściany narzędziem Ściana (W): kliknij początek, wpisz długość ⏎, Tab – kąt.', 'The plan is empty. Draw walls with the Wall tool (W): click the start, type the length ⏎, Tab – angle.')}</p>
               <button type="button" className="btn primary" onClick={() => activate('wall')}>{t('Rysuj ściany', 'Draw walls')}</button></div>)}
           {showBox && (
-            <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} phone={phone} seed={box!.seed} resetKey={box!.key}
+            <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} phone={phone} seed={box!.seed} initialField={box!.field} resetKey={box!.key}
               onSubmit={v => { const e = tool.submit?.(v, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
               onChange={tool.typing ? (v => { tool.typing!(v); bump(); }) : undefined}
               onEmptySubmit={toolId === 'wall' ? () => { (tool as WallTool).endChain(); setBox(null); bump(); refocus(); } : undefined}

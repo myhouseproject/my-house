@@ -122,3 +122,49 @@ describe('stage, title block and the measured-vs-assumed watermark', () => {
     expect(viewSize(n, 100).w).toBeGreaterThan(120);
   });
 });
+
+describe('sections and elevations on sheets (acceptance test B5)', () => {
+  /** A section-like drawing: geometry 0…8000 × −1300…5300, level-mark labels left of it (anchor end), a title above,
+   *  a dimension row below with a paper offset, and its own caption 'skala 1:100'. */
+  function sectionLike(): Drawing {
+    const b = new DrawingBuilder('sx');
+    b.rect('cut', 0, -1300, 8000, 5300, { pen: 'cut' });
+    b.text('levels', [-900, 5300], '   +5,30  kalenica   ', { size: 2.5, anchor: 'end', baseline: 'bottom' });
+    b.text('levels', [-900, -1300], '   −1,30  spód ławy   ', { size: 2.5, anchor: 'end', baseline: 'bottom' });
+    b.text('title', [4000, 6650], 'PRZEKRÓJ A-A', { size: 5, bold: true, baseline: 'bottom' });
+    b.text('scale', [4000, 6580], 'skala 1:100', { size: 2.5, baseline: 'top' });
+    b.dim('dims', [0, -1700], [8000, -1700], -13, 'cm');
+    return b.drawing({ title: 'Przekrój A-A', yUp: true, scale: 100 });
+  }
+  const strs = (prims: Prim[]): { str: string; x: number; y: number }[] => prims.flatMap(p => (p.t === 'clip' ? strs(p.prims) : p.t === 'text' ? [p] : []));
+  it('auto-layout sizes the viewport to the full extents; nothing is clipped; captions show the viewport scale', async () => {
+    const { composeView, primsBounds } = await import('../../sdk/drawing');
+    const d = sectionLike(), views = new Map([['c-sec', d], ['c-el', d]]);
+    const base = SheetSetSchema.parse({ title: 'Zestaw', size: 'A3', orientation: 'landscape', template: 'permit' });
+    const plan = arrangeViews(base, [{ connector: 'c-sec', scale: 50 }, { connector: 'c-el', scale: 150 }], views, 'grid', 100);
+    const part = SheetSetSchema.parse({ ...base, sheets: plan.sheets.map(sh => ({ ...sh, title: sh.title ?? 'Arkusz', viewports: sh.viewports.map((v, i) => ({ ...v, id: `V${i + 1}` })), tables: [] })) });
+    for (const sh of part.sheets) for (const v of sh.viewports) {
+      // every primitive of the drawing composed in its viewport lies inside the viewport rectangle
+      const pb = primsBounds(composeView(d, { x: v.x - v.w / 2, y: v.y - v.h / 2, w: v.w, h: v.h, scale: v.scale, clip: false }, { hatches: false }));
+      expect(pb[0]).toBeGreaterThanOrEqual(v.x - v.w / 2); expect(pb[2]).toBeLessThanOrEqual(v.x + v.w / 2);
+      expect(pb[1]).toBeGreaterThanOrEqual(v.y - v.h / 2); expect(pb[3]).toBeLessThanOrEqual(v.y + v.h / 2);
+    }
+    const pages = renderAll(part, sourcesOf({ view: [{ connectorId: 'c-sec', payload: d }, { connectorId: 'c-el', payload: d }] } as never), { locale: 'pl', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false });
+    const all = pages.flatMap(p => strs(p.prims).map(t => t.str));
+    expect(all).toContain('skala 1:50');
+    expect(all).toContain('skala 1:150');
+    expect(all).not.toContain('skala 1:100');
+    // the title block lists the real viewport scales
+    expect(all.some(t => /^1:50(, 1:150)?$/.test(t))).toBe(true);
+  });
+  it('a viewport stored too small (placed before the drawing grew annotations) is drawn at the full extents', async () => {
+    const { viewportFrame } = await import('./layout');
+    const d = sectionLike(), need = viewSize(d, 100);
+    expect(viewportFrame({ w: 60, h: 50, scale: 100, crop: null }, d)).toEqual(need);
+    expect(viewportFrame({ w: 60, h: 50, scale: 100, crop: [0, 0, 1000, 1000] }, d)).toEqual({ w: 60, h: 50 });   // a crop is the user's choice
+    const part = SheetSetSchema.parse({ title: 'Z', size: 'A3', orientation: 'landscape', sheets: [{ id: 'A01', title: 'A', viewports: [{ id: 'V1', connector: 'c', x: 150, y: 120, w: 60, h: 50, scale: 100 }] }] });
+    const page = renderAll(part, sourcesOf({ view: [{ connectorId: 'c', payload: d }] } as never), { locale: 'pl', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false })[0];
+    const clip = page.prims.find(p => p.t === 'clip') as { rect: number[] };
+    expect(clip.rect[2]).toBe(need.w); expect(clip.rect[3]).toBe(need.h);
+  });
+});

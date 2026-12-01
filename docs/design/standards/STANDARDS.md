@@ -177,9 +177,9 @@ _+19 more: pl-wt2026 15, pl-sector-law 3, landscape 1._
 | Attic room clear height in a single-family house | min_m=2.2 |  | §67 ust. 1 (tab.) | law / error | high | `wt26.spaces.h-attic` |
 | Bathroom/WC clear height | min_m=2.5, min_mech_m=2.2 |  | §71 ust. 2–3 | law / error | high | `wt26.spaces.h-sanitary` |
 | Technical/auxiliary room clear height | min_m=2.0, min_under_m=1.9 | min_m=2.2, min_under_m=1.9 | §94 | law / error | high | `wt26.spaces.h-auxiliary` |
-| Garage clear height | min_m=2.2, min_under_m=2.0 |  | §100 ust. 1 | law / error | high | `wt26.spaces.h-garage` |
+| Garage clear height | min_m=2.2, min_under_m=2.0 |  | §100 pkt 1 | law / error | high | `wt26.spaces.h-garage` |
 | Daylight – window-to-floor ratio | min_ratio=0.125 |  | §53 ust. 2 | law / error | high | `wt26.spaces.daylight-ratio` |
-| Habitable rooms and kitchen – direct daylight | – |  | §87 ust. 1 | law / warning | medium | `wt26.spaces.daylight-direct` |
+| Habitable rooms and kitchen – direct daylight | – |  | §87 ust. 1 | law / warning | high | `wt26.spaces.daylight-direct` |
 | Shower – size | min_area_m2=0.9, min_w_m=0.9 |  | §75 | law / warning | medium | `wt26.spaces.shower-size` |
 | Separate WC – width and space in front of the bowl | w_m=0.9 |  | verify (cf. WT2002 §83) | law / warning | verify | `wt26.spaces.wc-compartment` |
 | Sloped ceiling – average height method | – |  | §67 przypis | law / info | medium | `wt26.spaces.h-sloped-method` |
@@ -219,7 +219,7 @@ _+2 more: interior-practice 2._
 | Bathroom/WC door – size and swing | w_m=0.8, h_m=2.0 |  | §74 ust. 1–2 | law / error | high | `wt26.openings.door-sanitary` |
 | Window sill height (fall protection) | exempt_m=0.5, min_m=0.85 |  | §329 | law / error | high | `wt26.openings.window-sill` |
 | Internal doors without thresholds | max_mm=0 |  | §70 (verify) | law / warning | verify | `wt26.openings.door-no-threshold` |
-| Garage door – clear size | w_m=2.6, h_m=2.0 | w_m=2.3, h_m=2.0 | §100 ust. 2 | law / warning | verify | `wt26.openings.garage-door` |
+| Garage door – clear size | w_m=2.6, h_m=2.0 | w_m=2.3, h_m=2.0 | §100 pkt 2 | law / error | high | `wt26.openings.garage-door` |
 | Low glazing (< 0.8 m) – safety glass | – |  | practice | practice / warning | medium | `int.kids.low-glazing` |
 | Upper-floor windows – child restrictors | – |  | practice | practice / info | medium | `int.kids.window` |
 
@@ -232,14 +232,14 @@ _+2 more: interior-practice 2._
 | Battery storage – location and protection | bms_kwh=2 | – (new in WT2026) | §311–319; §283 ust. 16–21 | law / error | medium | `wt26.energy.bess` |
 | Primary-energy indicator EP of a single-family house | max=70 |  | §357 tab. 1 | law / error | high | `wt26.energy.ep-limit` |
 | SFH primary-energy indicator from 2030 | max=63 | – (new in WT2026) | §357 tab. 1 | law / error | high | `wt26.energy.ep-limit-2030` |
-| External wall U-value | max_u=0.2 |  | zał. 7 §1.1 | law / error | high | `wt26.energy.u-wall` |
+| External wall U-value | max_u=0.2 |  | zał. 7 pkt 1.1 | law / error | high | `wt26.energy.u-wall` |
 | Roof / ceiling under unheated attic U-value | max_u=0.15 |  | zał. 7 §1.1 | law / error | high | `wt26.energy.u-roof` |
 | Floor on ground U-value | max_u=0.3 |  | zał. 7 §1.1 | law / error | high | `wt26.energy.u-floor-ground` |
 | Ceiling over unheated space U-value | max_u=0.25 |  | zał. 7 §1.1 | law / error | high | `wt26.energy.u-ceiling-unheated` |
 | Internal wall to unheated space U-value | max_u=0.3 |  | zał. 7 §1.1 | law / error | high | `wt26.energy.u-internal-unheated` |
 | Window and balcony-door U-value | max_u=0.9 |  | zał. 7 §1.2 | law / error | high | `wt26.energy.u-window` |
 | Roof-window U-value | max_u=1.1 |  | zał. 7 §1.2 | law / error | high | `wt26.energy.u-roof-window` |
-| External door U-value | max_u=1.3 |  | zał. 7 §1.2 | law / error | high | `wt26.energy.u-door` |
+| External door U-value | max_u=1.3 |  | zał. 7 pkt 1.2 | law / error | high | `wt26.energy.u-door` |
 | Insulation of heating and DHW pipes | – |  | zał. 7 §1.5 | law / error | high | `wt26.energy.pipe-insulation` |
 
 _+16 more: pl-wt2026 7, pl-prawo-budowlane 1, eu-product-law 2, pn-en-installations 2, installations-practice 4._
@@ -379,13 +379,14 @@ _+14 more: pn-en-installations 9, installations-practice 4, interior-practice 1.
 | Rule | Value (params) | WT2002T value if different | Basis | Kind / severity | Conf. | Pack |
 |---|---|---|---|---|---|---|
 | Bathroom/WC door – transfer openings | – | min_m2=0.022 | §74 ust. 1 | law / error | medium | `wt26.ventilation.door-sanitary-vent` |
-| Unheated garage – ventilation openings | per_space_m2=0.04 |  | §106 ust. 2 | law / error | high | `wt26.ventilation.garage-ventilation` |
+| Unheated garage – ventilation openings | per_space_m2=0.04 |  | §106 ust. 2 pkt 1 | law / error | high | `wt26.ventilation.garage-ventilation` |
 | Gravity ventilation duct – section and height | min_m2=0.016, min_side_m=0.1, min_h_m=1.5 |  | §139 ust. 4 | law / error | high | `wt26.ventilation.vent-duct-section` |
 | Outdoor air per occupant | per_person=20 |  | §148 | law / error | high | `wt26.ventilation.vent-supply-rate` |
 | No mechanical exhaust with open-flue appliances | – |  | §149 ust. 9 | law / error | high | `wt26.ventilation.vent-open-flue-exhaust` |
 | Heat recovery in mechanical ventilation | min_flow_m3h=250, min_eff_pct=73 | min_flow_m3h=500, min_eff_pct=50 | §150 | law / error | high | `wt26.ventilation.vent-heat-recovery` |
 | Natural ventilation – openable windows and inlets | share=0.5 |  | §157 | law / error | high | `wt26.ventilation.vent-openable-windows` |
-| Air flows from living rooms to kitchen and wet rooms | – |  | §148 | law / warning | high | `wt26.ventilation.vent-flow-direction` |
+| Air flows from living rooms to kitchen and wet rooms | – |  | §149 ust. 1–2 | law / warning | high | `wt26.ventilation.vent-flow-direction` |
+| Ventilation of kitchen, bathroom and WC | – |  | §146 ust. 2; §149 ust. 2 | law / warning | medium | `wt26.ventilation.vent-wet-rooms` |
 | No mixing of gravity and mechanical ventilation | – |  | verify | law / warning | verify | `wt26.ventilation.vent-no-mixing` |
 | Air intake – location | min_m=8.0 |  | §151 | law / warning | medium | `wt26.ventilation.vent-intake` |
 | Kitchen exhaust – distance to living-room window in the same wall | min_m=0.5 | – (new in WT2026) | §152 ust. 6; §153 | law / warning | high | `wt26.ventilation.vent-exhaust-window` |
@@ -640,7 +641,7 @@ Owner decisions of 2026-12-01 (from `05-element-catalogue.md` §16 and the desig
 | 5 | Stair headroom – no value found in either WT | `stairs` | 01 §11.4 |
 | 6 | Exact scope of art. 102a–102c PB (Dz.U. 2026 poz. 1161): which proceedings, how the declaration is made | selection algorithm | 01 §0.1; 02 §16.2 |
 | 7 | Smoke / CO detector obligation in SFH (Dz.U. 2024 poz. 1716, "lokal mieszkalny"): one per dwelling or per storey? | `pl-sector-law`, `lighting` | 02 §16.3 |
-| 8 | Garage gate 2.6 m (§100 ust. 2) for single-bay SFH garages; external stairs 1.2 m / ≤ 10 risers for terrace steps | `openings`, `stairs` | 01 §11.6, 11.8 |
+| 8 | ~~Garage gate 2.6 m for single-bay SFH garages~~ – settled 2026-12-01: §100 pkt 2 has no SFH or per-bay exception (§ 8.3). Open: external stairs 1.2 m / ≤ 10 risers for terrace steps | `openings`, `stairs` | 01 §11.6, 11.8 |
 | 9 | Attic height rule (WT2002 §72 area share) and PN-ISO 9836:2022 height thresholds; is PN-ISO 9836 still required by the 2026 design regulation? | `spaces`, measures | 01 §11.7, 11.9 |
 | 10 | Current WZ regulation and plan ogólny zone codes / standards (min PBC, max intensity), obszar uzupełnienia zabudowy | `pl-planning`, spatial development epic | 01 §11.11; 04 §13.10 |
 | 11 | Gas-network regulation replacement (2013 regulation lapsed, not covered by art. 102a–c) | `landscape`, `site-utilities` | 01 §11.12 |
@@ -669,7 +670,6 @@ Owner decisions of 2026-12-01 (from `05-element-catalogue.md` §16 and the desig
 | `wt26.openings.door-no-threshold` | Internal doors without thresholds | §70 (verify) |  |
 | `wt26.spaces.wc-compartment` | Separate WC – width and space in front of the bowl | verify (cf. WT2002 §83) |  |
 | `wt26.stairs.stair-external-steps` | External stairs – risers and steps | §64 ust. 3 |  |
-| `wt26.openings.garage-door` | Garage door – clear size | §100 ust. 2 | Whether 2.6 m applies per single bay of an SFH garage is to verify. |
 | `wt26.water.backflow` | Backflow protection | §111 (verify) |  |
 | `wt26.sewage.stack-aav` | Air admittance valves on stacks | verify |  |
 | `wt26.sewage.stack-no-flue` | No sewer venting into chimneys/ducts | verify |  |
@@ -689,7 +689,6 @@ Owner decisions of 2026-12-01 (from `05-element-catalogue.md` §16 and the desig
 | `wt02.site.park-bay` | Parking bay – dimensions | §21 ust. 1 | Sources disagree for WT2002: 2.5 × 5.0 m (secondary, 2024 text) vs 2.3 × 5.0 m (older edit |
 | `wt02.building.storey-technical-space` | Technical space > 2.0 m counts as a storey | §3 pkt 16 (verify) |  |
 | `wt02.building.mezzanine` | Mezzanine – area share | §3 pkt 13 (verify) |  |
-| `wt02.spaces.daylight-direct` | Habitable rooms and kitchen – direct daylight | §57 / §94 (verify) |  |
 | `wt02.stairs.stair-external-steps` | External stairs – risers and steps | §69 ust. 3 |  |
 | `wt02.heating.chimney-outlet-height` | Chimney outlet above the roof | §142 |  |
 | `wt02.gas.gas-bathroom-type-c` | Gas appliances in bathrooms – type C only | §170–171 (verify) |  |
@@ -708,11 +707,43 @@ Owner decisions of 2026-12-01 (from `05-element-catalogue.md` §16 and the desig
 | `pn.acoustics.internal-partitions` | Partitions inside the house – sound insulation (recommended) |  |  |
 | `pn.acoustics.services-noise` | Building-services noise in rooms |  |  |
 
+### 8.3 WT 2026 paragraphs verified for the building checks (2026-12-01)
+
+Read in the published text of Dz.U. 2026 poz. 1579 (WT 2026) and in the consolidated WT 2002 (Dz.U. 2022 poz. 1225).
+The rows carry `verified: '2026-12-01'` in `rules/pl-wt2026.yaml`; Problems cite them as "WT 2026 § … (dawniej WT 2002 § …)".
+
+| Check (rule id) | WT 2026 | Requirement | WT 2002 (dawniej) |
+|---|---|---|---|
+| Habitable room clear height (`wt26.spaces.h-habitable`) | §67 ust. 1 (tabela lp. 1 lit. a) | ≥ 2,5 m in a residential building | §72 ust. 1 |
+| Window-to-floor ratio (`wt26.spaces.daylight-ratio`) | §53 ust. 2 | ≥ 1:8, window area in the clear frame opening | §57 ust. 2 |
+| Direct daylight, rooms and kitchen (`wt26.spaces.daylight-direct`) | §87 ust. 1 | direct daylight required | §93 ust. 1 |
+| Entrance door (`wt26.openings.door-entrance`) | §58 ust. 1 | ≥ 0,9 × 2,0 m in the clear | §62 ust. 1 |
+| Door to habitable room / kitchen (`wt26.openings.door-habitable`) | §70 ust. 1 | ≥ 0,8 × 2,0 m in the clear | §75 ust. 1 |
+| Bathroom / WC door (`wt26.openings.door-sanitary`) | §74 ust. 1–2 | ≥ 0,8 × 2,0 m, opens outward, openings in the lower part (≥ 0,022 m² with an open-flue gas appliance); sliding/folding allowed in non-public rooms (ust. 2) | §79 ust. 1–2 |
+| Garage clear height (`wt26.spaces.h-garage`) | §100 pkt 1 | ≥ 2,2 m (2,0 m under services) | §102 pkt 1 |
+| Garage entrance / gate (`wt26.openings.garage-door`) | §100 pkt 2 | "wjazd lub bramę garażową" ≥ 2,6 × 2,0 m in the clear; no SFH or per-bay exception | §102 pkt 2 (2,3 × 2,0 m) |
+| Garage ventilation (`wt26.ventilation.garage-ventilation`) | §106 ust. 2 pkt 1 | unheated closed garage: openings ≥ 0,04 m² net per parking space | §108 ust. 1 (not re-read) |
+| Ventilation of kitchen, bathroom, WC (`wt26.ventilation.vent-wet-rooms`) | §146 ust. 2; §149 ust. 2 | ventilation in rooms for people and rooms without a window; air flows from the rooms to the kitchen and the sanitary room | §147 ust. 2; §150 ust. 2 |
+| Air-flow direction (`wt26.ventilation.vent-flow-direction`) | §149 ust. 1–2 | (was cited as §148, which sets the 20 m³/h per person supply) | §150 ust. 1–2 |
+| Garage-to-house separation (`wt26.fire.fire-garage-separation`) | §287 ust. 5 | garage in a SFH: walls and slab ≥ REI 60, closures of openings ≥ EI 30 | – (not mapped) |
+| Plot boundary, blank wall (`wt26.site.bnd-wall`) | §11 ust. 1 | ≥ 3 m | §12 ust. 1 pkt 2 |
+| Plot boundary, windows/doors facing it (`wt26.site.bnd-opening`) | §11 ust. 2 pkt 1 | ≥ 4 m | §12 ust. 1 pkt 1 |
+| Exterior wall U (`wt26.energy.u-wall`) | zał. 7 pkt 1.1 (tab. lp. 1 lit. a) | U_C(max) = 0,20 W/(m²·K) at ti ≥ 16 °C | zał. 2 |
+| Exterior door U (`wt26.energy.u-door`) | zał. 7 pkt 1.2 (tab. lp. 4) | U(max) = 1,3 W/(m²·K) | zał. 2 |
+
+Sources (URLs only):
+- WT 2026 register entry: https://dziennikustaw.gov.pl/DU/2026/1579 (not readable by automated tools – robots-blocked)
+- WT 2026 text read: https://inzynierbudownictwa.pl/wp-content/uploads/2026/12/Rozporzadzenie_z_dnia_20.11.2026_r.pdf (copy of the signed regulation, linked from https://inzynierbudownictwa.pl/nowe-warunki-techniczne-opublikowane-od-kiedy-obowiazuja/)
+- WT 2002 consolidated text: https://api.sejm.gov.pl/eli/acts/DU/2022/1225/text.pdf
+
+Caveat: the text was read from a copy of the signed act hosted by a trade journal, because the official register blocks automated
+reads. Re-check against the register PDF once a human has it open; only the paragraph numbers and values above were compared.
+
 ---
 
 ## 9. Sources
 
-Full list with URLs: `rules/sources.yaml` (113 keys). Research notes: `../01-building-regulations-pl.md`, `../02-installations.md`, `../03-interior-design.md`, `../04-landscape-site.md`, `../05-element-catalogue.md`. Method note: WT, PB and standard values were read through model-summarised extracts of the full texts; confidence per row reflects that.
+Full list with URLs: `rules/sources.yaml` (115 keys). Research notes: `../01-building-regulations-pl.md`, `../02-installations.md`, `../03-interior-design.md`, `../04-landscape-site.md`, `../05-element-catalogue.md`. Method note: WT, PB and standard values were read through model-summarised extracts of the full texts; confidence per row reflects that.
 
 **Law** (26)
 

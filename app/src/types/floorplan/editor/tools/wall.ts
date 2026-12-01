@@ -15,6 +15,12 @@ import type { PlanToolCtx } from './context';
 import { T } from './context';
 
 type Node = { p: Pt; snap?: FaceData };
+/** Shortest wall the tool adds (mm). Shorter segments are almost always a slip – a value typed into the wrong field
+ *  (an angle of 90 read as 90 mm) or a double click – and leave an invisible sliver in the plan. */
+export const MIN_WALL_MM = 50;
+const tooShort = (t: (pl: string, en: string) => string, len: number) =>
+  t(`Za krótka ściana (${Math.round(len)} mm) – najkrótsza to ${MIN_WALL_MM} mm. Wpisz długość w polu „Długość”, kąt w polu „Kąt”.`,
+    `Wall too short (${Math.round(len)} mm) – the minimum is ${MIN_WALL_MM} mm. Type the length in “Length”, the angle in “Angle”.`);
 interface Planned { from: Pt; to: Pt; dir: Pt; len: number; snap?: EndSnap; closes: boolean }
 
 export class WallTool implements Tool {
@@ -45,15 +51,17 @@ export class WallTool implements Tool {
     if (!this.chain.length) { this.ctx.autoWallType?.(pt); this.chain = [{ p: pt, snap }]; this.last = null; this.typed = {}; return; }
     const from = this.chain.at(-1)!;
     if (dist(from.p, pt) < 10) { this.finish(); return; }            // click on the last point (double-click) ends the chain
-    this.commit(from, { p: pt, snap });
+    const err = this.commit(from, { p: pt, snap });
+    if (err) this.ctx.notify(err);
   }
 
   private closeTol() { return Math.max(10, this.ctx.tol()); }
 
   /** Adds the wall from → to; a point on the chain's start (within the snap tolerance) closes and ends the chain. */
-  private commit(from: Node, to: Node): boolean {
+  private commit(from: Node, to: Node): string | null {
     const closes = closesChain(this.chain.map(c => c.p), to.p, this.closeTol());
     const end = closes ? { p: this.chain[0].p, snap: this.chain[0].snap } : to;
+    if (dist(from.p, end.p) < MIN_WALL_MM) return tooShort(T(this.ctx), dist(from.p, end.p));
     const o = this.ctx.options(), id = nextId(this.ctx.sol(), 'W', this.created);
     this.created.push(id);
     // the side of the location line follows the chain's orientation: the exterior face stays outside (B4)
@@ -73,9 +81,9 @@ export class WallTool implements Tool {
     this.ctx.emit({ type: 'floorplan.addWall', payload });
     this.last = { id, a: from.p, dir: norm(sub(end.p, from.p)), len: dist(from.p, end.p), snapA: from.snap };
     this.typed = {};
-    if (closes) { this.finish(); return true; }
+    if (closes) { this.finish(); return null; }
     this.chain.push(end);
-    return false;
+    return null;
   }
   private finish() { this.chain = []; this.cursor = null; this.typed = {}; this.drawn = []; }
   /** Enter with nothing typed: end the chain. */
@@ -143,8 +151,7 @@ export class WallTool implements Tool {
     if (this.typed.angle !== undefined) { const a = parseNumber(this.typed.angle); if (a !== null) dir = fromScreenAngle(a); }
     const hit = toNextWall(this.ctx.sol(), from.p, dir);
     if (!hit || hit.t < 10) return t('W tym kierunku nie ma ściany', 'No wall in this direction');
-    this.commit(from, { p: hit.at, snap: hit.snap });
-    return null;
+    return this.commit(from, { p: hit.at, snap: hit.snap });
   }
 
   submit(values: Record<string, string>, l: 'pl' | 'en'): string | null {
@@ -152,7 +159,7 @@ export class WallTool implements Tool {
     if (values.fix !== undefined && this.last) {
       const r = parseLengthExpr(values.fix); if (!r.ok) return r.error[l];
       const len = r.relative ? this.lastLen() + r.mm : r.mm;
-      if (len < 10) return t('Za krótka ściana', 'Wall too short');
+      if (len < MIN_WALL_MM) return tooShort(t, len);
       this.ctx.emit({ type: 'floorplan.setWallEnd', payload: { wall: this.last.id, end: 'end', length: Math.round(len * 10) / 10, expression: r.expression } });
       this.last = { ...this.last, len };
       return null;
@@ -161,9 +168,9 @@ export class WallTool implements Tool {
     if (!from) return t('Najpierw kliknij początek ściany', 'Click the wall start first');
     const pl = this.plan({ ...(values.length !== undefined ? { length: values.length } : {}), ...(values.angle !== undefined ? { angle: values.angle } : {}) });
     if (typeof pl === 'string') return pl;
-    if (!pl || pl.len < 10) return t('Za krótka ściana', 'Wall too short');
-    this.commit(from, { p: pl.to, snap: pl.snap?.snap });
-    return null;
+    if (!pl) return t('Za krótka ściana', 'Wall too short');
+    if (pl.len < MIN_WALL_MM) return tooShort(t, pl.len);
+    return this.commit(from, { p: pl.to, snap: pl.snap?.snap });
   }
 
   overlay(): DItem[] {

@@ -7,6 +7,7 @@ import { CAP, normalizeText, textWidth } from './metrics';
 import type { Category, DItem, Drawing, P, PathPrim, PenStyle, Prim, Seg, TextPrim } from './types';
 import { PENS } from './types';
 import { drawingBounds } from './build';
+import { textOrigin } from './text';
 
 export interface Viewport {
   /** paper rectangle (mm, top-left origin) the view is placed in. */
@@ -28,17 +29,17 @@ export interface Viewport {
 export interface Xform { toPaper(p: P): P; k: number; yUp: boolean }
 
 export function xformFor(d: Drawing, v: Viewport): Xform {
-  const b = v.crop ?? drawingBounds(d);
-  const c = v.center ?? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const c = v.center ?? (() => { const b = v.crop ?? drawingExtents(d, v.scale); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] as P; })();
   const k = 1 / v.scale, cx = v.x + v.w / 2, cy = v.y + v.h / 2, yUp = !!d.yUp;
   return { k, yUp, toPaper: ([x, y]) => [cx + (x - c[0]) * k, yUp ? cy - (y - c[1]) * k : cy + (y - c[1]) * k] };
 }
 
 /** Largest standard scale at which the drawing (plus `pad` paper mm) fits the paper rect. */
 export function fitScale(d: Drawing, w: number, h: number, pad = 12, scales: readonly number[] = [10, 20, 25, 50, 100, 200, 250, 500, 1000]): number {
-  const b = drawingBounds(d);
-  const bw = Math.max(1, b[2] - b[0]), bh = Math.max(1, b[3] - b[1]);
-  for (const s of scales) if (bw / s + 2 * pad <= w && bh / s + 2 * pad <= h) return s;
+  for (const s of scales) {
+    const b = drawingExtents(d, s), bw = Math.max(1, b[2] - b[0]), bh = Math.max(1, b[3] - b[1]);
+    if (bw / s + 2 * pad <= w && bh / s + 2 * pad <= h) return s;
+  }
   return scales[scales.length - 1];
 }
 
@@ -106,6 +107,10 @@ function arcSegs(c: P, r: number, a0: number, a1: number): Seg[] {
 }
 export const circleSegs = (c: P, r: number): Seg[] => [...arcSegs(c, r, 0, 360), ['Z']];
 
+/** A drawing's own scale caption ('skala 1:100' under its title) always states the scale it is shown at: a drawing
+ *  placed at 1:50 reads 'skala 1:50', so the sheet never shows two scales for one view. */
+export const scaleCaption = (text: string, scale: number): string => text.replace(/^(\s*(?:skala|scale)\s+1:)\d+(\s*)$/i, `$1${scale}$2`);
+
 /** Render a drawing into paper primitives for one viewport. */
 export function composeView(d: Drawing, v: Viewport, opts: { hiddenCats?: Category[]; hatches?: boolean } = {}): Prim[] {
   const X = xformFor(d, v), weight = v.weight ?? 1;
@@ -158,7 +163,7 @@ export function composeView(d: Drawing, v: Viewport, opts: { hiddenCats?: Catego
       }
       case 'text': {
         if (!it.text) break;
-        const tp: TextPrim = { t: 'text', x: P[0][0], y: P[0][1], size: it.size ?? 2.5, str: normalizeText(it.text), anchor: it.anchor ?? 'middle', baseline: it.baseline ?? 'middle', rot: it.rot ?? 0, bold: !!it.bold, color: it.style?.fill ?? '#000', ...(pick ? { pick } : {}) };
+        const tp: TextPrim = { t: 'text', x: P[0][0], y: P[0][1], size: it.size ?? 2.5, str: normalizeText(scaleCaption(it.text, v.scale)), anchor: it.anchor ?? 'middle', baseline: it.baseline ?? 'middle', rot: it.rot ?? 0, bold: !!it.bold, color: it.style?.fill ?? '#000', ...(pick ? { pick } : {}) };
         texts.push(tp);
         break;
       }
@@ -188,12 +193,44 @@ export const P_ = {
   },
 };
 
+/** Paper corners of a text primitive's box (baseline to cap height, plus a small descent). */
+export function textBox(t: TextPrim): P[] {
+  const o = textOrigin(t), r = (t.rot * Math.PI) / 180, dir: P = [Math.cos(r), -Math.sin(r)], up: P = [-Math.sin(r), -Math.cos(r)];
+  const asc = CAP * t.size, desc = 0.25 * t.size;
+  const at = (a: number, h: number): P => [o.x + dir[0] * a + up[0] * h, o.y + dir[1] * a + up[1] * h];
+  return [at(0, -desc), at(o.w, -desc), at(o.w, asc), at(0, asc)];
+}
+
+const EXT_CACHE = new WeakMap<Drawing, Map<string, [number, number, number, number]>>();
+/** Model extents of everything a drawing shows on paper at 1:scale: geometry plus annotations whose size is given in
+ *  paper mm (texts, level-mark labels, titles, dimension lines with their offsets and texts). Viewports, auto-layout
+ *  and single-view pages use these so nothing drawn is cropped. Explicit `bounds` win. */
+export function drawingExtents(d: Drawing, scale: number, opts: { hiddenCats?: Category[]; hidden?: string[] } = {}): [number, number, number, number] {
+  if (d.bounds) return d.bounds;
+  const key = `${scale}|${(opts.hiddenCats ?? []).join(',')}|${(opts.hidden ?? []).join(',')}`;
+  let m = EXT_CACHE.get(d);
+  const hit = m?.get(key);
+  if (hit) return hit;
+  const g = drawingBounds(d), c: P = [(g[0] + g[2]) / 2, (g[1] + g[3]) / 2];
+  const prims = composeView(d, { x: 0, y: 0, w: 0, h: 0, scale, center: c, clip: false, ...(opts.hidden ? { hidden: opts.hidden } : {}) }, { hatches: false, ...(opts.hiddenCats ? { hiddenCats: opts.hiddenCats } : {}) });
+  const pb = primsBounds(prims);
+  const toModel = (x: number, y: number): P => [c[0] + x * scale, d.yUp ? c[1] - y * scale : c[1] + y * scale];
+  let out: [number, number, number, number] = g;
+  if (Number.isFinite(pb[0])) {
+    const a = toModel(pb[0], pb[1]), b = toModel(pb[2], pb[3]);
+    out = [Math.min(g[0], a[0], b[0]), Math.min(g[1], a[1], b[1]), Math.max(g[2], a[0], b[0]), Math.max(g[3], a[1], b[1])];
+  }
+  if (!m) { m = new Map(); EXT_CACHE.set(d, m); }
+  m.set(key, out);
+  return out;
+}
+
 /** Bounding box of paper primitives (for tests and fitting). */
 export function primsBounds(prims: Prim[]): [number, number, number, number] {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const visit = (ps: Prim[]) => { for (const p of ps) {
     if (p.t === 'clip') visit(p.prims);
-    else if (p.t === 'text') { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    else if (p.t === 'text') for (const [x, y] of textBox(p)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     else for (const s of p.d) for (let i = 1; i + 1 < s.length; i += 2) { const x = s[i] as number, y = s[i + 1] as number; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   } };
   visit(prims);
@@ -202,15 +239,36 @@ export function primsBounds(prims: Prim[]): [number, number, number, number] {
 
 /** A page sized to the drawing at scale 1:n plus a margin (paper mm) – for previews and single-view exports. */
 export function drawingPage(d: Drawing, scale: number, margin = 18, opts: { hiddenCats?: Category[] } = {}): import('./types').Page {
-  // bounds include text extents (paper sizes resolved at this scale)
-  const b0 = drawingBounds(d), b: [number, number, number, number] = [...b0];
-  for (const it of d.items) {
-    if (it.kind !== 'text' || !it.text) continue;
-    const w = textWidth(it.text, it.size ?? 2.5) * scale, hgt = (it.size ?? 2.5) * scale, [x, y] = it.points[0];
-    const x0 = it.anchor === 'start' ? x : it.anchor === 'end' ? x - w : x - w / 2;
-    if (it.rot) { b[0] = Math.min(b[0], x - w); b[2] = Math.max(b[2], x + w); b[1] = Math.min(b[1], y - w); b[3] = Math.max(b[3], y + w); continue; }
-    b[0] = Math.min(b[0], x0); b[2] = Math.max(b[2], x0 + w); b[1] = Math.min(b[1], y - hgt); b[3] = Math.max(b[3], y + hgt);
-  }
+  // bounds include texts, level marks and dimension lines (paper sizes resolved at this scale)
+  const b = drawingExtents(d, scale, opts);
   const w = Math.max(40, (b[2] - b[0]) / scale + 2 * margin), h = Math.max(30, (b[3] - b[1]) / scale + 2 * margin);
   return { id: 'view', w, h, prims: composeView(d, { x: 0, y: 0, w, h, scale, clip: false, crop: b }, opts), title: d.title };
+}
+
+type Box = [number, number, number, number];
+const boxOf = (pts: P[]): Box => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of pts) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a, b, c, d]; };
+const hit = (p: Box, q: Box, m: number) => p[0] < q[2] + m && q[0] < p[2] + m && p[1] < q[3] + m && q[1] < p[3] + m;
+const textBoxes = (prims: Prim[]): Box[] => { const out: Box[] = []; const visit = (ps: Prim[]) => { for (const p of ps) { if (p.t === 'clip') visit(p.prims); else if (p.t === 'text') out.push(boxOf(textBox(p))); } }; visit(prims); return out; };
+
+/** Optional labels (e.g. opening names) that would overlap another text on paper at 1:scale – dimension texts, level
+ *  marks, other labels – are lifted by one line when that frees them, else dropped. Labels are tried in order; the
+ *  drawing's other texts always stay. */
+export function declutterTexts(d: Drawing, scale: number, optional: (it: DItem) => boolean, margin = 0.4): Drawing {
+  const g = drawingBounds(d), c: P = [(g[0] + g[2]) / 2, (g[1] + g[3]) / 2];
+  const view: Viewport = { x: 0, y: 0, w: 0, h: 0, scale, center: c, clip: false };
+  const cand = d.items.filter(i => i.kind === 'text' && optional(i));
+  if (!cand.length) return d;
+  const others = textBoxes(composeView({ ...d, items: d.items.filter(i => !cand.includes(i)) }, view, { hatches: false }));
+  const keep = new Map<DItem, DItem | null>();
+  for (const it of cand) {
+    const lift = (it.size ?? 2.5) * 1.3 * scale * (d.yUp ? 1 : -1);
+    let placed: DItem | null = null;
+    for (const dy of [0, lift]) {
+      const moved: DItem = dy ? { ...it, points: [[it.points[0][0], it.points[0][1] + dy]] } : it;
+      const bx = textBoxes(composeView({ ...d, items: [moved] }, view, { hatches: false }));
+      if (bx.length && !bx.some(b => others.some(o => hit(b, o, margin)))) { placed = moved; others.push(...bx); break; }
+    }
+    keep.set(it, placed);
+  }
+  return { ...d, items: d.items.flatMap(i => (keep.has(i) ? (keep.get(i) ? [keep.get(i)!] : []) : [i])) };
 }

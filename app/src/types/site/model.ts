@@ -98,8 +98,10 @@ export interface LevelInput {
   level: { id: string; name?: string; elevation_mm?: number };
   walls: { urn: string; footprint: [number, number][]; z_top_mm: number; kind?: string }[];
   frozen?: { footprint: [number, number][]; z_top_mm: number }[];
-  /** Windows/doors (Geometry.Level carries them) – for the WT § 12 boundary distance (4 m with openings, 3 m without). */
+  /** Windows/doors (Geometry.Level carries them) – for the WT 2026 § 11 boundary distance (4 m with openings, 3 m without). */
   openings?: { type: 'window' | 'door' | 'passage'; footprint: [number, number][]; host?: string; sill_mm?: number; head_mm?: number }[];
+  /** Geometry.Level@1.4: the floor plan's north (deg clockwise from plan up) – the one project north. */
+  northDeg?: number;
 }
 
 export function nextId(prefix: string, used: { id: string }[]): string {

@@ -180,7 +180,13 @@ const FLOWS = {
     if (!place.asElement()) throw new Error('closed loop not detected');
     await place.evaluate(b => b.click());   // DOM click: a toast may cover the inspector button await sleep(1200);
     // the Wysokości view (ribbon View tab or the context menu) – then right-click the room → "Wysokość w świetle…"
-    await page.mouse.click(box.x + box.width * 0.3 + 140, box.y + box.height * 0.3 + 110, { button: 'right' });   // well inside the room (exterior walls are ~40 cm) await sleep(300);
+    // the plan view no longer refits while drawing (it stays put): "Pokaż wszystko" centres the room, then right-click
+    // the canvas centre – well inside the room
+    await page.mouse.click(box.x + box.width - 20, box.y + box.height - 20, { button: 'right' }); await sleep(300);   // empty corner (a toast may cover the left one) → "Pokaż wszystko"
+    await page.evaluate(() => [...document.querySelectorAll('[role=menuitem]')].find(x => /Pokaż wszystko|Zoom to fit/.test(x.textContent ?? ''))?.click());
+    await sleep(400);
+    const fitBox = await (await page.$('.mh-editor canvas, .mh-editor svg')).boundingBox();
+    await page.mouse.click(fitBox.x + fitBox.width / 2, fitBox.y + fitBox.height / 2, { button: 'right' }); await sleep(300);
     const item = await page.evaluateHandle(() => [...document.querySelectorAll('[role=menuitem]')].find(x => /Wysokość w świetle/.test(x.textContent ?? '')) ?? null);
     if (!item.asElement()) throw new Error('no "Wysokość w świetle…" in the room context menu');
     await item.asElement().click();
@@ -200,7 +206,8 @@ const FLOWS = {
     return { ws, plan, sheet };
   },
 
-  async 'option-switch'(page, base) {
+  async 'option-switch'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'phone: the options radiogroup lives in the editor/bottom bar, not the header' };
     const ws = await startTemplate(page, base, 'one-room');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });

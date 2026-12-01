@@ -141,6 +141,15 @@ describe('wall tool', () => {
     expect(f.sent.at(-1)!.payload).toMatchObject({ a: [3000, 3000], b: [0, 0] });
     expect(t.busy()).toBe(false);
   });
+  it('refuses walls shorter than 50 mm (typed or clicked) and says why', () => {
+    const f = fakeCtx(sol(empty())), t = new WallTool(f.ctx);
+    drive(t, [['up', [0, 0]], ['move', [500, 0]]]);
+    expect(t.submit({ length: '30' }, 'pl')).toMatch(/Za krótka ściana.*50 mm/);
+    expect(t.submit({ length: '90', angle: '0' }, 'pl')).toBeNull();   // 90 mm is allowed (≥ 50)
+    drive(t, [['up', [120, 0]]]);                                        // 30 mm click → refused, the chain stays
+    expect(f.sent).toHaveLength(1);
+    expect(t.busy()).toBe(true);
+  });
   it('Enter on an empty length ends the chain', () => {
     const f = fakeCtx(sol(empty())), t = new WallTool(f.ctx);
     drive(t, [['up', [0, 0]], ['up', [3000, 0]]]);

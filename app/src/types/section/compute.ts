@@ -6,7 +6,7 @@
 // Model space of the output: x = distance along the view (mm), y = absolute height (mm, yUp).
 import type { OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { inputPayloads, readPart, weakest } from '../../sdk';
-import { DrawingBuilder, bbox, fmtLevel, placeItems, templateOf, type DItem, type Drawing, type P } from '../../sdk/drawing';
+import { DrawingBuilder, bbox, declutterTexts, drawingExtents, fmtLevel, placeItems, templateOf, type DItem, type Drawing, type P } from '../../sdk/drawing';
 import { SECTION, SectionPart, type BuildingIn } from './model';
 
 type Level = BuildingIn['levels'][number];
@@ -64,11 +64,11 @@ function applyTemplate(d: Drawing, tplId: string): Drawing {
 }
 const PEN_W: Record<string, number> = { frame: 0.7, cut: 0.5, outline: 0.35, tile: 0.18, beyond: 0.18, dim: 0.18, thin: 0.13, hidden: 0.18, axis: 0.13, highlight: 0.5, cloud: 0.35 };
 
-function levelMarks(b: DrawingBuilder, levels: Level[], s0: number, s1: number, part?: SectionPart) {
+/** Storey FFL lines across the view (their labels are placed with the other marks by `sideMarks`). */
+function levelMarks(b: DrawingBuilder, levels: Level[], s0: number, s1: number) {
   for (const L of levels) {
     const e = L.level.elevation_mm;
     b.line('levels', [s0 - 1200, e], [s1 + 1200, e], 'axis', { cat: 'annotation' });
-    b.levelMark('levels', [s0 - 900, e], `${markText(e, part)}  ${L.level.name}`, true);
   }
 }
 /** Height mark text: relative to ±0,00, with the absolute height (m n.p.m.) in brackets when ±0,00 is known. */
@@ -77,20 +77,35 @@ export function markText(z: number, part?: Pick<SectionPart, 'absolute_m'>): str
   return abs === null || abs === undefined ? fmtLevel(z) : `${fmtLevel(z)} (${(abs + z / 1000).toFixed(2).replace('.', ',')})`;
 }
 export interface Mark { z: number; label: string }
-/** Extra height marks on the left (terrain, foundation bottom, top of the ceiling slab, eaves, ridge): one mark per
- *  height, labels of marks closer than 150 mm merged; the storey FFLs are marked by `levelMarks`. */
+/** Paper gap (mm) between two height-mark labels: text 2,5 + air. */
+const MARK_GAP = 2.8;
+/** Label heights for marks sorted by z: each at its own height, pushed up just enough to keep `gap` from the label
+ *  below. */
+export function stackMarks(zs: number[], gap: number): number[] {
+  const ys = [...zs];
+  for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] < gap) ys[i] = ys[i - 1] + gap;
+  return ys;
+}
+/** Height marks on the left: storey FFLs plus terrain, foundation bottom, top of the ceiling slab, top of the walls,
+ *  eaves and ridge. Every height keeps its own ▼ at its true level (only exactly equal heights share one); labels too
+ *  close to read apart are moved apart along a short leader. */
 function sideMarks(b: DrawingBuilder, marks: Mark[], s0: number, levels: Level[], part: SectionPart) {
-  const ffl = levels.map(L => L.level.elevation_mm);
-  const sorted = [...marks].filter(m => Number.isFinite(m.z) && !ffl.some(e => Math.abs(e - m.z) < 1)).sort((p, q) => p.z - q.z);
+  const ffl: Mark[] = levels.map(L => ({ z: L.level.elevation_mm, label: L.level.name }));
+  const all = [...ffl, ...marks.filter(m => Number.isFinite(m.z))].sort((p, q) => p.z - q.z || (ffl.includes(q) ? 1 : 0) - (ffl.includes(p) ? 1 : 0));
   const merged: Mark[] = [];
-  for (const m of sorted) {
+  for (const m of all) {
     const last = merged[merged.length - 1];
-    if (last && m.z - last.z < 150) { if (!last.label.split(' / ').includes(m.label)) last.label += ` / ${m.label}`; } else merged.push({ ...m });
+    if (last && Math.abs(m.z - last.z) < 1) { if (!last.label.split(' / ').includes(m.label)) last.label += ` / ${m.label}`; } else merged.push({ ...m });
   }
-  for (const m of merged) {
-    b.line('levels', [s0 - 1200, m.z], [s0 - 150, m.z], 'axis', { cat: 'annotation' });
-    b.levelMark('levels', [s0 - 900, m.z], `${markText(m.z, part)}  ${m.label}`, true);
-  }
+  const ys = stackMarks(merged.map(m => m.z), MARK_GAP * templateOf(part.template).scale);
+  merged.forEach((m, i) => {
+    const isFfl = ffl.some(f => Math.abs(f.z - m.z) < 1);
+    if (!isFfl) b.line('levels', [s0 - 1200, m.z], [s0 - 150, m.z], 'axis', { cat: 'annotation' });
+    const x = s0 - 900, y = ys[i];
+    b.text('levels', [x, m.z], '▼', { size: 2.2, anchor: 'middle', baseline: 'bottom' });
+    if (Math.abs(y - m.z) > 1) b.line('levels', [x - 150, m.z], [x - 450, y], 'thin', { cat: 'annotation' });
+    b.text('levels', [Math.abs(y - m.z) > 1 ? x - 450 : x, y], `   ${markText(m.z, part)}  ${m.label}   `, { size: 2.5, anchor: 'end', baseline: 'bottom' });
+  });
 }
 /** Terrain: ground line + hatch outside [in0, in1] (the building's outer faces); across everything when unknown. */
 function ground(b: DrawingBuilder, s0: number, s1: number, z = 0, inside?: [number, number]) {
@@ -204,6 +219,7 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
           vdims.push(zb);
           marks.push({ z: zb, label: 'spód ławy' });
         }
+        if (w.kind !== 'partition') marks.push({ z: z1, label: 'wierzch ściany' });
         if (w.status === 'assumed' || w.status === 'to_verify') assumed.push({ urn: w.urn, label: `${frag(w.urn)}: ściana`, status: w.status });
       }
     }
@@ -269,7 +285,7 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
   ground(b, sMin, sMax, terrain, outer);
   vdims.push(terrain);
   marks.push({ z: terrain, label: 'teren' });
-  levelMarks(b, levels, sMin, sMax, part);
+  levelMarks(b, levels, sMin, sMax);
   sideMarks(b, marks, sMin, levels, part);
   // height chain on the right
   const zs = [...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q);
@@ -277,8 +293,11 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
   for (const nt of part.notes) b.text('notes', nt.at, nt.text, { size: 2.5, anchor: 'start' });
   titleBlock(b, (sMin + sMax) / 2, Math.max(...zs, 0) + 900, title, part.template);
   const st = weakest([B.status, ...B.roofs.map(r => r.status)]);
-  return applyTemplate(b.drawing({ title: `Przekrój ${part.name}`, yUp: true, datum: datumText(part), ...(st ? { status: st } : {}), ...(assumed.length ? { assumed } : {}) }), part.template);
+  return declutterOpenings(applyTemplate(b.drawing({ title: `Przekrój ${part.name}`, yUp: true, datum: datumText(part), ...(st ? { status: st } : {}), ...(assumed.length ? { assumed } : {}) }), part.template), part.template);
 }
+/** Opening names that would overlap other texts (dimension texts, marks, each other) at the template scale are
+ *  lifted one line or dropped – the openings stay dimensioned. */
+const declutterOpenings = (d: Drawing, template: string) => declutterTexts(d, templateOf(template).scale, i => i.layer === 'openings');
 /** Drawing label per Polish convention: name in capitals over the scale. */
 function titleBlock(b: DrawingBuilder, x: number, y: number, title: string, template: string) {
   b.text('title', [x, y + 450], title, { size: 5, bold: true, baseline: 'bottom' });
@@ -291,6 +310,13 @@ const DIRS = { N: 0, E: 90, S: 180, W: 270 } as const;
 export type Dir = keyof typeof DIRS;
 export const DIR_NAME: Record<Dir, string> = { N: 'północna', E: 'wschodnia', S: 'południowa', W: 'zachodnia' };
 
+/** The project north: the floor plan's `northDeg` (Geometry.Level@1.4, passed through Geometry.Building) of the lowest
+ *  storey that publishes one; 0 (north = plan up) when no plan publishes it. */
+export function projectNorth(B: BuildingIn | undefined): number {
+  const lv = [...(B?.levels ?? [])].sort((x, y) => x.level.elevation_mm - y.level.elevation_mm).find(l => typeof l.northDeg === 'number' && Number.isFinite(l.northDeg));
+  return lv ? ((lv.northDeg! % 360) + 360) % 360 : 0;
+}
+
 /** Viewing direction (plan, y down) for the façade facing `dir`: the viewer stands on that side looking at the house. */
 export function viewDir(dir: Dir, northDeg = 0): P {
   const ang = ((DIRS[dir] + northDeg) * Math.PI) / 180;
@@ -301,7 +327,7 @@ export function viewDir(dir: Dir, northDeg = 0): P {
 export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, dir: Dir): Drawing {
   const b = new DrawingBuilder(`el${dir}`);
   if (!B) { b.text('note', [0, 0], 'Podłącz model budynku (Geometria budynku).', { size: 3.5, anchor: 'start' }); return { ...b.drawing({ title: `Elewacja ${DIR_NAME[dir]}`, yUp: true }), bounds: [0, -500, 8000, 3000] }; }
-  const v = viewDir(dir, part.northDeg), right: P = [-v[1], v[0]];
+  const v = viewDir(dir, projectNorth(B)), right: P = [-v[1], v[0]];
   const sOf = (p: P) => dot(p, right), dOf = (p: P) => dot(p, v);
   const levels = [...B.levels].sort((x, y) => x.level.elevation_mm - y.level.elevation_mm);
   type Face = { depth: number; draw: () => void };
@@ -364,7 +390,7 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
   const all = b.items.flatMap(i => i.points);
   const [s0, , s1] = all.length ? bbox(all) : [0, 0, 1000, 0];
   ground(b, s0, s1, terrain);
-  levelMarks(b, levels, s0, s1, part);
+  levelMarks(b, levels, s0, s1);
   const marks: Mark[] = [{ z: terrain, label: 'teren' }];
   for (const r of B.roofs) { const zz = roofPlanes(r).flat().map(q => q[2] + lift(r)); marks.push({ z: Math.max(...zz), label: 'kalenica' }, { z: Math.min(...zz), label: 'okap' }); }
   sideMarks(b, marks, s0, levels, part);
@@ -372,11 +398,23 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
   vdims.push(terrain);
   const zs = [...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q);
   b.chain('dims', zs.map(z => [s1 + 900, z] as P), -6, part.units, -14);
-  const xs = [...new Set([Math.round(s0), ...sdims, Math.round(s1)])].sort((p, q) => p - q);
-  b.chain('dims', xs.map(x => [x, Math.min(e0, terrain) - 400] as P), -6, part.units, -13);
+  // horizontal dimensions: openings chained between the wall corners; the overall row gives the building width
+  // (wall corner to wall corner) with the roof overhangs dimensioned separately beside it
+  const outerWalls = allWalls.filter(x => x.w.kind !== 'partition').flatMap(x => x.w.footprint.map(sOf));
+  const [wA, wB] = outerWalls.length ? [Math.round(Math.min(...outerWalls)), Math.round(Math.max(...outerWalls))] : [Math.round(s0), Math.round(s1)];
+  const yd = Math.min(e0, terrain) - 400;
+  const xs = [...new Set([wA, ...[...sdims].filter(x => x > wA && x < wB), wB])].sort((p, q) => p - q);
+  if (xs.length > 2) b.chain('dims', xs.map(x => [x, yd] as P), -6, part.units);
+  b.dim('dims', [wA, yd], [wB, yd], xs.length > 2 ? -13 : -6, part.units);
+  const roofS = B.roofs.flatMap(r => roofPlanes(r).flat().map(([x, y]) => sOf([x, y])));
+  if (roofS.length) {
+    const rA = Math.round(Math.min(...roofS)), rB = Math.round(Math.max(...roofS)), off = xs.length > 2 ? -13 : -6;
+    if (wA - rA > 1) b.dim('dims', [rA, yd], [wA, yd], off, part.units);
+    if (rB - wB > 1) b.dim('dims', [wB, yd], [rB, yd], off, part.units);
+  }
   titleBlock(b, (s0 + s1) / 2, Math.max(...zs, 0) + 900, `ELEWACJA ${DIR_NAME[dir].toUpperCase()}`, part.template);
   const st = weakest([B.status, ...B.roofs.map(r => r.status)]);
-  return applyTemplate(b.drawing({ title: `Elewacja ${DIR_NAME[dir]}`, yUp: true, datum: datumText(part), ...(st ? { status: st } : {}) }), part.template);
+  return declutterOpenings(applyTemplate(b.drawing({ title: `Elewacja ${DIR_NAME[dir]}`, yUp: true, datum: datumText(part), ...(st ? { status: st } : {}) }), part.template), part.template);
 }
 export function convexHull(pts: P[]): P[] {
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -398,8 +436,9 @@ function inside(p: P, poly: P[]): boolean {
 /** All four façades in a 2×2 arrangement (N E / S W). */
 export function elevationsSheet(part: SectionPart, B: BuildingIn | undefined): Drawing {
   const ds = (['N', 'E', 'S', 'W'] as Dir[]).map(d => elevationDrawing(part, B, d));
-  const bs = ds.map(d => bbox(d.items.flatMap(i => i.points).concat([[0, 0]])));
-  const w = Math.max(...bs.map(x => x[2] - x[0])) + 4000, h = Math.max(...bs.map(x => x[3] - x[1])) + 3500;
+  // full extents (level-mark labels, titles, dimension chains) at the template scale, so the four never overlap
+  const sc = templateOf(part.template).scale, bs = ds.map(d => drawingExtents(d, sc));
+  const w = Math.max(...bs.map(x => x[2] - x[0])) + 15 * sc, h = Math.max(...bs.map(x => x[3] - x[1])) + 15 * sc;
   const items: DItem[] = [];
   ds.forEach((d, i) => {
     const ox = (i % 2) * w - bs[i][0], oy = (i < 2 ? h : 0) - bs[i][1];
@@ -426,7 +465,7 @@ export function cutPlan(part: SectionPart, B: BuildingIn | undefined): Drawing {
   return b.drawing({ title: 'Rzut z linią przekroju' });
 }
 
-const building = (inputs: ResolvedInputs) => inputPayloads<BuildingIn>(inputs, 'building')[0];
+export const building = (inputs: ResolvedInputs) => inputPayloads<BuildingIn>(inputs, 'building')[0] as BuildingIn | undefined;
 const sec = (parts: Parts) => SectionPart.parse(readPart<SectionPart>(parts, SECTION) ?? {});
 export const outputs: Record<string, OutputDef> = {
   view: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => { const p = sec(parts); return p.mode === 'elevation' ? elevationDrawing(p, building(inputs), p.direction) : sectionDrawing(p, building(inputs)); } },

@@ -1,16 +1,16 @@
 // Annotated plan drawing for documentation (architect review B4): Drawing2D@1.2 "Rzut – rysunek" – what a Polish
 // architectural floor plan needs at 1:100 / 1:50:
-//   walls cut at the openings, hatched per layer and wall kind (masonry / reinforced concrete / insulation layer of
-//   exterior walls / partitions), the wall contour with the cut pen;
+//   walls cut at the openings, hatched per layer with its material (masonry / aerated concrete / reinforced concrete /
+//   drywall / insulation layer of exterior walls – partitions too), the wall contour with the cut pen;
 //   door leaves with swings (garage / overhead doors without a swing: dashed), window symbols, opening tags
-//   "O1 90/150" (structural width / height in cm);
+//   "O1 90/150" (structural width / height in cm; windows with the sill height "O1 150/150 h=85");
 //   room tags: number, name, area m², optional floor finish, the room's floor level;
 //   three exterior dimension chains per side (openings, wall segments / projections, overall) + clear room dimensions;
 //   storey levels, north arrow, scale bar, hatch legend.
 // Pure: PlanSolution + parts → Drawing (paper sizes are given in paper mm and converted with the scale).
 import type { Parts, Status } from '../../sdk';
 import { urnOf, weakest } from '../../sdk';
-import { DrawingBuilder, HATCHES, fmtArea, fmtLen, fmtLevel, type DItem, type Drawing, type HatchId, type P } from '../../sdk/drawing';
+import { DrawingBuilder, HATCHES, fmtArea, fmtLen, fmtLevel, textWidth, type DItem, type Drawing, type HatchId, type P } from '../../sdk/drawing';
 import { poleOfInaccessibility } from '../../sdk/ui/labels';
 import { outerEdges, type PlanSolution, type SolvedOpening, type SolvedWall } from '../../kernel';
 import { planParts } from './plan-model';
@@ -54,11 +54,20 @@ function clipHalf(poly: P[], o: P, d: P, t: number, s: 1 | -1): P[] {
   return out.length >= 3 ? out.map(p => [r1(p[0]), r1(p[1])] as P) : [];
 }
 
+/** Hatch of a structural layer from its material (Polish drawing customs); null when the material says nothing. */
+export function materialHatch(material: string): HatchId | null {
+  const m = material.toLowerCase();
+  if (/komórk|gazobet|ytong|suporex|\baac\b|aerated/.test(m)) return 'aac';
+  if (/g-k|gipsowo|stelaż|profil|drywall|\bcw\d/.test(m)) return 'drywall';
+  if (/żelbet|beton|\brc\b|concrete/.test(m)) return 'rc';
+  if (/silikat|cegł|ceramik|pustak|brick|sand-lime|ceramic|block|bloczek|kamień|\bmur\b|masonry/.test(m)) return 'masonry';
+  return null;
+}
 function layerHatch(w: SolvedWall, l: SolvedWall['layers'][number]): HatchId | null {
   if (l.fn === 'insulation') return 'insulation';
   if (l.fn !== 'core') return null;
-  if (/żelbet|beton(?! komórk)|rc\b/i.test(l.material)) return 'rc';
-  return w.kind === 'partition' ? 'partition' : 'masonry';
+  // every wall – partitions too – is hatched with its material; the generic hatch only when the material is unknown
+  return materialHatch(l.material) ?? (w.kind === 'partition' ? 'partition' : 'masonry');
 }
 
 /** Interval of an opening along its host (from host.a), from its cut polygon. */
@@ -87,6 +96,29 @@ function clearSpan(poly: readonly (readonly [number, number])[], p: P, axis: 0 |
   xs.sort((x, y) => x - y);
   for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i] <= p[k] && p[k] <= xs[i + 1]) return [xs[i], xs[i + 1]];
   return null;
+}
+
+/** A line across the room (axis 0: horizontal at y = v, axis 1: vertical at x = v) usable for a clear dimension:
+ *  inside the room over the tag's extent [lo, hi] and at least 300 mm from the walls it runs along. */
+function clearLine(poly: P[], axis: 0 | 1, v: number, lo: number, hi: number): boolean {
+  const p = (t: number): P => (axis === 0 ? [t, v] : [v, t]);
+  if (![lo, (lo + hi) / 2, hi].every(t => pointInPoly(p(t), poly))) return false;
+  const q = (t: number, d: number): P => (axis === 0 ? [t, v + d] : [v + d, t]);
+  return [-300, 300].every(d => pointInPoly(q((lo + hi) / 2, d), poly));
+}
+/** Anchor of a room tag: the pole of inaccessibility when the tag box (half width hw, top / bottom extents) fits the
+ *  room there, else the nearest position inside the room where it fits (small rooms: the tag is nudged off the
+ *  walls); the pole when it fits nowhere. */
+export function tagAnchor(poly: P[], pole: P, hw: number, top: number, bottom: number): P {
+  const fitsAt = (c: P) => [[-hw, -top], [hw, -top], [hw, bottom], [-hw, bottom], [0, -top], [0, bottom], [-hw, 0], [hw, 0]].every(([dx, dy]) => pointInPoly([c[0] + dx, c[1] + dy], poly));
+  if (fitsAt(pole)) return pole;
+  const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]), [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  let best: P | null = null, bd = Infinity;
+  for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
+    const c: P = [x0 + ((x1 - x0) * i) / 16, y0 + ((y1 - y0) * j) / 16], d = Math.hypot(c[0] - pole[0], c[1] - pole[1]);
+    if (d < bd && fitsAt(c)) { best = c; bd = d; }
+  }
+  return best ? [r1(best[0]), r1(best[1])] : pole;
 }
 
 const mLabel = (mm: number) => String(+(mm / 1000).toFixed(2)).replace('.', ',');
@@ -162,7 +194,7 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
     // tag "O1 90/150" outside (exterior walls) or on the side away from the leaf
     const probe = (side: -1 | 1) => at((sp[0] + sp[1]) / 2, faceOff(w, side) + side * 300);
     const side: -1 | 1 = !inRoom(probe(-1)) ? -1 : !inRoom(probe(1)) ? 1 : (op.kind === 'door' ? (-(op.side ?? 1) as -1 | 1) : 1);
-    const txt = `${op.id} ${fmtLen(op.width.v, 'cm')}/${fmtLen(op.head.v - op.sill.v, 'cm')}`;
+    const txt = `${op.id} ${fmtLen(op.width.v, 'cm')}/${fmtLen(op.head.v - op.sill.v, 'cm')}${op.kind === 'window' ? ` h=${fmtLen(op.sill.v, 'cm')}` : ''}`;
     let rot = (Math.atan2(-dir[1], dir[0]) * 180) / Math.PI;
     if (rot > 90.5 || rot <= -89.5) rot = rot > 0 ? rot - 180 : rot + 180;
     tag(b.text('notes', at((sp[0] + sp[1]) / 2, faceOff(w, side) + side * pm(3)), txt, { size: 2, rot: Math.round(rot * 1000) / 1000, pick, cat: 'annotation' }), `tag:${op.id}`, 'opening-tag');
@@ -173,21 +205,27 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
   const finishOf = new Map(pp.rooms.rooms.map(r => [r.id, r.finishes?.floor ?? r.finishes?.posadzka ?? r.finishes?.podłoga]));
   for (const r of s.rooms) {
     if (r.polygon.length < 3) continue;
-    const poly = r.polygon as P[], c = poleOfInaccessibility(poly).pt as P, g = `tag:${r.id}`, pick = urn(r.id);
+    const poly = r.polygon as P[], g = `tag:${r.id}`, pick = urn(r.id);
     if (r.status === 'assumed') assumed.push({ urn: pick, label: `${r.id}: pomieszczenie`, status: r.status });
+    const fin = finishOf.get(r.id), area = `${fmtArea(r.area_m2.v)} m²`;
+    // tag box in paper mm around its anchor c: number circle on top … level mark at the bottom
+    const half = Math.max(textWidth(r.name, 2.5), textWidth(area, 2.5, true), fin ? textWidth(fin, 2) : 0, textWidth(`▼ ${fmtLevel(lvl)}`, 2), 5.2) / 2 + 0.8;
+    const top = 7.9, bottom = (fin ? 8.6 : 5.6) + 1.2;
+    const c = tagAnchor(poly, poleOfInaccessibility(poly).pt as P, pm(half), pm(top), pm(bottom));
+    const box = { x0: c[0] - pm(half), x1: c[0] + pm(half), y0: c[1] - pm(top), y1: c[1] + pm(bottom) };
     tag(b.circle('rooms', [c[0], c[1] - pm(5)], 2.6, { paper: true, pen: 'thin', cat: 'annotation' }), g, 'room-tag');
     tag(b.text('rooms', [c[0], c[1] - pm(5)], String(r.number), { size: 2.5, bold: true, pick }), g, 'room-tag');
     tag(b.text('rooms', [c[0], c[1] - pm(1.2)], r.name, { size: 2.5, pick }), g, 'room-tag');
-    tag(b.text('rooms', [c[0], c[1] + pm(2.4)], `${fmtArea(r.area_m2.v)} m²`, { size: 2.5, bold: true, pick }), g, 'room-tag');
-    const fin = finishOf.get(r.id);
+    tag(b.text('rooms', [c[0], c[1] + pm(2.4)], area, { size: 2.5, bold: true, pick }), g, 'room-tag');
     if (fin) tag(b.text('rooms', [c[0], c[1] + pm(5.6)], fin, { size: 2, pick }), g, 'room-tag');
     tag(b.text('rooms', [c[0], c[1] + pm(fin ? 8.6 : 5.6)], `▼ ${fmtLevel(lvl)}`, { size: 2 }), `level:${r.id}`, 'level-mark');
-    // clear room dimensions (w świetle) along lines through the tag, kept off the tag text
-    const hy: P = [c[0], c[1] + pm(11)], vx: P = [c[0] + pm(14), c[1]];
-    const hs = clearSpan(poly, pointInPoly(hy, poly) ? hy : c, 0), vs = clearSpan(poly, pointInPoly(vx, poly) ? vx : c, 1);
-    const yH = pointInPoly(hy, poly) ? hy[1] : c[1], xV = pointInPoly(vx, poly) ? vx[0] : c[0];
-    if (hs) tag(b.dim('dims', [r1(hs[0]), r1(yH)], [r1(hs[1]), r1(yH)], 0, 'cm'), `room:${r.id}:x`);
-    if (vs) tag(b.dim('dims', [r1(xV), r1(vs[0])], [r1(xV), r1(vs[1])], 0, 'cm'), `room:${r.id}:y`);
+    // clear room dimensions (w świetle): on a line clear of the tag box – below / above it (the text sits above the
+    // line), right / left of it (the text sits left of the line); none when the room has no such line
+    const hLine = [box.y1 + pm(4.5), box.y0 - pm(1)].find(y => clearLine(poly, 0, y, box.x0, box.x1));
+    const vLine = [box.x1 + pm(4.5), box.x0 - pm(1)].find(x => clearLine(poly, 1, x, box.y0, box.y1));
+    const hs = hLine !== undefined ? clearSpan(poly, [c[0], hLine], 0) : null, vs = vLine !== undefined ? clearSpan(poly, [vLine, c[1]], 1) : null;
+    if (hs && hLine !== undefined) tag(b.dim('dims', [r1(hs[0]), r1(hLine)], [r1(hs[1]), r1(hLine)], 0, 'cm'), `room:${r.id}:x`);
+    if (vs && vLine !== undefined) tag(b.dim('dims', [r1(vLine), r1(vs[0])], [r1(vLine), r1(vs[1])], 0, 'cm'), `room:${r.id}:y`);
   }
 
   // ───── exterior dimension chains: openings / wall segments & projections / overall, on all four sides ─────

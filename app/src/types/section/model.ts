@@ -16,7 +16,8 @@ export const SectionPart = z.object({
   depth_mm: z.number().positive().nullable().default(null),
   /** elevation shown on `view` in elevation mode. */
   direction: z.enum(['N', 'E', 'S', 'W']).default('S'),
-  /** project north: angle (deg, clockwise) of geographic north from plan "up" (−y). */
+  /** Deprecated (B5): no longer read. The project north comes from the floor plan (Geometry.Level@1.4 `northDeg`,
+   *  carried in the Geometry.Building levels) – one north for the plan arrow, the site and the elevation names. */
   northDeg: z.number().min(-360).max(360).default(0),
   template: z.enum(['permit', 'electrical', 'tiling', 'client']).default('permit'),
   units: z.enum(['cm', 'mm']).default('cm'),
@@ -51,6 +52,8 @@ export interface BuildingIn {
     rooms: { urn: string; polygon: P2[]; status: ReadingStatus; name?: string; id?: string; clearHeight_mm?: number }[];
     /** `top_mm` relative to the level FFL; `over` = the ceiling slab above the storey (from the building model). */
     slabs: { urn: string; outline: P2[]; thickness_mm: number; top_mm: number; status: ReadingStatus; over?: boolean }[];
+    /** Geometry.Level@1.4: plan bearing of true north (deg clockwise from plan up) – the floor plan's north. */
+    northDeg?: number;
   }[];
   roofs: { urn: string; outline: P2[]; pitchDeg: number; ridge_mm: number; status: ReadingStatus }[];
   stairs?: { urn: string; outline: P2[]; risers: number }[];

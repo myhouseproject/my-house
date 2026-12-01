@@ -8,7 +8,10 @@ import { citation, DERIVED, needsVerify, RULES, type RuleMeta, type RuleSeverity
 export interface RoomFact {
   urn: string; id: string; name: string; area_m2: number; clearHeight_mm: number;
   uses: RoomUse[]; useSource: 'classification' | 'name' | 'none';
-  /** Ventilation marker found (name, classification code 'vent' or an opening label). */
+  /** Ventilation as set in the room inspector (Geometry.Level@1.4 `ventilation`); absent = not stated. */
+  ventilation?: 'gravity' | 'mechanical' | 'none';
+  /** Room is ventilated: the stated ventilation (gravity/mechanical) or – when not stated – a marker in the name,
+   *  the classification code 'vent' or an opening label (fallback). */
   ventMarker: boolean;
 }
 export interface OpeningFact {
@@ -49,9 +52,9 @@ export interface Finding {
 
 // ───────────── facts ─────────────
 type Cls = readonly { system: string; code: string }[] | undefined;
-/** The Geometry.Level@1.1 payload shape the rules read (structural – the contract type lives with its producer). */
+/** The Geometry.Level@1.4 payload shape the rules read (structural – the contract type lives with its producer). */
 export interface LevelLike {
-  rooms: { urn: string; id: string; number: number; name: string; area_m2: number; clearHeight_mm: number; classification?: Cls }[];
+  rooms: { urn: string; id: string; number: number; name: string; area_m2: number; clearHeight_mm: number; classification?: Cls; ventilation?: 'gravity' | 'mechanical' | 'none' }[];
   openings: { urn: string; id: string; type: 'window' | 'door' | 'passage'; host: string; width_mm: number; sill_mm: number; head_mm: number; rooms: number[]; label?: string }[];
   walls: { id: string; kind: string }[];
   /** Kernel PlanSolution (optional) – exterior walls are read from its wall kinds when present. */
@@ -71,8 +74,10 @@ export function factsFromLevel(g: LevelLike): BuildingFacts {
   const rooms: RoomFact[] = g.rooms.map(r => {
     const c = classifyRoom(r.name, r.classification ?? undefined);
     const code = r.classification?.find(x => x.system === ROOM_USE_SYSTEM)?.code ?? '';
-    const ventMarker = VENT_MARKER.test(r.name) || /\bvent\b/.test(code.replace(/[,+]/g, ' ')) || openings.some(o => o.rooms.includes(r.id) && !!o.label && VENT_MARKER.test(o.label));
-    return { urn: r.urn, id: r.id, name: r.name, area_m2: r.area_m2, clearHeight_mm: r.clearHeight_mm, uses: c.uses, useSource: c.source, ventMarker };
+    const v = r.ventilation === 'gravity' || r.ventilation === 'mechanical' || r.ventilation === 'none' ? r.ventilation : undefined;
+    const ventMarker = v ? v !== 'none'
+      : VENT_MARKER.test(r.name) || /\bvent\b/.test(code.replace(/[,+]/g, ' ')) || openings.some(o => o.rooms.includes(r.id) && !!o.label && VENT_MARKER.test(o.label));
+    return { urn: r.urn, id: r.id, name: r.name, area_m2: r.area_m2, clearHeight_mm: r.clearHeight_mm, uses: c.uses, useSource: c.source, ...(v ? { ventilation: v } : {}), ventMarker };
   });
   return { rooms, openings };
 }
@@ -173,15 +178,21 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
   // 4. garage: a vehicle door in an exterior wall; no door straight into a room for people
   for (const g of f.rooms.filter(r => has(r, 'garage'))) {
     const own = f.openings.filter(o => o.kind !== 'window' && o.rooms.includes(g.id));
-    const gates = own.filter(o => o.exterior && o.width_mm + EPS >= DERIVED.vehicleDoorMin_mm);
-    const R = RULES.garageDoor;
+    const gates = own.filter(o => o.exterior && (o.width_mm + EPS >= DERIVED.vehicleDoorMin_mm || (!!o.label && /bram|gara|garage/i.test(o.label))));
+    const R = RULES.garageDoor, w = R.params.w_m * 1000, h = R.params.h_m * 1000;
+    const req = { pl: `${mPl(w)} × ${mPl(h)} m`, en: `${m(w)} × ${m(h)} m` };
+    const preset = { pl: `„Brama garażowa ${Math.round(w / 10)} × 212”`, en: `'Brama garażowa ${Math.round(w / 10)} × 212'` };
     if (!gates.length)
-      add(R, g, { pl: `${label(g)}: brak bramy wjazdowej – garaż potrzebuje bramy w ścianie zewnętrznej (szerokość ≥ ${mPl(DERIVED.vehicleDoorMin_mm)} m; WT: ≥ ${mPl(R.params.w_m * 1000)} × ${mPl(R.params.h_m * 1000)} m).`, en: `${label(g)}: no vehicle door – a garage needs a door in an exterior wall (width ≥ ${m(DERIVED.vehicleDoorMin_mm)} m; WT: ≥ ${m(R.params.w_m * 1000)} × ${m(R.params.h_m * 1000)} m).` },
-        { pl: 'Wstaw bramę garażową (np. 2,60 × 2,10 m) w ścianie zewnętrznej garażu – narzędzie Otwór, rodzaj Drzwi.', en: 'Insert a garage door (e.g. 2.60 × 2.10 m) in an exterior wall of the garage – Opening tool, kind Door.' },
-        { severity: 'error' }, 'no-gate');
-    else for (const o of gates) if (o.width_mm + EPS < R.params.w_m * 1000 || (o.height_mm > 0 && o.height_mm + EPS < R.params.h_m * 1000))
-      add(R, o, { pl: `Brama ${o.id} garażu ${label(g)}: ${mPl(o.width_mm)} × ${mPl(o.height_mm)} m – WT wymaga ≥ ${mPl(R.params.w_m * 1000)} × ${mPl(R.params.h_m * 1000)} m.`, en: `Garage door ${o.id} of ${label(g)}: ${m(o.width_mm)} × ${m(o.height_mm)} m – WT requires ≥ ${m(R.params.w_m * 1000)} × ${m(R.params.h_m * 1000)} m.` },
-        { pl: 'Zastosuj szerszą bramę (czy 2,60 m dotyczy jednego stanowiska w domu jednorodzinnym – do weryfikacji).', en: 'Use a wider door (whether 2.60 m applies per bay in a single-family house is to verify).' });
+      add(R, g, { pl: `${label(g)}: brak bramy wjazdowej – garaż potrzebuje wjazdu lub bramy w ścianie zewnętrznej o wymiarach w świetle co najmniej ${req.pl}.`, en: `${label(g)}: no vehicle entrance – a garage needs an entrance or door in an exterior wall of at least ${req.en} in the clear.` },
+        { pl: `Wstaw bramę garażową (np. ${preset.pl}) w ścianie zewnętrznej garażu – narzędzie Otwór, rodzaj Drzwi.`, en: `Insert a garage door (e.g. ${preset.en}) in an exterior wall of the garage – Opening tool, kind Door.` },
+        {}, 'no-gate');
+    else for (const o of gates) {
+      const narrow = o.width_mm + EPS < w, low = o.height_mm > 0 && o.height_mm + EPS < h;
+      if (!narrow && !low) continue;
+      add(R, o, { pl: `Brama ${o.id} garażu ${label(g)}: ${mPl(o.width_mm)} × ${mPl(o.height_mm)} m – wymagane co najmniej ${req.pl} w świetle.`, en: `Garage door ${o.id} of ${label(g)}: ${m(o.width_mm)} × ${m(o.height_mm)} m – at least ${req.en} in the clear required.` },
+        { pl: `Zastosuj bramę o wymiarach w świetle co najmniej ${req.pl} (np. ${preset.pl} lub szerszą).`, en: `Use a door of at least ${req.en} in the clear (e.g. ${preset.en} or wider).` },
+        narrow ? { fix: { label: { pl: `Poszerz bramę do ${mPl(w)} m`, en: `Widen the door to ${m(w)} m` }, intent: { kind: 'opening-width', opening: o.id, value_mm: w } } } : {});
+    }
     for (const o of own.filter(x => !x.exterior)) {
       const other = o.rooms.map(id => roomById.get(id)).find(r => r && r.id !== g.id && has(r, 'habitable'));
       if (!other) continue;
@@ -194,15 +205,21 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
     }
   }
 
-  // 5. ventilation of bathrooms, WCs and kitchens
+  // 5. ventilation of bathrooms, WCs and kitchens (WT 2026 §146 ust. 2, §149 ust. 2): a window or a stated/marked
+  // ventilation clears it; a room explicitly set to "brak" is reported even with a window (it is the extract side)
   if (!opts.mechanicalVentilation) {
-    const R = RULES.ventFlow;
+    const R = RULES.ventWetRooms;
+    const setIt = { pl: 'Zaznacz pomieszczenie na rzucie i ustaw „Wentylacja”: grawitacyjna (kanał wywiewny) lub mechaniczna (wentylator, rekuperacja).', en: 'Select the room on the plan and set "Ventilation": gravity (extract duct) or mechanical (fan, MVHR).' };
     for (const r of f.rooms) {
-      if (!(has(r, 'bathroom') || has(r, 'wc') || has(r, 'kitchen')) || r.ventMarker || windowsOf(r).length) continue;
+      if (!(has(r, 'bathroom') || has(r, 'wc') || has(r, 'kitchen'))) continue;
       const what = has(r, 'kitchen') ? { pl: 'kuchnia', en: 'kitchen' } : { pl: 'pomieszczenie sanitarne', en: 'sanitary room' };
-      add(R, r, { pl: `${label(r)}: brak wentylacji – ${what.pl} nie ma okna ani oznaczonej wentylacji (wywiewu).`, en: `${label(r)}: no ventilation – the ${what.en} has no window and no marked ventilation (extract).` },
-        { pl: 'Dodaj kanał wentylacji grawitacyjnej lub wentylator wywiewny i oznacz go: dopisz „wentylacja” w nazwie pomieszczenia albo w oznaczeniu kratki (np. „Łazienka · wentylacja”, także przy rekuperacji).', en: 'Add a gravity duct or an extract fan and mark it: add "wentylacja" to the room name or a grille label (e.g. "Bathroom · wentylacja", also with MVHR).' },
-        { severity: 'warning' });
+      if (r.ventilation === 'none')
+        add(R, r, { pl: `${label(r)}: wentylacja ustawiona na „brak” – ${what.pl} wymaga wywiewu (powietrze przepływa z pokoi do kuchni i pomieszczeń sanitarnych).`, en: `${label(r)}: ventilation set to "none" – the ${what.en} needs extract (air flows from the rooms to the kitchen and sanitary rooms).` },
+          { pl: `Dodaj kanał wentylacji grawitacyjnej lub wentylator wywiewny. ${setIt.pl}`, en: `Add a gravity duct or an extract fan. ${setIt.en}` }, { severity: 'warning' }, 'none');
+      else if (!r.ventMarker && !windowsOf(r).length)
+        add(R, r, { pl: `${label(r)}: brak wentylacji – ${what.pl} nie ma okna ani ustawionej wentylacji (wywiewu).`, en: `${label(r)}: no ventilation – the ${what.en} has no window and no ventilation set (extract).` },
+          { pl: `${setIt.pl} Bez kanału lub wentylatora dodaj go w projekcie.`, en: `${setIt.en} Without a duct or fan, add one to the design.` },
+          { severity: 'warning' });
     }
   }
 
@@ -210,7 +227,7 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
   for (const r of f.rooms) if (r.useSource === 'none')
     out.push({ key: `rules.unclassified:${r.id}`, rule: { ...RULES.hHabitable, id: 'rules.room-use', kind: 'practice', severity: 'info', confidence: 'high', title: { pl: 'Funkcja pomieszczenia', en: 'Room use' }, params: {} },
       severity: 'info', element: r.id, elementUrn: r.urn,
-      message: { pl: `${r.id}: nieznana funkcja pomieszczenia – nadaj nazwę (np. „Sypialnia”, „Łazienka”, „Garaż”), aby sprawdzić wymagania WT.`, en: `${r.id}: unknown room use – name the room (e.g. "Bedroom", "Bathroom", "Garage") so the WT requirements can be checked.` },
+      message: { pl: `${r.id}: nieznana funkcja pomieszczenia – wybierz „Funkcja pomieszczenia” w inspektorze albo nadaj nazwę (np. „Sypialnia”, „Łazienka”, „Garaż”), aby sprawdzić wymagania WT.`, en: `${r.id}: unknown room use – pick "Room use" in the inspector or name the room (e.g. "Bedroom", "Bathroom", "Garage") so the WT requirements can be checked.` },
       hint: { pl: `Rozpoznawane funkcje: ${Object.values(ROOM_USE_LABEL).map(x => x.pl).join(', ')}.`, en: `Recognised uses: ${Object.values(ROOM_USE_LABEL).map(x => x.en).join(', ')}.` },
       source: { pl: 'my-house · klasyfikacja pomieszczeń', en: 'my-house · room classification', verify: false } });
 

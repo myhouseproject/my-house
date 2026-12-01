@@ -1,5 +1,5 @@
 /* Drawing sheet set editor: list · true-scale preview · inspector (phone < 768 px: stacked). */
-.mh-sheetset{display:flex;flex-direction:column;height:100%;min-height:max(520px,calc(100vh - 116px));font-size:13px;color:var(--ink)}
+.mh-sheetset{display:flex;flex-direction:column;height:100%;min-height:420px;font-size:13px;color:var(--ink)}
 .mh-sheetset .sh-bar{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--surface)}
 .mh-sheetset .sh-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--muted-bg);border-bottom:1px solid var(--line)}
 .mh-sheetset .sh-banner.warn{background:#FFF4DC;border-color:#E9C46A}
