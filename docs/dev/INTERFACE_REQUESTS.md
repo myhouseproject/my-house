@@ -556,3 +556,89 @@ model groups appear under Wstaw / Widok / Analiza with no editor change.
 - Shell (F): on a phone in landscape (844×390) the shell chrome (header, tabs, ribbon, status) leaves ~150 px for the
   canvas and the page scrolls; the editor fits the plan into the visible part only. Suggest the phone layout (or a
   compact ribbon) whenever height < 520 px.
+
+# R2 – B library-docs
+
+Branch `r2/library-docs`. Owned: `types/library/`, `types/documents/`, `types/photos/`, `types/underlay/`, `types/schedule/`,
+`contracts/` (FinishLayout@1 untouched). One file outside the ownership was edited – see B-07.
+
+## B-01 (tech lead + F) – flip the staged R2 contract versions (`contracts/r2b.ts`)
+Defined, tested (`contracts/r2b.test.ts`), additive, NOT registered yet because `sdk/conformance.test.ts` pins
+`sdk/ports.ts C` to the latest registered version. Producers already publish payloads valid under both versions.
+**Change:** add `...Object.values(R2B_STAGED)` to `CATALOGUE_V1` (move the replaced 1.0.0 entries – `ProductRef`, `TypeLibrary`,
+`ScaledUnderlay`, `FileSet`, and `Table` 1.1.0 – to `SUPERSEDED_V1`), append `R2B_STAGED_CHANGELOG` entries to `CHANGELOG`
+(same loop as R1), and in `sdk/ports.ts`: `ProductRef: '1.1.0', TypeLibrary: '1.1.0', ScaledUnderlay: '1.1.0', FileSet: '1.1.0',
+Table: '1.2.0', PhotoSet: '1.0.0'`. `PhotoSet@1.0.0` (new id) is registered already; the photos plugin declares its port by
+hand until `C` knows it. Optional: a data-type colour for PhotoSet in `ds/tokens.ts` (`file` group fits).
+- ProductRef 1.1: `products[]` = whole library on one port (`product` stays the first; `productsOf(payload)` reads both
+  shapes), `library {component, revision}`, product `id/category/manufacturer/collection/supplier/finish/colour/tags/size_mm/
+  texture/geometry/status`; collection `products` keyed by urn → element filters select single products.
+- TypeLibrary 1.1 (= R1-A7): opening type `name`, `nominal`, `structural`.
+- ScaledUnderlay 1.1 (= D-08) + `vectors` (B-02). FileSet 1.1: `version/versions/tags/kind/added/status`.
+- Table 1.2: `groups[] {key,label,depth,rows,totals}`, row `group`, `source {component, element}`, `cellStatus`.
+
+## B-02 (F – floor plan editor) – PDF vector snap layer + Trace mode (E14-F01-S07)
+The underlay publishes, per page, `ScaledUnderlay.pages[i].vectors = { segments: number[] /* flat x1,y1,x2,y2 in project mm */,
+count, truncated, minLength_mm }` (also on the top level for the first page). Segments are the page's own line work
+(pdf.js operator list in the render worker), cleaned (dups, < 1 pt dropped, collinear axis-aligned overlaps merged,
+longest first, ≤ 20 000), already transformed with the page `transform` and clipped to `crop`.
+Requested in the plan editor (types/floorplan, needs the underlay input port C-01):
+1. Snap targets from `vectors.segments`: endpoint, midpoint, nearest point on segment, segment–segment intersection; glyph
+   **"◇ PDF"** (label "wektor PDF"), visually distinct from model snaps; lower priority than model snaps at equal distance.
+2. Trace mode ("Obrys"): click inside a pair of parallel segments 50–500 mm apart → preview wall with axis on the midline,
+   thickness = distance (rounded to the nearest library wall type when within 10 mm), length = overlap; Enter accepts.
+3. Elements created from vectors carry the page provenance (D-09: `{ status:'project', source_status:'drawing', source_id }`).
+A spatial index (`sdk/ui SpatialIndex`) over the segments is enough (20 k segments).
+
+## B-03 (F – EditorHost) – `transact` host extra for "Użyj jako…" (E12-F01-S04)
+Documents plans one changeset (`core.createComponent` + `core.connect` with an element filter + `underlay.addPage` ×n, or
+`core.updateConnector` to widen an existing filter) – `types/documents/useas.ts planUseAs()`. Please pass
+`transact: (label, cmds) => runtime.transact(label, cmds)` next to `stageFile` in EditorHost (`EditorHostExtras.transact?`).
+Without it the button is disabled with an explanation. Undo removes the whole "Use as" in one step.
+
+## B-04 (F – shell Home) – "Upload anywhere" suggests a type
+`types/documents/useas.ts suggest({ name, mime }, firstBytes)` → `{ kind, uses: ('underlay'|'pricelist'|'quote'|'evidence')[] }`
+(pure). The Documents editor asks "Co to jest?" right after an upload. For Home's upload button please either move
+`suggest` + `USE_AS` to `sdk/` (no code change) or, after staging into a Documents component, open its editor – it shows
+the question for the newest file.
+
+## B-05 (costs owner / tech lead) – `costs` input `quotes: FileSet@^1 0..n`
+"Użyj jako → Wycena w kosztach" connects Documents `files` → `myhouse.costs.quotes`. The port does not exist yet; the
+connect is refused with the core message until it does.
+
+## B-06 (C – room sheet) – photos on the room sheet (E12-F02-S01 AC)
+Photos publish `pins: PhotoSet@1.0.0` (`photos[] { urn, blob, name, takenAt, caption, level, pin, heading_deg, elements[],
+annotations, tags, status }`). Please add `photos: PhotoSet@^1 0..n` to `types/room` and list photos whose `elements`
+contain the room URN or any element URN starting with `<roomUrn>.` (surfaces); show thumbnail, caption, date, ● measured.
+
+## B-07 (tech lead) – edited `sdk/catalog.test.ts` (F) – one line
+Library and Photos are no longer placeholders: moved `'library'`, `'photos'` from `PLANNED` to `READY` so the suite is
+green. Other agents making planned types ready will touch the same line – trivial merge.
+
+## B-08 (info) – part versions
+`documents files.yaml` stays version 1 (additive optional `history`, `tags`, `kind`), so `migrate/legacy.ts` (files/1) and
+its reverse mapping keep working. `schedule.yaml` is now version 3 (migrate 2→3: `groupBy/filters/order`, `level` hidden on
+room schedules); compute also reads unmigrated v1/v2 parts (`normalizeDef`). `library.yaml/1`, `photos.yaml/1` new.
+`underlay.yaml` stays 1 (optional `vectors` per page).
+
+## B-09 (F – package.json) – HEIC on demand
+E12-F02-S01 asks for HEIC decoded via WASM. No decoder is a dependency (e.g. `libheif-js`, LGPL-3). Today: HEIC uploads
+are stored and listed; Safari shows them, other browsers show an "open file" placeholder. Please decide on the dependency;
+the editor would `await import()` it only for HEIC files.
+
+## B-10 (A – cladding, D – interiors, E – model) – consuming the library
+- Read products with `productsOf(payload)` (contracts/r2b.ts). `FinishLayout.pieces[].product` / `bands[].product` = the
+  library product **id** (URN `<ws>/<library>#<id>` is stable across renames; the schedule matches id, URN or `#id`).
+- PatternLibrary ids: `grid`, `brick-1/2`, `brick-1/3`, `herringbone`, `chevron` (+ user patterns).
+- Tiles: `actual_mm {w,h}` (rectified size, w ≥ h), `thickness_mm`, `pack {pcs, m2}`, `texture {blob, size_mm}`.
+- Furniture/fittings: `size_mm {w,d,h}`; `geometry {blob (normalised GLB: metres, Y up, pivot at floor centre), bbox_m,
+  footprint_mm (plan: x right, y = −z), triangles, lods[]}`; plan symbols in the library part (`symbols[]`, id `sym-<product>`).
+
+## B-11 (info) – deviations
+- XLSX: own dependency-free writer (`types/schedule/xlsx.ts`) instead of SheetJS from a CDN – the CSP (`script-src 'self'`,
+  `connect-src 'self'`) forbids CDN code; output has group subtotal rows, frozen header, number formats.
+- Draco: decoder files are bundled (`?url`, same origin) and loaded only for Draco-compressed GLBs; meshopt likewise.
+  Not yet exercised in a real browser.
+
+D-12 (documents page inventory) – **resolved**: pdf.js in a Documents worker (`types/documents/pdf/`), `documents.setPages`
+re-reads PDFs uploaded before R2. D-08 and R1-A7 – implemented as staged contracts (B-01).

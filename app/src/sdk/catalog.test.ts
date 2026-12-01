@@ -9,8 +9,8 @@ import { pipelineFixtures } from './pipeline';
 import { unknownTypePlugin } from './planned';
 import type { ComponentTypePlugin } from './types';
 
-const READY = ['documents', 'survey', 'floorplan', 'model', 'schedule', 'room', 'underlay'];
-const PLANNED = ['photos', 'section', 'cladding', 'furnishing', 'kitchen', 'bathroom', 'lighting', 'plumbing', 'site', 'garden', 'costs', 'sheet', 'decision', 'render', 'assistant', 'library'];
+const READY = ['documents', 'survey', 'floorplan', 'model', 'schedule', 'room', 'underlay', 'library', 'photos'];   // R2 – B: library, photos ready (B-07)
+const PLANNED = ['section', 'cladding', 'furnishing', 'kitchen', 'bathroom', 'lighting', 'plumbing', 'site', 'garden', 'costs', 'sheet', 'decision', 'render', 'assistant'];
 
 describe('registry', () => {
   const reg = createBuiltinRegistry();

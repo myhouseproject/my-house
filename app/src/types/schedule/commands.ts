@@ -5,12 +5,12 @@ import { checkFilter, checkRow } from '../../kernel/measure/measure';
 import { standardMeasures } from '../../kernel/measure';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
-import { TEMPLATE_DEFS, columnUnit } from './compute';
+import { TEMPLATE_DEFS, columnUnit, normalizeDef } from './compute';
 import { checkUnits } from './units';
 import { compileVirtual } from './virtual';
 import { FieldFilter, SCHEDULE, SchedulePart, ScheduleColumn, TEMPLATES, type Template } from './model';
 
-const part = (parts: Readonly<Parts>): SchedulePart => SchedulePart.parse(readPart<SchedulePart>(parts, SCHEDULE));
+const part = (parts: Readonly<Parts>): SchedulePart => normalizeDef(readPart<SchedulePart>(parts, SCHEDULE));
 const put = (parts: Readonly<Parts>, p: SchedulePart): Parts => withPart(parts, SCHEDULE, p);
 const tplLabel = (t: Template, l: 'pl' | 'en') => TEMPLATE_DEFS[t].label[l];
 

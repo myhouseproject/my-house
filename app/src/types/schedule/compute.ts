@@ -10,7 +10,7 @@ import { SEMANTIC_SCHEMA, compileFilter, compileRow, evalRow, rowEvaluator } fro
 import { MeasureError } from '../../kernel/measure/lang';
 import type { CheckDef, ComponentId, OutputDef, Problem, ReadingStatus, ResolvedInputs } from '../../sdk';
 import { inputPayloads, readPart, weakest } from '../../sdk';
-import { SCHEDULE, SchedulePart, type Cell, type FieldFilter, type RoomSet, type ScheduleColumn, type SemanticModel, type Table, type Template } from './model';
+import { SCHEDULE, SchedulePart, emptySchedule, migrateSchedulePart, type Cell, type FieldFilter, type RoomSet, type ScheduleColumn, type SemanticModel, type Table, type Template } from './model';
 import { checkUnits, unitOfColumn } from './units';
 import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
 import { productsOf } from '../../contracts/r2b';
@@ -158,8 +158,17 @@ function sourceOf(urn: string, fallback: string | undefined): { component: strin
   return component ? { component, element: urn } : undefined;
 }
 
+/** Tolerant read of a definition: older part versions (when a caller hands unmigrated parts) are migrated here. */
+export function normalizeDef(raw: unknown): SchedulePart {
+  let v = raw as Record<string, unknown> | undefined;
+  if (v && typeof v.sort === 'string') v = migrateSchedulePart[1](v) as Record<string, unknown>;
+  if (v && !Array.isArray(v.groupBy)) v = migrateSchedulePart[2](v) as Record<string, unknown>;
+  const r = SchedulePart.safeParse(v);
+  return r.success ? r.data : { ...emptySchedule(), ...(typeof v?.title === 'string' ? { title: v.title } : {}) };
+}
+
 export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors: { port: string; component: string }[] = []): ScheduleResult {
-  const def = SchedulePart.parse(defIn);
+  const def = normalizeDef(defIn);
   const tpl = TEMPLATE_DEFS[def.template] ?? TEMPLATE_DEFS.rooms;
   const src = tpl.source ?? 'semantic';
   const errors: ScheduleResult['errors'] = [];
