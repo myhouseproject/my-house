@@ -1,0 +1,5411 @@
+# my-house rule pack: pl-wt2002t – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: pl-wt2002t
+  family: legal
+  jurisdiction: PL
+  title:
+    pl: Warunki techniczne 2002 – stosowanie przejściowe
+    en: Technical conditions 2002 – transitional application
+  act: Rozporządzenie Ministra Infrastruktury z 12.04.2002 w sprawie warunków technicznych, jakim powinny odpowiadać budynki i ich usytuowanie
+    (t.j. Dz.U. 2022 poz. 1225 z późn. zm.), w brzmieniu z 2026-09-20
+  publication: t.j. Dz.U. 2022 poz. 1225; amendments incl. Dz.U. 2023 poz. 2442, Dz.U. 2024 poz. 474/726
+  version: 2026.09.20
+  status: lapsed-transitional
+  lost_force: 2026-09-20/21
+  transitional_basis: 'art. 102a–102c Prawo budowlane (Dz.U. 2026 poz. 1161, in force 2026-09-02): investor declaration, usable for 18 months
+    from 2026-09-20 (until 2028-03-20); §394 WT2026 for proceedings started before 2026-12-01'
+  in_force_from: '2002-12-16'
+  in_force_to: '2028-03-20'
+  selection: 'per project, opt-in: project.legal_basis == ''pl-wt2002t'' and project.wt2002_declaration in [''art102a'',''art102b'',''par394'']'
+  notes: § numbers refer to WT2002 as consolidated in Dz.U. 2022 poz. 1225. The engine warns from 2027-12-20 that the transitional window closes
+    on 2028-03-20.
+  transitional_basis_detail:
+  - basis: art102a
+    ref: art. 102a Prawo budowlane (Dz.U. 2026 poz. 1161, in force 2026-09-02)
+    scope: permit (pozwolenie na budowę), zgłoszenie with design, legalisation (as summarised by secondary sources – verify scope against Dz.U. 2026 poz. 1161)
+    condition: investor declares in the application that PZT + PAB were prepared under WT2002 as in force on 2026-09-20
+    window:
+      from: '2026-09-20'
+      to: '2028-03-20'
+    engine: project.wt2002_declaration == art102a and project.application_date <= 2028-03-20; warning from 2027-12-20; error (blocks issued-sheet
+      pre-flight) after the deadline
+  - basis: art102b
+    ref: art. 102b Prawo budowlane
+    scope: works needing neither permit nor zgłoszenie
+    condition: no declaration; works started within the window may follow WT2002
+    window:
+      from: '2026-09-20'
+      to: '2028-03-20'
+    engine: project.procedure == none and project.wt2002_declaration == art102b
+  - basis: art102c
+    ref: art. 102c Prawo budowlane
+    scope: use and maintenance of existing residential buildings (former 1999 use regulation)
+    condition: existing buildings; informational in the platform (no design check)
+    window:
+      from: '2026-09-20'
+      to: '2028-03-20'
+    engine: info only
+  - basis: par394
+    ref: §394 WT2026 (Dz.U. 2026 poz. 1579)
+    scope: applications and proceedings started before 2026-12-01
+    condition: continue under WT2002 as in force on 2026-09-20 unless the applicant requests WT2026
+    window:
+      filed_before: '2026-12-01'
+    engine: project.wt2002_declaration == par394 and project.application_date < 2026-12-01
+  - basis: gap
+    ref: art. 5 ust. 1 PB (zasady wiedzy technicznej)
+    scope: applications filed 2026-09-21 … 2026-11-30 without a declaration
+    condition: no WT was in force; flag for manual review
+    window:
+      from: '2026-09-21'
+      to: '2026-11-30'
+    engine: info Problem "legal basis gap – review manually" when application_date falls in the window and no declaration is set
+  not_covered:
+  - gas-network WT (Dz.U. 2013 poz. 640) – lapsed 2026-09-20, not covered by art. 102a–102c (secondary source); distances kept as practice in landscape.yaml
+  - telecom-power WT (1995) – replaced by Dz.U. 2026 poz. 1461 (in force 2026-11-06)
+  pack_diff:
+    note: This pack is complete (the engine loads exactly one WT pack per project, and WT2002 § numbers must be cited), but every rule carries diff_vs_wt2026.
+      Use pack_diff for the impact view when switching the legal basis.
+    same: 125
+    differs:
+    - site.bnd-opening
+    - site.bnd-narrow-plot
+    - site.bnd-outbuilding
+    - site.obstruction-60
+    - site.sunlight
+    - site.sunlight-city
+    - site.access-two-way
+    - site.access-pedestrian
+    - site.access-building
+    - site.park-boundary
+    - site.waste-windows
+    - site.waste-boundary
+    - utilities.well-wwtp-drain
+    - sewage.tank-openings
+    - sewage.tank-boundary
+    - landscape.fence-sharp
+    - fire.fire-forest
+    - spaces.h-auxiliary
+    - ventilation.door-sanitary-vent
+    - stairs.stair-flight-risers
+    - stairs.stair-external-steps
+    - stairs.ramp-landing
+    - openings.garage-door
+    - heating.hearth
+    - ventilation.vent-heat-recovery
+    - gas.gas-wall-flue
+    wt2002_only:
+    - spaces.daylight-other
+    - finishes.floor-antistatic
+    - water.meter-location
+    - water.dhw-disinfection
+    - heating.heating-trv
+    - gas.gas-detection
+    - energy.window-area-a0max
+    wt2026_only_not_applicable:
+    - site.bnd-extension
+    - site.park-motorcycle
+    - site.park-aisle
+    - site.rain-onsite
+    - utilities.water-own-intake
+    - utilities.well-manure
+    - utilities.well-apron
+    - landscape.gate-width
+    - heating.hp-outdoor-boundary
+    - energy.pv-ground-boundary
+    - heating.oil-tank-distance
+    - fire.fire-boundary-wall
+    - fire.fire-multi-sfh-plot
+    - fire.fire-garage-separation
+    - fire.fire-gas-boiler-room
+    - fire.fire-vent-ducts
+    - fire.garage-no-installations
+    - openings.door-entrance-threshold
+    - gas.door-sanitary-vent-gas
+    - lighting.entrance-light
+    - building.roof-access
+    - building.roof-guard-flat
+    - ventilation.vent-exhaust-window
+    - electrical.telecom-duct
+    - energy.pv-building
+    - energy.bess
+    - energy.solar-obligation
+    - energy.ep-limit-2030
+    - energy.zero-emission-sources
+    - building.radon
+    - acoustics.acoustic-aq0
+counts:
+  rules: 158
+  defaults: 8
+  drawing_requirements: 0
+rules:
+- id: wt02.site.bnd-wall
+  diff_vs_wt2026: same
+  title:
+    pl: Ściana budynku – odległość od granicy działki
+    en: Building wall – distance to plot boundary
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 1 pkt 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: building_wall
+  check: wall.exterior and wall.faces_boundary and not is_set(wall.reduced_distance_basis) => dist_to_boundary(wall) >= $min_m
+  params:
+    min_m: 3.0
+  message:
+    pl: Ściana {subject} stoi {actual} m od granicy (wymagane ≥ {$min_m} m).
+    en: Wall {subject} is {actual} m from the boundary (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Odsuń budynek lub zastosuj wyjątek (MPZP, wąska działka, ściana bez otworów).
+    en: Move the building or use an allowed exception (local plan, narrow plot, blank wall).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-wall
+- id: wt02.site.bnd-opening
+  diff_vs_wt2026: differs
+  title:
+    pl: Okno/drzwi zwrócone do granicy – odległość
+    en: Window/door facing the boundary – distance
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 1 pkt 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: opening
+  check: opening.exterior and opening.faces_boundary => dist_to_boundary(opening.host_wall) >= $min_m
+  params:
+    min_m: 4.0
+  message:
+    pl: Otwór {subject} jest {actual} m od granicy (wymagane ≥ {$min_m} m).
+    en: Opening {subject} is {actual} m from the boundary (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przesuń otwór lub budynek; rozważ ścianę bez otworów od tej strony.
+    en: Move the opening or the building, or make that wall blank.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-opening
+  note: 'WT2002 measures 4 m from the wall with openings (oblique wall: corner may be 3 m if the opening edge is ≥ 4 m, §12 ust. 1a).'
+- id: wt02.site.bnd-roof-window
+  diff_vs_wt2026: same
+  title:
+    pl: Okno dachowe zwrócone do granicy
+    en: Roof window facing the boundary
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 6 pkt 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: roof_window
+  check: roof_window.faces_boundary => dist_to_boundary(roof_window) >= $min_m
+  params:
+    min_m: 4.0
+  message:
+    pl: Okno dachowe {subject} jest {actual} m od granicy (wymagane ≥ {$min_m} m).
+    en: Roof window {subject} is {actual} m from the boundary (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przenieś okno na połać niezwróconą do granicy lub dalej od granicy.
+    en: Move the roof window to another roof plane or further from the boundary.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-roof-window
+- id: wt02.site.bnd-projection
+  diff_vs_wt2026: same
+  title:
+    pl: Okap, balkon, daszek, taras, schody zewn. – odległość od granicy
+    en: Eaves, balcony, canopy, terrace, external stair – distance to boundary
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 6 pkt 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: projection
+  check: projection.faces_boundary and projection.kind not in ['accessible_ramp','underground_ramp'] and not projection.building_reduced_distance
+    => dist_to_boundary(projection) >= $min_m
+  params:
+    min_m: 1.5
+  message:
+    pl: '{subject} jest {actual} m od granicy (wymagane ≥ {$min_m} m).'
+    en: '{subject} is {actual} m from the boundary (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Skróć wysięg lub odsuń element.
+    en: Reduce the projection or move the element.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-projection
+- id: wt02.site.bnd-reduced
+  diff_vs_wt2026: same
+  title:
+    pl: Ściana przy granicy lub 1,5 m – warunki
+    en: Wall on the boundary or at 1.5 m – conditions
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 2–4
+  kind: law
+  severity: error
+  confidence: high
+  scope: building_wall
+  check: is_set(wall.reduced_distance_basis) => not wall.has_openings and (wall.on_boundary or dist_to_boundary(wall) >= $min_m)
+  params:
+    min_m: 1.5
+  message:
+    pl: Ściana {subject} korzysta z wyjątku odległościowego, ale ma otwory lub stoi bliżej niż {$min_m} m.
+    en: Wall {subject} uses the reduced-distance exception but has openings or is closer than {$min_m} m.
+  fix_hint:
+    pl: Usuń otwory albo zachowaj 1,5 m / ustaw ścianę w granicy.
+    en: Remove openings, or keep 1.5 m / build exactly on the boundary.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-reduced
+- id: wt02.site.bnd-reduced-mpzp
+  diff_vs_wt2026: same
+  title:
+    pl: Wyjątek 1,5 m / w granicy wymaga zgody w MPZP
+    en: 1.5 m / boundary exception requires the local plan
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 2
+  kind: law
+  severity: error
+  confidence: medium
+  scope: building_wall
+  check: wall.reduced_distance_basis == 'mpzp' => project.zoning.source == 'mpzp' and project.zoning.allows_boundary_building
+  params: {}
+  message:
+    pl: Wyjątek 'z MPZP' bez MPZP dopuszczającego taką zabudowę (decyzja WZ nie wystarcza).
+    en: Local-plan exception used, but no local plan allows it (a WZ decision is not enough).
+  fix_hint:
+    pl: Wybierz inną podstawę wyjątku lub zachowaj 3/4 m.
+    en: Choose another exception basis or keep 3/4 m.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-reduced-mpzp
+- id: wt02.site.bnd-narrow-plot
+  diff_vs_wt2026: differs
+  title:
+    pl: Wąska działka – warunek wyjątku
+    en: Narrow plot – exception condition
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 4 pkt 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: building_wall
+  check: wall.reduced_distance_basis == 'narrow_plot' => plot.width_m <= $max_width_m
+  params:
+    max_width_m: 16.0
+  message:
+    pl: 'Wyjątek ''wąska działka'' nie przysługuje: szerokość działki {actual} m > {$max_width_m} m.'
+    en: 'Narrow-plot exception not available: plot width {actual} m > {$max_width_m} m.'
+  fix_hint:
+    pl: Zachowaj odległości 3/4 m.
+    en: Keep the 3/4 m distances.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-narrow-plot
+- id: wt02.site.bnd-outbuilding
+  diff_vs_wt2026: differs
+  title:
+    pl: Garaż/budynek gospodarczy w granicy – gabaryty
+    en: Garage/outbuilding on the boundary – size limits
+  domain: site
+  component: site
+  applies_to:
+  - outbuilding
+  - garage-detached
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 4 pkt 3
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: building.kind in ['garage','outbuilding'] and building.detached and is_set(building.reduced_distance_basis) => building.boundary_wall_length_m
+    <= $max_len_m and building.height_m <= $max_h_m and not building.boundary_wall_has_openings
+  params:
+    max_len_m: 6.5
+    max_h_m: 3.0
+  message:
+    pl: Budynek {subject} przy granicy przekracza {$max_len_m} m długości lub {$max_h_m} m wysokości albo ma otwory.
+    en: Building {subject} on the boundary exceeds {$max_len_m} m length or {$max_h_m} m height, or has openings.
+  fix_hint:
+    pl: Skróć/obniż budynek lub odsuń go na 3 m.
+    en: Shorten/lower the building or move it to 3 m.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-outbuilding
+- id: wt02.site.bnd-eaves-reduced
+  diff_vs_wt2026: same
+  title:
+    pl: Okap przy budynku odsuniętym o 1,5 m
+    en: Eaves of a building at 1.5 m
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 7
+  kind: law
+  severity: error
+  confidence: high
+  scope: projection
+  check: projection.kind == 'eaves' and projection.building_reduced_distance => dist_to_boundary(projection) >= $min_m
+  params:
+    min_m: 1.0
+  message:
+    pl: Okap {subject} jest {actual} m od granicy (wymagane ≥ {$min_m} m).
+    en: Eaves {subject} are {actual} m from the boundary (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Skróć okap.
+    en: Shorten the eaves.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-eaves-reduced
+- id: wt02.site.bnd-livestock
+  diff_vs_wt2026: same
+  title:
+    pl: Budynek inwentarski/gospodarczy z otworem – od ściany mieszkalnej sąsiada
+    en: Livestock/farm building with opening – to neighbour's residential wall
+  domain: site
+  component: site
+  applies_to:
+  - outbuilding
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §12 ust. 8
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: building.kind == 'farm_outbuilding' and building.has_openings_facing_boundary => distance(building, site.neighbour_residential_walls)
+    >= $min_m
+  params:
+    min_m: 8.0
+  message:
+    pl: Budynek {subject} jest {actual} m od ściany mieszkalnej sąsiada (wymagane ≥ {$min_m} m).
+    en: Building {subject} is {actual} m from the neighbour's residential wall (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Odsuń budynek lub usuń otwory od strony sąsiada.
+    en: Move the building or remove openings facing the neighbour.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.bnd-livestock
+- id: wt02.site.obstruction-60
+  diff_vs_wt2026: differs
+  title:
+    pl: Przesłanianie okien pomieszczeń przeznaczonych na pobyt ludzi
+    en: Obstruction of habitable-room windows
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §13 ust. 1–3
+  kind: law
+  severity: warning
+  confidence: high
+  scope: window
+  check: window.room.habitable => obstruction_ok(window, $angle_deg, $far_limit_m, $ref_min_m)
+  params:
+    angle_deg: 60
+    far_limit_m: 35.0
+    ref_min_m: 0.0
+  message:
+    pl: W kącie 60° przed oknem {subject} jest przesłona bliżej niż jej wysokość.
+    en: Within the 60° sector in front of window {subject} an obstruction is closer than its height.
+  fix_hint:
+    pl: Zmień położenie okna/budynku lub przesłony; sprawdź wyjątki (maszty ≤ 3 m szer. ≥ 10 m).
+    en: Move the window/building or the obstruction; check exceptions (masts ≤ 3 m wide at ≥ 10 m).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.obstruction-60
+  note: Obstruction height from the lower edge of the lowest windows.
+- id: wt02.site.sunlight
+  diff_vs_wt2026: differs
+  title:
+    pl: Nasłonecznienie mieszkania
+    en: Sunlight of the dwelling
+  domain: site
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §60 ust. 1
+  kind: law
+  severity: warning
+  confidence: high
+  scope: dwelling
+  check: not site.city_centre => any(dwelling.rooms, it.habitable and sunlight_hours(it, 'equinox', $window, $min_angle_deg) >= $min_h)
+  params:
+    window: 07:00-17:00
+    min_angle_deg: 0
+    min_h: 3.0
+  message:
+    pl: Żaden pokój mieszkania nie ma ≥ {$min_h} h słońca w dniach równonocy.
+    en: No habitable room of the dwelling gets ≥ {$min_h} h of sun at the equinoxes.
+  fix_hint:
+    pl: Uruchom analizę nasłonecznienia i zmień orientację/okna.
+    en: Run the sun study and change orientation or windows.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.sunlight
+- id: wt02.site.sunlight-city
+  diff_vs_wt2026: differs
+  title:
+    pl: Nasłonecznienie – śródmieście
+    en: Sunlight – city centre
+  domain: site
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §60 ust. 2
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: dwelling
+  check: site.city_centre => any(dwelling.rooms, it.habitable and sunlight_hours(it, 'equinox', $window, 0) >= $min_h)
+  params:
+    window: 07:00-17:00
+    min_h: 1.5
+  message:
+    pl: 'Śródmieście: żaden pokój nie ma ≥ {$min_h} h słońca.'
+    en: 'City centre: no habitable room gets ≥ {$min_h} h of sun.'
+  fix_hint:
+    pl: Zmień orientację lub okna.
+    en: Change orientation or windows.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.sunlight-city
+- id: wt02.site.access-vehicle
+  diff_vs_wt2026: same
+  title:
+    pl: Dojazd do działki – szerokość (jednokierunkowy)
+    en: Vehicle access to the plot – width (one-way)
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §14 ust. 1
+  kind: law
+  severity: error
+  confidence: medium
+  scope: plot
+  check: plot.vehicle_access.required => plot.vehicle_access.width_m >= $min_m
+  params:
+    min_m: 3.0
+  message:
+    pl: Dojazd ma {actual} m (wymagane ≥ {$min_m} m).
+    en: Vehicle access is {actual} m wide (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Poszerz dojazd lub ustanów służebność drogi koniecznej.
+    en: Widen the access or secure an easement.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.access-vehicle
+- id: wt02.site.access-two-way
+  diff_vs_wt2026: differs
+  title:
+    pl: Dojazd dwukierunkowy / pieszo-jezdny
+    en: Two-way / shared vehicle-pedestrian access
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §14 ust. 2
+  kind: law
+  severity: error
+  confidence: medium
+  scope: plot
+  check: plot.vehicle_access.two_way => plot.vehicle_access.width_m >= $min_m
+  params:
+    min_m: 5.0
+  message:
+    pl: Dojazd dwukierunkowy ma {actual} m (wymagane ≥ {$min_m} m).
+    en: Two-way access is {actual} m (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Poszerz dojazd; WT2026 dopuszcza istniejące dojazdy 3 m dla domów jednorodzinnych.
+    en: Widen it; WT2026 accepts existing 3 m two-way access for single-family houses.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.access-two-way
+- id: wt02.site.access-pedestrian
+  diff_vs_wt2026: differs
+  title:
+    pl: Dojście do działki – szerokość
+    en: Pedestrian access to the plot – width
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §14 (verify)
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: plot
+  check: plot.pedestrian_access.required => plot.pedestrian_access.width_m >= $min_m
+  params:
+    min_m: 1.5
+  message:
+    pl: Dojście ma {actual} m (wymagane ≥ {$min_m} m).
+    en: Pedestrian access is {actual} m (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Poszerz dojście lub dodaj mijanki 2 × 1,8 m co ≤ 25 m.
+    en: Widen it or add 2 × 1.8 m passing places every ≤ 25 m.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.access-pedestrian
+- id: wt02.site.access-building
+  diff_vs_wt2026: differs
+  title:
+    pl: Dojazd do budynku – szerokość
+    en: Vehicle access to the building – width
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §14 ust. 3 (verify)
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: plot
+  check: plot.building_access.required => plot.building_access.width_m >= $min_m
+  params:
+    min_m: 4.5
+  message:
+    pl: Dojazd do budynku ma {actual} m (wymagane ≥ {$min_m} m).
+    en: Access to the building is {actual} m (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Poszerz dojazd.
+    en: Widen the access.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.access-building
+- id: wt02.site.park-bay
+  diff_vs_wt2026: same
+  title:
+    pl: Miejsce postojowe – wymiary
+    en: Parking bay – dimensions
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §21 ust. 1
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: parking
+  check: parking.vehicle == 'car' and not parking.parallel and not parking.accessible => parking.width_m >= $w_m and parking.length_m >= $l_m
+  params:
+    w_m: 2.5
+    l_m: 5.0
+  message:
+    pl: Stanowisko {subject} ma {actual} (wymagane ≥ {$w_m} × {$l_m} m).
+    en: Bay {subject} is {actual} (required ≥ {$w_m} × {$l_m} m).
+  fix_hint:
+    pl: Powiększ stanowisko.
+    en: Enlarge the bay.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.park-bay
+  note: 'Sources disagree for WT2002: 2.5 × 5.0 m (secondary, 2024 text) vs 2.3 × 5.0 m (older editions). Verify before making it an error.'
+- id: wt02.site.park-parallel
+  diff_vs_wt2026: same
+  title:
+    pl: Miejsce postojowe wzdłuż jezdni
+    en: Parallel parking bay
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §21 ust. 2
+  kind: law
+  severity: error
+  confidence: medium
+  scope: parking
+  check: parking.vehicle == 'car' and parking.parallel => (parking.width_m >= $w_m or (parking.width_m >= $w_walk_m and parking.walkway_alongside))
+    and parking.length_m >= $l_m
+  params:
+    w_m: 3.6
+    w_walk_m: 2.5
+    l_m: 6.0
+  message:
+    pl: Stanowisko równoległe {subject} jest za małe.
+    en: Parallel bay {subject} is too small.
+  fix_hint:
+    pl: Powiększ do {$w_m} × {$l_m} m (lub {$w_walk_m} m z chodnikiem).
+    en: Enlarge to {$w_m} × {$l_m} m (or {$w_walk_m} m with a walkway).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.park-parallel
+- id: wt02.site.park-accessible
+  diff_vs_wt2026: same
+  title:
+    pl: Miejsce dla osoby niepełnosprawnej
+    en: Accessible parking bay
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §21 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: parking
+  check: parking.accessible => (parking.width_m >= $w_m or (parking.width_m >= $w_walk_m and parking.walkway_alongside)) and parking.length_m
+    >= $l_m
+  params:
+    w_m: 3.6
+    w_walk_m: 2.5
+    l_m: 5.0
+  message:
+    pl: Stanowisko dla niepełnosprawnych {subject} jest za małe.
+    en: Accessible bay {subject} is too small.
+  fix_hint:
+    pl: Powiększ do {$w_m} × {$l_m} m.
+    en: Enlarge to {$w_m} × {$l_m} m.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.park-accessible
+- id: wt02.site.park-windows
+  diff_vs_wt2026: same
+  title:
+    pl: Parking – odległość od okien pomieszczeń na pobyt ludzi
+    en: Parking – distance to habitable-room windows
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §19 ust. 1, 5
+  kind: law
+  severity: error
+  confidence: high
+  scope: parking_group
+  check: group.spaces > $sfh_exempt_max and group.spaces <= 10 => distance(group, site.habitable_windows) >= $min_m
+  params:
+    sfh_exempt_max: 2
+    min_m: 7.0
+  message:
+    pl: Zespół {subject} ({actual}) jest za blisko okien (wymagane ≥ {$min_m} m).
+    en: Parking group {subject} ({actual}) is too close to windows (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Odsuń stanowiska lub ogranicz zespół do 2 miejsc przy domu.
+    en: Move the bays or limit the group to 2 spaces at the house.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.park-windows
+  note: 'SFH: 1–2 uncovered spaces exempt.'
+- id: wt02.site.park-boundary
+  diff_vs_wt2026: differs
+  title:
+    pl: Parking – odległość od granicy działki
+    en: Parking – distance to the plot boundary
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §19 ust. 2, 6, 7
+  kind: law
+  severity: error
+  confidence: high
+  scope: parking_group
+  check: group.spaces <= 10 and not (group.spaces <= $sfh_max and group.uncovered and group.neighbour_parking_adjoins) and not group.at_road_boundary
+    => dist_to_boundary(group) >= $min_m
+  params:
+    sfh_max: 2
+    min_m: 3.0
+  message:
+    pl: Zespół {subject} jest {actual} m od granicy (wymagane ≥ {$min_m} m).
+    en: Parking group {subject} is {actual} m from the boundary (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Odsuń lub (WT2026) dodaj żywopłot/zieleń izolacyjną.
+    en: Move it or (WT2026) add a screening hedge.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.park-boundary
+- id: wt02.site.waste-windows
+  diff_vs_wt2026: differs
+  title:
+    pl: Miejsce na pojemniki na odpady – od okien i drzwi
+    en: Waste-bin place – distance to windows and doors
+  domain: site
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §23 ust. 1–2
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: bin_place
+  check: bin_place.open_air => distance(bin_place, site.habitable_openings) >= $min_m
+  params:
+    min_m: 3.0
+  message:
+    pl: Miejsce na odpady jest {actual} m od okien/drzwi (wymagane ≥ {$min_m} m).
+    en: Bin place is {actual} m from windows/doors (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przenieś osłonę śmietnikową.
+    en: Move the bin shelter.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.waste-windows
+  note: SFH values 3 m / 2 m (secondary sources; § number varies 22/23).
+- id: wt02.site.waste-boundary
+  diff_vs_wt2026: differs
+  title:
+    pl: Miejsce na pojemniki na odpady – od granicy
+    en: Waste-bin place – distance to the boundary
+  domain: site
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §23 ust. 1–2
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: bin_place
+  check: bin_place.open_air and not bin_place.adjoins_neighbour_bins and not bin_place.at_road_boundary => dist_to_boundary(bin_place) >= $min_m
+  params:
+    min_m: 2.0
+  message:
+    pl: Miejsce na odpady jest {actual} m od granicy (wymagane ≥ {$min_m} m).
+    en: Bin place is {actual} m from the boundary (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przenieś osłonę śmietnikową lub ustaw przy granicy z drogą.
+    en: Move the bin shelter or place it at the road boundary.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.waste-boundary
+- id: wt02.site.rain-neighbour
+  diff_vs_wt2026: same
+  title:
+    pl: Spływ wód na działkę sąsiada
+    en: Runoff onto the neighbour's plot
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §29
+  kind: law
+  severity: error
+  confidence: high
+  scope: site
+  check: not site.grading.runoff_to_neighbour
+  params: {}
+  message:
+    pl: Spadki terenu kierują wodę na działkę sąsiednią.
+    en: Grading directs water onto the neighbouring plot.
+  fix_hint:
+    pl: Zmień spadki lub dodaj odwodnienie liniowe/rozsączanie.
+    en: Change the falls or add a channel drain / soakaway.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.site.rain-neighbour
+- id: wt02.utilities.well-boundary
+  diff_vs_wt2026: same
+  title:
+    pl: Studnia – od granicy działki
+    en: Well – distance to plot boundary
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §31 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: well
+  check: well.use == 'drinking' and not well.shared_on_boundary => distance(well.axis, plot.boundary) >= $min_m
+  params:
+    min_m: 5.0
+  message:
+    pl: 'Studnia {subject}: {actual} m (wymagane ≥ {$min_m} m).'
+    en: 'Well {subject}: {actual} m (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Przenieś studnię lub źródło zanieczyszczenia.
+    en: Move the well or the contamination source.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.utilities.well-boundary
+- id: wt02.utilities.well-ditch
+  diff_vs_wt2026: same
+  title:
+    pl: Studnia – od osi rowu przydrożnego
+    en: Well – distance to road ditch axis
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §31 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: well
+  check: well.use == 'drinking' and not well.shared_on_boundary => distance(well.axis, site.road_ditches) >= $min_m
+  params:
+    min_m: 7.5
+  message:
+    pl: 'Studnia {subject}: {actual} m (wymagane ≥ {$min_m} m).'
+    en: 'Well {subject}: {actual} m (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Przenieś studnię lub źródło zanieczyszczenia.
+    en: Move the well or the contamination source.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.utilities.well-ditch
+- id: wt02.utilities.well-tank
+  diff_vs_wt2026: same
+  title:
+    pl: Studnia – od budynku inwentarskiego, szamba, kompostownika
+    en: Well – distance to livestock building, holding tank, compost
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §31 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: well
+  check: well.use == 'drinking' and not well.shared_on_boundary => distance(well.axis, site.contamination_sources_15) >= $min_m
+  params:
+    min_m: 15.0
+  message:
+    pl: 'Studnia {subject}: {actual} m (wymagane ≥ {$min_m} m).'
+    en: 'Well {subject}: {actual} m (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Przenieś studnię lub źródło zanieczyszczenia.
+    en: Move the well or the contamination source.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.utilities.well-tank
+- id: wt02.utilities.well-wwtp-drain
+  diff_vs_wt2026: differs
+  title:
+    pl: Studnia – od drenażu oczyszczalni biologicznej
+    en: Well – distance to biological WWTP infiltration
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §31 ust. 1
+  kind: law
+  severity: error
+  confidence: medium
+  scope: well
+  check: well.use == 'drinking' and not well.shared_on_boundary => distance(well.axis, site.wwtp_biological_drains) >= $min_m
+  params:
+    min_m: 30.0
+  message:
+    pl: 'Studnia {subject}: {actual} m (wymagane ≥ {$min_m} m).'
+    en: 'Well {subject}: {actual} m (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Przenieś studnię lub źródło zanieczyszczenia.
+    en: Move the well or the contamination source.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.utilities.well-wwtp-drain
+- id: wt02.utilities.well-untreated
+  diff_vs_wt2026: same
+  title:
+    pl: Studnia – od pola filtracyjnego / ścieków nieoczyszczonych biologicznie
+    en: Well – distance to untreated infiltration
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §31 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: well
+  check: well.use == 'drinking' and not well.shared_on_boundary => distance(well.axis, site.untreated_infiltration) >= $min_m
+  params:
+    min_m: 70.0
+  message:
+    pl: 'Studnia {subject}: {actual} m (wymagane ≥ {$min_m} m).'
+    en: 'Well {subject}: {actual} m (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Przenieś studnię lub źródło zanieczyszczenia.
+    en: Move the well or the contamination source.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.utilities.well-untreated
+- id: wt02.utilities.well-head
+  diff_vs_wt2026: same
+  title:
+    pl: Studnia kopana – wysokość cembrowiny
+    en: Dug well – head height above ground
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §32
+  kind: law
+  severity: error
+  confidence: high
+  scope: well
+  check: well.kind == 'dug' => well.head_height_m >= $min_m or (well.has_pump and well.head_height_m >= $min_pump_m)
+  params:
+    min_m: 0.9
+    min_pump_m: 0.2
+  message:
+    pl: Cembrowina {actual} m nad terenem (wymagane ≥ {$min_m} m, z pompą ≥ {$min_pump_m} m).
+    en: Well head {actual} m above ground (required ≥ {$min_m} m, with pump ≥ {$min_pump_m} m).
+  fix_hint:
+    pl: Podnieś cembrowinę.
+    en: Raise the well head.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.utilities.well-head
+- id: wt02.sewage.tank-vent
+  diff_vs_wt2026: same
+  title:
+    pl: Zbiornik bezodpływowy – wywiewka
+    en: Holding tank – vent height
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §35
+  kind: law
+  severity: error
+  confidence: high
+  scope: tank
+  check: tank.kind in ['holding','septic'] => tank.watertight and tank.vent_height_m >= $min_m
+  params:
+    min_m: 0.5
+  message:
+    pl: Wywiewka zbiornika {actual} m nad terenem (wymagane ≥ {$min_m} m).
+    en: Tank vent {actual} m above ground (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przedłuż wywiewkę.
+    en: Extend the vent.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.tank-vent
+- id: wt02.sewage.tank-openings
+  diff_vs_wt2026: differs
+  title:
+    pl: Zbiornik bezodpływowy – od okien i drzwi
+    en: Holding tank – distance to windows and doors
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §36 ust. 1–2
+  kind: law
+  severity: error
+  confidence: high
+  scope: tank
+  check: tank.kind in ['holding','septic'] and tank.volume_m3 <= $class_max_m3 => distance(tank.cover_and_vent, site.habitable_openings) >= $min_m
+  params:
+    class_max_m3: 10.0
+    min_m: 5.0
+  message:
+    pl: Właz/wywiewka zbiornika {actual} m od okien/drzwi (wymagane ≥ {$min_m} m).
+    en: Tank cover/vent {actual} m from windows/doors (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przenieś zbiornik.
+    en: Move the tank.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.tank-openings
+- id: wt02.sewage.tank-boundary
+  diff_vs_wt2026: differs
+  title:
+    pl: Zbiornik bezodpływowy – od granicy, drogi, chodnika
+    en: Holding tank – distance to boundary, road, footway
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §36 ust. 1–2, 5
+  kind: law
+  severity: error
+  confidence: high
+  scope: tank
+  check: tank.kind in ['holding','septic'] and tank.volume_m3 <= $class_max_m3 and not tank.adjoins_neighbour_tank => dist_to_boundary(tank.cover_and_vent)
+    >= $min_m
+  params:
+    class_max_m3: 10.0
+    min_m: 2.0
+  message:
+    pl: Zbiornik {actual} m od granicy/drogi (wymagane ≥ {$min_m} m).
+    en: Tank {actual} m from the boundary/road (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przenieś zbiornik.
+    en: Move the tank.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.tank-boundary
+- id: wt02.sewage.settling-tank-vent
+  diff_vs_wt2026: same
+  title:
+    pl: Osadnik przy domu – wentylacja pionem
+    en: Settling tank at the house – vent via stack
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §37
+  kind: law
+  severity: error
+  confidence: high
+  scope: tank
+  check: tank.kind == 'settling' and distance(tank, building) < 5 => tank.vented_via_stack and tank.vent_above_openings_m >= $min_m
+  params:
+    min_m: 0.6
+  message:
+    pl: Osadnik przy budynku bez wentylacji pionem ≥ {$min_m} m ponad górną krawędź okien/drzwi.
+    en: Settling tank at the house is not vented via the stack ≥ {$min_m} m above the top of windows/doors.
+  fix_hint:
+    pl: Wyprowadź wentylację przez pion kanalizacyjny.
+    en: Vent it through the soil stack.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.settling-tank-vent
+- id: wt02.sewage.separator-distance
+  diff_vs_wt2026: same
+  title:
+    pl: Separatory, neutralizatory – od okien i drzwi
+    en: Separators/neutralisers – distance to windows and doors
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §38
+  kind: law
+  severity: error
+  confidence: high
+  scope: separator
+  check: true => distance(separator, site.habitable_openings) >= $min_m
+  params:
+    min_m: 5.0
+  message:
+    pl: Separator {actual} m od okien/drzwi (wymagane ≥ {$min_m} m).
+    en: Separator {actual} m from windows/doors (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przenieś separator.
+    en: Move the separator.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.separator-distance
+- id: wt02.landscape.fence-sharp
+  diff_vs_wt2026: differs
+  title:
+    pl: Ogrodzenie – zakaz ostrych elementów nisko
+    en: Fence – no sharp elements low down
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §41
+  kind: law
+  severity: error
+  confidence: medium
+  scope: fence
+  check: fence.has_sharp_elements => fence.sharp_elements_min_height_m >= $min_m
+  params:
+    min_m: 1.8
+  message:
+    pl: Ostre elementy/drut kolczasty poniżej {$min_m} m.
+    en: Sharp elements/barbed wire below {$min_m} m.
+  fix_hint:
+    pl: Usuń ostre zakończenia lub podnieś je.
+    en: Remove sharp tops or raise them.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.landscape.fence-sharp
+- id: wt02.landscape.gate-swing
+  diff_vs_wt2026: same
+  title:
+    pl: Brama i furtka nie otwierają się na drogę
+    en: Gates and wickets must not open onto the road
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §43
+  kind: law
+  severity: error
+  confidence: high
+  scope: gate
+  check: gate.on_road_boundary => gate.opens_into_plot or gate.kind == 'sliding'
+  params: {}
+  message:
+    pl: Brama {subject} otwiera się na zewnątrz, na drogę.
+    en: Gate {subject} opens outwards onto the road.
+  fix_hint:
+    pl: Zmień kierunek otwierania lub zastosuj bramę przesuwną.
+    en: Reverse the swing or use a sliding gate.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.landscape.gate-swing
+- id: wt02.gas.lpg-tank-distance
+  diff_vs_wt2026: same
+  title:
+    pl: Zbiornik LPG – odległości od budynku i granicy
+    en: LPG tank – distances to building and boundary
+  domain: gas
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §179
+  kind: law
+  severity: error
+  confidence: medium
+  scope: tank
+  check: tank.kind == 'lpg' => distance(tank, site.residential_buildings) >= tank.required_distance_m and dist_to_boundary(tank) >= tank.required_distance_m
+    / 2
+  params: {}
+  message:
+    pl: Zbiornik LPG {subject} za blisko budynku lub granicy (wymagane {actual}).
+    en: LPG tank {subject} too close to the building or boundary (required {actual}).
+  fix_hint:
+    pl: 'Przenieś zbiornik; odległość wg tabeli pojemności (≤3 m³: 3 m nad ziemią / 1 m podziemny …).'
+    en: 'Move the tank; distance by capacity table (≤3 m³: 3 m above ground / 1 m underground …).'
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.lpg-tank-distance
+- id: wt02.fire.fire-dist-buildings
+  diff_vs_wt2026: same
+  title:
+    pl: Odległość między budynkami (pożarowa)
+    en: Fire separation distance between buildings
+  domain: fire
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §271 ust. 1–9
+  kind: law
+  severity: error
+  confidence: medium
+  scope: building
+  check: not (building.walls_nro and building.roof_nro and project.building_type in ['sfh','sfh-detached','sfh-semi','sfh-terraced','sfh-2dw'])
+    => distance(building, site.other_buildings) >= $min_m
+  params:
+    min_m: 8.0
+  message:
+    pl: Budynek {subject} jest {actual} m od innego budynku (wymagane ≥ {$min_m} m).
+    en: Building {subject} is {actual} m from another building (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Zwiększ odległość lub zastosuj ściany/dach NRO / ściany oddzielenia pożarowego.
+    en: Increase the distance or use NRO walls/roof or fire walls.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.fire.fire-dist-buildings
+- id: wt02.fire.fire-forest
+  diff_vs_wt2026: differs
+  title:
+    pl: Odległość budynku od granicy lasu
+    en: Building distance to forest boundary
+  domain: fire
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §271 ust. 8–8a
+  kind: law
+  severity: error
+  confidence: medium
+  scope: building
+  check: site.forest_nearby => dist_to_forest(building) >= $min_m
+  params:
+    min_m: 12.0
+  message:
+    pl: Budynek {actual} m od granicy lasu (wymagane ≥ {$min_m} m).
+    en: Building {actual} m from the forest boundary (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Odsuń budynek lub spełnij warunki redukcji (ściany/dach NRO).
+    en: Move the building or meet the reduction conditions (NRO walls/roof).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.fire.fire-forest
+  note: 12 m, reducible to 4 m under §271 ust. 8a conditions.
+- id: wt02.fire.fire-sfh-class
+  diff_vs_wt2026: same
+  title:
+    pl: Dom ≤ 3 kondygnacje nadziemne – zwolnienie z klasy odporności
+    en: SFH ≤ 3 above-ground storeys – fire-resistance class exemption
+  domain: fire
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §212–213
+  kind: law
+  severity: warning
+  confidence: high
+  scope: building
+  check: building.storeys_above_ground > $max_storeys => is_set(building.fire_resistance_class)
+  params:
+    max_storeys: 3
+  message:
+    pl: Budynek ma {actual} kondygnacji nadziemnych – wymagana klasa odporności pożarowej.
+    en: The building has {actual} above-ground storeys – a fire-resistance class is required.
+  fix_hint:
+    pl: Określ klasę odporności (ZL IV) i wymagania elementów.
+    en: Define the fire-resistance class (ZL IV) and element requirements.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.fire.fire-sfh-class
+- id: wt02.fire.fire-attached-wall
+  diff_vs_wt2026: same
+  title:
+    pl: Ściana między domami bliźniaczymi/szeregowymi
+    en: Wall between semi-detached/terraced houses
+  domain: fire
+  component: floorplan
+  applies_to:
+  - sfh-semi
+  - sfh-terraced
+  - sfh-2dw
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §217 ust. 2
+  kind: law
+  severity: error
+  confidence: medium
+  scope: building_wall
+  check: wall.separates_dwellings => wall.rei_min >= $rei
+  params:
+    rei: 60
+  message:
+    pl: Ściana {subject} między lokalami ma REI {actual} (wymagane REI {$rei}).
+    en: Wall {subject} between dwellings is REI {actual} (required REI {$rei}).
+  fix_hint:
+    pl: Zmień typ ściany.
+    en: Change the wall type.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.fire.fire-attached-wall
+- id: wt02.building.storey-technical-space
+  diff_vs_wt2026: same
+  title:
+    pl: Przestrzeń techniczna > 2,0 m liczy się jako kondygnacja
+    en: Technical space > 2.0 m counts as a storey
+  domain: building
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §3 pkt 16 (verify)
+  kind: law
+  severity: warning
+  confidence: verify
+  mode: classify
+  scope: level
+  check: level.kind == 'technical' and level.avg_clear_height_m > $h_m
+  params:
+    h_m: 2.0
+  effect:
+    set:
+      level.counts_as_storey: true
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.building.storey-technical-space
+- id: wt02.building.height-group
+  diff_vs_wt2026: same
+  title:
+    pl: Grupa wysokości budynku
+    en: Building height group
+  domain: building
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §8
+  kind: law
+  severity: error
+  confidence: high
+  mode: classify
+  scope: building
+  check: building.height_m <= $n_max_m and building.storeys_above_ground <= $n_max_storeys
+  params:
+    n_max_m: 12.0
+    n_max_storeys: 4
+  effect:
+    set:
+      building.height_group: N
+    else: SW/W/WW by height 25/55 m
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.building.height-group
+- id: wt02.building.mezzanine
+  diff_vs_wt2026: same
+  title:
+    pl: Antresola – udział powierzchni
+    en: Mezzanine – area share
+  domain: building
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §3 pkt 13 (verify)
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: slab
+  check: slab.kind == 'mezzanine' => slab.area_m2 <= $max_share * slab.host_room.area_m2
+  params:
+    max_share: 0.5
+  message:
+    pl: Antresola {subject} zajmuje więcej niż {$max_share} powierzchni pomieszczenia.
+    en: Mezzanine {subject} exceeds {$max_share} of the room area.
+  fix_hint:
+    pl: Zmniejsz antresolę – inaczej to kondygnacja.
+    en: Reduce it – otherwise it counts as a storey.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.building.mezzanine
+- id: wt02.spaces.h-habitable
+  diff_vs_wt2026: same
+  title:
+    pl: Wysokość pokoju
+    en: Habitable room clear height
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §72 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.habitable and not room.in_attic => room.clear_height_m >= $min_m
+  params:
+    min_m: 2.5
+  message:
+    pl: 'Pokój {subject}: wysokość {actual} m (wymagane ≥ {$min_m} m) – po warstwach podłogi i suficie.'
+    en: 'Room {subject}: clear height {actual} m (required ≥ {$min_m} m) after floor build-up and ceiling.'
+  fix_hint:
+    pl: Zmniejsz warstwy podłogi/sufitu podwieszanego lub zmień przeznaczenie.
+    en: Reduce floor build-up/suspended ceiling or change the room use.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.h-habitable
+- id: wt02.spaces.h-attic
+  diff_vs_wt2026: same
+  title:
+    pl: Wysokość pokoju na poddaszu domu jednorodzinnego
+    en: Attic room clear height in a single-family house
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §72 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.habitable and room.in_attic => room.avg_clear_height_counted_m >= $min_m
+  params:
+    min_m: 2.2
+  message:
+    pl: 'Pokój na poddaszu {subject}: średnia wysokość {actual} m (wymagane ≥ {$min_m} m).'
+    en: 'Attic room {subject}: average height {actual} m (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Podnieś ściankę kolankową lub zmień przeznaczenie.
+    en: Raise the knee wall or change the room use.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.h-attic
+- id: wt02.spaces.h-sloped-method
+  diff_vs_wt2026: same
+  title:
+    pl: Sufit skośny – metoda średniej wysokości
+    en: Sloped ceiling – average height method
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §72 przypis
+  kind: law
+  severity: info
+  confidence: medium
+  scope: room
+  check: room.has_sloped_ceiling => room.avg_clear_height_counted_m == avg(room.ceiling_heights_over(1.9))
+  params: {}
+  message:
+    pl: Średnią wysokość liczono z częścią poniżej 1,9 m.
+    en: Average height computed including parts below 1.9 m.
+  fix_hint:
+    pl: Wyklucz strefy < 1,9 m z obliczenia.
+    en: Exclude zones < 1.9 m from the calculation.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.h-sloped-method
+- id: wt02.spaces.h-sanitary
+  diff_vs_wt2026: same
+  title:
+    pl: Wysokość łazienki/WC
+    en: Bathroom/WC clear height
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §77 ust. 2–3
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.kind in ['bathroom','wc','shower_room'] => room.clear_height_m >= $min_m or (room.mechanical_extract and room.clear_height_m >=
+    $min_mech_m)
+  params:
+    min_m: 2.5
+    min_mech_m: 2.2
+  message:
+    pl: '{subject}: wysokość {actual} m (≥ {$min_m} m; z wentylacją mechaniczną ≥ {$min_mech_m} m).'
+    en: '{subject}: height {actual} m (≥ {$min_m} m; with mechanical extract ≥ {$min_mech_m} m).'
+  fix_hint:
+    pl: Dodaj wentylację mechaniczną wywiewną lub obniż warstwy.
+    en: Add mechanical extract or reduce build-up.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.h-sanitary
+- id: wt02.spaces.h-auxiliary
+  diff_vs_wt2026: differs
+  title:
+    pl: Wysokość pomieszczeń technicznych/pomocniczych
+    en: Technical/auxiliary room clear height
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §72 (tab.)
+  kind: law
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.kind in ['technical','utility','storage','laundry','hall'] => room.clear_height_m >= $min_m and room.min_height_under_services_m
+    >= $min_under_m
+  params:
+    min_m: 2.2
+    min_under_m: 1.9
+  message:
+    pl: '{subject}: wysokość {actual} m (wymagane ≥ {$min_m} m; pod instalacjami ≥ {$min_under_m} m).'
+    en: '{subject}: height {actual} m (required ≥ {$min_m} m; under services ≥ {$min_under_m} m).'
+  fix_hint:
+    pl: Zmień warstwy lub przeznaczenie.
+    en: Change build-up or use.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.h-auxiliary
+  note: 'WT2002 §72 table: rooms for temporary stay/auxiliary 2.2 m (source 03); file 01 recalled 2.0 m – 2.2 m used, verify.'
+- id: wt02.spaces.h-garage
+  diff_vs_wt2026: same
+  title:
+    pl: Wysokość garażu
+    en: Garage clear height
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §102
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.kind == 'garage' => room.clear_height_m >= $min_m and room.min_height_under_services_m >= $min_under_m
+  params:
+    min_m: 2.2
+    min_under_m: 2.0
+  message:
+    pl: 'Garaż {subject}: wysokość {actual} m (wymagane ≥ {$min_m} m).'
+    en: 'Garage {subject}: height {actual} m (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Podnieś strop lub obniż posadzkę.
+    en: Raise the ceiling or lower the floor.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.h-garage
+- id: wt02.gas.h-gas-room
+  diff_vs_wt2026: same
+  title:
+    pl: Wysokość pomieszczenia z urządzeniem gazowym
+    en: Height of a room with a gas appliance
+  domain: gas
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §172 ust. 4
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.has_gas_appliance => room.clear_height_m >= $min_m
+  params:
+    min_m: 2.2
+  message:
+    pl: '{subject} z urządzeniem gazowym ma {actual} m (wymagane ≥ {$min_m} m).'
+    en: '{subject} with a gas appliance is {actual} m high (required ≥ {$min_m} m).'
+  fix_hint:
+    pl: Przenieś urządzenie lub podnieś pomieszczenie.
+    en: Move the appliance or raise the room.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.h-gas-room
+- id: wt02.spaces.daylight-ratio
+  diff_vs_wt2026: same
+  title:
+    pl: Oświetlenie dzienne – stosunek okien do podłogi
+    en: Daylight – window-to-floor ratio
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §57 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.habitable => sum(room.windows, it.clear_glazed_area_m2) >= room.floor_area_m2 * $min_ratio
+  params:
+    min_ratio: 0.125
+  message:
+    pl: 'Pokój {subject}: okna {actual} m² < 1/8 powierzchni podłogi.'
+    en: 'Room {subject}: windows {actual} m² < 1/8 of floor area.'
+  fix_hint:
+    pl: Powiększ lub dodaj okna/okna dachowe.
+    en: Enlarge or add windows/roof windows.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.daylight-ratio
+- id: wt02.spaces.daylight-other
+  diff_vs_wt2026: wt2002-only
+  title:
+    pl: Oświetlenie dzienne pomieszczeń niemieszkalnych wymagających światła
+    en: Daylight of other rooms requiring daylight
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §57 ust. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.requires_daylight and not room.habitable => sum(room.windows, it.clear_glazed_area_m2) >= room.floor_area_m2 * $min_ratio
+  params:
+    min_ratio: 0.0833
+  message:
+    pl: '{subject}: okna < 1/12 powierzchni podłogi.'
+    en: '{subject}: windows < 1/12 of floor area.'
+  fix_hint:
+    pl: Powiększ okna.
+    en: Enlarge windows.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.spaces.daylight-direct
+  diff_vs_wt2026: same
+  title:
+    pl: Pokoje i kuchnia – bezpośrednie światło dzienne
+    en: Habitable rooms and kitchen – direct daylight
+  domain: spaces
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §57 / §94 (verify)
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: room
+  check: room.habitable or room.kind == 'kitchen' => count(room.windows) + count(room.roof_windows) >= 1
+  params: {}
+  message:
+    pl: '{subject} nie ma okna (kuchnia bez okna tylko w mieszkaniu jednopokojowym z wentylacją).'
+    en: '{subject} has no window (windowless kitchen only in one-room flats with ventilation).'
+  fix_hint:
+    pl: Dodaj okno lub zmień układ (aneks w pokoju z oknem).
+    en: Add a window or merge the kitchen into a room with a window.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.daylight-direct
+- id: wt02.lighting.artificial-light
+  diff_vs_wt2026: same
+  title:
+    pl: Oświetlenie elektryczne pomieszczeń i komunikacji
+    en: Artificial lighting of rooms and circulation
+  domain: lighting
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §59
+  kind: law
+  severity: warning
+  confidence: high
+  scope: room
+  check: room.kind not in ['void','shaft'] => count(room.points, it.kind == 'light') >= 1
+  params: {}
+  message:
+    pl: '{subject} nie ma punktu oświetleniowego.'
+    en: '{subject} has no lighting point.'
+  fix_hint:
+    pl: Dodaj punkt świetlny.
+    en: Add a light point.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.lighting.artificial-light
+- id: wt02.openings.door-habitable
+  diff_vs_wt2026: same
+  title:
+    pl: Drzwi do pokoju i kuchni – wymiary w świetle
+    en: Door to habitable room and kitchen – clear size
+  domain: openings
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §75 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: door
+  check: door.serves_room_kind in ['habitable','kitchen'] => door.clear_width_m >= $w_m and door.clear_height_m >= $h_m
+  params:
+    w_m: 0.8
+    h_m: 2.0
+  message:
+    pl: 'Drzwi {subject}: światło {actual} (wymagane ≥ {$w_m} × {$h_m} m).'
+    en: 'Door {subject}: clear opening {actual} (required ≥ {$w_m} × {$h_m} m).'
+  fix_hint:
+    pl: Zastosuj drzwi '80' (światło ościeżnicy ≥ 0,80 m).
+    en: Use an '80' door (frame clear opening ≥ 0.80 m).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.openings.door-habitable
+- id: wt02.openings.door-no-threshold
+  diff_vs_wt2026: same
+  title:
+    pl: Drzwi wewnętrzne bez progów
+    en: Internal doors without thresholds
+  domain: openings
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §75 ust. 3
+  kind: law
+  severity: warning
+  confidence: high
+  scope: door
+  check: door.internal and door.serves_room_kind in ['habitable','kitchen'] => door.threshold_mm <= $max_mm
+  params:
+    max_mm: 0
+  message:
+    pl: Drzwi {subject} mają próg {actual} mm.
+    en: Door {subject} has a {actual} mm threshold.
+  fix_hint:
+    pl: Usuń próg; przejście posadzek zlicowane lub listwa ≤ 2 cm.
+    en: Remove it; flush floor transition or ≤ 2 cm strip.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.openings.door-no-threshold
+- id: wt02.openings.door-entrance
+  diff_vs_wt2026: same
+  title:
+    pl: Drzwi wejściowe do budynku – wymiary w świetle
+    en: Building entrance door – clear size
+  domain: openings
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §62 ust. 1
+  kind: law
+  severity: error
+  confidence: medium
+  scope: door
+  check: door.kind == 'entrance' => door.clear_width_m >= $w_m and door.clear_height_m >= $h_m
+  params:
+    w_m: 0.9
+    h_m: 2.0
+  message:
+    pl: 'Drzwi wejściowe {subject}: {actual} (wymagane ≥ {$w_m} × {$h_m} m).'
+    en: 'Entrance door {subject}: {actual} (required ≥ {$w_m} × {$h_m} m).'
+  fix_hint:
+    pl: Zastosuj drzwi '90' lub szersze.
+    en: Use a '90' door or wider.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.openings.door-entrance
+- id: wt02.openings.door-sanitary
+  diff_vs_wt2026: same
+  title:
+    pl: Drzwi do łazienki/WC – wymiary i kierunek
+    en: Bathroom/WC door – size and swing
+  domain: openings
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §79 ust. 1–2
+  kind: law
+  severity: error
+  confidence: high
+  scope: door
+  check: door.serves_room_kind in ['bathroom','wc','shower_room'] => door.clear_width_m >= $w_m and door.clear_height_m >= $h_m and (door.opens_outward
+    or door.kind in ['sliding','folding','pocket'])
+  params:
+    w_m: 0.8
+    h_m: 2.0
+  message:
+    pl: 'Drzwi łazienki {subject}: za wąskie lub otwierają się do środka.'
+    en: 'Bathroom door {subject}: too narrow or opens inwards.'
+  fix_hint:
+    pl: Odwróć skrzydło na zewnątrz lub zastosuj drzwi przesuwne; światło ≥ 0,80 m.
+    en: Swing the leaf outward or use a sliding door; clear width ≥ 0.80 m.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.openings.door-sanitary
+- id: wt02.ventilation.door-sanitary-vent
+  diff_vs_wt2026: differs
+  title:
+    pl: Drzwi do łazienki/WC – otwory nawiewne
+    en: Bathroom/WC door – transfer openings
+  domain: ventilation
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §79 ust. 1
+  kind: law
+  severity: error
+  confidence: medium
+  scope: door
+  check: door.serves_room_kind in ['bathroom','wc','shower_room'] => door.vent_area_m2 >= $min_m2
+  params:
+    min_m2: 0.022
+  message:
+    pl: Drzwi {subject} nie mają otworów w dolnej części (lub mają za małe).
+    en: Door {subject} has no (or too small) lower transfer openings.
+  fix_hint:
+    pl: Dodaj tulejki/kratkę lub podcięcie (podcięcie 1,5–2 cm zwykle nie daje 0,022 m²).
+    en: Add a grille or undercut (a 1.5–2 cm undercut usually gives less than 0.022 m²).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.door-sanitary-vent
+- id: wt02.finishes.sanitary-walls
+  diff_vs_wt2026: same
+  title:
+    pl: Łazienka, WC, pralnia – ściany zmywalne do 2,0 m
+    en: Bathroom, WC, laundry – washable walls to 2.0 m
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §78 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: surface
+  check: surface.kind == 'wall' and surface.room.kind in ['bathroom','wc','shower_room','laundry'] => surface.finish.washable and surface.finish.moisture_resistant
+    and surface.finish.height_m >= $min_h_m
+  params:
+    min_h_m: 2.0
+  message:
+    pl: 'Ściana {subject}: wykończenie zmywalne/wodoodporne tylko do {actual} m (wymagane ≥ {$min_h_m} m).'
+    en: 'Wall {subject}: washable/moisture-resistant finish only up to {actual} m (required ≥ {$min_h_m} m).'
+  fix_hint:
+    pl: Podnieś płytki/panele lub zastosuj farbę zmywalną odporną na wilgoć.
+    en: Raise tiles/panels or use washable moisture-resistant paint.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.finishes.sanitary-walls
+- id: wt02.finishes.sanitary-floor
+  diff_vs_wt2026: same
+  title:
+    pl: Łazienka, WC, pralnia – posadzka zmywalna, nienasiąkliwa, antypoślizgowa
+    en: Bathroom, WC, laundry – washable, non-absorbent, non-slip floor
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §78 ust. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: surface
+  check: surface.kind == 'floor' and surface.room.kind in ['bathroom','wc','shower_room','laundry'] => surface.finish.washable and not surface.finish.absorbent
+    and surface.finish.non_slip
+  params: {}
+  message:
+    pl: Posadzka {subject} nie spełnia wymagań (zmywalna, nienasiąkliwa, antypoślizgowa).
+    en: Floor {subject} is not washable, non-absorbent and non-slip.
+  fix_hint:
+    pl: Zmień wykończenie (np. gres R10).
+    en: Change the finish (e.g. R10 porcelain).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.finishes.sanitary-floor
+- id: wt02.spaces.shower-size
+  diff_vs_wt2026: same
+  title:
+    pl: Natrysk – wymiary
+    en: Shower – size
+  domain: spaces
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §81
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'shower' => fixture.area_m2 >= $min_area_m2 and fixture.width_m >= $min_w_m
+  params:
+    min_area_m2: 0.9
+    min_w_m: 0.9
+  message:
+    pl: 'Natrysk {subject}: {actual} (wymagane ≥ {$min_area_m2} m², szer. ≥ {$min_w_m} m – wartość dla natrysków zbiorowych).'
+    en: 'Shower {subject}: {actual} (≥ {$min_area_m2} m², width ≥ {$min_w_m} m – value written for communal showers).'
+  fix_hint:
+    pl: Powiększ strefę natrysku.
+    en: Enlarge the shower area.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.shower-size
+- id: wt02.spaces.wc-compartment
+  diff_vs_wt2026: same
+  title:
+    pl: Wydzielone WC – szerokość i przestrzeń przed miską
+    en: Separate WC – width and space in front of the bowl
+  domain: spaces
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §83
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.kind == 'wc' and not room.accessible => room.min_width_m >= $w_m and room.clear_zone_front_of_wc_ok
+  params:
+    w_m: 0.9
+  message:
+    pl: 'WC {subject}: szerokość {actual} m < {$w_m} m lub brak 0,6 × 0,9 m przed miską.'
+    en: 'WC {subject}: width {actual} m < {$w_m} m or no 0.6 × 0.9 m in front of the bowl.'
+  fix_hint:
+    pl: Poszerz WC lub przestaw miskę.
+    en: Widen the WC or move the bowl.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.spaces.wc-compartment
+- id: wt02.stairs.stair-width
+  diff_vs_wt2026: same
+  title:
+    pl: Schody – szerokość użytkowa biegu
+    en: Stairs – usable flight width
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §68 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: stair
+  check: not stair.external => stair.usable_width_m >= $min_m
+  params:
+    min_m: 0.8
+  message:
+    pl: 'Bieg {subject}: {actual} m (wymagane ≥ {$min_m} m, mierzone między poręczami).'
+    en: 'Flight {subject}: {actual} m (required ≥ {$min_m} m, measured between handrails).'
+  fix_hint:
+    pl: Poszerz bieg.
+    en: Widen the flight.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-width
+- id: wt02.stairs.stair-landing
+  diff_vs_wt2026: same
+  title:
+    pl: Schody – szerokość spocznika
+    en: Stairs – landing width
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §68 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: stair
+  check: count(stair.landings) > 0 => min(stair.landings, it.width_m) >= $min_m
+  params:
+    min_m: 0.8
+  message:
+    pl: Spocznik {actual} m (wymagane ≥ {$min_m} m).
+    en: Landing {actual} m (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Poszerz spocznik.
+    en: Widen the landing.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-landing
+- id: wt02.stairs.stair-riser
+  diff_vs_wt2026: same
+  title:
+    pl: Schody – wysokość stopnia
+    en: Stairs – riser height
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §68 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: stair
+  check: not stair.external => stair.riser_m <= $max_m
+  params:
+    max_m: 0.19
+  message:
+    pl: Stopień {actual} m (dopuszczalne ≤ {$max_m} m).
+    en: Riser {actual} m (max {$max_m} m).
+  fix_hint:
+    pl: Dodaj stopień lub wydłuż bieg.
+    en: Add a riser or lengthen the flight.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-riser
+- id: wt02.stairs.stair-2hs
+  diff_vs_wt2026: same
+  title:
+    pl: Schody wewnętrzne – reguła 2h + s
+    en: Internal stairs – 2h + s rule
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §69 ust. 4
+  kind: law
+  severity: error
+  confidence: high
+  scope: stair
+  check: not stair.external => between(2 * stair.riser_m + stair.going_m, $min_m, $max_m)
+  params:
+    min_m: 0.6
+    max_m: 0.65
+  message:
+    pl: 2h + s = {actual} m (wymagane {$min_m}–{$max_m} m).
+    en: 2h + s = {actual} m (required {$min_m}–{$max_m} m).
+  fix_hint:
+    pl: Dopasuj wysokość i głębokość stopni.
+    en: Adjust riser and going.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-2hs
+- id: wt02.stairs.stair-winder
+  diff_vs_wt2026: same
+  title:
+    pl: Stopnie zabiegowe – szerokość w osi 0,40 m
+    en: Winders – going at 0.40 m from the inner edge
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §69 ust. 2 (verify)
+  kind: law
+  severity: error
+  confidence: medium
+  scope: stair
+  check: stair.has_winders => min(stair.winders, it.going_at(0.40)) >= $min_m
+  params:
+    min_m: 0.25
+  message:
+    pl: Stopień zabiegowy ma {actual} m w odl. 0,40 m od poręczy (wymagane ≥ {$min_m} m).
+    en: Winder going {actual} m at 0.40 m from the inner handrail (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Zmień rozkład zabiegów.
+    en: Redistribute the winders.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-winder
+- id: wt02.stairs.stair-flight-risers
+  diff_vs_wt2026: differs
+  title:
+    pl: Liczba stopni w biegu
+    en: Risers per flight
+  domain: stairs
+  component: model
+  applies_to:
+  - multi-family
+  - public
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §69 ust. 1
+  kind: law
+  severity: info
+  confidence: high
+  scope: stair
+  check: project.building_type in ['multi-family','public'] => max(stair.flights, it.risers) <= $max_n
+  params:
+    max_n: 17
+  message:
+    pl: Bieg ma {actual} stopni (≤ {$max_n}); domy jednorodzinne są zwolnione.
+    en: Flight has {actual} risers (≤ {$max_n}); single-family houses are exempt.
+  fix_hint:
+    pl: Dodaj spocznik.
+    en: Add a landing.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-flight-risers
+- id: wt02.stairs.stair-external-width
+  diff_vs_wt2026: same
+  title:
+    pl: Schody zewnętrzne do budynku – szerokość
+    en: External stairs to the building – width
+  domain: stairs
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §68 ust. 3
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: stair
+  check: stair.external and stair.serves_entrance => stair.usable_width_m >= $min_m
+  params:
+    min_m: 1.2
+  message:
+    pl: Schody zewnętrzne {actual} m (wymagane ≥ {$min_m} m).
+    en: External stairs {actual} m (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Poszerz schody wejściowe.
+    en: Widen the entrance stairs.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-external-width
+- id: wt02.stairs.stair-external-steps
+  diff_vs_wt2026: differs
+  title:
+    pl: Schody zewnętrzne – liczba i wymiary stopni
+    en: External stairs – risers and steps
+  domain: stairs
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §69 ust. 3
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: stair
+  check: stair.external => max(stair.flights, it.risers) <= $max_n and stair.riser_m <= $max_riser_m and stair.going_m >= $min_going_m
+  params:
+    max_n: 10
+    max_riser_m: 0.175
+    min_going_m: 0.3
+  message:
+    pl: 'Schody zewnętrzne: > {$max_n} stopni w biegu lub stopnie poza zakresem.'
+    en: 'External stairs: > {$max_n} risers per flight or step size out of range.'
+  fix_hint:
+    pl: Dodaj spocznik / zmień stopnie.
+    en: Add a landing / change the steps.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-external-steps
+- id: wt02.stairs.stair-guard
+  diff_vs_wt2026: same
+  title:
+    pl: Balustrada przy schodach i krawędziach > 0,5 m
+    en: Guard at stairs and edges with drop > 0.5 m
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §296
+  kind: law
+  severity: error
+  confidence: high
+  scope: edge
+  check: edge.drop_m > $drop_m and not (edge.kind == 'stair' and edge.stair_height_m <= 1.0 and edge.side_clearance_m >= 0.5) => edge.has_guard
+  params:
+    drop_m: 0.5
+  message:
+    pl: Krawędź {subject} (różnica {actual} m) bez balustrady.
+    en: Edge {subject} (drop {actual} m) has no guard.
+  fix_hint:
+    pl: Dodaj balustradę (Balustrada).
+    en: Add a railing.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.stair-guard
+- id: wt02.stairs.guard-height
+  diff_vs_wt2026: same
+  title:
+    pl: Wysokość balustrady
+    en: Guard height
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §298 ust. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: railing
+  check: railing.function == 'guard' => railing.height_m >= $min_m
+  params:
+    min_m: 0.9
+  message:
+    pl: 'Balustrada {subject}: {actual} m (wymagane ≥ {$min_m} m w domu jednorodzinnym).'
+    en: 'Railing {subject}: {actual} m (required ≥ {$min_m} m in a single-family house).'
+  fix_hint:
+    pl: Podnieś balustradę.
+    en: Raise the railing.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.guard-height
+- id: wt02.stairs.ramp-slope-outdoor
+  diff_vs_wt2026: same
+  title:
+    pl: Pochylnia zewnętrzna niezadaszona – nachylenie
+    en: Outdoor uncovered ramp – slope
+  domain: stairs
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §70
+  kind: law
+  severity: warning
+  confidence: high
+  scope: ramp
+  check: ramp.pedestrian and ramp.outdoor_uncovered => (ramp.rise_m <= 0.15 and ramp.slope_pct <= $p1) or (ramp.rise_m > 0.15 and ramp.rise_m
+    <= 0.5 and ramp.slope_pct <= $p2) or (ramp.rise_m > 0.5 and ramp.slope_pct <= $p3)
+  params:
+    p1: 15
+    p2: 8
+    p3: 6
+  message:
+    pl: 'Pochylnia {subject}: nachylenie {actual} % za duże.'
+    en: 'Ramp {subject}: slope {actual} % too steep.'
+  fix_hint:
+    pl: Wydłuż pochylnię lub dodaj spoczniki.
+    en: Lengthen the ramp or add landings.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.ramp-slope-outdoor
+- id: wt02.stairs.ramp-slope-indoor
+  diff_vs_wt2026: same
+  title:
+    pl: Pochylnia wewnętrzna lub zadaszona – nachylenie
+    en: Indoor or covered ramp – slope
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §70
+  kind: law
+  severity: warning
+  confidence: high
+  scope: ramp
+  check: ramp.pedestrian and not ramp.outdoor_uncovered => (ramp.rise_m <= 0.15 and ramp.slope_pct <= $p1) or (ramp.rise_m > 0.15 and ramp.rise_m
+    <= 0.5 and ramp.slope_pct <= $p2) or (ramp.rise_m > 0.5 and ramp.slope_pct <= $p3)
+  params:
+    p1: 15
+    p2: 10
+    p3: 8
+  message:
+    pl: 'Pochylnia {subject}: nachylenie {actual} % za duże.'
+    en: 'Ramp {subject}: slope {actual} % too steep.'
+  fix_hint:
+    pl: Wydłuż pochylnię.
+    en: Lengthen the ramp.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.ramp-slope-indoor
+- id: wt02.stairs.ramp-garage
+  diff_vs_wt2026: same
+  title:
+    pl: Pochylnia do garażu indywidualnego
+    en: Ramp to an individual garage
+  domain: stairs
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §70
+  kind: law
+  severity: error
+  confidence: medium
+  scope: ramp
+  check: ramp.kind == 'garage_individual' => ramp.slope_pct <= $max_pct
+  params:
+    max_pct: 25
+  message:
+    pl: Zjazd do garażu {actual} % (≤ {$max_pct} %).
+    en: Garage ramp {actual} % (≤ {$max_pct} %).
+  fix_hint:
+    pl: Wydłuż zjazd.
+    en: Lengthen the ramp.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.ramp-garage
+- id: wt02.stairs.ramp-landing
+  diff_vs_wt2026: differs
+  title:
+    pl: Pochylnia – spoczniki
+    en: Ramp – landings
+  domain: stairs
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §70–71
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: ramp
+  check: ramp.pedestrian and ramp.run_m > $max_run_m => min(ramp.landings, it.length_m) >= $landing_m
+  params:
+    max_run_m: 9.0
+    landing_m: 1.4
+  message:
+    pl: 'Pochylnia {subject}: brak spocznika ≥ {$landing_m} m co {$max_run_m} m.'
+    en: 'Ramp {subject}: no ≥ {$landing_m} m landing every {$max_run_m} m.'
+  fix_hint:
+    pl: Dodaj spocznik.
+    en: Add a landing.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.stairs.ramp-landing
+- id: wt02.openings.window-sill
+  diff_vs_wt2026: same
+  title:
+    pl: Wysokość parapetu okna (ochrona przed wypadnięciem)
+    en: Window sill height (fall protection)
+  domain: openings
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §298 ust. 4 (verify)
+  kind: law
+  severity: error
+  confidence: medium
+  scope: window
+  check: window.floor_above_ground_m > $exempt_m and not window.onto_balcony_or_terrace => window.sill_m >= $min_m or window.has_guard or window.safety_glazing_to_min
+  params:
+    exempt_m: 0.5
+    min_m: 0.85
+  message:
+    pl: 'Okno {subject}: parapet {actual} m < {$min_m} m bez barierki/szyby bezpiecznej.'
+    en: 'Window {subject}: sill {actual} m < {$min_m} m without guard or safety glazing.'
+  fix_hint:
+    pl: Dodaj barierkę francuską lub szybę bezpieczną (P4A/VSG).
+    en: Add a French guard or safety glazing.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.openings.window-sill
+- id: wt02.finishes.floor-slip-circulation
+  diff_vs_wt2026: same
+  title:
+    pl: Posadzki komunikacji, schodów, garaży – antypoślizgowe
+    en: Circulation, stair and garage floors – non-slip
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §305 pkt 1
+  kind: law
+  severity: warning
+  confidence: high
+  scope: surface
+  check: surface.kind in ['floor','stair_tread'] and surface.room.kind in ['hall','corridor','stair','garage','habitable'] => surface.finish.non_slip
+  params: {}
+  message:
+    pl: Wykończenie {subject} nie jest oznaczone jako antypoślizgowe.
+    en: Finish {subject} is not marked non-slip.
+  fix_hint:
+    pl: Wybierz produkt o klasie antypoślizgowości (np. ≥ R9).
+    en: Choose a slip-rated product (e.g. ≥ R9).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.finishes.floor-slip-circulation
+- id: wt02.finishes.floor-antistatic
+  diff_vs_wt2026: wt2002-only
+  title:
+    pl: Posadzki i wykładziny w pokojach – antyelektrostatyczne
+    en: Floors and carpets in habitable rooms – antistatic
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §305 pkt 2
+  kind: law
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.kind == 'floor' and surface.room.habitable and surface.finish.kind == 'carpet' => surface.finish.antistatic
+  params: {}
+  message:
+    pl: Wykładzina {subject} bez deklaracji antyelektrostatyczności.
+    en: Carpet {subject} not declared antistatic.
+  fix_hint:
+    pl: Wybierz wykładzinę ≤ 2 kV (EN 1815).
+    en: Choose a carpet ≤ 2 kV (EN 1815).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.finishes.balcony-surface
+  diff_vs_wt2026: same
+  title:
+    pl: Balkony, loggie, tarasy – nawierzchnia
+    en: Balconies, loggias, terraces – surface
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §320 (verify)
+  kind: law
+  severity: error
+  confidence: medium
+  scope: surface
+  check: surface.kind == 'exterior_floor' => surface.finish.frost_resistant and not surface.finish.absorbent and surface.finish.non_slip
+  params: {}
+  message:
+    pl: Nawierzchnia {subject} nie jest mrozoodporna/nienasiąkliwa/antypoślizgowa.
+    en: Surface {subject} is not frost-resistant/non-absorbent/non-slip.
+  fix_hint:
+    pl: Gres BIa (Eb ≤ 0,5 %), R11.
+    en: Porcelain BIa (Eb ≤ 0.5 %), R11.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.finishes.balcony-surface
+- id: wt02.building.gutters-exemption
+  diff_vs_wt2026: same
+  title:
+    pl: Rynny – wyjątek dla małych budynków
+    en: Gutters – small-building exemption
+  domain: building
+  component: roofing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §319
+  kind: law
+  severity: error
+  confidence: high
+  scope: roof
+  check: not roof.has_gutters => roof.building_height_m <= $max_h_m and roof.area_m2 <= $max_area_m2 and roof.eaves_protect_walls
+  params:
+    max_h_m: 4.5
+    max_area_m2: 100
+  message:
+    pl: Dach {subject} bez rynien, a budynek nie spełnia warunków wyjątku.
+    en: Roof {subject} has no gutters and the building does not meet the exemption.
+  fix_hint:
+    pl: Dodaj rynny i rury spustowe (Pokrycie dachu).
+    en: Add gutters and downpipes (roofing).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.building.gutters-exemption
+- id: wt02.openings.garage-door
+  diff_vs_wt2026: differs
+  title:
+    pl: Brama garażowa – wymiary w świetle
+    en: Garage door – clear size
+  domain: openings
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §102
+  kind: law
+  severity: error
+  confidence: high
+  scope: door
+  check: door.kind == 'garage' => door.clear_width_m >= $w_m and door.clear_height_m >= $h_m
+  params:
+    w_m: 2.3
+    h_m: 2.0
+  message:
+    pl: 'Brama {subject}: {actual} (wymagane ≥ {$w_m} × {$h_m} m).'
+    en: 'Garage door {subject}: {actual} (required ≥ {$w_m} × {$h_m} m).'
+  fix_hint:
+    pl: Zastosuj szerszą bramę.
+    en: Use a wider door.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.openings.garage-door
+- id: wt02.ventilation.garage-ventilation
+  diff_vs_wt2026: same
+  title:
+    pl: Garaż nieogrzewany – otwory wentylacyjne
+    en: Unheated garage – ventilation openings
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §108 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.kind == 'garage' and not room.heated => room.natural_vent_area_m2 >= $per_space_m2 * room.parking_spaces
+  params:
+    per_space_m2: 0.04
+  message:
+    pl: 'Garaż {subject}: otwory {actual} m² < {$per_space_m2} m² na stanowisko.'
+    en: 'Garage {subject}: openings {actual} m² < {$per_space_m2} m² per bay.'
+  fix_hint:
+    pl: Dodaj kratki wentylacyjne.
+    en: Add vent grilles.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.garage-ventilation
+- id: wt02.water.water-pressure
+  diff_vs_wt2026: same
+  title:
+    pl: Ciśnienie wody przed punktami poboru
+    en: Water pressure at draw-off points
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §114 ust. 1–2
+  kind: law
+  severity: error
+  confidence: high
+  scope: plumbing_system
+  check: between(system.static_pressure_mpa, $min_mpa, $max_mpa) or system.has_booster or system.has_prv
+  params:
+    min_mpa: 0.05
+    max_mpa: 0.6
+  message:
+    pl: Ciśnienie {actual} MPa poza zakresem {$min_mpa}–{$max_mpa} MPa bez hydroforu/reduktora.
+    en: Pressure {actual} MPa outside {$min_mpa}–{$max_mpa} MPa without booster/reducer.
+  fix_hint:
+    pl: Dodaj reduktor ciśnienia lub zestaw hydroforowy.
+    en: Add a pressure reducer or booster set.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.water.water-pressure
+- id: wt02.water.backflow
+  diff_vs_wt2026: same
+  title:
+    pl: Zabezpieczenie przed przepływem zwrotnym
+    en: Backflow protection
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §113 ust. 7; §115 ust. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: plumbing_system
+  check: system.has_meter => system.backflow_device_after_meter
+  params: {}
+  message:
+    pl: Brak zaworu antyskażeniowego za wodomierzem.
+    en: No backflow preventer downstream of the meter.
+  fix_hint:
+    pl: Dodaj zawór antyskażeniowy (EN 1717).
+    en: Add a backflow preventer (EN 1717).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.water.backflow
+- id: wt02.water.meter-location
+  diff_vs_wt2026: wt2002-only
+  title:
+    pl: Zestaw wodomierzowy w budynku
+    en: Water-meter set inside the building
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §116 ust. 2
+  kind: law
+  severity: warning
+  confidence: high
+  scope: plumbing_system
+  check: system.meter_location == 'outdoor_well' => not building.has_basement and not building.has_suitable_ground_room
+  params: {}
+  message:
+    pl: Wodomierz w studzience, choć budynek ma odpowiednie pomieszczenie.
+    en: Meter in an outdoor well although the building has a suitable room.
+  fix_hint:
+    pl: Przenieś zestaw wodomierzowy do budynku (chyba że dostawca wymaga studzienki).
+    en: Move the meter inside (unless the utility requires a well).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.water.dhw-temperature
+  diff_vs_wt2026: same
+  title:
+    pl: Temperatura c.w.u. w punktach poboru
+    en: Domestic hot water temperature at taps
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §120 ust. 2
+  kind: law
+  severity: warning
+  confidence: high
+  scope: plumbing_system
+  check: system.has_dhw => between(system.dhw_tap_temp_c, $min_c, $max_c)
+  params:
+    min_c: 55
+    max_c: 60
+  message:
+    pl: Temperatura c.w.u. {actual} °C poza {$min_c}–{$max_c} °C.
+    en: DHW temperature {actual} °C outside {$min_c}–{$max_c} °C.
+  fix_hint:
+    pl: Ustaw nastawę zasobnika/kotła.
+    en: Adjust the heater setpoint.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.water.dhw-temperature
+- id: wt02.water.dhw-disinfection
+  diff_vs_wt2026: wt2002-only
+  title:
+    pl: Możliwość dezynfekcji termicznej c.w.u.
+    en: DHW thermal disinfection capability
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §120 ust. 2a
+  kind: law
+  severity: error
+  confidence: high
+  scope: plumbing_system
+  check: system.has_dhw => system.thermal_disinfection_c >= $min_c
+  params:
+    min_c: 70
+  message:
+    pl: Instalacja nie pozwala na dezynfekcję termiczną ≥ {$min_c} °C.
+    en: The installation does not allow thermal disinfection ≥ {$min_c} °C.
+  fix_hint:
+    pl: Zapewnij funkcję przegrzewu 70–80 °C.
+    en: Provide a 70–80 °C disinfection cycle.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.water.dhw-hot-left
+  diff_vs_wt2026: same
+  title:
+    pl: Ciepła woda z lewej strony baterii
+    en: Hot water on the left of mixers
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §120 ust. 5
+  kind: law
+  severity: warning
+  confidence: high
+  scope: service_point
+  check: point.kind == 'water_hot' and is_set(point.pair_cold) => point.side_relative_to(point.pair_cold) == 'left'
+  params: {}
+  message:
+    pl: Podejście c.w.u. {subject} jest po prawej stronie.
+    en: Hot supply {subject} is on the right.
+  fix_hint:
+    pl: Zamień podejścia (ciepła z lewej).
+    en: Swap the supplies (hot on the left).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.water.dhw-hot-left
+- id: wt02.water.dhw-safety
+  diff_vs_wt2026: same
+  title:
+    pl: Zabezpieczenie c.w.u. przed ciśnieniem i temperaturą
+    en: DHW protection against pressure and temperature
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §120 ust. 4
+  kind: law
+  severity: error
+  confidence: high
+  scope: plumbing_system
+  check: system.has_storage_heater => system.has_safety_valve and system.has_expansion_vessel and system.has_temperature_limiter
+  params: {}
+  message:
+    pl: Zasobnik c.w.u. bez zaworu bezpieczeństwa / naczynia / ogranicznika.
+    en: DHW cylinder lacks safety valve / expansion vessel / limiter.
+  fix_hint:
+    pl: Dodaj grupę bezpieczeństwa.
+    en: Add the safety group.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.water.dhw-safety
+- id: wt02.sewage.stack-vent-windows
+  diff_vs_wt2026: same
+  title:
+    pl: Pion kanalizacyjny – wywiewka ponad okna w promieniu 4 m
+    en: Soil stack vent above windows within 4 m
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §125 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: stack
+  check: stack.vented_through_roof => stack.vent_top_m > max(stack.openings_within(4), it.top_m)
+  params: {}
+  message:
+    pl: Wywiewka pionu {subject} niżej niż okna/drzwi w promieniu 4 m.
+    en: Stack vent {subject} is lower than windows/doors within 4 m.
+  fix_hint:
+    pl: Podnieś wywiewkę ponad dach i okna.
+    en: Raise the vent above the roof and windows.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.stack-vent-windows
+- id: wt02.sewage.stack-aav
+  diff_vs_wt2026: same
+  title:
+    pl: Zawory napowietrzające na pionach
+    en: Air admittance valves on stacks
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §125 ust. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: plumbing_system
+  check: count(system.stacks) > 0 => count(system.stacks, it.vented_through_roof) >= 1
+  params: {}
+  message:
+    pl: Żaden pion nie jest wentylowany ponad dach (ostatni pion na poziomie musi być).
+    en: No stack is vented above the roof (the last stack on each drain must be).
+  fix_hint:
+    pl: Wyprowadź co najmniej jeden pion ponad dach.
+    en: Vent at least one stack through the roof.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.stack-aav
+- id: wt02.sewage.stack-no-flue
+  diff_vs_wt2026: same
+  title:
+    pl: Zakaz wentylowania kanalizacji do kominów
+    en: No sewer venting into chimneys/ducts
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §125 ust. 3
+  kind: law
+  severity: error
+  confidence: high
+  scope: stack
+  check: not stack.vents_into_flue
+  params: {}
+  message:
+    pl: Pion {subject} wentylowany do przewodu kominowego.
+    en: Stack {subject} vents into a chimney duct.
+  fix_hint:
+    pl: Wyprowadź wywiewkę ponad dach.
+    en: Vent it above the roof.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.stack-no-flue
+- id: wt02.sewage.sewer-backflow
+  diff_vs_wt2026: same
+  title:
+    pl: Pomieszczenia poniżej poziomu zalewania
+    en: Rooms below the backflow level
+  domain: sewage
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §124
+  kind: law
+  severity: error
+  confidence: high
+  scope: service_point
+  check: point.kind == 'waste' and point.level_m < site.backflow_level_m => point.protected_by in ['pump','backflow_valve']
+  params: {}
+  message:
+    pl: Odpływ {subject} poniżej poziomu zalewania bez przepompowni/zaworu.
+    en: Drain {subject} below backflow level without pump/valve.
+  fix_hint:
+    pl: Dodaj zawór zwrotny lub przepompownię.
+    en: Add a backflow valve or pump.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.sewage.sewer-backflow
+- id: wt02.heating.heating-max-temp
+  diff_vs_wt2026: same
+  title:
+    pl: Ogrzewanie – maks. temperatura czynnika
+    en: Heating – maximum medium temperature
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §135 ust. 5
+  kind: law
+  severity: error
+  confidence: high
+  scope: heating_system
+  check: system.medium == 'water' => system.design_supply_c <= $max_c and not system.steam
+  params:
+    max_c: 90
+  message:
+    pl: Temperatura zasilania {actual} °C > {$max_c} °C.
+    en: Supply temperature {actual} °C > {$max_c} °C.
+  fix_hint:
+    pl: Obniż parametry.
+    en: Lower the design temperature.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.heating-max-temp
+- id: wt02.heating.heating-trv
+  diff_vs_wt2026: wt2002-only
+  title:
+    pl: Grzejniki z regulacją (zawory termostatyczne)
+    en: Emitters with room control (TRVs)
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 4–6
+  kind: law
+  severity: error
+  confidence: high
+  scope: emitter
+  check: emitter.kind in ['radiator','convector'] => emitter.has_room_control
+  params: {}
+  message:
+    pl: Grzejnik {subject} bez regulacji (zaworu termostatycznego).
+    en: Emitter {subject} has no room control (TRV).
+  fix_hint:
+    pl: Dodaj zawór termostatyczny.
+    en: Add a TRV.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  note: WT2026 §133 ust. 4 drops this requirement for SFH.
+- id: wt02.heating.solid-boiler-room
+  diff_vs_wt2026: same
+  title:
+    pl: Kocioł na paliwo stałe – pomieszczenie
+    en: Solid-fuel boiler – room
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §136 ust. 2–3
+  kind: law
+  severity: error
+  confidence: medium
+  scope: heat_source
+  check: heat_source.fuel == 'solid' => (heat_source.kw <= $small_kw and heat_source.room.kind != 'habitable' and heat_source.room.volume_m3 >=
+    max([$min_vol_m3, $per_kw_m3 * heat_source.kw])) or (heat_source.kw <= $max_kw and heat_source.room.kind == 'technical')
+  params:
+    small_kw: 10
+    min_vol_m3: 30
+    per_kw_m3: 4
+    max_kw: 25
+  message:
+    pl: Kocioł na paliwo stałe {subject} w nieodpowiednim pomieszczeniu.
+    en: Solid-fuel boiler {subject} is in an unsuitable room.
+  fix_hint:
+    pl: '≤ 10 kW: pomieszczenie niemieszkalne ≥ 30 m³; ≤ 25 kW: pomieszczenie techniczne.'
+    en: '≤ 10 kW: non-residential room ≥ 30 m³; ≤ 25 kW: technical room.'
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.solid-boiler-room
+- id: wt02.heating.oil-boiler-room
+  diff_vs_wt2026: same
+  title:
+    pl: Kocioł olejowy – pomieszczenie
+    en: Oil boiler – room
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §136 ust. 4–10
+  kind: law
+  severity: error
+  confidence: high
+  scope: heat_source
+  check: heat_source.fuel == 'oil' and heat_source.kw > $kw => heat_source.room.kind == 'boiler_room' and heat_source.room.clear_height_m >= 2.2
+    and heat_source.room.volume_m3 >= 8
+  params:
+    kw: 30
+  message:
+    pl: Kocioł olejowy > {$kw} kW poza kotłownią (h ≥ 2,2 m, V ≥ 8 m³).
+    en: Oil boiler > {$kw} kW outside a boiler room (h ≥ 2.2 m, V ≥ 8 m³).
+  fix_hint:
+    pl: Zaprojektuj kotłownię.
+    en: Design a boiler room.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.oil-boiler-room
+- id: wt02.heating.fireplace-room
+  diff_vs_wt2026: same
+  title:
+    pl: Kominek – kubatura pomieszczenia i powietrze
+    en: Fireplace – room volume and combustion air
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §132 ust. 3
+  kind: law
+  severity: error
+  confidence: high
+  scope: heat_source
+  check: heat_source.kind == 'fireplace' => heat_source.room.volume_m3 >= max([$min_m3, $per_kw_m3 * heat_source.kw]) and heat_source.combustion_air_m3h
+    >= $air_per_kw * heat_source.kw
+  params:
+    min_m3: 30
+    per_kw_m3: 4
+    air_per_kw: 10
+  message:
+    pl: 'Pomieszczenie z kominkiem {subject}: kubatura lub dopływ powietrza za mały.'
+    en: 'Room with fireplace {subject}: volume or combustion air too small.'
+  fix_hint:
+    pl: ≥ 30 m³ i ≥ 4 m³/kW; doprowadź powietrze zewnętrzne.
+    en: ≥ 30 m³ and ≥ 4 m³/kW; add an external air supply.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.fireplace-room
+- id: wt02.heating.flue-size
+  diff_vs_wt2026: same
+  title:
+    pl: Przewód dymowy – minimalny przekrój
+    en: Smoke flue – minimum section
+  domain: heating
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §145
+  kind: law
+  severity: error
+  confidence: high
+  scope: flue
+  check: flue.kind == 'smoke' => flue.area_m2 >= (flue.serves == 'fireplace') * $fp_m2 + (flue.serves != 'fireplace') * $stove_m2
+  params:
+    fp_m2: 0.0378
+    stove_m2: 0.0196
+  message:
+    pl: Przewód {subject} ma {actual} m² (piec ≥ 0,14 × 0,14 / Ø 0,15; kominek ≥ 0,14 × 0,27 / Ø 0,18).
+    en: Flue {subject} is {actual} m² (stove ≥ 0.14 × 0.14 / Ø 0.15; fireplace ≥ 0.14 × 0.27 / Ø 0.18).
+  fix_hint:
+    pl: Zwiększ przekrój przewodu.
+    en: Enlarge the flue.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.flue-size
+- id: wt02.heating.chimney-outlet-height
+  diff_vs_wt2026: same
+  title:
+    pl: Wylot komina ponad dachem
+    en: Chimney outlet above the roof
+  domain: heating
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §142
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: chimney
+  check: chimney.has_combustion_flue => chimney.outlet_ok_per_pn_89_b_10425
+  params: {}
+  message:
+    pl: Wylot komina {subject} może zaburzać ciąg (wysokość ponad dachem/kalenicą).
+    en: Chimney {subject} outlet height may disturb the draught (above roof/ridge).
+  fix_hint:
+    pl: 'Typowo: dach płaski ≥ 0,6 m; dach stromy ≥ 0,3 m ponad kalenicę lub ≥ 1,0 m od połaci – zweryfikuj z normą.'
+    en: 'Typical: flat roof ≥ 0.6 m; pitched ≥ 0.3 m above ridge or ≥ 1.0 m from the roof surface – verify against the standard.'
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.chimney-outlet-height
+- id: wt02.heating.chimney-cowl
+  diff_vs_wt2026: same
+  title:
+    pl: Nasady przeciwwiatrowe w strefach II i III
+    en: Anti-downdraught cowls in wind zones II and III
+  domain: heating
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §143
+  kind: law
+  severity: error
+  confidence: high
+  scope: chimney
+  check: project.wind_zone in ['II','III'] and chimney.has_combustion_flue => chimney.has_cowl
+  params: {}
+  message:
+    pl: Komin {subject} bez nasady w strefie wiatrowej {actual}.
+    en: Chimney {subject} has no cowl in wind zone {actual}.
+  fix_hint:
+    pl: Dodaj nasadę kominową.
+    en: Add a cowl.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.chimney-cowl
+- id: wt02.heating.chimney-tree
+  diff_vs_wt2026: same
+  title:
+    pl: Wylot przewodu dymowego – od korony drzewa
+    en: Flue outlet – distance to tree crown
+  domain: heating
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §266 ust. 4
+  kind: law
+  severity: error
+  confidence: high
+  scope: chimney
+  check: chimney.has_combustion_flue => distance(chimney.outlet, site.tree_crowns) >= $min_m
+  params:
+    min_m: 6.0
+  message:
+    pl: Wylot komina {actual} m od korony drzewa (wymagane ≥ {$min_m} m).
+    en: Chimney outlet {actual} m from a tree crown (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przytnij/przenieś drzewo lub podnieś komin.
+    en: Prune/move the tree or raise the chimney.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.chimney-tree
+- id: wt02.heating.hearth
+  diff_vs_wt2026: differs
+  title:
+    pl: Podstawa i strefa niepalna przed paleniskiem
+    en: Hearth base and non-combustible zone
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §265 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: heat_source
+  check: heat_source.fuel == 'solid' => heat_source.base_noncombustible_m >= $base_m and heat_source.front_strip_m >= $strip_m
+  params:
+    base_m: 0.15
+    strip_m: 0.3
+  message:
+    pl: Urządzenie {subject} bez niepalnej podstawy/pasa przed drzwiczkami.
+    en: Appliance {subject} lacks a non-combustible base/front strip.
+  fix_hint:
+    pl: Dodaj podstawę A1fl ≥ 0,15 m i pas przed paleniskiem.
+    en: Add an A1fl base ≥ 0.15 m and a front strip.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.heating.hearth
+- id: wt02.fire.stove-clearance
+  diff_vs_wt2026: same
+  title:
+    pl: Piec metalowy, czopuch – od materiałów palnych
+    en: Metal stove, flue pipe – distance to combustibles
+  domain: fire
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §265 ust. 3–4
+  kind: law
+  severity: error
+  confidence: high
+  scope: heat_source
+  check: heat_source.kind in ['metal_stove','fireplace'] => heat_source.dist_to_combustible_m >= $min_m or (heat_source.combustible_protected
+    and heat_source.dist_to_combustible_m >= $min_prot_m)
+  params:
+    min_m: 0.6
+    min_prot_m: 0.3
+  message:
+    pl: '{subject} jest {actual} m od materiałów palnych.'
+    en: '{subject} is {actual} m from combustible materials.'
+  fix_hint:
+    pl: Zwiększ odległość lub zabezpiecz tynkiem 25 mm na siatce.
+    en: Increase the distance or protect with 25 mm plaster on mesh.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.fire.stove-clearance
+- id: wt02.ventilation.vent-duct-section
+  diff_vs_wt2026: same
+  title:
+    pl: Przewód wentylacji grawitacyjnej – przekrój i wysokość
+    en: Gravity ventilation duct – section and height
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §140 (verify ust.)
+  kind: law
+  severity: error
+  confidence: medium
+  scope: duct
+  check: duct.kind == 'gravity' => duct.area_m2 >= $min_m2 and duct.min_side_m >= $min_side_m and duct.height_grille_to_outlet_m >= $min_h_m
+  params:
+    min_m2: 0.016
+    min_side_m: 0.1
+    min_h_m: 1.5
+  message:
+    pl: Przewód {subject} za mały lub za krótki ({actual}).
+    en: Duct {subject} too small or too short ({actual}).
+  fix_hint:
+    pl: Min. 0,016 m², bok ≥ 0,1 m, ≥ 1,5 m od kratki do wylotu.
+    en: Min 0.016 m², side ≥ 0.1 m, ≥ 1.5 m grille to outlet.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.vent-duct-section
+- id: wt02.ventilation.vent-supply-rate
+  diff_vs_wt2026: same
+  title:
+    pl: Strumień powietrza zewnętrznego na osobę
+    en: Outdoor air per occupant
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §149 ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: dwelling
+  check: true => dwelling.supply_air_m3h >= $per_person * dwelling.occupants
+  params:
+    per_person: 20
+  message:
+    pl: Nawiew {actual} m³/h < {$per_person} m³/h na osobę.
+    en: Supply {actual} m³/h < {$per_person} m³/h per person.
+  fix_hint:
+    pl: Zwiększ nawiew (nawiewniki/rekuperator).
+    en: Increase supply (trickle vents/MVHR).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.vent-supply-rate
+- id: wt02.ventilation.vent-flow-direction
+  diff_vs_wt2026: same
+  title:
+    pl: Przepływ powietrza z pokoi do kuchni i łazienek
+    en: Air flows from living rooms to kitchen and wet rooms
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §150 ust. 1–2
+  kind: law
+  severity: warning
+  confidence: high
+  scope: dwelling
+  check: true => all(dwelling.rooms, (it.habitable => it.net_supply) and (it.kind in ['kitchen','bathroom','wc'] => it.net_extract))
+  params: {}
+  message:
+    pl: Kierunek przepływu powietrza niezgodny (pokój z wywiewem lub łazienka z nawiewem).
+    en: Air-flow direction wrong (living room extracting or wet room supplying).
+  fix_hint:
+    pl: Przestaw nawiewy/wywiewy; zapewnij otwory w drzwiach.
+    en: Re-arrange supply/extract; add door transfer openings.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.vent-flow-direction
+- id: wt02.ventilation.vent-open-flue-exhaust
+  diff_vs_wt2026: same
+  title:
+    pl: Zakaz wentylacji wywiewnej mechanicznej przy urządzeniu z otwartą komorą
+    en: No mechanical exhaust with open-flue appliances
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §150 ust. 9–10
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.has_open_flue_appliance and not room.balanced_mechanical_ventilation => count(room.elements, it.kind in ['extract_fan','extract_hood'])
+    == 0
+  params: {}
+  message:
+    pl: '{subject}: wentylator/okap wyciągowy przy urządzeniu z otwartą komorą (cofanie spalin).'
+    en: '{subject}: extract fan/hood with an open-flue appliance (flue gas back-draught).'
+  fix_hint:
+    pl: Zastosuj okap z obiegiem zamkniętym lub urządzenie z zamkniętą komorą spalania.
+    en: Use a recirculating hood or a room-sealed appliance.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.vent-open-flue-exhaust
+- id: wt02.ventilation.vent-no-mixing
+  diff_vs_wt2026: same
+  title:
+    pl: Zakaz łączenia wentylacji grawitacyjnej i mechanicznej
+    en: No mixing of gravity and mechanical ventilation
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §148 ust. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: dwelling
+  check: dwelling.has_mechanical_ventilation => count(dwelling.rooms, it.gravity_ventilated) == 0
+  params: {}
+  message:
+    pl: W lokalu z wentylacją mechaniczną są pomieszczenia z grawitacyjną.
+    en: Dwelling with mechanical ventilation also has gravity-ventilated rooms.
+  fix_hint:
+    pl: Zaślep kanały grawitacyjne lub podłącz pomieszczenia do rekuperacji.
+    en: Seal gravity ducts or connect the rooms to MVHR.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.vent-no-mixing
+- id: wt02.ventilation.vent-heat-recovery
+  diff_vs_wt2026: differs
+  title:
+    pl: Odzysk ciepła w wentylacji mechanicznej
+    en: Heat recovery in mechanical ventilation
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §151 ust. 1, 7
+  kind: law
+  severity: error
+  confidence: high
+  scope: ventilation_unit
+  check: unit.airflow_m3h > $min_flow_m3h and unit.annual_hours >= 1000 => unit.heat_recovery_pct >= $min_eff_pct
+  params:
+    min_flow_m3h: 500
+    min_eff_pct: 50
+  message:
+    pl: 'Centrala {subject}: sprawność odzysku {actual} % < {$min_eff_pct} %.'
+    en: 'Unit {subject}: heat recovery {actual} % < {$min_eff_pct} %.'
+  fix_hint:
+    pl: Wybierz rekuperator o wyższej sprawności.
+    en: Choose a higher-efficiency unit.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.vent-heat-recovery
+- id: wt02.ventilation.vent-openable-windows
+  diff_vs_wt2026: same
+  title:
+    pl: Wentylacja naturalna – okna otwieralne i nawiewniki
+    en: Natural ventilation – openable windows and inlets
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §155
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.habitable and not room.mechanical_ventilation => room.openable_window_area_m2 >= $share * room.floor_area_m2 * 0.125 and all(room.wall_air_inlets,
+    it.height_m >= 2.0)
+  params:
+    share: 0.5
+  message:
+    pl: '{subject}: powierzchnia otwieralna okien < 50 % minimum lub nawiewnik ścienny < 2 m.'
+    en: '{subject}: openable window area < 50 % of the minimum or wall inlet < 2 m high.'
+  fix_hint:
+    pl: Zwiększ część otwieralną; nawiewniki ≥ 2 m nad podłogą.
+    en: Increase openable area; inlets ≥ 2 m above floor.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.vent-openable-windows
+- id: wt02.ventilation.vent-intake
+  diff_vs_wt2026: same
+  title:
+    pl: Czerpnia powietrza – lokalizacja
+    en: Air intake – location
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §152 ust. 3–9
+  kind: law
+  severity: warning
+  confidence: high
+  scope: air_terminal
+  check: terminal.kind == 'intake' and terminal.at_ground_level => terminal.bottom_height_m >= 2.0 and distance(terminal, site.pollution_sources)
+    >= $min_m
+  params:
+    min_m: 8.0
+  message:
+    pl: Czerpnia {subject} za nisko lub za blisko ulicy/śmietnika/wywiewki.
+    en: Intake {subject} too low or too close to street/bins/sewer vents.
+  fix_hint:
+    pl: Podnieś czerpnię ≥ 2 m, odsuń ≥ 8 m (parking 4 m).
+    en: Raise ≥ 2 m, move ≥ 8 m away (4 m from parking).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.ventilation.vent-intake
+- id: wt02.gas.gas-room-volume
+  diff_vs_wt2026: same
+  title:
+    pl: Pomieszczenie z urządzeniem gazowym – kubatura
+    en: Room with a gas appliance – volume
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §172 ust. 3
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.has_gas_appliance => room.volume_m3 >= $min_ab_m3 or (room.gas_appliances_all_type_c and room.volume_m3 >= $min_c_m3)
+  params:
+    min_ab_m3: 8.0
+    min_c_m3: 6.5
+  message:
+    pl: '{subject}: kubatura {actual} m³ za mała dla urządzenia gazowego.'
+    en: '{subject}: volume {actual} m³ too small for the gas appliance.'
+  fix_hint:
+    pl: ≥ 8 m³ (A/B) lub ≥ 6,5 m³ (C).
+    en: ≥ 8 m³ (A/B) or ≥ 6.5 m³ (C).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-room-volume
+- id: wt02.gas.gas-load-density
+  diff_vs_wt2026: same
+  title:
+    pl: Obciążenie cieplne pomieszczenia urządzeniami gazowymi
+    en: Gas heat-input density in a room
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §172 (tab.)
+  kind: law
+  severity: error
+  confidence: medium
+  scope: room
+  check: room.has_gas_appliance => room.gas_input_w_per_m3 <= room.gas_input_limit_w_per_m3
+  params: {}
+  message:
+    pl: Obciążenie {actual} W/m³ przekracza limit dla typu urządzenia i pomieszczenia.
+    en: Heat input {actual} W/m³ exceeds the limit for the appliance and room type.
+  fix_hint:
+    pl: Zmień urządzenie (typ C) lub pomieszczenie.
+    en: Change the appliance (type C) or the room.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-load-density
+  note: 'Limits: habitable – A 175, B 350 W/m³; non-habitable – A 930, B 4650 W/m³.'
+- id: wt02.gas.gas-open-flue-habitable
+  diff_vs_wt2026: same
+  title:
+    pl: Urządzenia gazowe A/B nie w pokojach
+    en: Gas appliances type A/B not in habitable rooms
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §170 ust. 2–3
+  kind: law
+  severity: error
+  confidence: high
+  scope: gas_appliance
+  check: appliance.type in ['A','B'] => not appliance.room.habitable
+  params: {}
+  message:
+    pl: Urządzenie {subject} typu {actual} w pokoju.
+    en: Appliance {subject} of type {actual} in a habitable room.
+  fix_hint:
+    pl: Zastosuj urządzenie z zamkniętą komorą (typ C).
+    en: Use a room-sealed (type C) appliance.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-open-flue-habitable
+- id: wt02.gas.gas-bathroom-type-c
+  diff_vs_wt2026: same
+  title:
+    pl: Urządzenia gazowe w łazience – tylko typ C
+    en: Gas appliances in bathrooms – type C only
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §170–171 (verify)
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: gas_appliance
+  check: appliance.room.kind in ['bathroom','shower_room'] => appliance.type == 'C'
+  params: {}
+  message:
+    pl: Urządzenie gazowe {subject} w łazience nie jest typu C.
+    en: Gas appliance {subject} in the bathroom is not type C.
+  fix_hint:
+    pl: Zastosuj kocioł z zamkniętą komorą spalania.
+    en: Use a room-sealed boiler.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-bathroom-type-c
+- id: wt02.gas.gas-cooker-window
+  diff_vs_wt2026: same
+  title:
+    pl: Kuchenka gazowa – od okna; zawór w zasięgu
+    en: Gas cooker – distance to window; shut-off within reach
+  domain: gas
+  component: kitchen
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §173 pkt 3
+  kind: law
+  severity: error
+  confidence: high
+  scope: gas_appliance
+  check: appliance.kind == 'cooker' => distance(appliance, appliance.room.windows) >= $min_m
+  params:
+    min_m: 0.5
+  message:
+    pl: Kuchenka {actual} m od okna (wymagane ≥ {$min_m} m w poziomie).
+    en: Cooker {actual} m from the window (required ≥ {$min_m} m horizontally).
+  fix_hint:
+    pl: Przesuń płytę gazową.
+    en: Move the gas hob.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-cooker-window
+- id: wt02.gas.gas-meter-location
+  diff_vs_wt2026: same
+  title:
+    pl: Gazomierz – lokalizacja
+    en: Gas meter – location
+  domain: gas
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §166–168
+  kind: law
+  severity: error
+  confidence: high
+  scope: gas_meter
+  check: meter.room_kind not in ['habitable','bathroom'] and between(meter.height_m, 0.3, 1.8) and distance(meter, meter.nearest_burner) >= 1.0
+    and distance(meter, site.electricity_meters) >= 1.0
+  params: {}
+  message:
+    pl: Gazomierz {subject} w niedozwolonym miejscu lub za blisko palnika/licznika energii.
+    en: Gas meter {subject} in a prohibited room or too close to a burner/electricity meter.
+  fix_hint:
+    pl: Szafka gazowa na elewacji lub w ogrodzeniu, 0,3–1,8 m.
+    en: Gas cabinet on the façade or fence, 0.3–1.8 m.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-meter-location
+- id: wt02.gas.gas-main-valve
+  diff_vs_wt2026: same
+  title:
+    pl: Kurek główny gazu
+    en: Main gas shut-off valve
+  domain: gas
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §159 ust. 2, 5
+  kind: law
+  severity: error
+  confidence: high
+  scope: gas_meter
+  check: meter.main_valve_outdoors and meter.main_valve_height_m >= 0.5 and distance(meter.main_valve, building.openings) >= 0.5
+  params: {}
+  message:
+    pl: Kurek główny w niewłaściwym miejscu.
+    en: Main valve in a wrong location.
+  fix_hint:
+    pl: 'W szafce przewietrzanej, ≥ 0,5 m nad terenem i od otworów (w ogrodzeniu > 10 m: dodatkowy zawór przy ścianie).'
+    en: 'In a ventilated cabinet ≥ 0.5 m above ground and from openings (at the fence > 10 m: extra valve at the wall).'
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-main-valve
+- id: wt02.gas.gas-wall-flue
+  diff_vs_wt2026: differs
+  title:
+    pl: Odprowadzenie spalin przez ścianę zewnętrzną
+    en: Balanced flue through the external wall
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §175 ust. 1–3
+  kind: law
+  severity: error
+  confidence: high
+  scope: gas_appliance
+  check: appliance.flue == 'wall' => project.building_type in ['sfh','sfh-detached'] and appliance.kw <= $max_kw and (appliance.terminal_height_m
+    >= 2.5 or (appliance.terminal_height_m >= 0.5 and not site.recreation_within_8m)) and distance(appliance.terminal, building.windows) >= $win_m
+  params:
+    max_kw: 21
+    win_m: 0.5
+  message:
+    pl: Wylot spalin {subject} przez ścianę niedozwolony (moc, wysokość lub odległość od okna).
+    en: Wall flue {subject} not allowed (output, height or distance to window).
+  fix_hint:
+    pl: Wyprowadź spaliny ponad dach lub zmień lokalizację wylotu.
+    en: Route the flue above the roof or move the terminal.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-wall-flue
+  note: Detached SFH ≤ 21 kW (other residential ≤ 5 kW); ≥ 0.5 m from openable windows.
+- id: wt02.gas.gas-boiler-location
+  diff_vs_wt2026: same
+  title:
+    pl: Kocioł gazowy – pomieszczenie wg mocy
+    en: Gas boiler – room by output
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §176
+  kind: law
+  severity: error
+  confidence: high
+  scope: gas_appliance
+  check: appliance.kind == 'boiler' => (appliance.kw <= 30 and not appliance.room.permanent_stay) or (appliance.kw > 30 and appliance.room.kind
+    in ['technical','boiler_room'])
+  params: {}
+  message:
+    pl: Kocioł gazowy {subject} ({actual} kW) w nieodpowiednim pomieszczeniu.
+    en: Gas boiler {subject} ({actual} kW) in an unsuitable room.
+  fix_hint:
+    pl: '≤ 30 kW: pomieszczenie nie na stały pobyt; > 30 kW: pomieszczenie techniczne/kotłownia.'
+    en: '≤ 30 kW: room not for permanent stay; > 30 kW: technical room/boiler room.'
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-boiler-location
+- id: wt02.gas.gas-pipe-separation
+  diff_vs_wt2026: same
+  title:
+    pl: Rury gazowe – odległości od innych instalacji
+    en: Gas pipes – separation from other services
+  domain: gas
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §164 ust. 4–5
+  kind: law
+  severity: error
+  confidence: high
+  scope: pipe
+  check: pipe.medium == 'gas' => min(pipe.parallel_neighbours, it.distance_m) >= 0.1 and min(pipe.crossings, it.clearance_m) >= 0.02
+  params: {}
+  message:
+    pl: Rura gazowa {subject} za blisko innej instalacji.
+    en: Gas pipe {subject} too close to another service.
+  fix_hint:
+    pl: ≥ 0,1 m równolegle (gaz powyżej), ≥ 0,02 m przy skrzyżowaniu.
+    en: ≥ 0.1 m parallel (gas above), ≥ 0.02 m at crossings.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-pipe-separation
+- id: wt02.gas.gas-lpg-cylinders
+  diff_vs_wt2026: same
+  title:
+    pl: Butle LPG w lokalu
+    en: LPG cylinders in a dwelling
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §177–178
+  kind: law
+  severity: error
+  confidence: high
+  scope: dwelling
+  check: dwelling.lpg_cylinders_indoor > 0 => dwelling.lpg_cylinders_indoor <= 2 and dwelling.lpg_cylinder_max_kg <= 11
+  params: {}
+  message:
+    pl: Za dużo/za duże butle LPG w lokalu.
+    en: Too many/too large LPG cylinders indoors.
+  fix_hint:
+    pl: ≤ 2 × 11 kg; ≥ 1,5 m od grzejników, ≥ 1 m od iskrzenia.
+    en: ≤ 2 × 11 kg; ≥ 1.5 m from heaters, ≥ 1 m from sparks.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-lpg-cylinders
+- id: wt02.gas.gas-lpg-below-ground
+  diff_vs_wt2026: same
+  title:
+    pl: Gaz cięższy od powietrza – nie poniżej terenu
+    en: Heavier-than-air gas – not below ground
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §157 ust. 5–8
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.has_lpg_appliance => not room.below_ground
+  params: {}
+  message:
+    pl: Urządzenie na LPG w pomieszczeniu poniżej terenu.
+    en: LPG appliance in a room below ground.
+  fix_hint:
+    pl: Przenieś urządzenie nad teren.
+    en: Move the appliance above ground.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.gas.gas-lpg-below-ground
+- id: wt02.gas.gas-detection
+  diff_vs_wt2026: wt2002-only
+  title:
+    pl: Detekcja gazu z odcięciem dopływu
+    en: Gas detection with automatic shut-off
+  domain: gas
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §158
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: room
+  check: room.below_ground and room.has_gas_appliance => room.has_gas_detector_with_shutoff
+  params: {}
+  message:
+    pl: Pomieszczenie podziemne z urządzeniem gazowym bez detekcji gazu.
+    en: Below-ground room with a gas appliance lacks gas detection.
+  fix_hint:
+    pl: Dodaj detektor z zaworem odcinającym.
+    en: Add a detector with a shut-off valve.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.electrical.elec-circuits
+  diff_vs_wt2026: same
+  title:
+    pl: Oddzielne obwody elektryczne
+    en: Separate electrical circuits
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §188 ust. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: board
+  check: board.is_main_dwelling_board => all(['lighting','general_sockets','bathroom_sockets','kitchen_appliances'], board.has_circuit_category(it))
+  params: {}
+  message:
+    pl: 'Brak wymaganych oddzielnych obwodów: {actual}.'
+    en: 'Missing required separate circuits: {actual}.'
+  fix_hint:
+    pl: 'Rozdziel obwody: oświetlenie, gniazda ogólne, gniazda łazienki, gniazda kuchni, odbiorniki dużej mocy.'
+    en: 'Split circuits: lighting, general sockets, bathroom sockets, kitchen appliances, high-power loads.'
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-circuits
+- id: wt02.electrical.elec-rcd
+  diff_vs_wt2026: same
+  title:
+    pl: Wyłączniki różnicowoprądowe i nadprądowe
+    en: RCDs and overcurrent protection
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §183 ust. 1 pkt 3–4
+  kind: law
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.final => circuit.has_overcurrent_device and (circuit.serves_sockets => circuit.rcd_ma <= 30)
+  params: {}
+  message:
+    pl: Obwód {subject} bez zabezpieczenia nadprądowego lub RCD.
+    en: Circuit {subject} lacks overcurrent protection or RCD.
+  fix_hint:
+    pl: Dodaj MCB i RCD 30 mA.
+    en: Add an MCB and a 30 mA RCD.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-rcd
+- id: wt02.electrical.elec-spd
+  diff_vs_wt2026: same
+  title:
+    pl: Ochrona przeciwprzepięciowa
+    en: Surge protection
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §183 ust. 1 pkt 10
+  kind: law
+  severity: error
+  confidence: high
+  scope: board
+  check: board.is_origin => board.has_spd
+  params: {}
+  message:
+    pl: Rozdzielnica {subject} bez ogranicznika przepięć.
+    en: Board {subject} has no SPD.
+  fix_hint:
+    pl: Dodaj SPD typ 1+2 (typ 2 bez LPS i przyłącza napowietrznego).
+    en: Add a type 1+2 SPD (type 2 without LPS/overhead supply).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-spd
+- id: wt02.electrical.elec-main-switch
+  diff_vs_wt2026: same
+  title:
+    pl: Wyłącznik główny instalacji
+    en: Main switch
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §183 ust. 1 pkt 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: board
+  check: board.is_origin => board.has_main_switch
+  params: {}
+  message:
+    pl: Brak wyłącznika głównego.
+    en: No main switch.
+  fix_hint:
+    pl: Dodaj rozłącznik główny w dostępnym miejscu.
+    en: Add a main isolator in an accessible place.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-main-switch
+- id: wt02.electrical.elec-tns
+  diff_vs_wt2026: same
+  title:
+    pl: Układ TN-S w obwodach odbiorczych
+    en: TN-S in final circuits
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §183 ust. 1 pkt 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.final => not circuit.uses_pen
+  params: {}
+  message:
+    pl: Obwód {subject} z przewodem PEN.
+    en: Circuit {subject} uses a PEN conductor.
+  fix_hint:
+    pl: Rozdziel PE i N przed rozdzielnicą.
+    en: Split PE and N upstream.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-tns
+- id: wt02.electrical.elec-copper
+  diff_vs_wt2026: same
+  title:
+    pl: Przewody miedziane do 10 mm²
+    en: Copper conductors up to 10 mm²
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §183 ust. 1 pkt 9
+  kind: law
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.conductor_cs_mm2 <= 10 => circuit.conductor_material == 'Cu'
+  params: {}
+  message:
+    pl: 'Obwód {subject}: aluminium przy przekroju ≤ 10 mm².'
+    en: 'Circuit {subject}: aluminium at ≤ 10 mm².'
+  fix_hint:
+    pl: Zastosuj Cu.
+    en: Use copper.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-copper
+- id: wt02.electrical.elec-routing
+  diff_vs_wt2026: same
+  title:
+    pl: Przewody prowadzone poziomo i pionowo
+    en: Cables routed horizontally/vertically
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §183 ust. 1 pkt 8
+  kind: law
+  severity: warning
+  confidence: high
+  scope: cable_route
+  check: route.concealed => route.orthogonal_to_edges
+  params: {}
+  message:
+    pl: Trasa {subject} prowadzona ukośnie.
+    en: Route {subject} runs diagonally.
+  fix_hint:
+    pl: Prowadź równolegle do krawędzi ścian/sufitów (strefy instalacyjne).
+    en: Run parallel to wall/ceiling edges (installation zones).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-routing
+- id: wt02.electrical.elec-plaster-cover
+  diff_vs_wt2026: same
+  title:
+    pl: Przewody pod tynkiem – otulina ≥ 5 mm
+    en: Concealed cables – ≥ 5 mm plaster cover
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §187 ust. 2
+  kind: law
+  severity: warning
+  confidence: high
+  scope: cable_route
+  check: route.in_plaster => route.plaster_cover_mm >= $min_mm
+  params:
+    min_mm: 5
+  message:
+    pl: Otulina przewodów {actual} mm < {$min_mm} mm.
+    en: Cable cover {actual} mm < {$min_mm} mm.
+  fix_hint:
+    pl: Zwiększ grubość tynku lub użyj rurek.
+    en: Increase plaster or use conduit.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-plaster-cover
+- id: wt02.electrical.elec-bonding
+  diff_vs_wt2026: same
+  title:
+    pl: Połączenia wyrównawcze główne i miejscowe
+    en: Main and supplementary equipotential bonding
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §183 ust. 1 pkt 7, ust. 1a
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: building.has_electrical_installation => building.has_main_earthing_terminal
+  params: {}
+  message:
+    pl: Brak głównej szyny wyrównawczej.
+    en: No main earthing terminal.
+  fix_hint:
+    pl: Dodaj GSU i połączenia wyrównawcze.
+    en: Add the MET and bonding conductors.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-bonding
+- id: wt02.electrical.elec-fire-switch
+  diff_vs_wt2026: same
+  title:
+    pl: Przeciwpożarowy wyłącznik prądu
+    en: Fire switch
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §183 ust. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: building.fire_zone_volume_m3 > $max_m3 => building.has_fire_switch
+  params:
+    max_m3: 1000
+  message:
+    pl: Strefa > {$max_m3} m³ bez wyłącznika ppoż.
+    en: Fire zone > {$max_m3} m³ without a fire switch.
+  fix_hint:
+    pl: Dodaj PWP przy wejściu.
+    en: Add a fire switch at the entrance.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.electrical.elec-fire-switch
+- id: wt02.energy.ep-limit
+  diff_vs_wt2026: same
+  title:
+    pl: Wskaźnik EP domu jednorodzinnego
+    en: Primary-energy indicator EP of a single-family house
+  domain: energy
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §329 ust. 2; zał. 2
+  kind: law
+  severity: error
+  confidence: high
+  scope: building
+  check: is_set(building.ep_kwh_m2a) => building.ep_kwh_m2a <= $max
+  params:
+    max: 70
+  message:
+    pl: EP = {actual} kWh/(m²·rok) > {$max}.
+    en: EP = {actual} kWh/(m²·a) > {$max}.
+  fix_hint:
+    pl: Popraw izolacyjność, źródło ciepła lub dodaj PV.
+    en: Improve insulation, the heat source or add PV.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.ep-limit
+- id: wt02.energy.u-wall
+  diff_vs_wt2026: same
+  title:
+    pl: U ściany zewnętrznej
+    en: External wall U-value
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.1–1.2
+  kind: law
+  severity: error
+  confidence: high
+  scope: thermal_element
+  check: element.kind == 'external_wall' and element.ti_c >= 16 => element.u_w_m2k <= $max_u
+  params:
+    max_u: 0.2
+  message:
+    pl: '{subject}: U = {actual} W/(m²·K) > {$max_u}.'
+    en: '{subject}: U = {actual} W/(m²K) > {$max_u}.'
+  fix_hint:
+    pl: Zwiększ izolację / wybierz lepszy produkt.
+    en: Add insulation / choose a better product.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.u-wall
+- id: wt02.energy.u-roof
+  diff_vs_wt2026: same
+  title:
+    pl: U dachu / stropodachu / stropu pod nieogrzewanym poddaszem
+    en: Roof / ceiling under unheated attic U-value
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.1–1.2
+  kind: law
+  severity: error
+  confidence: high
+  scope: thermal_element
+  check: element.kind in ['roof','flat_roof','ceiling_to_unheated_attic','floor_over_passage'] and element.ti_c >= 16 => element.u_w_m2k <= $max_u
+  params:
+    max_u: 0.15
+  message:
+    pl: '{subject}: U = {actual} W/(m²·K) > {$max_u}.'
+    en: '{subject}: U = {actual} W/(m²K) > {$max_u}.'
+  fix_hint:
+    pl: Zwiększ izolację / wybierz lepszy produkt.
+    en: Add insulation / choose a better product.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.u-roof
+- id: wt02.energy.u-floor-ground
+  diff_vs_wt2026: same
+  title:
+    pl: U podłogi na gruncie
+    en: Floor on ground U-value
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.1–1.2
+  kind: law
+  severity: error
+  confidence: high
+  scope: thermal_element
+  check: element.kind == 'floor_on_ground' and element.ti_c >= 16 => element.u_w_m2k <= $max_u
+  params:
+    max_u: 0.3
+  message:
+    pl: '{subject}: U = {actual} W/(m²·K) > {$max_u}.'
+    en: '{subject}: U = {actual} W/(m²K) > {$max_u}.'
+  fix_hint:
+    pl: Zwiększ izolację / wybierz lepszy produkt.
+    en: Add insulation / choose a better product.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.u-floor-ground
+- id: wt02.energy.u-ceiling-unheated
+  diff_vs_wt2026: same
+  title:
+    pl: U stropu nad pomieszczeniem nieogrzewanym
+    en: Ceiling over unheated space U-value
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.1–1.2
+  kind: law
+  severity: error
+  confidence: high
+  scope: thermal_element
+  check: element.kind == 'ceiling_over_unheated' => element.u_w_m2k <= $max_u
+  params:
+    max_u: 0.25
+  message:
+    pl: '{subject}: U = {actual} W/(m²·K) > {$max_u}.'
+    en: '{subject}: U = {actual} W/(m²K) > {$max_u}.'
+  fix_hint:
+    pl: Zwiększ izolację / wybierz lepszy produkt.
+    en: Add insulation / choose a better product.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.u-ceiling-unheated
+- id: wt02.energy.u-internal-unheated
+  diff_vs_wt2026: same
+  title:
+    pl: U ściany wewnętrznej do pomieszczenia nieogrzewanego
+    en: Internal wall to unheated space U-value
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.1–1.2
+  kind: law
+  severity: error
+  confidence: high
+  scope: thermal_element
+  check: element.kind == 'internal_wall_to_unheated' and element.delta_t_k >= 8 => element.u_w_m2k <= $max_u
+  params:
+    max_u: 0.3
+  message:
+    pl: '{subject}: U = {actual} W/(m²·K) > {$max_u}.'
+    en: '{subject}: U = {actual} W/(m²K) > {$max_u}.'
+  fix_hint:
+    pl: Zwiększ izolację / wybierz lepszy produkt.
+    en: Add insulation / choose a better product.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.u-internal-unheated
+- id: wt02.energy.u-window
+  diff_vs_wt2026: same
+  title:
+    pl: Uw okien i drzwi balkonowych
+    en: Window and balcony-door U-value
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.1–1.2
+  kind: law
+  severity: error
+  confidence: high
+  scope: thermal_element
+  check: element.kind in ['window','balcony_door','glazed_element'] and element.ti_c >= 16 => element.u_w_m2k <= $max_u
+  params:
+    max_u: 0.9
+  message:
+    pl: '{subject}: U = {actual} W/(m²·K) > {$max_u}.'
+    en: '{subject}: U = {actual} W/(m²K) > {$max_u}.'
+  fix_hint:
+    pl: Zwiększ izolację / wybierz lepszy produkt.
+    en: Add insulation / choose a better product.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.u-window
+- id: wt02.energy.u-roof-window
+  diff_vs_wt2026: same
+  title:
+    pl: U okna dachowego
+    en: Roof-window U-value
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.1–1.2
+  kind: law
+  severity: error
+  confidence: high
+  scope: thermal_element
+  check: element.kind == 'roof_window' and element.ti_c >= 16 => element.u_w_m2k <= $max_u
+  params:
+    max_u: 1.1
+  message:
+    pl: '{subject}: U = {actual} W/(m²·K) > {$max_u}.'
+    en: '{subject}: U = {actual} W/(m²K) > {$max_u}.'
+  fix_hint:
+    pl: Zwiększ izolację / wybierz lepszy produkt.
+    en: Add insulation / choose a better product.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.u-roof-window
+- id: wt02.energy.u-door
+  diff_vs_wt2026: same
+  title:
+    pl: U drzwi zewnętrznych / do nieogrzewanych
+    en: External door U-value
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.1–1.2
+  kind: law
+  severity: error
+  confidence: high
+  scope: thermal_element
+  check: element.kind in ['external_door','door_to_unheated','garage_door_heated'] => element.u_w_m2k <= $max_u
+  params:
+    max_u: 1.3
+  message:
+    pl: '{subject}: U = {actual} W/(m²·K) > {$max_u}.'
+    en: '{subject}: U = {actual} W/(m²K) > {$max_u}.'
+  fix_hint:
+    pl: Zwiększ izolację / wybierz lepszy produkt.
+    en: Add insulation / choose a better product.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.u-door
+- id: wt02.energy.floor-perimeter-insulation
+  diff_vs_wt2026: same
+  title:
+    pl: Izolacja obwodowa podłogi na gruncie
+    en: Perimeter insulation of floor on ground
+  domain: energy
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.4
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: slab
+  check: slab.kind == 'floor_on_ground' and slab.heated => slab.perimeter_insulation_r >= $min_r
+  params:
+    min_r: 2.0
+  message:
+    pl: Opór izolacji obwodowej {actual} m²K/W < {$min_r}.
+    en: Perimeter insulation R {actual} m²K/W < {$min_r}.
+  fix_hint:
+    pl: Zwiększ izolację obwodową.
+    en: Add perimeter insulation.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.floor-perimeter-insulation
+- id: wt02.energy.pipe-insulation
+  diff_vs_wt2026: same
+  title:
+    pl: Izolacja przewodów c.o. i c.w.u.
+    en: Insulation of heating and DHW pipes
+  domain: energy
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §1.5
+  kind: law
+  severity: error
+  confidence: medium
+  scope: pipe
+  check: pipe.medium in ['heating','dhw','dhw_circulation'] and not pipe.in_heated_floor_same_user => pipe.insulation_mm >= pipe.required_insulation_mm
+  params: {}
+  message:
+    pl: 'Rura {subject}: izolacja {actual} mm za cienka.'
+    en: 'Pipe {subject}: insulation {actual} mm too thin.'
+  fix_hint:
+    pl: 'λ 0,035: ≤ DN22 → 20 mm; 22–35 → 30 mm; 35–100 → = średnica; > 100 → 100 mm; w przegrodach 50 %; w podłodze 6 mm.'
+    en: 'λ 0.035: ≤ DN22 → 20 mm; 22–35 → 30 mm; 35–100 → = diameter; > 100 → 100 mm; in walls 50 %; in floors 6 mm.'
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.pipe-insulation
+- id: wt02.energy.g-total
+  diff_vs_wt2026: same
+  title:
+    pl: Współczynnik przenikania energii słonecznej okien (lato)
+    en: Summer solar factor of windows
+  domain: energy
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §2.1
+  kind: law
+  severity: warning
+  confidence: high
+  scope: window
+  check: window.orientation_not_north45 and window.area_m2 >= 0.5 and not window.permanently_shaded => window.g_total <= $max_g
+  params:
+    max_g: 0.35
+  message:
+    pl: 'Okno {subject}: g_tot = {actual} > {$max_g}.'
+    en: 'Window {subject}: g_tot = {actual} > {$max_g}.'
+  fix_hint:
+    pl: Dodaj osłonę zewnętrzną (roleta, żaluzja) lub szybę przeciwsłoneczną.
+    en: Add external shading or solar-control glass.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.g-total
+- id: wt02.energy.frsi
+  diff_vs_wt2026: same
+  title:
+    pl: Ryzyko kondensacji powierzchniowej (fRsi)
+    en: Surface condensation risk (fRsi)
+  domain: energy
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §2.2.4
+  kind: law
+  severity: warning
+  confidence: high
+  scope: thermal_bridge
+  check: true => bridge.frsi >= $min
+  params:
+    min: 0.72
+  message:
+    pl: 'Mostek {subject}: fRsi = {actual} < {$min}.'
+    en: 'Bridge {subject}: fRsi = {actual} < {$min}.'
+  fix_hint:
+    pl: Popraw detal (ciągłość izolacji).
+    en: Improve the detail (continuous insulation).
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.frsi
+- id: wt02.energy.n50
+  diff_vs_wt2026: same
+  title:
+    pl: Szczelność powietrzna (zalecana)
+    en: Airtightness (recommended)
+  domain: energy
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §2.3.1
+  kind: law
+  severity: info
+  confidence: high
+  scope: building
+  check: is_set(building.n50) => building.n50 <= (building.mechanical_ventilation * $mech + (not building.mechanical_ventilation) * $gravity)
+  params:
+    mech: 1.5
+    gravity: 3.0
+  message:
+    pl: n50 = {actual} 1/h powyżej zalecenia.
+    en: n50 = {actual} 1/h above the recommendation.
+  fix_hint:
+    pl: Popraw szczelność; test blower-door.
+    en: Improve airtightness; blower-door test.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.n50
+- id: wt02.energy.window-area-a0max
+  diff_vs_wt2026: wt2002-only
+  title:
+    pl: Maksymalna powierzchnia okien A0max
+    en: Maximum window area A0max
+  domain: energy
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: zał. 2 §2.1.2
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: building
+  check: true => sum(building.windows, it.area_m2) <= $a * building.ground_floor_projection_area_m2 + $b * building.upper_storeys_area_m2
+  params:
+    a: 0.15
+    b: 0.03
+  message:
+    pl: Powierzchnia okien {actual} m² > A0max.
+    en: Window area {actual} m² > A0max.
+  fix_hint:
+    pl: Zmniejsz przeszklenia lub wykaż spełnienie EP.
+    en: Reduce glazing or show EP compliance.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  note: Not found in the WT2026 annex 7 extract; kept only in the transitional pack.
+- id: wt02.energy.renovation-u
+  diff_vs_wt2026: same
+  title:
+    pl: Przebudowa/rozbudowa – zmieniane przegrody spełniają U
+    en: Alteration/extension – changed elements meet U limits
+  domain: energy
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §329 (verify)
+  kind: law
+  severity: error
+  confidence: medium
+  scope: thermal_element
+  check: element.phase in ['new','altered'] and project.kind in ['extension','alteration'] => element.u_w_m2k <= element.u_limit
+  params: {}
+  message:
+    pl: Zmieniana przegroda {subject} nie spełnia U.
+    en: Changed element {subject} does not meet its U limit.
+  fix_hint:
+    pl: Docieplij zmienianą przegrodę.
+    en: Insulate the changed element.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.energy.renovation-u
+- id: wt02.building.ground-waterproofing
+  diff_vs_wt2026: same
+  title:
+    pl: Izolacja przeciwwodna elementów w gruncie
+    en: Waterproofing of ground-contact elements
+  domain: building
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §315–317 (verify)
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: element
+  check: element.ground_contact => element.has_waterproofing
+  params: {}
+  message:
+    pl: Element {subject} w gruncie bez hydroizolacji.
+    en: Ground-contact element {subject} without waterproofing.
+  fix_hint:
+    pl: Dodaj warstwę hydroizolacji do typu.
+    en: Add a waterproofing layer to the type.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.building.ground-waterproofing
+- id: wt02.acoustics.acoustic-equipment
+  diff_vs_wt2026: same
+  title:
+    pl: Urządzenia i rury – ochrona przed drganiami i hałasem
+    en: Equipment and pipes – vibration/noise isolation
+  domain: acoustics
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §327 ust. 2–3
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: equipment
+  check: equipment.noise_source => equipment.has_antivibration_mounts
+  params: {}
+  message:
+    pl: '{subject} bez podkładek antywibracyjnych.'
+    en: '{subject} has no anti-vibration mounts.'
+  fix_hint:
+    pl: Dodaj mocowania antywibracyjne.
+    en: Add anti-vibration mounts.
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+  equivalent: wt26.acoustics.acoustic-equipment
+defaults:
+- id: wt02.def.design-temp-habitable
+  title:
+    pl: 'Temperatura obliczeniowa: habitable'
+    en: 'Design indoor temperature: habitable'
+  component: heating
+  applies_to:
+  - sfh
+  scope: room
+  key: room.design_temp_c
+  value: 20
+  when: room.kind == 'habitable' or room.temp_class == 'habitable'
+  kind: law
+  confidence: high
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 2
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.def.design-temp-kitchen
+  title:
+    pl: 'Temperatura obliczeniowa: kitchen'
+    en: 'Design indoor temperature: kitchen'
+  component: heating
+  applies_to:
+  - sfh
+  scope: room
+  key: room.design_temp_c
+  value: 20
+  when: room.kind == 'kitchen' or room.temp_class == 'kitchen'
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 2
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.def.design-temp-hall
+  title:
+    pl: 'Temperatura obliczeniowa: hall'
+    en: 'Design indoor temperature: hall'
+  component: heating
+  applies_to:
+  - sfh
+  scope: room
+  key: room.design_temp_c
+  value: 20
+  when: room.kind == 'hall' or room.temp_class == 'hall'
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 2
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.def.design-temp-wc
+  title:
+    pl: 'Temperatura obliczeniowa: wc'
+    en: 'Design indoor temperature: wc'
+  component: heating
+  applies_to:
+  - sfh
+  scope: room
+  key: room.design_temp_c
+  value: 20
+  when: room.kind == 'wc' or room.temp_class == 'wc'
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 2
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.def.design-temp-bathroom
+  title:
+    pl: 'Temperatura obliczeniowa: bathroom'
+    en: 'Design indoor temperature: bathroom'
+  component: heating
+  applies_to:
+  - sfh
+  scope: room
+  key: room.design_temp_c
+  value: 24
+  when: room.kind == 'bathroom' or room.temp_class == 'bathroom'
+  kind: law
+  confidence: high
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 2
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.def.design-temp-stairwell
+  title:
+    pl: 'Temperatura obliczeniowa: stairwell'
+    en: 'Design indoor temperature: stairwell'
+  component: heating
+  applies_to:
+  - sfh
+  scope: room
+  key: room.design_temp_c
+  value: 8
+  when: room.kind == 'stairwell' or room.temp_class == 'stairwell'
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 2
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.def.design-temp-occasional
+  title:
+    pl: 'Temperatura obliczeniowa: occasional'
+    en: 'Design indoor temperature: occasional'
+  component: heating
+  applies_to:
+  - sfh
+  scope: room
+  key: room.design_temp_c
+  value: 16
+  when: room.kind == 'occasional' or room.temp_class == 'occasional'
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 2
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a
+- id: wt02.def.design-temp-unheated_storage
+  title:
+    pl: 'Temperatura obliczeniowa: unheated_storage'
+    en: 'Design indoor temperature: unheated_storage'
+  component: heating
+  applies_to:
+  - sfh
+  scope: room
+  key: room.design_temp_c
+  value: 5
+  when: room.kind == 'unheated_storage' or room.temp_class == 'unheated_storage'
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: WT2002 t.j. Dz.U. 2022 poz. 1225 (transitional)
+    version: '2026-09-20'
+    in_force_from: '2002-12-16'
+    in_force_to: '2028-03-20'
+    ref: §134 ust. 2
+  sources:
+  - wt2002-tj-2022-1225
+  - pb-102a

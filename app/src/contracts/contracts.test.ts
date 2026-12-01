@@ -6,7 +6,8 @@ import { derive } from '../doc/derive';
 
 const V1_IDS = ['FileSet', 'PdfPageSet', 'Measurements', 'ScaledUnderlay', 'LevelDefs', 'Geometry.Level', 'Geometry.Building', 'RoomSet',
   'SurfaceSet', 'SemanticModel', 'ProductRef', 'TypeLibrary', 'PatternLibrary', 'PlacementSet', 'ServicePointSet', 'Quantities', 'Budget',
-  'Drawing2D', 'Table', 'Scene3D', 'VariantSet', 'Decision', 'Image', 'PdfDocument', 'RoomSheet', 'FinishLayout', 'PhotoSet'];
+  'Drawing2D', 'Table', 'Scene3D', 'VariantSet', 'Decision', 'Image', 'PdfDocument', 'RoomSheet', 'FinishLayout', 'PhotoSet',
+  'SitePlacement', 'Terrain', 'MapBackground', 'SiteFeatures'];
 
 describe('contract registry', () => {
   it('holds the whole v1 catalogue with semver, description and changelog', () => {

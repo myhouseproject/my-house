@@ -1,0 +1,582 @@
+# my-house rule pack: pl-sector-law – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: pl-sector-law
+  family: legal
+  jurisdiction: PL
+  title:
+    pl: 'Przepisy branżowe: ppoż. (czujki), hałas, przyroda, wody, geologia, lasy'
+    en: 'Sector laws: fire detectors, noise, nature, water, geology, forests'
+  act: multiple – see each rule
+  version: 2026.12.01
+  status: in-force
+  in_force_from: '2024-12-22'
+  selection: always (PL)
+  notes: The gas-network regulation of 2013 (Dz.U. 2013 poz. 640) lapsed on 2026-09-20 with the WT and is not covered by art. 102a–102c; its distances
+    are kept in landscape.yaml as practice until a new gas-network regulation is published.
+counts:
+  rules: 20
+  defaults: 0
+  drawing_requirements: 0
+rules:
+- id: sec.fire.smoke-detector
+  title:
+    pl: Czujka dymu w lokalu mieszkalnym
+    en: Smoke alarm in a dwelling
+  domain: fire
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozp. MSWiA z 7.06.2010 w sprawie ochrony ppoż. budynków (t.j. Dz.U. 2023 poz. 822) zm. Dz.U. 2024 poz. 1716
+    version: '2024-12-22'
+    in_force_from: '2024-12-22'
+    ref: §28a ust. 1–2
+  kind: law
+  severity: error
+  confidence: medium
+  scope: dwelling
+  check: not dwelling.has_fire_alarm_system => count(dwelling.points, it.kind == 'smoke_detector') >= $min_n
+  params:
+    min_n: 1
+  message:
+    pl: Lokal bez autonomicznej czujki dymu (PN-EN 14604).
+    en: Dwelling without an autonomous smoke alarm (PN-EN 14604).
+  fix_hint:
+    pl: 'Dodaj czujkę (zalecane: każda kondygnacja, korytarz, sypialnie).'
+    en: 'Add one (recommended: every storey, hall, bedrooms).'
+  sources:
+  - dz-u-2024-1716
+  - kgpsp-note
+  note: 'Law text: ''lokal mieszkalny''; PSP and press state houses are covered – medium until confirmed. Existing units from 2030-01-01.'
+- id: sec.fire.co-detector
+  title:
+    pl: Czujka CO w pomieszczeniu ze spalaniem paliwa
+    en: CO alarm in a room with fuel combustion
+  domain: fire
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozp. MSWiA z 7.06.2010 w sprawie ochrony ppoż. budynków (t.j. Dz.U. 2023 poz. 822) zm. Dz.U. 2024 poz. 1716
+    version: '2024-12-22'
+    in_force_from: '2024-12-22'
+    ref: §28a ust. 3–4
+  kind: law
+  severity: error
+  confidence: high
+  scope: room
+  check: room.has_fuel_appliance and not room.all_fuel_appliances_room_sealed and not room.only_gas_cooking => count(room.points, it.kind == 'co_detector')
+    >= 1
+  params: {}
+  message:
+    pl: '{subject}: urządzenie spalające paliwo bez czujki CO (PN-EN 50291-1).'
+    en: '{subject}: fuel appliance without a CO alarm (PN-EN 50291-1).'
+  fix_hint:
+    pl: Dodaj czujkę CO.
+    en: Add a CO alarm.
+  sources:
+  - dz-u-2024-1716
+- id: sec.fire.dates
+  title:
+    pl: Czujki – terminy dla budynków istniejących
+    en: Detectors – dates for existing buildings
+  domain: fire
+  component: project
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozp. MSWiA z 7.06.2010 w sprawie ochrony ppoż. budynków (t.j. Dz.U. 2023 poz. 822) zm. Dz.U. 2024 poz. 1716
+    version: '2024-12-22'
+    in_force_from: '2024-12-22'
+    ref: §2–3 Dz.U. 2024 poz. 1716
+  kind: law
+  severity: warning
+  confidence: high
+  scope: project
+  check: project.kind == 'existing_dwelling' => project.today < '2030-01-01' or project.detectors_installed
+  params: {}
+  message:
+    pl: Od 1.01.2030 czujki obowiązkowe także w istniejących lokalach.
+    en: From 2030-01-01 detectors are mandatory in existing dwellings too.
+  fix_hint:
+    pl: Zaplanuj montaż czujek.
+    en: Plan detector installation.
+  sources:
+  - dz-u-2024-1716
+- id: sec.noise.equipment-boundary
+  title:
+    pl: Hałas urządzeń na granicy działki (zabudowa jednorodzinna)
+    en: Equipment noise at the plot boundary (single-family area)
+  domain: acoustics
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozp. MŚ w sprawie dopuszczalnych poziomów hałasu w środowisku (t.j. Dz.U. 2014 poz. 112)
+    version: '2014'
+    in_force_from: '2014-01-28'
+    ref: zał. 1 tab. 1
+  kind: law
+  severity: error
+  confidence: medium
+  scope: equipment
+  check: equipment.outdoor and equipment.noise_source => equipment.lp_at_boundary_db(day) <= $day_db and equipment.lp_at_boundary_db(night) <=
+    $night_db
+  params:
+    day_db: 50
+    night_db: 40
+  message:
+    pl: '{subject}: poziom hałasu na granicy {actual} dB(A) przekracza 50 (dzień) / 40 (noc).'
+    en: '{subject}: noise at the boundary {actual} dB(A) exceeds 50 (day) / 40 (night).'
+  fix_hint:
+    pl: Odsuń urządzenie, wybierz cichsze, obudowa; nie w narożach/wnękach (+3–9 dB).
+    en: Move it, choose a quieter unit, add an enclosure; avoid corners/recesses (+3–9 dB).
+  sources:
+  - noise-2014-112
+- id: sec.nature.tree-notification
+  title:
+    pl: Usunięcie drzewa – zgłoszenie (osoba fizyczna, cel niegospodarczy)
+    en: Tree removal – notification (private person, non-business)
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Ustawa o ochronie przyrody (t.j. Dz.U. 2024 poz. 1478 – verify)
+    version: '2024'
+    in_force_from: '2017-06-17'
+    ref: art. 83f ust. 1 pkt 3a, ust. 4
+  kind: law
+  severity: warning
+  confidence: high
+  scope: tree
+  check: tree.existing and tree.planned_action == 'remove' and not tree.fruit_tree and tree.girth_at_5cm_cm > tree.notification_threshold_cm =>
+    tree.removal_notified
+  params: {}
+  message:
+    pl: Drzewo {subject} (obwód {actual} cm) wymaga zgłoszenia przed wycinką.
+    en: Tree {subject} (girth {actual} cm) requires notification before removal.
+  fix_hint:
+    pl: 'Progi obwodu na 5 cm: 80 cm (topola, wierzba, klon jesionolistny/srebrzysty), 65 cm (kasztanowiec, robinia, platan), 50 cm (pozostałe).
+      Oględziny 21 dni, sprzeciw 14 dni, ważne 6 mies.'
+    en: 'Girth at 5 cm: 80 cm (poplar, willow, box elder, silver maple), 65 cm (horse chestnut, black locust, plane), 50 cm (others). Inspection
+      21 days, objection 14 days, valid 6 months.'
+  sources:
+  - warszawa-19115-83f
+  note: 'Pending bill (Sejm print 1447, 2025: 60-day tacit consent) – status to verify.'
+- id: sec.nature.tree-permit
+  title:
+    pl: Usunięcie drzewa – zezwolenie (firma, cel gospodarczy)
+    en: Tree removal – permit (business use)
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Ustawa o ochronie przyrody (t.j. Dz.U. 2024 poz. 1478 – verify)
+    version: '2024'
+    in_force_from: '2017-06-17'
+    ref: art. 83, 83a, 84
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: tree
+  check: tree.planned_action == 'remove' and (project.business_use or not project.owner_is_private_person) and tree.girth_at_5cm_cm > tree.notification_threshold_cm
+    => tree.removal_permit
+  params: {}
+  message:
+    pl: Wycinka drzewa {subject} wymaga zezwolenia.
+    en: Removing tree {subject} requires a permit.
+  fix_hint:
+    pl: Złóż wniosek o zezwolenie; możliwe opłaty i nasadzenia.
+    en: Apply for a permit; fees/replanting may apply.
+  sources:
+  - warszawa-19115-83f
+- id: sec.nature.shrubs
+  title:
+    pl: Krzewy do 25 m² – bez zgłoszenia
+    en: Shrubs ≤ 25 m² – no notification
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Ustawa o ochronie przyrody (t.j. Dz.U. 2024 poz. 1478 – verify)
+    version: '2024'
+    in_force_from: '2017-06-17'
+    ref: art. 83f ust. 1
+  kind: law
+  severity: error
+  confidence: high
+  mode: classify
+  scope: plant_group
+  check: group.kind == 'shrub_cluster' and group.area_m2 <= $max_m2
+  params:
+    max_m2: 25
+  effect:
+    set:
+      group.removal_procedure: none
+  sources:
+  - warszawa-19115-83f
+- id: sec.nature.nesting
+  title:
+    pl: Okres lęgowy – wycinka drzew i krzewów
+    en: Nesting season – tree and hedge removal
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Ustawa o ochronie przyrody (t.j. Dz.U. 2024 poz. 1478 – verify)
+    version: '2024'
+    in_force_from: '2017-06-17'
+    ref: art. 52 + rozp. o ochronie gatunkowej
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: work
+  check: work.kind in ['tree_removal','hedge_removal'] => not between(work.month_day, '03-01', '10-15') or work.ornithological_check
+  params: {}
+  message:
+    pl: Wycinka w sezonie lęgowym (1.03–15.10) bez sprawdzenia ornitologicznego.
+    en: Removal in nesting season (1 Mar–15 Oct) without an ornithological check.
+  fix_hint:
+    pl: Przesuń termin lub zleć ekspertyzę.
+    en: Reschedule or commission a check.
+  sources:
+  - uop-art52
+- id: sec.nature.tree-protection-works
+  title:
+    pl: Ochrona drzew w trakcie robót
+    en: Protecting trees during works
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Ustawa o ochronie przyrody (t.j. Dz.U. 2024 poz. 1478 – verify)
+    version: '2024'
+    in_force_from: '2017-06-17'
+    ref: art. 87a
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: tree
+  check: tree.existing and tree.planned_action == 'keep' => not intersects(tree.root_protection_zone, site.excavations) and tree.protection_fence_planned
+  params: {}
+  message:
+    pl: Wykop/składowanie w strefie korzeniowej drzewa {subject}.
+    en: Excavation/storage within the root zone of tree {subject}.
+  fix_hint:
+    pl: Zmień trasę, zastosuj przecisk, ogrodzenie ochronne.
+    en: Re-route, use trenchless methods, add a protective fence.
+  sources:
+  - uop-art87a
+- id: sec.nature.invasive-banned
+  title:
+    pl: Zakaz sadzenia inwazyjnych gatunków obcych
+    en: No planting of invasive alien species
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozp. RM z 9.12.2022 – lista inwazyjnych gatunków obcych (Dz.U. 2022 poz. 2649); Rozp. UE 1143/2014
+    version: 2025 EU list update
+    in_force_from: '2022-12-21'
+    ref: zał. 1–2
+  kind: law
+  severity: error
+  confidence: high
+  scope: plant
+  check: not plant.species.ias_banned_pl_eu
+  params: {}
+  message:
+    pl: Gatunek {subject} jest na liście inwazyjnych gatunków obcych (PL/UE).
+    en: Species {subject} is on the invasive alien species list (PL/EU).
+  fix_hint:
+    pl: Wybierz inny gatunek z biblioteki roślin.
+    en: Pick another species from the plant library.
+  sources:
+  - ias-2022-2649
+  - eu-1143-2014
+  note: PL list incl. Reynoutria spp., Echinocystis lobata, Impatiens capensis, Ulex europaeus, Azolla; EU list incl. Ailanthus, Asclepias syriaca,
+    Heracleum spp., Impatiens glandulifera, many pond plants.
+- id: sec.forest.fire-100m
+  title:
+    pl: Ogień otwarty do 100 m od lasu
+    en: Open fire within 100 m of a forest
+  domain: fire
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Ustawa o lasach art. 30 ust. 3
+    version: t.j. (verify)
+    in_force_from: '1991-09-28'
+    ref: art. 30 ust. 3
+  kind: law
+  severity: error
+  confidence: medium
+  scope: garden_object
+  check: object.kind in ['fire_pit','garden_fireplace','bbq'] and object.open_fire => dist_to_forest(object) >= $min_m
+  params:
+    min_m: 100
+  message:
+    pl: Palenisko {actual} m od lasu (wymagane ≥ {$min_m} m).
+    en: Fire pit {actual} m from the forest (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Przenieś palenisko lub zrezygnuj z otwartego ognia.
+    en: Move it or avoid open fire.
+  sources:
+  - ustawa-o-lasach
+- id: sec.water.runoff
+  title:
+    pl: Zakaz zmiany stanu wody na szkodę sąsiada
+    en: No change of water conditions to the neighbour's detriment
+  domain: landscape
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Prawo wodne (t.j. – verify)
+    version: '2026'
+    in_force_from: '2018-01-01'
+    ref: art. 234
+  kind: law
+  severity: error
+  confidence: high
+  scope: site
+  check: not site.grading.runoff_to_neighbour and not site.rainwater.discharge_to_neighbour
+  params: {}
+  message:
+    pl: Projekt zmienia spływ wody na szkodę działki sąsiedniej.
+    en: The design changes runoff to the detriment of the neighbouring plot.
+  fix_hint:
+    pl: Zmień spadki / dodaj retencję.
+    en: Change falls / add retention.
+  sources:
+  - prawo-wodne
+- id: sec.water.retention-fee
+  title:
+    pl: Opłata za zmniejszenie retencji
+    en: Fee for reduced natural retention
+  domain: landscape
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Prawo wodne (t.j. – verify)
+    version: '2026'
+    in_force_from: '2018-01-01'
+    ref: art. 269–270
+  kind: law
+  severity: info
+  confidence: medium
+  scope: site
+  check: plot.area_m2 > $min_m2 and site.sealed_share_pct > $sealed_pct and not plot.in_sewered_area => site.retention_fee_flag
+  params:
+    min_m2: 3500
+    sealed_pct: 70
+  message:
+    pl: Działka podlega opłacie retencyjnej.
+    en: The plot is subject to the retention fee.
+  fix_hint:
+    pl: Zwiększ retencję lub uwzględnij opłatę w kosztach.
+    en: Increase retention or budget the fee.
+  sources:
+  - prawo-wodne
+- id: sec.water.well-ordinary-use
+  title:
+    pl: Studnia na potrzeby własne – zwykłe korzystanie z wód
+    en: Own-needs well – ordinary water use
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Prawo wodne (t.j. – verify)
+    version: '2026'
+    in_force_from: '2018-01-01'
+    ref: art. 33; pgg art. 4
+  kind: law
+  severity: warning
+  confidence: verify
+  mode: classify
+  scope: well
+  check: well.depth_m <= $max_depth_m and well.yield_m3d <= $max_m3d
+  params:
+    max_depth_m: 30
+    max_m3d: 5
+  effect:
+    set:
+      well.water_permit: none
+      well.geological_procedure: none
+  sources:
+  - prawo-wodne
+  - pgg
+- id: sec.water.wwtp-groundwater
+  title:
+    pl: Rozsączanie ścieków – 1,5 m nad zwierciadłem wód
+    en: Effluent infiltration – 1.5 m above groundwater
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozp. MGMiŻŚ w sprawie warunków wprowadzania ścieków do wód lub do ziemi (Dz.U. 2019 poz. 1311)
+    version: '2019'
+    in_force_from: '2019-07-12'
+    ref: Rozp. 2019 (Dz.U. 2019 poz. 1311) – verify §
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: soakaway
+  check: soakaway.medium == 'treated_effluent' => soakaway.bottom_above_max_groundwater_m >= $min_m
+  params:
+    min_m: 1.5
+  message:
+    pl: Spód drenażu {actual} m nad zwierciadłem wód (wymagane ≥ {$min_m} m).
+    en: Drain bottom {actual} m above groundwater (required ≥ {$min_m} m).
+  fix_hint:
+    pl: Zastosuj kopiec filtracyjny lub inny odbiornik.
+    en: Use a raised filter mound or another receiver.
+  sources:
+  - dz-u-2019-1311
+- id: sec.geology.gshp-borehole
+  title:
+    pl: Odwierty pompy ciepła > 30 m – procedura geologiczna
+    en: GSHP boreholes > 30 m – geological procedure
+  domain: heating
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Prawo geologiczne i górnicze art. 85, 92
+    version: '2026'
+    in_force_from: '2012-01-01'
+    ref: art. 85, 92
+  kind: law
+  severity: error
+  confidence: high
+  scope: ground_collector
+  check: collector.kind == 'vertical' and collector.depth_m > $min_m => project.documents.has('geological-works-project-notified')
+  params:
+    min_m: 30
+  message:
+    pl: 'Odwiert {actual} m wymaga projektu robót geologicznych (30–100 m: zgłoszenie do starosty, 30 dni).'
+    en: 'Borehole {actual} m needs a geological works project (30–100 m: notified to starosta, 30 days).'
+  fix_hint:
+    pl: Dodaj zadanie 'projekt robót geologicznych' do przepływu pracy.
+    en: Add a 'geological works project' task to the workflow.
+  sources:
+  - gov-oze-borehole
+- id: sec.geodesy.crs
+  title:
+    pl: Układ współrzędnych PL-2000 dla działki
+    en: PL-2000 CRS for the plot
+  domain: site
+  component: survey
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozp. RM z 15.10.2012 w sprawie państwowego systemu odniesień przestrzennych (Dz.U. 2012 poz. 1247)
+    version: '2012'
+    in_force_from: '2012-11-21'
+    ref: § (zones 5–8)
+  kind: law
+  severity: warning
+  confidence: high
+  scope: project
+  check: project.jurisdiction == 'PL' => project.crs in ['EPSG:2176','EPSG:2177','EPSG:2178','EPSG:2179'] and project.crs == project.crs_for_longitude
+  params: {}
+  message:
+    pl: Układ współrzędnych {actual} nie odpowiada strefie PL-2000 dla długości działki.
+    en: CRS {actual} does not match the PL-2000 zone for the plot longitude.
+  fix_hint:
+    pl: Ustaw strefę 5–8 (15°/18°/21°/24°E).
+    en: Set zone 5–8 (15°/18°/21°/24°E).
+  sources:
+  - dz-u-2012-1247
+- id: sec.geodesy.height
+  title:
+    pl: Układ wysokości PL-EVRF2007-NH
+    en: PL-EVRF2007-NH height system
+  domain: site
+  component: survey
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozp. RM z 15.10.2012 w sprawie państwowego systemu odniesień przestrzennych (Dz.U. 2012 poz. 1247)
+    version: '2012'
+    in_force_from: '2012-11-21'
+    ref: §
+  kind: law
+  severity: warning
+  confidence: high
+  scope: project
+  check: project.jurisdiction == 'PL' => project.vertical_datum == 'EPSG:9651'
+  params: {}
+  message:
+    pl: Wysokości w układzie {actual} (PL-KRON86 niedozwolony).
+    en: Heights in {actual} (PL-KRON86 no longer allowed).
+  fix_hint:
+    pl: Przelicz wysokości do PL-EVRF2007-NH (różnica kilka cm).
+    en: Convert to PL-EVRF2007-NH (a few cm difference).
+  sources:
+  - dz-u-2012-1247
+- id: sec.geodesy.setout
+  title:
+    pl: Wytyczenie i inwentaryzacja powykonawcza
+    en: Setting out and as-built survey
+  domain: documentation
+  component: survey
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Prawo budowlane t.j. Dz.U. 2026 poz. 524
+    version: '2026-09-02'
+    in_force_from: '2026-09-02'
+    ref: PB art. 43
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: project
+  check: project.procedure in ['permit','zgloszenie','zgloszenie-1a'] and project.stage == 'completed' => project.documents.has('as-built-survey')
+  params: {}
+  message:
+    pl: Brak inwentaryzacji powykonawczej.
+    en: No as-built survey.
+  fix_hint:
+    pl: Zleć geodecie inwentaryzację.
+    en: Order the as-built survey.
+  sources:
+  - pb-tj-2026-524
+- id: sec.road.zjazd-permit
+  title:
+    pl: Zjazd – zezwolenie zarządcy drogi
+    en: Driveway exit – road manager's permit
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Ustawa o drogach publicznych art. 29, 40
+    version: t.j. (verify)
+    in_force_from: '1985-10-01'
+    ref: art. 29; art. 40
+  kind: law
+  severity: warning
+  confidence: high
+  scope: access
+  check: access.kind == 'zjazd' and access.new_or_changed => project.documents.has('road-manager-zjazd-permit')
+  params: {}
+  message:
+    pl: Nowy zjazd bez zezwolenia zarządcy drogi.
+    en: New driveway exit without the road manager's permit.
+  fix_hint:
+    pl: 'Dodaj zadanie: wniosek o lokalizację zjazdu i zajęcie pasa drogowego.'
+    en: 'Add a task: exit location permit and road-strip occupation.'
+  sources:
+  - udp

@@ -1,0 +1,2610 @@
+# my-house rule pack: landscape – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: landscape
+  family: standard+practice
+  jurisdiction: PL/EU
+  title:
+    pl: Zagospodarowanie terenu i ogród – normy wyrobów i dobra praktyka
+    en: Site and garden – product standards and good practice
+  act: PN-EN 1338/1339/1340/1341/1342/1343/1344, PN-EN 13242, 13285, PN-S-06102, PN-EN 1433, PN-EN 124-1, PN-EN 752, 1610, 805, PN-B-10725, PN-EN
+    16582/16713, N SEP-E-004, KTKNPP (GDDKiA 2014), DIN 18920, BS 5837, FLL, DWA-A 138-1, FGSV M VV, CIE 150, EN 1176/1177, Kodeks cywilny art.
+    144/150
+  version: 2026.12.01
+  status: standard/practice
+  in_force_from: '2026-12-01'
+  selection: optional (on by default for site/garden/site-utilities components)
+  notes: Legal site rules (WT distances, art. 29 procedures, trees, IAS) live in the legal packs. Gas-network distances here come from the lapsed
+    2013 regulation and are practice until a new one is published.
+counts:
+  rules: 62
+  defaults: 26
+  drawing_requirements: 7
+rules:
+- id: land.hs.block-thickness
+  title:
+    pl: Grubość kostki wg obciążenia
+    en: Paver thickness by use
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: pavement
+  check: pavement.material == 'concrete_pavers' => pavement.unit_thickness_mm >= (pavement.use == 'car') * $car + (pavement.use == 'foot') * $foot
+    + (pavement.use == 'hgv') * $hgv
+  params:
+    foot: 60
+    car: 80
+    hgv: 100
+  message:
+    pl: Kostka {actual} mm za cienka dla {subject}.
+    en: Pavers {actual} mm too thin for {subject}.
+  fix_hint:
+    pl: Chodnik 6 cm, podjazd 8 cm, ciężki ruch 10 cm.
+    en: Path 6 cm, driveway 8 cm, heavy 10 cm.
+  sources:
+  - landscape-research
+- id: land.hs.buildup-foot
+  title:
+    pl: Konstrukcja chodnika
+    en: Footpath build-up
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: pavement
+  check: pavement.use == 'foot' => pavement.base_mm >= $base and between(pavement.bedding_mm, 30, 50)
+  params:
+    base: 100
+  message:
+    pl: Podbudowa chodnika {actual} mm.
+    en: Path base {actual} mm.
+  fix_hint:
+    pl: Kostka 6 + podsypka 3–5 + kruszywo 0/31,5 10–15 cm (Is ≥ 0,98) + geowłóknina na gruntach spoistych.
+    en: Pavers 6 + bedding 3–5 + crushed 0/31.5 10–15 cm (Is ≥ 0.98) + geotextile on cohesive soil.
+  sources:
+  - landscape-research
+- id: land.hs.buildup-drive
+  title:
+    pl: Konstrukcja podjazdu
+    en: Driveway build-up
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: pavement
+  check: pavement.use == 'car' => pavement.base_mm >= $base and (site.soil_frost_susceptible => pavement.frost_layer_mm >= $frost) and pavement.subgrade_e2_mpa
+    >= $e2
+  params:
+    base: 200
+    frost: 150
+    e2: 45
+  message:
+    pl: Konstrukcja podjazdu za słaba.
+    en: Driveway build-up too weak.
+  fix_hint:
+    pl: Kruszywo 20–30 cm (E2 ≥ 100–120 MPa), warstwa mrozoochronna 15–30 cm, podłoże E2 ≥ 45 MPa.
+    en: Base 20–30 cm (E2 ≥ 100–120 MPa), frost layer 15–30 cm, subgrade E2 ≥ 45 MPa.
+  sources:
+  - ktknpp-2014
+- id: land.hs.joints
+  title:
+    pl: Spoiny kostki
+    en: Paver joints
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: pavement
+  check: pavement.material in ['concrete_pavers','clay_pavers','setts'] => between(pavement.joint_mm, 3, 5)
+  params: {}
+  message:
+    pl: Spoina {actual} mm.
+    en: Joint {actual} mm.
+  fix_hint:
+    pl: 3–5 mm, piasek 0/2 lub fuga polimerowa.
+    en: 3–5 mm, 0/2 sand or polymer jointing.
+  sources:
+  - landscape-research
+- id: land.hs.edge
+  title:
+    pl: Obrzeża na ławie betonowej
+    en: Edge restraints on a concrete haunch
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: pavement
+  check: pavement.material in ['concrete_pavers','clay_pavers','setts','slabs'] => pavement.has_edge_restraint
+  params: {}
+  message:
+    pl: Nawierzchnia {subject} bez obrzeży.
+    en: Pavement {subject} without edge restraint.
+  fix_hint:
+    pl: Obrzeże na ławie C12/15 gr. 10 cm.
+    en: Edging on a 10 cm C12/15 haunch.
+  sources:
+  - landscape-research
+- id: land.hs.cross-fall
+  title:
+    pl: Spadek poprzeczny nawierzchni
+    en: Cross-fall of paved surfaces
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: pavement
+  check: pavement.kind != 'deck' => pavement.cross_fall_pct >= $min and pavement.falls_away_from_building and not pavement.falls_to_neighbour
+  params:
+    min: 1.5
+  message:
+    pl: Spadek {actual} % lub w stronę budynku/sąsiada.
+    en: Fall {actual} % or toward the building/neighbour.
+  fix_hint:
+    pl: 1,5–2,5 % (płyty gładkie min 1 %, kostka kamienna 2,5–3 %), od budynku, do odwodnienia/zieleni.
+    en: 1.5–2.5 % (smooth slabs min 1 %, stone setts 2.5–3 %), away from the building, to drains/green.
+  sources:
+  - landscape-research
+- id: land.hs.fall-at-building
+  title:
+    pl: Teren przy budynku – spadek od ściany
+    en: Ground at the building – fall away
+  domain: landscape
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: site
+  check: site.min_fall_away_from_building_pct >= $min and site.paving_below_plinth_mm >= $plinth
+  params:
+    min: 2.0
+    plinth: 150
+  message:
+    pl: Teren przy ścianie bez spadku ≥ 2 % lub nawierzchnia za wysoko.
+    en: Ground at the wall lacks ≥ 2 % fall or paving is too high.
+  fix_hint:
+    pl: ≥ 2 % przez 1–2 m (≥ 5 % na gruncie); nawierzchnia ≥ 15 cm poniżej tynku lub odwodnienie liniowe.
+    en: ≥ 2 % over 1–2 m (≥ 5 % on soil); paving ≥ 15 cm below render or a channel drain.
+  sources:
+  - landscape-research
+- id: land.hs.drive-gradient
+  title:
+    pl: Spadek podłużny podjazdu
+    en: Driveway gradient
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: pavement
+  check: pavement.use == 'car' => pavement.longitudinal_pct <= $max and pavement.max_grade_change_pct_per_3m <= 8
+  params:
+    max: 15
+  message:
+    pl: Podjazd {actual} %.
+    en: Driveway {actual} %.
+  fix_hint:
+    pl: Komfort ≤ 8–10 %, maks. 12–15 %; zmiana ≤ 8 % na 3 m; odwodnienie przed bramą przy spadku do garażu.
+    en: Comfort ≤ 8–10 %, max 12–15 %; change ≤ 8 % per 3 m; channel drain if falling to the garage.
+  sources:
+  - landscape-research
+- id: land.hs.garage-drain
+  title:
+    pl: Odwodnienie przed bramą garażową
+    en: Channel drain at the garage door
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: high
+  scope: pavement
+  check: pavement.use == 'car' and pavement.falls_toward_garage => pavement.has_channel_drain_at_garage
+  params: {}
+  message:
+    pl: Podjazd spada do garażu bez odwodnienia liniowego.
+    en: Driveway falls toward the garage without a channel drain.
+  fix_hint:
+    pl: Dodaj odwodnienie liniowe B125.
+    en: Add a B125 channel drain.
+  sources:
+  - landscape-research
+- id: land.hs.steps-comfort
+  title:
+    pl: Schody terenowe – komfort
+    en: Garden steps – comfort
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: stair
+  check: stair.external => between(2 * stair.riser_m + stair.going_m, 0.6, 0.66) and stair.risers_total >= 3 and stair.tread_fall_pct >= 1
+  params: {}
+  message:
+    pl: Schody terenowe {subject} niewygodne lub pojedynczy stopień.
+    en: Garden steps {subject} uncomfortable or single step.
+  fix_hint:
+    pl: 2h + s = 60–66 cm; h 12–16 cm, s 32–40 cm; min. 3 stopnie; spadek stopnia 1–2 %.
+    en: 2R + G = 60–66 cm; R 12–16 cm, G 32–40 cm; min 3 risers; tread fall 1–2 %.
+  sources:
+  - landscape-research
+- id: land.hs.handrail
+  title:
+    pl: Pochwyt przy schodach zewnętrznych
+    en: Handrail at external steps
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: stair
+  check: stair.external and stair.risers_total >= 3 => stair.has_handrail
+  params: {}
+  message:
+    pl: Schody zewnętrzne bez pochwytu.
+    en: External steps without a handrail.
+  fix_hint:
+    pl: 'Pochwyt 0,9 m (dostępny: 0,75 + 0,9 m).'
+    en: 'Handrail 0.9 m (accessible: 0.75 + 0.9 m).'
+  sources:
+  - landscape-research
+- id: land.hs.access-path
+  title:
+    pl: Dostępne dojście do wejścia (zalecenie)
+    en: Accessible path to the entrance (recommended)
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: path
+  check: path.main_entrance => path.width_m >= 1.2 and path.longitudinal_pct <= 5 and path.cross_fall_pct <= 2
+  params: {}
+  message:
+    pl: Dojście do wejścia nie spełnia zaleceń dostępności.
+    en: Entrance path does not meet accessibility recommendations.
+  fix_hint:
+    pl: ≥ 1,5 m (min 1,2), ≤ 5 % (więcej = pochylnia), poprzeczny ≤ 2 %.
+    en: ≥ 1.5 m (min 1.2), ≤ 5 % (steeper = ramp), cross ≤ 2 %.
+  sources:
+  - pn-en-17210
+- id: land.hs.path-width
+  title:
+    pl: Szerokość ścieżki
+    en: Path width
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: path
+  check: path.kind == 'main' => path.width_m >= $min
+  params:
+    min: 0.9
+  message:
+    pl: Ścieżka {actual} m.
+    en: Path {actual} m.
+  fix_hint:
+    pl: 0,9–1,2 m.
+    en: 0.9–1.2 m.
+  sources:
+  - landscape-research
+- id: land.hs.permeable
+  title:
+    pl: Nawierzchnia przepuszczalna – konstrukcja
+    en: Permeable paving – build-up
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: pavement
+  check: pavement.permeable => pavement.bedding_grading in ['2/5'] and pavement.base_no_fines and (site.soil_kf_ms < 0.000054 => pavement.has_drainage)
+  params: {}
+  message:
+    pl: Nawierzchnia przepuszczalna z drobnymi frakcjami lub bez drenażu.
+    en: Permeable paving with fines or no drainage.
+  fix_hint:
+    pl: Podsypka 2/5, podbudowa 2/32 lub 5/45 bez frakcji drobnych; kf ≥ 5,4·10⁻⁵ m/s lub drenaż.
+    en: Bedding 2/5, base 2/32 or 5/45 without fines; kf ≥ 5.4·10⁻⁵ m/s or drainage.
+  sources:
+  - fgsv-m-vv
+  note: Grass pavers and gravel do not count as PBC in PL.
+- id: land.hs.drain-class
+  title:
+    pl: Klasa obciążenia rusztów i korytek
+    en: Load class of gratings and channels
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1433:2005; PN-EN 124-1:2015
+    version: PN-EN 1433:2005; PN-EN 124-1:2015
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: standard
+  severity: warning
+  confidence: high
+  scope: drain
+  check: drain.kind in ['channel','gully'] => ordinal('load_class', drain.load_class) >= ordinal('load_class', drain.required_load_class)
+  params: {}
+  message:
+    pl: Ruszt {actual} za słaby.
+    en: Grating {actual} too weak.
+  fix_hint:
+    pl: A15 pieszo, B125 podjazdy/garaże, C250 przy krawężniku, D400 droga.
+    en: A15 pedestrian, B125 driveways/garages, C250 kerbside, D400 road.
+  sources:
+  - landscape-research
+- id: land.hs.deck
+  title:
+    pl: Taras drewniany/WPC – szczeliny i wentylacja
+    en: Timber/WPC deck – gaps and ventilation
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: pavement
+  check: pavement.kind == 'deck' => between(pavement.board_gap_mm, 5, 8) and pavement.void_under_joists_mm >= 100 and pavement.substructure_fall_pct
+    >= 1
+  params: {}
+  message:
+    pl: 'Taras {subject}: szczeliny/wentylacja/spadek poza zaleceniami.'
+    en: 'Deck {subject}: gaps/ventilation/fall outside recommendations.'
+  fix_hint:
+    pl: Szczelina 5–8 mm, pustka ≥ 10 cm, spadek 1–2 %.
+    en: Gap 5–8 mm, void ≥ 10 cm, fall 1–2 %.
+  sources:
+  - landscape-research
+- id: land.hs.gravel
+  title:
+    pl: Ścieżka żwirowa – stabilizacja
+    en: Gravel path – stabilisation
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: pavement
+  check: pavement.material == 'gravel' => pavement.has_stabilisation_grid_or_geotextile and pavement.base_mm >= 100
+  params: {}
+  message:
+    pl: Żwir bez geowłókniny/kratki.
+    en: Gravel without geotextile/grid.
+  fix_hint:
+    pl: 3–5 cm 8/16 na kratce/geowłókninie, podbudowa 10–15 cm.
+    en: 3–5 cm 8/16 on grid/geotextile, 10–15 cm base.
+  sources:
+  - landscape-research
+- id: land.hs.zjazd-culvert
+  title:
+    pl: Zjazd – przepust
+    en: Driveway exit – culvert
+  domain: site
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: access
+  check: access.kind == 'zjazd' and access.crosses_ditch => access.culvert_dn_mm >= $min
+  params:
+    min: 400
+  message:
+    pl: Przepust Ø{actual} mm.
+    en: Culvert Ø{actual} mm.
+  fix_hint:
+    pl: Typowo ≥ Ø40 cm; szer. zjazdu 3,0–5,0 m, promienie 3–5 m – wg warunków zarządcy.
+    en: Typically ≥ Ø40 cm; exit width 3.0–5.0 m, radii 3–5 m – per road manager.
+  sources:
+  - landscape-research
+- id: land.dr.soakaway-soil
+  title:
+    pl: Rozsączanie – przepuszczalność gruntu
+    en: Soakaway – soil permeability
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: soakaway
+  check: true => between(site.soil_kf_ms, 0.000001, 0.001)
+  params: {}
+  message:
+    pl: Grunt kf = {actual} m/s poza zakresem dla rozsączania.
+    en: Soil kf = {actual} m/s outside the infiltration range.
+  fix_hint:
+    pl: kf 10⁻³–10⁻⁶ m/s; inaczej retencja + odpływ.
+    en: kf 10⁻³–10⁻⁶ m/s; otherwise retention + outflow.
+  sources:
+  - dwa-a-138-1
+- id: land.dr.soakaway-groundwater
+  title:
+    pl: Rozsączanie – nad zwierciadłem wód
+    en: Soakaway – above groundwater
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: soakaway
+  check: soakaway.medium == 'rainwater' => soakaway.bottom_above_max_groundwater_m >= $min
+  params:
+    min: 1.0
+  message:
+    pl: Spód rozsączania {actual} m nad wodą gruntową.
+    en: Soakaway bottom {actual} m above groundwater.
+  fix_hint:
+    pl: ≥ 1,0 m.
+    en: ≥ 1.0 m.
+  sources:
+  - dwa-a-138-1
+- id: land.dr.soakaway-building
+  title:
+    pl: Rozsączanie – od budynku
+    en: Soakaway – distance to building
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: soakaway
+  check: soakaway.medium == 'rainwater' => distance(soakaway, building) >= max([$min, 1.5 * soakaway.excavation_depth_m]) or building.waterproofed_against_pressure
+  params:
+    min: 3.0
+  message:
+    pl: Rozsączanie {actual} m od budynku.
+    en: Soakaway {actual} m from the building.
+  fix_hint:
+    pl: ≥ 1,5 × głębokość wykopu (typ. 3–6 m); od granicy ≥ 2 m; od studni pitnej ≥ 15 m.
+    en: ≥ 1.5 × excavation depth (typ. 3–6 m); boundary ≥ 2 m; drinking well ≥ 15 m.
+  sources:
+  - landscape-research
+- id: land.dr.soakaway-sizing
+  title:
+    pl: Rozsączanie – pojemność
+    en: Soakaway – storage volume
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: soakaway
+  check: soakaway.medium == 'rainwater' => soakaway.storage_l >= soakaway.reduced_area_m2 * $l_per_m2
+  params:
+    l_per_m2: 20
+  message:
+    pl: Pojemność {actual} l za mała.
+    en: Storage {actual} l too small.
+  fix_hint:
+    pl: 'Szybko: 20–30 l/m² powierzchni zredukowanej; skrzynki 0,95, żwir 0,3; dokładnie wg DWA-A 138-1.'
+    en: 'Quick: 20–30 l per m² reduced area; crates 0.95, gravel 0.3; exact per DWA-A 138-1.'
+  sources:
+  - dwa-a-138-1
+- id: land.dr.low-points
+  title:
+    pl: Punkty niskie terenu z odpływem
+    en: Low points with an outlet
+  domain: landscape
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: site
+  check: all(site.low_points, it.has_outlet)
+  params: {}
+  message:
+    pl: Punkt niski bez odwodnienia.
+    en: Low point without drainage.
+  fix_hint:
+    pl: Wpust/odwodnienie liniowe/ogród deszczowy.
+    en: Gully/channel drain/rain garden.
+  sources:
+  - pn-en-1433
+- id: land.dr.foundation-drain
+  title:
+    pl: Drenaż opaskowy – spadek i studzienki
+    en: Foundation drain – fall and chambers
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'drainage' => line.gradient_pct >= 0.5 and line.chambers_at_corners and line.discharge_to not in ['septic','holding_tank']
+  params: {}
+  message:
+    pl: Drenaż {subject} bez spadku/studzienek lub do szamba.
+    en: Drain {subject} without fall/chambers or into a septic tank.
+  fix_hint:
+    pl: DN100–113, ≥ 0,5 %, studzienki w narożach, odpływ do rozsączania/rowu/kanalizacji.
+    en: DN100–113, ≥ 0.5 %, corner chambers, discharge to soakaway/ditch/sewer.
+  sources:
+  - din-4095
+- id: land.dr.tank-grant
+  title:
+    pl: Mikroretencja – warunki dotacji (informacyjnie)
+    en: Micro-retention grant – conditions (info)
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: high
+  scope: tank
+  check: tank.kind == 'rainwater' and project.wants_grant => tank.volume_m3 >= 2 and tank.catchment_m2 >= 50
+  params: {}
+  message:
+    pl: Zbiornik nie spełnia warunków programu (≥ 2 m³, zlewnia ≥ 50 m²).
+    en: Tank does not meet programme conditions (≥ 2 m³, catchment ≥ 50 m²).
+  fix_hint:
+    pl: Do 8000 zł / 90 %; nabór 22.06.2026 – koniec 2027 (WFOŚiGW).
+    en: Up to 8000 PLN / 90 %; calls 2026-06-22 to end 2027 (WFOŚiGW).
+  sources:
+  - nfos-mikroretencja
+- id: land.tree.rpz
+  title:
+    pl: Strefa ochrony korzeni – wykopy i fundamenty
+    en: Root protection zone – excavations and foundations
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: tree
+  check: tree.existing and tree.planned_action == 'keep' => not intersects(tree.root_protection_zone, site.foundations) and not intersects(tree.root_protection_zone,
+    site.trenches)
+  params: {}
+  message:
+    pl: Wykop/fundament w strefie korzeni drzewa {subject}.
+    en: Excavation/foundation inside the root zone of tree {subject}.
+  fix_hint:
+    pl: Strefa = rzut korony + 1,5 m (DIN 18920) lub 12 × średnica pnia (BS 5837, maks. 15 m); przecisk, ogrodzenie.
+    en: Zone = crown drip line + 1.5 m (DIN 18920) or 12 × trunk diameter (BS 5837, max 15 m); trenchless, fencing.
+  sources:
+  - din-18920
+  - bs-5837
+- id: land.tree.boundary
+  title:
+    pl: Drzewa od granicy (praktyka, KC art. 144/150)
+    en: Trees from the boundary (practice, Civil Code art. 144/150)
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: KC art. 144, 150
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: plant
+  check: plant.kind in ['tree','shrub','hedge'] and plant.new => dist_to_boundary(plant) >= plant.recommended_boundary_distance_m
+  params: {}
+  message:
+    pl: '{subject} {actual} m od granicy – ryzyko immisji.'
+    en: '{subject} {actual} m from the boundary – nuisance risk.'
+  fix_hint:
+    pl: Duże drzewa ≥ 3–5 m, małe ≥ 2 m, krzewy 0,5–1 m, żywopłot 0,5 m + ½ szerokości.
+    en: Large trees ≥ 3–5 m, small ≥ 2 m, shrubs 0.5–1 m, hedge 0.5 m + ½ width.
+  sources:
+  - landscape-research
+- id: land.tree.building
+  title:
+    pl: Drzewa od budynku
+    en: Trees from buildings
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: plant
+  check: plant.kind == 'tree' and plant.new => distance(plant, building) >= max([0.5 * plant.mature_crown_m, (plant.mature_height_m >= 20) * 5,
+    (plant.genus in ['Populus','Salix'] and site.shrinkable_clay) * 10])
+  params: {}
+  message:
+    pl: Drzewo {subject} za blisko budynku.
+    en: Tree {subject} too close to the building.
+  fix_hint:
+    pl: ≥ ½ korony; duże ≥ 5–8 m; topole/wierzby na glinach ≥ 10 m.
+    en: ≥ ½ crown; large ≥ 5–8 m; poplars/willows on clay ≥ 10 m.
+  sources:
+  - nhbc-4-2
+- id: land.tree.gas
+  title:
+    pl: Drzewa od gazociągu
+    en: Trees from gas pipes
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: Rozp. MG 2013 §10 (lapsed 2026-09-20; kept as practice)
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: plant
+  check: plant.kind == 'tree' => distance(plant, site.gas_lines) >= $min
+  params:
+    min: 2.0
+  message:
+    pl: Drzewo {actual} m od gazociągu.
+    en: Tree {actual} m from a gas line.
+  fix_hint:
+    pl: ≥ 2,0 m od osi (strefa kontrolowana 1,0 m).
+    en: ≥ 2.0 m from the axis (controlled zone 1.0 m).
+  sources:
+  - dz-u-2013-640
+- id: land.tree.cable
+  title:
+    pl: Drzewa od kabli
+    en: Trees from cables
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: plant
+  check: plant.kind == 'tree' => distance(plant, site.power_cables) >= (site.power_cables_in_duct * $duct + (not site.power_cables_in_duct) *
+    $min)
+  params:
+    min: 2.0
+    duct: 1.0
+  message:
+    pl: Drzewo {actual} m od kabla.
+    en: Tree {actual} m from a cable.
+  fix_hint:
+    pl: ≥ 2,0 m (1,0 m w rurze osłonowej).
+    en: ≥ 2.0 m (1.0 m in a duct).
+  sources:
+  - n-sep-e-004
+- id: land.tree.water
+  title:
+    pl: Drzewa od wodociągu/kanalizacji
+    en: Trees from water/sewer pipes
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: plant
+  check: plant.kind == 'tree' => distance(plant, site.water_sewer_lines) >= $min or plant.root_barrier
+  params:
+    min: 1.5
+  message:
+    pl: Drzewo {actual} m od rury.
+    en: Tree {actual} m from a pipe.
+  fix_hint:
+    pl: ≥ 1,5–2,0 m lub bariera korzeniowa.
+    en: ≥ 1.5–2.0 m or a root barrier.
+  sources:
+  - landscape-research
+- id: land.tree.overhead
+  title:
+    pl: Drzewa pod liniami napowietrznymi
+    en: Trees under overhead lines
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: plant
+  check: plant.kind == 'tree' => not intersects(plant.mature_crown, site.overhead_line_strips)
+  params: {}
+  message:
+    pl: Korona drzewa w pasie linii napowietrznej.
+    en: Tree crown within an overhead-line strip.
+  fix_hint:
+    pl: Wybierz niski gatunek lub przenieś.
+    en: Choose a low species or move it.
+  sources:
+  - landscape-research
+- id: land.plant.invasive-soft
+  title:
+    pl: Gatunki inwazyjne nieobjęte zakazem (GDOŚ)
+    en: Invasive species not legally banned (GDOŚ)
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: plant
+  check: not plant.species.invasive_soft_pl
+  params: {}
+  message:
+    pl: '{subject} jest gatunkiem inwazyjnym w Polsce (np. Prunus serotina, Robinia, Solidago, Rosa rugosa przy wydmach).'
+    en: '{subject} is invasive in Poland (e.g. Prunus serotina, Robinia, Solidago, Rosa rugosa near dunes).'
+  fix_hint:
+    pl: Wybierz gatunek rodzimy.
+    en: Choose a native species.
+  sources:
+  - gdos-ias
+- id: land.plant.hardiness
+  title:
+    pl: Mrozoodporność vs strefa
+    en: Hardiness vs zone
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: plant
+  check: is_set(project.hardiness_zone) => plant.species.min_zone <= project.hardiness_zone
+  params: {}
+  message:
+    pl: '{subject} wymaga strefy {actual}.'
+    en: '{subject} needs zone {actual}.'
+  fix_hint:
+    pl: 'PL: 5b (NE) – 6a/6b (większość) – 7a (wybrzeże, zachód); na wybrzeżu sprawdź odporność na wiatr i sól.'
+    en: 'PL: 5b (NE) – 6a/6b (most) – 7a (coast, west); on the coast check wind and salt tolerance.'
+  sources:
+  - landscape-research
+- id: land.plant.sun
+  title:
+    pl: Wymagania świetlne roślin vs nasłonecznienie
+    en: Plant light needs vs sun hours
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: plant
+  check: is_set(plant.location_sun_hours) => plant.location_sun_hours >= plant.species.min_sun_hours
+  params: {}
+  message:
+    pl: '{subject}: {actual} h słońca, za mało.'
+    en: '{subject}: {actual} h of sun, too little.'
+  fix_hint:
+    pl: Pełne słońce ≥ 6 h, półcień 3–6 h, cień < 3 h.
+    en: Full sun ≥ 6 h, part shade 3–6 h, shade < 3 h.
+  sources:
+  - landscape-research
+- id: land.plant.spacing
+  title:
+    pl: Rozstaw nasadzeń
+    en: Planting density
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: plant_group
+  check: group.kind in ['perennials','groundcover','hedge'] => between(group.plants_per_unit, group.species.min_density, group.species.max_density)
+  params: {}
+  message:
+    pl: Gęstość {actual} poza zaleceniem gatunku.
+    en: Density {actual} outside the species recommendation.
+  fix_hint:
+    pl: Byliny 3–9/m², okrywowe 6–12/m², żywopłot formowany 3–5/m.
+    en: Perennials 3–9/m², groundcover 6–12/m², formal hedge 3–5/m.
+  sources:
+  - landscape-research
+- id: land.plant.hedge-boundary
+  title:
+    pl: Żywopłot przy granicy
+    en: Hedge at the boundary
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: plant
+  check: plant.kind == 'hedge' => dist_to_boundary(plant) >= 0.5 + plant.mature_width_m / 2
+  params: {}
+  message:
+    pl: Żywopłot {actual} m od granicy.
+    en: Hedge {actual} m from the boundary.
+  fix_hint:
+    pl: ≥ ½ szerokości docelowej + 0,5 m; cięcie poza okresem lęgowym.
+    en: ≥ ½ mature width + 0.5 m; trim outside nesting season.
+  sources:
+  - landscape-research
+- id: land.greenroof.load
+  title:
+    pl: Dach zielony – obciążenie i spadek
+    en: Green roof – load and fall
+  domain: landscape
+  component: roofing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: roof
+  check: roof.green => roof.load_capacity_kg_m2 >= roof.green_saturated_load_kg_m2 and roof.fall_pct >= 2 and (roof.pitch_deg > 15 => roof.anti_shear)
+  params: {}
+  message:
+    pl: 'Dach zielony {subject}: nośność/spadek/zabezpieczenie przed zsuwaniem.'
+    en: 'Green roof {subject}: load/fall/anti-shear.'
+  fix_hint:
+    pl: Ekstensywny 8–15 cm, 80–180 kg/m²; intensywny ≥ 25 cm, ≥ 300 kg/m²; spadek ≥ 2 %; > 15° przeciwzsuwnie; pas żwiru 0,5 m przy attykach.
+    en: Extensive 8–15 cm, 80–180 kg/m²; intensive ≥ 25 cm, ≥ 300 kg/m²; fall ≥ 2 %; > 15° anti-shear; 0.5 m gravel strip at upstands.
+  sources:
+  - fll-2018
+- id: land.irr.zones
+  title:
+    pl: Sekcje nawadniania – bez mieszania typów
+    en: Irrigation zones – no mixed head types
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: irrigation_zone
+  check: count(zone.head_types) == 1 and zone.flow_l_min <= site.available_flow_l_min
+  params: {}
+  message:
+    pl: Sekcja {subject} miesza typy zraszaczy lub przekracza wydajność.
+    en: Zone {subject} mixes head types or exceeds available flow.
+  fix_hint:
+    pl: 'Oddzielne sekcje: rotory, zraszacze, kropelkowe; zmierz wydajność w l/min.'
+    en: 'Separate zones: rotors, sprays, drip; measure the flow in l/min.'
+  sources:
+  - landscape-research
+- id: land.irr.coverage
+  title:
+    pl: Zraszacze – pokrycie głowica-głowica
+    en: Sprinklers – head-to-head coverage
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: irrigation_zone
+  check: zone.kind in ['rotors','sprays'] => zone.head_spacing_m <= zone.throw_radius_m
+  params: {}
+  message:
+    pl: Rozstaw głowic > zasięg.
+    en: Head spacing > throw radius.
+  fix_hint:
+    pl: Rozstaw = zasięg.
+    en: Spacing = radius.
+  sources:
+  - landscape-research
+- id: land.irr.backflow
+  title:
+    pl: Nawadnianie – zabezpieczenie przed przepływem zwrotnym
+    en: Irrigation – backflow protection
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 1717:2003
+    version: PN-EN 1717:2003
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: irrigation_zone
+  check: (zone.fertigation => zone.backflow_class in ['BA','AA','AB']) and (not zone.fertigation => zone.backflow_class in ['EA','HA','BA','AA','AB'])
+  params: {}
+  message:
+    pl: Nawadnianie bez właściwego zabezpieczenia.
+    en: Irrigation without the right backflow device.
+  fix_hint:
+    pl: 'Z nawozem: BA/przerwa powietrzna; bez: ≥ EA/HA; podlicznik ogrodowy.'
+    en: 'With fertiliser: BA/air gap; without: ≥ EA/HA; garden sub-meter.'
+  sources:
+  - landscape-research
+- id: land.irr.frost
+  title:
+    pl: Nawadnianie – zabezpieczenie na zimę
+    en: Irrigation – winterisation
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: irrigation_zone
+  check: true => zone.drain_valves_at_low_points or zone.below_frost_depth
+  params: {}
+  message:
+    pl: Brak spustów w punktach niskich.
+    en: No drain valves at low points.
+  fix_hint:
+    pl: Spusty lub przedmuch sprężonym powietrzem.
+    en: Drain valves or compressed-air blow-out.
+  sources:
+  - landscape-research
+- id: land.pool.child-safety
+  title:
+    pl: Basen/oczko – zabezpieczenie dzieci (zalecenie)
+    en: Pool/pond – child safety (recommended)
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: garden_object
+  check: object.kind in ['pool','pond'] and project.children_present => object.fence_height_m >= 1.2 or object.certified_cover or object.safety_grid
+  params: {}
+  message:
+    pl: Basen/oczko bez ogrodzenia ≥ 1,2 m lub przykrycia.
+    en: Pool/pond without a ≥ 1.2 m fence or cover.
+  fix_hint:
+    pl: Ogrodzenie z samozamykającą furtką lub certyfikowana pokrywa; płycizna 0,2–0,3 m przy brzegu.
+    en: Fence with self-closing gate or certified cover; 0.2–0.3 m shelf at the edge.
+  sources:
+  - pn-en-16582
+- id: land.pool.distance
+  title:
+    pl: Basen – od granicy i budynku
+    en: Pool – distance to boundary and building
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: garden_object
+  check: object.kind == 'pool' => dist_to_boundary(object) >= $bnd and distance(object, building) >= object.excavation_depth_m
+  params:
+    bnd: 1.5
+  message:
+    pl: Basen za blisko granicy lub fundamentów.
+    en: Pool too close to the boundary or foundations.
+  fix_hint:
+    pl: ≥ 1,5–3 m od granicy; od budynku ≥ głębokość wykopu.
+    en: ≥ 1.5–3 m from the boundary; from the building ≥ excavation depth.
+  sources:
+  - landscape-research
+- id: land.pond.design
+  title:
+    pl: Oczko wodne – strefy głębokości
+    en: Garden pond – depth zones
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: garden_object
+  check: object.kind == 'pond' => object.has_shallow_shelf and object.access_slope <= 0.33 and (object.has_fish => object.max_depth_m >= 0.8)
+  params: {}
+  message:
+    pl: Oczko bez płycizny/łagodnego zejścia lub za płytkie dla ryb.
+    en: Pond lacks a shelf/gentle access or is too shallow for fish.
+  fix_hint:
+    pl: Półka 0,2–0,3 m; skarpa ≤ 1:3; część ≥ 0,8–1,0 m.
+    en: Shelf 0.2–0.3 m; slope ≤ 1:3; part ≥ 0.8–1.0 m.
+  sources:
+  - landscape-research
+- id: land.play.surfacing
+  title:
+    pl: Plac zabaw – nawierzchnia amortyzująca
+    en: Play area – impact surfacing
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: garden_object
+  check: object.kind == 'play_equipment' and object.free_fall_height_m > 1.0 => object.surfacing in ['sand_300','gravel_300','bark_300','rubber']
+  params: {}
+  message:
+    pl: Urządzenie {subject} (upadek > 1 m) bez nawierzchni amortyzującej.
+    en: Equipment {subject} (fall > 1 m) without impact surfacing.
+  fix_hint:
+    pl: Trawa ≤ 1,0 m; 30 cm piasku/żwiru/kory do 2–3 m.
+    en: Grass ≤ 1.0 m; 300 mm sand/gravel/bark up to 2–3 m.
+  sources:
+  - en-1176-1177
+- id: land.fire.pit-distance
+  title:
+    pl: Palenisko/grill – odległości
+    en: Fire pit/BBQ – distances
+  domain: fire
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: garden_object
+  check: object.kind in ['fire_pit','garden_fireplace','bbq'] => distance(object, building) >= $bld and dist_to_boundary(object) >= $bld and distance(object,
+    site.trees_hedges) >= $tree
+  params:
+    bld: 3.0
+    tree: 3.0
+  message:
+    pl: Palenisko {subject} za blisko budynku/ogrodzenia/drzew.
+    en: Fire pit {subject} too close to building/fence/trees.
+  fix_hint:
+    pl: ≥ 3 m od budynków i ogrodzeń, ≥ 3–5 m od drzew; podłoże niepalne.
+    en: ≥ 3 m from buildings and fences, ≥ 3–5 m from trees; non-combustible base.
+  sources:
+  - landscape-research
+- id: land.outdoor-kitchen
+  title:
+    pl: Kuchnia letnia – instalacje
+    en: Outdoor kitchen – services
+  domain: landscape
+  component: garden
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: garden_object
+  check: object.kind == 'outdoor_kitchen' => object.circuit_rcd and object.ip_min >= 44 and (object.has_gas => object.lpg_cylinder_kg <= 11 and
+    object.ventilated_cabinet)
+  params: {}
+  message:
+    pl: Kuchnia letnia bez RCD/IP44 lub butla > 11 kg.
+    en: Outdoor kitchen without RCD/IP44 or cylinder > 11 kg.
+  fix_hint:
+    pl: Obwód RCD, IP44+, butla ≤ 11 kg w wentylowanej szafce.
+    en: RCD circuit, IP44+, ≤ 11 kg cylinder in a ventilated cabinet.
+  sources:
+  - landscape-research
+- id: land.el.cable-depth
+  title:
+    pl: Kabel ziemny – głębokość
+    en: Buried cable – depth
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: utility_line
+  check: line.medium == 'power' and line.buried => line.cover_m >= (line.under_driveway * $drive + (not line.under_driveway) * $green) or line.in_protective_duct
+  params:
+    green: 0.7
+    drive: 1.0
+  message:
+    pl: Kabel {subject} na głębokości {actual} m.
+    en: Cable {subject} at {actual} m depth.
+  fix_hint:
+    pl: ≥ 0,7 m (zieleń), ≥ 1,0 m (podjazd) lub rura; taśma 0,25 m nad.
+    en: ≥ 0.7 m (green), ≥ 1.0 m (driveway) or duct; tape 0.25 m above.
+  sources:
+  - n-sep-e-004
+- id: land.el.cable-separation
+  title:
+    pl: Kabel – odstępy od innych sieci
+    en: Cable – separation from other networks
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: utility_line
+  check: line.medium == 'power' => min(line.parallel_neighbours, it.distance_m) >= $par and min(line.crossings, it.clearance_m) >= $cross
+  params:
+    par: 0.5
+    cross: 0.25
+  message:
+    pl: Kabel {subject} za blisko innej sieci.
+    en: Cable {subject} too close to another network.
+  fix_hint:
+    pl: Równolegle ≥ 0,5 m (gaz 0,4), skrzyżowanie ≥ 0,25 m (gaz 0,2).
+    en: Parallel ≥ 0.5 m (gas 0.4), crossing ≥ 0.25 m (gas 0.2).
+  sources:
+  - n-sep-e-004
+- id: land.ut.gas-depth
+  title:
+    pl: Przyłącze gazowe – przykrycie
+    en: Gas service – cover
+  domain: gas
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: Rozp. MG 2013 §14 (lapsed; practice) / PN-EN 12007-2
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'gas' => line.cover_m >= (line.under_road * $road + (not line.under_road) * $min)
+  params:
+    min: 0.8
+    road: 1.0
+  message:
+    pl: Gazociąg na {actual} m.
+    en: Gas line at {actual} m.
+  fix_hint:
+    pl: ≥ 0,8 m; pod drogą ≥ 1,0 m.
+    en: ≥ 0.8 m; under roads ≥ 1.0 m.
+  sources:
+  - dz-u-2013-640
+- id: land.ut.gas-zone
+  title:
+    pl: Gazociąg – strefa kontrolowana i odstępy
+    en: Gas line – controlled zone and separations
+  domain: gas
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: Rozp. MG 2013 §10, §18–22 (lapsed; practice)
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'gas' => distance(line, site.buildings) >= 0.5 and min(line.parallel_neighbours, it.distance_m) >= 0.4 and min(line.crossings,
+    it.clearance_m) >= 0.2
+  params: {}
+  message:
+    pl: Gazociąg {subject} narusza odstępy.
+    en: Gas line {subject} violates separations.
+  fix_hint:
+    pl: Budynek ≥ 0,5 m od osi; inne sieci ≥ 0,4 m / 0,2 m.
+    en: Building ≥ 0.5 m from axis; other networks ≥ 0.4 m / 0.2 m.
+  sources:
+  - dz-u-2013-640
+- id: land.ut.gas-cabinet
+  title:
+    pl: Szafka gazowa – strefa zagrożenia wybuchem
+    en: Gas cabinet – explosion zone
+  domain: gas
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: gas_meter
+  check: true => distance(meter, building.openings) >= meter.explosion_zone_m
+  params: {}
+  message:
+    pl: Okno/drzwi/kratka w strefie szafki gazowej.
+    en: Window/door/vent within the gas cabinet zone.
+  fix_hint:
+    pl: Typowo 0,5–1,0 m wg operatora.
+    en: Typically 0.5–1.0 m per operator.
+  sources:
+  - landscape-research
+- id: land.ut.water-depth
+  title:
+    pl: Przyłącze wody – przykrycie
+    en: Water service – cover
+  domain: water
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'water' => line.cover_m >= project.frost_depth_m + 0.2
+  params: {}
+  message:
+    pl: Wodociąg na {actual} m.
+    en: Water line at {actual} m.
+  fix_hint:
+    pl: Głębokość przemarzania + 0,2–0,4 m (typ. 1,2–1,8 m); PE100 SDR11 Ø32/40.
+    en: Frost depth + 0.2–0.4 m (typ. 1.2–1.8 m); PE100 SDR11 Ø32/40.
+  sources:
+  - pn-b-10725
+  - pn-en-805
+- id: land.ut.water-sewer
+  title:
+    pl: Woda vs kanalizacja – odstępy
+    en: Water vs sewer – separation
+  domain: water
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'water' => distance(line, site.sewer_lines) >= $h and all(line.sewer_crossings, it.water_above and it.clearance_m >= 0.2)
+  params:
+    h: 1.5
+  message:
+    pl: Wodociąg za blisko kanalizacji lub pod nią.
+    en: Water line too close to or below the sewer.
+  fix_hint:
+    pl: Poziomo ≥ 1,5 m (min 1,0); woda nad kanałem ≥ 0,2–0,5 m lub rura osłonowa.
+    en: Horizontal ≥ 1.5 m (min 1.0); water above sewer ≥ 0.2–0.5 m or sleeve.
+  sources:
+  - landscape-research
+- id: land.ut.sewer
+  title:
+    pl: Przykanalik – spadek, przykrycie, studzienki
+    en: House sewer – gradient, cover, chambers
+  domain: sewage
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: PN-EN 752:2017; PN-EN 1610:2015
+    version: PN-EN 752:2017; PN-EN 1610:2015
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'sewage' and line.outside_building => line.gradient_pct >= $grad and line.cover_m >= 1.0 and line.has_boundary_chamber
+  params:
+    grad: 1.5
+  message:
+    pl: Przykanalik {subject} poza wymaganiami.
+    en: House sewer {subject} out of spec.
+  fix_hint:
+    pl: DN160 ≥ 1,5–2 % (min 1 %), przykrycie ≥ 1,0–1,2 m lub izolacja, studzienka ~1 m od granicy.
+    en: DN160 ≥ 1.5–2 % (min 1 %), cover ≥ 1.0–1.2 m or insulated, chamber ~1 m inside the boundary.
+  sources:
+  - landscape-research
+- id: land.ut.building-sep
+  title:
+    pl: Sieci od fundamentów
+    en: Utilities from foundations
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: utility_line
+  check: line.parallel_to_foundation => distance(line, building.foundations) >= $min
+  params:
+    min: 1.5
+  message:
+    pl: Sieć {subject} {actual} m od fundamentu.
+    en: Line {subject} {actual} m from the foundation.
+  fix_hint:
+    pl: ≥ 1,5 m równolegle.
+    en: ≥ 1.5 m parallel.
+  sources:
+  - landscape-research
+- id: land.ut.overhead
+  title:
+    pl: Linie napowietrzne – pas ochronny
+    en: Overhead lines – protection strip
+  domain: utilities
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: building
+  check: not intersects(building, site.overhead_line_strips)
+  params: {}
+  message:
+    pl: Budynek w pasie linii napowietrznej.
+    en: Building inside an overhead-line strip.
+  fix_hint:
+    pl: nN ~1–3 m, SN 15 kV ~5–7,5 m z każdej strony – wg operatora.
+    en: LV ~1–3 m, MV 15 kV ~5–7.5 m each side – per operator.
+  sources:
+  - landscape-research
+- id: land.ut.meter-boundary
+  title:
+    pl: Złącze kablowo-pomiarowe w linii ogrodzenia
+    en: Meter cabinet on the boundary line
+  domain: utilities
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'power' and line.is_connection => line.meter_cabinet_on_boundary and line.meter_cabinet_accessible_from_public
+  params: {}
+  message:
+    pl: Złącze ZK nie przy granicy/niedostępne z zewnątrz.
+    en: Meter cabinet not on the boundary/not accessible from outside.
+  fix_hint:
+    pl: ZK/ZKP w linii ogrodzenia (standard OSD).
+    en: ZK/ZKP in the fence line (DSO standard).
+  sources:
+  - landscape-research
+- id: land.ut.water-meter-well
+  title:
+    pl: Studzienka wodomierzowa przy dalekim budynku
+    en: Water-meter well for distant buildings
+  domain: water
+  component: site-utilities
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: utility_line
+  check: line.medium == 'water' and line.is_connection and line.length_m > $max => line.meter_well
+  params:
+    max: 15
+  message:
+    pl: Przyłącze {actual} m – dostawca może wymagać studzienki.
+    en: Service {actual} m long – the utility may require a meter well.
+  fix_hint:
+    pl: Sprawdź warunki przyłączenia.
+    en: Check the connection conditions.
+  sources:
+  - landscape-research
+- id: land.el.outdoor-points
+  title:
+    pl: Punkty zewnętrzne – minimalny zestaw
+    en: Outdoor points – minimum set
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: site
+  check: count(site.points, it.kind == 'socket' and it.outdoor) >= 2 and count(site.points, it.kind == 'water_cold' and it.outdoor) >= 1
+  params: {}
+  message:
+    pl: Mało punktów zewnętrznych.
+    en: Few outdoor points.
+  fix_hint:
+    pl: Taras 2 gniazda, wejście 1, koniec ogrodu 1, garaż/podjazd 1 (EV 32 A); kran mrozoodporny przy tarasie i froncie.
+    en: Terrace 2 sockets, entrance 1, far garden 1, garage/driveway 1 (EV 32 A); frost-free tap at terrace and front.
+  sources:
+  - landscape-research
+- id: land.el.path-lighting
+  title:
+    pl: Oświetlenie ścieżek i schodów
+    en: Path and step lighting
+  domain: lighting
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: path
+  check: path.lit => between(path.avg_lux, 5, 20) and not path.glare_at_eye_level
+  params: {}
+  message:
+    pl: Oświetlenie ścieżki {actual} lx.
+    en: Path lighting {actual} lx.
+  fix_hint:
+    pl: Ścieżki 5–10 lx, schody 10–20 lx, wejście 20–50 lx.
+    en: Paths 5–10 lx, steps 10–20 lx, entrance 20–50 lx.
+  sources:
+  - landscape-research
+defaults:
+- id: def.land.frost-depth
+  title:
+    pl: Głębokość przemarzania wg strefy
+    en: Frost depth by zone
+  component: site
+  applies_to:
+  - sfh
+  scope: project
+  key: project.frost_depth_m
+  value:
+    I: 0.8
+    II: 1.0
+    III: 1.2
+    IV: 1.4
+    note: PN-81/B-03020 map (withdrawn, still reference)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.climate-zone-temp
+  title:
+    pl: Temperatura obliczeniowa wg strefy klimatycznej
+    en: Design temperature by climate zone
+  component: heating
+  applies_to:
+  - sfh
+  scope: project
+  key: project.climate_zone_temp_c
+  value:
+    I: -16
+    II: -18
+    III: -20
+    IV: -22
+    V: -24
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-12831-1
+- id: def.land.hardiness
+  title:
+    pl: Strefy mrozoodporności (USDA)
+    en: Hardiness zones (USDA)
+  component: garden
+  applies_to:
+  - sfh
+  scope: project
+  key: project.hardiness_zone
+  value:
+    range_pl:
+    - 5b
+    - 6a
+    - 6b
+    - 7a
+    - 7b urban
+    coast_west: 7a
+    northeast: 5b
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.runoff
+  title:
+    pl: Współczynniki spływu ψ
+    en: Runoff coefficients ψ
+  component: site
+  applies_to:
+  - sfh
+  scope: surface_site
+  key: surface.runoff_psi
+  value:
+    roof:
+    - 0.9
+    - 1.0
+    green_roof_extensive:
+    - 0.3
+    - 0.5
+    asphalt_concrete: 0.9
+    pavers:
+    - 0.7
+    - 0.8
+    permeable:
+    - 0.25
+    - 0.5
+    gravel: 0.3
+    lawn:
+    - 0.1
+    - 0.2
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - dwa-a-138-1
+- id: def.land.pbc-factor
+  title:
+    pl: Współczynnik PBC wg nawierzchni
+    en: PBC factor by surface
+  component: site
+  applies_to:
+  - sfh
+  scope: surface_site
+  key: surface.pbc_factor
+  value:
+    lawn_bed_natural: 1.0
+    surface_water: 1.0
+    green_roof_terrace_ge_10m2: 0.5
+    grass_pavers: 0.0
+    gravel: 0.0
+    permeable_paving: 0.0
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.buildup-foot
+  title:
+    pl: Przekrój chodnika
+    en: Footpath section
+  component: garden
+  applies_to:
+  - sfh
+  scope: pavement
+  key: pavement.buildup
+  value:
+  - layer: pavers
+    mm: 60
+  - layer: bedding 0/4 or 2/5
+    mm:
+    - 30
+    - 50
+  - layer: crushed 0/31.5
+    mm:
+    - 100
+    - 150
+  - layer: geotextile (cohesive soil)
+  when: pavement.use == 'foot'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.buildup-drive
+  title:
+    pl: Przekrój podjazdu
+    en: Driveway section
+  component: garden
+  applies_to:
+  - sfh
+  scope: pavement
+  key: pavement.buildup
+  value:
+  - layer: pavers
+    mm: 80
+  - layer: bedding
+    mm:
+    - 30
+    - 50
+  - layer: crushed 0/31.5
+    mm:
+    - 200
+    - 300
+  - layer: frost/drainage sand
+    mm:
+    - 150
+    - 300
+  - layer: subgrade E2 ≥ 45 MPa
+  when: pavement.use == 'car'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - ktknpp-2014
+- id: def.land.design-rainfall
+  title:
+    pl: Deszcz obliczeniowy (ogród)
+    en: Design rainfall (site)
+  component: site-utilities
+  applies_to:
+  - sfh
+  scope: project
+  key: project.design_rain_l_s_m2
+  value:
+    default: 0.03
+    duration_min: 15
+    source: IMGW PANDa
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.plant-schema
+  title:
+    pl: Atrybuty roślin w bibliotece
+    en: Plant library attributes
+  component: library
+  applies_to:
+  - sfh
+  scope: plant
+  key: plant.species.schema
+  value:
+  - latin name
+  - PL name
+  - mature height/width at 10 and 25 years
+  - growth rate
+  - sun (h)
+  - soil pH
+  - moisture
+  - hardiness zone
+  - salt tolerance
+  - wind tolerance
+  - IAS banned flag
+  - invasive-soft flag
+  - flowering months
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.spacing
+  title:
+    pl: Rozstaw roślin
+    en: Plant spacing
+  component: garden
+  applies_to:
+  - sfh
+  scope: plant_group
+  key: group.plants_per_unit
+  value:
+    perennials_per_m2:
+    - 3
+    - 9
+    groundcover_per_m2:
+    - 6
+    - 12
+    shrubs: 0.6–0.8 × mature width
+    formal_hedge_per_m:
+    - 3
+    - 5
+    thuja_taxus_per_m:
+    - 2
+    - 3
+    trees: ≥ mature crown radius
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.nursery
+  title:
+    pl: Standard materiału szkółkarskiego
+    en: Nursery stock sizes
+  component: library
+  applies_to:
+  - sfh
+  scope: plant
+  key: plant.nursery_size
+  value:
+    tree_girth_cm:
+    - 8-10
+    - 10-12
+    - 12-14
+    - 14-16
+    - 16-18
+    container: C2–C750
+    root_ball: Ba
+    bare_root: BR
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - zsp-standards
+- id: def.land.soil
+  title:
+    pl: Głębokość ziemi urodzajnej
+    en: Topsoil depth
+  component: garden
+  applies_to:
+  - sfh
+  scope: plant_group
+  key: group.topsoil_cm
+  value:
+    lawn:
+    - 10
+    - 15
+    perennials_shrubs:
+    - 30
+    - 40
+    tree_pit: ≥ 2 × ball width, 1–3 m³
+    urban_large_tree_m3:
+    - 10
+    - 15
+    max_compaction_g_cm3: 1.6
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.topsoil-strip
+  title:
+    pl: Zdjęcie humusu
+    en: Topsoil strip
+  component: site
+  applies_to:
+  - sfh
+  scope: site
+  key: site.topsoil_strip_m
+  value:
+  - 0.2
+  - 0.3
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.lawn
+  title:
+    pl: Trawnik – wysiew
+    en: Lawn – seeding
+  component: garden
+  applies_to:
+  - sfh
+  scope: plant_group
+  key: group.lawn
+  value:
+    seed_g_m2:
+    - 25
+    - 35
+    overseed_g_m2:
+    - 15
+    - 20
+    seasons:
+    - Apr–May
+    - mid Aug–Sep
+    turf: Apr–Oct
+    first_cut_cm: 8–10 → 5
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.planting-seasons
+  title:
+    pl: Terminy sadzenia
+    en: Planting seasons
+  component: schedule
+  applies_to:
+  - sfh
+  scope: plant
+  key: plant.planting_window
+  value:
+    bare_root:
+    - Oct–Nov
+    - Mar–Apr
+    root_ball_conifers:
+    - Sep–Oct
+    - Apr–May
+    container: all season (not frozen, not heatwave)
+    year1_water_l_per_shrub_week:
+    - 10
+    - 20
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.mulch
+  title:
+    pl: Ściółka
+    en: Mulch
+  component: garden
+  applies_to:
+  - sfh
+  scope: plant_group
+  key: group.mulch_cm
+  value:
+    depth_cm:
+    - 5
+    - 8
+    bark_mm:
+    - 10
+    - 40
+    membrane: only under gravel
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.staking
+  title:
+    pl: Palikowanie drzew
+    en: Tree staking
+  component: garden
+  applies_to:
+  - sfh
+  scope: plant
+  key: plant.staking
+  value:
+    stakes:
+    - 2
+    - 3
+    seasons:
+    - 1
+    - 2
+    guard: rodent trunk guard
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.irrigation
+  title:
+    pl: Nawadnianie – parametry
+    en: Irrigation parameters
+  component: garden
+  applies_to:
+  - sfh
+  scope: irrigation_zone
+  key: zone.params
+  value:
+    rotor_bar:
+    - 2.5
+    - 4.0
+    spray_bar:
+    - 1.5
+    - 2.5
+    drip_bar:
+    - 1.0
+    - 1.5
+    drip_emitter_l_h:
+    - 1.6
+    - 2.3
+    emitter_spacing_cm:
+    - 30
+    - 33
+    lawn_mm_week: 25
+    beds_mm_week:
+    - 10
+    - 20
+    filter: 120 mesh
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.rpz
+  title:
+    pl: Strefa ochrony korzeni
+    en: Root protection zone
+  component: garden
+  applies_to:
+  - sfh
+  scope: tree
+  key: tree.root_protection_zone
+  value:
+    din_18920: crown drip line + 1.5 m
+    bs_5837: radius 12 × stem diameter at 1.5 m, max 15 m
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - din-18920
+  - bs-5837
+- id: def.land.tree-thresholds
+  title:
+    pl: Progi obwodu do zgłoszenia wycinki
+    en: Tree-removal notification girth thresholds
+  component: garden
+  applies_to:
+  - sfh
+  scope: tree
+  key: tree.notification_threshold_cm
+  value:
+    poplar_willow_box_elder_silver_maple: 80
+    horse_chestnut_black_locust_plane: 65
+    other: 50
+    measured_at_cm: 5
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - warszawa-19115-83f
+- id: def.land.tree-boundary
+  title:
+    pl: Odległości roślin od granicy (praktyka)
+    en: Plant distances from boundary (practice)
+  component: garden
+  applies_to:
+  - sfh
+  scope: plant
+  key: plant.recommended_boundary_distance_m
+  value:
+    large_tree:
+    - 3
+    - 5
+    small_tree: 2
+    shrub:
+    - 0.5
+    - 1.0
+    hedge: 0.5 + ½ mature width
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.drain-classes
+  title:
+    pl: Klasy obciążenia odwodnień
+    en: Drain load classes
+  component: garden
+  applies_to:
+  - sfh
+  scope: drain
+  key: drain.required_load_class
+  value:
+    pedestrian: A15
+    driveway_garage: B125
+    kerbside: C250
+    road: D400
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-1433
+  - pn-en-124-1
+- id: def.land.load-class-scale
+  title:
+    pl: Skala klas obciążenia
+    en: Load class scale
+  component: garden
+  applies_to:
+  - sfh
+  scope: scale
+  key: ordinal.load_class
+  value:
+  - A15
+  - B125
+  - C250
+  - D400
+  - E600
+  - F900
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.gate-run-back
+  title:
+    pl: Brama przesuwna – miejsce na odjazd
+    en: Cantilever gate – run-back length
+  component: garden
+  applies_to:
+  - sfh
+  scope: gate
+  key: gate.run_back_m
+  value: ≈ 1.5 × opening width
+  when: gate.kind == 'sliding_cantilever'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+- id: def.land.light-zones
+  title:
+    pl: Strefy środowiskowe oświetlenia
+    en: Lighting environmental zones
+  component: lighting
+  applies_to:
+  - sfh
+  scope: project
+  key: project.lighting_zone
+  value:
+    rural: E2
+    suburban: E3
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - cie-150-2017
+- id: def.land.hl-products
+  title:
+    pl: Normy wyrobów nawierzchni
+    en: Paving product standards
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: product.standard
+  value:
+    concrete_pavers: PN-EN 1338
+    concrete_flags: PN-EN 1339
+    concrete_kerbs: PN-EN 1340
+    stone_slabs: PN-EN 1341
+    stone_setts: PN-EN 1342
+    stone_kerbs: PN-EN 1343
+    clay_pavers: PN-EN 1344
+    aggregates: PN-EN 13242 / 13285
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - landscape-research
+drawing_requirements:
+- id: doc.land.tree-inventory
+  title:
+    pl: Inwentaryzacja zieleni
+    en: Tree inventory
+  component: schedule
+  applies_to:
+  - sfh
+  deliverable: tree inventory
+  contents:
+  - no.
+  - species
+  - girth at 5 cm and 130 cm
+  - crown diameter
+  - height
+  - condition
+  - decision keep/remove/transplant
+  - notification flag
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - landscape-research
+- id: doc.land.grading
+  title:
+    pl: Plan niwelacji
+    en: Grading plan
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: grading plan
+  contents:
+  - spot levels
+  - falls %
+  - drainage directions
+  - retaining walls
+  - steps
+  - cut/fill volumes
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - landscape-research
+- id: doc.land.planting
+  title:
+    pl: Plan nasadzeń i zestawienie roślin
+    en: Planting plan and schedule
+  component: schedule
+  applies_to:
+  - sfh
+  deliverable: planting plan
+  contents:
+  - Latin name and cultivar
+  - size
+  - quantity
+  - spacing
+  - container/ball
+  - soil and mulch specs
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - landscape-research
+- id: doc.land.hardscape
+  title:
+    pl: Plan nawierzchni i przekroje
+    en: Hard-landscape plan and sections
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: hardscape plan
+  contents:
+  - build-ups per use class
+  - kerb/edging details
+  - drainage details
+  - falls
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - landscape-research
+- id: doc.land.irrigation
+  title:
+    pl: Plan nawadniania
+    en: Irrigation plan
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: irrigation plan
+  contents:
+  - zones
+  - heads
+  - pipes
+  - valves
+  - controller
+  - water source
+  - backflow device
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - landscape-research
+- id: doc.land.outdoor-lighting
+  title:
+    pl: Plan oświetlenia zewnętrznego
+    en: Outdoor lighting plan
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: outdoor lighting plan
+  contents:
+  - fittings (IP/IK, lm, K)
+  - circuits
+  - cable routes and depths
+  - control
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - landscape-research
+- id: doc.land.utilities
+  title:
+    pl: Plan sieci na działce
+    en: Site utilities plan
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: utilities plan
+  contents:
+  - routes
+  - depths
+  - separations and crossings
+  - chambers
+  - connection-conditions references
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - landscape-research

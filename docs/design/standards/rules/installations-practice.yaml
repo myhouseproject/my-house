@@ -1,0 +1,3259 @@
+# my-house rule pack: installations-practice – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: installations-practice
+  family: practice
+  jurisdiction: PL
+  title:
+    pl: Dobra praktyka instalacyjna – domyślne wartości i zalecenia
+    en: Installation good practice – defaults and recommendations
+  act: N SEP-E-002 (SEP guideline), N SEP-E-004, DIN 18015 analogues, manufacturer instructions, Polish trade practice
+  version: 2026.12.01
+  status: practice
+  in_force_from: '2026-12-01'
+  selection: optional (on by default); severity warning/info only
+  notes: No Polish law sets socket heights or counts in SFH (WT is qualitative). Values are defaults; manufacturer data overrides.
+counts:
+  rules: 26
+  defaults: 100
+  drawing_requirements: 2
+rules:
+- id: prac.electrical.socket-count-living
+  title:
+    pl: Liczba gniazd w pokoju dziennym
+    en: Socket count in living room
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: room
+  check: room.kind == 'living' => count(room.points, it.kind == 'socket') >= (room.floor_area_m2 <= 12) * 3 + (room.floor_area_m2 > 12 and room.floor_area_m2
+    <= 20) * 4 + (room.floor_area_m2 > 20) * 5
+  params: {}
+  message:
+    pl: 'Pokój {subject}: {actual} punktów gniazd.'
+    en: 'Room {subject}: {actual} socket locations.'
+  fix_hint:
+    pl: '≤ 12 m²: 3; 12–20 m²: 4; > 20 m²: 5 (podwójne = 1).'
+    en: '≤ 12 m²: 3; 12–20 m²: 4; > 20 m²: 5 (double = 1).'
+  sources:
+  - din-18015-2
+- id: prac.electrical.socket-bedside
+  title:
+    pl: Gniazda przy łóżku
+    en: Sockets at the bed
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'bed' and furniture.double => count(furniture.nearby_points(0.5), it.kind == 'socket') >= 2
+  params: {}
+  message:
+    pl: Łóżko {subject} bez gniazd po obu stronach.
+    en: Bed {subject} without sockets on both sides.
+  fix_hint:
+    pl: Dodaj gniazdo podwójne po każdej stronie.
+    en: Add a double socket on each side.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.electrical.socket-worktop-count
+  title:
+    pl: Gniazda nad blatem kuchennym
+    en: Sockets above the kitchen worktop
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: casework_run
+  check: run.kind == 'kitchen' => count(run.worktop_points, it.kind == 'socket') >= max([3, run.worktop_length_m / 1.2])
+  params: {}
+  message:
+    pl: Za mało gniazd nad blatem ({actual}).
+    en: Too few worktop sockets ({actual}).
+  fix_hint:
+    pl: ≥ 1 na 0,9–1,2 m blatu, min. 3 podwójne.
+    en: ≥ 1 per 0.9–1.2 m of worktop, min 3 doubles.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.electrical.socket-sink-hob
+  title:
+    pl: Gniazda od zlewu i płyty
+    en: Sockets away from sink and hob
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'socket' and point.purpose == 'worktop' => distance(point, point.room.sinks) >= $min_sink and distance(point, point.room.hobs)
+    >= $min_hob
+  params:
+    min_sink: 0.3
+    min_hob: 0.3
+  message:
+    pl: Gniazdo {subject} za blisko zlewu/płyty.
+    en: Socket {subject} too close to sink/hob.
+  fix_hint:
+    pl: Odsuń ≥ 0,3–0,6 m.
+    en: Move ≥ 0.3–0.6 m away.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.electrical.appliance-socket-behind
+  title:
+    pl: Gniazdo nie za urządzeniem do zabudowy
+    en: Socket not behind a built-in appliance
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: service_point
+  check: point.purpose == 'appliance' => not point.behind_appliance
+  params: {}
+  message:
+    pl: Gniazdo {subject} za urządzeniem – brak dostępu.
+    en: Socket {subject} behind the appliance – no access.
+  fix_hint:
+    pl: Przenieś do sąsiedniej szafki.
+    en: Move it to the adjacent cabinet.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.electrical.switch-door-side
+  title:
+    pl: Łącznik po stronie klamki, nie za skrzydłem
+    en: Switch on the handle side, not behind the leaf
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'switch' and is_set(point.door) => not point.behind_door_swing and point.on_handle_side
+  params: {}
+  message:
+    pl: Łącznik {subject} za skrzydłem drzwi.
+    en: Switch {subject} is behind the door leaf.
+  fix_hint:
+    pl: Przenieś na stronę klamki.
+    en: Move it to the handle side.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.electrical.stairs-two-way
+  title:
+    pl: Schody i korytarze – sterowanie z obu końców
+    en: Stairs and corridors – switching from both ends
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: room.kind in ['stair','corridor'] and count(room.entrances) >= 2 => room.lighting_switchable_from_each_entrance
+  params: {}
+  message:
+    pl: '{subject}: brak łączników schodowych.'
+    en: '{subject}: no two-way switching.'
+  fix_hint:
+    pl: Łączniki schodowe/krzyżowe lub czujki.
+    en: Two-way/intermediate switches or sensors.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.electrical.rcd-grouping
+  title:
+    pl: Podział obwodów między RCD
+    en: Circuits split across RCDs
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: board
+  check: board.is_main_dwelling_board => count(board.rcds) >= 2 and max(board.rcds, it.circuits_count) <= $max_circ
+  params:
+    max_circ: 8
+  message:
+    pl: Za mało RCD lub za dużo obwodów na jeden RCD.
+    en: Too few RCDs or too many circuits per RCD.
+  fix_hint:
+    pl: ≥ 2 RCD (lub RCBO); ≤ 6–8 obwodów na RCD; RCBO dla lodówki, alarmu, sieci.
+    en: ≥ 2 RCDs (or RCBOs); ≤ 6–8 circuits per RCD; RCBOs for fridge, alarm, network.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.electrical.wlz-vdrop
+  title:
+    pl: Spadek napięcia na WLZ
+    en: Voltage drop on the meter-board feeder
+  domain: electrical
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: circuit
+  check: circuit.purpose == 'feeder' => circuit.vdrop_pct <= $max
+  params:
+    max: 0.5
+  message:
+    pl: Spadek na WLZ {actual} %.
+    en: Feeder voltage drop {actual} %.
+  fix_hint:
+    pl: Zwiększ przekrój WLZ.
+    en: Increase feeder size.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.electrical.earth-resistance
+  title:
+    pl: Rezystancja uziemienia
+    en: Earth resistance
+  domain: electrical
+  component: energy
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: building
+  check: is_set(building.earth_resistance_ohm) => building.earth_resistance_ohm <= $max
+  params:
+    max: 30
+  message:
+    pl: Rezystancja uziemienia {actual} Ω.
+    en: Earth resistance {actual} Ω.
+  fix_hint:
+    pl: Dodaj uziomy.
+    en: Add electrodes.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+  note: 'DSO practice 10–30 Ω at PEN re-earthing; TT: RA·IΔn ≤ 50 V.'
+- id: prac.energy.pv-setback
+  title:
+    pl: PV – odsunięcie od krawędzi i dostęp
+    en: PV – edge setback and access
+  domain: energy
+  component: energy
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: pv_array
+  check: pv_array.mount == 'roof' => pv_array.min_edge_setback_m >= $edge and pv_array.clear_around_chimneys_and_windows
+  params:
+    edge: 0.5
+  message:
+    pl: Moduły bliżej krawędzi dachu niż {$edge} m.
+    en: Modules closer than {$edge} m to the roof edge.
+  fix_hint:
+    pl: Zachowaj strefy wiatrowe i dojścia (SBF 2020; ściana ogniowa w zabudowie bliźniaczej 0,5–1 m).
+    en: Keep wind zones and access paths (SBF 2020; firewall line in attached houses 0.5–1 m).
+  sources:
+  - sbf-pv-2020
+- id: prac.energy.pv-rapid-shutdown
+  title:
+    pl: PV – wyłącznik/rozłączanie modułowe (zalecenie)
+    en: PV – rapid shutdown (recommended)
+  domain: energy
+  component: energy
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: pv_array
+  check: pv_array.kw > 6.5 => pv_array.dc_isolation_near_modules or pv_array.module_level_shutdown
+  params: {}
+  message:
+    pl: Rozważ rozłączanie DC przy modułach.
+    en: Consider DC isolation near the modules.
+  fix_hint:
+    pl: Rzeczoznawca/ubezpieczyciel często tego wymaga.
+    en: Fire experts/insurers often require it.
+  sources:
+  - sbf-pv-2020
+- id: prac.energy.bess-location
+  title:
+    pl: Magazyn energii – lokalizacja (praktyka)
+    en: Battery – location (practice)
+  domain: energy
+  component: energy
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: battery
+  check: true => battery.room.kind in ['technical','garage'] and battery.room.has_smoke_detector and not battery.on_escape_route
+  params: {}
+  message:
+    pl: Magazyn {subject} poza pomieszczeniem technicznym/garażem lub bez czujki.
+    en: Battery {subject} outside a technical room/garage or without a detector.
+  fix_hint:
+    pl: Przenieś; zachowaj odstępy producenta.
+    en: Move it; keep maker clearances.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.energy.ev-ready
+  title:
+    pl: Przygotowanie pod ładowarkę EV (zalecenie)
+    en: EV-ready preparation (recommended)
+  domain: energy
+  component: energy
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: site
+  check: site.parking_spaces >= 1 => site.ev_ready_duct
+  params: {}
+  message:
+    pl: Brak rury/obwodu pod ładowarkę.
+    en: No duct/circuit prepared for a charger.
+  fix_hint:
+    pl: Dodaj pustą rurę do garażu/podjazdu i rezerwę 32 A.
+    en: Add an empty duct to garage/driveway and a 32 A reserve.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.lighting.lux-estimate
+  title:
+    pl: Natężenie oświetlenia vs cel pomieszczenia
+    en: Illuminance vs room target
+  domain: lighting
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: room
+  check: is_set(room.estimated_lux) and is_set(room.target_lux) => room.estimated_lux >= min(room.target_lux)
+  params: {}
+  message:
+    pl: '{subject}: szacowane {actual} lx poniżej celu.'
+    en: '{subject}: estimated {actual} lx below target.'
+  fix_hint:
+    pl: Dodaj oprawy lub zwiększ strumień.
+    en: Add luminaires or lumens.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.lighting.light-pollution
+  title:
+    pl: Oświetlenie zewnętrzne – zanieczyszczenie światłem
+    en: Outdoor lighting – light pollution
+  domain: lighting
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'light' and point.outdoor => point.cct_k <= $cct and point.upward_light_ratio <= 0.01 and not point.trespasses_boundary
+  params:
+    cct: 3000
+  message:
+    pl: 'Oprawa {subject}: świeci w górę/za granicę lub > 3000 K.'
+    en: 'Luminaire {subject}: upward/over-boundary light or > 3000 K.'
+  fix_hint:
+    pl: Oprawy full cut-off, ≤ 3000 K (2200–2700 K przy przyrodzie), czujnik + zegar.
+    en: Full cut-off, ≤ 3000 K (2200–2700 K near nature), sensor + timer.
+  sources:
+  - cie-150-2017
+- id: prac.heating.radiator-under-window
+  title:
+    pl: Grzejnik pod oknem
+    en: Radiator under the window
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: emitter
+  check: emitter.kind == 'radiator' and count(emitter.room.windows) > 0 => emitter.under_window
+  params: {}
+  message:
+    pl: Grzejnik {subject} nie pod oknem.
+    en: Radiator {subject} not under a window.
+  fix_hint:
+    pl: Przenieś pod okno, jeśli to możliwe.
+    en: Move under a window if possible.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.heating.hp-placement
+  title:
+    pl: Jednostka zewnętrzna PC – lokalizacja
+    en: HP outdoor unit – placement
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: heat_source
+  check: heat_source.outdoor_unit_present => not heat_source.outdoor_unit_under_bedroom_window and not heat_source.outdoor_unit_in_corner_or_recess
+  params: {}
+  message:
+    pl: Jednostka {subject} pod oknem sypialni lub w narożu/wnęce (+3–9 dB).
+    en: Unit {subject} under a bedroom window or in a corner/recess (+3–9 dB).
+  fix_hint:
+    pl: Przenieś jednostkę.
+    en: Move the unit.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.heating.condensate
+  title:
+    pl: Odprowadzenie kondensatu
+    en: Condensate drainage
+  domain: heating
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: heat_source
+  check: heat_source.produces_condensate => heat_source.condensate_to_drain_with_trap
+  params: {}
+  message:
+    pl: Brak odprowadzenia kondensatu.
+    en: No condensate drain.
+  fix_hint:
+    pl: Syfon do kanalizacji (neutralizator zwykle zbędny ≤ 25 kW).
+    en: Trap to drain (neutraliser usually not needed ≤ 25 kW).
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.ventilation.mvhr-spec
+  title:
+    pl: Rekuperator – parametry (praktyka)
+    en: MVHR – specification (practice)
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: ventilation_unit
+  check: unit.kind == 'mvhr' => unit.heat_recovery_pct >= $eff and unit.sfp_w_m3h <= $sfp and unit.has_bypass and unit.has_frost_protection
+  params:
+    eff: 75
+    sfp: 0.45
+  message:
+    pl: 'Rekuperator {subject}: parametry poniżej praktyki.'
+    en: 'MVHR {subject}: below practice values.'
+  fix_hint:
+    pl: ≥ 75 %, SFP ≤ 0,45 W/(m³/h), bypass, ochrona przed zamarzaniem, filtr ePM1 50 % na nawiewie.
+    en: ≥ 75 %, SFP ≤ 0.45 W/(m³/h), bypass, frost protection, ePM1 50 % supply filter.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.ventilation.mvhr-duct-insulation
+  title:
+    pl: Kanały w przestrzeni nieogrzewanej – izolacja
+    en: Ducts in unheated space – insulation
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: duct
+  check: duct.kind == 'mechanical' and duct.in_unheated_space => duct.insulation_mm >= $min
+  params:
+    min: 50
+  message:
+    pl: Kanał {subject} w przestrzeni nieogrzewanej bez izolacji ≥ {$min} mm.
+    en: Duct {subject} in unheated space without ≥ {$min} mm insulation.
+  fix_hint:
+    pl: Izoluj 50–100 mm; czerpnia/wyrzutnia w strefie ogrzewanej – izolacja paroszczelna.
+    en: Insulate 50–100 mm; intake/exhaust in heated space – vapour-tight insulation.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.ventilation.hood-with-mvhr
+  title:
+    pl: Okap przy rekuperacji lub kominku
+    en: Hood with MVHR or fireplace
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: appliance
+  check: appliance.kind == 'hood' and appliance.mode == 'extract' and (building.has_mvhr or appliance.room.has_open_flue_appliance) => appliance.has_makeup_air
+    or appliance.interlocked
+  params: {}
+  message:
+    pl: Okap wyciągowy przy rekuperacji/kominku bez dopływu powietrza lub blokady.
+    en: Extract hood with MVHR/fireplace without make-up air or interlock.
+  fix_hint:
+    pl: Okap z obiegiem zamkniętym lub przepustnica uzupełniająca / czujnik okna.
+    en: Recirculating hood or make-up air damper / window switch.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.ventilation.fireplace-external-air
+  title:
+    pl: Kominek w domu szczelnym – powietrze zewnętrzne
+    en: Fireplace in airtight house – external combustion air
+  domain: ventilation
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: heat_source
+  check: heat_source.kind == 'fireplace' and (building.has_mvhr or building.n50 <= 1.5) => heat_source.room_sealed and heat_source.external_air_duct
+  params: {}
+  message:
+    pl: Kominek {subject} w domu szczelnym bez doprowadzenia powietrza.
+    en: Fireplace {subject} in an airtight house without a combustion-air duct.
+  fix_hint:
+    pl: Wkład z zamkniętą komorą i kanałem powietrza.
+    en: Room-sealed insert with an air duct.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.ventilation.mvhr-terminals
+  title:
+    pl: Nawiewniki/wywiewniki – rozmieszczenie
+    en: Supply/extract terminals – placement
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: air_terminal
+  check: (terminal.kind == 'supply' => terminal.room.habitable and not terminal.above_bed) and (terminal.kind == 'extract' => terminal.room.kind
+    in ['kitchen','bathroom','wc','laundry','wardrobe'])
+  params: {}
+  message:
+    pl: Nawiewnik {subject} w złym pomieszczeniu lub nad łóżkiem.
+    en: Terminal {subject} in the wrong room or above a bed.
+  fix_hint:
+    pl: Nawiew w pokojach, wywiew w pomieszczeniach mokrych i kuchni.
+    en: Supply in living rooms, extract in wet rooms and kitchen.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.fire.garage-door-ei30
+  title:
+    pl: Drzwi garaż–dom EI 30 samozamykające (praktyka WT2002)
+    en: Garage-to-house door EI 30 self-closing (WT2002 practice)
+  domain: fire
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: door
+  check: door.between_garage_and_house and project.legal_basis == 'pl-wt2002t' => door.ei_min >= 30 and door.self_closing
+  params: {}
+  message:
+    pl: Drzwi garaż–dom bez EI 30 / samozamykacza.
+    en: Garage-to-house door without EI 30 / self-closer.
+  fix_hint:
+    pl: Zalecane EI 30, uszczelnione przejścia, brak sypialni otwartej do garażu.
+    en: Recommended EI 30, sealed penetrations, no bedroom opening into the garage.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: prac.heating.ufh-exclusions
+  title:
+    pl: Podłogówka – wyłączenia pod meblami stałymi
+    en: UFH – exclusions under fixed furniture
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: ufh_loop
+  check: true => not intersects(loop.area, loop.room.fixed_furniture_footprints)
+  params: {}
+  message:
+    pl: Pętla {subject} pod zabudową stałą/brodzikiem/stelażem.
+    en: Loop {subject} under fixed units/tray/frame.
+  fix_hint:
+    pl: Wyłącz obszary zabudowy.
+    en: Exclude fixed-unit areas.
+  sources:
+  - n-sep-e-002
+  - trade-practice
+defaults:
+- id: def.switch-height
+  title:
+    pl: Wysokość łącznika
+    en: Switch height
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 1.05
+    range:
+    - 0.9
+    - 1.2
+    accessible:
+    - 0.8
+    - 1.1
+  when: point.kind == 'switch'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.switch-offset
+  title:
+    pl: Łącznik od ościeżnicy po stronie klamki
+    en: Switch offset from frame on handle side
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.offset_from_frame_m
+  value:
+    default: 0.15
+    range:
+    - 0.1
+    - 0.15
+  when: point.kind == 'switch'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-room
+  title:
+    pl: Gniazdo ogólne – wysokość
+    en: General socket – height
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 0.3
+    range:
+    - 0.2
+    - 0.4
+  when: point.kind == 'socket' and point.room.kind in ['habitable','hall','bedroom','living']
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-bedside
+  title:
+    pl: Gniazdo przy łóżku
+    en: Bedside socket
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 0.55
+    range:
+    - 0.45
+    - 0.7
+  when: point.kind == 'socket' and point.purpose == 'bedside'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-desk
+  title:
+    pl: Gniazdo przy biurku
+    en: Desk socket
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 0.3
+    alt:
+    - 0.8
+    - 1.1
+  when: point.kind == 'socket' and point.purpose == 'desk'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-tv
+  title:
+    pl: Gniazda za TV
+    en: TV-wall sockets
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 0.3
+    wall_mounted_tv:
+    - 1.0
+    - 1.2
+  when: point.kind in ['socket','data','tv'] and point.purpose == 'tv'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-worktop
+  title:
+    pl: Gniazdo nad blatem
+    en: Worktop socket
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_above_worktop_m
+  value:
+    default: 0.15
+    range:
+    - 0.1
+    - 0.2
+  when: point.kind == 'socket' and point.purpose == 'worktop'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-appliance
+  title:
+    pl: Gniazdo AGD w zabudowie (szafka obok)
+    en: Built-in appliance socket (adjacent cabinet)
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 0.45
+    range:
+    - 0.3
+    - 0.6
+    hood:
+    - 2.0
+    - 2.2
+  when: point.kind == 'socket' and point.purpose == 'appliance'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-hob
+  title:
+    pl: Puszka przyłączeniowa płyty
+    en: Hob connection box
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 0.7
+    range:
+    - 0.6
+    - 0.8
+    poles: 5
+  when: point.purpose == 'hob'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-bathroom
+  title:
+    pl: Gniazdo w łazience
+    en: Bathroom socket
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 1.1
+    range:
+    - 1.05
+    - 1.2
+    ip: IP44
+  when: point.kind == 'socket' and point.room.kind == 'bathroom'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-washer
+  title:
+    pl: Gniazdo pralki/suszarki
+    en: Washer/dryer socket
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 1.1
+    range:
+    - 1.0
+    - 1.2
+    ip: IP44
+    dedicated: true
+  when: point.purpose in ['washing_machine','dryer']
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.socket-outdoor
+  title:
+    pl: Gniazdo zewnętrzne
+    en: Outdoor socket
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 0.6
+    range:
+    - 0.3
+    - 1.1
+    ip: IP44 with lid
+    rcd_ma: 30
+  when: point.kind == 'socket' and point.outdoor
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.board-height
+  title:
+    pl: Rozdzielnica – środek
+    en: Distribution board – centre height
+  component: lighting
+  applies_to:
+  - sfh
+  scope: board
+  key: board.centre_height_m
+  value:
+    default: 1.5
+    range:
+    - 1.4
+    - 1.6
+    top_max: 1.8
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.board-reserve
+  title:
+    pl: Rozdzielnica – rezerwa modułów
+    en: Board – spare modules
+  component: lighting
+  applies_to:
+  - sfh
+  scope: board
+  key: board.spare_modules_pct
+  value:
+    default: 25
+    range:
+    - 20
+    - 30
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.thermostat-height
+  title:
+    pl: Termostat pokojowy
+    en: Room thermostat
+  component: heating
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 1.5
+    range:
+    - 1.4
+    - 1.5
+    placement: internal wall, away from emitters and sun
+  when: point.kind == 'thermostat'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.data-height
+  title:
+    pl: Gniazdo RJ45/TV
+    en: Data/TV outlet
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.height_m
+  value:
+    default: 0.3
+    alt: 1.1
+  when: point.kind in ['data','tv','sat']
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.smoke-position
+  title:
+    pl: Czujka dymu – pozycja
+    en: Smoke alarm – position
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.position
+  value:
+    mount: ceiling centre
+    min_from_walls_m: 0.5
+  when: point.kind == 'smoke_detector'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-14676
+- id: def.co-position
+  title:
+    pl: Czujka CO – pozycja
+    en: CO alarm – position
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.position
+  value:
+    from_appliance_m:
+    - 1
+    - 3
+    height: per maker (1.5–1.8 m or ceiling)
+  when: point.kind == 'co_detector'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-50292
+- id: def.connection
+  title:
+    pl: Przyłącze energetyczne domu
+    en: House electricity connection
+  component: lighting
+  applies_to:
+  - sfh
+  scope: project
+  key: project.supply
+  value:
+    phases: 3
+    voltage: 230/400 V
+    contracted_kw: 14
+    main_fuse_a:
+    - 20
+    - 32
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.circuit-lighting
+  title:
+    pl: Obwód oświetlenia
+    en: Lighting circuit
+  component: lighting
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.spec
+  value:
+    cable: YDYp 3×1.5
+    mcb: B10 (C10 for LED inrush)
+    max_points: 20
+  when: circuit.purpose == 'lighting'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.circuit-sockets
+  title:
+    pl: Obwód gniazd
+    en: Socket circuit
+  component: lighting
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.spec
+  value:
+    cable: YDYp 3×2.5
+    mcb: B16
+    rcd_ma: 30
+    max_outlets: 10
+  when: circuit.purpose == 'sockets'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.circuit-hob
+  title:
+    pl: Obwód płyty indukcyjnej
+    en: Induction hob circuit
+  component: lighting
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.spec
+  value:
+    three_phase: 5×2.5, 3×B16
+    single_phase: 3×4–6, B25–B32
+  when: circuit.purpose == 'hob'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.circuit-oven
+  title:
+    pl: Obwód piekarnika
+    en: Oven circuit
+  component: lighting
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.spec
+  value:
+    cable: 3×2.5
+    mcb: B16
+  when: circuit.purpose == 'oven'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.circuit-dedicated
+  title:
+    pl: Obwody wydzielone AGD
+    en: Dedicated appliance circuits
+  component: lighting
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.spec
+  value:
+    cable: 3×2.5
+    mcb: B16
+    for:
+    - dishwasher
+    - washing_machine
+    - dryer
+    - fridge (optional)
+    - microwave/steam oven
+    - towel rail > 1 kW
+    - electric UFH
+    boiler_controls: 3×1.5 B10
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.circuit-heat-pump
+  title:
+    pl: Obwód pompy ciepła
+    en: Heat-pump circuit
+  component: lighting
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.spec
+  value:
+    outdoor_unit: 1-ph 3×2.5–4 C16–C20 or 3-ph 5×2.5 C16 (per IOM)
+    backup_heater: 5×2.5 B16
+    rcd_type: per IOM (often B or F)
+  when: circuit.purpose == 'heat_pump'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.circuit-ev
+  title:
+    pl: Obwód ładowarki EV
+    en: EV charger circuit
+  component: energy
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.spec
+  value:
+    11kW: 5×4–6 mm², 16 A
+    22kW: 5×10 mm², 32 A
+    dedicated: true
+  when: circuit.purpose == 'ev'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.wlz
+  title:
+    pl: WLZ licznik → rozdzielnica
+    en: Meter-to-board feeder
+  component: lighting
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.spec
+  value:
+    default: 5×10 Cu (≤ 25–30 m, 32 A)
+    long: 5×16 Cu
+  when: circuit.purpose == 'feeder'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.rcd-types
+  title:
+    pl: Typ RCD wg odbiornika
+    en: RCD type by load
+  component: lighting
+  applies_to:
+  - sfh
+  scope: circuit
+  key: circuit.rcd_type
+  value:
+    default: A
+    washing_machine: F
+    inverter_hp: F or B per IOM
+    ev: B or A+RDC-DD
+    pv: B unless declared
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.install-zones
+  title:
+    pl: Strefy instalacyjne w ścianach
+    en: Wall installation zones
+  component: lighting
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.install_zones
+  value:
+    horizontal_below_ceiling_m:
+    - 0.15
+    - 0.45
+    horizontal_above_floor_m:
+    - 0.15
+    - 0.45
+    vertical_from_openings_corners_m:
+    - 0.1
+    - 0.3
+    middle_worktop_m:
+    - 1.0
+    - 1.3
+  when: surface.kind == 'wall'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - din-18015-3
+- id: def.telecom-entry
+  title:
+    pl: Kanalizacja teletechniczna od granicy
+    en: Telecom duct from the boundary
+  component: site-utilities
+  applies_to:
+  - sfh
+  scope: site
+  key: site.telecom_duct
+  value:
+    duct: HDPE Ø40
+    depth_m:
+    - 0.5
+    - 0.7
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.structured-cabling
+  title:
+    pl: Okablowanie strukturalne
+    en: Structured cabling
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.data_outlets
+  value:
+    cable: Cat6 U/UTP (Cat6A future)
+    bedroom:
+    - 1
+    - 2
+    office: 2
+    tv_wall:
+    - 2
+    - 4
+    ap_ceiling: 1 per AP (PoE)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-50173-4
+- id: def.tv-coax
+  title:
+    pl: Instalacja RTV/SAT
+    en: TV/SAT cabling
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.tv_outlets
+  value:
+    cable: RG6 star
+    outlet: SAT/RTV/R
+    earthing: PN-EN 60728-11
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.alarm
+  title:
+    pl: System alarmowy
+    en: Intrusion alarm
+  component: lighting
+  applies_to:
+  - sfh
+  scope: building
+  key: building.alarm
+  value:
+    grade: PN-EN 50131-1 grade 2
+    cable: YTDY 8×0.5 star
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.smart-home
+  title:
+    pl: Instalacja inteligentna – przygotowanie
+    en: Smart home – preparation
+  component: lighting
+  applies_to:
+  - sfh
+  scope: building
+  key: building.smart_prep
+  value:
+    boxes: deep 60 mm
+    neutral_at_switches: true
+    bus: KNX YCYM 2×2×0.8 or Cat6
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.buried-cable
+  title:
+    pl: Kabel ziemny – głębokość i oznakowanie
+    en: Buried cable – depth and marking
+  component: site-utilities
+  applies_to:
+  - sfh
+  scope: utility_line
+  key: line.cover_m
+  value:
+    green: 0.7
+    driveway: 1.0
+    tape_above_m: 0.25
+    sand_bed_m: 0.1
+  when: line.medium == 'power'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-004
+- id: def.lux-hall
+  title:
+    pl: 'Natężenie oświetlenia: hall'
+    en: 'Illuminance target: hall'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 50
+    - 150
+  when: room.kind == 'hall'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-stair
+  title:
+    pl: 'Natężenie oświetlenia: stair'
+    en: 'Illuminance target: stair'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 100
+    - 150
+    note: uniform on treads
+  when: room.kind == 'stair'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-living
+  title:
+    pl: 'Natężenie oświetlenia: living'
+    en: 'Illuminance target: living'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 100
+    - 200
+    note: reading 300–500 lx, dimmable
+  when: room.kind == 'living'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-kitchen
+  title:
+    pl: 'Natężenie oświetlenia: kitchen'
+    en: 'Illuminance target: kitchen'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 200
+    - 300
+    note: worktop 300–500 lx, CRI ≥ 90
+  when: room.kind == 'kitchen'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-dining
+  title:
+    pl: 'Natężenie oświetlenia: dining'
+    en: 'Illuminance target: dining'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 200
+    - 300
+    note: on table; pendant 0.6–0.8 m above
+  when: room.kind == 'dining'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-bedroom
+  title:
+    pl: 'Natężenie oświetlenia: bedroom'
+    en: 'Illuminance target: bedroom'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 50
+    - 100
+    note: bedside 200–300 lx
+  when: room.kind == 'bedroom'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-bathroom
+  title:
+    pl: 'Natężenie oświetlenia: bathroom'
+    en: 'Illuminance target: bathroom'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 150
+    - 200
+    note: mirror 300–500 lx vertical
+  when: room.kind == 'bathroom'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-office
+  title:
+    pl: 'Natężenie oświetlenia: office'
+    en: 'Illuminance target: office'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 500
+    - 500
+    note: UGR ≤ 19
+  when: room.kind == 'office'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-laundry
+  title:
+    pl: 'Natężenie oświetlenia: laundry'
+    en: 'Illuminance target: laundry'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 200
+    - 300
+  when: room.kind == 'laundry'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-technical
+  title:
+    pl: 'Natężenie oświetlenia: technical'
+    en: 'Illuminance target: technical'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 200
+    - 200
+  when: room.kind == 'technical'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-garage
+  title:
+    pl: 'Natężenie oświetlenia: garage'
+    en: 'Illuminance target: garage'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 75
+    - 150
+  when: room.kind == 'garage'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.lux-outdoor_path
+  title:
+    pl: 'Natężenie oświetlenia: outdoor_path'
+    en: 'Illuminance target: outdoor_path'
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.target_lux
+  value:
+    lux:
+    - 5
+    - 20
+    note: entrance 50–100 lx
+  when: room.kind == 'outdoor_path'
+  kind: practice
+  confidence: verify
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1-analogue
+- id: def.cct
+  title:
+    pl: Barwa światła
+    en: Colour temperature
+  component: lighting
+  applies_to:
+  - sfh
+  scope: room
+  key: room.cct_k
+  value:
+    living_bedroom:
+    - 2700
+    - 3000
+    kitchen_bath_office:
+    - 3000
+    - 4000
+    outdoor_max: 3000
+    cri_min: 80
+    cri_judging_finishes: 90
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.outdoor-ip
+  title:
+    pl: Oprawy zewnętrzne – IP
+    en: Outdoor luminaires – IP
+  component: lighting
+  applies_to:
+  - sfh
+  scope: service_point
+  key: point.ip
+  value:
+    wall: IP44
+    bollard: IP65
+    in_ground: IP67 + IK08–IK10
+    underwater: IPX8
+    ground_box: IP68
+  when: point.kind == 'light' and point.outdoor
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.emergency-lighting
+  title:
+    pl: Oświetlenie awaryjne w domu – niewymagane
+    en: Emergency lighting in SFH – not required
+  component: lighting
+  applies_to:
+  - sfh
+  scope: building
+  key: building.emergency_lighting_required
+  value: false
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: WT2002 §181
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-basin
+  title:
+    pl: 'Podejścia: basin'
+    en: 'Rough-in: basin'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      angle_valves_m:
+      - 0.5
+      - 0.55
+      wall_mixer_m:
+      - 0.95
+      - 1.05
+    drain:
+      height_m:
+      - 0.5
+      - 0.55
+      dn: DN40–50
+    fixture:
+      rim_m: 0.85
+      range:
+      - 0.8
+      - 0.9
+      accessible:
+      - 0.75
+      - 0.8
+  when: fixture.kind == 'basin'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-wc-wall-hung
+  title:
+    pl: 'Podejścia: wc-wall-hung'
+    en: 'Rough-in: wc-wall-hung'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      frame_m:
+      - 1.0
+      - 1.1
+    drain:
+      axis_m:
+      - 0.22
+      - 0.23
+      dn: DN90/100
+    fixture:
+      seat_m:
+      - 0.4
+      - 0.46
+      accessible:
+      - 0.46
+      - 0.5
+      actuator_m: 1.0
+  when: fixture.kind == 'wc_wall_hung'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-wc-floor
+  title:
+    pl: 'Podejścia: wc-floor'
+    en: 'Rough-in: wc-floor'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      angle_valve_m:
+      - 0.15
+      - 0.25
+    drain:
+      axis_m: 0.18
+      dn: DN100
+    fixture:
+      seat_m:
+      - 0.4
+      - 0.42
+  when: fixture.kind == 'wc_floor'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-bidet
+  title:
+    pl: 'Podejścia: bidet'
+    en: 'Rough-in: bidet'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      m:
+      - 0.15
+      - 0.2
+    drain:
+      m: 0.2
+      dn: DN40–50
+    fixture:
+      rim_m: 0.4
+  when: fixture.kind == 'bidet'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-shower
+  title:
+    pl: 'Podejścia: shower'
+    en: 'Rough-in: shower'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      mixer_m:
+      - 1.0
+      - 1.2
+      head_m:
+      - 2.0
+      - 2.2
+    drain:
+      dn: DN50 floor/linear drain
+    fixture:
+      tray: level
+  when: fixture.kind == 'shower'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-bath
+  title:
+    pl: 'Podejścia: bath'
+    en: 'Rough-in: bath'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      wall_mixer_m:
+      - 0.7
+      - 0.8
+    drain:
+      dn: DN50 near floor
+    fixture:
+      rim_m:
+      - 0.55
+      - 0.6
+  when: fixture.kind == 'bath'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-kitchen-sink
+  title:
+    pl: 'Podejścia: kitchen-sink'
+    en: 'Rough-in: kitchen-sink'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      m:
+      - 0.5
+      - 0.6
+    drain:
+      m:
+      - 0.45
+      - 0.55
+      dn: DN50
+    fixture:
+      worktop_m:
+      - 0.85
+      - 0.92
+  when: fixture.kind == 'kitchen_sink'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-dishwasher
+  title:
+    pl: 'Podejścia: dishwasher'
+    en: 'Rough-in: dishwasher'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      m:
+      - 0.3
+      - 0.6
+      valve: with check
+    drain:
+      shared_sink_trap: true
+    fixture: {}
+  when: fixture.kind == 'dishwasher'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-washing-machine
+  title:
+    pl: 'Podejścia: washing-machine'
+    en: 'Rough-in: washing-machine'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      m:
+      - 0.9
+      - 1.1
+      valve: with check
+    drain:
+      standpipe_m:
+      - 0.6
+      - 0.9
+      dn: DN50
+    fixture: {}
+  when: fixture.kind == 'washing_machine'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-garden-tap
+  title:
+    pl: 'Podejścia: garden-tap'
+    en: 'Rough-in: garden-tap'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      m:
+      - 0.5
+      - 0.7
+      frost_proof: true
+    drain: {}
+    fixture: {}
+  when: fixture.kind == 'garden_tap'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.plumb-utility-sink
+  title:
+    pl: 'Podejścia: utility-sink'
+    en: 'Rough-in: utility-sink'
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: fixture
+  key: fixture.rough_in
+  value:
+    water:
+      m:
+      - 0.5
+      - 0.6
+    drain:
+      dn: DN50
+    fixture:
+      rim_m:
+      - 0.85
+      - 0.9
+  when: fixture.kind == 'utility_sink'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.dhw-cylinder
+  title:
+    pl: Zasobnik c.w.u. – dobór
+    en: DHW cylinder sizing
+  component: heating
+  applies_to:
+  - sfh
+  scope: heating_system
+  key: system.dhw_volume_l
+  value:
+    per_person_day_l_45c: 50
+    four_persons:
+    - 150
+    - 200
+    heat_pump:
+    - 200
+    - 300
+    legionella_cycle: weekly 60–70 °C
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.ufh-spacing
+  title:
+    pl: Rozstaw rur podłogówki
+    en: UFH pipe spacing
+  component: heating
+  applies_to:
+  - sfh
+  scope: ufh_loop
+  key: loop.spacing_mm
+  value:
+    bathroom_peripheral:
+    - 100
+    - 150
+    living:
+    - 150
+    - 200
+    max: 300
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.supply-temp
+  title:
+    pl: Temperatura zasilania
+    en: Supply temperature
+  component: heating
+  applies_to:
+  - sfh
+  scope: heating_system
+  key: system.design_supply_c
+  value:
+    ufh_heat_pump:
+    - 30
+    - 35
+    low_temp_radiators:
+    - 45
+    - 55
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.radiator-placement
+  title:
+    pl: Grzejnik – położenie
+    en: Radiator placement
+  component: heating
+  applies_to:
+  - sfh
+  scope: emitter
+  key: emitter.placement
+  value:
+    under_window: true
+    above_floor_m: 0.1
+    below_sill_m: 0.1
+    from_wall_m:
+    - 0.03
+    - 0.05
+    width_share_of_window:
+    - 0.7
+    - 1.0
+  when: emitter.kind == 'radiator'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.hp-outdoor-clearances
+  title:
+    pl: Jednostka zewnętrzna PC – odstępy
+    en: HP outdoor unit – clearances
+  component: heating
+  applies_to:
+  - sfh
+  scope: heat_source
+  key: heat_source.outdoor_clearances
+  value:
+    behind_m: 0.3
+    front_m: 1.0
+    above_snow_m: 0.25
+    condensate: gravel soakaway, frost-free
+    mounts: anti-vibration
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: def.design-rain
+  title:
+    pl: Natężenie deszczu obliczeniowego
+    en: Design rainfall intensity
+  component: roofing
+  applies_to:
+  - sfh
+  scope: project
+  key: project.design_rain_l_s_ha
+  value:
+    default: 300
+    source: IMGW PANDa preferred
+    duration_min:
+    - 5
+    - 15
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-12056-3
+  - imgw-panda
+- id: def.sewage-system
+  title:
+    pl: System kanalizacji (PL)
+    en: Drainage system (PL)
+  component: plumbing
+  applies_to:
+  - sfh
+  scope: plumbing_system
+  key: system.en12056_system
+  value:
+    system: I
+    k_dwellings: 0.5
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-12056-2
+- id: def.sym-socket
+  title:
+    pl: 'Symbol elektryczny: socket'
+    en: 'Electrical symbol: socket'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: semicircle with stem toward the wall
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-socket-pe
+  title:
+    pl: 'Symbol elektryczny: socket-pe'
+    en: 'Electrical symbol: socket-pe'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: semicircle + stem + bar (PL default 230 V)
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-socket-ip
+  title:
+    pl: 'Symbol elektryczny: socket-ip'
+    en: 'Electrical symbol: socket-ip'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: filled semicircle (IP44)
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-socket-3ph
+  title:
+    pl: 'Symbol elektryczny: socket-3ph'
+    en: 'Electrical symbol: socket-3ph'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: socket with three strokes / 3~
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-socket-data
+  title:
+    pl: 'Symbol elektryczny: socket-data'
+    en: 'Electrical symbol: socket-data'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: socket with TP/TD
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-socket-tv
+  title:
+    pl: 'Symbol elektryczny: socket-tv'
+    en: 'Electrical symbol: socket-tv'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: socket with TV/SAT
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-switch-1
+  title:
+    pl: 'Symbol elektryczny: switch-1'
+    en: 'Electrical symbol: switch-1'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: circle with one slanted stroke
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-switch-2
+  title:
+    pl: 'Symbol elektryczny: switch-2'
+    en: 'Electrical symbol: switch-2'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: circle with two strokes (świecznikowy)
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-switch-2way
+  title:
+    pl: 'Symbol elektryczny: switch-2way'
+    en: 'Electrical symbol: switch-2way'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: strokes on opposite sides (schodowy)
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-switch-inter
+  title:
+    pl: 'Symbol elektryczny: switch-inter'
+    en: 'Electrical symbol: switch-inter'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: two-way + cross stroke (krzyżowy)
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-switch-dimmer
+  title:
+    pl: 'Symbol elektryczny: switch-dimmer'
+    en: 'Electrical symbol: switch-dimmer'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: switch with arrow
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-switch-push
+  title:
+    pl: 'Symbol elektryczny: switch-push'
+    en: 'Electrical symbol: switch-push'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: circle with inner dot
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-sensor-pir
+  title:
+    pl: 'Symbol elektryczny: sensor-pir'
+    en: 'Electrical symbol: sensor-pir'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: switch with arrow / PIR
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-luminaire
+  title:
+    pl: 'Symbol elektryczny: luminaire'
+    en: 'Electrical symbol: luminaire'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: circle with diagonal cross
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-luminaire-wall
+  title:
+    pl: 'Symbol elektryczny: luminaire-wall'
+    en: 'Electrical symbol: luminaire-wall'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: cross-circle with stroke toward wall
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-luminaire-linear
+  title:
+    pl: 'Symbol elektryczny: luminaire-linear'
+    en: 'Electrical symbol: luminaire-linear'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: long bar with end ticks
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-downlight
+  title:
+    pl: 'Symbol elektryczny: downlight'
+    en: 'Electrical symbol: downlight'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: circle with dot
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-junction-box
+  title:
+    pl: 'Symbol elektryczny: junction-box'
+    en: 'Electrical symbol: junction-box'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: small filled dot
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-board
+  title:
+    pl: 'Symbol elektryczny: board'
+    en: 'Electrical symbol: board'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: rectangle half-filled
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-meter
+  title:
+    pl: 'Symbol elektryczny: meter'
+    en: 'Electrical symbol: meter'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: rectangle with kWh
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-earth
+  title:
+    pl: 'Symbol elektryczny: earth'
+    en: 'Electrical symbol: earth'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: three decreasing lines
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-bonding-bar
+  title:
+    pl: 'Symbol elektryczny: bonding-bar'
+    en: 'Electrical symbol: bonding-bar'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: GSU rectangle with earth symbol
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-cable-up-down
+  title:
+    pl: 'Symbol elektryczny: cable-up-down'
+    en: 'Electrical symbol: cable-up-down'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: line with arrow and dot
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-smoke-detector
+  title:
+    pl: 'Symbol elektryczny: smoke-detector'
+    en: 'Electrical symbol: smoke-detector'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: square/circle with S
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-co-detector
+  title:
+    pl: 'Symbol elektryczny: co-detector'
+    en: 'Electrical symbol: co-detector'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: circle with CO
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-bell
+  title:
+    pl: 'Symbol elektryczny: bell'
+    en: 'Electrical symbol: bell'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: bell arc
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-motor-fan
+  title:
+    pl: 'Symbol elektryczny: motor-fan'
+    en: 'Electrical symbol: motor-fan'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: circle with M
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-heater
+  title:
+    pl: 'Symbol elektryczny: heater'
+    en: 'Electrical symbol: heater'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: rectangle with zig-zag
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-ev-charger
+  title:
+    pl: 'Symbol elektryczny: ev-charger'
+    en: 'Electrical symbol: ev-charger'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: rectangle with EV
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-pv
+  title:
+    pl: 'Symbol elektryczny: pv'
+    en: 'Electrical symbol: pv'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: rectangle with diagonal
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-spd
+  title:
+    pl: 'Symbol elektryczny: spd'
+    en: 'Electrical symbol: spd'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: box with arrow to earth
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+- id: def.sym-rcd-mcb-rcbo
+  title:
+    pl: 'Symbol elektryczny: rcd-mcb-rcbo'
+    en: 'Electrical symbol: rcd-mcb-rcbo'
+  component: library
+  applies_to:
+  - sfh
+  scope: symbol
+  key: symbol.plan_graphic
+  value:
+    description: IEC 60617 section 07
+    standard: PN-EN 60617-11 / IEC 60617 DB (IDs to verify)
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - pn-en-60617
+drawing_requirements:
+- id: doc.electrical-legend
+  title:
+    pl: Legenda symboli na planie elektrycznym
+    en: Symbol legend on electrical plans
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: electrical plan
+  contents:
+  - auto-generated legend of every symbol used
+  - circuit labels
+  - heights reference (from finished floor / worktop)
+  check: sheet.kind == 'electrical' => sheet.has_legend
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - n-sep-e-002
+  - trade-practice
+- id: doc.plumber-sheet
+  title:
+    pl: Arkusz hydraulika
+    en: Plumber sheet
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: plumbing sheet set
+  contents:
+  - points with heights from finished floor
+  - pipe DN
+  - hot left / cold right
+  - drain DN and gradient
+  - risers and cleanouts
+  - pressure-test note
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - n-sep-e-002
+  - trade-practice

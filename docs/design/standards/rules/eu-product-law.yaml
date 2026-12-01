@@ -1,0 +1,272 @@
+# my-house rule pack: eu-product-law – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: eu-product-law
+  family: legal
+  jurisdiction: EU
+  title:
+    pl: 'Prawo UE dla wyrobów: formaldehyd, LZO, CPR, F-gazy, ekoprojekt, EPBD'
+    en: 'EU product law: formaldehyde, VOC, CPR, F-gases, ecodesign, EPBD'
+  act: REACH Annex XVII entry 77 (Reg. 2023/1464); Directive 2004/42/EC; CPR 305/2011 and 2024/3110; Reg. 2024/573; Reg. 1253/2014, 2015/1185,
+    2015/1189; Directive 2024/1275
+  version: 2026.12.01
+  status: in-force
+  in_force_from: '2010-01-01'
+  selection: always (EU); applies to library products
+  notes: Checks run against product attributes in the Library; missing attributes produce an info 'declare' prompt.
+counts:
+  rules: 9
+  defaults: 0
+  drawing_requirements: 0
+rules:
+- id: eu.reach.formaldehyde
+  title:
+    pl: Formaldehyd – REACH załącznik XVII poz. 77
+    en: Formaldehyde – REACH Annex XVII entry 77
+  domain: products
+  component: library
+  applies_to:
+  - any
+  legal_basis:
+    act: Reg. (EU) 2023/1464
+    version: '2023'
+    in_force_from: '2026-08-06'
+    ref: Annex XVII entry 77
+  kind: law
+  severity: warning
+  confidence: high
+  scope: product
+  check: product.wood_based_or_furniture and product.placed_on_market >= '2026-08-06' => product.hcho_mg_m3 <= $max_furn
+  params:
+    max_furn: 0.062
+  message:
+    pl: 'Produkt {subject}: emisja HCHO {actual} mg/m³ > {$max_furn} (lub brak deklaracji).'
+    en: 'Product {subject}: HCHO emission {actual} mg/m³ > {$max_furn} (or not declared).'
+  fix_hint:
+    pl: Wybierz produkt z deklaracją zgodności z poz. 77 (E1 nie wystarcza).
+    en: Choose a product declaring entry-77 compliance (E1 alone is not enough).
+  sources:
+  - eu-2023-1464
+  - eurofins-entry77
+  note: 'Other articles: 0.080 mg/m³; vehicles from 2027-08-06. Legacy E1 ≈ 0.124 mg/m³.'
+- id: eu.reach.formaldehyde-other
+  title:
+    pl: Formaldehyd – pozostałe wyroby
+    en: Formaldehyde – other articles
+  domain: products
+  component: library
+  applies_to:
+  - any
+  legal_basis:
+    act: Reg. (EU) 2023/1464
+    version: '2023'
+    in_force_from: '2026-08-06'
+    ref: Annex XVII entry 77
+  kind: law
+  severity: warning
+  confidence: high
+  scope: product
+  check: product.releases_formaldehyde and not product.wood_based_or_furniture and product.placed_on_market >= '2026-08-06' => product.hcho_mg_m3
+    <= $max
+  params:
+    max: 0.08
+  message:
+    pl: 'Produkt {subject}: emisja HCHO > {$max} mg/m³.'
+    en: 'Product {subject}: HCHO > {$max} mg/m³.'
+  fix_hint:
+    pl: Zmień produkt.
+    en: Change product.
+  sources:
+  - eu-2023-1464
+- id: eu.voc.paints
+  title:
+    pl: LZO w farbach i lakierach (faza II)
+    en: VOC in paints and varnishes (phase II)
+  domain: products
+  component: library
+  applies_to:
+  - any
+  legal_basis:
+    act: 'Directive 2004/42/EC (PL: Rozp. MG z 16.01.2007, Dz.U. 2007 nr 11 poz. 72 – verify)'
+    version: phase II
+    in_force_from: '2010-01-01'
+    ref: Annex II
+  kind: law
+  severity: error
+  confidence: high
+  scope: product
+  check: product.category_2004_42 != null => product.voc_g_l <= product.voc_limit_2004_42
+  params: {}
+  message:
+    pl: 'Produkt {subject}: LZO {actual} g/l powyżej limitu kategorii – niedopuszczalny w UE.'
+    en: 'Product {subject}: VOC {actual} g/l above its category limit – not legal in the EU.'
+  fix_hint:
+    pl: Wybierz zgodny produkt (np. matowa ścienna WB ≤ 30 g/l).
+    en: Choose a compliant product (e.g. matt wall paint WB ≤ 30 g/l).
+  sources:
+  - eu-2004-42
+- id: eu.cpr.dop
+  title:
+    pl: Deklaracja właściwości użytkowych (CE/DoP)
+    en: Declaration of performance (CE/DoP)
+  domain: products
+  component: library
+  applies_to:
+  - any
+  legal_basis:
+    act: Reg. (EU) 305/2011 and 2024/3110
+    version: '2024'
+    in_force_from: '2013-07-01'
+    ref: CPR 305/2011; CPR 2024/3110
+  kind: law
+  severity: info
+  confidence: medium
+  scope: product
+  check: product.construction_product and product.harmonised_standard_covered => is_set(product.dop_number)
+  params: {}
+  message:
+    pl: Produkt {subject} bez numeru DoP.
+    en: Product {subject} has no DoP number.
+  fix_hint:
+    pl: Uzupełnij DoP i deklarowane klasy.
+    en: Add the DoP and declared classes.
+  sources:
+  - eu-cpr
+- id: eu.fgas.refrigerant
+  title:
+    pl: F-gazy – czynnik chłodniczy pomp ciepła/klimatyzacji
+    en: F-gases – refrigerant of heat pumps/AC
+  domain: products
+  component: library
+  applies_to:
+  - any
+  legal_basis:
+    act: Reg. (EU) 2024/573
+    version: '2024'
+    in_force_from: '2024-03-11'
+    ref: Annex IV
+  kind: law
+  severity: warning
+  confidence: verify
+  scope: product
+  check: product.kind in ['heat_pump','split_ac'] and product.self_contained and product.kw < 12 and project.purchase_date >= '2027-01-01' =>
+    product.refrigerant_gwp < $gwp
+  params:
+    gwp: 150
+  message:
+    pl: Czynnik GWP {actual} ≥ {$gwp} – zakaz wprowadzania (daty do weryfikacji).
+    en: Refrigerant GWP {actual} ≥ {$gwp} – placing-on-market ban (dates to verify).
+  fix_hint:
+    pl: Wybierz R290 lub inny czynnik o niskim GWP.
+    en: Choose R290 or another low-GWP refrigerant.
+  sources:
+  - eu-2024-573
+- id: eu.ecodesign.mvhr
+  title:
+    pl: Ekoprojekt central wentylacyjnych
+    en: Ecodesign of ventilation units
+  domain: products
+  component: library
+  applies_to:
+  - any
+  legal_basis:
+    act: Reg. (EU) 1253/2014
+    version: 2018 tier
+    in_force_from: '2016-01-01'
+    ref: Reg. 1253/2014
+  kind: law
+  severity: error
+  confidence: medium
+  scope: product
+  check: product.kind == 'mvhr' => product.erp_1253_2014_compliant
+  params: {}
+  message:
+    pl: Centrala {subject} bez deklaracji zgodności z ekoprojektem.
+    en: Unit {subject} not declared ecodesign-compliant.
+  fix_hint:
+    pl: Wybierz zgodny produkt.
+    en: Choose a compliant product.
+  sources:
+  - eu-1253-2014
+- id: eu.ecodesign.solid-fuel
+  title:
+    pl: Ekoprojekt kotłów i miejscowych ogrzewaczy na paliwo stałe
+    en: Ecodesign of solid-fuel boilers and local heaters
+  domain: products
+  component: library
+  applies_to:
+  - any
+  legal_basis:
+    act: Reg. (EU) 2015/1189, 2015/1185
+    version: 2020/2022
+    in_force_from: '2020-01-01'
+    ref: Reg. 2015/1189; 2015/1185
+  kind: law
+  severity: error
+  confidence: medium
+  scope: product
+  check: product.kind in ['solid_fuel_boiler','stove','fireplace_insert'] => product.ecodesign_compliant
+  params: {}
+  message:
+    pl: Urządzenie {subject} nie spełnia ekoprojektu (też uchwały antysmogowe).
+    en: Appliance {subject} not ecodesign-compliant (also check anti-smog resolutions).
+  fix_hint:
+    pl: Wybierz urządzenie klasy ekoprojekt.
+    en: Choose an ecodesign appliance.
+  sources:
+  - eu-2015-1189
+- id: eu.epbd.solar-zeb
+  title:
+    pl: EPBD – budynki zeroemisyjne i instalacje słoneczne
+    en: EPBD – zero-emission buildings and solar
+  domain: energy
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: Directive (EU) 2024/1275
+    version: '2024'
+    in_force_from: '2024-05-28'
+    ref: art. 7, 10
+  kind: law
+  severity: info
+  confidence: medium
+  scope: building
+  check: project.application_date >= '2030-01-01' => building.zero_emission
+  params: {}
+  message:
+    pl: Od 2030 nowe budynki zeroemisyjne (transpozycja PL – WT2026 §356–358).
+    en: From 2030 new buildings must be zero-emission (PL transposition via WT2026 §356–358).
+  fix_hint:
+    pl: Zaplanuj OZE/pompę ciepła.
+    en: Plan renewables/heat pump.
+  sources:
+  - eu-2024-1275
+- id: eu.epbd.ev-precabling
+  title:
+    pl: EPBD – okablowanie pod EV (> 3 miejsca)
+    en: EPBD – EV pre-cabling (> 3 spaces)
+  domain: energy
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: Directive (EU) 2024/1275
+    version: '2024'
+    in_force_from: '2024-05-28'
+    ref: art. 14
+  kind: law
+  severity: info
+  confidence: medium
+  scope: site
+  check: site.parking_spaces > $n and building.residential => site.ev_precabling_all_spaces
+  params:
+    n: 3
+  message:
+    pl: '> 3 miejsca – wymagane okablowanie pod EV.'
+    en: '> 3 spaces – EV pre-cabling required.'
+  fix_hint:
+    pl: Dodaj rury osłonowe i obwody EV.
+    en: Add ducts and EV circuits.
+  sources:
+  - eu-2024-1275
