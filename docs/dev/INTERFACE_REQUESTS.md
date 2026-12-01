@@ -1338,3 +1338,72 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
   and takes the kernel grammar through its `parse` prop).
 
 - Shared sdk files also touched by S1a (no caller changed behaviour, all pass locale explicitly): `sdk/frame.ts` (formatDisplayLength default locale 'en' — S2 owns this file), `sdk/expr.ts` (fmt* default 'en'), `sdk/ui/{InspectorRows,WhyButton,Icon}.tsx` (thin wrappers over the kit), `sdk/ui/editors.css` (token aliases).
+
+## UXV2-S1b – shell chrome, routing, Ctrl K, notifications (info for S2 / S5 / S6p / S7)
+- **Route table / adding pages (S5).** `shell/router.ts` header documents the three steps: add the page to `Route` and
+  `parseRoute`/`formatRoute`; add its entry to `PAGES` in `shell/main.tsx` (a mapped type over `Route['page']`, so the
+  compiler asks for it; `full: true` = the page fills the main area); extend `railKey()` in `shell/chrome.tsx` if the
+  rail should mark it. New routes: `#/projects` (`R.projects()`; `PAGES.projects` renders an interim `ProjectsPage` in
+  main.tsx – **S5 replaces that one line** with its lazy Projects page), `#/catalog` (`R.catalog()`; renders the v1
+  `LibraryPage` until the Catalog page), `#/settings/sources` (the data-sources page; `PAGES.settings` renders it for
+  `section === 'sources'` – S5 may add a Settings tab that links to it). Builders `R.help()`, `R.settings(section?)`.
+- **Redirects done** (`router.test.ts`): `#/browse*` → `#/projects`, `#/library` → `#/catalog`, `#/approvals` →
+  `#/home` (to-review parts are in Notifications), `#/sources` → `#/settings/sources`, `#/projects` is a real page now.
+  The v1 Route members (`browse`, `library`, `approvals`, `sources`) stay in the union as `@deprecated` (other files
+  still build them); S7 removes them.
+- **Not done here, by agreement with the parallel split:** `#/create` stays (e2e `option-switch` uses it; it is the
+  "New part" page until **S5**'s New part menu – then redirect it); `WorkspaceTab` renames (`components → parts`,
+  `connections → dependencies`, `changes → history`) and the `/connections → Dependencies` redirect are **S5**'s;
+  `EditorPane` now *accepts* the v2 panes (`check | list | catalog | comments`) next to `io | changes | yaml`
+  (`EDITOR_PANES`); retiring/redirecting the v1 panes is **S2**'s (pane switcher).
+- **Notification service** `shell/notify/notify.ts`: `notify(Notice)` with the plan's `Notice` union (`Text` from
+  `sdk/i18n`). Routing: `transient` → the single message slot (`MessageSlot`, bottom-left above the status line; one at
+  a time, identical repeats merge "(×n)", 5 s / 8 s with an action, hover/focus pauses); `result`/`refreshed` → the
+  status bar **if one is mounted**, else the single slot; `decision` → Notifications (top bar) + `PartBanner` (main.tsx
+  shows it above the editor for `route.id`); `error` → page banner (`ErrorNotice`, technical text under "Details").
+  **For S2:** the editor status bar calls `const release = notifier.claimStatus()` while mounted (release on unmount)
+  and renders `notifier.get().status` (subscribe with `useSyncExternalStore(notifier.subscribe, notifier.get)` or
+  `useNotices()` from `notify/NoticeHost`); `frame.notify` and the `impactModal` in `EditorHost` should become
+  `notify({ kind: 'result' | 'decision', … })`. `PartBanner` may move into the editor host.
+- **Legacy toasts:** the kit `ToastProvider` got an optional `sink` prop (additive, `sdk/ui/kit/components.tsx` – S1a
+  area); `shell/main.tsx` passes `t => notify(classifyToast(t))`, so every `useToast()` call obeys the policy now:
+  tone `danger` → error banner, an "Undo" action → result with undo, another action → refreshed with that action,
+  anything else → result. Owners replace their calls with explicit `notify()` by area (S2 editor host, S5 pages).
+  The kit's own toast stack still works where no sink is given (gallery outside the shell).
+- **Autosave:** no toast; failures switch the top-bar save state to "Not saved – retrying" (retry 5 s, 10 s … 60 s);
+  the 3rd failure in a row raises the `autosave` decision; a success clears it. `saveStatus` (notify.ts) holds the last
+  save time ("Saved 19:42").
+- **Ctrl K** consumes `activeCommands` (`shell/commandRegistry.ts`, S2) unchanged; result ids are made unique per
+  render (editors publish duplicate command ids, e.g. the model's two `roof` commands). `shellActions` (overlays.tsx)
+  lets main/chrome register `toggleAssistant` and `share` for Ctrl K. The palette is now the top-bar field's dropdown
+  (`CommandSearch`); the phone keeps the dialog (`CommandPalette`).
+- **Parts helpers** `shell/parts.ts` (S1b owns it, in the plan's S1b row; S5 reads it): `partGroup(typeId)` (Building / Surroundings / Numbers and
+  documents), `partShortKey(typeId)` (rail labels), `partState(status, problems, id)` → `up-to-date | to-fix (n) |
+  to-review | refreshing | not-started` (tested mapping, E04-F02-S01). **S5:** reuse for the Parts table and stage
+  logic (read-only; ask S1b for changes).
+- **Open parts:** `tabs.ts` keeps at most 5 per project (`MAX_PER_PROJECT`, LRU within the project) and 12 overall;
+  `openParts(state, ws)` lists them in opening order. `TabBar.tsx` no longer renders a strip: it exports
+  `useTabSync`, `useOpenParts` (switch/close with the lifecycle prompt) and `PhoneSwitcher` (**S6p** takes it over).
+  Rail parts are draggable with `TAB_MIME`, so drag-to-split (SplitHost) keeps working.
+- **Prefs:** `mode: 'basic' | 'pro'` (default basic, in the prefs store, exported/imported; set from the account menu
+  and Ctrl K; `<html data-mode>` mirrors it). `ribbonSimple` is kept as `@deprecated` because `EditorHost` (S2) still
+  reads it – **S2** switches the ribbon to `prefsState.mode` and drops `ribbonSimple`.
+- **Boot locale:** `app/src/boot.ts` reads the stored UI language (`storedLocale()`, default `'en'`) instead of
+  hard-coding `'pl'`; the key is duplicated on purpose (no shared module with the shell chunk) and pinned by
+  `boot.test.ts`.
+- **Vocabulary (decided):** the `refresh` ban stays; the part state is "Updating…" and ux-v2.md now says so
+  ("Updated 5 linked parts", "Updating A-02…").
+- **Switching parts (all entry points):** `useSwitchPart()` (TabBar.tsx) is the one way to move the editor to another
+  part – rail, Alt 1…5, breadcrumb switcher and Ctrl K results go through it, so `lifecycles.canDeactivate` (busy
+  guard) applies everywhere. **S2/S5:** use it for any "open part" action while an editor is open.
+- **Rail order (decided):** open parts keep a STABLE order (the order they were opened; Alt 1…5 follow it); eviction
+  stays least-recently-used and never closes a part whose editor has unfinished work (`openTab(…, keep)`); when every
+  candidate has unfinished work the new part is not kept in the rail and the user is told why.
+- **Autosave timing** lives in `shell/notify/autosave.ts` (`createAutosaver`: 2.5 s debounce for every edit, one save in
+  flight, one back-off retry timer, tested).
+- **Edits outside S1b's files** (smallest possible): `sdk/ui/kit/components.tsx` (ToastProvider `sink`),
+  `shell/editor/sourceBridge.test.ts` (the `#/sources` expectation follows the redirect), `shell/context.tsx`
+  (`useSyncExternalStore` server snapshot for render tests), `shell/format.ts` (`mode`, `PREFS_KEY`),
+  `docs/dev/e2e/run.mjs` (new `shell-nav` flow), `docs/dev/a11y/audit.mjs` (pages projects, catalog, sources; also
+  dismisses `.sh-message`). Known leftover for S5: `shell/css/pages.css` has a v1 `@media (max-width: 1100px)` rule for
+  `.sh-brand`/`.sh-search` – chrome.css overrides it; delete it when convenient.

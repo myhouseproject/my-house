@@ -34,7 +34,7 @@ S0 prep (serial, small) ──► S1a kit+tokens ──┬─► S1b shell chrom
 |---|---|---|---|---|
 | **S0** | Mechanical prep: split shared files, English default, decisions recorded | – | nothing (serial, ≤ 1 day) | `AGENTS.md`, `shell/shell.css` split, `shell/i18n*`, `sdk/i18n.ts`, prefs default |
 | **S1a** | Tokens + one UI kit | S0 | – (short; unblocks all) | `sdk/ui/kit/**`, `ds/**`, `sdk/boundaries.ts` |
-| **S1b** | Shell: top bar, rail, breadcrumb, Ctrl K, notification service | S1a | S2, S6p (after its own shell parts land) | `shell/chrome.tsx`, `shell/main.tsx`, `shell/overlays.tsx`, `shell/router.ts`, `shell/TabBar.tsx`, `shell/tabs.ts`, `shell/notify/**`, `shell/css/chrome.css`, `shell/i18n/shell.ts` |
+| **S1b** | Shell: top bar, rail, breadcrumb, Ctrl K, notification service | S1a | S2, S6p (after its own shell parts land) | `shell/chrome.tsx`, `shell/main.tsx`, `shell/overlays.tsx`, `shell/router.ts`, `shell/TabBar.tsx`, `shell/tabs.ts`, `shell/notify/**`, `shell/parts.ts` (S5 reads it), `shell/css/chrome.css`, `shell/i18n/shell.ts` |
 | **S2** | Editor contract (`EditorChrome`), frame v2 host, pane switcher, status bar, legacy adapter | S1a | S1b, S5 | `sdk/chrome.ts`, `sdk/frame.ts`, `sdk/conformance.ts`, `shell/editor/**`, `shell/commandRegistry.ts`, `shell/css/editor.css`, `shell/i18n/editor.ts` |
 | **S3** | Floor plan editor on the contract (pilot; API freeze at the end) | S2 | S1b, S5 | `types/floorplan/**` |
 | **S4a/b/c** | Model, Site, Sheet editors | S3 API freeze | each other, S5, S6 | `types/model/**` · `types/site/**` · `types/sheet/**` |

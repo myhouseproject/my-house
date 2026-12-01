@@ -40,20 +40,24 @@ export interface Prefs {
   display: DisplayPrefs;
   /** E03-F03-S01 right pane width/open per editor type; simplified ribbon. */
   panes: Record<string, PaneState>;
+  /** @deprecated replaced by `mode` (ux-v2 S1b); still read by the v1 editor ribbon until S2. */
   ribbonSimple: boolean;
+  /** ux-v2 §5: density preference Basic / Pro, per user (follows the prefs store), default Basic. */
+  mode: 'basic' | 'pro';
   /** E01-F04-S02 dismissed recommendation ids (ws/rec-id). */
   dismissed: string[];
   /** E38-F03-S04: developer mode (engine dev panel, dependsOn verification). */
   devMode?: boolean;
 }
-const KEY = 'myhouse.shell.prefs';
+export const PREFS_KEY = 'myhouse.shell.prefs';
+const KEY = PREFS_KEY;
 export const DEFAULT_DISPLAY: DisplayPrefs = { units: 'mm', density: 'comfortable', touch: false, keyboard: 'default' };
-const DEFAULT: Prefs = { locale: 'en', recent: [], favourites: [], pinnedWs: [], openWs: [], tabs: emptyTabs(), display: DEFAULT_DISPLAY, panes: {}, ribbonSimple: false, dismissed: [] };
+const DEFAULT: Prefs = { locale: 'en', recent: [], favourites: [], pinnedWs: [], openWs: [], tabs: emptyTabs(), display: DEFAULT_DISPLAY, panes: {}, ribbonSimple: false, mode: 'basic', dismissed: [] };
 
 type Listener = () => void;
 export function createPrefs(storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof localStorage !== 'undefined' ? localStorage : null) {
   let state: Prefs = DEFAULT;
-  try { const raw = storage?.getItem(KEY); if (raw) { const p = JSON.parse(raw); state = { ...DEFAULT, ...p, display: { ...DEFAULT_DISPLAY, ...(p.display ?? {}) } }; } } catch { /* ignore */ }
+  try { const raw = storage?.getItem(KEY); if (raw) { const p = JSON.parse(raw); state = { ...DEFAULT, ...p, display: { ...DEFAULT_DISPLAY, ...(p.display ?? {}) }, mode: p.mode === 'pro' ? 'pro' : 'basic' }; } } catch { /* ignore */ }
   const listeners = new Set<Listener>();
   const set = (p: Partial<Prefs>) => { state = { ...state, ...p }; try { storage?.setItem(KEY, JSON.stringify(state)); } catch { /* quota */ } listeners.forEach(l => l()); };
   return {
@@ -72,11 +76,12 @@ export function createPrefs(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     setDisplay: (d: Partial<DisplayPrefs>) => set({ display: { ...state.display, ...d } }),
     setPane: (typeId: string, p: Partial<PaneState>) => set({ panes: { ...state.panes, [typeId]: { ...{ width: 340, open: true }, ...state.panes[typeId], ...p } } }),
     setRibbonSimple: (v: boolean) => set({ ribbonSimple: v }),
+    setMode: (mode: 'basic' | 'pro') => set({ mode }),
     setDevMode: (v: boolean) => set({ devMode: v }),
     dismiss: (id: string) => set({ dismissed: [...state.dismissed.filter(x => x !== id), id].slice(-200) }),
     /** Export / import of personal settings (pre-fill a new device until sign-in sync exists). */
-    exportPrefs: () => JSON.stringify({ locale: state.locale, display: state.display, panes: state.panes, ribbonSimple: state.ribbonSimple }),
-    importPrefs: (json: string) => { const p = JSON.parse(json); set({ ...(p.locale ? { locale: p.locale } : {}), ...(p.display ? { display: { ...DEFAULT_DISPLAY, ...p.display } } : {}), ...(p.panes ? { panes: p.panes } : {}), ...(typeof p.ribbonSimple === 'boolean' ? { ribbonSimple: p.ribbonSimple } : {}) }); },
+    exportPrefs: () => JSON.stringify({ locale: state.locale, display: state.display, panes: state.panes, ribbonSimple: state.ribbonSimple, mode: state.mode }),
+    importPrefs: (json: string) => { const p = JSON.parse(json); set({ ...(p.locale ? { locale: p.locale } : {}), ...(p.display ? { display: { ...DEFAULT_DISPLAY, ...p.display } } : {}), ...(p.panes ? { panes: p.panes } : {}), ...(typeof p.ribbonSimple === 'boolean' ? { ribbonSimple: p.ribbonSimple } : {}), ...(p.mode === 'basic' || p.mode === 'pro' ? { mode: p.mode } : {}) }); },
     closeWorkspace: (ws: WorkspaceId) => set({ openWs: state.openWs.filter(w => w !== ws), lastWs: state.lastWs === ws ? undefined : state.lastWs }),
   };
 }

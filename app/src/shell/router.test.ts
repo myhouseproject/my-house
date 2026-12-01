@@ -7,7 +7,7 @@ describe('router', () => {
   it('round-trips every canonical route', () => {
     const routes: Route[] = [
       R.home(), { page: 'create', ws: 'dom-demo', type: 'myhouse.cladding' }, { page: 'create', ws: undefined, type: undefined },
-      { page: 'browse', tab: 'catalog', q: 'łazienka' }, { page: 'library' }, { page: 'approvals' }, { page: 'help' },
+      R.projects(), R.catalog(), { page: 'help' },
       { page: 'settings', section: 'ds' }, { page: 'settings', section: undefined },
       R.ws('dom-demo', { folder: 'zrodla', cat: 'interiors', type: 'myhouse.room', status: 'stale', q: 'P07 i łazienka' }),
       { page: 'workspace', ws: 'dom-demo', tab: 'components', filters: { folder: undefined, cat: undefined, type: undefined, status: undefined, q: undefined } },
@@ -35,8 +35,28 @@ describe('router', () => {
     expect(parseRoute('#/ws/przykladowa').redirect).toBe('#/w/przykladowa');
     expect(parseRoute('#/ws/przykladowa/links?focus=model').redirect).toBe('#/w/przykladowa/connections?focus=model');
     expect(parseRoute('').redirect).toBe('#/home');
-    expect(parseRoute('#/projects').route).toEqual({ page: 'home' });
+    expect(parseRoute('#/projects').route).toEqual({ page: 'projects' });
     expect(parseRoute('#/w/a/components').redirect).toBe('#/w/a');
+  });
+
+  it('redirects the v1 hubs to their v2 place (E01-F04-S03)', () => {
+    expect(parseRoute('#/browse')).toEqual({ route: { page: 'projects' }, redirect: '#/projects' });
+    expect(parseRoute('#/browse?tab=catalog&q=x')).toEqual({ route: { page: 'projects' }, redirect: '#/projects' });
+    expect(parseRoute('#/library')).toEqual({ route: { page: 'catalog' }, redirect: '#/catalog' });
+    expect(parseRoute('#/approvals')).toEqual({ route: { page: 'home' }, redirect: '#/home' });
+    expect(parseRoute('#/sources')).toEqual({ route: { page: 'settings', section: 'sources' }, redirect: '#/settings/sources' });
+    // the redirect targets are canonical (no second redirect)
+    for (const h of ['#/projects', '#/catalog', '#/home', '#/settings/sources']) expect(parseRoute(h).redirect).toBeUndefined();
+    // the deprecated route objects still format to their old hash, which then redirects
+    expect(parseRoute(formatRoute(R.browse('catalog'))).redirect).toBe('#/projects');
+    expect(parseRoute(formatRoute({ page: 'library' })).redirect).toBe('#/catalog');
+  });
+
+  it('accepts the v2 pane names next to the v1 ones', () => {
+    for (const pane of ['props', 'check', 'list', 'catalog', 'comments', 'io', 'changes', 'yaml'] as const) {
+      const { route } = parseRoute(`#/w/x/c/y?pane=${pane}`);
+      expect(route.page === 'component' && route.params.pane).toBe(pane);
+    }
   });
 
   it('reports unknown paths as notfound', () => {

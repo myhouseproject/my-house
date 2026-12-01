@@ -57,7 +57,7 @@ One term per concept, in UI, docs, tests and code identifiers for new code. "Old
 | Notes written by people | **Comments** | Komentarze | – (new) | Pinned to a place on the drawing |
 | Density modes | **Basic** / **Pro** | Podstawowy / Pro | ribbonSimple, density, experience modes | Default Basic, remembered per user |
 | Guided sequence of work | **Stage** ("Stage 3 of 6") | Etap | Workflow task / lane | Derived, never a lock |
-| Part state | **Up to date** · **To fix: n** · **To review** · **Refreshing…** · **Not started** · **Loaded** (sources) | Aktualna · Do poprawy: n · Do przejrzenia · Odświeżam · Nie zaczęto · Wczytany | Freshness pills (fresh/stale/to_verify…) | One pill per part |
+| Part state | **Up to date** · **To fix: n** · **To review** · **Updating…** · **Not started** · **Loaded** (sources) | Aktualna · Do poprawy: n · Do przejrzenia · Odświeżam · Nie zaczęto · Wczytany | Freshness pills (fresh/stale/to_verify…) | One pill per part |
 | Panes | **Properties**, **Check**, **List**, **Catalog**, **Comments** | Właściwości, Sprawdzenie, Lista, Katalog, Komentarze | Properties / Inputs & outputs / YAML / Changes | §6 |
 | Shell | **Home**, **Projects**, **Catalog**, **Help**, **Settings**, **Notifications**, **Share** | Start, Projekty, Katalog, Pomoc, Ustawienia, Powiadomienia, Udostępnij | Home, Create, Browse, Workspaces, Library, Approvals, Sources | §3 |
 | Search field | **Search or type a command** (`Ctrl K`) | Szukaj lub wpisz polecenie | Command palette | placeholder: `Search or type a command, e.g. "add window"` |
@@ -97,7 +97,7 @@ A "Skip to content" link is the first focusable element.
 | Group | Items |
 |---|---|
 | Top | **Home**, **Projects**, **Catalog** |
-| Open project (only when one is open; `aria-label="Open project: {name}"`) | **Project** (its page), then its **open parts** (most recent first, max 5; short label e.g. "Floor plan", "3D", "Plot", "Sheets") |
+| Open project (only when one is open; `aria-label="Open project: {name}"`) | **Project** (its page), then its **open parts** (in the order they were opened, max 5; the least recently used one closes first; short label e.g. "Floor plan", "3D", "Plot", "Sheets") |
 | Bottom | **Help**, **Settings** |
 
 The current item has `aria-current="page"`, tint `--accent-tint` and a 3 px accent bar. There is no flyout and no
@@ -181,7 +181,7 @@ The API is specified in `ux-v2-plan.md` §S2 (`EditorChrome`).
 | **More commands** | Anything rare: reachable only through `Ctrl K` | every former ribbon command must land in a slot or here |
 
 Host-owned, same in every editor: Undo (`Ctrl Z`) / Redo (`Ctrl Shift Z`) and the **Basic | Pro** segmented control
-on the right of the ribbon; the pane switcher; the status bar's right side ("Refreshed 5 linked parts · **Show
+on the right of the ribbon; the pane switcher; the status bar's right side ("Updated 5 linked parts · **Show
 changes**", "Matches the floor plan · **Show dependencies**", "Units: mm"); zoom controls; the Check and Comments
 panes.
 
@@ -216,7 +216,7 @@ panes.
 ### 4.5 Status bar
 
 Left: the tool hint ("Selected: Living room. Double-click a dimension to type it."). Right: what happened
-elsewhere as a result of the user's work ("Refreshed 5 linked parts · **Show changes**", "Refreshing A-02, a few
+elsewhere as a result of the user's work ("Updated 5 linked parts · **Show changes**", "Updating A-02, a few
 seconds left"), then units. It is a polite live region; messages replace each other, they do not stack.
 
 ## 5. Progressive disclosure
@@ -258,7 +258,7 @@ dialog-sized editor), Changes (→ project **History**; "Show recent changes" in
 | Kind | Where it appears | Example |
 |---|---|---|
 | Result of the user's own action | **Status bar** (live region), with Undo where applicable | "Window O2 enlarged · Undo" |
-| Something refreshed elsewhere | **Status bar**, right side | "Refreshed 5 linked parts · Show changes" |
+| Something updated elsewhere | **Status bar**, right side | "Updated 5 linked parts · Show changes" |
 | A decision is needed | **Notifications** list (top bar, count badge) **and** a banner on the affected part | "This sheet changed together with the floor plan. The wall between the living room and the hall moved by 12 cm. Check the labels before printing. **Show what changed** · **Reviewed**" |
 | Save | Top bar save state only | "Saved 19:42" |
 | Failure that blocks the current action | Inline next to the control, or a banner at the top of the page for page-level failures | §8 |
@@ -277,7 +277,7 @@ Every page, pane and editor implements all four. Copy pattern: what is the case 
 |---|---|---|
 | **Empty** | Explain what belongs here and give the first step as a primary button. Never a blank canvas. | Floor plan: "The plan is empty. Draw the first wall, or start from a file." **Draw walls** · **Upload a plan** |
 | **Loading** | Skeleton that matches the final layout; after 1 s a sentence saying what is loading; the shell stays usable. | "Opening the 3D model…" |
-| **Refreshing** | Old content stays visible and usable; a status-bar message and a subtle badge on the affected item. | "Refreshing A-02, a few seconds left" |
+| **Updating** | Old content stays visible and usable; a status-bar message and a subtle badge on the affected item. | "Updating A-02, a few seconds left" |
 | **Error** | Human sentence + what was kept + one action; the technical message sits in a collapsed "Details". Never a raw exception, code or stack on the surface. | "The 3D view could not start on this device. Your project is safe. **Try again** · **Open the floor plan**" |
 | **Nothing selected** | The Properties pane shows the part's own properties and a hint; the on-object toolbar is hidden; the status bar gives the tool hint. | "Nothing selected. Click an element on the drawing, or pick one in the List." |
 | **Read-only** (past version, viewer role) | Banner at the top of the part; commands that write are disabled with a reason in the tooltip and accessible description. | "You are viewing the version from 28 Nov, 14:10. **Restore this version** · **Back to current**" |
