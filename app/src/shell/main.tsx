@@ -12,18 +12,20 @@ import { VerbsProvider } from './common';
 import { BottomNav, Rail, TopBar } from './chrome';
 import { AssistantPane, CommandPalette, ConflictBanner, NewWorkspaceDialog, ProblemsPanel, SaveDialog, useAutosave } from './overlays';
 import { PhoneSwitcher, TabBar, useTabSync } from './TabBar';
-import { CapturePage } from './pages/capture';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
 import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
-import { WorkspacePage } from './pages/workspace';
 import { NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
 import { EditorHost } from './editor/EditorHost';
 import { registerMappingDialog } from './editor/mappingSlot';
-import { SlotMappingDialog } from './mapping';
+import { lazy, Suspense, createElement } from 'react';
+const CapturePage = lazy(() => import('./pages/capture').then(m => ({ default: m.CapturePage })));
+const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
+import type { MappingDialogProps } from './editor/mappingSlot';
 
 // D's mapping dialog (E05-F04-S02) behind F's slot (IR-F-03)
-registerMappingDialog(SlotMappingDialog);
+const LazyMapping = lazy(() => import('./mapping').then(m => ({ default: m.SlotMappingDialog })));
+registerMappingDialog((p: MappingDialogProps) => createElement(Suspense, { fallback: null }, createElement(LazyMapping, p)));
 import type { PrefsStore } from './format';
 import { I } from '../ds';
 
@@ -85,10 +87,10 @@ function Shell() {
     case 'browse': page = <BrowsePage />; break;
     case 'library': page = <PlaceholderPage title={t('nav.library')} text={t('lib.lead')} icon={I.library} />; break;
     case 'approvals': page = <PlaceholderPage title={t('nav.approvals')} text={t('appr.lead')} icon={I.approvals} />; break;
-    case 'capture': page = <CapturePage type={route.type} />; break;
+    case 'capture': page = <Suspense fallback={null}><CapturePage type={route.type} /></Suspense>; break;
     case 'help': page = <PlaceholderPage title={t('nav.help')} text={t('help.lead')} icon={I.help} />; break;
     case 'settings': page = <SettingsPage section={route.section} />; break;
-    case 'workspace': page = <WorkspacePage route={route} />; full = route.tab === 'connections'; break;
+    case 'workspace': page = <Suspense fallback={null}><WorkspacePage route={route} /></Suspense>; full = route.tab === 'connections'; break;
     case 'component': page = <EditorHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
     default: page = <NotFoundPage />;
   }
