@@ -159,6 +159,15 @@ export function chainOf(graph: Graph, id: string): Set<string> {
   return out;
 }
 
+// ---------- last change (Dependencies selection panel) ----------
+/** Revision key of the top undo entry: changes when a new changeset lands AND when commands merge into the same one. */
+export const changesetKey = (cs: { id: string; commands: readonly unknown[] } | undefined) => (cs ? `${cs.id}:${cs.commands.length}` : '');
+/** The computed impact may be shown (and "Undo this change everywhere" offered) only while it describes exactly the
+ *  changeset Undo would revert: the current top of the undo stack, same id and same commands. */
+export function impactMatches(impact: { changeset: { id: string; commands: readonly unknown[] } } | null | undefined, top: { id: string; commands: readonly unknown[] } | undefined): boolean {
+  return !!impact && !!top && changesetKey(impact.changeset) === changesetKey(top);
+}
+
 // ---------- stage cache (per device) ----------
 export interface StageCacheEntry { index: number; total: number; label: string; toFix: number; at: string; starting: 'new-house' | 'renovation' }
 const CACHE_KEY = 'myhouse.s5.stages';
@@ -172,6 +181,13 @@ export function writeStageCache(ws: string, e: StageCacheEntry, s: Store = store
   const prev = all[ws];
   if (prev && prev.index === e.index && prev.total === e.total && prev.label === e.label && prev.toFix === e.toFix) return;
   all[ws] = e;
+  try { s?.setItem(CACHE_KEY, JSON.stringify(all)); } catch { /* quota */ }
+}
+
+export function removeStageCache(ws: string, s: Store = store()): void {
+  const all = readStageCache(s);
+  if (!(ws in all)) return;
+  delete all[ws];
   try { s?.setItem(CACHE_KEY, JSON.stringify(all)); } catch { /* quota */ }
 }
 

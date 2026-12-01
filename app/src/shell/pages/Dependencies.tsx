@@ -15,7 +15,7 @@ import { buildGraph, wirePath } from '../canvas/graph';
 import { IOPanel } from '../editor/IOPanel';
 import { fmtDateTime } from '../format';
 import type { LastImpact } from '../../runtime/runtime';
-import { chainOf, depsColumns, depsRows, type DepsRow } from './projectModel';
+import { chainOf, changesetKey, depsColumns, depsRows, impactMatches, type DepsRow } from './projectModel';
 import { PartStatePill, partStateText, useKindLabel, type ProjectSummary } from './project';
 import { RP, type DepsView } from './routes';
 import type { StringKey } from '../i18n';
@@ -147,7 +147,7 @@ function Diagram({ summary, graph, sel, onSelect }: { summary: ProjectSummary; g
           })}
         </div>
       ))}
-      {chain && sel && <p className="ds-sr" role="status">{t('deps.selected', { name: summary.state.components[sel]?.component.name ?? sel, list: [...chain].filter(x => x !== sel).map(x => summary.state.components[x]?.component.name ?? x).join(', ') || t('deps.nothing') })}</p>}
+      <p className="ds-sr" role="status">{chain && sel ? t('deps.selected', { name: summary.state.components[sel]?.component.name ?? sel, list: [...chain].filter(x => x !== sel).map(x => summary.state.components[x]?.component.name ?? x).join(', ') || t('deps.nothing') }) : ''}</p>
     </div>
   );
 }
@@ -189,16 +189,19 @@ function SelectionPanel({ summary, graph, sel }: { summary: ProjectSummary; grap
   const ws = summary.state.workspace.id;
   const top = snap.undo.at(-1);
   const [impact, setImpact] = useState<LastImpact | null | 'loading'>(null);
+  // re-computed for every new changeset AND when commands merge into the top one (key = id + command count)
+  const topKey = changesetKey(top);
   useEffect(() => {
     if (!top || !rx.lastImpact) { setImpact(null); return; }
     let live = true; setImpact('loading');
-    rx.lastImpact().then(li => { if (live) setImpact(li && li.changeset.id === top.id ? li : null); }, () => { if (live) setImpact(null); });
+    rx.lastImpact().then(li => { if (live) setImpact(li); }, () => { if (live) setImpact(null); });
     return () => { live = false; };
-  }, [top?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [topKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = (id: string) => summary.state.components[id]?.component.name ?? id;
   const node = sel ? graph.nodes.find(n => n.id === sel) : undefined;
   if (!node) return <aside className="pj-panel" aria-label={t('deps.pick')}><p className="pj-hint">{t('deps.pick')}</p></aside>;
-  const li = impact !== 'loading' ? impact : null;
+  // shown only while it describes exactly what Undo would revert (the current top of the undo stack)
+  const li = impact !== 'loading' && impactMatches(impact, top) ? impact : null;
   const touched = li ? li.changeset.commands.some(c => c.target === `${ws}/${node.id}`) : false;
   const effects = touched && li ? [...new Map(li.summary.items.filter(i => i.component !== node.id).map(i => [i.component, i])).values()] : [];
   const reviewItem = effects.find(i => i.change === 'needs-update' || i.change === 'pinned-behind');

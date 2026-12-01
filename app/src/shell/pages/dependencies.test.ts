@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Graph, GraphEdge, GraphNode } from '../canvas/graph';
-import { chainOf, depsColumns, depsRows, partGroup, partState, projectFacts, readStageCache, writeStageCache } from './projectModel';
+import { chainOf, changesetKey, depsColumns, depsRows, impactMatches, partGroup, partState, projectFacts, readStageCache, removeStageCache, writeStageCache } from './projectModel';
 import type { TypeRegistry } from '../../sdk/plugin';
 
 const node = (id: string, type: string, category: string): GraphNode => ({ id, name: id, typeId: `myhouse.${type}`, category: category as never, freshness: 'fresh', inputs: [], outputs: [], planned: false, external: false, problems: 0 });
@@ -69,5 +69,19 @@ describe('project page model', () => {
     const s = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); } };
     writeStageCache('a', { index: 1, total: 3, label: 'Finishes', toFix: 0, at: '2026-01-01', starting: 'renovation' }, s);
     expect(readStageCache(s).a.label).toBe('Finishes');
+    removeStageCache('a', s);
+    expect(readStageCache(s).a).toBeUndefined();
+  });
+});
+
+describe('"Undo this change everywhere" describes exactly what Undo reverts', () => {
+  const cs = (id: string, n: number) => ({ id, commands: Array.from({ length: n }, (_, i) => i) });
+  it('matches only the current top changeset, including commands merged into it', () => {
+    expect(impactMatches({ changeset: cs('a', 1) }, cs('a', 1))).toBe(true);
+    expect(impactMatches({ changeset: cs('a', 1) }, cs('b', 1))).toBe(false);      // a newer changeset landed
+    expect(impactMatches({ changeset: cs('a', 1) }, cs('a', 2))).toBe(false);      // a command merged into the top one
+    expect(impactMatches(null, cs('a', 1))).toBe(false);
+    expect(impactMatches({ changeset: cs('a', 1) }, undefined)).toBe(false);       // nothing left to undo
+    expect(changesetKey(cs('a', 2))).not.toBe(changesetKey(cs('a', 1)));            // the effect re-runs on a merge
   });
 });

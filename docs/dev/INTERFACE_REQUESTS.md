@@ -1442,3 +1442,6 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
 - **Audit / e2e (`docs/dev`):** audit pages + `projects`, `deps`, `deps-table`, canvas → `deps?view=edit`, changes →
   `history`, `create` moved last (its modal sheet stays open across the loop's hash navigations). e2e: new `deps-review`,
   `canvas-keys` retargeted to the Diagram, `pdf-start` asserts it lands in the editor.
+- **Review fixes (S5, second commit):**
+  - `shell/main.tsx`: the `./flowsMount` import also brings in `StartingPointRecorder`, and `<StartingPointRecorder />` is mounted next to `<WorkflowAutoAssign />` (both marked `// S5`). It is a changeset amender, `flows/stages.ts` `startingPointAmender`: the first edit of a project without a stored starting point saves the inferred one in the same changeset, so the stage set never flips later.
+  - **Request (runtime, tech lead): `renameWorkspace(id, name)` without opening the project.** Today Projects › Rename on a project that is not open does four things: it opens that project, renames it, saves a version and then opens the previous project again.

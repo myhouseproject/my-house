@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentStatus, LoadedComponent, Problem, ProjectState } from '../core/model';
-import { STAGE_SETS, currentStage, nextStep, stageLocks, stageStatus, startingPointOf, startingPointOfTemplate, startingPointSettings } from './stages';
+import { STAGE_SETS, currentStage, nextStep, stageLocks, stageStatus, startingPointAmender, startingPointOf, startingPointOfTemplate, startingPointSettings } from './stages';
 
 const comp = (id: string, type: string): LoadedComponent => ({
   component: { id, type: { id: `myhouse.${type}` }, name: id, connectors: [], lifecycle: {} },
@@ -22,6 +22,8 @@ describe('stages (ux-v2 §3.4)', () => {
     expect(startingPointOf(state([['s', 'survey'], ['p', 'floorplan'], ['r', 'room']]))).toBe('renovation');
     expect(startingPointOf(state([['p', 'floorplan'], ['m', 'model']]))).toBe('new-house');
     expect(startingPointOf(state([]))).toBe('new-house');
+    // sheets and sections do not make a renovation a house
+    expect(startingPointOf(state([['s', 'survey'], ['r', 'room'], ['sh', 'sheet'], ['x', 'section']]))).toBe('renovation');
     expect(startingPointOfTemplate('one-room')).toBe('renovation');
     expect(startingPointOfTemplate('existing-pdf')).toBe('new-house');
     expect(startingPointSettings({ a: 1 }, 'renovation')).toEqual({ a: 1, startingPoint: 'renovation' });
@@ -65,5 +67,26 @@ describe('stages (ux-v2 §3.4)', () => {
       const st = state([['s', 'survey'], ['r', 'room'], ['q', 'schedule']], { startingPoint: 'renovation' });
       expect(nextStep({ state: st, statuses: {}, problems: [] }).kind).toBe('complete');
     });
+  });
+  it('a "To consider" remark (engine problem count) never holds a stage or the next step back', () => {
+    const st = state([['s', 'survey'], ['r', 'room'], ['q', 'schedule']], { startingPoint: 'renovation' });
+    const statuses = { s: fresh('s'), r: { ...fresh('r'), problems: 1 }, q: fresh('q') };   // the engine counts the info remark
+    const input = { state: st, statuses, problems: [prob('r', 'info')] };
+    expect(stageStatus(input).map(x => x.state)).toEqual(['done', 'done', 'done']);
+    expect(nextStep(input).kind).toBe('complete');
+  });
+  it('never reports "0 remarks": a blocked part keeps its stage in progress', () => {
+    const st = state([['s', 'survey'], ['r', 'room']], { startingPoint: 'renovation' });
+    const out = stageStatus({ state: st, statuses: { s: fresh('s'), r: { ...fresh('r'), freshness: 'blocked' } }, problems: [] });
+    expect(out[1]).toMatchObject({ state: 'progress', remarks: 0 });
+    expect(out.every(x => x.state !== 'remarks' || x.remarks > 0)).toBe(true);
+  });
+  it('records the inferred starting point with the first edit, once', () => {
+    const st = state([['s', 'survey'], ['r', 'room']]);
+    const extra = startingPointAmender(st, [{ type: 'core.renameComponent', target: 'w/r', payload: {} }]);
+    expect(extra).toEqual([{ type: 'core.updateWorkspace', target: 'w/', payload: { patch: { settings: { startingPoint: 'renovation' } } } }]);
+    expect(startingPointAmender(state([], { startingPoint: 'new-house' }), [])).toBeUndefined();
+    // a changeset that already replaces the settings is left alone (its patch would be overwritten)
+    expect(startingPointAmender(st, [{ type: 'core.updateWorkspace', target: 'w/', payload: { patch: { settings: { a: 1 } } } }])).toBeUndefined();
   });
 });

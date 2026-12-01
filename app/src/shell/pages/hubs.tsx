@@ -10,7 +10,7 @@ import { fmtRelative } from '../format';
 import { R } from '../router';
 import { planTemplate, type TemplateId } from '../templates';
 import { STAGE_SETS } from '../../flows/stages';
-import { readStageCache, toFixCount, type StageCacheEntry } from './projectModel';
+import { readStageCache, removeStageCache, toFixCount, type StageCacheEntry } from './projectModel';
 import { FactValue, StageBars, ToFixValue, lastChanged, remarksText, stageLabelKey, useFactFormat, useNextStepView, useProjectSummary } from './project';
 import { RP } from './routes';
 import { translate, type StringKey } from '../i18n';
@@ -200,6 +200,23 @@ export function ProjectsPage() {
   const [del, setDel] = useState<{ id: string; name: string; typed: string } | null>(null);
   const [ren, setRen] = useState<{ id: string; name: string } | null>(null);
   const toast = useToast();
+  /** Rename: the open project directly; another project is opened only for the write and the previous project is
+   *  restored afterwards (the runtime has no rename-without-open yet – requested in INTERFACE_REQUESTS). */
+  const rename = async (id: string, name: string) => {
+    const prev = runtime.getSnapshot().current?.workspace.id;
+    try {
+      if (prev !== id) await runtime.openWorkspace(id);
+      runtime.updateWorkspace(id, { name });
+      // another project: save the rename as a version (autosave only runs for the open project) before switching back
+      if (prev !== id) await runtime.save(t('plist.renamed', { name }));
+      toast({ text: t('plist.renamed', { name }) });
+    } catch (e) { toast({ text: t('plist.renameFailed'), tone: 'danger' }); console.warn(e); }
+    finally { if (prev && prev !== id) await runtime.openWorkspace(prev).catch(() => undefined); }
+  };
+  const remove = async (id: string, name: string) => {
+    try { await runtime.deleteWorkspace(id); removeStageCache(id); toast({ text: t('plist.deleted', { name }) }); }
+    catch (e) { toast({ text: t('plist.deleteFailed'), tone: 'danger' }); console.warn(e); }
+  };
   return (
     <div className="sh-page pj-page">
       <header className="pj-head">
@@ -240,16 +257,12 @@ export function ProjectsPage() {
         </div>
       )}
       <Dialog open={!!ren} onClose={() => setRen(null)} title={t('plist.rename')} closeLabel={t('c.close')}
-        footer={<><Button onClick={() => setRen(null)}>{t('c.cancel')}</Button><Button variant="primary" disabled={!ren?.name.trim()} onClick={async () => {
-          const r = ren!; setRen(null);
-          if (snap.current?.workspace.id !== r.id) await runtime.openWorkspace(r.id);
-          runtime.updateWorkspace(r.id, { name: r.name.trim() }); toast({ text: t('v.renamed') });
-        }}>{t('c.save')}</Button></>}>
+        footer={<><Button onClick={() => setRen(null)}>{t('c.cancel')}</Button><Button variant="primary" disabled={!ren?.name.trim()} onClick={() => { const r = ren!; setRen(null); void rename(r.id, r.name.trim()); }}>{t('c.save')}</Button></>}>
         {ren && <Input label={t('ws.name')} value={ren.name} data-autofocus onChange={e => setRen({ ...ren, name: e.target.value })} />}
       </Dialog>
-      <Dialog open={!!del} onClose={() => setDel(null)} title={t('wsp.delete')} closeLabel={t('c.close')}
-        footer={<><Button onClick={() => setDel(null)}>{t('c.cancel')}</Button><Button variant="danger" disabled={del?.typed !== del?.name} onClick={async () => { const d = del!; setDel(null); await runtime.deleteWorkspace(d.id); }}>{t('c.delete')}</Button></>}>
-        {del && <><p style={{ margin: 0 }}>{t('wsp.deleteConfirm', { name: del.name })}</p>
+      <Dialog open={!!del} onClose={() => setDel(null)} title={del ? t('plist.deleteTitle', { name: del.name }) : ''} closeLabel={t('c.close')}
+        footer={<><Button onClick={() => setDel(null)}>{t('c.cancel')}</Button><Button variant="danger" disabled={del?.typed !== del?.name} onClick={() => { const d = del!; setDel(null); void remove(d.id, d.name); }}>{t('c.delete')}</Button></>}>
+        {del && <><p style={{ margin: 0 }}>{t('plist.deleteConfirm', { name: del.name })}</p>
           <Input label={t('ws.name')} hideLabel value={del.typed} onChange={e => setDel({ ...del, typed: e.target.value })} data-autofocus /></>}
       </Dialog>
     </div>

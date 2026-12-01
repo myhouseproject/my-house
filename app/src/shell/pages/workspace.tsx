@@ -164,7 +164,9 @@ function PartsTab({ summary }: { summary: ProjectSummary }) {
   return (
     <section aria-labelledby="h-parts" className="pj-parts">
       <h2 id="h-parts" className="ds-sr">{t('parts.caption', { name: ws.name })}</h2>
-      {stage && <p className="pj-filter" role="status">{t('stages.filter', { n: stage.index + 1, name: t(`stage.${summary.starting}.${stage.stage.id}` as StringKey) })} <button type="button" className="sh-link" onClick={() => setFilter(undefined)}>{t('stages.filterClear')}</button></p>}
+      {/* the live region is always present; only its text changes (a region inserted with its text is not announced) */}
+      <p className="pj-filter" role="status">{stage ? t('stages.filter', { n: stage.index + 1, name: t(`stage.${summary.starting}.${stage.stage.id}` as StringKey) }) : ''}</p>
+      {stage && <p className="pj-filter"><button type="button" className="sh-link" onClick={() => setFilter(undefined)}>{t('stages.filterClear')}</button></p>}
       <div className="pj-tablewrap">
         <table className="pj-table" data-testid="parts-table">
           <caption className="ds-sr">{t('parts.caption', { name: ws.name })}</caption>

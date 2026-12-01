@@ -58,13 +58,27 @@ export function startingPointOf(state: Pick<ProjectState, 'workspace' | 'compone
   if (v === 'new-house' || v === 'renovation') return v;
   const types = new Set(Object.values(state?.components ?? {}).filter(c => !c.component.lifecycle.deleted).map(c => c.component.type.id));
   const interior = [T('room'), T('bathroom'), T('kitchen'), T('cladding')].some(t => types.has(t));
-  const house = [T('model'), T('site'), T('section'), T('sheet')].some(t => types.has(t));
+  // sheets and sections belong to renovations too (room sheets, a wall elevation) – only a massing or a plot means a house
+  const house = [T('model'), T('site')].some(t => types.has(t));
   return interior && !house ? 'renovation' : 'new-house';
 }
 
 /** Settings patch that records the starting point (one core.updateWorkspace command, written by the template plan). */
 export function startingPointSettings(settings: Record<string, Json> | undefined, sp: StartingPoint): Record<string, Json> {
   return { ...(settings ?? {}), [STARTING_POINT_KEY]: sp };
+}
+
+/**
+ * Changeset amender (Runtime.amendChangesets): the FIRST edit of a project without a stored starting point records the
+ * inferred one in the same changeset (one undo step), so the stage set never flips later as parts come and go.
+ * Skipped when the changeset already edits the workspace settings (its patch replaces them; the next edit records it).
+ */
+export function startingPointAmender(state: Pick<ProjectState, 'workspace' | 'components'>, cmds: readonly { type: string; target: string; payload: unknown }[]): { type: string; target: string; payload: Json }[] | undefined {
+  if (state.workspace.settings?.[STARTING_POINT_KEY] !== undefined) return undefined;
+  if (state.workspace.kind === 'library') return undefined;
+  if (cmds.some(c => c.type === 'core.updateWorkspace' && !!(c.payload as { patch?: { settings?: unknown } } | undefined)?.patch?.settings)) return undefined;
+  const sp = startingPointOf(state);
+  return [{ type: 'core.updateWorkspace', target: `${state.workspace.id}/`, payload: { patch: { settings: startingPointSettings(state.workspace.settings, sp) } } as unknown as Json }];
 }
 
 // ---------- status ----------
@@ -118,25 +132,33 @@ export function stageInstance(set: StageSet, input: StageInput): WorkflowInstanc
   };
 }
 
-/** Status of every stage of the project's stage set (or of an explicit set). */
-export function stageStatus(input: StageInput, set: StageSet = STAGE_SETS[startingPointOf(input.state)]): StageStatus[] {
-  const inst = stageInstance(set, input);
-  // problems count through ComponentStatus.problems in the engine; here only "To fix" remarks count
+/** Statuses as the stages see them: every live part has one, and `problems` counts only "To fix" remarks (the
+ *  engine's count includes "To consider", which must never hold a stage back). Shared by stageStatus and nextStep. */
+export function stageStatuses(input: StageInput): Record<ComponentId, ComponentStatus> {
   const fix = toFixByPart(input.problems);
-  const statuses: Record<ComponentId, ComponentStatus | undefined> = {};
+  const statuses: Record<ComponentId, ComponentStatus> = {};
   for (const lc of live(input.state)) {
     const id = lc.component.id, s = input.statuses[id];
     statuses[id] = { component: id, freshness: s?.freshness ?? 'fresh', ports: s?.ports ?? [], problems: fix.get(id)?.length ?? 0 };
   }
+  return statuses;
+}
+
+/** Status of every stage of the project's stage set (or of an explicit set). */
+export function stageStatus(input: StageInput, set: StageSet = STAGE_SETS[startingPointOf(input.state)]): StageStatus[] {
+  const inst = stageInstance(set, input);
+  const fix = toFixByPart(input.problems);
+  const statuses = stageStatuses(input);
   const tasks: Record<string, TaskStatus> = computeTaskStatuses(inst, input.state, statuses, input.isPlanned);
   return set.stages.map((stage, index) => {
     const parts = live(input.state).filter(c => stage.types.includes(c.component.type.id)).map(c => c.component.id).sort();
     const remarks = parts.reduce((n, id) => n + (fix.get(id)?.length ?? 0), 0);
     const ts = tasks[stage.id];
     let state: StageState;
-    if (remarks > 0 || ts.state === 'problems') state = 'remarks';
+    // "n remarks" only with n > 0; a part that cannot update (blocked input, error) keeps the stage in progress
+    if (remarks > 0) state = 'remarks';
     else if (ts.state === 'empty') state = 'not-started';
-    else if (ts.state === 'progress' || parts.length > ts.components.length) state = 'progress';   // stale parts, or some parts still empty
+    else if (ts.state === 'problems' || ts.state === 'progress' || parts.length > ts.components.length) state = 'progress';   // stale parts, or some parts still empty
     else state = 'done';
     return { stage, index, state, parts, remarks };
   });
@@ -178,8 +200,7 @@ export function nextStep(input: StageInput, set: StageSet = STAGE_SETS[startingP
     return { kind: 'fix', stage: withRemarks, component, problem: fix.get(component)![0], remarks: [...fix.values()].reduce((n, l) => n + l.length, 0) };
   }
   const inst = stageInstance(set, input);
-  const statuses: Record<ComponentId, ComponentStatus | undefined> = {};
-  for (const lc of live(input.state)) statuses[lc.component.id] = input.statuses[lc.component.id] ?? { component: lc.component.id, freshness: 'fresh', ports: [], problems: 0 };
+  const statuses = stageStatuses(input);
   const tasks = computeTaskStatuses(inst, input.state, statuses, input.isPlanned);
   const n = flowNextStep(inst, tasks, statuses, input.state);
   const stageOf = (task: string) => st.find(s => s.stage.id === task)!;

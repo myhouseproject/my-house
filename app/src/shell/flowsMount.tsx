@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { useShell } from './context';
 import { ext } from './rt';
 import { amendCreateCommands } from '../flows/assign';
+import { startingPointAmender } from '../flows/stages';
 
 const NewWorkspaceFlowDialog = lazy(() => import('./flows').then(m => ({ default: m.NewWorkspaceFlowDialog })));
 
@@ -29,6 +30,18 @@ export function WorkflowAutoAssign() {
       // S5: custom workflows are off the project page – the assignment is kept silently (no toast about a hidden task)
       return [r.command as never];
     });
+  }, [runtime]);
+  return null;
+}
+
+/** S5: the first edit of a project without a stored starting point records the inferred one (flows/stages.ts), so its
+ *  stage set never flips later. Mounted next to WorkflowAutoAssign (both are changeset amenders). */
+export function StartingPointRecorder() {
+  const { runtime } = useShell();
+  useEffect(() => {
+    const add = ext(runtime).amendChangesets;
+    if (!add) return;
+    return add((state, cmds) => startingPointAmender(state, cmds as never) as never);
   }, [runtime]);
   return null;
 }
