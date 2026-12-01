@@ -1,6 +1,7 @@
 // Furniture & fixtures – part schema, built-in generic catalogue and the private shapes of consumed contracts.
 import { z } from 'zod';
 import type { ResolvedInputs } from '../../sdk';
+import { productsOf } from '../../contracts/r2b';
 
 export const PART = 'furnishing.yaml';
 export const TYPE_ID = 'myhouse.furnishing';
@@ -120,6 +121,7 @@ export interface ProductRefLoose {
     prices?: { amount: number; currency: string; unit: string; source?: string; date?: string }[];
     category?: string; supplier?: string;
     dims_mm?: { w: number; d: number; h: number };
+    size_mm?: { w: number; d: number; h: number };           // ProductRef 1.1 (library, B-10)
     mount?: 'floor' | 'wall'; mountHeight_mm?: number;
     clearance_mm?: { front: number; side?: number };
     services?: { kind: string; h: number; dx?: number }[];
@@ -145,11 +147,20 @@ const symbolFor = (c: Category, name: string): CatalogItem['symbol'] => {
 };
 
 /** Library product → catalogue entry (dimensions from `dims_mm`, else `actual_mm` w × h with a type default depth). */
+/** Library categories that are not furniture/fittings (tiles, paints… belong to Cladding; lights to Lighting). */
+const NOT_FURNITURE = new Set(['tile', 'board', 'paint', 'material', 'door', 'window', 'lighting']);
+const LIB_CATEGORY: Record<string, Category | undefined> = { fixture: 'sanitary', appliance: 'appliance' };
+
 export function catalogFromProduct(p: ProductRefLoose): CatalogItem | undefined {
-  const x = p?.product; if (!x?.urn || !x.name) return undefined;
-  const category = (CATEGORIES as readonly string[]).includes(x.category ?? '') ? x.category as Category : guessCategory(x.name);
-  const size = x.dims_mm && x.dims_mm.w > 0 && x.dims_mm.d > 0 && x.dims_mm.h > 0 ? x.dims_mm
-    : { w: x.actual_mm?.w ?? 600, d: x.thickness_mm ?? 600, h: x.actual_mm?.h ?? 850 };
+  return catalogFromProductRecord(p?.product);
+}
+export function catalogFromProductRecord(x: ProductRefLoose['product'] | undefined): CatalogItem | undefined {
+  if (!x?.urn || !x.name || NOT_FURNITURE.has(x.category ?? '')) return undefined;
+  const guessed = guessCategory(x.name);
+  const category = (CATEGORIES as readonly string[]).includes(x.category ?? '') ? x.category as Category
+    : x.category === 'furniture' ? (guessed === 'sanitary' ? 'other' : guessed) : LIB_CATEGORY[x.category ?? ''] ?? guessed;
+  const box = [x.size_mm, x.dims_mm].find(b => b && b.w > 0 && b.d > 0 && b.h > 0);
+  const size = box ?? { w: x.actual_mm?.w ?? 600, d: x.thickness_mm ?? 600, h: x.actual_mm?.h ?? 850 };
   const price = x.prices?.find(q => q.unit === 'pcs')?.amount;
   const services = (x.services ?? []).filter(s => (SERVICE_KINDS as readonly string[]).includes(s.kind)).map(s => ({ kind: s.kind as ServiceKind, h: s.h, dx: s.dx ?? 0 }));
   const generic = BUILTIN.find(b => b.symbol === symbolFor(category, x.name) && b.category === category);
@@ -163,7 +174,7 @@ export function catalogFromProduct(p: ProductRefLoose): CatalogItem | undefined 
 
 /** The full catalogue: Library products (input) first, then project products (part), then built-in type defaults. */
 export function catalogue(part: FurnishingPart, inputs: ResolvedInputs | undefined): CatalogItem[] {
-  const lib = (inputs?.products ?? []).map(x => catalogFromProduct(x.payload as ProductRefLoose)).filter((x): x is CatalogItem => !!x);
+  const lib = (inputs?.products ?? []).flatMap(x => productsOf(x.payload as never) as unknown as ProductRefLoose['product'][]).map(catalogFromProductRecord).filter((x): x is CatalogItem => !!x);
   const seen = new Set<string>(); const out: CatalogItem[] = [];
   for (const c of [...lib, ...part.products, ...BUILTIN]) if (!seen.has(c.key)) { seen.add(c.key); out.push(c); }
   return out;
