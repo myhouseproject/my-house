@@ -58,19 +58,21 @@ export type CeilingSystem = 'plasterboard' | 'suspended' | 'stretch' | 'slats' |
 /** Ceiling systems: plasterboard on CD/UD profiles (CD every 400 mm, hangers every 900 mm, boards 1200 × 2600),
  *  suspended grid (600 × 600 tiles, main runners every 1200 mm), stretch membrane with perimeter profile. Levels and
  *  drops add a vertical band of board along the perimeter; a cove adds an LED channel; hatches are counted. */
-export function ceilingQuantity(system: CeilingSystem, area_mm2: number, perimeter_mm: number, o: { drop_mm?: number; levels?: number; cove?: { width_mm: number; led: boolean }; hatches?: number } = {}): QtyLine[] {
+export function ceilingQuantity(system: CeilingSystem, area_mm2: number, perimeter_mm: number, o: { drop_mm?: number; levels?: number; cove?: { width_mm: number; led: boolean }; hatches?: number; board_mm?: [number, number] } = {}): QtyLine[] {
   const a = area_mm2 / 1e6, P = perimeter_mm / 1000, out: QtyLine[] = [];
   const dropArea = (o.drop_mm ?? 0) > 0 ? P * (o.drop_mm! / 1000) * Math.max(1, (o.levels ?? 1) - 0) : 0;
   if (system === 'plasterboard') {
-    const boards = up((a + dropArea) * 1.1 / (1.2 * 2.6));
-    out.push({ item: 'płyt g-k 1200×2600', unit: 'pcs', qty: boards, role: 'boards', derivation: `(${r2(a)} m²${dropArea ? ` + ${r2(dropArea)} m² obniżeń` : ''}) × 1,10 / 3,12 m² = ${boards} płyt` });
+    const [bw, bl] = o.board_mm ?? [1200, 2600], bm2 = bw * bl / 1e6;
+    const boards = up((a + dropArea) * 1.1 / bm2);
+    out.push({ item: `płyt g-k ${bw}×${bl}`, unit: 'pcs', qty: boards, role: 'boards', derivation: `(${r2(a)} m²${dropArea ? ` + ${r2(dropArea)} m² obniżeń` : ''}) × 1,10 / ${r2(bm2)} m² = ${boards} płyt` });
     const cd = r1(a / 0.4), hangers = up(cd / 0.9);
     out.push({ item: 'profili CD 60', unit: 'm', qty: cd, role: 'cd', derivation: `${r2(a)} m² / 0,4 m rozstawu = ${cd} m` });
     out.push({ item: 'profili UD 27', unit: 'm', qty: r1(P * (1 + (o.levels ?? 1) - 1)), role: 'ud', derivation: `obwód ${r2(P)} m${(o.levels ?? 1) > 1 ? ` × ${o.levels} poziomy` : ''}` });
     out.push({ item: 'wieszaków', unit: 'pcs', qty: hangers, role: 'hangers', derivation: `${cd} m CD / 0,9 m = ${hangers} szt.` });
   } else if (system === 'suspended') {
-    const tiles = up(a * 1.05 / 0.36);
-    out.push({ item: 'płyt sufitowych 600×600', unit: 'pcs', qty: tiles, role: 'tiles', derivation: `${r2(a)} m² × 1,05 / 0,36 m² = ${tiles} szt.` });
+    const [tw, tl] = o.board_mm ?? [600, 600], tm2 = tw * tl / 1e6;
+    const tiles = up(a * 1.05 / tm2);
+    out.push({ item: `płyt sufitowych ${tw}×${tl}`, unit: 'pcs', qty: tiles, role: 'tiles', derivation: `${r2(a)} m² × 1,05 / ${r2(tm2)} m² = ${tiles} szt.` });
     out.push({ item: 'profili nośnych', unit: 'm', qty: r1(a / 1.2), role: 'main', derivation: `${r2(a)} m² / 1,2 m = ${r1(a / 1.2)} m` });
     out.push({ item: 'profili poprzecznych', unit: 'm', qty: r1(a / 0.6), role: 'cross', derivation: `${r2(a)} m² / 0,6 m = ${r1(a / 0.6)} m` });
     out.push({ item: 'kątownika przyściennego', unit: 'm', qty: r1(P), role: 'angle', derivation: `obwód ${r2(P)} m` });

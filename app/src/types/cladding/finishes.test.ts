@@ -109,3 +109,28 @@ describe('one click for a whole room; trims and details', () => {
     expect(f.expansionGap_mm).toBeUndefined();
   });
 });
+
+describe('library finish specs drive the quantities (B-12)', () => {
+  it('paint: library coverage, coats, colour and the least-volume can mix; wallpaper roll and repeat; ceiling board size', () => {
+    const c0 = freeWallCase(cladding);
+    const lib = { product: { urn: 'w/lib#farba', name: 'Farba', prices: [], assets: [] }, products: [
+      { urn: 'w/lib#farba', name: 'Farba', category: 'paint', paint: { system: 'NCS', code: 'S 0502-Y', coverage_m2_per_l: 12, coats: 3, cans_l: [10, 2.5], hex: '#EEEAE0' }, prices: [{ amount: 30, currency: 'PLN', unit: 'l' }], assets: [], tags: [] },
+      { urn: 'w/lib#tapeta', name: 'Tapeta', category: 'wallpaper', wallpaper: { roll_width_mm: 700, roll_length_m: 10, repeat_mm: 0, match: 'straight' }, prices: [], assets: [], tags: [] },
+    ] };
+    const inputs = { products: [{ connectorId: 'c', payload: lib }] };
+    let c = run(c0.component, 'cladding.assignProduct', { surface: 'free:F1', product: 'w/lib#farba', productKind: 'paint' });
+    const { layouts } = layoutAll(readCladding(c.parts, c.component.settings).part, readCladding(c.parts, c.component.settings).options, inputs);
+    const q = layouts[0].quantities.find(x => x.product === 'w/lib#farba')!;
+    // 5.04 m² × 3 coats × 1.05 / 12 m²/l = 1.4 l → one 2.5 l can
+    expect(q.qty).toBe(1.4);
+    expect(q.boxes).toBe(1);
+    expect(q.derivation).toMatch(/1×2.5 l/);
+    expect(q.name).toMatch(/NCS S 0502-Y/);
+    expect(q.cost).toBe(42);
+    c = run(c, 'cladding.assignProduct', { surface: 'free:F1', product: 'w/lib#tapeta', productKind: 'wallpaper' });
+    const l2 = layoutAll(readCladding(c.parts, c.component.settings).part, readCladding(c.parts, c.component.settings).options, inputs).layouts[0];
+    const w = l2.quantities.find(x => x.product === 'w/lib#tapeta')!;
+    expect(w.extra![0].qty).toBe(Math.ceil(2400 / 700));
+    expect(ceilingQuantity('plasterboard', 10e6, 13000, { board_mm: [1200, 2000] })[0].item).toBe('płyt g-k 1200×2000');
+  });
+});

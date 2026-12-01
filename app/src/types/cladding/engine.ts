@@ -2,7 +2,7 @@
 // catalogue) and the option designs into kernel/tiles layouts, then into the published contracts. Shared by
 // compute (outputs) and the editor (live canvas), so both always show the same numbers.
 import type { FinishLayoutV1_1 as FinishLayout, SurfaceFinishV1_1 as SurfaceFinish } from '../../contracts/r2';
-import { productsOf as libraryProducts } from '../../contracts/r2b';
+import { cansFor, productsOf as libraryProducts, type FinishSpecs } from '../../contracts/r2b';
 import type { SurfaceSet } from '../../contracts/building';
 import type { PatternLibrary } from '../../contracts/library';
 import type { BandSpec, LayoutOptions, Piece, PatternDef, ProductInfo, QtyLine, Ring, SurfaceLayout } from '../../kernel/tiles';
@@ -26,7 +26,10 @@ export interface SurfaceRec {
   status: Status; perimeter_m?: number; free: boolean;
   frame3d?: { origin: [number, number, number]; u: [number, number, number]; v: [number, number, number] };
 }
-export interface ProductRec extends ProductInfo { name: string; color: string; status: Status; source: 'library' | 'local'; price?: { amount: number; unit: string }; roll?: { width_mm: number; length_mm: number }; repeat_mm?: number }
+export interface ProductRec extends ProductInfo { name: string; color: string; status: Status; source: 'library' | 'local'; price?: { amount: number; unit: string }; roll?: { width_mm: number; length_mm: number }; repeat_mm?: number;
+  /** From the library finish specs (B-12): paint colour and coats, available cans, plaster layers, panel module, ceiling board, wallpaper match. */
+  colourSpec?: { system: 'NCS' | 'RAL' | 'manufacturer' | 'hex'; code: string; hex?: string }; coats?: number; cans_l?: number[]; layers?: number;
+  module?: { width_mm: number; gap_mm: number; length_mm: number; battens_mm?: number }; board_mm?: [number, number]; match?: 'straight' | 'offset' | 'random' }
 
 const shortName = (urn: string) => urn.split('#').pop() ?? urn;
 
@@ -54,7 +57,7 @@ export function roomsOf(inputs: ResolvedInputs | undefined): string[] {
   return [...set].sort();
 }
 
-const CATEGORY_KIND: Record<string, ProductInfo['kind']> = { tile: 'tile', board: 'board', paint: 'paint', material: 'plaster' };
+const CATEGORY_KIND: Record<string, ProductInfo['kind']> = { tile: 'tile', board: 'board', paint: 'paint', material: 'plaster', plaster: 'plaster', panel: 'panel', wallpaper: 'wallpaper', carpet: 'carpet', stone: 'stone' };
 /** Library tags refine the finish family ('tapeta', 'lamele', 'laminat', 'winyl', 'wykładzina', 'mikrocement', 'g-k', …). */
 const TAG_KIND: [RegExp, string][] = [[/tapet|wallpaper/i, 'wallpaper'], [/lamel|slat/i, 'slat'], [/laminat/i, 'laminate'], [/winyl|vinyl|lvt/i, 'vinyl'], [/wykładzin|carpet/i, 'carpet'], [/mikrocement|microcement|żywic|epoxy/i, 'resin'], [/g-?k|plasterboard|gips/i, 'plasterboard'], [/listw|skirting/i, 'skirting'], [/kamie|stone/i, 'stone'], [/grunt|primer/i, 'primer']];
 /** Finish products: ProductRef 1.0 (one product) or 1.1 (a whole library catalogue; B-10) + the local catalogue.
@@ -65,18 +68,8 @@ export function productsOf(part: CladdingPart, inputs: ResolvedInputs | undefine
     const payload = x.payload as { status?: Status; product?: unknown; products?: unknown[] } | undefined;
     for (const p of libraryProducts(payload)) {
       if (!p?.urn || out.some(o => o.id === p.urn)) continue;
-      const tagKind = TAG_KIND.find(([re]) => re.test([...(p.tags ?? []), p.name, p.collection ?? ''].join(' ')))?.[1];
-      const kind = (p.category && ['board', 'material', 'other'].includes(p.category) && tagKind) || (p.category ? CATEGORY_KIND[p.category] : undefined) || (p.category ? undefined : p.actual_mm ? 'tile' : 'paint');
-      if (!kind) continue;                                         // fixtures, furniture, lighting… are not finishes
-      const dims = p.actual_mm ? [Math.max(p.actual_mm.w, p.actual_mm.h), Math.min(p.actual_mm.w, p.actual_mm.h)] : undefined;
-      const price = p.prices?.[0];
-      out.push({
-        id: p.urn, name: p.name + (p.nominal ? ` ${p.nominal}` : ''), kind, color: p.colour && /^#[0-9a-f]{3,8}$/i.test(p.colour) ? p.colour : defaultColor(kind), source: 'library',
-        ...(dims ? { length_mm: dims[0], width_mm: dims[1] } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}),
-        ...(p.pack ? { pack: { pcs: p.pack.pcs, ...(p.pack.m2 ? { m2: p.pack.m2 } : {}) } } : {}),
-        ...(price ? { price: { amount: price.amount, unit: price.unit } } : {}),
-        status: (p.status as Status | undefined) ?? payload?.status ?? 'project',
-      });
+      const rec = fromLibrary(p as LibProduct, payload?.status);
+      if (rec) out.push(rec);
     }
   }
   for (const p of part.products) {
@@ -84,6 +77,53 @@ export function productsOf(part: CladdingPart, inputs: ResolvedInputs | undefine
     out.push({ ...p, kind: p.kind, color: p.color ?? defaultColor(p.kind), status: 'project', source: 'local', ...(p.price ? { price: p.price } : {}) });
   }
   return out;
+}
+
+type LibProduct = ReturnType<typeof libraryProducts>[number] & FinishSpecs & { category?: string };
+/** Latest price observation (by date; undated ones keep their order). */
+function latestPrice(prices: readonly { amount: number; unit: string; date?: string }[] | undefined) {
+  if (!prices?.length) return undefined;
+  return [...prices].map((x, i) => ({ x, i })).sort((a, b) => (a.x.date ?? '').localeCompare(b.x.date ?? '') || a.i - b.i).at(-1)!.x;
+}
+/** Library product (ProductRef 1.1 + B-12 finish spec groups) → finish product: family, module size, coverage, pack,
+ *  colour and roll come from the spec group of its category; tags/name refine board/material/other. */
+function fromLibrary(p: LibProduct, payloadStatus: Status | undefined): ProductRec | undefined {
+  const tagKind = TAG_KIND.find(([re]) => re.test([...(p.tags ?? []), p.name, p.collection ?? ''].join(' ')))?.[1];
+  const cat = p.category;
+  let kind: string | undefined =
+    cat === 'trim' ? (/sufit|cornice|gzyms/i.test(`${p.name} ${p.trim?.profile ?? ''}`) ? 'cornice' : /próg|prog|transition|krawęd|edge|narożn/i.test(`${p.name} ${p.trim?.profile ?? ''}`) ? 'profile' : 'skirting')
+      : cat === 'ceiling' ? (p.ceiling?.profile_system && /CD|UD|g-?k/i.test(p.ceiling.profile_system) ? 'plasterboard' : 'ceiling')
+        : cat && ['board', 'material', 'other'].includes(cat) && tagKind ? tagKind
+          : cat ? CATEGORY_KIND[cat] : p.actual_mm ? 'tile' : 'paint';
+  if (!kind) return undefined;                                     // fixtures, furniture, lighting… are not finishes
+  if (kind === 'board' && p.board && tagKind && ['laminate', 'vinyl'].includes(tagKind)) kind = tagKind;
+  const dims = p.actual_mm ? [Math.max(p.actual_mm.w, p.actual_mm.h), Math.min(p.actual_mm.w, p.actual_mm.h)] : undefined;
+  let length_mm = dims?.[0], width_mm = dims?.[1];
+  let coverage: number | undefined, pack: ProductRec['pack'] = p.pack ? { pcs: p.pack.pcs, ...(p.pack.m2 ? { m2: p.pack.m2 } : {}) } : undefined;
+  let color = p.colour && /^#[0-9a-f]{3,8}$/i.test(p.colour) ? p.colour : undefined;
+  const extra: Partial<ProductRec> = {};
+  if (p.paint) {
+    coverage = p.paint.coverage_m2_per_l; pack = { l: Math.max(...p.paint.cans_l) };
+    color = p.paint.hex ?? color;
+    extra.colourSpec = { system: p.paint.system === 'other' ? 'manufacturer' : p.paint.system, code: p.paint.code, ...(p.paint.hex ? { hex: p.paint.hex } : {}) };
+    extra.coats = p.paint.coats; extra.cans_l = p.paint.cans_l;
+  }
+  if (p.plaster) { coverage = p.plaster.consumption_kg_m2; pack = { kg: p.plaster.bag_kg }; if (p.plaster.layers) extra.layers = p.plaster.layers; }
+  if (p.board) { length_mm = p.board.length_mm; width_mm = p.board.width_mm; }
+  if (p.panel) { length_mm = p.panel.length_mm; width_mm = p.panel.module_width_mm + (p.panel.gap_mm ?? 0); extra.module = { width_mm: p.panel.module_width_mm, gap_mm: p.panel.gap_mm ?? 0, length_mm: p.panel.length_mm }; }
+  if (p.wallpaper) { extra.roll = { width_mm: p.wallpaper.roll_width_mm, length_mm: p.wallpaper.roll_length_m * 1000 }; extra.repeat_mm = p.wallpaper.repeat_mm; extra.match = p.wallpaper.match === 'offset' ? 'offset' : p.wallpaper.match === 'free' ? 'random' : 'straight'; }
+  if (p.carpet) extra.roll = { width_mm: p.carpet.roll_width_mm, length_mm: 30000 };
+  if (p.stone?.slab_mm) { length_mm = Math.max(...p.stone.slab_mm); width_mm = Math.min(...p.stone.slab_mm); }
+  if (p.ceiling) extra.board_mm = p.ceiling.board_mm;
+  if (p.trim) { length_mm = p.trim.piece_length_mm; width_mm = p.trim.height_mm; }
+  const price = latestPrice(p.prices);
+  return {
+    id: p.urn, name: p.name + (p.nominal ? ` ${p.nominal}` : ''), kind, color: color ?? defaultColor(kind), source: 'library',
+    ...(length_mm !== undefined ? { length_mm } : {}), ...(width_mm !== undefined ? { width_mm } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}),
+    ...(coverage !== undefined ? { coverage } : {}), ...(pack ? { pack } : {}), ...extra,
+    ...(price ? { price: { amount: price.amount, unit: price.unit } } : {}),
+    status: (p.status as Status | undefined) ?? payloadStatus ?? 'project',
+  };
 }
 /** A product reference as stored in a band: exact id, or the library URN's '#id' / bare id (sku) form. */
 export function findProduct(products: readonly ProductRec[], ref: string | undefined): ProductRec | undefined {
@@ -248,13 +288,16 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
     const scope = [...new Set(uses.map(u => u.surface.urn))];
     const waste = Math.max(...uses.map(u => wasteOf(u.band, c)));
     const kind = uses[0].band.kind;
-    const colour = uses.find(u => u.band.colour)?.band.colour;
+    const colour = uses.find(u => u.band.colour)?.band.colour ?? p?.colourSpec;
     const label = colour ? `${name} (${colour.system} ${colour.code})` : name;
     if (!p) { push(p, { product: id, name, kind: 'other', unit: 'm2', area_m2: a2, qty: a2, wastePct: 0, scope, derivation: 'brak produktu w katalogu – tylko powierzchnia', status: 'to_verify' }); continue; }
     if (kind === 'paint' || p.kind === 'paint') {
-      const coats = Math.max(...uses.map(u => u.band.coats ?? 2));
+      const coats = Math.max(...uses.map(u => u.band.coats ?? p.coats ?? 2));
       const q = paintQuantity(area, coats, p.coverage ?? 10);
-      push(p, { product: id, name: label, kind: 'paint', unit: 'l', area_m2: q.area_m2, qty: q.litres, litres: q.litres, wastePct: 5, scope, derivation: q.derivation, status, ...(p.pack?.l ? { boxes: Math.ceil(q.litres / p.pack.l) } : {}) });
+      // the library lists the can sizes (B-12): least-volume can mix; otherwise whole packs of the one size
+      const cans = p.cans_l?.length ? cansFor(q.litres, p.cans_l) : undefined;
+      const mix = cans?.length ? `; puszki ${[...new Set(cans)].map(v => `${cans.filter(c => c === v).length}×${v} l`).join(' + ')}` : '';
+      push(p, { product: id, name: label, kind: 'paint', unit: 'l', area_m2: q.area_m2, qty: q.litres, litres: q.litres, wastePct: 5, scope, derivation: q.derivation + mix, status, ...(cans?.length ? { boxes: cans.length } : p.pack?.l ? { boxes: Math.ceil(q.litres / p.pack.l) } : {}) });
       continue;
     }
     if (kind === 'plaster' || p.kind === 'plaster') {
@@ -263,20 +306,20 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
       continue;
     }
     if (kind === 'resin' || p.kind === 'resin') {
-      const [q] = resinQuantity(area, p.coverage ?? 1.5, uses[0].band.finish === 'epoxy' ? 1 : 2);
+      const [q] = resinQuantity(area, p.coverage ?? 1.5, p.layers ? 1 : uses[0].band.finish === 'epoxy' ? 1 : 2);   // library consumption is for the whole system
       push(p, { product: id, name: label, kind: 'resin', unit: 'kg', area_m2: a2, qty: q.qty, kg: q.qty, wastePct: 10, scope, derivation: q.derivation, status, ...(p.pack?.kg ? { boxes: Math.ceil(q.qty / p.pack.kg) } : {}) });
       continue;
     }
     if (kind === 'wallpaper' || p.kind === 'wallpaper') {
       const roll = p.roll ?? { width_mm: 530, length_mm: 10050 };
       const m = uses[0].band.module;
-      const lines = uses.map(u => wallpaperQuantity(u.runs, u.height, roll, m?.repeat_mm ?? p.repeat_mm ?? 0, m?.match ?? 'straight'));
+      const lines = uses.map(u => wallpaperQuantity(u.runs, u.height, roll, m?.repeat_mm ?? p.repeat_mm ?? 0, m?.match ?? p.match ?? 'straight'));
       const drops = lines.reduce((x, l) => x + l[0].qty, 0), rolls = lines.reduce((x, l) => x + l[1].qty, 0);
       push(p, { product: id, name: label, kind: 'wallpaper', unit: 'pcs', area_m2: a2, qty: rolls, boxes: rolls, wastePct: 0, scope, derivation: `${drops} brytów; rolki liczone na ścianę: ${lines.map(l => l[1].qty).join(' + ')} = ${rolls} (${lines[0][0].derivation})`, status, extra: lines.flat() });
       continue;
     }
     if (kind === 'slats' || p.kind === 'slat') {
-      const m = uses[0].band.module ?? { width_mm: p.width_mm ?? 30, gap_mm: 10, length_mm: p.length_mm ?? 2700 };
+      const m = uses[0].band.module ?? p.module ?? { width_mm: p.width_mm ?? 30, gap_mm: 10, length_mm: p.length_mm ?? 2700 };
       const lines = uses.map(u => slatQuantity(u.runs, u.height, { width_mm: m.width_mm, ...(m.gap_mm !== undefined ? { gap_mm: m.gap_mm } : {}), length_mm: m.length_mm ?? p.length_mm ?? 2700 }, u.band.direction === 'u' ? 'horizontal' : 'vertical', m.battens_mm ?? 600, waste));
       const pcs = lines.reduce((x, l) => x + l[0].qty, 0), battens = round2(lines.reduce((x, l) => x + l[1].qty, 0));
       push(p, { product: id, name: label, kind: 'slats', unit: 'pcs', area_m2: a2, qty: pcs, wastePct: waste, scope, derivation: `${lines.map(l => l[0].derivation).join('; ')}; łaty ${battens} m`, status, extra: [{ item: 'łaty montażowe', unit: 'm', qty: battens, derivation: 'łaty co 600 mm', role: 'battens' }], ...(p.pack?.pcs ? { boxes: Math.ceil(pcs / p.pack.pcs) } : {}) });
@@ -290,7 +333,7 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
       continue;
     }
     if (kind === 'ceiling' || ['plasterboard', 'ceiling'].includes(p.kind)) {
-      const extra = uses.flatMap(u => ceilingQuantity(u.band.ceiling?.system ?? (p.kind === 'plasterboard' ? 'plasterboard' : 'suspended'), u.area, u.perimeter, u.band.ceiling ?? {}));
+      const extra = uses.flatMap(u => ceilingQuantity(u.band.ceiling?.system ?? (p.kind === 'plasterboard' ? 'plasterboard' : 'suspended'), u.area, u.perimeter, { ...(u.band.ceiling ?? {}), ...(p.board_mm ? { board_mm: p.board_mm } : {}) }));
       const merged = new Map<string, { item: string; unit: QtyLine['unit']; qty: number; derivation: string; role?: string }>();
       for (const l of extra) { const e = merged.get(l.item); if (e) { e.qty = round2(e.qty + l.qty); e.derivation += `; ${l.derivation}`; } else merged.set(l.item, { ...l }); }
       const lines = [...merged.values()], main = lines[0];

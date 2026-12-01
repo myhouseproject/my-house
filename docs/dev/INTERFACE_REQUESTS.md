@@ -1141,3 +1141,11 @@ taller than the viewport (812 px split → 1335 px editor): the side panel's con
 canvas editors are fitted into an area that extends below the screen. Suggest `min-height: 0` on `.sh-edbody` and
 `.sh-editor` and `overflow: auto` on the panel body. The cladding root is now `flex: 1 1 0; min-height: 0; overflow: hidden`
 so it never drives the height itself.
+
+## A2-11 – B-12 reconciled (status)
+Finishes reads the ProductRef 1.1 finish spec groups (contracts/r2b.ts `FinishSpecs`) as the source of family, size,
+coverage, pack, colour and roll: paint (coverage, coats, NCS/RAL code + hex, can sizes → least-volume can mix via
+`cansFor`), plaster/microcement (consumption, bag), wallpaper (roll, repeat, match), panel/slats (module + gap →
+pitch, module for lamele quantities), board (length × width, pack), carpet (roll width), stone (slab), ceiling
+(board size, CD/UD → plasterboard), trim (piece length, height; profile/name → skirting, cornice or profile); the latest
+dated price is used. A2-09's ProductRef request is covered by these groups – no further contract change needed.

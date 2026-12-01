@@ -36,7 +36,7 @@ const bandDefaults = (k: z.infer<typeof ProductKind>): Partial<BandDesign> => (
   k === 'plasterboard' ? { ceiling: { system: 'plasterboard' } } : k === 'ceiling' ? { ceiling: { system: 'suspended' } } :
   k === 'slat' ? { module: { width_mm: 30, gap_mm: 15, length_mm: 2700 } } : k === 'wallpaper' ? { module: { width_mm: 530, match: 'straight' } } :
   k === 'laminate' || k === 'vinyl' ? { finish: k, pattern: 'brick-1/3', joint: { width_mm: 0, color: '#B8B2A7' } } : k === 'board' ? { pattern: 'brick-1/3', joint: { width_mm: 0, color: '#B8B2A7' } } :
-  k === 'resin' ? { finish: 'microcement' } : k === 'paint' ? { coats: 2 } : {});
+  k === 'resin' ? { finish: 'microcement' } : {});   // paint coats: band value, else the library product's, else 2
 const nextBandId = (d: SurfaceDesign | undefined) => { for (let i = 1; ; i++) if (!d?.bands.some(b => b.id === `B${i}`)) return `B${i}`; };
 const sample = (parts: Readonly<Parts>) => { const f = finishes(undefined, parts); return { fin: f[0], band: f[0]?.bands[0] }; };
 
