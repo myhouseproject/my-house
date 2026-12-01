@@ -140,3 +140,31 @@ describe('auto-layout is deterministic (E05-F03-S02)', () => {
     expect(two).toEqual(one);
   });
 });
+
+describe('keyboard order and spoken description (E05-F01-S03)', () => {
+  it('DFS order: roots by position, consumers before the next root; description names sources and status', async () => {
+    const { keyboardOrder, nodeDescription } = await import('./keyboard');
+    const node = (id: string, name: string, ins: string[] = []) => ({ id, name, typeId: 't.' + id, category: 'building' as const, freshness: 'fresh' as const, planned: false, external: false, problems: 0,
+      inputs: ins.map(p => ({ name: p, label: { pl: p === 'm' ? 'Pomiary' : p, en: p === 'm' ? 'Measurements' : p }, contract: 'X@^1', dataType: 'other' as const, required: true, multi: false, connected: true, defaultPolicy: 'live' as const })), outputs: [] });
+    const edge = (src: string, dst: string, port: string) => ({ id: `${src}-${dst}`, connectorId: 'c', policy: 'live' as const, state: 'ok' as const, dataType: 'other' as const, filtered: false, source: { component: src, port: 'o' }, target: { component: dst, port } });
+    const g = { nodes: [node('plan', 'Rzut Parter', ['m']), node('survey', 'Inwentaryzacja Parter'), node('sched', 'Zestawienie', ['m']), node('pdf', 'Dokumenty')], edges: [edge('survey', 'plan', 'm'), edge('plan', 'sched', 'm')] };
+    const boxes = { survey: { x: 0, y: 0, w: 1, h: 1 }, pdf: { x: 0, y: 200, w: 1, h: 1 }, plan: { x: 300, y: 0, w: 1, h: 1 }, sched: { x: 600, y: 0, w: 1, h: 1 } };
+    expect(keyboardOrder(g as never, boxes).map(o => `${o.id}:${o.level}`)).toEqual(['survey:1', 'plan:2', 'sched:3', 'pdf:1']);
+    const d = nodeDescription(g as never, 'plan', { locale: 'en', L: l => l.en, typeName: () => 'Floor plan', status: () => 'up to date' });
+    expect(d).toBe('Rzut Parter, Floor plan; 1 input: Measurements from Inwentaryzacja Parter; feeds Zestawienie; status up to date');
+  });
+});
+
+describe('incompatible drop explanation (E05-F02-S07)', () => {
+  it('names the refused type, the data type and suggests types with a compatible input', async () => {
+    const { explainRefusal } = await import('./keyboard');
+    const { createRegistry } = await import('../../sdk/define');
+    const { BUILTIN_TYPES } = await import('../../sdk/catalog');
+    const reg = createRegistry(BUILTIN_TYPES);
+    const r = explainRefusal(reg, 'myhouse.floorplan', 'ProductRef@1.0.0', 'pl');
+    expect(r.text).toMatch(/nie przyjmuje danych: .+\. Czy chodziło o: /);
+    expect(r.suggestions.length).toBeGreaterThan(0);
+    for (const id of r.suggestions) expect(reg.get(id)!.manifest.ports.inputs.some(i => i.contract.startsWith('ProductRef'))).toBe(true);
+    expect(explainRefusal(reg, 'myhouse.floorplan', 'ProductRef@1.0.0', 'en').text).toMatch(/doesn't accept .+\. Did you mean/);
+  });
+});

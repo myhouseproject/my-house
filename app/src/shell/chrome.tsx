@@ -2,6 +2,7 @@
 // undo/redo, save-state pill) and the phone bottom navigation (ux.md §3).
 import { useEffect, useRef, useState } from 'react';
 import { Button, I, Icon, IconButton, Menu, Pill, Tooltip, cx, type MenuItem } from '../ds';
+import { explorer } from './explorerHost';
 import { useShell } from './context';
 import { WsChip, folderPath } from './common';
 import { R, href, type Route } from './router';
@@ -108,7 +109,7 @@ function WorkspacesFlyout({ onClose, onNew }: { onClose(): void; onNew(): void }
 
 // ---------- top bar ----------
 export function TopBar({ onSwitcher }: { onSwitcher?(): void }) {
-  const { t, snap, runtime, overlays, isPhone, route, navigate } = useShell();
+  const { t, snap, runtime, overlays, isPhone, route, navigate, locale } = useShell();
   const problems = snap.problems.filter(p => p.severity !== 'info').length;
   const title = usePageTitle();
   if (isPhone) {
@@ -138,6 +139,7 @@ export function TopBar({ onSwitcher }: { onSwitcher?(): void }) {
         <Icon d={I.search} size={16} /><span className="ds-grow">{t('top.search')}</span><kbd className="ds-kbd">Ctrl K</kbd>
       </button>
       <span className="ds-grow" />
+      <IconButton icon={I.browse} label={locale === 'pl' ? 'Eksplorator obiektów (Ctrl Shift E)' : 'Object explorer (Ctrl Shift E)'} onClick={() => explorer.toggle()} aria-keyshortcuts="Control+Shift+E" />
       <IconButton icon={I.problems} label={`${t('top.problems')} (${snap.problems.length})`} badge={problems || undefined} active={overlays.problems} onClick={() => overlays.setProblems(!overlays.problems)} />
       <IconButton icon={I.undo} label={t('top.undo')} disabled={!snap.undo.length} onClick={() => runtime.undo()} />
       <IconButton icon={I.redo} label={t('top.redo')} disabled={!snap.redo.length} onClick={() => runtime.redo()} />

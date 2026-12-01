@@ -3,6 +3,8 @@ import type { ImpactReport } from '../core/runtime';
 import type { ImpactSummary } from '../runtime/history';
 import { Pill, StatusPill } from '../ds';
 import { useShell } from './context';
+import { useEffect, useState } from 'react';
+import { ext } from './rt';
 
 export function ImpactSummaryView({ summary }: { summary: ImpactSummary }) {
   const { t, snap } = useShell();
@@ -40,5 +42,26 @@ export function ImpactReportView({ report }: { report: ImpactReport }) {
       </table>
       {report.problemsAdded.length > 0 && <ul className="sh-plainlist">{report.problemsAdded.map((p, k) => <li key={k}><Pill tone="warning" glyph="⚠">{p.severity}</Pill> {p.message}</li>)}</ul>}
     </div>
+  );
+}
+
+/** E05-F01-S02: components of OTHER workspaces that consume this component – listed in impact analysis, never drawn. */
+export function ExternalConsumers({ component }: { component: string }) {
+  const { runtime, locale } = useShell();
+  const [list, setList] = useState<{ workspace: string; component: string; name: string; port: string; policy: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const rx = ext(runtime);
+    if (!rx.externalConsumers) { setList([]); return; }
+    rx.externalConsumers(component).then(l => { if (live) setList(l); }, () => { if (live) setList([]); });
+    return () => { live = false; };
+  }, [component, runtime]);
+  if (!list?.length) return null;
+  const pl = locale === 'pl';
+  return (
+    <section className="sh-extcons" aria-label={pl ? 'Odbiorcy w innych obszarach roboczych' : 'Consumers in other workspaces'}>
+      <h4 className="ds-caps">{pl ? 'W innych obszarach roboczych' : 'In other workspaces'}</h4>
+      <ul className="sh-plainlist">{list.map(x => <li key={x.workspace + x.component}>↗ {x.workspace} · <strong>{x.name}</strong> <span className="ds-muted">({x.port}, {x.policy === 'pinned' ? (pl ? 'przypięte – zmiana dotrze po ich aktualizacji' : 'pinned – they update when they choose') : x.policy})</span></li>)}</ul>
+    </section>
   );
 }

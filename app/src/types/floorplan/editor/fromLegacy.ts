@@ -65,7 +65,8 @@ export function openingDeltaSign(parts: Readonly<Parts>, sol: PlanSolution, id: 
 }
 
 /** Stored plan annotations (annotations.yaml). */
-export interface StoredAnnotation { id: string; kind: 'text' | 'dimension' | 'leader'; at: [number, number]; to?: [number, number]; text?: string }
+export interface AnnFace { wall: string; side: -1 | 1; face?: 'core' | 'finish' | 'axis' }
+export interface StoredAnnotation { id: string; kind: 'text' | 'dimension' | 'leader'; at: [number, number]; to?: [number, number]; text?: string; a?: AnnFace; b?: AnnFace }
 export function storedAnnotations(parts: Readonly<Parts>): StoredAnnotation[] {
   try { return planParts(parts).annotations.annotations as StoredAnnotation[]; } catch { return []; }
 }

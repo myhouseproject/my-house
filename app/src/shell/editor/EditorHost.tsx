@@ -10,7 +10,7 @@ import { Component as ReactComponent, Fragment, Suspense, lazy, useCallback, use
 import type { ComponentId, Json, LoadedComponent, ProjectState, Urn } from '../../core/model';
 import type { EditorProps, ResolvedInputs } from '../../sdk/plugin';
 import type { EditorFrame, EditorLifecycle, FrameRibbonGroup, FrameRibbonTab, FrameStatusItem } from '../../sdk/frame';
-import { Banner, Button, Dialog, EmptyState, I, IconButton, Menu, Pane, Pill, Ribbon, Skeleton, StatusPill, Tabs, cx, useToast, type RibbonGroup } from '../../ds';
+import { Banner, Button, Dialog, EmptyState, I, IconButton, Menu, Pane, Pill, Ribbon, Skeleton, StatusPill, Tabs, cx, useMediaQuery, useToast, type RibbonGroup } from '../../ds';
 import { useShell } from '../context';
 import { TypeIcon, folderPath, useVerbs } from '../common';
 import { fmtDateTime, fmtRelative } from '../format';
@@ -21,8 +21,15 @@ import { checkRoute, ownerOfUrn, routeTargetId } from '../../commands/route';
 import { lifecycles } from './lifecycle';
 import { ext } from '../rt';
 import type { LastImpact, PastView } from '../../runtime/runtime';
-import { ImpactSummaryView } from '../impactView';
+import { ExternalConsumers, ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
+import { whyStore } from './whyHost';
+// R2 views loaded on demand (keep the shell bundle within budget)
+const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
+const DetailsPage = lazy(() => import('./DetailsPage').then(m => ({ default: m.DetailsPage })));
+// sdk/options is loaded with the options bar (only types wrapped by withOptions have the 'options.yaml' part)
+const OptionsBar = lazy(() => import('./OptionsBar').then(m => ({ default: m.OptionsBar })));
+const isOptionsPlugin = (p: { definition: { parts: Record<string, unknown> } } | undefined) => !!p?.definition.parts['options.yaml'];
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
 function editorFor(typeId: string, load: () => Promise<{ default: ComponentType<EditorProps> }>) {
@@ -40,8 +47,13 @@ class EditorBoundary extends ReactComponent<{ fallback: (e: Error) => ReactNode;
 
 const IMPACT_THRESHOLD_DEFAULT = 500;   // zł (E06-F03-S02), workspace setting `impactThresholdPLN`
 
-export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; params: EditorParams }) {
+/** E01-F01-S05: the right pane of a split editor area – its own view state, selection shared with the primary. */
+export interface SecondaryPane { primaryId: ComponentId; primaryParams: EditorParams; onClose(): void }
+
+export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: string; id: ComponentId; params: EditorParams; secondary?: SecondaryPane }) {
   const s = useShell();
+  const [localParams, setLocalParams] = useState<EditorParams>({});
+  const params: EditorParams = secondary ? { ...localParams, sel: secondary.primaryParams.sel } : routeParams;
   const { t, snap, registry, runtime, navigate, locale, isPhone, prefs, prefsState, typeName } = s;
   const rx = ext(runtime);
   const verbs = useVerbs();
@@ -54,10 +66,14 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
   const readOnly = !!params.at;
   const [editingName, setEditingName] = useState(false);
   const typeId = lc?.component.type.id ?? current?.component.type.id ?? '';
+  // E34-F01-S02 tablet (768–1279 px): simplified single-row ribbon with overflow; below 1024 px panes overlay the
+  // canvas (never pinned) and start closed, so the canvas keeps the full width for pencil work.
+  const isTablet = useMediaQuery('(min-width: 768px) and (max-width: 1279px)') && !isPhone;
+  const overlayPane = useMediaQuery('(max-width: 1023px)') && !isPhone;
   const paneState = prefsState.panes[typeId] ?? { width: 340, open: !isPhone };
   const [paneOpenPhone, setPaneOpenPhone] = useState(false);
-  const paneOpen = isPhone ? paneOpenPhone : paneState.open;
-  const setPaneOpen = (v: boolean) => (isPhone ? setPaneOpenPhone(v) : prefs.setPane(typeId, { open: v }));
+  const paneOpen = isPhone || overlayPane ? paneOpenPhone : paneState.open;
+  const setPaneOpen = (v: boolean) => (isPhone || overlayPane ? setPaneOpenPhone(v) : prefs.setPane(typeId, { open: v }));
   const pane: EditorPane = params.pane ?? 'props';
   const [focusMode, setFocusMode] = useState(false);
   const [ribbonTab, setRibbonTab] = useState('home');
@@ -103,7 +119,13 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
     return () => { live = false; clearTimeout(h); };
   }, [topId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setParams = (p: Partial<EditorParams>) => navigate(R.component(ws, id, { ...params, ...p }), { replace: true });
+  const setParams = (p: Partial<EditorParams>) => {
+    if (!secondary) { navigate(R.component(ws, id, { ...params, ...p }), { replace: true }); return; }
+    // secondary pane: selection is shared through the primary's URL; everything else stays local
+    const { sel, ...rest } = p;
+    if ('sel' in p) navigate(R.component(ws, secondary.primaryId, { ...secondary.primaryParams, sel }), { replace: true });
+    if (Object.keys(rest).length) setLocalParams(lp => ({ ...lp, ...rest }));
+  };
   const outputs = (params.at ? past?.result.outputs : snap.outputs) ?? {};
   const state: ProjectState | undefined = params.at ? past?.state : snap.current ?? undefined;
   const inputs = useMemo<ResolvedInputs>(() => {
@@ -126,6 +148,9 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
   // ---- keyboard: F focus mode, Ctrl F1 ribbon, Ctrl . pane ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // split area: only the pane holding focus reacts to the editor shortcuts
+      const paneEl = (e.target as HTMLElement | null)?.closest?.('[data-split-pane]');
+      if (paneEl ? paneEl.getAttribute('data-split-pane') !== key : !!secondary) return;
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
       if (e.key === 'F1' && e.ctrlKey) { e.preventDefault(); prefs.setRibbonSimple(!prefs.get().ribbonSimple); return; }
       if ((e.ctrlKey || e.metaKey) && e.key === '.') { e.preventDefault(); setPaneOpen(!paneOpen); return; }
@@ -198,7 +223,12 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
       navigate(R.component(workspace, target, select?.length ? { sel: select } : {}));
     },
     frame,
-    ...({ stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (msg: string) => toast({ text: msg }) }),
+    ...({
+      stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (msg: string) => toast({ text: msg }),
+      // R2 E06-F02-S10 "why"; R1 D-05 read-only output of another component
+      explain: (urn: string, field?: string) => whyStore.open({ urn: urn.includes('/') || !urn.includes('#') ? urn : `${ws}/${urn}`, ...(field ? { field } : {}) }),
+      outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
+    }),
   };
   const Editor = !planned && plugin ? editorFor(c.type.id, plugin.ui.editor) : null;
 
@@ -227,6 +257,7 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
     analyze: [
       { id: 'impact', label: t('rb.impact'), commands: [
         { id: 'what', label: t('imp.showWhat'), icon: I.info, onClick: () => setShowWhat(true), disabled: !impact },
+        { id: 'compare', label: locale === 'pl' ? 'Porównaj' : 'Compare', icon: I.layout, size: 'small' as const, onClick: () => setParams({ compare: params.compare ? undefined : 'draft|draft' }), active: !!params.compare },
         { id: 'problems', label: t('cmd.problems'), icon: I.problems, size: 'small', onClick: () => s.overlays.setProblems(true) },
         { id: 'canvas', label: t('io.showInCanvas'), icon: I.connections, size: 'small', onClick: () => navigate(R.connections(ws, c.id)) },
         ...(rx.verifyDependsOn ? [{ id: 'verify', label: t('rb.verifyDeps'), icon: I.check, size: 'small' as const, onClick: () => { void rx.verifyDependsOn!().then(ms => toast({ text: ms.length ? ms.map(x => x.message).join('\n') : t('rb.verifyOk'), tone: ms.length ? 'warning' : 'success' })); } }] : []),
@@ -275,11 +306,17 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
             ) : <h1 className="sh-edhead__name" onDoubleClick={() => setEditingName(true)} title={t('c.rename')}>{c.name}</h1>}
             {!isPhone && <span className="sh-edhead__type">{typeName(c.type.id)}</span>}
           </div>
-          {!isPhone && <Pill glyph="◇" title={t('ed.variantHint')}>{t('ed.variantBase')}</Pill>}
+          {isOptionsPlugin(plugin) ? (
+            <Suspense fallback={null}><OptionsBar plugin={plugin!} lc={lc} variants={(outputs[c.id] ?? {}).variants as never} locale={locale} readOnly={readOnly}
+              dispatch={(type, payload, label) => guard(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload: payload as Json, label }))}
+              onCompare={(a, b) => setParams({ compare: `${a}|${b}` })} /></Suspense>
+          ) : !isPhone && <Pill glyph="◇" title={t('ed.variantHint')}>{t('ed.variantBase')}</Pill>}
           <StatusPill freshness={status?.freshness} locale={locale} />
           {!isPhone && <button type="button" className="sh-edhead__ver ds-num" onClick={() => { setParams({ pane: 'changes' }); setPaneOpen(true); }}>v{c.type.version} · {readOnly ? t('past.version', { v: params.at!, at: past?.at ? fmtDateTime(past.at, locale) : '' }) : t('ed.editingAt', { t: fmtRelative(c.lifecycle.modified.at, locale) })}</button>}
           <span className="ds-grow" />
           {!isPhone && !readOnly && <IconButton icon={I.edit} label={t('c.rename')} onClick={() => setEditingName(true)} />}
+          {secondary && <IconButton icon={I.close} label={locale === 'pl' ? 'Zamknij podział' : 'Close split'} onClick={secondary.onClose} />}
+          <IconButton icon={I.info} label={locale === 'pl' ? 'Szczegóły składnika' : 'Component details'} active={!!params.details} onClick={() => setParams({ details: params.details ? undefined : 'overview' })} />
           <IconButton icon={I.connections} label={t('ed.openCanvas')} onClick={() => navigate(R.connections(ws, c.id))} />
           <IconButton icon={paneOpen ? I.chevronRight : I.chevronLeft} label={t('ed.pane')} active={paneOpen} onClick={() => setPaneOpen(!paneOpen)} aria-keyshortcuts="Control+." />
           {!readOnly && current && <Menu label={t('c.more')} items={verbs.items(current, { exclude: ['open'] })} />}
@@ -287,7 +324,7 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
       )}
       {!focusMode && !isPhone && (
         <Ribbon label={t('rb.label')} tabs={ribbonTabs} activeTab={ribbonTab} onTab={setRibbonTab} groups={groups}
-          simplified={prefsState.ribbonSimple} onSimplified={v => prefs.setRibbonSimple(v)} />
+          simplified={prefsState.ribbonSimple || isTablet} overflow={isTablet} onSimplified={v => prefs.setRibbonSimple(v)} />
       )}
       {readOnly && (
         <div className="sh-pastbar" role="status">
@@ -312,13 +349,18 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
           {Editor ? (
             <EditorBoundary resetKey={c.type.id + (params.at ?? '')} fallback={e => <FallbackEditor kind="error" detail={e.message} />}>
               <Suspense fallback={<div className="sh-page"><Skeleton rows={3} height={88} /><p className="ds-hint">{t('ed.loading')}</p></div>}>
-                <div className="mh-editor" data-readonly={readOnly || undefined}><Editor key={params.at ?? 'live'} {...props} /></div>
+                {params.details
+                  ? <DetailsPage lc={lc} tab={params.details} onTab={d => setParams({ details: d })} onOpenEditor={() => setParams({ details: undefined })} />
+                  : params.compare && plugin
+                  ? <CompareView plugin={plugin} lc={lc} inputs={inputs} draftOutputs={outputs[c.id] ?? {}} param={params.compare} onChange={v => setParams({ compare: v })} onClose={() => setParams({ compare: undefined })} />
+                  : <div className="mh-editor" data-readonly={readOnly || undefined}><Editor key={params.at ?? 'live'} {...props} /></div>}
               </Suspense>
             </EditorBoundary>
           ) : <FallbackEditor kind={plugin ? 'planned' : 'unknown'} onIO={openIO} typeId={c.type.id} />}
         </main>
+        {paneOpen && !focusMode && overlayPane && <button type="button" className="sh-edpane__scrim" aria-label={t('c.close')} onClick={() => setPaneOpen(false)} />}
         {paneOpen && !focusMode && (
-          <div className={cx('sh-edpane', isPhone && 'is-sheet', isPhone && `is-detent-${detent}`)} style={isPhone ? undefined : { width: paneState.width }}>
+          <div className={cx('sh-edpane', isPhone && 'is-sheet', isPhone && `is-detent-${detent}`, overlayPane && 'is-overlay')} style={isPhone ? undefined : { width: overlayPane ? Math.min(paneState.width, 380) : paneState.width }}>
             {!isPhone && <div className="sh-edpane__resize" role="separator" aria-orientation="vertical" aria-label={t('ed.resize')} aria-valuenow={paneState.width} aria-valuemin={260} aria-valuemax={640} tabIndex={0}
               onPointerDown={startResize}
               onKeyDown={e => { if (e.key === 'ArrowLeft') prefs.setPane(typeId, { width: Math.min(640, paneState.width + 20) }); if (e.key === 'ArrowRight') prefs.setPane(typeId, { width: Math.max(260, paneState.width - 20) }); }} />}
@@ -363,6 +405,7 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
       </Dialog>
       <Dialog open={showWhat} onClose={() => setShowWhat(false)} width={720} title={t('imp.showWhat')} closeLabel={t('c.close')} footer={<Button onClick={() => setShowWhat(false)}>{t('c.close')}</Button>}>
         {impact ? <ImpactSummaryView summary={impact.summary} /> : <p className="ds-hint">{t('imp.none')}</p>}
+        <ExternalConsumers component={c.id} />
       </Dialog>
     </div>
   );

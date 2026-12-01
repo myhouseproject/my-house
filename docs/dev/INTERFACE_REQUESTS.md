@@ -877,3 +877,99 @@ the editor would `await import()` it only for HEIC files.
 
 D-12 (documents page inventory) – **resolved**: pdf.js in a Documents worker (`types/documents/pdf/`), `documents.setPages`
 re-reads PDFs uploaded before R2. D-08 and R1-A7 – implemented as staged contracts (B-01).
+
+---
+
+# R2 – F platform
+
+## R2-F-01 – Component options A/B/C: `sdk/options.ts` (for agent A, cladding – adopt at integration)
+E08-F03-S01 is a generic SDK helper; nothing in core/, engine or the bus changes.
+
+```ts
+import { withOptions, optionViews, activeOptionId } from '../../sdk';
+export default withOptions(claddingPlugin, { parts: ['layout.yaml'] /* the parts that differ per option */ });
+```
+What the wrapper adds:
+- part `options.yaml/1` `{ list: [{ id: 'A', name: 'A', note?, parts? }] }`. **Swap layout:** the type's ordinary
+  parts always hold the ACTIVE option, so existing commands and the editor keep working unchanged; inactive options
+  keep their own copy of the optioned parts in `list[i].parts`. Active id = component setting `option`
+  (`activeOptionId(parts, settings)` falls back to the first option).
+- commands `<ns>.option.duplicate {from?, id?, name?, activate?}`, `.rename {id, name, note?}`, `.delete {id}`,
+  `.activate {id}` (`<ns>` = last segment of the type id, e.g. `cladding.option.*`); each is one undo step, carries
+  fuzz generators, the last option cannot be deleted, at most 8 options.
+- output `variants: VariantSet@1.0.0` computed by the engine over ALL options at once: per option `measures` = the
+  type's `MeasureDef`s evaluated on that option's parts (or `spec.measures(view, ctx, inputs)`), `summary` (or
+  `spec.summary`). Every other output keeps computing the active option, so downstream follows a switch.
+- Outputs that must carry all options (FinishLayout has `finishes[].option` and `options[]`) use
+  `optionViews(parts, ctx.settings, ['layout.yaml'])` → `[{ id, name, active, parts }]` and compute each view.
+- The editor host shows an option switcher (radiogroup A | B | C, menu: duplicate, rename, compare, delete) for any
+  wrapped type – the cladding editor needs no option UI of its own (it may still offer one).
+- Components created before the type adopted options: `ensureOptionsPart(parts)`; readers are tolerant (missing part = A only).
+
+Requests:
+- **(B, contracts, additive VariantSet 1.1):** `options[].active?: boolean` and `options[].name?` – today the active
+  flag is only derivable from the owner's settings; the compare view and decision board would like it in the payload.
+- **(A):** wrap the cladding plugin as above, declare `MeasureDef`s (area m², pieces, cuts, boxes, waste %) so the
+  VariantSet carries them, and emit FinishLayout `options[]` from `optionViews`.
+
+## R2-F-02 – Field mapping on connectors (E04-F02-S07) – info for all consumers
+`Connector.mapping` (already in core/model) now has a meaning for connectors whose source contract differs from the
+input's: `{ <target record field>: <source column id> | '=<constant>' }`. A `Table` output may be connected to any
+input whose contract has a record collection (Quantities.lines, Budget.lines, …); other collection contracts need an
+explicit mapping. Unmapped fields are auto-matched by name/synonym (Nazwa→item, Ilość→qty, J.m.→unit, Zapas→waste);
+`id ← row id`, arrays ← `[]`, `status ← row status | 'assumed'`, `derivation ← "<source> wiersz <id> (…)"`. Values are
+coerced (comma decimals, `10%` → 0.1, unit aliases m²/szt./mb). Unmapped required fields block the consumer's
+outputs with "Mapowanie pól wejścia „…”: brak przypisania dla wymaganych pól: …" (problem id
+`<component>:mapping:<connector>`). Code: `engine/fieldmap.ts`; UI: `shell/editor/FieldMappingDialog.tsx` (opened
+from Inputs & outputs → Edit mapping…, and right after connecting a mapped source). No interface change requested.
+- **(B, optional):** a CSV/XLSX import that publishes `Table@1.1` (e.g. in documents or library) makes this usable
+  without a costs-specific importer.
+
+## R2-F-03 – Underlay vector segments for Trace (agent B, `types/underlay/`, additive)
+The floor plan reads `pages[].vectors: { a: [x, y], b: [x, y] }[]` in **mm, plan frame** (already transformed – not
+px) from the underlay output (`ScaledUnderlay` page list). The editor merges collinear strokes (`editor/trace.ts`),
+offers them as Trace snaps and a "Ściana z podkładu" tool (click/Enter: one face → wall on the location line; two
+parallel faces 60–600 mm apart → wall on the axis, thickness reported). Older px polylines (`vectors: Pt[][]`)
+keep working. Please declare the field additively (ScaledUnderlay 1.x) and cap it (e.g. ≤ 50 000 segments/page,
+strokes shorter than 20 mm dropped) – the merge handles 20 k strokes in ~100 ms.
+
+## R2-F-04 – "Why is this value what it is?" from any editor (E06-F02-S10) – for schedule/costs/room/cladding owners
+EditorHost now passes two host extras (sdk/host.ts `EditorHostExtras`, read with `hostExtras(props)`):
+- `explain(urn, field?)` opens the chain dialog (engine/why.ts: record → URN references / expression identifiers /
+  same element upstream → … → survey reading with its spec as source). Put `<WhyButton explain={hostExtras(props).explain}
+  urn="ws/comp#R07.S2" field="netArea_m2" />` (sdk/ui) next to numbers in schedule cells, cost lines and inspectors.
+  Records are found by their contract key, so payload records need a stable key and, ideally, `scope`/`source` URNs or an
+  `expression`/`derivation` naming upstream record keys.
+- `outputOf(component, port)` – read-only output of any component (R1 D-05, done).
+Request (tech lead): freeze both in `EditorProps` (optional).
+
+## R2-F-05 – Object Explorer drop payload (E01-F01-S06) – for agent C (sheets)
+Dragging a component from the explorer (Ctrl Shift E) sets `dataTransfer` type `application/x-myhouse-component` with
+JSON `{ ws, id, type, name }` (`shell/explorerHost.ts COMPONENT_MIME`). The connections canvas shows/selects the node.
+**Request (C):** the sheet editor accepts this drop and adds the component's view (Drawing2D output) to the sheet.
+
+## R2-F-06 – `floorplan.addAnnotation` a?/b? (R1 C-03, done in F's types/floorplan) – catalogue freeze
+Dimension annotations may carry `a?/b?: { wall, side, face? }`; the stored points follow the faces when walls move
+(editor/display.ts `followFace`), the Dimension tool binds ends snapped onto faces. `commands.api.ts` is frozen, so the
+command type extends it locally – **request (tech lead):** add `a?: FaceRef; b?: FaceRef` to the catalogue entry.
+
+## R2-F-07 – engine / runtime additions (F-owned, additive; please merge into core/ at integration)
+- `EngineEx.setExternals(provider)` + `ExternalProvider` (engine/engine.ts): cross-workspace sources (E04-F03-S01).
+- `EngineResultEx.timings[] / totalMs` (per port ms, memo hit, logs) – dev panel (E38-F03-S04).
+- `Runtime.engineJobs()`, `externalConsumers(id)`, `externalUpdates()`, `externalComponents()`, `reloadExternal(ws)`.
+- Field mapping in the engine (R2-F-02) and part upgrades on load (`sdk/parts.ts upgradeParts`, R1-A2 done: older part
+  versions migrate, parts a type added later come from `create()`, PartRefs updated, written at the next save).
+- `EditorParams` gains `compare`, `split`, `details`; the connections route gains `canvas` (router.ts).
+
+## R2-F-08 – status of R1 items addressed to F
+- A2 part migrations on load – **done** (R2-F-07). A3 `levelDefs` input on the floor plan – **not done**: the model's
+  `levelDefs` output depends on its `levels` input (the plans), so plan ← model.levelDefs is a port cycle. Needs the
+  model (E/B) to publish LevelDefs from its own parts only; then add the port (one line in floorplan/index.ts + INPUTS).
+- C-03 – **done** (R2-F-06). D-05 – **done** (R2-F-04). C-09 landscape phone – **done** (phone layout when
+  height < 520 px and width < 1024 px).
+
+## R2-F-09 – shell bundle budget (tech lead, all agents)
+After lazy-loading every R2 shell view the shell is at **299.9 KB gz of the 300 KB budget** (docs/dev/perf/bundle-size.mjs).
+js-yaml (~104 KB raw) and the floor plan/schedule/survey/model command modules sit in the entry chunk because the
+runtime registry imports the plugins eagerly; any further growth trips the bench job. Suggest: register plugins with
+lazy `commands`/`outputs` or move YAML parsing to a lazily imported store module.
