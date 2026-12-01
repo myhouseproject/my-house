@@ -106,6 +106,10 @@ export interface Problem {
   urn?: Urn;
   message: string;
   fix?: { label: string; command: CommandEnvelope };
+  /** Additive (E40 rules): how to fix it, in words. */
+  hint?: string;
+  /** Additive (E40 rules): the rule behind the problem – citation ("WT 2026 §74 ust. 1–2 · wt26.openings.door-sanitary"), rule id, verify flag. */
+  source?: { label: string; rule: string; verify?: boolean };
 }
 
 // ---------- commands ----------

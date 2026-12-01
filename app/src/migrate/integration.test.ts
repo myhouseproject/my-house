@@ -18,8 +18,9 @@ describe('synthetic legacy project through the real engine and plugins', () => {
     const registry = createBuiltinRegistry(), engine = createEngine({ purityCheck: true });
 
     const before = await engine.evaluate(states[0], registry);
-    // errors of any kind + 'contract not registered' warnings (plugin checks may warn, e.g. a reading awaiting verification)
-    const serious = (r: typeof before) => r.problems.filter(p => p.severity === 'error' || p.id.includes(':unknown-contract:')).map(p => `${p.severity} ${p.component}: ${p.message}`);
+    // errors of any kind + 'contract not registered' warnings (plugin checks may warn, e.g. a reading awaiting verification);
+    // building-rule findings (WT 2026, p.source) are design feedback on the synthetic house, not engine failures
+    const serious = (r: typeof before) => r.problems.filter(p => (p.severity === 'error' && !p.source) || p.id.includes(':unknown-contract:')).map(p => `${p.severity} ${p.component}: ${p.message}`);
     expect(serious(before)).toEqual([]);
 
     const fresh = await legacyFreshIds(projectFiles, manifestYaml);

@@ -15,8 +15,16 @@ import { checkUnits, unitOfColumn } from './units';
 import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
 import { productsOf } from '../../contracts/r2b';
 import { xlsx } from './xlsx';
+import { classifyRoom, daylight, needsDaylight } from '../../kernel/rules';
 
-type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean };
+/** WT 2026 §53 ust. 2 (wt26.spaces.daylight-ratio): '✓' / '✗' for rooms that need daylight (by room use), '–' otherwise. */
+export function daylightCell(room: Record<string, unknown>, openings: Record<string, unknown>[]): string {
+  if (!needsDaylight(classifyRoom(String(room.name ?? '')).uses)) return '–';
+  const area = openings.filter(o => o.kind === 'window' && Array.isArray(o.rooms) && (o.rooms as string[]).includes(String(room.urn))).reduce((a, o) => a + (Number(o.area_m2) || 0), 0);
+  return daylight(area, Number(room.area_m2) || 0).ok ? '✓' : '✗';
+}
+
+type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean; rule?: 'daylight' };
 const s = (id: string, pl: string, en: string, expr: string): Col => ({ id, label: { pl, en }, type: 'string', expr, total: 'none' });
 const n = (id: string, pl: string, en: string, expr: string, unit?: string, digits = 2, total: 'sum' | 'none' = 'sum'): Col => ({ id, label: { pl, en }, type: 'number', expr, ...(unit ? { unit } : {}), digits, total });
 
@@ -43,6 +51,7 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
       n('openings', 'Otwory', 'Openings', 'count(Openings)', undefined, 0),
       n('skirting_m', 'Listwy', 'Skirting', "perimeter_m - sum(Openings.width_mm where kind in ('door', 'passage')) / 1000", 'm'),
       n('windowFloor_pct', 'Okna / podłoga', 'Window / floor', "sum(Openings.area_m2 where kind = 'window') / area_m2 * 100", '%', 1, 'none'),
+      { id: 'daylight', label: { pl: 'Oświetlenie dzienne 1:8', en: 'Daylight 1:8' }, type: 'string', total: 'none', rule: 'daylight' },
       n('usable_m2', 'Pow. użytkowa (wysokość)', 'Usable (height rule)', 'area_h220_m2 + 0.5 * area_h140_220_m2', 'm²'),
       n('volume_m3', 'Kubatura', 'Volume', 'volume_m3', 'm³'),
     ],
@@ -197,6 +206,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
   const measures = new Map(standardMeasures().map(m => [m.id, m]));
   const virtualCols = src === 'semantic' ? [] : Object.keys((tables[tpl.table] ?? [])[0] ?? Object.fromEntries(tpl.columns.map(c => [c.expr!, 0])));
   for (const c of all) {
+    if (c.rule) continue;
     if (c.measure) {
       if (!measures.has(c.measure)) errors.push({ column: c.id, en: `Unknown measure ${c.measure}`, pl: `Nieznana miara ${c.measure}`, at: 0 });
       else if (!tpl.grain) errors.push({ column: c.id, en: `Measures need a room or level schedule`, pl: 'Miary wymagają zestawienia pomieszczeń lub kondygnacji', at: 0 });
@@ -223,6 +233,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     const cells: Record<string, Cell> = {}, rowSt = r.status as ReadingStatus | undefined, st: (ReadingStatus | undefined)[] = [rowSt];
     const cellStatus: Record<string, ReadingStatus> = {};
     for (const c of all) {
+      if (c.rule === 'daylight') { cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, Array.isArray(tables.Openings) ? tables.Openings : []) : null; continue; }
       if (c.measure) {
         const m = measures.get(c.measure);
         if (!m || !tpl.grain) { cells[c.id] = null; continue; }

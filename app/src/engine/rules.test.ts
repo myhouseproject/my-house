@@ -1,0 +1,148 @@
+// Building rules (E40 first set) on synthetic level data: the architect's findings – a WC door from the 70 cm preset,
+// a garage without a gate, sanitary rooms without ventilation, window/floor below 1:8 – must all be reported.
+import { readFileSync } from 'node:fs';
+import yaml from 'js-yaml';
+import { describe, expect, it } from 'vitest';
+import { checkBuilding, classifyRoom, daylight, factsFromLevel, RULES, ROOM_USE_SYSTEM, type LevelLike } from '../kernel/rules';
+
+type Room = LevelLike['rooms'][number]; type Op = LevelLike['openings'][number];
+const room = (n: number, name: string, area_m2: number, extra: Partial<Room> = {}): Room => ({ urn: `ws/plan#R${n}`, id: `R${n}`, number: n, name, area_m2, clearHeight_mm: 2700, ...extra });
+const door = (id: string, rooms: number[], width_mm: number, host = 'P1', extra: Partial<Op> = {}): Op => ({ urn: `ws/plan#${id}`, id, type: 'door', host, width_mm, sill_mm: 0, head_mm: 2050, rooms, ...extra });
+const win = (id: string, n: number, width_mm: number, height_mm = 1500, host = 'E1'): Op => ({ urn: `ws/plan#${id}`, id, type: 'window', host, width_mm, sill_mm: 900, head_mm: 900 + height_mm, rooms: [n] });
+const walls = [{ id: 'E1', kind: 'wall_core' }, { id: 'P1', kind: 'partition' }];
+
+/** A small house: hall (entrance), living room, bedroom, WC, bathroom, kitchen, garage. */
+function house(over: { rooms?: Room[]; openings?: Op[] } = {}): LevelLike {
+  const rooms = over.rooms ?? [room(1, 'Hol', 8), room(2, 'Salon', 30), room(3, 'Sypialnia', 14), room(4, 'WC', 2.4), room(5, 'Łazienka', 6), room(6, 'Kuchnia', 10), room(7, 'Garaż', 20)];
+  const openings = over.openings ?? [
+    door('D1', [1], 1000, 'E1'), door('D2', [1, 2], 900), door('D3', [1, 3], 800), door('D4', [1, 4], 800), door('D5', [1, 5], 800), door('D6', [1, 6], 800),
+    door('D7', [7], 2600, 'E1', { head_mm: 2100 }), door('D8', [7, 1], 900),
+    win('O1', 2, 2400, 1500), win('O2', 2, 1200, 1500), win('O3', 3, 1500, 1500), win('O4', 4, 600, 600), win('O5', 5, 900, 1200), win('O6', 6, 1200, 1500),
+  ];
+  return { rooms, openings, walls };
+}
+const run = (g: LevelLike, o = {}) => checkBuilding(factsFromLevel(g), o);
+const rules = (g: LevelLike, o = {}) => run(g, o).filter(f => f.severity !== 'info').map(f => f.key);
+
+describe('room classification', () => {
+  it('reads uses from Polish and English names; an authored use wins', () => {
+    expect(classifyRoom('Salon z aneksem kuchennym').uses).toEqual(['habitable', 'kitchen']);
+    expect(classifyRoom('Pokój gospodarczy').uses).toEqual(['technical']);
+    expect(classifyRoom('R12 · WC').uses).toEqual(['wc']);
+    expect(classifyRoom('Łaz. 2').uses).toEqual(['bathroom']);
+    expect(classifyRoom('Garaż dwustanowiskowy').uses).toEqual(['garage']);
+    expect(classifyRoom('Bedroom').uses).toEqual(['habitable']);
+    expect(classifyRoom('R05')).toEqual({ uses: [], source: 'none' });
+    expect(classifyRoom('Hobby', [{ system: ROOM_USE_SYSTEM, code: 'habitable' }])).toEqual({ uses: ['habitable'], source: 'classification' });
+  });
+});
+
+describe('building checks (WT 2026)', () => {
+  it('a compliant house reports nothing', () => {
+    expect(rules(house())).toEqual([]);
+  });
+
+  it('WC door from the 70 cm preset → law error with the pack value, citation and a width fix', () => {
+    const g = house(); g.openings.find(o => o.id === 'D4')!.width_mm = 700;
+    const f = run(g).find(x => x.key === 'wt26.openings.door-sanitary:D4')!;
+    expect(f.severity).toBe('error');
+    expect(f.message.pl).toContain('0,70');
+    expect(f.message.pl).toContain('0,80');
+    expect(f.source.pl).toBe('WT 2026 §74 ust. 1–2 · wt26.openings.door-sanitary');
+    expect(f.fix?.intent).toEqual({ kind: 'opening-width', opening: 'D4', value_mm: 800 });
+    expect(f.elementUrn).toBe('ws/plan#D4');
+  });
+
+  it('doors to rooms and the main entrance', () => {
+    const g = house(); g.openings.find(o => o.id === 'D3')!.width_mm = 700; g.openings.find(o => o.id === 'D1')!.width_mm = 800;
+    expect(rules(g)).toEqual(['wt26.openings.door-entrance:D1', 'wt26.openings.door-habitable:D3']);
+    const low = house(); low.openings.find(o => o.id === 'D2')!.head_mm = 1900;
+    expect(run(low).find(f => f.key === 'wt26.openings.door-habitable:D2')!.fix).toBeUndefined();   // too low, not too narrow
+  });
+
+  it('garage without a gate → error; a narrow gate → warning marked verify; a door straight into a bedroom → warning', () => {
+    const noGate = house(); noGate.openings = noGate.openings.filter(o => o.id !== 'D7');
+    const f = run(noGate).find(x => x.key === 'wt26.openings.garage-door:R7:no-gate')!;
+    expect(f.severity).toBe('error');
+    expect(f.message.pl).toContain('brak bramy');
+    const narrow = house(); narrow.openings.find(o => o.id === 'D7')!.width_mm = 2400;
+    const n = run(narrow).find(x => x.key === 'wt26.openings.garage-door:D7')!;
+    expect(n.severity).toBe('warning'); expect(n.source.verify).toBe(true); expect(n.source.pl).toContain('do weryfikacji');
+    const toBed = house(); toBed.openings.push(door('D9', [7, 3], 900));
+    expect(rules(toBed)).toEqual(['wt26.fire.fire-garage-separation:D9:to-habitable']);
+    expect(run(toBed).map(x => x.key)).toContain('prac.fire.garage-door-ei30:D9');
+    expect(run(toBed, { practice: false }).map(x => x.key)).not.toContain('prac.fire.garage-door-ei30:D9');
+  });
+
+  it('sanitary rooms and kitchens without window or ventilation marker → "brak wentylacji" warning with a hint', () => {
+    const g = house(); g.openings = g.openings.filter(o => !['O4', 'O5'].includes(o.id));
+    const keys = rules(g);
+    expect(keys).toEqual(['wt26.ventilation.vent-flow-direction:R4', 'wt26.ventilation.vent-flow-direction:R5']);
+    const f = run(g).find(x => x.element === 'R4')!;
+    expect(f.severity).toBe('warning'); expect(f.message.pl).toContain('brak wentylacji'); expect(f.hint.pl).toContain('wentylacja');
+    // markers: room name, opening label, authored use code, whole-house mechanical ventilation
+    g.rooms.find(r => r.id === 'R4')!.name = 'WC (wentylacja)';
+    g.rooms.find(r => r.id === 'R5')!.classification = [{ system: ROOM_USE_SYSTEM, code: 'bathroom,vent' }];
+    expect(rules(g)).toEqual([]);
+    const h = house(); h.openings = h.openings.filter(o => o.id !== 'O4');
+    expect(rules(h, { mechanicalVentilation: true })).toEqual([]);
+  });
+
+  it('window-to-floor ratio below 1:8 for rooms for people (and kitchens), not for a hall', () => {
+    const g = house(); g.openings = g.openings.filter(o => o.id !== 'O2');          // living room 3.6 m² < 30/8 = 3.75 m²
+    const f = run(g).find(x => x.key === 'wt26.spaces.daylight-ratio:R2')!;
+    expect(f.severity).toBe('error'); expect(f.message.pl).toContain('3,60 m²'); expect(f.message.pl).toContain('3,75 m²');
+    const noWin = house(); noWin.openings = noWin.openings.filter(o => o.id !== 'O6');
+    expect(run(noWin).find(x => x.key === 'wt26.spaces.daylight-ratio:R6')!.message.pl).toContain('brak okna');
+    expect(daylight(3.75, 30).ok).toBe(true);
+    expect(daylight(3.74, 30).ok).toBe(false);
+  });
+
+  it('clear height of rooms for people ≥ 2.50 m (hall and WC exempt from this rule)', () => {
+    const g = house(); g.rooms.forEach(r => { r.clearHeight_mm = 2400; });
+    const keys = rules(g).filter(k => k.startsWith('wt26.spaces.h-'));
+    expect(keys).toEqual(['wt26.spaces.h-habitable:R2', 'wt26.spaces.h-habitable:R3']);
+    expect(run(g).find(x => x.key === 'wt26.spaces.h-habitable:R2')!.fix?.intent).toEqual({ kind: 'room-height', room: 'R2', value_mm: 2500 });
+  });
+
+  it('rooms without a recognisable use are reported once as info', () => {
+    const g = house(); g.rooms.push(room(8, 'R08', 7));
+    expect(run(g).filter(f => f.severity === 'info').map(f => f.key)).toEqual(['rules.unclassified:R8']);
+  });
+});
+
+describe('rule table follows the rule packs', () => {
+  const load = (pack: string) => (yaml.load(readFileSync(new URL(`../../../docs/design/standards/rules/${pack}.yaml`, import.meta.url), 'utf8')) as { rules: Record<string, unknown>[] }).rules;
+  const packs: Record<string, Record<string, unknown>[]> = {};
+  it.each(Object.values(RULES).map(r => [r.id, r] as const))('%s', (_id, r) => {
+    const rows = (packs[r.pack] ??= load(r.pack));
+    const y = rows.find(x => x.id === r.id) as { kind: string; severity: string; confidence: string; params: Record<string, number>; legal_basis: { ref: string } } | undefined;
+    expect(y, `${r.id} in ${r.pack}.yaml`).toBeDefined();
+    expect({ kind: r.kind, severity: r.severity, confidence: r.confidence, ref: r.ref, params: r.params }).toEqual({ kind: y!.kind, severity: y!.severity, confidence: y!.confidence, ref: y!.legal_basis.ref, params: y!.params ?? {} });
+  });
+});
+
+describe('engine: rules run on every published Geometry.Level (the real floor plan)', () => {
+  it('reports WT findings with source and hint, and the width quick fix is a floor-plan command that clears it', async () => {
+    const { createBuiltinRegistry } = await import('../sdk/catalog');
+    const { applyCommand } = await import('../sdk');
+    const { demoComponent } = await import('../types/floorplan/fixtures');
+    const { createEngine } = await import('./engine');
+    const { project } = await import('./testkit');
+    const registry = createBuiltinRegistry(), fp = registry.get('myhouse.floorplan')!;
+    let c = demoComponent(fp);
+    c = { ...c, parts: applyCommand(fp, c, 'floorplan.setOpeningParam', { opening: 'D1', param: 'width', value: 700 }) };
+    const engine = createEngine({ purityCheck: true });
+    const res = await engine.evaluate(project(c), registry);
+    const rule = res.problems.filter(p => p.source);
+    expect(rule.map(p => p.source!.rule).sort()).toEqual(['wt26.openings.door-habitable', 'wt26.spaces.daylight-ratio', 'wt26.spaces.daylight-ratio']);
+    const d = rule.find(p => p.source!.rule === 'wt26.openings.door-habitable')!;
+    expect(d).toMatchObject({ severity: 'error', component: 'plan-l0', urn: expect.stringContaining('#D1'), source: { label: 'WT 2026 §70 ust. 1 · wt26.openings.door-habitable' } });
+    expect(d.hint).toContain('80');
+    expect(d.fix!.command).toMatchObject({ type: 'floorplan.setOpeningParam', payload: { opening: 'D1', param: 'width', value: 800 } });
+    const fixed = { ...c, parts: applyCommand(fp, c, d.fix!.command.type, d.fix!.command.payload) };
+    const res2 = await engine.evaluate(project(fixed), registry);
+    expect(res2.problems.some(p => p.source?.rule === 'wt26.openings.door-habitable')).toBe(false);
+    expect(res.statuses['plan-l0'].problems).toBeGreaterThanOrEqual(3);
+  });
+});
