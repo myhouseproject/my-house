@@ -10,7 +10,7 @@ import { planRoomSheets, type TransactHost } from './bulk';
 import { ROOM, type RoomPart, type RoomSet, type RoomSheet } from './model';
 import './room.css';
 
-type Tab = 'sheet' | 'plan' | 'unfold';
+type Tab = 'sheet' | 'plan' | 'unfold' | 'floor' | 'ceiling';
 
 function Preview({ d, scale, label, onPick }: { d: Drawing | undefined; scale: number; label: string; onPick?: (urn: string) => void }) {
   const svg = useMemo(() => (d && d.items.length ? pageToSvg(drawingPage(d, scale), { picks: true, idPrefix: label.replace(/\W/g, '') }) : ''), [d, scale, label]);
@@ -63,7 +63,7 @@ export default function RoomEditor(props: EditorProps) {
         {rooms.length > 1 && <select value={x.urn} disabled={ro} onChange={e => dispatch('room.selectRoom', { room: e.target.value })} aria-label={t('Pomieszczenie', 'Room')}>
           {rooms.map(r => <option key={r.urn} value={r.urn}>{r.id} · {r.name}</option>)}</select>}
         <div className="rm-tabs" role="tablist">
-          {([['sheet', t('Karta', 'Sheet')], ['plan', t('Rzut', 'Plan')], ['unfold', t('Rozwinięcie ścian', 'Wall unfolding')]] as [Tab, string][]).map(([id, label]) =>
+          {([['sheet', t('Karta', 'Sheet')], ['plan', t('Rzut', 'Plan')], ['unfold', t('Rozwinięcie ścian', 'Wall unfolding')], ['floor', t('Posadzka', 'Floor finishes')], ['ceiling', t('Sufit (widok odbity)', 'Reflected ceiling')]] as [Tab, string][]).map(([id, label]) =>
             <button key={id} role="tab" aria-selected={tab === id} className={`btn sm${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>)}
         </div>
         <span className="grow" />
@@ -86,6 +86,8 @@ export default function RoomEditor(props: EditorProps) {
       </div>
       {tab === 'plan' && <section className="card rm-view"><h2>{x.id} · {x.name} – {t('rzut', 'plan')} <span className="meta">1:{scale} · {t('wymiary od lica wykończenia', 'dimensions from finished faces')}</span></h2>
         <Preview d={outputs.view as Drawing | undefined} scale={scale} label={t('Rzut pomieszczenia', 'Room plan')} onPick={urn => props.select([urn])} /></section>}
+      {(tab === 'floor' || tab === 'ceiling') && <section className="card rm-view"><h2>{x.id} · {x.name} – {tab === 'floor' ? t('rzut posadzki: wykończenia, kierunek układania, przejścia', 'floor finishes, laying direction, transitions') : t('rzut sufitu (widok odbity): strefy, wysokości, oświetlenie', 'reflected ceiling plan: zones, heights, lights')}</h2>
+        <Preview d={outputs[tab] as Drawing | undefined} scale={scale} label={tab === 'floor' ? t('Rzut posadzki', 'Floor plan') : t('Rzut sufitu', 'Ceiling plan')} onPick={openFinish} /></section>}
       {tab === 'unfold' && <section className="card rm-view">
         <div className="rm-opts">
           <label>{t('Układ', 'Layout')} <select value={u.layout} disabled={ro} onChange={e => dispatch('room.setUnfolding', { layout: e.target.value })}><option value="cross">{t('krzyżowy (podłoga w środku)', 'cross (floor centred)')}</option><option value="strip">{t('pasmowy', 'strip')}</option></select></label>
@@ -115,6 +117,9 @@ export default function RoomEditor(props: EditorProps) {
           </div>
         </section>
         <section className="card table-wrap">
+          {((outputs.finishes as { rows?: { id: string; cells: Record<string, string | number> }[] } | undefined)?.rows ?? []).length > 0 && <table className="items"><caption className="caps">{t('Zestawienie wykończeń', 'Finishes schedule')}</caption>
+            <thead><tr><th>{t('Element', 'Element')}</th><th>{t('Wykończenie', 'Finish')}</th><th>{t('Produkt', 'Product')}</th><th>{t('Kolor', 'Colour')}</th><th className="r">{t('Ilość', 'Qty')}</th></tr></thead>
+            <tbody>{(outputs.finishes as { rows: { id: string; cells: Record<string, string | number> }[] }).rows.map(r => <tr key={r.id}><td>{r.cells.group}</td><td>{r.cells.kind}</td><td className="dim">{r.cells.product}</td><td className="dim">{r.cells.colour}</td><td className="r num">{n(Number(r.cells.area))}</td></tr>)}</tbody></table>}
           {walls.length > 0 && <table className="items"><thead><tr><th>{t('Powierzchnia', 'Surface')}</th><th>{t('Narożniki', 'Corners')}</th><th className="r">{t('Szer. × wys.', 'W × H')}</th><th className="r">{t('Netto', 'Net')}</th><th>{t('Wykończenie', 'Finish')}</th></tr></thead>
             <tbody>{(sheet.surfaces ?? []).filter(s => s.kind !== 'reveal').map(s => <tr key={s.urn}><td><button className="link" onClick={() => openFinish(s.urn)}>{s.label}</button> <ProvenanceGlyph status={s.status} locale={locale} /></td><td>{s.corners ? `${s.corners[0]}–${s.corners[1]}` : s.kind === 'floor' ? t('podłoga', 'floor') : t('sufit', 'ceiling')}</td>
               <td className="r num">{Math.round(s.width_mm)} × {Math.round(s.height_mm)}</td><td className="r num">{n(s.net_m2)} m²</td><td className="dim">{s.finish ?? '—'}</td></tr>)}</tbody></table>}
@@ -127,6 +132,9 @@ export default function RoomEditor(props: EditorProps) {
             <tbody>{sheet.services!.map(s => <tr key={s.urn}><td>{s.urn.split('#').pop()}</td><td className="dim">{s.kind}</td><td className="r num">{fmtMm(s.height_mm, locale)} <ProvenanceGlyph status={s.status} locale={locale} /></td></tr>)}</tbody></table>}
           {(sheet.fixtures ?? []).length > 0 && <table className="items"><thead><tr><th>{t('Wyposażenie', 'Fixture')}</th><th>{t('Produkt', 'Product')}</th></tr></thead>
             <tbody>{sheet.fixtures!.map(f => <tr key={f.urn}><td>{f.urn.split('#').pop()}</td><td className="dim">{f.product.split('#').pop()}</td></tr>)}</tbody></table>}
+          {(sheet.photos ?? []).length > 0 && <div className="rm-photos"><span className="caps">{t('Zdjęcia', 'Photos')}</span>
+            <ul>{sheet.photos!.map(p => <li key={p.urn}><img src={props.blobUrl(p.blob)} alt={p.caption ?? p.name} loading="lazy" />
+              <span>{p.caption ?? p.name}</span><span className="meta">{p.takenAt?.slice(0, 10) ?? ''} {p.status === 'measured' ? '● ' + t('pomiar', 'measured') : ''}</span></li>)}</ul></div>}
           {sheet.readings.length > 0 && (
             <table className="items"><thead><tr><th>{t('Pomiar', 'Reading')}</th><th className="r">{t('Wartość', 'Value')}</th><th>{t('Status', 'Status')}</th></tr></thead>
               <tbody>{sheet.readings.map(m => <tr key={m.key}><td>{m.label}<div className="meta">{m.expression ? `„${m.expression}”` : m.key}</div></td><td className="r num">{fmtMm(m.value_mm, locale)}</td><td><ProvenanceGlyph status={m.status} locale={locale} /></td></tr>)}</tbody></table>)}

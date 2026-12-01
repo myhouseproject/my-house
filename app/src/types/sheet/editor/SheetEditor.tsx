@@ -144,7 +144,7 @@ export default function SheetEditor(props: EditorProps) {
       {stale.length > 0 && issued && (
         <div className="sh-banner warn" role="status">
           <b>📌 {t(`Źródło zmieniło się od wydania ${issued.id}`, `Source changed since issue ${issued.id}`)}:</b>{' '}
-          {stale.map(s => `${nameOf(s.connector)}${s.cuts ? ` (${s.cuts} ${t(s.cuts === 1 ? 'docinka' : s.cuts < 5 ? 'docinki' : 'docinek', s.cuts === 1 ? 'cut' : 'cuts')})` : ''}`).join(', ')}
+          {[...stale.reduce((m, s) => m.set(nameOf(s.connector), (m.get(nameOf(s.connector)) ?? 0) + s.cuts), new Map<string, number>())].map(([n, c]) => `${n}${c ? ` (${c} ${t(c === 1 ? 'docinka' : c < 5 ? 'docinki' : 'docinek', c === 1 ? 'cut' : 'cuts')})` : ''}`).join(', ')}
           <span className="grow" />
           <button className="btn sm" onClick={() => setShowDiff(x => !x)} aria-expanded={showDiff}>{t('Przejrzyj', 'Review')}</button>
           <button className="btn sm primary" disabled={readOnly} onClick={() => startExport('issue')}>{t(`Zaktualizuj (rewizja ${nextRev})`, `Update (revision ${nextRev})`)}</button>
@@ -219,9 +219,10 @@ export default function SheetEditor(props: EditorProps) {
               <label>{t('Szablon widoku', 'View template')} <select value={part.template} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { template: e.target.value })}>{Object.values(VIEW_TEMPLATES).map(v => <option key={v.id} value={v.id}>{v.name[locale]}</option>)}</select></label>
               <label>{t('Jednostki', 'Units')} <select value={part.units} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { units: e.target.value })}><option value="cm">cm</option><option value="mm">mm</option></select></label>
             </div>
-            <fieldset className="sh-layers"><legend>{t('Plan dla glazurnika', 'Tiler plan')}</legend>
-              <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.enabled} onChange={e => dispatch('sheet.setTiler', { enabled: e.target.checked })} />{t('Generuj arkusze z układu okładzin', 'Generate sheets from the finish layout')}</label>
+            <fieldset className="sh-layers"><legend>{t('Wykończenia i plan dla glazurnika', 'Finishes and tiler plan')}</legend>
+              <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.enabled} onChange={e => dispatch('sheet.setTiler', { enabled: e.target.checked })} />{t('Generuj arkusze z układu wykończeń', 'Generate sheets from the finish layout')}</label>
               <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.overview} onChange={e => dispatch('sheet.setTiler', { overview: e.target.checked })} />{t('Arkusz rozwinięcia', 'Unfolding sheet')}</label>
+              <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.finishes} onChange={e => dispatch('sheet.setTiler', { finishes: e.target.checked })} />{t('Zestawienie wykończeń (wszystkie rodzaje)', 'Finishes schedule (all kinds)')}</label>
               <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.quantities} onChange={e => dispatch('sheet.setTiler', { quantities: e.target.checked })} />{t('Zestawienie materiałów', 'Material quantities')}</label>
               {src.options.length > 1 && <label>{t('Opcja', 'Option')} <select value={part.tiler.option ?? ''} disabled={readOnly} onChange={e => dispatch('sheet.setTiler', { option: e.target.value || null })}>
                 <option value="">{t('aktywna', 'active')}</option>{src.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}

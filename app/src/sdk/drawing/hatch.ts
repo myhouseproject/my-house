@@ -17,6 +17,19 @@ export const HATCHES: Record<HatchId, HatchDef> = {
   cutpiece: { families: [{ angle: 45, spacing: 2.2 }], width: 0.08, color: '#9a6a2a', fill: '#FBEBD3', label: { pl: 'docinka', en: 'cut piece' } },
   small: { families: [{ angle: 45, spacing: 1.1 }, { angle: 135, spacing: 1.1 }], width: 0.1, color: '#C0392B', fill: '#F9D6D2', label: { pl: 'docinka poniżej minimum', en: 'cut below minimum' } },
   none: { families: [], label: { pl: 'brak', en: 'none' } },
+  'f-tiles': { families: [{ angle: 0, spacing: 3 }, { angle: 90, spacing: 3 }], width: 0.08, color: '#5B7A8C', fill: '#EEF3F6', label: { pl: 'płytki', en: 'tiles' } },
+  'f-paint': { families: [], fill: '#FAF7EE', label: { pl: 'malowanie', en: 'paint' } },
+  'f-plaster': { families: [], dots: 0.9, fill: '#F4EFE6', label: { pl: 'tynk dekoracyjny', en: 'decorative plaster' } },
+  'f-wallpaper': { families: [{ angle: 60, spacing: 1.6, dash: [0.8, 0.8] }], width: 0.07, color: '#8A6FA8', fill: '#F6F1FA', label: { pl: 'tapeta', en: 'wallpaper' } },
+  'f-panel': { families: [{ angle: 90, spacing: 4 }], width: 0.1, color: '#7A6040', fill: '#F3ECE2', label: { pl: 'panele ścienne', en: 'wall panels' } },
+  'f-slats': { families: [{ angle: 90, spacing: 1.2 }], width: 0.12, color: '#6B4F2E', fill: '#EFE4D4', label: { pl: 'lamele', en: 'slats' } },
+  'f-boards': { families: [{ angle: 0, spacing: 1.8 }], width: 0.08, color: '#8C6A3F', fill: '#F5EBDD', label: { pl: 'deski / panele podłogowe', en: 'boards / laminate' } },
+  'f-boards-v': { families: [{ angle: 90, spacing: 1.8 }], width: 0.08, color: '#8C6A3F', fill: '#F5EBDD', label: { pl: 'deski / panele podłogowe', en: 'boards / laminate' } },
+  'f-carpet': { families: [], dots: 0.6, fill: '#EDEFF3', label: { pl: 'wykładzina', en: 'carpet' } },
+  'f-stone': { families: [{ angle: 30, spacing: 3.5 }, { angle: 110, spacing: 5 }], width: 0.08, color: '#6E6E6E', fill: '#F0EFEC', label: { pl: 'kamień', en: 'stone' } },
+  'f-ceiling': { families: [{ angle: 0, spacing: 6 }, { angle: 90, spacing: 6 }], width: 0.09, color: '#6A7C86', fill: '#F7F9FA', label: { pl: 'sufit podwieszany / system', en: 'suspended ceiling' } },
+  'f-cove': { families: [{ angle: 45, spacing: 1 }], width: 0.08, color: '#9C7C2E', fill: '#FBF3DD', label: { pl: 'gzyms / listwa / fasada LED', en: 'cove / cornice' } },
+  'f-other': { families: [{ angle: 135, spacing: 2.5 }], width: 0.08, color: '#777', fill: '#F6F6F6', label: { pl: 'inne wykończenie', en: 'other finish' } },
 };
 
 /** Segments of horizontal line y inside the polygon set (even-odd). */

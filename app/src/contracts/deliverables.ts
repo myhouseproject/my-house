@@ -165,3 +165,39 @@ export const RoomSheet = defineContract({
   statusOf: p => weakest([p.status, ...p.readings.map(r => r.status)]),
   description: 'One room: outline, areas (floor, gross/net walls), wall runs, openings and related survey readings.',
 });
+
+// ---------- Drawing2D@1.1.0 (additive, R2-C2: drawings that become paper) ----------
+// Presentation keys resolved in PAPER space by the sheet composer (sdk/drawing): pen class, text height/anchor/
+// baseline/rotation/weight, hatch pattern, polygon holes, dimension offset, circle radius (or a paper-size symbol),
+// arc angles, view-template category; payload title, orientation (yUp), suggested scale, bounds, datum and the
+// assumed values for the pre-flight check. Every 1.0 payload is a valid 1.1 payload. Conventions kept from 1.0:
+// circle = [centre, point on circle], arc = [centre, start, end], dimension = [from, to, (offset point)].
+export const Drawing2DItemV1_1 = (Drawing2DSchema.shape.items as unknown as z.ZodArray<z.AnyZodObject>).element.extend({
+  pen: z.string().optional(),
+  size: z.number().positive().optional(),
+  anchor: z.enum(['start', 'middle', 'end']).optional(),
+  baseline: z.enum(['top', 'middle', 'bottom']).optional(),
+  rot: z.number().optional(),
+  bold: z.boolean().optional(),
+  hatch: z.string().optional(),
+  holes: z.array(z.array(Pt2)).optional(),
+  offset: z.number().optional(),
+  r: z.number().nonnegative().optional(),
+  paperR: z.boolean().optional(),
+  a0: z.number().optional(), a1: z.number().optional(),
+  cat: z.string().optional(),
+});
+export const Drawing2DSchemaV1_1 = Drawing2DSchema.extend({
+  items: z.array(Drawing2DItemV1_1),
+  title: z.string().optional(),
+  yUp: z.boolean().optional(),
+  scale: z.number().positive().optional(),
+  bounds: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
+  datum: z.string().optional(),
+  assumed: z.array(z.object({ urn: z.string(), label: z.string(), status: z.string() })).optional(),
+});
+export type Drawing2DV1_1 = z.infer<typeof Drawing2DSchemaV1_1>;
+export const Drawing2DV1_1 = defineContract({
+  id: 'Drawing2D', version: '1.1.0', schema: Drawing2DSchemaV1_1, collection: 'items', key: keyBy('id'), statusOf: statusOfPayload,
+  description: 'Display list in mm with layers, dimensions and annotations; paper-space presentation keys (pens, text, hatches, offsets), orientation, scale, datum.',
+});

@@ -51,8 +51,9 @@ export function staleness(rev: Revision | undefined, now: Record<string, SourceS
     else if (!a) changes.push(l === 'en' ? 'new source' : 'nowe źródło');
     else {
       const keys = new Set([...Object.keys(a.records), ...Object.keys(b.records)]);
+      const multi = new Set([...keys].map(k => k.split('|')[1])).size > 1;
       for (const k of [...keys].sort()) {
-        const ra = a.records[k], rb = b.records[k], label = surfaceLabel(k.split('|')[0]);
+        const ra = a.records[k], rb = b.records[k], label = `${surfaceLabel(k.split('|')[0])}${multi ? ` [${k.split('|')[1]}]` : ''}`;
         if (ra && rb && ra.digest === rb.digest) continue;
         if (!rb) { changes.push(l === 'en' ? `${label} removed` : `${label} usunięta`); continue; }
         if (!ra) { changes.push(l === 'en' ? `${label} added` : `${label} dodana`); cuts += rb.cuts ?? 0; continue; }
@@ -137,6 +138,6 @@ export function sheetIndex(raw: SheetSetPart, inputs: ResolvedInputs) {
 }
 
 export const outputs: Record<string, OutputDef> = {
-  pdf: { dependsOn: { parts: [SHEETS], inputs: ['view', 'table', 'image', 'finishes', 'products', 'surfaces'] }, compute: (ctx, parts: Parts, inputs) => sheetOutput(readPart<SheetSetPart>(parts, SHEETS), inputs, ctx.componentId) },
+  pdf: { dependsOn: { parts: [SHEETS], inputs: ['view', 'table', 'image', 'finishes', 'products', 'surfaces', 'quantities'] }, compute: (ctx, parts: Parts, inputs) => sheetOutput(readPart<SheetSetPart>(parts, SHEETS), inputs, ctx.componentId) },
   index: { dependsOn: { parts: [SHEETS], inputs: ['finishes', 'surfaces'] }, compute: (_ctx, parts: Parts, inputs) => sheetIndex(readPart<SheetSetPart>(parts, SHEETS), inputs) },
 };

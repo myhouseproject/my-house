@@ -129,16 +129,27 @@ export function composeView(d: Drawing, v: Viewport, opts: { hiddenCats?: Catego
         const dd = rings.flatMap(r => ring(r, true));
         if (it.style?.fill) fills.push({ t: 'path', d: dd, fill: it.style.fill, evenOdd: true, ...(pick ? { pick } : {}) });
         if (it.hatch && opts.hatches !== false) fills.push(...hatchPrims(rings, it.hatch, pick));
-        if (it.pen && it.kind === 'polygon') lines.push({ t: 'path', d: dd, stroke: pen(it, weight), ...(pick && !it.style?.fill ? { pick } : {}) });
+        if (it.kind === 'polygon' && (it.pen || it.style?.stroke || it.style?.width_mm !== undefined || (!it.style?.fill && !it.hatch))) lines.push({ t: 'path', d: dd, stroke: pen(it, weight), ...(pick && !it.style?.fill ? { pick } : {}) });
         break;
       }
       case 'circle': {
-        const r = it.paperR ? (it.r ?? 1) : (it.r ?? 0) * X.k;
+        // r on the item, else Drawing2D@1 convention: points = [centre, point on circle]
+        const rm = it.r ?? (it.points[1] ? Math.hypot(it.points[1][0] - it.points[0][0], it.points[1][1] - it.points[0][1]) : 0);
+        const r = it.paperR ? (it.r ?? 1) : rm * X.k;
         const dd = circleSegs(P[0], r);
-        lines.push({ t: 'path', d: dd, ...(it.style?.fill ? { fill: it.style.fill } : {}), ...(it.pen ? { stroke: pen(it, weight) } : {}), ...(pick ? { pick } : {}) });
+        lines.push({ t: 'path', d: dd, ...(it.style?.fill ? { fill: it.style.fill } : {}), ...(it.pen || it.style?.stroke || !it.style?.fill ? { stroke: pen(it, weight) } : {}), ...(pick ? { pick } : {}) });
         break;
       }
       case 'arc': {
+        if (it.r === undefined && P.length >= 3) {
+          // Drawing2D@1 convention: [centre, start, end], counter-clockwise in model space – resolved on paper
+          const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+          const ang = (q: P) => (Math.atan2(-(q[1] - P[0][1]), q[0] - P[0][0]) * 180) / Math.PI;
+          const s0 = ang(P[1]), s1 = ang(P[2]);
+          const [a0, a1] = X.yUp ? [s0, s1] : [s1, s0];
+          lines.push({ t: 'path', d: arcSegs(P[0], r, a0, a1), stroke: pen(it, weight), ...(pick ? { pick } : {}) });
+          break;
+        }
         const r = (it.r ?? 0) * X.k;
         const flip = !X.yUp;   // model y down → angles mirror on paper
         const a0 = flip ? -(it.a1 ?? 0) : (it.a0 ?? 0), a1 = flip ? -(it.a0 ?? 0) : (it.a1 ?? 90);
@@ -153,7 +164,10 @@ export function composeView(d: Drawing, v: Viewport, opts: { hiddenCats?: Catego
       }
       case 'dimension': {
         if (P.length < 2) break;
-        for (const p of dimensionPrims(P[0], P[1], it.offset ?? 8, normalizeText(it.text ?? ''), pen({ ...it, pen: it.pen ?? 'dim' }, weight), it.size ?? 2.2, pick)) (p.t === 'text' ? texts : lines).push(p);
+        // offset: own key; else Drawing2D@1 convention [from, to, offset point]; else the line through the points
+        let off = it.offset ?? 0;
+        if (it.offset === undefined && P[2]) { const dx = P[1][0] - P[0][0], dy = P[1][1] - P[0][1], L = Math.hypot(dx, dy) || 1; off = ((P[2][0] - P[0][0]) * dy - (P[2][1] - P[0][1]) * dx) / L; }
+        for (const p of dimensionPrims(P[0], P[1], off, normalizeText(it.text ?? ''), pen({ ...it, pen: it.pen ?? 'dim' }, weight), it.size ?? 2.2, pick)) (p.t === 'text' ? texts : lines).push(p);
         break;
       }
     }
@@ -188,7 +202,15 @@ export function primsBounds(prims: Prim[]): [number, number, number, number] {
 
 /** A page sized to the drawing at scale 1:n plus a margin (paper mm) – for previews and single-view exports. */
 export function drawingPage(d: Drawing, scale: number, margin = 18, opts: { hiddenCats?: Category[] } = {}): import('./types').Page {
-  const b = drawingBounds(d);
+  // bounds include text extents (paper sizes resolved at this scale)
+  const b0 = drawingBounds(d), b: [number, number, number, number] = [...b0];
+  for (const it of d.items) {
+    if (it.kind !== 'text' || !it.text) continue;
+    const w = textWidth(it.text, it.size ?? 2.5) * scale, hgt = (it.size ?? 2.5) * scale, [x, y] = it.points[0];
+    const x0 = it.anchor === 'start' ? x : it.anchor === 'end' ? x - w : x - w / 2;
+    if (it.rot) { b[0] = Math.min(b[0], x - w); b[2] = Math.max(b[2], x + w); b[1] = Math.min(b[1], y - w); b[3] = Math.max(b[3], y + w); continue; }
+    b[0] = Math.min(b[0], x0); b[2] = Math.max(b[2], x0 + w); b[1] = Math.min(b[1], y - hgt); b[3] = Math.max(b[3], y + hgt);
+  }
   const w = Math.max(40, (b[2] - b[0]) / scale + 2 * margin), h = Math.max(30, (b[3] - b[1]) / scale + 2 * margin);
-  return { id: 'view', w, h, prims: composeView(d, { x: 0, y: 0, w, h, scale, clip: false }, opts), title: d.title };
+  return { id: 'view', w, h, prims: composeView(d, { x: 0, y: 0, w, h, scale, clip: false, crop: b }, opts), title: d.title };
 }

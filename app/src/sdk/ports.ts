@@ -8,7 +8,7 @@ export const C = {
   FileSet: '1.1.0', PdfPageSet: '1.0.0', Measurements: '1.0.0', ScaledUnderlay: '1.1.0', LevelDefs: '1.0.0',
   'Geometry.Level': '1.2.0', 'Geometry.Building': '1.0.0', RoomSet: '1.1.0', SurfaceSet: '1.1.0', SemanticModel: '1.1.0',
   ProductRef: '1.1.0', TypeLibrary: '1.1.0', PatternLibrary: '1.0.0', PlacementSet: '1.1.0', ServicePointSet: '1.1.0',
-  Quantities: '1.0.0', Budget: '1.0.0', Drawing2D: '1.0.0', Table: '1.2.0', Scene3D: '1.3.0', VariantSet: '1.0.0',
+  Quantities: '1.0.0', Budget: '1.0.0', Drawing2D: '1.1.0', Table: '1.2.0', Scene3D: '1.3.0', VariantSet: '1.0.0',
   Decision: '1.0.0', Image: '1.0.0', PdfDocument: '1.0.0', SitePlacement: '1.0.0', Terrain: '1.0.0', RoomSheet: '1.0.0',
   FinishLayout: '1.0.0', PhotoSet: '1.0.0',
 } as const;
