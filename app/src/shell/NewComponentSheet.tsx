@@ -8,6 +8,7 @@ import { useShell } from './context';
 import { PortLabel, TypeIcon, folderPath } from './common';
 import { contractsCompatible } from './canvas/graph';
 import { R } from './router';
+import { TemplatePicker, runTemplate } from './typeTemplates';
 
 type Choice = Record<string, string>; // port → 'componentId::port' | ''
 
@@ -118,6 +119,17 @@ export function NewComponentSheet() {
       {preset.source && <Banner tone="accent" glyph="→">{t('cv.quickAdd', { port: preset.source.port })}</Banner>}
 
       {step === 1 && <>
+        {!preset.source && !preset.consumer && (
+          <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={(e, opts) => {
+            try {
+              const focus = runTemplate(runtime, registry, e, opts);
+              toast({ text: e.template.title[locale], action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+              close();
+              const wsId = runtime.getSnapshot().current?.workspace.id;
+              if (wsId) navigate(R.component(wsId, focus));
+            } catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
+          }} />
+        )}
         <SearchBox label={t('create.searchTypes')} placeholder={t('create.searchTypes')} value={q} onChange={setQ} autoFocus />
         {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
         {CATEGORIES.map(cat => {

@@ -14,6 +14,7 @@ import { planRoomSheets } from '../../types/room/bulk';
 import bathroom from '../../types/bathroom/index';
 import type { Json } from '../../core/model';
 import { normalizeEditorCommands, unfilteredSource, type EditorCommand } from './transact';
+import { allTemplates, roomTemplateOptions, roomsOf, runTemplate } from '../typeTemplates';
 
 let t = 0;
 async function setup() {
@@ -32,7 +33,7 @@ async function setup() {
 
 describe('EditorProps.transact end to end (R2)', () => {
   it('room sheets for all rooms: one changeset, sourcePayload gives the unfiltered room list', async () => {
-    const { rt, ws, plan, transact } = await setup();
+    const { rt, plan, transact } = await setup();
     const rooms0 = (rt.getSnapshot().outputs[plan].rooms as { rooms: { urn: string }[] }).rooms;
     expect(rooms0.length).toBeGreaterThan(1);
     const sheet = rt.createComponent({ type: 'myhouse.room', name: 'Karta R01', connect: [{ target: { component: '', port: 'rooms' }, source: { component: plan, port: 'rooms' }, filter: { kind: 'elements', urns: [rooms0[0].urn] } }] });
@@ -43,7 +44,7 @@ describe('EditorProps.transact end to end (R2)', () => {
     const p = planRoomSheets(rt.getSnapshot().current!, self, 'pl', all);
     expect(p.create.length).toBe(rooms0.length - 1);
     const before = rt.getSnapshot().undo.length;
-    transact(sheet)(p.label ?? 'Karty', p.commands as EditorCommand[]);
+    transact(sheet)('Karty pomieszczeń', p.commands as EditorCommand[]);
     await rt.idle();
     expect(rt.getSnapshot().undo.length).toBe(before + 1);
     for (const c of p.create) expect(rt.component(c.id)?.component.type.id).toBe('myhouse.room');
@@ -81,5 +82,20 @@ describe('EditorProps.transact end to end (R2)', () => {
     const u = rt.component(p.component)!;
     expect(u.component.type.id).toBe('myhouse.underlay');
     expect(u.component.connectors[0].filter?.kind).toBe('elements');
+  });
+
+  it('shell templates: listed from plugins, room options derived from the workspace, applied as one changeset', async () => {
+    const { rt, plan, registry } = await setup();
+    const entries = allTemplates(registry);
+    expect(entries.map(e => e.template.id)).toContain('bathroom-fit-out');
+    const rooms = roomsOf(rt.getSnapshot().current, rt.getSnapshot().outputs, registry);
+    expect(rooms[0]).toMatchObject({ component: plan, port: 'rooms' });
+    const opts = roomTemplateOptions(rt.getSnapshot().current!, registry, rooms[0], 'pl');
+    expect(opts.level).toEqual({ component: plan, port: 'level' });
+    const before = rt.getSnapshot().undo.length;
+    const focus = runTemplate(rt, registry, entries.find(e => e.template.id === 'bathroom-fit-out')!, opts);
+    await rt.idle();
+    expect(rt.getSnapshot().undo.length).toBe(before + 1);
+    expect(rt.component(focus)?.component.type.id).toBe('myhouse.bathroom');
   });
 });

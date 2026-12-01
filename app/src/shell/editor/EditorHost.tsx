@@ -25,6 +25,7 @@ import { ExternalConsumers, ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
 import { whyStore } from './whyHost';
 import { normalizeEditorCommands, unfilteredSource, type EditorCommand } from './transact';
+import { allTemplates, roomTemplateOptions, roomsOf, runTemplate } from '../typeTemplates';
 // R2 views loaded on demand (keep the shell bundle within budget)
 const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
 const DetailsPage = lazy(() => import('./DetailsPage').then(m => ({ default: m.DetailsPage })));
@@ -260,6 +261,18 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         { id: 'consumer', label: t('rb.newConsumer'), icon: I.create, size: 'small', disabled: readOnly || !m?.ports.outputs.length, onClick: () => { const o = m!.ports.outputs[0]; s.overlays.openNew({ ws, source: { component: c.id, port: o.name, contract: o.contract } }); } },
       ] },
     ],
+    // D-R2-05/12: type templates for the selected room ("Łazienka – wykończenie dla R07")
+    ...(() => {
+      const sel = (params.sel ?? []).map(u => u.split('#').pop()!);
+      const entries = sel.length && !readOnly ? allTemplates(registry) : [];
+      if (!entries.length || !state) return {} as Record<string, RibbonGroup[]>;
+      const room = roomsOf(state, snap.outputs, registry).find(r => sel.includes(r.id));
+      if (!room) return {} as Record<string, RibbonGroup[]>;
+      return { insert2: [{ id: 'templates', label: locale === 'pl' ? 'Szablony' : 'Templates', commands: entries.map(e => ({
+        id: 'tpl-' + e.template.id, label: `${e.template.title[locale]} ${locale === 'pl' ? 'dla' : 'for'} ${room.id}`, icon: I.create, size: 'small' as const,
+        onClick: () => guard(() => { const focus = runTemplate(runtime, registry, e, roomTemplateOptions(state, registry, room, locale)); toast({ text: e.template.title[locale], action: { label: t('c.undo'), onClick: () => runtime.undo() } }); navigate(R.component(ws, focus)); }),
+      })) }] as RibbonGroup[] } as Record<string, RibbonGroup[]>;
+    })(),
     analyze: [
       { id: 'impact', label: t('rb.impact'), commands: [
         { id: 'what', label: t('imp.showWhat'), icon: I.info, onClick: () => setShowWhat(true), disabled: !impact },
@@ -278,6 +291,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       ] },
     ],
   };
+  if (common.insert2) { common.insert = [...common.insert, ...common.insert2]; delete common.insert2; }
   // E-7: editor tabs whose id equals a common tab are merged into it (editor groups first); others become extra tabs.
   const lock = (g: RibbonGroup): RibbonGroup => ({ ...g, commands: g.commands.map(x => ({ ...x, disabled: x.disabled || readOnly })) });
   for (const et of editorTabs.tabs) if (common[et.id] && et.id !== 'home') common[et.id] = [...et.groups.map(lock), ...common[et.id]];

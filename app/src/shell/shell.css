@@ -518,3 +518,7 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-edpane.is-overlay .sh-edpane__resize { display: none; }
 .sh-edpane__scrim { position: absolute; inset: 0; z-index: 24; background: var(--overlay); border: 0; padding: 0; cursor: default; }
 @media (min-width: 768px) and (max-width: 1279px) { .sh-edhead__type { display: none; } .sh-search { width: 180px; } }
+
+/* ---- R2 type templates (D-R2-05/12) ---- */
+.sh-templates { display: grid; gap: var(--s-2); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); margin-bottom: var(--s-3); }
+.sh-templates__row { display: flex; align-items: center; gap: var(--s-3); }
