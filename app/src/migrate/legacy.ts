@@ -104,6 +104,8 @@ export async function migrateLegacy(input: LegacyInput): Promise<MigrationResult
     return addFile(e.path, e.original_name, e.sha256, id);
   }
 
+  // survey items carry their spec source as evidence (spec.source leaves the readings part)
+  for (const it of doc.items) { const sp = doc.specs.find(x => x.id === it.id); if (it.type === 'survey' && sp?.source && !it.sources?.length) (it as Item & { _specSource?: string })._specSource = sp.source; }
   const itemsById = new Map(doc.items.map(i => [i.id, i]));
   const geometryOwner = doc.items.find(i => i.type === 'floorplan' && i.id === 'plan-ground') ?? doc.items.find(i => i.type === 'floorplan');
   const states: ProjectState[] = [];
@@ -113,7 +115,8 @@ export async function migrateLegacy(input: LegacyInput): Promise<MigrationResult
     const folders = (lw.folders ?? []).map(name => ({ id: slugify(name), name }));
     const workspace: Workspace = {
       schema: 'myhouse.workspace/1', id: lw.id, name: lw.name, ...(lw.description ? { description: lw.description } : {}),
-      kind: 'house', units: { length: 'mm', area: 'm2', currency: 'PLN' }, stage: 'concept', folders, settings: {},
+      kind: 'house', units: { length: 'mm', area: 'm2', currency: 'PLN' }, stage: 'concept', folders,
+      settings: { legacyProject: { id: doc.project.id, name: doc.project.name } },
       roles: [{ user: 'owner', role: 'owner' }],
     };
     const components: Record<string, LoadedComponent> = {};
@@ -123,26 +126,31 @@ export async function migrateLegacy(input: LegacyInput): Promise<MigrationResult
       const part = (path: string, schema: string, value: Json) => { parts[path] = value; partRefs.push({ path, schema }); };
 
       if (item.type === 'documents') {
+        // files.yaml (files/1, documents plugin): only files that exist; unavailable sources stay in
+        // component.evidence and blobs/manifest.yaml (and the report), never silently dropped.
         const files: Json[] = [];
+        const entry = (path: string, extra: Record<string, unknown>) => {
+          const b = blobEntries.get(path)!;
+          return clean({ path, name: b.name ?? path, mime: b.mime ?? 'application/octet-stream', size: b.size, sha256: b.sha256, ...extra });
+        };
         for (const id of item.sources ?? []) {
           const e = manifest[id], path = await sourceBlob(id);
-          files.push(clean({
-            source: id, name: e?.original_name ?? e?.path?.split('/').pop() ?? id, path,
-            sha256: path ? blobEntries.get(path)!.sha256 : e?.sha256, size: path ? blobEntries.get(path)!.size : undefined,
-            mime: path ? blobEntries.get(path)!.mime : undefined, status: e?.status, availability: e?.availability ?? 'unknown',
-          }));
+          if (path) files.push(entry(path, { source: id, status: e?.status }));
         }
         for (const f of item.files ?? []) {
           const path = await addFile(f.path, f.name, undefined);
-          files.push(clean({ name: f.name, path, size: f.size, mime: f.mime, added: f.added, legacy_path: path ? undefined : f.path, availability: path ? 'repository' : 'unavailable' }));
+          if (path) files.push(entry(path, { name: f.name, added: f.added, ...(f.mime ? { mime: f.mime } : {}) }));
+          else report.warnings.push(`${item.id}: uploaded file ${f.path} not available`);
         }
         part('files.yaml', 'files/1', { files });
       } else if (item.type === 'survey') {
         const spec = doc.specs.find(s => s.id === item.id);
         if (spec) {
+          // readings.yaml version 2 (survey plugin): value → value_mm; spec.source moves to component.evidence
           const evidence = spec.evidence ? await addFile(spec.evidence, undefined, undefined, spec.source) : undefined;
           if (spec.evidence && !evidence) report.warnings.push(`${item.id}: evidence ${spec.evidence} not available`);
-          part('readings.yaml', 'readings/1', clean({ source: spec.source, evidence, note: spec.note, readings: spec.measurements as unknown as Json }));
+          const readings = spec.measurements.map(m => clean({ key: m.key, label: m.label, value_mm: m.value, status: m.status, expression: m.expression, note: m.note, pin: m.pin as Json | undefined }));
+          part('readings.yaml', 'readings/2', clean({ evidence, note: spec.note, readings }));
         } else report.warnings.push(`${item.id}: survey without specs.yaml entry`);
       } else if (item.type === 'floorplan' && item === geometryOwner) {
         part('levels.yaml', 'levels/1', { levels: doc.levels as unknown as Json });
@@ -151,10 +159,15 @@ export async function migrateLegacy(input: LegacyInput): Promise<MigrationResult
         part('rooms.yaml', 'rooms/1', { rooms: doc.rooms as unknown as Json });
         part('issues.yaml', 'issues/1', { issues: doc.issues as unknown as Json });
       } else if (item.type === 'model') {
-        part('model.yaml', 'model/1', { project: doc.project as unknown as Json });
+        part('model.yaml', 'model/1', { cut_mm: 1600, surfaceDatum: 'core' });
+      } else if (item.type === 'room') {
+        part('room.yaml', 'room/1', { room: typeof item.settings?.room === 'string' ? item.settings.room : null });
+      } else if (item.type === 'schedule') {
+        part('schedule.yaml', 'schedule/1', { sort: 'number', title: item.name });
       }
 
       const settings: Record<string, Json> = { ...(item.settings ?? {}) };
+      if (item.type === 'room') delete settings.room;      // lives in room.yaml
       if (item === geometryOwner && settings.level === undefined) settings.level = doc.levels[0].id;
 
       const connectors = buildConnectors(item, itemsById, report, by);
@@ -164,7 +177,7 @@ export async function migrateLegacy(input: LegacyInput): Promise<MigrationResult
         schema: 'myhouse.component/1', id: item.id, workspace: lw.id, type: { id: `myhouse.${item.type}`, version: TYPE_VERSION },
         name: item.name, ...(item.description ? { description: item.description } : {}), ...(folderId ? { folder: folderId } : {}),
         parts: partRefs, settings, connectors,
-        ...(item.sources?.length ? { evidence: item.sources.map(id => ({ kind: 'source' as const, id })) } : {}),
+        ...(evidenceIds(item).length ? { evidence: evidenceIds(item).map(id => ({ kind: 'source' as const, id })) } : {}),
         lifecycle: { created: stamp, modified: stamp, ...(item.planned ? { planned: true } : {}) },
       };
       components[item.id] = { component, parts };
@@ -192,6 +205,11 @@ export async function migrateLegacy(input: LegacyInput): Promise<MigrationResult
   };
   for (const s of states) Object.assign(files, serializeState(s));
   return { states, files, binaries, report };
+}
+
+/** Evidence ids of an item: its sources, or the spec's source for a survey. */
+function evidenceIds(item: Item & { _specSource?: string }): string[] {
+  return item.sources?.length ? item.sources : item._specSource ? [item._specSource] : [];
 }
 
 function buildConnectors(item: Item, items: Map<string, Item>, report: MigrationReport, by: string): Connector[] {
@@ -223,24 +241,26 @@ function clean<T extends Record<string, unknown>>(o: T): Json {
 }
 
 /** Reverse mapping (component layout → myhouse.document/2), used to prove the migration is lossless. */
-export function toDocument(states: ProjectState[], manifestIds?: (blobPath: string) => string | undefined): Doc {
+export function toDocument(states: ProjectState[], legacyPathOf: (blobPath: string) => string | undefined = () => undefined): Doc {
   const all = states.flatMap(s => Object.values(s.components).map(c => ({ ws: s.workspace, ...c })));
   const geo = all.find(c => c.parts['walls.yaml']);
-  const model = all.find(c => c.parts['model.yaml']);
   const g = (path: string, key: string) => ((geo?.parts[path] as Record<string, Json> | undefined)?.[key] ?? []) as never;
-  const legacyPathOf = manifestIds ?? (() => undefined);
+  const levels = g('levels.yaml', 'levels') as { id: string }[];
   const items: Item[] = all.map(({ ws, component: c, parts }) => {
     const type = c.type.id.replace(/^myhouse\./, '') as Item['type'];
     const inputs = [...new Set(c.connectors.map(k => String(k.source.component)))];
     const acc = c.connectors.find(k => k.accepted)?.accepted;
     const settings = { ...c.settings } as Record<string, string | number | boolean>;
-    if (parts['walls.yaml'] && settings.level === (g('levels.yaml', 'levels') as { id: string }[])[0]?.id) delete settings.level;
+    if (parts['walls.yaml'] && settings.level === levels[0]?.id) delete settings.level;
+    const room = (parts['room.yaml'] as { room?: string | null } | undefined)?.room;
+    if (room) settings.room = room;
     const files = type === 'documents' ? ((parts['files.yaml'] as { files: Record<string, Json>[] }).files ?? []).filter(f => !f.source) : [];
+    const sources = type === 'survey' ? [] : (c.evidence ?? []).map(e => e.id);
     return {
       id: c.id, name: c.name, type, workspace: c.workspace, ...(c.description ? { description: c.description } : {}),
       ...(c.folder ? { folder: ws.folders.find(f => f.id === c.folder)?.name ?? c.folder } : {}),
-      ...(c.evidence?.length ? { sources: c.evidence.map(e => e.id) } : {}),
-      ...(files.length ? { files: files.map(f => ({ path: String(f.legacy_path ?? legacyPathOf(String(f.path)) ?? f.path), name: String(f.name), size: Number(f.size), ...(f.mime ? { mime: String(f.mime) } : {}), ...(f.added ? { added: String(f.added) } : {}) })) } : {}),
+      ...(sources.length ? { sources } : {}),
+      ...(files.length ? { files: files.map(f => ({ path: legacyPathOf(String(f.path)) ?? String(f.path), name: String(f.name), size: Number(f.size), ...(f.mime ? { mime: String(f.mime) } : {}), ...(f.added ? { added: String(f.added) } : {}) })) } : {}),
       ...(inputs.length ? { inputs } : {}),
       ...(Object.keys(settings).length ? { settings } : {}),
       ...(c.lifecycle.planned ? { planned: true } : {}),
@@ -248,13 +268,18 @@ export function toDocument(states: ProjectState[], manifestIds?: (blobPath: stri
     } as Item;
   });
   const specs = all.filter(c => c.parts['readings.yaml']).map(({ component: c, parts }) => {
-    const r = parts['readings.yaml'] as Record<string, Json>;
-    return { id: c.id, ...(r.source ? { source: String(r.source) } : {}), ...(r.evidence ? { evidence: legacyPathOf(String(r.evidence)) ?? String(r.evidence) } : {}), ...(r.note ? { note: String(r.note) } : {}), measurements: r.readings as never };
+    const r = parts['readings.yaml'] as { evidence?: string; note?: string; readings: Record<string, Json>[] };
+    const source = c.evidence?.[0]?.id;
+    return {
+      id: c.id, ...(source ? { source } : {}), ...(r.evidence ? { evidence: legacyPathOf(r.evidence) ?? r.evidence } : {}), ...(r.note ? { note: r.note } : {}),
+      measurements: r.readings.map(({ value_mm, ...m }) => ({ ...m, value: value_mm })) as never,
+    };
   });
+  const lp = states[0]?.workspace.settings.legacyProject as { id: string; name: string } | undefined;
   return {
     schema: 'myhouse.document/2',
-    project: ((model?.parts['model.yaml'] as Record<string, Json>)?.project ?? { id: states[0]?.workspace.id, name: states[0]?.workspace.name, units: 'mm' }) as never,
-    levels: g('levels.yaml', 'levels'), walls: g('walls.yaml', 'walls'), frozen_walls: g('walls.yaml', 'frozen_walls'),
+    project: { id: lp?.id ?? states[0]?.workspace.id, name: lp?.name ?? states[0]?.workspace.name, units: 'mm' },
+    levels: levels as never, walls: g('walls.yaml', 'walls'), frozen_walls: g('walls.yaml', 'frozen_walls'),
     openings: g('openings.yaml', 'openings'), rooms: g('rooms.yaml', 'rooms'), issues: g('issues.yaml', 'issues'),
     workspaces: states.map(s => ({ id: s.workspace.id, name: s.workspace.name, ...(s.workspace.description ? { description: s.workspace.description } : {}), ...(s.workspace.folders.length ? { folders: s.workspace.folders.map(f => f.name) } : {}) })),
     items, specs,
