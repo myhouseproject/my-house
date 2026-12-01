@@ -32,15 +32,20 @@ const comp = (plugin: ComponentTypePlugin, part: RoomPart): LoadedComponent => (
       { id: 'c-surfaces', target: { port: 'surfaces' }, source: { component: 'model', port: 'surfaces' }, policy: 'live' },
       { id: 'c-finishes', target: { port: 'finishes' }, source: { component: 'cladding-r02', port: 'layout' }, policy: 'live' },
       { id: 'c-services', target: { port: 'services' }, source: { component: 'electrical', port: 'points' }, policy: 'live' },
+      { id: 'c-photos', target: { port: 'photos' }, source: { component: 'photos', port: 'pins' }, policy: 'live' },
     ],
     lifecycle: { created: { at: '2026-01-12T09:00:00Z', by: 'owner' }, modified: { at: '2026-01-12T09:00:00Z', by: 'owner' } },
   },
   parts: { 'room.yaml': part },
 });
 
+export const photos = { photos: [
+  { id: 'p1', urn: 'demo/photos#p1', blob: 'blobs/demo/p1.jpg', name: 'p1.jpg', mime: 'image/jpeg', takenAt: '2026-03-02T10:00:00Z', caption: 'Ściana S2 przed tynkiem', elements: ['demo/plan-l0#R02.S2'], annotations: 0, tags: [], status: 'measured' },
+  { id: 'p2', urn: 'demo/photos#p2', blob: 'blobs/demo/p2.jpg', name: 'p2.jpg', mime: 'image/jpeg', elements: ['demo/plan-l0#R01'], annotations: 0, tags: [] },
+], status: 'project' };
 export const fullInputs = () => ({
   rooms: [{ connectorId: 'c-rooms', payload: rooms }], measurements: [{ connectorId: 'c-spec', payload: readings }],
-  surfaces: [{ connectorId: 'c-surfaces', payload: surfaces }], finishes: [{ connectorId: 'c-finishes', payload: r02Finishes() }], services: [{ connectorId: 'c-services', payload: services }],
+  surfaces: [{ connectorId: 'c-surfaces', payload: surfaces }], finishes: [{ connectorId: 'c-finishes', payload: r02Finishes() }], services: [{ connectorId: 'c-services', payload: services }], photos: [{ connectorId: 'c-photos', payload: photos }],
 });
 
 export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<FixtureSet> => ({

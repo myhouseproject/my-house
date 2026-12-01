@@ -18,6 +18,7 @@ const plugin = definePlugin({
         input('finishes', 'FinishLayout', '0..n', { pl: 'Wykończenia (układ okładzin)', en: 'Finishes (finish layout)' }),
         input('services', 'ServicePointSet', '0..n', { pl: 'Punkty instalacyjne', en: 'Service points' }),
         input('placements', 'PlacementSet', '0..n', { pl: 'Wyposażenie', en: 'Fixtures' }),
+        { name: 'photos', contract: 'PhotoSet@^1', cardinality: '0..n', required: false, defaultPolicy: 'live', label: { pl: 'Zdjęcia', en: 'Photos' } },
         input('level', 'Geometry.Level', '0..1', { pl: 'Kondygnacja (ściany na rzucie)', en: 'Level (walls on the plan)' }),
       ],
       outputs: [
@@ -28,7 +29,7 @@ const plugin = definePlugin({
     },
     suggestedSources: [
       { port: 'rooms', fromType: 'myhouse.model', fromPort: 'rooms' }, { port: 'surfaces', fromType: 'myhouse.model', fromPort: 'surfaces' },
-      { port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' }, { port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' },
+      { port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' }, { port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }, { port: 'photos', fromType: 'myhouse.photos', fromPort: 'pins' },
     ],
     capabilities: ['compute', 'editor2d'], maturity: 'basic',
   },

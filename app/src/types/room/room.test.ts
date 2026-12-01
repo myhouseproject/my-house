@@ -68,3 +68,14 @@ describe('room sheets for all rooms (E18-F01-S02)', () => {
     expect(plan.commands[1]).toMatchObject({ type: 'core.connect', target: 'demo/karta-r01', payload: { connector: { filter: { kind: 'elements', urns: ['demo/plan-l0#R01'] } } } });
   });
 });
+
+describe('room sheet – photos (B-06) and interiors service points', () => {
+  it('lists photos linked to the room or its surfaces and draws u_mm service points on the unfolding', async () => {
+    const [full] = (await room.fixtures!()).cases;
+    const a = computeOutput(room, full.component, 'room', full.inputs) as RoomSheet;
+    expect(a.photos!.map(p => p.urn)).toEqual(['demo/photos#p1']);
+    const pts = { points: [{ urn: 'demo/pl#K1', kind: 'waste', room: 'demo/plan-l0#R02', surface: 'R02.S2', position: [0, 0], height_mm: 500, u_mm: 1234, label: 'odpływ', status: 'to_verify' }] };
+    const u = computeOutput(room, { ...full.component, parts: { 'room.yaml': { room: 'R02', unfolding: { layout: 'strip', start: 0, direction: 'cw' } } } }, 'unfolding', { ...full.inputs, services: [{ connectorId: 'c-services', payload: pts }] }) as Drawing;
+    expect(u.items.some(i => i.layer === 'services' && i.kind === 'text' && (i.text ?? '').includes('odpływ, h=50'))).toBe(true);
+  });
+});

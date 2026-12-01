@@ -7,7 +7,7 @@ import { GeometryBuilding, GeometryLevel, GeometryLevelV1_0, LevelDefs, RoomSet,
 import { PatternLibrary, ProductRef, TypeLibrary } from './library';
 import { PlacementSet, ServicePointSet } from './interiors';
 import { Budget, Quantities } from './money';
-import { Decision, Drawing2D, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
+import { Decision, Drawing2D, Drawing2DV1_1, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
 import { GeometryLevelV1_2, R1_STAGED_CHANGELOG, Scene3DV1_2, SemanticModelV1_1 } from './r1';
 import { FinishLayout } from './r2';
 import { PhotoSet, R2B_NEW_CHANGELOG } from './r2b';
@@ -69,11 +69,11 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
 export const CATALOGUE_V1: DataContract[] = [
   FileSet, PdfPageSet, Measurements, ScaledUnderlay, LevelDefs, GeometryLevelV1_2, GeometryBuilding, RoomSet, SurfaceSet,
   SemanticModelV1_1, ProductRef, TypeLibrary, PatternLibrary, PlacementSet, ServicePointSet, Quantities, Budget,
-  Drawing2D, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayout, PhotoSet,
+  Drawing2DV1_1, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayout, PhotoSet,
 ] as DataContract[];
 
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
-export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D] as DataContract[];
+export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D, Drawing2D] as DataContract[];
 
 /** Default registry with the full v1 catalogue. */
 export const contracts: ContractRegistry = createContractRegistry([...CATALOGUE_V1, ...SUPERSEDED_V1]);
@@ -102,6 +102,10 @@ export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
   Scene3D: [
     { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
     { version: '1.1.0', note: 'Additive: inline geometry in metres with z up (box min/max, extrusion outline/z0/z1, new `polygon` kind outline/z), node `layer`, material `opacity`, scene `bounds` and `cut`. Units stay metres.' },
+  ],
+  Drawing2D: [
+    { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
+    { version: '1.1.0', note: 'Additive (R2-C2): item `pen`, `size`, `anchor`, `baseline`, `rot`, `bold`, `hatch`, `holes`, `offset`, `r`, `paperR`, `a0`/`a1`, `cat`; payload `title`, `yUp`, `scale`, `bounds`, `datum`, `assumed[]` (pre-flight).' },
   ],
   RoomSheet: [{ version: '1.0.0', note: 'New (R0 integration): the room type\'s output (§1.4), was referenced but not registered.' }],
   ...R2B_NEW_CHANGELOG,

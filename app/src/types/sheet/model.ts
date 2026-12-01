@@ -74,7 +74,7 @@ export const emptySheetSet = (title = 'Arkusze'): SheetSetPart => SheetSetSchema
 
 // ---------- consumed shapes ----------
 export interface FinishLayoutIn { options: { id: string; name: string; active: boolean }[]; finishes: SurfaceFinish[]; status?: ReadingStatus }
-export interface ProductIn { product: { urn: string; sku?: string; name: string; nominal?: string; actual_mm?: { w: number; h: number }; pack?: { pcs: number; m2?: number } }; status?: ReadingStatus }
+export interface ProductIn { products?: ProductIn['product'][]; product: { urn: string; id?: string; sku?: string; name: string; nominal?: string; actual_mm?: { w: number; h: number }; pack?: { pcs: number; m2?: number } }; status?: ReadingStatus }
 export interface SurfaceSetIn { surfaces: { urn: string; room: string; kind: string; polygon2d: [number, number][]; holes: [number, number][][]; openings?: { urn: string; x: number; y: number; w: number; h: number }[]; status: ReadingStatus }[] }
 export interface TableIn { title?: string | { pl: string; en: string }; columns: { id: string; label: string | { pl: string; en: string }; type: string; unit?: string; digits?: number }[]; rows: { id: string; cells: Record<string, string | number | boolean | null>; status?: ReadingStatus }[]; totals?: Record<string, string | number | boolean | null>; status?: ReadingStatus }
 

@@ -127,6 +127,9 @@ export default function RoomEditor(props: EditorProps) {
             <tbody>{sheet.services!.map(s => <tr key={s.urn}><td>{s.urn.split('#').pop()}</td><td className="dim">{s.kind}</td><td className="r num">{fmtMm(s.height_mm, locale)} <ProvenanceGlyph status={s.status} locale={locale} /></td></tr>)}</tbody></table>}
           {(sheet.fixtures ?? []).length > 0 && <table className="items"><thead><tr><th>{t('Wyposażenie', 'Fixture')}</th><th>{t('Produkt', 'Product')}</th></tr></thead>
             <tbody>{sheet.fixtures!.map(f => <tr key={f.urn}><td>{f.urn.split('#').pop()}</td><td className="dim">{f.product.split('#').pop()}</td></tr>)}</tbody></table>}
+          {(sheet.photos ?? []).length > 0 && <div className="rm-photos"><span className="caps">{t('Zdjęcia', 'Photos')}</span>
+            <ul>{sheet.photos!.map(p => <li key={p.urn}><img src={props.blobUrl(p.blob)} alt={p.caption ?? p.name} loading="lazy" />
+              <span>{p.caption ?? p.name}</span><span className="meta">{p.takenAt?.slice(0, 10) ?? ''} {p.status === 'measured' ? '● ' + t('pomiar', 'measured') : ''}</span></li>)}</ul></div>}
           {sheet.readings.length > 0 && (
             <table className="items"><thead><tr><th>{t('Pomiar', 'Reading')}</th><th className="r">{t('Wartość', 'Value')}</th><th>{t('Status', 'Status')}</th></tr></thead>
               <tbody>{sheet.readings.map(m => <tr key={m.key}><td>{m.label}<div className="meta">{m.expression ? `„${m.expression}”` : m.key}</div></td><td className="r num">{fmtMm(m.value_mm, locale)}</td><td><ProvenanceGlyph status={m.status} locale={locale} /></td></tr>)}</tbody></table>)}

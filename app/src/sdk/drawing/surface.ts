@@ -21,7 +21,7 @@ export interface SurfaceInput {
   datum?: 'core' | 'finished';
 }
 
-export interface CutPiece { no: number; id: string; w: number; h: number; kind: string; small: boolean; reuseOf?: string; minDim: number; product: string; center: P }
+export interface CutPiece { no: number; id: string; w: number; h: number; kind: string; small: boolean; reuseOf?: string; part?: number; minDim: number; product: string; center: P }
 
 export interface SurfaceDrawOpts {
   unit?: DrawUnit;
@@ -37,19 +37,28 @@ export interface SurfaceDrawOpts {
 const SERVICE_SYMBOL: Record<string, string> = { socket: 'G', switch: 'W', light: 'L', data: 'D', water_cold: 'ZW', water_hot: 'CW', waste: 'K', gas: 'Gaz', heating: 'CO', other: '•' };
 const t = (l: 'pl' | 'en' | undefined, pl: string, en: string) => (l === 'en' ? en : pl);
 
-/** Cut pieces in reading order (rows bottom → top, left → right) numbered 1…n. */
+/** Cut pieces in reading order (rows bottom → top, left → right) numbered 1…n. FinishLayout@1 pieces are tile CELLS
+ *  (tile + half a joint on each side, A2-02 – also along the surface edges); the NET size subtracts one joint per
+ *  axis. `minDim` is the producer's net minimum along the cut axes. */
 export function numberCuts(f: SurfaceFinish | undefined): CutPiece[] {
   if (!f) return [];
+  const jointOf = (product: string) => (f.bands.find(b => b.product === product && b.joint) ?? f.bands.find(b => b.joint))?.joint?.width_mm ?? 0;
   const cuts = f.pieces.filter(p => !p.full).map(p => {
     const b = bbox(p.outline as P[]);
     return { p, b, cy: (b[1] + b[3]) / 2, cx: (b[0] + b[2]) / 2 };
   });
   const row = (y: number) => Math.round(y / 10);
   cuts.sort((a, b) => row(a.b[1]) - row(b.b[1]) || a.cx - b.cx || a.p.id.localeCompare(b.p.id));
-  return cuts.map((c, i) => ({
-    no: i + 1, id: c.p.id, w: c.b[2] - c.b[0], h: c.b[3] - c.b[1], kind: c.p.cut?.kind ?? 'straight', small: !!c.p.cut?.small,
-    ...(c.p.cut?.reuseOf ? { reuseOf: c.p.cut.reuseOf } : {}), minDim: c.p.cut?.minDim_mm ?? Math.min(c.b[2] - c.b[0], c.b[3] - c.b[1]), product: c.p.product, center: [c.cx, c.cy] as P,
-  }));
+  return cuts.map((c, i) => {
+    const j = jointOf(c.p.product) / 2;
+    const w = c.b[2] - c.b[0] - 2 * j, h = c.b[3] - c.b[1] - 2 * j;
+    const part = /~(\d+)$/.exec(c.p.id);
+    return {
+      no: i + 1, id: c.p.id, w: Math.max(0, w), h: Math.max(0, h), kind: c.p.cut?.kind ?? 'straight', small: !!c.p.cut?.small,
+      ...(c.p.cut?.reuseOf ? { reuseOf: c.p.cut.reuseOf } : {}), ...(part ? { part: Number(part[1]) } : {}),
+      minDim: c.p.cut?.minDim_mm ?? Math.min(w, h), product: c.p.product, center: [c.cx, c.cy] as P,
+    };
+  });
 }
 
 /** The start piece: the full piece whose corner is at the band origin (else the full piece nearest to it). */
@@ -127,7 +136,7 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
   for (const sp of s.services ?? []) {
     b.circle('services', [sp.u, sp.v], 1.6, { paper: true, pen: 'outline', fill: '#fff', cat: 'services', ...(sp.urn ? { pick: sp.urn } : {}) });
     b.text('services', [sp.u, sp.v], SERVICE_SYMBOL[sp.kind] ?? '•', { size: 1.6, bold: true, cat: 'services' });
-    if (!small) b.text('services', [sp.u + 0, sp.v], `      h=${fmtLen(sp.v, unit)}`, { size: 1.8, anchor: 'start', cat: 'services' });
+    if (!small) b.text('services', [sp.u + 0, sp.v], `      ${sp.label ? `${sp.label}, ` : ''}h=${fmtLen(sp.v, unit)}`, { size: 1.8, anchor: 'start', cat: 'services' });
   }
 
   // named corners and the datum

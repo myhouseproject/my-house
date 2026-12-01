@@ -99,3 +99,50 @@ describe('tables paginate across sheets (E28-F01-S02)', () => {
     expect(pageToSvg(pages[1])).toContain('wiersz 120'.slice(0, 7));
   });
 });
+
+describe('tiler set from the REAL cladding output (FinishLayout@1 producer, A2-02 encoding)', () => {
+  it('renders every page for every option; cut sizes are net, parts and reuse are noted', async () => {
+    const { createBuiltinRegistry } = await import('../../sdk/catalog');
+    const reg = createBuiltinRegistry();
+    const cladding = reg.get('myhouse.cladding')!;
+    const fx = (await cladding.fixtures!()).cases[0];
+    const layout = computeOutput(cladding, fx.component, 'layout', fx.inputs) as { options: { id: string; active: boolean }[]; finishes: { option: string; pieces: unknown[] }[] };
+    expect(layout.options.map(o => o.id)).toEqual(['A', 'B', 'C']);
+    const product = fx.inputs.products[0].payload;
+    for (const opt of ['A', 'B', 'C']) {
+      const part = { ...fixturePart(), sheets: [], tiler: { enabled: true, option: opt, overview: true, quantities: true } };
+      const inputs = { finishes: [{ connectorId: 'c-finishes', payload: layout }], products: [{ connectorId: 'c-products', payload: product }], surfaces: [{ connectorId: 'c-surfaces', payload: fx.inputs.surfaces[0].payload }] };
+      const s = sourcesOf(inputs);
+      const planned = planSheets(part, s);
+      const tiledSurfaces = new Set(layout.finishes.filter(f => f.option === opt && f.pieces.length).map(f => (f as unknown as { surface: string }).surface));
+      expect(new Set(planned.filter(p => p.kind === 'tiler-surface').map(p => p.surface))).toEqual(tiledSurfaces);
+      const t0 = performance.now();
+      const pages = renderAll(part, s, ctx);
+      const pdf = writePdf(pages, {});
+      expect(performance.now() - t0).toBeLessThan(5000);
+      expect(pdf.length).toBeGreaterThan(30_000);
+      const svg = pageToSvg(pages.find(p => p.id.endsWith('-S1'))!);
+      expect(svg).toContain('Płytka demo jasna');
+      expect(svg).toContain('START');
+    }
+    // net cut sizes: never larger than the tile (cells include half joints)
+    const { numberCuts } = await import('../../sdk/drawing');
+    for (const f of layout.finishes as never[]) for (const c of numberCuts(f)) { expect(Math.min(c.w, c.h)).toBeLessThanOrEqual(1197 + 0.5); expect(Math.max(c.w, c.h)).toBeLessThanOrEqual(1197 + 0.5); }
+  }, 30_000);
+});
+
+describe("interiors drawings on sheets (D-R2-08 conventions)", () => {
+  it('electrical plan, plumber sheet, kitchen front render as viewports: outlines, circles [centre, point], arcs [centre, start, end]', async () => {
+    const { createBuiltinRegistry } = await import('../../sdk/catalog');
+    const { composeView } = await import('../../sdk/drawing');
+    const reg = createBuiltinRegistry();
+    for (const [t, port] of [['myhouse.lighting', 'plan'], ['myhouse.plumbing', 'sheet'], ['myhouse.kitchen', 'elevation']] as const) {
+      const pl = reg.get(t)!, fx = (await pl.fixtures!()).cases[0];
+      const d = computeOutput(pl, fx.component, port, fx.inputs) as import('../../sdk/drawing').Drawing;
+      const prims = (composeView(d, { x: 0, y: 0, w: 400, h: 280, scale: 50 })[0] as Extract<Prim, { t: 'clip' }>).prims;
+      const stroked = prims.filter(p => p.t === 'path' && p.stroke).length;
+      expect(stroked, t).toBeGreaterThan(d.items.filter(i => i.kind === 'polygon').length * 0.9);
+      if (d.items.some(i => i.kind === 'circle')) expect(prims.some(p => p.t === 'path' && p.d.some(s => s[0] === 'C')), t).toBe(true);
+    }
+  });
+});

@@ -18,3 +18,6 @@
 .rm button.link{background:none;border:0;padding:0;color:var(--accent-strong);text-decoration:underline;cursor:pointer;font:inherit}
 @media (max-width:767px){.rm .rm-tabs{margin-left:0;flex-wrap:wrap}}
 .rm .ribbon label{flex-direction:row;align-items:center;gap:6px}
+.rm .rm-photos ul{list-style:none;padding:0;margin:6px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.rm .rm-photos li{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.rm .rm-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--muted-bg)}
