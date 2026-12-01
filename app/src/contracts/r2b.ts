@@ -1,4 +1,4 @@
-// R2 additive contract versions (contracts owner: agent B library-docs). Same pattern as contracts/r1.ts:
+// R2 additive contract versions (contracts owner: agent B library-docs). LIVE since the R2 integration (B-01); originally staged like contracts/r1.ts:
 // STAGED versions are defined, tested and listed in R2B_STAGED_CHANGELOG, but become the latest registered version
 // only when the tech lead flips them into CATALOGUE_V1 together with the produced-version table `C` in sdk/ports.ts
 // (docs/dev/INTERFACE_REQUESTS.md, "R2 – B library-docs", B-01). Until then producers publish payloads valid under
@@ -11,6 +11,9 @@ import { BlobPath, Localized, Mat3, PayloadStatus, Polygon, Pt2, ReadingStatusSc
 import { FileSetSchema, ScaledUnderlaySchema } from './sources';
 import { TypeLibrarySchema } from './library';
 import { TableSchemaV1_1 } from './deliverables';
+import { PlacementSetSchema, ServicePointSetSchema } from './interiors';
+import { Scene3DSchemaV1_2, SceneNodeV1_2 } from './r1';
+import { Pt3 } from './common';
 
 // ---------- ProductRef@1.1.0 ----------
 // A Library component publishes its whole catalogue on one port: `products` (all products), `product` stays the
@@ -36,7 +39,9 @@ export const ProductV1_1 = z.object({
   assets: z.array(z.object({ kind: z.enum(['image', 'texture', 'datasheet', 'model']), blob: z.string() })).default([]),
   // 1.1 additions
   id: z.string().optional(),                                         // stable id inside the library (urn = '<ws>/<lib>#<id>')
-  category: z.enum(['tile', 'board', 'paint', 'material', 'fixture', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other']).optional(),
+  // library categories (B) ∪ furniture catalogue categories (D-R2-01)
+  category: z.enum(['tile', 'board', 'paint', 'material', 'fixture', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other',
+    'sanitary', 'kitchen', 'storage', 'bed', 'seating', 'table', 'decor']).optional(),
   manufacturer: z.string().optional(),
   collection: z.string().optional(),                                 // manufacturer series / collection
   supplier: z.string().optional(),
@@ -53,6 +58,15 @@ export const ProductV1_1 = z.object({
     lods: z.array(z.object({ triangles: z.number().int().nonnegative(), blob: BlobPath.optional() })).optional(),
   }).optional(),
   status: ReadingStatusSchema.optional(),                            // 'ordered' fittings, 'project' shortlist, 'assumed' placeholder
+  // E-R3: display colour when there is no texture ('#rrggbb'); finish is free text ('mat', 'poler', 'matt', 'gloss'…)
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  // D-R2-01: furniture planning fields
+  dims_mm: z.object({ w: z.number().positive(), d: z.number().positive(), h: z.number().positive() }).optional(),
+  mount: z.enum(['floor', 'wall']).optional(),
+  mountHeight_mm: z.number().optional(),
+  clearance_mm: z.object({ front: z.number().nonnegative(), side: z.number().nonnegative().optional() }).optional(),
+  services: z.array(z.object({ kind: z.string(), h: z.number(), dx: z.number().optional() })).optional(),
+  watts: z.number().nonnegative().optional(),
 });
 export type ProductV1_1 = z.infer<typeof ProductV1_1>;
 export const ProductRefSchemaV1_1 = z.object({
@@ -139,7 +153,7 @@ export const FileSetV1_1 = defineContract({
 
 // ---------- Table@1.2.0 ---------- (E26-F01-S03 groups, S05 per-cell provenance)
 const Cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
-export const TableSchemaV1_2 = TableSchemaV1_1.innerType().extend({
+export const TableSchemaV1_2Base = TableSchemaV1_1.innerType().extend({
   groups: z.array(z.object({
     key: z.string(),                                 // 'L0' or 'L0▸R01'
     label: z.string(),
@@ -154,6 +168,13 @@ export const TableSchemaV1_2 = TableSchemaV1_1.innerType().extend({
     cellStatus: z.record(ReadingStatusSchema).optional(),                          // per-cell provenance when weaker than the row
   })),
 });
+function knownColumnsV1_2(t: z.infer<typeof TableSchemaV1_2Base>, ctx: z.RefinementCtx) {
+  const cols = new Set(t.columns.map(c => c.id));
+  if (cols.size !== t.columns.length) ctx.addIssue({ code: 'custom', message: 'duplicate column id', path: ['columns'] });
+  for (const r of t.rows) for (const k of [...Object.keys(r.cells), ...Object.keys(r.cellStatus ?? {})]) if (!cols.has(k)) ctx.addIssue({ code: 'custom', message: `row ${r.id}: unknown column ${k}`, path: ['rows'] });
+  for (const k of [...Object.keys(t.totals ?? {}), ...(t.groups ?? []).flatMap(g => Object.keys(g.totals))]) if (!cols.has(k)) ctx.addIssue({ code: 'custom', message: `totals: unknown column ${k}`, path: ['totals'] });
+}
+export const TableSchemaV1_2 = TableSchemaV1_2Base.superRefine(knownColumnsV1_2);
 export const TableV1_2 = defineContract({
   id: 'Table', version: '1.2.0', schema: TableSchemaV1_2, collection: 'rows', key: keyBy('id'), statusOf: statusOfCollection('rows'),
   description: 'Typed columns + rows (+ totals, groups with subtotals, per-cell provenance and source element).',
@@ -182,14 +203,80 @@ export const PhotoSet = defineContract({
   description: 'Site photos and scans with plan pins, camera direction, annotations and links to element URNs.',
 });
 
-/** Staged R2 versions (see the header). */
-export const R2B_STAGED = { ProductRefV1_1, TypeLibraryV1_1, ScaledUnderlayV1_1, FileSetV1_1, TableV1_2 } as const;
+// ---------- PlacementSet@1.1.0 ---------- (D-R2-02)
+const Pt2b = z.tuple([z.number(), z.number()]);
+export const PlacementSetSchemaV1_1 = PlacementSetSchema.extend({
+  placements: z.array(PlacementSetSchema.shape.placements.element.extend({
+    id: z.string().optional(), label: z.string().optional(), category: z.string().optional(), mount: z.enum(['floor', 'wall']).optional(),
+    size_mm: z.object({ w: z.number().positive(), d: z.number().positive(), h: z.number().positive() }).optional(),
+    footprint: z.array(Pt2b).optional(),
+    host: z.object({ surface: Urn, u_mm: z.number(), from: z.enum(['start', 'end']), gap_mm: z.number().optional() }).optional(),
+    services: z.array(z.string()).optional(),
+  })),
+});
+export const PlacementSetV1_1 = defineContract({
+  id: 'PlacementSet', version: '1.1.0', schema: PlacementSetSchemaV1_1, collection: 'placements', key: keyBy('urn'), statusOf: statusOfCollection('placements'),
+  description: 'Placed products (furniture, fixtures) in rooms with transform, size, footprint, host surface offset and services.',
+});
+
+// ---------- ServicePointSet@1.1.0 ---------- (D-R2-03)
+export const ServicePointSetSchemaV1_1 = ServicePointSetSchema.extend({
+  points: z.array(ServicePointSetSchema.shape.points.element.extend({
+    id: z.string().optional(), subtype: z.string().optional(), label: z.string().optional(),
+    u_mm: z.number().optional(), corner: z.string().optional(), count: z.number().int().positive().optional(), dn: z.number().positive().optional(),
+    controls: z.array(Urn).optional(), request: z.boolean().optional(), for: Urn.optional(), resolves: Urn.optional(),
+  })),
+});
+export const ServicePointSetV1_1 = defineContract({
+  id: 'ServicePointSet', version: '1.1.0', schema: ServicePointSetSchemaV1_1, collection: 'points', key: keyBy('urn'), statusOf: statusOfCollection('points'),
+  description: 'Sockets, switches, light points, water/waste outlets with heights, offsets from corners, requests and resolutions.',
+});
+
+// ---------- Scene3D@1.3.0 ---------- (E-R2, D-R2-04)
+const Pieces = z.object({ pieces: z.array(z.object({ o: z.array(Pt2b), s: z.number().int(), r: z.number() })).optional() }).passthrough();
+export const SceneNodeV1_3 = SceneNodeV1_2.extend({
+  geometry: (SceneNodeV1_2.shape.geometry as z.ZodOptional<z.ZodTypeAny>).unwrap().and(Pieces).optional(),
+  option: z.object({ group: z.string(), id: z.string() }).optional(),
+  model: z.string().optional(), size: Pt3.optional(), product: Urn.optional(),
+  kind: z.enum(['wall', 'opening', 'glass', 'frozen', 'floor', 'slab', 'roof', 'gable', 'stair', 'landing', 'other', 'furniture', 'finish', 'fixture']).optional(),
+});
+const baseMat = (Scene3DSchemaV1_2.shape.materials as z.ZodArray<z.AnyZodObject>).element;
+export const SceneMaterialV1_3 = baseMat.extend({
+  kind: z.enum(['tile', 'board', 'panel', 'paint', 'plaster', 'joint', 'product']).optional(),
+  map: z.string().optional(), tile: z.tuple([z.number().positive(), z.number().positive()]).optional(),
+  joint: z.object({ width: z.number().nonnegative(), color: z.string().optional() }).optional(),
+  variation: z.number().min(0).max(0.5).optional(),
+  pattern: z.object({ kind: z.enum(['grid', 'brick']), offset: z.number().optional(), rotationDeg: z.number().optional(), origin: Pt2b.optional() }).optional(),
+  metalness: z.number().min(0).max(1).optional(), product: Urn.optional(), productName: z.string().optional(),
+});
+export const SceneCamera = z.object({
+  id: z.string(), name: z.string(), position: Pt3, target: Pt3, fovDeg: z.number().positive(), lens_mm: z.number().positive().optional(),
+  verticalCorrection: z.boolean().optional(), options: z.record(z.string()).optional(), categories: z.array(z.string()).optional(),
+  level: z.string().nullable().optional(), section: z.number().nullable().optional(),
+}).passthrough();
+export const Scene3DSchemaV1_3 = Scene3DSchemaV1_2.extend({
+  nodes: z.array(SceneNodeV1_3),
+  materials: z.array(SceneMaterialV1_3),
+  cameras: z.array(SceneCamera).optional(),
+  options: z.array(z.object({ group: z.string(), label: z.string(), options: z.array(z.object({ id: z.string(), name: z.string(), active: z.boolean() })) })).optional(),
+});
+export const Scene3DV1_3 = defineContract({
+  id: 'Scene3D', version: '1.3.0', schema: Scene3DSchemaV1_3, collection: 'nodes', key: r => String((r as { id?: string })?.id ?? ''),
+  statusOf: p => weakest([p.status, ...p.nodes.map(n => n.status as never)]),
+  description: 'Scene node tree (metres, z up): element/owner/level/kind/status, option membership, product GLBs, tile pieces, finish materials, saved cameras and option groups.',
+});
+
+/** R2 versions defined by B (live since the R2 integration, B-01). */
+export const R2B_STAGED = { ProductRefV1_1, TypeLibraryV1_1, ScaledUnderlayV1_1, FileSetV1_1, TableV1_2, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3 } as const;
 export const R2B_STAGED_CHANGELOG: Record<string, { version: string; note: string }> = {
-  ProductRef: { version: '1.1.0', note: 'Additive: `products[]` (whole library on one port, `product` = first), `library {component, revision}`, product id/category/manufacturer/collection/supplier/finish/colour/tags/size_mm/texture/geometry/status, price supplier/vat/status; collection `products` keyed by urn.' },
+  ProductRef: { version: '1.1.0', note: 'Additive (B, D-R2-01, E-R3): color, dims_mm, mount, mountHeight_mm, clearance_mm, services, watts, furniture categories; `products[]` (whole library on one port, `product` = first), `library {component, revision}`, product id/category/manufacturer/collection/supplier/finish/colour/tags/size_mm/texture/geometry/status, price supplier/vat/status; collection `products` keyed by urn.' },
   TypeLibrary: { version: '1.1.0', note: 'Additive (R1-A7): opening type name, nominal and structural sizes.' },
   ScaledUnderlay: { version: '1.1.0', note: 'Additive (D-08): page id/name/kind/size/rotation/locked/calibrated/scale/residuals/provenance + `pages[]` (collection keyed by id); E14-F01-S07: `vectors` snap layer (segments in mm).' },
   FileSet: { version: '1.1.0', note: 'Additive: file id, version/versions (version stack), tags, kind, added, status.' },
   Table: { version: '1.2.0', note: 'Additive: `groups` with subtotals, row `group`, `source {component, element}` and `cellStatus`.' },
+  PlacementSet: { version: '1.1.0', note: 'Additive (D-R2-02): id, label, category, mount, size_mm, footprint, host {surface,u_mm,from,gap_mm}, services.' },
+  ServicePointSet: { version: '1.1.0', note: 'Additive (D-R2-03): id, subtype, label, u_mm + corner, count, dn, controls, request/for/resolves.' },
+  Scene3D: { version: '1.3.0', note: 'Additive (E-R2, D-R2-04): node option/model/size/product, kinds furniture/finish/fixture, polygon pieces; material kind/map/tile/joint/variation/pattern/metalness/product; scene cameras and options.' },
 };
 export const R2B_NEW_CHANGELOG: Record<string, { version: string; note: string }[]> = {
   PhotoSet: [{ version: '1.0.0', note: 'New (R2): site photos with plan pins, direction, annotations and element links.' }],
