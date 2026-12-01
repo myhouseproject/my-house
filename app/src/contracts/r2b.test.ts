@@ -12,10 +12,11 @@ describe('R2 – B contract versions are additive', () => {
       expect(R2B_STAGED_CHANGELOG[c.id].version).toBe(c.version);
       expect(c.collection && typeof c.key).toBeTruthy();
       // live since the R2 integration (B-01): latest registered version, older ones still resolvable
-      expect(contracts.get(c.id)).toBe(c);
-      expect(contracts.resolve(`${c.id}@^1`)).toBe(c);
+      // (R2 platform: PlacementSet/ServicePointSet/Scene3D gained a later additive classification version – contracts/r2c.ts)
+      expect(contracts.resolve(`${c.id}@${c.version}`)).toBe(c);
       expect(contracts.resolve(`${c.id}@1.0.0`)?.version).toBe('1.0.0');
-      expect(CHANGELOG[c.id].at(-1)!.version).toBe(c.version);
+      expect(CHANGELOG[c.id].some(e => e.version === c.version)).toBe(true);
+      expect(CHANGELOG[c.id].at(-1)!.version).toBe(contracts.get(c.id)!.version);
     }
   });
   it('the staged versions check what they add', () => {

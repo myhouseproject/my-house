@@ -30,7 +30,7 @@ export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: strin
   const authored = new Map(pp.walls.walls.map(w => [w.id, w]));
   const walls = s.walls.filter(w => w.outline.length >= 3 && w.thickness.v > 0).map(w => ({
     urn: urn(w.id), id: w.id, group: w.group, kind: contractKind(w.kind), ...(authored.get(w.id)?.axis ? { axis: authored.get(w.id)!.axis } : {}),
-    rect: rectOf(w.outline), footprint: w.outline as P2[], thickness_mm: w.thickness.v, length_mm: w.length.v, z_bottom_mm: w.base.v, z_top_mm: w.top.v, type: w.type, status: w.status,
+    rect: rectOf(w.outline), footprint: w.outline as P2[], thickness_mm: w.thickness.v, length_mm: w.length.v, z_bottom_mm: w.base.v, z_top_mm: w.top.v, type: w.type, ...(w.classification ? { classification: w.classification } : {}), status: w.status,
   }));
   const frozen = s.frozen.map(f => ({ urn: urn(f.id), id: f.id, kind: f.kind === 'exterior' || f.kind === 'structural' ? 'wall_core' : f.kind, footprint: f.footprint as P2[], z_bottom_mm: f.base, z_top_mm: f.top, status: f.status }));
   const numberOf = new Map(s.rooms.map(r => [r.id, r.number]));
@@ -39,13 +39,13 @@ export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: strin
   const openings = s.openings.filter(o => o.kind !== 'niche' && o.gap.length >= 3 && o.width.v > 0).map(o => ({
     urn: urn(o.id), id: o.id, type: openingType(o.kind), host: o.host, ...(hostAxis(o.host) ? { axis: hostAxis(o.host)! } : {}),
     rect: rectOf(o.gap), footprint: o.gap as P2[], along_mm: o.along.v, width_mm: o.width.v, sill_mm: o.sill.v, head_mm: o.head.v,
-    rooms: o.rooms.map(r => numberOf.get(r) ?? 0), ...(labels.get(o.id) ? { label: labels.get(o.id)! } : {}), status: o.status,
+    rooms: o.rooms.map(r => numberOf.get(r) ?? 0), ...(labels.get(o.id) ? { label: labels.get(o.id)! } : {}), ...(o.classification ? { classification: o.classification } : {}), status: o.status,
   }));
   const ev = new Map(pp.rooms.rooms.map(r => [r.id, r.evidence?.area_m2]));
   const evStart = new Map(pp.rooms.rooms.map(r => [r.id, r.evidence?.polygon_mm[0]]));
   const rooms = s.rooms.filter(r => r.polygon.length >= 3).map(r => ({
     urn: urn(r.id), id: r.id, number: r.number, name: r.name, polygon: stableStart(r.polygon as P2[], evStart.get(r.id)), area_m2: r.area_m2.v, perimeter_mm: Math.round(r.perimeter_m.v * 10000) / 10,
-    clearHeight_mm: r.clearHeight.v, ...(ev.get(r.id) !== undefined ? { reported_area_m2: ev.get(r.id)! } : {}), status: r.status,
+    clearHeight_mm: r.clearHeight.v, ...(ev.get(r.id) !== undefined ? { reported_area_m2: ev.get(r.id)! } : {}), ...(r.classification ? { classification: r.classification } : {}), status: r.status,
     // R2 heights (additive, read by engine/why.ts): level default vs room override vs measurement
     why: { clearHeight_mm: heightWhy(pp.rooms.rooms.find(x => x.id === r.id)?.clear_height, s.level.ceiling.v, r.clearHeight.v) },
   }));
@@ -62,7 +62,8 @@ export function roomSet(g: GeometryLevel): RoomSet {
     urn: r.urn, id: r.id, number: r.number, name: r.name, level: g.level.id, polygon: r.polygon, area_m2: r.area_m2,
     perimeter_mm: r.perimeter_mm, clearHeight_mm: r.clearHeight_mm, ...(r.reported_area_m2 !== undefined ? { reported_area_m2: r.reported_area_m2 } : {}),
     ...((r as { why?: unknown }).why ? { why: (r as { why?: unknown }).why } : {}),
-    openings: g.openings.filter(o => o.rooms.includes(r.number)).map(o => ({ urn: o.urn, id: o.id, type: o.type, width_mm: o.width_mm, height_mm: Math.round((o.head_mm - o.sill_mm) * 10) / 10, sill_mm: o.sill_mm })),
+    openings: g.openings.filter(o => o.rooms.includes(r.number)).map(o => ({ urn: o.urn, id: o.id, type: o.type, width_mm: o.width_mm, height_mm: Math.round((o.head_mm - o.sill_mm) * 10) / 10, sill_mm: o.sill_mm, ...(o.classification ? { classification: o.classification } : {}) })),
+    ...(r.classification ? { classification: r.classification } : {}),
     status: r.status,
   }));
   const status = weakest(rooms.map(r => r.status));

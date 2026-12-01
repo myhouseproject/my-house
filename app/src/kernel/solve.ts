@@ -1,7 +1,8 @@
 // solvePlan (system-design §2.5): parameters + claims → driving dimensions → wall graph → joins → wall
 // solids → boundary arrangement → rooms → openings → surfaces; slabs, roofs, stairs. Pure, deterministic,
 // never throws: every failure becomes a KProblem. `preview` skips surfaces, slabs and roofs (drag frames).
-import type { Cell, KProblem, PlanModel, PlanSolution, SolveOptions, SolvedRoom, SolvedSurface, SolvedWall, Status, WallType } from './api';
+import { ROOF_KIND, ROOM_KIND, SLAB_KIND, STAIR_KIND, classificationOr, openingKind, wallKind } from '../contracts/classification';
+import type { Classification, Cell, KProblem, PlanModel, PlanSolution, SolveOptions, SolvedRoom, SolvedSurface, SolvedWall, Status, WallType } from './api';
 import { buildArrangement, type ArrPolygon } from './arrangement';
 import { cell, src, weakestStatus } from './cells';
 import { dimensionResults, linePath, solveDimensions } from './dimensions';
@@ -143,9 +144,20 @@ function solve(m: PlanModel, opts: SolveOptions): PlanSolution {
   const roofs = opts.preview ? [] : solveRoofs(m.roofs, finishOuter, m.level, geoAll, probs);
   const stairs = solveStairs(m.stairs, m.level, probs);
   const L = m.level;
+  // R2 classification: authored value or the default of the element kind (docs/design/standards/rules/classification.yaml)
+  const wallKindOf = new Map(walls.map(w => [w.id, w.kind]));
+  const kernelWalls = walls.map(w => withClass(w, m.walls.find(x => x.id === w.id)?.classification, wallKind(w.kind)));
+  const kernelOps = ops.map(o => withClass(o.solved, o.o.classification, openingKind(o.solved.kind, wallKindOf.get(o.solved.host))));
+  const kernelRooms = rooms.map(r => withClass(r, m.rooms.find(x => x.id === r.id)?.classification, ROOM_KIND));
+  const cls = <T extends { id: string }>(xs: T[], authored: { id: string; classification?: Classification }[], kind: string) => xs.map(x => withClass(x, authored.find(a => a.id === x.id)?.classification, kind));
   return {
     level: { id: L.id, name: L.name, elevation: cell(L.elevation.value, src(L.elevation, 'level/elevation')), ceiling: cell(L.ceiling.value, src(L.ceiling, 'level/ceiling')), wallTop: cell(L.wallTop.value, src(L.wallTop, 'level/wallTop')), slab: cell(L.slab.value, src(L.slab, 'level/slab')) },
-    walls, openings: ops.map(o => o.solved), rooms, surfaces, slabs, roofs, stairs, frozen: m.frozen, dimensions: dims, driven: drive.driven,
+    walls: kernelWalls, openings: kernelOps, rooms: kernelRooms, surfaces, slabs: cls(slabs, m.slabs, SLAB_KIND), roofs: cls(roofs, m.roofs, ROOF_KIND), stairs: cls(stairs, m.stairs, STAIR_KIND), frozen: m.frozen, dimensions: dims, driven: drive.driven,
     problems: probs.sorted(),
   };
+}
+
+function withClass<T extends object>(x: T, authored: Classification | undefined, kind: string): T & { classification?: Classification } {
+  const c = classificationOr(authored, kind);
+  return c ? { ...x, classification: c } : x;
 }

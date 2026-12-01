@@ -1257,3 +1257,35 @@ form (placement fields), external (Geoportal/Google/OSM). Please add the optiona
 Types may import only sdk/contracts/core/kernel, so external services are reached through the port in
 `contracts/external.ts` (install/get). If a direct `types → external` import is preferred later, add 'external' to
 the allowed areas in `sdk/boundaries.ts`; nothing in G depends on it.
+
+# R2 – F platform (heights, sources mount, classification)
+
+## F-R2-20 – heights (owner feedback) – no frozen change
+`floorplan.setRoom { room, clearHeight }` and `floorplan.setLevel { ceiling, elevation, slab, wallTop }` are implemented
+fully. New (additive, NOT in the frozen catalogue – please add it): `floorplan.setRoomHeights { rooms[], clearHeight? | reset? }`
+– one command for a multi-selection and for "reset to level default". Geometry.Level/RoomSet rooms carry an additive
+`why.clearHeight_mm { derivation, source }` that `engine/why.ts` reads (level default vs room override vs measurement).
+Accepting a survey height reading dispatches `floorplan.setRoom` with `claim { status: 'measured', sourceId:
+'bind:<survey>:measurements/<key>' }` (R1-A5) – readings are found by `target: { element: 'R01', quantity: 'height' }`.
+
+## F-R2-21 – G-01/G-03/G-07 mounted
+`#/sources` route + rail entry + Settings card "Źródła danych"; the external sources service is imported lazily at
+boot (own chunk). "Nowy składnik → ze źródła" goes through `shell/editor/sourceSlot.ts` (`shell/editor/sourceBridge.tsx`
+registers one slot entry per type from `external/bindings.ts`; Live → `binding.command` with `{ id, title, kind,
+sourceId, connector, policy: 'live', attribution }`, Import → opens the editor). `manifest.authoring` accepts the
+array form `['file','yaml','drawing','form','external']` ('drawing' = 'draw'); read it through `sdk/authoring.ts
+authoringDecl()`.
+
+## F-R2-22 – classification (tech lead addendum, approved additive)
+`contracts/classification.ts` (+ generated `classification-data.ts`, `app/scripts/gen-classification.mjs` from
+`docs/design/standards/rules/classification.yaml`): schema, `defaultClassification(kind)`, `classificationOr()` and
+kind mappers (`wallKind`, `openingKind`, `surfaceKind`, `servicePointKind`, `placementKind`, `sceneNodeKind`).
+`contracts/r2c.ts`: Geometry.Level@1.3.0, RoomSet@1.2.0, SurfaceSet@1.2.0, PlacementSet@1.2.0, ServicePointSet@1.2.0,
+Scene3D@1.4.0 (optional element `classification`), registered with changelog; `contracts.test.ts` latest map and
+`r2b.test.ts` (B's staged versions are no longer the latest) adjusted. Kernel: optional `classification` on KWall,
+KOpening, RoomTag, KSlab/KRoof/KStair and their solved records – the solver fills the default. The floor plan stores
+an authored override (`classification` on walls/openings/rooms parts) and emits it on Geometry.Level and RoomSet.
+**Requests to the other producers** (not my folders): fill the default when absent with the helpers –
+E `types/model` (SurfaceSet surfaces: `classificationOr(undefined, surfaceKind(s.kind))`; Scene3D nodes: pass the
+element's classification through, else `sceneNodeKind(node.kind)`), D `types/furnishing` (PlacementSet:
+`placementKind(category)`), D `types/lighting`/`types/plumbing` (ServicePointSet: `servicePointKind(kind)`).
