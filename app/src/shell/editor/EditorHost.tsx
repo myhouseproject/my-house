@@ -370,8 +370,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         </div>
       )}
       {error && !readOnly && <div className="sh-edheaderr"><Banner tone="danger" glyph="✕" action={<IconButton size="sm" icon={I.close} label={t('c.close')} onClick={() => setError(null)} />}>{t('err.kept')} <details><summary>{t('err.details')}</summary>{error}</details></Banner></div>}
-      {!readOnly && plugin && !planned && isEmptyComponent(plugin, lc) && (
-        <ModesStrip plugin={plugin} lc={lc} onYaml={() => { setParams({ pane: 'yaml' }); setPaneOpen(true); }} onForm={() => { setParams({ pane: 'props' }); setPaneOpen(true); }} />
+      {!readOnly && plugin && !planned && isEmptyComponent(plugin, lc, outputs[lc.component.id] ?? {}) && (
+        <ModesStrip key={lc.component.id} plugin={plugin} lc={lc} onYaml={() => { setParams({ pane: 'yaml' }); setPaneOpen(true); }} onForm={() => { setParams({ pane: 'props' }); setPaneOpen(true); }} />
       )}
       <div className="sh-edbody">
         <main className="sh-edmain" aria-label={c.name}>
