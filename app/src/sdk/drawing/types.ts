@@ -30,7 +30,9 @@ export const PENS: Record<Pen, PenStyle> = {
 };
 
 /** Hatch patterns (Polish drawing conventions, PN-B-01025 / ISO 128-50 customary symbols). */
-export type HatchId = 'masonry' | 'rc' | 'concrete' | 'insulation' | 'partition' | 'solid' | 'wood' | 'ground' | 'cutpiece' | 'small' | 'none';
+export type HatchId = 'masonry' | 'rc' | 'concrete' | 'insulation' | 'partition' | 'solid' | 'wood' | 'ground' | 'cutpiece' | 'small' | 'none'
+  // interior finishes (legend on plans, unfoldings, ceiling plans)
+  | 'f-tiles' | 'f-boards-v' | 'f-paint' | 'f-plaster' | 'f-wallpaper' | 'f-panel' | 'f-slats' | 'f-boards' | 'f-carpet' | 'f-stone' | 'f-ceiling' | 'f-cove' | 'f-other';
 
 export type Anchor = 'start' | 'middle' | 'end';
 export type Baseline = 'top' | 'middle' | 'bottom';

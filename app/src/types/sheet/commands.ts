@@ -129,9 +129,9 @@ export const removeTable = defineCommand<{ sheet: string; id: string }>({
   examples: parts => read(parts).sheets.flatMap(s => s.tables.slice(-1).map(t => ({ sheet: s.id, id: t.id }))),
 });
 
-export const setTiler = defineCommand<{ enabled?: boolean; option?: string | null; overview?: boolean; quantities?: boolean }>({
+export const setTiler = defineCommand<{ enabled?: boolean; option?: string | null; overview?: boolean; quantities?: boolean; finishes?: boolean }>({
   type: 'sheet.setTiler',
-  schema: z.object({ enabled: z.boolean().optional(), option: z.string().min(1).nullable().optional(), overview: z.boolean().optional(), quantities: z.boolean().optional() }),
+  schema: z.object({ enabled: z.boolean().optional(), option: z.string().min(1).nullable().optional(), overview: z.boolean().optional(), quantities: z.boolean().optional(), finishes: z.boolean().optional() }),
   update: (_c, parts, p) => { const s = read(parts); return write(parts, { ...s, tiler: { ...s.tiler, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) } }); },
   describe: { pl: 'Arkusze dla glazurnika', en: 'Tiler sheets' },
   examples: () => [{ enabled: true, option: 'A' }, { overview: false }, { option: null, quantities: true }],

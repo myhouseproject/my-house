@@ -24,7 +24,7 @@ describe('room sheet', () => {
     expect(walls.map(s => s.label)).toEqual(['S1', 'S2', 'S3', 'S4']);
     expect(walls.map(s => s.corners)).toEqual([['N1', 'N2'], ['N2', 'N3'], ['N3', 'N4'], ['N4', 'N1']]);
     expect(walls[0].finish).toMatch(/tiles tile-60x30, fuga 2 mm/);
-    expect(a.services!.length).toBe(2);
+    expect(a.services!.length).toBe(4);
     expect(a.meta!.function).toBe('sypialnia');
   });
 
@@ -77,5 +77,34 @@ describe('room sheet – photos (B-06) and interiors service points', () => {
     const pts = { points: [{ urn: 'demo/pl#K1', kind: 'waste', room: 'demo/plan-l0#R02', surface: 'R02.S2', position: [0, 0], height_mm: 500, u_mm: 1234, label: 'odpływ', status: 'to_verify' }] };
     const u = computeOutput(room, { ...full.component, parts: { 'room.yaml': { room: 'R02', unfolding: { layout: 'strip', start: 0, direction: 'cw' } } } }, 'unfolding', { ...full.inputs, services: [{ connectorId: 'c-services', payload: pts }] }) as Drawing;
     expect(u.items.some(i => i.layer === 'services' && i.kind === 'text' && (i.text ?? '').includes('odpływ, h=50'))).toBe(true);
+  });
+});
+
+describe('room finishes – all kinds (addendum)', () => {
+  it('finishes schedule: floor / walls / ceiling with product, colour, build-up, quantities', async () => {
+    const [full] = (await room.fixtures!()).cases;
+    const t = computeOutput(room, full.component, 'finishes', full.inputs) as { rows: { cells: Record<string, string | number> }[] };
+    const kinds = t.rows.map(r => `${r.cells.group}:${r.cells.kind}`);
+    expect(kinds).toEqual(expect.arrayContaining(['Podłoga:deski / panele podłogowe', 'Ściany:płytki', 'Ściany:tapeta', 'Ściany:malowanie', 'Ściany:listwa przypodłogowa [m]', 'Sufit:malowanie', 'Sufit:sufit podwieszany', 'Sufit:fasada / koryto LED']));
+    const wp = t.rows.find(r => r.cells.kind === 'tapeta')!;
+    expect(wp.cells.colour).toBe('len 02');
+    expect(wp.cells.area).toBeGreaterThan(3);
+    expect(t.rows.find(r => r.cells.kind === 'deski / panele podłogowe')!.cells.buildUp).toMatch(/deska 14 mm/);
+  });
+  it('floor finishes plan with laying direction and door transitions; reflected ceiling plan with zones, cove and lights', async () => {
+    const [full] = (await room.fixtures!()).cases;
+    const fl = computeOutput(room, full.component, 'floor', full.inputs) as Drawing;
+    expect(fl.items.some(i => i.hatch === 'f-boards')).toBe(true);
+    expect(fl.items.some(i => i.layer === 'direction')).toBe(true);
+    expect(fl.items.some(i => i.layer === 'transitions')).toBe(true);
+    expect(fl.items.some(i => i.layer === 'legend')).toBe(true);
+    const rc = computeOutput(room, full.component, 'ceiling', full.inputs) as Drawing;
+    expect(rc.items.some(i => i.hatch === 'f-ceiling')).toBe(true);
+    expect(rc.items.some(i => i.hatch === 'f-cove')).toBe(true);
+    expect(rc.items.filter(i => i.layer === 'lights' && i.kind === 'circle').length).toBe(2);
+    expect(rc.items.some(i => i.kind === 'text' && /h=245/.test(i.text ?? ''))).toBe(true);
+    const un = computeOutput(room, { ...full.component, parts: { 'room.yaml': { room: 'R02', unfolding: { layout: 'strip', start: 0, direction: 'cw' } } } }, 'unfolding', full.inputs) as Drawing;
+    expect(un.items.some(i => i.hatch === 'f-wallpaper')).toBe(true);
+    expect(un.items.some(i => i.hatch === 'f-paint')).toBe(true);
   });
 });

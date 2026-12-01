@@ -877,3 +877,28 @@ the editor would `await import()` it only for HEIC files.
 
 D-12 (documents page inventory) – **resolved**: pdf.js in a Documents worker (`types/documents/pdf/`), `documents.setPages`
 re-reads PDFs uploaded before R2. D-08 and R1-A7 – implemented as staged contracts (B-01).
+
+## R2-C7 (integration round, info) – done / edited outside my folders
+- Registered `Drawing2D@1.1.0` (approved by the tech lead): `contracts/deliverables.ts` (`Drawing2DV1_1`), catalogue +
+  superseded list + changelog in `contracts/index.ts`, `sdk/ports.ts` `C.Drawing2D = '1.1.0'`. Every 1.0 payload
+  (including D's) validates.
+- `migrate/integration.test.ts:35`: room-sheet outputs are now `ceiling, finishes, floor, room, unfolding, view`
+  (one-line expectation update, same as the tech lead's earlier integration edit).
+
+## R2-C8 (A – cladding) – observations from the tiler sheets on the real output
+- `startCorner` is `'N1'` on every surface; the sheets use the kernel convention `Sk: Nk → Nk+1` unless a different
+  corner is given. Please publish the surface's own start corner (SolvedSurface.corners[0]).
+- Local cladding products (part `products`) have no ProductRef, so FinishLayout consumers only see the id. The
+  sheets read names and order quantities from the cladding's `quantities` output (connect it to the sheet's
+  `Ilości` input). A `products` or `labels` map in FinishLayout 1.1 would make this direct.
+- Finishes addendum: the sheets/room sheet already read FinishLayout 1.1-style extras as optional strings/fields:
+  any band `kind` string (wallpaper, slats, carpet, stone, ceiling, ceiling-system, gypsum, cove, cornice, skirting…),
+  `bands[].colour`, `buildUp` (string or string[]), `outline` (zone polygon in the surface frame – ceiling drops,
+  coves, partial finishes), `height_mm` (ceiling zone height), `direction`/`rotationDeg` (laying direction).
+  Catalogue: `sdk/drawing/finishes.ts`.
+
+## R2-C9 (D – interiors) – drawings on sheets
+Rendered per D-R2-08 (circle `[centre, point]`, arc `[centre, start, end]`, dimension `[from, to, offset point]`).
+Your dimension texts are absolute mm (`'2400'`) while contractor sheets state "Wymiary w cm" in the title block; either
+leave `text` empty (the sheet then formats the length in the sheet's unit) or set the sheet units to mm. Polygons
+without `pen` are stroked when they carry `style.stroke`/`style.width_mm` or no fill.

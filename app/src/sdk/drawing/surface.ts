@@ -6,6 +6,7 @@ import type { SurfaceFinish } from '../../contracts/r2';
 import { DrawingBuilder, bbox, polygonArea } from './build';
 import type { Category, DItem, Drawing, P } from './types';
 import { fmtLen, type DrawUnit } from './units';
+import { finishKind, type FinishBand } from './finishes';
 
 export interface SurfaceInput {
   urn: string;
@@ -82,8 +83,30 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
   const W = x1 - x0;
   const small = detail === 'overview';
 
-  // finish pieces / bands
-  if (f && f.pieces.length && (detail === 'tiler' || detail === 'overview')) {
+  // finish bands: every kind hatched per the finish catalogue (finishes.ts); tile pieces drawn on top
+  const piecesShown = !!f && f.pieces.length > 0 && (detail === 'tiler' || detail === 'overview');
+  if (f) {
+    for (const band of f.bands as FinishBand[]) {
+      if (band.kind === 'none') continue;
+      const fk = finishKind(band.kind);
+      const zone: P[] | undefined = band.outline && band.outline.length >= 3 ? band.outline : undefined;
+      const lo = Math.max(y0, band.from_mm), hi = Math.min(y1, band.to_mm);
+      if (!zone && hi <= lo) continue;
+      const tiled = piecesShown && f.pieces.some(p => p.product === band.product);
+      if (!tiled) {
+        if (zone) b.polygon('bands', zone, { pen: 'thin', hatch: fk.hatch, cat: 'finishes' });
+        else b.rect('bands', x0, lo, x1, hi, { pen: null, hatch: fk.hatch, cat: 'finishes' });
+      }
+      if (!zone && s.kind === 'wall' && band.to_mm < y1 - 0.5 && band.to_mm > y0 + 0.5) b.line('bands', [x0, band.to_mm], [x1, band.to_mm], 'hidden', { cat: 'finishes' });
+      if (!small && !tiled) {
+        const name = band.product ? (o.productName?.(band.product) ?? band.product) : '';
+        const colour = band.colour ?? band.color;
+        const at: P = zone ? (() => { const zb = bbox(zone); return [zb[0] + (zb[2] - zb[0]) * 0.05, (zb[1] + zb[3]) / 2] as P; })() : [x0 + W * 0.02, (lo + hi) / 2];
+        b.text('bands', at, `${band.id}: ${fk.label[L ?? 'pl']}${name ? ` – ${name}` : ''}${colour ? ` (${colour})` : ''}${band.joint ? `, ${t(L, 'fuga', 'joint')} ${band.joint.width_mm} mm` : ''}${band.height_mm ? `, h=${fmtLen(band.height_mm, unit)}` : ''}`, { size: 2, anchor: 'start', cat: 'finishes' });
+      }
+    }
+  }
+  if (f && piecesShown) {
     const cuts = new Map(numberCuts(f).map(c => [c.id, c]));
     const start = startPiece(f);
     for (const p of f.pieces) {
@@ -101,19 +124,6 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
       // start position dimensioned from the named corner (u) and from the bottom (v)
       if (start.origin[0] > 0.5) b.dim('dims-start', [x0, start.origin[1]], [start.origin[0], start.origin[1]], 3, unit);
       if (start.origin[1] > 0.5) b.dim('dims-start', [start.origin[0], y0], [start.origin[0], start.origin[1]], -3, unit);
-    }
-  } else if (f) {
-    for (const band of f.bands) {
-      if (band.kind === 'none') continue;
-      const lo = Math.max(y0, band.from_mm), hi = Math.min(y1, band.to_mm);
-      if (hi <= lo) continue;
-      b.rect('bands', x0, lo, x1, hi, { pen: null, fill: band.kind === 'tiles' ? '#EEF3F6' : band.kind === 'paint' ? '#FAFAF5' : '#F3F0EA', cat: 'finishes' });
-      if (s.kind === 'wall' && band.to_mm < y1 - 0.5) b.line('bands', [x0, band.to_mm], [x1, band.to_mm], 'hidden', { cat: 'finishes' });
-      if (!small) {
-        const name = band.product ? (o.productName?.(band.product) ?? band.product) : '';
-        const what = band.kind === 'tiles' ? t(L, 'płytki', 'tiles') : band.kind === 'paint' ? t(L, 'farba', 'paint') : band.kind === 'boards' ? t(L, 'deski', 'boards') : band.kind === 'plaster' ? t(L, 'tynk', 'plaster') : t(L, 'panel', 'panel');
-        b.text('bands', [x0 + W * 0.02, (lo + hi) / 2], `${band.id}: ${what}${name ? ` ${name}` : ''}${band.joint ? `, ${t(L, 'fuga', 'joint')} ${band.joint.width_mm} mm` : ''}`, { size: 2, anchor: 'start', cat: 'finishes' });
-      }
     }
   }
 

@@ -202,7 +202,15 @@ export function primsBounds(prims: Prim[]): [number, number, number, number] {
 
 /** A page sized to the drawing at scale 1:n plus a margin (paper mm) – for previews and single-view exports. */
 export function drawingPage(d: Drawing, scale: number, margin = 18, opts: { hiddenCats?: Category[] } = {}): import('./types').Page {
-  const b = drawingBounds(d);
+  // bounds include text extents (paper sizes resolved at this scale)
+  const b0 = drawingBounds(d), b: [number, number, number, number] = [...b0];
+  for (const it of d.items) {
+    if (it.kind !== 'text' || !it.text) continue;
+    const w = textWidth(it.text, it.size ?? 2.5) * scale, hgt = (it.size ?? 2.5) * scale, [x, y] = it.points[0];
+    const x0 = it.anchor === 'start' ? x : it.anchor === 'end' ? x - w : x - w / 2;
+    if (it.rot) { b[0] = Math.min(b[0], x - w); b[2] = Math.max(b[2], x + w); b[1] = Math.min(b[1], y - w); b[3] = Math.max(b[3], y + w); continue; }
+    b[0] = Math.min(b[0], x0); b[2] = Math.max(b[2], x0 + w); b[1] = Math.min(b[1], y - hgt); b[3] = Math.max(b[3], y + hgt);
+  }
   const w = Math.max(40, (b[2] - b[0]) / scale + 2 * margin), h = Math.max(30, (b[3] - b[1]) / scale + 2 * margin);
-  return { id: 'view', w, h, prims: composeView(d, { x: 0, y: 0, w, h, scale, clip: false }, opts), title: d.title };
+  return { id: 'view', w, h, prims: composeView(d, { x: 0, y: 0, w, h, scale, clip: false, crop: b }, opts), title: d.title };
 }

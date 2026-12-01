@@ -4,7 +4,7 @@ import type { ResolvedInputs } from '../../sdk';
 import type { SurfaceFinish } from '../../contracts/r2';
 import { productsOf } from '../../contracts/r2b';
 import {
-  P_, TITLE_H, TITLE_W, bbox, composeView, fitScale, fmtArea, fmtLen, framePrims, frameOf, legendPrims, numberCuts, paginateRows, paperSize,
+  P_, TITLE_H, TITLE_W, bbox, finishKind, finishLegend, finishSchedule, composeView, fitScale, fmtArea, fmtLen, framePrims, frameOf, legendPrims, numberCuts, paginateRows, paperSize,
   placeItems, scaleBarPrims, startPiece, surfaceDrawing, tablePrims, templateOf, titleBlockPrims, wrapText,
   type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow,
 } from '../../sdk/drawing';
@@ -56,8 +56,8 @@ export function tilerOption(part: SheetSetPart, s: Sources): string {
 }
 
 // ---------- planning ----------
-export type PlannedKind = 'views' | 'tiler-overview' | 'tiler-surface' | 'tiler-quantities';
-export interface PlannedSheet { tableCont?: { table: string; from: number; to: number }; id: string; title: string; kind: PlannedKind; size: 'A4' | 'A3' | 'A2'; orientation: 'landscape' | 'portrait'; room?: string; surface?: string; cutPage?: number; cutPages?: number; sheet?: SheetPart }
+export type PlannedKind = 'views' | 'tiler-overview' | 'tiler-surface' | 'tiler-quantities' | 'finishes';
+export interface PlannedSheet { rows?: [number, number]; tableCont?: { table: string; from: number; to: number }; id: string; title: string; kind: PlannedKind; size: 'A4' | 'A3' | 'A2'; orientation: 'landscape' | 'portrait'; room?: string; surface?: string; cutPage?: number; cutPages?: number; sheet?: SheetPart }
 
 const SURF_ORDER = (label: string) => { const m = label.match(/^S(\d+)/); if (m) return Number(m[1]); if (label === 'F') return 1000; if (label === 'C') return 1001; return 2000; };
 const roomFinishes = (s: Sources, option: string) => {
@@ -98,6 +98,15 @@ export function planSheets(part: SheetSetPart, s: Sources, l: Locale = 'pl'): Pl
   }
   if (!part.tiler.enabled) return out;
   const option = tilerOption(part, s);
+  // finishes schedule (all rooms, all finish kinds) – paginated
+  if (part.tiler.finishes) {
+    const n = finishRows(s, option).length;
+    if (n) {
+      const [, H] = paperSize(part.size, 'landscape');
+      const per = Math.max(5, Math.floor((H - 10 - TITLE_H - 30) / 5));
+      for (let i = 0, k = 1; i < n; i += per, k++) out.push({ id: `W-finishes${k > 1 ? `-${k}` : ''}`, title: `${T(l, 'Zestawienie wykończeń', 'Finishes schedule')}${k > 1 ? ` (${T(l, 'cd.', 'cont.')})` : ''} (${T(l, 'opcja', 'option')} ${option})`, kind: 'finishes', size: part.size, orientation: 'landscape', rows: [i, Math.min(n, i + per)] });
+    }
+  }
   for (const [room, list] of roomFinishes(s, option)) {
     const R = roomLabel(room);
     const tiled = list.filter(f => f.pieces.length || f.bands.some(b => b.kind === 'tiles'));
@@ -168,6 +177,7 @@ export function renderSheet(p: PlannedSheet, index: number, total: number, part:
     case 'tiler-surface': return tilerSurfacePage(p, index, total, part, s, ctx);
     case 'tiler-overview': return tilerOverviewPage(p, index, total, part, s, ctx);
     case 'tiler-quantities': return quantitiesPage(p, index, total, part, s, ctx);
+    case 'finishes': return finishesPage(p, index, total, part, s, ctx);
     default: return viewsPage(p, index, total, part, s, ctx);
   }
 }
@@ -363,5 +373,35 @@ function quantitiesPage(p: PlannedSheet, index: number, total: number, part: She
   prims.push(...tablePrims(x0, fr.inner[1] + 6 + t1.h + 10, scols, pages[0], T(l, 'Według powierzchni', 'By surface')).prims);
   if (pages.length > 1) prims.push(P_.text(x0, fr.titleTop - 2, T(l, `… oraz ${surfRows.length - pages[0].length} kolejnych pozycji`, `… and ${surfRows.length - pages[0].length} more rows`), { size: 2.4 }));
   prims.push(P_.text(x0, fr.titleTop - 8, T(l, 'Zapas wg ustawień okładziny; opakowania zaokrąglone w górę. Ilości obliczone z układu płytek (docinki liczone jako całe płytki, chyba że oznaczono odzysk z odpadu).', 'Waste per cladding settings; boxes rounded up. Quantities from the tile layout (cut pieces count as whole tiles unless an offcut is reused).'), { size: 2.2, color: '#444' }));
+  return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
+}
+
+// ----- finishes schedule (all kinds) -----
+function finishRows(s: Sources, option: string) {
+  return finishSchedule(s.finishes.map(x => x.f), id => { const p = s.products.get(id) as (ProductIn['product'] & { colour?: string; finish?: string; thickness_mm?: number }) | undefined; return p ? { name: p.name, ...(p.colour ? { colour: p.colour } : {}), ...(p.finish ? { finish: p.finish } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}) } : undefined; }, option);
+}
+function finishesPage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
+  const l = ctx.locale, option = tilerOption(part, s);
+  const all = finishRows(s, option);
+  const rows = all.slice(p.rows![0], p.rows![1]);
+  const F = furniture(p, part, ctx, index, total, '—');
+  const fr = F.f;
+  const G = { floor: T(l, 'Podłoga', 'Floor'), walls: T(l, 'Ściany', 'Walls'), ceiling: T(l, 'Sufit', 'Ceiling') };
+  const cols: TableCol[] = [
+    { id: 'room', label: T(l, 'Pomieszcz.', 'Room'), w: 22 }, { id: 'group', label: T(l, 'Element', 'Element'), w: 20 }, { id: 'kind', label: T(l, 'Wykończenie', 'Finish'), w: 42 },
+    { id: 'product', label: T(l, 'Produkt', 'Product'), w: 70 }, { id: 'colour', label: T(l, 'Kolor / kod', 'Colour / code'), w: 34 }, { id: 'buildUp', label: T(l, 'Układ warstw', 'Build-up'), w: 70 },
+    { id: 'qty', label: T(l, 'Ilość', 'Qty'), w: 22, align: 'right' }, { id: 'surf', label: T(l, 'Powierzchnie', 'Surfaces'), w: 36 },
+  ];
+  let prev = '';
+  const trs: TableRow[] = rows.map(r => {
+    const first = r.room !== prev; prev = r.room;
+    return { cells: { room: first ? r.room : '', group: G[r.group], kind: finishKind(r.kind).label[l], product: r.productName, colour: r.colour, buildUp: r.buildUp, qty: r.length_m !== undefined ? `${String(r.length_m).replace('.', ',')} m` : `${fmtArea(r.area_m2)} m²`, surf: r.surfaces.join(', ') }, ...(r.status === 'assumed' || r.status === 'to_verify' ? { tone: 'warn' as const } : {}) };
+  });
+  const x0 = fr.inner[0] + 5, tw = cols.reduce((a, c) => a + c.w, 0);
+  const t = tablePrims(x0, fr.inner[1] + 6, cols, trs, T(l, `Zestawienie wykończeń – opcja ${option}`, `Finishes schedule – option ${option}`));
+  const prims: Prim[] = [...F.prims, ...t.prims];
+  const lg = legendPrims(Math.min(x0 + tw + 8, fr.inner[2] - 70), fr.inner[1] + 13, finishLegend(new Set(all.map(r => r.kind)), l));
+  prims.push(P_.text(Math.min(x0 + tw + 8, fr.inner[2] - 70), fr.inner[1] + 11, T(l, 'Legenda', 'Legend'), { size: 3, bold: true }), ...lg.prims);
+  prims.push(P_.text(x0, fr.titleTop - 3, T(l, 'Ilości netto z układu wykończeń (pasy × powierzchnie bez otworów); listwy w metrach bieżących. Wiersze podświetlone: wartości założone.', 'Net quantities from the finish layout (bands × surfaces minus openings); skirting/cornices in running metres. Highlighted: assumed values.'), { size: 2.2, color: '#444' }));
   return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
 }

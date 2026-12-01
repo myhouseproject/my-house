@@ -65,7 +65,7 @@ export const SheetSetSchema = z.object({
   orientation: Orientation.default('landscape'),
   sheets: z.array(SheetSchema).default([]),
   /** generated tiler pages from FinishLayout inputs (E28-F01-S04). */
-  tiler: z.object({ enabled: z.boolean().default(true), option: z.string().nullable().default(null), overview: z.boolean().default(true), quantities: z.boolean().default(true) }).default({}),
+  tiler: z.object({ enabled: z.boolean().default(true), option: z.string().nullable().default(null), overview: z.boolean().default(true), quantities: z.boolean().default(true), finishes: z.boolean().default(true) }).default({}),
   revisions: z.array(RevisionSchema).default([]),
 });
 export type SheetSetPart = z.infer<typeof SheetSetSchema>;

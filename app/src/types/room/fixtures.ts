@@ -17,9 +17,35 @@ export function r02Finishes() {
     return { surface: s.urn, room: s.room, w: Math.max(...xs), h: Math.max(...ys), holes: (s.openings ?? []).map(o => [o.x, o.y, o.w, o.h] as [number, number, number, number]) };
   }), { tile: [600, 300], joint: 2, product: 'demo/library#tile-60x30', bandTo: 1200, packPcs: 8 });
 }
+
+/** All finish kinds on R02 (SYNTHETIC, FinishLayout 1.1-style extras: band `outline`, `height_mm`, `colour`, `buildUp`,
+ *  kinds beyond 1.0 as plain strings): tiles to 1.2 m, wallpaper on S2, paint elsewhere, skirting, oak boards on the
+ *  floor, a painted ceiling with a suspended zone and an LED cove. */
+export function r02AllFinishes() {
+  const base = r02Finishes();
+  const all = (surfaces as unknown as SurfaceSetIn).surfaces;
+  const finishes = base.finishes.map(f => {
+    const top = f.surface.endsWith('.S2')
+      ? { id: 'B2', kind: 'wallpaper', product: 'demo/library#wallpaper-linen', from_mm: 1200, to_mm: 1e5, rotationDeg: 0, colour: 'len 02', buildUp: 'tapeta flizelinowa na gładzi' }
+      : { id: 'B2', kind: 'paint', product: 'demo/library#paint-white', from_mm: 1200, to_mm: 1e5, rotationDeg: 0, colour: 'NCS S 0502-Y', buildUp: 'gładź + 2× farba lateksowa' };
+    return { ...f, bands: [...f.bands, top, { id: 'B3', kind: 'skirting', product: 'demo/library#skirting-oak', from_mm: 0, to_mm: 80, rotationDeg: 0 }] };
+  });
+  const fl = all.find(x => x.urn.endsWith('#R02.F'))!, ce = all.find(x => x.urn.endsWith('#R02.C'))!;
+  finishes.push({ surface: fl.urn, room: fl.room, option: 'A', outline: fl.polygon2d, holes: [], pieces: [], quantities: [], status: 'project',
+    bands: [{ id: 'B1', kind: 'boards', product: 'demo/library#oak-board', from_mm: -1e5, to_mm: 1e5, rotationDeg: 0, direction: 'v', origin: [100, -100], colour: 'dąb naturalny', buildUp: 'deska 14 mm + podkład 3 mm' }] } as never);
+  finishes.push({ surface: ce.urn, room: ce.room, option: 'A', outline: ce.polygon2d, holes: [], pieces: [], quantities: [], status: 'assumed',
+    bands: [
+      { id: 'B1', kind: 'paint', product: 'demo/library#paint-white', from_mm: -1e5, to_mm: 1e5, rotationDeg: 0, colour: 'RAL 9010', height_mm: 2600 },
+      { id: 'B2', kind: 'ceiling', product: 'demo/library#gk-ceiling', from_mm: -1e5, to_mm: 1e5, rotationDeg: 0, height_mm: 2450, outline: [[300, -300], [3490, -300], [3490, -2000], [300, -2000]], buildUp: 'płyta g-k 12,5 mm na stelażu' },
+      { id: 'B3', kind: 'cove', from_mm: -1e5, to_mm: 1e5, rotationDeg: 0, height_mm: 2450, outline: [[300, -2000], [3490, -2000], [3490, -2150], [300, -2150]] },
+    ] } as never);
+  return { ...base, finishes };
+}
 export const services = { points: [
   { urn: 'demo/el#G1', kind: 'socket', room: 'demo/plan-l0#R02', position: [7000, 5850], height_mm: 300, status: 'project' },
   { urn: 'demo/el#W1', kind: 'switch', room: 'demo/plan-l0#R02', position: [5060, 2300], height_mm: 1100, status: 'assumed' },
+  { urn: 'demo/el#L1', kind: 'light', room: 'demo/plan-l0#R02', position: [6950, 1300], height_mm: 2450, status: 'project', label: 'L1' },
+  { urn: 'demo/el#L2', kind: 'light', room: 'demo/plan-l0#R02', position: [6950, 4200], height_mm: 2600, status: 'project', label: 'L2' },
 ], status: 'project' };
 
 const comp = (plugin: ComponentTypePlugin, part: RoomPart): LoadedComponent => ({
@@ -45,7 +71,7 @@ export const photos = { photos: [
 ], status: 'project' };
 export const fullInputs = () => ({
   rooms: [{ connectorId: 'c-rooms', payload: rooms }], measurements: [{ connectorId: 'c-spec', payload: readings }],
-  surfaces: [{ connectorId: 'c-surfaces', payload: surfaces }], finishes: [{ connectorId: 'c-finishes', payload: r02Finishes() }], services: [{ connectorId: 'c-services', payload: services }], photos: [{ connectorId: 'c-photos', payload: photos }],
+  surfaces: [{ connectorId: 'c-surfaces', payload: surfaces }], finishes: [{ connectorId: 'c-finishes', payload: r02AllFinishes() }], services: [{ connectorId: 'c-services', payload: services }], photos: [{ connectorId: 'c-photos', payload: photos }],
 });
 
 export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<FixtureSet> => ({
