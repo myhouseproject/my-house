@@ -8,6 +8,8 @@ const plaster = (t = 15) => L('tynk wewnętrzny', 'tynk gipsowy', t, 'finish');
 const render = (t = 5) => L('tynk zewnętrzny', 'tynk cienkowarstwowy', t, 'finish');
 
 export const DEFAULT_WALL_TYPES: WallType[] = [
+  // default exterior type (architect review B4): 24 cm masonry + 20 cm insulation (current thermal requirements)
+  { id: 'ZW-SIL24-EPS20', name: 'Ściana zewnętrzna 24 + 20 cm EPS (silikat/ceramika 24 + EPS/wełna 20 + tynk)', priority: 30, layers: [plaster(), L('mur', 'silikat', 240, 'core'), L('ocieplenie', 'styropian EPS / wełna mineralna', 200, 'insulation'), render()] },
   { id: 'ZW-SIL24-EPS15', name: 'Ściana zewnętrzna: silikat 24 cm + styropian 15 cm', priority: 30, layers: [plaster(), L('mur', 'silikat', 240, 'core'), L('ocieplenie', 'styropian EPS', 150, 'insulation'), render()] },
   { id: 'ZW-CER25-EPS15', name: 'Ściana zewnętrzna: ceramika 25 cm + styropian 15 cm', priority: 30, layers: [plaster(), L('mur', 'pustak ceramiczny', 250, 'core'), L('ocieplenie', 'styropian EPS', 150, 'insulation'), render()] },
   { id: 'ZW-GAZ24-EPS12', name: 'Ściana zewnętrzna: gazobeton 24 cm + styropian 12 cm', priority: 30, layers: [plaster(), L('mur', 'beton komórkowy', 240, 'core'), L('ocieplenie', 'styropian EPS', 120, 'insulation'), render()] },
@@ -29,12 +31,19 @@ export const DEFAULT_SLAB_TYPES: SlabTypeDef[] = [
 ];
 
 /** Door/window types: nominal = leaf or frame size, structural = opening in the wall (otwór w murze). */
-export interface OpeningTypeDef { id: string; kind: 'door' | 'window'; name: string; nominal: { width_mm: number; height_mm: number }; structural: { width_mm: number; height_mm: number }; product?: string; ordered?: boolean }
+export interface OpeningTypeDef {
+  id: string; kind: 'door' | 'window'; name: string; nominal: { width_mm: number; height_mm: number }; structural: { width_mm: number; height_mm: number }; product?: string; ordered?: boolean;
+  /** door leaf: 'none' = no swing (garage / overhead / sliding door); default: a hinged leaf. */
+  swing?: 'L' | 'R' | 'none';
+}
 export const DEFAULT_OPENING_TYPES: OpeningTypeDef[] = [
   { id: 'DRZWI-70', kind: 'door', name: 'Drzwi wewnętrzne 70', nominal: { width_mm: 700, height_mm: 2000 }, structural: { width_mm: 800, height_mm: 2070 } },
   { id: 'DRZWI-80', kind: 'door', name: 'Drzwi wewnętrzne 80', nominal: { width_mm: 800, height_mm: 2000 }, structural: { width_mm: 900, height_mm: 2070 } },
   { id: 'DRZWI-90', kind: 'door', name: 'Drzwi wewnętrzne 90', nominal: { width_mm: 900, height_mm: 2000 }, structural: { width_mm: 1000, height_mm: 2070 } },
   { id: 'DRZWI-ZEWN-100', kind: 'door', name: 'Drzwi zewnętrzne 100', nominal: { width_mm: 1000, height_mm: 2100 }, structural: { width_mm: 1100, height_mm: 2150 } },
+  { id: 'DRZWI-WEJ-110', kind: 'door', name: 'Drzwi wejściowe 110', nominal: { width_mm: 1100, height_mm: 2100 }, structural: { width_mm: 1200, height_mm: 2150 } },
+  { id: 'BRAMA-2500x2120', kind: 'door', name: 'Brama garażowa 250 × 212', nominal: { width_mm: 2500, height_mm: 2120 }, structural: { width_mm: 2500, height_mm: 2120 }, swing: 'none' },
+  { id: 'BRAMA-3000x2120', kind: 'door', name: 'Brama garażowa 300 × 212', nominal: { width_mm: 3000, height_mm: 2120 }, structural: { width_mm: 3000, height_mm: 2120 }, swing: 'none' },
   { id: 'OKNO-900x1500', kind: 'window', name: 'Okno 90 × 150', nominal: { width_mm: 865, height_mm: 1465 }, structural: { width_mm: 900, height_mm: 1500 } },
   { id: 'OKNO-1200x1500', kind: 'window', name: 'Okno 120 × 150', nominal: { width_mm: 1165, height_mm: 1465 }, structural: { width_mm: 1200, height_mm: 1500 } },
   { id: 'OKNO-1500x1500', kind: 'window', name: 'Okno 150 × 150', nominal: { width_mm: 1465, height_mm: 1465 }, structural: { width_mm: 1500, height_mm: 1500 } },
