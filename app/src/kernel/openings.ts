@@ -10,6 +10,17 @@ import type { RoomGeom } from './rooms';
 import { qmm } from './tolerance';
 import type { WCtx } from './walls';
 
+/** Gap polygon of an opening positioned along its host (before rooms are known). Openings that sit in a gap
+ *  between wall segments (document/2 modelled doors that way) close the room boundary with this polygon. */
+export function alongGap(o: KOpening, walls: Map<string, WCtx>): V[] | null {
+  const h = walls.get(o.host);
+  if (!h || !h.ok || !('along' in o.from) || !(o.width.value > 0)) return null;
+  const a = o.from.along.value, w = o.width.value, lo = h.type.faces['finish:-1'], hi = h.type.faces['finish:1'];
+  if (a >= -0.05 && a + w <= h.len + 0.05) return null;                 // inside the host: the host outline closes it
+  const u0 = add(h.a0, mul(h.d, a)), u1 = add(h.a0, mul(h.d, a + w));
+  return [add(u0, mul(h.n, lo)), add(u1, mul(h.n, lo)), add(u1, mul(h.n, hi)), add(u0, mul(h.n, hi))].map(p => [qmm(p[0]), qmm(p[1])] as V);
+}
+
 export interface OCtx { o: KOpening; host: WCtx | null; along: number; alongSt: Status; alongPath: string; u0: V; u1: V; rooms: string[]; solved: SolvedOpening }
 
 export function resolveOpenings(openings: KOpening[], walls: Map<string, WCtx>, wallStatus: Map<string, Status>, rooms: Map<string, RoomGeom>, locate: (p: V) => string | null, probs: Problems): OCtx[] {
@@ -65,7 +76,9 @@ export function resolveOpenings(openings: KOpening[], walls: Map<string, WCtx>, 
         const r = locate(add(mid, mul(n, off + sgn * 5)));
         if (r && !roomsOf.includes(r)) roomsOf.push(r);
       }
-      if (along < -0.05 || along + width > host.len + 0.05) probs.warn('opening-outside-host', [o.id, o.host], `${o.id}: lies partly outside ${o.host} (from ${fmt(along)} to ${fmt(along + width)} mm of ${fmt(host.len)} mm)`, `${o.id}: wychodzi poza ścianę ${o.host} (od ${fmtPl(along)} do ${fmtPl(along + width)} mm z ${fmtPl(host.len)} mm)`);
+      const touches = along <= host.len + 1 && along + width >= -1;
+      if ((along < -0.05 || along + width > host.len + 0.05) && touches) probs.info('opening-in-gap', [o.id, o.host], `${o.id}: sits in the gap at the end of ${o.host} (from ${fmt(along)} to ${fmt(along + width)} mm of ${fmt(host.len)} mm)`, `${o.id}: leży w przerwie na końcu ściany ${o.host} (od ${fmtPl(along)} do ${fmtPl(along + width)} mm z ${fmtPl(host.len)} mm)`);
+      else if (along < -0.05 || along + width > host.len + 0.05) probs.warn('opening-outside-host', [o.id, o.host], `${o.id}: lies partly outside ${o.host} (from ${fmt(along)} to ${fmt(along + width)} mm of ${fmt(host.len)} mm)`, `${o.id}: wychodzi poza ścianę ${o.host} (od ${fmtPl(along)} do ${fmtPl(along + width)} mm z ${fmtPl(host.len)} mm)`);
     }
     if (width <= 0) probs.error('opening-bad-size', [o.id], `${o.id}: width must be > 0`, `${o.id}: szerokość musi być > 0`);
     if (o.head.value <= o.sill.value) probs.error('opening-bad-size', [o.id], `${o.id}: head must be above sill`, `${o.id}: nadproże musi być wyżej niż parapet`);

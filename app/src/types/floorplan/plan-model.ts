@@ -130,7 +130,16 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
       ...(r.s1 ? { s1: r.s1 } : {}),
       ...(r.evidence ? { evidence: { polygon: r.evidence.polygon_mm, ...(r.evidence.area_m2 !== undefined ? { area_m2: r.evidence.area_m2 } : {}) } } : {}),
     })),
-    separators: pp.rooms.separators,
+    // document/2 openings with an explicit cross-section (and possibly another axis than the host) close the
+    // room boundary with their own rectangle: four 'fill:' separators (the enclosed face is not a room)
+    separators: [...pp.rooms.separators, ...pp.openings.openings.flatMap(o => {
+      if (!o.cross_mm || !o.along) return [];
+      const axis = o.axis ?? pp.walls.walls.find(w => w.id === o.host)?.axis ?? 'x';
+      const a0 = o.along.value, a1 = a0 + o.width.value, [c0, c1] = o.cross_mm;
+      const P = (u: number, v: number): [number, number] => (axis === 'x' ? [u, v] : [v, u]);
+      const q = [P(a0, c0), P(a1, c0), P(a1, c1), P(a0, c1)];
+      return q.map((p, i) => ({ id: `fill:${o.id}:${i + 1}`, a: p, b: q[(i + 1) % 4] }));
+    })],
     dimensions: pp.walls.dimensions.map(d => ({ id: d.id, a: d.a, b: d.b, axis: d.axis, target: P(d.target, `dimensions/${d.id}/target`, d.id), ...(d.drives ? { drives: d.drives } : {}) })),
     slabs: [], roofs: [], stairs: [],                 // owned by the building model
     frozen: pp.walls.frozen_walls.map(f => ({ id: f.id, kind: f.kind === 'wall_core' ? 'structural' : f.kind, footprint: f.footprint_mm, base: f.z_bottom_mm, top: f.z_top_mm, reason: f.reason, status: f.provenance.status })),

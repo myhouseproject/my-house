@@ -7,7 +7,7 @@ import { cell, src, weakestStatus } from './cells';
 import { dimensionResults, linePath, solveDimensions } from './dimensions';
 import { solveRoofs, solveSlabs, solveStairs } from './extras';
 import { fromQpt, simplifyLoop, type V } from './geom';
-import { resolveOpenings } from './openings';
+import { alongGap, resolveOpenings } from './openings';
 import { Problems } from './problems';
 import { deriveRooms } from './rooms';
 import { roomSurfaces } from './surfaces';
@@ -69,6 +69,7 @@ function solve(m: PlanModel, opts: SolveOptions): PlanSolution {
     wallStatus.set(f.id, f.status);
     probs.info('frozen', [f.id], `${f.id}: frozen wall – ${f.reason}`, `${f.id}: ściana zamrożona – ${f.reason}`);
   }
+  for (const o of m.openings) { const g = alongGap(o, ws.ctx); if (g) polys.push({ id: o.host, pts: g.map(p => [toQ(p[0]), toQ(p[1])] as V) }); }
   if (aborted(opts)) return { ...empty(m, probs.sorted()), walls };
 
   // 3. arrangement → rooms

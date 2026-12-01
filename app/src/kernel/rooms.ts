@@ -111,6 +111,10 @@ export function deriveRooms(arr: Arrangement, tags: RoomTag[], walls: Map<string
   }
   for (const f of free) {
     if (owner.has(f)) continue;
+    // a face enclosed only by opening fills ('fill:' separators) is the opening itself, not a room
+    const fillLen = f.outer.edges.filter(e => e.sep.some(x => x.startsWith('fill:'))).reduce((t, e) => t + Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]), 0);
+    const perim = f.outer.edges.reduce((t, e) => t + Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]), 0);
+    if (!f.holes.length && fillLen >= perim / 2 && f.outer.edges.every(e => e.right.length || e.sep.some(x => x.startsWith('fill:')))) continue;
     const a = Math.abs(f.area2) / 2 / (Q * Q);
     const c = fromQpt(f.outer.pts[0]);
     if (a < SLIVER_MM2) probs.info('sliver', [], `Gap of ${fmtPl(a / 1e6 * 1e4)} cm² between walls near (${c[0]}, ${c[1]})`, `Szczelina ${fmtPl(a / 1e6 * 1e4)} cm² między ścianami w pobliżu (${c[0]}, ${c[1]})`, { params: [`at/${c[0]},${c[1]}`] });

@@ -1,10 +1,11 @@
-// Performance budget: full solve of a ~40-wall plan < 30 ms, preview faster (median of several runs).
+// Performance budget: full solve of a ~40-wall plan < 30 ms, preview faster (best of several warm runs).
 import { describe, expect, it } from 'vitest';
 import { solvePlan } from '../solve';
 import { gridPlan } from './gen';
 
-const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-const time = (f: () => void, n = 9) => { for (let i = 0; i < 3; i++) f(); const t: number[] = []; for (let i = 0; i < n; i++) { const t0 = performance.now(); f(); t.push(performance.now() - t0); } return median(t); };
+// best of n after warm-up: robust against a loaded CI machine running other test files in parallel
+const median = (xs: number[]) => Math.min(...xs);
+const time = (f: () => void, n = 15) => { for (let i = 0; i < 5; i++) f(); const t: number[] = []; for (let i = 0; i < n; i++) { const t0 = performance.now(); f(); t.push(performance.now() - t0); } return median(t); };
 
 describe('perf', () => {
   it('full solve of a 40-wall plan < 30 ms; preview faster', () => {

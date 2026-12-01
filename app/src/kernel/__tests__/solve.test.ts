@@ -139,3 +139,19 @@ describe('robustness', () => {
     expect(c).toEqual(expect.arrayContaining(['unresolved-attach', 'wall-zero-length', 'opening-overlap']));
   });
 });
+
+describe('document/2 modelling: doors in gaps between wall segments', () => {
+  it('an opening in the gap between two segments closes the room boundary', () => {
+    const m = twoRoomPlan();
+    // split P1 into two segments with a 900 mm gap where the door is (document/2 style), door hosted by the first
+    m.walls = m.walls.filter(w => w.id !== 'P1');
+    const seg = (id: string, s: number, e: number): KWall => ({ id, group: 'P1', kind: 'partition', type: 'RDZEN-DZ-120', axis: 'y', line: P(5000), reference: 'axis', start: { at: P(s) }, end: { at: P(e) }, base: P(0), top: P(2700) });
+    m.walls.push(seg('P1.1', 150, 2500), seg('P1.2', 3400, 5850));
+    m.openings[0] = { ...m.openings[0], host: 'P1.1', from: { along: P(2350) } };
+    const s = solvePlan(m);
+    expect(room(s, 'R01').area_m2.v).toBe(27.303);
+    expect(room(s, 'R02').area_m2.v).toBe(21.603);
+    expect(codes(s)).toContain('opening-in-gap');
+    expect(s.openings.find(o => o.id === 'D1')!.rooms).toEqual(['R01', 'R02']);
+  });
+});

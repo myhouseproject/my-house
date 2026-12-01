@@ -83,6 +83,7 @@ export const Opening2 = z.object({
   width: ParamSchema, sill: ParamSchema, head: ParamSchema, depth: ParamSchema.optional(),
   swing: z.enum(['L', 'R', 'none']).optional(), side: Side.optional(),
   label: z.string().optional(), product: z.string().optional(), type: z.string().optional(),
+  axis: z.enum(['x', 'y']).optional(),            // document/2: opening runs along another axis than its host
   cross_mm: Pt.optional(),                       // document/2 evidence: cross-section not following the host
   provenance: ProvenanceSchema,
 });

@@ -61,7 +61,7 @@ export function migrateOpenings1to2(old: Json): Json {
     openings: (list as Opening[]).map(o => ({
       id: o.id, kind: o.type, level: o.level, host: o.host,
       along: { ...o.along, datum: 'world' as const }, width: o.width, sill: o.sill, head: o.head,
-      ...(o.label ? { label: o.label } : {}), ...(o.cross_mm ? { cross_mm: o.cross_mm } : {}), provenance: o.provenance,
+      ...(o.label ? { label: o.label } : {}), ...(o.cross_mm ? { cross_mm: o.cross_mm, ...(o.axis ? { axis: o.axis } : {}) } : {}), provenance: o.provenance,
     })),
   };
   return out as unknown as Json;
