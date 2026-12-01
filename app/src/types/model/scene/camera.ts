@@ -104,3 +104,17 @@ export const transitionMs = (reducedMotion: boolean, from: Pose, to: Pose) => {
   const angle = Math.acos(Math.max(-1, Math.min(1, dot(norm(from.dir), norm(to.dir)))));
   return Math.round(260 + 280 * Math.min(1, angle / Math.PI));
 };
+
+/** Parameter s of the point on the axis line p + s·a (a unit) closest to the ray o + t·d; null when parallel. */
+export function closestOnAxis(p: V3, a: V3, o: V3, d: V3): number | null {
+  const w = sub(p, o), b = dot(a, d), c = dot(d, d), aa = dot(a, a), dd = dot(a, w), e = dot(d, w);
+  const denom = aa * c - b * b;
+  if (Math.abs(denom) < 1e-9) return null;
+  return (b * e - c * dd) / denom;
+}
+
+/** Snap a millimetre delta: 10 mm normally, 1 mm fine, 50 mm coarse. */
+export const snapMm = (v: number, mode: 'fine' | 'normal' | 'coarse' = 'normal') => {
+  const step = mode === 'fine' ? 1 : mode === 'coarse' ? 50 : 10;
+  return Math.round(v / step) * step || 0;
+};
