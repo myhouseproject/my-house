@@ -7,6 +7,7 @@ import type {
 import type { ComponentTypePlugin, TypeRegistry } from '../sdk/plugin';
 import type { ConnectCheck } from '../core/runtime';
 import { parseContractRef, satisfies } from '../contracts/types';
+import { bridge } from '../engine/adapters';
 import { ConnectorSchema, JsonValue, SLUG } from '../store/schema';
 
 export class CommandError extends Error {
@@ -97,8 +98,10 @@ export function checkConnect(state: ProjectState, targetId: ComponentId, k: Conn
     if (sPlugin && !outPort) return { ok: false, reason: `${source.component.type.id} has no output port '${k.source.port}'` };
     if (inPort && outPort) {
       const want = parseContractRef(inPort.contract), have = parseContractRef(outPort.contract);
-      if (want.id !== have.id || !satisfies(have.range, want.range))
-        return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract}` };
+      if (want.id !== have.id || !satisfies(have.range, want.range)) {
+        const b = bridge(outPort.contract, inPort.contract);   // E04-F01-S03: older minors bridged by adapters
+        if (!b.ok) return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract} (${b.reason})` };
+      }
     }
   }
   if (inPort && (inPort.cardinality === '1' || inPort.cardinality === '0..1') && target.component.connectors.some(x => x.target.port === k.target.port))

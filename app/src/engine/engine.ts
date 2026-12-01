@@ -9,6 +9,7 @@ import type { DataContract } from '../contracts/types';
 import { parseContractRef, satisfies } from '../contracts/types';
 import { contracts as defaultContracts, type ContractRegistry } from '../contracts/index';
 import { getPath } from '../contracts/common';
+import { adapt, bridge, defaultAdapters, type AdapterRegistry, type ContractAdapter } from './adapters';
 import { canonicalJson, hashValue } from './canonical';
 import { buildGraph, dependsOnInput, isActive, nodeId, resolveSource, wouldCycleIn, type GraphIndex } from './graph';
 import { InThreadExecutor, abortError, isAbort, type ComputeExecutor } from './scheduler';
@@ -98,10 +99,10 @@ export async function definitionHash(component: Component, parts: Parts): Promis
   return hashValue({ envelope, parts: Object.fromEntries(partHashes) });
 }
 
-interface ConnCheck { broken?: string; inputDecl?: InputPortDecl; srcDecl?: OutputPortDecl; srcId?: ComponentId; srcContract?: DataContract }
+interface ConnCheck { broken?: string; inputDecl?: InputPortDecl; srcDecl?: OutputPortDecl; srcId?: ComponentId; srcContract?: DataContract; adapters?: ContractAdapter[] }
 
 /** Structural connector check (no compute): source exists, port exists, contracts compatible. */
-function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: ComponentTypePlugin, c: Connector, contracts: ContractRegistry): ConnCheck {
+function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: ComponentTypePlugin, c: Connector, contracts: ContractRegistry, adapters: AdapterRegistry = defaultAdapters): ConnCheck {
   const inputDecl = plugin.manifest.ports.inputs.find(i => i.name === c.target.port);
   if (!inputDecl) return { broken: `connector ${c.id} targets unknown input port '${c.target.port}' of ${plugin.manifest.id}` };
   const src = resolveSource(state, registry, c);
@@ -115,7 +116,10 @@ function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: Com
   const srcDecl = src.plugin.manifest.ports.outputs.find(o => o.name === c.source.port)!;
   const want = parseContractRef(inputDecl.contract), have = parseContractRef(srcDecl.contract);
   if (want.id !== have.id || !satisfies(have.range, want.range)) {
-    return { inputDecl, srcDecl, srcId: src.id, broken: `connector ${c.id}: source ${src.id}.${c.source.port} produces ${srcDecl.contract}, input '${c.target.port}' needs ${inputDecl.contract}` };
+    // E04-F01-S03: minor versions are bridged by adapters; a major mismatch is a hard error naming both versions
+    const b = bridge(srcDecl.contract, inputDecl.contract, adapters);
+    if (!b.ok) return { inputDecl, srcDecl, srcId: src.id, broken: `connector ${c.id}: source ${src.id}.${c.source.port} produces ${srcDecl.contract}, input '${c.target.port}' needs ${inputDecl.contract} – ${b.reason}` };
+    return { inputDecl, srcDecl, srcId: src.id, srcContract: contracts.resolve(srcDecl.contract), adapters: b.adapters };
   }
   return { inputDecl, srcDecl, srcId: src.id, srcContract: contracts.resolve(srcDecl.contract) };
 }
@@ -263,7 +267,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             ? { verdict: 'blocked', required, reason: `upstream ${ck.srcId}.${c.source.port} is ${f}` }
             : { verdict: 'incomplete', required, reason: isPlanned(srcComp, registry.get(srcComp.type.id)) || f === 'planned' ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
         } else {
-          const cur = await project(ck.srcContract, src.payload, src.hash, c, problems, id);
+          const cur = await project(ck.srcContract, ck.adapters?.length ? adapt(src.payload, ck.adapters) : src.payload, src.hash, c, problems, id);
           let used = cur, withHash = src.hash, verdict: Freshness = 'fresh';
           if (c.policy === 'review') {
             const a = c.accepted?.outputHash;
@@ -274,7 +278,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             else {
               withHash = p;
               const pinned = p !== src.hash ? cache.get(p) : undefined;
-              if (pinned) used = await project(ck.srcContract, pinned.payload, p, c, [], id);
+              if (pinned) used = await project(ck.srcContract, ck.adapters?.length ? adapt(pinned.payload, ck.adapters) : pinned.payload, p, c, [], id);
               if (p !== src.hash && p !== cur.hash && used.hash !== cur.hash) verdict = 'pinned-behind';
               if (verdict === 'pinned-behind' && !pinned) {
                 problems.push({ id: `${id}:pin-unavailable:${c.id}`, severity: 'info', component: id,
