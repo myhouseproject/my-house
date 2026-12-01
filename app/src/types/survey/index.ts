@@ -1,14 +1,22 @@
+import type { ComponentTypePlugin } from '../../sdk';
 import { definePart, definePlugin, input, output } from '../../sdk';
+import type { CaptureHook } from '../../sdk/capture';
 import { commands } from './commands';
 import { checks, measures, outputs } from './compute';
 import { fixtures } from './fixtures';
 import { ICON, READINGS, ReadingsPart, migrateV1 } from './model';
 
+/** `ui.capture` = the phone Capture flow (E13-F02-S01) through the shell's Capture ⊕ hook (sdk/capture.ts, IR-F-02). */
+const ui: ComponentTypePlugin['ui'] & { capture: CaptureHook } = {
+  editor: () => import('./editor'),
+  capture: { label: { pl: 'Pomiar', en: 'Measure' }, order: 10, view: () => import('./capture/hooked') },
+};
+
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.survey', version: '1.0.0',
+    id: 'myhouse.survey', version: '1.1.0',
     name: { pl: 'Inwentaryzacja', en: 'Survey' },
-    description: { pl: 'Odczyty wymiarów ze szkicu lub zdjęcia: wartość, wyrażenie („75+100+90 cm”), status i miejsce na zdjęciu.', en: 'Dimension readings from a sketch or photo: value, expression (“75+100+90 cm”), status and photo pin.' },
+    description: { pl: 'Odczyty wymiarów z budowy, szkicu lub zdjęcia: wartość, wyrażenie („75+100+90 cm”), metoda, kto i kiedy, pomieszczenie, status i miejsce na zdjęciu. Pomiar telefonem w trybie Pomiar ⊕.', en: 'Dimension readings from site, a sketch or a photo: value, expression (“75+100+90 cm”), method, who and when, room, status and photo pin. Phone capture via Capture ⊕.' },
     category: 'sources', icon: ICON,
     ports: {
       inputs: [input('evidence', 'FileSet', '0..n', { pl: 'Dowody (pliki)', en: 'Evidence (files)' })],
@@ -25,7 +33,7 @@ const plugin = definePlugin({
   commands,
   checks,
   measures,
-  ui: { editor: () => import('./editor') },
+  ui,
   fixtures: async () => fixtures(plugin)(),
 });
 

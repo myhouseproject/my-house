@@ -148,6 +148,7 @@ export function describeCommand(cmd: CommandEnvelope, ctx: BusContext, state: Pr
     case 'core.connect': return L ? `Połącz ${id}` : `Connect ${id}`;
     case 'core.disconnect': return L ? `Rozłącz ${id}.${p.connectorId}` : `Disconnect ${id}.${p.connectorId}`;
     case 'core.refresh': return L ? `Aktualizuj ${id}` : `Refresh ${id}`;
+    case 'core.replaceDefinition': return L ? `Przywróć ${id} z wersji ${p.restoredFrom ?? ''}`.trim() : `Restore ${id} from ${p.restoredFrom ?? 'a past version'}`;
     case 'core.pin': return L ? `Przypnij ${id}.${p.connectorId}` : `Pin ${id}.${p.connectorId}`;
     default: return `${cmd.type}${id ? ' ' + id : ''}`;
   }

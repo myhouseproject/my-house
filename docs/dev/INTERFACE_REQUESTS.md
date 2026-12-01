@@ -207,3 +207,352 @@ simplified ribbon (Ctrl F1) globally. **Option:** `ui.ribbon?: ComponentType<Edi
 
 ## 11. Approvals count (R0 placeholder)
 There is no approvals source yet. The rail badge shows the number of `to_verify` components as a stand-in.
+
+---
+
+# R1 – A kernel-plan
+
+## R1-A1 – Geometry.Level 1.2: `solution` (= B's IR-B5)
+The floor plan's `level` output carries the full storey `PlanSolution` (kernel/api.ts) in an additive optional
+field `solution` (walls with layers/faces, openings, rooms, surfaces, dimensions, driven, problems). Please declare
+it in the Geometry.Level 1.2 schema (B's contracts/r1.ts) and bump the floor plan's output contract to 1.2.
+Room polygons in the contract fields keep the R0 vertex order for migrated rooms (start at the evidence polygon's
+first vertex); the kernel order (N1 first, drawn clockwise) is in `solution.rooms[].corners`.
+
+## R1-A2 – part loading: new parts and v1 → v2 migrations
+Floor plan parts are now walls/2, openings/2, rooms/2 (migrate[1] functions, idempotent) plus a new
+`annotations.yaml/1`. Nothing in store/runtime migrates parts on load yet (`loadParts` is used only by the
+conformance kit). Please (a) run `loadParts`/`migratePart` when a component is opened and write the new PartRef
+versions on the next save, and (b) treat a part declared by the type but missing on disk as `create()`'s default
+(today `loadParts` reports "missing"). Workaround: the plugin migrates v1 parts in memory (plan-model.ts
+`planParts`) and treats a missing annotations.yaml as empty; commands write only the parts they touch, in v2.
+
+## R1-A3 – input port `levelDefs: LevelDefs@^1`
+plan-model.ts already reads `inputs.levelDefs` (elevation/ceiling/slab override the plan's levels.yaml). The port
+is not declared because no built-in type produces LevelDefs yet (catalog test). Add
+`input('levelDefs', 'LevelDefs', '0..1', …, { policy: 'review' })` to the floor plan manifest and 'levelDefs' to
+`INPUTS` in compute.ts once the model publishes LevelDefs.
+
+## R1-A4 – commands.api.ts
+`floorplan.upsertSlab/upsertRoof/upsertStair` are not implemented (tech lead decision: slabs/roofs/stairs belong
+to the building model) – remove them from the frozen catalogue. The kernel still solves `PlanModel.slabs/roofs/
+stairs` when given (baseline in kernel/extras.ts) so `assemble` can reuse it.
+
+## R1-A5 – claims: `bind:` references in `source_id`
+Bound claims use the existing `Claim.source_id` with the syntax `bind:<component>:<port>/<key>` (or `bind:<key>`),
+resolved against connected Measurements on every compute (kernel/bind.ts, plan-model.ts). Unresolved binds are
+problems (code `unresolved-bind`). No schema change needed; the mapping dialog (E05-F04-S02) should dispatch with
+`claim: { status: 'measured', sourceId: 'bind:…' }`.
+
+## R1-A6 – generated fixtures
+`types/model/fixture-level.json`, `types/schedule/fixture-*.json`, `types/room/fixture-rooms.json` were regenerated
+(`npx vite-node scripts/gen-fixtures.ts`) because the floor plan output changed. Re-run the script after merging B.
+
+## R1-A7 – TypeLibrary contract (E31-F01-S03)
+Opening types need nominal and structural sizes (issue U05). The floor plan's `typeLibrary()` (types/floorplan/
+library.ts) emits `nominal`/`structural` as extra fields; please add them to TypeLibrary 1.1 (optional).
+
+
+# R1 – C plan-editor
+
+No frozen file was changed. Workarounds live in `types/floorplan/editor/` and `sdk/ui/`.
+
+## C-01 – floor plan input port for the underlay (agent A, `types/floorplan/index.ts`)
+E15-F04-S01 needs the underlay as an input of the floor plan. **Request:** add
+`input('underlay', 'ScaledUnderlay', '0..n', { pl: 'Podkład', en: 'Underlay' }, { policy: 'live' })` (or the
+underlay component's contract once agent D defines it). **Workaround:** the editor scans *all* inputs for an underlay-shaped
+payload (`editor/overlays.ts` `underlayPages`): ScaledUnderlay@1 (`blob` + row-major Mat3 px→mm) or
+`{ pages: [{ image | tileUrl | blob, transform (Mat3 | affine 6) | calibration { scale, origin, rotation }, width, height, opacity, vectors? }] }`.
+A PDF blob cannot be drawn without pdf.js – agent D should expose a raster `image` (or tile URL) per page; `vectors`
+(mm-calibrated polylines in px) feed Trace-mode snaps.
+
+## C-02 – geometry on survey readings (agents B/D, `contracts/sources.ts` Measurements@1, additive 1.1)
+E15-F04-S02 (cyan lines + amber Δ) and E15-F02-S03 ("from ⬡ Survey ↗") need readings tied to the plan.
+**Request (additive):** `Reading.between?: [{ wall, side }, { wall, side }]` (face-to-face), or `a?/b?: [x, y]` mm, and
+`Reading.param?: ParamPath` ('walls/P12.1/line'). Connector option `tolerance_mm` (default 5) for the Δ badge.
+**Workaround:** the editor already reads these optional fields tolerantly; without them no overlay lines are drawn.
+
+## C-03 – associative annotation dimensions (agent A, `commands.api.ts`)
+E15-F03-S05 "dimensions are associative to faces": `floorplan.addAnnotation` has only `at/to` points.
+**Request (additive):** `a?: FaceRef; b?: FaceRef` on `addAnnotation` (kind 'dimension'), stored in `annotations.yaml`
+`{ annotations: [{ id, kind, at, to?, text?, a?, b? }] }` and returned to the editor (part or `PlanSolution.annotations`).
+**Workaround:** the Dimension tool sends `{ kind: 'dimension', at, to }` with snapped face points; the editor reads
+`annotations.yaml` tolerantly. Room tags and the live wall/opening dimensions are generated from element values.
+
+## C-04 – PlanSolution additions (agent A, `kernel/api.ts`, additive)
+- `SolvedOpening.swing?: 'L' | 'R' | 'none'` and `side?: -1 | 1` – today door swings are drawn on side +1 at the start.
+- `PlanSolution.types?: WallType[]` – so the inspector lists the plan's own types. Today the editor offers presets
+  (`editor/presets.ts`) and sends `floorplan.upsertWallType` once per session before the first `addWall` of a preset type.
+
+## C-05 – command semantics the editor relies on (agent A – please confirm or tell the tech lead)
+- `moveWall.delta` is measured along the wall normal n = (−dy, dx) of a→b, i.e. towards side +1 (legacy: + coordinate).
+- `moveOpening.delta` / `setOpeningParam along` – legacy `along` is an absolute plan coordinate; the kernel's `from.along`
+  is from the host start. Switch `LEGACY_ALONG` in `editor/plan.ts` to `false` at integration.
+- `expression` travels in the claim (dispatch opts) for commands without an `expression` slot (moveWall, moveOpening,
+  transform …); the editor strips it from those payloads.
+- `addWall` with an explicit `id` (the editor generates W<n>) so "correct the last wall length" can `deleteElements` + `addWall`
+  with the same id. A `setWallLength` / `setWallEnds` command would make that one undo step (additive request).
+- `addOpening.id`, `addRoom.id` are sent explicitly for the same reason (typed follow-ups `setOpeningFromCorner`, `setRoom`).
+
+## C-06 – solve hook for the editor (tech lead at integration)
+`editor/fromLegacy.ts` `solvePlanView(parts, settings, ws, comp)` is the single place to swap in
+`kernel.solvePlan(model, { preview })`; drag previews call it with locally applied commands (`legacyByType` in
+`editor/Editor.tsx` – replace with the floor plan plugin's own `commands` list once A's `apply` exists).
+`authoredParams(parts)` returns claim stacks for the inspector and must be re-pointed at the new parts.
+`sdk/ui/length.ts parseLength` has the `Kernel.parseLength` signature/grammar (sums, products, parentheses, units,
+Polish comma, spaces); use one implementation for both.
+
+## C-07 – `openComponent` from the shell (agent F, EditorHost)
+The level switcher, "edit at source" and the Δ badge use `EditorProps.openComponent`; EditorHost does not pass it yet.
+**Workaround:** the editor navigates with `location.hash = '#/w/{ws}/c/{id}'` and `'#/w/{ws}/k/{connectorId}'` (ux.md §2.8).
+
+
+# R1 – A kernel-plan
+
+# R1 – F platform
+
+No frozen file was edited. Everything below works today through local extension types in owned folders; the requests
+are to freeze / integrate them.
+
+## IR-F-01 – `EditorProps.frame` (editor template + tab lifecycle) – please freeze `sdk/frame.ts`
+The shell passes `frame: EditorFrame` to every editor (read with `frameOf(props)`):
+`restored` (view state cached at the last deactivation), `registerLifecycle({ canDeactivate, onDeactivate,
+hasUncommittedToolState, commitToolState, discardToolState })` (E01-F01-S04), `setRibbon(tabs, homeGroups)` (type ribbon
+tabs after Home/Insert/Analyze/View; also listed in the Ctrl K `>` palette), `setStatus(items)` (status bar),
+`highlight: Urn[]` (IO-panel hover, E05-F04-S01), `readOnly` (past version ?at=), `focusMode`, `prefs: DisplayPrefs`
+(units mm/cm/m display only, density, touch, keyboard – use `formatDisplayLength` / `parseDisplayLength`),
+`beginInteraction()/endInteraction()` (drag preview coalesced to frames, full propagation on pointer-up, E06-F02-S05),
+`dispatchGrouped(type, payload, group)` (continuous edit = one undo step), `notify(message, tone)`.
+**Proposal:** `EditorProps.frame?: EditorFrame` (optional, so the conformance kit renders without it).
+**Ask to C and E:** call `frame.registerLifecycle` (3D: return camera/selection from `onDeactivate`, restore from
+`frame.restored`), contribute type tabs with `frame.setRibbon`, honour `frame.readOnly` and `frame.highlight`.
+The shell also passes `stageFile` and `notify` (R0-IR-01) as extra props.
+
+## IR-F-02 – phone Capture ⊕ hook – please freeze `sdk/capture.ts`
+`plugin.ui.capture?: { label: Localized; order?: number; view: () => Promise<{ default: ComponentType<CaptureProps> }> }`.
+Route `#/capture` (phone bottom nav ⊕) renders the first registered capture view; `CaptureProps` = workspace,
+components of the type, `dispatch(component, type, payload, opts)`, `createComponent(name)`, `stageFile`, `done()`.
+**Ask to D (survey):** provide `ui.capture` in `types/survey` (quick reading entry). Without any hook ⊕ opens New component.
+
+## IR-F-03 – `MappingDialog` props (D owns `shell/mapping/`)
+Mount point: `shell/editor/mappingSlot.tsx` → `registerMappingDialog(MappingDialog)` at integration (e.g. in
+`shell/main.tsx`). Props (`MappingDialogProps`): `open, onClose, workspace, target, connector, targetPort, source?
+{ component, name, port }, sourcePayload, locale, onSave(mapping | null)`; the IO panel turns `onSave` into
+`runtime.updateConnector(target, id, { mapping })` (one undo step). A minimal built-in editor is used until registered.
+
+## IR-F-04 – `CommandDef.fuzz` (optional generator)
+`fuzz?: (parts, rng) => P[]` – candidate payloads for the 300-step fuzz (`sdk/fuzz.ts`); `defineCommand({ fuzz })`
+already attaches it. Without it the harness jitters `examples`. Please freeze next to R0-IR-02 `examples`.
+
+## IR-F-05 – `ProjectRuntime` additions (implemented in `runtime/runtime.ts` as `Runtime`; shell checks each)
+`save(message, { name, auto, restoredFrom })`, `nameVersion(name)` (Ctrl S), `historyOf({ component, limit })`,
+`versionDiff(version, component)`, `loadAt(version)` (read-only engine), `restoreFrom(version, component)`
+(new core command `core.replaceDefinition`), `resolveConflict(id, 'mine' | 'theirs')`, `staleConnectors()`,
+`planRefreshAll()` / `applyRefreshAll(plan)`, `beginInteraction/endInteraction`, `shadow(component)`, `lastImpact()`,
+`verifyDependsOn()`, `exportWorkspaceZip()` / `importWorkspaceZip(file)`, `openSaved(id)`, `dispatchTo(from, …)`.
+Snapshot additions: `saved` (undo entries already saved – undo survives autosave), `lastSaved`.
+Semantics changes to note: **autosave** (shell, ~2.5 s idle) commits versions with trailers; `undo` is no longer
+cleared by `save()`; drafts may carry `revert` patches (undo past a saved version).
+Commit messages carry trailers `Myhouse-Author`, `-On-Behalf`, `-Version-Name`, `-Autosave`, `-Components`,
+`-Impact` (JSON impact summary; `renderImpactMarkdown()` renders it for PR bodies, E06-F03-S04).
+
+## IR-F-06 – `EditorProps.dispatch` opts `group`
+Continuous edits should be one undo step without the frame: `dispatch(type, payload, { group })` → bus `group`.
+Today: `frame.dispatchGrouped`.
+
+## IR-F-07 – package.json / scripts (not owned)
+- `"bench": "MYHOUSE_BENCH=1 vitest run src/engine/perf.test.ts"`, `"nightly": "MYHOUSE_NIGHTLY=1 vitest run src/migrate/nightly.test.ts"`.
+- devDependencies `axe-core` (replace the dependency-free checks in `docs/dev/a11y/audit.mjs` with axe rules) and
+  optionally `puppeteer-core` (CI installs it ad hoc in `/tmp/pt` today). Move `docs/dev/perf/*.mjs` to `app/scripts/` if preferred.
+- `src/main.tsx` boot error ("Nie udało się uruchomić aplikacji") should follow the error copy (what, why, what to do;
+  code in a details expander) – E36-F02-S05.
+
+## IR-F-08 – contract adapters
+`engine/adapters.ts` bridges MINOR versions (`bridge(produced, needed)`; built-in identity adapters 1.0→1.1 for
+Geometry.Level, RoomSet, SurfaceSet, Table, Scene3D); a major mismatch is a hard error naming both versions (connector
+broken; shown in the IO panel). **Ask to B (contracts):** when a minor adds a REQUIRED field, register a real upgrade
+adapter in `BUILTIN_ADAPTERS` (or we move the registry next to `contracts/index.ts`).
+
+## IR-F-09 – cell engine for plugins
+`sdk/cells.ts` re-exports `engine/cells.ts` (Salsa-style memoised cells with recorded reads, early cutoff, lineage).
+`kernel/` cannot import it (purity rule): if A wants it inside the kernel, move `engine/cells.ts` to `kernel/cells.ts`
+(it has no imports) and re-export from engine/sdk.
+
+# R1 – E model-3d
+
+Frozen files were not edited. Each item says what the model editor does meanwhile (adapters live in
+`app/src/types/model/scene/`).
+
+## E-1 (B) Scene3D per-node owner, level and material ids
+The editor reads, when present, `node.ownerComponent` (or `node.owner`, bare id or `ws/id`), `node.levelId` (or
+`node.level`) and `node.materials[]` (first = display material) – see `scene/adapter.ts`. Without them it derives
+owner + element from the pick URN `<ws>/<component>#<element>` and the level from the node's base height against the
+Geometry.Level elevations. Please publish these fields additively (Scene3D@1.2) and add slab/roof/stair nodes with
+`layer` = `structure` and pick URNs of the owning plan (`…/plan-l1#RF1`).
+
+## E-2 (B) Saved views: `model.saveView` / `model.deleteView` + output port `views`
+Proposal: model.yaml gains `views: SavedView[]` (schema in `scene/views.ts`: id, name,
+camera {target, position (project metres), fovDeg}, section {min,max} | null, categories[], level | null, cutaway,
+xray?). Commands `model.saveView { view: SavedView }` (upsert by id) and `model.deleteView { id }`; output port
+`views` with contract `Views@1` (`{ views: SavedView[] }`, consumed by Sheets, Render, Decision board).
+Meanwhile: the editor stores views in localStorage (`myhouse.model.views/<ws>/<component>`) and says so in the UI;
+it switches to the commands automatically as soon as `model.yaml` has a `views` array.
+
+## E-3 (B) Roof payload per edge
+Slabs, roofs and stairs are owned by the building model (tech lead decision); the tools dispatch `model.putSlab /
+putRoof / putStair / removeElement / setAutoSlabs`. `model.putRoof` takes one `pitchDeg` and one `overhang_mm`. The
+inspector edits per edge (N/E/S/W: slope on/off, pitch, overhang) and refuses combinations the payload cannot express
+(different pitches or overhangs per edge, two adjacent slopes only). Proposal (additive): `edges?: { side:
+'N'|'E'|'S'|'W'; slope: boolean; pitchDeg: number; overhang_mm: number }[]` overriding `kind/pitchDeg/overhang_mm`.
+Mapping code: `scene/roof.ts` (`roofPayload`, `toPutRoof`). Mono roofs: the editor assumes `ridgeAxis` 'x' = low eave on
+S, 'y' = low eave on E – please confirm or add `lowSide`.
+
+## E-4 (tech lead) Command catalogue reachable from other types
+Types may not import `types/floorplan/commands.api.ts`, so the payloads the model editor sends are restated in
+`scene/routing.ts` (`PlanCommands`). Proposal: move `FloorplanCommands` to `contracts/commands/floorplan.ts` (type-only)
+so consumers import one source of truth.
+
+## E-5 (F) `dispatchTo` / `openComponent` in EditorHost
+The editor calls `props.dispatchTo(ownerComponentId, type, payload, { label, claim })` with a bare component id and
+requires the owner to be a direct upstream source (connector) of the model. When `dispatchTo` is undefined every
+in-place edit is shown disabled with the explanation (owner banner). `openComponent(owner, [urn])` backs the
+"Otwórz rzut" link (hidden when undefined). Measured/ordered walls show the DecisionBar first and pass
+`claimForIntent(choice)` as the claim.
+
+## E-6 (resolved)
+Slabs/roofs/stairs are read from the model's own `model.yaml` (no floor plan payload needed).
+
+# R1 – D survey-underlay
+
+Branch `r1/survey-underlay`. Owned: `types/survey/`, `types/underlay/`, `shell/mapping/`. No frozen file and no file of
+another agent was edited; each item below says what works today and what needs the owner.
+
+## D-01 (F, blocking CI) – allow `pdfjs-dist` in `sdk/boundaries.ts`
+The mission adds `pdfjs-dist` (4.10, Apache-2.0) for the underlay. `sdk/boundaries.test.ts` fails with exactly these
+lines until the allowlist knows it:
+`types/underlay/render/{pdf-core.ts,pdf.worker.ts,render.test.ts}: 'pdfjs-dist…' is not in the shared-library allowlist`.
+**Change:** `SHARED_LIBS = [..., 'pdfjs-dist']` (or a per-type map `{ underlay: ['pdfjs-dist'] }`). pdf.js runs only inside
+the underlay's Web Worker chunk (`assets/pdf.worker-*.js`, 1.7 MB, loaded when a page is shown).
+(If C's plan editor should draw underlay tiles too, see D-09: then move `types/underlay/render/` to `sdk/render/`.)
+
+## D-02 (F, blocking CI) – `sdk/catalog.test.ts`: underlay is no longer planned
+`registry > ported types are usable, placeholders are planned` lists `'underlay'` in `PLANNED`. Move it to `READY`.
+
+## D-03 (tech lead + F) – Capture route `#/capture` (E13-F02-S01)
+The survey plugin exports the phone Capture flow as an extra UI entry (not yet in the frozen `ComponentTypePlugin`):
+```ts
+// sdk/plugin.ts (frozen – tech lead): ui: { editor; card?; capture?: () => Promise<{ default: ComponentType<CaptureProps> }> }
+// CaptureProps: types/survey/capture/api.ts
+//   { runtime: ProjectRuntime; registry?; locale; initial?: { ws?, survey?, room? }; onClose?(); onReview?({ target, connectorId }); storage?; author? }
+```
+**Shell (F):** route `{ page: 'capture'; ws?; survey?; room? }` ⇄ `#/capture?ws=&survey=&room=`; bottom-nav ⊕ and the
+desktop "Pomiar ⊕" open it; render full screen without rail:
+```tsx
+const p = registry.list().find(x => (x.ui as { capture?: unknown }).capture);   // myhouse.survey
+const { default: Capture } = await (p!.ui as { capture: () => Promise<CaptureModule> }).capture();
+<Capture runtime={runtime} registry={registry} locale={locale} initial={{ ws, survey, room }}
+  onClose={() => history.back()} onReview={({ target, connectorId }) => navigate(`#/w/${ws}/k/${target}/${connectorId}`)} />
+```
+Drafts live in `localStorage` (`myhouse.capture.v1.<ws>.<survey>`) until "Zapisz w inwentaryzacji" → one
+`survey.captureBatch` changeset. Offline banner from `navigator.onLine`.
+
+## D-04 (F) – mount the mapping dialog (E05-F04-S02)
+`import { MappingDialog } from '../mapping'` (`shell/mapping/index.ts`):
+`<MappingDialog runtime registry locale target={consumerComponentId} connectorId onClose onApplied? />`.
+Route: `#/w/{ws}/k/{component}/{connectorId}` (ux.md has only `{connectorId}`, which is unique per consumer only).
+Open it from: IOPanel row ⋯ "Edytuj mapowanie", the canvas wire, right after a `Measurements → floorplan` connect
+(first connection), and from Capture's "Przejrzyj Δ". Apply = **one** `runtime.transact` (core.updateConnector with
+`mapping` + `options {tolerance_mm, rule, conflicts?}` and the floor plan commands), then `runtime.refresh(target, connectorId)`.
+Pure parts are testable without a DOM: `shell/mapping/prepare.ts` (`prepareMapping(snapshot, target, connectorId, state)`).
+
+## D-05 (F, optional) – `EditorProps.outputOf(component, port)` (read-only)
+The survey sketch (E13-F01-S05) draws readings over the plan that *consumes* the survey (no connector the other way – it
+would be a cycle). The editor reads `(props as { outputOf? }).outputOf?.(planId, 'level')`; without it the sketch is a
+free sketch. Please pass `outputOf: (id, port) => snapshot.outputs[id]?.[port]` from EditorHost.
+
+## D-06 (F) – CSP (E37-F02-S02)
+`app/index.html` has no inline script (good). Add the policy for production builds only (Vite dev injects an inline
+React-refresh preamble), e.g. in `vite.config.ts`:
+```ts
+const CSP = "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'";
+plugins: [react(), { name: 'csp', apply: 'build', transformIndexHtml: html =>
+  html.replace('<head>', `<head>\n  <meta http-equiv="Content-Security-Policy" content="${CSP}" />`) }]
+```
+plus the header form (adds `frame-ancestors 'none'`, which a meta tag cannot carry) in the Pages/Worker `_headers`.
+`style-src 'unsafe-inline'` is needed for React `style={}` attributes. pdf.js is configured for this policy
+(`isEvalSupported:false`, `disableFontFace:true`, no scripting/XFA, runs in a module worker); uploads are sniffed by magic
+bytes (`types/underlay/render/sniff.ts`) – SVG/HTML are never rendered; tests include hostile PDF/SVG/HTML fixtures.
+
+## D-07 (B) – Measurements@1.1 (additive)
+Reading fields published today (zod strips them on parse, validation passes): `method: 'laser'|'tape'|'drawing'|'lidar'`,
+`by`, `at` (ISO), `device`, `room`, `target: { element, quantity: 'length'|'thickness'|'width'|'offset'|'sill'|'head'|'height'|'diagonal'|'other', from?, to? }`,
+`segmentOf`. Payload `spec: { id, evidence?, note? }` (already in 1.0) is now filled. Local superset: `types/survey/model.ts`.
+
+## D-08 (B) – ScaledUnderlay@1.1 (additive) + `collection: 'pages'`, `key: keyBy('id')`
+Top level stays the first page (1.0 consumers unchanged). Added: `id, name, kind: 'pdf'|'image', size, rotationDeg, locked,
+calibrated, scale { mmPerPx, measured?, declared?, deviationPct? }, residualPct?, rotationResidualDeg?,
+provenance { status:'project', source_status:'drawing', source_id:'<ws>/<comp>#<page>', source{kind,page,scale,file}, note, label{pl,en} },
+pages: [<same record per page>]`. With `collection: 'pages'` an element filter `{ kind:'elements', urns:['<ws>/<comp>#p2'] }`
+on a connector selects one page – "each page independently connectable" (E14-F01-S05) without dynamic ports.
+`transform` is row-major px→mm; px = PDF points at scale 1 (images: pixels), origin top-left, y down.
+
+## D-09 (C, + tech lead) – plan editor consumes the underlay as a locked layer
+Use `payload.pages[0] ?? payload`: draw tiles of `blob`/`page` with `transform` (px→mm, includes rotation and the
+anchor), clip to `crop` (px), `opacity`, locked unless the underlay page is unlocked. Tiles come from the underlay's
+`TileClient` (`tileClient().tile({ key: blob, url: blobUrl(blob), kind, page }, z, tx, ty)`, z = `levelFor(screenPxPerPagePx, dpr)`,
+tile px rect `[tx·512/2^z, ty·512/2^z, …]`). Types may not import each other, so please let the tech lead move
+`types/underlay/render/` (client, tiles, protocol, pdf.worker, pdf-core, sniff) to `sdk/render/` – no code change needed.
+Traced elements: claim `{ status: 'project', sourceId: provenance.source_id, note: provenance.note }` and element
+provenance `{ status:'project', source_status:'drawing', source_id, source, note }` → inspector ◐ "z rysunku (PDF s.7, skala 1:98,7)".
+
+## D-10 (A) – floor plan: bound claims and the R1 commands the mapping emits
+Mapping Apply emits (frozen catalogue): `addDimension` (id `M.<survey>.<key>`, faces of the walls at both ends of the
+room side, `face` from the reading datum: finished→`finish`, core→`core`), `setDimension` on re-apply, `setOpeningFromCorner`
+(`corner: '<room>.N<k>'`), `setRoom { clearHeight }`, `setThickness` (every segment of a wall group), `setOpeningParam`.
+Every command carries `claim { status, intent:'correction' (measured), expression, sourceId: '<survey>:measurements/<key>' }`.
+Please (1) implement them (`shell/mapping/replay.test.ts` "full replay" auto-enables when they exist), and (2) resolve
+claims whose `source_id` is `<survey>:measurements/<key>` against the connected Measurements on refresh (D5 bound claims),
+so a later corrected reading flows without re-running the dialog.
+**Convention used for S/N:** sides clockwise as drawn (y down), S1 = side with the room's entrance door, N(k) = start of
+S(k) (kernel `RoomTag.s1`). Readers in `types/survey/plan.ts` / `shell/mapping/plan.ts` prefer explicit `rooms[].corners`.
+
+## D-11 (A/B) – Geometry.Level 1.2: `rooms[].corners [{ name, at }]` and `rooms[].sides [{ name, face: FaceRef, length }]`
+From `SolvedRoom.corners` / `SolvedSurface.face`, so Capture and the mapping stop re-deriving sides from rects.
+
+## D-12 (documents owner) – PDF page inventory
+`types/documents/pdf.ts` returns no pages for PDFs with compressed object streams (all real architect PDFs tried).
+Workaround: the underlay also accepts the Documents `files` (FileSet) port and reads page count/size with pdf.js in its
+worker when a page is added. Better: Documents lists pages with pdf.js (same worker) so `PdfPageSet` is complete.
+
+## D-13 (F) – survey part stays `readings.yaml/2`
+New reading fields are optional; bumping the part version would break `sdk/catalog.test.ts` (it pins `readings.yaml/2`).
+An older app build would drop the new fields on save – acceptable only while all clients run R1.
+
+## R1-A7 – TypeLibrary contract (E31-F01-S03)
+Opening types need nominal and structural sizes (issue U05). The floor plan's `typeLibrary()` (types/floorplan/
+library.ts) emits `nominal`/`structural` as extra fields; please add them to TypeLibrary 1.1 (optional).
+
+## C-08 – after the A merge (status)
+The editor now runs on `solveParts` (kernel); `fromLegacy.ts` keeps only part readers. Previews apply any catalogue
+command locally (`commands.ts` apply) and solve with `{ preview: true }`. Conventions adopted from A: wall side +1 =
++y/+x for axis walls (kernel `normalOf`), opening `along` from the host start; `moveOpening.delta` sign follows the
+stored rule (corner offset away from the corner, migrated 'world' datum along the plan axis) – `openingDeltaSign`.
+`sdk/ui/length.ts` re-exports `kernel/length.ts parseLength` (one parser). C-01, C-02, C-03, C-04 (swing/side and
+types in PlanSolution) and C-07 remain open; C-05/C-06 are resolved.
+
+## E-7 (F) Merge editor ribbon tabs into the common tabs by id
+The model editor sends `frame.setRibbon` tabs with ids `insert`, `view`, `analyze` (labels "Model", "Widok 3D",
+"Analiza 3D") plus Home groups (Układ, Elementy modelu). EditorHost shows them as extra tabs after the common ones.
+Proposal: when an editor tab id equals a common tab id, append its groups to that common tab (label ignored), so the
+model groups appear under Wstaw / Widok / Analiza with no editor change.
+
+## C-09 – polish round (status)
+- C-04 done: `SolvedOpening.swing? / side? / label?` added additively (kernel/api.ts, kernel/openings.ts – tech lead
+  approved); door swings drawn from them (swing 'L' = hinge at the gap start u0, 'R' = at u1; leaf on `side`, default +1).
+- Editor frame (IR-F-01): tool groups go to Home via `frame.setRibbon(tabs, home)`; Annotate → tab id 'insert',
+  selection filter → 'analyze', view/snap/levels → 'view' (merged by EditorHost). Status texts via `frame.setStatus`;
+  `frame.highlight` drawn amber dashed; `frame.readOnly` blocks tools/dispatch; lifecycle registered (view restored).
+- Shell (F): on a phone in landscape (844×390) the shell chrome (header, tabs, ribbon, status) leaves ~150 px for the
+  canvas and the page scrolls; the editor fits the plan into the visible part only. Suggest the phone layout (or a
+  compact ribbon) whenever height < 520 px.

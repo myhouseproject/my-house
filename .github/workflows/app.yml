@@ -38,6 +38,64 @@ jobs:
         with:
           path: site/
 
+  # E38-F02-S01 benchmarks on synthetic fixtures (budgets + regression > 10 % vs main) and E36-F02-S01 a11y checks
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --prefix app
+      - run: npm run build --prefix app
+      - name: Browser tooling (puppeteer-core only, Chrome from the runner image)
+        run: mkdir -p /tmp/pt && npm install --prefix /tmp/pt --no-save --no-audit --no-fund puppeteer-core@23
+      - name: Engine benchmarks
+        working-directory: app
+        env: { MYHOUSE_BENCH: '1', MYHOUSE_BENCH_OUT: /tmp/bench-engine.json }
+        run: npx vitest run src/engine/perf.test.ts
+      - name: Shell bundle size
+        run: node docs/dev/perf/bundle-size.mjs app/dist /tmp/bench-bundle.json
+      - name: Workspace page timing
+        env: { PUPPETEER_CORE: /tmp/pt/node_modules/puppeteer-core, CHROME: /usr/bin/google-chrome }
+        run: node docs/dev/perf/page-timing.mjs app/dist /tmp/bench-page.json
+      - name: Reference phone profile (4× CPU, 390×844)
+        env: { PUPPETEER_CORE: /tmp/pt/node_modules/puppeteer-core, CHROME: /usr/bin/google-chrome }
+        run: node docs/dev/perf/phone-profile.mjs app/dist /tmp/bench-phone.json
+      - run: node docs/dev/perf/merge.mjs bench-results.json /tmp/bench-engine.json /tmp/bench-bundle.json /tmp/bench-page.json /tmp/bench-phone.json
+      - name: Baseline from main
+        uses: actions/cache/restore@v4
+        with:
+          path: perf-baseline.json
+          key: perf-baseline-main-${{ github.run_id }}
+          restore-keys: perf-baseline-main-
+      - name: Compare with main (budgets, regression > 10 % fails)
+        run: node docs/dev/perf/compare.mjs bench-results.json perf-baseline.json
+      - name: Keep this run as the new main baseline
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: cp bench-results.json perf-baseline.json
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: perf-baseline.json
+          key: perf-baseline-main-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-results
+          path: bench-results.json
+      - name: Accessibility checks (WCAG 2.2 AA, shell pages, synthetic data)
+        env: { PUPPETEER_CORE: /tmp/pt/node_modules/puppeteer-core, CHROME: /usr/bin/google-chrome }
+        run: node docs/dev/a11y/audit.mjs app/dist a11y-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a11y-report
+          path: a11y-report.json
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [build]

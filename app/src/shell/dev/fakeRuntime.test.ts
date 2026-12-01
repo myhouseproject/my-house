@@ -41,7 +41,7 @@ describe('fake runtime (demo stand-in for runtime/)', () => {
   it('previews the impact of a disconnect without changing state', async () => {
     const rt = await open();
     const before = JSON.stringify(rt.getSnapshot().current);
-    const r = await rt.impact([{ type: 'core.disconnect', target: 'dom-demo/model', payload: { connector: 'c-parter' } }]);
+    const r = await rt.impact([{ type: 'core.disconnect', target: 'dom-demo/model', payload: { connectorId: 'c-parter' } }]);
     expect(r.items.map(i => i.component)).toEqual(expect.arrayContaining(['model', 'karta-p07']));
     expect(JSON.stringify(rt.getSnapshot().current)).toBe(before);
   });

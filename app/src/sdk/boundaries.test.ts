@@ -28,5 +28,7 @@ describe('import boundaries (types never import each other, shell, ui or doc)', 
     expect(checkFile('sdk/registry-helper.ts', `import survey from '../types/survey';`)).toHaveLength(1);
     expect(checkFile('sdk/catalog.ts', `import survey from '../types/survey';`)).toHaveLength(0);
     expect(checkFile('sdk/ui/Viewport.tsx', `import { store } from '../../doc/store';`)).toHaveLength(1);
+    expect(checkFile('kernel/plan/solve.ts', `import * as THREE from 'three';\nimport { L } from '../../sdk/ui';\nimport type { PlanModel } from '../api';`)).toHaveLength(2);
+    expect(checkFile('types/floorplan/compute.ts', `import { kernel } from '../../kernel';`)).toHaveLength(0);
   });
 });

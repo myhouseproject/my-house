@@ -1,22 +1,67 @@
-// Synthetic, anonymised fixture: one Geometry.Level as published by a floor plan (fixture-level.json is
-// generated from the floorplan plugin's synthetic plan; the catalog pipeline test checks it never drifts).
-import type { ComponentTypePlugin, FixtureSet } from '../../sdk';
+// Synthetic, anonymised fixtures: Geometry.Level payloads as published by a floor plan (fixture-level.json is
+// generated from the floorplan plugin's synthetic plan; the catalog pipeline test checks it never drifts). The
+// two-storey case stacks a copy of it as an attic under a gable roof with a straight stair.
+import type { ComponentTypePlugin, FixtureSet, Json, LoadedComponent } from '../../sdk';
 import { partRefs } from '../../sdk';
 import level from './fixture-level.json';
+import type { PlanSolution } from '../../kernel/api';
+import type { GeometryLevel, ModelPart } from './model';
 
 export const DEMO_LEVEL = level;
 
+/** The ground floor re-published as an attic storey (other component, level id, elevation, knee walls). */
+export function atticLevel(): GeometryLevel {
+  const text = JSON.stringify(level).replaceAll('demo/plan-l0#', 'demo/plan-l1#');
+  const g = JSON.parse(text) as GeometryLevel & { level: { wall_top_mm?: number } };
+  g.level = { ...g.level, id: 'L1', name: 'Poddasze', elevation_mm: 2950, ceiling_mm: 2400, wall_top_mm: 1200 } as GeometryLevel['level'];
+  g.walls = g.walls.map(w => ({ ...w, z_top_mm: w.kind === 'partition' ? 2400 : 1200 }));
+  g.openings = g.openings.map(o => (o.type === 'window' ? { ...o, sill_mm: 300, head_mm: 1100 } : o));
+  g.rooms = g.rooms.map(r => ({ ...r, id: r.id.replace('R0', 'R1'), number: r.number + 10, urn: r.urn.replace('#R0', '#R1'), name: `${r.name} (poddasze)`, clearHeight_mm: 2400 }));
+  if (g.solution) {
+    // the floor plan's kernel solution of the same storey, re-labelled as the attic (room ids R1x, level L1, knee walls)
+    const sol = JSON.parse(JSON.stringify(g.solution).replace(/"R0(\d)/g, '"R1$1')) as PlanSolution;
+    sol.level = { ...sol.level, id: 'L1', name: 'Poddasze', elevation: { v: 2950, status: 'project' }, ceiling: { v: 2400, status: 'project' }, wallTop: { v: 1200, status: 'project' } };
+    sol.walls = sol.walls.map(w => ({ ...w, top: { ...w.top, v: w.kind === 'partition' ? 2400 : 1200 } }));
+    sol.openings = sol.openings.map(o => (o.kind === 'window' ? { ...o, sill: { ...o.sill, v: 300 }, head: { ...o.head, v: 1100 } } : o));
+    sol.rooms = sol.rooms.map(r => ({ ...r, name: `${r.name} (poddasze)`, number: r.number + 10 }));
+    g.solution = sol;
+  }
+  return g;
+}
+
+export const TWO_STOREY_MODEL: ModelPart = {
+  cut_mm: null, surfaceDatum: 'core', autoSlabs: true,
+  levels: [{ id: 'L1', name: 'Poddasze', elevation_mm: { value: 2950, status: 'project' }, ceiling_mm: { value: 2400, status: 'project' }, wallTop_mm: { value: 1200, status: 'project' } }],
+  slabs: [],
+  roofs: [{ id: 'RF1', level: 'L1', kind: 'gable', pitchDeg: { value: 40, status: 'project' }, overhang_mm: { value: 500, status: 'assumed' }, ridgeAxis: 'x' }],
+  stairs: [{ id: 'ST1', from: 'L0', to: 'L1', kind: 'straight', path: [[700, 900], [700, 4800]], width_mm: { value: 900, status: 'project' }, going_mm: { value: 260, status: 'project' } }],
+};
+
+const comp = (plugin: ComponentTypePlugin, parts: Json, levels: string[]): LoadedComponent => ({
+  component: {
+    schema: 'myhouse.component/1', id: 'model', workspace: 'demo', type: { id: plugin.manifest.id, version: plugin.manifest.version }, name: 'Model budynku',
+    parts: partRefs(plugin), settings: {}, connectors: levels.map(l => ({ id: `c-${l}`, target: { port: 'levels' }, source: { component: `plan-${l}`, port: 'level' }, policy: 'live' as const })),
+    lifecycle: { created: { at: '2026-01-12T09:00:00Z', by: 'owner' }, modified: { at: '2026-01-12T09:00:00Z', by: 'owner' } },
+  },
+  parts: { 'model.yaml': parts },
+});
+
 export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<FixtureSet> => ({
-  cases: [{
-    name: 'one level, two rooms',
-    component: {
-      component: {
-        schema: 'myhouse.component/1', id: 'model', workspace: 'demo', type: { id: plugin.manifest.id, version: plugin.manifest.version }, name: 'Model budynku',
-        parts: partRefs(plugin), settings: {}, connectors: [{ id: 'c-levels', target: { port: 'levels' }, source: { component: 'plan-l0', port: 'level' }, policy: 'live' }],
-        lifecycle: { created: { at: '2026-01-12T09:00:00Z', by: 'owner' }, modified: { at: '2026-01-12T09:00:00Z', by: 'owner' } },
-      },
-      parts: { 'model.yaml': { cut_mm: 1600, surfaceDatum: 'core' } },
+  cases: [
+    {
+      name: 'one level, two rooms',
+      component: comp(plugin, { cut_mm: 1600, surfaceDatum: 'core', autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [] }, ['l0']),
+      inputs: { levels: [{ connectorId: 'c-l0', payload: level }] },
     },
-    inputs: { levels: [{ connectorId: 'c-levels', payload: level }] },
-  }],
+    {
+      name: 'two storeys, gable roof, stair',
+      component: comp(plugin, TWO_STOREY_MODEL as unknown as Json, ['l0', 'l1']),
+      inputs: { levels: [{ connectorId: 'c-l1', payload: atticLevel() }, { connectorId: 'c-l0', payload: level }] },
+    },
+    {
+      name: 'model.yaml v1 (migrated on load)',
+      component: { ...comp(plugin, { cut_mm: 1600, surfaceDatum: 'core' }, ['l0']), component: { ...comp(plugin, {}, ['l0']).component, parts: [{ path: 'model.yaml', schema: 'model.yaml/1' }] } },
+      inputs: { levels: [{ connectorId: 'c-l0', payload: level }] },
+    },
+  ],
 });

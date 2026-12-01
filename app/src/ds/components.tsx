@@ -316,7 +316,7 @@ export function Tabs({ items, value, onChange, label, size = 'md' }: { items: Ta
 }
 
 // ---------- Toast ----------
-export interface ToastInput { text: string; tone?: 'neutral' | 'danger' | 'success'; action?: { label: string; onClick(): void } }
+export interface ToastInput { text: string; tone?: 'neutral' | 'danger' | 'success' | 'warning'; action?: { label: string; onClick(): void } }
 interface ToastEntry extends ToastInput { id: number }
 const ToastCtx = createContext<(t: ToastInput) => void>(() => undefined);
 export const useToast = () => useContext(ToastCtx);
@@ -326,14 +326,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((t: ToastInput) => {
     const id = ++seq.current;
     setItems(xs => [...xs, { ...t, id }].slice(-2));
-    setTimeout(() => setItems(xs => xs.filter(x => x.id !== id)), t.action ? 10000 : 6000);
+    setTimeout(() => setItems(xs => xs.filter(x => x.id !== id)), t.action || t.tone === 'danger' ? 10000 : 6000);
   }, []);
   return (
     <ToastCtx.Provider value={push}>
       {children}
       <div className="ds-toasts" role="status" aria-live="polite">
         {items.map(t => (
-          <div key={t.id} className={cx('ds-toast', t.tone === 'danger' && 'ds-toast--danger')}>
+          <div key={t.id} className={cx('ds-toast', t.tone === 'danger' && 'ds-toast--danger', t.tone === 'warning' && 'ds-toast--warning')} role={t.tone === 'danger' ? 'alert' : undefined}>
             <span className="ds-grow">{t.text}</span>
             {t.action && <button type="button" className="ds-toast__action" onClick={() => { t.action!.onClick(); setItems(xs => xs.filter(x => x.id !== t.id)); }}>{t.action.label}</button>}
             <button type="button" className="ds-toast__x" aria-label="Zamknij" onClick={() => setItems(xs => xs.filter(x => x.id !== t.id))}><Icon d={I.close} size={14} /></button>
@@ -397,10 +397,14 @@ export function Table<T>({ columns, rows, rowKey, onRowClick, selected, empty, d
 // ---------- Ribbon (for editors) ----------
 export interface RibbonCommand { id: string; label: string; icon: string; onClick?: () => void; size?: 'large' | 'small'; active?: boolean; disabled?: boolean; shortcut?: string }
 export interface RibbonGroup { id: string; label: string; commands: RibbonCommand[] }
-export function Ribbon({ tabs, activeTab, onTab, groups, label = 'Wstążka', right }: {
+export function Ribbon({ tabs, activeTab, onTab, groups, label = 'Wstążka', right, simplified: simplifiedIn, onSimplified }: {
   tabs?: TabItem[]; activeTab?: string; onTab?(id: string): void; groups: RibbonGroup[]; label?: string; right?: ReactNode;
+  /** Controlled simplified (single-row) mode – Ctrl F1 in the editor frame. */
+  simplified?: boolean; onSimplified?(v: boolean): void;
 }) {
-  const [simplified, setSimplified] = useState(false);
+  const [own, setOwn] = useState(false);
+  const simplified = simplifiedIn ?? own;
+  const setSimplified = (f: (v: boolean) => boolean) => { const v = f(simplified); if (onSimplified) onSimplified(v); else setOwn(v); };
   return (
     <div className={cx('ds-ribbon', simplified && 'is-simplified')}>
       {tabs && (

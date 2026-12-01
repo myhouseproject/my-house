@@ -130,3 +130,13 @@ describe('buildGraph on the demo workspace', () => {
     expect(t.ok.map(o => `${o.component}.${o.port}`)).toEqual(['arkusze.table']);
   });
 });
+
+describe('auto-layout is deterministic (E05-F03-S02)', () => {
+  it('same graph in any node/edge order → same boxes', () => {
+    const nodes = ['a', 'b', 'c', 'd', 'e'].map(id => node(id));
+    const edges = [edge('a', 'b'), edge('a', 'c'), edge('b', 'd'), edge('c', 'd'), edge('d', 'e')];
+    const one = autoLayout({ nodes, edges }).boxes;
+    const two = autoLayout({ nodes: [...nodes].reverse(), edges: [...edges].reverse() }).boxes;
+    expect(two).toEqual(one);
+  });
+});

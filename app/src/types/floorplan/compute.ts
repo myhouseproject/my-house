@@ -1,44 +1,63 @@
-// Floor plan outputs: Geometry.Level@1 and RoomSet@1, plus checks ported from ui/Bottom.tsx.
-import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, Status } from '../../sdk';
-import { RANK, urnOf, weakest } from '../../sdk';
-import { derive } from './geometry';
-import { LEVELS, OPENINGS, ROOMS, WALLS, type GeometryLevel, type PlanData, type RoomSet } from './model';
-import { planData } from './plan-data';
+// Floor plan outputs on the kernel: Geometry.Level@1.1 (+ the PlanSolution as `solution`) and RoomSet@1.1,
+// checks (kernel problems + claim checks) and measures. Pure and deterministic; the solve is memoised per
+// parts object so outputs and checks share one solve.
+import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs, Status } from '../../sdk';
+import { urnOf, weakest } from '../../sdk';
+import type { PlanSolution } from '../../kernel';
+import { planParts, solveParts } from './plan-model';
+import { ANNOTATIONS, LEVELS, OPENINGS, ROOMS, WALLS, type GeometryLevel, type P2, type Rect, type RoomSet } from './model';
 
-const minStatus = (...s: Status[]): Status => s.reduce((a, b) => (RANK[b] < RANK[a] ? b : a));
+const rectOf = (pts: readonly (readonly [number, number])[]): Rect => {
+  if (!pts.length) return [0, 0, 0, 0];
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+/** Contract polygons keep the vertex order consumers saw before the kernel: start at the vertex nearest to the
+ *  evidence polygon's first vertex (migrated rooms); otherwise at N1 (kernel order, drawn clockwise). */
+function stableStart(p: P2[], first?: [number, number]): P2[] {
+  if (!first || p.length < 3) return p;
+  let k = 0, bd = Infinity;
+  p.forEach((q, i) => { const d = Math.hypot(q[0] - first[0], q[1] - first[1]); if (d < bd) { bd = d; k = i; } });
+  return [...p.slice(k), ...p.slice(0, k)];
+}
+const contractKind = (k: string): 'wall_core' | 'partition' | 'column' => (k === 'partition' ? 'partition' : k === 'column' ? 'column' : 'wall_core');
+const openingType = (k: string): 'window' | 'door' | 'passage' => (k === 'window' ? 'window' : k === 'door' ? 'door' : 'passage');
 
-export function geometryLevel(plan: PlanData, ws: string, comp: string): GeometryLevel {
-  const d = derive(plan), urn = (id: string) => urnOf(ws, comp, id);
-  const wallStatus = new Map(plan.walls.map(w => [w.id, minStatus(w.line.status, w.thickness.status)]));
-  const fp = (r: number[]): [number, number][] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
-  const walls = plan.walls.map(w => {
-    const rect = d.walls.get(w.id)!;
-    return { urn: urn(w.id), id: w.id, group: w.group, kind: w.kind, axis: w.axis, rect, footprint: fp(rect), thickness_mm: w.thickness.value,
-      length_mm: Math.max(rect[2] - rect[0], rect[3] - rect[1]), z_bottom_mm: w.z_bottom_mm, z_top_mm: w.z_top_mm, status: wallStatus.get(w.id)! };
-  });
-  const frozen = plan.frozen.map(f => ({ urn: urn(f.id), id: f.id, kind: f.kind, footprint: f.footprint_mm as [number, number][], z_bottom_mm: f.z_bottom_mm, z_top_mm: f.z_top_mm, status: f.provenance.status }));
-  const openings = plan.openings.map(o => {
-    const host = plan.walls.find(w => w.id === o.host);
-    return { urn: urn(o.id), id: o.id, type: o.type, host: o.host, axis: o.axis ?? host?.axis ?? 'x', rect: d.openings.get(o.id)!, footprint: fp(d.openings.get(o.id)!),
-      along_mm: o.along.value, width_mm: o.width.value, sill_mm: o.sill.value, head_mm: o.head.value, rooms: o.rooms,
-      ...(o.label ? { label: o.label } : {}), status: minStatus(o.along.status, o.width.status) };
-  });
-  const rooms = plan.rooms.map(r => {
-    const g = d.rooms.get(r.id)!;
-    const bound = r.edges.flatMap(e => (e.bind && wallStatus.has(e.bind.wall) ? [wallStatus.get(e.bind.wall)!] : []));
-    return { urn: urn(r.id), id: r.id, number: r.number, name: r.name, polygon: g.polygon, area_m2: Math.round(g.area_m2 * 1e4) / 1e4,
-      perimeter_mm: g.perimeter_mm, clearHeight_mm: r.clear_height_mm ?? plan.level.ceiling_mm,
-      ...(r.reported_area_m2 !== undefined ? { reported_area_m2: r.reported_area_m2 } : {}), status: minStatus(r.provenance.status, ...bound) };
-  });
+export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: string, comp: string, levelId: string): GeometryLevel {
+  const pp = planParts(parts), urn = (id: string) => urnOf(ws, comp, id);
+  const lv = pp.levels.levels.find(l => l.id === levelId) ?? pp.levels.levels[0];
+  const authored = new Map(pp.walls.walls.map(w => [w.id, w]));
+  const walls = s.walls.filter(w => w.outline.length >= 3 && w.thickness.v > 0).map(w => ({
+    urn: urn(w.id), id: w.id, group: w.group, kind: contractKind(w.kind), ...(authored.get(w.id)?.axis ? { axis: authored.get(w.id)!.axis } : {}),
+    rect: rectOf(w.outline), footprint: w.outline as P2[], thickness_mm: w.thickness.v, length_mm: w.length.v, z_bottom_mm: w.base.v, z_top_mm: w.top.v, type: w.type, status: w.status,
+  }));
+  const frozen = s.frozen.map(f => ({ urn: urn(f.id), id: f.id, kind: f.kind === 'exterior' || f.kind === 'structural' ? 'wall_core' : f.kind, footprint: f.footprint as P2[], z_bottom_mm: f.base, z_top_mm: f.top, status: f.status }));
+  const numberOf = new Map(s.rooms.map(r => [r.id, r.number]));
+  const hostAxis = (h: string) => authored.get(h)?.axis;
+  const labels = new Map(pp.openings.openings.map(o => [o.id, o.label]));
+  const openings = s.openings.filter(o => o.kind !== 'niche' && o.gap.length >= 3 && o.width.v > 0).map(o => ({
+    urn: urn(o.id), id: o.id, type: openingType(o.kind), host: o.host, ...(hostAxis(o.host) ? { axis: hostAxis(o.host)! } : {}),
+    rect: rectOf(o.gap), footprint: o.gap as P2[], along_mm: o.along.v, width_mm: o.width.v, sill_mm: o.sill.v, head_mm: o.head.v,
+    rooms: o.rooms.map(r => numberOf.get(r) ?? 0), ...(labels.get(o.id) ? { label: labels.get(o.id)! } : {}), status: o.status,
+  }));
+  const ev = new Map(pp.rooms.rooms.map(r => [r.id, r.evidence?.area_m2]));
+  const evStart = new Map(pp.rooms.rooms.map(r => [r.id, r.evidence?.polygon_mm[0]]));
+  const rooms = s.rooms.filter(r => r.polygon.length >= 3).map(r => ({
+    urn: urn(r.id), id: r.id, number: r.number, name: r.name, polygon: stableStart(r.polygon as P2[], evStart.get(r.id)), area_m2: r.area_m2.v, perimeter_mm: Math.round(r.perimeter_m.v * 10000) / 10,
+    clearHeight_mm: r.clearHeight.v, ...(ev.get(r.id) !== undefined ? { reported_area_m2: ev.get(r.id)! } : {}), status: r.status,
+  }));
+  const slabs: GeometryLevel['slabs'] = [];          // slabs are owned by the building model
   const status = weakest([...walls, ...openings, ...rooms].map(x => x.status));
-  const { id, name, elevation_mm, ceiling_mm, wall_top_mm, slab_thickness_mm } = plan.level;
-  return { level: { id, name, elevation_mm, ceiling_mm, wall_top_mm, slab_mm: slab_thickness_mm }, walls, frozen, openings, rooms, slabs: [], ...(status ? { status } : {}) };
+  return {
+    level: { id: lv.id, name: lv.name, elevation_mm: s.level.elevation.v, ceiling_mm: s.level.ceiling.v, wall_top_mm: s.level.wallTop.v, slab_mm: s.level.slab.v },
+    walls, frozen, openings, rooms, slabs, ...(status ? { status } : {}), solution: s,
+  };
 }
 
 export function roomSet(g: GeometryLevel): RoomSet {
   const rooms = g.rooms.map(r => ({
     urn: r.urn, id: r.id, number: r.number, name: r.name, level: g.level.id, polygon: r.polygon, area_m2: r.area_m2,
-    perimeter_mm: r.perimeter_mm, clearHeight_mm: r.clearHeight_mm,
+    perimeter_mm: r.perimeter_mm, clearHeight_mm: r.clearHeight_mm, ...(r.reported_area_m2 !== undefined ? { reported_area_m2: r.reported_area_m2 } : {}),
     openings: g.openings.filter(o => o.rooms.includes(r.number)).map(o => ({ urn: o.urn, id: o.id, type: o.type, width_mm: o.width_mm, height_mm: Math.round((o.head_mm - o.sill_mm) * 10) / 10, sill_mm: o.sill_mm })),
     status: r.status,
   }));
@@ -46,56 +65,79 @@ export function roomSet(g: GeometryLevel): RoomSet {
   return { rooms, ...(status ? { status } : {}) };
 }
 
-const level = (ctx: ComputeContext, parts: Parts) => geometryLevel(planData(parts, ctx.settings), ctx.workspace, ctx.componentId);
-const ALL = [WALLS, OPENINGS, ROOMS, LEVELS];
+const levelOf = (ctx: Pick<ComputeContext, 'settings'>, parts: Parts) => {
+  const lv = planParts(parts).levels.levels;
+  return (lv.find(l => l.id === ctx.settings?.level) ?? lv[0]).id;
+};
+const solved = (ctx: ComputeContext, parts: Parts, inputs?: ResolvedInputs) => solveParts(parts, ctx.settings, inputs);
+const level = (ctx: ComputeContext, parts: Parts, inputs: ResolvedInputs) => geometryLevel(parts, solved(ctx, parts, inputs).solution, ctx.workspace, ctx.componentId, levelOf(ctx, parts));
+const ALL = [WALLS, OPENINGS, ROOMS, LEVELS, ANNOTATIONS];
+const INPUTS = ['measurements', 'wallTypes'];   // + 'levelDefs' once the port is declared (see index.ts)
 
 export const outputs: Record<string, OutputDef> = {
-  level: { dependsOn: { parts: ALL, settings: true }, compute: level },
-  rooms: { dependsOn: { parts: ALL, settings: true }, compute: (ctx, parts) => roomSet(level(ctx, parts)) },
+  level: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: level },
+  rooms: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: (ctx, parts, inputs) => roomSet(level(ctx, parts, inputs)) },
 };
 
 const m2 = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const SEV: Record<string, Problem['severity']> = { error: 'error', warning: 'warning', info: 'info' };
 
-/** Checks v0 (ported from ui/Bottom.tsx). */
-export function planProblems(ctx: Pick<ComputeContext, 'componentId' | 'workspace'>, plan: PlanData): Problem[] {
-  const d = derive(plan), out: Problem[] = [], component = ctx.componentId, urn = (id: string) => urnOf(ctx.workspace, component, id);
-  for (const w of plan.walls) for (const [name, p] of [['oś', w.line], ['grubość', w.thickness]] as const) {
+/** Checks: kernel problems (rooms, joins, openings, over-constraints with residual), bound claims, claim intents,
+ *  derived opening heights, reported vs derived area (> 5 %). */
+export function planProblems(ctx: Pick<ComputeContext, 'componentId' | 'workspace'> & { settings?: Record<string, unknown> }, parts: Readonly<Parts>, given?: PlanSolution): Problem[] {
+  const component = ctx.componentId, urn = (id: string) => urnOf(ctx.workspace, component, id);
+  const s = given ?? solveParts(parts, ctx.settings ?? {}).solution;
+  const pp = planParts(parts), out: Problem[] = [];
+  s.problems.forEach((p, i) => {
+    const res = p.residual_mm !== undefined ? ` [${p.params?.join(', ')}]` : '';
+    out.push({ id: `k-${p.code}-${p.elements.join('-') || i}`, severity: SEV[p.severity], component, ...(p.elements[0] ? { urn: urn(p.elements[0]) } : {}), message: p.message.pl + res });
+  });
+  for (const w of pp.walls.walls) for (const [name, p] of [['oś', w.line], ['grubość', w.layers?.core], ...Object.entries(w.layers ?? {}).filter(([k]) => k !== 'core').map(([k, v]) => [`warstwa ${k}`, v] as const)] as const) {
+    if (!p) continue;
     const last = p.claims.at(-1)!;
     if (last.intent === 'unlock') out.push({ id: `unlock-${w.id}-${name}`, severity: 'warning', component, urn: urn(w.id), message: `${w.id}: pomiar (${name}) odblokowany jako założenie – wymaga sprawdzenia` });
     if (last.intent === 'change' && p.claims.some(c => c.status === 'measured')) out.push({ id: `change-${w.id}-${name}`, severity: 'info', component, urn: urn(w.id), message: `${w.id}: planowana zmiana względem stanu zmierzonego (${name})` });
   }
-  for (const o of plan.openings) {
-    const r = d.openings.get(o.id)!;
-    for (const w of plan.walls) {
-      if (w.id === o.host) continue;
-      const q = d.walls.get(w.id)!, ix = Math.min(r[2], q[2]) - Math.max(r[0], q[0]), iy = Math.min(r[3], q[3]) - Math.max(r[1], q[1]);
-      if (ix > 1 && iy > 1) { out.push({ id: `overlap-${o.id}-${w.id}`, severity: 'error', component, urn: urn(o.id), message: `${o.id} nachodzi na ścianę ${w.id} (${Math.round(Math.min(ix, iy))} mm)` }); break; }
-    }
-    if (!plan.walls.some(w => w.id === o.host)) out.push({ id: `host-${o.id}`, severity: 'error', component, urn: urn(o.id), message: `${o.id}: nieznana ściana ${o.host}` });
-    if (o.sill.status === 'derived' || o.head.status === 'derived') out.push({ id: `height-${o.id}`, severity: 'info', component, urn: urn(o.id), message: `${o.id}: wysokość otworu przyjęta z parametrów domu – do pomiaru` });
+  for (const o of pp.openings.openings) if (o.sill.status === 'derived' || o.head.status === 'derived')
+    out.push({ id: `height-${o.id}`, severity: 'info', component, urn: urn(o.id), message: `${o.id}: wysokość otworu przyjęta z parametrów domu – do pomiaru` });
+  for (const r of pp.rooms.rooms) {
+    const sr = s.rooms.find(x => x.id === r.id), rep = r.evidence?.area_m2;
+    if (sr && rep && sr.area_m2.v > 0 && Math.abs(sr.area_m2.v - rep) / rep > 0.05)
+      out.push({ id: `area-${r.id}`, severity: 'warning', component, urn: urn(r.id), message: `${r.id} ${r.name}: pole w modelu ${m2(sr.area_m2.v)} m² różni się od projektu (${m2(rep)} m²) o ponad 5%` });
   }
-  for (const r of plan.rooms) {
-    const a = d.rooms.get(r.id)!.area_m2;
-    if (r.reported_area_m2 && Math.abs(a - r.reported_area_m2) / r.reported_area_m2 > 0.05)
-      out.push({ id: `area-${r.id}`, severity: 'warning', component, urn: urn(r.id), message: `${r.id} ${r.name}: pole w modelu ${m2(a)} m² różni się od projektu (${m2(r.reported_area_m2)} m²) o ponad 5%` });
-  }
-  for (const f of plan.frozen) out.push({ id: `frozen-${f.id}`, severity: 'info', component, urn: urn(f.id), message: `${f.id}: ściana zamrożona – ${f.reason}` });
-  return out.sort((a, b) => ['error', 'warning', 'info'].indexOf(a.severity) - ['error', 'warning', 'info'].indexOf(b.severity));
+  const rank = { error: 0, warning: 1, info: 2 } as const;
+  return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
 }
 
-export const checks: CheckDef[] = [{ id: 'floorplan.v0', run: (ctx, parts) => planProblems(ctx, planData(parts, ctx.settings)) }];
+export const checks: CheckDef[] = [{ id: 'floorplan.v1', run: (ctx, parts, outs) => planProblems(ctx, parts, (outs?.level as GeometryLevel | undefined)?.solution as PlanSolution | undefined) }];
 
 export const measures: MeasureDef[] = [
-  { id: 'floorplan.roomArea', label: { pl: 'Powierzchnia pomieszczeń', en: 'Room area' }, unit: 'm2', port: 'rooms', evaluate: p => Math.round((p as RoomSet).rooms.reduce((s, r) => s + r.area_m2, 0) * 100) / 100 },
+  { id: 'floorplan.roomArea', label: { pl: 'Powierzchnia pomieszczeń', en: 'Room area' }, unit: 'm2', port: 'rooms', evaluate: p => Math.round((p as RoomSet).rooms.reduce((t, r) => t + r.area_m2, 0) * 100) / 100 },
+  { id: 'floorplan.wallLength', label: { pl: 'Długość ścian', en: 'Wall length' }, unit: 'm', port: 'level', evaluate: p => Math.round((p as GeometryLevel).walls.reduce((t, w) => t + w.length_mm, 0) / 10) / 100 },
+  { id: 'floorplan.netWallArea', label: { pl: 'Powierzchnia ścian netto (wykończenie)', en: 'Net wall area (finishes)' }, unit: 'm2', port: 'level', evaluate: p => {
+    const s = (p as GeometryLevel).solution as PlanSolution | undefined;
+    return Math.round((s?.surfaces ?? []).filter(x => x.kind === 'wall').reduce((t, x) => t + x.netArea_m2.v, 0) * 100) / 100;
+  } },
 ];
 
-/** Structural validation beyond zod: references between walls, openings and rooms. */
+/** Structural validation beyond zod: references between walls, openings, rooms, dimensions. */
 export function validate(parts: Parts): Problem[] {
-  const plan = planData(parts), out: Problem[] = [], ids = new Set<string>(), walls = new Set(plan.walls.map(w => w.id));
+  const pp = planParts(parts), out: Problem[] = [], ids = new Set<string>();
+  const walls = new Set(pp.walls.walls.map(w => w.id)), types = new Set(pp.walls.types.map(t => t.id)), nodes = new Set(pp.walls.nodes.map(n => n.id));
   const err = (id: string, message: string): Problem => ({ id, severity: 'error', component: '', message });
-  for (const e of [...plan.walls, ...plan.frozen, ...plan.openings, ...plan.rooms]) { if (ids.has(e.id)) out.push(err(`dup-${e.id}`, `Powtórzony identyfikator ${e.id}`)); ids.add(e.id); }
-  for (const w of plan.walls) for (const end of [w.start, w.end]) if ('attach' in end && !walls.has(end.attach.wall)) out.push(err(`attach-${w.id}`, `${w.id}: przypięcie do nieznanej ściany ${end.attach.wall}`));
-  for (const o of plan.openings) if (!walls.has(o.host)) out.push(err(`host-${o.id}`, `${o.id}: nieznana ściana ${o.host}`));
-  for (const r of plan.rooms) for (const e of r.edges) if (e.bind && !walls.has(e.bind.wall)) out.push(err(`bind-${r.id}`, `${r.id}: krawędź związana z nieznaną ścianą ${e.bind.wall}`));
+  for (const e of [...pp.walls.walls, ...pp.walls.frozen_walls, ...pp.openings.openings, ...pp.rooms.rooms]) { if (ids.has(e.id)) out.push(err(`dup-${e.id}`, `Powtórzony identyfikator ${e.id}`)); ids.add(e.id); }
+  for (const w of pp.walls.walls) {
+    for (const end of [w.start, w.end]) {
+      if ('attach' in end && !walls.has(end.attach.wall)) out.push(err(`attach-${w.id}`, `${w.id}: przypięcie do nieznanej ściany ${end.attach.wall}`));
+      if ('node' in end && !nodes.has(end.node)) out.push(err(`node-${w.id}`, `${w.id}: nieznany węzeł ${end.node}`));
+    }
+    if (w.axis && !w.line) out.push(err(`line-${w.id}`, `${w.id}: ściana osiowa bez położenia osi`));
+    if (!types.has(w.type) && !types.has(w.type.replace(/~$/, ''))) out.push({ id: `type-${w.id}`, severity: 'info', component: '', message: `${w.id}: typ ${w.type} z biblioteki domyślnej` });
+  }
+  for (const o of pp.openings.openings) if (!walls.has(o.host)) out.push(err(`host-${o.id}`, `${o.id}: nieznana ściana ${o.host}`));
+  for (const d of pp.walls.dimensions) for (const f of [d.a, d.b]) if (!walls.has(f.wall)) out.push(err(`dim-${d.id}`, `${d.id}: wymiar do nieznanej ściany ${f.wall}`));
+  for (const r of pp.rooms.rooms) if (r.s1 && !walls.has(r.s1.wall)) out.push(err(`s1-${r.id}`, `${r.id}: S1 na nieznanej ścianie ${r.s1.wall}`));
   return out;
 }
+
+export type { Status };

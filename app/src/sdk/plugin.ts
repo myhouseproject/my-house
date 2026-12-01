@@ -99,6 +99,11 @@ export interface EditorProps {
   /** Read-only access to the project, e.g. to list files of a connected Documents component. */
   project: ProjectState;
   blobUrl(path: string): string;                 // URL for a repo/blob path (local draft blob or remote)
+  /** R1: route an edit to the component that owns the element (e.g. the 3D model editing a wall of a floor plan).
+   *  Same bus, same undo stack; the target must be an upstream source of this component. */
+  dispatchTo?(component: string, type: string, payload: Json, opts?: { label?: string; claim?: ClaimInput }): void;
+  /** R1: open another component's editor focused on elements (lineage "jump to source"). */
+  openComponent?(component: string, select?: Urn[]): void;
 }
 
 export interface CardProps { component: Component; status: ComponentStatus | undefined; locale: 'pl' | 'en' }

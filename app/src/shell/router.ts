@@ -1,5 +1,5 @@
 // Hash routing with stable deep links (ux.md §2.8, E01-F06-S01). Pure functions – no DOM access here.
-//   #/home  #/create?ws=&type=  #/browse?tab=&q=  #/library  #/approvals  #/help  #/settings/{section}
+//   #/home  #/create?ws=&type=  #/browse?tab=&q=  #/library  #/approvals  #/capture?type=  #/help  #/settings/{section}
 //   #/w/{ws}?folder=&cat=&type=&status=&q=     components list
 //   #/w/{ws}/connections?mode=&focus=           canvas
 //   #/w/{ws}/variants|changes|members|settings|recycle
@@ -13,7 +13,7 @@ export type EditorPane = 'props' | 'io' | 'changes';
 export type CanvasMode = 'lineage' | 'wire';
 export type BrowseTab = 'recent' | 'favourites' | 'catalog';
 
-export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string }
+export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string; flow?: string }
 export interface EditorParams { view?: string; sel?: string[]; pane?: EditorPane; level?: string; at?: string }
 
 export type Route =
@@ -22,6 +22,7 @@ export type Route =
   | { page: 'browse'; tab?: BrowseTab; q?: string }
   | { page: 'library' }
   | { page: 'approvals' }
+  | { page: 'capture'; type?: string }
   | { page: 'help' }
   | { page: 'settings'; section?: string }
   | { page: 'workspace'; ws: WorkspaceId; tab: 'components'; filters: ListFilters }
@@ -65,6 +66,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
   }
   if (a === 'library') return { route: { page: 'library' } };
   if (a === 'approvals') return { route: { page: 'approvals' } };
+  if (a === 'capture') return { route: { page: 'capture', type: opt(q.get('type')) } };
   if (a === 'help') return { route: { page: 'help' } };
   if (a === 'settings') return { route: { page: 'settings', section: b } };
   if (a === 'w' && b) {
@@ -82,7 +84,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
         },
       };
     }
-    if (!c) return { route: { page: 'workspace', ws: b, tab: 'components', filters: { folder: opt(q.get('folder')), cat: opt(q.get('cat')), type: opt(q.get('type')), status: opt(q.get('status')), q: opt(q.get('q')) } } };
+    if (!c) return { route: { page: 'workspace', ws: b, tab: 'components', filters: { folder: opt(q.get('folder')), cat: opt(q.get('cat')), type: opt(q.get('type')), status: opt(q.get('status')), q: opt(q.get('q')), flow: opt(q.get('flow')) } } };
     if (c === 'connections') {
       const mode = q.get('mode');
       return { route: { page: 'workspace', ws: b, tab: 'connections', mode: mode === 'wire' || mode === 'lineage' ? mode : undefined, focus: opt(q.get('focus')) } };
@@ -106,11 +108,12 @@ export function formatRoute(r: Route): string {
     case 'browse': return '#/browse' + qs([['tab', r.tab], ['q', r.q]]);
     case 'library': return '#/library';
     case 'approvals': return '#/approvals';
+    case 'capture': return '#/capture' + qs([['type', r.type]]);
     case 'help': return '#/help';
     case 'settings': return '#/settings' + (r.section ? '/' + enc(r.section) : '');
     case 'workspace': {
       const base = `#/w/${enc(r.ws)}`;
-      if (r.tab === 'components') { const f = r.filters; return base + qs([['folder', f.folder], ['cat', f.cat], ['type', f.type], ['status', f.status], ['q', f.q]]); }
+      if (r.tab === 'components') { const f = r.filters; return base + qs([['folder', f.folder], ['cat', f.cat], ['type', f.type], ['status', f.status], ['q', f.q], ['flow', f.flow]]); }
       if (r.tab === 'connections') return `${base}/connections` + qs([['mode', r.mode], ['focus', r.focus]]);
       return `${base}/${r.tab}`;
     }
@@ -127,6 +130,7 @@ export const R = {
   home: (): Route => ({ page: 'home' }),
   create: (ws?: WorkspaceId, type?: string): Route => ({ page: 'create', ws, type }),
   browse: (tab?: BrowseTab): Route => ({ page: 'browse', tab }),
+  capture: (type?: string): Route => ({ page: 'capture', type }),
   ws: (ws: WorkspaceId, filters: ListFilters = {}): Route => ({ page: 'workspace', ws, tab: 'components', filters }),
   wsTab: (ws: WorkspaceId, tab: WorkspaceTab): Route =>
     tab === 'components' ? { page: 'workspace', ws, tab, filters: {} } : tab === 'connections' ? { page: 'workspace', ws, tab } : { page: 'workspace', ws, tab },

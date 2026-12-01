@@ -3,14 +3,17 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Freshness, LoadedComponent } from '../../core/model';
 import {
-  Button, Card, CATEGORIES, EmptyState, FRESHNESS, FRESHNESS_ORDER, I, Icon, MaturityBadge, Menu, PortGlyph, SearchBox, Select, StatusPill, Table, Tabs,
+  Button, Card, CATEGORIES, EmptyState, IconButton, FRESHNESS, FRESHNESS_ORDER, I, Icon, MaturityBadge, Menu, PortGlyph, SearchBox, Select, StatusPill, Table, Tabs,
   categoryToken, dataTypeOf, useToast, type Column,
 } from '../../ds';
 import { useShell } from '../context';
 import { InputDots, PortLabel, TypeIcon, WsChip, useVerbs } from '../common';
 import { fmtRelative, type RecentEntry } from '../format';
 import { R, type BrowseTab } from '../router';
-import { contractsCompatible, lineageSets, buildGraph } from '../canvas/graph';
+import { lineageSets, buildGraph } from '../canvas/graph';
+import { recommend } from '../recommend';
+import { TEMPLATES, planTemplate, type TemplateId } from '../templates';
+import { UpdateAllDialog } from '../updateAll';
 
 /** Import a whole project from a .myhouse.json bundle (house data never lives in the code repository). */
 function ImportProjectCard() {
@@ -37,9 +40,13 @@ export function HomePage() {
   const ws = snap.current?.workspace;
   const st = Object.values(snap.statuses);
   const count = (fs: Freshness[]) => st.filter(s => fs.includes(s.freshness)).length;
+  // E01-F03-S02: at most 3 cards ordered by urgency, each with ONE action
+  const [updateAll, setUpdateAll] = useState(false);
+  const approvals = count(['to_verify']);
   const attention = ws ? [
-    count(['stale', 'pinned-behind']) && { glyph: '⚠', tone: 'warning', title: t('att.update', { n: count(['stale', 'pinned-behind']) }), body: t('att.updateBody'), action: t('att.review'), go: () => navigate(R.ws(ws.id, { status: 'stale' })) },
     count(['blocked', 'error']) && { glyph: '✕', tone: 'danger', title: t('att.broken', { n: count(['blocked', 'error']) }), body: t('att.brokenBody'), action: t('att.show'), go: () => navigate(R.connections(ws.id)) },
+    count(['stale', 'pinned-behind']) && { glyph: '⚠', tone: 'warning', title: t('att.update', { n: count(['stale', 'pinned-behind']) }), body: t('att.updateBody'), action: t('att.reviewImpact'), go: () => setUpdateAll(true) },
+    approvals && { glyph: '✓', tone: 'accent', title: t('att.approvals', { n: approvals }), body: t('att.approvalsBody'), action: t('att.openBoard'), go: () => navigate({ page: 'approvals' }) },
     snap.problems.filter(p => p.severity !== 'info').length && { glyph: '!', tone: 'accent', title: t('att.problems', { n: snap.problems.filter(p => p.severity !== 'info').length }), body: t('att.problemsBody'), action: t('att.show'), go: () => overlays.setProblems(true) },
   ].filter(Boolean).slice(0, 3) as { glyph: string; tone: string; title: string; body: string; action: string; go(): void }[] : [];
 
@@ -66,7 +73,10 @@ export function HomePage() {
             ))}
           </div>
         ) : <p className="ds-hint">{t('home.nothing')}</p>}
+        <UpdateAllDialog open={updateAll} onClose={() => setUpdateAll(false)} />
       </section>
+
+      <StartFrom />
 
       <section aria-labelledby="h-ws">
         <h2 id="h-ws" className="ds-caps">{t('home.workspaces')}</h2>
@@ -121,7 +131,7 @@ function RecentTable({ entries, empty, locale }: { entries: RecentEntry[]; empty
 
 // ---------- Create hub ----------
 export function CreatePage() {
-  const { t, registry, L, locale, overlays, route, snap, runtime, navigate, activeWs } = useShell();
+  const { t, registry, L, locale, overlays, route, snap, runtime, navigate, activeWs, prefsState, prefs } = useShell();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
   const wsId = (route.page === 'create' && route.ws) || activeWs;
@@ -129,27 +139,10 @@ export function CreatePage() {
     const qq = q.trim().toLowerCase();
     return (cat === 'all' || p.manifest.category === cat) && (!qq || L(p.manifest.name).toLowerCase().includes(qq) || L(p.manifest.description).toLowerCase().includes(qq));
   });
-  // recommendations from the graph: unsatisfied required inputs and unused outputs (max 3, help – not gates)
-  const recs = useMemo(() => {
-    const out: { type: string; why: string }[] = [];
-    const live = Object.values(snap.current?.components ?? {}).filter(c => !c.component.lifecycle.deleted);
-    for (const lc of live) {
-      const m = registry.get(lc.component.type.id)?.manifest; if (!m) continue;
-      for (const p of m.ports.inputs.filter(p => p.required && !lc.component.connectors.some(k => k.target.port === p.name))) {
-        const producer = registry.list().find(pl => pl.manifest.maturity !== 'planned' && pl.manifest.ports.outputs.some(o => contractsCompatible(o.contract, p.contract)));
-        if (producer && !out.some(o => o.type === producer.manifest.id)) out.push({ type: producer.manifest.id, why: t('create.recUnsatisfied', { name: lc.component.name, port: L(p.label) }) });
-      }
-    }
-    for (const lc of live) {
-      const m = registry.get(lc.component.type.id)?.manifest; if (!m) continue;
-      for (const o of m.ports.outputs) {
-        if (live.some(d => d.component.connectors.some(k => String(k.source.component) === lc.component.id && k.source.port === o.name))) continue;
-        const consumer = registry.list().find(pl => pl.manifest.ports.inputs.some(p => contractsCompatible(o.contract, p.contract)));
-        if (consumer && !out.some(x => x.type === consumer.manifest.id)) out.push({ type: consumer.manifest.id, why: t('create.recUnused', { port: `${lc.component.name} · ${L(o.label)}` }) });
-      }
-    }
-    return out.slice(0, 3);
-  }, [snap.current, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  // E01-F04-S02: up to 3 recommendations from the graph, dismissible, recomputed on every graph change
+  const dismissedSet = new Set(prefsState.dismissed.filter(d => d.startsWith(`${wsId}/`)).map(d => d.slice(`${wsId}/`.length)));
+  const recs = useMemo(() => recommend(Object.values(snap.current?.components ?? {}), snap.outputs, registry, l => L(l), (k, v) => t(`create.${k}` as 'create.recUnused', v), dismissedSet),
+    [snap.current, snap.outputs, locale, prefsState.dismissed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const card = (id: string, why?: string) => {
     const p = registry.get(id)!; const m = p.manifest; const c = categoryToken(m.category);
@@ -179,7 +172,9 @@ export function CreatePage() {
         ))}
       </div>
       {recs.length > 0 && cat === 'all' && !q && (
-        <section><h2 className="ds-caps">{t('create.recommended')}</h2><div className="sh-typegrid">{recs.map(r => card(r.type, r.why))}</div></section>
+        <section><h2 className="ds-caps">{t('create.recommended')}</h2><div className="sh-typegrid">{recs.map(r => (
+          <div key={r.id} className="sh-rec">{card(r.type, r.reason)}<IconButton size="sm" icon={I.close} label={t('create.dismiss')} onClick={() => prefs.dismiss(`${wsId}/${r.id}`)} /></div>
+        ))}</div></section>
       )}
       {CATEGORIES.map(c => {
         const list = types.filter(p => p.manifest.category === c.id);
@@ -269,5 +264,39 @@ export function BrowsePage() {
         )}
       </>}
     </div>
+  );
+}
+
+// ---------- E01-F03-S03: Start from (workspace templates) ----------
+function StartFrom() {
+  const { t, snap, runtime, registry, locale, navigate, activeWs } = useShell();
+  const toast = useToast();
+  const [busy, setBusy] = useState<TemplateId | null>(null);
+  const start = async (id: TemplateId) => {
+    setBusy(id);
+    try {
+      let ws = snap.current?.workspace.id ?? activeWs;
+      if (!ws) ws = await runtime.createWorkspace({ name: locale === 'pl' ? 'Mój dom' : 'My house' });
+      else if (snap.current?.workspace.id !== ws) await runtime.openWorkspace(ws);
+      const state = runtime.getSnapshot().current!;
+      const plan = planTemplate(id, state, registry, locale);
+      runtime.transact(plan.label, plan.commands as never);       // one changeset = one undo step
+      navigate(R.connections(ws, plan.focus));
+      toast({ text: `${t('start.created', { n: Object.keys(plan.created).length, k: plan.wired.length })} ${plan.next}`, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+    } catch (e) { toast({ text: `${t('err.action')} ${(e as Error).message}`, tone: 'danger' }); }
+    finally { setBusy(null); }
+  };
+  return (
+    <section aria-labelledby="h-start">
+      <h2 id="h-start" className="ds-caps">{t('start.title')}</h2>
+      <div className="sh-startgrid">
+        {TEMPLATES.map(tp => (
+          <button key={tp.id} type="button" className="ds-card is-clickable sh-startcard" disabled={!!busy} onClick={() => void start(tp.id)} aria-busy={busy === tp.id}>
+            <span className="sh-startcard__title">{tp.title[locale]}</span>
+            <span className="sh-startcard__lead">{tp.lead[locale]}</span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

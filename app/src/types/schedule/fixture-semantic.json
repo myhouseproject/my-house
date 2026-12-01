@@ -5,12 +5,16 @@
     "id": "L0",
     "name": "Parter",
     "elevation_mm": 0,
-    "ffl_mm": 0
+    "ceiling_mm": 2600,
+    "wallTop_mm": 2700,
+    "slab_mm": 250,
+    "status": "project"
    }
   ],
   "Rooms": [
    {
     "urn": "demo/plan-l0#R01",
+    "id": "R01",
     "number": 1,
     "name": "Pokój dzienny",
     "level": "L0",
@@ -18,10 +22,14 @@
     "perimeter_m": 20.98,
     "clearHeight_mm": 2600,
     "volume_m3": 70.988,
+    "area_h220_m2": 27.303,
+    "area_h140_220_m2": 0,
+    "area_h0_140_m2": 0,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#R02",
+    "id": "R02",
     "number": 2,
     "name": "Sypialnia",
     "level": "L0",
@@ -29,190 +37,493 @@
     "perimeter_m": 18.98,
     "clearHeight_mm": 2600,
     "volume_m3": 56.168,
+    "area_h220_m2": 21.603,
+    "area_h140_220_m2": 0,
+    "area_h0_140_m2": 0,
     "status": "project"
    }
   ],
   "Walls": [
    {
     "urn": "demo/plan-l0#N",
+    "id": "N",
+    "group": "N",
     "level": "L0",
-    "type": "wall_core-300",
+    "type": "RDZEN-MUR-300",
+    "kind": "exterior",
     "length_m": 9.3,
     "height_m": 2.7,
+    "thickness_mm": 300,
     "grossArea_m2": 25.11,
     "netArea_m2": 25.11,
+    "volume_m3": 7.533,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#S",
+    "id": "S",
+    "group": "S",
     "level": "L0",
-    "type": "wall_core-300",
+    "type": "RDZEN-MUR-300",
+    "kind": "exterior",
     "length_m": 9.3,
     "height_m": 2.7,
+    "thickness_mm": 300,
     "grossArea_m2": 25.11,
     "netArea_m2": 23.67,
+    "volume_m3": 7.101,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#W",
+    "id": "W",
+    "group": "W",
     "level": "L0",
-    "type": "wall_core-300",
+    "type": "RDZEN-MUR-300",
+    "kind": "exterior",
     "length_m": 5.7,
     "height_m": 2.7,
+    "thickness_mm": 300,
     "grossArea_m2": 15.39,
     "netArea_m2": 15.39,
+    "volume_m3": 4.617,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#E",
+    "id": "E",
+    "group": "E",
     "level": "L0",
-    "type": "wall_core-300",
+    "type": "RDZEN-MUR-300",
+    "kind": "exterior",
     "length_m": 5.7,
     "height_m": 2.7,
+    "thickness_mm": 300,
     "grossArea_m2": 15.39,
     "netArea_m2": 13.59,
+    "volume_m3": 4.077,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#P1",
+    "id": "P1",
+    "group": "P1",
     "level": "L0",
-    "type": "partition-120",
+    "type": "RDZEN-DZ-120",
+    "kind": "partition",
     "length_m": 5.7,
     "height_m": 2.7,
+    "thickness_mm": 120,
     "grossArea_m2": 15.39,
     "netArea_m2": 13.545,
+    "volume_m3": 1.6254,
     "status": "project"
    }
   ],
   "Surfaces": [
    {
-    "urn": "demo/plan-l0#R01.F",
-    "room": "demo/plan-l0#R01",
-    "kind": "floor",
-    "grossArea_m2": 27.303,
-    "netArea_m2": 27.303,
-    "openingsArea_m2": 0,
-    "perimeter_m": 20.98,
-    "status": "project"
-   },
-   {
-    "urn": "demo/plan-l0#R01.C",
-    "room": "demo/plan-l0#R01",
-    "kind": "ceiling",
-    "grossArea_m2": 27.303,
-    "netArea_m2": 27.303,
-    "openingsArea_m2": 0,
-    "perimeter_m": 20.98,
-    "status": "project"
-   },
-   {
     "urn": "demo/plan-l0#R01.S1",
     "room": "demo/plan-l0#R01",
+    "level": "L0",
     "kind": "wall",
+    "wall": "demo/plan-l0#P1",
+    "side": -1,
     "grossArea_m2": 14.82,
-    "netArea_m2": 14.82,
-    "openingsArea_m2": 0,
+    "netArea_m2": 12.975,
+    "openingsArea_m2": 1.845,
     "perimeter_m": 16.6,
+    "width_mm": 5700,
+    "height_mm": 2600,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R01.D1.reveal.left",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.123,
+    "netArea_m2": 0.123,
+    "openingsArea_m2": 0,
+    "perimeter_m": 4.22,
+    "width_mm": 60,
+    "height_mm": 2050,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R01.D1.reveal.right",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.123,
+    "netArea_m2": 0.123,
+    "openingsArea_m2": 0,
+    "perimeter_m": 4.22,
+    "width_mm": 60,
+    "height_mm": 2050,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R01.D1.reveal.head",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.054,
+    "netArea_m2": 0.054,
+    "openingsArea_m2": 0,
+    "perimeter_m": 1.92,
+    "width_mm": 900,
+    "height_mm": 60,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#R01.S2",
     "room": "demo/plan-l0#R01",
+    "level": "L0",
     "kind": "wall",
+    "wall": "demo/plan-l0#S",
+    "side": -1,
     "grossArea_m2": 12.454,
-    "netArea_m2": 12.454,
-    "openingsArea_m2": 0,
+    "netArea_m2": 11.014,
+    "openingsArea_m2": 1.44,
     "perimeter_m": 14.78,
+    "width_mm": 4790,
+    "height_mm": 2600,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R01.O1.reveal.left",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.18,
+    "netArea_m2": 0.18,
+    "openingsArea_m2": 0,
+    "perimeter_m": 2.7,
+    "width_mm": 150,
+    "height_mm": 1200,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R01.O1.reveal.right",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.18,
+    "netArea_m2": 0.18,
+    "openingsArea_m2": 0,
+    "perimeter_m": 2.7,
+    "width_mm": 150,
+    "height_mm": 1200,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R01.O1.reveal.head",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.18,
+    "netArea_m2": 0.18,
+    "openingsArea_m2": 0,
+    "perimeter_m": 2.7,
+    "width_mm": 1200,
+    "height_mm": 150,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R01.O1.reveal.sill",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.18,
+    "netArea_m2": 0.18,
+    "openingsArea_m2": 0,
+    "perimeter_m": 2.7,
+    "width_mm": 1200,
+    "height_mm": 150,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#R01.S3",
     "room": "demo/plan-l0#R01",
+    "level": "L0",
     "kind": "wall",
+    "wall": "demo/plan-l0#W",
+    "side": 1,
     "grossArea_m2": 14.82,
-    "netArea_m2": 12.975,
-    "openingsArea_m2": 1.845,
+    "netArea_m2": 14.82,
+    "openingsArea_m2": 0,
     "perimeter_m": 16.6,
+    "width_mm": 5700,
+    "height_mm": 2600,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#R01.S4",
     "room": "demo/plan-l0#R01",
+    "level": "L0",
     "kind": "wall",
+    "wall": "demo/plan-l0#N",
+    "side": 1,
     "grossArea_m2": 12.454,
-    "netArea_m2": 11.014,
-    "openingsArea_m2": 1.44,
+    "netArea_m2": 12.454,
+    "openingsArea_m2": 0,
     "perimeter_m": 14.78,
+    "width_mm": 4790,
+    "height_mm": 2600,
     "status": "project"
    },
    {
-    "urn": "demo/plan-l0#R02.F",
-    "room": "demo/plan-l0#R02",
+    "urn": "demo/plan-l0#R01.F",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
     "kind": "floor",
-    "grossArea_m2": 21.603,
-    "netArea_m2": 21.603,
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 27.303,
+    "netArea_m2": 27.303,
     "openingsArea_m2": 0,
-    "perimeter_m": 18.98,
+    "perimeter_m": 20.98,
+    "width_mm": 4790,
+    "height_mm": 5700,
     "status": "project"
    },
    {
-    "urn": "demo/plan-l0#R02.C",
-    "room": "demo/plan-l0#R02",
+    "urn": "demo/plan-l0#R01.C",
+    "room": "demo/plan-l0#R01",
+    "level": "L0",
     "kind": "ceiling",
-    "grossArea_m2": 21.603,
-    "netArea_m2": 21.603,
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 27.303,
+    "netArea_m2": 27.303,
     "openingsArea_m2": 0,
-    "perimeter_m": 18.98,
+    "perimeter_m": 20.98,
+    "width_mm": 4790,
+    "height_mm": 5700,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#R02.S1",
     "room": "demo/plan-l0#R02",
+    "level": "L0",
     "kind": "wall",
+    "wall": "demo/plan-l0#P1",
+    "side": 1,
     "grossArea_m2": 14.82,
     "netArea_m2": 12.975,
     "openingsArea_m2": 1.845,
     "perimeter_m": 16.6,
+    "width_mm": 5700,
+    "height_mm": 2600,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.D1.reveal.left",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.123,
+    "netArea_m2": 0.123,
+    "openingsArea_m2": 0,
+    "perimeter_m": 4.22,
+    "width_mm": 60,
+    "height_mm": 2050,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.D1.reveal.right",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.123,
+    "netArea_m2": 0.123,
+    "openingsArea_m2": 0,
+    "perimeter_m": 4.22,
+    "width_mm": 60,
+    "height_mm": 2050,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.D1.reveal.head",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.054,
+    "netArea_m2": 0.054,
+    "openingsArea_m2": 0,
+    "perimeter_m": 1.92,
+    "width_mm": 900,
+    "height_mm": 60,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#R02.S2",
     "room": "demo/plan-l0#R02",
+    "level": "L0",
     "kind": "wall",
+    "wall": "demo/plan-l0#N",
+    "side": 1,
     "grossArea_m2": 9.854,
     "netArea_m2": 9.854,
     "openingsArea_m2": 0,
     "perimeter_m": 12.78,
+    "width_mm": 3790,
+    "height_mm": 2600,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#R02.S3",
     "room": "demo/plan-l0#R02",
+    "level": "L0",
     "kind": "wall",
+    "wall": "demo/plan-l0#E",
+    "side": -1,
     "grossArea_m2": 14.82,
     "netArea_m2": 13.02,
     "openingsArea_m2": 1.8,
     "perimeter_m": 16.6,
+    "width_mm": 5700,
+    "height_mm": 2600,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.O2.reveal.left",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.18,
+    "netArea_m2": 0.18,
+    "openingsArea_m2": 0,
+    "perimeter_m": 2.7,
+    "width_mm": 150,
+    "height_mm": 1200,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.O2.reveal.right",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.18,
+    "netArea_m2": 0.18,
+    "openingsArea_m2": 0,
+    "perimeter_m": 2.7,
+    "width_mm": 150,
+    "height_mm": 1200,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.O2.reveal.head",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.225,
+    "netArea_m2": 0.225,
+    "openingsArea_m2": 0,
+    "perimeter_m": 3.3,
+    "width_mm": 1500,
+    "height_mm": 150,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.O2.reveal.sill",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "reveal",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 0.225,
+    "netArea_m2": 0.225,
+    "openingsArea_m2": 0,
+    "perimeter_m": 3.3,
+    "width_mm": 1500,
+    "height_mm": 150,
     "status": "project"
    },
    {
     "urn": "demo/plan-l0#R02.S4",
     "room": "demo/plan-l0#R02",
+    "level": "L0",
     "kind": "wall",
+    "wall": "demo/plan-l0#S",
+    "side": -1,
     "grossArea_m2": 9.854,
     "netArea_m2": 9.854,
     "openingsArea_m2": 0,
     "perimeter_m": 12.78,
+    "width_mm": 3790,
+    "height_mm": 2600,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.F",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "floor",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 21.603,
+    "netArea_m2": 21.603,
+    "openingsArea_m2": 0,
+    "perimeter_m": 18.98,
+    "width_mm": 3790,
+    "height_mm": 5700,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#R02.C",
+    "room": "demo/plan-l0#R02",
+    "level": "L0",
+    "kind": "ceiling",
+    "wall": "",
+    "side": 0,
+    "grossArea_m2": 21.603,
+    "netArea_m2": 21.603,
+    "openingsArea_m2": 0,
+    "perimeter_m": 18.98,
+    "width_mm": 3790,
+    "height_mm": 5700,
     "status": "project"
    }
   ],
   "Openings": [
    {
     "urn": "demo/plan-l0#D1",
+    "id": "D1",
     "kind": "door",
-    "host": "P1",
+    "host": "demo/plan-l0#P1",
+    "level": "L0",
+    "label": "",
     "width_mm": 900,
     "height_mm": 2050,
+    "sill_mm": 0,
+    "head_mm": 2050,
     "area_m2": 1.845,
     "rooms": [
      "demo/plan-l0#R01",
@@ -222,10 +533,15 @@
    },
    {
     "urn": "demo/plan-l0#O1",
+    "id": "O1",
     "kind": "window",
-    "host": "S",
+    "host": "demo/plan-l0#S",
+    "level": "L0",
+    "label": "",
     "width_mm": 1200,
     "height_mm": 1200,
+    "sill_mm": 900,
+    "head_mm": 2100,
     "area_m2": 1.44,
     "rooms": [
      "demo/plan-l0#R01"
@@ -234,10 +550,15 @@
    },
    {
     "urn": "demo/plan-l0#O2",
+    "id": "O2",
     "kind": "window",
-    "host": "E",
+    "host": "demo/plan-l0#E",
+    "level": "L0",
+    "label": "",
     "width_mm": 1500,
     "height_mm": 1200,
+    "sill_mm": 900,
+    "head_mm": 2100,
     "area_m2": 1.8,
     "rooms": [
      "demo/plan-l0#R02"
@@ -245,40 +566,228 @@
     "status": "project"
    }
   ],
-  "Slabs": [],
-  "Roofs": []
+  "Slabs": [
+   {
+    "urn": "demo/model#SL-L0",
+    "id": "SL-L0",
+    "level": "L0",
+    "thickness_mm": 250,
+    "holes": 0,
+    "area_m2": 58.59,
+    "volume_m3": 14.648,
+    "status": "project"
+   }
+  ],
+  "Roofs": [],
+  "WallLayers": [
+   {
+    "urn": "demo/plan-l0#N.L1",
+    "wall": "demo/plan-l0#N",
+    "level": "L0",
+    "name": "rdzeń",
+    "material": "mur",
+    "fn": "core",
+    "thickness_mm": 300,
+    "length_m": 9.3,
+    "height_m": 2.7,
+    "area_m2": 25.11,
+    "volume_m3": 7.533,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#S.L1",
+    "wall": "demo/plan-l0#S",
+    "level": "L0",
+    "name": "rdzeń",
+    "material": "mur",
+    "fn": "core",
+    "thickness_mm": 300,
+    "length_m": 9.3,
+    "height_m": 2.7,
+    "area_m2": 23.67,
+    "volume_m3": 7.101,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#W.L1",
+    "wall": "demo/plan-l0#W",
+    "level": "L0",
+    "name": "rdzeń",
+    "material": "mur",
+    "fn": "core",
+    "thickness_mm": 300,
+    "length_m": 5.7,
+    "height_m": 2.7,
+    "area_m2": 15.39,
+    "volume_m3": 4.617,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#E.L1",
+    "wall": "demo/plan-l0#E",
+    "level": "L0",
+    "name": "rdzeń",
+    "material": "mur",
+    "fn": "core",
+    "thickness_mm": 300,
+    "length_m": 5.7,
+    "height_m": 2.7,
+    "area_m2": 13.59,
+    "volume_m3": 4.077,
+    "status": "project"
+   },
+   {
+    "urn": "demo/plan-l0#P1.L1",
+    "wall": "demo/plan-l0#P1",
+    "level": "L0",
+    "name": "rdzeń",
+    "material": "mur",
+    "fn": "core",
+    "thickness_mm": 120,
+    "length_m": 5.7,
+    "height_m": 2.7,
+    "area_m2": 13.545,
+    "volume_m3": 1.6254,
+    "status": "project"
+   }
+  ],
+  "Stairs": []
  },
  "relationships": [
   {
    "from": "Levels",
    "to": "Rooms",
-   "cardinality": "1:n"
+   "cardinality": "1:n",
+   "name": "Rooms",
+   "fromColumn": "id",
+   "toColumn": "level"
+  },
+  {
+   "from": "Levels",
+   "to": "Walls",
+   "cardinality": "1:n",
+   "name": "Walls",
+   "fromColumn": "id",
+   "toColumn": "level"
+  },
+  {
+   "from": "Levels",
+   "to": "Slabs",
+   "cardinality": "1:n",
+   "name": "Slabs",
+   "fromColumn": "id",
+   "toColumn": "level"
+  },
+  {
+   "from": "Levels",
+   "to": "Roofs",
+   "cardinality": "1:n",
+   "name": "Roofs",
+   "fromColumn": "id",
+   "toColumn": "level"
+  },
+  {
+   "from": "Levels",
+   "to": "Stairs",
+   "cardinality": "1:n",
+   "name": "Stairs",
+   "fromColumn": "id",
+   "toColumn": "level"
+  },
+  {
+   "from": "Levels",
+   "to": "Openings",
+   "cardinality": "1:n",
+   "name": "Openings",
+   "fromColumn": "id",
+   "toColumn": "level"
   },
   {
    "from": "Rooms",
    "to": "Surfaces",
-   "cardinality": "1:n"
+   "cardinality": "1:n",
+   "name": "Surfaces",
+   "fromColumn": "urn",
+   "toColumn": "room"
   },
   {
    "from": "Rooms",
    "to": "Openings",
-   "cardinality": "n:n"
+   "cardinality": "n:n",
+   "name": "Openings",
+   "fromColumn": "urn",
+   "toColumn": "rooms"
   },
   {
    "from": "Walls",
    "to": "Openings",
-   "cardinality": "1:n"
+   "cardinality": "1:n",
+   "name": "Openings",
+   "fromColumn": "urn",
+   "toColumn": "host"
+  },
+  {
+   "from": "Walls",
+   "to": "Surfaces",
+   "cardinality": "1:n",
+   "name": "Surfaces",
+   "fromColumn": "urn",
+   "toColumn": "wall"
+  },
+  {
+   "from": "Walls",
+   "to": "WallLayers",
+   "cardinality": "1:n",
+   "name": "Layers",
+   "fromColumn": "urn",
+   "toColumn": "wall"
   }
  ],
  "measures": [
   {
    "id": "room.area",
    "label": {
-    "pl": "Powierzchnia pomieszczenia",
-    "en": "Room area"
+    "en": "Net floor area (PN-ISO 9836)",
+    "pl": "Powierzchnia użytkowa (PN-ISO 9836)"
    },
    "unit": "m2",
    "expr": "sum(Rooms.area_m2)",
+   "grain": [
+    "house",
+    "level",
+    "room"
+   ],
+   "description": {
+    "en": "Floor area inside the finished faces of the walls, every room counted fully.",
+    "pl": "Pole podłogi w świetle wykończonych ścian, każde pomieszczenie w całości."
+   }
+  },
+  {
+   "id": "room.areaAttic",
+   "label": {
+    "en": "Usable area with the attic height rule",
+    "pl": "Powierzchnia użytkowa z regułą wysokości (poddasze)"
+   },
+   "unit": "m2",
+   "expr": "sum(Rooms.area_h220_m2) + 0.5 * sum(Rooms.area_h140_220_m2)",
+   "grain": [
+    "house",
+    "level",
+    "room"
+   ],
+   "description": {
+    "en": "Clear height ≥ 2.20 m counts 100 %, 1.40–2.20 m counts 50 %, below 1.40 m is not counted.",
+    "pl": "Wysokość w świetle ≥ 2,20 m liczona w 100 %, 1,40–2,20 m w 50 %, poniżej 1,40 m nie wliczana."
+   }
+  },
+  {
+   "id": "room.areaBelow140",
+   "label": {
+    "en": "Floor area below 1.40 m clear height",
+    "pl": "Powierzchnia o wysokości poniżej 1,40 m"
+   },
+   "unit": "m2",
+   "expr": "sum(Rooms.area_h0_140_m2)",
    "grain": [
     "house",
     "level",
@@ -288,8 +797,8 @@
   {
    "id": "room.perimeter",
    "label": {
-    "pl": "Obwód (listwy)",
-    "en": "Perimeter (skirting)"
+    "en": "Room perimeter",
+    "pl": "Obwód pomieszczenia"
    },
    "unit": "m",
    "expr": "sum(Rooms.perimeter_m)",
@@ -300,15 +809,78 @@
    ]
   },
   {
+   "id": "room.skirting",
+   "label": {
+    "en": "Skirting length (perimeter minus door widths)",
+    "pl": "Długość listew (obwód minus szerokość drzwi)"
+   },
+   "unit": "m",
+   "expr": "sum(Rooms.perimeter_m) - sum(Rooms.Openings.width_mm where kind in ('door', 'passage')) / 1000",
+   "grain": [
+    "house",
+    "level",
+    "room"
+   ]
+  },
+  {
    "id": "room.netWallArea",
    "label": {
-    "pl": "Ściany netto",
-    "en": "Net wall area"
+    "en": "Net wall area",
+    "pl": "Powierzchnia ścian netto"
    },
    "unit": "m2",
    "expr": "sum(Surfaces.netArea_m2 where kind = 'wall')",
    "grain": [
     "house",
+    "level",
+    "room",
+    "surface"
+   ],
+   "description": {
+    "en": "Wall surfaces of the rooms (finished faces) minus openings.",
+    "pl": "Powierzchnie ścian pomieszczeń (lica wykończone) minus otwory."
+   }
+  },
+  {
+   "id": "room.grossWallArea",
+   "label": {
+    "en": "Gross wall area",
+    "pl": "Powierzchnia ścian brutto"
+   },
+   "unit": "m2",
+   "expr": "sum(Surfaces.grossArea_m2 where kind = 'wall')",
+   "grain": [
+    "house",
+    "level",
+    "room",
+    "surface"
+   ]
+  },
+  {
+   "id": "wall.netAreaBySide",
+   "label": {
+    "en": "Net wall area per wall side",
+    "pl": "Powierzchnia ścian netto wg strony ściany"
+   },
+   "unit": "m2",
+   "expr": "sum(Surfaces.netArea_m2 where kind = 'wall' by wall, side)",
+   "grain": [
+    "house",
+    "level",
+    "room"
+   ]
+  },
+  {
+   "id": "surface.netArea",
+   "label": {
+    "en": "Net area per surface",
+    "pl": "Powierzchnia netto wg powierzchni"
+   },
+   "unit": "m2",
+   "expr": "sum(Surfaces.netArea_m2 by urn)",
+   "grain": [
+    "house",
+    "level",
     "room",
     "surface"
    ]
@@ -316,21 +888,36 @@
   {
    "id": "room.ceilingArea",
    "label": {
-    "pl": "Sufity",
-    "en": "Ceiling area"
+    "en": "Ceiling area",
+    "pl": "Powierzchnia sufitów"
    },
    "unit": "m2",
    "expr": "sum(Surfaces.netArea_m2 where kind = 'ceiling')",
    "grain": [
     "house",
+    "level",
+    "room"
+   ]
+  },
+  {
+   "id": "room.floorFinishArea",
+   "label": {
+    "en": "Floor finish area",
+    "pl": "Powierzchnia posadzek"
+   },
+   "unit": "m2",
+   "expr": "sum(Surfaces.netArea_m2 where kind = 'floor')",
+   "grain": [
+    "house",
+    "level",
     "room"
    ]
   },
   {
    "id": "room.volume",
    "label": {
-    "pl": "Kubatura",
-    "en": "Volume"
+    "en": "Room volume",
+    "pl": "Kubatura pomieszczeń"
    },
    "unit": "m3",
    "expr": "sum(Rooms.volume_m3)",
@@ -341,16 +928,185 @@
    ]
   },
   {
+   "id": "room.windowToFloor",
+   "label": {
+    "en": "Window-to-floor ratio (daylight)",
+    "pl": "Stosunek okien do podłogi (doświetlenie)"
+   },
+   "unit": "%",
+   "expr": "sum(Rooms.Openings.area_m2 where kind = 'window') / sum(Rooms.area_m2) * 100",
+   "grain": [
+    "house",
+    "level",
+    "room"
+   ],
+   "description": {
+    "en": "Window area (structural opening) per floor area; WT §57 asks for at least 1:8 (12.5 %) in habitable rooms.",
+    "pl": "Powierzchnia okien (otwór w murze) do powierzchni podłogi; WT §57 wymaga co najmniej 1:8 (12,5 %) w pokojach."
+   }
+  },
+  {
+   "id": "openings.count",
+   "label": {
+    "en": "Openings by kind",
+    "pl": "Otwory wg rodzaju"
+   },
+   "unit": "pcs",
+   "expr": "count(Openings by kind)",
+   "grain": [
+    "house",
+    "level",
+    "room"
+   ]
+  },
+  {
    "id": "openings.area",
    "label": {
-    "pl": "Powierzchnia otworów",
-    "en": "Openings area"
+    "en": "Openings area",
+    "pl": "Powierzchnia otworów"
    },
    "unit": "m2",
    "expr": "sum(Openings.area_m2)",
    "grain": [
     "house",
+    "level",
+    "room",
+    "opening"
+   ]
+  },
+  {
+   "id": "openings.windowArea",
+   "label": {
+    "en": "Window area",
+    "pl": "Powierzchnia okien"
+   },
+   "unit": "m2",
+   "expr": "sum(Openings.area_m2 where kind = 'window')",
+   "grain": [
+    "house",
+    "level",
     "room"
+   ]
+  },
+  {
+   "id": "wall.netArea",
+   "label": {
+    "en": "Wall area (one side, net of openings)",
+    "pl": "Powierzchnia ścian (jedna strona, netto)"
+   },
+   "unit": "m2",
+   "expr": "sum(Walls.netArea_m2)",
+   "grain": [
+    "house",
+    "level"
+   ]
+  },
+  {
+   "id": "wall.layerVolume",
+   "label": {
+    "en": "Wall volume per layer material",
+    "pl": "Objętość ścian wg materiału warstwy"
+   },
+   "unit": "m3",
+   "expr": "sum(WallLayers.volume_m3 by material)",
+   "grain": [
+    "house",
+    "level"
+   ]
+  },
+  {
+   "id": "wall.coreVolume",
+   "label": {
+    "en": "Masonry (core) volume",
+    "pl": "Objętość muru (rdzeń)"
+   },
+   "unit": "m3",
+   "expr": "sum(WallLayers.volume_m3 where fn = 'core')",
+   "grain": [
+    "house",
+    "level"
+   ]
+  },
+  {
+   "id": "slab.area",
+   "label": {
+    "en": "Slab area",
+    "pl": "Powierzchnia stropów"
+   },
+   "unit": "m2",
+   "expr": "sum(Slabs.area_m2)",
+   "grain": [
+    "house",
+    "level"
+   ]
+  },
+  {
+   "id": "slab.volume",
+   "label": {
+    "en": "Slab volume",
+    "pl": "Objętość stropów"
+   },
+   "unit": "m3",
+   "expr": "sum(Slabs.volume_m3)",
+   "grain": [
+    "house",
+    "level"
+   ]
+  },
+  {
+   "id": "roof.slopeArea",
+   "label": {
+    "en": "Roof slope area",
+    "pl": "Powierzchnia połaci dachu"
+   },
+   "unit": "m2",
+   "expr": "sum(Roofs.slopeArea_m2)",
+   "grain": [
+    "house",
+    "level"
+   ]
+  },
+  {
+   "id": "roof.planArea",
+   "label": {
+    "en": "Roof plan area (incl. overhang)",
+    "pl": "Powierzchnia rzutu dachu (z okapem)"
+   },
+   "unit": "m2",
+   "expr": "sum(Roofs.area_m2)",
+   "grain": [
+    "house",
+    "level"
+   ]
+  },
+  {
+   "id": "roof.pitch",
+   "label": {
+    "en": "Roof pitch",
+    "pl": "Kąt nachylenia dachu"
+   },
+   "unit": "pcs",
+   "expr": "max(Roofs.pitchDeg)",
+   "grain": [
+    "house",
+    "level"
+   ],
+   "description": {
+    "en": "Degrees.",
+    "pl": "Stopnie."
+   }
+  },
+  {
+   "id": "stairs.risers",
+   "label": {
+    "en": "Stair risers",
+    "pl": "Liczba stopni"
+   },
+   "unit": "pcs",
+   "expr": "sum(Stairs.risers)",
+   "grain": [
+    "house",
+    "level"
    ]
   }
  ],

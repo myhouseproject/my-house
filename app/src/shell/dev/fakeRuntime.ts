@@ -86,10 +86,10 @@ export function createFakeRuntime(registry: TypeRegistry, opts: FakeRuntimeOptio
         const src = srcOf(state, k);
         if (!src || src.component.lifecycle.deleted) out.push({ id: `${c.id}:broken:${k.id}`, severity: 'error', component: c.id,
           message: `Połączenie „${k.target.port}” wskazuje na usunięty składnik „${src?.component.name ?? k.source.component}”. Przywróć go z kosza albo rozłącz.`,
-          fix: { label: 'Rozłącz', command: env({ type: 'core.disconnect', target: `${ws}/${c.id}`, payload: { connector: k.id } }) } });
+          fix: { label: 'Rozłącz', command: env({ type: 'core.disconnect', target: `${ws}/${c.id}`, payload: { connectorId: k.id } }) } });
         else if (k.policy === 'review' && k.accepted?.outputHash !== outHash(src, k.source.port)) out.push({ id: `${c.id}:stale:${k.id}`, severity: 'warning', component: c.id,
           message: `„${src.component.name}” zmienił się od ostatniej akceptacji (${k.target.port}).`,
-          fix: { label: 'Przyjmij zmiany', command: env({ type: 'core.refresh', target: `${ws}/${c.id}`, payload: { connector: k.id } }) } });
+          fix: { label: 'Przyjmij zmiany', command: env({ type: 'core.refresh', target: `${ws}/${c.id}`, payload: { connectorId: k.id } }) } });
         else if (k.policy === 'pinned' && k.pin && k.pin.outputHash !== outHash(src, k.source.port)) out.push({ id: `${c.id}:behind:${k.id}`, severity: 'info', component: c.id,
           message: `Przypięte do starszej wersji „${src.component.name}” (${k.pin.label ?? k.target.port}).` });
       }
@@ -202,7 +202,7 @@ export function createFakeRuntime(registry: TypeRegistry, opts: FakeRuntimeOptio
         if (p.patch?.policy === 'live') { const h = outHash(srcOf(state, k), k.source.port); if (h) k.accepted = { outputHash: h, at: cmd.at, by: cmd.author }; bump(state, c.id); }
         touch(); return;
       }
-      case 'core.disconnect': if (c) { c.connectors = c.connectors.filter(k => k.id !== p.connector); touch(); bump(state, c.id); } return;
+      case 'core.disconnect': if (c) { c.connectors = c.connectors.filter(k => k.id !== (p.connectorId ?? p.connector)); touch(); bump(state, c.id); } return;
       case 'core.refresh': {
         if (!c) return;
         for (const k of c.connectors.filter(k => !p.connector || k.id === p.connector)) {
@@ -342,7 +342,7 @@ export function createFakeRuntime(registry: TypeRegistry, opts: FakeRuntimeOptio
       return id;
     },
     updateConnector(t, connector, patch) { record('Zmiana połączenia', [env({ type: 'core.updateConnector', target: target(t), payload: { connector, patch: patch as Json } })]); },
-    disconnect(t, connector) { record('Rozłączenie', [env({ type: 'core.disconnect', target: target(t), payload: { connector } })]); },
+    disconnect(t, connectorId) { record('Rozłączenie', [env({ type: 'core.disconnect', target: target(t), payload: { connectorId } })]); },
     refresh(t, connector) { record('Przyjęcie zmian źródła', [env({ type: 'core.refresh', target: target(t), payload: { connector: connector ?? null } })]); },
     pin(t, connector, label) { record('Przypięcie wersji', [env({ type: 'core.pin', target: target(t), payload: { connector, label: label ?? null } })]); },
 

@@ -1,0 +1,102 @@
+// Connected overlays (E15-F04-S01/S02), read tolerantly from the editor inputs:
+//  • Underlay: ScaledUnderlay@1 ({ blob, transform: Mat3 px→mm, crop, opacity }) or the underlay component's
+//    page list ({ pages: [{ image | blob | tileUrl, transform | calibration, rotation, crop, opacity }] }).
+//    Drawn as a locked, non-pickable layer (opacity default 40 %); vector lines (if any) feed Trace snaps.
+//  • Measurements@1 readings with geometry – thin cyan lines with the value; an amber Δ badge where the model
+//    disagrees beyond tolerance (default 5 mm). Readings carry geometry as `a`/`b` points (mm) or face refs
+//    `between: [{ wall, side }, { wall, side }]` (assumption until the mapping component defines it).
+import type { PlanSolution } from '../../../kernel/api';
+import type { ResolvedInputs } from '../../../sdk';
+import type { DItem, Pt } from '../../../sdk/ui';
+import { DELTA_AMBER, MEASURE_CYAN, add, dist, dot, mid, mul, sub } from '../../../sdk/ui';
+import { fmtNum } from '../../../sdk';
+import { faceOffset, frame, wallOf } from './plan';
+
+type Affine = [number, number, number, number, number, number];
+export interface UnderlayPage { src: string; width: number; height: number; transform: Affine; opacity: number; vectors: Pt[][]; label: string; connectorId: string }
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function affineOf(p: Record<string, unknown>): Affine | null {
+  const t = p.transform;
+  if (Array.isArray(t) && t.length === 9 && t.every(num)) { const m = t as number[]; return [m[0], m[3], m[1], m[4], m[2], m[5]]; }   // row-major Mat3
+  if (Array.isArray(t) && t.length === 6 && t.every(num)) return t as Affine;
+  const c = p.calibration as Record<string, unknown> | undefined;
+  if (c && num(c.scale)) {                                       // { scale mm/px, origin [mm], rotation deg }
+    const k = c.scale as number, r = ((num(p.rotation) ? p.rotation as number : num(c.rotation) ? c.rotation as number : 0) * Math.PI) / 180;
+    const o = Array.isArray(c.origin) ? c.origin as number[] : [0, 0];
+    return [k * Math.cos(r), k * Math.sin(r), -k * Math.sin(r), k * Math.cos(r), o[0] ?? 0, o[1] ?? 0];
+  }
+  return null;
+}
+
+export function underlayPages(inputs: ResolvedInputs): UnderlayPage[] {
+  const out: UnderlayPage[] = [];
+  for (const [port, list] of Object.entries(inputs)) for (const { connectorId, payload } of list) {
+    if (!payload || typeof payload !== 'object') continue;
+    const pl = payload as Record<string, unknown>;
+    const pages = Array.isArray(pl.pages) ? pl.pages as Record<string, unknown>[] : (pl.transform && (pl.blob || pl.image)) ? [pl] : [];
+    pages.forEach((p, i) => {
+      const tr = affineOf(p);
+      const src = (p.image ?? p.tileUrl ?? p.blob ?? p.src) as string | undefined;
+      if (!tr || typeof src !== 'string') return;
+      const crop = Array.isArray(p.crop) ? p.crop as number[] : null;
+      const width = num(p.width) ? p.width as number : num(p.width_px) ? p.width_px as number : crop?.[2] ?? 2000;
+      const height = num(p.height) ? p.height as number : num(p.height_px) ? p.height_px as number : crop?.[3] ?? 1400;
+      const vectors = Array.isArray(p.vectors) ? (p.vectors as unknown[]).filter((l): l is Pt[] => Array.isArray(l)) : [];
+      out.push({ src, width, height, transform: tr, opacity: num(p.opacity) ? p.opacity as number : num(pl.opacity) ? pl.opacity as number : 0.4, vectors, label: `${port} ${i + 1}`, connectorId });
+    });
+  }
+  return out;
+}
+
+export function underlayItems(pages: UnderlayPage[]): DItem[] {
+  return pages.map(p => ({ k: 'image' as const, src: p.src, width: p.width, height: p.height, transform: p.transform }));
+}
+/** Vector lines of the underlay in mm (Trace mode snaps). */
+export function underlayVectors(pages: UnderlayPage[]): Pt[][] {
+  return pages.flatMap(p => p.vectors.map(l => l.map(([x, y]) => [p.transform[0] * x + p.transform[2] * y + p.transform[4], p.transform[1] * x + p.transform[3] * y + p.transform[5]] as Pt)));
+}
+
+export interface MeasureLine { key: string; label: string; value: number; model: number | null; a: Pt; b: Pt; delta: number | null; status: string; connectorId: string }
+
+/** Readings that carry geometry, with the model distance where it can be computed. */
+export function measureLines(inputs: ResolvedInputs, sol: PlanSolution): MeasureLine[] {
+  const out: MeasureLine[] = [];
+  for (const list of Object.values(inputs)) for (const { connectorId, payload } of list) {
+    const rs = (payload as { readings?: unknown })?.readings;
+    if (!Array.isArray(rs)) continue;
+    for (const r of rs as Record<string, unknown>[]) {
+      if (!num(r.value_mm)) continue;
+      let a: Pt | null = null, b: Pt | null = null, model: number | null = null;
+      if (Array.isArray(r.a) && Array.isArray(r.b)) { a = r.a as Pt; b = r.b as Pt; model = dist(a, b); }
+      const bt = r.between as { wall: string; side: -1 | 1 }[] | undefined;
+      if (Array.isArray(bt) && bt.length === 2) {
+        const w1 = wallOf(sol, bt[0].wall), w2 = wallOf(sol, bt[1].wall);
+        if (w1 && w2) {
+          const f = frame(w1), t = f.L / 2, base = add(w1.a, mul(f.dir, t));
+          a = add(base, mul(f.n, faceOffset(w1, bt[0].side)));
+          const off = dot(sub(w2.a, w1.a), f.n), same = dot(frame(w2).n, f.n) > 0 ? 1 : -1;
+          b = add(base, mul(f.n, off + same * faceOffset(w2, bt[1].side)));
+          model = dist(a, b);
+        }
+      }
+      if (!a || !b) continue;
+      out.push({ key: String(r.key), label: String(r.label ?? r.key), value: r.value_mm as number, model, a, b, delta: model === null ? null : model - (r.value_mm as number), status: String(r.status), connectorId });
+    }
+  }
+  return out;
+}
+
+export function measurementItems(lines: MeasureLine[], urn: (id: string) => string, tolerance: number, locale: 'pl' | 'en'): DItem[] {
+  const out: DItem[] = [];
+  for (const m of lines) {
+    out.push({ k: 'path', pts: [m.a, m.b], style: { stroke: MEASURE_CYAN, width: 1 } });
+    for (const p of [m.a, m.b]) out.push({ k: 'glyph', at: p, shape: 'dot', size: 2, color: MEASURE_CYAN });
+    const c = mid(m.a, m.b);
+    out.push({ k: 'text', at: c, text: `${fmtNum(m.value, locale)}`, size: 11, color: MEASURE_CYAN, halo: '#fff', baseline: 'bottom', weight: 600 });
+    if (m.delta !== null && Math.abs(m.delta) > tolerance)
+      out.push({ k: 'text', id: urn('meas:' + m.key), at: [c[0], c[1]], text: `Δ ${m.delta > 0 ? '+' : ''}${fmtNum(m.delta, locale)}`, size: 11, color: '#fff', halo: DELTA_AMBER, baseline: 'top', weight: 700 });
+  }
+  return out;
+}
