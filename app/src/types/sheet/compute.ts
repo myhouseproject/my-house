@@ -3,7 +3,7 @@
 import type { OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { readPart, weakest } from '../../sdk';
 import { bbox, digestOf, numberCuts, type Drawing } from '../../sdk/drawing';
-import { SHEETS, SheetSetSchema, type Revision, type SheetOutput, type SheetSetPart, type SourceSummary, type TableIn } from './model';
+import { SHEETS, SheetSetSchema, stageOf, watermarkOf, type Revision, type SheetOutput, type SheetSetPart, type SourceSummary, type TableIn } from './model';
 import { planSheets, sourcesOf, surfaceLabel, tilerOption, type Locale } from './pages';
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -121,6 +121,7 @@ export function sheetOutput(raw: SheetSetPart, inputs: ResolvedInputs, component
     ...(status ? { status } : {}),
     sheets: planned.map(p => ({ id: p.id, title: p.title, kind: p.kind, size: `${p.size} ${p.orientation === 'landscape' ? 'poziomo' : 'pionowo'}` })),
     stale, preflight: pre,
+    stage: stageOf(part), watermark: watermarkOf(part, pre).stamp,
   };
 }
 

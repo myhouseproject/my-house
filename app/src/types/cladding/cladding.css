@@ -1,5 +1,10 @@
 /* Cladding editor (scoped under .mh-editor .cl-root). Tokens: the .mh-editor custom properties (ds/). */
-.mh-editor .cl-root{display:flex;flex-direction:column;flex:1 1 0;height:100%;min-height:0;overflow:hidden}
+/* The shell's editor column has no definite height when the component panel is closed (.sh-edmain is sized by its
+   content), so `height:100%` resolves to auto and a root with min-height 0 collapsed to an empty page. The floor
+   below is the visible editor area (viewport minus top bar, tabs, header, ribbon and status bar), so the root fills
+   the screen without ever driving the editor taller than the viewport (A2-10). */
+.mh-editor .cl-root{display:flex;flex-direction:column;flex:1 1 auto;height:100%;min-height:max(420px,calc(100vh - 300px));overflow:hidden}
+.mh-editor .cl-root.phone{min-height:max(360px,calc(100vh - 200px))}
 .mh-editor .cl-root :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .mh-editor .cl-options{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
 .mh-editor .cl-options [role=tab]{display:inline-flex;flex-direction:column;align-items:flex-start;min-width:76px;min-height:44px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink2)}

@@ -53,7 +53,10 @@ export default function RoomEditor(props: EditorProps) {
     setBulk(null);
   };
 
-  if (!sheet || !x) return <div className="page"><div className="card empty"><p>{t('Brak pomieszczenia. Podłącz zestaw pomieszczeń (model budynku lub rzut).', 'No room. Connect a room set (building model or floor plan).')}</p></div></div>;
+  if (!sheet || !x) return <div className="page"><div className="card empty">{rooms.length ? <>
+    <p>{t('Którego pomieszczenia dotyczy karta? Wybierz:', 'Which room is this sheet for? Choose:')}</p>
+    <div className="rm-pick" role="group" aria-label={t('Pomieszczenia', 'Rooms')}>{rooms.map(r => { const id = r.id ?? r.urn.split('#').pop()!; return <button key={r.urn} className="btn sm" disabled={ro} onClick={() => dispatch('room.selectRoom', { room: id })}>{id} · {r.name}</button>; })}</div>
+  </> : <p>{t('Brak pomieszczenia. Podłącz zestaw pomieszczeń (model budynku lub rzut).', 'No room. Connect a room set (building model or floor plan).')}</p>}</div></div>;
   const u = part.unfolding ?? { layout: 'cross', start: 0, direction: 'cw' };
   const walls = (sheet.surfaces ?? []).filter(s => s.kind === 'wall');
   return (

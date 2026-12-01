@@ -32,3 +32,4 @@
 .ik-d2 { width: 100%; max-height: 60vh; background: #fff; }
 @media (max-width: 1200px) { .kt-grid { grid-template-columns: 220px minmax(0, 1fr); } .kt-grid > .kt-side:last-child { grid-column: 1 / -1; } }
 @media (max-width: 767px) { .kt-grid { grid-template-columns: 1fr; } }
+.kt-pickroom { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .kt-pickroom p { flex-basis: 100%; margin: 0; }

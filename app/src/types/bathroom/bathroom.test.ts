@@ -66,3 +66,18 @@ describe('kit', () => {
   it('conformance', { timeout: 60_000 }, async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
   it('300-step fuzz', { timeout: 120_000 }, async () => { const fx = await plugin.fixtures!(); const rep = runFuzz(plugin, { fixture: fx.cases[0], steps: 300, seed: 11 }); expect(rep.ok, formatFuzzReport(rep)).toBe(true); });
 });
+
+describe('bathroom room (never silently the first room)', () => {
+  const sq = (x: number): [number, number][] => [[x, 0], [x + 3000, 0], [x + 3000, 2500], [x, 2500]];
+  const rooms = (names: string[]) => ({ rooms: [{ connectorId: 'c-rooms', payload: { rooms: names.map((n, i) => ({ urn: `demo/plan#R0${i + 1}`, id: `R0${i + 1}`, number: i + 1, name: n, level: 'L0', polygon: sq(i * 4000), openings: [] })) } }] });
+  it('picks the room named łazienka / WC, else asks', async () => {
+    const { roomForPurpose } = await import('./rooms');
+    expect(view({ room: null, members: {} }, rooms(['Garaż', 'Salon', 'Łazienka'])).room?.id).toBe('R03');
+    expect(view({ room: null, members: {} }, rooms(['Garaż', 'Salon', 'Łazienka'])).guessed).toBe(true);
+    expect(view({ room: null, members: {} }, rooms(['Garaż', 'WC', 'Lazienka gościnna'])).room?.id).toBe('R03');
+    expect(view({ room: null, members: {} }, rooms(['Garaż', 'Salon'])).room).toBeUndefined();
+    expect(view({ room: null, members: {} }, rooms(['Garaż'])).room?.id).toBe('R01');            // element-filtered input
+    expect(view({ room: 'R02', members: {} }, rooms(['Garaż', 'Salon', 'Łazienka'])).room?.id).toBe('R02');
+    expect(roomForPurpose([{ name: 'Hol' }, { name: 'Salon z aneksem kuchennym' }], 'kitchen')?.name).toBe('Salon z aneksem kuchennym');
+  });
+});

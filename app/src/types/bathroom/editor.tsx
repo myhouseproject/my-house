@@ -8,6 +8,7 @@ import { frameOf, readPart } from '../../sdk';
 import { L, Viewport, fitView, useIsPhone } from '../../sdk/ui';
 import { view } from './compute';
 import { type Pt, add, bbox, lastSeg, nearestWall, onWall, pointInPolygon, wallOf } from './kit';
+import { roomsByPurpose } from './rooms';
 import { Drawing2DView, KIT_CSS, RoomsPlan, clientToPlan, pts } from './kitview';
 import { type BathroomPart, CMD, FIXTURES, MEMBER_ROLES, MEMBER_TYPE, type MemberRole, PART, type PointLoose } from './model';
 import { planBathroomFitOut } from './template';
@@ -23,7 +24,7 @@ const KIND_COLOR: Record<string, string> = { water_cold: '#1D4ED8', water_hot: '
 type Transact = (label: string, cmds: { type: string; target: string; payload: Json }[]) => string;
 
 export default function BathroomEditor(props: EditorProps) {
-  const { component, inputs, outputs, locale, dispatchTo, selection, select, project } = props;
+  const { component, inputs, outputs, locale, dispatch, dispatchTo, selection, select, project } = props;
   const t = L(locale);
   const frame = frameOf(props);
   const readOnly = !!frame?.readOnly;
@@ -64,8 +65,39 @@ export default function BathroomEditor(props: EditorProps) {
     if (!transact || !room) return;
     const src = (port: string) => { const c = component.component.connectors.find(k => k.target.port === port); return c ? { component: typeof c.source.component === 'string' ? c.source.component : (c.source.component as { id: string }).id, port: c.source.port } : undefined; };
     const rooms = src('rooms'); if (!rooms) return;
-    const plan = planBathroomFitOut(project, { room: room.id, roomUrn: room.urn, rooms, level: src('level'), surfaces: src('surfaces'), locale, bathroom: component.component.id });
+    // surfaces: our own input, else the building model's; only this room's surfaces go to the cladding
+    const surfaces = src('surfaces') ?? firstOfType('myhouse.model', 'surfaces');
+    const surfacePayload = (surfaces && props.outputOf?.(surfaces.component, surfaces.port)) as { surfaces?: { urn: string; room: string }[] } | undefined;
+    const surfaceUrns = surfacePayload?.surfaces?.filter(x => lastSeg(x.room) === room.id || x.room === room.urn).map(x => x.urn);
+    const plan = planBathroomFitOut(project, { room: room.id, roomUrn: room.urn, rooms, level: src('level'), surfaces, ...(surfaceUrns?.length ? { surfaceUrns } : {}), products: firstOfType('myhouse.library', 'products'), locale, bathroom: component.component.id });
     transact(plan.label, plan.commands);
+  };
+
+  function firstOfType(type: string, port: string) {
+    const id = Object.keys(project.components).find(k => project.components[k]?.component.type.id === type);
+    return id ? { component: id, port } : undefined;
+  }
+  const chooseRoom = (id: string) => { if (!readOnly) dispatch('bathroom.setScope', { room: id }, { label: t(`Łazienka: pomieszczenie ${id}`, `Bathroom: room ${id}`) }); };
+
+  // ---- products for the cladding: the library the cladding member reads, else a library of the workspace ----
+  const catalogue = useMemo(() => productCatalogue(project, members.cladding, props.outputOf), [project, members.cladding, props.outputOf]);
+
+  /** Assign a library product; when the cladding does not read that library yet, connect it in the same step. */
+  const assignProduct = (surfaces: string[], urn: string) => {
+    const cl = members.cladding;
+    if (readOnly || !cl || !surfaces.length) return;
+    if (!catalogue.connected && catalogue.library && transact) {
+      const ws = project.workspace.id;
+      const ids = new Set(project.components[cl]?.component.connectors.map(c => c.id) ?? []);
+      let kid = 'c-products'; for (let i = 2; ids.has(kid); i++) kid = `c-products-${i}`;
+      transact(t('Okładziny: produkt z biblioteki', 'Cladding: library product'), [
+        { type: 'core.connect', target: `${ws}/${cl}`, payload: { connector: { id: kid, target: { port: 'products' }, source: { component: catalogue.library, port: 'products' }, policy: 'pinned' } } },
+        ...surfaces.map(surface => ({ type: CMD.cladding.assign, target: `${ws}/${cl}`, payload: { surface, product: urn } })),
+      ]);
+      return;
+    }
+    if (surfaces.length > 1 && transact) { transact(t('Okładziny: produkt na ściany', 'Cladding: product on walls'), surfaces.map(surface => ({ type: CMD.cladding.assign, target: `${project.workspace.id}/${cl}`, payload: { surface, product: urn } }))); return; }
+    for (const surface of surfaces) send('cladding', CMD.cladding.assign, { surface, product: urn });
   };
 
   // ---- plan interactions ----
@@ -105,7 +137,15 @@ export default function BathroomEditor(props: EditorProps) {
     frame.setStatus([{ id: 'room', text: room ? `${room.id} · ${room.name}` : t('brak pomieszczenia', 'no room') }, { id: 'req', text: `${v.openRequests.length} ${t('otwartych zapotrzebowań', 'open requests')}`, tone: v.openRequests.length ? 'warning' : 'success' }, ...(missing.length ? [{ id: 'miss', text: `${t('brak składników', 'missing')}: ${missing.join(', ')}`, tone: 'warning' as const }] : [])]);
   }, [frame, tab, tool, readOnly, locale, room?.id, v.openRequests.length, missing.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!room) return <div className="page ba"><div className="card empty"><p>{t('Brak pomieszczenia. Połącz wejście „Pomieszczenie” (z filtrem na łazienkę).', 'No room. Connect the “Room” input (filtered to the bathroom).')}</p></div></div>;
+  if (!room) {
+    const choices = roomsByPurpose(v.ctx.rooms, 'bathroom');
+    return <div className="page ba"><div className="card empty">
+      {choices.length ? <>
+        <p>{t('Które pomieszczenie to łazienka? Żadna nazwa nie wskazuje łazienki ani WC – wybierz:', 'Which room is the bathroom? No room is named bathroom or WC – choose:')}</p>
+        <div className="ba-rooms" role="group" aria-label={t('Pomieszczenia', 'Rooms')}>{choices.map(r => <button key={r.id} className="btn sm" disabled={readOnly} onClick={() => chooseRoom(r.id)}>{r.id} · {r.name}</button>)}</div>
+      </> : <p>{t('Brak pomieszczenia. Połącz wejście „Pomieszczenie” (rzut kondygnacji lub model budynku).', 'No room. Connect the “Room” input (floor plan or building model).')}</p>}
+    </div></div>;
+  }
   const b = bbox(room.polygon);
   const n = (x: number) => Math.round(x).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB');
   const palette = tab === 'furnishing' ? FIXTURES.map(f => ({ id: f.key, label: f[locale] })) : tab === 'plumbing' ? PLUMB.map(k => ({ id: k.kind, label: k[locale] })) : tab === 'lighting' ? ELEC.map(k => ({ id: k.kind, label: k[locale] })) : [];
@@ -119,7 +159,10 @@ export default function BathroomEditor(props: EditorProps) {
         <div role="tablist" aria-label={t('Narzędzia łazienki', 'Bathroom tools')} className="ba-tabs">
           {TABS.map(tb => <button key={tb} role="tab" aria-selected={tab === tb} className={'btn sm' + (tab === tb ? ' on' : '')} onClick={() => { setTab(tb); setTool(null); }}>{TAB_LABEL[tb][locale]}{members[tb] ? '' : ' ○'}</button>)}
         </div>
-        <span className="meta">{room.id} · {room.name} · {t('sufit', 'ceiling')} {n(room.clearHeight)} mm · {t('zaznaczenie wspólne dla wszystkich kart', 'one selection across tabs')}</span>
+        <label className="ba-roomsel">{t('Pomieszczenie', 'Room')} <select value={room.id} disabled={readOnly} onChange={e => chooseRoom(e.target.value)}>
+          {roomsByPurpose(v.ctx.rooms, 'bathroom').map(r => <option key={r.id} value={r.id}>{r.id} · {r.name}</option>)}</select></label>
+        {v.guessed && v.ctx.rooms.length > 1 && <span className="meta">{t('dobrane po nazwie', 'picked by name')}</span>}
+        <span className="meta">{t('sufit', 'ceiling')} {n(room.clearHeight)} mm · {t('zaznaczenie wspólne dla wszystkich kart', 'one selection across tabs')}</span>
       </div>
       {missing.length > 0 && <div className="card ba-missing" role="status">
         <span>{t('Brakuje składników zestawu', 'Missing members')}: {missing.map(r => TAB_LABEL[r as Tab]?.[locale] ?? r).join(', ')}.</span>
@@ -144,7 +187,7 @@ export default function BathroomEditor(props: EditorProps) {
           </Viewport>
         </section>
         <aside className="card ba-side">
-          {tab === 'cladding' ? <Cladding v={v} room={room} t={t} send={send} has={!!members.cladding} readOnly={readOnly} /> : <>
+          {tab === 'cladding' ? <Cladding v={v} room={room} t={t} has={!!members.cladding} readOnly={readOnly} catalogue={catalogue} blobUrl={props.blobUrl} onAssign={assignProduct} /> : <>
             {selPlacement ? <div className="ba-insp">
               <h2>{selPlacement.label} <span className="meta">{lastSeg(selPlacement.urn)} · {t('w składniku', 'in')} {members.furnishing}</span></h2>
               {selPlacement.host && <NumIn label={`${t('Oś od narożnika', 'Axis from corner')} (${lastSeg(selPlacement.host.surface)})`} value={selPlacement.host.u_mm} disabled={readOnly} onSet={x => send('furnishing', CMD.furnishing.setOffset, { id: lastSeg(selPlacement.urn), u: x })} />}
@@ -168,17 +211,58 @@ export default function BathroomEditor(props: EditorProps) {
     </div>);
 }
 
-function Cladding({ v, room, t, send, has, readOnly }: { v: ReturnType<typeof view>; room: NonNullable<ReturnType<typeof view>['room']>; t: (pl: string, en: string) => string; send(role: MemberRole, type: string, p: unknown): void; has: boolean; readOnly: boolean }) {
-  const [product, setProduct] = useState('');
+interface CatProduct { urn: string; name: string; category?: string; sku?: string; nominal?: string; color?: string; image?: string }
+interface Catalogue { products: CatProduct[]; library?: string; connected: boolean }
+/** Products the bathroom's cladding can use: its `products` connection (library output), else the first Product
+ *  library in the workspace (choosing a product then also connects it to the cladding). Read-only, via outputOf. */
+function productCatalogue(project: EditorProps['project'], cladding: string | undefined, outputOf: EditorProps['outputOf']): Catalogue {
+  if (!outputOf) return { products: [], connected: false };
+  const cl = cladding ? project.components[cladding] : undefined;
+  const k = cl?.component.connectors.find(c => c.target.port === 'products');
+  const libId = k ? (typeof k.source.component === 'string' ? k.source.component : (k.source.component as { id: string }).id) : Object.keys(project.components).find(id => project.components[id]?.component.type.id === 'myhouse.library');
+  if (!libId) return { products: [], connected: false };
+  const payload = outputOf(libId, k?.source.port ?? 'products') as { products?: Record<string, unknown>[]; product?: Record<string, unknown> } | undefined;
+  const list = payload?.products ?? (payload?.product ? [payload.product] : []);
+  const products = list.map(p => {
+    const img = (p.texture as { blob?: string } | undefined)?.blob ?? (p.assets as { kind: string; blob: string }[] | undefined)?.find(a => a.kind === 'texture' || a.kind === 'image')?.blob;
+    return { urn: String(p.urn), name: String(p.name ?? p.urn), ...(p.category ? { category: String(p.category) } : {}), ...(p.sku ? { sku: String(p.sku) } : {}), ...(p.nominal ? { nominal: String(p.nominal) } : {}), ...(typeof p.color === 'string' ? { color: p.color } : {}), ...(img ? { image: img } : {}) };
+  });
+  return { products, library: libId, connected: !!k };
+}
+
+const FINISH_CATS = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'ceiling', 'trim'];
+const CAT_PL: Record<string, string> = { tile: 'Płytki', stone: 'Kamień', board: 'Deski / panele', panel: 'Panele ścienne', paint: 'Farby', plaster: 'Tynki', wallpaper: 'Tapety', ceiling: 'Sufity', trim: 'Listwy' };
+
+function Cladding({ v, room, t, has, readOnly, catalogue, blobUrl, onAssign }: { v: ReturnType<typeof view>; room: NonNullable<ReturnType<typeof view>['room']>; t: (pl: string, en: string) => string; has: boolean; readOnly: boolean; catalogue: Catalogue; blobUrl?: (p: string) => string; onAssign(surfaces: string[], urn: string): void }) {
+  const [product, setProduct] = useState<CatProduct | null>(null);
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState('');
   const surfaces = [...room.walls.map(w => ({ id: w.surface, label: `${w.surface} (${Math.round(w.length)} mm)` })), { id: `${room.id}.F`, label: `${room.id}.F ${t('posadzka', 'floor')}` }];
   const fin = (id: string) => v.layout?.surfaces?.find(s => s.surface === id || lastSeg(s.surface) === id);
+  const nameOf = (urn: string) => catalogue.products.find(p => p.urn === urn || lastSeg(p.urn) === lastSeg(urn))?.name ?? lastSeg(urn);
+  const cats = [...new Set(catalogue.products.map(p => p.category).filter((c): c is string => !!c))].sort((a, b) => (FINISH_CATS.indexOf(a) + 100) % 100 - (FINISH_CATS.indexOf(b) + 100) % 100);
+  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+  const shown = catalogue.products.filter(p => (!cat || p.category === cat) && (!q.trim() || norm(`${p.name} ${p.sku ?? ''} ${p.nominal ?? ''} ${p.category ?? ''}`).includes(norm(q.trim())))).slice(0, 40);
+  const assign = (surface: string) => { if (product) onAssign([surface], product.urn); };
   return (
     <div className="ba-insp">
       <h2>{t('Okładziny', 'Cladding')}</h2>
       {!has && <p className="meta">{t('Brak składnika „Okładziny” w zestawie.', 'No “Cladding” member.')}</p>}
-      <label className="ba-num">{t('Produkt (URN z biblioteki)', 'Product (library URN)')}<input value={product} onChange={e => setProduct(e.target.value)} disabled={readOnly || !has} /></label>
-      <ul className="ba-list">{surfaces.map(s => <li key={s.id}><span>{s.label}{fin(s.id)?.product ? ` · ${lastSeg(fin(s.id)!.product!)}` : ''}</span>
-        <button className="btn sm" disabled={readOnly || !has || !product} onClick={() => send('cladding', CMD.cladding.assign, { surface: s.id, product })}>{t('Przypisz', 'Assign')}</button></li>)}</ul>
+      {catalogue.products.length ? <div className="ba-pick" role="group" aria-label={t('Wybór produktu z biblioteki', 'Choose a library product')}>
+        <input type="search" value={q} placeholder={t('Szukaj produktu (nazwa, format, SKU)…', 'Search products (name, size, SKU)…')} aria-label={t('Szukaj produktu', 'Search products')} onChange={e => setQ(e.target.value)} disabled={readOnly || !has} />
+        {cats.length > 1 && <div className="ba-cats">{['', ...cats].map(c => <button key={c || 'all'} className={'btn sm' + (cat === c ? ' on' : '')} aria-pressed={cat === c} onClick={() => setCat(c)}>{c ? CAT_PL[c] ?? c : t('Wszystkie', 'All')}</button>)}</div>}
+        <ul className="ba-prods" role="listbox" aria-label={t('Produkty', 'Products')}>{shown.map(p => <li key={p.urn}>
+          <button role="option" aria-selected={product?.urn === p.urn} className={product?.urn === p.urn ? 'on' : ''} disabled={readOnly || !has} onClick={() => setProduct(p)}>
+            <span className="ba-sw" style={{ background: p.image && blobUrl ? `center/cover url(${JSON.stringify(blobUrl(p.image))})` : p.color ?? '#E5E7EB' }} aria-hidden="true" />
+            <span>{p.name}<span className="meta">{[p.nominal, p.category ? CAT_PL[p.category] ?? p.category : undefined].filter(Boolean).join(' · ')}</span></span>
+          </button></li>)}
+          {!shown.length && <li className="meta">{t('Nic nie pasuje.', 'No match.')}</li>}</ul>
+        {!catalogue.connected && <p className="meta">{t('Okładziny nie są jeszcze połączone z biblioteką – wybór produktu użyje biblioteki obszaru roboczego.', 'The cladding is not connected to a library yet – the workspace library is used.')}</p>}
+      </div> : <p className="meta">{t('Brak biblioteki produktów w obszarze roboczym. Dodaj składnik „Biblioteka produktów” albo dodaj produkty w edytorze okładzin.', 'No product library in the workspace. Add a “Product library” component, or add products in the cladding editor.')}</p>}
+      {product && <p className="ba-chosen"><span className="ba-sw" style={{ background: product.color ?? '#E5E7EB' }} aria-hidden="true" /> {t('Wybrany', 'Chosen')}: <b>{product.name}</b></p>}
+      <ul className="ba-list">{surfaces.map(s => <li key={s.id}><span>{s.label}{fin(s.id)?.product ? ` · ${nameOf(fin(s.id)!.product!)}` : ''}</span>
+        <button className="btn sm" disabled={readOnly || !has || !product} onClick={() => assign(s.id)}>{t('Przypisz', 'Assign')}</button></li>)}</ul>
+      {product && <button className="btn sm" disabled={readOnly || !has} onClick={() => onAssign(room.walls.map(w => w.surface), product.urn)}>{t('Przypisz do wszystkich ścian', 'Assign to all walls')}</button>}
     </div>);
 }
 

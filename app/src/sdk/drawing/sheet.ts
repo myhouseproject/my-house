@@ -19,6 +19,10 @@ export interface TitleBlock {
   units?: string;             // 'Wymiary w cm'
   stamp?: string;             // version stamp: release + output hash
   provisional?: boolean;
+  /** label of the status cell (default 'Status'; drawing sheets: 'Etap'). */
+  statusLabel?: string;
+  /** text of the diagonal stamp (default 'WSTĘPNY – ZAWIERA WARTOŚCI ZAŁOŻONE'). */
+  stampText?: string;
 }
 
 export interface SheetFrame { w: number; h: number; inner: [number, number, number, number]; titleTop: number }
@@ -64,20 +68,20 @@ export function titleBlockPrims(f: SheetFrame, t: TitleBlock, locale: 'pl' | 'en
     [L('Skala', 'Scale'), t.scale ?? '—'], [L('Rewizja', 'Revision'), t.revision ?? '—'], [L('Data', 'Date'), t.date ?? '—'], [L('Arkusz', 'Sheet'), t.sheet ?? '—'],
   ];
   const cells2: [string, string][] = [
-    [L('Status', 'Status'), t.status ?? '—'], [L('Autor', 'Author'), t.author ?? '—'], [L('Jednostki', 'Units'), t.units ?? L('Wymiary w cm', 'Dimensions in cm')],
+    [t.statusLabel ?? L('Status', 'Status'), t.status ?? '—'], [L('Autor', 'Author'), t.author ?? '—'], [L('Jednostki', 'Units'), t.units ?? L('Wymiary w cm', 'Dimensions in cm')],
   ];
   const cw = w / 4;
   cells.forEach(([k, v], i) => { const x = x0 + i * cw; if (i) out.push(P_.line(x, r2, x, r3, thin)); out.push(lab(x, r2, k), val(x, r3 - 1, v, cw, 2.8, i === 1)); });
   const cw2 = w / 3;
   cells2.forEach(([k, v], i) => { const x = x0 + i * cw2; if (i) out.push(P_.line(x, r3, x, r4, thin)); out.push(lab(x, r3, k), val(x, r4 - 1, v, cw2, 2.6, i === 0 && !!t.provisional)); });
   out.push(P_.text(x0 + 1.2, y1 - 1.2, fitText(t.stamp ?? '', 1.7, w - 2.4), { size: 1.7, color: '#555' }));
-  if (t.provisional) out.push(...provisionalStamp(f, locale));
+  if (t.provisional) out.push(...provisionalStamp(f, locale, t.stampText));
   return out;
 }
 
 /** Diagonal 'provisional' stamp (export anyway with assumed values, E28-F01-S06). */
-export function provisionalStamp(f: SheetFrame, locale: 'pl' | 'en' = 'pl'): Prim[] {
-  const s = locale === 'en' ? 'PROVISIONAL – CONTAINS ASSUMED VALUES' : 'WSTĘPNY – ZAWIERA WARTOŚCI ZAŁOŻONE';
+export function provisionalStamp(f: SheetFrame, locale: 'pl' | 'en' = 'pl', text?: string): Prim[] {
+  const s = text ?? (locale === 'en' ? 'PROVISIONAL – CONTAINS ASSUMED VALUES' : 'WSTĘPNY – ZAWIERA WARTOŚCI ZAŁOŻONE');
   const x = (f.inner[0] + f.inner[2]) / 2, y = (f.inner[1] + f.titleTop) / 2;
   return [P_.text(x, y, s, { size: Math.min(14, (f.inner[2] - f.inner[0]) / textWidth(s, 1) * 0.7), anchor: 'middle', baseline: 'middle', rot: 20, color: '#E3A19A', bold: true })];
 }

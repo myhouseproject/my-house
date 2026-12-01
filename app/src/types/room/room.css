@@ -21,3 +21,4 @@
 .rm .rm-photos ul{list-style:none;padding:0;margin:6px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .rm .rm-photos li{display:flex;flex-direction:column;gap:2px;font-size:12px}
 .rm .rm-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--muted-bg)}
+.rm-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

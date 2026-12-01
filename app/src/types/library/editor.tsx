@@ -11,6 +11,7 @@ import { filterProducts, usedIn, type ProductFilter } from './usage';
 import { DEMO_LIBRARY } from './fixtures';
 import { STARTER_NAME } from './starter';
 import { SpecForm } from './specform';
+import { AssembliesSection } from './assemblies-editor';
 import './library.css';
 
 const SECTIONS: { id: Collection; pl: string; en: string }[] = [
@@ -45,6 +46,14 @@ export default function LibraryEditor(props: EditorProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const priceFiles = inputPayloads<{ files: { blob: string; name: string }[] }>(props.inputs, 'pricelists').flatMap(x => x.files ?? []);
   const run = (type: string, payload: unknown) => { if (!ro) dispatch(type, payload as Json); };
+  /** Several own commands as one undo step (host transact), else one by one. */
+  const applyCmds = (label: string, cmds: { type: string; payload: unknown }[]) => {
+    if (ro || !cmds.length) return;
+    if (cmds.length === 1) { dispatch(cmds[0].type, cmds[0].payload as Json, { label }); return; }
+    const target = `${component.component.workspace}/${component.component.id}`;
+    if (props.transact) props.transact(label, cmds.map(c => ({ type: c.type, target, payload: c.payload as Json })));
+    else for (const c of cmds) dispatch(c.type, c.payload as Json, { label });
+  };
   const pick = (id: string) => { setPicked(id); select([`${component.component.workspace}/${component.component.id}#${id}`]); };
 
   const suppliers = [...new Set(lib.products.flatMap(p => [p.supplier, p.manufacturer]).filter(Boolean) as string[])].sort();
@@ -127,7 +136,9 @@ export default function LibraryEditor(props: EditorProps) {
         <aside className="lib-pane" aria-label={t('Szczegóły produktu', 'Product details')}>
           {current ? <ProductPane key={current.id} p={current} {...{ locale, run, ro, uses: uses.get(current.id) ?? [], openComponent, blobUrl, host, notify: frame?.notify }} /> : <p className="meta">{t('Wybierz produkt, aby zobaczyć szczegóły, ceny i gdzie jest użyty.', 'Pick a product to see details, prices and where it is used.')}</p>}
         </aside>
-      </> : <main className="lib-main" style={{ gridColumn: 'span 2' }}><Section section={section} lib={lib} locale={locale} run={run} ro={ro} /></main>}
+      </> : <main className="lib-main" style={{ gridColumn: 'span 2' }}>{section === 'assemblies'
+        ? <AssembliesSection lib={lib} locale={locale} ro={ro} apply={applyCmds} />
+        : <Section section={section} lib={lib} locale={locale} run={run} ro={ro} />}</main>}
     </div>);
 }
 
