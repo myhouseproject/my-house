@@ -9,7 +9,7 @@ import { frameOf, hostExtras, inputPayloads } from '../../sdk';
 import { L } from '../../sdk/ui';
 import { externalSources, type FeatureInfo, type ImportedFile, type SourceInfo } from '../../contracts/external';
 import {
-  CRS_LABEL, GRID_CRS, convergenceDeg, fromLonLat, isGridCrs, pl2000For, projectToGrid, toLonLat, transform, type GridCrs, type XY,
+  CRS_LABEL, GRID_CRS, convergenceDeg, fromLonLat, gridToProject, isGridCrs, pl2000For, projectToGrid, toLonLat, transform, type GridCrs, type XY,
 } from '../../contracts/geo';
 import { terrainHeightAt } from '../../contracts/site';
 import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, sitePart, sitePlacement, terrainOut } from './compute';
@@ -296,7 +296,7 @@ export default function SiteEditor(props: EditorProps) {
   useEffect(() => {
     frame?.setRibbon([{ id: 'site', label: t('Działka', 'Site'), groups: [
       { id: 'tools', label: t('Narzędzia', 'Tools'), commands: ([['pan', t('Przesuń widok', 'Pan')], ['move', t('Przesuń budynek', 'Move building')], ['place', t('Osadź budynek', 'Place building')], ['parcel', t('Wskaż działkę', 'Pick parcel')], ['info', t('Informacja', 'Info')], ['draw', t('Obrysuj działkę', 'Draw parcel')]] as [Tool, string][]).map(([id, label]) => ({ id, label, icon: ICONS[id], active: tool === id, disabled: ro && id !== 'pan' && id !== 'info', onClick: () => { setTool(id); setMode('2d'); } })) },
-      { id: 'view', label: t('Widok', 'View'), commands: [{ id: 'view3d', label: mode === '3d' ? t('Mapa 2D', '2D map') : t('Teren 3D', '3D terrain'), icon: ICONS.view3d, active: mode === '3d', onClick: () => setMode(m => (m === '3d' ? '2d' : '3d')) }] },
+      { id: 'view', label: t('Widok', 'View'), commands: [{ id: 'view3d', label: mode === '3d' ? t('Mapa 2D', '2D map') : t('Widok 3D', '3D view'), icon: ICONS.view3d, active: mode === '3d', onClick: () => setMode(m => (m === '3d' ? '2d' : '3d')) }] },
     ] }]);
   }, [frame, tool, mode, ro]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -309,11 +309,33 @@ export default function SiteEditor(props: EditorProps) {
   // 3D inputs
   const g3dSource = sources.find(s => s.id === g3d && s.ready);
   const drapeLayer = part.layers.find(l => l.kind === 'raster' && l.visible && l.sourceId && !l.image);
+  // 3D: real walls and openings from the connected plan (z from ±0), the own parcel + house to frame, a square
+  // map-image box around them for the flat drape, and the fetch action for neighbour buildings
+  const house3d = useMemo(() => building ? {
+    outline: building.outline, height_mm: building.height_mm,
+    walls: levels.flatMap(l => [...l.walls.filter(w => w.kind !== 'partition').map(w => ({ footprint: w.footprint as XY[], z0: l.level.elevation_mm ?? 0, z1: (l.level.elevation_mm ?? 0) + w.z_top_mm })), ...(l.frozen ?? []).map(f => ({ footprint: f.footprint as XY[], z0: l.level.elevation_mm ?? 0, z1: (l.level.elevation_mm ?? 0) + f.z_top_mm }))]),
+    openings: levels.flatMap(l => (l.openings ?? []).filter(o => o.type !== 'passage' && Array.isArray(o.footprint) && o.head_mm !== undefined).map(o => ({ footprint: o.footprint as XY[], z0: (l.level.elevation_mm ?? 0) + (o.sill_mm ?? 0), z1: (l.level.elevation_mm ?? 0) + o.head_mm! }))),
+  } : undefined, [building, inputs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const parcels3d = useMemo(() => site.parcels.map(p => ({ ring: p.outline as XY[], own: p.role === 'own' })), [site]);
+  const ownPcs = site.parcels.filter(x => x.role === 'own');
+  const focus3d: XY[] = [...(ownPcs.length ? ownPcs : site.parcels).flatMap(x => x.outline as XY[]), ...(building?.outline ?? [])];
+  const flatBox = useMemo(() => {
+    const b = part.geo ? areaOfInterest(part, crs, building?.outline ?? [], 60) : null;
+    if (!b) return null;
+    const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, r = Math.max(b[2] - b[0], b[3] - b[1]) / 2;
+    // snapped to 10 m so small moves of the house do not refetch the map image
+    const R = Math.ceil(r / 10) * 10, X = Math.round(cx / 10) * 10, Y = Math.round(cy / 10) * 10;
+    return [X - R, Y - R, X + R, Y + R] as [number, number, number, number];
+  }, [part, building, crs]);
+  const buildingsSrc = (['gugik.buildings', 'osm.overpass'] as const).map(c => sources.find(s => s.connector === c && s.ready)).find(Boolean);
+  const sun3d = useMemo(() => (sun && geoRef && showShadows ? { ...sun, trueNorthDeg: geoRef.trueNorthDeg } : null), [sun, geoRef?.trueNorthDeg, showShadows]);   // eslint-disable-line react-hooks/exhaustive-deps
   const v3d = mode === '3d' ? (
     <View3D label={t('Podgląd terenu 3D z budynkiem', '3D terrain preview with the building')}
-      terrain={terrain} parcels={site.parcels.map(p => ({ ring: p.outline as XY[], own: p.role === 'own' }))} features={feats.features}
-      {...(building ? { house: { outline: building.outline, height_mm: building.height_mm } } : {})}
-      sun={sun && geoRef && showShadows ? { ...sun, trueNorthDeg: geoRef.trueNorthDeg } : null}
+      terrain={terrain} parcels={parcels3d} features={feats.features}
+      {...(building ? { house: house3d! } : {})} focus={focus3d}
+      {...(buildingsSrc ? { buildingsAction: { label: t(`Pobierz budynki sąsiednie (${buildingsSrc.name})`, 'Fetch neighbouring buildings'), run: () => fetchFeatures(buildingsSrc.id, 60) } } : {})}
+      sun={sun3d}
+      {...(drapeLayer && !part.terrain && part.geo && flatBox ? { drape: { sourceId: drapeLayer.sourceId!, ...(drapeLayer.layer ? { layer: drapeLayer.layer } : {}), crs, bbox: flatBox, toPcs: (q: XY) => gridToProject(siteFrame(part.geo!), q), flat: true } } : {})}
       {...(drapeLayer && part.terrain && part.geo && part.terrain.crs === crs ? { drape: { sourceId: drapeLayer.sourceId!, ...(drapeLayer.layer ? { layer: drapeLayer.layer } : {}), crs, bbox: [part.terrain.origin[0], part.terrain.origin[1] - (part.terrain.rows - 1) * part.terrain.step_m, part.terrain.origin[0] + (part.terrain.cols - 1) * part.terrain.step_m, part.terrain.origin[1]] as [number, number, number, number], toPcs: (p: XY) => p } } : {})}
       {...(g3dSource && geoRef ? { google: { sourceId: g3dSource.id, anchor: { lon: geoRef.lonLat[0], lat: geoRef.lonLat[1], height_m: geoRef.origin.h + (num(gOffset) ?? 32) }, trueNorthDeg: geoRef.trueNorthDeg } } : {})}
       onAttribution={setAttr3d} />
@@ -559,7 +581,7 @@ export default function SiteEditor(props: EditorProps) {
             <button key={id} className="st-tool" aria-pressed={tool === id && mode === '2d'} disabled={ro && id !== 'pan' && id !== 'info'} title={({ pan: t('Przesuń widok', 'Pan'), move: t('Przesuń budynek', 'Move building'), place: t('Osadź budynek', 'Place building'), parcel: t('Wskaż działkę (ULDK)', 'Pick parcel'), info: t('Informacja (MPZP, działka, uzbrojenie)', 'Info'), draw: t('Obrysuj działkę', 'Draw parcel') })[id]}
               aria-label={({ pan: t('Przesuń widok', 'Pan'), move: t('Przesuń budynek', 'Move building'), place: t('Osadź budynek', 'Place building'), parcel: t('Wskaż działkę', 'Pick parcel'), info: t('Informacja', 'Info'), draw: t('Obrysuj działkę', 'Draw parcel') })[id]}
               onClick={() => { setTool(id); setMode('2d'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[id]} /></svg></button>))}
-          <button className="st-tool" aria-pressed={mode === '3d'} onClick={() => setMode(m => (m === '3d' ? '2d' : '3d'))} aria-label={t('Teren 3D', '3D terrain')} title={t('Teren 3D', '3D terrain')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.view3d} /></svg></button>
+          <button className="st-tool" aria-pressed={mode === '3d'} onClick={() => setMode(m => (m === '3d' ? '2d' : '3d'))} aria-label={t('Widok 3D', '3D view')} title={t('Widok 3D', '3D view')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.view3d} /></svg></button>
           <span className="st-grow" />
           <input className="st-goto" aria-label={t('Idź do: szerokość, długość lub E N', 'Go to: lat, lon or E N')} placeholder={t('Idź do: 52.2297, 21.0122', 'Go to: lat, lon')} value={goTo} onChange={e => setGoTo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') go(); }} />
           <button className="st-tool" onClick={myLocation} aria-label={t('Moja lokalizacja', 'My location')} title={t('Moja lokalizacja', 'My location')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z" /></svg></button>

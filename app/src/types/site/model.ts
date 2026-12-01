@@ -99,7 +99,7 @@ export interface LevelInput {
   walls: { urn: string; footprint: [number, number][]; z_top_mm: number; kind?: string }[];
   frozen?: { footprint: [number, number][]; z_top_mm: number }[];
   /** Windows/doors (Geometry.Level carries them) – for the WT § 12 boundary distance (4 m with openings, 3 m without). */
-  openings?: { type: 'window' | 'door' | 'passage'; footprint: [number, number][]; host?: string }[];
+  openings?: { type: 'window' | 'door' | 'passage'; footprint: [number, number][]; host?: string; sill_mm?: number; head_mm?: number }[];
 }
 
 export function nextId(prefix: string, used: { id: string }[]): string {
