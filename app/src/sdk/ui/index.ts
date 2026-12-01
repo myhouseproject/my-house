@@ -6,3 +6,21 @@ export { InspectorHeader, InspectorRows, ParamRow } from './InspectorRows';
 export { ValueBox, DecisionBar, type ResistDecision } from './ValueBox';
 export { Viewport, fitView, type ViewBox, type Bounds, type ViewportApi, type ToolHandlers } from './Viewport';
 export { plannedEditorFor } from './PlannedEditor';
+export { ProvenanceLegend, STATUS_GLYPH, STATUS_HINT } from './ProvenanceGlyph';
+export type { ParamRowProps } from './InspectorRows';
+// R1 editor primitives (E03-F03-S02): display list + Canvas2D/SVG backends, view math, spatial index, selection,
+// inference snaps, tool state machines, length parser, keyboard schemes, floating value box, overlays.
+export * from './geom2d';
+export * from './display';
+export * from './view';
+export { renderCanvas, type Ctx2D, type RenderOptions } from './canvas';
+export { renderSvg } from './svg';
+export { SpatialIndex, type PickHit } from './spatial';
+export * from './selection';
+export * from './snaps';
+export * from './tools';
+export { parseLength as parseLengthExpr, parseNumber, type ParseLengthResult } from './length';
+export * from './keyboard';
+export { CanvasView, type CanvasViewApi, type CanvasViewProps, type CanvasPointer } from './CanvasView';
+export { FloatingValueBox, type FloatingValueBoxProps } from './FloatingValueBox';
+export { BottomSheet, ContextMenu, ShortcutSheet, useIsPhone, type ContextItem } from './Overlays';
