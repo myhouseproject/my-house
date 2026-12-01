@@ -2,7 +2,7 @@
 // dated prices with source, supplier, finish, colour, images/textures, datasheets, 3D geometry; materials,
 // assemblies, opening types, symbols, templates and tile patterns. Publishes ProductRef (whole catalogue, 1.1
 // superset), TypeLibrary and PatternLibrary.
-import { definePart, definePlugin, output } from '../../sdk';
+import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { checks, outputs } from './compute';
 import { fixtures } from './fixtures';
@@ -15,13 +15,14 @@ const plugin = definePlugin({
     description: { pl: 'Produkty z wymiarami rzeczywistymi, opakowaniami i cenami (z datą i źródłem), tekstury, karty techniczne i modele 3D; materiały, typy przegród, typy otworów, symbole, szablony i wzory układu płytek.', en: 'Products with actual sizes, packs and dated prices with source, textures, datasheets and 3D models; materials, assemblies, opening types, symbols, templates and tile patterns.' },
     category: 'library', icon: ICON,
     ports: {
-      inputs: [],
+      inputs: [input('pricelists', 'FileSet', '0..n', { pl: 'Cenniki i oferty (pliki)', en: 'Price lists and quotes (files)' })],
       outputs: [
         output('products', 'ProductRef', { pl: 'Produkty', en: 'Products' }),
         output('types', 'TypeLibrary', { pl: 'Typy przegród i otworów', en: 'Wall and opening types' }),
         output('patterns', 'PatternLibrary', { pl: 'Wzory układu', en: 'Patterns' }),
       ],
     },
+    suggestedSources: [{ port: 'pricelists', fromType: 'myhouse.documents', fromPort: 'files' }],
     capabilities: ['import', 'export'], maturity: 'basic',
   },
   definition: {

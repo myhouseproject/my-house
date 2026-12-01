@@ -4,7 +4,7 @@
 // Every edit is a command; import/export of library part files (scripts/import-legacy-library.ts writes them).
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditorProps, Json } from '../../sdk';
-import { frameOf, hostExtras, readPart } from '../../sdk';
+import { frameOf, hostExtras, inputPayloads, readPart } from '../../sdk';
 import { L, ProvenanceGlyph } from '../../sdk/ui';
 import { CATEGORIES, CATEGORY_LABEL, LIBRARY, LibraryPart, latestPrice, pricePerM2, slug, uniqueId, type Collection, type Product } from './model';
 import { filterProducts, usedIn, type ProductFilter } from './usage';
@@ -41,6 +41,7 @@ export default function LibraryEditor(props: EditorProps) {
   const uses = useMemo(() => usedIn(project, component.component.id, lib), [project, component.component.id, lib]);
   const shown = filterProducts(lib.products, filter, uses, p => latestPrice(p)?.amount);
   const fileInput = useRef<HTMLInputElement>(null);
+  const priceFiles = inputPayloads<{ files: { blob: string; name: string }[] }>(props.inputs, 'pricelists').flatMap(x => x.files ?? []);
   const run = (type: string, payload: unknown) => { if (!ro) dispatch(type, payload as Json); };
   const pick = (id: string) => { setPicked(id); select([`${component.component.workspace}/${component.component.id}#${id}`]); };
 
@@ -81,6 +82,9 @@ export default function LibraryEditor(props: EditorProps) {
           <button className="lib-btn" onClick={() => download(`${slug(component.component.name)}.library.json`, JSON.stringify({ library: lib }, null, 2))}>{t('Eksportuj', 'Export')}</button>
           {!lib.products.length && <button className="lib-btn" disabled={ro} onClick={() => run('library.import', { library: DEMO_LIBRARY, mode: 'merge' })}>{t('Wczytaj przykładową bibliotekę', 'Load sample library')}</button>}
           <span className="meta">{t('Wersja biblioteki', 'Library revision')} {lib.revision}</span>
+          {priceFiles.length > 0 && <div><h3 style={{ fontSize: 13, margin: '8px 0 2px' }}>{t('Cenniki', 'Price lists')}</h3>
+            <ul style={{ margin: 0, paddingLeft: 16 }}>{priceFiles.map(f => <li key={f.blob}><a href={blobUrl(f.blob)} target="_blank" rel="noreferrer">{f.name}</a></li>)}</ul>
+            <p className="meta">{t('Wpisując cenę podaj plik jako źródło.', 'When entering a price, name the file as its source.')}</p></div>}
         </div>
       </nav>
 

@@ -28,6 +28,8 @@ export const fixtures = (plugin: Parameters<typeof partRefs>[0]) => async (): Pr
         { blob: 'blobs/demo/rzut-parteru.pdf', page: 1, sizePt: [1190.6, 841.9], vector: true },
         { blob: 'blobs/demo/rzut-parteru.pdf', page: 2, sizePt: [841.9, 595.3], vector: true },
       ] } } },
+    { name: 'version stack and tags', component: component('docs-v', { files: [{ ...SAMPLE_FILES.files[0], path: 'blobs/demo/rzut-parteru-v3.pdf', sha256: '3'.repeat(64), added: '2026-03-01', tags: ['parter', 'rev C'], kind: 'drawing',
+      history: [{ path: 'blobs/demo/rzut-parteru-v2.pdf', name: 'rzut-parteru.pdf', mime: 'application/pdf', size: 470000, sha256: '4'.repeat(64), added: '2026-02-01' }, { path: 'blobs/demo/rzut-parteru.pdf', name: 'rzut-parteru.pdf', mime: 'application/pdf', size: 482113, sha256: '1'.repeat(64), added: '2026-01-10' }] }] }, plugin), inputs: {} },
     { name: 'empty', component: component('docs-empty', { files: [] }, plugin), inputs: {}, expected: { files: { files: [] }, pages: { pages: [] } } },
   ],
 });

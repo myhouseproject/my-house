@@ -44,14 +44,15 @@ export function legacyToLibrary(src: { tiles?: LegacyTileCatalog; fixtures?: Leg
   for (const [mk, m] of Object.entries(src.tiles?.manufacturers ?? {})) {
     for (const [ck, c] of Object.entries(m.collections ?? {})) {
       for (const f of c.formats ?? []) {
-        if (!f.nominal_cm) continue;
-        if (want && !want.has(fmtKey(f.nominal_cm))) continue;
-        const id = uniqueId(slug(`${mk}-${ck}-${f.nominal_cm}`), ids());
-        const atlas = src.atlases?.find(a => a.variant === `${mk}_${ck}` && a.tile_format && fmtKey(a.tile_format) === fmtKey(f.nominal_cm));
+        const nominal = f.nominal_cm;
+        if (!nominal) continue;
+        if (want && !want.has(fmtKey(nominal))) continue;
+        const id = uniqueId(slug(`${mk}-${ck}-${nominal}`), ids());
+        const atlas = src.atlases?.find(a => a.variant === `${mk}_${ck}` && a.tile_format && fmtKey(a.tile_format) === fmtKey(nominal));
         const [w, h] = f.actual_mm ?? [];
         const p: Product = {
-          id, name: `${m.name ?? mk} ${c.name ?? ck} ${nominalLabel(f.nominal_cm)}`, category: 'tile',
-          manufacturer: m.name ?? mk, collection: c.name ?? ck, nominal: nominalLabel(f.nominal_cm),
+          id, name: `${m.name ?? mk} ${c.name ?? ck} ${nominalLabel(nominal)}`, category: 'tile',
+          manufacturer: m.name ?? mk, collection: c.name ?? ck, nominal: nominalLabel(nominal),
           ...(w && h ? { actual_mm: { w: Math.max(w, h), h: Math.min(w, h) } } : {}),
           ...(f.thickness_mm ? { thickness_mm: f.thickness_mm } : {}),
           ...(f.pack_pcs ? { pack: { pcs: f.pack_pcs, ...(f.pack_m2 ? { m2: f.pack_m2 } : {}) } } : {}),
