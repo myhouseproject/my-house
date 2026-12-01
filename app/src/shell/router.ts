@@ -1,0 +1,150 @@
+// Hash routing with stable deep links (ux.md §2.8, E01-F06-S01). Pure functions – no DOM access here.
+//   #/home  #/create?ws=&type=  #/browse?tab=&q=  #/library  #/approvals  #/help  #/settings/{section}
+//   #/w/{ws}?folder=&cat=&type=&status=&q=     components list
+//   #/w/{ws}/connections?mode=&focus=           canvas
+//   #/w/{ws}/variants|changes|members|settings|recycle
+//   #/w/{ws}/c/{id}?view=&sel=&pane=&level=&at= component editor
+// Legacy links (#/item/{id}, #/ws/{id}, #/ws/{id}/links, #/projects) redirect to the new scheme.
+import type { ComponentId, WorkspaceId } from '../core/model';
+
+export type WorkspaceTab = 'components' | 'connections' | 'variants' | 'changes' | 'members' | 'settings' | 'recycle';
+export const WORKSPACE_TABS: WorkspaceTab[] = ['components', 'connections', 'variants', 'changes', 'members', 'settings', 'recycle'];
+export type EditorPane = 'props' | 'io' | 'changes';
+export type CanvasMode = 'lineage' | 'wire';
+export type BrowseTab = 'recent' | 'favourites' | 'catalog';
+
+export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string }
+export interface EditorParams { view?: string; sel?: string[]; pane?: EditorPane; level?: string; at?: string }
+
+export type Route =
+  | { page: 'home' }
+  | { page: 'create'; ws?: WorkspaceId; type?: string }
+  | { page: 'browse'; tab?: BrowseTab; q?: string }
+  | { page: 'library' }
+  | { page: 'approvals' }
+  | { page: 'help' }
+  | { page: 'settings'; section?: string }
+  | { page: 'workspace'; ws: WorkspaceId; tab: 'components'; filters: ListFilters }
+  | { page: 'workspace'; ws: WorkspaceId; tab: 'connections'; mode?: CanvasMode; focus?: ComponentId }
+  | { page: 'workspace'; ws: WorkspaceId; tab: Exclude<WorkspaceTab, 'components' | 'connections'> }
+  | { page: 'component'; ws: WorkspaceId; id: ComponentId; params: EditorParams }
+  | { page: 'notfound'; path: string };
+
+export interface LegacyContext { lastWorkspace?: WorkspaceId }
+
+const enc = encodeURIComponent;
+const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+const opt = (v: string | null) => (v === null || v === '' ? undefined : v);
+
+/** Parse a location.hash ('#/w/demo/c/plan?sel=W12'). Returns the route and, for legacy links, the canonical hash to redirect to. */
+export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: Route; redirect?: string } {
+  const raw = hash.replace(/^#/, '');
+  const qi = raw.indexOf('?');
+  const path = qi < 0 ? raw : raw.slice(0, qi);
+  const q = new URLSearchParams(qi < 0 ? '' : raw.slice(qi + 1));
+  const parts = path.split('/').filter(Boolean).map(dec);
+  const [a, b, c, d] = parts;
+
+  // legacy scheme
+  if (a === 'item' && b) {
+    if (!legacy.lastWorkspace) return { route: { page: 'home' }, redirect: '#/home' };
+    const route: Route = { page: 'component', ws: legacy.lastWorkspace, id: b, params: {} };
+    return { route, redirect: formatRoute(route) };
+  }
+  if (a === 'ws' && b) {
+    const route: Route = c === 'links' ? { page: 'workspace', ws: b, tab: 'connections', focus: opt(q.get('focus')) } : { page: 'workspace', ws: b, tab: 'components', filters: {} };
+    return { route, redirect: formatRoute(route) };
+  }
+  if (a === 'projects') return { route: { page: 'home' }, redirect: '#/home' };
+
+  if (!a || a === 'home') return { route: { page: 'home' }, redirect: a ? undefined : '#/home' };
+  if (a === 'create') return { route: { page: 'create', ws: opt(q.get('ws')), type: opt(q.get('type')) } };
+  if (a === 'browse') {
+    const tab = q.get('tab');
+    return { route: { page: 'browse', tab: tab === 'favourites' || tab === 'catalog' || tab === 'recent' ? tab : undefined, q: opt(q.get('q')) } };
+  }
+  if (a === 'library') return { route: { page: 'library' } };
+  if (a === 'approvals') return { route: { page: 'approvals' } };
+  if (a === 'help') return { route: { page: 'help' } };
+  if (a === 'settings') return { route: { page: 'settings', section: b } };
+  if (a === 'w' && b) {
+    if (c === 'c' && d) {
+      const pane = q.get('pane');
+      const sel = q.get('sel');
+      return {
+        route: {
+          page: 'component', ws: b, id: d,
+          params: {
+            view: opt(q.get('view')), level: opt(q.get('level')), at: opt(q.get('at')),
+            pane: pane === 'props' || pane === 'io' || pane === 'changes' ? pane : undefined,
+            sel: sel ? sel.split(',').map(s => s.trim()).filter(Boolean) : undefined,
+          },
+        },
+      };
+    }
+    if (!c) return { route: { page: 'workspace', ws: b, tab: 'components', filters: { folder: opt(q.get('folder')), cat: opt(q.get('cat')), type: opt(q.get('type')), status: opt(q.get('status')), q: opt(q.get('q')) } } };
+    if (c === 'connections') {
+      const mode = q.get('mode');
+      return { route: { page: 'workspace', ws: b, tab: 'connections', mode: mode === 'wire' || mode === 'lineage' ? mode : undefined, focus: opt(q.get('focus')) } };
+    }
+    if (c === 'components') return { route: { page: 'workspace', ws: b, tab: 'components', filters: {} }, redirect: `#/w/${enc(b)}` };
+    if ((WORKSPACE_TABS as string[]).includes(c)) return { route: { page: 'workspace', ws: b, tab: c as 'variants' } };
+  }
+  return { route: { page: 'notfound', path: path.replace(/^\/+/, '') } };
+}
+
+function qs(entries: [string, string | undefined][]): string {
+  const p = entries.filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${k === 'sel' ? v!.split(',').map(enc).join(',') : enc(v!)}`);
+  return p.length ? '?' + p.join('&') : '';
+}
+
+/** Canonical hash for a route; parseRoute(formatRoute(r)).route deep-equals r (for canonical routes). */
+export function formatRoute(r: Route): string {
+  switch (r.page) {
+    case 'home': return '#/home';
+    case 'create': return '#/create' + qs([['ws', r.ws], ['type', r.type]]);
+    case 'browse': return '#/browse' + qs([['tab', r.tab], ['q', r.q]]);
+    case 'library': return '#/library';
+    case 'approvals': return '#/approvals';
+    case 'help': return '#/help';
+    case 'settings': return '#/settings' + (r.section ? '/' + enc(r.section) : '');
+    case 'workspace': {
+      const base = `#/w/${enc(r.ws)}`;
+      if (r.tab === 'components') { const f = r.filters; return base + qs([['folder', f.folder], ['cat', f.cat], ['type', f.type], ['status', f.status], ['q', f.q]]); }
+      if (r.tab === 'connections') return `${base}/connections` + qs([['mode', r.mode], ['focus', r.focus]]);
+      return `${base}/${r.tab}`;
+    }
+    case 'component': {
+      const p = r.params;
+      return `#/w/${enc(r.ws)}/c/${enc(r.id)}` + qs([['view', p.view], ['level', p.level], ['sel', p.sel?.length ? p.sel.join(',') : undefined], ['pane', p.pane], ['at', p.at]]);
+    }
+    case 'notfound': return '#/' + r.path.replace(/^\//, '');
+  }
+}
+
+// convenience builders
+export const R = {
+  home: (): Route => ({ page: 'home' }),
+  create: (ws?: WorkspaceId, type?: string): Route => ({ page: 'create', ws, type }),
+  browse: (tab?: BrowseTab): Route => ({ page: 'browse', tab }),
+  ws: (ws: WorkspaceId, filters: ListFilters = {}): Route => ({ page: 'workspace', ws, tab: 'components', filters }),
+  wsTab: (ws: WorkspaceId, tab: WorkspaceTab): Route =>
+    tab === 'components' ? { page: 'workspace', ws, tab, filters: {} } : tab === 'connections' ? { page: 'workspace', ws, tab } : { page: 'workspace', ws, tab },
+  connections: (ws: WorkspaceId, focus?: ComponentId, mode?: CanvasMode): Route => ({ page: 'workspace', ws, tab: 'connections', focus, mode }),
+  component: (ws: WorkspaceId, id: ComponentId, params: EditorParams = {}): Route => ({ page: 'component', ws, id, params }),
+};
+export const href = (r: Route) => formatRoute(r);
+
+/** Workspace the route belongs to (for the rail, breadcrumb and runtime.openWorkspace). */
+export const routeWorkspace = (r: Route): WorkspaceId | undefined =>
+  r.page === 'workspace' || r.page === 'component' ? r.ws : r.page === 'create' ? r.ws : undefined;
+
+/** Element URN 'ws/comp#P12.1' → owning component and element id. */
+export function parseUrn(urn: string): { workspace?: WorkspaceId; component?: ComponentId; element?: string } {
+  const h = urn.indexOf('#');
+  const head = h < 0 ? urn : urn.slice(0, h);
+  const element = h < 0 ? undefined : urn.slice(h + 1);
+  const s = head.indexOf('/');
+  if (s < 0) return { component: head || undefined, element };
+  return { workspace: head.slice(0, s), component: head.slice(s + 1) || undefined, element };
+}

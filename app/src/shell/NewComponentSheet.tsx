@@ -1,0 +1,190 @@
+// New component: 3-step sheet Type → Inputs → Details (ux.md §4.6, E01-F04-S03). Every step except Type is
+// skippable; the Inputs step preselects the single obvious source per port by contract compatibility.
+import { useEffect, useMemo, useState } from 'react';
+import type { ComponentId } from '../core/model';
+import type { ComponentTypePlugin, InputPortDecl } from '../sdk/plugin';
+import { Banner, Button, CATEGORIES, Dialog, I, Input, MaturityBadge, Pill, SearchBox, Select, cx, useToast } from '../ds';
+import { useShell } from './context';
+import { PortLabel, TypeIcon, folderPath } from './common';
+import { contractsCompatible } from './canvas/graph';
+import { R } from './router';
+
+type Choice = Record<string, string>; // port → 'componentId::port' | ''
+
+export function NewComponentSheet() {
+  const s = useShell();
+  const { t, overlays, registry, L, snap, runtime, navigate, isPhone, locale } = s;
+  const preset = overlays.newComponent;
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [type, setType] = useState<string>('');
+  const [q, setQ] = useState('');
+  const [choice, setChoice] = useState<Choice>({});
+  const [name, setName] = useState('');
+  const [folder, setFolder] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const toast = useToast();
+  const plugin = type ? registry.get(type) : undefined;
+  const live = s.liveComponents();
+
+  const candidates = (p: InputPortDecl) => live.flatMap(lc => (registry.get(lc.component.type.id)?.manifest.ports.outputs ?? [])
+    .filter(o => contractsCompatible(o.contract, p.contract))
+    .map(o => ({ value: `${lc.component.id}::${o.name}`, label: `${lc.component.name} · ${L(o.label)}`, comp: lc.component.id })));
+
+  const pickType = (id: string) => {
+    const pl = registry.get(id); if (!pl) return;
+    setType(id);
+    const ch: Choice = {};
+    let usedSource = false;
+    for (const p of pl.manifest.ports.inputs) {
+      if (preset?.source && !usedSource && contractsCompatible(preset.source.contract, p.contract)) { ch[p.name] = `${preset.source.component}::${preset.source.port}`; usedSource = true; continue; }
+      const cs = candidates(p);
+      const suggested = pl.manifest.suggestedSources?.find(x => x.port === p.name);
+      const bySuggestion = suggested ? cs.filter(c => live.find(l => l.component.id === c.comp)?.component.type.id === suggested.fromType && c.value.endsWith('::' + suggested.fromPort)) : [];
+      ch[p.name] = bySuggestion.length === 1 ? bySuggestion[0].value : cs.length === 1 ? cs[0].value : '';
+    }
+    setChoice(ch);
+    const base = L(pl.manifest.name);
+    const taken = new Set(live.map(l => l.component.name));
+    let n = base, i = 2; while (taken.has(n)) n = `${base} ${i++}`;
+    setName(n);
+    setStep(pl.manifest.ports.inputs.length ? 2 : 3);
+  };
+
+  useEffect(() => {
+    if (!preset) return;
+    setQ(''); setShowAll(false); setFolder(preset.folder ?? ''); setBusy(false); setType(''); setChoice({}); setStep(1);
+    if (preset.type) pickType(preset.type);
+  }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fits = (pl: ComponentTypePlugin) =>
+    (!preset?.source || pl.manifest.ports.inputs.some(p => contractsCompatible(preset.source!.contract, p.contract))) &&
+    (!preset?.consumer || pl.manifest.ports.outputs.some(o => contractsCompatible(o.contract, preset.consumer!.contract)));
+  const types = useMemo(() => registry.list().filter(pl => {
+    const qq = q.trim().toLowerCase();
+    return (!qq || L(pl.manifest.name).toLowerCase().includes(qq) || L(pl.manifest.description).toLowerCase().includes(qq)) && (showAll || fits(pl));
+  }), [q, showAll, preset, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!preset) return null;
+  const ws = snap.current?.workspace;
+  const close = () => overlays.closeNew();
+
+  const create = async (openAfter: boolean) => {
+    if (!plugin || !name.trim()) return;
+    setBusy(true);
+    try {
+      if (preset.ws && ws?.id !== preset.ws) await runtime.openWorkspace(preset.ws);
+      const id: ComponentId = runtime.createComponent({ type, name: name.trim(), folder: folder || undefined });
+      for (const [port, v] of Object.entries(choice)) {
+        if (!v) continue;
+        const [component, srcPort] = v.split('::');
+        const req = { target: { component: id, port }, source: { component, port: srcPort } };
+        if (runtime.canConnect(req).ok) runtime.connect(req);
+      }
+      if (preset.consumer) {
+        const out = plugin.manifest.ports.outputs.find(o => contractsCompatible(o.contract, preset.consumer!.contract));
+        const req = { target: { component: preset.consumer.component, port: preset.consumer.port }, source: { component: id, port: out?.name ?? '' } };
+        if (out && runtime.canConnect(req).ok) runtime.connect(req);
+      }
+      toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      preset.onCreated?.(id);
+      close();
+      const wsId = preset.ws ?? runtime.getSnapshot().current?.workspace.id;
+      if (openAfter && wsId) navigate(R.component(wsId, id));
+    } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
+  };
+
+  const steps: [1 | 2 | 3, string][] = [[1, t('new.step.type')], [2, t('new.step.inputs')], [3, t('new.step.details')]];
+  const noWs = !ws && !preset.ws;
+  const footer = (
+    <>
+      {step > 1 && !preset.type && <Button variant="ghost" icon={I.chevronLeft} onClick={() => setStep(step === 3 && plugin?.manifest.ports.inputs.length ? 2 : 1)}>{t('c.back')}</Button>}
+      <span className="ds-grow" />
+      {!isPhone && <Button onClick={close}>{t('c.cancel')}</Button>}
+      {step === 2 && <Button onClick={() => setStep(3)}>{t('c.next')}</Button>}
+      {!isPhone && step >= 2 && <Button disabled={!name.trim() || busy || noWs} onClick={() => create(false)}>{t('new.create')}</Button>}
+      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs} onClick={() => create(true)}>{t('new.createOpen')}</Button>}
+    </>
+  );
+
+  return (
+    <Dialog open onClose={close} title={t('new.title')} width={720} closeLabel={t('c.close')} footer={footer}
+      subtitle={<ol className="sh-steps" aria-label={t('new.title')}>{steps.map(([n, label], i) => (
+        <li key={n} className={cx(step === n && 'is-current', step > n && 'is-done')} aria-current={step === n ? 'step' : undefined}>
+          {i > 0 && <span className="sh-steps__line" aria-hidden="true" />}
+          <button type="button" disabled={!type || (n === 2 && !plugin?.manifest.ports.inputs.length)} onClick={() => setStep(n)}><span className="sh-steps__n">{n}</span>{label}</button>
+        </li>))}</ol>}>
+      {noWs && <Banner tone="warning" glyph="⚠">{t('new.workspaceFirst')}</Banner>}
+      {preset.source && <Banner tone="accent" glyph="→">{t('cv.quickAdd', { port: preset.source.port })}</Banner>}
+
+      {step === 1 && <>
+        <SearchBox label={t('create.searchTypes')} placeholder={t('create.searchTypes')} value={q} onChange={setQ} autoFocus />
+        {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
+        {CATEGORIES.map(cat => {
+          const list = types.filter(p => p.manifest.category === cat.id);
+          if (!list.length) return null;
+          return (
+            <section key={cat.id} className="sh-typegroup">
+              <h3 className="ds-caps">{cat.label[locale]}</h3>
+              <div className="sh-typelist" role="list">
+                {list.map(p => (
+                  <button key={p.manifest.id} type="button" role="listitem" className={cx('sh-typeopt', type === p.manifest.id && 'is-selected')} onClick={() => pickType(p.manifest.id)}>
+                    <TypeIcon typeId={p.manifest.id} tinted />
+                    <span className="ds-grow"><span className="sh-typeopt__name">{L(p.manifest.name)}</span><span className="sh-typeopt__desc">{L(p.manifest.description)}</span></span>
+                    {p.manifest.maturity !== 'ready' && <MaturityBadge maturity={p.manifest.maturity} locale={locale} />}
+                  </button>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+        {!types.length && <p className="ds-hint">{t('create.noTypes')}</p>}
+      </>}
+
+      {step >= 2 && plugin && (
+        <div className="sh-chosen">
+          <TypeIcon typeId={type} tinted />
+          <span className="ds-grow"><strong>{L(plugin.manifest.name)}</strong> <span className="ds-muted">· {L(plugin.manifest.description)}</span></span>
+          {!preset.type && <Button size="sm" variant="ghost" onClick={() => setStep(1)}>{t('new.change')}</Button>}
+        </div>
+      )}
+
+      {step === 2 && plugin && <>
+        <p className="ds-caps">{t('c.inputs')} <span className="ds-muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>– {t('new.inputsLead')}</span></p>
+        {!plugin.manifest.ports.inputs.length && <p className="ds-hint">{t('new.noInputs')}</p>}
+        <div className="sh-inputs">
+          {plugin.manifest.ports.inputs.map(p => {
+            const cs = candidates(p);
+            return (
+              <div key={p.name} className="sh-inputrow">
+                <div className="sh-inputrow__label">
+                  <PortLabel contract={p.contract} label={L(p.label)} fill={choice[p.name] ? 'filled' : p.required ? 'ring' : 'hollow'} />
+                  <Pill tone={p.required ? 'warning' : 'neutral'}>{p.required ? t('new.required') : t('new.optional')}</Pill>
+                </div>
+                {cs.length ? (
+                  <Select label={L(p.label)} hideLabel value={choice[p.name] ?? ''} onChange={v => setChoice({ ...choice, [p.name]: v })} placeholder={t('c.none')} options={cs.map(c => ({ value: c.value, label: c.label }))} />
+                ) : <p className="ds-hint" style={{ margin: 0 }}>{t('new.noneYet')}</p>}
+              </div>
+            );
+          })}
+        </div>
+        {Object.values(choice).some(Boolean) && <p className="ds-hint">✓ {t('new.suggested')}</p>}
+      </>}
+
+      {step === 3 && plugin && <>
+        <form onSubmit={e => { e.preventDefault(); void create(true); }} className="sh-details">
+          <Input label={t('c.name')} value={name} onChange={e => setName(e.target.value)} data-autofocus />
+          <Select label={t('c.folder')} value={folder} onChange={setFolder}
+            options={[{ value: '', label: t('c.noFolder') }, ...(ws?.folders ?? []).map(f => ({ value: f.id, label: folderPath(ws!.folders, f.id) }))]} />
+        </form>
+        {Object.entries(choice).filter(([, v]) => v).length > 0 && (
+          <div className="ds-row">{Object.entries(choice).filter(([, v]) => v).map(([port, v]) => {
+            const decl = plugin.manifest.ports.inputs.find(p => p.name === port)!;
+            const src = live.find(l => l.component.id === v.split('::')[0]);
+            return <Pill key={port} tone="accent" glyph="→">{L(decl.label)} {t('new.from', { name: src?.component.name ?? v })}</Pill>;
+          })}</div>
+        )}
+      </>}
+    </Dialog>
+  );
+}
