@@ -380,7 +380,7 @@ export default function ModelEditor(props: EditorProps) {
       const ext = levelExtent(roofLevel);
       v.setGhost(ext ? roofPreview(roofMap.roof, ext, roofLevel.elevation + roofLevel.wallTop) : null);
     } else if (tool === 'slab' && slab && slabLevel && slabDirty) {
-      const ext = levelExtent(slabLevel), z1 = slabLevel.elevation, z0 = z1 - slab.thickness, poly = (slabRoom?.polygon as Pt[] | undefined) ?? slab.loop;
+      const ext = levelExtent(slabLevel), z1 = slabLevel.elevation + (slab.over ? slabLevel.ceiling + slab.thickness : 0), z0 = z1 - slab.thickness, poly = (slabRoom?.polygon as Pt[] | undefined) ?? slab.loop;
       if (slab.boundary === 'room' && poly) {
         const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
         v.setGhost(null, [{ min: [mmToM(Math.min(...xs)), mmToM(Math.min(...ys)), mmToM(z0)], max: [mmToM(Math.max(...xs)), mmToM(Math.max(...ys)), mmToM(z1)] }]);

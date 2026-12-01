@@ -120,7 +120,8 @@ export function SlabPanel({ draft, levels, rooms, t, locale, route, dirty, onCha
 }) {
   return (
     <>
-      <SelectField label={t('Kondygnacja (strop pod nią)', 'Level (slab below it)')} value={draft.level} options={levels.map(l => ({ value: l.id, label: l.name }))} onChange={v => onChange({ ...draft, level: v })} />
+      <SelectField label={draft.over ? t('Kondygnacja (strop nad nią)', 'Level (slab above it)') : t('Kondygnacja (strop pod nią)', 'Level (slab below it)')} value={draft.level} options={levels.map(l => ({ value: l.id, label: l.name }))} onChange={v => onChange({ ...draft, level: v })} />
+      <label className="me-check"><input type="checkbox" checked={!!draft.over} onChange={e => onChange({ ...draft, over: e.target.checked || undefined })} /> {t('Strop nad kondygnacją (pod dachem, spód na wysokości pomieszczeń)', 'Slab above the level (under the roof, underside at room height)')}</label>
       <LengthField label={t('Grubość', 'Thickness')} value={draft.thickness} min={50} max={1000} locale={locale} onChange={v => onChange({ ...draft, thickness: v })} />
       <SelectField label={t('Obrys', 'Boundary')} value={draft.boundary} onChange={v => onChange({ ...draft, boundary: v })}
         options={[{ value: 'outer-core', label: t('Zewnętrzne lico rdzenia ścian', 'Outer core face of walls') }, { value: 'outer-finish', label: t('Zewnętrzne lico wykończenia', 'Outer finish face') }, { value: 'room', label: draft.loop && !draft.room ? t('Własny obrys', 'Own outline') : t('Obrys pomieszczenia', 'Room outline') }]} />
@@ -129,7 +130,7 @@ export function SlabPanel({ draft, levels, rooms, t, locale, route, dirty, onCha
       {error && <p className="me-warn" role="alert">{error}</p>}
       {!route.ok && <p className="me-warn">{routeExplanation(route, t)}</p>}
       <button type="button" className="btn primary" disabled={!!error || !route.ok || !dirty} onClick={onApply}>{dirty ? t('Zapisz strop', 'Save slab') : t('Zapisano', 'Saved')}</button>
-      <label className="me-check"><input type="checkbox" checked={autoSlabs} onChange={e => onAutoSlabs(e.target.checked)} /> {t('Stropy automatyczne na kondygnacjach bez własnego stropu', 'Automatic slab on levels without an own slab')}</label>
+      <label className="me-check"><input type="checkbox" checked={autoSlabs} onChange={e => onAutoSlabs(e.target.checked)} /> {t('Stropy automatyczne: pod kondygnacjami bez własnego stropu i nad najwyższą (strop nad parterem / pod dachem)', 'Automatic slabs: under levels without an own slab and above the top one (ceiling under the roof)')}</label>
     </>);
 }
 

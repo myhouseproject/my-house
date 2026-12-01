@@ -23,7 +23,8 @@ export interface SolvedRoofEx extends SolvedRoof {
 
 const lift = (plan: Loop, eq: [number, number, number]): P3[] => plan.map(([x, y]) => [q(x), q(y), q(eq[0] * x + eq[1] * y + eq[2])]);
 
-export function solveRoof(roof: KRoof, plan: PlanSolution): { roof: SolvedRoofEx; problems: KProblem[] } {
+/** `opts.base`: wall-plate height when the roof sits higher than the wall tops (on the ceiling slab of the storey). */
+export function solveRoof(roof: KRoof, plan: PlanSolution, opts: { base?: number } = {}): { roof: SolvedRoofEx; problems: KProblem[] } {
   const problems: KProblem[] = [];
   const statuses = [roof.pitchDeg.status, roof.overhang.status, plan.level.elevation.status, plan.level.wallTop.status];
   let W: Loop;
@@ -37,7 +38,7 @@ export function solveRoof(roof: KRoof, plan: PlanSolution): { roof: SolvedRoofEx
   const pitch = kind === 'flat' ? 0 : roof.pitchDeg.value;
   if (kind !== 'flat' && !(pitch > 0 && pitch < 75)) problems.push(problem('roof-pitch', 'error', `Roof ${roof.id}: pitch ${pitch}° outside 0–75°`, `Dach ${roof.id}: kąt ${pitch}° poza zakresem 0–75°`, [roof.id]));
   const p = Math.min(Math.max(pitch, 0), 75), t = Math.tan((p * Math.PI) / 180), o = Math.max(0, roof.overhang.value);
-  const base = q(plan.level.elevation.v + plan.level.wallTop.v);
+  const base = q(Math.max(plan.level.elevation.v + plan.level.wallTop.v, opts.base ?? -Infinity));
   const F = W.length >= 3 ? offset(W, o) : [];
   const planes: RoofPlane[] = [], gables: P3[][] = [];
   const status = weakestStatus(statuses);

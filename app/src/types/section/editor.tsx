@@ -45,6 +45,8 @@ export default function SectionEditor(props: EditorProps) {
     cut[which][i] = n;
     if (Math.hypot(cut.b[0] - cut.a[0], cut.b[1] - cut.a[1]) >= 100) dispatch('section.setCut', cut);
   };
+  const numField = (label: string, value: number, set: (v: number) => unknown) => (
+    <label>{label} <input type="number" defaultValue={value} disabled={ro} style={{ width: 80 }} onBlur={e => { const n = num(e.target.value); if (n !== undefined && n !== value) set(n); }} /></label>);
   return (
     <div className="page se">
       <div className="ribbon" role="toolbar" aria-label={t('Przekrój / elewacja', 'Section / elevation')}>
@@ -56,6 +58,19 @@ export default function SectionEditor(props: EditorProps) {
           : <label>{t('Elewacja', 'Elevation')} <select value={part.direction} disabled={ro} onChange={e => dispatch('section.setProps', { direction: e.target.value })}>{(['N', 'E', 'S', 'W'] as Dir[]).map(d => <option key={d} value={d}>{DIR_NAME[d]}</option>)}</select></label>}
         <label>{t('Szablon', 'Template')} <select value={part.template} disabled={ro} onChange={e => dispatch('section.setProps', { template: e.target.value })}>{Object.values(VIEW_TEMPLATES).map(v => <option key={v.id} value={v.id}>{v.name[locale]}</option>)}</select></label>
         <label>{t('Północ [°]', 'North [°]')} <input type="number" defaultValue={part.northDeg} disabled={ro} style={{ width: 70 }} onBlur={e => { const n = num(e.target.value); if (n !== undefined && n !== part.northDeg) dispatch('section.setProps', { northDeg: n }); }} /></label>
+        <details className="se-more">
+          <summary>{t('Teren, fundamenty, dach', 'Terrain, foundations, roof')}</summary>
+          <div className="se-more-body">
+            {numField(t('Teren względem ±0,00 [mm]', 'Terrain relative to ±0.00 [mm]'), part.terrain_mm, v => dispatch('section.setProps', { terrain_mm: v }))}
+            <label>{t('±0,00 = [m n.p.m.]', '±0.00 = [m a.s.l.]')} <input type="text" inputMode="decimal" defaultValue={part.absolute_m ?? ''} disabled={ro} size={7} placeholder={t('nieznane', 'unknown')} onBlur={e => { const v = e.target.value.trim(); const n = v ? num(v) : null; if (n !== undefined && n !== part.absolute_m) dispatch('section.setProps', { absolute_m: n }); }} /></label>
+            {numField(t('Posadowienie poniżej terenu [mm]', 'Footing depth below terrain [mm]'), part.foundation.depth_mm, v => v > 0 && dispatch('section.setProps', { foundation: { depth_mm: v } }))}
+            {numField(t('Szerokość ławy [mm]', 'Footing width [mm]'), part.foundation.width_mm, v => v > 0 && dispatch('section.setProps', { foundation: { width_mm: v } }))}
+            {numField(t('Wysokość ławy [mm]', 'Footing height [mm]'), part.foundation.footing_mm, v => v > 0 && dispatch('section.setProps', { foundation: { footing_mm: v } }))}
+            {numField(t('Pokrycie z łatami [mm]', 'Covering + battens [mm]'), part.roofLayers.covering_mm, v => v >= 0 && dispatch('section.setProps', { roofLayers: { covering_mm: v } }))}
+            {numField(t('Krokwie [mm]', 'Rafters [mm]'), part.roofLayers.rafters_mm, v => v >= 0 && dispatch('section.setProps', { roofLayers: { rafters_mm: v } }))}
+            {numField(t('Wełna pod krokwiami [mm]', 'Insulation under rafters [mm]'), part.roofLayers.insulation_mm, v => v >= 0 && dispatch('section.setProps', { roofLayers: { insulation_mm: v } }))}
+          </div>
+        </details>
         <span className="grow" />
         <label>{t('Skala podglądu', 'Preview scale')} <select value={scale} onChange={e => setScale(Number(e.target.value))}>{[50, 100, 200].map(s => <option key={s} value={s}>1:{s}</option>)}</select></label>
       </div>

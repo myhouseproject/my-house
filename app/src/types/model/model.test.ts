@@ -28,13 +28,18 @@ describe('building model – one level', async () => {
     const scene = computeOutput(model, c.component, 'scene', c.inputs) as Scene3D;
     expect(scene.nodes.filter(n => n.material === 'glass')).toHaveLength(2);
     expect(scene.nodes.filter(n => n.material === 'floor')).toHaveLength(2);
-    expect(scene.nodes.filter(n => n.kind === 'slab')).toHaveLength(1);
+    expect(scene.nodes.filter(n => n.kind === 'slab').map(n => n.id)).toEqual(['demo/model#SL-L0', 'demo/model#SL-L0-top', 'demo/model#SL-L0-top:rim']);
     expect(scene.units).toBe('m');
     expect(scene.cut).toBe(1.6);
-    expect(scene.bounds).toEqual([[-0.15, -0.15, -0.25], [9.15, 6.15, 2.7]]);
+    expect(scene.bounds).toEqual([[-0.15, -0.15, -0.25], [9.15, 6.15, 2.85]]);
     expect(scene.materials.map(m => m.id)).toEqual([...new Set(scene.nodes.map(n => n.material))].sort());
     // S wall (9.3 m, window O1 1.2 m) → 2 full-height segments + below + above + glass
     expect(scene.nodes.filter(n => n.element === 'demo/plan-l0#S').map(n => n.id)).toEqual(['demo/plan-l0#S:s0', 'demo/plan-l0#O1:below', 'demo/plan-l0#O1:above', 'demo/plan-l0#S:s1']);
+  });
+  it('Geometry.Building carries the model slabs in their storey: floor slab and the ceiling slab over it', () => {
+    const b = computeOutput(model, c.component, 'building', c.inputs) as { levels: { slabs: { urn: string; top_mm: number; thickness_mm: number }[] }[] };
+    expect(b.levels[0].slabs.map(s => [s.urn, s.top_mm, s.thickness_mm])).toEqual([['demo/model#SL-L0', 0, 250], ['demo/model#SL-L0-top', 2850, 250]]);
+    expect(contracts.resolve('Geometry.Building@1.0.0')!.schema.safeParse(b).success).toBe(true);
   });
   it('scene nodes carry element URN, owner component, level, kind and status; ids are unique', () => {
     const scene = computeOutput(model, c.component, 'scene', c.inputs) as Scene3D;

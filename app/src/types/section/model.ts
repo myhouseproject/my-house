@@ -21,6 +21,23 @@ export const SectionPart = z.object({
   template: z.enum(['permit', 'electrical', 'tiling', 'client']).default('permit'),
   units: z.enum(['cm', 'mm']).default('cm'),
   notes: z.array(z.object({ id: z.string(), at: Pt, text: z.string() })).default([]),
+  /** terrain level relative to ±0,00 (mm; Polish practice: ground floor FFL 30–45 cm above the terrain). */
+  terrain_mm: z.number().min(-5000).max(5000).default(-300),
+  /** absolute height of ±0,00 (m above sea level, "m n.p.m."); null = relative marks only. */
+  absolute_m: z.number().min(-500).max(9000).nullable().default(null),
+  /** simplified strip foundation under the cut load-bearing walls: footing (ława) bottom `depth_mm` below the terrain,
+   *  footing width and height; the foundation wall (ściana fundamentowa) takes the wall's thickness. */
+  foundation: z.object({
+    depth_mm: z.number().positive().max(5000).default(1000),
+    width_mm: z.number().positive().max(3000).default(600),
+    footing_mm: z.number().positive().max(2000).default(300),
+  }).default({}),
+  /** simplified roof build-up measured perpendicular to the slope (mm): covering (+ battens), rafters zone, insulation under it. */
+  roofLayers: z.object({
+    covering_mm: z.number().min(0).max(500).default(50),
+    rafters_mm: z.number().min(0).max(600).default(180),
+    insulation_mm: z.number().min(0).max(600).default(100),
+  }).default({}),
 });
 export type SectionPart = z.infer<typeof SectionPart>;
 export const defaultSection = (): SectionPart => SectionPart.parse({});
@@ -31,8 +48,9 @@ export interface BuildingIn {
     level: { id: string; name: string; elevation_mm: number; ceiling_mm: number; slab_mm: number; wall_top_mm?: number };
     walls: { urn: string; id?: string; kind: 'wall_core' | 'partition' | 'column'; footprint: P2[]; thickness_mm: number; z_bottom_mm: number; z_top_mm: number; status: ReadingStatus }[];
     openings: { urn: string; id?: string; type: 'window' | 'door' | 'passage'; host: string; footprint: P2[]; width_mm: number; sill_mm: number; head_mm: number; label?: string; status: ReadingStatus }[];
-    rooms: { urn: string; polygon: P2[]; status: ReadingStatus; name?: string; id?: string }[];
-    slabs: { urn: string; outline: P2[]; thickness_mm: number; top_mm: number; status: ReadingStatus }[];
+    rooms: { urn: string; polygon: P2[]; status: ReadingStatus; name?: string; id?: string; clearHeight_mm?: number }[];
+    /** `top_mm` relative to the level FFL; `over` = the ceiling slab above the storey (from the building model). */
+    slabs: { urn: string; outline: P2[]; thickness_mm: number; top_mm: number; status: ReadingStatus; over?: boolean }[];
   }[];
   roofs: { urn: string; outline: P2[]; pitchDeg: number; ridge_mm: number; status: ReadingStatus }[];
   stairs?: { urn: string; outline: P2[]; risers: number }[];
