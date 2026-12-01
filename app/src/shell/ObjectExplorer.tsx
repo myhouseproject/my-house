@@ -9,24 +9,11 @@ import { useShell } from './context';
 import { R } from './router';
 import { TypeIcon } from './common';
 import { ext } from './rt';
-
-export const COMPONENT_MIME = 'application/x-myhouse-component';
-export interface ComponentDrag { ws: string; id: string; type: string; name: string }
-
-let openState = false;
-const subs = new Set<() => void>();
-export const explorer = { toggle() { openState = !openState; subs.forEach(f => f()); }, close() { openState = false; subs.forEach(f => f()); }, get: () => openState, subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f); }; } };
-/** Listeners for "add to canvas" from the keyboard (the canvas registers one while mounted). */
-export const explorerTargets = { addToCanvas: null as null | ((d: ComponentDrag) => void) };
+import { COMPONENT_MIME, explorer, explorerTargets, type ComponentDrag } from './explorerHost';
 
 export function ObjectExplorer() {
   const { snap, prefsState, runtime, navigate, locale, typeName, isPhone } = useShell();
-  const [open, setOpen] = useState(explorer.get());
-  useEffect(() => explorer.subscribe(() => setOpen(explorer.get())), []);
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'E' || e.key === 'e')) { e.preventDefault(); explorer.toggle(); } };
-    addEventListener('keydown', h); return () => removeEventListener('keydown', h);
-  }, []);
+  const open = true;
   const rx = ext(runtime);
   const cur = snap.current;
   const others = prefsState.openWs.filter(w => w !== cur?.workspace.id);

@@ -15,10 +15,11 @@ import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
 import { ext } from '../rt';
-import { COMPONENT_MIME, explorerTargets, type ComponentDrag } from '../ObjectExplorer';
+import { COMPONENT_MIME, explorerTargets, type ComponentDrag } from '../explorerHost';
+import { explainRefusal, keyboardOrder, nodeDescription } from './keyboard';
 import { DEFAULT_CANVAS, canvasOps, readCanvases, visibleOn, withCanvases, type SavedCanvas } from './canvases';
 import {
-  autoLayout, buildGraph, compatibleInputs, contractsCompatible, explainRefusal, fitView, keyboardOrder, lineageSets, nearestInDirection, nodeDescription, portPoint, wireMid, wirePath, zoomAt,
+  autoLayout, buildGraph, compatibleInputs, contractsCompatible, fitView, lineageSets, nearestInDirection, portPoint, wireMid, wirePath, zoomAt,
   type Box, type GraphEdge, type GraphNode, type View,
 } from './graph';
 

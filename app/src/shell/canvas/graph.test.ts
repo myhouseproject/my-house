@@ -143,7 +143,7 @@ describe('auto-layout is deterministic (E05-F03-S02)', () => {
 
 describe('keyboard order and spoken description (E05-F01-S03)', () => {
   it('DFS order: roots by position, consumers before the next root; description names sources and status', async () => {
-    const { keyboardOrder, nodeDescription } = await import('./graph');
+    const { keyboardOrder, nodeDescription } = await import('./keyboard');
     const node = (id: string, name: string, ins: string[] = []) => ({ id, name, typeId: 't.' + id, category: 'building' as const, freshness: 'fresh' as const, planned: false, external: false, problems: 0,
       inputs: ins.map(p => ({ name: p, label: { pl: p === 'm' ? 'Pomiary' : p, en: p === 'm' ? 'Measurements' : p }, contract: 'X@^1', dataType: 'other' as const, required: true, multi: false, connected: true, defaultPolicy: 'live' as const })), outputs: [] });
     const edge = (src: string, dst: string, port: string) => ({ id: `${src}-${dst}`, connectorId: 'c', policy: 'live' as const, state: 'ok' as const, dataType: 'other' as const, filtered: false, source: { component: src, port: 'o' }, target: { component: dst, port } });
@@ -157,7 +157,7 @@ describe('keyboard order and spoken description (E05-F01-S03)', () => {
 
 describe('incompatible drop explanation (E05-F02-S07)', () => {
   it('names the refused type, the data type and suggests types with a compatible input', async () => {
-    const { explainRefusal } = await import('./graph');
+    const { explainRefusal } = await import('./keyboard');
     const { createRegistry } = await import('../../sdk/define');
     const { BUILTIN_TYPES } = await import('../../sdk/catalog');
     const reg = createRegistry(BUILTIN_TYPES);

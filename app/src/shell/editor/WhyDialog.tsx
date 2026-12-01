@@ -1,28 +1,17 @@
 // "Why is this value what it is?" dialog (E06-F02-S10). Opened through `whyStore.open({ urn, field })` – editors call
 // it via the host extra `explain` (EditorHost), the floor plan inspector and any WhyButton. Shows the chain of records
 // (engine/why.ts) with values, provenance glyphs and sources; each link opens its owning component focused on it.
-import { useSyncExternalStore } from 'react';
 import { Button, Dialog, EmptyState, I } from '../../ds';
 import { useShell } from '../context';
 import { R } from '../router';
 import { whyChain, type WhyLink } from '../../engine/why';
 import { contracts } from '../../contracts/index';
 import { STATUS_GLYPH, STATUS_HINT } from '../../sdk/ui/ProvenanceGlyph';
+import { whyStore } from './whyHost';
 
-type Req = { urn: string; field?: string } | null;
-let current: Req = null;
-const subs = new Set<() => void>();
-export const whyStore = {
-  open(r: { urn: string; field?: string }) { current = r; subs.forEach(f => f()); },
-  close() { current = null; subs.forEach(f => f()); },
-  get: () => current,
-  subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
-};
-
-export function WhyDialogHost() {
-  const req = useSyncExternalStore(whyStore.subscribe, whyStore.get);
+export function WhyDialog({ req }: { req: { urn: string; field?: string } }) {
   const { snap, registry, navigate, locale } = useShell();
-  if (!req || !snap.current) return null;
+  if (!snap.current) return null;
   const chain = whyChain({ state: snap.current, outputs: snap.outputs, registry, contracts }, req);
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
   const fmt = (v: WhyLink['value']) => (typeof v === 'number' ? v.toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB', { maximumFractionDigits: 3 }) : v ?? '—');

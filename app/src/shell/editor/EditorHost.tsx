@@ -23,11 +23,13 @@ import { ext } from '../rt';
 import type { LastImpact, PastView } from '../../runtime/runtime';
 import { ExternalConsumers, ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
-import { OptionsBar } from './OptionsBar';
-import { whyStore } from './WhyDialog';
-import { CompareView } from './CompareView';
-import { DetailsPage } from './DetailsPage';
-import { isOptionsPlugin, VARIANTS_PORT } from '../../sdk/options';
+import { whyStore } from './whyHost';
+// R2 views loaded on demand (keep the shell bundle within budget)
+const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
+const DetailsPage = lazy(() => import('./DetailsPage').then(m => ({ default: m.DetailsPage })));
+// sdk/options is loaded with the options bar (only types wrapped by withOptions have the 'options.yaml' part)
+const OptionsBar = lazy(() => import('./OptionsBar').then(m => ({ default: m.OptionsBar })));
+const isOptionsPlugin = (p: { definition: { parts: Record<string, unknown> } } | undefined) => !!p?.definition.parts['options.yaml'];
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
 function editorFor(typeId: string, load: () => Promise<{ default: ComponentType<EditorProps> }>) {
@@ -305,9 +307,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
             {!isPhone && <span className="sh-edhead__type">{typeName(c.type.id)}</span>}
           </div>
           {isOptionsPlugin(plugin) ? (
-            <OptionsBar plugin={plugin!} lc={lc} variants={(outputs[c.id] ?? {})[VARIANTS_PORT] as never} locale={locale} readOnly={readOnly}
+            <Suspense fallback={null}><OptionsBar plugin={plugin!} lc={lc} variants={(outputs[c.id] ?? {}).variants as never} locale={locale} readOnly={readOnly}
               dispatch={(type, payload, label) => guard(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload: payload as Json, label }))}
-              onCompare={(a, b) => setParams({ compare: `${a}|${b}` })} />
+              onCompare={(a, b) => setParams({ compare: `${a}|${b}` })} /></Suspense>
           ) : !isPhone && <Pill glyph="◇" title={t('ed.variantHint')}>{t('ed.variantBase')}</Pill>}
           <StatusPill freshness={status?.freshness} locale={locale} />
           {!isPhone && <button type="button" className="sh-edhead__ver ds-num" onClick={() => { setParams({ pane: 'changes' }); setPaneOpen(true); }}>v{c.type.version} · {readOnly ? t('past.version', { v: params.at!, at: past?.at ? fmtDateTime(past.at, locale) : '' }) : t('ed.editingAt', { t: fmtRelative(c.lifecycle.modified.at, locale) })}</button>}

@@ -2,7 +2,7 @@
 // undo/redo, save-state pill) and the phone bottom navigation (ux.md §3).
 import { useEffect, useRef, useState } from 'react';
 import { Button, I, Icon, IconButton, Menu, Pill, Tooltip, cx, type MenuItem } from '../ds';
-import { explorer } from './ObjectExplorer';
+import { explorer } from './explorerHost';
 import { useShell } from './context';
 import { WsChip, folderPath } from './common';
 import { R, href, type Route } from './router';

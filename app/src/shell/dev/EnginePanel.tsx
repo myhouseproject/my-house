@@ -2,7 +2,7 @@
 // enabled). Lists the last engine runs (full / preview) with total time, per-port timings sorted by cost, memo hits,
 // compute logs and errors; "Export JSON" downloads all runs. Reads runtime.engineJobs() (runtime/runtime.ts).
 import { useEffect, useMemo, useState } from 'react';
-import { Button, I, IconButton, Sheet, cx } from '../../ds';
+import { Button, I, Sheet, cx } from '../../ds';
 import { useShell } from '../context';
 import { ext } from '../rt';
 import type { EngineJob } from '../../runtime/runtime';
@@ -11,22 +11,7 @@ export function engineJobsJson(jobs: EngineJob[]): string {
   return JSON.stringify({ schema: 'myhouse.engine-timings/1', exported: jobs.length, jobs }, null, 2);
 }
 
-export function EnginePanelHost() {
-  const { prefsState } = useShell();
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!prefsState.devMode) return;
-    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'D' || e.key === 'd')) { e.preventDefault(); setOpen(o => !o); } };
-    addEventListener('keydown', h); return () => removeEventListener('keydown', h);
-  }, [prefsState.devMode]);
-  if (!prefsState.devMode) return null;
-  return <>
-    <div className="sh-devfab"><IconButton icon={I.info} label="Silnik obliczeń (Ctrl Shift D)" onClick={() => setOpen(true)} aria-keyshortcuts="Control+Shift+D" /></div>
-    {open && <EnginePanel onClose={() => setOpen(false)} />}
-  </>;
-}
-
-function EnginePanel({ onClose }: { onClose(): void }) {
+export function EnginePanel({ onClose }: { onClose(): void }) {
   const { t, runtime, snap, locale } = useShell();
   const rx = ext(runtime);
   const [tick, setTick] = useState(0);
