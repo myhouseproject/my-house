@@ -27,7 +27,10 @@ export interface Graph { nodes: GraphNode[]; edges: GraphEdge[] }
 const CATEGORY_ORDER: CategoryId[] = ['sources', 'library', 'building', 'site', 'interiors', 'services', 'money', 'deliverables', 'assistant'];
 
 /** Build nodes and edges from the open project. Soft-deleted components are excluded; their outgoing wires become broken. */
-export function buildGraph(state: ProjectState | null, statuses: Record<ComponentId, ComponentStatus>, registry: TypeRegistry): Graph {
+/** E05-F01-S02: names/types of cross-workspace sources (ghost cards), from runtime.externalComponents(). */
+export type ExternalInfo = (ref: string) => { name: string; typeId: string; pinnedBehind?: (port: string, pin?: string) => boolean } | undefined;
+
+export function buildGraph(state: ProjectState | null, statuses: Record<ComponentId, ComponentStatus>, registry: TypeRegistry, externalInfo?: ExternalInfo): Graph {
   if (!state) return { nodes: [], edges: [] };
   const ws = state.workspace.id;
   const nodes = new Map<string, GraphNode>();
@@ -58,7 +61,9 @@ export function buildGraph(state: ProjectState | null, statuses: Record<Componen
       if (external) {
         sourceKey = srcRef;
         if (!nodes.has(srcRef)) {
-          nodes.set(srcRef, { id: srcRef, name: srcId, typeId: '', category: 'library', freshness: undefined, planned: false, external: true, workspace: srcWs, problems: 0, inputs: [], outputs: [] });
+          const info = externalInfo?.(srcRef);
+          const em = info ? registry.get(info.typeId)?.manifest : undefined;
+          nodes.set(srcRef, { id: srcRef, name: info?.name ?? srcId, typeId: info?.typeId ?? '', typeName: em?.name, category: (em?.category ?? 'library') as CategoryId, freshness: undefined, planned: false, external: true, workspace: srcWs, problems: 0, inputs: [], outputs: [] });
         }
         const ext = nodes.get(srcRef)!;
         if (!ext.outputs.some(o => o.name === k.source.port)) {
@@ -71,7 +76,7 @@ export function buildGraph(state: ProjectState | null, statuses: Record<Componen
       const srcHash = src?.component.state?.outputs?.[k.source.port]?.hash;
       let st: EdgeState = 'ok';
       if (broken) st = 'broken';
-      else if (k.policy === 'pinned') st = k.pin && srcHash && k.pin.outputHash !== srcHash ? 'pinned-behind' : 'pinned';
+      else if (k.policy === 'pinned') st = (k.pin && srcHash && k.pin.outputHash !== srcHash) || (external && externalInfo?.(srcRef)?.pinnedBehind?.(k.source.port, k.pin?.outputHash)) ? 'pinned-behind' : 'pinned';
       else if (k.policy === 'review' && srcHash && k.accepted?.outputHash !== srcHash) st = 'stale';
       else if (statuses[c.id]?.freshness === 'stale' && k.policy !== 'live') st = 'stale';
       edges.push({

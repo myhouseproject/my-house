@@ -21,7 +21,7 @@ import { checkRoute, ownerOfUrn, routeTargetId } from '../../commands/route';
 import { lifecycles } from './lifecycle';
 import { ext } from '../rt';
 import type { LastImpact, PastView } from '../../runtime/runtime';
-import { ImpactSummaryView } from '../impactView';
+import { ExternalConsumers, ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
 import { OptionsBar } from './OptionsBar';
 import { whyStore } from './WhyDialog';
@@ -383,6 +383,7 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
       </Dialog>
       <Dialog open={showWhat} onClose={() => setShowWhat(false)} width={720} title={t('imp.showWhat')} closeLabel={t('c.close')} footer={<Button onClick={() => setShowWhat(false)}>{t('c.close')}</Button>}>
         {impact ? <ImpactSummaryView summary={impact.summary} /> : <p className="ds-hint">{t('imp.none')}</p>}
+        <ExternalConsumers component={c.id} />
       </Dialog>
     </div>
   );

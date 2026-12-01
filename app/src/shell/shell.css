@@ -487,3 +487,7 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-depgraph__node { min-height: 40px; padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); font: inherit; text-align: left; cursor: pointer; }
 .sh-depgraph__node.is-self { border: 2px solid var(--accent); background: var(--accent-tint); font-weight: 600; }
 .sh-depgraph__node.is-ghost { border-style: dashed; }
+
+/* ---- R2 cross-workspace references (E04-F03-S01) ---- */
+.sh-io__update { flex-basis: 100%; font-size: 0.85em; color: var(--info-fg); background: var(--info-bg); border-radius: var(--radius-control); padding: var(--s-1) var(--s-2); }
+.sh-cv__qitem.is-ghost { border: 1px dashed var(--line-strong); }

@@ -14,6 +14,7 @@ import { ext } from '../rt';
 import { fmtDateTime } from '../format';
 import { TypeIcon } from '../common';
 import { buildGraph, lineageSets, type Graph } from '../canvas/graph';
+import { ExternalConsumers } from '../impactView';
 
 const TABS = ['overview', 'deps', 'activity', 'perms'] as const;
 type Tab = typeof TABS[number];
@@ -68,7 +69,7 @@ export function DetailsPage({ lc, tab, onTab, onOpenEditor }: { lc: LoadedCompon
             </section>
           </div>
         )}
-        {cur === 'deps' && <Dependencies graph={graph} id={c.id} onOpen={open} />}
+        {cur === 'deps' && <><Dependencies graph={graph} id={c.id} onOpen={open} /><ExternalConsumers component={c.id} /></>}
         {cur === 'activity' && <Activity id={c.id} runtime={runtime} />}
         {cur === 'perms' && (
           <section className="ds-card sh-section">

@@ -48,7 +48,19 @@ export interface EngineResultEx extends EngineResult {
 export interface PortTiming { component: ComponentId; port: PortName; ms: number; memo: boolean; freshness: Freshness; logs: string[]; error?: string }
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
+/**
+ * E04-F03-S01: read-only outputs of OTHER workspaces (library/porcelanosa-calacatta). Provided by the runtime, which
+ * loads the referenced workspaces' saved state; the engine never writes anything back to the source workspace.
+ */
+export interface ExternalProvider {
+  output(ref: string, port: PortName): { payload: unknown; hash: Hash; contract: string; label?: string } | { error: string } | undefined;
+  /** An older payload by output hash (pinned connectors behind the source). */
+  pinned?(ref: string, port: PortName, hash: Hash): unknown;
+}
+
 export interface EngineEx extends Engine {
+  /** E04-F03-S01: set the provider of cross-workspace source outputs (null = none). */
+  setExternals?(provider: ExternalProvider | null): void;
   evaluate(state: ProjectState, registry: TypeRegistry, opts?: EvaluateOptions): Promise<EngineResultEx>;
   /** Hash a connector's current input (what refresh/pin should store as outputHash). */
   inputHash(state: ProjectState, registry: TypeRegistry, target: ComponentId, connectorId: string): Promise<Hash>;
@@ -106,15 +118,27 @@ export async function definitionHash(component: Component, parts: Parts): Promis
   return hashValue({ envelope, parts: Object.fromEntries(partHashes) });
 }
 
-interface ConnCheck { broken?: string; inputDecl?: InputPortDecl; srcDecl?: OutputPortDecl; srcId?: ComponentId; srcContract?: DataContract; adapters?: ContractAdapter[]; fieldMap?: DataContract }
+interface ConnCheck { broken?: string; inputDecl?: InputPortDecl; srcDecl?: OutputPortDecl; srcId?: ComponentId; srcContract?: DataContract; adapters?: ContractAdapter[]; fieldMap?: DataContract; external?: { payload: unknown; hash: Hash; ref: string } }
 
 /** Structural connector check (no compute): source exists, port exists, contracts compatible. */
-function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: ComponentTypePlugin, c: Connector, contracts: ContractRegistry, adapters: AdapterRegistry = defaultAdapters): ConnCheck {
+function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: ComponentTypePlugin, c: Connector, contracts: ContractRegistry, adapters: AdapterRegistry = defaultAdapters, externals: ExternalProvider | null = null): ConnCheck {
   const inputDecl = plugin.manifest.ports.inputs.find(i => i.name === c.target.port);
   if (!inputDecl) return { broken: `connector ${c.id} targets unknown input port '${c.target.port}' of ${plugin.manifest.id}` };
   const src = resolveSource(state, registry, c);
   switch (src.kind) {
-    case 'external': return { inputDecl, broken: `connector ${c.id}: cross-workspace source ${src.ref} is not loaded` };
+    case 'external': {
+      const ext = externals?.output(src.ref, c.source.port);
+      if (!ext) return { inputDecl, broken: `connector ${c.id}: cross-workspace source ${src.ref} is not loaded` };
+      if ('error' in ext) return { inputDecl, broken: `connector ${c.id}: ${src.ref}: ${ext.error}` };
+      const want = parseContractRef(inputDecl.contract), have = parseContractRef(ext.contract);
+      let adaptersX: ContractAdapter[] | undefined;
+      if (want.id !== have.id || !satisfies(have.range, want.range)) {
+        const b = bridge(ext.contract, inputDecl.contract, adapters);
+        if (!b.ok) return { inputDecl, broken: `connector ${c.id}: ${src.ref}.${c.source.port} produces ${ext.contract}, input '${c.target.port}' needs ${inputDecl.contract} – ${b.reason}` };
+        adaptersX = b.adapters;
+      }
+      return { inputDecl, srcId: src.ref, srcContract: contracts.resolve(ext.contract), ...(adaptersX ? { adapters: adaptersX } : {}), external: { payload: ext.payload, hash: ext.hash, ref: src.ref } };
+    }
     case 'missing': return { inputDecl, broken: `connector ${c.id}: source component '${src.id}' does not exist` };
     case 'deleted': return { inputDecl, broken: `connector ${c.id}: source component '${src.id}' is deleted` };
     case 'unknown-type': return { inputDecl, broken: `connector ${c.id}: source '${src.id}' has unknown type ${src.type}` };
@@ -192,6 +216,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
   const memoOn = options.memo ?? true;
   const cache = new LruCache<{ payload: unknown }>(options.cacheSize ?? 1000);
   let current: AbortController | null = null;
+  let externals: ExternalProvider | null = null;
 
   async function project(srcContract: DataContract | undefined, payload: unknown, raw: Hash, c: Connector, problems: Problem[], target: ComponentId):
     Promise<{ payload: unknown; hash: Hash }> {
@@ -244,7 +269,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       }
       const m = new Map<string, ConnCheck>();
       for (const k of c.connectors) {
-        const r = checkConnector(state, registry, plugin, k, contracts);
+        const r = checkConnector(state, registry, plugin, k, contracts, defaultAdapters, externals);
         if (r.broken) problems.push({ id: `${id}:broken:${k.id}`, severity: 'error', component: id, message: r.broken });
         m.set(k.id, r);
       }
@@ -271,13 +296,14 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
       let r: ConnRun;
       if (!ck || ck.broken) r = { verdict: 'blocked', required, reason: ck?.broken ?? 'unknown connector' };
       else {
-        const src = ports.get(nodeId({ component: ck.srcId!, port: c.source.port }));
-        const srcComp = state.components[ck.srcId!].component;
+        if (ck.external) cache.set(ck.external.hash, { payload: ck.external.payload });
+        const src = ck.external ? { payload: ck.external.payload, hash: ck.external.hash, freshness: 'fresh' as Freshness } : ports.get(nodeId({ component: ck.srcId!, port: c.source.port }));
+        const srcComp = ck.external ? undefined : state.components[ck.srcId!].component;
         if (!src || src.payload === undefined || !src.hash) {
           const f = src?.freshness;
           r = f === 'error' || f === 'blocked'
             ? { verdict: 'blocked', required, reason: `upstream ${ck.srcId}.${c.source.port} is ${f}` }
-            : { verdict: 'incomplete', required, reason: isPlanned(srcComp, registry.get(srcComp.type.id)) || f === 'planned' ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
+            : { verdict: 'incomplete', required, reason: (srcComp && isPlanned(srcComp, registry.get(srcComp.type.id))) || f === 'planned' ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
         } else {
           const cur0 = await project(ck.srcContract, ck.adapters?.length ? adapt(src.payload, ck.adapters) : src.payload, src.hash, c, problems, id);
           const mapped = ck.fieldMap ? applyFieldMapping(ck.srcContract, ck.fieldMap, cur0.payload, c.mapping, { sourceName: `${ck.srcId}.${c.source.port}` }) : undefined;
@@ -298,7 +324,11 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             if (!p) verdict = 'stale';
             else {
               withHash = p;
-              const pinned = p !== src.hash ? cache.get(p) : undefined;
+              let pinned = p !== src.hash ? cache.get(p) : undefined;
+              if (!pinned && p !== src.hash && ck.external && externals?.pinned) {
+                const old = externals.pinned(ck.external.ref, c.source.port, p);
+                if (old !== undefined) { pinned = { payload: old }; cache.set(p, pinned); }
+              }
               if (pinned) used = await project(ck.srcContract, ck.adapters?.length ? adapt(pinned.payload, ck.adapters) : pinned.payload, p, c, [], id);
               if (pinned && ck.fieldMap) {
                 const mm = applyFieldMapping(ck.srcContract, ck.fieldMap, used.payload, c.mapping);
@@ -498,6 +528,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
   }
 
   const engine: EngineEx = {
+    setExternals(p) { externals = p; },
     async evaluate(state, registry, opts = {}) {
       current?.abort();
       const ctl = new AbortController();
@@ -529,14 +560,14 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
         if (!plugin) { out[id] = { component: id, freshness: 'error', ports: [], problems: 1 }; continue; }
         let problems = 0;
         const verdicts: Freshness[] = [];
-        const cks = new Map(c.connectors.map(k => [k.id, checkConnector(state, registry, plugin, k, contracts)] as const));
+        const cks = new Map(c.connectors.map(k => [k.id, checkConnector(state, registry, plugin, k, contracts, defaultAdapters, externals)] as const));
         for (const [, ck] of cks) if (ck.broken) { verdicts.push('blocked'); problems++; }
         if (requiredMissing(plugin, c).length) verdicts.push('incomplete');
         if (overfilled(plugin, c).length) { verdicts.push('blocked'); problems++; }
         for (const k of c.connectors) {
           const ck = cks.get(k.id)!;
           if (ck.broken) continue;
-          const src = storedHash(ck.srcId, k.source.port);
+          const src = ck.external ? ck.external.hash : storedHash(ck.srcId, k.source.port);
           if (k.policy === 'review' && k.accepted?.outputHash !== src) verdicts.push('stale');
           if (k.policy === 'pinned' && k.pin?.outputHash !== src) verdicts.push(k.pin ? 'pinned-behind' : 'stale');
         }
@@ -552,7 +583,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             const def = plugin.outputs[port];
             const rel = c.connectors.filter(k => dependsOnInput(def, k.target.port) && !cks.get(k.id)!.broken);
             const cw = await computedWithHash(defHash, rel.map(k => ({
-              id: k.id, hash: k.policy === 'pinned' && k.pin ? k.pin.outputHash : storedHash(cks.get(k.id)!.srcId, k.source.port),
+              id: k.id, hash: k.policy === 'pinned' && k.pin ? k.pin.outputHash : cks.get(k.id)!.external?.hash ?? storedHash(cks.get(k.id)!.srcId, k.source.port),
             })));
             if (cw !== stored.computedWith) f = 'stale';
           }

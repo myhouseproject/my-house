@@ -14,6 +14,7 @@ import { useShell } from '../context';
 import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
+import { ext } from '../rt';
 import { DEFAULT_CANVAS, canvasOps, readCanvases, visibleOn, withCanvases, type SavedCanvas } from './canvases';
 import {
   autoLayout, buildGraph, compatibleInputs, contractsCompatible, explainRefusal, fitView, keyboardOrder, lineageSets, nearestInDirection, nodeDescription, portPoint, wireMid, wirePath, zoomAt,
@@ -30,7 +31,15 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
   const { t, snap, registry, runtime, navigate, L, locale, isPhone, overlays } = s;
   const toast = useToast();
   const ws = snap.current!.workspace;
-  const fullGraph = useMemo(() => buildGraph(snap.current, snap.statuses, registry), [snap.current, snap.statuses, registry]);
+  // E05-F01-S02: library items / components of other workspaces are ghost cards labelled with their workspace
+  const rxc = ext(runtime);
+  const extList = rxc.externalComponents?.() ?? [];
+  const extKey = extList.map(e => `${e.ref}:${Object.values(e.hashes).join(',')}`).join('|');
+  const extByRef = useMemo(() => new Map(extList.map(e => [e.ref, e])), [extKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fullGraph = useMemo(() => buildGraph(snap.current, snap.statuses, registry, ref => {
+    const e = extByRef.get(ref);
+    return e ? { name: e.name, typeId: e.typeId, pinnedBehind: (port, pin) => !!pin && !!e.hashes[port] && e.hashes[port] !== pin } : undefined;
+  }), [snap.current, snap.statuses, registry, extByRef]);
   // E05-F03-S01: saved canvases store positions and visibility only; the wiring is the same everywhere
   const saved = useMemo(() => readCanvases(ws), [ws]);
   const cur = saved.find(c => c.id === canvasId);
@@ -85,6 +94,13 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
   const nodeById = useMemo(() => new Map(graph.nodes.map(n => [n.id, n])), [graph]);
   const order = useMemo(() => keyboardOrder(graph, boxes), [graph, boxes]);
   const orderIdx = useMemo(() => new Map(order.map((o, i) => [o.id, { ...o, i }])), [order]);
+  /** Own nodes open the editor; ghost cards open the source read-only (its saved version). */
+  const openNode = (id: string) => {
+    const n = nodeById.get(id); if (!n) return;
+    if (!n.external) { navigate(R.component(ws.id, id)); return; }
+    const e = extByRef.get(id), [w, cid] = [id.slice(0, id.indexOf('/')), id.slice(id.indexOf('/') + 1)];
+    navigate(R.component(w, cid, e ? { at: e.commit } : {}));
+  };
   const describe = (id: string) => nodeDescription(graph, id, { locale, L, typeName: s.typeName, status: f => (f ? FRESHNESS[f].label[locale] : '—') });
   const name = (id: string) => nodeById.get(id)?.name ?? id;
   const lineage = sel?.kind === 'node' ? lineageSets(graph.edges, sel.id) : null;
@@ -270,7 +286,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
     if (e.key === 'Home' && order.length) { e.preventDefault(); go(order[0].id); return; }
     if (e.key === 'End' && order.length) { e.preventDefault(); go(order[order.length - 1].id); return; }
     if ((e.key === 'i' || e.key === 'I') && cur && !nodeById.get(cur)?.external) { e.preventDefault(); navigate(R.component(ws.id, cur, { details: 'overview' })); return; }
-    if (e.key === 'Enter' && cur && !nodeById.get(cur)?.external) { navigate(R.component(ws.id, cur)); return; }
+    if (e.key === 'Enter' && cur) { openNode(cur); return; }
     if ((e.key === 'c' || e.key === 'C') && cur && mode === 'wire' && nodeById.get(cur)?.outputs.length) { e.preventDefault(); setConnectFrom({ component: cur }); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel?.kind === 'edge') {
       const ed = graph.edges.find(x => x.id === sel.id); if (!ed) return;
@@ -374,7 +390,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
                 aria={{ level: orderIdx.get(n.id)?.level ?? 1, pos: (orderIdx.get(n.id)?.i ?? 0) + 1, size: order.length, label: describe(n.id) }}
                 rel={lineage && sel?.kind === 'node' ? (lineage.up.has(n.id) ? 'up' : lineage.down.has(n.id) ? 'down' : undefined) : undefined}
                 drag={drag} onPointerDown={e => onNodePointerDown(e, n.id)} onPortDown={onPortDown}
-                onOpen={() => !n.external && navigate(R.component(ws.id, n.id))} onConnectMenu={port => setConnectFrom({ component: n.id, port })}
+                onOpen={() => openNode(n.id)} onConnectMenu={port => setConnectFrom({ component: n.id, port })}
                 onFocus={() => setFocusNode(n.id)} />
             ))}
           </div>
