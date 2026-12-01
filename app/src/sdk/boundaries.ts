@@ -9,7 +9,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative, sep } from 'node:path';
 import ts from 'typescript';
 
-export const SHARED_LIBS = ['react', 'react-dom', 'react/jsx-runtime', 'three', 'zod', 'js-yaml'];
+export const SHARED_LIBS = ['react', 'react-dom', 'react/jsx-runtime', 'three', 'zod', 'js-yaml', 'pdfjs-dist'];
 /** kernel/: pure TS. Geometry libraries are added here by the tech lead only. */
 export const KERNEL_LIBS = ['zod'];
 const TEST_LIBS = ['vitest', 'node:fs', 'node:path', 'node:url', 'node:os'];

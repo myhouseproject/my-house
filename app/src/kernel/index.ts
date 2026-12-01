@@ -1,10 +1,16 @@
 // Kernel entry point. Plan solving, dimension parsing and hit-testing are implemented here (kernel-plan);
 // `assemble`, `semantic` and the measure functions come from kernel/building, kernel/semantic and
-// kernel/measure (kernel-building) and are wired by the tech lead at integration – stubs until then.
+// kernel/measure (kernel-building) and are re-exported here.
 import type { Kernel } from './api';
 import { hitTest } from './hit';
 import { parseLength } from './length';
 import { solvePlan } from './solve';
+import { assemble } from './building';
+import { semantic } from './semantic';
+import { standardMeasures, checkMeasure, evaluateMeasure } from './measure';
+export { assemble } from './building';
+export { semantic } from './semantic';
+export { standardMeasures, checkMeasure, evaluateMeasure } from './measure';
 export * from './api';
 export { solvePlan } from './solve';
 export { parseLength } from './length';
@@ -16,15 +22,13 @@ export { toQ, fromQ, qmm, Q, COINCIDE_Q, JOIN_Q } from './tolerance';
 export { weakestStatus } from './cells';
 export { wallFrames, exteriorWalls } from './analysis';
 
-const todo = (name: string) => () => { throw new Error(`kernel.${name}: not implemented yet (R1)`); };
-
 export const kernel: Kernel = {
   solvePlan,
-  assemble: todo('assemble'),
-  semantic: todo('semantic'),
-  standardMeasures: () => [],
-  checkMeasure: todo('checkMeasure'),
-  evaluateMeasure: todo('evaluateMeasure'),
+  assemble: (levels) => assemble(levels),
+  semantic,
+  standardMeasures,
+  checkMeasure,
+  evaluateMeasure,
   parseLength,
   hitTest,
 };
