@@ -21,6 +21,8 @@ import { fovOfLens, lensOfFov, type SavedView } from '../scene/views';
 import { ModelViewer, deviceTier, prefersReducedMotion, type Tier } from '../scene/viewer';
 import { Seg } from './fields';
 import { HeightPanel, LevelHeights } from './HeightPanel';
+import { SitePanel, useTilesBackdrop } from './SitePanel';
+import { DEFAULT_UNDULATION_M, hasSiteContext, siteContextFromInputs, withContext } from '../scene/site';
 import { OpeningPanel, OwnerBanner, RoofPanel, Section, SectionPanel, SlabPanel, StairPanel, ViewsPanel, WallPanel } from './Panels';
 import { Plan2D } from './Plan2D';
 import { useSavedViews } from './useSavedViews';
@@ -66,7 +68,14 @@ export default function ModelEditor(props: EditorProps) {
   const levels = useMemo(() => applyLevelDefs(levelsFromInputs(inputs, component.component.connectors), outputs.levelDefs, own?.levels),
     [inputs, component.component.connectors, outputs.levelDefs, own?.levels]);
   const bands = useMemo(() => levels.map(l => ({ id: l.id, elevation: l.elevation / 1000 })), [levels]);
-  const scene = useMemo(() => normaliseScene(outputs.scene, bands), [outputs.scene, bands]);
+  // R2 (G-06): optional site inputs – terrain (cut under the lowest storey), neighbours/parcels/trees, 3D tiles
+  const [undulation, setUndulation] = useState(DEFAULT_UNDULATION_M);
+  const siteCtx = useMemo(() => {
+    const ext = levels[0] ? levelExtent(levels[0]) : null;
+    const hole: [number, number][][] = ext ? [[[ext[0], ext[1]], [ext[2], ext[1]], [ext[2], ext[3]], [ext[0], ext[3]]]] : [];
+    return siteContextFromInputs(inputs, hole, undulation);
+  }, [inputs, levels, undulation]);
+  const scene = useMemo(() => normaliseScene(withContext(outputs.scene, siteCtx.scene), bands), [outputs.scene, siteCtx.scene, bands]);
 
   // ---------- view state ----------
   const [mode, setMode] = useState<Mode>(() => (isPhone() ? '3d' : 'split'));
@@ -202,6 +211,9 @@ export default function ModelEditor(props: EditorProps) {
     viewer.current?.setVisibility(i => cats.has(i.category) && (i.level === null || (levelIndex.get(i.level) ?? 0) <= ai));
   }, [cats, activeLevel, levelIndex, scene, gen]);
   useEffect(() => { viewer.current?.setXray(xray); }, [xray, gen]);
+  useEffect(() => { viewer.current?.setTerrain(cats.has('site') ? siteCtx.terrain : null); }, [siteCtx.terrain, cats, gen]);
+  const [tilesOn, setTilesOn] = useState(false);
+  const tilesState = useTilesBackdrop(viewer.current, siteCtx, tilesOn && cats.has('site'), gen);
   useEffect(() => { viewer.current?.setEdges(edges); }, [edges, gen]);
   useEffect(() => { viewer.current?.setClip(clip, sectionOn ? section : null); }, [clip, sectionOn, section, gen]);
   // the 3D side resizes when the split changes – nothing to do (ResizeObserver)
@@ -583,6 +595,7 @@ export default function ModelEditor(props: EditorProps) {
           <dt>{t('Kondygnacje', 'Levels')}</dt><dd>{levels.map(l => l.name).join(', ') || '—'}</dd>
           <dt>{t('Elementy 3D', '3D nodes')}</dt><dd className="num">{scene.items.length}{scene.skipped ? ` (+${scene.skipped})` : ''}</dd>
         </dl>
+        {hasSiteContext(siteCtx) && <SitePanel t={t} locale={locale} ctx={siteCtx} visible={cats.has('site')} tilesOn={tilesOn} onTiles={setTilesOn} undulation={undulation} onUndulation={setUndulation} tiles={tilesState} />}
         <LevelHeights t={t} locale={locale} levels={levels} readOnly={readOnly} canEdit={l => (readOnly ? false : canRoute(props, l.owner).ok)} pending={pending ? { reason: pending.reason } : null} onDecide={decide}
           onValue={(l, v) => { const h = resolveHeight(v, l.ceiling); if (h !== null) setLevelCeiling(l, h, v.expression); else setStatus(t('Wysokość poza zakresem 1500–6000 mm.', 'Height outside 1500–6000 mm.')); }} />
         <p className="hint">{t('Nawigacja: lewy przycisk – obrót, prawy lub Shift – przesuwanie, kółko – powiększenie, F – pokaż zaznaczenie, H – widok domyślny. Klawiatura (fokus na widoku 3D): strzałki – obrót, Shift+strzałki – przesuwanie, +/− – powiększenie, T – rzut z góry.', 'Navigation: left button orbit, right or Shift pan, wheel zoom, F frame selection, H home. Keyboard (focus on the 3D view): arrows orbit, Shift+arrows pan, +/− zoom, T top view.')}</p>
@@ -718,6 +731,7 @@ export default function ModelEditor(props: EditorProps) {
           {phone && <button type="button" className="btn sm me-fabprops" aria-expanded={paneOpen} onClick={() => setPaneOpen(o => !o)}>{paneOpen ? t('Ukryj właściwości', 'Hide properties') : t('Właściwości', 'Properties')}</button>}
           {dragDelta !== null && <div className="me-dragchip" aria-hidden="true">Δ {dragDelta > 0 ? '+' : ''}{dragDelta} mm</div>}
           {hover && !dragDelta && <div className="me-hover" aria-hidden="true">{ownerOfUrn(hover.pick).element}{hover.owner ? ` · ${ownerLabel(hover.owner)}` : ''}</div>}
+          {tilesState.status === 'on' && <div className="me-attribution" role="note">{tilesState.attribution || 'Google'}</div>}
           {pickStart && <div className="me-banner" role="status">{t('Kliknij na podłodze, gdzie zaczynają się schody (Esc – anuluj).', 'Click on a floor where the stair starts (Esc to cancel).')}</div>}
         </div>
         {paneOpen && <aside className="me-pane" aria-label={t('Właściwości', 'Properties')}>{inspector}{!frame && <div className="me-status" role="status" aria-live="polite">{status}</div>}</aside>}

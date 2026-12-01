@@ -12,6 +12,7 @@ import { easeInOut, frameDistance, interpolatePose, norm, closestOnAxis, orbit a
 import { capPoints, capsOf, isOpen, type ClipBox } from './caps';
 import { SceneComposer } from './composer';
 import { toViewer, type V3 } from './geometry';
+import type { TerrainGeometry } from './site';
 
 /** 'high' = desktop tier (soft shadows + SSAO), 'low' = phone tier (hemisphere + environment, no shadows). */
 export type Tier = 'high' | 'low';
@@ -53,6 +54,9 @@ export class ModelViewer {
   private gizmoSpec: Gizmo | null = null;
   private ghost = new THREE.Group();
   private dims = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e4e8c, depthTest: false, transparent: true, opacity: 0.95 }));
+  private site = new THREE.Group();
+  private terrain: THREE.Mesh | null = null;
+  private hooks = new Set<() => void>();
   private dirty = true;
   private raf = 0;
   private anim: { from: Pose; to: Pose; t0: number; ms: number } | null = null;
@@ -93,6 +97,8 @@ export class ModelViewer {
       try { this.ao = new AmbientOcclusion(r, this.scene, this.camera, Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), this.planes); } catch { this.ao = null; }
     }
     this.scene.add(this.composer.root);
+    this.site.name = 'site-context';
+    this.scene.add(this.site);
     this.caps = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x4d575e, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     this.caps.name = 'caps';
     this.scene.add(this.caps);
@@ -146,7 +152,36 @@ export class ModelViewer {
   /** Frames drawn so far (perf probes). */
   frames = 0;
 
-  private fitSun() { this.lighting.fit(this.composer.boundsOf()); }
+  private fitSun() { this.lighting.fit(this.buildingBounds()); }
+  /** Bounds of the building (site context – neighbours, parcels, trees – left out, so framing stays on the house). */
+  private buildingBounds(): THREE.Box3 | null {
+    const picks = this.composer.visibleItems(c => c !== 'site').map(i => i.pick);
+    return (picks.length ? this.composer.boundsOf(picks) : null) ?? this.composer.boundsOf();
+  }
+
+  // ---------- site context (G-06): terrain mesh; 3D tiles hook in via frame hooks ----------
+  /** Terrain (project metres, z up) under the building; null removes it. Clipped by the section box like the rest. */
+  setTerrain(g: TerrainGeometry | null) {
+    if (this.terrain) { this.site.remove(this.terrain); this.terrain.geometry.dispose(); (this.terrain.material as THREE.Material).dispose(); this.terrain = null; }
+    this.grid.visible = !g;
+    if (g) {
+      const pos = new Float32Array(g.positions.length);
+      for (let k = 0; k < g.positions.length; k += 3) { pos[k] = g.positions[k]; pos[k + 1] = g.positions[k + 2] - 0.02; pos[k + 2] = g.positions[k + 1]; }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(new THREE.BufferAttribute(g.indices, 1));
+      geo.computeVertexNormals(); geo.computeBoundingSphere();
+      const mat = new THREE.MeshStandardMaterial({ color: g.kind === 'dsm' ? 0xb8b3a6 : 0xa9b98f, roughness: 1, metalness: 0, side: THREE.DoubleSide, clippingPlanes: this.planes, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const m = this.terrain = new THREE.Mesh(geo, mat);
+      m.name = 'terrain'; m.receiveShadow = this.tier === 'high'; m.userData.site = true;
+      this.site.add(m);
+    }
+    this.dirty = true;
+  }
+  /** Run `fn` every frame (and keep rendering) until the returned function is called – 3D tiles streaming. */
+  addFrameHook(fn: () => void): () => void { this.hooks.add(fn); this.dirty = true; return () => { this.hooks.delete(fn); this.dirty = true; }; }
+  /** Request a redraw (external content changed). */
+  invalidate() { this.dirty = true; }
 
   /** Clip region (project metres): section box ∩ level cutaway; `box` (if any) also shows the six handles. */
   setClip(region: ClipBox | null, box: ClipBox | null) {
@@ -314,7 +349,7 @@ export class ModelViewer {
   }
   /** Frame the given viewer-space box (default: everything visible), keeping the view direction unless `dir`. */
   frame(box?: THREE.Box3 | null, animate = true, dir?: V3) {
-    const b = box ?? this.composer.boundsOf();
+    const b = box ?? this.buildingBounds();
     const cur = this.pose();
     if (!b) { this.setPose({ ...cur, dir: dir ?? cur.dir }, animate); return; }
     const { center, radius } = sphereOf(b.min.toArray() as V3, b.max.toArray() as V3);
@@ -322,7 +357,7 @@ export class ModelViewer {
   }
   frameSelection(picks: string[], animate = true) { this.frame(picks.length ? this.composer.boundsOf(picks) : null, animate); }
   view(dir: V3, animate = true) {
-    const b = this.composer.boundsOf();
+    const b = this.buildingBounds();
     if (!b) { this.setPose({ ...this.pose(), dir }, animate); return; }
     this.frame(b, animate, dir);
   }
@@ -457,11 +492,12 @@ export class ModelViewer {
       if (k >= 1) this.anim = null;
     }
     if (this.controls.update()) this.dirty = true;
+    if (this.hooks.size) { for (const h of this.hooks) { try { h(); } catch { /* a backdrop must never break the model view */ } } this.dirty = true; }
     if (!this.dirty) return;
     this.dirty = false;
     // keep near/far tight for depth precision
     const dist = this.camera.position.distanceTo(this.controls.target);
-    this.camera.near = Math.max(0.02, dist / 400); this.camera.far = Math.max(200, dist * 30); this.camera.updateProjectionMatrix();
+    this.camera.near = Math.max(0.02, dist / 400); this.camera.far = Math.max(this.hooks.size ? 6000 : 200, dist * 30); this.camera.updateProjectionMatrix();
     if (this.capsDirty) this.rebuildCaps();
     this.scaleGizmo();
     this.composer.syncEdges();
@@ -486,6 +522,7 @@ export class ModelViewer {
     el.removeEventListener('pointerup', this.onUp);
     el.removeEventListener('pointerleave', this.onLeave);
     this.controls.dispose();
+    this.hooks.clear(); this.setTerrain(null);
     this.setGhost(null); this.setGizmo(null); this.sectionBox = null; this.updateBoxHandles();
     this.composer.dispose();
     this.ao?.dispose();

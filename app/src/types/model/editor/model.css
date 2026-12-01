@@ -141,3 +141,4 @@
 .mh-editor .me-heights{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;font-size:13px;margin:6px 0}
 .mh-editor .me-heights .num{text-align:right;font-variant-numeric:tabular-nums}
 .mh-editor .me-heights .on{font-weight:600}
+.mh-editor .me-attribution{position:absolute;right:8px;bottom:6px;z-index:3;background:rgba(255,255,255,.85);color:#333;font-size:11px;padding:1px 6px;border-radius:3px;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
