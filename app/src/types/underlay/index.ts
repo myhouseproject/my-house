@@ -1,19 +1,35 @@
-// Placeholder ('planned') – manifest, ports and a friendly planned editor; the real editor comes in R2.
-import { definePlannedPlugin, input, output } from '../../sdk';
+// Scaled underlay (Podkład w skali) – PDF pages and images calibrated to project millimetres (E14-F01).
+import { definePart, definePlugin, input, output } from '../../sdk';
+import { commands } from './commands';
+import { checks, outputs } from './compute';
+import { fixtures } from './fixtures';
+import { ICON, UNDERLAY, UnderlayPart } from './model';
 
-export default definePlannedPlugin({
-  name: 'underlay',
-  title: { pl: 'Podkład w skali', en: 'Scaled underlay' },
-  description: { pl: "Rzut z PDF lub zdjęcia przeskalowany dwoma punktami – podkład do rysowania ścian.", en: "A PDF page or photo scaled with two points \u2013 the underlay for drawing walls." },
-  category: 'sources',
-  icon: 'M4 4h16v16H4zM4 9h16M9 4v16',
-  inputs: [
-    input('source', 'PdfPageSet', '1', { pl: 'Strona PDF', en: 'PDF page' }),
-  ],
-  outputs: [
-    output('underlay', 'ScaledUnderlay', { pl: 'Podkład', en: 'Underlay' }),
-  ],
-  suggestedSources: [{ port: 'source', fromType: 'myhouse.documents', fromPort: 'pages' }],
-  capabilities: ['editor2d'],
-  coming: { pl: 'R2 – rysowanie na podkładzie', en: 'R2 – drawing on the underlay' },
+const plugin = definePlugin({
+  manifest: {
+    id: 'myhouse.underlay', version: '1.0.0',
+    name: { pl: 'Podkład w skali', en: 'Scaled underlay' },
+    description: { pl: 'Strony PDF lub obrazy przeskalowane dwoma punktami, podziałką albo skalą z rysunku – podkład do rysowania ścian. Każda strona ma własną kalibrację.', en: 'PDF pages or images scaled with two points, a scale bar or the stated scale – the underlay for drawing walls. Every page has its own calibration.' },
+    category: 'sources', icon: ICON,
+    ports: {
+      inputs: [
+        input('source', 'PdfPageSet', '0..n', { pl: 'Strony PDF', en: 'PDF pages' }),
+        input('files', 'FileSet', '0..n', { pl: 'Obrazy (JPG/PNG)', en: 'Images (JPG/PNG)' }),
+      ],
+      outputs: [output('underlay', 'ScaledUnderlay', { pl: 'Podkład', en: 'Underlay' })],
+    },
+    suggestedSources: [{ port: 'source', fromType: 'myhouse.documents', fromPort: 'pages' }, { port: 'files', fromType: 'myhouse.documents', fromPort: 'files' }],
+    capabilities: ['editor2d', 'import'], maturity: 'basic',
+  },
+  definition: {
+    parts: { [UNDERLAY]: definePart(UnderlayPart) },
+    create: () => ({ [UNDERLAY]: { pages: [] } }),
+  },
+  outputs,
+  commands,
+  checks,
+  ui: { editor: () => import('./editor') },
+  fixtures: async () => fixtures(plugin)(),
 });
+
+export default plugin;
