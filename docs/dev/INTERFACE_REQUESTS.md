@@ -207,3 +207,49 @@ simplified ribbon (Ctrl F1) globally. **Option:** `ui.ribbon?: ComponentType<Edi
 
 ## 11. Approvals count (R0 placeholder)
 There is no approvals source yet. The rail badge shows the number of `to_verify` components as a stand-in.
+
+---
+
+# R1 – E model-3d
+
+Frozen files were not edited. Each item says what the model editor does meanwhile (adapters live in
+`app/src/types/model/scene/`).
+
+## E-1 (B) Scene3D per-node owner, level and material ids
+The editor reads, when present, `node.ownerComponent` (or `node.owner`, bare id or `ws/id`), `node.levelId` (or
+`node.level`) and `node.materials[]` (first = display material) – see `scene/adapter.ts`. Without them it derives
+owner + element from the pick URN `<ws>/<component>#<element>` and the level from the node's base height against the
+Geometry.Level elevations. Please publish these fields additively (Scene3D@1.2) and add slab/roof/stair nodes with
+`layer` = `structure` and pick URNs of the owning plan (`…/plan-l1#RF1`).
+
+## E-2 (B) Saved views: `model.saveView` / `model.deleteView` + output port `views`
+Proposal: model.yaml gains `views: SavedView[]` (schema in `scene/views.ts`: id, name,
+camera {target, position (project metres), fovDeg}, section {min,max} | null, categories[], level | null, cutaway,
+xray?). Commands `model.saveView { view: SavedView }` (upsert by id) and `model.deleteView { id }`; output port
+`views` with contract `Views@1` (`{ views: SavedView[] }`, consumed by Sheets, Render, Decision board).
+Meanwhile: the editor stores views in localStorage (`myhouse.model.views/<ws>/<component>`) and says so in the UI;
+it switches to the commands automatically as soon as `model.yaml` has a `views` array.
+
+## E-3 (A / tech lead) Roof payload per edge
+`floorplan.upsertRoof` takes one `pitchDeg` and one `overhang`. The inspector edits per edge (N/E/S/W: slope on/off,
+pitch, overhang) and refuses combinations the payload cannot express (different pitches or overhangs per edge, two
+adjacent slopes only). Proposal (additive): `roof.edges?: { side: 'N'|'E'|'S'|'W'; slope: boolean; pitchDeg: number;
+overhang: number }[]` overriding `kind/pitchDeg/overhang` when present. Mapping code: `scene/roof.ts` `roofPayload`.
+Mono roofs: the editor uses `ridgeAxis` 'x' = low eave on S, 'y' = low eave on E – please confirm or add `lowSide`.
+
+## E-4 (tech lead) Command catalogue reachable from other types
+Types may not import `types/floorplan/commands.api.ts`, so the payloads the model editor sends are restated in
+`scene/routing.ts` (`PlanCommands`). Proposal: move `FloorplanCommands` to `contracts/commands/floorplan.ts` (type-only)
+so consumers import one source of truth.
+
+## E-5 (F) `dispatchTo` / `openComponent` in EditorHost
+The editor calls `props.dispatchTo(ownerComponentId, type, payload, { label, claim })` with a bare component id and
+requires the owner to be a direct upstream source (connector) of the model. When `dispatchTo` is undefined every
+in-place edit is shown disabled with the explanation (owner banner). `openComponent(owner, [urn])` backs the
+"Otwórz rzut" link (hidden when undefined). Measured/ordered walls show the DecisionBar first and pass
+`claimForIntent(choice)` as the claim.
+
+## E-6 (A) Level payload detail used by the tools (optional)
+If the floor plan's `Geometry.Level` output publishes its `slabs`, `roofs` and `stairs` (ids + params), the tools
+will pre-fill and edit existing ones (read defensively from the payload already – `scene/levels.ts` `extra`).
+Today they create new ids (`RF1`, `SL1`, `ST1`, next free).
