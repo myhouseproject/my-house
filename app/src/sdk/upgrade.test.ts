@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { z } from 'zod';
 import { definePart, definePlugin } from './define';
-import { upgradeParts } from './parts';
+import { promotePlanned, upgradeComponent, upgradeParts } from './parts';
 import type { LoadedComponent } from './types';
 
 const plugin = definePlugin({
@@ -27,5 +27,30 @@ describe('part migrations on load (R1-A2)', () => {
   it('is a no-op (same object) for current components', () => {
     const cur = lc({ 'a.yaml': { items: [] }, 'b.yaml': { n: 1 } }, [{ path: 'a.yaml', schema: 'a.yaml/2' }, { path: 'b.yaml', schema: 'b.yaml/1' }]);
     expect(upgradeParts(plugin, cur).loaded).toBe(cur);
+  });
+});
+
+describe('components created while their type was planned (legacy R1 bundles)', () => {
+  const planned = (parts: Record<string, unknown>, refs: { path: string; schema: string }[]) => {
+    const x = lc(parts, refs);
+    return { ...x, component: { ...x.component, lifecycle: { ...x.component.lifecycle, planned: true } } } as LoadedComponent;
+  };
+  it('drops the stale planned flag once the type is implemented and adds the initial parts from create()', () => {
+    const old = planned({ 'notes.yaml': { notes: 'R1' } }, [{ path: 'notes.yaml', schema: 'notes.yaml/1' }]);
+    const r = upgradeComponent(plugin, old);
+    expect(r.changed).toBe(true);
+    expect(r.loaded.component.lifecycle.planned).toBeUndefined();
+    expect(r.loaded.parts).toMatchObject({ 'a.yaml': { items: [] }, 'b.yaml': { n: 7 }, 'notes.yaml': { notes: 'R1' } });
+    expect(r.loaded.component.parts.map(p => p.path)).toEqual(['notes.yaml', 'a.yaml', 'b.yaml']);
+  });
+  it('keeps the flag while the type is still a placeholder', () => {
+    const stub = { ...plugin, manifest: { ...plugin.manifest, maturity: 'planned' as const } };
+    const old = planned({}, []);
+    expect(promotePlanned(stub, old).promoted).toBe(false);
+    expect(upgradeComponent(stub, old)).toEqual({ loaded: old, changed: false });
+  });
+  it('is a no-op for current, non-planned components', () => {
+    const cur = lc({ 'a.yaml': { items: [] }, 'b.yaml': { n: 1 } }, [{ path: 'a.yaml', schema: 'a.yaml/2' }, { path: 'b.yaml', schema: 'b.yaml/1' }]);
+    expect(upgradeComponent(plugin, cur)).toEqual({ loaded: cur, changed: false });
   });
 });

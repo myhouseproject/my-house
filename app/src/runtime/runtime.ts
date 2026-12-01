@@ -29,7 +29,7 @@ import { applyCommand as busApply } from '../commands/bus';
 import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
 import { createEngine, type ExternalProvider } from '../engine/engine';
 import type { ChangeMode } from '../sdk/authoring';
-import { upgradeParts } from '../sdk/parts';
+import { upgradeComponent } from '../sdk/parts';
 import {
   changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
 } from './history';
@@ -364,9 +364,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     let components: ProjectState['components'] | undefined;
     for (const [id, lc] of Object.entries(state.components)) {
       const plugin = registry.get(lc.component.type.id);
-      if (!plugin || lc.component.lifecycle.planned) continue;
-      const r = upgradeParts(plugin, lc);
-      if (r.migrated.length) (components ??= { ...state.components })[id] = r.loaded;
+      if (!plugin) continue;
+      const r = upgradeComponent(plugin, lc);   // also promotes components created while the type was a placeholder
+      if (r.changed) (components ??= { ...state.components })[id] = r.loaded;
     }
     return components ? { ...state, components } : state;
   }

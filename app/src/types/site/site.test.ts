@@ -1,6 +1,7 @@
 // Site context (R2 – G site-context): outputs in PCS, placement, setbacks, terrain, sun, commands, conformance, fuzz.
 import { describe, expect, it } from 'vitest';
 import { applyCommand, computeOutput, type LoadedComponent } from '../../sdk';
+import { upgradeComponent } from '../../sdk/parts';
 import { runConformance, formatReport } from '../../sdk/conformance';
 import { runFuzz, formatFuzzReport } from '../../sdk/fuzz';
 import { MapBackground, SiteFeatures, SitePlacement, Terrain, terrainHeightAt, terrainMesh, type SitePlacement as SP, type Terrain as T, type SiteFeatures as SF } from '../../contracts/site';
@@ -152,4 +153,22 @@ describe('site context plugin', () => {
     expect(r.ok, formatFuzzReport(r)).toBe(true);
     expect(r.applied).toBeGreaterThan(100);
   }, 60_000);
+});
+
+describe('legacy site component (R1 bundle: planned, type myhouse.site 1.0.0, no site part)', () => {
+  it('is promoted on load and gets an empty site part, so the real editor opens', () => {
+    const legacy: LoadedComponent = {
+      component: { schema: 'myhouse.component/1', id: 'site', workspace: 'demo', type: { id: 'myhouse.site', version: '1.0.0' }, name: 'Działka', parts: [], settings: {}, connectors: [],
+        lifecycle: { created: { at: '2026-01-01T00:00:00Z', by: 'owner' }, modified: { at: '2026-01-01T00:00:00Z', by: 'owner' }, planned: true } },
+      parts: {},
+    };
+    const r = upgradeComponent(site, legacy);
+    expect(r.changed).toBe(true);
+    expect(r.loaded.component.lifecycle.planned).toBeUndefined();
+    expect(r.loaded.component.parts).toEqual([{ path: 'site.yaml', schema: 'site.yaml/1' }]);
+    expect(sitePart(r.loaded.parts)).toEqual(SitePartSchema.parse({}));
+    // commands work on it (undo-able path)
+    const next = applyCommand(site, r.loaded, 'site.setSun', { date: '2026-03-21', time: '09:00' });
+    expect(sitePart(next).sun).toEqual({ date: '2026-03-21', time: '09:00' });
+  });
 });

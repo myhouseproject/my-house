@@ -22,7 +22,9 @@ export const connectors = (): ConnectorDef[] => [...BUILTIN, ...extra.values()];
 export const connectorOf = (id: string): ConnectorDef | undefined => connectors().find(c => c.id === id);
 
 /** Sources created on first use: every keyless connector once (Google needs the user's key, so it is added by hand). */
-const SEED = ['gugik.orto', 'gugik.kieg', 'gugik.uldk', 'gugik.nmt', 'gugik.mpzp', 'gugik.kiut', 'gugik.topo', 'gugik.buildings', 'osm.tiles', 'osm.overpass', 'file.geo'];
+const SEED = ['gugik.orto', 'gugik.kieg', 'gugik.uldk', 'gugik.uug', 'gugik.nmt', 'gugik.mpzp', 'gugik.kiut', 'gugik.topo', 'gugik.buildings', 'osm.tiles', 'osm.overpass', 'file.geo'];
+/** What the first seed (before `seededIds` was stored) contained: browsers seeded then get only the newer ones. */
+const SEED_V1 = SEED.filter(id => id !== 'gugik.uug');
 
 type KV = Pick<Storage, 'getItem' | 'setItem'>;
 const memoryStorage = (): KV => { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; };
@@ -47,7 +49,7 @@ export function createExternalSources(opts: { storage?: KV | null; fetchImpl?: (
   const now = opts.now ?? (() => new Date().toISOString());
   const listeners = new Set<() => void>();
   const read = <T,>(k: string, d: T): T => { try { const v = storage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
-  let state = read<{ sources: SourceConfig[]; seeded?: boolean }>(SOURCES_KEY, { sources: [] });
+  let state = read<{ sources: SourceConfig[]; seeded?: boolean; seededIds?: string[] }>(SOURCES_KEY, { sources: [] });
   let secrets = read<Record<string, Record<string, string>>>(SECRETS_KEY, {});
   const save = () => { try { storage.setItem(SOURCES_KEY, JSON.stringify(state)); storage.setItem(SECRETS_KEY, JSON.stringify(secrets)); } catch { /* quota/private mode */ } listeners.forEach(l => l()); };
   const newId = (connector: string) => { const base = connector.replace(/[^a-z0-9]+/gi, '-'); let n = 1; while (state.sources.some(s => s.id === `${base}-${n}`)) n++; return `${base}-${n}`; };
@@ -60,10 +62,15 @@ export function createExternalSources(opts: { storage?: KV | null; fetchImpl?: (
     save();
     return s;
   };
-  if (opts.seed !== false && !state.seeded) {
-    state = { ...state, seeded: true };
-    for (const id of SEED) if (connectorOf(id) && !state.sources.some(s => s.connector === id)) add(id);
-    save();
+  if (opts.seed !== false) {
+    // each keyless connector is seeded once per browser; one the user removed later is not brought back
+    const done = new Set(state.seededIds ?? (state.seeded ? SEED_V1 : []));
+    const todo = SEED.filter(id => !done.has(id));
+    if (todo.length) {
+      state = { ...state, seeded: true, seededIds: [...new Set([...done, ...SEED])] };
+      for (const id of todo) if (connectorOf(id) && !state.sources.some(s => s.connector === id)) add(id);
+      save();
+    }
   }
 
   const ctxOf = (s: SourceConfig): ConnectorContext => ({ config: s.config, secret: k => secrets[s.id]?.[k], http });
@@ -112,6 +119,7 @@ export function createExternalSources(opts: { storage?: KV | null; fetchImpl?: (
     subscribe(l) { listeners.add(l); return () => { listeners.delete(l); }; },
     async raster(id, req) { const { c, ctx } = capable(id, 'raster'); return c.raster!(ctx, req); },
     async parcels(id, q) { const { c, ctx } = capable(id, 'parcels'); return c.parcels!(ctx, q); },
+    async geocode(id, q) { const { c, ctx } = capable(id, 'geocode'); return c.geocode!(ctx, q); },
     async elevation(id, req) { const { c, ctx } = capable(id, 'elevation'); return c.elevation!(ctx, req); },
     async features(id, req) { const { c, ctx } = capable(id, 'features'); return c.features!(ctx, req); },
     async featureInfo(id, req) { const { c, ctx } = capable(id, 'featureInfo'); return c.featureInfo!(ctx, req); },
