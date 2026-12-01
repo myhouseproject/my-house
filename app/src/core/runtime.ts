@@ -22,7 +22,12 @@ export interface ConnectRequest {
   policy?: RefreshPolicy;
   filter?: Connector['filter'];
 }
-export interface ConnectCheck { ok: boolean; reason?: string; cyclePath?: string[] }
+/** reason: English (logs, errors); reasonPl: the Polish user-facing message (shell shows it when the UI is Polish). */
+export interface ConnectCheck { ok: boolean; reason?: string; reasonPl?: string; cyclePath?: string[] }
+/** The message for the user: Polish when the UI is Polish and the check carries one. */
+/** A caught error's user-facing text: the Polish message (CommandError.messagePl) when the UI is Polish. */
+export const errorText = (e: unknown, locale: 'pl' | 'en'): string => (locale === 'pl' && (e as { messagePl?: string })?.messagePl) || (e as Error)?.message || String(e);
+export const connectReason = (c: Pick<ConnectCheck, 'reason' | 'reasonPl'>, locale: 'pl' | 'en'): string => (locale === 'pl' && c.reasonPl ? c.reasonPl : c.reason ?? '');
 
 export interface WorkspaceSummary { id: WorkspaceId; name: string; kind: Workspace['kind']; components: number; attention: number }
 

@@ -323,11 +323,15 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-inline-err { margin: 6px 0 0; font-size: 12px; color: var(--danger-fg); }
 
 /* ---------- R1 platform: tabs, editor frame, status bar, versions ---------- */
-.sh-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 8px 0; background: var(--canvas); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; scrollbar-width: thin; }
-.sh-tab { display: flex; align-items: center; gap: 2px; max-width: 240px; min-width: 120px; padding: 0 2px 0 0; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: transparent; }
+.sh-tabsbar { display: flex; align-items: stretch; flex: none; background: var(--canvas); border-bottom: 1px solid var(--line); min-width: 0; }
+.sh-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 8px 0; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: thin; }
+.sh-tabs__all { flex: none; display: flex; align-items: center; gap: 2px; margin: 4px 6px 0 0; padding: 0 8px; border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--surface); color: var(--ink-2); font: 500 12px var(--font-ui); cursor: pointer; }
+.sh-tabs__all:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+/* a tab never shrinks below a readable name (ellipsis); with many tabs the strip scrolls instead */
+.sh-tab { display: flex; flex: none; align-items: center; gap: 2px; max-width: 260px; min-width: 0; padding: 0 2px 0 0; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: transparent; }
 .sh-tab:hover { background: var(--surface); }
 .sh-tab.is-active { background: var(--surface); border-color: var(--line); box-shadow: inset 0 2px 0 var(--accent); }
-.sh-tab__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 10px; border: 0; background: none; color: var(--ink-2); font: 500 13px var(--font-ui); cursor: pointer; border-radius: 6px 0 0 0; }
+.sh-tab__main { flex: 1; min-width: 120px; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 10px; border: 0; background: none; color: var(--ink-2); font: 500 13px var(--font-ui); cursor: pointer; border-radius: 6px 0 0 0; }
 .sh-tab.is-active .sh-tab__main { color: var(--ink); }
 .sh-tab__main:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .sh-tab__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

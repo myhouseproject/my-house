@@ -64,9 +64,9 @@ export function TaskPanel({ flowId, taskId, onClose, onOpenComponent }: TaskPane
             return (
               <li key={ty}>
                 <TypeIcon typeId={ty} tinted size={20} />
-                <span className="ds-grow">{typeName(ty)}{m?.maturity === 'planned' && <span className="ds-hint"> · {locale === 'pl' ? 'planowany' : 'planned'}</span>}</span>
+                <span className="ds-grow">{typeName(ty)}{m?.maturity === 'planned' && <span className="ds-hint"> {tr(locale, 'soonSuffix')}</span>}</span>
                 {has && <span className="fl-ok" aria-label={locale === 'pl' ? 'jest' : 'present'}>✓</span>}
-                <Button size="sm" icon={I.create} data-create-type={ty} onClick={() => createForTask(flowId, taskId, ty)}>{tr(locale, 'create')}</Button>
+                <Button size="sm" icon={I.create} data-create-type={ty} disabled={m?.maturity === 'planned'} title={m?.maturity === 'planned' ? tr(locale, 'soonTip') : undefined} onClick={() => createForTask(flowId, taskId, ty)}>{tr(locale, 'create')}</Button>
               </li>
             );
           })}

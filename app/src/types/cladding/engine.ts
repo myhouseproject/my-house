@@ -8,7 +8,7 @@ import type { PatternLibrary } from '../../contracts/library';
 import type { BandSpec, LayoutOptions, Piece, PatternDef, ProductInfo, QtyLine, Ring, SurfaceLayout } from '../../kernel/tiles';
 import {
   assignReuse, bboxOf, carpetQuantity, ceilingQuantity, findPattern, fromLibraryRecord, inShape, layerQuantities, layoutSurface, paintQuantity,
-  pieceOutline, plasterQuantity, primerQuantity, resinQuantity, skirtingWithCorners, slatQuantity, tileQuantity, wallpaperQuantity,
+  pieceOutline, plasterQuantity, primerQuantity, resinQuantity, ringArea, shapesArea, skirtingWithCorners, slatQuantity, tileQuantity, wallpaperQuantity,
 } from '../../kernel/tiles';
 import type { Json, Parts, ResolvedInputs } from '../../sdk';
 import { activeOptionId, optionViews, readOptions } from '../../sdk';
@@ -24,6 +24,8 @@ export interface SurfaceRec {
   outline: Ring; holes: Ring[];
   openings: { urn: string; x: number; y: number; w: number; h: number }[];
   status: Status; perimeter_m?: number; free: boolean;
+  /** Net area from the SurfaceSet (m²); free-form surfaces compute it from the outline. */
+  netArea_m2?: number;
   frame3d?: { origin: [number, number, number]; u: [number, number, number]; v: [number, number, number] };
 }
 export interface ProductRec extends ProductInfo { name: string; color: string; status: Status; source: 'library' | 'local'; price?: { amount: number; unit: string }; roll?: { width_mm: number; length_mm: number }; repeat_mm?: number;
@@ -43,11 +45,22 @@ export function surfacesOf(part: CladdingPart, inputs: ResolvedInputs | undefine
       urn: s.urn, room: s.room, kind: s.kind, name: shortName(s.urn), outline: s.polygon2d as Ring, holes: (s.holes ?? []) as Ring[],
       openings: (s as { openings?: SurfaceRec['openings'] }).openings ?? [], status: s.status as Status,
       ...((s as { perimeter_m?: number }).perimeter_m !== undefined ? { perimeter_m: (s as { perimeter_m?: number }).perimeter_m } : {}),
+      ...(typeof s.netArea_m2 === 'number' ? { netArea_m2: s.netArea_m2 } : {}),
       ...(s.frame3d ? { frame3d: s.frame3d as SurfaceRec['frame3d'] } : {}), free: false,
     });
   }
   for (const f of part.surfaces) out.push({ urn: freeUrn(f.id), room: 'free', kind: f.kind, name: f.name, outline: f.outline as Ring, holes: f.holes as Ring[], openings: [], status: 'assumed', free: true });
   return out;
+}
+
+/** Area shown for a surface in the list (m²): the finished region when a finish is laid out, otherwise the surface's
+ *  net area (SurfaceSet netArea_m2, or outline minus holes for free-form / older sets). */
+export function surfaceArea_m2(s: { rec: Pick<SurfaceRec, 'outline' | 'holes' | 'netArea_m2'>; layout?: Pick<SurfaceLayout, 'region'> }): number {
+  const finished = s.layout?.region?.length ? shapesArea(s.layout.region) / 1e6 : 0;
+  if (finished > 0) return finished;
+  if (s.rec.netArea_m2 && s.rec.netArea_m2 > 0) return s.rec.netArea_m2;
+  const geo = (ringArea(s.rec.outline ?? []) - (s.rec.holes ?? []).reduce((a, h) => a + ringArea(h), 0)) / 1e6;
+  return geo > 0 ? geo : 0;
 }
 
 /** Rooms present in the connected surfaces (for the room picker). */

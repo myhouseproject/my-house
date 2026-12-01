@@ -40,6 +40,12 @@ export function TabBar() {
   const { tabs } = prefsState.tabs;
   const activeKey = route.page === 'component' ? `${route.ws}/${route.id}` : undefined;
   const badges = workspaceBadges(prefsState.tabs);
+  const strip = useRef<HTMLDivElement>(null);
+  // the current tab is always visible: scroll it into view when it changes or tabs are added
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>('.sh-tab.is-active');
+    el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeKey, tabs.length]);
 
   const go = (tab: Tab) => {
     if (activeKey && activeKey !== tabKey(tab) && !lifecycles.canDeactivate(activeKey)) { toast({ text: t('tabs.busy'), tone: 'warning' }); return; }
@@ -75,7 +81,8 @@ export function TabBar() {
   if (isPhone || !tabs.length) return <ClosePrompt tab={prompt} onDone={() => setPrompt(null)} onClose={reallyClose} />;
   return (
     <>
-      <div className="sh-tabs" role="tablist" aria-label={t('tabs.label')}>
+      <div className="sh-tabsbar">
+      <div className="sh-tabs" role="tablist" aria-label={t('tabs.label')} ref={strip}>
         {tabs.map((tab, i) => {
           const key = tabKey(tab), active = key === activeKey;
           return (
@@ -103,6 +110,14 @@ export function TabBar() {
             </div>
           );
         })}
+      </div>
+      {/* many tabs: the strip scrolls (names keep a readable minimum width); every tab is reachable from this menu */}
+      <Menu size="sm" icon={I.chevronDown} align="end" label={t('tabs.all', { n: tabs.length })} items={tabs.map((tab, i) => ({
+        id: tabKey(tab), label: `${tabKey(tab) === activeKey ? '● ' : ''}${tab.name}`, hint: i < 9 ? `Alt ${i + 1}` : undefined, onSelect: () => go(tab),
+      }))} trigger={({ toggle, ref, open }) => (
+        <button ref={ref} type="button" className="sh-tabs__all" aria-haspopup="menu" aria-expanded={open} onClick={toggle} title={t('tabs.all', { n: tabs.length })}>
+          <Icon d={I.chevronDown} size={14} /><span>{tabs.length}</span>
+        </button>)} />
       </div>
       <ClosePrompt tab={prompt} onDone={() => setPrompt(null)} onClose={reallyClose} />
     </>

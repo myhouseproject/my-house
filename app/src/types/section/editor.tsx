@@ -5,11 +5,11 @@ import type { EditorProps } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { L } from '../../sdk/ui';
 import { VIEW_TEMPLATES, drawingBounds, drawingPage, pageToSvg, type Drawing, type P } from '../../sdk/drawing';
-import { DIR_NAME, type Dir } from './compute';
+import { DIR_NAME, snapCut, type Dir } from './compute';
 import { SECTION, SectionPart } from './model';
 import './section.css';
 
-function Svg({ d, scale, label, onPoint }: { d: Drawing | undefined; scale: number; label: string; onPoint?: (p: P) => void }) {
+function Svg({ d, scale, label, onPoint }: { d: Drawing | undefined; scale: number; label: string; onPoint?: (p: P, free: boolean) => void }) {
   const page = useMemo(() => (d ? drawingPage(d, scale) : null), [d, scale]);
   const svg = useMemo(() => (page ? pageToSvg(page, { picks: true, idPrefix: label.replace(/\W/g, '') }) : ''), [page, label]);
   if (!page || !d) return <p className="meta">—</p>;
@@ -19,7 +19,7 @@ function Svg({ d, scale, label, onPoint }: { d: Drawing | undefined; scale: numb
       if (!onPoint) return;
       const r = (e.currentTarget as HTMLElement).querySelector('svg')!.getBoundingClientRect();
       const mmX = ((e.clientX - r.left) / r.width) * page.w, mmY = ((e.clientY - r.top) / r.height) * page.h;
-      onPoint([Math.round((mmX - page.w / 2) * scale + c[0]), Math.round((mmY - page.h / 2) * scale + c[1])]);
+      onPoint([Math.round((mmX - page.w / 2) * scale + c[0]), Math.round((mmY - page.h / 2) * scale + c[1])], e.altKey);
     }} />;
 }
 
@@ -31,9 +31,10 @@ export default function SectionEditor(props: EditorProps) {
   const [pending, setPending] = useState<P | null>(null);
   const [scale, setScale] = useState(100);
   const [show, setShow] = useState<'view' | 'elevations'>('view');
-  const onPoint = (p: P) => {
+  const onPoint = (p0: P, free: boolean) => {
     if (ro || part.mode !== 'section') return;
-    if (!pending) { setPending(p); return; }
+    if (!pending) { setPending(p0); return; }
+    const p = snapCut(pending, p0, free);   // within 7° of horizontal/vertical → straight (Alt: free angle)
     if (Math.hypot(p[0] - pending[0], p[1] - pending[1]) >= 100) dispatch('section.setCut', { a: pending, b: p });
     setPending(null);
   };
@@ -61,7 +62,7 @@ export default function SectionEditor(props: EditorProps) {
       <div className="se-grid">
         <section className="card">
           <h2>{t('Rzut z linią przekroju', 'Plan with section line')}</h2>
-          <p className="meta">{part.mode === 'section' ? (pending ? t('Kliknij drugi punkt linii przekroju.', 'Click the second point of the section line.') : t('Kliknij dwa punkty na rzucie, aby wyznaczyć linię przekroju – albo wpisz współrzędne.', 'Click two points on the plan to set the section line – or type the coordinates.')) : t('Elewacje powstają automatycznie z modelu.', 'Elevations are generated from the model.')}</p>
+          <p className="meta">{part.mode === 'section' ? (pending ? t('Kliknij drugi punkt linii przekroju. Linia prawie pozioma lub pionowa (do 7°) zostanie wyprostowana – przytrzymaj Alt, aby wskazać dowolny kąt.', 'Click the second point of the section line. A nearly horizontal or vertical line (within 7°) is straightened – hold Alt for any angle.') : t('Kliknij dwa punkty na rzucie, aby wyznaczyć linię przekroju – albo wpisz współrzędne.', 'Click two points on the plan to set the section line – or type the coordinates.')) : t('Elewacje powstają automatycznie z modelu.', 'Elevations are generated from the model.')}</p>
           <Svg d={outputs.plan as Drawing | undefined} scale={200} label={t('Rzut', 'Plan')} onPoint={onPoint} />
           {part.mode === 'section' && <div className="se-coords">
             {(['a', 'b'] as const).map(w => <fieldset key={w}><legend>{w === 'a' ? t('Początek', 'Start') : t('Koniec', 'End')} [mm]</legend>

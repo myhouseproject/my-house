@@ -225,7 +225,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const ref = String(k.source.component);
       if (ref.includes('/') && !ref.startsWith(st.workspace.id + '/')) return { ok: true };
       const r = engine.wouldCycle(st, registry, { component: ref.split('/').pop()!, port: k.source.port }, { component: target, port: k.target.port });
-      return r.ok ? { ok: true } : { ok: false, reason: `Connecting would create a cycle: ${(r.path ?? []).join(' → ')}`, cyclePath: r.path };
+      return r.ok ? { ok: true } : { ok: false, reason: `Connecting would create a cycle: ${(r.path ?? []).join(' → ')}`, reasonPl: 'To połączenie utworzyłoby pętlę – dane wróciłyby do składnika, z którego wychodzą.', cyclePath: r.path };
     },
   };
 
@@ -347,6 +347,20 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const o = need();
     o.state = state; o.undo = [...o.undo, a]; o.redo = [];
     changed();
+    pinPending(a.changeset.commands);
+  }
+  /** Connectors created 'pinned' without a pin (pin pending, see core checkConnect) get pinned at the source's current
+   *  output right after their changeset commits – the same follow-up runtime.connect has always done. */
+  function pinPending(cmds: readonly { type: string; target: string; payload: unknown }[]) {
+    for (const c of cmds) {
+      if (c.type !== 'core.connect') continue;
+      const k = (c.payload as { connector?: Connector } | undefined)?.connector;
+      if (!k || k.policy !== 'pinned' || k.pin) continue;
+      const id = c.target.slice(c.target.indexOf('/') + 1);
+      const ref = String(k.source.component);
+      if (ref.includes('/') && !ref.startsWith(need().ws + '/')) continue;
+      try { pin(id, k.id); } catch { /* stays pin-pending (engine uses the current output); the user can pin from the connection */ }
+    }
   }
 
   // ---------- workspace list / open ----------
@@ -990,7 +1004,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     connect(req) {
       const o = need(), k = connectorFor(o.state, req);
       const check = checkConnect(o.state, req.target.component, k, bus);
-      if (!check.ok) throw new Error(check.reason ?? 'Cannot connect');
+      if (!check.ok) throw Object.assign(new Error(check.reason ?? 'Cannot connect'), check.reasonPl ? { messagePl: check.reasonPl } : {});   // shell: errorText()
       dispatch({ type: 'core.connect', target: target(req.target.component), payload: { connector: k as unknown as Json } });
       if (wantsPin(o.state, req)) { try { pin(req.target.component, k.id); } catch { /* stays 'review' – the user can pin from the connection */ } }
       return k.id;

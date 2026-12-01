@@ -6,7 +6,8 @@ import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { checks, outputs } from './compute';
 import { fixtures } from './fixtures';
-import { ICON, LIBRARY, LibraryPart, emptyLibrary } from './model';
+import { ICON, LIBRARY, LibraryPart } from './model';
+import { starterLibrary } from './starter';
 
 const plugin = definePlugin({
   manifest: {
@@ -27,7 +28,8 @@ const plugin = definePlugin({
   },
   definition: {
     parts: { [LIBRARY]: definePart(LibraryPart) },
-    create: () => ({ [LIBRARY]: emptyLibrary() as never }),
+    // a new library starts with the built-in starter catalogue ("Katalog podstawowy"); library.clear empties it
+    create: () => ({ [LIBRARY]: starterLibrary() as never }),
   },
   outputs,
   commands,

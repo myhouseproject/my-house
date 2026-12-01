@@ -11,8 +11,9 @@ import { PortLabel } from '../common';
 import { contractsCompatible, contractsMappable } from '../canvas/graph';
 import { R } from '../router';
 import { MappingDialogSlot } from './mappingSlot';
+import { sourceCandidates } from '../../flows/sources';
 import { ImpactReportView } from '../impactView';
-import type { ImpactReport } from '../../core/runtime';
+import { connectReason, errorText, type ImpactReport } from '../../core/runtime';
 import { ext } from '../rt';
 
 /** Element URNs inside a payload (record `urn` fields and Scene3D `pick`s), capped. */
@@ -70,13 +71,15 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const policyLabel = { live: t('k.live'), review: t('k.review'), pinned: `📌 ${t('k.pinned')}` } as const;
   const consumers = (port: string) => Object.values(comps).filter(d => !d.component.lifecycle.deleted).flatMap(d => d.component.connectors.filter(k => String(k.source.component) === id && k.source.port === port).map(k => ({ d: d.component, k })));
   const undoToast = (text: string) => toast({ text, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
-  const guard = (fn: () => void) => { try { fn(); } catch (e) { toast({ text: `${t('err.action')} ${(e as Error).message}`, tone: 'danger' }); } };
+  const guard = (fn: () => void) => { try { fn(); } catch (e) { toast({ text: `${t('err.action')} ${errorText(e, locale)}`, tone: 'danger' }); } };
   const brokenReason = (k: Connector) => snap.problems.find(p => p.id === `${id}:broken:${k.id}`)?.message;
   const payloadOf = (k: Connector) => snap.outputs[String(k.source.component).split('/').pop()!]?.[k.source.port];
 
-  const candidates = pick ? Object.values(comps).filter(d => !d.component.lifecycle.deleted && d.component.id !== id).flatMap(d =>
-    (registry.get(d.component.type.id)?.manifest.ports.outputs ?? []).filter(o => contractsCompatible(o.contract, pick.contract) || contractsMappable(o.contract, pick.contract)).map(o => ({ comp: d.component, out: o }))) : [];
+  // compatible sources first (exact, then bridged minors), field-mapped Tables in a collapsed advanced group; never a
+  // source downstream of this component (it would close a loop)
+  const groups = pick ? sourceCandidates(snap.current!, registry, { component: id, port: pick.port, contract: pick.contract }) : { compatible: [], mapped: [] };
 
+  const isCurrent = (cid: string, port: string) => !!pick?.replace && String(pick.replace.source.component) === cid && pick.replace.source.port === port;
   const choose = (comp: { id: string; name: string }, outPort: string) => {
     const p = pick!;
     const req = { target: { component: id, port: p.port }, source: { component: comp.id, port: outPort } };
@@ -90,11 +93,11 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
           { type: 'core.connect', target: `${ws}/${id}`, payload: { connector: next as unknown as Json } },
         ]);
         setPick(null); undoToast(t('io.changedSource', { src: comp.name }));
-      } catch (e) { toast({ text: `${t('cv.refused')}: ${(e as Error).message}`, tone: 'danger' }); }
+      } catch (e) { toast({ text: `${t('cv.refused')}: ${errorText(e, locale)}`, tone: 'danger' }); }
       return;
     }
     const chk = runtime.canConnect(req);
-    if (!chk.ok) { toast({ text: `${t('cv.refused')}: ${chk.reason}${chk.cyclePath ? ' ' + chk.cyclePath.map(x => comps[x]?.component.name ?? x).join(' → ') : ''}`, tone: 'danger' }); return; }
+    if (!chk.ok) { toast({ text: `${t('cv.refused')}: ${connectReason(chk, locale)}${chk.cyclePath ? ' ' + chk.cyclePath.map(x => comps[x]?.component.name ?? x).join(' → ') : ''}`, tone: 'danger' }); return; }
     guard(() => {
       const kid = runtime.connect(req); setPick(null); undoToast(t('cv.connected', { src: comp.name, dst: c.name }));
       // E04-F02-S07: a mapped connector opens the field mapping editor right away
@@ -202,12 +205,24 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
             </button>)}
           </div> : null;
         })()}
-        {!candidates.length ? <p className="ds-hint">{t('new.noneYet')}</p> : (
-          <div className="sh-targetlist">{candidates.map(({ comp, out }) => (
-            <button key={comp.id + out.name} type="button" className="sh-cv__qitem" disabled={!!pick?.replace && String(pick.replace.source.component) === comp.id && pick.replace.source.port === out.name} onClick={() => choose(comp, out.name)}>
-              <span className="ds-grow"><strong>{comp.name}</strong> · {L(out.label)}</span><PortLabel contract={out.contract} label="" />
+        {!groups.compatible.length && !groups.mapped.length && <p className="ds-hint">{t('new.noneYet')}</p>}
+        {groups.compatible.length > 0 && (
+          <div className="sh-targetlist" aria-label={t('io.pickCompatible')}>{groups.compatible.map(({ comp, out, match }) => (
+            <button key={comp.id + out.name} type="button" className="sh-cv__qitem" disabled={isCurrent(comp.id, out.name)} onClick={() => choose(comp, out.name)}>
+              <span className="ds-grow"><strong>{comp.name}</strong> · {L(out.label)}{match === 'bridged' && <span className="ds-muted"> · {t('io.pickBridged')}</span>}</span><PortLabel contract={out.contract} label="" />
             </button>
           ))}</div>
+        )}
+        {groups.mapped.length > 0 && (
+          <details className="sh-targetlist sh-io__mapped" open={!groups.compatible.length}>
+            <summary className="ds-caps">{t('io.pickMapped')} ({groups.mapped.length})</summary>
+            <p className="ds-hint">{t('io.pickMappedHint')}</p>
+            {groups.mapped.map(({ comp, out }) => (
+              <button key={comp.id + out.name} type="button" className="sh-cv__qitem is-ghost" disabled={isCurrent(comp.id, out.name)} onClick={() => choose(comp, out.name)}>
+                <span className="ds-grow"><strong>{comp.name}</strong> · {L(out.label)} <span className="ds-muted">· {t('io.mapped')}</span></span><PortLabel contract={out.contract} label="" />
+              </button>
+            ))}
+          </details>
         )}
       </Dialog>
       <Dialog open={!!update} onClose={() => setUpdate(null)} title={locale === 'pl' ? 'Aktualizacja odwołania do innego obszaru' : 'Update a cross-workspace reference'} closeLabel={t('c.close')}

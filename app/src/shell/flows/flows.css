@@ -48,6 +48,8 @@
 }
 .fl-card.is-on { box-shadow: 0 0 0 2px var(--accent); }
 .fl-card.is-drop { background: var(--accent-tint); box-shadow: 0 0 0 2px var(--accent); }
+.fl-card.is-soon { opacity: .6; border-style: dashed; }
+.fl-card.is-soon .fl-card__name { color: var(--muted); }
 .fl-card--phone { position: relative; width: 100%; min-height: 0; }
 .fl-card__head { display: flex; gap: 8px; align-items: center; border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left; min-height: 32px; padding-right: 32px; }
 .fl-card__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
