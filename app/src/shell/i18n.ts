@@ -552,6 +552,7 @@ const S = {
   'save.pending': ['Zapisuję…', 'Saving…'],
   'sb.label': ['Pasek stanu', 'Status bar'],
   'tabs.label': ['Otwarte składniki', 'Open components'],
+  'tabs.all': ['Wszystkie karty ({n})', 'All tabs ({n})'],
   'tabs.busy': ['Dokończ bieżącą operację w edytorze, zanim przełączysz kartę.', 'Finish the current operation in the editor before switching tabs.'],
   'tabs.closeOthers': ['Zamknij pozostałe', 'Close others'],
   'tabs.discard': ['Odrzuć', 'Discard'],
