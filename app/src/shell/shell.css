@@ -406,3 +406,9 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-flowfilter { margin: 0; }
 .sh-pal__item.is-disabled { color: var(--muted); cursor: default; }
 .sh-pal__reason { display: block; font-size: 12px; color: var(--ink-3); }
+.sh-wire__end { position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--accent); background: var(--surface); cursor: grab; z-index: 3; padding: 0; }
+.sh-wire__end:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sh-node__menu { position: absolute; top: 4px; right: 4px; z-index: 2; }
+.sh-cv__find { width: 200px; }
+.sh-targetgroup { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.sh-targetgroup__name { margin: 4px 0 2px; font-weight: 600; font-size: 13px; }

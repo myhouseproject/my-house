@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import type { ComponentId } from '../../core/model';
 import type { ConnectRequest, ImpactReport } from '../../core/runtime';
 import {
-  Banner, Button, DATA_TYPES, Dialog, EmptyState, FRESHNESS, I, Icon, IconButton, Pane, Pill, PortGlyph, Segmented, Skeleton, StatusPill,
+  Banner, Button, DATA_TYPES, Dialog, EmptyState, FRESHNESS, I, Icon, IconButton, Menu, Pane, Pill, PortGlyph, Segmented, Skeleton, StatusPill,
   categoryToken, cx, dataTypeOf, useElementSize, useToast,
 } from '../../ds';
 import { useShell } from '../context';
@@ -50,6 +50,12 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
   const [sel, setSel] = useState<Sel>(focus ? { kind: 'node', id: focus } : null);
   useEffect(() => { if (focus) setSel({ kind: 'node', id: focus }); }, [focus]);
   const [drag, setDrag] = useState<Drag | null>(null);
+  /** E05-F02-S03: dragging the end of a selected wire re-targets it; dropping on empty space removes it. */
+  const [retarget, setRetarget] = useState<{ edge: GraphEdge; x: number; y: number } | null>(null);
+  const [findQ, setFindQ] = useState('');
+  const [retargetDialog, setRetargetDialog] = useState<GraphEdge | null>(null);
+  const [chain, setChain] = useState(false);
+  const [needsUpdate, setNeedsUpdate] = useState(false);
   const [picker, setPicker] = useState<{ node: string; source: Drag['source']; sx: number; sy: number } | null>(null);
   const [quick, setQuick] = useState<{ source?: Drag['source']; wx: number; wy: number; sx: number; sy: number } | null>(null);
   const [connectFrom, setConnectFrom] = useState<{ component: string; port?: string } | null>(null);
@@ -61,8 +67,10 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
   const name = (id: string) => nodeById.get(id)?.name ?? id;
   const lineage = sel?.kind === 'node' ? lineageSets(graph.edges, sel.id) : null;
   const cycleSet = new Set(cycle?.path ?? []);
-  const relSet = mode === 'lineage' && lineage && sel?.kind === 'node' ? new Set([sel.id, ...lineage.up, ...lineage.down]) : null;
-  const dimmed = (id: string) => mode === 'lineage' && lineage && sel?.kind === 'node' && id !== sel.id && !lineage.up.has(id) && !lineage.down.has(id);
+  const relSet = (mode === 'lineage' || chain) && lineage && sel?.kind === 'node' ? new Set([sel.id, ...lineage.up, ...lineage.down]) : null;
+  const chainOn = (mode === 'lineage' || chain) && lineage && sel?.kind === 'node';
+  const dimmed = (id: string) => (chainOn && id !== (sel as { id: string }).id && !lineage!.up.has(id) && !lineage!.down.has(id))
+    || (needsUpdate && !['stale', 'pinned-behind', 'blocked', 'error'].includes(nodeById.get(id)?.freshness ?? ''));
 
   const toWorld = (cx0: number, cy0: number) => {
     const r = ref.current!.getBoundingClientRect();
@@ -88,15 +96,15 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
     const pl = registry.get(type); if (!pl) return;
     const base = L(pl.manifest.name);
     const taken = new Set(graph.nodes.map(n => n.name)); let nm = base, i = 2; while (taken.has(nm)) nm = `${base} ${i++}`;
-    const id = runtime.createComponent({ type, name: nm });
-    let steps = 1;
-    if (source) {
-      const port = pl.manifest.ports.inputs.find(p => contractsCompatible(source.contract, p.contract));
-      if (port) { const req = { target: { component: id, port: port.name }, source: { component: source.component, port: source.port } }; if (runtime.canConnect(req).ok) { runtime.connect(req); steps++; } }
-    }
+    // E05-F02-S02: creation and wire are ONE changeset / one undo step (runtime.createComponent with connect)
+    const port = source ? pl.manifest.ports.inputs.find(p => contractsCompatible(source.contract, p.contract)) : undefined;
+    let id: string;
+    try {
+      id = runtime.createComponent({ type, name: nm, ...(source && port ? { connect: [{ target: { component: '', port: port.name }, source: { component: source.component, port: source.port } }] } : {}) });
+    } catch (e) { toast({ text: `${t('cv.refused')}: ${(e as Error).message}`, tone: 'danger' }); return; }
     setOverrides(o => ({ ...o, [id]: { x: wx, y: wy - 20 } }));
     setSel({ kind: 'node', id });
-    toast({ text: t('new.created', { name: nm }), action: { label: t('c.undo'), onClick: () => { for (let k = 0; k < steps; k++) runtime.undo(); } } });
+    toast({ text: t('new.created', { name: nm }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
   };
 
   // ---------- pointer handling ----------
@@ -124,7 +132,42 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
     setPicker(null); setQuick(null);
     ref.current?.setPointerCapture(e.pointerId);
   };
+  const onRetargetDown = (e: RPointerEvent, edge: GraphEdge) => {
+    if (mode !== 'wire' || e.button !== 0) return;
+    e.stopPropagation(); e.preventDefault();
+    const w = toWorld(e.clientX, e.clientY);
+    setRetarget({ edge, x: w.x, y: w.y });
+    ref.current?.setPointerCapture(e.pointerId);
+  };
+  const retargetTo = (edge: GraphEdge, target: { component: string; port: string } | null) => {
+    const k = snap.current!.components[edge.target.component]?.component.connectors.find(x => x.id === edge.connectorId);
+    if (!k) return;
+    if (!target) {
+      try { runtime.disconnect(edge.target.component, edge.connectorId); setSel(null); toast({ text: t('cv.removed'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }
+      catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
+      return;
+    }
+    if (target.component === edge.target.component && target.port === edge.target.port) return;
+    const tPlugin = registry.get(snap.current!.components[target.component]?.component.type.id ?? '');
+    const inPort = tPlugin?.manifest.ports.inputs.find(p => p.name === target.port);
+    const used = new Set(snap.current!.components[target.component]?.component.connectors.map(x => x.id) ?? []);
+    let id = `c-${target.port}`; for (let i = 2; used.has(id) && !(target.component === edge.target.component && id === k.id); i++) id = `c-${target.port}-${i}`;
+    const next = { id, target: { port: target.port }, source: k.source, policy: inPort?.defaultPolicy ?? k.policy, ...(k.filter ? { filter: k.filter } : {}) };
+    try {
+      // same validation as a new connect: the bus re-checks contracts, cardinality and cycles inside the transaction
+      runtime.transact(t('cv.retargeted'), [
+        { type: 'core.disconnect', target: `${ws.id}/${edge.target.component}`, payload: { connectorId: k.id } },
+        { type: 'core.connect', target: `${ws.id}/${target.component}`, payload: { connector: next as never } },
+      ]);
+      setSel(null);
+      toast({ text: t('cv.retargetedTo', { name: name(target.component) }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+    } catch (err) {
+      const m = (err as Error).message;
+      if (/cycle/i.test(m)) setCycle({ path: [], reason: m }); else toast({ text: `${t('cv.refused')}: ${m}`, tone: 'danger' });
+    }
+  };
   const onPointerMove = (e: RPointerEvent) => {
+    if (retarget) { const w = toWorld(e.clientX, e.clientY); setRetarget({ ...retarget, x: w.x, y: w.y }); return; }
     if (drag) { const w = toWorld(e.clientX, e.clientY); setDrag({ ...drag, x: w.x, y: w.y }); return; }
     const g = gesture.current; if (!g) return;
     const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
@@ -133,6 +176,16 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
     else if (g.kind === 'node' && mode === 'wire' && g.moved) setOverrides(o => ({ ...o, [g.id!]: { x: g.ox + dx / view.k, y: g.oy + dy / view.k } }));
   };
   const onPointerUp = (e: RPointerEvent) => {
+    if (retarget) {
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const inPort = el?.closest<HTMLElement>('[data-port-in]');
+      const node = el?.closest<HTMLElement>('[data-node]');
+      const edge = retarget.edge;
+      setRetarget(null);
+      if (inPort) { const [component, port] = inPort.dataset.portIn!.split('::'); retargetTo(edge, { component, port }); }
+      else if (!node) retargetTo(edge, null);
+      return;
+    }
     if (drag) {
       const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       const inPort = el?.closest<HTMLElement>('[data-port-in]');
@@ -214,6 +267,21 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
           options={[{ value: 'wire', label: t('cv.wire'), icon: I.link }, { value: 'lineage', label: t('cv.lineage'), icon: I.connections }]} />}
         {mode === 'wire' && <Button icon={I.create} onClick={() => { const c = { wx: (size.width / 2 - view.x) / view.k, wy: (size.height / 2 - view.y) / view.k }; setQuick({ ...c, sx: size.width / 2 - 140, sy: 60 }); }}>{t('cv.add')}</Button>}
         {mode === 'wire' && <Button variant="ghost" icon={I.layout} onClick={() => { setOverrides({}); setTimeout(fit, 0); }}>{t('cv.autoLayout')}</Button>}
+        {!isPhone && (
+          <form className="sh-cv__find" role="search" onSubmit={e => {
+            e.preventDefault();
+            const q = findQ.trim().toLowerCase(); if (!q) return;
+            const hit = graph.nodes.find(n => n.name.toLowerCase().includes(q) || n.id.includes(q));
+            if (!hit) { toast({ text: t('cv.findNone', { q: findQ }) }); return; }
+            setSel({ kind: 'node', id: hit.id }); setFocusNode(hit.id);
+            const b = boxes[hit.id]; if (b) setView(v => ({ ...v, x: size.width / 2 - (b.x + b.w / 2) * v.k, y: size.height / 2 - (b.y + b.h / 2) * v.k }));
+            ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(hit.id)}"]`)?.focus({ preventScroll: true });
+          }}>
+            <input className="sh-cv__qinput" value={findQ} onChange={e => setFindQ(e.target.value)} placeholder={t('cv.find')} aria-label={t('cv.find')} />
+          </form>
+        )}
+        {mode === 'wire' && <Button variant={chain ? 'primary' : 'ghost'} size="sm" aria-pressed={chain} disabled={sel?.kind !== 'node'} onClick={() => setChain(c => !c)}>{t('cv.chain')}</Button>}
+        <Button variant={needsUpdate ? 'primary' : 'ghost'} size="sm" aria-pressed={needsUpdate} onClick={() => setNeedsUpdate(v => !v)}>⚠ {t('cv.needsUpdate')}</Button>
         <span className="ds-grow" />
         {!isPhone && <span className="ds-hint sh-cv__hint">{mode === 'lineage' ? t('cv.hintLineage') : t('cv.hintWire')}</span>}
       </div>
@@ -229,18 +297,31 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
                 dim={!!relSet && !(relSet.has(e.source.component) && relSet.has(e.target.component))}
                 highlight={lineage && sel?.kind === 'node' ? (e.target.component === sel.id || lineage.up.has(e.target.component) ? 'up' : e.source.component === sel.id || lineage.down.has(e.source.component) ? 'down' : undefined) : undefined}
                 onSelect={() => setSel({ kind: 'edge', id: e.id })} />)}
+              {retarget && (() => {
+                const e = retarget.edge, sn = nodeById.get(e.source.component);
+                if (!sn || !boxes[sn.id]) return null;
+                const a = portPoint(boxes[sn.id], 'out', Math.max(0, sn.outputs.findIndex(p => p.name === e.source.port)));
+                return <path d={wirePath(a, { x: retarget.x, y: retarget.y })} className="sh-wire__temp" stroke={DATA_TYPES.find(d => d.id === e.dataType)?.color} />;
+              })()}
               {drag && boxes[drag.source.component] && (() => {
                 const n = nodeById.get(drag.source.component)!; const idx = n.outputs.findIndex(o => o.name === drag.source.port);
                 const a = portPoint(boxes[n.id], 'out', idx);
                 return <path d={wirePath(a, { x: drag.x, y: drag.y })} className="sh-wire__temp" stroke={dataTypeOf(drag.source.contract).color} />;
               })()}
             </svg>
+            {mode === 'wire' && selEdge && !retarget && (() => {
+              const tn = nodeById.get(selEdge.target.component), tb = tn && boxes[tn.id];
+              if (!tn || !tb) return null;
+              const pt = portPoint(tb, 'in', Math.max(0, tn.inputs.findIndex(p => p.name === selEdge.target.port)));
+              return <button type="button" className="sh-wire__end" style={{ left: pt.x - 9, top: pt.y - 9 }} aria-label={t('cv.retargetHandle')} title={t('cv.retargetHandle')}
+                onPointerDown={e => onRetargetDown(e, selEdge)} onClick={e => { e.stopPropagation(); setRetargetDialog(selEdge); }} />;
+            })()}
             {graph.nodes.map(n => boxes[n.id] && (
               <NodeCard key={n.id} node={n} box={boxes[n.id]} mode={mode} selected={sel?.kind === 'node' && sel.id === n.id}
                 dim={!!dimmed(n.id)} cycle={cycleSet.has(n.id)} focusable={(focusNode ?? graph.nodes[0]?.id) === n.id}
                 rel={lineage && sel?.kind === 'node' ? (lineage.up.has(n.id) ? 'up' : lineage.down.has(n.id) ? 'down' : undefined) : undefined}
                 drag={drag} onPointerDown={e => onNodePointerDown(e, n.id)} onPortDown={onPortDown}
-                onOpen={() => !n.external && navigate(R.component(ws.id, n.id))}
+                onOpen={() => !n.external && navigate(R.component(ws.id, n.id))} onConnectMenu={port => setConnectFrom({ component: n.id, port })}
                 onFocus={() => setFocusNode(n.id)} />
             ))}
           </div>
@@ -257,6 +338,23 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
         </div>
         {pane}
       </div>
+      {retargetDialog && (() => {
+        const e = retargetDialog;
+        const { ok } = compatibleInputs(graph, { component: e.source.component, port: e.source.port });
+        const opts = [...ok, ...graph.nodes.filter(n => n.id === e.target.component).flatMap(n => n.inputs.filter(p => p.name === e.target.port).map(p => ({ component: n.id, port: p.name, label: p.label, contract: p.contract, occupied: true })))];
+        return (
+          <Dialog open onClose={() => setRetargetDialog(null)} title={t('cv.retargetTitle')} closeLabel={t('c.close')} footer={<>
+            <Button variant="danger" onClick={() => { retargetTo(e, null); setRetargetDialog(null); }}>{t('k.disconnect')}</Button><span className="ds-grow" />
+            <Button onClick={() => setRetargetDialog(null)}>{t('c.cancel')}</Button></>}>
+            <div className="sh-targetlist">{opts.filter((o, i, a) => a.findIndex(x => x.component === o.component && x.port === o.port) === i).map(o => (
+              <button key={o.component + o.port} type="button" className="sh-cv__qitem" disabled={o.component === e.target.component && o.port === e.target.port}
+                onClick={() => { retargetTo(e, { component: o.component, port: o.port }); setRetargetDialog(null); }}>
+                <span className="ds-grow"><strong>{name(o.component)}</strong> · {L(o.label)}</span>
+              </button>
+            ))}</div>
+          </Dialog>
+        );
+      })()}
       {connectFrom && <ConnectDialog from={connectFrom} graph={graph} onClose={() => setConnectFrom(null)}
         onConnect={(req) => { if (tryConnect(req)) setConnectFrom(null); }}
         onCreate={src => { setConnectFrom(null); overlays.openNew({ ws: ws.id, source: src }); }} />}
@@ -270,8 +368,8 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
 }
 
 // ---------- node card ----------
-function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable }: {
-  node: GraphNode; box: Box; mode: CanvasMode; selected: boolean; dim: boolean; cycle: boolean; rel?: 'up' | 'down'; drag: Drag | null; focusable: boolean;
+function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable, onConnectMenu }: {
+  node: GraphNode; box: Box; mode: CanvasMode; selected: boolean; dim: boolean; cycle: boolean; rel?: 'up' | 'down'; drag: Drag | null; focusable: boolean; onConnectMenu?(port: string): void;
   onPointerDown(e: RPointerEvent): void; onPortDown(e: RPointerEvent, n: GraphNode, port: string, contract: string): void; onOpen(): void; onFocus(): void;
 }) {
   const { t, L, locale, typeName } = useShell();
@@ -283,6 +381,11 @@ function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPoint
       className={cx('sh-node', selected && 'is-selected', dim && 'is-dim', cycle && 'is-cycle', n.external && 'is-ghost', n.planned && 'is-planned', rel && `is-${rel}`)}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderLeftColor: cat.color }}
       onPointerDown={onPointerDown} onDoubleClick={onOpen} onFocus={onFocus}>
+      {mode === 'wire' && !n.external && n.outputs.length > 0 && onConnectMenu && (
+        <div className="sh-node__menu" onPointerDown={e => e.stopPropagation()}>
+          <Menu size="sm" label={`${t('cv.connectTo')}: ${n.name}`} items={n.outputs.map(o => ({ id: o.name, label: `${t('cv.connectTo')} ${L(o.label)}`, icon: I.link, onSelect: () => onConnectMenu(o.name) }))} />
+        </div>
+      )}
       <div className="sh-node__head">
         {n.external ? <span className="sh-ticon"><Icon d={I.link} size={16} /></span> : <TypeIcon typeId={n.typeId} tinted size={16} />}
         <div className="ds-grow">
@@ -411,12 +514,17 @@ function ConnectDialog({ from, graph, onClose, onConnect, onCreate }: {
         </fieldset>
       )}
       <fieldset className="sh-fieldset"><legend className="ds-label">{t('cv.compatible')}</legend>
-        {ok.length ? <div className="sh-targetlist">{ok.map(o => (
-          <label key={portKey(o.component, o.port)} className={cx('sh-radio sh-target', o.occupied && 'is-occupied')}>
-            <input type="radio" name="tgt" checked={target === portKey(o.component, o.port)} onChange={() => setTarget(portKey(o.component, o.port))} />
-            <span className="ds-grow"><strong>{nm(o.component)}</strong> · <PortLabel contract={o.contract} label={L(o.label)} fill={o.occupied ? 'filled' : 'hollow'} /></span>
-            {o.occupied && <span className="ds-muted sh-small">{t('cv.occupied')}</span>}
-          </label>
+        {ok.length ? <div className="sh-targetlist">{[...new Set(ok.map(o => o.component))].map(cid => (
+          <div key={cid} role="group" aria-label={nm(cid)} className="sh-targetgroup">
+            <p className="sh-targetgroup__name">{nm(cid)}</p>
+            {ok.filter(o => o.component === cid).map(o => (
+              <label key={portKey(o.component, o.port)} className={cx('sh-radio sh-target', o.occupied && 'is-occupied')}>
+                <input type="radio" name="tgt" checked={target === portKey(o.component, o.port)} onChange={() => setTarget(portKey(o.component, o.port))} />
+                <span className="ds-grow"><PortLabel contract={o.contract} label={L(o.label)} fill={o.occupied ? 'filled' : 'hollow'} /></span>
+                {o.occupied && <span className="ds-muted sh-small">{t('cv.occupied')}</span>}
+              </label>
+            ))}
+          </div>
         ))}</div> : <p className="ds-hint">{t('cv.noCompatible')}</p>}
       </fieldset>
       {no.length > 0 && <p className="ds-hint">{t('cv.incompatible')}: {[...new Set(no.map(o => `${nm(o.component)} · ${L(o.label)}`))].slice(0, 8).join(', ')}{no.length > 8 ? '…' : ''}</p>}
