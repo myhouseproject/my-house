@@ -25,6 +25,8 @@ export const ModelSlab = z.object({
   id: Id, level: Id, thickness_mm: PV,
   boundary: z.union([z.object({ follow: z.enum(['outer-core', 'outer-finish']) }), z.object({ loop: LoopS })]),
   holes: z.array(LoopS).default([]),
+  /** The slab above the storey (strop nad kondygnacją, under the roof) instead of the one under its floor. */
+  over: z.boolean().optional(),
 });
 export type ModelSlab = z.infer<typeof ModelSlab>;
 /** Per-edge roof definition (R1 E-3, R2): N = min y, S = max y, W = min x, E = max x of the footprint. */

@@ -45,7 +45,7 @@ const settings = (parts: Parts): ModelPart => readPart<ModelPart>(parts, MODEL);
 export function authored(part: ModelPart): AuthoredBuilding {
   return {
     autoSlabs: part.autoSlabs !== false,
-    slabs: (part.slabs ?? []).map(s => ({ id: s.id, level: s.level, thickness: s.thickness_mm, boundary: s.boundary, holes: s.holes })),
+    slabs: (part.slabs ?? []).map(s => ({ id: s.id, level: s.level, thickness: s.thickness_mm, boundary: s.boundary, holes: s.holes, ...(s.over ? { over: true } : {}) })),
     roofs: (part.roofs ?? []).map(r => roofKernelOf(r)),
     stairs: (part.stairs ?? []).map(s => ({ id: s.id, from: s.from, to: s.to, kind: s.kind, path: s.path, width: s.width_mm, going: s.going_mm, ...(s.risers ? { risers: s.risers } : {}) })),
   };
@@ -56,7 +56,7 @@ export function assembly(ctx: Pick<ComputeContext, 'workspace' | 'componentId'>,
   const levels = levelsOf(inputs);
   const prefixes = new Map(levels.map(g => [g.level.id, urnPrefixOf(g)]));
   const building = assembleBuilding(levels.map(g => planOf(g, own.get(g.level.id))), authored(part));
-  const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).map(r => r.id), ...(part.stairs ?? []).map(s => s.id), ...building.levels.map(l => `SL-${l.level.id}`)]);
+  const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).map(r => r.id), ...(part.stairs ?? []).map(s => s.id), ...building.levels.flatMap(l => [`SL-${l.level.id}`, `SL-${l.level.id}-top`])]);
   const modelPrefix = `${ctx.workspace}/${ctx.componentId}`;
   const urn = (levelId: string, el: string) => `${owned.has(el) ? modelPrefix : prefixes.get(levelId) ?? `level-${levelId}`}#${el}`;
   return { building, inputs: levels, urn, owned, modelPrefix };
@@ -107,7 +107,16 @@ export function geometryBuilding(a: Assembly) {
   const roofs = a.building.levels.flatMap(L => L.roofs.map(r => ({ urn: a.urn(L.level.id, r.id), outline: r.outline as P2[], pitchDeg: r.pitchDeg.v, ridge_mm: r.ridge.v, status: r.status })));
   const stairs = a.building.levels.flatMap(L => L.stairs.map(s => ({ urn: a.urn(L.level.id, s.id), from: L.level.id, to: (s as { to?: string }).to ?? '', outline: s.outline as P2[], risers: Math.max(1, s.risers) })));
   const voids = a.building.levels.flatMap(L => L.slabs.flatMap(s => s.holes.map((h, i) => ({ urn: `${a.urn(L.level.id, s.id)}.H${i + 1}`, level: L.level.id, outline: h as P2[] }))));
-  const levels = a.inputs.map(({ solution: _s, ...g }) => g);
+  // the model's slabs (floor slabs and the ceiling slab over the top storey) travel in their storey; top_mm relative to its FFL
+  const solved = new Map(a.building.levels.map(L => [L.level.id, L]));
+  const levels = a.inputs.map(({ solution: _s, ...g }) => {
+    const L = solved.get(g.level.id);
+    if (!L?.slabs.length) return g;
+    const prev = (g as { slabs?: { urn: string }[] }).slabs ?? [];
+    const have = new Set(prev.map(x => x.urn));
+    const own = L.slabs.filter(x => x.outline.length >= 3 && x.thickness.v > 0).map(x => ({ urn: a.urn(L.level.id, x.id), outline: x.outline as P2[], thickness_mm: x.thickness.v, top_mm: r1(x.top.v - L.level.elevation.v), status: x.status, ...((x as { over?: boolean }).over ? { over: true } : {}) })).filter(x => !have.has(x.urn));
+    return { ...g, slabs: [...prev, ...own] };
+  });
   const s = weakest([...levels.map(l => l.status), ...roofs.map(r => r.status)]);
   // `problems` (kernel problems of the assembly, pl/en) travels as an extra key – read by the model's check.
   const problems = [...a.building.problems, ...a.building.levels.flatMap(l => l.problems)];

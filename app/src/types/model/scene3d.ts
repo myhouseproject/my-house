@@ -3,6 +3,7 @@
 // component (`owner`, for EditorProps.dispatchTo), `level`, `kind`, layer `materials` and `status`.
 import type { BuildingSolution, Loop, PlanSolution, Status } from '../../kernel/api';
 import type { SolvedRoofEx } from '../../kernel/building/roof';
+import type { SolvedSlabEx } from '../../kernel/building/slab';
 import type { SolvedStairEx } from '../../kernel/building/stair';
 import { parseUrn } from '../../sdk';
 import type { ModelRoof, P2, P3, Scene3D, SceneKind, SceneMaterial, SceneNode } from './model';
@@ -155,9 +156,12 @@ export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scen
       const el = urn(lid, r.id);
       add({ id: `${el}.F`, layer: 'finishes', material: 'floor', ...meta(L, el, 'floor', r.status), geometry: { kind: 'polygon', outline: r.polygon.map(m2), z: m(z + 2) }, world: r.polygon.map(([x, y]) => [x, y, z + 2] as P3) });
     }
-    for (const s of L.slabs) {
-      const el = urn(lid, s.id);
-      add({ id: el, layer: 'structure', material: 'slab', ...meta(L, el, 'slab', s.status), ...extrusion(s.outline, s.top.v - s.thickness.v, s.top.v, s.holes) });
+    for (const s of L.slabs as SolvedSlabEx[]) {
+      const el = urn(lid, s.id), z0 = s.top.v - s.thickness.v, z1 = s.top.v;
+      // a ceiling slab rising above the wall tops: the part above them is wrapped by the façade (rim on the outer-finish outline)
+      const rimFrom = s.rim && s.rimFrom !== undefined && s.rimFrom > z0 + 0.5 && s.rimFrom < z1 - 0.5 ? s.rimFrom : null;
+      add({ id: el, layer: 'structure', material: 'slab', ...meta(L, el, 'slab', s.status), ...extrusion(s.outline, z0, rimFrom ?? z1, s.holes) });
+      if (rimFrom !== null) add({ id: `${el}:rim`, layer: 'structure', material: 'exterior', ...meta(L, el, 'slab', s.status), ...extrusion(s.rim!, rimFrom, z1, s.holes) });
     }
     for (const r of L.roofs as SolvedRoofEx[]) {
       const el = urn(lid, r.id);
