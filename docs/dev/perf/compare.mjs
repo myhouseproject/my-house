@@ -1,5 +1,5 @@
 // Compare benchmark results with the main-branch baseline (E38-F02-S01): fails when a metric exceeds its budget or
-// regressed by more than 10 % – where the increase is also more than 2 % of the budget, so runner noise on tiny
+// regressed by more than 20 % – where the change is also more than 5 % of the budget (shared runners: browser timings vary ±25 %), so runner noise on tiny
 // timings (a 14 ms median moving by 2 ms) does not fail a PR. Writes a Markdown table
 // with the trend (baseline → current) to $GITHUB_STEP_SUMMARY when set.
 // Usage: node docs/dev/perf/compare.mjs current.json [baseline.json]   (several current files may be merged first)
@@ -16,13 +16,13 @@ for (const [k, m] of Object.entries(cur)) {
   const sign = up ? -1 : 1;
   const delta = b ? sign * (m.value - b) / b : 0;
   const overBudget = up ? m.value < m.budget : m.value > m.budget;
-  const regressed = b !== undefined && delta > 0.10 && sign * (m.value - b) > 0.02 * m.budget;
+  const regressed = b !== undefined && delta > 0.20 && sign * (m.value - b) > 0.05 * m.budget;
   if (overBudget) failures.push(`${k}: ${m.value} ${m.unit} ${up ? '<' : '>'} budget ${m.budget}`);
   if (regressed) failures.push(`${k}: ${b} → ${m.value} ${m.unit} (${up ? '−' : '+'}${(delta * 100).toFixed(0)} %)`);
   rows.push(`| ${k} | ${b ?? '—'} | ${m.value} | ${b ? `${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)} %` : 'new'} | ${m.budget} ${m.unit} | ${overBudget || regressed ? '✗' : '✓'} |`);
 }
 const md = ['### Benchmarks (synthetic fixtures)', '', '| Metric | main | this run | trend | budget | |', '|---|---|---|---|---|---|', ...rows, '',
-  failures.length ? `**Failed:**\n${failures.map(f => `- ${f}`).join('\n')}` : 'All budgets met, no regression > 10 %.', ''].join('\n');
+  failures.length ? `**Failed:**\n${failures.map(f => `- ${f}`).join('\n')}` : 'All budgets met, no regression > 20 %.', ''].join('\n');
 console.log(md);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
 if (failures.length) process.exitCode = 1;
