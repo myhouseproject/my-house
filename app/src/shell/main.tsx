@@ -11,7 +11,7 @@ import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { BottomNav, Rail, TopBar } from './chrome';
 import { AssistantPane, CommandPalette, ConflictBanner, ProblemsPanel, SaveDialog, useAutosave } from './overlays';
-import { NewWorkspaceHost } from './flowsMount';
+import { NewWorkspaceHost, WorkflowAutoAssign } from './flowsMount';
 import { PhoneSwitcher, TabBar, useTabSync } from './TabBar';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
@@ -135,6 +135,7 @@ function Shell() {
       <NewComponentSheet />
       <SaveDialog />
       <NewWorkspaceHost />
+      <WorkflowAutoAssign />
     </div>
   );
 }

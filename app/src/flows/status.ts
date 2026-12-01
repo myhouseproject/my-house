@@ -58,14 +58,20 @@ export function computeTaskStatuses(inst: WorkflowInstance, state: Pick<ProjectS
 
 export type NextAction =
   | { kind: 'create'; task: string; type?: string }
+  /** An existing component of a recommended type is not assigned to any task yet – assign it instead of creating. */
+  | { kind: 'assign'; task: string; component: ComponentId }
   | { kind: 'fix'; task: string; component: ComponentId }
   | { kind: 'update'; task: string; component: ComponentId }
   | { kind: 'finish'; task: string }
   | { kind: 'complete' }
   | { kind: 'none' };
 
-/** The next suggested step: first task (in flow order) with problems, then empty, then in progress, then not ticked. */
-export function nextStep(inst: WorkflowInstance, st: Record<string, TaskStatus>, statuses: Record<ComponentId, ComponentStatus | undefined>): NextAction {
+/**
+ * The next suggested step: first task (in flow order) with problems, then empty, then in progress, then not ticked.
+ * With `state`, components made outside the workflow count: before suggesting a new component, the first empty task
+ * with a matching UNASSIGNED component (right type, in no task of this flow) suggests assigning it.
+ */
+export function nextStep(inst: WorkflowInstance, st: Record<string, TaskStatus>, statuses: Record<ComponentId, ComponentStatus | undefined>, state?: Pick<ProjectState, 'components'>): NextAction {
   if (!inst.def.tasks.length) return { kind: 'none' };
   const order = topoOrder(inst.def);
   const first = (s: TaskState) => order.find(id => st[id]?.state === s);
@@ -75,7 +81,20 @@ export function nextStep(inst: WorkflowInstance, st: Record<string, TaskStatus>,
     return { kind: 'fix', task: p, component: c };
   }
   const e = first('empty');
-  if (e) return { kind: 'create', task: e, type: inst.def.tasks.find(t => t.id === e)!.recommendedTypes[0] };
+  if (e) {
+    if (state) {
+      // an unassigned component that fits an empty task is the cheapest step: assign it (first such task in flow order)
+      for (const id of order) {
+        if (st[id]?.state !== 'empty') continue;
+        const task = inst.def.tasks.find(t => t.id === id)!;
+        const m = Object.values(state.components)
+          .filter(lc => !lc.component.lifecycle.deleted && !inst.assignments[lc.component.id] && task.recommendedTypes.includes(lc.component.type.id))
+          .sort((a, b) => task.recommendedTypes.indexOf(a.component.type.id) - task.recommendedTypes.indexOf(b.component.type.id) || a.component.name.localeCompare(b.component.name, 'pl'))[0];
+        if (m) return { kind: 'assign', task: id, component: m.component.id };
+      }
+    }
+    return { kind: 'create', task: e, type: inst.def.tasks.find(t => t.id === e)!.recommendedTypes[0] };
+  }
   const g = first('progress');
   if (g) return { kind: 'update', task: g, component: st[g].components.find(x => statuses[x]?.freshness !== 'fresh') ?? st[g].components[0] };
   const f = first('fresh');

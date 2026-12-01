@@ -155,10 +155,17 @@ export interface Runtime extends ProjectRuntime {
   /** Routed edit (EditorProps.dispatchTo, E07-F01-S03): the editor of `from` writes to `component`, which must be
    *  `from` itself or one of its upstream sources. Same bus, same undo stack. Throws a clear error otherwise. */
   dispatchTo(from: ComponentId, component: string, type: string, payload: Json, opts?: { label?: string; claim?: CommandEnvelope['claim']; group?: string }): string;
+  /** Register a changeset amender: called with the current state and the commands of every new changeset (transact,
+   *  dispatch, createComponent …) just before it is applied; the commands it returns are appended to the SAME changeset
+   *  (one undo step). Used by the shell to assign new components to workflow tasks. Returns an unregister function. */
+  amendChangesets(fn: ChangesetAmender): () => void;
   /** Wait until pending engine evaluations and draft writes settle (tests, before export). */
   idle(): Promise<void>;
   dispose(): void;
 }
+
+/** See Runtime.amendChangesets. Must be pure and fast; a throwing amender is ignored. */
+export type ChangesetAmender = (state: ProjectState, cmds: readonly CommandInput[]) => CommandInput[] | undefined | void;
 
 export const slugify = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[łŁ]/g, 'l').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'item';
@@ -428,8 +435,26 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   // ---------- commands ----------
 
+  // ---- changeset amenders (Runtime.amendChangesets) ----
+  const amenders = new Set<ChangesetAmender>();
+  function amended(state: ProjectState, cmds: CommandInput[]): CommandInput[] {
+    if (!amenders.size) return cmds;
+    let out = cmds;
+    for (const a of amenders) {
+      try { const extra = a(state, out); if (extra?.length) out = [...out, ...extra]; } catch { /* an amender never blocks a change */ }
+    }
+    return out;
+  }
+
   function dispatch(cmd: CommandInput, opts?: { group?: string }): string {
     const o = need();
+    if (!opts?.group && amenders.size) {
+      const all = amended(o.state, [cmd]);
+      if (all.length > 1) {
+        const label = cmd.label ?? describeCommand(env.envelope(cmd), bus, o.state, locale);
+        return transactRaw(label, all);
+      }
+    }
     const e = env.envelope(cmd);
     const last = o.undo.length > o.savedAt ? o.undo.at(-1) : undefined;   // never merge into a saved changeset
     if (opts?.group && last?.group === opts.group) {
@@ -461,6 +486,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   function transact(label: string, cmds: CommandInput[], opts?: ChangeMode): string {
     if (opts) return withMode(opts, () => transact(label, cmds));
+    return transactRaw(label, amended(need().state, cmds));
+  }
+  function transactRaw(label: string, cmds: CommandInput[]): string {
     const o = need();
     const cs = withMeta(env.changeset(label, cmds));
     const r = applyChangeset(o.state, cs, bus);
@@ -935,6 +963,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       dispatch({ type: 'core.updateWorkspace', target: wsTarget(), payload: { patch: patch as unknown as Json } });
     },
     dispatch, transact, createComponent, withMode,
+    amendChangesets(fn) { amenders.add(fn); return () => { amenders.delete(fn); }; },
     renameComponent: (id, name, description) => { dispatch({ type: 'core.renameComponent', target: target(id), payload: { name, ...(description !== undefined ? { description } : {}) } }); },
     moveComponent: (id, folder) => { dispatch({ type: 'core.moveComponent', target: target(id), payload: { folder: folder ?? null } }); },
     deleteComponent: id => { dispatch({ type: 'core.deleteComponent', target: target(id), payload: {} }); },

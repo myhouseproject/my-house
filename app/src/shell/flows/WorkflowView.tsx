@@ -10,7 +10,7 @@ import { useShell } from '../context';
 import { TypeIcon } from '../common';
 import { R } from '../router';
 import {
-  TASK_KINDS, TASK_STATE, exportWorkflow, fileNameFor, importWorkflow, kindInfo, taskColumns, topoOrder, workflowOps,
+  TASK_KINDS, TASK_STATE, exportWorkflow, unassignedMatches, fileNameFor, importWorkflow, kindInfo, taskColumns, topoOrder, workflowOps,
   type FlowFormat, type TaskStatus, type WorkflowInstance, type WorkflowSettings,
 } from '../../flows';
 import { readComponentDrag, setComponentDrag, tr, useWorkflows, DRAG_MIME, type Locale } from './useWorkflows';
@@ -143,6 +143,8 @@ export function WorkflowView({ selected: selIn, onSelect, onOpenComponent, showP
       case 'create': return { text: next.type ? tr(locale, 'nextCreate', v(next.task, undefined, next.type)) : tr(locale, 'nextCreateAny', v(next.task)),
         action: next.type ? <Button size="sm" variant="primary" icon={I.create} data-next="create" onClick={() => createForTask(inst.id, next.task, next.type!)}>{tr(locale, 'create')}</Button>
           : <Button size="sm" onClick={() => select({ flow: inst.id, task: next.task })}>{tr(locale, 'open')}</Button> };
+      case 'assign': return { text: tr(locale, 'nextAssign', v(next.task, next.component)),
+        action: <Button size="sm" variant="primary" icon={I.link} data-next="assign" onClick={() => edit(tr(locale, 'assign'), w => workflowOps.assign(w, inst.id, [next.component], next.task))}>{tr(locale, 'assignNow')}</Button> };
       case 'fix': return { text: tr(locale, 'nextFix', v(next.task, next.component)), action: <Button size="sm" onClick={() => open(next.component)}>{tr(locale, 'open')}</Button> };
       case 'update': return { text: tr(locale, 'nextUpdate', v(next.task, next.component)), action: <Button size="sm" onClick={() => open(next.component)}>{tr(locale, 'open')}</Button> };
       case 'finish': return { text: tr(locale, 'nextFinish', v(next.task)), action: <Button size="sm" icon={I.check} onClick={() => edit(tr(locale, 'markDone'), w => workflowOps.setDone(w, inst.id, next.task, true))}>{tr(locale, 'markDone')}</Button> };
@@ -174,6 +176,8 @@ export function WorkflowView({ selected: selIn, onSelect, onOpenComponent, showP
       ...(t.recommendedTypes.length ? [{ id: 'sep', label: '', separator: true }] : []),
       { id: 'assign', label: tr(locale, 'assignExisting'), icon: I.link, onSelect: () => select({ flow: inst.id, task: taskId }) },
     ];
+    // components of a recommended type made outside the workflow and not assigned to any task yet
+    const fits = s && dropOn !== taskId ? unassignedMatches(inst, snap.current!, taskId).filter(lc => s.missingTypes.includes(lc.component.type.id)) : [];
     const pos = layout.pos[taskId];
     const before = inst.def.edges.filter(e => e.to === taskId).map(e => taskName(e.from));
     return (
@@ -196,7 +200,15 @@ export function WorkflowView({ selected: selIn, onSelect, onOpenComponent, showP
               <TypeIcon typeId={comps[id].component.type.id} size={14} /><span>{compName(id)}</span>
             </button>
           ))}
-          {!shown.length && dropOn !== taskId && <span className="fl-card__hint">{t.recommendedTypes.slice(0, 2).map(typeName).join(', ') || info.label[locale]}</span>}
+          {fits.length > 0 && (
+            <button type="button" className="fl-card__match" data-match={fits[0].component.id}
+              title={tr(locale, 'matchAssign', { c: fits[0].component.name, task: t.name[locale] })}
+              aria-label={tr(locale, 'matchAssign', { c: fits[0].component.name, task: t.name[locale] })}
+              onClick={() => edit(tr(locale, 'assign'), w => workflowOps.assign(w, inst.id, [fits[0].component.id], taskId))}>
+              {tr(locale, 'matchHint', { list: fits.slice(0, 2).map(f => f.component.name).join(', ') + (fits.length > 2 ? ` +${fits.length - 2}` : '') })}
+            </button>
+          )}
+          {!shown.length && !fits.length && dropOn !== taskId && <span className="fl-card__hint">{t.recommendedTypes.slice(0, 2).map(typeName).join(', ') || info.label[locale]}</span>}
           {dropOn === taskId && <span className="fl-card__hint">{tr(locale, 'dropHere')}</span>}
         </div>
         <div className="fl-card__add">
