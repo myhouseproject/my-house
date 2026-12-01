@@ -1,24 +1,56 @@
-// Placeholder ('planned') – manifest, ports and a friendly planned editor; the real editor comes in R4.
-import { definePlannedPlugin, input, output } from '../../sdk';
+// Cladding (Okładziny) – tile layouts, boards, paint and plaster per surface with options A/B/C (E19).
+// Inputs: surfaces of a room (SurfaceSet, review policy, element filter), products (ProductRef, pinned), patterns
+// (PatternLibrary, pinned), service points (snaps for the start point). Without a connected room the component
+// still works on free-form surfaces (ux principle 2). Outputs: FinishLayout@1 (frozen R2 contract), Quantities,
+// Drawing2D (unfolded surfaces), Table (cut list for the tiler) and VariantSet (options for the decision board).
+import { definePart, definePlugin, input, output } from '../../sdk';
+import { commands } from './commands';
+import { checks, measures, outputs } from './compute';
+import { fixtures } from './fixtures';
+import { CLADDING, CladdingPart, ICON, OPTIONS, OptionsPart, emptyCladding, emptyOptions } from './model';
 
-export default definePlannedPlugin({
-  name: 'cladding',
-  title: { pl: 'Okładziny', en: 'Cladding' },
-  description: { pl: "Płytki, panele, tynki dekoracyjne: format, fuga, układ, docinki, ilości z zapasem.", en: "Tiles, panels, decorative plaster: format, joint, pattern, cuts, quantities with waste." },
-  category: 'interiors',
-  icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-  inputs: [
-    input('surfaces', 'SurfaceSet', '1', { pl: 'Powierzchnie', en: 'Surfaces' }, { policy: 'review', filter: 'elements' }),
-    input('products', 'ProductRef', '1..n', { pl: 'Produkty', en: 'Products' }, { policy: 'pinned' }),
-    input('patterns', 'PatternLibrary', '0..1', { pl: 'Wzory układu', en: 'Patterns' }, { policy: 'pinned' }),
-  ],
-  outputs: [
-    output('layout', 'FinishLayout', { pl: 'Układ', en: 'Layout' }, 'heavy'),
-    output('quantities', 'Quantities', { pl: 'Ilości', en: 'Quantities' }),
-    output('scene', 'Scene3D', { pl: 'Scena 3D', en: '3D scene' }, 'heavy'),
-    output('view', 'Drawing2D', { pl: 'Rysunek', en: 'Drawing' }),
-  ],
-  suggestedSources: [{ port: 'surfaces', fromType: 'myhouse.model', fromPort: 'surfaces' }, { port: 'products', fromType: 'myhouse.library', fromPort: 'products' }],
-  capabilities: ['editor2d', 'editor3d', 'compute', 'export'],
-  coming: { pl: 'R4 – wykończenia', en: 'R4 – finishes' },
+const plugin = definePlugin({
+  manifest: {
+    id: 'myhouse.cladding', version: '1.0.0',
+    name: { pl: 'Okładziny', en: 'Cladding' },
+    description: {
+      pl: 'Płytki, deski, panele, farba i tynk dekoracyjny na powierzchniach pomieszczenia: wzór, fuga, punkt startu, pasy wysokości, docinki z regułą minimum, opcje A/B/C i ilości z zapasem.',
+      en: 'Tiles, boards, panels, paint and decorative plaster on room surfaces: pattern, joint, start point, height bands, cuts with a minimum rule, options A/B/C and quantities with waste.',
+    },
+    category: 'interiors', icon: ICON,
+    ports: {
+      inputs: [
+        input('surfaces', 'SurfaceSet', '0..1', { pl: 'Powierzchnie', en: 'Surfaces' }, { policy: 'review', filter: 'elements' }),
+        input('products', 'ProductRef', '0..n', { pl: 'Produkty', en: 'Products' }, { policy: 'pinned' }),
+        input('patterns', 'PatternLibrary', '0..1', { pl: 'Wzory układu', en: 'Patterns' }, { policy: 'pinned' }),
+        input('points', 'ServicePointSet', '0..n', { pl: 'Punkty instalacji', en: 'Service points' }),
+      ],
+      outputs: [
+        output('layout', 'FinishLayout', { pl: 'Układ okładzin', en: 'Finish layout' }, 'heavy'),
+        output('quantities', 'Quantities', { pl: 'Ilości', en: 'Quantities' }),
+        output('view', 'Drawing2D', { pl: 'Rozwinięcie ścian', en: 'Wall unfolding' }),
+        output('cuts', 'Table', { pl: 'Lista docinek', en: 'Cut list' }),
+        output('options', 'VariantSet', { pl: 'Opcje A/B/C', en: 'Options A/B/C' }),
+      ],
+    },
+    suggestedSources: [
+      { port: 'surfaces', fromType: 'myhouse.model', fromPort: 'surfaces' },
+      { port: 'products', fromType: 'myhouse.library', fromPort: 'products' },
+      { port: 'patterns', fromType: 'myhouse.library', fromPort: 'patterns' },
+    ],
+    capabilities: ['editor2d', 'compute', 'export'],
+    maturity: 'basic',
+  },
+  definition: {
+    parts: { [CLADDING]: definePart(CladdingPart), [OPTIONS]: definePart(OptionsPart) },
+    create: () => ({ [CLADDING]: emptyCladding(), [OPTIONS]: emptyOptions() }),
+  },
+  outputs,
+  commands,
+  checks,
+  measures,
+  ui: { editor: () => import('./editor') },
+  fixtures: async () => fixtures(plugin)(),
 });
+
+export default plugin;

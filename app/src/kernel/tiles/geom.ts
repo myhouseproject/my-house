@@ -69,17 +69,12 @@ export const inShapes = (p: P, ss: readonly Shape[]): boolean => ss.some(s => in
 
 // ───────── point pool ─────────
 class Pool {
-  private cells = new Map<string, number[]>();
   readonly pts: P[] = [];
   id(p: P): number {
-    const cx = Math.floor(p[0] / (SNAP * 10)), cy = Math.floor(p[1] / (SNAP * 10));
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const l = this.cells.get(`${cx + dx},${cy + dy}`);
-      if (l) for (const i of l) { const q = this.pts[i]; if (Math.abs(q[0] - p[0]) <= SNAP && Math.abs(q[1] - p[1]) <= SNAP) return i; }
-    }
-    const i = this.pts.length; this.pts.push([p[0], p[1]]);
-    const k = `${cx},${cy}`; const l = this.cells.get(k); if (l) l.push(i); else this.cells.set(k, [i]);
-    return i;
+    const x = p[0], y = p[1], pts = this.pts;
+    for (let i = 0; i < pts.length; i++) { const q = pts[i]; if (Math.abs(q[0] - x) <= SNAP && Math.abs(q[1] - y) <= SNAP) return i; }
+    pts.push([x, y]);
+    return pts.length - 1;
   }
 }
 
@@ -239,7 +234,7 @@ export function union(shapes: readonly Shape[]): Shape[] {
 
 // ───────── spatial index of region edges (fast path for tile clipping) ─────────
 export class EdgeIndex {
-  private grid = new Map<string, number[]>();
+  private grid = new Map<number, number[]>();
   readonly rings: Ring[];
   private edges: [P, P][] = [];
   constructor(region: readonly Shape[], private cell = 400) {
@@ -249,14 +244,14 @@ export class EdgeIndex {
       this.edges.push([a, b]);
       const x0 = Math.floor(Math.min(a[0], b[0]) / cell), x1 = Math.floor(Math.max(a[0], b[0]) / cell);
       const y0 = Math.floor(Math.min(a[1], b[1]) / cell), y1 = Math.floor(Math.max(a[1], b[1]) / cell);
-      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = `${x},${y}`; const l = this.grid.get(k); if (l) l.push(id); else this.grid.set(k, [id]); }
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = cellKey(x, y); const l = this.grid.get(k); if (l) l.push(id); else this.grid.set(k, [id]); }
     }
   }
   /** True when some region edge passes through the (closed, slightly grown) box. */
   touches(b: Box): boolean {
     const e = 1e-3, c = this.cell;
     for (let x = Math.floor((b[0] - e) / c); x <= Math.floor((b[2] + e) / c); x++) for (let y = Math.floor((b[1] - e) / c); y <= Math.floor((b[3] + e) / c); y++) {
-      for (const id of this.grid.get(`${x},${y}`) ?? []) {
+      for (const id of this.grid.get(cellKey(x, y)) ?? []) {
         const [p, q] = this.edges[id];
         if (Math.max(p[0], q[0]) < b[0] - e || Math.min(p[0], q[0]) > b[2] + e || Math.max(p[1], q[1]) < b[1] - e || Math.min(p[1], q[1]) > b[3] + e) continue;
         if (segBoxHit(p, q, [b[0] - e, b[1] - e, b[2] + e, b[3] + e])) return true;
@@ -266,6 +261,8 @@ export class EdgeIndex {
   }
   inside(p: P): boolean { return inRings(p, this.rings); }
 }
+
+const cellKey = (x: number, y: number) => (x + 1048576) * 2097152 + (y + 1048576);
 
 /** Liang–Barsky: does the segment meet the box? */
 function segBoxHit(p: P, q: P, b: Box): boolean {

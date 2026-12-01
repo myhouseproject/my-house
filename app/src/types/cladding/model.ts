@@ -1,0 +1,125 @@
+// Cladding component parts (E19-F01-S02). Two parts:
+//   cladding.yaml – catalogue and settings: local products, free-form surfaces (when no room is connected), custom
+//                   patterns, the minimum-cut rule, the room filter and the accepted surface snapshot (review policy);
+//   options.yaml  – options A/B/C (E19-F02-S06 / E08-F03-S01): per option and surface the finish bands.
+// Lengths in mm (0.1 mm), surface frame u right / v up from the surface's start corner.
+import { z } from 'zod';
+
+export const CLADDING = 'cladding.yaml';
+export const OPTIONS = 'options.yaml';
+export const ICON = 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z';
+
+const Pt = z.tuple([z.number(), z.number()]);
+const Ring = z.array(Pt).min(3);
+
+export const ProductKind = z.enum(['tile', 'board', 'panel', 'paint', 'plaster', 'skirting']);
+export type ProductKind = z.infer<typeof ProductKind>;
+export const LocalProduct = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(160),
+  kind: ProductKind,
+  length_mm: z.number().positive().max(10000).optional(),
+  width_mm: z.number().positive().max(10000).optional(),
+  thickness_mm: z.number().positive().max(100).optional(),
+  pack: z.object({ pcs: z.number().int().positive().optional(), m2: z.number().positive().optional(), l: z.number().positive().optional(), kg: z.number().positive().optional() }).optional(),
+  color: z.string().max(20).optional(),
+  /** paint: m²/l per coat; plaster: kg/m². */
+  coverage: z.number().positive().max(100).optional(),
+  price: z.object({ amount: z.number().nonnegative(), unit: z.enum(['pcs', 'm2', 'pack', 'l', 'kg', 'm']) }).optional(),
+});
+export type LocalProduct = z.infer<typeof LocalProduct>;
+
+export const FreeSurface = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().min(1).max(120),
+  kind: z.enum(['floor', 'wall', 'ceiling']),
+  outline: Ring,
+  holes: z.array(Ring).default([]),
+});
+export type FreeSurface = z.infer<typeof FreeSurface>;
+
+const LenExpr = z.union([z.number(), z.tuple([z.number(), z.number()])]);
+export const CustomPattern = z.object({
+  id: z.string().min(1).max(40),
+  name: z.object({ pl: z.string(), en: z.string() }),
+  kind: z.enum(['grid', 'brick', 'herringbone', 'chevron', 'custom']),
+  offset: z.number().min(0).max(1).optional(),
+  angleDeg: z.number().min(10).max(80).optional(),
+  unit: z.object({ a: z.tuple([LenExpr, LenExpr]), b: z.tuple([LenExpr, LenExpr]), tiles: z.array(z.object({ at: z.tuple([LenExpr, LenExpr]), rot: z.union([z.literal(0), z.literal(90)]) })).min(1).max(64) }).optional(),
+  wastePct: z.number().min(0).max(100).optional(),
+});
+export type CustomPattern = z.infer<typeof CustomPattern>;
+
+/** Snapshot of an accepted surface (outline + holes) – the layout consequence of a review update is shown against it. */
+export const AcceptedSurface = z.object({ urn: z.string(), hash: z.string(), outline: Ring, holes: z.array(Ring).default([]) });
+export type AcceptedSurface = z.infer<typeof AcceptedSurface>;
+
+export const CladdingPart = z.object({
+  room: z.string().optional(),
+  minCut: z.object({ fraction: z.number().min(0).max(1).optional(), mm: z.number().min(0).max(2000).optional() }).default({ fraction: 1 / 3, mm: 200 }),
+  kerf_mm: z.number().min(0).max(20).default(3),
+  products: z.array(LocalProduct).default([]),
+  surfaces: z.array(FreeSurface).default([]),
+  patterns: z.array(CustomPattern).default([]),
+  accepted: z.array(AcceptedSurface).default([]),
+});
+export type CladdingPart = z.infer<typeof CladdingPart>;
+
+export const BandKind = z.enum(['tiles', 'boards', 'paint', 'plaster', 'panel', 'none']);
+export type BandKind = z.infer<typeof BandKind>;
+export const BandDesign = z.object({
+  id: z.string().min(1).max(12),
+  kind: BandKind,
+  product: z.string().optional(),
+  from_mm: z.number().min(-100000).max(100000),
+  to_mm: z.number().min(-100000).max(100000),
+  pattern: z.string().max(40).default('grid'),
+  origin: Pt.default([0, 0]),
+  /** Named corner the origin is measured from ('start' = the surface frame origin, the start corner N1). */
+  anchor: z.string().max(12).default('start'),
+  rotationDeg: z.number().min(-360).max(360).default(0),
+  orientation: z.enum(['horizontal', 'vertical']).default('horizontal'),
+  joint: z.object({ width_mm: z.number().min(0).max(30), color: z.string().max(20).default('#B8B2A7') }).default({ width_mm: 2, color: '#B8B2A7' }),
+  /** boards: laying direction along u or v (sets the rotation). */
+  direction: z.enum(['u', 'v']).optional(),
+  coats: z.number().int().min(1).max(5).optional(),
+  wastePct: z.number().min(0).max(100).optional(),
+});
+export type BandDesign = z.infer<typeof BandDesign>;
+
+export const SurfaceDesign = z.object({
+  surface: z.string(),
+  bands: z.array(BandDesign).max(12),
+  skirting: z.object({ product: z.string(), height_mm: z.number().positive().max(300).default(60) }).optional(),
+});
+export type SurfaceDesign = z.infer<typeof SurfaceDesign>;
+
+export const OptionDef = z.object({
+  id: z.string().min(1).max(8),
+  name: z.string().min(1).max(80),
+  note: z.string().max(2000).optional(),
+  finishes: z.array(SurfaceDesign).default([]),
+});
+export type OptionDef = z.infer<typeof OptionDef>;
+
+export const OptionsPart = z.object({
+  active: z.string(),
+  options: z.array(OptionDef).min(1).max(8),
+}).superRefine((p, ctx) => {
+  if (!p.options.some(o => o.id === p.active)) ctx.addIssue({ code: 'custom', message: `active option ${p.active} does not exist`, path: ['active'] });
+  if (new Set(p.options.map(o => o.id)).size !== p.options.length) ctx.addIssue({ code: 'custom', message: 'duplicate option id', path: ['options'] });
+});
+export type OptionsPart = z.infer<typeof OptionsPart>;
+
+export const emptyCladding = (): CladdingPart => ({ minCut: { fraction: 1 / 3, mm: 200 }, kerf_mm: 3, products: [], surfaces: [], patterns: [], accepted: [] });
+export const emptyOptions = (): OptionsPart => ({ active: 'A', options: [{ id: 'A', name: 'A', finishes: [] }] });
+
+/** The next free option id: A, B, C, … */
+export function nextOptionId(ids: readonly string[]): string {
+  for (let c = 65; c < 91; c++) { const id = String.fromCharCode(c); if (!ids.includes(id)) return id; }
+  return `O${ids.length + 1}`;
+}
+
+/** Free-form surfaces get URNs in their own namespace so they never collide with SurfaceSet records. */
+export const FREE_PREFIX = 'free:';
+export const freeUrn = (id: string) => `${FREE_PREFIX}${id}`;

@@ -1,0 +1,145 @@
+// Cladding outputs: FinishLayout (all options), Quantities (active option), Drawing2D (unfolded surfaces of the active
+// option), Table (cut list for the tiler's sheets), VariantSet (options with measures). Measures and checks.
+import type { Drawing2D, Table, VariantSet } from '../../contracts/deliverables';
+import type { Quantities } from '../../contracts/money';
+import type { FinishLayout } from '../../contracts/r2';
+import { bboxOf, pieceOutline } from '../../kernel/tiles';
+import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
+import { readPart } from '../../sdk';
+import type { OptionLayout } from './engine';
+import { finishLayout, layoutAll, weakest } from './engine';
+import { CLADDING, CladdingPart, OPTIONS, OptionsPart } from './model';
+
+const deps = { parts: [CLADDING, OPTIONS], inputs: ['surfaces', 'products', 'patterns'] };
+export const partsOf = (parts: Readonly<Parts>) => ({ part: CladdingPart.parse(readPart(parts, CLADDING)), options: OptionsPart.parse(readPart(parts, OPTIONS)) });
+const all = (parts: Parts, inputs: ResolvedInputs) => { const p = partsOf(parts); return layoutAll(p.part, p.options, inputs, [parts[CLADDING], parts[OPTIONS]]); };
+const activeOf = (layouts: OptionLayout[], active: string) => layouts.find(l => l.option.id === active) ?? layouts[0];
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+export function quantitiesPayload(o: OptionLayout): Quantities {
+  const lines: Quantities['lines'] = [];
+  for (const q of o.quantities) {
+    const base = { product: q.product, scope: q.scope, status: q.status, waste: Math.min(1, q.wastePct / 100) };
+    if (q.tiles) {
+      lines.push({ id: `${o.option.id}:${q.product}:m2`, item: `${q.name} – powierzchnia`, unit: 'm2', qty: q.area_m2, ...base, derivation: `suma powierzchni netto pasów z produktem (${q.scope.length} pow.)` });
+      lines.push({ id: `${o.option.id}:${q.product}:pcs`, item: `${q.name} – sztuki`, unit: 'pcs', qty: q.qty, ...base, derivation: q.derivation });
+      if (q.boxes !== undefined) lines.push({ id: `${o.option.id}:${q.product}:pack`, item: `${q.name} – opakowania`, unit: 'pack', qty: q.boxes, ...base, derivation: q.derivation.split('; ').find(x => x.startsWith('opakowania')) ?? q.derivation });
+      if (q.tiles.adhesive_kg !== undefined) lines.push({ id: `${o.option.id}:${q.product}:adhesive`, item: `Klej do płytek (${q.name})`, unit: 'kg', qty: q.tiles.adhesive_kg, product: q.product, scope: q.scope, status: q.status, derivation: q.derivation.split('; ').find(x => x.startsWith('klej')) ?? '' });
+      if (q.tiles.grout_kg !== undefined) lines.push({ id: `${o.option.id}:${q.product}:grout`, item: `Fuga (${q.name})`, unit: 'kg', qty: q.tiles.grout_kg, product: q.product, scope: q.scope, status: q.status, derivation: q.derivation.split('; ').find(x => x.startsWith('fuga')) ?? '' });
+      continue;
+    }
+    if (q.kind === 'skirting') { lines.push({ id: `${o.option.id}:${q.product}:m`, item: `${q.name} – listwa przypodłogowa`, unit: 'm', qty: q.qty, ...base, derivation: q.derivation }); continue; }
+    if (q.unit !== 'm2') lines.push({ id: `${o.option.id}:${q.product}:m2`, item: `${q.name} – powierzchnia`, unit: 'm2', qty: q.area_m2, ...base, derivation: 'suma powierzchni netto' });
+    lines.push({ id: `${o.option.id}:${q.product}:${q.unit}`, item: q.name, unit: q.unit, qty: q.qty, ...base, derivation: q.derivation });
+  }
+  const st = lines.length ? weakest(lines.map(l => l.status)) : undefined;
+  return { lines, ...(st ? { status: st } : {}) };
+}
+
+/** Unfolded surfaces of one option side by side (mm, v up), with tiles, cut tint, labels and overall dimensions. */
+export function drawingPayload(o: OptionLayout): Drawing2D {
+  const items: Drawing2D['items'] = [];
+  let x0 = 0;
+  for (const s of o.surfaces) {
+    if (!s.layout) continue;
+    const b = bboxOf(s.rec.outline), dx = x0 - b[0];
+    const T = (p: [number, number]): [number, number] => [r1(p[0] + dx), r1(p[1])];
+    const id = s.rec.name;
+    items.push({ id: `${id}:outline`, layer: 'outline', kind: 'polygon', points: s.rec.outline.map(T), style: { stroke: '#1F2937', width_mm: 0.35 }, pick: s.rec.urn });
+    s.rec.holes.forEach((h, i) => items.push({ id: `${id}:hole${i + 1}`, layer: 'openings', kind: 'polygon', points: h.map(T), style: { stroke: '#1F2937', fill: '#FFFFFF', width_mm: 0.25 } }));
+    for (const bl of s.layout.bands) for (const p of bl.pieces) {
+      items.push({ id: `${id}:${bl.band.id}:${p.id}`, layer: p.full ? 'tiles' : p.small ? 'cuts-small' : 'cuts', kind: 'polygon', points: pieceOutline(p).map(T),
+        style: { stroke: '#6B7280', width_mm: 0.13, fill: p.full ? '#F3F0EA' : p.small ? '#F8C9C2' : '#F7E3BE' } });
+      if (!p.full && p.label) { const c = bboxOf(p.shape.outer); items.push({ id: `${id}:${bl.band.id}:${p.id}:label`, layer: 'labels', kind: 'text', points: [T([(c[0] + c[2]) / 2, (c[1] + c[3]) / 2])], text: p.label }); }
+    }
+    items.push({ id: `${id}:w`, layer: 'dims', kind: 'dimension', points: [T([b[0], b[1] - 250]), T([b[2], b[1] - 250])], text: String(r1(b[2] - b[0])) });
+    items.push({ id: `${id}:h`, layer: 'dims', kind: 'dimension', points: [T([b[0] - 250, b[1]]), T([b[0] - 250, b[3]])], text: String(r1(b[3] - b[1])) });
+    items.push({ id: `${id}:title`, layer: 'labels', kind: 'text', points: [T([b[0], b[3] + 200])], text: `${id} · opcja ${o.option.id}` });
+    x0 += b[2] - b[0] + 800;
+  }
+  return {
+    units: 'mm',
+    layers: ['outline', 'openings', 'tiles', 'cuts', 'cuts-small', 'labels', 'dims'].map(l => ({ id: l, name: l, visible: true })),
+    items,
+  };
+}
+
+/** Cut list for the tiler: every cut part of the active option, with label, size and reuse. */
+export function cutTable(o: OptionLayout): Table {
+  const rows: Table['rows'] = [];
+  for (const s of o.surfaces) if (s.layout) for (const bl of s.layout.bands) for (const p of bl.pieces) {
+    if (p.full) continue;
+    rows.push({
+      id: `${s.rec.urn}|${bl.band.id}|${p.id}`, status: s.rec.status,
+      cells: { surface: s.rec.name, label: p.label ?? '', piece: p.id, product: p.product, a: r1(p.cutDims[0]), b: r1(p.cutDims[1]), kind: p.kind, small: p.small, reuse: p.reuseOf ?? '' },
+    });
+  }
+  return {
+    title: { pl: `Lista docinek – opcja ${o.option.id}`, en: `Cut list – option ${o.option.id}` },
+    columns: [
+      { id: 'surface', label: { pl: 'Powierzchnia', en: 'Surface' }, type: 'string' },
+      { id: 'label', label: { pl: 'Docinka', en: 'Cut' }, type: 'string' },
+      { id: 'piece', label: { pl: 'Płytka', en: 'Tile' }, type: 'string' },
+      { id: 'product', label: { pl: 'Produkt', en: 'Product' }, type: 'string' },
+      { id: 'a', label: { pl: 'Długość', en: 'Length' }, type: 'number', unit: 'mm', digits: 1 },
+      { id: 'b', label: { pl: 'Szerokość', en: 'Width' }, type: 'number', unit: 'mm', digits: 1 },
+      { id: 'kind', label: { pl: 'Rodzaj cięcia', en: 'Cut kind' }, type: 'string' },
+      { id: 'small', label: { pl: 'Poniżej minimum', en: 'Below minimum' }, type: 'boolean' },
+      { id: 'reuse', label: { pl: 'Z odpadu płytki', en: 'From offcut of' }, type: 'string' },
+    ],
+    rows,
+    ...(rows.length ? { status: weakest(rows.map(r => r.status)) } : {}),
+  };
+}
+
+export function variantPayload(layouts: OptionLayout[], componentId: string): VariantSet {
+  return {
+    options: layouts.map(l => ({
+      id: l.option.id, label: l.option.name, ownerComponent: componentId,
+      summary: `${l.totals.pieces} płytek, ${l.totals.cuts} docinek (${l.totals.small} poniżej minimum), ${l.totals.boxes} opak., ${l.totals.area_m2} m²`,
+      measures: { 'tiles.pieces': l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2 },
+    })),
+  };
+}
+
+export const outputs: Record<string, OutputDef> = {
+  layout: { dependsOn: deps, compute: (_c: ComputeContext, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return finishLayout(ctx, layouts) satisfies FinishLayout; } },
+  quantities: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return quantitiesPayload(activeOf(layouts, ctx.options.active)); } },
+  view: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return drawingPayload(activeOf(layouts, ctx.options.active)); } },
+  cuts: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs); return cutTable(activeOf(layouts, ctx.options.active)); } },
+  options: { dependsOn: deps, compute: (c, parts, inputs) => variantPayload(all(parts, inputs).layouts, c.componentId) },
+};
+
+/** Measures over the published layout (active option): tiles.pieces, tiles.cuts, tiles.boxes, tiles.waste_pct. */
+const activeQuantities = (p: unknown) => {
+  const f = p as FinishLayout | undefined;
+  const active = f?.options.find(o => o.active)?.id ?? 'A';
+  return (f?.finishes ?? []).filter(x => x.option === active).flatMap(x => x.quantities);
+};
+export const measures: MeasureDef[] = [
+  { id: 'tiles.pieces', label: { pl: 'Płytki (szt.)', en: 'Tiles (pcs)' }, unit: 'pcs', port: 'layout', evaluate: p => activeQuantities(p).reduce((a, q) => a + q.pieces, 0) },
+  { id: 'tiles.cuts', label: { pl: 'Docinki (szt.)', en: 'Cuts (pcs)' }, unit: 'pcs', port: 'layout', evaluate: p => activeQuantities(p).reduce((a, q) => a + q.cutPieces, 0) },
+  { id: 'tiles.boxes', label: { pl: 'Opakowania', en: 'Boxes' }, unit: 'pack', port: 'layout', evaluate: p => activeQuantities(p).reduce((a, q) => a + (q.boxes ?? 0), 0) },
+  { id: 'tiles.waste_pct', label: { pl: 'Zapas (%)', en: 'Waste (%)' }, unit: '%', port: 'layout', evaluate: p => { const q = activeQuantities(p).filter(x => x.pieces > 0); const a = q.reduce((s, x) => s + x.area_m2, 0); return a ? r2(q.reduce((s, x) => s + x.wastePct * x.area_m2, 0) / a) : 0; } },
+];
+
+export const checks: CheckDef[] = [{
+  id: 'cladding.layout',
+  run: (ctx, parts, outs): Problem[] => {
+    const f = outs.layout as FinishLayout | undefined;
+    const { options, part } = partsOf(parts);
+    const out: Problem[] = [];
+    const active = options.active;
+    for (const s of f?.finishes.filter(x => x.option === active) ?? []) {
+      const small = s.pieces.filter(p => p.cut?.small).length;
+      if (small) out.push({ id: `${ctx.componentId}:small:${s.surface}`, severity: 'warning', component: ctx.componentId, urn: s.surface, message: `${s.surface}: ${small} docinek poniżej minimum (${part.minCut.mm ?? '–'} mm / ${part.minCut.fraction ? Math.round(part.minCut.fraction * 100) + '% płytki' : '–'}) – rozważ „Optymalizuj punkt startu”` });
+      if (s.status === 'assumed' || s.status === 'to_verify') out.push({ id: `${ctx.componentId}:assumed:${s.surface}`, severity: 'info', component: ctx.componentId, urn: s.surface, message: `${s.surface}: układ opiera się na danych założonych lub do weryfikacji – docinki mogą się zmienić` });
+    }
+    const opt = options.options.find(o => o.id === active);
+    for (const fin of opt?.finishes ?? []) for (const b of fin.bands) {
+      if (['tiles', 'boards', 'panel'].includes(b.kind) && !b.product) out.push({ id: `${ctx.componentId}:noproduct:${fin.surface}:${b.id}`, severity: 'warning', component: ctx.componentId, urn: fin.surface, message: `${fin.surface} ${b.id}: pas bez produktu` });
+    }
+    return out;
+  },
+}];
