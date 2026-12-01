@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import type { KRoof, PlanSolution, Pt } from '../api';
+import { assemble } from './index';
+import { assembleBuilding } from './assemble';
+import { AUTHORED, GROUND_SPEC, attic, groundFloor, twoStoreys } from './fixtures';
+import { area, filledOutline, offset, rect } from './geom';
+import { planFromRects } from './plan';
+import { solveRoof, type SolvedRoofEx } from './roof';
+import { solveSlab, storeyOutline } from './slab';
+import { solveStair, type SolvedStairEx } from './stair';
+
+/** Tiny deterministic PRNG for property tests. */
+export function rng(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; }; }
+
+const roof = (kind: KRoof['kind'], pitch = 40, overhang = 500, extra: Partial<KRoof> = {}): KRoof => ({ id: 'RF', kind, pitchDeg: { value: pitch, status: 'project' }, overhang: { value: overhang, status: 'project' }, ...extra });
+
+/** Edges of roof planes in 3D: interior edges must be shared by exactly two planes, the rest lie on the eave outline. */
+function closure(r: SolvedRoofEx) {
+  const key = (a: number[], b: number[]) => { const s = [a.map(v => Math.round(v)).join(','), b.map(v => Math.round(v)).join(',')].sort(); return s.join('|'); };
+  const edges = new Map<string, number>();
+  for (const p of r.planes) p.outline3d.forEach((a, i) => { const b = p.outline3d[(i + 1) % p.outline3d.length]; const k = key(a, b); edges.set(k, (edges.get(k) ?? 0) + 1); });
+  return { over: [...edges.values()].filter(n => n > 2).length, planArea: r.planes.reduce((s, p) => s + area(p.plan), 0) };
+}
+
+describe('geometry', () => {
+  it('outline of overlapping rectangles is their union, CCW', () => {
+    const { loops } = filledOutline([rect(0, 0, 10, 2), rect(0, 0, 2, 10), rect(8, 0, 10, 10), rect(0, 8, 10, 10)]);
+    expect(loops).toHaveLength(1);
+    expect(area(loops[0])).toBe(100);                              // the enclosed courtyard is filled
+    expect(loops[0]).toHaveLength(4);
+  });
+  it('L-shaped union keeps the reflex corner', () => {
+    const { loops } = filledOutline([rect(0, 0, 10, 4), rect(0, 0, 4, 10)]);
+    expect(area(loops[0])).toBe(64);
+    expect(loops[0]).toHaveLength(6);
+  });
+  it('offset grows a rectangle by d on every side', () => {
+    expect(area(offset(rect(0, 0, 100, 50), 10))).toBe(120 * 70);
+    expect(area(offset([[0, 0], [100, 0], [100, 40], [40, 40], [40, 100], [0, 100]], 5))).toBe(110 * 50 + 50 * 60);
+  });
+});
+
+describe('slabs (E11-F02-S05)', () => {
+  const g = groundFloor();
+  it('follow the outer core / outer finish faces of the walls', () => {
+    expect(area(storeyOutline(g, 'outer-finish').loop)).toBe(10400 * 8400);
+    // core ring: render 5 + EPS 130 outside the core → core outer face 135 mm in
+    expect(area(storeyOutline(g, 'outer-core').loop)).toBe((10400 - 270) * (8400 - 270));
+  });
+  it('area and volume net of holes; a hole outside the slab is a Problem', () => {
+    const r = solveSlab({ id: 'SL', thickness: { value: 250, status: 'project' }, boundary: { follow: 'outer-finish' }, holes: [rect(1000, 1000, 2000, 3000)] }, g);
+    expect(r.slab.area_m2.v).toBeCloseTo(10.4 * 8.4 - 2, 6);
+    expect(r.slab.volume_m3.v).toBeCloseTo((10.4 * 8.4 - 2) * 0.25, 3);
+    expect(r.problems).toEqual([]);
+    const bad = solveSlab({ id: 'SL', thickness: { value: 250, status: 'project' }, boundary: { loop: rect(0, 0, 1000, 1000) }, holes: [rect(500, 500, 1500, 1500)] }, g);
+    expect(bad.problems.map(p => p.code)).toContain('slab-hole-outside');
+    expect(bad.slab.area_m2.v).toBeCloseTo(0.75, 6);
+  });
+  it('rebinds when walls move', () => {
+    const moved = planFromRects({ ...GROUND_SPEC, walls: GROUND_SPEC.walls.map(w => (w.id === 'L0.E' ? { ...w, rect: [10600, 400, 11000, 8000] } : w.id.endsWith('.N') || w.id.endsWith('.S') ? { ...w, rect: [0, w.rect[1], 11000, w.rect[3]] } : w)) });
+    expect(area(storeyOutline(moved, 'outer-finish').loop)).toBe(11000 * 8400);
+  });
+});
+
+describe('roofs (E11-F02-S06)', () => {
+  const top = attic();
+  for (const kind of ['gable', 'hip', 'mono', 'flat'] as const) {
+    it(`${kind}: closed surface over the footprint + overhang, slope area ≥ footprint`, () => {
+      const r = solveRoof(roof(kind), top).roof;
+      const fp = (10400 + 1000) * (8400 + 1000);
+      const c = closure(r);
+      expect(c.planArea).toBeCloseTo(fp, 0);                          // planes tile the footprint (no gaps/overlaps)
+      expect(c.over).toBe(0);
+      expect(r.slopeArea_m2.v * 1e6).toBeGreaterThanOrEqual(fp - 1);
+      if (kind !== 'flat') expect(r.slopeArea_m2.v).toBeCloseTo(fp / 1e6 / Math.cos((40 * Math.PI) / 180), 2);
+    });
+  }
+  it('gable ridge height = wall plate + half span × tan(pitch)', () => {
+    const r = solveRoof(roof('gable'), top).roof;
+    expect(r.base).toBe(3050 + 1200);
+    expect(r.ridge.v).toBeCloseTo(4250 + 4200 * Math.tan((40 * Math.PI) / 180), 0);
+    expect(r.planes).toHaveLength(2);
+    expect(r.gables).toHaveLength(2);
+  });
+  it('hip over a rectangle: 2 trapezoids + 2 triangles, ridge length = L − W', () => {
+    const r = solveRoof(roof('hip', 45, 0), top).roof;
+    expect(r.planes.map(p => p.plan.length).sort()).toEqual([3, 3, 4, 4]);
+    expect(r.ridge.v).toBeCloseTo(4250 + 4200, 0);
+  });
+  it('property: random rectangles and pitches – slope area ≥ footprint, ridge ≥ eave, planes tile the footprint', () => {
+    const rand = rng(7);
+    for (let k = 0; k < 60; k++) {
+      const w = 3000 + Math.round(rand() * 12000), d = 3000 + Math.round(rand() * 9000), pitch = 5 + rand() * 55, o = Math.round(rand() * 800);
+      const kind = (['gable', 'hip', 'mono', 'flat'] as const)[k % 4];
+      const r = solveRoof(roof(kind, pitch, o, { footprint: rect(0, 0, w, d), ridgeAxis: rand() < 0.5 ? 'x' : 'y' }), top).roof;
+      const fp = (w + 2 * o) * (d + 2 * o);
+      expect(closure(r).planArea).toBeCloseTo(fp, -1);
+      expect(r.slopeArea_m2.v).toBeGreaterThanOrEqual(fp / 1e6 - 0.001);
+      expect(r.ridge.v).toBeGreaterThanOrEqual(r.eave - 0.1);
+    }
+  });
+  it('L-shaped footprint: hip approximated (info), gable still tiles it', () => {
+    const L: Pt[] = [[0, 0], [10000, 0], [10000, 4000], [4000, 4000], [4000, 9000], [0, 9000]];
+    for (const kind of ['hip', 'gable'] as const) {
+      const r = solveRoof(roof(kind, 35, 0, { footprint: L }), top);
+      expect(closure(r.roof).planArea).toBeCloseTo(area(L), -1);
+      expect(r.problems.map(p => p.code)).toContain('roof-approx');
+    }
+  });
+  it('rejects absurd pitch as a Problem, not a throw', () => {
+    expect(solveRoof(roof('gable', 89), top).problems.map(p => p.code)).toContain('roof-pitch');
+  });
+});
+
+describe('stairs (E11-F02-S07)', () => {
+  const [l0, l1] = [groundFloor(), attic()];
+  const st = AUTHORED.stairs![0];
+  it('risers from the level heights, WT-compliant fixture has no warnings', () => {
+    const r = solveStair(st, l0, l1);
+    expect(r.stair.risers).toBe(17);
+    expect(r.stair.riser.v).toBeCloseTo(3050 / 17, 1);
+    expect(r.stair.treads).toHaveLength(16);
+    expect(r.stair.treads.at(-1)!.z).toBeCloseTo(3050 - 3050 / 17, 0);
+    expect(r.problems.filter(p => p.severity !== 'info')).toEqual([]);
+    expect(area(r.void)).toBe(900 * 4160);
+  });
+  it('WT §68 warnings: riser, width, 2h+s, short run', () => {
+    const r = solveStair({ ...st, risers: 14, width: { value: 700, status: 'project' }, path: [[1000, 1500], [1000, 3000]] }, l0, l1);
+    const msgs = r.problems.map(p => p.message.en).join('\n');
+    expect(r.problems.every(p => p.severity !== 'error')).toBe(true);
+    expect(msgs).toMatch(/riser .* > 190/);
+    expect(msgs).toMatch(/width 700/);
+    expect(msgs).toMatch(/2h \+ s/);
+    expect(msgs).toMatch(/need/);
+    expect(r.problems[0].message.pl).toMatch(/Schody ST1/);
+  });
+  it('L and U stairs: flights, landings, one outline', () => {
+    const L = solveStair({ ...st, kind: 'L', path: [[1000, 1000], [1000, 3500], [3500, 3500]] }, l0, l1).stair as SolvedStairEx;
+    expect(L.flights.reduce((a, b) => a + b, 0)).toBe(L.risers - 2);
+    expect(L.landings).toHaveLength(1);
+    expect(L.outline.length).toBe(6);
+    const U = solveStair({ ...st, kind: 'U', path: [[1000, 1000], [1000, 3500], [2000, 3500], [2000, 1000]] }, l0, l1).stair as SolvedStairEx;
+    expect(U.landings).toHaveLength(1);
+    expect(area(U.outline)).toBeGreaterThan(0);
+  });
+});
+
+describe('assemble', () => {
+  it('sorts storeys by elevation (frozen entry point) and adds nothing', () => {
+    const b = assemble(twoStoreys());
+    expect(b.levels.map(l => l.level.id)).toEqual(['L0', 'L1']);
+    expect(b.levels.every(l => l.slabs.length === 0)).toBe(true);
+  });
+  it('with authored elements: roof on the attic, stair on the ground floor, its void in the attic slab', () => {
+    const b = assembleBuilding(twoStoreys(), AUTHORED);
+    const [l0, l1] = b.levels;
+    expect(l1.roofs.map(r => r.id)).toEqual(['RF1']);
+    expect(l0.stairs.map(s => s.id)).toEqual(['ST1']);
+    expect(l1.slabs[0].holes).toHaveLength(1);
+    expect(l1.slabs[0].area_m2.v).toBeCloseTo((10.13 * 8.13) - 0.9 * 4.16, 3);
+    expect(l0.slabs[0].holes).toHaveLength(0);
+    expect(b.problems.filter(p => p.severity === 'error')).toEqual([]);
+  });
+  it('reports unknown levels, duplicates and overlaps as Problems', () => {
+    const lo = groundFloor(), dup: PlanSolution = { ...groundFloor() };
+    const b = assembleBuilding([lo, dup, { ...attic(), level: { ...attic().level, elevation: { v: 1000, status: 'project' } } }], { stairs: [{ ...AUTHORED.stairs![0], from: 'LX' }] });
+    expect([...new Set(b.problems.map(p => p.code))].sort()).toEqual(['level-duplicate', 'level-overlap', 'unknown-level']);
+  });
+});
