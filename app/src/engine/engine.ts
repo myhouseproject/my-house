@@ -10,6 +10,7 @@ import { parseContractRef, satisfies } from '../contracts/types';
 import { contracts as defaultContracts, type ContractRegistry } from '../contracts/index';
 import { getPath } from '../contracts/common';
 import { adapt, bridge, defaultAdapters, type AdapterRegistry, type ContractAdapter } from './adapters';
+import { applyFieldMapping, fieldMapMessage, isMappable } from './fieldmap';
 import { canonicalJson, hashValue } from './canonical';
 import { buildGraph, dependsOnInput, isActive, nodeId, resolveSource, wouldCycleIn, type GraphIndex } from './graph';
 import { InThreadExecutor, abortError, isAbort, type ComputeExecutor } from './scheduler';
@@ -99,7 +100,7 @@ export async function definitionHash(component: Component, parts: Parts): Promis
   return hashValue({ envelope, parts: Object.fromEntries(partHashes) });
 }
 
-interface ConnCheck { broken?: string; inputDecl?: InputPortDecl; srcDecl?: OutputPortDecl; srcId?: ComponentId; srcContract?: DataContract; adapters?: ContractAdapter[] }
+interface ConnCheck { broken?: string; inputDecl?: InputPortDecl; srcDecl?: OutputPortDecl; srcId?: ComponentId; srcContract?: DataContract; adapters?: ContractAdapter[]; fieldMap?: DataContract }
 
 /** Structural connector check (no compute): source exists, port exists, contracts compatible. */
 function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: ComponentTypePlugin, c: Connector, contracts: ContractRegistry, adapters: AdapterRegistry = defaultAdapters): ConnCheck {
@@ -118,6 +119,11 @@ function checkConnector(state: ProjectState, registry: TypeRegistry, plugin: Com
   if (want.id !== have.id || !satisfies(have.range, want.range)) {
     // E04-F01-S03: minor versions are bridged by adapters; a major mismatch is a hard error naming both versions
     const b = bridge(srcDecl.contract, inputDecl.contract, adapters);
+    // E04-F02-S07: different but mappable contracts (Table → Quantities) go through the connector's field mapping
+    if (!b.ok && want.id !== have.id) {
+      const sc = contracts.resolve(srcDecl.contract), tc = contracts.resolve(inputDecl.contract);
+      if (isMappable(sc, tc, !!c.mapping && Object.keys(c.mapping).length > 0)) return { inputDecl, srcDecl, srcId: src.id, srcContract: sc, fieldMap: tc };
+    }
     if (!b.ok) return { inputDecl, srcDecl, srcId: src.id, broken: `connector ${c.id}: source ${src.id}.${c.source.port} produces ${srcDecl.contract}, input '${c.target.port}' needs ${inputDecl.contract} – ${b.reason}` };
     return { inputDecl, srcDecl, srcId: src.id, srcContract: contracts.resolve(srcDecl.contract), adapters: b.adapters };
   }
@@ -267,7 +273,16 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             ? { verdict: 'blocked', required, reason: `upstream ${ck.srcId}.${c.source.port} is ${f}` }
             : { verdict: 'incomplete', required, reason: isPlanned(srcComp, registry.get(srcComp.type.id)) || f === 'planned' ? `upstream ${ck.srcId} is planned` : `upstream ${ck.srcId}.${c.source.port} has no output` };
         } else {
-          const cur = await project(ck.srcContract, ck.adapters?.length ? adapt(src.payload, ck.adapters) : src.payload, src.hash, c, problems, id);
+          const cur0 = await project(ck.srcContract, ck.adapters?.length ? adapt(src.payload, ck.adapters) : src.payload, src.hash, c, problems, id);
+          const mapped = ck.fieldMap ? applyFieldMapping(ck.srcContract, ck.fieldMap, cur0.payload, c.mapping, { sourceName: `${ck.srcId}.${c.source.port}` }) : undefined;
+          if (mapped && !mapped.ok) {
+            const reason = fieldMapMessage(mapped, c.target.port);
+            problems.push({ id: `${id}:mapping:${c.id}`, severity: 'error', component: id, message: reason });
+            const blockedRun: ConnRun = { verdict: 'blocked', required, reason };
+            conns.set(key, blockedRun);
+            return blockedRun;
+          }
+          const cur = mapped ? { payload: mapped.payload, hash: await hashValue({ mapped: cur0.hash, mapping: (c.mapping ?? {}) as Json }) } : cur0;
           let used = cur, withHash = src.hash, verdict: Freshness = 'fresh';
           if (c.policy === 'review') {
             const a = c.accepted?.outputHash;
@@ -279,6 +294,10 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
               withHash = p;
               const pinned = p !== src.hash ? cache.get(p) : undefined;
               if (pinned) used = await project(ck.srcContract, ck.adapters?.length ? adapt(pinned.payload, ck.adapters) : pinned.payload, p, c, [], id);
+              if (pinned && ck.fieldMap) {
+                const mm = applyFieldMapping(ck.srcContract, ck.fieldMap, used.payload, c.mapping);
+                if (mm.ok) used = { payload: mm.payload, hash: await hashValue({ mapped: used.hash, mapping: (c.mapping ?? {}) as Json }) };
+              }
               if (p !== src.hash && p !== cur.hash && used.hash !== cur.hash) verdict = 'pinned-behind';
               if (verdict === 'pinned-behind' && !pinned) {
                 problems.push({ id: `${id}:pin-unavailable:${c.id}`, severity: 'info', component: id,

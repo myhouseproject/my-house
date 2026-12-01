@@ -429,3 +429,9 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-options__name { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85em; }
 .sh-options__summary { font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
 @media (max-width: 767px) { .sh-options__summary, .sh-options__name { display: none; } }
+
+/* ---- R2 field mapping (E04-F02-S07) ---- */
+.sh-fmap { display: grid; gap: var(--s-3); }
+.sh-fmap select, .sh-fmap input { min-height: 32px; font: inherit; max-width: 100%; }
+.sh-fmap tr.is-missing th { color: var(--danger-fg); }
+.sh-fmap__h { font-size: 0.95em; margin: var(--s-2) 0 0; }

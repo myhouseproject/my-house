@@ -8,7 +8,7 @@ import type { ComponentId, Connector, Json, Urn } from '../../core/model';
 import { Button, Dialog, I, Menu, Pill, StatusPill, cx, useToast } from '../../ds';
 import { useShell } from '../context';
 import { PortLabel } from '../common';
-import { contractsCompatible } from '../canvas/graph';
+import { contractsCompatible, contractsMappable } from '../canvas/graph';
 import { R } from '../router';
 import { MappingDialogSlot } from './mappingSlot';
 import { ext } from '../rt';
@@ -58,7 +58,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const payloadOf = (k: Connector) => snap.outputs[String(k.source.component).split('/').pop()!]?.[k.source.port];
 
   const candidates = pick ? Object.values(comps).filter(d => !d.component.lifecycle.deleted && d.component.id !== id).flatMap(d =>
-    (registry.get(d.component.type.id)?.manifest.ports.outputs ?? []).filter(o => contractsCompatible(o.contract, pick.contract)).map(o => ({ comp: d.component, out: o }))) : [];
+    (registry.get(d.component.type.id)?.manifest.ports.outputs ?? []).filter(o => contractsCompatible(o.contract, pick.contract) || contractsMappable(o.contract, pick.contract)).map(o => ({ comp: d.component, out: o }))) : [];
 
   const choose = (comp: { id: string; name: string }, outPort: string) => {
     const p = pick!;
@@ -78,7 +78,15 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
     }
     const chk = runtime.canConnect(req);
     if (!chk.ok) { toast({ text: `${t('cv.refused')}: ${chk.reason}${chk.cyclePath ? ' ' + chk.cyclePath.map(x => comps[x]?.component.name ?? x).join(' → ') : ''}`, tone: 'danger' }); return; }
-    guard(() => { runtime.connect(req); setPick(null); undoToast(t('cv.connected', { src: comp.name, dst: c.name })); });
+    guard(() => {
+      const kid = runtime.connect(req); setPick(null); undoToast(t('cv.connected', { src: comp.name, dst: c.name }));
+      // E04-F02-S07: a mapped connector opens the field mapping editor right away
+      const srcOut = registry.get(comp.id in comps ? comps[comp.id].component.type.id : '')?.manifest.ports.outputs.find(o => o.name === outPort);
+      if (srcOut && contractsMappable(srcOut.contract, p.contract)) {
+        const k = runtime.component(id)?.component.connectors.find(x => x.id === kid);
+        if (k) setMapping(k);
+      }
+    });
   };
 
   const mapSrc = mapping ? comps[String(mapping.source.component)] : undefined;

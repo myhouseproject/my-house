@@ -1,5 +1,7 @@
 // Connections-canvas model and layout logic (pure; tested in graph.test.ts). Lineage is derived ONLY from
 // declared connectors (E05-F01-S01). Auto layout: left→right by dependency depth, barycenter ordering in columns.
+import { isMappable } from '../../engine/fieldmap';
+import { contracts } from '../../contracts/index';
 import type { ComponentId, ComponentStatus, Freshness, ProjectState, RefreshPolicy } from '../../core/model';
 import type { CategoryId, DataTypeId } from '../../ds/tokens';
 import { dataTypeOf } from '../../ds/tokens';
@@ -92,6 +94,12 @@ export function contractsCompatible(output: string, input: string): boolean {
   const version = o.range.replace(/^[\^~]/, '') || '0.0.0';
   const full = version === '*' ? '0.0.0' : version.split('.').concat(['0', '0']).slice(0, 3).join('.');
   return i.range === '*' || satisfies(full, i.range) || bridge(output, input).ok;   // minors bridged by adapters (E04-F01-S03)
+}
+
+/** E04-F02-S07: different contracts joinable through a connector field mapping (Table → Quantities …). */
+export function contractsMappable(output: string, input: string): boolean {
+  const o = parseContractRef(output), i = parseContractRef(input);
+  return o.id !== i.id && isMappable(contracts.resolve(output), contracts.resolve(input));
 }
 
 export interface PortTarget { component: string; port: string; label: Localized; contract: string; occupied: boolean }

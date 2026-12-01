@@ -6,6 +6,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import type { ComponentId, Connector, WorkspaceId } from '../../core/model';
 import type { InputPortDecl, OutputPortDecl } from '../../sdk/plugin';
 import { Button, Dialog } from '../../ds';
+import { FieldMappingDialog } from './FieldMappingDialog';
 
 export interface MappingDialogProps {
   open: boolean;
@@ -32,7 +33,9 @@ export function registerMappingDialog(c: ComponentType<MappingDialogProps>) { im
 export function MappingDialogSlot(props: MappingDialogProps) {
   const [, force] = useState(0);
   useEffect(() => { const f = () => force(n => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []);
-  const Impl = impl ?? FallbackMappingDialog;
+  // E04-F02-S07: different contracts (Table → Quantities …) use the field mapping editor; same contract → D's dialog
+  const differs = !!props.source && props.source.port.contract.split('@')[0] !== props.targetPort.contract.split('@')[0];
+  const Impl = differs ? FieldMappingDialog : impl ?? FallbackMappingDialog;
   return <Impl {...props} />;
 }
 
