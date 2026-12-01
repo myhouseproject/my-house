@@ -22,3 +22,22 @@ describe('pin-pending connectors', () => {
     expect(Object.keys(after.components)).toHaveLength(3 + 6);
   });
 });
+
+describe('connect refusals carry a Polish user message (reasonPl), English stays in reason', async () => {
+  const { checkConnect } = await import('./core');
+  const { connectReason } = await import('../core/runtime');
+  const st = { workspace: { schema: 'myhouse.workspace/1', id: 'demo', name: 'Demo', kind: 'house', units: { length: 'mm', area: 'm2', currency: 'PLN' }, stage: 'concept', folders: [], settings: {}, roles: [] },
+    components: { plan: comp('plan', 'myhouse.floorplan'), model: comp('model', 'myhouse.model'), wyk: comp('wyk', 'myhouse.cladding') } } as unknown as ProjectState;
+  it('contract mismatch, single input taken, cross-workspace pin', () => {
+    const mismatch = checkConnect(st, 'wyk', { id: 'k1', target: { port: 'surfaces' }, source: { component: 'plan', port: 'level' }, policy: 'live' }, { registry });
+    expect(mismatch.ok).toBe(false);
+    expect(mismatch.reason).toMatch(/Contract mismatch/);
+    expect(connectReason(mismatch, 'pl')).toMatch(/nie pasują/);
+    expect(connectReason(mismatch, 'en')).toMatch(/Contract mismatch/);
+    const taken = { ...st, components: { ...st.components, wyk: { ...st.components.wyk, component: { ...st.components.wyk.component, connectors: [{ id: 'k0', target: { port: 'surfaces' }, source: { component: 'model', port: 'surfaces' }, policy: 'live' }] } } } } as ProjectState;
+    const one = checkConnect(taken, 'wyk', { id: 'k2', target: { port: 'surfaces' }, source: { component: 'model', port: 'surfaces' }, policy: 'live' }, { registry });
+    expect(one.reasonPl).toMatch(/przyjmuje tylko jedno połączenie/);
+    const xws = checkConnect(st, 'wyk', { id: 'k3', target: { port: 'products' }, source: { component: 'lib-ws/lib', port: 'products' }, policy: 'pinned' }, { registry });
+    expect(xws.reasonPl).toMatch(/Przypięte/);
+  });
+});

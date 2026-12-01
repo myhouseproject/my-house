@@ -5,7 +5,7 @@
 // on a node opens a port picker, on empty space opens quick-add. Keyboard alternative: "Connect to…" list.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { ComponentId } from '../../core/model';
-import type { ConnectRequest, ImpactReport } from '../../core/runtime';
+import { connectReason, errorText, type ConnectRequest, type ImpactReport } from '../../core/runtime';
 import {
   Banner, Button, DATA_TYPES, Dialog, EmptyState, FRESHNESS, I, Icon, IconButton, Menu, Pane, Pill, PortGlyph, Segmented, Skeleton, StatusPill,
   categoryToken, cx, dataTypeOf, useElementSize, useToast,
@@ -135,8 +135,8 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
   const tryConnect = (req: ConnectRequest) => {
     const chk = runtime.canConnect(req);
     if (!chk.ok) {
-      if (chk.cyclePath?.length) setCycle({ path: chk.cyclePath, reason: chk.reason ?? '' });
-      else toast({ text: `${t('cv.refused')}: ${chk.reason ?? ''}`, tone: 'danger' });
+      if (chk.cyclePath?.length) setCycle({ path: chk.cyclePath, reason: connectReason(chk, locale) });
+      else toast({ text: `${t('cv.refused')}: ${connectReason(chk, locale)}`, tone: 'danger' });
       return false;
     }
     try {
@@ -155,7 +155,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
     let id: string;
     try {
       id = runtime.createComponent({ type, name: nm, ...(source && port ? { connect: [{ target: { component: '', port: port.name }, source: { component: source.component, port: source.port } }] } : {}) });
-    } catch (e) { toast({ text: `${t('cv.refused')}: ${(e as Error).message}`, tone: 'danger' }); return; }
+    } catch (e) { toast({ text: `${t('cv.refused')}: ${errorText(e, locale)}`, tone: 'danger' }); return; }
     setOverrides(o => ({ ...o, [id]: { x: wx, y: wy - 20 } }));
     if (cur) commitCanvases(canvasOps.move(cur.nodes ? canvasOps.show(saved, cur.id, id, true, [...fullGraph.nodes.map(n => n.id), id]) : saved, cur.id, id, { x: wx, y: wy - 20 }), t('cv.canvasMoved'));
     setSel({ kind: 'node', id });

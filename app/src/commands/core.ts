@@ -13,6 +13,8 @@ import { bridge } from '../engine/adapters';
 import { ConnectorSchema, JsonValue, SLUG } from '../store/schema';
 
 export class CommandError extends Error {
+  /** Polish user-facing message (additive; `message` stays English for logs). */
+  messagePl?: string;
   constructor(message: string, readonly command?: CommandEnvelope, readonly code: 'rights' | 'invalid' | 'conflict' | 'unknown' = 'invalid') {
     super(message);
     this.name = 'CommandError';
@@ -79,42 +81,46 @@ export function partRefsFor(plugin: ComponentTypePlugin | undefined, existing: P
 }
 
 /** Structural connect validation (existence, ports, contracts, cardinality); cycles via ctx.validateConnect. */
+const no = (reason: string, reasonPl: string, cyclePath?: string[]): ConnectCheck => ({ ok: false, reason, reasonPl, ...(cyclePath ? { cyclePath } : {}) });
+/** Contract id for a Polish message ('RoomSet@^1' → 'RoomSet'). */
+const dataName = (ref: string) => ref.split('@')[0];
+
 export function checkConnect(state: ProjectState, targetId: ComponentId, k: Connector, ctx: CoreContext): ConnectCheck {
   const target = state.components[targetId];
-  if (!target) return { ok: false, reason: `Component ${targetId} does not exist` };
-  if (target.component.lifecycle.deleted) return { ok: false, reason: `${targetId} is in the recycle bin` };
-  if (target.component.connectors.some(x => x.id === k.id)) return { ok: false, reason: `${targetId}: connector ${k.id} already exists` };
+  if (!target) return no(`Component ${targetId} does not exist`, `Składnik ${targetId} nie istnieje.`);
+  if (target.component.lifecycle.deleted) return no(`${targetId} is in the recycle bin`, `Składnik ${targetId} jest w koszu.`);
+  if (target.component.connectors.some(x => x.id === k.id)) return no(`${targetId}: connector ${k.id} already exists`, `To połączenie już istnieje (${k.id}).`);
   const ref = String(k.source.component), slash = ref.indexOf('/');
   const crossWs = slash >= 0 && ref.slice(0, slash) !== state.workspace.id;
   const sourceId = slash >= 0 ? ref.slice(slash + 1) : ref;
-  if (!crossWs && sourceId === targetId) return { ok: false, reason: 'A component cannot consume its own output', cyclePath: [targetId, targetId] };
+  if (!crossWs && sourceId === targetId) return no('A component cannot consume its own output', 'Składnik nie może czytać własnego wyjścia.', [targetId, targetId]);
   const tPlugin = ctx.registry.get(target.component.type.id);
   const inPort = tPlugin?.manifest.ports.inputs.find(p => p.name === k.target.port);
-  if (tPlugin && !inPort) return { ok: false, reason: `${target.component.type.id} has no input port '${k.target.port}'` };
+  if (tPlugin && !inPort) return no(`${target.component.type.id} has no input port '${k.target.port}'`, `Ten składnik nie ma wejścia „${k.target.port}”.`);
   if (!crossWs) {
     const source = state.components[sourceId];
-    if (!source) return { ok: false, reason: `Source ${sourceId} does not exist` };
-    if (source.component.lifecycle.deleted) return { ok: false, reason: `Source ${sourceId} is in the recycle bin` };
+    if (!source) return no(`Source ${sourceId} does not exist`, `Źródło ${sourceId} nie istnieje.`);
+    if (source.component.lifecycle.deleted) return no(`Source ${sourceId} is in the recycle bin`, `Źródło ${sourceId} jest w koszu.`);
     const sPlugin = ctx.registry.get(source.component.type.id);
     const outPort = sPlugin?.manifest.ports.outputs.find(p => p.name === k.source.port);
-    if (sPlugin && !outPort) return { ok: false, reason: `${source.component.type.id} has no output port '${k.source.port}'` };
+    if (sPlugin && !outPort) return no(`${source.component.type.id} has no output port '${k.source.port}'`, `Źródło nie ma wyjścia „${k.source.port}”.`);
     if (inPort && outPort) {
       const want = parseContractRef(inPort.contract), have = parseContractRef(outPort.contract);
       if (want.id !== have.id || !satisfies(have.range, want.range)) {
         const b = bridge(outPort.contract, inPort.contract);   // E04-F01-S03: older minors bridged by adapters
         // E04-F02-S07: a Table (CSV columns) can feed any record contract through a field mapping
         const mappable = !b.ok && want.id !== have.id && isMappable(contracts.resolve(outPort.contract), contracts.resolve(inPort.contract), !!k.mapping && Object.keys(k.mapping).length > 0);
-        if (!b.ok && !mappable) return { ok: false, reason: `Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract} (${b.reason})` };
+        if (!b.ok && !mappable) return no(`Contract mismatch: ${outPort.contract} does not satisfy ${inPort.contract} (${b.reason})`, `Te dane nie pasują do tego wejścia: wyjście daje „${dataName(outPort.contract)}”, a wejście przyjmuje „${dataName(inPort.contract)}”.`);
       }
     }
   }
   if (inPort && (inPort.cardinality === '1' || inPort.cardinality === '0..1') && target.component.connectors.some(x => x.target.port === k.target.port))
-    return { ok: false, reason: `Input '${k.target.port}' accepts one connector` };
+    return no(`Input '${k.target.port}' accepts one connector`, `Wejście „${inPort.label?.pl ?? k.target.port}” przyjmuje tylko jedno połączenie – najpierw odłącz obecne źródło albo użyj „Zmień źródło…”.`);
   // A same-workspace connector may be created 'pinned' without a pin: the pin is pending and the runtime sets it to the
   // source's current output hash right after the changeset commits (one rule for every creation path – templates,
   // workflow planners, Nowy składnik, runtime.connect). Until then the engine uses the current output. A cross-workspace
   // reference must carry its pin (its hash comes from the other workspace, known when the connector is made).
-  if (k.policy === 'pinned' && !k.pin && crossWs) return { ok: false, reason: 'A pinned connector needs a pin (output hash)' };
+  if (k.policy === 'pinned' && !k.pin && crossWs) return no('A pinned connector needs a pin (output hash)', 'Przypięte połączenie z innym obszarem wymaga wskazania wersji źródła.');
   return ctx.validateConnect?.(state, targetId, k) ?? { ok: true };
 }
 
@@ -300,7 +306,7 @@ def({
   apply(state, p, env, ctx, id) {
     const k = p.connector as Connector;
     const check = checkConnect(state, id!, k, ctx);
-    if (!check.ok) throw new CommandError(check.reason ?? 'Cannot connect', env, 'conflict');
+    if (!check.ok) { const e = new CommandError(check.reason ?? 'Cannot connect', env, 'conflict'); if (check.reasonPl) e.messagePl = check.reasonPl; throw e; }
     const { component, parts } = live(state, id!);
     return put(state, { component: touch(component, env, { connectors: [...component.connectors, k] }), parts });
   },

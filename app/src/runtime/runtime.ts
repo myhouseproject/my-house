@@ -225,7 +225,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const ref = String(k.source.component);
       if (ref.includes('/') && !ref.startsWith(st.workspace.id + '/')) return { ok: true };
       const r = engine.wouldCycle(st, registry, { component: ref.split('/').pop()!, port: k.source.port }, { component: target, port: k.target.port });
-      return r.ok ? { ok: true } : { ok: false, reason: `Connecting would create a cycle: ${(r.path ?? []).join(' → ')}`, cyclePath: r.path };
+      return r.ok ? { ok: true } : { ok: false, reason: `Connecting would create a cycle: ${(r.path ?? []).join(' → ')}`, reasonPl: 'To połączenie utworzyłoby pętlę – dane wróciłyby do składnika, z którego wychodzą.', cyclePath: r.path };
     },
   };
 
@@ -1004,7 +1004,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     connect(req) {
       const o = need(), k = connectorFor(o.state, req);
       const check = checkConnect(o.state, req.target.component, k, bus);
-      if (!check.ok) throw new Error(check.reason ?? 'Cannot connect');
+      if (!check.ok) throw Object.assign(new Error(check.reason ?? 'Cannot connect'), check.reasonPl ? { messagePl: check.reasonPl } : {});   // shell: errorText()
       dispatch({ type: 'core.connect', target: target(req.target.component), payload: { connector: k as unknown as Json } });
       if (wantsPin(o.state, req)) { try { pin(req.target.component, k.id); } catch { /* stays 'review' – the user can pin from the connection */ } }
       return k.id;

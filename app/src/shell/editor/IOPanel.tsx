@@ -13,7 +13,7 @@ import { R } from '../router';
 import { MappingDialogSlot } from './mappingSlot';
 import { sourceCandidates } from '../../flows/sources';
 import { ImpactReportView } from '../impactView';
-import type { ImpactReport } from '../../core/runtime';
+import { connectReason, errorText, type ImpactReport } from '../../core/runtime';
 import { ext } from '../rt';
 
 /** Element URNs inside a payload (record `urn` fields and Scene3D `pick`s), capped. */
@@ -71,7 +71,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const policyLabel = { live: t('k.live'), review: t('k.review'), pinned: `📌 ${t('k.pinned')}` } as const;
   const consumers = (port: string) => Object.values(comps).filter(d => !d.component.lifecycle.deleted).flatMap(d => d.component.connectors.filter(k => String(k.source.component) === id && k.source.port === port).map(k => ({ d: d.component, k })));
   const undoToast = (text: string) => toast({ text, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
-  const guard = (fn: () => void) => { try { fn(); } catch (e) { toast({ text: `${t('err.action')} ${(e as Error).message}`, tone: 'danger' }); } };
+  const guard = (fn: () => void) => { try { fn(); } catch (e) { toast({ text: `${t('err.action')} ${errorText(e, locale)}`, tone: 'danger' }); } };
   const brokenReason = (k: Connector) => snap.problems.find(p => p.id === `${id}:broken:${k.id}`)?.message;
   const payloadOf = (k: Connector) => snap.outputs[String(k.source.component).split('/').pop()!]?.[k.source.port];
 
@@ -93,11 +93,11 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
           { type: 'core.connect', target: `${ws}/${id}`, payload: { connector: next as unknown as Json } },
         ]);
         setPick(null); undoToast(t('io.changedSource', { src: comp.name }));
-      } catch (e) { toast({ text: `${t('cv.refused')}: ${(e as Error).message}`, tone: 'danger' }); }
+      } catch (e) { toast({ text: `${t('cv.refused')}: ${errorText(e, locale)}`, tone: 'danger' }); }
       return;
     }
     const chk = runtime.canConnect(req);
-    if (!chk.ok) { toast({ text: `${t('cv.refused')}: ${chk.reason}${chk.cyclePath ? ' ' + chk.cyclePath.map(x => comps[x]?.component.name ?? x).join(' → ') : ''}`, tone: 'danger' }); return; }
+    if (!chk.ok) { toast({ text: `${t('cv.refused')}: ${connectReason(chk, locale)}${chk.cyclePath ? ' ' + chk.cyclePath.map(x => comps[x]?.component.name ?? x).join(' → ') : ''}`, tone: 'danger' }); return; }
     guard(() => {
       const kid = runtime.connect(req); setPick(null); undoToast(t('cv.connected', { src: comp.name, dst: c.name }));
       // E04-F02-S07: a mapped connector opens the field mapping editor right away

@@ -2,6 +2,7 @@
 // skippable; the Inputs step preselects the single obvious source per port by contract compatibility.
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
+import { connectReason } from '../core/runtime';
 import type { ComponentTypePlugin, InputPortDecl } from '../sdk/plugin';
 import { Banner, Button, CATEGORIES, Dialog, I, Input, MaturityBadge, Pill, SearchBox, Select, cx, useToast } from '../ds';
 import { useShell } from './context';
@@ -90,14 +91,14 @@ export function NewComponentSheet() {
         const req = { target: { component: id, port }, source: { component, port: srcPort } };
         const chk = runtime.canConnect(req);
         if (chk.ok) runtime.connect(req);
-        else toast({ text: `${t('new.notConnected')} ${chk.reason ?? ''}`.trim(), tone: 'danger' });
+        else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
       if (preset.consumer) {
         const out = plugin.manifest.ports.outputs.find(o => contractsCompatible(o.contract, preset.consumer!.contract));
         const req = { target: { component: preset.consumer.component, port: preset.consumer.port }, source: { component: id, port: out?.name ?? '' } };
         const chk = out ? runtime.canConnect(req) : { ok: false, reason: t('new.noCompatibleOutput') };
         if (chk.ok) runtime.connect(req);
-        else toast({ text: `${t('new.notConnected')} ${chk.reason ?? ''}`.trim(), tone: 'danger' });
+        else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
       toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
       preset.onCreated?.(id);
