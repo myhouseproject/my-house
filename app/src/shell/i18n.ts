@@ -409,7 +409,7 @@ const S = {
   'lib.noWorkspace': ['Nie masz otwartego obszaru roboczego. Biblioteka produktów należy do obszaru roboczego – otwórz go albo zacznij nowy na stronie Start.', 'No workspace is open. The product library belongs to a workspace – open one or start a new one on the Start page.'],
   'lib.toStart': ['Przejdź do Start', 'Go to Start'],
   'lib.none': ['Obszar roboczy „{ws}” nie ma jeszcze biblioteki produktów.', 'Workspace “{ws}” has no product library yet.'],
-  'lib.noneHint': ['Biblioteka to składnik z płytkami, armaturą, farbami i innymi produktami, z których korzystają Wykończenia, Łazienka i Kosztorys.', 'The library is a component holding tiles, fixtures, paints and other products used by Finishes, Bathroom and Costs.'],
+  'lib.noneHint': ['Biblioteka to składnik z płytkami, armaturą, farbami i innymi produktami, z których korzystają Wykończenia, Łazienka oraz Przedmiar i koszty.', 'The library is a component holding tiles, fixtures, paints and other products used by Finishes, Bathroom and Costs.'],
   'lib.create': ['Utwórz bibliotekę produktów', 'Create a product library'],
   'lib.defaultName': ['Biblioteka produktów', 'Product library'],
   'lib.pick': ['Ten obszar roboczy ma kilka bibliotek – wybierz jedną.', 'This workspace has several libraries – pick one.'],
