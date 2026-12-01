@@ -238,7 +238,11 @@ export default function SiteEditor(props: EditorProps) {
   const typeSides = () => {
     const sides = parseSides(sideText);
     if (!sides) { say(t('Wpisz długość boku w metrach, np. 25 (albo 25@90 – kierunek w stopniach, 0 = wschód).', 'Type a side length in metres, e.g. 25 (or 25@90).'), 'error'); return; }
-    setDraft(d => addSides(d, sides, drawCentre())); setSideText('');
+    const next = addSides(draft, sides, drawCentre());
+    setDraft(next); setSideText('');
+    // keep the whole outline in view (zoom out only, centred on the outline)
+    const b = boxOf(next, 0), ext = Math.max(b[2] - b[0], b[3] - b[1]);
+    if (ext / view.mpp > 300) setView({ cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, mpp: ext / 300 });
   };
   const placeRectangle = () => {
     const wd = parseRectangle(rectText);
