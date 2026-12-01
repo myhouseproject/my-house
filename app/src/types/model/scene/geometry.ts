@@ -1,0 +1,122 @@
+// Scene3D geometry → flat triangle buffers in viewer space, plus the hard edges for the outline overlay.
+// Scene3D is in project axes (x, y = plan, z = up, metres). The viewer is three.js y-up:
+//   viewer (X, Y, Z) = project (x, z, y).
+// The mapping is a reflection, so triangle winding is fixed per face against the intended outward normal.
+import { ShapeUtils, Vector2 } from 'three';
+import type { P2, P3 } from '../model';
+
+export type V3 = [number, number, number];
+
+/** Inline geometry kinds the viewer can build (Scene3D@1.1). */
+export type InlineGeometry =
+  | { kind: 'box'; min: P3; max: P3 }
+  | { kind: 'extrusion'; outline: P2[]; z0: number; z1: number }
+  | { kind: 'polygon'; outline: P2[]; z: number };
+
+export interface BuiltGeometry {
+  position: Float32Array;          // non-indexed triangles, viewer space
+  normal: Float32Array;
+  edges: Float32Array;             // line-segment pairs, viewer space
+  min: V3; max: V3;                // viewer-space bounds
+}
+
+/** project → viewer */
+export const toViewer = (p: P3 | V3): V3 => [p[0], p[2], p[1]];
+/** viewer → project */
+export const toProject = (v: V3): P3 => [v[0], v[2], v[1]];
+
+class Builder {
+  pos: number[] = []; nrm: number[] = []; edg: number[] = [];
+  /** Triangle a, b, c (viewer space) whose normal must point along n. */
+  tri(a: V3, b: V3, c: V3, n: V3) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    if (cx * n[0] + cy * n[1] + cz * n[2] < 0) [b, c] = [c, b];
+    this.pos.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) this.nrm.push(n[0], n[1], n[2]);
+  }
+  quad(a: V3, b: V3, c: V3, d: V3, n: V3) { this.tri(a, b, c, n); this.tri(a, c, d, n); }
+  edge(a: V3, b: V3) { this.edg.push(...a, ...b); }
+  done(): BuiltGeometry {
+    const position = new Float32Array(this.pos), min: V3 = [Infinity, Infinity, Infinity], max: V3 = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < position.length; i += 3) for (let k = 0; k < 3; k++) { const v = position[i + k]; if (v < min[k]) min[k] = v; if (v > max[k]) max[k] = v; }
+    if (!position.length) { min.fill(0); max.fill(0); }
+    return { position, normal: new Float32Array(this.nrm), edges: new Float32Array(this.edg), min, max };
+  }
+}
+
+/** Signed area of a plan polygon (positive = counter-clockwise in plan axes). */
+export function signedArea(p: P2[]): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; }
+  return s / 2;
+}
+
+/** Drop repeated closing vertex and consecutive duplicates. */
+export function cleanOutline(p: P2[]): P2[] {
+  const out: P2[] = [];
+  for (const q of p) { const l = out[out.length - 1]; if (!l || Math.abs(l[0] - q[0]) > 1e-9 || Math.abs(l[1] - q[1]) > 1e-9) out.push([q[0], q[1]]); }
+  if (out.length > 1) { const a = out[0], b = out[out.length - 1]; if (Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9) out.pop(); }
+  return out;
+}
+
+function capTriangles(b: Builder, outline: P2[], z: number, up: boolean) {
+  const tris = ShapeUtils.triangulateShape(outline.map(([x, y]) => new Vector2(x, y)), []);
+  const n: V3 = [0, up ? 1 : -1, 0];
+  for (const [i, j, k] of tris) b.tri(toViewer([...outline[i], z] as P3), toViewer([...outline[j], z] as P3), toViewer([...outline[k], z] as P3), n);
+}
+
+export function buildGeometry(g: InlineGeometry): BuiltGeometry | null {
+  const b = new Builder();
+  if (g.kind === 'box') {
+    const lo = toViewer(g.min), hi = toViewer(g.max);
+    for (let k = 0; k < 3; k++) if (!(hi[k] - lo[k] > 1e-9)) return null;
+    const c = (x: number, y: number, z: number): V3 => [x ? hi[0] : lo[0], y ? hi[1] : lo[1], z ? hi[2] : lo[2]];
+    b.quad(c(1, 0, 0), c(1, 1, 0), c(1, 1, 1), c(1, 0, 1), [1, 0, 0]);
+    b.quad(c(0, 0, 0), c(0, 0, 1), c(0, 1, 1), c(0, 1, 0), [-1, 0, 0]);
+    b.quad(c(0, 1, 0), c(0, 1, 1), c(1, 1, 1), c(1, 1, 0), [0, 1, 0]);
+    b.quad(c(0, 0, 0), c(1, 0, 0), c(1, 0, 1), c(0, 0, 1), [0, -1, 0]);
+    b.quad(c(0, 0, 1), c(1, 0, 1), c(1, 1, 1), c(0, 1, 1), [0, 0, 1]);
+    b.quad(c(0, 0, 0), c(0, 1, 0), c(1, 1, 0), c(1, 0, 0), [0, 0, -1]);
+    const ring = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;            // (viewer x, viewer z) corners in order
+    ring.forEach(([x, z], i) => {
+      const [nx, nz] = ring[(i + 1) % 4];
+      b.edge(c(x, 0, z), c(x, 1, z));                                    // verticals
+      b.edge(c(x, 0, z), c(nx, 0, nz)); b.edge(c(x, 1, z), c(nx, 1, nz)); // bottom and top rings
+    });
+    return b.done();
+  }
+  const outline = cleanOutline(g.outline);
+  if (outline.length < 3 || Math.abs(signedArea(outline)) < 1e-9) return null;
+  if (g.kind === 'polygon') {
+    capTriangles(b, outline, g.z, true);
+    outline.forEach((p, i) => { const q = outline[(i + 1) % outline.length]; b.edge(toViewer([p[0], p[1], g.z]), toViewer([q[0], q[1], g.z])); });
+    return b.done();
+  }
+  const z0 = Math.min(g.z0, g.z1), z1 = Math.max(g.z0, g.z1);
+  if (!(z1 - z0 > 1e-9)) return null;
+  capTriangles(b, outline, z1, true);
+  capTriangles(b, outline, z0, false);
+  const ccw = signedArea(outline) > 0;
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+    if (len < 1e-9) return;
+    // outward plan normal: right of the edge for a CCW loop
+    const nx = ccw ? dy / len : -dy / len, ny = ccw ? -dx / len : dx / len;
+    b.quad(toViewer([p[0], p[1], z0]), toViewer([q[0], q[1], z0]), toViewer([q[0], q[1], z1]), toViewer([p[0], p[1], z1]), toViewer([nx, ny, 0]));
+    b.edge(toViewer([p[0], p[1], z0]), toViewer([q[0], q[1], z0]));
+    b.edge(toViewer([p[0], p[1], z1]), toViewer([q[0], q[1], z1]));
+    // vertical edge only at real corners (skip collinear vertices)
+    const r = outline[(i + outline.length - 1) % outline.length], ex = p[0] - r[0], ey = p[1] - r[1];
+    if (Math.abs(ex * dy - ey * dx) > 1e-9 * Math.max(1, len)) b.edge(toViewer([p[0], p[1], z0]), toViewer([p[0], p[1], z1]));
+  });
+  return b.done();
+}
+
+/** Cheap, stable content key of a geometry (used by the diff to decide "changed"). */
+export function geometryKey(g: InlineGeometry): string {
+  const f = (v: number) => (Math.round(v * 1e5) / 1e5).toString();
+  if (g.kind === 'box') return `b${g.min.map(f).join(',')};${g.max.map(f).join(',')}`;
+  const o = g.outline.map(p => f(p[0]) + ',' + f(p[1])).join(';');
+  return g.kind === 'polygon' ? `p${f(g.z)}|${o}` : `e${f(g.z0)},${f(g.z1)}|${o}`;
+}

@@ -1,0 +1,176 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { scene as computeScene } from '../compute';
+import { DEMO_LEVEL } from '../fixtures';
+import type { GeometryLevel, Scene3D } from '../model';
+import { normaliseScene, levelAt } from './adapter';
+import { SceneComposer } from './composer';
+import { buildGeometry, toViewer } from './geometry';
+import { capsOf, clipPolygonToRect, lineIntervals } from './caps';
+
+const level = DEMO_LEVEL as unknown as GeometryLevel;
+const demo = (): Scene3D => computeScene([level], null);
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+
+describe('geometry', () => {
+  it('box: 12 triangles with outward normals, 12 edges, viewer bounds are y-up', () => {
+    const g = buildGeometry({ kind: 'box', min: [0, 0, 0], max: [2, 1, 3] })!;
+    expect(g.position.length / 9).toBe(12);
+    expect(g.edges.length / 6).toBe(12);
+    expect(g.min).toEqual([0, 0, 0]); expect(g.max).toEqual([2, 3, 1]);
+    // every triangle's winding agrees with its normal
+    for (let t = 0; t < 12; t++) {
+      const p = (k: number) => new THREE.Vector3().fromArray(g.position, t * 9 + k * 3);
+      const n = new THREE.Vector3().fromArray(g.normal, t * 9);
+      const c = p(1).sub(p(0)).cross(p(2).sub(p(0)));
+      expect(c.dot(n)).toBeGreaterThan(0);
+      // normal points away from the box centre
+      expect(p(0).add(p(1)).add(p(2)).divideScalar(3).sub(new THREE.Vector3(1, 1.5, 0.5)).dot(n)).toBeGreaterThan(0);
+    }
+  });
+  it('extrusion of an L outline: caps + sides, outward normals for either orientation', () => {
+    const L: [number, number][] = [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]];
+    for (const outline of [L, [...L].reverse()]) {
+      const g = buildGeometry({ kind: 'extrusion', outline, z0: 0, z1: 1 })!;
+      expect(g.position.length / 9).toBe(4 * 2 + 6 * 2);
+      const side = Array.from({ length: g.position.length / 9 }, (_, t) => t).filter(t => Math.abs(g.normal[t * 9 + 1]) < 0.5);
+      for (const t of side) {
+        const n = new THREE.Vector3().fromArray(g.normal, t * 9), p = new THREE.Vector3().fromArray(g.position, t * 9).add(new THREE.Vector3().fromArray(g.position, t * 9 + 3)).add(new THREE.Vector3().fromArray(g.position, t * 9 + 6)).divideScalar(3);
+        // a point just outside along the normal is outside the L (in plan)
+        const q = p.clone().addScaledVector(n, 0.01), x = q.x, y = q.z;
+        const inside = x > 0 && y > 0 && x < 2 && y < 2 && !(x > 1 && y > 1);
+        expect(inside).toBe(false);
+      }
+    }
+  });
+  it('degenerate geometry is rejected', () => {
+    expect(buildGeometry({ kind: 'box', min: [0, 0, 0], max: [0, 1, 1] })).toBeNull();
+    expect(buildGeometry({ kind: 'polygon', outline: [[0, 0], [1, 0], [2, 0]], z: 0 })).toBeNull();
+  });
+  it('project → viewer maps z up to y', () => expect(toViewer([1, 2, 3])).toEqual([1, 3, 2]));
+});
+
+describe('adapter', () => {
+  it('derives owner component and element from the pick URN; levels by base height', () => {
+    const n = normaliseScene(demo(), [{ id: 'L0', elevation: 0 }, { id: 'L1', elevation: 3 }]);
+    const wall = n.items.find(i => i.id === 'demo/plan-l0#N')!;
+    expect(wall).toMatchObject({ owner: 'plan-l0', element: 'N', level: 'L0', category: 'structure' });
+    expect(n.items.find(i => i.id.endsWith(':glass'))!.category).toBe('openings');
+    expect(levelAt(3.0, [{ id: 'L0', elevation: 0 }, { id: 'L1', elevation: 3 }])).toBe('L1');
+    expect(n.materials.get('glass')!.opacity).toBeLessThan(1);
+  });
+  it('prefers the additive node fields (owner component, level id, material ids) when present', () => {
+    const s = demo() as unknown as { nodes: Record<string, unknown>[] };
+    s.nodes[0] = { ...s.nodes[0], ownerComponent: 'ws/plan-x', levelId: 'LX', material: undefined, materials: ['brick'] };
+    const i = normaliseScene(s).items[0];
+    expect(i).toMatchObject({ owner: 'plan-x', level: 'LX', material: 'brick' });
+  });
+  it('skips nodes it cannot build and duplicate ids', () => {
+    const s = demo() as unknown as { nodes: Record<string, unknown>[] };
+    s.nodes.push({ id: 'm', geometry: { kind: 'mesh', buffer: 'x' } }, { ...s.nodes[0] });
+    expect(normaliseScene(s).skipped).toBe(2);
+  });
+});
+
+describe('composer diff by URN', () => {
+  it('adds, updates only changed meshes, removes, and disposes everything (no leaks)', () => {
+    const c = new SceneComposer();
+    const a = normaliseScene(demo());
+    const r1 = c.update(a);
+    expect(r1.added.length).toBe(a.items.length);
+    expect(c.stats.geometriesCreated).toBe(a.items.length);
+    const batches = c.stats.batches;
+    expect(batches).toBeLessThan(a.items.length);                   // batched per material
+
+    // identical scene: nothing touched
+    const r2 = c.update(normaliseScene(clone(demo())));
+    expect(r2).toMatchObject({ added: [], removed: [], updated: [] });
+    expect(c.stats.geometriesCreated).toBe(a.items.length);
+
+    // move one wall: only that node (plus nothing else) is rebuilt
+    const moved = clone(demo());
+    const n = moved.nodes.find(x => x.id === 'demo/plan-l0#N')!;
+    if (n.geometry.kind === 'box') { n.geometry.min[1] += 0.05; n.geometry.max[1] += 0.05; }
+    const r3 = c.update(normaliseScene(moved));
+    expect(r3.updated).toEqual(['demo/plan-l0#N']);
+    expect(r3.unchanged).toBe(a.items.length - 1);
+    expect(c.stats.geometriesCreated).toBe(a.items.length + 1);
+    expect(c.stats.geometriesDisposed).toBe(1);
+
+    // remove a node
+    const fewer = clone(moved); fewer.nodes = fewer.nodes.filter(x => x.id !== 'demo/plan-l0#S');
+    const r4 = c.update(normaliseScene(fewer));
+    expect(r4.removed).toEqual(['demo/plan-l0#S']);
+    expect(c.stats.geometriesDisposed).toBe(2);
+
+    c.dispose();
+    expect(c.stats.geometriesDisposed).toBe(c.stats.geometriesCreated);
+    expect(c.stats.batchesDisposed).toBe(c.stats.batchesCreated);
+    expect(c.stats.materialsDisposed).toBe(c.stats.materialsCreated);
+  });
+  it('materials are cached and shared; a material colour change updates in place without new geometry', () => {
+    const c = new SceneComposer();
+    c.update(normaliseScene(demo()));
+    const created = c.stats.materialsCreated;
+    const s = clone(demo()); s.materials = s.materials.map(m => m.id === 'floor' ? { ...m, color: '#ff0000' } : m);
+    const r = c.update(normaliseScene(s));
+    expect(r.updated).toEqual([]);
+    expect(c.stats.materialsCreated).toBe(created);
+    expect(created).toBe(new Set(demo().nodes.map(n => n.material)).size);
+    c.dispose();
+  });
+  it('grows batches past their initial capacity and still picks the right URN', () => {
+    const c = new SceneComposer();
+    const nodes = Array.from({ length: 300 }, (_, i) => ({ id: `ws/p#B${i}`, pick: `ws/p#B${i}`, layer: 'structure', material: 'wall_core',
+      geometry: { kind: 'box', min: [i * 2, 0, 0], max: [i * 2 + 1, 1, 1] } }));
+    c.update(normaliseScene({ units: 'm', nodes, materials: [{ id: 'wall_core', color: '#eeeeee', roughness: 0.9 }] }));
+    expect(c.stats.batches).toBe(1);
+    expect(c.stats.batchesCreated).toBeGreaterThan(1);              // rebuilt to grow
+    expect(c.stats.batchesDisposed).toBe(c.stats.batchesCreated - 1);
+    c.root.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(new THREE.Vector3(2 * 137 + 0.5, 0.5, 10), new THREE.Vector3(0, 0, -1));
+    expect(c.pick(ray)?.item.pick).toBe('ws/p#B137');
+    c.setVisibility(i => i.pick !== 'ws/p#B137');
+    expect(c.pick(ray)).toBeNull();
+    c.dispose();
+    expect(c.stats.geometriesDisposed).toBe(300);
+  });
+  it('re-render cycles do not leak (100 alternating scenes)', () => {
+    const c = new SceneComposer();
+    const a = normaliseScene(demo()), b = clone(demo());
+    b.nodes = b.nodes.slice(3);
+    const nb = normaliseScene(b);
+    for (let i = 0; i < 100; i++) c.update(i % 2 ? nb : a);
+    const live = c.stats.geometriesCreated - c.stats.geometriesDisposed;
+    expect(live).toBe(c.stats.items);
+    expect(c.stats.batchesCreated - c.stats.batchesDisposed).toBe(c.stats.batches);
+    c.dispose();
+  });
+  it('preview offset moves the picked element (matrix) and edges follow', () => {
+    const c = new SceneComposer();
+    c.update(normaliseScene(demo()));
+    c.root.updateMatrixWorld(true);
+    c.setPreview('demo/plan-l0#N', [0, 0, 1]);
+    c.syncEdges();
+    const ray = new THREE.Raycaster(new THREE.Vector3(4, 1.0, 20), new THREE.Vector3(0, 0, -1));
+    expect(c.pick(ray)?.item.pick).toBe('demo/plan-l0#S');      // S at y≈6 m is hit before N moved to ~1 m
+    c.dispose();
+  });
+});
+
+describe('section caps', () => {
+  it('clips polygons and finds line intervals', () => {
+    expect(clipPolygonToRect([[0, 0], [4, 0], [4, 4], [0, 4]], 1, 1, 2, 5)).toHaveLength(4);
+    expect(lineIntervals([[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]], 1, 1.5)).toEqual([[0, 1]]);
+  });
+  it('a wall box cut at 1.6 m gets one horizontal cap with its footprint', () => {
+    const caps = capsOf({ kind: 'box', min: [0, 0, 0], max: [5, 0.3, 2.7] }, { min: [-Infinity, -Infinity, -Infinity], max: [Infinity, Infinity, 1.6] });
+    expect(caps).toEqual([{ axis: 2, value: 1.6, loop: [[0, 0], [5, 0], [5, 0.3], [0, 0.3]] }]);
+  });
+  it('a vertical section plane through a wall yields a rectangle over its height; boxes outside give none', () => {
+    const box = { min: [2, -Infinity, -Infinity] as [number, number, number], max: [Infinity, Infinity, Infinity] as [number, number, number] };
+    expect(capsOf({ kind: 'box', min: [0, 0, 0], max: [5, 0.3, 2.7] }, box)).toEqual([{ axis: 0, value: 2, loop: [[0, 0], [0.3, 0], [0.3, 2.7], [0, 2.7]] }]);
+    expect(capsOf({ kind: 'box', min: [0, 0, 0], max: [1, 0.3, 2.7] }, box)).toEqual([]);
+    expect(capsOf({ kind: 'extrusion', outline: [[0, 0], [4, 0], [4, 1], [0, 1]], z0: 0, z1: 3 }, box)).toEqual([{ axis: 0, value: 2, loop: [[0, 0], [1, 0], [1, 3], [0, 3]] }]);
+  });
+});

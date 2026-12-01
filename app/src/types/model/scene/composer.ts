@@ -1,0 +1,285 @@
+// Scene composer (E16-F01-S02): React-free imperative core. Diffs normalised Scene3D items by node id and touches
+// only what changed. Geometry is batched per material in a THREE.BatchedMesh (one draw call per material, per-item
+// frustum culling, per-item colour for selection, per-item visibility for categories/levels) – picking survives via
+// the batch id → item map. Materials are cached by id and disposed when no batch uses them. Every GPU resource
+// created is counted, so tests can prove there are no leaks across re-renders.
+import * as THREE from 'three';
+import type { Category, MaterialDef, NormalisedScene, SceneItem } from './adapter';
+import { buildGeometry, type V3 } from './geometry';
+
+export interface ComposerStats {
+  items: number; batches: number;
+  geometriesCreated: number; geometriesDisposed: number;     // per-item source geometries
+  batchesCreated: number; batchesDisposed: number;           // BatchedMesh objects (incl. capacity rebuilds)
+  materialsCreated: number; materialsDisposed: number;
+}
+export interface DiffResult { added: string[]; removed: string[]; updated: string[]; unchanged: number }
+
+interface Entry { item: SceneItem; geo: THREE.BufferGeometry; edges: Float32Array; box: THREE.Box3; batch: Batch | null; geomId: number; instId: number }
+interface Batch { key: string; material: string; mesh: THREE.BatchedMesh; maxVerts: number; maxInst: number; usedVerts: number; liveVerts: number; byInst: Map<number, Entry> }
+
+const WHITE = new THREE.Color(1, 1, 1);
+const SELECTED = new THREE.Color(0.42, 0.62, 1.0);
+const HOVER = new THREE.Color(0.78, 0.87, 1.0);
+const FALLBACK: MaterialDef = { id: 'default', color: '#dddddd', roughness: 0.9, metalness: 0, opacity: 1 };
+
+export class SceneComposer {
+  readonly root = new THREE.Group();
+  readonly clippingPlanes: THREE.Plane[];
+  readonly stats: ComposerStats = { items: 0, batches: 0, geometriesCreated: 0, geometriesDisposed: 0, batchesCreated: 0, batchesDisposed: 0, materialsCreated: 0, materialsDisposed: 0 };
+  private entries = new Map<string, Entry>();
+  private batches = new Map<string, Batch>();
+  private materials = new Map<string, { def: MaterialDef; mat: THREE.MeshStandardMaterial }>();
+  private defs = new Map<string, MaterialDef>();
+  private visible: (i: SceneItem) => boolean = () => true;
+  private selected = new Set<string>();
+  private hover: string | null = null;
+  private preview: { pick: string; offset: THREE.Vector3 } | null = null;
+  private xray = false;
+  private edgesOn = true;
+  private edgesDirty = true;
+  private edgeLines: THREE.LineSegments;
+  private shadows: boolean;
+  private matrix = new THREE.Matrix4();
+
+  constructor(opts: { clippingPlanes?: THREE.Plane[]; shadows?: boolean } = {}) {
+    this.clippingPlanes = opts.clippingPlanes ?? [];
+    this.shadows = opts.shadows ?? true;
+    const em = new THREE.LineBasicMaterial({ color: 0x1f2a30, transparent: true, opacity: 0.55, clippingPlanes: this.clippingPlanes, depthWrite: false });
+    this.edgeLines = new THREE.LineSegments(new THREE.BufferGeometry(), em);
+    this.edgeLines.name = 'edges'; this.edgeLines.renderOrder = 2; this.edgeLines.frustumCulled = false;
+    this.root.add(this.edgeLines);
+    this.root.name = 'model';
+  }
+
+  // ---------- diff ----------
+  update(scene: NormalisedScene): DiffResult {
+    const res: DiffResult = { added: [], removed: [], updated: [], unchanged: 0 };
+    this.defs = scene.materials;
+    for (const [id, m] of this.materials) { const d = this.defs.get(id); if (d && JSON.stringify(d) !== JSON.stringify(m.def)) { m.def = d; this.applyMaterial(m.mat, d); } }
+    const next = new Set<string>();
+    for (const item of scene.items) {
+      next.add(item.id);
+      const e = this.entries.get(item.id);
+      if (!e) { if (this.add(item)) res.added.push(item.id); continue; }
+      if (e.item.key === item.key) {
+        if (e.item.pick !== item.pick || e.item.level !== item.level || e.item.owner !== item.owner) e.item = item;   // metadata only
+        res.unchanged++; continue;
+      }
+      this.remove(e); this.entries.delete(item.id);
+      if (this.add(item)) res.updated.push(item.id);
+    }
+    for (const [id, e] of [...this.entries]) if (!next.has(id)) { this.remove(e); this.entries.delete(id); res.removed.push(id); }
+    this.gcMaterials();
+    this.refreshAll();
+    this.stats.items = this.entries.size; this.stats.batches = this.batches.size;
+    return res;
+  }
+
+  private material(id: string): THREE.MeshStandardMaterial {
+    const have = this.materials.get(id);
+    if (have) return have.mat;
+    const d = this.defs.get(id) ?? { ...FALLBACK, id };
+    const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, clippingPlanes: this.clippingPlanes, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    this.applyMaterial(mat, d);
+    this.materials.set(id, { def: d, mat });
+    this.stats.materialsCreated++;
+    return mat;
+  }
+
+  private applyMaterial(mat: THREE.MeshStandardMaterial, d: MaterialDef) {
+    mat.color.set(d.color); mat.roughness = d.roughness; mat.metalness = d.metalness;
+    const opacity = this.xray ? Math.min(d.opacity, 0.22) : d.opacity;
+    const transparent = opacity < 1;
+    if (mat.transparent !== transparent) mat.needsUpdate = true;
+    mat.transparent = transparent; mat.opacity = opacity; mat.depthWrite = !transparent;
+  }
+
+  private gcMaterials() {
+    const used = new Set([...this.batches.values()].map(b => b.material));
+    for (const [id, m] of this.materials) if (!used.has(id)) { m.mat.dispose(); this.materials.delete(id); this.stats.materialsDisposed++; }
+  }
+
+  private add(item: SceneItem): boolean {
+    const built = buildGeometry(item.geometry);
+    if (!built) return false;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(built.position, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(built.normal, 3));
+    geo.computeBoundingBox(); geo.computeBoundingSphere();
+    this.stats.geometriesCreated++;
+    const e: Entry = { item, geo, edges: built.edges, box: new THREE.Box3(new THREE.Vector3(...built.min), new THREE.Vector3(...built.max)), batch: null, geomId: -1, instId: -1 };
+    this.entries.set(item.id, e);
+    this.place(e);
+    this.edgesDirty = true;
+    return true;
+  }
+
+  private remove(e: Entry) {
+    const b = e.batch;
+    if (b) {
+      b.mesh.deleteGeometry(e.geomId);            // also deletes its instance
+      b.byInst.delete(e.instId);
+      b.liveVerts -= e.geo.attributes.position.count;
+      if (!b.byInst.size) this.dropBatch(b);
+    }
+    e.geo.dispose(); this.stats.geometriesDisposed++;
+    e.batch = null;
+    this.edgesDirty = true;
+  }
+
+  private batchKey(item: SceneItem) {
+    const cast = this.shadows && item.category !== 'finishes' && (this.defs.get(item.material)?.opacity ?? 1) >= 1;
+    return `${item.material}|${cast ? 's' : 'n'}`;
+  }
+
+  private place(e: Entry) {
+    const key = this.batchKey(e.item), verts = e.geo.attributes.position.count;
+    let b = this.batches.get(key);
+    if (!b) b = this.newBatch(key, e.item.material, Math.max(256, verts * 4), Math.max(64, 16));
+    if (b.byInst.size + 1 > b.maxInst || b.usedVerts + verts > b.maxVerts) {
+      // grow (and compact) by rebuilding the batch with twice the live need
+      b = this.rebuild(b, Math.max(b.maxVerts, (b.liveVerts + verts) * 2), Math.max(b.maxInst, (b.byInst.size + 1) * 2));
+    }
+    this.insert(b, e);
+  }
+
+  private insert(b: Batch, e: Entry) {
+    const verts = e.geo.attributes.position.count;
+    e.geomId = b.mesh.addGeometry(e.geo);
+    e.instId = b.mesh.addInstance(e.geomId);
+    b.mesh.setColorAt(e.instId, WHITE);
+    b.usedVerts += verts; b.liveVerts += verts;
+    b.byInst.set(e.instId, e); e.batch = b;
+  }
+
+  private newBatch(key: string, material: string, maxVerts: number, maxInst: number): Batch {
+    const mesh = new THREE.BatchedMesh(maxInst, maxVerts, maxVerts * 2, this.material(material));
+    mesh.name = `batch:${key}`;
+    mesh.castShadow = key.endsWith('|s'); mesh.receiveShadow = true;
+    mesh.sortObjects = false;           // opaque architecture: material state matters more than order
+    this.root.add(mesh);
+    this.stats.batchesCreated++;
+    const b: Batch = { key, material, mesh, maxVerts, maxInst, usedVerts: 0, liveVerts: 0, byInst: new Map() };
+    this.batches.set(key, b);
+    return b;
+  }
+
+  private rebuild(old: Batch, maxVerts: number, maxInst: number): Batch {
+    const live = [...old.byInst.values()];
+    this.dropBatch(old);
+    const b = this.newBatch(old.key, old.material, maxVerts, maxInst);
+    for (const e of live) this.insert(b, e);
+    return b;
+  }
+
+  private dropBatch(b: Batch) {
+    this.root.remove(b.mesh);
+    b.mesh.dispose();
+    this.batches.delete(b.key);
+    this.stats.batchesDisposed++;
+  }
+
+  // ---------- presentation state ----------
+  setVisibility(pred: (i: SceneItem) => boolean) { this.visible = pred; this.refreshAll(); this.edgesDirty = true; }
+  setSelection(picks: Iterable<string>, hover: string | null = null) { this.selected = new Set(picks); this.hover = hover; this.refreshAll(); }
+  setHover(hover: string | null) { if (hover !== this.hover) { this.hover = hover; this.refreshAll(); } }
+  /** Live preview of a move: translate every item picked as `pick` (viewer metres). */
+  setPreview(pick: string | null, offset?: V3) {
+    this.preview = pick && offset ? { pick, offset: new THREE.Vector3(...offset) } : null;
+    this.refreshAll(); this.edgesDirty = true;
+  }
+  setXray(on: boolean) {
+    if (on === this.xray) return;
+    this.xray = on;
+    for (const m of this.materials.values()) this.applyMaterial(m.mat, m.def);
+    for (const b of this.batches.values()) b.mesh.castShadow = !on && b.key.endsWith('|s');
+  }
+  setEdges(on: boolean) { this.edgesOn = on; this.edgeLines.visible = on; this.edgesDirty = true; }
+  get xrayOn() { return this.xray; }
+
+  isVisible(i: SceneItem) { return this.visible(i); }
+
+  private refreshAll() {
+    for (const e of this.entries.values()) this.refresh(e);
+  }
+
+  private refresh(e: Entry) {
+    const b = e.batch; if (!b) return;
+    b.mesh.setVisibleAt(e.instId, this.visible(e.item));
+    const c = this.selected.has(e.item.pick) ? SELECTED : this.hover === e.item.pick ? HOVER : WHITE;
+    b.mesh.setColorAt(e.instId, c);
+    if (this.preview && this.preview.pick === e.item.pick) this.matrix.makeTranslation(this.preview.offset);
+    else this.matrix.identity();
+    b.mesh.setMatrixAt(e.instId, this.matrix);
+  }
+
+  /** Rebuild the merged edge overlay if needed (call once per frame before rendering). */
+  syncEdges() {
+    if (!this.edgesDirty) return;
+    this.edgesDirty = false;
+    const parts: { a: Float32Array; o: THREE.Vector3 | null }[] = [];
+    let n = 0;
+    if (this.edgesOn) for (const e of this.entries.values()) {
+      if (!this.visible(e.item) || e.item.category === 'finishes') continue;
+      const o = this.preview && this.preview.pick === e.item.pick ? this.preview.offset : null;
+      parts.push({ a: e.edges, o }); n += e.edges.length;
+    }
+    const arr = new Float32Array(n);
+    let k = 0;
+    for (const p of parts) {
+      arr.set(p.a, k);
+      if (p.o) for (let i = 0; i < p.a.length; i += 3) { arr[k + i] += p.o.x; arr[k + i + 1] += p.o.y; arr[k + i + 2] += p.o.z; }
+      k += p.a.length;
+    }
+    const old = this.edgeLines.geometry;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    this.edgeLines.geometry = g;
+    old.dispose();
+  }
+
+  // ---------- queries ----------
+  /** Nearest visible, unclipped hit. */
+  pick(ray: THREE.Raycaster): { item: SceneItem; point: THREE.Vector3; normal: THREE.Vector3 | null } | null {
+    const meshes = [...this.batches.values()].map(b => b.mesh);
+    const hits = ray.intersectObjects(meshes, false);
+    for (const h of hits) {
+      if (!this.clippingPlanes.every(p => p.distanceToPoint(h.point) >= -1e-4)) continue;
+      const b = [...this.batches.values()].find(x => x.mesh === h.object);
+      const e = b && h.batchId !== undefined ? b.byInst.get(h.batchId) : undefined;
+      if (!e || !this.visible(e.item)) continue;
+      return { item: e.item, point: h.point.clone(), normal: h.face?.normal?.clone() ?? null };
+    }
+    return null;
+  }
+
+  items(): SceneItem[] { return [...this.entries.values()].map(e => e.item); }
+  has(id: string) { return this.entries.has(id); }
+
+  /** Viewer-space bounds of the items picked as any of `picks` (all visible items when empty). */
+  boundsOf(picks?: Iterable<string>): THREE.Box3 | null {
+    const want = picks ? new Set(picks) : null, box = new THREE.Box3();
+    for (const e of this.entries.values()) {
+      if (want ? !want.has(e.item.pick) : !this.visible(e.item)) continue;
+      box.union(e.box);
+    }
+    return box.isEmpty() ? null : box;
+  }
+
+  /** Items of a category / predicate (used by section caps). */
+  visibleItems(filter?: (c: Category) => boolean): SceneItem[] {
+    return [...this.entries.values()].filter(e => this.visible(e.item) && (!filter || filter(e.item.category))).map(e => e.item);
+  }
+
+  dispose() {
+    for (const e of this.entries.values()) this.remove(e);
+    this.entries.clear();
+    for (const b of [...this.batches.values()]) this.dropBatch(b);
+    this.gcMaterials();
+    this.edgeLines.geometry.dispose();
+    (this.edgeLines.material as THREE.Material).dispose();
+    this.root.clear();
+    this.stats.items = 0; this.stats.batches = 0;
+  }
+}
