@@ -1,6 +1,6 @@
 // Interior / services contracts: placements and service points.
 import { z } from 'zod';
-import { Pt2, ReadingStatusSchema, Urn, defineContract, keyBy, statusOfCollection } from './common';
+import { PayloadStatus, Pt2, ReadingStatusSchema, Urn, defineContract, keyBy, statusOfCollection } from './common';
 
 // ---------- PlacementSet@1 ----------
 export const PlacementSetSchema = z.object({
@@ -10,6 +10,7 @@ export const PlacementSetSchema = z.object({
     clearance_mm: z.number().nonnegative().optional(),
     status: ReadingStatusSchema,
   })),
+  status: PayloadStatus,
 });
 export type PlacementSet = z.infer<typeof PlacementSetSchema>;
 export const PlacementSet = defineContract({
@@ -29,6 +30,7 @@ export const ServicePointSetSchema = z.object({
     circuit: z.string().optional(),
     status: ReadingStatusSchema,
   })),
+  status: PayloadStatus,
 });
 export type ServicePointSet = z.infer<typeof ServicePointSetSchema>;
 export const ServicePointSet = defineContract({

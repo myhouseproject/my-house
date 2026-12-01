@@ -9,7 +9,7 @@
 //                                           └──┴──────────────┘ 0 → x
 // The bathroom width was surveyed as "75+100+90cm" = 2650 mm; it has two windows and a door.
 import type { Budget, Decision, Drawing2D, FileSet, GeometryBuilding, GeometryLevel, ImagePayload, LevelDefs, Measurements,
-  PatternLibrary, PdfDocumentPayload, PdfPageSet, PlacementSet, ProductRef, Quantities, RoomRecord, RoomSet, ScaledUnderlay,
+  PatternLibrary, PdfDocumentPayload, PdfPageSet, PlacementSet, ProductRef, Quantities, RoomRecord, RoomSet, RoomSheet, ScaledUnderlay,
   Scene3D, SemanticModel, ServicePointSet, SurfaceSet, Table, TypeLibrary, VariantSet } from '../index';
 import { polygonAreaMm2, polygonPerimeterMm } from '../building';
 
@@ -224,11 +224,62 @@ export const decision: Decision = { chosen: 'grid', approvals: [{ by: 'owner', a
 export const image: ImagePayload = { blob: 'blobs/demo/render-r03.png', mime: 'image/png', width_px: 1920, height_px: 1080, caption: 'Synthetic render' };
 export const pdfDocument: PdfDocumentPayload = { blob: 'blobs/demo/sheets-rev-a.pdf', pages: 3, title: 'Demo sheet set', revision: 'A' };
 
-/** One valid example payload per contract id (contract tests iterate this). */
+// ---- 1.1.0 examples (additive fields; the 1.0.0 payloads above stay valid for the 1.1.0 schemas too)
+const r03 = rooms.rooms.find(r => r.urn.endsWith('#R03'))!;
+export const geometryLevelV1_1: GeometryLevel = {
+  ...geometryLevel,
+  level: { ...geometryLevel.level, wall_top_mm: 2800 },
+  walls: geometryLevel.walls.map((w, i) => (i === 0 ? { ...w, id: 'W-ext-S', axis: 'x' as const, rect: [-300, -300, 7300, 0] as [number, number, number, number], length_mm: 7600 } : w)),
+  rooms: geometryLevel.rooms.map(r => (r.urn.endsWith('#R03') ? { ...r, id: 'R03', number: 3, name: 'Bathroom', area_m2: 6.36, clearHeight_mm: 2550 } : r)),
+  frozen: [{ urn: u('plan', 'F01'), id: 'F01', kind: 'column', footprint: rect(6800, 7800, 7000, 8000), z_bottom_mm: 0, z_top_mm: 2800, status: 'measured' }],
+};
+export const roomsV1_1: RoomSet = {
+  rooms: rooms.rooms.map(r => ({ ...r, id: r.urn.split('#')[1], openings: r.openings.map(o => ({ ...o, id: o.urn.split('#')[1], height_mm: (o.head_mm ?? 0) - (o.sill_mm ?? 0) })) })),
+  status: 'project',
+};
+export const surfacesV1_1: SurfaceSet = {
+  surfaces: surfaces.surfaces.map(f => (f.urn.endsWith('R03.S2')
+    ? { ...f, openings: [{ urn: u('model', 'W01'), x: 750, y: 1200, w: 900, h: 900 }], perimeter_m: 9.9 }
+    : f)),
+};
+export const tableV1_1: Table = {
+  title: { pl: 'Zestawienie pomieszczeń', en: 'Room schedule' },
+  columns: [{ id: 'number', label: { pl: 'Nr', en: 'No.' }, type: 'number', digits: 0 }, { id: 'name', label: 'Room', type: 'string' },
+    { id: 'area', label: { pl: 'Pole', en: 'Area' }, type: 'number', unit: 'm2', digits: 2 }],
+  rows: rooms.rooms.map(r => ({ id: r.urn, cells: { number: r.number, name: r.name, area: Math.round(r.area_m2 * 100) / 100 }, status: r.status })),
+  totals: { area: Math.round(rooms.rooms.reduce((a, r) => a + r.area_m2, 0) * 100) / 100 },
+};
+export const sceneV1_1: Scene3D = {
+  units: 'm',
+  nodes: [
+    { id: 'wall-s', geometry: { kind: 'box', min: [-0.3, -0.3, 0], max: [7.3, 0, 2.8] }, material: 'wall', layer: 'structure', pick: u('plan', 'W-ext-S') },
+    { id: 'col', geometry: { kind: 'extrusion', outline: rect(6.8, 7.8, 7, 8), z0: 0, z1: 2.8 }, material: 'wall', layer: 'structure', pick: u('plan', 'F01') },
+    { id: 'r03-floor', geometry: { kind: 'polygon', outline: rect(0, 4, 2.65, 6.4), z: 0.002 }, material: 'tile', layer: 'finishes', pick: u('model', 'R03') },
+  ],
+  materials: [{ id: 'wall', color: '#e9e5dd', roughness: 0.9 }, { id: 'tile', color: '#e8e4dc', roughness: 0.4, opacity: 1 }],
+  bounds: [[-0.3, -0.3, 0], [7.3, 8, 2.8]],
+  cut: 1.6,
+};
+export const roomSheet: RoomSheet = {
+  room: { urn: r03.urn, id: 'R03', number: 3, name: r03.name, level: 'L0', polygon: r03.polygon, area_m2: r03.area_m2, perimeter_m: 10.1,
+    clearHeight_mm: 2550, grossWall_m2: 25.755, netWall_m2: 23.865 },
+  walls: r03.polygon.map((a, i) => { const b = r03.polygon[(i + 1) % r03.polygon.length]; const len = Math.hypot(b[0] - a[0], b[1] - a[1]); return { index: i + 1, from: a, to: b, length_mm: len, gross_m2: len * 2550 / 1e6 }; }),
+  openings: roomsV1_1.rooms.find(r => r.urn === r03.urn)!.openings,
+  readings: measurements.readings.slice(0, 2),
+  status: 'measured',
+};
+
+/** One valid example payload per contract id at 1.0.0 (contract tests iterate this). */
 export const demoHouse: Record<string, unknown> = {
   FileSet: fileSet, PdfPageSet: pdfPages, Measurements: measurements, ScaledUnderlay: underlay, LevelDefs: levelDefs,
   'Geometry.Level': geometryLevel, 'Geometry.Building': geometryBuilding, RoomSet: rooms, SurfaceSet: surfaces,
   SemanticModel: semanticModel, ProductRef: productRef, TypeLibrary: typeLibrary, PatternLibrary: patternLibrary,
   PlacementSet: placements, ServicePointSet: servicePoints, Quantities: quantities, Budget: budget, Drawing2D: drawing,
   Table: table, Scene3D: scene, VariantSet: variants, Decision: decision, Image: image, PdfDocument: pdfDocument,
+  RoomSheet: roomSheet,
+};
+
+/** Examples using the fields added in later 1.x versions (validated against the latest version only). */
+export const demoHouseLatest: Record<string, unknown> = {
+  'Geometry.Level': geometryLevelV1_1, RoomSet: roomsV1_1, SurfaceSet: surfacesV1_1, Table: tableV1_1, Scene3D: sceneV1_1,
 };

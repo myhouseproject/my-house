@@ -7,6 +7,9 @@ import type { DataContract } from './types';
 export const StatusSchema = z.enum(['measured', 'ordered', 'project', 'assumed', 'derived']);
 export const ReadingStatusSchema = z.enum(['measured', 'ordered', 'project', 'assumed', 'derived', 'to_verify']);
 export type ReadingStatus = z.infer<typeof ReadingStatusSchema>;
+/** Optional top-level provenance summary every payload may carry (system-design §1.5, R0-IR-04): the weakest status
+ *  of the records it was computed from. Producers set it; `statusOf` combines it with the record statuses. */
+export const PayloadStatus = ReadingStatusSchema.optional();
 
 export const Pt2 = z.tuple([z.number(), z.number()]);
 export const Pt3 = z.tuple([z.number(), z.number(), z.number()]);
@@ -32,14 +35,21 @@ export function weakest(statuses: Iterable<ReadingStatus | undefined>): Status |
   return best;
 }
 
-/** statusOf for a payload whose records live in `collection` and carry a `status` field. */
+const topStatus = (payload: unknown): ReadingStatus | undefined =>
+  payload && typeof payload === 'object' ? (payload as { status?: ReadingStatus }).status : undefined;
+
+/** statusOf for a payload whose records live in `collection` and carry a `status` field; the payload's own
+ *  top-level `status` summary (if any) takes part too. */
 export function statusOfCollection(collection: string) {
   return (payload: unknown): Status | 'to_verify' | undefined => {
     const recs = getPath(payload, collection);
-    if (!Array.isArray(recs)) return undefined;
-    return weakest(recs.map(r => (r && typeof r === 'object' ? (r as { status?: ReadingStatus }).status : undefined)));
+    const own = Array.isArray(recs) ? recs.map(r => (r && typeof r === 'object' ? (r as { status?: ReadingStatus }).status : undefined)) : [];
+    return weakest([topStatus(payload), ...own]);
   };
 }
+
+/** statusOf for payloads without record statuses: the top-level `status` summary (R0-IR-04). */
+export const statusOfPayload = (payload: unknown): Status | 'to_verify' | undefined => weakest([topStatus(payload)]);
 
 /** Read a dotted path ('tables.Rooms') from a JSON-like value. */
 export function getPath(value: unknown, path: string): unknown {

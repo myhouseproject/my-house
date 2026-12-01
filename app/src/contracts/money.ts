@@ -1,6 +1,6 @@
 // Quantities and money.
 import { z } from 'zod';
-import { ReadingStatusSchema, Urn, defineContract, keyBy, statusOfCollection } from './common';
+import { PayloadStatus, ReadingStatusSchema, Urn, defineContract, keyBy, statusOfCollection } from './common';
 
 // ---------- Quantities@1 ----------
 export const QuantitiesSchema = z.object({
@@ -15,6 +15,7 @@ export const QuantitiesSchema = z.object({
     status: ReadingStatusSchema,
     derivation: z.string(),                          // human/AI-readable formula
   })),
+  status: PayloadStatus,
 });
 export type Quantities = z.infer<typeof QuantitiesSchema>;
 export const Quantities = defineContract({
@@ -35,6 +36,7 @@ export const BudgetSchema = z.object({
     status: ReadingStatusSchema,
   })),
   totals: z.object({ net: z.number().nonnegative(), gross: z.number().nonnegative().optional(), currency: z.literal('PLN') }),
+  status: PayloadStatus,
 });
 export type Budget = z.infer<typeof BudgetSchema>;
 export const Budget = defineContract({

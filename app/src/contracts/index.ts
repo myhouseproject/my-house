@@ -3,11 +3,11 @@
 import type { DataContract } from './types';
 import { parseContractRef, satisfies } from './types';
 import { FileSet, Image, Measurements, PdfDocument, PdfPageSet, ScaledUnderlay } from './sources';
-import { GeometryBuilding, GeometryLevel, LevelDefs, RoomSet, SemanticModel, SurfaceSet } from './building';
+import { GeometryBuilding, GeometryLevel, GeometryLevelV1_0, LevelDefs, RoomSet, RoomSetV1_0, SemanticModel, SurfaceSet, SurfaceSetV1_0 } from './building';
 import { PatternLibrary, ProductRef, TypeLibrary } from './library';
 import { PlacementSet, ServicePointSet } from './interiors';
 import { Budget, Quantities } from './money';
-import { Decision, Drawing2D, Scene3D, Table, VariantSet } from './deliverables';
+import { Decision, Drawing2D, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
 
 export * from './types';
 export * from './common';
@@ -59,17 +59,43 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
   return reg;
 }
 
-/** The v1 catalogue, in the order of system-design.md §1.5. */
+/** The v1 catalogue (latest version of each contract), in the order of system-design.md §1.5, plus RoomSheet (§1.4). */
 export const CATALOGUE_V1: DataContract[] = [
   FileSet, PdfPageSet, Measurements, ScaledUnderlay, LevelDefs, GeometryLevel, GeometryBuilding, RoomSet, SurfaceSet,
   SemanticModel, ProductRef, TypeLibrary, PatternLibrary, PlacementSet, ServicePointSet, Quantities, Budget,
-  Drawing2D, Table, Scene3D, VariantSet, Decision, Image, PdfDocument,
+  Drawing2D, Table, Scene3D, VariantSet, Decision, Image, PdfDocument, RoomSheet,
 ] as DataContract[];
 
-/** Default registry with the full v1 catalogue. */
-export const contracts: ContractRegistry = createContractRegistry(CATALOGUE_V1);
+/** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
+export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, RoomSetV1_0, SurfaceSetV1_0, TableV1_0, Scene3DV1_0] as DataContract[];
 
-/** Per-contract changelog (MAJOR bumps require adapters or a coordinated migration). */
-export const CHANGELOG: Record<string, { version: string; note: string }[]> = Object.fromEntries(
-  CATALOGUE_V1.map(c => [c.id, [{ version: c.version, note: 'Initial v1 catalogue (R0).' }]]),
-);
+/** Default registry with the full v1 catalogue. */
+export const contracts: ContractRegistry = createContractRegistry([...CATALOGUE_V1, ...SUPERSEDED_V1]);
+
+const INITIAL = 'Initial v1 catalogue (R0).';
+const STATUS_NOTE = 'R0 integration: optional top-level `status` summary declared (R0-IR-04; it was already accepted as an unknown key); `statusOf` includes it.';
+/** Per-contract changelog, oldest first (MAJOR bumps require adapters or a coordinated migration). */
+export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
+  ...Object.fromEntries(CATALOGUE_V1.map(c => [c.id, [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]])),
+  'Geometry.Level': [
+    { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
+    { version: '1.1.0', note: 'Additive: optional element ids, axis, rect, wall length, opening along/rooms, room number/name/areas/clear height, level wall_top_mm and `frozen` footprints (what the floor plan resolves and the model consumes).' },
+  ],
+  RoomSet: [
+    { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
+    { version: '1.1.0', note: 'Additive: optional room `id`, opening `id` and `height_mm` (clear height = head − sill).' },
+  ],
+  SurfaceSet: [
+    { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
+    { version: '1.1.0', note: 'Additive: optional per-surface `openings` ({ urn, x, y, w, h } in the surface frame, parallel to `holes`) and `perimeter_m`.' },
+  ],
+  Table: [
+    { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
+    { version: '1.1.0', note: 'Additive: labels may be { pl, en } (read with labelText), column `digits`, `title`, `totals` row keyed by column id, row `status`; statusOf = weakest row/payload status.' },
+  ],
+  Scene3D: [
+    { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
+    { version: '1.1.0', note: 'Additive: inline geometry in metres with z up (box min/max, extrusion outline/z0/z1, new `polygon` kind outline/z), node `layer`, material `opacity`, scene `bounds` and `cut`. Units stay metres.' },
+  ],
+  RoomSheet: [{ version: '1.0.0', note: 'New (R0 integration): the room type\'s output (§1.4), was referenced but not registered.' }],
+};

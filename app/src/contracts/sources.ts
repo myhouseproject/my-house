@@ -1,6 +1,6 @@
 // Source-side contracts: files, PDF pages, survey measurements, scaled underlays, images, PDF documents.
 import { z } from 'zod';
-import { BlobPath, Mat3, Pt2, ReadingStatusSchema, Sha256Hex, defineContract, keyBy, statusOfCollection, weakest } from './common';
+import { BlobPath, Mat3, PayloadStatus, Pt2, ReadingStatusSchema, Sha256Hex, defineContract, keyBy, statusOfCollection, statusOfPayload, weakest } from './common';
 
 // ---------- FileSet@1 ----------
 export const FileSetSchema = z.object({
@@ -8,10 +8,11 @@ export const FileSetSchema = z.object({
     blob: BlobPath, name: z.string(), mime: z.string(), size: z.number().int().nonnegative(), sha256: Sha256Hex,
     pages: z.number().int().positive().optional(),
   })),
+  status: PayloadStatus,
 });
 export type FileSet = z.infer<typeof FileSetSchema>;
 export const FileSet = defineContract({
-  id: 'FileSet', version: '1.0.0', schema: FileSetSchema, collection: 'files', key: keyBy('blob'),
+  id: 'FileSet', version: '1.0.0', schema: FileSetSchema, collection: 'files', key: keyBy('blob'), statusOf: statusOfPayload,
   description: 'Files held by a Documents component (blob refs + metadata).',
 });
 
@@ -20,10 +21,11 @@ export const PdfPageSetSchema = z.object({
   pages: z.array(z.object({
     blob: BlobPath, page: z.number().int().positive(), sizePt: Pt2, vector: z.boolean().optional(),
   })),
+  status: PayloadStatus,
 });
 export type PdfPageSet = z.infer<typeof PdfPageSetSchema>;
 export const PdfPageSet = defineContract({
-  id: 'PdfPageSet', version: '1.0.0', schema: PdfPageSetSchema, collection: 'pages',
+  id: 'PdfPageSet', version: '1.0.0', schema: PdfPageSetSchema, collection: 'pages', statusOf: statusOfPayload,
   key: r => { const p = r as { blob?: string; page?: number }; return `${p?.blob ?? ''}#${p?.page ?? ''}`; },
   description: 'Individual PDF pages addressable for underlays and sheets.',
 });
@@ -46,6 +48,7 @@ export type Reading = z.infer<typeof ReadingSchema>;
 export const MeasurementsSchema = z.object({
   spec: z.object({ id: z.string(), source: z.string().optional(), evidence: z.string().optional(), note: z.string().optional() }).optional(),
   readings: z.array(ReadingSchema),
+  status: PayloadStatus,
 }).superRefine((m, ctx) => {
   const seen = new Set<string>();
   for (const r of m.readings) {
@@ -82,7 +85,7 @@ export const ScaledUnderlaySchema = z.object({
   crop: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),   // x, y, w, h in px
   opacity: z.number().min(0).max(1),
   calibration: z.object({ a: Pt2, b: Pt2, distance_mm: z.number().positive(), residual_mm: z.number().nonnegative() }),
-  status: ReadingStatusSchema.optional(),
+  status: PayloadStatus,
 });
 export type ScaledUnderlay = z.infer<typeof ScaledUnderlaySchema>;
 export const ScaledUnderlay = defineContract({
@@ -94,21 +97,21 @@ export const ScaledUnderlay = defineContract({
 // ---------- Image@1 ----------
 export const ImageSchema = z.object({
   blob: BlobPath, mime: z.string(), width_px: z.number().int().positive(), height_px: z.number().int().positive(),
-  sha256: Sha256Hex.optional(), caption: z.string().optional(),
+  sha256: Sha256Hex.optional(), caption: z.string().optional(), status: PayloadStatus,
 });
 export type ImagePayload = z.infer<typeof ImageSchema>;
 export const Image = defineContract({
-  id: 'Image', version: '1.0.0', schema: ImageSchema,
+  id: 'Image', version: '1.0.0', schema: ImageSchema, statusOf: statusOfPayload,
   description: 'A raster image (render, photo) as a blob ref with metadata.',
 });
 
 // ---------- PdfDocument@1 ----------
 export const PdfDocumentSchema = z.object({
   blob: BlobPath, pages: z.number().int().positive(), title: z.string().optional(), sha256: Sha256Hex.optional(),
-  revision: z.string().optional(),
+  revision: z.string().optional(), status: PayloadStatus,
 });
 export type PdfDocumentPayload = z.infer<typeof PdfDocumentSchema>;
 export const PdfDocument = defineContract({
-  id: 'PdfDocument', version: '1.0.0', schema: PdfDocumentSchema,
+  id: 'PdfDocument', version: '1.0.0', schema: PdfDocumentSchema, statusOf: statusOfPayload,
   description: 'A generated or issued PDF (sheet set) as a blob ref with metadata.',
 });
