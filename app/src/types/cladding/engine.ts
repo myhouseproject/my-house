@@ -56,17 +56,22 @@ export function roomsOf(inputs: ResolvedInputs | undefined): string[] {
 export function productsOf(part: CladdingPart, inputs: ResolvedInputs | undefined): ProductRec[] {
   const out: ProductRec[] = [];
   for (const x of inputs?.products ?? []) {
-    const p = (x.payload as ProductRef | undefined)?.product;
-    if (!p) continue;
+    // ProductRef 1.1: a Library publishes its whole catalogue in `products` (1.0: the single `product`)
+    const pay = x.payload as (ProductRef & { products?: ProductRef['product'][] }) | undefined;
+    const list = (pay?.products ?? (pay?.product ? [pay.product] : [])) as (ProductRef['product'] & { status?: Status; color?: string; category?: string })[];
+    for (const p of list) {
+    if (out.some(o => o.id === p.urn)) continue;
+    if (p.category && !['tile', 'board', 'paint', 'material', 'other'].includes(p.category)) continue;   // fittings/furniture are not claddings
     const dims = p.actual_mm ? [Math.max(p.actual_mm.w, p.actual_mm.h), Math.min(p.actual_mm.w, p.actual_mm.h)] : undefined;
-    const price = p.prices?.[0];
+    const price = [...(p.prices ?? [])].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')).at(-1);
     out.push({
-      id: p.urn, name: p.name + (p.nominal ? ` ${p.nominal}` : ''), kind: dims ? 'tile' : 'paint', color: '#E8E4DC', source: 'library',
+      id: p.urn, name: p.name + (p.nominal && !p.name.includes(p.nominal) ? ` ${p.nominal}` : ''), kind: dims ? (p.category === 'board' ? 'board' : 'tile') : 'paint', color: p.color ?? '#E8E4DC', source: 'library',
       ...(dims ? { length_mm: dims[0], width_mm: dims[1] } : {}), ...(p.thickness_mm ? { thickness_mm: p.thickness_mm } : {}),
       ...(p.pack ? { pack: { pcs: p.pack.pcs, ...(p.pack.m2 ? { m2: p.pack.m2 } : {}) } } : {}),
       ...(price ? { price: { amount: price.amount, unit: price.unit } } : {}),
-      status: ((x.payload as ProductRef).status as Status | undefined) ?? 'project',
+      status: p.status ?? ((pay as ProductRef).status as Status | undefined) ?? 'project',
     });
+    }
   }
   for (const p of part.products) {
     if (out.some(o => o.id === p.id)) continue;

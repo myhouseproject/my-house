@@ -33,7 +33,7 @@ export function resolvePoint(p: Point, ctx: RoomContext): RPoint {
 
 const productWatts = (inputs: ResolvedInputs | undefined, urn?: string) => {
   if (!urn) return undefined;
-  return (inputs?.products ?? []).map(x => x.payload as ProductLoose).find(x => x?.product?.urn === urn)?.product.watts;
+  return (inputs?.products ?? []).flatMap(x => { const pay = x.payload as ProductLoose & { products?: ProductLoose['product'][] }; return pay?.products ?? (pay?.product ? [pay.product] : []); }).find(p => p?.urn === urn)?.watts;
 };
 export const wattsOf = (rp: RPoint, inputs?: ResolvedInputs) => (rp.p.watts ?? productWatts(inputs, rp.p.product) ?? DEFAULT_WATTS[rp.p.kind]);
 

@@ -148,8 +148,9 @@ const symbolFor = (c: Category, name: string): CatalogItem['symbol'] => {
 export function catalogFromProduct(p: ProductRefLoose): CatalogItem | undefined {
   const x = p?.product; if (!x?.urn || !x.name) return undefined;
   const category = (CATEGORIES as readonly string[]).includes(x.category ?? '') ? x.category as Category : guessCategory(x.name);
+  const sz = (x as { size_mm?: { w: number; d: number; h: number } }).size_mm;
   const size = x.dims_mm && x.dims_mm.w > 0 && x.dims_mm.d > 0 && x.dims_mm.h > 0 ? x.dims_mm
-    : { w: x.actual_mm?.w ?? 600, d: x.thickness_mm ?? 600, h: x.actual_mm?.h ?? 850 };
+    : sz && sz.w > 0 && sz.d > 0 && sz.h > 0 ? sz : { w: x.actual_mm?.w ?? 600, d: x.thickness_mm ?? 600, h: x.actual_mm?.h ?? 850 };
   const price = x.prices?.find(q => q.unit === 'pcs')?.amount;
   const services = (x.services ?? []).filter(s => (SERVICE_KINDS as readonly string[]).includes(s.kind)).map(s => ({ kind: s.kind as ServiceKind, h: s.h, dx: s.dx ?? 0 }));
   const generic = BUILTIN.find(b => b.symbol === symbolFor(category, x.name) && b.category === category);
@@ -163,7 +164,10 @@ export function catalogFromProduct(p: ProductRefLoose): CatalogItem | undefined 
 
 /** The full catalogue: Library products (input) first, then project products (part), then built-in type defaults. */
 export function catalogue(part: FurnishingPart, inputs: ResolvedInputs | undefined): CatalogItem[] {
-  const lib = (inputs?.products ?? []).map(x => catalogFromProduct(x.payload as ProductRefLoose)).filter((x): x is CatalogItem => !!x);
+  // ProductRef 1.1: a Library publishes its whole catalogue in `products`; claddings (tiles, boards, paint) are skipped
+  const all = (inputs?.products ?? []).flatMap(x => { const pay = x.payload as ProductRefLoose & { products?: ProductRefLoose['product'][] }; return pay?.products ? pay.products.map(product => ({ product })) : [pay]; });
+  const lib = all.filter(p => !['tile', 'board', 'paint', 'material'].includes((p?.product as { category?: string } | undefined)?.category ?? ''))
+    .map(x => catalogFromProduct(x as ProductRefLoose)).filter((x): x is CatalogItem => !!x);
   const seen = new Set<string>(); const out: CatalogItem[] = [];
   for (const c of [...lib, ...part.products, ...BUILTIN]) if (!seen.has(c.key)) { seen.add(c.key); out.push(c); }
   return out;
