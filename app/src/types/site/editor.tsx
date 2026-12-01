@@ -24,6 +24,7 @@ type Tab = 'parcel' | 'place' | 'layers' | 'context' | 'terrain' | 'sun' | 'file
 const POLAND: View = { cx: 500000, cy: 500000, mpp: 400 };
 const nowIso = () => new Date().toISOString();
 const fmt = (v: number, d = 2) => v.toLocaleString('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtDeg = (v: number, d = 2) => fmt((Math.round(v * 10 ** d) / 10 ** d) % 360, d);
 const num = (s: string) => { const v = Number(s.replace(',', '.').trim()); return Number.isFinite(v) ? v : undefined; };
 const ICONS = {
   move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
@@ -400,7 +401,7 @@ export default function SiteEditor(props: EditorProps) {
           <dl className="st-dl">
             <dt>WGS84</dt><dd>{geoRef!.lonLat[1].toFixed(7)}°, {geoRef!.lonLat[0].toFixed(7)}°</dd>
             <dt>{t('Zbieżność południków', 'Grid convergence')}</dt><dd>{fmt(geoRef!.convergenceDeg, 4)}°</dd>
-            <dt>{t('Północ na rzucie', 'True north on plan')}</dt><dd>{fmt(geoRef!.trueNorthDeg, 2)}° {t('od góry rysunku', 'from plan up')}</dd>
+            <dt>{t('Północ na rzucie', 'True north on plan')}</dt><dd>{fmtDeg(geoRef!.trueNorthDeg, 2)}° {t('od góry rysunku', 'from plan up')}</dd>
             <dt>{t('Sugerowana strefa PL-2000', 'Suggested PL-2000 zone')}</dt><dd>{CRS_LABEL[pl2000For(geoRef!.lonLat[0])]}</dd>
             {part.geo.source && <><dt>{t('Źródło rzędnej', 'Elevation source')}</dt><dd>{part.geo.source}</dd></>}
           </dl>

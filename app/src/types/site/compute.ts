@@ -28,7 +28,7 @@ export function geoReference(g: GeoPart): GeoReference {
   return {
     crs: g.crs, heightDatum: 'PL-EVRF2007-NH', origin: { ...g.origin }, rotationDeg: g.rotationDeg,
     lonLat: [Math.round(ll[0] * 1e8) / 1e8, Math.round(ll[1] * 1e8) / 1e8],
-    convergenceDeg: Math.round(convergenceDeg(g.crs, ll) * 1e6) / 1e6, trueNorthDeg: Math.round(trueNorthOnPlanDeg(frameOf(g)) * 1e6) / 1e6,
+    convergenceDeg: Math.round(convergenceDeg(g.crs, ll) * 1e6) / 1e6, trueNorthDeg: (Math.round(trueNorthOnPlanDeg(frameOf(g)) * 1e6) / 1e6) % 360,
     ...(g.source ? { source: g.source } : {}),
   };
 }

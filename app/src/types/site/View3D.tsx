@@ -103,14 +103,15 @@ export function View3D(p: View3DProps) {
         const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 1024;
         const g = canvas.getContext('2d')!;
         const [x0, y0, x1, y1] = d.bbox, sx = (q: XY): XY => [((q[0] - x0) / (x1 - x0)) * 1024, ((y1 - q[1]) / (y1 - y0)) * 1024];
+        let drawn = 0;
         for (const pc of pieces) {
           const im = await new Promise<HTMLImageElement | null>(res => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = pc.url; });
           if (!im || cancelled) continue;
           const [tl, tr, bl] = pc.corners.map(sx);
           g.setTransform((tr[0] - tl[0]) / im.width, (tr[1] - tl[1]) / im.width, (bl[0] - tl[0]) / im.height, (bl[1] - tl[1]) / im.height, tl[0], tl[1]);
-          g.drawImage(im, 0, 0);
+          g.drawImage(im, 0, 0); drawn++;
         }
-        if (cancelled) return;
+        if (cancelled || !drawn) return;
         try { const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; groundMat.map = tex; groundMat.color.set('#ffffff'); groundMat.needsUpdate = true; } catch { /* tainted canvas: keep colour */ }
       }).catch(() => undefined);
     }
