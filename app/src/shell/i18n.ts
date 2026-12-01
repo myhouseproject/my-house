@@ -366,6 +366,7 @@ const S = {
   'ed.noChanges': ['Brak niezapisanych zmian tego składnika.', 'No unsaved changes for this component.'],
   'ed.openSource': ['Otwórz źródło', 'Open source'],
   'ed.consumers': ['Odbiorcy', 'Consumers'],
+  'io.shadow': ['Po przyjęciu: {text}', 'If accepted: {text}'],
   'io.noInputs': ['Ten typ nie ma wejść – działa samodzielnie.', 'This type has no inputs – it works on its own.'],
   'io.noOutputs': ['Ten typ nie ma wyjść.', 'This type has no outputs.'],
   'io.mapped': ['mapowanie pól', 'field mapping'],

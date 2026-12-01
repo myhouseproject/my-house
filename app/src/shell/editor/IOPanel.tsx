@@ -3,7 +3,7 @@
 // Accept, Show in canvas, Disconnect); "Connect…" and "Create source…" for empty ports; per output "used by N" with
 // each consumer's status. Hovering (or focusing) an input row reports the element URNs that came through that wire
 // (onHighlight) so the editor canvas can highlight them.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ComponentId, Connector, Json, Urn } from '../../core/model';
 import { Button, Dialog, I, Menu, Pill, StatusPill, cx, useToast } from '../../ds';
 import { useShell } from '../context';
@@ -11,6 +11,7 @@ import { PortLabel } from '../common';
 import { contractsCompatible } from '../canvas/graph';
 import { R } from '../router';
 import { MappingDialogSlot } from './mappingSlot';
+import { ext } from '../rt';
 
 /** Element URNs inside a payload (record `urn` fields and Scene3D `pick`s), capped. */
 export function urnsIn(payload: unknown, cap = 2000): Urn[] {
@@ -34,6 +35,17 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const toast = useToast();
   const [pick, setPick] = useState<Pick | null>(null);
   const [mapping, setMapping] = useState<Connector | null>(null);
+  // E06-F02-S06: what accepting the pending source changes would do, computed in shadow (never persisted)
+  const [shadow, setShadow] = useState<string>('');
+  const rx = ext(runtime);
+  const stale = snap.statuses[id]?.freshness === 'stale';
+  useEffect(() => {
+    setShadow('');
+    if (!stale || !rx.shadow || readOnly) return;
+    let live = true;
+    const h = setTimeout(() => { void rx.shadow!(id).then(r => { if (live) setShadow(r.text); }, () => undefined); }, 300);
+    return () => { live = false; clearTimeout(h); };
+  }, [id, stale, snap.outputs]); // eslint-disable-line react-hooks/exhaustive-deps
   const ws = snap.current!.workspace.id;
   const comps = snap.current!.components;
   const c = comps[id].component;
@@ -112,6 +124,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
                     { id: 'disc', label: t('k.disconnect'), icon: I.unplug, danger: true, disabled: readOnly, onSelect: () => guard(() => { runtime.disconnect(id, k.id); undoToast(t('k.disconnected')); }) },
                   ]} />
                   {broken && reason && <span className="sh-io__reason" role="note">{reason}</span>}
+                  {behind && k.policy === 'review' && shadow && <span className="sh-io__shadow" role="note">{t('io.shadow', { text: shadow })}</span>}
                 </div>
               );
             })}
