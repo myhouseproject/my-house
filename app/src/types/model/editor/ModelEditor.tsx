@@ -14,6 +14,7 @@ import { intersectBoxes, OPEN_BOX, type ClipBox } from '../scene/caps';
 import { toProject, toViewer, type V3 } from '../scene/geometry';
 import { applyLevelDefs, floorToFloor, levelExtent, levelsFromInputs, type LevelInfo } from '../scene/levels';
 import { defaultRoof, nextId, roofFromModel, roofPayload, roofPreview, slabFromModel, slabPayload, toPutRoof, type RoofDraft, type SlabDraft } from '../scene/roof';
+import { declutterLabels, labelWidth } from '../scene/labels';
 import { heightCommand, resolveHeight, roomHeights, snapHeight, type HeightScope } from '../scene/heights';
 import { canRoute, ownerParamStatus, routeCommand, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
 import { risersFor, stairFromModel, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
@@ -91,6 +92,7 @@ export default function ModelEditor(props: EditorProps) {
   const [poseTick, setPoseTick] = useState(0);
   const poseRaf = useRef(0);
   const [heightScope, setHeightScope] = useState<HeightScope>('room');
+  const [heightsOn, setHeightsOn] = useState(false);
   const [heightDrag, setHeightDrag] = useState<number | null>(null);
   const [dragDelta, setDragDelta] = useState<number | null>(null);
   const [hover, setHover] = useState<SceneItem | null>(null);
@@ -260,22 +262,43 @@ export default function ModelEditor(props: EditorProps) {
     request(l.owner, 'floorplan.setLevel', { ceiling: value }, { ...(expression ? { expression } : {}), label: t(`Wysokość kondygnacji ${l.name}: ${value} mm (z modelu 3D)`, `Level ${l.name} ceiling: ${value} mm (from 3D)`) });
   };
 
-  // height dimensions in the cutaway / section box: the selected room, else every room of the active (first) level
+  // height labels: always for the selected / hovered room; for every room of the shown level only in the height
+  // mode (Wysokości) or the cutaway / section box – decluttered in screen space (larger rooms first, overlaps and
+  // rooms smaller than their label dropped), so dense real plans stay readable.
+  const hoverRoom = hover && !sel?.room ? levels.flatMap(l => l.rooms.map(r => ({ l, r }))).find(x => x.r.urn === hover.pick) ?? null : null;
+  const allHeights = heightsOn || cut !== null || sectionOn;
   const dims = useMemo(() => {
-    if (cut === null && !sectionOn) return [];
-    const list: { key: string; at: P3; a: P3; b: P3; h: number; override: boolean }[] = [];
-    const add = (l: LevelInfo, r: LevelInfo['rooms'][number]) => {
-      const c = roomCentroid(r.polygon as Pt[]), h = r.clearHeight ?? l.ceiling;
-      const a: P3 = [mmToM(c[0]), mmToM(c[1]), mmToM(l.elevation)], b: P3 = [a[0], a[1], mmToM(l.elevation + h)];
-      list.push({ key: r.urn, at: [a[0], a[1], (a[2] + b[2]) / 2], a, b, h, override: r.clearHeight !== null && Math.abs(r.clearHeight - l.ceiling) > 0.5 });
+    const list: { key: string; at: P3; a: P3; b: P3; h: number; override: boolean; pinned: boolean; corners: P3[] }[] = [];
+    const seen = new Set<string>();
+    const add = (l: LevelInfo, r: LevelInfo['rooms'][number], pinned: boolean) => {
+      if (seen.has(r.urn)) return; seen.add(r.urn);
+      const c = roomCentroid(r.polygon as Pt[]), h = r.clearHeight ?? l.ceiling, z = mmToM(l.elevation);
+      const a: P3 = [mmToM(c[0]), mmToM(c[1]), z], b: P3 = [a[0], a[1], mmToM(l.elevation + h)];
+      const xs = r.polygon.map(p => mmToM(p[0])), ys = r.polygon.map(p => mmToM(p[1]));
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      list.push({ key: r.urn, at: [a[0], a[1], (a[2] + b[2]) / 2], a, b, h, pinned, override: r.clearHeight !== null && Math.abs(r.clearHeight - l.ceiling) > 0.5,
+        corners: [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]] });
     };
-    if (sel?.room) add(sel.level, sel.room);
-    else { const l = active ?? levels[0]; for (const r of (l?.rooms ?? []).slice(0, 16)) add(l!, r); }
+    if (sel?.room) add(sel.level, sel.room, true);
+    if (hoverRoom) add(hoverRoom.l, hoverRoom.r, true);
+    if (allHeights) { const l = active ?? levels[0]; for (const r of l?.rooms ?? []) add(l!, r, false); }
     return list;
-  }, [cut, sectionOn, sel?.room, sel?.level, active, levels]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { viewer.current?.setDims(dims.map(d => ({ a: d.a, b: d.b }))); }, [dims, gen]);
-  const dimLabels = dims.map(d => ({ ...d, s: viewer.current?.toScreen(d.at) ?? null })).filter(d => d.s);
+  }, [allHeights, sel?.room, sel?.level, hoverRoom?.r, active, levels]); // eslint-disable-line react-hooks/exhaustive-deps
   void poseTick;
+  const dimLabels = (() => {
+    const v = viewer.current; if (!v || !dims.length) return [];
+    const el = v.renderer.domElement;
+    const cands = dims.map(d => {
+      const s0 = v.toScreen(d.at); if (!s0) return null;
+      const cs = d.corners.map(p => v.toScreen(p)).filter((p): p is { x: number; y: number } => !!p);
+      const ex: [number, number] = cs.length ? [Math.max(...cs.map(p => p.x)) - Math.min(...cs.map(p => p.x)), Math.max(...cs.map(p => p.y)) - Math.min(...cs.map(p => p.y))] : [0, 0];
+      return { d, s: s0, c: { key: d.key, x: s0.x, y: s0.y, w: labelWidth(String(d.h)), h: 18, roomPx: ex, pinned: d.pinned } };
+    }).filter((x): x is NonNullable<typeof x> => !!x);
+    const keep = declutterLabels(cands.map(x => x.c), { w: el.clientWidth, h: el.clientHeight });
+    return cands.filter(x => keep.has(x.d.key)).map(x => ({ ...x.d, s: x.s }));
+  })();
+  const dimKey = dimLabels.map(d => d.key).join('|');
+  useEffect(() => { viewer.current?.setDims(dimLabels.map(d => ({ a: d.a, b: d.b }))); }, [dimKey, dims, gen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // gizmo for a selected wall, or the ceiling handle of a selected room (vertical)
   const gizmoWall = tool === 'select' && sel?.wall && selRoute.ok && !pending ? sel : null;
@@ -536,6 +559,7 @@ export default function ModelEditor(props: EditorProps) {
         { id: 'm-style', label: t('Styl', 'Style'), commands: [
           C('m-edges', t('Krawędzie', 'Edges'), ICONS.edges, () => setEdges(e => !e), { active: edges, size: 'small' }),
           C('m-xray', t('Rentgen', 'X-ray'), ICONS.xray, () => setXray(x => !x), { active: xray, size: 'small', shortcut: 'X' }),
+          C('m-heights', t('Wysokości', 'Heights'), ICONS.levels, () => setHeightsOn(x => !x), { active: heightsOn, size: 'small' }),
           C('m-views', t('Zapisane widoki', 'Saved views'), ICONS.views, () => toggleTool('views'), { active: tool === 'views' }),
           C('m-png', t('Obraz PNG', 'PNG image'), ICONS.png, capturePng, { size: 'small' }),
           C('m-pane', t('Właściwości modelu', 'Model properties'), ICONS.pane, () => setPaneOpen(o => !o), { active: paneOpen, size: 'small' }),
@@ -663,6 +687,7 @@ export default function ModelEditor(props: EditorProps) {
             <option value="">{t('Kamera…', 'Camera…')}</option>
             {(Object.keys(NAMED_VIEWS) as NamedView[]).map(k => <option key={k} value={k}>{VIEW_LABEL[k][locale]}</option>)}
           </select>
+          <button type="button" className={`btn sm${heightsOn ? ' primary' : ''}`} aria-pressed={heightsOn} onClick={() => setHeightsOn(x => !x)}>↕ {t('Wysokości', 'Heights')}</button>
           <button type="button" className="btn sm" onClick={frameSel} title="F">{selection.length ? t('Pokaż zaznaczenie', 'Frame selection') : t('Pokaż całość', 'Frame all')}</button>
         </div>
         <div className="me-group">

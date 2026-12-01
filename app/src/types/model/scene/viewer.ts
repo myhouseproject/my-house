@@ -67,6 +67,9 @@ export class ModelViewer {
   private down: { x: number; y: number; id: number } | null = null;
   private ray = new THREE.Raycaster();
   private framed = false;
+  private navigated = false;                 // user moved the camera since the last automatic framing
+  private lastSize: [number, number] = [0, 0];
+  private refit = false;
   private hoverItem: string | null = null;
   private lastHover = 0;
   readonly tier: Tier;
@@ -115,7 +118,7 @@ export class ModelViewer {
     c.zoomToCursor = true; c.screenSpacePanning = true;
     c.minDistance = 0.3; c.maxDistance = 600; c.maxPolarAngle = Math.PI * 0.98;
     c.addEventListener('change', () => { this.dirty = true; this.events.onPose?.(this.pose()); });
-    c.addEventListener('start', () => { this.anim = null; });
+    c.addEventListener('start', () => { this.anim = null; this.navigated = true; });
 
     const el = r.domElement;
     el.addEventListener('pointerdown', this.onDown, { capture: true });
@@ -474,6 +477,11 @@ export class ModelViewer {
   requestRender() { this.dirty = true; }
   private resize() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    // fit the house to the visible pane on open and when the pane changes (split ratio, phone sheet): always while the
+    // user has not navigated, and after navigation only for a real change of the pane (> 15 % in width or height)
+    const [w0, h0] = this.lastSize;
+    if (this.framed && (w !== w0 || h !== h0) && (!this.navigated || Math.abs(w - w0) > 0.15 * w0 || Math.abs(h - h0) > 0.15 * h0)) this.refit = true;
+    this.lastSize = [w, h];
     this.renderer.setSize(w, h, false);
     this.ao?.setSize(w, h);
     this.camera.aspect = w / h;
@@ -491,6 +499,7 @@ export class ModelViewer {
       this.applyPose(interpolatePose(this.anim.from, this.anim.to, easeInOut(k)));
       if (k >= 1) this.anim = null;
     }
+    if (this.refit) { this.refit = false; this.navigated = false; this.frame(undefined, false); }
     if (this.controls.update()) this.dirty = true;
     if (this.hooks.size) { for (const h of this.hooks) { try { h(); } catch { /* a backdrop must never break the model view */ } } this.dirty = true; }
     if (!this.dirty) return;
