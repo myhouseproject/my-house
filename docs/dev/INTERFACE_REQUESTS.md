@@ -373,3 +373,47 @@ adapter in `BUILTIN_ADAPTERS` (or we move the registry next to `contracts/index.
 `sdk/cells.ts` re-exports `engine/cells.ts` (Salsa-style memoised cells with recorded reads, early cutoff, lineage).
 `kernel/` cannot import it (purity rule): if A wants it inside the kernel, move `engine/cells.ts` to `kernel/cells.ts`
 (it has no imports) and re-export from engine/sdk.
+
+# R1 – E model-3d
+
+Frozen files were not edited. Each item says what the model editor does meanwhile (adapters live in
+`app/src/types/model/scene/`).
+
+## E-1 (B) Scene3D per-node owner, level and material ids
+The editor reads, when present, `node.ownerComponent` (or `node.owner`, bare id or `ws/id`), `node.levelId` (or
+`node.level`) and `node.materials[]` (first = display material) – see `scene/adapter.ts`. Without them it derives
+owner + element from the pick URN `<ws>/<component>#<element>` and the level from the node's base height against the
+Geometry.Level elevations. Please publish these fields additively (Scene3D@1.2) and add slab/roof/stair nodes with
+`layer` = `structure` and pick URNs of the owning plan (`…/plan-l1#RF1`).
+
+## E-2 (B) Saved views: `model.saveView` / `model.deleteView` + output port `views`
+Proposal: model.yaml gains `views: SavedView[]` (schema in `scene/views.ts`: id, name,
+camera {target, position (project metres), fovDeg}, section {min,max} | null, categories[], level | null, cutaway,
+xray?). Commands `model.saveView { view: SavedView }` (upsert by id) and `model.deleteView { id }`; output port
+`views` with contract `Views@1` (`{ views: SavedView[] }`, consumed by Sheets, Render, Decision board).
+Meanwhile: the editor stores views in localStorage (`myhouse.model.views/<ws>/<component>`) and says so in the UI;
+it switches to the commands automatically as soon as `model.yaml` has a `views` array.
+
+## E-3 (B) Roof payload per edge
+Slabs, roofs and stairs are owned by the building model (tech lead decision); the tools dispatch `model.putSlab /
+putRoof / putStair / removeElement / setAutoSlabs`. `model.putRoof` takes one `pitchDeg` and one `overhang_mm`. The
+inspector edits per edge (N/E/S/W: slope on/off, pitch, overhang) and refuses combinations the payload cannot express
+(different pitches or overhangs per edge, two adjacent slopes only). Proposal (additive): `edges?: { side:
+'N'|'E'|'S'|'W'; slope: boolean; pitchDeg: number; overhang_mm: number }[]` overriding `kind/pitchDeg/overhang_mm`.
+Mapping code: `scene/roof.ts` (`roofPayload`, `toPutRoof`). Mono roofs: the editor assumes `ridgeAxis` 'x' = low eave on
+S, 'y' = low eave on E – please confirm or add `lowSide`.
+
+## E-4 (tech lead) Command catalogue reachable from other types
+Types may not import `types/floorplan/commands.api.ts`, so the payloads the model editor sends are restated in
+`scene/routing.ts` (`PlanCommands`). Proposal: move `FloorplanCommands` to `contracts/commands/floorplan.ts` (type-only)
+so consumers import one source of truth.
+
+## E-5 (F) `dispatchTo` / `openComponent` in EditorHost
+The editor calls `props.dispatchTo(ownerComponentId, type, payload, { label, claim })` with a bare component id and
+requires the owner to be a direct upstream source (connector) of the model. When `dispatchTo` is undefined every
+in-place edit is shown disabled with the explanation (owner banner). `openComponent(owner, [urn])` backs the
+"Otwórz rzut" link (hidden when undefined). Measured/ordered walls show the DecisionBar first and pass
+`claimForIntent(choice)` as the claim.
+
+## E-6 (resolved)
+Slabs/roofs/stairs are read from the model's own `model.yaml` (no floor plan payload needed).
