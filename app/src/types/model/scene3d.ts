@@ -14,6 +14,7 @@ export const SCENE_MATERIALS: Record<string, Omit<SceneMaterial, 'id'>> = {
   partition: { color: '#f2efe9', roughness: 0.9 }, column: { color: '#d9d4ca', roughness: 0.9 }, frozen: { color: '#d8cfc0', roughness: 0.9 },
   floor: { color: '#cdbfa8', roughness: 0.9 }, glass: { color: '#9fc6d8', roughness: 0.05, opacity: 0.45 },
   slab: { color: '#c9c4bb', roughness: 0.95 }, roof: { color: '#8a4b3c', roughness: 0.8 }, gable: { color: '#e9e5dd', roughness: 0.9 }, stair: { color: '#b89a74', roughness: 0.7 },
+  frame: { color: '#3d4247', roughness: 0.5 }, door_leaf: { color: '#6b4a2f', roughness: 0.6 }, garage_door: { color: '#5d636b', roughness: 0.5 },
 };
 const DEFAULT_MATERIAL: Omit<SceneMaterial, 'id'> = { color: '#dddddd', roughness: 0.9 };
 
@@ -28,6 +29,56 @@ export interface SceneInput {
   cut: number | null;
   /** The model's own roofs: those with per-edge `edges` are drawn exactly (roofedges.ts). */
   roofs?: ModelRoof[];
+}
+
+// ---------- walls with openings ----------
+/** Wall frame: origin, unit vector along the wall (s) and across it (t), plan mm. */
+export interface WallFrame { o: P2; u: P2; n: P2 }
+const toUV = (f: WallFrame, p: readonly number[]): P2 => { const dx = p[0] - f.o[0], dy = p[1] - f.o[1]; return [dx * f.u[0] + dy * f.u[1], dx * f.n[0] + dy * f.n[1]]; };
+const fromUV = (f: WallFrame, [s, t]: P2): P2 => [Math.round((f.o[0] + s * f.u[0] + t * f.n[0]) * 10) / 10, Math.round((f.o[1] + s * f.u[1] + t * f.n[1]) * 10) / 10];
+function frameOf(a: readonly number[], b: readonly number[]): WallFrame | null {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+  if (l < 1) return null;
+  return { o: [a[0], a[1]], u: [dx / l, dy / l], n: [-dy / l, dx / l] };
+}
+const signedArea = (p: Loop) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+const ccwLoop = (p: Loop): Loop => (signedArea(p) < 0 ? [...p].reverse() : p);
+/** Sutherland–Hodgman: the part of a (wall) outline in frame coordinates with a ≤ s ≤ b. */
+export function clipBand(poly: P2[], a: number, b: number): P2[] {
+  const clip = (pts: P2[], keep: (p: P2) => number): P2[] => {
+    const out: P2[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length], dp = keep(p), dq = keep(q);
+      if (dp >= 0) out.push(p);
+      if ((dp >= 0) !== (dq >= 0)) { const t = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+    return out;
+  };
+  const r = clip(clip(poly, p => p[0] - a), p => b - p[0]);
+  const dedup = r.filter((p, i) => { const q = r[(i + 1) % r.length]; return Math.abs(p[0] - q[0]) > 0.05 || Math.abs(p[1] - q[1]) > 0.05; });
+  return dedup;
+}
+
+/** Frame profile (face width) and depth of window/door frames, leaf and pane thickness (mm). */
+export const FRAME = { width: 60, depth: 80, leaf: 40, glass: 20, garage: 60 } as const;
+/** A garage door: a door at least 2.2 m wide or labelled as one. */
+export const isGarageDoor = (kind: string, width: number, label?: string) => kind === 'door' && (width >= 2200 || /gara|brama|garage/i.test(label ?? ''));
+export interface InfillPart { id: string; material: 'frame' | 'glass' | 'door_leaf' | 'garage_door'; s0: number; s1: number; t0: number; t1: number; z0: number; z1: number }
+/** What fills an opening (wall frame coordinates, mm): window = frame (4 members) + pane; door = frame (jambs + head)
+ *  + leaf to the floor; garage door = one panel; passages and niches stay open. */
+export function openingInfill(kind: string, width: number, label: string | undefined, a: number, b: number, t0: number, t1: number, z0: number, z1: number): InfillPart[] {
+  const tc = (t0 + t1) / 2, th = Math.min(FRAME.depth, Math.max(10, t1 - t0)) / 2, fw = Math.min(FRAME.width, (b - a) / 4, (z1 - z0) / 4);
+  const fr = (id: string, s0: number, s1: number, za: number, zb: number): InfillPart => ({ id, material: 'frame', s0, s1, t0: tc - th, t1: tc + th, z0: za, z1: zb });
+  if (kind === 'window') return [
+    fr('frame-l', a, a + fw, z0, z1), fr('frame-r', b - fw, b, z0, z1), fr('frame-b', a + fw, b - fw, z0, z0 + fw), fr('frame-t', a + fw, b - fw, z1 - fw, z1),
+    { id: 'glass', material: 'glass', s0: a + fw, s1: b - fw, t0: tc - FRAME.glass / 2, t1: tc + FRAME.glass / 2, z0: z0 + fw, z1: z1 - fw },
+  ];
+  if (kind !== 'door') return [];
+  if (isGarageDoor(kind, width, label)) return [{ id: 'panel', material: 'garage_door', s0: a, s1: b, t0: tc - FRAME.garage / 2, t1: tc + FRAME.garage / 2, z0, z1 }];
+  return [
+    fr('frame-l', a, a + fw, z0, z1), fr('frame-r', b - fw, b, z0, z1), fr('frame-t', a + fw, b - fw, z1 - fw, z1),
+    { id: 'leaf', material: 'door_leaf', s0: a + fw, s1: b - fw, t0: tc - FRAME.leaf / 2, t1: tc + FRAME.leaf / 2, z0, z1: z1 - fw },
+  ];
 }
 
 const isRect = (o: Loop) => o.length === 4 && o.every((a, i) => { const b = o[(i + 1) % 4]; return Math.abs(a[0] - b[0]) < 0.05 || Math.abs(a[1] - b[1]) < 0.05; });
@@ -46,6 +97,12 @@ export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scen
     geometry: { kind: 'extrusion' as const, outline: outline.map(m2), z0: m(z0), z1: m(z1), ...(holes.length ? { holes: holes.map(h => h.map(m2)) } : {}) },
     world: outline.flatMap(([x, y]) => [[x, y, z0], [x, y, z1]] as P3[]),
   });
+  /** A block in a wall frame (s along, t across, plan mm): an axis-aligned box when the frame is, else a prism. */
+  const prism = (f: WallFrame, s0: number, s1: number, t0: number, t1: number, z0: number, z1: number) => {
+    const loop: Loop = [fromUV(f, [s0, t0]), fromUV(f, [s1, t0]), fromUV(f, [s1, t1]), fromUV(f, [s0, t1])];
+    if (isRect(loop)) { const xs = loop.map(p => p[0]), ys = loop.map(p => p[1]); return box(Math.min(...xs), Math.min(...ys), z0, Math.max(...xs), Math.max(...ys), z1); }
+    return extrusion(ccwLoop(loop), z0, z1);
+  };
   const meta = (L: PlanSolution, element: string, kind: SceneKind, status: Status, materials?: string[]) => ({ element, pick: element, level: L.level.id, kind, status, ...(materials?.length ? { materials } : {}) });
 
   for (const L of building.levels) {
@@ -53,24 +110,41 @@ export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scen
     for (const w of L.walls) {
       const el = urn(lid, w.id), mats = [...new Set(w.layers.map(l => l.material))], mat = SCENE_MATERIALS[w.type] ? w.type : w.kind;
       const zb = z + w.base.v, zt = z + w.top.v, common = { layer: 'structure' as const, material: mat, ...meta(L, el, 'wall', w.status, mats) };
-      if (!isRect(w.outline)) { add({ id: el, ...common, ...extrusion(w.outline, zb, zt) }); continue; }
-      const xs = w.outline.map(p => p[0]), ys = w.outline.map(p => p[1]);
-      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      const alongX = x1 - x0 >= y1 - y0, lo = alongX ? x0 : y0, hi = alongX ? x1 : y1;
-      const piece = (a: number, b: number, za: number, zb2: number) => (alongX ? box(a, y0, za, b, y1, zb2) : box(x0, a, za, x1, b, zb2));
-      const gaps = L.openings.filter(o => o.host === w.id).map(o => {
-        const gx = o.gap.map(p => p[0]), gy = o.gap.map(p => p[1]);
-        return { o, a: Math.max(lo, alongX ? Math.min(...gx) : Math.min(...gy)), b: Math.min(hi, alongX ? Math.max(...gx) : Math.max(...gy)) };
+      const hosted = L.openings.filter(o => o.host === w.id && o.kind !== 'niche' && o.gap.length >= 3);   // a niche is a recess, not a hole
+      const rect = isRect(w.outline);
+      // wall frame: s along the wall, t across it (rectangles: plan axes; other outlines: the reference line a→b)
+      let F: WallFrame | null;
+      if (rect) {
+        const xs = w.outline.map(p => p[0]), ys = w.outline.map(p => p[1]);
+        F = (Math.max(...xs) - Math.min(...xs)) >= (Math.max(...ys) - Math.min(...ys)) ? { o: [0, 0], u: [1, 0], n: [0, 1] } : { o: [0, 0], u: [0, 1], n: [1, 0] };
+      } else F = frameOf(w.a, w.b);
+      if (!F || !hosted.length) {
+        if (rect) { const xs = w.outline.map(p => p[0]), ys = w.outline.map(p => p[1]); add({ id: el, ...common, ...box(Math.min(...xs), Math.min(...ys), zb, Math.max(...xs), Math.max(...ys), zt) }); }
+        else add({ id: el, ...common, ...extrusion(w.outline, zb, zt) });
+        continue;
+      }
+      const f = F;
+      const uv = w.outline.map(p => toUV(f, p)), ss = uv.map(p => p[0]), ts = uv.map(p => p[1]);
+      const lo = Math.min(...ss), hi = Math.max(...ss), tLo = Math.min(...ts), tHi = Math.max(...ts);
+      /** The wall between s = a and s = b, from za to zb2: a box (rectangles) or the outline clipped to the band. */
+      const piece = (a: number, b: number, za: number, zb2: number) => {
+        if (rect) return prism(f, a, b, tLo, tHi, za, zb2);
+        const loop = clipBand(uv, a, b).map(p => fromUV(f, p));
+        return extrusion(loop, za, zb2);
+      };
+      const gaps = hosted.map(o => {
+        const g = o.gap.map(p => toUV(f, p)), gs = g.map(p => p[0]), gt = g.map(p => p[1]);
+        return { o, a: Math.max(lo, Math.min(...gs)), b: Math.min(hi, Math.max(...gs)), t0: Math.max(tLo, Math.min(...gt)), t1: Math.min(tHi, Math.max(...gt)) };
       }).filter(g => g.b - g.a > 0.5).sort((p, q) => p.a - q.a);
       let cur = lo, k = 0;
       for (const g of gaps) {
         if (g.a > cur + 0.5) add({ id: `${el}:s${k++}`, ...common, ...piece(cur, g.a, zb, zt) });
         const oel = urn(lid, g.o.id);
-        if (z + g.o.sill.v > zb + 0.5) add({ id: `${oel}:below`, ...common, ...piece(g.a, g.b, zb, Math.min(zt, z + g.o.sill.v)) });
-        if (z + g.o.head.v < zt - 0.5) add({ id: `${oel}:above`, ...common, ...piece(g.a, g.b, Math.max(zb, z + g.o.head.v), zt) });
-        if (g.o.kind === 'window') {
-          const c = alongX ? (y0 + y1) / 2 : (x0 + x1) / 2, gz0 = z + g.o.sill.v, gz1 = Math.min(zt, z + g.o.head.v);
-          add({ id: `${oel}:glass`, layer: 'openings', material: 'glass', ...meta(L, oel, 'glass', g.o.status), ...(alongX ? box(g.a, c - 10, gz0, g.b, c + 10, gz1) : box(c - 10, g.a, gz0, c + 10, g.b, gz1)) });
+        const z0 = Math.max(zb, z + g.o.sill.v), z1 = Math.min(zt, z + g.o.head.v);
+        if (z0 > zb + 0.5) add({ id: `${oel}:below`, ...common, ...piece(g.a, g.b, zb, z0) });
+        if (z1 < zt - 0.5) add({ id: `${oel}:above`, ...common, ...piece(g.a, g.b, z1, zt) });
+        if (z1 - z0 > 1) for (const d of openingInfill(g.o.kind, g.o.width.v, g.o.label, g.a, g.b, g.t0 > g.t1 ? tLo : g.t0, g.t0 > g.t1 ? tHi : g.t1, z0, z1)) {
+          add({ id: `${oel}:${d.id}`, layer: 'openings', material: d.material, ...meta(L, oel, d.material === 'glass' ? 'glass' : 'opening', g.o.status), ...prism(f, d.s0, d.s1, d.t0, d.t1, d.z0, d.z1) });
         }
         cur = Math.max(cur, g.b);
       }
