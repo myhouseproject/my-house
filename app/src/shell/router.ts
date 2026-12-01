@@ -9,7 +9,7 @@ import type { ComponentId, WorkspaceId } from '../core/model';
 
 export type WorkspaceTab = 'components' | 'connections' | 'variants' | 'changes' | 'members' | 'settings' | 'recycle';
 export const WORKSPACE_TABS: WorkspaceTab[] = ['components', 'connections', 'variants', 'changes', 'members', 'settings', 'recycle'];
-export type EditorPane = 'props' | 'io' | 'changes';
+export type EditorPane = 'props' | 'io' | 'changes' | 'yaml';
 export type CanvasMode = 'lineage' | 'wire';
 export type BrowseTab = 'recent' | 'favourites' | 'catalog';
 
@@ -87,7 +87,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
           params: {
             view: opt(q.get('view')), level: opt(q.get('level')), at: opt(q.get('at')),
             compare: opt(q.get('compare')), split: opt(q.get('split')), details: opt(q.get('details')),
-            pane: pane === 'props' || pane === 'io' || pane === 'changes' ? pane : undefined,
+            pane: pane === 'props' || pane === 'io' || pane === 'changes' || pane === 'yaml' ? pane : undefined,
             sel: sel ? sel.split(',').map(s => s.trim()).filter(Boolean) : undefined,
           },
         },

@@ -25,6 +25,8 @@ export interface ConformanceOptions {
   skipEditor?: boolean;
 }
 
+import { REQUIRED_INPUT_ALLOWLIST, STANDALONE_COMPUTE_ALLOWLIST } from './conformance-required-inputs';
+import { authoringOf } from './authoring';
 const AT = '2026-01-01T12:00:00Z';
 
 /** Run fn with Date.now / new Date() / Math.random / performance.now throwing – purity guard for compute. */
@@ -190,6 +192,26 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
         if (errs.length) fail('editor render', errs.join('\n')); else pass('editor render', `${targets.length * 2} render(s)`);
       }
     } catch (e) { fail('editor', errText(e)); }
+  }
+
+  // 7. standalone (docs/design/AUTHORING-MODES.md §5): computes with NO inputs, no required input ports, modes offered
+  {
+    const errs: string[] = [];
+    const targets = [...(created ? [{ name: 'blank', component: { component: { schema: 'myhouse.component/1', id: 'new', workspace: 'conformance', type: { id, version: plugin.manifest.version }, name: 'New', parts: [], settings: {}, connectors: [], lifecycle: { created: { at: AT, by: 'owner' }, modified: { at: AT, by: 'owner' } } }, parts: created } as LoadedComponent }] : []),
+      ...loaded.map(c => ({ name: c.name, component: c.component }))];
+    if (plugin.manifest.maturity !== 'planned') for (const tgt of targets) for (const [port, def] of Object.entries(plugin.outputs)) {
+      try { def.compute(computeContext(plugin, tgt.component), tgt.component.parts, {}); }
+      catch (e) { if (!STANDALONE_COMPUTE_ALLOWLIST[id]?.ports.includes(port)) errs.push(`"${tgt.name}" › ${port} without inputs: ${errText(e)}`); }
+    }
+    if (errs.length) fail('standalone: compute without inputs', errs.join('\n')); else pass('standalone: compute without inputs', plugin.manifest.maturity === 'planned' ? 'planned type' : `${targets.length} case(s)`);
+    const required = plugin.manifest.ports.inputs.filter(i => i.required || i.cardinality === '1' || i.cardinality === '1..n').map(i => i.name);
+    const allowed = new Set(REQUIRED_INPUT_ALLOWLIST[id]?.ports ?? []);
+    const offenders = required.filter(p => !allowed.has(p));
+    if (offenders.length) fail('standalone: no required inputs', `input port(s) ${offenders.join(', ')} are required (cardinality 1/1..n) – make them optional (0..1/0..n) and author the data locally; allow-list only with a reason in sdk/conformance-required-inputs.ts`);
+    else pass('standalone: no required inputs', required.length ? `allow-listed: ${required.join(', ')} (${REQUIRED_INPUT_ALLOWLIST[id]?.reason})` : undefined);
+    const modes = authoringOf(plugin);
+    if (modes.length < 2) fail('standalone: authoring modes', `only ${modes.join(', ')} – the empty state must offer at least two modes`);
+    else pass('standalone: authoring modes', modes.join(', '));
   }
 
   return { type: id, ok: results.every(r => r.ok), results };

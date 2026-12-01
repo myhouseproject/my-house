@@ -17,3 +17,4 @@ export type { EditorFrame, EditorLifecycle, FrameRibbonTab, FrameRibbonGroup, Fr
 export { captureOf } from './capture';
 export type { CaptureProps, CaptureHook } from './capture';
 export * from './options';
+export * from './authoring';

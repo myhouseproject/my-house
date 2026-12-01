@@ -43,6 +43,20 @@ export interface ComponentTypeManifest {
   suggestedSources?: SuggestedSource[];
   capabilities: Array<'editor2d' | 'editor3d' | 'compute' | 'import' | 'export' | 'ai'>;
   maturity: Maturity;
+  /** R2 authoring modes (docs/design/AUTHORING-MODES.md): which modes the type supports and its importers.
+   *  Optional – `sdk/authoring.ts authoringOf()` derives sensible defaults (YAML and form always, drawing for editors). */
+  authoring?: AuthoringDecl;
+}
+
+export type AuthoringMode = 'file' | 'yaml' | 'draw' | 'form' | 'capture' | 'assistant' | 'external';
+export interface AuthoringDecl {
+  modes: AuthoringMode[];
+  /** Importer ids (sdk/importers.ts) that target this type, e.g. ['dxf-walls', 'csv-table']. */
+  importers?: string[];
+  /** For the generic CSV/XLSX importer: the type's command that takes `{ table: Table@1 }` (schedule-like tables). */
+  tableCommand?: string;
+  /** External source kinds the type can bind (agent G's source connectors), e.g. ['geoportal.parcel']. */
+  sources?: string[];
 }
 
 export interface PartDecl {
