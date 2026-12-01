@@ -7,7 +7,7 @@ import { Button, EmptyState, I, Pill, Skeleton, useToast } from '../../ds';
 import { useShell } from '../context';
 import { fmtDate, fmtDateTime } from '../format';
 import { R } from '../router';
-import { ext } from '../rt';
+import { ext, unsavedOf } from '../rt';
 import type { HistoryEntry } from '../../runtime/runtime';
 import type { ElementChange } from '../../runtime/history';
 import { attribution } from '../../runtime/history';
@@ -16,7 +16,7 @@ export function ChangesPanel({ id, onShowAt }: { id?: ComponentId; onShowAt?(ver
   const { t, snap, locale, runtime, navigate } = useShell();
   const rx = ext(runtime);
   const ws = snap.current!.workspace.id;
-  const mine = snap.undo.filter(cs => !id || cs.commands.some(c => c.target === `${ws}/${id}`)).reverse();
+  const mine = unsavedOf(snap).filter(cs => !id || cs.commands.some(c => c.target === `${ws}/${id}`)).reverse();
   const [hist, setHist] = useState<HistoryEntry[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [diff, setDiff] = useState<Record<string, ElementChange[]>>({});
@@ -61,7 +61,7 @@ export function ChangesPanel({ id, onShowAt }: { id?: ComponentId; onShowAt?(ver
                 <li key={v.id} className={isOpen ? 'is-open' : undefined}>
                   <button type="button" className="sh-chg-entry" aria-expanded={isOpen} onClick={() => expand(v)}>
                     <span className="sh-strong">{m.versionName ? `★ ${m.versionName}` : m.title}</span>
-                    <span className="ds-muted ds-num">{attribution(m.author, locale, m.onBehalf)} · {fmtDateTime(v.at, locale)}{m.auto ? ` · ${t('chg.auto')}` : ''}</span>
+                    <span className="ds-muted ds-num">{m.author ? `${attribution(m.author, locale, m.onBehalf)} · ` : ''}{fmtDateTime(v.at, locale)}{m.auto ? ` · ${t('chg.auto')}` : ''}</span>
                   </button>
                   {isOpen && (
                     <div className="sh-chg-detail">

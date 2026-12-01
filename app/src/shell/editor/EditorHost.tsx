@@ -86,10 +86,11 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
 
   // ---- impact after each own changeset (E06-F03-S02) ----
   const routedFrom = useRef(new Set<string>());
+  const mountedTop = useRef(snap.undo.at(-1)?.id);       // only changesets made while this editor is open
   const topId = snap.undo.at(-1)?.id;
   const topMine = !!snap.undo.at(-1) && (snap.undo.at(-1)!.commands.some(c => c.target === key) || routedFrom.current.has(snap.undo.at(-1)!.id));
   useEffect(() => {
-    if (!topId || !topMine || !rx.lastImpact || readOnly) { setImpact(null); return; }
+    if (!topId || !topMine || !rx.lastImpact || readOnly || topId === mountedTop.current) { setImpact(null); return; }
     let live = true;
     const h = setTimeout(() => {
       void rx.lastImpact!().then(li => {

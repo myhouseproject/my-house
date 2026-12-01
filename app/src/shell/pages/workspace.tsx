@@ -9,14 +9,14 @@ import {
 } from '../../ds';
 import { useShell } from '../context';
 import { InputDots, TypeIcon, WsChip, folderNameError, folderPath, useVerbs } from '../common';
-import { fmtDateTime, fmtRelative } from '../format';
+import { fmtRelative } from '../format';
 import { R, type ListFilters, type Route, type WorkspaceTab } from '../router';
 import { downloadBundle } from '../overlays';
 import { ConnectionsCanvas } from '../canvas/Canvas';
 import { FlowStrip } from './FlowStrip';
 import { UpdateAllDialog } from '../updateAll';
 import { ChangesPanel } from '../editor/ChangesPanel';
-import { ext } from '../rt';
+import { ext, unsavedOf } from '../rt';
 
 export function WorkspacePage({ route }: { route: Extract<Route, { page: 'workspace' }> }) {
   const { t, snap, navigate, overlays, isPhone } = useShell();
@@ -29,7 +29,7 @@ export function WorkspacePage({ route }: { route: Extract<Route, { page: 'worksp
     { id: 'components', label: t('wsp.components'), icon: I.list },
     { id: 'connections', label: t('wsp.connections'), icon: I.connections },
     { id: 'variants', label: t('wsp.variants'), icon: I.variants },
-    { id: 'changes', label: t('wsp.changes'), icon: I.history, count: snap.undo.length },
+    { id: 'changes', label: t('wsp.changes'), icon: I.history, count: unsavedOf(snap).length || undefined },
     { id: 'members', label: t('wsp.members'), icon: I.members },
     { id: 'settings', label: t('wsp.settings'), icon: I.settings },
     { id: 'recycle', label: t('wsp.recycle'), icon: I.trash, count: deleted },
@@ -169,7 +169,7 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
 
 // ---------- changes ----------
 function ChangesTab() {
-  const { t, snap, runtime, locale, overlays } = useShell();
+  const { t, snap, runtime, overlays } = useShell();
   const [hist, setHist] = useState<{ id: string; message: string; at: string }[] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const zipRef = useRef<HTMLInputElement>(null);
@@ -180,13 +180,9 @@ function ChangesTab() {
   return (
     <div className="sh-page">
       <section className="ds-card sh-section">
-        <div className="sh-section__head"><h2 className="ds-h3 ds-grow">{t('chg.unsaved')}</h2>
+        <div className="sh-section__head"><h2 className="ds-h3 ds-grow">{t('wsp.changes')}</h2>
           <Button icon={I.star} onClick={() => overlays.setSave(true)}>{t('ver.name')}</Button></div>
-        {!snap.undo.length ? <p className="ds-hint">{t('chg.none')}</p> : (
-          <ol className="sh-changes">{[...snap.undo].reverse().map(cs => (
-            <li key={cs.id}><span className="sh-strong">{cs.label}</span><span className="ds-muted ds-num">{fmtDateTime(cs.at, locale)} · {cs.commands.map(c => c.target.split('/')[1] || c.type).filter(Boolean).join(', ')}</span></li>
-          ))}</ol>
-        )}
+        <p className="ds-hint" style={{ margin: 0 }}>{t('ver.lead')}</p>
         {snap.redo.length > 0 && <p className="ds-hint">{t('chg.redoable')}: {snap.redo.length}</p>}
       </section>
       <section className="ds-card sh-section">

@@ -78,7 +78,11 @@ export interface RefreshPlan {
 }
 
 /** Snapshot additions (RuntimeSnapshot is frozen; extra keys are read through RuntimeSnapshotEx). */
-export interface RuntimeSnapshotEx extends RuntimeSnapshot { lastSaved?: { version: string; at: string; name?: string } }
+export interface RuntimeSnapshotEx extends RuntimeSnapshot {
+  lastSaved?: { version: string; at: string; name?: string };
+  /** Number of `undo` entries already saved (undo survives autosave): unsaved = undo.slice(saved). */
+  saved?: number;
+}
 
 export interface ShadowResult { component: ComponentId; items: ImpactReport['items']; problemsAdded: ImpactReport['problemsAdded']; text: string }
 export interface LastImpact { changeset: Changeset; report: ImpactReport; summary: ImpactSummary; pinnedDependents: ComponentId[]; lockedChanged: ComponentId[]; costDelta: number }
@@ -194,7 +198,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
   };
 
-  let snap: RuntimeSnapshot = EMPTY_SNAPSHOT;
+  let snap: RuntimeSnapshotEx = EMPTY_SNAPSHOT;
   let open: Open | null = null;
   let lastEval: { result: EvalResult; state: ProjectState } | null = null;
   let evalSeq = 0, disposed = false;
@@ -210,6 +214,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       undo: o?.undo.map(a => a.changeset) ?? [],
       redo: o?.redo.map(a => a.changeset) ?? [],
       dirty: !!o && (o.undo.length !== o.savedAt || o.state !== o.base || o.mid !== o.base),
+      saved: o?.savedAt ?? 0,
     };
     listeners.forEach(l => l());
   }
