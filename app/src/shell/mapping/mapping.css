@@ -69,3 +69,6 @@
   .map-tr > :nth-child(4) { grid-column: 2 / span 2; }
   .map-tr > :nth-child(5), .map-tr > :nth-child(6) { grid-column: auto; }
 }
+.map-gaps { font-size: 14px; background: var(--warning-bg, #FDF6E7); color: var(--warning-fg, #7A4E00); padding: 8px 10px; border-radius: var(--radius-control, 6px); display: flex; flex-direction: column; gap: 6px; }
+.map-gaps label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink, #111827); }
+.map-gaps input[type=number] { width: 64px; min-height: 32px; font: inherit; padding: 0 6px; border: 1px solid var(--line-strong, #D5D9DF); border-radius: 6px; }

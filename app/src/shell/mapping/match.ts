@@ -267,6 +267,35 @@ export function buildCommands(rows: MappingRow[], accepted: Set<string>, idx: Pl
   return { commands: out, skipped, changes };
 }
 
+/** Faces used by 'finish' side dimensions that have no finish layer in the plan (wall type or per-wall override).
+ *  On such a face the kernel's finish face IS the core face, so a "na gotowo" reading would be applied to the core –
+ *  the dialog warns and offers an assumed plaster layer (floor plan v2 parts: walls.yaml { types, walls[].layers }). */
+export function finishGaps(parts: Record<string, unknown>, commands: Envelope[]): { wall: string; side: -1 | 1 }[] {
+  const w = parts['walls.yaml'] as { types?: { id: string; layers: { fn: string }[] }[]; walls?: { id: string; type?: string; layers?: Record<string, { value: number }> }[] } | undefined;
+  if (!w?.walls) return [];
+  const out = new Map<string, { wall: string; side: -1 | 1 }>();
+  for (const c of commands) {
+    if (c.type !== 'floorplan.addDimension' && c.type !== 'floorplan.setDimension') continue;
+    const p = c.payload as unknown as { a?: { wall: string; side: -1 | 1; face: string }; b?: { wall: string; side: -1 | 1; face: string } };
+    for (const f of [p.a, p.b]) {
+      if (!f || f.face !== 'finish') continue;
+      const wall = w.walls.find(x => x.id === f.wall); if (!wall) continue;
+      if ((wall.layers?.[`finish:${f.side}`]?.value ?? 0) > 0) continue;
+      const t = w.types?.find(x => x.id === wall.type), ci = t ? t.layers.findIndex(l => l.fn === 'core') : -1;
+      const ce = t ? t.layers.map(l => l.fn === 'core').lastIndexOf(true) : -1;
+      const has = t && ci >= 0 && (f.side < 0 ? t.layers.slice(0, ci) : t.layers.slice(ce + 1)).some(l => l.fn === 'finish');
+      if (!has) out.set(`${f.wall}:${f.side}`, { wall: f.wall, side: f.side });
+    }
+  }
+  return [...out.values()].sort((a, b) => a.wall.localeCompare(b.wall) || a.side - b.side);
+}
+
+/** Assumed plaster on the gaps (one setLayer per face), so finished readings land on finish faces. */
+export function plasterCommands(gaps: { wall: string; side: -1 | 1 }[], mm: number, workspace: string, plan: string): Envelope[] {
+  return gaps.map(g => ({ type: 'floorplan.setLayer', target: `${workspace}/${plan}` as const, payload: { wall: g.wall, key: `finish:${g.side}`, value: mm } as unknown as Json,
+    claim: { status: 'assumed', note: `Tynk przyjęty ${mm} mm – wymiary z budowy są na gotowo / assumed plaster for finished readings` }, label: `${g.wall} tynk ${mm}` }));
+}
+
 /** Ids of driving dimensions found in any part of the plan component (`dimensions: [{ id }]`). */
 export function dimensionIds(parts: Record<string, unknown>): Set<string> {
   const ids = new Set<string>();

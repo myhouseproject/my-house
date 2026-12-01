@@ -103,3 +103,29 @@ describe('MappingDialog renders (server-side smoke, pl + en)', () => {
     expect(en).toContain('Connection not found');
   });
 });
+
+describe('finished readings on walls without a finish layer (datum)', () => {
+  it('reports the faces and, with assumed 15 mm plaster, keeps the core where the plan already was', async () => {
+    const { rt, ws, survey, connectorId, registry } = await setup();
+    rt.transact('Pomiar R01', [{ type: 'survey.captureBatch', target: `${ws}/${survey}`, payload: { readings: captured } }]);
+    await rt.idle();
+    const st = { ...initialState(undefined), toggles: { m4: false, m5: false } };
+    const p0 = prepareMapping(rt.getSnapshot(), 'plan-l0', connectorId, st, registry);
+    expect(p0.build!.gaps).toEqual([{ wall: 'P2', side: -1 }, { wall: 'P3', side: -1 }, { wall: 'Z1', side: 1 }, { wall: 'Z2', side: 1 }]);
+    const p = prepareMapping(rt.getSnapshot(), 'plan-l0', connectorId, { ...st, plaster_mm: 15 }, registry);
+    expect(p.build!.commands.slice(0, 4).map(c => [c.type, (c.payload as { key: string }).key, c.claim?.status])).toEqual(Array(4).fill(0).map((_, i) => ['floorplan.setLayer', ['finish:-1', 'finish:-1', 'finish:1', 'finish:1'][i], 'assumed']));
+    const before = rt.getSnapshot().undo.length;
+    rt.transact(applyLabel(p, 'pl'), p.build!.all);
+    await rt.idle();
+    expect(rt.getSnapshot().undo.length).toBe(before + 1);
+    const level = rt.getSnapshot().outputs['plan-l0'].level as { walls: { id: string; rect: number[] }[] };
+    const r = (id: string) => level.walls.find(w => w.id === id)!.rect;
+    // wall rects include the plaster: finished gaps are the readings, cores stay where the plan had them (+2 × 15 mm)
+    expect(r('P3')[1] - r('Z1')[3]).toBeCloseTo(3950, 1);
+    expect((r('P3')[1] + 15) - (r('Z1')[3] - 15)).toBeCloseTo(3980, 1);
+    expect(r('P2')[0] - r('Z2')[2]).toBeCloseTo(2480, 1);
+    expect((r('P2')[0] + 15) - (r('Z2')[2] - 15)).toBeCloseTo(2510, 1);
+    const r01 = roomsOf(level as never).find(x => x.id === 'R01')!;
+    expect(r01.sides[0].length).toBeCloseTo(3950, 1);        // finished boundary
+  });
+});

@@ -138,6 +138,13 @@ export function MappingDialog({ runtime, target, connectorId, locale, onClose, r
         {(['source', 'ask', 'keep'] as Rule[]).map(x => <label key={x}><input type="radio" name="rule" checked={rule === x} onChange={() => patch({ rule: x, toggles: {} })} />
           {{ source: t('Pomiar wygrywa', 'Source wins'), ask: t('Pytaj przy każdym (zaznacz ręcznie)', 'Ask each time (tick by hand)'), keep: t('Zostaw rzut, oznacz konflikt', 'Keep plan, flag conflict') }[x]}</label>)}
       </fieldset>
+      {build && build.gaps.length > 0 && (
+        <div className="map-gaps" role="note">
+          ⚠ {t(`Ściany ${build.gaps.map(g => `${g.wall} (${g.side > 0 ? '+' : '−'})`).join(', ')} nie mają warstwy wykończenia – wymiar „na gotowo” trafiłby na rdzeń.`,
+            `Walls ${build.gaps.map(g => `${g.wall} (${g.side > 0 ? '+' : '−'})`).join(', ')} have no finish layer – a finished reading would land on the core.`)}
+          <label><input type="checkbox" checked={!!st.plaster_mm} onChange={e => patch({ plaster_mm: e.target.checked ? 15 : 0 })} />
+            {t('Przyjmij tynk', 'Assume plaster')} <input type="number" min={1} max={60} value={st.plaster_mm || 15} disabled={!st.plaster_mm} onChange={e => patch({ plaster_mm: Math.max(1, Number(e.target.value) || 15) })} aria-label={t('Grubość tynku w mm', 'Plaster thickness in mm')} /> mm ({t('założenie', 'assumed')})</label>
+        </div>)}
       <Preview build={build} impact={impact} locale={locale} />
       {build?.skipped.length ? <ul className="map-skipped">{build.skipped.map(s => <li key={s.key}>{s.key}: {s.reason[locale]}</li>)}</ul> : null}
       {error && <p className="map-error" role="alert">{error}</p>}
