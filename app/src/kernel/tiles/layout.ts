@@ -14,8 +14,9 @@ import { EdgeIndex, apply, bboxOf, boxesOverlap, cleanRing, difference, intersec
 import type { PatternDef } from './patterns';
 import { findPattern, latticeFor, patternRotation } from './patterns';
 
-export type BandKind = 'tiles' | 'boards' | 'paint' | 'plaster' | 'panel' | 'none';
-export const PIECE_KINDS: readonly BandKind[] = ['tiles', 'boards', 'panel'];
+export type BandKind = 'tiles' | 'boards' | 'paint' | 'plaster' | 'panel' | 'none' | 'wallpaper' | 'slats' | 'carpet' | 'resin' | 'ceiling' | 'veneer';
+/** Kinds laid as discrete pieces by the lattice engine (the rest are area / analytic quantities). */
+export const PIECE_KINDS: readonly BandKind[] = ['tiles', 'boards', 'panel', 'veneer'];
 
 export interface MinCutRule { fraction?: number; mm?: number }
 export const DEFAULT_MIN_CUT: Required<MinCutRule> = { fraction: 1 / 3, mm: 200 };

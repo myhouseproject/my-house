@@ -1,18 +1,26 @@
-// Cladding component parts (E19-F01-S02). Two parts:
-//   cladding.yaml – catalogue and settings: local products, free-form surfaces (when no room is connected), custom
-//                   patterns, the minimum-cut rule, the room filter and the accepted surface snapshot (review policy);
-//   options.yaml  – options A/B/C (E19-F02-S06 / E08-F03-S01): per option and surface the finish bands.
+// Cladding component parts (E19-F01-S02):
+//   cladding.yaml – catalogue and settings shared by all options: local products, free-form surfaces (when no room is
+//                   connected), custom patterns, the minimum-cut rule, the room filter and the accepted surface snapshot;
+//   finishes.yaml – the ACTIVE option's finish bands per surface (the optioned part of sdk/options `withOptions`);
+//   options.yaml  – sdk/options: the option list A/B/C; inactive options keep their own finishes.yaml copy;
+//                   the active option id is the component setting `option` (E08-F03-S01, R2-F-01).
 // Lengths in mm (0.1 mm), surface frame u right / v up from the surface's start corner.
 import { z } from 'zod';
 
 export const CLADDING = 'cladding.yaml';
+export const FINISHES = 'finishes.yaml';
 export const OPTIONS = 'options.yaml';
 export const ICON = 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z';
 
 const Pt = z.tuple([z.number(), z.number()]);
 const Ring = z.array(Pt).min(3);
 
-export const ProductKind = z.enum(['tile', 'board', 'panel', 'paint', 'plaster', 'skirting']);
+export const ProductKind = z.enum([
+  'tile', 'board', 'panel', 'paint', 'plaster', 'skirting',
+  // full finishes (owner priority): floors, walls, ceilings, trims and build-up layers
+  'laminate', 'vinyl', 'carpet', 'stone', 'veneer', 'slat', 'wallpaper', 'resin', 'plasterboard', 'ceiling', 'acoustic',
+  'cornice', 'profile', 'primer', 'layer',
+]);
 export type ProductKind = z.infer<typeof ProductKind>;
 export const LocalProduct = z.object({
   id: z.string().min(1).max(80),
@@ -23,8 +31,12 @@ export const LocalProduct = z.object({
   thickness_mm: z.number().positive().max(100).optional(),
   pack: z.object({ pcs: z.number().int().positive().optional(), m2: z.number().positive().optional(), l: z.number().positive().optional(), kg: z.number().positive().optional() }).optional(),
   color: z.string().max(20).optional(),
-  /** paint: m²/l per coat; plaster: kg/m². */
+  /** paint / primer: m²/l per coat; plaster, resin: kg/m² per layer. */
   coverage: z.number().positive().max(100).optional(),
+  /** wallpaper / carpet roll. */
+  roll: z.object({ width_mm: z.number().positive().max(10000), length_mm: z.number().positive().max(100000) }).optional(),
+  /** wallpaper pattern repeat. */
+  repeat_mm: z.number().nonnegative().max(2000).optional(),
   price: z.object({ amount: z.number().nonnegative(), unit: z.enum(['pcs', 'm2', 'pack', 'l', 'kg', 'm']) }).optional(),
 });
 export type LocalProduct = z.infer<typeof LocalProduct>;
@@ -65,7 +77,7 @@ export const CladdingPart = z.object({
 });
 export type CladdingPart = z.infer<typeof CladdingPart>;
 
-export const BandKind = z.enum(['tiles', 'boards', 'paint', 'plaster', 'panel', 'none']);
+export const BandKind = z.enum(['tiles', 'boards', 'paint', 'plaster', 'panel', 'none', 'wallpaper', 'slats', 'carpet', 'resin', 'ceiling', 'veneer']);
 export type BandKind = z.infer<typeof BandKind>;
 export const BandDesign = z.object({
   id: z.string().min(1).max(12),
@@ -84,41 +96,54 @@ export const BandDesign = z.object({
   direction: z.enum(['u', 'v']).optional(),
   coats: z.number().int().min(1).max(5).optional(),
   wastePct: z.number().min(0).max(100).optional(),
+  // full finishes (all optional, additive)
+  finish: z.string().max(40).optional(),                                  // laminate, vinyl, engineered, microcement, epoxy, boazeria…
+  colour: z.object({ system: z.enum(['NCS', 'RAL', 'manufacturer', 'hex']), code: z.string().min(1).max(40), hex: z.string().max(9).optional() }).optional(),
+  primer: z.boolean().optional(),
+  module: z.object({ width_mm: z.number().positive().max(5000), gap_mm: z.number().min(0).max(500).optional(), length_mm: z.number().positive().max(10000).optional(),
+    repeat_mm: z.number().min(0).max(2000).optional(), match: z.enum(['straight', 'offset', 'random']).optional(), battens_mm: z.number().positive().max(2000).optional() }).optional(),
+  ceiling: z.object({ system: z.enum(['plasterboard', 'suspended', 'stretch', 'slats', 'acoustic']), drop_mm: z.number().min(0).max(2000).optional(), levels: z.number().int().min(1).max(5).optional(),
+    cove: z.object({ width_mm: z.number().positive().max(1000), led: z.boolean() }).optional(), hatches: z.number().int().min(0).max(50).optional() }).optional(),
+  layers: z.array(z.object({ material: z.string().min(1).max(60), thickness_mm: z.number().min(0).max(500), product: z.string().optional() })).max(12).optional(),
 });
 export type BandDesign = z.infer<typeof BandDesign>;
 
 export const SurfaceDesign = z.object({
   surface: z.string(),
   bands: z.array(BandDesign).max(12),
-  skirting: z.object({ product: z.string(), height_mm: z.number().positive().max(300).default(60) }).optional(),
+  skirting: z.object({ product: z.string(), height_mm: z.number().positive().max(300).default(60), profile: z.string().max(40).optional() }).optional(),
+  /** Other trims: cornice (ceiling perimeter), corner beads (opening edges), transitions (doors), edge profiles. */
+  trims: z.array(z.object({ kind: z.enum(['cornice', 'edge', 'corner_bead', 'transition']), product: z.string(), height_mm: z.number().positive().max(500).optional(), profile: z.string().max(40).optional() })).max(8).optional(),
+  expansionGap_mm: z.number().min(0).max(50).optional(),
 });
 export type SurfaceDesign = z.infer<typeof SurfaceDesign>;
 
-export const OptionDef = z.object({
-  id: z.string().min(1).max(8),
-  name: z.string().min(1).max(80),
-  note: z.string().max(2000).optional(),
-  finishes: z.array(SurfaceDesign).default([]),
-});
-export type OptionDef = z.infer<typeof OptionDef>;
+/** The optioned part: finish bands of the active option. */
+export const FinishesPart = z.object({ finishes: z.array(SurfaceDesign).default([]) });
+export type FinishesPart = z.infer<typeof FinishesPart>;
 
-export const OptionsPart = z.object({
+/** One option as the engine sees it (materialised from sdk/options views). */
+export interface OptionDef { id: string; name: string; note?: string; finishes: SurfaceDesign[] }
+export interface OptionsView { active: string; options: OptionDef[] }
+
+/** Pre-R2-F-01 cladding options part (options.yaml/1 written by r2/tiles before adopting sdk/options). */
+const LegacyOptionsPart = z.object({
   active: z.string(),
-  options: z.array(OptionDef).min(1).max(8),
-}).superRefine((p, ctx) => {
-  if (!p.options.some(o => o.id === p.active)) ctx.addIssue({ code: 'custom', message: `active option ${p.active} does not exist`, path: ['active'] });
-  if (new Set(p.options.map(o => o.id)).size !== p.options.length) ctx.addIssue({ code: 'custom', message: 'duplicate option id', path: ['options'] });
+  options: z.array(z.object({ id: z.string(), name: z.string(), note: z.string().optional(), finishes: z.array(z.unknown()).default([]) })).min(1),
 });
-export type OptionsPart = z.infer<typeof OptionsPart>;
+/** options.yaml 1 → 2: the old cladding layout becomes the sdk/options list (active option first, so it is active by
+ *  fallback without the setting); every option keeps its finishes in `parts['finishes.yaml']` – the active one too,
+ *  because a part migration cannot fill finishes.yaml; `finishesOf()` reads it from there while finishes.yaml is the
+ *  untouched default. A payload already in the sdk/options shape passes through. */
+export function migrateOptionsPart(old: unknown): unknown {
+  const r = LegacyOptionsPart.safeParse(old);
+  if (!r.success) return old;
+  const ordered = [...r.data.options].sort((a, b) => (a.id === r.data.active ? -1 : b.id === r.data.active ? 1 : 0));
+  return { list: ordered.map(o => ({ id: o.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16) || 'A', name: o.name.slice(0, 60), ...(o.note ? { note: o.note.slice(0, 500) } : {}), parts: { [FINISHES]: { finishes: o.finishes } } })) };
+}
 
 export const emptyCladding = (): CladdingPart => ({ minCut: { fraction: 1 / 3, mm: 200 }, kerf_mm: 3, products: [], surfaces: [], patterns: [], accepted: [] });
-export const emptyOptions = (): OptionsPart => ({ active: 'A', options: [{ id: 'A', name: 'A', finishes: [] }] });
-
-/** The next free option id: A, B, C, … */
-export function nextOptionId(ids: readonly string[]): string {
-  for (let c = 65; c < 91; c++) { const id = String.fromCharCode(c); if (!ids.includes(id)) return id; }
-  return `O${ids.length + 1}`;
-}
+export const emptyFinishes = (): FinishesPart => ({ finishes: [] });
 
 /** Free-form surfaces get URNs in their own namespace so they never collide with SurfaceSet records. */
 export const FREE_PREFIX = 'free:';

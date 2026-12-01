@@ -8,7 +8,7 @@
 //   r07-replay     "Jedno pomieszczenie" template → open the floor plan → select a room → the inspector shows its area
 //                  and "Dlaczego ta wartość?" opens the chain (R07-like single-room replay on synthetic data);
 //   option-switch  every editor with an options bar (sdk/options) switches A → B → A through the radiogroup and the
-//                  status settles; skipped (not failed) while no built-in type uses options yet;
+//                  status settles (a Finishes/cladding component is created first – it uses sdk/options);
 //   canvas-keys    connections canvas: Tab enters a node, arrows move, Enter opens the editor (E05-F01-S03).
 import { writeFileSync } from 'node:fs';
 import { chromePath, loadPuppeteer, serve } from '../perf/lib.mjs';
@@ -136,9 +136,20 @@ const FLOWS = {
     const ws = await startTemplate(page, base, 3);
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });
-    for (const id of await componentIds(page)) {
+    // the templates hold no type with options: add a Finishes (cladding) component, which uses sdk/options
+    await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.sh-typecard', { timeout: 15000 }).catch(() => undefined);
+    await page.evaluate(() => { [...document.querySelectorAll('.sh-typecard, .sh-typeopt')].find(x => /^(Okładziny|Wykończenia)/.test((x.textContent || '').replace(/\s/g, '')))?.click(); });
+    await sleep(800);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(x => /Utwórz i otwórz|Create and open/i.test(x.textContent || '') && !x.disabled); b.at(-1)?.click(); });
+    await page.waitForSelector('.sh-editor', { timeout: 15000 }).catch(() => undefined);
+    const created = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1] ?? ''));
+    if (process.env.E2E_DEBUG) { console.log('created', created, await page.evaluate(() => location.hash)); await page.screenshot({ path: '/tmp/e2e-opt.png' }); }
+    const ids = [...new Set([created, ...await componentIds(page).catch(() => [])].filter(Boolean))];
+    for (const id of ids) {
       await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(id)}`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('.sh-editor', { timeout: 15000 }).catch(() => undefined);
+      await sleep(500);
       if (!(await page.$('.sh-options'))) continue;
       const opts = await page.$$('.sh-options__opt');
       if (opts.length < 2) {
@@ -154,7 +165,7 @@ const FLOWS = {
       await page.waitForFunction(() => document.querySelector('.sh-options__opt.is-on')?.textContent?.startsWith('A'), { timeout: 3000 });
       return { component: id, switchMs: Date.now() - t0 };
     }
-    return { skipped: 'no built-in type uses options yet' };
+    return { skipped: 'no type with options could be created' };
   },
 
   async 'canvas-keys'(page, base, vp) {

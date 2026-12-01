@@ -14,3 +14,4 @@ export * from './digest';
 // pdf.ts is imported lazily by editors (it carries the embedded fonts): import('../../sdk/drawing/pdf')
 export * from './templates';
 export * from './synthetic';
+export * from './finishes';

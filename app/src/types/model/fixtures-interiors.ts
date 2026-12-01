@@ -97,3 +97,30 @@ export const bathPlacements = (room: string) => ({
   ],
   status: 'project' as const,
 });
+
+/** Every finish kind, room R01 (living room), options A/B – FinishLayout 1.1 proposal fields (E-R11):
+ *  A: oak boards (generated), NCS paint with skirting + cornice, linen wallpaper, oak slats on felt, microcement,
+ *     dropped ceiling with an LED cove; B: carpet, RAL paint, stone wall. */
+export function livingLayout(surfaces: Surface[], room: string): FinishLayout {
+  const own = surfaces.filter(s => s.room === room);
+  const by = (suffix: string) => own.find(s => s.urn.endsWith(suffix))!;
+  const H = (s: Surface) => rectOf(s.polygon2d)[3];
+  const F = (s: Surface, option: string, bands: unknown[], extra: object = {}) => ({ surface: s.urn, room, option, outline: s.polygon2d, holes: s.holes, status: 'project' as const, quantities: [], pieces: [], bands, ...extra }) as unknown as FinishLayout['finishes'][number];
+  const trims = [{ kind: 'skirting', height_mm: 80, depth_mm: 16, profile: 'ogee', color: 'RAL 9016' }, { kind: 'cornice', height_mm: 90, depth_mm: 90, color: '#f4f3ef' }];
+  const S1 = by('.S1'), S2 = by('.S2'), S3 = by('.S3'), S4 = by('.S4'), Fl = by('.F'), C = by('.C');
+  const finishes = [
+    F(Fl, 'A', [{ id: 'B1', kind: 'boards', product: 'library/demo-floor#OAK', from_mm: 0, to_mm: 0, direction: 'u', rotationDeg: 0, joint: { width_mm: 0.6 }, board: { length_mm: 1800, width_mm: 190, stagger: 'random' } }]),
+    F(S1, 'A', [{ id: 'B1', kind: 'paint', color: 'NCS S 2010-Y30R', sheen: 'mat', from_mm: 0, to_mm: H(S1), rotationDeg: 0 }], { trims }),
+    F(S2, 'A', [{ id: 'B1', kind: 'wallpaper', material: 'wallpaper', color: '#c9d3c8', from_mm: 0, to_mm: H(S2), rotationDeg: 0 }], { trims }),
+    F(S3, 'A', [{ id: 'B1', kind: 'panel', material: 'slats', product: 'library/demo-floor#OAK', from_mm: 0, to_mm: H(S3), direction: 'v', rotationDeg: 0, slat: { width_mm: 30, gap_mm: 15, depth_mm: 20, backing: '#2b2a28' } }]),
+    F(S4, 'A', [{ id: 'B1', kind: 'plaster', material: 'microcement', color: '#b9b4ac', from_mm: 0, to_mm: H(S4), rotationDeg: 0 }], { trims }),
+    F(C, 'A', [{ id: 'B1', kind: 'paint', material: 'ceiling', color: 'RAL 9010', from_mm: 0, to_mm: 0, rotationDeg: 0, ceiling: { drop_mm: 80, inset_mm: 450, led: { color: '#ffd9a8', intensity: 0.9 } } }]),
+    F(Fl, 'B', [{ id: 'B1', kind: 'carpet', material: 'carpet', color: '#7d8a92', from_mm: 0, to_mm: 0, rotationDeg: 0 }]),
+    F(S1, 'B', [{ id: 'B1', kind: 'paint', color: 'RAL 7044', sheen: 'satin', from_mm: 0, to_mm: H(S1), rotationDeg: 0 }], { trims: [trims[0]] }),
+    F(S4, 'B', [{ id: 'B1', kind: 'stone', material: 'stone', color: '#e3ddd2', sheen: 'poler', from_mm: 0, to_mm: H(S4), rotationDeg: 0 }]),
+  ];
+  return { options: [{ id: 'A', name: 'A · dąb, lamele, mikrocement', active: true }, { id: 'B', name: 'B · wykładzina, kamień', active: false }], finishes, status: 'project' };
+}
+export const LIVING_PRODUCTS = [
+  { product: { urn: 'library/demo-floor#OAK', id: 'OAK', name: 'Deska dębowa demo 1800×190 olej', category: 'board', actual_mm: { w: 1800, h: 190 }, prices: [], assets: [], colour: 'dąb naturalny', finish: 'olej' } },
+];

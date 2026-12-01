@@ -42,18 +42,22 @@ describe('render – shared scene core', () => {
 });
 
 describe('render – type', () => {
-  it('until integration the catalogue keeps the planned placeholder (opt-in per browser); the real plugin is exported', () => {
-    expect(planned.manifest.maturity).toBe('planned');
+  it('the catalogue registers the real plugin', () => {
+    expect(planned).toBe(plugin);
     expect(plugin.manifest.maturity).toBe('preview');
     expect(plugin.manifest.ports.outputs[0]).toMatchObject({ name: 'image', contract: 'Image@1.0.0' });
   });
-  it('image output: the published shot as Image@1; no image → a clear error, never a placeholder', async () => {
+  it('image output: the published shot as Image@1; what is published stays published; nothing rendered → no payload', async () => {
     const c = (await cases())[0];
     const img = computeOutput(plugin, c.component, 'image', c.inputs);
     expect(contracts.resolve('Image@1.0.0')!.schema.safeParse(img).success).toBe(true);
     expect(img).toMatchObject({ blob: 'blobs/demo/render-S1.png', width_px: 1920, height_px: 1080, mime: 'image/png' });
     const none = applyCommand(plugin, c.component, 'render.removeShot', { id: 'S1' });
-    expect(() => computeOutput(plugin, { ...c.component, parts: none }, 'image', c.inputs)).toThrow(/Brak obrazu/);
+    expect(computeOutput(plugin, { ...c.component, parts: none }, 'image', c.inputs)).toMatchObject({ blob: 'blobs/demo/render-S1.png' });   // kept
+    const resized = applyCommand(plugin, c.component, 'render.putShot', { id: 'S1', name: 'x', camera: 'V1', width: 800, height: 600, options: { 'c-tiles': 'B' } });
+    expect(computeOutput(plugin, { ...c.component, parts: resized }, 'image', c.inputs)).toMatchObject({ blob: 'blobs/demo/render-S1.png' });
+    const blank = { ...c.component, parts: plugin.definition.create({} as never, {}) };
+    expect(computeOutput(plugin, blank, 'image', c.inputs)).toBeUndefined();
   });
   it('changing camera, size or option drops the stale image; renaming keeps it', async () => {
     const c = (await cases())[0];
@@ -70,9 +74,9 @@ describe('render – type', () => {
     const r = await runConformance(plugin);
     expect(r.ok, formatReport(r)).toBe(true);
   }, 30_000);
-  it('300-step command fuzz (outputs may report "no image" after a shot is removed)', async () => {
+  it('300-step command fuzz (outputs always valid: the published image is kept)', async () => {
     const c = (await cases())[0];
-    const r = runFuzz(plugin, { fixture: { component: c.component, inputs: c.inputs }, steps: 300, seed: 5, computeMustSucceed: false });
+    const r = runFuzz(plugin, { fixture: { component: c.component, inputs: c.inputs }, steps: 300, seed: 5 });
     expect(r.ok, formatFuzzReport(r)).toBe(true);
     expect(r.applied).toBeGreaterThan(50);
   }, 60_000);

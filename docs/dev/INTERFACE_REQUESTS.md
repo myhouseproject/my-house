@@ -878,6 +878,39 @@ the editor would `await import()` it only for HEIC files.
 D-12 (documents page inventory) – **resolved**: pdf.js in a Documents worker (`types/documents/pdf/`), `documents.setPages`
 re-reads PDFs uploaded before R2. D-08 and R1-A7 – implemented as staged contracts (B-01).
 
+## E-R9 (F, engine) – "no output yet" for an output port
+Render's `image` output has nothing to publish until the first still is rendered. The compute no longer throws: it
+returns `undefined` only in that state (a published image stays published – `render.yaml kept` – once there was one).
+Today the engine validates `undefined` against Image@1 and reports "output violates Image@1.0.0: (root): Required"
+(seen in a real-runtime chain). Proposal: a compute result `undefined` = port freshness `empty` (no problem, no hash;
+downstream connectors read it like a missing source, which `run()` already handles for inputs); sdk/fuzz and the
+conformance kit skip contract validation for `undefined` on such ports (optionally only for ports declared
+`optional: true` in OutputPortDecl, additive). Nothing else in the model/render needs it.
+
+## E-R10 (info) – consuming B's ProductRef 1.1 and A's / D's real outputs (verified)
+- Products: `productsOf`-style read of `products[]`; keys urn / id / sku / `#id`; `texture {blob, size_mm}` = one texture
+  repeat (may cover several tiles – the 3D shows a seeded tile-sized window), `geometry.blob` = product GLB (preferred
+  over `assets[kind=model]`), `finish` in Polish or English (mat/matowy, poler, lappato, satyna, połysk, struktura…),
+  `colour` free text → first colour word (biały, szary, grafit, beż, drewno, …) when there is no texture, `size_mm` / `dims_mm`.
+- Cladding (A): pieces are published as pitch cells (tile + joint, neighbours touching) – the 3D insets every piece by
+  half a joint to draw the grout; pieces published with gaps are kept as is.
+- Furnishing (D): PlacementSet 1.1 `size_mm` and `footprint` (absolute plan mm, extruded as is) and `category`
+  (placeholder colour) are used; the GLB still needs `transform.rotDeg` (about +z from +x) – please keep that convention.
+- Draco/meshopt-compressed GLBs: the model viewer's GLTFLoader has no decoders yet (counted as failed, box stays).
+  B bundles them in the library editor; moving that loader setup into the shared sdk/three (E-R5) would cover both.
+
+## A2-08 – integration round (status)
+- E-R6 / B-10 done: products come from ProductRef 1.0 or 1.1 (`productsOf()` of contracts/r2b.ts – whole library
+  catalogue; categories tile/board/paint/material are finishes, fixtures and furniture are skipped). Bands and pieces carry
+  the library URN `<ws>/<lib>#<id>` (a band that stored the bare id or `#id` is resolved to the URN). Pieces are
+  published for every tiles/boards/panel band of every option.
+- D-R2-06 confirmed, no rename needed: `cladding.assignProduct { surface, product }` works as the façade sends it
+  (kind defaults to tile, band = whole surface; `surface` may be the element id 'R07.S2' – it updates the existing finish
+  of the full SurfaceSet URN instead of adding a second one). `cladding.setOrigin { surface, x, y }` is accepted as an
+  alias of `{ surface, band, origin: [u, v] }` (first tile band when `band` is omitted).
+- D-R2-08 done for cladding: ServicePointSet points with `surface` + `u_mm` + `height_mm` (1.1) – or a plan position
+  projected through `frame3d` – are drawn on the wall view (glyph + label + u/h) and listed in the cut analysis; the
+  cut-list Table gets a `points` column ("Otwory na punkty") and rows for full tiles that need a hole.
 ---
 
 # R2 – F platform
@@ -997,3 +1030,114 @@ layouts[], click, wear_class}` (wood, laminate, LVT), `carpet {roll_width_mm, pi
 can mix, plaster bags, wallpaper rolls with repeat, panel pieces/packs, board packs, carpet metres, ceiling boards +
 profiles, trim pieces). Integration: cladding `productsOf` maps every kind (A please review `types/cladding/engine.ts`);
 the finish-materials schedule (template `tiles`, now "Materiały wykończeniowe") shows the purchase and cost per product.
+
+## R2-C7 (integration round, info) – done / edited outside my folders
+- Registered `Drawing2D@1.1.0` (approved by the tech lead): `contracts/deliverables.ts` (`Drawing2DV1_1`), catalogue +
+  superseded list + changelog in `contracts/index.ts`, `sdk/ports.ts` `C.Drawing2D = '1.1.0'`. Every 1.0 payload
+  (including D's) validates.
+- `migrate/integration.test.ts:35`: room-sheet outputs are now `ceiling, finishes, floor, room, unfolding, view`
+  (one-line expectation update, same as the tech lead's earlier integration edit).
+
+## R2-C8 (A – cladding) – observations from the tiler sheets on the real output
+- `startCorner` is `'N1'` on every surface; the sheets use the kernel convention `Sk: Nk → Nk+1` unless a different
+  corner is given. Please publish the surface's own start corner (SolvedSurface.corners[0]).
+- Local cladding products (part `products`) have no ProductRef, so FinishLayout consumers only see the id. The
+  sheets read names and order quantities from the cladding's `quantities` output (connect it to the sheet's
+  `Ilości` input). A `products` or `labels` map in FinishLayout 1.1 would make this direct.
+- Finishes addendum: the sheets/room sheet already read FinishLayout 1.1-style extras as optional strings/fields:
+  any band `kind` string (wallpaper, slats, carpet, stone, ceiling, ceiling-system, gypsum, cove, cornice, skirting…),
+  `bands[].colour`, `buildUp` (string or string[]), `outline` (zone polygon in the surface frame – ceiling drops,
+  coves, partial finishes), `height_mm` (ceiling zone height), `direction`/`rotationDeg` (laying direction).
+  Catalogue: `sdk/drawing/finishes.ts`.
+
+## R2-C9 (D – interiors) – drawings on sheets
+Rendered per D-R2-08 (circle `[centre, point]`, arc `[centre, start, end]`, dimension `[from, to, offset point]`).
+Your dimension texts are absolute mm (`'2400'`) while contractor sheets state "Wymiary w cm" in the title block; either
+leave `text` empty (the sheet then formats the length in the sheet's unit) or set the sheet units to mm. Polygons
+without `pen` are stroked when they carry `style.stroke`/`style.width_mm` or no fill.
+
+## E-R11 (A, B) – FinishLayout 1.1: what the 3D renders today (build against these, additive)
+The model renders every band kind; fields it reads loosely (synthetic payload: `types/model/fixtures-interiors.ts
+livingLayout`). Please align FinishLayout 1.1 with these names or tell me yours – the reader is one function
+(`types/model/finish.ts bandKind` + `BandExtras`):
+- `band.kind`: 1.0 kinds plus `microcement`, `wallpaper`, `carpet`, `stone`, `slats`, `ceiling` (aliases: lamele,
+  ceiling-system, laminate, lvt, parquet, tapeta, wykładzina, kamień, mikrocement) – or 1.0 kind + `band.material`
+  subtype (`plaster` + `microcement`, `panel` + `slats`, `paint` + `ceiling`).
+- `band.color` ('#rrggbb' | 'RAL 9010' | 'NCS S 1050-Y90R'), `band.sheen` (mat / satyna / połysk …), `band.repeat_mm`
+  (wallpaper texture repeat), `band.direction` (u | v, boards/slats), `band.board { length_mm, width_mm, stagger: 0.33 |
+  'random' }` (boards are generated in 3D when no pieces are published), `band.slat { width_mm, gap_mm, depth_mm,
+  backing }`, `band.ceiling { drop_mm, inset_mm, led: false | { color, intensity, margin_mm } }`.
+- `finish.trims: [{ kind: 'skirting'|'cornice', height_mm, depth_mm, profile: 'flat'|'ogee'|'classic', color, product }]`
+  – drawn as profiles along the wall bottom / top, split where an opening reaches the edge.
+- B: a paint/RAL/NCS `colour` on ProductRef is read the same way (parseColour).
+Without these fields: paint/plaster use product colour or neutral defaults; tiles keep working as before.
+
+## R2 – H workflows (Przepływy pracy = Fabric task flows; optional overlay, never a gate)
+Code: `app/src/flows/` (pure: model, 18 predefined flows, settings ops, status, planners, YAML/JSON io) and
+`app/src/shell/flows/` (UI). Storage: `workspace.settings.workflows = { active, flows: [{ id, def, source, assignments,
+done }] }`, every edit = ONE `core.updateWorkspace` (undoable); create-for-task / apply-flow / save-as-flow = ONE
+`runtime.transact`. No core change needed. A workspace has none, one or several flows (owner decision, AUTHORING-MODES §5–7).
+
+### H-01 (F) – mount points (all exported from `shell/flows/index.ts`; load lazily – R2-F-09 bundle budget)
+1. **New workspace** (`overlays.tsx NewWorkspaceDialog`): replace with `<NewWorkspaceFlowDialog open onClose />`
+   (same name/kind fields + `WorkflowPicker`; default "Bez przepływu"; starter-components checkbox for flows that have
+   starters). Load it with `lazy(() => import('./flows'))` so the flow library stays out of the entry chunk. Or keep F's
+   dialog and call `createWorkspaceWithFlow(runtime, registry, { name, kind, flow, starters, locale })`.
+2. **Workspace page, components tab** (`pages/workspace.tsx ComponentsList`): render `<WorkflowView selected onSelect />`
+   above the list (desktop beside/instead of FlowStrip; phone too – it has its own vertical layout). Route param
+   proposal: `?task=<flow>:<task>` in `ListFilters`; filter rows with `componentsOfTask(wf, flow, task, live)` (from
+   `useWorkflows().wf`). With no workflow the view is a one-line invitation (add / save as workflow / import).
+3. **Row menu** (`common.tsx useVerbs` or the list's ⋯): append `useTaskAssignItems()(componentId)` ("Przypisz do zadania:
+   …", "Odepnij od zadania") – the keyboard alternative to drag. Make list rows draggable with
+   `setComponentDrag(e, id)` so they can be dropped on task cards; add a "Zadanie" column if wanted
+   (`taskOf(activeFlow(wf), id)?.name`).
+4. **Connections canvas** (`canvas/Canvas.tsx`): `<WorkflowCanvasOverlay onHighlight={ids => …dim others…} />` as an
+   absolutely positioned child of the canvas host; or draw hulls yourself from `canvasTaskGroups(wf, statuses, locale)`
+   (task colour, glyph, state, component ids). Canvas nodes may call `setComponentDrag` on HTML5 drag to assign by drop.
+   "Zapisz jako przepływ" from a saved canvas: `useWorkflows().saveAsFlow(name, visibleNodeIds)`.
+5. **Purge**: after `core.purgeComponent`, optionally dispatch `planEdit(state, wf => workflowOps.prune(wf, state))`
+   (readers ignore missing components anyway).
+
+### H-02 (tech lead) – R1 workspace templates → flows
+`shell/templates.ts` (4 templates) can be retired: each template is a flow with starters (`flowForTemplate(id)` →
+existing-pdf = Inwentaryzacja, measure = Rzut 2D + 3D, blank-plot = Ogród, one-room = Remont). `planApplyFlow(state,
+registry, def, { starters: true, locale })` creates the same components and wires every template edge (tested in
+`flows.test.ts`), plus assigns them to tasks. Proposal: Home "Zacznij od" cards call `planApplyFlow` instead of
+`planTemplate`; keep `templates.ts` until E2E `pdf-start`/`r07-replay` are switched (they click `.sh-startcard`).
+
+### H-03 (F, i18n) – copy
+UI strings live in `shell/flows/useWorkflows.ts COPY` (pl/en). Move into `i18n.ts` at will.
+
+### H-04 (all type owners) – info
+Task recommendations use type ids only; suggested connections are resolved from manifests by contract
+(`shell/canvas/graph contractsCompatible`), loop-safe, inputs with default policy `pinned` start as `review`.
+`flows.test.ts` fails if a flow recommends an unregistered type or a suggested pair no longer has compatible ports –
+adjust `flows/library.ts FEEDS` when you remove a port.
+
+## A2-09 – Finishes (owner priority) and FinishLayout 1.1 (registered, approved by the tech lead)
+- Cladding is now **Wykończenia / Finishes** (type id stays `myhouse.cladding`): floors, walls, ceilings and trims.
+  Families: tiles / stone / veneer (pieces + cut plan), boards / laminate / vinyl (pieces, stagger pattern), wall panels,
+  paint (NCS / RAL / manufacturer code, primer + coats), decorative plaster, microcement / epoxy (`resin`), wallpaper
+  (roll, repeat, match → drops and rolls), slats / lamele (module, gap, battens), carpet (roll strips), ceiling systems
+  (plasterboard with drops / levels / LED cove / hatches, suspended grid, stretch, slat, acoustic), floor build-up layers
+  (finished floor level), trims (skirting with corners and door ends, cornice, corner beads, transitions, edge profiles),
+  expansion gap; cost per line when the product has a price in a matching unit.
+- **FinishLayout@1.1.0** (`contracts/r2.ts`, CATALOGUE_V1; 1.0.0 stays registered in SUPERSEDED_V1; CHANGELOG entry;
+  `sdk/ports.ts C.FinishLayout = '1.1.0'`): band kinds `wallpaper | slats | carpet | resin | ceiling | veneer`, band
+  `finish`, `colour {system, code, hex?}`, `module {width_mm, gap_mm?, length_mm?, repeat_mm?, match?}`,
+  `ceiling {system, drop_mm?, levels?, cove?, hatches?}`, `layers[]`; finish `finishedLevel_mm`, `expansionGap_mm`,
+  `trims[] {kind, product?, length_m, height_mm?, profile?, corners?}`. Pieces are published for tiles, boards, panel and
+  veneer bands; the other kinds are area finishes (E: paint-like fill with `colour.hex` or the product swatch; wallpaper
+  drops every `module.width_mm`, slats `width + gap` stripes, ceiling board joints; C: same on unfoldings and plans).
+- New commands: `cladding.applyToSurfaces { surfaces[], product, productKind? }` (whole floor / all walls / whole room in
+  one click), `cladding.setTrims { surface, trims?, skirtingProfile?, skirtingHeight_mm?, expansionGap_mm? }`.
+- Requests: (B) ProductRef 1.2 optional `kind` (the Finishes product families above), `roll {width_mm, length_mm}`,
+  `repeat_mm`, `coverage` – today the library category (tile/board/paint/material) + tags/name refine the family.
+  (E/C) render the new kinds as described above.
+
+## A2-10 (F, shell) – editor area grows with the component panel instead of scrolling it
+With the "Panel składnika" open on Inputs & outputs, a type with five inputs (cladding) makes `.sh-edbody` / `.sh-editor`
+taller than the viewport (812 px split → 1335 px editor): the side panel's content height drives the flex row, so
+canvas editors are fitted into an area that extends below the screen. Suggest `min-height: 0` on `.sh-edbody` and
+`.sh-editor` and `overflow: auto` on the panel body. The cladding root is now `flex: 1 1 0; min-height: 0; overflow: hidden`
+so it never drives the height itself.

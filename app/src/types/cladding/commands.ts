@@ -1,35 +1,44 @@
-// Cladding commands (every edit goes through the bus → undo/redo, history, AI tools). Design edits target the
-// active option unless `option` is given. Options A/B/C are kept local and small (duplicate / activate / rename /
-// remove) so the platform's generic option helper (agent F, E08-F03-S01) can replace them at integration.
+// Cladding commands (every edit goes through the bus → undo/redo, history, AI tools). Design edits target the ACTIVE
+// option (finishes.yaml – sdk/options swap layout); options themselves are `cladding.option.*` from sdk/options.
 import { z } from 'zod';
-import type { Parts } from '../../sdk';
-import { defineCommand, readPart, withPart } from '../../sdk';
-import type { BandDesign, CladdingPart as CladdingPartT, OptionDef, OptionsPart as OptionsPartT, SurfaceDesign } from './model';
-import { BandDesign as BandSchema, BandKind, CLADDING, CladdingPart, CustomPattern, FreeSurface, LocalProduct, OPTIONS, OptionsPart, ProductKind, nextOptionId } from './model';
+import type { ApplyContext, Json, Parts } from '../../sdk';
+import { OPTIONS_PART, activeOptionId, defineCommand, readOptions, readPart, withPart } from '../../sdk';
+import type { BandDesign, CladdingPart as CladdingPartT, SurfaceDesign } from './model';
+import { activeFinishes, sameSurface } from './engine';
+import { BandDesign as BandSchema, BandKind, CLADDING, CladdingPart, CustomPattern, FINISHES, FinishesPart, FreeSurface, LocalProduct, ProductKind } from './model';
 
 const cl = (parts: Readonly<Parts>): CladdingPartT => CladdingPart.parse(readPart(parts, CLADDING));
-const op = (parts: Readonly<Parts>): OptionsPartT => OptionsPart.parse(readPart(parts, OPTIONS));
 const putCl = (parts: Readonly<Parts>, p: CladdingPartT): Parts => withPart(parts, CLADDING, CladdingPart.parse(p));
-const putOp = (parts: Readonly<Parts>, p: OptionsPartT): Parts => withPart(parts, OPTIONS, OptionsPart.parse(p));
 const q = (x: number) => Math.round(x * 10) / 10;
 const Pt = z.tuple([z.number().min(-100000).max(100000), z.number().min(-100000).max(100000)]);
-const OptionRef = z.string().min(1).max(8).optional();
-
-function optionOf(o: OptionsPartT, id?: string): OptionDef {
-  const opt = o.options.find(x => x.id === (id ?? o.active));
-  if (!opt) throw new Error(`Nie ma opcji ${id}`);
-  return opt;
+const settingsOf = (ctx: ApplyContext | undefined) => ctx?.component.settings as Record<string, Json> | undefined;
+const finishes = (ctx: ApplyContext | undefined, parts: Readonly<Parts>) => activeFinishes(parts, settingsOf(ctx));
+/** Write the active option's finishes (and drop the migration copy left on the active option entry, if any). */
+function putFinishes(ctx: ApplyContext | undefined, parts: Readonly<Parts>, list: SurfaceDesign[]): Parts {
+  let out = withPart(parts, FINISHES, FinishesPart.parse({ finishes: list }));
+  const opts = readOptions(parts), active = activeOptionId(parts, settingsOf(ctx));
+  if (opts.list.some(o => o.id === active && o.parts)) out = withPart(out, OPTIONS_PART, { list: opts.list.map(o => { if (o.id !== active) return o; const { parts: _p, ...rest } = o; return rest; }) } as unknown as Json);
+  return out;
 }
-function editFinish(parts: Readonly<Parts>, option: string | undefined, surface: string, f: (d: SurfaceDesign | undefined) => SurfaceDesign | undefined): Parts {
-  const o = op(parts), opt = optionOf(o, option);
-  const cur = opt.finishes.find(x => x.surface === surface);
+function editFinish(ctx: ApplyContext | undefined, parts: Readonly<Parts>, surface: string, f: (d: SurfaceDesign | undefined) => SurfaceDesign | undefined): Parts {
+  const list = finishes(ctx, parts);
+  const cur = list.find(x => x.surface === surface) ?? list.find(x => sameSurface(x.surface, surface));
   const next = f(cur);
-  const finishes = next ? (cur ? opt.finishes.map(x => (x.surface === surface ? next : x)) : [...opt.finishes, next]) : opt.finishes.filter(x => x.surface !== surface);
-  return putOp(parts, { ...o, options: o.options.map(x => (x.id === opt.id ? { ...x, finishes } : x)) });
+  return putFinishes(ctx, parts, next ? (cur ? list.map(x => (x === cur ? next : x)) : [...list, next]) : list.filter(x => x !== cur));
 }
-const bandKindFor = (k: z.infer<typeof ProductKind>): BandDesign['kind'] => (k === 'tile' ? 'tiles' : k === 'board' ? 'boards' : k === 'panel' ? 'panel' : k === 'paint' ? 'paint' : k === 'plaster' ? 'plaster' : 'none');
+const KIND_BAND: Partial<Record<z.infer<typeof ProductKind>, BandDesign['kind']>> = {
+  tile: 'tiles', stone: 'tiles', board: 'boards', laminate: 'boards', vinyl: 'boards', panel: 'panel', acoustic: 'panel', veneer: 'veneer',
+  slat: 'slats', wallpaper: 'wallpaper', carpet: 'carpet', resin: 'resin', plasterboard: 'ceiling', ceiling: 'ceiling', paint: 'paint', primer: 'paint', plaster: 'plaster',
+};
+export const bandKindFor = (k: z.infer<typeof ProductKind>): BandDesign['kind'] => KIND_BAND[k] ?? 'none';
+/** Kind-specific defaults when a product of that family is first assigned (module, ceiling system, finish family). */
+const bandDefaults = (k: z.infer<typeof ProductKind>): Partial<BandDesign> => (
+  k === 'plasterboard' ? { ceiling: { system: 'plasterboard' } } : k === 'ceiling' ? { ceiling: { system: 'suspended' } } :
+  k === 'slat' ? { module: { width_mm: 30, gap_mm: 15, length_mm: 2700 } } : k === 'wallpaper' ? { module: { width_mm: 530, match: 'straight' } } :
+  k === 'laminate' || k === 'vinyl' ? { finish: k, pattern: 'brick-1/3', joint: { width_mm: 0, color: '#B8B2A7' } } : k === 'board' ? { pattern: 'brick-1/3', joint: { width_mm: 0, color: '#B8B2A7' } } :
+  k === 'resin' ? { finish: 'microcement' } : k === 'paint' ? { coats: 2 } : {});
 const nextBandId = (d: SurfaceDesign | undefined) => { for (let i = 1; ; i++) if (!d?.bands.some(b => b.id === `B${i}`)) return `B${i}`; };
-const sample = (parts: Readonly<Parts>) => { const o = op(parts); const opt = optionOf(o); return { o, opt, fin: opt.finishes[0], band: opt.finishes[0]?.bands[0] }; };
+const sample = (parts: Readonly<Parts>) => { const f = finishes(undefined, parts); return { fin: f[0], band: f[0]?.bands[0] }; };
 
 // ───────── products and surfaces (catalogue) ─────────
 export const addProduct = defineCommand<z.input<typeof LocalProduct>>({
@@ -89,10 +98,17 @@ export const setFreeSurface = defineCommand<{ id: string; outline?: [number, num
 export const removeFreeSurface = defineCommand<{ id: string }>({
   type: 'cladding.removeFreeSurface',
   schema: z.object({ id: z.string().min(1) }),
-  update: (_c, parts, p) => {
+  update: (ctx, parts, p) => {
     const m = cl(parts); if (!m.surfaces.some(x => x.id === p.id)) throw new Error(`Nie ma powierzchni ${p.id}`);
-    const o = op(parts), urn = `free:${p.id}`;
-    return putOp(putCl(parts, { ...m, surfaces: m.surfaces.filter(x => x.id !== p.id) }), { ...o, options: o.options.map(x => ({ ...x, finishes: x.finishes.filter(f => f.surface !== urn) })) });
+    const urn = `free:${p.id}`;
+    // the surface's finishes go in every option: the active finishes.yaml and the inactive copies
+    let out = putFinishes(ctx, putCl(parts, { ...m, surfaces: m.surfaces.filter(x => x.id !== p.id) }), finishes(ctx, parts).filter(f => f.surface !== urn));
+    const opts = readOptions(out);
+    out = withPart(out, OPTIONS_PART, { list: opts.list.map(o => {
+      const f = o.parts?.[FINISHES] ? FinishesPart.safeParse(o.parts[FINISHES]) : undefined;
+      return f?.success ? { ...o, parts: { ...o.parts, [FINISHES]: { finishes: f.data.finishes.filter(x => x.surface !== urn) } } } : o;
+    }) } as unknown as Json);
+    return out;
   },
   describe: (p, l) => (l === 'pl' ? `Usuń powierzchnię ${p.id}` : `Remove surface ${p.id}`),
   examples: parts => cl(parts).surfaces.slice(0, 1).map(s => ({ id: s.id })),
@@ -123,27 +139,38 @@ export const addPattern = defineCommand<z.input<typeof CustomPattern>>({
 });
 
 // ───────── finishes (active option) ─────────
-export const assignProduct = defineCommand<{ surface: string; product: string; productKind: z.infer<typeof ProductKind>; height_mm: number; from_mm?: number; option?: string; band?: string }>({
+export const assignProduct = defineCommand<{ surface: string; product: string; productKind?: z.infer<typeof ProductKind>; height_mm?: number; from_mm?: number; band?: string }>({
   type: 'cladding.assignProduct',
-  schema: z.object({ surface: z.string().min(1), product: z.string().min(1), productKind: ProductKind, height_mm: z.number().positive().max(100000), from_mm: z.number().min(-100000).max(100000).optional(), option: OptionRef, band: z.string().optional() }),
-  update: (_c, parts, p) => editFinish(parts, p.option, p.surface, d => {
-    const kind = bandKindFor(p.productKind);
-    if (p.productKind === 'skirting') return { ...(d ?? { surface: p.surface, bands: [] }), skirting: { product: p.product, height_mm: 60 } };
-    if (d && d.bands.length) {
-      const target = d.bands.find(b => b.id === p.band) ?? d.bands[0];
-      return { ...d, bands: d.bands.map(b => (b.id === target.id ? BandSchema.parse({ ...b, kind, product: p.product }) : b)) };
+  schema: z.object({ surface: z.string().min(1), product: z.string().min(1), productKind: ProductKind.optional(), height_mm: z.number().positive().max(100000).optional(), from_mm: z.number().min(-100000).max(100000).optional(), band: z.string().optional() }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
+    // without kind / height (bathroom façade: { surface, product }) the band is a tile band over the whole surface
+    const pk = p.productKind ?? 'tile', kind = bandKindFor(pk);
+    const base = d ?? { surface: p.surface, bands: [] };
+    if (pk === 'skirting') return { ...base, skirting: { product: p.product, height_mm: 60 } };
+    if (pk === 'cornice' || pk === 'profile') {
+      const tk = pk === 'cornice' ? 'cornice' as const : 'edge' as const;
+      return { ...base, trims: [...(base.trims ?? []).filter(t => t.kind !== tk), { kind: tk, product: p.product }] };
     }
-    return { surface: p.surface, bands: [BandSchema.parse({ id: 'B1', kind, product: p.product, from_mm: q(p.from_mm ?? 0), to_mm: q(p.height_mm), origin: [0, 0] })] };
+    if (pk === 'layer') {
+      if (!base.bands.length) throw new Error('Najpierw przypisz wykończenie, potem warstwy podkładu');
+      const b0 = base.bands[0];
+      return { ...base, bands: [{ ...b0, layers: [...(b0.layers ?? []), { material: p.product.split('#').pop() ?? p.product, thickness_mm: 0, product: p.product }] }, ...base.bands.slice(1)] };
+    }
+    if (base.bands.length) {
+      const target = base.bands.find(b => b.id === p.band) ?? base.bands[0];
+      return { ...base, bands: base.bands.map(b => (b.id === target.id ? BandSchema.parse({ ...b, ...(b.kind === kind ? {} : bandDefaults(pk)), kind, product: p.product }) : b)) };
+    }
+    return { ...base, bands: [BandSchema.parse({ id: 'B1', kind, product: p.product, from_mm: q(p.from_mm ?? (p.height_mm === undefined ? -100000 : 0)), to_mm: q(p.height_mm ?? 100000), origin: [0, 0], ...bandDefaults(pk) })] };
   }),
   touches: p => [p.surface],
   describe: (p, l) => (l === 'pl' ? `${p.product} → ${p.surface}` : `${p.product} → ${p.surface}`),
   examples: parts => { const m = cl(parts), s = m.surfaces[0], pr = m.products[0]; return s && pr ? [{ surface: `free:${s.id}`, product: pr.id, productKind: pr.kind, height_mm: 2100 }] : []; },
 });
 
-export const setBand = defineCommand<{ surface: string; band: z.input<typeof BandSchema>; option?: string }>({
+export const setBand = defineCommand<{ surface: string; band: z.input<typeof BandSchema>}>({
   type: 'cladding.setBand',
-  schema: z.object({ surface: z.string().min(1), band: BandSchema, option: OptionRef }),
-  update: (_c, parts, p) => editFinish(parts, p.option, p.surface, d => {
+  schema: z.object({ surface: z.string().min(1), band: BandSchema }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const b = BandSchema.parse({ ...p.band, origin: [q(p.band.origin?.[0] ?? 0), q(p.band.origin?.[1] ?? 0)] });
     if (b.to_mm <= b.from_mm) throw new Error('Pas musi mieć wysokość > 0');
     const bands = d?.bands.some(x => x.id === b.id) ? d.bands.map(x => (x.id === b.id ? b : x)) : [...(d?.bands ?? []), b];
@@ -154,10 +181,10 @@ export const setBand = defineCommand<{ surface: string; band: z.input<typeof Ban
   examples: parts => { const s = sample(parts); return s.fin && s.band ? [{ surface: s.fin.surface, band: { ...s.band, joint: { width_mm: 3, color: '#8A8580' }, pattern: 'brick-1/2' } }, { surface: s.fin.surface, band: { ...s.band, rotationDeg: 45 } }] : []; },
 });
 
-export const splitBand = defineCommand<{ surface: string; at_mm: number; kind?: z.infer<typeof BandKind>; product?: string; option?: string }>({
+export const splitBand = defineCommand<{ surface: string; at_mm: number; kind?: z.infer<typeof BandKind>; product?: string}>({
   type: 'cladding.splitBand',
-  schema: z.object({ surface: z.string().min(1), at_mm: z.number().min(-100000).max(100000), kind: BandKind.optional(), product: z.string().optional(), option: OptionRef }),
-  update: (_c, parts, p) => editFinish(parts, p.option, p.surface, d => {
+  schema: z.object({ surface: z.string().min(1), at_mm: z.number().min(-100000).max(100000), kind: BandKind.optional(), product: z.string().optional() }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const at = q(p.at_mm);
     const host = d?.bands.find(b => b.from_mm < at && b.to_mm > at);
     if (!d || !host) throw new Error('Wysokość podziału poza pasami');
@@ -171,10 +198,10 @@ export const splitBand = defineCommand<{ surface: string; at_mm: number; kind?: 
   examples: parts => { const s = sample(parts); return s.fin && s.band ? [{ surface: s.fin.surface, at_mm: Math.round((s.band.from_mm + Math.min(s.band.to_mm, s.band.from_mm + 5000)) / 2), kind: 'paint' as const }] : []; },
 });
 
-export const removeBand = defineCommand<{ surface: string; band: string; option?: string }>({
+export const removeBand = defineCommand<{ surface: string; band: string}>({
   type: 'cladding.removeBand',
-  schema: z.object({ surface: z.string().min(1), band: z.string().min(1), option: OptionRef }),
-  update: (_c, parts, p) => editFinish(parts, p.option, p.surface, d => {
+  schema: z.object({ surface: z.string().min(1), band: z.string().min(1) }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const i = d?.bands.findIndex(b => b.id === p.band) ?? -1;
     if (!d || i < 0) throw new Error(`Nie ma pasa ${p.band}`);
     if (d.bands.length === 1) return d.skirting ? { ...d, bands: [] } : undefined;
@@ -189,22 +216,27 @@ export const removeBand = defineCommand<{ surface: string; band: string; option?
   examples: parts => { const s = sample(parts); return s.fin && s.band ? [{ surface: s.fin.surface, band: s.band.id }] : []; },
 });
 
-export const setOrigin = defineCommand<{ surface: string; band: string; origin: [number, number]; option?: string; anchor?: string }>({
+/** Start point of a band. `origin: [u, v]`, or `x`/`y` (alias used by the bathroom façade); without `band` the first
+ *  tile/board band of the surface. */
+export const setOrigin = defineCommand<{ surface: string; band?: string; origin?: [number, number]; x?: number; y?: number; anchor?: string }>({
   type: 'cladding.setOrigin',
-  schema: z.object({ surface: z.string().min(1), band: z.string().min(1), origin: Pt, option: OptionRef, anchor: z.string().max(12).optional() }),
-  update: (_c, parts, p) => editFinish(parts, p.option, p.surface, d => {
-    if (!d?.bands.some(b => b.id === p.band)) throw new Error(`Nie ma pasa ${p.band}`);
-    return { ...d, bands: d.bands.map(b => (b.id === p.band ? { ...b, origin: [q(p.origin[0]), q(p.origin[1])] as [number, number], ...(p.anchor ? { anchor: p.anchor } : {}) } : b)) };
+  schema: z.object({ surface: z.string().min(1), band: z.string().min(1).optional(), origin: Pt.optional(), x: z.number().min(-100000).max(100000).optional(), y: z.number().min(-100000).max(100000).optional(), anchor: z.string().max(12).optional() })
+    .refine(p => p.origin || p.x !== undefined || p.y !== undefined, 'origin or x/y required'),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
+    const target = p.band ? d?.bands.find(b => b.id === p.band) : d?.bands.find(b => ['tiles', 'boards', 'panel'].includes(b.kind)) ?? d?.bands[0];
+    if (!d || !target) throw new Error(`Nie ma pasa ${p.band ?? ''}`);
+    const o: [number, number] = p.origin ?? [p.x ?? target.origin[0], p.y ?? target.origin[1]];
+    return { ...d, bands: d.bands.map(b => (b.id === target.id ? { ...b, origin: [q(o[0]), q(o[1])] as [number, number], ...(p.anchor ? { anchor: p.anchor } : {}) } : b)) };
   }),
   touches: p => [p.surface],
-  describe: (p, l) => (l === 'pl' ? `Punkt startu ${p.surface} ${p.band}: ${q(p.origin[0])}, ${q(p.origin[1])} mm` : `Start point ${p.surface} ${p.band}: ${q(p.origin[0])}, ${q(p.origin[1])} mm`),
-  examples: parts => { const s = sample(parts); return s.fin && s.band ? [{ surface: s.fin.surface, band: s.band.id, origin: [137.5, 23] as [number, number] }] : []; },
+  describe: (p, l) => { const o = p.origin ?? [p.x ?? 0, p.y ?? 0]; return l === 'pl' ? `Punkt startu ${p.surface} ${p.band ?? ''}: ${q(o[0])}, ${q(o[1])} mm` : `Start point ${p.surface} ${p.band ?? ''}: ${q(o[0])}, ${q(o[1])} mm`; },
+  examples: parts => { const s = sample(parts); return s.fin && s.band ? [{ surface: s.fin.surface, band: s.band.id, origin: [137.5, 23] as [number, number] }, { surface: s.fin.surface, x: 300 }] : []; },
 });
 
-export const setSkirting = defineCommand<{ surface: string; product: string | null; height_mm?: number; option?: string }>({
+export const setSkirting = defineCommand<{ surface: string; product: string | null; height_mm?: number}>({
   type: 'cladding.setSkirting',
-  schema: z.object({ surface: z.string().min(1), product: z.string().min(1).nullable(), height_mm: z.number().positive().max(300).optional(), option: OptionRef }),
-  update: (_c, parts, p) => editFinish(parts, p.option, p.surface, d => {
+  schema: z.object({ surface: z.string().min(1), product: z.string().min(1).nullable(), height_mm: z.number().positive().max(300).optional() }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const base = d ?? { surface: p.surface, bands: [] };
     if (p.product === null) { const { skirting: _s, ...rest } = base; return rest.bands.length ? rest : undefined; }
     return { ...base, skirting: { product: p.product, height_mm: p.height_mm ?? 60 } };
@@ -214,72 +246,57 @@ export const setSkirting = defineCommand<{ surface: string; product: string | nu
   examples: parts => { const s = sample(parts); return s.fin ? [{ surface: s.fin.surface, product: 'skirting-white', height_mm: 80 }, { surface: s.fin.surface, product: null }] : []; },
 });
 
-export const clearFinish = defineCommand<{ surface: string; option?: string }>({
+export const clearFinish = defineCommand<{ surface: string}>({
   type: 'cladding.clearFinish',
-  schema: z.object({ surface: z.string().min(1), option: OptionRef }),
-  update: (_c, parts, p) => editFinish(parts, p.option, p.surface, d => { if (!d) throw new Error('Powierzchnia nie ma wykończenia'); return undefined; }),
+  schema: z.object({ surface: z.string().min(1) }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => { if (!d) throw new Error('Powierzchnia nie ma wykończenia'); return undefined; }),
   touches: p => [p.surface],
   describe: (p, l) => (l === 'pl' ? `Usuń wykończenie ${p.surface}` : `Clear finish ${p.surface}`),
   examples: parts => { const s = sample(parts); return s.fin ? [{ surface: s.fin.surface }] : []; },
 });
 
-export const copyFinish = defineCommand<{ from: string; to: string[]; option?: string }>({
+export const copyFinish = defineCommand<{ from: string; to: string[]}>({
   type: 'cladding.copyFinish',
-  schema: z.object({ from: z.string().min(1), to: z.array(z.string().min(1)).min(1).max(200), option: OptionRef }),
-  update: (_c, parts, p) => {
-    const src = optionOf(op(parts), p.option).finishes.find(f => f.surface === p.from);
+  schema: z.object({ from: z.string().min(1), to: z.array(z.string().min(1)).min(1).max(200) }),
+  update: (ctx, parts, p) => {
+    const src = finishes(ctx, parts).find(f => f.surface === p.from) ?? finishes(ctx, parts).find(f => sameSurface(f.surface, p.from));
     if (!src) throw new Error(`${p.from} nie ma wykończenia`);
-    return p.to.filter(t => t !== p.from).reduce((acc, t) => editFinish(acc, p.option, t, () => ({ ...src, surface: t })), parts as Parts);
+    return p.to.filter(t => t !== p.from).reduce((acc, t) => editFinish(ctx, acc, t, () => ({ ...src, surface: t })), parts as Parts);
   },
   touches: p => p.to,
   describe: (p, l) => (l === 'pl' ? `Kopiuj wykończenie ${p.from} → ${p.to.join(', ')}` : `Copy finish ${p.from} → ${p.to.join(', ')}`),
   examples: parts => { const s = sample(parts); const m = cl(parts); return s.fin && m.surfaces.length ? [{ from: s.fin.surface, to: m.surfaces.map(x => `free:${x.id}`) }] : []; },
 });
 
-// ───────── options A/B/C ─────────
-export const duplicateOption = defineCommand<{ from?: string; id?: string; name?: string }>({
-  type: 'cladding.duplicateOption',
-  schema: z.object({ from: OptionRef, id: z.string().min(1).max(8).regex(/^[A-Za-z0-9]+$/).optional(), name: z.string().min(1).max(80).optional() }),
-  update: (_c, parts, p) => {
-    const o = op(parts), src = optionOf(o, p.from);
-    if (o.options.length >= 8) throw new Error('Najwyżej 8 opcji');
-    const id = p.id ?? nextOptionId(o.options.map(x => x.id));
-    if (o.options.some(x => x.id === id)) throw new Error(`Opcja ${id} już istnieje`);
-    const copy: OptionDef = { ...JSON.parse(JSON.stringify(src)) as OptionDef, id, name: p.name ?? id };
-    delete copy.note;
-    return putOp(parts, { active: id, options: [...o.options, copy] });
-  },
-  describe: (p, l) => (l === 'pl' ? `Duplikuj opcję ${p.from ?? ''} jako ${p.id ?? 'nową'}` : `Duplicate option ${p.from ?? ''} as ${p.id ?? 'new'}`),
-  examples: () => [{}, { name: 'Jodełka' }],
+/** One click: the same product on many surfaces (all walls, the floor and ceiling, the whole room). */
+export const applyToSurfaces = defineCommand<{ surfaces: string[]; product: string; productKind?: z.infer<typeof ProductKind> }>({
+  type: 'cladding.applyToSurfaces',
+  schema: z.object({ surfaces: z.array(z.string().min(1)).min(1).max(200), product: z.string().min(1), productKind: ProductKind.optional() }),
+  update: (ctx, parts, p) => p.surfaces.reduce((acc, surface) => assignProduct.apply(ctx, acc, { surface, product: p.product, ...(p.productKind ? { productKind: p.productKind } : {}) }).parts, parts as Parts),
+  touches: p => p.surfaces,
+  describe: (p, l) => (l === 'pl' ? `${p.product} na ${p.surfaces.length} powierzchniach` : `${p.product} on ${p.surfaces.length} surfaces`),
+  examples: parts => { const m = cl(parts), pr = m.products[0]; return pr && m.surfaces.length ? [{ surfaces: m.surfaces.map(s => `free:${s.id}`), product: pr.id, productKind: pr.kind }] : []; },
 });
 
-export const setActiveOption = defineCommand<{ id: string }>({
-  type: 'cladding.setActiveOption',
-  schema: z.object({ id: z.string().min(1).max(8) }),
-  update: (_c, parts, p) => { const o = op(parts); optionOf(o, p.id); return putOp(parts, { ...o, active: p.id }); },
-  describe: (p, l) => (l === 'pl' ? `Aktywna opcja ${p.id}` : `Active option ${p.id}`),
-  examples: parts => op(parts).options.map(x => ({ id: x.id })),
-});
-
-export const renameOption = defineCommand<{ id: string; name: string; note?: string }>({
-  type: 'cladding.renameOption',
-  schema: z.object({ id: z.string().min(1).max(8), name: z.string().min(1).max(80), note: z.string().max(2000).optional() }),
-  update: (_c, parts, p) => { const o = op(parts); optionOf(o, p.id); return putOp(parts, { ...o, options: o.options.map(x => (x.id === p.id ? { ...x, name: p.name, ...(p.note !== undefined ? { note: p.note } : {}) } : x)) }); },
-  describe: (p, l) => (l === 'pl' ? `Opcja ${p.id}: ${p.name}` : `Option ${p.id}: ${p.name}`),
-  examples: parts => op(parts).options.slice(0, 1).map(x => ({ id: x.id, name: `${x.id} – jasna` })),
-});
-
-export const removeOption = defineCommand<{ id: string }>({
-  type: 'cladding.removeOption',
-  schema: z.object({ id: z.string().min(1).max(8) }),
-  update: (_c, parts, p) => {
-    const o = op(parts); optionOf(o, p.id);
-    if (o.options.length === 1) throw new Error('Nie można usunąć ostatniej opcji');
-    const options = o.options.filter(x => x.id !== p.id);
-    return putOp(parts, { active: o.active === p.id ? options[0].id : o.active, options });
-  },
-  describe: (p, l) => (l === 'pl' ? `Usuń opcję ${p.id}` : `Remove option ${p.id}`),
-  examples: parts => op(parts).options.slice(1, 2).map(x => ({ id: x.id })),
+/** Trims and floor details of a surface: skirting (height, profile), other trims, expansion gap. */
+export const setTrims = defineCommand<{ surface: string; trims?: { kind: 'cornice' | 'edge' | 'corner_bead' | 'transition'; product: string; height_mm?: number; profile?: string }[]; skirtingProfile?: string; skirtingHeight_mm?: number; expansionGap_mm?: number | null }>({
+  type: 'cladding.setTrims',
+  schema: z.object({
+    surface: z.string().min(1),
+    trims: z.array(z.object({ kind: z.enum(['cornice', 'edge', 'corner_bead', 'transition']), product: z.string().min(1), height_mm: z.number().positive().max(500).optional(), profile: z.string().max(40).optional() })).max(8).optional(),
+    skirtingProfile: z.string().max(40).optional(), skirtingHeight_mm: z.number().positive().max(300).optional(), expansionGap_mm: z.number().min(0).max(50).nullable().optional(),
+  }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
+    const base: SurfaceDesign = d ?? { surface: p.surface, bands: [] };
+    const next: SurfaceDesign = { ...base };
+    if (p.trims) { if (p.trims.length) next.trims = p.trims; else delete next.trims; }
+    if (next.skirting && (p.skirtingProfile !== undefined || p.skirtingHeight_mm !== undefined)) next.skirting = { ...next.skirting, ...(p.skirtingProfile !== undefined ? { profile: p.skirtingProfile } : {}), ...(p.skirtingHeight_mm !== undefined ? { height_mm: p.skirtingHeight_mm } : {}) };
+    if (p.expansionGap_mm === null) delete next.expansionGap_mm; else if (p.expansionGap_mm !== undefined) next.expansionGap_mm = p.expansionGap_mm;
+    return next.bands.length || next.skirting || next.trims?.length ? next : undefined;
+  }),
+  touches: p => [p.surface],
+  describe: (p, l) => (l === 'pl' ? `Listwy i detale ${p.surface}` : `Trims and details ${p.surface}`),
+  examples: parts => { const s = sample(parts); return s.fin ? [{ surface: s.fin.surface, trims: [{ kind: 'corner_bead' as const, product: 'bead-alu' }], expansionGap_mm: 10 }, { surface: s.fin.surface, trims: [] }] : []; },
 });
 
 // ───────── review policy: accept the current surface geometry (E19-F03-S03) ─────────
@@ -298,5 +315,5 @@ export const acceptSurfaces = defineCommand<{ surfaces: { urn: string; hash: str
 export const commands = [
   addProduct, removeProduct, addFreeSurface, setFreeSurface, removeFreeSurface, setRoom, setRules, addPattern,
   assignProduct, setBand, splitBand, removeBand, setOrigin, setSkirting, clearFinish, copyFinish,
-  duplicateOption, setActiveOption, renameOption, removeOption, acceptSurfaces,
+  applyToSurfaces, setTrims, acceptSurfaces,
 ];

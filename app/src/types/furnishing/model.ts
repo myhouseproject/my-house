@@ -148,7 +148,7 @@ const symbolFor = (c: Category, name: string): CatalogItem['symbol'] => {
 
 /** Library product → catalogue entry (dimensions from `dims_mm`, else `actual_mm` w × h with a type default depth). */
 /** Library categories that are not furniture/fittings (tiles, paints… belong to Cladding; lights to Lighting). */
-const NOT_FURNITURE = new Set(['tile', 'board', 'paint', 'material', 'door', 'window', 'lighting']);
+const NOT_FURNITURE = new Set(['tile', 'board', 'paint', 'material', 'door', 'window', 'lighting', 'plaster', 'wallpaper', 'panel', 'carpet', 'stone', 'ceiling', 'trim']);
 const LIB_CATEGORY: Record<string, Category | undefined> = { fixture: 'sanitary', appliance: 'appliance' };
 
 export function catalogFromProduct(p: ProductRefLoose): CatalogItem | undefined {

@@ -5,7 +5,7 @@ import type { OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { elementOf, inputPayloads, readPart, weakest } from '../../sdk';
 import { DrawingBuilder, bbox, fmtArea, fmtLen, unfoldRoom, type Drawing, type P, type PlacedSurface } from '../../sdk/drawing';
 import type { SurfaceFinish } from '../../contracts/r2';
-import { ROOM, type FinishLayoutIn, type Measurements, type PlacementSetIn, type RoomPart, type RoomSet, type RoomSheet, type ServicePointSetIn, type SheetSurface, type SurfaceSetIn } from './model';
+import { ROOM, type FinishLayoutIn, type Measurements, type PhotoSetIn, type PlacementSetIn, type RoomPart, type RoomSet, type RoomSheet, type ServicePointSetIn, type SheetSurface, type SurfaceSetIn } from './model';
 
 const round = (v: number, d = 4) => Math.round(v * 10 ** d) / 10 ** d;
 /** Short element id: RoomSet@1.1 `id`, else the URN fragment. */
@@ -52,7 +52,8 @@ export function placedSurfaces(roomUrn: string, inputs: ResolvedInputs): { walls
     const o: P = s.frame3d ? [s.frame3d.origin[0], s.frame3d.origin[1]] : [0, 0], U = n2(s.frame3d?.u);
     const w = bbox(s.polygon2d)[2];
     const services = pts.filter(p => (p.surface && frag(p.surface) === frag(s.urn)) || (!p.surface && Math.abs((p.position[0] - o[0]) * -U[1] + (p.position[1] - o[1]) * U[0]) < 150))
-      .map(p => ({ urn: p.urn, kind: p.kind, u: (p.position[0] - o[0]) * U[0] + (p.position[1] - o[1]) * U[1], v: p.height_mm }))
+      // ServicePointSet points of interiors carry `u_mm` (distance along the surface from its start corner) – preferred over projecting the plan position
+      .map(p => ({ urn: p.urn, kind: p.kind, u: typeof p.u_mm === 'number' ? p.u_mm : (p.position[0] - o[0]) * U[0] + (p.position[1] - o[1]) * U[1], v: p.height_mm, ...(p.label ? { label: p.label } : {}) }))
       .filter(p => p.u >= -1 && p.u <= w + 1);
     const k = wallNo(s);
     return { urn: s.urn, label: surfLabel(s.urn), kind: 'wall', outline: s.polygon2d as P[], holes: holesOf(s), corners: [`N${k}`, `N${(k % n) + 1}`], status: s.status, services, origin: o, U, datum: s.datum, ...(fin.get(frag(s.urn)) ? { finish: fin.get(frag(s.urn)) } : {}) };
@@ -89,13 +90,17 @@ export function roomSheet(part: RoomPart, inputs: ResolvedInputs): RoomSheet {
     };
   });
   const services = inputPayloads<ServicePointSetIn>(inputs, 'services').flatMap(x => x.points).filter(x => sameRoom(x.room, r.urn)).map(x => ({ urn: x.urn, kind: x.kind, ...(x.surface ? { surface: x.surface } : {}), height_mm: x.height_mm, status: x.status }));
+  // site photos linked to the room or to one of its elements ('<room>.S2', …) – B-06
+  const rf = frag(r.urn);
+  const photos = inputPayloads<PhotoSetIn>(inputs, 'photos').flatMap(x => x.photos).filter(p => (p.elements ?? []).some(e => { const f = frag(e); return f === rf || f.startsWith(`${rf}.`); }))
+    .map(p => ({ urn: p.urn, blob: p.blob, name: p.name, ...(p.caption ? { caption: p.caption } : {}), ...(p.takenAt ? { takenAt: p.takenAt } : {}), ...(p.status ? { status: p.status } : {}) }));
   const fixtures = inputPayloads<PlacementSetIn>(inputs, 'placements').flatMap(x => x.placements).filter(x => sameRoom(x.room, r.urn)).map(x => ({ urn: x.urn, product: x.product, status: x.status }));
   const status = weakest([r.status, ...readings.map(x => x.status), ...surfaces.map(s => s.status)]);
   const meta = { ...(part.function ? { function: part.function } : {}), ...(part.notes ? { notes: part.notes } : {}), ...(part.requiredFinishes?.length ? { requiredFinishes: part.requiredFinishes } : {}), ...(part.checklist?.length ? { checklist: part.checklist } : {}) };
   return {
     room: { urn: r.urn, id: idOf(r), number: r.number, name: r.name, level: r.level, polygon: p, area_m2: r.area_m2, perimeter_m: round(r.perimeter_mm / 1000), clearHeight_mm: h, grossWall_m2: round(gross), netWall_m2: round(gross - open) },
     walls, openings, readings, ...(status ? { status } : {}),
-    ...(surfaces.length ? { surfaces } : {}), ...(services.length ? { services } : {}), ...(fixtures.length ? { fixtures } : {}), ...(Object.keys(meta).length ? { meta } : {}),
+    ...(surfaces.length ? { surfaces } : {}), ...(services.length ? { services } : {}), ...(fixtures.length ? { fixtures } : {}), ...(photos.length ? { photos } : {}), ...(Object.keys(meta).length ? { meta } : {}),
   };
 }
 
@@ -184,7 +189,7 @@ export function roomUnfolding(part: RoomPart, inputs: ResolvedInputs): Drawing {
   return { ...d, title: `${r.id ?? frag(r.urn)} ${r.name} – rozwinięcie ścian (${u.layout === 'cross' ? 'krzyżowe' : 'pasmowe'})`, datum: 'lico wykończenia, narożniki N1…', ...(st ? { status: st } : {}), scale: 50, ...(assumed.length ? { assumed } : {}) };
 }
 
-const deps = ['rooms', 'measurements', 'surfaces', 'finishes', 'services', 'placements'];
+const deps = ['rooms', 'measurements', 'surfaces', 'finishes', 'services', 'placements', 'photos'];
 export const outputs: Record<string, OutputDef> = {
   room: { dependsOn: { parts: [ROOM], inputs: deps }, compute: (_ctx, parts: Parts, inputs) => roomSheet(readPart<RoomPart>(parts, ROOM), inputs) },
   view: { dependsOn: { parts: [ROOM], inputs: ['rooms', 'surfaces', 'services', 'placements', 'level'] }, compute: (_ctx, parts: Parts, inputs) => roomPlan(readPart<RoomPart>(parts, ROOM), inputs) },
