@@ -297,7 +297,7 @@ export default function CladdingEditor(props: EditorProps) {
   const canvas = sel ? (
     <div className="cl-canvas" onDragOver={e => { if (!readOnly) e.preventDefault(); }} onDrop={onDrop} onKeyDown={onKey} tabIndex={0}
       aria-label={t(`Rozwinięcie ${sel.rec.name}. Strzałki przesuwają punkt startu o 1 mm (Shift 10 mm, Alt 0,1 mm), F – pokaż całość.`, `Unfolding of ${sel.rec.name}. Arrows move the start point by 1 mm (Shift 10 mm, Alt 0.1 mm), F fits.`)}>
-      <CanvasView ref={api} list={list} overlay={overlay} initialBox={box} label={t(`Widok powierzchni ${sel.rec.name}`, `Surface view ${sel.rec.name}`)} background="#F6F7F9" onPointer={onPointer}
+      <CanvasView ref={api} list={list} overlay={overlay} initialBox={box} refit="box" label={t(`Widok powierzchni ${sel.rec.name}`, `Surface view ${sel.rec.name}`)} background="#F6F7F9" onPointer={onPointer}
         cursor={drag ? 'grabbing' : 'default'} panOnDrag={pp => { if (!band || !api.current) return true; const s = api.current.toScreen(W(band.origin)); return Math.hypot(s[0] - pp.screen[0], s[1] - pp.screen[1]) > (pp.touch ? 24 : 14); }} />
       <div className="cl-legend" aria-hidden="true">
         <span><i style={{ background: '#F3F0EA' }} />{t('cała', 'full')}</span><span><i style={{ background: '#F5D9A6' }} />{t('docinka', 'cut')}</span>

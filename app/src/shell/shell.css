@@ -9,7 +9,7 @@ html:has(> body > #root > .sh-app), html:has(> body > #root > .sh-app) > body { 
 .sh-skip:focus { left: 8px; }
 .sh-mainwrap { grid-area: main; display: flex; min-width: 0; min-height: 0; }
 .sh-main { flex: 1; min-width: 0; overflow: auto; outline: none; display: flex; flex-direction: column; }
-.sh-app.is-full .sh-main { overflow: hidden; }
+.sh-app.is-full .sh-main { overflow: hidden; overflow: clip; }   /* clip: focus()/scrollIntoView can never nudge the editor frame */
 .sh-errbanner { margin: 12px 24px 0; padding: 10px 14px; border-radius: 8px; background: var(--danger-bg); color: var(--danger-fg); font-size: 13px; }
 .sh-strong { font-weight: 600; color: var(--ink); }
 .sh-dim { color: var(--ink-2); font-size: 13px; }

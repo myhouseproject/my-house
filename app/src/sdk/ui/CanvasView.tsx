@@ -38,7 +38,15 @@ export interface CanvasViewProps {
   insets?(): { top?: number; right?: number; bottom?: number; left?: number };
   /** Fit padding (fraction of the drawing size). */
   fitPad?: number;
+  /** 'box': fit again whenever `initialBox` changes (the box is the subject, e.g. the selected surface). Default
+   *  'once': fit on first load (while the layout settles) and on fitBox() only – later layout changes and a growing
+   *  drawing never move the view, so the next click lands where the person aimed. */
+  refit?: 'once' | 'box';
 }
+
+/** After the first fit the layout may still settle (inspector, ribbon, fonts) – refit within this window unless
+ *  the person already interacted. */
+const SETTLE_MS = 700;
 
 export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function CanvasView(props, ref) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -95,24 +103,39 @@ export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function Ca
   }));
 
   const boxKey = props.initialBox ? props.initialBox.map(x => Math.round(x)).join(',') : '';
-  useEffect(() => {   // the drawing appeared or grew before the user touched the view → fit it
-    if (!boxKey || touched.current || size.current.width <= 1 || !propsRef.current.initialBox) return;
-    fitted.current = true; setView(fitInto(propsRef.current.initialBox));
+  /** Time of the first fit, and whether the person has pointed / zoomed since (ends the settle window). */
+  const fittedAt = useRef(0);
+  const interacted = useRef(false);
+  const settling = () => !interacted.current && !touched.current && (!fittedAt.current || Date.now() - fittedAt.current < SETTLE_MS);
+  const markFitted = () => { fitted.current = true; if (!fittedAt.current) fittedAt.current = Date.now(); };
+  useEffect(() => {   // the drawing appeared (first load), or the box is the subject and changed → fit it
+    if (!boxKey || size.current.width <= 1 || !propsRef.current.initialBox) return;
+    if (fitted.current && propsRef.current.refit !== 'box' && !settling()) return;
+    markFitted(); setView(fitInto(propsRef.current.initialBox));
   }, [boxKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { schedule('base'); }, [props.list]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { schedule('over'); }, [props.overlay]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = wrap.current; if (!el) return;
+    let at = { left: 0, top: 0 };
     const resize = () => {
       const r = el.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
-      const before = size.current;
+      const before = size.current, was = at;
+      at = { left: r.left, top: r.top };
       size.current = { width: Math.max(1, r.width), height: Math.max(1, r.height), dpr };
-      // orientation change (aspect flips) or layout settling before the first user gesture → fit again
-      const flipped = (before.width > before.height) !== (r.width > r.height) && before.width > 1;
-      if (fitted.current && propsRef.current.initialBox && r.width > 0 && (flipped || !touched.current)) { view.current = fitInto(propsRef.current.initialBox); propsRef.current.onView?.(view.current); }
       for (const c of [base.current, over.current]) if (c) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
-      if (!fitted.current && propsRef.current.initialBox && r.width > 0) { fitted.current = true; view.current = fitInto(propsRef.current.initialBox); propsRef.current.onView?.(view.current); }
+      const box = propsRef.current.initialBox;
+      if (!fitted.current) {
+        if (box && r.width > 1) { markFitted(); view.current = fitInto(box); propsRef.current.onView?.(view.current); }
+      } else if (r.width > 1) {
+        // orientation change (aspect flips) or the layout still settling after the first fit → fit again;
+        // otherwise keep the drawing where it is on the page (an options bar or a taller inspector only moves
+        // the canvas edge – zoom and the world point under the cursor stay)
+        const flipped = (before.width > before.height) !== (r.width > r.height) && before.width > 1;
+        const v = (flipped || settling()) && box ? fitInto(box) : panBy(view.current, was.left - r.left, was.top - r.top);
+        if (v.x !== view.current.x || v.y !== view.current.y || v.k !== view.current.k) { view.current = v; propsRef.current.onView?.(v); }
+      }
       schedule('both');
     };
     resize();
@@ -139,6 +162,7 @@ export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function Ca
   const clearLong = () => { if (gesture.current.longPress) { clearTimeout(gesture.current.longPress); gesture.current.longPress = 0; } };
 
   const onDown = (e: React.PointerEvent) => {
+    interacted.current = true;
     wrap.current?.setPointerCapture?.(e.pointerId);
     const p = info(e), g = gesture.current;
     if (e.pointerType === 'touch') {

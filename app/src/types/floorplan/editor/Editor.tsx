@@ -251,8 +251,11 @@ export default function FloorplanEditor(props: EditorProps) {
   const alt = useRef(false);
   const api = useRef<CanvasViewApi>(null);
   const root = useRef<HTMLDivElement>(null);
-  const refocus = () => setTimeout(() => root.current?.focus({ preventScroll: true }), 0);
-  const [box, setBox] = useState<{ seed: string; key: number } | null>(null);
+  // focus the canvas at once (keys typed right after ⏎ must reach the canvas, not the closing value box or the
+  // page), and again after the box has unmounted
+  const refocus = () => { root.current?.focus({ preventScroll: true }); setTimeout(() => root.current?.focus({ preventScroll: true }), 0); };
+  /** Value box: `field` = the field focused first (digits / ⏎ → length, Tab → the second field, e.g. the angle). */
+  const [box, setBox] = useState<{ seed: string; key: number; field?: number } | null>(null);
   const [menu, setMenu] = useState<{ at: [number, number]; hit: string | null } | null>(null);
   const [help, setHelp] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -355,7 +358,8 @@ export default function FloorplanEditor(props: EditorProps) {
     if (e.key === 'Tab') {
       e.preventDefault();
       if (cycler.current.count() > 1) { setHover(cycler.current.next()); return; }
-      if (tool.fields().length) setBox({ seed: '', key: Date.now() });
+      const n = tool.fields().length;
+      if (n) setBox({ seed: '', key: Date.now(), field: n > 1 ? (e.shiftKey ? n - 1 : 1) : 0 });
       return;
     }
     if (/^[0-9.,+\-]$/.test(e.key) && !e.ctrlKey && !e.metaKey && tool.fields().length) { e.preventDefault(); setBox({ seed: e.key, key: Date.now() }); return; }
@@ -550,7 +554,7 @@ export default function FloorplanEditor(props: EditorProps) {
             <div className="fp-empty"><p>{t('Rzut jest pusty. Narysuj ściany narzędziem Ściana (W): kliknij początek, wpisz długość ⏎, Tab – kąt.', 'The plan is empty. Draw walls with the Wall tool (W): click the start, type the length ⏎, Tab – angle.')}</p>
               <button type="button" className="btn primary" onClick={() => activate('wall')}>{t('Rysuj ściany', 'Draw walls')}</button></div>)}
           {showBox && (
-            <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} phone={phone} seed={box!.seed} resetKey={box!.key}
+            <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} phone={phone} seed={box!.seed} initialField={box!.field} resetKey={box!.key}
               onSubmit={v => { const e = tool.submit?.(v, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
               onChange={tool.typing ? (v => { tool.typing!(v); bump(); }) : undefined}
               onEmptySubmit={toolId === 'wall' ? () => { (tool as WallTool).endChain(); setBox(null); bump(); refocus(); } : undefined}
