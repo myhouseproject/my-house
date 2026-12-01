@@ -18,7 +18,7 @@ export function useIsPhone(maxWidth = 767): boolean {
 }
 
 /** Bottom sheet with a peek height; drag handle toggles expanded (tap alternative to dragging). */
-export function BottomSheet({ open, title, onClose, children, locale = 'pl' }: { open: boolean; title: string; onClose(): void; children: ReactNode; locale?: 'pl' | 'en' }) {
+export function BottomSheet({ open, title, onClose, children, locale = 'en' }: { open: boolean; title: string; onClose(): void; children: ReactNode; locale?: 'pl' | 'en' }) {
   const t = L(locale);
   const [full, setFull] = useState(false);
   if (!open) return null;
@@ -54,7 +54,7 @@ export function ContextMenu({ at, items, onClose, label }: { at: [number, number
       <ul ref={ref} className="mh-ctx" role="menu" aria-label={label} style={{ left: pos[0], top: pos[1] }}>
         {items.map((it, i) => (
           <li key={it.id} role="none">
-            <button role="menuitem" type="button" autoFocus={i === 0} disabled={it.disabled} className={it.danger ? 'danger' : ''} onClick={() => { onClose(); it.onSelect(); }}>
+            <button role="menuitem" type="button" data-testid={`menu-${it.id}`} autoFocus={i === 0} disabled={it.disabled} className={it.danger ? 'danger' : ''} onClick={() => { onClose(); it.onSelect(); }}>
               <span>{it.label}</span>{it.hint && <kbd>{it.hint}</kbd>}
             </button>
           </li>))}
@@ -62,7 +62,7 @@ export function ContextMenu({ at, items, onClose, label }: { at: [number, number
     </>);
 }
 
-export function ShortcutSheet({ scheme, onScheme, onClose, locale = 'pl' }: { scheme: SchemeId; onScheme(s: SchemeId): void; onClose(): void; locale?: 'pl' | 'en' }) {
+export function ShortcutSheet({ scheme, onScheme, onClose, locale = 'en' }: { scheme: SchemeId; onScheme(s: SchemeId): void; onClose(): void; locale?: 'pl' | 'en' }) {
   const t = L(locale);
   const groups: Record<string, string> = { tools: t('Narzędzia', 'Tools'), edit: t('Edycja', 'Edit'), view: t('Widok', 'View'), snap: t('Przyciąganie', 'Snapping') };
   return (

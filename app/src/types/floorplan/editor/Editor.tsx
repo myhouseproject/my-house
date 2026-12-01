@@ -506,19 +506,19 @@ export default function FloorplanEditor(props: EditorProps) {
         {!framed && <>
         <div className="grp" role="group" aria-label={t('Rysuj', 'Draw')}>
           {(['select', 'wall', 'opening', 'room'] as ToolId[]).map(id => (
-            <button key={id} type="button" className={'tool' + (toolId === id ? ' on' : '')} aria-pressed={toolId === id} title={withShortcut(t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), TOOL_ACTION[id], scheme)} onClick={() => activate(id)}>
+            <button key={id} type="button" data-testid={`fp-tool-${id}`} className={'tool' + (toolId === id ? ' on' : '')} aria-pressed={toolId === id} title={withShortcut(t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), TOOL_ACTION[id], scheme)} onClick={() => activate(id)}>
               <span aria-hidden="true">{TOOL_LABEL[id][2]}</span><span className="lbl">{t(TOOL_LABEL[id][0], TOOL_LABEL[id][1])}</span>
             </button>))}
         </div>
         <div className="grp" role="group" aria-label={t('Zmień', 'Modify')}>
           {(['move', 'copy', 'rotate', 'mirror', 'array', 'match'] as ToolId[]).map(id => (
-            <button key={id} type="button" className={'tool sm' + (toolId === id ? ' on' : '')} aria-pressed={toolId === id} title={withShortcut(t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), TOOL_ACTION[id], scheme)} onClick={() => activate(id)}>
+            <button key={id} type="button" data-testid={`fp-tool-${id}`} className={'tool sm' + (toolId === id ? ' on' : '')} aria-pressed={toolId === id} title={withShortcut(t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), TOOL_ACTION[id], scheme)} onClick={() => activate(id)}>
               <span aria-hidden="true">{TOOL_LABEL[id][2]}</span><span className="lbl">{t(TOOL_LABEL[id][0], TOOL_LABEL[id][1])}</span>
             </button>))}
         </div>
         <div className="grp" role="group" aria-label={t('Opisz', 'Annotate')}>
           {(['dimension', 'text'] as ToolId[]).map(id => (
-            <button key={id} type="button" className={'tool sm' + (toolId === id ? ' on' : '')} aria-pressed={toolId === id} title={withShortcut(t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), TOOL_ACTION[id], scheme)} onClick={() => activate(id)}>
+            <button key={id} type="button" data-testid={`fp-tool-${id}`} className={'tool sm' + (toolId === id ? ' on' : '')} aria-pressed={toolId === id} title={withShortcut(t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), TOOL_ACTION[id], scheme)} onClick={() => activate(id)}>
               <span aria-hidden="true">{TOOL_LABEL[id][2]}</span><span className="lbl">{t(TOOL_LABEL[id][0], TOOL_LABEL[id][1])}</span>
             </button>))}
         </div>

@@ -1,0 +1,38 @@
+/* my-house shell – app frame, document, shared helpers. Split from shell/shell.css (ux-v2 S0, pure move); imported from shell/main.tsx in order base, chrome, pages, editor, phone. */
+/* my-house shell layout (prefix sh-). Depends on ds/tokens.css + ds/ds.css. */
+/* The shell is an app frame of exactly one viewport: the document itself never scrolls (the browser's 8 px body
+   margin made it 16 px taller than the window, so typing, focusing or switching tools nudged the page by 8–30 px). */
+/* body margin kept: removing it shifted the connections canvas fit (a11y audit: workflow nodes under the rail);
+   overflow:hidden below already stops the document from scrolling */
+html:has(> body > #root > .sh-app), html:has(> body > #root > .sh-app) > body { overflow: hidden; }
+.sh-app { display: grid; height: 100vh; height: 100dvh; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); grid-template-areas: "top top" "rail main"; overflow: hidden; }
+.sh-skip { position: absolute; left: -9999px; top: 8px; z-index: 300; background: var(--surface); padding: 8px 12px; border-radius: 6px; }
+.sh-skip:focus { left: 8px; }
+.sh-mainwrap { grid-area: main; display: flex; min-width: 0; min-height: 0; }
+.sh-main { flex: 1; min-width: 0; overflow: auto; outline: none; display: flex; flex-direction: column; }
+.sh-app.is-full .sh-main { overflow: hidden; }
+.sh-errbanner { margin: 12px 24px 0; padding: 10px 14px; border-radius: 8px; background: var(--danger-bg); color: var(--danger-fg); font-size: 13px; }
+.sh-strong { font-weight: 600; color: var(--ink); }
+.sh-dim { color: var(--ink-2); font-size: 13px; }
+.sh-small { font-size: 12px; }
+.sh-link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; text-align: left; }
+.sh-link:hover { text-decoration: underline; }
+.sh-rowlink { text-decoration: none; }
+.sh-rowlink:hover { text-decoration: underline; color: var(--accent-strong); }
+.sh-check, .sh-radio { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; min-height: 32px; }
+.sh-radio input, .sh-check input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+.sh-fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sh-plainlist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sh-plainlist li { display: flex; gap: 6px; align-items: center; }
+.sh-catdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; flex: none; }
+.sh-elid { font: 600 11px/18px var(--font-ui); background: var(--canvas); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--ink-2); }
+.sh-top__title { flex: 1; min-width: 0; margin: 0; font: 600 16px/20px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-ticon { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; color: var(--ink-2); flex: none; }
+.sh-textarea { width: 100%; box-sizing: border-box; font: 13px/1.5 ui-monospace, monospace; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+.sh-textarea:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sh-inline-err { margin: 6px 0 0; font-size: 12px; color: var(--danger-fg); }
+.sh-errdetails, .sh-errbanner details, .ds-banner details { margin-top: 6px; font-size: 12px; }
+.sh-errdetails code, .sh-errbanner code { white-space: pre-wrap; word-break: break-word; }
+html[data-density=compact] .ds-root { --control-h: 30px; }
+html[data-touch=on] .ds-root { --control-h: 44px; }
+.sh-startmodes { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--s-2) var(--s-3); }

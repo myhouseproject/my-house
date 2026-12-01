@@ -63,7 +63,7 @@ export function Pill({ tone = 'neutral', glyph, children, onRemove, removeLabel 
 }
 
 /** Freshness status: glyph + label + tone – never colour only. */
-export function StatusPill({ freshness, locale = 'pl', compact }: { freshness: Freshness | undefined; locale?: Loc; compact?: boolean }) {
+export function StatusPill({ freshness, locale = 'en', compact }: { freshness: Freshness | undefined; locale?: Loc; compact?: boolean }) {
   if (!freshness) return <span className="ds-muted">—</span>;
   const f = FRESHNESS[freshness];
   return (
@@ -74,7 +74,7 @@ export function StatusPill({ freshness, locale = 'pl', compact }: { freshness: F
   );
 }
 
-export function MaturityBadge({ maturity, locale = 'pl' }: { maturity: MaturityId; locale?: Loc }) {
+export function MaturityBadge({ maturity, locale = 'en' }: { maturity: MaturityId; locale?: Loc }) {
   const m = MATURITY[maturity];
   return <Pill tone={m.tone} dashed={maturity === 'planned'}>{m.label[locale]}</Pill>;
 }
@@ -416,7 +416,7 @@ export function Ribbon({ tabs, activeTab, onTab, groups, label = 'Wstążka', ri
         {tabs && <div className="ds-ribbon__tabs"><Tabs items={tabs} value={activeTab ?? tabs[0].id} onChange={id => onTab?.(id)} label={label} size="sm" /><span className="ds-grow" />{right}</div>}
         <div className="ds-ribbon__body" role="toolbar" aria-label={label} ref={bodyRef}>
           {shown.map((c, i) => (
-            <button key={c.id + i} type="button" className={cx('ds-rcmd', 'ds-rcmd--icon', c.active && 'is-active')} disabled={c.disabled} aria-pressed={c.active === undefined ? undefined : c.active}
+            <button key={c.id + i} type="button" data-testid={`rcmd-${c.id}`} className={cx('ds-rcmd', 'ds-rcmd--icon', c.active && 'is-active')} disabled={c.disabled} aria-pressed={c.active === undefined ? undefined : c.active}
               aria-label={c.label} title={c.shortcut ? `${c.label} (${c.shortcut})` : c.label} onClick={c.onClick}><Icon d={c.icon} size={20} /></button>
           ))}
           {rest.length > 0 && <Menu label={`Więcej (${rest.length})`} items={rest.map((c, i) => ({ id: c.id + i, label: `${c.label}${c.group ? ` · ${c.group}` : ''}`, icon: c.icon, disabled: c.disabled, onSelect: c.onClick }))} />}
@@ -448,7 +448,7 @@ function RibbonFull({ tabs, activeTab, onTab, groups, label = 'Wstążka', right
           <div key={g.id} className="ds-ribbon__group" role="group" aria-label={g.label}>
             <div className="ds-ribbon__cmds">
               {g.commands.map(c => (
-                <button key={c.id} type="button" className={cx('ds-rcmd', `ds-rcmd--${simplified ? 'small' : c.size ?? 'large'}`, c.active && 'is-active')}
+                <button key={c.id} type="button" data-testid={`rcmd-${c.id}`} className={cx('ds-rcmd', `ds-rcmd--${simplified ? 'small' : c.size ?? 'large'}`, c.active && 'is-active')}
                   disabled={c.disabled} aria-pressed={c.active === undefined ? undefined : c.active} onClick={c.onClick}
                   title={c.shortcut ? `${c.label} (${c.shortcut})` : c.label}>
                   <Icon d={c.icon} size={(simplified ? 'small' : c.size ?? 'large') === 'large' ? 24 : 16} /><span>{c.label}</span>

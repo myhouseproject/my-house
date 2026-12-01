@@ -11,7 +11,7 @@ import type {
 export type Category = 'sources' | 'building' | 'interiors' | 'services' | 'site' | 'money' | 'deliverables' | 'assistant' | 'library';
 export type Maturity = 'ready' | 'basic' | 'preview' | 'planned';
 
-export interface Localized { en: string; pl: string }
+export interface Localized { en: string; pl?: string }
 
 export interface InputPortDecl {
   name: PortName;

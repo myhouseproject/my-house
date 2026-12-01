@@ -124,7 +124,7 @@ export function NewComponentSheet() {
       {!isPhone && <Button onClick={close}>{t('c.cancel')}</Button>}
       {step === 2 && <Button onClick={() => setStep(3)}>{t('c.next')}</Button>}
       {!isPhone && step >= 2 && <Button disabled={!name.trim() || busy || noWs} onClick={() => create(false)}>{t('new.create')}</Button>}
-      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs} onClick={() => create(true)}>{t('new.createOpen')}</Button>}
+      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs} data-testid="new-create-open" onClick={() => create(true)}>{t('new.createOpen')}</Button>}
     </>
   );
 
@@ -143,7 +143,7 @@ export function NewComponentSheet() {
           <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={(e, opts) => {
             try {
               const focus = runTemplate(runtime, registry, e, opts);
-              toast({ text: e.template.title[locale], action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+              toast({ text: e.template.title[locale] || e.template.title.en, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
               close();
               const wsId = runtime.getSnapshot().current?.workspace.id;
               if (wsId) navigate(R.component(wsId, focus));
@@ -162,7 +162,7 @@ export function NewComponentSheet() {
               <h3 className="ds-caps">{cat.label}</h3>
               <div className="sh-typelist" role="list">
                 {list.map(p => (
-                  <button key={p.manifest.id} type="button" role="listitem" className={cx('sh-typeopt', type === p.manifest.id && 'is-selected')} onClick={() => pickType(p.manifest.id)}>
+                  <button key={p.manifest.id} type="button" role="listitem" data-testid={`type-${p.manifest.id}`} className={cx('sh-typeopt', type === p.manifest.id && 'is-selected')} onClick={() => pickType(p.manifest.id)}>
                     <TypeIcon typeId={p.manifest.id} tinted />
                     <span className="ds-grow"><span className="sh-typeopt__name">{L(p.manifest.name)}</span><span className="sh-typeopt__desc">{L(p.manifest.description)}</span></span>
                     {p.manifest.maturity !== 'ready' && <MaturityBadge maturity={p.manifest.maturity} locale={locale} />}

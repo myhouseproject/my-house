@@ -711,7 +711,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
           if (v === undefined) return null;
           try { const n = m.evaluate(v); return Number.isFinite(n) ? n : null; } catch { return null; }
         };
-        out.push({ component: c.id, measure: m.id, label: m.label[locale], unit: m.unit, before: ev(beforeOutputs ?? baseEval?.outputs), after: ev(after) });
+        out.push({ component: c.id, measure: m.id, label: m.label[locale] || m.label.en, unit: m.unit, before: ev(beforeOutputs ?? baseEval?.outputs), after: ev(after) });
       }
     }
     return out;

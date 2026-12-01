@@ -1,9 +1,7 @@
-// Polish-first UI strings with English as the second language (E01-F06-S02).
-// Vocabulary: Obszar roboczy (workspace), Składnik (component), Połączenie (connector), Wejście/Wyjście (ports);
-// "element" only for walls/doors/rooms inside a component. Never: dataset, pipeline, lakehouse, refresh.
-export type Locale = 'pl' | 'en';
-
-const S = {
+// Legacy UI strings as [Polish, English] tuples (pre-v2 screens). Moved unchanged from shell/i18n.ts in ux-v2 S0.
+// Do not add keys here: new strings are English-only v2 keys in shell.ts / editor.ts / project.ts.
+// Entries are deleted as their screens are replaced (S1b–S6).
+export const LEGACY = {
   // app & rail
   'app.name': ['my-house', 'my-house'],
   'nav.main': ['Nawigacja główna', 'Main navigation'],
@@ -617,18 +615,3 @@ const S = {
   'dev.slowest': ['Najwolniejsze wyjścia', 'Slowest outputs'],
   'dev.logs': ['Dziennik', 'Log'],
 } as const satisfies Record<string, readonly [string, string]>;
-
-export type StringKey = keyof typeof S;
-export const STRINGS: Record<StringKey, readonly [string, string]> = S;
-
-export function translate(locale: Locale, key: StringKey, vars?: Record<string, string | number>): string {
-  const pair = S[key];
-  let s: string = pair ? pair[locale === 'pl' ? 0 : 1] : key;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
-  return s;
-}
-export type T = (key: StringKey, vars?: Record<string, string | number>) => string;
-export const makeT = (locale: Locale): T => (key, vars) => translate(locale, key, vars);
-
-/** Words that must never appear in UI strings (native vocabulary rule, ux.md principle 8). */
-export const FORBIDDEN_UI_WORDS = ['dataset', 'pipeline', 'lakehouse', 'refresh'];

@@ -117,7 +117,7 @@ export function RoomHeightPanel(p: RoomHeightPanelProps) {
         <button type="button" className="btn sm" onClick={() => p.emit({ type: 'floorplan.setRoomHeights', payload: { rooms: overrides.map(h => h.room), reset: true } })}>
           {t(`Przywróć domyślną kondygnacji (${fmtNum(def, locale)} mm)`, `Reset to level default (${fmtNum(def, locale)} mm)`)}
         </button>)}
-      {why && <p className="hint fp-height-why"><b>{t('Dlaczego:', 'Why:')}</b> {why.derivation}</p>}
+      {why && <p className="hint fp-height-why" data-testid="fp-height-why" data-basis={why.source === 'level/ceiling' ? 'level' : 'room'}><b>{t('Dlaczego:', 'Why:')}</b> {why.derivation}</p>}
       {single && param && !p.compact && <ParamRow label={t('Stos twierdzeń', 'Claim stack')} p={param} locale={locale} />}
     </div>);
 }

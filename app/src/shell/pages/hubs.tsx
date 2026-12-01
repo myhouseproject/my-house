@@ -149,7 +149,7 @@ export function CreatePage() {
   const card = (id: string, why?: string) => {
     const p = registry.get(id)!; const m = p.manifest; const c = categoryToken(m.category);
     return (
-      <button key={id + (why ?? '')} type="button" className="ds-card is-clickable sh-typecard" style={{ borderLeft: `4px solid ${c.color}` }} onClick={() => overlays.openNew({ ws: wsId, type: id })}>
+      <button key={id + (why ?? '')} type="button" data-testid={`type-${id}`} className="ds-card is-clickable sh-typecard" style={{ borderLeft: `4px solid ${c.color}` }} onClick={() => overlays.openNew({ ws: wsId, type: id })}>
         <span className="sh-typecard__head"><TypeIcon typeId={id} tinted /><span className="sh-typecard__name">{L(m.name)}</span>{m.maturity !== 'ready' && <MaturityBadge maturity={m.maturity} locale={locale} />}</span>
         <span className="sh-typecard__desc">{why ?? L(m.description)}</span>
         <span className="sh-typecard__ports">

@@ -3,7 +3,11 @@
 import { useEffect, useState } from 'react';
 import '../ds/tokens.css';
 import '../ds/ds.css';
-import './shell.css';
+import './css/base.css';
+import './css/chrome.css';
+import './css/pages.css';
+import './css/editor.css';
+import './css/phone.css';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry } from '../sdk/plugin';
 import { ToastProvider, useMediaQuery, useToast } from '../ds';

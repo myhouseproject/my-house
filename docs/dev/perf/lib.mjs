@@ -26,8 +26,22 @@ export function serve(dir) {
   });
 }
 
+/** UI locale for the browser runs: E2E_LOCALE (default 'en', the product default since ux-v2 S0). */
+export const LOCALE = process.env.E2E_LOCALE ?? 'en';
+const PREFS_KEY = 'myhouse.shell.prefs';
+/** Set the UI locale explicitly before any app script runs (merged into the stored shell prefs, so a run never
+ *  depends on the product default). Idempotent per page. */
+export async function setLocale(page, locale = LOCALE) {
+  if (page.__mhLocale === locale) return;
+  page.__mhLocale = locale;
+  await page.evaluateOnNewDocument((key, loc) => {
+    try { const p = JSON.parse(localStorage.getItem(key) || '{}'); if (p.locale !== loc) localStorage.setItem(key, JSON.stringify({ ...p, locale: loc })); } catch { /* storage blocked */ }
+  }, PREFS_KEY, locale);
+}
+
 /** Seed a synthetic workspace through the UI (Home → Start from → "Measure on site"). Returns its workspace id. */
 export async function seedSynthetic(page, base) {
+  await setLocale(page);
   await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.sh-startcard');
   // start cards open their focus editor (#/w/<ws>/c/<id>); pick "measure" by id, not by position

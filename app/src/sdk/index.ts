@@ -19,3 +19,4 @@ export type { CaptureProps, CaptureHook } from './capture';
 export * from './options';
 export * from './authoring';
 export { problemFix, fixCommand } from './problems';
+export { msg, type Text } from './i18n';

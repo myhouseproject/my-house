@@ -1,0 +1,39 @@
+/* my-house shell – phone layout: bottom nav, phone top bar, bottom sheets, editor toolbar (S6p). Split from shell/shell.css (ux-v2 S0, pure move); imported from shell/main.tsx in order base, chrome, pages, editor, phone. */
+.sh-app.is-phone { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr) auto; grid-template-areas: "top" "main" "bnav"; }
+.sh-top--phone { padding: 0 4px 0 4px; gap: 2px; height: 56px; }
+.sh-top--phone .sh-brand { width: auto; padding: 0 8px; min-height: 44px; min-width: 44px; justify-content: center; }
+.sh-top--phone .ds-iconbtn { width: 44px; height: 44px; }
+
+/* ---------- phone bottom nav ---------- */
+.sh-bnav { grid-area: bnav; display: grid; grid-template-columns: repeat(5, 1fr); height: 64px; padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--line); z-index: 20; }
+.sh-bnav__item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: none; color: var(--ink-3); font-size: 11px; font-weight: 500; text-decoration: none; min-height: 44px; cursor: pointer; }
+.sh-bnav__item.is-active { color: var(--accent-strong); }
+.sh-bnav__item.is-active .sh-rail__icon { background: var(--accent-tint); border-radius: 999px; padding: 2px 14px; }
+.sh-bnav__plus { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; margin-top: -6px; }
+.is-phone .sh-page { padding: 16px 12px 24px; gap: 16px; }
+.is-phone .sh-pagehead { flex-direction: column; align-items: stretch; }
+.is-phone .sh-pagehead .ds-row > * { flex: 1; }
+.is-phone .sh-filters > * { flex: 1 1 40%; width: auto !important; }
+.is-phone .sh-filters > div:first-child { flex-basis: 100%; }
+.is-phone .sh-filters .ds-select { min-width: 0; }
+.is-phone .sh-split { flex-direction: column; } .is-phone .sh-detail { width: 100%; position: static; }
+.is-phone .sh-wshead { padding: 10px 12px 0; }
+.is-phone .sh-inputrow { grid-template-columns: 1fr; }
+.is-phone .sh-details { grid-template-columns: 1fr; }
+.is-phone .sh-cv__body { flex-direction: column; }
+.is-phone .sh-cv__pane { width: 100% !important; max-height: 42%; border-left: 0; border-top: 1px solid var(--line); }
+.is-phone .sh-edhead { padding: 0 4px 0 12px; gap: 4px; }
+.sh-edpane.is-sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 60%; z-index: 30; border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--surface); box-shadow: var(--float-shadow); flex-direction: column; }
+.sh-edpane.is-sheet .ds-pane { width: 100%; border-left: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.sh-switch { display: flex; flex-direction: column; }
+.sh-switch__row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font: 15px var(--font-ui); color: var(--ink); }
+.sh-switch__row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sh-edpane.is-sheet.is-detent-0 { height: 22%; } .sh-edpane.is-sheet.is-detent-1 { height: 60%; } .sh-edpane.is-sheet.is-detent-2 { height: 92%; }
+.sh-sheetgrab { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 44px; border: 0; background: none; cursor: grab; }
+.sh-sheetgrab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sh-edtoolbar { display: flex; align-items: stretch; justify-content: space-around; border-top: 1px solid var(--line); background: var(--surface); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); flex: none; }
+.sh-edtoolbar__btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 56px; min-height: 48px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: 500 11px var(--font-ui); }
+.sh-edtoolbar__btn.is-active { background: var(--accent-tint); color: var(--accent-strong); }
+.sh-edtoolbar__btn:disabled { color: var(--muted); }
+.sh-edtoolbar__btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-height: 44px; }

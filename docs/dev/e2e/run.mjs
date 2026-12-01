@@ -1,19 +1,21 @@
 // End-to-end suite of the key flows (E38-F03-S03) – synthetic data only, puppeteer-core + the runner's Chrome.
 // Usage: node docs/dev/e2e/run.mjs [app/dist] [report.json]      (exit 1 when a flow fails)
-// Env: PUPPETEER_CORE (path to puppeteer-core), CHROME (binary), E2E_ONLY=flow1,flow2, E2E_VIEWPORTS=desktop,phone
+// Env: PUPPETEER_CORE (path to puppeteer-core), CHROME (binary), E2E_ONLY=flow1,flow2, E2E_VIEWPORTS=desktop,phone,
+//      E2E_LOCALE=en|pl (UI locale set explicitly before the app loads; default en).
+// Controls are found by data-testid / data-template / ARIA, never by their (localised) label.
 // Flows (each on the desktop 1440×900 and the phone 390×844 viewport):
-//   new-house      Home → "Nowy dom (projekt od zera)" → the floor plan editor opens directly (not the canvas); the
+//   new-house      Home → "New house" start card → the floor plan editor opens directly (not the canvas); the
 //                  workspace has the plan, the building model and the room schedule;
-//   pdf-start      Home → "Mam projekt w PDF" template → canvas with documents → underlay → plan; a synthetic PDF is
+//   pdf-start      Home → "I have a PDF" start card → canvas with documents → underlay → plan; a synthetic PDF is
 //                  uploaded into the documents editor when it offers a file input;
 //   phone-capture  #/capture renders the capture surface; the ⊕ / add action is reachable;
-//   r07-replay     "Jedno pomieszczenie" template → open the floor plan → select a room → the inspector shows its area
-//                  and "Dlaczego ta wartość?" opens the chain (R07-like single-room replay on synthetic data);
+//   r07-replay     "One room" start card → open the floor plan → select a room → the inspector shows its area
+//                  and the why button opens the chain (R07-like single-room replay on synthetic data);
 //   option-switch  every editor with an options bar (sdk/options) switches A → B → A through the radiogroup and the
 //                  status settles (a Finishes/cladding component is created first – it uses sdk/options);
 //   canvas-keys    connections canvas: Tab enters a node, arrows move, Enter opens the editor (E05-F01-S03).
 import { writeFileSync } from 'node:fs';
-import { chromePath, loadPuppeteer, serve } from '../perf/lib.mjs';
+import { LOCALE, chromePath, loadPuppeteer, serve, setLocale } from '../perf/lib.mjs';
 
 const dist = process.argv[2] ?? 'app/dist', out = process.argv[3];
 const only = (process.env.E2E_ONLY ?? '').split(',').filter(Boolean);
@@ -41,6 +43,10 @@ async function startTemplate(page, base, id) {
   await page.waitForFunction(() => /#\/w\/[^/]+\/(connections|c\/)/.test(location.hash), { timeout: 20000 });
   return page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
 }
+/** Count shown by a data-testid element (e.g. the floor plan summary). */
+const countOf = (page, id) => page.evaluate(i => Number(document.querySelector(`[data-testid="${i}"]`)?.textContent ?? 0), id);
+/** Click a context-menu item by its id (sdk/ui ContextMenu renders data-testid="menu-<id>"). */
+const clickMenu = (page, id) => page.evaluate(i => { const b = document.querySelector(`[data-testid="menu-${i}"]`); b?.click(); return !!b; }, id);
 async function componentIds(page) {
   return page.evaluate(async () => {
     // read the component cards / rows the shell renders (no private API)
@@ -102,13 +108,12 @@ const FLOWS = {
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
     await sleep(1000);
-    const editorText = () => page.evaluate(() => document.querySelector('.mh-editor')?.innerText ?? '');
     // R07-like replay: draw the room's walls with the Wall tool (W), close the loop, insert the room from the hint
     await page.keyboard.press('Escape');
     const cv = await page.$('.mh-editor canvas, .mh-editor svg');
     const box = await cv.boundingBox();
     await page.focus('.mh-editor canvas, .mh-editor svg').catch(() => undefined);
-    const wallBtn = await page.$('.ds-rcmd[title^="Ściana"], .mh-editor button[title^="Ściana"]');
+    const wallBtn = await page.$('[data-testid="rcmd-wall"], [data-testid="fp-tool-wall"]');
     if (wallBtn) await wallBtn.click(); else await page.keyboard.press('w');
     // exact rectangle: first corner by click, then each side typed: length, Tab, angle, ⏎ (no pointer precision needed)
     const cx = box.x + box.width * 0.3, cy = box.y + box.height * 0.3;
@@ -120,18 +125,18 @@ const FLOWS = {
       await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
     }
     await page.keyboard.press('Escape'); await sleep(800);
-    const walls = Number((await editorText()).match(/Ściany\s+(\d+)/)?.[1] ?? 0);
+    const walls = await countOf(page, 'fp-count-walls');
     if (vp === 'phone') return { ws, skipped: 'drawing walls is covered on desktop; the phone opens the plan editor only' };
     if (walls < 3) throw new Error(`expected ≥ 3 walls after drawing, the summary says ${walls}`);
-    // the closed loop is reported without a room → the inspector's one-click "Wstaw pomieszczenie" (= Room tool click)
-    const place = await page.evaluateHandle(() => [...document.querySelectorAll('.mh-editor button')].find(x => /Wstaw pomieszczenie|Place a room/.test(x.textContent ?? '')) ?? null);
-    if (!place.asElement()) throw new Error('closed loop not detected: no "Wstaw pomieszczenie" action');
+    // the closed loop is reported without a room → the inspector's one-click "Place a room" (= Room tool click)
+    const place = await page.$('.mh-editor [data-testid="fp-place-room"]');
+    if (!place) throw new Error('closed loop not detected: no "Place a room" action');
     if (process.env.E2E_DEBUG) await page.screenshot({ path: "/tmp/e2e-before-place.png" });
     await place.evaluate(b => b.click());   // DOM click: a toast may cover the inspector button await sleep(1000);
     if (process.env.E2E_DEBUG) await page.screenshot({ path: "/tmp/e2e-after-place.png" });
-    const rooms = Number((await editorText()).match(/Pomieszczenia\s+(\d+)/)?.[1] ?? 0);
+    const rooms = await countOf(page, 'fp-count-rooms');
     if (rooms < 1) { if (process.env.E2E_DEBUG) console.log("TOASTS:", await page.evaluate(() => [...document.querySelectorAll("[role=status],[role=alert],.ds-toast")].map(x => x.textContent).join(" | "))); throw new Error("the room was not created"); }
-    // select the room by URN and open "Dlaczego ta wartość?" from the inspector → the chain dialog
+    // select the room by URN and open the why button from the inspector → the chain dialog
     let why = false, roomId = '';
     for (const id of ['R1', 'R01', 'R001']) {
       await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}?sel=${encodeURIComponent(`${ws}/${plan}#${id}`)}`, { waitUntil: 'domcontentloaded' });
@@ -152,7 +157,7 @@ const FLOWS = {
   },
 
   // Owner feedback R2: heights. Draw a room, give it 2880 mm through the on-plan height box (click the room tag), and
-  // verify the plan, the Wysokości view and the downstream room sheet (KPI + wall areas) reflect it; undo restores.
+  // verify the plan, the Heights view and the downstream room sheet (KPI + wall areas) reflect it; undo restores.
   async 'room-height'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'drawing walls is covered on desktop' };
     const ws = await startTemplate(page, base, 'one-room');
@@ -167,7 +172,7 @@ const FLOWS = {
     await page.keyboard.press('Escape');
     const cv = await page.$('.mh-editor canvas, .mh-editor svg');
     const box = await cv.boundingBox();
-    const wallBtn = await page.$('.ds-rcmd[title^="Ściana"], .mh-editor button[title^="Ściana"]');
+    const wallBtn = await page.$('[data-testid="rcmd-wall"], [data-testid="fp-tool-wall"]');
     if (wallBtn) await wallBtn.click(); else await page.keyboard.press('w');
     await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3); await sleep(150);
     for (const [len, ang] of [['4000', '0'], ['3000', '90'], ['4000', '180'], ['3000', '270']]) {
@@ -176,25 +181,25 @@ const FLOWS = {
       await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
     }
     await page.keyboard.press('Escape'); await sleep(800);
-    const place = await page.evaluateHandle(() => [...document.querySelectorAll('.mh-editor button')].find(x => /Wstaw pomieszczenie|Place a room/.test(x.textContent ?? '')) ?? null);
-    if (!place.asElement()) throw new Error('closed loop not detected');
+    const place = await page.$('.mh-editor [data-testid="fp-place-room"]');
+    if (!place) throw new Error('closed loop not detected');
     await place.evaluate(b => b.click());   // DOM click: a toast may cover the inspector button await sleep(1200);
-    // the Wysokości view (ribbon View tab or the context menu) – then right-click the room → "Wysokość w świetle…"
-    // the plan view no longer refits while drawing (it stays put): "Pokaż wszystko" centres the room, then right-click
+    // the Heights view (ribbon View tab or the context menu) – then right-click the room → "Clear height…"
+    // the plan view no longer refits while drawing (it stays put): "Zoom to fit" centres the room, then right-click
     // the canvas centre – well inside the room
-    await page.mouse.click(box.x + box.width - 20, box.y + box.height - 20, { button: 'right' }); await sleep(300);   // empty corner (a toast may cover the left one) → "Pokaż wszystko"
-    await page.evaluate(() => [...document.querySelectorAll('[role=menuitem]')].find(x => /Pokaż wszystko|Zoom to fit/.test(x.textContent ?? ''))?.click());
+    await page.mouse.click(box.x + box.width - 20, box.y + box.height - 20, { button: 'right' }); await sleep(300);   // empty corner (a toast may cover the left one) → "Zoom to fit"
+    await clickMenu(page, 'fit');
     await sleep(400);
     const fitBox = await (await page.$('.mh-editor canvas, .mh-editor svg')).boundingBox();
     await page.mouse.click(fitBox.x + fitBox.width / 2, fitBox.y + fitBox.height / 2, { button: 'right' }); await sleep(300);
-    const item = await page.evaluateHandle(() => [...document.querySelectorAll('[role=menuitem]')].find(x => /Wysokość w świetle/.test(x.textContent ?? '')) ?? null);
-    if (!item.asElement()) throw new Error('no "Wysokość w świetle…" in the room context menu');
-    await item.asElement().click();
+    const item = await page.$('[data-testid="menu-height"]');
+    if (!item) throw new Error('no "Clear height…" in the room context menu');
+    await item.click();
     await page.waitForSelector('.fp-hpop .fp-height-set input', { timeout: 5000 });
     await page.type('.fp-hpop .fp-height-set input', '288cm'); await page.keyboard.press('Enter'); await sleep(1200);
     const planText = await page.evaluate(() => document.querySelector('.fp-hpop')?.innerText ?? '');
-    if (!/2\s?880/.test(planText)) throw new Error(`plan height box does not show 2880: ${planText.slice(0, 200)}`);
-    if (!/nadpisuje domyślną kondygnacji/.test(planText)) throw new Error('why text (override vs level default) missing');
+    if (!/2[\s,.]?880/.test(planText)) throw new Error(`plan height box does not show 2880: ${planText.slice(0, 200)}`);
+    if (!(await page.$('.fp-hpop [data-testid="fp-height-why"][data-basis="room"]'))) throw new Error('why text (override vs level default) missing');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(sheet)}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.sh-editor', { timeout: 15000 }); await sleep(1500);
     // the room sheet may ask which room – pick the first
@@ -202,7 +207,7 @@ const FLOWS = {
     if (pick) { const v = await page.evaluate(el => [...el.options].find(o => o.value)?.value ?? '', pick); if (v) { await page.select('.mh-editor select', v); await sleep(1200); } }
     const sheetText = await page.evaluate(() => document.querySelector('.mh-editor')?.innerText ?? document.body.innerText);
     if (process.env.E2E_DEBUG) { console.log(sheetText.slice(0, 600)); await page.screenshot({ path: '/tmp/e2e-height.png' }); }
-    if (!/2\s?880|288(,0)?\s?cm|2,88\s?m/.test(sheetText)) throw new Error('room sheet does not reflect the 2880 mm clear height');
+    if (!/2[\s,.]?880|288(,0)?\s?cm|2[,.]88\s?m/.test(sheetText)) throw new Error('room sheet does not reflect the 2880 mm clear height');
     return { ws, plan, sheet };
   },
 
@@ -214,9 +219,9 @@ const FLOWS = {
     // the templates hold no type with options: add a Finishes (cladding) component, which uses sdk/options
     await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.sh-typecard', { timeout: 15000 }).catch(() => undefined);
-    await page.evaluate(() => { [...document.querySelectorAll('.sh-typecard, .sh-typeopt')].find(x => /^(Okładziny|Wykończenia)/.test((x.textContent || '').replace(/\s/g, '')))?.click(); });
+    await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.cladding"]')?.click());
     await sleep(800);
-    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(x => /Utwórz i otwórz|Create and open/i.test(x.textContent || '') && !x.disabled); b.at(-1)?.click(); });
+    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
     await page.waitForSelector('.sh-editor', { timeout: 15000 }).catch(() => undefined);
     const created = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1] ?? ''));
     if (process.env.E2E_DEBUG) { console.log('created', created, await page.evaluate(() => location.hash)); await page.screenshot({ path: '/tmp/e2e-opt.png' }); }
@@ -270,6 +275,7 @@ try {
     if (only.length && !only.includes(name)) continue;
     const ctx = await browser.createBrowserContext();         // fresh IndexedDB per flow
     const page = await ctx.newPage();
+    await setLocale(page, LOCALE);                            // explicit UI locale (E2E_LOCALE, default 'en')
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message ?? e)));
     if (process.env.E2E_DEBUG) { page.on("console", m => { if (m.type() === "error" || m.type() === "warning") console.log("console:", m.text().slice(0, 300)); }); page.on("pageerror", e => console.log("pageerror:", String(e.message ?? e).slice(0, 300))); }
