@@ -14,6 +14,7 @@ import { useShell } from '../context';
 import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
+import { DEFAULT_CANVAS, canvasOps, readCanvases, visibleOn, withCanvases, type SavedCanvas } from './canvases';
 import {
   autoLayout, buildGraph, compatibleInputs, contractsCompatible, explainRefusal, fitView, keyboardOrder, lineageSets, nearestInDirection, nodeDescription, portPoint, wireMid, wirePath, zoomAt,
   type Box, type GraphEdge, type GraphNode, type View,
@@ -24,15 +25,31 @@ interface Drag { source: { component: string; port: string; contract: string }; 
 const portKey = (c: string, p: string) => `${c}::${p}`;
 const POS_KEY = (ws: string) => `myhouse.canvas.${ws}.positions`;
 
-export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: CanvasMode }) {
+export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: ComponentId; mode: CanvasMode; canvas?: string }) {
   const s = useShell();
   const { t, snap, registry, runtime, navigate, L, locale, isPhone, overlays } = s;
   const toast = useToast();
   const ws = snap.current!.workspace;
-  const graph = useMemo(() => buildGraph(snap.current, snap.statuses, registry), [snap.current, snap.statuses, registry]);
+  const fullGraph = useMemo(() => buildGraph(snap.current, snap.statuses, registry), [snap.current, snap.statuses, registry]);
+  // E05-F03-S01: saved canvases store positions and visibility only; the wiring is the same everywhere
+  const saved = useMemo(() => readCanvases(ws), [ws]);
+  const cur = saved.find(c => c.id === canvasId);
+  const graph = useMemo(() => {
+    if (!cur?.nodes) return fullGraph;
+    const own = visibleOn(cur, fullGraph.nodes.filter(n => !n.external).map(n => n.id));
+    const edges = fullGraph.edges.filter(e => own.has(e.target.component) && (own.has(e.source.component) || fullGraph.nodes.find(n => n.id === e.source.component)?.external));
+    const ext = new Set(edges.map(e => e.source.component));
+    return { nodes: fullGraph.nodes.filter(n => own.has(n.id) || (n.external && ext.has(n.id))), edges };
+  }, [fullGraph, cur]);
+  const commitCanvases = (list: SavedCanvas[], label: string) => {
+    try { runtime.dispatch({ type: 'core.updateWorkspace', target: `${ws.id}/`, payload: { patch: { settings: withCanvases(ws, list) } } as never, label }); }
+    catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); }
+  };
   const auto = useMemo(() => autoLayout(graph), [graph]);
-  const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>(() => { try { return JSON.parse(localStorage.getItem(POS_KEY(ws.id)) ?? '{}'); } catch { return {}; } });
-  useEffect(() => { try { localStorage.setItem(POS_KEY(ws.id), JSON.stringify(overrides)); } catch { /* quota */ } }, [overrides, ws.id]);
+  const localPositions = () => { try { return JSON.parse(localStorage.getItem(POS_KEY(ws.id)) ?? '{}'); } catch { return {}; } };
+  const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>(() => cur ? cur.positions : localPositions());
+  useEffect(() => { setOverrides(cur ? cur.positions : localPositions()); }, [canvasId, cur?.positions]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cur) return; try { localStorage.setItem(POS_KEY(ws.id), JSON.stringify(overrides)); } catch { /* quota */ } }, [overrides, ws.id, cur]);
   const boxes = useMemo(() => {
     if (mode === 'lineage') return auto.boxes;
     const b: Record<string, Box> = {};
@@ -108,6 +125,7 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
       id = runtime.createComponent({ type, name: nm, ...(source && port ? { connect: [{ target: { component: '', port: port.name }, source: { component: source.component, port: source.port } }] } : {}) });
     } catch (e) { toast({ text: `${t('cv.refused')}: ${(e as Error).message}`, tone: 'danger' }); return; }
     setOverrides(o => ({ ...o, [id]: { x: wx, y: wy - 20 } }));
+    if (cur) commitCanvases(canvasOps.move(cur.nodes ? canvasOps.show(saved, cur.id, id, true, [...fullGraph.nodes.map(n => n.id), id]) : saved, cur.id, id, { x: wx, y: wy - 20 }), t('cv.canvasMoved'));
     setSel({ kind: 'node', id });
     toast({ text: t('new.created', { name: nm }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
   };
@@ -211,6 +229,7 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
     }
     const g = gesture.current; gesture.current = null;
     if (!g) return;
+    if (g.moved && g.kind === 'node' && cur && overrides[g.id!]) commitCanvases(canvasOps.move(saved, cur.id, g.id!, overrides[g.id!]), t('cv.canvasMoved'));
     if (!g.moved) {
       if (g.kind === 'node') { setSel({ kind: 'node', id: g.id! }); setFocusNode(g.id); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(g.id!)}"]`)?.focus({ preventScroll: true }); }
       else setSel(null);
@@ -290,7 +309,15 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
         {!isPhone && <Segmented label={t('cv.mode')} value={mode} onChange={m => navigate(R.connections(ws.id, sel?.kind === 'node' ? sel.id : undefined, m), { replace: true })}
           options={[{ value: 'wire', label: t('cv.wire'), icon: I.link }, { value: 'lineage', label: t('cv.lineage'), icon: I.connections }]} />}
         {mode === 'wire' && <Button icon={I.create} onClick={() => { const c = { wx: (size.width / 2 - view.x) / view.k, wy: (size.height / 2 - view.y) / view.k }; setQuick({ ...c, sx: size.width / 2 - 140, sy: 60 }); }}>{t('cv.add')}</Button>}
-        {mode === 'wire' && <Button variant="ghost" icon={I.layout} onClick={() => { setOverrides({}); setTimeout(fit, 0); }}>{t('cv.autoLayout')}</Button>}
+        {mode === 'wire' && <Button variant="ghost" icon={I.layout} onClick={() => { setOverrides({}); if (cur) commitCanvases(saved.map(c => (c.id === cur.id ? { ...c, positions: {} } : c)), t('cv.autoLayout')); setTimeout(fit, 0); }}>{t('cv.autoLayout')}</Button>}
+        <CanvasSelector saved={saved} current={cur?.id ?? DEFAULT_CANVAS} selected={sel?.kind === 'node' ? sel.id : undefined}
+          onSelect={id => navigate(R.connections(ws.id, undefined, mode, id === DEFAULT_CANVAS ? undefined : id), { replace: true })}
+          onCreate={(name, withSel) => { const r = canvasOps.create(saved, name, withSel && sel?.kind === 'node' ? [sel.id, ...[...(lineage?.up ?? []), ...(lineage?.down ?? [])].filter(x => !nodeById.get(x)?.external)] : undefined, cur ? cur.positions : overrides); commitCanvases(r.list, t('cv.canvasCreated', { name })); navigate(R.connections(ws.id, undefined, mode, r.id), { replace: true }); }}
+          onRename={name => cur && commitCanvases(canvasOps.rename(saved, cur.id, name), t('cv.canvasRenamed'))}
+          onDelete={() => { if (!cur) return; commitCanvases(canvasOps.remove(saved, cur.id), t('cv.canvasDeleted', { name: cur.name })); navigate(R.connections(ws.id, undefined, mode), { replace: true }); }}
+          onHide={id => cur && commitCanvases(canvasOps.show(saved, cur.id, id, false, fullGraph.nodes.filter(n => !n.external).map(n => n.id)), t('cv.canvasHidden'))}
+          onShow={ids => cur && commitCanvases(ids.reduce((l, id) => canvasOps.show(l, cur.id, id, true, fullGraph.nodes.filter(n => !n.external).map(n => n.id)), saved), t('cv.canvasShown'))}
+          hidden={cur ? fullGraph.nodes.filter(n => !n.external && !graph.nodes.some(g => g.id === n.id)).map(n => ({ id: n.id, name: n.name })) : []} />
         {!isPhone && (
           <form className="sh-cv__find" role="search" onSubmit={e => {
             e.preventDefault();
@@ -660,6 +687,57 @@ function Legend() {
       <span className="sh-portlabel"><svg width="28" height="8" aria-hidden="true"><path d="M0 4h28" stroke="#B45309" strokeWidth="2" strokeDasharray="5 4" /></svg>{FRESHNESS.stale.label[locale]}</span>
       <span className="sh-portlabel"><svg width="28" height="8" aria-hidden="true"><path d="M0 4h28" stroke="#9B1C1C" strokeWidth="2" /></svg>✕ {t('k.broken').split(' – ')[0]}</span>
       <span className="sh-portlabel">📌 {t('k.pinned')}</span>
+    </div>
+  );
+}
+
+// ---------- saved canvases selector (E05-F03-S01) ----------
+function CanvasSelector({ saved, current, selected, hidden, onSelect, onCreate, onRename, onDelete, onHide, onShow }: {
+  saved: SavedCanvas[]; current: string; selected?: string; hidden: { id: string; name: string }[];
+  onSelect(id: string): void; onCreate(name: string, withSelection: boolean): void; onRename(name: string): void; onDelete(): void; onHide(id: string): void; onShow(ids: string[]): void;
+}) {
+  const { t } = useShell();
+  const [dlg, setDlg] = useState<null | 'new' | 'rename' | 'show'>(null);
+  const [name, setName] = useState('');
+  const [withSel, setWithSel] = useState(false);
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const cur = saved.find(c => c.id === current);
+  const ok = () => {
+    if (dlg === 'show') { if (pick.size) onShow([...pick]); setDlg(null); return; }
+    const n = name.trim(); if (!n) return;
+    if (dlg === 'new') onCreate(n, withSel); else onRename(n);
+    setDlg(null);
+  };
+  return (
+    <div className="sh-cvsel">
+      <label className="ds-sr" htmlFor="sh-cvsel">{t('cv.canvas')}</label>
+      <select id="sh-cvsel" className="sh-cvsel__select" value={current} onChange={e => onSelect(e.target.value)} title={t('cv.canvasHint')}>
+        <option value={DEFAULT_CANVAS}>{t('cv.canvasAll')}</option>
+        {saved.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+      <Menu size="sm" label={t('cv.canvas')} items={[
+        { id: 'new', label: t('cv.canvasNew'), icon: I.create, onSelect: () => { setName(''); setWithSel(!!selected); setDlg('new'); } },
+        ...(cur ? [
+          { id: 'show', label: t('cv.canvasAdd'), icon: I.connections, disabled: !hidden.length, onSelect: () => { setPick(new Set()); setDlg('show'); } },
+          ...(selected ? [{ id: 'hide', label: t('cv.canvasHide'), icon: I.close, onSelect: () => onHide(selected) }] : []),
+          { id: 'ren', label: t('cv.canvasRename'), icon: I.edit, onSelect: () => { setName(cur.name); setDlg('rename'); } },
+          { id: 'sep', label: '', separator: true },
+          { id: 'del', label: t('cv.canvasDelete'), danger: true, onSelect: onDelete },
+        ] : []),
+      ]} />
+      <Dialog open={!!dlg} onClose={() => setDlg(null)} title={dlg === 'show' ? t('cv.canvasAddTitle', { name: cur?.name ?? '' }) : dlg === 'new' ? t('cv.canvasNewTitle') : t('cv.canvasRename')}
+        footer={<><Button onClick={() => setDlg(null)}>{t('c.cancel')}</Button><Button variant="primary" onClick={ok} disabled={dlg === 'show' ? !pick.size : !name.trim()}>{t('c.save')}</Button></>}>
+        {dlg === 'show' ? (
+          <fieldset className="sh-cvsel__list"><legend className="ds-sr">{t('cv.canvasAdd')}</legend>
+            {hidden.map(h => <label key={h.id} className="sh-check"><input type="checkbox" checked={pick.has(h.id)} onChange={e => setPick(p => { const n = new Set(p); if (e.target.checked) n.add(h.id); else n.delete(h.id); return n; })} /> {h.name}</label>)}
+          </fieldset>
+        ) : <>
+          <label className="ds-field"><span className="ds-label">{t('cv.canvasName')}</span>
+            <input className="ds-input" autoFocus value={name} maxLength={60} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') ok(); }} /></label>
+          {dlg === 'new' && selected && <label className="sh-check"><input type="checkbox" checked={withSel} onChange={e => setWithSel(e.target.checked)} /> {t('cv.canvasWithSel')}</label>}
+          <p className="ds-hint">{t('cv.canvasHint')}</p>
+        </>}
+      </Dialog>
     </div>
   );
 }

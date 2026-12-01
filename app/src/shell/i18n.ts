@@ -569,6 +569,25 @@ const S = {
   'ver.nameRequired': ['Wpisz nazwę wersji – bez niej zapis i tak dzieje się automatycznie.', 'Enter a version name – saving happens automatically anyway.'],
   'ver.named': ['Nazwano wersję „{name}” ({v})', 'Named version “{name}” ({v})'],
   'ver.save': ['Nazwij wersję', 'Name version'],
+  // R2 – saved canvases (E05-F03-S01)
+  'cv.canvas': ['Kanwa', 'Canvas'],
+  'cv.canvasAll': ['Całość', 'Everything'],
+  'cv.canvasNew': ['Nowa kanwa…', 'New canvas…'],
+  'cv.canvasNewTitle': ['Nowa kanwa', 'New canvas'],
+  'cv.canvasName': ['Nazwa kanwy', 'Canvas name'],
+  'cv.canvasWithSel': ['Tylko zaznaczony składnik z jego zależnościami', 'Only the selected component with its dependencies'],
+  'cv.canvasRename': ['Zmień nazwę kanwy…', 'Rename canvas…'],
+  'cv.canvasDelete': ['Usuń kanwę', 'Delete canvas'],
+  'cv.canvasHide': ['Ukryj na tej kanwie', 'Hide on this canvas'],
+  'cv.canvasAdd': ['Pokaż składniki…', 'Show components…'],
+  'cv.canvasAddTitle': ['Składniki na kanwie „{name}”', 'Components on canvas “{name}”'],
+  'cv.canvasHint': ['Kanwa zapamiętuje tylko położenie i widoczność – połączenia są wspólne dla wszystkich kanw.', 'A canvas keeps only positions and visibility – connections are shared by all canvases.'],
+  'cv.canvasCreated': ['Utworzono kanwę „{name}”', 'Created canvas “{name}”'],
+  'cv.canvasRenamed': ['Zmieniono nazwę kanwy', 'Renamed the canvas'],
+  'cv.canvasDeleted': ['Usunięto kanwę „{name}”', 'Deleted canvas “{name}”'],
+  'cv.canvasMoved': ['Przesunięto składnik na kanwie', 'Moved a component on the canvas'],
+  'cv.canvasHidden': ['Ukryto składnik na kanwie', 'Hid a component on the canvas'],
+  'cv.canvasShown': ['Pokazano składniki na kanwie', 'Showed components on the canvas'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type StringKey = keyof typeof S;

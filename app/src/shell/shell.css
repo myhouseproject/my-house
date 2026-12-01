@@ -442,3 +442,8 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-node.is-shake { animation: sh-shake 320ms var(--ease) 1; outline: 2px solid var(--danger-line); }
 @keyframes sh-shake { 0%, 100% { translate: 0 0; } 20% { translate: -6px 0; } 40% { translate: 6px 0; } 60% { translate: -4px 0; } 80% { translate: 4px 0; } }
 @media (prefers-reduced-motion: reduce) { .sh-node.is-shake { animation: none; } }
+
+/* ---- R2 saved canvases (E05-F03-S01) ---- */
+.sh-cvsel { display: inline-flex; align-items: center; gap: var(--s-1); }
+.sh-cvsel__select { min-height: var(--control-h); max-width: 18ch; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); padding: 0 var(--s-2); }
+.sh-cvsel__list { display: grid; gap: var(--s-2); border: 0; padding: 0; margin: 0; max-height: 50vh; overflow: auto; }

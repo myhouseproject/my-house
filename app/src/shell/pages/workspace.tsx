@@ -59,7 +59,7 @@ export function WorkspacePage({ route }: { route: Extract<Route, { page: 'worksp
         <Tabs label={t('wsp.tabs')} value={route.tab} onChange={id => navigate(R.wsTab(ws.id, id as WorkspaceTab))} items={tabs} />
       </header>
       {route.tab === 'components' && <ComponentsList filters={route.filters} />}
-      {route.tab === 'connections' && <ConnectionsCanvas focus={route.focus} mode={route.mode ?? (isPhone ? 'lineage' : 'wire')} />}
+      {route.tab === 'connections' && <ConnectionsCanvas focus={route.focus} canvas={route.canvas} mode={route.mode ?? (isPhone ? 'lineage' : 'wire')} />}
       {route.tab === 'variants' && <div className="sh-page"><EmptyState icon={I.variants} title={t('wsp.variants')} text={t('var.lead')} /></div>}
       {route.tab === 'changes' && <ChangesTab />}
       {route.tab === 'members' && <MembersTab />}
