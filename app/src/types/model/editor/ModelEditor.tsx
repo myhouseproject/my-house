@@ -594,6 +594,12 @@ export default function ModelEditor(props: EditorProps) {
           <span className="me-group__label">{t('Styl', 'Style')}</span>
           <label className="me-check"><input type="checkbox" checked={edges} onChange={e => setEdges(e.target.checked)} /> {t('Krawędzie', 'Edges')}</label>
           <label className="me-check"><input type="checkbox" checked={xray} onChange={e => setXray(e.target.checked)} /> {t('Rentgen', 'X-ray')}</label>
+          <select aria-label={t('Jakość 3D', '3D quality')} value={tierPref} onChange={e => chooseTier(e.target.value as TierPref)}>
+            <option value="auto">{t('Jakość: auto', 'Quality: auto')} ({deviceTier() === 'high' ? t('komputer', 'desktop') : t('telefon', 'phone')})</option>
+            <option value="low">{t('Jakość: telefon', 'Quality: phone')}</option>
+            <option value="high">{t('Jakość: komputer (cienie, AO)', 'Quality: desktop (shadows, AO)')}</option>
+          </select>
+          <button type="button" className="btn sm" onClick={capturePng}>{t('Obraz PNG', 'PNG image')}</button>
           <details className="me-cats">
             <summary>{t('Kategorie', 'Categories')}</summary>
             <div className="me-cats__list">
