@@ -10,7 +10,7 @@ import { Component as ReactComponent, Fragment, Suspense, lazy, useCallback, use
 import type { ComponentId, Json, LoadedComponent, ProjectState, Urn } from '../../core/model';
 import type { EditorProps, ResolvedInputs } from '../../sdk/plugin';
 import type { EditorFrame, EditorLifecycle, FrameRibbonGroup, FrameRibbonTab, FrameStatusItem } from '../../sdk/frame';
-import { Banner, Button, Dialog, EmptyState, I, IconButton, Menu, Pane, Pill, Ribbon, Skeleton, StatusPill, Tabs, cx, useToast, type RibbonGroup } from '../../ds';
+import { Banner, Button, Dialog, EmptyState, I, IconButton, Menu, Pane, Pill, Ribbon, Skeleton, StatusPill, Tabs, cx, useMediaQuery, useToast, type RibbonGroup } from '../../ds';
 import { useShell } from '../context';
 import { TypeIcon, folderPath, useVerbs } from '../common';
 import { fmtDateTime, fmtRelative } from '../format';
@@ -64,10 +64,14 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const readOnly = !!params.at;
   const [editingName, setEditingName] = useState(false);
   const typeId = lc?.component.type.id ?? current?.component.type.id ?? '';
+  // E34-F01-S02 tablet (768–1279 px): simplified single-row ribbon with overflow; below 1024 px panes overlay the
+  // canvas (never pinned) and start closed, so the canvas keeps the full width for pencil work.
+  const isTablet = useMediaQuery('(min-width: 768px) and (max-width: 1279px)') && !isPhone;
+  const overlayPane = useMediaQuery('(max-width: 1023px)') && !isPhone;
   const paneState = prefsState.panes[typeId] ?? { width: 340, open: !isPhone };
   const [paneOpenPhone, setPaneOpenPhone] = useState(false);
-  const paneOpen = isPhone ? paneOpenPhone : paneState.open;
-  const setPaneOpen = (v: boolean) => (isPhone ? setPaneOpenPhone(v) : prefs.setPane(typeId, { open: v }));
+  const paneOpen = isPhone || overlayPane ? paneOpenPhone : paneState.open;
+  const setPaneOpen = (v: boolean) => (isPhone || overlayPane ? setPaneOpenPhone(v) : prefs.setPane(typeId, { open: v }));
   const pane: EditorPane = params.pane ?? 'props';
   const [focusMode, setFocusMode] = useState(false);
   const [ribbonTab, setRibbonTab] = useState('home');
@@ -318,7 +322,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       )}
       {!focusMode && !isPhone && (
         <Ribbon label={t('rb.label')} tabs={ribbonTabs} activeTab={ribbonTab} onTab={setRibbonTab} groups={groups}
-          simplified={prefsState.ribbonSimple} onSimplified={v => prefs.setRibbonSimple(v)} />
+          simplified={prefsState.ribbonSimple || isTablet} overflow={isTablet} onSimplified={v => prefs.setRibbonSimple(v)} />
       )}
       {readOnly && (
         <div className="sh-pastbar" role="status">
@@ -352,8 +356,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
             </EditorBoundary>
           ) : <FallbackEditor kind={plugin ? 'planned' : 'unknown'} onIO={openIO} typeId={c.type.id} />}
         </main>
+        {paneOpen && !focusMode && overlayPane && <button type="button" className="sh-edpane__scrim" aria-label={t('c.close')} onClick={() => setPaneOpen(false)} />}
         {paneOpen && !focusMode && (
-          <div className={cx('sh-edpane', isPhone && 'is-sheet', isPhone && `is-detent-${detent}`)} style={isPhone ? undefined : { width: paneState.width }}>
+          <div className={cx('sh-edpane', isPhone && 'is-sheet', isPhone && `is-detent-${detent}`, overlayPane && 'is-overlay')} style={isPhone ? undefined : { width: overlayPane ? Math.min(paneState.width, 380) : paneState.width }}>
             {!isPhone && <div className="sh-edpane__resize" role="separator" aria-orientation="vertical" aria-label={t('ed.resize')} aria-valuenow={paneState.width} aria-valuemin={260} aria-valuemax={640} tabIndex={0}
               onPointerDown={startResize}
               onKeyDown={e => { if (e.key === 'ArrowLeft') prefs.setPane(typeId, { width: Math.min(640, paneState.width + 20) }); if (e.key === 'ArrowRight') prefs.setPane(typeId, { width: Math.max(260, paneState.width - 20) }); }} />}

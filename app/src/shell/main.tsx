@@ -35,7 +35,8 @@ import { I } from '../ds';
 export interface ShellAppProps { runtime: ProjectRuntime; registry: TypeRegistry; prefs?: PrefsStore }
 
 export function ShellApp({ runtime, registry, prefs }: ShellAppProps) {
-  const isPhone = useMediaQuery('(max-width: 767px)');
+  // phone layout below 768 px, and on landscape phones whose height leaves too little canvas (R1 C-09: 844×390)
+  const isPhone = useMediaQuery('(max-width: 767px), (max-height: 519px) and (max-width: 1023px)');
   return (
     <ToastProvider>
       <ShellProvider runtime={runtime} registry={registry} isPhone={isPhone} prefs={prefs}>

@@ -512,3 +512,9 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-explorer__item.is-ghost { border: 1px dashed var(--line); }
 .sh-explorer__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-explorer__hint { margin: 0; font-size: 12px; }
+
+/* ---- R2 tablet layout (E34-F01-S02): panes overlay the canvas below 1024 px ---- */
+.sh-edpane.is-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 25; background: var(--surface); box-shadow: var(--float-shadow); }
+.sh-edpane.is-overlay .sh-edpane__resize { display: none; }
+.sh-edpane__scrim { position: absolute; inset: 0; z-index: 24; background: var(--overlay); border: 0; padding: 0; cursor: default; }
+@media (min-width: 768px) and (max-width: 1279px) { .sh-edhead__type { display: none; } .sh-search { width: 180px; } }
