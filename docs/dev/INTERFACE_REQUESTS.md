@@ -207,3 +207,58 @@ simplified ribbon (Ctrl F1) globally. **Option:** `ui.ribbon?: ComponentType<Edi
 
 ## 11. Approvals count (R0 placeholder)
 There is no approvals source yet. The rail badge shows the number of `to_verify` components as a stand-in.
+
+---
+
+# R1 – C plan-editor
+
+No frozen file was changed. Workarounds live in `types/floorplan/editor/` and `sdk/ui/`.
+
+## C-01 – floor plan input port for the underlay (agent A, `types/floorplan/index.ts`)
+E15-F04-S01 needs the underlay as an input of the floor plan. **Request:** add
+`input('underlay', 'ScaledUnderlay', '0..n', { pl: 'Podkład', en: 'Underlay' }, { policy: 'live' })` (or the
+underlay component's contract once agent D defines it). **Workaround:** the editor scans *all* inputs for an underlay-shaped
+payload (`editor/overlays.ts` `underlayPages`): ScaledUnderlay@1 (`blob` + row-major Mat3 px→mm) or
+`{ pages: [{ image | tileUrl | blob, transform (Mat3 | affine 6) | calibration { scale, origin, rotation }, width, height, opacity, vectors? }] }`.
+A PDF blob cannot be drawn without pdf.js – agent D should expose a raster `image` (or tile URL) per page; `vectors`
+(mm-calibrated polylines in px) feed Trace-mode snaps.
+
+## C-02 – geometry on survey readings (agents B/D, `contracts/sources.ts` Measurements@1, additive 1.1)
+E15-F04-S02 (cyan lines + amber Δ) and E15-F02-S03 ("from ⬡ Survey ↗") need readings tied to the plan.
+**Request (additive):** `Reading.between?: [{ wall, side }, { wall, side }]` (face-to-face), or `a?/b?: [x, y]` mm, and
+`Reading.param?: ParamPath` ('walls/P12.1/line'). Connector option `tolerance_mm` (default 5) for the Δ badge.
+**Workaround:** the editor already reads these optional fields tolerantly; without them no overlay lines are drawn.
+
+## C-03 – associative annotation dimensions (agent A, `commands.api.ts`)
+E15-F03-S05 "dimensions are associative to faces": `floorplan.addAnnotation` has only `at/to` points.
+**Request (additive):** `a?: FaceRef; b?: FaceRef` on `addAnnotation` (kind 'dimension'), stored in `annotations.yaml`
+`{ annotations: [{ id, kind, at, to?, text?, a?, b? }] }` and returned to the editor (part or `PlanSolution.annotations`).
+**Workaround:** the Dimension tool sends `{ kind: 'dimension', at, to }` with snapped face points; the editor reads
+`annotations.yaml` tolerantly. Room tags and the live wall/opening dimensions are generated from element values.
+
+## C-04 – PlanSolution additions (agent A, `kernel/api.ts`, additive)
+- `SolvedOpening.swing?: 'L' | 'R' | 'none'` and `side?: -1 | 1` – today door swings are drawn on side +1 at the start.
+- `PlanSolution.types?: WallType[]` – so the inspector lists the plan's own types. Today the editor offers presets
+  (`editor/presets.ts`) and sends `floorplan.upsertWallType` once per session before the first `addWall` of a preset type.
+
+## C-05 – command semantics the editor relies on (agent A – please confirm or tell the tech lead)
+- `moveWall.delta` is measured along the wall normal n = (−dy, dx) of a→b, i.e. towards side +1 (legacy: + coordinate).
+- `moveOpening.delta` / `setOpeningParam along` – legacy `along` is an absolute plan coordinate; the kernel's `from.along`
+  is from the host start. Switch `LEGACY_ALONG` in `editor/plan.ts` to `false` at integration.
+- `expression` travels in the claim (dispatch opts) for commands without an `expression` slot (moveWall, moveOpening,
+  transform …); the editor strips it from those payloads.
+- `addWall` with an explicit `id` (the editor generates W<n>) so "correct the last wall length" can `deleteElements` + `addWall`
+  with the same id. A `setWallLength` / `setWallEnds` command would make that one undo step (additive request).
+- `addOpening.id`, `addRoom.id` are sent explicitly for the same reason (typed follow-ups `setOpeningFromCorner`, `setRoom`).
+
+## C-06 – solve hook for the editor (tech lead at integration)
+`editor/fromLegacy.ts` `solvePlanView(parts, settings, ws, comp)` is the single place to swap in
+`kernel.solvePlan(model, { preview })`; drag previews call it with locally applied commands (`legacyByType` in
+`editor/Editor.tsx` – replace with the floor plan plugin's own `commands` list once A's `apply` exists).
+`authoredParams(parts)` returns claim stacks for the inspector and must be re-pointed at the new parts.
+`sdk/ui/length.ts parseLength` has the `Kernel.parseLength` signature/grammar (sums, products, parentheses, units,
+Polish comma, spaces); use one implementation for both.
+
+## C-07 – `openComponent` from the shell (agent F, EditorHost)
+The level switcher, "edit at source" and the Δ badge use `EditorProps.openComponent`; EditorHost does not pass it yet.
+**Workaround:** the editor navigates with `location.hash = '#/w/{ws}/c/{id}'` and `'#/w/{ws}/k/{connectorId}'` (ux.md §2.8).
