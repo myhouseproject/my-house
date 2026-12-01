@@ -138,7 +138,7 @@ export function displayNames(tables: Record<string, Record<string, unknown>[]>) 
   const level = (v: string) => levels.get(v) ?? levels.get(v.split('#').pop()!) ?? v;
   const room = (v: string) => v.split(/,\s*/).map(x => rooms.get(x) ?? rooms.get(x.split('#').pop()!) ?? x.split('#').pop()!).join(', ');
   return {
-    cell(col: string, v: Cell, row: Record<string, unknown>, table?: string): Cell {
+    cell(col: string, v: Cell, _row: Record<string, unknown>, table?: string): Cell {
       if (typeof v !== 'string') return v;
       if (table === 'Rooms' && col === 'room') return v;   // the room's own mark – the next columns hold number and name
       return col === 'kind' || col === 'kinds' ? kind(v) : col === 'level' ? level(v) : room(v);

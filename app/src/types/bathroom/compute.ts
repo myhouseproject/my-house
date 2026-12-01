@@ -28,6 +28,8 @@ export function view(part: BathroomPart, inputs: ResolvedInputs | undefined): Vi
   return { finishes, ctx, ...(room ? { room } : {}), ...(guessed ? { guessed } : {}), placements, points, requests, openRequests: requests.filter(r => !resolved.has(r.urn)), ...(layout ? { layout } : {}) };
 }
 
+/** Number and name of the room as a person reads it (the id only when it has neither). */
+const roomName = (r: View['room']) => (r ? [r.number ? String(r.number) : '', r.name].filter(Boolean).join(' ') || r.id : '');
 const part = (parts: Parts) => readPart<BathroomPart>(parts, PART);
 const DEPS = { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'placements', 'points', 'requests', 'layout'] };
 
@@ -46,7 +48,7 @@ export const outputs: Record<string, OutputDef> = {
         { id: 'finishes', what: { pl: 'Powierzchnie z okładziną', en: 'Surfaces with finish' }, n: v.finishes.length },
       ];
       return {
-        title: { pl: `Łazienka ${v.room?.id ?? ''} – stan`, en: `Bathroom ${v.room?.id ?? ''} – status` },
+        title: { pl: `Łazienka ${roomName(v.room)} – stan`.replace('  ', ' '), en: `Bathroom ${roomName(v.room)} – status`.replace('  ', ' ') },
         columns: [{ id: 'item', label: { pl: 'Pozycja', en: 'Item' }, type: 'string' }, { id: 'item_en', label: { pl: 'Pozycja (EN)', en: 'Item (EN)' }, type: 'string' }, { id: 'count', label: { pl: 'Liczba', en: 'Count' }, type: 'number', digits: 0 }],
         rows: rows.map(r => ({ id: r.id, cells: { item: r.what.pl, item_en: r.what.en, count: r.n } })),
         status: 'derived',

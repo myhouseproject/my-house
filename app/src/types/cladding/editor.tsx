@@ -28,6 +28,15 @@ const IC = {
 };
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const KIND_PL: Record<string, string> = { floor: 'Podłoga', wall: 'Ściany', ceiling: 'Sufit', reveal: 'Ościeża' };
+const BAND_KINDS = ['tiles', 'boards', 'panel', 'veneer', 'paint', 'plaster', 'resin', 'wallpaper', 'slats', 'carpet', 'ceiling', 'none'] as const;
+const BAND_KIND: Record<string, [string, string]> = { tiles: ['płytki', 'tiles'], boards: ['deski / panele podłogowe', 'boards'], panel: ['panele', 'panels'], veneer: ['kamień / cegła', 'stone / brick veneer'], paint: ['farba', 'paint'], plaster: ['tynk dekoracyjny', 'plaster'], resin: ['mikrocement / żywica', 'microcement / resin'], wallpaper: ['tapeta', 'wallpaper'], slats: ['lamele', 'slats'], carpet: ['wykładzina', 'carpet'], ceiling: ['sufit systemowy', 'ceiling system'], none: ['bez wykończenia', 'none'] };
+/** Name of a band kind (finish) in the UI language – never the stored code. */
+export const bandKindName = (k: string, locale: 'pl' | 'en') => BAND_KIND[k]?.[locale === 'pl' ? 0 : 1] ?? k;
+const CUT_KIND: Record<string, [string, string]> = { straight: ['proste', 'straight'], L: ['w kształcie L', 'L-shaped'], notch: ['z wycięciem', 'notched'], diagonal: ['ukośne', 'diagonal'], complex: ['złożone', 'complex'] };
+/** Name of a cut kind (cut analysis) in the UI language. */
+export const cutKindName = (k: string, locale: 'pl' | 'en') => CUT_KIND[k]?.[locale === 'pl' ? 0 : 1] ?? k;
+/** Name of a product kind (palette chip) in the UI language. */
+export const productKindName = (k: string, locale: 'pl' | 'en') => (locale === 'pl' ? PRODUCT_KIND_PL[k as ProductKind] : undefined) ?? k;
 const surfaceHash = (s: Pick<SurfaceRec, 'outline' | 'holes'>) => String(seedOf(JSON.stringify([s.outline, s.holes])));
 const isPieceKind = (k: string) => k === 'tiles' || k === 'boards' || k === 'panel' || k === 'veneer';
 type KindTab = 'floor' | 'wall' | 'ceiling';
@@ -380,7 +389,7 @@ function Palette({ t, products, armed, onArm, readOnly, onAdd, onAssign, selName
           <button draggable={!readOnly} onDragStart={e => { e.dataTransfer.setData('text/x-cladding-product', p.id); e.dataTransfer.effectAllowed = 'copy'; }}
             className={armed === p.id ? 'on' : ''} aria-pressed={armed === p.id} onClick={() => onArm(armed === p.id ? undefined : p.id)}>
             <i className="cl-swatch" style={{ background: p.color }} />
-            <span>{p.name}<span className="meta"> · {p.length_mm && p.width_mm ? `${p.length_mm}×${p.width_mm}` : p.kind}{p.source === 'library' ? ` · ${t('biblioteka', 'library')}` : ''}</span></span>
+            <span>{p.name}<span className="meta"> · {p.length_mm && p.width_mm ? `${p.length_mm}×${p.width_mm}` : productKindName(p.kind, t('pl', 'en') as 'pl' | 'en')}{p.source === 'library' ? ` · ${t('biblioteka', 'library')}` : ''}</span></span>
           </button>
           {armed === p.id && <div className="acts left">
             {selName && <button className="btn sm" disabled={readOnly} onClick={() => onAssign(p.id)}>{t(`Przypisz do ${selName}`, `Assign to ${selName}`)}</button>}
@@ -430,7 +439,7 @@ function BandPanel(p: {
       <h3 className="caps">{rec.name} · {t('pasy', 'bands')}</h3>
       <ul className="cl-bands">{[...design.bands].reverse().map(x => (
         <li key={x.id}><button className={band?.id === x.id ? 'on' : ''} aria-pressed={band?.id === x.id} onClick={() => p.onBand(x.id)}>
-          <b>{x.id}</b> {x.kind} · {(findProduct(p.products, x.product)?.name ?? x.product ?? t('bez produktu', 'no product'))}
+          <b>{x.id}</b> {bandKindName(x.kind, p.locale)} · {(findProduct(p.products, x.product)?.name ?? x.product ?? t('bez produktu', 'no product'))}
           <span className="meta num"> {Math.max(r1(x.from_mm), r1(b[1]))}–{Math.min(r1(x.to_mm), r1(b[3]))}</span></button></li>))}</ul>
       {rec.kind !== 'floor' && rec.kind !== 'ceiling' && <form className="cl-inline" onSubmit={e => { e.preventDefault(); const n = parseDisplayLength(splitAt); if (n !== undefined) p.onSplit(n, 'paint'); }}>
         <label>{t('Podziel na wysokości', 'Split at height')}<input inputMode="decimal" value={splitAt} onChange={e => setSplitAt(e.target.value)} /></label>
@@ -438,7 +447,7 @@ function BandPanel(p: {
       {band && <>
         <div className="cl-grid">
           <label>{t('Rodzaj', 'Kind')}<select value={band.kind} disabled={readOnly} onChange={e => p.onEdit({ kind: e.target.value as BandDesign['kind'] })}>
-            {(['tiles', 'boards', 'panel', 'veneer', 'paint', 'plaster', 'resin', 'wallpaper', 'slats', 'carpet', 'ceiling', 'none'] as const).map(k => <option key={k} value={k}>{{ tiles: t('płytki', 'tiles'), boards: t('deski / panele podłogowe', 'boards'), panel: t('panele', 'panels'), veneer: t('kamień / cegła', 'stone / brick veneer'), paint: t('farba', 'paint'), plaster: t('tynk dekoracyjny', 'plaster'), resin: t('mikrocement / żywica', 'microcement / resin'), wallpaper: t('tapeta', 'wallpaper'), slats: t('lamele', 'slats'), carpet: t('wykładzina', 'carpet'), ceiling: t('sufit systemowy', 'ceiling system'), none: t('bez wykończenia', 'none') }[k]}</option>)}</select></label>
+            {BAND_KINDS.map(k => <option key={k} value={k}>{bandKindName(k, p.locale)}</option>)}</select></label>
           <label>{t('Produkt', 'Product')}<select value={band.product ?? ''} disabled={readOnly} onChange={e => p.onEdit({ product: e.target.value || undefined })}>
             <option value="">—</option>{p.products.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>
           {isPieceKind(band.kind) && <>
@@ -502,7 +511,7 @@ function CutsPanel({ t, layout, hits, hover, onHover, minCut, readOnly, onRules 
       </div>
       {cuts.length > 0 && <table className="cl-table"><thead><tr><th>{t('Nr', 'No.')}</th><th className="r">{t('Wymiar [mm]', 'Size [mm]')}</th><th>{t('Cięcie', 'Cut')}</th><th>{t('Odpad', 'Offcut')}</th></tr></thead>
         <tbody>{cuts.map(p => <tr key={p.band + p.id} className={(p.small ? 'small ' : '') + (hover === p.id ? 'hover' : '')} onMouseEnter={() => onHover(p.id)} onMouseLeave={() => onHover(undefined)}>
-          <td>{p.small && <span aria-label={t('poniżej minimum', 'below minimum')}>⚠ </span>}{p.label ?? p.id}</td><td className="r num">{p.full ? t('cała', 'full') : `${r1(p.cutDims[0])} × ${r1(p.cutDims[1])}`}</td><td>{p.full ? t('otwór', 'hole') : p.kind}{hits.get(`${p.band}|${p.id}`) ? ` · ${hits.get(`${p.band}|${p.id}`)!.map(q => q.label).join(', ')}` : ''}</td><td className="meta">{p.reuseOf ? `← ${p.reuseOf}` : ''}</td></tr>)}</tbody></table>}
+          <td>{p.small && <span aria-label={t('poniżej minimum', 'below minimum')}>⚠ </span>}{p.label ?? p.id}</td><td className="r num">{p.full ? t('cała', 'full') : `${r1(p.cutDims[0])} × ${r1(p.cutDims[1])}`}</td><td>{p.full ? t('otwór', 'hole') : cutKindName(p.kind, t('pl', 'en') as 'pl' | 'en')}{hits.get(`${p.band}|${p.id}`) ? ` · ${hits.get(`${p.band}|${p.id}`)!.map(q => q.label).join(', ')}` : ''}</td><td className="meta">{p.reuseOf ? `← ${p.reuseOf}` : ''}</td></tr>)}</tbody></table>}
     </section>);
 }
 

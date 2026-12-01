@@ -159,12 +159,12 @@ export const checks: CheckDef[] = [{
     const active = options.active;
     for (const s of f?.finishes.filter(x => x.option === active) ?? []) {
       const small = s.pieces.filter(p => p.cut?.small).length;
-      if (small) out.push({ id: `${ctx.componentId}:small:${s.surface}`, severity: 'warning', component: ctx.componentId, urn: s.surface, message: `${s.surface}: ${small} docinek poniżej minimum (${part.minCut.mm ?? '–'} mm / ${part.minCut.fraction ? Math.round(part.minCut.fraction * 100) + '% płytki' : '–'}) – rozważ „Optymalizuj punkt startu”` });
-      if (s.status === 'assumed' || s.status === 'to_verify') out.push({ id: `${ctx.componentId}:assumed:${s.surface}`, severity: 'info', component: ctx.componentId, urn: s.surface, message: `${s.surface}: układ opiera się na danych założonych lub do weryfikacji – docinki mogą się zmienić` });
+      if (small) out.push({ id: `${ctx.componentId}:small:${s.surface}`, severity: 'warning', component: ctx.componentId, urn: s.surface, message: `${small} docinek poniżej minimum (${part.minCut.mm ?? '–'} mm / ${part.minCut.fraction ? Math.round(part.minCut.fraction * 100) + '% płytki' : '–'}) – rozważ „Optymalizuj punkt startu”` });
+      if (s.status === 'assumed' || s.status === 'to_verify') out.push({ id: `${ctx.componentId}:assumed:${s.surface}`, severity: 'info', component: ctx.componentId, urn: s.surface, message: `Układ opiera się na danych założonych lub do weryfikacji – docinki mogą się zmienić` });
     }
     const opt = options.options.find(o => o.id === active);
     for (const fin of opt?.finishes ?? []) for (const b of fin.bands) {
-      if (['tiles', 'boards', 'panel'].includes(b.kind) && !b.product) out.push({ id: `${ctx.componentId}:noproduct:${fin.surface}:${b.id}`, severity: 'warning', component: ctx.componentId, urn: fin.surface, message: `${fin.surface} ${b.id}: pas bez produktu` });
+      if (['tiles', 'boards', 'panel'].includes(b.kind) && !b.product) out.push({ id: `${ctx.componentId}:noproduct:${fin.surface}:${b.id}`, severity: 'warning', component: ctx.componentId, urn: fin.surface, message: `Pas ${b.id} bez produktu` });
     }
     return out;
   },
