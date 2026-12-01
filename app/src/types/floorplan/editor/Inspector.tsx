@@ -10,6 +10,7 @@ import { frame, kindIndex, openingOf, roomOf, wallOf } from './plan';
 import { WALL_TYPES } from './presets';
 import { RoomHeightPanel } from './RoomHeight';
 import type { RoomHeight } from '../heights';
+import { classifyRoom, ROOM_USE_LABEL, ROOM_USES } from '../../../kernel/rules/classify';
 
 export interface InspectorProps {
   sol: PlanSolution;
@@ -28,7 +29,21 @@ export interface InspectorProps {
   heights?: RoomHeight[];
   /** Direct dispatch with an explicit claim (accept a survey reading as a bound claim). */
   send?(cmd: Emitted, claim: ClaimInput): void;
+  /** B5: authored room use code and stated ventilation (from the rooms part). */
+  roomMeta?(id: string): { use: string; ventilation?: 'gravity' | 'mechanical' | 'none' };
 }
+
+/** Room uses offered by "Funkcja pomieszczenia" (written as the 'myhouse.use' classification the building rules read). */
+const USE_OPTIONS: { code: string; label: { pl: string; en: string } }[] = [
+  ...ROOM_USES.map(u => ({ code: u as string, label: ROOM_USE_LABEL[u] })),
+  { code: 'habitable,kitchen', label: { pl: 'pokój z aneksem kuchennym', en: 'room with kitchenette' } },
+];
+const VENT_OPTIONS = [
+  { code: 'auto', label: { pl: 'nieokreślona (z nazwy / okna)', en: 'not stated (name / window)' } },
+  { code: 'gravity', label: { pl: 'grawitacyjna (kanał wywiewny)', en: 'gravity (extract duct)' } },
+  { code: 'mechanical', label: { pl: 'mechaniczna (wentylator, rekuperacja)', en: 'mechanical (fan, MVHR)' } },
+  { code: 'none', label: { pl: 'brak', en: 'none' } },
+] as const;
 
 const KIND_LABEL: Record<string, { pl: string; en: string }> = {
   exterior: { pl: 'Ściana zewnętrzna', en: 'Exterior wall' }, structural: { pl: 'Ściana konstrukcyjna', en: 'Structural wall' },
@@ -115,6 +130,24 @@ function RoomPanel(p: InspectorProps & { id: string }) {
         </div>
         <button className="btn sm primary" hidden={p.readOnly}>{t('Zapisz', 'Save')}</button>
       </form>
+      {(() => {
+        const meta = p.roomMeta?.(r.id) ?? { use: '' }, fromName = classifyRoom(r.name).uses;
+        const auto = fromName.length ? fromName.map(u => ROOM_USE_LABEL[u][locale]).join(' + ') : t('nieznana', 'unknown');
+        return <>
+          <label className="field">{t('Funkcja pomieszczenia', 'Room use')}
+            <select data-room-use disabled={p.readOnly} value={meta.use} onChange={e => p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, use: e.target.value } })}>
+              <option value="">{t(`z nazwy: ${auto}`, `from the name: ${auto}`)}</option>
+              {USE_OPTIONS.map(o => <option key={o.code} value={o.code}>{o.label[locale]}</option>)}
+              {meta.use && !USE_OPTIONS.some(o => o.code === meta.use) && <option value={meta.use}>{meta.use}</option>}
+            </select>
+          </label>
+          <label className="field">{t('Wentylacja', 'Ventilation')}
+            <select data-room-ventilation disabled={p.readOnly} value={meta.ventilation ?? 'auto'} onChange={e => p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, ventilation: e.target.value } })}>
+              {VENT_OPTIONS.map(o => <option key={o.code} value={o.code}>{o.label[locale]}</option>)}
+            </select>
+          </label>
+        </>;
+      })()}
       {p.heights && p.send && <RoomHeightPanel sol={p.sol} rooms={[r.id]} heights={p.heights} params={p.params} locale={locale} readOnly={p.readOnly} emit={p.emit} send={p.send} explain={p.explain} />}
       <InspectorRows rows={[
         cellRow(t('Pole', 'Area'), r.area_m2, 'm²'), cellRow(t('Obwód', 'Perimeter'), r.perimeter_m, 'm'), cellRow(t('Kubatura', 'Volume'), r.volume_m3, 'm³'),

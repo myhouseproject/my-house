@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type * as Contract from '../../contracts';
 import { ParamSchema, ProvenanceSchema } from '../../sdk';
 import { ClassificationSchema, type Classification } from '../../contracts/classification';
+import { RoomVentilationSchema, type RoomVentilation } from '../../contracts/b5';
 import type { ReadingStatus, Status } from '../../sdk';
 
 export const WALLS = 'walls.yaml', OPENINGS = 'openings.yaml', ROOMS = 'rooms.yaml', LEVELS = 'levels.yaml', ISSUES = 'issues.yaml';
@@ -102,6 +103,8 @@ export const Room2 = z.object({
   evidence: z.object({ polygon_mm: z.array(Pt).min(3), area_m2: z.number().optional() }).optional(),
   finishes: z.record(z.string()).optional(),
   classification: ClassificationSchema.optional(),
+  /** B5: how the room is ventilated (room inspector); absent = not stated – the rules fall back to the name/openings. */
+  ventilation: RoomVentilationSchema.optional(),
   provenance: ProvenanceSchema,
 });
 export type Room2 = z.infer<typeof Room2>;
@@ -163,15 +166,17 @@ export type Rect = [number, number, number, number];   // minx, miny, maxx, maxy
 export type P2 = [number, number];
 
 // ───────────── output payloads ─────────────
-/** Geometry.Level@1.1 payload (+ `solution`: the kernel PlanSolution, additive – see INTERFACE_REQUESTS). */
+/** Geometry.Level@1.4 payload (+ `solution`: the kernel PlanSolution, additive – see INTERFACE_REQUESTS). */
 export interface GeometryLevel {
   level: { id: string; name: string; elevation_mm: number; ceiling_mm: number; wall_top_mm: number; slab_mm: number };
   walls: { urn: string; id: string; group: string; kind: 'wall_core' | 'partition' | 'column'; axis?: 'x' | 'y'; rect: Rect; footprint: P2[]; thickness_mm: number; length_mm: number; z_bottom_mm: number; z_top_mm: number; type?: string; classification?: Classification; status: Status }[];
   frozen: { urn: string; id: string; kind: string; footprint: P2[]; z_bottom_mm: number; z_top_mm: number; status: Status }[];
   openings: { urn: string; id: string; type: 'window' | 'door' | 'passage'; host: string; axis?: 'x' | 'y'; rect: Rect; footprint: P2[]; along_mm: number; width_mm: number; sill_mm: number; head_mm: number; rooms: number[]; label?: string; classification?: Classification; status: Status }[];
-  rooms: { urn: string; id: string; number: number; name: string; polygon: P2[]; area_m2: number; perimeter_mm: number; clearHeight_mm: number; reported_area_m2?: number; classification?: Classification; status: Status }[];
+  rooms: { urn: string; id: string; number: number; name: string; polygon: P2[]; area_m2: number; perimeter_mm: number; clearHeight_mm: number; reported_area_m2?: number; classification?: Classification; ventilation?: RoomVentilation; status: Status }[];
   slabs: { urn: string; outline: P2[]; thickness_mm: number; top_mm: number; status: Status }[];
   status?: ReadingStatus;
+  /** 1.4: plan bearing of true north (deg clockwise from plan up) – the floor plan's `northDeg` setting, default 0. */
+  northDeg?: number;
   solution?: unknown;
 }
 

@@ -100,13 +100,33 @@ describe('building checks (WT 2026)', () => {
     const keys = rules(g);
     expect(keys).toEqual(['wt26.ventilation.vent-wet-rooms:R4', 'wt26.ventilation.vent-wet-rooms:R5']);
     const f = run(g).find(x => x.element === 'R4')!;
-    expect(f.severity).toBe('warning'); expect(f.message.pl).toContain('brak wentylacji'); expect(f.hint.pl).toContain('wentylacja');
+    expect(f.severity).toBe('warning'); expect(f.message.pl).toContain('brak wentylacji'); expect(f.hint.pl).toContain('Wentylacja');
     // markers: room name, opening label, authored use code, whole-house mechanical ventilation
     g.rooms.find(r => r.id === 'R4')!.name = 'WC (wentylacja)';
     g.rooms.find(r => r.id === 'R5')!.classification = [{ system: ROOM_USE_SYSTEM, code: 'bathroom,vent' }];
     expect(rules(g)).toEqual([]);
     const h = house(); h.openings = h.openings.filter(o => o.id !== 'O4');
     expect(rules(h, { mechanicalVentilation: true })).toEqual([]);
+  });
+
+  it('room ventilation property (Geometry.Level@1.4): gravity/mechanical clears it, "none" is reported even with a window, the name stays a fallback', () => {
+    const g = house(); g.openings = g.openings.filter(o => !['O4', 'O5'].includes(o.id));
+    g.rooms.find(r => r.id === 'R4')!.ventilation = 'gravity';
+    g.rooms.find(r => r.id === 'R5')!.ventilation = 'mechanical';
+    expect(rules(g)).toEqual([]);
+    const f = run(house({ rooms: house().rooms.map(r => (r.id === 'R6' ? { ...r, ventilation: 'none' as const } : r)) })).find(x => x.element === 'R6')!;
+    expect(f.key).toBe('wt26.ventilation.vent-wet-rooms:R6:none');
+    expect(f.message.pl).toContain('„brak”'); expect(f.hint.pl).toContain('Wentylacja');
+    expect(f.source.pl).toBe('WT 2026 §146 ust. 2; §149 ust. 2 (dawniej WT 2002 §147 ust. 2; §150 ust. 2) · wt26.ventilation.vent-wet-rooms');
+    // an explicit "none" beats a name marker; no property → the name marker still counts
+    const n = house(); n.openings = n.openings.filter(o => o.id !== 'O4');
+    const wc = n.rooms.find(r => r.id === 'R4')!; wc.name = 'WC (wentylacja)';
+    expect(rules(n)).toEqual([]);
+    wc.ventilation = 'none';
+    expect(rules(n)).toEqual(['wt26.ventilation.vent-wet-rooms:R4:none']);
+    // the hint points at the room property, not at typing "wentylacja" into the name
+    const m = house(); m.openings = m.openings.filter(o => o.id !== 'O4');
+    expect(run(m).find(x => x.element === 'R4')!.hint.pl).toContain('ustaw „Wentylacja”');
   });
 
   it('window-to-floor ratio below 1:8 for rooms for people (and kitchens), not for a hall', () => {

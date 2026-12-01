@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, type LoadedComponent } from './test-utils';
+import { applyCommand, computeOutput, type LoadedComponent } from './test-utils';
+import { contracts } from '../../contracts';
+import type { GeometryLevel } from './model';
 import floorplan from './index';
 import { demoComponent, legacyParts, legacyRefs } from './fixtures';
 import { planParts, solveParts } from './plan-model';
@@ -76,6 +78,26 @@ describe('floor plan commands (full catalogue)', () => {
     expect(sol(c).surfaces.find(s => s.urn === 'R01.S1')!.face!.wall).toBe('N');
     c = run(c, 'floorplan.addSeparator', { a: [150, 3000], b: [4940, 3000] });
     expect(sol(c).problems.map(p => p.code)).toContain('face-no-seed');
+  });
+  it('B5: room use picker and ventilation property → classification myhouse.use + Geometry.Level@1.4 ventilation; plan north on the level', () => {
+    let c = run(base(), 'floorplan.setRoom', { room: 'R01', use: 'bathroom', ventilation: 'gravity' });
+    const r = planParts(c.parts).rooms.rooms.find(x => x.id === 'R01')!;
+    expect(r.ventilation).toBe('gravity');
+    expect(r.classification?.find(x => x.system === 'myhouse.use')).toEqual({ system: 'myhouse.use', code: 'bathroom' });
+    expect(r.classification?.some(x => x.system === 'ifc4x3')).toBe(true);           // the kind's defaults stay next to the use
+    const lvl = computeOutput(floorplan, c, 'level', {}) as GeometryLevel;
+    expect(lvl.rooms.find(x => x.id === 'R01')).toMatchObject({ ventilation: 'gravity' });
+    expect(lvl.northDeg).toBe(0);
+    expect(contracts.get('Geometry.Level')!.version).toBe('1.4.0');
+    expect(contracts.get('Geometry.Level')!.schema.safeParse(lvl).success).toBe(true);
+    expect(contracts.get('Geometry.Level')!.schema.safeParse({ ...lvl, rooms: lvl.rooms.map(x => ({ ...x, ventilation: 'windy' })) }).success).toBe(false);
+    // back to "from the name" / "not stated": nothing authored is left
+    c = run(c, 'floorplan.setRoom', { room: 'R01', use: '', ventilation: 'auto' });
+    const back = planParts(c.parts).rooms.rooms.find(x => x.id === 'R01')!;
+    expect(back.ventilation).toBeUndefined(); expect(back.classification).toBeUndefined();
+    expect(() => run(c, 'floorplan.setRoom', { room: 'R01', use: 'sauna' })).toThrow();
+    const n = { ...c, component: { ...c.component, settings: { ...c.component.settings, northDeg: -30 } } };
+    expect((computeOutput(floorplan, n, 'level', {}) as GeometryLevel).northDeg).toBe(330);
   });
   it('driving dimensions: add, then retarget (R07-style replay: +52,6 mm)', () => {
     let c = run(base(), 'floorplan.addDimension', { a: { wall: 'W', side: 1, face: 'finish' }, b: { wall: 'P1', side: -1, face: 'finish' }, axis: 'x', target: 4790 }, { status: 'measured' });

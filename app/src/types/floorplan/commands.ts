@@ -10,6 +10,12 @@ import type { FloorplanCommands as C } from './commands.api';
 import { Edit, newP, prov, setP } from './edit';
 import { buildModel, planParts, solveParts } from './plan-model';
 import type { Opening2, Wall2 } from './model';
+import { defaultClassification, ROOM_KIND } from '../../contracts/classification';
+import { ROOM_USE_SYSTEM, ROOM_USES } from '../../kernel/rules/classify';
+
+/** 'myhouse.use' code: comma-separated room uses (kernel/rules/classify.ts ROOM_USES), '' = read the use from the name. */
+const USE_ONE = ROOM_USES.join('|'), USE_CODE = new RegExp(`^((${USE_ONE})(,(${USE_ONE}))*)?$`);
+const VENT_PL = { gravity: 'grawitacyjna', mechanical: 'mechaniczna', none: 'brak', auto: 'nieokreślona' } as const;
 import { mergeRooms, splitRooms } from './rooms-fix';
 import { KIND_RANK, followMoved, framesOf, hostAt, kernelNormal, setEndPoint, type Fr } from './joins';
 
@@ -419,18 +425,31 @@ export const addRoom = defineCommand<C['floorplan.addRoom']>({
   examples: () => [{ number: 99, name: 'Schowek', seed: [100, 100] as [number, number] }],
 });
 export const setRoom = defineCommand<C['floorplan.setRoom']>({
-  type: 'floorplan.setRoom', schema: z.object({ room: z.string(), name: z.string().optional(), number: z.number().int().optional(), seed: Pt.optional(), clearHeight: pos.optional(), s1: Face.optional() }),
+  type: 'floorplan.setRoom', schema: z.object({ room: z.string(), name: z.string().optional(), number: z.number().int().optional(), seed: Pt.optional(), clearHeight: pos.optional(), s1: Face.optional(),
+    use: z.string().regex(USE_CODE).optional(), ventilation: z.enum(['gravity', 'mechanical', 'none', 'auto']).optional() }),
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts), r = e.room(p.room);
     if (p.name !== undefined) r.name = p.name;
+    if (p.ventilation !== undefined) { if (p.ventilation === 'auto') delete r.ventilation; else r.ventilation = p.ventilation; }
+    if (p.use !== undefined) {
+      // the use lives in the room's classification ('myhouse.use'); the IFC/Uniclass defaults stay next to it
+      const had = r.classification, base = had ?? defaultClassification(ROOM_KIND) ?? [];
+      const old = base.find(c => c.system === ROOM_USE_SYSTEM)?.code.split(/[,+\s]+/) ?? [];
+      const rest = base.filter(c => c.system !== ROOM_USE_SYSTEM);
+      const code = [...p.use.split(/[,+\s]+/).filter(Boolean), ...(old.includes('vent') ? ['vent'] : [])].join(',');
+      if (code) r.classification = [...rest, { system: ROOM_USE_SYSTEM, code }];
+      else if (!had || JSON.stringify(rest) === JSON.stringify(defaultClassification(ROOM_KIND) ?? [])) delete r.classification;
+      else r.classification = rest;
+    }
     if (p.number !== undefined) r.number = p.number;
     if (p.seed) r.seed = [r1(p.seed[0]), r1(p.seed[1])];
     if (p.clearHeight !== undefined) r.clear_height = setP(r.clear_height, p.clearHeight, ctx);
     if (p.s1) { e.wall(p.s1.wall); r.s1 = p.s1; }
     return e.touch('rooms').done();
   },
-  describe: (p, l) => L(l, `Pomieszczenie ${p.room}${p.name ? ` „${p.name}”` : ''}`, `Room ${p.room}${p.name ? ` "${p.name}"` : ''}`),
-  examples: parts => firstRoom(parts).map(r => ({ room: r.id, name: `${r.name} (zmiana)`, clearHeight: 2550 })),
+  describe: (p, l) => L(l, `Pomieszczenie ${p.room}${p.name ? ` „${p.name}”` : ''}${p.use !== undefined ? ` – funkcja: ${p.use || 'z nazwy'}` : ''}${p.ventilation ? ` – wentylacja: ${VENT_PL[p.ventilation]}` : ''}`,
+    `Room ${p.room}${p.name ? ` "${p.name}"` : ''}${p.use !== undefined ? ` – use: ${p.use || 'from name'}` : ''}${p.ventilation ? ` – ventilation: ${p.ventilation}` : ''}`),
+  examples: parts => firstRoom(parts).flatMap(r => [{ room: r.id, name: `${r.name} (zmiana)`, clearHeight: 2550 }, { room: r.id, use: 'bathroom', ventilation: 'gravity' as const }, { room: r.id, use: '', ventilation: 'auto' as const }]),
 });
 /** R2 heights: clear height of one or many rooms in ONE command (multi-select), or `reset` back to the level default. */
 export const setRoomHeights = defineCommand<{ rooms: string[]; clearHeight?: number; reset?: boolean; expression?: string }>({

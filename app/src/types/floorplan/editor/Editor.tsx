@@ -16,7 +16,7 @@ import {
 import { commands as planCommands, resistanceOf } from '../commands';
 import { buildPlanDisplay, PLAN_BG } from './display';
 import { prepare } from './emit';
-import { authoredParams, openingDeltaSign, planTypes, readable, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
+import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
 import { Inspector } from './Inspector';
 import { heightColor, heightItems, labelPoint } from './heights';
 import { heightReadings, roomHeights } from '../heights';
@@ -480,7 +480,8 @@ export default function FloorplanEditor(props: EditorProps) {
   };
   const inspector = (
     <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select} readOnly={readOnly}
-      sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} heights={heights} send={sendChecked} />
+      sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} heights={heights} send={sendChecked}
+      roomMeta={id => roomMeta(parts, id)} />
   );
   const size = api.current?.size();
   const dim = toolId === 'select' ? selectTool.dim : null;

@@ -8,7 +8,10 @@ import { citation, DERIVED, needsVerify, RULES, type RuleMeta, type RuleSeverity
 export interface RoomFact {
   urn: string; id: string; name: string; area_m2: number; clearHeight_mm: number;
   uses: RoomUse[]; useSource: 'classification' | 'name' | 'none';
-  /** Ventilation marker found (name, classification code 'vent' or an opening label). */
+  /** Ventilation as set in the room inspector (Geometry.Level@1.4 `ventilation`); absent = not stated. */
+  ventilation?: 'gravity' | 'mechanical' | 'none';
+  /** Room is ventilated: the stated ventilation (gravity/mechanical) or – when not stated – a marker in the name,
+   *  the classification code 'vent' or an opening label (fallback). */
   ventMarker: boolean;
 }
 export interface OpeningFact {
@@ -49,9 +52,9 @@ export interface Finding {
 
 // ───────────── facts ─────────────
 type Cls = readonly { system: string; code: string }[] | undefined;
-/** The Geometry.Level@1.1 payload shape the rules read (structural – the contract type lives with its producer). */
+/** The Geometry.Level@1.4 payload shape the rules read (structural – the contract type lives with its producer). */
 export interface LevelLike {
-  rooms: { urn: string; id: string; number: number; name: string; area_m2: number; clearHeight_mm: number; classification?: Cls }[];
+  rooms: { urn: string; id: string; number: number; name: string; area_m2: number; clearHeight_mm: number; classification?: Cls; ventilation?: 'gravity' | 'mechanical' | 'none' }[];
   openings: { urn: string; id: string; type: 'window' | 'door' | 'passage'; host: string; width_mm: number; sill_mm: number; head_mm: number; rooms: number[]; label?: string }[];
   walls: { id: string; kind: string }[];
   /** Kernel PlanSolution (optional) – exterior walls are read from its wall kinds when present. */
@@ -71,8 +74,10 @@ export function factsFromLevel(g: LevelLike): BuildingFacts {
   const rooms: RoomFact[] = g.rooms.map(r => {
     const c = classifyRoom(r.name, r.classification ?? undefined);
     const code = r.classification?.find(x => x.system === ROOM_USE_SYSTEM)?.code ?? '';
-    const ventMarker = VENT_MARKER.test(r.name) || /\bvent\b/.test(code.replace(/[,+]/g, ' ')) || openings.some(o => o.rooms.includes(r.id) && !!o.label && VENT_MARKER.test(o.label));
-    return { urn: r.urn, id: r.id, name: r.name, area_m2: r.area_m2, clearHeight_mm: r.clearHeight_mm, uses: c.uses, useSource: c.source, ventMarker };
+    const v = r.ventilation === 'gravity' || r.ventilation === 'mechanical' || r.ventilation === 'none' ? r.ventilation : undefined;
+    const ventMarker = v ? v !== 'none'
+      : VENT_MARKER.test(r.name) || /\bvent\b/.test(code.replace(/[,+]/g, ' ')) || openings.some(o => o.rooms.includes(r.id) && !!o.label && VENT_MARKER.test(o.label));
+    return { urn: r.urn, id: r.id, name: r.name, area_m2: r.area_m2, clearHeight_mm: r.clearHeight_mm, uses: c.uses, useSource: c.source, ...(v ? { ventilation: v } : {}), ventMarker };
   });
   return { rooms, openings };
 }
@@ -200,15 +205,21 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
     }
   }
 
-  // 5. ventilation of bathrooms, WCs and kitchens
+  // 5. ventilation of bathrooms, WCs and kitchens (WT 2026 §146 ust. 2, §149 ust. 2): a window or a stated/marked
+  // ventilation clears it; a room explicitly set to "brak" is reported even with a window (it is the extract side)
   if (!opts.mechanicalVentilation) {
     const R = RULES.ventWetRooms;
+    const setIt = { pl: 'Zaznacz pomieszczenie na rzucie i ustaw „Wentylacja”: grawitacyjna (kanał wywiewny) lub mechaniczna (wentylator, rekuperacja).', en: 'Select the room on the plan and set "Ventilation": gravity (extract duct) or mechanical (fan, MVHR).' };
     for (const r of f.rooms) {
-      if (!(has(r, 'bathroom') || has(r, 'wc') || has(r, 'kitchen')) || r.ventMarker || windowsOf(r).length) continue;
+      if (!(has(r, 'bathroom') || has(r, 'wc') || has(r, 'kitchen'))) continue;
       const what = has(r, 'kitchen') ? { pl: 'kuchnia', en: 'kitchen' } : { pl: 'pomieszczenie sanitarne', en: 'sanitary room' };
-      add(R, r, { pl: `${label(r)}: brak wentylacji – ${what.pl} nie ma okna ani oznaczonej wentylacji (wywiewu).`, en: `${label(r)}: no ventilation – the ${what.en} has no window and no marked ventilation (extract).` },
-        { pl: 'Dodaj kanał wentylacji grawitacyjnej lub wentylator wywiewny i oznacz go: dopisz „wentylacja” w nazwie pomieszczenia albo w oznaczeniu kratki (np. „Łazienka · wentylacja”, także przy rekuperacji).', en: 'Add a gravity duct or an extract fan and mark it: add "wentylacja" to the room name or a grille label (e.g. "Bathroom · wentylacja", also with MVHR).' },
-        { severity: 'warning' });
+      if (r.ventilation === 'none')
+        add(R, r, { pl: `${label(r)}: wentylacja ustawiona na „brak” – ${what.pl} wymaga wywiewu (powietrze przepływa z pokoi do kuchni i pomieszczeń sanitarnych).`, en: `${label(r)}: ventilation set to "none" – the ${what.en} needs extract (air flows from the rooms to the kitchen and sanitary rooms).` },
+          { pl: `Dodaj kanał wentylacji grawitacyjnej lub wentylator wywiewny. ${setIt.pl}`, en: `Add a gravity duct or an extract fan. ${setIt.en}` }, { severity: 'warning' }, 'none');
+      else if (!r.ventMarker && !windowsOf(r).length)
+        add(R, r, { pl: `${label(r)}: brak wentylacji – ${what.pl} nie ma okna ani ustawionej wentylacji (wywiewu).`, en: `${label(r)}: no ventilation – the ${what.en} has no window and no ventilation set (extract).` },
+          { pl: `${setIt.pl} Bez kanału lub wentylatora dodaj go w projekcie.`, en: `${setIt.en} Without a duct or fan, add one to the design.` },
+          { severity: 'warning' });
     }
   }
 
@@ -216,7 +227,7 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
   for (const r of f.rooms) if (r.useSource === 'none')
     out.push({ key: `rules.unclassified:${r.id}`, rule: { ...RULES.hHabitable, id: 'rules.room-use', kind: 'practice', severity: 'info', confidence: 'high', title: { pl: 'Funkcja pomieszczenia', en: 'Room use' }, params: {} },
       severity: 'info', element: r.id, elementUrn: r.urn,
-      message: { pl: `${r.id}: nieznana funkcja pomieszczenia – nadaj nazwę (np. „Sypialnia”, „Łazienka”, „Garaż”), aby sprawdzić wymagania WT.`, en: `${r.id}: unknown room use – name the room (e.g. "Bedroom", "Bathroom", "Garage") so the WT requirements can be checked.` },
+      message: { pl: `${r.id}: nieznana funkcja pomieszczenia – wybierz „Funkcja pomieszczenia” w inspektorze albo nadaj nazwę (np. „Sypialnia”, „Łazienka”, „Garaż”), aby sprawdzić wymagania WT.`, en: `${r.id}: unknown room use – pick "Room use" in the inspector or name the room (e.g. "Bedroom", "Bathroom", "Garage") so the WT requirements can be checked.` },
       hint: { pl: `Rozpoznawane funkcje: ${Object.values(ROOM_USE_LABEL).map(x => x.pl).join(', ')}.`, en: `Recognised uses: ${Object.values(ROOM_USE_LABEL).map(x => x.en).join(', ')}.` },
       source: { pl: 'my-house · klasyfikacja pomieszczeń', en: 'my-house · room classification', verify: false } });
 
