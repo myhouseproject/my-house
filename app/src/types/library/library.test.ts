@@ -162,3 +162,24 @@ describe('library – conformance kit and 300-step fuzz', () => {
     }
   }, 60_000);
 });
+
+describe('legacy catalogue import (E31-F01-S02) – synthetic shapes', () => {
+  it('maps tile formats, fittings, textures and owner prices to a valid library part', async () => {
+    const { legacyToLibrary, parsePriceCsv } = await import('./legacy');
+    const prices = parsePriceCsv('id;amount;unit;date;source\nacme-alpha-60x120;99,90;m2;2026-03-01;Sklep A;Hurt A\nFX-1;450;pcs;2026-03-02;Oferta 12;;ordered\n');
+    const { library: l, warnings } = legacyToLibrary({
+      tiles: { provenance: { date: '2026-01-01' }, manufacturers: { acme: { name: 'Acme Ceramika', website: 'https://example.invalid', collections: { alpha: { name: 'Alpha', surfaces: ['MAT'], rectified: true,
+        formats: [{ nominal_cm: '60x120', actual_mm: [598, 1198], thickness_mm: 8 }, { nominal_cm: '80x80', actual_mm: [798, 798], thickness_mm: 8 }] } } } } },
+      fixtures: { provenance: { type: 'ordered', source_id: 'synthetic' }, fixtures: { mixer: { id: 'FX-1', manufacturer: 'Acme Armatura', name: 'Bateria', product_code: 'FX-1', quantity: 2 },
+        tub: { id: 'TUB', name: 'Wanna', dimensions_mm: { length: 1700, width: 750, height: 600 } } } },
+      atlases: [{ variant: 'acme_alpha', tile_format: '120x60', label: 'Alpha tex', tile_size_mm: [1200, 600], file: 'atlas-acme.jpg' }],
+    }, { formats: ['120x60'], prices });
+    expect(l.products.map(p => p.id)).toEqual(['acme-alpha-60x120', 'fx-1', 'tub']);
+    expect(l.products[0]).toMatchObject({ actual_mm: { w: 1198, h: 598 }, thickness_mm: 8, nominal: '60×120', texture: { blob: 'import/textures/atlas-acme.jpg', size_mm: [1200, 600] }, prices: [{ amount: 99.9, supplier: 'Hurt A' }] });
+    expect(l.products[1]).toMatchObject({ category: 'fixture', status: 'ordered', sku: 'FX-1', prices: [{ amount: 450, status: 'ordered' }] });
+    expect(l.products[2].size_mm).toEqual({ w: 1700, d: 750, h: 600 });
+    expect(warnings).toEqual(['tub: brak obserwacji ceny (dodaj wiersz w --prices albo w edytorze biblioteki)']);
+    expect(l.templates[0].products).toEqual(['fx-1', 'tub']);
+    expect(() => parsePriceCsv('x;1;kg;2026-01-01;s')).toThrow(/Zły wiersz/);
+  });
+});
