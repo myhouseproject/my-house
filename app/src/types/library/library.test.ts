@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import { applyCommand, computeOutput, type LoadedComponent, type ProjectState } from '../../sdk';
+import { runConformance, formatReport } from '../../sdk/conformance';
+import { runFuzz, formatFuzzReport } from '../../sdk/fuzz';
+import { contracts, ProductRefV1_1, TypeLibraryV1_1, productsOf } from '../../contracts';
+import library from './index';
+import { DEMO_LIBRARY, libraryComponent } from './fixtures';
+import { LibraryPart, pricePerM2, latestPrice } from './model';
+import { usedIn, filterProducts, downstream } from './usage';
+import { analyse, convexHull, decimate, guessUnit, normalisingMatrix, apply, footprintSymbol } from './geometry';
+
+const demo = () => libraryComponent(library, 'lib', DEMO_LIBRARY);
+const lib = (c: LoadedComponent) => LibraryPart.parse(c.parts['library.yaml']);
+const next = (c: LoadedComponent, type: string, payload: unknown): LoadedComponent => ({ ...c, parts: applyCommand(library, c, type, payload as never) });
+
+describe('library (E31-F01-S01)', () => {
+  it('publishes the whole catalogue as ProductRef 1.1 (valid as 1.0 too) with stable URNs', () => {
+    const out = computeOutput(library, demo(), 'products') as { product: { urn: string }; products: { urn: string; name: string }[]; library: { revision: number } };
+    expect(ProductRefV1_1.schema.safeParse(out).success).toBe(true);
+    expect(contracts.get('ProductRef', '1.0.0')!.schema.safeParse(out).success).toBe(true);
+    expect(out.products).toHaveLength(6);
+    expect(out.product.urn).toBe('demo/lib#demo-marmur-120x60');
+    expect(productsOf(out)[0].urn).toBe(out.product.urn);
+    // rename keeps the URN; revision grows
+    const renamed = next(demo(), 'library.updateProduct', { id: 'demo-marmur-120x60', patch: { name: 'Nowa nazwa' } });
+    const out2 = computeOutput(library, renamed, 'products') as typeof out;
+    expect(out2.products[0]).toMatchObject({ urn: 'demo/lib#demo-marmur-120x60', name: 'Nowa nazwa' });
+    expect(out2.library.revision).toBe(out.library.revision + 1);
+  });
+  it('empty library publishes a valid placeholder and an empty catalogue', () => {
+    const c = libraryComponent(library, 'e', { ...DEMO_LIBRARY, products: [] });
+    const out = computeOutput(library, c, 'products') as { products: unknown[] };
+    expect(out.products).toEqual([]);
+    expect(contracts.resolve('ProductRef@^1')!.schema.safeParse(out).success).toBe(true);
+  });
+  it('TypeLibrary 1.1 with nominal/structural sizes; patterns include the FinishLayout ids', () => {
+    const t = computeOutput(library, demo(), 'types') as { wallTypes: unknown[]; slabTypes: unknown[]; openingTypes: { width_mm: number; nominal: unknown }[] };
+    expect(TypeLibraryV1_1.schema.safeParse(t).success).toBe(true);
+    expect(t.wallTypes).toHaveLength(2); expect(t.slabTypes).toHaveLength(1);
+    expect(t.openingTypes[0]).toMatchObject({ width_mm: 900, nominal: { width_mm: 800, height_mm: 2000 } });
+    const p = computeOutput(library, demo(), 'patterns') as { patterns: { id: string }[] };
+    expect(p.patterns.map(x => x.id)).toEqual(['grid', 'brick-1/2', 'brick-1/3', 'herringbone', 'chevron']);
+  });
+  it('prices: dated observations with source, latest wins, per-m² derivation', () => {
+    const l = lib(demo());
+    expect(latestPrice(l.products[0])!.amount).toBe(109);
+    expect(pricePerM2(l.products[2])).toBeCloseTo(1450 / (1.198 * 2.798), 1);
+    const c = next(demo(), 'library.addPrice', { id: 'demo-marmur-120x60', price: { amount: 99, currency: 'PLN', unit: 'm2', date: '2026-03-01', source: 'Oferta X' } });
+    expect(latestPrice(lib(c).products[0])!.amount).toBe(99);
+    expect(() => applyCommand(library, demo(), 'library.addPrice', { id: 'demo-marmur-120x60', price: { amount: 1, currency: 'PLN', unit: 'm2', date: '1.3.2026', source: 'x' } })).toThrow();
+    const r = next(c, 'library.removePrice', { id: 'demo-marmur-120x60', index: 2 });
+    expect(lib(r).products[0].prices).toHaveLength(2);
+  });
+  it('import merges by id; add mode suffixes clashes', () => {
+    const merged = next(demo(), 'library.import', { library: { products: [{ ...DEMO_LIBRARY.products[0], name: 'X' }] }, mode: 'merge' });
+    expect(lib(merged).products.filter(p => p.id === 'demo-marmur-120x60').map(p => p.name)).toEqual(['X']);
+    const added = next(demo(), 'library.import', { library: { products: [DEMO_LIBRARY.products[0]] }, mode: 'add' });
+    expect(lib(added).products.map(p => p.id)).toContain('demo-marmur-120x60-2');
+  });
+  it('geometry sets size, model asset and the plan symbol from the footprint; null removes them', () => {
+    const g = { blob: 'blobs/x.glb', format: 'glb', bbox_m: { min: [-0.3, 0, -0.2], max: [0.3, 0.8, 0.2] }, footprint_mm: [[-300, -200], [300, -200], [300, 200], [-300, 200]], triangles: 10 };
+    const c = next(demo(), 'library.setGeometry', { id: 'demo-szafka-80', geometry: g });
+    const l = lib(c), p = l.products.find(x => x.id === 'demo-szafka-80')!;
+    expect(p.size_mm).toEqual({ w: 600, d: 400, h: 800 });
+    expect(p.assets).toEqual([{ kind: 'model', blob: 'blobs/x.glb' }]);
+    expect(l.symbols.find(s => s.id === 'sym-demo-szafka-80')!.footprint_mm).toHaveLength(4);
+    const r = lib(next(c, 'library.setGeometry', { id: 'demo-szafka-80', geometry: null }));
+    expect(r.products.find(x => x.id === 'demo-szafka-80')!.geometry).toBeUndefined();
+    expect(r.symbols.some(s => s.id === 'sym-demo-szafka-80')).toBe(false);
+  });
+  it('hygiene checks flag tiles without actual size and products without a price', () => {
+    const c = next(demo(), 'library.updateProduct', { id: 'demo-marmur-120x60', patch: {}, unset: ['actual_mm'] });
+    const probs = library.checks![0].run({ componentId: 'lib', workspace: 'demo', typeVersion: '1', settings: {}, log: () => undefined }, c.parts, {});
+    expect(probs.map(p => p.id)).toEqual(expect.arrayContaining(['library.size.lib.demo-marmur-120x60', 'library.price.lib.demo-szafka-80']));
+  });
+});
+
+describe('library hub (E31-F01-S05): used in, filters', () => {
+  const project = (): ProjectState => {
+    const l = demo();
+    const mk = (id: string, type: string, src: string | null, parts: Record<string, unknown>) => ({
+      component: { schema: 'myhouse.component/1' as const, id, workspace: 'demo', type: { id: type, version: '1.0.0' }, name: id.toUpperCase(), parts: [], settings: {},
+        connectors: src ? [{ id: 'c', target: { port: 'products' }, source: { component: src, port: 'products' }, policy: 'live' as const }] : [],
+        lifecycle: { created: { at: '2026-01-01T00:00:00Z', by: 'owner' }, modified: { at: '2026-01-01T00:00:00Z', by: 'owner' } } },
+      parts: parts as never,
+    });
+    return {
+      workspace: { schema: 'myhouse.workspace/1', id: 'demo', name: 'D', kind: 'sandbox', units: { length: 'mm', area: 'm2', currency: 'PLN' }, stage: 'concept', folders: [], settings: {}, roles: [] },
+      components: {
+        lib: l,
+        clad: mk('clad', 'myhouse.cladding', 'lib', { 'cladding.yaml': { bands: [{ product: 'demo-marmur-120x60' }] } }),
+        costs: mk('costs', 'myhouse.costs', 'clad', { 'c.yaml': { lines: ['demo/lib#demo-marmur-120x60', 'demo-marmur-120x60-2'] } }),
+        other: mk('other', 'myhouse.bathroom', null, { 'b.yaml': { x: 'demo-wanna-180' } }),
+      },
+    };
+  };
+  it('downstream lineage (direct and indirect), only components that mention the product', () => {
+    const p = project();
+    expect([...downstream(p, 'lib')]).toEqual([['clad', true], ['costs', false]]);
+    const u = usedIn(p, 'lib', lib(p.components.lib));
+    expect(u.get('demo-marmur-120x60')!.map(x => x.component)).toEqual(['clad', 'costs']);
+    expect(u.get('demo-wanna-180')).toEqual([]);                    // not connected → not lineage
+  });
+  it('filters by text, category, size, supplier, price and use', () => {
+    const l = lib(demo()), u = usedIn(project(), 'lib', l);
+    const price = (p: typeof l.products[number]) => latestPrice(p)?.amount;
+    expect(filterProducts(l.products, { category: 'tile' }).length).toBe(3);
+    expect(filterProducts(l.products, { size: '120×60' }).map(p => p.id)).toEqual(['demo-marmur-120x60']);
+    expect(filterProducts(l.products, { supplier: 'Armatura Demo' }).map(p => p.id)).toEqual(['demo-bateria-umyw']);
+    expect(filterProducts(l.products, { priceMin: 100, priceMax: 200 }, u, price).map(p => p.id)).toEqual(['demo-marmur-120x60', 'demo-marmur-120x120']);
+    expect(filterProducts(l.products, { usedOnly: true }, u).map(p => p.id)).toEqual(['demo-marmur-120x60']);
+    expect(filterProducts(l.products, { text: 'mosiądz' }).map(p => p.id)).toEqual(['demo-bateria-umyw']);
+  });
+});
+
+describe('product geometry (E31-F01-S06)', () => {
+  // a 600 × 900 × 400 mm box authored in millimetres, Z up, off-centre
+  const box = (sx: number, sy: number, sz: number, o: [number, number, number]) => {
+    const p: number[] = [];
+    for (const x of [0, sx]) for (const y of [0, sy]) for (const z of [0, sz]) p.push(o[0] + x, o[1] + y, o[2] + z);
+    return p;
+  };
+  it('guesses the unit, converts Z-up to Y-up and puts the pivot at the floor centre', () => {
+    const pos = box(600, 400, 900, [1000, 2000, 50]);          // x 600, y(depth) 400, z(up) 900 – mm, Z up
+    const a = analyse(pos, null, { up: 'z' });
+    expect(a.unit).toBe('mm');
+    expect(a.bbox.min[1]).toBeCloseTo(0, 6);
+    expect(a.bbox.max[1]).toBeCloseTo(0.9, 6);                   // height along Y
+    expect(a.bbox.max[0] - a.bbox.min[0]).toBeCloseTo(0.6, 6);
+    expect(a.bbox.max[2] - a.bbox.min[2]).toBeCloseTo(0.4, 6);
+    expect(a.bbox.min[0] + a.bbox.max[0]).toBeCloseTo(0, 6);
+    expect(a.footprint).toHaveLength(4);
+    expect(guessUnit({ min: [0, 0, 0], max: [0.6, 0.9, 0.4] })).toBe('m');
+    expect(guessUnit({ min: [0, 0, 0], max: [60, 90, 40] })).toBe('cm');
+    const m = normalisingMatrix({ min: [0, 0, 0], max: [2, 1, 1] }, 'm', 'y');
+    expect(apply(m, [0, 0, 0])).toEqual([-1, 0, -0.5]);
+  });
+  it('convex hull, decimation LOD and symbol', () => {
+    expect(convexHull([[0, 0], [2, 0], [1, 1], [2, 2], [0, 2], [1, 0]])).toEqual([[0, 0], [2, 0], [2, 2], [0, 2]]);
+    // a finely subdivided strip collapses to fewer triangles
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= 100; i++) pos.push(i / 100, 0, 0, i / 100, 0.01, 0);
+    for (let i = 0; i < 100; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const d = decimate(pos, idx, 0.1);
+    expect(d.indices.length / 3).toBeLessThan(200);
+    const sym = footprintSymbol('x', 'X', { blob: 'b', format: 'glb', bbox_m: { min: [-0.5, 0, -0.25], max: [0.5, 1, 0.25] } });
+    expect(sym.footprint_mm).toEqual([[-500, -250], [500, -250], [500, 250], [-500, 250]]);
+  });
+});
+
+describe('library – conformance kit and 300-step fuzz', () => {
+  it('passes the conformance kit', async () => {
+    const r = await runConformance(library);
+    expect(r.ok, formatReport(r)).toBe(true);
+  }, 30_000);
+  it('300-step command fuzz from the demo library and from blank', async () => {
+    const fx = (await library.fixtures!()).cases[0];
+    for (const fixture of [{ component: fx.component, inputs: fx.inputs }, undefined]) {
+      const r = runFuzz(library, { fixture, steps: 300, seed: 11 });
+      expect(r.ok, formatFuzzReport(r)).toBe(true);
+      expect(r.applied).toBeGreaterThan(100);
+    }
+  }, 60_000);
+});
+
+describe('legacy catalogue import (E31-F01-S02) – synthetic shapes', () => {
+  it('maps tile formats, fittings, textures and owner prices to a valid library part', async () => {
+    const { legacyToLibrary, parsePriceCsv } = await import('./legacy');
+    const prices = parsePriceCsv('id;amount;unit;date;source\nacme-alpha-60x120;99,90;m2;2026-03-01;Sklep A;Hurt A\nFX-1;450;pcs;2026-03-02;Oferta 12;;ordered\n');
+    const { library: l, warnings } = legacyToLibrary({
+      tiles: { provenance: { date: '2026-01-01' }, manufacturers: { acme: { name: 'Acme Ceramika', website: 'https://example.invalid', collections: { alpha: { name: 'Alpha', surfaces: ['MAT'], rectified: true,
+        formats: [{ nominal_cm: '60x120', actual_mm: [598, 1198], thickness_mm: 8 }, { nominal_cm: '80x80', actual_mm: [798, 798], thickness_mm: 8 }] } } } } },
+      fixtures: { provenance: { type: 'ordered', source_id: 'synthetic' }, fixtures: { mixer: { id: 'FX-1', manufacturer: 'Acme Armatura', name: 'Bateria', product_code: 'FX-1', quantity: 2 },
+        tub: { id: 'TUB', name: 'Wanna', dimensions_mm: { length: 1700, width: 750, height: 600 } } } },
+      atlases: [{ variant: 'acme_alpha', tile_format: '120x60', label: 'Alpha tex', tile_size_mm: [1200, 600], file: 'atlas-acme.jpg' }],
+    }, { formats: ['120x60'], prices });
+    expect(l.products.map(p => p.id)).toEqual(['acme-alpha-60x120', 'fx-1', 'tub']);
+    expect(l.products[0]).toMatchObject({ actual_mm: { w: 1198, h: 598 }, thickness_mm: 8, nominal: '60×120', texture: { blob: 'import/textures/atlas-acme.jpg', size_mm: [1200, 600] }, prices: [{ amount: 99.9, supplier: 'Hurt A' }] });
+    expect(l.products[1]).toMatchObject({ category: 'fixture', status: 'ordered', sku: 'FX-1', prices: [{ amount: 450, status: 'ordered' }] });
+    expect(l.products[2].size_mm).toEqual({ w: 1700, d: 750, h: 600 });
+    expect(warnings).toEqual(['tub: brak obserwacji ceny (dodaj wiersz w --prices albo w edytorze biblioteki)']);
+    expect(l.templates[0].products).toEqual(['fx-1', 'tub']);
+    expect(() => parsePriceCsv('x;1;kg;2026-01-01;s')).toThrow(/Zły wiersz/);
+  });
+});

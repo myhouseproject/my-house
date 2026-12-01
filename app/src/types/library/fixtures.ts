@@ -1,0 +1,64 @@
+// Synthetic demo library (no real products, prices or suppliers – owner decision: no house data in the repo).
+// The real shortlist is imported from outside the repo with scripts/import-legacy-library.ts.
+import type { ComponentTypePlugin, FixtureSet, Json, LoadedComponent } from '../../sdk';
+import { partRefs } from '../../sdk';
+import { DEFAULT_PATTERNS, type LibraryPart } from './model';
+
+export const DEMO_LIBRARY: LibraryPart = {
+  revision: 3,
+  products: [
+    { id: 'demo-marmur-120x60', name: 'Demo Marmur Biały 120×60 mat', category: 'tile', manufacturer: 'Ceramika Demo', collection: 'Marmur Demo', supplier: 'Hurtownia Przykład',
+      finish: 'mat', colour: 'biały z szarym użyleniem', nominal: '120×60', actual_mm: { w: 1198, h: 598 }, thickness_mm: 8, pack: { pcs: 2, m2: 1.43 },
+      prices: [{ amount: 119, currency: 'PLN', unit: 'm2', date: '2026-01-10', source: 'Cennik demo 01/2026', supplier: 'Hurtownia Przykład', vat: true },
+        { amount: 109, currency: 'PLN', unit: 'm2', date: '2026-02-20', source: 'Oferta demo nr 7', supplier: 'Hurtownia Przykład', vat: true }],
+      assets: [], tags: ['łazienka', 'ściana', 'podłoga'], status: 'project' },
+    { id: 'demo-marmur-120x120', name: 'Demo Marmur Biały 120×120 poler', category: 'tile', manufacturer: 'Ceramika Demo', collection: 'Marmur Demo', supplier: 'Hurtownia Przykład',
+      finish: 'poler', nominal: '120×120', actual_mm: { w: 1198, h: 1198 }, thickness_mm: 6, pack: { pcs: 1, m2: 1.44 },
+      prices: [{ amount: 189, currency: 'PLN', unit: 'm2', date: '2026-02-20', source: 'Oferta demo nr 7', vat: true }], assets: [], tags: ['łazienka', 'podłoga'], status: 'project' },
+    { id: 'demo-slab-120x280', name: 'Demo Spiek 120×280', category: 'tile', manufacturer: 'Spieki Demo', nominal: '120×280', actual_mm: { w: 1198, h: 2798 }, thickness_mm: 6, pack: { pcs: 1, m2: 3.35 },
+      prices: [{ amount: 1450, currency: 'PLN', unit: 'pcs', date: '2026-02-01', source: 'Zapytanie demo', vat: true }], assets: [], tags: ['wielki format'], status: 'assumed' },
+    { id: 'demo-bateria-umyw', name: 'Bateria umywalkowa demo, mosiądz', category: 'fixture', manufacturer: 'Armatura Demo', sku: 'AD-100-BR', finish: 'PVD', colour: 'mosiądz szczotkowany',
+      size_mm: { w: 50, d: 170, h: 305 }, prices: [{ amount: 899, currency: 'PLN', unit: 'pcs', date: '2026-01-20', source: 'Potwierdzenie zamówienia demo', status: 'ordered' }],
+      assets: [], tags: ['łazienka'], status: 'ordered' },
+    { id: 'demo-wanna-180', name: 'Wanna wolnostojąca demo 180×80', category: 'fixture', manufacturer: 'Sanitariaty Demo', sku: 'SD-180', size_mm: { w: 1800, d: 800, h: 640 },
+      prices: [{ amount: 3200, currency: 'PLN', unit: 'pcs', date: '2026-01-20', source: 'Potwierdzenie zamówienia demo', status: 'ordered' }], assets: [{ kind: 'model', blob: 'blobs/demo/wanna.glb' }, { kind: 'datasheet', blob: 'blobs/demo/wanna-karta.pdf', name: 'karta techniczna.pdf' }], tags: ['łazienka'], status: 'ordered',
+      geometry: { blob: 'blobs/demo/wanna.glb', format: 'glb', bbox_m: { min: [-0.9, 0, -0.4], max: [0.9, 0.64, 0.4] }, footprint_mm: [[-900, -300], [-600, -400], [600, -400], [900, -300], [900, 300], [600, 400], [-600, 400], [-900, 300]], triangles: 4800 } },
+    { id: 'demo-szafka-80', name: 'Szafka podumywalkowa demo 80', category: 'furniture', size_mm: { w: 800, d: 460, h: 500 }, prices: [], assets: [], tags: ['łazienka'], status: 'assumed' },
+  ],
+  materials: [
+    { id: 'beton-komorkowy', name: 'Beton komórkowy 600', kind: 'masonry', lambda: 0.16, density: 600 },
+    { id: 'welna-mineralna', name: 'Wełna mineralna', kind: 'insulation', lambda: 0.035, density: 30 },
+    { id: 'plyta-gk-h2', name: 'Płyta g-k impregnowana', kind: 'board', density: 750 },
+  ],
+  assemblies: [
+    { id: 'sciana-24', kind: 'wall', name: 'Ściana nośna 24 cm', layers: [{ material: 'tynk', thickness_mm: 15, function: 'finish' }, { material: 'beton-komorkowy', thickness_mm: 240, function: 'structure' }, { material: 'tynk', thickness_mm: 15, function: 'finish' }] },
+    { id: 'scianka-gk-10', kind: 'wall', name: 'Ścianka g-k 10 cm', layers: [{ material: 'plyta-gk-h2', thickness_mm: 12.5, function: 'finish' }, { material: 'welna-mineralna', thickness_mm: 75, function: 'insulation' }, { material: 'plyta-gk-h2', thickness_mm: 12.5, function: 'finish' }] },
+    { id: 'strop-20', kind: 'slab', name: 'Strop żelbetowy 20 cm', layers: [{ material: 'zelbet', thickness_mm: 200, function: 'structure' }] },
+  ],
+  openingTypes: [
+    { id: 'drzwi-80', kind: 'door', name: 'Drzwi wewnętrzne 80', nominal: { width_mm: 800, height_mm: 2000 }, structural: { width_mm: 900, height_mm: 2060 } },
+    { id: 'okno-120x150', kind: 'window', name: 'Okno 120×150', nominal: { width_mm: 1200, height_mm: 1500 } },
+  ],
+  symbols: [{ id: 'sym-demo-wanna-180', name: 'Wanna wolnostojąca demo 180×80', footprint_mm: [[-900, -300], [-600, -400], [600, -400], [900, -300], [900, 300], [600, 400], [-600, 400], [-900, 300]], product: 'demo-wanna-180' }],
+  templates: [{ id: 'lazienka-marmur', name: 'Łazienka – marmur demo', kind: 'finish', description: 'Ściany 120×60, podłoga 120×120, armatura mosiężna', products: ['demo-marmur-120x60', 'demo-marmur-120x120', 'demo-bateria-umyw', 'demo-wanna-180'] }],
+  patterns: DEFAULT_PATTERNS.map(p => ({ ...p })),
+};
+
+export function libraryComponent(plugin: ComponentTypePlugin, id: string, lib: LibraryPart): LoadedComponent {
+  return {
+    component: {
+      schema: 'myhouse.component/1', id, workspace: 'demo', type: { id: plugin.manifest.id, version: plugin.manifest.version }, name: 'Biblioteka',
+      parts: partRefs(plugin), settings: {}, connectors: [],
+      lifecycle: { created: { at: '2026-01-10T10:00:00Z', by: 'owner' }, modified: { at: '2026-01-10T10:00:00Z', by: 'owner' } },
+    },
+    parts: { 'library.yaml': lib as unknown as Json },
+  };
+}
+
+export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<FixtureSet> => ({
+  cases: [
+    { name: 'demo library', component: libraryComponent(plugin, 'lib', DEMO_LIBRARY), inputs: {} },
+    { name: 'empty library', component: libraryComponent(plugin, 'lib-empty', { revision: 0, products: [], materials: [], assemblies: [], openingTypes: [], symbols: [], templates: [], patterns: [] }), inputs: {},
+      expected: { types: { wallTypes: [], slabTypes: [], openingTypes: [] }, patterns: { patterns: [] } } },
+  ],
+});

@@ -7,5 +7,5 @@ export type Req =
   | (Base & { type: 'vectors' })
   | { type: 'close'; id: number; key: string };
 export type Res =
-  | { id: number; ok: true; size?: [number, number]; pages?: number; blob?: Blob; endpoints?: Float32Array; truncated?: boolean }
+  | { id: number; ok: true; size?: [number, number]; pages?: number; blob?: Blob; endpoints?: Float32Array; segments?: Float32Array; truncated?: boolean }
   | { id: number; ok: false; error: string };

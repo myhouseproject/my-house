@@ -1,0 +1,38 @@
+.docs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 12px; padding: 12px; font-family: var(--font-ui); color: var(--ink); box-sizing: border-box; }
+.docs-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.docs .meta { font-size: 12px; color: var(--ink-3); }
+.docs .grow { flex: 1; }
+.docs-drop { display: flex; gap: 12px; align-items: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-card); padding: 12px; background: var(--surface); }
+.docs-drop.on { border-color: var(--accent); background: var(--accent-tint); }
+.docs-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border-radius: var(--radius-card); background: var(--info-bg); color: var(--info-fg); }
+.docs-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.docs-bar label, .docs-form label { display: flex; flex-direction: column; font-size: 12px; color: var(--ink-3); gap: 2px; }
+.docs input, .docs select, .docs textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); min-height: 32px; box-sizing: border-box; }
+.docs-btn { font: inherit; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: var(--radius-control); padding: 6px 12px; min-height: 36px; cursor: pointer; }
+.docs-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.docs-btn.danger { color: var(--danger-fg); }
+.docs-btn:disabled { opacity: .5; cursor: default; }
+.docs-link { border: 0; background: none; color: var(--accent-strong); padding: 0; cursor: pointer; font: inherit; text-decoration: underline; }
+.docs button:focus-visible, .docs input:focus-visible, .docs select:focus-visible, .docs textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.docs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.docs-card { border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); padding: 8px; display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer; font: inherit; color: inherit; min-width: 0; overflow-wrap: anywhere; }
+.docs-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.docs-thumb { width: 100%; height: 110px; object-fit: cover; border-radius: 6px; background: var(--canvas); image-orientation: from-image; }
+.docs-thumb.doc { display: grid; place-items: center; color: var(--ink-3); font-size: 12px; align-content: center; gap: 4px; }
+.docs-pill { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--canvas); font-size: 12px; color: var(--ink-2); margin: 0 4px 2px 0; }
+.docs-pill.ok { background: var(--success-bg); color: var(--success-fg); }
+.docs-empty { padding: 24px; border: 1px dashed var(--line-strong); border-radius: var(--radius-card); color: var(--ink-3); text-align: center; }
+.docs-pane { border-left: 1px solid var(--line); padding-left: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.docs-pane h2 { font-size: 16px; margin: 0; font-family: var(--font-display); overflow-wrap: anywhere; }
+.docs-pane h3 { font-size: 13px; margin: 6px 0 0; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.docs-preview { background: var(--canvas); border-radius: var(--radius-card); min-height: 200px; display: grid; place-items: center; overflow: hidden; }
+.docs-preview img { max-width: 100%; max-height: 60vh; image-orientation: from-image; }
+.docs-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; align-items: end; }
+.docs-form .wide { grid-column: 1 / -1; }
+.docs-versions { margin: 0; padding-left: 18px; font-size: 13px; }
+.docs-confirm { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-card); box-shadow: var(--float-shadow); padding: 12px; display: flex; gap: 8px; align-items: center; z-index: 10; }
+@media (max-width: 767px) {
+  .docs { grid-template-columns: 1fr; padding: 8px; }
+  .docs-pane { border-left: 0; border-top: 1px solid var(--line); padding: 10px 0 0; }
+  .docs-form { grid-template-columns: 1fr; }
+}

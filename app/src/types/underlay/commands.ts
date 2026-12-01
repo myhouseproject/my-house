@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { defineCommand, readPart, withPart, type Parts } from '../../sdk';
 import { alignAngle } from './calibrate';
 import { Calibration, PageSource, Pair, UNDERLAY, type UnderlayPage, type UnderlayPart } from './model';
+import { PageVectors, cleanSegments, encodeSegments } from './vectors';
 
 const part = (parts: Readonly<Parts>) => readPart<UnderlayPart>(parts, UNDERLAY);
 const put = (parts: Readonly<Parts>, p: UnderlayPart) => withPart(parts, UNDERLAY, p);
@@ -141,4 +142,18 @@ export const setAnchor = defineCommand<{ page: string; px: [number, number]; mm:
   examples: parts => first(parts).map(p => ({ page: p.id, px: [100, 100] as [number, number], mm: [0, 0] as [number, number] })),
 });
 
-export const commands = [addPage, removePage, renamePage, calibrate, setCheck, setDeclaredScale, setRotation, setCrop, setOpacity, setLocked, setAnchor];
+/** E14-F01-S07: store the PDF vector snap layer of a page (extracted in the render worker). Allowed on a locked page –
+ *  it does not change the calibration. `vectors: null` removes the layer. */
+export const setVectors = defineCommand<{ page: string; vectors: z.input<typeof PageVectors> | null }>({
+  type: 'underlay.setVectors',
+  schema: z.object({ page: z.string(), vectors: PageVectors.nullable() }) as never,
+  update: (_ctx, parts, { page, vectors }) => edit(parts, page, p => {
+    if (!vectors) return drop(p, 'vectors') as UnderlayPage;
+    if (p.source.kind !== 'pdf') throw new Error('Warstwa wektorowa tylko dla stron PDF / vectors only for PDF pages');
+    return { ...p, vectors: PageVectors.parse(vectors) };
+  }, { evenIfLocked: true }),
+  describe: (p, l) => (p.vectors ? (l === 'pl' ? `Wektory PDF strony ${p.page} (${p.vectors.count})` : `PDF vectors of page ${p.page} (${p.vectors.count})`) : l === 'pl' ? `Usuń wektory strony ${p.page}` : `Remove vectors of page ${p.page}`),
+  examples: parts => first(parts).filter(p => p.source.kind === 'pdf').map(p => { const c = cleanSegments([100, 200, 400, 200, 100, 200, 100, 500]); return { page: p.id, vectors: { data: encodeSegments(c.segments), count: c.segments.length / 4, truncated: false, minLength_pt: 1 } }; }),
+});
+
+export const commands = [addPage, removePage, renamePage, calibrate, setCheck, setDeclaredScale, setRotation, setCrop, setOpacity, setLocked, setAnchor, setVectors];

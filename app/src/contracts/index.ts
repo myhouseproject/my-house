@@ -10,6 +10,7 @@ import { Budget, Quantities } from './money';
 import { Decision, Drawing2D, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
 import { GeometryLevelV1_2, R1_STAGED_CHANGELOG, Scene3DV1_2, SemanticModelV1_1 } from './r1';
 import { FinishLayout } from './r2';
+import { PhotoSet, R2B_NEW_CHANGELOG } from './r2b';
 
 export * from './types';
 export * from './common';
@@ -21,6 +22,7 @@ export * from './money';
 export * from './deliverables';
 export * from './provenance';
 export * from './r1';
+export * from './r2b';
 
 export interface ContractRegistry {
   /** Latest registered version of a contract id, or the exact version when given. */
@@ -67,7 +69,7 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
 export const CATALOGUE_V1: DataContract[] = [
   FileSet, PdfPageSet, Measurements, ScaledUnderlay, LevelDefs, GeometryLevelV1_2, GeometryBuilding, RoomSet, SurfaceSet,
   SemanticModelV1_1, ProductRef, TypeLibrary, PatternLibrary, PlacementSet, ServicePointSet, Quantities, Budget,
-  Drawing2D, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayout,
+  Drawing2D, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayout, PhotoSet,
 ] as DataContract[];
 
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
@@ -102,6 +104,7 @@ export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
     { version: '1.1.0', note: 'Additive: inline geometry in metres with z up (box min/max, extrusion outline/z0/z1, new `polygon` kind outline/z), node `layer`, material `opacity`, scene `bounds` and `cut`. Units stay metres.' },
   ],
   RoomSheet: [{ version: '1.0.0', note: 'New (R0 integration): the room type\'s output (§1.4), was referenced but not registered.' }],
+  ...R2B_NEW_CHANGELOG,
 };
 // R1 (contracts owner: kernel-building): the staged versions of contracts/r1.ts are live.
 for (const [id, entry] of Object.entries(R1_STAGED_CHANGELOG)) {

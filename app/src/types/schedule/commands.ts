@@ -5,10 +5,12 @@ import { checkFilter, checkRow } from '../../kernel/measure/measure';
 import { standardMeasures } from '../../kernel/measure';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
-import { TEMPLATE_DEFS } from './compute';
-import { SCHEDULE, SchedulePart, ScheduleColumn, TEMPLATES, type Template } from './model';
+import { TEMPLATE_DEFS, columnUnit, normalizeDef } from './compute';
+import { checkUnits } from './units';
+import { compileVirtual } from './virtual';
+import { FieldFilter, SCHEDULE, SchedulePart, ScheduleColumn, TEMPLATES, type Template } from './model';
 
-const part = (parts: Readonly<Parts>): SchedulePart => SchedulePart.parse(readPart<SchedulePart>(parts, SCHEDULE));
+const part = (parts: Readonly<Parts>): SchedulePart => normalizeDef(readPart<SchedulePart>(parts, SCHEDULE));
 const put = (parts: Readonly<Parts>, p: SchedulePart): Parts => withPart(parts, SCHEDULE, p);
 const tplLabel = (t: Template, l: 'pl' | 'en') => TEMPLATE_DEFS[t].label[l];
 
@@ -41,19 +43,22 @@ export const setTemplate = defineCommand<{ template: Template }>({
   type: 'schedule.setTemplate',
   schema: z.object({ template: z.enum(TEMPLATES) }),
   update: (_ctx, parts, p) => {
-    const m = part(parts);
-    return put(parts, { ...m, template: p.template, title: TEMPLATE_DEFS[p.template].title.pl, sort: p.template === 'rooms' ? { column: 'number', dir: 'asc' } : { column: TEMPLATE_DEFS[p.template].columns[0].id, dir: 'asc' }, filter: '', columns: [], hidden: [] });
+    const m = part(parts), d = TEMPLATE_DEFS[p.template];
+    // E26-F01-S06: a template creates a pre-configured schedule (columns, grouping, sort, hidden helper columns)
+    return put(parts, { ...m, template: p.template, title: d.title.pl, sort: d.sort ?? (p.template === 'rooms' ? { column: 'number', dir: 'asc' } : { column: d.columns[0].id, dir: 'asc' }),
+      filter: '', columns: [], hidden: [...(d.hidden ?? [])], groupBy: [...(d.groupBy ?? [])], filters: [], order: [] });
   },
   describe: (p, l) => (l === 'pl' ? `Szablon zestawienia: ${tplLabel(p.template, l)}` : `Schedule template: ${tplLabel(p.template, l)}`),
-  examples: () => [{ template: 'openings' as const }, { template: 'rooms' as const }, { template: 'levels' as const }],
+  examples: () => [{ template: 'openings' as const }, { template: 'rooms' as const }, { template: 'levels' as const }, { template: 'doors' as const }, { template: 'tiles' as const }],
 });
 
 export const setFilter = defineCommand<{ filter: string }>({
   type: 'schedule.setFilter',
   schema: z.object({ filter: z.string().max(2000) }),
   update: (_ctx, parts, p) => {
-    const m = part(parts);
-    if (p.filter.trim()) { const c = checkFilter(p.filter, TEMPLATE_DEFS[m.template].table); if (!c.ok) throw new Error(`${c.error.pl} (znak ${c.error.at + 1})`); }
+    const m = part(parts), d = TEMPLATE_DEFS[m.template];
+    if (p.filter.trim() && d.source && d.source !== 'semantic') throw new Error('W tym zestawieniu użyj filtrów pól');
+    if (p.filter.trim()) { const c = checkFilter(p.filter, d.table); if (!c.ok) throw new Error(`${c.error.pl} (znak ${c.error.at + 1})`); }
     return put(parts, { ...m, filter: p.filter.trim() });
   },
   describe: (p, l) => (p.filter.trim() ? (l === 'pl' ? `Filtr: ${p.filter}` : `Filter: ${p.filter}`) : l === 'pl' ? 'Bez filtra' : 'No filter'),
@@ -65,7 +70,10 @@ export const addColumn = defineCommand<z.input<typeof ScheduleColumn>>({
   schema: ScheduleColumn,
   update: (_ctx, parts, p) => {
     const m = part(parts), tpl = TEMPLATE_DEFS[m.template];
-    if (p.expr) { const c = checkRow(p.expr, tpl.table); if (!c.ok) throw new Error(`${c.error.pl} (znak ${c.error.at + 1})`); }
+    if (p.expr && tpl.source && tpl.source !== 'semantic') {
+      try { compileVirtual(p.expr, tpl.columns.map(c => c.expr!)); } catch (e) { const err = (e as { error?: { pl: string; at: number } }).error; throw new Error(err ? `${err.pl} (znak ${err.at + 1})` : (e as Error).message); }
+    } else if (p.expr) { const c = checkRow(p.expr, tpl.table); if (!c.ok) throw new Error(`${c.error.pl} (znak ${c.error.at + 1})`); }
+    if (p.expr) { const u = checkUnits(p.expr, columnUnit(tpl), p.unit); if (!u.ok) throw new Error(`${u.error.pl}${u.error.at ? ` (znak ${u.error.at + 1})` : ''}`); }
     if (p.measure && !standardMeasures().some(x => x.id === p.measure)) throw new Error(`Nieznana miara ${p.measure}`);
     if (tpl.columns.some(c => c.id === p.id)) throw new Error(`Kolumna ${p.id} jest już w szablonie`);
     const col = ScheduleColumn.parse(p);
@@ -111,4 +119,54 @@ export const setTotals = defineCommand<{ on: boolean }>({
   examples: () => [{ on: false }, { on: true }],
 });
 
-export const commands = [setTitle, setSort, sortBy, setTemplate, setFilter, addColumn, removeColumn, showColumn, setTotals];
+const allColumnIds = (m: SchedulePart) => [...TEMPLATE_DEFS[m.template].columns.map(c => c.id), ...m.columns.map(c => c.id)];
+
+/** E26-F01-S03: group by up to three columns (Level ▸ Room); subtotals per group. */
+export const setGroupBy = defineCommand<{ columns: string[] }>({
+  type: 'schedule.setGroupBy',
+  schema: z.object({ columns: z.array(z.string().min(1).max(40)).max(3) }),
+  update: (_ctx, parts, p) => {
+    const m = part(parts), ids = allColumnIds(m);
+    const bad = p.columns.find(c => !ids.includes(c));
+    if (bad) throw new Error(`Brak kolumny ${bad}`);
+    return put(parts, { ...m, groupBy: [...new Set(p.columns)] });
+  },
+  describe: (p, l) => (p.columns.length ? (l === 'pl' ? `Grupuj wg ${p.columns.join(' ▸ ')}` : `Group by ${p.columns.join(' ▸ ')}`) : l === 'pl' ? 'Bez grupowania' : 'No grouping'),
+  examples: parts => (part(parts).template === 'rooms' ? [{ columns: ['level', 'room'] }, { columns: [] }] : [{ columns: [] }]),
+  fuzz: (parts, rng) => { const ids = allColumnIds(part(parts)); return [{ columns: rng.bool(0.3) ? [] : [rng.pick(ids), ...(rng.bool() ? [rng.pick(ids)] : [])] }]; },
+});
+
+/** Field-list filters (replace all). */
+export const setFieldFilters = defineCommand<{ filters: z.infer<typeof FieldFilter>[] }>({
+  type: 'schedule.setFieldFilters',
+  schema: z.object({ filters: z.array(FieldFilter).max(20) }),
+  update: (_ctx, parts, p) => {
+    const m = part(parts), ids = allColumnIds(m);
+    const bad = p.filters.find(f => !ids.includes(f.column));
+    if (bad) throw new Error(`Brak kolumny ${bad.column}`);
+    return put(parts, { ...m, filters: p.filters });
+  },
+  describe: (p, l) => (p.filters.length ? (l === 'pl' ? 'Filtry: ' : 'Filters: ') + p.filters.map(f => `${f.column} ${f.op} ${f.value}`).join(', ') : l === 'pl' ? 'Bez filtrów pól' : 'No field filters'),
+  examples: parts => (part(parts).template === 'rooms' ? [{ filters: [{ column: 'area_m2', op: '>' as const, value: 10 }] }, { filters: [] }] : [{ filters: [] }]),
+  fuzz: (parts, rng) => { const ids = allColumnIds(part(parts)); return [{ filters: rng.bool(0.3) ? [] : [{ column: rng.pick(ids), op: rng.pick(['=', '!=', '<', '>', 'contains'] as const), value: rng.bool() ? rng.int(0, 50) : rng.pick(['R01', 'L0', 'okno', '']) }] }]; },
+});
+
+/** Column order from the field list (drag, or the up/down buttons as the non-drag alternative). */
+export const setOrder = defineCommand<{ order: string[] }>({
+  type: 'schedule.setOrder',
+  schema: z.object({ order: z.array(z.string().min(1).max(40)).max(60) }),
+  update: (_ctx, parts, p) => { const m = part(parts), ids = allColumnIds(m); return put(parts, { ...m, order: [...new Set(p.order.filter(id => ids.includes(id)))] }); },
+  describe: (_p, l) => (l === 'pl' ? 'Kolejność kolumn' : 'Column order'),
+  examples: parts => [{ order: [...allColumnIds(part(parts))].reverse() }, { order: [] }],
+});
+
+/** Finishes / tiles: which FinishLayout option (A/B/C); null = the active one. */
+export const setOption = defineCommand<{ option: string | null }>({
+  type: 'schedule.setOption',
+  schema: z.object({ option: z.string().min(1).max(40).nullable() }),
+  update: (_ctx, parts, p) => { const m = part(parts); const { option: _o, ...rest } = m; return put(parts, p.option ? { ...rest, option: p.option } : rest); },
+  describe: (p, l) => (p.option ? (l === 'pl' ? `Opcja ${p.option}` : `Option ${p.option}`) : l === 'pl' ? 'Opcja aktywna' : 'Active option'),
+  examples: () => [{ option: 'B' }, { option: null }],
+});
+
+export const commands = [setTitle, setSort, sortBy, setTemplate, setFilter, addColumn, removeColumn, showColumn, setTotals, setGroupBy, setFieldFilters, setOrder, setOption];
