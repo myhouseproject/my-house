@@ -10,7 +10,7 @@ import { view } from './compute';
 import { type Pt, add, bbox, lastSeg, nearestWall, onWall, pointInPolygon, wallOf } from './kit';
 import { roomsByPurpose } from './rooms';
 import { Drawing2DView, KIT_CSS, RoomsPlan, clientToPlan, pts } from './kitview';
-import { type BathroomPart, CMD, FIXTURES, MEMBER_ROLES, MEMBER_TYPE, type MemberRole, PART, type PointLoose } from './model';
+import { type BathroomPart, CMD, FIXTURES, MEMBER_ROLES, MEMBER_TYPE, type MemberRole, PART, type PointLoose, finishProduct } from './model';
 import { planBathroomFitOut } from './template';
 import './bathroom.css';
 
@@ -238,7 +238,7 @@ function Cladding({ v, room, t, has, readOnly, catalogue, blobUrl, onAssign }: {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const surfaces = [...room.walls.map(w => ({ id: w.surface, label: `${w.surface} (${Math.round(w.length)} mm)` })), { id: `${room.id}.F`, label: `${room.id}.F ${t('posadzka', 'floor')}` }];
-  const fin = (id: string) => v.layout?.surfaces?.find(s => s.surface === id || lastSeg(s.surface) === id);
+  const fin = (id: string) => finishProduct(v.finishes.find(s => s.surface === id || lastSeg(s.surface) === id));
   const nameOf = (urn: string) => catalogue.products.find(p => p.urn === urn || lastSeg(p.urn) === lastSeg(urn))?.name ?? lastSeg(urn);
   const cats = [...new Set(catalogue.products.map(p => p.category).filter((c): c is string => !!c))].sort((a, b) => (FINISH_CATS.indexOf(a) + 100) % 100 - (FINISH_CATS.indexOf(b) + 100) % 100);
   const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
@@ -260,7 +260,7 @@ function Cladding({ v, room, t, has, readOnly, catalogue, blobUrl, onAssign }: {
         {!catalogue.connected && <p className="meta">{t('Okładziny nie są jeszcze połączone z biblioteką – wybór produktu użyje biblioteki obszaru roboczego.', 'The cladding is not connected to a library yet – the workspace library is used.')}</p>}
       </div> : <p className="meta">{t('Brak biblioteki produktów w obszarze roboczym. Dodaj składnik „Biblioteka produktów” albo dodaj produkty w edytorze okładzin.', 'No product library in the workspace. Add a “Product library” component, or add products in the cladding editor.')}</p>}
       {product && <p className="ba-chosen"><span className="ba-sw" style={{ background: product.color ?? '#E5E7EB' }} aria-hidden="true" /> {t('Wybrany', 'Chosen')}: <b>{product.name}</b></p>}
-      <ul className="ba-list">{surfaces.map(s => <li key={s.id}><span>{s.label}{fin(s.id)?.product ? ` · ${nameOf(fin(s.id)!.product!)}` : ''}</span>
+      <ul className="ba-list">{surfaces.map(s => <li key={s.id}><span>{s.label}{fin(s.id) ? ` · ${nameOf(fin(s.id)!)}` : ''}</span>
         <button className="btn sm" disabled={readOnly || !has || !product} onClick={() => assign(s.id)}>{t('Przypisz', 'Assign')}</button></li>)}</ul>
       {product && <button className="btn sm" disabled={readOnly || !has} onClick={() => onAssign(room.walls.map(w => w.surface), product.urn)}>{t('Przypisz do wszystkich ścian', 'Assign to all walls')}</button>}
     </div>);
