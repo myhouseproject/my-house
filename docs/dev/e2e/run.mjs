@@ -206,7 +206,8 @@ const FLOWS = {
     return { ws, plan, sheet };
   },
 
-  async 'option-switch'(page, base) {
+  async 'option-switch'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'phone: the options radiogroup lives in the editor/bottom bar, not the header' };
     const ws = await startTemplate(page, base, 'one-room');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });
