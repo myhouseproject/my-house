@@ -9,6 +9,7 @@ import { L, ProvenanceGlyph } from '../../sdk/ui';
 import { CATEGORIES, CATEGORY_LABEL, FINISH_SPEC, LIBRARY, LibraryPart, latestPrice, pricePerM2, slug, uniqueId, type Collection, type Product } from './model';
 import { filterProducts, usedIn, type ProductFilter } from './usage';
 import { DEMO_LIBRARY } from './fixtures';
+import { STARTER_NAME } from './starter';
 import { SpecForm } from './specform';
 import './library.css';
 
@@ -81,7 +82,8 @@ export default function LibraryEditor(props: EditorProps) {
           <button className="lib-btn" disabled={ro} onClick={() => fileInput.current?.click()}>{t('Importuj plik biblioteki', 'Import library file')}</button>
           <input ref={fileInput} type="file" accept=".json,.yaml,.yml" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
           <button className="lib-btn" onClick={() => download(`${slug(component.component.name)}.library.json`, JSON.stringify({ library: lib }, null, 2))}>{t('Eksportuj', 'Export')}</button>
-          {!lib.products.length && <button className="lib-btn" disabled={ro} onClick={() => run('library.import', { library: DEMO_LIBRARY, mode: 'merge' })}>{t('Wczytaj przykładową bibliotekę', 'Load sample library')}</button>}
+          {lib.products.length > 0 && <button className="lib-btn" disabled={ro} title={t('Usuwa wszystkie produkty i typy (można cofnąć).', 'Removes all products and types (can be undone).')}
+            onClick={() => { run('library.clear', {}); frame?.notify(t('Biblioteka wyczyszczona – Cofnij przywraca katalog.', 'Library cleared – Undo restores the catalogue.'), 'neutral'); }}>{t('Wyczyść / zacznij od pustej', 'Clear / start empty')}</button>}
           <span className="meta">{t('Wersja biblioteki', 'Library revision')} {lib.revision}</span>
           {priceFiles.length > 0 && <div><h3 style={{ fontSize: 13, margin: '8px 0 2px' }}>{t('Cenniki', 'Price lists')}</h3>
             <ul style={{ margin: 0, paddingLeft: 16 }}>{priceFiles.map(f => <li key={f.blob}><a href={blobUrl(f.blob)} target="_blank" rel="noreferrer">{f.name}</a></li>)}</ul>
@@ -116,7 +118,11 @@ export default function LibraryEditor(props: EditorProps) {
                   <span className="meta"><ProvenanceGlyph status={p.status} locale={locale} variant="dot" /> {lp ? `${money(lp.amount, locale)} zł/${lp.unit === 'm2' ? 'm²' : lp.unit}${m2 && lp.unit !== 'm2' ? ` (${money(m2, locale)} zł/m²)` : ''} · ${lp.date}` : t('brak ceny', 'no price')}{n ? ` · ${t('użyty', 'used')} ${n}×` : ''}</span>
                 </button>);
             })}
-          </div> : <div className="lib-empty">{lib.products.length ? t('Żaden produkt nie spełnia filtrów.', 'No product matches the filters.') : t('Biblioteka jest pusta. Dodaj produkt, zaimportuj plik biblioteki albo wczytaj przykład.', 'The library is empty. Add a product, import a library file or load the sample.')}</div>}
+          </div> : <div className="lib-empty">{lib.products.length ? t('Żaden produkt nie spełnia filtrów.', 'No product matches the filters.') : <>
+            <p>{t('Biblioteka jest pusta. Dodaj produkt, zaimportuj plik biblioteki albo wczytaj katalog.', 'The library is empty. Add a product, import a library file or load a catalogue.')}</p>
+            <button className="lib-btn primary" disabled={ro} onClick={() => run('library.loadStarter', {})}>{t(`Wczytaj „${STARTER_NAME.pl}”`, `Load “${STARTER_NAME.en}”`)}</button>{' '}
+            <button className="lib-btn" disabled={ro} onClick={() => run('library.import', { library: DEMO_LIBRARY, mode: 'merge' })}>{t('Wczytaj przykładową bibliotekę', 'Load sample library')}</button>
+          </>}</div>}
         </main>
         <aside className="lib-pane" aria-label={t('Szczegóły produktu', 'Product details')}>
           {current ? <ProductPane key={current.id} p={current} {...{ locale, run, ro, uses: uses.get(current.id) ?? [], openComponent, blobUrl, host, notify: frame?.notify }} /> : <p className="meta">{t('Wybierz produkt, aby zobaczyć szczegóły, ceny i gdzie jest użyty.', 'Pick a product to see details, prices and where it is used.')}</p>}

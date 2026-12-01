@@ -231,7 +231,7 @@ export function Sheet({ open, onClose, title, side = 'right', children, footer, 
 }
 
 // ---------- Menu (⋯) ----------
-export interface MenuItem { id: string; label: string; icon?: string; onSelect?: () => void; danger?: boolean; disabled?: boolean; separator?: boolean; hint?: string }
+export interface MenuItem { id: string; label: string; icon?: string; onSelect?: () => void; danger?: boolean; disabled?: boolean; separator?: boolean; hint?: string; /** Tooltip (also shown on disabled items). */ title?: string }
 export function Menu({ items, label, icon = I.more, trigger, align = 'end', size = 'md' }: {
   items: MenuItem[]; label: string; icon?: string; trigger?: (p: { open: boolean; toggle(): void; ref: React.Ref<HTMLButtonElement> }) => ReactNode; align?: 'start' | 'end'; size?: 'sm' | 'md';
 }) {
@@ -277,7 +277,7 @@ export function Menu({ items, label, icon = I.more, trigger, align = 'end', size
       {open && host && pos && createPortal(
         <div ref={list} role="menu" aria-label={label} className="ds-menu" style={pos} onKeyDown={onKey} onClick={e => e.stopPropagation()}>
           {items.map(it => it.separator ? <div key={it.id} className="ds-menu__sep" role="separator" /> : (
-            <button key={it.id} type="button" role="menuitem" disabled={it.disabled} className={cx('ds-menu__item', it.danger && 'is-danger')}
+            <button key={it.id} type="button" role="menuitem" disabled={it.disabled} title={it.title} className={cx('ds-menu__item', it.danger && 'is-danger')}
               onClick={() => { setOpen(false); it.onSelect?.(); }}>
               {it.icon ? <Icon d={it.icon} size={16} /> : <span style={{ width: 16 }} />}
               <span className="ds-grow">{it.label}</span>
@@ -318,6 +318,8 @@ export function Tabs({ items, value, onChange, label, size = 'md' }: { items: Ta
 // ---------- Toast ----------
 export interface ToastInput { text: string; tone?: 'neutral' | 'danger' | 'success' | 'warning'; action?: { label: string; onClick(): void } }
 interface ToastEntry extends ToastInput { id: number }
+/** Auto-dismiss: 5 s, 8 s when the toast carries an action (Cofnij …) or reports an error. */
+export const toastDuration = (t: Pick<ToastInput, 'action' | 'tone'>) => (t.action || t.tone === 'danger' ? 8000 : 5000);
 const ToastCtx = createContext<(t: ToastInput) => void>(() => undefined);
 export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -326,7 +328,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((t: ToastInput) => {
     const id = ++seq.current;
     setItems(xs => [...xs, { ...t, id }].slice(-2));
-    setTimeout(() => setItems(xs => xs.filter(x => x.id !== id)), t.action || t.tone === 'danger' ? 10000 : 6000);
+    setTimeout(() => setItems(xs => xs.filter(x => x.id !== id)), toastDuration(t));
   }, []);
   return (
     <ToastCtx.Provider value={push}>

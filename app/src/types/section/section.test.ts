@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeOutput } from '../../sdk';
+import { snapCut } from './compute';
 import type { Drawing } from '../../sdk/drawing';
 import section from './index';
 import { lineIntervals, viewDir } from './compute';
@@ -47,5 +48,15 @@ describe('section SVG snapshot', () => {
     const [c] = (await section.fixtures!()).cases;
     const d = computeOutput(section, c.component, 'view', c.inputs) as Drawing;
     expect(pageToSvg(drawingPage(d, 50))).toMatchSnapshot();
+  });
+});
+
+describe('section line snapping (UX batch 3)', () => {
+  it('snaps to horizontal / vertical within 7°, keeps steeper angles and the Alt free angle', () => {
+    expect(snapCut([0, 0], [5000, 300])).toEqual([5000, 0]);          // ~3.4° → horizontal
+    expect(snapCut([0, 0], [-5000, 400])).toEqual([-5000, 0]);        // leftwards too
+    expect(snapCut([1000, 0], [1200, 4000])).toEqual([1000, 4000]);   // ~2.9° off vertical
+    expect(snapCut([0, 0], [5000, 1000])).toEqual([5000, 1000]);      // ~11° → kept
+    expect(snapCut([0, 0], [5000, 300], true)).toEqual([5000, 300]);  // Alt
   });
 });

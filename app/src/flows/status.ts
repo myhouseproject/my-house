@@ -4,6 +4,7 @@
 //   progress  – something is stale, pinned behind, computing, to verify, incomplete or still a placeholder
 //   fresh     – every assigned component is up to date
 //   done      – fresh AND ticked as done by the user (a later upstream change drops it back to progress/problems)
+// An empty task whose recommended types are all still planned placeholders is flagged `soon` ("Wkrótce").
 // plus the next suggested step for the whole flow. Pure.
 import type { ComponentId, ComponentStatus, Freshness, ProjectState } from '../core/model';
 import type { Localized } from './model';
@@ -29,11 +30,15 @@ export interface TaskStatus {
   missingTypes: string[];
   /** The user ticked the task as done (even if it is not fresh any more). */
   markedDone: boolean;
+  /** Recommended types that are still placeholders (maturity 'planned') – offered as "(wkrótce)", never suggested. */
+  plannedTypes: string[];
+  /** "Wkrótce": no component yet and every recommended type is planned – the card is muted and nextStep skips it. */
+  soon: boolean;
 }
 
 const PROBLEM: Freshness[] = ['error', 'blocked'];
 
-export function computeTaskStatuses(inst: WorkflowInstance, state: Pick<ProjectState, 'components'>, statuses: Record<ComponentId, ComponentStatus | undefined>): Record<string, TaskStatus> {
+export function computeTaskStatuses(inst: WorkflowInstance, state: Pick<ProjectState, 'components'>, statuses: Record<ComponentId, ComponentStatus | undefined>, isPlanned: (type: string) => boolean = () => false): Record<string, TaskStatus> {
   const out: Record<string, TaskStatus> = {};
   for (const t of inst.def.tasks) {
     const comps = Object.entries(inst.assignments)
@@ -51,7 +56,9 @@ export function computeTaskStatuses(inst: WorkflowInstance, state: Pick<ProjectS
     const state_: TaskState = !comps.length ? (markedDone ? 'done' : 'empty')
       : counts.problems ? 'problems' : counts.progress ? 'progress' : markedDone ? 'done' : 'fresh';
     const present = new Set(comps.map(c => state.components[c].component.type.id));
-    out[t.id] = { task: t.id, state: state_, components: comps, counts, missingTypes: t.recommendedTypes.filter(x => !present.has(x)), markedDone };
+    const plannedTypes = t.recommendedTypes.filter(isPlanned);
+    const soon = !comps.length && !markedDone && t.recommendedTypes.length > 0 && plannedTypes.length === t.recommendedTypes.length;
+    out[t.id] = { task: t.id, state: state_, components: comps, counts, missingTypes: t.recommendedTypes.filter(x => !present.has(x)), markedDone, plannedTypes, soon };
   }
   return out;
 }
@@ -74,7 +81,8 @@ export type NextAction =
 export function nextStep(inst: WorkflowInstance, st: Record<string, TaskStatus>, statuses: Record<ComponentId, ComponentStatus | undefined>, state?: Pick<ProjectState, 'components'>): NextAction {
   if (!inst.def.tasks.length) return { kind: 'none' };
   const order = topoOrder(inst.def);
-  const first = (s: TaskState) => order.find(id => st[id]?.state === s);
+  // "Wkrótce" tasks (only planned types, nothing assigned) are never the next step
+  const first = (s: TaskState) => order.find(id => st[id]?.state === s && !st[id]?.soon);
   const p = first('problems');
   if (p) {
     const c = st[p].components.find(x => PROBLEM.includes(statuses[x]?.freshness as Freshness) || (statuses[x]?.problems ?? 0) > 0) ?? st[p].components[0];
@@ -85,7 +93,7 @@ export function nextStep(inst: WorkflowInstance, st: Record<string, TaskStatus>,
     if (state) {
       // an unassigned component that fits an empty task is the cheapest step: assign it (first such task in flow order)
       for (const id of order) {
-        if (st[id]?.state !== 'empty') continue;
+        if (st[id]?.state !== 'empty' || st[id]?.soon) continue;
         const task = inst.def.tasks.find(t => t.id === id)!;
         const m = Object.values(state.components)
           .filter(lc => !lc.component.lifecycle.deleted && !inst.assignments[lc.component.id] && task.recommendedTypes.includes(lc.component.type.id))
@@ -93,7 +101,8 @@ export function nextStep(inst: WorkflowInstance, st: Record<string, TaskStatus>,
         if (m) return { kind: 'assign', task: id, component: m.component.id };
       }
     }
-    return { kind: 'create', task: e, type: inst.def.tasks.find(t => t.id === e)!.recommendedTypes[0] };
+    const planned = new Set(st[e].plannedTypes ?? []);
+    return { kind: 'create', task: e, type: inst.def.tasks.find(t => t.id === e)!.recommendedTypes.find(ty => !planned.has(ty)) };
   }
   const g = first('progress');
   if (g) return { kind: 'update', task: g, component: st[g].components.find(x => statuses[x]?.freshness !== 'fresh') ?? st[g].components[0] };
@@ -104,6 +113,6 @@ export function nextStep(inst: WorkflowInstance, st: Record<string, TaskStatus>,
 
 /** Progress summary for a flow card: done+fresh tasks over all tasks. */
 export function flowProgress(st: Record<string, TaskStatus>): { done: number; total: number } {
-  const all = Object.values(st);
+  const all = Object.values(st).filter(s => !s.soon);
   return { done: all.filter(s => s.state === 'done' || s.state === 'fresh').length, total: all.length };
 }

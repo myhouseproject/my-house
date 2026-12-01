@@ -96,9 +96,19 @@ export function buildGraph(state: ProjectState | null, statuses: Record<Componen
 export function contractsCompatible(output: string, input: string): boolean {
   const o = parseContractRef(output), i = parseContractRef(input);
   if (!o.id || o.id !== i.id) return false;
+  return contractMatch(output, input) !== null;
+}
+
+/** How an output fits an input: 'exact' (same contract, version in range), 'bridged' (a minor bridged by an adapter),
+ *  'mapped' (a different contract joinable through a field mapping) or null (does not fit). */
+export function contractMatch(output: string, input: string): 'exact' | 'bridged' | 'mapped' | null {
+  const o = parseContractRef(output), i = parseContractRef(input);
+  if (!o.id) return null;
+  if (o.id !== i.id) return contractsMappable(output, input) ? 'mapped' : null;
   const version = o.range.replace(/^[\^~]/, '') || '0.0.0';
   const full = version === '*' ? '0.0.0' : version.split('.').concat(['0', '0']).slice(0, 3).join('.');
-  return i.range === '*' || satisfies(full, i.range) || bridge(output, input).ok;   // minors bridged by adapters (E04-F01-S03)
+  if (i.range === '*' || satisfies(full, i.range)) return 'exact';
+  return bridge(output, input).ok ? 'bridged' : null;   // minors bridged by adapters (E04-F01-S03)
 }
 
 /** E04-F02-S07: different contracts joinable through a connector field mapping (Table → Quantities …). */
