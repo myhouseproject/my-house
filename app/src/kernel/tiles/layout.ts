@@ -119,7 +119,8 @@ export function layoutBand(region: readonly Shape[], band: BandSpec, opts: Layou
   const joint = Math.max(0, band.joint_mm ?? 0);
   const Lp = band.tile.length_mm + joint, Wp = band.tile.width_mm + joint;
   if (!(Lp > 0 && Wp > 0)) return base;
-  const lat = latticeFor(pat, Lp, Wp, band.orientation ?? 'horizontal');
+  // orientation applies to grid/brick rows only; the diagonal is defined by its 45° rotation (legacy semantics)
+  const lat = latticeFor(pat, Lp, Wp, pat.id === 'diagonal' ? 'horizontal' : band.orientation ?? 'horizontal');
   const origin: P = band.origin ?? [0, 0];
   const rot = (band.rotationDeg ?? 0) + patternRotation(pat);
   const M = rotationAbout(rot, [0, 0]);

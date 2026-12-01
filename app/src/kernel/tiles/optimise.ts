@@ -24,7 +24,7 @@ export function optimiseOrigin(region: readonly Shape[], band: BandSpec, opts: L
   const pat = findPattern(band.pattern ?? 'grid', opts.patterns) ?? findPattern('grid')!;
   const j = band.joint_mm ?? 0, Lp = band.tile.length_mm + j, Wp = band.tile.width_mm + j;
   const rot = (band.rotationDeg ?? 0) + patternRotation(pat);
-  const lat = latticeFor(pat, Lp, Wp, band.orientation ?? 'horizontal');
+  const lat = latticeFor(pat, Lp, Wp, pat.id === 'diagonal' ? 'horizontal' : band.orientation ?? 'horizontal');
   const square = Math.abs(rot % 90) < 1e-9;
   const swap = square && Math.round(rot / 90) % 2 !== 0;
   const per = lat.rowBased && square ? (swap ? [lat.b[1], lat.a[0]] : [lat.a[0], lat.b[1]]) : [2 * Math.max(Lp, Wp), 2 * Math.max(Lp, Wp)];
