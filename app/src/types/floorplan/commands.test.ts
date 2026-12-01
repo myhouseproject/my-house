@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { applyCommand, type LoadedComponent } from './test-utils';
+import floorplan from './index';
+import { demoComponent, legacyParts, legacyRefs } from './fixtures';
+import { planParts, solveParts } from './plan-model';
+import { loadParts } from '../../sdk';
+import type { PlanSolution } from '../../kernel';
+
+const base = (): LoadedComponent => { const c = demoComponent(floorplan, 'p', legacyParts(), legacyRefs(floorplan)); return { ...c, parts: loadParts(floorplan, c).parts }; };
+const run = (c: LoadedComponent, type: string, payload: unknown, claim?: { status: 'measured' | 'assumed' | 'project'; intent?: 'correction' | 'change' | 'unlock'; expression?: string }): LoadedComponent =>
+  ({ ...c, parts: applyCommand(floorplan, c, type, payload as never, claim ? { claim } : {}) });
+const sol = (c: LoadedComponent): PlanSolution => solveParts(c.parts, c.component.settings).solution;
+const roomArea = (c: LoadedComponent, id: string) => sol(c).rooms.find(r => r.id === id)!.area_m2.v;
+
+describe('floor plan commands (full catalogue)', () => {
+  it('addWall (axis, snapped) splits a room; addRoom fills the new face', () => {
+    let c = run(base(), 'floorplan.addWall', { kind: 'partition', type: 'DZ-12', a: [5060, 3000], b: [8850, 3000], snapA: { wall: 'P1', side: 1, face: 'core' }, snapB: { wall: 'E', side: -1, face: 'core' } });
+    const w = planParts(c.parts).walls.walls.at(-1)!;
+    expect(w).toMatchObject({ id: 'P2', axis: 'x', type: 'DZ-12', start: { attach: { wall: 'P1' } } });
+    expect(planParts(c.parts).walls.types.some(t => t.id === 'DZ-12')).toBe(true);     // copied from the library
+    expect(sol(c).problems.map(p => p.code)).toContain('face-no-seed');
+    c = run(c, 'floorplan.addRoom', { number: 3, name: 'Garderoba', seed: [7000, 5000] });
+    expect(sol(c).problems.filter(p => p.severity !== 'info').map(p => p.code)).toEqual(['evidence-mismatch']);   // R02 is smaller than its document/2 outline now
+    expect(roomArea(c, 'R03')).toBeGreaterThan(0);
+  });
+  it('general (angled) wall with point ends', () => {
+    const c = run(base(), 'floorplan.addWall', { kind: 'partition', type: 'DZ-10', a: [5060, 1000], b: [6000, 150] });
+    expect(planParts(c.parts).walls.walls.at(-1)!.start).toHaveProperty('pt');
+    expect(sol(c).walls.find(w => w.id === 'P2')!.outline.length).toBeGreaterThanOrEqual(4);
+  });
+  it('deleteElements cascades openings and turns attach ends into coordinates', () => {
+    const c = run(base(), 'floorplan.deleteElements', { ids: ['N'] });
+    const pp = planParts(c.parts);
+    expect(pp.walls.walls.find(w => w.id === 'W')!.start).toEqual(expect.objectContaining({ at: expect.objectContaining({ value: 150 }) }));
+    const d = run(base(), 'floorplan.deleteElements', { ids: ['P1'] });
+    expect(planParts(d.parts).openings.openings.map(o => o.id)).toEqual(['O1', 'O2']);
+    expect(() => run(base(), 'floorplan.deleteElements', { ids: ['nope'] })).toThrow();
+  });
+  it('splitWall keeps geometry and re-hosts openings beyond the cut', () => {
+    const c = run(base(), 'floorplan.splitWall', { wall: 'S', at: 3000 });
+    const pp = planParts(c.parts);
+    expect(pp.walls.walls.map(w => w.id)).toContain('S.2');
+    expect(pp.openings.openings.find(o => o.id === 'O1')!.host).toBe('S');
+    expect(roomArea(c, 'R01')).toBe(27.303);
+    const c2 = run(base(), 'floorplan.splitWall', { wall: 'P1', at: 1000 });
+    expect(planParts(c2.parts).openings.openings.find(o => o.id === 'D1')!.host).toBe('P1.2');
+    expect(sol(c2).openings.find(o => o.id === 'D1')!.gap).toEqual(sol(base()).openings.find(o => o.id === 'D1')!.gap);
+  });
+  it('setWallType, setLayer (measured plaster), setWallHeights, upsertWallType', () => {
+    let c = run(base(), 'floorplan.setLayer', { wall: 'W', key: 'finish:1', value: 12, expression: '1,2cm' }, { status: 'measured' });
+    expect(roomArea(c, 'R01')).toBe(+((4940 - 162) * 5700 / 1e6).toFixed(3));
+    c = run(c, 'floorplan.setWallHeights', { wall: 'W', top: 2600 });
+    expect(sol(c).walls.find(w => w.id === 'W')!.top.v).toBe(2600);
+    c = run(c, 'floorplan.upsertWallType', { type: { id: 'X', name: 'x', priority: 10, layers: [{ name: 'c', material: 'm', thickness: 200, fn: 'core' }] } });
+    c = run(c, 'floorplan.setWallType', { wall: 'P1', type: 'X' });
+    expect(planParts(c.parts).walls.walls.find(w => w.id === 'P1')!.type).toBe('X');
+    expect(() => run(c, 'floorplan.setWallType', { wall: 'P1', type: 'NOPE' })).toThrow();
+  });
+  it('openings: add, from corner, flip, depth', () => {
+    let c = run(base(), 'floorplan.addOpening', { host: 'N', kind: 'niche', along: 1000, width: 600, sill: 900, head: 1500 });
+    expect(planParts(c.parts).openings.openings.at(-1)).toMatchObject({ id: 'NI1', kind: 'niche' });
+    c = run(c, 'floorplan.setOpeningFromCorner', { opening: 'D1', corner: 'R01.N1', offset: 750, expression: '75cm' }, { status: 'measured' });
+    expect(sol(c).openings.find(o => o.id === 'D1')!.along).toMatchObject({ v: 750, status: 'measured' });
+    c = run(c, 'floorplan.moveOpening', { opening: 'D1', delta: 10 });
+    expect(sol(c).openings.find(o => o.id === 'D1')!.along.v).toBe(750);   // measured resists
+    c = run(c, 'floorplan.flipOpening', { opening: 'D1' });
+    expect(planParts(c.parts).openings.openings.find(o => o.id === 'D1')!.side).toBe(-1);
+    c = run(c, 'floorplan.setOpeningParam', { opening: 'D1', param: 'along', value: 100 }, { status: 'measured', intent: 'correction' });
+    expect(planParts(c.parts).openings.openings.find(o => o.id === 'D1')!.corner).toBeUndefined();
+  });
+  it('rooms and separators', () => {
+    let c = run(base(), 'floorplan.setRoom', { room: 'R01', name: 'Salon', clearHeight: 2550, s1: { wall: 'N', side: 1, face: 'finish' } });
+    expect(sol(c).rooms[0]).toMatchObject({ name: 'Salon', clearHeight: { v: 2550 } });
+    expect(sol(c).surfaces.find(s => s.urn === 'R01.S1')!.face!.wall).toBe('N');
+    c = run(c, 'floorplan.addSeparator', { a: [150, 3000], b: [4940, 3000] });
+    expect(sol(c).problems.map(p => p.code)).toContain('face-no-seed');
+  });
+  it('driving dimensions: add, then retarget (R07-style replay: +52,6 mm)', () => {
+    let c = run(base(), 'floorplan.addDimension', { a: { wall: 'W', side: 1, face: 'finish' }, b: { wall: 'P1', side: -1, face: 'finish' }, axis: 'x', target: 4790 }, { status: 'measured' });
+    const id = planParts(c.parts).walls.dimensions[0].id;
+    c = run(c, 'floorplan.setDimension', { dimension: id, target: 4842.6, expression: '+52,6' }, { status: 'measured', intent: 'correction' });
+    expect(sol(c).driven['walls/P1/line'].v).toBe(5052.6);
+    expect(roomArea(c, 'R01')).toBe(+((4842.6 * 5700) / 1e6).toFixed(3));
+  });
+  it('transforms: move, copy, rotate, mirror, array', () => {
+    const b = base();
+    expect(planParts(run(b, 'floorplan.transform', { ids: ['P1'], op: 'move', dx: 100 }).parts).walls.walls.find(w => w.id === 'P1')!.line!.value).toBe(5100);
+    const cp = run(b, 'floorplan.transform', { ids: ['P1'], op: 'copy', dx: 1000 });
+    expect(planParts(cp.parts).walls.walls.length).toBe(6);
+    expect(planParts(cp.parts).openings.openings.length).toBe(4);
+    const ar = run(b, 'floorplan.transform', { ids: ['P1'], op: 'array', dx: 1000, count: 3 });
+    expect(planParts(ar.parts).walls.walls.length).toBe(8);
+    const rot = run(b, 'floorplan.transform', { ids: ['P1'], op: 'rotate', angleDeg: 90, about: [5000, 3000] });
+    expect(planParts(rot.parts).walls.walls.find(w => w.id === 'P1')!.axis).toBe('x');
+    const mir = run(b, 'floorplan.transform', { ids: ['P1', 'R01'], op: 'mirror', axis: { a: [4500, 0], b: [4500, 6000] } });
+    expect(planParts(mir.parts).walls.walls.find(w => w.id === 'P1')!.line!.value).toBe(4000);
+  });
+  it('annotations and level', () => {
+    let c = run(base(), 'floorplan.addAnnotation', { kind: 'text', at: [100, 100], text: 'Uwaga' });
+    expect(planParts(c.parts).annotations.annotations[0].id).toBe('A1');
+    c = run(c, 'floorplan.setLevel', { ceiling: 2650 });
+    expect(sol(c).level.ceiling.v).toBe(2650);
+  });
+});
