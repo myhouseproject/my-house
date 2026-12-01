@@ -18,3 +18,16 @@ Rules:
    ("Nowy składnik → z pliku / z YAML / rysuj / formularz / ze źródła").
 4. Mixed authoring is normal: e.g. walls from a PDF trace, corrected by drawing, dimensions from survey, finishes
    from YAML, products from a supplier connector.
+
+## Standalone components, custom lineage, optional workflows (owner decision 2026-12-01)
+5. **Every component is a standalone artifact.** It can be created on its own and is fully usable without any
+   connection: all inputs are optional, and anything an input would provide can also be authored locally through the
+   modes above (e.g. a Finishes component with free-form walls, a Floor plan without a survey, a Sheet with uploaded
+   views). Connections only enrich, they never gate.
+6. **Integration is the user's choice:** components are wired freely with typed connections; the connections canvas
+   (lineage) is the source of truth for how a workspace fits together – this IS the custom workflow.
+7. **Predefined workflows (task flows) are an optional overlay** on top of that: a guided arrangement of tasks with
+   recommended components and connections. They never restrict what can be created or connected, and a workspace
+   can have none, one or several.
+Conformance: the plugin kit checks that a type computes and opens its editor with no inputs connected (empty state
+offers the authoring modes), and that no input port is required for the type to be usable.
