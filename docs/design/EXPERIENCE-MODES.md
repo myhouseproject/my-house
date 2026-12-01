@@ -34,3 +34,23 @@ the same real model – switch to Detailed mode and the project has real drawing
 - Guided lessons ("Zaprojektuj pierwszy dom", "Jak czytać projekt", "Łazienka krok po kroku") using real tools.
 - Checks explain themselves (legal basis, the number, how to fix).
 - Glossary PL/EN; progress tracking; difficulty grows with the mode.
+
+### Learning formats (owner, 2026-12-01)
+- Optional popup to read ("Dowiedz się" / ⓘ) next to any element, parameter, check or tool – never in the way.
+- Predefined schemas: illustrated build-up and connection diagrams (foundation, wall, floor on ground, roof,
+  window installation, bathroom waterproofing, electrical zones…), generated from the project's real layers where
+  possible, otherwise from the library.
+- Short animations with narration-style captions: construction sequence (foundations → walls → roof), how a layer
+  works (moisture, heat flow), what a check means (setback, daylight angle), how to use a tool.
+- Value first: start with schemas + popups for the most common elements; animations where they explain a process.
+
+## Spatial development (planning) workflow – beyond one building
+Workspaces can model whole neighbourhoods and streets, i.e. the work of public planning bodies (gmina, architects of
+plans): plan ogólny gminy zones, miejscowy plan zagospodarowania przestrzennego (MPZP) with plan lines (linie
+rozgraniczające, nieprzekraczalne/obowiązujące linie zabudowy), indices per area (intensywność, powierzchnia
+zabudowy, PBC, height, roof angle, parking), streets and public space (pasy drogowe, chodniki, zieleń, oświetlenie,
+sieci), plot subdivision (podział nieruchomości), many buildings and their massing, sunlight/shadow and view
+studies, and checking individual house projects against the plan. Uses the same platform: components (plan area,
+street, parcel set, building massing, networks), external sources (Geoportal MPZP/KIUT/EGiB, BDOT10k, OSM),
+rule packs (planning law), workflows ("Projekt MPZP", "Koncepcja osiedla", "Podział działek"), and the Building
+mode for exploring a neighbourhood in 3D.
