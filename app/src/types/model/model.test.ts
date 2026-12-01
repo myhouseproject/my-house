@@ -16,9 +16,11 @@ describe('building model – one level', async () => {
   it('wall surfaces are net of the openings on that face', () => {
     const s = computeOutput(model, c.component, 'surfaces', c.inputs) as SurfaceSet;
     const r01 = s.surfaces.filter(x => x.room.endsWith('#R01') && x.kind === 'wall');
-    expect(r01.map(x => [x.urn.split('#')[1], x.netArea_m2])).toEqual([['R01.S1', 14.82], ['R01.S2', 12.454], ['R01.S3', 12.975], ['R01.S4', 11.014]]);
-    expect(r01[2].openings).toEqual([{ urn: 'demo/plan-l0#D1', x: 2350, y: 0, w: 900, h: 2050 }]);
-    expect(r01[2].holes).toEqual([[[2350, 0], [3250, 0], [3250, 2050], [2350, 2050]]]);
+    // the floor plan's kernel numbering: S1 = the wall with the entrance door (P1), then clockwise
+    expect(r01.map(x => [x.urn.split('#')[1], x.netArea_m2])).toEqual([['R01.S1', 12.975], ['R01.S2', 11.014], ['R01.S3', 14.82], ['R01.S4', 12.454]]);
+    expect(r01[0].openings).toEqual([{ urn: 'demo/plan-l0#D1', x: 2350, y: 0, w: 900, h: 2050 }]);
+    expect(r01[0].holes).toEqual([[[2350, 0], [3250, 0], [3250, 2050], [2350, 2050]]]);
+    expect(s.surfaces.filter(x => x.kind === 'reveal').length).toBeGreaterThan(0);        // reveals come from the plan's solution
     expect(s.surfaces.filter(x => x.kind === 'floor')).toHaveLength(2);
   });
   it('rooms pass through with openings; the scene has walls cut at openings, glass, floors and the slab', () => {

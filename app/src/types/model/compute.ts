@@ -73,13 +73,8 @@ export function surfaces(a: Assembly, datum: ModelPart['surfaceDatum']): Surface
   return { surfaces: out, ...(s ? { status: s } : {}) };
 }
 
-const GRAIN_V1 = new Set(['house', 'level', 'room', 'surface', 'product', 'option']);
-/** The measure catalogue as the registered SemanticModel@1.0 can carry it ('%' measures and the 'opening' grain wait
- *  for the staged 1.1 – kernel standardMeasures() has them all). */
-export const SEMANTIC_MEASURES: SemanticModel['measures'] = standardMeasures().filter(m => m.unit !== '%').map(m => ({
-  id: m.id, label: m.label, unit: m.unit as SemanticModel['measures'][number]['unit'], expr: m.expr,
-  grain: m.grain.filter(g => GRAIN_V1.has(g)) as SemanticModel['measures'][number]['grain'], ...(m.description ? { description: m.description.en } : {}),
-}));
+/** The measure catalogue (SemanticModel@1.1: '%' unit, 'opening' grain, PL/EN descriptions). */
+export const SEMANTIC_MEASURES: SemanticModel['measures'] = standardMeasures();
 
 export function semantic(a: Assembly): SemanticModel {
   const prefixes = new Map(a.building.levels.map(l => [l.level.id, a.urn(l.level.id, '').slice(0, -1)]));

@@ -757,7 +757,10 @@
     "level",
     "room"
    ],
-   "description": "Floor area inside the finished faces of the walls, every room counted fully."
+   "description": {
+    "en": "Floor area inside the finished faces of the walls, every room counted fully.",
+    "pl": "Pole podłogi w świetle wykończonych ścian, każde pomieszczenie w całości."
+   }
   },
   {
    "id": "room.areaAttic",
@@ -772,7 +775,10 @@
     "level",
     "room"
    ],
-   "description": "Clear height ≥ 2.20 m counts 100 %, 1.40–2.20 m counts 50 %, below 1.40 m is not counted."
+   "description": {
+    "en": "Clear height ≥ 2.20 m counts 100 %, 1.40–2.20 m counts 50 %, below 1.40 m is not counted.",
+    "pl": "Wysokość w świetle ≥ 2,20 m liczona w 100 %, 1,40–2,20 m w 50 %, poniżej 1,40 m nie wliczana."
+   }
   },
   {
    "id": "room.areaBelow140",
@@ -830,7 +836,10 @@
     "room",
     "surface"
    ],
-   "description": "Wall surfaces of the rooms (finished faces) minus openings."
+   "description": {
+    "en": "Wall surfaces of the rooms (finished faces) minus openings.",
+    "pl": "Powierzchnie ścian pomieszczeń (lica wykończone) minus otwory."
+   }
   },
   {
    "id": "room.grossWallArea",
@@ -919,6 +928,24 @@
    ]
   },
   {
+   "id": "room.windowToFloor",
+   "label": {
+    "en": "Window-to-floor ratio (daylight)",
+    "pl": "Stosunek okien do podłogi (doświetlenie)"
+   },
+   "unit": "%",
+   "expr": "sum(Rooms.Openings.area_m2 where kind = 'window') / sum(Rooms.area_m2) * 100",
+   "grain": [
+    "house",
+    "level",
+    "room"
+   ],
+   "description": {
+    "en": "Window area (structural opening) per floor area; WT §57 asks for at least 1:8 (12.5 %) in habitable rooms.",
+    "pl": "Powierzchnia okien (otwór w murze) do powierzchni podłogi; WT §57 wymaga co najmniej 1:8 (12,5 %) w pokojach."
+   }
+  },
+  {
    "id": "openings.count",
    "label": {
     "en": "Openings by kind",
@@ -943,7 +970,8 @@
    "grain": [
     "house",
     "level",
-    "room"
+    "room",
+    "opening"
    ]
   },
   {
@@ -1063,7 +1091,10 @@
     "house",
     "level"
    ],
-   "description": "Degrees."
+   "description": {
+    "en": "Degrees.",
+    "pl": "Stopnie."
+   }
   },
   {
    "id": "stairs.risers",

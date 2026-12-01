@@ -28,12 +28,15 @@ describe('contract registry', () => {
     expect(contracts.resolve('Nope@^1')).toBeUndefined();
     expect(contracts.get('SurfaceSet')?.collection).toBe('surfaces');
   });
-  it('keeps superseded 1.0.0 versions resolvable next to the 1.1.0 ones', () => {
-    for (const id of ['Geometry.Level', 'RoomSet', 'SurfaceSet', 'Table', 'Scene3D']) {
+  it('keeps superseded versions resolvable next to the latest ones', () => {
+    const latest: Record<string, string> = { 'Geometry.Level': '1.2.0', RoomSet: '1.1.0', SurfaceSet: '1.1.0', Table: '1.1.0', Scene3D: '1.2.0', SemanticModel: '1.1.0' };
+    for (const [id, v] of Object.entries(latest)) {
       expect(contracts.resolve(`${id}@1.0.0`)?.version, id).toBe('1.0.0');
-      expect(contracts.resolve(`${id}@^1`)?.version, id).toBe('1.1.0');
-      expect(contracts.get(id)?.version, id).toBe('1.1.0');
+      expect(contracts.resolve(`${id}@^1`)?.version, id).toBe(v);
+      expect(contracts.get(id)?.version, id).toBe(v);
     }
+    expect(contracts.resolve('Geometry.Level@1.1.0')?.version).toBe('1.1.0');
+    expect(contracts.resolve('Scene3D@1.1.0')?.version).toBe('1.1.0');
   });
 });
 
