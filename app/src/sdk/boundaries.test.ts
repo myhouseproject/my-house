@@ -31,4 +31,11 @@ describe('import boundaries (types never import each other, shell, ui or doc)', 
     expect(checkFile('kernel/plan/solve.ts', `import * as THREE from 'three';\nimport { L } from '../../sdk/ui';\nimport type { PlanModel } from '../api';`)).toHaveLength(2);
     expect(checkFile('types/floorplan/compute.ts', `import { kernel } from '../../kernel';`)).toHaveLength(0);
   });
+
+  it('the UI kit imports nothing outside sdk/ and React', () => {
+    expect(checkFile('sdk/ui/kit/form.tsx', `import { useId } from 'react';\nimport { createPortal } from 'react-dom';\nimport { parseLength } from '../length';\nimport { fmtMm } from '../../expr';\nimport { I } from './icons';`)).toEqual([]);
+    const v = checkFile('sdk/ui/kit/components.tsx', `import type { Freshness } from '../../../core/model';\nimport { t } from '../../../shell/i18n';\nimport * as THREE from 'three';\nimport { z } from 'zod';\nimport { k } from '../../../kernel/length';`);
+    expect(v.map(x => x.spec)).toEqual(['../../../core/model', '../../../shell/i18n', '../../../shell/i18n', 'three', 'zod', '../../../kernel/length']);
+    expect(checkFile('sdk/ui/kit/kit.test.tsx', `import { describe } from 'vitest';\nimport { readFileSync } from 'node:fs';\nimport { renderToStaticMarkup } from 'react-dom/server';`)).toEqual([]);
+  });
 });

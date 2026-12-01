@@ -1,17 +1,33 @@
-// zohelo design-system components for my-house (docs/design/ux.md §7.2). Every interactive component has
-// default / hover / pressed / focus-visible / selected / disabled / loading / error states in ds.css.
+// Kit components for my-house (docs/design/ux.md §7.2; moved from ds/components.tsx in ux-v2 plan S1a). Every
+// interactive component has default / hover / pressed / focus-visible / selected / disabled / loading / error
+// states in kit.css. Default labels are English and come from ./strings (overridable per prop).
 // Calm-UI rules (E36-F02-S04): one primary action per area, no auto-playing motion, skeletons not spinners.
 import {
   createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import type { Freshness } from '../core/model';
-import { FRESHNESS, MATURITY, type MaturityId, type Tone } from './tokens';
+import { FRESHNESS, MATURITY, type Freshness, type MaturityId, type Tone } from './tokens';
 import { I, Icon } from './icons';
+import { kitStrings } from './strings';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+/** Next index for roving-tabindex widgets (tabs, radio groups, toolbars, menus): arrows wrap, Home/End jump.
+ *  Returns -1 for keys the widget does not handle. */
+export function rovingIndex(key: string, i: number, n: number, orientation: 'horizontal' | 'vertical' | 'both' = 'horizontal'): number {
+  if (n <= 0) return -1;
+  const next = (orientation !== 'vertical' && key === 'ArrowRight') || (orientation !== 'horizontal' && key === 'ArrowDown');
+  const prev = (orientation !== 'vertical' && key === 'ArrowLeft') || (orientation !== 'horizontal' && key === 'ArrowUp');
+  if (next) return (i + 1) % n;
+  if (prev) return (i - 1 + n) % n;
+  if (key === 'Home') return 0;
+  if (key === 'End') return n - 1;
+  return -1;
+}
 type Loc = 'pl' | 'en';
+/** Freshness pill under its v2 name (sdk/ui keeps `StatusPill` for the reading-status pill of editors). */
+export { StatusPill as FreshnessPill };
 
 // ---------- Button ----------
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -30,7 +46,7 @@ export function Button({ variant = 'secondary', size = 'md', icon, iconRight, lo
 }
 
 export function Spinner({ size = 14 }: { size?: number }) {
-  return <span className="ds-spinner" style={{ width: size, height: size }} role="status" aria-label="…" />;
+  return <span className="ds-spinner" style={{ width: size, height: size }} role="status" aria-label={kitStrings().loading} />;
 }
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -50,7 +66,7 @@ export function IconButton({ icon, label, size = 'md', active, badge, className,
 }
 
 // ---------- Pills ----------
-export function Pill({ tone = 'neutral', glyph, children, onRemove, removeLabel = 'Usuń', title, dashed }: {
+export function Pill({ tone = 'neutral', glyph, children, onRemove, removeLabel = kitStrings().remove, title, dashed }: {
   tone?: Tone; glyph?: ReactNode; children: ReactNode; onRemove?: () => void; removeLabel?: string; title?: string; dashed?: boolean;
 }) {
   return (
@@ -132,13 +148,23 @@ export function SearchBox({ value, onChange, placeholder, label, kbd, onFocus, o
   );
 }
 
+/** Single choice among 2–5 short options: a radiogroup with roving tabindex (only the checked option is a tab stop;
+ *  arrow keys, Home and End move and select, WAI-ARIA radio group pattern). */
 export function Segmented<T extends string>({ options, value, onChange, label, size = 'md' }: {
   options: { value: T; label: string; icon?: string; title?: string }[]; value: T; onChange(v: T): void; label: string; size?: 'sm' | 'md';
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const cur = Math.max(0, options.findIndex(o => o.value === value));
+  const onKey = (e: ReactKeyboardEvent) => {
+    const n = rovingIndex(e.key, cur, options.length, 'both');
+    if (n < 0) return;
+    e.preventDefault(); onChange(options[n].value);
+    ref.current?.querySelectorAll<HTMLElement>('[role=radio]')[n]?.focus();
+  };
   return (
-    <div className={cx('ds-seg', size === 'sm' && 'ds-seg--sm')} role="radiogroup" aria-label={label}>
-      {options.map(o => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} title={o.title}
+    <div ref={ref} className={cx('ds-seg', size === 'sm' && 'ds-seg--sm')} role="radiogroup" aria-label={label} onKeyDown={onKey}>
+      {options.map((o, i) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} title={o.title} tabIndex={i === cur ? 0 : -1}
           className={cx(o.value === value && 'is-on')} onClick={() => onChange(o.value)}>
           {o.icon && <Icon d={o.icon} size={16} />}{o.label}
         </button>
@@ -188,7 +214,7 @@ function useFocusTrap(ref: React.RefObject<HTMLElement>, active: boolean, onClos
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function Dialog({ open, onClose, title, width = 480, children, footer, closeLabel = 'Zamknij', subtitle }: {
+export function Dialog({ open, onClose, title, width = 480, children, footer, closeLabel = kitStrings().close, subtitle }: {
   open: boolean; onClose(): void; title: string; width?: 480 | 720 | 960; children: ReactNode; footer?: ReactNode; closeLabel?: string; subtitle?: ReactNode;
 }) {
   const host = usePortal();
@@ -210,7 +236,7 @@ export function Dialog({ open, onClose, title, width = 480, children, footer, cl
 }
 
 /** Side sheet (640 px right) or bottom sheet (phone). */
-export function Sheet({ open, onClose, title, side = 'right', children, footer, closeLabel = 'Zamknij', width = 640 }: {
+export function Sheet({ open, onClose, title, side = 'right', children, footer, closeLabel = kitStrings().close, width = 640 }: {
   open: boolean; onClose(): void; title: string; side?: 'right' | 'bottom'; children: ReactNode; footer?: ReactNode; closeLabel?: string; width?: number;
 }) {
   const host = usePortal();
@@ -231,6 +257,17 @@ export function Sheet({ open, onClose, title, side = 'right', children, footer, 
 }
 
 // ---------- Menu (⋯) ----------
+/** Keyboard of an open menu (WAI-ARIA menu button): Up/Down wrap, Home/End jump, Esc/Tab close and return focus
+ *  to the trigger. `i` is the focused enabled item (-1 when none), `n` the number of enabled items. */
+export function menuKey(key: string, i: number, n: number): { focus: number } | { close: true } | null {
+  if (key === 'Escape' || key === 'Tab') return { close: true };
+  if (n <= 0) return null;
+  if (key === 'ArrowDown') return { focus: (i + 1) % n };
+  if (key === 'ArrowUp') return { focus: i < 0 ? n - 1 : (i - 1 + n) % n };
+  if (key === 'Home') return { focus: 0 };
+  if (key === 'End') return { focus: n - 1 };
+  return null;
+}
 export interface MenuItem { id: string; label: string; icon?: string; onSelect?: () => void; danger?: boolean; disabled?: boolean; separator?: boolean; hint?: string; /** Tooltip (also shown on disabled items). */ title?: string }
 export function Menu({ items, label, icon = I.more, trigger, align = 'end', size = 'md' }: {
   items: MenuItem[]; label: string; icon?: string; trigger?: (p: { open: boolean; toggle(): void; ref: React.Ref<HTMLButtonElement> }) => ReactNode; align?: 'start' | 'end'; size?: 'sm' | 'md';
@@ -257,12 +294,10 @@ export function Menu({ items, label, icon = I.more, trigger, align = 'end', size
   }, [open]);
   const onKey = (e: ReactKeyboardEvent) => {
     const els = [...(list.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not([disabled])') ?? [])];
-    const i = els.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'ArrowDown') { e.preventDefault(); els[(i + 1) % els.length]?.focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); els[(i - 1 + els.length) % els.length]?.focus(); }
-    else if (e.key === 'Home') { e.preventDefault(); els[0]?.focus(); }
-    else if (e.key === 'End') { e.preventDefault(); els[els.length - 1]?.focus(); }
-    else if (e.key === 'Escape' || e.key === 'Tab') { setOpen(false); btn.current?.focus(); }
+    const act = menuKey(e.key, els.indexOf(document.activeElement as HTMLElement), els.length);
+    if (!act) return;
+    if ('focus' in act) { e.preventDefault(); els[act.focus]?.focus(); }
+    else { setOpen(false); btn.current?.focus(); }
   };
   return (
     <>
@@ -277,7 +312,7 @@ export function Menu({ items, label, icon = I.more, trigger, align = 'end', size
       {open && host && pos && createPortal(
         <div ref={list} role="menu" aria-label={label} className="ds-menu" style={pos} onKeyDown={onKey} onClick={e => e.stopPropagation()}>
           {items.map(it => it.separator ? <div key={it.id} className="ds-menu__sep" role="separator" /> : (
-            <button key={it.id} type="button" role="menuitem" disabled={it.disabled} title={it.title} className={cx('ds-menu__item', it.danger && 'is-danger')}
+            <button key={it.id} type="button" role="menuitem" data-testid={`menu-${it.id}`} disabled={it.disabled} title={it.title} className={cx('ds-menu__item', it.danger && 'is-danger')}
               onClick={() => { setOpen(false); it.onSelect?.(); }}>
               {it.icon ? <Icon d={it.icon} size={16} /> : <span style={{ width: 16 }} />}
               <span className="ds-grow">{it.label}</span>
@@ -338,7 +373,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div key={t.id} className={cx('ds-toast', t.tone === 'danger' && 'ds-toast--danger', t.tone === 'warning' && 'ds-toast--warning')} role={t.tone === 'danger' ? 'alert' : undefined}>
             <span className="ds-grow">{t.text}</span>
             {t.action && <button type="button" className="ds-toast__action" onClick={() => { t.action!.onClick(); setItems(xs => xs.filter(x => x.id !== t.id)); }}>{t.action.label}</button>}
-            <button type="button" className="ds-toast__x" aria-label="Zamknij" onClick={() => setItems(xs => xs.filter(x => x.id !== t.id))}><Icon d={I.close} size={14} /></button>
+            <button type="button" className="ds-toast__x" aria-label={kitStrings().dismiss} onClick={() => setItems(xs => xs.filter(x => x.id !== t.id))}><Icon d={I.close} size={14} /></button>
           </div>
         ))}
       </div>
@@ -365,7 +400,7 @@ export function Banner({ tone = 'neutral', children, action, glyph }: { tone?: T
 }
 
 export function Skeleton({ rows = 4, height = 36 }: { rows?: number; height?: number }) {
-  return <div className="ds-skeleton" aria-busy="true" aria-label="…">{Array.from({ length: rows }, (_, i) => <div key={i} style={{ height }} />)}</div>;
+  return <div className="ds-skeleton" aria-busy="true" aria-label={kitStrings().loading}>{Array.from({ length: rows }, (_, i) => <div key={i} style={{ height }} />)}</div>;
 }
 
 // ---------- Table ----------
@@ -399,11 +434,11 @@ export function Table<T>({ columns, rows, rowKey, onRowClick, selected, empty, d
 // ---------- Ribbon (for editors) ----------
 export interface RibbonCommand { id: string; label: string; icon: string; onClick?: () => void; size?: 'large' | 'small'; active?: boolean; disabled?: boolean; shortcut?: string }
 export interface RibbonGroup { id: string; label: string; commands: RibbonCommand[] }
-export function Ribbon({ tabs, activeTab, onTab, groups, label = 'Wstążka', right, simplified: simplifiedIn, onSimplified, overflow }: {
+export function Ribbon({ tabs, activeTab, onTab, groups, label = kitStrings().ribbon, right, simplified: simplifiedIn, onSimplified, overflow }: {
   tabs?: TabItem[]; activeTab?: string; onTab?(id: string): void; groups: RibbonGroup[]; label?: string; right?: ReactNode;
   /** Controlled simplified (single-row) mode – Ctrl F1 in the editor frame. */
   simplified?: boolean; onSimplified?(v: boolean): void;
-  /** R2 tablet: one row of icon buttons; commands that do not fit go to a "Więcej" menu (E34-F01-S02). */
+  /** R2 tablet: one row of icon buttons; commands that do not fit go to a "More" menu (E34-F01-S02). */
   overflow?: boolean;
 }) {
   const [bodyRef, bodySize] = useElementSize<HTMLDivElement>();
@@ -419,7 +454,7 @@ export function Ribbon({ tabs, activeTab, onTab, groups, label = 'Wstążka', ri
             <button key={c.id + i} type="button" data-testid={`rcmd-${c.id}`} className={cx('ds-rcmd', 'ds-rcmd--icon', c.active && 'is-active')} disabled={c.disabled} aria-pressed={c.active === undefined ? undefined : c.active}
               aria-label={c.label} title={c.shortcut ? `${c.label} (${c.shortcut})` : c.label} onClick={c.onClick}><Icon d={c.icon} size={20} /></button>
           ))}
-          {rest.length > 0 && <Menu label={`Więcej (${rest.length})`} items={rest.map((c, i) => ({ id: c.id + i, label: `${c.label}${c.group ? ` · ${c.group}` : ''}`, icon: c.icon, disabled: c.disabled, onSelect: c.onClick }))} />}
+          {rest.length > 0 && <Menu label={kitStrings().moreCount(rest.length)} items={rest.map((c, i) => ({ id: c.id + i, label: `${c.label}${c.group ? ` · ${c.group}` : ''}`, icon: c.icon, disabled: c.disabled, onSelect: c.onClick }))} />}
         </div>
       </div>
     );
@@ -427,7 +462,7 @@ export function Ribbon({ tabs, activeTab, onTab, groups, label = 'Wstążka', ri
   return <RibbonFull {...{ tabs, activeTab, onTab, groups, label, right, simplified: simplifiedIn, onSimplified }} />;
 }
 
-function RibbonFull({ tabs, activeTab, onTab, groups, label = 'Wstążka', right, simplified: simplifiedIn, onSimplified }: {
+function RibbonFull({ tabs, activeTab, onTab, groups, label = kitStrings().ribbon, right, simplified: simplifiedIn, onSimplified }: {
   tabs?: TabItem[]; activeTab?: string; onTab?(id: string): void; groups: RibbonGroup[]; label?: string; right?: ReactNode;
   simplified?: boolean; onSimplified?(v: boolean): void;
 }) {
@@ -440,7 +475,7 @@ function RibbonFull({ tabs, activeTab, onTab, groups, label = 'Wstążka', right
         <div className="ds-ribbon__tabs">
           <Tabs items={tabs} value={activeTab ?? tabs[0].id} onChange={id => onTab?.(id)} label={label} size="sm" />
           <span className="ds-grow" />{right}
-          <IconButton size="sm" icon={simplified ? I.chevronDown : I.chevronDown} label={simplified ? 'Rozwiń wstążkę' : 'Zwiń wstążkę (Ctrl F1)'} onClick={() => setSimplified(s => !s)} style={{ transform: simplified ? undefined : 'rotate(180deg)' }} />
+          <IconButton size="sm" icon={simplified ? I.chevronDown : I.chevronDown} label={simplified ? kitStrings().expandRibbon : kitStrings().collapseRibbon} onClick={() => setSimplified(s => !s)} style={{ transform: simplified ? undefined : 'rotate(180deg)' }} />
         </div>
       )}
       <div className="ds-ribbon__body" role="toolbar" aria-label={label}>
@@ -464,7 +499,7 @@ function RibbonFull({ tabs, activeTab, onTab, groups, label = 'Wstążka', right
 }
 
 // ---------- Pane ----------
-export function Pane({ title, actions, children, collapsed, onToggle, width, className, side = 'right', collapseLabel = 'Zwiń panel', expandLabel = 'Rozwiń panel' }: {
+export function Pane({ title, actions, children, collapsed, onToggle, width, className, side = 'right', collapseLabel = kitStrings().collapsePane, expandLabel = kitStrings().expandPane }: {
   title: string; actions?: ReactNode; children: ReactNode; collapsed?: boolean; onToggle?(): void; width?: number; className?: string; side?: 'left' | 'right'; collapseLabel?: string; expandLabel?: string;
 }) {
   if (collapsed) {

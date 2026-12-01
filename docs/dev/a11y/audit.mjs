@@ -1,5 +1,6 @@
 // WCAG 2.2 AA automated checks for the shell (E36-F02-S01), dependency-free (puppeteer-core only):
-//   1.4.3 text contrast ≥ 4.5:1 (≥ 3:1 for large text) · 1.4.11 non-text: focus ring present · 2.5.8 targets ≥ 24 px
+//   1.4.3 text contrast ≥ 4.5:1 (≥ 3:1 for large text) · 1.4.11 non-text: focus ring present and form-control
+//   boundaries ≥ 3:1 (ux-v2 §12 --control-border) · 2.5.8 targets ≥ 24 px
 //   · 4.1.2 every control has an accessible name · 1.4.10 reflow at 320 CSS px (= 1280 px at 400 %) on document pages
 //   · 2.4.7 / 2.4.11 focus visible and not obscured (first 20 Tab stops).
 // axe-core is requested in INTERFACE_REQUESTS (package.json is not owned by the platform agent); until then this
@@ -52,13 +53,44 @@ function inPage() {
     const fr = field ? field.getBoundingClientRect() : r;
     if (!inline && !el.disabled && (fr.width < 24 || fr.height < 24) && !spaced(i) && !el.matches('input[type=checkbox], input[type=radio]')) v.push({ rule: '2.5.8 target size', el: desc(el), detail: `${Math.round(r.width)}×${Math.round(r.height)} px` });
   }
+  // 1.4.11 non-text contrast of form-control boundaries (ux-v2 §12 --control-border): the visible boundary of every
+  // text field, select, textarea, custom checkbox and segmented control is ≥ 3:1 against what is behind it. The
+  // boundary is the control's own border, or – for a borderless input inside a styled wrapper (.ds-input, .ds-search)
+  // – the border of the nearest wrapper (≤ 2 levels up). A filled control whose background itself contrasts ≥ 3:1
+  // passes; so does a native checkbox/radio drawn by the browser (appearance: auto).
+  const ratioOf = (a, b) => { const L1 = lum(a), L2 = lum(b); return (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05); };
+  const sides = ['Top', 'Right', 'Bottom', 'Left'];
+  const borderOf = e => {
+    const s = getComputedStyle(e); let best = null;
+    for (const k of sides) {
+      if (parseFloat(s[`border${k}Width`]) < 1 || /none|hidden/.test(s[`border${k}Style`])) continue;
+      const c = parse(s[`border${k}Color`]); if (!c || c.a < 0.5) continue;
+      const behind = bgOf(e.parentElement ?? e), own = parse(s.backgroundColor);
+      const inner = own && own.a > 0.5 ? own.rgb : behind;
+      const r = Math.min(ratioOf(c.rgb, behind), ratioOf(c.rgb, inner));
+      if (!best || r > best.ratio) best = { ratio: r, color: s[`border${k}Color`] };
+    }
+    return best;
+  };
+  const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=range]):not([type=file]):not([type=color]):not([type=submit]):not([type=button]):not([type=image]), select, textarea, .ds-seg')]
+    .filter(el => visible(el) && !el.disabled && !el.closest('[aria-hidden=true], [inert]') && el.getAttribute('aria-disabled') !== 'true');
+  for (const el of fields) {
+    const s = getComputedStyle(el);
+    if (el.matches('input[type=checkbox], input[type=radio]') && s.appearance !== 'none') continue;
+    const own = parse(s.backgroundColor), behind = bgOf(el.parentElement ?? el);
+    if (own && own.a > 0.5 && ratioOf(own.rgb, behind) >= 3) continue;
+    let b = borderOf(el);
+    for (let p = el.parentElement, n = 0; (!b) && p && n < 2; p = p.parentElement, n++) { if (p.querySelectorAll('input, select, textarea').length === 1) b = borderOf(p); }
+    if (!b) v.push({ rule: '1.4.11 control border', el: desc(el), detail: 'no visible boundary (border or filled background)' });
+    else if (b.ratio + 0.01 < 3) v.push({ rule: '1.4.11 control border', el: desc(el), detail: `border ${b.color} ${b.ratio.toFixed(2)}:1 < 3:1` });
+  }
   return v;
 }
 
 const pages = [
   { name: 'home', hash: '#/home', reflow: true }, { name: 'list', hash: '#/w/{ws}', reflow: true }, { name: 'canvas', hash: '#/w/{ws}/connections' },
   { name: 'editor', hash: '#/w/{ws}/c/{plan}' }, { name: 'changes', hash: '#/w/{ws}/changes', reflow: true }, { name: 'settings', hash: '#/settings', reflow: true },
-  { name: 'create', hash: '#/create', reflow: true },
+  { name: 'create', hash: '#/create', reflow: true }, { name: 'kit', hash: '#/settings/ds' },
 ];
 const report = [];
 try {

@@ -10,9 +10,9 @@
 .sh-crumb.is-last { color: var(--ink); font-weight: 600; }
 .sh-crumb--mid { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 32px; }
 .sh-crumb__sep { color: var(--muted); }
-.sh-search { display: flex; align-items: center; gap: 8px; height: 34px; width: min(440px, 34vw); padding: 0 6px 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--canvas); color: var(--muted); font-size: 13px; cursor: text; text-align: left; flex: 0 1 auto; min-width: 160px; }
+.sh-search { display: flex; align-items: center; gap: 8px; height: 34px; width: min(440px, 34vw); padding: 0 6px 0 10px; border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--canvas); color: var(--muted); font-size: 13px; cursor: text; text-align: left; flex: 0 1 auto; min-width: 160px; }
 .sh-search span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sh-search:hover { border-color: #B9C0CA; background: var(--surface); }
+.sh-search:hover { border-color: var(--control-border-hover); background: var(--surface); }
 .sh-top > .ds-pill, .sh-top > .ds-btn { margin-left: 6px; }
 
 /* ---------- rail ---------- */

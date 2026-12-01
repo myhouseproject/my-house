@@ -72,8 +72,8 @@ export interface EditorFrame {
 export const frameOf = (props: EditorProps): EditorFrame | undefined => (props as EditorProps & { frame?: EditorFrame }).frame;
 
 const UNIT = { mm: 1, cm: 10, m: 1000 } as const;
-/** Format a length stored in mm for display in the user's unit (pl: decimal comma). */
-export function formatDisplayLength(mm: number, units: DisplayPrefs['units'] = 'mm', locale: 'pl' | 'en' = 'pl'): string {
+/** Format a length stored in mm for display in the user's unit (en by default; pl: decimal comma). */
+export function formatDisplayLength(mm: number, units: DisplayPrefs['units'] = 'mm', locale: 'pl' | 'en' = 'en'): string {
   const v = mm / UNIT[units];
   const digits = units === 'mm' ? (Number.isInteger(Math.round(mm * 10) / 10) ? 0 : 1) : units === 'cm' ? 1 : 3;
   const s = new Intl.NumberFormat(locale === 'pl' ? 'pl-PL' : 'en-GB', { minimumFractionDigits: 0, maximumFractionDigits: digits }).format(v);
