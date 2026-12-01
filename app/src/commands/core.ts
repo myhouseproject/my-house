@@ -332,10 +332,12 @@ def({
       name: z.string().min(1).optional(), description: z.string().nullable().optional(),
       folders: z.array(z.object({ id: z.string(), name: z.string(), parent: z.string().optional() })).optional(),
       stage: z.enum(['concept', 'permit', 'construction', 'as_built']).optional(),
+      settings: Settings.optional(),
     }),
   }),
   apply(state, p, env) {
     const ws = { ...state.workspace };
+    if (p.patch.settings) ws.settings = p.patch.settings;
     if (p.patch.name !== undefined) ws.name = p.patch.name;
     if (p.patch.description === null || p.patch.description === '') delete ws.description; else if (p.patch.description !== undefined) ws.description = p.patch.description;
     if (p.patch.stage) ws.stage = p.patch.stage;

@@ -7,13 +7,15 @@ import { useShell } from './context';
 import { TypeIcon, WsChip } from './common';
 import { R, parseUrn } from './router';
 import { ext } from './rt';
+import { activeCommands } from './commandRegistry';
+import { examplesOf } from '../sdk/define';
 import { fmtDateTime } from './format';
 
-interface PalItem { id: string; group: string; label: string; hint?: string; icon?: React.ReactNode; run(): void }
+interface PalItem { id: string; group: string; label: string; hint?: string; icon?: React.ReactNode; run(): void; disabled?: string }
 
 export function CommandPalette() {
   const s = useShell();
-  const { t, overlays, snap, runtime, registry, navigate, L, prefs, locale } = s;
+  const { t, overlays, snap, runtime, registry, navigate, L, prefs, locale, route } = s;
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -37,8 +39,35 @@ export function CommandPalette() {
       { id: 'c:lang', group: t('pal.commands'), label: t('cmd.language'), icon: <Icon d={I.settings} size={16} />, run: () => { close(); prefs.setLocale(locale === 'pl' ? 'en' : 'pl'); } },
       { id: 'c:export', group: t('pal.commands'), label: t('cmd.export'), icon: <Icon d={I.download} size={16} />, run: () => { close(); void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') })); } },
     ];
+    // E01-F02-S02: registered commands – platform, the active editor's commands, every plugin command (greyed with the reason)
+    const rx = ext(runtime);
+    const stale = rx.staleConnectors?.().length ?? 0;
+    commands.push(
+      { id: 'c:name', group: t('pal.commands'), label: t('ver.name'), hint: 'Ctrl S', icon: <Icon d={I.star} size={16} />, disabled: ws ? undefined : t('pal.needWs'), run: () => { close(); overlays.setSave(true); } },
+      { id: 'c:updall', group: t('pal.commands'), label: t('wsp.updateAll'), icon: <Icon d={I.refresh} size={16} />, disabled: !ws ? t('pal.needWs') : !stale ? t('upd.nothing') : undefined, run: () => { close(); if (ws) navigate(R.ws(ws, { status: 'stale' })); window.dispatchEvent(new CustomEvent('myhouse:update-all')); } },
+    );
+    const act = activeCommands.get();
+    const editorCmds: PalItem[] = (route.page === 'component' && act && act.component === `${route.ws}/${route.id}` ? act.commands : []).map(c => ({
+      id: `e:${c.id}`, group: `${t('pal.editor')} · ${c.group}`, label: c.label, hint: c.shortcut, icon: <Icon d={c.icon} size={16} />,
+      disabled: c.disabled ? t('pal.notNow') : undefined, run: () => { close(); c.onClick(); },
+    }));
+    const pluginCmds: PalItem[] = registry.list().flatMap(p => p.commands.map(cmd => {
+      const ex = examplesOf(cmd);
+      let label = cmd.type;
+      try { const e = ex?.({})?.[0]; if (e !== undefined) label = cmd.describe(cmd.schema.parse(e), locale); } catch { /* label falls back to the type */ }
+      if (label === cmd.type) label = `${L(p.manifest.name)}: ${cmd.type.split('.').pop()}`;
+      const here = route.page === 'component' && snap.current?.components[route.id]?.component.type.id === p.manifest.id;
+      return { id: `p:${cmd.type}`, group: t('pal.typeCommands'), label, hint: L(p.manifest.name),
+        icon: <TypeIcon typeId={p.manifest.id} size={16} />,
+        disabled: here ? t('pal.useEditor') : t('pal.openTypeFirst', { type: L(p.manifest.name) }),
+        run: () => undefined } as PalItem;
+    }));
     const query = q.trim().toLowerCase();
-    if (query.startsWith('>')) { const cq = query.slice(1).trim(); return commands.filter(c => !cq || c.label.toLowerCase().includes(cq)); }
+    if (query.startsWith('>')) {
+      const cq = query.slice(1).trim();
+      const all = [...editorCmds, ...commands, ...pluginCmds];
+      return all.filter(c => !cq || c.label.toLowerCase().includes(cq) || c.group.toLowerCase().includes(cq)).sort((a, b) => Number(!!a.disabled) - Number(!!b.disabled));
+    }
     if (!query) {
       const recent = s.prefsState.recent.slice(0, 5).map<PalItem>(r => ({ id: `r:${r.ws}/${r.id}`, group: t('home.recent'), label: r.name, hint: snap.workspaces.find(w => w.id === r.ws)?.name, icon: <TypeIcon typeId={r.type} size={16} />, run: () => { close(); navigate(R.component(r.ws, r.id)); } }));
       return [...recent, ...commands.slice(0, 4)];
@@ -56,7 +85,7 @@ export function CommandPalette() {
     const types = registry.list().filter(p => L(p.manifest.name).toLowerCase().includes(query) || p.manifest.id.includes(query)).slice(0, 5)
       .map<PalItem>(p => ({ id: `t:${p.manifest.id}`, group: t('pal.types'), label: L(p.manifest.name), hint: t('cmd.newComponent'), icon: <TypeIcon typeId={p.manifest.id} size={16} tinted />, run: () => { close(); overlays.openNew({ ws, type: p.manifest.id }); } }));
     return [...comps, ...els, ...wss, ...types, ...commands.filter(c => c.label.toLowerCase().includes(query))];
-  }, [open, q, snap, s.prefsState.recent, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, q, snap, s.prefsState.recent, locale, route]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setActive(0); }, [q]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }, [active]);
@@ -64,7 +93,7 @@ export function CommandPalette() {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(a => Math.min(items.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(0, a - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); items[active]?.run(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const it = items[active]; if (it && !it.disabled) it.run(); }
     else if (e.key === 'Escape') { e.preventDefault(); overlays.setPalette(false); }
   };
   let lastGroup = '';
@@ -84,9 +113,9 @@ export function CommandPalette() {
             return (
               <div key={it.id} role="presentation">
                 {head && <div className="sh-pal__group" role="presentation">{head}</div>}
-                <div id={`pal-${i}`} role="option" aria-selected={i === active} className={cx('sh-pal__item', i === active && 'is-active')}
-                  onMouseMove={() => setActive(i)} onClick={() => it.run()}>
-                  <span className="sh-pal__icon">{it.icon}</span><span className="ds-grow">{it.label}</span>{it.hint && <span className="sh-pal__hint">{it.hint}</span>}
+                <div id={`pal-${i}`} role="option" aria-selected={i === active} aria-disabled={it.disabled ? true : undefined} className={cx('sh-pal__item', i === active && 'is-active', it.disabled && 'is-disabled')}
+                  onMouseMove={() => setActive(i)} onClick={() => { if (!it.disabled) it.run(); }}>
+                  <span className="sh-pal__icon">{it.icon}</span><span className="ds-grow">{it.label}{it.disabled && <span className="sh-pal__reason">{it.disabled}</span>}</span>{it.hint && <span className="sh-pal__hint">{it.hint}</span>}
                 </div>
               </div>
             );

@@ -1,11 +1,12 @@
 // Placeholder hubs (Library, Approvals, Help), Settings (language, data, design-system gallery) and Not found.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Banner, Button, Card, DATA_TYPES, CATEGORIES, Dialog, EmptyState, FRESHNESS, I, IconButton, Input, MaturityBadge, Menu, Pill, PortGlyph,
   Ribbon, SearchBox, Segmented, Select, Skeleton, StatusPill, Table, Tabs, useToast,
 } from '../../ds';
 import type { Freshness } from '../../core/model';
 import { useShell } from '../context';
+import { formatDisplayLength } from '../../sdk/frame';
 import { R } from '../router';
 import { downloadBundle } from '../overlays';
 
@@ -38,6 +39,7 @@ export function SettingsPage({ section }: { section?: string }) {
           <h2 className="ds-h3">{t('set.language')}</h2>
           <Segmented label={t('set.language')} value={locale} onChange={l => prefs.setLocale(l)} options={[{ value: 'pl', label: 'Polski' }, { value: 'en', label: 'English' }]} />
         </section>
+        <PersonalDisplay />
         <section className="ds-card sh-section">
           <h2 className="ds-h3">{t('set.data')}</h2>
           <p className="ds-hint" style={{ margin: 0 }}>{t('set.dataLead')}</p>
@@ -46,6 +48,36 @@ export function SettingsPage({ section }: { section?: string }) {
       </>}
       {tab === 'ds' && <DsGallery />}
     </div>
+  );
+}
+
+/** E01-F06-S03: units (display only – storage stays mm quantised to 0.1 mm), density, keyboard scheme, touch mode. */
+function PersonalDisplay() {
+  const { t, prefs, prefsState } = useShell();
+  const toast = useToast();
+  const d = prefsState.display;
+  const fileRef = useRef<HTMLInputElement>(null);
+  return (
+    <section className="ds-card sh-section">
+      <h2 className="ds-h3">{t('set.display')}</h2>
+      <p className="ds-hint" style={{ margin: 0 }}>{t('set.displayLead')}</p>
+      <div className="sh-form">
+        <Segmented label={t('set.units')} value={d.units} onChange={v => prefs.setDisplay({ units: v })} options={[{ value: 'mm', label: 'mm' }, { value: 'cm', label: 'cm' }, { value: 'm', label: 'm' }]} />
+        <p className="ds-hint" style={{ margin: 0 }}>{t('set.unitsExample', { v: formatDisplayLength(2650, d.units, prefsState.locale) })}</p>
+        <Segmented label={t('set.density')} value={d.density} onChange={v => prefs.setDisplay({ density: v })} options={[{ value: 'comfortable', label: t('set.comfortable') }, { value: 'compact', label: t('set.compact') }]} />
+        <Segmented label={t('set.keyboard')} value={d.keyboard} onChange={v => prefs.setDisplay({ keyboard: v })} options={[{ value: 'default', label: t('set.kbDefault') }, { value: 'cad', label: t('set.kbCad') }]} />
+        <Segmented label={t('set.touch')} value={d.touch ? 'on' : 'off'} onChange={v => prefs.setDisplay({ touch: v === 'on' })} options={[{ value: 'off', label: t('set.off') }, { value: 'on', label: t('set.on') }]} />
+      </div>
+      <p className="ds-hint" style={{ margin: 0 }}>{t('set.syncLead')}</p>
+      <div className="ds-row">
+        <Button icon={I.download} onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([prefs.exportPrefs()], { type: 'application/json' })); a.download = 'my-house-ustawienia.json'; a.click(); }}>{t('set.exportPrefs')}</Button>
+        <Button icon={I.upload} onClick={() => fileRef.current?.click()}>{t('set.importPrefs')}</Button>
+        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={async e => {
+          const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+          try { prefs.importPrefs(await f.text()); toast({ text: t('set.imported'), tone: 'success' }); } catch (err) { toast({ text: `${t('set.importBad')} ${(err as Error).message}`, tone: 'danger' }); }
+        }} />
+      </div>
+    </section>
   );
 }
 

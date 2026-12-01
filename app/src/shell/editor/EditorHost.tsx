@@ -22,6 +22,7 @@ import { lifecycles } from './lifecycle';
 import { ext } from '../rt';
 import type { LastImpact, PastView } from '../../runtime/runtime';
 import { ImpactSummaryView } from '../impactView';
+import { activeCommands } from '../commandRegistry';
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
 function editorFor(typeId: string, load: () => Promise<{ default: ComponentType<EditorProps> }>) {
@@ -113,6 +114,13 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
     }
     return out;
   }, [lc, outputs]);
+
+  // publish the editor's commands for the '>' palette (E01-F02-S02)
+  useEffect(() => {
+    activeCommands.set({ component: key, typeId, commands: [...editorTabs.home.map(g => ({ g, tab: '' })), ...editorTabs.tabs.flatMap(x => x.groups.map(g => ({ g, tab: x.label })))]
+      .flatMap(({ g, tab }) => g.commands.map(c => ({ ...c, group: [tab, g.label].filter(Boolean).join(' › '), disabled: c.disabled || readOnly }))) });
+    return () => { if (activeCommands.get()?.component === key) activeCommands.set(null); };
+  }, [editorTabs, key, readOnly, typeId]);
 
   // ---- keyboard: F focus mode, Ctrl F1 ribbon, Ctrl . pane ----
   useEffect(() => {

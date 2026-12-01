@@ -13,7 +13,7 @@ export type EditorPane = 'props' | 'io' | 'changes';
 export type CanvasMode = 'lineage' | 'wire';
 export type BrowseTab = 'recent' | 'favourites' | 'catalog';
 
-export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string }
+export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string; flow?: string }
 export interface EditorParams { view?: string; sel?: string[]; pane?: EditorPane; level?: string; at?: string }
 
 export type Route =
@@ -84,7 +84,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
         },
       };
     }
-    if (!c) return { route: { page: 'workspace', ws: b, tab: 'components', filters: { folder: opt(q.get('folder')), cat: opt(q.get('cat')), type: opt(q.get('type')), status: opt(q.get('status')), q: opt(q.get('q')) } } };
+    if (!c) return { route: { page: 'workspace', ws: b, tab: 'components', filters: { folder: opt(q.get('folder')), cat: opt(q.get('cat')), type: opt(q.get('type')), status: opt(q.get('status')), q: opt(q.get('q')), flow: opt(q.get('flow')) } } };
     if (c === 'connections') {
       const mode = q.get('mode');
       return { route: { page: 'workspace', ws: b, tab: 'connections', mode: mode === 'wire' || mode === 'lineage' ? mode : undefined, focus: opt(q.get('focus')) } };
@@ -113,7 +113,7 @@ export function formatRoute(r: Route): string {
     case 'settings': return '#/settings' + (r.section ? '/' + enc(r.section) : '');
     case 'workspace': {
       const base = `#/w/${enc(r.ws)}`;
-      if (r.tab === 'components') { const f = r.filters; return base + qs([['folder', f.folder], ['cat', f.cat], ['type', f.type], ['status', f.status], ['q', f.q]]); }
+      if (r.tab === 'components') { const f = r.filters; return base + qs([['folder', f.folder], ['cat', f.cat], ['type', f.type], ['status', f.status], ['q', f.q], ['flow', f.flow]]); }
       if (r.tab === 'connections') return `${base}/connections` + qs([['mode', r.mode], ['focus', r.focus]]);
       return `${base}/${r.tab}`;
     }

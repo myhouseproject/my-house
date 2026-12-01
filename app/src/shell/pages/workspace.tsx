@@ -13,6 +13,10 @@ import { fmtDateTime, fmtRelative } from '../format';
 import { R, type ListFilters, type Route, type WorkspaceTab } from '../router';
 import { downloadBundle } from '../overlays';
 import { ConnectionsCanvas } from '../canvas/Canvas';
+import { FlowStrip } from './FlowStrip';
+import { UpdateAllDialog } from '../updateAll';
+import { ChangesPanel } from '../editor/ChangesPanel';
+import { ext } from '../rt';
 
 export function WorkspacePage({ route }: { route: Extract<Route, { page: 'workspace' }> }) {
   const { t, snap, navigate, overlays, isPhone } = useShell();
@@ -66,12 +70,17 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
   useEffect(() => { setQ(filters.q ?? ''); }, [filters.q]);
   const setF = (patch: Partial<ListFilters>) => navigate(R.ws(ws.id, { ...filters, ...patch }), { replace: true });
   const live = Object.values(snap.current!.components).filter(c => !c.component.lifecycle.deleted);
-  const filtering = !!(filters.q || filters.cat || filters.type || filters.status);
+  const flowSet = filters.flow ? new Set([filters.flow, ...live.filter(c => c.component.connectors.some(k => String(k.source.component) === filters.flow)).map(c => c.component.id),
+    ...(snap.current!.components[filters.flow]?.component.connectors.map(k => String(k.source.component)) ?? [])]) : null;
+  const filtering = !!(filters.q || filters.cat || filters.type || filters.status || filters.flow);
+  const [updateAll, setUpdateAll] = useState(false);
+  useEffect(() => { const on = () => setUpdateAll(true); addEventListener('myhouse:update-all', on); return () => removeEventListener('myhouse:update-all', on); }, []);
   const statusMatch = (f: string | undefined) => !filters.status || f === filters.status || (filters.status === 'stale' && f === 'pinned-behind');
   const matches = live.filter(lc => {
     const m = registry.get(lc.component.type.id)?.manifest;
     return (!filters.q || lc.component.name.toLowerCase().includes(filters.q.toLowerCase()) || lc.component.id.includes(filters.q.toLowerCase()))
-      && (!filters.cat || m?.category === filters.cat) && (!filters.type || lc.component.type.id === filters.type) && statusMatch(snap.statuses[lc.component.id]?.freshness);
+      && (!filters.cat || m?.category === filters.cat) && (!filters.type || lc.component.type.id === filters.type) && statusMatch(snap.statuses[lc.component.id]?.freshness)
+      && (!flowSet || flowSet.has(lc.component.id));
   });
   const folder = filters.folder;
   const countIn = (fid: string): number => live.filter(c => c.component.folder === fid).length + ws.folders.filter(f => f.parent === fid).reduce((s, f) => s + countIn(f.id), 0);
@@ -116,6 +125,8 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
   }
   return (
     <div className="sh-page sh-page--wide">
+      {!isPhone && <FlowStrip selected={filters.flow} onSelect={id => setF({ flow: id })} />}
+      {filters.flow && <p className="ds-hint sh-flowfilter">{t('wsp.flowFilter', { name: snap.current!.components[filters.flow]?.component.name ?? filters.flow })} <button type="button" className="sh-link" onClick={() => setF({ flow: undefined })}>{t('wsp.flowClear')}</button></p>}
       <div className="sh-filters">
         <div style={{ width: 240 }}><SearchBox label={t('c.filter')} placeholder={t('c.filter')} value={q} onChange={v => { setQ(v); setF({ q: v || undefined }); }} /></div>
         <Select label={t('c.category')} hideLabel value={filters.cat ?? ''} onChange={v => setF({ cat: v || undefined })} placeholder={t('c.allCategories')} options={CATEGORIES.filter(c => registry.list().some(p => p.manifest.category === c.id)).map(c => ({ value: c.id, label: c.label[locale] }))} />
@@ -141,7 +152,10 @@ function ComponentsList({ filters }: { filters: ListFilters }) {
       <div className="sh-listfoot">
         <span className="ds-num">{t('wsp.footer', { c: live.length, k: connections, u: stale })}</span>
         {stale > 0 && <Button size="sm" variant="ghost" onClick={() => setF({ status: 'stale' })}>⚠ {FRESHNESS.stale.label[locale]}</Button>}
+        <span className="ds-grow" />
+        <Button size="sm" icon={I.refresh} disabled={!stale} onClick={() => setUpdateAll(true)}>{t('wsp.updateAll')}</Button>
       </div>
+      <UpdateAllDialog open={updateAll} onClose={() => setUpdateAll(false)} />
       <Dialog open={newFolder !== null} onClose={() => setNewFolder(null)} title={t('wsp.newFolder')} closeLabel={t('c.close')}
         footer={<><Button onClick={() => setNewFolder(null)}>{t('c.cancel')}</Button><Button variant="primary" disabled={newFolder === null || folderNameError(newFolder, siblingNames)} onClick={addFolder}>{t('c.create')}</Button></>}>
         <form onSubmit={e => { e.preventDefault(); addFolder(); }}>
@@ -158,6 +172,8 @@ function ChangesTab() {
   const { t, snap, runtime, locale, overlays } = useShell();
   const [hist, setHist] = useState<{ id: string; message: string; at: string }[] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const zipRef = useRef<HTMLInputElement>(null);
+  const rx = ext(runtime);
   const toast = useToast();
   const versionsKey = snap.dirty ? 'd' : 'c';
   useEffect(() => { let on = true; void runtime.history(50).then(h => { if (on) setHist(h); }); return () => { on = false; }; }, [versionsKey, snap.current?.workspace.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -165,7 +181,7 @@ function ChangesTab() {
     <div className="sh-page">
       <section className="ds-card sh-section">
         <div className="sh-section__head"><h2 className="ds-h3 ds-grow">{t('chg.unsaved')}</h2>
-          {snap.dirty && <Button variant="primary" icon={I.history} onClick={() => overlays.setSave(true)}>{t('save.save')}</Button>}</div>
+          <Button icon={I.star} onClick={() => overlays.setSave(true)}>{t('ver.name')}</Button></div>
         {!snap.undo.length ? <p className="ds-hint">{t('chg.none')}</p> : (
           <ol className="sh-changes">{[...snap.undo].reverse().map(cs => (
             <li key={cs.id}><span className="sh-strong">{cs.label}</span><span className="ds-muted ds-num">{fmtDateTime(cs.at, locale)} · {cs.commands.map(c => c.target.split('/')[1] || c.type).filter(Boolean).join(', ')}</span></li>
@@ -174,10 +190,7 @@ function ChangesTab() {
         {snap.redo.length > 0 && <p className="ds-hint">{t('chg.redoable')}: {snap.redo.length}</p>}
       </section>
       <section className="ds-card sh-section">
-        <h2 className="ds-h3">{t('chg.history')}</h2>
-        {!hist ? <Skeleton rows={2} /> : !hist.length ? <p className="ds-hint">{t('chg.noHistory')}</p> : (
-          <ol className="sh-changes">{hist.map(v => <li key={v.id}><span className="sh-strong">{v.id} · {v.message}</span><span className="ds-muted ds-num">{fmtDateTime(v.at, locale)}</span></li>)}</ol>
-        )}
+        {hist === null ? <Skeleton rows={2} /> : <ChangesPanel />}
       </section>
       <section className="ds-card sh-section">
         <h2 className="ds-h3">{t('chg.bundle')}</h2>
@@ -185,6 +198,13 @@ function ChangesTab() {
         <div className="ds-row">
           <Button icon={I.download} onClick={() => void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') }))}>{t('wsp.export')}</Button>
           <Button icon={I.upload} onClick={() => fileRef.current?.click()}>{t('wsp.import')}</Button>
+          {rx.exportWorkspaceZip && <Button icon={I.download} onClick={() => void rx.exportWorkspaceZip!().then(b => { saveBlob(b, `${snap.current!.workspace.id}.zip`); toast({ text: t('wsp.zipDone') }); }, e => toast({ text: (e as Error).message, tone: 'danger' }))}>{t('wsp.exportZip')}</Button>}
+          {rx.importWorkspaceZip && <Button icon={I.upload} onClick={() => zipRef.current?.click()}>{t('wsp.importZip')}</Button>}
+          <input ref={zipRef} type="file" accept=".zip,application/zip" hidden onChange={async e => {
+            const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+            try { const id = await rx.importWorkspaceZip!(f); toast({ text: t('wsp.imported', { list: id }), tone: 'success' }); }
+            catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
+          }} />
           <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={async e => {
             const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
             try { const r = await runtime.importBundle(f); toast({ text: t('wsp.imported', { list: r.workspaces.join(', ') }), tone: 'success' }); }
@@ -229,6 +249,8 @@ function SettingsTab() {
           <Input label={t('ws.name')} value={name} onChange={e => setName(e.target.value)} />
           <Input label={t('ws.description')} value={desc} onChange={e => setDesc(e.target.value)} />
           <Select label={t('wsp.stage')} value={ws.stage} onChange={v => runtime.updateWorkspace(ws.id, { stage: v as StageId })} options={stages.map(s => ({ value: s, label: t(`stage.${s}` as 'stage.concept') }))} />
+          <Input label={t('wsp.impactThreshold')} hint={t('wsp.impactThresholdHint')} type="number" min={0} step={50} defaultValue={String(ws.settings.impactThresholdPLN ?? 500)}
+            onBlur={e => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0 && v !== Number(ws.settings.impactThresholdPLN ?? 500)) runtime.dispatch({ type: 'core.updateWorkspace', target: `${ws.id}/`, payload: { patch: { settings: { ...ws.settings, impactThresholdPLN: v } } } }); }} />
           <div><Button type="submit" variant="primary">{t('c.save')}</Button></div>
         </form>
       </section>
@@ -276,4 +298,11 @@ function RecycleBin() {
       </Dialog>
     </div>
   );
+}
+
+function saveBlob(blob: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
