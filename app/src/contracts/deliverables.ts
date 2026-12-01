@@ -201,3 +201,23 @@ export const Drawing2DV1_1 = defineContract({
   id: 'Drawing2D', version: '1.1.0', schema: Drawing2DSchemaV1_1, collection: 'items', key: keyBy('id'), statusOf: statusOfPayload,
   description: 'Display list in mm with layers, dimensions and annotations; paper-space presentation keys (pens, text, hatches, offsets), orientation, scale, datum.',
 });
+
+// ---------- Drawing2D@1.2.0 (additive, architect review B4: annotated floor plans for documentation) ----------
+// Items may belong to one ANNOTATION: `group` (id shared by the items of one dimension chain, room tag, opening tag,
+// level mark, north arrow, scale bar, …) and `role` (what the group is). Consumers that do not know the keys draw the
+// items as before (dimensions, texts, polygons, hatches); sheets can keep a group together or hide a role.
+// Payload `legend`: hatches used, for a legend block. Every 1.1 payload is a valid 1.2 payload.
+export const DRAWING_ROLES = ['dimension-chain', 'room-tag', 'opening-tag', 'level-mark', 'section-mark', 'north-arrow', 'scale-bar', 'legend'] as const;
+export const Drawing2DItemV1_2 = Drawing2DItemV1_1.extend({
+  group: z.string().optional(),
+  role: z.enum(DRAWING_ROLES).optional(),
+});
+export const Drawing2DSchemaV1_2 = Drawing2DSchemaV1_1.extend({
+  items: z.array(Drawing2DItemV1_2),
+  legend: z.array(z.object({ hatch: z.string(), label: z.string() })).optional(),
+});
+export type Drawing2DV1_2 = z.infer<typeof Drawing2DSchemaV1_2>;
+export const Drawing2DV1_2 = defineContract({
+  id: 'Drawing2D', version: '1.2.0', schema: Drawing2DSchemaV1_2, collection: 'items', key: keyBy('id'), statusOf: statusOfPayload,
+  description: 'Display list in mm with layers, dimensions and annotations; paper-space presentation keys; annotation groups (dimension chains, room/opening tags, level marks, north arrow, scale bar) and a hatch legend.',
+});

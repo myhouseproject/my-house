@@ -7,7 +7,7 @@ import { GeometryBuilding, GeometryLevel, GeometryLevelV1_0, LevelDefs, RoomSet,
 import { PatternLibrary, ProductRef, TypeLibrary } from './library';
 import { PlacementSet, ServicePointSet } from './interiors';
 import { Budget, Quantities } from './money';
-import { Decision, Drawing2D, Drawing2DV1_1, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
+import { Decision, Drawing2D, Drawing2DV1_1, Drawing2DV1_2, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
 import { GeometryLevelV1_2, R1_STAGED_CHANGELOG, Scene3DV1_2, SemanticModelV1_1 } from './r1';
 import { FINISH_LAYOUT_CHANGELOG, FinishLayout, FinishLayoutV1_1 } from './r2';
 import { FileSetV1_1, PhotoSet, PlacementSetV1_1, ProductRefV1_1, R2B_NEW_CHANGELOG, R2B_STAGED_CHANGELOG, ScaledUnderlayV1_1, Scene3DV1_3, ServicePointSetV1_1, TableV1_2, TypeLibraryV1_1 } from './r2b';
@@ -76,13 +76,13 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
 export const CATALOGUE_V1: DataContract[] = [
   FileSetV1_1, PdfPageSet, Measurements, ScaledUnderlayV1_1, LevelDefs, GeometryLevelV1_3, GeometryBuilding, RoomSetV1_2, SurfaceSetV1_2,
   SemanticModelV1_1, ProductRefV1_1, TypeLibraryV1_1, PatternLibrary, PlacementSetV1_2, ServicePointSetV1_2, Quantities, Budget,
-  Drawing2DV1_1, TableV1_2, Scene3DV1_4, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayoutV1_1, PhotoSet,
+  Drawing2DV1_2, TableV1_2, Scene3DV1_4, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayoutV1_1, PhotoSet,
   SitePlacement, Terrain, MapBackground, SiteFeatures,
 ] as DataContract[];
 
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
 export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D,
-  Table, Scene3DV1_2, FileSet, ScaledUnderlay, ProductRef, TypeLibrary, PlacementSet, ServicePointSet, Drawing2D, FinishLayout,
+  Table, Scene3DV1_2, FileSet, ScaledUnderlay, ProductRef, TypeLibrary, PlacementSet, ServicePointSet, Drawing2D, Drawing2DV1_1, FinishLayout,
   GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3] as DataContract[];
 
 /** Default registry with the full v1 catalogue. */
@@ -116,6 +116,7 @@ export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
   Drawing2D: [
     { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
     { version: '1.1.0', note: 'Additive (R2-C2): item `pen`, `size`, `anchor`, `baseline`, `rot`, `bold`, `hatch`, `holes`, `offset`, `r`, `paperR`, `a0`/`a1`, `cat`; payload `title`, `yUp`, `scale`, `bounds`, `datum`, `assumed[]` (pre-flight).' },
+    { version: '1.2.0', note: 'Additive (architect review B4, floor plan owner): item `group` + `role` (dimension-chain, room-tag, opening-tag, level-mark, section-mark, north-arrow, scale-bar, legend) and payload `legend[]` – annotated plan drawings for documentation.' },
   ],
   RoomSheet: [{ version: '1.0.0', note: 'New (R0 integration): the room type\'s output (§1.4), was referenced but not registered.' }],
   ...R2B_NEW_CHANGELOG,

@@ -6,6 +6,7 @@ import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, R
 import { problemFix, urnOf, weakest } from '../../sdk';
 import type { PlanSolution } from '../../kernel';
 import { planParts, solveParts } from './plan-model';
+import { planDrawing } from './drawing';
 import { ANNOTATIONS, LEVELS, OPENINGS, ROOMS, WALLS, type GeometryLevel, type P2, type Rect, type RoomSet } from './model';
 
 const rectOf = (pts: readonly (readonly [number, number])[]): Rect => {
@@ -82,6 +83,11 @@ const INPUTS = ['measurements', 'wallTypes'];   // + 'levelDefs' once the port i
 export const outputs: Record<string, OutputDef> = {
   level: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: level },
   rooms: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: (ctx, parts, inputs) => roomSet(level(ctx, parts, inputs)) },
+  // B4: annotated plan for documentation (Drawing2D@1.2) – settings drawingScale (100 | 50) and northDeg are optional
+  drawing: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: (ctx, parts, inputs) => {
+    const st = ctx.settings ?? {}, scale = Number(st.drawingScale) === 50 ? 50 : 100;
+    return planDrawing(parts, solved(ctx, parts, inputs).solution, { ws: ctx.workspace, comp: ctx.componentId, scale, ...(Number.isFinite(Number(st.northDeg)) && st.northDeg !== undefined ? { northDeg: Number(st.northDeg) } : {}) });
+  } },
 };
 
 const m2 = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
