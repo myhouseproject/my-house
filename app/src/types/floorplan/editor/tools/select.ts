@@ -71,7 +71,7 @@ export class SelectTool implements Tool {
       }
     }
     const hit = press?.hit ?? p.hit ?? null;
-    if (hit && (hit.startsWith('dim:') || hit.startsWith('odim:'))) { this.openDim(hit); return; }
+    if (hit && (hit.startsWith('dim:') || hit.startsWith('ddim:') || hit.startsWith('odim:'))) { this.openDim(hit); return; }
     this.dim = null; this.last = null;
     this.ctx.select(clickSelect(this.ctx.selection(), hit, { shift: press?.shift ?? p.shift, ctrl: press?.ctrl ?? p.ctrl }));
   }

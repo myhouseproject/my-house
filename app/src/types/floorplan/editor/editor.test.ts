@@ -251,3 +251,29 @@ describe('command preparation', () => {
     expect(prepare({ type: 'floorplan.setWallLine', payload: { wall: 'P1', value: 5000 } }, 'measured').claim).toEqual({ status: 'measured' });
   });
 });
+
+describe('driving dimensions', () => {
+  it('keeps a clicked wall↔wall dimension (addDimension) and edits a stored one (setDimension, drives)', () => {
+    const f = fakeCtx(); f.setSel(['W']);
+    const t = new SelectTool(f.ctx);
+    drive(t, [['down', [2500, 3000], { hit: 'dim:W:1' }], ['up', [2500, 3000], { hit: 'dim:W:1' }]]);
+    expect(t.saveDriving()).toBe(true);
+    expect(f.sent[0]).toEqual({ type: 'floorplan.addDimension', payload: { a: { wall: 'W', side: 1, face: 'core' }, b: { wall: 'P1', side: -1, face: 'core' }, axis: 'x', target: 4790, drives: 'walls/P1/line' } });
+    const dims = [{ id: 'WYM1', a: { wall: 'W', side: 1 as const, face: 'core' as const }, b: { wall: 'P1', side: -1 as const, face: 'core' as const }, axis: 'x' as const, target: { value: 4790, status: 'measured' }, drives: 'walls/P1/line' }];
+    const g = fakeCtx(); g.ctx.dimensions = () => dims;
+    const t2 = new SelectTool(g.ctx);
+    drive(t2, [['down', [2500, 3000], { hit: 'ddim:WYM1' }], ['up', [2500, 3000], { hit: 'ddim:WYM1' }]]);
+    expect(t2.dim).toMatchObject({ value: 4790, moving: 'b' });
+    t2.submit({ dim: '480cm' }, 'pl');
+    expect(g.sent.at(-1)).toEqual({ type: 'floorplan.setDimension', payload: { dimension: 'WYM1', target: 4800, expression: '480cm' } });
+    drive(t2, [['down', [2500, 3000], { hit: 'ddim:WYM1' }], ['up', [2500, 3000], { hit: 'ddim:WYM1' }]]);
+    t2.setMoving('a'); t2.submit({ dim: '4810' }, 'pl');
+    expect(g.sent.at(-1)!.payload).toMatchObject({ dimension: 'WYM1', target: 4810, drives: 'walls/W/line' });
+  });
+  it('draws stored dimensions with a residual warning', () => {
+    const s = sol();
+    const items = buildPlanDisplay(s, { urn, locale: 'pl', dimensions: [{ id: 'WYMX', a: { wall: 'W', side: 1, face: 'core' }, b: { wall: 'P1', side: -1, face: 'core' }, axis: 'x', target: { value: 4800, status: 'measured' } }] }).layers.find(l => l.id === 'dimensions')!.items;
+    expect(items[0]).toMatchObject({ k: 'dim', id: urn('ddim:WYMX'), color: '#B91C1C' });
+    expect((items[0] as { text: string }).text).toContain('≠');
+  });
+});
