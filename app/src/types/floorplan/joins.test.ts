@@ -25,7 +25,7 @@ function box(): LoadedComponent {
   return run(c, 'floorplan.addRoom', { number: 1, name: 'Salon', seed: [5000, 4000] });
 }
 const allL = (c: LoadedComponent) => sol(c).walls.every(w => w.id.startsWith('P') || (sol(c).problems.every(p => !p.elements.includes(w.id) || p.severity === 'info')));
-const innerW = (c: LoadedComponent) => (10000 - EXT.thickness) / 1000;
+const innerW = (_c?: LoadedComponent) => (10000 - EXT.thickness) / 1000;
 
 describe('typed edits keep joins', () => {
   it('L corner: typed length of Z1 moves Z2 (translated) and extends Z3 – the outline stays closed', () => {

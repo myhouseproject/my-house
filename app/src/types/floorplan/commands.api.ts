@@ -12,7 +12,7 @@ export interface FloorplanCommands {
   'floorplan.moveOpening': { opening: string; delta: number };
   'floorplan.setOpeningParam': { opening: string; param: 'along' | 'width' | 'sill' | 'head' | 'depth'; value: number; expression?: string };
   // walls
-  'floorplan.addWall': { id?: string; group?: string; kind: 'exterior' | 'structural' | 'partition' | 'column'; type: string; a: Pt; b: Pt; reference?: 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1'; snapA?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; snapB?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' } };
+  'floorplan.addWall': { id?: string; group?: string; kind: 'exterior' | 'structural' | 'partition' | 'column'; type: string; a: Pt; b: Pt; reference?: 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1'; snapA?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; snapB?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; chainFix?: { wall: string; reference?: 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1'; type?: string }[] };
   'floorplan.deleteElements': { ids: string[] };
   'floorplan.splitWall': { wall: string; at: number };            // distance from wall start
   'floorplan.setWallType': { wall: string; type: string };

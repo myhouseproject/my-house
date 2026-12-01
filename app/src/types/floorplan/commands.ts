@@ -144,7 +144,9 @@ export const setOpeningParam = defineCommand<C['floorplan.setOpeningParam']>({
 // ───────────── walls ─────────────
 export const addWall = defineCommand<C['floorplan.addWall']>({
   type: 'floorplan.addWall',
-  schema: z.object({ id: z.string().min(1).optional(), group: z.string().optional(), kind: Kind, type: z.string().min(1), a: Pt, b: Pt, reference: Ref.optional(), snapA: Face.optional(), snapB: Face.optional() }),
+  schema: z.object({ id: z.string().min(1).optional(), group: z.string().optional(), kind: Kind, type: z.string().min(1), a: Pt, b: Pt, reference: Ref.optional(), snapA: Face.optional(), snapB: Face.optional(),
+    // additive (B4): walls drawn earlier in the same chain take the side decided by this wall (exterior face out)
+    chainFix: z.array(z.object({ wall: z.string(), reference: Ref.optional(), type: z.string().min(1).optional() })).optional() }),
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts);
     const id = e.fresh(p.id, PREFIX[p.kind]);
@@ -165,6 +167,11 @@ export const addWall = defineCommand<C['floorplan.addWall']>({
       w = { ...base, start: p.snapA && !p.snapB ? { attach: p.snapA } : pt(a), end: p.snapB ? { attach: p.snapB } : pt(b) };
     }
     e.pp.walls.walls.push(w);
+    for (const f of p.chainFix ?? []) {
+      const x = e.wall(f.wall);
+      if (f.reference) x.reference = f.reference;
+      if (f.type) { e.ensureType(f.type); x.type = f.type; }
+    }
     e.touch('walls');
     splitRooms(e, parts);                  // a wall across a room: room stays on the larger part, new room for the rest
     return e.done();

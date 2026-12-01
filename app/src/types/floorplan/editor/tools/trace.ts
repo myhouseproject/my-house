@@ -9,6 +9,7 @@ import { nextId } from '../plan';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
 import { lineAt, wallFromPair, type Seg } from '../trace';
+import { wallPlacement } from '../walldraw';
 
 export class TraceTool implements Tool {
   readonly id = 'trace';
@@ -43,7 +44,7 @@ export class TraceTool implements Tool {
     const seg = usePair ? this.hover.pair!.axis : this.hover.line;
     if (Math.hypot(seg.b[0] - seg.a[0], seg.b[1] - seg.a[1]) < 50) { this.ctx.notify(T(this.ctx)('Linia za krótka na ścianę', 'Line too short for a wall')); return false; }
     this.created.push(id);
-    this.ctx.emit({ type: 'floorplan.addWall', payload: { id, group: id, kind: o.wallType.kind, type: o.wallType.id, a: rpt(seg.a), b: rpt(seg.b), reference: usePair ? 'axis' : o.location } });
+    this.ctx.emit({ type: 'floorplan.addWall', payload: { id, group: id, kind: o.wallType.kind, type: o.wallType.id, reference: wallPlacement(usePair ? 'axis' : o.location, seg.a, seg.b, 1, o.wallType).reference, a: rpt(seg.a), b: rpt(seg.b) } });
     if (usePair && Math.abs(this.hover.pair!.thickness - o.wallType.thickness) > 10) {
       this.ctx.notify(T(this.ctx)(`Grubość z podkładu ${this.hover.pair!.thickness} mm, typ ściany ma ${o.wallType.thickness} mm – zmień typ w Inspektorze, jeśli trzeba`,
         `Underlay thickness ${this.hover.pair!.thickness} mm, wall type has ${o.wallType.thickness} mm – change the type in the Inspector if needed`));

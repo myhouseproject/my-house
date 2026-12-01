@@ -512,7 +512,10 @@ export default function FloorplanEditor(props: EditorProps) {
           {toolId === 'wall' && <>
             <label>{t('Typ', 'Type')}<select value={opts.wallType.id} onChange={e => { typeChosen.current = true; setOpts(o => ({ ...o, wallType: wallTypes.find(w => w.id === e.target.value)! })); }}>{wallTypes.map(w => <option key={w.id} value={w.id}>{w.name[locale]}</option>)}</select></label>
             <label>{t('Linia odniesienia', 'Location line')}<select value={opts.location} onChange={e => setOpts(o => ({ ...o, location: e.target.value as LocationLine }))}>
-              <option value="axis">{t('oś ściany', 'wall centre')}</option><option value="core:-1">{t('lico rdzenia (lewe)', 'core face (left)')}</option><option value="core:1">{t('lico rdzenia (prawe)', 'core face (right)')}</option>
+              <option value="axis">{t('oś ściany', 'wall centre')}</option>
+              <option value="finish:out">{t('lico wykończenia – zewnętrzne (obrys)', 'finish face – exterior (outline)')}</option><option value="core:out">{t('lico rdzenia – zewnętrzne', 'core face – exterior')}</option>
+              <option value="finish:in">{t('lico wykończenia – wewnętrzne', 'finish face – interior')}</option><option value="core:in">{t('lico rdzenia – wewnętrzne', 'core face – interior')}</option>
+              <option value="core:-1">{t('lico rdzenia (lewe)', 'core face (left)')}</option><option value="core:1">{t('lico rdzenia (prawe)', 'core face (right)')}</option>
               <option value="finish:-1">{t('lico wykończenia (lewe)', 'finish face (left)')}</option><option value="finish:1">{t('lico wykończenia (prawe)', 'finish face (right)')}</option>
             </select></label>
           </>}

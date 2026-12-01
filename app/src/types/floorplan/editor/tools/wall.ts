@@ -10,11 +10,10 @@ import { add, dist, fromScreenAngle, mul, norm, parseLengthExpr, parseNumber, pe
 import { fmtNum } from '../../../../sdk';
 import type { FaceData } from '../snapsource';
 import { nextId } from '../plan';
-import { closesChain, snapTypedEnd, toNextWall, type EndSnap } from '../walldraw';
+import { chainInside, closesChain, snapTypedEnd, toNextWall, wallPlacement, type EndSnap, type KernelReference } from '../walldraw';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
 
-const OFFSET: Record<string, number> = { axis: 0, 'core:-1': 0.5, 'core:1': -0.5, 'finish:-1': 0.5, 'finish:1': -0.5 };
 type Node = { p: Pt; snap?: FaceData };
 interface Planned { from: Pt; to: Pt; dir: Pt; len: number; snap?: EndSnap; closes: boolean }
 
@@ -24,6 +23,8 @@ export class WallTool implements Tool {
   private cursor: Node | null = null;
   private last: { id: string; a: Pt; dir: Pt; len: number; snapA?: FaceData } | null = null;
   private created: string[] = [];
+  /** walls of the current chain with the reference/type they got (re-sided when the chain's orientation changes) */
+  private drawn: { id: string; a: Pt; b: Pt; reference: KernelReference; type: string }[] = [];
   private typed: { length?: string; angle?: string } = {};
 
   constructor(private ctx: PlanToolCtx) {}
@@ -55,7 +56,18 @@ export class WallTool implements Tool {
     const end = closes ? { p: this.chain[0].p, snap: this.chain[0].snap } : to;
     const o = this.ctx.options(), id = nextId(this.ctx.sol(), 'W', this.created);
     this.created.push(id);
-    const payload: Record<string, unknown> = { id, group: id, kind: o.wallType.kind, type: o.wallType.id, a: rpt(from.p), b: rpt(end.p), reference: o.location };
+    // the side of the location line follows the chain's orientation: the exterior face stays outside (B4)
+    const inside = chainInside(closes ? this.chain.map(c => c.p) : [...this.chain.map(c => c.p), end.p]);
+    const place = wallPlacement(o.location, from.p, end.p, inside, o.wallType);
+    const payload: Record<string, unknown> = { id, group: id, kind: o.wallType.kind, type: place.type, a: rpt(from.p), b: rpt(end.p), reference: place.reference };
+    const fix = this.drawn.flatMap(d => {
+      const q = wallPlacement(o.location, d.a, d.b, inside, o.wallType);
+      if (q.reference === d.reference && q.type === d.type) return [];
+      d.reference = q.reference; d.type = q.type;
+      return [{ wall: d.id, reference: q.reference, type: q.type }];
+    });
+    if (fix.length) payload.chainFix = fix;
+    this.drawn.push({ id, a: from.p, b: end.p, reference: place.reference, type: place.type });
     if (from.snap && from.snap.face !== 'axis') payload.snapA = from.snap;
     if (end.snap && end.snap.face !== 'axis' && end.snap.wall !== id) payload.snapB = end.snap;
     this.ctx.emit({ type: 'floorplan.addWall', payload });
@@ -65,7 +77,7 @@ export class WallTool implements Tool {
     this.chain.push(end);
     return false;
   }
-  private finish() { this.chain = []; this.cursor = null; this.typed = {}; }
+  private finish() { this.chain = []; this.cursor = null; this.typed = {}; this.drawn = []; }
   /** Enter with nothing typed: end the chain. */
   endChain(): boolean { if (!this.chain.length) return false; this.finish(); return true; }
 
@@ -161,7 +173,8 @@ export class WallTool implements Tool {
     if (!pl || typeof pl === 'string') return out;
     const { from } = pl, to = pl.closes ? this.chain[0].p : pl.to, L = dist(from, to);
     if (L < 1) return out;
-    const o = this.ctx.options(), th = o.wallType.thickness, n = perp(norm(sub(to, from))), off = OFFSET[o.location] * th;
+    const o = this.ctx.options(), th = o.wallType.thickness, n = perp(norm(sub(to, from)));
+    const rel = wallPlacement(o.location, from, to, chainInside([...this.chain.map(c => c.p), to]), o.wallType).rel, off = -rel * th / 2;
     const c0 = add(from, mul(n, off)), c1 = add(to, mul(n, off)), h = th / 2;
     out.push({ k: 'path', pts: [add(c0, mul(n, -h)), add(c1, mul(n, -h)), add(c1, mul(n, h)), add(c0, mul(n, h))], closed: true, style: { fill: 'rgba(30,78,140,0.25)', stroke: '#1E4E8C', width: 1.5 } });
     out.push({ k: 'path', pts: [from, to], style: { stroke: '#1E4E8C', width: 1, dash: [6, 3] } });

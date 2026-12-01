@@ -7,7 +7,7 @@ import { add, cross, dist, mul, sub } from '../../../sdk/ui';
 import type { FaceData } from './snapsource';
 import { faceLine } from './plan';
 import { regionAt } from './loops';
-import type { WallTypePreset } from './tools/context';
+import type { LocationLine, WallTypePreset } from './tools/context';
 
 export interface WallHit { wall: string; side: -1 | 1; tNear: number; tFar: number; thickness: number }
 
@@ -79,4 +79,42 @@ export function defaultWallType(types: readonly WallTypePreset[], sol: PlanSolut
     if (r) return (r.closed ? part : ext) ?? types[0];
   }
   return (hasClosedOutline(sol) ? part : ext) ?? types[0];
+}
+
+// ───────────── location line → kernel reference (architect review B4) ─────────────
+// The kernel numbers wall sides by coordinate for axis walls (−1 = smaller x / y) and by direction for the others
+// (+1 = normal (−dy, dx), on screen – y down – the RIGHT of the drawing direction). The tool's options are relative
+// to what the owner sees: left/right of the drawing direction, or the exterior/interior face of the outline.
+export type KernelReference = 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1';
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Side of the inside of a chain of points relative to the drawing direction (+1 = right on screen): the sign of the
+ *  shoelace area of the closed chain (y down: positive = clockwise on screen = inside on the right). A straight or
+ *  single segment has no inside yet: +1 (drawn clockwise is assumed until the chain turns). */
+export function chainInside(pts: readonly Pt[]): 1 | -1 {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return a < -1e-6 ? -1 : 1;
+}
+
+/** Kernel side of a side relative to the drawing direction a→b (+1 = right on screen). Same axis rule as addWall. */
+export function kernelSide(a: Pt, b: Pt, rel: 1 | -1): 1 | -1 {
+  const A = [r1(a[0]), r1(a[1])], B = [r1(b[0]), r1(b[1])], d = [B[0] - A[0], B[1] - A[1]];
+  const nRel = [-d[1], d[0]];
+  const nK = A[1] === B[1] ? [0, 1] : A[0] === B[0] ? [1, 0] : nRel;
+  return (nRel[0] * nK[0] + nRel[1] * nK[1] < 0 ? -rel : rel) as 1 | -1;
+}
+
+const symmetric = (t: Pick<WallTypePreset, 'layers'>) => t.layers.every((l, i) => { const m = t.layers[t.layers.length - 1 - i]; return m.fn === l.fn && Math.abs(m.thickness - l.thickness) < 0.05; });
+
+/** Reference and type id for a wall a→b drawn with location `loc` in a chain whose inside is `inside` (relative
+ *  side). Asymmetric types (exterior: room on the type's side −1) are mirrored ('<id>~') so the plaster faces the
+ *  inside and the insulation the outside. `rel` = the reference face side relative to the drawing direction. */
+export function wallPlacement(loc: LocationLine, a: Pt, b: Pt, inside: 1 | -1, type: Pick<WallTypePreset, 'id' | 'layers'>): { reference: KernelReference; type: string; rel: 0 | 1 | -1 } {
+  const base = type.id.endsWith('~') ? type.id.slice(0, -1) : type.id;
+  const typeId = symmetric(type) ? type.id : kernelSide(a, b, inside) === 1 ? `${base}~` : base;
+  if (loc === 'axis') return { reference: 'axis', type: typeId, rel: 0 };
+  const [face, s] = loc.split(':') as ['finish' | 'core', string];
+  const rel: 1 | -1 = s === 'out' ? (-inside as 1 | -1) : s === 'in' ? inside : (Number(s) as 1 | -1);
+  return { reference: `${face}:${kernelSide(a, b, rel)}` as KernelReference, type: typeId, rel };
 }
