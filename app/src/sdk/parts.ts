@@ -98,3 +98,23 @@ export function upgradeParts(plugin: ComponentTypePlugin, loaded: LoadedComponen
   ];
   return { loaded: { component: { ...loaded.component, parts: partRefsNext }, parts }, migrated };
 }
+
+/**
+ * A component created while its type was only a placeholder carries `lifecycle.planned` (R1 bundles, templates,
+ * flows set it when the type was not implemented yet). Once the type is implemented (maturity ≠ 'planned') the flag
+ * is stale: drop it and bring the parts up through the type's own upgrade path (missing parts from `create()`,
+ * part migrations), so the component opens in the real editor. Same object when nothing changes.
+ */
+export function promotePlanned(plugin: ComponentTypePlugin, loaded: LoadedComponent): { loaded: LoadedComponent; promoted: boolean } {
+  if (!loaded.component.lifecycle.planned || plugin.manifest.maturity === 'planned') return { loaded, promoted: false };
+  const { planned: _planned, ...lifecycle } = loaded.component.lifecycle;
+  return { loaded: { ...loaded, component: { ...loaded.component, lifecycle } }, promoted: true };
+}
+
+/** Load-time upgrade of one component: promote a stale planned flag, then migrate/add parts (see upgradeParts). */
+export function upgradeComponent(plugin: ComponentTypePlugin, loaded: LoadedComponent): { loaded: LoadedComponent; changed: boolean } {
+  const p = promotePlanned(plugin, loaded);
+  if (p.loaded.component.lifecycle.planned) return { loaded, changed: false };
+  const r = upgradeParts(plugin, p.loaded);
+  return { loaded: r.loaded, changed: p.promoted || r.migrated.length > 0 };
+}
