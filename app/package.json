@@ -4,12 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/copy-project.mjs && vite",
-    "build": "node scripts/copy-project.mjs && tsc -b && vite build && node scripts/check-dist.mjs",
+    "dev": "vite",
+    "build": "tsc -b && vite build && node scripts/check-dist.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",
-    "migrate": "vite-node scripts/migrate.ts",
     "cli": "vite-node scripts/cli.ts --",
     "build-bundle": "vite-node scripts/build-bundle.ts --",
     "check-dist": "node scripts/check-dist.mjs"
