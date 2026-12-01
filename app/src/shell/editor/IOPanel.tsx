@@ -77,7 +77,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
 
   // compatible sources first (exact, then bridged minors), field-mapped Tables in a collapsed advanced group; never a
   // source downstream of this component (it would close a loop)
-  const groups = pick ? sourceCandidates(snap.current!, registry, { component: id, contract: pick.contract }) : { compatible: [], mapped: [] };
+  const groups = pick ? sourceCandidates(snap.current!, registry, { component: id, port: pick.port, contract: pick.contract }) : { compatible: [], mapped: [] };
 
   const isCurrent = (cid: string, port: string) => !!pick?.replace && String(pick.replace.source.component) === cid && pick.replace.source.port === port;
   const choose = (comp: { id: string; name: string }, outPort: string) => {

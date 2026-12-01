@@ -13,6 +13,8 @@ const FEEDS: [string, string][] = [
   ['underlay', 'floorplan'], ['survey', 'floorplan'], ['library', 'floorplan'],
   ['floorplan', 'model'], ['floorplan', 'photos'],
   ['model', 'section'],
+  // two-way pair: the model's surfaces feed Wykończenia, its layout comes back as the model's finishes (port graph is acyclic)
+  ['cladding', 'model'],
   ['floorplan', 'room'], ['model', 'room'], ['survey', 'room'], ['cladding', 'room'], ['lighting', 'room'], ['plumbing', 'room'], ['furnishing', 'room'],
   ['model', 'cladding'], ['library', 'cladding'], ['lighting', 'cladding'], ['plumbing', 'cladding'], ['furnishing', 'cladding'],
   ['floorplan', 'furnishing'], ['model', 'furnishing'], ['library', 'furnishing'],

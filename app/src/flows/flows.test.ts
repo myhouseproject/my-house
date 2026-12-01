@@ -10,6 +10,7 @@ import { readWorkflows, workflowOps, withWorkflows, type WorkflowSettings } from
 import { computeTaskStatuses, nextStep } from './status';
 import { deriveFlowFromWorkspace, planApplyFlow, planCreateForTask, planEdit, planSaveAsFlow } from './plan';
 import { exportWorkflow, importWorkflow } from './io';
+import { buildGraph, wouldCycleIn } from '../engine/graph';
 import { TEMPLATES } from '../shell/templates';
 
 const registry = createBuiltinRegistry();
@@ -143,12 +144,13 @@ describe('planners (one changeset each)', () => {
     const model = mk('uklad', 'myhouse.model');
     expect(model.wired).toEqual([{ from: plan.id, to: model.id, port: 'levels' }]);
     const clad = mk('wykonczenia', 'myhouse.cladding');
-    expect(clad.wired.map(w => `${w.from}→${w.to}.${w.port}`)).toEqual([`${model.id}→${clad.id}.surfaces`]);
+    // two-way pairing: model.surfaces → cladding and cladding.layout → model.finishes (UX batch 3, 3c)
+    expect(clad.wired.map(w => `${w.from}→${w.to}.${w.port}`)).toEqual([`${model.id}→${clad.id}.surfaces`, `${clad.id}→${model.id}.finishes`]);
     const room = mk('dokumentacja', 'myhouse.room');
-    expect(room.wired.map(w => `${w.from}.${w.port}`)).toEqual([`${plan.id}.rooms`, `${model.id}.surfaces`, `${clad.id}.finishes`]);
+    expect(room.wired.map(w => `${w.from}.${w.port}`)).toEqual([`${plan.id}.rooms`, `${plan.id}.level`, `${model.id}.surfaces`, `${clad.id}.finishes`]);
     const wf = readWorkflows(st.workspace);
     expect(wf.flows[0].assignments).toEqual({ [plan.id]: 'uklad', [model.id]: 'uklad', [clad.id]: 'wykonczenia', [room.id]: 'dokumentacja' });
-    expect(st.components[room.id].component.connectors).toHaveLength(3);
+    expect(st.components[room.id].component.connectors).toHaveLength(4);
     // a source created later wires DOWNSTREAM into an existing flow component with a free input (library → cladding)
     const lib = mk('wykonczenia', 'myhouse.library');
     expect(lib.wired.some(w => w.from === lib.id && w.to === clad.id)).toBe(true);
@@ -157,17 +159,33 @@ describe('planners (one changeset each)', () => {
     expect(st.components[plan2.id].component.name).toBe('Rzut kondygnacji 2');
   });
 
-  it('never wires a loop and can be told not to wire at all', () => {
+  it('plumbing: the plan feeds every compatible input (rooms AND level); documentation never feeds it', () => {
+    let st = empty();
+    st = run(st, planApplyFlow(st, registry, workflowById('wod-kan')!, { locale: 'pl' }));
+    const flow = readWorkflows(st.workspace).active!;
+    const mk = (taskId: string, type: string) => { const p = planCreateForTask(st, registry, { flowId: flow, taskId, type, locale: 'pl' }); st = run(st, p); return p; };
+    const plan = mk('podklad', 'myhouse.floorplan');
+    mk('dokumentacja', 'myhouse.sheet');
+    const pl = mk('punkty', 'myhouse.plumbing');
+    const into = pl.wired.filter(w => w.to === pl.id);
+    expect(into.filter(w => w.from === plan.id).map(w => w.port).sort()).toEqual(['level', 'rooms']);
+    expect(into.every(w => st.components[w.from].component.type.id !== 'myhouse.sheet')).toBe(true);
+  });
+
+  it('wires the model ⇄ Wykończenia pair (port graph stays acyclic) and can be told not to wire at all', () => {
     let st = empty();
     st = run(st, planApplyFlow(st, registry, workflowById('projekt-wnetrz')!, { locale: 'en' }));
     const flow = readWorkflows(st.workspace).active!;
     const p1 = planCreateForTask(st, registry, { flowId: flow, taskId: 'uklad', type: 'myhouse.model', locale: 'en', wire: false });
+    expect(p1.wired).toEqual([]);
     st = run(st, p1);
     const p2 = planCreateForTask(st, registry, { flowId: flow, taskId: 'wykonczenia', type: 'myhouse.cladding', locale: 'en' });
     st = run(st, p2);
-    // model ← cladding (finishes) would close model → cladding → model: must be skipped
-    expect(st.components[p1.id].component.connectors).toEqual([]);
-    expect(p2.wired).toHaveLength(1);
+    // model.surfaces does not read model.finishes, so cladding.layout → model.finishes closes no loop in the engine
+    expect(p2.wired.map(w => `${w.from}→${w.to}.${w.port}`)).toEqual([`${p1.id}→${p2.id}.surfaces`, `${p2.id}→${p1.id}.finishes`]);
+    expect(buildGraph(st, registry).cyclic.size).toBe(0);
+    // a real loop is still a loop: cladding.layout → model.levels would feed the surfaces the layout is made from
+    expect(wouldCycleIn(buildGraph(st, registry), st, registry, { component: p2.id, port: 'layout' }, { component: p1.id, port: 'levels' }).ok).toBe(false);
   });
 
   it.each(TEMPLATES.map(t => [t.id] as const))('R1 template %s lives on as a flow with starters (same components, wired)', (tid) => {

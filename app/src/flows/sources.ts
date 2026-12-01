@@ -1,7 +1,8 @@
 // "Połącz…" source picker: which outputs may feed an input, grouped and ordered so the obvious choice comes first.
 //  - compatible: the same contract (exact version match first, then minors bridged by adapters);
 //  - mapped: a different contract that only fits through a connector field mapping (advanced, shown collapsed);
-//  - never: outputs that fit neither, the target itself, and anything downstream of the target (would close a loop).
+//  - never: outputs that fit neither, the target itself, and outputs that would close a loop (port-level check, the
+//    same as the engine's: model.surfaces → Wykończenia → model.finishes is fine, model.surfaces depends not on finishes).
 // Within a group: sources in tasks upstream of the target's task first, then the same task, then unassigned, then
 // elsewhere in the flow, then tasks downstream of the target; deliverables (drawing sheets, reports) after design
 // components; then by name. Pure: reads ProjectState + registry.
@@ -9,20 +10,10 @@ import type { Component, ComponentId, ProjectState } from '../core/model';
 import type { OutputPortDecl as OutputPort, TypeRegistry } from '../sdk/plugin';
 import { contractMatch } from '../shell/canvas/graph';
 import { readWorkflows } from './settings';
+import { buildGraph, wouldCycleIn } from '../engine/graph';
 
 export interface SourceCandidate { comp: Component; out: OutputPort; match: 'exact' | 'bridged' | 'mapped' }
 export interface SourceGroups { compatible: SourceCandidate[]; mapped: SourceCandidate[] }
-
-/** Components that read (transitively) from `id` – connecting any of them into `id` would form a cycle. */
-export function downstreamOf(state: Pick<ProjectState, 'components'>, id: ComponentId): Set<string> {
-  const out = new Set<string>(); const stack = [String(id)];
-  const live = Object.values(state.components).filter(d => !d.component.lifecycle.deleted);
-  while (stack.length) {
-    const n = stack.pop()!;
-    for (const d of live) if (!out.has(d.component.id) && d.component.connectors.some(k => String(k.source.component) === n)) { out.add(d.component.id); stack.push(d.component.id); }
-  }
-  return out;
-}
 
 const walk = (edges: { from: string; to: string }[], start: string, dir: 'up' | 'down') => {
   const out = new Set<string>(); const stack = [start];
@@ -33,9 +24,10 @@ const walk = (edges: { from: string; to: string }[], start: string, dir: 'up' | 
   return out;
 };
 
-export function sourceCandidates(state: ProjectState, registry: TypeRegistry, target: { component: ComponentId; contract: string }): SourceGroups {
+export function sourceCandidates(state: ProjectState, registry: TypeRegistry, target: { component: ComponentId; port: string; contract: string }): SourceGroups {
   const id = String(target.component);
-  const down = downstreamOf(state, id);
+  let graph: ReturnType<typeof buildGraph> | undefined;
+  const loops = (c: string, out: string) => !wouldCycleIn(graph ??= buildGraph(state, registry), state, registry, { component: c, port: out }, { component: id, port: target.port }).ok;
   // workflow position of each candidate relative to the target (first flow the target is assigned in)
   const inst = readWorkflows(state.workspace).flows.find(f => f.assignments[id]);
   const task = inst?.assignments[id];
@@ -50,10 +42,10 @@ export function sourceCandidates(state: ProjectState, registry: TypeRegistry, ta
   const all: SourceCandidate[] = [];
   for (const d of Object.values(state.components)) {
     const c = d.component;
-    if (c.lifecycle.deleted || c.id === id || down.has(c.id)) continue;
+    if (c.lifecycle.deleted || c.id === id) continue;
     for (const out of registry.get(c.type.id)?.manifest.ports.outputs ?? []) {
       const match = contractMatch(out.contract, target.contract);
-      if (match) all.push({ comp: c, out, match });
+      if (match && !loops(c.id, out.name)) all.push({ comp: c, out, match });
     }
   }
   const order = (a: SourceCandidate, b: SourceCandidate) =>
