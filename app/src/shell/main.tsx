@@ -10,7 +10,8 @@ import { ToastProvider, useMediaQuery } from '../ds';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { BottomNav, Rail, TopBar } from './chrome';
-import { AssistantPane, CommandPalette, ConflictBanner, NewWorkspaceDialog, ProblemsPanel, SaveDialog, useAutosave } from './overlays';
+import { AssistantPane, CommandPalette, ConflictBanner, ProblemsPanel, SaveDialog, useAutosave } from './overlays';
+import { NewWorkspaceHost } from './flowsMount';
 import { PhoneSwitcher, TabBar, useTabSync } from './TabBar';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
@@ -21,6 +22,7 @@ import { registerMappingDialog } from './editor/mappingSlot';
 import { EnginePanelHost } from './dev/EnginePanelHost';
 import { WhyDialogHost } from './editor/whyHost';
 import { ObjectExplorerHost } from './explorerHost';
+import { ImportHost } from './import/importHost';
 import { lazy, Suspense, createElement } from 'react';
 const CapturePage = lazy(() => import('./pages/capture').then(m => ({ default: m.CapturePage })));
 const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
@@ -106,6 +108,7 @@ function Shell() {
       <EnginePanelHost />
       <WhyDialogHost />
       <ObjectExplorerHost />
+      <ImportHost />
       {!isPhone && <Rail assistant={assistant} onAssistant={() => setAssistant(a => !a)} />}
       <div className="sh-mainwrap">
         <main id="sh-main" className="sh-main" tabIndex={-1}>
@@ -124,7 +127,7 @@ function Shell() {
       <CommandPalette />
       <NewComponentSheet />
       <SaveDialog />
-      <NewWorkspaceDialog />
+      <NewWorkspaceHost />
     </div>
   );
 }

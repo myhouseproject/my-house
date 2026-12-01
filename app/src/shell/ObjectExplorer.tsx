@@ -9,7 +9,7 @@ import { useShell } from './context';
 import { R } from './router';
 import { TypeIcon } from './common';
 import { ext } from './rt';
-import { COMPONENT_MIME, explorer, explorerTargets, type ComponentDrag } from './explorerHost';
+import { COMPONENT_JSON_MIME, COMPONENT_MIME, explorer, explorerTargets, type ComponentDrag } from './explorerHost';
 
 export function ObjectExplorer() {
   const { snap, prefsState, runtime, navigate, locale, typeName, isPhone } = useShell();
@@ -65,7 +65,7 @@ export function ObjectExplorer() {
                 <ul role="group">
                   {g.items.map(i => (
                     <li key={i.id} role="treeitem" tabIndex={-1} className={cx('sh-explorer__item', g.readOnly && 'is-ghost')} draggable aria-keyshortcuts="Enter A"
-                      onDragStart={e => { e.dataTransfer.setData(COMPONENT_MIME, JSON.stringify(i)); e.dataTransfer.setData('text/plain', `${i.ws}/${i.id}`); e.dataTransfer.effectAllowed = 'copyLink'; }}
+                      onDragStart={e => { e.dataTransfer.setData(COMPONENT_MIME, g.readOnly ? `${i.ws}/${i.id}` : i.id); e.dataTransfer.setData(COMPONENT_JSON_MIME, JSON.stringify(i)); e.dataTransfer.setData('text/plain', `${i.ws}/${i.id}`); e.dataTransfer.effectAllowed = 'copyLink'; }}
                       onDoubleClick={() => openItem(i)}
                       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); openItem(i); } if ((e.key === 'a' || e.key === 'A') && explorerTargets.addToCanvas) { e.preventDefault(); explorerTargets.addToCanvas(i); } }}>
                       <TypeIcon typeId={i.type} size={16} /> <span className="sh-explorer__name">{i.name}</span>

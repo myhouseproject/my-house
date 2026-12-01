@@ -13,6 +13,8 @@ import { R, type BrowseTab } from '../router';
 import { lineageSets, buildGraph } from '../canvas/graph';
 import { recommend } from '../recommend';
 import { TEMPLATES, planTemplate, type TemplateId } from '../templates';
+import { flowForTemplate } from '../../flows/library';
+import { planApplyFlow } from '../../flows/plan';
 import { UpdateAllDialog } from '../updateAll';
 
 /** Import a whole project from a .myhouse.json bundle (house data never lives in the code repository). */
@@ -279,10 +281,20 @@ function StartFrom() {
       if (!ws) ws = await runtime.createWorkspace({ name: locale === 'pl' ? 'Mój dom' : 'My house' });
       else if (snap.current?.workspace.id !== ws) await runtime.openWorkspace(ws);
       const state = runtime.getSnapshot().current!;
-      const plan = planTemplate(id, state, registry, locale);
-      runtime.transact(plan.label, plan.commands as never);       // one changeset = one undo step
-      navigate(R.connections(ws, plan.focus));
-      toast({ text: `${t('start.created', { n: Object.keys(plan.created).length, k: plan.wired.length })} ${plan.next}`, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      // H-02: the start cards apply the matching predefined workflow with its starter components (one changeset);
+      // the R1 template plan stays as fallback for a template without a flow
+      const def = flowForTemplate(id);
+      if (def) {
+        const fp = planApplyFlow(state, registry, def, { starters: true, locale });
+        runtime.transact(fp.label, fp.commands as never);
+        navigate(R.connections(ws, fp.created[0]));
+        toast({ text: `${t('start.created', { n: fp.created.length, k: fp.wired.length })} ${TEMPLATES.find(x => x.id === id)?.next[locale] ?? ''}`, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      } else {
+        const plan = planTemplate(id, state, registry, locale);
+        runtime.transact(plan.label, plan.commands as never);       // one changeset = one undo step
+        navigate(R.connections(ws, plan.focus));
+        toast({ text: `${t('start.created', { n: Object.keys(plan.created).length, k: plan.wired.length })} ${plan.next}`, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      }
     } catch (e) { toast({ text: `${t('err.action')} ${(e as Error).message}`, tone: 'danger' }); }
     finally { setBusy(null); }
   };

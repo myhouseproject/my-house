@@ -116,7 +116,7 @@ export function deriveRooms(arr: Arrangement, tags: RoomTag[], walls: Map<string
     const perim = f.outer.edges.reduce((t, e) => t + Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]), 0);
     if (!f.holes.length && fillLen >= perim / 2 && f.outer.edges.every(e => e.right.length || e.sep.some(x => x.startsWith('fill:')))) continue;
     const a = Math.abs(f.area2) / 2 / (Q * Q);
-    const c = fromQpt(f.outer.pts[0]);
+    const c = interiorPoint(f.outer.pts.map(fromQpt), f.holes.map(h => h.pts.map(fromQpt)));
     if (a < SLIVER_MM2) probs.info('sliver', [], `Gap of ${fmtPl(a / 1e6 * 1e4)} cm² between walls near (${c[0]}, ${c[1]})`, `Szczelina ${fmtPl(a / 1e6 * 1e4)} cm² między ścianami w pobliżu (${c[0]}, ${c[1]})`, { params: [`at/${c[0]},${c[1]}`] });
     else probs.warn('face-no-seed', [], `Closed area of ${fmtPl(Math.round(a / 1e4) / 100)} m² near (${c[0]}, ${c[1]}) has no room – place a room there`, `Zamknięty obszar ${fmtPl(Math.round(a / 1e4) / 100)} m² w pobliżu (${c[0]}, ${c[1]}) nie ma pomieszczenia – wstaw pomieszczenie`, { params: [`at/${c[0]},${c[1]}`] });
   }
@@ -188,3 +188,21 @@ function opensOn(o: KOpening, h: WCtx, s: Side): boolean {
 
 export const roomPt = (p: V): Pt => [p[0], p[1]];
 export { fromQ };
+
+/** A point strictly inside a face (outside its holes), rounded to mm – the seed a "place a room" fix can use.
+ *  Area centroid when it is inside, else the first inside centroid of a fan triangle, else a nudged vertex. */
+function interiorPoint(poly: V[], holes: V[][]): V {
+  const ok = (p: V) => pointInPolygon(p, poly) && !holes.some(h => pointInPolygon(p, h));
+  const r = (p: V): V => [Math.round(p[0]), Math.round(p[1])];
+  let cx = 0, cy = 0, a2 = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length], k = x0 * y1 - x1 * y0;
+    a2 += k; cx += (x0 + x1) * k; cy += (y0 + y1) * k;
+  }
+  if (a2) { const c = r([cx / (3 * a2), cy / (3 * a2)]); if (ok(c)) return c; }
+  for (let i = 1; i + 1 < poly.length; i++) {
+    const c = r([(poly[0][0] + poly[i][0] + poly[i + 1][0]) / 3, (poly[0][1] + poly[i][1] + poly[i + 1][1]) / 3]);
+    if (ok(c)) return c;
+  }
+  return r(poly[0]);
+}

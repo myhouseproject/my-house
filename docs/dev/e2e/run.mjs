@@ -93,19 +93,43 @@ const FLOWS = {
     await page.focus('.mh-editor canvas, .mh-editor svg').catch(() => undefined);
     const wallBtn = await page.$('.ds-rcmd[title^="Ściana"], .mh-editor button[title^="Ściana"]');
     if (wallBtn) await wallBtn.click(); else await page.keyboard.press('w');
-    for (const [fx, fy] of [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]]) { await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy); await sleep(150); }
+    // exact rectangle: first corner by click, then each side typed: length, Tab, angle, ⏎ (no pointer precision needed)
+    const cx = box.x + box.width * 0.3, cy = box.y + box.height * 0.3;
+    await page.mouse.click(cx, cy); await sleep(150);
+    for (const [len, ang] of [['4000', '0'], ['3000', '90'], ['4000', '180'], ['3000', '270']]) {
+      await page.keyboard.type(len); await sleep(120);                       // digits open the value box (length)
+      await page.keyboard.press('Tab'); await sleep(60);                      // → angle field
+      await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+      await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+    }
     await page.keyboard.press('Escape'); await sleep(800);
     const walls = Number((await editorText()).match(/Ściany\s+(\d+)/)?.[1] ?? 0);
     if (vp === 'phone') return { ws, skipped: 'drawing walls is covered on desktop; the phone opens the plan editor only' };
     if (walls < 3) throw new Error(`expected ≥ 3 walls after drawing, the summary says ${walls}`);
-    const insert = await page.evaluateHandle(() => [...document.querySelectorAll('.mh-editor button, .mh-editor a')].find(b => /wstaw pomieszczenie|insert a room/i.test(b.textContent ?? '')) ?? null);
-    if (insert.asElement()) { await insert.asElement().click(); await sleep(800); }
-    else { const roomBtn = await page.$('.ds-rcmd[title^="Pomieszczenie"]'); if (roomBtn) { await roomBtn.click(); await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5); await sleep(300); await page.keyboard.press('Enter'); await sleep(800); } }
+    // the closed loop is reported without a room → the inspector's one-click "Wstaw pomieszczenie" (= Room tool click)
+    const place = await page.evaluateHandle(() => [...document.querySelectorAll('.mh-editor button')].find(x => /Wstaw pomieszczenie|Place a room/.test(x.textContent ?? '')) ?? null);
+    if (!place.asElement()) throw new Error('closed loop not detected: no "Wstaw pomieszczenie" action');
+    await place.asElement().click(); await sleep(1000);
     const rooms = Number((await editorText()).match(/Pomieszczenia\s+(\d+)/)?.[1] ?? 0);
+    if (rooms < 1) throw new Error('the room was not created');
+    // select the room by URN and open "Dlaczego ta wartość?" from the inspector → the chain dialog
+    let why = false, roomId = '';
+    for (const id of ['R1', 'R01', 'R001']) {
+      await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}?sel=${encodeURIComponent(`${ws}/${plan}#${id}`)}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.mh-editor', { timeout: 15000 }); await sleep(900);
+      const btn = await page.$('.mh-editor .mh-why');
+      if (!btn) continue;
+      await btn.click();
+      await page.waitForSelector('.sh-why, [role=dialog] .sh-why__link', { timeout: 8000 });
+      why = (await page.$$('.sh-why__link')).length > 0; roomId = id;
+      await page.keyboard.press('Escape');
+      break;
+    }
+    if (!why) throw new Error('the why-chain did not open for the new room');
     // undo / redo of the replay keep the plan consistent
     await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control'); await sleep(300);
     await page.keyboard.down('Control'); await page.keyboard.down('Shift'); await page.keyboard.press('Z'); await page.keyboard.up('Shift'); await page.keyboard.up('Control'); await sleep(500);
-    return { ws, walls, rooms };
+    return { ws, walls, rooms, room: roomId, why };
   },
 
   async 'option-switch'(page, base) {

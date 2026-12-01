@@ -518,3 +518,23 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-edpane.is-overlay .sh-edpane__resize { display: none; }
 .sh-edpane__scrim { position: absolute; inset: 0; z-index: 24; background: var(--overlay); border: 0; padding: 0; cursor: default; }
 @media (min-width: 768px) and (max-width: 1279px) { .sh-edhead__type { display: none; } .sh-search { width: 180px; } }
+
+/* ---- R2 type templates (D-R2-05/12) ---- */
+.sh-templates { display: grid; gap: var(--s-2); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); margin-bottom: var(--s-3); }
+.sh-templates__row { display: flex; align-items: center; gap: var(--s-3); }
+
+/* ---- R2 authoring modes: YAML tab, modes strip, import ---- */
+.sh-yaml { display: grid; gap: var(--s-2); padding: var(--s-2); }
+.sh-yaml__bar { display: flex; align-items: end; gap: var(--s-3); flex-wrap: wrap; }
+.sh-yaml__ok { color: var(--success-fg); font-size: 0.85em; } .sh-yaml__bad { color: var(--danger-fg); font-size: 0.85em; }
+.sh-yaml__text { min-height: 320px; width: 100%; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--s-2); tab-size: 2; resize: vertical; background: var(--surface); color: var(--ink); }
+.sh-yaml__keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.sh-yaml__key { font: 12px ui-monospace, monospace; border: 1px solid var(--line); background: var(--accent-tint); border-radius: var(--radius-pill); padding: 2px 8px; cursor: pointer; min-height: 24px; }
+.sh-yaml__diff { max-height: 240px; overflow: auto; font: 12px/1.4 ui-monospace, monospace; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.sh-yaml__diff .is-add { background: var(--success-bg); } .sh-yaml__diff .is-del { background: var(--danger-bg); text-decoration: line-through; }
+.sh-yaml__foot { display: flex; gap: var(--s-2); align-items: center; }
+.sh-modes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); background: var(--info-bg); border-bottom: 1px solid var(--line); }
+.sh-modes__lead { font-weight: 600; }
+.sh-import__preview { display: grid; gap: var(--s-2); margin: var(--s-2) 0; }
+.sh-startmodes { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--s-2) var(--s-3); }
+.sh-cv__flows { position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 5; max-width: calc(100% - 2 * var(--s-2)); }

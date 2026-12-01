@@ -24,6 +24,11 @@ import type { LastImpact, PastView } from '../../runtime/runtime';
 import { ExternalConsumers, ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
 import { whyStore } from './whyHost';
+import { normalizeEditorCommands, unfilteredSource, type EditorCommand } from './transact';
+import { allTemplates, roomTemplateOptions, roomsOf, runTemplate } from '../typeTemplates';
+import { pickAndImport } from '../import/importHost';
+import { ModesStrip, isEmptyComponent } from './ModesStrip';
+const YamlPanel = lazy(() => import('./YamlPanel').then(m => ({ default: m.YamlPanel })));
 // R2 views loaded on demand (keep the shell bundle within budget)
 const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
 const DetailsPage = lazy(() => import('./DetailsPage').then(m => ({ default: m.DetailsPage })));
@@ -56,6 +61,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const params: EditorParams = secondary ? { ...localParams, sel: secondary.primaryParams.sel } : routeParams;
   const { t, snap, registry, runtime, navigate, locale, isPhone, prefs, prefsState, typeName } = s;
   const rx = ext(runtime);
+  /** Editor (canvas/tool) changes carry authoring mode 'draw' (AUTHORING-MODES rule 2). */
+  const drawn = <T,>(fn: () => T): T => (rx.withMode ? rx.withMode({ mode: 'draw' }, fn) : fn());
   const verbs = useVerbs();
   const toast = useToast();
   const key = `${ws}/${id}`;
@@ -179,7 +186,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     endInteraction: () => rx.endInteraction?.(),
     dispatchGrouped: (type: string, payload: Json, group: string, opts?: { label?: string }) => {
       if (readOnly) return;
-      guard(() => runtime.dispatch({ type, target: `${ws}/${id}`, payload, label: opts?.label }, { group: `${key}:${group}` }));
+      guard(() => drawn(() => runtime.dispatch({ type, target: `${ws}/${id}`, payload, label: opts?.label }, { group: `${key}:${group}` })));
     },
     notify: (message: string, tone?: 'neutral' | 'success' | 'warning' | 'danger') => toast({ text: message, tone: tone === 'neutral' ? undefined : tone }),
   }), [key, highlight, readOnly, focusMode, prefsState.display]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -203,7 +210,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     component: lc, status, inputs, outputs: outputs[c.id] ?? {}, locale,
     dispatch: (type: string, payload: Json, opts) => {
       if (readOnly) { toast({ text: t('past.readOnly'), tone: 'warning' }); return; }
-      guard(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload, label: opts?.label, claim: opts?.claim }));
+      guard(() => drawn(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload, label: opts?.label, claim: opts?.claim })));
     },
     selection: (params.sel ?? []) as Urn[],
     select: (urns: Urn[]) => setParams({ sel: urns.length ? urns : undefined }),
@@ -216,19 +223,24 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       if (!st) throw new Error('dispatchTo: no workspace is open');
       const r = checkRoute(st, c.id, component);
       if (!r.ok) throw new Error(r.reason);
-      guard(() => { const csId = runtime.dispatch({ type, target: `${ws}/${r.target}`, payload, label: opts?.label, claim: opts?.claim }); routedFrom.current.add(csId); });
+      guard(() => { const csId = drawn(() => runtime.dispatch({ type, target: `${ws}/${r.target}`, payload, label: opts?.label, claim: opts?.claim })); routedFrom.current.add(csId); });
     },
     openComponent: (component: string, select?: Urn[]) => {
       const { workspace, id: target } = routeTargetId(component, ws);
       navigate(R.component(workspace, target, select?.length ? { sel: select } : {}));
     },
     frame,
-    ...({
-      stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (msg: string) => toast({ text: msg }),
-      // R2 E06-F02-S10 "why"; R1 D-05 read-only output of another component
-      explain: (urn: string, field?: string) => whyStore.open({ urn: urn.includes('/') || !urn.includes('#') ? urn : `${ws}/${urn}`, ...(field ? { field } : {}) }),
-      outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
+    // R2 (frozen, optional): why-chain, read-only outputs, one-changeset command lists, unfiltered connector sources
+    explain: (urn: string, field?: string) => whyStore.open({ urn: urn.includes('/') || !urn.includes('#') ? urn : `${ws}/${urn}`, ...(field ? { field } : {}) }),
+    outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
+    sourcePayload: (connectorId: string) => unfilteredSource(c.connectors, outputs, connectorId),
+    ...(readOnly ? {} : {
+      transact: (label: string, cmds: EditorCommand[]) => {
+        try { const id = runtime.transact(label, normalizeEditorCommands(ws, c.id, cmds)); setError(null); return id; }
+        catch (e) { const m = (e as Error).message; setError(m); toast({ text: `${t('err.action')} ${m}`, tone: 'danger' }); return ''; }
+      },
     }),
+    ...({ stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (msg: string) => toast({ text: msg }) }),
   };
   const Editor = !planned && plugin ? editorFor(c.type.id, plugin.ui.editor) : null;
 
@@ -251,9 +263,22 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       { id: 'wire', label: t('rb.wiring'), commands: [
         { id: 'connect', label: t('ed.connect'), icon: I.link, onClick: openIO, disabled: readOnly },
         { id: 'source', label: t('ed.createSource'), icon: I.plug, size: 'small', disabled: readOnly || !m?.ports.inputs.length, onClick: () => { const p = m!.ports.inputs[0]; s.overlays.openNew({ ws, consumer: { component: c.id, port: p.name, contract: p.contract } }); } },
+        { id: 'import', label: locale === 'pl' ? 'Importuj plik…' : 'Import file…', icon: I.download, size: 'small' as const, disabled: readOnly, onClick: () => pickAndImport({ component: c.id }) },
         { id: 'consumer', label: t('rb.newConsumer'), icon: I.create, size: 'small', disabled: readOnly || !m?.ports.outputs.length, onClick: () => { const o = m!.ports.outputs[0]; s.overlays.openNew({ ws, source: { component: c.id, port: o.name, contract: o.contract } }); } },
       ] },
     ],
+    // D-R2-05/12: type templates for the selected room ("Łazienka – wykończenie dla R07")
+    ...(() => {
+      const sel = (params.sel ?? []).map(u => u.split('#').pop()!);
+      const entries = sel.length && !readOnly ? allTemplates(registry) : [];
+      if (!entries.length || !state) return {} as Record<string, RibbonGroup[]>;
+      const room = roomsOf(state, snap.outputs, registry).find(r => sel.includes(r.id));
+      if (!room) return {} as Record<string, RibbonGroup[]>;
+      return { insert2: [{ id: 'templates', label: locale === 'pl' ? 'Szablony' : 'Templates', commands: entries.map(e => ({
+        id: 'tpl-' + e.template.id, label: `${e.template.title[locale]} ${locale === 'pl' ? 'dla' : 'for'} ${room.id}`, icon: I.create, size: 'small' as const,
+        onClick: () => guard(() => { const focus = runTemplate(runtime, registry, e, roomTemplateOptions(state, registry, room, locale)); toast({ text: e.template.title[locale], action: { label: t('c.undo'), onClick: () => runtime.undo() } }); navigate(R.component(ws, focus)); }),
+      })) }] as RibbonGroup[] } as Record<string, RibbonGroup[]>;
+    })(),
     analyze: [
       { id: 'impact', label: t('rb.impact'), commands: [
         { id: 'what', label: t('imp.showWhat'), icon: I.info, onClick: () => setShowWhat(true), disabled: !impact },
@@ -272,6 +297,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       ] },
     ],
   };
+  if (common.insert2) { common.insert = [...common.insert, ...common.insert2]; delete common.insert2; }
   // E-7: editor tabs whose id equals a common tab are merged into it (editor groups first); others become extra tabs.
   const lock = (g: RibbonGroup): RibbonGroup => ({ ...g, commands: g.commands.map(x => ({ ...x, disabled: x.disabled || readOnly })) });
   for (const et of editorTabs.tabs) if (common[et.id] && et.id !== 'home') common[et.id] = [...et.groups.map(lock), ...common[et.id]];
@@ -344,6 +370,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         </div>
       )}
       {error && !readOnly && <div className="sh-edheaderr"><Banner tone="danger" glyph="✕" action={<IconButton size="sm" icon={I.close} label={t('c.close')} onClick={() => setError(null)} />}>{t('err.kept')} <details><summary>{t('err.details')}</summary>{error}</details></Banner></div>}
+      {!readOnly && plugin && !planned && isEmptyComponent(plugin, lc) && (
+        <ModesStrip plugin={plugin} lc={lc} onYaml={() => { setParams({ pane: 'yaml' }); setPaneOpen(true); }} onForm={() => { setParams({ pane: 'props' }); setPaneOpen(true); }} />
+      )}
       <div className="sh-edbody">
         <main className="sh-edmain" aria-label={c.name}>
           {Editor ? (
@@ -368,12 +397,13 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
             <Pane title={t('ed.pane')} width={isPhone ? undefined : paneState.width} actions={<IconButton size="sm" icon={I.close} label={t('c.close')} onClick={() => setPaneOpen(false)} />}>
               <div className="sh-edpane__tabs">
                 <Tabs size="sm" label={t('ed.pane')} value={pane} onChange={p => setParams({ pane: p as EditorPane })}
-                  items={[{ id: 'props', label: t('ed.props') }, { id: 'io', label: t('ed.io'), count: missing.length || undefined }, { id: 'changes', label: t('ed.changes') }]} />
+                  items={[{ id: 'props', label: t('ed.props') }, { id: 'io', label: t('ed.io'), count: missing.length || undefined }, { id: 'yaml', label: 'YAML' }, { id: 'changes', label: t('ed.changes') }]} />
               </div>
               {pane === 'props' && <PropsPanel lc={lc} owners={owners} readOnly={readOnly} />}
               {pane === 'io' && !readOnly && <IOPanel id={c.id} onHighlight={setHighlight} />}
               {pane === 'io' && readOnly && <p className="ds-hint" style={{ padding: 16 }}>{t('past.ioReadOnly')}</p>}
               {pane === 'changes' && <ChangesPanel id={c.id} onShowAt={v => setParams({ at: v })} />}
+              {pane === 'yaml' && plugin && <Suspense fallback={<Skeleton rows={4} />}><YamlPanel lc={lc} plugin={plugin} readOnly={readOnly} /></Suspense>}
             </Pane>
           </div>
         )}

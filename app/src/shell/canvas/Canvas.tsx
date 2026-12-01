@@ -15,7 +15,8 @@ import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
 import { ext } from '../rt';
-import { COMPONENT_MIME, explorerTargets, type ComponentDrag } from '../explorerHost';
+import { COMPONENT_JSON_MIME, COMPONENT_MIME, explorerTargets, type ComponentDrag } from '../explorerHost';
+import { WorkflowCanvasOverlay } from '../flows';
 import { explainRefusal, keyboardOrder, nodeDescription } from './keyboard';
 import { DEFAULT_CANVAS, canvasOps, readCanvases, visibleOn, withCanvases, type SavedCanvas } from './canvases';
 import {
@@ -88,6 +89,8 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
   const [quick, setQuick] = useState<{ source?: Drag['source']; wx: number; wy: number; sx: number; sy: number } | null>(null);
   const [connectFrom, setConnectFrom] = useState<{ component: string; port?: string } | null>(null);
   const [cycle, setCycle] = useState<{ path: string[]; reason: string } | null>(null);
+  /** H-01: components of the highlighted workflow task (others dimmed). */
+  const [taskHi, setTaskHi] = useState<Set<string> | null>(null);
   /** E05-F02-S07: explanation after an incompatible drop, with one-click create of a type that accepts the data. */
   const [refusal, setRefusal] = useState<{ node: string; source: Drag['source']; text: string; suggestions: string[]; sx: number; sy: number; wx: number; wy: number } | null>(null);
   const [focusNode, setFocusNode] = useState<string | undefined>(focus);
@@ -120,7 +123,8 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
   const relSet = (mode === 'lineage' || chain) && lineage && sel?.kind === 'node' ? new Set([sel.id, ...lineage.up, ...lineage.down]) : null;
   const chainOn = (mode === 'lineage' || chain) && lineage && sel?.kind === 'node';
   const dimmed = (id: string) => (chainOn && id !== (sel as { id: string }).id && !lineage!.up.has(id) && !lineage!.down.has(id))
-    || (needsUpdate && !['stale', 'pinned-behind', 'blocked', 'error'].includes(nodeById.get(id)?.freshness ?? ''));
+    || (needsUpdate && !['stale', 'pinned-behind', 'blocked', 'error'].includes(nodeById.get(id)?.freshness ?? ''))
+    || (!!taskHi && !taskHi.has(id));
 
   const toWorld = (cx0: number, cy0: number) => {
     const r = ref.current!.getBoundingClientRect();
@@ -370,9 +374,16 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
           role="application" aria-label={t('cv.label')} aria-roledescription={t('cv.label')}
           onPointerDown={onBgPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onWheel={onWheel} onDoubleClick={onDoubleClick} onKeyDown={onKeyDown}
           onDragOver={e => { if (e.dataTransfer.types.includes(COMPONENT_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
-          onDrop={e => { const raw = e.dataTransfer.getData(COMPONENT_MIME); if (!raw) return; e.preventDefault(); const w = toWorld(e.clientX, e.clientY); addFromExplorer(JSON.parse(raw) as ComponentDrag, w); }}
+          onDrop={e => {
+            const json = e.dataTransfer.getData(COMPONENT_JSON_MIME), raw = e.dataTransfer.getData(COMPONENT_MIME);
+            if (!json && !raw) return;
+            e.preventDefault();
+            const d: ComponentDrag = json ? JSON.parse(json) as ComponentDrag : raw.includes('/') ? { ws: raw.slice(0, raw.indexOf('/')), id: raw.slice(raw.indexOf('/') + 1), type: '', name: raw } : { ws: ws.id, id: raw, type: '', name: nodeById.get(raw)?.name ?? raw };
+            addFromExplorer(d, toWorld(e.clientX, e.clientY));
+          }}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k}px ${24 * view.k}px` }}>
           {!graph.nodes.length && <div className="sh-cv__empty"><EmptyState text={t('cv.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('wsp.newComponent')}</Button>} /></div>}
+          {mode === 'wire' && !isPhone && <div className="sh-cv__flows"><WorkflowCanvasOverlay onHighlight={ids => setTaskHi(ids ? new Set(ids) : null)} /></div>}
           <div className="sh-cv__world" role="tree" aria-label={t('cv.label')} aria-describedby="sh-cv-keys" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
             <svg className="sh-cv__wires" width={Math.max(auto.width, 4000)} height={Math.max(auto.height, 3000)} aria-hidden="true">
               {graph.edges.map(e => <Wire key={e.id} edge={e} graph={graph} boxes={boxes} selected={sel?.kind === 'edge' && sel.id === e.id}

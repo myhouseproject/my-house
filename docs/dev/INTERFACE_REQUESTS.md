@@ -1149,3 +1149,43 @@ coverage, pack, colour and roll: paint (coverage, coats, NCS/RAL code + hex, can
 pitch, module for lamele quantities), board (length × width, pack), carpet (roll width), stone (slab), ceiling
 (board size, CD/UD → plasterboard), trim (piece length, height; profile/name → skirting, cornice or profile); the latest
 dated price is used. A2-09's ProductRef request is covered by these groups – no further contract change needed.
+
+## R2-F-10 – integration round (done)
+- `EditorProps` (frozen, optional): `transact(label, cmds)` (targets: missing = own component, `'comp'` = same workspace,
+  `'ws/'` workspace commands), `explain`, `outputOf`, `sourcePayload(connectorId)` (unfiltered source output).
+  `ComponentTypePlugin.templates?: TypeTemplate[]`. Headless test: `shell/editor/transact.test.ts` (Use-as, room
+  sheets for all rooms, bathroom fit-out, shell templates through the real runtime).
+- Type templates: "Nowy składnik" → Szablony (room picker) and the editor ribbon (Wstaw → Szablony) for a selected room.
+- WhyButton in schedule cells / finishes quantities / room-sheet areas: **owners (B, A, C)** – use
+  `props.explain?.(urn, field)` or `<WhyButton explain={props.explain} …/>` (sdk/ui); records need contract keys.
+- E-R9 done: a compute returning `undefined` = no output yet (port `incomplete`, no hash, no problem); fuzz and the
+  conformance kit skip it.
+- H-01 mounted (new-workspace flow dialog lazily, WorkflowView + `?task=` filter, row-menu assign items, draggable name
+  cells, canvas overlay); H-02 Home start cards apply `flowForTemplate` + `planApplyFlow` (templates.ts kept as fallback).
+  H-03 (COPY → i18n) not done (H's file). Drag payloads: `application/x-myhouse-component` = component id (`ws/id`
+  across workspaces, same as H's DRAG_MIME); the explorer adds `application/x-myhouse-component+json` `{ws,id,type,name}`.
+
+## R2-F-11 – authoring modes framework (docs/design/AUTHORING-MODES.md)
+- `ComponentTypeManifest.authoring?: { modes, importers?, tableCommand?, sources? }`; `sdk/authoring.ts authoringOf()`
+  derives defaults (YAML + form always, drawing for 2D/3D editors, file when an importer matches).
+- YAML tab in every editor (pane `?pane=yaml`): canonical YAML per part, zod validation, field docs + key completion
+  (`sdk/schemaDoc.ts` zod → JSON Schema), diff preview, Apply = ONE `core.replacePart { path, value }` (new core
+  command, validated against the part schema), read-only on `?at=`.
+- `sdk/importers.ts`: `registerImporter({ id, kinds, types, sniff, parse → { preview, commands, focus, source } })`;
+  generic `yaml-parts` (any type) and `csv-table` (CSV/TSV/XLSX → Table@1 handed to `authoring.tableCommand`).
+  **Type owners:** register importers for your formats (DXF walls, IFC, KML, GLB …) and declare `tableCommand` where a
+  table makes sense (costs price lists, library products, schedule extra rows).
+- Shell: "Importuj plik…" (Wstaw tab), file drop on editor / canvas / Home → preview → one changeset with the file kept
+  in Documents (`documents.addFiles`); empty-state modes strip; "Nowy składnik → Jak zaczniesz?".
+- **(G)** external sources: `shell/editor/sourceSlot.ts registerSourceBinding({ id, label, types, policies, start(ctx) })`
+  – write through commands inside `runtime.withMode({ mode: 'external', source }, …)` or `transact(label, cmds, { mode:
+  'external', source })`.
+- Provenance: every changeset carries `meta: { mode: file|yaml|draw|form|capture|assistant|external, source? }`
+  (`runtime.withMode`, `transact(…, mode)`; editor dispatch = draw, YAML = yaml, import = file, default form).
+  **Request (tech lead):** add `meta?: { mode; source? }` to `core/model Changeset` and show it in history.
+- Conformance: standalone checks (compute with no inputs, no required input ports, ≥ 2 authoring modes); current
+  offenders in `sdk/conformance-required-inputs.ts` (required inputs: model, section, room, furnishing, kitchen,
+  bathroom, lighting, plumbing, garden, decision, render; compute throws without inputs: underlay).
+- Known upstream failure (not F): `types/cladding` 2 tests (library catalogue / finish kinds) fail on feature/r2 itself.
+- I resolved leftover conflict markers in `types/furnishing/model.ts` and `types/lighting/compute.ts` (HEAD side) in the
+  previous merge – owners please confirm.

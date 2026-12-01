@@ -43,6 +43,20 @@ export interface ComponentTypeManifest {
   suggestedSources?: SuggestedSource[];
   capabilities: Array<'editor2d' | 'editor3d' | 'compute' | 'import' | 'export' | 'ai'>;
   maturity: Maturity;
+  /** R2 authoring modes (docs/design/AUTHORING-MODES.md): which modes the type supports and its importers.
+   *  Optional – `sdk/authoring.ts authoringOf()` derives sensible defaults (YAML and form always, drawing for editors). */
+  authoring?: AuthoringDecl;
+}
+
+export type AuthoringMode = 'file' | 'yaml' | 'draw' | 'form' | 'capture' | 'assistant' | 'external';
+export interface AuthoringDecl {
+  modes: AuthoringMode[];
+  /** Importer ids (sdk/importers.ts) that target this type, e.g. ['dxf-walls', 'csv-table']. */
+  importers?: string[];
+  /** For the generic CSV/XLSX importer: the type's command that takes `{ table: Table@1 }` (schedule-like tables). */
+  tableCommand?: string;
+  /** External source kinds the type can bind (agent G's source connectors), e.g. ['geoportal.parcel']. */
+  sources?: string[];
 }
 
 export interface PartDecl {
@@ -104,6 +118,23 @@ export interface EditorProps {
   dispatchTo?(component: string, type: string, payload: Json, opts?: { label?: string; claim?: ClaimInput }): void;
   /** R1: open another component's editor focused on elements (lineage "jump to source"). */
   openComponent?(component: string, select?: Urn[]): void;
+  /** R2: several commands (core.* workspace/component commands and plugin commands on any component) as ONE changeset /
+   *  one undo step – "Użyj jako…", "room sheets for all rooms", the bathroom fit-out. Returns the changeset id. */
+  transact?(label: string, commands: { type: string; target?: string; payload: Json; label?: string }[]): string;
+  /** R2: "Why is this value what it is?" for an element ('ws/comp#R07.S2', optional field 'netArea_m2'). */
+  explain?(urn: Urn, field?: string): void;
+  /** R2: read-only last output of any component of the open workspace. */
+  outputOf?(component: string, port: PortName): unknown;
+  /** R2: the UNFILTERED source output behind one of this component's connectors (before its element filter). */
+  sourcePayload?(connectorId: string): unknown;
+}
+
+/** R2 (D-R2-05/12): a template a type contributes – planned commands for one transact, then open `focus`. */
+export interface TypeTemplate<O = Record<string, unknown>> {
+  id: string;
+  title: Localized;
+  lead: Localized;
+  plan(state: ProjectState, opts: O, registry?: TypeRegistry): { label: string; commands: { type: string; target: string; payload: Json }[]; focus: ComponentId };
 }
 
 export interface CardProps { component: Component; status: ComponentStatus | undefined; locale: 'pl' | 'en' }
@@ -129,6 +160,8 @@ export interface ComponentTypePlugin {
     card?: ReactComponentType<CardProps>;
   };
   fixtures?: () => Promise<FixtureSet>;
+  /** R2: templates offered by the shell (Create page, "Nowy składnik", room context menu). */
+  templates?: TypeTemplate<any>[];   // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 /** Registry: the only way the shell and engine reach plugins. */

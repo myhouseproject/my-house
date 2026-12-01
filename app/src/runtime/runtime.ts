@@ -28,6 +28,7 @@ import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../c
 import { applyCommand as busApply } from '../commands/bus';
 import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
 import { createEngine, type ExternalProvider } from '../engine/engine';
+import type { ChangeMode } from '../sdk/authoring';
 import { upgradeParts } from '../sdk/parts';
 import {
   changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
@@ -133,6 +134,10 @@ export interface Runtime extends ProjectRuntime {
   externalComponents(): { ref: string; workspace: WorkspaceId; workspaceName: string; id: ComponentId; name: string; typeId: string; commit: string; label: string; hashes: Record<string, string> }[];
   /** Reload a referenced workspace (after it was saved elsewhere). */
   reloadExternal(ws: WorkspaceId): Promise<void>;
+  /** Authoring-mode provenance: changesets created inside `fn` carry `meta: { mode, source }` (AUTHORING-MODES rule 2). */
+  withMode<T>(mode: ChangeMode, fn: () => T): T;
+  /** transact with an explicit authoring mode (file import, YAML apply, template…). */
+  transact(label: string, cmds: Omit<CommandEnvelope, 'id' | 'at' | 'author'>[], mode?: ChangeMode): string;
   /** E38-F03-S04: the last engine evaluations (newest last, at most 50) with per-port timings and compute logs. */
   engineJobs(): EngineJob[];
   /** E38-F03-S02: dev mode – declared dependsOn verified against a full recompute of the current state. */
@@ -438,16 +443,26 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       changed();
       return changeset.id;
     }
-    const changeset: Changeset = { id: e.id, label: describeCommand(e, bus, o.state, locale), author: e.author, at: e.at, commands: [e] };
+    const changeset: Changeset = withMeta({ id: e.id, label: describeCommand(e, bus, o.state, locale), author: e.author, at: e.at, commands: [e] });
     const r = applyChangeset(o.state, changeset, bus);
     if (opts?.group) r.applied.group = opts.group;
     commitApplied(r.applied, r.state);
     return changeset.id;
   }
 
-  function transact(label: string, cmds: CommandInput[]): string {
+  // ---- authoring mode provenance (docs/design/AUTHORING-MODES.md rule 2): every changeset carries `meta.mode`
+  let modeCtx: ChangeMode | null = null;
+  /** Run `fn` with an authoring mode: changesets created inside carry { mode, source } (default mode: 'form'). */
+  function withMode<T>(mode: ChangeMode, fn: () => T): T {
+    const prev = modeCtx; modeCtx = mode;
+    try { return fn(); } finally { modeCtx = prev; }
+  }
+  const withMeta = (cs: Changeset): Changeset => ({ ...cs, meta: modeCtx ?? { mode: 'form' } } as Changeset);
+
+  function transact(label: string, cmds: CommandInput[], opts?: ChangeMode): string {
+    if (opts) return withMode(opts, () => transact(label, cmds));
     const o = need();
-    const cs = env.changeset(label, cmds);
+    const cs = withMeta(env.changeset(label, cmds));
     const r = applyChangeset(o.state, cs, bus);
     commitApplied(r.applied, r.state);
     return cs.id;
@@ -919,7 +934,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       if (need().ws !== id) throw new Error(`Workspace ${id} is not open`);
       dispatch({ type: 'core.updateWorkspace', target: wsTarget(), payload: { patch: patch as unknown as Json } });
     },
-    dispatch, transact, createComponent,
+    dispatch, transact, createComponent, withMode,
     renameComponent: (id, name, description) => { dispatch({ type: 'core.renameComponent', target: target(id), payload: { name, ...(description !== undefined ? { description } : {}) } }); },
     moveComponent: (id, folder) => { dispatch({ type: 'core.moveComponent', target: target(id), payload: { folder: folder ?? null } }); },
     deleteComponent: id => { dispatch({ type: 'core.deleteComponent', target: target(id), payload: {} }); },

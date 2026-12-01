@@ -2,7 +2,10 @@
 // on first open (shell bundle budget).
 import { Suspense, lazy, useEffect, useState } from 'react';
 
+/** Same type as H's workflow drag (shell/flows DRAG_MIME): value = component id ('ws/id' for another workspace). */
 export const COMPONENT_MIME = 'application/x-myhouse-component';
+/** Full drag record { ws, id, type, name } (sheets and the canvas read this when present). */
+export const COMPONENT_JSON_MIME = 'application/x-myhouse-component+json';
 export interface ComponentDrag { ws: string; id: string; type: string; name: string }
 
 let openState = false;

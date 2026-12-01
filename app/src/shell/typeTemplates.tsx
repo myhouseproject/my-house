@@ -1,0 +1,96 @@
+// Type templates in the shell (D-R2-05 / D-R2-12): a type contributes `plugin.templates[]` with
+// `plan(state, opts, registry) → { label, commands, focus }`; the shell applies `commands` with ONE runtime.transact
+// (one undo step) and opens `focus`. Room-scoped templates (bathroom fit-out) get the common room options:
+//   { room, roomUrn, rooms: RoomSet source, level?: Geometry.Level source, surfaces?: SurfaceSet source, products? }.
+// Listed on the "Nowy składnik" sheet (pick the room there) and in the editor ribbon when a room is selected
+// ("Łazienka – wykończenie dla R07").
+import { useState } from 'react';
+import type { ComponentId, ProjectState, Urn } from '../core/model';
+import type { ProjectRuntime } from '../core/runtime';
+import type { TypeRegistry, TypeTemplate } from '../sdk/plugin';
+import { Button, Select } from '../ds';
+
+export interface RoomRef { urn: Urn; id: string; name: string; component: ComponentId; port: string }
+export interface TemplateEntry { typeId: string; template: TypeTemplate }
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
+const contractId = (c: string) => c.split('@')[0];
+
+export function allTemplates(registry: TypeRegistry): TemplateEntry[] {
+  return registry.list().flatMap(p => (p.templates ?? []).map(template => ({ typeId: p.manifest.id, template })));
+}
+
+/** Rooms published by RoomSet outputs of the open workspace (first producer wins per room id). */
+export function roomsOf(state: ProjectState | null, outputs: Record<string, Record<string, unknown>>, registry: TypeRegistry): RoomRef[] {
+  if (!state) return [];
+  const out: RoomRef[] = [], seen = new Set<string>();
+  // prefer the floor plans (the template wires level + rooms from the same plan), then any other RoomSet producer
+  const comps = Object.values(state.components).filter(c => !c.component.lifecycle.deleted)
+    .sort((a, b) => Number(b.component.type.id === 'myhouse.floorplan') - Number(a.component.type.id === 'myhouse.floorplan'));
+  for (const lc of comps) {
+    for (const o of registry.get(lc.component.type.id)?.manifest.ports.outputs ?? []) {
+      if (contractId(o.contract) !== 'RoomSet') continue;
+      const rooms = (outputs[lc.component.id]?.[o.name] as { rooms?: unknown[] } | undefined)?.rooms;
+      for (const r of Array.isArray(rooms) ? rooms : []) {
+        if (!isObj(r) || typeof r.urn !== 'string') continue;
+        const id = typeof r.id === 'string' ? r.id : r.urn.split('#').pop()!;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        out.push({ urn: r.urn, id, name: typeof r.name === 'string' ? r.name : id, component: lc.component.id, port: o.name });
+      }
+    }
+  }
+  return out;
+}
+
+/** Common room options for room-scoped templates. */
+export function roomTemplateOptions(state: ProjectState, registry: TypeRegistry, room: RoomRef, locale: 'pl' | 'en') {
+  const outOf = (contract: string, prefer?: ComponentId) => {
+    const list = Object.values(state.components).filter(c => !c.component.lifecycle.deleted).flatMap(c =>
+      (registry.get(c.component.type.id)?.manifest.ports.outputs ?? []).filter(o => contractId(o.contract) === contract).map(o => ({ component: c.component.id, port: o.name })));
+    return list.find(x => x.component === prefer) ?? list[0];
+  };
+  const level = outOf('Geometry.Level', room.component), surfaces = outOf('SurfaceSet'), products = outOf('ProductRef');
+  return {
+    room: room.id, roomUrn: room.urn, rooms: { component: room.component, port: room.port }, locale,
+    ...(level ? { level } : {}), ...(surfaces ? { surfaces } : {}), ...(products ? { products } : {}),
+  };
+}
+
+/** Plan + apply as one changeset; returns the focus component (open it) or throws with the bus message. */
+export function runTemplate(runtime: ProjectRuntime, registry: TypeRegistry, entry: TemplateEntry, opts: Record<string, unknown>): ComponentId {
+  const state = runtime.getSnapshot().current;
+  if (!state) throw new Error('Otwórz obszar roboczy');
+  const plan = entry.template.plan(state, opts, registry);
+  runtime.transact(plan.label, plan.commands as never);
+  return plan.focus;
+}
+
+/** "Szablony" block of the New component sheet. */
+export function TemplatePicker({ registry, state, outputs, locale, onRun }: {
+  registry: TypeRegistry; state: ProjectState | null; outputs: Record<string, Record<string, unknown>>; locale: 'pl' | 'en';
+  onRun(entry: TemplateEntry, opts: Record<string, unknown>): void;
+}) {
+  const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
+  const list = allTemplates(registry);
+  const rooms = roomsOf(state, outputs, registry);
+  const [room, setRoom] = useState(rooms[0]?.id ?? '');
+  if (!list.length) return null;
+  const r = rooms.find(x => x.id === room);
+  return (
+    <section className="sh-typegroup sh-templates" aria-label={t('Szablony', 'Templates')}>
+      <h3 className="ds-caps">{t('Szablony – zestaw połączonych składników', 'Templates – a wired set of components')}</h3>
+      {rooms.length > 0
+        ? <Select label={t('Pomieszczenie', 'Room')} value={room} onChange={setRoom} options={rooms.map(x => ({ value: x.id, label: `${x.id} · ${x.name}` }))} />
+        : <p className="ds-hint">{t('Szablony pomieszczeń potrzebują rzutu z pomieszczeniami.', 'Room templates need a floor plan with rooms.')}</p>}
+      {list.map(e => (
+        <div key={e.typeId + e.template.id} className="sh-templates__row">
+          <div className="ds-grow"><strong>{e.template.title[locale]}</strong><div className="ds-hint">{e.template.lead[locale]}</div></div>
+          <Button size="sm" variant="primary" disabled={!r || !state} onClick={() => r && state && onRun(e, roomTemplateOptions(state, registry, r, locale))}>
+            {r ? t(`Utwórz dla ${r.id}`, `Create for ${r.id}`) : t('Utwórz', 'Create')}
+          </Button>
+        </div>
+      ))}
+    </section>
+  );
+}
