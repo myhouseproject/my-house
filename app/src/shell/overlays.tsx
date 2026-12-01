@@ -6,6 +6,8 @@ import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Kbd, Pane, Pill, Se
 import { useShell } from './context';
 import { TypeIcon, WsChip } from './common';
 import { R, parseUrn } from './router';
+import { ext } from './rt';
+import { fmtDateTime } from './format';
 
 interface PalItem { id: string; group: string; label: string; hint?: string; icon?: React.ReactNode; run(): void }
 
@@ -156,29 +158,103 @@ export function ProblemsPanel() {
   );
 }
 
-// ---------- Save version ----------
+// ---------- Name a version (Ctrl S) – autosave is continuous (E07-F03-S04) ----------
 export function SaveDialog() {
   const { t, overlays, runtime, snap } = useShell();
-  const [msg, setMsg] = useState('');
+  const rx = ext(runtime);
+  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const toast = useToast();
-  useEffect(() => { if (overlays.save) setMsg(snap.undo.slice(-3).map(c => c.label).join(', ')); }, [overlays.save]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (overlays.save) { setName(''); setErr(null); } }, [overlays.save]);
   const doSave = async () => {
+    if (!name.trim()) { setErr(t('ver.nameRequired')); return; }
     setBusy(true);
-    try { const r = await runtime.save(msg.trim() || undefined); toast({ text: t('save.done', { v: r.version }), tone: 'success' }); overlays.setSave(false); }
-    catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); }
+    try {
+      const r = rx.nameVersion ? await rx.nameVersion(name.trim()) : await runtime.save(name.trim());
+      toast({ text: t('ver.named', { name: name.trim(), v: r.version }), tone: 'success' }); overlays.setSave(false);
+    } catch (e) { setErr((e as Error).message); }
     finally { setBusy(false); }
   };
   return (
-    <Dialog open={overlays.save} onClose={() => overlays.setSave(false)} title={t('save.title')} closeLabel={t('c.close')} subtitle={t('save.unsaved', { n: snap.undo.length })}
+    <Dialog open={overlays.save} onClose={() => overlays.setSave(false)} title={t('ver.title')} closeLabel={t('c.close')} subtitle={t('ver.lead')}
       footer={<>
-        <Button variant="ghost" onClick={() => { runtime.discardDraft(); overlays.setSave(false); toast({ text: t('save.discarded') }); }}>{t('save.discard')}</Button>
+        {snap.dirty && <Button variant="ghost" onClick={() => { runtime.discardDraft(); overlays.setSave(false); toast({ text: t('save.discarded'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('save.discard')}</Button>}
         <span className="ds-grow" />
         <Button onClick={() => overlays.setSave(false)}>{t('c.cancel')}</Button>
-        <Button variant="primary" loading={busy} onClick={doSave}>{t('save.save')}</Button></>}>
+        <Button variant="primary" loading={busy} onClick={doSave}>{t('ver.save')}</Button></>}>
       <form onSubmit={e => { e.preventDefault(); void doSave(); }}>
-        <Input label={t('save.message')} hint={t('save.messageHint')} value={msg} onChange={e => setMsg(e.target.value)} data-autofocus />
+        <Input label={t('ver.nameLabel')} hint={t('ver.nameHint')} value={name} onChange={e => { setName(e.target.value); setErr(null); }} data-autofocus error={err ?? undefined} />
       </form>
+    </Dialog>
+  );
+}
+
+/** Continuous autosave: the draft is committed as a version ~2.5 s after the last edit (undo keeps working). */
+export function useAutosave() {
+  const { runtime, snap } = useShell();
+  const toast = useToast();
+  const { t } = useShell();
+  const failed = useRef(false);
+  useEffect(() => {
+    if (!snap.dirty || !snap.current || snap.loading) return;
+    const conflicts = ext(runtime).conflicts?.() ?? [];
+    if (conflicts.length) return;                                  // resolve the rebase first
+    const h = setTimeout(() => {
+      ext(runtime).save(undefined, { auto: true }).then(() => { failed.current = false; }, e => {
+        if (!failed.current) toast({ text: `${t('save.autoFailed')} ${(e as Error).message}`, tone: 'danger' });
+        failed.current = true;
+      });
+    }, 2500);
+    return () => clearTimeout(h);
+  }, [snap.undo.length, snap.redo.length, snap.current, snap.dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// ---------- Draft rebase conflicts (E07-F03-S02) ----------
+export function ConflictBanner() {
+  const { t, runtime, snap } = useShell();
+  const [open, setOpen] = useState(false);
+  const conflicts = ext(runtime).conflicts?.() ?? [];
+  if (!conflicts.length || !snap.current) return null;
+  return (
+    <>
+      <div className="sh-conflictbar"><Banner tone="warning" glyph="⇄" action={<Button size="sm" variant="primary" onClick={() => setOpen(true)}>{t('cf.resolve')}</Button>}>{t('cf.banner', { n: conflicts.length })}</Banner></div>
+      <ConflictPanel open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+function ConflictPanel({ open, onClose }: { open: boolean; onClose(): void }) {
+  const { t, runtime, snap, navigate, locale } = useShell();
+  const rx = ext(runtime);
+  const toast = useToast();
+  const conflicts = rx.conflicts?.() ?? [];
+  useEffect(() => { if (open && !conflicts.length) onClose(); }, [open, conflicts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ws = snap.current?.workspace.id;
+  const resolve = (id: string, choice: 'mine' | 'theirs') => {
+    try { rx.resolveConflict?.(id, choice); } catch (e) { toast({ text: `${t('cf.mineFailed')} ${(e as Error).message}`, tone: 'danger' }); }
+  };
+  return (
+    <Dialog open={open} onClose={onClose} width={720} title={t('cf.title')} subtitle={t('cf.lead')} closeLabel={t('c.close')} footer={<Button onClick={onClose}>{t('c.close')}</Button>}>
+      <ul className="sh-conflicts">
+        {conflicts.map(c => {
+          const target = c.changeset.commands[0]?.target.split('/')[1];
+          return (
+            <li key={c.changeset.id} className="sh-conflict">
+              <div className="ds-grow">
+                <p className="sh-strong">{c.changeset.label}</p>
+                <p className="ds-hint">{c.error}</p>
+                <p className="ds-muted sh-small">{fmtDateTime(c.changeset.at, locale)}</p>
+              </div>
+              <div className="sh-conflict__actions">
+                <Button size="sm" variant="primary" disabled={!c.changeset.commands.length} onClick={() => resolve(c.changeset.id, 'mine')}>{t('cf.mine')}</Button>
+                <Button size="sm" onClick={() => resolve(c.changeset.id, 'theirs')}>{t('cf.theirs')}</Button>
+                {target && ws && <Button size="sm" variant="ghost" onClick={() => { resolve(c.changeset.id, 'theirs'); onClose(); navigate(R.component(ws, target)); toast({ text: t('cf.editHint', { label: c.changeset.label }) }); }}>{t('cf.edit')}</Button>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </Dialog>
   );
 }

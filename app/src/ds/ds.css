@@ -140,6 +140,8 @@
 .ds-toasts { font: 14px/20px var(--font-ui); position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; width: min(520px, calc(100vw - 24px)); pointer-events: none; }
 .ds-toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; border-radius: var(--radius-control); padding: 10px 8px 10px 14px; font-size: 14px; box-shadow: var(--float-shadow); }
 .ds-toast--danger { background: var(--danger-fg); }
+.ds-toast--warning { background: var(--warning-fg); }
+.ds-toast .ds-grow { white-space: pre-line; }
 .ds-toast__action { border: 0; background: none; color: #A9C4EA; font-weight: 600; cursor: pointer; padding: 4px 8px; border-radius: 4px; }
 .ds-toast__action:hover { background: rgba(255,255,255,.1); }
 .ds-toast__x { border: 0; background: none; color: #D1D5DB; display: inline-flex; padding: 6px; border-radius: 4px; cursor: pointer; }
