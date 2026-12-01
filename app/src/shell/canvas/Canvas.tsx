@@ -1,0 +1,518 @@
+// Connections canvas – the signature screen (ux.md §4.5, §4.7, E05). Nodes = component cards (category stripe,
+// status, inputs left / outputs right with data-type glyphs); wires coloured by data type with state glyphs.
+// Lineage mode: read-only auto layout, selection highlights upstream/downstream and dims the rest to 30 %.
+// Wire mode: drag from an output port – compatible inputs glow, incompatible fade; release on a port connects,
+// on a node opens a port picker, on empty space opens quick-add. Keyboard alternative: "Connect to…" list.
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import type { ComponentId } from '../../core/model';
+import type { ConnectRequest, ImpactReport } from '../../core/runtime';
+import {
+  Banner, Button, DATA_TYPES, Dialog, EmptyState, FRESHNESS, I, Icon, IconButton, Pane, Pill, PortGlyph, Segmented, Skeleton, StatusPill,
+  categoryToken, cx, dataTypeOf, useElementSize, useToast,
+} from '../../ds';
+import { useShell } from '../context';
+import { PortLabel, TypeIcon } from '../common';
+import { R, type CanvasMode } from '../router';
+import { fmtRelative } from '../format';
+import {
+  autoLayout, buildGraph, compatibleInputs, contractsCompatible, fitView, lineageSets, nearestInDirection, portPoint, wireMid, wirePath, zoomAt,
+  type Box, type GraphEdge, type GraphNode, type View,
+} from './graph';
+
+type Sel = { kind: 'node'; id: string } | { kind: 'edge'; id: string } | null;
+interface Drag { source: { component: string; port: string; contract: string }; x: number; y: number; ok: Set<string> }
+const portKey = (c: string, p: string) => `${c}::${p}`;
+const POS_KEY = (ws: string) => `myhouse.canvas.${ws}.positions`;
+
+export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: CanvasMode }) {
+  const s = useShell();
+  const { t, snap, registry, runtime, navigate, L, locale, isPhone, overlays } = s;
+  const toast = useToast();
+  const ws = snap.current!.workspace;
+  const graph = useMemo(() => buildGraph(snap.current, snap.statuses, registry), [snap.current, snap.statuses, registry]);
+  const auto = useMemo(() => autoLayout(graph), [graph]);
+  const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>(() => { try { return JSON.parse(localStorage.getItem(POS_KEY(ws.id)) ?? '{}'); } catch { return {}; } });
+  useEffect(() => { try { localStorage.setItem(POS_KEY(ws.id), JSON.stringify(overrides)); } catch { /* quota */ } }, [overrides, ws.id]);
+  const boxes = useMemo(() => {
+    if (mode === 'lineage') return auto.boxes;
+    const b: Record<string, Box> = {};
+    for (const [id, box] of Object.entries(auto.boxes)) b[id] = overrides[id] ? { ...box, ...overrides[id] } : box;
+    return b;
+  }, [auto, overrides, mode]);
+
+  const [ref, size] = useElementSize<HTMLDivElement>();
+  const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
+  const fitted = useRef(false);
+  const fit = useCallback(() => setView(fitView(Object.values(boxes), size.width, size.height)), [boxes, size.width, size.height]);
+  useEffect(() => { if (!fitted.current && size.width > 0 && graph.nodes.length) { fit(); fitted.current = true; } }, [size.width, graph.nodes.length, fit]);
+  useEffect(() => { if (size.width > 0) fit(); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [sel, setSel] = useState<Sel>(focus ? { kind: 'node', id: focus } : null);
+  useEffect(() => { if (focus) setSel({ kind: 'node', id: focus }); }, [focus]);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [picker, setPicker] = useState<{ node: string; source: Drag['source']; sx: number; sy: number } | null>(null);
+  const [quick, setQuick] = useState<{ source?: Drag['source']; wx: number; wy: number; sx: number; sy: number } | null>(null);
+  const [connectFrom, setConnectFrom] = useState<{ component: string; port?: string } | null>(null);
+  const [cycle, setCycle] = useState<{ path: string[]; reason: string } | null>(null);
+  const [focusNode, setFocusNode] = useState<string | undefined>(focus);
+  const gesture = useRef<{ kind: 'pan' | 'node'; id?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
+
+  const nodeById = useMemo(() => new Map(graph.nodes.map(n => [n.id, n])), [graph]);
+  const name = (id: string) => nodeById.get(id)?.name ?? id;
+  const lineage = sel?.kind === 'node' ? lineageSets(graph.edges, sel.id) : null;
+  const cycleSet = new Set(cycle?.path ?? []);
+  const relSet = mode === 'lineage' && lineage && sel?.kind === 'node' ? new Set([sel.id, ...lineage.up, ...lineage.down]) : null;
+  const dimmed = (id: string) => mode === 'lineage' && lineage && sel?.kind === 'node' && id !== sel.id && !lineage.up.has(id) && !lineage.down.has(id);
+
+  const toWorld = (cx0: number, cy0: number) => {
+    const r = ref.current!.getBoundingClientRect();
+    return { x: (cx0 - r.left - view.x) / view.k, y: (cy0 - r.top - view.y) / view.k, sx: cx0 - r.left, sy: cy0 - r.top };
+  };
+
+  // ---------- connect ----------
+  const tryConnect = (req: ConnectRequest) => {
+    const chk = runtime.canConnect(req);
+    if (!chk.ok) {
+      if (chk.cyclePath?.length) setCycle({ path: chk.cyclePath, reason: chk.reason ?? '' });
+      else toast({ text: `${t('cv.refused')}: ${chk.reason ?? ''}`, tone: 'danger' });
+      return false;
+    }
+    try {
+      runtime.connect(req);
+      toast({ text: t('cv.connected', { src: name(String(req.source.component)), dst: name(req.target.component) }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      return true;
+    } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); return false; }
+  };
+
+  const quickCreate = (type: string, source: Drag['source'] | undefined, wx: number, wy: number) => {
+    const pl = registry.get(type); if (!pl) return;
+    const base = L(pl.manifest.name);
+    const taken = new Set(graph.nodes.map(n => n.name)); let nm = base, i = 2; while (taken.has(nm)) nm = `${base} ${i++}`;
+    const id = runtime.createComponent({ type, name: nm });
+    let steps = 1;
+    if (source) {
+      const port = pl.manifest.ports.inputs.find(p => contractsCompatible(source.contract, p.contract));
+      if (port) { const req = { target: { component: id, port: port.name }, source: { component: source.component, port: source.port } }; if (runtime.canConnect(req).ok) { runtime.connect(req); steps++; } }
+    }
+    setOverrides(o => ({ ...o, [id]: { x: wx, y: wy - 20 } }));
+    setSel({ kind: 'node', id });
+    toast({ text: t('new.created', { name: nm }), action: { label: t('c.undo'), onClick: () => { for (let k = 0; k < steps; k++) runtime.undo(); } } });
+  };
+
+  // ---------- pointer handling ----------
+  const onBgPointerDown = (e: RPointerEvent) => {
+    if (e.button !== 0) return;
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-node]') || el.closest('[data-edge]') || el.closest('.sh-cv__popover')) return;
+    setPicker(null); setQuick(null);
+    gesture.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onNodePointerDown = (e: RPointerEvent, id: string) => {
+    if (e.button !== 0 || (mode === 'wire' && (e.target as HTMLElement).closest('[data-port-out]')) || (e.target as HTMLElement).closest('button,a')) return;
+    e.stopPropagation();
+    const b = boxes[id];
+    gesture.current = { kind: 'node', id, sx: e.clientX, sy: e.clientY, ox: b.x, oy: b.y, moved: false };
+    ref.current?.setPointerCapture(e.pointerId);
+  };
+  const onPortDown = (e: RPointerEvent, n: GraphNode, port: string, contract: string) => {
+    if (mode !== 'wire' || e.button !== 0) return;
+    e.stopPropagation(); e.preventDefault();
+    const { ok } = compatibleInputs(graph, { component: n.id, port });
+    const w = toWorld(e.clientX, e.clientY);
+    setDrag({ source: { component: n.id, port, contract }, x: w.x, y: w.y, ok: new Set(ok.map(o => portKey(o.component, o.port))) });
+    setPicker(null); setQuick(null);
+    ref.current?.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: RPointerEvent) => {
+    if (drag) { const w = toWorld(e.clientX, e.clientY); setDrag({ ...drag, x: w.x, y: w.y }); return; }
+    const g = gesture.current; if (!g) return;
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) g.moved = true;
+    if (g.kind === 'pan') setView(v => ({ ...v, x: g.ox + dx, y: g.oy + dy }));
+    else if (g.kind === 'node' && mode === 'wire' && g.moved) setOverrides(o => ({ ...o, [g.id!]: { x: g.ox + dx / view.k, y: g.oy + dy / view.k } }));
+  };
+  const onPointerUp = (e: RPointerEvent) => {
+    if (drag) {
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const inPort = el?.closest<HTMLElement>('[data-port-in]');
+      const node = el?.closest<HTMLElement>('[data-node]');
+      const w = toWorld(e.clientX, e.clientY);
+      if (inPort) {
+        const [component, port] = inPort.dataset.portIn!.split('::');
+        if (drag.ok.has(portKey(component, port))) tryConnect({ target: { component, port }, source: { component: drag.source.component, port: drag.source.port } });
+        else { const tn = nodeById.get(component); const ip = tn?.inputs.find(p => p.name === port); toast({ text: `${t('cv.refused')}: ${tn?.name} · ${ip ? L(ip.label) : port} ≠ ${dataTypeOf(drag.source.contract).label[locale]}`, tone: 'danger' }); }
+      } else if (node && node.dataset.node !== drag.source.component) setPicker({ node: node.dataset.node!, source: drag.source, sx: w.sx, sy: w.sy });
+      else if (!node) setQuick({ source: drag.source, wx: w.x, wy: w.y, sx: w.sx, sy: w.sy });
+      setDrag(null);
+      return;
+    }
+    const g = gesture.current; gesture.current = null;
+    if (!g) return;
+    if (!g.moved) {
+      if (g.kind === 'node') { setSel({ kind: 'node', id: g.id! }); setFocusNode(g.id); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(g.id!)}"]`)?.focus({ preventScroll: true }); }
+      else setSel(null);
+    }
+  };
+  const onWheel = (e: React.WheelEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    setView(v => zoomAt(v, e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top));
+  };
+  // keep wheel from scrolling the page
+  useEffect(() => { const el = ref.current; if (!el) return; const h = (e: WheelEvent) => e.preventDefault(); el.addEventListener('wheel', h, { passive: false }); return () => el.removeEventListener('wheel', h); }, [ref]);
+
+  const onDoubleClick = (e: React.MouseEvent) => {
+    if (mode !== 'wire' || (e.target as HTMLElement).closest('[data-node],[data-edge],.sh-cv__popover')) return;
+    const w = toWorld(e.clientX, e.clientY);
+    setQuick({ wx: w.x, wy: w.y, sx: w.sx, sy: w.sy });
+  };
+
+  // ---------- keyboard ----------
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest('input,select,textarea')) return;
+    if (e.key === 'Escape') { if (drag) setDrag(null); else if (picker || quick) { setPicker(null); setQuick(null); } else setSel(null); return; }
+    const cur = focusNode ?? (sel?.kind === 'node' ? sel.id : undefined);
+    const dir = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft'];
+    if (dir && cur) { e.preventDefault(); const n = nearestInDirection(boxes, cur, dir); if (n) { setFocusNode(n); setSel({ kind: 'node', id: n }); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(n)}"]`)?.focus(); } return; }
+    if (e.key === 'Enter' && cur && !nodeById.get(cur)?.external) { navigate(R.component(ws.id, cur)); return; }
+    if ((e.key === 'c' || e.key === 'C') && cur && mode === 'wire' && nodeById.get(cur)?.outputs.length) { e.preventDefault(); setConnectFrom({ component: cur }); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel?.kind === 'edge') {
+      const ed = graph.edges.find(x => x.id === sel.id); if (!ed) return;
+      runtime.disconnect(ed.target.component, ed.connectorId); setSel(null);
+      toast({ text: t('k.disconnected'), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+    }
+  };
+
+  if (snap.loading) return <div className="sh-page"><Skeleton rows={5} height={60} /></div>;
+  const selNode = sel?.kind === 'node' ? nodeById.get(sel.id) : undefined;
+  const selEdge = sel?.kind === 'edge' ? graph.edges.find(e => e.id === sel.id) : undefined;
+  const stale = graph.nodes.filter(n => n.freshness === 'stale' || n.freshness === 'pinned-behind').length;
+
+  const pane = (
+    <Pane title={selEdge ? t('k.title') : selNode ? selNode.name : t('cv.summary')} width={isPhone ? undefined : 340} className="sh-cv__pane">
+      {selEdge ? <ConnectorPane edge={selEdge} graph={graph} onClose={() => setSel(null)} />
+        : selNode ? <NodePane node={selNode} graph={graph} mode={mode} onConnect={port => setConnectFrom({ component: selNode.id, port })} />
+          : (
+            <div className="sh-cv__summary">
+              <dl className="sh-stats">
+                <div><dt>{t('cv.countComponents')}</dt><dd className="ds-num">{graph.nodes.filter(n => !n.external).length}</dd></div>
+                <div><dt>{t('cv.countConnections')}</dt><dd className="ds-num">{graph.edges.length}</dd></div>
+                <div><dt>{t('cv.countBroken')}</dt><dd className="ds-num">{graph.edges.filter(e => e.state === 'broken').length}</dd></div>
+                <div><dt>{t('cv.countStale')}</dt><dd className="ds-num">{stale}</dd></div>
+              </dl>
+              <p className="ds-hint">{mode === 'lineage' ? t('cv.hintLineage') : t('cv.hintWire')}</p>
+              <Legend />
+            </div>
+          )}
+    </Pane>
+  );
+
+  return (
+    <div className="sh-cv">
+      <div className="sh-cv__toolbar" role="toolbar" aria-label={t('cv.label')}>
+        {!isPhone && <Segmented label={t('cv.mode')} value={mode} onChange={m => navigate(R.connections(ws.id, sel?.kind === 'node' ? sel.id : undefined, m), { replace: true })}
+          options={[{ value: 'wire', label: t('cv.wire'), icon: I.link }, { value: 'lineage', label: t('cv.lineage'), icon: I.connections }]} />}
+        {mode === 'wire' && <Button icon={I.create} onClick={() => { const c = { wx: (size.width / 2 - view.x) / view.k, wy: (size.height / 2 - view.y) / view.k }; setQuick({ ...c, sx: size.width / 2 - 140, sy: 60 }); }}>{t('cv.add')}</Button>}
+        {mode === 'wire' && <Button variant="ghost" icon={I.layout} onClick={() => { setOverrides({}); setTimeout(fit, 0); }}>{t('cv.autoLayout')}</Button>}
+        <span className="ds-grow" />
+        {!isPhone && <span className="ds-hint sh-cv__hint">{mode === 'lineage' ? t('cv.hintLineage') : t('cv.hintWire')}</span>}
+      </div>
+      <div className="sh-cv__body">
+        <div ref={ref} className={cx('sh-cv__canvas', drag && 'is-dragging', mode === 'lineage' && 'is-lineage')} tabIndex={-1}
+          role="application" aria-label={t('cv.label')} aria-roledescription={t('cv.label')}
+          onPointerDown={onBgPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onWheel={onWheel} onDoubleClick={onDoubleClick} onKeyDown={onKeyDown}
+          style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k}px ${24 * view.k}px` }}>
+          {!graph.nodes.length && <div className="sh-cv__empty"><EmptyState text={t('cv.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('wsp.newComponent')}</Button>} /></div>}
+          <div className="sh-cv__world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+            <svg className="sh-cv__wires" width={Math.max(auto.width, 4000)} height={Math.max(auto.height, 3000)} aria-hidden="true">
+              {graph.edges.map(e => <Wire key={e.id} edge={e} graph={graph} boxes={boxes} selected={sel?.kind === 'edge' && sel.id === e.id}
+                dim={!!relSet && !(relSet.has(e.source.component) && relSet.has(e.target.component))}
+                highlight={lineage && sel?.kind === 'node' ? (e.target.component === sel.id || lineage.up.has(e.target.component) ? 'up' : e.source.component === sel.id || lineage.down.has(e.source.component) ? 'down' : undefined) : undefined}
+                onSelect={() => setSel({ kind: 'edge', id: e.id })} />)}
+              {drag && boxes[drag.source.component] && (() => {
+                const n = nodeById.get(drag.source.component)!; const idx = n.outputs.findIndex(o => o.name === drag.source.port);
+                const a = portPoint(boxes[n.id], 'out', idx);
+                return <path d={wirePath(a, { x: drag.x, y: drag.y })} className="sh-wire__temp" stroke={dataTypeOf(drag.source.contract).color} />;
+              })()}
+            </svg>
+            {graph.nodes.map(n => boxes[n.id] && (
+              <NodeCard key={n.id} node={n} box={boxes[n.id]} mode={mode} selected={sel?.kind === 'node' && sel.id === n.id}
+                dim={!!dimmed(n.id)} cycle={cycleSet.has(n.id)} focusable={(focusNode ?? graph.nodes[0]?.id) === n.id}
+                rel={lineage && sel?.kind === 'node' ? (lineage.up.has(n.id) ? 'up' : lineage.down.has(n.id) ? 'down' : undefined) : undefined}
+                drag={drag} onPointerDown={e => onNodePointerDown(e, n.id)} onPortDown={onPortDown}
+                onOpen={() => !n.external && navigate(R.component(ws.id, n.id))}
+                onFocus={() => setFocusNode(n.id)} />
+            ))}
+          </div>
+          {drag && <div className="sh-cv__dragtip" style={{ left: drag.x * view.k + view.x + 14, top: drag.y * view.k + view.y + 14 }}>{t('cv.dragHint', { port: dataTypeOf(drag.source.contract).label[locale] })}</div>}
+          {picker && <PortPicker picker={{ ...picker, sx: Math.min(picker.sx, size.width - 316), sy: Math.min(picker.sy, size.height - 240) }} graph={graph} onClose={() => setPicker(null)} onConnect={port => { tryConnect({ target: { component: picker.node, port }, source: { component: picker.source.component, port: picker.source.port } }); setPicker(null); }} />}
+          {quick && <QuickAdd quick={{ ...quick, sx: Math.min(quick.sx, size.width - 316), sy: Math.min(quick.sy, size.height - 420) }} onClose={() => setQuick(null)} onPick={type => { quickCreate(type, quick.source, quick.wx, quick.wy); setQuick(null); }}
+            onMore={() => { const q = quick; setQuick(null); overlays.openNew({ ws: ws.id, source: q.source }); }} />}
+          <div className="sh-cv__zoom">
+            <IconButton icon={I.zoomOut} label={t('cv.zoomOut')} onClick={() => setView(v => zoomAt(v, 1 / 1.2, size.width / 2, size.height / 2))} tipSide="top" />
+            <span className="ds-num sh-cv__pct">{Math.round(view.k * 100)}%</span>
+            <IconButton icon={I.zoomIn} label={t('cv.zoomIn')} onClick={() => setView(v => zoomAt(v, 1.2, size.width / 2, size.height / 2))} tipSide="top" />
+            <IconButton icon={I.fit} label={t('cv.fit')} onClick={fit} tipSide="top" />
+          </div>
+        </div>
+        {pane}
+      </div>
+      {connectFrom && <ConnectDialog from={connectFrom} graph={graph} onClose={() => setConnectFrom(null)}
+        onConnect={(req) => { if (tryConnect(req)) setConnectFrom(null); }}
+        onCreate={src => { setConnectFrom(null); overlays.openNew({ ws: ws.id, source: src }); }} />}
+      <Dialog open={!!cycle} onClose={() => setCycle(null)} title={t('cv.refused')} closeLabel={t('c.close')} footer={<Button variant="primary" onClick={() => setCycle(null)}>{t('c.close')}</Button>}>
+        <Banner tone="danger" glyph="↻">{t('cv.cycle')}</Banner>
+        <ol className="sh-cyclepath" aria-label={t('cv.cycle')}>{cycle?.path.map((id, i) => <li key={i}><Pill tone={i === 0 || i === cycle.path.length - 1 ? 'danger' : 'neutral'}>{name(id)}</Pill>{i < cycle.path.length - 1 && <span aria-hidden="true"> → </span>}</li>)}</ol>
+        <p className="ds-hint" style={{ margin: 0 }}>{t('cv.focusPath')}</p>
+      </Dialog>
+    </div>
+  );
+}
+
+// ---------- node card ----------
+function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable }: {
+  node: GraphNode; box: Box; mode: CanvasMode; selected: boolean; dim: boolean; cycle: boolean; rel?: 'up' | 'down'; drag: Drag | null; focusable: boolean;
+  onPointerDown(e: RPointerEvent): void; onPortDown(e: RPointerEvent, n: GraphNode, port: string, contract: string): void; onOpen(): void; onFocus(): void;
+}) {
+  const { t, L, locale, typeName } = useShell();
+  const cat = categoryToken(n.category);
+  const status = n.freshness ? FRESHNESS[n.freshness].label[locale] : '—';
+  return (
+    <div data-node={n.id} role="button" tabIndex={focusable ? 0 : -1} aria-pressed={selected}
+      aria-label={t('cv.nodeAria', { name: n.name, type: n.external ? n.workspace ?? '' : typeName(n.typeId), status, i: n.inputs.length, o: n.outputs.length })}
+      className={cx('sh-node', selected && 'is-selected', dim && 'is-dim', cycle && 'is-cycle', n.external && 'is-ghost', n.planned && 'is-planned', rel && `is-${rel}`)}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderLeftColor: cat.color }}
+      onPointerDown={onPointerDown} onDoubleClick={onOpen} onFocus={onFocus}>
+      <div className="sh-node__head">
+        {n.external ? <span className="sh-ticon"><Icon d={I.link} size={16} /></span> : <TypeIcon typeId={n.typeId} tinted size={16} />}
+        <div className="ds-grow">
+          <div className="sh-node__name" title={n.name}>{n.name}</div>
+          <div className="sh-node__status">{n.external ? <span className="ds-muted">↗ {n.workspace}</span> : <StatusPill freshness={n.freshness} locale={locale} />}</div>
+        </div>
+      </div>
+      {n.inputs.map((p, i) => {
+        const k = portKey(n.id, p.name);
+        const glow = drag ? (drag.ok.has(k) ? 'is-glow' : 'is-fade') : '';
+        const dt = dataTypeOf(p.contract);
+        return (
+          <div key={'i' + p.name} className={cx('sh-port sh-port--in', glow)} style={{ top: 58 + i * 24 }} data-port-in={k} title={`${L(p.label)} · ${dt.label[locale]}`}>
+            <span className="sh-port__hit"><PortGlyph glyph={dt.glyph} color={dt.color} fill={p.connected ? 'filled' : p.required ? 'ring' : 'hollow'} size={drag?.ok.has(k) ? 16 : 12} /></span>
+            <span className="sh-port__label">{L(p.label)}</span>
+          </div>
+        );
+      })}
+      {n.outputs.map((p, i) => {
+        const dt = dataTypeOf(p.contract);
+        return (
+          <div key={'o' + p.name} className={cx('sh-port sh-port--out', mode === 'wire' && 'is-draggable', drag?.source.component === n.id && drag.source.port === p.name && 'is-source')} style={{ top: 58 + i * 24 }}
+            data-port-out={portKey(n.id, p.name)} title={`${L(p.label)} · ${dt.label[locale]}`}>
+            <span className="sh-port__label">{L(p.label)}</span>
+            <span className="sh-port__hit" onPointerDown={e => onPortDown(e, n, p.name, p.contract)}><PortGlyph glyph={dt.glyph} color={dt.color} fill={p.connected ? 'filled' : 'hollow'} /></span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------- wire ----------
+function Wire({ edge: e, graph, boxes, selected, dim, highlight, onSelect }: { edge: GraphEdge; graph: { nodes: GraphNode[] }; boxes: Record<string, Box>; selected: boolean; dim: boolean; highlight?: 'up' | 'down'; onSelect(): void }) {
+  const { t, locale } = useShell();
+  const sn = graph.nodes.find(n => n.id === e.source.component), tn = graph.nodes.find(n => n.id === e.target.component);
+  const tb = boxes[e.target.component];
+  if (!tn || !tb) return null;
+  const ti = tn.inputs.findIndex(p => p.name === e.target.port);
+  const b = portPoint(tb, 'in', Math.max(0, ti));
+  let a: { x: number; y: number };
+  if (sn && boxes[sn.id]) a = portPoint(boxes[sn.id], 'out', Math.max(0, sn.outputs.findIndex(p => p.name === e.source.port)));
+  else a = { x: b.x - 90, y: b.y };   // broken: source gone – short stub
+  const dt = DATA_TYPES.find(d => d.id === e.dataType)!;
+  const color = e.state === 'broken' ? '#9B1C1C' : dt.color;
+  const d = wirePath(a, b);
+  const mid = wireMid(a, b);
+  const label = `${dt.label[locale]} · ${t(`k.${e.policy}` as 'k.live')}${e.state === 'broken' ? ' · ✕' : ''}`;
+  return (
+    <g data-edge={e.id} className={cx('sh-wire', `is-${e.state}`, selected && 'is-selected', dim && 'is-dim', highlight && `is-${highlight}`)} onClick={ev => { ev.stopPropagation(); onSelect(); }} onPointerDown={ev => ev.stopPropagation()}>
+      <title>{label}</title>
+      <path d={d} className="sh-wire__hit" />
+      <path d={d} className="sh-wire__line" stroke={color} strokeDasharray={e.state === 'stale' || e.state === 'pinned-behind' ? '7 5' : undefined} />
+      {(e.state === 'stale' || e.state === 'pinned-behind') && <path d={d} className="sh-wire__amber" strokeDasharray="7 5" />}
+      {(e.policy === 'pinned') && <g transform={`translate(${mid.x - 9},${mid.y - 9})`} className="sh-wire__badge"><circle cx="9" cy="9" r="9" /><path d="M11.5 4.5l2 2-1.5.5-2 2 .5 2.5-1 1-1.5-2-2.5 2.5M7.5 10l-2-2 .5-1 2.5.5 2-2 .5-1.5" /></g>}
+      {e.state === 'broken' && <g transform={`translate(${mid.x - 9},${mid.y - 9})`} className="sh-wire__badge is-broken"><circle cx="9" cy="9" r="9" /><path d="M6 6l6 6M12 6l-6 6" /></g>}
+      {e.filtered && e.state !== 'broken' && e.policy !== 'pinned' && <g transform={`translate(${mid.x - 8},${mid.y - 8})`} className="sh-wire__badge is-filter"><circle cx="8" cy="8" r="8" /><path d="M4 5h8l-3 3.5V12l-2-1V8.5z" /></g>}
+    </g>
+  );
+}
+
+// ---------- popovers ----------
+function PortPicker({ picker, graph, onClose, onConnect }: { picker: { node: string; source: Drag['source']; sx: number; sy: number }; graph: ReturnType<typeof buildGraph>; onClose(): void; onConnect(port: string): void }) {
+  const { t, L, locale } = useShell();
+  const n = graph.nodes.find(x => x.id === picker.node)!;
+  const ok = n.inputs.filter(p => contractsCompatible(picker.source.contract, p.contract));
+  const no = n.inputs.filter(p => !ok.includes(p));
+  const [choice, setChoice] = useState(ok[0]?.name ?? '');
+  return (
+    <div className="sh-cv__popover" style={{ left: picker.sx, top: picker.sy }} role="dialog" aria-label={t('cv.portPicker', { port: dataTypeOf(picker.source.contract).label[locale], name: n.name })}
+      onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+      <h3>{t('cv.portPicker', { port: dataTypeOf(picker.source.contract).label[locale], name: n.name })}</h3>
+      {ok.length ? <div role="radiogroup">{ok.map(p => (
+        <label key={p.name} className="sh-radio"><input type="radio" name="pp" checked={choice === p.name} onChange={() => setChoice(p.name)} autoFocus={choice === p.name} /><PortLabel contract={p.contract} label={L(p.label)} /></label>
+      ))}</div> : <p className="ds-hint">{t('cv.noCompatible')}</p>}
+      {no.length > 0 && <p className="ds-hint">{t('cv.incompatible')}: {no.map(p => L(p.label)).join(', ')}</p>}
+      <div className="ds-row" style={{ justifyContent: 'flex-end' }}><Button size="sm" onClick={onClose}>{t('c.cancel')}</Button><Button size="sm" variant="primary" disabled={!choice} onClick={() => onConnect(choice)}>{t('cv.connect')}</Button></div>
+    </div>
+  );
+}
+
+function QuickAdd({ quick, onClose, onPick, onMore }: { quick: { source?: Drag['source']; sx: number; sy: number }; onClose(): void; onPick(type: string): void; onMore(): void }) {
+  const { t, registry, L, locale } = useShell();
+  const [q, setQ] = useState('');
+  const list = registry.list().filter(p => (!quick.source || p.manifest.ports.inputs.some(i => contractsCompatible(quick.source!.contract, i.contract))) && (!q || L(p.manifest.name).toLowerCase().includes(q.toLowerCase())));
+  const title = quick.source ? t('cv.quickAdd', { port: dataTypeOf(quick.source.contract).label[locale] }) : t('cv.quickAddAny');
+  return (
+    <div className="sh-cv__popover sh-cv__quick" style={{ left: Math.max(8, quick.sx), top: Math.max(8, quick.sy) }} role="dialog" aria-label={title} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+      <h3>{title}</h3>
+      <input className="sh-cv__qinput" autoFocus placeholder={t('create.searchTypes')} aria-label={t('create.searchTypes')} value={q} onChange={e => setQ(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter' && list[0]) onPick(list[0].manifest.id); }} />
+      <div className="sh-cv__qlist" role="listbox" aria-label={title}>
+        {list.map(p => (
+          <button key={p.manifest.id} type="button" role="option" aria-selected="false" className="sh-cv__qitem" onClick={() => onPick(p.manifest.id)}>
+            <TypeIcon typeId={p.manifest.id} tinted size={16} /><span className="ds-grow">{L(p.manifest.name)}</span>{p.manifest.maturity === 'planned' && <span className="ds-muted sh-small">{t('c.planned')}</span>}
+          </button>
+        ))}
+        {!list.length && <p className="ds-hint" style={{ padding: 8 }}>{t('create.noTypes')}</p>}
+      </div>
+      <div className="ds-row" style={{ justifyContent: 'space-between' }}><Button size="sm" variant="ghost" onClick={onMore}>{t('cmd.newComponent')}</Button><Button size="sm" onClick={onClose}>{t('c.cancel')}</Button></div>
+    </div>
+  );
+}
+
+/** Keyboard / non-drag alternative to wiring (WCAG 2.5.7): choose an output, then a target from a list. */
+function ConnectDialog({ from, graph, onClose, onConnect, onCreate }: {
+  from: { component: string; port?: string }; graph: ReturnType<typeof buildGraph>; onClose(): void; onConnect(req: ConnectRequest): void; onCreate(src: Drag['source']): void;
+}) {
+  const { t, L } = useShell();
+  const n = graph.nodes.find(x => x.id === from.component);
+  const [port, setPort] = useState(from.port ?? n?.outputs[0]?.name ?? '');
+  const out = n?.outputs.find(o => o.name === port);
+  const { ok, no } = compatibleInputs(graph, { component: from.component, port });
+  const [target, setTarget] = useState('');
+  useEffect(() => { setTarget(ok[0] ? portKey(ok[0].component, ok[0].port) : ''); }, [port]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!n || !out) return null;
+  const nm = (id: string) => graph.nodes.find(x => x.id === id)?.name ?? id;
+  return (
+    <Dialog open onClose={onClose} title={t('cv.connectTitle', { port: L(out.label) })} subtitle={n.name} width={720} closeLabel={t('c.close')}
+      footer={<><Button variant="ghost" onClick={() => onCreate({ component: n.id, port, contract: out.contract })}>{t('cv.createCompatible')}</Button><span className="ds-grow" />
+        <Button onClick={onClose}>{t('c.cancel')}</Button>
+        <Button variant="primary" disabled={!target} onClick={() => { const [component, p] = target.split('::'); onConnect({ target: { component, port: p }, source: { component: n.id, port } }); }}>{t('cv.connect')}</Button></>}>
+      {n.outputs.length > 1 && (
+        <fieldset className="sh-fieldset"><legend className="ds-label">{t('c.output')}</legend>
+          <div className="ds-row">{n.outputs.map(o => <label key={o.name} className="sh-radio"><input type="radio" name="out" checked={port === o.name} onChange={() => setPort(o.name)} /><PortLabel contract={o.contract} label={L(o.label)} /></label>)}</div>
+        </fieldset>
+      )}
+      <fieldset className="sh-fieldset"><legend className="ds-label">{t('cv.compatible')}</legend>
+        {ok.length ? <div className="sh-targetlist">{ok.map(o => (
+          <label key={portKey(o.component, o.port)} className={cx('sh-radio sh-target', o.occupied && 'is-occupied')}>
+            <input type="radio" name="tgt" checked={target === portKey(o.component, o.port)} onChange={() => setTarget(portKey(o.component, o.port))} />
+            <span className="ds-grow"><strong>{nm(o.component)}</strong> · <PortLabel contract={o.contract} label={L(o.label)} fill={o.occupied ? 'filled' : 'hollow'} /></span>
+            {o.occupied && <span className="ds-muted sh-small">{t('cv.occupied')}</span>}
+          </label>
+        ))}</div> : <p className="ds-hint">{t('cv.noCompatible')}</p>}
+      </fieldset>
+      {no.length > 0 && <p className="ds-hint">{t('cv.incompatible')}: {[...new Set(no.map(o => `${nm(o.component)} · ${L(o.label)}`))].slice(0, 8).join(', ')}{no.length > 8 ? '…' : ''}</p>}
+    </Dialog>
+  );
+}
+
+// ---------- panes ----------
+function NodePane({ node: n, graph, mode, onConnect }: { node: GraphNode; graph: ReturnType<typeof buildGraph>; mode: CanvasMode; onConnect(port: string): void }) {
+  const { t, L, locale, navigate, snap, typeName } = useShell();
+  const ws = snap.current!.workspace.id;
+  const nm = (id: string) => graph.nodes.find(x => x.id === id)?.name ?? id;
+  return (
+    <div className="sh-cv__summary">
+      <div className="ds-row">{n.external ? <Pill glyph="↗">{n.workspace}</Pill> : <><TypeIcon typeId={n.typeId} tinted /><span className="sh-dim">{typeName(n.typeId)}</span></>}</div>
+      {!n.external && <StatusPill freshness={n.freshness} locale={locale} />}
+      {!n.external && <div className="ds-row"><Button variant="primary" icon={I.open} onClick={() => navigate(R.component(ws, n.id))}>{t('c.open')}</Button></div>}
+      <h3 className="ds-caps">{t('c.inputs')}</h3>
+      {!n.inputs.length && <p className="ds-hint">—</p>}
+      <ul className="sh-portlist">{n.inputs.map(p => {
+        const es = graph.edges.filter(e => e.target.component === n.id && e.target.port === p.name);
+        return <li key={p.name}><PortLabel contract={p.contract} label={L(p.label)} fill={p.connected ? 'filled' : p.required ? 'ring' : 'hollow'} />
+          <span className="sh-portlist__meta">{es.length ? es.map(e => `${nm(e.source.component)}${e.state === 'broken' ? ' ✕' : ''}`).join(', ') : p.required ? `${t('cv.notConnected')} · ${t('new.required')}` : t('cv.notConnected')}</span></li>;
+      })}</ul>
+      <h3 className="ds-caps">{t('c.outputs')}</h3>
+      {!n.outputs.length && <p className="ds-hint">—</p>}
+      <ul className="sh-portlist">{n.outputs.map(p => {
+        const es = graph.edges.filter(e => e.source.component === n.id && e.source.port === p.name);
+        return <li key={p.name}><PortLabel contract={p.contract} label={L(p.label)} fill={es.length ? 'filled' : 'hollow'} />
+          <span className="sh-portlist__meta">{es.length ? `${t('cv.usedBy', { n: es.length })}: ${es.map(e => nm(e.target.component)).join(', ')}` : t('ed.noConsumers')}</span>
+          {mode === 'wire' && !n.external && <Button size="sm" icon={I.link} onClick={() => onConnect(p.name)} aria-keyshortcuts="C">{t('cv.connectTo')}</Button>}</li>;
+      })}</ul>
+    </div>
+  );
+}
+
+export function ConnectorPane({ edge, graph, onClose }: { edge: GraphEdge; graph: ReturnType<typeof buildGraph>; onClose?(): void }) {
+  const { t, runtime, snap, locale, L } = useShell();
+  const toast = useToast();
+  const [impact, setImpact] = useState<ImpactReport | null>(null);
+  const ws = snap.current!.workspace.id;
+  const target = snap.current!.components[edge.target.component]?.component;
+  const k = target?.connectors.find(c => c.id === edge.connectorId);
+  useEffect(() => {
+    let on = true; setImpact(null);
+    void runtime.impact([{ type: 'core.disconnect', target: `${ws}/${edge.target.component}`, payload: { connector: edge.connectorId } }]).then(r => { if (on) setImpact(r); });
+    return () => { on = false; };
+  }, [edge.id, edge.connectorId, snap.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!k || !target) return null;
+  const dt = DATA_TYPES.find(d => d.id === edge.dataType)!;
+  const sn = graph.nodes.find(n => n.id === edge.source.component), tn = graph.nodes.find(n => n.id === edge.target.component);
+  const outLabel = sn?.outputs.find(o => o.name === edge.source.port)?.label;
+  const inLabel = tn?.inputs.find(i => i.name === edge.target.port)?.label;
+  const filterText = !k.filter ? t('k.filterAll') : k.filter.kind === 'elements' ? t('k.filterElements', { n: k.filter.urns.length, list: k.filter.urns.map(u => u.split('#')[1] ?? u).join(', ') }) : t('k.filterQuery', { q: k.filter.expr });
+  return (
+    <div className="sh-cv__summary">
+      <dl className="sh-kv">
+        <dt>{t('k.from')}</dt><dd>{sn?.name ?? String(k.source.component)} · {outLabel ? L(outLabel) : edge.source.port}</dd>
+        <dt>{t('k.to')}</dt><dd>{tn?.name} · {inLabel ? L(inLabel) : edge.target.port}</dd>
+        <dt>{t('k.type')}</dt><dd><span className="sh-portlabel"><PortGlyph glyph={dt.glyph} color={dt.color} />{dt.label[locale]}</span></dd>
+        <dt>{t('k.filter')}</dt><dd>{filterText}</dd>
+        <dt>{t('k.accepted')}</dt><dd className="ds-num">{k.accepted ? fmtRelative(k.accepted.at, locale) : t('k.never')}{k.pin?.label ? ` · 📌 ${k.pin.label}` : ''}</dd>
+      </dl>
+      {edge.state === 'broken' && <Banner tone="danger" glyph="✕">{t('k.broken')}</Banner>}
+      {edge.state === 'stale' && <Banner tone="warning" glyph="⚠">{FRESHNESS.stale.label[locale]}</Banner>}
+      {edge.state === 'pinned-behind' && <Banner tone="warning" glyph="📌">{FRESHNESS['pinned-behind'].label[locale]}</Banner>}
+      <div className="ds-field">
+        <span className="ds-label">{t('k.policy')}</span>
+        <Segmented size="sm" label={t('k.policy')} value={k.policy} onChange={p => runtime.updateConnector(edge.target.component, k.id, { policy: p })}
+          options={[{ value: 'live', label: t('k.live'), title: t('k.liveHint') }, { value: 'review', label: t('k.review'), title: t('k.reviewHint') }, { value: 'pinned', label: `📌 ${t('k.pinned')}`, title: t('k.pinnedHint') }]} />
+        <span className="ds-hint">{t(`k.${k.policy}Hint` as 'k.liveHint')}</span>
+      </div>
+      <div className="ds-row">
+        {(edge.state === 'stale' || edge.state === 'pinned-behind') && <Button variant="primary" size="sm" icon={I.check} onClick={() => { runtime.refresh(edge.target.component, k.id); toast({ text: t('k.acceptedDone'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('k.accept')}</Button>}
+        {k.policy !== 'pinned' && edge.state !== 'broken' && <Button size="sm" icon={I.pin} onClick={() => { runtime.pin(edge.target.component, k.id); toast({ text: t('k.pinnedDone'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('k.pin')}</Button>}
+        <Button size="sm" variant="danger" icon={I.unplug} onClick={() => { runtime.disconnect(edge.target.component, k.id); onClose?.(); toast({ text: t('k.disconnected'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('k.disconnect')}</Button>
+      </div>
+      <h3 className="ds-caps">{t('k.impact')}</h3>
+      {!impact ? <Skeleton rows={2} height={20} /> : !impact.items.length && !impact.problemsAdded.length ? <p className="ds-hint">{t('k.impactNone')}</p> : (
+        <ul className="sh-impact">
+          {impact.items.map(i => <li key={i.component + (i.port ?? '')}><Pill tone={i.change === 'blocked' ? 'danger' : i.change === 'recomputed' ? 'accent' : i.change === 'unchanged' ? 'neutral' : 'warning'}>{t(`k.change.${i.change}` as 'k.change.blocked')}</Pill><span>{graph.nodes.find(n => n.id === i.component)?.name ?? i.component}</span></li>)}
+          {impact.problemsAdded.map(p => <li key={p.id}><Pill tone="warning" glyph="⚠">{t('k.newProblem')}</Pill><span>{p.message}</span></li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Legend() {
+  const { locale, t } = useShell();
+  return (
+    <div className="sh-legend" aria-label={t('k.type')}>
+      {DATA_TYPES.filter(d => d.id !== 'other').map(d => <span key={d.id} className="sh-portlabel"><PortGlyph glyph={d.glyph} color={d.color} />{d.label[locale]}</span>)}
+      <span className="sh-portlabel"><svg width="28" height="8" aria-hidden="true"><path d="M0 4h28" stroke="#B45309" strokeWidth="2" strokeDasharray="5 4" /></svg>{FRESHNESS.stale.label[locale]}</span>
+      <span className="sh-portlabel"><svg width="28" height="8" aria-hidden="true"><path d="M0 4h28" stroke="#9B1C1C" strokeWidth="2" /></svg>✕ {t('k.broken').split(' – ')[0]}</span>
+      <span className="sh-portlabel">📌 {t('k.pinned')}</span>
+    </div>
+  );
+}

@@ -1,0 +1,279 @@
+// Workspace page: header with tabs Składniki | Połączenia | Warianty | Zmiany | Członkowie | Ustawienia
+// (+ Kosz), components list with filters, folders and ⋯ verbs, changes/history/bundle, recycle bin.
+// No forced order anywhere – there is no stages strip (ux.md principle 2).
+import { useEffect, useRef, useState } from 'react';
+import type { Folder, LoadedComponent, StageId } from '../../core/model';
+import {
+  Banner, Button, CATEGORIES, Dialog, EmptyState, FRESHNESS, FRESHNESS_ORDER, I, Icon, Input, Menu, Pill, SearchBox, Select, Skeleton, StatusPill, Table, Tabs,
+  useToast, type Column,
+} from '../../ds';
+import { useShell } from '../context';
+import { InputDots, TypeIcon, WsChip, folderNameError, folderPath, useVerbs } from '../common';
+import { fmtDateTime, fmtRelative } from '../format';
+import { R, type ListFilters, type Route, type WorkspaceTab } from '../router';
+import { downloadBundle } from '../overlays';
+import { ConnectionsCanvas } from '../canvas/Canvas';
+
+export function WorkspacePage({ route }: { route: Extract<Route, { page: 'workspace' }> }) {
+  const { t, snap, navigate, overlays, isPhone } = useShell();
+  const ws = snap.current?.workspace;
+  const summary = snap.workspaces.find(w => w.id === route.ws);
+  if (snap.error && !snap.loading) return <div className="sh-page"><EmptyState icon={I.problems} text={t('ws.notFound')} primary={<Button variant="primary" onClick={() => navigate(R.home())}>{t('nav.home')}</Button>} /></div>;
+  if (!ws || ws.id !== route.ws || snap.loading) return <div className="sh-page"><Skeleton rows={6} /></div>;
+  const deleted = Object.values(snap.current!.components).filter(c => c.component.lifecycle.deleted).length;
+  const tabs: { id: WorkspaceTab; label: string; icon: string; count?: number }[] = [
+    { id: 'components', label: t('wsp.components'), icon: I.list },
+    { id: 'connections', label: t('wsp.connections'), icon: I.connections },
+    { id: 'variants', label: t('wsp.variants'), icon: I.variants },
+    { id: 'changes', label: t('wsp.changes'), icon: I.history, count: snap.undo.length },
+    { id: 'members', label: t('wsp.members'), icon: I.members },
+    { id: 'settings', label: t('wsp.settings'), icon: I.settings },
+    { id: 'recycle', label: t('wsp.recycle'), icon: I.trash, count: deleted },
+  ];
+  return (
+    <div className={'sh-wspage' + (route.tab === 'connections' ? ' is-canvas' : '')}>
+      <header className="sh-wshead">
+        <div className="sh-wshead__row">
+          <WsChip name={ws.name} index={snap.workspaces.findIndex(w => w.id === ws.id)} size={32} />
+          <div className="ds-grow"><h1 className="ds-h2">{ws.name}</h1>{!isPhone && ws.description && <p className="sh-wshead__desc">{ws.description}</p>}</div>
+          {summary && summary.attention > 0 && !isPhone && <Pill tone="warning" glyph="⚠">{t('ws.attention', { n: summary.attention })}</Pill>}
+          {!isPhone && <Button icon={I.upload} onClick={() => overlays.openNew({ ws: ws.id, type: 'myhouse.documents' })}>{t('wsp.upload')}</Button>}
+          <Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id, folder: route.tab === 'components' ? route.filters.folder : undefined })}>{isPhone ? undefined : t('wsp.newComponent')}</Button>
+        </div>
+        <Tabs label={t('wsp.tabs')} value={route.tab} onChange={id => navigate(R.wsTab(ws.id, id as WorkspaceTab))} items={tabs} />
+      </header>
+      {route.tab === 'components' && <ComponentsList filters={route.filters} />}
+      {route.tab === 'connections' && <ConnectionsCanvas focus={route.focus} mode={route.mode ?? (isPhone ? 'lineage' : 'wire')} />}
+      {route.tab === 'variants' && <div className="sh-page"><EmptyState icon={I.variants} title={t('wsp.variants')} text={t('var.lead')} /></div>}
+      {route.tab === 'changes' && <ChangesTab />}
+      {route.tab === 'members' && <MembersTab />}
+      {route.tab === 'settings' && <SettingsTab />}
+      {route.tab === 'recycle' && <RecycleBin />}
+    </div>
+  );
+}
+
+// ---------- components list ----------
+type Row = { kind: 'folder'; folder: Folder; count: number } | { kind: 'comp'; lc: LoadedComponent };
+
+function ComponentsList({ filters }: { filters: ListFilters }) {
+  const { t, snap, navigate, registry, L, locale, typeName, runtime, overlays, isPhone } = useShell();
+  const verbs = useVerbs();
+  const toast = useToast();
+  const ws = snap.current!.workspace;
+  const [newFolder, setNewFolder] = useState<string | null>(null);
+  const [q, setQ] = useState(filters.q ?? '');
+  useEffect(() => { setQ(filters.q ?? ''); }, [filters.q]);
+  const setF = (patch: Partial<ListFilters>) => navigate(R.ws(ws.id, { ...filters, ...patch }), { replace: true });
+  const live = Object.values(snap.current!.components).filter(c => !c.component.lifecycle.deleted);
+  const filtering = !!(filters.q || filters.cat || filters.type || filters.status);
+  const statusMatch = (f: string | undefined) => !filters.status || f === filters.status || (filters.status === 'stale' && f === 'pinned-behind');
+  const matches = live.filter(lc => {
+    const m = registry.get(lc.component.type.id)?.manifest;
+    return (!filters.q || lc.component.name.toLowerCase().includes(filters.q.toLowerCase()) || lc.component.id.includes(filters.q.toLowerCase()))
+      && (!filters.cat || m?.category === filters.cat) && (!filters.type || lc.component.type.id === filters.type) && statusMatch(snap.statuses[lc.component.id]?.freshness);
+  });
+  const folder = filters.folder;
+  const countIn = (fid: string): number => live.filter(c => c.component.folder === fid).length + ws.folders.filter(f => f.parent === fid).reduce((s, f) => s + countIn(f.id), 0);
+  const rows: Row[] = filtering
+    ? matches.map(lc => ({ kind: 'comp', lc }))
+    : [
+      ...ws.folders.filter(f => (f.parent ?? undefined) === folder).map<Row>(f => ({ kind: 'folder', folder: f, count: countIn(f.id) })),
+      ...matches.filter(lc => (lc.component.folder ?? undefined) === folder).sort((a, b) => a.component.name.localeCompare(b.component.name, locale)).map<Row>(lc => ({ kind: 'comp', lc })),
+    ];
+  const connections = live.reduce((s, c) => s + c.component.connectors.length, 0);
+  const stale = Object.values(snap.statuses).filter(s => s.freshness === 'stale' || s.freshness === 'pinned-behind').length;
+
+  const cols: Column<Row>[] = [
+    { key: 'icon', header: '', width: 44, render: r => r.kind === 'folder' ? <span className="sh-ticon"><Icon d={I.folder} size={18} /></span> : <TypeIcon typeId={r.lc.component.type.id} /> },
+    { key: 'name', header: t('c.name'), render: r => r.kind === 'folder' ? <span className="sh-strong">{r.folder.name} <span className="ds-muted">({r.count})</span></span>
+      : <span className="sh-namecell"><a className="sh-strong sh-rowlink" href={`#/w/${encodeURIComponent(ws.id)}/c/${encodeURIComponent(r.lc.component.id)}`} onClick={e => e.stopPropagation()}>{r.lc.component.name}</a>
+        {filtering && r.lc.component.folder && <span className="ds-muted sh-small">{folderPath(ws.folders, r.lc.component.folder)}</span>}</span> },
+    { key: 'type', header: t('c.type'), render: r => r.kind === 'comp' ? <span className="sh-dim">{typeName(r.lc.component.type.id)}</span> : null },
+    { key: 'inputs', header: t('c.inputs'), render: r => r.kind === 'comp' ? <InputDots lc={r.lc} /> : null },
+    { key: 'status', header: t('c.status'), render: r => r.kind === 'comp' ? <StatusPill locale={locale} freshness={snap.statuses[r.lc.component.id]?.freshness} /> : null },
+    { key: 'mod', header: t('c.modified'), render: r => r.kind === 'comp' ? <span className="ds-num sh-dim">{fmtRelative(r.lc.component.lifecycle.modified.at, locale)}</span> : null },
+    { key: 'more', header: <span className="ds-sr">{t('c.more')}</span>, width: 48, render: r => r.kind === 'comp' ? <Menu size="sm" label={`${t('c.more')}: ${r.lc.component.name}`} items={verbs.items(r.lc)} />
+      : <Menu size="sm" label={`${t('c.more')}: ${r.folder.name}`} items={[{ id: 'del', label: t('wsp.deleteFolder'), icon: I.trash, danger: true, onSelect: () => {
+        if (r.count > 0 || ws.folders.some(f => f.parent === r.folder.id)) { toast({ text: t('wsp.folderNotEmpty'), tone: 'danger' }); return; }
+        runtime.updateWorkspace(ws.id, { folders: ws.folders.filter(f => f.id !== r.folder.id) });
+      } }]} /> },
+  ];
+  const shownCols = isPhone ? cols.filter(c => ['icon', 'name', 'status', 'more'].includes(c.key)) : cols;
+  const crumbs: Folder[] = []; { let f = ws.folders.find(x => x.id === folder); let g = 0; while (f && g++ < 12) { crumbs.unshift(f); f = ws.folders.find(x => x.id === f!.parent); } }
+  const siblingNames = ws.folders.filter(f => (f.parent ?? undefined) === folder).map(f => f.name);
+  const addFolder = () => {
+    if (newFolder === null || folderNameError(newFolder, siblingNames)) return;
+    const base = newFolder.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'folder';
+    let id = base, i = 2; while (ws.folders.some(f => f.id === id)) id = `${base}-${i++}`;
+    runtime.updateWorkspace(ws.id, { folders: [...ws.folders, { id, name: newFolder.trim(), parent: folder }] });
+    setNewFolder(null);
+  };
+
+  if (!live.length && !ws.folders.length) {
+    return <div className="sh-page"><EmptyState icon={I.workspaces} text={t('wsp.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('wsp.newComponent')}</Button>}
+      secondary={<Button onClick={() => navigate(R.create(ws.id))}>{t('nav.create')}</Button>} /></div>;
+  }
+  return (
+    <div className="sh-page sh-page--wide">
+      <div className="sh-filters">
+        <div style={{ width: 240 }}><SearchBox label={t('c.filter')} placeholder={t('c.filter')} value={q} onChange={v => { setQ(v); setF({ q: v || undefined }); }} /></div>
+        <Select label={t('c.category')} hideLabel value={filters.cat ?? ''} onChange={v => setF({ cat: v || undefined })} placeholder={t('c.allCategories')} options={CATEGORIES.filter(c => registry.list().some(p => p.manifest.category === c.id)).map(c => ({ value: c.id, label: c.label[locale] }))} />
+        <Select label={t('c.type')} hideLabel value={filters.type ?? ''} onChange={v => setF({ type: v || undefined })} placeholder={t('c.allTypes')} options={registry.list().map(p => ({ value: p.manifest.id, label: L(p.manifest.name) }))} />
+        <Select label={t('c.status')} hideLabel value={filters.status ?? ''} onChange={v => setF({ status: v || undefined })} placeholder={t('c.allStatuses')} options={FRESHNESS_ORDER.map(f => ({ value: f, label: `${FRESHNESS[f].glyph} ${FRESHNESS[f].label[locale]}` }))} />
+        {filtering && <Button variant="ghost" size="sm" onClick={() => { setQ(''); navigate(R.ws(ws.id, { folder }), { replace: true }); }}>{t('c.clearFilters')}</Button>}
+        <span className="ds-grow" />
+        <Button size="sm" icon={I.folder} onClick={() => setNewFolder('')}>{t('wsp.newFolder')}</Button>
+      </div>
+      {!filtering && folder && (
+        <nav className="sh-folderpath" aria-label={t('c.folder')}>
+          <a href={`#/w/${encodeURIComponent(ws.id)}`}>{ws.name}</a>
+          {crumbs.map(f => <span key={f.id}><span aria-hidden="true"> › </span>{f.id === folder ? <strong aria-current="page">{f.name}</strong> : <a href={`#/w/${encodeURIComponent(ws.id)}?folder=${encodeURIComponent(f.id)}`}>{f.name}</a>}</span>)}
+          <Button size="sm" variant="ghost" icon={I.chevronLeft} onClick={() => setF({ folder: crumbs[crumbs.length - 2]?.id })}>{t('wsp.up')}</Button>
+        </nav>
+      )}
+      <div className="ds-card sh-tablecard">
+        <Table<Row> label={t('wsp.components')} columns={shownCols} rows={rows} rowKey={r => r.kind === 'folder' ? 'f:' + r.folder.id : r.lc.component.id}
+          rowLabel={r => r.kind === 'folder' ? r.folder.name : r.lc.component.name}
+          onRowClick={r => r.kind === 'folder' ? setF({ folder: r.folder.id }) : navigate(R.component(ws.id, r.lc.component.id))}
+          empty={<EmptyState compact text={t('wsp.noMatch')} />} />
+      </div>
+      <div className="sh-listfoot">
+        <span className="ds-num">{t('wsp.footer', { c: live.length, k: connections, u: stale })}</span>
+        {stale > 0 && <Button size="sm" variant="ghost" onClick={() => setF({ status: 'stale' })}>⚠ {FRESHNESS.stale.label[locale]}</Button>}
+      </div>
+      <Dialog open={newFolder !== null} onClose={() => setNewFolder(null)} title={t('wsp.newFolder')} closeLabel={t('c.close')}
+        footer={<><Button onClick={() => setNewFolder(null)}>{t('c.cancel')}</Button><Button variant="primary" disabled={newFolder === null || folderNameError(newFolder, siblingNames)} onClick={addFolder}>{t('c.create')}</Button></>}>
+        <form onSubmit={e => { e.preventDefault(); addFolder(); }}>
+          <Input label={t('wsp.folderName')} value={newFolder ?? ''} data-autofocus onChange={e => setNewFolder(e.target.value)}
+            error={newFolder && folderNameError(newFolder, siblingNames) ? t('wsp.folderInvalid') : undefined} />
+        </form>
+      </Dialog>
+    </div>
+  );
+}
+
+// ---------- changes ----------
+function ChangesTab() {
+  const { t, snap, runtime, locale, overlays } = useShell();
+  const [hist, setHist] = useState<{ id: string; message: string; at: string }[] | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const toast = useToast();
+  const versionsKey = snap.dirty ? 'd' : 'c';
+  useEffect(() => { let on = true; void runtime.history(50).then(h => { if (on) setHist(h); }); return () => { on = false; }; }, [versionsKey, snap.current?.workspace.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="sh-page">
+      <section className="ds-card sh-section">
+        <div className="sh-section__head"><h2 className="ds-h3 ds-grow">{t('chg.unsaved')}</h2>
+          {snap.dirty && <Button variant="primary" icon={I.history} onClick={() => overlays.setSave(true)}>{t('save.save')}</Button>}</div>
+        {!snap.undo.length ? <p className="ds-hint">{t('chg.none')}</p> : (
+          <ol className="sh-changes">{[...snap.undo].reverse().map(cs => (
+            <li key={cs.id}><span className="sh-strong">{cs.label}</span><span className="ds-muted ds-num">{fmtDateTime(cs.at, locale)} · {cs.commands.map(c => c.target.split('/')[1] || c.type).filter(Boolean).join(', ')}</span></li>
+          ))}</ol>
+        )}
+        {snap.redo.length > 0 && <p className="ds-hint">{t('chg.redoable')}: {snap.redo.length}</p>}
+      </section>
+      <section className="ds-card sh-section">
+        <h2 className="ds-h3">{t('chg.history')}</h2>
+        {!hist ? <Skeleton rows={2} /> : !hist.length ? <p className="ds-hint">{t('chg.noHistory')}</p> : (
+          <ol className="sh-changes">{hist.map(v => <li key={v.id}><span className="sh-strong">{v.id} · {v.message}</span><span className="ds-muted ds-num">{fmtDateTime(v.at, locale)}</span></li>)}</ol>
+        )}
+      </section>
+      <section className="ds-card sh-section">
+        <h2 className="ds-h3">{t('chg.bundle')}</h2>
+        <p className="ds-hint" style={{ margin: 0 }}>{t('chg.bundleLead')}</p>
+        <div className="ds-row">
+          <Button icon={I.download} onClick={() => void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') }))}>{t('wsp.export')}</Button>
+          <Button icon={I.upload} onClick={() => fileRef.current?.click()}>{t('wsp.import')}</Button>
+          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={async e => {
+            const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+            try { const r = await runtime.importBundle(f); toast({ text: t('wsp.imported', { list: r.workspaces.join(', ') }), tone: 'success' }); }
+            catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
+          }} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function MembersTab() {
+  const { t, snap } = useShell();
+  const roles = snap.current!.workspace.roles;
+  return (
+    <div className="sh-page">
+      <Banner tone="accent" glyph="i">{t('mem.lead')}</Banner>
+      <div className="ds-card sh-tablecard">
+        <Table label={t('wsp.members')} rows={roles} rowKey={r => r.user} columns={[
+          { key: 'u', header: t('c.name'), render: r => <span className="sh-strong">{r.user}</span> },
+          { key: 'r', header: t('wsp.members'), render: r => <Pill tone="accent">{t(`mem.role.${r.role}` as 'mem.role.owner')}</Pill> },
+        ]} />
+      </div>
+    </div>
+  );
+}
+
+function SettingsTab() {
+  const { t, snap, runtime, navigate } = useShell();
+  const ws = snap.current!.workspace;
+  const [name, setName] = useState(ws.name);
+  const [desc, setDesc] = useState(ws.description ?? '');
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const toast = useToast();
+  useEffect(() => { setName(ws.name); setDesc(ws.description ?? ''); }, [ws.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stages: StageId[] = ['concept', 'permit', 'construction', 'as_built'];
+  return (
+    <div className="sh-page">
+      <section className="ds-card sh-section">
+        <h2 className="ds-h3">{t('wsp.general')}</h2>
+        <form className="sh-form" onSubmit={e => { e.preventDefault(); runtime.updateWorkspace(ws.id, { name: name.trim() || ws.name, description: desc }); toast({ text: t('v.renamed') }); }}>
+          <Input label={t('ws.name')} value={name} onChange={e => setName(e.target.value)} />
+          <Input label={t('ws.description')} value={desc} onChange={e => setDesc(e.target.value)} />
+          <Select label={t('wsp.stage')} value={ws.stage} onChange={v => runtime.updateWorkspace(ws.id, { stage: v as StageId })} options={stages.map(s => ({ value: s, label: t(`stage.${s}` as 'stage.concept') }))} />
+          <div><Button type="submit" variant="primary">{t('c.save')}</Button></div>
+        </form>
+      </section>
+      <section className="ds-card sh-section">
+        <h2 className="ds-h3">{t('wsp.folders')}</h2>
+        {!ws.folders.length ? <p className="ds-hint">—</p> : <ul className="sh-plainlist">{ws.folders.map(f => <li key={f.id}><Icon d={I.folder} size={16} /> {folderPath(ws.folders, f.id)}</li>)}</ul>}
+      </section>
+      <section className="ds-card sh-section sh-danger">
+        <h2 className="ds-h3">{t('wsp.danger')}</h2>
+        <div><Button variant="danger" icon={I.trash} onClick={() => setConfirm('')}>{t('wsp.delete')}</Button></div>
+      </section>
+      <Dialog open={confirm !== null} onClose={() => setConfirm(null)} title={t('wsp.delete')} closeLabel={t('c.close')}
+        footer={<><Button onClick={() => setConfirm(null)}>{t('c.cancel')}</Button><Button variant="danger" disabled={confirm !== ws.name} onClick={async () => { setConfirm(null); await runtime.deleteWorkspace(ws.id); navigate(R.home()); }}>{t('c.delete')}</Button></>}>
+        <p style={{ margin: 0 }}>{t('wsp.deleteConfirm', { name: ws.name })}</p>
+        <Input label={t('ws.name')} hideLabel value={confirm ?? ''} onChange={e => setConfirm(e.target.value)} data-autofocus />
+      </Dialog>
+    </div>
+  );
+}
+
+function RecycleBin() {
+  const { t, snap, runtime, locale, typeName } = useShell();
+  const [purge, setPurge] = useState<{ id: string; name: string; typed: string } | null>(null);
+  const toast = useToast();
+  const items = Object.values(snap.current!.components).filter(c => c.component.lifecycle.deleted);
+  const days = (iso: string) => Math.max(0, 30 - Math.floor((Date.now() - Date.parse(iso)) / 86400000));
+  return (
+    <div className="sh-page">
+      <p className="sh-lead" style={{ margin: 0 }}>{t('bin.lead')}</p>
+      <div className="ds-card sh-tablecard">
+        <Table<LoadedComponent> label={t('wsp.recycle')} rows={items} rowKey={r => r.component.id} empty={<EmptyState compact icon={I.trash} text={t('bin.empty')} />} columns={[
+          { key: 'i', header: '', width: 44, render: r => <TypeIcon typeId={r.component.type.id} /> },
+          { key: 'n', header: t('c.name'), render: r => <span className="sh-strong">{r.component.name}</span> },
+          { key: 't', header: t('c.type'), render: r => <span className="sh-dim">{typeName(r.component.type.id)}</span> },
+          { key: 'd', header: t('bin.deleted'), render: r => <span className="ds-num sh-dim">{fmtRelative(r.component.lifecycle.deleted!.at, locale)} · {t('bin.daysLeft', { n: days(r.component.lifecycle.deleted!.at) })}</span> },
+          { key: 'a', header: <span className="ds-sr">{t('c.more')}</span>, align: 'right', render: r => <span className="ds-row" style={{ justifyContent: 'flex-end' }}>
+            <Button size="sm" icon={I.restore} onClick={() => { runtime.restoreComponent(r.component.id); toast({ text: t('bin.restored', { name: r.component.name }), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('bin.restore')}</Button>
+            <Button size="sm" variant="danger" onClick={() => setPurge({ id: r.component.id, name: r.component.name, typed: '' })}>{t('bin.purge')}</Button></span> },
+        ]} />
+      </div>
+      <Dialog open={!!purge} onClose={() => setPurge(null)} title={t('bin.purgeTitle')} closeLabel={t('c.close')}
+        footer={<><Button onClick={() => setPurge(null)}>{t('c.cancel')}</Button><Button variant="danger" disabled={purge?.typed !== purge?.name} onClick={() => { runtime.purgeComponent(purge!.id); toast({ text: t('bin.purged', { name: purge!.name }) }); setPurge(null); }}>{t('bin.purge').replace('…', '')}</Button></>}>
+        {purge && <><p style={{ margin: 0 }}>{t('bin.purgeBody', { name: purge.name })}</p>
+          <Input label={t('c.name')} hideLabel value={purge.typed} placeholder={purge.name} onChange={e => setPurge({ ...purge, typed: e.target.value })} data-autofocus /></>}
+      </Dialog>
+    </div>
+  );
+}

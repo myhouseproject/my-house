@@ -1,0 +1,87 @@
+/* zohelo design tokens + my-house extensions (docs/design/ux.md §7.1, §7.4, §2.4).
+   Mirrored as TS constants in ./tokens.ts – keep both in sync (tokens.test.ts checks it). */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&display=swap');
+
+:root {
+  /* base (given) */
+  --canvas: #F6F7F9;
+  --surface: #FFFFFF;
+  --line: #E3E6EA;
+  --line-strong: #D5D9DF;
+  --ink: #111827;
+  --ink-2: #374151;
+  --ink-3: #4B5563;
+  --muted: #6B7280;
+  --accent: #1E4E8C;
+  --accent-strong: #163A69;
+  --accent-tint: #EEF3FA;
+  --success-bg: #ECF7F1;
+  --success-fg: #1B5E3F;
+  --warning-bg: #FDF6E7;
+  --warning-fg: #7A4E00;
+
+  /* extensions */
+  --danger-bg: #FDEEEE;
+  --danger-fg: #9B1C1C;
+  --info-bg: #EEF3FA;
+  --info-fg: #163A69;
+  --focus-ring: 0 0 0 2px #FFFFFF, 0 0 0 4px #1E4E8C;
+  --overlay: rgba(17, 24, 39, .40);
+  --canvas-grid-minor: #EDEFF2;
+  --canvas-grid-major: #E3E6EA;
+  --sel-fill: rgba(30, 78, 140, .12);
+  --float-shadow: 0 8px 24px rgba(17, 24, 39, .12);
+  --warning-line: #E9C77E;   /* amber for dashed 'needs update' wires (≥3:1 on canvas) */
+  --success-line: #9CCFB3;
+  --danger-line: #E7A3A3;
+
+  /* category colours (stripe/fg + tint) */
+  --cat-sources: #475569;      --cat-sources-tint: #F1F5F9;
+  --cat-building: #1E4E8C;     --cat-building-tint: #EEF3FA;
+  --cat-interiors: #0F766E;    --cat-interiors-tint: #EAF6F4;
+  --cat-services: #6D28D9;     --cat-services-tint: #F3EEFC;
+  --cat-site: #15803D;         --cat-site-tint: #ECF7F1;
+  --cat-money: #B45309;        --cat-money-tint: #FDF6E7;
+  --cat-deliverables: #BE185D; --cat-deliverables-tint: #FCEEF4;
+  --cat-assistant: #163A69;    --cat-assistant-tint: #EEF3FA;
+  --cat-library: #4B5563;      --cat-library-tint: #F3F4F6;
+
+  /* data-type wire colours (each paired with a port glyph shape, see tokens.ts DATA_TYPES) */
+  --dt-measure: #0E7490;
+  --dt-underlay: #6B7280;
+  --dt-file: #4B5563;
+  --dt-shell: #1E4E8C;
+  --dt-room: #0F766E;
+  --dt-product: #7C3AED;
+  --dt-decision: #BE185D;
+  --dt-qty: #B45309;
+  --dt-cost: #92400E;
+  --dt-view: #9F1239;
+  --dt-site: #15803D;
+  --dt-other: #4B5563;
+
+  /* typography */
+  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter Tight", Inter, system-ui, sans-serif;
+
+  /* shape & spacing */
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-pill: 999px;
+  --control-h: 36px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+
+  /* motion */
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --t-fast: 120ms;
+  --t-pane: 200ms;
+  --t-canvas: 300ms;
+}
+
+/* touch: 44 px controls (template rule) */
+@media (pointer: coarse) { :root { --control-h: 44px; } }
+.touch { --control-h: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-pane: 0ms; --t-canvas: 0ms; }
+}
