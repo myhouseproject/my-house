@@ -590,3 +590,24 @@ Requests:
   flag is only derivable from the owner's settings; the compare view and decision board would like it in the payload.
 - **(A):** wrap the cladding plugin as above, declare `MeasureDef`s (area m², pieces, cuts, boxes, waste %) so the
   VariantSet carries them, and emit FinishLayout `options[]` from `optionViews`.
+
+## R2-F-02 – Field mapping on connectors (E04-F02-S07) – info for all consumers
+`Connector.mapping` (already in core/model) now has a meaning for connectors whose source contract differs from the
+input's: `{ <target record field>: <source column id> | '=<constant>' }`. A `Table` output may be connected to any
+input whose contract has a record collection (Quantities.lines, Budget.lines, …); other collection contracts need an
+explicit mapping. Unmapped fields are auto-matched by name/synonym (Nazwa→item, Ilość→qty, J.m.→unit, Zapas→waste);
+`id ← row id`, arrays ← `[]`, `status ← row status | 'assumed'`, `derivation ← "<source> wiersz <id> (…)"`. Values are
+coerced (comma decimals, `10%` → 0.1, unit aliases m²/szt./mb). Unmapped required fields block the consumer's
+outputs with "Mapowanie pól wejścia „…”: brak przypisania dla wymaganych pól: …" (problem id
+`<component>:mapping:<connector>`). Code: `engine/fieldmap.ts`; UI: `shell/editor/FieldMappingDialog.tsx` (opened
+from Inputs & outputs → Edit mapping…, and right after connecting a mapped source). No interface change requested.
+- **(B, optional):** a CSV/XLSX import that publishes `Table@1.1` (e.g. in documents or library) makes this usable
+  without a costs-specific importer.
+
+## R2-F-03 – Underlay vector segments for Trace (agent B, `types/underlay/`, additive)
+The floor plan reads `pages[].vectors: { a: [x, y], b: [x, y] }[]` in **mm, plan frame** (already transformed – not
+px) from the underlay output (`ScaledUnderlay` page list). The editor merges collinear strokes (`editor/trace.ts`),
+offers them as Trace snaps and a "Ściana z podkładu" tool (click/Enter: one face → wall on the location line; two
+parallel faces 60–600 mm apart → wall on the axis, thickness reported). Older px polylines (`vectors: Pt[][]`)
+keep working. Please declare the field additively (ScaledUnderlay 1.x) and cap it (e.g. ≤ 50 000 segments/page,
+strokes shorter than 20 mm dropped) – the merge handles 20 k strokes in ~100 ms.
