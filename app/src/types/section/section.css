@@ -1,0 +1,15 @@
+/* Section / elevation editor. */
+.se .ribbon{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.se .ribbon .grow{flex:1}
+.se label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink3)}
+.se input[type=text],.se input[type=number],.se select{height:30px;border:1px solid var(--line-strong);border-radius:6px;padding:0 6px;font:inherit;color:var(--ink);background:var(--surface)}
+.se .se-grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:12px;margin-top:10px}
+.se .se-draw{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px}
+.se .se-draw svg{display:block;max-width:100%;height:auto}
+.se .se-draw.pick{cursor:crosshair}
+.se .se-coords{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.se .se-coords fieldset{border:1px solid var(--line);border-radius:6px;display:flex;gap:6px;padding:4px 8px}
+.se .se-coords input{width:90px}
+.se .se-tabs{display:flex;gap:4px;margin-bottom:8px}
+.se .se-tabs .btn.on{background:var(--accent-tint);border-color:var(--accent-line);color:var(--accent-strong);font-weight:600}
+@media (max-width:767px){.se .se-grid{grid-template-columns:1fr}}

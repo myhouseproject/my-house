@@ -112,7 +112,8 @@ export function composeView(d: Drawing, v: Viewport, opts: { hiddenCats?: Catego
   const hidden = new Set([...(v.hidden ?? []), ...(opts.hiddenCats ?? [])]);
   const layerVisible = new Map(d.layers.map(l => [l.id, l.visible !== false]));
   const out: Prim[] = [];
-  const fills: Prim[] = [], lines: Prim[] = [], texts: Prim[] = [];
+  // item order is kept (painter's algorithm for elevations); texts go on top
+  const fills: Prim[] = out, lines: Prim[] = out, texts: Prim[] = [];
   for (const it of d.items) {
     if (layerVisible.get(it.layer) === false || hidden.has(it.layer) || (it.cat && hidden.has(it.cat))) continue;
     const P = it.points.map(X.toPaper);
@@ -157,7 +158,7 @@ export function composeView(d: Drawing, v: Viewport, opts: { hiddenCats?: Catego
       }
     }
   }
-  out.push(...fills, ...lines, ...texts);
+  out.push(...texts);
   if (v.clip === false) return out;
   return [{ t: 'clip', rect: [v.x, v.y, v.w, v.h], prims: out }];
 }
