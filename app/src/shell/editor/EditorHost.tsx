@@ -5,6 +5,7 @@
 // Ctrl F1 simplified ribbon, F focus mode, Ctrl . pane. ?at=<version> opens a past version read-only (E08-F02-S02).
 // Missing required inputs show a dashed placeholder with one primary action; the editor stays usable (E03-F03-S03).
 // Routed edits (dispatchTo, E07-F01-S03) and the tab lifecycle (E01-F01-S04) are wired here.
+import { inEditorScope } from '../undoScope';
 import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { ComponentId, Json, LoadedComponent, ProjectState, Urn } from '../../core/model';
@@ -268,8 +269,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const common: Record<string, RibbonGroup[]> = {
     home: [
       { id: 'edit', label: t('rb.edit'), commands: [
-        { id: 'undo', label: t('cmd.undo'), icon: I.undo, onClick: () => runtime.undo(), disabled: readOnly || !snap.undo.length, shortcut: 'Ctrl Z' },
-        { id: 'redo', label: t('cmd.redo'), icon: I.redo, size: 'small', onClick: () => runtime.redo(), disabled: readOnly || !snap.redo.length, shortcut: 'Ctrl Shift Z' },
+        { id: 'undo', label: t('cmd.undo'), icon: I.undo, onClick: () => runtime.undo(), disabled: readOnly || !inEditorScope(snap.undo.at(-1), { ws, id: c.id }), shortcut: 'Ctrl Z' },
+        { id: 'redo', label: t('cmd.redo'), icon: I.redo, size: 'small', onClick: () => runtime.redo(), disabled: readOnly || !inEditorScope(snap.redo.at(-1), { ws, id: c.id }), shortcut: 'Ctrl Shift Z' },
         { id: 'name', label: t('ver.name'), icon: I.star, size: 'small', onClick: () => s.overlays.setSave(true), disabled: readOnly, shortcut: 'Ctrl S' },
       ] },
       ...editorTabs.home.map(g => ({ ...g, commands: g.commands.map(x => ({ ...x, disabled: x.disabled || readOnly })) })),

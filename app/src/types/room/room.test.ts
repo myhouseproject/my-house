@@ -5,7 +5,7 @@ import room from './index';
 import type { RoomSheet } from './model';
 
 describe('room sheet', () => {
-  it('selects by id or URN, defaults to the first room', async () => {
+  it('selects by id or URN; several rooms and no choice → no room (the editor asks), never the first silently', async () => {
     const [, sel, def] = (await room.fixtures!()).cases;
     const a = computeOutput(room, sel.component, 'room', sel.inputs) as RoomSheet;
     expect(a.room).toMatchObject({ id: 'R02', area_m2: 21.603, grossWall_m2: 49.348 });
@@ -15,6 +15,9 @@ describe('room sheet', () => {
     const byUrn = computeOutput(room, { ...sel.component, parts: { 'room.yaml': { room: 'demo/plan-l0#R02' } } }, 'room', sel.inputs) as RoomSheet;
     expect(byUrn.room!.id).toBe('R02');
     expect((computeOutput(room, def.component, 'room', def.inputs) as RoomSheet).room!.id).toBe('R01');
+    expect((computeOutput(room, { ...def.component, parts: { 'room.yaml': { room: null } } }, 'room', def.inputs) as RoomSheet).room).toBeNull();
+    const one = { rooms: [{ connectorId: 'c-rooms', payload: { rooms: (def.inputs.rooms[0].payload as { rooms: unknown[] }).rooms.slice(0, 1) } }] };
+    expect((computeOutput(room, { ...def.component, parts: { 'room.yaml': { room: null } } }, 'room', one) as RoomSheet).room).not.toBeNull();
   });
 
   it('lists surfaces with named corners, net areas, finishes, services and metadata (E18-F01-S01)', async () => {

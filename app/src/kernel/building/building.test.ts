@@ -191,3 +191,34 @@ describe('robustness', () => {
     }
   });
 });
+
+describe('ceiling slab over the top storey (strop nad parterem – architect review B4)', () => {
+  const R = { id: 'RF1', level: 'L0', kind: 'gable' as const, pitchDeg: { value: 35, status: 'project' as const }, overhang: { value: 500, status: 'project' as const } };
+  it('auto slabs add the slab above the top storey: underside at the ceiling height, level slab thickness', () => {
+    const b = assembleBuilding([groundFloor()], {});
+    const slabs = b.levels[0].slabs as (import('./slab').SolvedSlabEx)[];
+    expect(slabs.map(s => s.id)).toEqual(['SL-L0', 'SL-L0-top']);
+    const top = slabs[1];
+    expect(top.over).toBe(true);
+    expect(top.top.v).toBe(2600 + 250);
+    expect(top.thickness.v).toBe(250);
+    expect(top.area_m2.v).toBeCloseTo(slabs[0].area_m2.v, 3);           // same outer-core outline as the floor slab
+    // it rises 50 mm above the wall tops (2800): the façade rim closes it on the outer finish outline
+    expect(top.rimFrom).toBe(2800);
+    expect(area(top.rim!)).toBeCloseTo(10400 * 8400, -2);
+  });
+  it('the roof sits on the ceiling slab when that rises above the wall tops; otherwise on the walls', () => {
+    const b = assembleBuilding([groundFloor()], { roofs: [R] });
+    expect((b.levels[0].roofs[0] as SolvedRoofEx).base).toBe(2850);
+    const low = assembleBuilding([planFromRects({ ...GROUND_SPEC, level: { ...GROUND_SPEC.level, wallTop: 3000 } })], { roofs: [R] });
+    expect((low.levels[0].roofs[0] as SolvedRoofEx).base).toBe(3000);
+    expect((low.levels[0].slabs[1] as import('./slab').SolvedSlabEx).rim).toBeUndefined();
+  });
+  it('no ceiling slab under an attic roof (ceiling above the knee walls), with autoSlabs off, or when one is authored', () => {
+    const two = assembleBuilding(twoStoreys(), AUTHORED);
+    expect(two.levels.flatMap(l => l.slabs.map(s => s.id))).toEqual(['SL-L0', 'SL-L1']);
+    expect(assembleBuilding([groundFloor()], { autoSlabs: false }).levels[0].slabs).toEqual([]);
+    const own = assembleBuilding([groundFloor()], { slabs: [{ id: 'SL9', level: 'L0', over: true, thickness: { value: 220, status: 'project' }, boundary: { follow: 'outer-core' } }] });
+    expect(own.levels[0].slabs.map(s => [s.id, s.top.v])).toEqual([['SL9', 2600 + 220], ['SL-L0', 0]]);   // the floor slab is still automatic
+  });
+});

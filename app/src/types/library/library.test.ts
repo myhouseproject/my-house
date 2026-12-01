@@ -233,3 +233,29 @@ describe('new library starts with "Katalog podstawowy" (UX batch 3)', () => {
     expect(lib(next(cleared, 'library.loadStarter', {})).products.map(p => p.id)).toEqual(lib(fresh()).products.map(p => p.id));
   });
 });
+
+describe('Typy przegród: custom build-ups (assemblies editor)', () => {
+  it('24 cm silikat + 20 cm EPS + plaster: thickness, U, published as a TypeLibrary wall type', async () => {
+    const { assemblyCalc, autoName, COMMON_MATERIALS } = await import('./assemblies');
+    const { applyCommand, computeOutput } = await import('../../sdk');
+    const lib = (await import('./index')).default;
+    const a = { id: 'sciana-silikat-eps', kind: 'wall' as const, name: '', layers: [
+      { material: 'tynk-gipsowy', thickness_mm: 15, function: 'finish' as const }, { material: 'silikat', thickness_mm: 240, function: 'structure' as const },
+      { material: 'eps', thickness_mm: 200, function: 'insulation' as const }, { material: 'tynk-cienkowarstwowy', thickness_mm: 5, function: 'finish' as const }] };
+    const c = assemblyCalc(a, []);
+    expect(c.thickness_mm).toBe(460);
+    expect(c.u).toBeCloseTo(1 / (0.17 + 0.015 / 0.4 + 0.24 / 0.56 + 0.2 / 0.04 + 0.005 / 0.7), 3);
+    expect(c.u!).toBeLessThan(0.2);
+    expect(autoName(a, COMMON_MATERIALS)).toBe('Ściana 1,5 Tynk + 24 Bloczek + 20 Styropian + 0,5 Tynk');
+    // unknown λ → no U, the material is named
+    expect(assemblyCalc({ kind: 'wall', layers: [{ material: 'cos', thickness_mm: 100, function: 'structure' }] }, []).missing).toEqual(['cos']);
+    // an air cavity counts with the ISO 6946 air-layer resistance
+    expect(assemblyCalc({ kind: 'wall', layers: [{ material: 'silikat', thickness_mm: 240, function: 'structure' }, { material: 'pustka-powietrzna', thickness_mm: 40, function: 'other' }] }, []).u).toBeDefined();
+    // publish through the existing TypeLibrary output
+    const fx = (await lib.fixtures!()).cases[0];
+    const parts = applyCommand(lib, fx.component, 'library.putAssembly', { ...a, name: 'Ściana 24 silikat + 20 EPS' } as never, { at: '2026-12-01T10:00:00Z', author: 'owner' });
+    const types = computeOutput(lib, { ...fx.component, parts }, 'types', {}) as { wallTypes: { id: string; name: string; layers: { material: string; thickness_mm: number; function?: string }[] }[] };
+    const w = types.wallTypes.find(x => x.id === 'sciana-silikat-eps')!;
+    expect(w.layers.map(l => [l.material, l.thickness_mm, l.function])).toEqual([['tynk-gipsowy', 15, 'finish'], ['silikat', 240, 'structure'], ['eps', 200, 'insulation'], ['tynk-cienkowarstwowy', 5, 'finish']]);
+  });
+});

@@ -30,9 +30,9 @@ export function serve(dir) {
 export async function seedSynthetic(page, base) {
   await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.sh-startcard');
-  const cards = await page.$$('.sh-startcard');
-  await cards[1].click();
-  await page.waitForFunction(() => location.hash.includes('/connections'), { timeout: 15000 });
+  // start cards open their focus editor (#/w/<ws>/c/<id>); pick "measure" by id, not by position
+  await page.click('.sh-startcard[data-template="measure"]');
+  await page.waitForFunction(() => /^#\/w\/[^/]+\/./.test(location.hash), { timeout: 15000 });
   const ws = await page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
   await new Promise(r => setTimeout(r, 3500));    // autosave
   return ws;

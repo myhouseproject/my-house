@@ -15,8 +15,16 @@ import { checkUnits, unitOfColumn } from './units';
 import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
 import { productsOf } from '../../contracts/r2b';
 import { xlsx } from './xlsx';
+import { classifyRoom, daylightOkPct, needsDaylight } from '../../kernel/rules';
 
-type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean };
+/** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2002 §57 ust. 1, to verify in WT 2026) on the row's own "Okna / podłoga [%]"
+ *  value: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
+export function daylightCell(room: Record<string, unknown>, windowFloor_pct: unknown): string {
+  if (!needsDaylight(classifyRoom(String(room.name ?? '')).uses)) return '–';
+  return daylightOkPct(typeof windowFloor_pct === 'number' && Number.isFinite(windowFloor_pct) ? windowFloor_pct : 0) ? '✓' : '✗';
+}
+
+type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean; rule?: 'daylight' };
 const s = (id: string, pl: string, en: string, expr: string): Col => ({ id, label: { pl, en }, type: 'string', expr, total: 'none' });
 const n = (id: string, pl: string, en: string, expr: string, unit?: string, digits = 2, total: 'sum' | 'none' = 'sum'): Col => ({ id, label: { pl, en }, type: 'number', expr, ...(unit ? { unit } : {}), digits, total });
 
@@ -43,6 +51,7 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
       n('openings', 'Otwory', 'Openings', 'count(Openings)', undefined, 0),
       n('skirting_m', 'Listwy', 'Skirting', "perimeter_m - sum(Openings.width_mm where kind in ('door', 'passage')) / 1000", 'm'),
       n('windowFloor_pct', 'Okna / podłoga', 'Window / floor', "sum(Openings.area_m2 where kind = 'window') / area_m2 * 100", '%', 1, 'none'),
+      { id: 'daylight', label: { pl: 'Oświetlenie dzienne 1:8', en: 'Daylight 1:8' }, type: 'string', total: 'none', rule: 'daylight' },
       n('usable_m2', 'Pow. użytkowa (wysokość)', 'Usable (height rule)', 'area_h220_m2 + 0.5 * area_h140_220_m2', 'm²'),
       n('volume_m3', 'Kubatura', 'Volume', 'volume_m3', 'm³'),
     ],
@@ -197,6 +206,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
   const measures = new Map(standardMeasures().map(m => [m.id, m]));
   const virtualCols = src === 'semantic' ? [] : Object.keys((tables[tpl.table] ?? [])[0] ?? Object.fromEntries(tpl.columns.map(c => [c.expr!, 0])));
   for (const c of all) {
+    if (c.rule) continue;
     if (c.measure) {
       if (!measures.has(c.measure)) errors.push({ column: c.id, en: `Unknown measure ${c.measure}`, pl: `Nieznana miara ${c.measure}`, at: 0 });
       else if (!tpl.grain) errors.push({ column: c.id, en: `Measures need a room or level schedule`, pl: 'Miary wymagają zestawienia pomieszczeń lub kondygnacji', at: 0 });
@@ -223,6 +233,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     const cells: Record<string, Cell> = {}, rowSt = r.status as ReadingStatus | undefined, st: (ReadingStatus | undefined)[] = [rowSt];
     const cellStatus: Record<string, ReadingStatus> = {};
     for (const c of all) {
+      if (c.rule === 'daylight') continue;     // after the row's other cells: it reads windowFloor_pct
       if (c.measure) {
         const m = measures.get(c.measure);
         if (!m || !tpl.grain) { cells[c.id] = null; continue; }
@@ -238,6 +249,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
       cells[c.id] = typeof v.value === 'number' ? (Number.isFinite(v.value) ? round(v.value) : null) : Array.isArray(v.value) ? v.value.map(x => String(x).split('#').pop()).join(', ') : v.value;
       if (v.status) { st.push(v.status as ReadingStatus); if (v.status !== rowSt) cellStatus[c.id] = weakest([v.status as ReadingStatus, rowSt]) as ReadingStatus; }
     }
+    for (const c of all) if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct) : null;
     if (def.template === 'surfaces' && typeof cells.surface === 'string') cells.surface = cells.surface.split('#').pop()!;
     if (def.template === 'layers' && typeof cells.layer === 'string') cells.layer = cells.layer.split('#').pop()!;
     const id = String(r.urn ?? r.id);

@@ -3,6 +3,7 @@
 // snaps, floating value box, inspector with claim stacks, level switcher with ghost, underlay and survey overlays,
 // keyboard schemes, touch gestures and a phone layout (bottom sheet, keypad). Writes only through `dispatch`
 // with the frozen floor plan command catalogue; previews run locally at frame rate, pointer-up commits one command.
+import { libraryWallTypes } from '../plan-model';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { PlanSolution, Status } from '../../../kernel/api';
 import type { ClaimInput, EditorProps, Json, Parts } from '../../../sdk';
@@ -181,7 +182,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const decide = (choice: ResistDecision) => { const p = pending; setPending(null); if (p && choice !== 'cancel') send(p.cmd, claimForIntent(choice, p.expression)); };
 
   // ───────── tools ─────────
-  const wallTypes = useMemo(() => { const own = planTypes(parts).map(t => presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) })); return [...own, ...WALL_TYPES.filter(w => !own.some(o => o.id === w.id))]; }, [parts]);
+  const wallTypes = useMemo(() => { const own = planTypes(parts).map(t => presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) })); const lib = libraryWallTypes(inputs).filter(t => !own.some(o => o.id === t.id)).map(presetOf); const mine = [...own, ...lib]; return [...mine, ...WALL_TYPES.filter(w => !mine.some(o => o.id === w.id))]; }, [parts, inputs]);
   const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
   // default wall type: exterior in an empty plan / while the outline is open, partition inside a closed outline –
   // until the owner picks a type in the selector (the selector always wins)
@@ -512,7 +513,10 @@ export default function FloorplanEditor(props: EditorProps) {
           {toolId === 'wall' && <>
             <label>{t('Typ', 'Type')}<select value={opts.wallType.id} onChange={e => { typeChosen.current = true; setOpts(o => ({ ...o, wallType: wallTypes.find(w => w.id === e.target.value)! })); }}>{wallTypes.map(w => <option key={w.id} value={w.id}>{w.name[locale]}</option>)}</select></label>
             <label>{t('Linia odniesienia', 'Location line')}<select value={opts.location} onChange={e => setOpts(o => ({ ...o, location: e.target.value as LocationLine }))}>
-              <option value="axis">{t('oś ściany', 'wall centre')}</option><option value="core:-1">{t('lico rdzenia (lewe)', 'core face (left)')}</option><option value="core:1">{t('lico rdzenia (prawe)', 'core face (right)')}</option>
+              <option value="axis">{t('oś ściany', 'wall centre')}</option>
+              <option value="finish:out">{t('lico wykończenia – zewnętrzne (obrys)', 'finish face – exterior (outline)')}</option><option value="core:out">{t('lico rdzenia – zewnętrzne', 'core face – exterior')}</option>
+              <option value="finish:in">{t('lico wykończenia – wewnętrzne', 'finish face – interior')}</option><option value="core:in">{t('lico rdzenia – wewnętrzne', 'core face – interior')}</option>
+              <option value="core:-1">{t('lico rdzenia (lewe)', 'core face (left)')}</option><option value="core:1">{t('lico rdzenia (prawe)', 'core face (right)')}</option>
               <option value="finish:-1">{t('lico wykończenia (lewe)', 'finish face (left)')}</option><option value="finish:1">{t('lico wykończenia (prawe)', 'finish face (right)')}</option>
             </select></label>
           </>}

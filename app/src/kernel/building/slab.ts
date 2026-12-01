@@ -44,7 +44,11 @@ export function storeyOutline(plan: PlanSolution, follow: Follow): { loop: Loop;
   return { loop, problems, walls: [...used].sort() };
 }
 
-export function solveSlab(slab: KSlab, plan: PlanSolution, extraHoles: Loop[] = []): { slab: SolvedSlab; problems: KProblem[] } {
+/** SolvedSlab plus the ceiling-slab extras (JSON-safe): `over` = the slab above the storey (strop nad kondygnacją, under the
+ *  roof); `rim` = the storey's outer-finish outline closing the façade where the slab rises above the wall tops (from `rimFrom`). */
+export interface SolvedSlabEx extends SolvedSlab { over?: boolean; rim?: Loop; rimFrom?: number }
+
+export function solveSlab(slab: KSlab, plan: PlanSolution, extraHoles: Loop[] = [], opts: { top?: number } = {}): { slab: SolvedSlabEx; problems: KProblem[] } {
   const problems: KProblem[] = [];
   let outline: Loop, from: string[] = [];
   const statuses = [slab.thickness.status];
@@ -72,10 +76,23 @@ export function solveSlab(slab: KSlab, plan: PlanSolution, extraHoles: Loop[] = 
     slab: {
       id: slab.id, outline, holes,
       thickness: cell(q(t), slab.thickness.status, [`slabs/${slab.id}/thickness`]),
-      top: cell(plan.level.elevation.v, plan.level.elevation.status),
+      top: opts.top !== undefined ? cell(q(opts.top), weakestStatus([plan.level.elevation.status, plan.level.ceiling.status, slab.thickness.status])) : cell(plan.level.elevation.v, plan.level.elevation.status),
       area_m2: cell(round(net, 3), status, from), volume_m3: cell(round((net * Math.max(0, t)) / 1000, 3), status),
       status,
     },
     problems,
   };
+}
+
+/** The slab above a storey (strop nad kondygnacją): underside at the rooms' ceiling height (FFL + ceiling), top one slab
+ *  thickness higher. Where it rises above the wall tops the façade is closed by a rim on the outer-finish outline. */
+export function solveCeilingSlab(slab: KSlab, plan: PlanSolution): { slab: SolvedSlabEx; problems: KProblem[] } {
+  const e = plan.level.elevation.v, top = e + plan.level.ceiling.v + slab.thickness.value, wallTop = e + plan.level.wallTop.v;
+  const r = solveSlab(slab, plan, [], { top });
+  r.slab.over = true;
+  if (top > wallTop + 0.5 && plan.walls.length) {
+    const rim = storeyOutline(plan, 'outer-finish').loop;
+    if (rim.length >= 3) { r.slab.rim = rim; r.slab.rimFrom = q(wallTop); }
+  }
+  return r;
 }

@@ -576,6 +576,16 @@
     "area_m2": 58.59,
     "volume_m3": 14.648,
     "status": "project"
+   },
+   {
+    "urn": "demo/model#SL-L0-top",
+    "id": "SL-L0-top",
+    "level": "L0",
+    "thickness_mm": 250,
+    "holes": 0,
+    "area_m2": 58.59,
+    "volume_m3": 14.648,
+    "status": "project"
    }
   ],
   "Roofs": [],

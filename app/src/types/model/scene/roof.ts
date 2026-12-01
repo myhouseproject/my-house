@@ -97,11 +97,12 @@ export function roofPreview(roof: RoofPayload, rect: Rect, zTop: number): Tri[] 
 
 // ---------- slabs ----------
 export type SlabPayload = ModelCommands['model.putSlab'];
-export interface SlabDraft { id: string; level: string; thickness: number; boundary: 'outer-core' | 'outer-finish' | 'room'; room?: string; holes?: Pt[][] }
+/** `over`: the slab above the storey (strop nad kondygnacją, under the roof). */
+export interface SlabDraft { id: string; level: string; thickness: number; boundary: 'outer-core' | 'outer-finish' | 'room'; room?: string; holes?: Pt[][]; over?: boolean }
 
 export function slabPayload(d: SlabDraft, roomPolygon?: Pt[]): { ok: true; slab: SlabPayload } | { ok: false; reason: 'no-room' | 'thickness' } {
   if (!(d.thickness > 0 && d.thickness <= 1000)) return { ok: false, reason: 'thickness' };
-  const holes = d.holes?.length ? { holes: d.holes } : {};
+  const holes = { ...(d.holes?.length ? { holes: d.holes } : {}), ...(d.over ? { over: true } : {}) };
   if (d.boundary === 'room') {
     if (!roomPolygon || roomPolygon.length < 3) return { ok: false, reason: 'no-room' };
     return { ok: true, slab: { id: d.id, level: d.level, thickness_mm: d.thickness, loop: roomPolygon.map(p => [p[0], p[1]] as Pt), ...holes } };
@@ -110,8 +111,8 @@ export function slabPayload(d: SlabDraft, roomPolygon?: Pt[]): { ok: true; slab:
 }
 
 /** A stored model slab → draft (a custom loop is kept as `room` boundary without a room – shown as "own outline"). */
-export const slabFromModel = (s: { id: string; level: string; thickness_mm: { value: number }; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Pt[] }; holes?: Pt[][] }): SlabDraft & { loop?: Pt[] } =>
-  ({ id: s.id, level: s.level, thickness: s.thickness_mm.value, boundary: 'follow' in s.boundary ? s.boundary.follow : 'room', ...('loop' in s.boundary ? { loop: s.boundary.loop } : {}), ...(s.holes?.length ? { holes: s.holes } : {}) });
+export const slabFromModel = (s: { id: string; level: string; thickness_mm: { value: number }; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Pt[] }; holes?: Pt[][]; over?: boolean }): SlabDraft & { loop?: Pt[] } =>
+  ({ id: s.id, level: s.level, thickness: s.thickness_mm.value, boundary: 'follow' in s.boundary ? s.boundary.follow : 'room', ...('loop' in s.boundary ? { loop: s.boundary.loop } : {}), ...(s.holes?.length ? { holes: s.holes } : {}), ...(s.over ? { over: true } : {}) });
 
 /** Next free id with a prefix ('RF1', 'SL2'). */
 export function nextId(prefix: string, taken: Iterable<string>): string {

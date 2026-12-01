@@ -10,6 +10,17 @@ const Size = z.enum(['A4', 'A3', 'A2']);
 const Orientation = z.enum(['landscape', 'portrait']);
 export const TEMPLATES = ['tiling', 'permit', 'electrical', 'client'] as const;
 export const SCALE_PRESETS = [10, 20, 25, 50, 100, 200] as const;
+/** Scales tried when a drawing does not fit at the preferred one (largest first that fits). */
+export const FIT_SCALES = [10, 20, 25, 50, 75, 100, 150, 200, 250, 500, 1000] as const;
+/** Design stage of the set (drives the title block and the 'provisional' watermark). */
+export const STAGES = ['concept', 'permit', 'construction', 'survey'] as const;
+export type Stage = typeof STAGES[number];
+export const STAGE_LABEL: Record<Stage, { pl: string; en: string; block: { pl: string; en: string } }> = {
+  concept: { pl: 'Koncepcja', en: 'Concept', block: { pl: 'KONCEPCJA', en: 'CONCEPT' } },
+  permit: { pl: 'Projekt budowlany', en: 'Building permit design', block: { pl: 'PROJEKT BUDOWLANY', en: 'PERMIT DESIGN' } },
+  construction: { pl: 'Projekt wykonawczy', en: 'Construction design', block: { pl: 'PROJEKT WYKONAWCZY', en: 'CONSTRUCTION DESIGN' } },
+  survey: { pl: 'Inwentaryzacja', en: 'As-built survey', block: { pl: 'INWENTARYZACJA', en: 'AS-BUILT SURVEY' } },
+};
 
 export const ViewportSchema = z.object({
   id: z.string().min(1),
@@ -57,8 +68,14 @@ export type Revision = z.infer<typeof RevisionSchema>;
 
 export const SheetSetSchema = z.object({
   title: z.string(),
+  /** project name in the title block (empty = the workspace name). */
+  project: z.string().default(''),
   room: z.string().default(''),
   author: z.string().default(''),
+  /** design stage; unset = Projekt budowlany (old sets keep working). */
+  stage: z.enum(STAGES).optional(),
+  /** the user marks the issue as preliminary: 'WSTĘPNY' watermark whatever the stage. */
+  preliminary: z.boolean().default(false),
   template: z.enum(TEMPLATES).default('tiling'),
   units: z.enum(['cm', 'mm']).default('cm'),
   size: Size.default('A3'),
@@ -72,6 +89,18 @@ export type SheetSetPart = z.infer<typeof SheetSetSchema>;
 
 export const emptySheetSet = (title = 'Arkusze'): SheetSetPart => SheetSetSchema.parse({ title });
 
+export const stageOf = (part: Pick<SheetSetPart, 'stage'>): Stage => part.stage ?? 'permit';
+/** Sheet number as drawn ('A01' → 'A-01'); generated page ids stay as they are. */
+export const sheetNo = (id: string) => id.replace(/^([A-Z])(\d+)$/, '$1-$2');
+
+/** The measured-vs-assumed watermark belongs to as-built surveys: it is required only when the set is an
+ *  Inwentaryzacja and the sheets show assumed / unverified values. Design values drawn in a plan are the design
+ *  ('z projektu'), not assumptions. `preliminary` (user's choice) always stamps the sheets. */
+export function watermarkOf(part: Pick<SheetSetPart, 'stage' | 'preliminary'>, preflight: readonly { status: string }[]): { required: boolean; assumed: boolean; stamp: boolean } {
+  const assumed = stageOf(part) === 'survey' && preflight.some(p => p.status === 'assumed' || p.status === 'to_verify');
+  return { required: assumed, assumed, stamp: part.preliminary || assumed };
+}
+
 // ---------- consumed shapes ----------
 export interface FinishLayoutIn { options: { id: string; name: string; active: boolean }[]; finishes: SurfaceFinish[]; status?: ReadingStatus }
 export interface ProductIn { products?: ProductIn['product'][]; product: { urn: string; id?: string; sku?: string; name: string; nominal?: string; actual_mm?: { w: number; h: number }; pack?: { pcs: number; m2?: number } }; status?: ReadingStatus }
@@ -84,4 +113,7 @@ export interface SheetOutput {
   sheets: { id: string; title: string; kind: string; size: string }[];
   stale: { connector: string; changes: string[]; cuts: number }[];
   preflight: { urn: string; label: string; status: string; sheet?: string }[];
+  /** stage of the set and whether its sheets carry the 'provisional' watermark (survey + assumed, or preliminary). */
+  stage?: Stage;
+  watermark?: boolean;
 }

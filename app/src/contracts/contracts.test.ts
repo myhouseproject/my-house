@@ -30,7 +30,7 @@ describe('contract registry', () => {
     expect(contracts.get('SurfaceSet')?.collection).toBe('surfaces');
   });
   it('keeps superseded versions resolvable next to the latest ones', () => {
-    const latest: Record<string, string> = { 'Geometry.Level': '1.3.0', RoomSet: '1.2.0', SurfaceSet: '1.2.0', Table: '1.2.0', Scene3D: '1.4.0', SemanticModel: '1.1.0', ProductRef: '1.1.0', TypeLibrary: '1.1.0', ScaledUnderlay: '1.1.0', FileSet: '1.1.0', PlacementSet: '1.2.0', ServicePointSet: '1.2.0' };
+    const latest: Record<string, string> = { Drawing2D: '1.2.0', 'Geometry.Level': '1.3.0', RoomSet: '1.2.0', SurfaceSet: '1.2.0', Table: '1.2.0', Scene3D: '1.4.0', SemanticModel: '1.1.0', ProductRef: '1.1.0', TypeLibrary: '1.1.0', ScaledUnderlay: '1.1.0', FileSet: '1.1.0', PlacementSet: '1.2.0', ServicePointSet: '1.2.0' };
     for (const [id, v] of Object.entries(latest)) {
       expect(contracts.resolve(`${id}@1.0.0`)?.version, id).toBe('1.0.0');
       expect(contracts.resolve(`${id}@^1`)?.version, id).toBe(v);
@@ -152,5 +152,18 @@ describe('fit with today’s document model (doc/schema.ts, doc/derive.ts)', () 
     expect(payload.rooms[0].area_m2).toBeCloseTo(6.36, 6);
     expect(payload.rooms[0].perimeter_mm).toBe(10100);
     expect(payload.rooms[0].openings).toHaveLength(3);
+  });
+});
+
+describe('Drawing2D@1.2 (annotation groups, B4)', () => {
+  const item = { id: 'd1', layer: 'dim', kind: 'dimension', points: [[0, 0], [1000, 0]], text: '100', offset: 8 };
+  it('a 1.1 payload is valid 1.2; groups/roles/legend validate; 1.1 stays resolvable', () => {
+    const c12 = contracts.resolve('Drawing2D@^1.2')!, c11 = contracts.get('Drawing2D', '1.1.0')!;
+    expect(c12.version).toBe('1.2.0');
+    expect(c12.schema.safeParse({ units: 'mm', layers: [], items: [item] }).success).toBe(true);
+    const p12 = { units: 'mm', layers: [], items: [{ ...item, group: 'chain:N1', role: 'dimension-chain' }], legend: [{ hatch: 'masonry', label: 'mur' }] };
+    expect(c12.schema.safeParse(p12).success).toBe(true);
+    expect(c11.schema.safeParse(p12).success).toBe(true);                    // older readers ignore the new keys
+    expect(c12.schema.safeParse({ ...p12, items: [{ ...item, role: 'nope' }] }).success).toBe(false);
   });
 });

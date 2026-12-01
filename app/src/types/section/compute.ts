@@ -64,21 +64,54 @@ function applyTemplate(d: Drawing, tplId: string): Drawing {
 }
 const PEN_W: Record<string, number> = { frame: 0.7, cut: 0.5, outline: 0.35, tile: 0.18, beyond: 0.18, dim: 0.18, thin: 0.13, hidden: 0.18, axis: 0.13, highlight: 0.5, cloud: 0.35 };
 
-function levelMarks(b: DrawingBuilder, levels: Level[], s0: number, s1: number) {
+function levelMarks(b: DrawingBuilder, levels: Level[], s0: number, s1: number, part?: SectionPart) {
   for (const L of levels) {
     const e = L.level.elevation_mm;
     b.line('levels', [s0 - 1200, e], [s1 + 1200, e], 'axis', { cat: 'annotation' });
-    b.levelMark('levels', [s0 - 900, e], `${fmtLevel(e)}  ${L.level.name}`, true);
+    b.levelMark('levels', [s0 - 900, e], `${markText(e, part)}  ${L.level.name}`, true);
   }
 }
-function ground(b: DrawingBuilder, s0: number, s1: number, z = 0) {
-  b.line('ground', [s0 - 1500, z], [s1 + 1500, z], 'cut', { cat: 'structure' });
-  b.rect('ground', s0 - 1500, z - 250, s1 + 1500, z, { pen: null, hatch: 'ground', cat: 'structure' });
+/** Height mark text: relative to ±0,00, with the absolute height (m n.p.m.) in brackets when ±0,00 is known. */
+export function markText(z: number, part?: Pick<SectionPart, 'absolute_m'>): string {
+  const abs = part?.absolute_m;
+  return abs === null || abs === undefined ? fmtLevel(z) : `${fmtLevel(z)} (${(abs + z / 1000).toFixed(2).replace('.', ',')})`;
+}
+export interface Mark { z: number; label: string }
+/** Extra height marks on the left (terrain, foundation bottom, top of the ceiling slab, eaves, ridge): one mark per
+ *  height, labels of marks closer than 150 mm merged; the storey FFLs are marked by `levelMarks`. */
+function sideMarks(b: DrawingBuilder, marks: Mark[], s0: number, levels: Level[], part: SectionPart) {
+  const ffl = levels.map(L => L.level.elevation_mm);
+  const sorted = [...marks].filter(m => Number.isFinite(m.z) && !ffl.some(e => Math.abs(e - m.z) < 1)).sort((p, q) => p.z - q.z);
+  const merged: Mark[] = [];
+  for (const m of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && m.z - last.z < 150) { if (!last.label.split(' / ').includes(m.label)) last.label += ` / ${m.label}`; } else merged.push({ ...m });
+  }
+  for (const m of merged) {
+    b.line('levels', [s0 - 1200, m.z], [s0 - 150, m.z], 'axis', { cat: 'annotation' });
+    b.levelMark('levels', [s0 - 900, m.z], `${markText(m.z, part)}  ${m.label}`, true);
+  }
+}
+/** Terrain: ground line + hatch outside [in0, in1] (the building's outer faces); across everything when unknown. */
+function ground(b: DrawingBuilder, s0: number, s1: number, z = 0, inside?: [number, number]) {
+  const spans: [number, number][] = inside && inside[1] > inside[0] ? [[s0 - 1500, inside[0]], [inside[1], s1 + 1500]] : [[s0 - 1500, s1 + 1500]];
+  for (const [p, q] of spans) {
+    if (q - p < 1) continue;
+    b.line('ground', [p, z], [q, z], 'cut', { cat: 'structure' });
+    b.rect('ground', p, z - 250, q, z, { pen: null, hatch: 'ground', cat: 'structure' });
+  }
+}
+/** [a, b] minus the given intervals → the uncovered pieces. */
+export function minus(a: number, b: number, cover: [number, number][]): [number, number][] {
+  let out: [number, number][] = [[a, b]];
+  for (const [p, q] of cover) out = out.flatMap(([x, y]) => (q <= x || p >= y ? [[x, y]] : [...(p > x ? [[x, p]] : []), ...(q < y ? [[q, y]] : [])]) as [number, number][]);
+  return out.filter(([x, y]) => y - x > 1);
 }
 
 // ---------- section ----------
 export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Drawing {
   const b = new DrawingBuilder('sx');
+  const title = `PRZEKRÓJ ${part.name}`.toUpperCase();
   if (!B || !part.cut) {
     b.text('note', [0, 0], part.cut ? 'Podłącz model budynku (Geometria budynku).' : 'Narysuj linię przekroju na rzucie (dwa punkty).', { size: 3.5, anchor: 'start' });
     return { ...b.drawing({ title: `Przekrój ${part.name}`, yUp: true }), bounds: [0, -500, 8000, 3000] };
@@ -89,12 +122,15 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
   // viewer looks to the left of a→b on the y-down plan; flip swaps
   const look: P = part.flip ? [-u[1], u[0]] : [u[1], -u[0]];
   const sOf = (p: P) => dot([p[0] - a[0], p[1] - a[1]], u), depthOf = (p: P) => dot([p[0] - a[0], p[1] - a[1]], look);
+  const at = (t: number): P => [a[0] + (bb[0] - a[0]) * t, a[1] + (bb[1] - a[1]) * t];
   const maxDepth = part.depth_mm ?? Infinity;
   const levels = [...B.levels].sort((x, y) => x.level.elevation_mm - y.level.elevation_mm);
   let sMin = Infinity, sMax = -Infinity;
   const cutWalls = new Set<string>();
   const vdims: number[] = [];
+  const marks: Mark[] = [];
   const assumed: NonNullable<Drawing['assumed']> = [];
+  const F = part.foundation, terrain = part.terrain_mm;
 
   // beyond (thin, drawn first)
   for (const Lv of levels) {
@@ -119,13 +155,21 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
     }
   }
   // cut elements
-  for (const Lv of levels) {
+  let outer: [number, number] | undefined;           // outer faces of the lowest storey along the cut (terrain stops there)
+  levels.forEach((Lv, li) => {
     const e = Lv.level.elevation_mm;
-    const outer = bbox(Lv.walls.flatMap(w => w.footprint));
+    const box = bbox(Lv.walls.flatMap(w => w.footprint));
+    // slabs: the level's own (floor slab, ceiling slab over the storey); a floor slab across the outer wall bbox when none is published
+    const own = Lv.slabs.map(s => ({ poly: s.outline, z1: e + s.top_mm, z0: e + s.top_mm - s.thickness_mm, urn: s.urn, over: !!s.over || s.top_mm > 1 }));
+    const slabs = own.some(s => !s.over) || !(Lv.level.slab_mm > 0) || !Lv.walls.length ? own
+      : [{ poly: [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]] as P[], z1: e, z0: e - Lv.level.slab_mm, urn: `${Lv.level.id}#slab`, over: false }, ...own];
+    const cuts = slabs.map(s => ({ ...s, iv: lineIntervals(s.poly, a, bb).map(([t0, t1]) => [t0 * L, t1 * L] as [number, number]) }));
+    const floorCover = cuts.filter(s => !s.over).flatMap(s => s.iv);
     for (const w of Lv.walls) {
       for (const [t0, t1] of lineIntervals(w.footprint, a, bb)) {
         const s0 = t0 * L, s1 = t1 * L;
         sMin = Math.min(sMin, s0); sMax = Math.max(sMax, s1);
+        if (li === 0 && w.kind !== 'partition') outer = outer ? [Math.min(outer[0], s0), Math.max(outer[1], s1)] : [s0, s1];
         const z0 = e + w.z_bottom_mm, z1 = e + w.z_top_mm;
         const ops = Lv.openings.filter(o => (frag(o.host) === frag(w.urn) || o.host === w.id) && lineIntervals(o.footprint, a, bb).length);
         const spans: [number, number][] = [[z0, z1]];
@@ -139,46 +183,108 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
           vdims.push(os, oh);
           b.text('openings', [(s0 + s1) / 2, oh + 120], o.label ?? frag(o.urn), { size: 2, cat: 'openings', baseline: 'bottom' });
         }
-        for (const [p, q] of spans) if (q - p > 1) b.rect('cut', s0, p, s1, q, { pen: 'cut', hatch: hatchFor(w.kind), pick: w.urn, cat: 'structure' });
+        // a slab spanning the whole wall thickness caps it (the slab is drawn, not the wall under it)
+        const caps = cuts.filter(c => c.over && c.iv.some(([p2, q2]) => p2 <= s0 + 1 && q2 >= s1 - 1)).map(c => c.z0);
+        const cap = caps.length ? Math.min(...caps) : Infinity;
+        for (const [p, q0] of spans) { const q = Math.min(q0, cap); if (q - p > 1) b.rect('cut', s0, p, s1, q, { pen: 'cut', hatch: hatchFor(w.kind), pick: w.urn, cat: 'structure' }); }
+        // a ceiling slab rising above the wall tops: the façade layers continue around it (insulated rim)
+        if (w.kind !== 'partition') for (const s of cuts.filter(c => c.over && c.z1 > z1 + 1 && c.z0 < z1 + 1)) {
+          for (const [p, q] of minus(s0, s1, s.iv)) b.rect('cut', p, z1, q, s.z1, { pen: 'cut', hatch: 'insulation', pick: w.urn, cat: 'structure' });
+        }
+        // foundation under the load-bearing walls of the lowest storey: foundation wall + footing (ława)
+        if (li === 0 && w.kind !== 'partition') {
+          const zb = terrain - F.depth_mm, zf = zb + F.footing_mm, wd = s1 - s0, fw = Math.max(F.width_mm, wd + 200), c = (s0 + s1) / 2;
+          b.rect('foundation', c - fw / 2, zb, c + fw / 2, zf, { pen: 'cut', hatch: 'rc', pick: w.urn, cat: 'structure' });
+          const under = floorCover.filter(([p, q]) => q > s0 && p < s1);
+          const slabBottom = Math.min(...cuts.filter(x => !x.over).map(x => x.z0), z0);
+          for (const [p, q] of minus(s0, s1, under)) if (z0 > zf + 1) b.rect('foundation', p, zf, q, z0, { pen: 'cut', hatch: 'concrete', pick: w.urn, cat: 'structure' });
+          for (const [p, q] of under.map(([p, q]) => [Math.max(p, s0), Math.min(q, s1)] as [number, number]).filter(([p, q]) => q - p > 1)) {
+            if (slabBottom > zf + 1) b.rect('foundation', p, zf, q, slabBottom, { pen: 'cut', hatch: 'concrete', pick: w.urn, cat: 'structure' });
+          }
+          vdims.push(zb);
+          marks.push({ z: zb, label: 'spód ławy' });
+        }
         if (w.status === 'assumed' || w.status === 'to_verify') assumed.push({ urn: w.urn, label: `${frag(w.urn)}: ściana`, status: w.status });
       }
     }
-    // slabs: from the level's slabs, else under the level across the outer wall bbox
-    const slabs = Lv.slabs.length ? Lv.slabs.map(s => ({ poly: s.outline, z1: e + s.top_mm, z0: e + s.top_mm - s.thickness_mm, urn: s.urn }))
-      : Lv.level.slab_mm > 0 ? [{ poly: [[outer[0], outer[1]], [outer[2], outer[1]], [outer[2], outer[3]], [outer[0], outer[3]]] as P[], z1: e, z0: e - Lv.level.slab_mm, urn: `${Lv.level.id}#slab` }] : [];
-    for (const s of slabs) for (const [t0, t1] of lineIntervals(s.poly, a, bb)) {
-      b.rect('cut', t0 * L, s.z0, t1 * L, s.z1, { pen: 'cut', hatch: 'rc', pick: s.urn, cat: 'structure' });
-      sMin = Math.min(sMin, t0 * L); sMax = Math.max(sMax, t1 * L);
+    for (const s of cuts) for (const [p, q] of s.iv) {
+      b.rect('cut', p, s.z0, q, s.z1, { pen: 'cut', hatch: 'rc', pick: s.urn, cat: 'structure' });
+      sMin = Math.min(sMin, p); sMax = Math.max(sMax, q);
+      if (s.over) { vdims.push(s.z0, s.z1); marks.push({ z: s.z1, label: 'wierzch stropu' }); }
     }
     vdims.push(e);
     if (Lv.level.ceiling_mm) vdims.push(e + Lv.level.ceiling_mm);
-  }
-  // roof cut: sample the profile (top surface) and offset by the roof build-up
+    // clear height of each room the cut passes through
+    for (const r of Lv.rooms) {
+      const h = r.clearHeight_mm ?? Lv.level.ceiling_mm;
+      if (!(h > 0)) continue;
+      for (const [t0, t1] of lineIntervals(r.polygon, a, bb)) {
+        if ((t1 - t0) * L < 600) continue;
+        const sc = ((t0 + t1) / 2) * L;
+        b.dim('rooms', [sc, e], [sc, e + h], 0, part.units, { text: `h=${part.units === 'mm' ? Math.round(h) : (Math.round(h) / 10).toLocaleString('pl-PL')}`, pick: r.urn });
+        if (r.name) b.text('rooms', [sc, e + h * 0.78], r.name, { size: 2.2, pick: r.urn, cat: 'annotation' });
+      }
+    }
+  });
+  // roof cut: the roof plane (underside of the rafters through the wall plate) sampled along the cut; rafters and
+  // covering above it, insulation under it – only inside the heated storey (between the outer walls, above the wall tops)
+  const RL = part.roofLayers;
+  const structTop = Math.max(-Infinity, ...levels.flatMap(Lv => Lv.walls.filter(w => w.kind !== 'partition' && lineIntervals(w.footprint, a, bb).length).map(w => Lv.level.elevation_mm + w.z_top_mm)),
+    ...levels.flatMap(Lv => Lv.slabs.filter(x => lineIntervals(x.outline, a, bb).length).map(x => Lv.level.elevation_mm + x.top_mm)));
   for (const r of B.roofs) {
     const iv = lineIntervals(r.outline, a, bb);
+    const cos = Math.cos((r.pitchDeg * Math.PI) / 180) || 1;
     for (const [t0, t1] of iv) {
-      const n = 48, top: P[] = [];
-      for (let i = 0; i <= n; i++) { const t = t0 + ((t1 - t0) * i) / n, p: P = [a[0] + (bb[0] - a[0]) * t, a[1] + (bb[1] - a[1]) * t]; const z = roofZ(r, p); if (z !== null) top.push([t * L, z]); }
-      if (top.length < 2) continue;
-      const th = 300 / Math.cos((r.pitchDeg * Math.PI) / 180);
-      b.polygon('cut', [...top, ...top.slice().reverse().map(([s, z]) => [s, z - th] as P)], { pen: 'cut', hatch: 'wood', pick: r.urn, cat: 'structure' });
-      const zr = Math.max(...top.map(q => q[1]));
+      const n = 96, plane: P[] = [];
+      for (let i = 0; i <= n; i++) { const t = t0 + ((t1 - t0) * i) / n, z = roofZ(r, at(t)); if (z !== null) plane.push([t * L, z]); }
+      if (plane.length < 2) continue;
+      /** band between d0 and d1 measured up from the plane, perpendicular to the slope */
+      const band = (d0: number, d1: number, hatch: 'wood' | 'insulation' | undefined, pts = plane) => {
+        if (d1 - d0 < 1 || pts.length < 2) return;
+        const upper = pts.map(([x, z]) => [x, z + d1 / cos] as P), lower = pts.map(([x, z]) => [x, z + d0 / cos] as P);
+        b.polygon('cut', [...upper, ...lower.reverse()], { pen: 'cut', ...(hatch ? { hatch } : {}), pick: r.urn, cat: 'structure' });
+      };
+      const raf = RL.rafters_mm, cov = RL.covering_mm, ins = RL.insulation_mm;
+      band(raf, raf + cov, undefined);
+      band(0, raf, 'wood');
+      if (raf + cov < 1) b.polyline('cut', plane, 'cut', { pick: r.urn, cat: 'structure' });
+      const inner = plane.filter(([x, z]) => (!outer || (x >= outer[0] - 1 && x <= outer[1] + 1)) && z - ins / cos >= structTop - 1);
+      // the insulated part is contiguous on each slope: split at gaps so one band never bridges the ridge cut-outs
+      const runs: P[][] = [];
+      for (const p of inner) { const last = runs[runs.length - 1]; if (last && Math.abs(p[0] - last[last.length - 1][0]) < ((t1 - t0) * L) / n * 1.5) last.push(p); else runs.push([p]); }
+      for (const run of runs) band(-ins, 0, 'insulation', run);
+      const top = plane.map(([x, z]) => [x, z + (raf + cov) / cos] as P);
+      const zr = Math.max(...top.map(q => q[1])), ze = Math.min(top[0][1], top[top.length - 1][1]);
       vdims.push(zr);
+      marks.push({ z: zr, label: 'kalenica' }, { z: ze, label: 'okap' });
       sMin = Math.min(sMin, t0 * L); sMax = Math.max(sMax, t1 * L);
+      // build-up legend (opis warstw) above the left slope
+      const lx = t0 * L, ly = zr - 250;
+      const lines = [`Pokrycie dachowe z łatami  ${Math.round(cov / 10)} cm`, `Krokwie ${Math.round(raf / 10)} cm + wełna między krokwiami`, ...(ins > 0 ? [`Wełna pod krokwiami ${Math.round(ins / 10)} cm, paroizolacja`] : [])];
+      lines.forEach((tx, i) => b.text('roofLayers', [lx, ly - i * 330], tx, { size: 2, anchor: 'start', cat: 'annotation', pick: r.urn }));
     }
     if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: `${frag(r.urn)}: dach (spadek/kalenica)`, status: r.status });
   }
   if (!Number.isFinite(sMin)) { sMin = 0; sMax = L; }
-  ground(b, sMin, sMax, levels[0]?.level.elevation_mm ?? 0);
-  levelMarks(b, levels, sMin, sMax);
+  ground(b, sMin, sMax, terrain, outer);
+  vdims.push(terrain);
+  marks.push({ z: terrain, label: 'teren' });
+  levelMarks(b, levels, sMin, sMax, part);
+  sideMarks(b, marks, sMin, levels, part);
   // height chain on the right
   const zs = [...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q);
   b.chain('dims', zs.map(z => [sMax + 900, z] as P), -6, part.units, -14);
   for (const nt of part.notes) b.text('notes', nt.at, nt.text, { size: 2.5, anchor: 'start' });
-  b.text('title', [(sMin + sMax) / 2, Math.max(...zs, 0) + 900], `Przekrój ${part.name}`, { size: 5, bold: true, baseline: 'bottom' });
+  titleBlock(b, (sMin + sMax) / 2, Math.max(...zs, 0) + 900, title, part.template);
   const st = weakest([B.status, ...B.roofs.map(r => r.status)]);
-  return applyTemplate(b.drawing({ title: `Przekrój ${part.name}`, yUp: true, datum: '±0,00 = poziom posadzki parteru', ...(st ? { status: st } : {}), ...(assumed.length ? { assumed } : {}) }), part.template);
+  return applyTemplate(b.drawing({ title: `Przekrój ${part.name}`, yUp: true, datum: datumText(part), ...(st ? { status: st } : {}), ...(assumed.length ? { assumed } : {}) }), part.template);
 }
+/** Drawing label per Polish convention: name in capitals over the scale. */
+function titleBlock(b: DrawingBuilder, x: number, y: number, title: string, template: string) {
+  b.text('title', [x, y + 450], title, { size: 5, bold: true, baseline: 'bottom' });
+  b.text('scale', [x, y + 380], `skala 1:${templateOf(template).scale}`, { size: 2.5, baseline: 'top' });
+}
+const datumText = (part: SectionPart) => `±0,00 = poziom posadzki parteru${part.absolute_m !== null && part.absolute_m !== undefined ? ` = ${part.absolute_m.toFixed(2).replace('.', ',')} m n.p.m.` : ''}`;
 
 // ---------- elevations ----------
 const DIRS = { N: 0, E: 90, S: 180, W: 270 } as const;
@@ -231,34 +337,46 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
     } });
     vdims.push(z0, z1); sdims.add(Math.round(s0)); sdims.add(Math.round(s1));
   }
+  const lift = (r: BuildingIn['roofs'][number]) => (part.roofLayers.rafters_mm + part.roofLayers.covering_mm) / (Math.cos((r.pitchDeg * Math.PI) / 180) || 1);
   for (const r of B.roofs) {
-    // silhouette (gable end seen from the side, eaves seen from the front)
-    const pts3 = roofPlanes(r).flat();
+    // silhouette (gable end seen from the side, eaves seen from the front): roof plane + build-up (fascia at the eaves)
+    const up = lift(r), planes3 = roofPlanes(r).flat(), pts3 = [...planes3, ...planes3.map(([x, y, z]) => [x, y, z + up] as [number, number, number])];
     const hull = convexHull(pts3.map(([x, y, z]) => [sOf([x, y]), z] as P));
     const depth = Math.min(...pts3.map(([x, y]) => dOf([x, y]))) - 0.25;
-    vdims.push(...pts3.map(q => q[2]));
+    vdims.push(...planes3.map(q => q[2] + up));
     if (hull.length >= 3) faces.push({ depth, draw: () => b.polygon('roof', hull, { pen: 'outline', fill: '#FFFFFF', pick: r.urn, cat: 'structure' }) });
   }
   for (const r of B.roofs) for (const pl of roofPlanes(r)) {
-    const pts = pl.map(([x, y, z]) => [sOf([x, y]), z] as P);
+    const pts = pl.map(([x, y, z]) => [sOf([x, y]), z + lift(r)] as P);
     const area = Math.abs(pts.reduce((acc, p, i) => { const q = pts[(i + 1) % pts.length]; return acc + p[0] * q[1] - q[0] * p[1]; }, 0));
     if (area < 1) continue;   // plane seen edge-on
     const depth = Math.min(...pl.map(([x, y]) => dOf([x, y]))) - 0.5;
     faces.push({ depth, draw: () => b.polygon('roof', pts, { pen: 'outline', fill: '#F2F0EC', pick: r.urn, cat: 'structure' }) });
   }
+  // plinth (cokół) between the terrain and the ground floor walls
+  const terrain = part.terrain_mm, e0 = levels[0]?.level.elevation_mm ?? 0;
+  if (levels[0]) for (const w of levels[0].walls) {
+    if (w.kind === 'partition' || e0 + w.z_bottom_mm <= terrain + 1) continue;
+    const ss = w.footprint.map(sOf), s0 = Math.min(...ss), s1 = Math.max(...ss), depth = Math.min(...w.footprint.map(dOf));
+    faces.push({ depth, draw: () => b.rect('walls', s0, terrain, s1, e0 + w.z_bottom_mm, { pen: 'outline', fill: '#E6E3DD', pick: w.urn, cat: 'structure' }) });
+  }
   faces.sort((p, q) => q.depth - p.depth).forEach(f => f.draw());
   const all = b.items.flatMap(i => i.points);
   const [s0, , s1] = all.length ? bbox(all) : [0, 0, 1000, 0];
-  ground(b, s0, s1, levels[0]?.level.elevation_mm ?? 0);
-  levelMarks(b, levels, s0, s1);
+  ground(b, s0, s1, terrain);
+  levelMarks(b, levels, s0, s1, part);
+  const marks: Mark[] = [{ z: terrain, label: 'teren' }];
+  for (const r of B.roofs) { const zz = roofPlanes(r).flat().map(q => q[2] + lift(r)); marks.push({ z: Math.max(...zz), label: 'kalenica' }, { z: Math.min(...zz), label: 'okap' }); }
+  sideMarks(b, marks, s0, levels, part);
   for (const Lv of levels) vdims.push(Lv.level.elevation_mm);
+  vdims.push(terrain);
   const zs = [...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q);
   b.chain('dims', zs.map(z => [s1 + 900, z] as P), -6, part.units, -14);
   const xs = [...new Set([Math.round(s0), ...sdims, Math.round(s1)])].sort((p, q) => p - q);
-  b.chain('dims', xs.map(x => [x, (levels[0]?.level.elevation_mm ?? 0) - 400] as P), -6, part.units, -13);
-  b.text('title', [(s0 + s1) / 2, Math.max(...zs, 0) + 900], `Elewacja ${DIR_NAME[dir]}`, { size: 5, bold: true, baseline: 'bottom' });
+  b.chain('dims', xs.map(x => [x, Math.min(e0, terrain) - 400] as P), -6, part.units, -13);
+  titleBlock(b, (s0 + s1) / 2, Math.max(...zs, 0) + 900, `ELEWACJA ${DIR_NAME[dir].toUpperCase()}`, part.template);
   const st = weakest([B.status, ...B.roofs.map(r => r.status)]);
-  return applyTemplate(b.drawing({ title: `Elewacja ${DIR_NAME[dir]}`, yUp: true, ...(st ? { status: st } : {}) }), part.template);
+  return applyTemplate(b.drawing({ title: `Elewacja ${DIR_NAME[dir]}`, yUp: true, datum: datumText(part), ...(st ? { status: st } : {}) }), part.template);
 }
 export function convexHull(pts: P[]): P[] {
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);

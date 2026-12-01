@@ -46,3 +46,5 @@
   .mh-sheetset .sh-main{grid-template-columns:1fr;grid-template-rows:auto minmax(320px,1fr) auto}
   .mh-sheetset .sh-list,.mh-sheetset .sh-insp{border:0;border-bottom:1px solid var(--line);max-height:40vh}
 }
+.mh-sheetset .sh-arr{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0 6px}
+.mh-sheetset .meta.warn{color:#8A5A00;background:#FFF4DC;border:1px solid #E9C46A;border-radius:6px;padding:4px 6px}

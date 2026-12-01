@@ -1,3 +1,4 @@
+import { kernelSide } from './walldraw';
 import { describe, expect, it } from 'vitest';
 import { lineAt, mergeCollinear, mmSegments, wallFromPair } from './trace';
 import { underlayPages, underlayVectors } from './overlays';
@@ -53,7 +54,9 @@ describe('underlay trace (R2)', () => {
     expect((emitted[0].payload as { reference: string }).reference).toBe('axis');
     tool.pair = false;
     tool.up({ world: [5000, 1000], at: [5000, 1000], snap: null });
-    expect((emitted[1].payload as { reference: string; a: number[]; b: number[] })).toMatchObject({ reference: 'finish:-1' });
+    // left of the traced direction as seen on screen (B4: left/right follow the drawing direction, not the coordinate)
+    const p1 = emitted[1].payload as { reference: string; a: [number, number]; b: [number, number] };
+    expect(p1.reference).toBe(`finish:${kernelSide(p1.a, p1.b, -1)}`);
     expect(tool.submit()).toBeNull();                // Enter commits the highlighted line again
     tool.cancel();
     expect(tool.submit()).toMatch(/linię podkładu/);

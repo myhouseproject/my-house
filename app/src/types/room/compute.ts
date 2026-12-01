@@ -13,9 +13,11 @@ const idOf = (x: { urn: string; id?: string }) => x.id ?? elementOf(x.urn) ?? x.
 const frag = (urn: string) => urn.split('#').pop() ?? urn;
 const sameRoom = (a: string, b: string) => frag(a) === frag(b) || a === b;
 
+/** The room of the sheet: the chosen one, else the only room of the input (an element-filtered connection). With
+ *  several rooms and no choice there is no room – the editor asks; never silently the first room of the set. */
 export function pickRoom(rooms: RoomSet['rooms'], choice: string | null) {
-  if (choice) { const hit = rooms.find(r => r.urn === choice || idOf(r) === choice || idOf(r) === elementOf(choice)); if (hit) return hit; }
-  return rooms[0];
+  if (choice) return rooms.find(r => r.urn === choice || idOf(r) === choice || idOf(r) === elementOf(choice));
+  return rooms.length === 1 ? rooms[0] : undefined;
 }
 
 type Surf = SurfaceSetIn['surfaces'][number];

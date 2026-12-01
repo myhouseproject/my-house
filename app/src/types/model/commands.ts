@@ -54,13 +54,13 @@ export const putLevel = defineCommand<LevelIn>({
   examples: () => [{ id: 'L0', name: 'Parter', elevation_mm: 0, ceiling_mm: 2600, wallTop_mm: 2700, slab_mm: 250 }, { id: 'L1', name: 'Poddasze', elevation_mm: 2950, ceiling_mm: 2500, wallTop_mm: 1200 }],
 });
 
-type SlabIn = { id: string; level: string; thickness_mm: number; follow?: 'outer-core' | 'outer-finish'; loop?: [number, number][]; holes?: [number, number][][] };
+type SlabIn = { id: string; level: string; thickness_mm: number; follow?: 'outer-core' | 'outer-finish'; loop?: [number, number][]; holes?: [number, number][][]; over?: boolean };
 export const putSlab = defineCommand<SlabIn>({
   type: 'model.putSlab',
-  schema: z.object({ id: Id, level: Id, thickness_mm: Pos.max(2000), follow: z.enum(['outer-core', 'outer-finish']).optional(), loop: Loop.optional(), holes: z.array(Loop).max(50).optional() })
+  schema: z.object({ id: Id, level: Id, thickness_mm: Pos.max(2000), follow: z.enum(['outer-core', 'outer-finish']).optional(), loop: Loop.optional(), holes: z.array(Loop).max(50).optional(), over: z.boolean().optional() })
     .refine(p => !(p.follow && p.loop), { message: 'follow or loop, not both' }),
   update: (ctx, parts, p) => {
-    const slab: ModelSlab = { id: p.id, level: p.level, thickness_mm: pv(ctx, p.thickness_mm), boundary: p.loop ? { loop: p.loop } : { follow: p.follow ?? 'outer-core' }, holes: p.holes ?? [] };
+    const slab: ModelSlab = { id: p.id, level: p.level, thickness_mm: pv(ctx, p.thickness_mm), boundary: p.loop ? { loop: p.loop } : { follow: p.follow ?? 'outer-core' }, holes: p.holes ?? [], ...(p.over ? { over: true } : {}) };
     const m = part(parts);
     return put(parts, { ...m, slabs: upsert(m.slabs, slab) });
   },

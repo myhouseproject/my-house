@@ -20,7 +20,7 @@ const plugin = definePlugin({
         // declared once the model publishes LevelDefs (kernel-building, E16-F01-S01) – see INTERFACE_REQUESTS.
         input('wallTypes', 'TypeLibrary', '0..1', { pl: 'Typy ścian', en: 'Wall types' }),
       ],
-      outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Level geometry' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' })],
+      outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Level geometry' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }), output('drawing', 'Drawing2D', { pl: 'Rzut – rysunek', en: 'Plan – drawing' })],
     },
     suggestedSources: [{ port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }, { port: 'underlay', fromType: 'myhouse.underlay', fromPort: 'underlay' }],
     capabilities: ['editor2d', 'compute'], maturity: 'basic',
@@ -36,7 +36,7 @@ const plugin = definePlugin({
     create: (_ctx, settings) => ({
       [WALLS]: { types: defaultTypes(), nodes: [], walls: [], frozen_walls: [], dimensions: [] }, [OPENINGS]: { openings: [] }, [ROOMS]: { rooms: [], separators: [] }, [ISSUES]: { issues: [] },
       [ANNOTATIONS]: { annotations: [] },
-      [LEVELS]: { levels: [{ id: typeof settings.level === 'string' ? settings.level : 'L0', name: typeof settings.levelName === 'string' ? settings.levelName : 'Parter', elevation_mm: 0, ceiling_mm: 2600, wall_top_mm: 2700, slab_thickness_mm: 250 }] },
+      [LEVELS]: { levels: [{ id: typeof settings.level === 'string' ? settings.level : 'L0', name: typeof settings.levelName === 'string' ? settings.levelName : 'Parter', elevation_mm: 0, ceiling_mm: 2600, wall_top_mm: 2850, slab_thickness_mm: 250 }] },
     }),
     validate,
   },

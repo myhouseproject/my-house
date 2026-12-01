@@ -15,6 +15,7 @@ import { canonicalJson, hashValue } from './canonical';
 import { buildGraph, dependsOnInput, isActive, nodeId, resolveSource, wouldCycleIn, type GraphIndex } from './graph';
 import { InThreadExecutor, abortError, isAbort, type ComputeExecutor } from './scheduler';
 import { diffPayload } from './diff';
+import { ruleOptions, ruleProblems } from './rules';
 
 // ---------------------------------------------------------------- options & extended result
 
@@ -523,6 +524,9 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
             problems.push({ id: `${id}:check:${chk.id}`, severity: 'error', component: id, message: `check ${chk.id} threw: ${(e as Error).message}` });
           }
         }
+        // E40: building rules on published level geometry (engine/rules.ts)
+        try { problems.push(...ruleProblems(plugin, id, state.workspace.id, outs, ruleOptions(state.workspace.settings as Record<string, unknown> | undefined))); }
+        catch (e) { problems.push({ id: `${id}:check:rules`, severity: 'error', component: id, message: `rules threw: ${(e as Error).message}` }); }
       }
       if (!hashes[id]) hashes[id] = { definitionHash: defHashes.get(id)!, outputs: {} };
       statuses[id] = { component: id, freshness, ports: ps, problems: 0 };

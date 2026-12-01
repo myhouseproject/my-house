@@ -2,11 +2,12 @@
 import { z } from 'zod';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
-import { RevisionSchema, SCALE_PRESETS, SHEETS, SheetSetSchema, SourceSummarySchema, TEMPLATES, ViewportSchema, type SheetPart, type SheetSetPart } from './model';
+import { RevisionSchema, SCALE_PRESETS, SHEETS, STAGES, SheetSetSchema, SourceSummarySchema, TEMPLATES, ViewportSchema, sheetNo, type SheetPart, type SheetSetPart, type Stage } from './model';
 
 const read = (parts: Readonly<Parts>): SheetSetPart => SheetSetSchema.parse(readPart<SheetSetPart>(parts, SHEETS) ?? {});
 const write = (parts: Readonly<Parts>, s: SheetSetPart) => withPart(parts, SHEETS, s);
-const nextId = (prefix: string, taken: string[]) => { let i = 1; while (taken.includes(`${prefix}${String(i).padStart(2, '0')}`)) i++; return `${prefix}${String(i).padStart(2, '0')}`; };
+/** Next free sheet/viewport id ('A01', 'V02'); the editor uses it to select the sheet it is about to create. */
+export const nextId = (prefix: string, taken: string[]) => { let i = 1; while (taken.includes(`${prefix}${String(i).padStart(2, '0')}`)) i++; return `${prefix}${String(i).padStart(2, '0')}`; };
 function sheetOf(s: SheetSetPart, id: string): SheetPart {
   const sh = s.sheets.find(x => x.id === id);
   if (!sh) throw new Error(`Arkusz ${id} nie istnieje`);
@@ -15,12 +16,12 @@ function sheetOf(s: SheetSetPart, id: string): SheetPart {
 const mapSheet = (s: SheetSetPart, id: string, f: (sh: SheetPart) => SheetPart): SheetSetPart => { sheetOf(s, id); return { ...s, sheets: s.sheets.map(x => (x.id === id ? f(x) : x)) }; };
 const Size = z.enum(['A4', 'A3', 'A2']), Orientation = z.enum(['landscape', 'portrait']);
 
-export const setProps = defineCommand<{ title?: string; room?: string; author?: string; template?: typeof TEMPLATES[number]; units?: 'cm' | 'mm'; size?: 'A4' | 'A3' | 'A2'; orientation?: 'landscape' | 'portrait' }>({
+export const setProps = defineCommand<{ title?: string; project?: string; room?: string; author?: string; stage?: Stage; preliminary?: boolean; template?: typeof TEMPLATES[number]; units?: 'cm' | 'mm'; size?: 'A4' | 'A3' | 'A2'; orientation?: 'landscape' | 'portrait' }>({
   type: 'sheet.setProps',
-  schema: z.object({ title: z.string().min(1).optional(), room: z.string().optional(), author: z.string().optional(), template: z.enum(TEMPLATES).optional(), units: z.enum(['cm', 'mm']).optional(), size: Size.optional(), orientation: Orientation.optional() }),
+  schema: z.object({ title: z.string().min(1).optional(), project: z.string().optional(), room: z.string().optional(), author: z.string().optional(), stage: z.enum(STAGES).optional(), preliminary: z.boolean().optional(), template: z.enum(TEMPLATES).optional(), units: z.enum(['cm', 'mm']).optional(), size: Size.optional(), orientation: Orientation.optional() }),
   update: (_c, parts, p) => write(parts, { ...read(parts), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) }),
   describe: { pl: 'Ustawienia zestawu arkuszy', en: 'Sheet set settings' },
-  examples: () => [{ title: 'Plan dla glazurnika' }, { template: 'permit', units: 'mm' }, { size: 'A4', orientation: 'portrait' }],
+  examples: () => [{ title: 'Plan dla glazurnika' }, { template: 'permit', units: 'mm' }, { size: 'A4', orientation: 'portrait' }, { stage: 'survey' as const, preliminary: true }],
 });
 
 export const addSheet = defineCommand<{ title?: string; size?: 'A4' | 'A3' | 'A2'; orientation?: 'landscape' | 'portrait' }>({
@@ -69,18 +70,46 @@ export const moveSheet = defineCommand<{ id: string; to: number }>({
   examples: parts => read(parts).sheets.slice(0, 1).map(s => ({ id: s.id, to: 1 })),
 });
 
-export const placeView = defineCommand<{ sheet: string; connector: string; x: number; y: number; w?: number; h?: number; scale: number; title?: string }>({
+const PlacedView = { connector: z.string().min(1), x: z.number().finite(), y: z.number().finite(), w: z.number().positive().max(2000).optional(), h: z.number().positive().max(2000).optional(), scale: z.number().positive().max(5000), title: z.string().optional() };
+const viewportOf = (sh: SheetPart, p: { connector: string; x: number; y: number; w?: number; h?: number; scale: number; title?: string }) =>
+  ViewportSchema.parse({ id: nextId('V', sh.viewports.map(v => v.id)), connector: p.connector, x: p.x, y: p.y, w: p.w ?? 160, h: p.h ?? 110, scale: p.scale, ...(p.title ? { title: p.title } : {}) });
+
+/** Place a view on a sheet – or, with `newSheet`, on a new sheet created in the same step (the current one is full). */
+export const placeView = defineCommand<{ sheet?: string; newSheet?: boolean; sheetTitle?: string; connector: string; x: number; y: number; w?: number; h?: number; scale: number; title?: string }>({
   type: 'sheet.placeView',
-  schema: z.object({ sheet: z.string(), connector: z.string().min(1), x: z.number().finite(), y: z.number().finite(), w: z.number().positive().max(2000).optional(), h: z.number().positive().max(2000).optional(), scale: z.number().positive().max(5000), title: z.string().optional() }),
+  schema: z.object({ sheet: z.string().optional(), newSheet: z.boolean().optional(), sheetTitle: z.string().optional(), ...PlacedView }).refine(p => p.newSheet || !!p.sheet, 'sheet or newSheet'),
   update: (_c, parts, p) => {
     const s = read(parts);
-    return write(parts, mapSheet(s, p.sheet, sh => {
-      const id = nextId('V', sh.viewports.map(v => v.id));
-      return { ...sh, viewports: [...sh.viewports, ViewportSchema.parse({ id, connector: p.connector, x: p.x, y: p.y, w: p.w ?? 160, h: p.h ?? 110, scale: p.scale, ...(p.title ? { title: p.title } : {}) })] };
-    }));
+    if (p.newSheet) {
+      const id = nextId('A', s.sheets.map(x => x.id));
+      const sh: SheetPart = { id, title: p.sheetTitle || p.title || `Arkusz ${id}`, viewports: [], tables: [] };
+      return write(parts, { ...s, sheets: [...s.sheets, { ...sh, viewports: [viewportOf(sh, p)] }] });
+    }
+    return write(parts, mapSheet(s, p.sheet!, sh => ({ ...sh, viewports: [...sh.viewports, viewportOf(sh, p)] })));
   },
-  describe: (p, l) => (l === 'pl' ? `Widok na arkuszu ${p.sheet} (1:${p.scale})` : `View on sheet ${p.sheet} (1:${p.scale})`),
-  examples: parts => read(parts).sheets.slice(0, 1).map(s => ({ sheet: s.id, connector: 'c-view', x: 120, y: 100, scale: 50 })),
+  describe: (p, l) => (p.newSheet ? (l === 'pl' ? `Widok na nowym arkuszu (1:${p.scale})` : `View on a new sheet (1:${p.scale})`) : l === 'pl' ? `Widok na arkuszu ${sheetNo(p.sheet ?? '')} (1:${p.scale})` : `View on sheet ${sheetNo(p.sheet ?? '')} (1:${p.scale})`),
+  examples: parts => [...read(parts).sheets.slice(0, 1).map(s => ({ sheet: s.id, connector: 'c-view', x: 120, y: 100, scale: 50 })), { newSheet: true, sheetTitle: 'Elewacje', connector: 'c-view', x: 200, y: 130, w: 300, h: 180, scale: 100 }],
+});
+
+/** Automatic layout (computed by the editor from the drawings' extents, see layout.ts): every listed sheet gets exactly
+ *  these viewports (existing ones are replaced; unknown ids are created in order). Tables stay where they are. */
+const ArrangeVp = ViewportSchema.omit({ id: true });
+export const arrange = defineCommand<{ mode?: 'perSheet' | 'grid'; sheets: { id: string; title?: string; viewports: z.input<typeof ArrangeVp>[] }[] }>({
+  type: 'sheet.arrange',
+  schema: z.object({ mode: z.enum(['perSheet', 'grid']).optional(), sheets: z.array(z.object({ id: z.string().regex(/^[A-Z]\d{2,}$/), title: z.string().min(1).optional(), viewports: z.array(ArrangeVp) })).min(1) }),
+  update: (_c, parts, p) => {
+    const s = read(parts);
+    const sheets = [...s.sheets];
+    for (const x of p.sheets) {
+      const viewports = x.viewports.map((v, i) => ViewportSchema.parse({ ...v, id: `V${String(i + 1).padStart(2, '0')}` }));
+      const at = sheets.findIndex(q => q.id === x.id);
+      if (at >= 0) sheets[at] = { ...sheets[at], ...(x.title ? { title: x.title } : {}), viewports };
+      else sheets.push({ id: x.id, title: x.title ?? `Arkusz ${x.id}`, viewports, tables: [] });
+    }
+    return write(parts, { ...s, sheets });
+  },
+  describe: (p, l) => (l === 'pl' ? `Rozmieść automatycznie (${p.mode === 'perSheet' ? 'rysunek na arkusz' : 'siatka'})` : `Arrange automatically (${p.mode === 'perSheet' ? 'one per sheet' : 'grid'})`),
+  examples: parts => read(parts).sheets.slice(0, 1).map(s => ({ mode: 'perSheet' as const, sheets: [{ id: s.id, viewports: s.viewports.slice(0, 1).map(({ id: _id, ...v }) => v) }, { id: 'A99', title: 'Elewacje', viewports: [] }] })),
 });
 
 const ViewportPatch = z.object({
@@ -154,4 +183,4 @@ export const issue = defineCommand<{ note?: string; provisional?: boolean; sourc
   examples: () => [{ note: 'Do wykonania', sources: { 'c-finishes': { digest: '0123456789abcdef', records: {} } } }],
 });
 
-export const commands = [setProps, addSheet, updateSheet, removeSheet, moveSheet, placeView, updateViewport, removeViewport, placeTable, removeTable, setTiler, issue];
+export const commands = [setProps, addSheet, updateSheet, removeSheet, moveSheet, placeView, arrange, updateViewport, removeViewport, placeTable, removeTable, setTiler, issue];

@@ -19,7 +19,7 @@ export const WALL_TYPES: WallTypePreset[] = DEFAULT_WALL_TYPES.map(presetOf);
 export const OPENING_PRESETS: OpeningPreset[] = [
   ...DEFAULT_OPENING_TYPES.map(o => {
     const door = o.kind === 'door', sill = door || /taras/i.test(o.id) ? 0 : 850;
-    return { id: o.id, name: { pl: o.name, en: o.name }, kind: o.kind as OpeningPreset['kind'], width: o.structural.width_mm, sill, head: sill + o.structural.height_mm, ...(door ? { swing: 'L' as const } : {}) };
+    return { id: o.id, name: { pl: o.name, en: o.name }, kind: o.kind as OpeningPreset['kind'], width: o.structural.width_mm, sill, head: sill + o.structural.height_mm, ...(door ? { swing: o.swing ?? ('L' as const) } : {}) };
   }),
   { id: 'passage-90', name: { pl: 'Przejście 90 cm', en: 'Passage 90 cm' }, kind: 'passage', width: 900, sill: 0, head: 2100 },
   { id: 'niche-60', name: { pl: 'Wnęka 60 cm', en: 'Niche 60 cm' }, kind: 'niche', width: 600, sill: 900, head: 2000 },

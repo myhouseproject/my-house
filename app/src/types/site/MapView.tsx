@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as R
 import type { RasterPiece } from '../../contracts/external';
 import { externalSources } from '../../contracts/external';
 import { pointInPolygon, type GridCrs, type XY } from '../../contracts/geo';
+import { fmtArea, fmtM, ringArea } from './manual';
 
 export interface View { cx: number; cy: number; mpp: number }
 export type Tool = 'pan' | 'move' | 'place' | 'parcel' | 'info' | 'draw';
@@ -24,6 +25,8 @@ export interface MapData {
   distances: { a: XY; b: XY; text: string; warn: boolean }[];
   draft: XY[];
   marker?: XY;
+  /** No background map: draw a metric grid (lines every 1/2/5/10… m, labelled) so hand drawing has a scale. */
+  grid?: boolean;
   trueNorthDeg: number;            // map rotation of true north vs grid north (deg, clockwise)
 }
 
@@ -52,6 +55,8 @@ export function MapView(props: {
   const [slowTick, setSlowTick] = useState(0);
   const drag = useRef<{ mode: 'pan' | 'house' | 'rotate'; start: XY; view: View; last: XY; pointers: Map<number, XY>; pinch?: number } | null>(null);
   const [ghost, setGhost] = useState<{ d: XY; rot: number }>({ d: [0, 0], rot: 0 });
+  // pointer position while drawing a plot (rubber band with its live length)
+  const [hover, setHover] = useState<XY | null>(null);
 
   useEffect(() => {
     const el = wrap.current;
@@ -113,6 +118,22 @@ export function MapView(props: {
     };
     for (const r of data.rasters) for (const p of pieces[r.key] ?? []) drawImage(img(p.url, p.cors), p.corners, r.opacity);
     for (const i of data.images) drawImage(img(i.url, false), i.corners, i.opacity);
+    if (data.grid) {
+      // metric grid in the site's grid CRS: minor every `step` m (≥ 24 px), major every 5 steps, labelled
+      const step = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find(m => m / view.mpp >= 24) ?? 10000;
+      const x0 = view.cx - (w / 2) * view.mpp, x1 = view.cx + (w / 2) * view.mpp, y0 = view.cy - (h / 2) * view.mpp, y1 = view.cy + (h / 2) * view.mpp;
+      g.font = '10px system-ui'; g.lineWidth = 1;
+      for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) {
+        const major = Math.abs(Math.round(x / step) % 5) === 0, sx = Math.round(ws([x, 0])[0]) + 0.5;
+        g.strokeStyle = major ? 'rgba(60,60,80,.28)' : 'rgba(60,60,80,.1)'; g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, h); g.stroke();
+      }
+      for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
+        const major = Math.abs(Math.round(y / step) % 5) === 0, sy = Math.round(ws([0, y])[1]) + 0.5;
+        g.strokeStyle = major ? 'rgba(60,60,80,.28)' : 'rgba(60,60,80,.1)'; g.beginPath(); g.moveTo(0, sy); g.lineTo(w, sy); g.stroke();
+      }
+      g.fillStyle = 'rgba(40,40,60,.7)';
+      g.fillText(`siatka ${step >= 1000 ? `${step / 1000} km` : `${fmtM(step, step < 1 ? 1 : 0)} m`}`, 10, h - 36);
+    }
     const path = (ring: XY[], close = true) => { g.beginPath(); ring.map(ws).forEach((s, k) => (k ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]))); if (close) g.closePath(); };
     // contours
     g.lineWidth = 1;
@@ -159,16 +180,40 @@ export function MapView(props: {
       g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(m[0] - tw / 2 - 3, m[1] - 8, tw + 6, 15);
       g.fillStyle = dd.warn ? '#b91c1c' : '#115e59'; g.textAlign = 'center'; g.fillText(dd.text, m[0], m[1] + 3); g.textAlign = 'start';
     }
-    if (data.draft.length) { path(data.draft, false); g.strokeStyle = '#d97706'; g.lineWidth = 2; g.setLineDash([5, 3]); g.stroke(); g.setLineDash([]); for (const q of data.draft) { const s = ws(q); g.fillStyle = '#d97706'; g.fillRect(s[0] - 3, s[1] - 3, 6, 6); } }
+    if (data.draft.length) {
+      path(data.draft, false); g.strokeStyle = '#d97706'; g.lineWidth = 2; g.setLineDash([5, 3]); g.stroke(); g.setLineDash([]);
+      for (const q of data.draft) { const s = ws(q); g.fillStyle = '#d97706'; g.fillRect(s[0] - 3, s[1] - 3, 6, 6); }
+      // side lengths while drawing, the rubber band to the pointer and the closing side (dotted), area at the centroid
+      const label = (a: XY, b: XY, text: string, muted = false) => {
+        const sa = ws(a), sb = ws(b), m: XY = [(sa[0] + sb[0]) / 2, (sa[1] + sb[1]) / 2];
+        g.font = '600 11px system-ui'; const tw = g.measureText(text).width;
+        g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(m[0] - tw / 2 - 3, m[1] - 8, tw + 6, 15);
+        g.fillStyle = muted ? '#78716c' : '#92400e'; g.textAlign = 'center'; g.fillText(text, m[0], m[1] + 3); g.textAlign = 'start';
+      };
+      const len = (a: XY, b: XY) => `${fmtM(Math.hypot(b[0] - a[0], b[1] - a[1]))} m`;
+      for (let i = 1; i < data.draft.length; i++) label(data.draft[i - 1], data.draft[i], len(data.draft[i - 1], data.draft[i]));
+      const last = data.draft[data.draft.length - 1];
+      if (hover && tool === 'draw') {
+        const a = ws(last), b = ws(hover); g.strokeStyle = 'rgba(217,119,6,.7)'; g.lineWidth = 1.5; g.setLineDash([2, 3]);
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); label(last, hover, len(last, hover));
+      }
+      if (data.draft.length >= 3) {
+        const a = ws(last), b = ws(data.draft[0]); g.strokeStyle = 'rgba(217,119,6,.45)'; g.lineWidth = 1; g.setLineDash([1, 3]);
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); label(last, data.draft[0], len(last, data.draft[0]), true);
+        const cx = data.draft.reduce((t, q) => t + q[0], 0) / data.draft.length, cy = data.draft.reduce((t, q) => t + q[1], 0) / data.draft.length, sc = ws([cx, cy]);
+        const txt = fmtArea(ringArea(data.draft)); g.font = '700 12px system-ui'; const tw = g.measureText(txt).width;
+        g.fillStyle = 'rgba(255,251,235,.95)'; g.fillRect(sc[0] - tw / 2 - 4, sc[1] - 9, tw + 8, 17); g.fillStyle = '#92400e'; g.textAlign = 'center'; g.fillText(txt, sc[0], sc[1] + 4); g.textAlign = 'start';
+      }
+    }
     if (data.marker) { const s = ws(data.marker); g.strokeStyle = '#dc2626'; g.lineWidth = 2; g.beginPath(); g.arc(s[0], s[1], 8, 0, Math.PI * 2); g.moveTo(s[0] - 12, s[1]); g.lineTo(s[0] + 12, s[1]); g.moveTo(s[0], s[1] - 12); g.lineTo(s[0], s[1] + 12); g.stroke(); }
     // north arrow (true north) + scale bar
     g.save(); g.translate(w - 34, 40); g.rotate((data.trueNorthDeg * Math.PI) / 180);
     g.beginPath(); g.moveTo(0, -18); g.lineTo(8, 10); g.lineTo(0, 4); g.lineTo(-8, 10); g.closePath(); g.fillStyle = '#111827'; g.fill();
     g.fillStyle = '#111827'; g.font = '700 12px system-ui'; g.textAlign = 'center'; g.fillText('N', 0, -22); g.restore();
-    const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(m => m / view.mpp > 70) ?? 5000, px = nice / view.mpp;
+    const nice = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(m => m / view.mpp > 70) ?? 5000, px = nice / view.mpp;
     g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(10, h - 28, px + 50, 20);
     g.fillStyle = '#111827'; g.fillRect(16, h - 16, px, 4); g.font = '11px system-ui'; g.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, 20 + px, h - 12);
-  }, [data, view, size, pieces, ghost, tool, tick]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, view, size, pieces, ghost, tool, tick, hover]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // layer health: a layer whose image errored, or is still loading LAYER_SLOW_MS after it was requested
   const issueKey = useRef('');
@@ -204,6 +249,7 @@ export function MapView(props: {
   const onMove = (e: RPointerEvent<HTMLCanvasElement>) => {
     const s = local(e), [w, h] = size;
     props.onPointer?.(S2W(view, w, h)(s));
+    if (tool === 'draw' && data.draft.length) setHover(S2W(view, w, h)(s)); else if (hover) setHover(null);
     const d = drag.current;
     if (!d) return;
     d.pointers.set(e.pointerId, s);
@@ -251,7 +297,7 @@ export function MapView(props: {
   return (
     <div className="st-map" ref={wrap} tabIndex={0} onKeyDown={onKey} role="application" aria-label={props.label}>
       <canvas ref={cv} style={{ width: size[0], height: size[1], cursor: tool === 'pan' ? 'grab' : tool === 'move' ? 'move' : 'crosshair', touchAction: 'none' }}
-        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => props.onPointer?.(null)} onWheel={onWheel} />
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => { props.onPointer?.(null); setHover(null); }} onWheel={onWheel} />
       {tool !== 'pan' && tool !== 'move' && <div className="st-crosshair" aria-hidden="true" />}
     </div>
   );
