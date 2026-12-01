@@ -126,7 +126,14 @@ export function problemsOf(componentId: string, workspace: string, all: KProblem
   });
 }
 
-const asm = (c: ComputeContext, parts: Parts, inputs: ResolvedInputs) => assembly(c, parts, inputs);
+/** One assembly per (parts, inputs) object pair: the engine computes the six outputs from the same objects. */
+const memo = new WeakMap<object, WeakMap<object, Map<string, Assembly>>>();
+const asm = (c: ComputeContext, parts: Parts, inputs: ResolvedInputs): Assembly => {
+  const byParts = memo.get(inputs) ?? memo.set(inputs, new WeakMap()).get(inputs)!;
+  const byCtx = byParts.get(parts) ?? byParts.set(parts, new Map()).get(parts)!;
+  const key = `${c.workspace}/${c.componentId}`;
+  return byCtx.get(key) ?? byCtx.set(key, assembly(c, parts, inputs)).get(key)!;
+};
 
 export const outputs: Record<string, OutputDef> = {
   rooms: { dependsOn: { inputs: ['levels'] }, compute: (_c: ComputeContext, _p, inputs) => rooms(levelsOf(inputs)) },
