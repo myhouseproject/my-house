@@ -1,0 +1,99 @@
+{
+ "rooms": [
+  {
+   "urn": "demo/plan-l0#R01",
+   "id": "R01",
+   "number": 1,
+   "name": "Pokój dzienny",
+   "level": "L0",
+   "polygon": [
+    [
+     150,
+     5850
+    ],
+    [
+     150,
+     150
+    ],
+    [
+     4940,
+     150
+    ],
+    [
+     4940,
+     5850
+    ]
+   ],
+   "area_m2": 27.303,
+   "perimeter_mm": 20980,
+   "clearHeight_mm": 2600,
+   "openings": [
+    {
+     "urn": "demo/plan-l0#D1",
+     "id": "D1",
+     "type": "door",
+     "width_mm": 900,
+     "height_mm": 2050,
+     "sill_mm": 0
+    },
+    {
+     "urn": "demo/plan-l0#O1",
+     "id": "O1",
+     "type": "window",
+     "width_mm": 1200,
+     "height_mm": 1200,
+     "sill_mm": 900
+    }
+   ],
+   "status": "project"
+  },
+  {
+   "urn": "demo/plan-l0#R02",
+   "id": "R02",
+   "number": 2,
+   "name": "Sypialnia",
+   "level": "L0",
+   "polygon": [
+    [
+     5060,
+     5850
+    ],
+    [
+     5060,
+     150
+    ],
+    [
+     8850,
+     150
+    ],
+    [
+     8850,
+     5850
+    ]
+   ],
+   "area_m2": 21.603,
+   "perimeter_mm": 18980,
+   "clearHeight_mm": 2600,
+   "openings": [
+    {
+     "urn": "demo/plan-l0#D1",
+     "id": "D1",
+     "type": "door",
+     "width_mm": 900,
+     "height_mm": 2050,
+     "sill_mm": 0
+    },
+    {
+     "urn": "demo/plan-l0#O2",
+     "id": "O2",
+     "type": "window",
+     "width_mm": 1500,
+     "height_mm": 1200,
+     "sill_mm": 900
+    }
+   ],
+   "status": "project"
+  }
+ ],
+ "status": "project"
+}
