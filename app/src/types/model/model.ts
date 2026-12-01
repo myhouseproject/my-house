@@ -27,9 +27,13 @@ export const ModelSlab = z.object({
   holes: z.array(LoopS).default([]),
 });
 export type ModelSlab = z.infer<typeof ModelSlab>;
+/** Per-edge roof definition (R1 E-3, R2): N = min y, S = max y, W = min x, E = max x of the footprint. */
+export const RoofEdgeS = z.object({ side: z.enum(['N', 'E', 'S', 'W']), slope: z.boolean(), pitchDeg: z.number().min(0).max(75), overhang_mm: z.number().min(0).max(3000) });
+export type RoofEdgeS = z.infer<typeof RoofEdgeS>;
 export const ModelRoof = z.object({
   id: Id, level: Id, kind: z.enum(['gable', 'hip', 'mono', 'flat']), pitchDeg: PV, overhang_mm: PV,
   ridgeAxis: z.enum(['x', 'y']).optional(), footprint: LoopS.optional(),
+  edges: z.array(RoofEdgeS).length(4).optional(),          // overrides kind/pitch/overhang when present
 });
 export type ModelRoof = z.infer<typeof ModelRoof>;
 export const ModelStair = z.object({
@@ -38,7 +42,25 @@ export const ModelStair = z.object({
 });
 export type ModelStair = z.infer<typeof ModelStair>;
 
-/** model.yaml v2: view settings + what the model owns – levels, slabs, roofs, stairs (E16-F01-S01). */
+/** Scene categories (display layers) of the 3D view. */
+export const CATEGORIES = ['structure', 'roof', 'openings', 'finishes', 'furniture', 'services', 'site', 'annotation'] as const;
+const V3 = z.tuple([z.number(), z.number(), z.number()]);
+/** Saved 3D view / camera (E16-F02-S02, E30-F01-S02): lens (fov), position, target, two-point correction, section box,
+ *  visible categories, level cutaway and the option shown per option group. Project metres. */
+export const SavedViewSchema = z.object({
+  id: Id,
+  name: z.string().min(1).max(80),
+  camera: z.object({ target: V3, position: V3, fovDeg: z.number().min(5).max(120), verticalCorrection: z.boolean().optional() }),
+  section: z.object({ min: V3, max: V3 }).nullable(),
+  categories: z.array(z.enum(CATEGORIES)),
+  level: z.string().nullable(),
+  cutaway: z.boolean(),
+  xray: z.boolean().optional(),
+  options: z.record(z.string()).optional(),
+});
+export type SavedView = z.infer<typeof SavedViewSchema>;
+
+/** model.yaml v3: view settings + what the model owns – levels, slabs, roofs, stairs (E16-F01-S01). */
 export const ModelPart = z.object({
   cut_mm: z.number().positive().nullable(),     // horizontal section height in the 3D view (null = no cut)
   surfaceDatum: z.enum(['core', 'finished']),    // which faces the surfaces are measured on (finish layers come in R2)
@@ -47,11 +69,15 @@ export const ModelPart = z.object({
   slabs: z.array(ModelSlab).default([]),
   roofs: z.array(ModelRoof).default([]),
   stairs: z.array(ModelStair).default([]),
+  views: z.array(SavedViewSchema).default([]),     // v3 (R2): saved views / cameras
 });
 export type ModelPart = z.infer<typeof ModelPart>;
 /** model.yaml v1 → v2: nothing owned yet. */
-export const migrateModelPart = { 1: (old: unknown) => ({ ...(old as object), autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [] }) };
-export const emptyModel = (): ModelPart => ({ cut_mm: 1600, surfaceDatum: 'core', autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [] });
+export const migrateModelPart = {
+  1: (old: unknown) => ({ ...(old as object), autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [] }),
+  2: (old: unknown) => ({ ...(old as object), views: [] }),                    // v2 → v3: saved views
+};
+export const emptyModel = (): ModelPart => ({ cut_mm: 1600, surfaceDatum: 'core', autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [], views: [] });
 
 export type P2 = [number, number];
 export type P3 = [number, number, number];
@@ -98,18 +124,31 @@ export interface SemanticModel {
 export type SceneGeometry =
   | { kind: 'box'; min: P3; max: P3 }
   | { kind: 'extrusion'; outline: P2[]; z0: number; z1: number; holes?: P2[][] }
-  | { kind: 'polygon'; outline: P2[]; z: number; holes?: P2[][] };
+  | { kind: 'polygon'; outline: P2[]; z: number; holes?: P2[][]; pieces?: { o: P2[]; s: number; r: number }[] };
 export type SceneKind = 'wall' | 'opening' | 'glass' | 'frozen' | 'floor' | 'slab' | 'roof' | 'gable' | 'stair' | 'landing' | 'other';
 /** Scene node. `pick` = `element` = the element URN (stable across recomputes); `owner` = the component that owns the
  *  element (route edits with dispatchTo), `level`, `kind`, layer `materials` and `status` (Scene3D@1.2, staged).
  *  `transform` (column-major 4×4, metres) places a `polygon` drawn in a local frame – used for sloped roof planes. */
 export interface SceneNode {
-  id: string; pick: string; layer: 'structure' | 'openings' | 'finishes' | 'roof'; material: string; geometry: SceneGeometry;
+  id: string; pick: string; layer: 'structure' | 'openings' | 'finishes' | 'roof' | 'furniture'; material: string; geometry: SceneGeometry;
   element?: string; owner?: string; level?: string; kind?: SceneKind; materials?: string[]; status?: Status; transform?: number[];
+  /** R2 additive (Scene3D@1.3 proposal): option membership (cladding option A/B/C of one option group). */
+  option?: { group: string; id: string };
+  /** R2 additive: product GLB (blob path) replacing the box placeholder; placeholder size (m, w/d/h). */
+  model?: string; size?: P3;
 }
 export interface SceneMaterial { id: string; color: string; roughness: number; opacity?: number }
-/** Scene3D@1.1: flat node list in METRES, project axes (x, y plan; z up); pick ids are element URNs. */
-export interface Scene3D { units: 'm'; nodes: SceneNode[]; materials: SceneMaterial[]; bounds: [P3, P3]; cut?: number }
+/** Saved camera published with the scene (R2 additive, E30-F01-S02): usable by renders, boards and sheets. */
+export interface SceneCamera {
+  id: string; name: string; position: P3; target: P3; fovDeg: number; lens_mm: number;
+  verticalCorrection?: boolean;                    // two-point perspective (verticals stay vertical)
+  options?: Record<string, string>;                // option group → option shown in this view
+  categories?: string[]; level?: string | null; section?: { min: P3; max: P3 } | null;
+}
+export interface SceneOptionGroup { group: string; label: string; options: { id: string; name: string; active: boolean }[] }
+/** Scene3D@1.1: flat node list in METRES, project axes (x, y plan; z up); pick ids are element URNs.
+ *  R2 additive: `cameras` (saved views), `options` (option groups of the finishes). */
+export interface Scene3D { units: 'm'; nodes: SceneNode[]; materials: SceneMaterial[]; bounds: [P3, P3]; cut?: number; cameras?: SceneCamera[]; options?: SceneOptionGroup[] }
 
 // Compile-time guarantee that the private shapes are valid contract payloads (produced) or contract subsets (consumed).
 type Assert<T extends true> = T;
