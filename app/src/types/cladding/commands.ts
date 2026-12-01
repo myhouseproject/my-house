@@ -26,7 +26,17 @@ function editFinish(ctx: ApplyContext | undefined, parts: Readonly<Parts>, surfa
   const next = f(cur);
   return putFinishes(ctx, parts, next ? (cur ? list.map(x => (x === cur ? next : x)) : [...list, next]) : list.filter(x => x !== cur));
 }
-const bandKindFor = (k: z.infer<typeof ProductKind>): BandDesign['kind'] => (k === 'tile' ? 'tiles' : k === 'board' ? 'boards' : k === 'panel' ? 'panel' : k === 'paint' ? 'paint' : k === 'plaster' ? 'plaster' : 'none');
+const KIND_BAND: Partial<Record<z.infer<typeof ProductKind>, BandDesign['kind']>> = {
+  tile: 'tiles', stone: 'tiles', board: 'boards', laminate: 'boards', vinyl: 'boards', panel: 'panel', acoustic: 'panel', veneer: 'veneer',
+  slat: 'slats', wallpaper: 'wallpaper', carpet: 'carpet', resin: 'resin', plasterboard: 'ceiling', ceiling: 'ceiling', paint: 'paint', primer: 'paint', plaster: 'plaster',
+};
+export const bandKindFor = (k: z.infer<typeof ProductKind>): BandDesign['kind'] => KIND_BAND[k] ?? 'none';
+/** Kind-specific defaults when a product of that family is first assigned (module, ceiling system, finish family). */
+const bandDefaults = (k: z.infer<typeof ProductKind>): Partial<BandDesign> => (
+  k === 'plasterboard' ? { ceiling: { system: 'plasterboard' } } : k === 'ceiling' ? { ceiling: { system: 'suspended' } } :
+  k === 'slat' ? { module: { width_mm: 30, gap_mm: 15, length_mm: 2700 } } : k === 'wallpaper' ? { module: { width_mm: 530, match: 'straight' } } :
+  k === 'laminate' || k === 'vinyl' ? { finish: k, pattern: 'brick-1/3', joint: { width_mm: 0, color: '#B8B2A7' } } : k === 'board' ? { pattern: 'brick-1/3', joint: { width_mm: 0, color: '#B8B2A7' } } :
+  k === 'resin' ? { finish: 'microcement' } : k === 'paint' ? { coats: 2 } : {});
 const nextBandId = (d: SurfaceDesign | undefined) => { for (let i = 1; ; i++) if (!d?.bands.some(b => b.id === `B${i}`)) return `B${i}`; };
 const sample = (parts: Readonly<Parts>) => { const f = finishes(undefined, parts); return { fin: f[0], band: f[0]?.bands[0] }; };
 
@@ -134,13 +144,23 @@ export const assignProduct = defineCommand<{ surface: string; product: string; p
   schema: z.object({ surface: z.string().min(1), product: z.string().min(1), productKind: ProductKind.optional(), height_mm: z.number().positive().max(100000).optional(), from_mm: z.number().min(-100000).max(100000).optional(), band: z.string().optional() }),
   update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     // without kind / height (bathroom façade: { surface, product }) the band is a tile band over the whole surface
-    const kind = bandKindFor(p.productKind ?? 'tile');
-    if (p.productKind === 'skirting') return { ...(d ?? { surface: p.surface, bands: [] }), skirting: { product: p.product, height_mm: 60 } };
-    if (d && d.bands.length) {
-      const target = d.bands.find(b => b.id === p.band) ?? d.bands[0];
-      return { ...d, bands: d.bands.map(b => (b.id === target.id ? BandSchema.parse({ ...b, kind, product: p.product }) : b)) };
+    const pk = p.productKind ?? 'tile', kind = bandKindFor(pk);
+    const base = d ?? { surface: p.surface, bands: [] };
+    if (pk === 'skirting') return { ...base, skirting: { product: p.product, height_mm: 60 } };
+    if (pk === 'cornice' || pk === 'profile') {
+      const tk = pk === 'cornice' ? 'cornice' as const : 'edge' as const;
+      return { ...base, trims: [...(base.trims ?? []).filter(t => t.kind !== tk), { kind: tk, product: p.product }] };
     }
-    return { surface: p.surface, bands: [BandSchema.parse({ id: 'B1', kind, product: p.product, from_mm: q(p.from_mm ?? (p.height_mm === undefined ? -100000 : 0)), to_mm: q(p.height_mm ?? 100000), origin: [0, 0] })] };
+    if (pk === 'layer') {
+      if (!base.bands.length) throw new Error('Najpierw przypisz wykończenie, potem warstwy podkładu');
+      const b0 = base.bands[0];
+      return { ...base, bands: [{ ...b0, layers: [...(b0.layers ?? []), { material: p.product.split('#').pop() ?? p.product, thickness_mm: 0, product: p.product }] }, ...base.bands.slice(1)] };
+    }
+    if (base.bands.length) {
+      const target = base.bands.find(b => b.id === p.band) ?? base.bands[0];
+      return { ...base, bands: base.bands.map(b => (b.id === target.id ? BandSchema.parse({ ...b, ...(b.kind === kind ? {} : bandDefaults(pk)), kind, product: p.product }) : b)) };
+    }
+    return { ...base, bands: [BandSchema.parse({ id: 'B1', kind, product: p.product, from_mm: q(p.from_mm ?? (p.height_mm === undefined ? -100000 : 0)), to_mm: q(p.height_mm ?? 100000), origin: [0, 0], ...bandDefaults(pk) })] };
   }),
   touches: p => [p.surface],
   describe: (p, l) => (l === 'pl' ? `${p.product} → ${p.surface}` : `${p.product} → ${p.surface}`),
@@ -248,6 +268,37 @@ export const copyFinish = defineCommand<{ from: string; to: string[]}>({
   examples: parts => { const s = sample(parts); const m = cl(parts); return s.fin && m.surfaces.length ? [{ from: s.fin.surface, to: m.surfaces.map(x => `free:${x.id}`) }] : []; },
 });
 
+/** One click: the same product on many surfaces (all walls, the floor and ceiling, the whole room). */
+export const applyToSurfaces = defineCommand<{ surfaces: string[]; product: string; productKind?: z.infer<typeof ProductKind> }>({
+  type: 'cladding.applyToSurfaces',
+  schema: z.object({ surfaces: z.array(z.string().min(1)).min(1).max(200), product: z.string().min(1), productKind: ProductKind.optional() }),
+  update: (ctx, parts, p) => p.surfaces.reduce((acc, surface) => assignProduct.apply(ctx, acc, { surface, product: p.product, ...(p.productKind ? { productKind: p.productKind } : {}) }).parts, parts as Parts),
+  touches: p => p.surfaces,
+  describe: (p, l) => (l === 'pl' ? `${p.product} na ${p.surfaces.length} powierzchniach` : `${p.product} on ${p.surfaces.length} surfaces`),
+  examples: parts => { const m = cl(parts), pr = m.products[0]; return pr && m.surfaces.length ? [{ surfaces: m.surfaces.map(s => `free:${s.id}`), product: pr.id, productKind: pr.kind }] : []; },
+});
+
+/** Trims and floor details of a surface: skirting (height, profile), other trims, expansion gap. */
+export const setTrims = defineCommand<{ surface: string; trims?: { kind: 'cornice' | 'edge' | 'corner_bead' | 'transition'; product: string; height_mm?: number; profile?: string }[]; skirtingProfile?: string; skirtingHeight_mm?: number; expansionGap_mm?: number | null }>({
+  type: 'cladding.setTrims',
+  schema: z.object({
+    surface: z.string().min(1),
+    trims: z.array(z.object({ kind: z.enum(['cornice', 'edge', 'corner_bead', 'transition']), product: z.string().min(1), height_mm: z.number().positive().max(500).optional(), profile: z.string().max(40).optional() })).max(8).optional(),
+    skirtingProfile: z.string().max(40).optional(), skirtingHeight_mm: z.number().positive().max(300).optional(), expansionGap_mm: z.number().min(0).max(50).nullable().optional(),
+  }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
+    const base: SurfaceDesign = d ?? { surface: p.surface, bands: [] };
+    const next: SurfaceDesign = { ...base };
+    if (p.trims) { if (p.trims.length) next.trims = p.trims; else delete next.trims; }
+    if (next.skirting && (p.skirtingProfile !== undefined || p.skirtingHeight_mm !== undefined)) next.skirting = { ...next.skirting, ...(p.skirtingProfile !== undefined ? { profile: p.skirtingProfile } : {}), ...(p.skirtingHeight_mm !== undefined ? { height_mm: p.skirtingHeight_mm } : {}) };
+    if (p.expansionGap_mm === null) delete next.expansionGap_mm; else if (p.expansionGap_mm !== undefined) next.expansionGap_mm = p.expansionGap_mm;
+    return next.bands.length || next.skirting || next.trims?.length ? next : undefined;
+  }),
+  touches: p => [p.surface],
+  describe: (p, l) => (l === 'pl' ? `Listwy i detale ${p.surface}` : `Trims and details ${p.surface}`),
+  examples: parts => { const s = sample(parts); return s.fin ? [{ surface: s.fin.surface, trims: [{ kind: 'corner_bead' as const, product: 'bead-alu' }], expansionGap_mm: 10 }, { surface: s.fin.surface, trims: [] }] : []; },
+});
+
 // ───────── review policy: accept the current surface geometry (E19-F03-S03) ─────────
 export const acceptSurfaces = defineCommand<{ surfaces: { urn: string; hash: string; outline: [number, number][]; holes: [number, number][][] }[] }>({
   type: 'cladding.acceptSurfaces',
@@ -264,5 +315,5 @@ export const acceptSurfaces = defineCommand<{ surfaces: { urn: string; hash: str
 export const commands = [
   addProduct, removeProduct, addFreeSurface, setFreeSurface, removeFreeSurface, setRoom, setRules, addPattern,
   assignProduct, setBand, splitBand, removeBand, setOrigin, setSkirting, clearFinish, copyFinish,
-  acceptSurfaces,
+  applyToSurfaces, setTrims, acceptSurfaces,
 ];

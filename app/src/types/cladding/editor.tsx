@@ -14,6 +14,9 @@ import type { EvalContext, OptionLayout, ProductRec, SurfaceRec } from './engine
 import { bandSpec, findProduct, layoutAll, layoutOf, pointsInPieces, pointsOn, roomsOf, seedOf } from './engine';
 import { partsOf } from './compute';
 import type { BandDesign, ProductKind, SurfaceDesign } from './model';
+import { ProductKind as ProductKindSchema } from './model';
+const PRODUCT_KINDS = ProductKindSchema.options;
+const PRODUCT_KIND_PL: Record<ProductKind, string> = { tile: 'płytka', board: 'deska / parkiet', panel: 'panel ścienny', paint: 'farba', plaster: 'tynk dekoracyjny', skirting: 'listwa przypodłogowa', laminate: 'panele laminowane', vinyl: 'winyl / LVT', carpet: 'wykładzina', stone: 'kamień', veneer: 'okładzina kamienna / cegła', slat: 'lamele', wallpaper: 'tapeta', resin: 'mikrocement / żywica', plasterboard: 'płyta g-k', ceiling: 'sufit podwieszany', acoustic: 'panel akustyczny', cornice: 'listwa sufitowa / gzyms', profile: 'profil (krawędź, próg, narożnik)', primer: 'grunt', layer: 'warstwa podkładu' };
 import { CLADDING, FINISHES, OPTIONS } from './model';
 const nextOptionId = (ids: string[]) => nextOpt(ids.map(id => ({ id })));
 import { W, buildOverlay, buildScene, fromW, projectPoints, snapLines } from './scene';
@@ -26,7 +29,9 @@ const IC = {
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const KIND_PL: Record<string, string> = { floor: 'Podłoga', wall: 'Ściany', ceiling: 'Sufit', reveal: 'Ościeża' };
 const surfaceHash = (s: Pick<SurfaceRec, 'outline' | 'holes'>) => String(seedOf(JSON.stringify([s.outline, s.holes])));
-const isPieceKind = (k: string) => k === 'tiles' || k === 'boards' || k === 'panel';
+const isPieceKind = (k: string) => k === 'tiles' || k === 'boards' || k === 'panel' || k === 'veneer';
+type KindTab = 'floor' | 'wall' | 'ceiling';
+const TAB_OF = (k: string): KindTab => (k === 'floor' ? 'floor' : k === 'ceiling' ? 'ceiling' : 'wall');
 
 export default function CladdingEditor(props: EditorProps) {
   const { component, inputs, locale, dispatch } = props;
@@ -39,7 +44,9 @@ export default function CladdingEditor(props: EditorProps) {
   const { ctx, layouts } = layoutAll(part, options, inputs, [component.parts[CLADDING], component.parts[FINISHES], component.parts[OPTIONS], options.active]);
   const active = layouts.find(l => l.option.id === options.active) ?? layouts[0];
   const [surfaceUrn, setSurfaceUrn] = useState<string | undefined>(undefined);
-  const sel = active.surfaces.find(s => s.rec.urn === surfaceUrn) ?? active.surfaces[0];
+  const [tab, setTab] = useState<KindTab>('wall');
+  const inTab = active.surfaces.filter(s => TAB_OF(s.rec.kind) === tab);
+  const sel = active.surfaces.find(s => s.rec.urn === surfaceUrn && TAB_OF(s.rec.kind) === tab) ?? inTab[0] ?? active.surfaces.find(s => s.rec.urn === surfaceUrn) ?? active.surfaces[0];
   const [bandId, setBandId] = useState<string | undefined>(undefined);
   const band = sel?.design?.bands.find(b => b.id === bandId) ?? sel?.design?.bands.find(b => isPieceKind(b.kind)) ?? sel?.design?.bands[0];
   const [armed, setArmed] = useState<string | undefined>(undefined);
@@ -222,17 +229,30 @@ export default function CladdingEditor(props: EditorProps) {
 
   // ───────── panels ─────────
   const surfaceList = (
-    <SurfaceList t={t} locale={locale} layout={active} products={ctx.products} selected={sel?.rec.urn} onSelect={u => { setSurfaceUrn(u); if (phone) setSheet('none'); }}
+    <SurfaceList t={t} locale={locale} layout={{ ...active, surfaces: inTab.length ? inTab : active.surfaces }} products={ctx.products} selected={sel?.rec.urn} onSelect={u => { setSurfaceUrn(u); if (phone) setSheet('none'); }}
       armed={armed} onDropProduct={(s, id) => assign(s, id)} readOnly={readOnly}
       rooms={roomsOf(inputs)} room={part.room} onRoom={r => run('cladding.setRoom', { room: r })}
       onAddFree={() => run('cladding.addFreeSurface', { name: t('Ściana swobodna 2,40 × 2,10', 'Free-form wall 2.40 × 2.10'), kind: 'wall', width_mm: 2400, height_mm: 2100 })} />);
+  const applyRoom = (id: string, which: KindTab | 'room') => {
+    const pr = ctx.products.find(p => p.id === id); if (!pr) return;
+    const targets = active.surfaces.filter(s => which === 'room' ? true : TAB_OF(s.rec.kind) === which).filter(s => s.rec.kind !== 'reveal' || which === 'wall').map(s => s.rec.urn);
+    if (targets.length) run('cladding.applyToSurfaces', { surfaces: targets, product: pr.id, productKind: pr.kind }, `${pr.name} → ${targets.length} ${t('pow.', 'surfaces')}`);
+  };
+  const tabs = (
+    <div className="cl-kindtabs" role="tablist" aria-label={t('Rodzaj powierzchni', 'Surface kind')}>
+      {(['floor', 'wall', 'ceiling'] as const).map(k => { const n = active.surfaces.filter(s => TAB_OF(s.rec.kind) === k), done = n.filter(s => s.design).length;
+        return <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+          {{ floor: t('Podłoga', 'Floor'), wall: t('Ściany', 'Walls'), ceiling: t('Sufit', 'Ceiling') }[k]} <span className="meta">{done}/{n.length}</span></button>; })}
+    </div>);
   const palette = <Palette t={t} products={ctx.products} armed={armed} onArm={setArmed} readOnly={readOnly} onAdd={p => run('cladding.addProduct', p)}
-    onAssign={id => sel && assign(sel.rec, id)} selName={sel?.rec.name} />;
+    onAssign={id => sel && assign(sel.rec, id)} selName={sel?.rec.name} tab={tab}
+    onApplyAll={id => applyRoom(id, tab)} onApplyRoom={id => applyRoom(id, 'room')} />;
+  const legend = <Legend t={t} layout={active} products={ctx.products} />;
   const bandPanel = sel && (
     <BandPanel t={t} locale={locale} rec={sel.rec} design={sel.design} band={band} products={ctx.products} patterns={[...BUILTIN_PATTERNS, ...ctx.patterns]} readOnly={readOnly}
       onBand={setBandId} onEdit={editBand} onOrigin={o => setOrigin(o)} onCentre={centre}
       onSplit={(at, kind) => run('cladding.splitBand', { surface: sel.rec.urn, at_mm: at, kind })} onRemove={id => run('cladding.removeBand', { surface: sel.rec.urn, band: id })}
-      onClear={() => run('cladding.clearFinish', { surface: sel.rec.urn })} onSkirting={pid => run('cladding.setSkirting', { surface: sel.rec.urn, product: pid })}
+      onClear={() => run('cladding.clearFinish', { surface: sel.rec.urn })} onSkirting={pid => run('cladding.setSkirting', { surface: sel.rec.urn, product: pid })} onTrims={payload => run('cladding.setTrims', { surface: sel.rec.urn, ...payload })}
       onCopyToWalls={() => { const to = active.surfaces.filter(s => s.rec.kind === sel.rec.kind && s.rec.urn !== sel.rec.urn).map(s => s.rec.urn); if (to.length) run('cladding.copyFinish', { from: sel.rec.urn, to }); }}
       onOptimise={optimise} proposal={proposal && proposal.surface === sel.rec.urn ? proposal : null}
       onAcceptProposal={() => { if (proposal) { setOrigin(proposal.origin, t('Optymalny punkt startu', 'Optimal start point')); setProposal(null); } }} onRejectProposal={() => setProposal(null)} />);
@@ -293,7 +313,7 @@ export default function CladdingEditor(props: EditorProps) {
       {reviewBar}
       {canvas}
       <BottomSheet open={sheet !== 'none'} locale={locale} onClose={() => setSheet('none')} title={{ none: '', surfaces: t('Powierzchnie i produkty', 'Surfaces and products'), band: t('Układ', 'Layout'), cuts: t('Docinki', 'Cuts'), qty: t('Ilości', 'Quantities') }[sheet]}>
-        {sheet === 'surfaces' && <>{surfaceList}{palette}</>}{sheet === 'band' && bandPanel}{sheet === 'cuts' && cutsPanel}{sheet === 'qty' && qtyPanel}
+        {sheet === 'surfaces' && <>{tabs}{surfaceList}{palette}{legend}</>}{sheet === 'band' && bandPanel}{sheet === 'cuts' && cutsPanel}{sheet === 'qty' && qtyPanel}
       </BottomSheet>
     </div>);
 
@@ -302,7 +322,7 @@ export default function CladdingEditor(props: EditorProps) {
       {options_}
       {reviewBar}
       <div className="cl-body">
-        <aside className="cl-left" aria-label={t('Powierzchnie i produkty', 'Surfaces and products')}>{surfaceList}{palette}</aside>
+        <aside className="cl-left" aria-label={t('Powierzchnie i produkty', 'Surfaces and products')}>{tabs}{surfaceList}{palette}{legend}</aside>
         {canvas}
         <aside className="cl-right" aria-label={t('Właściwości', 'Properties')}>{bandPanel}{cutsPanel}{qtyPanel}</aside>
       </div>
@@ -349,7 +369,7 @@ function SurfaceList({ t, locale, layout, products, selected, onSelect, armed, o
     </section>);
 }
 
-function Palette({ t, products, armed, onArm, readOnly, onAdd, onAssign, selName }: { t: T; products: ProductRec[]; armed?: string; onArm(id?: string): void; readOnly: boolean; onAdd(p: unknown): void; onAssign(id: string): void; selName?: string }) {
+function Palette({ t, products, armed, onArm, readOnly, onAdd, onAssign, selName, tab, onApplyAll, onApplyRoom }: { t: T; products: ProductRec[]; armed?: string; onArm(id?: string): void; readOnly: boolean; onAdd(p: unknown): void; onAssign(id: string): void; selName?: string; tab: KindTab; onApplyAll(id: string): void; onApplyRoom(id: string): void }) {
   const [form, setForm] = useState<{ name: string; kind: ProductKind; L: string; W: string; pack: string } | null>(null);
   return (
     <section className="cl-panel" aria-label={t('Paleta produktów', 'Product palette')}>
@@ -362,7 +382,11 @@ function Palette({ t, products, armed, onArm, readOnly, onAdd, onAssign, selName
             <i className="cl-swatch" style={{ background: p.color }} />
             <span>{p.name}<span className="meta"> · {p.length_mm && p.width_mm ? `${p.length_mm}×${p.width_mm}` : p.kind}{p.source === 'library' ? ` · ${t('biblioteka', 'library')}` : ''}</span></span>
           </button>
-          {armed === p.id && selName && <button className="btn sm" disabled={readOnly} onClick={() => onAssign(p.id)}>{t(`Przypisz do ${selName}`, `Assign to ${selName}`)}</button>}
+          {armed === p.id && <div className="acts left">
+            {selName && <button className="btn sm" disabled={readOnly} onClick={() => onAssign(p.id)}>{t(`Przypisz do ${selName}`, `Assign to ${selName}`)}</button>}
+            <button className="btn sm" disabled={readOnly} onClick={() => onApplyAll(p.id)}>{{ floor: t('Na całą podłogę', 'Whole floor'), wall: t('Na wszystkie ściany', 'All walls'), ceiling: t('Na cały sufit', 'Whole ceiling') }[tab]}</button>
+            <button className="btn sm" disabled={readOnly} onClick={() => onApplyRoom(p.id)}>{t('Na całe pomieszczenie', 'Whole room')}</button>
+          </div>}
         </li>))}</ul>
       {form ? (
         <form className="cl-form" onSubmit={e => {
@@ -374,8 +398,8 @@ function Palette({ t, products, armed, onArm, readOnly, onAdd, onAssign, selName
         }}>
           <label>{t('Nazwa', 'Name')}<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
           <label>{t('Rodzaj', 'Kind')}<select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as ProductKind })}>
-            {(['tile', 'board', 'panel', 'paint', 'plaster', 'skirting'] as const).map(k => <option key={k} value={k}>{{ tile: t('płytka', 'tile'), board: t('deska', 'board'), panel: t('panel', 'panel'), paint: t('farba', 'paint'), plaster: t('tynk dekoracyjny', 'decorative plaster'), skirting: t('listwa', 'skirting') }[k]}</option>)}</select></label>
-          {['tile', 'board', 'panel', 'skirting'].includes(form.kind) && <div className="cl-row2">
+            {PRODUCT_KINDS.map(k => <option key={k} value={k}>{PRODUCT_KIND_PL[k]}</option>)}</select></label>
+          {['tile', 'board', 'panel', 'skirting', 'laminate', 'vinyl', 'stone', 'veneer', 'slat', 'cornice', 'profile', 'acoustic'].includes(form.kind) && <div className="cl-row2">
             <label>{t('Długość [mm]', 'Length [mm]')}<input inputMode="decimal" value={form.L} onChange={e => setForm({ ...form, L: e.target.value })} /></label>
             <label>{t('Szerokość [mm]', 'Width [mm]')}<input inputMode="decimal" value={form.W} onChange={e => setForm({ ...form, W: e.target.value })} /></label></div>}
           <label>{form.kind === 'paint' ? t('Opakowanie [l]', 'Pack [l]') : form.kind === 'tile' ? t('Sztuk w opakowaniu', 'Pieces per box') : t('Opakowanie [m²]', 'Pack [m²]')}<input inputMode="decimal" value={form.pack} onChange={e => setForm({ ...form, pack: e.target.value })} /></label>
@@ -394,7 +418,7 @@ function NumField({ label, value, onCommit, disabled, step }: { label: string; v
 function BandPanel(p: {
   t: T; locale: 'pl' | 'en'; rec: SurfaceRec; design?: SurfaceDesign; band?: BandDesign; products: ProductRec[]; patterns: readonly { id: string; name: { pl: string; en: string } }[]; readOnly: boolean;
   onBand(id: string): void; onEdit(patch: Partial<BandDesign>): void; onOrigin(o: P): void; onCentre(m: 'tile' | 'joint'): void; onSplit(at: number, kind: BandDesign['kind']): void; onRemove(id: string): void;
-  onClear(): void; onSkirting(pid: string | null): void; onCopyToWalls(): void; onOptimise(): void;
+  onClear(): void; onSkirting(pid: string | null): void; onCopyToWalls(): void; onOptimise(): void; onTrims(payload: Record<string, unknown>): void;
   proposal: { origin: P; before: { small: number; tiles: number; cuts: number }; after: { small: number; tiles: number; cuts: number } } | null; onAcceptProposal(): void; onRejectProposal(): void;
 }) {
   const { t, rec, design, band, readOnly } = p;
@@ -414,7 +438,7 @@ function BandPanel(p: {
       {band && <>
         <div className="cl-grid">
           <label>{t('Rodzaj', 'Kind')}<select value={band.kind} disabled={readOnly} onChange={e => p.onEdit({ kind: e.target.value as BandDesign['kind'] })}>
-            {(['tiles', 'boards', 'panel', 'paint', 'plaster', 'none'] as const).map(k => <option key={k} value={k}>{{ tiles: t('płytki', 'tiles'), boards: t('deski', 'boards'), panel: t('panele', 'panels'), paint: t('farba', 'paint'), plaster: t('tynk dekoracyjny', 'plaster'), none: t('bez wykończenia', 'none') }[k]}</option>)}</select></label>
+            {(['tiles', 'boards', 'panel', 'veneer', 'paint', 'plaster', 'resin', 'wallpaper', 'slats', 'carpet', 'ceiling', 'none'] as const).map(k => <option key={k} value={k}>{{ tiles: t('płytki', 'tiles'), boards: t('deski / panele podłogowe', 'boards'), panel: t('panele', 'panels'), veneer: t('kamień / cegła', 'stone / brick veneer'), paint: t('farba', 'paint'), plaster: t('tynk dekoracyjny', 'plaster'), resin: t('mikrocement / żywica', 'microcement / resin'), wallpaper: t('tapeta', 'wallpaper'), slats: t('lamele', 'slats'), carpet: t('wykładzina', 'carpet'), ceiling: t('sufit systemowy', 'ceiling system'), none: t('bez wykończenia', 'none') }[k]}</option>)}</select></label>
           <label>{t('Produkt', 'Product')}<select value={band.product ?? ''} disabled={readOnly} onChange={e => p.onEdit({ product: e.target.value || undefined })}>
             <option value="">—</option>{p.products.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>
           {isPieceKind(band.kind) && <>
@@ -429,6 +453,7 @@ function BandPanel(p: {
               <option value="u">{t('wzdłuż u (poziomo)', 'along u')}</option><option value="v">{t('wzdłuż v (pionowo)', 'along v')}</option></select></label>}
           </>}
           {band.kind === 'paint' && <NumField label={t('Warstwy', 'Coats')} value={band.coats ?? 2} disabled={readOnly} onCommit={v => p.onEdit({ coats: Math.max(1, Math.min(5, Math.round(v))) })} />}
+          <KindFields t={t} band={band} readOnly={readOnly} onEdit={p.onEdit} floor={rec.kind === 'floor'} />
           {rec.kind !== 'floor' && rec.kind !== 'ceiling' && <>
             <NumField label={t('Od [mm]', 'From [mm]')} value={Math.max(r1(band.from_mm), r1(b[1]))} disabled={readOnly} onCommit={v => p.onEdit({ from_mm: v })} />
             <NumField label={t('Do [mm]', 'To [mm]')} value={Math.min(r1(band.to_mm), r1(b[3]))} disabled={readOnly} onCommit={v => p.onEdit({ to_mm: v })} /></>}
@@ -459,6 +484,7 @@ function BandPanel(p: {
       </>}
       {rec.kind === 'floor' && <label className="cl-num">{t('Listwa przypodłogowa', 'Skirting')}<select value={design.skirting?.product ?? ''} disabled={readOnly} onChange={e => p.onSkirting(e.target.value || null)}>
         <option value="">{t('brak', 'none')}</option>{p.products.filter(q => q.kind === 'skirting').map(q => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>}
+      <TrimsFields t={t} rec={rec} design={design} products={p.products} readOnly={readOnly} onTrims={p.onTrims} />
     </section>);
 }
 
@@ -485,11 +511,13 @@ function QuantityPanel({ t, layouts, active, ctx }: { t: T; layouts: OptionLayou
   return (
     <section className="cl-panel" aria-label={t('Ilości', 'Quantities')}>
       <h3 className="caps">{t(`Ilości – opcja ${active.option.id}`, `Quantities – option ${active.option.id}`)}</h3>
-      <table className="cl-table"><thead><tr><th>{t('Produkt', 'Product')}</th><th className="r">m²</th><th className="r">{t('Ilość', 'Qty')}</th><th className="r">{t('Opak.', 'Packs')}</th></tr></thead>
-        <tbody>{active.quantities.map(q => <tr key={q.product} title={q.derivation}>
+      <table className="cl-table"><thead><tr><th>{t('Produkt', 'Product')}</th><th className="r">m²</th><th className="r">{t('Ilość', 'Qty')}</th><th className="r">{t('Opak.', 'Packs')}</th><th className="r">{t('Koszt', 'Cost')}</th></tr></thead>
+        <tbody>{active.quantities.map(q => <tr key={q.kind + q.product} title={q.derivation}>
           <td>{q.name}<div className="meta">{q.tiles ? `${q.tiles.fullPieces} ${t('całych', 'full')} · ${q.tiles.cutPieces} ${t('dociętych', 'cut')}${q.tiles.reused ? ` · ${q.tiles.reused} ${t('z odpadu', 'from offcuts')}` : ''} · ${t('zapas', 'waste')} ${q.wastePct}%` : q.derivation}</div>
             {q.tiles && (q.tiles.adhesive_kg !== undefined || q.tiles.grout_kg !== undefined) && <div className="meta">{t('klej', 'adhesive')} {q.tiles.adhesive_kg ?? '–'} kg · {t('fuga', 'grout')} {q.tiles.grout_kg ?? '–'} kg</div>}</td>
-          <td className="r num">{q.area_m2.toFixed(2)}</td><td className="r num">{q.qty} {q.unit === 'pcs' ? t('szt.', 'pcs') : q.unit}</td><td className="r num">{q.boxes ?? '–'}</td></tr>)}</tbody></table>
+          <td className="r num">{q.area_m2.toFixed(2)}</td><td className="r num">{q.qty} {q.unit === 'pcs' ? t('szt.', 'pcs') : q.unit}</td><td className="r num">{q.boxes ?? '–'}</td><td className="r num">{q.cost !== undefined ? `${q.cost.toFixed(0)} zł` : '–'}</td></tr>)}</tbody>
+        <tfoot><tr><td colSpan={4}><b>{t('Razem (z cenami)', 'Total (priced)')}</b></td><td className="r num"><b>{active.quantities.reduce((a, q) => a + (q.cost ?? 0), 0).toFixed(0)} zł</b></td></tr></tfoot></table>
+      {active.quantities.some(q => q.extra?.length) && <ul className="cl-extra">{active.quantities.flatMap(q => (q.extra ?? []).map((x, i) => <li key={q.product + i} title={x.derivation}>{q.name}: {x.qty} {x.unit} {x.item}</li>))}</ul>}
       {layouts.length > 1 && <>
         <h3 className="caps">{t('Porównanie opcji', 'Options compared')}</h3>
         <table className="cl-table"><thead><tr><th>{t('Opcja', 'Option')}</th><th className="r">{t('Płytki', 'Tiles')}</th><th className="r">{t('Docinki', 'Cuts')}</th><th className="r">{t('< min', '< min')}</th><th className="r">{t('Opak.', 'Packs')}</th></tr></thead>
@@ -514,4 +542,77 @@ function ReviewDiff({ t, ctx, layout, changed }: { t: T; ctx: EvalContext; layou
     return { name: c.rec.name, text: t(`docinki ${before.size} → ${after.size} (zmienione ${resized}, nowe ${added}, znikają ${removed}); poniżej minimum ${sb} → ${sa}`, `cuts ${before.size} → ${after.size} (resized ${resized}, new ${added}, gone ${removed}); below minimum ${sb} → ${sa}`) };
   });
   return <ul className="cl-diff">{rows.map(r => <li key={r.name}><b>{r.name}</b>: {r.text}</li>)}</ul>;
+}
+
+function KindFields({ t, band, readOnly, onEdit, floor }: { t: T; band: BandDesign; readOnly: boolean; onEdit(p: Partial<BandDesign>): void; floor: boolean }) {
+  const m = band.module, c = band.ceiling;
+  return <>
+    {(band.kind === 'paint' || band.kind === 'plaster' || band.kind === 'resin') && <>
+      <label>{t('System koloru', 'Colour system')}<select value={band.colour?.system ?? ''} disabled={readOnly} onChange={e => onEdit({ colour: e.target.value ? { system: e.target.value as 'NCS', code: band.colour?.code ?? '-', ...(band.colour?.hex ? { hex: band.colour.hex } : {}) } : undefined })}>
+        <option value="">—</option>{['NCS', 'RAL', 'manufacturer', 'hex'].map(x => <option key={x} value={x}>{x === 'manufacturer' ? t('kod producenta', 'manufacturer code') : x}</option>)}</select></label>
+      {band.colour && <label>{t('Kod koloru', 'Colour code')}<input defaultValue={band.colour.code} disabled={readOnly} onBlur={e => e.target.value && onEdit({ colour: { ...band.colour!, code: e.target.value } })} /></label>}
+      {band.colour && <label>{t('Podgląd koloru', 'Colour preview')}<input type="color" value={band.colour.hex ?? '#F4F1EA'} disabled={readOnly} onChange={e => onEdit({ colour: { ...band.colour!, hex: e.target.value } })} /></label>}
+      <label className="cl-check"><input type="checkbox" checked={!!band.primer} disabled={readOnly} onChange={e => onEdit({ primer: e.target.checked })} />{t('Grunt pod spodem', 'Primer first')}</label>
+      {band.kind === 'resin' && <label>{t('Rodzaj', 'Type')}<select value={band.finish ?? 'microcement'} disabled={readOnly} onChange={e => onEdit({ finish: e.target.value })}><option value="microcement">{t('mikrocement', 'microcement')}</option><option value="epoxy">{t('żywica epoksydowa', 'epoxy')}</option></select></label>}
+    </>}
+    {band.kind === 'wallpaper' && <>
+      <NumField label={t('Szerokość rolki [mm]', 'Roll width [mm]')} value={m?.width_mm ?? 530} disabled={readOnly} onCommit={v => onEdit({ module: { ...m, width_mm: Math.max(100, v) } })} />
+      <NumField label={t('Raport wzoru [mm]', 'Pattern repeat [mm]')} value={m?.repeat_mm ?? 0} disabled={readOnly} onCommit={v => onEdit({ module: { width_mm: m?.width_mm ?? 530, ...m, repeat_mm: Math.max(0, v) } })} />
+      <label>{t('Dopasowanie', 'Match')}<select value={m?.match ?? 'straight'} disabled={readOnly} onChange={e => onEdit({ module: { width_mm: m?.width_mm ?? 530, ...m, match: e.target.value as 'straight' } })}>
+        <option value="straight">{t('proste', 'straight')}</option><option value="offset">{t('z przesunięciem', 'offset')}</option><option value="random">{t('dowolne', 'random')}</option></select></label>
+      <label className="cl-check"><input type="checkbox" checked={!!band.primer} disabled={readOnly} onChange={e => onEdit({ primer: e.target.checked })} />{t('Grunt pod spodem', 'Primer first')}</label>
+    </>}
+    {band.kind === 'slats' && <>
+      <NumField label={t('Szerokość lameli [mm]', 'Slat width [mm]')} value={m?.width_mm ?? 30} disabled={readOnly} onCommit={v => onEdit({ module: { ...m, width_mm: Math.max(5, v) } })} />
+      <NumField label={t('Odstęp [mm]', 'Gap [mm]')} value={m?.gap_mm ?? 15} disabled={readOnly} onCommit={v => onEdit({ module: { width_mm: m?.width_mm ?? 30, ...m, gap_mm: Math.max(0, v) } })} />
+      <NumField label={t('Długość [mm]', 'Length [mm]')} value={m?.length_mm ?? 2700} disabled={readOnly} onCommit={v => onEdit({ module: { width_mm: m?.width_mm ?? 30, ...m, length_mm: Math.max(100, v) } })} />
+      <NumField label={t('Rozstaw łat [mm]', 'Batten spacing [mm]')} value={m?.battens_mm ?? 600} disabled={readOnly} onCommit={v => onEdit({ module: { width_mm: m?.width_mm ?? 30, ...m, battens_mm: Math.max(100, v) } })} />
+      <label>{t('Układ', 'Orientation')}<select value={band.direction ?? 'v'} disabled={readOnly} onChange={e => onEdit({ direction: e.target.value as 'u' | 'v' })}><option value="v">{t('pionowo', 'vertical')}</option><option value="u">{t('poziomo', 'horizontal')}</option></select></label>
+    </>}
+    {band.kind === 'ceiling' && <>
+      <label>{t('System sufitu', 'Ceiling system')}<select value={c?.system ?? 'plasterboard'} disabled={readOnly} onChange={e => onEdit({ ceiling: { ...c, system: e.target.value as 'plasterboard' } })}>
+        <option value="plasterboard">{t('płyta g-k', 'plasterboard')}</option><option value="suspended">{t('podwieszany kasetonowy', 'suspended grid')}</option><option value="stretch">{t('napinany', 'stretch')}</option><option value="slats">{t('lamelowy', 'slats')}</option><option value="acoustic">{t('akustyczny', 'acoustic')}</option></select></label>
+      <NumField label={t('Obniżenie [mm]', 'Drop [mm]')} value={c?.drop_mm ?? 0} disabled={readOnly} onCommit={v => onEdit({ ceiling: { system: c?.system ?? 'plasterboard', ...c, drop_mm: Math.max(0, v) } })} />
+      <NumField label={t('Poziomy', 'Levels')} value={c?.levels ?? 1} disabled={readOnly} onCommit={v => onEdit({ ceiling: { system: c?.system ?? 'plasterboard', ...c, levels: Math.max(1, Math.min(5, Math.round(v))) } })} />
+      <NumField label={t('Klapy rewizyjne', 'Access hatches')} value={c?.hatches ?? 0} disabled={readOnly} onCommit={v => onEdit({ ceiling: { system: c?.system ?? 'plasterboard', ...c, hatches: Math.max(0, Math.round(v)) } })} />
+      <label className="cl-check"><input type="checkbox" checked={!!c?.cove} disabled={readOnly} onChange={e => onEdit({ ceiling: { system: c?.system ?? 'plasterboard', ...c, cove: e.target.checked ? { width_mm: 150, led: true } : undefined } })} />{t('Faseta z LED', 'LED cove')}</label>
+    </>}
+    {floor && <fieldset className="cl-layers"><legend>{t('Warstwy podłogi (od dołu)', 'Floor build-up (bottom up)')}</legend>
+      {(band.layers ?? []).map((l, i) => <div key={i} className="cl-row2">
+        <input aria-label={t('Materiał', 'Material')} defaultValue={l.material} disabled={readOnly} onBlur={e => e.target.value && onEdit({ layers: (band.layers ?? []).map((x, j) => (j === i ? { ...x, material: e.target.value } : x)) })} />
+        <span className="cl-inline"><NumField label="mm" value={l.thickness_mm} disabled={readOnly} onCommit={v => onEdit({ layers: (band.layers ?? []).map((x, j) => (j === i ? { ...x, thickness_mm: Math.max(0, v) } : x)) })} />
+          <button className="btn sm ghost" disabled={readOnly} aria-label={t('Usuń warstwę', 'Remove layer')} onClick={() => onEdit({ layers: (band.layers ?? []).filter((_, j) => j !== i) })}>✕</button></span></div>)}
+      <div className="acts left">{[['Wylewka', 50], ['Styropian', 50], ['Ogrzewanie podłogowe', 0], ['Folia', 0], ['Hydroizolacja', 2], ['Klej', 5]].map(([m, th]) =>
+        <button key={m as string} className="btn sm" disabled={readOnly} onClick={() => onEdit({ layers: [...(band.layers ?? []), { material: m as string, thickness_mm: th as number }] })}>+ {m}</button>)}</div>
+      <p className="meta">{t('Poziom wykończonej podłogi', 'Finished floor level')}: +{(band.layers ?? []).reduce((a, l) => a + l.thickness_mm, 0)} mm {t('nad stropem (bez okładziny)', 'above the slab (finish excluded)')}</p>
+    </fieldset>}
+  </>;
+}
+
+function TrimsFields({ t, rec, design, products, readOnly, onTrims }: { t: T; rec: SurfaceRec; design: SurfaceDesign; products: ProductRec[]; readOnly: boolean; onTrims(p: Record<string, unknown>): void }) {
+  const offered = rec.kind === 'floor' ? (['transition'] as const) : rec.kind === 'ceiling' ? (['cornice'] as const) : (['corner_bead', 'edge'] as const);
+  const label = { cornice: t('Listwa sufitowa / gzyms', 'Cornice'), transition: t('Listwy progowe przy drzwiach', 'Door transitions'), corner_bead: t('Narożniki ochronne otworów', 'Opening corner beads'), edge: t('Profil krawędzi płytek', 'Tile edge profile') };
+  const cur = design.trims ?? [];
+  const set = (kind: typeof offered[number], product: string) => onTrims({ trims: [...cur.filter(x => x.kind !== kind), ...(product ? [{ kind, product }] : [])] });
+  const pool = products.filter(q => ['cornice', 'profile', 'skirting'].includes(q.kind));
+  return <fieldset className="cl-layers"><legend>{t('Listwy i profile', 'Trims')}</legend>
+    {offered.map(k => <label key={k} className="cl-num">{label[k]}<select value={cur.find(x => x.kind === k)?.product ?? ''} disabled={readOnly} onChange={e => set(k, e.target.value)}>
+      <option value="">{t('brak', 'none')}</option>{pool.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>)}
+    {rec.kind === 'floor' && design.skirting && <div className="cl-row2">
+      <NumField label={t('Wysokość listwy [mm]', 'Skirting height [mm]')} value={design.skirting.height_mm} disabled={readOnly} onCommit={v => onTrims({ skirtingHeight_mm: Math.max(10, Math.min(300, v)) })} />
+      <label className="cl-num">{t('Profil', 'Profile')}<input defaultValue={design.skirting.profile ?? ''} disabled={readOnly} onBlur={e => onTrims({ skirtingProfile: e.target.value })} /></label></div>}
+    {rec.kind === 'floor' && <NumField label={t('Dylatacja obwodowa [mm]', 'Expansion gap [mm]')} value={design.expansionGap_mm ?? 0} disabled={readOnly} onCommit={v => onTrims({ expansionGap_mm: Math.max(0, Math.min(50, v)) })} />}
+  </fieldset>;
+}
+
+/** Finish legend: every product used in the option with its swatch and the surfaces it covers. */
+function Legend({ t, layout, products }: { t: T; layout: OptionLayout; products: ProductRec[] }) {
+  const used = new Map<string, string[]>();
+  for (const s of layout.surfaces) for (const b of s.design?.bands ?? []) if (b.product) { const l = used.get(b.product) ?? []; if (!l.includes(s.rec.name)) l.push(s.rec.name); used.set(b.product, l); }
+  if (!used.size) return null;
+  return <section className="cl-panel" aria-label={t('Legenda wykończeń', 'Finish legend')}>
+    <h3 className="caps">{t('Legenda wykończeń', 'Finish legend')}</h3>
+    <ul className="cl-palette">{[...used].map(([id, names]) => { const p = findProduct(products, id);
+      return <li key={id} className="cl-legend-row"><i className="cl-swatch" style={{ background: p?.color ?? '#E5E7EB' }} /><span>{p?.name ?? id}<span className="meta"> · {names.join(', ')}</span></span></li>; })}</ul>
+  </section>;
 }

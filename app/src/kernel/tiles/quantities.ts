@@ -4,7 +4,7 @@ import type { Piece } from './layout';
 
 export interface ProductInfo {
   id: string;
-  kind: 'tile' | 'board' | 'panel' | 'paint' | 'plaster' | 'skirting' | 'other';
+  kind: string;                       // tile, board, laminate, paint, wallpaper, … (types/cladding ProductKind)
   length_mm?: number;
   width_mm?: number;
   thickness_mm?: number;
@@ -94,7 +94,7 @@ export function tileQuantity(product: ProductInfo, pieces: readonly Piece[], are
   const pack = product.pack;
   const boxes = pack?.pcs ? Math.ceil(order / pack.pcs) : pack?.m2 && coverage ? Math.ceil((order * L * W / 1e6) / pack.m2 - 1e-9) : undefined;
   const depth = Math.max(2, (product.thickness_mm ?? 9) - 1);
-  const isTile = product.kind === 'tile';
+  const isTile = ['tile', 'stone', 'veneer'].includes(product.kind);
   const adhesive = isTile && L ? r1(area * adhesiveRate(Math.max(L, W))) : undefined;
   const grout = isTile && L && W && j > 0 ? r1(area * groutRate(L, W, j, depth)) : undefined;
   const derivation = [

@@ -27,7 +27,7 @@ describe('cladding – outputs', () => {
 
 describe('cladding – 300-step fuzz', () => {
   it('random commands with undo/redo keep invariants', async () => {
-    for (const [i, c] of (await cladding.fixtures!()).cases.slice(0, 2).entries()) {
+    for (const [i, c] of (await cladding.fixtures!()).cases.slice(0, 3).entries()) {
       const r = runFuzz(cladding, { fixture: { component: c.component, inputs: c.inputs }, steps: 300, seed: 11 + i });
       expect(r.ok, formatFuzzReport(r)).toBe(true);
     }

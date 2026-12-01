@@ -2,7 +2,7 @@
 // option), Table (cut list for the tiler's sheets), VariantSet (options with measures). Measures and checks.
 import type { Drawing2D, Table, VariantSet } from '../../contracts/deliverables';
 import type { Quantities } from '../../contracts/money';
-import type { FinishLayout } from '../../contracts/r2';
+import type { FinishLayoutV1_1 as FinishLayout } from '../../contracts/r2';
 import { bboxOf, pieceOutline } from '../../kernel/tiles';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import type { Json } from '../../sdk';
@@ -24,15 +24,23 @@ export function quantitiesPayload(o: OptionLayout): Quantities {
     const base = { product: q.product, scope: q.scope, status: q.status, waste: Math.min(1, q.wastePct / 100) };
     if (q.tiles) {
       lines.push({ id: `${o.option.id}:${q.product}:m2`, item: `${q.name} – powierzchnia`, unit: 'm2', qty: q.area_m2, ...base, derivation: `suma powierzchni netto pasów z produktem (${q.scope.length} pow.)` });
-      lines.push({ id: `${o.option.id}:${q.product}:pcs`, item: `${q.name} – sztuki`, unit: 'pcs', qty: q.qty, ...base, derivation: q.derivation });
+      lines.push({ id: `${o.option.id}:${q.product}:pcs`, item: `${q.name} – sztuki`, unit: 'pcs', qty: q.qty, ...base, derivation: q.derivation + (q.cost !== undefined ? ` · koszt ${q.cost.toFixed(2)} zł` : '') });
       if (q.boxes !== undefined) lines.push({ id: `${o.option.id}:${q.product}:pack`, item: `${q.name} – opakowania`, unit: 'pack', qty: q.boxes, ...base, derivation: q.derivation.split('; ').find(x => x.startsWith('opakowania')) ?? q.derivation });
       if (q.tiles.adhesive_kg !== undefined) lines.push({ id: `${o.option.id}:${q.product}:adhesive`, item: `Klej do płytek (${q.name})`, unit: 'kg', qty: q.tiles.adhesive_kg, product: q.product, scope: q.scope, status: q.status, derivation: q.derivation.split('; ').find(x => x.startsWith('klej')) ?? '' });
       if (q.tiles.grout_kg !== undefined) lines.push({ id: `${o.option.id}:${q.product}:grout`, item: `Fuga (${q.name})`, unit: 'kg', qty: q.tiles.grout_kg, product: q.product, scope: q.scope, status: q.status, derivation: q.derivation.split('; ').find(x => x.startsWith('fuga')) ?? '' });
       continue;
     }
-    if (q.kind === 'skirting') { lines.push({ id: `${o.option.id}:${q.product}:m`, item: `${q.name} – listwa przypodłogowa`, unit: 'm', qty: q.qty, ...base, derivation: q.derivation }); continue; }
-    if (q.unit !== 'm2') lines.push({ id: `${o.option.id}:${q.product}:m2`, item: `${q.name} – powierzchnia`, unit: 'm2', qty: q.area_m2, ...base, derivation: 'suma powierzchni netto' });
-    lines.push({ id: `${o.option.id}:${q.product}:${q.unit}`, item: q.name, unit: q.unit, qty: q.qty, ...base, derivation: q.derivation });
+    const cost = q.cost !== undefined ? ` · koszt ${q.cost.toFixed(2)} zł` : '';
+    const key = `${o.option.id}:${q.kind}:${q.product}`;
+    if (['skirting', 'cornice', 'transition', 'corner_bead', 'edge'].includes(q.kind)) {
+      lines.push({ id: `${key}:m`, item: q.kind === 'skirting' ? `${q.name} – listwa przypodłogowa` : q.name, unit: 'm', qty: q.qty, ...base, derivation: q.derivation + cost });
+      if (q.boxes !== undefined) lines.push({ id: `${key}:pcs`, item: `${q.name} – odcinki`, unit: 'pcs', qty: q.boxes, ...base, derivation: q.derivation });
+    } else {
+      if (q.unit !== 'm2' && q.area_m2 > 0) lines.push({ id: `${key}:m2`, item: `${q.name} – powierzchnia`, unit: 'm2', qty: q.area_m2, ...base, derivation: 'suma powierzchni netto' });
+      lines.push({ id: `${key}:${q.unit}`, item: q.name, unit: q.unit, qty: q.qty, ...base, derivation: q.derivation + cost });
+      if (q.boxes !== undefined && q.unit !== 'pcs') lines.push({ id: `${key}:pack`, item: `${q.name} – opakowania`, unit: 'pack', qty: q.boxes, ...base, derivation: q.derivation });
+    }
+    (q.extra ?? []).forEach((x, i) => lines.push({ id: `${key}:${x.role ?? 'x'}${i}`, item: `${q.name} – ${x.item}`, unit: x.unit, qty: x.qty, product: q.product, scope: q.scope, status: q.status, derivation: x.derivation }));
   }
   const st = lines.length ? weakest(lines.map(l => l.status)) : undefined;
   return { lines, ...(st ? { status: st } : {}) };
@@ -106,9 +114,11 @@ export function optionMeasures(view: { id: string; name: string; parts: Parts },
   const opt = options.options.find(o => o.id === view.id);
   if (!opt) return {};
   const l = layoutOption(evalContext(part, options, inputs), opt); l.totals = totalsOf(l);
-  return { 'tiles.pieces': l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2 };
+  const cost = l.quantities.reduce((a, q) => a + (q.cost ?? 0), 0), area = l.surfaces.reduce((a, s) => a + (s.design && s.layout ? s.layout.area_mm2 : 0), 0) / 1e6;
+  return { 'tiles.pieces': l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2,
+    'finishes.area_m2': Math.round(area * 100) / 100, 'finishes.cost_pln': Math.round(cost * 100) / 100, 'finishes.unfinished': l.totals.unassigned };
 }
-export const optionSummary = (_v: unknown, m: Record<string, number>) => `${m['tiles.pieces'] ?? 0} płytek, ${m['tiles.cuts'] ?? 0} docinek (${m['tiles.small'] ?? 0} poniżej minimum), ${m['tiles.boxes'] ?? 0} opak., ${m['tiles.area_m2'] ?? 0} m²`;
+export const optionSummary = (_v: unknown, m: Record<string, number>) => `${m['finishes.area_m2'] ?? 0} m² wykończeń${m['finishes.cost_pln'] ? `, ${m['finishes.cost_pln']} zł` : ''}; płytki ${m['tiles.pieces'] ?? 0} szt., ${m['tiles.cuts'] ?? 0} docinek (${m['tiles.small'] ?? 0} poniżej minimum)${m['finishes.unfinished'] ? `; ${m['finishes.unfinished']} pow. bez wykończenia` : ''}`;
 
 export function variantPayload(layouts: OptionLayout[], componentId: string): VariantSet {
   return {

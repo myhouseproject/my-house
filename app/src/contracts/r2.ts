@@ -63,3 +63,46 @@ export const FinishLayout = defineContract({
   key: (r: unknown) => { const f = r as SurfaceFinish; return `${f.surface}|${f.option}`; }, statusOf: statusOfCollection('finishes'),
   description: 'Cladding result per surface and option: bands, clipped pieces with cut analysis, quantities (surface frame, mm).',
 });
+
+// ---------- FinishLayout@1.1.0 (additive; producer agent A, approved by the tech lead) ----------
+// The cladding component became the full Finishes component (floors, walls, ceilings, trims). Additive only: every
+// 1.0 payload is a valid 1.1 payload; consumers that know 1.0 ignore the new keys.
+//   bands[].kind      + wallpaper, slats, carpet, resin (epoxy / microcement / seamless), ceiling (plasterboard,
+//                       suspended, stretch, slat and acoustic systems), veneer (stone / brick)
+//   bands[].finish    product family detail: 'laminate' | 'vinyl' | 'engineered' | 'stone' | 'microcement' | …
+//   bands[].colour    { system: 'NCS' | 'RAL' | 'manufacturer' | 'hex', code, hex? } (paint, plaster, joint stays in joint)
+//   bands[].module    slats / panels / wallpaper: { width_mm, gap_mm?, length_mm?, repeat_mm?, match? }
+//   bands[].ceiling   { system, drop_mm?, levels?, cove?: { width_mm, led }, hatches? }
+//   bands[].layers    floor build-up below the finish, bottom → top: { material, thickness_mm, product? }
+//   finishedLevel_mm  floors: sum of the build-up + finish thickness above the structural slab
+//   expansionGap_mm   floors: perimeter gap
+//   trims[]           { kind: skirting | cornice | edge | corner_bead | transition, product?, length_m, height_mm?,
+//                       profile?, corners? }
+const Colour = z.object({ system: z.enum(['NCS', 'RAL', 'manufacturer', 'hex']), code: z.string(), hex: z.string().optional() });
+export const FinishBandSchemaV1_1 = FinishBandSchema.extend({
+  kind: z.enum(['tiles', 'boards', 'paint', 'plaster', 'panel', 'none', 'wallpaper', 'slats', 'carpet', 'resin', 'ceiling', 'veneer']),
+  finish: z.string().optional(),
+  colour: Colour.optional(),
+  module: z.object({ width_mm: z.number().positive(), gap_mm: z.number().nonnegative().optional(), length_mm: z.number().positive().optional(), repeat_mm: z.number().nonnegative().optional(), match: z.enum(['straight', 'offset', 'random']).optional() }).optional(),
+  ceiling: z.object({ system: z.enum(['plasterboard', 'suspended', 'stretch', 'slats', 'acoustic']), drop_mm: z.number().nonnegative().optional(), levels: z.number().int().positive().optional(), cove: z.object({ width_mm: z.number().positive(), led: z.boolean() }).optional(), hatches: z.number().int().nonnegative().optional() }).optional(),
+  layers: z.array(z.object({ material: z.string(), thickness_mm: z.number().nonnegative(), product: z.string().optional() })).optional(),
+});
+export const FinishTrimSchema = z.object({
+  kind: z.enum(['skirting', 'cornice', 'edge', 'corner_bead', 'transition']),
+  product: z.string().optional(), length_m: z.number().nonnegative(), height_mm: z.number().positive().optional(), profile: z.string().optional(), corners: z.number().int().nonnegative().optional(),
+});
+export const SurfaceFinishSchemaV1_1 = SurfaceFinishSchema.extend({
+  bands: z.array(FinishBandSchemaV1_1),
+  finishedLevel_mm: z.number().optional(),
+  expansionGap_mm: z.number().nonnegative().optional(),
+  trims: z.array(FinishTrimSchema).optional(),
+});
+export type SurfaceFinishV1_1 = z.infer<typeof SurfaceFinishSchemaV1_1>;
+export const FinishLayoutSchemaV1_1 = FinishLayoutSchema.extend({ finishes: z.array(SurfaceFinishSchemaV1_1) });
+export type FinishLayoutV1_1 = z.infer<typeof FinishLayoutSchemaV1_1>;
+export const FinishLayoutV1_1 = defineContract({
+  id: 'FinishLayout', version: '1.1.0', schema: FinishLayoutSchemaV1_1, collection: 'finishes',
+  key: (r: unknown) => { const f = r as SurfaceFinish; return `${f.surface}|${f.option}`; }, statusOf: statusOfCollection('finishes'),
+  description: 'Finishes per surface and option (floors, walls, ceilings): bands of any finish kind with build-up, colour, module and ceiling system, clipped pieces with cut analysis, trims, quantities (surface frame, mm).',
+});
+export const FINISH_LAYOUT_CHANGELOG = { version: '1.1.0', note: 'Additive (R2, agent A, approved by the tech lead): band kinds wallpaper/slats/carpet/resin/ceiling/veneer, band finish/colour/module/ceiling/layers, finish finishedLevel_mm/expansionGap_mm/trims[] – the Finishes component covers floors, walls, ceilings and trims.' };

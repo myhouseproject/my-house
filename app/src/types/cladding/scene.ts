@@ -59,8 +59,24 @@ export function buildScene(rec: SurfaceRec, design: SurfaceDesign | undefined, l
   if (layout && design) layout.bands.forEach((bl, i) => {
     const bd = design.bands[i], prod = findProduct(o.products, bd?.product);
     const paintLike = !bl.pieces.length;
+    const fillOf = bd?.colour?.hex ?? prod?.color ?? '#F4F1EA';
     for (const s of bl.region) (paintLike ? tiles : joints).push({ k: 'path', id: `band:${bd?.id}`, pts: ring(s.outer), holes: s.holes.map(ring), closed: true,
-      style: { fill: paintLike ? (prod?.color ?? '#F4F1EA') : (bd?.joint.color ?? '#B8B2A7'), ...(paintLike && bd?.kind === 'plaster' ? { hatch: { kind: 'dots', color: '#9CA3AF', spacing: 9 } } : {}) } });
+      style: { fill: paintLike ? fillOf : (bd?.joint.color ?? '#B8B2A7'), ...(paintLike && (bd?.kind === 'plaster' || bd?.kind === 'resin') ? { hatch: { kind: 'dots', color: '#9CA3AF', spacing: 9 } } : {}),
+        ...(paintLike && bd?.kind === 'carpet' ? { hatch: { kind: 'cross', color: '#B8B2A7', spacing: 6 } } : {}) } });
+    if (paintLike && bd && bl.region.length) {
+      // pattern lines of analytic finishes: wallpaper drops, slats, ceiling board joints, carpet strips
+      const rb = bl.region.map(r => bboxOf(r.outer)).reduce((a, c) => [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])]);
+      const step = bd.kind === 'wallpaper' ? (prod?.roll?.width_mm ?? bd.module?.width_mm ?? 530) : bd.kind === 'slats' ? (bd.module?.width_mm ?? 30) + (bd.module?.gap_mm ?? 15)
+        : bd.kind === 'ceiling' && (bd.ceiling?.system ?? 'plasterboard') !== 'stretch' ? (bd.ceiling?.system === 'suspended' || bd.ceiling?.system === 'acoustic' ? 600 : 1200) : bd.kind === 'carpet' ? (prod?.roll?.width_mm ?? 4000) : 0;
+      const alongV = bd.kind === 'slats' ? bd.direction !== 'u' : true;
+      if (step > 0) for (let x = (alongV ? rb[0] : rb[1]) + step; x < (alongV ? rb[2] : rb[3]) - 1 && bands.length < 4000; x += step) {
+        if (bd.kind === 'slats') {
+          const g = bd.module?.gap_mm ?? 15;
+          bands.push({ k: 'path', pts: alongV ? [W([x - g, rb[1]]), W([x, rb[1]]), W([x, rb[3]]), W([x - g, rb[3]])] : [W([rb[0], x - g]), W([rb[2], x - g]), W([rb[2], x]), W([rb[0], x])], closed: true, style: { fill: '#4B5563', opacity: 0.55 } });
+        } else bands.push({ k: 'path', pts: alongV ? [W([x, rb[1]]), W([x, rb[3]])] : [W([rb[0], x]), W([rb[2], x])], style: { stroke: '#6B7280', width: 1, dash: bd.kind === 'wallpaper' ? [6, 4] : [] } });
+      }
+      if (bd.kind === 'ceiling' && (bd.ceiling?.system === 'suspended' || bd.ceiling?.system === 'acoustic')) for (let y = rb[1] + 600; y < rb[3] - 1; y += 600) bands.push({ k: 'path', pts: [W([rb[0], y]), W([rb[2], y])], style: { stroke: '#6B7280', width: 1 } });
+    }
     const tileFill = prod?.color ?? TINT.full;
     for (const p of bl.pieces) {
       const vis = visible(p, bd, prod), fill = p.full ? tileFill : p.small ? TINT.small : TINT.cut;

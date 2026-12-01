@@ -63,3 +63,12 @@
 .mh-editor .cl-root.phone .cl-canvas{flex:1;min-height:360px}
 .mh-editor .cl-root.phone .cl-optname{min-width:0;flex:1}
 @media (max-width:1100px){.mh-editor .cl-body{grid-template-columns:220px minmax(0,1fr) 300px}}
+.mh-editor .cl-kindtabs{display:flex;gap:4px;padding:8px 12px 0;flex-wrap:wrap}
+.mh-editor .cl-kindtabs button{flex:1;min-height:40px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink2);font-size:13px}
+.mh-editor .cl-kindtabs button.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent-strong);font-weight:600}
+.mh-editor .cl-check{flex-direction:row!important;align-items:center;gap:6px!important}
+.mh-editor .cl-check input{width:auto!important;height:auto!important}
+.mh-editor .cl-layers{grid-column:1 / -1;border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;margin:4px 0}
+.mh-editor .cl-layers legend{font-size:12px;font-weight:600;color:var(--ink2);padding:0 4px}
+.mh-editor .cl-extra{margin:0;padding-left:16px;font-size:12px;color:var(--ink2)}
+.mh-editor .cl-legend-row{display:flex;align-items:center;gap:8px;font-size:13px;padding:2px 0}

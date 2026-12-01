@@ -91,10 +91,47 @@ export const preOptionsComponent = (plugin: ComponentTypePlugin): LoadedComponen
   return { ...c, component: { ...c.component, parts: [{ path: CLADDING, schema: `${CLADDING}/1` }, { path: OPTIONS, schema: `${OPTIONS}/1` }] } };
 };
 
+/** Every finish family in one synthetic room (option A): laminate floor on a build-up with skirting and transitions,
+ *  painted wall (NCS, primer), wallpaper with repeat, slats, tiles to 1200 + paint above, plasterboard ceiling with a
+ *  drop, LED cove, hatch and cornice. Local products with prices so the cost panel has numbers. */
+export const fullRoomCase = (plugin: ComponentTypePlugin): FixtureSet['cases'][number] => {
+  const F = U('R90.F'), C = U('R90.C'), [S1, S2, S3, S4] = walls;
+  const products = [
+    { id: 'lam-oak', name: 'Panele laminowane dąb 1380×193', kind: 'laminate', length_mm: 1380, width_mm: 193, thickness_mm: 8, pack: { m2: 2.13 }, price: { amount: 59, unit: 'm2' }, color: '#C8A27A' },
+    { id: 'paint-ncs', name: 'Farba lateksowa', kind: 'paint', coverage: 10, pack: { l: 2.5 }, price: { amount: 38, unit: 'l' } },
+    { id: 'wall-paper', name: 'Tapeta flizelinowa', kind: 'wallpaper', roll: { width_mm: 530, length_mm: 10050 }, repeat_mm: 640, price: { amount: 120, unit: 'pcs' }, color: '#D9CBB0' },
+    { id: 'slat-oak', name: 'Lamele dębowe 30×2700', kind: 'slat', length_mm: 2700, width_mm: 30, price: { amount: 45, unit: 'pcs' }, color: '#A0784F' },
+    { id: 'gk-12', name: 'Płyta g-k 12,5', kind: 'plasterboard', price: { amount: 28, unit: 'pcs' } },
+    { id: 'skirting-mdf', name: 'Listwa MDF 80', kind: 'skirting', length_mm: 2500, price: { amount: 12, unit: 'm' } },
+    { id: 'cornice-pu', name: 'Listwa sufitowa PU', kind: 'cornice', length_mm: 2000, price: { amount: 18, unit: 'm' } },
+    { id: 'threshold-alu', name: 'Listwa progowa alu', kind: 'profile', length_mm: 900 },
+    { id: 'primer', name: 'Grunt głęboko penetrujący', kind: 'primer', coverage: 12, pack: { l: 5 } },
+  ];
+  const fin = [
+    { surface: F, bands: [band({ id: 'B1', kind: 'boards', product: 'lam-oak', from_mm: -1e5, to_mm: 1e5, pattern: 'brick-1/3', joint: { width_mm: 0, color: '#B8B2A7' }, finish: 'laminate',
+      layers: [{ material: 'Wylewka', thickness_mm: 50 }, { material: 'Styropian', thickness_mm: 30 }, { material: 'Folia', thickness_mm: 0 }] })],
+      skirting: { product: 'skirting-mdf', height_mm: 80 }, trims: [{ kind: 'transition' as const, product: 'threshold-alu' }], expansionGap_mm: 10 },
+    { surface: S1, bands: [band({ id: 'B1', kind: 'paint', product: 'paint-ncs', from_mm: 0, to_mm: 2550, coats: 2, primer: true, colour: { system: 'NCS', code: 'S 1005-Y20R', hex: '#E9E3D5' } })], trims: [{ kind: 'corner_bead' as const, product: 'threshold-alu' }] },
+    { surface: S2, bands: [band({ id: 'B1', kind: 'wallpaper', product: 'wall-paper', from_mm: 0, to_mm: 2550, module: { width_mm: 530, repeat_mm: 640, match: 'offset' }, primer: true })] },
+    { surface: S3, bands: [band({ id: 'B1', kind: 'slats', product: 'slat-oak', from_mm: 0, to_mm: 2550, module: { width_mm: 30, gap_mm: 15, length_mm: 2700 } })] },
+    { surface: S4, bands: [band({ id: 'B1', kind: 'tiles', product: demoTile.product.urn, from_mm: 0, to_mm: 1200 }), band({ id: 'B2', kind: 'paint', product: 'paint-ncs', from_mm: 1200, to_mm: 2550 })] },
+    { surface: C, bands: [band({ id: 'B1', kind: 'ceiling', product: 'gk-12', from_mm: -1e5, to_mm: 1e5, ceiling: { system: 'plasterboard', drop_mm: 100, levels: 2, cove: { width_mm: 150, led: true }, hatches: 1 } })], trims: [{ kind: 'cornice' as const, product: 'cornice-pu' }] },
+  ];
+  return {
+    name: 'synthetic room with every finish family',
+    component: comp(plugin, [
+      { id: 'c-surfaces', target: { port: 'surfaces' }, source: { component: 'model-demo', port: 'surfaces' }, policy: 'live' },
+      { id: 'c-tile', target: { port: 'products' }, source: { component: 'lib-demo', port: 'products' }, policy: 'pinned' },
+    ], { [CLADDING]: { ...emptyCladding(), room: U('R90'), products }, ...optionParts([{ id: 'A', name: 'A – pełne wykończenie', finishes: fin }]) }),
+    inputs: { surfaces: [{ connectorId: 'c-surfaces', payload: demoSurfaces }], products: [{ connectorId: 'c-tile', payload: demoTile }] },
+  };
+};
+
 export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<FixtureSet> => ({
   cases: [
     bathroomCase(plugin),
     freeWallCase(plugin),
+    fullRoomCase(plugin),
     { name: 'new component, nothing connected', component: comp(plugin, [], { [CLADDING]: emptyCladding(), ...optionParts([{ id: 'A', name: 'A', finishes: [] }]) }), inputs: {} },
   ],
 });

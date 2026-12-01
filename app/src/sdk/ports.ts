@@ -10,7 +10,7 @@ export const C = {
   ProductRef: '1.0.0', TypeLibrary: '1.0.0', PatternLibrary: '1.0.0', PlacementSet: '1.0.0', ServicePointSet: '1.0.0',
   Quantities: '1.0.0', Budget: '1.0.0', Drawing2D: '1.0.0', Table: '1.1.0', Scene3D: '1.2.0', VariantSet: '1.0.0',
   Decision: '1.0.0', Image: '1.0.0', PdfDocument: '1.0.0', SitePlacement: '1.0.0', Terrain: '1.0.0', RoomSheet: '1.0.0',
-  FinishLayout: '1.0.0',
+  FinishLayout: '1.1.0',
 } as const;
 /** Contract ids that planned types reference before any producer exists (not in the registry yet). */
 export const UNREGISTERED_PLANNED: readonly ContractId[] = ['SitePlacement', 'Terrain'];

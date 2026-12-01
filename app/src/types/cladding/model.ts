@@ -15,7 +15,12 @@ export const ICON = 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z';
 const Pt = z.tuple([z.number(), z.number()]);
 const Ring = z.array(Pt).min(3);
 
-export const ProductKind = z.enum(['tile', 'board', 'panel', 'paint', 'plaster', 'skirting']);
+export const ProductKind = z.enum([
+  'tile', 'board', 'panel', 'paint', 'plaster', 'skirting',
+  // full finishes (owner priority): floors, walls, ceilings, trims and build-up layers
+  'laminate', 'vinyl', 'carpet', 'stone', 'veneer', 'slat', 'wallpaper', 'resin', 'plasterboard', 'ceiling', 'acoustic',
+  'cornice', 'profile', 'primer', 'layer',
+]);
 export type ProductKind = z.infer<typeof ProductKind>;
 export const LocalProduct = z.object({
   id: z.string().min(1).max(80),
@@ -26,8 +31,12 @@ export const LocalProduct = z.object({
   thickness_mm: z.number().positive().max(100).optional(),
   pack: z.object({ pcs: z.number().int().positive().optional(), m2: z.number().positive().optional(), l: z.number().positive().optional(), kg: z.number().positive().optional() }).optional(),
   color: z.string().max(20).optional(),
-  /** paint: m²/l per coat; plaster: kg/m². */
+  /** paint / primer: m²/l per coat; plaster, resin: kg/m² per layer. */
   coverage: z.number().positive().max(100).optional(),
+  /** wallpaper / carpet roll. */
+  roll: z.object({ width_mm: z.number().positive().max(10000), length_mm: z.number().positive().max(100000) }).optional(),
+  /** wallpaper pattern repeat. */
+  repeat_mm: z.number().nonnegative().max(2000).optional(),
   price: z.object({ amount: z.number().nonnegative(), unit: z.enum(['pcs', 'm2', 'pack', 'l', 'kg', 'm']) }).optional(),
 });
 export type LocalProduct = z.infer<typeof LocalProduct>;
@@ -68,7 +77,7 @@ export const CladdingPart = z.object({
 });
 export type CladdingPart = z.infer<typeof CladdingPart>;
 
-export const BandKind = z.enum(['tiles', 'boards', 'paint', 'plaster', 'panel', 'none']);
+export const BandKind = z.enum(['tiles', 'boards', 'paint', 'plaster', 'panel', 'none', 'wallpaper', 'slats', 'carpet', 'resin', 'ceiling', 'veneer']);
 export type BandKind = z.infer<typeof BandKind>;
 export const BandDesign = z.object({
   id: z.string().min(1).max(12),
@@ -87,13 +96,25 @@ export const BandDesign = z.object({
   direction: z.enum(['u', 'v']).optional(),
   coats: z.number().int().min(1).max(5).optional(),
   wastePct: z.number().min(0).max(100).optional(),
+  // full finishes (all optional, additive)
+  finish: z.string().max(40).optional(),                                  // laminate, vinyl, engineered, microcement, epoxy, boazeria…
+  colour: z.object({ system: z.enum(['NCS', 'RAL', 'manufacturer', 'hex']), code: z.string().min(1).max(40), hex: z.string().max(9).optional() }).optional(),
+  primer: z.boolean().optional(),
+  module: z.object({ width_mm: z.number().positive().max(5000), gap_mm: z.number().min(0).max(500).optional(), length_mm: z.number().positive().max(10000).optional(),
+    repeat_mm: z.number().min(0).max(2000).optional(), match: z.enum(['straight', 'offset', 'random']).optional(), battens_mm: z.number().positive().max(2000).optional() }).optional(),
+  ceiling: z.object({ system: z.enum(['plasterboard', 'suspended', 'stretch', 'slats', 'acoustic']), drop_mm: z.number().min(0).max(2000).optional(), levels: z.number().int().min(1).max(5).optional(),
+    cove: z.object({ width_mm: z.number().positive().max(1000), led: z.boolean() }).optional(), hatches: z.number().int().min(0).max(50).optional() }).optional(),
+  layers: z.array(z.object({ material: z.string().min(1).max(60), thickness_mm: z.number().min(0).max(500), product: z.string().optional() })).max(12).optional(),
 });
 export type BandDesign = z.infer<typeof BandDesign>;
 
 export const SurfaceDesign = z.object({
   surface: z.string(),
   bands: z.array(BandDesign).max(12),
-  skirting: z.object({ product: z.string(), height_mm: z.number().positive().max(300).default(60) }).optional(),
+  skirting: z.object({ product: z.string(), height_mm: z.number().positive().max(300).default(60), profile: z.string().max(40).optional() }).optional(),
+  /** Other trims: cornice (ceiling perimeter), corner beads (opening edges), transitions (doors), edge profiles. */
+  trims: z.array(z.object({ kind: z.enum(['cornice', 'edge', 'corner_bead', 'transition']), product: z.string(), height_mm: z.number().positive().max(500).optional(), profile: z.string().max(40).optional() })).max(8).optional(),
+  expansionGap_mm: z.number().min(0).max(50).optional(),
 });
 export type SurfaceDesign = z.infer<typeof SurfaceDesign>;
 

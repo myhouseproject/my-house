@@ -985,3 +985,24 @@ After lazy-loading every R2 shell view the shell is at **299.9 KB gz of the 300 
 js-yaml (~104 KB raw) and the floor plan/schedule/survey/model command modules sit in the entry chunk because the
 runtime registry imports the plugins eagerly; any further growth trips the bench job. Suggest: register plugins with
 lazy `commands`/`outputs` or move YAML parsing to a lazily imported store module.
+
+## A2-09 – Finishes (owner priority) and FinishLayout 1.1 (registered, approved by the tech lead)
+- Cladding is now **Wykończenia / Finishes** (type id stays `myhouse.cladding`): floors, walls, ceilings and trims.
+  Families: tiles / stone / veneer (pieces + cut plan), boards / laminate / vinyl (pieces, stagger pattern), wall panels,
+  paint (NCS / RAL / manufacturer code, primer + coats), decorative plaster, microcement / epoxy (`resin`), wallpaper
+  (roll, repeat, match → drops and rolls), slats / lamele (module, gap, battens), carpet (roll strips), ceiling systems
+  (plasterboard with drops / levels / LED cove / hatches, suspended grid, stretch, slat, acoustic), floor build-up layers
+  (finished floor level), trims (skirting with corners and door ends, cornice, corner beads, transitions, edge profiles),
+  expansion gap; cost per line when the product has a price in a matching unit.
+- **FinishLayout@1.1.0** (`contracts/r2.ts`, CATALOGUE_V1; 1.0.0 stays registered in SUPERSEDED_V1; CHANGELOG entry;
+  `sdk/ports.ts C.FinishLayout = '1.1.0'`): band kinds `wallpaper | slats | carpet | resin | ceiling | veneer`, band
+  `finish`, `colour {system, code, hex?}`, `module {width_mm, gap_mm?, length_mm?, repeat_mm?, match?}`,
+  `ceiling {system, drop_mm?, levels?, cove?, hatches?}`, `layers[]`; finish `finishedLevel_mm`, `expansionGap_mm`,
+  `trims[] {kind, product?, length_m, height_mm?, profile?, corners?}`. Pieces are published for tiles, boards, panel and
+  veneer bands; the other kinds are area finishes (E: paint-like fill with `colour.hex` or the product swatch; wallpaper
+  drops every `module.width_mm`, slats `width + gap` stripes, ceiling board joints; C: same on unfoldings and plans).
+- New commands: `cladding.applyToSurfaces { surfaces[], product, productKind? }` (whole floor / all walls / whole room in
+  one click), `cladding.setTrims { surface, trims?, skirtingProfile?, skirtingHeight_mm?, expansionGap_mm? }`.
+- Requests: (B) ProductRef 1.2 optional `kind` (the Finishes product families above), `roll {width_mm, length_mm}`,
+  `repeat_mm`, `coverage` – today the library category (tile/board/paint/material) + tags/name refine the family.
+  (E/C) render the new kinds as described above.
