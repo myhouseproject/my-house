@@ -8,3 +8,7 @@ export { InThreadExecutor, createWorkerExecutor, serveComputeWorker, isAbort } f
 export type { ComputeExecutor, ComputeTask, ComputeResult, MessageEndpoint } from './scheduler';
 export { diffPayload } from './diff';
 export type { PayloadDiff } from './diff';
+export { verifyDependsOn, verifyComponent } from './verify';
+export type { DependsOnMismatch } from './verify';
+export { createCellDb } from './cells';
+export { bridge, adapt, createAdapterRegistry, defaultAdapters } from './adapters';
