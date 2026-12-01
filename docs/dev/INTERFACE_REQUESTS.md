@@ -207,3 +207,74 @@ simplified ribbon (Ctrl F1) globally. **Option:** `ui.ribbon?: ComponentType<Edi
 
 ## 11. Approvals count (R0 placeholder)
 There is no approvals source yet. The rail badge shows the number of `to_verify` components as a stand-in.
+
+---
+
+# R1 – F platform
+
+No frozen file was edited. Everything below works today through local extension types in owned folders; the requests
+are to freeze / integrate them.
+
+## IR-F-01 – `EditorProps.frame` (editor template + tab lifecycle) – please freeze `sdk/frame.ts`
+The shell passes `frame: EditorFrame` to every editor (read with `frameOf(props)`):
+`restored` (view state cached at the last deactivation), `registerLifecycle({ canDeactivate, onDeactivate,
+hasUncommittedToolState, commitToolState, discardToolState })` (E01-F01-S04), `setRibbon(tabs, homeGroups)` (type ribbon
+tabs after Home/Insert/Analyze/View; also listed in the Ctrl K `>` palette), `setStatus(items)` (status bar),
+`highlight: Urn[]` (IO-panel hover, E05-F04-S01), `readOnly` (past version ?at=), `focusMode`, `prefs: DisplayPrefs`
+(units mm/cm/m display only, density, touch, keyboard – use `formatDisplayLength` / `parseDisplayLength`),
+`beginInteraction()/endInteraction()` (drag preview coalesced to frames, full propagation on pointer-up, E06-F02-S05),
+`dispatchGrouped(type, payload, group)` (continuous edit = one undo step), `notify(message, tone)`.
+**Proposal:** `EditorProps.frame?: EditorFrame` (optional, so the conformance kit renders without it).
+**Ask to C and E:** call `frame.registerLifecycle` (3D: return camera/selection from `onDeactivate`, restore from
+`frame.restored`), contribute type tabs with `frame.setRibbon`, honour `frame.readOnly` and `frame.highlight`.
+The shell also passes `stageFile` and `notify` (R0-IR-01) as extra props.
+
+## IR-F-02 – phone Capture ⊕ hook – please freeze `sdk/capture.ts`
+`plugin.ui.capture?: { label: Localized; order?: number; view: () => Promise<{ default: ComponentType<CaptureProps> }> }`.
+Route `#/capture` (phone bottom nav ⊕) renders the first registered capture view; `CaptureProps` = workspace,
+components of the type, `dispatch(component, type, payload, opts)`, `createComponent(name)`, `stageFile`, `done()`.
+**Ask to D (survey):** provide `ui.capture` in `types/survey` (quick reading entry). Without any hook ⊕ opens New component.
+
+## IR-F-03 – `MappingDialog` props (D owns `shell/mapping/`)
+Mount point: `shell/editor/mappingSlot.tsx` → `registerMappingDialog(MappingDialog)` at integration (e.g. in
+`shell/main.tsx`). Props (`MappingDialogProps`): `open, onClose, workspace, target, connector, targetPort, source?
+{ component, name, port }, sourcePayload, locale, onSave(mapping | null)`; the IO panel turns `onSave` into
+`runtime.updateConnector(target, id, { mapping })` (one undo step). A minimal built-in editor is used until registered.
+
+## IR-F-04 – `CommandDef.fuzz` (optional generator)
+`fuzz?: (parts, rng) => P[]` – candidate payloads for the 300-step fuzz (`sdk/fuzz.ts`); `defineCommand({ fuzz })`
+already attaches it. Without it the harness jitters `examples`. Please freeze next to R0-IR-02 `examples`.
+
+## IR-F-05 – `ProjectRuntime` additions (implemented in `runtime/runtime.ts` as `Runtime`; shell checks each)
+`save(message, { name, auto, restoredFrom })`, `nameVersion(name)` (Ctrl S), `historyOf({ component, limit })`,
+`versionDiff(version, component)`, `loadAt(version)` (read-only engine), `restoreFrom(version, component)`
+(new core command `core.replaceDefinition`), `resolveConflict(id, 'mine' | 'theirs')`, `staleConnectors()`,
+`planRefreshAll()` / `applyRefreshAll(plan)`, `beginInteraction/endInteraction`, `shadow(component)`, `lastImpact()`,
+`verifyDependsOn()`, `exportWorkspaceZip()` / `importWorkspaceZip(file)`, `openSaved(id)`, `dispatchTo(from, …)`.
+Snapshot additions: `saved` (undo entries already saved – undo survives autosave), `lastSaved`.
+Semantics changes to note: **autosave** (shell, ~2.5 s idle) commits versions with trailers; `undo` is no longer
+cleared by `save()`; drafts may carry `revert` patches (undo past a saved version).
+Commit messages carry trailers `Myhouse-Author`, `-On-Behalf`, `-Version-Name`, `-Autosave`, `-Components`,
+`-Impact` (JSON impact summary; `renderImpactMarkdown()` renders it for PR bodies, E06-F03-S04).
+
+## IR-F-06 – `EditorProps.dispatch` opts `group`
+Continuous edits should be one undo step without the frame: `dispatch(type, payload, { group })` → bus `group`.
+Today: `frame.dispatchGrouped`.
+
+## IR-F-07 – package.json / scripts (not owned)
+- `"bench": "MYHOUSE_BENCH=1 vitest run src/engine/perf.test.ts"`, `"nightly": "MYHOUSE_NIGHTLY=1 vitest run src/migrate/nightly.test.ts"`.
+- devDependencies `axe-core` (replace the dependency-free checks in `docs/dev/a11y/audit.mjs` with axe rules) and
+  optionally `puppeteer-core` (CI installs it ad hoc in `/tmp/pt` today). Move `docs/dev/perf/*.mjs` to `app/scripts/` if preferred.
+- `src/main.tsx` boot error ("Nie udało się uruchomić aplikacji") should follow the error copy (what, why, what to do;
+  code in a details expander) – E36-F02-S05.
+
+## IR-F-08 – contract adapters
+`engine/adapters.ts` bridges MINOR versions (`bridge(produced, needed)`; built-in identity adapters 1.0→1.1 for
+Geometry.Level, RoomSet, SurfaceSet, Table, Scene3D); a major mismatch is a hard error naming both versions (connector
+broken; shown in the IO panel). **Ask to B (contracts):** when a minor adds a REQUIRED field, register a real upgrade
+adapter in `BUILTIN_ADAPTERS` (or we move the registry next to `contracts/index.ts`).
+
+## IR-F-09 – cell engine for plugins
+`sdk/cells.ts` re-exports `engine/cells.ts` (Salsa-style memoised cells with recorded reads, early cutoff, lineage).
+`kernel/` cannot import it (purity rule): if A wants it inside the kernel, move `engine/cells.ts` to `kernel/cells.ts`
+(it has no imports) and re-export from engine/sdk.
