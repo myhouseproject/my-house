@@ -12,7 +12,7 @@ is green (14 test files, 108 tests, ~5 s).
 | `sdk/ui/` | Editor primitives extracted from `ui/Plan.tsx`, `ui/Panels.tsx`, `ui/common.tsx`: `Viewport` (SVG mm viewport: pan, wheel zoom around cursor, pinch, click-select on `[data-id]`, tool drag hooks), `ValueBox` + `DecisionBar` (dimension box with the measured-value decision), `ParamRow` (claim stack + inline set), `InspectorRows`/`InspectorHeader`, `ProvenanceGlyph`/`StatusPill`, `Icon`, `L()` for PL/EN, `PlannedEditor` |
 | `sdk/catalog.ts` | `BUILTIN_TYPES` (23 types) and `createBuiltinRegistry()`; `@scaffold` markers |
 | `sdk/conformance.ts` | Conformance kit (`runConformance`, `formatReport`) – see below |
-| `sdk/contract-shapes.ts` | Loose stand-in zod shapes per contract, used by the kit until `contracts/index.ts` lands |
+| ~~`sdk/contract-shapes.ts`~~ | Removed at integration: the kit validates against `app/src/contracts` (see INTEGRATION_NOTES.md) |
 | `sdk/boundaries.ts` | Import scanner (TypeScript `preProcessFile`, so strings/comments never false-positive) |
 | `sdk/scaffold.ts`, `scripts/new-type.ts` | Plugin template + CLI |
 | `sdk/pipeline.ts`, `scripts/gen-fixtures.ts` | Producer → consumer chain on synthetic data (floorplan → model → schedule/room) that generates the consumers' JSON fixtures; a test fails if they drift |
