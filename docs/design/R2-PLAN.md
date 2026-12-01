@@ -1,7 +1,9 @@
 # R2 – Interiors & documentation: work plan for the agent team
 
-Goal (backlog-summary §2, R2): **the MVP. The couple chooses R07 tiles from real options, and the tiler receives a
-correct, version-stamped cut plan.** 71 stories. Base branch: `feature/r2`. Read first: `docs/design/system-design.md`,
+Goal (revised by the owner 2026-12-01): **fit out and document any room end to end – real products to contractor-ready
+drawings.** Finishes are first-class and broad (floors, walls, ceilings: paint, plaster, wallpaper, panels and slats,
+boards, laminate/LVT, stone, microcement, tiles, suspended/plasterboard ceilings, skirting, cornices, trims); tiles are
+one finish among many. 71 stories + the finishes extension below. Base branch: `feature/r2`. Read first: `docs/design/system-design.md`,
 `docs/design/ux.md`, the R2 rows of `docs/design/backlog.csv` for your epics, `docs/design/R1-PLAN.md` (rules still
 apply) and `docs/dev/*` (R1 notes, INTERFACE_REQUESTS.md, PERF.md).
 
@@ -31,10 +33,12 @@ apply) and `docs/dev/*` (R1 notes, INTERFACE_REQUESTS.md, PERF.md).
    and parity scripts take paths as arguments and write their output outside the repo.
 2. Options A/B/C are a platform concept (F: E08-F03-S01 → VariantSet); cladding uses it first.
 
-## Exit criteria (backlog-summary §2, R2)
-1. Options A/B/C quantities and cut lists equal the legacy Python engine on every surface (local parity), and the
-   Python tile engine is retired (already removed from the repo; parity proven against the private legacy copy).
-2. The R07 sheet set generates in ≤ 10 s, vector and true to scale (the real tiler confirming it is the owner's step).
-3. A 10 mm width change after publishing flags the sheets stale within 1 s.
-4. D-CEILING (cabinet vs ceiling height) and D-ART-DR11 (wall-mounted item in front of a door opening) are detected by checks.
-5. An option switch updates 3D in ≤ 300 ms on the phone profile.
+## Exit criteria (revised by the owner 2026-12-01)
+1. In any room: finishes of every kind on floors, walls and ceilings (see goal) with build-ups, quantities and costs;
+   furniture, lighting, sockets and plumbing points; options A/B/C for any component, visible in 3D.
+2. Room sheet with wall unfoldings, sections, façade elevations and sheet sets (electrician, plumber, finishes/tiler,
+   permit) as true-to-scale vector PDF.
+3. An upstream change (wall 10 mm wider) flags affected drawings stale within 1 s.
+4. Checks find the known issues (D-CEILING, D-ART-DR11, clearances, clashes).
+5. Products from the library, documents and photos linked to the house; 'why is this value' traces every number.
+Regression only: tile layouts equal the legacy Python engine (proven: 119/119).
