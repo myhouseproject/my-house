@@ -154,3 +154,17 @@ describe('keyboard order and spoken description (E05-F01-S03)', () => {
     expect(d).toBe('Rzut Parter, Floor plan; 1 input: Measurements from Inwentaryzacja Parter; feeds Zestawienie; status up to date');
   });
 });
+
+describe('incompatible drop explanation (E05-F02-S07)', () => {
+  it('names the refused type, the data type and suggests types with a compatible input', async () => {
+    const { explainRefusal } = await import('./graph');
+    const { createRegistry } = await import('../../sdk/define');
+    const { BUILTIN_TYPES } = await import('../../sdk/catalog');
+    const reg = createRegistry(BUILTIN_TYPES);
+    const r = explainRefusal(reg, 'myhouse.floorplan', 'ProductRef@1.0.0', 'pl');
+    expect(r.text).toMatch(/nie przyjmuje danych: .+\. Czy chodziło o: /);
+    expect(r.suggestions.length).toBeGreaterThan(0);
+    for (const id of r.suggestions) expect(reg.get(id)!.manifest.ports.inputs.some(i => i.contract.startsWith('ProductRef'))).toBe(true);
+    expect(explainRefusal(reg, 'myhouse.floorplan', 'ProductRef@1.0.0', 'en').text).toMatch(/doesn't accept .+\. Did you mean/);
+  });
+});

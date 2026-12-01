@@ -324,3 +324,30 @@ export function nodeDescription(graph: Graph, id: string, o: { locale: 'pl' | 'e
   ];
   return parts.filter(Boolean).join('; ');
 }
+
+// ---------- incompatible drop explanation (E05-F02-S07) ----------
+
+/** Types that would accept `sourceContract` (ranked: same category as the refused target, ready before basic/planned). */
+export function suggestConsumers(registry: TypeRegistry, sourceContract: string, refusedTypeId?: string, max = 3): string[] {
+  const refused = refusedTypeId ? registry.get(refusedTypeId) : undefined;
+  const rank = { ready: 0, basic: 1, preview: 2, planned: 3 } as const;
+  return registry.list()
+    .filter(p => p.manifest.id !== refusedTypeId && p.manifest.ports.inputs.some(i => contractsCompatible(sourceContract, i.contract)))
+    .sort((a, b) => Number(b.manifest.category === refused?.manifest.category) - Number(a.manifest.category === refused?.manifest.category)
+      || rank[a.manifest.maturity] - rank[b.manifest.maturity] || a.manifest.id.localeCompare(b.manifest.id))
+    .slice(0, max).map(p => p.manifest.id);
+}
+
+/** "Rzut kondygnacji nie przyjmuje danych: Produkty. Czy chodziło o: Wyposażenie?" */
+export function explainRefusal(registry: TypeRegistry, targetTypeId: string, sourceContract: string, locale: 'pl' | 'en'): { text: string; suggestions: string[] } {
+  const L = (l: Localized | undefined) => (l ? l[locale] : '');
+  const target = registry.get(targetTypeId);
+  const dt = dataTypeOf(sourceContract).label[locale];
+  const suggestions = suggestConsumers(registry, sourceContract, targetTypeId);
+  const names = suggestions.map(id => L(registry.get(id)?.manifest.name));
+  const tn = L(target?.manifest.name) || targetTypeId;
+  const text = locale === 'pl'
+    ? `${tn} nie przyjmuje danych: ${dt}.${names.length ? ` Czy chodziło o: ${names.join(' / ')}?` : ''}`
+    : `${tn} doesn't accept ${dt}.${names.length ? ` Did you mean ${names.join(' / ')}?` : ''}`;
+  return { text, suggestions };
+}

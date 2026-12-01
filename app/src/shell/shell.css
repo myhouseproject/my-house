@@ -435,3 +435,10 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-fmap select, .sh-fmap input { min-height: 32px; font: inherit; max-width: 100%; }
 .sh-fmap tr.is-missing th { color: var(--danger-fg); }
 .sh-fmap__h { font-size: 0.95em; margin: var(--s-2) 0 0; }
+
+/* ---- R2 incompatible drop (E05-F02-S07) ---- */
+.sh-refusal { max-width: 340px; border-color: var(--danger-line); }
+.sh-refusal p { margin: 0 0 var(--s-3); }
+.sh-node.is-shake { animation: sh-shake 320ms var(--ease) 1; outline: 2px solid var(--danger-line); }
+@keyframes sh-shake { 0%, 100% { translate: 0 0; } 20% { translate: -6px 0; } 40% { translate: 6px 0; } 60% { translate: -4px 0; } 80% { translate: 4px 0; } }
+@media (prefers-reduced-motion: reduce) { .sh-node.is-shake { animation: none; } }

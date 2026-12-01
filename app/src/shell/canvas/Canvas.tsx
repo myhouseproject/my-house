@@ -15,7 +15,7 @@ import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
 import {
-  autoLayout, buildGraph, compatibleInputs, contractsCompatible, fitView, keyboardOrder, lineageSets, nearestInDirection, nodeDescription, portPoint, wireMid, wirePath, zoomAt,
+  autoLayout, buildGraph, compatibleInputs, contractsCompatible, explainRefusal, fitView, keyboardOrder, lineageSets, nearestInDirection, nodeDescription, portPoint, wireMid, wirePath, zoomAt,
   type Box, type GraphEdge, type GraphNode, type View,
 } from './graph';
 
@@ -60,6 +60,8 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
   const [quick, setQuick] = useState<{ source?: Drag['source']; wx: number; wy: number; sx: number; sy: number } | null>(null);
   const [connectFrom, setConnectFrom] = useState<{ component: string; port?: string } | null>(null);
   const [cycle, setCycle] = useState<{ path: string[]; reason: string } | null>(null);
+  /** E05-F02-S07: explanation after an incompatible drop, with one-click create of a type that accepts the data. */
+  const [refusal, setRefusal] = useState<{ node: string; source: Drag['source']; text: string; suggestions: string[]; sx: number; sy: number; wx: number; wy: number } | null>(null);
   const [focusNode, setFocusNode] = useState<string | undefined>(focus);
   const gesture = useRef<{ kind: 'pan' | 'node'; id?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
 
@@ -197,8 +199,12 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
       if (inPort) {
         const [component, port] = inPort.dataset.portIn!.split('::');
         if (drag.ok.has(portKey(component, port))) tryConnect({ target: { component, port }, source: { component: drag.source.component, port: drag.source.port } });
-        else { const tn = nodeById.get(component); const ip = tn?.inputs.find(p => p.name === port); toast({ text: `${t('cv.refused')}: ${tn?.name} · ${ip ? L(ip.label) : port} ≠ ${dataTypeOf(drag.source.contract).label[locale]}`, tone: 'danger' }); }
-      } else if (node && node.dataset.node !== drag.source.component) setPicker({ node: node.dataset.node!, source: drag.source, sx: w.sx, sy: w.sy });
+        else refuse(component, w);
+      } else if (node && node.dataset.node !== drag.source.component) {
+        const tn = nodeById.get(node.dataset.node!);
+        if (tn && !tn.external && !tn.inputs.some(p => contractsCompatible(drag.source.contract, p.contract))) refuse(tn.id, w);
+        else setPicker({ node: node.dataset.node!, source: drag.source, sx: w.sx, sy: w.sy });
+      }
       else if (!node) setQuick({ source: drag.source, wx: w.x, wy: w.y, sx: w.sx, sy: w.sy });
       setDrag(null);
       return;
@@ -209,6 +215,11 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
       if (g.kind === 'node') { setSel({ kind: 'node', id: g.id! }); setFocusNode(g.id); ref.current?.querySelector<HTMLElement>(`[data-node="${CSS.escape(g.id!)}"]`)?.focus({ preventScroll: true }); }
       else setSel(null);
     }
+  };
+  const refuse = (component: string, w: { x: number; y: number; sx: number; sy: number }) => {
+    const tn = nodeById.get(component); if (!tn || !drag) return;
+    const r = explainRefusal(registry, tn.typeId, drag.source.contract, locale);
+    setRefusal({ node: component, source: drag.source, ...r, sx: w.sx, sy: w.sy, wx: w.x + 40, wy: w.y + 60 });
   };
   const onWheel = (e: React.WheelEvent) => {
     const r = ref.current!.getBoundingClientRect();
@@ -332,7 +343,7 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
             })()}
             {graph.nodes.map(n => boxes[n.id] && (
               <NodeCard key={n.id} node={n} box={boxes[n.id]} mode={mode} selected={sel?.kind === 'node' && sel.id === n.id}
-                dim={!!dimmed(n.id)} cycle={cycleSet.has(n.id)} focusable={(focusNode ?? order[0]?.id) === n.id}
+                dim={!!dimmed(n.id)} cycle={cycleSet.has(n.id)} shake={refusal?.node === n.id} focusable={(focusNode ?? order[0]?.id) === n.id}
                 aria={{ level: orderIdx.get(n.id)?.level ?? 1, pos: (orderIdx.get(n.id)?.i ?? 0) + 1, size: order.length, label: describe(n.id) }}
                 rel={lineage && sel?.kind === 'node' ? (lineage.up.has(n.id) ? 'up' : lineage.down.has(n.id) ? 'down' : undefined) : undefined}
                 drag={drag} onPointerDown={e => onNodePointerDown(e, n.id)} onPortDown={onPortDown}
@@ -341,6 +352,17 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
             ))}
           </div>
           {drag && <div className="sh-cv__dragtip" style={{ left: drag.x * view.k + view.x + 14, top: drag.y * view.k + view.y + 14 }}>{t('cv.dragHint', { port: dataTypeOf(drag.source.contract).label[locale] })}</div>}
+          {refusal && (
+            <div className="sh-cv__popover sh-refusal" role="alertdialog" aria-labelledby="sh-refusal-t" style={{ left: Math.max(8, Math.min(refusal.sx, size.width - 340)), top: Math.max(8, Math.min(refusal.sy, size.height - 200)) }}
+              onKeyDown={e => { if (e.key === 'Escape') setRefusal(null); }}>
+              <p id="sh-refusal-t">{refusal.text}</p>
+              <div className="ds-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                {refusal.suggestions.map((id, i) => <Button key={id} size="sm" variant={i === 0 ? 'primary' : 'secondary'} icon={I.create} autoFocus={i === 0}
+                  onClick={() => { quickCreate(id, refusal.source, refusal.wx, refusal.wy); setRefusal(null); }}>{locale === 'pl' ? 'Utwórz: ' : 'Create '}{L(registry.get(id)!.manifest.name)}</Button>)}
+                <Button size="sm" variant="ghost" onClick={() => setRefusal(null)} autoFocus={!refusal.suggestions.length}>{t('c.close')}</Button>
+              </div>
+            </div>
+          )}
           {picker && <PortPicker picker={{ ...picker, sx: Math.min(picker.sx, size.width - 316), sy: Math.min(picker.sy, size.height - 240) }} graph={graph} onClose={() => setPicker(null)} onConnect={port => { tryConnect({ target: { component: picker.node, port }, source: { component: picker.source.component, port: picker.source.port } }); setPicker(null); }} />}
           {quick && <QuickAdd quick={{ ...quick, sx: Math.min(quick.sx, size.width - 316), sy: Math.min(quick.sy, size.height - 420) }} onClose={() => setQuick(null)} onPick={type => { quickCreate(type, quick.source, quick.wx, quick.wy); setQuick(null); }}
             onMore={() => { const q = quick; setQuick(null); overlays.openNew({ ws: ws.id, source: q.source }); }} />}
@@ -383,8 +405,8 @@ export function ConnectionsCanvas({ focus, mode }: { focus?: ComponentId; mode: 
 }
 
 // ---------- node card ----------
-function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable, onConnectMenu, aria }: {
-  node: GraphNode; box: Box; mode: CanvasMode; selected: boolean; dim: boolean; cycle: boolean; rel?: 'up' | 'down'; drag: Drag | null; focusable: boolean; onConnectMenu?(port: string): void;
+function NodeCard({ node: n, box, mode, selected, dim, cycle, shake, rel, drag, onPointerDown, onPortDown, onOpen, onFocus, focusable, onConnectMenu, aria }: {
+  node: GraphNode; box: Box; mode: CanvasMode; selected: boolean; dim: boolean; cycle: boolean; shake?: boolean; rel?: 'up' | 'down'; drag: Drag | null; focusable: boolean; onConnectMenu?(port: string): void;
   aria?: { level: number; pos: number; size: number; label: string };
   onPointerDown(e: RPointerEvent): void; onPortDown(e: RPointerEvent, n: GraphNode, port: string, contract: string): void; onOpen(): void; onFocus(): void;
 }) {
@@ -395,7 +417,7 @@ function NodeCard({ node: n, box, mode, selected, dim, cycle, rel, drag, onPoint
     <div data-node={n.id} role="treeitem" tabIndex={focusable ? 0 : -1} aria-selected={selected}
       aria-level={aria?.level} aria-posinset={aria?.pos} aria-setsize={aria?.size} aria-keyshortcuts="Enter C I ArrowLeft ArrowRight ArrowUp ArrowDown Tab Home End"
       aria-label={aria?.label ?? t('cv.nodeAria', { name: n.name, type: n.external ? n.workspace ?? '' : typeName(n.typeId), status, i: n.inputs.length, o: n.outputs.length })}
-      className={cx('sh-node', selected && 'is-selected', dim && 'is-dim', cycle && 'is-cycle', n.external && 'is-ghost', n.planned && 'is-planned', rel && `is-${rel}`)}
+      className={cx('sh-node', selected && 'is-selected', dim && 'is-dim', cycle && 'is-cycle', shake && 'is-shake', n.external && 'is-ghost', n.planned && 'is-planned', rel && `is-${rel}`)}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderLeftColor: cat.color }}
       onPointerDown={onPointerDown} onDoubleClick={onOpen} onFocus={onFocus}>
       {mode === 'wire' && !n.external && n.outputs.length > 0 && onConnectMenu && (
