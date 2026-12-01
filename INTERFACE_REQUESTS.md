@@ -1,0 +1,63 @@
+# Interface requests from the Plugins engineer (R0)
+
+Frozen files were not edited. Each request says what the plugins do today as a workaround.
+
+## R0-IR-01 – `EditorProps.stageFile` (and `notify`)
+`EditorProps` has `blobUrl` but no way to store a file. The Documents editor needs the runtime's
+`stageFile(component, file) → { path, sha256, size }`.
+**Proposal:** add to `EditorProps`: `stageFile(file: File): Promise<{ path: string; sha256: string; size: number }>` and
+`notify(message: string): void`.
+**Workaround:** `sdk/host.ts` reads them as optional extras (`hostExtras(props)`); the upload button is disabled with
+a message when the shell does not pass them. The shell can pass them today as extra props.
+
+## R0-IR-02 – command examples in `CommandDef`
+The conformance kit must exercise every command with valid payloads. `CommandDef` has no slot for that.
+**Proposal:** `CommandDef.examples?: (parts: Readonly<Parts>) => P[]` (also useful as AI tool examples).
+**Workaround:** `defineCommand({ examples })` attaches the function to the returned object; `examplesOf(cmd)` reads it.
+
+## R0-IR-03 – claims travel in the envelope
+Floor plan commands take the claim (status / intent / expression) from `ApplyContext.claim`, defaulting to
+`{ status: 'assumed' }`. The editor sends it via `dispatch(type, payload, { claim })`.
+**Please confirm** the command bus copies `CommandEnvelope.claim` into `ApplyContext.claim` (and replays it).
+
+## R0-IR-04 – payload `status` summary in contract schemas
+Every produced payload carries an optional top-level `status` (weakest provenance, system-design §1.5 "every payload
+carries a status summary"). Measurements uses it as its `statusOf` (→ `'to_verify'` while a reading awaits
+verification). **Please allow** `status?: ReadingStatus` on every contract schema (or keep objects non-strict), and
+implement `DataContract.statusOf` as `p => p.status`.
+
+## R0-IR-05 – contract shapes to reconcile with app/src/contracts
+Plugins keep private payload types (in each `types/<name>/model.ts`); the kit validates against loose stand-ins in
+`sdk/contract-shapes.ts`. At integration pass the real schemas: `runConformance(plugin, { contractSchema })`.
+Shapes produced today (field names follow §1.5 where it lists them):
+- `FileSet@1.0.0` `{ files: { blob, name, mime, size, sha256, pages? (count) }[] }`
+- `PdfPageSet@1.0.0` `{ pages: { blob, page (1-based), sizePt: [w,h], vector? }[] }`
+- `Measurements@1.0.0` `{ readings: { key, label, value_mm, status, datum (default 'finished'), expression?, pin?, evidence? }[], status? }`
+- `Geometry.Level@1.0.0` `{ level, walls: { urn, id, group, kind, axis, rect, thickness_mm, length_mm, z_bottom_mm, z_top_mm, status }[], frozen[], openings: { urn, id, type, host, axis, rect, along_mm, width_mm, sill_mm, head_mm, rooms: number[], label?, status }[], rooms: { urn, id, number, name, polygon, area_m2, perimeter_mm, clearHeight_mm, reported_area_m2?, status }[], status? }`
+- `RoomSet@1.0.0` rooms additionally carry `id` and `openings: { urn, id, type, width_mm, height_mm, sill_mm }[]`
+- `SurfaceSet@1.0.0` `{ surfaces: { urn ('…#R01.S3' | '.F' | '.C'), room, kind, polygon2d, frame3d { origin, u, v }, holes { urn, x, y, w, h }[], grossArea_m2, netArea_m2, perimeter_m, datum, status }[] }`
+- `SemanticModel@1.0.0` tables Levels/Rooms/Walls/Surfaces/Openings/Slabs/Roofs + relationships + measures `{ id, label, unit, expr, grain }`
+- `Scene3D@1.0.0` `{ units: 'mm', nodes: { id, pick (URN), layer, material, geometry: box{min,max} | prism{outline,z0,z1} | polygon{outline,z} }[], bounds, cut_mm? }`
+- `Table@1.0.0` `{ title, columns: { key, label {pl,en}, type, unit?, digits? }[], rows, totals }`
+- `RoomSheet@1.0.0` (room type, listed in §1.4 but not in the §1.5 catalogue) `{ room | null, walls[], openings[], readings[] }`
+Contract ids referenced by placeholders but missing from the §1.5 table: `FinishLayout`, `SitePlacement`, `Terrain`,
+`RoomSheet`. `Geometry.Building` and `LevelDefs` have no producer in R0 (model does not publish them yet), so
+`section` and `garden` cannot be connected until R2.
+
+## R0-IR-06 – planned types have no compute
+Placeholders declare output ports but `outputs: {}` (`pluginProblems` allows this only for `maturity: 'planned'`).
+**Please** have the engine report such ports as freshness `planned`, not `error`.
+
+## R0-IR-07 – part versions in `PartRef.schema`
+The SDK writes `PartRef.schema = '<part path>/<version>'` (`partRefs(plugin)`) and reads the trailing number
+(`partVersionOf`, also accepts `…@<n>`). A missing PartRef means "current version". **Store agent:** create
+components with `partRefs(plugin)` and load with `loadParts(plugin, loaded)` (migrations before validation).
+
+## R0-IR-08 – connector filter from an editor
+The room sheet wants to switch rooms. Changing a connector filter is a platform command. Until editors may dispatch
+`core.updateConnector`, the room type keeps its own selection part (`room.yaml { room }`, command `room.selectRoom`)
+that applies on top of the connector's element filter. **Question:** may editors dispatch `core.*` commands?
+
+## R0-IR-09 – compute is synchronous in R0
+`OutputDef.compute` may return a Promise per the interface; all built-ins are synchronous and the kit currently
+fails async compute (so determinism checks stay simple). Relax when the worker scheduler lands.
