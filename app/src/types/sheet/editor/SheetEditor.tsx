@@ -135,7 +135,7 @@ export default function SheetEditor(props: EditorProps) {
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
   return (
-    <div className="mh-sheet">
+    <div className="mh-sheetset">
       {!frame && <div className="sh-bar">
         <button className="btn sm" disabled={readOnly} onClick={() => dispatch('sheet.addSheet', {})}>{t('Nowy arkusz', 'New sheet')}</button>
         <button className="btn sm" onClick={() => startExport('export')}>{t('Eksport PDF', 'Export PDF')}</button>
