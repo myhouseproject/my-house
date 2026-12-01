@@ -262,9 +262,15 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     insert: [
       { id: 'wire', label: t('rb.wiring'), commands: [
         { id: 'connect', label: t('ed.connect'), icon: I.link, onClick: openIO, disabled: readOnly },
-        { id: 'source', label: t('ed.createSource'), icon: I.plug, size: 'small', disabled: readOnly || !m?.ports.inputs.length, onClick: () => { const p = m!.ports.inputs[0]; s.overlays.openNew({ ws, consumer: { component: c.id, port: p.name, contract: p.contract } }); } },
+        { id: 'source', label: t('ed.createSource'), icon: I.plug, size: 'small', disabled: readOnly || !m?.ports.inputs.length, onClick: () => {
+          // the one unconnected input goes straight to the dialog; with several, the connections panel lists a
+          // "Utwórz źródło" per input (the first input is often already connected – e.g. surfaces of Wykończenia)
+          const open = m!.ports.inputs.filter(p => !c.connectors.some(k => k.target.port === p.name));
+          if (open.length === 1 || m!.ports.inputs.length === 1) { const p = open[0] ?? m!.ports.inputs[0]; s.overlays.openNew({ ws, consumer: { component: c.id, port: p.name, contract: p.contract } }); }
+          else openIO();
+        } },
         { id: 'import', label: locale === 'pl' ? 'Importuj plik…' : 'Import file…', icon: I.download, size: 'small' as const, disabled: readOnly, onClick: () => pickAndImport({ component: c.id }) },
-        { id: 'consumer', label: t('rb.newConsumer'), icon: I.create, size: 'small', disabled: readOnly || !m?.ports.outputs.length, onClick: () => { const o = m!.ports.outputs[0]; s.overlays.openNew({ ws, source: { component: c.id, port: o.name, contract: o.contract } }); } },
+        { id: 'consumer', label: t('rb.newConsumer'), icon: I.create, size: 'small', disabled: readOnly || !m?.ports.outputs.length, onClick: () => { if (m!.ports.outputs.length > 1) { openIO(); return; } const o = m!.ports.outputs[0]; s.overlays.openNew({ ws, source: { component: c.id, port: o.name, contract: o.contract } }); } },
       ] },
     ],
     // D-R2-05/12: type templates for the selected room ("Łazienka – wykończenie dla R07")

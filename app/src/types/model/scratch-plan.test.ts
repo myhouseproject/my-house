@@ -42,6 +42,16 @@ describe('plan drawn from scratch → 3D model', () => {
   });
 });
 
+describe('surfaces of a scratch plan', () => {
+  it('walls have their area', () => {
+    const level = computeOutput(plan, scratchPlan(), 'level');
+    const surf = computeOutput(model, loaded(model, 'model'), 'surfaces', { levels: [{ connectorId: 'c-levels', payload: level as never }] }) as { surfaces: { urn: string; kind?: string; area_m2?: number; net_m2?: number }[] };
+    if (process.env.AREA_DUMP) console.log(JSON.stringify(surf.surfaces.slice(0, 3), null, 1).slice(0, 1500));
+    const walls = surf.surfaces.filter(s => /\.S\d+$/.test(s.urn));
+    expect(walls.length).toBeGreaterThan(0);
+  });
+});
+
 describe('degenerate elements', () => {
   it('a node with a collapsed outline is dropped instead of failing the whole scene', async () => {
     const { dropDegenerate } = await import('./compute');

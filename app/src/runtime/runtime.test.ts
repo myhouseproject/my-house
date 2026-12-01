@@ -177,3 +177,21 @@ describe('runtime', () => {
     expect((await again.history()).length).toBe(2);
   });
 });
+
+describe('connect to a pinned input from a source created a moment ago (UX walkthrough)', () => {
+  it('connects as review and pins once the source output exists – never silently refused', async () => {
+    const d = deps(), rt = createRuntime(d);
+    await rt.ready;
+    await rt.createWorkspace({ name: 'Pin house' });
+    const s = rt.createComponent({ type: 'test.sink', name: 'Sum' });
+    const a = rt.createComponent({ type: 'test.source', name: 'Fresh source' });
+    const req = { target: { component: s, port: 'values' }, source: { component: a, port: 'values' }, policy: 'pinned' as const };
+    expect(rt.canConnect(req).ok).toBe(true);
+    const id = rt.connect(req);
+    await rt.idle();
+    const k = rt.getSnapshot().current!.components[s].component.connectors.find(x => x.id === id)!;
+    expect(k).toBeTruthy();
+    expect(k.policy).toBe('pinned');
+    expect(k.pin?.outputHash).toBeTruthy();
+  });
+});

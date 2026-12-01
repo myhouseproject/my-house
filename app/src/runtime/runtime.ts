@@ -485,7 +485,17 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       return { id, target: { port: req.target.port }, source: { component: ref, port: req.source.port }, policy,
         ...(policy === 'pinned' && hash ? { pin: { outputHash: hash, at: clock(), ...(ext && !('error' in ext) && ext.label ? { label: ext.label } : {}) } } : {}), ...(req.filter ? { filter: req.filter } : {}) };
     }
-    return { id, target: { port: req.target.port }, source: { component: req.source.component, port: req.source.port }, policy: req.policy ?? inPort?.defaultPolicy ?? 'review', ...(req.filter ? { filter: req.filter } : {}) };
+    // a 'pinned' input can't carry its pin before the source has been computed (e.g. a source created a moment ago):
+    // connect as 'review' and pin right after (connect() → pin()), instead of refusing the connection
+    const policy = req.policy ?? inPort?.defaultPolicy ?? 'review';
+    return { id, target: { port: req.target.port }, source: { component: req.source.component, port: req.source.port }, policy: policy === 'pinned' ? 'review' : policy, ...(req.filter ? { filter: req.filter } : {}) };
+  }
+  /** Same-workspace connection that should end up pinned (input default or explicit request) but has no pin yet. */
+  function wantsPin(state: ProjectState, req: ConnectRequest): boolean {
+    if (String(req.source.component).includes('/')) return false;
+    const c = state.components[req.target.component];
+    const inPort = c && registry.get(c.component.type.id)?.manifest.ports.inputs.find(p => p.name === req.target.port);
+    return (req.policy ?? inPort?.defaultPolicy) === 'pinned';
   }
 
   // ---------- E04-F03-S01: cross-workspace references (read-only) ----------
@@ -953,6 +963,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const check = checkConnect(o.state, req.target.component, k, bus);
       if (!check.ok) throw new Error(check.reason ?? 'Cannot connect');
       dispatch({ type: 'core.connect', target: target(req.target.component), payload: { connector: k as unknown as Json } });
+      if (wantsPin(o.state, req)) { try { pin(req.target.component, k.id); } catch { /* stays 'review' – the user can pin from the connection */ } }
       return k.id;
     },
     updateConnector: (t, connectorId, patch) => { dispatch({ type: 'core.updateConnector', target: target(t), payload: { connectorId, patch: patch as unknown as Json } }); },

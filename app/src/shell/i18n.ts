@@ -39,6 +39,8 @@ const S = {
   'ws.kind': ['Rodzaj', 'Kind'],
   'ws.description': ['Opis', 'Description'],
   'ws.create': ['Utwórz obszar roboczy', 'Create workspace'],
+  'new.notConnected': ['Składnik utworzono, ale nie połączono:', 'Created, but not connected:'],
+  'new.noCompatibleOutput': ['brak zgodnego wyjścia.', 'no compatible output.'],
   'ws.none': ['Nie masz jeszcze obszaru roboczego. Obszar roboczy to jedna działka albo jeden dom.', 'You have no workspace yet. A workspace is one plot or one house.'],
   'ws.notFound': ['Nie ma takiego obszaru roboczego – mógł zostać usunięty.', 'This workspace does not exist – it may have been deleted.'],
 
