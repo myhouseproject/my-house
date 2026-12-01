@@ -12,12 +12,13 @@ import {
   CRS_LABEL, GRID_CRS, convergenceDeg, fromLonLat, isGridCrs, pl2000For, projectToGrid, toLonLat, transform, type GridCrs, type XY,
 } from '../../contracts/geo';
 import { terrainHeightAt } from '../../contracts/site';
-import { boundaryDistances, buildingOf, featuresOut, frameOf as siteFrame, geoReference, sitePart, sitePlacement, terrainOut } from './compute';
-import type { GeoPart, LevelInput, SitePart } from './model';
+import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, sitePart, sitePlacement, terrainOut } from './compute';
+import type { LevelInput, SitePart } from './model';
 import { MapView, type LayerIssue, type MapData, type Tool, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
 import { findPlot } from './search';
+import { defaultRotation, footprintCentre, placeCentred, placementCheck, rotateKeepingCentre, withRotation } from './placement';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
 import './site.css';
 
@@ -36,12 +37,6 @@ const ICONS = {
   pan: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4.5a1.5 1.5 0 0 1 2.6-1.5L8 13',
   view3d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
 };
-
-/** Rotate the placement by `deg` (clockwise) about a grid point, keeping that point fixed. */
-function rotateAbout(g: GeoPart, c: XY, deg: number): GeoPart {
-  const th = (deg * Math.PI) / 180, de = g.origin.e - c[0], dn = g.origin.n - c[1];
-  return { ...g, origin: { ...g.origin, e: c[0] + de * Math.cos(th) + dn * Math.sin(th), n: c[1] - de * Math.sin(th) + dn * Math.cos(th) }, rotationDeg: (((g.rotationDeg + deg) % 360) + 360) % 360 };
-}
 
 export default function SiteEditor(props: EditorProps) {
   const { component, locale, dispatch, inputs, blobUrl } = props;
@@ -101,8 +96,10 @@ export default function SiteEditor(props: EditorProps) {
   const feats = useMemo(() => featuresOut(part, component.component.workspace, component.component.id), [part]);   // eslint-disable-line react-hooks/exhaustive-deps
   const geoRef = part.geo ? geoReference(part.geo) : null;
   const sun = useMemo(() => (geoRef ? sunPosition(geoRef.lonLat[0], geoRef.lonLat[1], part.sun.date, part.sun.time) : null), [geoRef?.lonLat[0], geoRef?.lonLat[1], part.sun.date, part.sun.time]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const distances = useMemo(() => boundaryDistances(part, levels), [part, inputs]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const setbackMin = (parcel: string, edge: number) => Math.max(0, ...part.setbacks.filter(s => s.parcel === parcel && (!s.edges || s.edges.includes(edge))).map(s => s.distance_mm));
+  const openings = useMemo(() => (levels.some(l => Array.isArray(l.openings)) ? levels.flatMap(l => (l.openings ?? []).filter(o => Array.isArray(o?.footprint)).map(o => ({ type: o.type, footprint: o.footprint as XY[] }))) : null), [inputs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const check = useMemo(() => placementCheck(part, building?.outline, openings), [part, building, openings]);
+  const distances = check.edges;
+  const pivot: XY = building ? footprintCentre(building.outline) : [0, 0];
 
   const mapData: MapData = useMemo(() => {
     const houseOutline = building && part.geo ? building.outline.map(pcsToView) : undefined;
@@ -123,7 +120,7 @@ export default function SiteEditor(props: EditorProps) {
       setbacks: (site.setbacks.flatMap(s => s.line ?? []) as XY[][]).map(r => r.map(pcsToView)),
       features: part.features.map(f => ({ id: f.id, kind: f.kind, type: f.geometry.type, coords: (f.geometry.type === 'point' ? [f.geometry.coords] : f.geometry.coords).map(q => toView(f.crs, q as XY)), ...(f.kind === 'building' && f.height_m ? { label: `${fmt(f.height_m, 1)} m` } : f.name ? { label: f.name } : {}) })),
       contours: showContours && part.terrain && part.geo ? contours(terrain, cstep).map(s => ({ a: pcsToView(s.a), b: pcsToView(s.b), major: Math.abs(s.level % (cstep * 5)) < 1 })) : [],
-      ...(houseOutline && building ? { house: { walls: building.walls.map(w => w.map(pcsToView)), outline: houseOutline, center: [houseOutline.reduce((s, q) => s + q[0], 0) / houseOutline.length, houseOutline.reduce((s, q) => s + q[1], 0) / houseOutline.length] as XY } } : {}),
+      ...(houseOutline && building ? { house: { walls: building.walls.map(w => w.map(pcsToView)), outline: houseOutline, center: pcsToView(footprintCentre(building.outline)) } } : {}),
       shadows,
       distances: building && part.geo ? distances.map(d => {
         const par = site.parcels.find(p => p.id === d.parcel)!, a = par.outline[d.edge] as XY, b = par.outline[(d.edge + 1) % par.outline.length] as XY;
@@ -133,7 +130,7 @@ export default function SiteEditor(props: EditorProps) {
           const f: XY = [a[0] + tt * dx, a[1] + tt * dy], dd = Math.hypot(q[0] - f[0], q[1] - f[1]);
           if (dd < bd) { bd = dd; best = q; foot = f; }
         }
-        return { a: pcsToView(best), b: pcsToView(foot), text: `${fmt(d.distance_mm / 1000)} m`, warn: d.distance_mm < setbackMin(d.parcel, d.edge) };
+        return { a: pcsToView(best), b: pcsToView(foot), text: `${fmt(d.distance_mm / 1000)} m`, warn: d.warn };
       }) : [],
       draft, ...(marker ? { marker } : {}),
       trueNorthDeg: part.geo ? -convergenceDeg(crs, toLonLat(crs, [part.geo.origin.e, part.geo.origin.n])) : 0,
@@ -175,15 +172,18 @@ export default function SiteEditor(props: EditorProps) {
     if (svc && s) { try { const r = await svc.elevation(s.id, { crs, points: [p] }); if (r.heights[0] !== null) return r.heights[0]; } catch { /* fall back */ } }
     return local !== null && part.geo ? part.geo.origin.h + local / 1000 : null;
   };
+  const ownGrid = (): XY[] | null => { const o = part.parcels.find(x => x.role === 'own'); return o ? o.outline.map(q => toView(o.crs, q)) : null; };
   const placeAt = (p: XY) => guard(t('Osadzam budynek…', 'Placing…'), async () => {
-    const rot = part.geo?.rotationDeg ?? 90;
-    const c = building ? [building.outline.reduce((s, q) => s + q[0], 0) / building.outline.length, building.outline.reduce((s, q) => s + q[1], 0) / building.outline.length] as XY : [0, 0] as XY;
-    const off = projectToGrid({ crs, origin: { e: 0, n: 0, h: 0 }, rotationDeg: rot }, c);
+    // keep a bearing already set; a first placement lays the building's long axis along the parcel's long axis
+    const rot = part.geo?.rotationDeg ?? defaultRotation(ownGrid(), building?.outline);
     const g = part.geo ? null : await groundAt(p);
     const h = part.geo?.origin.h ?? (g !== null ? Math.round((g + 0.3) * 100) / 100 : 100);
-    run('site.setGeo', { crs, origin: { e: p[0] - off[0], n: p[1] - off[1], h }, rotationDeg: rot, source: part.geo?.source ?? (g !== null ? t('teren z NMT + 0,30 m (do weryfikacji z PZT)', 'DTM + 0.30 m (verify)') : t('kliknięcie na mapie', 'map click')) }, t('Osadzenie budynku na mapie', 'Place building'));
-    setTool('move');
+    const next = placeCentred(crs, p, rot, pivot, h);   // footprint centre on the clicked point
+    run('site.setGeo', { ...next, source: part.geo?.source ?? (g !== null ? t('teren z NMT + 0,30 m (do weryfikacji z PZT)', 'DTM + 0.30 m (verify)') : t('kliknięcie na mapie', 'map click')) }, t('Osadzenie budynku na mapie', 'Place building'));
+    setTool('move'); setTab('place');
     if (view.mpp > 0.5) setView({ cx: p[0], cy: p[1], mpp: 0.15 });
+    const c = placementCheck({ ...part, geo: { ...next, ...(part.geo?.source ? { source: part.geo.source } : {}) } }, building?.outline, openings);
+    if (c.warnings.length) say(c.warnings.join(' '), 'error');
   });
   const quickStart = () => {
     const pick = (connector: string) => sources.find(s => s.connector === connector && s.ready);
@@ -213,8 +213,8 @@ export default function SiteEditor(props: EditorProps) {
   };
   const finishDraft = () => { if (draft.length >= 3) run('site.drawParcel', { crs, outline: draft }, t('Obrys działki', 'Parcel outline')); setDraft([]); setTool('pan'); };
   const moveHouse = (d: XY) => run('site.nudgeGeo', { de: d[0], dn: d[1] }, t('Przesunięcie budynku', 'Move building'));
-  const centerGrid = (): XY | null => mapData.house?.center ?? (part.geo ? [part.geo.origin.e, part.geo.origin.n] : null);
-  const rotateHouse = (deg: number) => { const c = centerGrid(); if (part.geo && c) run('site.setGeo', rotateAbout(part.geo, c, deg), t(`Obrót budynku ${fmt(deg, 1)}°`, `Rotate ${deg}°`)); };
+  // every rotation pivots on the footprint centre (the house turns in place instead of swinging round its insertion point)
+  const rotateHouse = (deg: number) => { if (part.geo) run('site.setGeo', rotateKeepingCentre(part.geo, deg, pivot), t(`Obrót budynku ${fmt(deg, 1)}°`, `Rotate ${deg}°`)); };
 
   const fetchTerrain = (margin: number) => guard(t('Pobieram wysokości terenu…', 'Fetching terrain…'), async () => {
     const s = firstReady('elevation');
@@ -336,13 +336,17 @@ export default function SiteEditor(props: EditorProps) {
   const [sbEdges, setSbEdges] = useState<number[]>([]);
   const ownParcel = part.parcels.find(p => p.role === 'own');
   const [geoForm, setGeoForm] = useState<{ e: string; n: string; h: string; rot: string; crs: GridCrs } | null>(null);
-  const gf = geoForm ?? (part.geo ? { e: part.geo.origin.e.toFixed(3), n: part.geo.origin.n.toFixed(3), h: part.geo.origin.h.toFixed(2), rot: part.geo.rotationDeg.toFixed(2), crs: part.geo.crs } : { e: view.cx.toFixed(2), n: view.cy.toFixed(2), h: '100', rot: '90', crs });
+  const gf = geoForm ?? (part.geo ? { e: part.geo.origin.e.toFixed(3), n: part.geo.origin.n.toFixed(3), h: part.geo.origin.h.toFixed(2), rot: part.geo.rotationDeg.toFixed(2), crs: part.geo.crs } : { e: view.cx.toFixed(2), n: view.cy.toFixed(2), h: '100', rot: defaultRotation(ownGrid(), building?.outline).toFixed(2), crs });
   const saveGeo = () => {
     const e = num(gf.e), n = num(gf.n), h = num(gf.h), r = num(gf.rot);
     if ([e, n, h, r].some(v => v === undefined)) { say(t('Uzupełnij E, N, rzędną i obrót liczbami.', 'Fill numbers.'), 'error'); return; }
     let origin: XY = [e!, n!];
-    if (part.geo && gf.crs !== part.geo.crs && gf.e === part.geo.origin.e.toFixed(3) && gf.n === part.geo.origin.n.toFixed(3)) origin = transform(part.geo.crs, gf.crs, origin);
-    run('site.setGeo', { crs: gf.crs, origin: { e: origin[0], n: origin[1], h: h! }, rotationDeg: r!, ...(part.geo?.source ? { source: part.geo.source } : { source: t('wpisane ręcznie', 'typed') }) }, t('Położenie budynku (wpisane)', 'Placement (typed)'));
+    const untouchedEN = !!part.geo && gf.e === part.geo.origin.e.toFixed(3) && gf.n === part.geo.origin.n.toFixed(3);
+    if (part.geo && gf.crs !== part.geo.crs && untouchedEN) origin = transform(part.geo.crs, gf.crs, origin);
+    const src = part.geo?.source ? { source: part.geo.source } : { source: t('wpisane ręcznie', 'typed') };
+    // only the bearing was typed: turn about the footprint centre, as the ±° buttons and the handle do
+    if (part.geo && untouchedEN && gf.crs === part.geo.crs && Math.abs(r! - part.geo.rotationDeg) > 1e-9) run('site.setGeo', { ...withRotation({ ...part.geo, origin: { ...part.geo.origin, h: h! } }, r!, pivot), ...src }, t(`Obrót budynku ${fmt(r!, 2)}°`, `Rotate to ${r}°`));
+    else run('site.setGeo', { crs: gf.crs, origin: { e: origin[0], n: origin[1], h: h! }, rotationDeg: r!, ...src }, t('Położenie budynku (wpisane)', 'Placement (typed)'));
     setGeoForm(null);
   };
   const nudge = (de: number, dn: number) => run('site.nudgeGeo', { de, dn }, t('Przesunięcie budynku', 'Move building'));
@@ -422,8 +426,10 @@ export default function SiteEditor(props: EditorProps) {
             <dt>{t('Sugerowana strefa PL-2000', 'Suggested PL-2000 zone')}</dt><dd>{CRS_LABEL[pl2000For(geoRef!.lonLat[0])]}</dd>
             {part.geo.source && <><dt>{t('Źródło rzędnej', 'Elevation source')}</dt><dd>{part.geo.source}</dd></>}
           </dl>
+          {!!check.warnings.length && <div className="st-warn" role="alert"><strong>{t('Sprawdź położenie budynku', 'Check the placement')}</strong><ul>{check.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+            <span className="st-meta">{t('WT § 12: 4 m od granicy dla ściany z oknami lub drzwiami, 3 m dla ściany bez otworów (wyjątki: plan miejscowy, zabudowa przy granicy). Od strony drogi obowiązuje linia zabudowy.', 'WT § 12: 4 m to a boundary for a wall with windows/doors, 3 m for a blank wall.')}</span></div>}
           {!!distances.length && <><h3>{t('Odległości od granic', 'Distances to boundaries')}</h3>
-            <ul className="st-list">{distances.map(d => <li key={`${d.parcel}-${d.edge}`} className={d.distance_mm < setbackMin(d.parcel, d.edge) ? 'warn' : ''}>{t('Bok', 'Edge')} {d.edge + 1}: <strong>{fmt(d.distance_mm / 1000)} m</strong>{setbackMin(d.parcel, d.edge) ? ` (${t('min.', 'min')} ${fmt(setbackMin(d.parcel, d.edge) / 1000, 1)} m)` : ''}</li>)}</ul></>}
+            <ul className="st-list">{distances.map(d => <li key={`${d.parcel}-${d.edge}`} className={d.warn ? 'warn' : ''}>{t('Bok', 'Edge')} {d.edge + 1}: <strong>{fmt(d.distance_mm / 1000)} m</strong> ({t('min.', 'min')} {fmt(d.required_mm / 1000, 1)} m{d.openings === null ? t(', przyjęto ścianę z otworami', ', openings assumed') : d.openings ? t(', ściana z otworami', ', wall with openings') : t(', ściana bez otworów', ', blank wall')})</li>)}</ul></>}
           <button className="st-link danger" onClick={() => run('site.clearGeo', {})} disabled={ro}>{t('Usuń osadzenie (wróć do czystego arkusza)', 'Remove placement')}</button>
         </>}
       </section>
