@@ -184,3 +184,10 @@ export function primsBounds(prims: Prim[]): [number, number, number, number] {
   visit(prims);
   return [x0, y0, x1, y1];
 }
+
+/** A page sized to the drawing at scale 1:n plus a margin (paper mm) – for previews and single-view exports. */
+export function drawingPage(d: Drawing, scale: number, margin = 18, opts: { hiddenCats?: Category[] } = {}): import('./types').Page {
+  const b = drawingBounds(d);
+  const w = Math.max(40, (b[2] - b[0]) / scale + 2 * margin), h = Math.max(30, (b[3] - b[1]) / scale + 2 * margin);
+  return { id: 'view', w, h, prims: composeView(d, { x: 0, y: 0, w, h, scale, clip: false }, opts), title: d.title };
+}

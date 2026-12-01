@@ -149,7 +149,7 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
       const hb = bbox(h.outline);
       if (hb[1] > y0 + 0.5) b.dim('dims', [hb[2], y0], [hb[2], hb[1]], -4, unit);   // sill height next to the opening
     }
-  } else if (small) {
+  } else if (small && o.dims !== false) {
     b.dim('dims', [x0, y0], [x1, y0], -6, unit);
     b.dim('dims', [x0, y0], [x0, y1], 6, unit);
   }
