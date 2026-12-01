@@ -14,6 +14,7 @@ export { DEFAULT_WALL_TYPES, DEFAULT_SLAB_TYPES, DEFAULT_OPENING_TYPES, coreType
 export * as coords from './coords';
 export { toQ, fromQ, qmm, Q, COINCIDE_Q, JOIN_Q } from './tolerance';
 export { weakestStatus } from './cells';
+export { wallFrames, exteriorWalls } from './analysis';
 
 const todo = (name: string) => () => { throw new Error(`kernel.${name}: not implemented yet (R1)`); };
 

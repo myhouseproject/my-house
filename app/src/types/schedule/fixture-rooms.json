@@ -27,6 +27,7 @@
    "area_m2": 27.303,
    "perimeter_mm": 20980,
    "clearHeight_mm": 2600,
+   "reported_area_m2": 27.3,
    "openings": [
     {
      "urn": "demo/plan-l0#D1",
