@@ -16,7 +16,7 @@ export function definePart<S extends z.ZodTypeAny>(schema: S, version = 1, migra
 
 /** Payload examples used by the conformance kit: given the parts of a fixture, return payloads valid for them. */
 export type CommandExamples<P> = (parts: Readonly<Parts>) => P[];
-export type CommandWithExamples<P = Json> = CommandDef<P> & { examples?: CommandExamples<P> };
+export type CommandWithExamples<P = Json> = CommandDef<P> & { examples?: CommandExamples<P>; fuzz?: CommandSpec<P>['fuzz'] };
 
 export interface CommandSpec<P> {
   type: string;
@@ -29,6 +29,8 @@ export interface CommandSpec<P> {
   touches?(payload: P, parts: Readonly<Parts>): Urn[];
   rights?: Partial<{ minRole: Role; aiAllowed: boolean; forbidsStatuses: Status[] }>;
   examples?: CommandExamples<P>;
+  /** Optional fuzz generator (sdk/fuzz.ts): candidate payloads valid for these parts, using the seeded rng. */
+  fuzz?: (parts: Readonly<Parts>, rng: { next(): number; int(lo: number, hi: number): number; pick<T>(xs: readonly T[]): T; bool(p?: number): boolean }) => P[];
 }
 
 /** Builds a CommandDef with sensible defaults (editor role, AI allowed) and attaches examples for the kit. */
@@ -45,6 +47,7 @@ export function defineCommand<P>(spec: CommandSpec<P>): CommandWithExamples<P> {
     ...(spec.touches ? { touches: spec.touches } : {}),
     rights: { minRole: spec.rights?.minRole ?? 'editor', aiAllowed: spec.rights?.aiAllowed ?? true, ...(spec.rights?.forbidsStatuses ? { forbidsStatuses: spec.rights.forbidsStatuses } : {}) },
     ...(spec.examples ? { examples: spec.examples } : {}),
+    ...(spec.fuzz ? { fuzz: spec.fuzz } : {}),
   };
 }
 
