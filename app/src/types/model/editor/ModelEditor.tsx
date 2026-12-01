@@ -68,6 +68,9 @@ export default function ModelEditor(props: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewer = useRef<ModelViewer | null>(null);
   const savedViews = useSavedViews(props);
+  const [phone, setPhone] = useState(isPhone);
+  useEffect(() => { const on = () => setPhone(isPhone()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  useEffect(() => { if (phone && mode === 'split') setMode('3d'); }, [phone, mode]);
 
   const levelIndex = useMemo(() => new Map(levels.map((l, i) => [l.id, i])), [levels]);
   const active = levels.find(l => l.id === activeLevel) ?? null;
@@ -180,7 +183,7 @@ export default function ModelEditor(props: EditorProps) {
     const p = pending; setPending(null);
     if (p && c !== 'cancel') send(p.owner, p.type, p.payload, claimForIntent(c, p.expression), p.label);
   };
-  useEffect(() => { setPending(null); }, [selUrn]);
+  useEffect(() => { setPending(null); if (selUrn && phone) setPaneOpen(true); }, [selUrn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const moveWall = (v: ParsedLength) => {
     if (!sel?.wall || !v.value) return;
@@ -380,7 +383,7 @@ export default function ModelEditor(props: EditorProps) {
         <div className="me-group">
           <span className="me-group__label">{t('Widok', 'View')}</span>
           <Seg<Mode> label={t('Układ', 'Layout')} value={mode} onChange={setMode}
-            options={[{ value: '2d', label: '2D', title: '1' }, { value: '3d', label: '3D', title: '2' }, { value: 'split', label: t('Podział', 'Split'), title: '3' }]} />
+            options={[{ value: '2d', label: '2D', title: '1' }, { value: '3d', label: '3D', title: '2' }, ...(phone ? [] : [{ value: 'split' as Mode, label: t('Podział', 'Split'), title: '3' }])]} />
           <select aria-label={t('Kondygnacja', 'Level')} value={activeLevel ?? ''} onChange={e => setActiveLevel(e.target.value || null)}>
             <option value="">{t('Wszystkie kondygnacje', 'All levels')}</option>
             {levels.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -443,6 +446,7 @@ export default function ModelEditor(props: EditorProps) {
             <button type="button" className="icon-btn sm" aria-label={t('Oddal', 'Zoom out')} onClick={() => viewer.current?.zoomBy(1.25)}>−</button>
             <button type="button" className="icon-btn sm" aria-label={t('Rzut z góry', 'Top view')} onClick={() => viewer.current?.view([0, Math.cos(POLE), Math.sin(POLE)])}>⊤</button>
           </div>
+          {phone && <button type="button" className="btn sm me-fabprops" aria-expanded={paneOpen} onClick={() => setPaneOpen(o => !o)}>{paneOpen ? t('Ukryj właściwości', 'Hide properties') : t('Właściwości', 'Properties')}</button>}
           {dragDelta !== null && <div className="me-dragchip" aria-hidden="true">Δ {dragDelta > 0 ? '+' : ''}{dragDelta} mm</div>}
           {hover && !dragDelta && <div className="me-hover" aria-hidden="true">{ownerOfUrn(hover.pick).element}{hover.owner ? ` · ${ownerLabel(hover.owner)}` : ''}</div>}
           {pickStart && <div className="me-banner" role="status">{t('Kliknij na podłodze, gdzie zaczynają się schody (Esc – anuluj).', 'Click on a floor where the stair starts (Esc to cancel).')}</div>}

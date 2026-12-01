@@ -19,7 +19,7 @@ interface Entry { item: SceneItem; geo: THREE.BufferGeometry; edges: Float32Arra
 interface Batch { key: string; material: string; mesh: THREE.BatchedMesh; maxVerts: number; maxInst: number; usedVerts: number; liveVerts: number; byInst: Map<number, Entry> }
 
 const WHITE = new THREE.Color(1, 1, 1);
-const SELECTED = new THREE.Color(0.42, 0.62, 1.0);
+const SELECTED = new THREE.Color(0.25, 0.48, 1.0);
 const HOVER = new THREE.Color(0.78, 0.87, 1.0);
 const FALLBACK: MaterialDef = { id: 'default', color: '#dddddd', roughness: 0.9, metalness: 0, opacity: 1 };
 
@@ -80,7 +80,7 @@ export class SceneComposer {
     const have = this.materials.get(id);
     if (have) return have.mat;
     const d = this.defs.get(id) ?? { ...FALLBACK, id };
-    const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, clippingPlanes: this.clippingPlanes, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, clippingPlanes: this.clippingPlanes, clipShadows: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     this.applyMaterial(mat, d);
     this.materials.set(id, { def: d, mat });
     this.stats.materialsCreated++;

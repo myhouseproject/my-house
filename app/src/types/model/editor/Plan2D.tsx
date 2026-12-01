@@ -37,7 +37,7 @@ export function Plan2D({ level, selection, locale, onSelect, pickPoint, onPoint,
             <polygon points={r.polygon.map(p => p.join(',')).join(' ')} className={`me-plan__room${sel.has(r.urn) ? ' is-sel' : ''}`}
               onClick={click(r.urn)} tabIndex={0} role="button" aria-label={`${r.id} ${r.name}`} onKeyDown={key(r.urn)} />
             <text x={r.polygon.reduce((a, p) => a + p[0], 0) / r.polygon.length} y={r.polygon.reduce((a, p) => a + p[1], 0) / r.polygon.length}
-              fontSize={px * 12} textAnchor="middle" className="me-plan__label">{r.name || r.id}</text>
+              fontSize={px * 18} textAnchor="middle" className="me-plan__label">{r.name || r.id}</text>
           </g>))}
         {level.frozen.map(f => <polygon key={f.urn} points={f.footprint.map(p => p.join(',')).join(' ')} className="me-plan__frozen" />)}
         {level.walls.map(w => (
@@ -48,7 +48,7 @@ export function Plan2D({ level, selection, locale, onSelect, pickPoint, onPoint,
           <rect key={o.urn} x={o.rect[0]} y={o.rect[1]} width={o.rect[2] - o.rect[0]} height={o.rect[3] - o.rect[1]}
             className={`me-plan__opening t-${o.type}${sel.has(o.urn) ? ' is-sel' : ''}`} onClick={click(o.urn)}
             tabIndex={0} role="button" aria-label={t(`Otwór ${o.id}`, `Opening ${o.id}`)} onKeyDown={key(o.urn)} />))}
-        {section && Number.isFinite(section.min[0]) && (
+        {section && [section.min[0], section.min[1], section.max[0], section.max[1]].every(Number.isFinite) && (
           <rect x={section.min[0] * 1000} y={section.min[1] * 1000} width={(section.max[0] - section.min[0]) * 1000} height={(section.max[1] - section.min[1]) * 1000}
             className="me-plan__section" strokeWidth={px * 1.5} />)}
         {overlay?.rect && <rect x={overlay.rect[0]} y={overlay.rect[1]} width={overlay.rect[2] - overlay.rect[0]} height={overlay.rect[3] - overlay.rect[1]} className="me-plan__ghost" strokeWidth={px * 2} />}

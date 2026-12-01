@@ -95,6 +95,11 @@
 .mh-editor .me-views li .link{flex:1;text-align:left}
 .mh-editor .me-status{margin-top:10px;font-size:12px;color:var(--ink3)}
 .mh-editor .me-pane .dimbox{padding:8px 0;border-top:0;background:none}
+.mh-editor .me-pane .dimbox label{max-width:none;flex:1;display:flex;flex-direction:column;gap:2px;overflow:visible}
+.mh-editor .me-pane .dimbox input{width:100%}
+.mh-editor .me-pane .dimbox form{align-items:flex-end}
+.mh-editor .me-field input:disabled,.mh-editor .me-pane .dimbox input:disabled{color:var(--ink-dis);cursor:not-allowed}
+.mh-editor .me-field__box:has(input:disabled){background:var(--muted-bg)}
 
 @media (max-width:1100px){
 .mh-editor .me-body.mode-split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"v2 v3" "pane pane";grid-template-rows:minmax(360px,1fr) auto}
@@ -111,5 +116,7 @@
 .mh-editor .me-pane{border-left:0;border-top:1px solid var(--line);max-height:45vh}
 .mh-editor .me-navbtns .icon-btn{width:40px;height:40px}
 .mh-editor .me-cube{transform:scale(.85);transform-origin:top right}
+.mh-editor .me-panetoggle{display:none}
+.mh-editor .me-fabprops{position:absolute;left:10px;bottom:10px;z-index:3;height:40px}
 }
 @media (prefers-reduced-motion:reduce){.mh-editor .me-root *{transition:none !important;animation:none !important}}
