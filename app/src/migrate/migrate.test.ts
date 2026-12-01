@@ -92,3 +92,15 @@ describe('migration document/2 → component layout', () => {
     expect(await t.readBinary(commit, Object.keys(binaries)[0])).toEqual(Object.values(binaries)[0].bytes);
   });
 });
+
+describe('legacy stamps → engine input hashes', () => {
+  it('re-stamps components the legacy app saw as fresh, keeps the marker on stale ones', async () => {
+    const { FakeEngineEx, fakeRegistry } = await import('../runtime/fakes');
+    const { rehashAccepted } = await import('./legacy');
+    const { states } = await run();
+    const r = await rehashAccepted(states[0], new Set(['plan-ground']), new FakeEngineEx(), fakeRegistry());
+    expect(r.restamped).toEqual(['plan-ground']);
+    expect(r.state.components['plan-ground'].component.connectors.every(k => k.accepted!.outputHash.startsWith('in:'))).toBe(true);
+    expect(r.state.components['model-house'].component.connectors[0].accepted!.outputHash).toBe(LEGACY_HASH_PREFIX + 'aaaa0004');
+  });
+});
