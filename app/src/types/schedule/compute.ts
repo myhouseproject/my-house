@@ -15,13 +15,13 @@ import { checkUnits, unitOfColumn } from './units';
 import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
 import { productsOf } from '../../contracts/r2b';
 import { xlsx } from './xlsx';
-import { classifyRoom, daylight, needsDaylight } from '../../kernel/rules';
+import { classifyRoom, daylightOkPct, needsDaylight } from '../../kernel/rules';
 
-/** WT 2026 §53 ust. 2 (wt26.spaces.daylight-ratio): '✓' / '✗' for rooms that need daylight (by room use), '–' otherwise. */
-export function daylightCell(room: Record<string, unknown>, openings: Record<string, unknown>[]): string {
+/** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2002 §57 ust. 1, to verify in WT 2026) on the row's own "Okna / podłoga [%]"
+ *  value: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
+export function daylightCell(room: Record<string, unknown>, windowFloor_pct: unknown): string {
   if (!needsDaylight(classifyRoom(String(room.name ?? '')).uses)) return '–';
-  const area = openings.filter(o => o.kind === 'window' && Array.isArray(o.rooms) && (o.rooms as string[]).includes(String(room.urn))).reduce((a, o) => a + (Number(o.area_m2) || 0), 0);
-  return daylight(area, Number(room.area_m2) || 0).ok ? '✓' : '✗';
+  return daylightOkPct(typeof windowFloor_pct === 'number' && Number.isFinite(windowFloor_pct) ? windowFloor_pct : 0) ? '✓' : '✗';
 }
 
 type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean; rule?: 'daylight' };
@@ -233,7 +233,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     const cells: Record<string, Cell> = {}, rowSt = r.status as ReadingStatus | undefined, st: (ReadingStatus | undefined)[] = [rowSt];
     const cellStatus: Record<string, ReadingStatus> = {};
     for (const c of all) {
-      if (c.rule === 'daylight') { cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, Array.isArray(tables.Openings) ? tables.Openings : []) : null; continue; }
+      if (c.rule === 'daylight') continue;     // after the row's other cells: it reads windowFloor_pct
       if (c.measure) {
         const m = measures.get(c.measure);
         if (!m || !tpl.grain) { cells[c.id] = null; continue; }
@@ -249,6 +249,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
       cells[c.id] = typeof v.value === 'number' ? (Number.isFinite(v.value) ? round(v.value) : null) : Array.isArray(v.value) ? v.value.map(x => String(x).split('#').pop()).join(', ') : v.value;
       if (v.status) { st.push(v.status as ReadingStatus); if (v.status !== rowSt) cellStatus[c.id] = weakest([v.status as ReadingStatus, rowSt]) as ReadingStatus; }
     }
+    for (const c of all) if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct) : null;
     if (def.template === 'surfaces' && typeof cells.surface === 'string') cells.surface = cells.surface.split('#').pop()!;
     if (def.template === 'layers' && typeof cells.layer === 'string') cells.layer = cells.layer.split('#').pop()!;
     const id = String(r.urn ?? r.id);

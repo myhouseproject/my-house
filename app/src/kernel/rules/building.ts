@@ -3,7 +3,7 @@
 // Findings name the element, the rule (pack id + § reference, "do weryfikacji" where the pack says verify), a plain
 // Polish message and a fix hint; law rules are errors, practice rules warnings – none of them blocks anything.
 import { classifyRoom, ROOM_USE_LABEL, ROOM_USE_SYSTEM, VENT_MARKER, type RoomUse } from './classify';
-import { citation, DERIVED, RULES, type RuleMeta, type RuleSeverity } from './pack';
+import { citation, DERIVED, needsVerify, RULES, type RuleMeta, type RuleSeverity } from './pack';
 
 export interface RoomFact {
   urn: string; id: string; name: string; area_m2: number; clearHeight_mm: number;
@@ -88,8 +88,10 @@ export function daylight(windowArea_m2: number, floorArea_m2: number, minRatio =
   const ratio = floorArea_m2 > 0 ? windowArea_m2 / floorArea_m2 : 0;
   return { ratio, ok: floorArea_m2 <= 0 || windowArea_m2 + 1e-9 >= floorArea_m2 * minRatio, required_m2: floorArea_m2 * minRatio };
 }
-/** Rooms that need daylight under the 1:8 rule: rooms for people to stay in, and kitchens. */
-export const needsDaylight = (uses: readonly RoomUse[]) => uses.includes('habitable') || uses.includes('kitchen');
+/** Rooms that need daylight under the 1:8 rule: habitable rooms (rooms for people to stay in) only. */
+export const needsDaylight = (uses: readonly RoomUse[]) => uses.includes('habitable');
+/** 1:8 on the schedule's "Okna / podłoga [%]" number (the same figure the room schedule shows). */
+export const daylightOkPct = (windowFloor_pct: number, minRatio = RULES.daylightRatio.params.min_ratio) => windowFloor_pct + 1e-9 >= minRatio * 100;
 
 const label = (r: RoomFact | undefined) => (r ? `${r.id}${r.name ? ` ${r.name}` : ''}` : '');
 
@@ -104,7 +106,7 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
     // policy: practice rules never report errors
     const severity: RuleSeverity = extra.severity ?? (rule.kind === 'practice' && rule.severity === 'error' ? 'warning' : rule.severity);
     out.push({ key: `${rule.id}:${element.id}${variant ? `:${variant}` : ''}`, rule, element: element.id, elementUrn: element.urn, message, hint,
-      source: { pl: citation(rule, 'pl'), en: citation(rule, 'en'), verify: rule.confidence === 'verify' }, ...extra, severity });
+      source: { pl: citation(rule, 'pl'), en: citation(rule, 'en'), verify: needsVerify(rule) }, ...extra, severity });
   };
   const windowsOf = (r: RoomFact) => f.openings.filter(o => o.kind === 'window' && o.rooms.includes(r.id));
 
@@ -130,6 +132,11 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
         : { pl: `${label(r)}: brak okna – pomieszczenie na pobyt ludzi wymaga okien o powierzchni co najmniej 1/8 podłogi (${req.pl} m²).`, en: `${label(r)}: no window – a room for people needs windows of at least 1/8 of the floor (${req.en} m²).` },
         { pl: 'Powiększ okna lub dodaj okno (także dachowe). Liczy się powierzchnia otworu okiennego w świetle.', en: 'Enlarge the windows or add one (roof windows count). The clear window opening counts.' });
     }
+    // a kitchen (not part of a habitable room) with no window at all
+    const D = RULES.daylightDirect;
+    for (const r of f.rooms) if (has(r, 'kitchen') && !has(r, 'habitable') && !windowsOf(r).length)
+      add(D, r, { pl: `${label(r)}: kuchnia bez okna – wymagane bezpośrednie światło dzienne.`, en: `${label(r)}: kitchen without a window – direct daylight required.` },
+        { pl: 'Dodaj okno albo połącz kuchnię z pokojem z oknem (aneks).', en: 'Add a window or merge the kitchen into a room with a window.' });
   }
 
   // 3. doors: entrance, rooms for people and kitchens, bathrooms/WC
@@ -140,14 +147,18 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
       ?? ext.find(o => o.rooms.some(id => has(roomById.get(id), 'circulation')))
       ?? [...ext].sort((a, b) => b.width_mm - a.width_mm || a.id.localeCompare(b.id))[0];
   })();
+  // widths: the clear width of a door leaf = wall opening − frame allowance (library convention); heights are compared as
+  // drawn (head − sill), leniently, because older plans store the leaf height there
   const doorCheck = (R: RuleMeta, o: OpeningFact, what: { pl: string; en: string }, variant = '') => {
-    const w = R.params.w_m * 1000, h = R.params.h_m * 1000;
-    const narrow = o.width_mm + EPS < w, low = o.height_mm > 0 && o.height_mm + EPS < h;
+    const w = R.params.w_m * 1000, h = R.params.h_m * 1000, frame = DERIVED.doorFrameAllowance_mm;
+    const clear = Math.max(0, o.width_mm - frame);
+    const narrow = clear + EPS < w, low = o.height_mm > 0 && o.height_mm + EPS < h;
     if (!narrow && !low) return;
-    const size = { pl: `${mPl(o.width_mm)} × ${mPl(o.height_mm)} m`, en: `${m(o.width_mm)} × ${m(o.height_mm)} m` };
+    const size = { pl: `${mPl(clear)} × ${mPl(o.height_mm)} m (otwór w murze ${mPl(o.width_mm)} m)`, en: `${m(clear)} × ${m(o.height_mm)} m (wall opening ${m(o.width_mm)} m)` };
+    const cm = Math.round(w / 10);
     add(R, o, { pl: `${what.pl} ${o.id}: światło ${size.pl} – wymagane co najmniej ${mPl(w)} × ${mPl(h)} m.`, en: `${what.en} ${o.id}: clear opening ${size.en} – at least ${m(w)} × ${m(h)} m required.` },
-      { pl: `Zastosuj drzwi „${Math.round(w / 10)}” lub szersze (szerokość w świetle ościeżnicy ≥ ${mPl(w)} m).`, en: `Use a '${Math.round(w / 10)}' door or wider (frame clear width ≥ ${m(w)} m).` },
-      narrow ? { fix: { label: { pl: `Ustaw szerokość ${Math.round(w / 10)} cm`, en: `Set width ${Math.round(w / 10)} cm` }, intent: { kind: 'opening-width', opening: o.id, value_mm: w } } } : {}, variant);
+      { pl: `Zastosuj drzwi „${cm}” lub szersze (światło ościeżnicy ≥ ${mPl(w)} m, otwór w murze ≥ ${mPl(w + frame)} m).`, en: `Use a '${cm}' door or wider (frame clear width ≥ ${m(w)} m, wall opening ≥ ${m(w + frame)} m).` },
+      narrow ? { fix: { label: { pl: `Zmień na drzwi ${cm} (otwór ${Math.round((w + frame) / 10)} cm)`, en: `Change to a ${cm} door (opening ${Math.round((w + frame) / 10)} cm)` }, intent: { kind: 'opening-width', opening: o.id, value_mm: w + frame } } } : {}, variant);
   };
   if (entrance) doorCheck(RULES.doorEntrance, entrance, { pl: 'Drzwi wejściowe', en: 'Entrance door' });
   for (const o of doors) {

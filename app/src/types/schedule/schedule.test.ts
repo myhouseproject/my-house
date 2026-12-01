@@ -88,9 +88,11 @@ describe('schedule (E26-F01-S01..S02)', () => {
     // WT 2026 §53 ust. 2: 5,3 % < 1:8 (12,5 %) → ✗; a room without the daylight requirement shows '–'
     const t = computeOutput(schedule, c.component, 'table', c.inputs) as Table;
     expect(t.rows.map(r => r.cells.daylight)).toContain('✗');
-    expect(daylightCell({ urn: 'u', name: 'Hol', area_m2: 8 }, [])).toBe('–');
-    expect(daylightCell({ urn: 'u', name: 'Sypialnia', area_m2: 16 }, [{ kind: 'window', rooms: ['u'], area_m2: 2 }])).toBe('✓');
-    expect(daylightCell({ urn: 'u', name: 'Sypialnia', area_m2: 16 }, [{ kind: 'window', rooms: ['u'], area_m2: 1.99 }])).toBe('✗');
+    expect(daylightCell({ name: 'Hol' }, 3)).toBe('–');
+    expect(daylightCell({ name: 'Kuchnia' }, 3)).toBe('–');                 // only habitable rooms are flagged
+    expect(daylightCell({ name: 'Sypialnia' }, 12.5)).toBe('✓');
+    expect(daylightCell({ name: 'Sypialnia' }, 12.4)).toBe('✗');
+    expect(daylightCell({ name: 'Sypialnia' }, null)).toBe('✗');
     expect(toCsv({ title: 't', columns: [{ id: 'a', label: { pl: 'A', en: 'A' }, type: 'string' }], rows: [{ id: '1', cells: { a: 'x;"y"\nz' } }], totals: {} })).toBe('A\n"x;""y""\nz"');
   });
   it('exports a well-formed XLSX (stored zip, CRCs, sheet with header, numbers and totals)', async () => {
