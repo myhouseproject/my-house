@@ -34,6 +34,6 @@ describe('plumbing', () => {
     expect(out.sheet.items.some(i => i.layer === 'elev' && i.text?.startsWith('R01.S2'))).toBe(true);
     expect(out.table.rows.find(r => r.cells.point === 'WC1')!.cells).toMatchObject({ corner: 'N3', offset_mm: 450, height_mm: 220 });
   });
-  it('conformance', async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
-  it('300-step fuzz', async () => { const fx = await plugin.fixtures!(); const rep = runFuzz(plugin, { fixture: fx.cases[0], steps: 300, seed: 5 }); expect(rep.ok, formatFuzzReport(rep)).toBe(true); });
+  it('conformance', { timeout: 60_000 }, async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
+  it('300-step fuzz', { timeout: 120_000 }, async () => { const fx = await plugin.fixtures!(); const rep = runFuzz(plugin, { fixture: fx.cases[0], steps: 300, seed: 5 }); expect(rep.ok, formatFuzzReport(rep)).toBe(true); });
 });

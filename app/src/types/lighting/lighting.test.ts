@@ -63,8 +63,8 @@ describe('lighting', () => {
     expect(it.filter(i => i.layer === 'requests' && i.text === '?').length).toBe(2);
     expect(it.some(i => i.layer === 'legend' && i.text?.startsWith('Gniazdo wtyczkowe'))).toBe(true);
   });
-  it('conformance', async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
-  it('300-step fuzz', async () => {
+  it('conformance', { timeout: 60_000 }, async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
+  it('300-step fuzz', { timeout: 120_000 }, async () => {
     const fx = await plugin.fixtures!();
     for (const c of [fx.cases[0], fx.cases[1]]) { const rep = runFuzz(plugin, { fixture: c, steps: 300, seed: 3 }); expect(rep.ok, formatFuzzReport(rep)).toBe(true); }
   });

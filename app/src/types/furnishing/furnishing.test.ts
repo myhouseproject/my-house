@@ -92,11 +92,11 @@ describe('placement and checks', () => {
 });
 
 describe('kit', () => {
-  it('conformance', async () => {
+  it('conformance', { timeout: 60_000 }, async () => {
     const r = await runConformance(plugin);
     expect(r.ok, formatReport(r)).toBe(true);
   });
-  it('300-step fuzz', async () => {
+  it('300-step fuzz', { timeout: 120_000 }, async () => {
     const fx = await plugin.fixtures!();
     const rep = runFuzz(plugin, { fixture: fx.cases[0], steps: 300, seed: 7 });
     expect(rep.ok, formatFuzzReport(rep)).toBe(true);

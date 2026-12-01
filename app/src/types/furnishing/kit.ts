@@ -170,7 +170,14 @@ function wallsFromPolygon(roomId: string, poly: Pt[]): WallGeo[] {
 
 /** Read the connected room inputs into plan geometry. Ports: rooms (RoomSet), level (Geometry.Level ≥1.2 with
  *  `solution`), surfaces (SurfaceSet), levelDefs (LevelDefs) – each optional. */
+const roomCache = new WeakMap<object, RoomContext>();
 export function readRooms(inputs: ResolvedInputs | undefined): RoomContext {
+  if (!inputs) return readRoomsUncached(inputs);
+  // memoised per inputs object (inputs are immutable snapshots; every output of a component reads them)
+  let c = roomCache.get(inputs); if (!c) { c = readRoomsUncached(inputs); roomCache.set(inputs, c); }
+  return c;
+}
+function readRoomsUncached(inputs: ResolvedInputs | undefined): RoomContext {
   const roomSets = payloads<LooseRoomSet>(inputs, 'rooms').filter(r => Array.isArray(r.rooms));
   const levels = payloads<LooseLevel>(inputs, 'level');
   const surfaceSets = payloads<{ surfaces: LooseSurface[] }>(inputs, 'surfaces').filter(s => Array.isArray(s.surfaces));

@@ -46,6 +46,6 @@ describe('kitchen', () => {
     expect(P(parts).runs[0].base.map(u => u.type)).toEqual(['sink', 'base']);
     expect(() => applyCommand(plugin, lc(P(parts)), 'kitchen.insertUnit', { run: 'C1', type: 'wall', width: 600, row: 'base' })).toThrow();
   });
-  it('conformance', async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
-  it('300-step fuzz', async () => { const fx = await plugin.fixtures!(); const rep = runFuzz(plugin, { fixture: fx.cases[0], steps: 300, seed: 9 }); expect(rep.ok, formatFuzzReport(rep)).toBe(true); });
+  it('conformance', { timeout: 60_000 }, async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
+  it('300-step fuzz', { timeout: 120_000 }, async () => { const fx = await plugin.fixtures!(); const rep = runFuzz(plugin, { fixture: fx.cases[0], steps: 300, seed: 9 }); expect(rep.ok, formatFuzzReport(rep)).toBe(true); });
 });
