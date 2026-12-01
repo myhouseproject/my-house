@@ -102,10 +102,12 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
   const openings: KOpening[] = pp.openings.openings.map(o => {
     const width = P(o.width, `openings/${o.id}/width`, o.id);
     let from: KOpening['from'];
-    if (o.corner) from = { corner: o.corner.corner, offset: P(o.corner.offset, `openings/${o.id}/offset`, o.id) };
-    else {
-      const a = P(o.along, `openings/${o.id}/along`, o.id);
-      if (o.along?.datum === 'world') {
+    // authored along (document/2 'world' coordinate → along the host from its start); for a corner-positioned
+    // opening it is only the seed that closes its wall gap while the corner is derived (kernel solve.ts)
+    let a: PValue | undefined;
+    if (o.along) {
+      a = P(o.along, `openings/${o.id}/along`, o.id);
+      if (o.along.datum === 'world') {
         const f = frames?.get(o.host);
         if (f) {
           const k = Math.abs(f.d[0]) >= Math.abs(f.d[1]) ? 0 : 1, a0 = f.a[k], s = Math.sign(f.d[k]) || 1;
@@ -113,8 +115,9 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
           a.value = Math.round(a.value * 10) / 10;
         }
       }
-      from = { along: a };
     }
+    if (o.corner) from = { corner: o.corner.corner, offset: P(o.corner.offset, `openings/${o.id}/offset`, o.id), ...(a ? { seedAlong: a.value } : {}) };
+    else from = { along: a ?? P(o.along, `openings/${o.id}/along`, o.id) };
     return {
       id: o.id, host: o.host, kind: o.kind, from, width,
       sill: P(o.sill, `openings/${o.id}/sill`, o.id), head: P(o.head, `openings/${o.id}/head`, o.id),

@@ -12,10 +12,12 @@ import type { WCtx } from './walls';
 
 /** Gap polygon of an opening positioned along its host (before rooms are known). Openings that sit in a gap
  *  between wall segments (document/2 modelled doors that way) close the room boundary with this polygon. */
-export function alongGap(o: KOpening, walls: Map<string, WCtx>): V[] | null {
+export function alongGap(o: KOpening, walls: Map<string, WCtx>, resolved?: number): V[] | null {
   const h = walls.get(o.host);
-  if (!h || !h.ok || !('along' in o.from) || !(o.width.value > 0)) return null;
-  const a = o.from.along.value, w = o.width.value, lo = h.type.faces['finish:-1'], hi = h.type.faces['finish:1'];
+  // position: resolved along (2nd pass) › authored along › seed of a corner-positioned opening
+  const a0 = resolved ?? ('along' in o.from ? o.from.along.value : o.from.seedAlong);
+  if (!h || !h.ok || a0 === undefined || !(o.width.value > 0)) return null;
+  const a = a0, w = o.width.value, lo = h.type.faces['finish:-1'], hi = h.type.faces['finish:1'];
   if (a >= -0.05 && a + w <= h.len + 0.05) return null;                 // inside the host: the host outline closes it
   const u0 = add(h.a0, mul(h.d, a)), u1 = add(h.a0, mul(h.d, a + w));
   return [add(u0, mul(h.n, lo)), add(u1, mul(h.n, lo)), add(u1, mul(h.n, hi)), add(u0, mul(h.n, hi))].map(p => [qmm(p[0]), qmm(p[1])] as V);

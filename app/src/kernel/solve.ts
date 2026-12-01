@@ -69,13 +69,26 @@ function solve(m: PlanModel, opts: SolveOptions): PlanSolution {
     wallStatus.set(f.id, f.status);
     probs.info('frozen', [f.id], `${f.id}: frozen wall – ${f.reason}`, `${f.id}: ściana zamrożona – ${f.reason}`);
   }
-  for (const o of m.openings) { const g = alongGap(o, ws.ctx); if (g) polys.push({ id: o.host, pts: g.map(p => [toQ(p[0]), toQ(p[1])] as V) }); }
   if (aborted(opts)) return { ...empty(m, probs.sorted()), walls };
 
-  // 3. arrangement → rooms
-  const arr = buildArrangement(polys, m.separators.map(s => ({ id: s.id, a: [toQ(s.a[0]), toQ(s.a[1])], b: [toQ(s.b[0]), toQ(s.b[1])] })));
+  // 3. arrangement → rooms, 4. openings. An opening standing in a gap between walls closes that gap in the
+  // arrangement. A corner-positioned opening ("DR12 750 mm from R07.N1") needs the rooms to find its corner, so the
+  // gap is closed at its seed position first; when the corner puts it elsewhere, rooms are derived once more with the
+  // gap at the resolved position (otherwise the two rooms either side of the door merge – R1 D integration fix).
+  const seps = m.separators.map(s => ({ id: s.id, a: [toQ(s.a[0]), toQ(s.a[1])] as V, b: [toQ(s.b[0]), toQ(s.b[1])] as V }));
+  const gapPolys = (resolved: Map<string, number>) => m.openings.flatMap(o => { const g = alongGap(o, ws.ctx, resolved.get(o.id)); return g ? [{ id: o.host, pts: g.map(p => [toQ(p[0]), toQ(p[1])] as V) }] : []; });
+  let resolvedAlong = new Map<string, number>();
+  const cornered = m.openings.filter(o => 'corner' in o.from);
+  if (cornered.length) {
+    const scratch = new Problems();
+    const arr0 = buildArrangement([...polys, ...gapPolys(resolvedAlong)], seps);
+    const rg0 = deriveRooms(arr0, m.rooms, ws.ctx, m.openings, scratch);
+    const ops0 = resolveOpenings(m.openings, ws.ctx, wallStatus, rg0.rooms, rg0.locate, scratch);
+    const moved = ops0.filter(o => 'corner' in o.o.from && Math.abs(o.along - (o.o.from.seedAlong ?? Number.NaN)) > 0.05 || ('corner' in o.o.from && o.o.from.seedAlong === undefined));
+    if (moved.length) resolvedAlong = new Map(moved.map(o => [o.o.id, o.along]));
+  }
+  const arr = buildArrangement([...polys, ...gapPolys(resolvedAlong)], seps);
   const rg = deriveRooms(arr, m.rooms, ws.ctx, m.openings, probs);
-  // 4. openings
   const ops = resolveOpenings(m.openings, ws.ctx, wallStatus, rg.rooms, rg.locate, probs);
   // 5. rooms and surfaces
   const surfaces: SolvedSurface[] = [];

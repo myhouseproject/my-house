@@ -1,6 +1,7 @@
 // Phone Capture ⊕ (E34-F01-S01): route #/capture renders a capture view provided by a plugin through the registry
 // (sdk/capture.ts hook – the survey plugin in R1). Without any capture hook it falls back to "New component".
-import { Suspense, lazy, useMemo, type ComponentType } from 'react';
+import { Suspense, lazy, useMemo, useState, type ComponentType } from 'react';
+import { MappingDialog } from '../mapping';
 import type { CaptureProps } from '../../sdk/capture';
 import { captureOf } from '../../sdk/capture';
 import { Button, EmptyState, I, Skeleton, Segmented, useToast } from '../../ds';
@@ -12,6 +13,7 @@ const cache = new Map<string, ComponentType<CaptureProps>>();
 export function CapturePage({ type }: { type?: string }) {
   const { t, registry, snap, runtime, navigate, locale, L, overlays, activeWs } = useShell();
   const toast = useToast();
+  const [review, setReview] = useState<{ target: string; connectorId: string } | null>(null);   // D: Capture → mapping dialog
   const hooks = useMemo(() => registry.list().map(p => ({ p, h: captureOf(p) })).filter(x => !!x.h).sort((a, b) => (a.h!.order ?? 50) - (b.h!.order ?? 50)), [registry]);
   const chosen = hooks.find(x => x.p.manifest.id === type) ?? hooks[0];
   const ws = snap.current?.workspace.id;
@@ -34,7 +36,9 @@ export function CapturePage({ type }: { type?: string }) {
   return (
     <div className="sh-page sh-capture">
       {hooks.length > 1 && <Segmented label={t('nav.capture')} value={typeId} onChange={v => navigate(R.capture(v), { replace: true })} options={hooks.map(x => ({ value: x.p.manifest.id, label: L(x.h!.label) }))} />}
-      <Suspense fallback={<Skeleton rows={4} />}><View {...props} /></Suspense>
+      {/* extras for the survey capture (D, types/survey/capture/hooked.tsx): plan geometry, one-change commit, mapping */}
+      <Suspense fallback={<Skeleton rows={4} />}><View {...props} {...{ runtime, registry, review: (target: string, connectorId: string) => setReview({ target, connectorId }) }} /></Suspense>
+      {review && <MappingDialog runtime={runtime} registry={registry} locale={locale} target={review.target} connectorId={review.connectorId} onClose={() => setReview(null)} />}
     </div>
   );
 }

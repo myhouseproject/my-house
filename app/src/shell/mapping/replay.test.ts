@@ -8,7 +8,7 @@ import { createBuiltinRegistry } from '../../sdk/catalog';
 import { MemoryBlobStore } from '../../store/browser';
 import { MemoryStore } from '../../store/versioned';
 import { createRuntime } from '../../runtime/runtime';
-import { R01_CAPTURE, R01_PLAN_PARTS } from './fixtures';
+import { R01_CAPTURE, R01_PLAN_PARTS, migratePlanParts } from './fixtures';
 import { applyLabel, initialState, prepareMapping } from './prepare';
 import { isPlanLevel, roomsOf } from './plan';
 import { buildCommands } from './match';
@@ -20,7 +20,7 @@ async function setup() {
     clock: () => new Date(Date.UTC(2026, 1, 1, 10, 0, t++)).toISOString() });
   await rt.ready;
   const ws = await rt.createWorkspace({ name: 'Dom testowy' });
-  rt.transact('Rzut', [{ type: 'core.createComponent', target: `${ws}/`, payload: { id: 'plan-l0', type: 'myhouse.floorplan', name: 'Rzut parteru', settings: { level: 'L0' }, parts: R01_PLAN_PARTS() as unknown as Json } }]);
+  rt.transact('Rzut', [{ type: 'core.createComponent', target: `${ws}/`, payload: { id: 'plan-l0', type: 'myhouse.floorplan', name: 'Rzut parteru', settings: { level: 'L0' }, parts: migratePlanParts(createBuiltinRegistry().get('myhouse.floorplan')!, R01_PLAN_PARTS()) as unknown as Json } }]);
   const survey = rt.createComponent({ type: 'myhouse.survey', name: 'Pomiary R01' });
   const connectorId = rt.connect({ target: { component: 'plan-l0', port: 'measurements' }, source: { component: survey, port: 'measurements' }, policy: 'review' });
   await rt.idle();
@@ -58,13 +58,14 @@ describe('R01 replay on the real runtime', () => {
     await rt.idle();
     const snap = rt.getSnapshot();
     expect(snap.undo.length).toBe(before + 1);
-    expect(snap.undo.at(-1)!.commands.map(c => c.type)).toEqual(['core.updateConnector', ...p.build!.commands.map(c => c.type)]);
+    expect(snap.undo.at(-1)!.commands.map(c => c.type)).toEqual(['core.updateConnector', ...p.build!.commands.map(c => c.type), 'core.refresh']);
+    expect(snap.statuses['plan-l0'].freshness).not.toBe('stale');            // the review is accepted in the same change
     const k = snap.current!.components['plan-l0'].component.connectors.find(x => x.id === connectorId)!;
     expect(k.mapping).toMatchObject({ m5: 'thickness:P2' });
     const level = snap.outputs['plan-l0'].level;
     expect(isPlanLevel(level) && level.walls.find(w => w.id === 'P2')!.thickness_mm).toBe(120);
-    const walls = (snap.current!.components['plan-l0'].parts['walls.yaml'] as { walls: { id: string; thickness: { claims: { source_id?: string; status: string }[] } }[] }).walls;
-    expect(walls.find(w => w.id === 'P2')!.thickness.claims.at(-1)).toMatchObject({ status: 'measured', source_id: `${survey}:measurements/m5` });
+    const walls = (snap.current!.components['plan-l0'].parts['walls.yaml'] as { walls: { id: string; layers: { core: { claims: { source_id?: string; status: string }[] } } }[] }).walls;
+    expect(walls.find(w => w.id === 'P2')!.layers.core.claims.at(-1)).toMatchObject({ status: 'measured', source_id: `bind:${survey}:measurements/m5` });
     // undo removes the whole mapping change at once
     rt.undo();
     await rt.idle();
@@ -101,5 +102,31 @@ describe('MappingDialog renders (server-side smoke, pl + en)', () => {
     expect(pl).toContain('map-delta over');
     const en = renderToString(createElement(MappingDialog, { runtime: rt, target: 'plan-l0', connectorId: 'nope', locale: 'en', registry, onClose: () => undefined }));
     expect(en).toContain('Connection not found');
+  });
+});
+
+describe('finished readings on walls without a finish layer (datum)', () => {
+  it('reports the faces and, with assumed 15 mm plaster, keeps the core where the plan already was', async () => {
+    const { rt, ws, survey, connectorId, registry } = await setup();
+    rt.transact('Pomiar R01', [{ type: 'survey.captureBatch', target: `${ws}/${survey}`, payload: { readings: captured } }]);
+    await rt.idle();
+    const st = { ...initialState(undefined), toggles: { m4: false, m5: false } };
+    const p0 = prepareMapping(rt.getSnapshot(), 'plan-l0', connectorId, st, registry);
+    expect(p0.build!.gaps).toEqual([{ wall: 'P2', side: -1 }, { wall: 'P3', side: -1 }, { wall: 'Z1', side: 1 }, { wall: 'Z2', side: 1 }]);
+    const p = prepareMapping(rt.getSnapshot(), 'plan-l0', connectorId, { ...st, plaster_mm: 15 }, registry);
+    expect(p.build!.commands.slice(0, 4).map(c => [c.type, (c.payload as { key: string }).key, c.claim?.status])).toEqual(Array(4).fill(0).map((_, i) => ['floorplan.setLayer', ['finish:-1', 'finish:-1', 'finish:1', 'finish:1'][i], 'assumed']));
+    const before = rt.getSnapshot().undo.length;
+    rt.transact(applyLabel(p, 'pl'), p.build!.all);
+    await rt.idle();
+    expect(rt.getSnapshot().undo.length).toBe(before + 1);
+    const level = rt.getSnapshot().outputs['plan-l0'].level as { walls: { id: string; rect: number[] }[] };
+    const r = (id: string) => level.walls.find(w => w.id === id)!.rect;
+    // wall rects include the plaster: finished gaps are the readings, cores stay where the plan had them (+2 × 15 mm)
+    expect(r('P3')[1] - r('Z1')[3]).toBeCloseTo(3950, 1);
+    expect((r('P3')[1] + 15) - (r('Z1')[3] - 15)).toBeCloseTo(3980, 1);
+    expect(r('P2')[0] - r('Z2')[2]).toBeCloseTo(2480, 1);
+    expect((r('P2')[0] + 15) - (r('Z2')[2] - 15)).toBeCloseTo(2510, 1);
+    const r01 = roomsOf(level as never).find(x => x.id === 'R01')!;
+    expect(r01.sides[0].length).toBeCloseTo(3950, 1);        // finished boundary
   });
 });
