@@ -51,7 +51,7 @@ export const STATUS_LABEL: Record<ReadingStatus, Localized> = {
   to_verify: { pl: 'do weryfikacji', en: 'to verify' },
 };
 export const STATUS_COLOR: Record<ReadingStatus, string> = {
-  measured: '#2e7d4f', ordered: '#7b4fa8', project: '#3b6ea8', assumed: '#b8741a', derived: '#6b7a80', to_verify: '#c0392b',
+  measured: '#2e7d4f', ordered: '#7b4fa8', project: '#3b6ea8', assumed: '#94600f', derived: '#5c6a70', to_verify: '#c0392b',
 };
 
 /** Weakest status of a set (to_verify < derived < assumed < …); undefined for an empty set. */
