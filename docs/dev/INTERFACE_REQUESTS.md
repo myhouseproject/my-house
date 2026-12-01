@@ -556,3 +556,37 @@ model groups appear under Wstaw / Widok / Analiza with no editor change.
 - Shell (F): on a phone in landscape (844×390) the shell chrome (header, tabs, ribbon, status) leaves ~150 px for the
   canvas and the page scrolls; the editor fits the plan into the visible part only. Suggest the phone layout (or a
   compact ribbon) whenever height < 520 px.
+
+---
+
+# R2 – F platform
+
+## R2-F-01 – Component options A/B/C: `sdk/options.ts` (for agent A, cladding – adopt at integration)
+E08-F03-S01 is a generic SDK helper; nothing in core/, engine or the bus changes.
+
+```ts
+import { withOptions, optionViews, activeOptionId } from '../../sdk';
+export default withOptions(claddingPlugin, { parts: ['layout.yaml'] /* the parts that differ per option */ });
+```
+What the wrapper adds:
+- part `options.yaml/1` `{ list: [{ id: 'A', name: 'A', note?, parts? }] }`. **Swap layout:** the type's ordinary
+  parts always hold the ACTIVE option, so existing commands and the editor keep working unchanged; inactive options
+  keep their own copy of the optioned parts in `list[i].parts`. Active id = component setting `option`
+  (`activeOptionId(parts, settings)` falls back to the first option).
+- commands `<ns>.option.duplicate {from?, id?, name?, activate?}`, `.rename {id, name, note?}`, `.delete {id}`,
+  `.activate {id}` (`<ns>` = last segment of the type id, e.g. `cladding.option.*`); each is one undo step, carries
+  fuzz generators, the last option cannot be deleted, at most 8 options.
+- output `variants: VariantSet@1.0.0` computed by the engine over ALL options at once: per option `measures` = the
+  type's `MeasureDef`s evaluated on that option's parts (or `spec.measures(view, ctx, inputs)`), `summary` (or
+  `spec.summary`). Every other output keeps computing the active option, so downstream follows a switch.
+- Outputs that must carry all options (FinishLayout has `finishes[].option` and `options[]`) use
+  `optionViews(parts, ctx.settings, ['layout.yaml'])` → `[{ id, name, active, parts }]` and compute each view.
+- The editor host shows an option switcher (radiogroup A | B | C, menu: duplicate, rename, compare, delete) for any
+  wrapped type – the cladding editor needs no option UI of its own (it may still offer one).
+- Components created before the type adopted options: `ensureOptionsPart(parts)`; readers are tolerant (missing part = A only).
+
+Requests:
+- **(B, contracts, additive VariantSet 1.1):** `options[].active?: boolean` and `options[].name?` – today the active
+  flag is only derivable from the owner's settings; the compare view and decision board would like it in the payload.
+- **(A):** wrap the cladding plugin as above, declare `MeasureDef`s (area m², pieces, cuts, boxes, waste %) so the
+  VariantSet carries them, and emit FinishLayout `options[]` from `optionViews`.
