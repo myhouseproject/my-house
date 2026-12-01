@@ -14,6 +14,7 @@ import {
 } from '../../../sdk/ui';
 import { commands as legacyCommands, resistanceOf } from '../commands';
 import { buildPlanDisplay, PLAN_BG } from './display';
+import { prepare } from './emit';
 import { authoredParams, readable, solvePlanView, storedAnnotations, fromGeometryLevel } from './fromLegacy';
 import { Inspector } from './Inspector';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
@@ -39,8 +40,6 @@ const TOOL_LABEL: Record<ToolId, [string, string, string]> = {
   move: ['Przesuń', 'Move', '✥'], copy: ['Kopiuj', 'Copy', '⧉'], rotate: ['Obróć', 'Rotate', '⟳'], mirror: ['Odbij', 'Mirror', '⇋'], array: ['Szyk', 'Array', '⋯'],
   match: ['Dopasuj', 'Match', '⌖'], text: ['Tekst', 'Text', 'T'], dimension: ['Wymiar', 'Dimension', '↔'],
 };
-/** Commands whose payload has an `expression` slot; for the others the typed expression travels in the claim. */
-const EXPR_IN_PAYLOAD = new Set(['floorplan.setWallLine', 'floorplan.setThickness', 'floorplan.setOpeningParam', 'floorplan.setLayer', 'floorplan.setOpeningFromCorner', 'floorplan.addDimension', 'floorplan.setDimension']);
 const legacyByType = new Map(legacyCommands.map(c => [c.type, c]));
 const FILTER_ALL: FilterKind[] = ['wall', 'opening', 'room', 'annotation', 'other'];
 
@@ -119,16 +118,12 @@ export default function FloorplanEditor(props: EditorProps) {
     catch (e) { setToast(t('Nie udało się: ', 'Failed: ') + (e instanceof Error ? e.message : String(e))); }
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
   const emit = useCallback((raw: Emitted, status?: Status) => {
-    const payload = { ...raw.payload };
-    const expression = typeof payload.expression === 'string' ? payload.expression : undefined;
-    if (!EXPR_IN_PAYLOAD.has(raw.type)) delete payload.expression;
-    const cmd = { ...raw, payload };
+    const { cmd, claim, expression } = prepare(raw, status), payload = cmd.payload;
     if (cmd.type === 'floorplan.addWall' && typeof payload.type === 'string' && !upserted.current.has(payload.type)) {
       const preset = WALL_TYPES.find(w => w.id === payload.type);
       if (preset && !base.walls.some(w => w.type === preset.id)) send({ type: 'floorplan.upsertWallType', payload: { type: { id: preset.id, name: preset.name.pl, priority: preset.priority, layers: preset.layers } } }, { status: 'project' });
       upserted.current.add(payload.type);
     }
-    const claim: ClaimInput = { status: status ?? 'assumed', ...(expression ? { expression } : {}) };
     const r = legacyByType.has(cmd.type) ? resistanceOf(parts, cmd.type, payload, status === 'measured' ? { status: 'measured' } : undefined) : null;
     if (r) {
       setPending({ cmd, expression, status, reason: r === 'measured' ? t('Ta wartość jest zmierzona na budowie.', 'This value was measured on site.') : t('Ta wartość dotyczy zamówionego elementu.', 'This value belongs to an ordered element.') });

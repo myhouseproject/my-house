@@ -17,6 +17,7 @@ import { MatchTool, TransformTool } from './tools/transform';
 import { WallTool } from './tools/wall';
 import { SnapEngine } from '../../../sdk/ui';
 import { underlayPages, measureLines, measurementItems } from './overlays';
+import { prepare } from './emit';
 
 const sol = () => solvePlanView(demoParts(), { level: 'L0' }, 'ws', 'plan');
 const urn = (id: string) => `ws/plan#${id}`;
@@ -245,5 +246,14 @@ describe('fromGeometryLevel', () => {
   it('handles an empty level', () => {
     const s = fromGeometryLevel({ level: { id: 'L0', name: 'P', elevation_mm: 0, ceiling_mm: 2600, wall_top_mm: 2700, slab_mm: 250 }, walls: [], frozen: [], openings: [], rooms: [], slabs: [] });
     expect(s.walls).toEqual([]); expect(s.level.name).toBe('P');
+  });
+});
+
+describe('command preparation', () => {
+  it('moves the typed expression into the claim where the payload has no slot', () => {
+    expect(prepare({ type: 'floorplan.moveWall', payload: { wall: 'P1', delta: 52.6, expression: '+52,6' } })).toEqual({
+      cmd: { type: 'floorplan.moveWall', payload: { wall: 'P1', delta: 52.6 } }, claim: { status: 'assumed', expression: '+52,6' }, expression: '+52,6' });
+    expect(prepare({ type: 'floorplan.setWallLine', payload: { wall: 'P1', value: 5000, expression: '5m' } }, 'measured').cmd.payload).toEqual({ wall: 'P1', value: 5000, expression: '5m' });
+    expect(prepare({ type: 'floorplan.setWallLine', payload: { wall: 'P1', value: 5000 } }, 'measured').claim).toEqual({ status: 'measured' });
   });
 });
