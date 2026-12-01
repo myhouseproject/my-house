@@ -5,6 +5,7 @@
 // origin top-left, y down (pdf.js viewport at scale 1, rotation 0). Project millimetres keep the same handedness
 // (y down = y down); `transform` maps px → mm.
 import { z } from 'zod';
+import { PageVectors } from './vectors';
 
 export const UNDERLAY = 'underlay.yaml';
 export const ICON = 'M4 4h16v16H4zM4 9h16M9 4v16';
@@ -44,6 +45,7 @@ export const UnderlayPage = z.object({
   crop: z.tuple([z.number(), z.number(), z.number().positive(), z.number().positive()]).optional(),   // x, y, w, h in px
   opacity: z.number().min(0).max(1).default(0.4),
   locked: z.boolean().default(false),
+  vectors: PageVectors.optional(),               // E14-F01-S07: PDF vector snap layer (page px, encoded)
 });
 export type UnderlayPage = z.infer<typeof UnderlayPage>;
 
@@ -78,6 +80,7 @@ export interface UnderlayPayload {
   scale: { mmPerPx: number; measured?: number; declared?: number; deviationPct?: number };
   residualPct?: number; rotationResidualDeg?: number;
   provenance: UnderlayProvenance;
+  vectors?: { segments: number[]; count: number; truncated: boolean; minLength_mm?: number };
 }
 
 /** ScaledUnderlay@1 output: the first page at the top level (1.0 consumers) + every page in `pages` (1.1). */

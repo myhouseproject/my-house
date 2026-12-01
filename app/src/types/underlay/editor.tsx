@@ -11,6 +11,7 @@ import { UNDERLAY, type Calibration, type FileSet, type PdfPageSet, type Pt, typ
 import { pagesOf } from './compute';
 import { UnderlayView, type Mark, type Seg } from './view';
 import { tileClient } from './render/client';
+import { cleanSegments, decodeSegments, encodeSegments } from './vectors';
 import './underlay.css';
 
 type Pick = 'a' | 'b' | 'c' | 'd' | 'align-a' | 'align-b' | 'crop-a' | 'crop-b' | null;
@@ -37,6 +38,8 @@ export default function UnderlayEditor({ component, locale, dispatch, inputs, ou
   const [pick, setPick] = useState<Pick>(null);
   const [rotText, setRotText] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+  const [showVec, setShowVec] = useState(false);
+  const [vecBusy, setVecBusy] = useState(false);
   useEffect(() => { setDraft(draftOf(page)); setPick(null); setRotText(String(page?.rotationDeg ?? 0)); }, [page?.id, page?.calibration, page?.declaredScale, page?.rotationDeg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // pages offered by the connected inputs that are not in the underlay yet
@@ -96,6 +99,17 @@ export default function UnderlayEditor({ component, locale, dispatch, inputs, ou
       dispatch(type, payload as never);
     } catch (e) { setMsg((e as Error).message); }
   };
+  // E14-F01-S07: extract the page's own line work into the snap layer (pdf.js operator list in the render worker)
+  const extractVectors = async () => {
+    if (!source || page.source.kind !== 'pdf') return;
+    setVecBusy(true); setMsg(null);
+    try {
+      const v = await tileClient().vectors(source);
+      const c = cleanSegments(v.segments, 1);
+      run('underlay.setVectors', { page: page.id, vectors: { data: encodeSegments(c.segments), count: c.segments.length / 4, truncated: c.truncated || v.truncated, minLength_pt: 1 } });
+      setShowVec(true);
+    } catch (e) { setMsg((e as Error).message); } finally { setVecBusy(false); }
+  };
   const save = () => {
     if (!preview?.cal) { setMsg(t('Wskaż dwa punkty i wpisz odległość (np. 9450 albo 9,45 m).', 'Pick two points and type the distance (e.g. 9450 or 9.45 m).')); return; }
     const cal = preview.cal.pair && pd ? { ...preview.cal, pair: { ...preview.cal.pair, expression: pd.expression }, ...(preview.cal.check && cd ? { check: { ...preview.cal.check, expression: cd.expression } } : {}) } : preview.cal;
@@ -112,6 +126,7 @@ export default function UnderlayEditor({ component, locale, dispatch, inputs, ou
     ...(draft.a && draft.b ? [{ a: draft.a, b: draft.b, tone: 'a' as const, label: pd ? `${fmtNum(pd.value, locale)} mm` : undefined }] : []),
     ...(draft.c && draft.d ? [{ a: draft.c, b: draft.d, tone: 'check' as const, label: cd ? `${fmtNum(cd.value, locale)} mm` : undefined }] : []),
     ...(page.align ? [{ a: page.align.a, b: page.align.b, tone: 'align' as const }] : []),
+    ...(showVec && page.vectors ? vecSegs(page.vectors.data) : []),
   ];
   const sv = preview?.solved;
   const pickLabel: Record<Exclude<Pick, null>, string> = {
@@ -198,6 +213,16 @@ export default function UnderlayEditor({ component, locale, dispatch, inputs, ou
           <p className="meta">{t('Elementy narysowane na tym podkładzie dostają status „projekt” i to źródło – do czasu pomiaru.', 'Elements traced on this underlay get status “design” and this source – until measured.')}</p>
           {!virtual && <div className="ul-row"><RenamePage page={page} locale={locale} onRename={name => run('underlay.renamePage', { page: page.id, name })} />
             <button className="btn sm" onClick={() => run('underlay.removePage', { page: page.id })}>{t('Usuń stronę', 'Remove page')}</button></div>}
+          {page.source.kind === 'pdf' && <section className="ul-step" aria-label={t('Warstwa wektorowa', 'Vector layer')}>
+            <h3>{t('Warstwa wektorowa PDF', 'PDF vector layer')}</h3>
+            <p className="meta">{page.vectors ? t(`${page.vectors.count} odcinków${page.vectors.truncated ? ' (przycięte do limitu)' : ''} – rzut przyciąga do nich ściany (◇ PDF) i pozwala je obrysować (tryb Obrys).`, `${page.vectors.count} segments${page.vectors.truncated ? ' (capped)' : ''} – the plan snaps walls to them (◇ PDF) and traces them (Trace mode).`)
+              : t('Wyodrębnij linie rysunku – ściany na rzucie będą przyciągać do linii architekta.', "Extract the drawing's lines – walls on the plan will snap to the architect's lines.")}</p>
+            <div className="ul-row">
+              <button className="btn sm" disabled={vecBusy || !source} onClick={() => void extractVectors()}>{vecBusy ? t('Wyodrębnianie…', 'Extracting…') : page.vectors ? t('Wyodrębnij ponownie', 'Extract again') : t('Wyodrębnij wektory', 'Extract vectors')}</button>
+              {page.vectors && <label><input type="checkbox" checked={showVec} onChange={e => setShowVec(e.target.checked)} /> {t('pokaż', 'show')}</label>}
+              {page.vectors && <button className="btn sm" onClick={() => run('underlay.setVectors', { page: page.id, vectors: null })}>{t('Usuń', 'Remove')}</button>}
+            </div>
+          </section>}
         </aside>
       </div>
     </div>);
@@ -273,4 +298,11 @@ function AddPage({ offered, locale, onAdd, blobUrl }: { offered: { kind: 'pdf' |
       <button className="btn sm" disabled={busy} onClick={add}>{busy ? t('Czytam PDF…', 'Reading PDF…') : t('Dodaj stronę', 'Add page')}</button>
       {err && <p className="ul-err" role="alert">{err}</p>}
     </div>);
+}
+
+/** At most 4000 segments drawn in the preview (the full layer is published). */
+function vecSegs(data: string): Seg[] {
+  const v = decodeSegments(data), out: Seg[] = [];
+  for (let i = 0; i + 3 < v.length && out.length < 4000; i += 4) out.push({ a: [v[i], v[i + 1]], b: [v[i + 2], v[i + 3]], tone: 'check' });
+  return out;
 }

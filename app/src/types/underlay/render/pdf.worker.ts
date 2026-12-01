@@ -77,8 +77,8 @@ self.onmessage = async (e: MessageEvent<Req>) => {
       const d = await open(m.key, m.url, m.kind);
       if (d.kind !== 'pdf') { post({ id: m.id, ok: true, endpoints: new Float32Array(0), truncated: false }); return; }
       const v = await pageVectors(pdfjs, await d.doc.getPage(m.page));
-      const ep = new Float32Array(v.endpoints);
-      post({ id: m.id, ok: true, endpoints: ep, truncated: v.truncated }, [ep.buffer]);
+      const ep = new Float32Array(v.endpoints), sg = new Float32Array(v.segments);
+      post({ id: m.id, ok: true, endpoints: ep, segments: sg, truncated: v.truncated }, [ep.buffer, sg.buffer]);
     } else if (m.type === 'close') { const d = docs.get(m.key); docs.delete(m.key); (await d)?.kind === 'pdf' && ((await d) as { doc: PDFDocumentProxy }).doc.destroy(); post({ id: m.id, ok: true }); }
   } catch (err) { post({ id: m.id, ok: false, error: (err as Error).message ?? String(err) }); }
 };
