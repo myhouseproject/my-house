@@ -20,6 +20,11 @@
 //                  → "Undo this change everywhere" removes the room (ux-v2 S5, E09-F02-S01/S02).
 //   shell-nav      ux-v2 S1b: Home → Projects (rail) → project → part via the rail → switch part via the breadcrumb →
 //                  Ctrl K "floor plan" → Enter; never more than one transient message on screen.
+//   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
+//                  tablist ≤ 3 tabs, one pane at a time (switcher collapses), on-object toolbar for the selection
+//                  (Alt F10), status hint, F6 region cycling, Ctrl . pane toggle, Basic|Pro survives a reload; then a
+//                  legacy editor (floor plan, setRibbon) inside the same frame through the adapter: Tools tab with
+//                  rcmd-wall, View options in the view bar, Check and Comments panes.
 import { writeFileSync } from 'node:fs';
 import { LOCALE, chromePath, loadPuppeteer, serve, setLocale } from '../perf/lib.mjs';
 
@@ -374,6 +379,62 @@ const FLOWS = {
     if (after !== before - 1) throw new Error(`undo everywhere: rooms ${before} → ${after}, expected ${before - 1}`);
     return { ws, effects, rooms: [before, after] };
   },
+};
+
+
+FLOWS['editor-contract'] = async (page, base, vp) => {
+  const has = sel => page.$(sel).then(Boolean);
+  const active = () => page.evaluate(() => { const a = document.activeElement; return a ? (a.closest('[data-f6-region]')?.getAttribute('data-f6-region') ?? a.tagName) : ''; });
+  if (vp === 'phone') {
+    // the phone keeps its own editor toolbar (S6p); the frame still hosts the editor
+    const ws = await startTemplate(page, base, 'new-house');
+    await page.waitForSelector('.sh-editor[data-chrome]', { timeout: 15000 });
+    return { ws, chrome: await page.$eval('.sh-editor', e => e.getAttribute('data-chrome')), skipped: 'ribbon / pane switcher are desktop regions' };
+  }
+  // ---- legacy editor through the adapter: the floor plan (first: the demo shares this origin's storage) ----
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.waitForSelector('.sh-editor[data-chrome="legacy"] [data-testid="rtab-tools"]', { timeout: 20000 });
+  if (!(await has('.ev2-ribbon [data-testid="rcmd-wall"]'))) throw new Error('legacy Wall command is not in the Tools tab');
+  if (!(await has('[data-testid="view-bar"] [data-testid="vcmd-view-options"]'))) throw new Error('legacy View tab did not become "View options"');
+  await page.click('[data-testid="pane-check"]'); await sleep(200);
+  if (!(await has('[data-testid="check-pane"]'))) throw new Error('Check pane did not open');
+  await page.click('[data-testid="pane-comments"]'); await sleep(200);
+  if (!(await has('[data-testid="comments-share"]'))) throw new Error('Comments pane has no "Share project"');
+  // ---- v2 declaration: the demo editor ----
+  await page.goto(`${base}shell-demo.html#/w/dom-demo/c/model`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.sh-editor[data-chrome="v2"]', { timeout: 15000 });
+  const tabs = await page.$$eval('.ev2-ribbon [role=tab]', ts => ts.map(t => t.textContent));
+  if (!tabs.length || tabs.length > 3) throw new Error(`ribbon tabs: ${tabs.join(', ')}`);
+  const unlabelled = await page.$$eval('.ev2-ribbon [role=toolbar] button', bs => bs.filter(b => !b.textContent.trim()).length);
+  if (unlabelled) throw new Error(`${unlabelled} ribbon commands without a visible label`);
+  // one pane at a time; clicking the open pane collapses it
+  await page.click('[data-testid="pane-list"]'); await sleep(200);
+  if ((await page.$$('[data-testid="editor-pane"]')).length !== 1 || (await page.$eval('[data-testid="editor-pane"]', e => e.getAttribute('data-pane'))) !== 'list') throw new Error('List pane did not open');
+  await page.click('[data-testid="pane-list"]'); await sleep(200);
+  if (await has('[data-testid="editor-pane"]')) throw new Error('clicking the open pane did not collapse it');
+  await page.keyboard.down('Control'); await page.keyboard.press('.'); await page.keyboard.up('Control'); await sleep(200);
+  if (!(await has('[data-testid="editor-pane"]'))) throw new Error('Ctrl . did not reopen the pane');
+  // selection → on-object toolbar + status hint; Alt F10 focuses the toolbar
+  await page.click('[data-el="P03"]'); await sleep(400);
+  const ot = await page.$eval('[data-testid="object-toolbar"]', e => e.getAttribute('aria-label')).catch(() => '');
+  if (!/P03/.test(ot)) throw new Error(`on-object toolbar missing or unlabelled: "${ot}"`);
+  const hint = await page.$eval('[data-testid="status-hint"]', e => e.textContent);
+  if (!/P03/.test(hint)) throw new Error(`status hint does not name the selection: ${hint}`);
+  await page.keyboard.down('Alt'); await page.keyboard.press('F10'); await page.keyboard.up('Alt'); await sleep(100);
+  if ((await active()) !== 'object-toolbar') throw new Error('Alt F10 did not focus the on-object toolbar');
+  // F6 cycles regions
+  const seen = new Set();
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('F6'); await sleep(60); seen.add(await active()); }
+  for (const r of ['ribbon', 'canvas', 'pane', 'panes']) if (!seen.has(r)) throw new Error(`F6 never reached the ${r} region (${[...seen].join(', ')})`);
+  // Basic | Pro: same commands, preference survives a reload
+  const ids = () => page.$$eval('.ev2-ribbon [data-testid^="rcmd-"]', bs => bs.map(b => b.getAttribute('data-testid')).join());
+  const basicIds = await ids();
+  await page.click('.ev2-ribbon [role=radio]:nth-child(2)'); await sleep(200);
+  if (basicIds !== await ids()) throw new Error('Basic and Pro show different ribbon commands');
+  await page.reload({ waitUntil: 'networkidle0' }); await page.waitForSelector('.sh-editor[data-mode]', { timeout: 15000 });
+  if ((await page.$eval('.sh-editor', e => e.getAttribute('data-mode'))) !== 'pro') throw new Error('Pro was not remembered');
+  await page.click('.ev2-ribbon [role=radio]:nth-child(1)');
+  return { tabs: tabs.length, legacyWs: ws };
 };
 
 const puppeteer = await loadPuppeteer();

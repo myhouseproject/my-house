@@ -12,7 +12,7 @@ export { hostExtras, type EditorHostExtras, type StagedFile } from './host';
 export { definePlannedPlugin, unknownTypePlugin, NotesPart, type PlannedSpec } from './planned';
 export { computeContext, computeOutput, computeAll, applyCommand } from './compute';
 export * from './cells';
-export { frameOf, formatDisplayLength, parseDisplayLength } from './frame';
+export { frameOf, formatDisplayLength, parseDisplayLength, useEditorChrome } from './frame';
 export type { EditorFrame, EditorLifecycle, FrameRibbonTab, FrameRibbonGroup, FrameRibbonCommand, FrameStatusItem, DisplayPrefs } from './frame';
 export { captureOf } from './capture';
 export type { CaptureProps, CaptureHook } from './capture';
@@ -20,3 +20,6 @@ export * from './options';
 export * from './authoring';
 export { problemFix, fixCommand } from './problems';
 export { msg, type Text } from './i18n';
+// ux-v2 S2 – the editor contract (docs/dev/editor-contract.md)
+export { CHROME_LIMITS, defineChrome, chromeCommands, chromeCommandIds, chromeProblems } from './chrome';
+export type { EditorChrome, ChromeCommand, ChromeTab, ChromePanes, ChromeStatus, ObjectToolbar, ViewBar, ViewItem, ViewOption, PaneId, PaneContext, PaneSlot } from './chrome';

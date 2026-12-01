@@ -342,3 +342,9 @@ input:not(:disabled), select:not(:disabled), textarea:not(:disabled) { --line: v
 .ds-gallery__states > *, .ds-gallery__panes > * { border: 1px solid var(--line); border-radius: var(--radius-card); }
 .ds-gallery__cat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ds-gallery__dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+/* ---------- Properties pane tiers (PropsSection, added in ux-v2 S2) ---------- */
+.ds-props { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--line); }
+.ds-props--more { padding-top: var(--s-3); padding-bottom: var(--s-3); }
+.ds-props__title { margin: 0; font: 600 13px/18px var(--font-ui); color: var(--ink); }
+.ds-props__fields { display: flex; flex-direction: column; gap: var(--s-3); }

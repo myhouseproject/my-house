@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createElement } from 'react';
+import { createElement, useEffect } from 'react';
 import { z } from 'zod';
 import { BUILTIN_TYPES } from './catalog';
-import { formatReport, runConformance } from './conformance';
+import { formatReport, runConformance, captureChrome, basicMainFields } from './conformance';
+import { useEditorChrome } from './frame';
+import { CHROME_LIMITS, chromeProblems, chromeCommandIds, defineChrome, type EditorChrome } from './chrome';
+import type { EditorProps } from './types';
 import { defineCommand, definePart, definePlugin, readPart, withPart } from './define';
 import { output } from './ports';
 import type { ComponentTypePlugin } from './types';
@@ -94,5 +97,82 @@ describe('conformance kit – detects defects', () => {
   });
   it('editor that throws on render', async () => {
     expect(await failed(base({ ui: { editor: async () => ({ default: () => { throw new Error('boom'); } }) } }))).toMatch(/editor render[\s\S]*boom/);
+  });
+});
+
+// ---------- editor contract (ux-v2 S2) ----------
+const icon = 'M4 4h16v16H4z';
+const okChrome = (mode: 'basic' | 'pro' = 'basic', fields = 3): EditorChrome => defineChrome({
+  tabs: [{ id: 'draw', label: 'Draw', commands: [
+    { id: 'probe.select', label: 'Select', icon, kind: 'tool', shortcut: 'V', active: true, run: () => undefined },
+    { id: 'probe.add', label: 'Add', icon, run: () => undefined },
+    { id: 'probe.del', label: 'Delete', icon, disabled: { reason: 'Nothing is selected.' } },
+  ] }],
+  panes: { props: { render: ctx => createElement('section', { 'data-props-tier': 'main' },
+    ...Array.from({ length: fields }, (_, i) => createElement('div', { key: i, className: 'ds-field' }, createElement('input', { 'aria-label': `f${i}` }))),
+    ctx.mode === 'pro' ? createElement('div', { className: 'ds-field' }, 'tech') : null) } },
+  status: { hint: 'Click to place.', facts: [{ id: 'x', text: 'x: 1', pro: true }] },
+  canvasSummary: 'Probe drawing',
+  ...(mode === 'pro' ? {} : {}),
+});
+function chromeEditor(make: (mode: 'basic' | 'pro') => EditorChrome) {
+  return async () => ({ default: (props: EditorProps) => {
+    const mode = (props as EditorProps & { frame?: { mode?: 'basic' | 'pro' } }).frame?.mode ?? 'basic';
+    useEditorChrome(props, () => make(mode), [mode]);
+    return createElement('div', null, 'canvas');
+  } });
+}
+
+describe('editor contract – limits and parity (sdk/chrome.ts + conformance)', () => {
+  it('a valid declaration has no problems', () => { expect(chromeProblems(okChrome())).toEqual([]); });
+  it('reports too many tabs / commands / object actions / view items and a missing canvas summary', () => {
+    const cmd = (i: number) => ({ id: `p.c${i}`, label: `C${i}`, icon, run: () => undefined });
+    const p = chromeProblems({
+      ...okChrome(),
+      tabs: [1, 2, 3, 4].map(i => ({ id: `t${i}`, label: `T${i}`, commands: i === 1 ? Array.from({ length: 8 }, (_, k) => cmd(k)) : [cmd(10 + i)] })),
+      objectToolbar: { label: 'Actions for: X', anchor: { x: 0, y: 0, width: 1, height: 1 }, actions: [20, 21, 22, 23, 24].map(cmd) },
+      viewBar: { items: [1, 2, 3, 4, 5].map(i => ({ type: 'toggle' as const, id: `v${i}`, label: `V${i}`, on: false, onChange: () => undefined })) },
+      canvasSummary: '',
+    }).join('\n');
+    expect(p).toMatch(/4 tabs > 3/); expect(p).toMatch(/t1: 8 commands > 7/); expect(p).toMatch(/5 actions > 4/); expect(p).toMatch(/5 items > 4/); expect(p).toMatch(/canvasSummary: empty/);
+  });
+  it('a trailing "More tools" menu does not count against the 7 visible commands', () => {
+    const cmds = Array.from({ length: 7 }, (_, k) => ({ id: `p.c${k}`, label: `C${k}`, icon, run: () => undefined }));
+    const c = { ...okChrome(), tabs: [{ id: 't', label: 'T', commands: [...cmds, { id: 'p.more', label: 'More tools', icon, kind: 'menu' as const, items: [{ id: 'p.x', label: 'X', icon, run: () => undefined }] }] }] };
+    expect(chromeProblems(c)).toEqual([]);
+    expect(chromeCommandIds(c)).toContain('p.x');
+  });
+  it('disabled commands need a reason; labels and icons are required; tool shortcuts are one letter', () => {
+    const p = chromeProblems({ ...okChrome(), tabs: [{ id: 't', label: 'T', commands: [
+      { id: 'p.a', label: 'A', icon, disabled: { reason: '' } }, { id: 'p.b', label: '', icon: '<svg/>', run: () => undefined }, { id: 'p.c', label: 'C', icon, kind: 'tool', shortcut: 'Ctrl W', run: () => undefined },
+    ] }] }).join('\n');
+    expect(p).toMatch(/p.a: disabled without a reason/); expect(p).toMatch(/p.b: empty label/); expect(p).toMatch(/p.b: icon/); expect(p).toMatch(/p.c: tool shortcut/);
+  });
+  it('captures a declaration on the server and counts Basic main-tier fields', async () => {
+    const mod = await chromeEditor(m => okChrome(m, 6))();
+    const cap = await captureChrome(mod.default, { component: base().fixtures ? (await base().fixtures!()).cases[0].component : undefined } as unknown as EditorProps, 'basic');
+    expect(cap.chrome?.canvasSummary).toBe('Probe drawing');
+    expect(await basicMainFields(cap.chrome!)).toBe(6);
+    expect(CHROME_LIMITS.basicFields).toBe(6);
+  });
+  it('accepts a migrated probe editor', async () => {
+    const r = await runConformance(base({ ui: { editor: chromeEditor(m => okChrome(m)) } }));
+    expect(r.ok, formatReport(r)).toBe(true);
+    expect(r.results.find(x => x.check === 'editor contract')?.detail).toMatch(/declaration/);
+  });
+  it('fails more than 6 Basic fields, broken limits and Basic/Pro command differences', async () => {
+    expect(await failed(base({ ui: { editor: chromeEditor(m => okChrome(m, 7)) } }))).toMatch(/7 fields in the Basic main tier > 6/);
+    expect(await failed(base({ ui: { editor: chromeEditor(m => ({ ...okChrome(m), tabs: [...okChrome(m).tabs, ...(m === 'pro' ? [{ id: 'pro', label: 'Pro only', commands: [{ id: 'probe.pro', label: 'Pro', icon, run: () => undefined }] }] : [])] })) } }))).toMatch(/Basic and Pro expose different commands/);
+    expect(await failed(base({ ui: { editor: chromeEditor(m => ({ ...okChrome(m), canvasSummary: '' })) } }))).toMatch(/canvasSummary: empty/);
+  });
+  it('reports legacy editors (setRibbon) without failing them', async () => {
+    const legacy = async () => ({ default: (props: EditorProps) => {
+      const frame = (props as EditorProps & { frame?: { setRibbon(t: unknown[], h: unknown[]): void } }).frame;
+      useEffect(() => { frame?.setRibbon([{ id: 'x', label: 'X', groups: [{ id: 'g', label: 'G', commands: [{ id: 'a', label: 'A', icon, onClick: () => undefined }] }] }], []); }, [frame]);
+      return createElement('div', null, 'legacy');
+    } });
+    const r = await runConformance(base({ ui: { editor: legacy } }));
+    expect(r.ok, formatReport(r)).toBe(true);
+    expect(r.results.find(x => x.check === 'editor contract')?.detail).toMatch(/legacy chrome/);
   });
 });

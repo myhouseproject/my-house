@@ -1461,3 +1461,54 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
   - The part-state labels now come from S1b's `state.*` keys in `shell.ts`; S5 keeps only `state.loaded`.
 - **Notices:** S5 pages now call `notify()` instead of the toast for creating, importing, renaming, deleting and exporting projects, and for "Undo everywhere". The inherited History, recycle-bin and settings sections in `workspace.tsx` still use `useToast`; the classifying sink routes those calls.
 - **Share / People:** the project header's "People and roles" item opens S1b's Share dialog (`shellActions.share`). The rail's Projects link (`R.projects()`) opens the S5 Projects page, which now carries `data-testid="projects-row-<id>"` on each project row, as the shell-nav e2e flow expects.
+## UXV2-S2 – editor contract, v2 frame, legacy adapter (info for S1b / S3 / S4 / S5 / S6 / S7)
+- **API** (`sdk/chrome.ts`, exported from `sdk/index.ts`; guide `docs/dev/editor-contract.md`; reference implementation
+  `shell/dev/DemoEditor.tsx`): `EditorChrome` as in plan §S2 plus two additive refinements – `ViewItem` has a
+  `{ type: 'menu' }` item ("View options ▾") and `PaneContext` carries `locale`. Helpers: `CHROME_LIMITS`,
+  `chromeProblems`, `chromeCommands`, `chromeCommandIds`, `visibleCount`, `defineChrome`. A trailing `kind: 'menu'`
+  ("More tools") does not count against the 7 visible commands.
+- **Frame** (`sdk/frame.ts`, optional members – `EditorProps` untouched): `setChrome(chrome | null)`, `mode`,
+  `openPane(pane | null)`, `report(text, { undo })`, `onReveal(handler) → unregister`; `useEditorChrome(props, build,
+  deps)` memoises on `deps`, publishes after commit, clears on unmount. Needs the tech lead's sign-off (frozen file;
+  additive only).
+- **Problem** (`core/model.ts`, additive, outside S2's Owns column but assigned to S2 by the plan): `text?: string |
+  { en; pl? }` (same shape as sdk `Text`; core does not import sdk) and `basis?: { kind: 'regulation' | 'practice' |
+  'print'; label }`. Check pane: error|warning with regulation/print/no basis → To fix; info or practice → To consider.
+  A first `\n` in the text splits title and explanation.
+- **Kit addition (S1a area, finished):** new `sdk/ui/kit/props.tsx` – `PropsSection tier="main|more|technical"`
+  (main ≤ 6 fields, "More settings" disclosure remembered per `kind` in localStorage `myhouse.kit.more.<kind>`,
+  "Technical data" only in Pro) – one export line in `sdk/ui/kit/index.ts`, four `.ds-props*` rules appended to
+  `sdk/ui/kit/kit.css`.
+- **Conformance** (`sdk/conformance.ts`): new check `editor contract` for every plugin. The node suite has no DOM, so
+  `captureChrome()` renders on the server, collects `useEffect`/`useLayoutEffect` callbacks and runs them afterwards
+  (DOM-only effects throw and are ignored) – this is how `setChrome` and legacy `setRibbon` calls are captured. Checks:
+  limits, Basic/Pro same command ids, ≤ 6 fields in the Basic main tier (`basicMainFields`). Legacy editors pass with
+  detail "legacy chrome (setRibbon)". Selections are not varied yet (fixture cases carry no selection – S3 may add
+  a fixture-level selection list if needed, through `sdk/types` additive).
+- **S1b (shell):** (1) `prefs.mode` / `prefs.setMode` – the host reads `prefsState.mode` and calls `prefs.setMode` when
+  they exist (`shell/editor/v2/editorPrefs.ts` keeps a localStorage fallback `myhouse.editor.v2`); please add them to
+  `Prefs`/`PrefsStore` + export/import and drop `ribbonSimple` (no longer read by the editor host). (2) `router.ts`
+  `EditorPane` → `'props' | 'check' | 'list' | 'catalog' | 'comments'`: the host already opens those from `?pane=`;
+  old `io` / `yaml` / `changes` open the Dependencies / Edit as text / History dialogs. (3) `notify()`: the host's single
+  routing point is `routeNotify` in `shell/editor/EditorHost.tsx` (success/neutral → status bar, warning/danger →
+  toast) – switch it to `notify()` there. (4) F6 cycles every visible `[data-f6-region]` in document order – mark the top
+  bar and rail with it to join the cycle. (5) Ctrl K: `activeCommands` entries keep the old shape and add `reason`,
+  `keywords` and a tab path in `group`; host part commands are ids `part.*` (rename, details, text, deps, history,
+  compare, diagram, focus, import, new-source, new-consumer, use-*, show-what, verify, verb-*). (6) The page has a
+  pre-existing 8 px vertical overflow (`.sh-main` ends at 908 px in a 900 px window) – not from the editor frame.
+- **S3–S6 (editors):** migrate by calling `useEditorChrome` and deleting own toolbars / panels / status lines /
+  toasts. Ribbon testids are `rcmd-<last id segment>` (`floorplan.wall` → `rcmd-wall`), on-object `ocmd-*`, view bar
+  `vcmd-*`, tabs `rtab-<id>`, panes `pane-<id>`, `editor-pane[data-pane]`, `object-toolbar`, `status-hint`,
+  `check-pane`, `fix-<problem id>`, `comments-share`. `frame.report` for results; `frame.onReveal` for "Show on the
+  plan"; tool letters are bound by the host only for `kind: 'tool'` while the canvas has focus (legacy editors keep
+  their own key handling). Object-toolbar anchors are px relative to the canvas area (`.ev2-canvas`).
+- **S6p:** the phone keeps `PhoneToolbar` (now in `EditorHost.tsx`, fed from the chrome's tab commands + a
+  "Properties" entry) and the bottom-sheet pane (`.sh-edpane.is-sheet` from `phone.css` still applies). Move both.
+- **S5:** IOPanel / YamlPanel / ChangesPanel / DetailsPage open as dialogs (or in the canvas area for details/compare)
+  from Ctrl K until Dependencies and History get their homes. Comments "Share project" navigates to the members tab.
+- **S7:** delete `legacyAdapter.ts`, `FrameRibbon*` members, the `.sh-edpane*`/`.sh-pastbar` legacy rules and
+  `PartProps` once every editor declares its own Properties slot.
+- **Edits outside S2's Owns column:** `core/model.ts` (Problem), `sdk/index.ts` (exports), `sdk/ui/kit/{props.tsx,
+  index.ts,kit.css}` (PropsSection), `sdk/conformance.test.ts`, `shell/dev/DemoEditor.tsx` (reference editor, as the
+  plan asks), `docs/dev/e2e/run.mjs` (new flow `editor-contract`), `docs/dev/a11y/audit.mjs` (editor pane / Pro /
+  demo pages), `docs/dev/editor-contract.md` (new).
