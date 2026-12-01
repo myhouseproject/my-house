@@ -1,0 +1,3081 @@
+# my-house rule pack: interior-practice – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: interior-practice
+  family: practice
+  jurisdiction: PL/EU
+  title:
+    pl: Ergonomia i układ wnętrz – dobra praktyka
+    en: Interior ergonomics and layout – good practice
+  act: Neufert, NKBA planning guidelines, EN 1116, EN 527-1, EN 747/716, ISO 21542:2021 (PN-ISO 21542), MIiR 2017 accessibility standards, WT
+    multi-family rules used as SFH references
+  version: 2026.12.01
+  status: practice
+  in_force_from: '2026-12-01'
+  selection: optional (on by default); accessible profile when project.profiles contains 'accessible'
+  notes: No legal basis for SFH except where a WT rule is cited (those live in the WT packs). Severity warning/info only.
+counts:
+  rules: 65
+  defaults: 41
+  drawing_requirements: 0
+rules:
+- id: int.kit.worktop-height
+  title:
+    pl: Wysokość blatu
+    en: Worktop height
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: casework_run
+  check: run.kind == 'kitchen' => between(run.worktop_height_m, $min, $max)
+  params:
+    min: 0.85
+    max: 0.95
+  message:
+    pl: Blat {actual} m poza 0,85–0,95 m.
+    en: Worktop {actual} m outside 0.85–0.95 m.
+  fix_hint:
+    pl: Domyślnie 0,90 m; łokieć − 10–15 cm.
+    en: Default 0.90 m; elbow − 10–15 cm.
+  sources:
+  - en-1116
+- id: int.kit.aisle
+  title:
+    pl: Kuchnia – szerokość przejścia między ciągami
+    en: Kitchen – aisle between runs
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: room.kind == 'kitchen' and is_set(room.kitchen_aisle_m) => room.kitchen_aisle_m >= (room.appliance_doors_into_aisle * $with_doors + (not
+    room.appliance_doors_into_aisle) * $min)
+  params:
+    min: 1.0
+    with_doors: 1.2
+  message:
+    pl: Przejście {actual} m za wąskie.
+    en: Aisle {actual} m too narrow.
+  fix_hint:
+    pl: ≥ 1,0 m (zalecane 1,1–1,2 m; 2 osoby 1,2–1,5 m).
+    en: ≥ 1.0 m (recommended 1.1–1.2 m; two cooks 1.2–1.5 m).
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.aisle-hard
+  title:
+    pl: Kuchnia – przejście < 0,90 m
+    en: Kitchen – aisle < 0.90 m
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: room.kind == 'kitchen' and is_set(room.kitchen_aisle_m) => room.kitchen_aisle_m >= $hard
+  params:
+    hard: 0.9
+  message:
+    pl: Przejście {actual} m – kuchnia praktycznie nieużywalna.
+    en: Aisle {actual} m – kitchen practically unusable.
+  fix_hint:
+    pl: Zmień układ.
+    en: Change the layout.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.triangle-sum
+  title:
+    pl: Trójkąt roboczy – obwód
+    en: Work triangle – perimeter
+  domain: furniture
+  component: kitchen
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: room
+  check: room.kind == 'kitchen' and room.has_work_triangle => between(room.work_triangle_m, $min, $max)
+  params:
+    min: 3.6
+    max: 7.9
+  message:
+    pl: Trójkąt roboczy {actual} m.
+    en: Work triangle {actual} m.
+  fix_hint:
+    pl: 3,6–7,9 m; każde ramię 1,2–2,7 m; bez ruchu przez trójkąt.
+    en: 3.6–7.9 m; each leg 1.2–2.7 m; no traffic through it.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.triangle-leg
+  title:
+    pl: Trójkąt roboczy – ramiona
+    en: Work triangle – legs
+  domain: furniture
+  component: kitchen
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: room
+  check: room.kind == 'kitchen' and room.has_work_triangle => all(room.work_triangle_legs_m, between(it, $min, $max))
+  params:
+    min: 1.2
+    max: 2.7
+  message:
+    pl: Ramię trójkąta poza 1,2–2,7 m.
+    en: Triangle leg outside 1.2–2.7 m.
+  fix_hint:
+    pl: Przestaw zlew/płytę/lodówkę.
+    en: Re-arrange sink/hob/fridge.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.landing-hob
+  title:
+    pl: Wolny blat obok płyty
+    en: Free worktop beside the hob
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: appliance
+  check: appliance.kind == 'hob' => appliance.landing_left_m >= $min and appliance.landing_right_m >= $min and not appliance.flush_to_tall_unit_or_wall
+  params:
+    min: 0.3
+  message:
+    pl: 'Płyta {subject}: za mało blatu z boku lub przy słupku/ścianie.'
+    en: 'Hob {subject}: too little worktop beside it or next to a tall unit/wall.'
+  fix_hint:
+    pl: ≥ 30–40 cm z jednej, ≥ 40–60 cm z drugiej strony.
+    en: ≥ 30–40 cm one side, ≥ 40–60 cm the other.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.landing-sink
+  title:
+    pl: Wolny blat obok zlewu
+    en: Free worktop beside the sink
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'kitchen_sink' => max(fixture.landings_m) >= $big and min(fixture.landings_m) >= $small
+  params:
+    big: 0.6
+    small: 0.45
+  message:
+    pl: 'Zlew {subject}: za mało blatu.'
+    en: 'Sink {subject}: too little worktop.'
+  fix_hint:
+    pl: ≥ 60 cm z jednej, ≥ 45 cm z drugiej.
+    en: ≥ 60 cm one side, ≥ 45 cm the other.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.prep-zone
+  title:
+    pl: Strefa przygotowania między zlewem a płytą
+    en: Prep zone between sink and hob
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: casework_run
+  check: run.kind == 'kitchen' and is_set(run.prep_zone_m) => run.prep_zone_m >= $min
+  params:
+    min: 0.6
+  message:
+    pl: Strefa przygotowania {actual} m.
+    en: Prep zone {actual} m.
+  fix_hint:
+    pl: Zalecane ≥ 90 cm (min. 60 cm).
+    en: Recommended ≥ 90 cm (min 60 cm).
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.hood-height
+  title:
+    pl: Okap – wysokość nad płytą
+    en: Hood – height above the hob
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: high
+  scope: appliance
+  check: appliance.kind == 'hood' => appliance.height_above_hob_m >= appliance.maker_min_height_m and appliance.width_m >= appliance.hob_width_m
+  params: {}
+  message:
+    pl: Okap {subject} poniżej minimum producenta lub węższy od płyty.
+    en: Hood {subject} below the maker's minimum or narrower than the hob.
+  fix_hint:
+    pl: Indukcja ≥ 50–65 cm, gaz ≥ 65–75 cm – instrukcja producenta decyduje.
+    en: Induction ≥ 50–65 cm, gas ≥ 65–75 cm – the maker's instructions govern.
+  sources:
+  - en-60335-2-31
+- id: int.kit.hob-window
+  title:
+    pl: Płyta nie pod oknem / przy firanach
+    en: Hob not under a window / near curtains
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: appliance
+  check: appliance.kind == 'hob' => distance(appliance, appliance.room.window_reveals) >= $min
+  params:
+    min: 0.3
+  message:
+    pl: Płyta {actual} m od okna.
+    en: Hob {actual} m from the window.
+  fix_hint:
+    pl: 'Odsuń ≥ 30 cm (gaz: przeciągi).'
+    en: 'Move ≥ 30 cm away (gas: draughts).'
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.hob-fridge
+  title:
+    pl: Płyta/piekarnik od lodówki
+    en: Hob/oven away from the fridge
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: appliance
+  check: appliance.kind in ['hob','oven'] => distance(appliance, appliance.room.fridges) >= $min or appliance.insulated_panel_to_fridge
+  params:
+    min: 0.3
+  message:
+    pl: '{subject} obok lodówki bez przegrody.'
+    en: '{subject} next to the fridge without a panel.'
+  fix_hint:
+    pl: ≥ 30 cm lub panel izolacyjny.
+    en: ≥ 30 cm or an insulating panel.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.dishwasher-sink
+  title:
+    pl: Zmywarka przy zlewie
+    en: Dishwasher next to the sink
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: appliance
+  check: appliance.kind == 'dishwasher' => distance(appliance, appliance.room.sinks) <= $max and not appliance.in_corner
+  params:
+    max: 0.6
+  message:
+    pl: Zmywarka {actual} m od zlewu lub w narożniku.
+    en: Dishwasher {actual} m from the sink or in a corner.
+  fix_hint:
+    pl: Obok zlewu, nie w narożniku (blenda 5–10 cm).
+    en: Next to the sink, not in a corner (5–10 cm filler).
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.door-clearance
+  title:
+    pl: Przestrzeń przed otwartą zmywarką/piekarnikiem
+    en: Space in front of an open dishwasher/oven
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: appliance
+  check: appliance.kind in ['dishwasher','oven'] => appliance.front_clearance_m >= $min
+  params:
+    min: 1.0
+  message:
+    pl: Przed {subject} {actual} m.
+    en: '{actual} m in front of {subject}.'
+  fix_hint:
+    pl: ≥ 100–110 cm.
+    en: ≥ 100–110 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.corner-clash
+  title:
+    pl: Fronty w narożniku nie kolidują
+    en: Corner fronts do not clash
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: casework_run
+  check: run.kind == 'kitchen' => not run.corner_front_clash
+  params: {}
+  message:
+    pl: Kolizja frontów/uchwytów w narożniku.
+    en: Fronts/handles clash at the corner.
+  fix_hint:
+    pl: Dodaj blendę 5–10 cm.
+    en: Add a 5–10 cm filler.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.sink-window
+  title:
+    pl: Zlew pod oknem – parapet i bateria
+    en: Sink under a window – sill and tap
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'kitchen_sink' and fixture.under_window => fixture.window_sill_m >= $min and fixture.tap_clears_sash
+  params:
+    min: 0.95
+  message:
+    pl: Bateria koliduje z oknem lub parapet za nisko.
+    en: Tap clashes with the sash or sill too low.
+  fix_hint:
+    pl: Parapet ≥ 0,95–1,05 m lub bateria niska/składana.
+    en: Sill ≥ 0.95–1.05 m or a low/folding tap.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.island
+  title:
+    pl: Wyspa – wymiary i przejścia
+    en: Island – size and clearances
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: casework_run
+  check: run.kind == 'island' => run.depth_m >= 0.9 and run.length_m >= 1.2 and run.min_clearance_m >= $clear
+  params:
+    clear: 1.0
+  message:
+    pl: Wyspa {subject} za mała lub za blisko.
+    en: Island {subject} too small or too close.
+  fix_hint:
+    pl: ≥ 90 × 120 cm; ≥ 100 cm wokół; siedzisko 60 cm/os.
+    en: ≥ 90 × 120 cm; ≥ 100 cm around; seating 60 cm/person.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.fridge-vent
+  title:
+    pl: Lodówka do zabudowy – wentylacja
+    en: Built-in fridge – ventilation
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: appliance
+  check: appliance.kind == 'fridge' and appliance.built_in => appliance.vent_area_cm2 >= appliance.maker_vent_cm2
+  params: {}
+  message:
+    pl: Za mała wentylacja lodówki.
+    en: Fridge ventilation too small.
+  fix_hint:
+    pl: Kratka ≥ 200 cm² wg producenta.
+    en: Grille ≥ 200 cm² per maker.
+  sources:
+  - neufert
+  - nkba
+- id: int.kit.ceiling-clash
+  title:
+    pl: Zabudowa vs wysokość sufitu (D-CEILING)
+    en: Cabinets vs ceiling height (D-CEILING)
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: high
+  scope: casework_run
+  check: true => run.top_m <= run.room.ceiling_height_at(run) - $gap
+  params:
+    gap: 0.0
+  message:
+    pl: Zabudowa {subject} wyższa niż sufit w tym miejscu.
+    en: Units {subject} are taller than the ceiling at that point.
+  fix_hint:
+    pl: Obniż zabudowę lub sufit podwieszany.
+    en: Lower the units or the suspended ceiling.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.wc-front
+  title:
+    pl: Przestrzeń przed miską WC
+    en: Space in front of the WC
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: fixture
+  check: fixture.kind in ['wc','wc_wall_hung','wc_floor'] => fixture.front_clear_depth_m >= $min
+  params:
+    min: 0.6
+  message:
+    pl: Przed WC {actual} m (min 0,6; zalecane 0,75–0,8).
+    en: '{actual} m in front of the WC (min 0.6; recommended 0.75–0.8).'
+  fix_hint:
+    pl: Przestaw miskę lub drzwi.
+    en: Move the bowl or door.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.wc-axis
+  title:
+    pl: Oś WC od ściany
+    en: WC axis to side wall
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: fixture
+  check: fixture.kind in ['wc','wc_wall_hung','wc_floor'] => fixture.axis_to_side_m >= $min
+  params:
+    min: 0.35
+  message:
+    pl: Oś WC {actual} m od ściany.
+    en: WC axis {actual} m from the wall.
+  fix_hint:
+    pl: ≥ 40 cm (zalecane 45 cm).
+    en: ≥ 40 cm (recommended 45 cm).
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.wc-between
+  title:
+    pl: Odstęp WC – bidet/umywalka
+    en: WC to bidet/basin spacing
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: fixture
+  check: fixture.kind in ['wc','wc_wall_hung'] => fixture.axis_to_next_fixture_m >= $min
+  params:
+    min: 0.7
+  message:
+    pl: Oś WC – sąsiedni przybór {actual} m.
+    en: WC to next fixture axis {actual} m.
+  fix_hint:
+    pl: ≥ 70–80 cm osiowo.
+    en: ≥ 70–80 cm axis to axis.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.basin-front
+  title:
+    pl: Przestrzeń przed umywalką
+    en: Space in front of the basin
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'basin' => fixture.front_clear_depth_m >= $min
+  params:
+    min: 0.55
+  message:
+    pl: Przed umywalką {actual} m.
+    en: '{actual} m in front of the basin.'
+  fix_hint:
+    pl: Zalecane ≥ 70 cm.
+    en: Recommended ≥ 70 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.basin-axis
+  title:
+    pl: Oś umywalki od ściany
+    en: Basin axis to side wall
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'basin' => fixture.axis_to_side_m >= $min
+  params:
+    min: 0.4
+  message:
+    pl: Oś umywalki {actual} m od ściany.
+    en: Basin axis {actual} m from the wall.
+  fix_hint:
+    pl: ≥ 45–50 cm.
+    en: ≥ 45–50 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.double-basin
+  title:
+    pl: Umywalka podwójna – rozstaw
+    en: Double basin – spacing
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'basin' and fixture.double => fixture.bowl_axis_spacing_m >= $min
+  params:
+    min: 0.8
+  message:
+    pl: Rozstaw misek {actual} m.
+    en: Bowl spacing {actual} m.
+  fix_hint:
+    pl: ≥ 80–90 cm.
+    en: ≥ 80–90 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.bath-front
+  title:
+    pl: Przestrzeń wzdłuż wanny
+    en: Space alongside the bath
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'bath' => fixture.front_clear_depth_m >= $min
+  params:
+    min: 0.7
+  message:
+    pl: Przy wannie {actual} m.
+    en: '{actual} m beside the bath.'
+  fix_hint:
+    pl: ≥ 70–90 cm × ≥ 90 cm.
+    en: ≥ 70–90 cm × ≥ 90 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.shower-min
+  title:
+    pl: Natrysk – minimalny wymiar
+    en: Shower – minimum size
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'shower' => fixture.width_m >= $min and fixture.depth_m >= $min
+  params:
+    min: 0.8
+  message:
+    pl: Natrysk {actual} poniżej 80 × 80 cm.
+    en: Shower {actual} below 80 × 80 cm.
+  fix_hint:
+    pl: Zalecane ≥ 90 × 90; walk-in ≥ 90 × 120 (lepiej 100 × 140).
+    en: Recommended ≥ 90 × 90; walk-in ≥ 90 × 120 (better 100 × 140).
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.shower-front
+  title:
+    pl: Przestrzeń przed wejściem do natrysku
+    en: Space in front of the shower entry
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'shower' => fixture.front_clear_depth_m >= $min
+  params:
+    min: 0.7
+  message:
+    pl: Przed natryskiem {actual} m.
+    en: '{actual} m in front of the shower.'
+  fix_hint:
+    pl: ≥ 70–80 × 80 cm.
+    en: ≥ 70–80 × 80 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.walkin-glass
+  title:
+    pl: Walk-in – szkło poza słuchawką
+    en: Walk-in – glass beyond the shower head
+  domain: furniture
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: fixture
+  check: fixture.kind == 'shower' and fixture.walk_in => fixture.glass_beyond_head_m >= $min
+  params:
+    min: 0.3
+  message:
+    pl: Szkło walk-in za krótkie.
+    en: Walk-in glass too short.
+  fix_hint:
+    pl: ≥ 30 cm szkła za słuchawką.
+    en: ≥ 30 cm of glass beyond the head.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.min-size
+  title:
+    pl: Łazienka – praktyczne minimum
+    en: Bathroom – practical minimum
+  domain: spaces
+  component: bathroom
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: room
+  check: room.kind == 'bathroom' and room.has_shower_and_wc_and_basin => room.floor_area_m2 >= $min_m2 and room.min_width_m >= $min_w
+  params:
+    min_m2: 3.0
+    min_w: 1.6
+  message:
+    pl: Łazienka {actual} – poniżej praktycznego minimum.
+    en: Bathroom {actual} – below the practical minimum.
+  fix_hint:
+    pl: ≈ 3,0–3,5 m², szer. ≥ 1,6–1,8 m.
+    en: ≈ 3.0–3.5 m², width ≥ 1.6–1.8 m.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.towel-rail-zone
+  title:
+    pl: Grzejnik łazienkowy poza strefami 0/1
+    en: Towel rail outside zones 0/1
+  domain: heating
+  component: heating
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: emitter
+  check: emitter.kind == 'towel_rail' and emitter.electric => not in_zone(emitter, 'bath_0') and (in_zone(emitter, 'bath_1') => emitter.rated_for_zone_1)
+  params: {}
+  message:
+    pl: Grzejnik {subject} w strefie bez odpowiedniej klasy.
+    en: Towel rail {subject} in a zone it is not rated for.
+  fix_hint:
+    pl: Przenieś lub wybierz model do strefy 1.
+    en: Move it or choose a zone-1 model.
+  sources:
+  - neufert
+  - nkba
+- id: int.bath.child-hot-water
+  title:
+    pl: Termostat c.w.u. dla dzieci (zalecenie)
+    en: Thermostatic mixing for children (recommended)
+  domain: water
+  component: plumbing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: fixture
+  check: fixture.kind in ['bath','shower','basin'] and fixture.room.used_by_children => fixture.thermostatic or fixture.max_outlet_c <= 43
+  params: {}
+  message:
+    pl: Brak ograniczenia temperatury wody dla dzieci.
+    en: No hot-water limiting for children.
+  fix_hint:
+    pl: Bateria termostatyczna ≤ 43 °C.
+    en: Thermostatic mixer ≤ 43 °C.
+  sources:
+  - neufert
+  - nkba
+- id: int.laundry.front
+  title:
+    pl: Pralka/suszarka – przestrzeń przed
+    en: Washer/dryer – front space
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: appliance
+  check: appliance.kind in ['washing_machine','dryer'] => appliance.front_clearance_m >= $min
+  params:
+    min: 0.9
+  message:
+    pl: Przed {subject} {actual} m.
+    en: '{actual} m in front of {subject}.'
+  fix_hint:
+    pl: ≥ 90 cm (drzwiczki + kosz).
+    en: ≥ 90 cm (door + basket).
+  sources:
+  - neufert
+  - nkba
+- id: int.laundry.vent-dryer
+  title:
+    pl: Suszarka z wyrzutem – kanał Ø100
+    en: Vented dryer – Ø100 duct
+  domain: ventilation
+  component: ventilation
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: appliance
+  check: appliance.kind == 'dryer' and appliance.vented => appliance.has_exhaust_duct
+  params: {}
+  message:
+    pl: Suszarka wyrzutowa bez kanału.
+    en: Vented dryer without a duct.
+  fix_hint:
+    pl: Kanał Ø100 lub suszarka kondensacyjna/z pompą ciepła.
+    en: Ø100 duct or a condensing/heat-pump dryer.
+  sources:
+  - neufert
+  - nkba
+- id: int.bed.side
+  title:
+    pl: Przestrzeń obok łóżka
+    en: Space beside the bed
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'bed' => min(furniture.access_sides_clear_m) >= $min
+  params:
+    min: 0.5
+  message:
+    pl: Obok łóżka {actual} m.
+    en: '{actual} m beside the bed.'
+  fix_hint:
+    pl: Zalecane 60–70 cm.
+    en: Recommended 60–70 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.bed.foot
+  title:
+    pl: Przestrzeń przy nogach łóżka
+    en: Space at the foot of the bed
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'bed' => furniture.foot_clear_m >= (furniture.facing_hinged_wardrobe * $wardrobe + (not furniture.facing_hinged_wardrobe)
+    * $min)
+  params:
+    min: 0.7
+    wardrobe: 0.9
+  message:
+    pl: Przy nogach łóżka {actual} m.
+    en: '{actual} m at the foot of the bed.'
+  fix_hint:
+    pl: ≥ 70–90 cm; przed szafą z drzwiami 90–120 cm.
+    en: ≥ 70–90 cm; facing a hinged wardrobe 90–120 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.ward.front
+  title:
+    pl: Przestrzeń przed szafą
+    en: Space in front of a wardrobe
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: casework_run
+  check: run.kind == 'wardrobe' => run.front_clearance_m >= (run.doors == 'hinged') * $hinged + (run.doors != 'hinged') * $sliding
+  params:
+    hinged: 0.9
+    sliding: 0.7
+  message:
+    pl: Przed szafą {actual} m.
+    en: '{actual} m in front of the wardrobe.'
+  fix_hint:
+    pl: Drzwi skrzydłowe ≥ 90 cm, przesuwne ≥ 70 cm.
+    en: Hinged ≥ 90 cm, sliding ≥ 70 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.ward.depth
+  title:
+    pl: Głębokość szafy
+    en: Wardrobe depth
+  domain: furniture
+  component: casework
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: casework_run
+  check: run.kind == 'wardrobe' and run.hanging => run.depth_m >= (run.doors == 'sliding') * $sliding + (run.doors != 'sliding') * $hinged
+  params:
+    hinged: 0.55
+    sliding: 0.62
+  message:
+    pl: Szafa {actual} m – za płytka na wieszaki.
+    en: Wardrobe {actual} m – too shallow for hangers.
+  fix_hint:
+    pl: 60 cm (przesuwne 62–68 cm).
+    en: 60 cm (sliding 62–68 cm).
+  sources:
+  - neufert
+  - nkba
+- id: int.liv.circulation
+  title:
+    pl: Główna ścieżka komunikacyjna w pokoju
+    en: Main circulation path in a room
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: room.habitable and is_set(room.min_circulation_m) => room.min_circulation_m >= $min
+  params:
+    min: 0.75
+  message:
+    pl: Przejście {actual} m.
+    en: Path {actual} m.
+  fix_hint:
+    pl: ≥ 90 cm (min 75); między meblami ≥ 60 cm.
+    en: ≥ 90 cm (min 75); between furniture ≥ 60 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.liv.tv-distance
+  title:
+    pl: Odległość od TV
+    en: TV viewing distance
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'tv' and is_set(furniture.viewing_distance_m) => between(furniture.viewing_distance_m / furniture.diagonal_m, $min,
+    $max)
+  params:
+    min: 1.0
+    max: 2.5
+  message:
+    pl: Odległość od TV {actual}× przekątnej.
+    en: Viewing distance {actual}× diagonal.
+  fix_hint:
+    pl: '4K: 1,0–1,5×; HD: 1,5–2,5×.'
+    en: '4K: 1.0–1.5×; HD: 1.5–2.5×.'
+  sources:
+  - neufert
+  - nkba
+- id: int.din.table-clearance
+  title:
+    pl: Stół – odstęp od ściany
+    en: Dining table – clearance to wall
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'dining_table' => furniture.min_clear_to_obstacle_m >= $min
+  params:
+    min: 0.75
+  message:
+    pl: Stół {actual} m od przeszkody.
+    en: Table {actual} m from an obstacle.
+  fix_hint:
+    pl: ≥ 75 cm by wstać, ≥ 90–100 cm by przejść, ≥ 120 cm z komunikacją.
+    en: ≥ 75 cm to stand up, ≥ 90–100 cm to pass, ≥ 120 cm with circulation.
+  sources:
+  - neufert
+  - nkba
+- id: int.din.seat-width
+  title:
+    pl: Szerokość miejsca przy stole
+    en: Width per seat at the table
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'dining_table' => furniture.edge_length_per_seat_m >= $min
+  params:
+    min: 0.6
+  message:
+    pl: '{actual} m na osobę.'
+    en: '{actual} m per person.'
+  fix_hint:
+    pl: 60 cm min, 70 cm komfort; głębokość ≥ 80 cm.
+    en: 60 cm min, 70 cm comfortable; depth ≥ 80 cm.
+  sources:
+  - neufert
+  - nkba
+- id: int.hall.width
+  title:
+    pl: Szerokość holu/korytarza w domu
+    en: Hall/corridor width in a house
+  domain: spaces
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: WT2026 §89 / WT2002 §95 (multi-family, used as reference)
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: room.kind in ['hall','corridor'] => room.min_width_m >= $min
+  params:
+    min: 0.9
+  message:
+    pl: Korytarz {actual} m.
+    en: Corridor {actual} m.
+  fix_hint:
+    pl: Zalecane ≥ 1,20 m (wartość WT dla mieszkań); lokalnie 0,90 m na ≤ 1,5 m.
+    en: Recommended ≥ 1.20 m (WT value for flats); local 0.90 m over ≤ 1.5 m.
+  sources:
+  - neufert
+  - nkba
+- id: int.dwelling.contents
+  title:
+    pl: Kompletność mieszkania
+    en: Dwelling completeness
+  domain: spaces
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: WT2026 §86 / WT2002 §92 (multi-family, used as checklist)
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: dwelling
+  check: true => all(['habitable','kitchen','bathroom','storage','washing_machine_place'], dwelling.has(it))
+  params: {}
+  message:
+    pl: 'Brak: {actual}.'
+    en: 'Missing: {actual}.'
+  fix_hint:
+    pl: Dodaj pomieszczenie/miejsce (np. na pralkę).
+    en: Add the room/place (e.g. for the washing machine).
+  sources:
+  - neufert
+  - nkba
+- id: int.dwelling.cross-vent
+  title:
+    pl: Przewietrzanie przestrzenne (zalecenie)
+    en: Cross ventilation (recommended)
+  domain: ventilation
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: WT2026 §85 (multi-family)
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: dwelling
+  check: count(dwelling.rooms, it.habitable) > 2 => dwelling.windows_on_two_orientations
+  params: {}
+  message:
+    pl: Okna tylko na jedną stronę.
+    en: Windows face one side only.
+  fix_hint:
+    pl: Dodaj okna w innej elewacji.
+    en: Add windows on another façade.
+  sources:
+  - neufert
+  - nkba
+- id: int.off.desk
+  title:
+    pl: Biurko – wymiary
+    en: Desk – dimensions
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'desk' => (between(furniture.height_m, 0.72, 0.76) or furniture.sit_stand) and furniture.depth_m >= 0.7
+  params: {}
+  message:
+    pl: Biurko {subject} poza ergonomicznym zakresem.
+    en: Desk {subject} outside the ergonomic range.
+  fix_hint:
+    pl: 74 ± 2 cm, gł. ≥ 70–80 cm, szer. ≥ 120 cm.
+    en: 74 ± 2 cm, depth ≥ 70–80 cm, width ≥ 120 cm.
+  sources:
+  - en-527-1
+- id: int.off.screen-window
+  title:
+    pl: Monitor prostopadle do okna
+    en: Screen perpendicular to the window
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'desk' => furniture.screen_perpendicular_to_window
+  params: {}
+  message:
+    pl: Monitor przodem/tyłem do okna – olśnienie.
+    en: Screen facing/backing the window – glare.
+  fix_hint:
+    pl: Obróć biurko.
+    en: Rotate the desk.
+  sources:
+  - neufert
+  - nkba
+- id: int.kids.anchor
+  title:
+    pl: Kotwienie wysokich mebli
+    en: Anchoring tall furniture
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: furniture
+  check: furniture.height_m > $h and furniture.freestanding => furniture.wall_anchored
+  params:
+    h: 0.6
+  message:
+    pl: Mebel {subject} nieprzymocowany do ściany.
+    en: Furniture {subject} not anchored to the wall.
+  fix_hint:
+    pl: Dodaj kotwę (EN 14749 / 16122).
+    en: Add an anchor (EN 14749 / 16122).
+  sources:
+  - en-14749
+- id: int.kids.bunk
+  title:
+    pl: Łóżko piętrowe – zabezpieczenia
+    en: Bunk bed – safety
+  domain: furniture
+  component: furnishing
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: furniture
+  check: furniture.kind == 'bunk_bed' => furniture.guard_above_mattress_m >= 0.16 and furniture.user_min_age >= 6
+  params: {}
+  message:
+    pl: Łóżko piętrowe bez barierki ≥ 16 cm lub dla dziecka < 6 lat.
+    en: Bunk without a ≥ 16 cm guard or for a child < 6.
+  fix_hint:
+    pl: Zgodnie z EN 747-1.
+    en: Per EN 747-1.
+  sources:
+  - en-747-1
+- id: int.kids.window
+  title:
+    pl: Okna na piętrze – blokady dla dzieci
+    en: Upper-floor windows – child restrictors
+  domain: openings
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: window
+  check: window.room.used_by_children and window.floor_above_ground_m > 0.5 => window.child_lock or window.sill_m >= 0.9
+  params: {}
+  message:
+    pl: Okno {subject} bez blokady dla dzieci.
+    en: Window {subject} without a child restrictor.
+  fix_hint:
+    pl: Klamka z kluczykiem lub ogranicznik (EN 13126-5, EN 16281).
+    en: Lockable handle or restrictor (EN 13126-5, EN 16281).
+  sources:
+  - neufert
+  - nkba
+- id: int.kids.low-glazing
+  title:
+    pl: Szkło nisko (< 0,8 m) – bezpieczne
+    en: Low glazing (< 0.8 m) – safety glass
+  domain: openings
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: opening
+  check: opening.glazing_lowest_edge_m < 0.8 => opening.safety_glass
+  params: {}
+  message:
+    pl: Przeszklenie {subject} nisko bez szkła bezpiecznego.
+    en: Low glazing {subject} without safety glass.
+  fix_hint:
+    pl: Szkło hartowane/laminowane (EN 12600).
+    en: Toughened/laminated glass (EN 12600).
+  sources:
+  - en-12600
+- id: int.stair.headroom
+  title:
+    pl: Prześwit nad schodami
+    en: Headroom over stairs
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: verify
+  scope: stair
+  check: true => stair.min_headroom_m >= $min
+  params:
+    min: 2.0
+  message:
+    pl: Prześwit nad schodami {actual} m.
+    en: Headroom over the stairs {actual} m.
+  fix_hint:
+    pl: Powiększ otwór w stropie.
+    en: Enlarge the slab opening.
+  sources:
+  - neufert
+  - nkba
+  note: Not found in WT2026 or WT2002 – advisory default.
+- id: int.stair.guard-gap
+  title:
+    pl: Prześwit wypełnienia balustrady (dzieci)
+    en: Balustrade infill gap (children)
+  domain: stairs
+  component: model
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: WT §326 / §298 value for MF/public – SFH not regulated
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: railing
+  check: railing.function == 'guard' => railing.max_gap_m <= $max and not railing.climbable_horizontal_infill
+  params:
+    max: 0.12
+  message:
+    pl: Prześwit {actual} m lub poziome szczeble.
+    en: Gap {actual} m or horizontal rails.
+  fix_hint:
+    pl: ≤ 12 cm, bez poziomych elementów.
+    en: ≤ 12 cm, no horizontal elements.
+  sources:
+  - neufert
+  - nkba
+- id: int.stair.lighting-control
+  title:
+    pl: Oświetlenie schodów
+    en: Stair lighting
+  domain: lighting
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: stair
+  check: true => stair.has_light_point and stair.switchable_from_both_ends
+  params: {}
+  message:
+    pl: Schody bez oświetlenia sterowanego z obu kondygnacji.
+    en: Stairs without lighting switchable from both levels.
+  fix_hint:
+    pl: Łączniki schodowe lub czujki.
+    en: Two-way switches or sensors.
+  sources:
+  - neufert
+  - nkba
+- id: int.storage.share
+  title:
+    pl: Udział powierzchni składowania
+    en: Storage share
+  domain: spaces
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: dwelling
+  check: true => dwelling.storage_area_m2 >= $share * dwelling.usable_area_m2
+  params:
+    share: 0.1
+  message:
+    pl: Powierzchnia składowania {actual} m².
+    en: Storage area {actual} m².
+  fix_hint:
+    pl: ≈ 10 % powierzchni.
+    en: ≈ 10 % of floor area.
+  sources:
+  - neufert
+  - nkba
+- id: int.lft.handling
+  title:
+    pl: Wielkie formaty – droga transportu
+    en: Large slabs – delivery route
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: product
+  check: product.kind == 'tile' and max(product.size_m) >= 1.2 => project.delivery_route_ok_for(product)
+  params: {}
+  message:
+    pl: Płyty {subject} mogą nie zmieścić się w drzwiach/na schodach.
+    en: Slabs {subject} may not fit through doors/stairs.
+  fix_hint:
+    pl: Sprawdź trasę, rama transportowa.
+    en: Check the route; lifting frame.
+  sources:
+  - neufert
+  - nkba
+- id: int.acc.turning
+  title:
+    pl: Przestrzeń manewrowa Ø150
+    en: Turning circle Ø150
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: project.profiles contains 'accessible' and room.kind in ['bathroom','kitchen','hall','bedroom'] => room.fits_circle(1.5)
+  params: {}
+  message:
+    pl: '{subject}: brak koła Ø150 cm.'
+    en: '{subject}: no Ø150 cm turning circle.'
+  fix_hint:
+    pl: Przeprojektuj układ.
+    en: Re-plan the layout.
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.door-width
+  title:
+    pl: Drzwi – szerokość w świetle (profil dostępny)
+    en: Door clear width (accessible profile)
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: door
+  check: project.profiles contains 'accessible' => door.clear_width_m >= $min
+  params:
+    min: 0.9
+  message:
+    pl: Drzwi {subject} {actual} m.
+    en: Door {subject} {actual} m.
+  fix_hint:
+    pl: ≥ 90 cm.
+    en: ≥ 90 cm.
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.door-side
+  title:
+    pl: Wolna ściana przy klamce
+    en: Wall space beside the handle
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: door
+  check: project.profiles contains 'accessible' => door.pull_side_clear_m >= $min
+  params:
+    min: 0.5
+  message:
+    pl: Przy klamce {actual} m.
+    en: '{actual} m beside the handle.'
+  fix_hint:
+    pl: ≥ 50–60 cm.
+    en: ≥ 50–60 cm.
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.thresholds
+  title:
+    pl: Progi ≤ 2 cm
+    en: Thresholds ≤ 2 cm
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: door
+  check: project.profiles contains 'accessible' => door.threshold_mm <= $max
+  params:
+    max: 20
+  message:
+    pl: Próg {actual} mm.
+    en: Threshold {actual} mm.
+  fix_hint:
+    pl: Bez progów lub ≤ 2 cm fazowane.
+    en: None or ≤ 2 cm bevelled.
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.corridor
+  title:
+    pl: Korytarz ≥ 120 cm
+    en: Corridor ≥ 120 cm
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: project.profiles contains 'accessible' and room.kind in ['hall','corridor'] => room.min_width_m >= $min
+  params:
+    min: 1.2
+  message:
+    pl: Korytarz {actual} m.
+    en: Corridor {actual} m.
+  fix_hint:
+    pl: ≥ 120 cm (150 do mijania).
+    en: ≥ 120 cm (150 for passing).
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.bathroom
+  title:
+    pl: Łazienka dostępna
+    en: Accessible bathroom
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: project.profiles contains 'accessible' and room.kind == 'bathroom' => room.fits_circle(1.5) and room.level_shower_min_m >= 1.2 and room.wc_transfer_space_m
+    >= 0.9
+  params: {}
+  message:
+    pl: Łazienka {subject} nie spełnia profilu dostępności.
+    en: Bathroom {subject} fails the accessible profile.
+  fix_hint:
+    pl: Ø150, natrysk bezprogowy ≥ 120 × 120, miejsce obok WC ≥ 90 cm.
+    en: Ø150, level shower ≥ 120 × 120, WC transfer space ≥ 90 cm.
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.controls
+  title:
+    pl: Łączniki i gniazda – zasięg
+    en: Switches and sockets – reach
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: service_point
+  check: project.profiles contains 'accessible' => (point.kind == 'switch' => between(point.height_m, 0.8, 1.1)) and (point.kind == 'socket' =>
+    point.height_m >= 0.4)
+  params: {}
+  message:
+    pl: '{subject} poza zasięgiem.'
+    en: '{subject} out of reach.'
+  fix_hint:
+    pl: Łączniki 80–110 cm, gniazda ≥ 40 cm.
+    en: Switches 80–110 cm, sockets ≥ 40 cm.
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.worktop
+  title:
+    pl: Blat dostępny
+    en: Accessible worktop
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: casework_run
+  check: project.profiles contains 'accessible' and run.kind == 'kitchen' => between(run.worktop_height_m, 0.75, 0.85) and run.knee_space_at_sink_and_hob
+  params: {}
+  message:
+    pl: Blat niedostępny dla wózka.
+    en: Worktop not wheelchair-accessible.
+  fix_hint:
+    pl: 75–85 cm, przestrzeń na kolana ≥ 70 cm pod zlewem i płytą.
+    en: 75–85 cm, knee space ≥ 70 cm under sink and hob.
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.lrv-contrast
+  title:
+    pl: Kontrast LRV powierzchni
+    en: Surface LRV contrast
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: room
+  check: project.profiles contains 'accessible' => room.lrv_contrast_floor_wall >= $min and room.lrv_contrast_door_wall >= $min
+  params:
+    min: 30
+  message:
+    pl: Kontrast LRV {actual} < 30.
+    en: LRV contrast {actual} < 30.
+  fix_hint:
+    pl: ΔLRV ≥ 30 (ostrzeżenia ≥ 60).
+    en: ΔLRV ≥ 30 (warnings ≥ 60).
+  sources:
+  - iso-21542
+  - miir-2017
+- id: int.acc.grab-blocking
+  title:
+    pl: Wzmocnienia pod uchwyty
+    en: Blocking for grab bars
+  domain: accessibility
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: ISO 21542:2021; MIiR 2017
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: project.profiles contains 'accessible' and surface.room.kind in ['bathroom','wc'] => surface.has_grab_bar_blocking
+  params: {}
+  message:
+    pl: Brak wzmocnień ścian pod uchwyty.
+    en: No wall blocking for grab bars.
+  fix_hint:
+    pl: Zaplanuj wzmocnienia (uchwyty 75–85 cm, ≥ 1,0–1,5 kN).
+    en: Plan blocking (bars 75–85 cm, ≥ 1.0–1.5 kN).
+  sources:
+  - iso-21542
+  - miir-2017
+defaults:
+- id: def.int.lib-base-unit
+  title:
+    pl: 'Wymiary biblioteczne: base-unit'
+    en: 'Library dimensions: base-unit'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.base_unit
+  value:
+    w_cm:
+    - 15
+    - 20
+    - 30
+    - 40
+    - 45
+    - 50
+    - 60
+    - 80
+    - 90
+    - 100
+    - 120
+    d_cm: 60
+    h_cm:
+    - 85
+    - 90
+    carcass_d_cm:
+    - 51
+    - 56
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-wall-unit
+  title:
+    pl: 'Wymiary biblioteczne: wall-unit'
+    en: 'Library dimensions: wall-unit'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.wall_unit
+  value:
+    d_cm:
+    - 30
+    - 35
+    underside_above_worktop_cm:
+    - 50
+    - 60
+    default_cm: 55
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-tall-unit
+  title:
+    pl: 'Wymiary biblioteczne: tall-unit'
+    en: 'Library dimensions: tall-unit'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.tall_unit
+  value:
+    h_cm:
+    - 200
+    - 230
+    oven_centre_cm:
+    - 100
+    - 120
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-plinth
+  title:
+    pl: 'Wymiary biblioteczne: plinth'
+    en: 'Library dimensions: plinth'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.plinth
+  value:
+    h_cm:
+    - 10
+    - 15
+    recess_cm:
+    - 5
+    - 7
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-worktop
+  title:
+    pl: 'Wymiary biblioteczne: worktop'
+    en: 'Library dimensions: worktop'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.worktop
+  value:
+    d_cm:
+    - 60
+    - 65
+    default_cm: 62
+    island_d_cm:
+    - 90
+    - 120
+    seating_overhang_cm:
+    - 25
+    - 30
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-fridge
+  title:
+    pl: 'Wymiary biblioteczne: fridge'
+    en: 'Library dimensions: fridge'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.fridge
+  value:
+    w_cm:
+    - 60
+    - 70
+    d_cm:
+    - 65
+    - 70
+    h_cm:
+    - 185
+    - 203
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-dishwasher
+  title:
+    pl: 'Wymiary biblioteczne: dishwasher'
+    en: 'Library dimensions: dishwasher'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.dishwasher
+  value:
+    w_cm:
+    - 45
+    - 60
+    d_cm: 57
+    h_cm:
+    - 82
+    - 87
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-washer
+  title:
+    pl: 'Wymiary biblioteczne: washer'
+    en: 'Library dimensions: washer'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.washer
+  value:
+    w_cm: 60
+    d_cm:
+    - 55
+    - 65
+    h_cm: 85
+    stacked_h_cm:
+    - 180
+    - 190
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-bath
+  title:
+    pl: 'Wymiary biblioteczne: bath'
+    en: 'Library dimensions: bath'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.bath
+  value:
+    l_cm:
+    - 140
+    - 150
+    - 160
+    - 170
+    - 180
+    w_cm:
+    - 70
+    - 75
+    - 80
+    rim_cm:
+    - 55
+    - 60
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-shower-tray
+  title:
+    pl: 'Wymiary biblioteczne: shower-tray'
+    en: 'Library dimensions: shower-tray'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.shower_tray
+  value:
+    sizes_cm:
+    - 80×80
+    - 90×90
+    - 80×100
+    - 90×120
+    - 100×140
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-wc-frame
+  title:
+    pl: 'Wymiary biblioteczne: wc-frame'
+    en: 'Library dimensions: wc-frame'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.wc_frame
+  value:
+    w_cm: 50
+    d_cm:
+    - 12
+    - 20
+    h_cm:
+    - 112
+    - 120
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-mattress
+  title:
+    pl: 'Wymiary biblioteczne: mattress'
+    en: 'Library dimensions: mattress'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.mattress
+  value:
+    w_cm:
+    - 80
+    - 90
+    - 100
+    - 120
+    - 140
+    - 160
+    - 180
+    - 200
+    l_cm:
+    - 190
+    - 200
+    - 210
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-wardrobe
+  title:
+    pl: 'Wymiary biblioteczne: wardrobe'
+    en: 'Library dimensions: wardrobe'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.wardrobe
+  value:
+    d_cm: 60
+    sliding_d_cm:
+    - 62
+    - 68
+    rail_top_cm:
+    - 180
+    - 190
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-sofa
+  title:
+    pl: 'Wymiary biblioteczne: sofa'
+    en: 'Library dimensions: sofa'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.sofa
+  value:
+    seat_h_cm:
+    - 42
+    - 46
+    seat_d_cm:
+    - 55
+    - 65
+    w_cm:
+    - 160
+    - 240
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-dining
+  title:
+    pl: 'Wymiary biblioteczne: dining'
+    en: 'Library dimensions: dining'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.dining
+  value:
+    table_h_cm:
+    - 74
+    - 76
+    chair_seat_cm:
+    - 44
+    - 47
+    pendant_above_cm:
+    - 60
+    - 80
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-desk
+  title:
+    pl: 'Wymiary biblioteczne: desk'
+    en: 'Library dimensions: desk'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.desk
+  value:
+    h_cm: 74
+    sit_stand_cm:
+    - 65
+    - 125
+    d_cm:
+    - 70
+    - 80
+    w_cm:
+    - 120
+    - 160
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-mirror
+  title:
+    pl: 'Wymiary biblioteczne: mirror'
+    en: 'Library dimensions: mirror'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.mirror
+  value:
+    bottom_cm:
+    - 100
+    - 120
+    top_cm:
+    - 190
+    - 200
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-door-leaf
+  title:
+    pl: 'Wymiary biblioteczne: door-leaf'
+    en: 'Library dimensions: door-leaf'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.door_leaf
+  value:
+    nominal:
+    - 60
+    - 70
+    - 80
+    - 90
+    - 100
+    leaf_w_cm:
+    - 64.4
+    - 74.4
+    - 84.4
+    - 94.4
+    - 104.4
+    leaf_h_cm: 203.5
+    note: store nominal and clear width; check clear width
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.lib-reach
+  title:
+    pl: 'Wymiary biblioteczne: reach'
+    en: 'Library dimensions: reach'
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: library.reach
+  value:
+    comfortable_shelf_cm:
+    - 70
+    - 150
+    max_standing_cm: 190
+    wheelchair_cm:
+    - 40
+    - 120
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - neufert
+  - nkba
+- id: def.int.room-vestibule
+  title:
+    pl: 'Szablon pomieszczenia: vestibule'
+    en: 'Room template: vestibule'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 2
+    - 6
+    fixtures_and_services:
+    - door
+    - coat hooks
+    - socket
+    - light
+    default_finishes: tiles
+  when: room.kind == 'vestibule'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-hall
+  title:
+    pl: 'Szablon pomieszczenia: hall'
+    en: 'Room template: hall'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 4
+    - 15
+    fixtures_and_services:
+    - wardrobe (casework)
+    - switches at doors
+    - intercom
+    - alarm keypad
+    default_finishes: tiles/panels
+  when: room.kind == 'hall'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-living
+  title:
+    pl: 'Szablon pomieszczenia: living'
+    en: 'Room template: living'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 20
+    - 45
+    fixtures_and_services:
+    - sockets per wall
+    - TV/data
+    - lighting circuits
+    - heating emitter
+    default_finishes: wood/panels, paint
+  when: room.kind == 'living'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-dining
+  title:
+    pl: 'Szablon pomieszczenia: dining'
+    en: 'Room template: dining'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 10
+    - 20
+    fixtures_and_services:
+    - pendant over table
+    - sockets
+    default_finishes: as living
+  when: room.kind == 'dining'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-kitchen
+  title:
+    pl: 'Szablon pomieszczenia: kitchen'
+    en: 'Room template: kitchen'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 6
+    - 20
+    fixtures_and_services:
+    - sink
+    - dishwasher
+    - hob (3-phase)
+    - oven
+    - fridge
+    - hood (extract)
+    - worktop sockets
+    - dedicated circuits
+    default_finishes: tiles, splashback
+  when: room.kind == 'kitchen'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-pantry
+  title:
+    pl: 'Szablon pomieszczenia: pantry'
+    en: 'Room template: pantry'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 1
+    - 4
+    fixtures_and_services:
+    - shelves
+    - light
+    - vent 15 m³/h
+    default_finishes: tiles
+  when: room.kind == 'pantry'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-bathroom
+  title:
+    pl: 'Szablon pomieszczenia: bathroom'
+    en: 'Room template: bathroom'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 4
+    - 10
+    fixtures_and_services:
+    - WC
+    - basin
+    - bath and/or shower
+    - mirror light
+    - towel rail
+    - sockets outside zones
+    - extract 50 m³/h
+    default_finishes: tiles
+  when: room.kind == 'bathroom'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-wc
+  title:
+    pl: 'Szablon pomieszczenia: wc'
+    en: 'Room template: wc'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 1.2
+    - 3
+    fixtures_and_services:
+    - WC
+    - small basin
+    - extract 30 m³/h
+    default_finishes: tiles
+  when: room.kind == 'wc'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-laundry
+  title:
+    pl: 'Szablon pomieszczenia: laundry'
+    en: 'Room template: laundry'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 3
+    - 8
+    fixtures_and_services:
+    - washer
+    - dryer
+    - sink
+    - floor drain
+    - sockets
+    - extract
+    default_finishes: tiles
+  when: room.kind == 'laundry'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-technical
+  title:
+    pl: 'Szablon pomieszczenia: technical'
+    en: 'Room template: technical'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 4
+    - 10
+    fixtures_and_services:
+    - heat source
+    - DHW cylinder
+    - buffer
+    - distribution board
+    - water meter/filters
+    - MVHR
+    - floor drain
+    - sockets
+    default_finishes: tiles
+  when: room.kind == 'technical'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-bedroom
+  title:
+    pl: 'Szablon pomieszczenia: bedroom'
+    en: 'Room template: bedroom'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 12
+    - 20
+    fixtures_and_services:
+    - bed with 2 bedside sockets + switches
+    - wardrobe
+    - TV point
+    default_finishes: wood/panels, paint
+  when: room.kind == 'bedroom'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-walk-in-wardrobe
+  title:
+    pl: 'Szablon pomieszczenia: walk-in-wardrobe'
+    en: 'Room template: walk-in-wardrobe'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 3
+    - 8
+    fixtures_and_services:
+    - shelving (casework)
+    - light
+    default_finishes: panels
+  when: room.kind == 'walk_in_wardrobe'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-kids-room
+  title:
+    pl: 'Szablon pomieszczenia: kids-room'
+    en: 'Room template: kids-room'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 9
+    - 15
+    fixtures_and_services:
+    - bed
+    - desk
+    - storage
+    - child-safe sockets
+    - data
+    default_finishes: panels
+  when: room.kind == 'kids_room'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-office
+  title:
+    pl: 'Szablon pomieszczenia: office'
+    en: 'Room template: office'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 8
+    - 14
+    fixtures_and_services:
+    - desk
+    - ≥ 4 sockets + data
+    - task lighting
+    - blinds
+    default_finishes: panels
+  when: room.kind == 'office'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-guest-room
+  title:
+    pl: 'Szablon pomieszczenia: guest-room'
+    en: 'Room template: guest-room'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 9
+    - 14
+    fixtures_and_services:
+    - bed
+    - storage
+    default_finishes: panels
+  when: room.kind == 'guest_room'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-attic-room
+  title:
+    pl: 'Szablon pomieszczenia: attic-room'
+    en: 'Room template: attic-room'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2: null
+    fixtures_and_services:
+    - roof windows
+    - knee-wall storage
+    default_finishes: panels
+  when: room.kind == 'attic_room'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-corridor
+  title:
+    pl: 'Szablon pomieszczenia: corridor'
+    en: 'Room template: corridor'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2: null
+    fixtures_and_services:
+    - 2-way switching
+    - sockets for vacuum
+    default_finishes: tiles/panels
+  when: room.kind == 'corridor'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-stair-hall
+  title:
+    pl: 'Szablon pomieszczenia: stair-hall'
+    en: 'Room template: stair-hall'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2: null
+    fixtures_and_services:
+    - stair
+    - railing
+    - 2-way switching
+    - night light
+    default_finishes: '-'
+  when: room.kind == 'stair_hall'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-garage
+  title:
+    pl: 'Szablon pomieszczenia: garage'
+    en: 'Room template: garage'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 18
+    - 40
+    fixtures_and_services:
+    - garage door
+    - sockets
+    - EV point
+    - light
+    - floor fall/drain
+    - storage
+    default_finishes: epoxy/tiles
+  when: room.kind == 'garage'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-storage
+  title:
+    pl: 'Szablon pomieszczenia: storage'
+    en: 'Room template: storage'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 2
+    - 10
+    fixtures_and_services:
+    - shelves
+    - sockets
+    default_finishes: tiles
+  when: room.kind == 'storage'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-sauna
+  title:
+    pl: 'Szablon pomieszczenia: sauna'
+    en: 'Room template: sauna'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2:
+    - 3
+    - 8
+    fixtures_and_services:
+    - heater (dedicated circuit)
+    - vent
+    - drain
+    - shower
+    default_finishes: timber
+  when: room.kind == 'sauna'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2
+- id: def.int.room-terrace-balcony
+  title:
+    pl: 'Szablon pomieszczenia: terrace-balcony'
+    en: 'Room template: terrace-balcony'
+  component: room
+  applies_to:
+  - sfh
+  scope: room
+  key: room.template
+  value:
+    typical_area_m2: null
+    fixtures_and_services:
+    - outdoor socket IP44+
+    - light
+    - tap
+    - drainage
+    default_finishes: outdoor tiles/decking
+  when: room.kind == 'terrace_balcony'
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - element-catalogue-8.2

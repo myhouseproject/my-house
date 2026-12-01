@@ -1,0 +1,478 @@
+# my-house rule pack: pl-projekt-budowlany – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: pl-projekt-budowlany
+  family: legal
+  jurisdiction: PL
+  title:
+    pl: Zakres i forma projektu budowlanego – wymagania rysunkowe
+    en: Scope and form of the building design – drawing requirements
+  act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+  publication: t.j. Dz.U. 2022 poz. 1679; amended Dz.U. 2024 poz. 473 and Dz.U. 2026 poz. 597 (dimension-accuracy parts from 2026-11-04/05)
+  version: 2026.12.01
+  status: in-force
+  in_force_from: '2026-05-19'
+  selection: always (project.jurisdiction == 'PL')
+  notes: § numbers of the regulation from memory – confidence medium unless noted.
+counts:
+  rules: 7
+  defaults: 0
+  drawing_requirements: 10
+rules:
+- id: pbr.pzt.precision
+  title:
+    pl: PZT – dokładność odległości 0,01 m
+    en: PZT – distances to 0.01 m
+  domain: documentation
+  component: sheet
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-11-04'
+    ref: (2026 amendment)
+  kind: law
+  severity: warning
+  confidence: high
+  scope: sheet
+  check: sheet.kind == 'pzt' => all(sheet.dimensions, it.compliance_relevant => it.precision_m <= $p)
+  params:
+    p: 0.01
+  message:
+    pl: Wymiar na PZT podany z dokładnością gorszą niż {$p} m.
+    en: A PZT dimension is shown coarser than {$p} m.
+  fix_hint:
+    pl: Ustaw zaokrąglenie wymiarów arkusza PZT na 0,01 m.
+    en: Set PZT sheet dimension rounding to 0.01 m.
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.pzt.base-map
+  title:
+    pl: PZT na mapie do celów projektowych
+    en: PZT on the map for design purposes
+  domain: documentation
+  component: site
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+    ref: PB art. 34 ust. 3 pkt 1
+  kind: law
+  severity: error
+  confidence: high
+  scope: sheet
+  check: sheet.kind == 'pzt' => sheet.underlay_kind == 'mapa_do_celow_projektowych'
+  params: {}
+  message:
+    pl: PZT nie ma podkładu mapy do celów projektowych.
+    en: The PZT has no map-for-design-purposes underlay.
+  fix_hint:
+    pl: Połącz Dokumenty → podkład z mapą od geodety.
+    en: Connect the surveyor's map as the underlay.
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.pzt.map-age
+  title:
+    pl: Aktualność mapy do celów projektowych
+    en: Age of the map for design purposes
+  domain: documentation
+  component: survey
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: sheet
+  check: sheet.kind == 'pzt' and is_set(sheet.underlay_date) => project.today - sheet.underlay_date <= $max_days
+  params:
+    max_days: 365
+  message:
+    pl: Mapa do celów projektowych ma ponad 12 miesięcy.
+    en: The map for design purposes is older than 12 months.
+  fix_hint:
+    pl: Poproś geodetę o aktualizację.
+    en: Ask the surveyor to update it.
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.pzt.scale
+  title:
+    pl: PZT w skali 1:500
+    en: PZT at 1:500
+  domain: documentation
+  component: sheet
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+    ref: § (verify)
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: sheet
+  check: sheet.kind == 'pzt' => sheet.scale_denominator <= $max_den or plot.large
+  params:
+    max_den: 500
+  message:
+    pl: PZT w skali 1:{actual}.
+    en: PZT at 1:{actual}.
+  fix_hint:
+    pl: Użyj 1:500 (1:1000 dla dużych działek).
+    en: Use 1:500 (1:1000 for large plots).
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.pab.scale
+  title:
+    pl: Rzuty PAB w skali 1:100
+    en: PAB drawings at 1:100
+  domain: documentation
+  component: sheet
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+    ref: § (verify)
+  kind: law
+  severity: info
+  confidence: medium
+  scope: sheet
+  check: sheet.kind in ['pab_plan','pab_section','pab_elevation'] => sheet.scale_denominator <= $max_den
+  params:
+    max_den: 100
+  message:
+    pl: Rysunek PAB w skali 1:{actual}.
+    en: PAB drawing at 1:{actual}.
+  fix_hint:
+    pl: Użyj 1:100 (1:50 dla detali).
+    en: Use 1:100 (1:50 for details).
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.pab.elevation-materials
+  title:
+    pl: Elewacje PAB z kolorystyką i materiałami
+    en: PAB elevations show colours and materials
+  domain: documentation
+  component: sheet
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+    ref: § (verify)
+  kind: law
+  severity: warning
+  confidence: medium
+  scope: sheet
+  check: sheet.kind == 'pab_elevation' => sheet.has_material_and_colour_notes
+  params: {}
+  message:
+    pl: Elewacja bez opisu kolorystyki i materiałów.
+    en: Elevation lacks colour/material notes.
+  fix_hint:
+    pl: Włącz etykiety wykończeń elewacji (kody NCS/RAL).
+    en: Enable façade finish tags (NCS/RAL).
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.areas-two-conventions
+  title:
+    pl: Zestawienie powierzchni – PN-ISO 9836 i konwencja podatkowa
+    en: Area schedule – PN-ISO 9836 and tax convention
+  domain: documentation
+  component: schedule
+  applies_to:
+  - sfh
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+    ref: PN-ISO 9836:2022; ustawa o podatkach i opłatach lokalnych
+  kind: law
+  severity: info
+  confidence: medium
+  scope: schedule
+  check: schedule.kind == 'areas' => schedule.has_measure('area_pn_iso_9836') and schedule.has_measure('area_tax_140_220')
+  params: {}
+  message:
+    pl: Zestawienie powierzchni bez obu konwencji (PN-ISO 9836 i 1,40/2,20 m).
+    en: Area schedule lacks both conventions (PN-ISO 9836 and 1.40/2.20 m).
+  fix_hint:
+    pl: 'Dodaj miary: powierzchnia użytkowa wg PN-ISO 9836 oraz wg 1,40/2,20 m (50 %).'
+    en: 'Add measures: usable area per PN-ISO 9836 and per 1.40/2.20 m (50 %).'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+drawing_requirements:
+- id: pbr.doc.title-page
+  title:
+    pl: Strona tytułowa projektu
+    en: Design title page
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: projekt budowlany
+  contents:
+  - object name and category
+  - address
+  - cadastral plot numbers (obręb, jednostka ewidencyjna)
+  - investor
+  - 'designers and checkers: name, specialty, qualification number'
+  - signatures
+  - date
+  - table of contents
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+  note: Paper or electronic (PDF/PAdES-signed); A4-folded pages.
+- id: pbr.doc.pzt-description
+  title:
+    pl: PZT – część opisowa
+    en: PZT – description
+  component: site
+  applies_to:
+  - sfh
+  deliverable: PZT
+  contents:
+  - subject
+  - existing state and development
+  - 'designed development: access, utilities, greenery, levelling'
+  - 'areas: footprint, paved, PBC with shares vs MPZP/WZ'
+  - heritage, mining, flood information
+  - impact area description
+  - environmental impacts
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.doc.pzt-drawing
+  title:
+    pl: PZT – część rysunkowa
+    en: PZT – drawing
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: PZT
+  contents:
+  - building outline and dimensions
+  - distances to boundaries and other buildings (0.01 m)
+  - building lines
+  - access roads, zjazd, parking
+  - waste-bin place
+  - utilities and connections, wells, tanks, rainwater management
+  - fences, retaining walls
+  - existing and design ground levels; ±0.00 in m a.s.l. (PL-EVRF2007-NH)
+  - trees to keep/remove; protection zones
+  - north arrow, legend
+  - indices table (see pbr.doc.indices)
+  scale: 1:500 (1:1000 for large plots)
+  precision: 0.01 m
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.doc.indices
+  title:
+    pl: Tabela wskaźników zagospodarowania
+    en: Site indices table
+  component: site
+  applies_to:
+  - sfh
+  deliverable: PZT
+  contents:
+  - plot area
+  - built-up area and %
+  - PBC area and %
+  - intensity (above-ground GFA / plot)
+  - paved area
+  - parking count
+  - building height
+  - comparison with MPZP/WZ limits
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.doc.pab-description
+  title:
+    pl: PAB – część opisowa
+    en: PAB – description
+  component: documents
+  applies_to:
+  - sfh
+  deliverable: PAB
+  contents:
+  - use and programme
+  - areas and cubature per PN-ISO 9836 (usable area, footprint, gross volume, height, storeys)
+  - form and architectural expression
+  - accessibility (public / MF)
+  - fire safety (ZL class, resistance class, reaction to fire, distances, evacuation, fire water)
+  - energy characteristics (U-values, EP/EK/EU, RES analysis)
+  - structural system
+  - installations
+  - acoustics
+  - environmental impact
+  - compliance with technical conditions (state the WT edition)
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.doc.pab-drawings
+  title:
+    pl: PAB – część rysunkowa
+    en: PAB – drawings
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: PAB
+  contents:
+  - floor plans
+  - sections
+  - elevations with colours and finishing materials
+  - dimensions, levels, room names and areas
+  - simplified structural and installation schemes allowed
+  scale: 1:100 (details 1:50)
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.doc.pab-attachments
+  title:
+    pl: PAB – załączniki
+    en: PAB – attachments
+  component: documents
+  applies_to:
+  - sfh
+  deliverable: PAB
+  contents:
+  - opinions, agreements, permits (fire expert, heritage, road manager)
+  - designers' declaration of compliance (PB art. 34 ust. 3 pkt 4)
+  - copies of qualifications and chamber certificates
+  kind: law
+  confidence: high
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.doc.pt
+  title:
+    pl: Projekt techniczny – zawartość
+    en: Technical design – contents
+  component: documents
+  applies_to:
+  - sfh
+  deliverable: PT
+  contents:
+  - structural design with calculations
+  - installations per trade
+  - energy characteristics
+  - geotechnical conditions (opinia geotechniczna / dokumentacja)
+  - drawings per trade
+  kind: law
+  confidence: medium
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.doc.electrical-design
+  title:
+    pl: Projekt instalacji elektrycznej – zawartość
+    en: Electrical design – contents
+  component: lighting
+  applies_to:
+  - sfh
+  deliverable: PT – electrical
+  contents:
+  - single-line diagrams of boards
+  - circuit schedule (protection, cable, load)
+  - plans with outlets, luminaires, switches and routes
+  - earthing and LPS plan
+  - load balance
+  - calculations (Iz, voltage drop, Zs)
+  - technical description
+  - legend of symbols used
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597
+- id: pbr.doc.heating-design
+  title:
+    pl: Projekt ogrzewania – zawartość
+    en: Heating design – contents
+  component: heating
+  applies_to:
+  - sfh
+  deliverable: PT – heating
+  contents:
+  - room heat-load table (PN-EN 12831-1)
+  - emitter schedule
+  - UFH layout (loops, manifold, spacing)
+  - schematic
+  - heat source selection
+  - chimney/flue details
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: Rozporządzenie MRiT z 11.09.2020 w sprawie szczegółowego zakresu i formy projektu budowlanego (t.j. Dz.U. 2022 poz. 1679)
+    version: 2026-11-04 (Dz.U. 2026 poz. 597)
+    in_force_from: '2026-05-19'
+  sources:
+  - projekt-budowlany-2022-1679
+  - projekt-budowlany-2026-597

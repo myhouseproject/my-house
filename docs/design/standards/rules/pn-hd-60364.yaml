@@ -1,0 +1,1099 @@
+# my-house rule pack: pn-hd-60364 – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: pn-hd-60364
+  family: standard
+  jurisdiction: PL/EU
+  title:
+    pl: PN-HD 60364 – instalacje elektryczne niskiego napięcia
+    en: PN-HD 60364 – low-voltage electrical installations
+  act: PN-HD 60364-4-41:2017-09, -4-42, -4-43, -4-443:2016, -5-52:2011, -5-534:2016, -5-54:2011, -6:2016, -7-701:2010, -7-702:2010, -7-703, -7-712:2016,
+    -7-714:2012, -7-722:2019
+  version: 2026.12.01
+  status: in-force (voluntary; referenced by WT for electrical installations)
+  in_force_from: '2010-01-01'
+  selection: always (PL/EU)
+  notes: Check whether PKN has adopted a newer HD for IEC 60364-7-701:2019.
+counts:
+  rules: 39
+  defaults: 0
+  drawing_requirements: 0
+rules:
+- id: hd.41.rcd-sockets
+  title:
+    pl: RCD ≤ 30 mA dla gniazd ≤ 32 A
+    en: RCD ≤ 30 mA for sockets ≤ 32 A
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-4-41:2017-09
+    version: 4-41:2017-09
+    in_force_from: '2010-01-01'
+    ref: 411.3.3
+  kind: standard
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.serves_sockets and circuit.rated_a <= 32 => circuit.rcd_ma <= $ma
+  params:
+    ma: 30
+  message:
+    pl: Obwód gniazd {subject} bez RCD ≤ {$ma} mA.
+    en: Socket circuit {subject} without RCD ≤ {$ma} mA.
+  fix_hint:
+    pl: Dodaj RCD 30 mA lub RCBO.
+    en: Add a 30 mA RCD or RCBO.
+  sources:
+  - pn-hd-60364
+- id: hd.41.rcd-outdoor
+  title:
+    pl: RCD ≤ 30 mA dla urządzeń ruchomych na zewnątrz
+    en: RCD ≤ 30 mA for mobile outdoor equipment
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-4-41:2017-09
+    version: 4-41:2017-09
+    in_force_from: '2010-01-01'
+    ref: 411.3.3
+  kind: standard
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.serves_outdoor => circuit.rcd_ma <= $ma
+  params:
+    ma: 30
+  message:
+    pl: Obwód zewnętrzny {subject} bez RCD 30 mA.
+    en: Outdoor circuit {subject} without 30 mA RCD.
+  fix_hint:
+    pl: Dodaj RCD 30 mA.
+    en: Add a 30 mA RCD.
+  sources:
+  - pn-hd-60364
+- id: hd.41.rcd-lighting
+  title:
+    pl: RCD ≤ 30 mA dla obwodów oświetlenia w mieszkaniach
+    en: RCD ≤ 30 mA for lighting circuits in dwellings
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-4-41:2017-09
+    version: 4-41:2017-09
+    in_force_from: '2010-01-01'
+    ref: 411.3.4
+  kind: standard
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.serves_lighting and circuit.in_dwelling => circuit.rcd_ma <= $ma
+  params:
+    ma: 30
+  message:
+    pl: Obwód oświetlenia {subject} bez RCD 30 mA (wymóg z 2017).
+    en: Lighting circuit {subject} without 30 mA RCD (2017 requirement).
+  fix_hint:
+    pl: Objęcie obwodu RCD.
+    en: Put the circuit on an RCD.
+  sources:
+  - pn-hd-60364
+- id: hd.41.disconnection-tn
+  title:
+    pl: Czas wyłączenia w TN 230 V
+    en: Disconnection time in TN 230 V
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-4-41:2017-09
+    version: 4-41:2017-09
+    in_force_from: '2010-01-01'
+    ref: 411.3.2, tab. 41.1
+  kind: standard
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.earthing == 'TN' => circuit.disconnect_time_s <= (circuit.final and circuit.rated_a <= 32) * $final_s + (not (circuit.final and
+    circuit.rated_a <= 32)) * $dist_s
+  params:
+    final_s: 0.4
+    dist_s: 5.0
+  message:
+    pl: 'Obwód {subject}: czas wyłączenia {actual} s przekracza dopuszczalny.'
+    en: 'Circuit {subject}: disconnection time {actual} s exceeds the limit.'
+  fix_hint:
+    pl: Zmniejsz impedancję pętli lub zmień zabezpieczenie.
+    en: Reduce loop impedance or change the device.
+  sources:
+  - pn-hd-60364
+- id: hd.41.disconnection-tt
+  title:
+    pl: Czas wyłączenia i warunek RA·IΔn ≤ 50 V w TT
+    en: Disconnection time and RA·IΔn ≤ 50 V in TT
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-4-41:2017-09
+    version: 4-41:2017-09
+    in_force_from: '2010-01-01'
+    ref: '411.5'
+  kind: standard
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.earthing == 'TT' => circuit.ra_ohm * circuit.rcd_ma / 1000 <= $ul and (circuit.final => circuit.disconnect_time_s <= $final_s)
+  params:
+    ul: 50
+    final_s: 0.2
+  message:
+    pl: Warunek ochrony w TT niespełniony.
+    en: TT protection condition not met.
+  fix_hint:
+    pl: Popraw uziemienie lub RCD.
+    en: Improve the earth electrode or RCD.
+  sources:
+  - pn-hd-60364
+- id: hd.43.coordination
+  title:
+    pl: Koordynacja zabezpieczeń przeciążeniowych
+    en: Overload coordination
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-4-43
+    version: 4-43
+    in_force_from: '2010-01-01'
+    ref: '433.1'
+  kind: standard
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.final => circuit.ib_a <= circuit.rated_a and circuit.rated_a <= circuit.iz_a and circuit.i2_a <= 1.45 * circuit.iz_a
+  params: {}
+  message:
+    pl: 'Obwód {subject}: Ib ≤ In ≤ Iz lub I2 ≤ 1,45 Iz niespełnione.'
+    en: 'Circuit {subject}: Ib ≤ In ≤ Iz or I2 ≤ 1.45 Iz not met.'
+  fix_hint:
+    pl: Zwiększ przekrój lub zmniejsz In.
+    en: Increase cross-section or reduce In.
+  sources:
+  - pn-hd-60364
+- id: hd.52.min-cs
+  title:
+    pl: Minimalny przekrój przewodów Cu
+    en: Minimum Cu cross-section
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-5-52:2011
+    version: 5-52:2011
+    in_force_from: '2010-01-01'
+    ref: tab. 52.2
+  kind: standard
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.purpose in ['power','lighting'] => circuit.conductor_cs_mm2 >= $power and (circuit.purpose == 'signal' => circuit.conductor_cs_mm2
+    >= $signal)
+  params:
+    power: 1.5
+    signal: 0.5
+  message:
+    pl: Przekrój {actual} mm² poniżej minimum.
+    en: Cross-section {actual} mm² below minimum.
+  fix_hint:
+    pl: 1,5 mm² (siła/oświetlenie), 0,5 mm² (sterowanie).
+    en: 1.5 mm² (power/lighting), 0.5 mm² (control).
+  sources:
+  - pn-hd-60364
+- id: hd.52.ampacity-insulation
+  title:
+    pl: Obciążalność – przewody w izolacji termicznej
+    en: Ampacity – cables in thermal insulation
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-5-52:2011
+    version: 5-52:2011
+    in_force_from: '2010-01-01'
+    ref: 523; zał. B
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: circuit
+  check: circuit.installation_method in ['A1','A2'] => circuit.iz_a == circuit.iz_derated_a
+  params: {}
+  message:
+    pl: Obwód {subject} w izolacji bez współczynnika redukcyjnego.
+    en: Circuit {subject} in insulation without derating.
+  fix_hint:
+    pl: Zastosuj metodę A1/A2 i współczynniki grupowania.
+    en: Apply method A1/A2 and grouping factors.
+  sources:
+  - pn-hd-60364
+  note: Relevant for timber-frame walls and mineral-wool partitions.
+- id: hd.52.voltage-drop
+  title:
+    pl: Spadek napięcia od złącza do odbiornika
+    en: Voltage drop origin to load
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-5-52:2011
+    version: 5-52:2011
+    in_force_from: '2010-01-01'
+    ref: zał. G (informacyjny)
+  kind: standard
+  severity: warning
+  confidence: high
+  scope: circuit
+  check: circuit.vdrop_pct <= (circuit.serves_lighting * $light) + ((not circuit.serves_lighting) * $other)
+  params:
+    light: 3.0
+    other: 5.0
+  message:
+    pl: Spadek napięcia {actual} % przekracza zalecenie.
+    en: Voltage drop {actual} % exceeds the recommendation.
+  fix_hint:
+    pl: Zwiększ przekrój lub skróć obwód.
+    en: Increase cross-section or shorten the circuit.
+  sources:
+  - pn-hd-60364
+- id: hd.54.main-bonding-cs
+  title:
+    pl: Przekrój głównego przewodu wyrównawczego
+    en: Main bonding conductor cross-section
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-5-54:2011
+    version: 5-54:2011
+    in_force_from: '2010-01-01'
+    ref: '544.1'
+  kind: standard
+  severity: error
+  confidence: high
+  scope: bonding_conductor
+  check: bonding.kind == 'main' => bonding.cs_mm2 >= max([$min, bonding.largest_pe_mm2 / 2])
+  params:
+    min: 6
+  message:
+    pl: Przewód wyrównawczy główny {actual} mm² za mały.
+    en: Main bonding conductor {actual} mm² too small.
+  fix_hint:
+    pl: ≥ ½ największego PE, min. 6 mm² Cu (maks. potrzebne 25 mm²).
+    en: ≥ ½ largest PE, min 6 mm² Cu (max needed 25 mm²).
+  sources:
+  - pn-hd-60364
+- id: hd.54.supp-bonding-cs
+  title:
+    pl: Przekrój miejscowego przewodu wyrównawczego
+    en: Supplementary bonding conductor cross-section
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-5-54:2011
+    version: 5-54:2011
+    in_force_from: '2010-01-01'
+    ref: '544.2'
+  kind: standard
+  severity: error
+  confidence: high
+  scope: bonding_conductor
+  check: bonding.kind == 'supplementary' => bonding.cs_mm2 >= (bonding.mechanically_protected * $prot + (not bonding.mechanically_protected) *
+    $unprot)
+  params:
+    prot: 2.5
+    unprot: 4.0
+  message:
+    pl: Przewód wyrównawczy miejscowy {actual} mm² za mały.
+    en: Supplementary bonding {actual} mm² too small.
+  fix_hint:
+    pl: 2,5 mm² chroniony / 4 mm² niechroniony.
+    en: 2.5 mm² protected / 4 mm² unprotected.
+  sources:
+  - pn-hd-60364
+- id: hd.54.foundation-earth
+  title:
+    pl: Uziom fundamentowy połączony z GSU
+    en: Foundation earth electrode connected to the MET
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-5-54:2011
+    version: 5-54:2011
+    in_force_from: '2010-01-01'
+    ref: 5-54; PN-EN 62561-2
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: building
+  check: building.new_build => building.has_foundation_earth_electrode and building.foundation_earth_connected_to_met
+  params: {}
+  message:
+    pl: Brak uziomu fundamentowego (musi być zaplanowany z fundamentami).
+    en: No foundation earth electrode (must be planned with the foundations).
+  fix_hint:
+    pl: Dodaj bednarkę 30×4 / pręt Ø10 w ławie, połączoną z GSU.
+    en: Add 30×4 strip / Ø10 rod in the footing, connected to the MET.
+  sources:
+  - pn-hd-60364
+- id: hd.443.spd-type
+  title:
+    pl: Dobór typu SPD
+    en: SPD type selection
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-4-443:2016
+    version: 4-443:2016
+    in_force_from: '2010-01-01'
+    ref: 443; 534
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: board
+  check: board.is_origin and (building.has_lps or building.overhead_supply) => board.spd_type contains 'T1'
+  params: {}
+  message:
+    pl: Przy LPS lub przyłączu napowietrznym wymagany SPD typu 1(+2).
+    en: With LPS or overhead supply a type 1(+2) SPD is required.
+  fix_hint:
+    pl: Zmień SPD na T1+T2.
+    en: Change the SPD to T1+T2.
+  sources:
+  - pn-hd-60364
+- id: hd.6.initial-verification
+  title:
+    pl: Sprawdzenie odbiorcze instalacji
+    en: Initial verification
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-6:2016
+    version: 6:2016
+    in_force_from: '2010-01-01'
+    ref: tab. 6A
+  kind: standard
+  severity: warning
+  confidence: high
+  scope: project
+  check: project.stage in ['completed','handover'] => project.documents.has('electrical-initial-verification')
+  params: {}
+  message:
+    pl: Brak protokołu pomiarów odbiorczych.
+    en: No initial verification protocol.
+  fix_hint:
+    pl: Ciągłość, izolacja ≥ 1 MΩ @500 V, Zs, RCD, uziemienie.
+    en: Continuity, insulation ≥ 1 MΩ @500 V, Zs, RCD, earth resistance.
+  sources:
+  - pn-hd-60364
+- id: hd.42.afdd
+  title:
+    pl: AFDD w sypialniach i budynkach drewnianych (zalecenie)
+    en: AFDD in bedrooms and timber buildings (recommended)
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-4-42:2011/A1:2015
+    version: 4-42:2011/A1:2015
+    in_force_from: '2010-01-01'
+    ref: '421.7'
+  kind: standard
+  severity: info
+  confidence: medium
+  scope: circuit
+  check: circuit.serves_room_kind == 'bedroom' or building.timber_frame => circuit.has_afdd
+  params: {}
+  message:
+    pl: 'Obwód {subject}: zalecany AFDD.'
+    en: 'Circuit {subject}: AFDD recommended.'
+  fix_hint:
+    pl: Rozważ AFDD.
+    en: Consider an AFDD.
+  sources:
+  - pn-hd-60364
+- id: hd.701.socket-zones
+  title:
+    pl: Gniazda poza strefami 0, 1, 2 łazienki
+    en: Sockets outside bathroom zones 0, 1, 2
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: 701.512.3
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'socket' and point.room.kind in ['bathroom','shower_room'] and not point.selv => not in_zone(point, 'bath_0') and not in_zone(point,
+    'bath_1') and not in_zone(point, 'bath_2')
+  params: {}
+  message:
+    pl: Gniazdo {subject} w strefie {actual}.
+    en: Socket {subject} in zone {actual}.
+  fix_hint:
+    pl: Przenieś ≥ 0,60 m od granicy strefy 1 (poza strefę 2); golarki wg PN-EN 61558-2-5 dopuszczalne w strefie 2.
+    en: Move it ≥ 0.60 m from zone 1 (outside zone 2); shaver units per EN 61558-2-5 allowed in zone 2.
+  sources:
+  - pn-hd-60364
+- id: hd.701.switch-zones
+  title:
+    pl: Łączniki poza strefami 0 i 1
+    en: Switches outside zones 0 and 1
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: 701.512.3
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: service_point
+  check: point.kind == 'switch' and not point.selv_12v and not point.pull_cord => not in_zone(point, 'bath_0') and not in_zone(point, 'bath_1')
+  params: {}
+  message:
+    pl: Łącznik {subject} w strefie {actual}.
+    en: Switch {subject} in zone {actual}.
+  fix_hint:
+    pl: Przenieś łącznik lub użyj łącznika cięgnowego/SELV.
+    en: Move it or use a pull-cord/SELV switch.
+  sources:
+  - pn-hd-60364
+- id: hd.701.ip
+  title:
+    pl: Stopień IP urządzeń w strefach łazienki
+    en: IP rating of equipment in bathroom zones
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: 701.512.2
+  kind: standard
+  severity: error
+  confidence: high
+  scope: service_point
+  check: (in_zone(point, 'bath_0') => ip_water(point.ip) >= 7) and ((in_zone(point, 'bath_1') or in_zone(point, 'bath_2')) => ip_water(point.ip)
+    >= 4)
+  params: {}
+  message:
+    pl: '{subject}: IP{actual} za niski dla strefy.'
+    en: '{subject}: IP{actual} too low for the zone.'
+  fix_hint:
+    pl: Strefa 0 ≥ IPX7, strefy 1–2 ≥ IPX4.
+    en: Zone 0 ≥ IPX7, zones 1–2 ≥ IPX4.
+  sources:
+  - pn-hd-60364
+- id: hd.701.zone0-equipment
+  title:
+    pl: Strefa 0 – tylko SELV ≤ 12 V AC
+    en: Zone 0 – SELV ≤ 12 V AC only
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: 701.512.3; 701.55
+  kind: standard
+  severity: error
+  confidence: high
+  scope: service_point
+  check: in_zone(point, 'bath_0') => point.selv and point.voltage_ac <= 12 and point.fixed
+  params: {}
+  message:
+    pl: Urządzenie {subject} w strefie 0 nie jest SELV ≤ 12 V.
+    en: Equipment {subject} in zone 0 is not SELV ≤ 12 V.
+  fix_hint:
+    pl: Usuń lub zmień na SELV 12 V (źródło poza strefami).
+    en: Remove or use SELV 12 V (source outside zones).
+  sources:
+  - pn-hd-60364
+- id: hd.701.zone1-equipment
+  title:
+    pl: Strefa 1 – tylko urządzenia stałe przewidziane do strefy
+    en: Zone 1 – fixed equipment suitable for the zone only
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: '701.55'
+  kind: standard
+  severity: error
+  confidence: high
+  scope: service_point
+  check: in_zone(point, 'bath_1') => point.fixed and point.rated_for_zone_1
+  params: {}
+  message:
+    pl: '{subject} w strefie 1 nie jest urządzeniem stałym dla strefy 1.'
+    en: '{subject} in zone 1 is not fixed equipment rated for zone 1.'
+  fix_hint:
+    pl: Przenieś lub wybierz urządzenie do strefy 1.
+    en: Move it or choose zone-1 equipment.
+  sources:
+  - pn-hd-60364
+- id: hd.701.rcd
+  title:
+    pl: RCD 30 mA dla wszystkich obwodów łazienki
+    en: 30 mA RCD for all bathroom circuits
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: 701.411.3.3
+  kind: standard
+  severity: error
+  confidence: high
+  scope: circuit
+  check: circuit.serves_room_kind in ['bathroom','shower_room'] and not circuit.selv => circuit.rcd_ma <= 30
+  params: {}
+  message:
+    pl: Obwód {subject} łazienki bez RCD 30 mA.
+    en: Bathroom circuit {subject} without 30 mA RCD.
+  fix_hint:
+    pl: Dodaj RCD.
+    en: Add an RCD.
+  sources:
+  - pn-hd-60364
+- id: hd.701.cable-depth
+  title:
+    pl: Przewody w ścianach stref łazienki
+    en: Cables in bathroom zone walls
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: '701.52'
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: cable_route
+  check: route.in_room_kind == 'bathroom' and route.concealed and not route.rcd_protected => route.depth_mm >= $min_mm
+  params:
+    min_mm: 50
+  message:
+    pl: Przewód {subject} płycej niż {$min_mm} mm bez ochrony.
+    en: Cable {subject} shallower than {$min_mm} mm without protection.
+  fix_hint:
+    pl: Zagłęb przewód lub zapewnij RCD/osłonę.
+    en: Bury deeper or provide RCD/protection.
+  sources:
+  - pn-hd-60364
+- id: hd.701.supp-bonding
+  title:
+    pl: Połączenia wyrównawcze miejscowe w łazience
+    en: Supplementary bonding in bathrooms
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: 701.415.2
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: room
+  check: room.kind in ['bathroom','shower_room'] and room.has_extraneous_metal_parts and not room.all_circuits_rcd => room.has_local_bonding
+  params: {}
+  message:
+    pl: Brak połączeń wyrównawczych miejscowych.
+    en: No supplementary bonding.
+  fix_hint:
+    pl: Dodaj puszkę połączeń wyrównawczych.
+    en: Add a local bonding box.
+  sources:
+  - pn-hd-60364
+- id: hd.701.ufh
+  title:
+    pl: Elektryczne ogrzewanie podłogowe w łazience
+    en: Electric underfloor heating in bathrooms
+  domain: electrical
+  component: heating
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-701:2010
+    version: 7-701:2010
+    in_force_from: '2010-01-01'
+    ref: '701.753'
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: emitter
+  check: emitter.kind == 'electric_ufh' and emitter.room.kind == 'bathroom' => emitter.metal_grid_to_pe and emitter.circuit_rcd_ma <= 30
+  params: {}
+  message:
+    pl: Mata grzewcza {subject} bez siatki PE lub RCD 30 mA.
+    en: Heating mat {subject} without PE grid or 30 mA RCD.
+  fix_hint:
+    pl: Zastosuj matę z ekranem i RCD.
+    en: Use a screened mat with RCD.
+  sources:
+  - pn-hd-60364
+- id: hd.702.pool-zones-ip
+  title:
+    pl: Basen/fontanna – IP w strefach
+    en: Pool/fountain – IP in zones
+  domain: electrical
+  component: garden
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-702:2010
+    version: 7-702:2010
+    in_force_from: '2010-01-01'
+    ref: 702.512.2
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: service_point
+  check: (in_zone(point, 'pool_0') => ip_water(point.ip) >= 8) and (in_zone(point, 'pool_1') => ip_water(point.ip) >= 4) and (in_zone(point, 'pool_2')
+    => ip_water(point.ip) >= (point.outdoor * 4 + (not point.outdoor) * 2))
+  params: {}
+  message:
+    pl: '{subject}: IP za niski dla strefy basenowej.'
+    en: '{subject}: IP too low for the pool zone.'
+  fix_hint:
+    pl: Strefa 0 IPX8, 1 IPX4, 2 IPX2/IPX4.
+    en: Zone 0 IPX8, 1 IPX4, 2 IPX2/IPX4.
+  sources:
+  - pn-hd-60364
+- id: hd.702.pool-protection
+  title:
+    pl: Basen – SELV w strefach 0–1, brak gniazd
+    en: Pool – SELV in zones 0–1, no sockets
+  domain: electrical
+  component: garden
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-702:2010
+    version: 7-702:2010
+    in_force_from: '2010-01-01'
+    ref: 702.410.3.4; 702.55
+  kind: standard
+  severity: error
+  confidence: medium
+  scope: service_point
+  check: in_zone(point, 'pool_0') or in_zone(point, 'pool_1') => point.selv and point.kind != 'socket'
+  params: {}
+  message:
+    pl: '{subject} w strefie 0/1 basenu nie jest SELV lub jest gniazdem.'
+    en: '{subject} in pool zone 0/1 is not SELV or is a socket.'
+  fix_hint:
+    pl: SELV 12 V AC, źródło poza strefami.
+    en: SELV 12 V AC, source outside the zones.
+  sources:
+  - pn-hd-60364
+- id: hd.702.bonding
+  title:
+    pl: Basen – połączenia wyrównawcze (w tym zbrojenie)
+    en: Pool – supplementary bonding (incl. reinforcement)
+  domain: electrical
+  component: garden
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-702:2010
+    version: 7-702:2010
+    in_force_from: '2010-01-01'
+    ref: 702.415.2
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: garden_object
+  check: object.kind == 'pool' => object.supplementary_bonding_incl_reinforcement
+  params: {}
+  message:
+    pl: Basen bez połączeń wyrównawczych.
+    en: Pool without supplementary bonding.
+  fix_hint:
+    pl: Połącz zbrojenie, drabinki, armaturę.
+    en: Bond reinforcement, ladders, fittings.
+  sources:
+  - pn-hd-60364
+- id: hd.703.sauna
+  title:
+    pl: Sauna – strefy temperaturowe i przewody
+    en: Sauna – temperature zones and cables
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-703
+    version: 7-703
+    in_force_from: '2010-01-01'
+    ref: '703'
+  kind: standard
+  severity: warning
+  confidence: verify
+  scope: room
+  check: room.kind == 'sauna' => room.heater_zone_clear and room.cables_heat_resistant_c >= 170 and room.circuits_rcd_except_heater
+  params: {}
+  message:
+    pl: Sauna nie spełnia wymagań PN-HD 60364-7-703.
+    en: Sauna does not meet PN-HD 60364-7-703.
+  fix_hint:
+    pl: Tylko piec w strefie 1; przewody ≥ 170 °C.
+    en: Only the heater in zone 1; cables ≥ 170 °C.
+  sources:
+  - pn-hd-60364
+- id: hd.714.outdoor-rcd
+  title:
+    pl: Oświetlenie zewnętrzne – RCD 30 mA
+    en: Outdoor lighting – 30 mA RCD
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-714:2012
+    version: 7-714:2012
+    in_force_from: '2010-01-01'
+    ref: 7-714; 4-41 411.3.3
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: circuit
+  check: circuit.serves_outdoor_lighting => circuit.rcd_ma <= 30
+  params: {}
+  message:
+    pl: Obwód oświetlenia zewnętrznego bez RCD 30 mA.
+    en: Outdoor lighting circuit without 30 mA RCD.
+  fix_hint:
+    pl: Dodaj RCD/RCBO 30 mA.
+    en: Add a 30 mA RCD/RCBO.
+  sources:
+  - pn-hd-60364
+- id: hd.714.outdoor-ip
+  title:
+    pl: Oprawy zewnętrzne – minimalny IP
+    en: Outdoor luminaires – minimum IP
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-714:2012
+    version: 7-714:2012
+    in_force_from: '2010-01-01'
+    ref: 7-714
+  kind: standard
+  severity: warning
+  confidence: verify
+  scope: service_point
+  check: point.kind == 'light' and point.outdoor => ip_water(point.ip) >= 3 and ip_solid(point.ip) >= 3
+  params: {}
+  message:
+    pl: Oprawa zewnętrzna {subject} poniżej IP33.
+    en: Outdoor luminaire {subject} below IP33.
+  fix_hint:
+    pl: 'Praktyka: IP44 ściana, IP65 słupek, IP67/68 najazdowe.'
+    en: 'Practice: IP44 wall, IP65 bollard, IP67/68 in-ground.'
+  sources:
+  - pn-hd-60364
+- id: hd.722.dedicated
+  title:
+    pl: Punkt ładowania EV – obwód wydzielony
+    en: EV connecting point – dedicated circuit
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-722:2019
+    version: 7-722:2019
+    in_force_from: '2010-01-01'
+    ref: 722.311; 722.533
+  kind: standard
+  severity: error
+  confidence: high
+  scope: ev_charger
+  check: true => charger.circuit_dedicated and charger.own_overcurrent_device
+  params: {}
+  message:
+    pl: Ładowarka {subject} nie ma wydzielonego obwodu i zabezpieczenia.
+    en: Charger {subject} lacks a dedicated circuit and overcurrent device.
+  fix_hint:
+    pl: Wydziel obwód i zabezpieczenie.
+    en: Provide a dedicated circuit and device.
+  sources:
+  - pn-hd-60364
+- id: hd.722.rcd
+  title:
+    pl: Punkt ładowania EV – RCD typ B lub A + RDC-DD
+    en: EV connecting point – RCD type B or A + RDC-DD
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-722:2019
+    version: 7-722:2019
+    in_force_from: '2010-01-01'
+    ref: 722.531.3.101
+  kind: standard
+  severity: error
+  confidence: high
+  scope: ev_charger
+  check: not charger.builtin_dc_detection => charger.rcd_ma <= 30 and (charger.rcd_type == 'B' or (charger.rcd_type == 'A' and charger.has_rdc_dd))
+  params: {}
+  message:
+    pl: 'Ładowarka {subject}: brak RCD typu B lub A + detekcji DC 6 mA.'
+    en: 'Charger {subject}: no type B RCD or type A + 6 mA DC detection.'
+  fix_hint:
+    pl: Dodaj RCD typ B lub moduł RDC-DD.
+    en: Add a type B RCD or an RDC-DD.
+  sources:
+  - pn-hd-60364
+- id: hd.722.pen
+  title:
+    pl: EV – brak PEN w obwodzie; ochrona przed przerwą PEN
+    en: EV – no PEN; open-PEN protection
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-722:2019
+    version: 7-722:2019
+    in_force_from: '2010-01-01'
+    ref: 722.411.4
+  kind: standard
+  severity: error
+  confidence: high
+  scope: ev_charger
+  check: charger.vehicle_outdoors and project.earthing == 'TN-C-S' => charger.open_pen_protection or charger.local_tt
+  params: {}
+  message:
+    pl: Ładowarka {subject} bez ochrony przed przerwą PEN.
+    en: Charger {subject} without open-PEN protection.
+  fix_hint:
+    pl: Zastosuj ładowarkę z detekcją PEN lub lokalny TT.
+    en: Use a charger with PEN detection or local TT.
+  sources:
+  - pn-hd-60364
+- id: hd.722.height
+  title:
+    pl: Wysokość gniazda/złącza EV
+    en: EV socket/connector height
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-722:2019
+    version: 7-722:2019
+    in_force_from: '2010-01-01'
+    ref: 722.55.101.5
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: ev_charger
+  check: between(charger.connector_height_m, $min_m, $max_m)
+  params:
+    min_m: 0.5
+    max_m: 1.5
+  message:
+    pl: Złącze na wysokości {actual} m.
+    en: Connector at {actual} m.
+  fix_hint:
+    pl: Montuj na 0,5–1,5 m.
+    en: Mount at 0.5–1.5 m.
+  sources:
+  - pn-hd-60364
+- id: hd.712.rcd
+  title:
+    pl: PV – RCD po stronie AC
+    en: PV – AC-side RCD
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-712:2016
+    version: 7-712:2016
+    in_force_from: '2010-01-01'
+    ref: 712.531.3.101
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: pv_array
+  check: pv_array.inverter_can_feed_dc_fault => pv_array.ac_rcd_type == 'B'
+  params: {}
+  message:
+    pl: Falownik może przenosić prąd DC – wymagany RCD typu B.
+    en: The inverter may feed DC fault current – type B RCD required.
+  fix_hint:
+    pl: Zastosuj RCD typu B lub falownik z deklaracją.
+    en: Use a type B RCD or an inverter with the maker's declaration.
+  sources:
+  - pn-hd-60364
+- id: hd.712.labels
+  title:
+    pl: PV – tabliczki ostrzegawcze
+    en: PV – warning labels
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-712:2016
+    version: 7-712:2016
+    in_force_from: '2010-01-01'
+    ref: '712.514'
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: pv_array
+  check: true => pv_array.warning_labels_planned
+  params: {}
+  message:
+    pl: Brak oznakowania instalacji PV.
+    en: PV warning labels missing.
+  fix_hint:
+    pl: Oznacz złącze, licznik, rozdzielnicę, puszki DC.
+    en: Label the origin, meter, board and DC boxes.
+  sources:
+  - pn-hd-60364
+- id: hd.712.dc-cable
+  title:
+    pl: PV – przewody DC solarne, podwójna izolacja, izolator DC
+    en: PV – solar DC cables, double insulation, DC isolator
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-HD 60364-7-712:2016
+    version: 7-712:2016
+    in_force_from: '2010-01-01'
+    ref: 7-712
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: pv_array
+  check: true => pv_array.dc_cable_type == 'H1Z2Z2-K' and pv_array.has_dc_isolator
+  params: {}
+  message:
+    pl: Przewody DC lub rozłącznik DC nie spełniają wymagań.
+    en: DC cables or DC isolator not compliant.
+  fix_hint:
+    pl: H1Z2Z2-K, minimalna pętla, rozłącznik DC przy falowniku.
+    en: H1Z2Z2-K, minimal loop area, DC isolator at the inverter.
+  sources:
+  - pn-hd-60364
+- id: lps.risk-assessment
+  title:
+    pl: Ocena ryzyka piorunowego (PN-EN 62305-2)
+    en: Lightning risk assessment (PN-EN 62305-2)
+  domain: electrical
+  component: energy
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-EN 62305-1…4
+    version: '2011'
+    in_force_from: '2011-01-01'
+    ref: PN-EN 62305-2; WT §53 ust. 2 (WT2002)
+  kind: standard
+  severity: info
+  confidence: verify
+  scope: building
+  check: building.roof_combustible or building.exposed_site or building.has_pv => building.lightning_risk_assessed
+  params: {}
+  message:
+    pl: Zalecana ocena ryzyka piorunowego (dach palny, teren otwarty, PV).
+    en: Lightning risk assessment recommended (combustible roof, exposed site, PV).
+  fix_hint:
+    pl: Wykonaj ocenę ryzyka; zwykle dom nie wymaga LPS.
+    en: Run the assessment; a typical house needs no LPS.
+  sources:
+  - pn-en-62305
+- id: lc.segregation
+  title:
+    pl: Separacja kabli zasilających i teletechnicznych
+    en: Segregation of power and data cables
+  domain: electrical
+  component: lighting
+  applies_to:
+  - any
+  legal_basis:
+    act: PN-EN 50174-2
+    version: '2018'
+    in_force_from: '2018-01-01'
+    ref: PN-EN 50174-2
+  kind: standard
+  severity: warning
+  confidence: medium
+  scope: cable_route
+  check: route.carries_power and route.parallel_with_data_m > 35 => route.segregation_mm >= $min_mm or route.has_divider
+  params:
+    min_mm: 50
+  message:
+    pl: Równoległy bieg kabli silnoprądowych i danych bez separacji.
+    en: Parallel power and data cables without segregation.
+  fix_hint:
+    pl: Zachowaj 5–10 cm lub przegrodę.
+    en: Keep 5–10 cm or a divider.
+  sources:
+  - pn-en-50174-2

@@ -1,0 +1,2843 @@
+# my-house rule pack: finishes – generated 2026-12-01
+# Schema and expression grammar: SCHEMA.md. Not legal advice; see STANDARDS.md for status.
+pack:
+  id: finishes
+  family: standard+practice
+  jurisdiction: PL/EU
+  title:
+    pl: Wykończenia wszystkich rodzajów – klasy wyrobów i zasady wykonania
+    en: Finishes of every kind – product classes and workmanship
+  act: PN-EN 14411, EN 16165, EN 12004-1, EN 13888-1, EN 14891, DIN 18534 (PL practice), EN ISO 10874, EN 13329, EN 14041, EN 13226/13489/14342,
+    EN 1264, EN 13300, EN 233/235, EN 13279-1, EN 998-1, EN 520, EN 13964, EN 14716, EN ISO 11654, EN 13813, EN 12057/12058, EN 13501-1, DIN 18202,
+    Merkblatt 2 (Q-levels), ITB WTWiO
+  version: 2026.12.01
+  status: standard/practice
+  in_force_from: '2026-12-01'
+  selection: always (product classes); practice rules optional
+  notes: 'Tiles are one finish among many. Product data overrides defaults (CM limits, trowels, curing). No Polish binding slip class for homes:
+    slip rules are warnings.'
+counts:
+  rules: 65
+  defaults: 31
+  drawing_requirements: 7
+rules:
+- id: fin.tile.wall-on-floor
+  title:
+    pl: Płytka ścienna na podłodze
+    en: Wall tile used on a floor
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: high
+  scope: surface
+  check: surface.kind == 'floor' and surface.finish.kind == 'tile' => surface.finish.product.pei >= 1 and surface.finish.product.eb_group != 'BIII'
+  params: {}
+  message:
+    pl: Płytka {actual} (PEI 0 / BIII) na podłodze.
+    en: Tile {actual} (PEI 0 / BIII) on a floor.
+  fix_hint:
+    pl: Wybierz płytkę podłogową (gres).
+    en: Choose a floor tile (porcelain).
+  sources:
+  - pn-en-14411
+- id: fin.tile.pei
+  title:
+    pl: Klasa ścieralności PEI płytek szkliwionych
+    en: PEI abrasion class of glazed floor tiles
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind == 'floor' and surface.finish.kind == 'tile' and surface.finish.product.glazed => surface.finish.product.pei >= surface.room.required_pei
+  params: {}
+  message:
+    pl: PEI {actual} poniżej wymagania pomieszczenia.
+    en: PEI {actual} below the room requirement.
+  fix_hint:
+    pl: Kuchnia/hol ≥ 3, wejście ≥ 4, pokoje ≥ 2, łazienka ≥ 1–2.
+    en: Kitchen/hall ≥ 3, entrance ≥ 4, rooms ≥ 2, bathroom ≥ 1–2.
+  sources:
+  - en-iso-10545-7
+- id: fin.tile.frost
+  title:
+    pl: Płytki na zewnątrz – mrozoodporne
+    en: Outdoor tiles – frost-resistant
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: high
+  scope: surface
+  check: surface.exterior and surface.finish.kind == 'tile' => surface.finish.product.frost_resistant and surface.finish.product.eb_pct <= $max_eb
+  params:
+    max_eb: 0.5
+  message:
+    pl: Płytka {subject} na zewnątrz nie jest mrozoodporna (Eb {actual} %).
+    en: Tile {subject} outdoors is not frost-resistant (Eb {actual} %).
+  fix_hint:
+    pl: Gres BIa (Eb ≤ 0,5 %).
+    en: BIa porcelain (Eb ≤ 0.5 %).
+  sources:
+  - pn-en-14411
+- id: fin.tile.chem
+  title:
+    pl: Odporność chemiczna i na plamienie (kuchnia, łazienka)
+    en: Chemical and stain resistance (kitchen, bathroom)
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' and surface.room.kind in ['kitchen','bathroom'] => surface.finish.product.chemical_class_at_least_gb and
+    surface.finish.product.stain_class >= 3
+  params: {}
+  message:
+    pl: Płytka {subject} o niskiej odporności chemicznej/na plamy.
+    en: Tile {subject} has low chemical/stain resistance.
+  fix_hint:
+    pl: Klasa ≥ GB, plamienie ≥ 3.
+    en: Class ≥ GB, stain ≥ 3.
+  sources:
+  - en-iso-10545-13
+- id: fin.tile.joint-width
+  title:
+    pl: Szerokość spoiny
+    en: Joint width
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' => surface.finish.joint_mm > 0 and surface.finish.joint_mm >= (surface.finish.product.rectified * $rect
+    + (not surface.finish.product.rectified) * $calib) and (surface.exterior => surface.finish.joint_mm >= $outdoor)
+  params:
+    rect: 2
+    calib: 3
+    outdoor: 4
+  message:
+    pl: Spoina {actual} mm za wąska.
+    en: Joint {actual} mm too narrow.
+  fix_hint:
+    pl: Rektyfikowane ≥ 2 mm, kalibrowane ≥ 3 mm, zewnątrz ≥ 4 mm; nigdy 'bez fugi'.
+    en: Rectified ≥ 2 mm, calibrated ≥ 3 mm, outdoors ≥ 4 mm; never butt-jointed.
+  sources:
+  - finishes-research
+- id: fin.tile.movement-joints
+  title:
+    pl: Dylatacje w okładzinach podłogowych
+    en: Movement joints in floor tiling
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind in ['floor','exterior_floor'] and surface.finish.kind == 'tile' and (surface.area_m2 > (surface.exterior * $out_m2 + (not
+    surface.exterior) * $in_m2) or surface.max_run_m > (surface.exterior * $out_run + (not surface.exterior) * $in_run) or surface.room.has_ufh)
+    => surface.finish.has_field_joints_on_drawing
+  params:
+    in_m2: 40
+    in_run: 8
+    out_m2: 16
+    out_run: 4
+  message:
+    pl: Brak dylatacji pól na rysunku okładziny {subject}.
+    en: No field movement joints on the drawing for {subject}.
+  fix_hint:
+    pl: Dylatacje co 25–40 m² (zew. 10–16 m²), nad dylatacjami jastrychu i obwodami podłogówki; obwodowe zawsze.
+    en: Joints every 25–40 m² (outdoor 10–16 m²), over screed joints and UFH circuits; perimeter always.
+  sources:
+  - finishes-research
+- id: fin.tile.silicone-corners
+  title:
+    pl: Narożniki wewnętrzne w strefach mokrych – silikon
+    en: Internal corners in wet areas – silicone
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: high
+  scope: surface
+  check: surface.room.kind in ['bathroom','wc','shower_room','laundry'] and surface.finish.kind == 'tile' => surface.finish.internal_corner_joint
+    == 'silicone'
+  params: {}
+  message:
+    pl: Narożniki fugowane cementowo.
+    en: Corners grouted with cement grout.
+  fix_hint:
+    pl: Silikon sanitarny w narożach i przy podłodze.
+    en: Sanitary silicone at corners and floor junction.
+  sources:
+  - finishes-research
+- id: fin.tile.lippage
+  title:
+    pl: Uskoki między płytkami
+    en: Lippage between tiles
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: surface
+  check: surface.finish.kind == 'tile' and is_set(surface.finish.lippage_mm_spec) => surface.finish.lippage_mm_spec <= (max(surface.finish.product.size_m)
+    >= 0.6) * $lft + (max(surface.finish.product.size_m) < 0.6) * $std
+  params:
+    lft: 0.8
+    std: 1.0
+  message:
+    pl: Specyfikacja uskoków {actual} mm.
+    en: Lippage spec {actual} mm.
+  fix_hint:
+    pl: ≤ 1 mm; wielki format ≤ 0,5–0,8 mm (system poziomujący).
+    en: ≤ 1 mm; large format ≤ 0.5–0.8 mm (levelling clips).
+  sources:
+  - finishes-research
+- id: fin.tile.lft-flatness
+  title:
+    pl: Wielki format – płaskość podłoża
+    en: Large format – substrate flatness
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' and max(surface.finish.product.size_m) >= 0.6 => surface.flatness_spec_mm_per_2m <= $max
+  params:
+    max: 2.0
+  message:
+    pl: Brak/za luźna specyfikacja płaskości dla wielkiego formatu.
+    en: Missing/loose flatness spec for large-format tiles.
+  fix_hint:
+    pl: ≤ 2 mm/2 m (DIN 18202 tab. 3 wiersz 4); cienki gres ≤ 1,5 mm/2 m.
+    en: ≤ 2 mm/2 m (DIN 18202 table 3 row 4); thin porcelain ≤ 1.5 mm/2 m.
+  sources:
+  - din-18202
+- id: fin.tile.lft-offset
+  title:
+    pl: Wielki format – przesunięcie w układzie cegiełki ≤ 1/3
+    en: Large format – running-bond offset ≤ 1/3
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' and surface.finish.pattern == 'brick' and max(surface.finish.product.size_m) >= 0.6 => surface.finish.pattern_offset
+    <= 0.34
+  params: {}
+  message:
+    pl: Przesunięcie {actual} – ryzyko uskoków (wygięcie płytek).
+    en: Offset {actual} – lippage risk (tile bow).
+  fix_hint:
+    pl: Stosuj przesunięcie ≤ 1/3.
+    en: Use ≤ 1/3 offset.
+  sources:
+  - finishes-research
+- id: fin.slip.living
+  title:
+    pl: Antypoślizgowość – pokoje
+    en: Slip – living rooms
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.kind in ['floor','exterior_floor','stair_tread'] and surface.room.habitable => ordinal('slip_r', surface.finish.slip_r) >= ordinal('slip_r',
+    'R9')
+  params: {}
+  message:
+    pl: '{subject}: klasa {actual} poniżej R9.'
+    en: '{subject}: class {actual} below R9.'
+  fix_hint:
+    pl: Wybierz ≥ R9.
+    en: Choose ≥ R9.
+  sources:
+  - en-16165
+  - ib-slip
+  note: DIN 51130/51097 withdrawn; methods now EN 16165 annexes. Accept R/A-B-C labels or PTV (≥ 36 low risk).
+- id: fin.slip.kitchen
+  title:
+    pl: Antypoślizgowość – kuchnia
+    en: Slip – kitchen
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.kind in ['floor','exterior_floor','stair_tread'] and surface.room.kind == 'kitchen' => ordinal('slip_r', surface.finish.slip_r)
+    >= ordinal('slip_r', 'R9')
+  params: {}
+  message:
+    pl: '{subject}: klasa {actual} poniżej R9.'
+    en: '{subject}: class {actual} below R9.'
+  fix_hint:
+    pl: Wybierz ≥ R9.
+    en: Choose ≥ R9.
+  sources:
+  - en-16165
+  - ib-slip
+  note: DIN 51130/51097 withdrawn; methods now EN 16165 annexes. Accept R/A-B-C labels or PTV (≥ 36 low risk).
+- id: fin.slip.bathroom
+  title:
+    pl: Antypoślizgowość – łazienka, WC, pralnia
+    en: Slip – bathroom, WC, laundry
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind in ['floor','exterior_floor'] and surface.room.kind in ['bathroom','wc','shower_room','laundry'] => ordinal('slip_r', surface.finish.slip_r)
+    >= ordinal('slip_r', 'R10') or ordinal('slip_abc', surface.finish.slip_barefoot) >= ordinal('slip_abc', 'B') or surface.finish.mosaic_max_cm
+    <= 10
+  params: {}
+  message:
+    pl: '{subject}: klasa {actual} poniżej R10.'
+    en: '{subject}: class {actual} below R10.'
+  fix_hint:
+    pl: Wybierz ≥ R10 lub B (boso).
+    en: Choose ≥ R10 or B (barefoot).
+  sources:
+  - en-16165
+  - ib-slip
+  note: DIN 51130/51097 withdrawn; methods now EN 16165 annexes. Accept R/A-B-C labels or PTV (≥ 36 low risk).
+- id: fin.slip.shower
+  title:
+    pl: Antypoślizgowość – natrysk bezprogowy
+    en: Slip – level shower floor
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind in ['floor','exterior_floor'] and surface.zone == 'walk_in_shower' => ordinal('slip_r', surface.finish.slip_r) >= ordinal('slip_r',
+    'R10') or ordinal('slip_abc', surface.finish.slip_barefoot) >= ordinal('slip_abc', 'B') or surface.finish.mosaic_max_cm <= 10
+  params: {}
+  message:
+    pl: '{subject}: klasa {actual} poniżej R10.'
+    en: '{subject}: class {actual} below R10.'
+  fix_hint:
+    pl: Wybierz ≥ R10 lub B (boso).
+    en: Choose ≥ R10 or B (barefoot).
+  sources:
+  - en-16165
+  - ib-slip
+  note: DIN 51130/51097 withdrawn; methods now EN 16165 annexes. Accept R/A-B-C labels or PTV (≥ 36 low risk).
+- id: fin.slip.entrance
+  title:
+    pl: Antypoślizgowość – wiatrołap/wejście
+    en: Slip – vestibule/entrance
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind in ['floor','exterior_floor','stair_tread'] and surface.room.kind in ['vestibule','entrance'] => ordinal('slip_r', surface.finish.slip_r)
+    >= ordinal('slip_r', 'R10')
+  params: {}
+  message:
+    pl: '{subject}: klasa {actual} poniżej R10.'
+    en: '{subject}: class {actual} below R10.'
+  fix_hint:
+    pl: Wybierz ≥ R10.
+    en: Choose ≥ R10.
+  sources:
+  - en-16165
+  - ib-slip
+  note: DIN 51130/51097 withdrawn; methods now EN 16165 annexes. Accept R/A-B-C labels or PTV (≥ 36 low risk).
+- id: fin.slip.outdoor
+  title:
+    pl: Antypoślizgowość – taras, balkon, schody zewn.
+    en: Slip – terrace, balcony, external steps
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind in ['floor','exterior_floor','stair_tread'] and surface.exterior => ordinal('slip_r', surface.finish.slip_r) >= ordinal('slip_r',
+    'R11')
+  params: {}
+  message:
+    pl: '{subject}: klasa {actual} poniżej R11.'
+    en: '{subject}: class {actual} below R11.'
+  fix_hint:
+    pl: Wybierz ≥ R11.
+    en: Choose ≥ R11.
+  sources:
+  - en-16165
+  - ib-slip
+  note: DIN 51130/51097 withdrawn; methods now EN 16165 annexes. Accept R/A-B-C labels or PTV (≥ 36 low risk).
+- id: fin.slip.garage
+  title:
+    pl: Antypoślizgowość – garaż, kotłownia
+    en: Slip – garage, boiler room
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.kind in ['floor','exterior_floor','stair_tread'] and surface.room.kind in ['garage','technical','boiler_room'] => ordinal('slip_r',
+    surface.finish.slip_r) >= ordinal('slip_r', 'R10')
+  params: {}
+  message:
+    pl: '{subject}: klasa {actual} poniżej R10.'
+    en: '{subject}: class {actual} below R10.'
+  fix_hint:
+    pl: Wybierz ≥ R10.
+    en: Choose ≥ R10.
+  sources:
+  - en-16165
+  - ib-slip
+  note: DIN 51130/51097 withdrawn; methods now EN 16165 annexes. Accept R/A-B-C labels or PTV (≥ 36 low risk).
+- id: fin.slip.pool
+  title:
+    pl: Antypoślizgowość – otoczenie basenu/sauny
+    en: Slip – pool surround/sauna
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.zone in ['pool_surround','sauna'] => ordinal('slip_abc', surface.finish.slip_barefoot) >= ordinal('slip_abc', 'B')
+  params: {}
+  message:
+    pl: Otoczenie basenu poniżej klasy B.
+    en: Pool surround below class B.
+  fix_hint:
+    pl: B (stopnie C).
+    en: B (steps C).
+  sources:
+  - dguv-207-006
+- id: fin.slip.stone-polished
+  title:
+    pl: Kamień polerowany w łazience/kuchni
+    en: Polished stone in bathroom/kitchen
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'stone' and surface.finish.product.stone_family in ['marble','limestone'] and surface.finish.surface == 'polished'
+    and (surface.room.kind in ['bathroom','kitchen'] or surface.kind == 'worktop') => false
+  params: {}
+  message:
+    pl: 'Marmur/wapień polerowany: śliski na mokro, wrażliwy na kwasy.'
+    en: 'Polished marble/limestone: slippery when wet, acid-sensitive.'
+  fix_hint:
+    pl: Wykończenie honowane/szczotkowane, impregnacja; biały klej pod biały marmur.
+    en: Honed/brushed finish, sealing; white adhesive under white marble.
+  sources:
+  - finishes-research
+- id: fin.adh.porcelain
+  title:
+    pl: Klej do gresu – min. C2
+    en: Adhesive for porcelain – min C2
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' and surface.finish.product.eb_pct <= 0.5 => ordinal('adhesive', surface.finish.adhesive_class) >= ordinal('adhesive',
+    'C2')
+  params: {}
+  message:
+    pl: Klej {actual} do gresu (wymagane ≥ C2).
+    en: Adhesive {actual} for porcelain (≥ C2 required).
+  fix_hint:
+    pl: Zastosuj C2.
+    en: Use C2.
+  sources:
+  - en-12004-1
+- id: fin.adh.deformable
+  title:
+    pl: Klej odkształcalny S1
+    en: Deformable adhesive S1
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' and (surface.room.has_ufh or surface.exterior or surface.substrate in ['wood','osb','plasterboard'] or
+    max(surface.finish.product.size_m) >= 0.6) => ordinal('adhesive', surface.finish.adhesive_class) >= ordinal('adhesive', 'C2') and ordinal('deformability',
+    surface.finish.adhesive_deformability) >= ordinal('deformability', 'S1')
+  params: {}
+  message:
+    pl: Klej bez klasy C2 S1 wymaganej dla tej okładziny.
+    en: Adhesive is not C2 S1 as required here.
+  fix_hint:
+    pl: 'Podłogówka, zewnątrz, podłoże drewniane/g-k, format ≥ 60 cm: C2 S1.'
+    en: 'UFH, outdoors, timber/board substrate, format ≥ 60 cm: C2 S1.'
+  sources:
+  - en-12004-1
+- id: fin.adh.deformable-s2
+  title:
+    pl: Klej wysoko odkształcalny S2
+    en: Highly deformable adhesive S2
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' and (max(surface.finish.product.size_m) >= 1.2 or surface.finish.product.thin or surface.kind == 'exterior_floor')
+    => ordinal('deformability', surface.finish.adhesive_deformability) >= ordinal('deformability', 'S2')
+  params: {}
+  message:
+    pl: Format ≥ 120 cm, cienki gres lub taras – wymagany klej S2.
+    en: Format ≥ 120 cm, thin porcelain or terrace – S2 adhesive required.
+  fix_hint:
+    pl: Zastosuj C2 S2.
+    en: Use C2 S2.
+  sources:
+  - en-12004-1
+- id: fin.adh.coverage
+  title:
+    pl: Pełne podparcie płytek (podłogi, mokre, zewnątrz, wielki format)
+    en: Full bedding (floors, wet, outdoor, large format)
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' and (surface.kind == 'floor' or surface.room.kind in ['bathroom','wc','shower_room','laundry'] or surface.exterior
+    or max(surface.finish.product.size_m) >= 0.6) => surface.finish.adhesive_coverage_pct >= $min
+  params:
+    min: 90
+  message:
+    pl: Pokrycie klejem {actual} %.
+    en: Adhesive coverage {actual} %.
+  fix_hint:
+    pl: ≥ 90–100 % (metoda kombinowana).
+    en: ≥ 90–100 % (buttering-floating).
+  sources:
+  - finishes-research
+- id: fin.grout.class
+  title:
+    pl: Fuga w pomieszczeniach mokrych i na podłogach – CG2 WA
+    en: Grout in wet rooms and floors – CG2 WA
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'tile' and (surface.kind == 'floor' or surface.room.kind in ['bathroom','wc','shower_room','laundry'] or surface.room.kind
+    == 'kitchen') => ordinal('grout', surface.finish.grout_class) >= ordinal('grout', 'CG2WA')
+  params: {}
+  message:
+    pl: Fuga {actual} – wymagana ≥ CG2 WA.
+    en: Grout {actual} – ≥ CG2 WA required.
+  fix_hint:
+    pl: CG2 WA; natrysk i blat – epoksyd RG zalecany.
+    en: CG2 WA; shower floor and counters – RG epoxy recommended.
+  sources:
+  - en-13888-1
+- id: fin.wp.shower
+  title:
+    pl: Hydroizolacja pod płytkami w natrysku
+    en: Waterproofing under tiles in showers
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.zone in ['shower','walk_in_shower','bath_surround'] => surface.finish.has_membrane and surface.finish.membrane_standard == 'EN
+    14891'
+  params: {}
+  message:
+    pl: Strefa natrysku {subject} bez hydroizolacji EN 14891.
+    en: Shower zone {subject} without EN 14891 waterproofing.
+  fix_hint:
+    pl: Dodaj hydroizolację z taśmami w narożach i mankietami.
+    en: Add a membrane with corner tapes and pipe collars.
+  sources:
+  - en-14891
+  - din-18534
+- id: fin.wp.class
+  title:
+    pl: Klasa oddziaływania wody (W0-I…W3-I)
+    en: Water exposure class (W0-I…W3-I)
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.has_membrane => ordinal('w_class', surface.finish.membrane_w_class) >= ordinal('w_class', surface.required_w_class)
+  params: {}
+  message:
+    pl: Klasa izolacji {actual} poniżej wymagań strefy.
+    en: Membrane class {actual} below the zone requirement.
+  fix_hint:
+    pl: Podłoga walk-in W2-I; ściany natrysku/wanny W1-I; ściany przy umywalce/fartuch kuchenny W0-I.
+    en: Walk-in floor W2-I; shower/bath walls W1-I; basin walls/splashback W0-I.
+  sources:
+  - din-18534
+- id: fin.wp.heights
+  title:
+    pl: Hydroizolacja – wysokości wywinięć
+    en: Waterproofing – upstand heights
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.room.kind in ['bathroom','shower_room'] and surface.kind == 'wall' => surface.finish.membrane_height_m >= (surface.zone == 'shower')
+    * $shower + (surface.zone == 'bath_surround') * surface.bath_rim_plus_m + (surface.zone == 'general') * $perimeter
+  params:
+    shower: 2.0
+    perimeter: 0.15
+  message:
+    pl: Hydroizolacja na ścianie {subject} za nisko.
+    en: Membrane on wall {subject} too low.
+  fix_hint:
+    pl: Natrysk ≥ 2,0 m (lub 20 cm nad słuchawką); wanna ≥ 20 cm nad rantem; obwód ≥ 15–20 cm.
+    en: Shower ≥ 2.0 m (or 20 cm above the head); bath ≥ 20 cm above rim; perimeter ≥ 15–20 cm.
+  sources:
+  - finishes-research
+- id: fin.wp.substrate
+  title:
+    pl: Podłoże w strefie mokrej
+    en: Substrate in wet zones
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.zone in ['shower','walk_in_shower'] => surface.substrate in ['cement_board','plasterboard_h2','concrete','cement_plaster'] and
+    surface.finish.has_membrane
+  params: {}
+  message:
+    pl: Podłoże {actual} w natrysku.
+    en: Substrate {actual} in the shower.
+  fix_hint:
+    pl: Płyta cementowa lub H2 + hydroizolacja; gips/anhydryt – grunt + hydroizolacja.
+    en: Cement board or H2 + membrane; gypsum/anhydrite – primer + membrane.
+  sources:
+  - finishes-research
+- id: fin.floor.use-class
+  title:
+    pl: Klasa użytkowa podłogi (EN ISO 10874)
+    en: Floor use class (EN ISO 10874)
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind in ['laminate','lvt','wood','carpet'] => surface.finish.product.use_class >= surface.room.required_use_class
+  params: {}
+  message:
+    pl: Klasa {actual} poniżej wymaganej (sypialnia 21, pokój 22, hol/kuchnia 23).
+    en: Class {actual} below required (bedroom 21, living 22, hall/kitchen 23).
+  fix_hint:
+    pl: Zalecane 23/31; laminat w holu ≥ 32.
+    en: Recommended 23/31; laminate in halls ≥ 32.
+  sources:
+  - en-iso-10874
+- id: fin.floor.laminate-ac
+  title:
+    pl: Laminat – klasa ścieralności AC
+    en: Laminate – AC abrasion class
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'laminate' and surface.room.kind in ['hall','kitchen','entrance'] => ordinal('ac', surface.finish.product.ac)
+    >= ordinal('ac', 'AC4')
+  params: {}
+  message:
+    pl: Laminat {actual} w strefie intensywnej.
+    en: Laminate {actual} in a heavy-use area.
+  fix_hint:
+    pl: ≥ AC4 w holu/kuchni.
+    en: ≥ AC4 in hall/kitchen.
+  sources:
+  - en-13329
+- id: fin.floor.lvt-wear
+  title:
+    pl: LVT – grubość warstwy użytkowej
+    en: LVT – wear layer
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'lvt' => surface.finish.product.wear_layer_mm >= $min
+  params:
+    min: 0.3
+  message:
+    pl: Warstwa użytkowa {actual} mm.
+    en: Wear layer {actual} mm.
+  fix_hint:
+    pl: ≥ 0,3 mm (dom), 0,55 mm (intensywnie).
+    en: ≥ 0.3 mm (domestic), 0.55 mm (heavy).
+  sources:
+  - en-14041
+- id: fin.floor.ufh-suitable
+  title:
+    pl: Posadzka deklarowana do ogrzewania podłogowego
+    en: Covering declared suitable for UFH
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind == 'floor' and surface.room.has_ufh => surface.finish.product.ufh_suitable
+  params: {}
+  message:
+    pl: Produkt {subject} bez deklaracji przydatności do podłogówki.
+    en: Product {subject} not declared suitable for UFH.
+  fix_hint:
+    pl: Wybierz produkt z deklaracją; drewno klejone.
+    en: Choose a declared product; glue wood down.
+  sources:
+  - en-1264-2
+- id: fin.floor.ufh-wood
+  title:
+    pl: Drewno na podłogówce – gatunek i temperatura
+    en: Wood on UFH – species and temperature
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.room.has_ufh and surface.finish.kind == 'wood' => surface.finish.product.species not in ['beech','maple','jatoba'] and surface.finish.installation
+    == 'glued'
+  params: {}
+  message:
+    pl: Drewno {actual} na podłogówce – ryzyko pracy.
+    en: Wood {actual} on UFH – movement risk.
+  fix_hint:
+    pl: Dąb klejony; powierzchnia ≤ 27–29 °C.
+    en: Glued oak; surface ≤ 27–29 °C.
+  sources:
+  - finishes-research
+- id: fin.floor.screed-moisture
+  title:
+    pl: Wilgotność jastrychu przed układaniem (CM)
+    en: Screed moisture before laying (CM)
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind == 'floor' and is_set(surface.screed_cm_pct) => surface.screed_cm_pct <= surface.screed_cm_limit_pct
+  params: {}
+  message:
+    pl: Wilgotność {actual} % CM powyżej limitu.
+    en: Moisture {actual} % CM above the limit.
+  fix_hint:
+    pl: Cement ≤ 2,0 % (podłogówka ≤ 1,8 %); anhydryt ≤ 0,5 % (≤ 0,3 %); parkiet na cemencie ≤ 1,8 % (1,5 %). Dane producenta mają pierwszeństwo.
+    en: Cement ≤ 2.0 % (UFH ≤ 1.8 %); anhydrite ≤ 0.5 % (≤ 0.3 %); parquet on cement ≤ 1.8 % (1.5 %). Product data overrides.
+  sources:
+  - bostik-cm
+  note: Missing measurement blocks the 'ready to lay' milestone (workflow gate).
+- id: fin.floor.screed-measure
+  title:
+    pl: Pomiar CM – liczba punktów
+    en: CM measurement – number of points
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: room
+  check: room.floor_covering_scheduled => count(room.cm_measurements) >= max([1, room.floor_area_m2 / 100])
+  params: {}
+  message:
+    pl: Za mało pomiarów CM.
+    en: Too few CM measurements.
+  fix_hint:
+    pl: ≥ 1 na 50–100 m² i na pomieszczenie; przy podłogówce w oznaczonych punktach.
+    en: ≥ 1 per 50–100 m² and per room; with UFH at marked points.
+  sources:
+  - finishes-research
+- id: fin.floor.expansion-gap
+  title:
+    pl: Szczelina dylatacyjna podłogi pływającej
+    en: Expansion gap of floating floors
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.installation == 'floating' => surface.finish.perimeter_gap_mm >= $min
+  params:
+    min: 8
+  message:
+    pl: Szczelina {actual} mm.
+    en: Gap {actual} mm.
+  fix_hint:
+    pl: 8–10 mm (lita/duże pomieszczenia 10–15 mm), pod listwą.
+    en: 8–10 mm (solid/large rooms 10–15 mm), under the skirting.
+  sources:
+  - finishes-research
+- id: fin.floor.expansion-profile
+  title:
+    pl: Profil dylatacyjny w drzwiach / długi bieg
+    en: Expansion profile at doors / long runs
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.installation == 'floating' and (surface.continues_through_doorway or surface.max_run_m > surface.finish.product.max_run_m
+    or surface.l_shaped) => surface.finish.has_expansion_profiles
+  params: {}
+  message:
+    pl: Podłoga pływająca bez profilu dylatacyjnego.
+    en: Floating floor without expansion profile.
+  fix_hint:
+    pl: Profile w progach; laminat > 8–12 m, winyl click > 10–20 m.
+    en: Profiles at thresholds; laminate > 8–12 m, click vinyl > 10–20 m.
+  sources:
+  - finishes-research
+- id: fin.floor.vapour-barrier
+  title:
+    pl: Folia paroizolacyjna pod podłogą pływającą
+    en: Vapour barrier under floating floors
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.installation == 'floating' and surface.substrate in ['cement_screed','anhydrite_screed','concrete'] => surface.finish.has_vapour_barrier
+  params: {}
+  message:
+    pl: Brak folii PE ≥ 0,2 mm na podłożu mineralnym.
+    en: No PE ≥ 0.2 mm barrier on a mineral substrate.
+  fix_hint:
+    pl: Folia PE ≥ 0,2 mm, zakłady 20 cm.
+    en: PE ≥ 0.2 mm, 20 cm laps.
+  sources:
+  - finishes-research
+- id: fin.floor.flatness
+  title:
+    pl: Płaskość podłoża pod podłogi
+    en: Substrate flatness for floors
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind in ['laminate','lvt','wood'] => surface.flatness_spec_mm_per_2m <= (surface.finish.kind == 'lvt') * 2 + (surface.finish.kind
+    != 'lvt') * 3
+  params: {}
+  message:
+    pl: Specyfikacja płaskości za luźna.
+    en: Flatness spec too loose.
+  fix_hint:
+    pl: ≤ 2–3 mm/2 m; LVT click ≤ 2 mm/1 m.
+    en: ≤ 2–3 mm/2 m; click LVT ≤ 2 mm/1 m.
+  sources:
+  - din-18202
+- id: fin.floor.transition
+  title:
+    pl: Przejścia między posadzkami ≤ 2 cm
+    en: Floor transitions ≤ 2 cm
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.kind == 'floor' => surface.max_transition_step_mm <= $max
+  params:
+    max: 20
+  message:
+    pl: Uskok między posadzkami {actual} mm.
+    en: Floor step {actual} mm.
+  fix_hint:
+    pl: Zlicuj warstwy lub profil ≤ 2 cm fazowany.
+    en: Align build-ups or use a ≤ 2 cm bevelled profile.
+  sources:
+  - finishes-research
+- id: fin.floor.fixed-kitchen
+  title:
+    pl: Podłoga pływająca nie pod zabudowę stałą
+    en: No floating floor under fixed kitchens/islands
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.installation == 'floating' => not intersects(surface.area, surface.room.fixed_casework_footprints)
+  params: {}
+  message:
+    pl: Podłoga pływająca pod zabudową stałą.
+    en: Floating floor under fixed units.
+  fix_hint:
+    pl: Zabudowa na jastrychu + cokół, podłoga do cokołu.
+    en: Units on screed + plinth, floor to the plinth.
+  sources:
+  - finishes-research
+- id: fin.paint.scrub
+  title:
+    pl: Farba – klasa odporności na szorowanie
+    en: Paint – wet-scrub class
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'paint' and surface.kind == 'wall' => surface.finish.product.scrub_class <= surface.room.max_scrub_class
+  params: {}
+  message:
+    pl: Klasa szorowania {actual} za słaba (kuchnia/łazienka/hol/pokój dziecka ≤ 2).
+    en: Scrub class {actual} too weak (kitchen/bathroom/hall/kids ≤ 2).
+  fix_hint:
+    pl: Kuchnia/hol klasa 1; pokoje ≤ 3; sufity 3–5.
+    en: Kitchen/hall class 1; rooms ≤ 3; ceilings 3–5.
+  sources:
+  - en-13300
+- id: fin.paint.gloss-q
+  title:
+    pl: Farba z połyskiem / światło smugowe → Q4
+    en: Gloss paint / raking light → Q4
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: (surface.finish.kind == 'paint' and surface.finish.product.gloss in ['gloss','mid_gloss','satin']) or surface.finish.kind in ['venetian','metallic']
+    or surface.has_grazing_light => surface.q_level >= 4
+  params: {}
+  message:
+    pl: Powierzchnia {subject} wymaga Q4.
+    en: Surface {subject} needs Q4.
+  fix_hint:
+    pl: Podnieś jakość do Q4 lub zmień połysk na mat.
+    en: Raise to Q4 or switch to matt.
+  sources:
+  - merkblatt-2
+- id: fin.paint.bathroom
+  title:
+    pl: Farba w łazience – przeciwgrzybicza, poza strefą rozbryzgu
+    en: Bathroom paint – anti-mould, outside splash zone
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'paint' and surface.room.kind in ['bathroom','wc','shower_room','laundry'] => surface.finish.product.kitchen_bath_rated
+    and surface.zone not in ['shower','bath_surround']
+  params: {}
+  message:
+    pl: Farba {subject} nieodpowiednia do łazienki lub w strefie rozbryzgu.
+    en: Paint {subject} unsuitable for bathrooms or in the splash zone.
+  fix_hint:
+    pl: Farba 'kuchnia i łazienka'; w strefie natrysku płytki/panele.
+    en: '''Kitchen & bath'' paint; tiles/panels in the shower zone.'
+  sources:
+  - finishes-research
+- id: fin.paint.primer
+  title:
+    pl: Grunt dobrany do podłoża
+    en: Primer matched to substrate
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'paint' => is_set(surface.finish.primer) and surface.finish.primer_matches(surface.substrate)
+  params: {}
+  message:
+    pl: Brak gruntu lub niedopasowany do podłoża.
+    en: No primer or mismatched to substrate.
+  fix_hint:
+    pl: 'Gips/GK: głęboko penetrujący; beton gładki: sczepny; świeży tynk cementowy: alkaliczny (≥ 4 tyg.).'
+    en: 'Gypsum/board: deep-penetrating; smooth concrete: bonding; fresh cement plaster: alkali-resistant (≥ 4 weeks).'
+  sources:
+  - finishes-research
+- id: fin.paint.substrate-moisture
+  title:
+    pl: Wilgotność podłoża przed malowaniem
+    en: Substrate moisture before painting
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: surface
+  check: surface.finish.kind == 'paint' and is_set(surface.substrate_moisture_pct) => surface.substrate_moisture_pct <= (surface.substrate ==
+    'gypsum_plaster') * 1 + (surface.substrate == 'cement_plaster') * 4
+  params: {}
+  message:
+    pl: Podłoże {actual} % – za mokre.
+    en: Substrate {actual} % – too wet.
+  fix_hint:
+    pl: Gips ≤ 1 %, tynk cementowy ≤ 4 %.
+    en: Gypsum ≤ 1 %, cement plaster ≤ 4 %.
+  sources:
+  - finishes-research
+- id: fin.wallpaper.wet
+  title:
+    pl: Tapeta w strefie mokrej
+    en: Wallpaper in wet zones
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'wallpaper' => surface.zone not in ['shower','bath_surround','splash'] and (surface.room.kind in ['bathroom','kitchen']
+    => surface.finish.product.washability_at_least('extra_washable'))
+  params: {}
+  message:
+    pl: Tapeta {subject} w strefie rozbryzgu lub za słabo zmywalna.
+    en: Wallpaper {subject} in a splash zone or not washable enough.
+  fix_hint:
+    pl: Poza natryskiem; ≥ 'bardzo zmywalna'/szorowalna, klej przeciwgrzybiczy.
+    en: Outside showers; ≥ 'extra washable'/scrubbable, anti-mould paste.
+  sources:
+  - en-233
+  - en-235
+- id: fin.wallpaper.vinyl-external
+  title:
+    pl: Tapeta winylowa na ścianie zewnętrznej słabo wentylowanego pokoju
+    en: Vinyl wallpaper on an external wall of a poorly ventilated room
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'wallpaper' and surface.finish.product.vinyl and surface.external_wall and not surface.room.mechanical_ventilation
+    => false
+  params: {}
+  message:
+    pl: Winyl na ścianie zewnętrznej – ryzyko pleśni.
+    en: Vinyl on an external wall – mould risk.
+  fix_hint:
+    pl: Tapeta paroprzepuszczalna (flizelina).
+    en: Use a vapour-open (non-woven) paper.
+  sources:
+  - finishes-research
+- id: fin.wallpaper.substrate
+  title:
+    pl: Podłoże pod tapetę Q3
+    en: Q3 substrate for wallpaper
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'wallpaper' => surface.q_level >= 3 and surface.primed
+  params: {}
+  message:
+    pl: Podłoże poniżej Q3.
+    en: Substrate below Q3.
+  fix_hint:
+    pl: Gładź Q3, grunt.
+    en: Q3 skim, primer.
+  sources:
+  - finishes-research
+- id: fin.plaster.gypsum-wet
+  title:
+    pl: Tynk gipsowy w strefach mokrych / nieogrzewanych
+    en: Gypsum plaster in wet/unheated zones
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.substrate == 'gypsum_plaster' => not surface.exterior and not surface.room.unheated and (surface.zone in ['shower','walk_in_shower']
+    => surface.finish.has_membrane)
+  params: {}
+  message:
+    pl: Tynk gipsowy w strefie mokrej bez hydroizolacji lub w nieogrzewanym.
+    en: Gypsum plaster in a wet zone without membrane or in unheated space.
+  fix_hint:
+    pl: Tynk cementowo-wapienny lub hydroizolacja.
+    en: Cement-lime plaster or a membrane.
+  sources:
+  - finishes-research
+- id: fin.plaster.category
+  title:
+    pl: Kategoria tynku vs wykończenie
+    en: Plaster category vs finish
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: surface
+  check: surface.kind == 'wall' and surface.finish.kind == 'paint' => surface.plaster_category >= 3
+  params: {}
+  message:
+    pl: Tynk kat. {actual} pod malowanie.
+    en: Plaster category {actual} under paint.
+  fix_hint:
+    pl: Kat. III (≤ 3 mm/2 m); pod połysk kat. IV (≤ 2 mm/2 m).
+    en: Cat. III (≤ 3 mm/2 m); for gloss cat. IV (≤ 2 mm/2 m).
+  sources:
+  - pn-70-b-10100
+- id: fin.board.wet-type
+  title:
+    pl: Płyta g-k w pomieszczeniach mokrych – H2
+    en: Plasterboard in wet rooms – H2
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.substrate_type == 'plasterboard' and surface.room.kind in ['bathroom','kitchen','laundry','wc'] => surface.board_type contains
+    'H2'
+  params: {}
+  message:
+    pl: Płyta typu {actual} w pomieszczeniu mokrym.
+    en: Board type {actual} in a wet room.
+  fix_hint:
+    pl: GKBI (H2); w natrysku płyta cementowa lub H2 + W1/W2-I.
+    en: GKBI (H2); in showers cement board or H2 + W1/W2-I.
+  sources:
+  - pn-en-520
+- id: fin.board.fire
+  title:
+    pl: Płyta g-k w przegrodach ppoż.
+    en: Plasterboard in fire-rated assemblies
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.substrate_type == 'plasterboard' and surface.fire_rated_assembly => surface.board_type contains 'F'
+  params: {}
+  message:
+    pl: Przegroda ppoż. bez płyt typu F.
+    en: Fire-rated assembly without type F boards.
+  fix_hint:
+    pl: GKF/GKFI wg wymaganej EI.
+    en: GKF/GKFI per required EI.
+  sources:
+  - pn-en-520
+- id: fin.board.framing
+  title:
+    pl: Rozstaw profili pod płytki
+    en: Stud/channel spacing under tiles
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.substrate_type == 'plasterboard' and surface.finish.kind == 'tile' => surface.stud_spacing_mm <= $max or surface.board_layers
+    >= 2
+  params:
+    max: 400
+  message:
+    pl: Rozstaw {actual} mm pod okładzinę ceramiczną.
+    en: Spacing {actual} mm under tiling.
+  fix_hint:
+    pl: 400 mm przy 1 warstwie lub 2 warstwy płyt.
+    en: 400 mm with 1 layer or 2 board layers.
+  sources:
+  - finishes-research
+- id: fin.ceiling.height-loss
+  title:
+    pl: Sufit podwieszany/napinany – utrata wysokości
+    en: Suspended/stretch ceiling – height loss
+  domain: finishes
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: high
+  scope: room
+  check: is_set(room.ceiling_system) => room.clear_height_after_ceiling_m >= room.min_clear_height_m
+  params: {}
+  message:
+    pl: Sufit {actual} obniża pomieszczenie poniżej wymaganej wysokości.
+    en: Ceiling {actual} lowers the room below the required height.
+  fix_hint:
+    pl: Zmniejsz zwis (g-k na CD60 ≥ 5–8 cm; z oprawami 10–15 cm; napinany 3–5 / 8–10 cm).
+    en: Reduce the drop (board on CD60 ≥ 5–8 cm; with downlights 10–15 cm; stretch 3–5 / 8–10 cm).
+  sources:
+  - finishes-research
+- id: fin.ceiling.downlight-depth
+  title:
+    pl: Oprawy wpuszczane vs zwis sufitu
+    en: Recessed luminaires vs ceiling void
+  domain: lighting
+  component: lighting
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: high
+  scope: service_point
+  check: point.kind == 'light' and point.recessed => point.recess_depth_mm <= point.ceiling_void_mm
+  params: {}
+  message:
+    pl: Oprawa {subject} głębsza niż pustka sufitu.
+    en: Luminaire {subject} deeper than the ceiling void.
+  fix_hint:
+    pl: Zwiększ zwis lub wybierz płytszą oprawę.
+    en: Increase the drop or use a shallower fitting.
+  sources:
+  - finishes-research
+- id: fin.ceiling.stretch-heat
+  title:
+    pl: Sufit napinany – zasilacze LED
+    en: Stretch ceiling – LED drivers
+  domain: finishes
+  component: floorplan
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: room
+  check: room.ceiling_system == 'stretch' => all(room.recessed_lights, not it.driver_touching_foil)
+  params: {}
+  message:
+    pl: Zasilacz LED przy folii sufitu napinanego.
+    en: LED driver against the stretch foil.
+  fix_hint:
+    pl: Odsuń zasilacze, pierścienie termiczne.
+    en: Move drivers away, use thermal rings.
+  sources:
+  - finishes-research
+- id: fin.acoustic.open-plan
+  title:
+    pl: Akustyka pomieszczeń otwartych (zalecenie)
+    en: Open-plan acoustics (recommended)
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: verify
+  scope: room
+  check: room.habitable and room.floor_area_m2 > 30 and room.hard_surfaces => room.absorptive_area_m2 >= $share * room.floor_area_m2
+  params:
+    share: 0.15
+  message:
+    pl: Mało powierzchni chłonnych – pogłos.
+    en: Little absorptive area – reverberation.
+  fix_hint:
+    pl: 15–25 % pow. podłogi z αw ≥ 0,8 (lamele na filcu, sufit akustyczny); T ≈ 0,5–0,6 s.
+    en: 15–25 % of floor area at αw ≥ 0.8 (slats on felt, acoustic ceiling); T ≈ 0.5–0.6 s.
+  sources:
+  - en-iso-11654
+- id: fin.microcement.wet
+  title:
+    pl: Mikrocement w natrysku – hydroizolacja pod spodem
+    en: Microcement in showers – membrane underneath
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'microcement' and surface.zone in ['shower','walk_in_shower'] => surface.finish.has_membrane and surface.finish.repeats_substrate_joints
+  params: {}
+  message:
+    pl: Mikrocement w natrysku bez hydroizolacji lub bez powtórzenia dylatacji.
+    en: Microcement in a shower without membrane or without repeating substrate joints.
+  fix_hint:
+    pl: W1/W2-I pod mikrocementem; siatka na g-k/płytkach.
+    en: W1/W2-I under microcement; mesh on board/tiles.
+  sources:
+  - finishes-research
+- id: fin.panels.wood-bathroom
+  title:
+    pl: Okładzina drewniana w łazience – szczelina wentylacyjna
+    en: Timber cladding in bathrooms – ventilation gap
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind == 'wood_panels' and surface.room.kind == 'bathroom' => surface.finish.vent_gap_mm >= $min
+  params:
+    min: 20
+  message:
+    pl: Okładzina drewniana bez szczeliny {$min} mm.
+    en: Timber cladding without a {$min} mm gap.
+  fix_hint:
+    pl: Ruszt z pustką 2 cm; wilgotność drewna 8–12 %.
+    en: Battens with a 2 cm void; wood MC 8–12 %.
+  sources:
+  - en-14915
+- id: fin.panels.mdf-wet
+  title:
+    pl: MDF/HDF w kuchni/łazience – odmiana wilgocioodporna
+    en: MDF/HDF in kitchen/bath – moisture-resistant grade
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.finish.kind in ['mdf_panels','hdf_panels'] and surface.room.kind in ['kitchen','bathroom'] => surface.finish.product.moisture_resistant
+  params: {}
+  message:
+    pl: MDF standardowy w pomieszczeniu wilgotnym.
+    en: Standard MDF in a humid room.
+  fix_hint:
+    pl: MDF MR/H, poza rozbryzgiem.
+    en: MR/H MDF, outside splash zones.
+  sources:
+  - en-622-5
+- id: fin.fire.near-fireplace
+  title:
+    pl: Wykończenia palne przy kominku/piecu
+    en: Combustible finishes near a fireplace/stove
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: warning
+  confidence: medium
+  scope: surface
+  check: surface.within_heater_safety_zone => surface.finish.reaction_to_fire in ['A1','A1fl','A2-s1,d0']
+  params: {}
+  message:
+    pl: Wykończenie palne w strefie bezpieczeństwa urządzenia grzewczego.
+    en: Combustible finish within the heater safety zone.
+  fix_hint:
+    pl: A1 (płytki, kamień, tynk) w strefie producenta (20–80 cm; ≥ 80 cm przed paleniskiem).
+    en: A1 (tile, stone, render) within the maker's zone (20–80 cm; ≥ 80 cm in front).
+  sources:
+  - en-13229
+- id: fin.fire.stairs-ceiling
+  title:
+    pl: Sufit nad schodami – zalecana klasa B-s1,d0
+    en: Ceiling over stairs – recommended B-s1,d0
+  domain: finishes
+  component: cladding
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: surface
+  check: surface.kind == 'ceiling' and surface.room.kind == 'stair' => fire_class_at_least(surface.finish.reaction_to_fire, 'B-s1,d0')
+  params: {}
+  message:
+    pl: Sufit nad schodami poniżej B-s1,d0 (zalecenie).
+    en: Ceiling over stairs below B-s1,d0 (recommendation).
+  fix_hint:
+    pl: Płyta g-k, tynk.
+    en: Plasterboard, plaster.
+  sources:
+  - en-13501-1
+- id: fin.hcho.e1-only
+  title:
+    pl: Płyty drewnopochodne tylko z deklaracją E1
+    en: Wood-based boards declared E1 only
+  domain: products
+  component: library
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: product
+  check: product.wood_based_or_furniture and product.hcho_label == 'E1' and not is_set(product.hcho_mg_m3) => false
+  params: {}
+  message:
+    pl: Produkt {subject} tylko 'E1' – sprawdź zgodność z REACH poz. 77.
+    en: Product {subject} only 'E1' – verify REACH entry-77 compliance.
+  fix_hint:
+    pl: Poproś o deklarację ≤ 0,062 mg/m³ (E0.5 / CARB P2).
+    en: Ask for a ≤ 0.062 mg/m³ declaration (E0.5 / CARB P2).
+  sources:
+  - finishes-research
+- id: fin.iaq.ventilate-before-occupancy
+  title:
+    pl: Przewietrzanie przed zamieszkaniem (zalecenie)
+    en: Ventilation period before occupancy (recommended)
+  domain: products
+  component: project
+  applies_to:
+  - sfh
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  kind: practice
+  severity: info
+  confidence: medium
+  scope: project
+  check: project.finishing_complete_date != null => project.occupancy_date >= project.finishing_complete_date + 14
+  params: {}
+  message:
+    pl: Za krótko między wykończeniem a zamieszkaniem.
+    en: Too little time between finishing and occupancy.
+  fix_hint:
+    pl: 1–2 tyg. wietrzenia (szczególnie pokój niemowlęcia); produkty EC1plus/A+.
+    en: 1–2 weeks airing (especially an infant's room); EC1plus/A+ products.
+  sources:
+  - finishes-research
+defaults:
+- id: def.fin.scale-slip
+  title:
+    pl: Skala antypoślizgowości (R)
+    en: Slip scale (R)
+  component: cladding
+  applies_to:
+  - sfh
+  scope: scale
+  key: ordinal.slip_r
+  value:
+  - R9
+  - R10
+  - R11
+  - R12
+  - R13
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-16165
+- id: def.fin.scale-slip-abc
+  title:
+    pl: Skala boso (A/B/C)
+    en: Barefoot scale (A/B/C)
+  component: cladding
+  applies_to:
+  - sfh
+  scope: scale
+  key: ordinal.slip_abc
+  value:
+  - A
+  - B
+  - C
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-16165
+- id: def.fin.scale-adhesive
+  title:
+    pl: Skala klejów
+    en: Adhesive scale
+  component: cladding
+  applies_to:
+  - sfh
+  scope: scale
+  key: ordinal.adhesive
+  value:
+  - D1
+  - C1
+  - D2
+  - C2
+  - R1
+  - R2
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12004-1
+- id: def.fin.scale-deformability
+  title:
+    pl: Skala odkształcalności
+    en: Deformability scale
+  component: cladding
+  applies_to:
+  - sfh
+  scope: scale
+  key: ordinal.deformability
+  value:
+  - none
+  - S1
+  - S2
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12004-1
+- id: def.fin.scale-grout
+  title:
+    pl: Skala fug
+    en: Grout scale
+  component: cladding
+  applies_to:
+  - sfh
+  scope: scale
+  key: ordinal.grout
+  value:
+  - CG1
+  - CG2
+  - CG2W
+  - CG2WA
+  - RG
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-13888-1
+- id: def.fin.scale-w
+  title:
+    pl: Klasy oddziaływania wody
+    en: Water exposure classes
+  component: cladding
+  applies_to:
+  - sfh
+  scope: scale
+  key: ordinal.w_class
+  value:
+  - W0-I
+  - W1-I
+  - W2-I
+  - W3-I
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - din-18534
+- id: def.fin.scale-ac
+  title:
+    pl: Klasy AC laminatu
+    en: Laminate AC classes
+  component: cladding
+  applies_to:
+  - sfh
+  scope: scale
+  key: ordinal.ac
+  value:
+  - AC1
+  - AC2
+  - AC3
+  - AC4
+  - AC5
+  - AC6
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-13329
+- id: def.fin.pei-by-room
+  title:
+    pl: Wymagane PEI wg pomieszczenia
+    en: Required PEI by room
+  component: cladding
+  applies_to:
+  - sfh
+  scope: room
+  key: room.required_pei
+  value:
+    bathroom: 1
+    bedroom: 2
+    living: 2
+    kitchen: 3
+    hall: 3
+    entrance: 4
+    terrace: 4
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.use-class-by-room
+  title:
+    pl: Wymagana klasa użytkowa wg pomieszczenia
+    en: Required use class by room
+  component: cladding
+  applies_to:
+  - sfh
+  scope: room
+  key: room.required_use_class
+  value:
+    bedroom: 21
+    living: 22
+    hall: 23
+    kitchen: 23
+    entrance: 23
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-iso-10874
+- id: def.fin.scrub-by-room
+  title:
+    pl: Maks. klasa szorowania farby wg pomieszczenia
+    en: Max paint scrub class by room
+  component: cladding
+  applies_to:
+  - sfh
+  scope: room
+  key: room.max_scrub_class
+  value:
+    kitchen: 1
+    hall: 1
+    bathroom: 2
+    kids: 2
+    living: 3
+    bedroom: 3
+    ceiling: 5
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-13300
+- id: def.fin.w-class-by-zone
+  title:
+    pl: Wymagana klasa W wg strefy
+    en: Required W class by zone
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.required_w_class
+  value:
+    basin_wall: W0-I
+    splashback: W0-I
+    bathroom_floor_no_drain: W0-I
+    shower_tray_walls: W1-I
+    bath_walls: W1-I
+    bathroom_floor: W1-I
+    walk_in_shower_floor: W2-I
+    pool: W3-I
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - din-18534
+- id: def.fin.cm-limits
+  title:
+    pl: Limity wilgotności CM
+    en: CM moisture limits
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.screed_cm_limit_pct
+  value:
+    cement: 2.0
+    cement_ufh: 1.8
+    cement_parquet: 1.8
+    cement_parquet_ufh: 1.5
+    anhydrite: 0.5
+    anhydrite_ufh: 0.3
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - bostik-cm
+- id: def.fin.ufh-r-values
+  title:
+    pl: Opór cieplny typowych posadzek
+    en: Typical covering resistances
+  component: cladding
+  applies_to:
+  - sfh
+  scope: product
+  key: product.r_m2k_w
+  value:
+    tile_10mm: 0.01
+    stone_20mm: 0.01
+    lvt_glued:
+    - 0.01
+    - 0.02
+    laminate_8mm: 0.05
+    underlay:
+    - 0.01
+    - 0.07
+    engineered_oak_14mm:
+    - 0.09
+    - 0.11
+    solid_oak_20mm:
+    - 0.13
+    - 0.16
+    carpet:
+    - 0.05
+    - 0.25
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.trowel
+  title:
+    pl: Paca zębata wg formatu
+    en: Notched trowel by tile size
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.finish.trowel_mm
+  value:
+    le_10cm:
+    - 4
+    - 6
+    20_30cm:
+    - 6
+    - 8
+    30_60cm:
+    - 8
+    - 10
+    ge_60cm:
+    - 10
+    - 12
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.joint-default
+  title:
+    pl: Spoina domyślna
+    en: Default joint
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.finish.joint_mm
+  value:
+    rectified: 2
+    calibrated: 3
+    mosaic:
+    - 1.5
+    - 3
+    outdoor: 5
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.waste-by-pattern
+  title:
+    pl: Naddatek na odpad wg wzoru
+    en: Waste allowance by pattern
+  component: costs
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.finish.waste_pct
+  value:
+    straight:
+    - 5
+    - 8
+    diagonal:
+    - 10
+    - 15
+    herringbone:
+    - 10
+    - 15
+    chevron:
+    - 10
+    - 15
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.plank-direction
+  title:
+    pl: Kierunek desek domyślny
+    en: Default plank direction
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.finish.direction
+  value: parallel to main light incidence or longest room axis
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.paint-gloss
+  title:
+    pl: Połysk farby wg powierzchni
+    en: Paint gloss by surface
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.finish.gloss
+  value:
+    ceiling: dead matt
+    wall: matt/eggshell
+    woodwork_doors_radiators: satin/semi-gloss
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.paint-coverage
+  title:
+    pl: Wydajność farby
+    en: Paint spreading rate
+  component: costs
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.finish.spreading_m2_l
+  value:
+    emulsion_smooth:
+    - 8
+    - 12
+    ceiling:
+    - 6
+    - 10
+    coats: 2
+    textured_reduction_pct: 30
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.wallpaper-roll
+  title:
+    pl: Rolka tapety
+    en: Wallpaper roll
+  component: costs
+  applies_to:
+  - sfh
+  scope: product
+  key: product.roll
+  value:
+    euro_roll_m:
+    - 0.53
+    - 10.05
+    wide_m:
+    - 0.7
+    - 1.06
+    strips_per_roll: floor(10.05 / (height + repeat + 0.05..0.10))
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.plaster-thickness
+  title:
+    pl: Grubości tynków
+    en: Plaster thicknesses
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.plaster_mm
+  value:
+    gypsum_machine:
+    - 10
+    - 15
+    cement_lime:
+    - 15
+    - 20
+    skim:
+    - 1
+    - 3
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.board-thickness
+  title:
+    pl: Grubości płyt g-k
+    en: Plasterboard thicknesses
+  component: cladding
+  applies_to:
+  - sfh
+  scope: product
+  key: product.board_mm
+  value:
+  - 9.5
+  - 12.5
+  - 15
+  - 18
+  - 20
+  - 25
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.framing
+  title:
+    pl: Rozstaw profili g-k
+    en: Plasterboard framing spacing
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.framing
+  value:
+    ceiling_cd60_primary_mm: 1000
+    ceiling_secondary_mm:
+    - 400
+    - 500
+    wall_studs_mm: 600
+    wall_studs_under_tiles_mm: 400
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.ceiling-drop
+  title:
+    pl: Zwis sufitu domyślny
+    en: Default ceiling drop
+  component: floorplan
+  applies_to:
+  - sfh
+  scope: room
+  key: room.ceiling_drop_mm
+  value:
+    plasterboard:
+    - 50
+    - 80
+    with_downlights:
+    - 100
+    - 150
+    stretch:
+    - 30
+    - 50
+    stretch_with_downlights:
+    - 80
+    - 100
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.flatness-spec
+  title:
+    pl: Specyfikacja płaskości domyślna (DIN 18202 tab. 3)
+    en: Default flatness spec (DIN 18202 table 3)
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.flatness_row
+  value:
+    floors_for_coverings: 3
+    large_format_click_lvt_glued_wood: 4
+    walls_for_paint: 6
+    q4_large_wall_tiles_raking_light: 7
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - din-18202
+- id: def.fin.reflectance
+  title:
+    pl: Współczynniki odbicia powierzchni
+    en: Surface reflectances
+  component: cladding
+  applies_to:
+  - sfh
+  scope: surface
+  key: surface.reflectance
+  value:
+    ceiling:
+    - 0.7
+    - 0.9
+    walls:
+    - 0.5
+    - 0.8
+    floor:
+    - 0.2
+    - 0.4
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - en-12464-1
+- id: def.fin.colour-storage
+  title:
+    pl: Zapis koloru
+    en: Colour storage
+  component: library
+  applies_to:
+  - sfh
+  scope: product
+  key: product.colour
+  value:
+    fields:
+    - NCS or RAL code
+    - sRGB
+    - LRV
+    systems:
+    - NCS
+    - RAL Classic
+    - RAL Design
+    - maker codes
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.composition
+  title:
+    pl: Kompozycja barw domyślna
+    en: Default colour composition
+  component: cladding
+  applies_to:
+  - sfh
+  scope: room
+  key: room.palette
+  value:
+    rule: 60-30-10
+    max_main_hues: 3
+    dark_walls_lrv_lt_20: only with daylight factor ≥ 2 %
+    north_rooms: warm whites LRV ≥ 70
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.sequence
+  title:
+    pl: Kolejność prac wykończeniowych i przerwy technologiczne
+    en: Finishing sequence and waiting times
+  component: schedule
+  applies_to:
+  - sfh
+  scope: project
+  key: project.finishing_sequence
+  value:
+  - step: 1
+    activity: rough installations + pressure tests
+    duration: 1–3 weeks
+  - step: 2
+    activity: windows
+    duration: 1–3 days
+  - step: 3
+    activity: gypsum plaster
+    wait: ≈ 1 day/mm (10–15 mm → 2–3 weeks)
+  - step: 4
+    activity: insulation + screed
+    wait: walkable 1–3 days, light load 7 days
+  - step: 5
+    activity: screed drying
+    wait: cement ~1 week/cm to 4 cm then ~2 weeks/cm; anhydrite ~1 week/cm
+  - step: 5a
+    activity: UFH functional heating
+    wait: CT ≥ 21 d / CA ≥ 7 d; 3 d 25 °C + 4 d max
+  - step: 6
+    activity: drywall + jointing
+    wait: 24 h per layer
+  - step: 7
+    activity: primer + skim (2 layers)
+    wait: 24 h per layer
+  - step: 8
+    activity: waterproofing
+    wait: 2–4 h between coats; 12–24 h before tiling
+  - step: 9
+    activity: tiling walls then floors
+    wait: 'grout 24 h (F: 3–4 h); full load 7 days'
+  - step: 10
+    activity: primer + first paint coat
+  - step: 11
+    activity: wood/laminate/LVT
+    precondition: CM OK, ≥ 18 °C, RH 40–60 %, acclimatised 48 h–2 weeks
+  - step: 12
+    activity: doors, skirting, kitchen, built-ins, sanitary
+  - step: 13
+    activity: final paint, silicone, light fittings
+  - step: 14
+    activity: cleaning + 1–2 weeks airing
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.acclimatisation
+  title:
+    pl: Aklimatyzacja podłóg
+    en: Floor acclimatisation
+  component: schedule
+  applies_to:
+  - sfh
+  scope: product
+  key: product.acclimatisation_h
+  value:
+    laminate_engineered: 48
+    solid_parquet_days:
+    - 7
+    - 14
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+- id: def.fin.wood-mc
+  title:
+    pl: Wilgotność drewna i klimat
+    en: Wood moisture and climate
+  component: cladding
+  applies_to:
+  - sfh
+  scope: product
+  key: product.wood_mc_pct
+  value:
+    delivery:
+    - 7
+    - 11
+    room_c:
+    - 18
+    - 24
+    rh_pct:
+    - 40
+    - 60
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+    ref: practice
+  sources:
+  - finishes-research
+drawing_requirements:
+- id: doc.finish-schedule
+  title:
+    pl: Zestawienie wykończeń per pomieszczenie
+    en: Finish schedule per room
+  component: schedule
+  applies_to:
+  - sfh
+  deliverable: finish schedule
+  contents:
+  - 'floor: product, size, pattern, grout colour, joint, slip class, skirting'
+  - 'walls: finish, colour code, gloss, Q-level, tiling height'
+  - 'ceiling: system, finish, colour, height'
+  - waterproofing zones
+  - movement joints
+  - thresholds/transitions
+  - 'product classes: slip, PEI, EN 14411 group, AC/use class, EN 13300 class, VOC, REACH entry 77, fire class, UFH R'
+  check: schedule.kind == 'finishes' => schedule.covers_all_rooms
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - finishes-research
+- id: doc.tiling-layout
+  title:
+    pl: Rysunki układu płytek
+    en: Tiling layout drawings
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: tiler sheet set
+  contents:
+  - start lines/named corner
+  - cut sizes (≥ ½ tile at visible edges)
+  - joint width and colour
+  - movement joints
+  - slope planes and drains
+  - trim profiles
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - finishes-research
+- id: doc.waterproofing-zones
+  title:
+    pl: Strefy hydroizolacji na rzucie i rozwinięciu
+    en: Waterproofing zones on plan and elevation
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: bathroom sheets
+  contents:
+  - W-class per zone
+  - membrane heights
+  - tapes and collars
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - finishes-research
+- id: doc.ufh-screed
+  title:
+    pl: Dylatacje jastrychu i punkty pomiaru CM
+    en: Screed joints and CM measuring points
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: floor plan – screed
+  contents:
+  - screed fields and joints
+  - UFH loops
+  - marked CM measuring points
+  kind: practice
+  confidence: medium
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - finishes-research
+- id: doc.kitchen-elevations
+  title:
+    pl: Rozwinięcia kuchni z wysokościami
+    en: Kitchen elevations with heights
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: kitchen sheets
+  contents:
+  - worktop height
+  - wall-unit underside
+  - hood height
+  - sockets and switches with heights
+  - appliance niches
+  - service points
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - finishes-research
+- id: doc.bathroom-elevations
+  title:
+    pl: Rozwinięcia łazienki
+    en: Bathroom elevations
+  component: sheet
+  applies_to:
+  - sfh
+  deliverable: bathroom sheets
+  contents:
+  - fixture axes and heights
+  - tiling heights
+  - niches
+  - grab-bar blocking
+  - electrical zones 0/1/2
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - finishes-research
+- id: doc.door-schedule
+  title:
+    pl: Zestawienie drzwi
+    en: Door schedule
+  component: schedule
+  applies_to:
+  - sfh
+  deliverable: door/window schedule
+  contents:
+  - nominal and clear width
+  - swing/handing
+  - undercut/vent area
+  - threshold
+  - fire/acoustic class
+  - U-value (external)
+  kind: practice
+  confidence: high
+  legal_basis:
+    act: practice
+    version: '2026'
+    in_force_from: '2026-12-01'
+  sources:
+  - finishes-research

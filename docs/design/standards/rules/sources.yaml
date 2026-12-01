@@ -1,0 +1,455 @@
+# Source registry for rule packs – generated 2026-12-01
+sources:
+- key: wt2026-pdf
+  title: Rozporządzenie MFiG z 20.11.2026 – warunki techniczne (Dz.U. 2026 poz. 1579)
+  url: https://dziennikustaw.gov.pl/DU/2026/1579
+  type: law
+- key: ib-2026-12-01
+  title: Inżynier Budownictwa – Nowe warunki techniczne opublikowane (2026-12-01)
+  url: https://inzynierbudownictwa.pl/nowe-warunki-techniczne-opublikowane-od-kiedy-obowiazuja/
+  type: secondary
+- key: wt2002-tj-2022-1225
+  title: WT2002 t.j. Dz.U. 2022 poz. 1225
+  url: https://eli.gov.pl/eli/DU/2022/1225/ogl
+  type: law
+- key: pb-102a
+  title: Ustawa z 31.07.2026 (Dz.U. 2026 poz. 1161) – art. 102a–102c PB
+  url: https://eli.gov.pl/eli/DU/2026/1161
+  type: law
+- key: pb-tj-2026-524
+  title: Prawo budowlane t.j. Dz.U. 2026 poz. 524
+  url: https://eli.gov.pl/eli/DU/2026/524/ogl
+  type: law
+- key: projekt-budowlany-2022-1679
+  title: Rozp. w sprawie zakresu i formy projektu budowlanego t.j. Dz.U. 2022 poz. 1679
+  url: https://api.sejm.gov.pl/eli/acts/DU/2022/1679/text.html
+  type: law
+- key: projekt-budowlany-2026-597
+  title: Zmiana rozporządzenia o projekcie budowlanym Dz.U. 2026 poz. 597
+  url: https://eli.gov.pl/eli/DU/2026/597/ogl
+  type: law
+- key: upzp-2023-1688
+  title: Ustawa o planowaniu i zagospodarowaniu przestrzennym – reforma Dz.U. 2023 poz. 1688
+  url: https://eli.gov.pl/eli/DU/2023/1688
+  type: law
+- key: muratordom-2026-08-31
+  title: Murator – gminy bez planów ogólnych (2026-08-31)
+  url: https://muratordom.pl/prawo/formalnosci-budowlane/na-dzien-przed-terminem-wiekszosc-gmin-bez-planow-ogolnych-czy-grozi-nam-paraliz-inwestycyjny-aa-Fk4g-GFrs-TUQQ.html
+  type: secondary
+- key: dz-u-2024-1716
+  title: Zmiana rozp. MSWiA o ochronie ppoż. – czujki dymu i CO (Dz.U. 2024 poz. 1716)
+  url: https://api.sejm.gov.pl/eli/acts/DU/2024/1716/text.html
+  type: law
+- key: kgpsp-note
+  title: KG PSP – komunikat o zmianie rozporządzenia
+  url: https://www.gov.pl/web/kgpsp/zmiana-rozporzadzenia-mswia-w-sprawie-ochrony-przeciwpozarowej-budynkow-innych-obiektow-budowlanych-i-terenow2
+  type: secondary
+- key: noise-2014-112
+  title: Rozp. MŚ – dopuszczalne poziomy hałasu (Dz.U. 2014 poz. 112)
+  url: https://eli.gov.pl/eli/DU/2014/112
+  type: law
+- key: warszawa-19115-83f
+  title: Zgłoszenie zamiaru usunięcia drzewa (art. 83f uop) – Warszawa 19115
+  url: https://warszawa19115.pl/en/-/zgloszenie-zamiaru-usuniecia-drzewa
+  type: secondary
+- key: uop-art52
+  title: Ustawa o ochronie przyrody art. 52
+  url: https://isap.sejm.gov.pl
+  type: law
+- key: uop-art87a
+  title: Ustawa o ochronie przyrody art. 87a
+  url: https://isap.sejm.gov.pl
+  type: law
+- key: ias-2022-2649
+  title: Rozp. RM – inwazyjne gatunki obce (Dz.U. 2022 poz. 2649)
+  url: https://api.sejm.gov.pl/eli/acts/DU/2022/2649/text.html
+  type: law
+- key: eu-1143-2014
+  title: Reg. (EU) 1143/2014 – invasive alien species
+  url: https://eur-lex.europa.eu/eli/reg/2014/1143/oj
+  type: law
+- key: ustawa-o-lasach
+  title: Ustawa o lasach art. 30
+  url: https://isap.sejm.gov.pl
+  type: law
+- key: prawo-wodne
+  title: Prawo wodne
+  url: https://isap.sejm.gov.pl
+  type: law
+- key: dz-u-2019-1311
+  title: Rozp. – warunki wprowadzania ścieków do wód lub do ziemi (Dz.U. 2019 poz. 1311)
+  url: https://eli.gov.pl/eli/DU/2019/1311
+  type: law
+- key: pgg
+  title: Prawo geologiczne i górnicze
+  url: https://isap.sejm.gov.pl
+  type: law
+- key: gov-oze-borehole
+  title: gov.pl – odwiert pompy ciepła 30–100 m
+  url: https://www.gov.pl/web/national-contact-point-for-renewable-energy-sources/ground-source-heat-pump--borehole-from-30-m-to-100-m
+  type: official
+- key: dz-u-2012-1247
+  title: Rozp. RM – państwowy system odniesień przestrzennych (Dz.U. 2012 poz. 1247)
+  url: https://eli.gov.pl/eli/DU/2012/1247
+  type: law
+- key: dz-u-2013-640
+  title: Rozp. MG – sieci gazowe (Dz.U. 2013 poz. 640) – lapsed 2026-09-20
+  url: https://api.sejm.gov.pl/eli/acts/DU/2013/640/text.html
+  type: law-lapsed
+- key: udp
+  title: Ustawa o drogach publicznych
+  url: https://isap.sejm.gov.pl
+  type: law
+- key: eu-2023-1464
+  title: Reg. (EU) 2023/1464 – REACH Annex XVII entry 77 (formaldehyde)
+  url: https://eur-lex.europa.eu/eli/reg/2023/1464/oj
+  type: law
+- key: eurofins-entry77
+  title: Eurofins – REACH entry 77
+  url: https://www.eurofins.com/en/consumer-product-testing/softlines-hardlines/news-articles/new-eu-formaldehyde-limits-for-furniture-how-to-comply-with-reach-entry-77-before-august-2026/
+  type: secondary
+- key: eu-2004-42
+  title: Directive 2004/42/EC – VOC in paints
+  url: https://eur-lex.europa.eu/eli/dir/2004/42/oj
+  type: law
+- key: eu-cpr
+  title: CPR (EU) 305/2011 and 2024/3110
+  url: https://eur-lex.europa.eu
+  type: law
+- key: eu-2024-573
+  title: Reg. (EU) 2024/573 – F-gases
+  url: https://eur-lex.europa.eu/eli/reg/2024/573/oj
+  type: law
+- key: eu-1253-2014
+  title: Reg. (EU) 1253/2014 – ecodesign ventilation units
+  url: https://eur-lex.europa.eu/eli/reg/2014/1253/oj
+  type: law
+- key: eu-2015-1189
+  title: Reg. (EU) 2015/1189 and 2015/1185 – solid-fuel ecodesign
+  url: https://eur-lex.europa.eu
+  type: law
+- key: eu-2024-1275
+  title: Directive (EU) 2024/1275 – EPBD recast
+  url: https://eur-lex.europa.eu/eli/dir/2024/1275/oj
+  type: law
+- key: pn-hd-60364
+  title: PN-HD 60364 series
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-62305
+  title: PN-EN 62305-1…4 lightning protection
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-50174-2
+  title: PN-EN 50174-2 cabling installation
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-50173-4
+  title: PN-EN 50173-4 home cabling
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-60617
+  title: PN-EN 60617 / IEC 60617 graphical symbols
+  url: https://webstore.iec.ch
+  type: standard
+- key: pn-en-14676
+  title: PN-EN 14676 smoke-alarm siting
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-50292
+  title: PN-EN 50292 CO-alarm installation
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-12056-2
+  title: PN-EN 12056-2
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-12056-3
+  title: PN-EN 12056-3
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-12831-1
+  title: PN-EN 12831-1:2017 + NA
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-1433
+  title: PN-EN 1433 drainage channels
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-124-1
+  title: PN-EN 124-1 gully tops
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-14411
+  title: PN-EN 14411:2016 ceramic tiles
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-16582
+  title: PN-EN 16582 domestic pools
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-17210
+  title: PN-EN 17210 accessibility
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-520
+  title: PN-EN 520 gypsum plasterboards
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-en-805
+  title: PN-EN 805 water supply outside buildings
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-b-10725
+  title: PN-B-10725 (withdrawn) water connections
+  url: https://sklep.pkn.pl
+  type: standard
+- key: pn-70-b-10100
+  title: PN-70/B-10100 (withdrawn) plaster categories
+  url: '-'
+  type: standard
+- key: en-1116
+  title: EN 1116 kitchen coordinating sizes
+  url: '-'
+  type: standard
+- key: en-1176-1177
+  title: EN 1176/1177 playground equipment and surfacing
+  url: '-'
+  type: standard
+- key: en-12004-1
+  title: EN 12004-1 tile adhesives
+  url: '-'
+  type: standard
+- key: en-12464-1
+  title: EN 12464-1:2021 lighting of workplaces
+  url: '-'
+  type: standard
+- key: en-12464-1-analogue
+  title: EN 12464-1 used by analogy for dwellings
+  url: '-'
+  type: standard
+- key: en-12600
+  title: EN 12600 glass impact classes
+  url: '-'
+  type: standard
+- key: en-1264-2
+  title: EN 1264-2 UFH
+  url: '-'
+  type: standard
+- key: en-13229
+  title: EN 13229 inset appliances
+  url: '-'
+  type: standard
+- key: en-13300
+  title: EN 13300:2022 water-borne paints
+  url: https://www.evs.ee/en/evs-en-13300-2022
+  type: standard
+- key: en-13329
+  title: EN 13329:2016+A2:2021 laminate
+  url: '-'
+  type: standard
+- key: en-13501-1
+  title: EN 13501-1 reaction to fire
+  url: '-'
+  type: standard
+- key: en-13888-1
+  title: EN 13888-1:2022 grouts
+  url: '-'
+  type: standard
+- key: en-14041
+  title: EN 14041 resilient coverings
+  url: '-'
+  type: standard
+- key: en-14749
+  title: EN 14749 storage furniture safety
+  url: '-'
+  type: standard
+- key: en-14891
+  title: EN 14891 liquid-applied waterproofing
+  url: '-'
+  type: standard
+- key: en-14915
+  title: EN 14915 solid wood panelling
+  url: '-'
+  type: standard
+- key: en-16165
+  title: EN 16165:2021 slip resistance (replaces DIN 51130/51097)
+  url: https://dguv.de/ifa/pruefung-zertifizierung/pruefung-von-bodenbelaegen/faq-zur-din-en-16165/index-2.jsp
+  type: standard
+- key: en-233
+  title: EN 233 wallcoverings
+  url: '-'
+  type: standard
+- key: en-235
+  title: EN 235 wallcovering symbols
+  url: '-'
+  type: standard
+- key: en-527-1
+  title: EN 527-1 office desks
+  url: '-'
+  type: standard
+- key: en-60335-2-31
+  title: EN 60335-2-31 range hoods
+  url: '-'
+  type: standard
+- key: en-622-5
+  title: EN 622-5 MDF
+  url: '-'
+  type: standard
+- key: en-747-1
+  title: EN 747-1 bunk beds
+  url: '-'
+  type: standard
+- key: en-iso-10545-13
+  title: EN ISO 10545-13/-14 chemical/stain
+  url: '-'
+  type: standard
+- key: en-iso-10545-7
+  title: EN ISO 10545-7 PEI abrasion
+  url: '-'
+  type: standard
+- key: en-iso-10874
+  title: EN ISO 10874 floor use classes
+  url: '-'
+  type: standard
+- key: en-iso-11654
+  title: EN ISO 11654 sound absorption classes
+  url: '-'
+  type: standard
+- key: iso-21542
+  title: ISO 21542:2021 accessibility (PN-ISO 21542)
+  url: '-'
+  type: standard
+- key: din-18015-2
+  title: DIN 18015-2 (equipment levels, used as reference)
+  url: '-'
+  type: foreign-standard
+- key: din-18015-3
+  title: DIN 18015-3 installation zones
+  url: '-'
+  type: foreign-standard
+- key: din-18202
+  title: DIN 18202:2019 tolerances
+  url: '-'
+  type: foreign-standard
+- key: din-18534
+  title: DIN 18534-1:2017 waterproofing classes
+  url: '-'
+  type: foreign-standard
+- key: din-18920
+  title: DIN 18920:2014 tree protection
+  url: '-'
+  type: foreign-standard
+- key: din-4095
+  title: DIN 4095 foundation drainage
+  url: '-'
+  type: foreign-standard
+- key: bs-5837
+  title: BS 5837:2012 trees and construction
+  url: '-'
+  type: foreign-standard
+- key: dwa-a-138-1
+  title: DWA-A 138-1:2024 infiltration
+  url: '-'
+  type: foreign-standard
+- key: fgsv-m-vv
+  title: FGSV M VV 2013 permeable paving
+  url: '-'
+  type: foreign-standard
+- key: fll-2018
+  title: FLL green roof guidelines 2018
+  url: '-'
+  type: foreign-standard
+- key: dguv-207-006
+  title: DGUV 207-006 wet barefoot areas
+  url: '-'
+  type: foreign-standard
+- key: merkblatt-2
+  title: BVG Merkblatt Nr. 2 – Q-levels
+  url: '-'
+  type: foreign-standard
+- key: nhbc-4-2
+  title: NHBC Standards 4.2 – building near trees
+  url: '-'
+  type: foreign-standard
+- key: cie-150-2017
+  title: CIE 150:2017 obtrusive light
+  url: '-'
+  type: standard
+- key: ktknpp-2014
+  title: GDDKiA KTKNPP 2014 pavement catalogue
+  url: '-'
+  type: guideline
+- key: n-sep-e-002
+  title: N SEP-E-002 – SEP guideline, residential electrical installations
+  url: '-'
+  type: guideline
+- key: n-sep-e-004
+  title: N SEP-E-004:2014 – SEP guideline, cable lines
+  url: '-'
+  type: guideline
+- key: sbf-pv-2020
+  title: SBF Polska PV fire guideline 2020
+  url: https://www.gramwzielone.pl/?p=104125
+  type: guideline
+- key: miir-2017
+  title: MIiR 2017 – Standardy dostępności budynków
+  url: '-'
+  type: guideline
+- key: gdos-ias
+  title: GDOŚ invasive species guidance
+  url: '-'
+  type: guideline
+- key: zsp-standards
+  title: Związek Szkółkarzy Polskich – minimum quality standards
+  url: '-'
+  type: guideline
+- key: imgw-panda
+  title: IMGW-PIB PANDa design rainfall atlas
+  url: '-'
+  type: data
+- key: nfos-mikroretencja
+  title: NFOŚiGW Mikroretencja programme
+  url: https://www.gov.pl/web/nfosigw/mikroretencja
+  type: official
+- key: bostik-cm
+  title: Bostik Polska – CM measurement
+  url: https://www.bostik.com/poland/pl/blog/post/construction/emea/poland/carbide-measurement/
+  type: manufacturer
+- key: ib-slip
+  title: Inżynier Budownictwa – odporność posadzki na poślizg
+  url: https://inzynierbudownictwa.pl/jak-ocenic-odpornosc-posadzki-na-poslizg/
+  type: secondary
+- key: neufert
+  title: Neufert, Bauentwurfslehre
+  url: '-'
+  type: handbook
+- key: nkba
+  title: NKBA Kitchen & Bath Planning Guidelines
+  url: '-'
+  type: guideline
+- key: element-catalogue-8.2
+  title: research 05 §8.2 room types
+  url: '-'
+  type: internal
+- key: finishes-research
+  title: research 03
+  url: '-'
+  type: internal
+- key: landscape-research
+  title: research 04
+  url: '-'
+  type: internal
+- key: trade-practice
+  title: Polish trade practice
+  url: '-'
+  type: practice
+- key: practice
+  title: Good practice
+  url: '-'
+  type: practice
+- key: manufacturer practice
+  title: Manufacturer instructions
+  url: '-'
+  type: practice
+note: Sources not listed here are literal citations of a standard (e.g. 'PN-EN 806-4:2010'); look them up at sklep.pkn.pl.
