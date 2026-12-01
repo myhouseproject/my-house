@@ -145,7 +145,8 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
         const b = withPurityGuard(() => def.compute(ctx, deepFreeze(clone(c.component.parts)), deepFreeze(clone(c.inputs))));
         if (a instanceof Promise) { errs.push(`${port}: compute must be synchronous in R0`); continue; }
         if (!deepEqual(a, b)) errs.push(`${port}: compute is not deterministic`);
-        if (a === undefined) errs.push(`${port}: compute returned undefined`);
+        // E-R9: undefined = "no output yet" – allowed, not validated
+        if (a === undefined) { outputs[port] = a; continue; }
         if (stableStringify(JSON.parse(JSON.stringify(a ?? null))) !== stableStringify(a ?? null)) errs.push(`${port}: payload is not plain JSON`);
         outputs[port] = a;
         const ref = outPorts.get(port)?.contract;

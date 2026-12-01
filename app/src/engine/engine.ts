@@ -426,6 +426,8 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
           continue;
         }
         check();
+        // E-R9: `undefined` = "no output yet" (e.g. no rendered still): no hash, no problem, downstream sees a missing source
+        if (payload === undefined) { ports.set(nid, { freshness: 'incomplete' }); continue; }
         // contract validation of the output
         const contract = contracts.resolve(decl.contract);
         if (!contract) {

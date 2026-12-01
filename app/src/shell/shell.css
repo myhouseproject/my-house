@@ -537,3 +537,4 @@ html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-he
 .sh-modes__lead { font-weight: 600; }
 .sh-import__preview { display: grid; gap: var(--s-2); margin: var(--s-2) 0; }
 .sh-startmodes { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--s-2) var(--s-3); }
+.sh-cv__flows { position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 5; max-width: calc(100% - 2 * var(--s-2)); }
