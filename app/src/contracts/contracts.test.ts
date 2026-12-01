@@ -1,22 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGUE_V1, CHANGELOG, contracts, measurementsFromSpec, polygonPerimeterMm, RoomSet, Measurements, type RoomSet as RoomSetT } from './index';
-import { demoHouse, measurements, rooms } from './fixtures/demo-house';
+import { CATALOGUE_V1, CHANGELOG, SUPERSEDED_V1, contracts, labelText, measurementsFromSpec, polygonPerimeterMm, RoomSet, Measurements, Table, type RoomSet as RoomSetT } from './index';
+import { demoHouse, demoHouseLatest, measurements, rooms, sceneV1_1, surfacesV1_1, tableV1_1 } from './fixtures/demo-house';
 import { Doc, Spec, param } from '../doc/schema';
 import { derive } from '../doc/derive';
 
 const V1_IDS = ['FileSet', 'PdfPageSet', 'Measurements', 'ScaledUnderlay', 'LevelDefs', 'Geometry.Level', 'Geometry.Building', 'RoomSet',
   'SurfaceSet', 'SemanticModel', 'ProductRef', 'TypeLibrary', 'PatternLibrary', 'PlacementSet', 'ServicePointSet', 'Quantities', 'Budget',
-  'Drawing2D', 'Table', 'Scene3D', 'VariantSet', 'Decision', 'Image', 'PdfDocument'];
+  'Drawing2D', 'Table', 'Scene3D', 'VariantSet', 'Decision', 'Image', 'PdfDocument', 'RoomSheet'];
 
 describe('contract registry', () => {
   it('holds the whole v1 catalogue with semver, description and changelog', () => {
-    expect(contracts.list().map(c => c.id).sort()).toEqual([...V1_IDS].sort());
-    for (const c of CATALOGUE_V1) {
-      expect(c.version, c.id).toMatch(/^\d+\.\d+\.\d+$/);
+    expect([...new Set(contracts.list().map(c => c.id))].sort()).toEqual([...V1_IDS].sort());
+    expect(CATALOGUE_V1.map(c => c.id).sort()).toEqual([...V1_IDS].sort());
+    for (const c of [...CATALOGUE_V1, ...SUPERSEDED_V1]) {
+      expect(c.version, c.id).toMatch(/^1\.\d+\.\d+$/);
       expect(c.description.length, c.id).toBeGreaterThan(5);
-      expect(CHANGELOG[c.id]?.length, c.id).toBeGreaterThan(0);
+      expect(CHANGELOG[c.id]?.map(e => e.version), c.id).toContain(c.version);
       if (c.collection) expect(typeof c.key, `${c.id} has a collection but no key`).toBe('function');
     }
+    for (const c of CATALOGUE_V1) expect(CHANGELOG[c.id].at(-1)!.version, `${c.id}: changelog ends at the latest version`).toBe(c.version);
   });
   it('resolves refs with caret, exact and bare ids', () => {
     expect(contracts.resolve('Measurements@^1')?.id).toBe('Measurements');
@@ -26,16 +28,28 @@ describe('contract registry', () => {
     expect(contracts.resolve('Nope@^1')).toBeUndefined();
     expect(contracts.get('SurfaceSet')?.collection).toBe('surfaces');
   });
+  it('keeps superseded 1.0.0 versions resolvable next to the 1.1.0 ones', () => {
+    for (const id of ['Geometry.Level', 'RoomSet', 'SurfaceSet', 'Table', 'Scene3D']) {
+      expect(contracts.resolve(`${id}@1.0.0`)?.version, id).toBe('1.0.0');
+      expect(contracts.resolve(`${id}@^1`)?.version, id).toBe('1.1.0');
+      expect(contracts.get(id)?.version, id).toBe('1.1.0');
+    }
+  });
 });
 
 describe('demo-house fixtures', () => {
-  for (const id of V1_IDS) {
-    it(`${id} fixture validates against its contract`, () => {
-      const c = contracts.get(id)!;
-      const r = c.schema.safeParse(demoHouse[id]);
+  const cases = [
+    ...V1_IDS.map(id => ({ id, version: undefined as string | undefined, payload: demoHouse[id], what: '1.0 payload, latest contract (backwards compatible)' })),
+    ...SUPERSEDED_V1.map(c => ({ id: c.id, version: c.version as string | undefined, payload: demoHouse[c.id], what: `1.0 payload, contract ${c.version}` })),
+    ...Object.keys(demoHouseLatest).map(id => ({ id, version: undefined as string | undefined, payload: demoHouseLatest[id], what: '1.1 payload, latest contract' })),
+  ];
+  for (const { id, version, payload, what } of cases) {
+    it(`${id} fixture validates (${what})`, () => {
+      const c = contracts.get(id, version)!;
+      const r = c.schema.safeParse(payload);
       expect(r.success, r.success ? '' : JSON.stringify(r.error.issues.slice(0, 3))).toBe(true);
       if (c.collection && c.key) {
-        const recs = (c.collection.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], demoHouse[id]) as unknown[]);
+        const recs = (c.collection.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], payload) as unknown[]);
         const keys = recs.map(c.key);
         expect(new Set(keys).size, `${id}: record keys must be unique`).toBe(keys.length);
         expect(keys.every(k => k.length > 0)).toBe(true);
@@ -58,6 +72,23 @@ describe('demo-house fixtures', () => {
   it('statusOf summarises the weakest provenance', () => {
     expect(Measurements.statusOf!(measurements)).toBe('to_verify');
     expect(RoomSet.statusOf!(rooms)).toBe('project');
+  });
+  it('1.1 additions are checked, not just tolerated', () => {
+    const contract = (id: string) => contracts.get(id)!.schema;
+    expect(contract('Scene3D').safeParse({ ...sceneV1_1, units: 'mm' }).success).toBe(false);
+    expect(contract('Scene3D').safeParse({ ...sceneV1_1, nodes: [{ id: 'x', geometry: { kind: 'polygon', outline: [[0, 0], [1, 0], [1, 1]] } }] }).success).toBe(false);
+    expect(contract('Scene3D').safeParse({ ...sceneV1_1, nodes: [{ id: 'x', geometry: { kind: 'box' } }] }).success).toBe(false);
+    expect(contract('SurfaceSet').safeParse({ surfaces: surfacesV1_1.surfaces.map(f => ({ ...f, openings: f.openings ?? [{ urn: 'x', x: 0, y: 0, w: 1, h: 1 }] })) }).success).toBe(false);
+    expect(contract('Table').safeParse({ ...tableV1_1, totals: { nope: 1 } }).success).toBe(false);
+    expect(labelText(tableV1_1.columns[0].label, 'pl')).toBe('Nr');
+    expect(labelText(tableV1_1.columns[1].label, 'pl')).toBe('Room');
+    expect(Table.statusOf!(tableV1_1)).toBe('project');
+  });
+  it('statusOf takes the top-level status summary into account (R0-IR-04)', () => {
+    expect(RoomSet.statusOf!({ ...rooms, status: 'to_verify' })).toBe('to_verify');
+    expect(contracts.get('SemanticModel')!.statusOf!({ tables: {}, relationships: [], measures: [], status: 'assumed' })).toBe('assumed');
+    expect(contracts.get('FileSet')!.statusOf!({ files: [] })).toBeUndefined();
+    expect(Measurements.schema.safeParse({ ...measurements, status: 'nope' }).success).toBe(false);
   });
   it('rejects invalid payloads', () => {
     expect(Measurements.schema.safeParse({ readings: [{ key: 'a', label: 'a', value_mm: 'x', status: 'measured' }] }).success).toBe(false);

@@ -1,6 +1,6 @@
 // Library contracts: product reference, type library (assemblies), tile patterns.
 import { z } from 'zod';
-import { Urn, defineContract, keyBy } from './common';
+import { PayloadStatus, Urn, defineContract, keyBy, statusOfPayload } from './common';
 
 // ---------- ProductRef@1 ----------
 export const ProductRefSchema = z.object({
@@ -15,10 +15,11 @@ export const ProductRefSchema = z.object({
     prices: z.array(z.object({ amount: z.number().nonnegative(), currency: z.literal('PLN'), unit: z.enum(['pcs', 'm2', 'pack', 'm']), source: z.string().optional(), date: z.string().optional() })).default([]),
     assets: z.array(z.object({ kind: z.enum(['image', 'texture', 'datasheet', 'model']), blob: z.string() })).default([]),
   }),
+  status: PayloadStatus,
 });
 export type ProductRef = z.infer<typeof ProductRefSchema>;
 export const ProductRef = defineContract({
-  id: 'ProductRef', version: '1.0.0', schema: ProductRefSchema,
+  id: 'ProductRef', version: '1.0.0', schema: ProductRefSchema, statusOf: statusOfPayload,
   description: 'One product (tile, fitting…) with real dimensions, pack and prices.',
 });
 
@@ -28,10 +29,11 @@ export const TypeLibrarySchema = z.object({
   wallTypes: z.array(z.object({ id: z.string(), name: z.string(), layers: z.array(Layer).min(1) })),
   slabTypes: z.array(z.object({ id: z.string(), name: z.string(), layers: z.array(Layer).min(1) })),
   openingTypes: z.array(z.object({ id: z.string(), kind: z.enum(['door', 'window']), width_mm: z.number().positive(), height_mm: z.number().positive(), product: Urn.optional() })),
+  status: PayloadStatus,
 });
 export type TypeLibrary = z.infer<typeof TypeLibrarySchema>;
 export const TypeLibrary = defineContract({
-  id: 'TypeLibrary', version: '1.0.0', schema: TypeLibrarySchema, collection: 'wallTypes', key: keyBy('id'),
+  id: 'TypeLibrary', version: '1.0.0', schema: TypeLibrarySchema, collection: 'wallTypes', key: keyBy('id'), statusOf: statusOfPayload,
   description: 'Wall/slab layer assemblies and door/window types.',
 });
 
@@ -44,9 +46,10 @@ export const PatternLibrarySchema = z.object({
     angleDeg: z.number().optional(),
     joint_mm: z.number().nonnegative().optional(),
   })),
+  status: PayloadStatus,
 });
 export type PatternLibrary = z.infer<typeof PatternLibrarySchema>;
 export const PatternLibrary = defineContract({
-  id: 'PatternLibrary', version: '1.0.0', schema: PatternLibrarySchema, collection: 'patterns', key: keyBy('id'),
+  id: 'PatternLibrary', version: '1.0.0', schema: PatternLibrarySchema, collection: 'patterns', key: keyBy('id'), statusOf: statusOfPayload,
   description: 'Tile laying patterns (grid, brick, herringbone, chevron, custom).',
 });
