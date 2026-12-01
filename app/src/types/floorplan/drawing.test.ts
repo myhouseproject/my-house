@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand, computeOutput, type LoadedComponent } from './test-utils';
 import floorplan from './index';
 import { solveParts } from './plan-model';
-import { planDrawing, type PlanDrawing } from './drawing';
+import { materialHatch, planDrawing, tagAnchor, type PlanDrawing } from './drawing';
+import { textWidth } from '../../sdk/drawing';
 import { WALL_TYPES } from './editor/presets';
 import { contracts } from '../../contracts';
 import { composeView } from '../../sdk/drawing';
@@ -51,17 +52,17 @@ describe('plan drawing (Rzut – rysunek)', () => {
     expect(d.scale).toBe(100);
     expect(d.title).toMatch(/^Rzut – /);
   });
-  it('walls hatched by kind: masonry and insulation of the exterior walls, partition hatch; legend', () => {
+  it('walls hatched with their material: masonry and insulation of the exterior walls, the silicate partition as masonry; legend', () => {
     const h = new Set(d.items.filter(i => i.hatch).map(i => i.hatch));
-    expect([...h].sort()).toEqual(['insulation', 'masonry', 'partition']);
-    expect(d.legend.map(l => l.label).sort()).toEqual(['izolacja', 'mur', 'ścianka działowa']);
+    expect([...h].sort()).toEqual(['insulation', 'masonry']);
+    expect(d.legend.map(l => l.label).sort()).toEqual(['izolacja', 'mur']);
     // walls are cut at the openings: Z1 has two windows → three contour pieces
     expect(d.items.filter(i => i.pen === 'cut' && i.pick === 'w/rzut#Z1')).toHaveLength(3);
   });
-  it('opening tags "O1 150/150", door swings, dashed garage door', () => {
+  it('opening tags "O1 150/150 h=85", door swings, dashed garage door', () => {
     const tags = d.items.filter(i => i.role === 'opening-tag');
     expect(tags).toHaveLength(7);
-    expect(tags.map(t => t.text)).toContain('O1 150/150');
+    expect(tags.map(t => t.text)).toContain('O1 150/150 h=85');   // windows carry the sill height
     expect(tags.map(t => t.text)).toContain('D1 120/215');
     expect(d.items.filter(i => i.kind === 'polyline' && i.cat === 'openings')).toHaveLength(2);    // two hinged doors
     expect(d.items.some(i => i.pen === 'hidden' && i.pick === 'w/rzut#D2')).toBe(true);         // garage door, no swing
@@ -126,5 +127,59 @@ describe('plan drawing (Rzut – rysunek)', () => {
     const e = draw(empty());
     expect(contracts.resolve('Drawing2D@^1.2')!.schema.safeParse(e).success).toBe(true);
     expect(groups(e, 'chain:')).toEqual([]);
+  });
+});
+
+describe('plan drawing – acceptance test B5 (hatches, sill heights, tags vs. clear dimensions)', () => {
+  it('partitions are hatched with their material (aerated concrete, drywall, masonry, concrete)', () => {
+    expect(materialHatch('beton komórkowy')).toBe('aac');
+    expect(materialHatch('profil CW75 + wełna mineralna')).toBe('drywall');
+    expect(materialHatch('silikat')).toBe('masonry');
+    expect(materialHatch('pustak ceramiczny')).toBe('masonry');
+    expect(materialHatch('żelbet C25/30')).toBe('rc');
+    expect(materialHatch('nieznany')).toBeNull();
+    for (const [type, hatch, label] of [['DZ-10', 'aac', 'beton komórkowy'], ['DZ-GK100', 'drywall', 'płyta g-k na stelażu']] as const) {
+      let c = house();
+      c = run(c, 'floorplan.setWallType', { wall: 'P1', type });
+      const d = draw(c);
+      const core = d.items.filter(i => i.kind === 'polygon' && i.hatch === hatch);
+      expect(core.length, type).toBeGreaterThan(0);
+      expect(d.legend.map(l => l.label)).toContain(label);
+    }
+  });
+  it('the inner clear dimensions never pass through the room tag; small rooms get their tag nudged inside', () => {
+    let c = house();
+    // a small room (WC 1,4 × 1,6 m) in the corner of the garage
+    c = run(c, 'floorplan.addWall', { id: 'P2', kind: 'partition', type: 'DZ-12', a: [10500, 0], b: [10500, 1700], snapA: { wall: 'Z1', side: 1, face: 'core' } });
+    c = run(c, 'floorplan.addWall', { id: 'P3', kind: 'partition', type: 'DZ-12', a: [10500, 1700], b: [12000, 1700], snapB: { wall: 'Z2', side: -1, face: 'core' } });
+    c = run(c, 'floorplan.setRoom', { room: 'R03', name: 'WC' });
+    for (const d of [draw(c), draw(c, 50)]) {
+      const S = d.scale!;
+      for (const r of solveParts(c.parts, {}).solution.rooms) {
+        const tagItems = d.items.filter(i => i.group === `tag:${r.id}` && i.kind === 'text');
+        if (!tagItems.length) continue;
+        const xs = tagItems.flatMap(i => [i.points[0][0] - (textWidth(i.text!, i.size ?? 2.5) / 2) * S, i.points[0][0] + (textWidth(i.text!, i.size ?? 2.5) / 2) * S]);
+        const ys = tagItems.map(i => i.points[0][1]);
+        const box = [Math.min(...xs), Math.min(...ys) - 1.5 * S, Math.max(...xs), Math.max(...ys) + 1.5 * S];
+        for (const dim of d.items.filter(i => i.group?.startsWith(`room:${r.id}:`))) {
+          const [[ax, ay], [bx, by]] = dim.points;
+          const crosses = ay === by ? ay > box[1] && ay < box[3] && Math.min(ax, bx) < box[2] && Math.max(ax, bx) > box[0]
+            : ax > box[0] && ax < box[2] && Math.min(ay, by) < box[3] && Math.max(ay, by) > box[1];
+          expect(crosses, `${dim.group} at 1:${S}`).toBe(false);
+        }
+      }
+    }
+    // at 1:50 the whole WC tag (number … level mark) lies inside the WC
+    const d = draw(c, 50), wc = d.items.filter(i => (i.group === 'tag:R03' || i.group === 'level:R03') && i.kind === 'text');
+    expect(wc.map(i => i.text)).toContain('WC');
+    for (const i of wc) { expect(i.points[0][0]).toBeGreaterThan(10575); expect(i.points[0][0]).toBeLessThan(11540); expect(i.points[0][1]).toBeGreaterThan(460); expect(i.points[0][1]).toBeLessThan(1625); }
+  });
+  it('a tag that does not fit at the pole is nudged to the nearest place where it fits', () => {
+    // 3 × 1,2 m corridor; a pole near its end leaves no room for a 1,6 m wide tag
+    const poly: [number, number][] = [[0, 0], [3000, 0], [3000, 1200], [0, 1200]];
+    const c = tagAnchor(poly, [300, 600], 800, 500, 500);
+    expect(c[0]).toBeGreaterThanOrEqual(800);
+    expect(c[0]).toBeLessThan(1200);
+    expect(tagAnchor(poly, [1500, 600], 800, 500, 500)).toEqual([1500, 600]);   // fits: unchanged
   });
 });
