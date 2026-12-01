@@ -24,6 +24,7 @@ import type { LastImpact, PastView } from '../../runtime/runtime';
 import { ExternalConsumers, ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
 import { whyStore } from './whyHost';
+import { normalizeEditorCommands, unfilteredSource, type EditorCommand } from './transact';
 // R2 views loaded on demand (keep the shell bundle within budget)
 const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
 const DetailsPage = lazy(() => import('./DetailsPage').then(m => ({ default: m.DetailsPage })));
@@ -223,12 +224,17 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       navigate(R.component(workspace, target, select?.length ? { sel: select } : {}));
     },
     frame,
-    ...({
-      stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (msg: string) => toast({ text: msg }),
-      // R2 E06-F02-S10 "why"; R1 D-05 read-only output of another component
-      explain: (urn: string, field?: string) => whyStore.open({ urn: urn.includes('/') || !urn.includes('#') ? urn : `${ws}/${urn}`, ...(field ? { field } : {}) }),
-      outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
+    // R2 (frozen, optional): why-chain, read-only outputs, one-changeset command lists, unfiltered connector sources
+    explain: (urn: string, field?: string) => whyStore.open({ urn: urn.includes('/') || !urn.includes('#') ? urn : `${ws}/${urn}`, ...(field ? { field } : {}) }),
+    outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
+    sourcePayload: (connectorId: string) => unfilteredSource(c.connectors, outputs, connectorId),
+    ...(readOnly ? {} : {
+      transact: (label: string, cmds: EditorCommand[]) => {
+        try { const id = runtime.transact(label, normalizeEditorCommands(ws, c.id, cmds)); setError(null); return id; }
+        catch (e) { const m = (e as Error).message; setError(m); toast({ text: `${t('err.action')} ${m}`, tone: 'danger' }); return ''; }
+      },
     }),
+    ...({ stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (msg: string) => toast({ text: msg }) }),
   };
   const Editor = !planned && plugin ? editorFor(c.type.id, plugin.ui.editor) : null;
 

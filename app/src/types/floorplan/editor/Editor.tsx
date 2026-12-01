@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { PlanSolution, Status } from '../../../kernel/api';
 import type { ClaimInput, EditorProps, Json, Parts } from '../../../sdk';
-import { claimForIntent, elementOf, fmtNum, hostExtras, parseUrn, urnOf } from '../../../sdk';
+import { claimForIntent, elementOf, fmtNum, parseUrn, urnOf } from '../../../sdk';
 import {
   BottomSheet, CanvasView, ContextMenu, DecisionBar, FloatingValueBox, KeyMatcher, PickCycler, ShortcutSheet, SnapEngine, SpatialIndex,
   shortcutOf, keyOf, loadScheme, saveScheme, scaleLabel, useIsPhone, withShortcut, escapeStep, applyFilter,
@@ -426,7 +426,7 @@ export default function FloorplanEditor(props: EditorProps) {
   };
   const inspector = (
     <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select} readOnly={readOnly}
-      sourceOf={sourceOf} explain={hostExtras(props).explain ? (id, field) => hostExtras(props).explain!(urn(id), field) : undefined} />
+      sourceOf={sourceOf} explain={props.explain ? (id, field) => props.explain!(urn(id), field) : undefined} />
   );
   const size = api.current?.size();
   const dim = toolId === 'select' ? selectTool.dim : null;
