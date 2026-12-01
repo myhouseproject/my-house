@@ -34,12 +34,15 @@ export function assembleBuilding(input: PlanSolution[], authored: AuthoredBuildi
 
   // stairs first: their outlines become voids in the slab of the target level
   const voids = new Map<string, Loop[]>();
+  const addVoid = (lvl: string, loop: Loop) => { if (loop.length >= 3 && ids.has(lvl)) (voids.get(lvl) ?? voids.set(lvl, []).get(lvl)!).push(loop); };
+  // stairs the storeys already carry (solved by the plan solver) also cut the slab of their target level
+  for (const l of levels) for (const s of l.stairs as { to?: string; outline: Loop }[]) if (s.to) addVoid(s.to, s.outline);
   for (const s of authored.stairs ?? []) {
     const from = ids.get(s.from);
     if (!from) { missing('Stair', s.id, s.from); continue; }
     const r = solveStair(s, from, ids.get(s.to));
     from.stairs.push(r.stair); problems.push(...r.problems);
-    if (r.void.length && ids.has(s.to)) (voids.get(s.to) ?? voids.set(s.to, []).get(s.to)!).push(r.void);
+    addVoid(s.to, r.void);
   }
   const authoredSlabLevels = new Set((authored.slabs ?? []).map(s => s.level));
   for (const s of authored.slabs ?? []) {

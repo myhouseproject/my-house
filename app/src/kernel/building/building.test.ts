@@ -167,3 +167,27 @@ describe('assemble', () => {
     expect([...new Set(b.problems.map(p => p.code))].sort()).toEqual(['level-duplicate', 'level-overlap', 'unknown-level']);
   });
 });
+
+describe('robustness', () => {
+  it('property: random storeys and authored elements never throw; problems instead', () => {
+    const rand = rng(99);
+    const pick = <T,>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
+    for (let k = 0; k < 150; k++) {
+      const w = 2000 + Math.round(rand() * 12000), d = 2000 + Math.round(rand() * 9000), t = pick([0, 100, 300]);
+      const spec = { ...GROUND_SPEC, walls: t ? [
+        { id: 'S', kind: 'exterior' as const, axis: 'x' as const, rect: [0, 0, w, t] as [number, number, number, number], status: 'project' as const },
+        { id: 'N', kind: 'exterior' as const, axis: 'x' as const, rect: [0, d - t, w, d] as [number, number, number, number], status: 'project' as const },
+        { id: 'W', kind: 'exterior' as const, axis: 'y' as const, rect: [0, t, t, d - t] as [number, number, number, number], status: 'project' as const },
+      ] : [], openings: [], rooms: [] };
+      const l0 = planFromRects({ ...spec, level: { ...spec.level, elevation: pick([0, NaN, -100]) } });
+      const l1 = planFromRects({ ...spec, level: { ...spec.level, id: 'L1', elevation: pick([3000, 0, 1e6]) } });
+      const b = assembleBuilding([l0, l1], {
+        roofs: [{ id: 'R', level: pick(['L0', 'L1', 'LX']), kind: pick(['gable', 'hip', 'mono', 'flat'] as const), pitchDeg: { value: pick([-5, 0, 30, 89, NaN]), status: 'assumed' }, overhang: { value: pick([0, 500, -300]), status: 'assumed' } }],
+        stairs: [{ id: 'T', from: 'L0', to: pick(['L1', 'L0', 'LX']), kind: pick(['straight', 'L', 'U'] as const), path: pick([[], [[0, 0]], [[0, 0], [0, 3000]], [[0, 0], [0, 2000], [2000, 2000]], [[0, 0], [0, 2000], [1000, 2000], [1000, 0]]]) as Pt[], width: { value: pick([0, 900]), status: 'project' }, going: { value: pick([0, 260]), status: 'project' } }],
+        slabs: [{ id: 'X', level: 'L1', thickness: { value: pick([0, 200, -1]), status: 'project' }, boundary: pick([{ follow: 'outer-core' as const }, { loop: [] as Pt[] }, { loop: rect(0, 0, 10, 10) }]) }],
+      });
+      expect(Array.isArray(b.problems)).toBe(true);
+      expect(() => JSON.stringify(b)).not.toThrow();
+    }
+  });
+});
