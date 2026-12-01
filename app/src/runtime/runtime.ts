@@ -28,6 +28,7 @@ import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../c
 import { applyCommand as busApply } from '../commands/bus';
 import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
 import { createEngine, type ExternalProvider } from '../engine/engine';
+import { upgradeParts } from '../sdk/parts';
 import {
   changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
 } from './history';
@@ -353,6 +354,18 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return out;
   }
 
+  /** R1-A2: part migrations on load (older part versions, parts a type added later). */
+  function upgradeState(state: ProjectState): ProjectState {
+    let components: ProjectState['components'] | undefined;
+    for (const [id, lc] of Object.entries(state.components)) {
+      const plugin = registry.get(lc.component.type.id);
+      if (!plugin || lc.component.lifecycle.planned) continue;
+      const r = upgradeParts(plugin, lc);
+      if (r.migrated.length) (components ??= { ...state.components })[id] = r.loaded;
+    }
+    return components ? { ...state, components } : state;
+  }
+
   async function readWorkspaceFiles(commit: CommitId, ws: WorkspaceId) {
     const paths = (await store.list(commit, workspaceDir(ws))).filter(p => p.endsWith('.yaml'));
     return store.read(commit, paths);
@@ -363,7 +376,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     try {
       const head = await store.head(branch);
       const files = await readWorkspaceFiles(head, id);
-      const base = deserializeState(id, files);
+      const base = upgradeState(deserializeState(id, files));
       let state = base, mid = base, undo: Applied[] = [], conflicted: Open['conflicted'] = [], error: string | null = null;
       const draft = opts.skipDraft ? undefined : await drafts.load(id, branch);   // skipDraft: the draft stays stored, untouched
       if (draft) {
@@ -492,7 +505,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const p = (async () => {
       try {
         const head = await store.head(branch);
-        const st = deserializeState(wsId, await readWorkspaceFiles(head, wsId));
+        const st = upgradeState(deserializeState(wsId, await readWorkspaceFiles(head, wsId)));
         const roles = st.workspace.roles ?? [];
         const readable = roles.length === 0 || roles.some(r => r.user === user);
         const result = await extEngine.evaluate(st, registry);
@@ -798,7 +811,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   async function loadAt(version: string): Promise<PastView> {
     const o = need();
-    const state = deserializeState(o.ws, await readWorkspaceFiles(version, o.ws));
+    const state = upgradeState(deserializeState(o.ws, await readWorkspaceFiles(version, o.ws)));
     const result = await engine.evaluate(state, registry);
     const entry = (await store.log(branch, 500)).find(v => v.id === version);
     return { version, state, result, ...(entry ? { at: entry.at, message: entry.message } : {}) };

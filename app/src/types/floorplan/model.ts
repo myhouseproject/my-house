@@ -105,7 +105,9 @@ export const SeparatorSchema = z.object({ id: z.string().min(1), a: Pt, b: Pt })
 export const RoomsPart2 = z.object({ rooms: z.array(Room2), separators: z.array(SeparatorSchema) });
 export type RoomsPart2 = z.infer<typeof RoomsPart2>;
 
-export const AnnotationSchema = z.object({ id: z.string().min(1), kind: z.enum(['text', 'dimension', 'leader']), at: Pt, to: Pt.optional(), text: z.string().optional() });
+// R1 C-03 (additive): a dimension's ends may be bound to wall faces – they follow the faces when walls move
+export const AnnotationFaceRef = z.object({ wall: z.string().min(1), side: z.union([z.literal(-1), z.literal(1)]), face: z.enum(['core', 'finish', 'axis']).optional() });
+export const AnnotationSchema = z.object({ id: z.string().min(1), kind: z.enum(['text', 'dimension', 'leader']), at: Pt, to: Pt.optional(), text: z.string().optional(), a: AnnotationFaceRef.optional(), b: AnnotationFaceRef.optional() });
 export const AnnotationsPart = z.object({ annotations: z.array(AnnotationSchema) });
 export type AnnotationsPart = z.infer<typeof AnnotationsPart>;
 
