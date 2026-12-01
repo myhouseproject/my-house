@@ -74,7 +74,8 @@ export function TemplatePicker({ registry, state, outputs, locale, onRun }: {
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
   const list = allTemplates(registry);
   const rooms = roomsOf(state, outputs, registry);
-  const [room, setRoom] = useState(rooms[0]?.id ?? '');
+  // the only templates are wet-room/kitchen finishes: default to a sanitary room or kitchen by name, not the first room
+  const [room, setRoom] = useState((rooms.find(x => /łazien|wc|toalet|kuchn|aneks/i.test(x.name)) ?? rooms[0])?.id ?? '');
   if (!list.length) return null;
   const r = rooms.find(x => x.id === room);
   return (
