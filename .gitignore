@@ -1,7 +1,7 @@
 node_modules/
 dist/
 build/
-site/
+/site/
 *.tsbuildinfo
 .DS_Store
 __pycache__/
@@ -10,5 +10,5 @@ __pycache__/
 # House data never lives in this repository (owner decision 2026-12-01).
 *.myhouse.json
 app/public/project/
-project/
-sources/
+/project/
+/sources/
