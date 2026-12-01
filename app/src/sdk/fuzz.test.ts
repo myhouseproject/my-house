@@ -14,7 +14,8 @@ describe('300-step command fuzz – every built-in type', () => {
     it(plugin.manifest.id, async () => {
       const cases = plugin.fixtures ? (await plugin.fixtures()).cases : [];
       const fixture = cases[0] ? { component: cases[0].component, inputs: cases[0].inputs } : undefined;
-      const report = runFuzz(plugin, { fixture, steps: 300, seed: 7 });
+      // nightly runs pass a fresh seed (MYHOUSE_FUZZ_SEED); PR runs stay deterministic
+      const report = runFuzz(plugin, { fixture, steps: 300, seed: Number(process.env.MYHOUSE_FUZZ_SEED ?? 7) });
       expect(report.ok, formatFuzzReport(report)).toBe(true);
       expect(report.applied, formatFuzzReport(report)).toBeGreaterThan(0);
     }, 60_000);
