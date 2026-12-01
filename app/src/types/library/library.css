@@ -39,3 +39,17 @@
   .lib-pane { border-left: 0; border-top: 1px solid var(--line); padding: 10px 0 0; }
   .lib-form { grid-template-columns: 1fr; }
 }
+.lib-asm { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.lib-asm > .lib-bar { grid-column: 1; }
+.lib-asm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; grid-row: span 2; }
+.lib-asm-list button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: none; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.lib-asm-list button.on { background: var(--accent-tint); border-color: var(--accent); }
+.lib-asm-form { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lib-asm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lib-asm-table th { text-align: left; font-weight: 600; color: var(--ink-3); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.lib-asm-table td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.lib-asm-table .r { text-align: right; }
+.lib-asm-table select { max-width: 260px; height: 30px; }
+.lib-asm-num { width: 70px; height: 30px; text-align: right; }
+.lib-asm-acts { white-space: nowrap; }
+@media (max-width: 900px) { .lib-asm { grid-template-columns: minmax(0, 1fr); } .lib-asm-form { grid-column: 1; grid-row: auto; } }
