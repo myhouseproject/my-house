@@ -13,6 +13,8 @@ export interface OverlayInput {
   urn(id: string): string;
   selection: string[];
   hover: string | null;
+  /** Elements highlighted from outside (IO panel wire hover, frame.highlight). */
+  highlight?: string[];
   snap: Snap | null;
   tool: DItem[];
   dim: DimTarget | null;
@@ -30,6 +32,10 @@ export function buildOverlay(o: OverlayInput): DisplayList {
   const sel: DItem[] = [], dims: DItem[] = [], snaps: DItem[] = [];
   const { sol, locale } = o;
   if (o.hover && !o.selection.includes(o.hover)) { const s = shapeOf(sol, o.hover); if (s) sel.push({ k: 'path', pts: s, closed: true, style: { stroke: ACCENT, width: 1 } }); }
+  for (const id of o.highlight ?? []) {
+    const s = shapeOf(sol, id);
+    if (s) sel.push({ k: 'path', pts: s, closed: true, style: { fill: 'rgba(217,119,6,0.22)', stroke: '#D97706', width: 2.5, dash: [6, 3] } });
+  }
   for (const id of o.selection) {
     const s = shapeOf(sol, id);
     if (s) sel.push({ k: 'path', pts: s, closed: true, style: { fill: SEL_FILL, stroke: ACCENT, width: 2 } });

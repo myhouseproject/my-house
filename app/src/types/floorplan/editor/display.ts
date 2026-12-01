@@ -4,7 +4,7 @@
 // Hover / selection / snaps / previews live in the overlay list (overlay.ts) so this list only rebuilds on change.
 import type { PlanSolution, Status } from '../../../kernel/api';
 import type { DItem, DisplayList, Layer, Pt } from '../../../sdk/ui';
-import { add, centroid, dist, mul, polygonArea, STATUS_GLYPH } from '../../../sdk/ui';
+import { add, boxInPolygon, dist, LabelSet, mul, poleOfInaccessibility, polygonArea, STATUS_GLYPH, textWidthPx } from '../../../sdk/ui';
 import { STATUS_COLOR, fmtNum } from '../../../sdk';
 import type { StoredAnnotation } from './fromLegacy';
 import { faceLine, faceOffset, frame, openingSpan } from './plan';
@@ -25,6 +25,8 @@ export interface PlanDisplayOptions {
   annotations?: StoredAnnotation[];
   /** Area before the running preview, to show the change (+0,25) in the room tags. */
   areaBefore?: Map<string, number>;
+  /** Current zoom (px per mm) – labels are sized and decluttered for it. */
+  k?: number;
   /** Element ids hidden from the static layer (being previewed in the overlay). */
   hide?: ReadonlySet<string>;
 }
@@ -77,12 +79,16 @@ function openingItems(sol: PlanSolution, urn: (id: string) => string, hide: Read
         out.push({ k: 'path', id, pts: [add(span.s, mul(f.n, t)), add(span.e, mul(f.n, t))], style: { stroke: '#1F2937', width: k === 0 ? 1.25 : 0.75 } });
       }
     } else if (op.kind === 'door') {
-      // leaf + quarter swing on side +1, hinge at the start (default until swing data is in the solution)
-      const hinge = offP(span.s, 1), w = dist(span.s, span.e), leafEnd = add(hinge, mul(f.n, w));
+      // leaf opens to `side` (default +1); swing 'L' = hinge at the start of the gap, 'R' = at its end
+      const side = op.side ?? 1, atEnd = op.swing === 'R';
+      const hinge = offP(atEnd ? span.e : span.s, side), w = dist(span.s, span.e);
+      const nn = mul(f.n, side), along = atEnd ? mul(f.dir, -1) : f.dir, leafEnd = add(hinge, mul(nn, w));
       out.push({ k: 'path', id, pts: [hinge, leafEnd], style: { stroke: '#1F2937', width: 1.25 } });
-      const arc: Pt[] = [];
-      for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI / 2; arc.push(add(hinge, add(mul(f.n, w * Math.cos(a)), mul(f.dir, w * Math.sin(a))))); }
-      out.push({ k: 'path', id, pts: arc, style: { stroke: '#6B7280', width: 0.75, dash: [3, 3] } });
+      if (op.swing !== 'none') {
+        const arc: Pt[] = [];
+        for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI / 2; arc.push(add(hinge, add(mul(nn, w * Math.cos(a)), mul(along, w * Math.sin(a))))); }
+        out.push({ k: 'path', id, pts: arc, style: { stroke: '#6B7280', width: 0.75, dash: [3, 3] } });
+      }
     } else if (op.kind === 'passage') {
       out.push({ k: 'path', id, pts: [offP(span.s, 1), offP(span.e, -1)], style: { stroke: '#9CA3AF', width: 0.75, dash: [2, 3] } });
     }
@@ -92,16 +98,33 @@ function openingItems(sol: PlanSolution, urn: (id: string) => string, hide: Read
 
 export const glyphOf = (s: Status) => STATUS_GLYPH[s];
 
-function roomTags(sol: PlanSolution, o: PlanDisplayOptions): DItem[] {
-  const out: DItem[] = [];
-  for (const r of sol.rooms) {
-    const c = centroid(r.polygon), xs = r.polygon.map(p => p[0]), ys = r.polygon.map(p => p[1]);
-    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-    const sizeMm = Math.max(60, Math.min(w / Math.max(r.name.length * 0.62, 5), h / 4.5, 260));
-    const prev = o.areaBefore?.get(r.id), diff = prev !== undefined ? r.area_m2.v - prev : 0;
-    const area = fmtNum(r.area_m2.v, o.locale, 2) + ' m²' + (Math.abs(diff) > 0.0005 ? ` (${diff > 0 ? '+' : ''}${fmtNum(diff, o.locale, 2)})` : '');
-    out.push({ k: 'text', at: [c[0], c[1] - sizeMm * 0.75], text: `${r.id} · ${r.name}`, size: 12, sizeMm, weight: 600, color: '#3F4D53', halo: ROOM_FILL });
-    out.push({ k: 'text', at: [c[0], c[1] + sizeMm * 0.55], text: `${glyphOf(r.area_m2.status)} ${area}`, size: 11, sizeMm: sizeMm * 0.85, color: Math.abs(diff) > 0.0005 ? '#B3261E' : '#5B6B71', weight: Math.abs(diff) > 0.0005 ? 700 : 400, halo: ROOM_FILL });
+const poleCache = new WeakMap<object, { pt: Pt; dist: number }>();
+const poleOf = (poly: Pt[]) => { let c = poleCache.get(poly); if (!c) { c = poleOfInaccessibility(poly); poleCache.set(poly, c); } return c; };
+
+/** Room tags with decluttering (E15-F03-S05 polish): placed at the pole of inaccessibility, sized in screen px for the
+ *  current zoom `k` (px/mm), and degraded per room until they fit inside the polygon without colliding:
+ *  'R07 · Łazienka' + area → 'R07' + area → 'R07' → hidden. */
+export function roomTags(sol: PlanSolution, o: Pick<PlanDisplayOptions, 'locale' | 'areaBefore' | 'k'>, placed = new LabelSet()): DItem[] {
+  const out: DItem[] = [], k = o.k ?? 0.1;
+  const p1 = Math.max(11, Math.min(15, 9 + k * 40)), p2 = Math.round(p1 * 0.82 * 10) / 10, lh1 = p1 * 1.25, lh2 = p2 * 1.25;
+  const rooms = [...sol.rooms].sort((a, b) => b.area_m2.v - a.area_m2.v);
+  for (const r of rooms) {
+    if (r.polygon.length < 3) continue;
+    const { pt: c } = poleOf(r.polygon);
+    const prev = o.areaBefore?.get(r.id), diff = prev !== undefined ? r.area_m2.v - prev : 0, changed = Math.abs(diff) > 0.0005;
+    const area = `${glyphOf(r.area_m2.status)} ${fmtNum(r.area_m2.v, o.locale, 2)} m²` + (changed ? ` (${diff > 0 ? '+' : ''}${fmtNum(diff, o.locale, 2)})` : '');
+    const variants: [string, string | null][] = [[`${r.id} · ${r.name}`, area], [r.id, area], [r.id, null]];
+    for (const [l1, l2] of variants) {
+      const wPx = Math.max(textWidthPx(l1, p1, 600), l2 ? textWidthPx(l2, p2) : 0) + 6, hPx = lh1 + (l2 ? lh2 : 0) + 2;
+      const w = wPx / k, h = hPx / k;
+      const box: [number, number, number, number] = [c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2];
+      if (!boxInPolygon(box, r.polygon) || !placed.fits(box)) continue;
+      placed.add(box);
+      const top = c[1] - h / 2 + (1 / k);
+      out.push({ k: 'text', at: [c[0], top + lh1 / 2 / k], text: l1, size: p1, weight: 600, color: '#3F4D53', halo: ROOM_FILL });
+      if (l2) out.push({ k: 'text', at: [c[0], top + (lh1 + lh2 / 2) / k], text: l2, size: p2, color: changed ? '#B3261E' : '#5B6B71', weight: changed ? 700 : 400, halo: ROOM_FILL });
+      break;
+    }
   }
   return out;
 }

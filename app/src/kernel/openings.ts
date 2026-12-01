@@ -92,6 +92,7 @@ export function resolveOpenings(openings: KOpening[], walls: Map<string, WCtx>, 
         along: cell(along, { status: alongSt, from: [alongPath] }), width: cell(width, src(o.width, `openings/${o.id}/width`)),
         sill: cell(o.sill.value, src(o.sill, `openings/${o.id}/sill`)), head: cell(o.head.value, src(o.head, `openings/${o.id}/head`)),
         gap, rooms: roomsOf, status,
+        ...(o.swing ? { swing: o.swing } : {}), ...(o.side ? { side: o.side } : {}), ...(o.label ? { label: o.label } : {}),
       },
     });
   }

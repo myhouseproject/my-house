@@ -144,6 +144,7 @@ function drawText(ctx: Ctx2D, it: TextItem, v: View, o: RenderOptions) {
 
 function drawDim(ctx: Ctx2D, d: DimItem, v: View, o: RenderOptions) {
   const g = dimGeometry(d), col = d.color ?? '#374151';
+  { const a2s = S(v, g.a2), b2s = S(v, g.b2); if (Math.hypot(b2s[0] - a2s[0], b2s[1] - a2s[1]) < 10 && !d.chips) return; }
   const a = S(v, d.a), b = S(v, d.b), a2 = S(v, g.a2), b2 = S(v, g.b2), n = g.n;
   const over = 4, gap = 2;
   const ext = (p: Pt, q: Pt): [Pt, Pt] => {
@@ -160,6 +161,8 @@ function drawDim(ctx: Ctx2D, d: DimItem, v: View, o: RenderOptions) {
   for (const p of [a2, b2]) { ctx.moveTo(p[0] - (ux - uy) * t, p[1] - (uy + ux) * t); ctx.lineTo(p[0] + (ux - uy) * t, p[1] + (uy + ux) * t); }
   ctx.stroke();
   const [tx, ty] = S(v, g.textAt);
+  // declutter: no text when the dimension is shorter on screen than its text (low zoom)
+  if (L < d.text.length * 6.2 + 8 && !d.chips) { ctx.restore(); return; }
   ctx.translate(tx, ty); ctx.rotate(g.angle);
   ctx.font = `${d.emphasis ? 600 : 500} 11px ${o.font ?? 'Inter, system-ui, sans-serif'}`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';

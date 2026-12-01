@@ -20,7 +20,7 @@ import { Inspector } from './Inspector';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
 import { measureLines, measurementItems, underlayItems, underlayPages, underlayVectors } from './overlays';
-import { alongUnit, frame, kindIndex, openingOf, planBounds, wallOf } from './plan';
+import { alongUnit, frame as wallFrame, kindIndex, openingOf, planBounds, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
 import { planSnapSources, type FaceData } from './snapsource';
 import type { LocationLine, PlanToolCtx, ToolOptions } from './tools/context';
@@ -31,6 +31,7 @@ import { SelectTool } from './tools/select';
 import { MatchTool, TransformTool } from './tools/transform';
 import { WallTool } from './tools/wall';
 import type { GeometryLevel } from '../model';
+import { frameOf, type FrameRibbonGroup } from '../../../sdk/frame';
 import './editor.css';
 
 type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension';
@@ -39,6 +40,26 @@ const TOOL_LABEL: Record<ToolId, [string, string, string]> = {
   select: ['Zaznacz', 'Select', '⬚'], wall: ['Ściana', 'Wall', '━'], opening: ['Otwór', 'Opening', '⌐'], room: ['Pomieszczenie', 'Room', '▢'],
   move: ['Przesuń', 'Move', '✥'], copy: ['Kopiuj', 'Copy', '⧉'], rotate: ['Obróć', 'Rotate', '⟳'], mirror: ['Odbij', 'Mirror', '⇋'], array: ['Szyk', 'Array', '⋯'],
   match: ['Dopasuj', 'Match', '⌖'], text: ['Tekst', 'Text', 'T'], dimension: ['Wymiar', 'Dimension', '↔'],
+};
+/** 24×24 stroke icons for the frame ribbon (path data, ds Icon convention). */
+const TOOL_ICON: Record<ToolId, string> = {
+  select: 'M4 4h4M12 4h4M20 4v4M20 12v4M4 8v4M4 16v4h4M12 20h4M16 4h4M20 20h-4',
+  wall: 'M3 9h18v6H3z',
+  opening: 'M3 9h6v6H3zM15 9h6v6h-6zM9 15a6 6 0 0 0 6-6',
+  room: 'M4 4h16v16H4zM8 12h8',
+  move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  copy: 'M8 8h12v12H8zM4 16V4h12',
+  rotate: 'M20 12a8 8 0 1 1-3-6.2M20 4v5h-5',
+  mirror: 'M12 3v18M9 7 4 12l5 5zM15 7l5 5-5 5z',
+  array: 'M4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4z',
+  match: 'M14 4l6 6-9 9H5v-6zM12 6l6 6',
+  dimension: 'M4 8v8M20 8v8M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3',
+  text: 'M5 6V4h14v2M12 4v16M9 20h6',
+};
+const ICON = {
+  fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', ghost: 'M4 8h16v12H4zM8 4h12v12', underlay: 'M4 6h16v12H4zM4 14l5-4 4 3 3-2 4 3',
+  trace: 'M4 18 10 6l4 8 2-4 4 8', help: 'M9 9a3 3 0 1 1 4 2.8c-.8.4-1 1-1 2.2M12 17h.01', snap: 'M12 4v4M12 16v4M4 12h4M16 12h4M12 12h.01',
+  wall: 'M3 9h18v6H3z', opening: 'M3 9h6v6H3zM15 9h6v6h-6z', room: 'M4 4h16v16H4z', annotation: 'M5 6h14M5 12h10M5 18h7', level: 'M3 8l9-5 9 5-9 5zM3 14l9 5 9-5',
 };
 const commandByType = new Map(planCommands.map(c => [c.type, c]));
 const FILTER_ALL: FilterKind[] = ['wall', 'opening', 'room', 'annotation', 'other'];
@@ -49,6 +70,10 @@ export default function FloorplanEditor(props: EditorProps) {
   const { component, locale, dispatch, inputs } = props;
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
   const phone = useIsPhone();
+  const frame = frameOf(props);
+  const readOnly = !!frame?.readOnly;
+  /** Desktop with the shell's editor frame: tools live in the frame ribbon, texts in its status bar. */
+  const framed = !!frame && !phone;
   const ws = component.component.workspace, compId = component.component.id, settings = component.component.settings;
   const parts = component.parts;
   const urn = useCallback((id: string) => urnOf(ws, compId, id), [ws, compId]);
@@ -99,18 +124,22 @@ export default function FloorplanEditor(props: EditorProps) {
   useEffect(() => { matcher.current.setScheme(scheme); saveScheme(scheme); }, [scheme]);
 
   // ───────── display lists ─────────
-  const list = useMemo(() => buildPlanDisplay(sol, {
-    urn, locale, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, areaBefore, dimensions: drivingDims as never,
-    measurements: measurementItems(mlines, urn, tolerance, locale),
-  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims]);
   const view = useRef<View>({ x: 0, y: 0, k: 0.1 });
   const [viewTick, setViewTick] = useState(0);
+  const kBucket = 2 ** (Math.round(Math.log2(view.current.k) * 4) / 4);
+  const list = useMemo(() => buildPlanDisplay(sol, {
+    urn, locale, k: kBucket, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, areaBefore, dimensions: drivingDims as never,
+    measurements: measurementItems(mlines, urn, tolerance, locale),
+  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims, kBucket]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
   const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base, { underlay: trace ? underlayVectors(pages) : [] })), [base, trace, pages]);
   const kindOf = useMemo(() => kindIndex(sol), [sol]);
 
   // ───────── commands ─────────
+  const readOnlyRef = useRef(readOnly); readOnlyRef.current = readOnly;
+  const frameRef = useRef(frame); frameRef.current = frame;
+  const previewing = useRef(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => { if (!toast) return; const h = setTimeout(() => setToast(null), 3500); return () => clearTimeout(h); }, [toast]);
@@ -119,6 +148,7 @@ export default function FloorplanEditor(props: EditorProps) {
     catch (e) { setToast(t('Nie udało się: ', 'Failed: ') + (e instanceof Error ? e.message : String(e))); }
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
   const emit = useCallback((raw: Emitted, status?: Status) => {
+    if (readOnlyRef.current) { setToast(t('Wersja archiwalna – tylko do odczytu.', 'Past version – read-only.')); return; }
     const { cmd, claim, expression } = prepare(raw, status), payload = cmd.payload;
     const r = resistanceOf(parts, cmd.type, payload, status === 'measured' ? { status: 'measured' } : undefined);
     if (r) {
@@ -144,7 +174,13 @@ export default function FloorplanEditor(props: EditorProps) {
     pick: at => live.current.index.pick(at, tolMm()).map(h => elementOf(h.id)),
     pickBox: (box, mode) => applyFilter(live.current.index.inBox(box, mode).map(elementOf).filter(id => !id.includes(':')), live.current.kindOf as (id: string) => FilterKind, live.current.filter),
     tol: () => tolMm(),
-    preview: c => setPreviewCmd(c),
+    preview: c => {   // E06-F02-S05: coalesce propagation while the drag preview runs
+      const f = frameRef.current, was = previewing.current;
+      previewing.current = !!c;
+      if (c && !was) f?.beginInteraction(); else if (!c && was) f?.endInteraction();
+      setPreviewCmd(c);
+    },
+    readOnly: () => readOnlyRef.current,
     options: () => live.current.opts,
     notify: m => setToast(m),
     locale: () => live.current.locale,
@@ -158,9 +194,13 @@ export default function FloorplanEditor(props: EditorProps) {
     match: new MatchTool(ctx), text: new TextTool(ctx), dimension: new DimensionTool(ctx),
   }) as Record<ToolId, Tool>, [ctx]);
   const [toolId, setToolId] = useState<ToolId>('select');
+  const toolRef = useRef<ToolId>('select'); toolRef.current = toolId;
   const tool = tools[toolId];
   const selectTool = tools.select as SelectTool;
-  const activate = (id: ToolId) => { tool.cancel(); setPreviewCmd(null); setBox(null); setToolId(id); };
+  const activate = (id: ToolId) => {
+    if (readOnly && id !== 'select') { setToast(t('Wersja archiwalna – tylko do odczytu.', 'Past version – read-only.')); return; }
+    tool.cancel(); setPreviewCmd(null); setBox(null); setToolId(id);
+  };
 
   // ───────── pointer → tools ─────────
   const [hover, setHover] = useState<string | null>(null);
@@ -230,7 +270,7 @@ export default function FloorplanEditor(props: EditorProps) {
     const step = fine ? 1 : 10;
     for (const id of selRef.current) {
       const w = wallOf(base, id), o = openingOf(base, id);
-      if (w) { const n = frame(w).n, d = Math.round((dx * n[0] + dy * n[1]) * 1e6) / 1e6; if (d) emit({ type: 'floorplan.moveWall', payload: { wall: id, delta: Math.sign(d) * step } }); }
+      if (w) { const n = wallFrame(w).n, d = Math.round((dx * n[0] + dy * n[1]) * 1e6) / 1e6; if (d) emit({ type: 'floorplan.moveWall', payload: { wall: id, delta: Math.sign(d) * step } }); }
       else if (o) { const host = wallOf(base, o.host); if (!host) continue; const u = alongUnit(host), d = dx * u[0] + dy * u[1]; if (Math.abs(d) > 1e-9) emit({ type: 'floorplan.moveOpening', payload: { opening: id, delta: Math.sign(d) * step * openingDeltaSign(parts, base, id) } }); }
     }
   };
@@ -282,12 +322,76 @@ export default function FloorplanEditor(props: EditorProps) {
 
   // ───────── overlay ─────────
   const overlay = useMemo(() => buildOverlay({
-    sol, urn, selection, hover, snap, tool: tool.overlay(mmPerPx), dim: toolId === 'select' ? selectTool.dim : null, locale, mmPerPx,
-  }), [sol, urn, selection, hover, snap, tool, toolId, selectTool, locale, mmPerPx, previewCmd, viewTick, box, pending, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+    sol, urn, selection, hover, snap, highlight: (frame?.highlight ?? []).map(u => parseUrn(u)).filter(x => !x.component || x.component === compId).map(x => x.element), tool: tool.overlay(mmPerPx), dim: toolId === 'select' ? selectTool.dim : null, locale, mmPerPx,
+  }), [sol, urn, selection, hover, snap, tool, toolId, selectTool, locale, mmPerPx, previewCmd, viewTick, box, pending, tick, frame?.highlight]); // eslint-disable-line react-hooks/exhaustive-deps
 
   dimIndex.current = SpatialIndex.of({ layers: overlay.layers.filter(l => l.id === 'dims') }, mmPerPx);
+  // ───────── editor frame (IR-F-01): ribbon, status, lifecycle ─────────
+  const cmdOf = (id: ToolId) => ({ id, label: t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), icon: TOOL_ICON[id], onClick: () => activate(id), active: toolId === id, disabled: readOnly && id !== 'select', shortcut: shortcutOf(TOOL_ACTION[id], scheme), size: (['select', 'wall', 'opening', 'room'].includes(id) ? 'large' : 'small') as 'large' | 'small' });
+  const ribbonKey = JSON.stringify([toolId, ghostOn, !!below, underlayOn, pages.length, trace, snapsOn, [...filter], levels.map(l => l.component), scheme, locale, readOnly]);
+  useEffect(() => {
+    if (!framed || !frame) return;
+    const home: FrameRibbonGroup[] = [
+      { id: 'fp-draw', label: t('Rysuj', 'Draw'), commands: (['select', 'wall', 'opening', 'room'] as ToolId[]).map(cmdOf) },
+      { id: 'fp-modify', label: t('Zmień', 'Modify'), commands: (['move', 'copy', 'rotate', 'mirror', 'array', 'match'] as ToolId[]).map(cmdOf) },
+    ];
+    const toggle = (id: string, label: string, icon: string, on: boolean, fn: () => void, disabled = false) => ({ id, label, icon, onClick: fn, active: on, disabled, size: 'small' as const });
+    // tab ids equal to the common tabs are merged into them by the shell (editor groups first)
+    const filterGroup = { id: 'fp-filter', label: t('Filtr zaznaczania', 'Selection filter'), commands: (['wall', 'opening', 'room', 'annotation'] as FilterKind[]).map(k => toggle('f-' + k, ({ wall: t('Ściany', 'Walls'), opening: t('Otwory', 'Openings'), room: t('Pomieszczenia', 'Rooms'), annotation: t('Opisy', 'Annotations') } as Record<string, string>)[k], ICON[k as 'wall'], filter.has(k), () => setFilter(f => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; }))) };
+    frame.setRibbon([
+      { id: 'insert', label: t('Wstaw', 'Insert'), groups: [{ id: 'fp-annotate', label: t('Opisz', 'Annotate'), commands: (['dimension', 'text'] as ToolId[]).map(cmdOf) }] },
+      { id: 'analyze', label: t('Analiza', 'Analyze'), groups: [filterGroup] },
+      { id: 'view', label: t('Widok', 'View'), groups: [
+      { id: 'fp-view', label: t('Widok', 'View'), commands: [
+        { id: 'fit', label: t('Pokaż wszystko', 'Zoom to fit'), icon: ICON.fit, onClick: fitAll, shortcut: shortcutOf('view.fit', scheme) },
+        toggle('ghost', t('Kondygnacja poniżej', 'Level below'), ICON.ghost, ghostOn, () => setGhostOn(g => { saveGhost(compId, !g); return !g; }), !below),
+        ...(pages.length ? [toggle('underlay', t('Podkład', 'Underlay'), ICON.underlay, underlayOn, () => setUnderlayOn(u => !u)), toggle('trace', t('Obrys podkładu', 'Trace underlay'), ICON.trace, trace, () => setTrace(x => !x))] : []),
+        toggle('help', t('Skróty klawiszowe', 'Keyboard shortcuts'), ICON.help, false, () => setHelp(true)),
+      ] },
+      { id: 'fp-snap', label: t('Przyciąganie', 'Snapping'), commands: [toggle('snaps', t('Przyciąganie', 'Snapping'), ICON.snap, snapsOn, () => setSnapsOn(x => !x))] },
+      ...(levels.length > 1 ? [{ id: 'fp-levels', label: t('Kondygnacje', 'Levels'), commands: levels.map(l => ({ id: 'lv-' + l.component, label: `${l.level} (${fmtNum(l.elevation / 1000, locale, 2)} m)`, icon: ICON.level, onClick: () => openLevel(l.component), active: l.component === compId, size: 'small' as const })) }] : []),
+    ] }], home);
+  }, [ribbonKey, framed]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => frameRef.current?.setRibbon([], []), []);
+  const hintText = pending ? '' : tool.hint(locale);
+  const statusKey = JSON.stringify([hintText, snap?.label[locale] ?? '', scaleLabel(view.current), selection.length]);
+  useEffect(() => {
+    if (!framed || !frame) return;
+    frame.setStatus([
+      { id: 'hint', text: hintText },
+      ...(snap ? [{ id: 'snap', text: '⌖ ' + snap.label[locale] }] : []),
+      ...(snapsOn ? [] : [{ id: 'snapoff', text: t('Przyciąganie wył.', 'Snapping off'), tone: 'warning' as const }]),
+      { id: 'scale', text: scaleLabel(view.current) },
+      ...(selection.length ? [{ id: 'sel', text: t(`zaznaczono ${selection.length}`, `${selection.length} selected`) }] : []),
+      ...(readOnly ? [{ id: 'ro', text: t('tylko do odczytu', 'read-only'), tone: 'warning' as const }] : []),
+    ]);
+  }, [statusKey, framed, snapsOn, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => frame?.registerLifecycle({
+    canDeactivate: () => !previewing.current,
+    onDeactivate: () => ({ view: { ...view.current }, tool: toolRef.current }),
+    hasUncommittedToolState: () => tools[toolRef.current].busy(),
+    discardToolState: () => { tools[toolRef.current].cancel(); },
+    commitToolState: () => { tools[toolRef.current].cancel(); },
+  }), [frame]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {   // restore the view of the last visit to this tab
+    const r = frame?.restored as { view?: View } | undefined;
+    if (r?.view && api.current) api.current.setView(r.view);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const fields = tool.fields();
-  const initialBox = useMemo(() => planBounds(base) ?? [-1000, -1000, 9000, 7000] as [number, number, number, number], []); // eslint-disable-line react-hooks/exhaustive-deps
+  const boundsKey = JSON.stringify(planBounds(base)?.map(v => Math.round(v / 100)));
+  const initialBox = useMemo(() => planBounds(base) ?? [-1000, -1000, 9000, 7000] as [number, number, number, number], [boundsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Screen area covered by bottom sheets (phone) – fitting keeps the plan visible above them. */
+  const insets = useCallback(() => {
+    const host = root.current?.querySelector('.fp-canvas')?.getBoundingClientRect();
+    if (!host || typeof document === 'undefined') return {};
+    let bottom = Math.max(0, host.bottom - (window.visualViewport?.height ?? window.innerHeight));   // canvas below the fold
+    for (const el of document.querySelectorAll('.sh-edpane.is-sheet, .mh-sheet, .mh-valuebox.phone')) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top < host.bottom && r.bottom > host.top + 40) bottom = Math.max(bottom, host.bottom - r.top);
+    }
+    return { bottom: Math.min(bottom, host.height * 0.6) };
+  }, []);
 
   const ctxItems = (hit: string | null): ContextItem[] => {
     const items: ContextItem[] = [];
@@ -314,7 +418,7 @@ export default function FloorplanEditor(props: EditorProps) {
     return undefined;
   };
   const inspector = (
-    <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select}
+    <Inspector sol={sol} params={params} selection={selection} locale={locale} emit={emit} select={select} readOnly={readOnly}
       sourceOf={sourceOf} />
   );
   const size = api.current?.size();
@@ -323,7 +427,8 @@ export default function FloorplanEditor(props: EditorProps) {
 
   return (
     <div ref={root} className={'fp-editor' + (phone ? ' is-phone' : '')} tabIndex={0} onKeyDown={onKey} onKeyUp={onKeyUp} aria-label={t('Edytor rzutu', 'Floor plan editor')}>
-      <div className="fp-ribbon" role="toolbar" aria-label={t('Narzędzia rzutu', 'Plan tools')}>
+      <div className={'fp-ribbon' + (framed ? ' framed' : '')} role="toolbar" aria-label={t('Narzędzia rzutu', 'Plan tools')} hidden={framed && !['wall', 'opening', 'room'].includes(toolId) && !pages.length}>
+        {!framed && <>
         <div className="grp" role="group" aria-label={t('Rysuj', 'Draw')}>
           {(['select', 'wall', 'opening', 'room'] as ToolId[]).map(id => (
             <button key={id} type="button" className={'tool' + (toolId === id ? ' on' : '')} aria-pressed={toolId === id} title={withShortcut(t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), TOOL_ACTION[id], scheme)} onClick={() => activate(id)}>
@@ -342,6 +447,7 @@ export default function FloorplanEditor(props: EditorProps) {
               <span aria-hidden="true">{TOOL_LABEL[id][2]}</span><span className="lbl">{t(TOOL_LABEL[id][0], TOOL_LABEL[id][1])}</span>
             </button>))}
         </div>
+        </>}
         <div className="grp opts" role="group" aria-label={t('Opcje narzędzia', 'Tool options')}>
           {toolId === 'wall' && <>
             <label>{t('Typ', 'Type')}<select value={opts.wallType.id} onChange={e => setOpts(o => ({ ...o, wallType: wallTypes.find(w => w.id === e.target.value)! }))}>{wallTypes.map(w => <option key={w.id} value={w.id}>{w.name[locale]}</option>)}</select></label>
@@ -353,6 +459,7 @@ export default function FloorplanEditor(props: EditorProps) {
           {toolId === 'opening' && <label>{t('Rodzaj', 'Type')}<select value={opts.opening.id} onChange={e => setOpts(o => ({ ...o, opening: OPENING_PRESETS.find(x => x.id === e.target.value)! }))}>{OPENING_PRESETS.map(x => <option key={x.id} value={x.id}>{x.name[locale]}</option>)}</select></label>}
           {toolId === 'room' && <label>{t('Nazwa', 'Name')}<input value={opts.roomName} placeholder={t('Pomieszczenie', 'Room')} onChange={e => setOpts(o => ({ ...o, roomName: e.target.value }))} /></label>}
         </div>
+        {framed ? (pages.length > 0 && <div className="grp view"><label className="range">{t('Krycie podkładu', 'Underlay opacity')} {Math.round(underlayOpacity * 100)} %<input type="range" min={0} max={100} step={5} value={Math.round(underlayOpacity * 100)} onChange={e => setUnderlayOpacity(Number(e.target.value) / 100)} /></label></div>) :
         <div className="grp view" role="group" aria-label={t('Widok', 'View')}>
           {levels.length > 0 && <label>{t('Kondygnacja', 'Level')}<select value={compId} onChange={e => openLevel(e.target.value)} disabled={levels.length < 2}>
             {levels.map(l => <option key={l.component} value={l.component}>{l.level} ({fmtNum(l.elevation / 1000, locale, 2)} m) · {l.name}</option>)}
@@ -365,12 +472,12 @@ export default function FloorplanEditor(props: EditorProps) {
           </>}
           <button type="button" className="tool sm" title={withShortcut(t('Pokaż wszystko', 'Zoom to fit'), 'view.fit', scheme)} onClick={fitAll}><span aria-hidden="true">⤢</span><span className="lbl">{t('Całość', 'Fit')}</span></button>
           <button type="button" className="tool sm" title={withShortcut(t('Skróty klawiszowe', 'Keyboard shortcuts'), 'view.help', scheme)} onClick={() => setHelp(true)}><span aria-hidden="true">?</span></button>
-        </div>
+        </div>}
       </div>
 
       <div className="fp-main">
         <div className="fp-canvas">
-          <CanvasView ref={api} list={list} overlay={overlay} initialBox={initialBox} label={t('Rzut kondygnacji', 'Floor plan')} background={PLAN_BG}
+          <CanvasView ref={api} list={list} overlay={overlay} initialBox={initialBox} insets={insets} fitPad={phone ? 0.03 : 0.06} label={t('Rzut kondygnacji', 'Floor plan')} background={PLAN_BG}
             cursor={toolId === 'select' ? (hover ? 'pointer' : 'default') : 'crosshair'} imageUrl={props.blobUrl}
             panOnDrag={panOnDrag} onPointer={onPointer} onContext={p => { const hit = candidates(p.world)[0] ?? null, r = root.current?.querySelector('.fp-canvas')?.getBoundingClientRect(); setMenu({ at: [p.screen[0] + (r?.left ?? 0), p.screen[1] + (r?.top ?? 0)], hit }); }}
             onView={v => { view.current = v; setViewTick(x => x + 1); }} />
@@ -397,7 +504,7 @@ export default function FloorplanEditor(props: EditorProps) {
         {!phone && <aside className="fp-inspector" aria-label={t('Właściwości', 'Properties')}>{inspector}</aside>}
       </div>
 
-      <div className="fp-status" role="status" aria-live="polite">
+      {!framed && <div className="fp-status" role="status" aria-live="polite">
         <span className="hint">{pending ? '' : phone && toolId === 'select' && !tool.busy() ? t('Dotknij element · jeden palec przesuwa widok · dwa palce – powiększenie · przytrzymaj – menu', 'Tap an element · one finger pans · pinch zooms · long-press – menu') : tool.hint(locale)}</span>
         {snap && <span className="snap" style={{ color: snap.color }}>⌖ {snap.label[locale]}</span>}
         <button type="button" className={'mini' + (snapsOn ? ' on' : '')} aria-pressed={snapsOn} title={withShortcut(t('Przyciąganie', 'Snapping'), 'snap.toggle', scheme)} onClick={() => setSnapsOn(s => !s)}>{t('Przyciąganie', 'Snaps')}</button>
@@ -413,7 +520,7 @@ export default function FloorplanEditor(props: EditorProps) {
         <span className="num">{scaleLabel(view.current)}</span>
         {selection.length > 0 && <span>{t(`zazn. ${selection.length}`, `${selection.length} sel.`)}</span>}
         {phone && selection.length > 0 && <button type="button" className="mini" onClick={() => setSheet(true)}>{t('Właściwości', 'Properties')}</button>}
-      </div>
+      </div>}
 
       {phone && <BottomSheet open={sheet} title={t('Właściwości', 'Properties')} onClose={() => setSheet(false)} locale={locale}>{inspector}</BottomSheet>}
       {help && <ShortcutSheet scheme={scheme} onScheme={setScheme} onClose={() => setHelp(false)} locale={locale} />}

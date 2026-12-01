@@ -540,3 +540,13 @@ command locally (`commands.ts` apply) and solve with `{ preview: true }`. Conven
 stored rule (corner offset away from the corner, migrated 'world' datum along the plan axis) – `openingDeltaSign`.
 `sdk/ui/length.ts` re-exports `kernel/length.ts parseLength` (one parser). C-01, C-02, C-03, C-04 (swing/side and
 types in PlanSolution) and C-07 remain open; C-05/C-06 are resolved.
+
+## C-09 – polish round (status)
+- C-04 done: `SolvedOpening.swing? / side? / label?` added additively (kernel/api.ts, kernel/openings.ts – tech lead
+  approved); door swings drawn from them (swing 'L' = hinge at the gap start u0, 'R' = at u1; leaf on `side`, default +1).
+- Editor frame (IR-F-01): tool groups go to Home via `frame.setRibbon(tabs, home)`; Annotate → tab id 'insert',
+  selection filter → 'analyze', view/snap/levels → 'view' (merged by EditorHost). Status texts via `frame.setStatus`;
+  `frame.highlight` drawn amber dashed; `frame.readOnly` blocks tools/dispatch; lifecycle registered (view restored).
+- Shell (F): on a phone in landscape (844×390) the shell chrome (header, tabs, ribbon, status) leaves ~150 px for the
+  canvas and the page scrolls; the editor fits the plan into the visible part only. Suggest the phone layout (or a
+  compact ribbon) whenever height < 520 px.

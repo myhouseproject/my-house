@@ -277,3 +277,15 @@ describe('driving dimensions', () => {
     expect((items[0] as { text: string }).text).toContain('≠');
   });
 });
+
+import { roomTags } from './display';
+describe('room label decluttering', () => {
+  it('full tags when zoomed in, id only or hidden when zoomed out, never overlapping', () => {
+    const s = sol();
+    const near = roomTags(s, { locale: 'pl', k: 0.2 }).map(i => (i as { text: string }).text);
+    expect(near).toContain('R01 · Pokój dzienny');
+    const far = roomTags(s, { locale: 'pl', k: 0.012 }).map(i => (i as { text: string }).text);
+    expect(far.every(t => !t.includes('·'))).toBe(true);
+    expect(roomTags(s, { locale: 'pl', k: 0.001 })).toEqual([]);
+  });
+});
