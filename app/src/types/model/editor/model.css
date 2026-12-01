@@ -58,7 +58,7 @@
 .mh-editor .me-navbtns .icon-btn{background:#ffffffee;font-size:16px}
 .mh-editor .me-dragchip,.mh-editor .me-hover,.mh-editor .me-banner{position:absolute;left:50%;transform:translateX(-50%);z-index:3;border-radius:999px;padding:3px 12px;font-size:12px;pointer-events:none}
 .mh-editor .me-dragchip{top:12px;background:#d9480f;color:#fff;font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
-.mh-editor .me-hover{bottom:12px;background:#111827cc;color:#fff}
+.mh-editor .me-hover{top:12px;left:12px;transform:none;background:#111827cc;color:#fff;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mh-editor .me-banner{top:12px;background:var(--warn-bg);color:var(--warn-fg);border:1px solid var(--warn-line)}
 .mh-editor .me-empty,.mh-editor .me-glerror{position:absolute;inset:auto 16px 60px 16px;z-index:2;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;max-width:420px}
 .mh-editor .me-glerror{border-color:var(--err-line);background:var(--err-bg);color:var(--err-fg)}

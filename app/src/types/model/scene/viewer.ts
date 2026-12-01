@@ -59,6 +59,7 @@ export class ModelViewer {
   private ray = new THREE.Raycaster();
   private framed = false;
   private hoverItem: string | null = null;
+  private lastHover = 0;
   readonly tier: Tier;
 
   constructor(host: HTMLElement, opts: { tier: Tier; reducedMotion: boolean; events: ViewerEvents }) {
@@ -232,24 +233,35 @@ export class ModelViewer {
     this.gizmoSpec = g;
     for (const o of [...this.gizmo.children]) { this.gizmo.remove(o); (o as THREE.Mesh).geometry.dispose(); ((o as THREE.Mesh).material as THREE.Material).dispose(); }
     if (g) {
+      // built at unit size around the origin; scaled every frame to a constant screen size
       const o = toViewer(g.origin), axis = toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]), dir = new THREE.Vector3(...axis);
       const mat = () => new THREE.MeshBasicMaterial({ color: 0xd9480f, depthTest: false, transparent: true, opacity: 0.95 });
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, g.reach * 2, 10), mat());
-      shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); shaft.position.set(...o);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2, 10), mat());
+      shaft.quaternion.copy(q);
       this.gizmo.add(shaft);
       for (const s of [1, -1]) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 16), mat());
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34, 16), mat());
         cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().multiplyScalar(s));
-        cone.position.set(o[0] + axis[0] * g.reach * s, o[1] + axis[1] * g.reach * s, o[2] + axis[2] * g.reach * s);
+        cone.position.copy(dir).multiplyScalar(s);
         this.gizmo.add(cone);
       }
-      // generous invisible grab volume
-      const grab = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, g.reach * 2.3, 8), new THREE.MeshBasicMaterial({ visible: false }));
-      grab.quaternion.copy(shaft.quaternion); grab.position.set(...o);
+      const grab = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.5, 8), new THREE.MeshBasicMaterial({ visible: false }));
+      grab.quaternion.copy(q);
       this.gizmo.add(grab);
+      this.gizmo.position.set(...o);
       this.gizmo.children.forEach(c => { c.renderOrder = 12; c.userData.gizmo = true; });
+      this.scaleGizmo();
     }
     this.dirty = true;
+  }
+
+  /** Keep the gizmo at a constant on-screen size (≈ 7 % of the view height per arm, never shorter than `reach`). */
+  private scaleGizmo() {
+    if (!this.gizmoSpec) return;
+    const d = this.camera.position.distanceTo(this.gizmo.position);
+    const s = Math.max(this.gizmoSpec.reach * 0.5, d * Math.tan((this.camera.fov * Math.PI) / 360) * 0.14);
+    if (Math.abs(this.gizmo.scale.x - s) > 1e-4) this.gizmo.scale.setScalar(s);
   }
 
   // ---------- camera ----------
@@ -346,10 +358,15 @@ export class ModelViewer {
     }
     if (d?.kind === 'gizmo' && this.gizmoSpec) {
       const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
-      if (s !== null) this.events.onGizmoDrag?.((s - d.s0) * 1000, false, { shift: e.shiftKey, alt: e.altKey });
+      if (s !== null) {
+        const o = toViewer(g.origin), a = toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]), k = s - d.s0;
+        this.gizmo.position.set(o[0] + a[0] * k, o[1] + a[1] * k, o[2] + a[2] * k); this.dirty = true;
+        this.events.onGizmoDrag?.(k * 1000, false, { shift: e.shiftKey, alt: e.altKey });
+      }
       return;
     }
-    if (e.pointerType === 'mouse' && !e.buttons && this.events.onHover) {
+    if (e.pointerType === 'mouse' && !e.buttons && this.events.onHover && performance.now() - this.lastHover > 40) {
+      this.lastHover = performance.now();
       const hit = this.composer.pick(this.ndc(e));
       const id = hit?.item.pick ?? null;
       if (id !== this.hoverItem) { this.hoverItem = id; this.composer.setHover(id); this.dirty = true; this.events.onHover(hit?.item ?? null); }
@@ -381,6 +398,7 @@ export class ModelViewer {
       if (d.kind === 'gizmo' && this.gizmoSpec) {
         const g = this.gizmoSpec, s = this.axisParam(e, toViewer(g.origin), toViewer(g.axis === 'x' ? [1, 0, 0] : [0, 1, 0]));
         this.events.onGizmoDrag?.(s === null ? 0 : (s - d.s0) * 1000, true, { shift: e.shiftKey, alt: e.altKey });
+        this.gizmo.position.set(...toViewer(g.origin));
       }
       this.down = null;
       return;
@@ -415,6 +433,7 @@ export class ModelViewer {
     const dist = this.camera.position.distanceTo(this.controls.target);
     this.camera.near = Math.max(0.02, dist / 400); this.camera.far = Math.max(200, dist * 30); this.camera.updateProjectionMatrix();
     if (this.capsDirty) this.rebuildCaps();
+    this.scaleGizmo();
     this.composer.syncEdges();
     this.renderer.render(this.scene, this.camera);
   };
