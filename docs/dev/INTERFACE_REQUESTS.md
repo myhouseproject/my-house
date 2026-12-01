@@ -898,6 +898,19 @@ conformance kit skip contract validation for `undefined` on such ports (optional
   (placeholder colour) are used; the GLB still needs `transform.rotDeg` (about +z from +x) – please keep that convention.
 - Draco/meshopt-compressed GLBs: the model viewer's GLTFLoader has no decoders yet (counted as failed, box stays).
   B bundles them in the library editor; moving that loader setup into the shared sdk/three (E-R5) would cover both.
+
+## A2-08 – integration round (status)
+- E-R6 / B-10 done: products come from ProductRef 1.0 or 1.1 (`productsOf()` of contracts/r2b.ts – whole library
+  catalogue; categories tile/board/paint/material are finishes, fixtures and furniture are skipped). Bands and pieces carry
+  the library URN `<ws>/<lib>#<id>` (a band that stored the bare id or `#id` is resolved to the URN). Pieces are
+  published for every tiles/boards/panel band of every option.
+- D-R2-06 confirmed, no rename needed: `cladding.assignProduct { surface, product }` works as the façade sends it
+  (kind defaults to tile, band = whole surface; `surface` may be the element id 'R07.S2' – it updates the existing finish
+  of the full SurfaceSet URN instead of adding a second one). `cladding.setOrigin { surface, x, y }` is accepted as an
+  alias of `{ surface, band, origin: [u, v] }` (first tile band when `band` is omitted).
+- D-R2-08 done for cladding: ServicePointSet points with `surface` + `u_mm` + `height_mm` (1.1) – or a plan position
+  projected through `frame3d` – are drawn on the wall view (glyph + label + u/h) and listed in the cut analysis; the
+  cut-list Table gets a `points` column ("Otwory na punkty") and rows for full tiles that need a hole.
 ---
 
 # R2 – F platform
@@ -1100,3 +1113,31 @@ Task recommendations use type ids only; suggested connections are resolved from 
 (`shell/canvas/graph contractsCompatible`), loop-safe, inputs with default policy `pinned` start as `review`.
 `flows.test.ts` fails if a flow recommends an unregistered type or a suggested pair no longer has compatible ports –
 adjust `flows/library.ts FEEDS` when you remove a port.
+
+## A2-09 – Finishes (owner priority) and FinishLayout 1.1 (registered, approved by the tech lead)
+- Cladding is now **Wykończenia / Finishes** (type id stays `myhouse.cladding`): floors, walls, ceilings and trims.
+  Families: tiles / stone / veneer (pieces + cut plan), boards / laminate / vinyl (pieces, stagger pattern), wall panels,
+  paint (NCS / RAL / manufacturer code, primer + coats), decorative plaster, microcement / epoxy (`resin`), wallpaper
+  (roll, repeat, match → drops and rolls), slats / lamele (module, gap, battens), carpet (roll strips), ceiling systems
+  (plasterboard with drops / levels / LED cove / hatches, suspended grid, stretch, slat, acoustic), floor build-up layers
+  (finished floor level), trims (skirting with corners and door ends, cornice, corner beads, transitions, edge profiles),
+  expansion gap; cost per line when the product has a price in a matching unit.
+- **FinishLayout@1.1.0** (`contracts/r2.ts`, CATALOGUE_V1; 1.0.0 stays registered in SUPERSEDED_V1; CHANGELOG entry;
+  `sdk/ports.ts C.FinishLayout = '1.1.0'`): band kinds `wallpaper | slats | carpet | resin | ceiling | veneer`, band
+  `finish`, `colour {system, code, hex?}`, `module {width_mm, gap_mm?, length_mm?, repeat_mm?, match?}`,
+  `ceiling {system, drop_mm?, levels?, cove?, hatches?}`, `layers[]`; finish `finishedLevel_mm`, `expansionGap_mm`,
+  `trims[] {kind, product?, length_m, height_mm?, profile?, corners?}`. Pieces are published for tiles, boards, panel and
+  veneer bands; the other kinds are area finishes (E: paint-like fill with `colour.hex` or the product swatch; wallpaper
+  drops every `module.width_mm`, slats `width + gap` stripes, ceiling board joints; C: same on unfoldings and plans).
+- New commands: `cladding.applyToSurfaces { surfaces[], product, productKind? }` (whole floor / all walls / whole room in
+  one click), `cladding.setTrims { surface, trims?, skirtingProfile?, skirtingHeight_mm?, expansionGap_mm? }`.
+- Requests: (B) ProductRef 1.2 optional `kind` (the Finishes product families above), `roll {width_mm, length_mm}`,
+  `repeat_mm`, `coverage` – today the library category (tile/board/paint/material) + tags/name refine the family.
+  (E/C) render the new kinds as described above.
+
+## A2-10 (F, shell) – editor area grows with the component panel instead of scrolling it
+With the "Panel składnika" open on Inputs & outputs, a type with five inputs (cladding) makes `.sh-edbody` / `.sh-editor`
+taller than the viewport (812 px split → 1335 px editor): the side panel's content height drives the flex row, so
+canvas editors are fitted into an area that extends below the screen. Suggest `min-height: 0` on `.sh-edbody` and
+`.sh-editor` and `overflow: auto` on the panel body. The cladding root is now `flex: 1 1 0; min-height: 0; overflow: hidden`
+so it never drives the height itself.

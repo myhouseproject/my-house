@@ -1,21 +1,22 @@
-// Cladding (Okładziny) – tile layouts, boards, paint and plaster per surface with options A/B/C (E19).
+// Finishes (Wykończenia; type id 'cladding') – every interior finish of floors, walls and ceilings per surface, with tile
+// layouts and cut plans, build-up, trims and options A/B/C (E19 + owner priority 'all interior finishes').
 // Inputs: surfaces of a room (SurfaceSet, review policy, element filter), products (ProductRef, pinned), patterns
 // (PatternLibrary, pinned), service points (snaps for the start point). Without a connected room the component
 // still works on free-form surfaces (ux principle 2). Outputs: FinishLayout@1 (frozen R2 contract), Quantities,
 // Drawing2D (unfolded surfaces), Table (cut list for the tiler) and VariantSet (options for the decision board).
-import { definePart, definePlugin, input, output } from '../../sdk';
+import { OPTIONS_PART, OptionsPartSchema, definePart, definePlugin, input, output, withOptions } from '../../sdk';
 import { commands } from './commands';
-import { checks, measures, outputs } from './compute';
+import { checks, measures, optionMeasures, optionSummary, outputs } from './compute';
 import { fixtures } from './fixtures';
-import { CLADDING, CladdingPart, ICON, OPTIONS, OptionsPart, emptyCladding, emptyOptions } from './model';
+import { CLADDING, CladdingPart, FINISHES, FinishesPart, ICON, emptyCladding, emptyFinishes, migrateOptionsPart } from './model';
 
-const plugin = definePlugin({
+const base = definePlugin({
   manifest: {
     id: 'myhouse.cladding', version: '1.0.0',
-    name: { pl: 'Okładziny', en: 'Cladding' },
+    name: { pl: 'Wykończenia', en: 'Finishes' },
     description: {
-      pl: 'Płytki, deski, panele, farba i tynk dekoracyjny na powierzchniach pomieszczenia: wzór, fuga, punkt startu, pasy wysokości, docinki z regułą minimum, opcje A/B/C i ilości z zapasem.',
-      en: 'Tiles, boards, panels, paint and decorative plaster on room surfaces: pattern, joint, start point, height bands, cuts with a minimum rule, options A/B/C and quantities with waste.',
+      pl: 'Wykończenia podłóg, ścian i sufitów pomieszczenia: płytki z planem docinek, deski i panele, farba z systemem koloru, tynk i mikrocement, tapeta, lamele, sufity g-k i podwieszane, warstwy podłogi, listwy i profile; opcje A/B/C, ilości z zapasem, opakowania i koszt.',
+      en: 'Room finishes for floors, walls and ceilings: tiles with a cut plan, boards and laminate, paint with colour systems, plaster and microcement, wallpaper, slats, plasterboard and suspended ceilings, floor build-up, trims; options A/B/C, quantities with waste, packs and cost.',
     },
     category: 'interiors', icon: ICON,
     ports: {
@@ -27,11 +28,10 @@ const plugin = definePlugin({
         input('placements', 'PlacementSet', '0..n', { pl: 'Armatura i meble', en: 'Fixtures' }),
       ],
       outputs: [
-        output('layout', 'FinishLayout', { pl: 'Układ okładzin', en: 'Finish layout' }, 'heavy'),
+        output('layout', 'FinishLayout', { pl: 'Układ wykończeń', en: 'Finish layout' }, 'heavy'),
         output('quantities', 'Quantities', { pl: 'Ilości', en: 'Quantities' }),
         output('view', 'Drawing2D', { pl: 'Rozwinięcie ścian', en: 'Wall unfolding' }),
         output('cuts', 'Table', { pl: 'Lista docinek', en: 'Cut list' }),
-        output('options', 'VariantSet', { pl: 'Opcje A/B/C', en: 'Options A/B/C' }),
       ],
     },
     suggestedSources: [
@@ -43,8 +43,8 @@ const plugin = definePlugin({
     maturity: 'basic',
   },
   definition: {
-    parts: { [CLADDING]: definePart(CladdingPart), [OPTIONS]: definePart(OptionsPart) },
-    create: () => ({ [CLADDING]: emptyCladding(), [OPTIONS]: emptyOptions() }),
+    parts: { [CLADDING]: definePart(CladdingPart), [FINISHES]: definePart(FinishesPart) },
+    create: () => ({ [CLADDING]: emptyCladding(), [FINISHES]: emptyFinishes() }),
   },
   outputs,
   commands,
@@ -53,5 +53,14 @@ const plugin = definePlugin({
   ui: { editor: () => import('./editor') },
   fixtures: async () => fixtures(plugin)(),
 });
+
+// Options A/B/C through sdk/options (R2-F-01): finishes.yaml is the optioned part; `cladding.option.*` commands and the
+// `variants` VariantSet output come from the wrapper. options.yaml is version 2 here: version 1 was the pre-adoption
+// cladding layout ({ active, options[] }), migrated by `migrateOptionsPart` (an sdk/options v1 payload passes through).
+const wrapped = withOptions(base, {
+  parts: [FINISHES], measures: optionMeasures, summary: optionSummary,
+  label: { pl: 'Opcje A/B/C', en: 'Options A/B/C' },
+});
+const plugin = { ...wrapped, definition: { ...wrapped.definition, parts: { ...wrapped.definition.parts, [OPTIONS_PART]: definePart(OptionsPartSchema, 2, { 1: old => migrateOptionsPart(old) as never }) } } };
 
 export default plugin;
