@@ -193,3 +193,28 @@ describe('shadow with the real engine', () => {
     expect(rt.getSnapshot().statuses.mdl.freshness).toBe('stale');   // not persisted
   });
 });
+
+describe('workspace ZIP export (E02-F04-S02)', () => {
+  it('re-imports into an empty store with identical definition hashes and no engine cache', async () => {
+    const { definitionHash } = await import('../engine/engine');
+    const { readZip, entryText } = await import('../store/zip');
+    const { rt, a, s } = await seeded();
+    const file = new File([new Uint8Array([9, 8, 7])], 'szkic.png', { type: 'image/png' });
+    const st = await rt.stageFile(a, file);
+    rt.dispatch({ type: 'core.updateSettings', target: `test-house/${a}`, payload: { settings: { photo: st.path } } });
+    await rt.save();
+    const zip = await rt.exportWorkspaceZip();
+    const entries = readZip(new Uint8Array(await zip.arrayBuffer()));
+    expect(entries.map(e => e.path)).toContain(st.path);
+    expect(entries.filter(e => e.path.endsWith('component.yaml')).every(e => !/^state:/m.test(entryText(e)))).toBe(true);
+    const fresh = createRuntime(deps());
+    await fresh.ready;
+    expect(await fresh.importWorkspaceZip(zip)).toBe('test-house');
+    await fresh.openWorkspace('test-house');
+    for (const id of [a, s]) {
+      const x = rt.component(id)!, y = fresh.component(id)!;
+      expect(await definitionHash(y.component, y.parts)).toBe(await definitionHash(x.component, x.parts));
+    }
+    await expect(fresh.importWorkspaceZip(zip)).rejects.toThrow(/już istnieje/);
+  });
+});
