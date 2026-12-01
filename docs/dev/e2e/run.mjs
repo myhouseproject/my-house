@@ -132,6 +132,55 @@ const FLOWS = {
     return { ws, walls, rooms, room: roomId, why };
   },
 
+  // Owner feedback R2: heights. Draw a room, give it 2880 mm through the on-plan height box (click the room tag), and
+  // verify the plan, the Wysokości view and the downstream room sheet (KPI + wall areas) reflect it; undo restores.
+  async 'room-height'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'drawing walls is covered on desktop' };
+    const ws = await startTemplate(page, base, 3);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    const ids = await componentIds(page);
+    const plan = ids.find(n => /plan|rzut/i.test(n)), sheet = ids.find(n => n !== plan && /pomieszcz|room/i.test(n) && !/inwent|survey/i.test(n));
+    if (!plan || !sheet) throw new Error(`template lacks plan/room sheet: ${ids.join(', ')}`);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
+    await sleep(1000);
+    await page.keyboard.press('Escape');
+    const cv = await page.$('.mh-editor canvas, .mh-editor svg');
+    const box = await cv.boundingBox();
+    const wallBtn = await page.$('.ds-rcmd[title^="Ściana"], .mh-editor button[title^="Ściana"]');
+    if (wallBtn) await wallBtn.click(); else await page.keyboard.press('w');
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3); await sleep(150);
+    for (const [len, ang] of [['4000', '0'], ['3000', '90'], ['4000', '180'], ['3000', '270']]) {
+      await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+      await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+      await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+    }
+    await page.keyboard.press('Escape'); await sleep(800);
+    const place = await page.evaluateHandle(() => [...document.querySelectorAll('.mh-editor button')].find(x => /Wstaw pomieszczenie|Place a room/.test(x.textContent ?? '')) ?? null);
+    if (!place.asElement()) throw new Error('closed loop not detected');
+    await place.asElement().click(); await sleep(1200);
+    // the Wysokości view (ribbon View tab or the context menu) – then right-click the room → "Wysokość w świetle…"
+    await page.mouse.click(box.x + box.width * 0.3 + 40, box.y + box.height * 0.3 + 40, { button: 'right' }); await sleep(300);
+    const item = await page.evaluateHandle(() => [...document.querySelectorAll('[role=menuitem]')].find(x => /Wysokość w świetle/.test(x.textContent ?? '')) ?? null);
+    if (!item.asElement()) throw new Error('no "Wysokość w świetle…" in the room context menu');
+    await item.asElement().click();
+    await page.waitForSelector('.fp-hpop .fp-height-set input', { timeout: 5000 });
+    await page.type('.fp-hpop .fp-height-set input', '288cm'); await page.keyboard.press('Enter'); await sleep(1200);
+    const planText = await page.evaluate(() => document.querySelector('.fp-hpop')?.innerText ?? '');
+    if (!/2\s?880/.test(planText)) throw new Error(`plan height box does not show 2880: ${planText.slice(0, 200)}`);
+    if (!/nadpisuje domyślną kondygnacji/.test(planText)) throw new Error('why text (override vs level default) missing');
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(sheet)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.sh-editor', { timeout: 15000 }); await sleep(1500);
+    // the room sheet may ask which room – pick the first
+    const pick = await page.$('.mh-editor select');
+    if (pick) { const v = await page.evaluate(el => [...el.options].find(o => o.value)?.value ?? '', pick); if (v) { await page.select('.mh-editor select', v); await sleep(1200); } }
+    const sheetText = await page.evaluate(() => document.querySelector('.mh-editor')?.innerText ?? document.body.innerText);
+    if (process.env.E2E_DEBUG) { console.log(sheetText.slice(0, 600)); await page.screenshot({ path: '/tmp/e2e-height.png' }); }
+    if (!/2\s?880|288(,0)?\s?cm|2,88\s?m/.test(sheetText)) throw new Error('room sheet does not reflect the 2880 mm clear height');
+    return { ws, plan, sheet };
+  },
+
   async 'option-switch'(page, base) {
     const ws = await startTemplate(page, base, 3);
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });

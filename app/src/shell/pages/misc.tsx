@@ -46,6 +46,11 @@ export function SettingsPage({ section }: { section?: string }) {
           <p className="ds-hint" style={{ margin: 0 }}>{t('dev.lead')}</p>
         </section>
         <section className="ds-card sh-section">
+          <h2 className="ds-h3">{t('nav.sources')}</h2>
+          <p className="ds-hint" style={{ margin: 0 }}>{t('set.sources')}</p>
+          <div><Button icon={I.plug} onClick={() => navigate({ page: 'sources' })}>{t('nav.sources')}</Button></div>
+        </section>
+        <section className="ds-card sh-section">
           <h2 className="ds-h3">{t('set.data')}</h2>
           <p className="ds-hint" style={{ margin: 0 }}>{t('set.dataLead')}</p>
           <div><Button icon={I.download} onClick={() => void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') }))}>{t('wsp.export')}</Button></div>

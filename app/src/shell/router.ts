@@ -1,5 +1,5 @@
 // Hash routing with stable deep links (ux.md §2.8, E01-F06-S01). Pure functions – no DOM access here.
-//   #/home  #/create?ws=&type=  #/browse?tab=&q=  #/library  #/approvals  #/capture?type=  #/help  #/settings/{section}
+//   #/home  #/create?ws=&type=  #/browse?tab=&q=  #/library  #/approvals  #/capture?type=  #/help  #/sources  #/settings/{section}
 //   #/w/{ws}?folder=&cat=&type=&status=&q=     components list
 //   #/w/{ws}/connections?mode=&focus=           canvas
 //   #/w/{ws}/variants|changes|members|settings|recycle
@@ -32,6 +32,7 @@ export type Route =
   | { page: 'approvals' }
   | { page: 'capture'; type?: string }
   | { page: 'help' }
+  | { page: 'sources' }
   | { page: 'settings'; section?: string }
   | { page: 'workspace'; ws: WorkspaceId; tab: 'components'; filters: ListFilters }
   | { page: 'workspace'; ws: WorkspaceId; tab: 'connections'; mode?: CanvasMode; focus?: ComponentId; canvas?: string }
@@ -76,6 +77,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
   if (a === 'approvals') return { route: { page: 'approvals' } };
   if (a === 'capture') return { route: { page: 'capture', type: opt(q.get('type')) } };
   if (a === 'help') return { route: { page: 'help' } };
+  if (a === 'sources') return { route: { page: 'sources' } };
   if (a === 'settings') return { route: { page: 'settings', section: b } };
   if (a === 'w' && b) {
     if (c === 'c' && d) {
@@ -119,6 +121,7 @@ export function formatRoute(r: Route): string {
     case 'approvals': return '#/approvals';
     case 'capture': return '#/capture' + qs([['type', r.type]]);
     case 'help': return '#/help';
+    case 'sources': return '#/sources';
     case 'settings': return '#/settings' + (r.section ? '/' + enc(r.section) : '');
     case 'workspace': {
       const base = `#/w/${enc(r.ws)}`;

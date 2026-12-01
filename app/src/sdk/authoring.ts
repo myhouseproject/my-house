@@ -1,7 +1,7 @@
 // Authoring modes (docs/design/AUTHORING-MODES.md): File, YAML, Drawing, Other interaction (form, capture,
 // assistant, templates), External connector. Every mode writes the same canonical parts through commands; this module
 // tells the shell which modes a type offers and carries the mode as provenance on every changeset.
-import type { AuthoringMode, ComponentTypePlugin } from './plugin';
+import type { AuthoringDecl, AuthoringMode, ComponentTypeManifest, ComponentTypePlugin } from './plugin';
 
 export const AUTHORING_MODES: AuthoringMode[] = ['file', 'yaml', 'draw', 'form', 'capture', 'assistant', 'external'];
 export const MODE_LABEL: Record<AuthoringMode, { pl: string; en: string; verb: { pl: string; en: string } }> = {
@@ -19,8 +19,16 @@ export interface ChangeMode { mode: AuthoringMode; source?: string }
 
 /** Modes a type offers: its declaration, or defaults (YAML + form always; file when an importer matches; drawing for
  *  2D/3D editors; capture when the type has a capture hook). Order = the order the shell shows them. */
+/** The manifest's authoring declaration in the full form (array form and the 'drawing' alias normalised). */
+export function authoringDecl(m: Pick<ComponentTypeManifest, 'authoring'> | undefined): AuthoringDecl | undefined {
+  const a = m?.authoring;
+  if (!a) return undefined;
+  const norm = (xs: readonly string[]) => [...new Set(xs.map(x => (x === 'drawing' ? 'draw' : x)).filter((x): x is AuthoringMode => (AUTHORING_MODES as string[]).includes(x)))];
+  return Array.isArray(a) ? { modes: norm(a) } : { ...a, modes: norm(a.modes) };
+}
+
 export function authoringOf(plugin: ComponentTypePlugin, hasImporter = false): AuthoringMode[] {
-  const d = plugin.manifest.authoring?.modes;
+  const d = authoringDecl(plugin.manifest)?.modes;
   const set = new Set<AuthoringMode>(d ?? []);
   if (!d) {
     if (hasImporter || plugin.manifest.capabilities.includes('import')) set.add('file');

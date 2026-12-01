@@ -18,6 +18,7 @@ function railActive(route: Route): string {
     case 'approvals': return 'approvals';
     case 'capture': return 'capture';
     case 'settings': return 'settings';
+    case 'sources': return 'sources';
     case 'help': return 'help';
     case 'workspace': case 'component': return 'ws:' + route.ws;
     default: return '';
@@ -62,6 +63,7 @@ export function Rail({ assistant, onAssistant }: { assistant: boolean; onAssista
         <span className="sh-rail__icon"><Icon d={I.assistant} size={20} /></span><span className="sh-rail__label">{t('nav.assistant')}</span>
       </button>
       <span className="ds-grow" />
+      {item('sources', I.plug, t('nav.sources'), href({ page: 'sources' }))}
       {item('settings', I.settings, t('nav.settings'), href({ page: 'settings' }))}
       {item('help', I.help, t('nav.help'), href({ page: 'help' }))}
     </nav>
@@ -157,6 +159,7 @@ function usePageTitle(): string {
     case 'library': return t('nav.library');
     case 'approvals': return t('nav.approvals');
     case 'settings': return t('nav.settings');
+    case 'sources': return t('nav.sources');
     case 'help': return t('nav.help');
     case 'workspace': return snap.workspaces.find(w => w.id === route.ws)?.name ?? route.ws;
     case 'component': return snap.current?.components[route.id]?.component.name ?? route.id;

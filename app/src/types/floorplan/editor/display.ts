@@ -29,6 +29,10 @@ export interface PlanDisplayOptions {
   k?: number;
   /** Element ids hidden from the static layer (being previewed in the overlay). */
   hide?: ReadonlySet<string>;
+  /** R2 Wysokości view: room fill by clear height (falls back to the plain room fill). */
+  roomFill?(id: string): string | undefined;
+  /** R2 heights: values and Δ badges drawn above the tags (not pickable). */
+  heights?: DItem[];
 }
 
 export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): DisplayList {
@@ -37,11 +41,12 @@ export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): Disp
   if (o.underlay?.length) layers.push({ id: 'underlay', items: o.underlay, opacity: o.underlayOpacity ?? 0.4, pickable: false });
   if (o.ghost) layers.push({ id: 'ghost', opacity: 0.15, pickable: false, items: wallItems(o.ghost, () => undefined, new Set()) });
 
-  const rooms: DItem[] = sol.rooms.filter(r => !hide.has(r.id)).map(r => ({ k: 'path', id: o.urn(r.id), pts: r.polygon, closed: true, style: { fill: ROOM_FILL, stroke: ROOM_STROKE, width: 1 } }));
+  const rooms: DItem[] = sol.rooms.filter(r => !hide.has(r.id)).map(r => ({ k: 'path', id: o.urn(r.id), pts: r.polygon, closed: true, style: { fill: o.roomFill?.(r.id) ?? ROOM_FILL, stroke: ROOM_STROKE, width: 1 } }));
   layers.push({ id: 'rooms', items: rooms });
   layers.push({ id: 'walls', items: wallItems(sol, o.urn, hide) });
   layers.push({ id: 'openings', items: openingItems(sol, o.urn, hide) });
   layers.push({ id: 'tags', items: roomTags(sol, o), pickable: false });
+  if (o.heights?.length) layers.push({ id: 'heights', items: o.heights, pickable: false });
   const ann = annotationItems(o.annotations ?? [], o, sol);
   if (ann.length) layers.push({ id: 'annotations', items: ann });
   if (o.dimensions?.length) layers.push({ id: 'dimensions', items: drivingDimItems(sol, o.dimensions, o.urn, o.locale) });

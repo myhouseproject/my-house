@@ -19,6 +19,8 @@ const S = {
   'nav.assistant': ['Asystent', 'Assistant'],
   'nav.settings': ['Ustawienia', 'Settings'],
   'nav.help': ['Pomoc', 'Help'],
+  'nav.sources': ['Źródła danych', 'Data sources'],
+  'set.sources': ['Źródła danych (mapy, działki, teren, OSM, Google)', 'Data sources (maps, parcels, terrain, OSM, Google)'],
   'nav.capture': ['Dodaj', 'Capture'],
   'nav.me': ['Ja', 'Me'],
   'nav.back': ['Wstecz', 'Back'],

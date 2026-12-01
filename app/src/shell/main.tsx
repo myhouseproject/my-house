@@ -23,8 +23,13 @@ import { EnginePanelHost } from './dev/EnginePanelHost';
 import { WhyDialogHost } from './editor/whyHost';
 import { ObjectExplorerHost } from './explorerHost';
 import { ImportHost } from './import/importHost';
+import { SourceBindingHost, registerExternalBindings } from './editor/sourceBridge';
+registerExternalBindings();   // G-01: "Nowy składnik → ze źródła" through F's source slot
 import { lazy, Suspense, createElement } from 'react';
 const CapturePage = lazy(() => import('./pages/capture').then(m => ({ default: m.CapturePage })));
+// G-01: "Źródła danych" – the page and the external sources service load in their own chunks (boot budget)
+const SourcesPage = lazy(() => import('./sources/SourcesPage').then(m => ({ default: m.SourcesPage })));
+if (typeof window !== 'undefined') void import('./sources/install').catch(() => { /* offline first load: the Site editor shows its own notice */ });
 const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
 import type { MappingDialogProps } from './editor/mappingSlot';
 
@@ -96,6 +101,7 @@ function Shell() {
     case 'capture': page = <Suspense fallback={null}><CapturePage type={route.type} /></Suspense>; break;
     case 'help': page = <PlaceholderPage title={t('nav.help')} text={t('help.lead')} icon={I.help} />; break;
     case 'settings': page = <SettingsPage section={route.section} />; break;
+    case 'sources': page = <Suspense fallback={null}><div className="sh-page"><SourcesPage locale={locale} /></div></Suspense>; break;
     case 'workspace': page = <Suspense fallback={null}><WorkspacePage route={route} /></Suspense>; full = route.tab === 'connections'; break;
     case 'component': page = <SplitHost key={route.ws + '/' + route.id} ws={route.ws} id={route.id} params={route.params} />; full = true; break;
     default: page = <NotFoundPage />;
@@ -109,6 +115,7 @@ function Shell() {
       <WhyDialogHost />
       <ObjectExplorerHost />
       <ImportHost />
+      <SourceBindingHost />
       {!isPhone && <Rail assistant={assistant} onAssistant={() => setAssistant(a => !a)} />}
       <div className="sh-mainwrap">
         <main id="sh-main" className="sh-main" tabIndex={-1}>

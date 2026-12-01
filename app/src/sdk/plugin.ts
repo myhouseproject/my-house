@@ -45,8 +45,12 @@ export interface ComponentTypeManifest {
   maturity: Maturity;
   /** R2 authoring modes (docs/design/AUTHORING-MODES.md): which modes the type supports and its importers.
    *  Optional – `sdk/authoring.ts authoringOf()` derives sensible defaults (YAML and form always, drawing for editors). */
-  authoring?: AuthoringDecl;
+  authoring?: AuthoringDecl | AuthoringModeLike[];
 }
+
+/** G-07 reconciliation: the short array form (`['file', 'yaml', 'drawing', 'form', 'external']`) is accepted too;
+ *  'drawing' is an alias of 'draw'. Read it through `sdk/authoring.ts authoringDecl()`. */
+export type AuthoringModeLike = AuthoringMode | 'drawing';
 
 export type AuthoringMode = 'file' | 'yaml' | 'draw' | 'form' | 'capture' | 'assistant' | 'external';
 export interface AuthoringDecl {

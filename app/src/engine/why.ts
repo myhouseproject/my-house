@@ -120,8 +120,10 @@ export function whyChain(ctx: Ctx, start: { urn: Urn; field?: string; component?
     if (seen.has(sig) || depth > maxDepth) return;
     seen.add(sig);
     const v = pickValue(f.record, field);
-    const derivation = ['expression', 'derivation', 'formula'].map(k => f.record[k]).find((x): x is string => typeof x === 'string');
-    let source = SOURCE_FIELDS.map(k => f.record[k]).find((x): x is string => typeof x === 'string' && !URN_RE.test(x));
+    // per-field explanation published by the producer (e.g. floor plan rooms: why.clearHeight_mm)
+    const fw = v.field ? (f.record.why as Record<string, { derivation?: string; source?: string }> | undefined)?.[v.field] : undefined;
+    const derivation = fw?.derivation ?? ['expression', 'derivation', 'formula'].map(k => f.record[k]).find((x): x is string => typeof x === 'string');
+    let source = fw?.source ?? SOURCE_FIELDS.map(k => f.record[k]).find((x): x is string => typeof x === 'string' && !URN_RE.test(x));
     if (!source && f.record.status === 'measured') {
       const spec = getPath(f.payload, 'spec.id');
       if (typeof spec === 'string') source = `${spec}/${f.key}`;

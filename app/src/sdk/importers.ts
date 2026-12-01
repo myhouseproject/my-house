@@ -6,6 +6,7 @@
 //   - 'yaml-parts': a YAML/JSON bundle of parts ({ parts: { 'walls.yaml': … } } or { 'walls.yaml': … }) for ANY type –
 //     validated against the type's part schemas, applied with core.replacePart;
 //   - 'csv-table': CSV/TSV/XLSX → a Table@1 (typed columns, rows) handed to the type's `authoring.tableCommand`.
+import { authoringDecl } from './authoring';
 import type { ComponentTypePlugin, TypeRegistry } from './plugin';
 import type { Json, ProjectState } from '../core/model';
 
@@ -49,10 +50,10 @@ export const extOf = (name: string) => (name.includes('.') ? name.slice(name.las
 
 /** Importers that can read `file` into components of `typeId` (or any type when omitted), best first. */
 export function importersFor(file: ImportFile | null, typeId?: string, plugin?: ComponentTypePlugin): { importer: Importer; score: number }[] {
-  const declared = new Set(plugin?.manifest.authoring?.importers ?? []);
+  const declared = new Set(authoringDecl(plugin?.manifest)?.importers ?? []);
   return listImporters()
     .filter(i => !typeId || i.types.includes('*') || i.types.includes(typeId) || declared.has(i.id))
-    .filter(i => i.id !== 'csv-table' || !typeId || !!plugin?.manifest.authoring?.tableCommand)
+    .filter(i => i.id !== 'csv-table' || !typeId || !!authoringDecl(plugin?.manifest)?.tableCommand)
     .map(i => ({ importer: i, score: file ? i.sniff(file) : 0.5 }))
     .filter(x => x.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -210,7 +211,7 @@ export const csvTableImporter: Importer = {
     const comp = ctx.target && 'component' in ctx.target ? ctx.target.component : undefined;
     const lc = comp ? ctx.state?.components[comp] : undefined;
     const plugin = lc ? ctx.registry.get(lc.component.type.id) : ctx.target && 'type' in ctx.target ? ctx.registry.get(ctx.target.type) : undefined;
-    const cmd = plugin?.manifest.authoring?.tableCommand;
+    const cmd = authoringDecl(plugin?.manifest)?.tableCommand;
     const ws = ctx.state?.workspace.id ?? '';
     const preview: ImportPreview = { summary: `${table.rows.length} ${ctx.locale === 'pl' ? 'wierszy' : 'rows'}, ${table.columns.length} ${ctx.locale === 'pl' ? 'kolumn' : 'columns'}`, columns: table.columns.map(c => c.label), rows: table.rows.slice(0, 10).map(r => table.columns.map(c => r.cells[c.id] ?? null)) };
     if (!plugin || !cmd) return { preview: { ...preview, warnings: [ctx.locale === 'pl' ? 'Ten typ nie przyjmuje tabel – plik zostanie zachowany w Dokumentach.' : 'This type takes no tables – the file is kept in Documents.'] }, commands: [], source: f.name };
