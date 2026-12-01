@@ -15,15 +15,24 @@ export const setCut = defineCommand<{ a: [number, number]; b: [number, number] }
   examples: () => [{ a: [-1000, 3000], b: [10000, 3000] }, { a: [4500, -1000], b: [4500, 7000] }],
 });
 
-export const setProps = defineCommand<Partial<Pick<SectionPart, 'mode' | 'name' | 'flip' | 'depth_mm' | 'direction' | 'northDeg' | 'template' | 'units'>>>({
+type Props = Partial<Pick<SectionPart, 'mode' | 'name' | 'flip' | 'depth_mm' | 'direction' | 'northDeg' | 'template' | 'units' | 'terrain_mm' | 'absolute_m'>> & {
+  foundation?: Partial<SectionPart['foundation']>; roofLayers?: Partial<SectionPart['roofLayers']>;
+};
+export const setProps = defineCommand<Props>({
   type: 'section.setProps',
   schema: z.object({
     mode: z.enum(['section', 'elevation']).optional(), name: z.string().min(1).max(20).optional(), flip: z.boolean().optional(), depth_mm: z.number().positive().max(1e6).nullable().optional(),
     direction: z.enum(['N', 'E', 'S', 'W']).optional(), northDeg: z.number().min(-360).max(360).optional(), template: z.enum(['permit', 'electrical', 'tiling', 'client']).optional(), units: z.enum(['cm', 'mm']).optional(),
+    terrain_mm: z.number().min(-5000).max(5000).optional(), absolute_m: z.number().min(-500).max(9000).nullable().optional(),
+    foundation: z.object({ depth_mm: z.number().positive().max(5000), width_mm: z.number().positive().max(3000), footing_mm: z.number().positive().max(2000) }).partial().optional(),
+    roofLayers: z.object({ covering_mm: z.number().min(0).max(500), rafters_mm: z.number().min(0).max(600), insulation_mm: z.number().min(0).max(600) }).partial().optional(),
   }),
-  update: (_c, parts, p) => write(parts, SectionPart.parse({ ...read(parts), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) })),
+  update: (_c, parts, p) => {
+    const cur = read(parts), set = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined));
+    return write(parts, SectionPart.parse({ ...cur, ...set, foundation: { ...cur.foundation, ...(p.foundation ?? {}) }, roofLayers: { ...cur.roofLayers, ...(p.roofLayers ?? {}) } }));
+  },
   describe: (p, l) => (p.template ? (l === 'pl' ? `Szablon widoku: ${p.template}` : `View template: ${p.template}`) : l === 'pl' ? 'Ustawienia widoku' : 'View settings'),
-  examples: () => [{ mode: 'elevation', direction: 'N' }, { template: 'client', flip: true }, { depth_mm: 3000, name: 'B-B' }, { mode: 'section', depth_mm: null }],
+  examples: () => [{ mode: 'elevation', direction: 'N' }, { template: 'client', flip: true }, { depth_mm: 3000, name: 'B-B' }, { mode: 'section', depth_mm: null }, { terrain_mm: -450, absolute_m: 215.3 }, { foundation: { depth_mm: 1200, width_mm: 700 } }],
 });
 
 export const addNote = defineCommand<{ at: [number, number]; text: string }>({

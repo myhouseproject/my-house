@@ -3,7 +3,8 @@ import { computeOutput } from '../../sdk';
 import { snapCut } from './compute';
 import type { Drawing } from '../../sdk/drawing';
 import section from './index';
-import { lineIntervals, viewDir } from './compute';
+import { lineIntervals, markText, minus, viewDir } from './compute';
+import { applyCommand } from '../../sdk';
 
 describe('section (E17-F01-S01)', () => {
   it('intersects a line with a polygon', () => {
@@ -26,7 +27,7 @@ describe('section (E17-F01-S01)', () => {
     const [c, e] = (await section.fixtures!()).cases;
     const all = computeOutput(section, c.component, 'elevations', c.inputs) as Drawing;
     const titles = all.items.filter(i => i.layer === 'title').map(i => i.text);
-    expect(titles).toEqual(['Elewacja północna', 'Elewacja wschodnia', 'Elewacja południowa', 'Elewacja zachodnia']);
+    expect(titles).toEqual(['ELEWACJA PÓŁNOCNA', 'ELEWACJA WSCHODNIA', 'ELEWACJA POŁUDNIOWA', 'ELEWACJA ZACHODNIA']);
     expect(all.items.some(i => i.layer === 'roof')).toBe(true);
     const s = computeOutput(section, e.component, 'view', e.inputs) as Drawing;
     expect(s.items.some(i => i.layer === 'openings')).toBe(true);
@@ -39,6 +40,57 @@ describe('section (E17-F01-S01)', () => {
     const permit = computeOutput(section, { ...e.component, parts: { 'section.yaml': { ...(e.component.parts['section.yaml'] as object), template: 'permit' } } }, 'view', e.inputs) as Drawing;
     expect(permit.items.some(i => i.cat === 'dimensions')).toBe(true);
     expect(permit.scale).toBe(100);
+  });
+});
+
+describe('section content for permit drawings (architect review B4)', () => {
+  const texts = (d: Drawing, layer?: string) => d.items.filter(i => i.kind === 'text' && (!layer || i.layer === layer)).map(i => (i.text ?? '').trim());
+  it('cuts the ceiling slab over the storey, the foundations, terrain and the roof build-up; marks on the left', async () => {
+    const [, , one] = (await section.fixtures!()).cases;
+    const d = computeOutput(section, one.component, 'view', one.inputs) as Drawing;
+    const rects = (pred: (i: Drawing['items'][number]) => boolean) => d.items.filter(i => i.kind === 'polygon' && pred(i)).map(i => { const ys = i.points.map(p => p[1]), xs = i.points.map(p => p[0]); return { y0: Math.min(...ys), y1: Math.max(...ys), w: Math.max(...xs) - Math.min(...xs) }; });
+    // ceiling slab over the ground floor (published by the model): 2600 → 2850
+    expect(rects(i => i.layer === 'cut' && i.pick === 'demo/model#SL-L0-top')).toEqual([expect.objectContaining({ y0: 2600, y1: 2850 })]);
+    // foundations: two footings 600 wide, bottom 1.0 m below the terrain (−0.30) → −1.30; foundation walls above them
+    const footings = rects(i => i.layer === 'foundation' && i.hatch === 'rc');
+    expect(footings).toHaveLength(2);
+    for (const f of footings) { expect(f.y0).toBe(-1300); expect(f.y1).toBe(-1000); expect(f.w).toBe(600); }
+    expect(rects(i => i.layer === 'foundation' && i.hatch === 'concrete').length).toBeGreaterThanOrEqual(2);
+    // terrain line at −0.30 outside the building
+    expect(d.items.filter(i => i.layer === 'ground' && i.kind === 'line').every(i => i.points.every(p => p[1] === -300))).toBe(true);
+    // roof build-up: covering band, rafters (wood), insulation; legend of the layers
+    const roof = d.items.filter(i => i.layer === 'cut' && i.pick === 'demo/model#RF1');
+    expect(new Set(roof.map(i => i.hatch ?? 'none'))).toEqual(new Set(['none', 'wood', 'insulation']));
+    expect(texts(d, 'roofLayers')[1]).toMatch(/^Krokwie 18 cm/);
+    // level marks: FFL, terrain, footing bottom, top of the ceiling slab, eaves, ridge
+    const marks = texts(d, 'levels').filter(t => t !== '▼');
+    expect(marks).toEqual(expect.arrayContaining(['±0,00  Parter', '−0,30  teren', '−1,30  spód ławy']));
+    expect(marks.some(t => /wierzch stropu/.test(t))).toBe(true);
+    expect(marks.some(t => /kalenica/.test(t)) && marks.some(t => /okap/.test(t))).toBe(true);
+    // clear height of the cut room; Polish label with the scale
+    expect(d.items.some(i => i.kind === 'dimension' && i.layer === 'rooms' && i.text === 'h=260')).toBe(true);
+    expect(texts(d, 'title')).toEqual(['PRZEKRÓJ A-A']);
+    expect(texts(d, 'scale')).toEqual(['skala 1:100']);
+  });
+  it('foundation, terrain and ±0,00 above sea level are section settings (setProps)', async () => {
+    const [, , one] = (await section.fixtures!()).cases;
+    const parts = applyCommand(section, one.component, 'section.setProps', { terrain_mm: -450, absolute_m: 215.3, foundation: { depth_mm: 1200, width_mm: 700 } });
+    const d = computeOutput(section, { ...one.component, parts }, 'view', one.inputs) as Drawing;
+    const f = d.items.filter(i => i.layer === 'foundation' && i.hatch === 'rc');
+    expect(f.every(i => Math.min(...i.points.map(p => p[1])) === -1650)).toBe(true);
+    expect(texts(d, 'levels')).toEqual(expect.arrayContaining(['±0,00 (215,30)  Parter', '−0,45 (214,85)  teren', '−1,65 (213,65)  spód ławy']));
+    expect(d.datum).toBe('±0,00 = poziom posadzki parteru = 215,30 m n.p.m.');
+    expect(markText(2850, { absolute_m: null })).toBe('+2,85');
+    expect(minus(0, 10, [[2, 4], [8, 12]])).toEqual([[0, 2], [4, 8]]);
+  });
+  it('elevations: plinth down to the terrain, terrain / eaves / ridge marks, title and scale', async () => {
+    const [, , one] = (await section.fixtures!()).cases;
+    const d = computeOutput(section, { ...one.component, parts: { 'section.yaml': { ...(one.component.parts['section.yaml'] as object), mode: 'elevation', direction: 'S' } } }, 'view', one.inputs) as Drawing;
+    expect(d.items.some(i => i.layer === 'walls' && i.points.some(p => p[1] === -300) && i.points.some(p => p[1] === 0))).toBe(true);
+    const marks = texts(d, 'levels').filter(t => t !== '▼');
+    expect(marks.some(t => /teren/.test(t)) && marks.some(t => /kalenica/.test(t)) && marks.some(t => /okap/.test(t))).toBe(true);
+    expect(texts(d, 'title')).toEqual(['ELEWACJA POŁUDNIOWA']);
+    expect(texts(d, 'scale')).toEqual(['skala 1:100']);
   });
 });
 
