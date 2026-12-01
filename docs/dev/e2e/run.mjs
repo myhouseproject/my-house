@@ -2,6 +2,8 @@
 // Usage: node docs/dev/e2e/run.mjs [app/dist] [report.json]      (exit 1 when a flow fails)
 // Env: PUPPETEER_CORE (path to puppeteer-core), CHROME (binary), E2E_ONLY=flow1,flow2, E2E_VIEWPORTS=desktop,phone
 // Flows (each on the desktop 1440×900 and the phone 390×844 viewport):
+//   new-house      Home → "Nowy dom (projekt od zera)" → the floor plan editor opens directly (not the canvas); the
+//                  workspace has the plan, the building model and the room schedule;
 //   pdf-start      Home → "Mam projekt w PDF" template → canvas with documents → underlay → plan; a synthetic PDF is
 //                  uploaded into the documents editor when it offers a file input;
 //   phone-capture  #/capture renders the capture surface; the ⊕ / add action is reachable;
@@ -29,11 +31,13 @@ function syntheticPdf() {
   return body;
 }
 
-async function startTemplate(page, base, index) {
+/** Click a start card by template id ('new-house', 'existing-pdf', 'measure', 'blank-plot', 'one-room'). */
+async function startTemplate(page, base, id) {
   await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.sh-startcard', { timeout: 15000 });
-  const cards = await page.$$('.sh-startcard');
-  await cards[index].click();
+  const card = await page.$(`.sh-startcard[data-template="${id}"]`);
+  if (!card) throw new Error(`no start card ${id}`);
+  await card.click();
   await page.waitForFunction(() => /#\/w\/[^/]+\/(connections|c\/)/.test(location.hash), { timeout: 20000 });
   return page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
 }
@@ -45,8 +49,21 @@ async function componentIds(page) {
 }
 
 const FLOWS = {
+  async 'new-house'(page, base) {
+    const ws = await startTemplate(page, base, 'new-house');
+    const hash = await page.evaluate(() => decodeURIComponent(location.hash));
+    if (!/\/c\//.test(hash)) throw new Error(`expected the floor plan editor, got ${hash}`);
+    await page.waitForSelector('.sh-editor', { timeout: 15000 });
+    await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    const nodes = await componentIds(page);
+    for (const re of [/plan|rzut/i, /model/i, /schedule|zestaw/i]) if (!nodes.some(n => re.test(n))) throw new Error(`missing ${re} in ${nodes.join(', ')}`);
+    return { ws, opened: hash.split('/c/')[1], nodes: nodes.length };
+  },
+
   async 'pdf-start'(page, base) {
-    const ws = await startTemplate(page, base, 0);
+    const ws = await startTemplate(page, base, 'existing-pdf');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });
     const nodes = await componentIds(page);
@@ -77,7 +94,7 @@ const FLOWS = {
   },
 
   async 'r07-replay'(page, base, vp) {
-    const ws = await startTemplate(page, base, 3);
+    const ws = await startTemplate(page, base, 'one-room');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });
     const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
@@ -138,7 +155,7 @@ const FLOWS = {
   // verify the plan, the Wysokości view and the downstream room sheet (KPI + wall areas) reflect it; undo restores.
   async 'room-height'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'drawing walls is covered on desktop' };
-    const ws = await startTemplate(page, base, 3);
+    const ws = await startTemplate(page, base, 'one-room');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });
     const ids = await componentIds(page);
@@ -184,7 +201,7 @@ const FLOWS = {
   },
 
   async 'option-switch'(page, base) {
-    const ws = await startTemplate(page, base, 3);
+    const ws = await startTemplate(page, base, 'one-room');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });
     // the templates hold no type with options: add a Finishes (cladding) component, which uses sdk/options
@@ -221,7 +238,7 @@ const FLOWS = {
 
   async 'canvas-keys'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'canvas keyboard flow is desktop-only' };
-    const ws = await startTemplate(page, base, 1);
+    const ws = await startTemplate(page, base, 'measure');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections?mode=wire`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node][tabindex="0"]', { timeout: 15000 });
     await page.focus('[data-node][tabindex="0"]');

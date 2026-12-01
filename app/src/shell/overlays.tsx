@@ -177,6 +177,8 @@ export function ProblemsPanel() {
                   {name}{el ? ` · ${el}` : ''}
                 </button>
                 <p><button type="button" className="sh-problem__msg" onClick={show}>{p.message}</button></p>
+                {p.hint && <p className="ds-hint" data-problem-hint style={{ margin: 0 }}>{p.hint}</p>}
+                {p.source && <p className="ds-hint" data-problem-source title={p.source.rule} style={{ margin: 0, fontSize: '0.75rem' }}>{locale === 'pl' ? 'Podstawa: ' : 'Source: '}{p.source.label}</p>}
                 <div className="ds-row">
                   {p.fix && <Button size="sm" variant="primary" data-fix onClick={() => {
                     try { runtime.dispatch(fixCommand(p.fix!) as never); toast({ text: `${p.fix!.label} ✓`, action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }

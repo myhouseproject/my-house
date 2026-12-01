@@ -314,8 +314,14 @@ export const WORKFLOW_GROUPS: { id: string; label: Localized }[] = [
 ];
 
 // ---------- R1 workspace templates as flows with starter components ----------
-type TemplateKey = 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room';
+type TemplateKey = 'new-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room';
 const STARTERS: Record<TemplateKey, { flow: string; starters: NonNullable<WorkflowDefinition['starters']> }> = {
+  // a new house: the full house workflow with the three components to start drawing (the plan opens first)
+  'new-house': { flow: 'pelny-projekt', starters: [
+    { key: 'plan', task: 'rzut', type: T('floorplan'), name: L('Rzut parteru', 'Ground floor plan') },
+    { key: 'model', task: 'model', type: T('model'), name: L('Model budynku', 'Building model') },
+    { key: 'schedule', task: 'dokumentacja', type: T('schedule'), name: L('Zestawienie pomieszczeń', 'Room schedule') },
+  ] },
   'existing-pdf': { flow: 'inwentaryzacja', starters: [
     { key: 'docs', task: 'zrodla', type: T('documents'), name: L('Dokumenty', 'Documents') },
     { key: 'underlay', task: 'zrodla', type: T('underlay'), name: L('Podkład PDF', 'PDF underlay') },
@@ -340,7 +346,7 @@ const STARTERS: Record<TemplateKey, { flow: string; starters: NonNullable<Workfl
   ] },
 };
 
-// the four flows that replace templates carry the starters themselves, so the picker offers "create starter components"
+// the flows that replace templates carry the starters themselves, so the picker offers "create starter components"
 for (const s of Object.values(STARTERS)) { const def = workflowById(s.flow); if (def) def.starters = s.starters; }
 
 /** The flow that replaces an R1 workspace template, with its starter components (compatibility path). */

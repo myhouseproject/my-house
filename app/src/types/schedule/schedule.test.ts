@@ -4,7 +4,7 @@ import type { SemanticTables } from '../../kernel/api';
 import { evaluateMeasure, standardMeasures } from '../../kernel/measure';
 import { applyCommand, computeOutput, loadParts, type Json } from '../../sdk';
 import schedule from './index';
-import { schedule as run, toCsv, toXlsx } from './compute';
+import { schedule as run, toCsv, toXlsx, daylightCell } from './compute';
 import { emptySchedule, type Table } from './model';
 import semantic from './fixture-semantic.json';
 import { crc32 } from './xlsx';
@@ -83,8 +83,16 @@ describe('schedule (E26-F01-S01..S02)', () => {
   it('exports CSV for Polish spreadsheets', async () => {
     const c = (await cases())[0];
     const csv = toCsv(computeOutput(schedule, c.component, 'table', c.inputs) as Table, 'pl').split('\n');
-    expect(csv[0]).toBe('Pomieszczenie;Nazwa;Pole [m²];Obwód [m];Wysokość [mm];Ściany netto [m²];Otwory;Listwy [m];Okna / podłoga [%];Pow. użytkowa (wysokość) [m²];Kubatura [m³]');
-    expect(csv[1]).toBe('R01;Pokój dzienny;27,30;20,98;2600;51,26;2;20,08;5,3;27,30;70,99');
+    expect(csv[0]).toBe('Pomieszczenie;Nazwa;Pole [m²];Obwód [m];Wysokość [mm];Ściany netto [m²];Otwory;Listwy [m];Okna / podłoga [%];Oświetlenie dzienne 1:8;Pow. użytkowa (wysokość) [m²];Kubatura [m³]');
+    expect(csv[1]).toBe('R01;Pokój dzienny;27,30;20,98;2600;51,26;2;20,08;5,3;✗;27,30;70,99');
+    // WT 2026 §53 ust. 2: 5,3 % < 1:8 (12,5 %) → ✗; a room without the daylight requirement shows '–'
+    const t = computeOutput(schedule, c.component, 'table', c.inputs) as Table;
+    expect(t.rows.map(r => r.cells.daylight)).toContain('✗');
+    expect(daylightCell({ name: 'Hol' }, 3)).toBe('–');
+    expect(daylightCell({ name: 'Kuchnia' }, 3)).toBe('–');                 // only habitable rooms are flagged
+    expect(daylightCell({ name: 'Sypialnia' }, 12.5)).toBe('✓');
+    expect(daylightCell({ name: 'Sypialnia' }, 12.4)).toBe('✗');
+    expect(daylightCell({ name: 'Sypialnia' }, null)).toBe('✗');
     expect(toCsv({ title: 't', columns: [{ id: 'a', label: { pl: 'A', en: 'A' }, type: 'string' }], rows: [{ id: '1', cells: { a: 'x;"y"\nz' } }], totals: {} })).toBe('A\n"x;""y""\nz"');
   });
   it('exports a well-formed XLSX (stored zip, CRCs, sheet with header, numbers and totals)', async () => {
