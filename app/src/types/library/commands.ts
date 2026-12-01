@@ -7,8 +7,9 @@ import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
 import {
   Asset, Assembly, Geometry, LIBRARY, LibraryPart, Material, OpeningType, Pattern, Price, Product, SymbolDef, Template,
-  type Collection, slug, uniqueId,
+  type Collection, emptyLibrary, slug, uniqueId,
 } from './model';
+import { STARTER_NAME, starterLibrary } from './starter';
 import { footprintSymbol } from './geometry';
 
 export const part = (parts: Readonly<Parts>): LibraryPart => LibraryPart.parse(readPart<LibraryPart>(parts, LIBRARY));
@@ -164,28 +165,49 @@ export const setGeometry = defineCommand<{ id: string; geometry: Geometry | null
   examples: parts => part(parts).products.slice(0, 1).map(p => ({ id: p.id, geometry: { blob: 'blobs/demo/model.glb', format: 'glb' as const, bbox_m: { min: [-0.4, 0, -0.25] as [number, number, number], max: [0.4, 0.85, 0.25] as [number, number, number] }, footprint_mm: [[-400, -250], [400, -250], [400, 250], [-400, 250]] as [number, number][], triangles: 1200 } })),
 });
 
+/** Merge (or add) a library part into the current one. */
+const mergeLibrary = (parts: Readonly<Parts>, library: z.input<typeof LibraryPart>, mode: 'merge' | 'add'): Parts => {
+  const lib = part(parts), inc = LibraryPart.parse(library);
+  const merge = <T extends { id: string }>(cur: T[], add: T[]): T[] => {
+    if (mode === 'merge') return [...cur.filter(x => !add.some(a => a.id === x.id)), ...add];
+    const out = [...cur];
+    for (const a of add) out.push({ ...a, id: uniqueId(a.id, out.map(x => x.id)) });
+    return out;
+  };
+  return put(parts, {
+    ...lib,
+    products: merge(lib.products, inc.products), materials: merge(lib.materials, inc.materials), assemblies: merge(lib.assemblies, inc.assemblies),
+    openingTypes: merge(lib.openingTypes, inc.openingTypes), symbols: merge(lib.symbols, inc.symbols), templates: merge(lib.templates, inc.templates),
+    patterns: mode === 'merge' ? merge(lib.patterns, inc.patterns.filter(p => !lib.patterns.some(x => x.id === p.id && JSON.stringify(x) === JSON.stringify(p)))) : lib.patterns,
+  });
+};
+
 /** Bulk import: products (and optionally the other collections) from a library part file. 'merge' replaces
  *  products with the same id and keeps the rest; 'add' gives clashing ids a new suffix. */
 export const importLibrary = defineCommand<{ library: z.input<typeof LibraryPart>; mode: 'merge' | 'add' }>({
   type: 'library.import',
   schema: z.object({ library: LibraryPart, mode: z.enum(['merge', 'add']) }) as never,
-  update: (_ctx, parts, { library, mode }) => {
-    const lib = part(parts), inc = LibraryPart.parse(library);
-    const merge = <T extends { id: string }>(cur: T[], add: T[]): T[] => {
-      if (mode === 'merge') return [...cur.filter(x => !add.some(a => a.id === x.id)), ...add];
-      const out = [...cur];
-      for (const a of add) out.push({ ...a, id: uniqueId(a.id, out.map(x => x.id)) });
-      return out;
-    };
-    return put(parts, {
-      ...lib,
-      products: merge(lib.products, inc.products), materials: merge(lib.materials, inc.materials), assemblies: merge(lib.assemblies, inc.assemblies),
-      openingTypes: merge(lib.openingTypes, inc.openingTypes), symbols: merge(lib.symbols, inc.symbols), templates: merge(lib.templates, inc.templates),
-      patterns: mode === 'merge' ? merge(lib.patterns, inc.patterns.filter(p => !lib.patterns.some(x => x.id === p.id && JSON.stringify(x) === JSON.stringify(p)))) : lib.patterns,
-    });
-  },
+  update: (_ctx, parts, { library, mode }) => mergeLibrary(parts, library, mode),
   describe: (p, l) => (l === 'pl' ? `Import biblioteki (${(p.library.products ?? []).length} produktów)` : `Import library (${(p.library.products ?? []).length} products)`),
   examples: parts => [{ library: { products: [{ ...exampleProduct(part(parts)), id: 'import-demo', name: 'Produkt z importu' }] }, mode: 'merge' as const }],
+});
+
+/** "Wyczyść / zacznij od pustej": empty every collection (default laying patterns stay), one undoable step. */
+export const clearLibrary = defineCommand<Record<string, never>>({
+  type: 'library.clear',
+  schema: z.object({}).strict() as never,
+  update: (_ctx, parts) => { const lib = part(parts); return put(parts, { ...emptyLibrary(), revision: lib.revision }); },
+  describe: (_p, l) => (l === 'pl' ? 'Wyczyść bibliotekę' : 'Clear the library'),
+  examples: () => [{}],
+});
+
+/** Load the built-in "Katalog podstawowy" (merge by id) – e.g. after clearing. */
+export const loadStarter = defineCommand<Record<string, never>>({
+  type: 'library.loadStarter',
+  schema: z.object({}).strict() as never,
+  update: (_ctx, parts) => mergeLibrary(parts, starterLibrary(), 'merge'),
+  describe: (_p, l) => (l === 'pl' ? `Wczytaj „${STARTER_NAME.pl}”` : `Load “${STARTER_NAME.en}”`),
+  examples: () => [{}],
 });
 
 /** New product id from its name (unique in the library). */
@@ -194,5 +216,5 @@ export const newProductId = (lib: LibraryPart, name: string) => uniqueId(slug(na
 export const commands = [
   putProduct, removeProduct, updateProduct, addPrice, removePrice, attachAsset, detachAsset, setGeometry, importLibrary,
   putMaterial, removeMaterial, putAssembly, removeAssembly, putOpeningType, removeOpeningType, putSymbol, removeSymbol,
-  putTemplate, removeTemplate, putPattern, removePattern,
+  putTemplate, removeTemplate, putPattern, removePattern, clearLibrary, loadStarter,
 ];

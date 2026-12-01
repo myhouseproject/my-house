@@ -213,3 +213,23 @@ describe('finish products of every kind (owner priority: not only tiles)', () =>
     expect(finishQuantity(P('demo-szafka-80'), {})).toBeUndefined();
   });
 });
+
+describe('new library starts with "Katalog podstawowy" (UX batch 3)', () => {
+  const fresh = (): LoadedComponent => ({ ...libraryComponent(library, 'nowa', DEMO_LIBRARY), parts: library.definition.create({} as never, {}) as LoadedComponent['parts'] });
+  it('create() seeds generic finishes of every kind, prices flagged orientacyjne, valid ProductRef', () => {
+    const l = lib(fresh());
+    expect(l.products.length).toBeGreaterThanOrEqual(10);
+    const kinds = new Set(l.products.map(p => p.category));
+    for (const k of ['tile', 'paint', 'board', 'panel', 'wallpaper', 'ceiling', 'trim', 'carpet']) expect(kinds).toContain(k);
+    expect(l.products.every(p => !/demo/i.test(p.name) && !p.manufacturer && !p.supplier)).toBe(true);
+    expect(l.products.every(p => p.prices.every(pr => /orientacyjn/i.test(pr.source)))).toBe(true);
+    expect(ProductRefV1_1.schema.safeParse(computeOutput(library, fresh(), 'products')).success).toBe(true);
+  });
+  it('"Wyczyść / zacznij od pustej" empties it in one command; the catalogue can be loaded again', () => {
+    const cleared = next(fresh(), 'library.clear', {});
+    expect(lib(cleared).products).toEqual([]);
+    expect(lib(cleared).patterns.length).toBeGreaterThan(0);
+    expect(lib(cleared).revision).toBeGreaterThan(lib(fresh()).revision);
+    expect(lib(next(cleared, 'library.loadStarter', {})).products.map(p => p.id)).toEqual(lib(fresh()).products.map(p => p.id));
+  });
+});
