@@ -120,8 +120,14 @@ describe('freshness', () => {
     expect((r1.outputs.model.rooms as { rooms: { area_m2: number }[] }).rooms[0].area_m2).toBeCloseTo(7.2);
     expect((await e.evaluate(await acceptAll(s1), reg)).statuses.model.freshness).toBe('fresh');
   });
-  it('review: never accepted → stale', async () => {
-    expect((await newEngine().evaluate(house('review'), reg)).statuses.model.freshness).toBe('stale');
+  it('review: never accepted → fresh (nothing to review yet; uses the current output)', async () => {
+    expect((await newEngine().evaluate(house('review'), reg)).statuses.model.freshness).toBe('fresh');
+  });
+  it('review: accepted, then the source moves → stale', async () => {
+    const e = newEngine();
+    const s0 = await acceptAll(house('review'));
+    expect((await e.evaluate(s0, reg)).statuses.model.freshness).toBe('fresh');
+    expect((await e.evaluate(setParts(s0, 'survey', { readings: readings(3000) }), reg)).statuses.model.freshness).toBe('stale');
   });
   it('pinned: pinned-behind when the source moves; computes with the pinned payload', async () => {
     const e = newEngine();

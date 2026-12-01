@@ -318,7 +318,9 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
           let used = cur, withHash = src.hash, verdict: Freshness = 'fresh';
           if (c.policy === 'review') {
             const a = c.accepted?.outputHash;
-            if (!a || (a !== src.hash && a !== cur.hash)) verdict = 'stale';
+            // a review connection that has never accepted anything has nothing to review: it uses the current output
+            // (a new component wired to a source must not start out as "Wymaga aktualizacji")
+            if (a && a !== src.hash && a !== cur.hash) verdict = 'stale';
           } else if (c.policy === 'pinned') {
             const p = c.pin?.outputHash;
             if (!p) verdict = 'stale';
@@ -570,7 +572,7 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
           const ck = cks.get(k.id)!;
           if (ck.broken) continue;
           const src = ck.external ? ck.external.hash : storedHash(ck.srcId, k.source.port);
-          if (k.policy === 'review' && k.accepted?.outputHash !== src) verdicts.push('stale');
+          if (k.policy === 'review' && k.accepted && k.accepted.outputHash !== src) verdicts.push('stale');
           if (k.policy === 'pinned' && k.pin?.outputHash !== src) verdicts.push(k.pin ? 'pinned-behind' : 'stale');
         }
         const st = c.state;
