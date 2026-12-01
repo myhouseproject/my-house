@@ -1,0 +1,36 @@
+// What plan tools see of the editor. Tools are pure state machines over this context (unit-tested with a fake).
+import type { PlanSolution } from '../../../../kernel/api';
+import type { Box, DItem, Emit, Emitted, Pt } from '../../../../sdk/ui';
+
+export interface WallTypePreset { id: string; name: { pl: string; en: string }; kind: 'exterior' | 'structural' | 'partition' | 'column'; thickness: number; layers: { name: string; material: string; thickness: number; fn: 'core' | 'finish' | 'insulation' | 'membrane' | 'air' }[]; priority: number }
+export interface OpeningPreset { id: string; name: { pl: string; en: string }; kind: 'window' | 'door' | 'passage' | 'niche'; width: number; sill: number; head: number; swing?: 'L' | 'R' | 'none' }
+export type LocationLine = 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1';
+
+export interface ToolOptions {
+  wallType: WallTypePreset;
+  location: LocationLine;
+  opening: OpeningPreset;
+  roomName: string;
+}
+
+export interface PlanToolCtx {
+  sol(): PlanSolution;
+  selection(): string[];
+  select(ids: string[]): void;
+  /** Dispatch through the editor (status rules / resistance, labels). */
+  emit: Emit;
+  /** Ids under a point, best first (spatial index of the current display list). */
+  pick(at: Pt): string[];
+  pickBox(box: Box, mode: 'window' | 'crossing'): string[];
+  /** Pick tolerance in mm (≈ 8 px, 22 px on touch). */
+  tol(): number;
+  /** Live preview of a command (applied locally, 60 fps) – null clears. */
+  preview(cmd: Emitted | null): void;
+  options(): ToolOptions;
+  notify(msg: string): void;
+  locale(): 'pl' | 'en';
+  /** Extra overlay items of the preview (drawn by the editor). */
+  setGhost?(items: DItem[]): void;
+}
+
+export const T = (ctx: PlanToolCtx) => (pl: string, en: string) => (ctx.locale() === 'pl' ? pl : en);

@@ -1,0 +1,225 @@
+// Select tool (E15-F01-S02, E15-F02-S02, E15-F02-S06): click / Shift / Ctrl, window vs crossing band, drag a
+// wall perpendicular to its axis or an opening along its host with face-alignment snaps (10 mm grid, Shift 1 mm),
+// typed delta during and after the gesture (last value stays editable), and editing of clicked dimensions with
+// a choice of the moving end. Commits exactly one command on pointer-up.
+import type { PlanSolution, SolvedWall } from '../../../../kernel/api';
+import type { DItem, Emitted, PointerInfo, Pt, Tool, ValueField } from '../../../../sdk/ui';
+import { boxModeOf, boxSelect, clickSelect, dot, parseLengthExpr, sub } from '../../../../sdk/ui';
+import { fmtNum } from '../../../../sdk';
+import { alongDelta, faceOffset, frame, KIND_PRIORITY, neighbours, openingOf, wallOf, LEGACY_ALONG, legacyAlong, cornersOnWall, alongUnit } from '../plan';
+import type { PlanToolCtx } from './context';
+import { T } from './context';
+
+type Drag = { kind: 'wall' | 'opening'; id: string; start: Pt; delta: number; moved: boolean };
+type Band = { start: Pt; cur: Pt };
+export interface DimTarget { id: string; value: number; moving: 'a' | 'b'; canMoveB: boolean; label: string }
+
+const sign = (v: number, l: 'pl' | 'en') => (v > 0 ? '+' : '') + fmtNum(v, l);
+
+export class SelectTool implements Tool {
+  readonly id = 'select';
+  private press: { at: Pt; hit: string | null; shift: boolean; ctrl: boolean } | null = null;
+  private drag: Drag | null = null;
+  private band: Band | null = null;
+  private last: { kind: 'wall' | 'opening'; id: string; delta: number } | null = null;
+  dim: DimTarget | null = null;
+
+  constructor(private ctx: PlanToolCtx) {}
+
+  hint(l: 'pl' | 'en') {
+    const t = (pl: string, en: string) => (l === 'pl' ? pl : en);
+    if (this.dim) return t('Wpisz nowy wymiar ⏎ · wybierz, która strona się przesuwa', 'Type the new dimension ⏎ · choose which end moves');
+    if (this.drag) return t('Przeciągnij · wpisz przesunięcie ⏎ · Shift = 1 mm · Esc anuluje', 'Drag · type the offset ⏎ · Shift = 1 mm · Esc cancels');
+    return t('Kliknij element · Shift/Ctrl dodaje · przeciągnij w prawo = okno, w lewo = przecięcie · Tab – następny pod kursorem', 'Click an element · Shift/Ctrl adds · drag right = window, left = crossing · Tab – next under cursor');
+  }
+  busy() { return !!(this.drag?.moved || this.band || this.dim); }
+  snaps() { return false; }
+
+  down(p: PointerInfo) {
+    this.press = { at: p.world, hit: p.hit ?? null, shift: !!p.shift, ctrl: !!p.ctrl };
+    const k = p.hit ? this.kindOf(p.hit) : null;
+    if (p.hit && (k === 'wall' || k === 'opening') && !p.shift && !p.ctrl) this.drag = { kind: k, id: p.hit, start: p.world, delta: 0, moved: false };
+    else if (!p.hit && !p.touch) this.band = { start: p.world, cur: p.world };
+  }
+
+  move(p: PointerInfo) {
+    const tol = this.ctx.tol();
+    if (this.drag) {
+      const d = this.drag, v = sub(p.world, d.start);
+      if (!d.moved && Math.hypot(v[0], v[1]) < tol * 0.5) return;
+      if (!d.moved) { d.moved = true; this.dim = null; if (!this.ctx.selection().includes(d.id)) this.ctx.select([d.id]); }
+      d.delta = d.kind === 'wall' ? snapWallDelta(this.ctx.sol(), d.id, rawWallDelta(this.ctx.sol(), d.id, v), !!p.shift, tol) : snapOpeningDelta(this.ctx.sol(), d.id, v, !!p.shift);
+      this.ctx.preview(d.delta ? this.cmd(d.kind, d.id, d.delta) : null);
+    } else if (this.band) this.band.cur = p.world;
+  }
+
+  up(p: PointerInfo) {
+    const press = this.press; this.press = null;
+    if (this.drag?.moved) {
+      const d = this.drag; this.drag = null;
+      this.ctx.preview(null);
+      if (d.delta) { this.ctx.emit(this.cmd(d.kind, d.id, d.delta)); this.last = { kind: d.kind, id: d.id, delta: d.delta }; }
+      return;
+    }
+    this.drag = null;
+    if (this.band) {
+      const b = this.band; this.band = null;
+      if (Math.hypot(b.cur[0] - b.start[0], b.cur[1] - b.start[1]) > this.ctx.tol() * 0.5) {
+        const box: [number, number, number, number] = [Math.min(b.start[0], b.cur[0]), Math.min(b.start[1], b.cur[1]), Math.max(b.start[0], b.cur[0]), Math.max(b.start[1], b.cur[1])];
+        this.ctx.select(boxSelect(this.ctx.selection(), this.ctx.pickBox(box, boxModeOf(b.start, b.cur)), { shift: press?.shift, ctrl: press?.ctrl }));
+        return;
+      }
+    }
+    const hit = press?.hit ?? p.hit ?? null;
+    if (hit && (hit.startsWith('dim:') || hit.startsWith('odim:'))) { this.openDim(hit); return; }
+    this.dim = null; this.last = null;
+    this.ctx.select(clickSelect(this.ctx.selection(), hit, { shift: press?.shift ?? p.shift, ctrl: press?.ctrl ?? p.ctrl }));
+  }
+
+  cancel() {
+    if (this.drag?.moved) { this.drag = null; this.ctx.preview(null); return true; }
+    if (this.band) { this.band = null; return true; }
+    if (this.dim) { this.dim = null; return true; }
+    this.drag = null; this.last = null;
+    return false;
+  }
+
+  private kindOf(id: string): 'wall' | 'opening' | null {
+    const s = this.ctx.sol();
+    return wallOf(s, id) ? 'wall' : openingOf(s, id) ? 'opening' : null;
+  }
+  private cmd(kind: 'wall' | 'opening', id: string, delta: number): Emitted {
+    const r = Math.round(delta * 10) / 10;
+    return kind === 'wall' ? { type: 'floorplan.moveWall', payload: { wall: id, delta: r } } : { type: 'floorplan.moveOpening', payload: { opening: id, delta: r } };
+  }
+
+  fields(): ValueField[] {
+    if (this.dim) return [{ id: 'dim', kind: 'length', label: { pl: 'Wymiar', en: 'Dimension' }, live: fmtNum(this.dim.value, this.ctx.locale()) }];
+    if (this.drag?.moved) return [{ id: 'delta', kind: 'length', relative: true, label: { pl: 'Przesunięcie', en: 'Offset' }, live: sign(this.drag.delta, this.ctx.locale()) }];
+    if (this.last) return [{ id: 'redo', kind: 'length', relative: true, label: { pl: 'Popraw ostatnie przesunięcie', en: 'Correct last offset' }, live: sign(this.last.delta, this.ctx.locale()) }];
+    const sel = this.ctx.selection(), s = this.ctx.sol();
+    if (sel.length === 1 && (wallOf(s, sel[0]) || openingOf(s, sel[0])))
+      return [{ id: 'move', kind: 'length', relative: true, label: { pl: 'Przesuń o (+/−) lub ustaw', en: 'Move by (+/−) or set' } }];
+    return [];
+  }
+
+  submit(values: Record<string, string>, l: 'pl' | 'en'): string | null {
+    const key = Object.keys(values)[0], r = parseLengthExpr(values[key]);
+    if (!r.ok) return r.error[l];
+    if (key === 'dim' && this.dim) { const e = this.applyDim(this.dim, r.relative ? this.dim.value + r.mm : r.mm, r.expression); if (!e) this.dim = null; return e; }
+    if (key === 'delta' && this.drag?.moved) {
+      const d = this.drag, delta = r.relative ? r.mm : Math.sign(d.delta || 1) * r.mm;
+      this.drag = null; this.ctx.preview(null);
+      this.ctx.emit(withExpr(this.cmd(d.kind, d.id, delta), r.expression));
+      this.last = { kind: d.kind, id: d.id, delta };
+      return null;
+    }
+    if (key === 'redo' && this.last) {
+      const want = r.relative ? r.mm : Math.sign(this.last.delta || 1) * r.mm, corr = want - this.last.delta;
+      if (corr) this.ctx.emit(withExpr(this.cmd(this.last.kind, this.last.id, corr), r.expression));
+      this.last = { ...this.last, delta: want };
+      return null;
+    }
+    if (key === 'move') {
+      const id = this.ctx.selection()[0], s = this.ctx.sol(), w = wallOf(s, id), o = openingOf(s, id);
+      if (w) this.ctx.emit(r.relative ? { type: 'floorplan.moveWall', payload: { wall: id, delta: r.mm, expression: r.expression } } : { type: 'floorplan.setWallLine', payload: { wall: id, value: r.mm, expression: r.expression } });
+      else if (o) this.ctx.emit(r.relative ? { type: 'floorplan.moveOpening', payload: { opening: id, delta: r.mm, expression: r.expression } } : { type: 'floorplan.setOpeningParam', payload: { opening: id, param: 'along', value: r.mm, expression: r.expression } });
+      if (r.relative) this.last = { kind: w ? 'wall' : 'opening', id, delta: r.mm };
+      return null;
+    }
+    return null;
+  }
+
+  // ───────── driving dimensions (S06) ─────────
+  openDim(dimId: string) {
+    const s = this.ctx.sol(), parts = dimId.split(':');
+    if (parts[0] === 'dim') {
+      const w = wallOf(s, parts[1]), side = Number(parts[2]) as -1 | 1;
+      const nb = w && neighbours(s, w).find(n => n.side === side);
+      if (!w || !nb) return;
+      const moving = KIND_PRIORITY[nb.wall.kind] < KIND_PRIORITY[w.kind] ? 'b' : 'a';
+      this.dim = { id: dimId, value: nb.distance, moving, canMoveB: true, label: `${w.id} ↔ ${nb.wall.id}` };
+    } else {
+      const o = openingOf(s, parts[1]); if (!o) return;
+      const v = opDims(s, o.id).find(d => d.end === parts[2]);
+      if (!v) return;
+      this.dim = { id: dimId, value: v.value, moving: 'a', canMoveB: false, label: `${o.id} ↔ ${v.corner ?? ''}` };
+    }
+  }
+  toggleMoving() { if (this.dim?.canMoveB) this.dim = { ...this.dim, moving: this.dim.moving === 'a' ? 'b' : 'a' }; }
+  setMoving(m: 'a' | 'b') { if (this.dim && (m === 'a' || this.dim.canMoveB)) this.dim = { ...this.dim, moving: m }; }
+
+  private applyDim(d: DimTarget, target: number, expression: string): string | null {
+    const s = this.ctx.sol(), parts = d.id.split(':'), diff = target - d.value;
+    if (target < 0) return T(this.ctx)('Wymiar nie może być ujemny', 'A dimension cannot be negative');
+    if (Math.abs(diff) < 0.05) return null;
+    if (parts[0] === 'dim') {
+      const w = wallOf(s, parts[1])!, side = Number(parts[2]) as -1 | 1, nb = neighbours(s, w).find(n => n.side === side)!;
+      if (d.moving === 'a') this.ctx.emit({ type: 'floorplan.moveWall', payload: { wall: w.id, delta: r1(-side * diff), expression } });
+      else { const same = dot(frame(nb.wall).n, frame(w).n) > 0 ? 1 : -1; this.ctx.emit({ type: 'floorplan.moveWall', payload: { wall: nb.wall.id, delta: r1(same * side * diff), expression } }); }
+      return null;
+    }
+    const o = openingOf(s, parts[1])!, v = opDims(s, o.id).find(x => x.end === parts[2])!;
+    const host = wallOf(s, o.host)!, dt = v.end === 'start' ? diff : -diff;     // move along the wall direction
+    if (!LEGACY_ALONG && v.corner) {
+      this.ctx.emit({ type: 'floorplan.setOpeningFromCorner', payload: { opening: o.id, corner: v.corner, offset: target, expression } });
+      return null;
+    }
+    const delta = dt * dot(frame(host).dir, alongUnit(host));
+    this.ctx.emit({ type: 'floorplan.moveOpening', payload: { opening: o.id, delta: r1(delta), expression } });
+    return null;
+  }
+
+  overlay(mmPerPx: number): DItem[] {
+    const out: DItem[] = [];
+    if (this.band) {
+      const b = this.band, win = boxModeOf(b.start, b.cur) === 'window';
+      out.push({ k: 'path', pts: [b.start, [b.cur[0], b.start[1]], b.cur, [b.start[0], b.cur[1]]], closed: true, style: { fill: win ? 'rgba(30,78,140,0.08)' : 'rgba(21,128,61,0.08)', stroke: win ? '#1E4E8C' : '#15803D', width: 1, dash: win ? undefined : [6, 4] } });
+    }
+    void mmPerPx;
+    return out;
+  }
+}
+
+const r1 = (v: number) => Math.round(v * 10) / 10;
+/** The typed expression travels with the command; the editor moves it into the claim where the payload has no slot. */
+export const withExpr = (c: Emitted, expression: string): Emitted => ({ ...c, payload: { ...c.payload, expression } });
+
+export function rawWallDelta(sol: PlanSolution, id: string, v: Pt): number { const w = wallOf(sol, id); return w ? dot(v, frame(w).n) : 0; }
+
+/** Snap a wall offset to align its faces with parallel faces nearby (within tol), else 10 mm (Shift 1 mm). */
+export function snapWallDelta(sol: PlanSolution, id: string, raw: number, fine: boolean, tol: number): number {
+  const w = wallOf(sol, id), step = fine ? 1 : 10;
+  if (!w) return Math.round(raw / step) * step;
+  const f = frame(w);
+  let best: number | null = null;
+  for (const o of sol.walls) {
+    if (o.id === id || o.group === w.group && Math.abs(dot(sub(o.a, w.a), f.n)) < 0.5) continue;
+    const g = frame(o);
+    if (Math.abs(Math.abs(dot(f.dir, g.dir)) - 1) > 1e-6) continue;
+    const off = dot(sub(o.a, w.a), f.n), same = dot(g.n, f.n) > 0 ? 1 : -1;
+    for (const os of [-1, 1] as const) for (const ws of [-1, 1] as const) {
+      const cand = off + same * faceOffset(o, os) - faceOffset(w, ws);
+      if (Math.abs(cand - raw) < tol && (best === null || Math.abs(cand - raw) < Math.abs(best - raw))) best = cand;
+    }
+  }
+  return best !== null ? r1(best) : Math.round(raw / step) * step;
+}
+
+export function snapOpeningDelta(sol: PlanSolution, id: string, v: Pt, fine: boolean): number {
+  const o = openingOf(sol, id), host = o && wallOf(sol, o.host), step = fine ? 1 : 10;
+  return host ? Math.round(alongDelta(host, v) / step) * step : 0;
+}
+
+/** Offsets of an opening to the nearest room corners on its host (live, clickable dims). */
+export function opDims(sol: PlanSolution, id: string): { end: 'start' | 'end'; value: number; corner?: string; from: number; to: number; host: SolvedWall }[] {
+  const o = openingOf(sol, id), host = o && wallOf(sol, o.host);
+  if (!o || !host) return [];
+  const t0 = legacyAlong(host, o.along.v), t1 = legacyAlong(host, o.along.v + o.width.v), lo = Math.min(t0, t1), hi = Math.max(t0, t1);
+  const cs = cornersOnWall(sol, host);
+  const before = cs.filter(c => c.t <= lo + 0.5).at(-1), after = cs.find(c => c.t >= hi - 0.5);
+  const out: { end: 'start' | 'end'; value: number; corner?: string; from: number; to: number; host: SolvedWall }[] = [];
+  out.push(before ? { end: 'start', value: lo - before.t, corner: before.name, from: before.t, to: lo, host } : { end: 'start', value: lo, from: 0, to: lo, host });
+  out.push(after ? { end: 'end', value: after.t - hi, corner: after.name, from: hi, to: after.t, host } : { end: 'end', value: frame(host).L - hi, from: hi, to: frame(host).L, host });
+  return out.filter(x => x.value >= 0);
+}

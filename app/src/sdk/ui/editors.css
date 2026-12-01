@@ -188,3 +188,56 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor .page select,.mh-editor .row-head select,.mh-editor .ribbon select{height:32px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);font:inherit;padding:0 8px}
 .mh-editor .view3d{position:relative;min-height:520px;height:calc(100vh - 160px)}
 @media (max-width:767px){.mh-editor .editor.floorplan{grid-template-columns:minmax(0,1fr);grid-template-rows:60vh auto}.mh-editor .plan-wrap{border-right:0}}
+/* R1 editor primitives (sdk/ui): provenance glyphs, status chips, floating value box + keypad, bottom sheet,
+   context menu, shortcut sheet. Touch targets ≥ 44 px on coarse pointers. */
+.mh-editor .pglyph{display:inline-block;min-width:1em;text-align:center;font-size:13px;line-height:1;cursor:help}
+.mh-editor .plegend{list-style:none;margin:0;padding:0;display:grid;gap:2px;font-size:12px}
+.mh-editor .param .src{font-size:12px;color:var(--accent)}
+.mh-editor .inline-set{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.mh-editor .inline-set .row{display:flex;gap:6px}
+.mh-editor .inline-set input{flex:1;min-width:0;height:32px;padding:0 8px;border:1px solid var(--line-strong);border-radius:6px;font:14px ui-monospace,Menlo,Consolas,monospace;background:var(--sunken)}
+.mh-editor .inline-set .err,.mh-valuebox .err{color:var(--err-fg);font-size:12px}
+.mh-editor .chips{display:flex;gap:4px;flex-wrap:wrap}
+.mh-editor .chip{height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);font-size:12px;color:var(--ink2)}
+.mh-editor .chip.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent-strong);font-weight:600}
+.mh-editor .btn.danger{color:var(--err-fg);border-color:var(--err-line)}
+.mh-editor .field{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--ink3);margin:6px 0;flex:1}
+.mh-editor .field input,.mh-editor .field select{height:32px;border:1px solid var(--line-strong);border-radius:6px;padding:0 8px;font:inherit;font-size:14px;color:var(--ink);background:var(--surface)}
+.mh-valuebox{z-index:20;width:236px;background:var(--surface,#fff);border:1px solid var(--accent,#1E4E8C);border-radius:8px;box-shadow:0 6px 20px rgba(17,24,39,.18);padding:6px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+.mh-valuebox label{display:flex;align-items:center;gap:6px;color:var(--ink3,#4B5563);padding:2px 4px;border-radius:6px}
+.mh-valuebox label.on{background:var(--accent-tint,#EEF3FA)}
+.mh-valuebox label span{flex:0 0 92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mh-valuebox input{flex:1;min-width:0;height:30px;border:1px solid var(--line-strong,#D5D9DF);border-radius:6px;padding:0 6px;font:14px ui-monospace,Menlo,Consolas,monospace;text-align:right}
+.mh-valuebox .vb-hint{color:var(--ink-muted,#6B7280);font-size:11px;padding:0 4px}
+.mh-valuebox.phone{position:absolute;left:0;right:0;bottom:0;width:auto;border-radius:12px 12px 0 0;padding:10px;gap:6px}
+.mh-valuebox.phone label span{flex-basis:120px}
+.mh-valuebox.phone input{height:40px;font-size:18px}
+.mh-valuebox .keypad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.mh-valuebox .keypad button{min-height:44px;border:1px solid var(--line-strong,#D5D9DF);border-radius:8px;background:var(--surface,#fff);font-size:18px}
+.mh-valuebox .keypad button.wide{grid-column:span 2;font-size:15px}
+.mh-valuebox .keypad button.primary{background:var(--accent,#1E4E8C);border-color:var(--accent,#1E4E8C);color:#fff;font-weight:600}
+.mh-valuebox .keypad .kp-text{grid-column:1/-1;height:44px;font-size:16px}
+.mh-sheet{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:55vh;background:var(--surface,#fff);border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(17,24,39,.2);display:flex;flex-direction:column}
+.mh-sheet.full{max-height:92vh;height:92vh}
+.mh-sheet header{display:flex;align-items:center;gap:8px;padding:4px 8px;border-bottom:1px solid var(--line,#E3E6EA)}
+.mh-sheet header strong{flex:1}
+.mh-sheet .grab{width:44px;height:44px;border:0;background:none;display:flex;align-items:center;justify-content:center}
+.mh-sheet .grab span{width:36px;height:4px;border-radius:2px;background:var(--line-strong,#D5D9DF)}
+.mh-sheet .close{width:44px;height:44px;border:0;background:none;font-size:18px}
+.mh-sheet .body{overflow:auto;padding:8px 14px 24px}
+.mh-ctx-backdrop{position:fixed;inset:0;z-index:30}
+.mh-ctx{position:absolute;z-index:31;list-style:none;margin:0;padding:4px;min-width:200px;background:var(--surface,#fff);border:1px solid var(--line,#E3E6EA);border-radius:8px;box-shadow:0 8px 24px rgba(17,24,39,.18)}
+.mh-ctx button{width:100%;display:flex;justify-content:space-between;gap:12px;min-height:36px;padding:0 10px;border:0;background:none;border-radius:6px;text-align:left;font:inherit;font-size:13px}
+.mh-ctx button:hover:not(:disabled),.mh-ctx button:focus-visible{background:var(--accent-tint,#EEF3FA)}
+.mh-ctx button.danger{color:var(--err-fg,#8C2F0E)}
+.mh-ctx kbd,.mh-modal kbd{font:11px ui-monospace,Menlo,monospace;border:1px solid var(--line-strong,#D5D9DF);border-radius:4px;padding:0 4px;color:var(--ink3,#4B5563);margin-right:2px}
+.mh-modal{position:fixed;inset:0;z-index:50;background:rgba(17,24,39,.4);display:flex;align-items:center;justify-content:center;padding:16px}
+.mh-modal .card{max-width:920px;width:100%;max-height:90vh;overflow:auto;padding:16px 20px}
+.mh-modal header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.mh-modal header strong{flex:1;font-size:16px}
+.mh-modal .close{width:44px;height:44px;border:0;background:none;font-size:18px}
+.mh-modal .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.mh-modal h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3,#4B5563);margin:8px 0 4px}
+.mh-modal dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:13px}
+.mh-modal dd{margin:0}
+@media (pointer:coarse){.mh-editor .chip{height:44px}.mh-ctx button{min-height:44px}.mh-editor .param-head{min-height:44px}}
