@@ -19,10 +19,22 @@ import { ChangesPanel } from '../editor/ChangesPanel';
 import { ext, unsavedOf } from '../rt';
 
 export function WorkspacePage({ route }: { route: Extract<Route, { page: 'workspace' }> }) {
-  const { t, snap, navigate, overlays, isPhone } = useShell();
+  const { t, snap, navigate, overlays, isPhone, runtime } = useShell();
   const ws = snap.current?.workspace;
   const summary = snap.workspaces.find(w => w.id === route.ws);
-  if (snap.error && !snap.loading) return <div className="sh-page"><EmptyState icon={I.problems} text={t('ws.notFound')} primary={<Button variant="primary" onClick={() => navigate(R.home())}>{t('nav.home')}</Button>} /></div>;
+  // E36-F02-S05: the ONLY full-page error – the workspace cannot load. Says what happened, why, what to do; code in details.
+  if (snap.error && !snap.loading && (!ws || ws.id !== route.ws)) {
+    const exists = snap.workspaces.some(w => w.id === route.ws);
+    const rx = ext(runtime);
+    return (
+      <div className="sh-page">
+        <EmptyState icon={I.problems} title={exists ? t('err.wsLoad') : undefined} text={exists ? t('err.wsLoadWhat') : t('ws.notFound')}
+          primary={exists && rx.openSaved ? <Button variant="primary" icon={I.history} onClick={() => void rx.openSaved!(route.ws)}>{t('err.openSaved')}</Button> : <Button variant="primary" onClick={() => navigate(R.home())}>{t('nav.home')}</Button>}
+          secondary={exists ? <Button onClick={() => void runtime.openWorkspace(route.ws)}>{t('err.reload')}</Button> : undefined} />
+        <details className="sh-errdetails"><summary>{t('err.details')}</summary><code>{snap.error}</code></details>
+      </div>
+    );
+  }
   if (!ws || ws.id !== route.ws || snap.loading) return <div className="sh-page"><Skeleton rows={6} /></div>;
   const deleted = Object.values(snap.current!.components).filter(c => c.component.lifecycle.deleted).length;
   const tabs: { id: WorkspaceTab; label: string; icon: string; count?: number }[] = [

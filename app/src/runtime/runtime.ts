@@ -120,6 +120,8 @@ export interface Runtime extends ProjectRuntime {
   lastImpact(): Promise<LastImpact | null>;
   /** E38-F03-S02: dev mode – declared dependsOn verified against a full recompute of the current state. */
   verifyDependsOn(): Promise<DependsOnMismatch[]>;
+  /** E36-F02-S05: open the last saved version without replaying the stored draft (when the draft breaks loading). */
+  openSaved(id: WorkspaceId): Promise<void>;
   /** E02-F04-S02: the open workspace (current draft) as a ZIP of canonical YAML + its files; no engine cache. */
   exportWorkspaceZip(): Promise<Blob>;
   /** Import a workspace ZIP into an empty (or new) workspace with the same id – definition hashes are identical. */
@@ -199,6 +201,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   };
 
   let snap: RuntimeSnapshotEx = EMPTY_SNAPSHOT;
+  /** Opened as the last saved copy without its draft (E36-F02-S05): the stored draft must not be overwritten. */
+  let readOnlySaved = false;
   let open: Open | null = null;
   let lastEval: { result: EvalResult; state: ProjectState } | null = null;
   let evalSeq = 0, disposed = false;
@@ -288,7 +292,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   function persistDraft() {
     const o = open;
-    if (!o) return;
+    if (!o || (readOnlySaved && !o.undo.length)) return;
+    readOnlySaved = false;
     const changesets = o.undo.slice(o.savedAt).map(a => a.changeset);
     const revert = o.mid !== o.base ? diff(o.base, o.mid) : [];
     const d: Draft = { workspace: o.ws, branch, baseVersion: o.baseCommit, changesets, ...(revert.length ? { revert } : {}), ...(o.conflicted.length ? { conflicted: o.conflicted } : {}), updatedAt: clock() };
@@ -325,14 +330,14 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return store.read(commit, paths);
   }
 
-  async function openWorkspace(id: WorkspaceId): Promise<void> {
+  async function openWorkspace(id: WorkspaceId, opts: { skipDraft?: boolean } = {}): Promise<void> {
     emit({ loading: true, error: null });
     try {
       const head = await store.head(branch);
       const files = await readWorkspaceFiles(head, id);
       const base = deserializeState(id, files);
       let state = base, mid = base, undo: Applied[] = [], conflicted: Open['conflicted'] = [], error: string | null = null;
-      const draft = await drafts.load(id, branch);
+      const draft = opts.skipDraft ? undefined : await drafts.load(id, branch);   // skipDraft: the draft stays stored, untouched
       if (draft) {
         // E07-F03-S02: on a moved head, commands touching elements changed upstream (old base → head) are conflicted
         let oldBase: ProjectState | undefined;
@@ -344,6 +349,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       evalSeq++; lastEval = null;
       open = { ws: id, baseCommit: head, baseFiles: files, base, state, undo, redo: [], conflicted, savedAt: 0, mid };
       if (draft && (draft.baseVersion !== head || conflicted.length !== (draft.conflicted?.length ?? 0))) persistDraft();
+      readOnlySaved = !!opts.skipDraft;
       const statuses = await engine.quickStatus(state, registry).catch(() => ({}));
       emit({ loading: false, error, statuses, outputs: {}, problems: [] });
       evaluate();
@@ -850,6 +856,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     find,
     conflicts: () => open?.conflicted ?? [],
     nameVersion: name => save(undefined, { name }),
+    openSaved: id => openWorkspace(id, { skipDraft: true }),
     beginInteraction(component) { if (interaction?.frame != null) caf(interaction.frame); interaction = { component, frame: null }; },
     endInteraction() {
       if (!interaction) return;

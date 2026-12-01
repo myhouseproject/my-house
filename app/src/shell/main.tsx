@@ -13,6 +13,7 @@ import { BottomNav, Rail, TopBar } from './chrome';
 import { AssistantPane, CommandPalette, ConflictBanner, NewWorkspaceDialog, ProblemsPanel, SaveDialog, useAutosave } from './overlays';
 import { PhoneSwitcher, TabBar, useTabSync } from './TabBar';
 import { CapturePage } from './pages/capture';
+import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
 import { BrowsePage, CreatePage, HomePage } from './pages/hubs';
 import { WorkspacePage } from './pages/workspace';
@@ -43,6 +44,13 @@ function Shell() {
   const [switcher, setSwitcher] = useState(false);
   useTabSync();
   useAutosave();
+  // E38-F03-S02 dev mode: localStorage.myhouseDevVerify = '1' verifies declared dependsOn after each evaluation
+  useEffect(() => {
+    let on = false; try { on = localStorage.getItem('myhouseDevVerify') === '1'; } catch { /* no storage */ }
+    if (!on || !snap.current) return;
+    const h = setTimeout(() => { void ext(runtime).verifyDependsOn?.().then(ms => ms.forEach(m => console.warn('[dependsOn]', m.message))); }, 500);
+    return () => clearTimeout(h);
+  }, [snap.outputs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const d = s.prefsState.display;
     document.documentElement.dataset.density = d.density;
