@@ -172,7 +172,7 @@ export function withInteriors(scene: Scene3D, a: Assembly, part: ModelPart, inpu
   let [lo, hi] = scene.bounds;
   const empty = !scene.nodes.length;
   for (const n of fur.nodes) {
-    const t = n.transform ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, (n.geometry as { outline?: P2[] }).outline?.[0]?.[0] ?? 0, (n.geometry as { outline?: P2[] }).outline?.[0]?.[1] ?? 0, 0, 1], sz = (n as { size?: [number, number, number] }).size ?? [0, 0, 0], rr = Math.hypot(sz[0], sz[1]) / 2;
+    const t = n.transform!, sz = (n as { size?: [number, number, number] }).size ?? [0, 0, 0], rr = Math.hypot(sz[0], sz[1]) / 2;
     const p0: [number, number, number] = [t[12] - rr, t[13] - rr, t[14]], p1: [number, number, number] = [t[12] + rr, t[13] + rr, t[14] + sz[2]];
     lo = empty && n === fur.nodes[0] ? p0 : [Math.min(lo[0], p0[0]), Math.min(lo[1], p0[1]), Math.min(lo[2], p0[2])].map(r4) as [number, number, number];
     hi = empty && n === fur.nodes[0] ? p1 : [Math.max(hi[0], p1[0]), Math.max(hi[1], p1[1]), Math.max(hi[2], p1[2])].map(r4) as [number, number, number];

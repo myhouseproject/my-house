@@ -324,14 +324,14 @@ export function furnitureScene(sets: unknown[], products: Map<string, ProductInf
       const a = ((pl.transform.rotDeg ?? 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
       const model = asset(prod, 'model');
       const z0 = pl.transform.z_mm ?? 0;
-      // a plan footprint (absolute mm) is extruded as is – exact for L-shaped counters; the box + transform otherwise
+      // a plan footprint (absolute mm) is taken into the placement frame and extruded – exact for L-shaped counters;
+      // the placement transform stays (GLB swap, picking, moves)
       const fp = !model && Array.isArray(pl.footprint) && pl.footprint.length >= 3 && pl.footprint.every(q => Array.isArray(q) && num(q[0]) !== undefined && num(q[1]) !== undefined) ? pl.footprint : null;
+      const local = fp?.map(([x, y]) => { const dx = x - pl.transform.x_mm, dy = y - pl.transform.y_mm; return [m(c * dx + sn * dy), m(-sn * dx + c * dy)] as P2; });
       nodes.push({
         id: pl.urn, pick: pl.urn, element: pl.urn, layer: 'furniture' as never, material: mid, kind: 'other',
-        ...(fp ? { geometry: { kind: 'extrusion', outline: fp.map(q => [m(q[0]), m(q[1])] as P2), z0: m(z0), z1: m(z0 + h) } } : {
-          geometry: { kind: 'box', min: [m(-w / 2), m(-d / 2), 0], max: [m(w / 2), m(d / 2), m(h)] },
-          transform: [c, sn, 0, 0, -sn, c, 0, 0, 0, 0, 1, 0, m(pl.transform.x_mm), m(pl.transform.y_mm), m(z0), 1].map(r6),
-        }),
+        geometry: local ? { kind: 'extrusion', outline: local, z0: 0, z1: m(h) } : { kind: 'box', min: [m(-w / 2), m(-d / 2), 0], max: [m(w / 2), m(d / 2), m(h)] },
+        transform: [c, sn, 0, 0, -sn, c, 0, 0, 0, 0, 1, 0, m(pl.transform.x_mm), m(pl.transform.y_mm), m(z0), 1].map(r6),
         ...(pl.status ? { status: pl.status === 'to_verify' ? 'assumed' : pl.status } : {}),
         ...(model ? { model } : {}), size: [m(w), m(d), m(h)],
       } as SceneNode);
