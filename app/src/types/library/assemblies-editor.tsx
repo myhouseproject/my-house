@@ -102,7 +102,7 @@ function AssemblyForm({ a, lib, locale, ro, onSave, onRemove }: { a: Assembly; l
       <tfoot><tr><td /><td><b>{t('Razem', 'Total')}</b></td><td className="r"><b>{fmt(c.thickness_mm, 1, locale)}</b></td><td colSpan={2} className="r">{c.r !== undefined ? <>R = {fmt(c.r, 2, locale)} m²K/W</> : ''}</td><td colSpan={2} className="r"><b>{c.u !== undefined ? `U = ${fmt(c.u, 2, locale)} W/(m²K)` : 'U: —'}</b></td></tr></tfoot>
     </table>
     <p className="meta">{c.u !== undefined
-      ? t(`U orientacyjnie (PN-EN ISO 6946: Rsi ${a.kind === 'wall' ? '0,13' : '0,10'}, Rse 0,04; bez mostków i łączników).${a.kind === 'wall' ? ` WT 2021 dla ściany zewnętrznej: U ≤ 0,20 – ${c.u <= 0.2 ? 'spełnia' : 'nie spełnia'}.` : ''}`, `Indicative U (ISO 6946, no thermal bridges).`)
+      ? t(`U orientacyjnie (PN-EN ISO 6946: Rsi ${a.kind === 'wall' ? '0,13' : '0,10'}, Rse 0,04; bez mostków i łączników).${a.kind === 'wall' ? ` WT (wymaganie od 2021 r.) dla ściany zewnętrznej: U ≤ 0,20 – ${c.u <= 0.2 ? 'spełnia' : 'nie spełnia'}.` : ''}`, `Indicative U (ISO 6946, no thermal bridges).`)
       : t(`U nie jest liczone – brak λ dla: ${c.missing.join(', ')}. Uzupełnij λ w sekcji Materiały.`, `U not computed – no λ for: ${c.missing.join(', ')}.`)}</p>
     {!ro && <div className="lib-bar">
       <button className="lib-btn" onClick={() => setLayers([...a.layers, { material: 'tynk-gipsowy', thickness_mm: 10, function: 'finish' }], t('Dodaj warstwę', 'Add layer'))}>{t('+ Warstwa', '+ Layer')}</button>

@@ -79,7 +79,7 @@ export const migrateModelPart = {
   1: (old: unknown) => ({ ...(old as object), autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [] }),
   2: (old: unknown) => ({ ...(old as object), views: [] }),                    // v2 → v3: saved views
 };
-export const emptyModel = (): ModelPart => ({ cut_mm: 1600, surfaceDatum: 'core', autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [], views: [] });
+export const emptyModel = (): ModelPart => ({ cut_mm: null, surfaceDatum: 'core', autoSlabs: true, levels: [], slabs: [], roofs: [], stairs: [], views: [] });
 
 export type P2 = [number, number];
 export type P3 = [number, number, number];

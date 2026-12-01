@@ -87,7 +87,7 @@ export const SheetSetSchema = z.object({
 });
 export type SheetSetPart = z.infer<typeof SheetSetSchema>;
 
-export const emptySheetSet = (title = 'Arkusze'): SheetSetPart => SheetSetSchema.parse({ title });
+export const emptySheetSet = (title = 'Arkusze'): SheetSetPart => SheetSetSchema.parse({ title, template: 'permit' });   // new sets: architectural views; tiling stays the default for old parts
 
 export const stageOf = (part: Pick<SheetSetPart, 'stage'>): Stage => part.stage ?? 'permit';
 /** Sheet number as drawn ('A01' → 'A-01'); generated page ids stay as they are. */

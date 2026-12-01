@@ -95,7 +95,7 @@ export function Inspector(p: InspectorProps) {
         </div>
       </div>);
   }
-  if (r) return <RoomPanel {...p} id={r.id} />;
+  if (r) return <RoomPanel key={r.id} {...p} id={r.id} />;   // key: fresh name/number fields per room
   const fz = sol.frozen.find(x => x.id === id);
   if (fz) return <div className="props"><InspectorHeader title={fz.id} kind={t('zamrożona (z dowodu)', 'frozen (from evidence)')} /><p className="note">{fz.reason || t('Geometria przyjęta wprost z dowodu.', 'Geometry taken as-is from evidence.')}</p></div>;
   return <div className="props empty"><p>{id}</p></div>;
