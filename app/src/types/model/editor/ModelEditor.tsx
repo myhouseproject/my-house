@@ -5,7 +5,7 @@
 import './model.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ClaimInput, EditorProps, Json, ParsedLength } from '../../../sdk';
-import { claimForIntent, readPart } from '../../../sdk';
+import { claimForIntent, frameOf, readPart, type FrameRibbonGroup, type FrameRibbonTab } from '../../../sdk';
 import { L, type ResistDecision } from '../../../sdk/ui';
 import { MODEL, ModelPart, type P3 } from '../model';
 import { CATEGORIES, normaliseScene, ownerOfUrn, type Category, type SceneItem } from '../scene/adapter';
@@ -14,7 +14,7 @@ import { intersectBoxes, OPEN_BOX, type ClipBox } from '../scene/caps';
 import { toProject, toViewer, type V3 } from '../scene/geometry';
 import { applyLevelDefs, floorToFloor, levelExtent, levelsFromInputs, type LevelInfo } from '../scene/levels';
 import { defaultRoof, nextId, roofFromModel, roofPayload, roofPreview, slabFromModel, slabPayload, toPutRoof, type RoofDraft, type SlabDraft } from '../scene/roof';
-import { canRoute, routeCommand, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
+import { canRoute, ownerParamStatus, routeCommand, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
 import { risersFor, stairFromModel, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
 import type { SavedView } from '../scene/views';
 import { ModelViewer, deviceTier, prefersReducedMotion } from '../scene/viewer';
@@ -37,12 +37,23 @@ const VIEW_LABEL: Record<NamedView, { pl: string; en: string }> = {
   left: { pl: 'Lewo (od −X)', en: 'Left (from −X)' }, right: { pl: 'Prawo (od +X)', en: 'Right (from +X)' },
   isoSE: { pl: 'Izometria PD-W', en: 'Iso SE' }, isoSW: { pl: 'Izometria PD-Z', en: 'Iso SW' }, isoNE: { pl: 'Izometria PN-W', en: 'Iso NE' }, isoNW: { pl: 'Izometria PN-Z', en: 'Iso NW' },
 };
+/** 24×24 stroke icons (path data) for the frame ribbon. */
+const ICONS = {
+  plan: 'M4 4h16v16H4zM4 12h9M13 4v16', cube: 'M12 3 3 8v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8', split: 'M4 5h16v14H4zM12 5v14',
+  roof: 'M3 12 12 4l9 8M5 10v10h14V10', slab: 'M3 10h18v4H3z', stair: 'M4 20h4v-4h4v-4h4V8h4', open: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  levels: 'M4 18h16M4 13h16M4 8h16', level: 'M4 12h16', cut: 'M3 12h18M6 8l6-4 6 4M6 16l6 4 6-4', frame: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  top: 'M12 4v16M8 8l4-4 4 4', front: 'M4 6h16v12H4z', edges: 'M4 4h16v16H4zM4 4l16 16', xray: 'M12 5c-5 0-9 7-9 7s4 7 9 7 9-7 9-7-4-7-9-7zM12 9v6',
+  views: 'M4 7h12v12H4zM8 3h12v12', pane: 'M4 4h16v16H4zM15 4v16', box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10', category: 'M4 6h16M4 12h10M4 18h6',
+};
 const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 768;
 const mmToM = (v: number) => v / 1000;
 
 export default function ModelEditor(props: EditorProps) {
   const { component, outputs, inputs, locale, dispatch, selection, select, project } = props;
   const t = L(locale);
+  const frame = frameOf(props);
+  const readOnly = !!frame?.readOnly;
+  const highlight = frame?.highlight;
   const part = readPart<ModelPart>(component.parts, MODEL);
   const cut = part.cut_mm;
   const myId = component.component.id;
@@ -93,7 +104,8 @@ export default function ModelEditor(props: EditorProps) {
   const sel = selUrn ? elements.get(selUrn) : undefined;
   const selItem = selUrn ? scene.items.find(i => i.pick === selUrn) : undefined;
   const selOwner = selUrn ? (selItem?.owner ?? ownerOfUrn(selUrn).owner) : null;
-  const selRoute: RouteCheck = canRoute(props, selOwner);
+  const READ_ONLY: RouteCheck = { ok: false, reason: 'read-only' };
+  const selRoute: RouteCheck = readOnly ? READ_ONLY : canRoute(props, selOwner);
 
   const ownerLabel = (owner: string | null) => {
     if (!owner) return t('nieznany', 'unknown');
@@ -169,6 +181,7 @@ export default function ModelEditor(props: EditorProps) {
 
   // ---------- routed edits ----------
   const send = (owner: string, type: PlanCommandType, payload: PlanCommands[PlanCommandType], claim: ClaimInput, label: string) => {
+    if (readOnly) return;
     const r = routeCommand(props, owner, type, payload as never, { claim, label });
     if (!r.ok) setStatus(t('Nie można zapisać: ', 'Cannot save: ') + r.reason);
     else setStatus(t(`Zapisano w: ${ownerLabel(owner)}`, `Saved to: ${ownerLabel(owner)}`));
@@ -191,7 +204,7 @@ export default function ModelEditor(props: EditorProps) {
 
   const moveWall = (v: ParsedLength) => {
     if (!sel?.wall || !v.value) return;
-    request(selOwner, 'floorplan.moveWall', { wall: sel.wall.id, delta: v.value }, { expression: v.expression, status: sel.wall.status, label: t(`Przesuń ${sel.wall.id} (z modelu 3D)`, `Move ${sel.wall.id} (from 3D)`) });
+    request(selOwner, 'floorplan.moveWall', { wall: sel.wall.id, delta: v.value }, { expression: v.expression, status: ownerParamStatus(project, selOwner, 'walls.yaml', sel.wall.id, 'line') ?? sel.wall.status, label: t(`Przesuń ${sel.wall.id} (z modelu 3D)`, `Move ${sel.wall.id} (from 3D)`) });
   };
 
   // gizmo for a selected wall
@@ -279,6 +292,7 @@ export default function ModelEditor(props: EditorProps) {
   }, [tool, roof, slab, stair, roofLevel, slabLevel, stairLevel, stairHeight, slabRoom, roofDirty, slabDirty, stairDirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const put = <K extends keyof ModelCommands>(type: K, payload: ModelCommands[K], label: string) => {
+    if (readOnly) return;
     dispatch(type, payload as unknown as Json, { label });
     setStatus(t(`Zapisano w modelu: ${label}`, `Saved in the model: ${label}`));
   };
@@ -372,7 +386,72 @@ export default function ModelEditor(props: EditorProps) {
     if (on) setTool('section');
     else if (tool === 'section') setTool('select');
   };
-  const toggleCut = () => dispatch('model.setCut', { cut_mm: cut ? null : 1600 });
+  const toggleCut = () => { if (!readOnly) dispatch('model.setCut', { cut_mm: cut ? null : 1600 }); };
+
+  // ---------- editor frame (IR-F-01): ribbon tabs, status bar, highlight ----------
+  const ownerOfSel = selOwner && selOwner !== myId ? selOwner : null;
+  useEffect(() => {
+    if (!frame) return;
+    const C = (id: string, label: string, icon: string, onClick: () => void, o: { size?: 'large' | 'small'; active?: boolean; disabled?: boolean; shortcut?: string } = {}) => ({ id, label, icon, onClick, ...o });
+    const layout: FrameRibbonGroup = { id: 'm-layout', label: t('Układ', 'Layout'), commands: [
+      C('m-2d', '2D', ICONS.plan, () => setMode('2d'), { active: mode === '2d', shortcut: '1' }),
+      C('m-3d', '3D', ICONS.cube, () => setMode('3d'), { active: mode === '3d', shortcut: '2', size: 'small' }),
+      ...(phone ? [] : [C('m-split', t('Podział', 'Split'), ICONS.split, () => setMode('split'), { active: mode === 'split', shortcut: '3', size: 'small' })]),
+    ] };
+    const tools: FrameRibbonGroup = { id: 'm-tools', label: t('Elementy modelu', 'Model elements'), commands: [
+      C('m-roof', t('Dach', 'Roof'), ICONS.roof, () => toggleTool('roof'), { active: tool === 'roof', disabled: !levels.length }),
+      C('m-slab', t('Strop', 'Slab'), ICONS.slab, () => toggleTool('slab'), { active: tool === 'slab', disabled: !levels.length }),
+      C('m-stair', t('Schody', 'Stair'), ICONS.stair, () => toggleTool('stair'), { active: tool === 'stair', disabled: !levels.length }),
+    ] };
+    const owner: FrameRibbonGroup[] = ownerOfSel && props.openComponent ? [{ id: 'm-owner', label: t('Właściciel', 'Owner'), commands: [
+      C('m-open', t('Otwórz rzut', 'Open plan'), ICONS.open, () => props.openComponent!(ownerOfSel, selection)),
+    ] }] : [];
+    const tabs: FrameRibbonTab[] = [
+      // ids match the common tabs so a host that merges by id puts the groups there (IR-E-7)
+      { id: 'insert', label: t('Model', 'Model'), groups: [tools, ...owner] },
+      { id: 'view', label: t('Widok 3D', '3D view'), groups: [
+        layout,
+        { id: 'm-levels', label: t('Kondygnacje', 'Levels'), commands: [
+          C('m-lv-all', t('Wszystkie', 'All'), ICONS.levels, () => setActiveLevel(null), { active: activeLevel === null }),
+          ...levels.map(l => C(`m-lv-${l.id}`, l.name, ICONS.level, () => setActiveLevel(l.id), { active: activeLevel === l.id, size: 'small' as const })),
+          C('m-cut', cut ? t(`Przekrój ${(cut / 1000).toLocaleString('pl-PL')} m`, `Cut ${cut / 1000} m`) : t('Przekrój poziomy', 'Cutaway'), ICONS.cut, toggleCut, { active: !!cut, disabled: readOnly, size: 'small' }),
+        ] },
+        { id: 'm-camera', label: t('Kamera', 'Camera'), commands: [
+          C('m-frame', selection.length ? t('Pokaż zaznaczenie', 'Frame selection') : t('Pokaż całość', 'Frame all'), ICONS.frame, frameSel, { shortcut: 'F' }),
+          C('m-top', t('Góra', 'Top'), ICONS.top, () => viewNamed('top'), { size: 'small', shortcut: 'T' }),
+          C('m-front', t('Przód', 'Front'), ICONS.front, () => viewNamed('front'), { size: 'small' }),
+          C('m-right', t('Prawo', 'Right'), ICONS.front, () => viewNamed('right'), { size: 'small' }),
+          C('m-iso', t('Izometria', 'Iso'), ICONS.cube, () => viewNamed('isoSE'), { size: 'small', shortcut: 'H' }),
+        ] },
+        { id: 'm-style', label: t('Styl', 'Style'), commands: [
+          C('m-edges', t('Krawędzie', 'Edges'), ICONS.edges, () => setEdges(e => !e), { active: edges, size: 'small' }),
+          C('m-xray', t('Rentgen', 'X-ray'), ICONS.xray, () => setXray(x => !x), { active: xray, size: 'small', shortcut: 'X' }),
+          C('m-views', t('Zapisane widoki', 'Saved views'), ICONS.views, () => toggleTool('views'), { active: tool === 'views' }),
+          C('m-pane', t('Właściwości modelu', 'Model properties'), ICONS.pane, () => setPaneOpen(o => !o), { active: paneOpen, size: 'small' }),
+        ] },
+      ] },
+      { id: 'analyze', label: t('Analiza 3D', '3D analysis'), groups: [
+        { id: 'm-section', label: t('Przekrój', 'Section'), commands: [
+          C('m-box', t('Ramka przekroju', 'Section box'), ICONS.box, toggleSection, { active: sectionOn, disabled: !scene.bounds }),
+        ] },
+        { id: 'm-cats', label: t('Kategorie', 'Categories'), commands: CATEGORIES.map(c => C(`m-cat-${c}`, CAT_LABEL[c][locale], ICONS.category, () => setCats(s0 => { const n = new Set(s0); if (n.has(c)) n.delete(c); else n.add(c); return n; }), { active: cats.has(c), size: 'small' as const })) },
+      ] },
+    ];
+    frame.setRibbon(tabs, [layout, tools]);
+  }, [frame, mode, tool, activeLevel, cut, levels, selection, sectionOn, cats, edges, xray, paneOpen, readOnly, phone, locale, ownerOfSel, scene.bounds]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => frame?.setRibbon([], []), [frame]);
+  useEffect(() => {
+    if (!frame) return;
+    const items: { id: string; text: string; tone?: 'neutral' | 'success' | 'warning' | 'danger' }[] = [];
+    if (readOnly) items.push({ id: 'm-ro', text: t('Tylko do odczytu', 'Read only'), tone: 'warning' });
+    if (status) items.push({ id: 'm-status', text: status, tone: 'success' });
+    if (dragDelta !== null) items.push({ id: 'm-drag', text: `Δ ${dragDelta > 0 ? '+' : ''}${dragDelta} mm` });
+    items.push({ id: 'm-sel', text: selection.length ? t(`Zaznaczono: ${selection.length === 1 ? ownerOfUrn(selection[0]).element : selection.length}`, `Selected: ${selection.length === 1 ? ownerOfUrn(selection[0]).element : selection.length}`) : t(`${scene.items.length} elementów 3D`, `${scene.items.length} 3D nodes`) });
+    if (activeLevel) items.push({ id: 'm-level', text: levels.find(l => l.id === activeLevel)?.name ?? activeLevel });
+    frame.setStatus(items);
+  }, [frame, status, readOnly, dragDelta, selection, scene.items.length, activeLevel, levels, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => frame?.setStatus([]), [frame]);
+  useEffect(() => { viewer.current?.setHighlight(highlight ?? []); }, [highlight, scene]);
 
   const show3d = mode !== '2d', show2d = mode !== '3d';
   const stairOverlay = tool === 'stair' && stair && stair.from === planLevel?.id ? { path: stairPath(stair), width: stair.width } : undefined;
@@ -380,7 +459,7 @@ export default function ModelEditor(props: EditorProps) {
 
   // ---------- inspector ----------
   const inspector = (() => {
-    const OWN: RouteCheck = { ok: true, component: myId };
+    const OWN: RouteCheck = readOnly ? READ_ONLY : { ok: true, component: myId };
     const picker = (kind: 'roof' | 'slab' | 'stair', current: string, list: { id: string }[], load: (id: string | null) => void) => (
       <span className="me-picker">
         <select aria-label={t('Element', 'Element')} value={list.some(x => x.id === current) ? current : ''} onChange={e => load(e.target.value || null)}>
@@ -416,7 +495,7 @@ export default function ModelEditor(props: EditorProps) {
           onMove={moveWall} dragDelta={dragDelta}
           onThickness={v => request(selOwner, 'floorplan.setThickness', { wall: sel.wall!.id, value: v }, { status: sel.wall!.status, label: t(`Grubość ${sel.wall!.id} (z modelu 3D)`, `Thickness of ${sel.wall!.id} (from 3D)`) })} />}
         {sel?.opening && <OpeningPanel opening={sel.opening} route={selRoute} t={t} locale={locale}
-          onMove={v => request(selOwner, 'floorplan.moveOpening', { opening: sel.opening!.id, delta: v.value }, { expression: v.expression, status: sel.opening!.status, label: t(`Przesuń ${sel.opening!.id} (z modelu 3D)`, `Move ${sel.opening!.id} (from 3D)`) })} />}
+          onMove={v => request(selOwner, 'floorplan.moveOpening', { opening: sel.opening!.id, delta: v.value }, { expression: v.expression, status: ownerParamStatus(project, selOwner, 'openings.yaml', sel.opening!.id, 'along') ?? sel.opening!.status, label: t(`Przesuń ${sel.opening!.id} (z modelu 3D)`, `Move ${sel.opening!.id} (from 3D)`) })} />}
         {sel?.room && <dl className="me-kv"><dt>{t('Nazwa', 'Name')}</dt><dd>{sel.room.name}</dd><dt>{t('Powierzchnia', 'Area')}</dt><dd className="num">{sel.room.area.toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB', { maximumFractionDigits: 2 })} m²</dd><dt>{t('Kondygnacja', 'Level')}</dt><dd>{sel.level.name}</dd></dl>}
       </Section>);
   })();
@@ -425,7 +504,7 @@ export default function ModelEditor(props: EditorProps) {
 
   return (
     <div className="me-root" onKeyDown={onRootKey}>
-      <div className="me-ribbon" role="toolbar" aria-label={t('Narzędzia modelu', 'Model tools')}>
+      {!frame && <div className="me-ribbon" role="toolbar" aria-label={t('Narzędzia modelu', 'Model tools')}>
         <div className="me-group">
           <span className="me-group__label">{t('Widok', 'View')}</span>
           <Seg<Mode> label={t('Układ', 'Layout')} value={mode} onChange={setMode}
@@ -466,7 +545,7 @@ export default function ModelEditor(props: EditorProps) {
         </div>
         <span className="grow" />
         <button type="button" className="btn sm me-panetoggle" aria-expanded={paneOpen} onClick={() => setPaneOpen(o => !o)}>{paneOpen ? t('Ukryj właściwości', 'Hide properties') : t('Właściwości', 'Properties')}</button>
-      </div>
+      </div>}
 
       <div className={`me-body mode-${mode}${paneOpen ? '' : ' no-pane'}`}>
         {show2d && (
@@ -475,7 +554,7 @@ export default function ModelEditor(props: EditorProps) {
               <div className="me-levels" role="tablist" aria-label={t('Kondygnacja rzutu', 'Plan level')}>
                 {levels.map(l => <button key={l.id} type="button" role="tab" aria-selected={planLevel?.id === l.id} className={planLevel?.id === l.id ? 'on' : ''} onClick={() => setActiveLevel(l.id)}>{l.name}</button>)}
               </div>)}
-            <Plan2D level={planLevel} selection={selection} locale={locale} onSelect={u => select(u ? [u] : [])}
+            <Plan2D level={planLevel} selection={selection} highlight={highlight} locale={locale} onSelect={u => select(u ? [u] : [])}
               pickPoint={pickStart} onPoint={p => { if (stair) setStair({ ...stair, start: p }); setPickStart(false); }}
               overlay={stairOverlay ?? roofOverlay} section={sectionOn ? section : null} />
           </div>)}
@@ -497,7 +576,7 @@ export default function ModelEditor(props: EditorProps) {
           {hover && !dragDelta && <div className="me-hover" aria-hidden="true">{ownerOfUrn(hover.pick).element}{hover.owner ? ` · ${ownerLabel(hover.owner)}` : ''}</div>}
           {pickStart && <div className="me-banner" role="status">{t('Kliknij na podłodze, gdzie zaczynają się schody (Esc – anuluj).', 'Click on a floor where the stair starts (Esc to cancel).')}</div>}
         </div>
-        {paneOpen && <aside className="me-pane" aria-label={t('Właściwości', 'Properties')}>{inspector}<div className="me-status" role="status" aria-live="polite">{status}</div></aside>}
+        {paneOpen && <aside className="me-pane" aria-label={t('Właściwości', 'Properties')}>{inspector}{!frame && <div className="me-status" role="status" aria-live="polite">{status}</div>}</aside>}
       </div>
     </div>);
 }

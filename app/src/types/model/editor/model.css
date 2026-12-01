@@ -104,6 +104,8 @@
 @media (max-width:1100px){
 .mh-editor .me-body.mode-split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"v2 v3" "pane pane";grid-template-rows:minmax(360px,1fr) auto}
 .mh-editor .me-body{grid-template-columns:minmax(0,1fr) 300px}
+.mh-editor .me-body.mode-split .me-view3d{min-height:360px}
+.mh-editor .me-body.mode-split .me-pane{border-left:0;border-top:1px solid var(--line)}
 }
 @media (max-width:767px){
 .mh-editor .me-root{min-height:0}
@@ -122,3 +124,5 @@
 @media (prefers-reduced-motion:reduce){.mh-editor .me-root *{transition:none !important;animation:none !important}}
 .mh-editor .me-picker{display:inline-flex;gap:6px;align-items:center}
 .mh-editor .me-picker select{height:30px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);font:inherit;font-size:13px;padding:0 6px}
+.mh-editor .me-plan__room.is-hl{fill:#fde7c4}
+.mh-editor .me-plan__wall.is-hl,.mh-editor .me-plan__opening.is-hl{fill:#d9822b}

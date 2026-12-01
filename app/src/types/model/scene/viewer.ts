@@ -135,6 +135,7 @@ export class ModelViewer {
     if (!this.framed && this.composer.items().length) { this.framed = true; this.fitSun(); this.frame(undefined, false); }
   }
   setSelection(picks: string[]) { this.composer.setSelection(picks, this.hoverItem); this.dirty = true; }
+  setHighlight(picks: string[]) { this.composer.setHighlight(picks); this.dirty = true; }
   setVisibility(pred: (i: SceneItem) => boolean) { this.composer.setVisibility(pred); this.capsDirty = true; this.dirty = true; }
   setXray(on: boolean) { this.composer.setXray(on); this.dirty = true; }
   setEdges(on: boolean) { this.composer.setEdges(on); this.dirty = true; }

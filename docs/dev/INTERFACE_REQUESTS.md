@@ -540,3 +540,9 @@ command locally (`commands.ts` apply) and solve with `{ preview: true }`. Conven
 stored rule (corner offset away from the corner, migrated 'world' datum along the plan axis) – `openingDeltaSign`.
 `sdk/ui/length.ts` re-exports `kernel/length.ts parseLength` (one parser). C-01, C-02, C-03, C-04 (swing/side and
 types in PlanSolution) and C-07 remain open; C-05/C-06 are resolved.
+
+## E-7 (F) Merge editor ribbon tabs into the common tabs by id
+The model editor sends `frame.setRibbon` tabs with ids `insert`, `view`, `analyze` (labels "Model", "Widok 3D",
+"Analiza 3D") plus Home groups (Układ, Elementy modelu). EditorHost shows them as extra tabs after the common ones.
+Proposal: when an editor tab id equals a common tab id, append its groups to that common tab (label ignored), so the
+model groups appear under Wstaw / Widok / Analiza with no editor change.

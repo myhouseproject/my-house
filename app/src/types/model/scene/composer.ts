@@ -21,6 +21,7 @@ interface Batch { key: string; material: string; mesh: THREE.BatchedMesh; maxVer
 const WHITE = new THREE.Color(1, 1, 1);
 const SELECTED = new THREE.Color(0.25, 0.48, 1.0);
 const HOVER = new THREE.Color(0.78, 0.87, 1.0);
+const HIGHLIGHT = new THREE.Color(1.0, 0.72, 0.3);          // frame.highlight (hover in Inputs & outputs)
 const FALLBACK: MaterialDef = { id: 'default', color: '#dddddd', roughness: 0.9, metalness: 0, opacity: 1 };
 
 export class SceneComposer {
@@ -34,6 +35,7 @@ export class SceneComposer {
   private visible: (i: SceneItem) => boolean = () => true;
   private selected = new Set<string>();
   private hover: string | null = null;
+  private highlighted = new Set<string>();
   private preview: { picks: Set<string>; offset: THREE.Vector3 } | null = null;
   private xray = false;
   private edgesOn = true;
@@ -183,6 +185,7 @@ export class SceneComposer {
   // ---------- presentation state ----------
   setVisibility(pred: (i: SceneItem) => boolean) { this.visible = pred; this.refreshAll(); this.edgesDirty = true; }
   setSelection(picks: Iterable<string>, hover: string | null = null) { this.selected = new Set(picks); this.hover = hover; this.refreshAll(); }
+  setHighlight(picks: Iterable<string>) { this.highlighted = new Set(picks); this.refreshAll(); }
   setHover(hover: string | null) { if (hover !== this.hover) { this.hover = hover; this.refreshAll(); } }
   /** Live preview of a move: translate every item picked as one of `picks` (viewer metres). */
   setPreview(picks: string | string[] | null, offset?: V3) {
@@ -208,7 +211,7 @@ export class SceneComposer {
   private refresh(e: Entry) {
     const b = e.batch; if (!b) return;
     b.mesh.setVisibleAt(e.instId, this.visible(e.item));
-    const c = this.selected.has(e.item.pick) ? SELECTED : this.hover === e.item.pick ? HOVER : WHITE;
+    const c = this.selected.has(e.item.pick) ? SELECTED : this.highlighted.has(e.item.pick) ? HIGHLIGHT : this.hover === e.item.pick ? HOVER : WHITE;
     b.mesh.setColorAt(e.instId, c);
     if (this.preview && this.preview.picks.has(e.item.pick)) this.matrix.makeTranslation(this.preview.offset);
     else this.matrix.identity();

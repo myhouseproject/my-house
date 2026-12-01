@@ -65,3 +65,15 @@ export function routeExplanation(r: RouteCheck, t: (pl: string, en: string) => s
     default: return t('Tylko do odczytu.', 'Read only.');
   }
 }
+
+/** Status of an owner's parameter read from its parts (read-only project state), so the 3D editor can show the
+ *  protected-value decision BEFORE routing – the published geometry carries only the element's overall status.
+ *  Structural read (types may not import each other): walls.yaml walls[].line, openings.yaml openings[].along. */
+export function ownerParamStatus(project: EditorProps['project'] | undefined, owner: string | null, part: 'walls.yaml' | 'openings.yaml', id: string, key: 'line' | 'along'): string | null {
+  if (!project || !owner) return null;
+  const parts = project.components?.[bare(owner)]?.parts as Record<string, unknown> | undefined;
+  const list = (parts?.[part] as { walls?: unknown[]; openings?: unknown[] } | undefined)?.[part === 'walls.yaml' ? 'walls' : 'openings'];
+  const el = Array.isArray(list) ? (list as Record<string, unknown>[]).find(x => x.id === id) : undefined;
+  const p = el?.[key] as { status?: unknown } | undefined;
+  return typeof p?.status === 'string' ? p.status : null;
+}
