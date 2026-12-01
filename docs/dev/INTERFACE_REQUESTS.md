@@ -878,6 +878,26 @@ the editor would `await import()` it only for HEIC files.
 D-12 (documents page inventory) – **resolved**: pdf.js in a Documents worker (`types/documents/pdf/`), `documents.setPages`
 re-reads PDFs uploaded before R2. D-08 and R1-A7 – implemented as staged contracts (B-01).
 
+## E-R9 (F, engine) – "no output yet" for an output port
+Render's `image` output has nothing to publish until the first still is rendered. The compute no longer throws: it
+returns `undefined` only in that state (a published image stays published – `render.yaml kept` – once there was one).
+Today the engine validates `undefined` against Image@1 and reports "output violates Image@1.0.0: (root): Required"
+(seen in a real-runtime chain). Proposal: a compute result `undefined` = port freshness `empty` (no problem, no hash;
+downstream connectors read it like a missing source, which `run()` already handles for inputs); sdk/fuzz and the
+conformance kit skip contract validation for `undefined` on such ports (optionally only for ports declared
+`optional: true` in OutputPortDecl, additive). Nothing else in the model/render needs it.
+
+## E-R10 (info) – consuming B's ProductRef 1.1 and A's / D's real outputs (verified)
+- Products: `productsOf`-style read of `products[]`; keys urn / id / sku / `#id`; `texture {blob, size_mm}` = one texture
+  repeat (may cover several tiles – the 3D shows a seeded tile-sized window), `geometry.blob` = product GLB (preferred
+  over `assets[kind=model]`), `finish` in Polish or English (mat/matowy, poler, lappato, satyna, połysk, struktura…),
+  `colour` free text → first colour word (biały, szary, grafit, beż, drewno, …) when there is no texture, `size_mm` / `dims_mm`.
+- Cladding (A): pieces are published as pitch cells (tile + joint, neighbours touching) – the 3D insets every piece by
+  half a joint to draw the grout; pieces published with gaps are kept as is.
+- Furnishing (D): PlacementSet 1.1 `size_mm` and `footprint` (absolute plan mm, extruded as is) and `category`
+  (placeholder colour) are used; the GLB still needs `transform.rotDeg` (about +z from +x) – please keep that convention.
+- Draco/meshopt-compressed GLBs: the model viewer's GLTFLoader has no decoders yet (counted as failed, box stays).
+  B bundles them in the library editor; moving that loader setup into the shared sdk/three (E-R5) would cover both.
 ---
 
 # R2 – F platform
@@ -1022,3 +1042,19 @@ Rendered per D-R2-08 (circle `[centre, point]`, arc `[centre, start, end]`, dime
 Your dimension texts are absolute mm (`'2400'`) while contractor sheets state "Wymiary w cm" in the title block; either
 leave `text` empty (the sheet then formats the length in the sheet's unit) or set the sheet units to mm. Polygons
 without `pen` are stroked when they carry `style.stroke`/`style.width_mm` or no fill.
+
+## E-R11 (A, B) – FinishLayout 1.1: what the 3D renders today (build against these, additive)
+The model renders every band kind; fields it reads loosely (synthetic payload: `types/model/fixtures-interiors.ts
+livingLayout`). Please align FinishLayout 1.1 with these names or tell me yours – the reader is one function
+(`types/model/finish.ts bandKind` + `BandExtras`):
+- `band.kind`: 1.0 kinds plus `microcement`, `wallpaper`, `carpet`, `stone`, `slats`, `ceiling` (aliases: lamele,
+  ceiling-system, laminate, lvt, parquet, tapeta, wykładzina, kamień, mikrocement) – or 1.0 kind + `band.material`
+  subtype (`plaster` + `microcement`, `panel` + `slats`, `paint` + `ceiling`).
+- `band.color` ('#rrggbb' | 'RAL 9010' | 'NCS S 1050-Y90R'), `band.sheen` (mat / satyna / połysk …), `band.repeat_mm`
+  (wallpaper texture repeat), `band.direction` (u | v, boards/slats), `band.board { length_mm, width_mm, stagger: 0.33 |
+  'random' }` (boards are generated in 3D when no pieces are published), `band.slat { width_mm, gap_mm, depth_mm,
+  backing }`, `band.ceiling { drop_mm, inset_mm, led: false | { color, intensity, margin_mm } }`.
+- `finish.trims: [{ kind: 'skirting'|'cornice', height_mm, depth_mm, profile: 'flat'|'ogee'|'classic', color, product }]`
+  – drawn as profiles along the wall bottom / top, split where an opening reaches the edge.
+- B: a paint/RAL/NCS `colour` on ProductRef is read the same way (parseColour).
+Without these fields: paint/plaster use product colour or neutral defaults; tiles keep working as before.

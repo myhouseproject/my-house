@@ -50,12 +50,11 @@ describe('library → furniture → model 3D / lighting / plumbing', async () =>
     }
     // the library product's box comes from ProductRef size_mm
     expect(scene.nodes.find(x => x.id.endsWith('#LIB1'))!.size).toEqual([1.8, 0.8, 0.64]);
-    // KNOWN MISMATCH (reported to E, integration round): type-default products ('generic:*', 'kitchen:*') have no
-    // ProductRef, and the model sizes them by name (600×600×800) instead of PlacementSet `size_mm` – the 2900 mm tall
-    // unit is drawn 800 mm high. Flip to toEqual([1, 0.6, 2.9]) once types/model/finish.ts furnitureSize reads size_mm.
+    // D-R2-11 (resolved by E): type-default products ('generic:*', 'kitchen:*') have no ProductRef – the model sizes
+    // them from PlacementSet `size_mm` first (then library size_mm, then name heuristics)
     const tall = placements.placements.find(p => p.urn.endsWith('#F4'))!;
     expect(tall.size_mm).toEqual({ w: 1000, d: 600, h: 2900 });
-    expect(scene.nodes.find(x => x.id === tall.urn)!.size).toBeDefined();
+    expect(scene.nodes.find(x => x.id === tall.urn)!.size).toEqual([1, 0.6, 2.9]);
   });
 
   it('requests reach lighting (sockets) and plumbing (water/drains) as open, and a real point resolves them', () => {

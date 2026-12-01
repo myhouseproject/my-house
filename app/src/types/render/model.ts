@@ -28,10 +28,13 @@ export const Shot = z.object({
 export type Shot = z.infer<typeof Shot>;
 export const RenderPart = z.object({
   shots: z.array(Shot).max(200).default([]),
-  published: Id.nullable().default(null),                 // shot whose image is the `image` output
+  published: Id.nullable().default(null),                 // shot whose image is the `image` output (null = newest)
+  // what is published stays published: when the published image is dropped (shot removed, camera/size changed) it
+  // is kept here until another image is published
+  kept: z.object({ name: z.string().min(1).max(80), image: ImageRef }).nullable().default(null),
 });
 export type RenderPart = z.infer<typeof RenderPart>;
-export const emptyRender = (): RenderPart => ({ shots: [], published: null });
+export const emptyRender = (): RenderPart => ({ shots: [], published: null, kept: null });
 
 export const PRESETS: { id: string; label: { pl: string; en: string }; w: number; h: number }[] = [
   { id: 'hd', label: { pl: 'HD 1280×720', en: 'HD 1280×720' }, w: 1280, h: 720 },

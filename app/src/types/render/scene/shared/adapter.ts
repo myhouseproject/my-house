@@ -30,12 +30,16 @@ export interface MaterialDef {
   id: string; color: string; roughness: number; metalness: number; opacity: number;
   kind?: string;                                  // tile | board | paint | plaster | panel | joint | product
   map?: string;                                   // texture blob path (sRGB)
-  tile?: [number, number];                        // one texture repeat = one tile
+  tile?: [number, number];                        // tile size: UVs per tile
+  texSize?: [number, number];                     // physical size of one texture repeat (default: the tile)
   joint?: { width: number; color: string };
   variation?: number;
   pattern?: { kind: 'grid' | 'brick'; offset: number; rotationDeg: number; origin: [number, number] };
   product?: string;
   productName?: string;
+  procedural?: { kind: 'plaster' | 'microcement' | 'stone' | 'carpet' | 'linen' | 'wood'; scale: number; contrast: number };
+  relief?: number;                                // pieces extruded by this depth (m)
+  emissive?: string; emissiveIntensity?: number;
 }
 export interface OptionGroup { group: string; label: string; options: { id: string; name: string; active: boolean }[] }
 export interface SceneCamera { id: string; name: string; position: P3; target: P3; fovDeg: number; lens_mm?: number; verticalCorrection?: boolean; options?: Record<string, string>; categories?: string[]; level?: string | null; section?: { min: P3; max: P3 } | null }
@@ -67,13 +71,19 @@ const piecesOf = (ps: unknown) => {
 const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 function materialExtras(m: Record<string, unknown>): Partial<MaterialDef> {
   const tile = Array.isArray(m.tile) && m.tile.length === 2 && m.tile.every(v => isNum(v) && v > 0) ? { tile: [m.tile[0], m.tile[1]] as [number, number] } : {};
+  const texSize = Array.isArray(m.texSize) && m.texSize.length === 2 && m.texSize.every(v => isNum(v) && v > 0) ? { texSize: [m.texSize[0], m.texSize[1]] as [number, number] } : {};
   const j = m.joint as { width?: unknown; color?: unknown } | undefined;
   const joint = j && isNum(j.width) && isHex(j.color) ? { joint: { width: j.width, color: j.color } } : {};
   const p = m.pattern as { kind?: unknown; offset?: unknown; rotationDeg?: unknown; origin?: unknown } | undefined;
   const pattern = p && (p.kind === 'grid' || p.kind === 'brick') ? { pattern: { kind: p.kind as 'grid' | 'brick', offset: isNum(p.offset) ? p.offset : 0, rotationDeg: isNum(p.rotationDeg) ? p.rotationDeg : 0, origin: (Array.isArray(p.origin) && p.origin.length === 2 && p.origin.every(isNum) ? [p.origin[0], p.origin[1]] : [0, 0]) as [number, number] } } : {};
+  const pr = m.procedural as { kind?: unknown; scale?: unknown; contrast?: unknown } | undefined;
+  const PK = ['plaster', 'microcement', 'stone', 'carpet', 'linen', 'wood'];
+  const proc = pr && typeof pr.kind === 'string' && PK.includes(pr.kind) ? { kind: pr.kind as NonNullable<MaterialDef['procedural']>['kind'], scale: isNum(pr.scale) ? pr.scale : 1, contrast: isNum(pr.contrast) ? Math.min(0.5, Math.max(0, pr.contrast)) : 0.1 } : undefined;
   return {
     ...(typeof m.kind === 'string' ? { kind: m.kind } : {}), ...(typeof m.map === 'string' && m.map ? { map: m.map } : {}),
-    ...tile, ...joint, ...pattern, ...(isNum(m.variation) ? { variation: Math.min(0.5, Math.max(0, m.variation)) } : {}),
+    ...tile, ...texSize, ...joint, ...pattern, ...(isNum(m.variation) ? { variation: Math.min(0.5, Math.max(0, m.variation)) } : {}),
+    ...(proc ? { procedural: proc } : {}), ...(isNum(m.relief) && m.relief > 0 ? { relief: Math.min(0.2, m.relief) } : {}),
+    ...(isHex(m.emissive) ? { emissive: m.emissive, emissiveIntensity: isNum(m.emissiveIntensity) ? Math.min(10, Math.max(0, m.emissiveIntensity)) : 1 } : {}),
     ...(typeof m.product === 'string' ? { product: m.product } : {}), ...(typeof m.productName === 'string' ? { productName: m.productName } : {}),
   };
 }

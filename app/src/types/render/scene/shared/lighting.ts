@@ -20,7 +20,7 @@ export function configureRenderer(r: THREE.WebGLRenderer, tier: LightTier) {
 
 export class Lighting {
   readonly sun = new THREE.DirectionalLight(0xffffff, 2.0);
-  readonly hemi = new THREE.HemisphereLight(0xffffff, 0xc9c2b4, 0.85);
+  readonly hemi = new THREE.HemisphereLight(0xffffff, 0xddd6ca, 0.85);   // warm bounce lights ceilings from below
   private env: THREE.Texture | null = null;
   constructor(private scene: THREE.Scene, renderer: THREE.WebGLRenderer, readonly tier: LightTier) {
     try {
