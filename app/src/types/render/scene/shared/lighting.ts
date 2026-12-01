@@ -67,11 +67,24 @@ export class AmbientOcclusion {
     this.composer.setSize(w, h);
     this.composer.addPass(new RenderPass(scene, camera));
     this.gtao = new GTAOPass(scene, camera, w, h);
-    this.gtao.normalMaterial.clippingPlanes = planes;
+    // section caps lie exactly on the clipping planes: the AO pass clips 2 mm further out so caps are not cut in it
+    const loose = planes.map(() => new THREE.Plane());
+    this.gtao.normalMaterial.clippingPlanes = loose;
+    const syncPlanes = () => planes.forEach((p, i) => loose[i].set(p.normal, p.constant + 0.002));
     this.gtao.normalMaterial.side = THREE.DoubleSide;
     this.gtao.blendIntensity = 0.85;
     this.gtao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1, scale: 1, samples: 16 });
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 16 });
+    // lines (edges, grid, handles) must not write into the AO normal/depth pass – they would darken what they cross
+    const gtao = this.gtao as unknown as { renderOverride: (...a: unknown[]) => void };
+    const original = gtao.renderOverride.bind(this.gtao);
+    gtao.renderOverride = (...a: unknown[]) => {
+      const hidden: THREE.Object3D[] = [];
+      scene.traverseVisible(o => { if ((o as THREE.Line).isLine || (o as THREE.Points).isPoints || o.userData.noAO) hidden.push(o); });
+      for (const o of hidden) o.visible = false;
+      syncPlanes();
+      try { original(...a); } finally { for (const o of hidden) o.visible = true; }
+    };
     this.composer.addPass(this.gtao);
     this.composer.addPass(new OutputPass());
   }

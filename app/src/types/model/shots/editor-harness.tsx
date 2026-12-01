@@ -20,6 +20,7 @@ function App() {
     blobUrl: p => syntheticTexture(p) ?? '',
   };
   (window as unknown as { __parts: () => unknown }).__parts = () => comp.parts;
+  (window as unknown as { __select: typeof select }).__select = select;
   return <ModelEditor {...props} />;
 }
 createRoot(document.getElementById('root')!).render(<App />);
