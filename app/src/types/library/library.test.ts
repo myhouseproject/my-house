@@ -18,7 +18,7 @@ describe('library (E31-F01-S01)', () => {
     const out = computeOutput(library, demo(), 'products') as { product: { urn: string }; products: { urn: string; name: string }[]; library: { revision: number } };
     expect(ProductRefV1_1.schema.safeParse(out).success).toBe(true);
     expect(contracts.get('ProductRef', '1.0.0')!.schema.safeParse(out).success).toBe(true);
-    expect(out.products).toHaveLength(6);
+    expect(out.products).toHaveLength(17);
     expect(out.product.urn).toBe('demo/lib#demo-marmur-120x60');
     expect(productsOf(out)[0].urn).toBe(out.product.urn);
     // rename keeps the URN; revision grows
@@ -107,7 +107,7 @@ describe('library hub (E31-F01-S05): used in, filters', () => {
     expect(filterProducts(l.products, { category: 'tile' }).length).toBe(3);
     expect(filterProducts(l.products, { size: '120×60' }).map(p => p.id)).toEqual(['demo-marmur-120x60']);
     expect(filterProducts(l.products, { supplier: 'Armatura Demo' }).map(p => p.id)).toEqual(['demo-bateria-umyw']);
-    expect(filterProducts(l.products, { priceMin: 100, priceMax: 200 }, u, price).map(p => p.id)).toEqual(['demo-marmur-120x60', 'demo-marmur-120x120']);
+    expect(filterProducts(l.products, { priceMin: 100, priceMax: 200, category: 'tile' }, u, price).map(p => p.id)).toEqual(['demo-marmur-120x60', 'demo-marmur-120x120']);
     expect(filterProducts(l.products, { usedOnly: true }, u).map(p => p.id)).toEqual(['demo-marmur-120x60']);
     expect(filterProducts(l.products, { text: 'mosiądz' }).map(p => p.id)).toEqual(['demo-bateria-umyw']);
   });
@@ -181,5 +181,35 @@ describe('legacy catalogue import (E31-F01-S02) – synthetic shapes', () => {
     expect(warnings).toEqual(['tub: brak obserwacji ceny (dodaj wiersz w --prices albo w edytorze biblioteki)']);
     expect(l.templates[0].products).toEqual(['fx-1', 'tub']);
     expect(() => parsePriceCsv('x;1;kg;2026-01-01;s')).toThrow(/Zły wiersz/);
+  });
+});
+
+describe('finish products of every kind (owner priority: not only tiles)', () => {
+  it('each finish kind has a demo sample with its spec, published in ProductRef 1.1; hygiene asks for a missing spec', async () => {
+    const { FINISH_SPEC } = await import('./model');
+    const l = lib(demo());
+    for (const [cat, spec] of Object.entries(FINISH_SPEC)) expect(l.products.some(p => p.category === cat && p[spec!]), cat).toBe(true);
+    const out = computeOutput(library, demo(), 'products') as { products: Record<string, unknown>[] };
+    expect(ProductRefV1_1.schema.safeParse(out).success).toBe(true);
+    expect(out.products.find(p => p.id === 'demo-farba-biala')!.paint).toMatchObject({ system: 'NCS', code: 'S 0502-Y', coats: 2 });
+    const bad = next(demo(), 'library.putProduct', { id: 'x-paint', name: 'Farba bez danych', category: 'paint', prices: [], assets: [], tags: [], status: 'assumed' });
+    const probs = library.checks![0].run({ componentId: 'lib', workspace: 'demo', typeVersion: '1', settings: {}, log: () => undefined }, bad.parts, {});
+    expect(probs.some(p => p.id === 'library.spec.lib.x-paint')).toBe(true);
+  });
+  it('finishQuantity turns areas and lengths into purchase units for every kind', async () => {
+    const { finishQuantity, cansFor } = await import('../../contracts/r2b');
+    const l = lib(demo()), P = (id: string) => l.products.find(p => p.id === id)!;
+    // paint: 40 m² × 2 coats / 12 m²/l = 6.67 l → least paint: 5 + 1 + 1 l
+    expect(finishQuantity(P('demo-farba-biala'), { area_m2: 40 })).toMatchObject({ unit: 'l', amount: 6.67, buy: 7, buyUnit: '5 l + 1 l + 1 l' });
+    expect(cansFor(11, [10, 5, 2.5, 1])).toEqual([10, 1]);
+    expect(finishQuantity(P('demo-mikrocement'), { area_m2: 20 })).toMatchObject({ unit: 'kg', amount: 44, buy: 3 });
+    // wallpaper: 4 m wall × 2.6 m, offset repeat 64 cm → strips of 3.29 m, 3 per 10.05 m roll, 8 strips → 3 rolls
+    expect(finishQuantity(P('demo-tapeta-zurawie'), { area_m2: 10.4, height_mm: 2600 })).toMatchObject({ unit: 'roll', amount: 8, buy: 3 });
+    expect(finishQuantity(P('demo-lamele-dab'), { area_m2: 8.1 })).toMatchObject({ unit: 'pcs', amount: 10, buy: 3 });
+    expect(finishQuantity(P('demo-deska-dab'), { area_m2: 20, wastePct: 8 })).toMatchObject({ unit: 'pack', buy: 9 });
+    expect(finishQuantity(P('demo-wykladzina'), { area_m2: 14 })).toMatchObject({ unit: 'm', amount: 3.5 });
+    expect(finishQuantity(P('demo-sufit-gk'), { area_m2: 6.2 })).toMatchObject({ unit: 'pcs', amount: 2, buyUnit: '2 płyt + 20 m profili' });
+    expect(finishQuantity(P('demo-listwa-mdf'), { length_m: 14.2, wastePct: 5 })).toMatchObject({ unit: 'pcs', amount: 7 });
+    expect(finishQuantity(P('demo-szafka-80'), {})).toBeUndefined();
   });
 });

@@ -208,3 +208,22 @@ describe('schedule – 300-step command fuzz', () => {
     expect(rep.applied).toBeGreaterThan(100);
   }, 60_000);
 });
+
+describe('finish materials schedule – every finish kind', () => {
+  it('paint, wallpaper and boards get purchase units and costs from the product specs', async () => {
+    const { tileRows } = await import('./virtual');
+    const sq: [number, number][] = [[0, 0], [1, 0], [1, 1]];
+    const fl = { options: [{ id: 'A', name: 'A', active: true }], finishes: [
+      { surface: 'w/p#R1.S1', room: 'w/p#R1', option: 'A', outline: sq, bands: [{ kind: 'paint', product: 'farba', from_mm: 0, to_mm: 2600 }], quantities: [{ product: 'farba', area_m2: 40, pieces: 0, fullPieces: 0, cutPieces: 0, smallCuts: 0, wastePct: 0 }], status: 'measured' as const },
+      { surface: 'w/p#R1.S2', room: 'w/p#R1', option: 'A', outline: sq, bands: [{ kind: 'panel', product: 'tapeta', from_mm: 0, to_mm: 2600 }], quantities: [{ product: 'tapeta', area_m2: 10.4, pieces: 0, fullPieces: 0, cutPieces: 0, smallCuts: 0, wastePct: 0 }], status: 'measured' as const },
+      { surface: 'w/p#R1.F', room: 'w/p#R1', option: 'A', outline: sq, bands: [{ kind: 'boards', product: 'deska', from_mm: 0, to_mm: 0 }], quantities: [{ product: 'deska', area_m2: 20, pieces: 0, fullPieces: 0, cutPieces: 0, smallCuts: 0, wastePct: 8 }], status: 'measured' as const },
+    ] };
+    const products = [
+      { urn: 'w/lib#farba', id: 'farba', name: 'Farba', paint: { system: 'NCS' as const, code: 'S 0502-Y', coverage_m2_per_l: 12, coats: 2, cans_l: [10, 5, 1] }, prices: [{ amount: 30, unit: 'l' as const, date: '2026-01-01' }] },
+      { urn: 'w/lib#tapeta', id: 'tapeta', name: 'Tapeta', wallpaper: { roll_width_mm: 530, roll_length_m: 10.05, repeat_mm: 640, match: 'offset' as const }, prices: [{ amount: 200, unit: 'pcs' as const, date: '2026-01-01' }] },
+      { urn: 'w/lib#deska', id: 'deska', name: 'Deska', board: { length_mm: 2200, width_mm: 190, layouts: ['straight' as const] }, pack: { pcs: 6, m2: 2.508 }, prices: [{ amount: 600, unit: 'pack' as const, date: '2026-01-01' }] },
+    ];
+    const rows = tileRows(fl, products);
+    expect(rows.map(r => [r.product, r.buy, r.cost_PLN])).toEqual([['Farba', '5 l + 1 l + 1 l', 210], ['Tapeta', '3 rol.', 600], ['Deska', '9 opak. (22.57 m²)', 5400]]);
+  });
+});

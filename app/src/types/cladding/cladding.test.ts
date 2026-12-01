@@ -46,3 +46,21 @@ describe('cladding reads a whole Library catalogue (ProductRef 1.1, R2 integrati
     expect(list.map(p => [p.id, p.length_mm, p.price?.amount, p.status])).toEqual([['w/lib#t1', 1198, 80, 'ordered'], ['w/lib#t2', 600, undefined, 'project']]);
   });
 });
+
+describe('cladding maps library finish kinds (paint, plaster, boards, panels, trims)', () => {
+  it('kind, module size, coverage and pack come from the product specs', async () => {
+    const { productsOf } = await import('./engine');
+    const products = [
+      { urn: 'w/lib#farba', name: 'Farba', category: 'paint', paint: { system: 'NCS', code: 'S 0502-Y', coverage_m2_per_l: 12, coats: 2, cans_l: [10, 2.5], hex: '#EEEAE0' }, prices: [], assets: [] },
+      { urn: 'w/lib#mc', name: 'Mikrocement', category: 'plaster', plaster: { consumption_kg_m2: 2.2, bag_kg: 20 }, prices: [], assets: [] },
+      { urn: 'w/lib#deska', name: 'Deska', category: 'board', board: { length_mm: 2200, width_mm: 190, layouts: ['straight'] }, pack: { pcs: 6, m2: 2.508 }, prices: [], assets: [] },
+      { urn: 'w/lib#lamele', name: 'Lamele', category: 'panel', panel: { module_width_mm: 300, length_mm: 2700, gap_mm: 10 }, prices: [], assets: [] },
+      { urn: 'w/lib#listwa', name: 'Listwa', category: 'trim', trim: { profile: 'MDF', piece_length_mm: 2400, height_mm: 100 }, prices: [], assets: [] },
+    ];
+    const list = productsOf({ minCut: { fraction: 1 / 3, mm: 200 }, kerf_mm: 3, products: [], surfaces: [], patterns: [], accepted: [] } as never, { products: [{ connectorId: 'c', payload: { product: products[0], products } }] });
+    expect(list.map(p => [p.kind, p.length_mm, p.width_mm, p.coverage, p.pack])).toEqual([
+      ['paint', undefined, undefined, 12, { l: 10 }], ['plaster', undefined, undefined, 2.2, { kg: 20 }], ['board', 2200, 190, undefined, { pcs: 6, m2: 2.508 }],
+      ['panel', 2700, 310, undefined, undefined], ['skirting', 2400, 100, undefined, undefined]]);
+    expect(list[0].color).toBe('#EEEAE0');
+  });
+});

@@ -3,6 +3,7 @@
 // PatternLibrary. Product ids never change, so a product URN '<ws>/<library>#<id>' is stable across renames.
 import { z } from 'zod';
 import { ReadingStatusSchema } from '../../sdk';
+import { FinishSpecs } from '../../contracts/r2b';
 
 export const LIBRARY = 'library.yaml';
 export const ICON = 'M5 4h4v16H5zM11 4h4v16h-4zM17 5l3 1-3 14-3-1z';
@@ -11,10 +12,14 @@ export const Id = z.string().min(1).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const Pt = z.tuple([z.number().finite(), z.number().finite()]);
 const V3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 
-export const CATEGORIES = ['tile', 'board', 'paint', 'material', 'fixture', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other'] as const;
+export const CATEGORIES = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'carpet', 'ceiling', 'trim', 'material', 'fixture', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other'] as const;
+/** Interior finish kinds and the spec group each one needs (FinishSpecs). */
+export const FINISH_SPEC: Partial<Record<Category, keyof FinishSpecs>> = { paint: 'paint', plaster: 'plaster', wallpaper: 'wallpaper', panel: 'panel', board: 'board', carpet: 'carpet', stone: 'stone', ceiling: 'ceiling', trim: 'trim' };
 export type Category = typeof CATEGORIES[number];
 export const CATEGORY_LABEL: Record<Category, { pl: string; en: string }> = {
-  tile: { pl: 'Płytki', en: 'Tiles' }, board: { pl: 'Deski i panele', en: 'Boards' }, paint: { pl: 'Farby', en: 'Paints' },
+  tile: { pl: 'Płytki', en: 'Tiles' }, board: { pl: 'Deski, panele podłogowe, LVT', en: 'Wood, laminate, LVT' }, paint: { pl: 'Farby', en: 'Paints' },
+  stone: { pl: 'Kamień', en: 'Stone' }, panel: { pl: 'Panele ścienne, lamele', en: 'Wall panels, slats' }, plaster: { pl: 'Tynki dekoracyjne, mikrocement', en: 'Decorative plaster, microcement' },
+  wallpaper: { pl: 'Tapety', en: 'Wallpaper' }, carpet: { pl: 'Wykładziny', en: 'Carpet' }, ceiling: { pl: 'Sufity', en: 'Ceilings' }, trim: { pl: 'Listwy i profile', en: 'Trims and profiles' },
   material: { pl: 'Materiały', en: 'Materials' }, fixture: { pl: 'Armatura i ceramika', en: 'Fittings' }, furniture: { pl: 'Meble', en: 'Furniture' },
   lighting: { pl: 'Oświetlenie', en: 'Lighting' }, appliance: { pl: 'AGD', en: 'Appliances' }, door: { pl: 'Drzwi', en: 'Doors' },
   window: { pl: 'Okna', en: 'Windows' }, other: { pl: 'Inne', en: 'Other' },
@@ -23,7 +28,7 @@ export const CATEGORY_LABEL: Record<Category, { pl: string; en: string }> = {
 export const Price = z.object({
   amount: z.number().finite().nonnegative(),
   currency: z.literal('PLN').default('PLN'),
-  unit: z.enum(['pcs', 'm2', 'pack', 'm']),
+  unit: z.enum(['pcs', 'm2', 'pack', 'm', 'l', 'kg']),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date YYYY-MM-DD'),
   source: z.string().min(1).max(500),               // shop page, offer number, invoice
   supplier: z.string().max(200).optional(),
@@ -69,7 +74,8 @@ export const Product = z.object({
   status: ReadingStatusSchema.default('project'),
   note: z.string().max(2000).optional(),
   url: z.string().max(500).optional(),
-});
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),          // display colour when there is no texture
+}).merge(FinishSpecs);
 export type Product = z.infer<typeof Product>;
 
 export const Layer = z.object({ material: z.string().min(1), thickness_mm: z.number().positive(), function: z.enum(['structure', 'insulation', 'finish', 'membrane', 'other']).optional() });
@@ -143,6 +149,7 @@ export function pricePerM2(p: Product): number | undefined {
   if (!x) return undefined;
   if (x.unit === 'm2') return x.amount;
   if (x.unit === 'pack' && p.pack?.m2) return Math.round((x.amount / p.pack.m2) * 100) / 100;
+  if (x.unit === 'pcs' && p.board) return Math.round((x.amount / ((p.board.length_mm * p.board.width_mm) / 1e6)) * 100) / 100;
   if (x.unit === 'pcs' && p.actual_mm) return Math.round((x.amount / ((p.actual_mm.w * p.actual_mm.h) / 1e6)) * 100) / 100;
   return undefined;
 }
