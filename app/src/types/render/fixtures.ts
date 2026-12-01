@@ -48,6 +48,7 @@ export const RENDER_PART: RenderPart = {
   shots: [{ id: 'S1', name: 'Ściana – wariant B', camera: 'V1', width: 1920, height: 1080, options: { 'c-tiles': 'B' }, tier: 'desktop',
     image: { blob: 'blobs/demo/render-S1.png', sha256: 'b'.repeat(64), width_px: 1920, height_px: 1080, at: '2026-12-01T10:00:00Z', camera: 'Ściana z płytkami' } }],
   published: 'S1',
+  kept: null,
 };
 
 const comp = (plugin: ComponentTypePlugin, render: Json): LoadedComponent => ({

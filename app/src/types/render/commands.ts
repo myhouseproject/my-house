@@ -2,11 +2,19 @@
 import { z } from 'zod';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
+import { outputShot } from './compute';
 import { ImageRef, NOTES, RENDER, RenderPart, Shot, type ImageRef as ImageRefT, type Shot as ShotT } from './model';
 
 const part = (parts: Readonly<Parts>): RenderPart => RenderPart.parse(readPart<RenderPart>(parts, RENDER) ?? {});
 const put = (parts: Readonly<Parts>, p: RenderPart): Parts => withPart(parts, RENDER, p);
 const Id = z.string().min(1).max(64).regex(/^[\p{L}\p{N}_.-]+$/u);
+
+/** The published image is about to disappear (shot removed or its image invalidated): keep it published. */
+function keepIfDropped(m: RenderPart, old: ShotT | undefined, stillHasImage: boolean): RenderPart['kept'] {
+  if (!old?.image || stillHasImage) return m.kept;
+  const current = outputShot(m);
+  return current?.id === old.id ? { name: old.name, image: old.image } : m.kept;
+}
 
 type ShotIn = Omit<ShotT, 'image' | 'options' | 'tier'> & { options?: Record<string, string>; tier?: 'desktop' | 'phone' };
 export const putShot = defineCommand<ShotIn>({
@@ -18,7 +26,7 @@ export const putShot = defineCommand<ShotIn>({
     const same = old && old.camera === p.camera && old.width === p.width && old.height === p.height && JSON.stringify(old.options) === JSON.stringify(p.options ?? {}) && old.tier === (p.tier ?? 'desktop');
     const shot: ShotT = { id: p.id, name: p.name, camera: p.camera, width: p.width, height: p.height, options: p.options ?? {}, tier: p.tier ?? 'desktop', ...(same && old?.image ? { image: old.image } : {}) };
     const shots = old ? m.shots.map(s => (s.id === p.id ? shot : s)) : [...m.shots, shot];
-    return put(parts, { ...m, shots });
+    return put(parts, { ...m, shots, kept: keepIfDropped(m, old, !!shot.image) });
   },
   touches: p => [p.id],
   describe: (p, l) => (l === 'pl' ? `Ujęcie „${p.name}”: ${p.width}×${p.height}` : `Shot “${p.name}”: ${p.width}×${p.height}`),
@@ -31,7 +39,8 @@ export const removeShot = defineCommand<{ id: string }>({
   update: (_ctx, parts, p) => {
     const m = part(parts);
     if (!m.shots.some(s => s.id === p.id)) throw new Error(`render.removeShot: no shot ${p.id}`);
-    return put(parts, { shots: m.shots.filter(s => s.id !== p.id), published: m.published === p.id ? null : m.published });
+    const old = m.shots.find(s => s.id === p.id);
+    return put(parts, { shots: m.shots.filter(s => s.id !== p.id), published: m.published === p.id ? null : m.published, kept: keepIfDropped(m, old, false) });
   },
   touches: p => [p.id],
   describe: (p, l) => (l === 'pl' ? `Usuń ujęcie ${p.id}` : `Remove shot ${p.id}`),
@@ -44,7 +53,7 @@ export const setImage = defineCommand<{ shot: string; image: ImageRefT; publish?
   update: (_ctx, parts, p) => {
     const m = part(parts);
     if (!m.shots.some(s => s.id === p.shot)) throw new Error(`render.setImage: no shot ${p.shot}`);
-    return put(parts, { shots: m.shots.map(s => (s.id === p.shot ? { ...s, image: p.image } : s)), published: p.publish ? p.shot : m.published });
+    return put(parts, { shots: m.shots.map(s => (s.id === p.shot ? { ...s, image: p.image } : s)), published: p.publish ? p.shot : m.published, kept: p.publish ? null : m.kept });
   },
   touches: p => [p.shot],
   describe: (p, l) => (l === 'pl' ? `Obraz ujęcia ${p.shot} (${p.image.width_px}×${p.image.height_px})` : `Image of shot ${p.shot} (${p.image.width_px}×${p.image.height_px})`),
@@ -60,7 +69,7 @@ export const publish = defineCommand<{ shot: string | null }>({
   update: (_ctx, parts, p) => {
     const m = part(parts);
     if (p.shot !== null && !m.shots.find(s => s.id === p.shot)?.image) throw new Error(`render.publish: shot ${p.shot} has no image`);
-    return put(parts, { ...m, published: p.shot });
+    return put(parts, { ...m, published: p.shot, kept: p.shot ? null : m.kept });
   },
   describe: (p, l) => (p.shot ? (l === 'pl' ? `Opublikuj obraz ujęcia ${p.shot}` : `Publish the image of shot ${p.shot}`) : l === 'pl' ? 'Bez publikowanego obrazu' : 'No published image'),
   examples: parts => { const r = RenderPart.safeParse(parts[RENDER]); return r.success ? [...r.data.shots.filter(s => s.image).slice(0, 1).map(s => ({ shot: s.id })), { shot: null }] : [{ shot: null }]; },
