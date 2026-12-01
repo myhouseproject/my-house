@@ -251,5 +251,5 @@ in-place edit is shown disabled with the explanation (owner banner). `openCompon
 
 ## E-6 (A) Level payload detail used by the tools (optional)
 If the floor plan's `Geometry.Level` output publishes its `slabs`, `roofs` and `stairs` (ids + params), the tools
-will pre-fill and edit existing ones (read defensively from the payload already – `scene/levels.ts` `extra`).
+pre-fill and edit existing ones (read defensively already – `scene/levels.ts` `extra`; the roof tool opens the first published roof of the top level).
 Today they create new ids (`RF1`, `SL1`, `ST1`, next free).

@@ -13,7 +13,7 @@ import { NAMED_VIEWS, POLE, snapMm, type NamedView, type Pose } from '../scene/c
 import { intersectBoxes, OPEN_BOX, type ClipBox } from '../scene/caps';
 import { toProject, toViewer, type V3 } from '../scene/geometry';
 import { floorToFloor, levelExtent, levelsFromInputs, type LevelInfo } from '../scene/levels';
-import { defaultRoof, nextId, roofPayload, roofPreview, slabPayload, type RoofDraft, type SlabDraft } from '../scene/roof';
+import { defaultRoof, nextId, roofFromPayload, roofPayload, roofPreview, slabPayload, type RoofDraft, type RoofPayload, type SlabDraft } from '../scene/roof';
 import { canRoute, routeCommand, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
 import { risersFor, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
 import type { SavedView } from '../scene/views';
@@ -208,7 +208,11 @@ export default function ModelEditor(props: EditorProps) {
   const [pickStart, setPickStart] = useState(false);
   const existingIds = (l: LevelInfo | null | undefined) => (l ? [...l.extra.roofs, ...l.extra.slabs, ...l.extra.stairs].map(x => String((x as { id?: string }).id ?? '')) : []);
   useEffect(() => {
-    if (tool === 'roof' && !roof && topLevel) setRoof(defaultRoof(nextId('RF', existingIds(topLevel)), topLevel.id));
+    if (tool === 'roof' && !roof && topLevel) {
+      const have = topLevel.extra.roofs[0] as Partial<RoofPayload> | undefined;      // edit the existing roof when the plan publishes it
+      setRoof(have && typeof have.id === 'string' && typeof have.kind === 'string' && typeof have.pitchDeg === 'number' && typeof have.overhang === 'number'
+        ? roofFromPayload(have as RoofPayload, topLevel.id) : defaultRoof(nextId('RF', existingIds(topLevel)), topLevel.id));
+    }
     if (tool === 'slab' && !slab && planLevel) setSlab({ id: nextId('SL', existingIds(planLevel)), level: planLevel.id, thickness: planLevel.slab || 250, boundary: 'outer-core' });
     if (tool === 'stair' && !stair && planLevel) {
       const ext = levelExtent(planLevel) ?? [0, 0, 4000, 4000], next = levels[levels.indexOf(planLevel) + 1];
