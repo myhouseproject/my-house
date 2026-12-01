@@ -26,6 +26,7 @@ import { activeCommands } from '../commandRegistry';
 import { OptionsBar } from './OptionsBar';
 import { whyStore } from './WhyDialog';
 import { CompareView } from './CompareView';
+import { DetailsPage } from './DetailsPage';
 import { isOptionsPlugin, VARIANTS_PORT } from '../../sdk/options';
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
@@ -294,6 +295,7 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
           {!isPhone && <button type="button" className="sh-edhead__ver ds-num" onClick={() => { setParams({ pane: 'changes' }); setPaneOpen(true); }}>v{c.type.version} · {readOnly ? t('past.version', { v: params.at!, at: past?.at ? fmtDateTime(past.at, locale) : '' }) : t('ed.editingAt', { t: fmtRelative(c.lifecycle.modified.at, locale) })}</button>}
           <span className="ds-grow" />
           {!isPhone && !readOnly && <IconButton icon={I.edit} label={t('c.rename')} onClick={() => setEditingName(true)} />}
+          <IconButton icon={I.info} label={locale === 'pl' ? 'Szczegóły składnika' : 'Component details'} active={!!params.details} onClick={() => setParams({ details: params.details ? undefined : 'overview' })} />
           <IconButton icon={I.connections} label={t('ed.openCanvas')} onClick={() => navigate(R.connections(ws, c.id))} />
           <IconButton icon={paneOpen ? I.chevronRight : I.chevronLeft} label={t('ed.pane')} active={paneOpen} onClick={() => setPaneOpen(!paneOpen)} aria-keyshortcuts="Control+." />
           {!readOnly && current && <Menu label={t('c.more')} items={verbs.items(current, { exclude: ['open'] })} />}
@@ -326,7 +328,9 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
           {Editor ? (
             <EditorBoundary resetKey={c.type.id + (params.at ?? '')} fallback={e => <FallbackEditor kind="error" detail={e.message} />}>
               <Suspense fallback={<div className="sh-page"><Skeleton rows={3} height={88} /><p className="ds-hint">{t('ed.loading')}</p></div>}>
-                {params.compare && plugin
+                {params.details
+                  ? <DetailsPage lc={lc} tab={params.details} onTab={d => setParams({ details: d })} onOpenEditor={() => setParams({ details: undefined })} />
+                  : params.compare && plugin
                   ? <CompareView plugin={plugin} lc={lc} inputs={inputs} draftOutputs={outputs[c.id] ?? {}} param={params.compare} onChange={v => setParams({ compare: v })} onClose={() => setParams({ compare: undefined })} />
                   : <div className="mh-editor" data-readonly={readOnly || undefined}><Editor key={params.at ?? 'live'} {...props} /></div>}
               </Suspense>
