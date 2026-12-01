@@ -5,7 +5,8 @@ import type { BuildingSolution, Loop, PlanSolution, Status } from '../../kernel/
 import type { SolvedRoofEx } from '../../kernel/building/roof';
 import type { SolvedStairEx } from '../../kernel/building/stair';
 import { parseUrn } from '../../sdk';
-import type { P2, P3, Scene3D, SceneKind, SceneMaterial, SceneNode } from './model';
+import type { ModelRoof, P2, P3, Scene3D, SceneKind, SceneMaterial, SceneNode } from './model';
+import { edgeRoof } from './roofedges';
 
 /** Scene materials by node material id; unknown ids fall back to grey. */
 export const SCENE_MATERIALS: Record<string, Omit<SceneMaterial, 'id'>> = {
@@ -25,11 +26,14 @@ export interface SceneInput {
   building: BuildingSolution;
   urn: (levelId: string, element: string) => string;     // element URN (floor plan elements or model-owned)
   cut: number | null;
+  /** The model's own roofs: those with per-edge `edges` are drawn exactly (roofedges.ts). */
+  roofs?: ModelRoof[];
 }
 
 const isRect = (o: Loop) => o.length === 4 && o.every((a, i) => { const b = o[(i + 1) % 4]; return Math.abs(a[0] - b[0]) < 0.05 || Math.abs(a[1] - b[1]) < 0.05; });
 
-export function buildScene({ building, urn, cut }: SceneInput): Scene3D {
+export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scene3D {
+  const edgesOf = new Map(roofs.filter(r => r.edges).map(r => [r.id, r.edges!]));
   const nodes: SceneNode[] = [], pts: P3[] = [];
   const add = (n: Omit<SceneNode, 'owner' | 'element'> & { element: string; world: P3[] }) => {
     const { world, ...rest } = n;
@@ -83,8 +87,9 @@ export function buildScene({ building, urn, cut }: SceneInput): Scene3D {
     }
     for (const r of L.roofs as SolvedRoofEx[]) {
       const el = urn(lid, r.id);
-      (r.planes ?? []).forEach((p, i) => add({ id: `${el}:p${i + 1}`, layer: 'roof', material: 'roof', ...meta(L, el, 'roof', r.status), ...planar(p.outline3d, true) }));
-      (r.gables ?? []).forEach((g, i) => add({ id: `${el}:g${i + 1}`, layer: 'structure', material: 'gable', ...meta(L, el, 'gable', r.status), ...planar(g, false) }));
+      const exact = edgesOf.get(r.id) && r.wallPlate?.length >= 3 ? edgeRoof(r.wallPlate as P2[], r.base, edgesOf.get(r.id)!) : null;
+      (exact?.planes ?? r.planes ?? []).forEach((p, i) => add({ id: `${el}:p${i + 1}`, layer: 'roof', material: 'roof', ...meta(L, el, 'roof', r.status), ...planar(p.outline3d, true) }));
+      (exact?.gables ?? r.gables ?? []).forEach((g, i) => add({ id: `${el}:g${i + 1}`, layer: 'structure', material: 'gable', ...meta(L, el, 'gable', r.status), ...planar(g, false) }));
     }
     for (const s of L.stairs as SolvedStairEx[]) {
       const el = urn(lid, s.id), h = s.riser.v;

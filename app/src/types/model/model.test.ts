@@ -50,12 +50,12 @@ describe('building model – one level', async () => {
     const rs = computeOutput(model, c.component, 'rooms', { levels: [{ connectorId: 'b', payload: upper }, c.inputs.levels[0]] }) as RoomSet;
     expect(rs.rooms.map(r => r.level)).toEqual(['L0', 'L0', 'L1', 'L1']);
   });
-  it('model.yaml v1 migrates to v2 on load', async () => {
+  it('model.yaml v1 migrates to v3 on load (v2 owned elements, v3 saved views)', async () => {
     const legacy = (await cases())[2].component;
     const r = loadParts(model, legacy);
     expect(r.errors).toEqual([]);
-    expect(r.migrated).toEqual(['model.yaml: 1 → 2']);
-    expect(r.parts['model.yaml']).toMatchObject({ autoSlabs: true, roofs: [], stairs: [] });
+    expect(r.migrated).toEqual(['model.yaml: 1 → 3']);
+    expect(r.parts['model.yaml']).toMatchObject({ autoSlabs: true, roofs: [], stairs: [], views: [] });
   });
 });
 

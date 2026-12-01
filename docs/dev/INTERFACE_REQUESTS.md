@@ -726,3 +726,68 @@ the Viewport forward a click on a `[data-id]`/`[data-click]` element (or call `o
 ### D-R2-10 (tech lead) `app/scripts/import-legacy-furnishing.ts`
 New script (E20-F01-S06, assigned in the task although scripts/ is not in D's folders). Reads the private legacy tree
 given as argument, writes `{ "furnishing.yaml": FurnishingPart, report }` OUTSIDE the repo (refuses paths inside).
+
+# R2 – E model-render
+
+Branch `r2/model-render`. Owned: `types/model/`, `types/render/`. No frozen file and no other agent's file was edited
+(this section is the only edit outside the owned folders). Each item says what works meanwhile.
+
+## E-R1 (tech lead / F) – Render becomes a real type
+`types/render/plugin.ts` is the real R2 plugin (maturity `preview`, parts `render.yaml` + the planned `notes.yaml`,
+commands `render.putShot/removeShot/setImage/publish/setNotes`, output `image` Image@1). `sdk/catalog.test.ts` pins
+`render` in PLANNED, so `types/render/index.ts` still exports the planned placeholder unless the browser opts in
+(`localStorage['myhouse.dev.render'] = '1'`). At integration: move `render` to READY in catalog.test.ts and set
+`REAL = true` in `types/render/index.ts` (one line). The real plugin passes the conformance kit and the 300-step fuzz in
+`types/render/render.test.ts` (fuzz with `computeMustSucceed: false`: after the last image is removed the `image` port
+reports "Brak obrazu…" instead of publishing a placeholder – please confirm this is the wanted engine behaviour).
+
+## E-R2 (B) – Scene3D@1.3 (additive; today the model publishes these fields on a 1.2 payload, zod strips nothing it needs)
+- node: `option?: { group, id }` (option membership, group = the FinishLayout connector id), `model?: string` (product GLB
+  blob path), `size?: [w, d, h]` (m), layer `'furniture'`;
+- `polygon` geometry: `pieces?: { o: Pt2[] (local m), s: int seed, r: rotationDeg }[]` – clipped tiles of one band;
+- material: `kind?` (tile | board | panel | paint | plaster | joint | product), `map?` (blob path, sRGB colour texture),
+  `tile?: [w, h]` (m, one texture repeat = one tile), `joint?: { width (m), color }`, `variation?` (0–0.5),
+  `pattern?: { kind: grid|brick, offset, rotationDeg, origin }` (procedural joints when no pieces), `metalness?`,
+  `product?` (URN), `productName?`;
+- scene: `cameras?: { id, name, position, target (project m), fovDeg, lens_mm, verticalCorrection?, options?, categories?,
+  level?, section? }[]` and `options?: { group, label, options: { id, name, active }[] }[]`.
+Please register Scene3D@1.3.0 with these; the model output then declares 1.3.0 (one line in `types/model/index.ts`).
+
+## E-R3 (B) – ProductRef@1.1 (additive)
+`product.color?: '#rrggbb'` (shown when there is no texture), `product.finish?: 'matt'|'satin'|'gloss'|'polished'|
+'lappato'|'structured'` (→ roughness), `product.size_mm?: { w, d, h }` (furniture box / GLB fit). Assets: `texture` =
+seamless colour map covering ONE tile (fallback `image`), `model` = GLB in metres, y up. The model reads these loosely
+today (`types/model/finish.ts productIndex`); without them tiles use neutral colours and furniture default sizes by name.
+
+## E-R4 (B, optional) – Views@1
+Saved cameras are published inside Scene3D (`cameras`, E-R2), so Render/Boards/Sheets need no new port. If a separate
+port is preferred: `Views@1 { views: SceneCamera[] }` from the model – the shape is `SceneCamera` in `types/model/model.ts`.
+
+## E-R5 (F) – shared three.js scene core in sdk/
+Types may not import each other, so `types/model/scene/shared/` (adapter, geometry, composer, materials, finishmesh,
+lighting, assets, still) is copied byte-identically to `types/render/scene/shared/`; `render.test.ts` fails on any
+drift. Proposal: move the folder to `sdk/three/` (imports only three, three/examples and sdk) and delete both copies.
+
+## E-3b (F, kernel) – per-edge roofs in the kernel
+`model.putRoof` accepts `edges: [{ side N|E|S|W, slope, pitchDeg, overhang_mm }]` (stored in model.yaml); the scene
+draws the exact per-edge roof (`types/model/roofedges.ts`: lower envelope of the edge planes over the rectangle grown
+by per-edge overhangs, gable infill on non-sloped edges). The kernel (`KRoof`) still receives the closest single kind
+with the largest pitch/overhang, so Roofs.slopeArea_m2 / ridge in the semantic model are approximate when pitches or
+overhangs differ. Proposal: `KRoof.edges?` with the same shape, solved by the kernel (the algorithm in roofedges.ts
+can move to kernel/building/roof.ts as is). Mono roofs: low side = the sloped edge (confirms E-3's question).
+
+## E-R6 (A, cladding) – what the 3D reads from FinishLayout
+Per band: `kind`, `product`, `from_mm/to_mm` (walls), `joint.width_mm/color`, `pattern`, `origin`, `rotationDeg`. Per piece:
+`outline`, `product`, `rotationDeg`, `seed` (used as is; default = hash(surface, piece id)). Pieces are assigned to a
+band by product and centroid height. Please publish `pieces` for every tiled band (without pieces the 3D falls back to
+a procedural grid/brick joint shader from origin + rotation). Product ids should be ProductRef URNs (sku or the URN's
+element id also match). Surface URNs are matched exactly, then by `component#element`.
+
+## E-R7 (D, furnishing) – PlacementSet convention used by the 3D
+`transform.x_mm/y_mm` = centre of the product footprint in plan (project mm), `z_mm` = underside, `rotDeg` about +z from
++x towards +y; box size from ProductRef `size_mm` (E-R3), the product GLB (`assets.kind = 'model'`) is fitted into it.
+
+## E-R8 (F) – reference-phone option-switch probe
+`types/model/shots/shoot.mjs` (puppeteer-core, swiftshader, 390×844, 4× CPU throttle) measures the option switch on
+the synthetic bathroom; suggest moving it to `docs/dev/perf/option-switch.mjs` next to phone-profile.mjs and adding it
+to the nightly. Software GL makes one frame cost ≈ 170–260 ms there, the switch itself costs ≤ 2 ms (see report).

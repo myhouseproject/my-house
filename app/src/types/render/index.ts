@@ -1,7 +1,13 @@
-// Placeholder ('planned') – manifest, ports and a friendly planned editor; the real editor comes in R6.
+// Render type entry. The real R2 plugin lives in ./plugin.ts. Until the tech lead moves 'render' from PLANNED to
+// READY in sdk/catalog.test.ts (INTERFACE_REQUESTS R2 – E-R1), the catalogue registers the planned placeholder
+// unless this browser opts in (localStorage 'myhouse.dev.render' = '1'); flip `REAL` to true at integration.
 import { definePlannedPlugin, input, output } from '../../sdk';
+import real from './plugin';
 
-export default definePlannedPlugin({
+const REAL = false;
+const optIn = (() => { try { return globalThis.localStorage?.getItem('myhouse.dev.render') === '1'; } catch { return false; } })();
+
+const planned = definePlannedPlugin({
   name: 'render',
   title: { pl: 'Wizualizacja', en: 'Render' },
   description: { pl: "Zdjęciowe ujęcia sceny 3D z wybranych punktów kamery.", en: "Photo-like stills of the 3D scene from chosen camera points." },
@@ -17,3 +23,6 @@ export default definePlannedPlugin({
   capabilities: ['editor3d'],
   coming: { pl: 'R6 – wizualizacje', en: 'R6 – renders' },
 });
+
+export default REAL || optIn ? real : planned;
+export { real as renderPlugin };
