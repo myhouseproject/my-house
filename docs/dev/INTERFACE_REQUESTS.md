@@ -1006,3 +1006,10 @@ lazy `commands`/`outputs` or move YAML parsing to a lazily imported store module
 - Requests: (B) ProductRef 1.2 optional `kind` (the Finishes product families above), `roll {width_mm, length_mm}`,
   `repeat_mm`, `coverage` – today the library category (tile/board/paint/material) + tags/name refine the family.
   (E/C) render the new kinds as described above.
+
+## A2-10 (F, shell) – editor area grows with the component panel instead of scrolling it
+With the "Panel składnika" open on Inputs & outputs, a type with five inputs (cladding) makes `.sh-edbody` / `.sh-editor`
+taller than the viewport (812 px split → 1335 px editor): the side panel's content height drives the flex row, so
+canvas editors are fitted into an area that extends below the screen. Suggest `min-height: 0` on `.sh-edbody` and
+`.sh-editor` and `overflow: auto` on the panel body. The cladding root is now `flex: 1 1 0; min-height: 0; overflow: hidden`
+so it never drives the height itself.
