@@ -9,6 +9,7 @@ import { PlacementSet, ServicePointSet } from './interiors';
 import { Budget, Quantities } from './money';
 import { Decision, Drawing2D, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
 import { GeometryLevelV1_2, R1_STAGED_CHANGELOG, Scene3DV1_2, SemanticModelV1_1 } from './r1';
+import { FinishLayout } from './r2';
 
 export * from './types';
 export * from './common';
@@ -66,7 +67,7 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
 export const CATALOGUE_V1: DataContract[] = [
   FileSet, PdfPageSet, Measurements, ScaledUnderlay, LevelDefs, GeometryLevelV1_2, GeometryBuilding, RoomSet, SurfaceSet,
   SemanticModelV1_1, ProductRef, TypeLibrary, PatternLibrary, PlacementSet, ServicePointSet, Quantities, Budget,
-  Drawing2D, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet,
+  Drawing2D, Table, Scene3DV1_2, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayout,
 ] as DataContract[];
 
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */

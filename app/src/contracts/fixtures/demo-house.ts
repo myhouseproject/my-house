@@ -11,6 +11,7 @@
 import type { Budget, Decision, Drawing2D, FileSet, GeometryBuilding, GeometryLevel, ImagePayload, LevelDefs, Measurements,
   PatternLibrary, PdfDocumentPayload, PdfPageSet, PlacementSet, ProductRef, Quantities, RoomRecord, RoomSet, RoomSheet, ScaledUnderlay,
   Scene3D, SemanticModel, ServicePointSet, SurfaceSet, Table, TypeLibrary, VariantSet } from '../index';
+import type { FinishLayout } from '../r2';
 import { polygonAreaMm2, polygonPerimeterMm } from '../building';
 
 export const DEMO_WS = 'demo-house';
@@ -270,13 +271,29 @@ export const roomSheet: RoomSheet = {
 };
 
 /** One valid example payload per contract id at 1.0.0 (contract tests iterate this). */
+/** Synthetic: one 2000×2400 wall tiled with 600×300 tiles (grid), one small cut column. */
+export const finishLayout: FinishLayout = {
+  options: [{ id: 'A', name: 'A', active: true }],
+  finishes: [{
+    surface: 'plan#R03.S1', room: 'plan#R03', option: 'A', outline: [[0, 0], [2000, 0], [2000, 2400], [0, 2400]], holes: [], startCorner: 'N1',
+    bands: [{ id: 'B1', kind: 'tiles', product: 'tile-600x300', from_mm: 0, to_mm: 2400, pattern: 'grid', origin: [0, 0], rotationDeg: 0, joint: { width_mm: 2 } }],
+    pieces: [
+      { id: 'r0c0', outline: [[0, 0], [600, 0], [600, 300], [0, 300]], full: true, product: 'tile-600x300', rotationDeg: 0 },
+      { id: 'r0c3', outline: [[1806, 0], [2000, 0], [2000, 300], [1806, 300]], full: false, product: 'tile-600x300', rotationDeg: 0, cut: { minDim_mm: 194, small: true, kind: 'straight' } },
+    ],
+    quantities: [{ product: 'tile-600x300', area_m2: 4.8, pieces: 32, fullPieces: 24, cutPieces: 8, smallCuts: 8, boxes: 4, wastePct: 10 }],
+    status: 'project',
+  }],
+  status: 'project',
+};
+
 export const demoHouse: Record<string, unknown> = {
   FileSet: fileSet, PdfPageSet: pdfPages, Measurements: measurements, ScaledUnderlay: underlay, LevelDefs: levelDefs,
   'Geometry.Level': geometryLevel, 'Geometry.Building': geometryBuilding, RoomSet: rooms, SurfaceSet: surfaces,
   SemanticModel: semanticModel, ProductRef: productRef, TypeLibrary: typeLibrary, PatternLibrary: patternLibrary,
   PlacementSet: placements, ServicePointSet: servicePoints, Quantities: quantities, Budget: budget, Drawing2D: drawing,
   Table: table, Scene3D: scene, VariantSet: variants, Decision: decision, Image: image, PdfDocument: pdfDocument,
-  RoomSheet: roomSheet,
+  RoomSheet: roomSheet, FinishLayout: finishLayout,
 };
 
 /** Examples using the fields added in later 1.x versions (validated against the latest version only). */

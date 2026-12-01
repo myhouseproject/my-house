@@ -3,7 +3,7 @@
 import type { InputPortDecl, Localized, OutputPortDecl, RefreshPolicy } from './types';
 
 // Versions produced (latest registered in app/src/contracts; contracts.test pins that they agree).
-// SitePlacement, Terrain and FinishLayout are referenced by planned types only and not registered yet.
+// SitePlacement and Terrain are referenced by planned types only and not registered yet.
 export const C = {
   FileSet: '1.0.0', PdfPageSet: '1.0.0', Measurements: '1.0.0', ScaledUnderlay: '1.0.0', LevelDefs: '1.0.0',
   'Geometry.Level': '1.2.0', 'Geometry.Building': '1.0.0', RoomSet: '1.1.0', SurfaceSet: '1.1.0', SemanticModel: '1.1.0',
@@ -13,7 +13,7 @@ export const C = {
   FinishLayout: '1.0.0',
 } as const;
 /** Contract ids that planned types reference before any producer exists (not in the registry yet). */
-export const UNREGISTERED_PLANNED: readonly ContractId[] = ['SitePlacement', 'Terrain', 'FinishLayout'];
+export const UNREGISTERED_PLANNED: readonly ContractId[] = ['SitePlacement', 'Terrain'];
 export type ContractId = keyof typeof C;
 
 /** 'Measurements' → 'Measurements@1.0.0' (exact version produced). */
