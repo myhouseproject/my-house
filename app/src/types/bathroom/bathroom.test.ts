@@ -27,6 +27,15 @@ describe('bathroom façade', () => {
     const out = computeAll(plugin, { component: { id: 'bathroom', workspace: 'demo', settings: {} } as never, parts: { 'bathroom.yaml': scopedPart() } as never }, bathroomInputs()) as { summary: { rows: { id: string; cells: { count: number } }[] } };
     expect(out.summary.rows.find(r => r.id === 'requests')!.cells.count).toBe(1);
   });
+  it('counts finished surfaces from FinishLayout.finishes (active option, this room, not "none")', () => {
+    const band = (kind: string) => [{ id: 'B1', kind, product: 'tile-1', from_mm: 0, to_mm: 2000, rotationDeg: 0 }];
+    const f = (surface: string, option: string, kind = 'tiles') => ({ surface: `demo/model#${surface}`, room: 'demo/model#R01', option, outline: [], holes: [], bands: band(kind), pieces: [], quantities: [], status: 'project' });
+    const layout = { options: [{ id: 'A', name: 'A', active: false }, { id: 'B', name: 'B', active: true }], status: 'derived',
+      finishes: [f('R01.S1', 'B'), f('R01.S2', 'B'), f('R01.S3', 'B'), f('R01.S4', 'B'), f('R01.F', 'B', 'none'), f('R01.S1', 'A'), { ...f('R02.S1', 'B'), room: 'demo/model#R02' }] };
+    const inputs = { ...bathroomInputs(), layout: [{ payload: layout }] } as never;
+    const out = computeAll(plugin, { component: { id: 'bathroom', workspace: 'demo', settings: {} } as never, parts: { 'bathroom.yaml': scopedPart() } as never }, inputs) as { summary: { rows: { id: string; cells: { count: number } }[] } };
+    expect(out.summary.rows.find(r => r.id === 'finishes')!.cells.count).toBe(4);
+  });
 });
 
 describe('bathroom fit-out template', () => {

@@ -116,6 +116,36 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
 };
 
 
+/** Polish names of the stored codes a person reads in a schedule (the data and the expression filters keep the codes). */
+export const KIND_PL: Record<string, string> = {
+  door: 'drzwi', window: 'okno', passage: 'przejście', opening: 'otwór', 'french-window': 'drzwi balkonowe', skylight: 'okno dachowe',
+  exterior: 'zewnętrzna', interior: 'wewnętrzna', partition: 'działowa', bearing: 'nośna', curtain: 'osłonowa',
+  wall: 'ściana', floor: 'podłoga', ceiling: 'sufit', roof: 'dach',
+  tiles: 'płytki', boards: 'deski / panele', paint: 'farba', plaster: 'tynk', panel: 'panele', veneer: 'kamień / cegła', resin: 'mikrocement / żywica',
+  wallpaper: 'tapeta', slats: 'lamele', carpet: 'wykładzina', none: 'bez wykończenia',
+};
+const DISPLAY_COLS = new Set(['kind', 'kinds', 'level', 'rooms', 'room']);
+/** Display names for codes and ids: kinds in Polish, level ids → level names, room urns/ids → "number name". */
+export function displayNames(tables: Record<string, Record<string, unknown>[]>) {
+  const levels = new Map<string, string>(), rooms = new Map<string, string>();
+  for (const l of tables.Levels ?? []) { const n = typeof l.name === 'string' && l.name ? l.name : undefined; if (n) { if (l.id) levels.set(String(l.id), n); if (l.urn) levels.set(String(l.urn), n); } }
+  for (const r of tables.Rooms ?? []) {
+    const label = [r.number ?? '', r.name ?? ''].map(String).filter(Boolean).join(' ').trim();
+    if (!label) continue;
+    for (const k of [r.urn, r.id]) if (k) { rooms.set(String(k), label); rooms.set(String(k).split('#').pop()!, label); }
+  }
+  const kind = (v: string) => v.split(/,\s*/).map(x => KIND_PL[x] ?? x).join(', ');
+  const level = (v: string) => levels.get(v) ?? levels.get(v.split('#').pop()!) ?? v;
+  const room = (v: string) => v.split(/,\s*/).map(x => rooms.get(x) ?? rooms.get(x.split('#').pop()!) ?? x.split('#').pop()!).join(', ');
+  return {
+    cell(col: string, v: Cell, _row: Record<string, unknown>, table?: string): Cell {
+      if (typeof v !== 'string') return v;
+      if (table === 'Rooms' && col === 'room') return v;   // the room's own mark – the next columns hold number and name
+      return col === 'kind' || col === 'kinds' ? kind(v) : col === 'level' ? level(v) : room(v);
+    },
+  };
+}
+
 const round = (v: number, d = 4) => { const r = Math.round(v * 10 ** d) / 10 ** d; return Object.is(r, -0) ? 0 : r; };
 
 /** RoomSet → minimal semantic tables (Rooms, Openings, one net wall surface per room) so templates work the same. */
@@ -197,6 +227,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     fallback = srcComponent('finishes');
   }
 
+  const display = displayNames(tables);
   // ---- columns: template + custom, all computed (hidden ones too, for filters), then ordered/visible ----
   const custom: Col[] = def.columns.map((c: ScheduleColumn) => ({ id: c.id, label: c.label, type: 'number', ...(c.unit ? { unit: c.unit } : {}), digits: c.digits ?? 2, total: c.total ?? 'sum', ...(c.expr ? { expr: c.expr } : {}), ...(c.measure ? { measure: c.measure } : {}), custom: true }));
   const all: Col[] = [...tpl.columns.map(c => ({ ...c })), ...custom.filter(c => !tpl.columns.some(t => t.id === c.id))];
@@ -252,9 +283,11 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     for (const c of all) if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct) : null;
     if (def.template === 'surfaces' && typeof cells.surface === 'string') cells.surface = cells.surface.split('#').pop()!;
     if (def.template === 'layers' && typeof cells.layer === 'string') cells.layer = cells.layer.split('#').pop()!;
+    const raw: Record<string, Cell> = {};
+    for (const c of all) if (!c.custom && DISPLAY_COLS.has(c.id) && cells[c.id] !== null && cells[c.id] !== undefined) { raw[c.id] = cells[c.id]; cells[c.id] = display.cell(c.id, cells[c.id], r, tpl.table); }
     const id = String(r.urn ?? r.id);
-    return { id, cells, sortNumber: typeof r.number === 'number' ? r.number : undefined, status: weakest(st), source: sourceOf(id, fallback), cellStatus };
-  }).filter(r => def.filters.every(f => passes(f, r.cells[f.column])));
+    return { id, cells, raw, sortNumber: typeof r.number === 'number' ? r.number : undefined, status: weakest(st), source: sourceOf(id, fallback), cellStatus };
+  }).filter(r => def.filters.every(f => passes(f, r.cells[f.column]) || (f.column in r.raw && passes(f, r.raw[f.column]))));
 
   // ---- sort (groups first) ----
   const groupBy = def.groupBy.filter(g => all.some(c => c.id === g));
