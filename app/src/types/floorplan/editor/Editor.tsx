@@ -30,16 +30,18 @@ import { RoomTool } from './tools/room';
 import { SelectTool } from './tools/select';
 import { MatchTool, TransformTool } from './tools/transform';
 import { WallTool } from './tools/wall';
+import { TraceTool } from './tools/trace';
+import { mergeCollinear } from './trace';
 import type { GeometryLevel } from '../model';
 import { frameOf, type FrameRibbonGroup } from '../../../sdk/frame';
 import './editor.css';
 
-type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension';
-const TOOL_ACTION: Record<ToolId, string> = { select: 'tool.select', wall: 'tool.wall', opening: 'tool.opening', room: 'tool.room', move: 'tool.move', copy: 'tool.copy', rotate: 'tool.rotate', mirror: 'tool.mirror', array: 'tool.array', match: 'tool.match', text: 'tool.text', dimension: 'tool.dimension' };
+type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension' | 'trace';
+const TOOL_ACTION: Record<ToolId, string> = { select: 'tool.select', wall: 'tool.wall', opening: 'tool.opening', room: 'tool.room', move: 'tool.move', copy: 'tool.copy', rotate: 'tool.rotate', mirror: 'tool.mirror', array: 'tool.array', match: 'tool.match', text: 'tool.text', dimension: 'tool.dimension', trace: 'tool.trace' };
 const TOOL_LABEL: Record<ToolId, [string, string, string]> = {
   select: ['Zaznacz', 'Select', '⬚'], wall: ['Ściana', 'Wall', '━'], opening: ['Otwór', 'Opening', '⌐'], room: ['Pomieszczenie', 'Room', '▢'],
   move: ['Przesuń', 'Move', '✥'], copy: ['Kopiuj', 'Copy', '⧉'], rotate: ['Obróć', 'Rotate', '⟳'], mirror: ['Odbij', 'Mirror', '⇋'], array: ['Szyk', 'Array', '⋯'],
-  match: ['Dopasuj', 'Match', '⌖'], text: ['Tekst', 'Text', 'T'], dimension: ['Wymiar', 'Dimension', '↔'],
+  match: ['Dopasuj', 'Match', '⌖'], text: ['Tekst', 'Text', 'T'], dimension: ['Wymiar', 'Dimension', '↔'], trace: ['Ściana z podkładu', 'Wall from underlay', '⟋'],
 };
 /** 24×24 stroke icons for the frame ribbon (path data, ds Icon convention). */
 const TOOL_ICON: Record<ToolId, string> = {
@@ -55,6 +57,7 @@ const TOOL_ICON: Record<ToolId, string> = {
   match: 'M14 4l6 6-9 9H5v-6zM12 6l6 6',
   dimension: 'M4 8v8M20 8v8M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3',
   text: 'M5 6V4h14v2M12 4v16M9 20h6',
+  trace: 'M4 18 10 6l4 8 2-4 4 8M3 21h18',
 };
 const ICON = {
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', ghost: 'M4 8h16v12H4zM8 4h12v12', underlay: 'M4 6h16v12H4zM4 14l5-4 4 3 3-2 4 3',
@@ -133,7 +136,9 @@ export default function FloorplanEditor(props: EditorProps) {
   }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims, kBucket]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base, { underlay: trace ? underlayVectors(pages) : [] })), [base, trace, pages]);
+  // R2: underlay vector segments (mm) merged into maximal collinear lines – Trace snaps and the trace tool
+  const traceLines = useMemo(() => mergeCollinear(underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b })))), [pages]);
+  const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base, { underlay: trace ? traceLines.map(l => [l.a, l.b]) : [] })), [base, trace, traceLines]);
   const kindOf = useMemo(() => kindIndex(sol), [sol]);
 
   // ───────── commands ─────────
@@ -162,8 +167,8 @@ export default function FloorplanEditor(props: EditorProps) {
   // ───────── tools ─────────
   const wallTypes = useMemo(() => { const own = planTypes(parts).map(t => presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) })); return [...own, ...WALL_TYPES.filter(w => !own.some(o => o.id === w.id))]; }, [parts]);
   const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: WALL_TYPES.find(w => w.kind === 'partition') ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
-  const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims });
-  live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims };
+  const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines });
+  live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines };
   const [tick, bump] = useReducer((x: number) => x + 1, 0);
   const touchRef = useRef(false);
   const ctx: PlanToolCtx = useMemo(() => ({
@@ -191,7 +196,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const tools = useMemo(() => ({
     select: new SelectTool(ctx), wall: new WallTool(ctx), opening: new OpeningTool(ctx), room: new RoomTool(ctx),
     move: new TransformTool(ctx, 'move'), copy: new TransformTool(ctx, 'copy'), rotate: new TransformTool(ctx, 'rotate'), mirror: new TransformTool(ctx, 'mirror'), array: new TransformTool(ctx, 'array'),
-    match: new MatchTool(ctx), text: new TextTool(ctx), dimension: new DimensionTool(ctx),
+    match: new MatchTool(ctx), text: new TextTool(ctx), dimension: new DimensionTool(ctx), trace: new TraceTool(ctx, () => live.current.traceLines),
   }) as Record<ToolId, Tool>, [ctx]);
   const [toolId, setToolId] = useState<ToolId>('select');
   const toolRef = useRef<ToolId>('select'); toolRef.current = toolId;
@@ -306,6 +311,7 @@ export default function FloorplanEditor(props: EditorProps) {
       return;
     }
     if (/^[0-9.,+\-]$/.test(e.key) && !e.ctrlKey && !e.metaKey && tool.fields().length) { e.preventDefault(); setBox({ seed: e.key, key: Date.now() }); return; }
+    if (e.key === 'Enter' && toolId === 'trace') { e.preventDefault(); (tool as TraceTool).commit(); bump(); return; }
     if (e.key === 'Enter' && tool.fields().length) { e.preventDefault(); setBox({ seed: '', key: Date.now() }); return; }
     if (k.endsWith('Arrow') && selRef.current.length && toolId === 'select') {
       e.preventDefault();
@@ -328,11 +334,11 @@ export default function FloorplanEditor(props: EditorProps) {
   dimIndex.current = SpatialIndex.of({ layers: overlay.layers.filter(l => l.id === 'dims') }, mmPerPx);
   // ───────── editor frame (IR-F-01): ribbon, status, lifecycle ─────────
   const cmdOf = (id: ToolId) => ({ id, label: t(TOOL_LABEL[id][0], TOOL_LABEL[id][1]), icon: TOOL_ICON[id], onClick: () => activate(id), active: toolId === id, disabled: readOnly && id !== 'select', shortcut: shortcutOf(TOOL_ACTION[id], scheme), size: (['select', 'wall', 'opening', 'room'].includes(id) ? 'large' : 'small') as 'large' | 'small' });
-  const ribbonKey = JSON.stringify([toolId, ghostOn, !!below, underlayOn, pages.length, trace, snapsOn, [...filter], levels.map(l => l.component), scheme, locale, readOnly]);
+  const ribbonKey = JSON.stringify([toolId, ghostOn, !!below, underlayOn, pages.length, traceLines.length, trace, snapsOn, [...filter], levels.map(l => l.component), scheme, locale, readOnly]);
   useEffect(() => {
     if (!framed || !frame) return;
     const home: FrameRibbonGroup[] = [
-      { id: 'fp-draw', label: t('Rysuj', 'Draw'), commands: (['select', 'wall', 'opening', 'room'] as ToolId[]).map(cmdOf) },
+      { id: 'fp-draw', label: t('Rysuj', 'Draw'), commands: ([...(['select', 'wall', 'opening', 'room'] as ToolId[]), ...(traceLines.length ? ['trace' as ToolId] : [])]).map(cmdOf) },
       { id: 'fp-modify', label: t('Zmień', 'Modify'), commands: (['move', 'copy', 'rotate', 'mirror', 'array', 'match'] as ToolId[]).map(cmdOf) },
     ];
     const toggle = (id: string, label: string, icon: string, on: boolean, fn: () => void, disabled = false) => ({ id, label, icon, onClick: fn, active: on, disabled, size: 'small' as const });
@@ -346,6 +352,7 @@ export default function FloorplanEditor(props: EditorProps) {
         { id: 'fit', label: t('Pokaż wszystko', 'Zoom to fit'), icon: ICON.fit, onClick: fitAll, shortcut: shortcutOf('view.fit', scheme) },
         toggle('ghost', t('Kondygnacja poniżej', 'Level below'), ICON.ghost, ghostOn, () => setGhostOn(g => { saveGhost(compId, !g); return !g; }), !below),
         ...(pages.length ? [toggle('underlay', t('Podkład', 'Underlay'), ICON.underlay, underlayOn, () => setUnderlayOn(u => !u)), toggle('trace', t('Obrys podkładu', 'Trace underlay'), ICON.trace, trace, () => setTrace(x => !x))] : []),
+        ...(traceLines.length ? [cmdOf('trace')] : []),
         toggle('help', t('Skróty klawiszowe', 'Keyboard shortcuts'), ICON.help, false, () => setHelp(true)),
       ] },
       { id: 'fp-snap', label: t('Przyciąganie', 'Snapping'), commands: [toggle('snaps', t('Przyciąganie', 'Snapping'), ICON.snap, snapsOn, () => setSnapsOn(x => !x))] },

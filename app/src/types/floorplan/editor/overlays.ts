@@ -11,9 +11,10 @@ import type { DItem, Pt } from '../../../sdk/ui';
 import { DELTA_AMBER, MEASURE_CYAN, add, dist, dot, mid, mul, sub } from '../../../sdk/ui';
 import { fmtNum } from '../../../sdk';
 import { faceOffset, frame, wallOf } from './plan';
+import { mmSegments, type Seg } from './trace';
 
 type Affine = [number, number, number, number, number, number];
-export interface UnderlayPage { src: string; width: number; height: number; transform: Affine; opacity: number; vectors: Pt[][]; label: string; connectorId: string }
+export interface UnderlayPage { src: string; width: number; height: number; transform: Affine; opacity: number; vectors: Pt[][]; segments?: Seg[]; label: string; connectorId: string }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -44,7 +45,8 @@ export function underlayPages(inputs: ResolvedInputs): UnderlayPage[] {
       const width = num(p.width) ? p.width as number : num(p.width_px) ? p.width_px as number : crop?.[2] ?? 2000;
       const height = num(p.height) ? p.height as number : num(p.height_px) ? p.height_px as number : crop?.[3] ?? 1400;
       const vectors = Array.isArray(p.vectors) ? (p.vectors as unknown[]).filter((l): l is Pt[] => Array.isArray(l)) : [];
-      out.push({ src, width, height, transform: tr, opacity: num(p.opacity) ? p.opacity as number : num(pl.opacity) ? pl.opacity as number : 0.4, vectors, label: `${port} ${i + 1}`, connectorId });
+      const segments = mmSegments(p.vectors);   // R2: { a, b } segments already in mm (agent B's underlay output)
+      out.push({ src, width, height, transform: tr, opacity: num(p.opacity) ? p.opacity as number : num(pl.opacity) ? pl.opacity as number : 0.4, vectors, segments, label: `${port} ${i + 1}`, connectorId });
     });
   }
   return out;
@@ -55,7 +57,10 @@ export function underlayItems(pages: UnderlayPage[]): DItem[] {
 }
 /** Vector lines of the underlay in mm (Trace mode snaps). */
 export function underlayVectors(pages: UnderlayPage[]): Pt[][] {
-  return pages.flatMap(p => p.vectors.map(l => l.map(([x, y]) => [p.transform[0] * x + p.transform[2] * y + p.transform[4], p.transform[1] * x + p.transform[3] * y + p.transform[5]] as Pt)));
+  return pages.flatMap(p => [
+    ...p.vectors.map(l => l.map(([x, y]) => [p.transform[0] * x + p.transform[2] * y + p.transform[4], p.transform[1] * x + p.transform[3] * y + p.transform[5]] as Pt)),
+    ...(p.segments ?? []).map(s => [s.a, s.b]),
+  ]);
 }
 
 export interface MeasureLine { key: string; label: string; value: number; model: number | null; a: Pt; b: Pt; delta: number | null; status: string; connectorId: string }
