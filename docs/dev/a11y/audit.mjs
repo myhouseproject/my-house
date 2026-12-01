@@ -88,11 +88,16 @@ function inPage() {
 }
 
 const pages = [
-  { name: 'home', hash: '#/home', reflow: true }, { name: 'list', hash: '#/w/{ws}', reflow: true }, { name: 'canvas', hash: '#/w/{ws}/connections' },
-  { name: 'editor', hash: '#/w/{ws}/c/{plan}' }, { name: 'changes', hash: '#/w/{ws}/changes', reflow: true }, { name: 'settings', hash: '#/settings', reflow: true },
-  { name: 'create', hash: '#/create', reflow: true }, { name: 'kit', hash: '#/settings/ds' },
+  { name: 'home', hash: '#/home', reflow: true }, { name: 'projects', hash: '#/projects', reflow: true }, { name: 'list', hash: '#/w/{ws}', reflow: true },
+  // ux-v2 S5: Project › Dependencies (Diagram, Table) replace the connections canvas; the canvas is "Edit connections"
+  { name: 'deps', hash: '#/w/{ws}/deps', reflow: true }, { name: 'deps-table', hash: '#/w/{ws}/deps?view=table', reflow: true }, { name: 'canvas', hash: '#/w/{ws}/deps?view=edit' },
+  { name: 'editor', hash: '#/w/{ws}/c/{plan}' }, { name: 'history', hash: '#/w/{ws}/history', reflow: true }, { name: 'settings', hash: '#/settings', reflow: true },
+  { name: 'kit', hash: '#/settings/ds' },
   // ux-v2 S1b: new shell pages
-  { name: 'projects', hash: '#/projects', reflow: true }, { name: 'catalog', hash: '#/catalog', reflow: true }, { name: 'sources', hash: '#/settings/sources' },
+  { name: 'catalog', hash: '#/catalog', reflow: true }, { name: 'sources', hash: '#/settings/sources' },
+  // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet
+  // stays open across the hash navigations of this loop
+  { name: 'create', hash: '#/create', reflow: true },
 ];
 const report = [];
 try {

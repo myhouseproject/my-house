@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import type { ComponentStatus, LoadedComponent, Problem, ProjectState } from '../core/model';
+import { STAGE_SETS, currentStage, nextStep, stageLocks, stageStatus, startingPointOf, startingPointOfTemplate, startingPointSettings } from './stages';
+
+const comp = (id: string, type: string): LoadedComponent => ({
+  component: { id, type: { id: `myhouse.${type}` }, name: id, connectors: [], lifecycle: {} },
+} as unknown as LoadedComponent);
+const state = (comps: [string, string][], settings: Record<string, unknown> = {}): ProjectState => ({
+  workspace: { schema: 'myhouse.workspace/1', id: 'w', name: 'W', kind: 'house', units: { length: 'mm', area: 'm2', currency: 'PLN' }, stage: 'concept', folders: [], settings, roles: [] },
+  components: Object.fromEntries(comps.map(([id, t]) => [id, comp(id, t)])),
+} as unknown as ProjectState);
+const fresh = (id: string): ComponentStatus => ({ component: id, freshness: 'fresh', ports: [], problems: 0 });
+const prob = (component: string, severity: Problem['severity'] = 'warning', message = 'too little daylight'): Problem => ({ id: `${component}-${severity}`, component, severity, message });
+
+describe('stages (ux-v2 §3.4)', () => {
+  it('has six stages for a new house and three for a renovation', () => {
+    expect(STAGE_SETS['new-house'].stages.map(s => s.label)).toEqual(['Plot', 'Floor plan', 'Massing and roof', 'Interiors', 'Services', 'Documentation']);
+    expect(STAGE_SETS.renovation.stages.map(s => s.label)).toEqual(['Measurement', 'Finishes', 'Quantities and documents']);
+  });
+  it('reads the stored starting point, else infers it from the parts', () => {
+    expect(startingPointOf(state([], { startingPoint: 'renovation' }))).toBe('renovation');
+    expect(startingPointOf(state([['s', 'survey'], ['p', 'floorplan'], ['r', 'room']]))).toBe('renovation');
+    expect(startingPointOf(state([['p', 'floorplan'], ['m', 'model']]))).toBe('new-house');
+    expect(startingPointOf(state([]))).toBe('new-house');
+    expect(startingPointOfTemplate('one-room')).toBe('renovation');
+    expect(startingPointOfTemplate('existing-pdf')).toBe('new-house');
+    expect(startingPointSettings({ a: 1 }, 'renovation')).toEqual({ a: 1, startingPoint: 'renovation' });
+  });
+  it('derives Done / remarks / In progress / Not started from content, freshness and To fix remarks', () => {
+    const st = state([['site', 'site'], ['plan', 'floorplan'], ['model', 'model'], ['sheet', 'sheet']]);
+    const statuses = { site: fresh('site'), plan: fresh('plan'), model: { ...fresh('model'), freshness: 'stale' as const }, sheet: fresh('sheet') };
+    const out = stageStatus({ state: st, statuses, problems: [prob('plan'), prob('plan', 'info')], isEmpty: id => id === 'sheet' });
+    expect(out.map(s => s.state)).toEqual(['done', 'remarks', 'progress', 'not-started', 'not-started', 'not-started']);
+    expect(out[1].remarks).toBe(1);            // the info remark is "To consider", never counted
+    expect(currentStage(out)?.stage.id).toBe('plan');
+  });
+  it('never locks a part, whatever the stage', () => {
+    const st = state([['plan', 'floorplan'], ['sheet', 'sheet'], ['room', 'room']]);
+    const out = stageStatus({ state: st, statuses: {}, problems: [prob('plan', 'error')] });
+    for (const id of Object.keys(st.components)) expect(stageLocks(out, id)).toBe(false);
+  });
+  describe('next step (rule order)', () => {
+    it('1. the top To fix remark, errors first', () => {
+      const st = state([['plan', 'floorplan'], ['model', 'model']]);
+      const n = nextStep({ state: st, statuses: { plan: fresh('plan'), model: fresh('model') }, problems: [prob('model'), prob('plan', 'warning', 'w'), prob('plan', 'error', 'e')] });
+      expect(n.kind).toBe('fix');
+      if (n.kind === 'fix') { expect(n.component).toBe('plan'); expect(n.problem.message).toBe('e'); expect(n.remarks).toBe(3); }
+    });
+    it('2a. an empty part of the first unfinished stage opens', () => {
+      const st = state([['plan', 'floorplan'], ['model', 'model']], { startingPoint: 'new-house' });
+      const n = nextStep({ state: st, statuses: {}, problems: [], isEmpty: () => true });
+      // an existing empty part is the cheapest step (the engine's "assign" rule) – before creating the missing plot
+      expect(n).toMatchObject({ kind: 'open', component: 'plan' });
+      const n3 = nextStep({ state: state([], { startingPoint: 'new-house' }), statuses: {}, problems: [] });
+      expect(n3).toMatchObject({ kind: 'create', type: 'myhouse.site' });
+      const n2 = nextStep({ state: state([['plan', 'floorplan']], { startingPoint: 'renovation' }), statuses: {}, problems: [], isEmpty: () => true });
+      expect(n2).toMatchObject({ kind: 'open', component: 'plan' });
+    });
+    it('2b. a part that is not up to date is reviewed', () => {
+      const st = state([['s', 'survey'], ['r', 'room'], ['q', 'schedule']], { startingPoint: 'renovation' });
+      const n = nextStep({ state: st, statuses: { s: fresh('s'), r: { ...fresh('r'), freshness: 'stale' }, q: fresh('q') }, problems: [] });
+      expect(n).toMatchObject({ kind: 'review', component: 'r' });
+    });
+    it('3. everything done → complete', () => {
+      const st = state([['s', 'survey'], ['r', 'room'], ['q', 'schedule']], { startingPoint: 'renovation' });
+      expect(nextStep({ state: st, statuses: {}, problems: [] }).kind).toBe('complete');
+    });
+  });
+});

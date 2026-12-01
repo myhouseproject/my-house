@@ -1,319 +1,278 @@
-// Hub pages: Home (recent, favourites, needs attention), Create hub (types by category), Browse (recent,
-// favourites, catalog with detail pane). ux.md §4.1–4.3.
-import { useMemo, useRef, useState } from 'react';
-import type { Freshness, LoadedComponent } from '../../core/model';
-import {
-  Button, Card, CATEGORIES, EmptyState, IconButton, FRESHNESS, FRESHNESS_ORDER, I, Icon, MaturityBadge, Menu, PortGlyph, SearchBox, Select, StatusPill, Table, Tabs,
-  categoryToken, dataTypeOf, useToast, type Column,
-} from '../../ds';
+// Home (Main.dc.html, spec §3.3) and Projects. Home: "Continue working" (project, last part, stage n of m, Next step
+// with one primary button, four facts), other projects, "All projects (n)", then "Start a new project" with four
+// starting points and "Other options". Projects: a table of projects (name, kind, stage, state, changed).
+// CreatePage / BrowsePage are gone: their routes redirect (Create → the project's "New part" sheet, Browse → Projects).
+import { useEffect, useRef, useState } from 'react';
+import type { WorkspaceId } from '../../core/model';
+import { Button, Dialog, EmptyState, I, Icon, Input, Menu, Skeleton, cx, useToast } from '../../ds';
 import { useShell } from '../context';
-import { InputDots, PortLabel, TypeIcon, WsChip, useVerbs } from '../common';
-import { fmtRelative, type RecentEntry } from '../format';
-import { R, type BrowseTab } from '../router';
-import { lineageSets, buildGraph } from '../canvas/graph';
-import { recommend } from '../recommend';
-import { TEMPLATES, planTemplate, type TemplateId } from '../templates';
-import { flowForTemplate } from '../../flows/library';
-import { planApplyFlow } from '../../flows/plan';
-import { UpdateAllDialog } from '../updateAll';
+import { fmtRelative } from '../format';
+import { R } from '../router';
+import { planTemplate, type TemplateId } from '../templates';
+import { STAGE_SETS } from '../../flows/stages';
+import { readStageCache, toFixCount, type StageCacheEntry } from './projectModel';
+import { FactValue, StageBars, ToFixValue, lastChanged, remarksText, stageLabelKey, useFactFormat, useNextStepView, useProjectSummary } from './project';
+import { RP } from './routes';
+import { translate, type StringKey } from '../i18n';
+import { globalCommands } from '../commandRegistry';
+import { formatS5Route } from './routes';
 
-/** Import a whole project from a .myhouse.json bundle (house data never lives in the code repository). */
-function ImportProjectCard() {
-  const { t, runtime, navigate } = useShell();
-  const toast = useToast();
-  const ref = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <button type="button" className="sh-wscard sh-wscard--new" disabled={busy} onClick={() => ref.current?.click()}>
-      <Icon d={I.upload} /> {busy ? t('home.importing') : t('home.import')}
-      <input ref={ref} type="file" accept=".json,application/json" hidden onChange={async e => {
-        const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
-        setBusy(true);
-        try { const r = await runtime.importBundle(f); toast({ text: t('wsp.imported', { list: r.workspaces.join(', ') }), tone: 'success' }); if (r.workspaces[0]) navigate(R.ws(r.workspaces[0])); }
-        catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
-        setBusy(false);
-      }} />
-    </button>);
+// Ctrl K "Custom workflows": the workflow views left the project page (stages replace them); stored workflows stay.
+globalCommands.register({
+  id: 'custom-workflows', label: translate('en', 'wf.command'), icon: I.list, when: ({ ws }) => !!ws,
+  run: ({ ws, navigate }) => { if (ws) navigate(formatS5Route(RP.workflows(ws))!); },
+});
+
+/** Last opened time per project on this device (from the recent parts list). */
+function useLastOpened(): (ws: WorkspaceId) => string | undefined {
+  const { prefsState } = useShell();
+  return ws => prefsState.recent.filter(r => r.ws === ws).map(r => r.at).sort().at(-1);
+}
+
+/** Project order for Home and Projects: open project first, then most recently opened on this device. */
+function useProjectOrder(): WorkspaceId[] {
+  const { snap, prefsState } = useShell();
+  const last = useLastOpened();
+  const ids = snap.workspaces.filter(w => w.kind !== 'library').map(w => w.id);
+  const resume = snap.current?.workspace.id ?? prefsState.lastWs;
+  return [...ids].sort((a, b) => Number(b === resume) - Number(a === resume) || (last(b) ?? '').localeCompare(last(a) ?? ''));
 }
 
 export function HomePage() {
-  const { t, snap, prefsState, overlays, navigate, locale, activeWs } = useShell();
-  const [tab, setTab] = useState<'recent' | 'favourites'>('recent');
-  const ws = snap.current?.workspace;
-  const st = Object.values(snap.statuses);
-  const count = (fs: Freshness[]) => st.filter(s => fs.includes(s.freshness)).length;
-  // E01-F03-S02: at most 3 cards ordered by urgency, each with ONE action
-  const [updateAll, setUpdateAll] = useState(false);
-  const approvals = count(['to_verify']);
-  const attention = ws ? [
-    count(['blocked', 'error']) && { glyph: '✕', tone: 'danger', title: t('att.broken', { n: count(['blocked', 'error']) }), body: t('att.brokenBody'), action: t('att.show'), go: () => navigate(R.connections(ws.id)) },
-    count(['stale', 'pinned-behind']) && { glyph: '⚠', tone: 'warning', title: t('att.update', { n: count(['stale', 'pinned-behind']) }), body: t('att.updateBody'), action: t('att.reviewImpact'), go: () => setUpdateAll(true) },
-    approvals && { glyph: '✓', tone: 'accent', title: t('att.approvals', { n: approvals }), body: t('att.approvalsBody'), action: t('att.openBoard'), go: () => navigate({ page: 'approvals' }) },
-    snap.problems.filter(p => p.severity !== 'info').length && { glyph: '!', tone: 'accent', title: t('att.problems', { n: snap.problems.filter(p => p.severity !== 'info').length }), body: t('att.problemsBody'), action: t('att.show'), go: () => overlays.setProblems(true) },
-  ].filter(Boolean).slice(0, 3) as { glyph: string; tone: string; title: string; body: string; action: string; go(): void }[] : [];
-
+  const { t, snap, runtime } = useShell();
+  const order = useProjectOrder();
+  const resumeId = order[0];
+  // Home shows the project to continue: open it when nothing (or another project) is loaded
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !resumeId || snap.loading || snap.current?.workspace.id === resumeId) return;
+    if (snap.current && snap.current.workspace.kind !== 'library') return;   // a project is open: continue that one
+    asked.current = true;
+    void runtime.openWorkspace(resumeId).catch(() => undefined);
+  }, [resumeId, snap.current?.workspace.id, snap.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  const others = order.filter(id => id !== resumeId);
+  const total = order.length;
   return (
-    <div className="sh-page">
-      <header className="sh-pagehead">
-        <div className="ds-grow"><h1 className="ds-h1">{t('home.greeting')}</h1><p className="sh-lead">{t('home.lead')}</p></div>
-        {snap.workspaces.length > 0 && <div className="ds-row">
-          <Button icon={I.upload} onClick={() => overlays.openNew({ ws: activeWs, type: 'myhouse.documents' })}>{t('home.upload')}</Button>
-          <Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: activeWs })}>{t('home.newComponent')}</Button>
+    <div className="sh-page pj-page pj-home">
+      {resumeId ? (
+        <section aria-labelledby="h-resume" className="pj-stack">
+          <h1 id="h-resume" className="pj-h1">{t('home2.resume')}</h1>
+          {snap.current?.workspace.id === resumeId ? <ResumeCard /> : <div className="pj-resume"><Skeleton rows={3} /><p className="pj-hint">{t('home2.loading')}</p></div>}
+          {others.length > 0 && <ul className="pj-others">{others.slice(0, 3).map(id => <OtherProject key={id} id={id} />)}</ul>}
+          <a className="pj-alllink" href="#/projects" data-testid="home-all-projects">{t('home2.allProjects', { n: total })}</a>
+        </section>
+      ) : null}
+      <StartSection first={!resumeId} />
+    </div>
+  );
+}
+
+function ResumeCard() {
+  const { t, locale, prefsState, navigate } = useShell();
+  const summary = useProjectSummary();
+  const view = useNextStepView(summary);
+  const f = useFactFormat();
+  if (!summary) return null;
+  const ws = summary.state.workspace;
+  const recent = prefsState.recent.find(r => r.ws === ws.id && summary.state.components[r.id] && !summary.state.components[r.id].component.lifecycle.deleted);
+  const when = recent?.at ?? lastChanged(summary.live);
+  const cur = summary.current;
+  const facts = summary.facts;
+  return (
+    <div className="pj-resume" data-testid="home-resume">
+      <div className="pj-resume__main">
+        <div><h2 className="pj-h2">{ws.name}</h2>
+          <p className="pj-sub">{recent ? t('home2.last', { part: summary.state.components[recent.id].component.name, when: fmtRelative(when, locale) }) : t('home2.lastNone', { when: fmtRelative(when, locale) })}</p></div>
+        {cur && <div className="pj-resume__stage">
+          <span>{t('home2.stageOf', { n: cur.index + 1, m: summary.stages.length })} <strong>{t(stageLabelKey(summary.starting, cur.stage.id))}</strong></span>
+          <StageBars index={cur.index} total={summary.stages.length} states={summary.stages.map(s => s.state)} />
         </div>}
-      </header>
-
-      <section aria-labelledby="h-att">
-        <h2 id="h-att" className="ds-caps">{t('home.attention')}{ws ? ` · ${ws.name}` : ''}</h2>
-        {attention.length ? (
-          <div className="sh-attgrid">
-            {attention.map((a, i) => (
-              <Card key={i} className={`sh-att sh-att--${a.tone}`}>
-                <div className="sh-att__title"><span className="sh-att__glyph" aria-hidden="true">{a.glyph}</span>{a.title}</div>
-                <p>{a.body}</p>
-                <Button size="sm" onClick={a.go}>{a.action}</Button>
-              </Card>
-            ))}
-          </div>
-        ) : <p className="ds-hint">{t('home.nothing')}</p>}
-        <UpdateAllDialog open={updateAll} onClose={() => setUpdateAll(false)} />
-      </section>
-
-      <StartFrom />
-
-      <section aria-labelledby="h-ws">
-        <h2 id="h-ws" className="ds-caps">{t('home.workspaces')}</h2>
-        <div className="sh-wsgrid">
-          {snap.workspaces.map((w, i) => (
-            <a key={w.id} href={`#/w/${encodeURIComponent(w.id)}`} className="ds-card is-clickable sh-wscard">
-              <WsChip name={w.name} index={i} size={40} />
-              <span className="ds-grow">
-                <span className="sh-wscard__name">{w.name}</span>
-                <span className="sh-wscard__meta">{t(`ws.kind.${w.kind}` as 'ws.kind.house')} · {t('ws.components', { n: w.components })}</span>
-                {w.attention > 0 && <span className="sh-wscard__warn">⚠ {t('ws.attention', { n: w.attention })}</span>}
-              </span>
-            </a>
-          ))}
-          <button type="button" className="sh-wscard sh-wscard--new" onClick={() => overlays.setNewWorkspace(true)}><Icon d={I.create} /> {t('ws.new')}</button>
-          <ImportProjectCard />
+        {view && <p className="pj-resume__next"><strong>{t('next.label')}</strong> {view.text}</p>}
+        <div className="pj-resume__actions">
+          {recent ? <Button variant="primary" data-testid="home-open-part" onClick={() => navigate(R.component(ws.id, recent.id))}>{t('home2.open', { part: summary.state.components[recent.id].component.name })}</Button>
+            : view?.primary ? <Button variant="primary" data-testid="home-open-part" onClick={view.primary.run}>{view.primary.label}</Button> : null}
+          <a className="ds-btn ds-btn--secondary ds-btn--md" href={`#/w/${encodeURIComponent(ws.id)}`} data-testid="home-overview"><span className="ds-btn__label">{t('home2.overview')}</span></a>
         </div>
-        {!snap.workspaces.length && <p className="ds-hint">{t('home.importHint')}</p>}
-      </section>
-
-      <section aria-labelledby="h-recent" className="ds-card sh-tablecard">
-        <div className="sh-tablecard__head">
-          <h2 id="h-recent" className="ds-sr">{t('home.recent')}</h2>
-          <Tabs label={t('home.recent')} value={tab} onChange={v => setTab(v as 'recent')} items={[{ id: 'recent', label: t('home.recent') }, { id: 'favourites', label: t('home.favourites'), count: prefsState.favourites.length }]} />
-        </div>
-        <RecentTable entries={tab === 'recent' ? prefsState.recent : favouriteEntries(prefsState.favourites, prefsState.recent, snap.current?.components ?? {})} empty={tab === 'recent' ? t('home.noRecent') : t('home.noFav')} locale={locale} />
-      </section>
-    </div>
-  );
-}
-
-function favouriteEntries(favs: { ws: string; id: string }[], recent: RecentEntry[], comps: Record<string, LoadedComponent>): RecentEntry[] {
-  return favs.map(f => recent.find(r => r.ws === f.ws && r.id === f.id) ?? { ws: f.ws, id: f.id, name: comps[f.id]?.component.name ?? f.id, type: comps[f.id]?.component.type.id ?? '', at: '' });
-}
-
-function RecentTable({ entries, empty, locale }: { entries: RecentEntry[]; empty: string; locale: 'pl' | 'en' }) {
-  const { t, snap, navigate, typeName } = useShell();
-  const verbs = useVerbs();
-  const cur = snap.current;
-  const cols: Column<RecentEntry>[] = [
-    { key: 'icon', header: '', width: 44, render: r => <TypeIcon typeId={r.type} /> },
-    { key: 'name', header: t('c.name'), render: r => <span className="sh-strong">{cur?.workspace.id === r.ws ? cur.components[r.id]?.component.name ?? r.name : r.name}</span> },
-    { key: 'type', header: t('c.type'), render: r => <span className="sh-dim">{typeName(r.type)}</span> },
-    { key: 'ws', header: t('c.workspace'), render: r => <span className="sh-dim">{snap.workspaces.find(w => w.id === r.ws)?.name ?? r.ws}</span> },
-    { key: 'status', header: t('c.status'), render: r => <StatusPill locale={locale} freshness={cur?.workspace.id === r.ws ? snap.statuses[r.id]?.freshness : undefined} /> },
-    { key: 'at', header: t('home.opened'), render: r => <span className="ds-num sh-dim">{fmtRelative(r.at, locale)}</span> },
-    { key: 'more', header: <span className="ds-sr">{t('c.more')}</span>, width: 48, render: r => { const lc = cur?.workspace.id === r.ws ? cur.components[r.id] : undefined; return lc ? <Menu size="sm" label={t('c.more')} items={verbs.items(lc)} /> : null; } },
-  ];
-  return <Table label={t('home.recent')} columns={cols} rows={entries.slice(0, 10)} rowKey={r => `${r.ws}/${r.id}`} onRowClick={r => navigate(R.component(r.ws, r.id))} rowLabel={r => r.name}
-    empty={<EmptyState compact text={empty} />} />;
-}
-
-// ---------- Create hub ----------
-export function CreatePage() {
-  const { t, registry, L, locale, overlays, route, snap, runtime, navigate, activeWs, prefsState, prefs } = useShell();
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState('all');
-  const wsId = (route.page === 'create' && route.ws) || activeWs;
-  const types = registry.list().filter(p => {
-    const qq = q.trim().toLowerCase();
-    return (cat === 'all' || p.manifest.category === cat) && (!qq || L(p.manifest.name).toLowerCase().includes(qq) || L(p.manifest.description).toLowerCase().includes(qq));
-  });
-  // E01-F04-S02: up to 3 recommendations from the graph, dismissible, recomputed on every graph change
-  const dismissedSet = new Set(prefsState.dismissed.filter(d => d.startsWith(`${wsId}/`)).map(d => d.slice(`${wsId}/`.length)));
-  const recs = useMemo(() => recommend(Object.values(snap.current?.components ?? {}), snap.outputs, registry, l => L(l), (k, v) => t(`create.${k}` as 'create.recUnused', v), dismissedSet),
-    [snap.current, snap.outputs, locale, prefsState.dismissed]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const card = (id: string, why?: string) => {
-    const p = registry.get(id)!; const m = p.manifest; const c = categoryToken(m.category);
-    return (
-      <button key={id + (why ?? '')} type="button" data-testid={`type-${id}`} className="ds-card is-clickable sh-typecard" style={{ borderLeft: `4px solid ${c.color}` }} onClick={() => overlays.openNew({ ws: wsId, type: id })}>
-        <span className="sh-typecard__head"><TypeIcon typeId={id} tinted /><span className="sh-typecard__name">{L(m.name)}</span>{m.maturity !== 'ready' && <MaturityBadge maturity={m.maturity} locale={locale} />}</span>
-        <span className="sh-typecard__desc">{why ?? L(m.description)}</span>
-        <span className="sh-typecard__ports">
-          {m.ports.inputs.length > 0 && <span className="sh-typecard__pg"><span className="ds-muted">{t('create.in')}</span>{m.ports.inputs.map(pp => { const d = dataTypeOf(pp.contract); return <PortGlyph key={pp.name} glyph={d.glyph} color={d.color} fill="hollow" title={L(pp.label)} />; })}</span>}
-          {m.ports.outputs.length > 0 && <span className="sh-typecard__pg"><span className="ds-muted">{t('create.out')}</span>{m.ports.outputs.map(pp => { const d = dataTypeOf(pp.contract); return <PortGlyph key={pp.name} glyph={d.glyph} color={d.color} title={L(pp.label)} />; })}</span>}
-        </span>
-      </button>
-    );
-  };
-  return (
-    <div className="sh-page">
-      <header className="sh-pagehead">
-        <div className="ds-grow"><h1 className="ds-h1">{t('create.title')}</h1><p className="sh-lead">{t('create.lead')}</p></div>
-        <div className="ds-row">
-          <Select label={t('c.workspace')} value={wsId ?? ''} onChange={v => { void runtime.openWorkspace(v); navigate(R.create(v), { replace: true }); }} options={snap.workspaces.map(w => ({ value: w.id, label: w.name }))} />
-          <div style={{ alignSelf: 'flex-end', width: 240 }}><SearchBox label={t('create.searchTypes')} placeholder={t('create.searchTypes')} value={q} onChange={setQ} /></div>
-        </div>
-      </header>
-      <div className="sh-chips" role="radiogroup" aria-label={t('c.category')}>
-        {[{ id: 'all', label: t('c.all') }, ...CATEGORIES.filter(c => registry.list().some(p => p.manifest.category === c.id)).map(c => ({ id: c.id, label: c.label[locale] }))].map(c => (
-          <button key={c.id} type="button" role="radio" aria-checked={cat === c.id} className={'sh-chip' + (cat === c.id ? ' is-on' : '')} onClick={() => setCat(c.id)}>{c.label}</button>
-        ))}
       </div>
-      {recs.length > 0 && cat === 'all' && !q && (
-        <section><h2 className="ds-caps">{t('create.recommended')}</h2><div className="sh-typegrid">{recs.map(r => (
-          <div key={r.id} className="sh-rec">{card(r.type, r.reason)}<IconButton size="sm" icon={I.close} label={t('create.dismiss')} onClick={() => prefs.dismiss(`${wsId}/${r.id}`)} /></div>
-        ))}</div></section>
-      )}
-      {CATEGORIES.map(c => {
-        const list = types.filter(p => p.manifest.category === c.id);
-        if (!list.length) return null;
-        return <section key={c.id} aria-label={c.label[locale]}><h2 className="ds-caps"><span className="sh-catdot" style={{ background: c.color }} aria-hidden="true" />{c.label[locale]}</h2><div className="sh-typegrid">{list.map(p => card(p.manifest.id))}</div></section>;
-      })}
-      {!types.length && <EmptyState text={t('create.noTypes')} />}
+      <dl className="pj-resume__facts">
+        <div><dt>{t('fact.netArea')}</dt><dd><FactValue value={f.area(facts)} hint={f.hint(facts.missing.netArea)} /></dd></div>
+        <div><dt>{t('fact.rooms')}</dt><dd><FactValue value={f.rooms(facts)} hint={f.hint(facts.missing.rooms)} /></dd></div>
+        <div><dt>{t('fact.toFix')}</dt><dd><ToFixValue n={facts.toFix} /></dd></div>
+        <div><dt>{t('fact.comments')}</dt><dd className="pj-dim">{t('fact.noComments')}</dd></div>
+      </dl>
     </div>
   );
 }
 
-// ---------- Browse ----------
-export function BrowsePage() {
-  const { t, route, navigate, prefsState, snap, locale, typeName, registry, L } = useShell();
-  const tab: BrowseTab = (route.page === 'browse' && route.tab) || 'recent';
-  const [q, setQ] = useState(route.page === 'browse' ? route.q ?? '' : '');
-  const [cat, setCat] = useState(''), [type, setType] = useState(''), [status, setStatus] = useState('');
-  const [sel, setSel] = useState<string | null>(null);
-  const cur = snap.current;
-  const live = Object.values(cur?.components ?? {}).filter(c => !c.component.lifecycle.deleted);
-  const rows = live.filter(lc => {
-    const m = registry.get(lc.component.type.id)?.manifest;
-    return (!q || lc.component.name.toLowerCase().includes(q.toLowerCase())) && (!cat || m?.category === cat) && (!type || lc.component.type.id === type) && (!status || snap.statuses[lc.component.id]?.freshness === status);
-  });
-  const graph = useMemo(() => buildGraph(cur, snap.statuses, registry), [cur, snap.statuses, registry]);
-  const selected = sel ? cur?.components[sel] : undefined;
-  const cols: Column<LoadedComponent>[] = [
-    { key: 'icon', header: '', width: 44, render: r => <TypeIcon typeId={r.component.type.id} /> },
-    { key: 'name', header: t('c.name'), render: r => <span className="sh-strong">{r.component.name}</span> },
-    { key: 'type', header: t('c.type'), render: r => <span className="sh-dim">{typeName(r.component.type.id)}</span> },
-    { key: 'cat', header: t('c.category'), render: r => { const c = categoryToken(registry.get(r.component.type.id)?.manifest.category ?? 'library'); return <span className="sh-dim"><span className="sh-catdot" style={{ background: c.color }} aria-hidden="true" />{c.label[locale]}</span>; } },
-    { key: 'ws', header: t('c.workspace'), render: () => <span className="sh-dim">{cur?.workspace.name}</span> },
-    { key: 'status', header: t('c.status'), render: r => <StatusPill locale={locale} freshness={snap.statuses[r.component.id]?.freshness} /> },
-    { key: 'mod', header: t('c.modified'), render: r => <span className="ds-num sh-dim">{fmtRelative(r.component.lifecycle.modified.at, locale)}</span> },
-  ];
+function stageText(t: ReturnType<typeof useShell>['t'], c: StageCacheEntry | undefined) {
+  if (!c) return undefined;
+  const set = STAGE_SETS[c.starting];
+  const id = set.stages[c.index]?.id;
+  return { n: c.index + 1, m: c.total, name: id ? t(stageLabelKey(c.starting, id)) : c.label };
+}
+
+function OtherProject({ id }: { id: WorkspaceId }) {
+  const { t, snap, locale } = useShell();
+  const last = useLastOpened();
+  const w = snap.workspaces.find(x => x.id === id)!;
+  const st = stageText(t, readStageCache()[id]);
+  const when = last(id);
   return (
-    <div className="sh-page sh-page--wide">
-      <header className="sh-pagehead"><div className="ds-grow"><h1 className="ds-h1">{t('browse.title')}</h1></div></header>
-      <Tabs label={t('browse.title')} value={tab} onChange={v => navigate(R.browse(v as BrowseTab), { replace: true })}
-        items={[{ id: 'recent', label: t('home.recent') }, { id: 'favourites', label: t('home.favourites'), count: prefsState.favourites.length }, { id: 'catalog', label: t('browse.catalog') }]} />
-      {tab !== 'catalog' && (
-        <div className="ds-card sh-tablecard">
-          <RecentTable entries={tab === 'recent' ? prefsState.recent : favouriteEntries(prefsState.favourites, prefsState.recent, cur?.components ?? {})} empty={tab === 'recent' ? t('home.noRecent') : t('home.noFav')} locale={locale} />
-        </div>
-      )}
-      {tab === 'catalog' && <>
-        <p className="ds-hint" style={{ margin: 0 }}>{t('browse.catalogNote')}</p>
-        <div className="sh-filters">
-          <div style={{ width: 260 }}><SearchBox label={t('c.filter')} placeholder={t('c.filter')} value={q} onChange={setQ} /></div>
-          <Select label={t('c.category')} hideLabel value={cat} onChange={setCat} placeholder={t('c.allCategories')} options={CATEGORIES.map(c => ({ value: c.id, label: c.label[locale] }))} />
-          <Select label={t('c.type')} hideLabel value={type} onChange={setType} placeholder={t('c.allTypes')} options={registry.list().map(p => ({ value: p.manifest.id, label: L(p.manifest.name) }))} />
-          <Select label={t('c.status')} hideLabel value={status} onChange={setStatus} placeholder={t('c.allStatuses')} options={FRESHNESS_ORDER.map(f => ({ value: f, label: `${FRESHNESS[f].glyph} ${FRESHNESS[f].label[locale]}` }))} />
-        </div>
-        <div className="sh-split">
-          <div className="ds-card sh-tablecard ds-grow">
-            <Table label={t('browse.catalog')} columns={cols} rows={rows} rowKey={r => r.component.id} selected={sel} onRowClick={r => setSel(r.component.id)} rowLabel={r => r.component.name}
-              empty={<EmptyState compact text={t('wsp.noMatch')} />} />
-          </div>
-          <aside className="ds-card sh-detail" aria-label={selected?.component.name ?? t('browse.select')}>
-            {!selected ? <p className="ds-hint">{t('browse.select')}</p> : (() => {
-              const c = selected.component; const m = registry.get(c.type.id)?.manifest;
-              const lin = lineageSets(graph.edges, c.id);
-              const name = (id: string) => cur?.components[id]?.component.name ?? id;
-              return <>
-                <div className="ds-row"><TypeIcon typeId={c.type.id} tinted size={22} /><h2 className="ds-h3 ds-grow">{c.name}</h2></div>
-                <StatusPill locale={locale} freshness={snap.statuses[c.id]?.freshness} />
-                {m && <p className="ds-hint" style={{ margin: 0 }}>{L(m.description)}</p>}
-                <InputDots lc={selected} />
-                <div className="sh-detail__ports">
-                  {m?.ports.inputs.map(p => <PortLabel key={'i' + p.name} contract={p.contract} label={`${t('c.input')}: ${L(p.label)}`} fill="hollow" />)}
-                  {m?.ports.outputs.map(p => <PortLabel key={'o' + p.name} contract={p.contract} label={`${t('c.output')}: ${L(p.label)}`} />)}
-                </div>
-                <div><p className="ds-caps">{t('browse.upstream')}</p><p className="sh-detail__list">{[...lin.up].map(name).join(', ') || '—'}</p></div>
-                <div><p className="ds-caps">{t('browse.downstream')}</p><p className="sh-detail__list">{[...lin.down].map(name).join(', ') || '—'}</p></div>
-                <div className="ds-row">
-                  <Button variant="primary" onClick={() => navigate(R.component(c.workspace, c.id))}>{t('c.open')}</Button>
-                  <Button icon={I.connections} onClick={() => navigate(R.connections(c.workspace, c.id, 'lineage'))}>{t('browse.openLineage')}</Button>
-                </div>
-              </>;
-            })()}
-          </aside>
-        </div>
-        {snap.workspaces.filter(w => w.id !== cur?.workspace.id).length > 0 && (
-          <div className="sh-wsgrid">{snap.workspaces.filter(w => w.id !== cur?.workspace.id).map(w => (
-            <a key={w.id} href={`#/w/${encodeURIComponent(w.id)}`} className="ds-card is-clickable sh-wscard"><WsChip name={w.name} index={snap.workspaces.indexOf(w)} /><span className="ds-grow"><span className="sh-wscard__name">{w.name}</span><span className="sh-wscard__meta">{t('ws.components', { n: w.components })}</span></span></a>
-          ))}</div>
-        )}
-      </>}
-    </div>
+    <li>
+      <a href={`#/w/${encodeURIComponent(id)}`} className="pj-other">
+        <span className="pj-other__name"><strong>{w.name}</strong><span className="pj-sub">{when ? t('home2.lastNone', { when: fmtRelative(when, locale) }) : t('plist.parts', { n: w.components })}</span></span>
+        <span className="pj-other__stage">{st ? <><span>{t('home2.stageOf', { n: st.n, m: st.m })} <strong>{st.name}</strong></span><StageBars index={st.n - 1} total={st.m} /></> : <span className="pj-dim">{t('home2.stageUnknown')}</span>}</span>
+        <span className="pj-other__state">{w.attention > 0 ? <span className="pj-warn"><span aria-hidden="true">⚠ </span>{remarksText(t, w.attention)}</span> : <span className="pj-ok"><span aria-hidden="true">✓ </span>{t('home2.noRemarks')}</span>}</span>
+      </a>
+    </li>
   );
 }
 
-// ---------- E01-F03-S03: Start from (workspace templates) ----------
-function StartFrom() {
-  const { t, snap, runtime, registry, locale, navigate, activeWs } = useShell();
+// ---------- Start a new project ----------
+const CARDS: TemplateId[] = ['new-house', 'existing-pdf', 'measure', 'blank-plot'];
+const CARD_ICON: Record<string, string> = { 'new-house': I.layout, 'existing-pdf': I.upload, measure: I.capture, 'blank-plot': I.pin };
+
+/** One creation pipeline for the start cards: a NEW project (unless the open one is still empty), the template's parts
+ *  and dependencies plus the starting point in ONE changeset (one undo step), then the first part's editor opens. */
+function useStart() {
+  const { t, snap, runtime, registry, locale, navigate } = useShell();
   const toast = useToast();
   const [busy, setBusy] = useState<TemplateId | null>(null);
   const start = async (id: TemplateId) => {
     setBusy(id);
     try {
-      let ws = snap.current?.workspace.id ?? activeWs;
-      // "Nowy dom" starts its own workspace unless the open one is still empty
-      if (id === 'new-house' && ws && snap.current?.workspace.id === ws && Object.keys(snap.current.components).length > 0) ws = undefined;
-      if (!ws) ws = await runtime.createWorkspace({ name: id === 'new-house' ? (locale === 'pl' ? 'Nowy dom' : 'New house') : (locale === 'pl' ? 'Mój dom' : 'My house') });
-      else if (snap.current?.workspace.id !== ws) await runtime.openWorkspace(ws);
-      const state = runtime.getSnapshot().current!;
-      // H-02: the start cards apply the matching predefined workflow with its starter components (one changeset);
-      // the R1 template plan stays as fallback for a template without a flow
-      const def = flowForTemplate(id);
-      if (def) {
-        const fp = planApplyFlow(state, registry, def, { starters: true, locale });
-        runtime.transact(fp.label, fp.commands as never);
-        // open the editor of the template's focus component (the floor plan, the site …), not the connections canvas
-        const tpl = TEMPLATES.find(x => x.id === id);
-        const at = Math.max(0, def.starters?.findIndex(s => s.key === tpl?.focus) ?? 0);
-        navigate(R.component(ws, fp.created[at] ?? fp.created[0]));
-        toast({ text: `${t('start.created', { n: fp.created.length, k: fp.wired.length })} ${TEMPLATES.find(x => x.id === id)?.next[locale] ?? ''}`, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
-      } else {
-        const plan = planTemplate(id, state, registry, locale);
-        runtime.transact(plan.label, plan.commands as never);       // one changeset = one undo step
-        navigate(R.component(ws, plan.focus));
-        toast({ text: `${t('start.created', { n: Object.keys(plan.created).length, k: plan.wired.length })} ${plan.next}`, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
-      }
-    } catch (e) { toast({ text: `${t('err.action')} ${(e as Error).message}`, tone: 'danger' }); }
+      const cur = snap.current;
+      let ws = cur && cur.workspace.kind !== 'library' && !Object.values(cur.components).some(c => !c.component.lifecycle.deleted) ? cur.workspace.id : undefined;
+      if (!ws) ws = await runtime.createWorkspace({ name: t(id === 'new-house' ? 'start.name.new-house' : id === 'one-room' ? 'start.name.renovation' : 'start.name.default') });
+      if (runtime.getSnapshot().current?.workspace.id !== ws) await runtime.openWorkspace(ws);
+      const plan = planTemplate(id, runtime.getSnapshot().current!, registry, locale);
+      runtime.transact(plan.label, plan.commands as never);
+      navigate(R.component(ws, plan.focus));   // the first part's editor – never the dependencies diagram
+      toast({ text: t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+    } catch (e) { toast({ text: t('home2.createFailed'), tone: 'danger' }); console.warn(e); }
     finally { setBusy(null); }
   };
+  return { start, busy };
+}
+
+function StartSection({ first }: { first: boolean }) {
+  const { t, runtime, navigate } = useShell();
+  const toast = useToast();
+  const { start, busy } = useStart();
+  const file = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const H = first ? 'h1' : 'h2';
   return (
-    <section aria-labelledby="h-start">
-      <h2 id="h-start" className="ds-caps">{t('start.title')}</h2>
-      <div className="sh-startgrid">
-        {TEMPLATES.map(tp => (
-          <button key={tp.id} type="button" className={'ds-card is-clickable sh-startcard' + (tp.primary ? ' sh-startcard--primary' : '')} data-template={tp.id} disabled={!!busy} onClick={() => void start(tp.id)} aria-busy={busy === tp.id}>
-            <span className="sh-startcard__title">{tp.title[locale]}</span>
-            <span className="sh-startcard__lead">{tp.lead[locale]}</span>
+    <section aria-labelledby="h-new" className="pj-stack pj-start">
+      <div><H id="h-new" className={first ? 'pj-h1' : 'pj-h2'}>{t('home2.start')}</H><p className="pj-sub">{t('home2.startLead')}</p></div>
+      <div className="pj-startgrid">
+        {CARDS.map(id => (
+          <button key={id} type="button" className="sh-startcard pj-startcard" data-template={id} disabled={!!busy} aria-busy={busy === id} onClick={() => void start(id)}>
+            <Icon d={CARD_ICON[id]} size={28} />
+            <strong className="pj-startcard__title">{t(`start.${id}.title` as StringKey)}</strong>
+            <span className="pj-startcard__lead">{t(`start.${id}.lead` as StringKey)}</span>
+            <span className="pj-startcard__cta">{t(`start.${id}.cta` as StringKey)}</span>
           </button>
         ))}
       </div>
+      <p className="pj-otheropts"><span>{t('home2.other')}</span>
+        <button type="button" className="sh-startcard pj-linkbtn" data-template="one-room" disabled={!!busy} onClick={() => void start('one-room')}>{t('start.one-room.title')}</button>
+        {/* "Ready house layout from the catalog" appears only when a catalog layout exists (none yet) */}
+        <button type="button" className="pj-linkbtn" disabled={importing} data-testid="home-open-file" onClick={() => file.current?.click()}>{importing ? t('home2.importing') : t('start.file.title')}</button>
+        <input ref={file} type="file" accept=".json,.myhouse,application/json" hidden onChange={async e => {
+          const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+          setImporting(true);
+          try { const r = await runtime.importBundle(f); if (r.workspaces[0]) navigate(R.ws(r.workspaces[0])); }
+          catch (err) { toast({ text: t('home2.importFailed'), tone: 'danger' }); console.warn(err); }
+          setImporting(false);
+        }} />
+      </p>
     </section>
   );
+}
+
+// ---------- Projects ----------
+export function ProjectsPage() {
+  const { t, snap, locale, navigate, runtime } = useShell();
+  const order = useProjectOrder();
+  const last = useLastOpened();
+  const cache = readStageCache();
+  const [del, setDel] = useState<{ id: string; name: string; typed: string } | null>(null);
+  const [ren, setRen] = useState<{ id: string; name: string } | null>(null);
+  const toast = useToast();
+  return (
+    <div className="sh-page pj-page">
+      <header className="pj-head">
+        <div className="ds-grow"><h1 className="pj-h1">{t('plist.title')}</h1></div>
+        <div className="pj-head__actions">
+          <a className="ds-btn ds-btn--primary ds-btn--md" href="#/home" data-testid="projects-new"><Icon d={I.create} size={18} /><span className="ds-btn__label">{t('plist.new')}</span></a>
+        </div>
+      </header>
+      {!order.length ? <EmptyState icon={I.workspaces} text={t('plist.empty')} primary={<Button variant="primary" onClick={() => navigate(R.home())}>{t('plist.goHome')}</Button>} /> : (
+        <div className="pj-tablewrap">
+          <table className="pj-table" data-testid="projects-table">
+            <caption className="ds-sr">{t('plist.caption')}</caption>
+            <thead><tr><th scope="col">{t('plist.name')}</th><th scope="col" className="pj-col-kind">{t('plist.kind')}</th><th scope="col">{t('plist.stage')}</th><th scope="col">{t('plist.state')}</th><th scope="col" className="pj-col-changed">{t('plist.changed')}</th><th scope="col"><span className="ds-sr">{t('parts.actions')}</span></th></tr></thead>
+            <tbody>
+              {order.map(id => {
+                const w = snap.workspaces.find(x => x.id === id)!;
+                const c = cache[id];
+                const st = stageText(t, c);
+                const isOpen = snap.current?.workspace.id === id;
+                return (
+                  <tr key={id}>
+                    <th scope="row"><a className="pj-partlink" href={`#/w/${encodeURIComponent(id)}`}><span>{w.name}<span className="pj-folder"> · {t('plist.parts', { n: w.components })}</span></span></a></th>
+                    <td className="pj-dim pj-col-kind">{c ? t(`proj.kind.${c.starting}` as StringKey) : t('plist.unknown')}</td>
+                    <td>{st ? <span>{st.n}/{st.m} · {st.name}</span> : <span className="pj-dim" title={t('home2.stageUnknown')}>{t('plist.unknown')}</span>}</td>
+                    <td>{(isOpen ? toFixCount(snap.problems) : w.attention) > 0 ? <span className="pj-warn"><span aria-hidden="true">⚠ </span>{t('plist.toFix', { n: isOpen ? toFixCount(snap.problems) : w.attention })}</span> : <span className="pj-ok"><span aria-hidden="true">✓ </span>{t('plist.ok')}</span>}</td>
+                    <td className="pj-dim ds-num pj-col-changed">{fmtRelative(last(id) ?? (isOpen ? lastChanged(Object.values(snap.current!.components)) : undefined), locale)}</td>
+                    <td className="pj-actions"><Menu size="sm" label={t('plist.more', { name: w.name })} items={[
+                      { id: 'open', label: t('plist.open'), icon: I.open, onSelect: () => navigate(R.ws(id)) },
+                      { id: 'rename', label: t('plist.rename'), icon: I.edit, onSelect: () => setRen({ id, name: w.name }) },
+                      { id: 'sep', label: '', separator: true },
+                      { id: 'delete', label: t('plist.delete'), icon: I.trash, danger: true, onSelect: () => setDel({ id, name: w.name, typed: '' }) },
+                    ]} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Dialog open={!!ren} onClose={() => setRen(null)} title={t('plist.rename')} closeLabel={t('c.close')}
+        footer={<><Button onClick={() => setRen(null)}>{t('c.cancel')}</Button><Button variant="primary" disabled={!ren?.name.trim()} onClick={async () => {
+          const r = ren!; setRen(null);
+          if (snap.current?.workspace.id !== r.id) await runtime.openWorkspace(r.id);
+          runtime.updateWorkspace(r.id, { name: r.name.trim() }); toast({ text: t('v.renamed') });
+        }}>{t('c.save')}</Button></>}>
+        {ren && <Input label={t('ws.name')} value={ren.name} data-autofocus onChange={e => setRen({ ...ren, name: e.target.value })} />}
+      </Dialog>
+      <Dialog open={!!del} onClose={() => setDel(null)} title={t('wsp.delete')} closeLabel={t('c.close')}
+        footer={<><Button onClick={() => setDel(null)}>{t('c.cancel')}</Button><Button variant="danger" disabled={del?.typed !== del?.name} onClick={async () => { const d = del!; setDel(null); await runtime.deleteWorkspace(d.id); }}>{t('c.delete')}</Button></>}>
+        {del && <><p style={{ margin: 0 }}>{t('wsp.deleteConfirm', { name: del.name })}</p>
+          <Input label={t('ws.name')} hideLabel value={del.typed} onChange={e => setDel({ ...del, typed: e.target.value })} data-autofocus /></>}
+      </Dialog>
+    </div>
+  );
+}
+
+// ---------- redirects of removed pages ----------
+/** #/create?ws=&type= → the project page with the "New part" sheet open (type preselected). */
+export function CreatePage() {
+  const { route, navigate, overlays, activeWs } = useShell();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return; done.current = true;
+    const ws = (route.page === 'create' && route.ws) || activeWs;
+    const type = route.page === 'create' ? route.type : undefined;
+    navigate(ws ? R.ws(ws) : R.home(), { replace: true });
+    if (ws) overlays.openNew({ ws, type });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className={cx('sh-page')}><Skeleton rows={3} /></div>;
+}
+/** #/browse → Projects (the catalog tab → Catalog). */
+export function BrowsePage() {
+  const { route, navigate } = useShell();
+  useEffect(() => { navigate(route.page === 'browse' && route.tab === 'catalog' ? { page: 'library' } : (RP.projects() as never), { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="sh-page"><Skeleton rows={3} /></div>;
 }

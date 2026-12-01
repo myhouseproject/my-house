@@ -5,6 +5,7 @@
 import type { ComponentId, Json, ProjectState } from '../core/model';
 import type { TypeRegistry } from '../sdk/plugin';
 import { contractsCompatible } from './canvas/graph';
+import { STARTING_POINT_KEY, startingPointOfTemplate, startingPointSettings, type StartingPoint } from '../flows/stages';
 
 export type TemplateId = 'new-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room';
 
@@ -101,6 +102,8 @@ export interface TemplatePlan {
   skipped: { from: string; to: string; reason: string }[];
   next: string;
   focus: ComponentId;
+  /** ux-v2 S5: the project's starting point (written to workspace.settings.startingPoint in the same changeset). */
+  startingPoint: StartingPoint;
 }
 
 export function planTemplate(id: TemplateId, state: ProjectState, registry: TypeRegistry, locale: 'pl' | 'en', folder?: string): TemplatePlan {
@@ -137,5 +140,8 @@ export function planTemplate(id: TemplateId, state: ProjectState, registry: Type
     commands.push({ type: 'core.connect', target: `${ws}/${created[tk]}`, payload: { connector: { id: kid, target: { port: found.inp }, source: { component: created[fk], port: found.out }, policy: found.policy } as unknown as Json } });
     wired.push({ from: created[fk], to: created[tk], port: found.inp });
   }
-  return { label: locale === 'pl' ? `Szablon „${def.title.pl}”` : `Template “${def.title.en}”`, commands, created, wired, skipped, next: def.next[locale], focus: created[def.focus] };
+  // S5: record the starting point once (the first template applied to a project decides it; later ones keep it)
+  const sp = startingPointOfTemplate(id);
+  if (state.workspace.settings?.[STARTING_POINT_KEY] === undefined) commands.push({ type: 'core.updateWorkspace', target: `${ws}/`, payload: { patch: { settings: startingPointSettings(state.workspace.settings, sp) } } as unknown as Json });
+  return { startingPoint: sp, label: locale === 'pl' ? `Szablon „${def.title.pl}”` : `Template “${def.title.en}”`, commands, created, wired, skipped, next: def.next[locale], focus: created[def.focus] };
 }

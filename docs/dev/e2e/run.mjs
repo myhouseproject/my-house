@@ -6,14 +6,18 @@
 // Flows (each on the desktop 1440×900 and the phone 390×844 viewport):
 //   new-house      Home → "New house" start card → the floor plan editor opens directly (not the canvas); the
 //                  workspace has the plan, the building model and the room schedule;
-//   pdf-start      Home → "I have a PDF" start card → canvas with documents → underlay → plan; a synthetic PDF is
+//   pdf-start      Home → "I have a plan or a design" start card → lands in the first part's editor (never the
+//                  dependencies diagram); Dependencies lists documents → underlay → plan; a synthetic PDF is
 //                  uploaded into the documents editor when it offers a file input;
 //   phone-capture  #/capture renders the capture surface; the ⊕ / add action is reachable;
 //   r07-replay     "One room" start card → open the floor plan → select a room → the inspector shows its area
 //                  and the why button opens the chain (R07-like single-room replay on synthetic data);
 //   option-switch  every editor with an options bar (sdk/options) switches A → B → A through the radiogroup and the
 //                  status settles (a Finishes/cladding component is created first – it uses sdk/options);
-//   canvas-keys    connections canvas: Tab enters a node, arrows move, Enter opens the editor (E05-F01-S03);
+//   canvas-keys    Project › Dependencies › Diagram: Tab moves between part cards (each announces its state), Enter
+//                  selects one (the panel names it), "Open …" opens the editor (E05-F01-S03, retargeted in ux-v2 S5);
+//   deps-review    draw a room on the plan → Dependencies shows the last change and its effect on each dependent part
+//                  → "Undo this change everywhere" removes the room (ux-v2 S5, E09-F02-S01/S02).
 //   shell-nav      ux-v2 S1b: Home → Projects (rail) → project → part via the rail → switch part via the breadcrumb →
 //                  Ctrl K "floor plan" → Enter; never more than one transient message on screen.
 import { writeFileSync } from 'node:fs';
@@ -75,7 +79,10 @@ const FLOWS = {
 
   async 'pdf-start'(page, base) {
     const ws = await startTemplate(page, base, 'existing-pdf');
-    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
+    const landed = await page.evaluate(() => decodeURIComponent(location.hash));
+    if (!/\/c\//.test(landed)) throw new Error(`expected the first part's editor, got ${landed}`);
+    await page.waitForSelector('.sh-editor', { timeout: 15000 });
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });
     const nodes = await componentIds(page);
     if (nodes.length < 2) throw new Error(`expected the PDF template to create several components, got ${nodes.join(', ')}`);
@@ -91,7 +98,7 @@ const FLOWS = {
     }
     const err = await page.$('.sh-edheaderr');
     if (err) throw new Error('editor reported an error after the PDF start');
-    return { ws, nodes: nodes.length, uploaded: !!input };
+    return { ws, landed: landed.split('/c/')[1], nodes: nodes.length, uploaded: !!input };
   },
 
   async 'phone-capture'(page, base) {
@@ -308,20 +315,64 @@ const FLOWS = {
   },
 
   async 'canvas-keys'(page, base, vp) {
-    if (vp === 'phone') return { skipped: 'canvas keyboard flow is desktop-only' };
+    if (vp === 'phone') return { skipped: 'diagram keyboard flow is covered on desktop' };
     const ws = await startTemplate(page, base, 'measure');
-    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections?mode=wire`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-node][tabindex="0"]', { timeout: 15000 });
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="deps-diagram"] [data-node][tabindex="0"]', { timeout: 15000 });
     await page.focus('[data-node][tabindex="0"]');
     const first = await page.evaluate(() => document.activeElement?.getAttribute('data-node'));
     await page.keyboard.press('Tab');
     const second = await page.evaluate(() => document.activeElement?.getAttribute('data-node'));
     const label = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
-    if (!first || !second || first === second) throw new Error(`Tab did not move between nodes (${first} → ${second})`);
-    if (!/stan|status/.test(label)) throw new Error(`node label does not announce status: ${label}`);
+    if (!first || !second || first === second) throw new Error(`Tab did not move between parts (${first} → ${second})`);
+    if (!/state|stan|status/i.test(label)) throw new Error(`part card does not announce its state: ${label}`);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(id => document.querySelector(`[data-node="${id}"]`)?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('[data-testid="deps-open"]'), { timeout: 5000 }, second);
+    await page.focus('[data-testid="deps-open"]');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => location.hash.includes('/c/'), { timeout: 5000 });
     return { first, second };
+  },
+
+  async 'deps-review'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'drawing walls is covered on desktop' };
+    const ws = await startTemplate(page, base, 'one-room');
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
+    if (!plan) throw new Error('the one-room template has no floor plan');
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
+    await sleep(1000);
+    await page.keyboard.press('Escape');
+    const box = await (await page.$('.mh-editor canvas, .mh-editor svg')).boundingBox();
+    const wallBtn = await page.$('[data-testid="rcmd-wall"], [data-testid="fp-tool-wall"]');
+    if (wallBtn) await wallBtn.click(); else await page.keyboard.press('w');
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3); await sleep(150);
+    for (const [len, ang] of [['4000', '0'], ['3000', '90'], ['4000', '180'], ['3000', '270']]) {
+      await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+      await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+      await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+    }
+    await page.keyboard.press('Escape'); await sleep(800);
+    // the closed loop → "Place a room": the room reaches the parts that use the plan (the room interior)
+    const place = await page.$('.mh-editor [data-testid="fp-place-room"]');
+    if (!place) throw new Error('closed loop not detected: no "Place a room" action');
+    await place.evaluate(b => b.click()); await sleep(1200);
+    const before = await countOf(page, 'fp-count-rooms');
+    if (before < 1) throw new Error('the room was not created');
+    // Dependencies: select the plan → the last change and its effects on the dependent parts
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps?sel=${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="deps-panel"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="deps-undo-all"]', { timeout: 10000 });
+    const effects = await page.$$eval('[data-testid="deps-effect"]', els => els.map(e => e.textContent.trim().slice(0, 80)));
+    if (!effects.length) throw new Error('the last change lists no effect on the parts that use the plan');
+    await page.click('[data-testid="deps-undo-all"]'); await sleep(800);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="fp-count-rooms"]', { timeout: 20000 }); await sleep(800);
+    const after = await countOf(page, 'fp-count-rooms');
+    if (after !== before - 1) throw new Error(`undo everywhere: rooms ${before} → ${after}, expected ${before - 1}`);
+    return { ws, effects, rooms: [before, after] };
   },
 };
 

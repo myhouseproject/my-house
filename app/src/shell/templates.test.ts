@@ -28,4 +28,14 @@ describe('workspace templates (E02-F04-S01)', () => {
     }
     expect(Object.keys(st.components)).toContain('floor-plan-ground-2');
   });
+  it('records the starting point (S5): one room is a renovation, everything else a new house', () => {
+    const one = planTemplate('one-room', empty(), registry, 'en');
+    expect(one.startingPoint).toBe('renovation');
+    const cs = { id: 'cs', label: one.label, author: 'owner', at: 'a', commands: one.commands.map((c, i) => ({ ...c, id: `c${i}`, author: 'owner', at: 'a' })) };
+    const st = applyChangeset(empty(), cs as never, { registry }).state;
+    expect(st.workspace.settings.startingPoint).toBe('renovation');
+    expect(planTemplate('existing-pdf', empty(), registry, 'en').startingPoint).toBe('new-house');
+    // a second template keeps the stored starting point
+    expect(planTemplate('blank-plot', st, registry, 'en').commands.some(c => c.type === 'core.updateWorkspace')).toBe(false);
+  });
 });
