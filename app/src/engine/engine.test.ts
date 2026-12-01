@@ -3,7 +3,7 @@ import { canonicalJson, createEngine, createWorkerExecutor, definitionHash, diff
 import type { ProjectState } from '../core/model';
 import { contracts } from '../contracts';
 import {
-  allTypes, comp, conn, edit, impureType, passType, project, readings, registryOf, roomsDef, setConnector, setParts, surveyType, throwType, badType,
+  allTypes, comp, conn, edit, impureType, passType, plugin, project, readings, registryOf, roomsDef, setConnector, setParts, surveyType, throwType, badType,
 } from './testkit';
 
 const reg = allTypes();
@@ -247,6 +247,23 @@ describe('quickStatus (no compute)', () => {
     const q2 = await e.quickStatus(saved, reg);
     expect(q2.model.freshness).toBe('stale');
     expect(q2.survey.freshness).toBe('fresh');
+  });
+  it('planned types (placeholder, no compute) report planned ports, not error (R0-IR-06)', async () => {
+    const placeholder = { ...plugin('test.placeholder', { inputs: [{ name: 'in', contract: 'Table@^1', cardinality: '1', required: true }], outputs: [] }), outputs: {} };
+    placeholder.manifest = { ...placeholder.manifest, maturity: 'planned', ports: { ...placeholder.manifest.ports, outputs: [{ name: 'out', contract: 'Table@1.0.0', cost: 'cheap', label: { pl: 'x', en: 'x' } }] } };
+    const r2 = registryOf(passType, placeholder);
+    const s = project(comp('src', 'test.pass'), comp('ph', 'test.placeholder'), comp('consumer', 'test.pass', { connectors: [conn('c', 'in', 'ph', 'out')] }));
+    const r = await newEngine().evaluate(s, r2);
+    expect(r.statuses.ph.freshness).toBe('planned');
+    expect(r.statuses.ph.ports).toEqual([{ port: 'out', freshness: 'planned' }]);
+    expect(r.problems.filter(p => p.component === 'ph')).toEqual([]);           // no 'no compute' error, no missing-input info
+    expect(r.statuses.consumer.ports[0], JSON.stringify(r.statuses.consumer)).toMatchObject({ freshness: 'fresh' });  // optional input from a planned source → computes without it
+    const q = await newEngine().quickStatus(s, r2);
+    expect(q.ph).toMatchObject({ freshness: 'planned', ports: [{ port: 'out', freshness: 'planned' }] });
+    // a non-planned type with a missing compute is still an error
+    const broken = { ...placeholder, manifest: { ...placeholder.manifest, maturity: 'basic' as const } };
+    const rb = await newEngine().evaluate(s, registryOf(passType, broken));
+    expect(rb.statuses.ph.freshness).toBe('error');
   });
   it('reports planned, incomplete and blocked structurally', async () => {
     const s = project(comp('model', 'test.model', { parts: { rooms: roomsDef } }), comp('p', 'test.pass', { planned: true }),

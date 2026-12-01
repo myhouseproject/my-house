@@ -6,6 +6,24 @@ import { formatReport, runConformance } from './conformance';
 import { defineCommand, definePart, definePlugin, readPart, withPart } from './define';
 import { output } from './ports';
 import type { ComponentTypePlugin } from './types';
+import { C, UNREGISTERED_PLANNED, type ContractId } from './ports';
+import { contracts } from '../contracts/index';
+
+describe('port helpers agree with the contract registry', () => {
+  it('every produced version is the latest registered one (except planned-only ids)', () => {
+    for (const id of Object.keys(C) as ContractId[]) {
+      if (UNREGISTERED_PLANNED.includes(id)) { expect(contracts.get(id), id).toBeUndefined(); continue; }
+      expect(contracts.get(id)?.version, id).toBe(C[id]);
+    }
+  });
+  it('built-in types that compute only reference registered contracts', () => {
+    for (const p of BUILTIN_TYPES) {
+      if (p.manifest.maturity === 'planned') continue;
+      for (const port of [...p.manifest.ports.inputs, ...p.manifest.ports.outputs])
+        expect(contracts.resolve(port.contract), `${p.manifest.id} › ${port.name}: ${port.contract}`).toBeDefined();
+    }
+  });
+});
 
 describe('conformance kit – every built-in type', () => {
   for (const plugin of BUILTIN_TYPES) {
@@ -24,7 +42,7 @@ function base(overrides: Partial<ComponentTypePlugin> = {}): ComponentTypePlugin
     manifest: { id: 'myhouse.probe', version: '1.0.0', name: { pl: 'Sonda', en: 'Probe' }, description: { pl: 'x', en: 'x' }, category: 'library', icon: 'M4 4h16v16H4z',
       ports: { inputs: [], outputs: [output('table', 'Table', { pl: 'T', en: 'T' })] }, capabilities: [], maturity: 'basic' },
     definition: { parts: { 'p.yaml': definePart(Part) }, create: () => ({ 'p.yaml': { n: 1 } }) },
-    outputs: { table: { dependsOn: { parts: ['p.yaml'] }, compute: (_c, parts) => ({ columns: [], rows: [{ n: readPart<{ n: number }>(parts, 'p.yaml').n }] }) } },
+    outputs: { table: { dependsOn: { parts: ['p.yaml'] }, compute: (_c, parts) => ({ columns: [{ id: 'n', label: 'n', type: 'number' }], rows: [{ id: 'r1', cells: { n: readPart<{ n: number }>(parts, 'p.yaml').n } }] }) } },
     commands: [defineCommand<{ by: number }>({ type: 'probe.inc', schema: z.object({ by: z.number() }), update: (_c, parts, p) => withPart(parts, 'p.yaml', { n: readPart<{ n: number }>(parts, 'p.yaml').n + p.by }), describe: { pl: 'Zwiększ', en: 'Increment' }, examples: () => [{ by: 2 }] })],
     ui: { editor: async () => ({ default: () => createElement('div', null, 'probe') }) },
     fixtures: async () => ({ cases: [{ name: 'one', component: { component, parts: { 'p.yaml': { n: 3 } } }, inputs: {} }] }),
@@ -41,8 +59,14 @@ describe('conformance kit – detects defects', () => {
   it('compute reading the clock', async () => {
     expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ columns: [], rows: [{ t: new Date().toISOString() }] }) } } }))).toMatch(/impure: new Date/);
   });
-  it('output not matching the declared contract', async () => {
-    expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ rows: 'nope' }) } } }))).toMatch(/does not match Table@1.0.0/);
+  it('output not matching the declared contract (real registry)', async () => {
+    expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ rows: 'nope' }) } } }))).toMatch(/does not match Table@1\.1\.0/);
+    // the pre-integration private shape (column key + rows as plain records) is rejected by the real Table contract
+    expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ columns: [{ key: 'n', label: { pl: 'n', en: 'n' }, type: 'number' }], rows: [{ n: 1 }] }) } } }))).toMatch(/does not match Table@1\.1\.0/);
+  });
+  it('output port with an unregistered contract', async () => {
+    const m = base().manifest;
+    expect(await failed(base({ manifest: { ...m, ports: { inputs: [], outputs: [{ ...m.ports.outputs[0], contract: 'Nope@1.0.0' }] } } }))).toMatch(/Nope@1.0.0 is not registered/);
   });
   it('command mutating its input', async () => {
     const bad = defineCommand<{ by: number }>({ type: 'probe.inc', schema: z.object({ by: z.number() }), update: (_c, parts) => { (parts['p.yaml'] as { n: number }).n++; return parts as never; }, describe: { pl: 'x', en: 'x' }, examples: () => [{ by: 1 }] });

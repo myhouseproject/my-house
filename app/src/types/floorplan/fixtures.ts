@@ -50,6 +50,7 @@ export const DEMO_LEVELS: LevelsPart = { levels: [{ id: 'L0', name: 'Parter', el
 export const demoParts = (): Parts => ({
   'walls.yaml': DEMO_WALLS as unknown as Json, 'openings.yaml': DEMO_OPENINGS as unknown as Json,
   'rooms.yaml': DEMO_ROOMS as unknown as Json, 'levels.yaml': DEMO_LEVELS as unknown as Json,
+  'issues.yaml': { issues: [{ id: 'I1', topic: 'Wysokość nadproża D1 do pomiaru', priority: 'low' }] },
 });
 
 export const demoComponent = (plugin: ComponentTypePlugin, id = 'plan-l0', parts: Parts = demoParts()): LoadedComponent => ({

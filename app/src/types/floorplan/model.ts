@@ -2,10 +2,11 @@
 // stacks, openings hosted by walls, rooms bound to wall faces) and the private shapes of Geometry.Level@1,
 // RoomSet@1 and Measurements@1 (system-design §1.5, §2.4).
 import { z } from 'zod';
+import type * as Contract from '../../contracts';
 import { ParamSchema, ProvenanceSchema } from '../../sdk';
 import type { ReadingStatus, Status } from '../../sdk';
 
-export const WALLS = 'walls.yaml', OPENINGS = 'openings.yaml', ROOMS = 'rooms.yaml', LEVELS = 'levels.yaml';
+export const WALLS = 'walls.yaml', OPENINGS = 'openings.yaml', ROOMS = 'rooms.yaml', LEVELS = 'levels.yaml', ISSUES = 'issues.yaml';
 export const ICON = 'M3 3h18v18H3zM3 12h8V3M11 12v9M15 12h6';
 
 const Side = z.union([z.literal(-1), z.literal(1)]);
@@ -66,6 +67,10 @@ export const WallsPart = z.object({ walls: z.array(Wall), frozen_walls: z.array(
 export const OpeningsPart = z.object({ openings: z.array(Opening) });
 export const RoomsPart = z.object({ rooms: z.array(Room) });
 export const LevelsPart = z.object({ levels: z.array(Level).min(1) });
+/** Open questions about the plan (document/2 `issues`, kept by the migration): topic, priority, observation, handling. */
+export const Issue = z.object({ id: z.string().min(1), topic: z.string(), priority: z.string().optional(), observation: z.string().optional(), handling: z.string().optional() });
+export const IssuesPart = z.object({ issues: z.array(Issue) });
+export type IssuesPart = z.infer<typeof IssuesPart>;
 export type WallsPart = z.infer<typeof WallsPart>;
 export type OpeningsPart = z.infer<typeof OpeningsPart>;
 export type RoomsPart = z.infer<typeof RoomsPart>;
@@ -77,13 +82,14 @@ export interface PlanData { level: Level; walls: Wall[]; frozen: FrozenWall[]; o
 export type Rect = [number, number, number, number];   // minx, miny, maxx, maxy (mm)
 export type P2 = [number, number];
 
-/** Geometry.Level@1 payload (resolved numbers + status, URNs as pick ids). */
+/** Geometry.Level@1.1 payload (resolved numbers + status, URNs as pick ids, footprints + the 1.1 plan detail). */
 export interface GeometryLevel {
-  level: Level;
-  walls: { urn: string; id: string; group: string; kind: Wall['kind']; axis: 'x' | 'y'; rect: Rect; thickness_mm: number; length_mm: number; z_bottom_mm: number; z_top_mm: number; status: Status }[];
+  level: { id: string; name: string; elevation_mm: number; ceiling_mm: number; wall_top_mm: number; slab_mm: number };
+  walls: { urn: string; id: string; group: string; kind: Wall['kind']; axis: 'x' | 'y'; rect: Rect; footprint: P2[]; thickness_mm: number; length_mm: number; z_bottom_mm: number; z_top_mm: number; status: Status }[];
   frozen: { urn: string; id: string; kind: Wall['kind']; footprint: P2[]; z_bottom_mm: number; z_top_mm: number; status: Status }[];
-  openings: { urn: string; id: string; type: Opening['type']; host: string; axis: 'x' | 'y'; rect: Rect; along_mm: number; width_mm: number; sill_mm: number; head_mm: number; rooms: number[]; label?: string; status: Status }[];
+  openings: { urn: string; id: string; type: Opening['type']; host: string; axis: 'x' | 'y'; rect: Rect; footprint: P2[]; along_mm: number; width_mm: number; sill_mm: number; head_mm: number; rooms: number[]; label?: string; status: Status }[];
   rooms: { urn: string; id: string; number: number; name: string; polygon: P2[]; area_m2: number; perimeter_mm: number; clearHeight_mm: number; reported_area_m2?: number; status: Status }[];
+  slabs: never[];                                  // slabs come with the building model (R2)
   status?: ReadingStatus;
 }
 
@@ -93,6 +99,9 @@ export interface RoomSet {
     openings: { urn: string; id: string; type: Opening['type']; width_mm: number; height_mm: number; sill_mm: number }[]; status: Status }[];
   status?: ReadingStatus;
 }
+
+type Assert<T extends true> = T;
+export type _OutputsFitContracts = Assert<GeometryLevel extends Contract.GeometryLevel ? RoomSet extends Contract.RoomSet ? true : false : false>;
 
 /** Measurements@1 payload (consumed). */
 export interface Measurements { readings: { key: string; label: string; value_mm: number; status: ReadingStatus; datum?: string; expression?: string }[] }
