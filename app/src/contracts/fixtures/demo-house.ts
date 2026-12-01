@@ -287,13 +287,16 @@ export const finishLayout: FinishLayout = {
   status: 'project',
 };
 
+/** Synthetic: one site photo pinned in R03 with a measurement overlay. */
+export const photoSet = { photos: [{ id: 'f1', urn: 'demo/photos#f1', blob: 'blobs/demo/f1.jpg', name: 'IMG_0001.jpg', mime: 'image/jpeg', takenAt: '2026-02-10T09:15:00', level: 'L0', pin: [1200, 900] as [number, number], heading_deg: 90, elements: ['plan#R03'], annotations: 1, tags: [], status: 'measured' as const }] };
+
 export const demoHouse: Record<string, unknown> = {
   FileSet: fileSet, PdfPageSet: pdfPages, Measurements: measurements, ScaledUnderlay: underlay, LevelDefs: levelDefs,
   'Geometry.Level': geometryLevel, 'Geometry.Building': geometryBuilding, RoomSet: rooms, SurfaceSet: surfaces,
   SemanticModel: semanticModel, ProductRef: productRef, TypeLibrary: typeLibrary, PatternLibrary: patternLibrary,
   PlacementSet: placements, ServicePointSet: servicePoints, Quantities: quantities, Budget: budget, Drawing2D: drawing,
   Table: table, Scene3D: scene, VariantSet: variants, Decision: decision, Image: image, PdfDocument: pdfDocument,
-  RoomSheet: roomSheet, FinishLayout: finishLayout,
+  RoomSheet: roomSheet, FinishLayout: finishLayout, PhotoSet: photoSet,
 };
 
 /** Examples using the fields added in later 1.x versions (validated against the latest version only). */
