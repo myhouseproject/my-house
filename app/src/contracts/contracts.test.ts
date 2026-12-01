@@ -29,7 +29,7 @@ describe('contract registry', () => {
     expect(contracts.get('SurfaceSet')?.collection).toBe('surfaces');
   });
   it('keeps superseded versions resolvable next to the latest ones', () => {
-    const latest: Record<string, string> = { 'Geometry.Level': '1.2.0', RoomSet: '1.1.0', SurfaceSet: '1.1.0', Table: '1.1.0', Scene3D: '1.2.0', SemanticModel: '1.1.0' };
+    const latest: Record<string, string> = { 'Geometry.Level': '1.2.0', RoomSet: '1.1.0', SurfaceSet: '1.1.0', Table: '1.2.0', Scene3D: '1.3.0', SemanticModel: '1.1.0', ProductRef: '1.1.0', TypeLibrary: '1.1.0', ScaledUnderlay: '1.1.0', FileSet: '1.1.0', PlacementSet: '1.1.0', ServicePointSet: '1.1.0' };
     for (const [id, v] of Object.entries(latest)) {
       expect(contracts.resolve(`${id}@1.0.0`)?.version, id).toBe('1.0.0');
       expect(contracts.resolve(`${id}@^1`)?.version, id).toBe(v);
@@ -52,7 +52,8 @@ describe('demo-house fixtures', () => {
       const r = c.schema.safeParse(payload);
       expect(r.success, r.success ? '' : JSON.stringify(r.error.issues.slice(0, 3))).toBe(true);
       if (c.collection && c.key) {
-        const recs = (c.collection.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], payload) as unknown[]);
+        // a 1.0 payload may lack a collection introduced later (ProductRef.products, ScaledUnderlay.pages)
+        const recs = (c.collection.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], payload) as unknown[] | undefined) ?? [];
         const keys = recs.map(c.key);
         expect(new Set(keys).size, `${id}: record keys must be unique`).toBe(keys.length);
         expect(keys.every(k => k.length > 0)).toBe(true);

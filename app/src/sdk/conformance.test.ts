@@ -60,9 +60,9 @@ describe('conformance kit – detects defects', () => {
     expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ columns: [], rows: [{ t: new Date().toISOString() }] }) } } }))).toMatch(/impure: new Date/);
   });
   it('output not matching the declared contract (real registry)', async () => {
-    expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ rows: 'nope' }) } } }))).toMatch(/does not match Table@1\.1\.0/);
+    expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ rows: 'nope' }) } } }))).toMatch(/does not match Table@1\.2\.0/);
     // the pre-integration private shape (column key + rows as plain records) is rejected by the real Table contract
-    expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ columns: [{ key: 'n', label: { pl: 'n', en: 'n' }, type: 'number' }], rows: [{ n: 1 }] }) } } }))).toMatch(/does not match Table@1\.1\.0/);
+    expect(await failed(base({ outputs: { table: { dependsOn: {}, compute: () => ({ columns: [{ key: 'n', label: { pl: 'n', en: 'n' }, type: 'number' }], rows: [{ n: 1 }] }) } } }))).toMatch(/does not match Table@1\.2\.0/);
   });
   it('output port with an unregistered contract', async () => {
     const m = base().manifest;

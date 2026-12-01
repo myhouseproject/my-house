@@ -10,10 +10,11 @@ describe('R1 contract versions (SemanticModel 1.1, Scene3D 1.2, Geometry.Level 1
         expect(r.success, `${c.id}@${c.version}: ${r.success ? '' : JSON.stringify(r.error.issues.slice(0, 2))}`).toBe(true);
       }
       // live since the R1 integration (IR-B1): latest registered version, older ones still resolvable
-      expect(contracts.get(c.id)).toBe(c);
-      expect(contracts.resolve(`${c.id}@^1`)).toBe(c);
+      // (Scene3D has a newer R2 version since the R2 integration – then the R1 version stays resolvable)
+      expect(contracts.get(c.id, c.version)).toBe(c);
+      expect(contracts.resolve(`${c.id}@${c.version}`)).toBe(c);
       expect(R1_STAGED_CHANGELOG[c.id].version).toBe(c.version);
-      expect(CHANGELOG[c.id].at(-1)!.version).toBe(c.version);
+      expect(CHANGELOG[c.id].map(e => e.version)).toContain(c.version);
     }
   });
   it('the staged versions check what they add', () => {

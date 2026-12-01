@@ -35,7 +35,7 @@ export function sourcesOf(inputs: ResolvedInputs): Sources {
     for (const o of fl.options ?? []) if (!s.options.some(q => q.id === o.id)) s.options.push(o);
     for (const f of fl.finishes ?? []) s.finishes.push({ connector: x.connectorId, f });
   }
-  for (const x of inputs.products ?? []) { const p = (x.payload as ProductIn | undefined)?.product; if (p) { s.products.set(p.urn, p); s.products.set(frag(p.urn), p); } }
+  for (const x of inputs.products ?? []) { const pay = x.payload as (ProductIn & { products?: NonNullable<ProductIn['product']>[] }) | undefined; for (const p of pay?.products ?? (pay?.product ? [pay.product] : [])) { s.products.set(p.urn, p); s.products.set(frag(p.urn), p); } }
   for (const x of inputs.surfaces ?? []) for (const f of (x.payload as SurfaceSetIn | undefined)?.surfaces ?? []) { s.surfaces.set(f.urn, f); s.surfaces.set(frag(f.urn), f); }
   return s;
 }

@@ -6,9 +6,10 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, hostExtras, inputPayloads, readPart } from '../../sdk';
 import { L, ProvenanceGlyph } from '../../sdk/ui';
-import { CATEGORIES, CATEGORY_LABEL, LIBRARY, LibraryPart, latestPrice, pricePerM2, slug, uniqueId, type Collection, type Product } from './model';
+import { CATEGORIES, CATEGORY_LABEL, FINISH_SPEC, LIBRARY, LibraryPart, latestPrice, pricePerM2, slug, uniqueId, type Collection, type Product } from './model';
 import { filterProducts, usedIn, type ProductFilter } from './usage';
 import { DEMO_LIBRARY } from './fixtures';
+import { SpecForm } from './specform';
 import './library.css';
 
 const SECTIONS: { id: Collection; pl: string; en: string }[] = [
@@ -109,7 +110,7 @@ export default function LibraryEditor(props: EditorProps) {
               const img = p.texture?.blob ?? p.assets.find(a => a.kind === 'image')?.blob;
               return (
                 <button key={p.id} role="listitem" className="lib-card" aria-pressed={current?.id === p.id} onClick={() => pick(p.id)}>
-                  <div className="lib-swatch" style={img ? { backgroundImage: `url("${blobUrl(img)}")` } : undefined}>{img ? '' : CATEGORY_LABEL[p.category][locale]}</div>
+                  <div className="lib-swatch" style={img ? { backgroundImage: `url("${blobUrl(img)}")` } : p.color || p.paint?.hex ? { background: p.paint?.hex ?? p.color } : undefined}>{img ? '' : <span>{CATEGORY_LABEL[p.category][locale]}{p.paint ? ` · ${p.paint.code}` : ''}</span>}</div>
                   <b>{p.name}</b>
                   <span className="meta">{[p.manufacturer, p.nominal, p.actual_mm ? `${p.actual_mm.w}×${p.actual_mm.h} mm` : undefined].filter(Boolean).join(' · ')}</span>
                   <span className="meta"><ProvenanceGlyph status={p.status} locale={locale} variant="dot" /> {lp ? `${money(lp.amount, locale)} zł/${lp.unit === 'm2' ? 'm²' : lp.unit}${m2 && lp.unit !== 'm2' ? ` (${money(m2, locale)} zł/m²)` : ''} · ${lp.date}` : t('brak ceny', 'no price')}{n ? ` · ${t('użyty', 'used')} ${n}×` : ''}</span>
@@ -194,7 +195,7 @@ function ProductPane({ p, locale, run, ro, uses, openComponent, blobUrl, host, n
       <Field label={t('Kod (SKU)', 'SKU')}><input {...blurText('sku')} /></Field>
       <Field label={t('Wykończenie', 'Finish')}><input {...blurText('finish')} /></Field>
       <Field label={t('Kolor', 'Colour')}><input {...blurText('colour')} /></Field>
-      {(p.category === 'tile' || p.category === 'board' || p.actual_mm) && <>
+      {(p.category === 'tile' || p.category === 'stone' || p.category === 'board' || p.category === 'panel' || p.actual_mm) && <>
         <Field label={t('Format nominalny', 'Nominal size')}><input {...blurText('nominal')} placeholder="120×60" /></Field>
         <Field label={t('Grubość [mm]', 'Thickness [mm]')}><input inputMode="decimal" defaultValue={p.thickness_mm ?? ''} disabled={ro} onBlur={e => { const n = num(e.target.value); if (n !== p.thickness_mm) { if (n && n > 0) set({ thickness_mm: n }); else set({}, ['thickness_mm']); } }} /></Field>
         <Field label={t('Wymiar rzeczywisty – szer. [mm]', 'Actual width [mm]')}><input inputMode="decimal" defaultValue={p.actual_mm?.w ?? ''} disabled={ro} onBlur={e => dimPair('actual_mm', 'w', e.target.value)} /></Field>
@@ -205,6 +206,9 @@ function ProductPane({ p, locale, run, ro, uses, openComponent, blobUrl, host, n
       <Field label={t('Tagi (przecinek)', 'Tags (comma)')} wide><input defaultValue={p.tags.join(', ')} disabled={ro} onBlur={e => { const tags = [...new Set(e.target.value.split(',').map(s => s.trim()).filter(Boolean))]; if (tags.join(',') !== p.tags.join(',')) set({ tags }); }} /></Field>
     </div>
 
+    {FINISH_SPEC[p.category] && <><h3>{t('Parametry wykończenia', 'Finish parameters')}</h3>
+      <SpecForm key={p.category} p={p} spec={FINISH_SPEC[p.category]!} locale={locale} ro={ro} onSave={v => set({ [FINISH_SPEC[p.category]!]: v })} /></>}
+    <Field label={t('Kolor podglądu', 'Preview colour')}><input type="color" value={p.color ?? '#e8e4dc'} disabled={ro} onChange={e => set({ color: e.target.value })} aria-label={t('Kolor podglądu', 'Preview colour')} /></Field>
     <h3>{t('Ceny (z datą i źródłem)', 'Prices (dated, with source)')}</h3>
     {p.prices.length ? <table><thead><tr><th>{t('Data', 'Date')}</th><th className="r">{t('Cena', 'Price')}</th><th>{t('Źródło', 'Source')}</th><th /></tr></thead>
       <tbody>{p.prices.map((x, i) => <tr key={i}><td>{x.date}</td><td className="r">{money(x.amount, locale)} zł/{x.unit === 'm2' ? 'm²' : x.unit}</td><td>{x.source}{x.supplier ? ` · ${x.supplier}` : ''}{x.status === 'ordered' ? <span className="lib-pill ok">{t('zamówienie', 'order')}</span> : null}</td>
@@ -213,7 +217,7 @@ function ProductPane({ p, locale, run, ro, uses, openComponent, blobUrl, host, n
     {m2 !== undefined && <p className="meta">{t('Aktualnie', 'Currently')} ≈ {money(m2, locale)} zł/m²</p>}
     {!ro && <form className="lib-form" onSubmit={e => { e.preventDefault(); addPrice(); }}>
       <Field label={t('Kwota [zł]', 'Amount [PLN]')}><input inputMode="decimal" required value={price.amount} onChange={e => setPrice({ ...price, amount: e.target.value })} /></Field>
-      <Field label={t('Za', 'Per')}><select value={price.unit} onChange={e => setPrice({ ...price, unit: e.target.value })}><option value="m2">m²</option><option value="pcs">{t('szt.', 'pcs')}</option><option value="pack">{t('opak.', 'pack')}</option><option value="m">m</option></select></Field>
+      <Field label={t('Za', 'Per')}><select value={price.unit} onChange={e => setPrice({ ...price, unit: e.target.value })}><option value="m2">m²</option><option value="pcs">{t('szt.', 'pcs')}</option><option value="pack">{t('opak.', 'pack')}</option><option value="m">m</option><option value="l">l</option><option value="kg">kg</option></select></Field>
       <Field label={t('Data', 'Date')}><input type="date" required value={price.date} onChange={e => setPrice({ ...price, date: e.target.value })} /></Field>
       <Field label={t('Dostawca', 'Supplier')}><input value={price.supplier} onChange={e => setPrice({ ...price, supplier: e.target.value })} /></Field>
       <Field label={t('Źródło (sklep, oferta, faktura)', 'Source (shop, offer, invoice)')} wide><input required value={price.source} onChange={e => setPrice({ ...price, source: e.target.value })} /></Field>

@@ -3,7 +3,7 @@
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem } from '../../sdk';
 import { readPart, weakest } from '../../sdk';
 import type { ProductRefV1_1, ProductV1_1 } from '../../contracts/r2b';
-import { LIBRARY, LibraryPart, latestPrice, type Product } from './model';
+import { FINISH_SPEC, LIBRARY, LibraryPart, latestPrice, type Product } from './model';
 
 const lib = (parts: Readonly<Parts>): LibraryPart => LibraryPart.parse(readPart<LibraryPart>(parts, LIBRARY));
 export const productUrn = (ws: string, comp: string, id: string) => `${ws}/${comp}#${id}`;
@@ -13,7 +13,8 @@ export function productPayload(p: Product, ws: string, comp: string): ProductV1_
     urn: productUrn(ws, comp, p.id), id: p.id, name: p.name, category: p.category,
     prices: p.prices.map(x => ({ ...x })), assets: p.assets.map(a => ({ kind: a.kind, blob: a.blob })), tags: [...p.tags], status: p.status,
   };
-  const opt = ['sku', 'manufacturer', 'collection', 'supplier', 'finish', 'colour', 'nominal', 'actual_mm', 'thickness_mm', 'pack', 'size_mm', 'texture'] as const;
+  const opt = ['sku', 'manufacturer', 'collection', 'supplier', 'finish', 'colour', 'nominal', 'actual_mm', 'thickness_mm', 'pack', 'size_mm', 'texture', 'color',
+    'paint', 'plaster', 'wallpaper', 'panel', 'board', 'carpet', 'stone', 'ceiling', 'trim'] as const;
   for (const k of opt) if (p[k] !== undefined) (o as Record<string, unknown>)[k] = structuredCloneJson(p[k]);
   if (p.geometry) {
     const { sourceUnit: _u, sourceUp: _up, ...g } = p.geometry;
@@ -58,8 +59,10 @@ export function libraryProblems(l: LibraryPart, comp: string): Problem[] {
   const newest = l.products.flatMap(p => p.prices.map(x => x.date)).sort().at(-1);
   for (const p of l.products) {
     const urn = `${comp}#${p.id}`;
-    if ((p.category === 'tile' || p.category === 'board') && !p.actual_mm) out.push({ id: `library.size.${comp}.${p.id}`, severity: 'warning', component: comp, urn, message: `${p.name}: brak wymiaru rzeczywistego (rektyfikacja) – rozkład płytek liczy z nominału / no actual size` });
-    if ((p.category === 'tile' || p.category === 'board') && !p.pack) out.push({ id: `library.pack.${comp}.${p.id}`, severity: 'info', component: comp, urn, message: `${p.name}: brak opakowania (szt., m²) – nie policzę liczby kartonów / no pack` });
+    if ((p.category === 'tile' || p.category === 'stone') && !p.actual_mm && !p.stone?.slab_mm) out.push({ id: `library.size.${comp}.${p.id}`, severity: 'warning', component: comp, urn, message: `${p.name}: brak wymiaru rzeczywistego (rektyfikacja) – rozkład płytek liczy z nominału / no actual size` });
+    if ((p.category === 'tile' || p.category === 'board' || p.category === 'panel') && !p.pack) out.push({ id: `library.pack.${comp}.${p.id}`, severity: 'info', component: comp, urn, message: `${p.name}: brak opakowania (szt., m²) – nie policzę liczby kartonów / no pack` });
+    const spec = FINISH_SPEC[p.category];
+    if (spec && !p[spec]) out.push({ id: `library.spec.${comp}.${p.id}`, severity: 'warning', component: comp, urn, message: `${p.name}: brak parametrów wykończenia (${spec}) – nie policzę ilości do zakupu / missing ${spec} spec` });
     const last = latestPrice(p);
     if (!last) out.push({ id: `library.price.${comp}.${p.id}`, severity: 'info', component: comp, urn, message: `${p.name}: brak ceny z datą i źródłem / no dated price` });
     else if (newest && Number(newest.slice(0, 4)) * 12 + Number(newest.slice(5, 7)) - (Number(last.date.slice(0, 4)) * 12 + Number(last.date.slice(5, 7))) > 12)

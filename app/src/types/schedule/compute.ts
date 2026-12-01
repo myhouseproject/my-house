@@ -98,11 +98,11 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
   },
   tiles: {
     table: 'Tiles', source: 'tiles', sort: { column: 'product', dir: 'asc' },
-    label: { pl: 'Płytki (produkty)', en: 'Tiles (products)' }, title: { pl: 'Zestawienie płytek', en: 'Tile schedule' },
+    label: { pl: 'Materiały wykończeniowe (produkty)', en: 'Finish materials (products)' }, title: { pl: 'Zestawienie materiałów wykończeniowych', en: 'Finish materials schedule' },
     columns: [s('product', 'Produkt', 'Product', 'product'), s('nominal', 'Format', 'Size', 'nominal'), s('surfaces', 'Powierzchnie', 'Surfaces', 'surfaces'),
       n('area_m2', 'Powierzchnia', 'Area', 'area_m2', 'm²'), n('pieces', 'Płytki', 'Tiles', 'pieces', 'szt.', 0), n('fullPieces', 'Całe', 'Full', 'fullPieces', 'szt.', 0),
       n('cutPieces', 'Docinki', 'Cuts', 'cutPieces', 'szt.', 0), n('smallCuts', 'Małe docinki', 'Small cuts', 'smallCuts', 'szt.', 0), n('boxes', 'Kartony', 'Boxes', 'boxes', 'szt.', 0),
-      n('wastePct', 'Odpad', 'Waste', 'wastePct', '%', 1, 'none'), n('buy_m2', 'Do zakupu', 'To buy', 'buy_m2', 'm²'), n('price_PLNm2', 'Cena', 'Price', 'price_PLNm2', 'zł/m²', 2, 'none'), n('cost_PLN', 'Koszt', 'Cost', 'cost_PLN', 'zł')],
+      n('wastePct', 'Odpad', 'Waste', 'wastePct', '%', 1, 'none'), n('buy_m2', 'Do zakupu', 'To buy', 'buy_m2', 'm²'), s('buy', 'Zakup', 'Purchase', 'buy'), n('price_PLNm2', 'Cena', 'Price', 'price_PLNm2', 'zł/m²', 2, 'none'), n('cost_PLN', 'Koszt', 'Cost', 'cost_PLN', 'zł')],
   },
 };
 
