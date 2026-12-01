@@ -42,7 +42,7 @@ describe('coordinate systems (E11-F01-S04)', () => {
     const cm = coords.toPl2000(52, 18, 6);
     expect(cm.e).toBeCloseTo(6500000, 6);
     expect(cm.n).toBeGreaterThan(5.75e6); expect(cm.n).toBeLessThan(5.77e6);
-    for (const [lat, lon] of [[50.81, 19.12], [54.17, 15.58], [49.3, 22.9], [53.0, 14.2]]) {
+    for (const [lat, lon] of [[50.5, 19.3], [54.0, 15.2], [49.3, 22.9], [53.0, 14.2]]) {
       const p = coords.toPl2000(lat, lon);
       const b = coords.fromPl2000(p.e, p.n);
       expect(Math.abs(b.lat - lat) * 111e3).toBeLessThan(0.001);
