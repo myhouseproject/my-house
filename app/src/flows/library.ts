@@ -338,10 +338,12 @@ const STARTERS: Record<TemplateKey, { flow: string; starters: NonNullable<Workfl
   ] },
 };
 
+// the four flows that replace templates carry the starters themselves, so the picker offers "create starter components"
+for (const s of Object.values(STARTERS)) { const def = workflowById(s.flow); if (def) def.starters = s.starters; }
+
 /** The flow that replaces an R1 workspace template, with its starter components (compatibility path). */
 export function flowForTemplate(id: string): WorkflowDefinition | undefined {
   const s = STARTERS[id as TemplateKey];
-  const def = s && workflowById(s.flow);
-  return def ? { ...def, starters: s.starters } : undefined;
+  return s && workflowById(s.flow);
 }
 export const TEMPLATE_FLOW_IDS = Object.fromEntries(Object.entries(STARTERS).map(([k, v]) => [k, v.flow])) as Record<TemplateKey, string>;

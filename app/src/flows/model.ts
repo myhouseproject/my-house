@@ -211,3 +211,18 @@ export function uniqueId(base: string, taken: Iterable<string>): string {
 }
 
 export const loc = (s: string): Localized => ({ pl: s, en: s });
+
+/** Readable names of the check ids used by the library (unknown ids are shown as they are). */
+export const CHECK_LABELS: Record<string, Localized> = {
+  clearances: { pl: 'Odległości funkcjonalne', en: 'Clearances' },
+  clashes: { pl: 'Kolizje', en: 'Clashes' },
+  'electrical-zones': { pl: 'Strefy łazienkowe (IP)', en: 'Bathroom zones (IP)' },
+  'drain-falls': { pl: 'Spadki odpływów', en: 'Drain falls' },
+  'ceiling-height': { pl: 'Wysokość pomieszczeń', en: 'Ceiling height' },
+  'to-verify': { pl: 'Wartości do sprawdzenia', en: 'Values to verify' },
+  'boundary-distances': { pl: 'Odległości od granic działki', en: 'Boundary distances' },
+  'biologically-active-area': { pl: 'Powierzchnia biologicznie czynna', en: 'Biologically active area' },
+  'building-height': { pl: 'Wysokość budynku', en: 'Building height' },
+  'roof-angle': { pl: 'Kąt nachylenia dachu', en: 'Roof angle' },
+};
+export const checkLabel = (id: string, locale: 'pl' | 'en') => CHECK_LABELS[id]?.[locale] ?? id;

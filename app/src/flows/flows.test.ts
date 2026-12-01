@@ -245,3 +245,10 @@ describe('task status and next step', () => {
     expect(nextStep(inst, ok, {})).toEqual({ kind: 'complete' });
   });
 });
+
+describe('check ids', () => {
+  it('every check used by the library has a readable label', async () => {
+    const { CHECK_LABELS } = await import('./model');
+    for (const w of WORKFLOWS) for (const t of w.tasks) for (const c of t.checks ?? []) expect(CHECK_LABELS[c], c).toBeDefined();
+  });
+});

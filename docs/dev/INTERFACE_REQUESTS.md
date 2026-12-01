@@ -984,3 +984,45 @@ no ProductRef, so `types/model/finish.ts furnitureSize` sizes them by name (a 10
 `bathroom` editor reads `props.transact` (same shape as documents' Use-as: `(label, {type, target, payload}[]) => id`).
 Shell templates: `plugin.templates[i].plan(state, opts, registry?)` returns `{ label, commands, focus }` → `transact(label,
 commands)` then open `focus`. Nothing else is needed from F.
+
+## R2 – H workflows (Przepływy pracy = Fabric task flows; optional overlay, never a gate)
+Code: `app/src/flows/` (pure: model, 18 predefined flows, settings ops, status, planners, YAML/JSON io) and
+`app/src/shell/flows/` (UI). Storage: `workspace.settings.workflows = { active, flows: [{ id, def, source, assignments,
+done }] }`, every edit = ONE `core.updateWorkspace` (undoable); create-for-task / apply-flow / save-as-flow = ONE
+`runtime.transact`. No core change needed. A workspace has none, one or several flows (owner decision, AUTHORING-MODES §5–7).
+
+### H-01 (F) – mount points (all exported from `shell/flows/index.ts`; load lazily – R2-F-09 bundle budget)
+1. **New workspace** (`overlays.tsx NewWorkspaceDialog`): replace with `<NewWorkspaceFlowDialog open onClose />`
+   (same name/kind fields + `WorkflowPicker`; default "Bez przepływu"; starter-components checkbox for flows that have
+   starters). Load it with `lazy(() => import('./flows'))` so the flow library stays out of the entry chunk. Or keep F's
+   dialog and call `createWorkspaceWithFlow(runtime, registry, { name, kind, flow, starters, locale })`.
+2. **Workspace page, components tab** (`pages/workspace.tsx ComponentsList`): render `<WorkflowView selected onSelect />`
+   above the list (desktop beside/instead of FlowStrip; phone too – it has its own vertical layout). Route param
+   proposal: `?task=<flow>:<task>` in `ListFilters`; filter rows with `componentsOfTask(wf, flow, task, live)` (from
+   `useWorkflows().wf`). With no workflow the view is a one-line invitation (add / save as workflow / import).
+3. **Row menu** (`common.tsx useVerbs` or the list's ⋯): append `useTaskAssignItems()(componentId)` ("Przypisz do zadania:
+   …", "Odepnij od zadania") – the keyboard alternative to drag. Make list rows draggable with
+   `setComponentDrag(e, id)` so they can be dropped on task cards; add a "Zadanie" column if wanted
+   (`taskOf(activeFlow(wf), id)?.name`).
+4. **Connections canvas** (`canvas/Canvas.tsx`): `<WorkflowCanvasOverlay onHighlight={ids => …dim others…} />` as an
+   absolutely positioned child of the canvas host; or draw hulls yourself from `canvasTaskGroups(wf, statuses, locale)`
+   (task colour, glyph, state, component ids). Canvas nodes may call `setComponentDrag` on HTML5 drag to assign by drop.
+   "Zapisz jako przepływ" from a saved canvas: `useWorkflows().saveAsFlow(name, visibleNodeIds)`.
+5. **Purge**: after `core.purgeComponent`, optionally dispatch `planEdit(state, wf => workflowOps.prune(wf, state))`
+   (readers ignore missing components anyway).
+
+### H-02 (tech lead) – R1 workspace templates → flows
+`shell/templates.ts` (4 templates) can be retired: each template is a flow with starters (`flowForTemplate(id)` →
+existing-pdf = Inwentaryzacja, measure = Rzut 2D + 3D, blank-plot = Ogród, one-room = Remont). `planApplyFlow(state,
+registry, def, { starters: true, locale })` creates the same components and wires every template edge (tested in
+`flows.test.ts`), plus assigns them to tasks. Proposal: Home "Zacznij od" cards call `planApplyFlow` instead of
+`planTemplate`; keep `templates.ts` until E2E `pdf-start`/`r07-replay` are switched (they click `.sh-startcard`).
+
+### H-03 (F, i18n) – copy
+UI strings live in `shell/flows/useWorkflows.ts COPY` (pl/en). Move into `i18n.ts` at will.
+
+### H-04 (all type owners) – info
+Task recommendations use type ids only; suggested connections are resolved from manifests by contract
+(`shell/canvas/graph contractsCompatible`), loop-safe, inputs with default policy `pinned` start as `review`.
+`flows.test.ts` fails if a flow recommends an unregistered type or a suggested pair no longer has compatible ports –
+adjust `flows/library.ts FEEDS` when you remove a port.
