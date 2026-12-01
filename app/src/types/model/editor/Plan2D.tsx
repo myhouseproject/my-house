@@ -1,6 +1,6 @@
 // 2D side of the split view (E16-F01-S05): a lightweight plan drawing of the active level from its Geometry.Level
 // input. Selection is shared with 3D (props.selection); while the stair tool is active a click places the start.
-import type { KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Pt } from '../scene/routing';
 import { levelExtent, type LevelInfo } from '../scene/levels';
 import type { ClipBox } from '../scene/caps';
@@ -28,11 +28,18 @@ export function Plan2D({ level, selection, highlight, locale, onSelect, pickPoin
   section?: ClipBox | null;
 }) {
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
+  const host = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<[number, number]>([600, 600]);
+  useEffect(() => {
+    const el = host.current; if (!el) return;
+    const ro = new ResizeObserver(() => setSize([Math.max(1, el.clientWidth), Math.max(1, el.clientHeight)]));
+    ro.observe(el); return () => ro.disconnect();
+  }, [!!level]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!level) return <div className="me-plan me-plan--empty"><p className="hint">{t('Brak kondygnacji na wejściu.', 'No level on the input.')}</p></div>;
   const ext = levelExtent(level) ?? [0, 0, 10000, 8000];
   const pad = Math.max(ext[2] - ext[0], ext[3] - ext[1]) * 0.08 + 300;
   const vb = [ext[0] - pad, ext[1] - pad, ext[2] - ext[0] + 2 * pad, ext[3] - ext[1] + 2 * pad];
-  const px = vb[2] / 600;                                     // ~ one screen pixel in mm (for strokes/text)
+  const px = Math.max(vb[2] / size[0], vb[3] / size[1]);       // one screen pixel in mm (viewBox 'meet' scaling)
   const sel = new Set(selection), hl = new Set(highlight ?? []);
   const cls = (urn: string) => (sel.has(urn) ? ' is-sel' : hl.has(urn) ? ' is-hl' : '');
   const click = (urn: string) => (e: React.MouseEvent) => { if (pickPoint) return; e.stopPropagation(); onSelect(urn); };
@@ -44,7 +51,7 @@ export function Plan2D({ level, selection, highlight, locale, onSelect, pickPoin
     return [Math.round(p.x / 10) * 10, Math.round(p.y / 10) * 10];
   };
   return (
-    <div className="me-plan">
+    <div className="me-plan" ref={host}>
       <svg viewBox={vb.join(' ')} preserveAspectRatio="xMidYMid meet" className={pickPoint ? 'is-picking' : undefined}
         aria-label={t(`Rzut: ${level.name}`, `Plan: ${level.name}`)} role="group"
         onClick={e => { if (pickPoint && onPoint) onPoint(toPlan(e)); else onSelect(null); }}>

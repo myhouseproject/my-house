@@ -228,3 +228,13 @@ describe('2D plan labels on dense plans', async () => {
     expect(roomLabel(room(100, 2000), px)).toBeNull();
   });
 });
+
+describe('owner parameter status (protected values before routing)', () => {
+  it('reads walls.yaml line / openings.yaml along status of the owning plan', async () => {
+    const { ownerParamStatus } = await import('./routing');
+    const project = { components: { 'plan-l0': { parts: { 'walls.yaml': { walls: [{ id: 'N', line: { value: 0, status: 'measured' } }] }, 'openings.yaml': { openings: [{ id: 'D1', along: { value: 1, status: 'project' } }] } } } } } as unknown as EditorProps['project'];
+    expect(ownerParamStatus(project, 'ws/plan-l0', 'walls.yaml', 'N', 'line')).toBe('measured');
+    expect(ownerParamStatus(project, 'plan-l0', 'openings.yaml', 'D1', 'along')).toBe('project');
+    expect(ownerParamStatus(project, 'plan-x', 'walls.yaml', 'N', 'line')).toBeNull();
+  });
+});
