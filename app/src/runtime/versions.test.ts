@@ -135,3 +135,37 @@ describe('refresh all (E06-F02-S08)', () => {
     void a;
   });
 });
+
+describe('interaction preview, shadow, last impact (E06-F02-S05/S06, E06-F03-S02)', () => {
+  it('coalesces evaluations during a drag and runs the full evaluation on pointer-up', async () => {
+    const engine = new FakeEngine();
+    const { rt, a, s } = await seeded({ engine });
+    rt.updateConnector(s, rt.component(s)!.component.connectors[0].id, { policy: 'live' });
+    await rt.idle();
+    const n0 = engine.evaluations;
+    rt.beginInteraction(a);
+    for (let i = 0; i < 20; i++) rt.dispatch({ type: 'source.setValue', target: `test-house/${a}`, payload: { key: 'x', value: i } }, { group: 'drag' });
+    await new Promise(r => setTimeout(r, 40));
+    await rt.idle();
+    expect(engine.evaluations - n0).toBeLessThanOrEqual(3);       // ≤ one per frame, not one per pointer move
+    expect(rt.getSnapshot().outputs[s].sum).toEqual({ total: 19 });
+    rt.endInteraction();
+    await rt.idle();
+    expect(rt.getSnapshot().outputs[s].sum).toEqual({ total: 19 });
+    expect(rt.getSnapshot().undo.at(-1)!.commands).toHaveLength(20);   // one undo step
+  });
+  it('shadow shows the consequence of accepting without persisting it', async () => {
+    const engine = new FakeEngineEx();
+    const { rt, s } = await seeded({ engine });
+    const before = rt.getSnapshot().current;
+    const sh = await rt.shadow(s);
+    expect(sh.component).toBe(s);   // the fake engine does not gate review outputs; real-engine coverage in shell smoke
+    expect(rt.getSnapshot().current).toBe(before);
+  });
+  it('last impact lists affected dependents', async () => {
+    const { rt, a } = await seeded();
+    const li = await rt.lastImpact();
+    expect(li!.changeset.commands[0].target).toBe(`test-house/${a}`);
+    expect(li!.pinnedDependents).toEqual([]);
+  });
+});

@@ -25,6 +25,7 @@ import { checkRoute } from '../commands/route';
 import { diff } from '../commands/patch';
 import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../commands/drafts';
 import { applyCommand as busApply } from '../commands/bus';
+import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
 import {
   changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
 } from './history';
@@ -78,6 +79,9 @@ export interface RefreshPlan {
 /** Snapshot additions (RuntimeSnapshot is frozen; extra keys are read through RuntimeSnapshotEx). */
 export interface RuntimeSnapshotEx extends RuntimeSnapshot { lastSaved?: { version: string; at: string; name?: string } }
 
+export interface ShadowResult { component: ComponentId; items: ImpactReport['items']; problemsAdded: ImpactReport['problemsAdded']; text: string }
+export interface LastImpact { changeset: Changeset; report: ImpactReport; summary: ImpactSummary; pinnedDependents: ComponentId[]; lockedChanged: ComponentId[]; costDelta: number }
+
 /** Past version opened read-only (?at=, E08-F02-S02). */
 export interface PastView { version: string; at?: string; message?: string; state: ProjectState; result: EngineResult }
 
@@ -101,6 +105,16 @@ export interface Runtime extends ProjectRuntime {
   /** Refresh all (E06-F02-S08): plan + consolidated impact; apply with applyRefreshAll(plan). */
   planRefreshAll(): Promise<RefreshPlan>;
   applyRefreshAll(plan: RefreshPlan, label?: string): string | undefined;
+  /** E06-F02-S05: during a drag, evaluations are coalesced to animation frames and limited to the cheap live
+   *  neighbourhood of `component`; endInteraction() runs the full evaluation (pointer-up). */
+  beginInteraction(component: ComponentId): void;
+  endInteraction(): void;
+  /** E06-F02-S06: consequences of accepting a stale review connector, computed in shadow (never persisted). */
+  shadow(component: ComponentId): Promise<ShadowResult>;
+  /** E06-F03-S02: impact of the last changeset (before → after), for the status-bar line or the impact modal. */
+  lastImpact(): Promise<LastImpact | null>;
+  /** E38-F03-S02: dev mode – declared dependsOn verified against a full recompute of the current state. */
+  verifyDependsOn(): Promise<DependsOnMismatch[]>;
   /** Resolves when the workspace list has been loaded. */
   readonly ready: Promise<void>;
   /** Changesets of the draft that no longer apply after a rebase (shown in a rebase panel). */
@@ -210,9 +224,50 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   // ---------- evaluation and drafts ----------
 
+  // ---------- interactions (drag preview) ----------
+  let interaction: { component: ComponentId; frame: number | null } | null = null;
+  const raf: (f: () => void) => number = typeof requestAnimationFrame === 'function' ? f => requestAnimationFrame(f) : f => setTimeout(f, 16) as unknown as number;
+  const caf: (h: number) => void = typeof cancelAnimationFrame === 'function' ? h => cancelAnimationFrame(h) : h => clearTimeout(h);
+
+  /** Focus + live downstream consumers whose outputs are all cheap (transitively) + their upstream closure. */
+  function previewState(state: ProjectState, focus: ComponentId): { sub: ProjectState; scope: Set<ComponentId> } {
+    const scope = new Set<ComponentId>([focus]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const { component: c } of Object.values(state.components)) {
+        if (scope.has(c.id) || c.lifecycle.deleted) continue;
+        const cheap = registry.get(c.type.id)?.manifest.ports.outputs.every(o => o.cost === 'cheap') ?? false;
+        if (cheap && c.connectors.some(k => k.policy === 'live' && scope.has(String(k.source.component).split('/').pop()!))) { scope.add(c.id); grew = true; }
+      }
+    }
+    const keep = new Set(scope);
+    const stack = [...scope];
+    while (stack.length) for (const k of state.components[stack.pop()!]?.component.connectors ?? []) {
+      const src = String(k.source.component).split('/').pop()!;
+      if (state.components[src] && !keep.has(src)) { keep.add(src); stack.push(src); }
+    }
+    return { sub: { ...state, components: Object.fromEntries([...keep].map(id => [id, state.components[id]])) }, scope };
+  }
+
+  function previewEvaluate() {
+    const o = open, it = interaction;
+    if (!o || !it) return;
+    it.frame = null;
+    const seq = ++evalSeq, state = o.state;
+    const { sub, scope } = previewState(state, it.component);
+    track(engine.evaluate(sub, registry).then(result => {
+      if (disposed || seq !== evalSeq || open?.state !== state) return;
+      const outputs = { ...snap.outputs }, statuses = { ...snap.statuses };
+      for (const id of scope) { if (result.outputs[id]) outputs[id] = result.outputs[id]; if (result.statuses[id]) statuses[id] = result.statuses[id]; }
+      emit({ outputs, statuses });
+    }).catch(e => { if (!isAbort(e) && seq === evalSeq) fail(e); }));
+  }
+
   function evaluate() {
     const o = open;
     if (!o) return;
+    if (interaction) { if (interaction.frame === null) interaction.frame = raf(previewEvaluate); return; }
     const seq = ++evalSeq, state = o.state;
     track(engine.evaluate(state, registry).then(result => {
       if (disposed || seq !== evalSeq || open?.state !== state) return;
@@ -436,7 +491,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   let baseEval: EvalResult | null = null;
   let saving: Promise<unknown> = Promise.resolve();
 
-  async function measureDeltas(state: ProjectState): Promise<ImpactSummary['measures']> {
+  async function measureDeltas(state: ProjectState, beforeOutputs?: EngineResult['outputs']): Promise<ImpactSummary['measures']> {
     const out: ImpactSummary['measures'] = [];
     const after = lastEval?.state === state ? lastEval.result.outputs : undefined;
     if (!after) return out;
@@ -448,7 +503,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
           if (v === undefined) return null;
           try { const n = m.evaluate(v); return Number.isFinite(n) ? n : null; } catch { return null; }
         };
-        out.push({ component: c.id, measure: m.id, label: m.label[locale], unit: m.unit, before: ev(baseEval?.outputs), after: ev(after) });
+        out.push({ component: c.id, measure: m.id, label: m.label[locale], unit: m.unit, before: ev(beforeOutputs ?? baseEval?.outputs), after: ev(after) });
       }
     }
     return out;
@@ -785,6 +840,55 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     find,
     conflicts: () => open?.conflicted ?? [],
     nameVersion: name => save(undefined, { name }),
+    beginInteraction(component) { if (interaction?.frame != null) caf(interaction.frame); interaction = { component, frame: null }; },
+    endInteraction() {
+      if (!interaction) return;
+      if (interaction.frame !== null) caf(interaction.frame);
+      interaction = null;
+      evaluate();                                   // pointer-up: full propagation
+    },
+    async shadow(component) {
+      const o = need();
+      const c = o.state.components[component];
+      const stale = staleConnectors().filter(k => k.component === component);
+      if (!c || !stale.length) return { component, items: [], problemsAdded: [], text: '' };
+      const accepted: Record<string, string> = {};
+      for (const k of stale) {
+        try { accepted[k.connectorId] = engine.inputHash ? await engine.inputHash(o.state, registry, component, k.connectorId) : await engine.outputHash(o.state, registry, { component: k.source.split('/').pop()!, port: k.port }); }
+        catch { /* blocked upstream: nothing to preview for this connector */ }
+      }
+      if (!Object.keys(accepted).length) return { component, items: [], problemsAdded: [], text: '' };
+      const fork = busApply(o.state, env.envelope({ type: 'core.refresh', target: target(component), payload: { accepted } }), bus);
+      const rep = await engine.impact(o.state, fork, registry);    // shadow: computed on a fork, never persisted
+      const items = rep.items.filter(i => i.change !== 'unchanged');
+      const own = items.filter(i => i.component === component).map(i => i.summary).filter(Boolean);
+      const others = items.filter(i => i.component !== component).length;
+      const text = [own.join('; '), others ? (locale === 'pl' ? `+${others} dalej` : `+${others} downstream`) : '', rep.problemsAdded.length ? (locale === 'pl' ? `nowe problemy: ${rep.problemsAdded.length}` : `new problems: ${rep.problemsAdded.length}`) : '']
+        .filter(Boolean).join(' · ');
+      return { component, items, problemsAdded: rep.problemsAdded, text };
+    },
+    async lastImpact() {
+      const o = open;
+      const a = o?.undo.at(-1);
+      if (!o || !a) return null;
+      const before = undoApplied(o.state, a);
+      const report = await engine.impact(before, o.state, registry);
+      const touched = new Set(a.changeset.commands.map(c => c.target.split('/')[1]).filter(Boolean));
+      const affected = new Set(report.items.filter(i => i.change !== 'unchanged').map(i => i.component));
+      const pinnedDependents = [...new Set(report.items.filter(i => i.change === 'pinned-behind').map(i => i.component))];
+      const lockedChanged = [...affected].filter(id => !touched.has(id) && !!o.state.components[id]?.component.lifecycle.locked);
+      const hasMeasures = Object.values(o.state.components).some(c => registry.get(c.component.type.id)?.measures?.length);
+      const beforeEval = hasMeasures ? await engine.evaluate(before, registry).catch(() => undefined) : undefined;
+      const measures = hasMeasures ? await measureDeltas(o.state, beforeEval?.outputs ?? {}).catch(() => []) : [];
+      // cost delta: measures in PLN / zł, before → after this changeset
+      const costDelta = measures.filter(m => /PLN|zł/i.test(m.unit)).reduce((s, m) => s + ((m.after ?? 0) - (m.before ?? 0)), 0);
+      return { changeset: a.changeset, report, summary: summarizeImpact(report, o.state, measures), pinnedDependents, lockedChanged, costDelta };
+    },
+    async verifyDependsOn() {
+      const o = need();
+      const res = lastEval?.state === o.state ? lastEval.result : await engine.evaluate(o.state, registry);
+      return verifyDeps(o.state, registry, res);
+    },
     historyOf, versionDiff, loadAt, restoreFrom, resolveConflict, staleConnectors, planRefreshAll, applyRefreshAll,
     dispatchTo(from, component, type, payload, opts) {
       const o = need();
