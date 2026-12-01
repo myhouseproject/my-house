@@ -23,6 +23,8 @@ import { ext } from '../rt';
 import type { LastImpact, PastView } from '../../runtime/runtime';
 import { ImpactSummaryView } from '../impactView';
 import { activeCommands } from '../commandRegistry';
+import { OptionsBar } from './OptionsBar';
+import { isOptionsPlugin, VARIANTS_PORT } from '../../sdk/options';
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
 function editorFor(typeId: string, load: () => Promise<{ default: ComponentType<EditorProps> }>) {
@@ -275,7 +277,11 @@ export function EditorHost({ ws, id, params }: { ws: string; id: ComponentId; pa
             ) : <h1 className="sh-edhead__name" onDoubleClick={() => setEditingName(true)} title={t('c.rename')}>{c.name}</h1>}
             {!isPhone && <span className="sh-edhead__type">{typeName(c.type.id)}</span>}
           </div>
-          {!isPhone && <Pill glyph="◇" title={t('ed.variantHint')}>{t('ed.variantBase')}</Pill>}
+          {isOptionsPlugin(plugin) ? (
+            <OptionsBar plugin={plugin!} lc={lc} variants={(outputs[c.id] ?? {})[VARIANTS_PORT] as never} locale={locale} readOnly={readOnly}
+              dispatch={(type, payload, label) => guard(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload: payload as Json, label }))}
+              onCompare={(a, b) => setParams({ compare: `${a}|${b}` })} />
+          ) : !isPhone && <Pill glyph="◇" title={t('ed.variantHint')}>{t('ed.variantBase')}</Pill>}
           <StatusPill freshness={status?.freshness} locale={locale} />
           {!isPhone && <button type="button" className="sh-edhead__ver ds-num" onClick={() => { setParams({ pane: 'changes' }); setPaneOpen(true); }}>v{c.type.version} · {readOnly ? t('past.version', { v: params.at!, at: past?.at ? fmtDateTime(past.at, locale) : '' }) : t('ed.editingAt', { t: fmtRelative(c.lifecycle.modified.at, locale) })}</button>}
           <span className="ds-grow" />
