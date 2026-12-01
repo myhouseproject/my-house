@@ -4,14 +4,19 @@
 // a choice of the moving end. Commits exactly one command on pointer-up.
 import type { PlanSolution, SolvedWall } from '../../../../kernel/api';
 import type { DItem, Emitted, PointerInfo, Pt, Tool, ValueField } from '../../../../sdk/ui';
-import { boxModeOf, boxSelect, clickSelect, dot, parseLengthExpr, sub } from '../../../../sdk/ui';
+import { add, boxModeOf, boxSelect, clickSelect, dist, dot, mul, parseLengthExpr, sub } from '../../../../sdk/ui';
 import { fmtNum } from '../../../../sdk';
 import { alongDelta, faceOffset, frame, KIND_PRIORITY, neighbours, openingOf, wallOf, LEGACY_ALONG, legacyAlong, cornersOnWall, alongUnit } from '../plan';
+import type { FaceData } from '../snapsource';
+import { wallHits } from '../walldraw';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
 
 type Drag = { kind: 'wall' | 'opening'; id: string; start: Pt; delta: number; moved: boolean };
 type Band = { start: Pt; cur: Pt };
+/** Dragging an end-point handle of the selected wall: the end moves along the wall (Ctrl = free), snapping onto
+ *  wall faces crossed along the direction, else to the 10 mm grid (Shift 1 mm). */
+type EndDrag = { id: string; end: 'start' | 'end'; fixed: Pt; dir: Pt; at: Pt; snap?: FaceData; moved: boolean; start: Pt };
 export interface DimTarget { id: string; value: number; moving: 'a' | 'b'; canMoveB: boolean; label: string; driving?: { a: string; b: string; drives?: string; changed?: boolean } }
 
 const sign = (v: number, l: 'pl' | 'en') => (v > 0 ? '+' : '') + fmtNum(v, l);
@@ -21,6 +26,7 @@ export class SelectTool implements Tool {
   private press: { at: Pt; hit: string | null; shift: boolean; ctrl: boolean } | null = null;
   private drag: Drag | null = null;
   private band: Band | null = null;
+  private endDrag: EndDrag | null = null;
   private last: { kind: 'wall' | 'opening'; id: string; delta: number } | null = null;
   dim: DimTarget | null = null;
 
@@ -29,14 +35,30 @@ export class SelectTool implements Tool {
   hint(l: 'pl' | 'en') {
     const t = (pl: string, en: string) => (l === 'pl' ? pl : en);
     if (this.dim) return t('Wpisz nowy wymiar ⏎ · wybierz, która strona się przesuwa', 'Type the new dimension ⏎ · choose which end moves');
+    if (this.endDrag) return t('Przeciągnij koniec ściany · przyciąga do ścian · Shift = 1 mm · Ctrl = dowolnie · Esc anuluje', 'Drag the wall end · snaps to walls · Shift = 1 mm · Ctrl = free · Esc cancels');
     if (this.drag) return t('Przeciągnij · wpisz przesunięcie ⏎ · Shift = 1 mm · Esc anuluje', 'Drag · type the offset ⏎ · Shift = 1 mm · Esc cancels');
     return t('Kliknij element · Shift/Ctrl dodaje · przeciągnij w prawo = okno, w lewo = przecięcie · Tab – następny pod kursorem', 'Click an element · Shift/Ctrl adds · drag right = window, left = crossing · Tab – next under cursor');
   }
-  busy() { return !!(this.drag?.moved || this.band || this.dim); }
-  snaps() { return false; }
+  busy() { return !!(this.drag?.moved || this.band || this.dim || this.endDrag?.moved); }
+  snaps() { return !!this.endDrag; }
+  anchor() { return this.endDrag?.fixed; }
+
+  /** End-point handles of the single selected wall. */
+  handles(): { id: string; end: 'start' | 'end'; at: Pt }[] {
+    const sel = this.ctx.selection();
+    if (sel.length !== 1 || this.ctx.readOnly?.()) return [];
+    const w = wallOf(this.ctx.sol(), sel[0]);
+    return w ? [{ id: w.id, end: 'start', at: w.a }, { id: w.id, end: 'end', at: w.b }] : [];
+  }
 
   down(p: PointerInfo) {
     this.press = { at: p.world, hit: p.hit ?? null, shift: !!p.shift, ctrl: !!p.ctrl };
+    const h = this.handles().filter(x => dist(x.at, p.world) <= this.ctx.tol()).sort((a, b) => dist(a.at, p.world) - dist(b.at, p.world))[0];
+    if (h && !p.shift) {
+      const w = wallOf(this.ctx.sol(), h.id)!, f = frame(w);
+      this.endDrag = h.end === 'end' ? { id: h.id, end: 'end', fixed: w.a, dir: f.dir, at: w.b, moved: false, start: p.world } : { id: h.id, end: 'start', fixed: w.b, dir: [-f.dir[0], -f.dir[1]], at: w.a, moved: false, start: p.world };
+      return;
+    }
     const k = p.hit ? this.kindOf(p.hit) : null;
     if (p.hit && (k === 'wall' || k === 'opening') && !p.shift && !p.ctrl && !this.ctx.readOnly?.()) this.drag = { kind: k, id: p.hit, start: p.world, delta: 0, moved: false };
     else if (!p.hit && !p.touch) this.band = { start: p.world, cur: p.world };
@@ -44,6 +66,14 @@ export class SelectTool implements Tool {
 
   move(p: PointerInfo) {
     const tol = this.ctx.tol();
+    if (this.endDrag) {
+      const d = this.endDrag;
+      if (!d.moved && dist(p.world, d.start) < tol * 0.5) return;
+      d.moved = true;
+      Object.assign(d, endTarget(this.ctx.sol(), d, p, tol));
+      this.ctx.preview(this.endCmd(d));
+      return;
+    }
     if (this.drag) {
       const d = this.drag, v = sub(p.world, d.start);
       if (!d.moved && Math.hypot(v[0], v[1]) < tol * 0.5) return;
@@ -55,6 +85,12 @@ export class SelectTool implements Tool {
 
   up(p: PointerInfo) {
     const press = this.press; this.press = null;
+    if (this.endDrag) {
+      const d = this.endDrag; this.endDrag = null;
+      this.ctx.preview(null);
+      if (d.moved && dist(d.at, d.fixed) >= 10) this.ctx.emit(this.endCmd(d));
+      return;
+    }
     if (this.drag?.moved) {
       const d = this.drag; this.drag = null;
       this.ctx.preview(null);
@@ -76,7 +112,12 @@ export class SelectTool implements Tool {
     this.ctx.select(clickSelect(this.ctx.selection(), hit, { shift: press?.shift ?? p.shift, ctrl: press?.ctrl ?? p.ctrl }));
   }
 
+  private endCmd(d: EndDrag): Emitted {
+    return { type: 'floorplan.setWallEnd', payload: { wall: d.id, end: d.end, at: [r1(d.at[0]), r1(d.at[1])], ...(d.snap ? { snap: d.snap } : {}) } };
+  }
+
   cancel() {
+    if (this.endDrag) { const moved = this.endDrag.moved; this.endDrag = null; this.ctx.preview(null); if (moved) return true; }
     if (this.drag?.moved) { this.drag = null; this.ctx.preview(null); return true; }
     if (this.band) { this.band = null; return true; }
     if (this.dim) { this.dim = null; return true; }
@@ -94,6 +135,7 @@ export class SelectTool implements Tool {
   }
 
   fields(): ValueField[] {
+    if (this.endDrag?.moved) return [{ id: 'endlen', kind: 'length', label: { pl: `Długość ${this.endDrag.id}`, en: `${this.endDrag.id} length` }, live: fmtNum(dist(this.endDrag.fixed, this.endDrag.at), this.ctx.locale()) }];
     if (this.dim) return [{ id: 'dim', kind: 'length', label: { pl: 'Wymiar', en: 'Dimension' }, live: fmtNum(this.dim.value, this.ctx.locale()) }];
     if (this.drag?.moved) return [{ id: 'delta', kind: 'length', relative: true, label: { pl: 'Przesunięcie', en: 'Offset' }, live: sign(this.drag.delta, this.ctx.locale()) }];
     if (this.last) return [{ id: 'redo', kind: 'length', relative: true, label: { pl: 'Popraw ostatnie przesunięcie', en: 'Correct last offset' }, live: sign(this.last.delta, this.ctx.locale()) }];
@@ -106,6 +148,13 @@ export class SelectTool implements Tool {
   submit(values: Record<string, string>, l: 'pl' | 'en'): string | null {
     const key = Object.keys(values)[0], r = parseLengthExpr(values[key]);
     if (!r.ok) return r.error[l];
+    if (key === 'endlen' && this.endDrag) {
+      const d = this.endDrag, w = wallOf(this.ctx.sol(), d.id), len = r.relative ? (w?.length.v ?? 0) + r.mm : r.mm;
+      this.endDrag = null; this.ctx.preview(null);
+      if (len < 10) return T(this.ctx)('Za krótka ściana', 'Wall too short');
+      this.ctx.emit({ type: 'floorplan.setWallEnd', payload: { wall: d.id, end: d.end, length: r1(len), expression: r.expression } });
+      return null;
+    }
     if (key === 'dim' && this.dim) { const e = this.applyDim(this.dim, r.relative ? this.dim.value + r.mm : r.mm, r.expression); if (!e) this.dim = null; return e; }
     if (key === 'delta' && this.drag?.moved) {
       const d = this.drag, delta = r.relative ? r.mm : Math.sign(d.delta || 1) * r.mm;
@@ -201,6 +250,15 @@ export class SelectTool implements Tool {
       const b = this.band, win = boxModeOf(b.start, b.cur) === 'window';
       out.push({ k: 'path', pts: [b.start, [b.cur[0], b.start[1]], b.cur, [b.start[0], b.cur[1]]], closed: true, style: { fill: win ? 'rgba(30,78,140,0.08)' : 'rgba(21,128,61,0.08)', stroke: win ? '#1E4E8C' : '#15803D', width: 1, dash: win ? undefined : [6, 4] } });
     }
+    for (const h of this.handles()) {
+      const active = this.endDrag?.moved && this.endDrag.end === h.end;
+      out.push({ k: 'glyph', at: active ? this.endDrag!.at : h.at, shape: 'square', size: 9, color: '#1E4E8C', fill: !active });
+    }
+    if (this.endDrag?.moved) {
+      const d = this.endDrag, w = wallOf(this.ctx.sol(), d.id), th = w?.thickness.v ?? 200;
+      out.push({ k: 'path', pts: [d.fixed, d.at], style: { stroke: '#1E4E8C', width: 1, dash: [6, 3] } });
+      out.push({ k: 'dim', a: d.fixed, b: d.at, offset: th / 2 + 250, text: fmtNum(dist(d.fixed, d.at), this.ctx.locale()) + (d.snap ? ` · ${this.ctx.locale() === 'pl' ? 'do ściany' : 'to wall'} ${d.snap.wall}` : ''), color: '#1E4E8C', emphasis: true });
+    }
     void mmPerPx;
     return out;
   }
@@ -247,4 +305,19 @@ export function opDims(sol: PlanSolution, id: string): { end: 'start' | 'end'; v
   out.push(before ? { end: 'start', value: lo - before.t, corner: before.name, from: before.t, to: lo, host } : { end: 'start', value: lo, from: 0, to: lo, host });
   out.push(after ? { end: 'end', value: after.t - hi, corner: after.name, from: hi, to: after.t, host } : { end: 'end', value: frame(host).L - hi, from: hi, to: frame(host).L, host });
   return out.filter(x => x.value >= 0);
+}
+
+/** Target of an end-handle drag: along the wall direction, snapped to faces crossed along it (pick tolerance), else
+ *  to the grid; Ctrl = free point (snapped by the inference engine; a wall face under it attaches). */
+export function endTarget(sol: PlanSolution, d: Pick<EndDrag, 'id' | 'fixed' | 'dir'>, p: Pick<PointerInfo, 'at' | 'ctrl' | 'shift' | 'snap'>, tol: number): { at: Pt; snap?: FaceData } {
+  if (p.ctrl) {
+    const f = p.snap?.seg?.data as FaceData | undefined;
+    return { at: p.at, ...(f && f.face !== 'axis' && f.wall !== d.id && p.snap!.kind === 'onFace' ? { snap: f } : {}) };
+  }
+  let t = dot(sub(p.at, d.fixed), d.dir);
+  const h = wallHits(sol, d.fixed, d.dir, new Set([d.id])).find(x => Math.abs(x.tNear - t) <= tol);
+  if (h) return { at: add(d.fixed, mul(d.dir, h.tNear)), snap: { wall: h.wall, side: h.side, face: 'core' } };
+  const step = p.shift ? 1 : 10;
+  t = Math.round(t / step) * step;
+  return { at: add(d.fixed, mul(d.dir, t)), snap: undefined };
 }

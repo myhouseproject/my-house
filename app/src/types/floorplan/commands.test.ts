@@ -18,9 +18,11 @@ describe('floor plan commands (full catalogue)', () => {
     const w = planParts(c.parts).walls.walls.at(-1)!;
     expect(w).toMatchObject({ id: 'P2', axis: 'x', type: 'DZ-12', start: { attach: { wall: 'P1' } } });
     expect(planParts(c.parts).walls.types.some(t => t.id === 'DZ-12')).toBe(true);     // copied from the library
-    expect(sol(c).problems.map(p => p.code)).toContain('face-no-seed');
-    c = run(c, 'floorplan.addRoom', { number: 3, name: 'Garderoba', seed: [7000, 5000] });
+    // the split part gets a room in the same command (next free number, „Pomieszczenie”); R02 keeps the larger part
+    expect(sol(c).problems.map(p => p.code)).not.toContain('face-no-seed');
+    expect(planParts(c.parts).rooms.rooms.at(-1)).toMatchObject({ id: 'R03', number: 3, name: 'Pomieszczenie' });
     expect(sol(c).problems.filter(p => p.severity !== 'info').map(p => p.code)).toEqual(['evidence-mismatch']);   // R02 is smaller than its document/2 outline now
+    expect(roomArea(c, 'R02')).toBeGreaterThanOrEqual(roomArea(c, 'R03'));
     expect(roomArea(c, 'R03')).toBeGreaterThan(0);
   });
   it('general (angled) wall with point ends', () => {

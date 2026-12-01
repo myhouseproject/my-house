@@ -140,3 +140,12 @@ export function alongUnit(host: SolvedWall): Pt {
   if (!LEGACY_ALONG) return f.dir;
   return Math.abs(f.dir[1]) < 1e-9 ? [1, 0] : [0, 1];
 }
+
+/** Ids of solved elements (walls, openings, rooms, frozen) – to drop deleted elements from the selection. */
+export const elementIds = (sol: PlanSolution): Set<string> => new Set([...sol.walls.map(w => w.id), ...sol.openings.map(o => o.id), ...sol.rooms.map(r => r.id), ...sol.frozen.map(f => f.id)]);
+/** Selection without elements that existed before and are gone now (null = unchanged). Ids the solution never
+ *  had (just created, not solved yet; annotations) are kept. */
+export function prunedSelection(selection: readonly string[], before: ReadonlySet<string>, now: ReadonlySet<string>): string[] | null {
+  const keep = selection.filter(id => !(before.has(id) && !now.has(id)));
+  return keep.length === selection.length ? null : keep;
+}

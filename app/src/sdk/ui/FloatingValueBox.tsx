@@ -3,7 +3,7 @@
 // Accepts the length grammar (units, arithmetic, Polish comma). On a phone it docks to the bottom with a
 // numeric keypad (44 px keys) instead of the system keyboard.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ValueField } from './tools';
+import type { ToolAction, ValueField } from './tools';
 import { L } from './i18n';
 
 export interface FloatingValueBoxProps {
@@ -18,9 +18,16 @@ export interface FloatingValueBoxProps {
   onSubmit(values: Record<string, string>): string | null;
   onClose(): void;
   bounds?: { width: number; height: number };
+  /** Called with the typed (not yet applied) values on every change – live preview. */
+  onChange?(values: Record<string, string>): void;
+  /** Enter with every field empty; default closes the box. */
+  onEmptySubmit?(): void;
+  /** One-key actions shown as buttons; their `key` (e.g. 'End') runs them from the fields too. */
+  actions?: ToolAction[];
+  onAction?(id: string): string | null;
 }
 
-export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, onSubmit, onClose, bounds }: FloatingValueBoxProps) {
+export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, onSubmit, onClose, bounds, onChange, onEmptySubmit, actions, onAction }: FloatingValueBoxProps) {
   const t = L(locale);
   // seed is applied synchronously on mount (fast typing must not lose characters); the caller remounts per gesture
   const [vals, setVals] = useState<Record<string, string>>(() => (seed && fields[0] ? { [fields[0].id]: seed } : {}));
@@ -34,6 +41,9 @@ export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, on
     prev.current = { resetKey, ids };
     setVals({}); setActive(0); setErr('');
   }, [resetKey, ids]);
+  const changeRef = useRef(onChange); changeRef.current = onChange;
+  useEffect(() => { changeRef.current?.(vals); }, [vals]);
+  useEffect(() => () => changeRef.current?.({}), []);
   useLayoutEffect(() => {
     if (phone) return;
     const el = refs.current[active];
@@ -43,11 +53,14 @@ export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, on
   if (!fields.length) return null;
   const submit = () => {
     const filled = Object.fromEntries(Object.entries(vals).filter(([, v]) => v.trim() !== ''));
-    if (!Object.keys(filled).length) { onClose(); return; }
+    if (!Object.keys(filled).length) { if (onEmptySubmit) onEmptySubmit(); else onClose(); return; }
     const e = onSubmit(filled);
     if (e) setErr(e); else { setErr(''); setVals({}); setActive(0); }
   };
+  const run = (id: string) => { const r = onAction?.(id) ?? null; if (r) setErr(r); else { setErr(''); setVals({}); setActive(0); } };
   const key = (e: React.KeyboardEvent) => {
+    const act = actions?.find(a => a.key && a.key === e.key);
+    if (act) { e.preventDefault(); e.stopPropagation(); run(act.id); return; }
     if (e.key === 'Tab') { e.preventDefault(); setActive(i => (i + (e.shiftKey ? fields.length - 1 : 1)) % fields.length); }
     else if (e.key === 'Enter') { e.preventDefault(); submit(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
@@ -77,6 +90,7 @@ export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, on
             autoComplete="off" spellCheck={false} aria-label={f.label[locale]}
             onFocus={() => setActive(i)} onChange={e => setVals(v => ({ ...v, [f.id]: e.target.value }))} onKeyDown={key} />
         </label>))}
+      {!!actions?.length && <div className="vb-actions">{actions.map(a => <button key={a.id} type="button" className="btn sm" onClick={() => run(a.id)}>{a.label[locale]}{a.key ? ` (${a.key})` : ''}</button>)}</div>}
       {err && <div className="err" role="alert">{err}</div>}
       {!phone && <div className="vb-hint">{fields.length > 1 ? t('Tab – następne pole · ⏎ zastosuj · Esc', 'Tab – next field · ⏎ apply · Esc') : t('⏎ zastosuj · Esc', '⏎ apply · Esc')}</div>}
       {phone && (
