@@ -166,3 +166,21 @@ export function upsertDraft(drafts: Draft[], d: Draft): Draft[] {
   const id = slotId(d.target);
   return [...drafts.filter(x => !x.target || slotId(x.target) !== id), d];
 }
+
+// ───────── the phone outbox of ONE survey (review fix: never mix two surveys' readings) ─────────
+/** Drafts together with the project and survey they belong to. */
+export interface Outbox { ws?: string; survey?: string; drafts: Draft[] }
+export const EMPTY_OUTBOX: Outbox = { drafts: [] };
+/** Load the outbox of a survey (called in the same handler that picks the survey). */
+export const openOutbox = (store: DraftStore | undefined, ws: string, survey: string): Outbox => ({ ws, survey, drafts: loadDrafts(store, ws, survey) });
+/** The drafts to show for the current survey: none while the loaded outbox belongs to another one. */
+export const outboxDrafts = (box: Outbox, ws: string | undefined, survey: string | undefined): Draft[] => (box.ws === ws && box.survey === survey ? box.drafts : []);
+/** Replace the drafts of the outbox – refused (null, storage untouched) when the outbox is not the current survey's. */
+export function putOutbox(store: DraftStore | undefined, box: Outbox, ws: string | undefined, survey: string | undefined, next: Draft[]): Outbox | null {
+  if (!box.ws || !box.survey || box.ws !== ws || box.survey !== survey) return null;
+  saveDrafts(store, box.ws, box.survey, next);
+  return { ...box, drafts: next };
+}
+/** Where the outbox may be sent: its own survey, only while it is the current one. */
+export const outboxTarget = (box: Outbox, ws: string | undefined, survey: string | undefined): `${string}/${string}` | null =>
+  box.drafts.length && box.ws && box.survey && box.ws === ws && box.survey === survey ? `${box.ws}/${box.survey}` as const : null;

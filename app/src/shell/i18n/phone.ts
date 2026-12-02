@@ -32,6 +32,11 @@ export const PHONE = {
   'ph.overview.measure': 'Measure a room',
   'ph.overview.share': 'Share project',
   'ph.overview.allProjects': 'All projects',
+  'ph.overview.notFound': 'This project is not on this phone',
+  'ph.overview.notFoundText': 'It may have been deleted, or it was made on another device. Open it on the computer where it was made.',
+  'ph.overview.loadError': 'The project could not be opened',
+  'ph.overview.loadErrorText': 'Try again, or open the project on a computer.',
+  'ph.overview.retry': 'Try again',
 
   // part viewer
   'ph.viewer.line': 'Drawing works on a computer or tablet. Here you can measure, view and comment.',
@@ -47,6 +52,7 @@ export const PHONE = {
   'ph.sheet.collapse': 'Show less',
   'ph.sheet.close': 'Close details',
   'ph.sheet.selected': '{n} selected',
+  'ph.sheet.announce': 'Selected: {name}. Its properties and comments are below the drawing.',
 
   // walkthrough
   'ph.walk.title': '3D walkthrough',

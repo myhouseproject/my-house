@@ -125,12 +125,14 @@ function Shell() {
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (runtime.getSnapshot().current) overlays.setSave(true); return; }
       if (mod && e.key === 'j') { e.preventDefault(); setAssistant(a => !a); return; }
       if (typing) return;
+      // S6p: parts are view-only on the phone – no undo/redo from the keyboard there (the viewer offers none either)
+      if (isPhone && route.page === 'component' && mod && /^[zy]$/i.test(e.key)) { e.preventDefault(); return; }
       const step = (dir: 'undo' | 'redo') => { if (!scopedStep(runtime, route as never, dir)) notify({ kind: 'result', text: t(OUT_OF_SCOPE_KEY) }); };
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey ? 'redo' : 'undo'); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); step('redo'); return; }
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
-  }, [overlays, runtime, route, t]);
+  }, [overlays, runtime, route, t, isPhone]);
 
   const { el: page, full } = (PAGES[route.page] as PageEntry<Route['page']>)(route as never, { t, locale });
 

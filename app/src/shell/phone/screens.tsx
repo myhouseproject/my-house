@@ -61,9 +61,21 @@ export function ProjectsScreen() {
 
 // ---------- project overview ----------
 export function OverviewScreen({ ws }: { ws: string }) {
-  const { t, navigate } = useShell();
+  const { t, snap, navigate, runtime } = useShell();
   const summary = useProjectSummary();
   const share = useShareProject();
+  const exists = snap.workspaces.some(w => w.id === ws);
+  // the project is not on this phone, or it cannot be opened: say so with a way back (never an endless spinner)
+  if (!snap.loading && (!exists || (snap.error && snap.current?.workspace.id !== ws))) {
+    return (
+      <div className="sh-ph__screen" data-testid="phone-project-missing">
+        <StateView kind={exists ? 'error' : 'empty'} icon={PH_ICON.project} title={exists ? t('ph.overview.loadError') : t('ph.overview.notFound')}
+          text={exists ? t('ph.overview.loadErrorText') : t('ph.overview.notFoundText')} details={exists ? snap.error ?? undefined : undefined}
+          primary={exists ? { label: t('ph.overview.retry'), onClick: () => void runtime.openWorkspace(ws) } : undefined} />
+        <PhoneActions><Button variant="primary" onClick={() => navigate(R.projects())}>{t('ph.desk.projects')}</Button></PhoneActions>
+      </div>
+    );
+  }
   if (!summary || summary.state.workspace.id !== ws) return <div className="sh-ph__screen"><p className="sh-ph__hint" role="status">{t('ph.loading')}</p></div>;
   const { current, stages, facts, live, partStates, starting } = summary;
   return (

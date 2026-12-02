@@ -538,8 +538,13 @@ FLOWS['phone-view'] = async (page, base, vp) => {
   if (!/Properties/.test(text) || !/Comments/.test(text)) throw new Error(`bottom sheet content: ${text.slice(0, 200)}`);
   const leaks = await phoneChromeLeaks(page);
   if (leaks.length) throw new Error(`desktop chrome in the phone viewer: ${leaks.join(', ')}`);
-  await page.click('[data-testid="phone-sheet"] .sh-pv__sheethead .ds-iconbtn');
+  const said = await page.$eval('[data-testid="phone-sheet-announce"]', e => e.textContent);
+  if (!/Selected:/.test(said)) throw new Error(`opening the sheet is not announced: "${said}"`);
+  // Escape in the sheet closes it and puts focus back on the drawing region
+  await page.focus('[data-testid="phone-sheet"] .sh-pv__sheethead .ds-iconbtn');
+  await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('[data-testid="phone-sheet"]') && !location.hash.includes('sel='), { timeout: 5000 });
+  if (!(await page.evaluate(() => !!document.activeElement?.closest('.sh-pv__canvas')))) throw new Error('focus did not return to the drawing after closing the sheet');
   return { ws, plan };
 };
 

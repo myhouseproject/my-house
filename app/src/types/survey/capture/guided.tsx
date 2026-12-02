@@ -9,6 +9,7 @@ import type { Method, Reading } from '../model';
 import type { PlanLevelLike, RoomGeom } from '../plan';
 import { delta, evaluate, makeDraft, plausibility, roomSlots, slotId, wallSlots, type Draft, type Slot, type Unit } from './logic';
 import { withoutLocation } from './photo';
+import { ct, type CapKey } from './strings';
 
 const METHOD_KEY = 'myhouse.capture.method', UNIT_KEY = 'myhouse.capture.guidedUnit';
 const remember = (k: string, fallback: string) => { try { return (typeof window !== 'undefined' && window.localStorage.getItem(k)) || fallback; } catch { return fallback; } };
@@ -62,7 +63,9 @@ export function GuidedRoom(p: GuidedRoomProps) {
   const [method, setMethod] = useState<Method>(remember(METHOD_KEY, 'tape') as Method);
   const [status, setStatus] = useState<Reading['status']>('measured');
   const [meterNote, setMeterNote] = useState(false);
-  const [photo, setPhoto] = useState<{ path?: string; busy?: boolean; error?: string } | null>(null);
+  /** The photo of the CURRENT wall: `for` = the slot it was taken for (a late result for another wall is dropped). */
+  const [photo, setPhoto] = useState<{ for: string; path?: string; busy?: boolean; error?: string } | null>(null);
+  const slotRef = useRef<string | undefined>(undefined);
   const fileRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const uid = useId();
@@ -75,20 +78,23 @@ export function GuidedRoom(p: GuidedRoomProps) {
     setInput(v !== undefined ? fmtRaw(v, unit) : ''); setError(''); setMeterNote(false); setPhoto(null);
   }, [slot?.id, phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  slotRef.current = phase === 'summary' ? undefined : slot?.id;
+  const photoNow = photo && photo.for === slot?.id ? photo : null;
   const n = walls.length, num = idx + 1;
   const v = evaluate(input.replace(/\s+/g, ''), unit);
   const check = v && slot && phase === 'wall' ? plausibility(v.value, idx, walls, values, tolerance) : null;
   const extraDelta = v && slot && phase === 'extra' ? delta(v.value, slot.plan, tolerance) : null;
   const mm = (x: number) => `${fmtNum(x, locale, 0)} mm`;
-  const wallLabel = (i: number) => `Length of wall ${i + 1}`;
+  const T = (k: CapKey, vars?: Record<string, string | number>) => ct(locale, k, vars);
+  const wallLabel = (i: number) => T('g.lengthOf', { n: i + 1 });
   const label = phase === 'extra' && slot ? slot.label[locale] : wallLabel(idx);
 
   const save = () => {
-    if (!slot) return;
-    if (!v) { setError(input.trim() ? `“${input}” is not a length. Type a number, for example 2140.` : `Type the ${phase === 'extra' ? 'value' : `length of wall ${num}`} in ${unit}, for example ${unit === 'mm' ? '2140' : unit === 'cm' ? '214' : '2,14'}.`); inputRef.current?.focus(); return; }
+    if (!slot || photoNow?.busy) return;
+    if (!v) { const ex = unit === 'mm' ? '2140' : unit === 'cm' ? '214' : '2,14'; setError(input.trim() ? T('g.notLength', { v: input }) : phase === 'extra' ? T('g.typeValue', { unit, ex }) : T('g.typeLength', { n: num, unit, ex })); inputRef.current?.focus(); return; }
     keep(METHOD_KEY, method); keep(UNIT_KEY, unit);
     const d = makeDraft({ slot, label: slot.label[locale], value: v.value, expression: v.expression, status, datum: slot.datum, method, room: room.id, by: p.author, at: new Date().toISOString(), seq: p.drafts.length + p.existing.length + 1,
-      ...(photo?.path ? { note: `Photo: ${photo.path}` } : {}) });
+      ...(photoNow?.path ? { note: T('g.photoNote', { path: photoNow.path }) } : {}) });
     p.onSave(d);
     setInput(''); setPhoto(null);
     if (phase === 'extra') { setPhase('summary'); setExtra(null); return; }
@@ -98,29 +104,31 @@ export function GuidedRoom(p: GuidedRoomProps) {
   const skip = () => { if (!slot) return; setInput(''); setSkipped(new Set(skipped).add(slot.id)); if (idx + 1 < n) setIdx(idx + 1); else setPhase('summary'); };
   const back = () => { if (idx > 0) setIdx(idx - 1); };
   const pickPhoto = async (f: File | undefined) => {
-    if (!f || !p.stagePhoto) return;
-    setPhoto({ busy: true });
-    try { const clean = await withoutLocation(f); setPhoto({ path: await p.stagePhoto(clean) }); }
-    catch { setPhoto({ error: 'This photo could not be read. Take it again, or choose a JPEG or PNG.' }); }
+    const forSlot = slot?.id;
+    if (!f || !p.stagePhoto || !forSlot) return;
+    setPhoto({ for: forSlot, busy: true });
+    const done = (v: { path?: string; error?: string }) => { if (slotRef.current === forSlot) setPhoto({ for: forSlot, ...v }); };
+    try { const clean = await withoutLocation(f); done({ path: await p.stagePhoto(clean) }); }
+    catch { done({ error: T('g.photoError') }); }
   };
 
   const queued = p.drafts.length;
-  const stateText = p.saveState === 'phone' ? 'Saved on this phone' : p.saveState === 'sent' ? 'Sent to the project' : '';
+  const stateText = p.saveState === 'phone' ? T('g.savedPhone') : p.saveState === 'sent' ? T('g.sent') : '';
   const header = (
     <header className="cap-g-head">
       <div className="cap-g-bar">
-        <button type="button" className="cap-g-icon" onClick={phase === 'extra' ? () => setPhase('summary') : p.onBack} aria-label={phase === 'extra' ? 'Back to the room' : 'Back to the rooms'}><Glyph d={ICON_BACK} size={22} /></button>
-        <h1>Measuring: {room.name}</h1>
+        <button type="button" className="cap-g-icon" onClick={phase === 'extra' ? () => setPhase('summary') : p.onBack} aria-label={phase === 'extra' ? T('g.backRoom') : T('g.backRooms')}><Glyph d={ICON_BACK} size={22} /></button>
+        <h1>{T('g.measuring', { room: room.name })}</h1>
         <span className={'cap-g-state' + (p.saveState === 'none' ? ' is-empty' : '')} role="status" data-testid="capture-save-state">{stateText && <><Glyph d={ICON_CHECK} size={16} />{stateText}</>}</span>
       </div>
       {phase !== 'extra' && (
         <div className="cap-g-progress">
           <span className="cap-g-sub" data-testid="capture-progress">
-            {phase === 'summary' ? `All ${n} walls done.` : `Wall ${num} of ${n}.`}
-            {queued > 0 && ` ${queued} ${queued === 1 ? 'measurement' : 'measurements'} waiting to be sent.`}
-            {!p.online && ' No signal — we will send the measurements when you are connected.'}
+            {phase === 'summary' ? T('g.allDone', { m: n }) : T('g.wallOf', { n: num, m: n })}
+            {queued > 0 && ' ' + (queued === 1 ? T('g.waitingOne') : T('g.waiting', { n: queued }))}
+            {!p.online && ' ' + T('g.noSignal')}
           </span>
-          <span className="cap-g-steps" role="progressbar" aria-label="Measuring progress" aria-valuemin={0} aria-valuemax={n} aria-valuenow={walls.filter(w => values.has(w.id)).length}>
+          <span className="cap-g-steps" role="progressbar" aria-label={T('g.progress')} aria-valuemin={0} aria-valuemax={n} aria-valuenow={walls.filter(w => values.has(w.id)).length}>
             {walls.map((w, i) => <span key={w.id} className={values.has(w.id) ? 'is-done' : phase === 'wall' && i === idx ? 'is-now' : skipped.has(w.id) ? 'is-skipped' : ''} />)}
           </span>
         </div>
@@ -141,28 +149,28 @@ export function GuidedRoom(p: GuidedRoomProps) {
         {sketch}
         <div className="cap-g-main">
           {p.message && <p className={'cap-g-msg ' + p.message.kind} role="status">{p.message.text}</p>}
-          <h2 className="cap-g-h2">Walls</h2>
+          <h2 className="cap-g-h2">{T('g.walls')}</h2>
           <ul className="cap-g-list">
             {walls.map((w, i) => { const val = values.get(w.id); return (
               <li key={w.id}><button type="button" className="cap-g-row" onClick={() => { setPhase('wall'); setIdx(i); }}>
-                <span>Wall {i + 1}</span><b>{val !== undefined ? mm(val) : skipped.has(w.id) ? 'Skipped' : 'Not measured'}</b>
+                <span>{T('g.wall', { n: i + 1 })}</span><b>{val !== undefined ? mm(val) : skipped.has(w.id) ? T('g.skipped') : T('g.notMeasured')}</b>
               </button></li>); })}
           </ul>
-          {anyOver && <p className="cap-g-check is-warn"><Glyph d={ICON_WARN} />Some walls differ from the opposite wall by more than {mm(tolerance)}. They will be reviewed on a computer before the plan changes.</p>}
-          <h2 className="cap-g-h2">Also worth measuring</h2>
+          {anyOver && <p className="cap-g-check is-warn"><Glyph d={ICON_WARN} />{T('g.someOver', { tol: mm(tolerance) })}</p>}
+          <h2 className="cap-g-h2">{T('g.also')}</h2>
           <ul className="cap-g-list">
             {extras.map(s => { const val = values.get(s.id); return (
               <li key={s.id}><button type="button" className="cap-g-row" onClick={() => { setExtra(s); setPhase('extra'); }}>
-                <span>{s.label[locale]}</span><b>{val !== undefined ? mm(val) : s.plan !== undefined ? `plan ${mm(s.plan)}` : '—'}</b>
+                <span>{s.label[locale]}</span><b>{val !== undefined ? mm(val) : s.plan !== undefined ? T('g.planValue', { v: mm(s.plan) }) : '—'}</b>
               </button></li>); })}
-            <li><button type="button" className="cap-g-row is-add" onClick={p.onOther}><span>Other reading</span></button></li>
+            <li><button type="button" className="cap-g-row is-add" onClick={p.onOther}><span>{T('g.other')}</span></button></li>
           </ul>
           <div className="cap-g-actions">
             {queued > 0
-              ? <button type="button" className="cap-g-primary" onClick={p.onSend} disabled={!p.online} aria-describedby={!p.online ? `${uid}-off` : undefined} data-testid="capture-send">Send {queued} {queued === 1 ? 'measurement' : 'measurements'} to the project</button>
-              : <button type="button" className="cap-g-primary" onClick={p.onBack} data-testid="capture-next-room">Measure another room</button>}
-            {queued > 0 && !p.online && <p id={`${uid}-off`} className="cap-g-hint">No signal. The measurements are saved on this phone and will be sent when you are connected.</p>}
-            {p.onReview && queued === 0 && p.saveState === 'sent' && <button type="button" className="cap-g-link" onClick={p.onReview}>Review the differences on the plan</button>}
+              ? <button type="button" className="cap-g-primary" onClick={p.onSend} disabled={!p.online} aria-describedby={!p.online ? `${uid}-off` : undefined} data-testid="capture-send">{queued === 1 ? T('g.sendOne') : T('g.send', { n: queued })}</button>
+              : <button type="button" className="cap-g-primary" onClick={p.onBack} data-testid="capture-next-room">{T('g.another')}</button>}
+            {queued > 0 && !p.online && <p id={`${uid}-off`} className="cap-g-hint">{T('g.offlineSend')}</p>}
+            {p.onReview && queued === 0 && p.saveState === 'sent' && <button type="button" className="cap-g-link" onClick={p.onReview}>{T('g.review')}</button>}
           </div>
         </div>
       </div>
@@ -185,32 +193,32 @@ export function GuidedRoom(p: GuidedRoomProps) {
         </span>
         {error && <p id={errId} className="cap-g-check is-error" role="alert">{error}</p>}
         <p id={hintId} className={'cap-g-check' + (check && !check.ok ? ' is-warn' : extraDelta?.over ? ' is-warn' : check || extraDelta ? ' is-ok' : '')} role="status" data-testid="capture-check">
-          {check ? <><Glyph d={check.ok ? ICON_CHECK : ICON_WARN} /><span>{checkText(check, tolerance, mm)}</span></>
-            : extraDelta ? <><Glyph d={extraDelta.over ? ICON_WARN : ICON_CHECK} /><span>{`The plan says ${mm(slot!.plan!)}. ` + (extraDelta.over ? `A ${mm(Math.abs(extraDelta.d))} difference is more than the ${mm(tolerance)} tolerance; it will be reviewed on a computer.` : `A ${mm(Math.abs(extraDelta.d))} difference is within tolerance.`)}</span></>
-            : slot?.plan !== undefined ? <span>The plan says {mm(slot.plan)}.</span> : null}
+          {check ? <><Glyph d={check.ok ? ICON_CHECK : ICON_WARN} /><span>{checkText(locale, check, tolerance, mm)}</span></>
+            : extraDelta ? <><Glyph d={extraDelta.over ? ICON_WARN : ICON_CHECK} /><span>{T(extraDelta.over ? 'g.extraOver' : 'g.extraOk', { ref: mm(slot!.plan!), d: mm(Math.abs(extraDelta.d)), tol: mm(tolerance) })}</span></>
+            : slot?.plan !== undefined ? <span>{T('g.planSays', { v: mm(slot.plan) })}</span> : null}
         </p>
-        {meterNote && <p className="cap-g-device" role="status"><b><Glyph d={ICON_WARN} />No laser meter connected</b><span>Connecting a laser meter is not available yet. Type the length shown on the meter.</span></p>}
-        {photo?.error && <p className="cap-g-check is-error" role="alert">{photo.error}</p>}
+        {meterNote && <p className="cap-g-device" role="status"><b><Glyph d={ICON_WARN} />{T('g.meterNone')}</b><span>{T('g.meterText')}</span></p>}
+        {photoNow?.error && <p className="cap-g-check is-error" role="alert">{photoNow.error}</p>}
         <div className="cap-g-tools">
-          <button type="button" className="cap-g-secondary" onClick={() => setMeterNote(true)} aria-expanded={meterNote}><Glyph d={ICON_METER} size={20} />Connect laser meter</button>
-          {p.stagePhoto && <button type="button" className="cap-g-secondary" onClick={() => fileRef.current?.click()} disabled={photo?.busy} data-testid="capture-photo">
-            <Glyph d={photo?.path ? ICON_CHECK : ICON_PHOTO} size={20} />{photo?.busy ? 'Adding photo…' : photo?.path ? 'Photo added' : 'Add photo'}</button>}
+          <button type="button" className="cap-g-secondary" onClick={() => setMeterNote(true)} aria-expanded={meterNote}><Glyph d={ICON_METER} size={20} />{T('g.meter')}</button>
+          {p.stagePhoto && <button type="button" className="cap-g-secondary" onClick={() => fileRef.current?.click()} disabled={photoNow?.busy} data-testid="capture-photo">
+            <Glyph d={photoNow?.path ? ICON_CHECK : ICON_PHOTO} size={20} />{photoNow?.busy ? T('g.photoBusy') : photoNow?.path ? T('g.photoAdded') : T('g.photo')}</button>}
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
         <details className="cap-g-more">
-          <summary>How it was measured: {unit}, {method === 'tape' ? 'tape' : method === 'laser' ? 'laser meter' : method}{status === 'to_verify' ? ', to check' : ''}</summary>
-          <div className="cap-g-chips" role="group" aria-label="Unit">{(['mm', 'cm', 'm'] as Unit[]).map(u => <button key={u} type="button" className="cap-g-chip" aria-pressed={unit === u} onClick={() => setUnit(u)}>{u}</button>)}</div>
-          <div className="cap-g-chips" role="group" aria-label="Measured with">{(['tape', 'laser', 'lidar', 'drawing'] as Method[]).map(m => <button key={m} type="button" className="cap-g-chip" aria-pressed={method === m} onClick={() => setMethod(m)}>{m === 'tape' ? 'Tape' : m === 'laser' ? 'Laser meter' : m === 'lidar' ? 'Room scan' : 'From a drawing'}</button>)}</div>
-          <div className="cap-g-chips" role="group" aria-label="Certainty"><button type="button" className="cap-g-chip" aria-pressed={status === 'measured'} onClick={() => setStatus('measured')}>Sure</button><button type="button" className="cap-g-chip" aria-pressed={status === 'to_verify'} onClick={() => setStatus('to_verify')}>To check</button></div>
+          <summary>{T(status === 'to_verify' ? 'g.howCheck' : 'g.how', { unit, method: T(`g.m.${method}` as CapKey).toLowerCase() })}</summary>
+          <div className="cap-g-chips" role="group" aria-label={T('g.unit')}>{(['mm', 'cm', 'm'] as Unit[]).map(u => <button key={u} type="button" className="cap-g-chip" aria-pressed={unit === u} onClick={() => setUnit(u)}>{u}</button>)}</div>
+          <div className="cap-g-chips" role="group" aria-label={T('g.with')}>{(['tape', 'laser', 'lidar', 'drawing'] as Method[]).map(m => <button key={m} type="button" className="cap-g-chip" aria-pressed={method === m} onClick={() => setMethod(m)}>{T(`g.m.${m}` as CapKey)}</button>)}</div>
+          <div className="cap-g-chips" role="group" aria-label={T('g.certainty')}><button type="button" className="cap-g-chip" aria-pressed={status === 'measured'} onClick={() => setStatus('measured')}>{T('g.sure')}</button><button type="button" className="cap-g-chip" aria-pressed={status === 'to_verify'} onClick={() => setStatus('to_verify')}>{T('g.toCheck')}</button></div>
         </details>
         <span className="cap-g-spacer" />
         <div className="cap-g-actions">
-          <button type="button" className="cap-g-primary" onClick={save} data-testid="capture-save">
-            {phase === 'extra' ? 'Save' : idx + 1 < n ? `Save and go to wall ${num + 1}` : 'Save and finish the room'}</button>
+          <button type="button" className="cap-g-primary" onClick={save} disabled={!!photoNow?.busy} data-testid="capture-save">
+            {phase === 'extra' ? T('g.save') : idx + 1 < n ? T('g.saveNext', { n: num + 1 }) : T('g.saveFinish')}</button>
           {phase === 'wall' && (
             <div className="cap-g-pair">
-              {idx > 0 ? <button type="button" className="cap-g-link" onClick={back} data-testid="capture-back">Back to wall {idx}</button> : <span />}
-              <button type="button" className="cap-g-link" onClick={skip} data-testid="capture-skip">Skip this wall</button>
+              {idx > 0 ? <button type="button" className="cap-g-link" onClick={back} data-testid="capture-back">{T('g.backTo', { n: idx })}</button> : <span />}
+              <button type="button" className="cap-g-link" onClick={skip} data-testid="capture-skip">{T('g.skip')}</button>
             </div>
           )}
         </div>
@@ -219,10 +227,9 @@ export function GuidedRoom(p: GuidedRoomProps) {
   );
 }
 
-function checkText(c: NonNullable<ReturnType<typeof plausibility>>, tol: number, mm: (x: number) => string): string {
-  const d = mm(Math.abs(c.diff));
-  if (c.ref === 'opposite') return c.ok ? `Matches the opposite wall (${mm(c.refValue)}). A ${d} difference is within tolerance.` : `Differs from the opposite wall (${mm(c.refValue)}) by ${d}, more than the ${mm(tol)} tolerance. Measure again, or save it to review on a computer.`;
-  return c.ok ? `Matches the plan (${mm(c.refValue)}). A ${d} difference is within tolerance.` : `Differs from the plan (${mm(c.refValue)}) by ${d}, more than the ${mm(tol)} tolerance. It will be reviewed on a computer before the plan changes.`;
+function checkText(locale: 'pl' | 'en', c: NonNullable<ReturnType<typeof plausibility>>, tol: number, mm: (x: number) => string): string {
+  const key: CapKey = c.ref === 'opposite' ? (c.ok ? 'g.oppOk' : 'g.oppOver') : (c.ok ? 'g.planOk' : 'g.planOver');
+  return ct(locale, key, { ref: mm(c.refValue), d: mm(Math.abs(c.diff)), tol: mm(tol) });
 }
 /** A stored mm value back in the field's unit (no thousands separators: the field stays editable). */
 const fmtRaw = (v: number, unit: Unit) => String(Math.round((unit === 'mm' ? v : unit === 'cm' ? v / 10 : v / 1000) * 1000) / 1000).replace('.', ',');
@@ -235,9 +242,9 @@ function GuidedSketch({ room, walls, values, current, locale, onPick }: { room: 
   const W = 300, pad = 40, s = Math.min((W - 2 * pad) / w, 130 / h), H = h * s + 2 * pad;
   const P = (q: [number, number]) => [pad + (q[0] - minx) * s, pad + (q[1] - miny) * s] as const;
   const cx = pad + (w * s) / 2, cy = pad + (h * s) / 2;
-  const desc = walls.map((sl, i) => { const v = values.get(sl.id); return `wall ${i + 1}: ${v !== undefined ? fmtNum(v, locale, 0) + ' mm' : i === current ? 'measuring now' : 'not measured yet'}`; }).join(', ');
+  const desc = walls.map((sl, i) => { const v = values.get(sl.id); return ct(locale, 'g.sketchWall', { n: i + 1, state: v !== undefined ? fmtNum(v, locale, 0) + ' mm' : ct(locale, i === current ? 'g.nowMeasuring' : 'g.notYet') }); }).join(', ');
   return (
-    <svg className="cap-g-sketch" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Sketch of ${room.name}. ${desc}.`}>
+    <svg className="cap-g-sketch" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={ct(locale, 'g.sketch', { room: room.name, walls: desc })}>
       <polygon points={room.polygon.map(q => P(q).join(',')).join(' ')} className="cap-g-room" />
       {room.sides.map((sd, i) => {
         const sl = walls[i]; if (!sl) return null;
@@ -247,12 +254,12 @@ function GuidedSketch({ room, walls, values, current, locale, onPick }: { room: 
         const cls = 'cap-g-side' + (v !== undefined ? ' is-done' : '') + (i === current ? ' is-now' : '');
         const vertical = Math.abs(x2 - x1) < Math.abs(y2 - y1);
         return (
-          <g key={sd.name} className={cls} role="button" tabIndex={0} aria-label={`Wall ${i + 1}: ${v !== undefined ? fmtNum(v, locale, 0) + ' mm' : 'measure'}`}
+          <g key={sd.name} className={cls} role="button" tabIndex={0} aria-label={ct(locale, 'g.wallBtn', { n: i + 1, state: v !== undefined ? fmtNum(v, locale, 0) + ' mm' : ct(locale, 'g.measure') })}
             onClick={() => onPick(i)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(i); } }}>
             <line x1={x1} y1={y1} x2={x2} y2={y2} className="hit" />
             <line x1={x1} y1={y1} x2={x2} y2={y2} className="vis" />
             <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" transform={vertical ? `rotate(${lx < cx ? -90 : 90} ${lx} ${ly})` : undefined}>
-              {i + 1} · {v !== undefined ? fmtNum(v, locale, 0) : i === current ? 'measuring' : 'later'}
+              {i + 1} · {v !== undefined ? fmtNum(v, locale, 0) : ct(locale, i === current ? 'g.lblMeasuring' : 'g.lblLater')}
             </text>
           </g>);
       })}

@@ -142,3 +142,37 @@ describe('guided wall-by-wall measuring (ux-v2 S6p)', async () => {
     expect(makeDraft({ slot: walls[0], label: 'S1', value: 1, expression: '1mm', status: 'measured', by: 'o', at: 'x', seq: 3, note: 'Photo: p.jpg' }).note).toBe('Photo: p.jpg');
   });
 });
+
+describe('phone outbox per survey (review fix: switching surveys never mixes readings)', async () => {
+  const { openOutbox, outboxDrafts, putOutbox, outboxTarget, loadDrafts: load, saveDrafts: save } = await import('./logic');
+  const mem = new Map<string, string>();
+  const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+  const slot = roomSlots(roomsOf(LEVEL)[0])[0];
+  const d = (v: number, seq: number) => makeDraft({ slot, label: 'S1', value: v, expression: `${v}mm`, status: 'measured', by: 'owner', at: 't', seq });
+  it('offline readings of survey A stay with A; survey B keeps its own queue', () => {
+    save(store, 'ws', 'B', [d(1111, 1)]);                        // B already has a queued reading
+    let box = openOutbox(store, 'ws', 'A');
+    box = putOutbox(store, box, 'ws', 'A', [d(2222, 2)])!;          // measured offline in A
+    // the user switches to B: until B's outbox is loaded, A's drafts are neither shown, written nor sent for B
+    expect(outboxDrafts(box, 'ws', 'B')).toEqual([]);
+    expect(putOutbox(store, box, 'ws', 'B', [])).toBeNull();
+    expect(outboxTarget(box, 'ws', 'B')).toBeNull();
+    expect(load(store, 'ws', 'B').map(x => x.value_mm)).toEqual([1111]);
+    expect(load(store, 'ws', 'A').map(x => x.value_mm)).toEqual([2222]);
+    // B loaded in the same handler as the switch: its own queue, sent to B only
+    const b = openOutbox(store, 'ws', 'B');
+    expect(outboxDrafts(b, 'ws', 'B').map(x => x.value_mm)).toEqual([1111]);
+    expect(outboxTarget(b, 'ws', 'B')).toBe('ws/B');
+    expect(outboxTarget(box, 'ws', 'A')).toBe('ws/A');
+  });
+});
+
+describe('Measure strings are keyed (AGENTS.md rule 6)', async () => {
+  const { CAP, ct } = await import('./strings');
+  it('every key has English text; placeholders resolve', () => {
+    for (const [k, v] of Object.entries(CAP)) expect((typeof v === 'string' ? v : v.en).trim().length, k).toBeGreaterThan(0);
+    expect(ct('en', 'g.wallOf', { n: 3, m: 4 })).toBe('Wall 3 of 4.');
+    expect(ct('pl', 'f.whichSurvey')).toBe('Do której inwentaryzacji?');
+    expect(ct('pl', 'g.skip')).toBe('Skip this wall');            // English until the translation phase
+  });
+});
