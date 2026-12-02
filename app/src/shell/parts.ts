@@ -15,6 +15,10 @@ const GROUP_OF: Record<string, PartGroup> = {
 };
 const bare = (typeId: string) => typeId.replace(/^myhouse\./, '');
 export const partGroup = (typeId: string): PartGroup => GROUP_OF[bare(typeId)] ?? 'documents';
+/** S5 (additive): files and measurements – the sources the project page lists under a collapsed
+ *  "Files and measurements" row inside "Numbers and documents" (spec §3.3). */
+const SOURCES = new Set(['documents', 'underlay', 'photos', 'survey', 'library']);
+export const isSourcePart = (typeId: string): boolean => SOURCES.has(bare(typeId));
 
 /** Short rail label key per type (spec §3.2: "Floor plan", "3D", "Plot", "Sheets"); undefined → the part name. */
 const SHORT: Record<string, string> = {
@@ -28,10 +32,23 @@ export const partShortKey = (typeId: string): string | undefined => SHORT[bare(t
 
 /** The plain states of a part (spec §2 "Part state"; v1 freshness values never reach the UI). */
 export type PartState = 'up-to-date' | 'to-fix' | 'to-review' | 'refreshing' | 'not-started';
-export interface PartStateInfo { state: PartState; /** "To fix: n" count (regulation remarks, never "To consider"). */ n: number }
+export interface PartStateInfo {
+  state: PartState; /** "To fix: n" count (regulation remarks, never "To consider"). */ n: number;
+  /** S5 (additive): an up-to-date file or measurement reads "Loaded" (spec §2). */
+  loaded?: true;
+}
+/** S5 (additive): what the plain state also needs on the project page – is the part still empty (nothing authored),
+ *  is it a file or measurement (sources read "Loaded"). Callers without it get the S1b mapping unchanged. */
+export interface PartStateOptions { empty?: boolean; source?: boolean }
 
 /** Map the v1 status of a part to its v2 state. `problems` = the project's problems (only this part's count). */
-export function partState(status: Pick<ComponentStatus, 'freshness'> | undefined, problems: Pick<Problem, 'component' | 'severity'>[], id: string): PartStateInfo {
+export function partState(status: Pick<ComponentStatus, 'freshness'> | undefined, problems: Pick<Problem, 'component' | 'severity'>[], id: string, opts?: PartStateOptions): PartStateInfo {
+  const base = partStateOf(status, problems, id);
+  if (base.state !== 'up-to-date' || !opts) return base;
+  if (opts.empty) return { state: 'not-started', n: 0 };
+  return opts.source ? { ...base, loaded: true } : base;
+}
+function partStateOf(status: Pick<ComponentStatus, 'freshness'> | undefined, problems: Pick<Problem, 'component' | 'severity'>[], id: string): PartStateInfo {
   const n = problems.filter(p => p.component === id && p.severity !== 'info').length;
   const f = status?.freshness;
   if (f === 'planned' || f === 'incomplete') return { state: n ? 'to-fix' : 'not-started', n };

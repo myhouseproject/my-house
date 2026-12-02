@@ -11,8 +11,8 @@ describe('router', () => {
       { page: 'settings', section: 'ds' }, { page: 'settings', section: undefined },
       R.ws('dom-demo', { folder: 'zrodla', cat: 'interiors', type: 'myhouse.room', status: 'stale', q: 'P07 i łazienka' }),
       { page: 'workspace', ws: 'dom-demo', tab: 'components', filters: { folder: undefined, cat: undefined, type: undefined, status: undefined, q: undefined } },
-      { page: 'workspace', ws: 'dom-demo', tab: 'connections', mode: 'lineage', focus: 'model' },
-      ...(['variants', 'changes', 'members', 'settings', 'recycle'] as const).map(tab => ({ page: 'workspace', ws: 'w', tab }) as Route),
+      // S5: connections / changes / recycle redirect (pages/routes.test.ts)
+      ...(['variants', 'members', 'settings'] as const).map(tab => ({ page: 'workspace', ws: 'w', tab }) as Route),
       { page: 'component', ws: 'dom-demo', id: 'rzut-parter', params: { view: '3d', level: 'L0', sel: ['dom-demo/rzut-parter#W12', 'dom-demo/rzut-parter#D03'], pane: 'io', at: 'v2' } },
     ];
     routes.forEach(roundTrip);

@@ -16,7 +16,9 @@ import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
 import { ext } from '../rt';
 import { COMPONENT_JSON_MIME, COMPONENT_MIME, explorerTargets, type ComponentDrag } from '../explorerHost';
-import { WorkflowCanvasOverlay } from '../flows';
+import { RP } from '../pages/routes';
+// S5: the canvas lives inside Project › Dependencies as "Edit connections" (view=edit); its own navigation stays there.
+const editRoute = (ws: string, sel?: string, mode?: CanvasMode, canvas?: string) => RP.deps(ws, { view: 'edit', sel, mode, canvas }) as never;
 import { explainRefusal, keyboardOrder, nodeDescription } from './keyboard';
 import { DEFAULT_CANVAS, canvasOps, readCanvases, visibleOn, withCanvases, type SavedCanvas } from './canvases';
 import {
@@ -90,7 +92,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
   const [connectFrom, setConnectFrom] = useState<{ component: string; port?: string } | null>(null);
   const [cycle, setCycle] = useState<{ path: string[]; reason: string } | null>(null);
   /** H-01: components of the highlighted workflow task (others dimmed). */
-  const [taskHi, setTaskHi] = useState<Set<string> | null>(null);
+  const taskHi = null as Set<string> | null;   // S5: workflow task groups are no longer drawn on the canvas
   /** E05-F02-S07: explanation after an incompatible drop, with one-click create of a type that accepts the data. */
   const [refusal, setRefusal] = useState<{ node: string; source: Drag['source']; text: string; suggestions: string[]; sx: number; sy: number; wx: number; wy: number } | null>(null);
   const [focusNode, setFocusNode] = useState<string | undefined>(focus);
@@ -338,15 +340,15 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
   return (
     <div className="sh-cv">
       <div className="sh-cv__toolbar" role="toolbar" aria-label={t('cv.label')}>
-        {!isPhone && <Segmented label={t('cv.mode')} value={mode} onChange={m => navigate(R.connections(ws.id, sel?.kind === 'node' ? sel.id : undefined, m), { replace: true })}
+        {!isPhone && <Segmented label={t('cv.mode')} value={mode} onChange={m => navigate(editRoute(ws.id, sel?.kind === 'node' ? sel.id : undefined, m), { replace: true })}
           options={[{ value: 'wire', label: t('cv.wire'), icon: I.link }, { value: 'lineage', label: t('cv.lineage'), icon: I.connections }]} />}
         {mode === 'wire' && <Button icon={I.create} onClick={() => { const c = { wx: (size.width / 2 - view.x) / view.k, wy: (size.height / 2 - view.y) / view.k }; setQuick({ ...c, sx: size.width / 2 - 140, sy: 60 }); }}>{t('cv.add')}</Button>}
         {mode === 'wire' && <Button variant="ghost" icon={I.layout} onClick={() => { setOverrides({}); if (cur) commitCanvases(saved.map(c => (c.id === cur.id ? { ...c, positions: {} } : c)), t('cv.autoLayout')); setTimeout(fit, 0); }}>{t('cv.autoLayout')}</Button>}
         <CanvasSelector saved={saved} current={cur?.id ?? DEFAULT_CANVAS} selected={sel?.kind === 'node' ? sel.id : undefined}
-          onSelect={id => navigate(R.connections(ws.id, undefined, mode, id === DEFAULT_CANVAS ? undefined : id), { replace: true })}
-          onCreate={(name, withSel) => { const r = canvasOps.create(saved, name, withSel && sel?.kind === 'node' ? [sel.id, ...[...(lineage?.up ?? []), ...(lineage?.down ?? [])].filter(x => !nodeById.get(x)?.external)] : undefined, cur ? cur.positions : overrides); commitCanvases(r.list, t('cv.canvasCreated', { name })); navigate(R.connections(ws.id, undefined, mode, r.id), { replace: true }); }}
+          onSelect={id => navigate(editRoute(ws.id, undefined, mode, id === DEFAULT_CANVAS ? undefined : id), { replace: true })}
+          onCreate={(name, withSel) => { const r = canvasOps.create(saved, name, withSel && sel?.kind === 'node' ? [sel.id, ...[...(lineage?.up ?? []), ...(lineage?.down ?? [])].filter(x => !nodeById.get(x)?.external)] : undefined, cur ? cur.positions : overrides); commitCanvases(r.list, t('cv.canvasCreated', { name })); navigate(editRoute(ws.id, undefined, mode, r.id), { replace: true }); }}
           onRename={name => cur && commitCanvases(canvasOps.rename(saved, cur.id, name), t('cv.canvasRenamed'))}
-          onDelete={() => { if (!cur) return; commitCanvases(canvasOps.remove(saved, cur.id), t('cv.canvasDeleted', { name: cur.name })); navigate(R.connections(ws.id, undefined, mode), { replace: true }); }}
+          onDelete={() => { if (!cur) return; commitCanvases(canvasOps.remove(saved, cur.id), t('cv.canvasDeleted', { name: cur.name })); navigate(editRoute(ws.id, undefined, mode), { replace: true }); }}
           onHide={id => cur && commitCanvases(canvasOps.show(saved, cur.id, id, false, fullGraph.nodes.filter(n => !n.external).map(n => n.id)), t('cv.canvasHidden'))}
           onShow={ids => cur && commitCanvases(ids.reduce((l, id) => canvasOps.show(l, cur.id, id, true, fullGraph.nodes.filter(n => !n.external).map(n => n.id)), saved), t('cv.canvasShown'))}
           hidden={cur ? fullGraph.nodes.filter(n => !n.external && !graph.nodes.some(g => g.id === n.id)).map(n => ({ id: n.id, name: n.name })) : []} />
@@ -383,7 +385,6 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
           }}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k}px ${24 * view.k}px` }}>
           {!graph.nodes.length && <div className="sh-cv__empty"><EmptyState text={t('cv.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('wsp.newComponent')}</Button>} /></div>}
-          {mode === 'wire' && !isPhone && <div className="sh-cv__flows"><WorkflowCanvasOverlay onHighlight={ids => setTaskHi(ids ? new Set(ids) : null)} /></div>}
           <div className="sh-cv__world" role="tree" aria-label={t('cv.label')} aria-describedby="sh-cv-keys" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
             <svg className="sh-cv__wires" width={Math.max(auto.width, 4000)} height={Math.max(auto.height, 3000)} aria-hidden="true">
               {graph.edges.map(e => <Wire key={e.id} edge={e} graph={graph} boxes={boxes} selected={sel?.kind === 'edge' && sel.id === e.id}

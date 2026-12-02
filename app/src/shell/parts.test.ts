@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freshness } from '../core/model';
-import { partGroup, partShortKey, partState } from './parts';
+import { isSourcePart, partGroup, partShortKey, partState } from './parts';
 import { SHELL } from './i18n/shell';
 
 describe('part states (E04-F02-S01: v1 freshness → plain v2 states)', () => {
@@ -27,5 +27,13 @@ describe('part states (E04-F02-S01: v1 freshness → plain v2 states)', () => {
     expect(partGroup('x.unknown')).toBe('documents');
     for (const t of ['floorplan', 'model', 'site', 'sheet', 'schedule', 'survey']) expect(SHELL[partShortKey('myhouse.' + t) as keyof typeof SHELL]).toBeTruthy();
     expect(partShortKey('x.unknown')).toBeUndefined();
+  });
+  it('S5 options: an empty part is "Not started", an up-to-date source is "Loaded"; remarks and review win', () => {
+    expect(partState(st('fresh'), none, 'p', { empty: true })).toEqual({ state: 'not-started', n: 0 });
+    expect(partState(st('fresh'), none, 'p', { source: true })).toEqual({ state: 'up-to-date', n: 0, loaded: true });
+    expect(partState(st('stale'), none, 'p', { empty: true }).state).toBe('refreshing');
+    expect(partState(st('fresh'), [{ component: 'p', severity: 'warning' }], 'p', { empty: true }).state).toBe('to-fix');
+    expect(isSourcePart('myhouse.survey')).toBe(true);
+    expect(isSourcePart('myhouse.floorplan')).toBe(false);
   });
 });

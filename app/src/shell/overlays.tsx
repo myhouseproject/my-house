@@ -10,7 +10,7 @@ import { TypeIcon, WsChip } from './common';
 import { R, parseUrn, type EditorParams, type Route } from './router';
 import { useSwitchPart } from './TabBar';
 import { ext } from './rt';
-import { activeCommands } from './commandRegistry';
+import { activeCommands, globalCommands } from './commandRegistry';
 import { examplesOf } from '../sdk/define';
 import { fmtDateTime } from './format';
 import { fixCommand } from '../sdk/problems';
@@ -55,6 +55,8 @@ function buildItems(s: ShellCtx, q: string, close: () => void, switchTo: (ws: st
     { id: 'c:export', group: G.cmd, label: t('pal2.export'), icon: ic(I.download), disabled: ws ? undefined : t('pal2.needProject'), run: () => { close(); void downloadBundle(runtime).then(() => notify({ kind: 'transient', text: t('pal2.exported') })); } },
     { id: 'c:lang', group: G.cmd, label: locale === 'pl' ? t('pal2.toEnglish') : t('pal2.toPolish'), icon: ic(I.settings), run: () => { close(); prefs.setLocale(locale === 'pl' ? 'en' : 'pl'); } },
   ];
+  // S5: global commands registered by shell areas (commandRegistry.globalCommands), e.g. "Custom workflows"
+  for (const g of globalCommands.list()) if (!g.when || g.when({ ws })) commands.push({ id: `g:${g.id}`, group: G.cmd, label: g.label, icon: g.icon ? ic(g.icon) : undefined, run: () => { close(); g.run({ ws, navigate: h => { s.navigate(h); focusMain(); } }); } });
   const places: PalItem[] = [
     { id: 'g:home', group: G.go, label: t('shell.home'), icon: ic(I.home), run: () => { close(); navigate(R.home()); } },
     { id: 'g:projects', group: G.go, label: t('shell.projects'), icon: ic(I.browse), run: () => { close(); navigate(R.projects()); } },

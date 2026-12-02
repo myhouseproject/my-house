@@ -1407,3 +1407,57 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
   `docs/dev/e2e/run.mjs` (new `shell-nav` flow), `docs/dev/a11y/audit.mjs` (pages projects, catalog, sources; also
   dismisses `.sh-message`). Known leftover for S5: `shell/css/pages.css` has a v1 `@media (max-width: 1100px)` rule for
   `.sh-brand`/`.sh-search` – chrome.css overrides it; delete it when convenient.
+## UXV2-S5 – project page, Dependencies, stages, Home (info for S1b / S2 / S6 / S7)
+- **Routes (S1b, `shell/router.ts`).** S5 keeps its routes in `shell/pages/routes.ts` (`S5Route`, `parseS5Route`,
+  `formatS5Route`, builders `RP.projects() / RP.deps(ws, {view, sel, mode, canvas}) / RP.history(ws) / RP.workflows(ws)`).
+  Exact edits in `router.ts`, each marked `// S5`: (1) import of `./pages/routes` after the model import; (2) `| S5Route`
+  appended to the `Route` union; (3) first line after `const [a, b, c, d] = parts;`:
+  `{ const s5 = parseS5Route(parts, q); if (s5) return s5; }`; (4) in `formatRoute`: `case 'projects': return '#/projects';`
+  and, first line of `case 'workspace'`, `{ const s5 = formatS5Route(r); if (s5) return s5; }`. Behaviour: `#/projects` is
+  the Projects page (was a redirect to Home); `#/w/{ws}/connections?focus=X` → `#/w/{ws}/deps?sel=X` (Diagram);
+  `#/w/{ws}/changes|recycle` → `#/w/{ws}/history`. `R.connections()` / `R.wsTab(ws,'recycle')` keep working through
+  these redirects – S1b may point them at `RP.deps` / `RP.history` directly. `router.test.ts` updated accordingly
+  (connections/changes/recycle removed from the round-trip list; `#/projects` expectation).
+- **`shell/main.tsx` (S1b):** `ProjectsPage` added to the `./pages/hubs` import and `case 'projects': page = <ProjectsPage />`
+  (both marked `// S5`). The rail's "Projects" item should link to `#/projects`; "Create"/"Browse" may go:
+  `#/create?ws=&type=` now opens the project page with the New-part sheet (type preselected), `#/browse` → Projects
+  (`tab=catalog` → Library/Catalog).
+- **`shell/commandRegistry.ts` (S2) – additive:** `globalCommands.register({ id, label, icon?, when?, run })` → unregister,
+  `globalCommands.list()`. **`shell/overlays.tsx` (S1b):** the palette appends `globalCommands.list()` to its commands
+  (one line before `activeCommands.get()`). S5 registers "Custom workflows" (→ `#/w/{ws}/workflows`, which renders the
+  untouched `shell/flows` WorkflowView). Stored workflow instances are not read, migrated or deleted by stages.
+- **`shell/flowsMount.tsx`:** `WorkflowAutoAssign` keeps assigning silently (its "Assigned to task …" toast is removed –
+  the task is no longer visible on the project page). `NewWorkspaceHost` (workflow picker dialog behind
+  `overlays.newWorkspace` / palette "New workspace") is still mounted by main.tsx – S1b may drop it.
+- **Imported read-only from S2's area:** `shell/editor/ModesStrip` (`isEmptyComponent`, `partsPristine`) for part
+  emptiness, `shell/editor/IOPanel` as the "Uses" picker (Dependencies › Table › Uses cell opens it in a dialog),
+  `shell/editor/ChangesPanel` (History). No change to those files.
+- **Stages (`flows/stages.ts`, pure):** `STAGE_SETS`, `startingPointOf(state)` (setting `workspace.settings.startingPoint`,
+  written by `planTemplate` in the same changeset; inferred for existing projects), `stageStatus`, `nextStep` (rule order
+  documented in the file), `stageLocks() === false`. The editor status bar / S1b breadcrumb part switcher may group parts
+  with `partGroup(category)` from `shell/pages/projectModel.ts` (Building / Surroundings / Numbers and documents /
+  Files and measurements) and show `partState()` (one plain state per part).
+- **Vocabulary note:** `FORBIDDEN_UI_WORDS` contains "refresh", so the spec's "Refreshing…" / "Parts refresh themselves"
+  are written "Updating…" / "Parts update themselves" (owner/S1b may relax the word list).
+- **Audit / e2e (`docs/dev`):** audit pages + `projects`, `deps`, `deps-table`, canvas → `deps?view=edit`, changes →
+  `history`, `create` moved last (its modal sheet stays open across the loop's hash navigations). e2e: new `deps-review`,
+  `canvas-keys` retargeted to the Diagram, `pdf-start` asserts it lands in the editor.
+- **Review fixes (S5, second commit):**
+  - `shell/main.tsx`: the `./flowsMount` import also brings in `StartingPointRecorder`, and `<StartingPointRecorder />` is mounted next to `<WorkflowAutoAssign />` (both marked `// S5`). It is a changeset amender, `flows/stages.ts` `startingPointAmender`: the first edit of a project without a stored starting point saves the inferred one in the same changeset, so the stage set never flips later.
+  - **Request (runtime, tech lead): `renameWorkspace(id, name)` without opening the project.** Today Projects › Rename on a project that is not open does four things: it opens that project, renames it, saves a version and then opens the previous project again.
+- **Rebase onto S1b (c1475b2) – how the conflicts were resolved:**
+  - `router.ts`: S1b's `projects` route is kept. S5's block now covers only `deps`, `history` and `workflows`, plus the redirects from `connections`, `changes` and `recycle`. `RP.projects()` returns S1b's route.
+  - `main.tsx`: `PAGES.projects` renders `ProjectsPage` from `pages/hubs.tsx`; S1b's interim page is deleted. `PAGES.create` is still `CreatePage`, which now redirects to the project page with the New-part sheet open. `StartingPointRecorder` is mounted next to `WorkflowAutoAssign`.
+  - `overlays.tsx`: S1b's `buildItems` is kept, and `globalCommands.list()` is appended to its commands (Ctrl K "Custom workflows").
+  - `pages.css`: the v1 `.sh-search` / `.sh-brand` rule in the 1100 px media query is deleted.
+- **`shell/parts.ts` (S1b) – additive edits by S5:**
+  - New `isSourcePart(typeId)` (documents, underlay, photos, survey, library).
+  - `partState(status, problems, id, opts?)` takes an optional `{ empty, source }`. An empty part returns `not-started`; an up-to-date source returns `loaded: true` (it reads "Loaded").
+  - Callers that don't pass the options get the same results as before. The new cases are tested in `parts.test.ts`.
+  - S5 now uses `PART_GROUPS`, `partGroup` and `partState` from `parts.ts`; its own copies in `projectModel.ts` are deleted.
+  - Sources appear as a collapsed "Files and measurements" row inside "Numbers and documents".
+- **i18n:**
+  - S5's Projects page keys are renamed `plist.*`, because S1b's `projects.*` keys use the same names.
+  - The part-state labels now come from S1b's `state.*` keys in `shell.ts`; S5 keeps only `state.loaded`.
+- **Notices:** S5 pages now call `notify()` instead of the toast for creating, importing, renaming, deleting and exporting projects, and for "Undo everywhere". The inherited History, recycle-bin and settings sections in `workspace.tsx` still use `useToast`; the classifying sink routes those calls.
+- **Share / People:** the project header's "People and roles" item opens S1b's Share dialog (`shellActions.share`). The rail's Projects link (`R.projects()`) opens the S5 Projects page, which now carries `data-testid="projects-row-<id>"` on each project row, as the shell-nav e2e flow expects.

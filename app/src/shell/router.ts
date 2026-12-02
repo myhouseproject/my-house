@@ -10,6 +10,9 @@
 // Adding a page (S5 and later): 1. add it to `Route` and to `parseRoute`/`formatRoute` below; 2. add its entry to the
 // page table `PAGES` in shell/main.tsx (the compiler asks for it); 3. the rail marks it through `railKey` (chrome.tsx).
 import type { ComponentId, WorkspaceId } from '../core/model';
+// ---- S5 routes (Projects, Dependencies, History, Custom workflows; /connections → Dependencies) – ux-v2 plan S5 ----
+import { formatS5Route, parseS5Route, type S5Route } from './pages/routes';
+// ---- end S5 ----
 
 export type WorkspaceTab = 'components' | 'connections' | 'variants' | 'changes' | 'members' | 'settings' | 'recycle';
 export const WORKSPACE_TABS: WorkspaceTab[] = ['components', 'connections', 'variants', 'changes', 'members', 'settings', 'recycle'];
@@ -50,7 +53,8 @@ export type Route =
   | { page: 'workspace'; ws: WorkspaceId; tab: 'connections'; mode?: CanvasMode; focus?: ComponentId; canvas?: string }
   | { page: 'workspace'; ws: WorkspaceId; tab: Exclude<WorkspaceTab, 'components' | 'connections'> }
   | { page: 'component'; ws: WorkspaceId; id: ComponentId; params: EditorParams }
-  | { page: 'notfound'; path: string };
+  | { page: 'notfound'; path: string }
+  | S5Route;   // S5
 
 export interface LegacyContext { lastWorkspace?: WorkspaceId }
 
@@ -66,6 +70,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
   const q = new URLSearchParams(qi < 0 ? '' : raw.slice(qi + 1));
   const parts = path.split('/').filter(Boolean).map(dec);
   const [a, b, c, d] = parts;
+  { const s5 = parseS5Route(parts, q); if (s5) return s5; }   // S5 routes and redirects (pages/routes.ts)
 
   // legacy scheme
   if (a === 'item' && b) {
@@ -137,6 +142,7 @@ export function formatRoute(r: Route): string {
     case 'sources': return '#/sources';
     case 'settings': return '#/settings' + (r.section ? '/' + enc(r.section) : '');
     case 'workspace': {
+      { const s5 = formatS5Route(r); if (s5) return s5; }   // S5
       const base = `#/w/${enc(r.ws)}`;
       if (r.tab === 'components') { const f = r.filters; return base + qs([['folder', f.folder], ['cat', f.cat], ['type', f.type], ['status', f.status], ['q', f.q], ['flow', f.flow], ['task', f.task]]); }
       if (r.tab === 'connections') return `${base}/connections` + qs([['mode', r.mode], ['focus', r.focus], ['canvas', r.canvas]]);

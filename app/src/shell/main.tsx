@@ -10,22 +10,21 @@ import './css/editor.css';
 import './css/phone.css';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry } from '../sdk/plugin';
-import { Button, I, Table, ToastProvider, useMediaQuery } from '../sdk/ui/kit';
+import { I, ToastProvider, useMediaQuery } from '../sdk/ui/kit';
 import { OUT_OF_SCOPE_KEY, scopedStep } from './undoScope';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { BottomNav, Rail, TopBar } from './chrome';
 import { AssistantPane, CommandPalette, ConflictBanner, ProblemsPanel, SaveDialog, shellActions, useAutosave } from './overlays';
-import { NewWorkspaceHost, WorkflowAutoAssign } from './flowsMount';
+import { NewWorkspaceHost, StartingPointRecorder, WorkflowAutoAssign } from './flowsMount';   // S5: + StartingPointRecorder
 import { PhoneSwitcher, useTabSync } from './TabBar';
 import { classifyToast, notify } from './notify/notify';
 import { ErrorNotice, MessageSlot } from './notify/NoticeHost';
 import { PartBanner } from './notify/PartBanner';
 import type { Route } from './router';
-import { R } from './router';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
-import { CreatePage, HomePage } from './pages/hubs';
+import { CreatePage, HomePage, ProjectsPage } from './pages/hubs';   // S5: the Projects page
 import { LibraryPage, NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
 import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
@@ -70,9 +69,9 @@ type PageEntry<P extends Route['page']> = (route: Extract<Route, { page: P }>, c
 const lazyPage = (el: JSX.Element) => <Suspense fallback={<PageLoading />}>{el}</Suspense>;
 export const PAGES: { [P in Route['page']]: PageEntry<P> } = {
   home: () => ({ el: <HomePage /> }),
-  projects: () => ({ el: <ProjectsPage /> }),                          // S5 replaces with the Projects page
+  projects: () => ({ el: <ProjectsPage /> }),                          // S5: pages/hubs.tsx
   catalog: () => ({ el: <LibraryPage /> }),                            // the product library until the Catalog page (E01-F08-S01)
-  create: () => ({ el: <CreatePage /> }),                              // "New part" page until S5's New part menu
+  create: () => ({ el: <CreatePage /> }),                              // S5: redirects to the project page with the New part sheet
   capture: r => ({ el: lazyPage(<CapturePage type={r.type} />) }),
   help: (_r, { t }) => ({ el: <PlaceholderPage title={t('shell.help')} text={t('help.lead')} icon={I.help} /> }),
   settings: (r, { locale }) => ({ el: r.section === 'sources' ? lazyPage(<div className="sh-page"><SourcesPage locale={locale} /></div>) : <SettingsPage section={r.section} /> }),
@@ -155,6 +154,7 @@ function Shell() {
       <SaveDialog />
       <NewWorkspaceHost />
       <WorkflowAutoAssign />
+      <StartingPointRecorder />{/* S5 */}
     </div>
   );
 }
@@ -162,29 +162,6 @@ function Shell() {
 function PageLoading() {
   const { t } = useShell();
   return <div className="sh-page" role="status"><p className="ds-hint">{t('shell.loadingPage')}</p></div>;
-}
-
-/** Interim Projects page (#/projects) until S5's: every local project with its kind and number of parts. */
-function ProjectsPage() {
-  const { t, snap, navigate, overlays } = useShell();
-  type W = (typeof snap.workspaces)[number];
-  return (
-    <div className="sh-page">
-      <header className="sh-pagehead">
-        <h1 className="ds-h1 ds-grow">{t('shell.projects')}</h1>
-        <Button variant="primary" icon={I.create} onClick={() => overlays.setNewWorkspace(true)} data-testid="projects-new">{t('projects.new')}</Button>
-      </header>
-      <div className="ds-card sh-tablecard">
-        <Table<W> label={t('shell.projects')} rows={snap.workspaces} rowKey={w => w.id} rowLabel={w => w.name} onRowClick={w => navigate(R.ws(w.id))}
-          empty={<p className="ds-hint" style={{ padding: 16 }}>{t('projects.none')}</p>}
-          columns={[
-            { key: 'name', header: t('projects.name'), render: w => <a className="sh-strong sh-rowlink" href={`#/w/${encodeURIComponent(w.id)}`} data-testid={`projects-row-${w.id}`}>{w.name}</a> },
-            { key: 'kind', header: t('projects.kind'), render: w => <span className="sh-dim">{t(`ws.kind.${w.kind}` as 'ws.kind.house')}</span> },
-            { key: 'parts', header: t('projects.parts'), align: 'right', render: w => <span className="ds-num">{w.components}</span> },
-          ]} />
-      </div>
-    </div>
-  );
 }
 
 /** E36-F02-S05: a banner (never a full page) that says what happened and what to do; the code goes in a details expander. */
