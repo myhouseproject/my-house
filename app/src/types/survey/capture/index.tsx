@@ -8,9 +8,10 @@ import type { CaptureProps } from './api';
 import { METHOD_LABEL, QUANTITY_LABEL, READINGS, type Method, type Quantity, type Reading, type ReadingsPart } from '../model';
 import { isPlanLevel, roomsOf, type PlanLevelLike, type RoomGeom } from '../plan';
 import {
-  batchLabel, batchPayload, delta, display, evaluate, freeLabel, loadDrafts, makeDraft, pressKey, roomSlots, saveDrafts, slotId, suggestNext,
+  batchLabel, batchPayload, delta, upsertDraft, display, evaluate, freeLabel, loadDrafts, makeDraft, pressKey, roomSlots, saveDrafts, slotId, suggestNext,
   type Draft, type DraftStore, type Key, type Slot, type Unit,
 } from './logic';
+import { GuidedRoom, type SaveState } from './guided';
 import './capture.css';
 
 const SURVEY = 'myhouse.survey';
@@ -20,7 +21,7 @@ const LAST_WS = 'myhouse.capture.lastWorkspace';
 const defaultStore = (): DraftStore | undefined => { try { return typeof window !== 'undefined' ? window.localStorage : undefined; } catch { return undefined; } };
 const nowIso = () => new Date().toISOString();
 
-export default function CaptureFlow({ runtime, registry, locale, initial, onClose, onReview, storage, author = 'owner' }: CaptureProps) {
+export default function CaptureFlow({ runtime, registry, locale, initial, onReview, storage, author = 'owner' }: CaptureProps) {
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
   const snap = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot, runtime.getSnapshot);
   const store = useMemo(() => storage ?? defaultStore(), [storage]);
@@ -32,6 +33,8 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
   const [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine !== false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [committed, setCommitted] = useState(false);
+  const [roomDone, setRoomDone] = useState(false);
+  const [other, setOther] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -77,17 +80,20 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
       runtime.transact(label, [{ type: 'survey.captureBatch', target: `${ws}/${survey}`, payload: batchPayload(drafts, label) as never }]);
       putDrafts([]);
       setCommitted(true);
-      setMessage({ kind: 'ok', text: t(`Zapisano: ${label}`, `Saved: ${label}`) });
+      setMessage({ kind: 'ok', text: `Sent to the project: ${label}` });
     } catch (e) {
-      setMessage({ kind: 'err', text: t('Nie udało się zapisać – odczyty zostają na telefonie. ', 'Could not save – readings stay on this phone. ') + (e as Error).message });
+      setMessage({ kind: 'err', text: 'Could not send – the measurements stay on this phone. ' + (e as Error).message });
     }
   };
+  // E26-F01-S02: the outbox is sent by itself when the phone is online and the user is not typing a wall
+  const measuring = step === 'measure' && !!roomId && !roomDone;
+  useEffect(() => { if (online && drafts.length && !measuring && (step === 'measure' ? !!roomId : step === 'room')) commit(); }, [online, drafts.length, measuring, step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveState: SaveState = drafts.length ? 'phone' : committed ? 'sent' : 'none';
 
   const header = (title: string, back?: () => void) => (
     <header className="cap-head">
-      {back ? <button className="cap-icon" onClick={back} aria-label={t('Wstecz', 'Back')}>‹</button> : <span className="cap-icon-space" />}
+      {back ? <button className="cap-icon" onClick={back} aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button> : <span className="cap-icon-space" />}
       <h1>{title}</h1>
-      {onClose && <button className="cap-icon" onClick={onClose} aria-label={t('Zamknij pomiar', 'Close capture')}>✕</button>}
     </header>);
   const banner = (
     <>
@@ -101,17 +107,17 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
     const list = [...snap.workspaces].sort((a, b) => Number(b.id === last) - Number(a.id === last));
     return (
       <div className="cap">
-        {header(t('Pomiar – obszar roboczy', 'Capture – workspace'))}
+        {header('Measure – which project?')}
         {banner}
-        <ul className="cap-list" aria-label={t('Obszary robocze', 'Workspaces')}>
+        <ul className="cap-list" aria-label="Projects">
           {list.map(w => (
             <li key={w.id}><button className={'cap-row' + (w.id === ws ? ' on' : '')} onClick={async () => {
               try { if (w.id !== ws) await runtime.openWorkspace(w.id); store?.setItem(LAST_WS, w.id); setStep('survey'); }
               catch (e) { setMessage({ kind: 'err', text: (e as Error).message }); }
             }}>
-              <span className="cap-row-main">{w.name}</span><span className="cap-row-sub">{w.components} {t('składników', 'components')}{w.id === last ? ' · ' + t('ostatnio', 'last used') : ''}</span>
+              <span className="cap-row-main">{w.name}</span><span className="cap-row-sub">{w.components} parts{w.id === last ? ' · last used' : ''}</span>
             </button></li>))}
-          {!list.length && <li className="cap-empty">{snap.loading ? t('Wczytywanie…', 'Loading…') : t('Brak obszarów roboczych.', 'No workspaces.')}</li>}
+          {!list.length && <li className="cap-empty">{snap.loading ? 'Loading…' : 'No projects on this phone yet.'}</li>}
         </ul>
       </div>);
   }
@@ -128,7 +134,7 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
     };
     return (
       <div className="cap">
-        {header(t('Do której inwentaryzacji?', 'Which survey?'), () => setStep('ws'))}
+        {header('Which survey?', () => setStep('ws'))}
         {banner}
         <ul className="cap-list">
           {surveys.map(c => {
@@ -147,7 +153,7 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
   if (step === 'room' || (!room && roomId !== '')) {
     return (
       <div className="cap">
-        {header(surveyComp.component.name, () => setStep('survey'))}
+        {header(`${surveyComp.component.name}: which room?`, () => setStep('survey'))}
         {banner}
         <p className="cap-hint">{plan ? t(`Pomieszczenia z rzutu „${plan.name}”`, `Rooms from plan “${plan.name}”`) : t('Brak rzutu – mierz w trybie szkicu.', 'No plan – measure in sketch mode.')}</p>
         <ul className="cap-list">
@@ -164,10 +170,25 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
       </div>);
   }
 
+  const keypad = other && <Keypad room={room?.id} locale={locale} tolerance={tolerance} author={author} seq={drafts.length + existing.length + 1}
+    onCancel={() => setOther(false)} onSave={d => { putDrafts([...drafts, d]); setCommitted(false); setOther(false); }} />;
+  if (room) {
+    const review = plan?.connectorId && onReview ? () => onReview({ target: plan.id, connectorId: plan.connectorId! }) : undefined;
+    return (
+      <>
+        <GuidedRoom key={roomId} room={room} level={plan?.level} locale={locale} tolerance={tolerance} existing={existing} drafts={drafts} author={author}
+          online={online} saveState={saveState} message={message}
+          onSave={d => { putDrafts(upsertDraft(drafts, d)); setCommitted(false); setMessage(null); }}
+          onBack={() => { setRoomDone(false); setStep('room'); }} onDone={setRoomDone} onSend={commit} onOther={() => setOther(true)}
+          stagePhoto={survey ? async f => (await runtime.stageFile(survey, f)).path : undefined}
+          {...(review ? { onReview: review } : {})} />
+        {keypad}
+      </>);
+  }
   return (
     <MeasureRoom key={roomId} room={room} locale={locale} tolerance={tolerance} existing={existing} drafts={drafts} author={author}
       level={plan?.level}
-      header={header(room ? `${room.id} · ${room.name}` : t('Szkic', 'Sketch'), () => setStep('room'))} banner={banner}
+      header={header('Sketch (no plan)', () => setStep('room'))} banner={banner}
       onAdd={d => { putDrafts([...drafts, d]); setCommitted(false); setMessage(null); }}
       tray={<DraftTray drafts={drafts} locale={locale} onRemove={id => putDrafts(drafts.filter(d => d.draftId !== id))} onCommit={commit} committed={committed}
         review={plan?.connectorId && onReview ? () => onReview({ target: plan.id, connectorId: plan.connectorId! }) : undefined} />} />);

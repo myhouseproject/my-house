@@ -19,7 +19,7 @@ import type { ObjectAnchor } from '../../sdk/chrome';
 import type { ChromeCommand, EditorChrome, PaneId } from '../../sdk/chrome';
 import { msg, type Text } from '../../sdk/i18n';
 import { fixCommand } from '../../sdk/problems';
-import { Banner, Button, Dialog, EmptyState, I, IconButton, Input, Menu, Pill, Skeleton, cx, useMediaQuery } from '../../ds';
+import { Banner, Button, Dialog, EmptyState, I, IconButton, Input, Pill, Skeleton, useMediaQuery } from '../../ds';
 import { StateView } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { useVerbs } from '../common';
@@ -49,6 +49,8 @@ import { SelectionRemarks } from './v2/panes/SelectionRemarks';
 import { CheckPane, groupRemarks } from './v2/panes/CheckPane';
 import { PartProps } from './v2/panes/PartProps';
 import type { StatusReport } from './v2/StatusBar';
+// S6p: the phone part viewer loads with the phone shell chunk
+const PartViewer = lazy(() => import('../phone/PartViewer'));
 const YamlPanel = lazy(() => import('./YamlPanel').then(m => ({ default: m.YamlPanel })));
 // R2 views loaded on demand (keep the shell bundle within budget)
 const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
@@ -100,7 +102,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const [past, setPast] = useState<PastView | null>(null);
   const [pastError, setPastError] = useState<string | null>(null);
   const lc: LoadedComponent | undefined = params.at ? past?.state.components[id] : current;
-  const readOnly = !!params.at;
+  // S6p: the phone views parts read-only (spec §11) – frame.readOnly is forced there, so editors need no phone code
+  const pastView = !!params.at;
+  const readOnly = pastView || isPhone;
   const typeId = lc?.component.type.id ?? current?.component.type.id ?? '';
   // below 1024 px the pane overlays the canvas (never pinned) and starts closed
   const overlayPane = useMediaQuery('(max-width: 1023px)') && !isPhone;
@@ -293,7 +297,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   if (params.at && !past) {
     return <div className="sh-page">{pastError ? <Banner tone="danger" glyph="✕" action={<Button size="sm" onClick={() => setParams({ at: undefined })}>{t('past.back')}</Button>}>{t('past.loadError')} <details><summary>{t('err.details')}</summary>{pastError}</details></Banner> : <Skeleton rows={6} />}</div>;
   }
-  if (!lc || (!readOnly && lc.component.lifecycle.deleted)) {
+  if (!lc || (!pastView && lc.component.lifecycle.deleted)) {
     return <div className="sh-page"><EmptyState icon={I.problems} text={params.at ? t('past.notThere') : t('ed.notFound')}
       primary={<Button variant="primary" onClick={() => navigate(params.at ? R.component(ws, id) : R.ws(ws))}>{params.at ? t('past.back') : t('wsp.components')}</Button>}
       secondary={lc?.component.lifecycle.deleted ? <Button onClick={() => navigate(R.wsTab(ws, 'recycle'))}>{t('wsp.recycle')}</Button> : undefined} /></div>;
@@ -306,14 +310,14 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   handlers.current = {
     dispatch: (type: string, payload: Json, opts) => {
-      if (readOnly) { stable.routeNotify(t('past.readOnly'), 'warning'); return; }
+      if (readOnly) { stable.routeNotify(t(pastView ? 'past.readOnly' : 'ph.viewer.readOnly'), 'warning'); return; }
       guard(() => drawn(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload, label: opts?.label, claim: opts?.claim })));
     },
     select: (urns: Urn[]) => setParams({ sel: urns.length ? urns : undefined }),
     blobUrl: path => runtime.blobUrl(path),
     // E07-F01-S03: routed edit to the owning (upstream) component – same bus, same undo stack
     dispatchTo: (component: string, type: string, payload: Json, opts) => {
-      if (readOnly) { stable.routeNotify(t('past.readOnly'), 'warning'); return; }
+      if (readOnly) { stable.routeNotify(t(pastView ? 'past.readOnly' : 'ph.viewer.readOnly'), 'warning'); return; }
       const st = runtime.getSnapshot().current;
       if (!st) throw new Error('dispatchTo: no workspace is open');
       const r = checkRoute(st, c.id, component);
@@ -509,7 +513,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   const banners = <>
     {!secondary && <PartBanner part={c.id} />}
-    {readOnly && (
+    {pastView && (
       <div className="sh-pastbar" role="status">
         <Banner tone="warning" glyph="🕑" action={<>
           {rx.restoreFrom && current && <Button size="sm" variant="primary" icon={I.restore} onClick={() => { void rx.restoreFrom!(params.at!, c.id).then(() => { setParams({ at: undefined }); stable.report(t('chg.restored'), { undo: true }); }, e => setError((e as Error).message)); }}>{t('past.restore')}</Button>}
@@ -543,7 +547,18 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     </EditorBoundary>
   ) : <FallbackEditor kind={plugin ? 'planned' : 'unknown'} onIO={() => setDialog('deps')} typeId={c.type.id} />;
 
-  const phoneCmds = chrome.tabs.flatMap(x => x.commands.flatMap(k => (k.kind === 'menu' ? k.items ?? [] : [k])));
+  // S6p: the phone shows the part view-only in the phone viewer (shell/phone/PartViewer) – no ribbon, panes or tools
+  if (isPhone && !secondary) {
+    const selName = selection.map(u => msg(locale, chrome.elementLabel?.(u)) || u.split('#').pop()).join(', ');
+    return (
+      <Suspense fallback={<StateView kind="loading" text={t('ed.loading')} />}>
+        <PartViewer name={c.name} typeId={c.type.id} canvas={canvas} banners={banners} selection={selection} selectionLabel={selName}
+          summary={msg(locale, chrome.canvasSummary)} onClearSelection={() => setParams({ sel: undefined })}
+          details={propsSlot ? <SlotPane slot={slot} render={() => propsSlot.render({ mode: 'basic', readOnly: true, locale })} />
+            : <PartProps lc={lc} owners={owners} readOnly={pastView} mode="basic" selected={selection.length} />} />
+      </Suspense>
+    );
+  }
 
   return (
     <>
@@ -554,9 +569,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         panes={panes} pane={pane} onPane={openPane} paneWidth={paneState.width} onPaneWidth={w => prefs.setPane(typeId, { width: w })}
         anchors={anchors}
         status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
-        interacting={interacting} focusMode={focusMode} readOnly={readOnly} isPhone={isPhone} overlayPane={overlayPane}
+        interacting={interacting} focusMode={focusMode} readOnly={readOnly} overlayPane={overlayPane}
         secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} legacy={legacy}
-        phoneToolbar={!focusMode && !readOnly ? <PhoneToolbar commands={phoneCmds} locale={locale} onUndo={() => stable.step('undo')} onDetails={() => openPane(pane ? null : 'props')} /> : undefined}
       />
       <Dialog open={dialog === 'rename'} onClose={() => setDialog(null)} title={t('ed2.dlg.rename')} closeLabel={t('c.close')}>
         {dialog === 'rename' && <RenameForm name={c.name} labels={{ name: t('ed2.dlg.name'), save: t('ed2.dlg.save'), cancel: t('ed2.dlg.cancel') }}
@@ -601,26 +615,5 @@ function FallbackEditor({ kind, onIO, detail, typeId, onRetry }: { kind: 'planne
         text={kind === 'planned' ? `${m ? L(m.description) + ' ' : ''}${t('ed.fallbackPlanned')}` : t('ed.fallbackUnknown')}
         primary={onIO && <Button variant="primary" icon={I.link} onClick={onIO}>{t('ed2.cmd.deps')}</Button>} />
     </div>
-  );
-}
-
-/** Phone: inside editors the bottom bar is the editor toolbar – max 4 tools + More (E34-F01-S01; moves to S6p). */
-function PhoneToolbar({ commands, locale, onDetails, onUndo }: { commands: ChromeCommand[]; locale: 'pl' | 'en'; onDetails(): void; onUndo(): void }) {
-  const { t, snap } = useShell();
-  const base = [
-    { id: 'undo', label: t('ed2.undo'), icon: I.undo, run: onUndo, off: !snap.undo.length, active: undefined as boolean | undefined },
-    ...commands.map(c => ({ id: c.id, label: msg(locale, c.label), icon: c.icon, run: () => c.run?.(), off: !!c.disabled, active: c.active })),
-  ];
-  const shown = base.slice(0, 4), more = [...base.slice(4), { id: 'details', label: t('ed2.pane.props'), icon: I.info, run: onDetails, off: false, active: undefined }];
-  return (
-    <nav className="sh-edtoolbar" aria-label={t('ed.toolbar')}>
-      {shown.map(c => (
-        <button key={c.id} type="button" className={cx('sh-edtoolbar__btn', c.active && 'is-active')} disabled={c.off} aria-pressed={c.active} onClick={c.run}>
-          <span aria-hidden="true" className="sh-edtoolbar__icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={c.icon} /></svg></span>
-          <span>{c.label}</span>
-        </button>
-      ))}
-      <Menu label={t('c.more')} items={more.map(c => ({ id: c.id.slice(c.id.lastIndexOf('.') + 1), label: c.label, icon: c.icon, disabled: c.off, onSelect: c.run }))} />
-    </nav>
   );
 }

@@ -9,7 +9,16 @@
 //   pdf-start      Home → "I have a plan or a design" start card → lands in the first part's editor (never the
 //                  dependencies diagram); Dependencies lists documents → underlay → plan; a synthetic PDF is
 //                  uploaded into the documents editor when it offers a file input;
-//   phone-capture  #/capture renders the capture surface; the ⊕ / add action is reachable;
+//   phone-capture  (ux-v2 S6p) phone: a room drawn on the plan (desktop), then on the phone, offline: Measure → survey →
+//                  room → four walls with the big field (plausibility line, "Saved on this phone", "No signal"), the
+//                  summary cannot send offline; back online the outbox is sent by itself ("Sent to the project").
+//                  Desktop: #/capture renders the capture surface;
+//   phone-nav      (ux-v2 S6p, phone only) exactly four labelled destinations; Project → overview → a part opens view
+//                  only (explanation line; no ribbon, pane switcher, phone toolbar or drawing tool); a page the phone
+//                  does not do (#/catalog, Dependencies) shows "Open on a computer to edit" and its Measure action
+//                  works; Comments shows Share; 3D walkthrough opens the 3D model;
+//   phone-view     (ux-v2 S6p, phone only) a room selected on the plan opens the bottom sheet with its properties and
+//                  the comments placeholder; closing it clears the selection;
 //   r07-replay     "One room" start card → open the floor plan → select a room → the inspector shows its area
 //                  and the why button opens the chain (R07-like single-room replay on synthetic data);
 //   option-switch  every editor with an options bar (sdk/options) switches A → B → A through the radiogroup and the
@@ -49,6 +58,9 @@ function syntheticPdf() {
 
 /** Click a start card by template id ('new-house', 'existing-pdf', 'measure', 'blank-plot', 'one-room'). */
 async function startTemplate(page, base, id) {
+  // starting a project is computer work (ux-v2 S6p: the phone shows no start cards) – start it at desktop width
+  const vp0 = page.viewport();
+  if (vp0 && vp0.width < 768) { await page.setViewport({ width: 1440, height: 900 }); try { return await startTemplate(page, base, id); } finally { await page.setViewport(vp0); } }
   await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.sh-startcard', { timeout: 15000 });
   const card = await page.$(`.sh-startcard[data-template="${id}"]`);
@@ -57,14 +69,53 @@ async function startTemplate(page, base, id) {
   await page.waitForFunction(() => /#\/w\/[^/]+\/(connections|c\/)/.test(location.hash), { timeout: 20000 });
   return page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
 }
+/** Draw a closed 4 × 3 m room on the plan of a new "one-room" project (desktop viewport). Returns { ws, plan }. */
+async function drawRoom(page, base) {
+  const ws = await startTemplate(page, base, 'one-room');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-node]', { timeout: 15000 });
+  const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
+  if (!plan) throw new Error('the one-room template has no floor plan');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
+  await sleep(1000);
+  await page.keyboard.press('Escape');
+  const box = await (await page.$('.mh-editor canvas, .mh-editor svg')).boundingBox();
+  await (await page.$('[data-testid="rcmd-wall"], [data-testid="fp-tool-wall"]')).click();
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3); await sleep(150);
+  for (const [len, ang] of [['4000', '0'], ['3000', '90'], ['4000', '180'], ['3000', '270']]) {
+    await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+    await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+    await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+  }
+  await page.keyboard.press('Escape'); await sleep(800);
+  const place = await page.$('.mh-editor [data-testid="fp-place-room"]');
+  if (!place) throw new Error('closed loop not detected: no "Place a room" action');
+  await place.evaluate(b => b.click()); await sleep(1500);
+  return { ws, plan };
+}
+/** Phone: no host ribbon, pane switcher, phone toolbar or drawing tool is visible (E27-F01-S01). */
+const phoneChromeLeaks = page => page.evaluate(() => {
+  const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  return [...document.querySelectorAll('.ev2-ribbon, [data-testid^="rcmd-"], [data-testid^="pane-"], .sh-edtoolbar, .ev2-status, [data-testid^="fp-tool-"], .sh-bnav')].filter(vis).map(e => e.getAttribute('data-testid') || e.className);
+});
+const PHONE_VP = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+
 /** Count shown by a data-testid element (e.g. the floor plan summary). */
 const countOf = (page, id) => page.evaluate(i => Number(document.querySelector(`[data-testid="${i}"]`)?.textContent ?? 0), id);
 /** Click a context-menu item by its id (sdk/ui ContextMenu renders data-testid="menu-<id>"). */
 const clickMenu = (page, id) => page.evaluate(i => { const b = document.querySelector(`[data-testid="menu-${i}"]`); b?.click(); return !!b; }, id);
+/** The project's parts: Dependencies on a computer; on the phone (Dependencies is computer work) the project overview. */
+async function openParts(page, base, ws, tab) {
+  const phone = (page.viewport()?.width ?? 1440) < 768;
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}${phone ? '' : '/' + tab}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(phone ? '[data-testid^="phone-part-"]' : '[data-node]', { timeout: 15000 });
+}
 async function componentIds(page) {
   return page.evaluate(async () => {
-    // read the component cards / rows the shell renders (no private API)
-    return [...document.querySelectorAll('[data-node]')].map(n => n.getAttribute('data-node'));
+    // read the component cards / rows the shell renders (no private API); the phone overview lists its part links
+    const nodes = [...document.querySelectorAll('[data-node]')].map(n => n.getAttribute('data-node'));
+    return nodes.length ? nodes : [...document.querySelectorAll('[data-testid^="phone-part-"]')].map(n => n.dataset.testid.slice('phone-part-'.length));
   });
 }
 
@@ -86,28 +137,26 @@ const FLOWS = {
     const ws = await startTemplate(page, base, 'new-house');
     const hash = await page.evaluate(() => decodeURIComponent(location.hash));
     if (!/\/c\//.test(hash)) throw new Error(`expected the floor plan editor, got ${hash}`);
-    await page.waitForSelector('.sh-editor', { timeout: 15000 });
+    await page.waitForSelector('.sh-editor, [data-testid="phone-viewer"]', { timeout: 15000 });
     await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
-    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    await openParts(page, base, ws, 'connections');
     const nodes = await componentIds(page);
     for (const re of [/plan|rzut/i, /model/i, /schedule|zestaw/i]) if (!nodes.some(n => re.test(n))) throw new Error(`missing ${re} in ${nodes.join(', ')}`);
     return { ws, opened: hash.split('/c/')[1], nodes: nodes.length };
   },
 
-  async 'pdf-start'(page, base) {
+  async 'pdf-start'(page, base, vp) {
     const ws = await startTemplate(page, base, 'existing-pdf');
     const landed = await page.evaluate(() => decodeURIComponent(location.hash));
     if (!/\/c\//.test(landed)) throw new Error(`expected the first part's editor, got ${landed}`);
-    await page.waitForSelector('.sh-editor', { timeout: 15000 });
-    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    await page.waitForSelector('.sh-editor, [data-testid="phone-viewer"]', { timeout: 15000 });
+    await openParts(page, base, ws, 'deps');
     const nodes = await componentIds(page);
     if (nodes.length < 2) throw new Error(`expected the PDF template to create several components, got ${nodes.join(', ')}`);
     const docs = nodes.find(n => /doc|dokument|pdf/i.test(n)) ?? nodes[0];
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(docs)}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.sh-editor', { timeout: 15000 });
-    const input = await page.$('.sh-editor input[type=file]');
+    await page.waitForSelector('.sh-editor, [data-testid="phone-viewer"]', { timeout: 15000 });
+    const input = vp === 'phone' ? null : await page.$('.sh-editor input[type=file]');
     if (input) {
       const path = `/tmp/e2e-synthetic-${Date.now()}.pdf`;
       writeFileSync(path, syntheticPdf());
@@ -119,7 +168,47 @@ const FLOWS = {
     return { ws, landed: landed.split('/c/')[1], nodes: nodes.length, uploaded: !!input };
   },
 
-  async 'phone-capture'(page, base) {
+  async 'phone-capture'(page, base, vp) {
+    if (vp === 'phone') {
+      await page.setViewport({ width: 1440, height: 900 });
+      const { ws } = await drawRoom(page, base);
+      await page.setViewport(PHONE_VP);
+      await page.goto(`${base}#/capture`, { waitUntil: 'networkidle0' });
+      await page.waitForSelector('[data-testid="phone-nav-measure"][aria-current="page"]', { timeout: 15000 });
+      await page.setOfflineMode(true);
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+      // the project is open: pick (or create) the survey, then the room
+      await page.waitForSelector('.cap-row', { timeout: 10000 });
+      await page.evaluate(() => document.querySelector('.cap-row')?.click()); await sleep(500);
+      await page.waitForSelector('.cap-row', { timeout: 10000 });
+      await page.evaluate(() => document.querySelector('.cap-row')?.click());
+      await page.waitForSelector('[data-testid="capture-value"]', { timeout: 10000 });
+      const progress = await page.$eval('[data-testid="capture-progress"]', e => e.textContent);
+      if (!/Wall 1 of 4/.test(progress)) throw new Error(`progress line: ${progress}`);
+      const lengths = ['3700', '2700', '3705', '2702'];
+      for (const [i, v] of lengths.entries()) {
+        await page.type('[data-testid="capture-value"]', v);
+        if (i === 2) {
+          const check = await page.$eval('[data-testid="capture-check"]', e => e.textContent);
+          if (!/opposite wall/.test(check) || !/within tolerance/.test(check)) throw new Error(`plausibility line: ${check}`);
+        }
+        await page.click('[data-testid="capture-save"]'); await sleep(250);
+        if (i < 3) await page.waitForFunction(n => document.querySelector('[data-testid="capture-progress"]')?.textContent.includes(`Wall ${n} of 4`), { timeout: 5000 }, i + 2);
+      }
+      const offState = await page.$eval('[data-testid="capture-save-state"]', e => e.textContent);
+      const offLine = await page.$eval('[data-testid="capture-progress"]', e => e.textContent);
+      if (!/Saved on this phone/.test(offState)) throw new Error(`offline save state: ${offState}`);
+      if (!/No signal/.test(offLine)) throw new Error(`offline line: ${offLine}`);
+      if (!(await page.$eval('[data-testid="capture-send"]', b => b.disabled))) throw new Error('Send is enabled offline');
+      const stored = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('myhouse.capture.v1.')).map(k => JSON.parse(localStorage.getItem(k)).length).reduce((a, b) => a + b, 0));
+      if (stored !== 4) throw new Error(`expected 4 readings in the phone outbox, found ${stored}`);
+      await page.setOfflineMode(false);
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await page.waitForFunction(() => /Sent to the project/.test(document.querySelector('[data-testid="capture-save-state"]')?.textContent ?? ''), { timeout: 8000 })
+        .catch(() => { throw new Error('the outbox was not sent when the phone came back online'); });
+      if (await phoneChromeLeaks(page).then(x => x.length)) throw new Error('desktop chrome on the phone Measure screen');
+      return { ws, walls: lengths.length };
+    }
     await page.goto(`${base}#/capture`, { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => !!document.querySelector('main, .sh-page, .sh-capture'), { timeout: 15000 });
     const text = await page.evaluate(() => document.body.innerText);
@@ -131,8 +220,7 @@ const FLOWS = {
 
   async 'r07-replay'(page, base, vp) {
     const ws = await startTemplate(page, base, 'one-room');
-    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-node]', { timeout: 15000 });
+    await openParts(page, base, ws, 'connections');
     const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
     if (!plan) throw new Error('the one-room template has no floor plan');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
@@ -245,7 +333,7 @@ const FLOWS = {
   },
 
   async 'option-switch'(page, base, vp) {
-    if (vp === 'phone') return { skipped: 'phone: the options radiogroup lives in the editor/bottom bar, not the header' };
+    if (vp === 'phone') return { skipped: 'the phone views parts read-only (ux-v2 S6p): no options bar' };
     const ws = await startTemplate(page, base, 'one-room');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-node]', { timeout: 15000 });
@@ -282,7 +370,7 @@ const FLOWS = {
   },
 
   async 'shell-nav'(page, base, vp) {
-    if (vp === 'phone') return { skipped: 'the rail, breadcrumb switcher and top-bar search are desktop chrome (phone: S6p)' };
+    if (vp === 'phone') return { skipped: 'the rail, breadcrumb switcher and top-bar search are desktop chrome (phone: phone-nav)' };
     const ws = await startTemplate(page, base, 'new-house');
     let maxMsgs = await transientCount(page);
     await page.waitForSelector('[data-testid^="rail-part-"]', { timeout: 15000 });
@@ -398,14 +486,73 @@ const FLOWS = {
 };
 
 
+FLOWS['phone-nav'] = async (page, base, vp) => {
+  if (vp !== 'phone') return { skipped: 'phone layout only' };
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.waitForSelector('[data-testid="phone-viewer"] .mh-editor', { timeout: 20000 });
+  const items = await page.$$eval('[data-testid="phone-nav"] a', as => as.map(a => ({ id: a.dataset.testid, text: a.textContent.trim(), h: a.getBoundingClientRect().height })));
+  if (items.map(i => i.text).join('|') !== 'Project|Measure|3D walkthrough|Comments') throw new Error(`phone nav: ${items.map(i => i.text).join(', ')}`);
+  if (items.some(i => i.h < 44)) throw new Error('a phone nav target is smaller than 44 px');
+  if (!(await page.$('[data-testid="phone-viewer-line"]'))) throw new Error('the viewer does not explain that drawing works on a computer');
+  let leaks = await phoneChromeLeaks(page);
+  if (leaks.length) throw new Error(`desktop chrome in the phone viewer: ${leaks.join(', ')}`);
+  // Project → overview → a part
+  await page.click('[data-testid="phone-nav-project"]');
+  await page.waitForFunction(w => decodeURIComponent(location.hash) === `#/w/${w}`, { timeout: 5000 }, ws);
+  await page.waitForSelector('[data-testid^="phone-part-"]', { timeout: 10000 });
+  await page.click('[data-testid^="phone-part-"]');
+  await page.waitForSelector('[data-testid="phone-viewer"]', { timeout: 10000 });
+  // pages the phone does not do → "Open on a computer to edit" with what can be done instead
+  for (const h of ['#/catalog', `#/w/${encodeURIComponent(ws)}/deps`, '#/settings']) {
+    await page.goto(`${base}${h}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="phone-desktop-only"]', { timeout: 10000 }).catch(() => { throw new Error(`${h} does not say "Open on a computer"`); });
+    leaks = await phoneChromeLeaks(page);
+    if (leaks.length) throw new Error(`desktop chrome on ${h}: ${leaks.join(', ')}`);
+  }
+  await page.click('[data-testid="phone-instead-measure"]');
+  await page.waitForFunction(() => location.hash.startsWith('#/capture'), { timeout: 5000 });
+  // Comments → empty state with Share
+  await page.click('[data-testid="phone-nav-comments"]');
+  await page.waitForSelector('[data-testid="comments-share"]', { timeout: 5000 });
+  // 3D walkthrough → the project's 3D model in the viewer, the nav marks it
+  await page.click('[data-testid="phone-nav-walk"]');
+  await page.waitForFunction(() => location.hash.includes('/c/'), { timeout: 10000 });
+  await page.waitForSelector('[data-testid="phone-nav-walk"][aria-current="page"]', { timeout: 5000 });
+  const primary = await page.evaluate(() => [...document.querySelectorAll('.sh-ph__actions .ds-btn--primary')].length);
+  return { ws, items: items.length, primary };
+};
+
+FLOWS['phone-view'] = async (page, base, vp) => {
+  if (vp !== 'phone') return { skipped: 'phone layout only' };
+  await page.setViewport({ width: 1440, height: 900 });
+  const { ws, plan } = await drawRoom(page, base);
+  await page.setViewport(PHONE_VP);
+  let opened = false;
+  for (const id of ['R1', 'R01', 'R001']) {
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}?sel=${encodeURIComponent(`${ws}/${plan}#${id}`)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="phone-viewer"] .mh-editor', { timeout: 15000 }); await sleep(800);
+    if (await page.$('[data-testid="phone-sheet"]')) { opened = true; break; }
+  }
+  if (!opened) throw new Error('selecting a room did not open the bottom sheet');
+  const text = await page.$eval('[data-testid="phone-sheet"]', e => e.innerText);
+  if (!/Properties/.test(text) || !/Comments/.test(text)) throw new Error(`bottom sheet content: ${text.slice(0, 200)}`);
+  const leaks = await phoneChromeLeaks(page);
+  if (leaks.length) throw new Error(`desktop chrome in the phone viewer: ${leaks.join(', ')}`);
+  await page.click('[data-testid="phone-sheet"] .sh-pv__sheethead .ds-iconbtn');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="phone-sheet"]') && !location.hash.includes('sel='), { timeout: 5000 });
+  return { ws, plan };
+};
+
 FLOWS['editor-contract'] = async (page, base, vp) => {
   const has = sel => page.$(sel).then(Boolean);
   const active = () => page.evaluate(() => { const a = document.activeElement; return a ? (a.closest('[data-f6-region]')?.getAttribute('data-f6-region') ?? a.tagName) : ''; });
   if (vp === 'phone') {
-    // the phone keeps its own editor toolbar (S6p); the frame still hosts the editor
+    // the phone has no editor frame (S6p): the part opens in the view-only phone viewer
     const ws = await startTemplate(page, base, 'new-house');
-    await page.waitForSelector('.sh-editor[data-chrome]', { timeout: 15000 });
-    return { ws, chrome: await page.$eval('.sh-editor', e => e.getAttribute('data-chrome')), skipped: 'ribbon / pane switcher are desktop regions' };
+    await page.waitForSelector('[data-testid="phone-viewer"] .mh-editor', { timeout: 15000 });
+    const leaks = await phoneChromeLeaks(page);
+    if (leaks.length) throw new Error(`desktop editor chrome on the phone: ${leaks.join(', ')}`);
+    return { ws, skipped: 'ribbon / pane switcher are desktop regions; the phone viewer shows none' };
   }
   // ---- the floor plan declares v2 chrome since S3; a legacy editor (setRibbon) is still shown through the adapter ----
   const ws = await startTemplate(page, base, 'new-house');

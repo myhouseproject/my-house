@@ -105,13 +105,14 @@ export function loadDrafts(store: DraftStore | undefined, ws: string, survey: st
 export function saveDrafts(store: DraftStore | undefined, ws: string, survey: string, drafts: Draft[]): void {
   try { if (!drafts.length) store?.removeItem(KEY(ws, survey)); else store?.setItem(KEY(ws, survey), JSON.stringify(drafts)); } catch { /* quota – drafts stay in memory */ }
 }
-export function makeDraft(input: { slot?: Slot; label: string; value: number; expression: string; status: Reading['status']; datum?: Reading['datum']; method?: Method; room?: string; target?: TargetHint; by: string; at: string; device?: string; seq: number }): Draft {
+export function makeDraft(input: { slot?: Slot; label: string; value: number; expression: string; status: Reading['status']; datum?: Reading['datum']; method?: Method; room?: string; target?: TargetHint; by: string; at: string; device?: string; seq: number; note?: string }): Draft {
   const target = input.slot?.target ?? input.target;
   return {
     draftId: `d${input.seq}-${input.at}`, label: input.label, value_mm: input.value, expression: input.expression, status: input.status,
     ...(input.datum ? { datum: input.datum } : {}), ...(input.method ? { method: input.method } : {}), by: input.by, at: input.at,
     ...(input.device ? { device: input.device } : {}), ...(input.room ? { room: input.room } : {}), ...(target ? { target } : {}),
     ...(input.slot?.plan !== undefined ? { plan: input.slot.plan } : {}),
+    ...(input.note ? { note: input.note } : {}),
   };
 }
 /** Drafts → the captureBatch payload (one change). */
@@ -130,4 +131,38 @@ export function delta(value: number, plan: number | undefined, tolerance: number
   if (plan === undefined) return null;
   const d = Math.round((value - plan) * 10) / 10;
   return { d, over: Math.abs(d) > tolerance };
+}
+
+// ───────── guided wall-by-wall measuring (ux-v2 S6p, E26-F01-S01) ─────────
+/** The walls of the guided flow: the room's sides, clockwise (what the screen calls "Wall n of m"). */
+export const wallSlots = (slots: Slot[]): Slot[] => slots.filter(s => s.group === 'side');
+
+/** The wall opposite to `i` in a four-sided room (the plausibility reference); undefined for other shapes. */
+export const oppositeIndex = (i: number, n: number): number | undefined => (n === 4 ? (i + 2) % 4 : undefined);
+
+export interface Plausibility {
+  /** What the value was compared with: the measured opposite wall, else the plan. */
+  ref: 'opposite' | 'plan';
+  refValue: number;
+  /** value − reference, mm (rounded to 0.1). */
+  diff: number;
+  ok: boolean;
+}
+/** Instant check of a wall length (E26-F01-S01): against the measured opposite wall when there is one, else against
+ *  the plan; null when there is nothing to compare with. */
+export function plausibility(value: number, index: number, walls: Slot[], values: Map<string, number>, tolerance: number): Plausibility | null {
+  const o = oppositeIndex(index, walls.length);
+  const opp = o === undefined ? undefined : values.get(walls[o].id);
+  const plan = walls[index]?.plan;
+  const ref = opp !== undefined ? { ref: 'opposite' as const, refValue: opp } : plan !== undefined ? { ref: 'plan' as const, refValue: plan } : null;
+  if (!ref) return null;
+  const diff = Math.round((value - ref.refValue) * 10) / 10;
+  return { ...ref, diff, ok: Math.abs(diff) <= tolerance };
+}
+
+/** Replace the draft of the same slot (re-measuring a wall keeps one reading per wall in the outbox). */
+export function upsertDraft(drafts: Draft[], d: Draft): Draft[] {
+  if (!d.target) return [...drafts, d];
+  const id = slotId(d.target);
+  return [...drafts.filter(x => !x.target || slotId(x.target) !== id), d];
 }

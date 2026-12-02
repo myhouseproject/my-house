@@ -1,39 +1,110 @@
-/* my-house shell – phone layout: bottom nav, phone top bar, bottom sheets, editor toolbar (S6p). Split from shell/shell.css (ux-v2 S0, pure move); imported from shell/main.tsx in order base, chrome, pages, editor, phone. */
-.sh-app.is-phone { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr) auto; grid-template-areas: "top" "main" "bnav"; }
-.sh-top--phone { padding: 0 4px 0 4px; gap: 2px; height: 56px; }
-.sh-top--phone .sh-brand { width: auto; padding: 0 8px; min-height: 44px; min-width: 44px; justify-content: center; }
-.sh-top--phone .ds-iconbtn { width: 44px; height: 44px; }
+/* my-house shell – phone layout (ux-v2 S6p, spec §11, Phone.dc.html): header, the four-item bottom navigation, phone
+   screens, the view-only part viewer with its bottom sheet. Loaded with the phone chunk (shell/phone). Targets ≥ 44 px,
+   primary actions ≥ 48 px at the bottom (thumb zone), safe-area insets, landscape, reflow at 320 px. */
+.sh-app.is-phone { display: block; height: 100vh; height: 100dvh; overflow: hidden; }
+.sh-ph { display: flex; flex-direction: column; height: 100%; min-width: 0; background: var(--canvas); color: var(--ink); font-family: var(--font-ui); font-size: 15px;
+  padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); box-sizing: border-box; }
 
-/* ---------- phone bottom nav ---------- */
-.sh-bnav { grid-area: bnav; display: grid; grid-template-columns: repeat(5, 1fr); height: 64px; padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--line); z-index: 20; }
-.sh-bnav__item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: none; color: var(--ink-3); font-size: 11px; font-weight: 500; text-decoration: none; min-height: 44px; cursor: pointer; }
-.sh-bnav__item.is-active { color: var(--accent-strong); }
-.sh-bnav__item.is-active .sh-rail__icon { background: var(--accent-tint); border-radius: 999px; padding: 2px 14px; }
-.sh-bnav__plus { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; margin-top: -6px; }
-.is-phone .sh-page { padding: 16px 12px 24px; gap: 16px; }
-.is-phone .sh-pagehead { flex-direction: column; align-items: stretch; }
-.is-phone .sh-pagehead .ds-row > * { flex: 1; }
-.is-phone .sh-filters > * { flex: 1 1 40%; width: auto !important; }
-.is-phone .sh-filters > div:first-child { flex-basis: 100%; }
-.is-phone .sh-filters .ds-select { min-width: 0; }
-.is-phone .sh-split { flex-direction: column; } .is-phone .sh-detail { width: 100%; position: static; }
-.is-phone .sh-wshead { padding: 10px 12px 0; }
-.is-phone .sh-inputrow { grid-template-columns: 1fr; }
-.is-phone .sh-details { grid-template-columns: 1fr; }
-.is-phone .sh-cv__body { flex-direction: column; }
-.is-phone .sh-cv__pane { width: 100% !important; max-height: 42%; border-left: 0; border-top: 1px solid var(--line); }
-.is-phone .sh-edhead { padding: 0 4px 0 12px; gap: 4px; }
-.sh-edpane.is-sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 60%; z-index: 30; border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--surface); box-shadow: var(--float-shadow); flex-direction: column; }
-.sh-edpane.is-sheet .ds-pane { width: 100%; border-left: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; }
-.sh-switch { display: flex; flex-direction: column; }
-.sh-switch__row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font: 15px var(--font-ui); color: var(--ink); }
-.sh-switch__row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.sh-edpane.is-sheet.is-detent-0 { height: 22%; } .sh-edpane.is-sheet.is-detent-1 { height: 60%; } .sh-edpane.is-sheet.is-detent-2 { height: 92%; }
-.sh-sheetgrab { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 44px; border: 0; background: none; cursor: grab; }
-.sh-sheetgrab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.sh-edtoolbar { display: flex; align-items: stretch; justify-content: space-around; border-top: 1px solid var(--line); background: var(--surface); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); flex: none; }
-.sh-edtoolbar__btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 56px; min-height: 48px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: 500 11px var(--font-ui); }
-.sh-edtoolbar__btn.is-active { background: var(--accent-tint); color: var(--accent-strong); }
-.sh-edtoolbar__btn:disabled { color: var(--muted); }
-.sh-edtoolbar__btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-html[data-touch=on] .ds-iconbtn, .is-phone .ds-iconbtn { min-width: 44px; min-height: 44px; }
+/* ---------- header ---------- */
+.sh-ph__top { flex: none; display: flex; align-items: center; gap: 4px; min-height: 56px; padding: env(safe-area-inset-top) 8px 0 4px; background: var(--surface); border-bottom: 1px solid var(--line); box-sizing: border-box; }
+.sh-ph__top .ds-iconbtn { width: 48px; height: 48px; min-width: 48px; }
+.sh-ph__topgap { width: 8px; flex: none; }
+.sh-ph__title { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-ph__top .sh-savestate { flex: none; max-width: 40%; }
+
+/* ---------- main ---------- */
+.sh-ph__main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-bottom: 96px; display: flex; flex-direction: column; }
+.sh-ph__main:focus { outline: none; }
+.sh-ph__main > .sh-errbanner, .sh-ph__main > [role=alert] { margin: 8px 12px 0; }
+
+/* ---------- bottom navigation: exactly four labelled destinations ---------- */
+.sh-pnav { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 20; }
+.sh-pnav__item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; min-width: 0; padding: 4px 2px; color: var(--ink-2); font-size: 12px; font-weight: 500; text-decoration: none; text-align: center; line-height: 1.2; }
+.sh-pnav__item span { max-width: 100%; overflow-wrap: anywhere; }
+.sh-pnav__item.is-active { color: var(--accent-strong); font-weight: 600; box-shadow: inset 0 3px 0 var(--accent); }
+.sh-pnav__item:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 8px; }
+
+/* ---------- screens ---------- */
+.sh-ph__screen { flex: 1 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 0; box-sizing: border-box; min-width: 0; }
+.sh-ph__screen > .ds-state { margin-top: 24px; }
+.sh-ph__h2 { margin: 4px 0 0; font-size: 18px; font-weight: 600; }
+.sh-ph__h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--ink-2); text-transform: none; }
+.sh-ph__hint, .sh-ph__text { margin: 0; color: var(--ink-2); line-height: 1.45; }
+.sh-ph__note { margin: 0; padding: 10px 12px; border-radius: var(--radius-card); background: var(--info-bg); color: var(--ink); font-size: 14px; line-height: 20px; }
+.sh-ph__link { color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; }
+.sh-ph__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sh-ph__row { box-sizing: border-box; width: 100%; min-height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main chev" "sub chev"; align-items: center; column-gap: 8px; padding: 8px 12px 8px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--ink); text-decoration: none; text-align: left; font: inherit; cursor: pointer; }
+button.sh-ph__row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "icon main chev"; color: var(--ink); }
+.sh-ph__row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sh-ph__rowmain { grid-area: main; font-weight: 600; overflow-wrap: anywhere; }
+.sh-ph__rowsub { grid-area: sub; font-size: 14px; color: var(--ink-2); }
+.sh-ph__chev { grid-area: chev; color: var(--ink-3); }
+.sh-ph__card { padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); display: flex; flex-direction: column; gap: 8px; }
+.sh-ph__stage { margin: 0; font-weight: 600; }
+.sh-ph__bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.sh-ph__bar > span { height: 6px; border-radius: 3px; background: var(--line-strong); }
+.sh-ph__bar > span.is-done { background: var(--accent); }
+.sh-ph__bar > span.is-now { background: var(--surface); border: 2px solid var(--accent); box-sizing: border-box; }
+.sh-ph__ok, .sh-ph__warn { margin: 0; font-size: 14px; }
+.sh-ph__ok { color: var(--success-fg); } .sh-ph__warn { color: var(--warning-fg); font-weight: 600; }
+.sh-ph__group { display: flex; flex-direction: column; gap: 8px; }
+.sh-ph__desk { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.sh-ph__deskicon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--accent-tint); color: var(--accent-strong); }
+/* one primary action per screen: bottom, full width, ≥ 48 px – in the thumb zone above the navigation */
+.sh-ph__actions { position: sticky; bottom: 0; margin: auto -16px 0; padding: 12px 16px 12px; display: flex; flex-direction: column; gap: 4px; background: linear-gradient(to bottom, transparent, var(--canvas) 12px); }
+.sh-ph__actions .ds-btn { width: 100%; min-height: 52px; justify-content: center; font-size: 16px; }
+.sh-ph__actions .ds-btn--ghost { min-height: 44px; }
+.sh-ph-desk { max-width: 640px; }
+
+/* ---------- Measure ---------- */
+.sh-capture { width: 100%; flex: 1 0 auto; display: flex; flex-direction: column; }
+
+/* ---------- part viewer (view only) ---------- */
+.sh-ph--viewer .sh-ph__main { overflow: hidden; }
+.sh-pv { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sh-pv__line { flex: none; margin: 0; display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 44px; box-sizing: border-box; background: var(--info-bg); color: var(--ink); font-size: 13px; line-height: 18px; border-bottom: 1px solid var(--line); }
+.sh-pv__line > span { flex: 1; min-width: 0; }
+.sh-pv__line .ds-btn { flex: none; min-height: 44px; }
+.sh-pv__canvas { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.sh-pv__canvas > .mh-editor, .sh-pv__canvas > .sh-page, .sh-pv__canvas > .ds-state { flex: 1; min-height: 0; }
+.sh-pv__canvas > .mh-editor { display: flex; flex-direction: column; overflow: hidden; }
+.sh-pv__canvas > .mh-editor > * { flex: 1; min-height: 0; }
+.sh-pv__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* the sheet sits below the drawing (never over it): focus in the drawing is never covered (2.4.11) */
+.sh-pv__sheet { position: relative; flex: none; z-index: 30; height: 46%; min-height: 160px; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius-card) var(--radius-card) 0 0; box-shadow: var(--float-shadow); border-top: 1px solid var(--line); }
+.sh-pv.is-full .sh-pv__sheet { height: 88%; }
+.sh-pv__sheethead { flex: none; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; padding: 0 4px; border-bottom: 1px solid var(--line); }
+.sh-pv__grab { width: 48px; height: 44px; border: 0; background: none; display: grid; place-items: center; cursor: pointer; border-radius: 8px; }
+.sh-pv__grab > span { width: 32px; height: 4px; border-radius: 2px; background: var(--ink-3); }
+.sh-pv__grab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sh-pv__sheettitle { margin: 0; font-size: 15px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-pv__sheetbody { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.sh-pv__h3 { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.sh-pv__empty { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--ink-2); font-size: 14px; line-height: 20px; }
+.sh-pv__empty svg { flex: none; margin-top: 1px; }
+/* legacy editors inside the viewer: their own desktop inspector / tool strip stay hidden (the host's sheet shows the
+   selection) until each editor declares its chrome (S3/S4/S6 migrations remove these classes) */
+.sh-pv__canvas .mh-editor .fp-inspector, .sh-pv__canvas .mh-editor .fp-keypad-btn, .sh-pv__canvas .mh-editor .fp-empty button { display: none; }
+.sh-pv__canvas .mh-editor .fp-main { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+
+/* ---------- touch targets everywhere on the phone ---------- */
+.is-phone .ds-iconbtn { min-width: 44px; min-height: 44px; }
+.is-phone .ds-btn { min-height: 44px; }
+
+/* ---------- landscape phones: compact header and navigation, more room for the content ---------- */
+@media (max-height: 519px) {
+  .sh-ph__top { min-height: 48px; }
+  .sh-ph__top .ds-iconbtn { width: 44px; height: 44px; min-width: 44px; }
+  .sh-pnav__item { flex-direction: row; gap: 6px; min-height: 44px; }
+  .sh-ph__screen { padding-top: 8px; }
+  .sh-pv__sheet { height: 70%; }
+  .sh-ph__actions { position: static; flex-direction: row; flex-wrap: wrap; }
+  .sh-ph__actions .ds-btn { flex: 1 1 200px; width: auto; }
+}
+@media (max-width: 359px) {
+  .sh-pnav__item { font-size: 11px; }
+  .sh-ph__screen { padding: 12px 12px 0; }
+  .sh-ph__actions { margin: auto -12px 0; padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .sh-pv__sheet { transition: none; } }

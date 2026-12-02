@@ -96,8 +96,10 @@ describe('CaptureFlow renders on the server (smoke)', () => {
       },
     };
     const html = renderToString(createElement(CaptureFlow, { runtime: fake(snapshot({ current, outputs: { plan: { level: LEVEL } } })), locale: 'en', initial: { ws: 'demo', survey: 'spec', room: 'R01' } }));
-    expect(html).toContain('R01 S1 finished');
-    expect(html).toContain('Next:');
+    expect(html.replace(/<!-- -->/g, '')).toContain('Measuring: Łazienka');
+    expect(html).toContain('Wall 1 of 4.');
+    expect(html).toContain('Length of wall 1');
+    expect(html).toContain('Save and go to wall 2');
   });
 });
 
@@ -113,5 +115,30 @@ describe('sketch view lines over the plan (E13-F01-S05)', () => {
     const b = lines.find(l => l.key === 'm4')!.b;
     expect(Math.hypot(b[0] - 2660, b[1] - 800)).toBeCloseTo(120, 3);   // to the start of D1, 120 mm inside the room
     expect(lines.every(l => l.status === 'measured')).toBe(true);
+  });
+});
+
+describe('guided wall-by-wall measuring (ux-v2 S6p)', async () => {
+  const { plausibility, wallSlots, oppositeIndex, upsertDraft } = await import('./logic');
+  const room = roomsOf(LEVEL)[0];
+  const walls = wallSlots(roomSlots(room));
+  it('walks the four sides; the opposite wall of a rectangle is two sides on', () => {
+    expect(walls.map(w => w.id)).toEqual(['R01.S1|length||', 'R01.S2|length||', 'R01.S3|length||', 'R01.S4|length||']);
+    expect(oppositeIndex(2, 4)).toBe(0);
+    expect(oppositeIndex(1, 5)).toBeUndefined();
+  });
+  it('compares with the measured opposite wall, else with the plan, and states the tolerance', () => {
+    const values = new Map([[walls[0].id, 2510]]);
+    expect(plausibility(2513, 2, walls, values, 5)).toEqual({ ref: 'opposite', refValue: 2510, diff: 3, ok: true });
+    expect(plausibility(2560, 2, walls, values, 5)!.ok).toBe(false);
+    const p = plausibility(3990, 1, walls, values, 5)!;
+    expect(p.ref).toBe('plan');
+    expect(p.ok).toBe(false);
+  });
+  it('re-measuring a wall replaces its reading in the phone outbox', () => {
+    const mk = (v: number, seq: number) => makeDraft({ slot: walls[0], label: 'S1', value: v, expression: `${v}mm`, status: 'measured', by: 'owner', at: 'x', seq });
+    const out = upsertDraft(upsertDraft([], mk(2500, 1)), mk(2510, 2));
+    expect(out.map(d => d.value_mm)).toEqual([2510]);
+    expect(makeDraft({ slot: walls[0], label: 'S1', value: 1, expression: '1mm', status: 'measured', by: 'o', at: 'x', seq: 3, note: 'Photo: p.jpg' }).note).toBe('Photo: p.jpg');
   });
 });

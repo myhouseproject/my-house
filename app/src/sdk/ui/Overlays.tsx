@@ -1,11 +1,16 @@
 // Small overlay primitives for editors: bottom sheet (phone inspector), context menu (right click / long-press),
 // shortcut sheet ('?'), and a phone-size hook.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ACTIONS, SCHEMES, type SchemeId } from './keyboard';
 import { L } from './i18n';
 import { ProvenanceLegend } from './ProvenanceGlyph';
 
+/** ux-v2 S6p (additive): true inside the phone part viewer (shell/phone/PartViewer). The host shows the part view-only
+ *  with no tools and its own bottom sheet, so editors render their framed layout there (useIsPhone() → false). */
+export const PhoneViewerContext = createContext(false);
+
 export function useIsPhone(maxWidth = 767): boolean {
+  const inViewer = useContext(PhoneViewerContext);
   const q = `(max-width: ${maxWidth}px)`;
   const [m, setM] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches);
   useEffect(() => {
@@ -14,7 +19,7 @@ export function useIsPhone(maxWidth = 767): boolean {
     on(); mq.addEventListener?.('change', on);
     return () => mq.removeEventListener?.('change', on);
   }, [q]);
-  return m;
+  return m && !inViewer;
 }
 
 /** Bottom sheet with a peek height; drag handle toggles expanded (tap alternative to dragging). */
