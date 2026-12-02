@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
-import type { EditorProps } from '../../../sdk';
+import type { EditorProps, LoadedComponent } from '../../../sdk';
 import { applyCommand, computeOutput } from '../../../sdk';
 import { basicMainFields, captureChrome } from '../../../sdk/conformance';
 import { chromeCommandIds, chromeCommands, chromeProblems, type EditorChrome } from '../../../sdk/chrome';
@@ -16,13 +16,15 @@ import { defaultRidgeAxis } from '../scene/roof';
 import { levelsFromInputs } from '../scene/levels';
 import { buildModelChrome, type ModelChromeActions, type ModelChromeState } from './chrome';
 import { objectActions, type ObjectDeps } from './objectActions';
-import { SHAPE_OPTIONS, shapeOf, withShape } from './PropsPane';
+import { effectiveRoof, RoofProps, SHAPE_OPTIONS, shapeOf, uniformRoof, withOverhang, withPitch, withShape } from './PropsPane';
+import { payloadOfRoof, toPutRoof, type RoofPayload } from '../scene/roof';
+import type { ModelPart } from '../model';
 import Editor from './ModelEditor';
 
 const cases = async () => (await model.fixtures!()).cases;
 const outputsOf = (c: Awaited<ReturnType<typeof cases>>[number]) => Object.fromEntries(Object.keys(model.outputs).map(p => [p, computeOutput(model, c.component, p, c.inputs)]));
-async function capture(caseIdx: number, selection: string[] = [], mode: 'basic' | 'pro' = 'basic') {
-  const c = (await cases())[caseIdx];
+async function capture(caseIdx: number, selection: string[] = [], mode: 'basic' | 'pro' = 'basic', parts?: LoadedComponent['parts']) {
+  const c0 = (await cases())[caseIdx], c = parts ? { ...c0, component: { ...c0.component, parts } } : c0;
   const props = {
     component: c.component, status: undefined, inputs: c.inputs, outputs: outputsOf(c), locale: 'en', dispatch: () => undefined, selection, select: () => undefined,
     project: { workspace: { id: 'demo' } as never, components: { model: c.component } }, blobUrl: (p: string) => p,
@@ -195,5 +197,55 @@ describe('roof data read by the sections (D1, model side)', () => {
     const l1 = levelsFromInputs(c.inputs).find(l => l.id === 'L1')!, overhang = 500;
     expect(eaveBySection).toBeCloseTo(l1.elevation + l1.wallTop - overhang * t, 0);
     expect(w).toBeGreaterThan(d);                       // fixture: ridge along x is the longer side → the section agrees
+  });
+});
+
+describe('roofs with per-side slopes (edges) – never lost on an edit', () => {
+  const E = (side: 'N' | 'E' | 'S' | 'W', slope: boolean, pitchDeg: number, overhang_mm: number) => ({ side, slope, pitchDeg, overhang_mm });
+  const mixed: RoofPayload = { id: 'RF1', kind: 'gable', pitchDeg: 40, overhang: 500, edges: [E('N', true, 40, 500), E('E', false, 0, 300), E('S', true, 30, 800), E('W', false, 0, 300)] };
+  const even: RoofPayload = { id: 'RF1', kind: 'gable', pitchDeg: 35, overhang: 500, edges: [E('N', true, 35, 500), E('E', false, 0, 500), E('S', true, 35, 500), E('W', false, 0, 500)] };
+  it('the put payload carries the edges', () => {
+    expect(toPutRoof(mixed, 'L1').edges).toEqual(mixed.edges);
+  });
+  it('even sides: a new overhang / pitch goes to every side explicitly; a new shape rebuilds the sides', () => {
+    expect(withOverhang(even, 700).edges!.map(e => e.overhang_mm)).toEqual([700, 700, 700, 700]);
+    expect(withPitch(even, 42).edges!.map(e => e.pitchDeg)).toEqual([42, 0, 42, 0]);
+    const hip = withShape(even, 'hip');
+    expect(hip.edges!.map(e => [e.side, e.slope, e.pitchDeg, e.overhang_mm])).toEqual([['N', true, 35, 500], ['E', true, 35, 500], ['S', true, 35, 500], ['W', true, 35, 500]]);
+    expect(effectiveRoof(hip)).toMatchObject({ kind: 'hip', pitchDeg: 35, mixed: false });
+  });
+  it('different sides: shown as they are, fields read-only, "Make all sides the same" is explicit', () => {
+    expect(effectiveRoof(mixed)).toMatchObject({ kind: 'gable', pitchDeg: 40, overhang: 800, mixed: true });
+    const puts: [RoofPayload, string][] = [];
+    const h = renderToStaticMarkup(<RoofProps roof={{ ...mixed, level: 'L1' }} levels={[]} defaultAxis="x" facts={{ ridge: 6000, area: 100 }} locale="en" mode="basic" readOnly={false} put={(r, _l, label) => puts.push([r, label])} />);
+    expect(h).toContain('different slopes per side');
+    expect(h).toContain('data-testid="me-roof-uniform"');
+    expect(h).toMatch(/data-me-focus="overhang"[^>]*readOnly|readOnly=""[^>]*data-me-focus="overhang"|data-me-focus="overhang"[^>]*readonly/i);
+    expect(h).not.toContain('me-ridge');                         // the aggregate facts are not this roof – not shown
+    expect(h).toContain('Slopes per side');
+    expect(uniformRoof(mixed)).toEqual({ id: 'RF1', kind: 'gable', pitchDeg: 40, overhang: 800, ridgeAxis: 'x' });
+  });
+  it('through the command: an overhang change on an even per-side roof keeps per-side data', async () => {
+    const c = (await cases())[1];
+    const withEdges = applyCommand(model, c.component, 'model.putRoof', toPutRoof(even, 'L1'));
+    const stored = (withEdges['model.yaml'] as ModelPart).roofs[0];
+    const next = applyCommand(model, { ...c.component, parts: withEdges }, 'model.putRoof', toPutRoof(withOverhang(payloadOfRoof(stored), 650), 'L1'));
+    expect((next['model.yaml'] as ModelPart).roofs[0].edges!.map(e => [e.side, e.slope, e.pitchDeg, e.overhang_mm])).toEqual([['N', true, 35, 650], ['E', false, 0, 650], ['S', true, 35, 650], ['W', false, 0, 650]]);
+  });
+  it('the real editor: a mixed roof selected → read-only fields and the uniform action', async () => {
+    const c = (await cases())[1];
+    const parts = applyCommand(model, c.component, 'model.putRoof', toPutRoof(mixed, 'L1'));
+    const b = await capture(1, ['demo/model#RF1'], 'basic', parts), h = html(b);
+    expect(h).toContain('data-testid="me-roof-uniform"');
+    expect(await basicMainFields(b)).toBeLessThanOrEqual(6);
+  });
+});
+
+describe('shape without a stored ridge direction (S4a review)', () => {
+  it('falls back to the kernel default – the longer side of the footprint', () => {
+    expect(shapeOf({ kind: 'gable' }, 'y')).toBe('gable-y');
+    expect(shapeOf({ kind: 'mono' }, 'y')).toBe('mono-y');
+    const h = renderToStaticMarkup(<RoofProps roof={{ id: 'RF1', kind: 'gable', pitchDeg: 38, overhang: 500, level: 'L0' }} levels={[]} defaultAxis="y" facts={{}} locale="en" mode="basic" readOnly={false} put={() => undefined} />);
+    expect(h).toMatch(/<option value="gable-y" selected=""/);
   });
 });

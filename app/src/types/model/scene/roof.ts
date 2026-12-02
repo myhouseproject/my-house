@@ -1,7 +1,7 @@
 // Roof and slab tools (E16-F02-S01): the inspector edits a roof per footprint edge (pitch, overhang, gable end);
 // the draft maps onto the model's own `model.putRoof` payload when representable and is previewed locally until saved.
 // Plan axes: N = min y edge, S = max y, W = min x, E = max x (plan drawn north-up, y down). Lengths mm.
-import type { P3, Rect } from '../model';
+import type { P3, Rect, RoofEdgeS } from '../model';
 import type { ModelCommands, Pt } from './routing';
 
 export type Side = 'N' | 'E' | 'S' | 'W';
@@ -9,9 +9,14 @@ export const SIDES: Side[] = ['N', 'E', 'S', 'W'];
 export interface RoofEdge { side: Side; slope: boolean; pitchDeg: number; overhang: number }
 export interface RoofDraft { id: string; level: string; edges: RoofEdge[]; footprint?: Pt[] }
 /** Roof shape (level-independent); `toPutRoof` adds the level and the payload naming of model.putRoof. */
-export interface RoofPayload { id: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] }
+export interface RoofPayload { id: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[];
+  /** Per-side slopes (R2): override kind / pitch / overhang when present – always passed through on a put. */
+  edges?: RoofEdgeS[] }
 export const toPutRoof = (r: RoofPayload, level: string): ModelCommands['model.putRoof'] =>
-  ({ id: r.id, level, kind: r.kind, pitchDeg: r.pitchDeg, overhang_mm: r.overhang, ...(r.ridgeAxis && (r.kind === 'gable' || r.kind === 'mono') ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}) });
+  ({ id: r.id, level, kind: r.kind, pitchDeg: r.pitchDeg, overhang_mm: r.overhang, ...(r.ridgeAxis && (r.kind === 'gable' || r.kind === 'mono') ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}), ...(r.edges ? { edges: r.edges.map(e => ({ ...e })) } : {}) });
+/** A stored model roof (model.yaml) → the put payload, per-side data included (never dropped on an edit). */
+export const payloadOfRoof = (r: { id: string; kind: RoofPayload['kind']; pitchDeg: { value: number }; overhang_mm: { value: number }; ridgeAxis?: 'x' | 'y'; footprint?: Pt[]; edges?: RoofEdgeS[] }): RoofPayload =>
+  ({ id: r.id, kind: r.kind, pitchDeg: r.pitchDeg.value, overhang: r.overhang_mm.value, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}), ...(r.edges ? { edges: r.edges.map(e => ({ ...e })) } : {}) });
 /** A stored model roof (model.yaml) → draft. */
 export const roofFromModel = (r: { id: string; level: string; kind: RoofPayload['kind']; pitchDeg: { value: number }; overhang_mm: { value: number }; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] }): RoofDraft =>
   roofFromPayload({ id: r.id, kind: r.kind, pitchDeg: r.pitchDeg.value, overhang: r.overhang_mm.value, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}) }, r.level);

@@ -13,7 +13,9 @@ import { DecisionBar, type ResistDecision } from '../../../sdk/ui';
 import { Banner, Button, FieldHeader, FieldList, FieldRow, NumberField, PropsSection, Select, StateView } from '../../../sdk/ui/kit';
 import type { HeightInfo, HeightScope } from '../scene/heights';
 import type { LevelInfo, LevelOpening, LevelRoom, LevelWall } from '../scene/levels';
-import type { RoofPayload } from '../scene/roof';
+import { roofFromPayload, type RoofPayload } from '../scene/roof';
+import { kindOfEdges } from '../roofedges';
+import type { RoofEdgeS } from '../model';
 
 /** Field marker the editor focuses from the on-object toolbar ("Pitch", "Move", "Clear height" …). */
 export const FOCUS_ATTR = 'data-me-focus';
@@ -24,18 +26,44 @@ export const SHAPE_OPTIONS: { value: RoofShape; label: string }[] = [
   { value: 'gable-x', label: 'Gable – ridge left to right' },
   { value: 'gable-y', label: 'Gable – ridge top to bottom' },
   { value: 'hip', label: 'Hip' },
-  { value: 'mono-x', label: 'Mono-pitch – low side at the plan bottom' },
-  { value: 'mono-y', label: 'Mono-pitch – low side at the plan right' },
+  { value: 'mono-x', label: 'Mono-pitch – ridge left to right' },
+  { value: 'mono-y', label: 'Mono-pitch – ridge top to bottom' },
   { value: 'flat', label: 'Flat' },
 ];
-export const shapeOf = (r: Pick<RoofPayload, 'kind' | 'ridgeAxis'>): RoofShape =>
-  r.kind === 'gable' || r.kind === 'mono' ? `${r.kind}-${r.ridgeAxis ?? 'x'}` as RoofShape : r.kind;
-/** A roof with a new shape: the pitch comes back (38°) when a flat roof gets slopes. */
-export function withShape(r: RoofPayload, s: RoofShape): RoofPayload {
-  const [kind, axis] = s.split('-') as [RoofPayload['kind'], 'x' | 'y' | undefined];
-  const pitchDeg = kind === 'flat' ? 0 : r.pitchDeg > 0 ? r.pitchDeg : 38;
+/** The shape shown for a roof. Without a stored ridge direction the kernel runs the ridge along the longer side of the
+ *  footprint – `fallback` is that direction (defaultRidgeAxis of the level), so the option matches the drawn roof. */
+export const shapeOf = (r: Pick<RoofPayload, 'kind' | 'ridgeAxis'>, fallback: 'x' | 'y' = 'x'): RoofShape =>
+  r.kind === 'gable' || r.kind === 'mono' ? `${r.kind}-${r.ridgeAxis ?? fallback}` as RoofShape : r.kind;
+
+/** What the roof really is: per-side slopes (`edges`, R2) win over kind / pitch / overhang. `mixed` = the sides differ
+ *  (pitch or overhang, or two adjacent slopes) – no single shape / pitch / overhang describes it. */
+export function effectiveRoof(r: RoofPayload): RoofPayload & { mixed: boolean } {
+  if (!r.edges) return { ...r, mixed: false };
+  const k = kindOfEdges(r.edges);
   const { ridgeAxis: _a, ...rest } = r;
-  return { ...rest, kind, pitchDeg, ...(axis ? { ridgeAxis: axis } : {}) };
+  return { ...rest, kind: k.kind, pitchDeg: k.pitchDeg, overhang: k.overhang, ...(k.ridgeAxis ? { ridgeAxis: k.ridgeAxis } : {}), mixed: !k.exact };
+}
+const edgesOf = (r: RoofPayload): RoofEdgeS[] => roofFromPayload({ ...r, edges: undefined }, '').edges.map(e => ({ side: e.side, slope: e.slope, pitchDeg: e.pitchDeg, overhang_mm: e.overhang }));
+/** A roof with a new shape: the pitch comes back (38°) when a flat roof gets slopes; per-side data is rebuilt for the
+ *  new shape (same pitch and overhang on every side) – never dropped. */
+export function withShape(r: RoofPayload, s: RoofShape): RoofPayload {
+  const e = effectiveRoof(r);
+  const [kind, axis] = s.split('-') as [RoofPayload['kind'], 'x' | 'y' | undefined];
+  const pitchDeg = kind === 'flat' ? 0 : e.pitchDeg > 0 ? e.pitchDeg : 38;
+  const { ridgeAxis: _a, mixed: _m, edges: _e, ...rest } = e;
+  const next: RoofPayload = { ...rest, kind, pitchDeg, ...(axis ? { ridgeAxis: axis } : {}) };
+  return r.edges ? { ...next, edges: edgesOf(next) } : next;
+}
+/** New pitch on every sloped side (per-side data kept). */
+export const withPitch = (r: RoofPayload, v: number): RoofPayload =>
+  ({ ...r, pitchDeg: v, ...(r.edges ? { edges: r.edges.map(e => (e.slope ? { ...e, pitchDeg: v } : e)) } : {}) });
+/** New overhang on every side (per-side data kept). */
+export const withOverhang = (r: RoofPayload, v: number): RoofPayload =>
+  ({ ...r, overhang: v, ...(r.edges ? { edges: r.edges.map(e => ({ ...e, overhang_mm: v })) } : {}) });
+/** "Make all sides the same": the closest single shape (the kernel's: largest pitch and overhang), without per-side data. */
+export function uniformRoof(r: RoofPayload): RoofPayload {
+  const { mixed: _m, edges: _e, ...rest } = effectiveRoof(r);
+  return rest;
 }
 
 const mm = (v: number, l: 'pl' | 'en') => `${fmtNum(v, l)} mm`;
@@ -48,36 +76,51 @@ export interface Common { locale: 'pl' | 'en'; mode: 'basic' | 'pro'; readOnly: 
 export interface RoofInput extends Common {
   roof: RoofPayload & { level: string };
   levels: LevelInfo[];
+  /** Ridge direction the kernel uses when none is stored (the longer side of the level's footprint). */
+  defaultAxis: 'x' | 'y';
   facts: { ridge?: number; eave?: number; base?: number; area?: number };
   put(r: RoofPayload, level: string, label: string): void;
 }
+const SIDE_NAME: Record<RoofEdgeS['side'], string> = { N: 'Top side of the plan', E: 'Right side', S: 'Bottom side', W: 'Left side' };
 export function RoofProps(p: RoofInput) {
-  const { roof: r, locale } = p, flat = r.kind === 'flat';
-  const put = (n: RoofPayload, label: string, level = r.level) => { if (!p.readOnly) p.put(n, level, label); };
+  const { roof: stored, locale } = p, r = effectiveRoof(stored), flat = r.kind === 'flat';
+  const ro = p.readOnly || r.mixed;
+  const put = (n: RoofPayload, label: string, level = stored.level) => { if (!p.readOnly) p.put(n, level, label); };
+  const shape = shapeOf(r, p.defaultAxis);
+  // per-side roofs whose sides differ: the aggregate values below are not the roof – no area / ridge facts either
+  const facts = r.mixed ? {} : p.facts;
   return <>
-    <FieldHeader title={`Roof ${r.id}`} kind="Roof" />
-    <Banner tone="neutral">The roof is made from the wall outline and follows the walls when they move. Change only what you want to change.</Banner>
+    <FieldHeader title={`Roof ${stored.id}`} kind="Roof" />
+    {r.mixed
+      ? <Banner tone="warning" action={!p.readOnly && <Button size="sm" onClick={() => put(uniformRoof(stored), `Roof ${stored.id}: all sides ${r.kind === 'flat' ? 'flat' : `${fmtNum(r.pitchDeg, locale, 1)}°`}, overhang ${fmtNum(r.overhang, locale)} mm`)} data-testid="me-roof-uniform">
+          Make all sides the same</Button>}>
+          This roof has different slopes per side, so its shape, pitch and overhang cannot be changed here as one value. “Make all sides the same” turns it into a {SHAPE_OPTIONS.find(o => o.value === shape)?.label.toLowerCase()} roof{flat ? '' : ` at ${fmtNum(r.pitchDeg, locale, 1)}°`} with a {fmtNum(r.overhang, locale)} mm overhang (Ctrl Z undoes it).
+        </Banner>
+      : <Banner tone="neutral">The roof is made from the wall outline and follows the walls when they move. Change only what you want to change.</Banner>}
     <PropsSection tier="main">
-      <Select label="Shape" value={shapeOf(r)} options={SHAPE_OPTIONS} disabled={p.readOnly} {...focus('shape')}
-        onChange={v => put(withShape(r, v as RoofShape), `Roof ${r.id}: ${SHAPE_OPTIONS.find(o => o.value === v)?.label.toLowerCase() ?? v}`)} />
-      {!flat && <NumberField label="Pitch" kind="number" unit="°" value={r.pitchDeg} min={1} max={74} step={1} locale={locale} readOnly={p.readOnly} {...focus('pitch')}
-        onCommit={v => { const d = Math.round(v * 10) / 10; if (d !== r.pitchDeg) put({ ...r, pitchDeg: d }, `Roof ${r.id}: pitch ${fmtNum(d, locale, 1)}°`); }} />}
-      <NumberField label="Overhang" value={r.overhang} min={0} max={2000} step={50} locale={locale} readOnly={p.readOnly} {...focus('overhang')}
-        hint="Measured from the outer wall face." onCommit={v => { const o = Math.round(v); if (o !== r.overhang) put({ ...r, overhang: o }, `Roof ${r.id}: overhang ${o} mm`); }} />
-      {p.facts.area !== undefined && <FieldRow label="Roof area" value={<span className="ds-num">{fmtNum(p.facts.area, locale, 1)} m²</span>} />}
-      {p.facts.ridge !== undefined && <FieldRow label="Ridge height" value={<span className="ds-num" data-testid="me-ridge">{metres(p.facts.ridge, locale)}</span>} />}
+      <Select label="Shape" value={shape} options={SHAPE_OPTIONS} disabled={ro} {...focus('shape')}
+        onChange={v => put(withShape(stored, v as RoofShape), `Roof ${stored.id}: ${SHAPE_OPTIONS.find(o => o.value === v)?.label.toLowerCase() ?? v}`)} />
+      {!flat && <NumberField label={r.mixed ? 'Steepest pitch' : 'Pitch'} kind="number" unit="°" value={r.pitchDeg} min={1} max={74} step={1} locale={locale} readOnly={ro} {...focus('pitch')}
+        onCommit={v => { const d = Math.round(v * 10) / 10; if (d !== r.pitchDeg) put(withPitch(stored, d), `Roof ${stored.id}: pitch ${fmtNum(d, locale, 1)}°`); }} />}
+      <NumberField label={r.mixed ? 'Largest overhang' : 'Overhang'} value={r.overhang} min={0} max={2000} step={50} locale={locale} readOnly={ro} {...focus('overhang')}
+        hint="Measured from the outer wall face." onCommit={v => { const o = Math.round(v); if (o !== r.overhang) put(withOverhang(stored, o), `Roof ${stored.id}: overhang ${o} mm`); }} />
+      {facts.area !== undefined && <FieldRow label="Roof area" value={<span className="ds-num">{fmtNum(facts.area, locale, 1)} m²</span>} />}
+      {facts.ridge !== undefined && <FieldRow label="Ridge height" value={<span className="ds-num" data-testid="me-ridge">{metres(facts.ridge, locale)}</span>} />}
     </PropsSection>
-    <PropsSection tier="more" kind="roof" marked={p.levels.length > 1 && r.level !== p.levels[p.levels.length - 1]?.id}>
-      <Select label="Sits on the walls of" value={r.level} disabled={p.readOnly} options={p.levels.map(l => ({ value: l.id, label: l.name }))}
-        onChange={v => put(r, `Roof ${r.id}: on ${p.levels.find(l => l.id === v)?.name ?? v}`, v)} />
+    {stored.edges && <PropsSection tier="more" kind="roof-sides" marked={r.mixed} title="Slopes per side">
+      <FieldList className="ds-flist" rows={stored.edges.map(e => [SIDE_NAME[e.side], `${e.slope ? `${fmtNum(e.pitchDeg, locale, 1)}°` : 'gable end'} · overhang ${fmtNum(e.overhang_mm, locale)} mm`] as [string, string])} />
+    </PropsSection>}
+    <PropsSection tier="more" kind="roof" marked={p.levels.length > 1 && stored.level !== p.levels[p.levels.length - 1]?.id}>
+      <Select label="Sits on the walls of" value={stored.level} disabled={p.readOnly} options={p.levels.map(l => ({ value: l.id, label: l.name }))}
+        onChange={v => put(stored, `Roof ${stored.id}: on ${p.levels.find(l => l.id === v)?.name ?? v}`, v)} />
     </PropsSection>
     <PropsSection tier="technical" mode={p.mode}>
       <FieldList className="ds-flist" rows={[
-        ['Element', r.id],
-        ['Kind', r.kind],
-        ...(r.ridgeAxis ? [['Ridge direction', r.ridgeAxis === 'x' ? 'left to right' : 'top to bottom'] as [string, string]] : []),
-        ...(p.facts.eave !== undefined ? [['Eaves height', metres(p.facts.eave, locale)] as [string, string]] : []),
-        ...(p.facts.base !== undefined ? [['Wall plate height', metres(p.facts.base, locale)] as [string, string]] : []),
+        ['Element', stored.id],
+        ['Kind', stored.edges ? `${r.kind} (per side)` : r.kind],
+        ...(r.kind === 'gable' || r.kind === 'mono' ? [['Ridge direction', (r.ridgeAxis ?? p.defaultAxis) === 'x' ? 'left to right' : 'top to bottom'] as [string, string]] : []),
+        ...(facts.eave !== undefined ? [['Eaves height', metres(facts.eave, locale)] as [string, string]] : []),
+        ...(facts.base !== undefined ? [['Wall plate height', metres(facts.base, locale)] as [string, string]] : []),
       ]} />
     </PropsSection>
   </>;

@@ -1893,4 +1893,10 @@ same field frame as `Input`, keeps line breaks; used for the room card's Notes.
 - **Gaps (mockup commands that do not exist – not declared):** Walk mode (view bar "Walk", "Walk through the house"),
   sun date / time and shadows (view bar "Sun: 21 June, 12:00", "Sun and shadow"), Dormer, Roof window, Chimney,
   Facade, 360° panorama, Walkthrough link, Show recent changes, Catalog pane (roof windows, coverings), covering /
-  gutters / knee wall fields of the roof, per-plane pitch (putRoof takes one pitch and one overhang).
+  gutters / knee wall fields of the roof, editing per-side slopes in Properties (`model.putRoof` already takes `edges`:
+  the 3D editor passes them through on every put – even sides get an edited pitch / overhang on every side, roofs whose
+  sides differ show their real values read-only with an explicit "Make all sides the same" (one undo step); a per-side
+  editor in Properties is the gap).
+- **Review fixes (S4a):** `edges` were dropped by every Properties put (silent shape change) – fixed with tests; the shape
+  without a stored ridge direction falls back to the longer side of the level (kernel default); `ModelViewer` disposes
+  the renderer and removes its canvas when the start fails after attaching it (no orphan WebGL contexts on "Try again").

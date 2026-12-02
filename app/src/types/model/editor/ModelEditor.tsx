@@ -19,7 +19,7 @@ import { NAMED_VIEWS, snapMm, type NamedView, type Pose } from '../scene/camera'
 import { intersectBoxes, OPEN_BOX, type ClipBox } from '../scene/caps';
 import { toProject, toViewer, type V3 } from '../scene/geometry';
 import { applyLevelDefs, floorToFloor, levelExtent, levelsFromInputs, type LevelInfo } from '../scene/levels';
-import { defaultRidgeAxis, nextId, slabFromModel, slabPayload, toPutRoof, type RoofPayload, type SlabDraft } from '../scene/roof';
+import { defaultRidgeAxis, nextId, payloadOfRoof, slabFromModel, slabPayload, toPutRoof, type RoofPayload, type SlabDraft } from '../scene/roof';
 import { declutterLabels, labelWidth } from '../scene/labels';
 import { heightCommand, roomHeights, snapHeight, type HeightScope } from '../scene/heights';
 import { canRoute, ownerParamStatus, routeCommand, routeExplanation, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
@@ -34,7 +34,7 @@ import { useSavedViews } from './useSavedViews';
 import { ViewCube } from './ViewCube';
 import { buildModelChrome, type CameraView, type Layout, type Tool } from './chrome';
 import { objectActions, type FocusField, type SelKind } from './objectActions';
-import { FOCUS_ATTR, OpeningProps, PartProps, RoofProps, RoomProps, SurfaceProps, ToolProps, WallProps } from './PropsPane';
+import { FOCUS_ATTR, effectiveRoof, OpeningProps, PartProps, RoofProps, RoomProps, SurfaceProps, ToolProps, WallProps } from './PropsPane';
 import { ModelList } from './ListPane';
 
 interface Pending { owner: string; type: PlanCommandType; payload: PlanCommands[PlanCommandType]; expression?: string; reason: string; label: string }
@@ -152,6 +152,9 @@ export default function ModelEditor(props: EditorProps) {
   const ownPrefix = `${ws}/${myId}#`;
   const ownSel = selUrn?.startsWith(ownPrefix) ? selUrn.slice(ownPrefix.length) : selItem?.owner === myId ? selItem.element : null;
   const selRoof = ownSel ? own?.roofs.find(r => r.id === ownSel) : undefined;
+  /** What a stored roof really is (per-side slopes win over kind / pitch / overhang). */
+  const effRoof = (r: NonNullable<typeof own>['roofs'][number]) => effectiveRoof(payloadOfRoof(r as Parameters<typeof payloadOfRoof>[0]));
+  const roofWords = (r: NonNullable<typeof own>['roofs'][number]) => { const e = effRoof(r); return e.mixed ? 'different slopes per side' : e.kind === 'flat' ? 'flat' : `${e.kind === 'hip' ? 'hip' : e.kind === 'mono' ? 'mono-pitch' : 'gable'}, ${e.pitchDeg}°`; };
 
   const ownerLabel = (owner: string | null) => {
     if (!owner) return 'an unknown part';
@@ -480,7 +483,7 @@ export default function ModelEditor(props: EditorProps) {
   const camera: CameraView = dot(dir, NAMED_VIEWS.top) > 0.985 ? 'top' : 'outside';
   /** Enter on the drawing: the main field of the selection in Properties. */
   const editSelection = () => {
-    if (selRoof) focusField(selRoof.kind === 'flat' ? 'shape' : 'pitch');
+    if (selRoof) focusField(effRoof(selRoof).kind === 'flat' ? 'shape' : 'pitch');
     else if (sel?.wall || sel?.opening) focusField('move');
     else if (sel?.room) focusField('height');
   };
@@ -586,10 +589,11 @@ export default function ModelEditor(props: EditorProps) {
     const r = own?.roofs.find(x => x.id === id), b = (outputs.building as { roofs?: { urn: string; outline: [number, number][]; pitchDeg: number; ridge_mm: number }[] } | undefined)?.roofs?.find(x => x.urn.endsWith(`#${id}`));
     const lvl = levelById(r?.level);
     const base = lvl ? lvl.elevation + lvl.wallTop : undefined;
-    const tan = Math.tan(((r?.kind === 'flat' ? 0 : r?.pitchDeg.value ?? 0) * Math.PI) / 180);
+    const e = r ? effRoof(r) : null;
+    const tan = Math.tan(((e?.kind === 'flat' ? 0 : e?.pitchDeg ?? 0) * Math.PI) / 180);
     const planArea = b?.outline?.length ? Math.abs(b.outline.reduce((a, p, i) => { const q = b.outline[(i + 1) % b.outline.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 / 1e6 : undefined;
     return {
-      ridge: b?.ridge_mm, base, eave: base !== undefined && r ? base - r.overhang_mm.value * tan : undefined,
+      ridge: b?.ridge_mm, base, eave: base !== undefined && e ? base - e.overhang * tan : undefined,
       area: planArea !== undefined ? planArea / Math.cos(Math.atan(tan)) : undefined,
     };
   };
@@ -622,16 +626,17 @@ export default function ModelEditor(props: EditorProps) {
     if (!selUrn) {
       const r = own?.roofs[0];
       return <PartProps {...c} levels={levels} elementCount={scene.items.length}
-        roof={r ? { id: r.id, label: `Roof ${r.id}: ${r.kind === 'flat' ? 'flat' : `${r.kind === 'hip' ? 'hip' : r.kind === 'mono' ? 'mono-pitch' : 'gable'}, ${r.pitchDeg.value}°`}` } : null}
+        roof={r ? { id: r.id, label: `Roof ${r.id}: ${roofWords(r)}` } : null}
         canEditLevel={l => (c.readOnly ? false : canRoute(props, l.owner).ok)} setCeiling={(l, v, e) => setLevelCeiling(l, v, e)}
-        addRoof={c.readOnly || !topLevel ? undefined : addRoof} editRoof={r ? () => { select([ownUrn(r.id)]); focusField(r.kind === 'flat' ? 'shape' : 'pitch'); } : undefined}
+        addRoof={c.readOnly || !topLevel ? undefined : addRoof} editRoof={r ? () => { select([ownUrn(r.id)]); focusField(effRoof(r).kind === 'flat' ? 'shape' : 'pitch'); } : undefined}
         pending={pending ? { reason: pending.reason } : null} decide={decide}
         autoSlabs={own?.autoSlabs ?? true} onAutoSlabs={c.readOnly ? undefined : on => put('model.setAutoSlabs', { on }, on ? 'Automatic slabs on' : 'Automatic slabs off')}
         site={hasSiteContext(siteCtx) ? <div className="mh-editor me-props"><SitePanel t={t} locale={locale} ctx={siteCtx} visible={cats.has('site')} tilesOn={tilesOn} onTiles={setTilesOn} undulation={undulation} onUndulation={setUndulation} tiles={tilesState} /></div> : undefined} />;
     }
     if (selRoof) {
-      const payload: RoofPayload = { id: selRoof.id, kind: selRoof.kind, pitchDeg: selRoof.pitchDeg.value, overhang: selRoof.overhang_mm.value, ...(selRoof.ridgeAxis ? { ridgeAxis: selRoof.ridgeAxis } : {}), ...(selRoof.footprint ? { footprint: selRoof.footprint as Pt[] } : {}) };
-      return <RoofProps key={selRoof.id} {...c} roof={{ ...payload, level: selRoof.level }} levels={levels} facts={roofFacts(selRoof.id)} put={putRoof} />;
+      const roofAxis = (id: string) => { const lv = levelById(id) ?? topLevel; return defaultRidgeAxis(lv ? levelExtent(lv) : null); };
+      const payload = payloadOfRoof(selRoof as Parameters<typeof payloadOfRoof>[0]);
+      return <RoofProps key={selRoof.id} {...c} roof={{ ...payload, level: selRoof.level }} levels={levels} defaultAxis={roofAxis(selRoof.level)} facts={roofFacts(selRoof.id)} put={putRoof} />;
     }
     if (sel?.wall) return <WallProps key={selUrn} {...c} {...routed(ctx.readOnly)} wall={sel.wall} level={sel.level} drag={dragDelta} move={moveWall}
       thickness={v => request(selOwner, 'floorplan.setThickness', { wall: sel.wall!.id, value: v }, { status: sel.wall!.status, label: `Wall ${sel.wall!.id}: thickness ${v} mm` })} />;
@@ -655,7 +660,7 @@ export default function ModelEditor(props: EditorProps) {
 
   // ---------- the List pane ----------
   const listItems = useMemo(() => ({
-    roofs: (own?.roofs ?? []).map(r => ({ urn: ownUrn(r.id), id: r.id, label: `Roof ${r.id}`, value: r.kind === 'flat' ? 'flat' : `${r.pitchDeg.value}°` })),
+    roofs: (own?.roofs ?? []).map(r => ({ urn: ownUrn(r.id), id: r.id, label: `Roof ${r.id}`, value: roofWords(r) })),
     slabs: (own?.slabs ?? []).map(s => ({ urn: ownUrn(s.id), id: s.id, label: `Slab ${s.id}`, value: `${s.thickness_mm.value} mm` })),
     stairs: (own?.stairs ?? []).map(s => ({ urn: ownUrn(s.id), id: s.id, label: `Stair ${s.id}` })),
     rooms: levels.flatMap(l => l.rooms.map(r => ({ urn: r.urn, id: r.id, label: `${r.name || r.id}${levels.length > 1 ? ` · ${l.name}` : ''}`, area: r.area }))),
