@@ -6,6 +6,7 @@ import { SHELL } from './i18n/shell';
 import { EDITOR } from './i18n/editor';
 import { PROJECT } from './i18n/project';
 import { PHONE } from './i18n/phone';
+import { CATALOG } from './i18n/catalog';
 
 describe('i18n', () => {
   it('has Polish and English for every key with the same placeholders', () => {
@@ -55,7 +56,7 @@ describe('i18n', () => {
     expect(translate('en', 'v.deleted', { name: 'X' })).toBe('Moved "X" to the recycle bin');
   });
   describe('v2 keys (English-only)', () => {
-    const files: Record<string, Record<string, string>> = { shell: SHELL, editor: EDITOR, project: PROJECT, phone: PHONE };
+    const files: Record<string, Record<string, string>> = { shell: SHELL, editor: EDITOR, project: PROJECT, phone: PHONE, catalog: CATALOG };
     it('no v2 key has an empty English value', () => {
       for (const [file, map] of Object.entries(files)) for (const [key, en] of Object.entries(map)) expect(typeof en === 'string' && en.trim().length > 0, `${file}: ${key}`).toBe(true);
     });

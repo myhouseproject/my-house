@@ -3,7 +3,6 @@
 // (the whole spec group is validated by the schema; incomplete groups are kept as a local draft until valid).
 import { useState } from 'react';
 import { FinishSpecs, PAINT_SHEENS, finishQuantity } from '../../contracts/r2b';
-import { L } from '../../sdk/ui';
 import type { Product } from './model';
 
 type Spec = keyof FinishSpecs;
@@ -44,8 +43,7 @@ export const SPEC_FIELDS: Record<Spec, F[]> = {
 const DEFAULTS: Partial<Record<Spec, Record<string, unknown>>> = { paint: { coats: 2 }, wallpaper: { repeat_mm: 0, match: 'straight' }, panel: { gap_mm: 0 }, board: { layouts: ['straight', 'brick'] } };
 const num = (s: string) => { const v = Number(s.replace(',', '.')); return s.trim() && Number.isFinite(v) ? v : undefined; };
 
-export function SpecForm({ p, spec, locale, ro, onSave }: { p: Product; spec: Spec; locale: 'pl' | 'en'; ro: boolean; onSave(value: unknown): void }) {
-  const t = L(locale);
+export function SpecForm({ p, spec, ro, onSave }: { p: Product; spec: Spec; ro: boolean; onSave(value: unknown): void }) {
   const [draft, setDraft] = useState<Record<string, unknown>>(() => ({ ...DEFAULTS[spec], ...((p[spec] as Record<string, unknown> | undefined) ?? {}) }));
   const shape = (FinishSpecs.shape[spec] as unknown as { unwrap(): { safeParse(v: unknown): { success: boolean; data?: unknown; error?: { issues: { path: (string | number)[] }[] } } } }).unwrap();
   const check = shape.safeParse(draft);
@@ -55,7 +53,7 @@ export function SpecForm({ p, spec, locale, ro, onSave }: { p: Product; spec: Sp
   const q = check.success ? finishQuantity({ [spec]: check.data, pack: p.pack } as never, { area_m2: 10, length_m: 10, height_mm: 2600 }) : undefined;
   return <div className="lib-form">
     {SPEC_FIELDS[spec].map(f => {
-      const v = draft[f.k], label = f[locale] + (missing.includes(f.k) ? ' *' : '');
+      const v = draft[f.k], label = f.en + (missing.includes(f.k) ? ' *' : '');
       if (f.t === 'enum') return <label key={f.k}>{label}<select value={String(v ?? '')} disabled={ro} onChange={e => set(f.k, e.target.value || undefined)}><option value="">–</option>{f.opts!.map(o => <option key={o}>{o}</option>)}</select></label>;
       if (f.t === 'bool') return <label key={f.k} style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={!!v} disabled={ro} onChange={e => set(f.k, e.target.checked)} />{label}</label>;
       if (f.t === 'multi') return <fieldset key={f.k} className="wide" disabled={ro}><legend className="meta">{label}</legend>{f.opts!.map(o => <label key={o} style={{ display: 'inline-flex', flexDirection: 'row', gap: 4, marginRight: 8 }}><input type="checkbox" checked={((v as string[]) ?? []).includes(o)} onChange={e => set(f.k, e.target.checked ? [...((v as string[]) ?? []), o] : ((v as string[]) ?? []).filter(x => x !== o))} />{o}</label>)}</fieldset>;
@@ -68,6 +66,6 @@ export function SpecForm({ p, spec, locale, ro, onSave }: { p: Product; spec: Sp
         else { const n = num(s); set(f.k, n === undefined ? undefined : f.t === 'int' ? Math.round(n) : n); }
       }} /></label>;
     })}
-    <p className="meta wide">{check.success ? (q ? t(`Przykład: 10 m² ściany 2,6 m → ${q.buyUnit}`, `Example: 10 m² of 2.6 m wall → ${q.buyUnit}`) : '') : t('Uzupełnij pola oznaczone * – zapis po uzupełnieniu.', 'Fill the fields marked * – saved once complete.')}</p>
+    <p className="meta wide">{check.success ? (q ? `Example: 10 m² of 2.6 m wall → ${q.buyUnit}` : '') : 'Fill the fields marked * – saved once complete.'}</p>
   </div>;
 }

@@ -56,6 +56,8 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor .kpi{padding:16px 18px;display:flex;flex-direction:column;gap:4px}
 .mh-editor .kpi b{font-family:"Inter Tight",Inter,sans-serif;font-size:24px;line-height:32px;font-weight:600}
 .mh-editor .planned-card{padding:20px;max-width:720px}
+.mh-editor .planned-part{padding:24px;max-width:720px;margin:0 auto}
+.mh-editor .planned-part__notes{display:flex;flex-direction:column;gap:8px;width:100%;max-width:560px;text-align:left}
 .mh-editor .editor{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 320px;grid-template-areas:"left views right"}
 .mh-editor .outline{padding:10px}
 .mh-editor .search{width:100%;height:36px;padding:0 10px;border:1px solid var(--control-border);border-radius:6px;background:var(--sunken);font:inherit;margin-bottom:8px}

@@ -11,9 +11,12 @@ const price = (amount: number, unit: 'pcs' | 'm2') => [{ amount, currency: 'PLN'
 
 export const STARTER_NAME = { pl: 'Katalog podstawowy', en: 'Basic catalogue' };
 
+/** Products of the basic catalog carry their source (ux-v2 S6e): kind 'library', provider "Basic catalog". */
+const fromBasic = <T extends object>(p: T) => ({ ...p, source: { kind: 'library' as const, provider: STARTER_NAME.en.replace('catalogue', 'catalog') } });
+
 export const starterLibrary = (): LibraryPart => ({
   revision: 1,
-  products: [
+  products: ([
     { id: 'plytka-60x120-jasna', name: 'Płytka gres 60×120 jasna, mat', category: 'tile', finish: 'mat', colour: 'jasny beż', color: '#E6E1D6', nominal: '60×120', actual_mm: { w: 1198, h: 598 }, thickness_mm: 9, pack: { pcs: 2, m2: 1.43 },
       prices: price(119, 'm2'), assets: [], tags: ['łazienka', 'ściana', 'podłoga'], status: 'assumed' },
     { id: 'plytka-60x60-szara', name: 'Płytka gres 60×60 szara', category: 'tile', finish: 'mat', colour: 'szary', color: '#A8A6A0', nominal: '60×60', actual_mm: { w: 598, h: 598 }, thickness_mm: 9, pack: { pcs: 4, m2: 1.44 },
@@ -49,7 +52,7 @@ export const starterLibrary = (): LibraryPart => ({
     { id: 'listwa-mdf-10', name: 'Listwa przypodłogowa MDF 10 cm, biała', category: 'trim', color: '#FFFFFF',
       trim: { profile: 'prosta, biała, MDF', piece_length_mm: 2400, height_mm: 100 },
       prices: price(39, 'pcs'), assets: [], tags: ['podłoga'], status: 'assumed' },
-  ],
+  ] as LibraryPart["products"]).map(fromBasic),
   materials: [
     { id: 'beton-komorkowy', name: 'Beton komórkowy 600', kind: 'masonry', lambda: 0.16, density: 600 },
     { id: 'welna-mineralna', name: 'Wełna mineralna', kind: 'insulation', lambda: 0.035, density: 30 },

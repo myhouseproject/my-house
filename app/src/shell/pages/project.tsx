@@ -256,9 +256,9 @@ export function NewPartMenu({ ws }: { ws: string }) {
         <Icon d={I.create} size={18} /><span className="ds-btn__label">{t('newpart.button')}</span></button>
       {open && (
         <div ref={list} role="menu" aria-label={t('newpart.menu')} className="pj-newpart__menu" onKeyDown={onKey}>
-          {ENTRIES.map(e => {
-            const m = registry.get(e.type)?.manifest;
-            const later = !m || m.maturity === 'planned';
+          {/* ux-v2 S6e: planned kinds (no editor yet) are hidden, not listed as "Coming later" */}
+          {ENTRIES.filter(e => { const m = registry.get(e.type)?.manifest; return !!m && m.maturity !== 'planned'; }).map(e => {
+            const later = false;
             return (
               <button key={e.id} type="button" role="menuitem" className="pj-newpart__item" data-testid={`newpart-${e.id}`} aria-disabled={later || undefined}
                 onClick={() => { if (!later) pick(e.type); }}>

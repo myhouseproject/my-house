@@ -5,7 +5,7 @@ import type { ComponentTypePlugin } from '../../sdk/plugin';
 import { MODE_LABEL, authoringOf } from '../../sdk/authoring';
 import { typeHasImporter } from '../../sdk/importers';
 import { stableStringify } from '../../sdk/json';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, I, IconButton, Menu } from '../../ds';
 import { useShell } from '../context';
 import { R } from '../router';
@@ -37,6 +37,11 @@ export function partsPristine(plugin: ComponentTypePlugin, lc: LoadedComponent):
   } catch { return false; }
 }
 
+/** ux-v2 S6e follow-up: the editor shows its own empty state (a kit StateView "empty" on the canvas, e.g. the floor
+ *  plan's "The plan is empty…" card) – the strip then keeps only its buttons, without repeating the sentence. */
+export const editorShowsEmptyState = (canvas: Element | null | undefined) => !!canvas?.querySelector('.mh-editor .ds-state--empty');
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const dismissKey = (lc: LoadedComponent) => `myhouse.modes.dismissed.${lc.component.workspace}/${lc.component.id}`;
 export const modesDismissed = (lc: LoadedComponent) => { try { return globalThis.localStorage?.getItem(dismissKey(lc)) === '1'; } catch { return false; } };
 
@@ -44,6 +49,17 @@ export function ModesStrip({ plugin, lc, onYaml, onForm }: { plugin: ComponentTy
   const { locale, navigate, prefsState } = useShell();
   const pro = prefsState.mode === 'pro';
   const [dismissed, setDismissed] = useState(() => modesDismissed(lc));
+  const ref = useRef<HTMLDivElement>(null);
+  const [ownEmpty, setOwnEmpty] = useState(false);
+  useEffect(() => {
+    const canvas = ref.current?.closest('.ev2-canvas, .sh-edmain');
+    if (!canvas) return;
+    const check = () => setOwnEmpty(editorShowsEmptyState(canvas));
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(canvas, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [dismissed]);
   if (dismissed) return null;
   const dismiss = () => { try { globalThis.localStorage?.setItem(dismissKey(lc), '1'); } catch { /* no storage */ } setDismissed(true); };
   // editing the part as text is a Pro tool (Ctrl K "Edit as text" stays available in Basic)
@@ -52,10 +68,10 @@ export function ModesStrip({ plugin, lc, onYaml, onForm }: { plugin: ComponentTy
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
   const ws = lc.component.workspace;
   return (
-    <div className="sh-modes" role="region" aria-label={t('Jak zacząć', 'How to start')}>
-      <span className="sh-modes__lead">{t('Pusty składnik – zacznij:', 'Empty part – start:')}</span>
+    <div ref={ref} className="sh-modes" role="region" aria-label={t('Jak zacząć', 'How to start')} data-own-empty={ownEmpty || undefined}>
+      {!ownEmpty && <span className="sh-modes__lead">{t('Pusty składnik – zacznij:', 'Empty part – start:')}</span>}
       {modes.map(m => {
-        const label = m === 'yaml' ? t('jako tekst', 'Edit as text') : MODE_LABEL[m].verb[locale];
+        const label = cap(m === 'yaml' ? t('jako tekst', 'Edit as text') : MODE_LABEL[m].verb[locale]);
         if (m === 'file') return <Button key={m} size="sm" onClick={() => pickAndImport({ component: lc.component.id })}>{label}</Button>;
         if (m === 'yaml') return <Button key={m} size="sm" onClick={onYaml}>{label}</Button>;
         if (m === 'form') return <Button key={m} size="sm" onClick={onForm}>{label}</Button>;
@@ -66,7 +82,7 @@ export function ModesStrip({ plugin, lc, onYaml, onForm }: { plugin: ComponentTy
         if (m === 'draw') return <Button key={m} size="sm" variant="primary" onClick={() => (document.querySelector('.mh-editor canvas, .mh-editor svg, .mh-editor [tabindex]') as HTMLElement | null)?.focus()}>{label}</Button>;
         return <Button key={m} size="sm" disabled>{label}</Button>;
       })}
-      <span className="ds-hint">{t('Połączenia z innymi składnikami są opcjonalne – wzbogacają, nie blokują.', 'Using other parts is optional – you can add them at any time.')}</span>
+      {!ownEmpty && <span className="ds-hint">{t('Połączenia z innymi składnikami są opcjonalne – wzbogacają, nie blokują.', 'Using other parts is optional – you can add them at any time.')}</span>}
       <IconButton size="sm" icon={I.close} label={t('Nie pokazuj więcej dla tego składnika', 'Do not show again for this part')} onClick={dismiss} />
     </div>
   );

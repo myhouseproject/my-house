@@ -96,6 +96,13 @@ const pages = [
   { name: 'kit', hash: '#/settings/ds' },
   // ux-v2 S1b: new shell pages
   { name: 'catalog', hash: '#/catalog', reflow: true }, { name: 'sources', hash: '#/settings/sources' },
+  // ux-v2 S6e: the Catalog page with an entry open, the add-product dialog; the catalog part editor (Properties of a
+  // product in Basic and Pro, List)
+  { name: 'catalog-detail', hash: '#/catalog', reflow: true, then: async page => { await page.click('[data-testid^="cat-card-product-"]').catch(() => undefined); await new Promise(r => setTimeout(r, 300)); } },
+  { name: 'catalog-add', hash: '#/catalog', then: async page => { await page.click('[data-testid="cat-add"]').catch(() => undefined); await new Promise(r => setTimeout(r, 300)); } },
+  { name: 'library-props', hash: '#/w/{ws}/c/{lib}?sel={libsel}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.library' } },
+  { name: 'library-pro', hash: '#/w/{ws}/c/{lib}?sel={libsel}', editor: { mode: 'pro', pane: 'props', type: 'myhouse.library' } },
+  { name: 'library-list', hash: '#/w/{ws}/c/{lib}', editor: { mode: 'basic', pane: 'list', type: 'myhouse.library' } },
   // ux-v2 S2: editor frame states – each host pane, Basic and Pro (the floor plan, v2 chrome since S3), then the
   // demo editor that declares its chrome (shell-demo.html; it shares this origin's storage, restored after it)
   { name: 'editor-check', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'basic', pane: 'check' } },
@@ -205,12 +212,17 @@ try {
   const render = await addPart('myhouse.render');
   await new Promise(r => setTimeout(r, 2500));   // autosave
   const extra = { section, schedule, render };
-  console.log(`audit parts: ${fin}, ${room}, ${site}, ${bath}, ${kitchen}, ${section}, ${schedule}, ${render}`);
+  // ux-v2 S6e: the project's catalog part (starts with the basic catalog)
+  const lib = await addPart('myhouse.library');
+  await new Promise(r => setTimeout(r, 2500));   // autosave
+  const libsel = await page.waitForSelector('[data-testid^="lib-card-"]', { timeout: 10000 }).then(e => e.evaluate(x => x.dataset.id)).catch(() => '');
+  if (!lib || !libsel) throw new Error(`could not create the catalog part (${lib}, ${libsel})`);
+  console.log(`audit parts: ${fin}, ${room}, ${site}, ${bath}, ${kitchen}, ${section}, ${schedule}, ${render}, ${lib}`);
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
       if (pg.hash?.includes('{model}') && !model) { console.log(`– ${pg.name}: no building model in the seeded project`); continue; }
-      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site)).replace('{bath}', encodeURIComponent(bath)).replace('{kitchen}', encodeURIComponent(kitchen))}`.replace('{model}', encodeURIComponent(model)).replace(/\{(section|schedule|render)\}/, (_m, k) => encodeURIComponent(extra[k] ?? ''));
+      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site)).replace('{bath}', encodeURIComponent(bath)).replace('{kitchen}', encodeURIComponent(kitchen)).replace('{libsel}', encodeURIComponent(`${ws}/${lib}#${libsel}`)).replace('{lib}', encodeURIComponent(lib))}`.replace('{model}', encodeURIComponent(model)).replace(/\{(section|schedule|render)\}/, (_m, k) => encodeURIComponent(extra[k] ?? ''));
       const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
       if (pg.editor) {
         // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh

@@ -29,6 +29,9 @@
 //                  selects one (the panel names it), "Open …" opens the editor (E05-F01-S03, retargeted in ux-v2 S5);
 //   deps-review    draw a room on the plan → Dependencies shows the last change and its effect on each dependent part
 //                  → "Undo this change everywhere" removes the room (ux-v2 S5, E09-F02-S01/S02).
+//   catalog-browse (ux-v2 S6e) rail Catalog → start the basic catalog → search "tile" → a product's properties and
+//                  "Used in this project" → Add product → Finishes uses the catalog → the product laid from the Finishes
+//                  Catalog pane → the Catalog lists the product as used in Finishes.
 //   shell-nav      ux-v2 S1b: Home → Projects (rail) → project → part via the rail → switch part via the breadcrumb →
 //                  Ctrl K "floor plan" → Enter; never more than one transient message on screen.
 //   sheet-export   (ux-v2 S4c) a plan + a section → New part "Sheets for print" → the drawings are ready to place
@@ -450,6 +453,68 @@ const FLOWS = {
     await page.waitForFunction(() => /wall 2/.test(document.querySelector('.cl-props .ds-fhead__title')?.textContent ?? ''), { timeout: 5000 })
       .catch(() => { throw new Error('sel= did not open the linked surface'); });
     return { ws, component: id, tiles600, tiles300, origin: [origin0, origin1], optimised };
+  },
+
+  // ux-v2 S6e: the Catalog page – open it from the rail, start the project's catalog, search "tile", open a product
+  // (properties, "Used in this project"), add a local product, let the Finishes part use the catalog and lay the new
+  // product from its Catalog pane; back on the Catalog page the product is used in Finishes.
+  async 'catalog-browse'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'phone: the Catalog page is computer work (phone-nav checks "Open on a computer")' };
+    const { ws, id: fin } = await createFinishesPart(page, base);
+    await page.waitForSelector('[data-testid="cl-empty-room"]', { timeout: 10000 });
+    await page.click('[data-testid="cl-empty-room"]'); await sleep(500);
+    await page.click('[data-testid="rail-catalog"]');
+    await page.waitForFunction(() => location.hash === '#/catalog', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="rail-catalog"][aria-current="page"]', { timeout: 5000 }).catch(() => { throw new Error('the rail does not mark Catalog as current'); });
+    await page.waitForSelector('[data-testid="cat-start-basic"]', { timeout: 10000 }).catch(() => { throw new Error('a project without a catalog part does not offer "Start with the basic catalog"'); });
+    await page.click('[data-testid="cat-start-basic"]');
+    await page.waitForSelector('[data-testid^="cat-card-"]', { timeout: 15000 });
+    const total = await page.$$eval('[data-testid^="cat-card-"]', els => els.length);
+    // search "tile"
+    await page.click('.cat-search input'); await page.keyboard.type('tile');
+    await page.waitForFunction(n => document.querySelectorAll('[data-testid^="cat-card-"]').length < n && document.querySelectorAll('[data-testid^="cat-card-"]').length > 0, { timeout: 5000 }, total)
+      .catch(() => { throw new Error('searching "tile" did not narrow the catalog to some tiles'); });
+    const tiles = await page.$$eval('[data-testid^="cat-card-"]', els => els.map(e => e.textContent));
+    if (!tiles.every(x => /tile|stone/i.test(x))) throw new Error(`"tile" also shows non-tiles: ${tiles.slice(0, 3).join(' | ')}`);
+    // open a product: properties and "Used in this project"
+    await page.click('[data-testid^="cat-card-product-"]');
+    await page.waitForSelector('[data-testid="cat-detail-name"]', { timeout: 5000 });
+    const picked = await page.$eval('[data-testid="cat-detail-name"]', e => e.textContent);
+    const used0 = await page.$eval('[data-testid="cat-used"]', e => e.textContent);
+    if (!/Not used yet/.test(used0)) throw new Error(`an unused product says: ${used0}`);
+    // add a local product
+    await page.click('[data-testid="cat-add"]');
+    await page.waitForSelector('[data-testid="cat-f-name"]', { timeout: 5000 });
+    await page.type('[data-testid="cat-f-name"]', 'Test tile 30×60');
+    await page.type('[data-testid="cat-f-nominal"]', '30×60');
+    await page.type('[data-testid="cat-f-w"]', '598'); await page.type('[data-testid="cat-f-h"]', '298');
+    await page.type('[data-testid="cat-f-amount"]', '79.90'); await page.type('[data-testid="cat-f-source"]', 'Quote 12/2026');
+    await page.click('[data-testid="cat-dlg-save"]');
+    await page.waitForFunction(() => /Test tile 30×60/.test(document.querySelector('[data-testid="cat-detail-name"]')?.textContent ?? ''), { timeout: 5000 })
+      .catch(() => { throw new Error('the added product is not shown in the details'); });
+    const card = await page.$('[data-testid="cat-card-product-test-tile-30-60"]');
+    if (!card) throw new Error('the added product has no card (id test-tile-30-60)');
+    // let the Finishes part use the catalog, then lay the product from its Catalog pane
+    const connect = `[data-testid="cat-connect-${fin}"]`;
+    await page.waitForSelector(connect, { timeout: 5000 }).catch(() => { throw new Error('the Finishes part is not offered "Use this catalog"'); });
+    await page.click(connect);
+    const openPaneSel = `[data-testid="cat-open-pane-${fin}"]`;
+    await page.waitForSelector(openPaneSel, { timeout: 5000 }).catch(() => { throw new Error('after "Use this catalog" the Finishes part is not marked as using it'); });
+    await page.click(openPaneSel);
+    await page.waitForSelector('.cl-root', { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="pane-catalog"]')?.getAttribute('aria-expanded') === 'true', { timeout: 5000 })
+      .catch(() => { throw new Error('the Finishes part did not open with its Catalog pane'); });
+    const prod = '[data-testid$="#test-tile-30-60"][data-testid^="cl-product-"]';
+    await page.waitForSelector(prod, { timeout: 10000 }).catch(() => { throw new Error('the new product is not in the Finishes Catalog pane'); });
+    await page.click(prod); await sleep(800);
+    // back to the Catalog: the product is used in Finishes
+    await page.click('[data-testid="rail-catalog"]');
+    await page.waitForSelector('[data-testid="cat-card-product-test-tile-30-60"]', { timeout: 10000 });
+    await page.click('[data-testid="cat-card-product-test-tile-30-60"]');
+    await page.waitForSelector(`[data-testid="cat-used-${fin}"]`, { timeout: 5000 }).catch(async () => {
+      throw new Error(`the product laid in Finishes is not listed as used: ${await page.$eval('[data-testid="cat-used"]', e => e.textContent).catch(() => '?')}`);
+    });
+    return { ws, finishes: fin, total, tiles: tiles.length, picked };
   },
 
   async 'shell-nav'(page, base, vp) {

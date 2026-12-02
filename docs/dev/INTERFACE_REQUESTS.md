@@ -2053,3 +2053,49 @@ interiors parts (URNs belong to each part). The Fronts view of the kitchen is th
   - A section without a stored line uses the default line through the building as soon as a building is connected
     (`compute.ts effectiveCut`) – Sheets' "Place all drawings" always finds a section. "Line through the building"
     stores it. A failed lazy load of the XLSX writer (and of the renderer) shows a warning instead of failing silently.
+## UXV2-S6e – Catalog page, catalog part (`types/library`) on the editor contract, planned stubs · API requests and notes
+
+Owned: `types/library/**`, `shell/pages/catalog/**` (new, lazy), `shell/pages/misc.tsx` (`LibraryPage` → lazy
+`CatalogPage`), `shell/i18n/catalog.ts` (new), `sdk/ui/PlannedEditor.tsx`.
+
+**Touched outside the stage (smallest change, please reconcile):**
+- `shell/i18n/index.ts`, `shell/i18n.test.ts` – register the `CATALOG` string table (same pattern as `PHONE`).
+- `shell/NewComponentSheet.tsx`, `shell/pages/project.tsx` (`NewPartMenu`) – planned types (maturity `'planned'`) are
+  hidden from "New part" (the "Coming soon" group and the "· Coming later" entries are gone). Cost estimate is a
+  planned stub, so the menu shows 9 entries until `types/costs` gets an editor.
+- `shell/css/editor.css` (host follow-up) – pane switcher labels: the 12 px rule never applied (`.ds-root button
+  { font-size: inherit }` won, labels were 14 px and "Properties"/"Comments" clipped at 68 px). Selector is now
+  `.ev2-switcher .ev2-switcher__btn` (12 px / 16 px) and labels may wrap to two lines. Width stays 72 px.
+- `shell/editor/ModesStrip.tsx` (host follow-up) – the floating "Empty part – start:" strip drops its sentence and
+  hint when the editor shows its own empty state (a kit `StateView kind="empty"` inside `.mh-editor`, detected with a
+  MutationObserver on the canvas region – no contract change); its buttons are capitalised ("From a file", "Draw",
+  "Form"). Exported `editorShowsEmptyState(canvas)`.
+- `sdk/ui/editors.css` – `.planned-part` layout for the StateView-based planned editor.
+- `docs/dev/e2e/run.mjs` – new flow `catalog-browse`; `docs/dev/a11y/audit.mjs` – a catalog part in the seeded
+  project, pages `catalog-detail`, `catalog-add`, `library-props`, `library-pro`, `library-list`.
+
+**Catalog page (`#/catalog`).** Reads the open project's catalog parts (`myhouse.library`) through their published
+contracts only (`products`: ProductRef 1.1, `types`: TypeLibrary 1.1) – the shell never reads the library part file.
+Writes are library commands on the catalog part (`library.putProduct`, `library.updateProduct`, `library.addPrice`,
+`library.clear`) and `runtime.connect` for "Use this catalog" (a part's ProductRef input ← the catalog's `products`).
+Pure model in `shell/pages/catalog/model.ts` (entries, filters, where used, parts that can use the catalog).
+
+**Product source (prepared for E35 External sources; no connector built).** `types/library` `Product.source?:
+{ kind: 'local' | 'library' | 'external'; provider?; ref?; url?; fetchedAt? }` (additive, optional – stored catalogs
+stay valid; absent = `local`). The basic catalog marks its products `{ kind: 'library', provider: 'Basic catalog' }`.
+`productPayload` publishes `source` in each ProductRef product; ProductRef 1.1 is a non-strict object, so payloads
+still validate, but the field is **not in the contract yet**. Request for E35 (contract owner): ProductRef **1.2**
+(additive) with `source` as above, so consumers (Finishes, Costs) can show "price from X, fetched Y" and flag
+`To review` when an external source changes (E35-F02-S01). The Catalog page already shows the source per product
+("Your own product…", "From Basic catalog", "<provider>, fetched <date>") and filters by it.
+
+**Catalog part editor** (`types/library/editor/`): `useEditorChrome` – one tab "Catalog" (Add product, Import, Export,
+Wall and slab types, More tools: Load the basic catalog / Load sample products / Clear the catalog), view bar "Show"
+(sections), Properties (product: 5 main fields, More settings, Technical data in Pro; Prices, Files and 3D model, Used
+in this project), List (products, wall/slab types, other sections). Catalog remarks are English `Problem.text` with
+`basis: practice` (To consider). `isEmpty`: a catalog is empty only without products, assemblies and materials (a new
+one starts with the basic catalog). Manifest name is now "Catalog".
+
+**Deferred:** shared catalog projects (workspaces of kind `library`) are not listed on the Catalog page yet – they are
+still connected per part through Dependencies (IOPanel external sources). Layouts and plants (spec §3.3) have no data
+type yet. The Catalog page keeps its selection in component state (no `?sel=` deep link).
