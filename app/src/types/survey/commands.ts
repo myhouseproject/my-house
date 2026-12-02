@@ -32,10 +32,10 @@ type MetaFields = Partial<Pick<Reading, 'method' | 'by' | 'at' | 'device' | 'roo
 const META_KEYS = ['method', 'by', 'at', 'device', 'room', 'target', 'segmentOf'] as const;
 const pickMeta = (a: MetaFields): MetaFields => Object.fromEntries(META_KEYS.filter(k => a[k] !== undefined && a[k] !== '').map(k => [k, a[k]]));
 
-export type AddReading = { key?: string; label: string; value_mm: number; expression?: string; status?: Reading['status']; datum?: Reading['datum']; note?: string } & MetaFields;
+export type AddReading = { key?: string; label: string; value_mm: number; expression?: string; status?: Reading['status']; datum?: Reading['datum']; note?: string; photo?: string } & MetaFields;
 const AddSchema = z.object({
   key: z.string().regex(/^[A-Za-z0-9_.-]+$/).optional(), label: z.string().min(1), value_mm: z.number().finite(), expression: z.string().optional(),
-  status: ReadingStatusSchema.optional(), datum: DatumSchema.optional(), note: z.string().optional(), ...Meta,
+  status: ReadingStatusSchema.optional(), datum: DatumSchema.optional(), note: z.string().optional(), photo: z.string().min(1).optional(), ...Meta,
 });
 
 /** New reading from an add payload. Defaults: status to_verify; who/when from the command envelope when a method is given. */
@@ -45,7 +45,7 @@ function newReading(ctx: ApplyContext, p: ReadingsPart, a: AddReading): Reading 
   const meta = pickMeta(a);
   const r: Reading = {
     key, label: a.label.trim(), value_mm: r1(a.value_mm), status: a.status ?? 'to_verify',
-    ...(a.datum ? { datum: a.datum } : {}), ...(a.expression ? { expression: a.expression } : {}), ...(a.note ? { note: a.note } : {}),
+    ...(a.datum ? { datum: a.datum } : {}), ...(a.expression ? { expression: a.expression } : {}), ...(a.note ? { note: a.note } : {}), ...(a.photo ? { photo: a.photo } : {}),
     ...meta,
     ...(meta.method && !meta.by ? { by: ctx.author } : {}), ...(meta.method && !meta.at ? { at: ctx.at } : {}),
   };

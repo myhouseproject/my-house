@@ -13,7 +13,7 @@ const ui: ComponentTypePlugin['ui'] & { capture: CaptureHook } = {
 
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.survey', version: '1.1.0',
+    id: 'myhouse.survey', version: '1.2.0',
     name: { pl: 'Inwentaryzacja', en: 'Survey' },
     description: { pl: 'Odczyty wymiarów z budowy, szkicu lub zdjęcia: wartość, wyrażenie („75+100+90 cm”), metoda, kto i kiedy, pomieszczenie, status i miejsce na zdjęciu. Pomiar telefonem w trybie Pomiar ⊕.', en: 'Dimension readings from site, a sketch or a photo: value, expression (“75+100+90 cm”), method, who and when, room, status and photo pin. Phone capture via Capture ⊕.' },
     category: 'sources', icon: ICON,

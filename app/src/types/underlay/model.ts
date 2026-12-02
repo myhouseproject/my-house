@@ -76,6 +76,8 @@ export interface UnderlayPayload {
   status: 'project' | 'assumed';
   // 1.1 superset
   id: string; name: string; kind: 'pdf' | 'image'; size: Pt;
+  /** = size, under the names the floor plan's image layer reads (S6c, additive). */
+  width: number; height: number;
   rotationDeg: number; locked: boolean; calibrated: boolean;
   scale: { mmPerPx: number; measured?: number; declared?: number; deviationPct?: number };
   residualPct?: number; rotationResidualDeg?: number;

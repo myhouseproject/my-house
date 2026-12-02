@@ -94,7 +94,7 @@ export function GuidedRoom(p: GuidedRoomProps) {
     if (!v) { const ex = unit === 'mm' ? '2140' : unit === 'cm' ? '214' : '2,14'; setError(input.trim() ? T('g.notLength', { v: input }) : phase === 'extra' ? T('g.typeValue', { unit, ex }) : T('g.typeLength', { n: num, unit, ex })); inputRef.current?.focus(); return; }
     keep(METHOD_KEY, method); keep(UNIT_KEY, unit);
     const d = makeDraft({ slot, label: slot.label[locale], value: v.value, expression: v.expression, status, datum: slot.datum, method, room: room.id, by: p.author, at: new Date().toISOString(), seq: p.drafts.length + p.existing.length + 1,
-      ...(photoNow?.path ? { note: T('g.photoNote', { path: photoNow.path }) } : {}) });
+      ...(photoNow?.path ? { photo: photoNow.path } : {}) });
     p.onSave(d);
     setInput(''); setPhoto(null);
     if (phase === 'extra') { setPhase('summary'); setExtra(null); return; }
