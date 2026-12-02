@@ -43,6 +43,10 @@
 //                  editor region → "Roof shape" adds the roof and focuses its Shape → Pitch typed and stepped by
 //                  keyboard in Properties → keyboard orbit → opening / closing the pane keeps the camera → Ctrl Z undoes
 //                  the pitch steps → chrome updates never re-render the 3D canvas.
+//   host-canvas    (E02-F01-S02 / E02-F06-S05) canvas share = editor canvas region area / window area at 1440×900 for the
+//                  floor plan, massing and roof, plot, finishes and sheets, Basic and Pro: ≥ 60 % with the pane open and
+//                  ≥ 80 % with it closed (fails below); one ribbon row; the pane splitter resizes by keyboard (End,
+//                  Enter = default) and the width survives a reload.
 //   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
 //                  tablist ≤ 3 tabs, one pane at a time (switcher collapses), on-object toolbar for the selection
 //                  (Alt F10), status hint, F6 region cycling, Ctrl . pane toggle, Basic|Pro survives a reload; then a
@@ -986,6 +990,63 @@ FLOWS['model-roof'] = async (page, base, vp) => {
   const renders = await page.evaluate(() => window.__mhCount.meCanvas);
   if (renders) throw new Error(`tab / pane changes re-rendered the 3D canvas ${renders} times`);
   return { ws, share: { paneOpen: Math.round(open.ofWindow * 100), paneClosed: Math.round(closed.ofWindow * 100) }, orbit: [p0, p1] };
+};
+
+FLOWS['host-canvas'] = async function hostCanvas(page, base, vp) {
+  if (vp === 'phone') return { skipped: 'phones show parts read-only without the desktop frame (no ribbon, pane or rail)' };
+  const MIN_OPEN = 0.6, MIN_CLOSED = 0.8;
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.waitForSelector('.ev2-canvas', { timeout: 20000 }); await sleep(1000);
+  const plan = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));
+  const create = async type => {
+    await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}&type=${type}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 }); await sleep(400);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+    await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 });
+    await page.waitForSelector('.ev2-canvas', { timeout: 15000 }); await sleep(800);
+    return page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));
+  };
+  await openParts(page, base, ws, 'deps');
+  const model = (await componentIds(page)).find(n => /model/i.test(n));
+  const parts = { floorplan: plan, model, site: await create('myhouse.site'), cladding: await create('myhouse.cladding'), sheet: await create('myhouse.sheet') };
+  await sleep(3000);                                                        // autosave before the reloads
+  const share = () => page.evaluate(() => {
+    const r = document.querySelector('.ev2-canvas').getBoundingClientRect();
+    return { share: (r.width * r.height) / (innerWidth * innerHeight), ribbon: Math.round(document.querySelector('.ev2-ribbon').getBoundingClientRect().height) };
+  });
+  const setMode = m => page.evaluate(m => { const k = 'myhouse.shell.prefs'; const p = JSON.parse(localStorage.getItem(k) || '{}'); p.mode = m; localStorage.setItem(k, JSON.stringify(p)); }, m);
+  const rows = [], low = [];
+  for (const mode of ['basic', 'pro']) {
+    await setMode(mode);
+    for (const [ed, id] of Object.entries(parts)) {
+      if (!id) throw new Error(`no ${ed} part in the project`);
+      await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(id)}`, { waitUntil: 'domcontentloaded' });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-testid="pane-props"]', { timeout: 20000 }); await sleep(1200);
+      for (const open of [true, false]) {
+        if ((await page.$eval('[data-testid="pane-props"]', e => e.getAttribute('aria-expanded') === 'true')) !== open) { await page.click('[data-testid="pane-props"]'); await sleep(400); }
+        const m = await share();
+        rows.push(`${ed}/${mode}/${open ? 'open' : 'closed'} ${Math.round(m.share * 1000) / 10} %`);
+        if (m.share < (open ? MIN_OPEN : MIN_CLOSED)) low.push(`${ed} ${mode} pane ${open ? 'open' : 'closed'}: ${Math.round(m.share * 1000) / 10} % (ribbon ${m.ribbon} px)`);
+      }
+    }
+  }
+  if (low.length) throw new Error(`canvas share below ${MIN_OPEN * 100} % (pane open) / ${MIN_CLOSED * 100} % (closed) at 1440×900: ${low.join('; ')}`);
+  // the splitter: keyboard resize (End = widest), remembered across a reload, Enter = back to the default width
+  await setMode('basic');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+  await openPane(page, 'props');
+  const paneW = () => page.$eval('[data-testid="editor-pane"]', e => Math.round(e.getBoundingClientRect().width));
+  const w0 = await paneW();
+  await page.focus('.ev2-pane__resize'); await page.keyboard.press('End'); await sleep(300);
+  if ((await paneW()) !== 640) throw new Error(`End on the pane splitter: ${await paneW()} px (expected 640)`);
+  await page.keyboard.press('ArrowRight'); await sleep(200);
+  if ((await paneW()) !== 620) throw new Error(`ArrowRight on the pane splitter: ${await paneW()} px (expected 620)`);
+  await sleep(1500); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('[data-testid="editor-pane"]', { timeout: 20000 }); await sleep(800);
+  if ((await paneW()) !== 620) throw new Error(`the pane width was not remembered: ${await paneW()} px after a reload`);
+  await page.focus('.ev2-pane__resize'); await page.keyboard.press('Enter'); await sleep(300);
+  if ((await paneW()) !== w0) throw new Error(`Enter on the splitter did not restore the default width ${w0} px: ${await paneW()} px`);
+  return { ws, shares: rows, paneDefault: w0 };
 };
 
 const puppeteer = await loadPuppeteer();

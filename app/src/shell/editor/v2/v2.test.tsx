@@ -16,6 +16,8 @@ import { computeContext } from '../../../sdk/compute';
 import { adaptLegacy, legacyCommandIds, type LegacyLabels } from './legacyAdapter';
 import { enforceLimits } from './chromeLimits';
 import { PaneSwitcher, nextPane } from './PaneSwitcher';
+import { clampPaneWidth, defaultPaneWidth } from './EditorFrameV2';
+import { createPrefs } from '../../format';
 import { RibbonV2 } from './RibbonV2';
 import { StatusBar } from './StatusBar';
 import { placeToolbar } from './ObjectToolbarLayer';
@@ -198,6 +200,16 @@ describe('ribbon', () => {
     expect(h).toMatch(/data-testid="rcmd-redo"[^>]*aria-disabled="true"/); expect(h).toContain('Nothing to redo in this part.');
     expect(h).toContain('role="radiogroup"'); expect(h).toMatch(/role="radio" aria-checked="true"[^>]*>Basic/);
   });
+  it('host-canvas density: tabs, commands, Undo / Redo and Basic | Pro share ONE ribbon row (tablist before its tabpanel)', () => {
+    const h = html(<RibbonV2 {...props()} />);
+    expect(h.match(/class="ev2-ribbon__bar"/g)).toHaveLength(1);
+    const bar = h.slice(h.indexOf('ev2-ribbon__bar'));
+    const at = (needle: string) => { const i = bar.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i; };
+    expect(at('role="tablist"')).toBeLessThan(at('role="tabpanel"'));
+    expect(at('role="tabpanel"')).toBeLessThan(at('data-testid="rcmd-undo"'));
+    expect(at('data-testid="rcmd-undo"')).toBeLessThan(at('role="radiogroup"'));
+    expect(h).not.toContain('ev2-ribbon__tabs');
+  });
   it('m-n: no tabs and no trailing command → one slim row (Undo / Redo + Basic | Pro), no empty command band', () => {
     const h = html(<RibbonV2 {...props({ tabs: [] })} />);
     expect(h).toContain('is-slim');
@@ -372,5 +384,31 @@ describe('useEditorChrome publishing (signature + trampolines)', () => {
     const v = pub.viewBar!.items[0]; if (v.type === 'toggle') v.onChange(true); expect(n).toBe(102);
     pub.viewBar!.zoom!.zoomIn(); expect(n).toBe(1002);
     expect(pub.panes.props.render({ mode: 'basic', readOnly: false, locale: 'en' })).toBe('props 2');
+  });
+});
+
+describe('host-canvas density – pane width (E02-F01-S02)', () => {
+  it('defaults to 20.5 % of the window between 260 and 320 px; the splitter clamps to 260–640', () => {
+    expect(defaultPaneWidth(1440)).toBe(295);
+    expect(defaultPaneWidth(1280)).toBe(262);
+    expect(defaultPaneWidth(1024)).toBe(260);
+    expect(defaultPaneWidth(1920)).toBe(320);
+    expect(clampPaneWidth(100)).toBe(260); expect(clampPaneWidth(900)).toBe(640); expect(clampPaneWidth(333.4)).toBe(333);
+  });
+  it('the canvas keeps ≥ 60 % (pane open) / ≥ 80 % (closed) of 1440×900 with the layout tokens', async () => {
+    const { LAYOUT } = await import('../../../sdk/ui/kit');
+    const h = 900 - LAYOUT.topbarH - LAYOUT.ribbonH - LAYOUT.statusBarH;
+    const w = 1440 - LAYOUT.railWEditor - LAYOUT.paneSwitcherW;
+    expect((w * h) / (1440 * 900)).toBeGreaterThanOrEqual(0.8);
+    expect(((w - defaultPaneWidth(1440)) * h) / (1440 * 900)).toBeGreaterThanOrEqual(0.6);
+  });
+  it('opening / closing a pane never stores a width: only the splitter does (per user, per editor type)', () => {
+    const mem = new Map<string, string>();
+    const prefs = createPrefs({ getItem: k => mem.get(k) ?? null, setItem: (k, v) => { mem.set(k, v); } });
+    prefs.setPane('myhouse.floorplan', { open: false });
+    expect(prefs.get().panes['myhouse.floorplan']).toEqual({ open: false });
+    prefs.setPane('myhouse.floorplan', { width: 400 });
+    expect(prefs.get().panes['myhouse.floorplan']).toEqual({ open: false, width: 400 });
+    expect(JSON.parse(mem.get('myhouse.shell.prefs')!).panes['myhouse.floorplan'].width).toBe(400);
   });
 });

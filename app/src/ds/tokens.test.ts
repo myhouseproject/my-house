@@ -24,9 +24,9 @@ describe('design tokens', () => {
     const map: Record<string, string> = { 'control-border': COLORS.controlBorder, 'control-border-hover': COLORS.controlBorderHover, 'surface-sunken': COLORS.surfaceSunken, 'surface-muted': COLORS.surfaceMuted, 'line-subtle': COLORS.lineSubtle, 'accent-line': COLORS.accentLine, 'accent-pressed': COLORS.accentPressed, 'ink-disabled': COLORS.inkDisabled, 'info-bg': COLORS.infoBg, 'info-fg': COLORS.infoFg };
     for (const [k, v] of Object.entries(map)) expect(cssVar(k)?.toUpperCase(), k).toBe(v.toUpperCase());
   });
-  it('defines the v2 layout tokens (top bar 48, rail 72, pane 340, status bar 28 …)', () => {
-    expect(LAYOUT).toMatchObject({ topbarH: 48, railW: 72, paneW: 340, statusBarH: 28 });
-    const map: Record<string, number> = { 'topbar-h': LAYOUT.topbarH, 'rail-w': LAYOUT.railW, 'ribbon-tabs-h': LAYOUT.ribbonTabsH, 'command-h': LAYOUT.commandH, 'pane-w': LAYOUT.paneW, 'pane-switcher-w': LAYOUT.paneSwitcherW, 'status-bar-h': LAYOUT.statusBarH, 'segmented-h': LAYOUT.segmentedH };
+  it('defines the v2 layout tokens (top bar 48, rail 72 / 48 in editors, ribbon 40, pane 320, status bar 24 …)', () => {
+    expect(LAYOUT).toMatchObject({ topbarH: 48, railW: 72, railWEditor: 48, ribbonH: 40, paneW: 320, paneSwitcherW: 72, statusBarH: 24 });
+    const map: Record<string, number> = { 'topbar-h': LAYOUT.topbarH, 'rail-w': LAYOUT.railW, 'rail-w-editor': LAYOUT.railWEditor, 'ribbon-tabs-h': LAYOUT.ribbonTabsH, 'ribbon-h': LAYOUT.ribbonH, 'command-h': LAYOUT.commandH, 'pane-w': LAYOUT.paneW, 'pane-min-w': LAYOUT.paneMinW, 'pane-max-w': LAYOUT.paneMaxW, 'pane-switcher-w': LAYOUT.paneSwitcherW, 'status-bar-h': LAYOUT.statusBarH, 'segmented-h': LAYOUT.segmentedH };
     for (const [k, v] of Object.entries(map)) expect(cssVar(k), k).toBe(`${v}px`);
   });
   it('meets the contrast table: every text/background pair and the control border (WCAG 1.4.3, 1.4.11)', () => {

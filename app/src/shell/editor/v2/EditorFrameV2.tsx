@@ -7,9 +7,9 @@
 // Ctrl . toggles the last pane; Alt F10 focuses the on-object toolbar; Esc in it returns to the drawing surface;
 // Shift F10 opens its More menu. Tool keys are handled by the host (EditorHost, ./toolKeys.ts) while focus is in the
 // drawing area (the canvas region outside the on-object toolbar and the view bar).
-import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { EditorChrome, PaneId, StatusTone } from '../../../sdk/chrome';
-import { IconButton, I, cx } from '../../../sdk/ui/kit';
+import { IconButton, I, LAYOUT, cx } from '../../../sdk/ui/kit';
 import type { T } from '../../i18n';
 import { RibbonV2 } from './RibbonV2';
 import { ObjectToolbarLayer, type AnchorSource } from './ObjectToolbarLayer';
@@ -34,6 +34,8 @@ export interface EditorFrameV2Props {
   ribbonExtra?: ReactNode;
   /** Banners on top of the part (read-only, error, missing source, authoring modes). */
   banners?: ReactNode;
+  /** A notice that floats at the top of the canvas (the empty-part strip): it never takes height from the canvas. */
+  canvasNotice?: ReactNode;
   canvas: ReactNode;
   canvasLabel: string;
   canvasSummary: string;
@@ -43,8 +45,10 @@ export interface EditorFrameV2Props {
   panes: FramePane[];
   pane: PaneId | null;
   onPane(p: PaneId | null): void;
-  paneWidth: number;
-  onPaneWidth(w: number): void;
+  /** The user's pane width (splitter); undefined = the default (defaultPaneWidth of the window width). */
+  paneWidth?: number;
+  /** New width from the splitter (pointer, arrows, Home / End); null = back to the default (double-click). */
+  onPaneWidth(w: number | null): void;
   status: { hint: string; hintTone?: StatusTone; report: StatusReport | null; impact?: ReactNode; facts: { id: string; text: string; tone?: StatusTone }[]; units: string };
   /** True between frame.beginInteraction and endInteraction: the on-object toolbar hides. */
   interacting: boolean;
@@ -74,6 +78,14 @@ function focusRegion(el: HTMLElement) {
   target.focus();
 }
 
+/** Default pane width (host-canvas density, E02-F01-S02): 20.5 % of the window, between 260 and 320 px – 295 px at
+ *  1440, 262 px at 1280, 320 px from 1561 – so the canvas keeps ≥ 60 % of the window with the pane open. The user's
+ *  splitter width wins. */
+export const defaultPaneWidth = (windowWidth: number): number => Math.round(Math.min(LAYOUT.paneW, Math.max(LAYOUT.paneMinW, windowWidth * 0.205)));
+export const clampPaneWidth = (w: number): number => Math.round(Math.max(LAYOUT.paneMinW, Math.min(LAYOUT.paneMaxW, w)));
+const onWindowResize = (l: () => void) => { addEventListener('resize', l); return () => removeEventListener('resize', l); };
+const windowWidth = () => (typeof innerWidth === 'number' ? innerWidth : 1440);
+
 export function EditorFrameV2(p: EditorFrameV2Props) {
   const { chrome, t, locale } = p;
   const uid = useId();
@@ -87,6 +99,8 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
   const showPane = !!pane && !p.focusMode;
   const showSwitcher = !p.focusMode && !p.secondary;
   const showRibbon = !p.focusMode;
+  const winW = useSyncExternalStore(onWindowResize, windowWidth, () => 1440);
+  const paneWidth = p.paneWidth ? clampPaneWidth(p.paneWidth) : defaultPaneWidth(winW);
 
   // ---- frame shortcuts (window level so they work wherever focus is inside the frame) ----
   const live = useRef(p); live.current = p;
@@ -115,8 +129,9 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
   }, []);
 
   const startResize = (e: React.PointerEvent) => {
-    const x0 = e.clientX, w0 = p.paneWidth;
-    const move = (ev: PointerEvent) => live.current.onPaneWidth(Math.max(260, Math.min(640, w0 + (x0 - ev.clientX))));
+    e.preventDefault();
+    const x0 = e.clientX, w0 = paneWidth;
+    const move = (ev: PointerEvent) => live.current.onPaneWidth(clampPaneWidth(w0 + (x0 - ev.clientX)));
     const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   };
@@ -164,6 +179,7 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
           }}>
           <span id={summaryId} className="ds-sr">{p.canvasSummary}</span>
           {p.canvas}
+          {p.canvasNotice && !p.focusMode && <div className="ev2-notice">{p.canvasNotice}</div>}
           {chrome.objectToolbar && !p.interacting && (
             <ObjectToolbarLayer toolbar={chrome.objectToolbar} anchors={p.anchors} locale={locale} moreLabel={t('ed2.more')} onEscape={focusCanvas} />
           )}
@@ -174,11 +190,18 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
         {showPane && p.overlayPane && <button type="button" className="ev2-scrim" aria-label={t('ed2.pane.close')} onClick={() => p.onPane(null)} />}
         {showPane && pane && (
           <aside id={paneId} className={cx('ev2-pane', 'sh-edpane', p.overlayPane && 'is-overlay')} aria-labelledby={`${paneId}-title`} data-f6-region="pane" data-testid="editor-pane" data-pane={pane.id}
-            style={{ width: p.overlayPane ? Math.min(p.paneWidth, 380) : p.paneWidth }}>
+            style={{ width: p.overlayPane ? Math.min(paneWidth, 380) : paneWidth }}>
             {!p.overlayPane && (
-              <div className="ev2-pane__resize" role="separator" aria-orientation="vertical" aria-label={t('ed2.pane.resize')} aria-valuenow={p.paneWidth} aria-valuemin={260} aria-valuemax={640} tabIndex={0}
-                onPointerDown={startResize}
-                onKeyDown={e => { if (e.key === 'ArrowLeft') { e.preventDefault(); p.onPaneWidth(Math.min(640, p.paneWidth + 20)); } if (e.key === 'ArrowRight') { e.preventDefault(); p.onPaneWidth(Math.max(260, p.paneWidth - 20)); } }} />
+              <div className="ev2-pane__resize" role="separator" aria-orientation="vertical" aria-label={t('ed2.pane.resize')} aria-controls={paneId}
+                aria-valuenow={paneWidth} aria-valuemin={LAYOUT.paneMinW} aria-valuemax={LAYOUT.paneMaxW} tabIndex={0} title={t('ed2.pane.resize')}
+                onPointerDown={startResize} onDoubleClick={() => p.onPaneWidth(null)}
+                onKeyDown={e => {
+                  // arrows: 20 px (Shift: 80 px); Home / End: narrowest / widest; Enter: back to the default width
+                  const step = e.shiftKey ? 80 : 20;
+                  const next = e.key === 'ArrowLeft' ? paneWidth + step : e.key === 'ArrowRight' ? paneWidth - step : e.key === 'Home' ? LAYOUT.paneMinW : e.key === 'End' ? LAYOUT.paneMaxW : e.key === 'Enter' ? null : undefined;
+                  if (next === undefined) return;
+                  e.preventDefault(); p.onPaneWidth(next === null ? null : clampPaneWidth(next));
+                }} />
             )}
             <header className="ev2-pane__head">
               <div className="ev2-pane__titles">
