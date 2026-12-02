@@ -66,13 +66,13 @@ describe('Finishes component – every family in one room', () => {
     expect(byItem(/^Grunt/)[0].qty).toBeGreaterThan(0);
     expect(byItem(/^Tapeta flizelinowa$/)[0]).toMatchObject({ unit: 'pcs' });
     expect(byItem(/łaty montażowe/)[0].unit).toBe('m');
-    expect(byItem(/Panele laminowane.*opakowania/)[0].qty).toBeGreaterThan(0);
+    expect(byItem(/Panele laminowane.*packs/)[0].qty).toBeGreaterThan(0);
     expect(byItem(/^Wylewka 50 mm$/)[0].unit).toBe('m3');
     expect(byItem(/profili CD 60/)[0].unit).toBe('m');
     expect(byItem(/kanału LED/)[0].qty).toBe(10.1);
-    expect(byItem(/listwa przypodłogowa/)[0].qty).toBe(9.3);
+    expect(byItem(/skirting/)[0].qty).toBe(9.3);
     expect(byItem(/gzyms/)[0].qty).toBe(10.1);
-    expect(q.lines.some(l => /koszt \d+\.\d\d zł/.test(l.derivation))).toBe(true);
+    expect(q.lines.some(l => /cost \d+\.\d\d PLN/.test(l.derivation))).toBe(true);
     for (const l of q.lines) expect(l.derivation.length, l.id).toBeGreaterThan(0);
     const r = contracts.resolve('Quantities@^1')!.schema.safeParse(q);
     expect(r.success).toBe(true);
@@ -81,7 +81,7 @@ describe('Finishes component – every family in one room', () => {
     const v = out.variants as { options: { measures: Record<string, number>; summary: string }[] };
     expect(v.options[0].measures['finishes.cost_pln']).toBeGreaterThan(0);
     expect(v.options[0].measures['finishes.unfinished']).toBe(0);
-    expect(v.options[0].summary).toMatch(/m² wykończeń/);
+    expect(v.options[0].summary).toMatch(/m² of finishes/);
   });
 });
 

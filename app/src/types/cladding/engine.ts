@@ -233,8 +233,21 @@ export const layoutOpts = (c: EvalContext): LayoutOptions => ({ minCut: c.part.m
 
 /** Lay out one surface of an option (used by the editor for previews with modified designs too). */
 export function layoutOf(c: EvalContext, rec: Pick<SurfaceRec, 'urn' | 'kind' | 'outline' | 'holes'>, design: SurfaceDesign): SurfaceLayout {
-  return layoutSurface({ id: rec.urn, kind: rec.kind, outline: rec.outline, holes: rec.holes }, design.bands.map(b => bandSpec(b, c.products)), layoutOpts(c));
+  const specs = design.bands.map(b => bandSpec(b, c.products)), opts = layoutOpts(c);
+  // one surface laid out once per content: an edit relays only the surface it touched (pieces are never mutated by
+  // callers; layoutOption copies them before marking offcut reuse)
+  const key = JSON.stringify([rec.urn, rec.kind, rec.outline, rec.holes, specs, opts]);
+  const hit = surfaceCache.get(key);
+  if (hit) { surfaceCache.delete(key); surfaceCache.set(key, hit); return hit; }
+  const l = layoutSurface({ id: rec.urn, kind: rec.kind, outline: rec.outline, holes: rec.holes }, specs, opts);
+  surfaceCache.set(key, l);
+  if (surfaceCache.size > SURFACE_CACHE_MAX) surfaceCache.delete(surfaceCache.keys().next().value as string);
+  return l;
 }
+const surfaceCache = new Map<string, SurfaceLayout>();
+const SURFACE_CACHE_MAX = 400;
+/** A copy of a (cached) surface layout whose pieces may be marked (offcut reuse) without touching the cache. */
+const ownPieces = (l: SurfaceLayout): SurfaceLayout => ({ ...l, bands: l.bands.map(b => ({ ...b, pieces: b.pieces.map(p => ({ ...p })) })) });
 
 export function wasteOf(b: BandDesign, c: EvalContext): number {
   return b.wastePct ?? findPattern(b.pattern, c.patterns)?.wastePct ?? 10;
@@ -243,7 +256,7 @@ export function wasteOf(b: BandDesign, c: EvalContext): number {
 export function layoutOption(c: EvalContext, option: OptionDef): OptionLayout {
   const surfaces = c.surfaces.map(rec => {
     const design = option.finishes.find(f => f.surface === rec.urn) ?? option.finishes.find(f => sameSurface(f.surface, rec.urn));
-    return { rec, ...(design ? { design, layout: layoutOf(c, rec, design) } : {}) };
+    return { rec, ...(design ? { design, layout: ownPieces(layoutOf(c, rec, design)) } : {}) };
   });
   // offcut reuse across the whole room, per product (deterministic: surfaces in input order)
   const allPieces = surfaces.flatMap(s => s.layout?.bands.flatMap(b => b.pieces) ?? []);
@@ -454,6 +467,30 @@ export function readCladding(parts: Readonly<Parts>, settings: Readonly<Record<s
   return { part: CladdingSchema.parse(parts[CLADDING]), options: optionsViewOf(parts, settings) };
 }
 
+// ───────── per-option cache: the layout output (all options) and the variant measures (one option per view) lay out
+// the same option once – before, every compute laid each option out twice. Keyed by content (cladding part + the
+// option's id, name and finishes) and by the identity of the input payloads; a small bounded cache.
+const payloadIds = new WeakMap<object, number>();
+let nextPayloadId = 1;
+const payloadId = (x: unknown): string | number => {
+  if (!x || typeof x !== 'object') return String(x);
+  let id = payloadIds.get(x);
+  if (id === undefined) { id = nextPayloadId++; payloadIds.set(x, id); }
+  return id;
+};
+const optionCache = new Map<string, OptionLayout>();
+const OPTION_CACHE_MAX = 24;
+/** Layout of one option with totals, shared by every output of the same state. */
+export function optionLayoutCached(part: CladdingPart, inputs: ResolvedInputs | undefined, ctx: () => EvalContext, option: OptionDef): OptionLayout {
+  const key = JSON.stringify([part, option.id, option.name, option.finishes]) + '|' + (['surfaces', 'products', 'patterns'] as const).map(p => (inputs?.[p] ?? []).map(x => payloadId(x.payload)).join(',')).join(';');
+  const hit = optionCache.get(key);
+  if (hit) { optionCache.delete(key); optionCache.set(key, hit); return hit; }
+  const l = layoutOption(ctx(), option); l.totals = totalsOf(l);
+  optionCache.set(key, l);
+  if (optionCache.size > OPTION_CACHE_MAX) optionCache.delete(optionCache.keys().next().value as string);
+  return l;
+}
+
 // ───────── single-slot memo: every output of one evaluation shares the layouts ─────────
 let memo: { key: unknown[]; ctx: EvalContext; value: OptionLayout[] } | null = null;
 /** `keys` are the raw (unparsed) part objects: identity of the stored parts and input payloads is the cache key. */
@@ -461,7 +498,7 @@ export function layoutAll(part: CladdingPart, options: OptionsView, inputs: Reso
   const key = [...keys, ...(['surfaces', 'products', 'patterns'] as const).flatMap(p => (inputs?.[p] ?? []).map(x => x.payload))];
   if (memo && memo.key.length === key.length && memo.key.every((k, i) => k === key[i])) return { ctx: memo.ctx, layouts: memo.value };
   const ctx = evalContext(part, options, inputs);
-  const layouts = options.options.map(o => { const l = layoutOption(ctx, o); l.totals = totalsOf(l); return l; });
+  const layouts = options.options.map(o => optionLayoutCached(part, inputs, () => ctx, o));
   memo = { key, ctx, value: layouts };
   return { ctx, layouts };
 }

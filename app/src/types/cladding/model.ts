@@ -89,6 +89,9 @@ export const BandDesign = z.object({
   origin: Pt.default([0, 0]),
   /** Named corner the origin is measured from ('start' = the surface frame origin, the start corner N1). */
   anchor: z.string().max(12).default('start'),
+  /** Who placed the start point (1.1, additive): 'auto' = an optimiser, 'hand' = the person (drag, keys, typed,
+   *  centre / corner). Missing = never set (the surface corner). "Optimise all surfaces" keeps only 'hand'. */
+  originSet: z.enum(['auto', 'hand']).optional(),
   rotationDeg: z.number().min(-360).max(360).default(0),
   orientation: z.enum(['horizontal', 'vertical']).default('horizontal'),
   joint: z.object({ width_mm: z.number().min(0).max(30), color: z.string().max(20).default('#B8B2A7') }).default({ width_mm: 2, color: '#B8B2A7' }),
@@ -148,3 +151,8 @@ export const emptyFinishes = (): FinishesPart => ({ finishes: [] });
 /** Free-form surfaces get URNs in their own namespace so they never collide with SurfaceSet records. */
 export const FREE_PREFIX = 'free:';
 export const freeUrn = (id: string) => `${FREE_PREFIX}${id}`;
+
+/** Plain sized products made by "Tile size" (`tile-600x300`, `board-1200x190`…): the only products whose size the
+ *  Properties fields change. Library products and named local products are never resized or replaced silently. */
+export const GENERIC_PREFIX: Record<string, 'tile' | 'board' | 'panel' | 'veneer'> = { tiles: 'tile', boards: 'board', panel: 'panel', veneer: 'veneer' };
+export const isGenericSized = (id: string | undefined) => !!id && /^(tile|board|panel|veneer)-\d+x\d+$/.test(id);

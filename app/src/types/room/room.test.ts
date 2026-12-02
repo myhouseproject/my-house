@@ -26,7 +26,7 @@ describe('room sheet', () => {
     const walls = a.surfaces!.filter(s => s.kind === 'wall');
     expect(walls.map(s => s.label)).toEqual(['S1', 'S2', 'S3', 'S4']);
     expect(walls.map(s => s.corners)).toEqual([['N1', 'N2'], ['N2', 'N3'], ['N3', 'N4'], ['N4', 'N1']]);
-    expect(walls[0].finish).toMatch(/tiles tile-60x30, fuga 2 mm/);
+    expect(walls[0].finish).toMatch(/tiles tile-60x30, joint 2 mm/);
     expect(a.services!.length).toBe(4);
     expect(a.meta!.function).toBe('sypialnia');
   });
@@ -39,7 +39,7 @@ describe('room sheet', () => {
     const dims = d.items.filter(i => i.kind === 'dimension').map(i => i.text);
     expect(dims).toContain('570');
     expect(dims).toContain('379');
-    expect(d.datum).toMatch(/lico wykończenia/);
+    expect(d.datum).toMatch(/finished faces/);
     const svg = pageToSvg(drawingPage(d, 50));
     expect(svg).toContain('N1');
   });
@@ -88,11 +88,11 @@ describe('room finishes – all kinds (addendum)', () => {
     const [full] = (await room.fixtures!()).cases;
     const t = computeOutput(room, full.component, 'finishes', full.inputs) as { rows: { cells: Record<string, string | number> }[] };
     const kinds = t.rows.map(r => `${r.cells.group}:${r.cells.kind}`);
-    expect(kinds).toEqual(expect.arrayContaining(['Podłoga:deski / panele podłogowe', 'Ściany:płytki', 'Ściany:tapeta', 'Ściany:malowanie', 'Ściany:listwa przypodłogowa [m]', 'Sufit:malowanie', 'Sufit:sufit podwieszany', 'Sufit:fasada / koryto LED']));
-    const wp = t.rows.find(r => r.cells.kind === 'tapeta')!;
+    expect(kinds).toEqual(expect.arrayContaining(['Floor:boards', 'Walls:tiles', 'Walls:wallpaper', 'Walls:paint', 'Walls:skirting [m]', 'Ceiling:paint', 'Ceiling:suspended ceiling', 'Ceiling:cove']));
+    const wp = t.rows.find(r => r.cells.kind === 'wallpaper')!;
     expect(wp.cells.colour).toBe('len 02');
     expect(wp.cells.area).toBeGreaterThan(3);
-    expect(t.rows.find(r => r.cells.kind === 'deski / panele podłogowe')!.cells.buildUp).toMatch(/deska 14 mm/);
+    expect(t.rows.find(r => r.cells.kind === 'boards')!.cells.buildUp).toMatch(/deska 14 mm/);
   });
   it('floor finishes plan with laying direction and door transitions; reflected ceiling plan with zones, cove and lights', async () => {
     const [full] = (await room.fixtures!()).cases;

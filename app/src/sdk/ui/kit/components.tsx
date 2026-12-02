@@ -4,7 +4,7 @@
 // Calm-UI rules (E36-F02-S04): one primary action per area, no auto-playing motion, skeletons not spinners.
 import {
   createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
-  type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode,
+  type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { FRESHNESS, MATURITY, type Freshness, type MaturityId, type Tone } from './tokens';
@@ -111,6 +111,21 @@ export function Input({ label, hint, error, suffix, hideLabel, id, className, ..
         {suffix && <span className="ds-input__suffix">{suffix}</span>}
       </div>
       {(error || hint) && <div id={iid + '-msg'} className={error ? 'ds-error' : 'ds-hint'}>{error ?? hint}</div>}
+    </div>
+  );
+}
+
+/** Multi-line text (notes): keeps line breaks; same field frame as Input (ux-v2 S6b, additive). */
+export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> { label?: string; hint?: string; error?: string; hideLabel?: boolean }
+export function TextArea({ label, hint, error, hideLabel, id, className, rows = 3, ...rest }: TextAreaProps) {
+  const auto = useId(); const tid = id ?? auto;
+  return (
+    <div className={cx('ds-field', error && 'has-error', className)}>
+      {label && <label htmlFor={tid} className={cx('ds-label', hideLabel && 'ds-sr')}>{label}</label>}
+      <div className="ds-input ds-textarea">
+        <textarea id={tid} rows={rows} aria-invalid={!!error || undefined} aria-describedby={error || hint ? tid + '-msg' : undefined} {...rest} />
+      </div>
+      {(error || hint) && <div id={tid + '-msg'} className={error ? 'ds-error' : 'ds-hint'}>{error ?? hint}</div>}
     </div>
   );
 }

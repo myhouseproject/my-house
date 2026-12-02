@@ -69,7 +69,7 @@ function horizontal(b: DrawingBuilder, s: Surf, f: SurfaceFinish | undefined, po
       const U = unit2(s.frame3d?.u), V = unit2(s.frame3d?.v), d0 = base.direction === 'v' ? V : U, r = ((base.rotationDeg ?? 0) * Math.PI) / 180;
       const dir: P = [d0[0] * Math.cos(r) - d0[1] * Math.sin(r), d0[0] * Math.sin(r) + d0[1] * Math.cos(r)];
       const L = Math.min(bbox(poly)[2] - bbox(poly)[0], bbox(poly)[3] - bbox(poly)[1]) * 0.35;
-      arrow(b, [c[0] - dir[0] * L / 2, c[1] - dir[1] * L / 2 - (bbox(poly)[3] - bbox(poly)[1]) * 0.12], dir, L, 'kierunek układania');
+      arrow(b, [c[0] - dir[0] * L / 2, c[1] - dir[1] * L / 2 - (bbox(poly)[3] - bbox(poly)[1]) * 0.12], dir, L, 'laying direction');
       if (base.origin) { const o = map(base.origin as P); b.circle('start', o, 1.5, { paper: true, pen: 'highlight', fill: '#CDEBD8', cat: 'finishes' }); b.text('start', o, '   start', { size: 2, anchor: 'start', color: '#0B7A3E', cat: 'finishes' }); }
     }
   }
@@ -93,14 +93,14 @@ export function floorPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
       if (op.y > 1) return;   // windows: no transition
       const a: P = [o[0] + U[0] * op.x, o[1] + U[1] * op.x], q: P = [o[0] + U[0] * (op.x + op.w), o[1] + U[1] * (op.x + op.w)];
       b.line('transitions', a, q, 'highlight', { cat: 'finishes', pick: op.urn });
-      b.text('transitions', [(a[0] + q[0]) / 2, (a[1] + q[1]) / 2], `próg / listwa przejściowa ${frag(op.urn)}`, { size: 1.8, baseline: 'bottom', cat: 'finishes' });
+      b.text('transitions', [(a[0] + q[0]) / 2, (a[1] + q[1]) / 2], `threshold / transition ${frag(op.urn)}`, { size: 1.8, baseline: 'bottom', cat: 'finishes' });
     });
   }
   const fb = bbox(poly);
   b.text('title', [(fb[0] + fb[2]) / 2, fb[1] - 18 * scale], `${r.id ?? frag(r.urn)} ${r.name} – rzut posadzki`, { size: 3.5, bold: true });
   b.text('tag', [(fb[0] + fb[2]) / 2, (fb[1] + fb[3]) / 2], `${fmtArea(r.area_m2)} m²`, { size: 2.5 });
-  legend(b, [...kinds, 'skirting'].filter((k, i, a) => a.indexOf(k) === i && (k !== 'skirting' || (floor && (fin.get(frag(floor.urn))?.bands as FinishBand[] | undefined)?.some(x => x.kind === k)))), [fb[2] + 15 * scale, fb[1] + 6 * scale], scale, 'Legenda wykończeń');
-  return b.drawing({ title: `${r.id ?? frag(r.urn)} – rzut posadzki`, datum: 'lico wykończenia', scale, status: r.status });
+  legend(b, [...kinds, 'skirting'].filter((k, i, a) => a.indexOf(k) === i && (k !== 'skirting' || (floor && (fin.get(frag(floor.urn))?.bands as FinishBand[] | undefined)?.some(x => x.kind === k)))), [fb[2] + 15 * scale, fb[1] + 6 * scale], scale, 'Finishes legend');
+  return b.drawing({ title: `${r.id ?? frag(r.urn)} – floor finishes plan`, datum: 'finished faces', scale, status: r.status });
 }
 
 export function ceilingPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
@@ -123,10 +123,10 @@ export function ceilingPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
     b.text('lights', pt.position, `      ${pt.label ?? frag(pt.urn)}`, { size: 1.8, anchor: 'start', cat: 'services' });
   }
   const fb = bbox(poly);
-  b.text('title', [(fb[0] + fb[2]) / 2, fb[1] - 18 * scale], `${r.id ?? frag(r.urn)} ${r.name} – rzut sufitu (widok odbity)`, { size: 3.5, bold: true });
-  legend(b, kinds, [fb[2] + 15 * scale, fb[1] + 6 * scale], scale, 'Legenda');
-  if (lights) b.text('legend', [fb[2] + 15 * scale, fb[1] + (6 + 5.5 * Math.max(1, finishLegend(kinds).length) + 4) * scale], `⊗ punkt świetlny sufitowy (${lights})`, { size: 2.2, anchor: 'start', cat: 'annotation' });
-  return b.drawing({ title: `${r.id ?? frag(r.urn)} – rzut sufitu`, scale, status: r.status });
+  b.text('title', [(fb[0] + fb[2]) / 2, fb[1] - 18 * scale], `${r.id ?? frag(r.urn)} ${r.name} – reflected ceiling plan`, { size: 3.5, bold: true });
+  legend(b, kinds, [fb[2] + 15 * scale, fb[1] + 6 * scale], scale, 'Legend');
+  if (lights) b.text('legend', [fb[2] + 15 * scale, fb[1] + (6 + 5.5 * Math.max(1, finishLegend(kinds).length) + 4) * scale], `⊗ ceiling light point (${lights})`, { size: 2.2, anchor: 'start', cat: 'annotation' });
+  return b.drawing({ title: `${r.id ?? frag(r.urn)} – reflected ceiling plan`, scale, status: r.status });
 }
 
 /** Finishes schedule of the room as Table@1.1 (also printed on sheets). */
@@ -141,7 +141,7 @@ export function finishesTable(part: RoomPart, inputs: ResolvedInputs) {
     all.push(...fl.finishes.filter(f => (f.option ?? 'A') === active && (!r || frag(f.room) === frag(r.urn))));
   }
   const rows = finishSchedule(all, productLookup(inputs));
-  const G = { floor: 'Podłoga', walls: 'Ściany', ceiling: 'Sufit' } as const;
+  const G = { floor: 'Floor', walls: 'Walls', ceiling: 'Ceiling' } as const;
   return {
     title: { pl: `Zestawienie wykończeń${r ? ` – ${r.id ?? frag(r.urn)} ${r.name}` : ''}`, en: `Finishes schedule${r ? ` – ${r.id ?? frag(r.urn)} ${r.name}` : ''}` },
     columns: [
@@ -150,7 +150,7 @@ export function finishesTable(part: RoomPart, inputs: ResolvedInputs) {
       { id: 'buildUp', label: { pl: 'Układ warstw', en: 'Build-up' }, type: 'string' as const }, { id: 'area', label: { pl: 'Ilość', en: 'Quantity' }, type: 'number' as const, unit: 'm²', digits: 2 },
       { id: 'surfaces', label: { pl: 'Powierzchnie', en: 'Surfaces' }, type: 'string' as const },
     ],
-    rows: rows.map((x, i) => ({ id: `${x.group}-${i + 1}`, cells: { group: G[x.group], kind: `${finishKind(x.kind).label.pl}${x.length_m ? ' [m]' : ''}`, product: x.productName, colour: x.colour, buildUp: x.buildUp, area: x.length_m ?? x.area_m2, surfaces: x.surfaces.join(', ') }, ...(x.status === 'assumed' || x.status === 'to_verify' ? { status: x.status as 'assumed' } : {}) })),
+    rows: rows.map((x, i) => ({ id: `${x.group}-${i + 1}`, cells: { group: G[x.group], kind: `${finishKind(x.kind).label.en}${x.length_m ? ' [m]' : ''}`, product: x.productName, colour: x.colour, buildUp: x.buildUp, area: x.length_m ?? x.area_m2, surfaces: x.surfaces.join(', ') }, ...(x.status === 'assumed' || x.status === 'to_verify' ? { status: x.status as 'assumed' } : {}) })),
     ...(rows.length ? { status: weakest(rows.map(x => x.status as never)) ?? 'project' } : {}),
   };
 }

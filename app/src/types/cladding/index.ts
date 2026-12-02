@@ -12,7 +12,7 @@ import { CLADDING, CladdingPart, FINISHES, FinishesPart, ICON, emptyCladding, em
 
 const base = definePlugin({
   manifest: {
-    id: 'myhouse.cladding', version: '1.0.0',
+    id: 'myhouse.cladding', version: '1.1.0',
     name: { pl: 'Wykończenia', en: 'Finishes' },
     description: {
       pl: 'Wykończenia podłóg, ścian i sufitów pomieszczenia: płytki z planem docinek, deski i panele, farba z systemem koloru, tynk i mikrocement, tapeta, lamele, sufity g-k i podwieszane, warstwy podłogi, listwy i profile; opcje A/B/C, ilości z zapasem, opakowania i koszt.',

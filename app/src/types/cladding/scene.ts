@@ -5,7 +5,9 @@ import type { P, Piece, Ring, SurfaceLayout } from '../../kernel/tiles';
 import { apply, bboxOf, invert, visibleTile } from '../../kernel/tiles';
 import type { BandDesign, SurfaceDesign } from './model';
 import type { ProductRec, SurfacePoint, SurfaceRec } from './engine';
-import { findProduct } from './engine';
+import { findProduct, pointsOn, projectPoints } from './engine';
+import type { ResolvedInputs } from '../../sdk';
+import type { PlacementSet } from '../../contracts/interiors';
 export { projectPoints } from './engine';
 
 export const W = (p: P): P => [p[0], -p[1]];
@@ -30,14 +32,14 @@ export interface SceneOptions {
 export function snapLines(rec: SurfaceRec, points: readonly { u: number; v: number; label: string }[] = []): { u: { at: number; label: string }[]; v: { at: number; label: string }[] } {
   const u: { at: number; label: string }[] = [], v: { at: number; label: string }[] = [];
   const b = bboxOf(rec.outline);
-  u.push({ at: b[0], label: 'narożnik' }, { at: b[2], label: 'narożnik' }, { at: (b[0] + b[2]) / 2, label: 'środek ściany' });
-  v.push({ at: b[1], label: 'posadzka' }, { at: b[3], label: 'góra' }, { at: (b[1] + b[3]) / 2, label: 'środek wysokości' });
+  u.push({ at: b[0], label: 'corner' }, { at: b[2], label: 'corner' }, { at: (b[0] + b[2]) / 2, label: 'wall centre' });
+  v.push({ at: b[1], label: 'floor' }, { at: b[3], label: 'top' }, { at: (b[1] + b[3]) / 2, label: 'mid-height' });
   rec.holes.forEach((h, i) => {
-    const hb = bboxOf(h), name = rec.openings[i]?.urn.split('#').pop() ?? `otwór ${i + 1}`;
-    u.push({ at: hb[0], label: `${name} – krawędź` }, { at: hb[2], label: `${name} – krawędź` }, { at: (hb[0] + hb[2]) / 2, label: `${name} – oś` });
-    v.push({ at: hb[1], label: `${name} – dół` }, { at: hb[3], label: `${name} – góra` });
+    const hb = bboxOf(h), name = rec.openings[i]?.urn.split('#').pop() ?? `opening ${i + 1}`;
+    u.push({ at: hb[0], label: `${name} – edge` }, { at: hb[2], label: `${name} – edge` }, { at: (hb[0] + hb[2]) / 2, label: `${name} – axis` });
+    v.push({ at: hb[1], label: `${name} – bottom` }, { at: hb[3], label: `${name} – top` });
   });
-  for (const p of points) { u.push({ at: p.u, label: `${p.label} – oś` }); v.push({ at: p.v, label: p.label }); }
+  for (const p of points) { u.push({ at: p.u, label: `${p.label} – axis` }); v.push({ at: p.v, label: p.label }); }
   return { u, v };
 }
 
@@ -134,4 +136,12 @@ export function buildOverlay(rec: SurfaceRec, band: BandDesign | undefined, o: {
     if (g.label) items.push({ k: 'text', at: W(g.b), text: g.label, size: 11, color: '#0E7490', weight: 600, anchor: 'start', baseline: 'bottom', halo: '#FFFFFF' });
   }
   return { layers: [{ id: 'overlay', items }] };
+}
+
+/** Snap lines of a surface with its service points and fixture axes – the same lines for the start-point drag, the
+ *  single "Optimise start point" and "Optimise all surfaces". */
+export function surfaceSnaps(rec: SurfaceRec, inputs: ResolvedInputs | undefined): { u: { at: number; label: string }[]; v: { at: number; label: string }[] } {
+  const fixtures = projectPoints(rec, (inputs?.placements ?? []).flatMap(x => (x.payload as PlacementSet | undefined)?.placements ?? [])
+    .map(p => ({ urn: p.urn, kind: p.product.split('#').pop() ?? 'fixture', position: [p.transform.x_mm, p.transform.y_mm] as [number, number], height_mm: p.transform.z_mm ?? 0 })));
+  return snapLines(rec, [...pointsOn(rec, inputs).map(q => ({ u: q.u, v: q.v, label: q.label })), ...fixtures]);
 }
