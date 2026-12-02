@@ -26,3 +26,7 @@ export const isPieceKind = (k: string) => k === 'tiles' || k === 'boards' || k =
 
 const UNIT: Record<string, string> = { pcs: 'pcs', m2: 'm²', m3: 'm³', l: 'l', kg: 'kg', m: 'm', pack: 'packs' };
 export const unitName = (u: string): string => UNIT[u] ?? u;
+
+/** Product id from a typed name: Polish letters transliterated (ł → l, ą → a …), lower case, dashes. */
+export const productSlug = (name: string): string => name.trim().replace(/ł/g, 'l').replace(/Ł/g, 'L').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);

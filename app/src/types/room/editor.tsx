@@ -7,13 +7,14 @@
 //   Panes    Properties (room, use, required finishes, notes, units; checklist and unfolding under More settings),
 //            List (surfaces, openings, points)
 // "Wall finish / Floor finish / Ceiling" open the connected tile layout with exactly that surface selected.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { EditorProps } from '../../sdk';
 import { fmtMm, frameOf, hostExtras, inputPayloads, readPart } from '../../sdk';
 import { useEditorChrome } from '../../sdk/frame';
 import type { ChromeCommand } from '../../sdk/chrome';
 import { ProvenanceGlyph } from '../../sdk/ui';
-import { Button, Checkbox, FieldHeader, FieldList, Input, ListRows, PropsSection, Select, StateView } from '../../sdk/ui/kit';
+import { Button, Checkbox, FieldHeader, FieldList, Input, ListRows, PropsSection, Select, StateView, TextArea } from '../../sdk/ui/kit';
+import { TextDraft } from './draft';
 import { drawingPage, pageToSvg, type Drawing } from '../../sdk/drawing';
 import { planRoomSheets, type TransactHost } from './bulk';
 import { ROOM, type RoomPart, type RoomSet, type RoomSheet } from './model';
@@ -169,8 +170,24 @@ export default function RoomEditor(props: EditorProps) {
     </div>);
 }
 
+/** A text field that writes only what the user typed (TextDraft); `multiline` keeps line breaks (notes). */
+function DraftField({ label, stored, onSave, disabled, placeholder, multiline }: { label: string; stored: string; onSave(v: string): void; disabled: boolean; placeholder?: string; multiline?: boolean }) {
+  const d = useRef(new TextDraft(stored)), [, redraw] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => { d.current.sync(stored); redraw(); }, [stored]);
+  const common = {
+    label, disabled, placeholder, value: d.current.value,
+    onFocus: () => d.current.focus(),
+    onBlur: () => { const v = d.current.commit(stored); redraw(); if (v !== null) onSave(v); },
+  };
+  return multiline
+    ? <TextArea {...common} rows={4} onChange={e => { d.current.change(e.target.value); redraw(); }}
+      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); d.current.revert(stored); redraw(); } }} />
+    : <Input {...common} onChange={e => { d.current.change(e.target.value); redraw(); }}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { e.stopPropagation(); d.current.revert(stored); redraw(); } }} />;
+}
+
 /** Properties: the room this sheet is for, its use and owned notes; checklist and unfolding under More settings. Text
- *  fields are keyed by the stored value, so an undo or a change elsewhere never leaves a stale draft to re-send. */
+ *  fields write only what the user typed (DraftField). */
 function RoomProps({ part, sheet, rooms, readOnly, mode, dispatch, check, setCheck, walls }: {
   part: RoomPart; sheet?: RoomSheet; rooms: RoomSet['rooms']; readOnly: boolean; mode: 'basic' | 'pro'; dispatch: EditorProps['dispatch'];
   check: string; setCheck(v: string): void; walls: NonNullable<RoomSheet['surfaces']>;
@@ -183,12 +200,10 @@ function RoomProps({ part, sheet, rooms, readOnly, mode, dispatch, check, setChe
     <PropsSection tier="main">
       {rooms.length > 0 && <Select label="Room" value={x ? (rooms.find(r => r.urn === x.urn || (r.id ?? frag(r.urn)) === x.id)?.id ?? frag(x.urn)) : ''} disabled={readOnly} placeholder={x ? undefined : '— choose —'}
         onChange={v => v && dispatch('room.selectRoom', { room: v })} options={rooms.map(r => ({ value: r.id ?? frag(r.urn), label: `${r.id ?? frag(r.urn)} · ${r.name}` }))} />}
-      <Input key={`f:${part.function ?? ''}`} label="Room use" defaultValue={part.function ?? ''} disabled={readOnly} placeholder="e.g. bathroom"
-        onBlur={e => e.target.value !== (part.function ?? '') && dispatch('room.setMeta', { function: e.target.value })} />
-      <Input key={`r:${req}`} label="Required finishes (comma separated)" defaultValue={req} disabled={readOnly} placeholder="e.g. tiles to 210 cm, paint above"
-        onBlur={e => e.target.value !== req && dispatch('room.setMeta', { requiredFinishes: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} />
-      <Input key={`n:${part.notes ?? ''}`} label="Notes" defaultValue={part.notes ?? ''} disabled={readOnly}
-        onBlur={e => e.target.value !== (part.notes ?? '') && dispatch('room.setMeta', { notes: e.target.value })} />
+      <DraftField label="Room use" stored={part.function ?? ''} disabled={readOnly} placeholder="e.g. bathroom" onSave={v => dispatch('room.setMeta', { function: v })} />
+      <DraftField label="Required finishes (comma separated)" stored={req} disabled={readOnly} placeholder="e.g. tiles to 210 cm, paint above"
+        onSave={v => dispatch('room.setMeta', { requiredFinishes: v.split(',').map(t => t.trim()).filter(Boolean) })} />
+      <DraftField multiline label="Notes" stored={part.notes ?? ''} disabled={readOnly} onSave={v => dispatch('room.setMeta', { notes: v })} />
       <Select label="Drawing units" value={part.units ?? 'cm'} disabled={readOnly} onChange={v => dispatch('room.setUnits', { units: v })} options={[{ value: 'cm', label: 'cm' }, { value: 'mm', label: 'mm' }]} />
     </PropsSection>
     <PropsSection tier="more" kind="room-sheet" marked={(part.checklist ?? []).some(c => !c.done) || !!part.unfolding}>

@@ -9,7 +9,7 @@ import { Button, CatalogGrid, Input, ListRows, Select, type ListGroup } from '..
 import type { OptionLayout, ProductRec } from '../engine';
 import { findProduct, surfaceArea_m2 } from '../engine';
 import { ProductKind as ProductKindSchema, type ProductKind } from '../model';
-import { cutKindName, productKindName, surfaceGroupName, unitName } from './names';
+import { cutKindName, productKindName, productSlug, surfaceGroupName, unitName } from './names';
 
 const fmt = (x: number, d = 2) => x.toLocaleString('en-GB', { maximumFractionDigits: d });
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -132,7 +132,7 @@ export function ProductCatalog({ products, surface, readOnly, onPick, onAdd }: {
       hint={surface ? `Click a product to lay it on ${surface}.` : 'Add a room or a wall first, then click a product to lay it.'} />
     {!readOnly && (form ? <form className="cl-form" onSubmit={e => {
       e.preventDefault();
-      const id = form.name.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `p${products.length + 1}`;
+      const id = productSlug(form.name) || `p${products.length + 1}`;
       const L = Number(form.L.replace(',', '.')), Wd = Number(form.W.replace(',', '.'));
       onAdd({ id, name: form.name.trim() || id, kind: form.kind, ...(L > 0 && Wd > 0 ? { length_mm: L, width_mm: Wd } : {}) });
       setForm(null);

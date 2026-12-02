@@ -12,7 +12,6 @@ import { useEditorChrome } from '../../sdk/frame';
 import { CanvasView, type CanvasPointer, type CanvasViewApi, type CanvasViewProps } from '../../sdk/ui';
 import { zoomAt } from '../../sdk/ui/view';
 import { Button, StateView } from '../../sdk/ui/kit';
-import type { PlacementSet } from '../../contracts/interiors';
 import type { P, Piece } from '../../kernel/tiles';
 import { BUILTIN_PATTERNS, bboxOf, inShape } from '../../kernel/tiles';
 import type { SurfaceRec } from './engine';
@@ -20,8 +19,8 @@ import { bandSpec, layoutAll, layoutOf, pointsOn, sameSurface, seedOf } from './
 import { partsOf } from './compute';
 import type { BandDesign } from './model';
 import { CLADDING, FINISHES, OPTIONS } from './model';
-import { W, buildOverlay, buildScene, fromW, projectPoints, snapLines } from './scene';
-import { optimiseReport, optimiseStart } from './optimise';
+import { W, buildOverlay, buildScene, fromW, surfaceSnaps } from './scene';
+import { optimiseReport, optimiseStart, planOptimiseAll } from './optimise';
 import { buildClChrome, type ClView } from './editor/chrome';
 import { ClProps, FOCUS_ATTR, propsSubtitle } from './editor/PropsPane';
 import { CutsView, ProductCatalog, QuantitiesView, SurfaceList, VariantsView, listGroups } from './editor/views';
@@ -84,12 +83,7 @@ export default function CladdingEditor(props: EditorProps) {
 
   // service points and fixture axes projected on the surface (start point snaps)
   const surfacePoints = useMemo(() => (sel ? pointsOn(sel.rec, inputs) : []), [sel, inputs]);
-  const snaps = useMemo(() => {
-    if (!sel) return { u: [], v: [] };
-    const fixtures = projectPoints(sel.rec, (inputs.placements ?? []).flatMap(x => (x.payload as PlacementSet | undefined)?.placements ?? [])
-      .map(p => ({ urn: p.urn, kind: p.product.split('#').pop() ?? 'fixture', position: [p.transform.x_mm, p.transform.y_mm] as [number, number], height_mm: p.transform.z_mm ?? 0 })));
-    return snapLines(sel.rec, [...surfacePoints.map(q => ({ u: q.u, v: q.v, label: q.label })), ...fixtures]);
-  }, [sel, inputs.placements, surfacePoints]);
+  const snaps = useMemo(() => (sel ? surfaceSnaps(sel.rec, inputs) : { u: [], v: [] }), [sel, inputs]);
 
   // review: connected surfaces whose geometry changed since it was remembered
   const changed = useMemo(() => ctx.surfaces.filter(s => !s.free).map(s => ({ s, acc: part.accepted.find(a => a.urn === s.urn) })).filter(x => x.acc && x.acc.hash !== surfaceHash(x.s)), [ctx.surfaces, part.accepted]);
@@ -132,10 +126,11 @@ export default function CladdingEditor(props: EditorProps) {
   // ───────── actions ─────────
   const editBand = (patch: Partial<BandDesign>) => { if (sel && band) run('cladding.setBand', { surface: sel.rec.urn, band: { ...band, ...patch } }); };
   const setOrigin = (o: P, label?: string) => { if (sel && band) run('cladding.setOrigin', { surface: sel.rec.urn, band: band.id, origin: [r1(o[0]), r1(o[1])] }, label); };
-  const tileSize = (length: number, width: number) => {
+  const tileSize = (length: number, width: number, replace = false) => {
     if (!sel) return;
-    run('cladding.setTileSize', { surface: sel.rec.urn, ...(band ? { band: band.id } : {}), length_mm: length, width_mm: width }, `Tile ${Math.round(length)} × ${Math.round(width)} mm`);
-    report(`${sel.rec.name}: tiles ${Math.round(length)} × ${Math.round(width)} mm.`);
+    const L = Math.round(length), Wd = Math.round(width), named = band?.product ? ctx.products.find(p => p.id === band.product)?.name ?? band.product : undefined;
+    run('cladding.setTileSize', { surface: sel.rec.urn, ...(band ? { band: band.id } : {}), length_mm: L, width_mm: Wd, ...(replace ? { replace: true } : {}) }, `Size ${L} × ${Wd} mm`);
+    report(replace && named ? `${sel.rec.name}: ${named} replaced with a plain ${L} × ${Wd} mm piece.` : `${sel.rec.name}: ${L} × ${Wd} mm.`);
   };
   const centre = (mode: 'tile' | 'joint') => {
     if (!sel || !band) return;
@@ -150,35 +145,24 @@ export default function CladdingEditor(props: EditorProps) {
     const i = sel.design.bands.findIndex(b => b.id === band.id);
     const res = optimiseStart(sel.layout.bands[i].region, bandSpec(band, ctx.products), { minCut: part.minCut, patterns: ctx.patterns, lines: { u: snaps.u.map(x => x.at), v: snaps.v.map(x => x.at) } });
     if (res.changed) {
-      run('cladding.setOrigin', { surface: sel.rec.urn, band: band.id, origin: [r1(res.origin[0]), r1(res.origin[1])] }, 'Optimise start point');
+      run('cladding.setOrigin', { surface: sel.rec.urn, band: band.id, origin: [r1(res.origin[0]), r1(res.origin[1])], source: 'auto' }, 'Optimise start point');
       report(optimiseReport(sel.rec.name, res), true);
     } else report(optimiseReport(sel.rec.name, res), false);
   };
-  /** Every tiled band of the active variant in ONE undo step (frame.dispatchGrouped); start points set by hand (not at
-   *  the surface corner) are kept unless `includeManual`. */
-  const optimiseAll = (includeManual: boolean) => {
+  /** Every tiled band of the active variant in ONE undo step (frame.dispatchGrouped); start points the person placed
+   *  are kept unless `includeHand`. Same snap lines as the single command. */
+  const optimiseAll = (includeHand: boolean) => {
     if (readOnly) return;
+    const plan = planOptimiseAll(active.surfaces.filter(s => s.design && s.layout).map(s => ({
+      name: s.rec.name, urn: s.rec.urn, lines: (l => ({ u: l.u.map(x => x.at), v: l.v.map(x => x.at) }))(surfaceSnaps(s.rec, inputs)),
+      bands: s.design!.bands.map((bd, i) => ({ id: bd.id, kind: bd.kind, origin: bd.origin, ...(bd.originSet ? { originSet: bd.originSet } : {}), region: s.layout!.bands[i].region, spec: bandSpec(bd, ctx.products) }))
+        .filter(b => isPieceKind(b.kind)),
+    })), { minCut: part.minCut, patterns: ctx.patterns }, includeHand);
     const group = `optimise-all-${Date.now()}`;
-    let n = 0, small0 = 0, small1 = 0, cuts0 = 0, cuts1 = 0;
-    const skipped: string[] = [];
-    for (const s of active.surfaces) {
-      if (!s.design || !s.layout) continue;
-      const b0 = bboxOf(s.rec.outline);
-      s.design.bands.forEach((bd, i) => {
-        const spec = bandSpec(bd, ctx.products);
-        if (!isPieceKind(bd.kind) || !spec.tile) return;
-        const atCorner = (bd.origin[0] === 0 && bd.origin[1] === 0) || (r1(bd.origin[0]) === r1(b0[0]) && r1(bd.origin[1]) === r1(b0[1]));
-        if (!atCorner && !includeManual) { skipped.push(s.rec.name); return; }
-        const res = optimiseStart(s.layout!.bands[i].region, spec, { minCut: part.minCut, patterns: ctx.patterns });
-        small0 += res.before.small; small1 += res.after.small; cuts0 += res.before.cuts; cuts1 += res.after.cuts;
-        if (!res.changed) return;
-        n++;
-        const payload = { surface: s.rec.urn, band: bd.id, origin: [r1(res.origin[0]), r1(res.origin[1])] } as unknown as Json;
-        if (frame) frame.dispatchGrouped('cladding.setOrigin', payload, group, { label: 'Optimise all surfaces' }); else dispatch('cladding.setOrigin', payload);
-      });
+    for (const pl of plan.payloads) {
+      if (frame) frame.dispatchGrouped('cladding.setOrigin', pl as unknown as Json, group, { label: 'Optimise all surfaces' }); else dispatch('cladding.setOrigin', pl as unknown as Json);
     }
-    const skip = skipped.length ? `; kept the hand-set start point of ${[...new Set(skipped)].join(', ')}` : '';
-    report(n ? `Optimised ${n} ${n === 1 ? 'surface' : 'surfaces'}: narrow cuts ${small0} → ${small1}, cut tiles ${cuts0} → ${cuts1}${skip}.` : `All start points are already the best ones${skip}.`, n > 0);
+    report(plan.report, plan.payloads.length > 0);
   };
   const acceptAll = (xs: SurfaceRec[]) => run('cladding.acceptSurfaces', { surfaces: xs.map(s => ({ urn: s.urn, hash: surfaceHash(s), outline: s.outline.map(p => [r1(p[0]), r1(p[1])]), holes: s.holes.map(h => h.map(p => [r1(p[0]), r1(p[1])])) })) }, 'Remember the surface geometry');
   const addRoom = () => { run('cladding.addFreeRoom', ROOM_DEFAULT, 'Add a room by hand'); report(`Added a ${ROOM_DEFAULT.width_mm / 1000} × ${ROOM_DEFAULT.length_mm / 1000} m room: a floor and four walls. To change their sizes use “Edit as text” (Ctrl K).`); };

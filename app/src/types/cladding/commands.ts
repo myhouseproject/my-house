@@ -5,7 +5,7 @@ import type { ApplyContext, Json, Parts } from '../../sdk';
 import { OPTIONS_PART, activeOptionId, defineCommand, readOptions, readPart, withPart } from '../../sdk';
 import type { BandDesign, CladdingPart as CladdingPartT, SurfaceDesign } from './model';
 import { activeFinishes, sameSurface } from './engine';
-import { BandDesign as BandSchema, BandKind, CLADDING, CladdingPart, CustomPattern, FINISHES, FinishesPart, FreeSurface, LocalProduct, ProductKind } from './model';
+import { BandDesign as BandSchema, BandKind, CLADDING, CladdingPart, CustomPattern, FINISHES, FinishesPart, FreeSurface, GENERIC_PREFIX, LocalProduct, ProductKind, isGenericSized } from './model';
 
 const cl = (parts: Readonly<Parts>): CladdingPartT => CladdingPart.parse(readPart(parts, CLADDING));
 const putCl = (parts: Readonly<Parts>, p: CladdingPartT): Parts => withPart(parts, CLADDING, CladdingPart.parse(p));
@@ -218,15 +218,15 @@ export const removeBand = defineCommand<{ surface: string; band: string}>({
 
 /** Start point of a band. `origin: [u, v]`, or `x`/`y` (alias used by the bathroom façade); without `band` the first
  *  tile/board band of the surface. */
-export const setOrigin = defineCommand<{ surface: string; band?: string; origin?: [number, number]; x?: number; y?: number; anchor?: string }>({
+export const setOrigin = defineCommand<{ surface: string; band?: string; origin?: [number, number]; x?: number; y?: number; anchor?: string; source?: 'auto' | 'hand' }>({
   type: 'cladding.setOrigin',
-  schema: z.object({ surface: z.string().min(1), band: z.string().min(1).optional(), origin: Pt.optional(), x: z.number().min(-100000).max(100000).optional(), y: z.number().min(-100000).max(100000).optional(), anchor: z.string().max(12).optional() })
+  schema: z.object({ surface: z.string().min(1), band: z.string().min(1).optional(), origin: Pt.optional(), x: z.number().min(-100000).max(100000).optional(), y: z.number().min(-100000).max(100000).optional(), anchor: z.string().max(12).optional(), source: z.enum(['auto', 'hand']).optional() })
     .refine(p => p.origin || p.x !== undefined || p.y !== undefined, 'origin or x/y required'),
   update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const target = p.band ? d?.bands.find(b => b.id === p.band) : d?.bands.find(b => ['tiles', 'boards', 'panel'].includes(b.kind)) ?? d?.bands[0];
     if (!d || !target) throw new Error(`There is no band ${p.band ?? ''}`);
     const o: [number, number] = p.origin ?? [p.x ?? target.origin[0], p.y ?? target.origin[1]];
-    return { ...d, bands: d.bands.map(b => (b.id === target.id ? { ...b, origin: [q(o[0]), q(o[1])] as [number, number], ...(p.anchor ? { anchor: p.anchor } : {}) } : b)) };
+    return { ...d, bands: d.bands.map(b => (b.id === target.id ? { ...b, origin: [q(o[0]), q(o[1])] as [number, number], originSet: p.source ?? 'hand', ...(p.anchor ? { anchor: p.anchor } : {}) } : b)) };
   }),
   touches: p => [p.surface],
   describe: (p, l) => { const o = p.origin ?? [p.x ?? 0, p.y ?? 0]; return l === 'pl' ? `Punkt startu ${p.surface} ${p.band ?? ''}: ${q(o[0])}, ${q(o[1])} mm` : `Start point ${p.surface} ${p.band ?? ''}: ${q(o[0])}, ${q(o[1])} mm`; },
@@ -299,24 +299,37 @@ export const setTrims = defineCommand<{ surface: string; trims?: { kind: 'cornic
   examples: parts => { const s = sample(parts); return s.fin ? [{ surface: s.fin.surface, trims: [{ kind: 'corner_bead' as const, product: 'bead-alu' }], expansionGap_mm: 10 }, { surface: s.fin.surface, trims: [] }] : []; },
 });
 
-/** One step from "nothing" to a tile layout, and the tile size field of Properties: a local tile product of that size
- *  (created once, id `tile-<L>x<W>`) laid on the band – a new tile band over the whole surface when it has none. */
-export const setTileSize = defineCommand<{ surface: string; band?: string; length_mm: number; width_mm: number }>({
+/** One step from "nothing" to a tile layout, and the size fields of Properties. The band keeps its piece kind (tiles,
+ *  boards, panels, veneer); the size lives in a plain local product of that kind (`tile-<L>x<W>`, `board-…`, created
+ *  once). A band whose product is a library product or a named local product is never changed silently: the call
+ *  fails unless `replace: true` says the person chose "Replace with a plain L × W piece". */
+export const setTileSize = defineCommand<{ surface: string; band?: string; length_mm: number; width_mm: number; replace?: boolean }>({
   type: 'cladding.setTileSize',
-  schema: z.object({ surface: z.string().min(1), band: z.string().min(1).optional(), length_mm: z.number().min(20).max(4000), width_mm: z.number().min(20).max(4000) }),
+  schema: z.object({ surface: z.string().min(1), band: z.string().min(1).optional(), length_mm: z.number().min(20).max(4000), width_mm: z.number().min(20).max(4000), replace: z.boolean().optional() }),
   update: (ctx, parts, p) => {
-    const L = Math.round(p.length_mm), Wd = Math.round(p.width_mm), id = `tile-${L}x${Wd}`, m = cl(parts);
-    const withProduct = m.products.some(x => x.id === id) ? parts : putCl(parts, { ...m, products: [...m.products, LocalProduct.parse({ id, name: `Tile ${L} × ${Wd} mm`, kind: 'tile', length_mm: L, width_mm: Wd, color: '#ECE7DC' })] });
-    return editFinish(ctx, withProduct, p.surface, d => {
-      const target = d?.bands.find(b => b.id === p.band) ?? d?.bands.find(b => b.kind === 'tiles') ?? (p.band ? undefined : d?.bands[0]);
-      if (d && target) return { ...d, bands: d.bands.map(b => (b.id === target.id ? BandSchema.parse({ ...b, kind: 'tiles', product: id }) : b)) };
-      const band = BandSchema.parse({ id: nextBandId(d), kind: 'tiles', product: id, from_mm: -100000, to_mm: 100000, origin: [0, 0] });
-      return { ...(d ?? { surface: p.surface }), bands: [...(d?.bands ?? []), band].sort((x, y) => x.from_mm - y.from_mm) } as SurfaceDesign;
+    const L = Math.round(p.length_mm), Wd = Math.round(p.width_mm), m = cl(parts);
+    const list = finishes(ctx, parts);
+    const d = list.find(x => x.surface === p.surface) ?? list.find(x => sameSurface(x.surface, p.surface));
+    const PIECE = ['tiles', 'boards', 'panel', 'veneer'];
+    const target = d?.bands.find(b => b.id === p.band) ?? (p.band ? undefined : d?.bands.find(b => PIECE.includes(b.kind)));
+    if (p.band && !target) throw new Error(`There is no band ${p.band}`);
+    const kind = target && PIECE.includes(target.kind) ? target.kind : 'tiles';
+    if (target?.product && !isGenericSized(target.product) && !p.replace) {
+      const named = m.products.find(x => x.id === target.product)?.name ?? target.product;
+      throw new Error(`${named} has its own size – choose "Replace with a plain ${L} × ${Wd} mm piece" to change it`);
+    }
+    const pk = GENERIC_PREFIX[kind], id = `${pk}-${L}x${Wd}`;
+    const word = { tile: 'Tile', board: 'Board', panel: 'Panel', veneer: 'Veneer' }[pk];
+    const withProduct = m.products.some(x => x.id === id) ? parts : putCl(parts, { ...m, products: [...m.products, LocalProduct.parse({ id, name: `${word} ${L} × ${Wd} mm`, kind: pk, length_mm: L, width_mm: Wd, color: pk === 'board' ? '#C8A27A' : '#ECE7DC' })] });
+    return editFinish(ctx, withProduct, p.surface, cur => {
+      if (cur && target) return { ...cur, bands: cur.bands.map(b => (b.id === target.id ? BandSchema.parse({ ...b, kind, product: id }) : b)) };
+      const band = BandSchema.parse({ id: nextBandId(cur), kind: 'tiles', product: id, from_mm: -100000, to_mm: 100000, origin: [0, 0] });
+      return { ...(cur ?? { surface: p.surface }), bands: [...(cur?.bands ?? []), band].sort((x, y) => x.from_mm - y.from_mm) } as SurfaceDesign;
     });
   },
   touches: p => [p.surface],
-  describe: (p, l) => (l === 'pl' ? `Płytka ${Math.round(p.length_mm)} × ${Math.round(p.width_mm)} mm (${p.surface})` : `Tile ${Math.round(p.length_mm)} × ${Math.round(p.width_mm)} mm (${p.surface})`),
-  examples: parts => { const s = sample(parts); const m = cl(parts); const surface = s.fin?.surface ?? (m.surfaces[0] ? `free:${m.surfaces[0].id}` : undefined); return surface ? [{ surface, length_mm: 600, width_mm: 300 }] : []; },
+  describe: (p, l) => (l === 'pl' ? `Rozmiar ${Math.round(p.length_mm)} × ${Math.round(p.width_mm)} mm (${p.surface})` : `Size ${Math.round(p.length_mm)} × ${Math.round(p.width_mm)} mm (${p.surface})`),
+  examples: parts => { const s = sample(parts); const m = cl(parts); const surface = s.fin?.surface ?? (m.surfaces[0] ? `free:${m.surfaces[0].id}` : undefined); return surface ? [{ surface, length_mm: 600, width_mm: 300, replace: true }] : []; },
 });
 
 /** A room typed by hand (no room connected): a floor and four walls as free-form surfaces, in one step. */

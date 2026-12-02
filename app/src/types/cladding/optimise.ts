@@ -1,7 +1,7 @@
-// "Optimise start point" as one command (architect M6): the kernel search (fewest cuts below the minimum, then fewest
-// tiles, then fewest cuts) plus the symmetric starts a tiler would try first – a tile or a joint on the centre line of
-// each axis. Among equally good layouts the symmetric one wins (equal cuts at opposite edges), so the result is both
-// economical and calm to look at. Pure and deterministic; the editor applies the result as one undoable change.
+// "Optimise start point" as one command (architect M6): the kernel search plus the symmetric starts a tiler would try
+// first – a tile or a joint on the centre line of each axis. Ranking: fewest narrow cuts, then fewest cut tiles, then
+// fewest tiles; symmetry (equal cuts at opposite edges) only breaks ties. A result never has more narrow cuts, and has
+// more cut tiles only when that is what removes narrow cuts – the report then says so. Pure and deterministic; the editor applies it as one undoable change.
 import type { BandSpec, LayoutOptions, P, Shape } from '../../kernel/tiles';
 import { bboxOf, optimiseOrigin, scoreBand } from '../../kernel/tiles';
 
@@ -9,6 +9,7 @@ export interface StartScore { small: number; tiles: number; cuts: number; asym: 
 export interface StartResult { origin: P; before: StartScore; after: StartScore; changed: boolean; symmetric: boolean }
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
+type Lines = { u: number[]; v: number[] };
 const mod = (a: number, p: number) => ((a % p) + p) % p;
 
 /** Pitches along u and v for a straight grid (no rotation, grid-like pattern), else undefined. */
@@ -51,7 +52,7 @@ function symmetricStarts(region: readonly Shape[], band: BandSpec, best: P): P[]
   return us.flatMap(u => vs.map(v => [r1(u), r1(v)] as P));
 }
 
-const rank = (a: StartScore, b: StartScore) => a.small - b.small || a.tiles - b.tiles || (a.asym > 2 ? 1 : 0) - (b.asym > 2 ? 1 : 0) || a.cuts - b.cuts || a.asym - b.asym;
+const rank = (a: StartScore, b: StartScore) => a.small - b.small || a.cuts - b.cuts || a.tiles - b.tiles || a.asym - b.asym;
 
 /** Best start point for one band. `changed` is false when the current start is already as good as it gets. */
 export function optimiseStart(region: readonly Shape[], band: BandSpec, opts: LayoutOptions & { lines?: { u: number[]; v: number[] } } = {}): StartResult {
@@ -63,6 +64,7 @@ export function optimiseStart(region: readonly Shape[], band: BandSpec, opts: La
   let best = { origin: o0, s: before };
   for (const o of [k, ...symmetricStarts(region, band, k)]) {
     const s = score(o);
+    if (s.small > before.small || (s.cuts > before.cuts && s.small === before.small)) continue;   // more cuts only to remove narrow ones
     if (rank(s, best.s) < 0) best = { origin: o, s };
   }
   return { origin: best.origin, before, after: best.s, changed: best.origin !== o0, symmetric: best.s.asym <= 2 };
@@ -73,8 +75,30 @@ export function optimiseReport(surface: string, r: StartResult): string {
   if (!r.changed) return `${surface}: the start point is already the best one (${r.after.small} narrow cuts, ${r.after.cuts} cut tiles).`;
   const parts = [
     r.before.small !== r.after.small ? `narrow cuts ${r.before.small} → ${r.after.small}` : '',
-    r.before.cuts !== r.after.cuts ? `cut tiles ${r.before.cuts} → ${r.after.cuts}` : '',
+    r.before.cuts !== r.after.cuts ? `cut tiles ${r.before.cuts} → ${r.after.cuts}${r.after.cuts > r.before.cuts ? ' (more cuts, but none too narrow)' : ''}` : '',
     r.before.tiles !== r.after.tiles ? `tiles ${r.before.tiles} → ${r.after.tiles}` : '',
   ].filter(Boolean);
   return `${surface}: start point optimised${parts.length ? ` – ${parts.join(', ')}` : ''}${r.symmetric ? '; equal cuts at opposite edges' : ''}.`;
+}
+
+/** "Optimise all surfaces": every tiled band of one variant; start points the person placed (`originSet: 'hand'`) are
+ *  kept unless `includeHand`. Returns the setOrigin payloads (the editor sends them as ONE undo step) and the report. */
+export function planOptimiseAll(
+  surfaces: readonly { name: string; urn: string; bands: readonly { id: string; kind: string; origin: P; originSet?: 'auto' | 'hand'; region: readonly Shape[]; spec: BandSpec }[]; lines?: Lines }[],
+  opts: LayoutOptions, includeHand: boolean,
+): { payloads: { surface: string; band: string; origin: P; source: 'auto' }[]; report: string } {
+  const payloads: { surface: string; band: string; origin: P; source: 'auto' }[] = [];
+  const kept: string[] = [];
+  let small0 = 0, small1 = 0, cuts0 = 0, cuts1 = 0, changed = 0;
+  for (const s of surfaces) for (const b of s.bands) {
+    if (!b.spec.tile) continue;
+    if (b.originSet === 'hand' && !includeHand) { kept.push(s.name); continue; }
+    const r = optimiseStart(b.region, { ...b.spec, origin: b.origin }, { ...opts, ...(s.lines ? { lines: s.lines } : {}) });
+    small0 += r.before.small; small1 += r.after.small; cuts0 += r.before.cuts; cuts1 += r.after.cuts;
+    if (!r.changed) continue;
+    changed++;
+    payloads.push({ surface: s.urn, band: b.id, origin: [r1(r.origin[0]), r1(r.origin[1])], source: 'auto' });
+  }
+  const keep = kept.length ? `; kept the start point you placed on ${[...new Set(kept)].join(', ')}` : '';
+  return { payloads, report: changed ? `Optimised ${changed} ${changed === 1 ? 'surface' : 'surfaces'}: narrow cuts ${small0} → ${small1}, cut tiles ${cuts0} → ${cuts1}${cuts1 > cuts0 ? ' (more cuts, but none too narrow)' : ''}${keep}.` : `All start points are already the best ones${keep}.` };
 }

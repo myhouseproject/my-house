@@ -10,10 +10,11 @@
 import { useState } from 'react';
 import type { P } from '../../../kernel/tiles';
 import { bboxOf } from '../../../kernel/tiles';
-import { Button, Checkbox, FieldHeader, FieldList, Input, NumberField, PropsSection, Select, StateView } from '../../../sdk/ui/kit';
+import { Button, Checkbox, FieldHeader, FieldList, FieldRow, Input, NumberField, PropsSection, Select, StateView } from '../../../sdk/ui/kit';
 import type { ProductQuantity, ProductRec, SurfaceRec } from '../engine';
 import { findProduct } from '../engine';
 import type { BandDesign, SurfaceDesign } from '../model';
+import { isGenericSized } from '../model';
 import { BAND_KINDS, bandKindName, isPieceKind, surfaceKindWord, unitName } from './names';
 
 /** Field marker focused by ribbon commands ("Pattern", "Grout", "Tile size"). */
@@ -32,7 +33,7 @@ export interface ClPropsInput {
   mode: 'basic' | 'pro';
   onBand(id: string): void;
   onEdit(patch: Partial<BandDesign>): void;
-  onTileSize(length: number, width: number): void;
+  onTileSize(length: number, width: number, replace?: boolean): void;
   onOrigin(o: P): void;
   onCentre(mode: 'tile' | 'joint'): void;
   onSplit(at: number): void;
@@ -59,6 +60,8 @@ export function ClProps(p: ClPropsInput) {
       secondary={readOnly ? undefined : { label: 'Open the Catalog', onClick: p.onCatalog }} />
   </>;
   const prod = findProduct(p.products, band.product);
+  const generic = prod?.source === 'local' && isGenericSized(prod.id);
+  const word = ({ tiles: 'Tile', boards: 'Board', panel: 'Panel', veneer: 'Piece' } as Record<string, string>)[band.kind] ?? 'Tile';
   const piece = isPieceKind(band.kind);
   const b = bboxOf(rec.outline);
   const wall = rec.kind !== 'floor' && rec.kind !== 'ceiling';
@@ -70,10 +73,17 @@ export function ClProps(p: ClPropsInput) {
         options={[...design.bands].reverse().map(x => ({ value: x.id, label: `${x.id} · ${bandKindName(x.kind)} (${fmt(Math.max(x.from_mm, b[1]) / 10, 0)}–${fmt(Math.min(x.to_mm, b[3]) / 10, 0)} cm)` }))} />}
       <Select label="Finish" value={band.kind} disabled={readOnly} onChange={v => p.onEdit({ kind: v as BandDesign['kind'] })} options={BAND_KINDS.map(k => ({ value: k, label: bandKindName(k) }))} />
       {piece ? <>
-        <NumberField label="Tile length" value={prod?.length_mm ?? null} emptyText="no product" unit="mm" min={20} max={4000} readOnly={readOnly} data-testid="cl-tile-length" {...focus('length')}
-          onCommit={v => p.onTileSize(v, prod?.width_mm ?? v)} />
-        <NumberField label="Tile width" value={prod?.width_mm ?? null} emptyText="no product" unit="mm" min={20} max={4000} readOnly={readOnly} data-testid="cl-tile-width" {...focus('width')}
-          onCommit={v => p.onTileSize(prod?.length_mm ?? v, v)} />
+        {!prod || generic ? <>
+          <NumberField label={`${word} length`} value={prod?.length_mm ?? null} emptyText="no product" unit="mm" min={20} max={4000} readOnly={readOnly} data-testid="cl-tile-length" {...focus('length')}
+            onCommit={v => p.onTileSize(v, prod?.width_mm ?? v)} />
+          <NumberField label={`${word} width`} value={prod?.width_mm ?? null} emptyText="no product" unit="mm" min={20} max={4000} readOnly={readOnly} data-testid="cl-tile-width" {...focus('width')}
+            onCommit={v => p.onTileSize(prod?.length_mm ?? v, v)} />
+        </> : <>
+          <FieldRow label={`${word} size`} value={prod.length_mm && prod.width_mm ? `${prod.length_mm} × ${prod.width_mm} mm · ${prod.name}` : prod.name} />
+          <Button size="sm" disabled={readOnly || !prod.length_mm} data-testid="cl-replace-size" {...focus('length')}
+            title={`${prod.name} keeps its own size, price and pack. This swaps it for a plain piece you can resize.`}
+            onClick={() => p.onTileSize(prod.length_mm ?? DEFAULT_TILE[0], prod.width_mm ?? DEFAULT_TILE[1], true)}>Replace with a plain {prod.length_mm ?? DEFAULT_TILE[0]} × {prod.width_mm ?? DEFAULT_TILE[1]} mm piece</Button>
+        </>}
         <div {...focus('pattern')}><Select label="Pattern" value={band.pattern} disabled={readOnly} onChange={v => p.onEdit({ pattern: v })}
           options={p.patterns.map(q => ({ value: q.id, label: q.name.en }))} /></div>
         <NumberField label="Grout joint" value={band.joint.width_mm} unit="mm" min={0} max={30} step={0.5} readOnly={readOnly} {...focus('joint')}

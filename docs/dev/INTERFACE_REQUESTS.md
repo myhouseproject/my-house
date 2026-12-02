@@ -1783,11 +1783,23 @@ panels; the phone branches are gone – S6p forces `frame.readOnly` on phones). 
   `createFinishesPart`, `openPane`, `openVariants`.
 - `docs/dev/a11y/audit.mjs` – creates a Finishes part (room typed by hand, tiles laid) and a room card in the seeded
   project and audits `finishes-props|pro|list|catalog|variants` and `room-props` on both viewports.
+- `sdk/ui/kit/components.tsx`, `sdk/ui/kit/kit.css` – the `TextArea` above.
 
-**Additive commands (type-local, boot +0.8 KB gz):** `cladding.setTileSize { surface, band?, length_mm, width_mm }`
-(one step from nothing to a tile band; a local product `tile-<L>x<W>` is created once) and
-`cladding.addFreeRoom { name?, width_mm, length_mm, height_mm }` (a floor and four walls as free-form surfaces).
-Data stays compatible: options are still `sdk/options` (`cladding.option.*`), finishes.yaml/options.yaml unchanged.
+**`myhouse.cladding` 1.0.0 → 1.1.0 (additive, no migration):**
+- `cladding.setTileSize { surface, band?, length_mm, width_mm, replace? }` – one step from nothing to a tile band, and
+  the size fields of Properties. The band keeps its piece kind (tiles / boards / panels / veneer); the size lives in a
+  plain local product of that kind (`tile-<L>x<W>`, `board-<L>x<W>` …, created once). A library product or a named
+  local product is never resized or replaced silently: without `replace: true` the command fails; the UI offers it
+  only as the explicit button "Replace with a plain L × W mm piece".
+- `cladding.addFreeRoom { name?, width_mm, length_mm, height_mm }` – a floor and four walls as free-form surfaces.
+- `BandDesign.originSet?: 'auto' | 'hand'` (finishes.yaml) – set by `cladding.setOrigin` (new optional payload
+  `source`, default `'hand'`; the optimisers send `'auto'`). "Optimise all surfaces" keeps only `'hand'` start points.
+- Options are still `sdk/options` (`cladding.option.*`); options.yaml unchanged.
+
+**`myhouse.room` stays 1.1.0:** its parts and commands are unchanged (only labels, drawing titles and the editor).
+
+**Kit addition (S1a area, additive):** `TextArea` in `sdk/ui/kit/components.tsx` (+ `.ds-textarea` in `kit.css`) –
+same field frame as `Input`, keeps line breaks; used for the room card's Notes.
 
 **Notes for later stages:**
 - Selection = the surface on the drawing: `props.selection` holds the surface URN (Problem.urn), so `sel=` links
