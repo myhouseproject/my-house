@@ -4,7 +4,7 @@ import type { ResolvedInputs } from '../../sdk';
 import type { SurfaceFinish } from '../../contracts/r2';
 import { productsOf } from '../../contracts/r2b';
 import {
-  P_, TITLE_H, TITLE_W, bbox, finishKind, finishLegend, finishSchedule, composeView, fitScale, fmtArea, fmtLen, framePrims, frameOf, legendPrims, numberCuts, paginateRows, paperSize,
+  P_, TITLE_H, TITLE_W, bbox, declutterTexts, finishKind, finishLegend, finishSchedule, composeView, fitScale, fmtArea, fmtLen, framePrims, frameOf, legendPrims, numberCuts, paginateRows, paperSize,
   placeItems, scaleBarPrims, startPiece, surfaceDrawing, tablePrims, templateOf, titleBlockPrims, wrapText,
   type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow,
 } from '../../sdk/drawing';
@@ -108,7 +108,7 @@ const surfaceNoun = (label: string, l: Locale) => (/^S\d/.test(label) ? T(l, 'ś
 const PANEL_W = TITLE_W, CUT_ROW = 4.2;
 function cutCapacity(h: number, first: boolean): number { return Math.max(4, Math.floor((h - 10 - TITLE_H - (first ? 70 : 20) - 13) / CUT_ROW)); }
 
-export function planSheets(part: SheetSetPart, s: Sources, l: Locale = 'pl'): PlannedSheet[] {
+export function planSheets(part: SheetSetPart, s: Sources, l: Locale = 'en'): PlannedSheet[] {
   const out: PlannedSheet[] = [];
   for (const sh of part.sheets) {
     const size = sh.size ?? part.size, orientation = sh.orientation ?? part.orientation;
@@ -229,6 +229,20 @@ export function renderAll(part: SheetSetPart, s: Sources, ctx: RenderCtx): Page[
 }
 
 // ----- manual view sheets -----
+/** The drawing carries its own title(s) (a section or the four elevations: "ELEVATION NORTH" over "scale 1:100"). */
+export const hasOwnTitle = (d: Drawing) => d.items.some(i => i.layer === 'title' && i.kind === 'text');
+/** Opening names that would collide with other texts at the scale the view is shown at are lifted one line or left
+ *  out (architect findings M3 / D2: stacked window labels). Memoised per drawing object and scale. */
+const decluttered = new WeakMap<Drawing, Map<number, Drawing>>();
+export function sheetDrawing(d: Drawing, scale: number): Drawing {
+  if (!d.items.some(i => i.kind === 'text' && i.layer === 'openings')) return d;
+  let m = decluttered.get(d);
+  if (!m) { m = new Map(); decluttered.set(d, m); }
+  let out = m.get(scale);
+  if (!out) { try { out = declutterTexts(d, scale, i => i.layer === 'openings'); } catch { out = d; } m.set(scale, out); }
+  return out;
+}
+
 function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
   const sh = p.sheet!;
   if (p.tableCont) {
@@ -249,7 +263,13 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
       prims.push(P_.rect(x, y, v.w, v.h, { width: 0.18, color: '#999', dash: [2, 1] }), P_.text(v.x, v.y, T(ctx.locale, 'Brak widoku (rozłączony)', 'View missing (disconnected)'), { anchor: 'middle', baseline: 'middle', color: '#999' }));
       continue;
     }
-    prims.push(...composeView(d, { x, y, w: v.w, h: v.h, scale: v.scale, ...(v.center ? { center: v.center } : {}), ...(v.crop ? { crop: v.crop } : {}), hidden: v.hidden, weight: tpl.weight }, { hiddenCats: tpl.hidden, hatches: tpl.hatches }));
+    // one title per drawing (finding D2 "three titles per elevation sheet"): a drawing with its own titles gets no
+    // extra label under the view, and its own "scale 1:n" captions go when the title block already states the one
+    // scale of the sheet
+    const own = hasOwnTitle(d);
+    const hidden = own && scales.length === 1 ? [...v.hidden, 'scale'] : v.hidden;
+    prims.push(...composeView(sheetDrawing(d, v.scale), { x, y, w: v.w, h: v.h, scale: v.scale, ...(v.center ? { center: v.center } : {}), ...(v.crop ? { crop: v.crop } : {}), hidden, weight: tpl.weight }, { hiddenCats: tpl.hidden, hatches: tpl.hatches }));
+    if (own) continue;
     const title = v.title ?? d.title ?? '';
     prims.push(P_.text(x, y + v.h + 5, `${title}${title ? '  ' : ''}1:${v.scale}`, { size: 3, bold: true }), P_.line(x, y + v.h + 6, x + Math.min(v.w, 60), y + v.h + 6, { width: 0.35, color: '#000' }));
   }

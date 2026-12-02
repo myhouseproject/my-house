@@ -37,6 +37,7 @@ describe('part states (E04-F02-S01: v1 freshness → plain v2 states)', () => {
     expect(railLabel('myhouse.model', 'Building model')).toBe('Model');
     expect(railLabel('myhouse.cladding', 'Finishes')).toBe('Finishes');
     expect(railLabel('myhouse.section', 'Section / elevation')).toBe('Section');
+    expect(railLabel('myhouse.sheet', 'Sheets for print')).toBe('Sheets');   // S4c
   });
   it('S5 options: an empty part is "Not started", an up-to-date source is "Loaded"; remarks and review win', () => {
     expect(partState(st('fresh'), none, 'p', { empty: true })).toEqual({ state: 'not-started', n: 0 });

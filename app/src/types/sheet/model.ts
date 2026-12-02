@@ -9,9 +9,14 @@ export const ICON = 'M5 3h14v18H5zM5 17h14M9 7h6';
 const Size = z.enum(['A4', 'A3', 'A2']);
 const Orientation = z.enum(['landscape', 'portrait']);
 export const TEMPLATES = ['tiling', 'permit', 'electrical', 'client'] as const;
-export const SCALE_PRESETS = [10, 20, 25, 50, 100, 200] as const;
-/** Scales tried when a drawing does not fit at the preferred one (largest first that fits). */
-export const FIT_SCALES = [10, 20, 25, 50, 75, 100, 150, 200, 250, 500, 1000] as const;
+/** Standard drawing scales (PN-EN ISO 5455): the only ones the sheets offer and the automatic layout picks. */
+export const SCALE_PRESETS = [10, 20, 25, 50, 100, 200, 500] as const;
+/** Scales tried when a drawing does not fit at the preferred one (largest first that fits) – standard scales only,
+ *  never 1:75 / 1:150 / 1:250 (architect finding D2/M2). */
+export const FIT_SCALES = [10, 20, 25, 50, 100, 200, 500, 1000] as const;
+export const isStandardScale = (s: number) => (FIT_SCALES as readonly number[]).includes(s);
+/** Paper sizes in growing order: a drawing that does not fit at its preferred scale goes on a larger sheet first. */
+export const SIZES = ['A4', 'A3', 'A2'] as const;
 /** Design stage of the set (drives the title block and the 'provisional' watermark). */
 export const STAGES = ['concept', 'permit', 'construction', 'survey'] as const;
 export type Stage = typeof STAGES[number];
@@ -84,10 +89,13 @@ export const SheetSetSchema = z.object({
   /** generated tiler pages from FinishLayout inputs (E28-F01-S04). */
   tiler: z.object({ enabled: z.boolean().default(true), option: z.string().nullable().default(null), overview: z.boolean().default(true), quantities: z.boolean().default(true), finishes: z.boolean().default(true) }).default({}),
   revisions: z.array(RevisionSchema).default([]),
+  /** Digest of each placed source (connector id → digestOf(payload)) when it was placed or last reviewed: a source
+   *  whose digest differs puts the sheets that show it in the "To review" state (ux-v2 §7). Additive. */
+  seen: z.record(z.string()).default({}),
 });
 export type SheetSetPart = z.infer<typeof SheetSetSchema>;
 
-export const emptySheetSet = (title = 'Arkusze'): SheetSetPart => SheetSetSchema.parse({ title, template: 'permit' });   // new sets: architectural views; tiling stays the default for old parts
+export const emptySheetSet = (title = 'Sheets'): SheetSetPart => SheetSetSchema.parse({ title, template: 'permit' });   // new sets: architectural views; tiling stays the default for old parts
 
 export const stageOf = (part: Pick<SheetSetPart, 'stage'>): Stage => part.stage ?? 'permit';
 /** Sheet number as drawn ('A01' → 'A-01'); generated page ids stay as they are. */
@@ -116,4 +124,9 @@ export interface SheetOutput {
   /** stage of the set and whether its sheets carry the 'provisional' watermark (survey + assumed, or preliminary). */
   stage?: Stage;
   watermark?: boolean;
+  /** placed views: fit on the sheet, standard scale, and the fix (ux-v2 S4c "Check before print"). */
+  views?: ViewFit[];
+  /** placed sources that changed since they were placed / last reviewed → their sheets are "To review". */
+  review?: { connector: string; sheets: string[]; digest: string }[];
 }
+export interface ViewFit { sheet: string; id: string; title: string; scale: number; fits: boolean; standard: boolean; fix?: { scale: number; w?: number; h?: number; x: number; y: number } }

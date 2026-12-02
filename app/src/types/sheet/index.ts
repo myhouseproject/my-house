@@ -2,14 +2,14 @@
 // generated tiler pages from FinishLayout, vector PDF export, issued revisions with staleness, pre-flight.
 import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
-import { outputs } from './compute';
+import { checks, outputs } from './compute';
 import { fixtures } from './fixtures';
 import { ICON, SHEETS, SheetSetSchema, emptySheetSet } from './model';
 
 const plugin = definePlugin({
   manifest: {
     id: 'myhouse.sheet', version: '1.0.0',
-    name: { pl: 'Arkusz rysunkowy', en: 'Drawing sheet' },
+    name: { pl: 'Arkusze do druku', en: 'Sheets for print' },
     description: { pl: 'Zestaw arkuszy A4/A3/A2 z tabelką: widoki w skali, tabele, plan dla glazurnika z listą docinek, eksport PDF wektorowy w skali, rewizje i kontrola przed wydaniem.', en: 'A4/A3/A2 sheet set with title block: scaled views, tables, tiler plan with cut list, true-scale vector PDF, revisions and pre-flight check.' },
     category: 'deliverables', icon: ICON,
     ports: {
@@ -32,9 +32,10 @@ const plugin = definePlugin({
   },
   definition: {
     parts: { [SHEETS]: definePart(SheetSetSchema) },
-    create: (_ctx, settings) => ({ [SHEETS]: emptySheetSet(typeof settings.title === 'string' ? settings.title : 'Arkusze') as never }),
+    create: (_ctx, settings) => ({ [SHEETS]: emptySheetSet(typeof settings.title === 'string' ? settings.title : 'Sheets') as never }),
   },
   outputs,
+  checks,
   commands,
   ui: { editor: () => import('./editor') },
   fixtures: async () => fixtures(plugin)(),

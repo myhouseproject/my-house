@@ -128,7 +128,7 @@ describe('legacy adapter – no lost command in any real editor', () => {
       }
       // these editors publish their ribbon from an effect that runs without a DOM; the others are covered by e2e
       // (myhouse.floorplan declares v2 chrome since S3 – covered by types/floorplan/editor/chrome.test.tsx)
-      if (['myhouse.model', 'myhouse.cladding', 'myhouse.furnishing', 'myhouse.bathroom', 'myhouse.lighting', 'myhouse.plumbing', 'myhouse.site', 'myhouse.sheet'].includes(plugin.manifest.id)) expect(published, 'ribbon captured').toBeGreaterThan(0);
+      if (['myhouse.model', 'myhouse.cladding', 'myhouse.furnishing', 'myhouse.bathroom', 'myhouse.lighting', 'myhouse.plumbing', 'myhouse.site'].includes(plugin.manifest.id)) expect(published, 'ribbon captured').toBeGreaterThan(0);
       if (process.env.V2_DEBUG) console.log(plugin.manifest.id, published);
     }, 30_000);
   }

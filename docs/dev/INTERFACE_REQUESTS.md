@@ -1702,3 +1702,60 @@ and a major version. The host-side additions above (Properties-pane remarks, F g
   `shell/router.ts`, `shell/main.tsx`, `shell/chrome.tsx`, `shell/TabBar.tsx`, `shell/editor/EditorHost.tsx`,
   `shell/editor/v2/EditorFrameV2.tsx`, `shell/i18n/index.ts` + `shell/i18n.test.ts` (new `shell/i18n/phone.ts`),
   `shell/pages/capture.tsx` (moved to `shell/phone/MeasurePage.tsx`), `docs/dev/e2e/run.mjs`, `docs/dev/a11y/audit.mjs`.
+
+## UXV2-S4c – Sheets for print on the editor contract
+- **Migrated** (`types/sheet/editor/`): `SheetEditor.tsx` renders only the canvas (page strip + true-scale sheet with
+  the placed drawings as focusable, draggable boxes, `data-canvas-focus`); `chrome.ts` (pure builder: tabs Sheet / Check,
+  trailing Export ▾, More tools = Arrange one per sheet / in a grid / Issue revision, Ctrl K = move / delete sheet,
+  on-object toolbar of a placed drawing), `PropsPane.tsx` (main / More settings "Title block and set" / Technical data),
+  `drawings.ts` (the project's drawings and schedules). `sh-bar`, `sh-banner`, the in-canvas inspector and the 5 toasts
+  are gone (results → `frame.report`, failures → `frame.notify(…, 'danger')` with a human sentence, details in the console).
+- **API request (UXV2-S4c API requests) – additive host extra, no change to `sdk/chrome.ts` / `sdk/frame.ts`:**
+  `hostExtras(props).decide?(d: PartDecision | { id, dismiss: true })` (`sdk/host.ts`, type `PartDecision` exported from
+  `sdk/index.ts`). Host: `shell/editor/v2/partDecision.ts` (`decidePart`, tested in `partDecision.test.ts`) and two
+  lines in `shell/editor/EditorHost.tsx` (`stable.decide`, spread into the editor props next to `stageFile` / `notify`).
+  It raises a `decision` notice tagged with the part (Notifications + `PartBanner`), id scoped `part:<id>:<decision>`;
+  the same text again keeps the notice in place and only swaps the handlers. The sheet uses it for "These sheets changed
+  together with Ground floor plan … Show what changed · Reviewed" (spec §7). Any v2 editor may use it.
+- **"To review" (spec §2/§7, E09-F03-S02):** the engine marks a `review` connector stale only after a first
+  `core.refresh` (connectors made by `core.connect` have no `accepted` hash), so a freshly wired sheet never became
+  "To review". The sheet keeps its own baseline instead: `SheetSet.seen` (connector → `digestOf(payload)`, additive),
+  recorded by `sheet.placeView` / `sheet.arrange` (`seen` in the payload) and by the new `sheet.markReviewed`. The
+  output lists `review: { connector, sheets, digest }[]`; the editor shows it in the page strip ("· To review"), the
+  Properties pane, the decision banner and the Check pane ("Mark as reviewed" check action). **Host/S5 follow-up:** the
+  part-state pill still comes from the engine freshness – it could also read `outputs.pdf.review.length` for sheets.
+- **Wiring (finding N2):** no shell change was needed. The editor lists every drawing / schedule of the project –
+  connected or not (`drawings.ts SOURCE_PORTS`: producer type id + output port, the same strings `suggestedSources`
+  uses; read through `props.outputOf`) – and placing one that is not connected sends `core.connect` + `sheet.placeView`
+  in ONE `props.transact` (one undo step). A new "Sheets for print" part opens on "Your project has 3 drawings ready to
+  place: Ground floor plan, Section A-A, Elevations · **Place all drawings**". The creation dialog still preselects a
+  source only when there is exactly one candidate (Drawings stays "— none —" with several drawings); with the editor-side
+  wiring that field no longer matters – S5/S1b may drop the Inputs step for `myhouse.sheet` or hide multi-source ports.
+  A section that has no cut line yet (its drawing holds only the note "Narysuj linię przekroju…") is not offered until
+  it has geometry (S4a finding D1: default section line).
+- **Scales (D2/M2):** `FIT_SCALES` / `SCALE_PRESETS` are standard only (1:10 … 1:1000, no 1:75 / 1:150 / 1:250); the
+  preferred scale is the set's view template (Permit → 1:100); `layout.ts fitPaper` puts a drawing that does not fit
+  on a larger sheet (A3 → A2) before it drops to the next standard scale; `arrange` sheets carry `size` (additive).
+  Print checks (`compute.ts sheetProblems`, plugin `checks`): "Does not fit on the sheet at 1:n" (To fix, basis
+  "Check before print", one-click fix to the standard scale that fits), non-standard scale (To consider, fix), "Changed
+  together with its drawing", "Changed since revision A was issued".
+- **One title per drawing / labels (D2, M3):** a drawing that carries its own title (layer `title`) gets no extra
+  label under the view, and its own "skala 1:n" captions are hidden when the sheet has a single scale (the title block
+  states it). Opening labels (layer `openings`) are decluttered at the view's real scale (`declutterTexts`, memoised).
+- **Names (m4) / units (m-p) / English:** the stamp under the title block uses the part name (never the component id);
+  view titles come from the project drawing names ("Section A-A", "Elevations"); paper positions in the Properties pane
+  follow the user's length unit (status bar "Units"); the old "Units cm/mm" select is "Dimensions written in (title
+  block)" under More settings; new sets are titled "Sheets", default sheet titles "Sheet A01"; compute output English.
+- **Edits outside `types/sheet/**`:** `sdk/host.ts`, `sdk/index.ts` (decide, above); `shell/editor/EditorHost.tsx`
+  (3 lines); new `shell/editor/v2/partDecision.ts` + test; `shell/editor/v2/v2.test.tsx` (sheet left the legacy-ribbon
+  list); `shell/parts.ts` (`FIRST_WORD` + 'sheet': rail label "Sheets" for the manifest name "Sheets for print") +
+  `parts.test.ts`; `sdk/drawing/sheet.ts` (title block label "Workspace / project" → "Project" – the forbidden word was
+  printed on every sheet); `docs/dev/e2e/run.mjs` (flow `sheet-export`); `docs/dev/a11y/audit.mjs` (pages
+  `sheet-props` (+ reflow), `sheet-pro`, `sheet-check`; a sheet part is created after seeding).
+- **Gaps (mockup commands with no implementation – not declared):** Text on a sheet; Check › Show recent changes and
+  Compare with previous version; Export ▾ DWG for consultants, IFC model, Preview link; Title block designer/logo
+  template; sheet index as the first sheet (E19-F02-S01); revision clouds; A1 format; splitting the four elevations
+  over two sheets (today: A2 at 1:100, else 1:200); drawing-internal Polish texts of producers (ELEWACJA PÓŁNOCNA,
+  "Poziomy: …", "Narysuj linię przekroju…") belong to `types/section` / `types/floorplan`.
+- **Notes for S6p (phone viewer):** the canvas is phone-agnostic (no `useIsPhone`); under 768 px the page strip turns
+  horizontal (CSS only, reflow). The sheet's Properties slot renders standalone in a bottom sheet.

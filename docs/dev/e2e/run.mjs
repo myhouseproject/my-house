@@ -29,6 +29,8 @@
 //                  → "Undo this change everywhere" removes the room (ux-v2 S5, E09-F02-S01/S02).
 //   shell-nav      ux-v2 S1b: Home → Projects (rail) → project → part via the rail → switch part via the breadcrumb →
 //                  Ctrl K "floor plan" → Enter; never more than one transient message on screen.
+//   sheet-export   (ux-v2 S4c) a plan + a section → New part "Sheets for print" → the drawings are ready to place
+//                  without Dependencies → "Place all drawings" → standard scales (1:100) → Export ▾ PDF for print.
 //   plan-keyboard  (ux-v2 S3) the floor plan by keyboard only: crosshair wall start, Check fix + undo/redo, canvas
 //                  render counter across pane / tab / mode changes, List → rename, List → wall length.
 //   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
@@ -482,6 +484,72 @@ const FLOWS = {
     const after = await countOf(page, 'fp-count-rooms');
     if (after !== before - 1) throw new Error(`undo everywhere: rooms ${before} → ${after}, expected ${before - 1}`);
     return { ws, effects, rooms: [before, after] };
+  },
+
+  // ux-v2 S4c (architect finding N2): a project with a floor plan and a section → New part "Sheets for print" → every
+  // drawing is ready to place without Dependencies → "Place all drawings" → standard scale 1:100 → Export ▾ PDF.
+  async 'sheet-export'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'phones show parts read-only; placing and exporting sheets is covered on desktop' };
+    const ws = await startTemplate(page, base, 'new-house');
+    await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
+    await sleep(1000);
+    await page.keyboard.press('Escape');
+    const box = await (await page.$('.mh-editor canvas, .mh-editor svg')).boundingBox();
+    const wallBtn = await page.$('[data-testid="rcmd-wall"]');
+    if (wallBtn) await wallBtn.click(); else await page.keyboard.press('w');
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3); await sleep(150);
+    for (const [len, ang] of [['10000', '0'], ['8000', '90'], ['10000', '180'], ['8000', '270']]) {
+      await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+      await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+      await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+    }
+    await page.keyboard.press('Escape'); await sleep(800);
+    const hashes = [];
+    page.on('framenavigated', f => { if (f === page.mainFrame()) hashes.push(f.url()); });
+    const create = async type => {
+      await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}&type=${type}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 });
+      await sleep(400);
+      await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+      await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 });
+      await page.waitForSelector('.sh-editor', { timeout: 15000 });
+      await sleep(1200);
+    };
+    await create('myhouse.section');
+    await create('myhouse.sheet');
+    // every drawing of the project is ready to place – no Dependencies, no Inputs dialog
+    await page.waitForSelector('[data-testid="sh-place-all"]', { timeout: 20000 });
+    const drawings = await countOf(page, 'sh-count-drawings');
+    if (drawings < 2) throw new Error(`expected the plan and the section drawings to be ready to place, got ${drawings}`);
+    await page.click('[data-testid="rcmd-addDrawing"]'); await sleep(300);
+    const listed = await page.$$eval('[data-testid^="menu-draw-"]', els => els.map(e => e.textContent.trim()));
+    await page.keyboard.press('Escape'); await sleep(200);
+    if (listed.length < 2) throw new Error(`Add drawing lists ${listed.length} drawings`);
+    if (listed.some(t => /::|^[a-z0-9-]+$/.test(t))) throw new Error(`raw ids in Add drawing: ${listed.join(' | ')}`);
+    await page.click('[data-testid="sh-place-all"]'); await sleep(1500);
+    const sheets = await countOf(page, 'sh-count-sheets');
+    if (sheets < 2) throw new Error(`Place all drawings made ${sheets} sheets`);
+    // standard scales only; the permit set's default is 1:100 (no 1:150)
+    const scales = [];
+    const pages = await page.$$('.sh2-strip [role=option]');
+    for (const opt of pages) {
+      await opt.click(); await sleep(400);
+      scales.push(...await page.$$eval('.sh2-vp', els => els.map(e => Number(e.getAttribute('data-scale')))));
+    }
+    if (!scales.length || scales.some(s => ![10, 20, 25, 50, 100, 200, 500, 1000].includes(s))) throw new Error(`non-standard scales on the sheets: ${scales.join(', ')}`);
+    if (!scales.includes(100)) throw new Error(`no drawing at 1:100: ${scales.join(', ')}`);
+    const label = await page.evaluate(() => [...document.querySelectorAll('.sh2-svg text')].map(t => t.textContent).filter(t => /^1:\d+$/.test(t ?? '')));
+    if (!label.includes('1:100')) throw new Error(`title block scale label: ${label.join(', ')}`);
+    // Export ▾ → PDF for print: a PDF blob is produced and the status bar says so
+    await page.evaluate(() => { const o = URL.createObjectURL; window.__pdf = []; URL.createObjectURL = b => { window.__pdf.push({ type: b.type, size: b.size }); return o.call(URL, b); }; });
+    await page.click('[data-testid="rcmd-export"]'); await sleep(200);
+    await page.click('[data-testid="menu-exportPdf"]');
+    await page.waitForFunction(() => (window.__pdf ?? []).length > 0, { timeout: 30000 });
+    const pdf = await page.evaluate(() => window.__pdf[0]);
+    if (pdf.type !== 'application/pdf' || pdf.size < 2000) throw new Error(`export produced ${JSON.stringify(pdf)}`);
+    await page.waitForFunction(() => /PDF ready/.test(document.body.innerText), { timeout: 10000 });
+    if (hashes.some(h => /\/deps|\/connections/.test(h))) throw new Error('the flow needed Dependencies');
+    return { ws, drawings, listed, sheets, scales, pdf };
   },
 };
 

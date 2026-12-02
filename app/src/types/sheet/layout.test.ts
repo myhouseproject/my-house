@@ -3,7 +3,7 @@ import { applyCommand, computeOutput } from '../../sdk';
 import { DrawingBuilder, pageToSvg, type Drawing, type Prim } from '../../sdk/drawing';
 import { writePdf } from '../../sdk/drawing/pdf';
 import sheet from './index';
-import { arrangeViews, findSlot, occupied, placeOn, usableArea, viewSize } from './layout';
+import { arrangeViews, findSlot, fitPaper, occupied, placeOn, usableArea, viewSize } from './layout';
 import { SHEETS, SheetSetSchema, watermarkOf, type SheetOutput, type SheetSetPart } from './model';
 import { normalizeDrawing, planSheets, renderAll, sourcesOf } from './pages';
 
@@ -151,11 +151,39 @@ describe('sections and elevations on sheets (acceptance test B5)', () => {
     }
     const pages = renderAll(part, sourcesOf({ view: [{ connectorId: 'c-sec', payload: d }, { connectorId: 'c-el', payload: d }] } as never), { locale: 'pl', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false });
     const all = pages.flatMap(p => strs(p.prims).map(t => t.str));
+    // a non-standard scale (1:150) is never kept by the automatic layout (finding D2/M2): it becomes 1:100
+    expect(part.sheets.flatMap(s => s.viewports.map(v => v.scale)).sort((x, y) => x - y)).toEqual([50, 100]);
     expect(all).toContain('skala 1:50');
-    expect(all).toContain('skala 1:150');
-    expect(all).not.toContain('skala 1:100');
+    expect(all).toContain('skala 1:100');
+    expect(all).not.toContain('skala 1:150');
     // the title block lists the real viewport scales
-    expect(all.some(t => /^1:50(, 1:150)?$/.test(t))).toBe(true);
+    expect(all.some(t => /^1:50(, 1:100)?$/.test(t))).toBe(true);
+  });
+  it('one title per drawing: no extra label under a drawing with its own title; one scale → the title block states it', () => {
+    const d = sectionLike();
+    const part = SheetSetSchema.parse({ title: 'Z', size: 'A3', orientation: 'landscape', template: 'permit', sheets: [{ id: 'A01', title: 'Section A-A', viewports: [{ id: 'V1', connector: 'c', x: 200, y: 130, ...viewSize(d, 100), scale: 100 }] }] });
+    const page = renderAll(part, sourcesOf({ view: [{ connectorId: 'c', payload: d }] } as never), { locale: 'en', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false })[0];
+    const all = strs(page.prims).map(t => t.str);
+    expect(all.filter(t => /PRZEKRÓJ A-A/.test(t))).toHaveLength(1);           // the drawing's own title, once
+    expect(all.some(t => /^skala/.test(t))).toBe(false);                       // its caption goes: the title block says 1:100
+    expect(all.some(t => /Przekrój A-A\s+1:100/.test(t))).toBe(false);         // no view label under it
+    expect(all).toContain('1:100');
+  });
+  it('elevations of a permit set stay at 1:100: a larger sheet before a smaller scale, never 1:150', () => {
+    // four elevations side by side: about 46 × 9 m of drawing – does not fit A3 at 1:100, fits A2
+    const b = new DrawingBuilder('el');
+    b.rect('walls', 0, 0, 46000, 9000, { pen: 'cut' });
+    const wide = b.drawing({ title: 'Elewacje', yUp: true, scale: 100 });
+    const base = SheetSetSchema.parse({ title: 'Z', size: 'A3', orientation: 'landscape', template: 'permit' });
+    expect(fitPaper(wide, 'A3', 'landscape', 100)).toEqual({ size: 'A2', scale: 100 });
+    const pl = placeOn(base, undefined, wide, 100);
+    expect(pl).toMatchObject({ newSheet: 'A01', size: 'A2', scale: 100 });
+    const plan = arrangeViews(base, [{ connector: 'c-el' }], new Map([['c-el', wide]]), 'perSheet', 100);
+    expect(plan.sheets[0]).toMatchObject({ size: 'A2' });
+    expect(plan.sheets[0].viewports[0].scale).toBe(100);
+    // too big even for A2 at 1:100 → the next STANDARD scale on the set's paper (1:200), not 1:150
+    const huge = { ...wide, items: [{ ...wide.items[0], points: [[0, 0], [60000, 0], [60000, 9000], [0, 9000]] as [number, number][] }] };
+    expect(fitPaper(huge as Drawing, 'A3', 'landscape', 100)).toEqual({ size: 'A3', scale: 200 });
   });
   it('a viewport stored too small (placed before the drawing grew annotations) is drawn at the full extents', async () => {
     const { viewportFrame } = await import('./layout');

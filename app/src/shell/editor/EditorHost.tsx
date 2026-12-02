@@ -10,6 +10,7 @@
 import { inEditorScope, scopedStep, OUT_OF_SCOPE_KEY } from '../undoScope';
 import { notifier, notify } from '../notify/notify';
 import { PartBanner } from '../notify/PartBanner';
+import { decidePart } from './v2/partDecision';
 import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { ComponentId, Json, LoadedComponent, Problem, ProjectState, Urn } from '../../core/model';
@@ -248,7 +249,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       else if (tone === 'warning') notify({ kind: 'transient', text: message });
       else live.current.setAlert({ text: message, seq: Date.now() });
     };
-    return { guard, step, report, routeNotify };
+    /** hostExtras.decide (S4c): a decision about this part → Notifications + its banner. */
+    const decide = (d: Parameters<typeof decidePart>[2]) => decidePart(notifier, live.current.id, d);
+    return { guard, step, report, routeNotify, decide };
   }, [runtime]); // eslint-disable-line react-hooks/exhaustive-deps
   const { guard } = stable;
   const raiseImpactDecision = useRef((_: LastImpact) => undefined as void);
@@ -351,7 +354,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     outputOf: stableProps.outputOf,
     sourcePayload: stableProps.sourcePayload,
     ...(readOnly ? {} : { transact: stableProps.transact }),
-    ...({ stageFile: (f: File) => runtime.stageFile(c.id, f), notify: stable.routeNotify }),
+    ...({ stageFile: (f: File) => runtime.stageFile(c.id, f), notify: stable.routeNotify, decide: stable.decide }),   // decide: S4c (hostExtras, additive)
   };
   const Editor = !planned && plugin ? editorFor(c.type.id, plugin.ui.editor) : null;
 
