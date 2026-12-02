@@ -1,4 +1,4 @@
-// Workspace page load budget (E38-F02-S01): cold navigation to #/w/<ws> until the components table has rows.
+// Workspace page load budget (E38-F02-S01): cold navigation to #/w/<ws> until the project Parts table has rows.
 // Usage: node docs/dev/perf/page-timing.mjs [app/dist] [out.json]   (budget 1500 ms; exit 1 when exceeded)
 import { writeFileSync } from 'node:fs';
 import { chromePath, loadPuppeteer, seedSynthetic, serve } from './lib.mjs';
@@ -16,7 +16,7 @@ try {
     await page.goto('about:blank');
     const t0 = Date.now();
     await page.goto(`${srv.url}#/w/${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.sh-tablecard tbody tr', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="parts-table"] tbody tr', { timeout: 10000 });
     runs.push(Date.now() - t0);
   }
   runs.sort((a, b) => a - b);
