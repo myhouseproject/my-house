@@ -284,7 +284,7 @@ export default function CladdingEditor(props: EditorProps) {
   useEditorChrome(props, () => buildClChrome({
     readOnly, view, surface: sel?.rec.name, surfaceUrn: sel?.rec.urn,
     surfaces: active.surfaces.map(s => ({ value: s.rec.urn, label: `${s.rec.name}${s.design ? '' : ' (no finish)'}` })),
-    pieceBand, tiled: active.surfaces.filter(s => s.design?.bands.some(b => isPieceKind(b.kind))).length, hasFinish: !!sel?.design, hasSimilar: sameKind.length > 0, labels,
+    pieceBand, tiled: active.surfaces.filter(s => s.design?.bands.some(b => isPieceKind(b.kind))).length, hasFinish: !!sel?.design, hasSimilar: sameKind.length > 0, canAddRoom: !part.surfaces.some(x => x.kind === 'floor'), labels,
     variants: options.options.map(o => ({ id: o.id, name: o.name })), activeVariant: options.active, nextVariant, canDuplicate: options.options.length < MAX_OPTIONS,
     needsReview: changed.length > 0 || unsnapped.length > 0, zoomPercent: zoom,
     objectToolbar,

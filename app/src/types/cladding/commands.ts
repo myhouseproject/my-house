@@ -311,7 +311,8 @@ export const setTileSize = defineCommand<{ surface: string; band?: string; lengt
     const list = finishes(ctx, parts);
     const d = list.find(x => x.surface === p.surface) ?? list.find(x => sameSurface(x.surface, p.surface));
     const PIECE = ['tiles', 'boards', 'panel', 'veneer'];
-    const target = d?.bands.find(b => b.id === p.band) ?? (p.band ? undefined : d?.bands.find(b => PIECE.includes(b.kind)));
+    // the band to size: the named one, else the first piece band, else the first band (never a second, overlapping band)
+    const target = d?.bands.find(b => b.id === p.band) ?? (p.band ? undefined : d?.bands.find(b => PIECE.includes(b.kind)) ?? d?.bands[0]);
     if (p.band && !target) throw new Error(`There is no band ${p.band}`);
     const kind = target && PIECE.includes(target.kind) ? target.kind : 'tiles';
     if (target?.product && !isGenericSized(target.product) && !p.replace) {
@@ -332,12 +333,14 @@ export const setTileSize = defineCommand<{ surface: string; band?: string; lengt
   examples: parts => { const s = sample(parts); const m = cl(parts); const surface = s.fin?.surface ?? (m.surfaces[0] ? `free:${m.surfaces[0].id}` : undefined); return surface ? [{ surface, length_mm: 600, width_mm: 300, replace: true }] : []; },
 });
 
-/** A room typed by hand (no room connected): a floor and four walls as free-form surfaces, in one step. */
+/** A room typed by hand (no room connected): a floor and four walls as free-form surfaces, in one step. One per part. */
 export const addFreeRoom = defineCommand<{ name?: string; width_mm: number; length_mm: number; height_mm: number }>({
   type: 'cladding.addFreeRoom',
   schema: z.object({ name: z.string().min(1).max(80).optional(), width_mm: z.number().min(300).max(50000), length_mm: z.number().min(300).max(50000), height_mm: z.number().min(300).max(20000) }),
   update: (_c, parts, p) => {
     const m = cl(parts), w = q(p.width_mm), l = q(p.length_mm), h = q(p.height_mm), name = p.name ?? 'Room';
+    // a Finishes part is one room: a second hand-typed room belongs in its own part (and keeps this one readable)
+    if (m.surfaces.some(s => s.kind === 'floor')) throw new Error('This part already has a floor – a second room needs its own Finishes part');
     const taken = new Set(m.surfaces.map(s => s.id)), ids: string[] = [];
     for (let i = 1; ids.length < 5; i++) if (!taken.has(`F${i}`)) ids.push(`F${i}`);
     const rect = (a: number, b: number): [number, number][] => [[0, 0], [a, 0], [a, b], [0, b]];

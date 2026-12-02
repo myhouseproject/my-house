@@ -16,7 +16,7 @@ const noop = () => undefined;
 const actions: ClChromeActions = { focusField: noop, optimise: noop, optimiseAll: noop, catalog: noop, centre: noop, fromCorner: noop, copySimilar: noop, clearFinish: noop, addRoom: noop, addWall: noop,
   acceptGeometry: noop, setView: noop, setSurface: noop, setLabels: noop, activate: noop, duplicate: noop, zoomIn: noop, zoomOut: noop, fit: noop };
 const state = (o: Partial<ClChromeState> = {}): ClChromeState => ({
-  readOnly: false, view: 'drawing', surface: 'Floor', surfaceUrn: 'free:F1', surfaces: [{ value: 'free:F1', label: 'Floor' }], pieceBand: true, tiled: 1, hasFinish: true, hasSimilar: false,
+  readOnly: false, view: 'drawing', surface: 'Floor', surfaceUrn: 'free:F1', surfaces: [{ value: 'free:F1', label: 'Floor' }], pieceBand: true, tiled: 1, hasFinish: true, hasSimilar: false, canAddRoom: true,
   labels: true, variants: [{ id: 'A', name: 'A' }, { id: 'B', name: 'Grey' }], activeVariant: 'A', nextVariant: 'C', canDuplicate: true, needsReview: false, zoomPercent: 100,
   objectToolbar: null, panes: { props: { render: () => null } }, status: { hint: 'x' }, summary: 'Tile layout', elementLabel: () => undefined, ...o,
 });
@@ -81,6 +81,7 @@ describe('commands for the first tile layout', () => {
     c = run(c, 'cladding.addFreeRoom', { width_mm: 2400, length_mm: 1800, height_mm: 2500 });
     const surfaces = CladdingPart.parse(c.parts[CLADDING]).surfaces;
     expect(surfaces.length - before).toBe(5);
+    expect(() => run(c, 'cladding.addFreeRoom', { width_mm: 2400, length_mm: 1800, height_mm: 2500 })).toThrow(/already has a floor/);
     const floor = surfaces.find(s => s.kind === 'floor' && s.name === 'Room – floor')!;
     c = run(c, 'cladding.setTileSize', { surface: `free:${floor.id}`, length_mm: 600, width_mm: 600 });
     let fin = optionsViewOf(c.parts, c.component.settings).options[0].finishes.find(f => f.surface === `free:${floor.id}`)!;
@@ -122,6 +123,15 @@ describe('review fixes: sizes never replace a product silently', () => {
     c = apply(c, 'cladding.setTileSize', { surface: floor, length_mm: 1400, width_mm: 200 });   // a plain board: no replace needed
     expect(finOf(c, floor).bands[0]).toMatchObject({ kind: 'boards', product: 'board-1400x200' });
     expect(CladdingPart.parse(c.parts[CLADDING]).products.find(p => p.id === 'oak')).toMatchObject({ pack: { m2: 2.28 } });   // the named product is untouched
+  });
+  it('sizing a surface with only a paint band changes that band (explicitly) instead of adding an overlapping one', () => {
+    let { c, floor } = roomCase();
+    c = apply(c, 'cladding.addProduct', { id: 'white', name: 'White paint', kind: 'paint', coverage: 10 });
+    c = apply(c, 'cladding.assignProduct', { surface: floor, product: 'white', productKind: 'paint' });
+    expect(() => apply(c, 'cladding.setTileSize', { surface: floor, length_mm: 600, width_mm: 600 })).toThrow(/White paint/);
+    c = apply(c, 'cladding.setTileSize', { surface: floor, length_mm: 600, width_mm: 600, replace: true });
+    expect(finOf(c, floor).bands).toHaveLength(1);
+    expect(finOf(c, floor).bands[0]).toMatchObject({ kind: 'tiles', product: 'tile-600x600' });
   });
   it('a library tile is never replaced without replace: true', () => {
     let { c, floor } = roomCase();

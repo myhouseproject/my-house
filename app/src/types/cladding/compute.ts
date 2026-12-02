@@ -7,7 +7,7 @@ import { bboxOf, pieceOutline } from '../../kernel/tiles';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import type { Json } from '../../sdk';
 import type { OptionLayout } from './engine';
-import { finishLayout, layoutAll, layoutOption, pointsInPieces, pointsOn, readCladding, totalsOf, evalContext, weakest } from './engine';
+import { finishLayout, layoutAll, optionLayoutCached, pointsInPieces, pointsOn, readCladding, evalContext, weakest } from './engine';
 import { CLADDING, FINISHES, FREE_PREFIX, OPTIONS, freeUrn } from './model';
 
 const deps = { parts: [CLADDING, FINISHES, OPTIONS], settings: true, inputs: ['surfaces', 'products', 'patterns'] };
@@ -113,7 +113,7 @@ export function optionMeasures(view: { id: string; name: string; parts: Parts },
   const { part, options } = readCladding(view.parts, { ...ctx.settings, option: view.id });
   const opt = options.options.find(o => o.id === view.id);
   if (!opt) return {};
-  const l = layoutOption(evalContext(part, options, inputs), opt); l.totals = totalsOf(l);
+  const l = optionLayoutCached(part, inputs, () => evalContext(part, options, inputs), opt);
   const cost = l.quantities.reduce((a, q) => a + (q.cost ?? 0), 0), area = l.surfaces.reduce((a, s) => a + (s.design && s.layout ? s.layout.area_mm2 : 0), 0) / 1e6;
   return { 'tiles.pieces': l.totals.pieces, 'tiles.cuts': l.totals.cuts, 'tiles.small': l.totals.small, 'tiles.boxes': l.totals.boxes, 'tiles.waste_pct': l.totals.wastePct, 'tiles.area_m2': l.totals.area_m2,
     'finishes.area_m2': Math.round(area * 100) / 100, 'finishes.cost_pln': Math.round(cost * 100) / 100, 'finishes.unfinished': l.totals.unassigned };

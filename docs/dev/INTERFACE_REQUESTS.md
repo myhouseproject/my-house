@@ -1791,7 +1791,11 @@ panels; the phone branches are gone – S6p forces `frame.readOnly` on phones). 
   plain local product of that kind (`tile-<L>x<W>`, `board-<L>x<W>` …, created once). A library product or a named
   local product is never resized or replaced silently: without `replace: true` the command fails; the UI offers it
   only as the explicit button "Replace with a plain L × W mm piece".
-- `cladding.addFreeRoom { name?, width_mm, length_mm, height_mm }` – a floor and four walls as free-form surfaces.
+- `cladding.addFreeRoom { name?, width_mm, length_mm, height_mm }` – a floor and four walls as free-form surfaces. One per
+  part (fails when the part already has a floor: a second room needs its own Finishes part).
+- Engine (perf, no data change): each option is laid out once per state and shared by the layout output and the
+  variant measures (`optionLayoutCached`), and each surface once per content (`layoutOf` cache); before, every compute
+  laid every option out twice. Cladding 300-step fuzz: main 7.4 s · S6b before 52 s · after 8.6 s.
 - `BandDesign.originSet?: 'auto' | 'hand'` (finishes.yaml) – set by `cladding.setOrigin` (new optional payload
   `source`, default `'hand'`; the optimisers send `'auto'`). "Optimise all surfaces" keeps only `'hand'` start points.
 - Options are still `sdk/options` (`cladding.option.*`); options.yaml unchanged.

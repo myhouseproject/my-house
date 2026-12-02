@@ -48,6 +48,8 @@ export interface ClChromeState {
   tiled: number;
   hasFinish: boolean;
   hasSimilar: boolean;
+  /** False once the part has a floor (one room typed by hand per part). */
+  canAddRoom: boolean;
   labels: boolean;
   variants: { id: string; name: string }[];
   activeVariant: string;
@@ -103,7 +105,7 @@ export function buildClChrome(s: ClChromeState, a: ClChromeActions): EditorChrom
       piece(cmd('fromCorner', 'Start from the corner', ICON.corner, a.fromCorner)),
       write(cmd('copySimilar', 'Copy the finish to similar surfaces', ICON.copy, a.copySimilar), s.hasFinish && s.hasSimilar, s.hasFinish ? { reason: 'There is no other surface of this kind.' } : noFinish),
       write(cmd('clearFinish', 'Clear the finish', ICON.trash, a.clearFinish), s.hasFinish, noFinish),
-      write(cmd('addRoom', 'Add a room by hand', ICON.room, a.addRoom, { keywords: ['floor', 'walls', 'surfaces'] })),
+      write(cmd('addRoom', 'Add a room by hand', ICON.room, a.addRoom, { keywords: ['floor', 'walls', 'surfaces'] }), s.canAddRoom, { reason: 'This part already has a floor – a second room needs its own Finishes part.' }),
       write(cmd('addWall', 'Add a free-form wall', ICON.wall, a.addWall)),
       write(cmd('acceptGeometry', 'Remember the surface geometry', ICON.accept, a.acceptGeometry), s.needsReview, { reason: 'The surfaces have not changed since they were remembered.' }),
     ] },
