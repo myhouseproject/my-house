@@ -9,7 +9,8 @@
 //   a tool   its settings (wall type and location line, opening type, room name)
 // Edits go through the editor's `emit` (status rules: measured / ordered values resist through the decision bar).
 // Remarks of the selection are shown by the host above this content (Check pane data).
-import { useState, type ReactNode } from 'react';
+import { useEffect, useReducer, useRef, type ReactNode } from 'react';
+import { NameDraft } from './drafts';
 import type { Cell, PlanSolution, Status } from '../../../kernel/api';
 import type { ClaimInput, Param } from '../../../sdk';
 import { fmtNum } from '../../../sdk';
@@ -104,18 +105,21 @@ export function PlanProps(p: PlanPropsInput) {
 // ---------- room ----------
 function RoomProps(p: PlanPropsInput & { id: string }) {
   const { locale } = p, r = roomOf(p.sol, p.id)!;
-  const [name, setName] = useState(r.name);
+  // the name follows the stored value until the user types; only typed text is saved (never a stale name on blur)
+  const draft = useRef(new NameDraft(r.name)), [, redraw] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => { draft.current.sync(r.name); redraw(); }, [r.name]);
   const meta = p.roomMeta(r.id), fromName = classifyRoom(r.name).uses;
   const auto = fromName.length ? fromName.map(u => ROOM_USE_LABEL[u].en).join(' + ') : 'unknown';
   const h = p.heights.find(x => x.room === r.id);
   const param = p.params.get(r.id)?.clearHeight;
   const why = h ? heightWhy(param, p.sol.level.ceiling.v, h.value, 'en') : undefined;
-  const commitName = () => { const n = name.trim(); if (n && n !== r.name && !p.readOnly) p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, name: n } }); else setName(r.name); };
+  const commitName = (blur: boolean) => { const n = draft.current.commit(r.name, blur); redraw(); if (n && !p.readOnly) p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, name: n } }); };
   return <>
     <FieldHeader title={r.name || r.id} kind={r.id}><ProvenanceGlyph status={r.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(r.id, 'area_m2'))} urn={r.id} locale={locale} /></FieldHeader>
     <PropsSection tier="main">
-      <Input label="Name" value={name} readOnly={p.readOnly} {...{ [FOCUS_ATTR]: 'name' }}
-        onChange={e => setName(e.target.value)} onBlur={commitName} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitName(); } if (e.key === 'Escape' && name !== r.name) { e.stopPropagation(); setName(r.name); } }} />
+      <Input label="Name" value={draft.current.value} readOnly={p.readOnly} {...{ [FOCUS_ATTR]: 'name' }}
+        onFocus={() => draft.current.focus()} onChange={e => { draft.current.change(e.target.value); redraw(); }} onBlur={() => commitName(true)}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitName(false); } if (e.key === 'Escape' && draft.current.value !== r.name) { e.stopPropagation(); draft.current.revert(r.name); redraw(); } }} />
       <Select label="Room use" value={meta.use} disabled={p.readOnly} placeholder={`From the name: ${auto}`}
         options={[...USE_OPTIONS.map(o => ({ value: o.code, label: o.label.en })), ...(meta.use && !USE_OPTIONS.some(o => o.code === meta.use) ? [{ value: meta.use, label: meta.use }] : [])]}
         onChange={v => p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, use: v } })} />

@@ -53,6 +53,7 @@ import { objectActions, type FocusField } from './objectActions';
 import { FOCUS_ATTR, PlanProps, propsSubtitle } from './PropsPane';
 import { PlanList } from './ListPane';
 import { PlanCatalog } from './CatalogPane';
+import { KeyCrosshair } from './drafts';
 import './editor.css';
 
 const commandByType = new Map(planCommands.map(c => [c.type, c]));
@@ -188,6 +189,8 @@ export default function FloorplanEditor(props: EditorProps) {
   // default wall type: exterior in an empty plan / while the outline is open, partition inside a closed outline –
   // until the owner picks a type (the selector always wins)
   const typeChosen = useRef(false);
+  /** "Split" a room arms the wall tool with a partition only for that drawing (typeChosen resets afterwards). */
+  const splitting = useRef(false);
   const autoWallType = useCallback((start?: [number, number]) => {
     if (typeChosen.current) return;
     const d = defaultWallType(live.current.wallTypes, live.current.base, start);
@@ -243,7 +246,8 @@ export default function FloorplanEditor(props: EditorProps) {
     if (readOnly && id !== 'select') { say(READ_ONLY_TEXT); return; }
     if (preset) setOpts(o => (o.opening.kind === preset ? o : { ...o, opening: OPENING_PRESETS.find(x => x.kind === preset) ?? o.opening }));
     else if (id === 'opening') setOpts(o => (o.opening.kind === 'door' ? o : { ...o, opening: OPENING_PRESETS.find(x => x.kind === 'door') ?? o.opening }));
-    tool.cancel(); setPreviewCmd(null); setBox(null); setToolId(id); kb.current = null;
+    tool.cancel(); setPreviewCmd(null); setBox(null); setToolId(id); kb.current.reset();
+    if (splitting.current && id !== 'wall') { splitting.current = false; typeChosen.current = false; }
   });
 
   // ───────── pointer → tools ─────────
@@ -307,6 +311,8 @@ export default function FloorplanEditor(props: EditorProps) {
     if (hit && !selRef.current.includes(hit)) select([hit]);
     setMenu({ at: [p.screen[0] + (r?.left ?? 0), p.screen[1] + (r?.top ?? 0)], ids });
   });
+  /** Pointer events from the canvas (real mouse / touch): the keyboard crosshair stops. */
+  const onCanvasPointer = useStableFn((kind: 'down' | 'move' | 'up' | 'cancel' | 'hover', p: CanvasPointer) => { kb.current.pointer(); onPointer(kind, p); });
   const onView = useStableFn((v: View) => { view.current = v; setViewTick(x => x + 1); });
 
   // ───────── view: fit, zoom, reveal ─────────
@@ -366,7 +372,9 @@ export default function FloorplanEditor(props: EditorProps) {
     frame?.openPane?.('props');
     let tries = 0;
     const go = () => {
-      const el = document.querySelector<HTMLInputElement>(`[${FOCUS_ATTR}="${f}"]`);
+      // the pane of THIS editor's frame (a split shows two frames)
+      const scope: ParentNode = root.current?.closest('.sh-editor') ?? document;
+      const el = scope.querySelector<HTMLInputElement>(`[${FOCUS_ATTR}="${f}"]`);
       if (el) { el.focus(); el.select?.(); return; }
       if (++tries < 10) requestAnimationFrame(go);
     };
@@ -374,19 +382,14 @@ export default function FloorplanEditor(props: EditorProps) {
   });
   /** Keyboard crosshair of the drawing tools (spec §13.2): arrows move it on a 100 mm grid (Shift 1 m, Ctrl 10 mm),
    *  Enter places the point – a wall, room or opening can be drawn without a pointer. */
-  const kb = useRef<{ at: [number, number]; active: boolean } | null>(null);
+  const kb = useRef(new KeyCrosshair());
   const kbPointer = (at: [number, number]): CanvasPointer => ({ world: at, screen: (api.current?.toScreen(at) ?? [0, 0]) as [number, number], shift: false, ctrl: false, alt: false, button: 0, touch: false });
-  const kbMove = (dx: number, dy: number, step: number) => {
-    let at = kb.current?.at;
-    if (!at) {
-      const a = tool.anchor?.(), v = api.current?.view(), sz = api.current?.size();
-      at = (a as [number, number] | undefined) ?? (v && sz ? [Math.round((v.x + sz.width / 2 / v.k) / 100) * 100, Math.round((v.y + sz.height / 2 / v.k) / 100) * 100] : [0, 0]);
-    }
-    const next: [number, number] = [at[0] + dx * step, at[1] + dy * step];
-    kb.current = { at: next, active: true };
-    onPointer('move', kbPointer(next));
+  const viewCentre = (): [number, number] => {
+    const v = api.current?.view(), sz = api.current?.size();
+    return v && sz ? [Math.round((v.x + sz.width / 2 / v.k) / 100) * 100, Math.round((v.y + sz.height / 2 / v.k) / 100) * 100] : [0, 0];
   };
-  const kbPlace = () => { const k = kb.current; if (!k) return; onPointer('down', kbPointer(k.at)); onPointer('up', kbPointer(k.at)); kb.current = { at: k.at, active: false }; };
+  const kbMove = (dx: number, dy: number, step: number) => onPointer('move', kbPointer(kb.current.move(dx, dy, step, tool.anchor?.() as [number, number] | undefined, viewCentre())));
+  const kbPlace = () => { const at = kb.current.place(); if (!at) return; onPointer('down', kbPointer(at)); onPointer('up', kbPointer(at)); };
   const onKey = (e: React.KeyboardEvent) => {
     const tgt = e.target as HTMLElement;
     if (tgt.closest?.('input,textarea,select,[role=dialog],[role=menu]')) return;
@@ -409,7 +412,7 @@ export default function FloorplanEditor(props: EditorProps) {
       if (n && (tool.busy() || (toolId === 'select' && !!selectTool.dim))) { e.preventDefault(); setBox({ seed: '', key: Date.now(), field: n > 1 ? (e.shiftKey ? n - 1 : 1) : 0 }); }
       return;
     }
-    if (e.key === 'Enter' && toolId !== 'select' && kb.current?.active) { e.preventDefault(); kbPlace(); bump(); return; }
+    if (e.key === 'Enter' && toolId !== 'select' && kb.current.active) { e.preventDefault(); kbPlace(); bump(); return; }
     if (e.key.startsWith('Arrow') && toolId !== 'select' && !e.altKey) {
       e.preventDefault();
       const [dx, dy] = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
@@ -503,7 +506,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const busy = tool.busy() || toolId !== 'select';
   const obj = objectActions(selection, {
     sol: base, readOnly, label, tool: activate, focusField, emit, select, fitSelection: fitSel,
-    split: () => { const p = wallTypes.find(w => w.kind === 'partition'); if (p) { typeChosen.current = true; setOpts(o => ({ ...o, wallType: p })); } activate('wall'); },
+    split: () => { const p = wallTypes.find(w => w.kind === 'partition'); activate('wall'); if (p) { typeChosen.current = true; splitting.current = true; setOpts(o => ({ ...o, wallType: p })); } },
   });
   const drawingTool = toolId === 'wall' || toolId === 'opening' || toolId === 'room' ? toolId : null;
   const propsInput = {
@@ -605,9 +608,9 @@ export default function FloorplanEditor(props: EditorProps) {
       <div className="fp-canvas">
         <PlanCanvas ref={api} list={list} overlay={overlay} initialBox={initialBox} insets={insets} fitPad={phone ? 0.03 : 0.06} label="Floor plan" background={PLAN_BG}
           cursor={toolId === 'select' ? (hover ? 'pointer' : 'default') : 'crosshair'} imageUrl={props.blobUrl}
-          panOnDrag={panOnDrag} onPointer={onPointer} onContext={onContext} onView={onView} />
+          panOnDrag={panOnDrag} onPointer={onCanvasPointer} onContext={onContext} onView={onView} />
         {/* plain counts for tests and assistive tech (the host shows the canvas summary) */}
-        <div hidden data-fp-counts=""><span data-testid="fp-count-walls">{base.walls.length}</span><span data-testid="fp-count-rooms">{base.rooms.length}</span></div>
+        <div className="ds-sr" data-fp-counts="">Walls: <span data-testid="fp-count-walls">{base.walls.length}</span>, rooms: <span data-testid="fp-count-rooms">{base.rooms.length}</span>.</div>
         {!base.walls.length && !tool.busy() && toolId === 'select' && (
           <div className="fp-empty">
             <StateView kind="empty" compact text="The plan is empty. Draw the first wall, or start from a file."

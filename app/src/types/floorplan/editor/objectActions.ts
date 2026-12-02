@@ -51,10 +51,10 @@ export function objectActions(ids: string[], d: ObjectDeps): { toolbar: ObjectTo
       actions = [tool('opening', 'Add door', 'door'), tool('opening', 'Add window', 'window'), tool('move', 'Move'), cmd('length', 'Length', ICON.dimension, () => d.focusField('main'))];
       more = [tool('copy', 'Copy'), tool('rotate', 'Rotate'), tool('mirror', 'Mirror'), tool('array', 'Array'), tool('match', 'Match properties'), zoom, del];
     } else if (o && o.kind === 'door') {
-      actions = [flip(id, { side: -1 }, 'flip', 'Flip side', ICON.mirror), flip(id, { swing: 'L' }, 'hinge-left', 'Hinge left', ICON.door), flip(id, { swing: 'R' }, 'hinge-right', 'Hinge right', ICON.door), cmd('width', 'Width', ICON.dimension, () => d.focusField('main'))];
+      actions = [flip(id, {}, 'flip', 'Flip side', ICON.mirror), flip(id, { swing: 'L' }, 'hinge-left', 'Hinge left', ICON.door), flip(id, { swing: 'R' }, 'hinge-right', 'Hinge right', ICON.door), cmd('width', 'Width', ICON.dimension, () => d.focusField('main'))];
       more = [tool('move', 'Move'), tool('copy', 'Copy'), tool('match', 'Match properties'), zoom, del];
     } else if (o) {
-      actions = [flip(id, { side: -1 }, 'flip', 'Flip side', ICON.mirror), cmd('width', 'Width', ICON.dimension, () => d.focusField('main')), tool('move', 'Move')];
+      actions = [flip(id, {}, 'flip', 'Flip side', ICON.mirror), cmd('width', 'Width', ICON.dimension, () => d.focusField('main')), tool('move', 'Move')];
       more = [tool('copy', 'Copy'), tool('match', 'Match properties'), zoom, del];
     } else {
       actions = kind === 'frozen' ? [] : [tool('move', 'Move')];

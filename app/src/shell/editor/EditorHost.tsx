@@ -208,8 +208,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       if (paneEl ? paneEl.getAttribute('data-split-pane') !== key : !!secondary) return;
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-      // S3: a key the editor already used (e.g. the second key of the 'Z F' Zoom-to-fit sequence) never toggles focus mode
-      if (e.defaultPrevented && (e.key === 'f' || e.key === 'F')) return;
+      // S3: a key the editor already used (the second key of the 'Z F' Zoom-to-fit sequence, an Esc that cancelled a
+      // tool) neither toggles nor leaves focus mode
+      if (e.defaultPrevented) return;
       if (e.key === 'f' || e.key === 'F') { if ((e.target as HTMLElement)?.closest?.('.mh-editor canvas, .mh-editor svg')) return; setFocusMode(f => !f); }
       if (e.key === 'Escape' && focusMode) setFocusMode(false);
     };
