@@ -1,6 +1,6 @@
-// Room clear height editor (owner feedback R2: "heights must be trivially easy and intuitive to adjust"). One panel
-// used in three places: the on-plan popover (click a room tag), the inspector (one room or a multi-selection of
-// rooms) and the context menu. Value box with the expression grammar (2880, 288cm, 2,88m, 2600+280), status chips
+// Room clear height editor (owner feedback R2: "heights must be trivially easy and intuitive to adjust"). Used in the
+// Properties pane ("More settings" of one room or of a multi-selection of rooms; the main tier has the plain Height
+// field, reached from the on-object action "Clear height"). Value box with the expression grammar (2880, 288cm, 2,88m, 2600+280), status chips
 // (measured / drawing / assumed – measured beats project in the claim stack), reset to the level default, the Δ badge
 // of a survey height reading with a one-click "Przyjmij pomiar" (bound claim, R1-A5) and the "why" text.
 // Every user action is ONE command (multi-select: floorplan.setRoomHeights over all rooms).
@@ -26,6 +26,8 @@ export interface RoomHeightPanelProps {
   /** Focus the value box on mount (popover). */
   autoFocus?: boolean;
   compact?: boolean;
+  /** The "why" line is shown elsewhere (the Properties pane puts it under the main Height field). */
+  hideWhy?: boolean;
 }
 
 const CHIPS: Status[] = ['measured', 'project', 'assumed'];
@@ -117,7 +119,7 @@ export function RoomHeightPanel(p: RoomHeightPanelProps) {
         <button type="button" className="btn sm" onClick={() => p.emit({ type: 'floorplan.setRoomHeights', payload: { rooms: overrides.map(h => h.room), reset: true } })}>
           {t(`Przywróć domyślną kondygnacji (${fmtNum(def, locale)} mm)`, `Reset to level default (${fmtNum(def, locale)} mm)`)}
         </button>)}
-      {why && <p className="hint fp-height-why" data-testid="fp-height-why" data-basis={why.source === 'level/ceiling' ? 'level' : 'room'}><b>{t('Dlaczego:', 'Why:')}</b> {why.derivation}</p>}
+      {why && !p.hideWhy && <p className="hint fp-height-why" data-testid="fp-height-why" data-basis={why.source === 'level/ceiling' ? 'level' : 'room'}><b>{t('Dlaczego:', 'Why:')}</b> {why.derivation}</p>}
       {single && param && !p.compact && <ParamRow label={t('Stos twierdzeń', 'Claim stack')} p={param} locale={locale} />}
     </div>);
 }

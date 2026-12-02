@@ -1,0 +1,320 @@
+// Properties pane of the floor plan (ux-v2 spec §5–§6, plan S3; was the editor's own `fp-inspector`). Three tiers per
+// selection kind – main (≤ 6 fields, Basic), "More settings" (remembered per element kind) and "Technical data" (Pro):
+//   room     main: Name, Room use, Area, Height · more: Number, Ventilation, Clear height (status, reset, reading)
+//            technical: Dimension source, Perimeter, Volume, Corners, Openings, claim stack
+//   wall     main: Wall type, Length, Core thickness, Axis position · more: Total thickness, Direction, Heights, Openings
+//   opening  main: Width, Sill, Head, Start along the wall · more: Wall, Rooms, Opening height
+//   several  main: shared fields (or "— mixed —") · more: clear height of the selected rooms
+//   nothing  the part's own properties (level heights, plan north), "Place a room" remarks and the facts
+//   a tool   its settings (wall type and location line, opening type, room name)
+// Edits go through the editor's `emit` (status rules: measured / ordered values resist through the decision bar).
+// Remarks of the selection are shown by the host above this content (Check pane data).
+import { useState, type ReactNode } from 'react';
+import type { Cell, PlanSolution, Status } from '../../../kernel/api';
+import type { ClaimInput, Param } from '../../../sdk';
+import { fmtNum } from '../../../sdk';
+import { ParamRow, ProvenanceGlyph, WhyButton, type Emitted } from '../../../sdk/ui';
+import { Button, FieldHeader, FieldList, FieldRow, Input, NumberField, PropsSection, RemarkCard, Select, StateView, type LengthUnit } from '../../../sdk/ui/kit';
+import { frame, kindIndex, openingOf, roomOf, wallOf } from './plan';
+import { OPENING_PRESETS, WALL_TYPES } from './presets';
+import { RoomHeightPanel, setHeightCommand } from './RoomHeight';
+import { heightWhy, type RoomHeight } from '../heights';
+import { classifyRoom, ROOM_USE_LABEL, ROOM_USES } from '../../../kernel/rules/classify';
+import type { LocationLine, OpeningPreset, ToolOptions, WallTypePreset } from './tools/context';
+
+export interface PlanPropsInput {
+  sol: PlanSolution;
+  params: Map<string, Record<string, Param>>;
+  selection: string[];
+  locale: 'pl' | 'en';
+  mode: 'basic' | 'pro';
+  units: LengthUnit;
+  readOnly: boolean;
+  emit(cmd: Emitted, status?: Status): void;
+  send(cmd: Emitted, claim: ClaimInput): void;
+  select(ids: string[]): void;
+  heights: RoomHeight[];
+  roomMeta(id: string): { use: string; ventilation?: 'gravity' | 'mechanical' | 'none' };
+  sourceOf?(id: string, param: string): { label: string; onJump?(): void } | undefined;
+  explain?(id: string, field?: string): void;
+  north: { deg: number; set?(deg: number): void };
+  /** Active drawing tool and its options (the pane shows the tool's settings instead of the selection). */
+  tool?: { id: 'wall' | 'opening' | 'room'; opts: ToolOptions; wallTypes: WallTypePreset[]; set(o: Partial<ToolOptions>): void; chooseType(): void };
+  underlay?: { opacity: number; set(v: number): void };
+}
+
+/** Subtitle of the pane (one line naming its subject). */
+export function propsSubtitle(p: Pick<PlanPropsInput, 'sol' | 'selection' | 'tool'>): string | undefined {
+  if (p.tool) return { wall: 'Wall tool settings', opening: 'Door and window tool settings', room: 'Room tool settings' }[p.tool.id];
+  if (p.selection.length > 1) return `${p.selection.length} elements selected on the plan`;
+  const id = p.selection[0];
+  if (!id) return 'The floor plan itself – nothing selected';
+  if (roomOf(p.sol, id)) return 'Room selected on the plan';
+  if (wallOf(p.sol, id)) return 'Wall selected on the plan';
+  const o = openingOf(p.sol, id);
+  if (o) return `${o.kind === 'window' ? 'Window' : o.kind === 'door' ? 'Door' : 'Opening'} selected on the plan`;
+  return 'Element selected on the plan';
+}
+
+const KIND_LABEL: Record<string, string> = {
+  exterior: 'Exterior wall', structural: 'Structural wall', partition: 'Partition', column: 'Column',
+  window: 'Window', door: 'Door', passage: 'Passage', niche: 'Niche',
+};
+const USE_OPTIONS: { code: string; label: { pl: string; en: string } }[] = [
+  ...ROOM_USES.map(u => ({ code: u as string, label: ROOM_USE_LABEL[u] })),
+  { code: 'habitable,kitchen', label: { pl: 'pokój z aneksem kuchennym', en: 'room with kitchenette' } },
+];
+const VENT_OPTIONS = [
+  { value: 'auto', label: 'Not stated (from the name / window)' },
+  { value: 'gravity', label: 'Gravity (extract duct)' },
+  { value: 'mechanical', label: 'Mechanical (fan, MVHR)' },
+  { value: 'none', label: 'None' },
+];
+const LOCATION_OPTIONS: { value: LocationLine; label: string }[] = [
+  { value: 'axis', label: 'Wall centre' },
+  { value: 'finish:out', label: 'Finish face – exterior (outline)' }, { value: 'core:out', label: 'Core face – exterior' },
+  { value: 'finish:in', label: 'Finish face – interior' }, { value: 'core:in', label: 'Core face – interior' },
+  { value: 'core:-1', label: 'Core face (left)' }, { value: 'core:1', label: 'Core face (right)' },
+  { value: 'finish:-1', label: 'Finish face (left)' }, { value: 'finish:1', label: 'Finish face (right)' },
+];
+const STATUS_WORD: Record<string, string> = { measured: 'measured on site', ordered: 'ordered element', project: 'from the design', assumed: 'assumed', derived: 'derived from the walls', to_verify: 'to verify' };
+
+const asParam = (c: Cell): Param => ({ value: c.v, status: c.status === 'derived' ? 'assumed' : c.status, claims: [{ value: c.v, status: c.status === 'derived' ? 'assumed' : c.status }] });
+/** Status of a typed value: keeps "measured" when the value was measured (as the claim chips did), else assumed. */
+const typedStatus = (p?: Pick<Param, 'status'>): Status => (p?.status === 'measured' ? 'measured' : 'assumed');
+const m2 = (v: number, l: 'pl' | 'en') => `${fmtNum(v, l, 2)} m²`;
+
+/** Field marker the editor focuses from the on-object toolbar ("Rename", "Clear height…", "Width…"). */
+export const FOCUS_ATTR = 'data-fp-focus';
+
+export function PlanProps(p: PlanPropsInput) {
+  const { sol, selection } = p;
+  if (p.tool) return <ToolSettings {...p} tool={p.tool} />;
+  if (!selection.length) return <PartProps {...p} />;
+  if (selection.length > 1) return <MultiProps {...p} />;
+  const id = selection[0];
+  if (roomOf(sol, id)) return <RoomProps key={id} {...p} id={id} />;   // key: fresh name / number fields per room (stale-field fix)
+  if (wallOf(sol, id)) return <WallProps key={id} {...p} id={id} />;
+  if (openingOf(sol, id)) return <OpeningProps key={id} {...p} id={id} />;
+  const fz = sol.frozen.find(x => x.id === id);
+  if (fz) return <PropsSection tier="main"><FieldHeader title={fz.id} kind="Frozen (from evidence)" /><p className="ds-hint">{fz.reason || 'Geometry taken as-is from evidence.'}</p></PropsSection>;
+  return <PropsSection tier="main"><FieldHeader title={id} /></PropsSection>;
+}
+
+// ---------- room ----------
+function RoomProps(p: PlanPropsInput & { id: string }) {
+  const { locale } = p, r = roomOf(p.sol, p.id)!;
+  const [name, setName] = useState(r.name);
+  const meta = p.roomMeta(r.id), fromName = classifyRoom(r.name).uses;
+  const auto = fromName.length ? fromName.map(u => ROOM_USE_LABEL[u].en).join(' + ') : 'unknown';
+  const h = p.heights.find(x => x.room === r.id);
+  const param = p.params.get(r.id)?.clearHeight;
+  const why = h ? heightWhy(param, p.sol.level.ceiling.v, h.value, 'en') : undefined;
+  const commitName = () => { const n = name.trim(); if (n && n !== r.name && !p.readOnly) p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, name: n } }); else setName(r.name); };
+  return <>
+    <FieldHeader title={r.name || r.id} kind={r.id}><ProvenanceGlyph status={r.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(r.id, 'area_m2'))} urn={r.id} locale={locale} /></FieldHeader>
+    <PropsSection tier="main">
+      <Input label="Name" value={name} readOnly={p.readOnly} {...{ [FOCUS_ATTR]: 'name' }}
+        onChange={e => setName(e.target.value)} onBlur={commitName} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitName(); } if (e.key === 'Escape' && name !== r.name) { e.stopPropagation(); setName(r.name); } }} />
+      <Select label="Room use" value={meta.use} disabled={p.readOnly} placeholder={`From the name: ${auto}`}
+        options={[...USE_OPTIONS.map(o => ({ value: o.code, label: o.label.en })), ...(meta.use && !USE_OPTIONS.some(o => o.code === meta.use) ? [{ value: meta.use, label: meta.use }] : [])]}
+        onChange={v => p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, use: v } })} />
+      <FieldRow label="Area" value={<span className="ds-num">{m2(r.area_m2.v, locale)} <ProvenanceGlyph status={r.area_m2.status} locale={locale} variant="glyph" /></span>} />
+      {h && <NumberField label="Height" value={h.value} unit={p.units} locale={locale} min={1} max={20000} allowRelative readOnly={p.readOnly} {...{ [FOCUS_ATTR]: 'height' }}
+        hint={why && <span className="fp-height-why" data-testid="fp-height-why" data-basis={why.source === 'level/ceiling' ? 'level' : 'room'}>{why.derivation.charAt(0).toUpperCase() + why.derivation.slice(1)}.</span>}
+        onCommit={(v, i) => p.emit(setHeightCommand([r.id], i.relative ? h.value + v : v, i.expression), typedStatus(param))} />}
+    </PropsSection>
+    <p className="ds-hint">Outline and area follow the walls – move a wall and the area updates.</p>
+    <PropsSection tier="more" kind="room" marked={!!meta.ventilation || !!h?.override}>
+      <NumberField label="Room number" kind="number" value={r.number} locale={locale} min={1} readOnly={p.readOnly}
+        onCommit={v => { if (Number.isInteger(v) && v > 0 && v !== r.number) p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, number: v } }); }} />
+      <Select label="Ventilation" value={meta.ventilation ?? 'auto'} disabled={p.readOnly} options={VENT_OPTIONS}
+        onChange={v => p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, ventilation: v } })} />
+      <RoomHeightPanel sol={p.sol} rooms={[r.id]} heights={p.heights} params={p.params} locale={p.locale} readOnly={p.readOnly} emit={p.emit} send={p.send} explain={p.explain} hideWhy />
+    </PropsSection>
+    <PropsSection tier="technical" mode={p.mode}>
+      <FieldList className="ds-flist" rows={[
+        ['Element', r.id],
+        ['Dimension source', STATUS_WORD[r.status] ?? r.status],
+        ['Perimeter', `${fmtNum(r.perimeter_m.v, locale, 2)} m`],
+        ['Volume', `${fmtNum(r.volume_m3.v, locale, 2)} m³`],
+        ['Corners', r.corners.map(c => c.name).join(' ') || '—'],
+        ['Openings', r.openings.length ? <Links ids={r.openings} select={p.select} /> : '—'],
+      ]} />
+    </PropsSection>
+  </>;
+}
+
+// ---------- wall ----------
+function WallProps(p: PlanPropsInput & { id: string }) {
+  const { locale } = p, w = wallOf(p.sol, p.id)!, ps = p.params.get(w.id) ?? {}, f = frame(w);
+  const openings = p.sol.openings.filter(x => x.host === w.id);
+  const typeOptions = [...WALL_TYPES.map(x => ({ value: x.id, label: x.name.en })), ...(!WALL_TYPES.some(x => x.id === w.type) ? [{ value: w.type, label: w.type }] : [])];
+  const axisAligned = Math.abs(f.dir[0]) < 1e-9 || Math.abs(f.dir[1]) < 1e-9;
+  const line = ps.line ?? (axisAligned ? asParam({ v: Math.abs(f.dir[1]) < 1e-9 ? w.a[1] : w.a[0], status: w.status }) : undefined);
+  const core = ps.thickness ?? asParam({ v: w.layers.filter(l => l.fn === 'core').reduce((a, l) => a + l.thickness.v, 0) || w.thickness.v, status: w.thickness.status });
+  const ro = p.readOnly || !!p.sourceOf?.(w.id, 'line');
+  return <>
+    <FieldHeader title={`Wall ${w.id}`} kind={KIND_LABEL[w.kind]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(w.id))} urn={w.id} locale={locale} /></FieldHeader>
+    <PropsSection tier="main">
+      <Select label="Wall type" value={w.type} disabled={p.readOnly} options={typeOptions} onChange={v => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v } })} />
+      <NumberField label="Length" value={w.length.v} unit={p.units} locale={locale} min={10} allowRelative readOnly={p.readOnly} {...{ [FOCUS_ATTR]: 'main' }}
+        onCommit={(v, i) => { const len = i.relative ? w.length.v + v : v; if (len >= 10) p.emit({ type: 'floorplan.setWallEnd', payload: { wall: w.id, end: 'end', length: Math.round(len * 10) / 10, expression: i.expression } }, typedStatus(w)); }} />
+      <NumberField label="Core thickness" value={core.value} unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
+        onCommit={(v, i) => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(core))} />
+      {line && <NumberField label="Axis position" value={line.value} unit={p.units} locale={locale} allowRelative readOnly={ro}
+        hint={p.sourceOf?.(w.id, 'line') ? `From ${p.sourceOf(w.id, 'line')!.label}` : 'Signed entry (+52) moves the wall.'}
+        onCommit={(v, i) => p.emit(i.relative ? { type: 'floorplan.moveWall', payload: { wall: w.id, delta: v, expression: i.expression } } : { type: 'floorplan.setWallLine', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(line))} />}
+    </PropsSection>
+    <PropsSection tier="more" kind="wall">
+      <FieldList className="ds-flist" rows={[
+        ['Total thickness', `${fmtNum(w.thickness.v, locale)} mm`],
+        ['Direction', Math.abs(f.dir[1]) < 1e-9 ? 'Horizontal (X)' : Math.abs(f.dir[0]) < 1e-9 ? 'Vertical (Y)' : 'Oblique'],
+        ['Height', `${fmtNum(w.base.v, locale)} → ${fmtNum(w.top.v, locale)} mm`],
+        ['Openings', openings.length ? <Links ids={openings.map(x => x.id)} select={p.select} /> : '—'],
+      ]} />
+    </PropsSection>
+    <PropsSection tier="technical" mode={p.mode}>
+      <FieldList className="ds-flist" rows={[['Element', w.id], ['Dimension source', STATUS_WORD[w.status] ?? w.status], ['Layers', w.layers.map(l => `${l.fn} ${fmtNum(l.thickness.v, locale)}`).join(' · ') || '—']]} />
+      <ClaimRows locale={locale} rows={[['Axis position', line], ['Core thickness', core]]} />
+    </PropsSection>
+  </>;
+}
+
+// ---------- opening ----------
+function OpeningProps(p: PlanPropsInput & { id: string }) {
+  const { locale } = p, o = openingOf(p.sol, p.id)!, ps = p.params.get(o.id) ?? {};
+  const label = { along: 'Start along the wall', width: 'Width', sill: 'Sill', head: 'Head' } as const;
+  const field = (k: 'along' | 'width' | 'sill' | 'head') => {
+    const pr = ps[k] ?? asParam(o[k]), src = p.sourceOf?.(o.id, k);
+    return <NumberField key={k} label={label[k]} value={pr.value} unit={p.units} locale={locale} allowRelative={k === 'along'} readOnly={p.readOnly || !!src}
+      hint={src ? `From ${src.label}` : undefined} {...(k === 'width' ? { [FOCUS_ATTR]: 'main' } : {})}
+      onCommit={(v, i) => p.emit(i.relative && k === 'along' ? { type: 'floorplan.moveOpening', payload: { opening: o.id, delta: v, expression: i.expression } } : { type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: i.expression } }, typedStatus(pr))} />;
+  };
+  return <>
+    <FieldHeader title={`${KIND_LABEL[o.kind] ?? 'Opening'} ${o.id}`} kind={o.rooms.join(', ') || undefined}><ProvenanceGlyph status={o.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(o.id))} urn={o.id} locale={locale} /></FieldHeader>
+    <PropsSection tier="main">{field('width')}{field('sill')}{field('head')}{field('along')}</PropsSection>
+    <PropsSection tier="more" kind={o.kind}>
+      <FieldList className="ds-flist" rows={[
+        ['Wall', <Links ids={[o.host]} select={p.select} />],
+        ['Rooms', o.rooms.join(', ') || '—'],
+        ['Opening height', `${fmtNum(o.head.v - o.sill.v, locale)} mm`],
+        ...(o.kind === 'door' ? [['Hinge', o.swing === 'R' ? 'Right' : o.swing === 'none' ? 'None' : 'Left'] as [string, string]] : []),
+      ]} />
+    </PropsSection>
+    <PropsSection tier="technical" mode={p.mode}>
+      <FieldList className="ds-flist" rows={[['Element', o.id], ['Dimension source', STATUS_WORD[o.status] ?? o.status]]} />
+      <ClaimRows locale={locale} rows={(['width', 'sill', 'head', 'along'] as const).map(k => [label[k], ps[k]])} />
+    </PropsSection>
+  </>;
+}
+
+// ---------- several ----------
+function MultiProps(p: PlanPropsInput) {
+  const { sol, selection, locale } = p, kind = kindIndex(sol);
+  const walls = selection.map(id => wallOf(sol, id)).filter((w): w is NonNullable<typeof w> => !!w);
+  const ops = selection.map(id => openingOf(sol, id)).filter((o): o is NonNullable<typeof o> => !!o);
+  const rooms = selection.filter(id => !!roomOf(sol, id));
+  const counts = new Map<string, number>(); for (const id of selection) counts.set(kind(id), (counts.get(kind(id)) ?? 0) + 1);
+  const KN: Record<string, string> = { wall: 'walls', opening: 'openings', room: 'rooms', frozen: 'frozen', other: 'other' };
+  const common = (vals: number[]) => (vals.every(v => Math.abs(v - vals[0]) < 0.05) ? vals[0] : null);
+  const thick = common(walls.map(w => w.thickness.v)), type = walls.every(w => w.type === walls[0]?.type) ? walls[0]?.type ?? '' : '';
+  return <>
+    <FieldHeader title={`${selection.length} selected`} kind={[...counts].map(([k, n]) => `${n} ${KN[k] ?? k}`).join(', ')} />
+    <PropsSection tier="main">
+      {walls.length > 0 && <>
+        <Select label="Wall type" value={type} disabled={p.readOnly} placeholder={type ? undefined : '— mixed —'}
+          options={[...WALL_TYPES.map(x => ({ value: x.id, label: x.name.en })), ...(type && !WALL_TYPES.some(x => x.id === type) ? [{ value: type, label: type }] : [])]}
+          onChange={v => { if (v) walls.forEach(w => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v } })); }} />
+        <NumberField label="Thickness" value={thick} emptyText="— mixed —" unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
+          onCommit={(v, i) => walls.forEach(w => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(w.thickness)))} />
+      </>}
+      {ops.length > 0 && (['width', 'sill', 'head'] as const).map(k => (
+        <NumberField key={k} label={{ width: 'Opening width', sill: 'Sill', head: 'Head' }[k]} value={common(ops.map(o => o[k].v))} emptyText="— mixed —" unit={p.units} locale={locale} readOnly={p.readOnly}
+          onCommit={(v, i) => ops.forEach(o => p.emit({ type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: i.expression } }, typedStatus(o[k])))} />))}
+    </PropsSection>
+    {rooms.length > 0 && <PropsSection tier="more" kind="rooms">
+      <RoomHeightPanel sol={sol} rooms={rooms} heights={p.heights} params={p.params} locale={p.locale} readOnly={p.readOnly} emit={p.emit} send={p.send} explain={p.explain} />
+    </PropsSection>}
+    {!p.readOnly && <div className="ds-row"><Button size="sm" onClick={() => p.select([])}>Clear selection</Button></div>}
+  </>;
+}
+
+// ---------- nothing selected: the part ----------
+function PartProps(p: PlanPropsInput) {
+  const { sol, locale, emit, readOnly, heights, north } = p;
+  const area = sol.rooms.reduce((s, r) => s + r.area_m2.v, 0), lv = sol.level, overrides = heights.filter(h => h.override).length;
+  const level = (label: string, c: Cell, key: 'ceiling' | 'elevation' | 'slab' | 'wallTop', allowZero = false, hint?: ReactNode) => (
+    <NumberField key={key} label={label} value={c.v} unit={p.units} locale={locale} allowRelative readOnly={readOnly} hint={hint}
+      onCommit={(v, i) => { const value = i.relative ? c.v + v : v; if (allowZero ? value >= 0 || key === 'elevation' : value > 0) emit({ type: 'floorplan.setLevel', payload: { [key]: value }, label: `${label} = ${value}${i.expression && i.expression !== String(value) ? ` ("${i.expression}")` : ''}` }); }} />);
+  const same = heights.filter(h => h.override && Math.abs(h.value - lv.ceiling.v) < 0.5 && h.status !== 'measured' && h.status !== 'ordered');
+  // closed areas without a room: one-click "Place a room" (the same command as the Room tool's click)
+  const free = sol.problems.filter(x => x.code === 'face-no-seed');
+  const placeRoom = (q: (typeof free)[number]) => {
+    const at = q.params?.map(String).find(s => s.startsWith('at/'))?.slice(3).split(',').map(Number);
+    if (!at || at.length !== 2 || !at.every(Number.isFinite)) return undefined;
+    return () => emit({ type: 'floorplan.addRoom', payload: { number: Math.max(0, ...sol.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1, name: 'Room', seed: [at[0], at[1]] } });
+  };
+  return <>
+    <StateView kind="nothing-selected" compact />
+    {free.map((q, i) => { const fix = readOnly ? undefined : placeRoom(q); return (
+      <RemarkCard key={i} kind="fix" title="Closed area without a room" fix={fix ? { label: 'Place a room', onClick: fix, testId: 'fp-place-room' } : undefined}>{q.message.en}</RemarkCard>); })}
+    <FieldHeader title={lv.name || 'Level'} kind="Level" />
+    <PropsSection tier="main">
+      {level('Clear height (default)', lv.ceiling, 'ceiling', false, overrides ? `${sol.rooms.length - overrides} of ${sol.rooms.length} rooms inherit it; ${overrides} have their own.` : 'All rooms inherit this value.')}
+      {level('Floor level (FFL)', lv.elevation, 'elevation', true)}
+      {level('Slab thickness', lv.slab, 'slab', true)}
+      {level('Wall top', lv.wallTop, 'wallTop')}
+      <NumberField label="Plan north" kind="number" unit="°" value={north.deg} locale={locale} readOnly={readOnly || !north.set}
+        hint="Degrees clockwise from up. One project north: the plan arrow, the placement on the plot and the elevation names."
+        onCommit={v => { if (Number.isFinite(v) && Math.abs(v - north.deg) > 1e-9) north.set?.(((v % 360) + 360) % 360); }} />
+    </PropsSection>
+    <FieldList className="ds-flist" rows={[
+      ['Walls', String(sol.walls.length)], ['Openings', String(sol.openings.length)], ['Rooms', String(sol.rooms.length)],
+      ['Room area', <span className="ds-num">{m2(area, locale)} <ProvenanceGlyph status="derived" locale={locale} variant="glyph" /></span>],
+    ]} />
+    {(p.underlay || (!readOnly && same.length > 0)) && <PropsSection tier="more" kind="plan">
+      {p.underlay && <NumberField label="Underlay opacity" kind="number" unit="%" value={Math.round(p.underlay.opacity * 100)} min={0} max={100} step={5} locale={locale}
+        onCommit={v => p.underlay!.set(Math.max(0, Math.min(100, v)) / 100)} />}
+      {!readOnly && same.length > 0 && <Button size="sm" onClick={() => emit({ type: 'floorplan.setRoomHeights', payload: { rooms: same.map(h => h.room), reset: true } })}>
+        {`Make ${same.length} room(s) with the same value inherit the default`}</Button>}
+    </PropsSection>}
+    <PropsSection tier="technical" mode={p.mode}>
+      <FieldList className="ds-flist" rows={[['Level', lv.id], ['Frozen elements', String(sol.frozen.length)], ['Drawing problems', String(sol.problems.length)]]} />
+    </PropsSection>
+  </>;
+}
+
+// ---------- tool settings ----------
+function ToolSettings(p: PlanPropsInput & { tool: NonNullable<PlanPropsInput['tool']> }) {
+  const { tool } = p, o = tool.opts;
+  if (tool.id === 'wall') return <PropsSection tier="main" title="Wall tool">
+    <Select label="Wall type" value={o.wallType.id} options={tool.wallTypes.map(w => ({ value: w.id, label: w.name.en }))}
+      onChange={v => { tool.chooseType(); tool.set({ wallType: tool.wallTypes.find(w => w.id === v)! }); }} />
+    <Select label="Location line" value={o.location} options={LOCATION_OPTIONS} onChange={v => tool.set({ location: v as LocationLine })} />
+    <p className="ds-hint">Click the start, then type the length ⏎ · Tab switches to the angle.</p>
+  </PropsSection>;
+  if (tool.id === 'opening') {
+    const same = OPENING_PRESETS.filter(x => x.kind === o.opening.kind);
+    return <PropsSection tier="main" title={o.opening.kind === 'window' ? 'Window tool' : o.opening.kind === 'door' ? 'Door tool' : 'Opening tool'}>
+      <Select label="Type" value={o.opening.id} options={(same.length ? same : OPENING_PRESETS).map((x: OpeningPreset) => ({ value: x.id, label: x.name.en }))}
+        onChange={v => tool.set({ opening: OPENING_PRESETS.find(x => x.id === v)! })} />
+      <p className="ds-hint">Hover a wall and click, or type the offset from the corner ⏎.</p>
+    </PropsSection>;
+  }
+  return <PropsSection tier="main" title="Room tool">
+    <Input label="Name of the new room" value={o.roomName} placeholder="Room" onChange={e => tool.set({ roomName: e.target.value })} />
+    <p className="ds-hint">Click inside a closed outline to place the room.</p>
+  </PropsSection>;
+}
+
+// ---------- helpers ----------
+function Links({ ids, select }: { ids: string[]; select(ids: string[]): void }) {
+  return <span className="fp-links">{ids.map((x, i) => <span key={x}>{i > 0 && <span aria-hidden="true"> · </span>}<button type="button" className="fp-link" onClick={() => select([x])}>{x}</button></span>)}</span>;
+}
+/** Claim stacks (Pro technical data): every value with its claims, sources and status chips. */
+function ClaimRows({ rows, locale }: { rows: [string, Param | undefined][]; locale: 'pl' | 'en' }) {
+  const shown = rows.filter((r): r is [string, Param] => !!r[1] && r[1].claims.length > 0);
+  if (!shown.length) return null;
+  return <div className="fp-claims">{shown.map(([k, v]) => <ParamRow key={k} label={`${k} – claims`} p={v} locale={locale} />)}</div>;
+}

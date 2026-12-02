@@ -1589,3 +1589,60 @@ Fixes for the architect acceptance test of main d808038 (branch fix/wave2-accept
 - Not changed (out of scope / other owners): the Polish option summary in the Finishes option switcher
   ("0 m² wykończeń; płytki 0 szt." – computed in `types/cladding`), Polish remark texts of the floor plan
   (`types/floorplan`, S3), "Plot and garden" as the name of a Home starting point (not a type).
+
+## UXV2-S3 – floor plan on the editor contract (pilot) · API changes and the API freeze
+- **The pilot needed NO change to `sdk/chrome.ts` or `sdk/frame.ts`.** `types/floorplan` uses only what S2 shipped:
+  `useEditorChrome(props, build)` (no deps), `frame.setObjectAnchor`, `frame.openPane`, `frame.report`, `frame.notify`,
+  `frame.onReveal`, `frame.dispatchGrouped`, `ChromeCommand.action` / `shortcut`, `ViewItem` `menu`, `PropsSection`
+  tiers, `data-canvas-focus`. Reference for S4/S6: `types/floorplan/editor/{chrome.ts,objectActions.ts,PropsPane.tsx,
+  ListPane.tsx,CatalogPane.tsx,Editor.tsx}`.
+- **UXV2-S3 API changes (host, additive, tested):**
+  1. `shell/editor/v2/panes/SelectionRemarks.tsx` (new) + three lines in `shell/editor/EditorHost.tsx`: the host renders
+     the remarks of the selected elements (To fix first, with the one-click fix → same `fix()` path as the Check pane,
+     test id `selfix-<problem id>`) at the top of every v2 editor's Properties pane (spec §6 "inline To fix card").
+     Editors do not read problems themselves. Test: `panes/selectionRemarks.test.tsx`.
+  2. `shell/editor/EditorHost.tsx` focus-mode key: an `F` the editor already handled (`event.defaultPrevented`, e.g. the
+     second key of the "Z F" Zoom-to-fit sequence) no longer toggles focus mode (architect finding "Z F hides the ribbon").
+- **Edits outside S3's Owns column:** `engine/rules.ts` (+ `engine/rules.test.ts`): rule problems now carry
+  `text: { en, pl }` (title, line break, explanation – split at the first " – "), `basis` (`regulation` with the WT 2026
+  citation without the rule id – e.g. "WT 2026 §70 ust. 1 (formerly WT 2002 §75 ust. 1)" – or `practice` "Good
+  practice, not a regulation"), English `hint` and English fix labels; `message` / `source.label` stay as before (Polish,
+  legacy consumers; Pro still shows the rule id from `source.rule`). `shell/editor/v2/v2.test.tsx`: the floor plan left
+  the "legacy ribbon captured" list (it declares v2 chrome). `docs/dev/e2e/run.mjs` (new-house unchanged, r07-replay /
+  room-height / deps-review find "Place a room" and the Height field in the Properties pane, editor-contract checks the
+  floor plan's v2 Draw tab and runs the legacy check on the first part that still uses setRibbon, new flow
+  `plan-keyboard`), `docs/dev/a11y/audit.mjs` (pages `plan-list`, `plan-catalog-pro`).
+- **Floor plan data (own area):** `Problem.text` (English) for every check in `types/floorplan/compute.ts`; drawing-
+  consistency remarks carry no `basis`; `face-no-seed` has the one-click fix "Place a room" (`floorplan.addRoom`),
+  `room-two-seeds` "Delete R03". New plans default to "Ground floor", clear height 2 700 mm, wall top 2 950 mm. Library
+  type names are shown in English (`presets.ts enName`; kernel/library.ts keeps the Polish catalogue names).
+- **Notes for S4 / S6 (lessons of the pilot):**
+  - Pane content is rendered by the host, outside the editor's `.mh-editor` element. Use kit components; to keep a
+    legacy `sdk/ui` row (ParamRow, claim stacks) styled, wrap the pane content in `<div className="mh-editor …">`.
+  - On-object actions that edit a field ("Rename", "Length"): `frame.openPane('props')`, then focus an element marked
+    with a data attribute on the next animation frames (`PropsPane.tsx FOCUS_ATTR`, `Editor.tsx focusField`).
+  - Keep the canvas out of chrome updates: memoise it and hand it stable callbacks (`PlanCanvas`, `useStableFn`). The
+    e2e `plan-keyboard` reads `window.__mhCount.fpCanvas`: 0 canvas renders for tab / Basic|Pro / pane switch / pane
+    close+open.
+  - The editor may keep its own key handling for keys it needs (Esc, Tab, digits, sequences): handled keys are
+    `preventDefault`ed and the host then skips them; keys it leaves (e.g. `O` for Window) are bound by the host from the
+    declaration.
+  - `?sel=<urn>` is honoured on open through `props.selection`; the view is not re-zoomed on open (stable canvas: the
+    restored view of the tab wins). "Show on the plan" (Check pane) zooms through `frame.onReveal`.
+  - Nudges merge into one undo step with `frame.dispatchGrouped(type, payload, 'nudge:<ids>')` (resisted values still go
+    through the decision bar).
+- **Requests (not done here):** (1) host/S1b – the canvas share at 1440×900 is 54 % with the pane open and 74 % closed
+  (architect asks ≥ 60 / ≥ 80 %): the two-row ribbon (83 px) and the 340 + 72 px pane column are host layout; (2)
+  host/S1b – Undo is disabled when the top of the project-wide stack belongs to another part (finding m-c): needs a
+  per-part undo policy decision; (3) phone/S6p – the on-object toolbar overflows at 390 px; (4) kernel – closing corner
+  of a typed exterior rectangle and partition ends inside exterior layers (finding m-a) are join-solver issues;
+  (5) kernel/rules – remark texts still say "in the inspector" (`kernel/rules/building.ts`).
+
+### API FREEZE (end of S3) – `sdk/chrome.ts` and the v2 members of `sdk/frame.ts`
+`sdk/chrome.ts` (EditorChrome, ChromeCommand, ChromeTab, ObjectToolbar, ObjectAnchor, ViewItem incl. `menu`, ViewBar,
+PaneId, PaneContext, PaneSlot, ChromePanes, ChromeStatus incl. `tone`, CHROME_LIMITS, chromeProblems/Commands/CommandIds,
+chromeSignature, trampolined, visibleCount, defineChrome) and the v2 members of `EditorFrame` (`setChrome`,
+`setObjectAnchor`, `mode`, `openPane`, `report`, `onReveal`) plus `useEditorChrome(props, build)` (no deps) are
+**frozen as contract version 1.0** at the S3 commit. S4 and S6 build on exactly this version. From now on changes are
+additive only (new optional members → minor version, recorded here); anything breaking needs the tech lead's approval
+and a major version. The host-side additions above (Properties-pane remarks, F guard) are behaviour, not API.

@@ -96,11 +96,14 @@ const pages = [
   { name: 'kit', hash: '#/settings/ds' },
   // ux-v2 S1b: new shell pages
   { name: 'catalog', hash: '#/catalog', reflow: true }, { name: 'sources', hash: '#/settings/sources' },
-  // ux-v2 S2: editor frame states – each host pane, Basic and Pro (legacy floor plan through the adapter), then the
+  // ux-v2 S2: editor frame states – each host pane, Basic and Pro (the floor plan, v2 chrome since S3), then the
   // demo editor that declares its chrome (shell-demo.html; it shares this origin's storage, restored after it)
   { name: 'editor-check', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'basic', pane: 'check' } },
   { name: 'editor-comments', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'basic', pane: 'comments' } },
   { name: 'editor-pro', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'pro', pane: 'props' } },
+  // ux-v2 S3: the floor plan declares its chrome – its own List and Catalog panes (Basic and Pro)
+  { name: 'plan-list', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'basic', pane: 'list' } },
+  { name: 'plan-catalog-pro', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'pro', pane: 'catalog' } },
   { name: 'demo-props', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'basic', pane: 'props', type: 'myhouse.model' } },
   { name: 'demo-list-pro', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'pro', pane: 'list', type: 'myhouse.model' } },
   // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet

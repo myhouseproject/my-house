@@ -1,4 +1,4 @@
-# Editor contract (ux-v2 S2)
+# Editor contract (ux-v2 S2) – frozen as version 1.0 at the end of S3
 
 An editor **declares** its chrome; the shell **renders** it. The editor renders only its canvas. Spec:
 [`ux-v2.md` §4–§6](../design/ux-v2.md), API: [`app/src/sdk/chrome.ts`](../../app/src/sdk/chrome.ts), reference
@@ -93,6 +93,13 @@ export default function PlanEditor(props: EditorProps) {
 
 Keep in mind: the zoom percent is part of the shape (round it); prefer `setObjectAnchor` over `objectToolbar.anchor`
 for anything that moves. Host callbacks in `EditorProps` (`dispatch`, `select`, …) and the frame are identity-stable.
+
+## Pilot: the floor plan (S3)
+
+`app/src/types/floorplan/editor/` is the first real editor on the contract: `chrome.ts` (pure declaration builder,
+unit-tested), `objectActions.ts` (on-object toolbar = context menu), `PropsPane.tsx` (tiers per selection kind),
+`ListPane.tsx`, `CatalogPane.tsx`. The host also shows the selection's remarks at the top of the Properties pane, so
+editors never read problems. Lessons: docs/dev/INTERFACE_REQUESTS.md "UXV2-S3".
 
 ## Rules (checked by `sdk/conformance.ts` for every registered type)
 

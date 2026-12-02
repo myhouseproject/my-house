@@ -99,6 +99,9 @@ export const outputs: Record<string, OutputDef> = {
 };
 
 const m2 = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const m2en = (v: number) => v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Kernel messages read "A – what to do": the part before the first dash becomes the title, the rest the explanation. */
+const titled = (en: string) => { const i = en.indexOf(' – '); return i > 0 ? `${en.slice(0, i)}\n${en.charAt(i + 3).toUpperCase()}${en.slice(i + 4)}` : en; };
 const SEV: Record<string, Problem['severity']> = { error: 'error', warning: 'warning', info: 'info' };
 
 /** Checks: kernel problems (rooms, joins, openings, over-constraints with residual), bound claims, claim intents,
@@ -107,26 +110,40 @@ export function planProblems(ctx: Pick<ComputeContext, 'componentId' | 'workspac
   const component = ctx.componentId, urn = (id: string) => urnOf(ctx.workspace, component, id);
   const s = given ?? solveParts(parts, ctx.settings ?? {}).solution;
   const pp = planParts(parts), out: Problem[] = [];
+  // ux-v2 S3: English `text` (a first line break splits title and explanation in the Check pane); `message` stays the
+  // Polish legacy line. Drawing-consistency remarks carry no `basis` (they are not regulations or good practice).
+  const EN_PARAM: Record<string, string> = { 'oś': 'axis', 'grubość': 'thickness' };
+  const enParam = (n: string) => EN_PARAM[n] ?? n.replace(/^warstwa /, 'layer ');
+  const nextNumber = Math.max(0, ...s.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1;
   s.problems.forEach((p, i) => {
     const res = p.residual_mm !== undefined ? ` [${p.params?.join(', ')}]` : '';
     // two rooms in one outline: quick fix = delete the higher-numbered room (floorplan.deleteElements, undoable)
+    // a closed area without a room: quick fix = place a room there (the Room tool's click, floorplan.addRoom)
+    const at = p.code === 'face-no-seed' ? p.params?.map(String).find(q => q.startsWith('at/'))?.slice(3).split(',').map(Number) : undefined;
     const extra = p.code === 'room-two-seeds' && p.elements.length >= 2 && component
-      ? (() => { const drop = [...p.elements].sort((a, b) => a.localeCompare(b, 'pl', { numeric: true })).at(-1)!; return { fix: problemFix(`Usuń ${drop}`, ctx.workspace, component, 'floorplan.deleteElements', { ids: [drop] }) }; })()
+      ? (() => { const drop = [...p.elements].sort((a, b) => a.localeCompare(b, 'pl', { numeric: true })).at(-1)!; return { fix: problemFix(`Delete ${drop}`, ctx.workspace, component, 'floorplan.deleteElements', { ids: [drop] }) }; })()
+      : at && at.length === 2 && at.every(Number.isFinite) && component
+      ? { fix: problemFix('Place a room', ctx.workspace, component, 'floorplan.addRoom', { number: nextNumber, name: 'Room', seed: [at[0], at[1]] }) }
       : {};
-    out.push({ id: `k-${p.code}-${p.elements.join('-') || i}`, severity: SEV[p.severity], component, ...(p.elements[0] ? { urn: urn(p.elements[0]) } : {}), message: p.message.pl + res, ...extra });
+    out.push({ id: `k-${p.code}-${p.elements.join('-') || i}`, severity: SEV[p.severity], component, ...(p.elements[0] ? { urn: urn(p.elements[0]) } : {}), message: p.message.pl + res,
+      text: { en: titled(p.message.en) + res, pl: p.message.pl + res }, ...extra });
   });
   for (const w of pp.walls.walls) for (const [name, p] of [['oś', w.line], ['grubość', w.layers?.core], ...Object.entries(w.layers ?? {}).filter(([k]) => k !== 'core').map(([k, v]) => [`warstwa ${k}`, v] as const)] as const) {
     if (!p) continue;
     const last = p.claims.at(-1)!;
-    if (last.intent === 'unlock') out.push({ id: `unlock-${w.id}-${name}`, severity: 'warning', component, urn: urn(w.id), message: `${w.id}: pomiar (${name}) odblokowany jako założenie – wymaga sprawdzenia` });
-    if (last.intent === 'change' && p.claims.some(c => c.status === 'measured')) out.push({ id: `change-${w.id}-${name}`, severity: 'info', component, urn: urn(w.id), message: `${w.id}: planowana zmiana względem stanu zmierzonego (${name})` });
+    if (last.intent === 'unlock') out.push({ id: `unlock-${w.id}-${name}`, severity: 'warning', component, urn: urn(w.id), message: `${w.id}: pomiar (${name}) odblokowany jako założenie – wymaga sprawdzenia`,
+      text: { en: `${w.id}: measured ${enParam(name)} unlocked\nThe measured value is now an assumption – check it on site.`, pl: `${w.id}: pomiar (${name}) odblokowany jako założenie – wymaga sprawdzenia` } });
+    if (last.intent === 'change' && p.claims.some(c => c.status === 'measured')) out.push({ id: `change-${w.id}-${name}`, severity: 'info', component, urn: urn(w.id), message: `${w.id}: planowana zmiana względem stanu zmierzonego (${name})`,
+      text: { en: `${w.id}: planned change to the measured ${enParam(name)}\nThe design differs from what was measured on site.`, pl: `${w.id}: planowana zmiana względem stanu zmierzonego (${name})` } });
   }
   for (const o of pp.openings.openings) if (o.sill.status === 'derived' || o.head.status === 'derived')
-    out.push({ id: `height-${o.id}`, severity: 'info', component, urn: urn(o.id), message: `${o.id}: wysokość otworu przyjęta z parametrów domu – do pomiaru` });
+    out.push({ id: `height-${o.id}`, severity: 'info', component, urn: urn(o.id), message: `${o.id}: wysokość otworu przyjęta z parametrów domu – do pomiaru`,
+      text: { en: `${o.id}: opening height assumed\nTaken from the house defaults – measure it on site.`, pl: `${o.id}: wysokość otworu przyjęta z parametrów domu – do pomiaru` } });
   for (const r of pp.rooms.rooms) {
     const sr = s.rooms.find(x => x.id === r.id), rep = r.evidence?.area_m2;
     if (sr && rep && sr.area_m2.v > 0 && Math.abs(sr.area_m2.v - rep) / rep > 0.05)
-      out.push({ id: `area-${r.id}`, severity: 'warning', component, urn: urn(r.id), message: `${r.id} ${r.name}: pole w modelu ${m2(sr.area_m2.v)} m² różni się od projektu (${m2(rep)} m²) o ponad 5%` });
+      out.push({ id: `area-${r.id}`, severity: 'warning', component, urn: urn(r.id), message: `${r.id} ${r.name}: pole w modelu ${m2(sr.area_m2.v)} m² różni się od projektu (${m2(rep)} m²) o ponad 5%`,
+        text: { en: `${r.id} ${r.name}: area differs from the design\nThe drawing gives ${m2en(sr.area_m2.v)} m², the design ${m2en(rep)} m² – more than 5 % apart.`, pl: `${r.id} ${r.name}: pole w modelu ${m2(sr.area_m2.v)} m² różni się od projektu (${m2(rep)} m²) o ponad 5%` } });
   }
   const rank = { error: 0, warning: 1, info: 2 } as const;
   return out.sort((a, b) => rank[a.severity] - rank[b.severity]);

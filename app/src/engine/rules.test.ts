@@ -201,6 +201,12 @@ describe('engine: rules run on every published Geometry.Level (the real floor pl
     const d = rule.find(p => p.source!.rule === 'wt26.openings.door-habitable')!;
     expect(d).toMatchObject({ severity: 'error', component: 'plan-l0', urn: expect.stringContaining('#D1'), source: { label: 'WT 2026 §70 ust. 1 (dawniej WT 2002 §75 ust. 1) · wt26.openings.door-habitable', verify: false } });
     expect(d.hint).toContain('80');
+    // ux-v2 S3: English remark (title + explanation) and a regulation basis that keeps the WT 2026 citation
+    expect(d.basis).toEqual({ kind: 'regulation', label: 'WT 2026 §70 ust. 1 (formerly WT 2002 §75 ust. 1)' });
+    const en = typeof d.text === 'object' ? d.text.en : '';
+    expect(en.split('\n')).toHaveLength(2);
+    expect(en).toMatch(/^Door to R01 .*D1: clear opening 0.70 × 2.05 m/);
+    expect(d.fix!.label).toMatch(/^Change to a 80 door \(opening 90 cm\)$/);
     expect(d.fix!.command).toMatchObject({ type: 'floorplan.setOpeningParam', payload: { opening: 'D1', param: 'width', value: 900 } });
     const fixed = { ...c, parts: applyCommand(fp, c, d.fix!.command.type, d.fix!.command.payload) };
     const res2 = await engine.evaluate(project(fixed), registry);
