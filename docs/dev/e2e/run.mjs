@@ -20,11 +20,14 @@
 //                  → "Undo this change everywhere" removes the room (ux-v2 S5, E09-F02-S01/S02).
 //   shell-nav      ux-v2 S1b: Home → Projects (rail) → project → part via the rail → switch part via the breadcrumb →
 //                  Ctrl K "floor plan" → Enter; never more than one transient message on screen.
+//   plan-keyboard  (ux-v2 S3) the floor plan by keyboard only: crosshair wall start, Check fix + undo/redo, canvas
+//                  render counter across pane / tab / mode changes, List → rename, List → wall length.
 //   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
 //                  tablist ≤ 3 tabs, one pane at a time (switcher collapses), on-object toolbar for the selection
 //                  (Alt F10), status hint, F6 region cycling, Ctrl . pane toggle, Basic|Pro survives a reload; then a
 //                  legacy editor (floor plan, setRibbon) inside the same frame through the adapter: Tools tab with
-//                  rcmd-wall, View options in the view bar, Check and Comments panes.
+//                  ... since S3 the floor plan declares v2 chrome (Draw tab, rcmd-wall, View options) and the legacy
+//                  check runs on the first part of the new-house project that still uses setRibbon.
 import { writeFileSync } from 'node:fs';
 import { LOCALE, chromePath, loadPuppeteer, serve, setLocale } from '../perf/lib.mjs';
 
@@ -63,6 +66,16 @@ async function componentIds(page) {
     // read the component cards / rows the shell renders (no private API)
     return [...document.querySelectorAll('[data-node]')].map(n => n.getAttribute('data-node'));
   });
+}
+
+/** ux-v2 S3: "Place a room" lives in the Properties pane (nothing selected) – open the pane when it is closed. */
+async function placeRoomButton(page) {
+  let b = await page.$('[data-testid="fp-place-room"]');
+  if (!b && await page.$('[data-testid="pane-props"]')) {
+    if ((await page.$eval('[data-testid="pane-props"]', e => e.getAttribute('aria-expanded'))) !== 'true') await page.click('[data-testid="pane-props"]');
+    await sleep(300); b = await page.$('[data-testid="fp-place-room"]');
+  }
+  return b;
 }
 
 /** Transient messages on screen (spec §7: at most one). */
@@ -146,7 +159,7 @@ const FLOWS = {
     if (vp === 'phone') return { ws, skipped: 'drawing walls is covered on desktop; the phone opens the plan editor only' };
     if (walls < 3) throw new Error(`expected ≥ 3 walls after drawing, the summary says ${walls}`);
     // the closed loop is reported without a room → the inspector's one-click "Place a room" (= Room tool click)
-    const place = await page.$('.mh-editor [data-testid="fp-place-room"]');
+    const place = await placeRoomButton(page);
     if (!place) throw new Error('closed loop not detected: no "Place a room" action');
     if (process.env.E2E_DEBUG) await page.screenshot({ path: "/tmp/e2e-before-place.png" });
     await place.evaluate(b => b.click());   // DOM click: a toast may cover the inspector button await sleep(1000);
@@ -198,7 +211,7 @@ const FLOWS = {
       await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
     }
     await page.keyboard.press('Escape'); await sleep(800);
-    const place = await page.$('.mh-editor [data-testid="fp-place-room"]');
+    const place = await placeRoomButton(page);
     if (!place) throw new Error('closed loop not detected');
     await place.evaluate(b => b.click());   // DOM click: a toast may cover the inspector button await sleep(1200);
     // the Heights view (ribbon View tab or the context menu) – then right-click the room → "Clear height…"
@@ -210,13 +223,16 @@ const FLOWS = {
     const fitBox = await (await page.$('.mh-editor canvas, .mh-editor svg')).boundingBox();
     await page.mouse.click(fitBox.x + fitBox.width / 2, fitBox.y + fitBox.height / 2, { button: 'right' }); await sleep(300);
     const item = await page.$('[data-testid="menu-height"]');
-    if (!item) throw new Error('no "Clear height…" in the room context menu');
+    if (!item) throw new Error('no "Clear height" in the room context menu');
     await item.click();
-    await page.waitForSelector('.fp-hpop .fp-height-set input', { timeout: 5000 });
-    await page.type('.fp-hpop .fp-height-set input', '288cm'); await page.keyboard.press('Enter'); await sleep(1200);
-    const planText = await page.evaluate(() => document.querySelector('.fp-hpop')?.innerText ?? '');
-    if (!/2[\s,.]?880/.test(planText)) throw new Error(`plan height box does not show 2880: ${planText.slice(0, 200)}`);
-    if (!(await page.$('.fp-hpop [data-testid="fp-height-why"][data-basis="room"]'))) throw new Error('why text (override vs level default) missing');
+    // ux-v2 S3: "Clear height" opens the Properties pane and focuses the room's Height field
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-fp-focus') === 'height', { timeout: 5000 })
+      .catch(() => { throw new Error('"Clear height" did not focus the Height field in Properties'); });
+    await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+    await page.keyboard.type('288cm'); await page.keyboard.press('Enter'); await sleep(1200);
+    const planText = await page.evaluate(() => document.querySelector('[data-fp-focus="height"]')?.value ?? '');
+    if (!/2[\s,.]?880/.test(planText)) throw new Error(`Properties do not show 2880: ${planText}`);
+    if (!(await page.$('[data-testid="editor-pane"] [data-testid="fp-height-why"][data-basis="room"]'))) throw new Error('why text (override vs level default) missing');
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(sheet)}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.sh-editor', { timeout: 15000 }); await sleep(1500);
     // the room sheet may ask which room – pick the first
@@ -361,7 +377,7 @@ const FLOWS = {
     }
     await page.keyboard.press('Escape'); await sleep(800);
     // the closed loop → "Place a room": the room reaches the parts that use the plan (the room interior)
-    const place = await page.$('.mh-editor [data-testid="fp-place-room"]');
+    const place = await placeRoomButton(page);
     if (!place) throw new Error('closed loop not detected: no "Place a room" action');
     await place.evaluate(b => b.click()); await sleep(1200);
     const before = await countOf(page, 'fp-count-rooms');
@@ -391,11 +407,23 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
     await page.waitForSelector('.sh-editor[data-chrome]', { timeout: 15000 });
     return { ws, chrome: await page.$eval('.sh-editor', e => e.getAttribute('data-chrome')), skipped: 'ribbon / pane switcher are desktop regions' };
   }
-  // ---- legacy editor through the adapter: the floor plan (first: the demo shares this origin's storage) ----
+  // ---- the floor plan declares v2 chrome since S3; a legacy editor (setRibbon) is still shown through the adapter ----
   const ws = await startTemplate(page, base, 'new-house');
-  await page.waitForSelector('.sh-editor[data-chrome="legacy"] [data-testid="rtab-tools"]', { timeout: 20000 });
-  if (!(await has('.ev2-ribbon [data-testid="rcmd-wall"]'))) throw new Error('legacy Wall command is not in the Tools tab');
-  if (!(await has('[data-testid="view-bar"] [data-testid="vcmd-view-options"]'))) throw new Error('legacy View tab did not become "View options"');
+  await page.waitForSelector('.sh-editor[data-chrome="v2"] [data-testid="rtab-draw"]', { timeout: 20000 })
+    .catch(() => { throw new Error('the floor plan does not declare its v2 chrome (Draw tab)'); });
+  if (!(await has('.ev2-ribbon [data-testid="rcmd-wall"]'))) throw new Error('floor plan Wall command is not in the Draw tab');
+  if (!(await has('[data-testid="view-bar"] [data-testid="vcmd-view-options"]'))) throw new Error('floor plan View options missing in the view bar');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-node]', { timeout: 15000 });
+  let legacyPart = '';
+  for (const id of await componentIds(page)) {
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(id)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.sh-editor[data-chrome]', { timeout: 15000 }).catch(() => undefined); await sleep(800);
+    if (await has('.sh-editor[data-chrome="legacy"] [data-testid="rtab-tools"]')) { legacyPart = id; break; }
+  }
+  if (legacyPart) {
+    if (!(await has('.ev2-ribbon [data-testid^="rcmd-"]'))) throw new Error(`legacy editor ${legacyPart}: no command in the Tools tab`);
+  }
   await page.click('[data-testid="pane-check"]'); await sleep(200);
   if (!(await has('[data-testid="check-pane"]'))) throw new Error('Check pane did not open');
   await page.click('[data-testid="pane-comments"]'); await sleep(200);
@@ -448,7 +476,93 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
   await page.reload({ waitUntil: 'networkidle0' }); await page.waitForSelector('.sh-editor[data-mode]', { timeout: 15000 });
   if ((await page.$eval('.sh-editor', e => e.getAttribute('data-mode'))) !== 'pro') throw new Error('Pro was not remembered');
   await page.click('.ev2-ribbon [role=radio]:nth-child(1)');
-  return { tabs: tabs.length, legacyWs: ws };
+  return { tabs: tabs.length, legacyWs: ws, legacyPart: legacyPart || 'none (every part of the template is migrated)' };
+};
+
+// ux-v2 S3: the floor plan by keyboard only (spec §13.2) – start a wall with the keyboard crosshair (W, arrows, Enter)
+// and type the sides; apply the Check pane's "Place a room" fix with Enter, undo and redo it; prove that pane / tab /
+// Basic|Pro changes never re-render the canvas (window.__mhCount.fpCanvas); select a room in the List pane and rename
+// it; select a wall in the List and type its length in Properties.
+FLOWS['plan-keyboard'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone views and measures; drawing by keyboard is a desktop flow' };
+  const ws = await startTemplate(page, base, 'one-room');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-node]', { timeout: 15000 });
+  const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
+  if (!plan) throw new Error('the one-room template has no floor plan');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(1000);
+  const count = (id) => page.evaluate(i => Number(document.querySelector(`[data-testid="${i}"]`)?.textContent ?? -1), id);
+  const ctrl = async (k, shift = false) => { await page.keyboard.down('Control'); if (shift) await page.keyboard.down('Shift'); await page.keyboard.press(k); if (shift) await page.keyboard.up('Shift'); await page.keyboard.up('Control'); };
+  // 1. the drawing surface is one tab stop with a visible focus ring
+  await page.focus('[data-canvas-focus]');
+  const ring = await page.evaluate(() => { const el = document.activeElement; const cs = getComputedStyle(el); return el.hasAttribute('data-canvas-focus') && (cs.boxShadow !== 'none' || cs.outlineStyle !== 'none'); });
+  if (!ring) throw new Error('the drawing surface has no visible focus indicator');
+  // 2. W, arrows move the crosshair, Enter places the first point, then length / Tab / angle / Enter per side
+  await page.keyboard.press('w'); await sleep(200);
+  if ((await page.$eval('[data-testid="rcmd-wall"]', b => b.getAttribute('aria-pressed'))) !== 'true') throw new Error('W did not arm the Wall tool');
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); await sleep(40); }
+  await page.keyboard.press('Enter'); await sleep(200);
+  for (const [len, ang] of [['4000', '0'], ['3000', '90'], ['4000', '180'], ['3000', '270']]) {
+    await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+    await ctrl('a'); await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+  }
+  await page.keyboard.press('Escape'); await sleep(200);
+  // Tab is not trapped once no gesture runs
+  await page.keyboard.press('Escape'); await page.focus('[data-canvas-focus]'); await page.keyboard.press('Tab'); await sleep(100);
+  if (await page.evaluate(() => document.activeElement?.hasAttribute('data-canvas-focus'))) throw new Error('Tab is trapped in the drawing');
+  await sleep(600);
+  const walls = await count('fp-count-walls');
+  if (walls < 3) throw new Error(`keyboard drawing made ${walls} walls`);
+  // 3. Check pane: "Place a room" fix by keyboard, then undo / redo
+  await page.click('[data-testid="pane-check"]'); await sleep(300);
+  const fix = await page.$('[data-testid="check-pane"] [data-testid^="fix-"][data-testid*="face-no-seed"]');
+  if (!fix) throw new Error('the Check pane offers no "Place a room" fix for the closed outline');
+  await fix.focus(); await page.keyboard.press('Enter'); await sleep(1000);
+  if ((await count('fp-count-rooms')) !== 1) throw new Error('the Check fix did not place the room');
+  await page.focus('[data-canvas-focus]');
+  await ctrl('z'); await sleep(600);
+  if ((await count('fp-count-rooms')) !== 0) throw new Error('Ctrl Z did not undo the fix');
+  await ctrl('Z', true); await sleep(800);
+  if ((await count('fp-count-rooms')) !== 1) throw new Error('Ctrl Shift Z did not redo the fix');
+  // 4. chrome updates never re-render the canvas
+  await page.evaluate(() => { window.__mhCount = { fpCanvas: 0 }; });
+  await page.mouse.move(5, 5); await sleep(4500);   // settle hover state and the autosave of the last change first
+  const before = await page.evaluate(() => window.__mhCount.fpCanvas);
+  // (opening / closing the pane resizes the canvas – a layout change, measured separately below)
+  const steps = {};
+  const step = async (name, fn) => { const a = await page.evaluate(() => window.__mhCount.fpCanvas); await fn(); await sleep(250); steps[name] = (await page.evaluate(() => window.__mhCount.fpCanvas)) - a; };
+  await step('tabs', async () => { await page.click('[data-testid="rtab-insert"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); });
+  await step('mode', async () => { await page.click('.ev2-ribbon [role=radio]:nth-child(2)'); await sleep(250); await page.click('.ev2-ribbon [role=radio]:nth-child(1)'); });
+  await step('panes', async () => { await page.click('[data-testid="pane-props"]'); await sleep(250); await page.click('[data-testid="pane-list"]'); });
+  const after = await page.evaluate(() => window.__mhCount.fpCanvas);
+  if (after !== before) throw new Error(`pane / tab / mode changes re-rendered the canvas: ${JSON.stringify(steps)} (changed: ${await page.evaluate(() => (window.__mhCount.fpChanged ?? []).join(','))})`);
+  await step('pane close+open', async () => { await ctrl('.'); await sleep(250); await ctrl('.'); });
+  // 5. List pane → room → rename by keyboard
+  const row = await page.waitForSelector('[data-testid="editor-pane"] [data-testid^="fp-row-R"]', { timeout: 5000 });
+  const roomId = (await row.evaluate(e => e.getAttribute('data-testid'))).slice(7);
+  await row.focus(); await page.keyboard.press('Enter'); await sleep(400);
+  if (!(await page.$('[data-testid="object-toolbar"]'))) throw new Error('selecting a List row did not show the on-object toolbar');
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('Enter'); await sleep(500);    // Enter on the selection → its main field
+  if ((await page.evaluate(() => document.activeElement?.getAttribute('data-fp-focus'))) !== 'name') throw new Error('Enter on the selected room did not focus its name');
+  await ctrl('a'); await page.keyboard.type('Studio'); await page.keyboard.press('Enter'); await sleep(800);
+  const summary = await page.evaluate(() => document.querySelector('.ev2-canvas .ds-sr')?.textContent ?? '');
+  if (!/Studio/.test(summary)) throw new Error(`rename did not reach the plan: ${summary}`);
+  // 6. List → a wall → Length typed in Properties
+  await page.click('[data-testid="pane-list"]'); await sleep(300);
+  const wrow = await page.$('[data-testid="editor-pane"] [data-testid^="fp-row-"]:not([data-testid^="fp-row-R"])');
+  if (!wrow) throw new Error('the List pane lists no wall');
+  await wrow.focus(); await page.keyboard.press('Enter'); await sleep(400);
+  // the on-object toolbar by keyboard: Alt F10, arrows to "Length", Enter → the Length field in Properties
+  await page.focus('[data-canvas-focus]');
+  await page.keyboard.down('Alt'); await page.keyboard.press('F10'); await page.keyboard.up('Alt'); await sleep(150);
+  for (let i = 0; i < 6 && (await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) !== 'ocmd-length'; i++) { await page.keyboard.press('ArrowRight'); await sleep(50); }
+  await page.keyboard.press('Enter'); await sleep(500);
+  if ((await page.evaluate(() => document.activeElement?.getAttribute('data-fp-focus'))) !== 'main') throw new Error('"Length" on the on-object toolbar did not focus the wall length');
+  await ctrl('a'); await page.keyboard.type('4200'); await page.keyboard.press('Enter'); await sleep(800);
+  const len = await page.evaluate(() => document.querySelector('[data-fp-focus="main"]')?.value ?? '');
+  if (!/^4[\s,.]?200$/.test(len)) throw new Error(`the typed length is not shown: ${len}`);
+  return { ws, walls, room: roomId, canvasRenders: steps };
 };
 
 const puppeteer = await loadPuppeteer();

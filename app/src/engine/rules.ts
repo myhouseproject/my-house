@@ -13,6 +13,14 @@ const FIXES: Record<string, (i: FixIntent) => { type: string; payload: Json } | 
     : { type: 'floorplan.setRoom', payload: { room: i.room, clearHeight: i.value_mm } },
 };
 
+/** "R3 Bathroom: no ventilation – the bathroom has no window…" → title, line break, explanation (Check pane). */
+export function remarkText(s: string): string {
+  const i = s.indexOf(' – ');
+  return i > 0 ? `${s.slice(0, i)}\n${s.charAt(i + 3).toUpperCase()}${s.slice(i + 4)}` : s;
+}
+/** "WT 2026 §70 ust. 1 (formerly WT 2002 §75 ust. 1) · wt26.openings.door-habitable" → the citation without the rule id. */
+export const citationOnly = (s: string) => s.replace(/ · [\w.-]+$/, '');
+
 /** Rule options from the workspace settings ('rules': { practice?: boolean, mechanicalVentilation?: boolean }). */
 export function ruleOptions(settings: Record<string, unknown> | undefined): RuleOptions {
   const r = (settings?.rules ?? {}) as Record<string, unknown>;
@@ -30,8 +38,12 @@ export function ruleProblems(plugin: ComponentTypePlugin, component: ComponentId
       const cmd = f.fix && mapFix?.(f.fix.intent);
       out.push({
         id: `${component}:rule:${f.key}`, severity: f.severity, component, urn: f.elementUrn,
-        message: f.message.pl, hint: f.hint.pl, source: { label: f.source.pl, rule: f.rule.id, verify: f.source.verify },
-        ...(cmd ? { fix: { label: f.fix!.label.pl, command: { id: '', at: '', author: 'owner', type: cmd.type, target: `${workspace}/${component}`, payload: cmd.payload, label: f.fix!.label.pl } } } : {}),
+        message: f.message.pl, hint: f.hint.en, source: { label: f.source.pl, rule: f.rule.id, verify: f.source.verify },
+        // ux-v2 S3: the English remark for the Check pane (title, then the explanation) and its basis – the WT 2026
+        // citation of the pack (rule id left to Pro's meta line), or good practice
+        text: { en: remarkText(f.message.en), pl: remarkText(f.message.pl) },
+        basis: f.rule.kind === 'practice' ? { kind: 'practice', label: 'Good practice, not a regulation' } : { kind: 'regulation', label: citationOnly(f.source.en) },
+        ...(cmd ? { fix: { label: f.fix!.label.en, command: { id: '', at: '', author: 'owner', type: cmd.type, target: `${workspace}/${component}`, payload: cmd.payload, label: f.fix!.label.en } } } : {}),
       });
     }
   }

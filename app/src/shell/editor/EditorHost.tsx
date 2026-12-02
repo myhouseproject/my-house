@@ -45,6 +45,7 @@ import { enforceLimits } from './v2/chromeLimits';
 import { useLastPane } from './v2/editorPrefs';
 import { createChromeSlot, type ChromeSlot } from './v2/chromeSlot';
 import { createToolKeys, toolKeyTarget } from './v2/toolKeys';
+import { SelectionRemarks } from './v2/panes/SelectionRemarks';
 import { CheckPane, groupRemarks } from './v2/panes/CheckPane';
 import { PartProps } from './v2/panes/PartProps';
 import type { StatusReport } from './v2/StatusBar';
@@ -207,6 +208,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       if (paneEl ? paneEl.getAttribute('data-split-pane') !== key : !!secondary) return;
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      // S3: a key the editor already used (the second key of the 'Z F' Zoom-to-fit sequence, an Esc that cancelled a
+      // tool) neither toggles nor leaves focus mode
+      if (e.defaultPrevented) return;
       if (e.key === 'f' || e.key === 'F') { if ((e.target as HTMLElement)?.closest?.('.mh-editor canvas, .mh-editor svg')) return; setFocusMode(f => !f); }
       if (e.key === 'Escape' && focusMode) setFocusMode(false);
     };
@@ -437,7 +441,11 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const panes: FramePane[] = [
     { id: 'props', label: t('ed2.pane.props'), title: t('ed2.pane.props'),
       subtitle: propsSlot?.subtitle !== undefined ? msg(locale, propsSlot.subtitle) : selection.length ? t('ed2.props.subSel') : t('ed2.props.sub'),
-      render: () => (propsSlot ? <SlotPane slot={slot} render={() => propsSlot.render(ctx)} /> : <PartProps lc={lc} owners={owners} readOnly={readOnly} mode={mode} selected={selection.length} />) },
+      render: () => (propsSlot ? <>
+        {/* S3: inline remarks of the selection (host data, same fix path as the Check pane) */}
+        <SelectionRemarks problems={snap.problems} component={c.id} selection={selection} locale={locale} readOnly={readOnly} onFix={fix} labels={{ practice: t('ed2.check.practice') }} />
+        <SlotPane slot={slot} render={() => propsSlot.render(ctx)} />
+      </> : <PartProps lc={lc} owners={owners} readOnly={readOnly} mode={mode} selected={selection.length} />) },
     { id: 'check', label: remarks.fix.length ? t('ed2.pane.checkN', { n: remarks.fix.length }) : t('ed2.pane.check'), title: t('ed2.pane.check'),
       subtitle: remarks.fix.length || remarks.consider.length ? t('ed2.check.subCount', { fix: remarks.fix.length, consider: remarks.consider.length }) : t('ed2.check.sub'),
       render: () => (
