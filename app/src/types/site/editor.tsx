@@ -28,7 +28,7 @@ import { findPlot } from './search';
 import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
 import { placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
-import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle } from './manual';
+import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle, ringArea } from './manual';
 import { buildSiteChrome, ICON, type SiteTool, type Topic } from './ui/chrome';
 import { FOCUS_ATTR, SiteProps, TOPIC_TITLE, type SitePaneModel } from './ui/PropsPane';
 import { SiteList } from './ui/ListPane';
@@ -216,18 +216,44 @@ export default function SiteEditor(props: EditorProps) {
     if (svc && s) { try { const r = await svc.elevation(s.id, { crs, points: [p] }); if (r.heights[0] !== null) return r.heights[0]; } catch { /* fall back */ } }
     return local !== null && part.geo ? part.geo.origin.h + local / 1000 : null;
   };
-  const placeAt = (p: XY) => guard('Placing the building…', async () => {
+  /** Place the building with its footprint centre on `p` – at once, never waiting for the network (CI finding: the terrain
+   *  height lookup held the placement back while map services answered slowly). A first placement then asks the terrain
+   *  source for the ground height (≤ 4 s) and, if the building has not been moved meanwhile, sets ±0.00 = ground + 0.30 m
+   *  in the SAME undo step (frame.dispatchGrouped). */
+  const placeAt = (p: XY) => {
+    if (ro) { warn(READ_ONLY_TEXT); return; }
+    const first = !part.geo;
     // keep a bearing already set; a first placement follows the plan's north arrow (one project north)
     const rot = part.geo?.rotationDeg ?? rotationForNorth(crs, p, planNorth ?? 0);
-    const g = part.geo ? null : await groundAt(p);
-    const h = part.geo?.origin.h ?? (g !== null ? Math.round((g + 0.3) * 100) / 100 : 100);
-    const next = placeCentred(crs, p, rot, pivot, h);   // footprint centre on the clicked point
-    run('site.setGeo', { ...next, source: part.geo?.source ?? (g !== null ? 'terrain height + 0.30 m (verify with the site plan)' : 'map click') }, 'Place the building');
+    const h = part.geo?.origin.h ?? 100;
+    const next = { ...placeCentred(crs, p, rot, pivot, h), source: part.geo?.source ?? 'map click' };
+    const group = `site:place:${Date.now()}`;
+    if (frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', next as unknown as Json, group, { label: 'Place the building' });
+    else run('site.setGeo', next, 'Place the building');
+    partRef.current = { ...partRef.current, geo: next };
     setTool('move');
     if (view.mpp > 0.5) setView({ cx: p[0], cy: p[1], mpp: 0.15 });
     selectId('building');
     // the distance remarks follow from the engine check (Check pane) – nothing is computed here and kept
     report('Building placed on the map. Drag it or use the arrows; [ and ] rotate it.', true);
+    if (!first || !firstReady('elevation')) return;
+    const timeout = new Promise<null>(res => setTimeout(() => res(null), 4000));
+    void Promise.race([groundAt(p).catch(() => null), timeout]).then(g => {
+      const cur = partRef.current.geo;
+      if (g === null || !cur || cur.origin.e !== next.origin.e || cur.origin.n !== next.origin.n || cur.rotationDeg !== next.rotationDeg) return;
+      const withH = { ...cur, origin: { ...cur.origin, h: Math.round((g + 0.3) * 100) / 100 }, source: 'terrain height + 0.30 m (verify with the site plan)' };
+      if (frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', withH as unknown as Json, group, { label: 'Place the building' });
+      else run('site.setGeo', withH, 'Place the building');
+    });
+  };
+  /** Enter on the map: Place building puts the building in the middle of OUR plot when there is one (deterministic –
+   *  independent of where the map happens to be centred); other tools pick the centre of the map. */
+  const onPickCentre = useStableFn(() => {
+    if (tool === 'place') {
+      const own = mapData.parcels.find(x => x.own);
+      if (own) { placeAt(footprintCentre(own.ring)); return; }
+    }
+    onPick([view.cx, view.cy]);
   });
   const quickStart = () => {
     const pick = (connector: string) => sources.find(s => s.connector === connector && s.ready);
@@ -471,8 +497,10 @@ export default function SiteEditor(props: EditorProps) {
   const [sbKind, setSbKind] = useState<'setback' | 'allow15' | 'allow0'>('setback');
   const [geoForm, setGeoForm] = useState<{ e?: string; n?: string; crs?: GridCrs }>({});
   const ownParcel = part.parcels.find(p => p.role === 'own');
-  const ownPcsRing = check.parcel ? (site.parcels.find(p => p.id === check.parcel)?.outline as XY[] | undefined) ?? null : (ownPcs[0]?.outline as XY[] | undefined) ?? null;
-  const areaOf = (id: string) => site.parcels.find(p => p.id === id)?.area_m2;
+  // the own plot for the balance: in PCS once placed; before that its grid outline in mm (same shape and area)
+  const ownPcsRing: XY[] | null = check.parcel ? (site.parcels.find(p => p.id === check.parcel)?.outline as XY[] | undefined) ?? null
+    : ownPcs[0] ? ownPcs[0].outline as XY[] : ownParcel ? ownParcel.outline.map(q => [q[0] * 1000, q[1] * 1000] as XY) : null;
+  const areaOf = (id: string) => site.parcels.find(p => p.id === id)?.area_m2 ?? (() => { const x = part.parcels.find(q => q.id === id); return x ? Math.round(ringArea(x.outline as XY[]) * 100) / 100 : undefined; })();
   const times = geoRef ? sunTimes(geoRef.lonLat[0], geoRef.lonLat[1], part.sun.date) : {};
   const noSvc = !svc;
   const gf = { crs: geoForm.crs ?? part.geo?.crs ?? crs, e: geoForm.e ?? (part.geo ? part.geo.origin.e.toFixed(3) : view.cx.toFixed(2)), n: geoForm.n ?? (part.geo ? part.geo.origin.n.toFixed(3) : view.cy.toFixed(2)) };
@@ -600,7 +628,7 @@ export default function SiteEditor(props: EditorProps) {
   const worst = check.edges.filter(e => e.warn).reduce<typeof near>((a, b) => (!a || b.shortfall_mm > a.shortfall_mm ? b : a), null);
   const hint = busy ? busy
     : tool === 'move' ? 'Drag the building, or use the arrows (Shift: 1 m); [ and ] rotate it by 1° about its centre. Esc ends.'
-    : tool === 'place' ? 'Click where the building should stand (Enter: the centre of the map).'
+    : tool === 'place' ? (part.parcels.some(x => x.role === 'own') ? 'Click where the building should stand, or press Enter to put it in the middle of the plot.' : 'Click where the building should stand (Enter: the centre of the map).')
     : tool === 'parcel' ? 'Click inside your parcel to load its boundary.'
     : tool === 'info' ? 'Click a place to see the local plan, parcels and utilities there.'
     : tool === 'draw' ? 'Click the corners of the plot, or type the sides in metres in Properties. Click the first corner to close.'
@@ -674,7 +702,7 @@ export default function SiteEditor(props: EditorProps) {
       {mode === '2d'
         ? <MapView data={mapData} view={view} onView={setView} tool={tool} label="Site map. Arrows pan, plus and minus zoom; with Move building the arrows move the building and [ ] rotate it; Enter picks the centre of the map."
             onPick={onPick} onMoveHouse={onMoveHouse} onRotateHouse={onRotateHouse} onAttribution={onAttribution} onPointer={onPointer} onLayerIssues={onLayerIssues}
-            onSelectAt={onSelectAt} onNudge={onNudge} onEscape={onEscape} onSize={onSize} />
+            onSelectAt={onSelectAt} onNudge={onNudge} onEscape={onEscape} onSize={onSize} onPickCentre={onPickCentre} />
         : <View3D label="Terrain 3D preview with the building"
             terrain={terrain} parcels={parcels3d} features={feats.features}
             {...(building ? { house: house3d! } : {})} focus={focus3d}

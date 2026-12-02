@@ -51,6 +51,8 @@ export const MapView = memo(function MapView(props: {
   onNudge?(d: XY, rotDeg: number): void;
   /** Esc on the map (the editor returns to the default gesture / clears the selection); true = handled. */
   onEscape?(): boolean;
+  /** Enter in a picking tool (default: onPick at the centre of the map). */
+  onPickCentre?(): void;
   /** Size of the drawing in px (for the on-object toolbar anchor and Fit all). */
   onSize?(w: number, h: number): void;
   onPick?(p: XY): void; onMoveHouse?(d: XY): void; onRotateHouse?(deg: number): void; onAttribution?(a: string[]): void; onPointer?(p: XY | null): void;
@@ -317,7 +319,7 @@ export const MapView = memo(function MapView(props: {
       '+': () => ({ ...view, mpp: view.mpp / 1.5 }), '=': () => ({ ...view, mpp: view.mpp / 1.5 }), '-': () => ({ ...view, mpp: view.mpp * 1.5 }),
     };
     if (m[e.key]) { e.preventDefault(); props.onView(m[e.key]()); }
-    else if (e.key === 'Enter' && tool !== 'pan' && tool !== 'move') { e.preventDefault(); props.onPick?.([view.cx, view.cy]); }
+    else if (e.key === 'Enter' && tool !== 'pan' && tool !== 'move') { e.preventDefault(); if (props.onPickCentre) props.onPickCentre(); else props.onPick?.([view.cx, view.cy]); }
   };
   return (
     <div className="st-map" ref={wrap} tabIndex={0} onKeyDown={onKey} role="application" aria-roledescription="map" aria-label={props.label} data-canvas-focus="">
