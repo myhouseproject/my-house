@@ -1,0 +1,48 @@
+/* Interiors editors (furnishing, kitchen, bathroom, lighting, plumbing) – one shared canvas (ux-v2 S6a). The editor
+   fills the host's canvas region; ribbon, panes and status belong to the host. No hard-coded viewport heights. */
+.ik-root{position:relative;display:flex;flex-direction:column;flex:1 1 auto;height:100%;min-height:320px;overflow:hidden;background:var(--canvas,#F6F7F9)}
+.ik-root:focus-visible{outline:2px solid var(--focus-ring,#1E4E8C);outline-offset:-2px}
+.ik-root.is-placing .ik-svg{cursor:crosshair}
+.ik-svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none}
+.ik-view{position:absolute;inset:0;overflow:auto;background:var(--surface,#fff);padding:16px 20px}
+.ik-view h2{margin:0 0 8px;font-size:16px;font-weight:600}
+.ik-notice{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;z-index:2}
+.ik-notice > *{max-width:520px}
+.ik-hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);max-width:80%;background:var(--surface,#fff);color:var(--ink,#111827);border:1px solid var(--line-strong,#9CA3AF);border-radius:var(--radius-control,6px);padding:6px 10px;font-size:13px;pointer-events:none;z-index:1}
+.ik-room{fill:#FFFFFF;stroke:#111827}
+.ik-room.on{fill:#F2F8F7}
+.ik-wall-id{fill:#0F766E;font-weight:600}
+.ik-gap{stroke:#FFFFFF}
+.ik-gap.ik-window{stroke:#93C5FD}
+.ik-swing{fill:rgba(107,114,128,.06);stroke:#6B7280;stroke-dasharray:6 4}
+.ik-room-label{fill:#374151;font-weight:600}
+.ik-obj{cursor:move}
+.ik-obj polygon{fill:rgba(15,118,110,.08);stroke:#0F766E}
+.ik-obj.wall polygon{stroke-dasharray:8 4}
+.ik-obj.warn polygon{stroke:#B45309;fill:rgba(180,83,9,.08)}
+.ik-obj.err polygon{stroke:#B42318;fill:rgba(180,35,24,.08)}
+.ik-obj.sel polygon{stroke:#1E4E8C;fill:rgba(30,78,140,.14)}
+.ik-obj .ik-front{stroke:#0F766E}
+.ik-obj text{fill:#111827;font-weight:600;pointer-events:none}
+.ik-obj .ik-halo{fill:none;stroke:#1E4E8C;stroke-dasharray:4 3}
+.ik-obj .ik-hit{fill:transparent;stroke:none}
+.ik-zone{fill:rgba(156,163,175,.10);stroke:#9CA3AF;stroke-dasharray:4 3;pointer-events:none}
+.ik-zone.bad{fill:rgba(180,35,24,.10);stroke:#B42318}
+.ik-req{cursor:pointer}
+.ik-req circle{fill:#fff;stroke:#6D28D9;stroke-dasharray:4 3}
+.ik-req text{fill:#6D28D9;font-weight:700}
+.ik-cross line{stroke:#1E4E8C}
+.ik-cross circle{fill:none;stroke:#1E4E8C}
+.ik-ghost{fill:rgba(30,78,140,.12);stroke:#1E4E8C;stroke-dasharray:6 4;pointer-events:none}
+.ik-bg-item{fill:rgba(15,118,110,.05);stroke:#94A3B8;pointer-events:none}
+.ik-d2{width:100%;max-height:70vh}
+.ik-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+.ik-table th,.ik-table td{text-align:left;padding:6px 8px;border-top:1px solid var(--line,#D9DDE3)}
+.ik-table thead th{color:var(--ink-2,#374151);font-weight:600;background:var(--surface-sunken,#F3F4F6);border-top:0}
+.ik-table .r{text-align:right;font-variant-numeric:tabular-nums}
+.ik-pane{display:flex;flex-direction:column;gap:8px}
+.ik-pane .ik-row{display:flex;gap:6px;flex-wrap:wrap}
+.ik-pane ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.ik-pane li{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.ik-pane .ik-muted{color:var(--ink-3,#6B7280);font-size:12px}
+.ik-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

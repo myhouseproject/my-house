@@ -169,11 +169,24 @@ export const outputs: Record<string, OutputDef> = {
   },
 };
 
+const PRACTICE = { kind: 'practice' as const, label: 'Good practice, not a regulation' };
+const RULES: Record<string, { why: string; basis?: { kind: 'practice'; label: string } }> = {
+  'above-ceiling': { why: 'Lower the point or check the clear height of the room.' },
+  'hot-without-cold': { why: 'A fitting with hot water usually needs cold water next to it.', basis: PRACTICE },
+  'request-open': { why: 'A fixture asks for water or a drain here – select the request in the List to place it.', basis: PRACTICE },
+};
+
 export const checks: CheckDef[] = [{
   id: 'plumbing.findings',
   run(ctx, _parts, outs): Problem[] {
     const t = outs.checks as { rows?: { cells: Record<string, string> }[] } | undefined;
-    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => ({ id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`, message: r.cells.message_pl }));
+    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => {
+      const code = r.cells.code === 'opening' && /window/.test(r.cells.message_en) ? 'opening-window' : r.cells.code, rule = RULES[code];
+      return {
+        id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`,
+        message: r.cells.message_en, text: { en: `${r.cells.message_en.replace(/^\[[^\]]+\]\s*/, '')}${rule ? '\n' + rule.why : ''}` }, ...(rule?.basis ? { basis: rule.basis } : {}),
+      };
+    });
   },
 }];
 export const measures = [{ id: 'openRequests', label: { pl: 'Otwarte zapotrzebowania', en: 'Open requests' }, unit: 'pcs', port: 'checks', evaluate: (p: unknown) => ((p as { rows?: { cells: { code: string } }[] })?.rows ?? []).filter(r => r.cells.code === 'request-open').length }];

@@ -195,11 +195,25 @@ export const outputs: Record<string, OutputDef> = {
   },
 };
 
+const PRACTICE = { kind: 'practice' as const, label: 'Good practice, not a regulation' };
+const RULES: Record<string, { why: string; basis?: { kind: 'practice'; label: string } }> = {
+  'above-ceiling': { why: 'Lower the point or check the clear height of the room.' },
+  'not-switched': { why: 'Link it to a switch: drop a switch onto it, or tick it in the switch’s Properties.', basis: PRACTICE },
+  overload: { why: 'Estimated load above the breaker – split the points over two circuits (an estimate, not a design calculation).', basis: PRACTICE },
+  'request-open': { why: 'A piece of furniture asks for an outlet here – select the request in the List to place one.', basis: PRACTICE },
+};
+
 export const checks: CheckDef[] = [{
   id: 'lighting.findings',
   run(ctx, _parts, outs): Problem[] {
     const t = outs.checks as { rows?: { cells: Record<string, string> }[] } | undefined;
-    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => ({ id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`, message: r.cells.message_pl }));
+    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => {
+      const code = r.cells.code === 'opening' && /window/.test(r.cells.message_en) ? 'opening-window' : r.cells.code, rule = RULES[code];
+      return {
+        id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`,
+        message: r.cells.message_en, text: { en: `${r.cells.message_en.replace(/^\[[^\]]+\]\s*/, '')}${rule ? '\n' + rule.why : ''}` }, ...(rule?.basis ? { basis: rule.basis } : {}),
+      };
+    });
   },
 }];
 

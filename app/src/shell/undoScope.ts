@@ -5,6 +5,12 @@ import type { Changeset } from '../core/model';
 
 export interface EditorScope { ws: string; id: string }
 
+/** Changesets an editor made in OTHER parts on purpose (routed edits – dispatchTo / transact of a façade such as the
+ *  bathroom, which owns no data): changeset id → the editor's `ws/id`. They are undone from that editor too
+ *  (ux-v2 S6a; before, the bathroom could never undo its own edits). Tab-session scope, like the undo stack. */
+const routed = new Map<string, string>();
+export function markRouted(csId: string | undefined, scope: EditorScope): void { if (csId) routed.set(csId, `${scope.ws}/${scope.id}`); }
+
 /** True when the changeset may be undone/redone from inside the editor of `scope`. */
 export function inEditorScope(cs: Changeset | undefined, scope: EditorScope): boolean {
   if (!cs || !cs.commands.length) return false;
@@ -17,7 +23,7 @@ export function inEditorScope(cs: Changeset | undefined, scope: EditorScope): bo
     }
     if (c.target === self) touches = true;
   }
-  return touches;
+  return touches || routed.get(cs.id) === self;
 }
 
 interface UndoRuntime { getSnapshot(): { undo: Changeset[]; redo: Changeset[] }; undo(): void; redo(): void }

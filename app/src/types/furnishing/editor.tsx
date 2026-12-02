@@ -1,243 +1,159 @@
-// Furniture & fixtures editor (E20-F01-S01..S05, ux.md §4.16): catalogue browser (Library input + type defaults)
-// with filters, drag into the plan (or "Wstaw" – the non-drag alternative), snaps back-to-wall / edge-to-edge /
-// corner, typed offset from a named corner, rotation, mounting height, clearance zones hatched when violated,
-// checks list and service requests.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// Furniture & fixtures editor (E20-F01, ux-v2 S6a) on the shared interiors editor (sdk/ui/interiors): this module
+// only builds the ADAPTER – catalogue (Library input + type defaults), the placed items, and how a placement / move /
+// nudge / rotation becomes a furnishing.* command. Snaps: back-to-wall, edge-to-edge, corners (./snap.ts); nothing
+// reaches through a wall face (kernel/interiors/fit.ts). Every write is a command; nudges merge into one undo step.
+import { useMemo, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
-import { L, Viewport, fitView, useIsPhone } from '../../sdk/ui';
-import { type Analysis, type Resolved, analyze, servicePoint, zoneViolated } from './compute';
-import { type Pt, add, bbox, onWall, rectPoly, wallOf } from './kit';
-import { KIT_CSS, RoomsPlan, clientToPlan, planBounds, pts } from './kitview';
-import { type CatalogItem, type Category, type FurnishingPart, CATEGORIES, CATEGORY_LABEL, PART, SERVICE_LABEL } from './model';
+import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
+import { ALL_CAPS, FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, fail, ok, roomLabel } from '../../sdk/ui/interiors';
+import { type Resolved, analyze, servicePoint, zoneViolated } from './compute';
+import { type Pt, dot, roomAt } from './kit';
+import { type CatalogItem, type Category, type FurnishingPart, CATEGORY_LABEL, PART, SERVICE_LABEL, nextId } from './model';
 import { snapPlacement } from './snap';
-import './furnishing.css';
 
-const DND = 'application/x-myhouse-product';
-type Drag = { id: string; start: Pt; now: Pt };
+const chipOf = (c: Category) => (c === 'sanitary' ? 'fixtures' : c === 'appliance' || c === 'kitchen' ? 'appliances' : 'furniture');
+const CHIPS = [{ value: 'furniture', label: 'Furniture' }, { value: 'fixtures', label: 'Fixtures' }, { value: 'appliances', label: 'Appliances' }];
+const fmt = (v: number) => String(Math.round(v));
 
 export default function FurnishingEditor(props: EditorProps) {
-  const { component, inputs, locale, dispatch, selection, select } = props;
-  const t = L(locale);
+  const { component, inputs, dispatch } = props;
   const frame = frameOf(props);
   const readOnly = !!frame?.readOnly;
   const part = readPart<FurnishingPart>(component.parts, PART);
-  const a: Analysis = useMemo(() => analyze(part, inputs), [part, inputs]);
-  const isPhone = useIsPhone();
-  const [roomId, setRoomId] = useState<string | undefined>(undefined);
-  const room = a.ctx.rooms.find(r => r.id === roomId) ?? a.ctx.rooms[0];
-  const selId = selection.map(s => s.split('#').pop()!).find(id => part.items.some(i => i.id === id));
-  const sel = a.resolved.find(r => r.item.id === selId);
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const host = useRef<HTMLDivElement>(null);
+  const a = useMemo(() => analyze(part, inputs), [part, inputs]);
+  const [roomId, setRoomId] = useState('*');
+  const room = a.ctx.rooms.find(r => r.id === roomId);
   const urn = (id: string) => `${component.component.workspace}/${component.component.id}#${id}`;
-  const pick = (id: string | null) => select(id ? [urn(id)] : []);
   const run = (type: string, payload: unknown, label?: string) => { if (!readOnly) dispatch(type, payload as Json, label ? { label } : undefined); };
+  const grouped = (type: string, payload: unknown, group: string, label: string) => { if (readOnly) return; if (frame) frame.dispatchGrouped(type, payload as Json, group, { label }); else dispatch(type, payload as Json); };
+  const nameOf = (r: Resolved) => r.item.label ?? `${r.cat.name.en} ${r.item.id}`;
+  const byId = (id: string) => a.resolved.find(r => r.item.id === id);
 
-  // ---- catalogue filters ----
-  const [q, setQ] = useState(''); const [cat, setCat] = useState<Category | ''>(''); const [supplier, setSupplier] = useState('');
-  const [maxPrice, setMaxPrice] = useState(''); const [maxW, setMaxW] = useState('');
-  const suppliers = [...new Set(a.catalog.map(c => c.supplier).filter((s): s is string => !!s))].sort();
-  const list = a.catalog.filter(c => (!cat || c.category === cat) && (!supplier || c.supplier === supplier)
-    && (!q || `${c.name.pl} ${c.name.en} ${c.key}`.toLowerCase().includes(q.toLowerCase()))
-    && (!maxPrice || (c.price ?? 0) <= Number(maxPrice)) && (!maxW || c.size.w <= Number(maxW)));
+  const objects = useMemo((): IkObject[] => a.resolved.filter(r => r.placed).map(r => {
+    const probs = a.findings.filter(f => f.item === r.item.id && f.severity !== 'info');
+    return {
+      id: r.item.id, urn: urn(r.item.id), label: nameOf(r), group: CATEGORY_LABEL[r.cat.category].en,
+      footprint: r.footprint, at: r.center, front: r.front, wall: r.cat.mount === 'wall',
+      ...(probs.some(f => f.severity === 'error') ? { tone: 'err' as const } : probs.length ? { tone: 'warn' as const } : {}),
+      ...(r.zone ? { zone: r.zone, zoneBad: zoneViolated(a, r.item.id) } : {}),
+      value: `${r.room?.id ?? ''}`, caps: ALL_CAPS,
+    };
+  }), [a]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const insert = (c: CatalogItem, at?: Pt) => {
-    if (!room && !at) return;
-    const desired: Pt = at ?? (() => { const w = room!.walls[0]; return onWall(w, w.length / 2, c.size.d / 2); })();
-    const s = snapPlacement(a.ctx, c, desired, { roomHint: room?.id, resolved: a.resolved, free: c.mount === 'floor' && !at ? false : undefined });
-    if (!s) { frame?.notify(t('Upuść wewnątrz pomieszczenia', 'Drop inside a room'), 'warning'); return; }
-    run('furnishing.place', { product: c.key, room: s.room, ...(s.host ? { host: s.host } : { at: s.at }) }, t(`Wstaw ${c.name.pl}`, `Place ${c.name.en}`));
+  const place = (key: string, at: Pt) => {
+    const c = a.catalog.find(x => x.key === key); if (!c) return fail('That product is not in the catalog any more.');
+    if (!roomAt(a.ctx, at)) return fail('Click inside a room – fixtures and furniture stay inside the room outline.');
+    const s = snapPlacement(a.ctx, c, at, { resolved: a.resolved }); if (!s) return fail('Click inside a room.');
+    const id = nextId(part.items);
+    run('furnishing.place', { id, product: c.key, room: s.room, ...(s.host ? { host: s.host } : { at: s.at }) }, `Place ${c.name.en}`);
+    return ok(s.host ? `${c.name.en} placed with its back to wall ${s.host.wall} of ${s.room}.` : `${c.name.en} placed in ${s.room}.`, id);
+  };
+  const move = (id: string, to: Pt) => {
+    const r = byId(id); if (!r) return fail('That element is gone.');
+    if (!roomAt(a.ctx, to)) return fail('Outside the rooms – the element stays where it was.');
+    const s = snapPlacement(a.ctx, r.cat, to, { roomHint: r.item.room, self: id, from: r.item.host?.from, resolved: a.resolved, rot: r.rot });
+    if (!s) return fail('Outside the rooms – the element stays where it was.');
+    run('furnishing.move', { id, room: s.room, ...(s.host ? { host: s.host } : { at: s.at, rot: r.rot }) }, `Move ${nameOf(r)}`);
+    return ok(s.host ? `${nameOf(r)} against wall ${s.host.wall}.` : `${nameOf(r)} moved.`);
+  };
+  const nudge = (id: string, d: Pt, group: string) => {
+    const r = byId(id); if (!r) return fail('That element is gone.');
+    if (r.item.host && r.wall) {
+      const du = dot(d, r.wall.dir), dn = dot(d, r.wall.n), w = r.cat.size.w, len = r.wall.length;
+      if (Math.abs(du) >= Math.abs(dn)) {
+        const along = (r.uCenter ?? 0) + du, clamped = len >= w ? Math.min(len - w / 2, Math.max(w / 2, along)) : along;
+        if (Math.abs(clamped - (r.uCenter ?? 0)) < 0.5) return fail(`${nameOf(r)} is already in the corner.`);
+        grouped('furnishing.setOffset', { id, u: Math.max(0, r.item.host.from === 'end' ? len - clamped : clamped) }, group, `Nudge ${nameOf(r)}`);
+      } else {
+        const gap = Math.max(0, r.item.host.gap + dn);
+        if (gap === r.item.host.gap) return fail(`${nameOf(r)} is already against the wall.`);
+        grouped('furnishing.setOffset', { id, gap }, group, `Nudge ${nameOf(r)}`);
+      }
+      return ok();
+    }
+    const s = snapPlacement(a.ctx, r.cat, [r.center[0] + d[0], r.center[1] + d[1]], { roomHint: r.item.room, self: id, free: true, rot: r.rot });
+    if (!s?.at) return fail('Outside the rooms.');
+    if (Math.abs(s.at[0] - r.center[0]) < 0.5 && Math.abs(s.at[1] - r.center[1]) < 0.5) return fail(`${nameOf(r)} stops at the wall face.`);
+    grouped('furnishing.move', { id, at: s.at, rot: r.rot }, group, `Nudge ${nameOf(r)}`);
+    return ok();
   };
 
-  // ---- drag of placed items (Viewport tool) ----
-  const preview = (r: Resolved): Resolved => {
-    if (!drag || drag.id !== r.item.id) return r;
-    const c = add(r.center, [drag.now[0] - drag.start[0], drag.now[1] - drag.start[1]]);
-    return { ...r, center: c, footprint: rectPoly(c, r.cat.size.w, r.cat.size.d, r.rot) };
-  };
-  const tools = readOnly ? undefined : {
-    onElementDown(id: string) { const r = a.resolved.find(x => x.item.id === id); if (!r) return false; pick(id); setDrag({ id, start: [0, 0], now: [0, 0] }); frame?.beginInteraction(); return true; },
-    onToolMove(d: { dx: number; dy: number }) { setDrag(g => (g ? { ...g, now: [d.dx, d.dy] } : g)); },
-    onToolUp() {
-      const g = drag; setDrag(null); frame?.endInteraction();
-      const r = g && a.resolved.find(x => x.item.id === g.id); if (!g || !r || (Math.abs(g.now[0]) < 1 && Math.abs(g.now[1]) < 1)) return;
-      const desired = add(r.center, g.now);
-      const s = snapPlacement(a.ctx, r.cat, desired, { roomHint: r.item.room, self: r.item.id, from: r.item.host?.from, resolved: a.resolved });
-      if (s) run('furnishing.move', { id: r.item.id, room: s.room, ...(s.host ? { host: s.host } : { at: s.at, rot: r.rot }) });
+  const adapter: IkAdapter = {
+    def: {
+      key: 'furnishing', tab: 'Furnish', noun: 'element',
+      shortcuts: [{ chip: 'furniture', label: 'Furniture', icon: IK_ICON.furniture, keywords: ['bed', 'sofa', 'wardrobe', 'table'] }, { chip: 'fixtures', label: 'Fixtures', icon: IK_ICON.fixture, keywords: ['WC', 'basin', 'bath', 'shower'] }],
+      checkExtra: [{ id: 'furnishing.swings', label: 'Door swings', icon: IK_ICON.door, active: part.settings.swingChecks, run: () => run('furnishing.setSettings', { swingChecks: !part.settings.swingChecks }, 'Door swing checks'), ...(readOnly ? { disabled: { reason: 'This is a past version – it cannot be changed.' } } : {}) }],
     },
+    ctx: a.ctx, ...(room ? { room } : {}),
+    rooms: [{ value: '*', label: 'All rooms' }, ...a.ctx.rooms.map(r => ({ value: r.id, label: roomLabel(r) }))],
+    setRoom: setRoomId,
+    objects,
+    catalog: { chips: CHIPS, entries: a.catalog.map(c => ({ id: c.key, title: c.name.en, subtitle: `${fmt(c.size.w)} × ${fmt(c.size.d)} × ${fmt(c.size.h)} mm${c.price !== undefined ? ` · ${fmt(c.price)} PLN` : ''}`, chip: chipOf(c.category), size: { w: c.size.w, d: c.size.d } })) },
+    canPlace: a.ctx.rooms.length ? true : 'There is no room yet – connect a floor plan or a building model.',
+    ...(a.ctx.rooms.length ? {} : { notice: <StateView kind="empty" text="No rooms yet. Connect a floor plan (or a building model) to this part – then place furniture and fixtures in its rooms." /> }),
+    place, move, nudge,
+    rotate: (id, by) => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.rotate', { id, rot: r.item.rot + by }, `Rotate ${nameOf(r)}`); return ok(`${nameOf(r)} rotated ${by > 0 ? '+' : ''}${by}°.`); },
+    mirror: id => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.mirror', { id }, `Mirror ${nameOf(r)}`); return ok(`${nameOf(r)} mirrored – its connections swap sides.`); },
+    replace: (id, key) => { const r = byId(id), c = a.catalog.find(x => x.key === key); if (!r || !c) return fail('That product is not in the catalog any more.'); run('furnishing.setProduct', { id, product: key }, `Replace ${nameOf(r)}`); return ok(`${nameOf(r)} is now ${c.name.en} – same place.`); },
+    replaceChip: id => { const r = byId(id); return r ? chipOf(r.cat.category) : undefined; },
+    remove: id => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.remove', { id }, `Delete ${nameOf(r)}`); return ok(`${nameOf(r)} deleted.`); },
+    duplicate: id => { const r = byId(id); if (!r) return fail('That element is gone.'); const nid = nextId(part.items); run('furnishing.duplicate', { id, shift: r.cat.size.w }, `Duplicate ${nameOf(r)}`); return ok(`${nameOf(r)} duplicated.`, nid); },
+    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} readOnly={ctx.readOnly} run={run} />,
+    partSubtitle: 'Furniture and fixtures of this part',
+    facts: [{ id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
+    summary: `Furniture plan: ${a.ctx.rooms.length} rooms, ${part.items.length} elements, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
+    overlay: px => <g className="fu-req" aria-hidden="true">{a.resolved.filter(r => r.placed).flatMap(r => r.cat.services.map((s, i) => { const p = servicePoint(r, s); return <circle key={`${r.item.id}-${i}`} cx={p[0]} cy={p[1]} r={px(4)} fill="#fff" stroke="#6D28D9" strokeWidth={px(1)} />; }))}</g>,
   };
-
-  // ---- keyboard nudge (non-drag alternative): arrows 10 mm, Shift 100 mm; R rotates; Delete removes ----
-  const onKey = (e: React.KeyboardEvent) => {
-    if (!sel || readOnly || (e.target as HTMLElement).tagName === 'INPUT') return;
-    const step = e.shiftKey ? 100 : 10;
-    const k = e.key;
-    if (k === 'Delete' || k === 'Backspace') { run('furnishing.remove', { id: sel.item.id }); pick(null); e.preventDefault(); return; }
-    if (k === 'r' || k === 'R') { run('furnishing.rotate', { id: sel.item.id, rot: sel.item.rot + 90 }); e.preventDefault(); return; }
-    const d: Record<string, Pt> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-    if (!d[k]) return;
-    e.preventDefault();
-    if (sel.item.host && sel.wall) {
-      const along = d[k][0] * sel.wall.dir[0] + d[k][1] * sel.wall.dir[1] || (k === 'ArrowRight' || k === 'ArrowDown' ? step : -step);
-      const sign = sel.item.host.from === 'end' ? -1 : 1;
-      run('furnishing.setOffset', { id: sel.item.id, u: Math.max(0, sel.item.host.u + sign * along) });
-    } else run('furnishing.move', { id: sel.item.id, at: add(sel.center, d[k]) });
-  };
-
-  // ---- frame: ribbon + status ----
-  const errors = a.findings.filter(f => f.severity === 'error').length, warnings = a.findings.filter(f => f.severity === 'warning').length;
-  const requests = a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0);
-  useEffect(() => {
-    frame?.setStatus([
-      { id: 'items', text: `${part.items.length} ${t('elementów', 'items')}` },
-      { id: 'problems', text: `${errors} ${t('błędów', 'errors')} · ${warnings} ${t('ostrzeżeń', 'warnings')}`, tone: errors ? 'danger' : warnings ? 'warning' : 'success' },
-      { id: 'requests', text: `${requests} ${t('zapotrzebowań na przyłącza', 'service requests')}`, tone: requests ? 'warning' : 'neutral' },
-    ]);
-  }, [frame, part.items.length, errors, warnings, requests, locale]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!frame) return;
-    frame.setRibbon([{ id: 'furnishing', label: t('Wyposażenie', 'Furnishing'), groups: [
-      { id: 'edit', label: t('Element', 'Item'), commands: [
-        { id: 'rot', label: t('Obróć 90°', 'Rotate 90°'), icon: 'M4 12a8 8 0 1 1 3 6M4 18v-6h6', shortcut: 'R', disabled: !sel || readOnly, onClick: () => sel && run('furnishing.rotate', { id: sel.item.id, rot: sel.item.rot + 90 }) },
-        { id: 'dup', label: t('Powiel', 'Duplicate'), icon: 'M8 8h12v12H8zM4 4h12v2', disabled: !sel || readOnly, onClick: () => sel && run('furnishing.duplicate', { id: sel.item.id, shift: sel.cat.size.w }) },
-        { id: 'del', label: t('Usuń', 'Delete'), icon: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', shortcut: 'Del', disabled: !sel || readOnly, onClick: () => { if (sel) { run('furnishing.remove', { id: sel.item.id }); pick(null); } } },
-      ] },
-      { id: 'checks', label: t('Kontrole', 'Checks'), commands: [
-        { id: 'swing', label: t('Pole drzwi', 'Door swings'), icon: 'M4 20V4h2a14 14 0 0 1 14 14v2', active: part.settings.swingChecks, disabled: readOnly, onClick: () => run('furnishing.setSettings', { swingChecks: !part.settings.swingChecks }) },
-      ] },
-    ] }]);
-  }, [frame, sel?.item.id, sel?.item.rot, part.settings.swingChecks, readOnly, locale]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!a.ctx.rooms.length) {
-    return <div className="page fu"><style>{KIT_CSS}</style><div className="card empty"><p>{t('Brak pomieszczeń. Połącz wejście „Pomieszczenia” (model budynku lub rzut kondygnacji), a najlepiej też „Rzut kondygnacji” – wtedy znane są drzwi i ich otwieranie.', 'No rooms. Connect the “Rooms” input (building model or floor plan), ideally also “Floor plan level” for doors and swings.')}</p></div></div>;
-  }
-  const b = planBounds(a.ctx);
-  const n = (v: number) => Math.round(v).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB');
-
-  return (
-    <div className={'page fu' + (isPhone ? ' phone' : '')} onKeyDown={onKey}>
-      <style>{KIT_CSS}</style>
-      <div className="fu-grid">
-        <aside className="card fu-cat" aria-label={t('Katalog', 'Catalogue')}>
-          <h2>{t('Katalog', 'Catalogue')}</h2>
-          <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Szukaj…', 'Search…')} aria-label={t('Szukaj w katalogu', 'Search the catalogue')} />
-          <div className="fu-filters">
-            <select value={cat} onChange={e => setCat(e.target.value as Category | '')} aria-label={t('Kategoria', 'Category')}>
-              <option value="">{t('Wszystkie kategorie', 'All categories')}</option>
-              {CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY_LABEL[c][locale]}</option>)}
-            </select>
-            <select value={supplier} onChange={e => setSupplier(e.target.value)} aria-label={t('Dostawca', 'Supplier')}>
-              <option value="">{t('Każdy dostawca', 'Any supplier')}</option>
-              {suppliers.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <label>{t('Cena do', 'Price ≤')} <input inputMode="numeric" value={maxPrice} onChange={e => setMaxPrice(e.target.value.replace(/\D/g, ''))} aria-label={t('Cena maksymalna (zł)', 'Max price (PLN)')} /> zł</label>
-            <label>{t('Szer. do', 'Width ≤')} <input inputMode="numeric" value={maxW} onChange={e => setMaxW(e.target.value.replace(/\D/g, ''))} aria-label={t('Szerokość maksymalna (mm)', 'Max width (mm)')} /> mm</label>
-          </div>
-          <ul className="fu-list">
-            {list.map(c => (
-              <li key={c.key} draggable={!readOnly} onDragStart={e => { e.dataTransfer.setData(DND, c.key); e.dataTransfer.effectAllowed = 'copy'; }}>
-                <div className="fu-li-main"><b>{c.name[locale]}</b><span className="meta">{n(c.size.w)}×{n(c.size.d)}×{n(c.size.h)} · {CATEGORY_LABEL[c.category][locale]}{c.price !== undefined ? ` · ${n(c.price)} zł` : ''}{c.key.startsWith('generic:') ? '' : ' · ◆'}</span></div>
-                <button className="btn sm" disabled={readOnly} onClick={() => insert(c)} aria-label={`${t('Wstaw', 'Place')} ${c.name[locale]}`}>{t('Wstaw', 'Place')}</button>
-              </li>))}
-            {!list.length && <li className="meta">{t('Nic nie pasuje do filtrów.', 'Nothing matches the filters.')}</li>}
-          </ul>
-          <p className="meta">{t('Przeciągnij na rzut albo „Wstaw” – element stanie tyłem do ściany S1 wybranego pomieszczenia.', 'Drag onto the plan or “Place” – the item stands with its back to wall S1 of the chosen room.')}</p>
-        </aside>
-
-        <section className="card fu-plan" ref={host} tabIndex={0} aria-label={t('Rzut wyposażenia', 'Furniture plan')}
-          onDragOver={e => { if (e.dataTransfer.types.includes(DND)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
-          onDrop={e => { const key = e.dataTransfer.getData(DND); const c = a.catalog.find(x => x.key === key); const p = clientToPlan(host.current, e.clientX, e.clientY); if (c && p) { e.preventDefault(); insert(c, p); } }}>
-          <div className="fu-toolbar">
-            <label>{t('Pomieszczenie', 'Room')} <select value={room?.id} onChange={e => setRoomId(e.target.value)}>{a.ctx.rooms.map(r => <option key={r.id} value={r.id}>{r.id} · {r.name}</option>)}</select></label>
-            <span className="meta">{t('sufit', 'ceiling')} {n(room?.clearHeight ?? 0)} mm{room && !room.clearHeightKnown ? ` (${t('przyjęty', 'assumed')})` : ''} · {a.ctx.source === 'solution' ? t('drzwi z rzutu', 'doors from the plan') : t('bez położenia drzwi – połącz rzut kondygnacji', 'no door positions – connect the floor plan level')}</span>
-          </div>
-          <Viewport key={a.ctx.rooms.length > 3 ? room?.id : 'all'} initial={fitView(a.ctx.rooms.length > 3 && room ? bbox(room.polygon) : b, a.ctx.rooms.length > 3 ? 0.25 : 0.08)} className="fu-vp" label={t('Rzut', 'Plan')} onSelect={id => pick(id && part.items.some(i => i.id === id) ? id : null)} tools={tools}>
-            {api => (
-              <g>
-                <RoomsPlan ctx={a.ctx} px={api.px} activeRoom={room?.id} onRoom={id => setRoomId(id)} />
-                <defs><pattern id="fu-hatch" width={api.px(8)} height={api.px(8)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2={api.px(8)} stroke="#9B1C1C" strokeWidth={api.px(1.5)} /></pattern></defs>
-                {a.resolved.filter(r => r.placed).map(r0 => {
-                  const r = preview(r0); const bad = zoneViolated(a, r.item.id);
-                  return r.zone ? <polygon key={'z' + r.item.id} points={pts(drag?.id === r.item.id ? rectPoly(add(r.center, [r.front[0] * (r.cat.size.d / 2 + r.cat.clearance.front / 2), r.front[1] * (r.cat.size.d / 2 + r.cat.clearance.front / 2)]), r.cat.size.w + 2 * r.cat.clearance.side, r.cat.clearance.front, r.rot) : r.zone)}
-                    className={'fu-zone' + (bad ? ' bad' : '')} fill={bad ? 'url(#fu-hatch)' : undefined} strokeWidth={api.px(1)} /> : null;
-                })}
-                {a.resolved.filter(r => r.placed).map(r0 => {
-                  const r = preview(r0); const probs = a.findings.filter(f => f.item === r.item.id && f.severity !== 'info');
-                  const tone = probs.some(f => f.severity === 'error') ? ' err' : probs.length ? ' warn' : '';
-                  return (
-                    <g key={r.item.id} data-id={r.item.id} className={'fu-item' + tone + (r.item.id === selId ? ' sel' : '') + (r.cat.mount === 'wall' ? ' wall' : '')} role="button" aria-label={`${r.item.label ?? r.cat.name[locale]} ${r.item.id}`}>
-                      <polygon points={pts(r.footprint)} strokeWidth={api.px(r.item.id === selId ? 2.5 : 1.5)} />
-                      <line x1={r.center[0]} y1={r.center[1]} x2={r.center[0] + r.front[0] * r.cat.size.d / 2} y2={r.center[1] + r.front[1] * r.cat.size.d / 2} strokeWidth={api.px(1)} className="fu-front" />
-                      <text x={r.center[0]} y={r.center[1]} fontSize={api.px(11)} textAnchor="middle" dominantBaseline="middle">{r.item.label ?? r.cat.name[locale]}</text>
-                    </g>);
-                })}
-                {a.resolved.filter(r => r.placed).flatMap(r => r.cat.services.map((s, i) => { const p = servicePoint(r, s); return <g key={`${r.item.id}-s${i}`} className="fu-req"><circle cx={p[0]} cy={p[1]} r={api.px(6)} strokeWidth={api.px(1.2)} /><text x={p[0]} y={p[1]} fontSize={api.px(8)} textAnchor="middle" dominantBaseline="central">?</text><title>{SERVICE_LABEL[s.kind][locale]} h {s.h}</title></g>; }))}
-                {sel?.wall && sel.uCenter !== undefined && !drag && (() => {
-                  const w = sel.wall, from = sel.item.host!.from, c0 = from === 'end' ? w.length : 0;
-                  const p0 = onWall(w, c0, -api.px(14)), p1 = onWall(w, sel.uCenter, -api.px(14));
-                  return <g className="fu-dim"><line x1={p0[0]} y1={p0[1]} x2={p1[0]} y2={p1[1]} strokeWidth={api.px(1)} /><text x={(p0[0] + p1[0]) / 2} y={(p0[1] + p1[1]) / 2} fontSize={api.px(10)} textAnchor="middle" dy={-api.px(4)}>{n(sel.item.host!.u)}</text></g>;
-                })()}
-              </g>)}
-          </Viewport>
-        </section>
-
-        <aside className="card fu-side">
-          {sel ? <Inspector sel={sel} a={a} t={t} locale={locale} readOnly={readOnly} run={run} n={n} /> : <p className="meta">{t('Wybierz element na rzucie. Strzałki przesuwają o 10 mm (Shift 100 mm), R obraca, Delete usuwa.', 'Select an item on the plan. Arrows move by 10 mm (Shift 100 mm), R rotates, Delete removes.')}</p>}
-          <h3>{t('Kontrole', 'Checks')} ({a.findings.length})</h3>
-          <ul className="fu-findings">
-            {a.findings.map((f, i) => (
-              <li key={i} className={'sev-' + f.severity}><button className="link" onClick={() => pick(f.item)}>{f.message[locale]}</button></li>))}
-            {!a.findings.length && <li className="meta">{t('Brak uwag.', 'No issues.')}</li>}
-          </ul>
-        </aside>
-      </div>
-    </div>);
+  return <InteriorsEditor props={props} adapter={adapter} />;
 }
 
-function Num({ label, value, onSet, disabled, unit = 'mm', min = 0 }: { label: string; value: number; onSet(v: number): void; disabled?: boolean; unit?: string; min?: number }) {
-  const [v, setV] = useState(String(Math.round(value * 10) / 10));
-  useEffect(() => setV(String(Math.round(value * 10) / 10)), [value]);
-  const commit = () => { const x = Number(v.replace(',', '.')); if (Number.isFinite(x) && x >= min && x !== value) onSet(x); else setV(String(value)); };
-  return <label className="fu-num">{label}<span><input value={v} disabled={disabled} inputMode="decimal" onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} aria-label={label} />{unit}</span></label>;
-}
-
-function Inspector({ sel, a, t, locale, readOnly, run, n }: { sel: Resolved; a: Analysis; t: (pl: string, en: string) => string; locale: 'pl' | 'en'; readOnly: boolean; run(type: string, p: unknown, label?: string): void; n(v: number): string }) {
-  const it = sel.item, id = it.id, wall = sel.wall;
-  const corner = wall ? (it.host!.from === 'end' ? wall.corners[1] : wall.corners[0]) : undefined;
-  return (
-    <div className="fu-insp">
-      <h2>{it.label ?? sel.cat.name[locale]} <span className="meta">{id}</span></h2>
-      <label className="fu-num">{t('Produkt', 'Product')}<select value={it.product} disabled={readOnly} onChange={e => run('furnishing.setProduct', { id, product: e.target.value })}>
-        {a.catalog.filter(c => c.category === sel.cat.category || c.key === it.product).map(c => <option key={c.key} value={c.key}>{c.name[locale]}</option>)}</select></label>
-      <label className="fu-num">{t('Opis', 'Label')}<input defaultValue={it.label ?? ''} disabled={readOnly} onBlur={e => { if ((e.target.value || null) !== (it.label ?? null)) run('furnishing.setLabel', { id, label: e.target.value || null }); }} /></label>
-      {it.host && wall ? (<>
-        <p className="meta">{t('Tyłem do ściany', 'Back to wall')} {sel.room?.id}.{wall.id} ({n(wall.length)} mm)</p>
-        <Num label={`${t('Oś od narożnika', 'Axis from corner')} ${corner}`} value={it.host.u} disabled={readOnly} onSet={v => run('furnishing.setOffset', { id, u: v })} />
-        <div className="fu-row">
-          <button className="btn sm" disabled={readOnly} onClick={() => run('furnishing.setOffset', { id, from: it.host!.from === 'end' ? 'start' : 'end', u: Math.max(0, wall.length - it.host!.u) })}>{t('Mierz od', 'Measure from')} {it.host.from === 'end' ? wall.corners[0] : wall.corners[1]}</button>
-          <button className="btn sm" disabled={readOnly} onClick={() => run('furnishing.move', { id, at: sel.center, rot: sel.rot })}>{t('Odepnij od ściany', 'Detach from wall')}</button>
+function ItemProps({ r, catalog, readOnly, mode, run }: { r: Resolved; catalog: CatalogItem[]; readOnly: boolean; mode: 'basic' | 'pro'; run(type: string, p: unknown, label?: string): void }) {
+  if (!r) return <StateView kind="nothing-selected" compact />;
+  const it = r.item, id = it.id, wall = r.wall;
+  const corner = wall && it.host ? (it.host.from === 'end' ? wall.corners[1] : wall.corners[0]) : undefined;
+  return <>
+    <PropsSection tier="main">
+      <Select label="Product" value={it.product} disabled={readOnly} onChange={v => run('furnishing.setProduct', { id, product: v }, 'Replace product')}
+        options={catalog.filter(c => c.category === r.cat.category || c.key === it.product).map(c => ({ value: c.key, label: c.name.en }))} />
+      <Input key={id + (it.label ?? '')} label="Label" defaultValue={it.label ?? ''} disabled={readOnly} onBlur={e => { const v = e.target.value.trim(); if ((v || null) !== (it.label ?? null)) run('furnishing.setLabel', { id, label: v || null }, 'Label'); }} />
+      {it.host && wall
+        ? <FocusMark><NumberField label={`Axis from corner ${corner} (wall ${wall.id})`} value={it.host.u} min={0} max={wall.length} disabled={readOnly} onCommit={v => run('furnishing.setOffset', { id, u: v }, 'Axis from corner')} /></FocusMark>
+        : <FocusMark><NumberField label="Position X" value={r.center[0]} disabled={readOnly} onCommit={v => run('furnishing.move', { id, at: [v, r.center[1]], rot: r.rot }, 'Position')} /></FocusMark>}
+      {!it.host && <NumberField label="Position Y" value={r.center[1]} disabled={readOnly} onCommit={v => run('furnishing.move', { id, at: [r.center[0], v], rot: r.rot }, 'Position')} />}
+      <NumberField label="Rotation" kind="number" unit="°" value={it.rot} min={-360} max={360} disabled={readOnly} onCommit={v => run('furnishing.rotate', { id, rot: v }, 'Rotation')} />
+      <NumberField label="Mounting height (bottom)" value={r.z0} min={0} disabled={readOnly} onCommit={v => run('furnishing.setHeight', { id, z: v }, 'Mounting height')} />
+    </PropsSection>
+    <PropsSection tier="more" kind="furnishing-item" marked={!!it.size || !!it.clearance || (it.host?.gap ?? 0) > 0}>
+      <NumberField label="Width" value={r.cat.size.w} min={1} disabled={readOnly} onCommit={v => run('furnishing.setSize', { id, size: { ...r.cat.size, w: v } }, 'Size')} />
+      <NumberField label="Depth" value={r.cat.size.d} min={1} disabled={readOnly} onCommit={v => run('furnishing.setSize', { id, size: { ...r.cat.size, d: v } }, 'Size')} />
+      <NumberField label="Height" value={r.cat.size.h} min={1} disabled={readOnly} onCommit={v => run('furnishing.setSize', { id, size: { ...r.cat.size, h: v } }, 'Size')} />
+      <NumberField label="Free space in front" value={r.cat.clearance.front} min={0} disabled={readOnly} onCommit={v => run('furnishing.setClearance', { id, clearance: { front: v, side: r.cat.clearance.side } }, 'Free space in front')} />
+      {it.host && wall && <>
+        <NumberField label="Gap from the wall face" value={it.host.gap} min={0} disabled={readOnly} onCommit={v => run('furnishing.setOffset', { id, gap: v }, 'Gap from the wall')} />
+        <div className="ik-row">
+          <Button size="sm" disabled={readOnly} onClick={() => run('furnishing.setOffset', { id, from: it.host!.from === 'end' ? 'start' : 'end', u: Math.max(0, wall.length - it.host!.u) }, 'Measure from the other corner')}>Measure from {it.host.from === 'end' ? wall.corners[0] : wall.corners[1]}</Button>
+          <Button size="sm" disabled={readOnly} onClick={() => run('furnishing.move', { id, at: r.center, rot: r.rot }, 'Detach from the wall')}>Detach from the wall</Button>
         </div>
-        <Num label={t('Odsunięcie od lica', 'Gap from face')} value={it.host.gap} disabled={readOnly} onSet={v => run('furnishing.setOffset', { id, gap: v })} />
-      </>) : (<>
-        <Num label="X" value={sel.center[0]} min={-1e9} disabled={readOnly} onSet={v => run('furnishing.move', { id, at: [v, sel.center[1]] })} />
-        <Num label="Y" value={sel.center[1]} min={-1e9} disabled={readOnly} onSet={v => run('furnishing.move', { id, at: [sel.center[0], v] })} />
-        {sel.room && <button className="btn sm" disabled={readOnly} onClick={() => { const s = snapPlacement(a.ctx, sel.cat, sel.center, { roomHint: sel.room!.id, self: id, resolved: a.resolved }); if (s?.host) run('furnishing.move', { id, room: s.room, host: s.host }); }}>{t('Dosuń tyłem do ściany', 'Snap back to wall')}</button>}
-      </>)}
-      <Num label={t('Obrót', 'Rotation')} unit="°" value={it.rot} min={-360} disabled={readOnly} onSet={v => run('furnishing.rotate', { id, rot: v })} />
-      <Num label={t('Wysokość montażu (spód)', 'Mounting height (bottom)')} value={sel.z0} disabled={readOnly} onSet={v => run('furnishing.setHeight', { id, z: v })} />
-      <div className="fu-size">
-        {(['w', 'd', 'h'] as const).map(k => <Num key={k} label={{ w: t('Szer.', 'W'), d: t('Głęb.', 'D'), h: t('Wys.', 'H') }[k]} value={sel.cat.size[k]} min={1} disabled={readOnly} onSet={v => run('furnishing.setSize', { id, size: { ...sel.cat.size, [k]: v } })} />)}
-      </div>
-      <Num label={t('Strefa dojścia z przodu', 'Clearance in front')} value={sel.cat.clearance.front} disabled={readOnly} onSet={v => run('furnishing.setClearance', { id, clearance: { front: v, side: sel.cat.clearance.side } })} />
-      <p className="meta">{t('Góra', 'Top')} {n(sel.z1)} mm · {t('sufit', 'ceiling')} {n(sel.room?.clearHeight ?? 0)} mm</p>
-      {sel.cat.services.length > 0 && <><h3>{t('Przyłącza (zapotrzebowanie)', 'Services (requests)')}</h3>
-        <ul className="fu-svc">{sel.cat.services.map((s, i) => <li key={i}>? {SERVICE_LABEL[s.kind][locale]} – h {n(s.h)} mm</li>)}</ul>
-        <p className="meta">{t('Trafiają do składników „Światło i elektryka” i „Instalacje wod-kan” jako nierozwiązane punkty.', 'They appear in “Lighting & electrics” and “Plumbing” as unresolved points.')}</p></>}
-      <div className="fu-row">
-        <button className="btn sm" disabled={readOnly} onClick={() => run('furnishing.rotate', { id, rot: it.rot + 90 })}>{t('Obróć 90°', 'Rotate 90°')}</button>
-        <button className="btn sm danger" disabled={readOnly} onClick={() => run('furnishing.remove', { id })}>{t('Usuń', 'Delete')}</button>
-      </div>
-      {wallOf(sel.room, it.host?.wall) ? null : it.host ? <p className="fu-warn">{t('Ściana nie istnieje w pomieszczeniu – element nie jest ustawiony.', 'The wall is not in the room – the item is not placed.')}</p> : null}
-    </div>);
+      </>}
+    </PropsSection>
+    <PropsSection tier="technical" mode={mode}>
+      <p className="ik-muted">Top at {fmt(r.z1)} mm · ceiling {fmt(r.room?.clearHeight ?? 0)} mm · product {it.product}</p>
+      {r.cat.services.length > 0 && <ul>{r.cat.services.map((s, i) => <li key={i}><span>{SERVICE_LABEL[s.kind].en}</span><span>h {fmt(s.h)} mm</span></li>)}</ul>}
+    </PropsSection>
+  </>;
+}
+
+function PartProps({ part, a, readOnly, run }: { part: FurnishingPart; a: ReturnType<typeof analyze>; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+  return <>
+    <StateView kind="nothing-selected" compact />
+    <PropsSection tier="main" title="Checks">
+      <Checkbox label="Check door swings" checked={part.settings.swingChecks} disabled={readOnly} onChange={v => run('furnishing.setSettings', { swingChecks: v }, 'Door swing checks')} />
+      <NumberField label="Keep clear in front of doors" value={part.settings.doorZone_mm} min={0} disabled={readOnly} onCommit={v => run('furnishing.setSettings', { doorZone_mm: v }, 'Door zone')} />
+    </PropsSection>
+    <PropsSection tier="more" kind="furnishing-part">
+      <ul>{a.ctx.rooms.map(r => <li key={r.id}><span>{roomLabel(r)}</span><span>ceiling {fmt(r.clearHeight)} mm{r.clearHeightKnown ? '' : ' (assumed)'}</span></li>)}</ul>
+      <p className="ik-muted">{a.ctx.source === 'solution' ? 'Doors and their swings come from the floor plan.' : 'Door positions are not known – connect the floor plan level.'}</p>
+    </PropsSection>
+  </>;
 }

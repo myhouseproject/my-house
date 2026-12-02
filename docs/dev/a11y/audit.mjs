@@ -130,6 +130,14 @@ const pages = [
   { name: 'site-props', hash: '#/w/{ws}/c/{site}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.site' } },
   { name: 'site-list', hash: '#/w/{ws}/c/{site}', editor: { mode: 'basic', pane: 'list', type: 'myhouse.site' } },
   { name: 'site-props-pro', hash: '#/w/{ws}/c/{site}', editor: { mode: 'pro', pane: 'props', type: 'myhouse.site' } },
+  // ux-v2 S6a: the shared interiors editor – a bathroom (set created through its canvas action) with every pane, Pro,
+  // and a kitchen part with its Catalog
+  { name: 'bath-props', hash: '#/w/{ws}/c/{bath}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.bathroom' }, reflow: true },
+  { name: 'bath-catalog', hash: '#/w/{ws}/c/{bath}', editor: { mode: 'basic', pane: 'catalog', type: 'myhouse.bathroom' } },
+  { name: 'bath-list-pro', hash: '#/w/{ws}/c/{bath}', editor: { mode: 'pro', pane: 'list', type: 'myhouse.bathroom' } },
+  { name: 'bath-check', hash: '#/w/{ws}/c/{bath}', editor: { mode: 'basic', pane: 'check', type: 'myhouse.bathroom' } },
+  { name: 'kitchen-catalog', hash: '#/w/{ws}/c/{kitchen}', editor: { mode: 'basic', pane: 'catalog', type: 'myhouse.kitchen' } },
+  { name: 'kitchen-props-pro', hash: '#/w/{ws}/c/{kitchen}', editor: { mode: 'pro', pane: 'props', type: 'myhouse.kitchen' } },
   // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet
   // stays open across the hash navigations of this loop
   { name: 'create', hash: '#/create', reflow: true },
@@ -177,12 +185,19 @@ try {
   const site = await addPart('myhouse.site');
   await new Promise(r => setTimeout(r, 2500));   // autosave
   if (!site) throw new Error('could not create the Site part');
-  console.log(`audit parts: ${fin}, ${room}, ${site}`);
+  // ux-v2 S6a: a bathroom (choose its room when asked, then create the set) and a kitchen
+  const bath = await addPart('myhouse.bathroom');
+  await page.evaluate(() => document.querySelector('[data-testid^="ba-room-"]')?.click()); await new Promise(r => setTimeout(r, 800));
+  await page.evaluate(() => document.querySelector('[data-testid="ba-fitout"]')?.click()); await new Promise(r => setTimeout(r, 2500));
+  const kitchen = await addPart('myhouse.kitchen');
+  await new Promise(r => setTimeout(r, 2500));
+  if (!bath || !kitchen) throw new Error(`could not create the interiors parts (${bath}, ${kitchen})`);
+  console.log(`audit parts: ${fin}, ${room}, ${site}, ${bath}, ${kitchen}`);
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
       if (pg.hash?.includes('{model}') && !model) { console.log(`– ${pg.name}: no building model in the seeded project`); continue; }
-      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site))}`.replace('{model}', encodeURIComponent(model));
+      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site)).replace('{bath}', encodeURIComponent(bath)).replace('{kitchen}', encodeURIComponent(kitchen))}`.replace('{model}', encodeURIComponent(model));
       const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
       if (pg.editor) {
         // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh

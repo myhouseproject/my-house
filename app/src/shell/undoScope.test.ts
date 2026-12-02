@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inEditorScope } from './undoScope';
+import { inEditorScope, markRouted } from './undoScope';
 import type { Changeset } from '../core/model';
 
 const cs = (...commands: { type: string; target: string; payload?: unknown }[]) =>
@@ -16,6 +16,13 @@ describe('editor undo scope', () => {
   it('blocks changes that do not touch the open component', () => {
     expect(inEditorScope(cs({ type: 'core.createComponent', target: 'w/', payload: { id: 'other' } }), scope)).toBe(false);
     expect(inEditorScope(cs({ type: 'room.rename', target: 'w/other' }), scope)).toBe(false);
+  });
+  it('allows changes this editor routed to another part (dispatchTo / transact of a façade, ux-v2 S6a)', () => {
+    const routedCs = { ...cs({ type: 'furnishing.place', target: 'w/furniture' }), id: 'routed-1' } as Changeset;
+    expect(inEditorScope(routedCs, { ws: 'w', id: 'bath' })).toBe(false);
+    markRouted('routed-1', { ws: 'w', id: 'bath' });
+    expect(inEditorScope(routedCs, { ws: 'w', id: 'bath' })).toBe(true);
+    expect(inEditorScope(routedCs, scope)).toBe(false);
   });
   it('blocks an empty stack', () => { expect(inEditorScope(undefined, scope)).toBe(false); });
 });

@@ -4,13 +4,13 @@
 import type { ComponentTypePlugin } from '../../sdk';
 import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
-import { outputs } from './compute';
+import { checks, outputs } from './compute';
 import { BathroomPart, ICON, PART, TYPE_ID, emptyPart } from './model';
 import { planBathroomFitOut } from './template';
 
 const plugin = definePlugin({
   manifest: {
-    id: TYPE_ID, version: '2.0.0',
+    id: TYPE_ID, version: '2.1.0',
     name: { pl: 'Łazienka', en: 'Bathroom' },
     description: { pl: 'Jedno okno dla łazienki: wyposażenie, wod-kan, elektryka i okładziny jednego pomieszczenia we wspólnej wstążce; dane zostają w składnikach zestawu.', en: 'One window for a bathroom: fixtures, plumbing, electrics and cladding of one room in one ribbon; the data stays in the member components.' },
     category: 'interiors', icon: ICON,
@@ -27,13 +27,14 @@ const plugin = definePlugin({
       outputs: [
         output('summary', 'Table', { pl: 'Stan łazienki', en: 'Bathroom status' }),
         output('view', 'Drawing2D', { pl: 'Rzut łazienki', en: 'Bathroom plan' }),
+        output('checks', 'Table', { pl: 'Kontrole', en: 'Checks' }),
       ],
     },
     suggestedSources: [{ port: 'rooms', fromType: 'myhouse.model', fromPort: 'rooms' }, { port: 'placements', fromType: 'myhouse.furnishing', fromPort: 'placements' }, { port: 'points', fromType: 'myhouse.plumbing', fromPort: 'points' }, { port: 'layout', fromType: 'myhouse.cladding', fromPort: 'layout' }],
     capabilities: ['editor2d'], maturity: 'basic',
   },
   definition: { parts: { [PART]: definePart(BathroomPart, 1) }, create: () => ({ [PART]: emptyPart() }) },
-  outputs, commands,
+  outputs, commands, checks,
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });

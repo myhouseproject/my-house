@@ -1,4 +1,4 @@
-// kit.ts (a re-export of kernel/interiors/kit.ts), kitview.tsx and fixture-house.ts are copied verbatim into lighting,
+// kit.ts (a re-export of kernel/interiors/kit.ts) and fixture-house.ts are copied verbatim into lighting,
 // plumbing, kitchen and bathroom (types never import each other). This test fails when a copy drifts – edit furnishing/, then copy.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,7 +12,7 @@ import { EDGE_SNAP, snapPlacement } from './snap';
 
 const here = dirname(fileURLToPath(import.meta.url));
 describe('interiors kit copies', () => {
-  for (const f of ['kit.ts', 'kitview.tsx', 'fixture-house.ts']) for (const t of ['lighting', 'plumbing', 'kitchen', 'bathroom'])
+  for (const f of ['kit.ts', 'fixture-house.ts']) for (const t of ['lighting', 'plumbing', 'kitchen', 'bathroom'])
     it(`${t}/${f} equals furnishing/${f}`, () => expect(readFileSync(join(here, '..', t, f), 'utf8')).toBe(readFileSync(join(here, f), 'utf8')));
 });
 

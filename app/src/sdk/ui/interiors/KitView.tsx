@@ -1,22 +1,27 @@
-// INTERIORS KIT (view) – shared plan background for the interiors editors; COPIED verbatim into lighting, plumbing,
-// kitchen and bathroom (kit.test.ts checks the copies). SVG children for sdk/ui <Viewport>.
+// INTERIORS KIT (view) – the ONE shared plan background of the five interiors editors (furnishing, kitchen,
+// bathroom, lighting, plumbing). Until ux-v2 S6a it was copied byte for byte into each type folder as
+// `kitview.tsx`; the geometry it draws comes from kernel/interiors/kit.ts (one copy in the boot chunk). This module
+// is editor-only (React) and therefore lands in the lazy editor chunks, shared by all five.
 import type { ReactNode } from 'react';
-import { type Pt, type RoomContext, bbox, doorSwing, onWall, wallOf } from './kit';
+import { type Pt, type RoomContext, bbox, doorSwing, onWall, wallOf } from '../../../kernel/interiors/kit';
+import './interiors.css';
 
 export const pts = (p: Pt[]) => p.map(q => `${q[0]},${q[1]}`).join(' ');
 
+/** How a person names a room: number and name (the internal id only when it has neither). */
+export const roomLabel = (r: { id: string; number?: number | string; name?: string }) => [r.number ? String(r.number) : '', r.name ?? ''].filter(Boolean).join(' ') || r.id;
+
 /** Rooms (fill + outline), wall surface ids, door swings, opening gaps and room labels. */
-export function RoomsPlan({ ctx, px, activeRoom, showWalls = true, onRoom }: { ctx: RoomContext; px(n: number): number; activeRoom?: string; showWalls?: boolean; onRoom?(id: string): void }): ReactNode {
+export function RoomsPlan({ ctx, px, activeRoom, showWalls = true }: { ctx: RoomContext; px(n: number): number; activeRoom?: string; showWalls?: boolean }): ReactNode {
   return (
-    <g className="ik-plan">
+    <g className="ik-plan" aria-hidden="true">
       {ctx.rooms.map(r => (
         <g key={r.id}>
-          <polygon points={pts(r.polygon)} className={'ik-room' + (r.id === activeRoom ? ' on' : '')} strokeWidth={px(1.5)} onClick={onRoom ? () => onRoom(r.id) : undefined} />
+          <polygon points={pts(r.polygon)} className={'ik-room' + (r.id === activeRoom ? ' on' : '')} strokeWidth={px(1.5)} />
           {showWalls && r.walls.map(w => {
             const m = onWall(w, w.length / 2, px(14));
             return <text key={w.id} x={m[0]} y={m[1]} fontSize={px(10)} className="ik-wall-id" textAnchor="middle" dominantBaseline="middle">{w.id}</text>;
           })}
-          {showWalls && r.corners.map(c => <text key={c.name} x={c.at[0]} y={c.at[1]} dx={px(3)} dy={px(-3)} fontSize={px(9)} className="ik-corner">{c.name}</text>)}
           {r.openings.map(o => {
             const w = wallOf(r, o.wall); if (!w) return null;
             const a = onWall(w, o.u0), b = onWall(w, o.u1), sw = doorSwing(r, o);
@@ -29,7 +34,7 @@ export function RoomsPlan({ ctx, px, activeRoom, showWalls = true, onRoom }: { c
         </g>))}
       {ctx.rooms.map(r => {
         const b = bbox(r.polygon);
-        return <text key={'l' + r.id} x={(b[0] + b[2]) / 2} y={b[1] + px(18)} fontSize={px(12)} className="ik-room-label" textAnchor="middle">{r.id} · {r.name}</text>;
+        return <text key={'l' + r.id} x={(b[0] + b[2]) / 2} y={b[1] + px(18)} fontSize={px(12)} className="ik-room-label" textAnchor="middle">{roomLabel(r)}</text>;
       })}
     </g>);
 }
@@ -37,26 +42,6 @@ export function RoomsPlan({ ctx, px, activeRoom, showWalls = true, onRoom }: { c
 export function planBounds(ctx: RoomContext): [number, number, number, number] {
   return bbox(ctx.rooms.flatMap(r => r.polygon));
 }
-
-/** Screen → plan mm for a drop or click on the Viewport svg inside `host`. */
-export function clientToPlan(host: Element | null, clientX: number, clientY: number): Pt | undefined {
-  const svg = host?.querySelector('svg') as SVGSVGElement | null;
-  const m = svg?.getScreenCTM?.(); if (!svg || !m) return undefined;
-  const p = svg.createSVGPoint(); p.x = clientX; p.y = clientY;
-  const q = p.matrixTransform(m.inverse());
-  return [Math.round(q.x), Math.round(q.y)];
-}
-
-export const KIT_CSS = `
-.ik-room { fill: #FFFFFF; stroke: #111827; }
-.ik-room.on { fill: #EAF6F4; }
-.ik-wall-id { fill: #0F766E; font-weight: 600; }
-.ik-corner { fill: #6B7280; }
-.ik-gap { stroke: #FFFFFF; }
-.ik-gap.ik-window { stroke: #93C5FD; }
-.ik-swing { fill: rgba(107,114,128,.06); stroke: #6B7280; stroke-dasharray: 6 4; }
-.ik-room-label { fill: #374151; font-weight: 600; }
-`;
 
 interface D2Payload { items: { id: string; layer: string; kind: string; points: Pt[]; text?: string; style?: { stroke?: string; fill?: string; width_mm?: number; dash?: number[] } }[]; layers: { id: string; visible?: boolean }[] }
 /** Read-only SVG preview of a Drawing2D payload (mm), e.g. the plumber's sheet or a kitchen front elevation. */
