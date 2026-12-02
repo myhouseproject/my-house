@@ -18,7 +18,7 @@ export function WhyDialog({ req }: { req: { urn: string; field?: string } }) {
   const open = (l: WhyLink) => { whyStore.close(); navigate(R.component(snap.current!.workspace.id, l.component, { sel: [l.urn] })); };
   return (
     <Dialog open onClose={() => whyStore.close()} width={720} title={t('Dlaczego ta wartość?', 'Why is this value what it is?')} subtitle={req.urn + (req.field ? ` · ${req.field}` : '')}>
-      {!chain.length ? <EmptyState icon={I.info} compact text={t('Nie znaleziono tej wartości w wynikach obliczeń – składnik mógł nie zostać jeszcze przeliczony.', 'This value was not found in the computed outputs – the component may not be computed yet.')} /> : (
+      {!chain.length ? <EmptyState icon={I.info} compact text={t('Nie znaleziono tej wartości w wynikach obliczeń – składnik mógł nie zostać jeszcze przeliczony.', 'This value was not found in the results – the part may not be updated yet.')} /> : (
         <ol className="sh-why" aria-label={t('Łańcuch zależności', 'Dependency chain')}>
           {chain.map((l, i) => (
             <li key={i} className="sh-why__link" style={{ marginLeft: l.depth * 20 }}>

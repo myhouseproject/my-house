@@ -12,9 +12,14 @@ import { useNotices } from './NoticeHost';
 
 interface Item { id: string; title: string; body: string; actions: { label: string; run(): void; primary?: boolean }[] }
 
-/** Decisions plus the derived "To review" parts of the open project. */
+/** Start of this session: parts the user created since then are not announced (m-l, wave-2 acceptance). */
+const SESSION_START = new Date().toISOString();
+
+/** Decisions plus the derived "To review" parts of the open project. No notice for what the user just did: the part
+ *  open in the editor shows its own state, and a part created in this session is not "news" to its author. */
 export function useNotificationItems(): Item[] {
-  const { t, locale, snap, navigate } = useShell();
+  const { t, locale, snap, navigate, route } = useShell();
+  const openPart = route.page === 'component' ? route.id : undefined;
   const { decisions } = useNotices();
   const fromStore = decisions.map((d: Decision): Item => ({
     id: d.id, title: msg(locale, d.title), body: msg(locale, d.body),
@@ -22,7 +27,7 @@ export function useNotificationItems(): Item[] {
   }));
   const cur = snap.current;
   const review: Item[] = cur ? Object.values(cur.components)
-    .filter(lc => !lc.component.lifecycle.deleted && partState(snap.statuses[lc.component.id], snap.problems, lc.component.id).state === 'to-review')
+    .filter(lc => !lc.component.lifecycle.deleted && lc.component.id !== openPart && !((lc.component.lifecycle.created?.at ?? '') >= SESSION_START) && partState(snap.statuses[lc.component.id], snap.problems, lc.component.id).state === 'to-review')
     .map(lc => ({
       id: `review:${lc.component.id}`, title: t('notif.reviewTitle', { part: lc.component.name }), body: t('notif.reviewBody'),
       actions: [{ label: t('notif.open'), primary: true, run: () => navigate(R.component(cur.workspace.id, lc.component.id)) }],

@@ -55,12 +55,12 @@ export function DetailsPage({ lc, tab, onTab, onOpenEditor }: { lc: LoadedCompon
               <div className="ds-row" style={{ flexWrap: 'wrap', gap: 6 }}>{(c.tags ?? []).map(tag => <Pill key={tag}>{tag}</Pill>)}{!c.tags?.length && <span className="ds-muted">{t('Bez etykiet', 'No tags')}</span>}</div>
             </section>
             <section className="ds-card sh-section">
-              <h3 className="ds-h3">{t('Wejścia', 'Inputs')}</h3>
+              <h3 className="ds-h3">{t('Wejścia', 'Uses')}</h3>
               <ul className="sh-plainlist">{(plugin?.manifest.ports.inputs ?? []).map(p => {
                 const ks = c.connectors.filter(k => k.target.port === p.name);
                 return <li key={p.name}><strong>{L(p.label)}</strong> <span className="ds-muted">{p.contract}</span> – {ks.length ? ks.map(k => <button key={k.id} type="button" className="sh-link" onClick={() => open(String(k.source.component))}>{snap.current?.components[String(k.source.component)]?.component.name ?? String(k.source.component)}</button>) : <span className="ds-muted">{p.required ? t('wymagane, niepodłączone', 'required, not connected') : t('niepodłączone', 'not connected')}</span>}</li>;
-              })}{!plugin?.manifest.ports.inputs.length && <li className="ds-muted">{t('Brak wejść', 'No inputs')}</li>}</ul>
-              <h3 className="ds-h3">{t('Wyjścia', 'Outputs')}</h3>
+              })}{!plugin?.manifest.ports.inputs.length && <li className="ds-muted">{t('Brak wejść', 'Nothing')}</li>}</ul>
+              <h3 className="ds-h3">{t('Wyjścia', 'Used by')}</h3>
               <ul className="sh-plainlist">{(plugin?.manifest.ports.outputs ?? []).map(p => {
                 const ps = status?.ports.find(x => x.port === p.name);
                 const consumers = graph.edges.filter(e => e.source.component === c.id && e.source.port === p.name).map(e => e.target.component);
@@ -112,12 +112,12 @@ function Dependencies({ graph, id, onOpen }: { graph: Graph; id: ComponentId; on
       {view === 'list' ? (
         <div className="sh-details__grid">
           <div><h3 className="ds-h3">{t(`Źródła (${up.size})`, `Upstream (${up.size})`)}</h3>{up.size ? <ul className="sh-plainlist">{[...up].map(x => <Item key={x} x={x} />)}</ul> : <p className="ds-hint">{t('Brak – to jest źródło.', 'None – this is a source.')}</p>}</div>
-          <div><h3 className="ds-h3">{t(`Odbiorcy (${down.size})`, `Downstream (${down.size})`)}</h3>{down.size ? <ul className="sh-plainlist">{[...down].map(x => <Item key={x} x={x} />)}</ul> : <p className="ds-hint">{t('Nikt jeszcze nie korzysta z wyjść.', 'Nothing consumes the outputs yet.')}</p>}</div>
+          <div><h3 className="ds-h3">{t(`Odbiorcy (${down.size})`, `Used by (${down.size})`)}</h3>{down.size ? <ul className="sh-plainlist">{[...down].map(x => <Item key={x} x={x} />)}</ul> : <p className="ds-hint">{t('Nikt jeszcze nie korzysta z wyjść.', 'No part uses this yet.')}</p>}</div>
         </div>
       ) : (
         <div className="sh-depgraph" role="list" aria-label={t('Graf zależności', 'Dependency graph')}>
           {cols.map(cl => (
-            <div key={cl} className="sh-depgraph__col" role="listitem" aria-label={cl < 0 ? t(`${-cl} poziom w górę`, `${-cl} level(s) upstream`) : cl > 0 ? t(`${cl} poziom w dół`, `${cl} level(s) downstream`) : t('ten składnik', 'this component')}>
+            <div key={cl} className="sh-depgraph__col" role="listitem" aria-label={cl < 0 ? t(`${-cl} poziom w górę`, `${-cl} level(s) upstream`) : cl > 0 ? t(`${cl} poziom w dół`, `${cl} level(s) downstream`) : t('ten składnik', 'this part')}>
               {[...layer].filter(([, l]) => l === cl).map(([x]) => <button key={x} type="button" className={'sh-depgraph__node' + (x === id ? ' is-self' : '') + (node(x)?.external ? ' is-ghost' : '')} onClick={() => x !== id && onOpen(x)} aria-current={x === id ? 'true' : undefined}>{node(x)?.name ?? x}</button>)}
             </div>
           ))}
@@ -140,7 +140,7 @@ function Activity({ id, runtime }: { id: ComponentId; runtime: ReturnType<typeof
         <ul className="sh-plainlist">{[...pending].reverse().map(cs => <li key={cs.id}>{cs.label} <span className="ds-muted">· {fmtDateTime(cs.at, locale)} · {cs.author}</span></li>)}</ul></>}
       <h3 className="ds-h3">{t('Wersje', 'Versions')}</h3>
       {!hist ? <p className="ds-hint">…</p> : hist.length ? <ul className="sh-plainlist">{hist.map(h => <li key={h.id}>{h.message || h.id.slice(0, 7)} <span className="ds-muted">· {fmtDateTime(h.at, locale)}</span></li>)}</ul>
-        : <EmptyState compact icon={I.history} text={t('Brak zapisanych wersji tego składnika.', 'No saved versions of this component.')} />}
+        : <EmptyState compact icon={I.history} text={t('Brak zapisanych wersji tego składnika.', 'No saved versions of this part.')} />}
     </section>
   );
 }

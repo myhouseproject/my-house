@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Graph, GraphEdge, GraphNode } from '../canvas/graph';
-import { chainOf, changesetKey, depsColumns, depsRows, impactMatches, projectFacts, readStageCache, removeStageCache, writeStageCache } from './projectModel';
+import { chainOf, changesetKey, depsColumns, depsRows, impactEffects, impactMatches, projectFacts, readStageCache, removeStageCache, writeStageCache } from './projectModel';
 import type { TypeRegistry } from '../../sdk/plugin';
 
 const node = (id: string, type: string, category: string): GraphNode => ({ id, name: id, typeId: `myhouse.${type}`, category: category as never, freshness: 'fresh', inputs: [], outputs: [], planned: false, external: false, problems: 0 });
@@ -69,5 +69,29 @@ describe('"Undo this change everywhere" describes exactly what Undo reverts', ()
     expect(impactMatches(null, cs('a', 1))).toBe(false);
     expect(impactMatches({ changeset: cs('a', 1) }, undefined)).toBe(false);       // nothing left to undo
     expect(changesetKey(cs('a', 2))).not.toBe(changesetKey(cs('a', 1)));            // the effect re-runs on a merge
+  });
+});
+
+describe('effects of the last change (design wording, every affected part)', () => {
+  it('one entry per part with element counts; parts drawing from a changed part follow; the edited part is left out', () => {
+    const report = { items: [
+      { component: 'plan', change: 'recomputed', recordsChanged: 1 },
+      { component: 'massing', change: 'recomputed', recordsChanged: 1 },
+      { component: 'massing', change: 'recomputed', recordsChanged: 2 },
+      { component: 'schedule', change: 'needs-update' },
+      { component: 'costs', change: 'unchanged' },
+    ] };
+    const out = impactEffects(report, graph, 'plan');
+    const by = Object.fromEntries(out.map(e => [e.component, e]));
+    expect(by.plan).toBeUndefined();
+    expect(by.massing).toEqual({ component: 'massing', change: 'recomputed', elements: 3 });
+    expect(by.schedule.change).toBe('needs-update');
+    // the sheets (results unchanged, but they draw the massing and the section) and costs are listed as following
+    expect(by.sheets.change).toBe('follows');
+    expect(by.costs.change).toBe('follows');
+    expect(by.section.change).toBe('follows');
+  });
+  it('nothing changed → nothing listed', () => {
+    expect(impactEffects({ items: [{ component: 'plan', change: 'unchanged' }] }, graph, 'plan')).toEqual([]);
   });
 });

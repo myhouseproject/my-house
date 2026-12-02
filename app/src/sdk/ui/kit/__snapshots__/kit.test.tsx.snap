@@ -144,11 +144,11 @@ exports[`gallery (Settings › Design system) > renders every kit component (sna
 </span>
 <span class="ds-pill ds-pill--warning">
 <span class="ds-pill__glyph" aria-hidden="true">⚠</span>
-<span>Needs update</span>
+<span>To review</span>
 </span>
 <span class="ds-pill ds-pill--warning">
 <span class="ds-pill__glyph" aria-hidden="true">📌</span>
-<span>Pinned – source newer</span>
+<span>Kept at an older version</span>
 </span>
 <span class="ds-pill ds-pill--accent">
 <span class="ds-pill__glyph ds-spin-glyph" aria-hidden="true">◌</span>
@@ -997,7 +997,7 @@ exports[`gallery (Settings › Design system) > renders every kit component (sna
 <td>
 <span class="ds-pill ds-pill--warning">
 <span class="ds-pill__glyph" aria-hidden="true">⚠</span>
-<span>Needs update</span>
+<span>To review</span>
 </span>
 </td>
 <td style="text-align:right">

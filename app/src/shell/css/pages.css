@@ -415,3 +415,9 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 @media (prefers-reduced-motion: reduce) { .pj-card { transition: none; } }
 .pj-page a.ds-btn, .pj-panel a.ds-btn { text-decoration: none; }
 .pj-resume__facts dd.pj-dim { font-weight: 500; font-size: 15px; }
+/* Dependencies: the last change with "Undo this change everywhere" above the diagram (early in the tab order) */
+.pj-lastchange { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.pj-lastchange__text { margin: 0; flex: 1 1 auto; font-size: 13px; line-height: 20px; }
+.pj-lastchange__text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+/* Settings: every segmented control has a visible label above it */
+.sh-seglabel { display: block; font-size: 13px; font-weight: 600; margin: 8px 0 -4px; }

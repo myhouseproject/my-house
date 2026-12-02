@@ -12,7 +12,7 @@ import { R } from '../router';
 import { planTemplate, type TemplateId } from '../templates';
 import { STAGE_SETS } from '../../flows/stages';
 import { readStageCache, removeStageCache, toFixCount, type StageCacheEntry } from './projectModel';
-import { FactValue, StageBars, ToFixValue, lastChanged, remarksText, stageLabelKey, useFactFormat, useNextStepView, useProjectSummary } from './project';
+import { FactValue, StageBars, currentStageText, ToFixValue, lastChanged, remarksText, stageLabelKey, useFactFormat, useNextStepView, useProjectSummary } from './project';
 import { RP } from './routes';
 import { translate, type StringKey } from '../i18n';
 import { globalCommands } from '../commandRegistry';
@@ -85,7 +85,7 @@ function ResumeCard() {
         <div><h2 className="pj-h2">{ws.name}</h2>
           <p className="pj-sub">{recent ? t('home2.last', { part: summary.state.components[recent.id].component.name, when: fmtRelative(when, locale) }) : t('home2.lastNone', { when: fmtRelative(when, locale) })}</p></div>
         {cur && <div className="pj-resume__stage">
-          <span>{t('home2.stageOf', { n: cur.index + 1, m: summary.stages.length })} <strong>{t(stageLabelKey(summary.starting, cur.stage.id))}</strong></span>
+          <span>{currentStageText(t, { n: cur.index + 1, m: summary.stages.length, name: t(stageLabelKey(summary.starting, cur.stage.id)), state: cur.state, remarks: cur.remarks })}</span>
           <StageBars index={cur.index} total={summary.stages.length} states={summary.stages.map(s => s.state)} />
         </div>}
         {view && <p className="pj-resume__next"><strong>{t('next.label')}</strong> {view.text}</p>}
@@ -109,7 +109,8 @@ function stageText(t: ReturnType<typeof useShell>['t'], c: StageCacheEntry | und
   if (!c) return undefined;
   const set = STAGE_SETS[c.starting];
   const id = set.stages[c.index]?.id;
-  return { n: c.index + 1, m: c.total, name: id ? t(stageLabelKey(c.starting, id)) : c.label };
+  const name = id ? t(stageLabelKey(c.starting, id)) : c.label;
+  return { n: c.index + 1, m: c.total, name, text: currentStageText(t, { n: c.index + 1, m: c.total, name, state: c.state, remarks: c.remarks }) };
 }
 
 function OtherProject({ id }: { id: WorkspaceId }) {
@@ -122,7 +123,7 @@ function OtherProject({ id }: { id: WorkspaceId }) {
     <li>
       <a href={`#/w/${encodeURIComponent(id)}`} className="pj-other">
         <span className="pj-other__name"><strong>{w.name}</strong><span className="pj-sub">{when ? t('home2.lastNone', { when: fmtRelative(when, locale) }) : t('plist.parts', { n: w.components })}</span></span>
-        <span className="pj-other__stage">{st ? <><span>{t('home2.stageOf', { n: st.n, m: st.m })} <strong>{st.name}</strong></span><StageBars index={st.n - 1} total={st.m} /></> : <span className="pj-dim">{t('home2.stageUnknown')}</span>}</span>
+        <span className="pj-other__stage">{st ? <><span>{st.text}</span><StageBars index={st.n - 1} total={st.m} /></> : <span className="pj-dim">{t('home2.stageUnknown')}</span>}</span>
         <span className="pj-other__state">{w.attention > 0 ? <span className="pj-warn"><span aria-hidden="true">⚠ </span>{remarksText(t, w.attention)}</span> : <span className="pj-ok"><span aria-hidden="true">✓ </span>{t('home2.noRemarks')}</span>}</span>
       </a>
     </li>
@@ -238,7 +239,7 @@ export function ProjectsPage() {
                   <tr key={id}>
                     <th scope="row"><a className="pj-partlink" href={`#/w/${encodeURIComponent(id)}`} data-testid={`projects-row-${id}`}><span>{w.name}<span className="pj-folder"> · {t('plist.parts', { n: w.components })}</span></span></a></th>
                     <td className="pj-dim pj-col-kind">{c ? t(`proj.kind.${c.starting}` as StringKey) : t('plist.unknown')}</td>
-                    <td>{st ? <span>{st.n}/{st.m} · {st.name}</span> : <span className="pj-dim" title={t('home2.stageUnknown')}>{t('plist.unknown')}</span>}</td>
+                    <td>{st ? <span>{st.text}</span> : <span className="pj-dim" title={t('home2.stageUnknown')}>{t('plist.unknown')}</span>}</td>
                     <td>{(isOpen ? toFixCount(snap.problems) : w.attention) > 0 ? <span className="pj-warn"><span aria-hidden="true">⚠ </span>{t('plist.toFix', { n: isOpen ? toFixCount(snap.problems) : w.attention })}</span> : <span className="pj-ok"><span aria-hidden="true">✓ </span>{t('plist.ok')}</span>}</td>
                     <td className="pj-dim ds-num pj-col-changed">{fmtRelative(last(id) ?? (isOpen ? lastChanged(Object.values(snap.current!.components)) : undefined), locale)}</td>
                     <td className="pj-actions"><Menu size="sm" label={t('plist.more', { name: w.name })} items={[

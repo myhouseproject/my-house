@@ -99,4 +99,7 @@ export const EDITOR = {
   'ed2.missing': 'This part needs {what}. Suitable: {sources}.',
   'ed2.missingAny': 'any part that provides it',
   'ed2.choose': 'Choose one',
+  // ---- Uses dialog (wave-2 acceptance) ----
+  'io2.newVersion': 'New version to review',
+  'io2.keptOlder': 'Kept at an older version',
 } as const satisfies Record<string, string>;

@@ -9,7 +9,7 @@ import {
   type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow,
 } from '../../sdk/drawing';
 import { viewportFrame } from './layout';
-import { STAGE_LABEL, sheetNo, stageOf, type FinishLayoutIn, type ProductIn, type SheetPart, type SheetSetPart, type SurfaceSetIn, type TableIn } from './model';
+import { STAGE_LABEL, sheetNo, stageOf, type FinishLayoutIn, type ProductIn, type SheetPart, type SheetSetPart, type Stage, type SurfaceSetIn, type TableIn } from './model';
 
 export type Locale = 'pl' | 'en';
 const T = (l: Locale, pl: string, en: string) => (l === 'en' ? en : pl);
@@ -168,6 +168,8 @@ export interface RenderCtx {
   /** the stamp names the assumed values (Inwentaryzacja with assumed / unverified values). */
   assumed?: boolean;
   stamp?: string;
+  /** design stage of the project: the title block uses it while the set has no stage of its own. */
+  projectStage?: Stage;
 }
 
 function furniture(p: PlannedSheet, part: SheetSetPart, ctx: RenderCtx, index: number, total: number, scale: string): { prims: Prim[]; f: ReturnType<typeof frameOf>; w: number; h: number } {
@@ -175,7 +177,7 @@ function furniture(p: PlannedSheet, part: SheetSetPart, ctx: RenderCtx, index: n
   const f = frameOf(w, h);
   const room = p.room ? roomLabel(p.room) : part.room;
   const l = ctx.locale;
-  const stage = STAGE_LABEL[stageOf(part)].block[l];
+  const stage = STAGE_LABEL[part.stage ?? ctx.projectStage ?? stageOf(part)].block[l];
   const draft = ctx.revision === T(l, 'robocza', 'draft');
   const status = `${stage}${ctx.provisional ? ` · ${T(l, 'WSTĘPNY', 'PROVISIONAL')}` : draft ? ` · ${T(l, 'ROBOCZY', 'DRAFT')}` : ''}`;
   const no = p.kind === 'views' && p.sheet && !p.tableCont ? `${sheetNo(p.sheet.id)}  (${index + 1}/${total})` : `${index + 1} / ${total}`;

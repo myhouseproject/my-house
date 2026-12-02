@@ -32,3 +32,8 @@ export const makeT = (locale: Locale): T => (key, vars) => translate(locale, key
 
 /** Words that must never appear in UI strings (native vocabulary rule, ux.md principle 8). */
 export const FORBIDDEN_UI_WORDS = ['dataset', 'pipeline', 'lakehouse', 'refresh'];
+/** Data-platform phrases at the seams of the v2 UI (wave-2 acceptance): never in the English UI text of the catalog
+ *  nor in the English literals of shell screens (checked by shell/i18n.test.ts). v2 words instead: Project part,
+ *  Uses / Used by, "New part for this…", "To review", "updates itself", "Edit as text". */
+export const FORBIDDEN_EN_TERMS = ['new component', 'inputs', 'outputs', 'create source', 'needs update', 'field mapping', 'recomputes',
+  '3d nodes', 'raw canvas', 'empty component', 'record changed', 'records changed', 'payload', 'semantic', 'from yaml', 'never gate'];

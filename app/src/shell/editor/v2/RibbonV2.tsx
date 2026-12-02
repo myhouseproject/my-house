@@ -49,6 +49,32 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
   const panelId = `${uid}-panel`;
   const histRef = useRef<HTMLDivElement>(null);
   const hist = useRoving(histRef, 2);
+  const histBar = (
+    <div ref={histRef} role="toolbar" aria-label={labels.undoRedo} className="ds-toolbar ev2-hist" onKeyDown={hist.onKeyDown}>
+      {([['undo', undo, I.undo, 'Control+Z'], ['redo', redo, I.redo, 'Control+Shift+Z']] as const).map(([id, h, icon, keys], i) => (
+        <button key={id} type="button" data-rv="" tabIndex={i === hist.cur ? 0 : -1} onFocus={() => hist.setFocus(i)} data-testid={`rcmd-${id}`}
+          className={cx('ds-tbtn', 'ev2-cmd', h.reason && 'is-disabled')} aria-disabled={h.reason ? true : undefined} aria-keyshortcuts={keys}
+          title={h.reason ?? `${labels[id]} (${id === 'undo' ? 'Ctrl Z' : 'Ctrl Shift Z'})`} onClick={() => { if (!h.reason) h.run(); }}>
+          <Icon d={icon} size={18} /><span className="ds-tbtn__label">{labels[id]}</span>
+          {h.reason && <span className="ds-sr">. {h.reason}</span>}
+        </button>
+      ))}
+    </div>
+  );
+  // nothing to show on the command band (no tabs, no trailing command): one slim row – Undo / Redo stay at the
+  // ribbon's right next to Basic | Pro, no empty band (m-n)
+  if (!tabs.length && !(trailing && trailing.length)) {
+    return (
+      <div className="ev2-ribbon is-slim" role="region" aria-label={labels.ribbon} data-f6-region="ribbon">
+        <div className="ev2-ribbon__tabs">
+          <span className="ds-grow" />
+          {extra}
+          {histBar}
+          <Segmented size="sm" label={labels.mode} value={mode} onChange={onMode} options={[{ value: 'basic', label: labels.basic }, { value: 'pro', label: labels.pro }]} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="ev2-ribbon" role="region" aria-label={labels.ribbon} data-f6-region="ribbon">
       <div className="ev2-ribbon__tabs">
@@ -70,16 +96,7 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
         {cur && <CommandRow commands={cur.commands} label={T(cur.label)} locale={locale} />}
         <span className="ds-grow" />
         {trailing && trailing.length > 0 && <CommandRow commands={trailing} label={T(trailing[0].label)} locale={locale} className="ev2-trailing" />}
-        <div ref={histRef} role="toolbar" aria-label={labels.undoRedo} className="ds-toolbar ev2-hist" onKeyDown={hist.onKeyDown}>
-          {([['undo', undo, I.undo, 'Control+Z'], ['redo', redo, I.redo, 'Control+Shift+Z']] as const).map(([id, h, icon, keys], i) => (
-            <button key={id} type="button" data-rv="" tabIndex={i === hist.cur ? 0 : -1} onFocus={() => hist.setFocus(i)} data-testid={`rcmd-${id}`}
-              className={cx('ds-tbtn', 'ev2-cmd', h.reason && 'is-disabled')} aria-disabled={h.reason ? true : undefined} aria-keyshortcuts={keys}
-              title={h.reason ?? `${labels[id]} (${id === 'undo' ? 'Ctrl Z' : 'Ctrl Shift Z'})`} onClick={() => { if (!h.reason) h.run(); }}>
-              <Icon d={icon} size={18} /><span className="ds-tbtn__label">{labels[id]}</span>
-              {h.reason && <span className="ds-sr">. {h.reason}</span>}
-            </button>
-          ))}
-        </div>
+        {histBar}
       </div>
     </div>
   );

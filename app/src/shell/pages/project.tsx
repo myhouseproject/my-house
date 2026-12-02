@@ -9,8 +9,8 @@ import { useShell } from '../context';
 import { R } from '../router';
 import { downloadBundle } from '../overlays';
 import { isEmptyComponent, partsPristine } from '../editor/ModesStrip';
-import { STAGE_SETS, currentStage, nextStep, stageStatus, startingPointOf, type NextStep, type StageStatus, type StartingPoint } from '../../flows/stages';
-import { KIND_KEYS, projectFacts, writeStageCache, type Facts } from './projectModel';
+import { STAGE_SETS, currentStage, nextStep, stageStatus, startingPointOf, type NextStep, type StageDef, type StageStatus, type StartingPoint } from '../../flows/stages';
+import { projectFacts, writeStageCache, type Facts } from './projectModel';
 import { isSourcePart, partState, type PartStateInfo } from '../parts';
 import type { StringKey } from '../i18n';
 
@@ -51,6 +51,7 @@ export function useProjectSummary(): ProjectSummary | null {
       state, statuses: snap.statuses, problems: snap.problems,
       isEmpty: (id: ComponentId) => empty.get(id) ?? false,
       isPlanned: (type: string) => !registry.get(type) || registry.get(type)!.manifest.maturity === 'planned',
+      isComplete: (id: ComponentId, stage: StageDef) => partCompleteForStage(state.components[id], stage),
     };
     const starting = startingPointOf(state);
     const set = STAGE_SETS[starting];
@@ -63,14 +64,26 @@ export function useProjectSummary(): ProjectSummary | null {
   }, [state, snap.statuses, snap.problems, snap.outputs, registry]);
   useEffect(() => {
     if (!summary?.current) return;
-    writeStageCache(summary.state.workspace.id, { index: summary.current.index, total: summary.stages.length, label: summary.current.stage.label, toFix: summary.facts.toFix, at: new Date().toISOString(), starting: summary.starting });
+    writeStageCache(summary.state.workspace.id, { index: summary.current.index, total: summary.stages.length, label: summary.current.stage.label, toFix: summary.facts.toFix, at: new Date().toISOString(), starting: summary.starting, state: summary.current.state, remarks: summary.current.remarks });
   }, [summary]);
   return summary;
 }
 
+/** "Massing and roof" is not Done while the building model has no roof (the model keeps its roofs in a `roofs`
+ *  list of its own part; read generically – the shell never imports a type). Other parts: complete when started. */
+export function partCompleteForStage(lc: LoadedComponent | undefined, stage: StageDef): boolean {
+  if (!lc) return false;
+  if (stage.id === 'massing' && lc.component.type.id === 'myhouse.model') {
+    return Object.values(lc.parts as Record<string, unknown>).some(p => Array.isArray((p as { roofs?: unknown } | null)?.roofs) && (p as { roofs: unknown[] }).roofs.length > 0);
+  }
+  return true;
+}
+
+/** The one display name of a type (its manifest name) – the same in the New part menu, the Parts table, the rail
+ *  (shortened, shell/parts.ts railLabel) and as the default name of a new part. */
 export function useKindLabel() {
-  const { t, typeName } = useShell();
-  return (typeId: string) => (KIND_KEYS[typeId] ? t(KIND_KEYS[typeId] as StringKey) : typeName(typeId));
+  const { typeName } = useShell();
+  return (typeId: string) => typeName(typeId);
 }
 export const stageLabelKey = (set: StartingPoint, id: string) => `stage.${set}.${id}` as StringKey;
 
@@ -122,6 +135,12 @@ export function useFactFormat() {
 // ---------- stage strip ----------
 export function stageStateText(t: ReturnType<typeof useShell>['t'], s: StageStatus) {
   return s.state === 'remarks' ? (s.remarks === 1 ? t('stages.state.remark') : t('stages.state.remarks', { n: s.remarks })) : t(`stages.state.${s.state}` as StringKey);
+}
+/** The current stage in ONE wording for Home, Projects and the project page: "Stage 2 of 6: Floor plan · 1 remark".
+ *  The state is the same word the stage strip shows (Done / In progress / Not started / n remarks). */
+export function currentStageText(t: ReturnType<typeof useShell>['t'], c: { n: number; m: number; name: string; state?: StageStatus['state']; remarks?: number }): string {
+  const state = c.state ? stageStateText(t, { state: c.state, remarks: c.remarks ?? 0 } as StageStatus) : '';
+  return `${t('home2.stageOf', { n: c.n, m: c.m })} ${c.name}${state ? ` · ${state}` : ''}`;
 }
 const STAGE_GLYPH = { done: '✓', remarks: '⚠', progress: '◐', 'not-started': '' } as const;
 
@@ -211,7 +230,7 @@ const ENTRIES: Entry[] = [
 /** "New part": a menu of the ten kinds; an entry opens the creation sheet with the type chosen (the sheet connects the
  *  new part to what it needs). Planned kinds are marked "Coming later" and cannot be created. */
 export function NewPartMenu({ ws }: { ws: string }) {
-  const { t, overlays, registry, isPhone } = useShell();
+  const { t, overlays, registry, isPhone, typeName } = useShell();
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -243,7 +262,7 @@ export function NewPartMenu({ ws }: { ws: string }) {
             return (
               <button key={e.id} type="button" role="menuitem" className="pj-newpart__item" data-testid={`newpart-${e.id}`} aria-disabled={later || undefined}
                 onClick={() => { if (!later) pick(e.type); }}>
-                <span><strong>{t(`newpart.${e.id}` as StringKey)}</strong>{later && <span className="pj-newpart__later"> · {t('newpart.later')}</span>}<br />
+                <span><strong>{typeName(e.type)}</strong>{later && <span className="pj-newpart__later"> · {t('newpart.later')}</span>}<br />
                   <span className="pj-newpart__d">{t(`newpart.${e.id}.d` as StringKey)}</span></span>
               </button>
             );

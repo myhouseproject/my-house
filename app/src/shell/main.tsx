@@ -1,6 +1,6 @@
 // Shell entry: export ShellApp({ runtime, registry }). The tech lead swaps the app entry during integration;
 // app/src/App.tsx stays untouched. Demo: app/shell-demo.html → src/shell/dev/demo.tsx (fake runtime + registry).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import '../ds/tokens.css';
 import '../ds/ds.css';
 import './css/base.css';
@@ -20,6 +20,7 @@ import { NewWorkspaceHost, StartingPointRecorder, WorkflowAutoAssign } from './f
 import { PhoneSwitcher, useTabSync } from './TabBar';
 import { classifyToast, notify } from './notify/notify';
 import { ErrorNotice, MessageSlot } from './notify/NoticeHost';
+import { notifier } from './notify/notify';
 import type { Route } from './router';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
@@ -108,6 +109,10 @@ function Shell() {
   }, [s.prefsState.display, s.prefsState.mode]);
 
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  // a page error belongs to the page it happened on: it never follows the user to Projects, Settings or another part
+  const pageKey = route.page === 'component' ? `${route.page}:${route.ws}/${route.id}` : route.page === 'workspace' ? `${route.page}:${route.ws}` : route.page;
+  const shownPage = useRef(pageKey);
+  useEffect(() => { if (shownPage.current !== pageKey) { shownPage.current = pageKey; notifier.dismissError(); } }, [pageKey]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');

@@ -139,6 +139,10 @@ Editors that only call `frame.setRibbon` / `setStatus` are shown in the same fra
 `insert` → "Insert", `analyze` → "Check", `view` → view bar "View options"; status items → hint + facts. Their own side
 panels stay inside the canvas until they migrate. Developer mode shows a "Legacy chrome" badge; the conformance
 report says `legacy chrome (setRibbon)`. `frame.notify` is routed by the policy (success/neutral → status bar,
-warning → the single message, danger → the error banner – through `notify()` of shell/notify). Status items keep their tones.
+warning → the single message, danger → the status bar of that part in the danger tone – never a page banner that
+follows the user to other pages; remarks belong to the Check pane). Status items keep their tones. Identical
+`setRibbon` / `setStatus` publications (same visible shape) do not re-render the host, and the ribbon runs the latest
+`onClick` by command id – re-publishing from an effect on every render is safe (wave-2 N1). A declaration with no
+tabs and no trailing command gets a slim ribbon (Undo / Redo + Basic | Pro), never an empty command band.
 
 An editor is **migrated** when it calls `useEditorChrome` and renders nothing but the canvas.

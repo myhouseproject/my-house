@@ -2,6 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { AUTOSAVE_NOTIFY_AFTER, classifyToast, createNotifier, createSaveStatus, messageDuration, retryDelay } from './notify';
 
 describe('notify service (spec §7, E04-F01-S04)', () => {
+  it('m-m: a result shown before the status bar mounted moves there – never in two places', () => {
+    const n = createNotifier();
+    n.notify({ kind: 'result', text: 'Created "Finishes"', undo: () => undefined });
+    expect(n.get().message?.text).toBe('Created "Finishes"');
+    n.claimStatus();
+    expect(n.get().message).toBeNull();
+    expect(n.get().status?.text).toBe('Created "Finishes"');
+    // a transient stays in the single slot
+    n.notify({ kind: 'transient', text: 'Link copied' });
+    n.claimStatus();
+    expect(n.get().message?.text).toBe('Link copied');
+  });
   it('routes each kind to its place', () => {
     const n = createNotifier();
     n.notify({ kind: 'transient', text: 'Link copied' });

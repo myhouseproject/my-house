@@ -55,23 +55,21 @@ export function NotFoundPage() {
 export function SettingsPage({ section }: { section?: string }) {
   const { t, locale, prefs, prefsState, navigate, runtime } = useShell();
   const toast = useToast();
-  const tab = section === 'ds' ? 'ds' : 'personal';
+  // Developer tools (design system gallery, developer mode) are not user settings: a Developer tab, shown in Pro, in
+  // developer mode or in a development build only
+  const showDev = prefsState.mode === 'pro' || !!prefsState.devMode || !!import.meta.env?.DEV;
+  const tab = section === 'ds' && showDev ? 'ds' : 'personal';
   return (
     <div className="sh-page">
       <header className="sh-pagehead"><h1 className="ds-h1">{t('set.title')}</h1></header>
       <Tabs label={t('set.title')} value={tab} onChange={v => navigate({ page: 'settings', section: v === 'personal' ? undefined : v }, { replace: true })}
-        items={[{ id: 'personal', label: t('set.personal') }, { id: 'ds', label: t('set.ds') }]} />
+        items={[{ id: 'personal', label: t('set.personal') }, ...(showDev ? [{ id: 'ds', label: t('dev.title') }] : [])]} />
       {tab === 'personal' && <>
         <section className="ds-card sh-section">
-          <h2 className="ds-h3">{t('set.language')}</h2>
+          <h2 className="ds-h3" id="set-h-language">{t('set.language')}</h2>
           <Segmented label={t('set.language')} value={locale} onChange={l => prefs.setLocale(l)} options={[{ value: 'pl', label: 'Polski' }, { value: 'en', label: 'English' }]} />
         </section>
         <PersonalDisplay />
-        <section className="ds-card sh-section">
-          <h2 className="ds-h3">{t('dev.title')}</h2>
-          <label className="sh-check"><input type="checkbox" checked={!!prefsState.devMode} onChange={e => prefs.setDevMode(e.target.checked)} /> {t('dev.mode')}</label>
-          <p className="ds-hint" style={{ margin: 0 }}>{t('dev.lead')}</p>
-        </section>
         <section className="ds-card sh-section">
           <h2 className="ds-h3">{t('nav.sources')}</h2>
           <p className="ds-hint" style={{ margin: 0 }}>{t('set.sources')}</p>
@@ -83,7 +81,17 @@ export function SettingsPage({ section }: { section?: string }) {
           <div><Button icon={I.download} onClick={() => void downloadBundle(runtime).then(() => toast({ text: t('wsp.exported') }))}>{t('wsp.export')}</Button></div>
         </section>
       </>}
-      {tab === 'ds' && <DsGallery />}
+      {tab === 'ds' && <>
+        <section className="ds-card sh-section">
+          <h2 className="ds-h3">{t('dev.mode')}</h2>
+          <label className="sh-check"><input type="checkbox" checked={!!prefsState.devMode} onChange={e => prefs.setDevMode(e.target.checked)} /> {t('dev.mode')}</label>
+          <p className="ds-hint" style={{ margin: 0 }}>{t('dev.lead')}</p>
+        </section>
+        <section className="ds-card sh-section">
+          <h2 className="ds-h3">{t('set.ds')}</h2>
+          <DsGallery />
+        </section>
+      </>}
     </div>
   );
 }
@@ -99,10 +107,14 @@ function PersonalDisplay() {
       <h2 className="ds-h3">{t('set.display')}</h2>
       <p className="ds-hint" style={{ margin: 0 }}>{t('set.displayLead')}</p>
       <div className="sh-form">
+        <span className="sh-seglabel" id="set-l-units">{t('set.units')}</span>
         <Segmented label={t('set.units')} value={d.units} onChange={v => prefs.setDisplay({ units: v })} options={[{ value: 'mm', label: 'mm' }, { value: 'cm', label: 'cm' }, { value: 'm', label: 'm' }]} />
         <p className="ds-hint" style={{ margin: 0 }}>{t('set.unitsExample', { v: formatDisplayLength(2650, d.units, prefsState.locale) })}</p>
+        <span className="sh-seglabel" id="set-l-density">{t('set.density')}</span>
         <Segmented label={t('set.density')} value={d.density} onChange={v => prefs.setDisplay({ density: v })} options={[{ value: 'comfortable', label: t('set.comfortable') }, { value: 'compact', label: t('set.compact') }]} />
+        <span className="sh-seglabel" id="set-l-keyboard">{t('set.keyboard')}</span>
         <Segmented label={t('set.keyboard')} value={d.keyboard} onChange={v => prefs.setDisplay({ keyboard: v })} options={[{ value: 'default', label: t('set.kbDefault') }, { value: 'cad', label: t('set.kbCad') }]} />
+        <span className="sh-seglabel" id="set-l-touch">{t('set.touch')}</span>
         <Segmented label={t('set.touch')} value={d.touch ? 'on' : 'off'} onChange={v => prefs.setDisplay({ touch: v === 'on' })} options={[{ value: 'off', label: t('set.off') }, { value: 'on', label: t('set.on') }]} />
       </div>
       <p className="ds-hint" style={{ margin: 0 }}>{t('set.syncLead')}</p>

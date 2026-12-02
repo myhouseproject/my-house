@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Freshness } from '../core/model';
-import { isSourcePart, partGroup, partShortKey, partState } from './parts';
-import { SHELL } from './i18n/shell';
+import { isSourcePart, partGroup, partState, railLabel } from './parts';
 
 describe('part states (E04-F02-S01: v1 freshness → plain v2 states)', () => {
   const st = (freshness: Freshness) => ({ freshness });
@@ -25,8 +24,19 @@ describe('part states (E04-F02-S01: v1 freshness → plain v2 states)', () => {
     expect(partGroup('myhouse.site')).toBe('surroundings');
     expect(partGroup('myhouse.sheet')).toBe('documents');
     expect(partGroup('x.unknown')).toBe('documents');
-    for (const t of ['floorplan', 'model', 'site', 'sheet', 'schedule', 'survey']) expect(SHELL[partShortKey('myhouse.' + t) as keyof typeof SHELL]).toBeTruthy();
-    expect(partShortKey('x.unknown')).toBeUndefined();
+  });
+  it('m-o: one display name per type (manifest name); the rail label is always a word taken from it', async () => {
+    const { BUILTIN_TYPES } = await import('../sdk/catalog');
+    for (const p of BUILTIN_TYPES) {
+      const name = p.manifest.name.en;
+      const short = railLabel(p.manifest.id, name);
+      expect(short.length, `${p.manifest.id}: ${short}`).toBeLessThanOrEqual(11);
+      expect(name.toLowerCase().includes(short.toLowerCase()), `${p.manifest.id}: "${short}" from "${name}"`).toBe(true);
+    }
+    expect(railLabel('myhouse.site', 'Site context')).toBe('Site');
+    expect(railLabel('myhouse.model', 'Building model')).toBe('Model');
+    expect(railLabel('myhouse.cladding', 'Finishes')).toBe('Finishes');
+    expect(railLabel('myhouse.section', 'Section / elevation')).toBe('Section');
   });
   it('S5 options: an empty part is "Not started", an up-to-date source is "Loaded"; remarks and review win', () => {
     expect(partState(st('fresh'), none, 'p', { empty: true })).toEqual({ state: 'not-started', n: 0 });

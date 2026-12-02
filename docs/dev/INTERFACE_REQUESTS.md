@@ -1549,3 +1549,43 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
     before S5's `create` page (which must stay last). Bench scripts run locally: page timing median 537 ms (budget
     1500), phone profile 59 fps / interactive 844 ms, engine benchmarks pass. Note for S5: e2e `option-switch` now takes
     ~18 s (was ~4 s) – it waits 15 s for `.sh-typecard`, which the New-part sheet no longer renders.
+
+## Wave-2 acceptance fixes
+
+Fixes for the architect acceptance test of main d808038 (branch fix/wave2-acceptance). Edits outside `shell/pages`,
+`shell/editor` (non-phone) and `shell/*.tsx`:
+
+- `flows/stages.ts` (+ `stages.test.ts`): additive `StageDef.required` (types a stage cannot be Done without),
+  `StageInput.isComplete(id, stage)` and `StageStatus.missing` / `incomplete`. New house: Plot needs a site,
+  Floor plan a floor plan, Massing and roof a building model (the shell's `isComplete` asks for a roof),
+  Documentation a sheet; a stage with a missing / incomplete required part is "In progress", and the Next step opens
+  the incomplete part or adds the missing type. Renovation stages unchanged (N5).
+- `types/sheet/pages.ts`, `types/sheet/editor/SheetEditor.tsx`: additive `RenderCtx.projectStage`; the title block
+  uses the set's own stage, else the project's design stage (concept / permit / construction; as-built → survey) –
+  no more "PERMIT DESIGN" on a concept project; the Stage select shows the effective stage (N5).
+- `types/model/editor/ModelEditor.tsx`: English "3D nodes" → "3D elements"; `types/site/editor.tsx`: "Raw canvas" →
+  "Not placed on a map", and the map icon-tool row is not rendered when a host frame shows the same tools on the
+  ribbon (desktop; phone and no-frame unchanged) (items 4, 10).
+- `types/cladding/editor.tsx`: options A/B/C are no longer published as ribbon commands nor drawn as a second row
+  inside a host (the host's option switcher shows them; phone and no-frame unchanged) (item 10).
+- `sdk/ui/kit/tokens.ts` (+ kit snapshot): freshness `stale` English label "Needs update" → "To review",
+  `pinned-behind` → "Kept at an older version" (same words as the part states) (items 4, 5).
+- `shell/notify/notify.ts` (+ test): a result shown in the single message slot before the status bar mounted moves to
+  the status bar when it claims the slot – never shown twice (m-m). `shell/notify/NotificationsMenu.tsx`: no
+  "needs a look" notice for the part open in the editor or for a part created in this session (m-l).
+- `shell/parts.ts` (+ test): `partShortKey` / `part.short.*` replaced by `railLabel(typeId, displayName)` – the rail
+  label is a word of the type's manifest name; `shell/pages/projectModel.ts` `KIND_KEYS` and the `kind.*` /
+  `newpart.<type>` labels removed – Parts table, New part menu, rail and breadcrumb all use the manifest name (m-o).
+- `shell/i18n/*`: English seam wording (New part, Uses / Used by, New part for this…, Use the new version, To review,
+  updates itself, Match fields…, Edit connections …) and new keys for Dependencies (`deps.undoneBar`, `deps.what.*`,
+  `deps.effect.follows` …) and the Uses dialog (`io2.*`); `FORBIDDEN_EN_TERMS` + an i18n test over the catalog and
+  the English literals of shell screens (item 4). `shell/canvas/keyboard.ts` (+ `graph.test.ts`),
+  `shell/mapping/slot.tsx`: same wording.
+- `shell/main.tsx`: the page error banner is dismissed when the page (route) changes – it never follows the user to
+  Projects / Settings; editors' `frame.notify(…, 'danger')` now goes to that part's status bar (danger tone) instead
+  of the page banner (m-k). `docs/dev/editor-contract.md` updated (routing, identical publications, slim ribbon).
+- `shell/css/pages.css`: Dependencies last-change bar, Settings segmented-control labels.
+- `app/index.html` / `app/shell-demo.html`: English page titles (`lang="en"`).
+- Not changed (out of scope / other owners): the Polish option summary in the Finishes option switcher
+  ("0 m² wykończeń; płytki 0 szt." – computed in `types/cladding`), Polish remark texts of the floor plan
+  (`types/floorplan`, S3), "Plot and garden" as the name of a Home starting point (not a type).

@@ -8,7 +8,7 @@ import { pageToSvg, templateOf, VIEW_TEMPLATES, type Drawing } from '../../../sd
 import { summarizeSources } from '../compute';
 import { nextId } from '../commands';
 import { arrangeViews, placeOn, viewSize, viewportFrame, type ArrangeItem } from '../layout';
-import { SCALE_PRESETS, SHEETS, STAGES, STAGE_LABEL, SheetSetSchema, sheetNo, stageOf, watermarkOf, type SheetOutput, type SheetSetPart, type ViewportPart } from '../model';
+import { SCALE_PRESETS, SHEETS, STAGES, STAGE_LABEL, SheetSetSchema, sheetNo, stageOf, watermarkOf, type SheetOutput, type Stage, type SheetSetPart, type ViewportPart } from '../model';
 import { planSheets, renderSheet, sourcesOf, type RenderCtx } from '../pages';
 import { download, fileName, pdfBytes, sha256Hex } from './export';
 import './sheet.css';
@@ -39,8 +39,12 @@ export default function SheetEditor(props: EditorProps) {
   const nextRev = part.revisions.length < 26 ? String.fromCharCode(65 + part.revisions.length) : `R${part.revisions.length + 1}`;
   const wsName = project?.workspace?.name ?? component.component.workspace;
   const wm = watermarkOf(part, out?.preflight ?? []);
-  const ctxFor = (revision: string, provisional: boolean): RenderCtx => ({ locale, project: wsName, revision, date: today(), provisional, assumed: provisional && wm.assumed, stamp: `${component.component.id} · ${t('rew.', 'rev.')} ${revision} · ${today()}` });
-  const previewCtx = useMemo(() => ctxFor(issued ? issued.id : t('robocza', 'draft'), wm.stamp), [issued, locale, wsName, wm.stamp, wm.assumed]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the project's design stage (project page "Design stage") drives the title block while the set has none of its own
+  const wsStage = project?.workspace?.stage;
+  const projectStage: Stage = wsStage === 'concept' || wsStage === 'construction' ? wsStage : wsStage === 'as_built' ? 'survey' : 'permit';
+  const shownStage: Stage = part.stage ?? projectStage;
+  const ctxFor = (revision: string, provisional: boolean): RenderCtx => ({ locale, project: wsName, projectStage, revision, date: today(), provisional, assumed: provisional && wm.assumed, stamp: `${component.component.id} · ${t('rew.', 'rev.')} ${revision} · ${today()}` });
+  const previewCtx = useMemo(() => ctxFor(issued ? issued.id : t('robocza', 'draft'), wm.stamp), [issued, locale, wsName, wm.stamp, wm.assumed, projectStage]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useMemo(() => (p ? renderSheet(p, idx, planned.length, part, src, previewCtx) : null), [p, idx, planned.length, part, src, previewCtx]);
   const svg = useMemo(() => (page ? pageToSvg(page, { picks: true, idPrefix: `pv${idx}` }) : ''), [page, idx]);
   const viewConns = component.component.connectors.filter(k => k.target.port === 'view');
@@ -258,7 +262,7 @@ export default function SheetEditor(props: EditorProps) {
           </> : <>
             <div className="sh-head">{t('Zestaw arkuszy', 'Sheet set')}</div>
             <label>{t('Tytuł', 'Title')} <input type="text" value={part.title} disabled={readOnly} onChange={e => e.target.value && dispatch('sheet.setProps', { title: e.target.value })} /></label>
-            <label>{t('Etap', 'Stage')} <select value={stageOf(part)} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { stage: e.target.value })}>
+            <label>{t('Etap', 'Stage')} <select value={shownStage} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { stage: e.target.value })}>
               {STAGES.map(s => <option key={s} value={s}>{STAGE_LABEL[s][locale]}</option>)}</select></label>
             <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.preliminary} onChange={e => dispatch('sheet.setProps', { preliminary: e.target.checked })} />{t('Wydanie wstępne (znak „WSTĘPNY”)', 'Preliminary issue (“PROVISIONAL” stamp)')}</label>
             {(out?.preflight.length ?? 0) > 0 && stageOf(part) !== 'survey' && <p className="meta" role="note">{t(`${out!.preflight.length} wartości na arkuszach nie pochodzi z pomiaru. W etapie „${STAGE_LABEL[stageOf(part)].pl}” to wartości projektowe – bez znaku wodnego. Znak „WSTĘPNY – ZAWIERA WARTOŚCI ZAŁOŻONE” dotyczy inwentaryzacji.`, `${out!.preflight.length} values on the sheets are not measured. In the “${STAGE_LABEL[stageOf(part)].en}” stage they are design values – no watermark. The “contains assumed values” stamp is for as-built surveys.`)}</p>}

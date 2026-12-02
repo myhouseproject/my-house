@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FORBIDDEN_UI_WORDS, STRINGS, V2_STRINGS, translate, type StringKey } from './i18n';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { FORBIDDEN_EN_TERMS, FORBIDDEN_UI_WORDS, STRINGS, V2_STRINGS, translate, type StringKey } from './i18n';
 import { SHELL } from './i18n/shell';
 import { EDITOR } from './i18n/editor';
 import { PROJECT } from './i18n/project';
@@ -14,6 +16,30 @@ describe('i18n', () => {
   });
   it('never uses Fabric/data-engineering words in UI strings (native vocabulary)', () => {
     for (const [key, pair] of Object.entries(STRINGS)) for (const s of pair) for (const w of FORBIDDEN_UI_WORDS) expect(s.toLowerCase().includes(w), `${key}: ${s}`).toBe(false);
+  });
+  it('never uses data-platform phrases in English UI text (catalog + shell screens + listed seams)', () => {
+    const hits: string[] = [];
+    const check = (where: string, s: string) => { const l = s.toLowerCase(); for (const w of FORBIDDEN_EN_TERMS) if (l.includes(w)) hits.push(`${where}: "${s}" (${w})`); };
+    for (const [key, [, en]] of Object.entries(STRINGS)) check(key, en);
+    for (const [key, en] of Object.entries(V2_STRINGS)) check(key, en);
+    // English literals of the shell screens: the second argument of t('pl', 'en') / L('pl', 'en') pairs and
+    // `pl ? '…' : '…'` choices (phone screens belong to S6p; dev tools are not user screens)
+    const dir = join(__dirname);
+    const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+    const files = walk(dir).filter(f => /\.tsx?$/.test(f) && !/\.test\./.test(f) && !/[\\/](phone|dev|i18n)[\\/]/.test(f));
+    const pair = /\b(?:t|L|tt)\(\s*(['`])(?:(?!\1)[^\\]|\\.)*\1\s*,\s*(['`])((?:(?!\2)[^\\]|\\.)*)\2/g;
+    const choice = /\?\s*'(?:[^'\\]|\\.)*'\s*:\s*'((?:[^'\\]|\\.)*)'/g;
+    for (const f of files) {
+      const src = readFileSync(f, 'utf8');
+      for (const m of src.matchAll(pair)) check(f.slice(dir.length + 1), m[3]);
+      for (const m of src.matchAll(choice)) check(f.slice(dir.length + 1), m[1]);
+    }
+    // seams outside the shell named by the acceptance review (model status, site placement)
+    for (const f of ['../types/model/editor/ModelEditor.tsx', '../types/site/editor.tsx']) {
+      const src = readFileSync(join(dir, f), 'utf8');
+      for (const w of ['3D nodes', 'Raw canvas']) if (src.includes(w)) hits.push(`${f}: ${w}`);
+    }
+    expect(hits).toEqual([]);
   });
   it('uses the agreed Polish vocabulary', () => {
     expect(translate('pl', 'nav.workspaces')).toBe('Obszary robocze');
