@@ -337,7 +337,9 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
                 const mm = applyFieldMapping(ck.srcContract, ck.fieldMap, used.payload, c.mapping);
                 if (mm.ok) used = { payload: mm.payload, hash: await hashValue({ mapped: used.hash, mapping: (c.mapping ?? {}) as Json }) };
               }
-              if (p !== src.hash && p !== cur.hash && used.hash !== cur.hash) verdict = 'pinned-behind';
+              // the source has moved past the pin. With the pinned payload at hand, a projection (element filter) may still
+              // show no difference; without it we cannot tell, so the connector is pinned-behind (never silently fresh).
+              if (p !== src.hash && p !== cur.hash && (!pinned || used.hash !== cur.hash)) verdict = 'pinned-behind';
               if (verdict === 'pinned-behind' && !pinned) {
                 problems.push({ id: `${id}:pin-unavailable:${c.id}`, severity: 'info', component: id,
                   message: `connector ${c.id}: pinned payload not in cache – computed with the current source output` });
@@ -608,7 +610,10 @@ export function createEngine(options: EngineOptions = {}): EngineEx {
 
     async impact(before, after, registry): Promise<ImpactReport> {
       const purity = false;
-      const [a, b] = await Promise.all([run(before, registry, undefined, purity), run(after, registry, undefined, purity)]);
+      // Sequential on purpose: `after` resolves pinned connectors from the payload cache, and the pinned payloads are
+      // the outputs `before` computes. Running both at once raced on that shared cache (flaky pinned-behind vs recomputed).
+      const a = await run(before, registry, undefined, purity);
+      const b = await run(after, registry, undefined, purity);
       const items: ImpactItem[] = [];
       for (const id of Object.keys(b.statuses).sort()) {
         const sb = b.statuses[id], sa = a.statuses[id];
