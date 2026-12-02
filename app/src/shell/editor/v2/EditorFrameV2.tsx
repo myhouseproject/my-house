@@ -123,6 +123,22 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   };
   const focusCanvas = () => { const c = canvasRef.current; if (c) focusRegion(c); };
+  // A part that opens while focus is nowhere (after "New house", creating a part, a reload): focus its drawing surface
+  // once the editor has loaded (it is lazy), so keyboard and screen reader users start in the part – never on <body>.
+  // Never steals focus the user already placed somewhere.
+  useEffect(() => {
+    if (p.secondary) return;
+    let tries = 0;
+    const lost = () => !document.activeElement || document.activeElement === document.body || document.activeElement === document.documentElement || document.activeElement.id === 'sh-main';
+    const h = setInterval(() => {
+      tries++;
+      const c = canvasRef.current;
+      if (!lost() || !c || tries > 40) { clearInterval(h); return; }
+      const surface = SURFACE.map(sel => c.querySelector<HTMLElement>(sel)).find(Boolean);
+      if (surface || tries > 20) { focusRegion(c); clearInterval(h); }
+    }, 100);
+    return () => clearInterval(h);
+  }, [p.splitKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={rootRef} className={cx('sh-editor', 'ev2', p.focusMode && 'is-focus', p.readOnly && 'is-readonly', p.legacy && 'is-legacy')} data-mode={p.mode} data-chrome={p.legacy ? 'legacy' : 'v2'}>

@@ -131,6 +131,11 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const [impact, setImpact] = useState<LastImpact | null>(null);
   const [showWhat, setShowWhat] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** An editor's own failure message (frame.notify 'danger'): the status bar of THIS part, never a page banner that
+   *  pushes the layout and follows the user to other pages. Remarks belong to the Check pane. */
+  const [alert, setAlert] = useState<{ text: string; seq: number } | null>(null);
+  useEffect(() => { if (!alert) return; const h = setTimeout(() => setAlert(a => (a?.seq === alert.seq ? null : a)), REPORT_MS); return () => clearTimeout(h); }, [alert]);
+  useEffect(() => { setAlert(null); }, [key]);
 
   // ---- past version (read-only engine) ----
   useEffect(() => {
@@ -215,8 +220,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   // ---- stable callbacks: everything the editor and the frame call goes through `live` (latest render's values), so
   // their identities never change and editors' effects / memos are not re-run by the host's re-renders ----
-  const live = useRef({ readOnly, ws, id, key, locale, t, isPhone, secondary, setError: (_: string | null) => undefined as void });
-  live.current = { ...live.current, readOnly, ws, id, key, locale, t, isPhone, secondary, setError };
+  const live = useRef({ readOnly, ws, id, key, locale, t, isPhone, secondary, setError: (_: string | null) => undefined as void, setAlert: (_: { text: string; seq: number } | null) => undefined as void });
+  live.current = { ...live.current, readOnly, ws, id, key, locale, t, isPhone, secondary, setError, setAlert };
   const scope = () => ({ page: 'component', ws: live.current.ws, id: live.current.id });
   const stable = useMemo(() => {
     const guard = (fn: () => void) => { try { fn(); live.current.setError(null); } catch (e) { live.current.setError((e as Error).message); } };
@@ -233,7 +238,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     const routeNotify = (message: string, tone?: 'neutral' | 'success' | 'warning' | 'danger') => {
       if (!tone || tone === 'neutral' || tone === 'success') report(message);
       else if (tone === 'warning') notify({ kind: 'transient', text: message });
-      else notify({ kind: 'error', text: message });
+      else live.current.setAlert({ text: message, seq: Date.now() });
     };
     return { guard, step, report, routeNotify };
   }, [runtime]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -471,7 +476,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   // the notifier's status message (result / refreshed): Undo only while the reported change is the top of the stack
   const st = notices.status;
   const stale = !!st && lastReport.current?.seq === st.seq && !!lastReport.current.cs && undoTop?.id !== lastReport.current.cs;
-  const report: StatusReport | null = st ? {
+  const report: StatusReport | null = alert ? { id: alert.seq, text: alert.text, tone: 'danger' } : st ? {
     id: st.seq, text: msg(locale, st.text) + (st.count > 1 ? ` (×${st.count})` : ''),
     ...(st.action && !stale ? { undo: () => { st.action!.run(); notifier.clearStatus(st.seq); }, actionLabel: msg(locale, st.action.label) } : {}),
   } : null;

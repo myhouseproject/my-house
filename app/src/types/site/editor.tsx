@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, hostExtras, inputPayloads } from '../../sdk';
-import { L } from '../../sdk/ui';
+import { L, useIsPhone } from '../../sdk/ui';
 import { externalSources, type FeatureInfo, type ImportedFile, type SourceInfo } from '../../contracts/external';
 import {
   CRS_LABEL, GRID_CRS, convergenceDeg, fromLonLat, gridToProject, isGridCrs, pl2000For, projectToGrid, toLonLat, transform, type GridCrs, type XY,
@@ -43,6 +43,7 @@ export default function SiteEditor(props: EditorProps) {
   const { component, locale, dispatch, inputs, blobUrl } = props;
   const t = L(locale);
   const frame = frameOf(props), host = hostExtras(props);
+  const phone = useIsPhone();
   const ro = !!frame?.readOnly;
   const part: SitePart = useMemo(() => { try { return sitePart(component.parts); } catch { return sitePart({}); } }, [component.parts]);
   const levels = inputPayloads<LevelInput>(inputs, 'plan').filter(l => Array.isArray(l?.walls));
@@ -344,7 +345,7 @@ export default function SiteEditor(props: EditorProps) {
   useEffect(() => {
     const items: { id: string; text: string; tone?: 'neutral' | 'warning' | 'success' }[] = [{ id: 'crs', text: CRS_LABEL[crs] }];
     if (cursor) { const ll = toLonLat(crs, cursor); items.push({ id: 'xy', text: `E ${fmt(cursor[0])}  N ${fmt(cursor[1])}  (${ll[1].toFixed(6)}°, ${ll[0].toFixed(6)}°)` }); }
-    items.push({ id: 'placed', text: part.geo ? t('Osadzony na mapie', 'Geo-referenced') : t('Czysty arkusz (bez osadzenia)', 'Raw canvas'), tone: part.geo ? 'success' : 'neutral' });
+    items.push({ id: 'placed', text: part.geo ? t('Osadzony na mapie', 'Geo-referenced') : t('Czysty arkusz (bez osadzenia)', 'Not placed on a map'), tone: part.geo ? 'success' : 'neutral' });
     frame?.setStatus(items);
   }, [frame, cursor, crs, part.geo]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -471,7 +472,7 @@ export default function SiteEditor(props: EditorProps) {
     ),
     place: (
       <section aria-label={t('Położenie', 'Placement')}>
-        <p className="st-meta">{part.geo ? t('Budynek osadzony na mapie. Przeciągnij go narzędziem „Przesuń budynek”, obracaj uchwytem ⟳ lub wpisz wartości.', 'Placed. Drag, rotate or type.') : t('Czysty arkusz: budynek nie jest jeszcze osadzony. Kliknij „Osadź budynek” i wskaż miejsce na mapie albo wpisz współrzędne.', 'Raw canvas – not placed yet.')}</p>
+        <p className="st-meta">{part.geo ? t('Budynek osadzony na mapie. Przeciągnij go narzędziem „Przesuń budynek”, obracaj uchwytem ⟳ lub wpisz wartości.', 'Placed. Drag, rotate or type.') : t('Czysty arkusz: budynek nie jest jeszcze osadzony. Kliknij „Osadź budynek” i wskaż miejsce na mapie albo wpisz współrzędne.', 'Not placed on a map yet.')}</p>
         <div className="st-row">
           <button className="st-btn primary" aria-pressed={tool === 'place'} onClick={() => { setTool('place'); setMode('2d'); }} disabled={ro}>{t('Osadź budynek kliknięciem', 'Place by click')}</button>
           <button className="st-btn" aria-pressed={tool === 'move'} onClick={() => { setTool('move'); setMode('2d'); }} disabled={ro || !part.geo}>{t('Przesuń budynek', 'Move building')}</button>
@@ -640,11 +641,12 @@ export default function SiteEditor(props: EditorProps) {
     <div className="st">
       <div className="st-main">
         <div className="st-toolbar" role="toolbar" aria-label={t('Narzędzia mapy', 'Map tools')}>
-          {(['pan', 'move', 'place', 'parcel', 'info', 'draw'] as Tool[]).map(id => (
+          {/* the host ribbon shows the same tools (setRibbon above): no second icon row on desktop (wave-2 m-n) */}
+          {(!frame || phone) && (['pan', 'move', 'place', 'parcel', 'info', 'draw'] as Tool[]).map(id => (
             <button key={id} className="st-tool" aria-pressed={tool === id && mode === '2d'} disabled={ro && id !== 'pan' && id !== 'info'} title={({ pan: t('Przesuń widok', 'Pan'), move: t('Przesuń budynek', 'Move building'), place: t('Osadź budynek', 'Place building'), parcel: t('Wskaż działkę (ULDK)', 'Pick parcel'), info: t('Informacja (MPZP, działka, uzbrojenie)', 'Info'), draw: t('Obrysuj działkę', 'Draw parcel') })[id]}
               aria-label={({ pan: t('Przesuń widok', 'Pan'), move: t('Przesuń budynek', 'Move building'), place: t('Osadź budynek', 'Place building'), parcel: t('Wskaż działkę', 'Pick parcel'), info: t('Informacja', 'Info'), draw: t('Obrysuj działkę', 'Draw parcel') })[id]}
               onClick={() => { if (id === 'draw') startDraw(); else { setTool(id); setMode('2d'); } }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[id]} /></svg></button>))}
-          <button className="st-tool" aria-pressed={mode === '3d'} onClick={() => setMode(m => (m === '3d' ? '2d' : '3d'))} aria-label={t('Widok 3D', '3D view')} title={t('Widok 3D', '3D view')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.view3d} /></svg></button>
+          {(!frame || phone) && <button className="st-tool" aria-pressed={mode === '3d'} onClick={() => setMode(m => (m === '3d' ? '2d' : '3d'))} aria-label={t('Widok 3D', '3D view')} title={t('Widok 3D', '3D view')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.view3d} /></svg></button>}
           <span className="st-grow" />
           <input className="st-goto" aria-label={t('Idź do: szerokość, długość lub E N', 'Go to: lat, lon or E N')} placeholder={t('Idź do: 52.2297, 21.0122', 'Go to: lat, lon')} value={goTo} onChange={e => setGoTo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') go(); }} />
           <button className="st-tool" onClick={myLocation} aria-label={t('Moja lokalizacja', 'My location')} title={t('Moja lokalizacja', 'My location')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z" /></svg></button>

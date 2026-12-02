@@ -41,19 +41,21 @@ const dismissKey = (lc: LoadedComponent) => `myhouse.modes.dismissed.${lc.compon
 export const modesDismissed = (lc: LoadedComponent) => { try { return globalThis.localStorage?.getItem(dismissKey(lc)) === '1'; } catch { return false; } };
 
 export function ModesStrip({ plugin, lc, onYaml, onForm }: { plugin: ComponentTypePlugin; lc: LoadedComponent; onYaml(): void; onForm(): void }) {
-  const { locale, navigate } = useShell();
+  const { locale, navigate, prefsState } = useShell();
+  const pro = prefsState.mode === 'pro';
   const [dismissed, setDismissed] = useState(() => modesDismissed(lc));
   if (dismissed) return null;
   const dismiss = () => { try { globalThis.localStorage?.setItem(dismissKey(lc), '1'); } catch { /* no storage */ } setDismissed(true); };
-  const modes = authoringOf(plugin, typeHasImporter(plugin.manifest.id, plugin));
+  // editing the part as text is a Pro tool (Ctrl K "Edit as text" stays available in Basic)
+  const modes = authoringOf(plugin, typeHasImporter(plugin.manifest.id, plugin)).filter(m => m !== 'yaml' || pro);
   const sources = sourceBindingsFor(plugin.manifest.id);
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
   const ws = lc.component.workspace;
   return (
     <div className="sh-modes" role="region" aria-label={t('Jak zacząć', 'How to start')}>
-      <span className="sh-modes__lead">{t('Pusty składnik – zacznij:', 'Empty component – start:')}</span>
+      <span className="sh-modes__lead">{t('Pusty składnik – zacznij:', 'Empty part – start:')}</span>
       {modes.map(m => {
-        const label = MODE_LABEL[m].verb[locale];
+        const label = m === 'yaml' ? t('jako tekst', 'Edit as text') : MODE_LABEL[m].verb[locale];
         if (m === 'file') return <Button key={m} size="sm" onClick={() => pickAndImport({ component: lc.component.id })}>{label}</Button>;
         if (m === 'yaml') return <Button key={m} size="sm" onClick={onYaml}>{label}</Button>;
         if (m === 'form') return <Button key={m} size="sm" onClick={onForm}>{label}</Button>;
@@ -64,8 +66,8 @@ export function ModesStrip({ plugin, lc, onYaml, onForm }: { plugin: ComponentTy
         if (m === 'draw') return <Button key={m} size="sm" variant="primary" onClick={() => (document.querySelector('.mh-editor canvas, .mh-editor svg, .mh-editor [tabindex]') as HTMLElement | null)?.focus()}>{label}</Button>;
         return <Button key={m} size="sm" disabled>{label}</Button>;
       })}
-      <span className="ds-hint">{t('Połączenia z innymi składnikami są opcjonalne – wzbogacają, nie blokują.', 'Connections to other components are optional – they enrich, never gate.')}</span>
-      <IconButton size="sm" icon={I.close} label={t('Nie pokazuj więcej dla tego składnika', 'Do not show again for this component')} onClick={dismiss} />
+      <span className="ds-hint">{t('Połączenia z innymi składnikami są opcjonalne – wzbogacają, nie blokują.', 'Using other parts is optional – you can add them at any time.')}</span>
+      <IconButton size="sm" icon={I.close} label={t('Nie pokazuj więcej dla tego składnika', 'Do not show again for this part')} onClick={dismiss} />
     </div>
   );
 }

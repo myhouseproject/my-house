@@ -5,18 +5,9 @@ import type { ComponentId, ComponentStatus, Problem, ProjectState } from '../../
 import type { TypeRegistry } from '../../sdk/plugin';
 import type { Graph, GraphNode } from '../canvas/graph';
 import { dependencyDepth } from '../canvas/graph';
-import { isToFix } from '../../flows/stages';
+import { isToFix, type StageState } from '../../flows/stages';
 
 // Part groups and plain part states live in shell/parts.ts (S1b; S5 added isSourcePart and the empty/source options).
-
-/** v2 part kind names (New-part entries, spec §9) by type id; other types use their manifest name. */
-export const KIND_KEYS: Record<string, string> = {
-  'myhouse.floorplan': 'kind.floorplan', 'myhouse.model': 'kind.model', 'myhouse.section': 'kind.section', 'myhouse.site': 'kind.site',
-  'myhouse.garden': 'kind.site', 'myhouse.room': 'kind.room', 'myhouse.furnishing': 'kind.furnishing', 'myhouse.kitchen': 'kind.kitchen',
-  'myhouse.bathroom': 'kind.bathroom', 'myhouse.lighting': 'kind.lighting', 'myhouse.plumbing': 'kind.plumbing', 'myhouse.cladding': 'kind.cladding',
-  'myhouse.schedule': 'kind.schedule', 'myhouse.costs': 'kind.costs', 'myhouse.sheet': 'kind.sheet', 'myhouse.documents': 'kind.documents',
-  'myhouse.underlay': 'kind.underlay', 'myhouse.photos': 'kind.photos', 'myhouse.survey': 'kind.survey', 'myhouse.render': 'kind.render',
-};
 
 export function toFixCount(problems: Problem[], component?: ComponentId): number {
   return problems.filter(p => isToFix(p) && (!component || p.component === component)).length;
@@ -140,8 +131,40 @@ export function impactMatches(impact: { changeset: { id: string; commands: reado
   return !!impact && !!top && changesetKey(impact.changeset) === changesetKey(top);
 }
 
+// ---------- effects of the last change (Dependencies panel) ----------
+export type EffectChange = 'recomputed' | 'needs-update' | 'pinned-behind' | 'blocked' | 'follows';
+export interface Effect { component: ComponentId; change: EffectChange; /** elements (records) changed in its results */ elements?: number }
+/** What the last change did to the parts made from `part`, in design terms: one entry per part, with the number of
+ *  elements that changed (never record / payload wording). Parts further down the chain whose own results did not
+ *  change but which draw what changed (a drawing sheet shows the new plan) are listed as `follows`. */
+export function impactEffects(
+  report: { items: readonly { component: ComponentId; change: string; recordsChanged?: number }[] },
+  graph: Pick<Graph, 'edges'>, part: ComponentId,
+): Effect[] {
+  const rank: Record<string, number> = { blocked: 4, 'needs-update': 3, 'pinned-behind': 2, recomputed: 1 };
+  const by = new Map<ComponentId, Effect>();
+  for (const i of report.items) {
+    if (i.component === part || i.change === 'unchanged' || !(i.change in rank)) continue;
+    const cur = by.get(i.component);
+    const change = (!cur || rank[i.change] > rank[cur.change] ? i.change : cur.change) as EffectChange;
+    const elements = (cur?.elements ?? 0) + (i.recordsChanged ?? 0);
+    by.set(i.component, { component: i.component, change, ...(elements ? { elements } : {}) });
+  }
+  // everything downstream of the edited part or of a part whose results changed shows the new state
+  const ok = graph.edges.filter(e => e.state !== 'broken');
+  const partChanged = report.items.some(i => i.component === part && i.change !== 'unchanged');
+  const changed = new Set<ComponentId>([...(partChanged ? [part] : []), ...by.keys()]);
+  const seen = new Set<ComponentId>(); const stack = [...changed];
+  while (stack.length) {
+    const n = stack.pop()!;
+    for (const e of ok) if (e.source.component === n && !seen.has(e.target.component) && e.target.component !== part) { seen.add(e.target.component); stack.push(e.target.component); }
+  }
+  for (const id of [...seen].sort()) if (!by.has(id)) by.set(id, { component: id, change: 'follows' });
+  return [...by.values()];
+}
+
 // ---------- stage cache (per device) ----------
-export interface StageCacheEntry { index: number; total: number; label: string; toFix: number; at: string; starting: 'new-house' | 'renovation' }
+export interface StageCacheEntry { index: number; total: number; label: string; toFix: number; at: string; starting: 'new-house' | 'renovation'; state?: StageState; remarks?: number }
 const CACHE_KEY = 'myhouse.s5.stages';
 type Store = Pick<Storage, 'getItem' | 'setItem'> | null;
 const store = (): Store => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };

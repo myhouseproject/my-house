@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import type { StatusTone } from '../../../sdk/chrome';
 import { cx } from '../../../sdk/ui/kit';
 
-export interface StatusReport { text: string; undo?: () => void; actionLabel?: string; id: number }
+export interface StatusReport { text: string; undo?: () => void; actionLabel?: string; id: number; tone?: StatusTone }
 
 export function StatusBar({ label, hint, hintTone, report, undoLabel, impact, facts, units }: {
   label: string; hint: string; hintTone?: StatusTone; report: StatusReport | null; undoLabel: string;
@@ -15,7 +15,7 @@ export function StatusBar({ label, hint, hintTone, report, undoLabel, impact, fa
 }) {
   return (
     <footer className="ev2-status" aria-label={label} data-f6-region="status">
-      <span className={cx('ev2-status__left', !report && hintTone && `is-${hintTone}`)} role="status" aria-live="polite" data-testid="status-hint">
+      <span className={cx('ev2-status__left', report ? report.tone && `is-${report.tone}` : hintTone && `is-${hintTone}`)} role="status" aria-live="polite" data-testid="status-hint">
         {report ? <>{report.text}{report.undo && <> · <button type="button" className="sh-link ev2-status__link" data-testid="status-undo" onClick={report.undo}>{report.actionLabel ?? undoLabel}</button></>}</> : hint}
       </span>
       <span className="ev2-status__right">

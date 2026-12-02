@@ -20,15 +20,18 @@ export const partGroup = (typeId: string): PartGroup => GROUP_OF[bare(typeId)] ?
 const SOURCES = new Set(['documents', 'underlay', 'photos', 'survey', 'library']);
 export const isSourcePart = (typeId: string): boolean => SOURCES.has(bare(typeId));
 
-/** Short rail label key per type (spec §3.2: "Floor plan", "3D", "Plot", "Sheets"); undefined → the part name. */
-const SHORT: Record<string, string> = {
-  floorplan: 'part.short.floorplan', model: 'part.short.model', site: 'part.short.site', sheet: 'part.short.sheet',
-  section: 'part.short.section', schedule: 'part.short.schedule', costs: 'part.short.costs', room: 'part.short.room',
-  furnishing: 'part.short.furnishing', kitchen: 'part.short.kitchen', bathroom: 'part.short.bathroom', lighting: 'part.short.lighting',
-  plumbing: 'part.short.plumbing', cladding: 'part.short.cladding', documents: 'part.short.documents', underlay: 'part.short.underlay',
-  photos: 'part.short.photos', survey: 'part.short.survey', render: 'part.short.render', library: 'part.short.library',
-};
-export const partShortKey = (typeId: string): string | undefined => SHORT[bare(typeId)];
+/** Short rail label, derived from the type's display name (its manifest name – the one name a type has everywhere:
+ *  New part menu, Parts table, breadcrumb default): the part before " & " / " / " / " – "; a name longer than 11
+ *  characters keeps its last word ("Building model" → "Model", "Drawing sheet" → "Sheet"), or its first word for
+ *  types named after a place ("Site context" → "Site"). Always a word of the display name. */
+const FIRST_WORD = new Set(['site', 'garden']);
+export function railLabel(typeId: string, displayName: string): string {
+  const head = displayName.split(/\s+(?:&|\/|–|-|·)\s+/)[0].trim();
+  if (head.length <= 11) return head;
+  const words = head.split(/\s+/);
+  const w = FIRST_WORD.has(bare(typeId)) ? words[0] : words[words.length - 1];
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
 
 /** The plain states of a part (spec §2 "Part state"; v1 freshness values never reach the UI). */
 export type PartState = 'up-to-date' | 'to-fix' | 'to-review' | 'refreshing' | 'not-started';

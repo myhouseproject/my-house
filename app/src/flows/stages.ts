@@ -18,6 +18,9 @@ export interface StageDef {
   label: string;
   /** Part types that belong to the stage. */
   types: string[];
+  /** Part types the stage cannot be Done without: each needs a started part (that is also complete, see
+   *  StageInput.isComplete). A stage with started parts but a missing required one stays "In progress". */
+  required?: string[];
 }
 export interface StageSet { id: StartingPoint; stages: StageDef[] }
 
@@ -28,12 +31,12 @@ export const STAGE_SETS: Record<StartingPoint, StageSet> = {
   'new-house': {
     id: 'new-house',
     stages: [
-      { id: 'plot', label: 'Plot', types: [T('site'), T('garden')] },
-      { id: 'plan', label: 'Floor plan', types: [T('floorplan'), T('underlay'), T('survey')] },
-      { id: 'massing', label: 'Massing and roof', types: [T('model'), T('section'), T('render')] },
+      { id: 'plot', label: 'Plot', types: [T('site'), T('garden')], required: [T('site')] },
+      { id: 'plan', label: 'Floor plan', types: [T('floorplan'), T('underlay'), T('survey')], required: [T('floorplan')] },
+      { id: 'massing', label: 'Massing and roof', types: [T('model'), T('section'), T('render')], required: [T('model')] },
       { id: 'interiors', label: 'Interiors', types: [T('room'), T('furnishing'), T('kitchen'), T('bathroom'), T('cladding')] },
       { id: 'services', label: 'Services', types: [T('lighting'), T('plumbing')] },
-      { id: 'docs', label: 'Documentation', types: [T('sheet'), T('schedule'), T('costs')] },
+      { id: 'docs', label: 'Documentation', types: [T('sheet'), T('schedule'), T('costs')], required: [T('sheet')] },
     ],
   },
   renovation: {
@@ -92,6 +95,10 @@ export interface StageStatus {
   parts: ComponentId[];
   /** Open "To fix" remarks in the stage's parts. */
   remarks: number;
+  /** Required types (StageDef.required) without a started part. */
+  missing: string[];
+  /** Started parts of required types that are not complete yet (StageInput.isComplete), e.g. a model without a roof. */
+  incomplete: ComponentId[];
 }
 
 export interface StageInput {
@@ -102,6 +109,9 @@ export interface StageInput {
   isEmpty?(id: ComponentId): boolean;
   /** Is a type only planned (placeholder)? Planned types are never suggested. */
   isPlanned?(type: string): boolean;
+  /** Does a started part hold what its stage needs (e.g. the building model has a roof in "Massing and roof")? Asked
+   *  for parts of the stage's required types only; default: complete. */
+  isComplete?(id: ComponentId, stage: StageDef): boolean;
 }
 
 /** "To fix" (regulation / print / no basis, error|warning) – info or good-practice remarks are "To consider" and never
@@ -155,13 +165,18 @@ export function stageStatus(input: StageInput, set: StageSet = STAGE_SETS[starti
     const parts = live(input.state).filter(c => stage.types.includes(c.component.type.id)).map(c => c.component.id).sort();
     const remarks = parts.reduce((n, id) => n + (fix.get(id)?.length ?? 0), 0);
     const ts = tasks[stage.id];
+    const started = parts.filter(id => !input.isEmpty?.(id));
+    const typeOf = (id: ComponentId) => input.state.components[id]?.component.type.id;
+    const missing = (stage.required ?? []).filter(type => !started.some(id => typeOf(id) === type));
+    const incomplete = started.filter(id => (stage.required ?? []).includes(typeOf(id) ?? '') && input.isComplete && !input.isComplete(id, stage));
     let state: StageState;
     // "n remarks" only with n > 0; a part that cannot update (blocked input, error) keeps the stage in progress
     if (remarks > 0) state = 'remarks';
     else if (ts.state === 'empty') state = 'not-started';
     else if (ts.state === 'problems' || ts.state === 'progress' || parts.length > ts.components.length) state = 'progress';   // stale parts, or some parts still empty
+    else if (missing.length || incomplete.length) state = 'progress';   // a required part is missing or not complete (no roof, no sheet)
     else state = 'done';
-    return { stage, index, state, parts, remarks };
+    return { stage, index, state, parts, remarks, missing, incomplete };
   });
 }
 
@@ -214,6 +229,9 @@ export function nextStep(input: StageInput, set: StageSet = STAGE_SETS[startingP
       const s = st.find(x => x.state === 'progress');
       const empty = s?.parts.find(id => !inst.assignments[id]);
       if (s && empty) return { kind: 'open', stage: s, component: empty };
+      // a required part is not complete → open it; a required type is missing → add it
+      if (s?.incomplete.length) return { kind: 'open', stage: s, component: s.incomplete[0] };
+      if (s?.missing.length) return { kind: 'create', stage: s, type: s.missing.find(x => !input.isPlanned?.(x)) ?? s.missing[0] };
       return { kind: 'complete' };
     }
     default: return { kind: 'complete' };

@@ -13,7 +13,7 @@ import { captureOf } from '../sdk/capture';
 import { CommandSearch, shellActions } from './overlays';
 import { NotificationsMenu } from './notify/NotificationsMenu';
 import { notify, saveStatus } from './notify/notify';
-import { PART_GROUPS, partGroup, partShortKey, partState, PART_STATE_GLYPH, type PartStateInfo } from './parts';
+import { PART_GROUPS, partGroup, railLabel, partState, PART_STATE_GLYPH, type PartStateInfo } from './parts';
 import { openParts, tabKey, type Tab } from './tabs';
 import { useOpenParts, useSwitchPart } from './TabBar';
 import { TAB_MIME } from './editor/SplitHost';
@@ -110,14 +110,13 @@ function MenuButton({ label, groups, className, children, ariaLabel, testid, ali
 export function stateLabel(t: ReturnType<typeof useShell>['t'], s: PartStateInfo): string {
   return s.state === 'to-fix' ? t('state.toFix', { n: s.n }) : t(`state.${s.state}` as StringKey);
 }
-function shortLabel(t: ReturnType<typeof useShell>['t'], typeId: string, name: string): string {
-  const k = partShortKey(typeId);
-  return k ? t(k as StringKey) : name;
+function shortLabel(typeName: (id: string) => string, typeId: string): string {
+  return railLabel(typeId, typeName(typeId));
 }
 
 // ---------- left rail ----------
 export function Rail() {
-  const { t, route, snap, prefsState, navigate } = useShell();
+  const { t, route, snap, prefsState, navigate, typeName } = useShell();
   const active = railKey(route);
   const cur = snap.current;
   const parts = cur ? openParts(prefsState.tabs, cur.workspace.id).filter(p => cur.components[p.id] && !cur.components[p.id].component.lifecycle.deleted) : [];
@@ -156,7 +155,7 @@ export function Rail() {
             const c = cur.components[p.id].component;
             const key = 'part:' + p.id;
             const st = partState(snap.statuses[p.id], snap.problems, p.id);
-            const short = shortLabel(t, c.type.id, c.name);
+            const short = shortLabel(typeName, c.type.id);
             return (
               <a key={key} href={href(R.component(cur.workspace.id, p.id))} draggable
                 className={cx('sh-rail__item sh-rail__part', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined}

@@ -41,14 +41,14 @@ export function nodeDescription(graph: Graph, id: string, o: { locale: 'pl' | 'e
   const pl = o.locale === 'pl';
   const nameOf = (cid: string) => graph.nodes.find(x => x.id === cid)?.name ?? cid;
   const ins = n.inputs.map(p => {
-    const srcs = graph.edges.filter(e => e.target.component === id && e.target.port === p.name).map(e => nameOf(e.source.component) + (e.state === 'broken' ? (pl ? ' (zerwane)' : ' (broken)') : e.state === 'stale' ? (pl ? ' (do aktualizacji)' : ' (needs update)') : ''));
+    const srcs = graph.edges.filter(e => e.target.component === id && e.target.port === p.name).map(e => nameOf(e.source.component) + (e.state === 'broken' ? (pl ? ' (zerwane)' : ' (broken)') : e.state === 'stale' ? (pl ? ' (do aktualizacji)' : ' (to review)') : ''));
     return `${o.L(p.label)} ${srcs.length ? (pl ? 'z ' : 'from ') + srcs.join(', ') : (pl ? 'niepodłączone' : 'not connected')}`;
   });
   const consumers = [...new Set(graph.edges.filter(e => e.source.component === id).map(e => nameOf(e.target.component)))];
   const kind = n.external ? (pl ? `z obszaru ${n.workspace}, tylko do odczytu` : `from workspace ${n.workspace}, read-only`) : o.typeName(n.typeId);
   const parts = [
     `${n.name}, ${kind}`,
-    n.inputs.length ? `${n.inputs.length} ${pl ? (n.inputs.length === 1 ? 'wejście' : n.inputs.length < 5 ? 'wejścia' : 'wejść') : n.inputs.length === 1 ? 'input' : 'inputs'}: ${ins.join('; ')}` : (pl ? 'bez wejść' : 'no inputs'),
+    n.inputs.length ? (pl ? `${n.inputs.length} ${n.inputs.length === 1 ? 'wejście' : n.inputs.length < 5 ? 'wejścia' : 'wejść'}: ${ins.join('; ')}` : `uses ${ins.join('; ')}`) : (pl ? 'bez wejść' : 'uses nothing'),
     consumers.length ? `${pl ? 'zasila' : 'feeds'} ${consumers.join(', ')}` : '',
     `${pl ? 'stan' : 'status'} ${o.status(n.freshness)}`,
   ];

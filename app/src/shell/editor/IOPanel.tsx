@@ -34,7 +34,9 @@ export function urnsIn(payload: unknown, cap = 2000): Urn[] {
 type Pick = { port: string; contract: string; replace?: Connector };
 
 export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHighlight?(urns: Urn[]): void; readOnly?: boolean }) {
-  const { t, snap, registry, runtime, navigate, L, locale, overlays } = useShell();
+  const { t, snap, registry, runtime, navigate, L, locale, overlays, prefsState } = useShell();
+  // Basic shows parts and states; port kinds, field matching and the connections view are Pro details
+  const pro = prefsState.mode === 'pro';
   const toast = useToast();
   const [pick, setPick] = useState<Pick | null>(null);
   const [mapping, setMapping] = useState<Connector | null>(null);
@@ -57,6 +59,9 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const libraries = snap.workspaces.filter(w => w.id !== snap.current?.workspace.id && w.kind === 'library');
   useEffect(() => { if (pick) for (const w of libraries) if (!extList.some(e => e.workspace === w.id)) void rx.reloadExternal?.(w.id); }, [pick]); // eslint-disable-line react-hooks/exhaustive-deps
   const stale = snap.statuses[id]?.freshness === 'stale';
+  // one truth with the part's state (project tables, status bar): a connection waits for review only while the engine
+  // reports this part as not up to date – a stored hash alone never contradicts "Up to date"
+  const engineBehind = stale || snap.statuses[id]?.freshness === 'pinned-behind';
   useEffect(() => {
     setShadow('');
     if (!stale || !rx.shadow || readOnly) return;
@@ -73,6 +78,14 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const undoToast = (text: string) => toast({ text, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
   const guard = (fn: () => void) => { try { fn(); } catch (e) { toast({ text: `${t('err.action')} ${errorText(e, locale)}`, tone: 'danger' }); } };
   const brokenReason = (k: Connector) => snap.problems.find(p => p.id === `${id}:broken:${k.id}`)?.message;
+  /** Two connections of one input from parts with the same name: tell them apart by what each provides. */
+  const nameOf = (k: Connector) => comps[String(k.source.component)]?.component.name ?? String(k.source.component);
+  const dupName = (ks: Connector[], k: Connector) => ks.filter(x => nameOf(x) === nameOf(k)).length > 1;
+  const srcPortLabel = (k: Connector) => {
+    const src = comps[String(k.source.component)];
+    const o = src ? registry.get(src.component.type.id)?.manifest.ports.outputs.find(x => x.name === k.source.port) : undefined;
+    return o ? L(o.label) : k.source.port;
+  };
   const payloadOf = (k: Connector) => snap.outputs[String(k.source.component).split('/').pop()!]?.[k.source.port];
 
   // compatible sources first (exact, then bridged minors), field-mapped Tables in a collapsed advanced group; never a
@@ -135,7 +148,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
               const reason = brokenReason(k);
               const broken = !!reason || (!ref.includes('/') && (!src || !!src.component.lifecycle.deleted));
               const srcHash = src?.component.state?.outputs[k.source.port]?.hash;
-              const behind = !broken && !!srcHash && (k.policy === 'review' ? k.accepted?.outputHash !== srcHash : k.policy === 'pinned' ? !!k.pin && k.pin.outputHash !== srcHash : false);
+              const behind = engineBehind && !broken && !!srcHash && (k.policy === 'review' ? k.accepted?.outputHash !== srcHash : k.policy === 'pinned' ? !!k.pin && k.pin.outputHash !== srcHash : false);
               const hl = () => onHighlight?.(urnsIn(payloadOf(k)));
               return (
                 <div key={k.id} className={cx('sh-io__row', broken && 'is-broken')} onMouseEnter={hl} onFocus={hl} data-connector={k.id}>
@@ -143,19 +156,20 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
                     <span className="sh-strong">{src?.component.name ?? xref?.name ?? ref}</span>
                     {ref.includes('/') && !ref.startsWith(ws + '/') && <span className="ds-muted"> ↗ {xref?.workspaceName ?? ref.split('/')[0]} · {locale === 'pl' ? 'tylko do odczytu' : 'read-only'}</span>}
                     {k.filter?.kind === 'elements' && <span className="ds-muted"> · {k.filter.urns.map(u => u.split('#')[1]).join(', ')}</span>}
-                    {k.mapping && <span className="ds-muted"> · {t('io.mapped')}</span>}
+                    {dupName(ks, k) && <span className="ds-muted"> · {srcPortLabel(k)}</span>}
+                    {k.mapping && pro && <span className="ds-muted"> · {t('io.mapped')}</span>}
                   </span>
-                  {broken ? <Pill tone="danger" glyph="✕">{t('io.broken')}</Pill> : behind ? <StatusPill freshness={k.policy === 'pinned' ? 'pinned-behind' : 'stale'} locale={locale} compact /> : <Pill tone="success" glyph="✓">{policyLabel[k.policy]}</Pill>}
+                  {broken ? <Pill tone="danger" glyph="✕">{t('io.broken')}</Pill> : behind ? <Pill tone="warning" glyph="↻">{k.policy === 'pinned' ? t('io2.keptOlder') : t('io2.newVersion')}</Pill> : <Pill tone="success" glyph="✓">{policyLabel[k.policy]}</Pill>}
                   {behind && !readOnly && <Button size="sm" icon={I.check} onClick={() => guard(() => { runtime.refresh(id, k.id); undoToast(t('k.acceptedDone')); })}>{t('io.accept')}</Button>}
                   <Menu size="sm" label={`${t('c.more')}: ${src?.component.name ?? ref}`} items={[
                     { id: 'open', label: t('ed.openSource'), icon: I.open, disabled: !src || broken || ref.includes('/'), onSelect: () => navigate(R.component(ws, ref)) },
                     { id: 'change', label: t('io.changeSource'), icon: I.link, disabled: readOnly, onSelect: () => setPick({ port: p.name, contract: p.contract, replace: k }) },
-                    { id: 'map', label: t('io.editMapping'), icon: I.edit, disabled: readOnly || broken, onSelect: () => setMapping(k) },
+                    ...(pro ? [{ id: 'map', label: t('io.editMapping'), icon: I.edit, disabled: readOnly || broken, onSelect: () => setMapping(k) }] : []),
                     { id: 'live', label: t('k.live'), icon: I.refresh, disabled: readOnly || k.policy === 'live', onSelect: () => guard(() => runtime.updateConnector(id, k.id, { policy: 'live' })) },
                     { id: 'review', label: t('k.review'), icon: I.check, disabled: readOnly || k.policy === 'review', onSelect: () => guard(() => runtime.updateConnector(id, k.id, { policy: 'review' })) },
                     { id: 'pin', label: t('k.pin'), icon: I.pin, disabled: readOnly || broken, onSelect: () => guard(() => { runtime.pin(id, k.id); undoToast(t('k.pinnedDone')); }) },
                     { id: 'accept', label: t('k.accept'), icon: I.check, disabled: readOnly || !behind, onSelect: () => guard(() => { runtime.refresh(id, k.id); undoToast(t('k.acceptedDone')); }) },
-                    { id: 'canvas', label: t('io.showInCanvas'), icon: I.connections, onSelect: () => navigate(R.connections(ws, id)) },
+                    ...(pro ? [{ id: 'canvas', label: t('io.showInCanvas'), icon: I.connections, onSelect: () => navigate(R.connections(ws, id)) }] : []),
                     { id: 'sep', label: '', separator: true },
                     { id: 'disc', label: t('k.disconnect'), icon: I.unplug, danger: true, disabled: readOnly, onSelect: () => guard(() => { runtime.disconnect(id, k.id); undoToast(t('k.disconnected')); }) },
                   ]} />
@@ -183,7 +197,17 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
       })}
       <h3 className="ds-caps">{t('c.outputs')}</h3>
       {!m?.ports.outputs.length && <p className="ds-hint">{t('io.noOutputs')}</p>}
-      {m?.ports.outputs.map(o => {
+      {!pro && m && m.ports.outputs.length > 0 && (() => {
+        const all = m.ports.outputs.flatMap(o => consumers(o.name));
+        const parts = [...new Map(all.map(x => [x.d.id, x.d])).values()];
+        return parts.length ? parts.map(d => (
+          <div key={d.id} className="sh-io__row">
+            <a className="ds-grow sh-strong sh-rowlink" href={`#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(d.id)}`}>{d.name}</a>
+            <StatusPill freshness={snap.statuses[d.id]?.freshness} locale={locale} compact />
+          </div>
+        )) : <p className="ds-hint sh-io__row">{t('ed.noConsumers')}</p>;
+      })()}
+      {pro && m?.ports.outputs.map(o => {
         const cs = consumers(o.name);
         return (
           <section key={o.name} className="sh-io__port" aria-label={L(o.label)}>
@@ -199,7 +223,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
           </section>
         );
       })}
-      <Button icon={I.connections} onClick={() => navigate(R.connections(ws, id))}>{t('io.showInCanvas')} ↗</Button>
+      {pro && <Button icon={I.connections} onClick={() => navigate(R.connections(ws, id))}>{t('io.showInCanvas')} ↗</Button>}
       <Dialog open={!!pick} onClose={() => setPick(null)} title={pick?.replace ? t('io.changeSource') : t('ed.connect')} closeLabel={t('c.close')} footer={<Button onClick={() => setPick(null)}>{t('c.cancel')}</Button>}>
         {pick && extList.length > 0 && (() => {
           const xs = extList.flatMap(e => (registry.get(e.typeId)?.manifest.ports.outputs ?? []).filter(o => contractsCompatible(o.contract, pick.contract)).map(o => ({ e, o })));
@@ -210,7 +234,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
             </button>)}
           </div> : null;
         })()}
-        {!groups.compatible.length && !groups.mapped.length && <p className="ds-hint">{t('new.noneYet')}</p>}
+        {!groups.compatible.length && (!pro || !groups.mapped.length) && <p className="ds-hint">{t('new.noneYet')}</p>}
         {groups.compatible.length > 0 && (
           <div className="sh-targetlist" aria-label={t('io.pickCompatible')}>{groups.compatible.map(({ comp, out, match }) => (
             <button key={comp.id + out.name} type="button" className="sh-cv__qitem" disabled={taken(comp.id, out.name)} onClick={() => choose(comp, out.name)}>
@@ -218,7 +242,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
             </button>
           ))}</div>
         )}
-        {groups.mapped.length > 0 && (
+        {pro && groups.mapped.length > 0 && (
           <details className="sh-targetlist sh-io__mapped" open={!groups.compatible.length}>
             <summary className="ds-caps">{t('io.pickMapped')} ({groups.mapped.length})</summary>
             <p className="ds-hint">{t('io.pickMappedHint')}</p>

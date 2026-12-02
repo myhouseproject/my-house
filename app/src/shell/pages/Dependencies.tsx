@@ -7,7 +7,6 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ComponentId } from '../../core/model';
 import { Button, Dialog, EmptyState, I, Skeleton, cx } from '../../sdk/ui/kit';
-import { notify } from '../notify/notify';
 import { useShell } from '../context';
 import { TypeIcon } from '../common';
 import { R } from '../router';
@@ -16,7 +15,7 @@ import { buildGraph, wirePath } from '../canvas/graph';
 import { IOPanel } from '../editor/IOPanel';
 import { fmtDateTime } from '../format';
 import type { LastImpact } from '../../runtime/runtime';
-import { chainOf, changesetKey, depsColumns, depsRows, impactMatches, type DepsRow } from './projectModel';
+import { chainOf, changesetKey, depsColumns, depsRows, impactEffects, impactMatches, type DepsRow } from './projectModel';
 import { PartStatePill, partStateText, useKindLabel, type ProjectSummary } from './project';
 import { RP, type DepsView } from './routes';
 import type { StringKey } from '../i18n';
@@ -38,6 +37,7 @@ export function DependenciesTab({ summary, view, sel, mode, canvas }: { summary:
     navigate(RP.deps(ws, { view: nv === 'diagram' ? undefined : nv, sel }) as never, { replace: true });
   };
   const select = (id: ComponentId | undefined) => navigate(RP.deps(ws, { view, sel: id }) as never, { replace: true });
+  const lc = useLastChange();
 
   if (v === 'edit') {
     return (
@@ -64,12 +64,13 @@ export function DependenciesTab({ summary, view, sel, mode, canvas }: { summary:
           <Button size="sm" icon={I.connections} data-testid="deps-edit" onClick={() => setView('edit')}>{t('deps.edit')}</Button>
         </div>
       </div>
+      {graph.nodes.length > 0 && (lc.li || lc.undone) && <LastChangeBar lc={lc} />}
       {!graph.nodes.length ? <EmptyState text={t('deps.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => navigate(R.ws(ws))}>{t('proj.back')}</Button>} /> : (
         <div className="pj-deps__body">
           <div className="pj-deps__main">
             {v === 'diagram' ? <Diagram summary={summary} graph={graph} sel={sel} onSelect={select} /> : <DepsTable summary={summary} rows={depsRows(graph)} sel={sel} onSelect={select} />}
           </div>
-          <SelectionPanel summary={summary} graph={graph} sel={sel} />
+          <SelectionPanel summary={summary} graph={graph} sel={sel} lc={lc} />
         </div>
       )}
     </section>
@@ -183,12 +184,23 @@ function DepsTable({ summary, rows, sel, onSelect }: { summary: ProjectSummary; 
   );
 }
 
-function SelectionPanel({ summary, graph, sel }: { summary: ProjectSummary; graph: G; sel?: ComponentId }) {
-  const { t, snap, runtime, navigate, locale, overlays } = useShell();
+/** The last change of the project (the top of the undo stack) and what it did: one fetch shared by the bar above the
+ *  diagram (with "Undo this change everywhere", early in the tab order) and the panel of the selected part. */
+interface LastChangeState {
+  li: LastImpact | null;
+  loading: boolean;
+  /** Set right after "Undo this change everywhere" until the next change: the bar reports it, the panel stops
+   *  showing effects (they would describe an earlier change). */
+  undone: { label: string; key: string } | null;
+  undo(): void;
+  redo(): void;
+}
+function useLastChange(): LastChangeState {
+  const { snap, runtime } = useShell();
   const rx = ext(runtime);
-  const ws = summary.state.workspace.id;
   const top = snap.undo.at(-1);
   const [impact, setImpact] = useState<LastImpact | null | 'loading'>(null);
+  const [undone, setUndone] = useState<{ label: string; key: string } | null>(null);
   // re-computed for every new changeset AND when commands merge into the top one (key = id + command count)
   const topKey = changesetKey(top);
   useEffect(() => {
@@ -197,36 +209,72 @@ function SelectionPanel({ summary, graph, sel }: { summary: ProjectSummary; grap
     rx.lastImpact().then(li => { if (live) setImpact(li); }, () => { if (live) setImpact(null); });
     return () => { live = false; };
   }, [topKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // any other change of the undo stack ends the "undone" report
+  useEffect(() => { if (undone && undone.key !== topKey) setUndone(null); }, [topKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // shown only while it describes exactly what Undo would revert (the current top of the undo stack)
+  const li = impact !== 'loading' && impactMatches(impact, top) ? impact : null;
+  return {
+    li: undone ? null : li, loading: impact === 'loading', undone,
+    undo: () => {
+      if (!li) return;
+      runtime.undo();
+      setUndone({ label: li.changeset.label, key: changesetKey(runtime.getSnapshot().undo.at(-1)) });
+    },
+    redo: () => { setUndone(null); runtime.redo(); },
+  };
+}
+
+/** Above the diagram: the last change with "Undo this change everywhere"; after Undo, the result (polite live
+ *  region) with Redo – focus moves to the result, never to the page body. */
+function LastChangeBar({ lc }: { lc: LastChangeState }) {
+  const { t, locale } = useShell();
+  const msg = useRef<HTMLParagraphElement>(null);
+  const focusAfter = useRef(false);
+  useEffect(() => { if (focusAfter.current && lc.undone) { focusAfter.current = false; msg.current?.focus(); } }, [lc.undone]);
+  return (
+    <div className="pj-lastchange" data-testid="deps-lastchange">
+      <p ref={msg} tabIndex={-1} role="status" className="pj-lastchange__text">
+        {lc.undone ? <><strong>{t('deps.undoneBar')}</strong> {lc.undone.label}</>
+          : lc.li ? <><strong>{t('deps.lastChange', { when: fmtDateTime(lc.li.changeset.at, locale) })}</strong> {lc.li.changeset.label}</>
+          : lc.loading ? t('deps.loading') : ''}
+      </p>
+      {lc.undone ? <Button size="sm" icon={I.redo} data-testid="deps-redo" onClick={lc.redo}>{t('deps.redo')}</Button>
+        : lc.li ? <Button size="sm" icon={I.undo} data-testid="deps-undo-all" onClick={() => { focusAfter.current = true; lc.undo(); }}>{t('deps.undoAll')}</Button> : null}
+    </div>
+  );
+}
+
+function SelectionPanel({ summary, graph, sel, lc }: { summary: ProjectSummary; graph: G; sel?: ComponentId; lc: LastChangeState }) {
+  const { t, navigate, overlays } = useShell();
+  const ws = summary.state.workspace.id;
   const name = (id: string) => summary.state.components[id]?.component.name ?? id;
   const node = sel ? graph.nodes.find(n => n.id === sel) : undefined;
   if (!node) return <aside className="pj-panel" aria-label={t('deps.pick')}><p className="pj-hint">{t('deps.pick')}</p></aside>;
-  // shown only while it describes exactly what Undo would revert (the current top of the undo stack)
-  const li = impact !== 'loading' && impactMatches(impact, top) ? impact : null;
+  const li = lc.li;
   const touched = li ? li.changeset.commands.some(c => c.target === `${ws}/${node.id}`) : false;
-  const effects = touched && li ? [...new Map(li.summary.items.filter(i => i.component !== node.id).map(i => [i.component, i])).values()] : [];
+  const effects = touched && li ? impactEffects(li.report, graph, node.id) : [];
   const reviewItem = effects.find(i => i.change === 'needs-update' || i.change === 'pinned-behind');
-  const effectWord = (c: string) => c === 'recomputed' ? t('deps.effect.done') : c === 'needs-update' ? t('deps.effect.review') : c === 'blocked' ? t('deps.effect.blocked') : t(`deps.effect.${c}` as StringKey);
+  const ok = (c: string) => c === 'recomputed' || c === 'follows';
+  const effectWord = (c: string) => (c === 'recomputed' ? t('deps.effect.done') : c === 'follows' ? t('deps.effect.follows') : c === 'needs-update' ? t('deps.effect.review') : c === 'blocked' ? t('deps.effect.blocked') : t(`deps.effect.${c}` as StringKey));
+  const what = (e: { change: string; elements?: number }) => (e.change === 'follows' ? t('deps.what.follows') : e.elements === 1 ? t('deps.what.element') : e.elements ? t('deps.what.elements', { n: e.elements }) : e.change === 'recomputed' ? t('deps.what.updated') : '');
   return (
     <aside className="pj-panel" aria-labelledby="h-impact" data-testid="deps-panel">
       <h3 id="h-impact" className="pj-h3">{node.name}</h3>
       <PartStatePill state={summary.partStates[node.id]} />
-      {impact === 'loading' ? <p className="pj-hint">{t('deps.loading')}</p> : touched && li ? <>
-        <p className="pj-panel__change"><strong>{t('deps.lastChange', { when: fmtDateTime(li.changeset.at, locale) })}</strong> {li.changeset.label}</p>
+      {lc.undone ? <p className="pj-hint">{t('deps.undoneHere')}</p> : lc.loading && !li ? <p className="pj-hint">{t('deps.loading')}</p> : touched && li ? <>
+        <p className="pj-panel__change"><strong>{t('deps.effectsOf')}</strong> {li.changeset.label}</p>
         {effects.length ? (
           <ul className="pj-effects">
             {effects.map(i => (
               <li key={i.component} data-testid="deps-effect">
-                <span className="pj-effects__row"><strong>{i.name ?? name(i.component)}</strong>
-                  <span className={cx('pj-effects__state', i.change === 'recomputed' ? 'is-ok' : 'is-review')}><span aria-hidden="true">{i.change === 'recomputed' ? '✓ ' : '↻ '}</span>{effectWord(i.change)}</span></span>
-                {i.summary && <span className="pj-effects__what">{i.summary}</span>}
+                <span className="pj-effects__row"><strong>{name(i.component)}</strong>
+                  <span className={cx('pj-effects__state', ok(i.change) ? 'is-ok' : 'is-review')}><span aria-hidden="true">{ok(i.change) ? '✓ ' : '↻ '}</span>{effectWord(i.change)}</span></span>
+                {what(i) && <span className="pj-effects__what">{what(i)}</span>}
               </li>
             ))}
           </ul>
         ) : <p className="pj-hint">{t('deps.noEffect')}</p>}
-        <div className="pj-panel__actions">
-          {reviewItem && <Button variant="primary" onClick={() => navigate(R.component(ws, reviewItem.component))}>{t('deps.reviewPart', { part: reviewItem.name ?? name(reviewItem.component) })}</Button>}
-          <Button icon={I.undo} data-testid="deps-undo-all" onClick={() => { runtime.undo(); notify({ kind: 'refreshed', text: t('deps.undone'), action: { label: t('deps.redo'), run: () => runtime.redo() } }); }}>{t('deps.undoAll')}</Button>
-        </div>
+        {reviewItem && <div className="pj-panel__actions"><Button variant="primary" onClick={() => navigate(R.component(ws, reviewItem.component))}>{t('deps.reviewPart', { part: name(reviewItem.component) })}</Button></div>}
       </> : <p className="pj-hint">{t('deps.noChange')}</p>}
       <div className="pj-panel__actions">
         <a className="ds-btn ds-btn--secondary ds-btn--md" data-testid="deps-open" href={`#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(node.id)}`}><span className="ds-btn__label">{t('deps.open', { part: node.name })}</span></a>

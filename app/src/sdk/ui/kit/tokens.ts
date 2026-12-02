@@ -99,8 +99,8 @@ export function dataTypeOf(contract: string): DataTypeToken {
 export interface FreshnessToken { label: L10n; glyph: string; tone: Tone; dashed?: boolean }
 export const FRESHNESS: Record<Freshness, FreshnessToken> = {
   fresh: { label: { pl: 'Aktualne', en: 'Up to date' }, glyph: '✓', tone: 'success' },
-  stale: { label: { pl: 'Wymaga aktualizacji', en: 'Needs update' }, glyph: '⚠', tone: 'warning' },
-  'pinned-behind': { label: { pl: 'Przypięte – źródło nowsze', en: 'Pinned – source newer' }, glyph: '📌', tone: 'warning' },
+  stale: { label: { pl: 'Wymaga aktualizacji', en: 'To review' }, glyph: '⚠', tone: 'warning' },
+  'pinned-behind': { label: { pl: 'Przypięte – źródło nowsze', en: 'Kept at an older version' }, glyph: '📌', tone: 'warning' },
   computing: { label: { pl: 'Przeliczanie…', en: 'Updating…' }, glyph: '◌', tone: 'accent' },
   error: { label: { pl: 'Błąd', en: 'Error' }, glyph: '✕', tone: 'danger' },
   blocked: { label: { pl: 'Zablokowane', en: 'Blocked' }, glyph: '⊘', tone: 'danger' },

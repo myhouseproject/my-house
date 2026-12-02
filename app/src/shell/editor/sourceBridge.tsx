@@ -50,7 +50,7 @@ function BindingDialog({ ctx, onClose }: { ctx: SourceBindingContext; onClose():
   const b = list[i];
   const apply = () => {
     if (!b) return;
-    if (!ctx.component) { toast({ text: pl ? 'Najpierw utwórz składnik.' : 'Create the component first.', tone: 'danger' }); return; }
+    if (!ctx.component) { toast({ text: pl ? 'Najpierw utwórz składnik.' : 'Create the part first.', tone: 'danger' }); return; }
     if (b.policy === 'live') {
       const info = externalSources()?.list().find(s => s.id === sourceId);
       if (!info) { toast({ text: pl ? 'Wybierz skonfigurowane źródło.' : 'Pick a configured source.', tone: 'danger' }); return; }
@@ -67,7 +67,7 @@ function BindingDialog({ ctx, onClose }: { ctx: SourceBindingContext; onClose():
     onClose();
   };
   return (
-    <Dialog open onClose={onClose} title={pl ? 'Nowy składnik ze źródła danych' : 'New component from a data source'} closeLabel={pl ? 'Zamknij' : 'Close'}
+    <Dialog open onClose={onClose} title={pl ? 'Nowy składnik ze źródła danych' : 'New part from a data source'} closeLabel={pl ? 'Zamknij' : 'Close'}
       footer={<><Button onClick={() => { navigate({ page: 'sources' }); onClose(); }}>{pl ? 'Źródła danych…' : 'Data sources…'}</Button><Button variant="primary" onClick={apply} disabled={!b || (b.policy === 'live' && !sourceId)}>{b?.policy === 'live' ? (pl ? 'Dodaj' : 'Add') : (pl ? 'Dalej' : 'Next')}</Button></>}>
       {!list.length ? <p>{pl ? 'Ten typ nie ma powiązań ze źródłami.' : 'This type has no source bindings.'}</p> : <>
         <fieldset className="sh-fieldset"><legend>{pl ? 'Co pobrać' : 'What to fetch'}</legend>

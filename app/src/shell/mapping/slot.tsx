@@ -32,7 +32,7 @@ function FieldMapping({ onClose, connector, locale, onSave }: SlotProps) {
   return (
     <div className="map-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <section className="map-sheet" role="dialog" aria-modal="true" aria-labelledby="fm-title">
-        <header className="map-head"><h2 id="fm-title">{t('Mapowanie pól', 'Field mapping')}</h2><button className="map-x" onClick={onClose} aria-label={t('Zamknij', 'Close')}>✕</button></header>
+        <header className="map-head"><h2 id="fm-title">{t('Mapowanie pól', 'Match fields')}</h2><button className="map-x" onClick={onClose} aria-label={t('Zamknij', 'Close')}>✕</button></header>
         <div className="map-body">
           <p className="map-summary">{t('Jedno przypisanie w wierszu: pole wejścia = pole źródła.', 'One assignment per line: input field = source field.')}</p>
           <textarea rows={8} value={text} onChange={e => setText(e.target.value)} aria-label={t('Mapowanie', 'Mapping')} aria-invalid={!!err} />

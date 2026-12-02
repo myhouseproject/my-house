@@ -151,7 +151,7 @@ describe('keyboard order and spoken description (E05-F01-S03)', () => {
     const boxes = { survey: { x: 0, y: 0, w: 1, h: 1 }, pdf: { x: 0, y: 200, w: 1, h: 1 }, plan: { x: 300, y: 0, w: 1, h: 1 }, sched: { x: 600, y: 0, w: 1, h: 1 } };
     expect(keyboardOrder(g as never, boxes).map(o => `${o.id}:${o.level}`)).toEqual(['survey:1', 'plan:2', 'sched:3', 'pdf:1']);
     const d = nodeDescription(g as never, 'plan', { locale: 'en', L: l => l.en, typeName: () => 'Floor plan', status: () => 'up to date' });
-    expect(d).toBe('Rzut Parter, Floor plan; 1 input: Measurements from Inwentaryzacja Parter; feeds Zestawienie; status up to date');
+    expect(d).toBe('Rzut Parter, Floor plan; uses Measurements from Inwentaryzacja Parter; feeds Zestawienie; status up to date');
   });
 });
 

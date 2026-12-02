@@ -36,6 +36,28 @@ describe('stages (ux-v2 §3.4)', () => {
     expect(out[1].remarks).toBe(1);            // the info remark is "To consider", never counted
     expect(currentStage(out)?.stage.id).toBe('plan');
   });
+  it('N5: a stage is not Done while a required part is missing or incomplete (no roof, no sheet)', () => {
+    // right after "New house": plan, building model (no roof yet) and the room schedule – no plot, no sheet
+    const st = state([['plan', 'floorplan'], ['model', 'model'], ['schedule', 'schedule']], { startingPoint: 'new-house' });
+    const statuses = { plan: fresh('plan'), model: fresh('model'), schedule: fresh('schedule') };
+    const noRoof = stageStatus({ state: st, statuses, problems: [], isComplete: id => id !== 'model' });
+    expect(noRoof.map(s => s.state)).toEqual(['not-started', 'done', 'progress', 'not-started', 'not-started', 'progress']);
+    expect(noRoof[2].incomplete).toEqual(['model']);
+    expect(noRoof[5].missing).toEqual(['myhouse.sheet']);
+    // with a roof and a sheet both stages are Done
+    const st2 = state([['plan', 'floorplan'], ['model', 'model'], ['schedule', 'schedule'], ['sheet', 'sheet']], { startingPoint: 'new-house' });
+    const done = stageStatus({ state: st2, statuses: { ...statuses, sheet: fresh('sheet') }, problems: [], isComplete: () => true });
+    expect(done[2].state).toBe('done');
+    expect(done[5].state).toBe('done');
+    // a stage with no parts at all is never Done
+    expect(stageStatus({ state: state([], { startingPoint: 'new-house' }), statuses: {}, problems: [] }).every(s => s.state === 'not-started')).toBe(true);
+  });
+  it('N5: the next step opens the incomplete required part, then adds a missing required type', () => {
+    const st = state([['site', 'site'], ['plan', 'floorplan'], ['model', 'model'], ['room', 'room'], ['light', 'lighting'], ['schedule', 'schedule']], { startingPoint: 'new-house' });
+    const statuses = Object.fromEntries(Object.keys(st.components).map(id => [id, fresh(id)]));
+    expect(nextStep({ state: st, statuses, problems: [], isComplete: id => id !== 'model' })).toMatchObject({ kind: 'open', component: 'model' });
+    expect(nextStep({ state: st, statuses, problems: [], isComplete: () => true })).toMatchObject({ kind: 'create', type: 'myhouse.sheet' });
+  });
   it('never locks a part, whatever the stage', () => {
     const st = state([['plan', 'floorplan'], ['sheet', 'sheet'], ['room', 'room']]);
     const out = stageStatus({ state: st, statuses: {}, problems: [prob('plan', 'error')] });

@@ -220,8 +220,10 @@ export default function CladdingEditor(props: EditorProps) {
       C('cl-fit', t('Pokaż całość', 'Fit'), IC.fit, () => { if (box) api.current?.fitBox(box); }, { shortcut: 'F' }),
       C('cl-labels', t('Etykiety docinek', 'Cut labels'), IC.label, () => setLabels(x => !x), { active: labels, size: 'small' }),
     ] };
-    const tabs: FrameRibbonTab[] = [{ id: 'cladding', label: t('Układ', 'Layout'), groups: [optGroup, startGroup, viewGroup] }];
-    frame.setRibbon(tabs, [optGroup]);
+    // options A/B/C are the host's option switcher (shell OptionsBar) – not repeated as ribbon commands (wave-2 m-n)
+    void optGroup;
+    const tabs: FrameRibbonTab[] = [{ id: 'cladding', label: t('Układ', 'Layout'), groups: [startGroup, viewGroup] }];
+    frame.setRibbon(tabs, []);
   }, [frame, options, band?.id, band?.kind, readOnly, labels, box, locale, sel?.rec.urn]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => frame?.setRibbon([], []), [frame]);
   useEffect(() => {
@@ -328,7 +330,8 @@ export default function CladdingEditor(props: EditorProps) {
 
   return (
     <div className="cl-root">
-      {options_}
+      {/* inside the host the options are its option switcher (ribbon, shell OptionsBar): no second row (wave-2 m-n) */}
+      {!frame && options_}
       {reviewBar}
       <div className="cl-body">
         <aside className="cl-left" aria-label={t('Powierzchnie i produkty', 'Surfaces and products')}>{tabs}{surfaceList}{palette}{legend}</aside>

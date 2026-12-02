@@ -95,6 +95,8 @@ export function createNotifier(labels: NotifyLabels = { undo: 'Undo' }, now: () 
     /** The status bar (S2 editor host) calls this while it is mounted; results then stop using the message slot. */
     claimStatus(): () => void {
       statusOwners++;
+      // a result shown in the single slot before the status bar mounted moves to the status bar: one place, never both
+      if (state.message && state.status && state.message.seq === state.status.seq) set({ message: null });
       let done = false;
       return () => { if (!done) { done = true; statusOwners = Math.max(0, statusOwners - 1); } };
     },

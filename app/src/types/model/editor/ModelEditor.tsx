@@ -581,7 +581,7 @@ export default function ModelEditor(props: EditorProps) {
     if (readOnly) items.push({ id: 'm-ro', text: t('Tylko do odczytu', 'Read only'), tone: 'warning' });
     if (status) items.push({ id: 'm-status', text: status, tone: 'success' });
     if (dragDelta !== null) items.push({ id: 'm-drag', text: `Δ ${dragDelta > 0 ? '+' : ''}${dragDelta} mm` });
-    items.push({ id: 'm-sel', text: selection.length ? t(`Zaznaczono: ${selection.length === 1 ? ownerOfUrn(selection[0]).element : selection.length}`, `Selected: ${selection.length === 1 ? ownerOfUrn(selection[0]).element : selection.length}`) : t(`${scene.items.length} elementów 3D`, `${scene.items.length} 3D nodes`) });
+    items.push({ id: 'm-sel', text: selection.length ? t(`Zaznaczono: ${selection.length === 1 ? ownerOfUrn(selection[0]).element : selection.length}`, `Selected: ${selection.length === 1 ? ownerOfUrn(selection[0]).element : selection.length}`) : t(`${scene.items.length} elementów 3D`, `${scene.items.length} 3D elements`) });
     if (activeLevel) items.push({ id: 'm-level', text: levels.find(l => l.id === activeLevel)?.name ?? activeLevel });
     frame.setStatus(items);
   }, [frame, status, readOnly, dragDelta, selection, scene.items.length, activeLevel, levels, locale]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -617,7 +617,7 @@ export default function ModelEditor(props: EditorProps) {
         <p className="hint">{t('Kliknij ścianę, otwór lub pomieszczenie w 3D albo w rzucie. Ściany przesuwasz tutaj – zmiana zapisuje się w rzucie, do którego należą.', 'Click a wall, opening or room in 3D or in the plan. Walls are moved here – the change is saved in the floor plan that owns them.')}</p>
         <dl className="me-kv">
           <dt>{t('Kondygnacje', 'Levels')}</dt><dd>{levels.map(l => l.name).join(', ') || '—'}</dd>
-          <dt>{t('Elementy 3D', '3D nodes')}</dt><dd className="num">{scene.items.length}{scene.skipped ? ` (+${scene.skipped})` : ''}</dd>
+          <dt>{t('Elementy 3D', '3D elements')}</dt><dd className="num">{scene.items.length}{scene.skipped ? ` (+${scene.skipped})` : ''}</dd>
         </dl>
         {hasSiteContext(siteCtx) && <SitePanel t={t} locale={locale} ctx={siteCtx} visible={cats.has('site')} tilesOn={tilesOn} onTiles={setTilesOn} undulation={undulation} onUndulation={setUndulation} tiles={tilesState} />}
         <LevelHeights t={t} locale={locale} levels={levels} readOnly={readOnly} canEdit={l => (readOnly ? false : canRoute(props, l.owner).ok)} pending={pending ? { reason: pending.reason } : null} onDecide={decide}

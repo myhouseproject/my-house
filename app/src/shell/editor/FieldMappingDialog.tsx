@@ -27,7 +27,7 @@ export function FieldMappingDialog({ open, onClose, connector, targetPort, sourc
   const cell = (v: unknown) => (v === undefined ? '—' : Array.isArray(v) ? v.join('; ') : typeof v === 'number' ? v.toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB') : String(v));
 
   return (
-    <Dialog open={open} onClose={onClose} width={960} title={t('Mapowanie pól', 'Field mapping')}
+    <Dialog open={open} onClose={onClose} width={960} title={t('Mapowanie pól', 'Match fields')}
       subtitle={`${source?.name ?? '?'} · ${source?.port.contract.split('@')[0] ?? '?'} → ${targetPort.contract.split('@')[0]}`}
       closeLabel={t('Anuluj', 'Cancel')}
       footer={<>

@@ -196,6 +196,12 @@ describe('ribbon', () => {
     expect(h).toMatch(/data-testid="rcmd-redo"[^>]*aria-disabled="true"/); expect(h).toContain('Nothing to redo in this part.');
     expect(h).toContain('role="radiogroup"'); expect(h).toMatch(/role="radio" aria-checked="true"[^>]*>Basic/);
   });
+  it('m-n: no tabs and no trailing command → one slim row (Undo / Redo + Basic | Pro), no empty command band', () => {
+    const h = html(<RibbonV2 {...props({ tabs: [] })} />);
+    expect(h).toContain('is-slim');
+    expect(h).not.toContain('ev2-ribbon__row');
+    expect(h).toContain('data-testid="rcmd-undo"'); expect(h).toContain('role="radiogroup"');
+  });
   it('a disabled command keeps focus and carries its reason (tooltip + description)', () => {
     const h = html(<RibbonV2 {...props({ activeTab: 'check' })} />);
     expect(h).toMatch(/data-testid="rcmd-rules"[^>]*aria-disabled="true"[^>]*title="Draw a room first."/);
