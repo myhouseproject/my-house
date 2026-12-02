@@ -61,7 +61,7 @@ export function titleBlockPrims(f: SheetFrame, t: TitleBlock, locale: 'pl' | 'en
   out.push(P_.line(split, y0, split, r1, thin));
   const lab = (x: number, y: number, s: string) => P_.text(x + 1.2, y + 2.6, s, { size: 1.8, color: '#555' });
   const val = (x: number, y: number, s: string, max: number, size = 3, bold = false) => P_.text(x + 1.2, y, fitText(s, size, max - 2.4, bold), { size, bold });
-  out.push(lab(x0, y0, L('Obszar roboczy / inwestycja', 'Workspace / project')), val(x0, r1 - 1.3, t.project, split - x0, 3.2, true));
+  out.push(lab(x0, y0, L('Projekt / inwestycja', 'Project')), val(x0, r1 - 1.3, t.project, split - x0, 3.2, true));
   out.push(lab(split, y0, L('Pomieszczenie', 'Room')), val(split, r1 - 1.3, t.room ?? '—', x1 - split, 3.2, true));
   out.push(lab(x0, r1, L('Rysunek', 'Drawing')), val(x0, r2 - 1.5, t.title, w, 3.8, true));
   const cells: [string, string][] = [

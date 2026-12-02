@@ -10,7 +10,7 @@ const write = (parts: Readonly<Parts>, s: SheetSetPart) => withPart(parts, SHEET
 export const nextId = (prefix: string, taken: string[]) => { let i = 1; while (taken.includes(`${prefix}${String(i).padStart(2, '0')}`)) i++; return `${prefix}${String(i).padStart(2, '0')}`; };
 function sheetOf(s: SheetSetPart, id: string): SheetPart {
   const sh = s.sheets.find(x => x.id === id);
-  if (!sh) throw new Error(`Arkusz ${id} nie istnieje`);
+  if (!sh) throw new Error(`Sheet ${id} does not exist`);
   return sh;
 }
 const mapSheet = (s: SheetSetPart, id: string, f: (sh: SheetPart) => SheetPart): SheetSetPart => { sheetOf(s, id); return { ...s, sheets: s.sheets.map(x => (x.id === id ? f(x) : x)) }; };
@@ -30,7 +30,7 @@ export const addSheet = defineCommand<{ title?: string; size?: 'A4' | 'A3' | 'A2
   update: (_c, parts, p) => {
     const s = read(parts);
     const id = nextId('A', s.sheets.map(x => x.id));
-    return write(parts, { ...s, sheets: [...s.sheets, { id, title: p.title || `Arkusz ${id}`, ...(p.size ? { size: p.size } : {}), ...(p.orientation ? { orientation: p.orientation } : {}), viewports: [], tables: [] }] });
+    return write(parts, { ...s, sheets: [...s.sheets, { id, title: p.title || `Sheet ${id}`, ...(p.size ? { size: p.size } : {}), ...(p.orientation ? { orientation: p.orientation } : {}), viewports: [], tables: [] }] });
   },
   describe: (p, l) => (l === 'pl' ? `Nowy arkusz${p.title ? ` „${p.title}”` : ''}` : `New sheet${p.title ? ` “${p.title}”` : ''}`),
   examples: () => [{ title: 'Rzut' }, { size: 'A4', orientation: 'portrait' }],
@@ -71,18 +71,21 @@ export const moveSheet = defineCommand<{ id: string; to: number }>({
 });
 
 const PlacedView = { connector: z.string().min(1), x: z.number().finite(), y: z.number().finite(), w: z.number().positive().max(2000).optional(), h: z.number().positive().max(2000).optional(), scale: z.number().positive().max(5000), title: z.string().optional() };
+/** Digests of the placed sources (connector id → digest) recorded with a placement – the "To review" baseline. */
+const Seen = z.record(z.string()).optional();
+const withSeen = (s: SheetSetPart, seen: Record<string, string> | undefined): SheetSetPart => (seen && Object.keys(seen).length ? { ...s, seen: { ...s.seen, ...seen } } : s);
 const viewportOf = (sh: SheetPart, p: { connector: string; x: number; y: number; w?: number; h?: number; scale: number; title?: string }) =>
   ViewportSchema.parse({ id: nextId('V', sh.viewports.map(v => v.id)), connector: p.connector, x: p.x, y: p.y, w: p.w ?? 160, h: p.h ?? 110, scale: p.scale, ...(p.title ? { title: p.title } : {}) });
 
 /** Place a view on a sheet – or, with `newSheet`, on a new sheet created in the same step (the current one is full). */
-export const placeView = defineCommand<{ sheet?: string; newSheet?: boolean; sheetTitle?: string; connector: string; x: number; y: number; w?: number; h?: number; scale: number; title?: string }>({
+export const placeView = defineCommand<{ sheet?: string; newSheet?: boolean; sheetTitle?: string; sheetSize?: 'A4' | 'A3' | 'A2'; connector: string; x: number; y: number; w?: number; h?: number; scale: number; title?: string; seen?: Record<string, string> }>({
   type: 'sheet.placeView',
-  schema: z.object({ sheet: z.string().optional(), newSheet: z.boolean().optional(), sheetTitle: z.string().optional(), ...PlacedView }).refine(p => p.newSheet || !!p.sheet, 'sheet or newSheet'),
+  schema: z.object({ sheet: z.string().optional(), newSheet: z.boolean().optional(), sheetTitle: z.string().optional(), sheetSize: Size.optional(), ...PlacedView, seen: Seen }).refine(p => p.newSheet || !!p.sheet, 'sheet or newSheet'),
   update: (_c, parts, p) => {
-    const s = read(parts);
+    const s = withSeen(read(parts), p.seen);
     if (p.newSheet) {
       const id = nextId('A', s.sheets.map(x => x.id));
-      const sh: SheetPart = { id, title: p.sheetTitle || p.title || `Arkusz ${id}`, viewports: [], tables: [] };
+      const sh: SheetPart = { id, title: p.sheetTitle || p.title || `Sheet ${id}`, ...(p.sheetSize && p.sheetSize !== s.size ? { size: p.sheetSize } : {}), viewports: [], tables: [] };
       return write(parts, { ...s, sheets: [...s.sheets, { ...sh, viewports: [viewportOf(sh, p)] }] });
     }
     return write(parts, mapSheet(s, p.sheet!, sh => ({ ...sh, viewports: [...sh.viewports, viewportOf(sh, p)] })));
@@ -94,17 +97,18 @@ export const placeView = defineCommand<{ sheet?: string; newSheet?: boolean; she
 /** Automatic layout (computed by the editor from the drawings' extents, see layout.ts): every listed sheet gets exactly
  *  these viewports (existing ones are replaced; unknown ids are created in order). Tables stay where they are. */
 const ArrangeVp = ViewportSchema.omit({ id: true });
-export const arrange = defineCommand<{ mode?: 'perSheet' | 'grid'; sheets: { id: string; title?: string; viewports: z.input<typeof ArrangeVp>[] }[] }>({
+export const arrange = defineCommand<{ mode?: 'perSheet' | 'grid'; sheets: { id: string; title?: string; size?: 'A4' | 'A3' | 'A2'; viewports: z.input<typeof ArrangeVp>[] }[]; seen?: Record<string, string> }>({
   type: 'sheet.arrange',
-  schema: z.object({ mode: z.enum(['perSheet', 'grid']).optional(), sheets: z.array(z.object({ id: z.string().regex(/^[A-Z]\d{2,}$/), title: z.string().min(1).optional(), viewports: z.array(ArrangeVp) })).min(1) }),
+  schema: z.object({ mode: z.enum(['perSheet', 'grid']).optional(), sheets: z.array(z.object({ id: z.string().regex(/^[A-Z]\d{2,}$/), title: z.string().min(1).optional(), size: Size.optional(), viewports: z.array(ArrangeVp) })).min(1), seen: Seen }),
   update: (_c, parts, p) => {
-    const s = read(parts);
+    const s = withSeen(read(parts), p.seen);
     const sheets = [...s.sheets];
     for (const x of p.sheets) {
       const viewports = x.viewports.map((v, i) => ViewportSchema.parse({ ...v, id: `V${String(i + 1).padStart(2, '0')}` }));
       const at = sheets.findIndex(q => q.id === x.id);
-      if (at >= 0) sheets[at] = { ...sheets[at], ...(x.title ? { title: x.title } : {}), viewports };
-      else sheets.push({ id: x.id, title: x.title ?? `Arkusz ${x.id}`, viewports, tables: [] });
+      const size = x.size ? (x.size === s.size ? {} : { size: x.size }) : undefined;
+      if (at >= 0) { const n: SheetPart = { ...sheets[at], ...(x.title ? { title: x.title } : {}), viewports }; if (size) { delete n.size; Object.assign(n, size); } sheets[at] = n; }
+      else sheets.push({ id: x.id, title: x.title ?? `Sheet ${x.id}`, ...(size ?? {}), viewports, tables: [] });
     }
     return write(parts, { ...s, sheets });
   },
@@ -121,7 +125,7 @@ export const updateViewport = defineCommand<{ sheet: string; id: string; patch: 
   type: 'sheet.updateViewport',
   schema: z.object({ sheet: z.string(), id: z.string(), patch: ViewportPatch }),
   update: (_c, parts, p) => write(parts, mapSheet(read(parts), p.sheet, sh => {
-    if (!sh.viewports.some(v => v.id === p.id)) throw new Error(`Widok ${p.id} nie istnieje`);
+    if (!sh.viewports.some(v => v.id === p.id)) throw new Error(`View ${p.id} does not exist`);
     return { ...sh, viewports: sh.viewports.map(v => (v.id === p.id ? ViewportSchema.parse({ ...v, ...Object.fromEntries(Object.entries(p.patch).filter(([, x]) => x !== undefined)) }) : v)) };
   })),
   describe: (p, l) => (p.patch.scale ? (l === 'pl' ? `Skala widoku 1:${p.patch.scale}` : `View scale 1:${p.patch.scale}`) : l === 'pl' ? 'Zmiana widoku na arkuszu' : 'Edit viewport'),
@@ -132,7 +136,7 @@ export const removeViewport = defineCommand<{ sheet: string; id: string }>({
   type: 'sheet.removeViewport',
   schema: z.object({ sheet: z.string(), id: z.string() }),
   update: (_c, parts, p) => write(parts, mapSheet(read(parts), p.sheet, sh => {
-    if (!sh.viewports.some(v => v.id === p.id)) throw new Error(`Widok ${p.id} nie istnieje`);
+    if (!sh.viewports.some(v => v.id === p.id)) throw new Error(`View ${p.id} does not exist`);
     return { ...sh, viewports: sh.viewports.filter(v => v.id !== p.id) };
   })),
   describe: { pl: 'Usuń widok z arkusza', en: 'Remove viewport' },
@@ -151,7 +155,7 @@ export const removeTable = defineCommand<{ sheet: string; id: string }>({
   type: 'sheet.removeTable',
   schema: z.object({ sheet: z.string(), id: z.string() }),
   update: (_c, parts, p) => write(parts, mapSheet(read(parts), p.sheet, sh => {
-    if (!sh.tables.some(t => t.id === p.id)) throw new Error(`Tabela ${p.id} nie istnieje`);
+    if (!sh.tables.some(t => t.id === p.id)) throw new Error(`Table ${p.id} does not exist`);
     return { ...sh, tables: sh.tables.filter(t => t.id !== p.id) };
   })),
   describe: { pl: 'Usuń tabelę z arkusza', en: 'Remove table' },
@@ -183,4 +187,14 @@ export const issue = defineCommand<{ note?: string; provisional?: boolean; sourc
   examples: () => [{ note: 'Do wykonania', sources: { 'c-finishes': { digest: '0123456789abcdef', records: {} } } }],
 });
 
-export const commands = [setProps, addSheet, updateSheet, removeSheet, moveSheet, placeView, arrange, updateViewport, removeViewport, placeTable, removeTable, setTiler, issue];
+/** "Reviewed": the sheets that changed together with their sources were checked – the current digests become the
+ *  new baseline (the "To review" state ends). */
+export const markReviewed = defineCommand<{ seen: Record<string, string> }>({
+  type: 'sheet.markReviewed',
+  schema: z.object({ seen: z.record(z.string()) }),
+  update: (_c, parts, p) => { const s = read(parts); return write(parts, { ...s, seen: { ...s.seen, ...p.seen } }); },
+  describe: { pl: 'Arkusze przejrzane', en: 'Sheets reviewed' },
+  examples: () => [{ seen: { 'c-view': '0123456789abcdef' } }],
+});
+
+export const commands = [setProps, addSheet, updateSheet, removeSheet, moveSheet, placeView, arrange, updateViewport, removeViewport, placeTable, removeTable, setTiler, issue, markReviewed];

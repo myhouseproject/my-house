@@ -108,6 +108,10 @@ const pages = [
   { name: 'demo-list-pro', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'pro', pane: 'list', type: 'myhouse.model' } },
   // ux-v2 S6p: phone destinations (on the desktop viewport #/walk opens the 3D model, #/comments shows the page)
   { name: 'measure', hash: '#/capture', reflow: true }, { name: 'comments', hash: '#/comments', reflow: true }, { name: 'walk', hash: '#/walk' },
+  // ux-v2 S4c: Sheets for print – the sheet with its Properties (Basic), Pro (technical data), Check
+  { name: 'sheet-props', hash: '#/w/{ws}/c/{sheet}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.sheet' }, reflow: true },
+  { name: 'sheet-pro', hash: '#/w/{ws}/c/{sheet}', editor: { mode: 'pro', pane: 'props', type: 'myhouse.sheet' } },
+  { name: 'sheet-check', hash: '#/w/{ws}/c/{sheet}', editor: { mode: 'basic', pane: 'check', type: 'myhouse.sheet' } },
   // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet
   // stays open across the hash navigations of this loop
   { name: 'create', hash: '#/create', reflow: true },
@@ -119,10 +123,19 @@ try {
   await setLocale(page, LOCALE);
   const ws = await seedSynthetic(page, srv.url);
   const plan = await floorPlanId(page, srv.url, ws);
+  // S4c: a "Sheets for print" part with one sheet (New part → Create and open → first sheet)
+  await page.goto(`${srv.url}#/create?ws=${encodeURIComponent(ws)}&type=myhouse.sheet`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 });
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 });
+  const sheet = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split(/[?/]/)[0]));
+  await page.waitForSelector('[data-testid="sh-place-all"], [data-testid="sh-new-sheet"]', { timeout: 15000 });
+  await page.evaluate(() => (document.querySelector('[data-testid="sh-place-all"]') ?? document.querySelector('[data-testid="sh-new-sheet"]'))?.click());
+  await new Promise(r => setTimeout(r, 3500));    // autosave
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
-      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan))}`;
+      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{sheet}', encodeURIComponent(sheet))}`;
       const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
       if (pg.editor) {
         // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh

@@ -76,7 +76,7 @@ describe('staleness and pre-flight (E28-F01-S05, S06)', () => {
     const moved = computeOutput(sheet, comp, 'pdf', fixtureInputs(2660)) as SheetOutput;
     expect(performance.now() - t0).toBeLessThan(1000);
     const c = moved.stale.find(x => x.connector === 'c-finishes')!;
-    expect(c.changes.join(' ')).toMatch(/S1: szerokość 2650 → 2660 mm/);
+    expect(c.changes.join(' ')).toMatch(/S1: width 2650 → 2660 mm/);
     expect(c.cuts).toBeGreaterThan(0);
   });
 

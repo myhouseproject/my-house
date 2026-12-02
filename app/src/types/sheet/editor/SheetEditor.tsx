@@ -1,105 +1,272 @@
-// Drawing sheet set editor (E28-F01-S01..S06): sheet list (reorder), true-scale page preview (the same primitives as
-// the PDF), drag views from the inputs onto a sheet (or "Add to sheet" without dragging), viewport inspector (scale
-// presets, position, crop, layer visibility), tiler pages, export PDF, issue revision, staleness banner, pre-flight.
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+// Sheets for print (E28-F01-S01..S06; ux-v2 S4c – mockup Sheets.dc.html). The editor renders ONLY its canvas: the page
+// strip (sheet thumbnails, left) and the true-scale sheet (the same primitives as the PDF) with the placed drawings as
+// selectable, draggable boxes. Everything else is declared through useEditorChrome (./chrome.ts): ribbon tabs Sheet /
+// Check, Export ▾, the on-object toolbar of a placed drawing, zoom, the Properties pane (./PropsPane.tsx), status hint
+// and canvas summary. Results of the user's actions go to the status bar (frame.report); "this sheet changed together
+// with its drawings" is a decision (Notifications + part banner) through the host's `decide`.
+//
+// Wiring (architect finding N2): every drawing and schedule of the project is listed (./drawings.ts) – connected or
+// not. Placing one that is not connected connects it in the same changeset (props.transact), so a new "Sheets for print"
+// part needs no Dependencies / Inputs dialog: "Place all drawings" lays out the plans, sections and elevations at
+// standard scales (1:100 for a permit set, a larger sheet before a smaller scale).
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { EditorProps, Json } from '../../../sdk';
-import { frameOf, hostExtras, readPart } from '../../../sdk';
-import { pageToSvg, templateOf, VIEW_TEMPLATES, type Drawing } from '../../../sdk/drawing';
+import { hostExtras, parseUrn, readPart, urnOf } from '../../../sdk';
+import { frameOf, useEditorChrome } from '../../../sdk/frame';
+import { Dialog, Button, PageStrip, StateView, useElementSize, type LengthUnit } from '../../../sdk/ui/kit';
+import { pageToSvg, templateOf, type Drawing } from '../../../sdk/drawing';
+import type { Text } from '../../../sdk/i18n';
+import type { Urn } from '../../../core/model';
 import { summarizeSources } from '../compute';
 import { nextId } from '../commands';
-import { arrangeViews, placeOn, viewSize, viewportFrame, type ArrangeItem } from '../layout';
-import { SCALE_PRESETS, SHEETS, STAGES, STAGE_LABEL, SheetSetSchema, sheetNo, stageOf, watermarkOf, type SheetOutput, type Stage, type SheetSetPart, type ViewportPart } from '../model';
+import { arrangeViews, findSlot, placeOn, sheetArea, takenOn, usableArea, viewSize, viewportFrame, type ArrangeItem } from '../layout';
+import { SHEETS, SheetSetSchema, sheetNo, watermarkOf, type SheetOutput, type SheetSetPart, type Stage, type ViewportPart } from '../model';
 import { planSheets, renderSheet, sourcesOf, type RenderCtx } from '../pages';
 import { download, fileName, pdfBytes, sha256Hex } from './export';
+import { buildSheetChrome, viewActions, type FocusField } from './chrome';
+import { connectAll, englishTitle, placedMap, projectDrawings, seenOf, type EditorCommand, type ProjectDrawing } from './drawings';
+import { FOCUS_ATTR, SheetProps, propsSubtitle } from './PropsPane';
+import { ViewDrag, type DragGhost } from './drag';
 import './sheet.css';
 
 const today = () => new Date().toISOString().slice(0, 10);
+/** px per paper mm at 100 % (true size on a 96 dpi screen). */
+const PX_MM = 96 / 25.4;
+const READ_ONLY_TEXT = 'This is a past version – it cannot be changed.';
+type HostDecide = (d: { id: string; title: Text; body: Text; actions: { label: Text; run(): void; primary?: boolean }[] } | { id: string; dismiss: true }) => void;
+
+/** Render counter of the sheet canvas (tests read it through globalThis.__mhCount). */
+const counter = () => (globalThis as { __mhCount?: Record<string, number> }).__mhCount;
+function useStableFn<A extends unknown[], R>(fn: (...a: A) => R): (...a: A) => R {
+  const r = useRef(fn); r.current = fn;
+  return useCallback((...a: A) => r.current(...a), []);
+}
+
+interface Box { id: string; x: number; y: number; w: number; h: number; label: string; scale: number }
+interface StageProps {
+  svg: string; pageW: number; pageH: number; k: number;
+  boxes: Box[]; sel: string | null; ghost: { id: string; x: number; y: number } | null; readOnly: boolean;
+  onDown(e: ReactPointerEvent, id: string): void; onMove(e: ReactPointerEvent): void; onUp(): void; onCancel(): void;
+  onSelect(id: string | null): void; onBoxKey(e: ReactKeyboardEvent, id: string): void;
+}
+/** The sheet itself: re-renders only when its own props change (svg, boxes, selection, drag, zoom) – never for a pane,
+ *  tab, mode or status change. */
+const SheetStage = memo(function SheetStage(p: StageProps) {
+  const c = counter(); if (c) c.shCanvas = (c.shCanvas ?? 0) + 1;
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+  return (
+    <div className="sh2-stage" style={{ width: Math.round(p.pageW * p.k), height: Math.round(p.pageH * p.k) } as CSSProperties}
+      onPointerMove={p.onMove} onPointerUp={p.onUp} onClick={e => { if (e.target === e.currentTarget || (e.target as Element).closest('.sh2-svg')) p.onSelect(null); }}>
+      <div className="sh2-svg" aria-hidden="true" dangerouslySetInnerHTML={{ __html: p.svg }} />
+      {p.boxes.map(b => {
+        const g = p.ghost?.id === b.id ? p.ghost : null, x = (g?.x ?? b.x) - b.w / 2, y = (g?.y ?? b.y) - b.h / 2;
+        return <button key={b.id} type="button" className={'sh2-vp' + (p.sel === b.id ? ' is-on' : '')} data-vp={b.id} data-scale={b.scale}
+          style={{ left: pct(x, p.pageW), top: pct(y, p.pageH), width: pct(b.w, p.pageW), height: pct(b.h, p.pageH) }}
+          aria-pressed={p.sel === b.id} aria-label={`${b.label}, 1:${b.scale}`}
+          onPointerDown={e => p.onDown(e, b.id)} onPointerCancel={p.onCancel} onLostPointerCapture={p.onCancel} onClick={e => { e.stopPropagation(); p.onSelect(b.id); }} onKeyDown={e => p.onBoxKey(e, b.id)} />;
+      })}
+    </div>
+  );
+});
 
 export default function SheetEditor(props: EditorProps) {
-  const { component, inputs, outputs, locale, dispatch, project } = props;
-  const t = (pl: string, en: string) => (locale === 'en' ? en : pl);
+  const { component, inputs, outputs, dispatch, project } = props;
+  const contentLocale = props.locale;
   const frame = frameOf(props);
+  const host = hostExtras(props) as ReturnType<typeof hostExtras> & { decide?: HostDecide };
   const readOnly = !!frame?.readOnly;
+  const mode = frame?.mode ?? 'basic';
+  const prefUnit = frame?.prefs?.units ?? 'mm';
+  const units: LengthUnit = prefUnit === 'm' ? 'cm' : prefUnit;
+  const ws = component.component.workspace, compId = component.component.id;
   const part = useMemo(() => SheetSetSchema.parse(readPart<SheetSetPart>(component.parts, SHEETS) ?? {}), [component.parts]);
   const out = outputs.pdf as SheetOutput | undefined;
   const src = useMemo(() => sourcesOf(inputs), [inputs]);
-  const planned = useMemo(() => planSheets(part, src, locale), [part, src, locale]);
-  const [cur, setCur] = useState(0);
-  // a sheet the editor just created (by id): selected as soon as it appears in the planned list
-  const [want, setWant] = useState<string | null>(null);
-  useEffect(() => { if (!want) return; const i = planned.findIndex(q => q.id === want); if (i >= 0) { setCur(i); setSel(null); setWant(null); } }, [want, planned]);
-  const [sel, setSel] = useState<string | null>(null);
-  const [preflight, setPreflight] = useState<null | { mode: 'export' | 'issue' }>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [showDiff, setShowDiff] = useState(false);
-  const [note, setNote] = useState('');
-  const idx = Math.min(cur, Math.max(0, planned.length - 1));
-  const p = planned[idx];
-  const issued = part.revisions[part.revisions.length - 1];
-  const nextRev = part.revisions.length < 26 ? String.fromCharCode(65 + part.revisions.length) : `R${part.revisions.length + 1}`;
-  const wsName = project?.workspace?.name ?? component.component.workspace;
-  const wm = watermarkOf(part, out?.preflight ?? []);
-  // the project's design stage (project page "Design stage") drives the title block while the set has none of its own
+  const planned = useMemo(() => planSheets(part, src, contentLocale), [part, src, contentLocale]);
+  const tpl = templateOf(part.template);
+  const placed = useMemo(() => placedMap(part.sheets), [part.sheets]);
+  const drawings = useMemo(() => projectDrawings(project, component, inputs, placed, props.outputOf), [project, component, inputs, placed, props.outputOf]);
+  const canWire = !!props.transact && !readOnly;
+  const review = out?.review ?? [];
+  const reviewSheets = useMemo(() => [...new Set(review.flatMap(r => r.sheets))], [review]);
+  const wsName = project?.workspace?.name ?? ws;
   const wsStage = project?.workspace?.stage;
   const projectStage: Stage = wsStage === 'concept' || wsStage === 'construction' ? wsStage : wsStage === 'as_built' ? 'survey' : 'permit';
   const shownStage: Stage = part.stage ?? projectStage;
-  const ctxFor = (revision: string, provisional: boolean): RenderCtx => ({ locale, project: wsName, projectStage, revision, date: today(), provisional, assumed: provisional && wm.assumed, stamp: `${component.component.id} · ${t('rew.', 'rev.')} ${revision} · ${today()}` });
-  const previewCtx = useMemo(() => ctxFor(issued ? issued.id : t('robocza', 'draft'), wm.stamp), [issued, locale, wsName, wm.stamp, wm.assumed, projectStage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const issued = part.revisions[part.revisions.length - 1];
+  const nextRev = part.revisions.length < 26 ? String.fromCharCode(65 + part.revisions.length) : `R${part.revisions.length + 1}`;
+  const wm = watermarkOf(part, out?.preflight ?? []);
+  const sourceName = useStableFn((connector: string) => drawings.find(d => d.connector === connector)?.name ?? (() => {
+    const k = component.component.connectors.find(x => x.id === connector);
+    const id = String(k?.source.component ?? connector).split('/').pop()!;
+    return project?.components?.[id]?.component.name ?? id;
+  })());
+
+  // ───────── which sheet is on screen, which view is selected (host selection: ws/comp#A01.V01, honours ?sel=) ─────────
+  const selParsed = useMemo(() => {
+    for (const u of props.selection) {
+      const q = parseUrn(u);
+      if (q.component && q.component !== compId) continue;
+      const [sh, vp] = q.element.split('.');
+      if (sh) return { sheet: sh, vp: vp ?? null };
+    }
+    return null;
+  }, [props.selection, compId]);
+  const [curId, setCurId] = useState<string | null>(() => selParsed?.sheet ?? (frame?.restored as { sheet?: string } | undefined)?.sheet ?? null);
+  useEffect(() => { if (selParsed?.sheet && selParsed.sheet !== curId) setCurId(selParsed.sheet); }, [selParsed?.sheet]); // eslint-disable-line react-hooks/exhaustive-deps
+  const idx = Math.max(0, planned.findIndex(q => q.id === curId));
+  const p = planned[idx];
+  const sheet = p?.kind === 'views' && !p.tableCont ? part.sheets.find(s => s.id === p.id) : undefined;
+  const selId = sheet && selParsed?.sheet === sheet.id ? selParsed.vp : null;
+  const vp = sheet?.viewports.find(v => v.id === selId);
+  const vpDrawing = vp ? src.views.get(vp.connector) : undefined;
+  const select = useStableFn((sheetId: string, vpId: string | null) => props.select(vpId ? [urnOf(ws, compId, `${sheetId}.${vpId}`)] : []));
+  const goTo = useStableFn((id: string) => { setCurId(id); if (selParsed) props.select([]); });
+  useEffect(() => frame?.registerLifecycle?.({ onDeactivate: () => ({ sheet: planned[idx]?.id ?? null }) as Json }), [frame, planned, idx]);
+
+  // ───────── preview ─────────
+  const ctxFor = (revision: string, provisional: boolean): RenderCtx => ({ locale: contentLocale, project: wsName, projectStage, revision, date: today(), provisional, assumed: provisional && wm.assumed, stamp: `${component.component.name} · ${contentLocale === 'pl' ? 'rew.' : 'rev.'} ${revision} · ${today()}` });
+  const draftLabel = contentLocale === 'pl' ? 'robocza' : 'draft';
+  const previewCtx = useMemo(() => ctxFor(issued ? issued.id : draftLabel, wm.stamp), [issued, contentLocale, wsName, wm.stamp, wm.assumed, projectStage, component.component.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useMemo(() => (p ? renderSheet(p, idx, planned.length, part, src, previewCtx) : null), [p, idx, planned.length, part, src, previewCtx]);
-  const svg = useMemo(() => (page ? pageToSvg(page, { picks: true, idPrefix: `pv${idx}` }) : ''), [page, idx]);
-  const viewConns = component.component.connectors.filter(k => k.target.port === 'view');
-  const nameOf = (connector: string) => { const k = component.component.connectors.find(x => x.id === connector); const id = String(k?.source.component ?? connector).split('/').pop()!; return project?.components?.[id]?.component.name ?? id; };
-  const tpl = templateOf(part.template);
+  const svg = useMemo(() => (page ? pageToSvg(page, { idPrefix: `pv${idx}` }) : ''), [page, idx]);
 
-  // ---- ribbon (frame) ----
-  useEffect(() => frame?.setRibbon([{ id: 'sheets', label: t('Arkusze', 'Sheets'), groups: [
-    { id: 'set', label: t('Zestaw', 'Set'), commands: [
-      { id: 'add', label: t('Nowy arkusz', 'New sheet'), icon: 'M12 5v14M5 12h14', onClick: newSheet, disabled: readOnly },
-    ] },
-    { id: 'arrange', label: t('Rozmieść automatycznie', 'Arrange automatically'), commands: [
-      { id: 'per-sheet', label: t('Rysunek na arkusz', 'One per sheet'), icon: 'M4 5h7v14H4zM13 5h7v14h-7z', onClick: () => autoArrange('perSheet'), disabled: readOnly || !viewConns.length },
-      { id: 'grid', label: t('Siatka', 'Grid'), icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', onClick: () => autoArrange('grid'), disabled: readOnly || !viewConns.length },
-    ] },
-    { id: 'out', label: t('Wydanie', 'Issue'), commands: [
-      { id: 'pdf', label: t('Eksport PDF', 'Export PDF'), icon: 'M6 3h9l3 3v15H6zM9 13h6M9 17h6', onClick: () => startExport('export') },
-      { id: 'issue', label: t(`Wydaj rewizję ${nextRev}`, `Issue revision ${nextRev}`), icon: 'M5 12l4 4 10-10', onClick: () => startExport('issue'), disabled: readOnly },
-    ] },
-  ] }]), [frame, readOnly, nextRev, part, src, out]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ───────── zoom (100 % = true paper size) ─────────
+  const [wrapRef, wrapSize] = useElementSize<HTMLDivElement>();
+  const [zoomK, setZoomK] = useState<number | null>(null);
+  const fitK = page && wrapSize.width > 0 ? Math.max(0.2, Math.min((wrapSize.width - 32) / page.w, (wrapSize.height - 32) / page.h)) : 2;
+  const k = zoomK ?? fitK;
+  const zoomPercent = Math.round((k / PX_MM) * 100);
+  const zoomBy = (f: number) => setZoomK(Math.min(PX_MM * 8, Math.max(PX_MM * 0.1, k * f)));
 
-  function newSheet() {
-    if (readOnly) return;
-    const id = nextId('A', part.sheets.map(s => s.id));
-    dispatch('sheet.addSheet', {});
-    setWant(id);
-  }
-  /** "Rozmieść automatycznie": every connected drawing (placed or not) on sheets – one per sheet, or packed. */
-  function autoArrange(mode: 'perSheet' | 'grid') {
-    if (readOnly) return;
-    const seen = new Set<string>();
-    const items: ArrangeItem[] = [];
-    for (const sh of part.sheets) for (const v of sh.viewports) if (!seen.has(v.connector)) { seen.add(v.connector); items.push({ connector: v.connector, scale: v.scale, ...(v.title ? { title: v.title } : {}), keep: { hidden: v.hidden } }); }
-    for (const k of viewConns) if (!seen.has(k.id)) { seen.add(k.id); items.push({ connector: k.id, title: src.views.get(k.id)?.title ?? nameOf(k.id) }); }
-    if (!items.length) { frame?.notify(t('Brak rysunków do rozmieszczenia – podłącz wejście „Rysunki”.', 'No drawings to arrange – connect the “Drawings” input.'), 'warning'); return; }
-    const plan = arrangeViews(part, items, src.views, mode, tpl.scale);
-    dispatch('sheet.arrange', plan as unknown as Json, { label: mode === 'perSheet' ? t('Rozmieść: rysunek na arkusz', 'Arrange: one per sheet') : t('Rozmieść: siatka', 'Arrange: grid') });
+  // ───────── messages ─────────
+  const [busy, setBusy] = useState<string | null>(null);
+  const report = useStableFn((t: string, undo?: boolean) => { if (frame?.report) frame.report(t, { undo: !!undo }); else frame?.notify(t, 'success'); });
+  const warn = useStableFn((t: string) => frame?.notify(t, 'warning'));
+  const run = useStableFn((label: string, cmds: EditorCommand[], done?: () => void) => {
+    if (readOnly) { warn(READ_ONLY_TEXT); return false; }
+    if (!cmds.length) return false;
+    const needsTransact = cmds.length > 1 || cmds[0].type.startsWith('core.');
+    if (needsTransact) {
+      if (!props.transact) { warn('This drawing is not connected to the sheets yet. Connect it in Dependencies first.'); return false; }
+      if (!props.transact(label, cmds)) return false;
+    } else dispatch(cmds[0].type, cmds[0].payload, { label });
+    done?.();
+    return true;
+  });
+
+  // ───────── placing drawings ─────────
+  /** Place one drawing (connecting it first when needed): the free slot on the sheet on screen at the set's standard
+   *  scale, else a new sheet of its own (a larger paper size before a smaller scale). */
+  const place = useStableFn((d: ProjectDrawing) => {
+    const { commands, ids } = connectAll([d], component);
+    const connector = ids.get(d.key)!;
+    // the "To review" baseline only for a source that has none yet: placing it again never clears another sheet's state
+    const seen = d.connector && part.seen[d.connector] ? undefined : seenOf(d.payload);
+    const target = sheet ?? [...part.sheets].reverse()[0];
+    if (d.kind === 'table') {
+      const rows = (d.payload as { rows?: unknown[] } | undefined)?.rows?.length ?? 6, h = 14 + rows * 5, w = 170;
+      const slot = target ? findSlot(takenOn(target), sheetArea(part, target), w, h) : null;
+      const sheetId = slot && target ? target.id : nextId('A', part.sheets.map(s => s.id));
+      const area = usableArea(part.size, part.orientation);
+      const at = slot ? { x: Math.round(slot.x - w / 2), y: Math.round(slot.y - h / 2) } : { x: Math.round(area.x0 + 4), y: Math.round(area.y0 + 4) };
+      const cmds: EditorCommand[] = [...commands, ...(slot ? [] : [{ type: 'sheet.addSheet', payload: { title: d.name } }]), { type: 'sheet.placeTable', payload: { sheet: sheetId, connector, x: at.x, y: at.y, w } }];
+      if (seen) cmds.push({ type: 'sheet.markReviewed', payload: { seen: { [connector]: seen } } });
+      if (run(`Add ${d.name}`, cmds)) { setCurId(sheetId); report(`${d.name} placed on sheet ${sheetNo(sheetId)}.`, true); }
+      return;
+    }
+    const dr = d.payload as Drawing | undefined;
+    const title = d.name;
+    const pl = placeOn(part, target, dr, tpl.scale);
+    const payload = pl.sheet
+      ? { sheet: pl.sheet, connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) }
+      : { newSheet: true, sheetTitle: title, ...(pl.size ? { sheetSize: pl.size } : {}), connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) };
+    const where = pl.sheet ?? pl.newSheet!;
+    if (run(`Add ${title}`, [...commands, { type: 'sheet.placeView', payload: payload as Json }])) {
+      setCurId(where);
+      report(pl.sheet ? `${title} placed on sheet ${sheetNo(where)} at 1:${pl.scale}.` : `${title} placed on a new sheet ${sheetNo(where)} at 1:${pl.scale}${pl.size ? ` (${pl.size})` : ''}.`, true);
+    }
+  });
+  const placeByCmd = useStableFn((cmd: string) => { const d = drawings.find(x => x.cmd === cmd); if (d) place(d); });
+
+  /** "Place all drawings" / "Arrange": every placed drawing plus the project's plans, sections and elevations that are
+   *  not on a sheet yet – one per sheet or packed in a grid, connected and laid out in ONE changeset. */
+  const arrange = useStableFn((m: 'perSheet' | 'grid') => {
+    const views = drawings.filter(d => d.kind === 'view');
+    const seenC = new Set<string>(), items: ArrangeItem[] = [], fresh: ProjectDrawing[] = [];
+    for (const sh of part.sheets) for (const v of sh.viewports) if (!seenC.has(v.connector)) { seenC.add(v.connector); items.push({ connector: v.connector, scale: v.scale, ...(v.title ? { title: v.title } : {}), keep: { hidden: v.hidden } }); }
+    // drawings placed before the "To review" baseline existed get one now (never overwrite an existing one)
+    const missing: Record<string, string> = {};
+    for (const c of seenC) if (!part.seen[c]) { const s = seenOf(inputs.view?.find(x => x.connectorId === c)?.payload); if (s) missing[c] = s; }
+    for (const d of views) if ((d.connector ? !seenC.has(d.connector) : true) && (d.primary || d.connector)) fresh.push(d);
+    const { commands, ids } = connectAll(fresh, component);
+    const pay = new Map<string, Drawing>(src.views);
+    const seen: Record<string, string> = { ...missing };
+    for (const d of fresh) {
+      const c = ids.get(d.key)!;
+      seenC.add(c);
+      items.push({ connector: c, title: d.name });
+      if (d.payload) { pay.set(c, d.payload as Drawing); const s = seenOf(d.payload); if (s) seen[c] = s; }
+    }
+    if (!items.length) { warn('There are no drawings to arrange yet. Draw a floor plan or add sections and elevations first.'); return; }
+    const plan = arrangeViews(part, items, pay, m, tpl.scale);
     const used = plan.sheets.filter(x => x.viewports.length).length;
-    frame?.notify(t(`Rozmieszczono ${items.length} ${items.length === 1 ? 'rysunek' : items.length < 5 ? 'rysunki' : 'rysunków'} na ${used} ${used === 1 ? 'arkuszu' : 'arkuszach'}.`, `Arranged ${items.length} drawing(s) on ${used} sheet(s).`), 'success');
-    if (plan.sheets[0]) setWant(plan.sheets[0].id);
-  }
+    const label = m === 'perSheet' ? 'Arrange one per sheet' : 'Arrange in a grid';
+    if (run(label, [...commands, { type: 'sheet.arrange', payload: { ...plan, ...(Object.keys(seen).length ? { seen } : {}) } as unknown as Json }])) {
+      if (plan.sheets[0]) setCurId(plan.sheets[0].id);
+      report(`Arranged ${items.length} drawing${items.length === 1 ? '' : 's'} on ${used} sheet${used === 1 ? '' : 's'}.`, true);
+    }
+  });
 
-  async function doExport(mode: 'export' | 'issue', provisional: boolean) {
+  const newSheet = useStableFn(() => {
+    const id = nextId('A', part.sheets.map(s => s.id));
+    if (run('New sheet', [{ type: 'sheet.addSheet', payload: {} }])) { setCurId(id); report(`Sheet ${sheetNo(id)} added.`, true); }
+  });
+  const reviewed = useStableFn(() => {
+    if (!review.length) return;
+    const seen = Object.fromEntries(review.map(r => [r.connector, r.digest]));
+    if (run('Mark the sheets as reviewed', [{ type: 'sheet.markReviewed', payload: { seen } }])) report(`${reviewSheets.map(sheetNo).join(', ')} marked as reviewed.`, true);
+  });
+  const moveSheet = useStableFn((dir: -1 | 1) => {
+    if (!sheet) return;
+    const at = part.sheets.findIndex(s => s.id === sheet.id), to = at + dir;
+    if (to < 0 || to >= part.sheets.length) return;
+    run(`Move sheet ${sheetNo(sheet.id)}`, [{ type: 'sheet.moveSheet', payload: { id: sheet.id, to } }]);
+  });
+  const deleteSheet = useStableFn(() => {
+    if (!sheet) return;
+    if (run(`Delete sheet ${sheetNo(sheet.id)}`, [{ type: 'sheet.removeSheet', payload: { id: sheet.id } }])) { select(sheet.id, null); report(`Sheet ${sheetNo(sheet.id)} deleted.`, true); }
+  });
+  const removeView = useStableFn(() => {
+    if (!sheet || !vp) return;
+    if (run('Remove from sheet', [{ type: 'sheet.removeViewport', payload: { sheet: sheet.id, id: vp.id } }])) { select(sheet.id, null); report(`${vp.title ?? 'Drawing'} removed from sheet ${sheetNo(sheet.id)}.`, true); }
+  });
+  const resetView = useStableFn(() => { if (sheet && vp) run('Show all', [{ type: 'sheet.updateViewport', payload: { sheet: sheet.id, id: vp.id, patch: { crop: null, center: null } } }]); });
+  /** Scale of the selected view, or of every view on the sheet (Properties "Scale"): its size follows the drawing. */
+  const setSheetScale = useStableFn((scale: number) => {
+    if (!sheet) return;
+    const list = vp ? [vp] : sheet.viewports;
+    const cmds = list.filter(v => v.scale !== scale).map(v => ({ type: 'sheet.updateViewport', payload: { sheet: sheet.id, id: v.id, patch: { scale, ...(v.crop ? {} : viewSize(src.views.get(v.connector), scale)) } } as Json }));
+    if (!cmds.length) return;
+    if (cmds.length === 1) { if (run(`Scale 1:${scale}`, cmds)) report(`Scale 1:${scale}.`, true); return; }
+    if (props.transact ? run(`Scale 1:${scale}`, cmds) : (cmds.forEach(c => dispatch(c.type, c.payload, { label: `Scale 1:${scale}` })), true)) report(`Sheet ${sheetNo(sheet.id)} at 1:${scale}.`, true);
+  });
+
+  // ───────── export / issue ─────────
+  const [preflight, setPreflight] = useState<null | { mode: 'export' | 'issue' }>(null);
+  const [note, setNote] = useState('');
+  async function doExport(m: 'export' | 'issue', provisional: boolean) {
     setPreflight(null);
-    setBusy(t('Generuję PDF…', 'Generating PDF…'));
+    setBusy('Making the PDF…');
     try {
-      const rev = mode === 'issue' ? nextRev : issued ? `${issued.id}+` : t('robocza', 'draft');
+      const rev = m === 'issue' ? nextRev : issued ? `${issued.id}+` : draftLabel;
       const ctx = ctxFor(rev, provisional);
       const pages = planned.map((q, i) => renderSheet(q, i, planned.length, part, src, ctx));
       const bytes = await pdfBytes(pages, { title: part.title, author: part.author || undefined, subject: part.room || undefined, creationDate: new Date().toISOString(), keywords: provisional ? 'provisional' : undefined });
       const name = fileName(part.title, rev);
       download(bytes, name);
-      if (mode === 'issue') {
-        const host = hostExtras(props);
-        let pdf: { blob: string; pages: number; sha256?: string } | undefined;
+      if (m === 'issue') {
+        let pdf: { blob: string; pages: number; sha256?: string };
         if (host.stageFile) {
           const staged = await host.stageFile(new File([bytes as BlobPart], name, { type: 'application/pdf' }));
           pdf = { blob: staged.path, pages: pages.length, sha256: staged.sha256 };
@@ -107,210 +274,244 @@ export default function SheetEditor(props: EditorProps) {
           const sha = await sha256Hex(bytes);
           pdf = { blob: `local/${name}`, pages: pages.length, ...(sha ? { sha256: sha } : {}) };
         }
-        dispatch('sheet.issue', { note, provisional, sources: summarizeSources(inputs) as unknown as Json, pdf } as Json, { label: t(`Wydanie rewizji ${rev}`, `Issue revision ${rev}`) });
+        dispatch('sheet.issue', { note, provisional, sources: summarizeSources(inputs) as unknown as Json, pdf } as Json, { label: `Issue revision ${rev}` });
         setNote('');
-      }
-      frame?.notify(mode === 'issue' ? t(`Wydano rewizję ${rev} (${pages.length} ark.)`, `Issued revision ${rev} (${pages.length} sheets)`) : t(`PDF gotowy: ${pages.length} ark.`, `PDF ready: ${pages.length} sheets`), 'success');
+        report(`Revision ${rev} issued: ${pages.length} sheet${pages.length === 1 ? '' : 's'} in ${name}.`, true);
+      } else report(`PDF ready: ${pages.length} sheet${pages.length === 1 ? '' : 's'} in ${name}.`);
     } catch (e) {
-      frame?.notify(`${t('Błąd eksportu', 'Export failed')}: ${(e as Error).message}`, 'danger');
+      console.error('sheet export', e);   // technical details stay in the console (spec §8: no raw error on the surface)
+      frame?.notify('The PDF could not be made. Your sheets are safe – try again.', 'danger');
     } finally { setBusy(null); }
   }
-  function startExport(mode: 'export' | 'issue') {
-    // the watermark is for as-built surveys with assumed values (or a preliminary issue the user asked for)
-    if (wm.required) setPreflight({ mode });
-    else void doExport(mode, wm.stamp);
-  }
+  const startExport = useStableFn((m: 'export' | 'issue') => {
+    if (!planned.length) { warn('There are no sheets to print yet.'); return; }
+    if (wm.required) setPreflight({ mode: m });
+    else void doExport(m, wm.stamp);
+  });
 
-  // ---- viewport drag (move) ----
-  const stageRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: string; x0: number; y0: number; vx: number; vy: number; k: number } | null>(null);
-  const [ghost, setGhost] = useState<{ id: string; x: number; y: number } | null>(null);
-  const sheet = p?.kind === 'views' ? p.sheet : undefined;
-  const mmPerPx = () => (page && stageRef.current ? page.w / stageRef.current.getBoundingClientRect().width : 1);
-  const onVpDown = (e: React.PointerEvent, v: ViewportPart) => {
-    if (readOnly) return;
-    setSel(v.id);
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    drag.current = { id: v.id, x0: e.clientX, y0: e.clientY, vx: v.x, vy: v.y, k: mmPerPx() };
-  };
-  const onVpMove = (e: React.PointerEvent) => {
-    const d = drag.current; if (!d) return;
-    setGhost({ id: d.id, x: Math.round(d.vx + (e.clientX - d.x0) * d.k), y: Math.round(d.vy + (e.clientY - d.y0) * d.k) });
-  };
-  const onVpUp = () => {
-    const d = drag.current; drag.current = null;
-    if (d && ghost && sheet && (ghost.x !== d.vx || ghost.y !== d.vy)) dispatch('sheet.updateViewport', { sheet: sheet.id, id: d.id, patch: { x: ghost.x, y: ghost.y } });
+  // ───────── "To review" decision (Notifications + banner on this part) ─────────
+  const reviewSig = review.map(r => `${r.connector}:${r.digest}`).join('|');
+  const raised = useRef('');
+  useEffect(() => {
+    if (!host.decide) return;
+    if (readOnly) { if (raised.current) { host.decide({ id: 'review', dismiss: true }); raised.current = ''; } return; }
+    if (!reviewSig) { if (raised.current) { host.decide({ id: 'review', dismiss: true }); raised.current = ''; } return; }
+    if (raised.current === reviewSig) return;
+    raised.current = reviewSig;
+    const names = [...new Set(review.map(r => sourceName(r.connector)))];
+    const nos = reviewSheets.map(sheetNo).join(', ');
+    host.decide({
+      id: 'review',
+      title: `${reviewSheets.length === 1 ? 'This sheet' : 'These sheets'} changed together with ${names.join(', ')}.`,
+      body: `${nos} show${reviewSheets.length === 1 ? 's' : ''} a drawing that changed after it was placed. Check the labels before printing.`,
+      actions: [
+        { label: 'Show what changed', run: () => { if (reviewSheets[0]) goTo(reviewSheets[0]); frame?.openPane?.('check'); } },
+        { label: 'Reviewed', primary: true, run: () => reviewed() },
+      ],
+    });
+  }, [reviewSig, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the decision belongs to the open editor: dismissed when it closes
+  useEffect(() => () => { if (raised.current) host.decide?.({ id: 'review', dismiss: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ───────── drag / keyboard on the sheet ─────────
+  const drag = useRef(new ViewDrag());
+  const [ghost, setGhost] = useState<DragGhost | null>(null);
+  const live = useRef({ sheet, k, readOnly }); live.current = { sheet, k, readOnly };
+  const onDown = useStableFn((e: ReactPointerEvent, id: string) => {
+    const sh = live.current.sheet; if (!sh) return;
+    select(sh.id, id);
+    if (live.current.readOnly || e.button !== 0) return;
+    const v = sh.viewports.find(x => x.id === id); if (!v) return;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    drag.current.start(id, e.clientX, e.clientY, v.x, v.y);
+    frame?.beginInteraction?.();
+  });
+  const onMove = useStableFn((e: ReactPointerEvent) => { const g = drag.current.move(e.clientX, e.clientY, live.current.k); if (g) setGhost(g); });
+  const onUp = useStableFn(() => {
+    if (!drag.current.active) return;
+    const m = drag.current.end(), sh = live.current.sheet;
+    frame?.endInteraction?.();
+    if (m && sh) dispatch('sheet.updateViewport', { sheet: sh.id, id: m.id, patch: { x: m.x, y: m.y } }, { label: 'Move drawing' });
     setGhost(null);
+  });
+  /** pointercancel / lostpointercapture: the gesture is dropped, nothing is written. */
+  const onCancel = useStableFn(() => { if (drag.current.cancel()) frame?.endInteraction?.(); setGhost(null); });
+  const nudge = (v: ViewportPart, dx: number, dy: number) => {
+    if (!sheet) return;
+    if (readOnly) { warn(READ_ONLY_TEXT); return; }
+    const payload = { sheet: sheet.id, id: v.id, patch: { x: v.x + dx, y: v.y + dy } } as Json;
+    if (frame?.dispatchGrouped) frame.dispatchGrouped('sheet.updateViewport', payload, `nudge:${sheet.id}.${v.id}`, { label: 'Move drawing' });
+    else dispatch('sheet.updateViewport', payload);
   };
-  const placeConnector = (connector: string, at?: [number, number]) => {
-    if (readOnly) return;
-    const d = src.views.get(connector) as Drawing | undefined;
-    const title = d?.title ?? nameOf(connector);
-    // target: the sheet on screen, else the last drawing sheet; a full sheet continues on a new one
-    const target = sheet ?? [...part.sheets].reverse()[0];
-    const pl = placeOn(part, target, d, d?.scale ?? tpl.scale);
-    if (pl.sheet) {
-      const x = at && target === sheet ? at[0] : pl.x, y = at && target === sheet ? at[1] : pl.y;
-      dispatch('sheet.placeView', { sheet: pl.sheet, connector, x, y, w: pl.w, h: pl.h, scale: pl.scale, title });
-      if (target !== sheet) setWant(target.id);
-      return;
-    }
-    dispatch('sheet.placeView', { newSheet: true, sheetTitle: title, connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title });
-    if (target) frame?.notify(t(`Arkusz ${sheetNo(target.id)} jest pełny przy skali 1:${pl.scale} – „${title}” umieszczono na nowym arkuszu ${sheetNo(pl.newSheet!)}.`, `Sheet ${sheetNo(target.id)} is full at 1:${pl.scale} – “${title}” was placed on a new sheet ${sheetNo(pl.newSheet!)}.`), 'neutral');
-    setWant(pl.newSheet!);
-  };
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    const c = e.dataTransfer.getData('text/x-myhouse-connector');
-    if (!c || !stageRef.current || !page) return;
-    const r = stageRef.current.getBoundingClientRect(), k = page.w / r.width;
-    placeConnector(c, [Math.round((e.clientX - r.left) * k), Math.round((e.clientY - r.top) * k)]);
-  };
-  const onKey = (e: React.KeyboardEvent) => {
-    if (!sheet || !sel || readOnly) return;
-    const v = sheet.viewports.find(x => x.id === sel); if (!v) return;
+  const onBoxKey = useStableFn((e: ReactKeyboardEvent, id: string) => {
+    const sh = live.current.sheet; if (!sh) return;
+    const v = sh.viewports.find(x => x.id === id); if (!v) return;
     const step = e.shiftKey ? 10 : 1;
     const mv: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-    if (mv[e.key]) { e.preventDefault(); dispatch('sheet.updateViewport', { sheet: sheet.id, id: v.id, patch: { x: v.x + mv[e.key][0], y: v.y + mv[e.key][1] } }); }
-    if (e.key === 'Delete') dispatch('sheet.removeViewport', { sheet: sheet.id, id: v.id });
+    if (mv[e.key]) { e.preventDefault(); e.stopPropagation(); if (selId !== id) select(sh.id, id); nudge(v, ...mv[e.key]); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (selId === id) removeView(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); select(sh.id, id); focusField('scale'); return; }
+    if (e.key === 'Escape' && selId) { e.preventDefault(); select(sh.id, null); }
+  });
+  const onSelect = useStableFn((id: string | null) => { if (live.current.sheet) select(live.current.sheet.id, id); });
+  const onStageKey = (e: ReactKeyboardEvent) => {
+    if (e.defaultPrevented) return;
+    if (e.key === 'PageDown' || e.key === 'PageUp') {
+      e.preventDefault();
+      const n = Math.min(planned.length - 1, Math.max(0, idx + (e.key === 'PageDown' ? 1 : -1)));
+      if (planned[n]) goTo(planned[n].id);
+    } else if (e.key === 'Escape' && selId && sheet) { e.preventDefault(); select(sheet.id, null); }
   };
-  const vp = sheet?.viewports.find(v => v.id === sel);
-  const vpDrawing = vp ? (src.views.get(vp.connector) as Drawing | undefined) : undefined;
 
-  const stale = out?.stale ?? [];
-  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+  const boxes: Box[] = useMemo(() => (sheet?.viewports ?? []).map(v => { const fr = viewportFrame(v, src.views.get(v.connector)); return { id: v.id, x: v.x, y: v.y, w: fr.w, h: fr.h, scale: v.scale, label: v.title ?? englishTitle(src.views.get(v.connector)?.title) ?? v.id }; }), [sheet, src]);
+
+  // ───────── Properties field focus (on-object "Scale" / "Rename", ribbon "Title block") ─────────
+  const root = useRef<HTMLDivElement>(null);
+  const focusField = useStableFn((f: FocusField) => {
+    frame?.openPane?.('props');
+    let tries = 0;
+    const go = () => {
+      const scope: ParentNode = root.current?.closest('.sh-editor') ?? document;
+      const el = scope.querySelector<HTMLElement>(`[${FOCUS_ATTR}="${f}"]`);
+      const target = el && (el.matches('input,select,textarea') ? el : el.querySelector<HTMLElement>('input,select,textarea'));
+      if (target) { target.focus(); (target as HTMLInputElement).select?.(); return; }
+      if (++tries < 12) requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  });
+
+  /** The "Add drawing" list of the Properties pane (empty sheet hint). */
+  const focusAdd = useStableFn(() => {
+    frame?.openPane?.('props');
+    let tries = 0;
+    const go = () => {
+      const scope: ParentNode = root.current?.closest('.sh-editor') ?? document;
+      const el = scope.querySelector<HTMLElement>('[data-testid^="sh-add-"]:not([disabled])');
+      if (el) { el.scrollIntoView?.({ block: 'nearest' }); el.focus(); return; }
+      if (++tries < 12) requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  });
+
+  // "Show on the sheet" from the host's Check / Comments panes
+  useEffect(() => frame?.onReveal?.(urns => {
+    for (const u of urns) {
+      const q = parseUrn(u);
+      if (q.component && q.component !== compId) continue;
+      const [sh, v] = q.element.split('.');
+      if (sh) { setCurId(sh); if (v) props.select([u]); return; }
+    }
+  }), [frame]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // on-object toolbar position: the selected drawing's box on screen, relative to the host's canvas area
+  const lastAnchor = useRef('');
+  useLayoutEffect(() => {
+    if (!frame?.setObjectAnchor) return;
+    const area = root.current?.closest('.ev2-canvas') as HTMLElement | null;
+    const el = selId ? root.current?.querySelector<HTMLElement>(`[data-vp="${selId}"]`) : null;
+    let a: { x: number; y: number; width: number; height: number } | null = null;
+    if (area && el && !ghost) {
+      const r = el.getBoundingClientRect(), ar = area.getBoundingClientRect(), wr = wrapRef.current?.getBoundingClientRect();
+      const x0 = Math.max(r.left, wr?.left ?? r.left), y0 = Math.max(r.top, wr?.top ?? r.top), x1 = Math.min(r.right, wr?.right ?? r.right), y1 = Math.min(r.bottom, wr?.bottom ?? r.bottom);
+      if (x1 > x0 && y1 > y0) a = { x: Math.round(x0 - ar.left), y: Math.round(y0 - ar.top + area.scrollTop), width: Math.round(x1 - x0), height: Math.round(y1 - y0) };
+    }
+    const key = JSON.stringify(a);
+    if (key !== lastAnchor.current) { lastAnchor.current = key; frame.setObjectAnchor(a); }
+  });
+
+  // ───────── chrome ─────────
+  const views = drawings.filter(d => d.kind === 'view'), tables = drawings.filter(d => d.kind === 'table');
+  const arrangeable = new Set([...part.sheets.flatMap(s => s.viewports.map(v => v.connector)), ...views.filter(d => d.primary || d.connector).map(d => d.key)]).size;
+  const scalesHere = sheet ? [...new Set(sheet.viewports.map(v => v.scale))] : [];
+  const vpTitle = vp ? vp.title ?? englishTitle(vpDrawing?.title) ?? vp.id : '';
+  const propsInput = {
+    part, page: p, sheet, vp, vpDrawing, drawings, out, readOnly, canWire, mode, units, shownStage, wsName, note, setNote,
+    toReview: reviewSheets, hasFinishes: src.finishes.length > 0, options: src.options, sourceName,
+    dispatch: (type: string, payload: Record<string, unknown>, label?: string) => { if (readOnly) { warn(READ_ONLY_TEXT); return; } dispatch(type, payload as Json, label ? { label } : undefined); },
+    setSheetScale, place, selectView: (id: string | null) => { if (sheet) select(sheet.id, id); }, resetView, removeView, deleteSheet, moveSheet,
+  };
+  const summary = planned.length
+    ? `Sheets: ${planned.length}. Sheet ${p ? (p.kind === 'views' ? sheetNo(p.id) : idx + 1) : ''} “${p?.title ?? ''}”, ${p?.size ?? ''} ${p?.orientation ?? ''}${sheet ? `, ${sheet.viewports.length} drawing${sheet.viewports.length === 1 ? '' : 's'}${scalesHere.length ? ` at ${scalesHere.map(s => `1:${s}`).join(', ')}` : ''}` : ''}.${reviewSheets.length ? ` To review: ${reviewSheets.map(sheetNo).join(', ')}.` : ''}`
+    : `No sheets yet. The project has ${views.length} drawing${views.length === 1 ? '' : 's'} to place.`;
+  const hint = busy ?? (vp ? `Selected: ${vpTitle} at 1:${vp.scale}. Drag it, or use the arrow keys (Shift moves 10 mm).`
+    : sheet ? `Sheet ${sheetNo(sheet.id)} of ${planned.length}. Click a drawing on the sheet to move it or change its scale.`
+    : p ? `Sheet ${idx + 1} of ${planned.length}, made automatically.`
+    : 'Place the project’s drawings on sheets, then export a PDF for print.');
+  useEditorChrome(props, () => buildSheetChrome({
+    readOnly, canWire,
+    drawings: views.map(d => ({ cmd: d.cmd, name: d.name, placed: d.placedOn.length > 0 })),
+    tables: tables.map(d => ({ cmd: d.cmd, name: d.name, placed: d.placedOn.length > 0 })),
+    arrangeable,
+    sheet: sheet ? { no: sheetNo(sheet.id), canUp: part.sheets[0]?.id !== sheet.id, canDown: part.sheets.at(-1)?.id !== sheet.id } : null,
+    hasPages: planned.length > 0, nextRev, busy: !!busy, toReview: reviewSheets.length, zoomPercent,
+    objectToolbar: vp && sheet && !ghost ? viewActions({ title: vpTitle, scale: vp.scale, readOnly, canReset: !!(vp.crop || vp.center), focusField, reset: resetView, remove: removeView }) : null,
+    status: { hint, facts: [
+      ...(scalesHere.length ? [{ id: 'scale', text: `Scale ${scalesHere.sort((a, b) => a - b).map(s => `1:${s}`).join(', ')}` }] : []),
+      ...(p ? [{ id: 'paper', text: `${p.size} ${p.orientation}`, pro: true }] : []),
+    ] },
+    summary,
+    panes: {
+      props: { subtitle: propsSubtitle({ vp, sheet, page: p }), render: () => <div className="mh-sheet2-pane"><SheetProps {...propsInput} /></div> },
+      check: { actions: reviewSheets.length && !readOnly ? [{ id: 'sheet.check.reviewed', label: 'Mark as reviewed', icon: 'M3 12l4 4 8-8M13 16l2 2 6-8', run: reviewed }] : [] },
+    },
+    elementLabel: (urn: Urn) => {
+      const q = parseUrn(urn); if (q.component && q.component !== compId) return undefined;
+      const [sh, v] = q.element.split('.'); const s = part.sheets.find(x => x.id === sh);
+      if (!s) return undefined;
+      const x = v ? s.viewports.find(y => y.id === v) : undefined;
+      return x ? `${x.title ?? sourceName(x.connector)} on ${sheetNo(s.id)}` : `Sheet ${sheetNo(s.id)}`;
+    },
+  }, {
+    deselect: () => { if (sheet) select(sheet.id, null); },
+    newSheet, addDrawing: placeByCmd, titleBlock: () => focusField('project'),
+    arrange, issue: () => startExport('issue'), exportPdf: () => startExport('export'),
+    check: () => frame?.openPane?.('check'), reviewed, moveSheet, deleteSheet,
+    zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(1 / 1.25), fit: () => setZoomK(null),
+  }));
+
+  // ───────── canvas ─────────
+  const pages = useMemo(() => planned.map((q, i) => ({
+    id: q.id,
+    label: `${q.title}${reviewSheets.includes(q.id) ? ' · To review' : q.kind !== 'views' ? ' · made automatically' : ''}`,
+    thumb: <span className={'sh2-thumb' + (reviewSheets.includes(q.id) ? ' is-review' : '')}>{q.kind === 'views' && !q.tableCont ? sheetNo(q.id) : i + 1}</span>,
+  })), [planned, reviewSheets]);
+  const primary = views.filter(d => d.primary);
+  const emptySheet = sheet && !sheet.viewports.length && !sheet.tables.length;
 
   return (
-    <div className="mh-sheetset">
-      {!frame && <div className="sh-bar">
-        <button className="btn sm" disabled={readOnly} onClick={newSheet}>{t('Nowy arkusz', 'New sheet')}</button>
-        <button className="btn sm" disabled={readOnly || !viewConns.length} onClick={() => autoArrange('perSheet')}>{t('Rozmieść: rysunek na arkusz', 'Arrange: one per sheet')}</button>
-        <button className="btn sm" disabled={readOnly || !viewConns.length} onClick={() => autoArrange('grid')}>{t('Rozmieść: siatka', 'Arrange: grid')}</button>
-        <button className="btn sm" onClick={() => startExport('export')}>{t('Eksport PDF', 'Export PDF')}</button>
-        <button className="btn sm primary" disabled={readOnly} onClick={() => startExport('issue')}>{t(`Wydaj rewizję ${nextRev}`, `Issue revision ${nextRev}`)}</button>
-      </div>}
-      {stale.length > 0 && issued && (
-        <div className="sh-banner warn" role="status">
-          <b>📌 {t(`Źródło zmieniło się od wydania ${issued.id}`, `Source changed since issue ${issued.id}`)}:</b>{' '}
-          {[...stale.reduce((m, s) => m.set(nameOf(s.connector), (m.get(nameOf(s.connector)) ?? 0) + s.cuts), new Map<string, number>())].map(([n, c]) => `${n}${c ? ` (${c} ${t(c === 1 ? 'docinka' : c < 5 ? 'docinki' : 'docinek', c === 1 ? 'cut' : 'cuts')})` : ''}`).join(', ')}
-          <span className="grow" />
-          <button className="btn sm" onClick={() => setShowDiff(x => !x)} aria-expanded={showDiff}>{t('Przejrzyj', 'Review')}</button>
-          <button className="btn sm primary" disabled={readOnly} onClick={() => startExport('issue')}>{t(`Zaktualizuj (rewizja ${nextRev})`, `Update (revision ${nextRev})`)}</button>
-          {showDiff && <ul className="sh-diff">{stale.map(s => <li key={s.connector}><b>{nameOf(s.connector)}</b><ul>{s.changes.map((c, i) => <li key={i}>{c}</li>)}</ul></li>)}</ul>}
-        </div>)}
-      {busy && <div className="sh-banner" role="status">{busy}</div>}
-      <div className="sh-main">
-        <aside className="sh-list" aria-label={t('Arkusze', 'Sheets')}>
-          <div className="sh-head">{part.title}</div>
-          <ol>
-            {planned.map((q, i) => {
-              const own = q.kind === 'views' ? part.sheets.findIndex(s => s.id === q.id) : -1;
-              return <li key={q.id} className={i === idx ? 'on' : ''}>
-                <button className="sh-item" onClick={() => { setCur(i); setSel(null); }} aria-current={i === idx}>
-                  <span className="no">{q.kind === 'views' && !q.tableCont ? sheetNo(q.id) : i + 1}</span><span className="tt">{q.title}</span><span className="meta">{q.size}{q.kind !== 'views' ? ` · ${t('auto', 'auto')}` : ''}</span>
-                </button>
-                {own >= 0 && !readOnly && <span className="sh-ord">
-                  <button className="mini" aria-label={t('W górę', 'Move up')} disabled={own === 0} onClick={() => dispatch('sheet.moveSheet', { id: q.id, to: own - 1 })}>↑</button>
-                  <button className="mini" aria-label={t('W dół', 'Move down')} disabled={own === part.sheets.length - 1} onClick={() => dispatch('sheet.moveSheet', { id: q.id, to: own + 1 })}>↓</button>
-                </span>}
-              </li>;
-            })}
-          </ol>
-          {!planned.length && <p className="meta">{t('Brak arkuszy. Dodaj arkusz albo podłącz układ okładzin (Okładziny → Układ), aby wygenerować plan dla glazurnika.', 'No sheets. Add a sheet or connect a finish layout (Cladding → Layout) to generate the tiler plan.')}</p>}
-          <div className="sh-sec">
-            <div className="sh-head">{t('Widoki do umieszczenia', 'Views to place')}</div>
-            {viewConns.length > 1 && !readOnly && <div className="sh-arr"><span className="meta">{t('Rozmieść automatycznie', 'Arrange automatically')}:</span>
-              <button className="mini" onClick={() => autoArrange('perSheet')}>{t('rysunek na arkusz', 'one per sheet')}</button>
-              <button className="mini" onClick={() => autoArrange('grid')}>{t('siatka', 'grid')}</button></div>}
-            {viewConns.length ? viewConns.map(k => (
-              <div key={k.id} className="sh-src" draggable={!!sheet && !readOnly} onDragStart={e => { e.dataTransfer.setData('text/x-myhouse-connector', k.id); e.dataTransfer.effectAllowed = 'copy'; }}>
-                <span>{nameOf(k.id)}{src.views.get(k.id)?.title ? ` · ${src.views.get(k.id)!.title}` : ''}</span>
-                <button className="mini" disabled={readOnly} onClick={() => placeConnector(k.id)} title={sheet ? t(`Dodaj na arkusz ${sheetNo(sheet.id)} (pełny → nowy arkusz)`, `Add to sheet ${sheetNo(sheet.id)} (full → new sheet)`) : t('Dodaj na arkusz', 'Add to a sheet')}>{t('Dodaj', 'Add')}</button>
-              </div>)) : <p className="meta">{t('Podłącz rysunki (Wejście „Rysunki”): karta pomieszczenia, przekrój, elewacje.', 'Connect drawings (input “Drawings”): room sheet, section, elevations.')}</p>}
-          </div>
-        </aside>
-        <section className="sh-stage-wrap" onKeyDown={onKey} tabIndex={0} aria-label={t('Podgląd arkusza w skali', 'True-scale sheet preview')}>
-          {page ? (
-            <div className="sh-stage" ref={stageRef} style={{ aspectRatio: `${page.w} / ${page.h}` } as CSSProperties} onDragOver={e => { if (sheet) e.preventDefault(); }} onDrop={onDrop} onPointerMove={onVpMove} onPointerUp={onVpUp}
-              onClick={e => { const pick = (e.target as Element).closest?.('[data-pick]')?.getAttribute('data-pick'); if (pick && pick.includes('#') && props.select) props.select([pick]); }}>
-              <div className="sh-svg" dangerouslySetInnerHTML={{ __html: svg }} />
-              {sheet?.viewports.map(v => {
-                const g = ghost?.id === v.id ? ghost : null, fr = viewportFrame(v, src.views.get(v.connector)), x = (g?.x ?? v.x) - fr.w / 2, y = (g?.y ?? v.y) - fr.h / 2;
-                return <div key={v.id} className={`sh-vp${sel === v.id ? ' on' : ''}`} style={{ left: pct(x, page.w), top: pct(y, page.h), width: pct(fr.w, page.w), height: pct(fr.h, page.h) }}
-                  onPointerDown={e => onVpDown(e, v)} role="button" tabIndex={-1} aria-label={`${t('Widok', 'View')} ${v.title ?? v.id} 1:${v.scale}`} />;
-              })}
-            </div>) : <div className="sh-empty">{t('Brak arkusza do pokazania.', 'No sheet to show.')}</div>}
-        </section>
-        <aside className="sh-insp" aria-label={t('Właściwości', 'Properties')}>
-          {vp && sheet ? <>
-            <div className="sh-head">{t('Widok', 'View')} {vp.title ?? vp.id}</div>
-            <label>{t('Skala', 'Scale')} <select value={vp.scale} disabled={readOnly} onChange={e => { const sc = Number(e.target.value); dispatch('sheet.updateViewport', { sheet: sheet.id, id: vp.id, patch: { scale: sc, ...(vp.crop ? {} : viewSize(src.views.get(vp.connector), sc)) } }); }}>
-              {[...new Set([...SCALE_PRESETS, vp.scale])].sort((a, b) => a - b).map(s => <option key={s} value={s}>1:{s}</option>)}</select></label>
-            <div className="grid2">
-              {(['x', 'y', 'w', 'h'] as const).map(k => <label key={k}>{k === 'x' ? t('Środek X [mm]', 'Centre X [mm]') : k === 'y' ? t('Środek Y [mm]', 'Centre Y [mm]') : k === 'w' ? t('Szerokość [mm]', 'Width [mm]') : t('Wysokość [mm]', 'Height [mm]')}
-                <input type="number" value={Math.round(vp[k])} disabled={readOnly} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && (k === 'x' || k === 'y' || n > 0)) dispatch('sheet.updateViewport', { sheet: sheet.id, id: vp.id, patch: { [k]: n } }); }} /></label>)}
-            </div>
-            <label>{t('Tytuł', 'Title')} <input type="text" value={vp.title ?? ''} disabled={readOnly} onChange={e => dispatch('sheet.updateViewport', { sheet: sheet.id, id: vp.id, patch: { title: e.target.value } })} /></label>
-            {vpDrawing && <fieldset className="sh-layers"><legend>{t('Widoczność warstw', 'Layer visibility')}</legend>
-              {vpDrawing.layers.map(l => <label key={l.id} className="chk"><input type="checkbox" disabled={readOnly} checked={!vp.hidden.includes(l.id)} onChange={e => dispatch('sheet.updateViewport', { sheet: sheet.id, id: vp.id, patch: { hidden: e.target.checked ? vp.hidden.filter(x => x !== l.id) : [...vp.hidden, l.id] } })} />{l.name}</label>)}
-            </fieldset>}
-            <div className="acts">
-              <button className="btn sm" disabled={readOnly || (!vp.crop && !vp.center)} onClick={() => dispatch('sheet.updateViewport', { sheet: sheet.id, id: vp.id, patch: { crop: null, center: null } })}>{t('Pokaż całość', 'Show all')}</button>
-              <button className="btn sm danger" disabled={readOnly} onClick={() => { dispatch('sheet.removeViewport', { sheet: sheet.id, id: vp.id }); setSel(null); }}>{t('Usuń z arkusza', 'Remove')}</button>
-            </div>
-            <p className="meta">{t('Przeciągnij widok albo użyj strzałek (Shift = 10 mm).', 'Drag the view or use the arrow keys (Shift = 10 mm).')}</p>
-          </> : <>
-            <div className="sh-head">{t('Zestaw arkuszy', 'Sheet set')}</div>
-            <label>{t('Tytuł', 'Title')} <input type="text" value={part.title} disabled={readOnly} onChange={e => e.target.value && dispatch('sheet.setProps', { title: e.target.value })} /></label>
-            <label>{t('Etap', 'Stage')} <select value={shownStage} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { stage: e.target.value })}>
-              {STAGES.map(s => <option key={s} value={s}>{STAGE_LABEL[s][locale]}</option>)}</select></label>
-            <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.preliminary} onChange={e => dispatch('sheet.setProps', { preliminary: e.target.checked })} />{t('Wydanie wstępne (znak „WSTĘPNY”)', 'Preliminary issue (“PROVISIONAL” stamp)')}</label>
-            {(out?.preflight.length ?? 0) > 0 && stageOf(part) !== 'survey' && <p className="meta" role="note">{t(`${out!.preflight.length} wartości na arkuszach nie pochodzi z pomiaru. W etapie „${STAGE_LABEL[stageOf(part)].pl}” to wartości projektowe – bez znaku wodnego. Znak „WSTĘPNY – ZAWIERA WARTOŚCI ZAŁOŻONE” dotyczy inwentaryzacji.`, `${out!.preflight.length} values on the sheets are not measured. In the “${STAGE_LABEL[stageOf(part)].en}” stage they are design values – no watermark. The “contains assumed values” stamp is for as-built surveys.`)}</p>}
-            {wm.assumed && <p className="meta warn" role="note">{t(`Inwentaryzacja: ${out!.preflight.length} wartości założonych lub do weryfikacji – arkusze dostaną znak „WSTĘPNY – ZAWIERA WARTOŚCI ZAŁOŻONE”.`, `Survey: ${out!.preflight.length} assumed or unverified values – the sheets get the “provisional” stamp.`)}</p>}
-            <label>{t('Nazwa projektu (tabelka)', 'Project name (title block)')} <input type="text" value={part.project} placeholder={wsName} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { project: e.target.value })} /></label>
-            <label>{t('Pomieszczenie (tabelka)', 'Room (title block)')} <input type="text" value={part.room} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { room: e.target.value })} /></label>
-            <label>{t('Autor', 'Author')} <input type="text" value={part.author} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { author: e.target.value })} /></label>
-            <div className="grid2">
-              <label>{t('Format', 'Size')} <select value={part.size} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { size: e.target.value })}>{['A4', 'A3', 'A2'].map(s => <option key={s}>{s}</option>)}</select></label>
-              <label>{t('Orientacja', 'Orientation')} <select value={part.orientation} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { orientation: e.target.value })}><option value="landscape">{t('pozioma', 'landscape')}</option><option value="portrait">{t('pionowa', 'portrait')}</option></select></label>
-              <label>{t('Szablon widoku', 'View template')} <select value={part.template} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { template: e.target.value })}>{Object.values(VIEW_TEMPLATES).map(v => <option key={v.id} value={v.id}>{v.name[locale]}</option>)}</select></label>
-              <label>{t('Jednostki', 'Units')} <select value={part.units} disabled={readOnly} onChange={e => dispatch('sheet.setProps', { units: e.target.value })}><option value="cm">cm</option><option value="mm">mm</option></select></label>
-            </div>
-            <fieldset className="sh-layers"><legend>{t('Wykończenia i plan dla glazurnika', 'Finishes and tiler plan')}</legend>
-              <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.enabled} onChange={e => dispatch('sheet.setTiler', { enabled: e.target.checked })} />{t('Generuj arkusze z układu wykończeń', 'Generate sheets from the finish layout')}</label>
-              <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.overview} onChange={e => dispatch('sheet.setTiler', { overview: e.target.checked })} />{t('Arkusz rozwinięcia', 'Unfolding sheet')}</label>
-              <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.finishes} onChange={e => dispatch('sheet.setTiler', { finishes: e.target.checked })} />{t('Zestawienie wykończeń (wszystkie rodzaje)', 'Finishes schedule (all kinds)')}</label>
-              <label className="chk"><input type="checkbox" disabled={readOnly} checked={part.tiler.quantities} onChange={e => dispatch('sheet.setTiler', { quantities: e.target.checked })} />{t('Zestawienie materiałów', 'Material quantities')}</label>
-              {src.options.length > 1 && <label>{t('Opcja', 'Option')} <select value={part.tiler.option ?? ''} disabled={readOnly} onChange={e => dispatch('sheet.setTiler', { option: e.target.value || null })}>
-                <option value="">{t('aktywna', 'active')}</option>{src.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
-            </fieldset>
-            {sheet && <div className="acts">
-              <button className="btn sm danger" disabled={readOnly} onClick={() => dispatch('sheet.removeSheet', { id: sheet.id })}>{t('Usuń arkusz', 'Delete sheet')}</button>
-            </div>}
-            <div className="sh-head">{t('Rewizje', 'Revisions')}</div>
-            {part.revisions.length ? <table className="sh-revs"><thead><tr><th>{t('Rew.', 'Rev.')}</th><th>{t('Data', 'Date')}</th><th>{t('Uwagi', 'Note')}</th></tr></thead>
-              <tbody>{[...part.revisions].reverse().map(r => <tr key={r.id}><td><b>{r.id}</b>{r.provisional ? ` ${t('(wst.)', '(prov.)')}` : ''}</td><td>{r.at.slice(0, 10)}</td><td>{r.note}{r.pdf ? ` · ${r.pdf.pages} ${t('ark.', 'sh.')}` : ''}</td></tr>)}</tbody></table>
-              : <p className="meta">{t('Jeszcze nie wydano. Wydanie zapisuje stan źródeł – każda późniejsza zmiana (np. +10 mm) oznaczy arkusze jako nieaktualne.', 'Not issued yet. Issuing records the source state – any later change (e.g. +10 mm) flags the sheets as outdated.')}</p>}
-            <label>{t('Uwagi do wydania', 'Issue note')} <input type="text" value={note} disabled={readOnly} onChange={e => setNote(e.target.value)} /></label>
-          </>}
-        </aside>
+    <div ref={root} className="mh-sheet2">
+      {planned.length > 0 && <PageStrip className="sh2-strip" pages={pages} value={p?.id ?? ''} onChange={goTo} label="Sheets" />}
+      <div ref={wrapRef} className="sh2-wrap" tabIndex={0} data-canvas-focus="" role="application" aria-roledescription="sheet"
+        aria-label={p ? `Sheet ${p.kind === 'views' ? sheetNo(p.id) : idx + 1}: ${p.title}` : 'Sheets'} onKeyDown={onStageKey}>
+        {page ? <SheetStage svg={svg} pageW={page.w} pageH={page.h} k={k} boxes={boxes} sel={selId} ghost={ghost} readOnly={readOnly}
+          onDown={onDown} onMove={onMove} onUp={onUp} onCancel={onCancel} onSelect={onSelect} onBoxKey={onBoxKey} />
+          : <div className="sh2-empty">
+            <StateView kind="empty" title="No sheets yet"
+              text={primary.length
+                ? `Your project has ${primary.length} drawing${primary.length === 1 ? '' : 's'} ready to place: ${primary.map(d => d.name).join(', ')}.`
+                : views.length ? `Your project has ${views.length} drawing${views.length === 1 ? '' : 's'} to place. Use Add drawing.`
+                : 'There are no drawings in this project yet. Draw a floor plan, or add sections and elevations, then place them here.'}
+              primary={readOnly ? undefined : primary.length && canWire ? { label: 'Place all drawings', onClick: () => arrange('perSheet'), testId: 'sh-place-all' } : { label: 'New sheet', onClick: newSheet, testId: 'sh-new-sheet' }}
+              secondary={readOnly || !(primary.length && canWire) ? undefined : { label: 'New sheet', onClick: newSheet, testId: 'sh-new-sheet' }} />
+          </div>}
+        {emptySheet && !readOnly && <div className="sh2-hint" role="note">
+          <span>This sheet is empty.</span>
+          <Button size="sm" variant="primary" onClick={focusAdd} data-testid="sh-empty-add">Add drawing</Button>
+        </div>}
       </div>
+      <div className="ds-sr" data-testid="sh-counts">Sheets: <span data-testid="sh-count-sheets">{part.sheets.length}</span>, drawings in the project: <span data-testid="sh-count-drawings">{views.length}</span>.</div>
       {preflight && (
-        <div className="sh-modal" role="dialog" aria-modal="true" aria-labelledby="sh-pf-title">
-          <div className="sh-card">
-            <h2 id="sh-pf-title">{t('Kontrola przed eksportem', 'Pre-flight check')}</h2>
-            <p>{t('Inwentaryzacja: na arkuszach są wartości założone lub do weryfikacji (niezmierzone). Wykonawca nie powinien pracować z założeń – zmierz je albo wydaj arkusze jako WSTĘPNE.', 'As-built survey: the sheets contain assumed or unverified (not measured) values. Measure them, or issue the sheets as PROVISIONAL.')}</p>
-            <ul className="sh-pf">{out!.preflight.map(x => {
-              const at = planned.findIndex(q => q.id === x.sheet);
-              return <li key={`${x.urn}|${x.label}`}><span className={`pill ${x.status}`}>{x.status === 'assumed' ? t('założone', 'assumed') : t('do weryfikacji', 'to verify')}</span> {x.label}
-                <button className="mini" onClick={() => { if (at >= 0) setCur(at); setPreflight(null); }}>{t('Pokaż', 'Show')}</button></li>;
-            })}</ul>
-            <div className="acts">
-              <button className="btn sm" onClick={() => setPreflight(null)}>{t('Anuluj', 'Cancel')}</button>
-              <button className="btn sm primary" onClick={() => void doExport(preflight.mode, true)}>{t('Eksportuj mimo to (WSTĘPNY)', 'Export anyway (PROVISIONAL)')}</button>
-            </div>
-          </div>
-        </div>)}
+        <Dialog open title="Before printing" onClose={() => setPreflight(null)} footer={<>
+          <Button onClick={() => setPreflight(null)}>Cancel</Button>
+          <Button variant="primary" onClick={() => void doExport(preflight.mode, true)}>{preflight.mode === 'issue' ? `Issue ${nextRev} as provisional` : 'Export as provisional'}</Button>
+        </>}>
+          <p>As-built survey: these values on the sheets are assumed or not checked on site. Measure them, or print the sheets with the “provisional” stamp.</p>
+          <ul className="sh2-pf">{(out?.preflight ?? []).map(x => {
+            const at = planned.findIndex(q => q.id === x.sheet);
+            return <li key={`${x.urn}|${x.label}`}><span className={`sh2-pill ${x.status}`}>{x.status === 'assumed' ? 'assumed' : 'to check'}</span> {x.label}
+              {at >= 0 && <Button size="sm" variant="ghost" onClick={() => { goTo(planned[at].id); setPreflight(null); }}>Show</Button>}</li>;
+          })}</ul>
+        </Dialog>)}
     </div>
   );
 }

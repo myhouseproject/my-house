@@ -24,7 +24,7 @@ export const isSourcePart = (typeId: string): boolean => SOURCES.has(bare(typeId
  *  New part menu, Parts table, breadcrumb default): the part before " & " / " / " / " – "; a name longer than 11
  *  characters keeps its last word ("Building model" → "Model", "Drawing sheet" → "Sheet"), or its first word for
  *  types named after a place ("Site context" → "Site"). Always a word of the display name. */
-const FIRST_WORD = new Set(['site', 'garden']);
+const FIRST_WORD = new Set(['site', 'garden', 'sheet']);   // S4c: "Sheets for print" → "Sheets"
 export function railLabel(typeId: string, displayName: string): string {
   const head = displayName.split(/\s+(?:&|\/|–|-|·)\s+/)[0].trim();
   if (head.length <= 11) return head;

@@ -38,7 +38,10 @@ try {
   const frames = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return window.__frames; });
   const up0 = Date.now();
   await page.mouse.up();
-  await page.waitForNetworkIdle({ idleTime: 200 }).catch(() => undefined);
+  // Settle = the main thread has rendered two frames and gone idle after the pointer-up work. Network idle is not
+  // used: a preloaded chunk request that never reports finished made it time out at 30 s (flaky, not app work).
+  await page.evaluate(() => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() =>
+    ('requestIdleCallback' in window ? requestIdleCallback(() => res(), { timeout: 2000 }) : setTimeout(res, 0))))));
   const pointerUp = Date.now() - up0;
   const fps = Math.round((frames / dragMs) * 1000);
   const results = {

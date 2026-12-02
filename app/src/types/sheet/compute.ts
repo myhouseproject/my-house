@@ -1,10 +1,11 @@
 // Sheet set outputs: `pdf` (PdfDocument@1 – the issued revision, or the draft) with the review extras (sheet list,
 // staleness against the issued revision, pre-flight list of assumed values), and `index` (Table@1.1 sheet list).
-import type { OutputDef, Parts, ResolvedInputs } from '../../sdk';
-import { readPart, weakest } from '../../sdk';
+import type { CheckDef, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
+import { problemFix, readPart, weakest } from '../../sdk';
 import { bbox, digestOf, numberCuts, type Drawing } from '../../sdk/drawing';
-import { SHEETS, SheetSetSchema, stageOf, watermarkOf, type Revision, type SheetOutput, type SheetSetPart, type SourceSummary, type TableIn } from './model';
+import { SCALE_PRESETS, SHEETS, SheetSetSchema, isStandardScale, sheetNo, stageOf, watermarkOf, type Revision, type SheetOutput, type SheetSetPart, type SourceSummary, type TableIn, type ViewFit } from './model';
 import { planSheets, sourcesOf, surfaceLabel, tilerOption, type Locale } from './pages';
+import { chooseScale, sheetArea, viewSize, viewportFits, viewportFrame } from './layout';
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -38,7 +39,7 @@ function cutDelta(a = '', b = ''): number {
 }
 
 /** What changed upstream since the issued revision, per connector (human-readable, Polish/English). */
-export function staleness(rev: Revision | undefined, now: Record<string, SourceSummary>, l: Locale = 'pl'): SheetOutput['stale'] {
+export function staleness(rev: Revision | undefined, now: Record<string, SourceSummary>, l: Locale = 'en'): SheetOutput['stale'] {
   if (!rev) return [];
   const out: SheetOutput['stale'] = [];
   const ids = new Set([...Object.keys(rev.sources), ...Object.keys(now)]);
@@ -73,7 +74,7 @@ export function staleness(rev: Revision | undefined, now: Record<string, SourceS
 }
 
 /** Assumed / unverified values that end up on the sheets (E28-F01-S06). */
-export function preflight(part: SheetSetPart, inputs: ResolvedInputs, l: Locale = 'pl'): SheetOutput['preflight'] {
+export function preflight(part: SheetSetPart, inputs: ResolvedInputs, l: Locale = 'en'): SheetOutput['preflight'] {
   const s = sourcesOf(inputs);
   const out: SheetOutput['preflight'] = [];
   const weak = (st?: string) => st === 'assumed' || st === 'to_verify';
@@ -105,10 +106,49 @@ export function preflight(part: SheetSetPart, inputs: ResolvedInputs, l: Locale 
   return out.filter(x => { const k = `${x.urn}|${x.label}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
+/** Every placed view: does it fit its sheet at its scale, is the scale standard, and the standard scale to use instead
+ *  (the "Check before print" remarks and their one-click fixes). */
+export function viewFits(part: SheetSetPart, inputs: ResolvedInputs): ViewFit[] {
+  const s = sourcesOf(inputs), out: ViewFit[] = [];
+  for (const sh of part.sheets) {
+    const area = sheetArea(part, sh);
+    for (const v of sh.viewports) {
+      const d = s.views.get(v.connector);
+      if (!d) continue;
+      const fits = viewportFits(v, d, area), standard = isStandardScale(v.scale);
+      const f: ViewFit = { sheet: sh.id, id: v.id, title: v.title ?? d.title ?? v.id, scale: v.scale, fits, standard };
+      if (!fits || !standard) {
+        const sc = chooseScale(d, area, standard ? v.scale : ([...SCALE_PRESETS].reverse().find(x => x <= v.scale) ?? 100));
+        const z = viewSize(d, sc), fr = viewportFrame({ ...v, ...z, scale: sc }, d);
+        // keep the view inside the usable area at the new scale
+        const x = Math.round(Math.min(Math.max(v.x, area.x0 + fr.w / 2), area.x1 - fr.w / 2)), y = Math.round(Math.min(Math.max(v.y, area.y0 + fr.h / 2), area.y1 - 8 - fr.h / 2));
+        if (sc !== v.scale || !fits) f.fix = { scale: sc, ...(v.crop ? {} : z), x, y };
+      }
+      out.push(f);
+    }
+  }
+  return out;
+}
+
+/** Placed sources whose payload changed since they were placed or last reviewed (part.seen): the sheets that show
+ *  them are "To review" (ux-v2 §7). Sources placed before `seen` existed have no baseline and are never flagged. */
+export function toReview(part: SheetSetPart, inputs: ResolvedInputs): { connector: string; sheets: string[]; digest: string }[] {
+  const now = new Map<string, string>();
+  for (const port of ['view', 'table'] as const) for (const x of inputs[port] ?? []) if (x.payload !== undefined && x.payload !== null) now.set(x.connectorId, digestOf(x.payload));
+  const out: { connector: string; sheets: string[]; digest: string }[] = [];
+  for (const [c, was] of Object.entries(part.seen)) {
+    const cur = now.get(c);
+    if (!cur || cur === was) continue;
+    const sheets = part.sheets.filter(sh => sh.viewports.some(v => v.connector === c) || sh.tables.some(t => t.connector === c)).map(sh => sh.id);
+    if (sheets.length) out.push({ connector: c, sheets, digest: cur });
+  }
+  return out;
+}
+
 export function sheetOutput(raw: SheetSetPart, inputs: ResolvedInputs, componentId = 'sheet'): SheetOutput {
   const part = SheetSetSchema.parse(raw);
   const s = sourcesOf(inputs);
-  const planned = planSheets(part, s);
+  const planned = planSheets(part, s, 'en');
   const issued = part.revisions[part.revisions.length - 1];
   const stale = staleness(issued, summarizeSources(inputs));
   const pre = preflight(part, inputs);
@@ -119,15 +159,51 @@ export function sheetOutput(raw: SheetSetPart, inputs: ResolvedInputs, component
     title: part.title,
     revision: issued ? issued.id : 'draft',
     ...(status ? { status } : {}),
-    sheets: planned.map(p => ({ id: p.id, title: p.title, kind: p.kind, size: `${p.size} ${p.orientation === 'landscape' ? 'poziomo' : 'pionowo'}` })),
+    sheets: planned.map(p => ({ id: p.id, title: p.title, kind: p.kind, size: `${p.size} ${p.orientation}` })),
     stale, preflight: pre,
     stage: stageOf(part), watermark: watermarkOf(part, pre).stamp,
+    views: viewFits(part, inputs),
+    review: toReview(part, inputs),
   };
 }
 
+const PRINT = { kind: 'print' as const, label: 'Check before print' };
+const PRACTICE = { kind: 'practice' as const, label: 'Good practice, not a regulation' };
+/** "Check before print" (Sheets.dc.html Check pane): views that do not fit their sheet, non-standard scales, sheets
+ *  that changed together with their drawings, and sources that changed since the issued revision. */
+export function sheetProblems(workspace: string, component: string, out: SheetOutput | undefined): Problem[] {
+  if (!out) return [];
+  const p: Problem[] = [];
+  const urn = (sheet: string, id?: string) => `${workspace}/${component}#${sheet}${id ? `.${id}` : ''}` as Problem['urn'];
+  for (const v of out.views ?? []) {
+    const no = sheetNo(v.sheet);
+    const fix = v.fix ? problemFix(`Change ${no} to 1:${v.fix.scale}`, workspace, component, 'sheet.updateViewport', { sheet: v.sheet, id: v.id, patch: v.fix }) : undefined;
+    if (!v.fits) {
+      // the Check pane puts the element's name in front ("Elevations on A-01: …")
+      const text = `Does not fit on the sheet at 1:${v.scale}\nPart of the drawing would be cut off when printed.${v.fix ? ` At 1:${v.fix.scale} it fits.` : ' Choose a larger sheet or a smaller scale.'}`;
+      p.push({ id: `fit-${v.sheet}-${v.id}`, severity: 'warning', component, urn: urn(v.sheet, v.id), message: `${no}: ${v.title} – ${text.replace('\n', ' ')}`, text, basis: PRINT, ...(fix ? { fix } : {}) });
+    } else if (!v.standard) {
+      const text = `1:${v.scale} is not a standard drawing scale\nBuilders measure from drawings at 1:50, 1:100 or 1:200.`;
+      p.push({ id: `scale-${v.sheet}-${v.id}`, severity: 'info', component, urn: urn(v.sheet, v.id), message: `${no}: ${v.title} – ${text.replace('\n', ' ')}`, text, basis: PRACTICE, ...(fix ? { fix } : {}) });
+    }
+  }
+  for (const r of out.review ?? []) {
+    const names = r.sheets.map(sheetNo).join(', '), many = r.sheets.length > 1;
+    const text = `Changed together with its drawing\nThe drawing changed after it was placed${many ? ` (it is also on ${r.sheets.slice(1).map(sheetNo).join(', ')})` : ''}. Check the labels before printing, then mark the sheets as reviewed.`;
+    p.push({ id: `review-${r.connector}`, severity: 'info', component, urn: urn(r.sheets[0]), message: `${names}: ${text.replace('\n', ' ')}`, text, basis: PRINT });
+  }
+  if (out.revision && out.revision !== 'draft' && out.stale.length) {
+    const text = `Changed since revision ${out.revision} was issued\n${out.stale.map(s => s.changes.join(', ')).join('; ')}. Issue the next revision when the sheets are checked.`;
+    p.push({ id: 'stale-issue', severity: 'info', component, message: text.replace('\n', ' – '), text, basis: PRACTICE });
+  }
+  return p;
+}
+
+export const checks: CheckDef[] = [{ id: 'sheet.print', run: (ctx, _parts, outs) => sheetProblems(ctx.workspace, ctx.componentId, outs?.pdf as SheetOutput | undefined) }];
+
 export function sheetIndex(raw: SheetSetPart, inputs: ResolvedInputs) {
   const part = SheetSetSchema.parse(raw);
-  const planned = planSheets(part, sourcesOf(inputs));
+  const planned = planSheets(part, sourcesOf(inputs), 'en');
   return {
     title: { pl: `${part.title} – spis arkuszy`, en: `${part.title} – sheet index` },
     columns: [
