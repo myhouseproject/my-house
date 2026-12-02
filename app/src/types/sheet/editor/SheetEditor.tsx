@@ -26,6 +26,7 @@ import { download, fileName, pdfBytes, sha256Hex } from './export';
 import { buildSheetChrome, viewActions, type FocusField } from './chrome';
 import { connectAll, englishTitle, placedMap, projectDrawings, seenOf, type EditorCommand, type ProjectDrawing } from './drawings';
 import { FOCUS_ATTR, SheetProps, propsSubtitle } from './PropsPane';
+import { ViewDrag, type DragGhost } from './drag';
 import './sheet.css';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -45,7 +46,7 @@ interface Box { id: string; x: number; y: number; w: number; h: number; label: s
 interface StageProps {
   svg: string; pageW: number; pageH: number; k: number;
   boxes: Box[]; sel: string | null; ghost: { id: string; x: number; y: number } | null; readOnly: boolean;
-  onDown(e: ReactPointerEvent, id: string): void; onMove(e: ReactPointerEvent): void; onUp(): void;
+  onDown(e: ReactPointerEvent, id: string): void; onMove(e: ReactPointerEvent): void; onUp(): void; onCancel(): void;
   onSelect(id: string | null): void; onBoxKey(e: ReactKeyboardEvent, id: string): void;
 }
 /** The sheet itself: re-renders only when its own props change (svg, boxes, selection, drag, zoom) – never for a pane,
@@ -62,7 +63,7 @@ const SheetStage = memo(function SheetStage(p: StageProps) {
         return <button key={b.id} type="button" className={'sh2-vp' + (p.sel === b.id ? ' is-on' : '')} data-vp={b.id} data-scale={b.scale}
           style={{ left: pct(x, p.pageW), top: pct(y, p.pageH), width: pct(b.w, p.pageW), height: pct(b.h, p.pageH) }}
           aria-pressed={p.sel === b.id} aria-label={`${b.label}, 1:${b.scale}`}
-          onPointerDown={e => p.onDown(e, b.id)} onClick={e => { e.stopPropagation(); p.onSelect(b.id); }} onKeyDown={e => p.onBoxKey(e, b.id)} />;
+          onPointerDown={e => p.onDown(e, b.id)} onPointerCancel={p.onCancel} onLostPointerCapture={p.onCancel} onClick={e => { e.stopPropagation(); p.onSelect(b.id); }} onKeyDown={e => p.onBoxKey(e, b.id)} />;
       })}
     </div>
   );
@@ -160,7 +161,8 @@ export default function SheetEditor(props: EditorProps) {
   const place = useStableFn((d: ProjectDrawing) => {
     const { commands, ids } = connectAll([d], component);
     const connector = ids.get(d.key)!;
-    const seen = seenOf(d.payload);
+    // the "To review" baseline only for a source that has none yet: placing it again never clears another sheet's state
+    const seen = d.connector && part.seen[d.connector] ? undefined : seenOf(d.payload);
     const target = sheet ?? [...part.sheets].reverse()[0];
     if (d.kind === 'table') {
       const rows = (d.payload as { rows?: unknown[] } | undefined)?.rows?.length ?? 6, h = 14 + rows * 5, w = 170;
@@ -193,10 +195,13 @@ export default function SheetEditor(props: EditorProps) {
     const views = drawings.filter(d => d.kind === 'view');
     const seenC = new Set<string>(), items: ArrangeItem[] = [], fresh: ProjectDrawing[] = [];
     for (const sh of part.sheets) for (const v of sh.viewports) if (!seenC.has(v.connector)) { seenC.add(v.connector); items.push({ connector: v.connector, scale: v.scale, ...(v.title ? { title: v.title } : {}), keep: { hidden: v.hidden } }); }
+    // drawings placed before the "To review" baseline existed get one now (never overwrite an existing one)
+    const missing: Record<string, string> = {};
+    for (const c of seenC) if (!part.seen[c]) { const s = seenOf(inputs.view?.find(x => x.connectorId === c)?.payload); if (s) missing[c] = s; }
     for (const d of views) if ((d.connector ? !seenC.has(d.connector) : true) && (d.primary || d.connector)) fresh.push(d);
     const { commands, ids } = connectAll(fresh, component);
     const pay = new Map<string, Drawing>(src.views);
-    const seen: Record<string, string> = {};
+    const seen: Record<string, string> = { ...missing };
     for (const d of fresh) {
       const c = ids.get(d.key)!;
       seenC.add(c);
@@ -288,7 +293,8 @@ export default function SheetEditor(props: EditorProps) {
   const reviewSig = review.map(r => `${r.connector}:${r.digest}`).join('|');
   const raised = useRef('');
   useEffect(() => {
-    if (!host.decide || readOnly) return;
+    if (!host.decide) return;
+    if (readOnly) { if (raised.current) { host.decide({ id: 'review', dismiss: true }); raised.current = ''; } return; }
     if (!reviewSig) { if (raised.current) { host.decide({ id: 'review', dismiss: true }); raised.current = ''; } return; }
     if (raised.current === reviewSig) return;
     raised.current = reviewSig;
@@ -304,34 +310,32 @@ export default function SheetEditor(props: EditorProps) {
       ],
     });
   }, [reviewSig, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the decision belongs to the open editor: dismissed when it closes
+  useEffect(() => () => { if (raised.current) host.decide?.({ id: 'review', dismiss: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ───────── drag / keyboard on the sheet ─────────
-  const drag = useRef<{ id: string; x0: number; y0: number; vx: number; vy: number; moved: boolean } | null>(null);
-  const [ghost, setGhost] = useState<{ id: string; x: number; y: number } | null>(null);
-  const live = useRef({ sheet, k, readOnly, ghost }); live.current = { sheet, k, readOnly, ghost };
+  const drag = useRef(new ViewDrag());
+  const [ghost, setGhost] = useState<DragGhost | null>(null);
+  const live = useRef({ sheet, k, readOnly }); live.current = { sheet, k, readOnly };
   const onDown = useStableFn((e: ReactPointerEvent, id: string) => {
     const sh = live.current.sheet; if (!sh) return;
     select(sh.id, id);
     if (live.current.readOnly || e.button !== 0) return;
     const v = sh.viewports.find(x => x.id === id); if (!v) return;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    drag.current = { id, x0: e.clientX, y0: e.clientY, vx: v.x, vy: v.y, moved: false };
+    drag.current.start(id, e.clientX, e.clientY, v.x, v.y);
     frame?.beginInteraction?.();
   });
-  const onMove = useStableFn((e: ReactPointerEvent) => {
-    const d = drag.current; if (!d) return;
-    const kk = live.current.k, dx = (e.clientX - d.x0) / kk, dy = (e.clientY - d.y0) / kk;
-    if (!d.moved && Math.hypot(dx, dy) * kk < 3) return;
-    d.moved = true;
-    setGhost({ id: d.id, x: Math.round(d.vx + dx), y: Math.round(d.vy + dy) });
-  });
+  const onMove = useStableFn((e: ReactPointerEvent) => { const g = drag.current.move(e.clientX, e.clientY, live.current.k); if (g) setGhost(g); });
   const onUp = useStableFn(() => {
-    const d = drag.current, g = live.current.ghost, sh = live.current.sheet;
-    drag.current = null;
+    if (!drag.current.active) return;
+    const m = drag.current.end(), sh = live.current.sheet;
     frame?.endInteraction?.();
-    if (d && d.moved && g && sh && (g.x !== d.vx || g.y !== d.vy)) dispatch('sheet.updateViewport', { sheet: sh.id, id: d.id, patch: { x: g.x, y: g.y } }, { label: 'Move drawing' });
+    if (m && sh) dispatch('sheet.updateViewport', { sheet: sh.id, id: m.id, patch: { x: m.x, y: m.y } }, { label: 'Move drawing' });
     setGhost(null);
   });
+  /** pointercancel / lostpointercapture: the gesture is dropped, nothing is written. */
+  const onCancel = useStableFn(() => { if (drag.current.cancel()) frame?.endInteraction?.(); setGhost(null); });
   const nudge = (v: ViewportPart, dx: number, dy: number) => {
     if (!sheet) return;
     if (readOnly) { warn(READ_ONLY_TEXT); return; }
@@ -480,7 +484,7 @@ export default function SheetEditor(props: EditorProps) {
       <div ref={wrapRef} className="sh2-wrap" tabIndex={0} data-canvas-focus="" role="application" aria-roledescription="sheet"
         aria-label={p ? `Sheet ${p.kind === 'views' ? sheetNo(p.id) : idx + 1}: ${p.title}` : 'Sheets'} onKeyDown={onStageKey}>
         {page ? <SheetStage svg={svg} pageW={page.w} pageH={page.h} k={k} boxes={boxes} sel={selId} ghost={ghost} readOnly={readOnly}
-          onDown={onDown} onMove={onMove} onUp={onUp} onSelect={onSelect} onBoxKey={onBoxKey} />
+          onDown={onDown} onMove={onMove} onUp={onUp} onCancel={onCancel} onSelect={onSelect} onBoxKey={onBoxKey} />
           : <div className="sh2-empty">
             <StateView kind="empty" title="No sheets yet"
               text={primary.length

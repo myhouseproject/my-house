@@ -8,7 +8,7 @@ import { ICON, SHEETS, SheetSetSchema, emptySheetSet } from './model';
 
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.sheet', version: '1.0.0',
+    id: 'myhouse.sheet', version: '1.1.0',   // 1.1.0 (S4c, additive): seen, sheet.markReviewed, placeView seen/sheetSize, arrange size/seen, checks
     name: { pl: 'Arkusze do druku', en: 'Sheets for print' },
     description: { pl: 'Zestaw arkuszy A4/A3/A2 z tabelką: widoki w skali, tabele, plan dla glazurnika z listą docinek, eksport PDF wektorowy w skali, rewizje i kontrola przed wydaniem.', en: 'A4/A3/A2 sheet set with title block: scaled views, tables, tiler plan with cut list, true-scale vector PDF, revisions and pre-flight check.' },
     category: 'deliverables', icon: ICON,

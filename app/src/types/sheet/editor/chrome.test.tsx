@@ -122,6 +122,36 @@ describe('sheet set declaration (real editor)', () => {
     expect(calls[0].cmds[1].payload).toMatchObject({ newSheet: true, connector: 'c-view', scale: 100, title: 'Section A-A' });
   });
 
+  it('review #2: placing a drawing that is already on another sheet keeps that sheet\'s "To review" baseline', async () => {
+    const part = SheetSetSchema.parse({ title: 'Sheets', template: 'permit', seen: { 'c-view': 'old-digest' }, sheets: [{ id: 'A01', title: 'Section A-A', viewports: [{ id: 'V01', connector: 'c-view', x: 200, y: 130, w: 120, h: 90, scale: 100 }] }, { id: 'A02', title: 'Other', viewports: [] }] });
+    const self = lc('sheets', 'myhouse.sheet', 'Sheets for print', { [SHEETS]: part as unknown as Json }, [{ id: 'c-view', target: { port: 'view' }, source: { component: 'sec-aa', port: 'view' }, policy: 'review' }]);
+    const calls: { type: string; payload: Record<string, unknown> }[] = [];
+    const dispatch = (type: string, payload: Json) => { calls.push({ type, payload: payload as Record<string, unknown> }); };
+    const b = await capture(props(self, { selection: ['demo/sheets#A02'], dispatch, transact: (_l, cmds) => { calls.push(...(cmds as never[])); return 'cs'; } }, { view: [{ connectorId: 'c-view', payload: section() }] }));
+    find(b, 'sheet.draw-sec-aa-view')!.run!();
+    const place = calls.find(c => c.type === 'sheet.placeView')!;
+    expect(place.payload.connector).toBe('c-view');
+    expect(place.payload.seen).toBeUndefined();
+    expect(calls.some(c => c.type === 'sheet.markReviewed')).toBe(false);
+    // a NEW source does get its baseline
+    calls.length = 0;
+    find(b, 'sheet.draw-plan-l0-drawing')!.run!();
+    expect(calls.find(c => c.type === 'sheet.placeView')!.payload.seen).toEqual({ 'c-view-2': digestOf(plan()) });
+  });
+
+  it('Arrange fills in the baseline of drawings placed before it existed (never overwrites one)', async () => {
+    const part = SheetSetSchema.parse({ title: 'Sheets', template: 'permit', seen: { 'c-old2': 'kept' }, sheets: [{ id: 'A01', title: 'Old', viewports: [{ id: 'V01', connector: 'c-old', x: 200, y: 130, w: 120, h: 90, scale: 100 }, { id: 'V02', connector: 'c-old2', x: 300, y: 130, w: 120, h: 90, scale: 100 }] }] });
+    const self = lc('sheets', 'myhouse.sheet', 'Sheets for print', { [SHEETS]: part as unknown as Json }, [
+      { id: 'c-old', target: { port: 'view' }, source: { component: 'plan-l0', port: 'drawing' }, policy: 'review' },
+      { id: 'c-old2', target: { port: 'view' }, source: { component: 'sec-aa', port: 'view' }, policy: 'review' }]);
+    const calls: { type: string; payload: Record<string, unknown> }[] = [];
+    const b = await capture(props(self, { transact: (_l, cmds) => { calls.push(...(cmds as never[])); return 'cs'; } }, { view: [{ connectorId: 'c-old', payload: plan() }, { connectorId: 'c-old2', payload: section() }] }));
+    find(b, 'sheet.arrangeGrid')!.run!();
+    const seen = calls.find(c => c.type === 'sheet.arrange')!.payload.seen as Record<string, string>;
+    expect(seen['c-old']).toBe(digestOf(plan()));
+    expect(seen['c-old2']).toBeUndefined();
+  });
+
   it('a placed view: on-object Scale · Rename · Show all + Remove; Properties ≤ 6 main fields; scale field in the pane', async () => {
     const part = SheetSetSchema.parse({ title: 'Sheets', template: 'permit', sheets: [{ id: 'A01', title: 'Section A-A', viewports: [{ id: 'V01', connector: 'c-view', x: 200, y: 130, w: 120, h: 90, scale: 100, title: 'Section A-A' }] }] });
     const self = lc('sheets', 'myhouse.sheet', 'Sheets for print', { [SHEETS]: part as unknown as Json }, [{ id: 'c-view', target: { port: 'view' }, source: { component: 'sec-aa', port: 'view' }, policy: 'review' }]);
@@ -160,7 +190,34 @@ describe('sheet set declaration (real editor)', () => {
   });
 });
 
+/** Server render that runs the collected effects and returns their cleanups (= unmount). */
+async function mountEffects(el: ReactElement): Promise<() => void> {
+  const React = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const holder = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED: { ReactCurrentDispatcher: { current: Record<string, unknown> | null } } }).__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentDispatcher;
+  const pending: (() => unknown)[] = [];
+  let raw = holder.current;
+  const collect = (fn: () => unknown) => { pending.push(fn); };
+  Object.defineProperty(holder, 'current', { configurable: true, enumerable: true, get: () => (raw ? { ...raw, useEffect: collect, useLayoutEffect: collect, useInsertionEffect: collect } : raw), set: v => { raw = v; } });
+  try { renderToString(el); } finally { Object.defineProperty(holder, 'current', { configurable: true, enumerable: true, writable: true, value: raw }); }
+  const cleanups: (() => void)[] = [];
+  for (const fn of pending) { try { const c = fn(); if (typeof c === 'function') cleanups.push(c as () => void); } catch { /* DOM-only */ } }
+  return () => cleanups.forEach(c => { try { c(); } catch { /* DOM-only */ } });
+}
+
 describe('project drawings, print checks and the "To review" baseline', () => {
+  it('the "To review" decision is raised through hostExtras.decide and dismissed when the editor closes', async () => {
+    const d0 = section(), d1 = { ...section(), items: [...section().items, { id: 'x', layer: 'cut', kind: 'line', points: [[0, 0], [100, 0]] } as never] };
+    const part = SheetSetSchema.parse({ title: 'S', sheets: [{ id: 'A01', title: 'Section', viewports: [{ id: 'V01', connector: 'c-view', x: 200, y: 130, w: 120, h: 90, scale: 100 }] }], seen: { 'c-view': digestOf(d0) } });
+    const self = lc('sheets', 'myhouse.sheet', 'S', { [SHEETS]: part as unknown as Json }, [{ id: 'c-view', target: { port: 'view' }, source: { component: 'sec-aa', port: 'view' }, policy: 'review' }]);
+    const got: Record<string, unknown>[] = [];
+    const p = { ...props(self, {}, { view: [{ connectorId: 'c-view', payload: d1 }] }), decide: (d: Record<string, unknown>) => got.push(d) };
+    const unmount = await mountEffects(<Editor {...(p as unknown as EditorProps)} />);
+    expect(got[0]).toMatchObject({ id: 'review', title: 'This sheet changed together with Section A-A.' });
+    unmount();
+    expect(got.at(-1)).toEqual({ id: 'review', dismiss: true });
+  });
+
   it('names are readable and unique; connected drawings keep their connector; new connector ids do not clash', () => {
     const self = lc('sheets', 'myhouse.sheet', 'S', {}, [{ id: 'c-view', target: { port: 'view' }, source: { component: 'demo/plan-l0', port: 'drawing' }, policy: 'review' }]);
     const ds = projectDrawings(project(self), self, { view: [{ connectorId: 'c-view', payload: plan() }] }, placedMap([{ id: 'A01', viewports: [{ connector: 'c-view' }], tables: [] }]), (c, p) => OUT[c]?.[p]);

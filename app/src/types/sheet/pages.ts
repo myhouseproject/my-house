@@ -243,6 +243,31 @@ export function sheetDrawing(d: Drawing, scale: number): Drawing {
   return out;
 }
 
+/** An own-titled drawing (sections, elevations) says the scale it is SHOWN at (review S4c #1): its baked caption
+ *  ("skala 1:100", Polish, the producer's template scale) is dropped and a caption with the view's real scale is put
+ *  under each of its titles. Memoised per drawing object, scale and language. */
+const scaled = new WeakMap<Drawing, Map<string, Drawing>>();
+export function trueScaleCaptions(d: Drawing, scale: number, l: Locale = 'en'): Drawing {
+  const key = `${scale}|${l}`;
+  let m = scaled.get(d);
+  if (!m) { m = new Map(); scaled.set(d, m); }
+  const hit = m.get(key);
+  if (hit) return hit;
+  const off = 0.8 * scale, down = d.yUp ? -1 : 1;
+  const items: DItem[] = [];
+  for (const it of d.items) {
+    if (it.layer === 'scale' && it.kind === 'text') continue;
+    items.push(it);
+    if (it.layer === 'title' && it.kind === 'text' && it.points[0]) {
+      const [x, y] = it.points[0];
+      items.push({ id: `${it.id}~scale`, layer: 'title', kind: 'text', points: [[x, y + down * off]], text: `${T(l, 'skala', 'scale')} 1:${scale}`, size: 2.5, anchor: it.anchor ?? 'middle', baseline: 'top' } as DItem);
+    }
+  }
+  const out = { ...d, items };
+  m.set(key, out);
+  return out;
+}
+
 function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
   const sh = p.sheet!;
   if (p.tableCont) {
@@ -264,11 +289,10 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
       continue;
     }
     // one title per drawing (finding D2 "three titles per elevation sheet"): a drawing with its own titles gets no
-    // extra label under the view, and its own "scale 1:n" captions go when the title block already states the one
-    // scale of the sheet
+    // extra label under the view; under each of its titles it states the scale it is shown at (never the baked one)
     const own = hasOwnTitle(d);
-    const hidden = own && scales.length === 1 ? [...v.hidden, 'scale'] : v.hidden;
-    prims.push(...composeView(sheetDrawing(d, v.scale), { x, y, w: v.w, h: v.h, scale: v.scale, ...(v.center ? { center: v.center } : {}), ...(v.crop ? { crop: v.crop } : {}), hidden, weight: tpl.weight }, { hiddenCats: tpl.hidden, hatches: tpl.hatches }));
+    const shown = own ? trueScaleCaptions(sheetDrawing(d, v.scale), v.scale, ctx.locale) : sheetDrawing(d, v.scale);
+    prims.push(...composeView(shown, { x, y, w: v.w, h: v.h, scale: v.scale, ...(v.center ? { center: v.center } : {}), ...(v.crop ? { crop: v.crop } : {}), hidden: v.hidden, weight: tpl.weight }, { hiddenCats: tpl.hidden, hatches: tpl.hatches }));
     if (own) continue;
     const title = v.title ?? d.title ?? '';
     prims.push(P_.text(x, y + v.h + 5, `${title}${title ? '  ' : ''}1:${v.scale}`, { size: 3, bold: true }), P_.line(x, y + v.h + 6, x + Math.min(v.w, 60), y + v.h + 6, { width: 0.35, color: '#000' }));

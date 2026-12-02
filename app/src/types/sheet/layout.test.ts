@@ -165,9 +165,25 @@ describe('sections and elevations on sheets (acceptance test B5)', () => {
     const page = renderAll(part, sourcesOf({ view: [{ connectorId: 'c', payload: d }] } as never), { locale: 'en', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false })[0];
     const all = strs(page.prims).map(t => t.str);
     expect(all.filter(t => /PRZEKRÓJ A-A/.test(t))).toHaveLength(1);           // the drawing's own title, once
-    expect(all.some(t => /^skala/.test(t))).toBe(false);                       // its caption goes: the title block says 1:100
+    expect(all.some(t => /^skala/.test(t))).toBe(false);                       // the baked (Polish) caption goes …
+    expect(all.filter(t => t === 'scale 1:100')).toHaveLength(1);             // … the true scale is printed under the title
     expect(all.some(t => /Przekrój A-A\s+1:100/.test(t))).toBe(false);         // no view label under it
     expect(all).toContain('1:100');
+  });
+  it('review #1: a section at 1:100 and elevations at 1:200 on one sheet each print their TRUE scale (English), never the baked one', () => {
+    const sec = sectionLike();
+    const el: Drawing = { ...sectionLike(), title: 'Elewacje', items: sectionLike().items.map(i => (i.layer === 'title' ? { ...i, text: 'ELEWACJA PÓŁNOCNA' } : i)) };
+    const part = SheetSetSchema.parse({ title: 'Z', size: 'A2', orientation: 'landscape', template: 'permit', sheets: [{ id: 'A01', title: 'Mixed', viewports: [
+      { id: 'V1', connector: 's', x: 150, y: 130, ...viewSize(sec, 100), scale: 100 },
+      { id: 'V2', connector: 'e', x: 420, y: 130, ...viewSize(el, 200), scale: 200 },
+    ] }] });
+    const page = renderAll(part, sourcesOf({ view: [{ connectorId: 's', payload: sec }, { connectorId: 'e', payload: el }] } as never), { locale: 'en', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false })[0];
+    const t = strs(page.prims);
+    const below = (title: string) => { const a = t.find(x => x.str === title)!; return t.filter(x => /^scale 1:\d+$/.test(x.str)).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0]; };
+    expect(below('PRZEKRÓJ A-A').str).toBe('scale 1:100');
+    expect(below('ELEWACJA PÓŁNOCNA').str).toBe('scale 1:200');
+    expect(below('ELEWACJA PÓŁNOCNA').y).toBeGreaterThan(t.find(x => x.str === 'ELEWACJA PÓŁNOCNA')!.y);   // under the title
+    expect(t.some(x => /^skala/.test(x.str))).toBe(false);
   });
   it('elevations of a permit set stay at 1:100: a larger sheet before a smaller scale, never 1:150', () => {
     // four elevations side by side: about 46 × 9 m of drawing – does not fit A3 at 1:100, fits A2

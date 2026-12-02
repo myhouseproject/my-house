@@ -1759,3 +1759,12 @@ and a major version. The host-side additions above (Properties-pane remarks, F g
   "Poziomy: …", "Narysuj linię przekroju…") belong to `types/section` / `types/floorplan`.
 - **Notes for S6p (phone viewer):** the canvas is phone-agnostic (no `useIsPhone`); under 768 px the page strip turns
   horizontal (CSS only, reflow). The sheet's Properties slot renders standalone in a bottom sheet.
+- **Versioning (AGENTS.md rule 3) – review round:** `myhouse.sheet` 1.0.0 → **1.1.0**, all additive: part field
+  `SheetSet.seen` (defaults to `{}`; old parts parse unchanged), new command `sheet.markReviewed`, optional payload fields
+  `sheet.placeView.seen / sheetSize` and `sheet.arrange.seen / sheets[].size`, new output fields `pdf.views` /
+  `pdf.review`, new check `sheet.print`. No migration needed.
+- **Review fixes:** own-titled drawings (sections, elevations) always print the scale they are shown at under each title
+  ("scale 1:200"; the producer's baked "skala 1:100" caption is dropped – `pages.ts trueScaleCaptions`); placing a
+  drawing that already has a baseline never re-sends `seen` (another sheet's "To review" survives); Arrange fills in the
+  baseline only where it is missing; a cancelled drag (`pointercancel` / `lostpointercapture`) writes nothing
+  (`editor/drag.ts ViewDrag`); the decision is dismissed when the editor closes or turns read-only.
