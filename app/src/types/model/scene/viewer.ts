@@ -323,6 +323,22 @@ export class ModelViewer {
     return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
   }
 
+  /** Screen box (canvas CSS px) of the given picks – the on-object toolbar anchor; null when nothing is in front. */
+  screenBoxOf(picks: string[]): { x: number; y: number; width: number; height: number } | null {
+    const b = picks.length ? this.composer.boundsOf(picks) : null;
+    if (!b || b.isEmpty()) return null;
+    const el = this.renderer.domElement, w = el.clientWidth, h = el.clientHeight;
+    const xs: number[] = [], ys: number[] = [];
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      const v = new THREE.Vector3(x, y, z).project(this.camera);
+      if (v.z > 1 || v.z < -1) continue;
+      xs.push(((v.x + 1) / 2) * w); ys.push(((1 - v.y) / 2) * h);
+    }
+    if (!xs.length) return null;
+    const x0 = Math.max(0, Math.min(...xs)), x1 = Math.min(w, Math.max(...xs)), y0 = Math.max(0, Math.min(...ys)), y1 = Math.min(h, Math.max(...ys));
+    return x1 >= x0 && y1 >= y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+  }
+
   // ---------- camera ----------
   pose(): Pose {
     const t = this.controls.target, p = this.camera.position;

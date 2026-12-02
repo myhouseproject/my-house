@@ -124,13 +124,22 @@ export function geometryBuilding(a: Assembly) {
 }
 
 /** Kernel problems → platform Problems (Polish message; ids stable per code + elements). */
+/** A trailing "(WT §68)" citation of a kernel message → the remark's basis (ux-v2 Check pane); the text keeps the rest. */
+const WT_CITE = /\s*\((WT §\d+[^)]*)\)\s*$/;
+export function remarkOf(p: Pick<KProblem, 'message'>): Pick<Problem, 'text' | 'basis'> {
+  const m = WT_CITE.exec(p.message.en), mp = WT_CITE.exec(p.message.pl);
+  const en = m ? p.message.en.slice(0, m.index) : p.message.en, pl = mp ? p.message.pl.slice(0, mp.index) : p.message.pl;
+  if (!m) return { text: { en, pl } };          // drawing-consistency remarks carry no basis (as the floor plan's)
+  const cite = m[1].replace(/\s*[–-]\s*not binding.*$/, '');
+  return { text: { en, pl }, basis: /not binding/.test(m[1]) ? { kind: 'practice', label: `Good practice – ${cite} does not apply to single-family houses` } : { kind: 'regulation', label: cite } };
+}
 export function problemsOf(componentId: string, workspace: string, all: KProblem[]): Problem[] {
   const seen = new Set<string>();
   return all.flatMap((p, i) => {
     const id = `${componentId}:${p.code}:${p.elements.join(',') || i}`;
     if (seen.has(id)) return [];
     seen.add(id);
-    return [{ id, severity: p.severity, component: componentId, ...(p.elements[0] ? { urn: `${workspace}/${componentId}#${p.elements[0]}` } : {}), message: p.message.pl }];
+    return [{ id, severity: p.severity, component: componentId, ...(p.elements[0] ? { urn: `${workspace}/${componentId}#${p.elements[0]}` } : {}), message: p.message.pl, ...remarkOf(p) }];
   });
 }
 

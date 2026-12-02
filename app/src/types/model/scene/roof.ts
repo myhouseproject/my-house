@@ -16,6 +16,10 @@ export const toPutRoof = (r: RoofPayload, level: string): ModelCommands['model.p
 export const roofFromModel = (r: { id: string; level: string; kind: RoofPayload['kind']; pitchDeg: { value: number }; overhang_mm: { value: number }; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] }): RoofDraft =>
   roofFromPayload({ id: r.id, kind: r.kind, pitchDeg: r.pitchDeg.value, overhang: r.overhang_mm.value, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}) }, r.level);
 
+/** Ridge of a new gable roof: along the longer side of the footprint – the kernel's default when no axis is stored and
+ *  the assumption the sections make when they draw the roof from Geometry.Building (outline, pitch, ridge height). */
+export const defaultRidgeAxis = (ext: Rect | null): 'x' | 'y' => (ext && ext[3] - ext[1] > ext[2] - ext[0] ? 'y' : 'x');
+
 export const defaultRoof = (id: string, level: string, kind: RoofPayload['kind'] = 'gable', pitchDeg = 38, overhang = 500, ridgeAxis: 'x' | 'y' = 'x'): RoofDraft =>
   roofFromPayload({ id, kind, pitchDeg, overhang, ridgeAxis }, level);
 

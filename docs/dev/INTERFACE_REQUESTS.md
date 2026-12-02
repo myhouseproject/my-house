@@ -1863,3 +1863,34 @@ same field frame as `Input`, keeps line breaks; used for the room card's Notes.
 - **Edits outside `types/site`:** `shell/editor/v2/v2.test.tsx` (site left the legacy-ribbon list),
   `docs/dev/e2e/run.mjs` (new flow `site-plot`), `docs/dev/a11y/audit.mjs` (creates a Site part in the seeded project;
   pages `site-props`, `site-list`, `site-props-pro`), this file.
+
+## UXV2-S4a – building model ("Massing and roof") on the editor contract
+- **No change to `sdk/chrome.ts`, `sdk/frame.ts` or the host.** `types/model` uses contract 1.0 as frozen at S3:
+  `useEditorChrome(props, build)`, `frame.setObjectAnchor`, `frame.openPane`, `frame.report`, `frame.notify`,
+  `frame.onReveal`, `ViewItem` segmented + menu, `PropsSection` tiers, `data-canvas-focus`. New files:
+  `types/model/editor/{chrome.ts,objectActions.ts,PropsPane.tsx,ListPane.tsx,chrome.test.tsx}`; removed `me-pane`,
+  `me-status`, `me-ribbon`, `me-navbtns`, the `me-options` overlay, `HeightPanel.tsx` and every phone branch.
+- **Edits outside S4a's Owns column:** `shell/editor/v2/v2.test.tsx` (model left the "legacy ribbon captured" list),
+  `docs/dev/e2e/run.mjs` (new flow `model-roof`, appended before the runner), `docs/dev/a11y/audit.mjs` (pages
+  `model-props`, `model-list-pro`, `model-check`; `{model}` = the seeded project's building model).
+- **Check remarks** (`types/model/compute.ts`): `Problem.text` `{ en, pl }` for every kernel remark; a trailing
+  "(WT §68)" citation becomes `basis: { kind: 'regulation', label: 'WT §68' }` ("not binding for single-family houses" →
+  `practice`); drawing-consistency remarks carry no basis (as the floor plan's). `message` stays Polish (legacy).
+- **D1 (for S6d – types/section):** the model side of the roof data is consistent: Geometry.Building `roofs[].outline`
+  is the eaves outline (wall plate + overhang), `ridge_mm` the top of the planes, so `eaves = ridge − tan(pitch) ·
+  half of the shorter side` equals the kernel's `wall plate − overhang · tan(pitch)` for a gable whose ridge runs along
+  the longer side (test `chrome.test.tsx › roof data read by the sections`). New roofs from the 3D editor now choose
+  that ridge direction (`scene/roof.ts defaultRidgeAxis`; before: always left–right). The section still assumes
+  every roof is a gable with the ridge along the longer side – wrong for hip / mono roofs and for a ridge the user
+  turned. **Request:** additive optional fields on `Geometry.Building` roofs (`kind`, `ridgeAxis`, `eave_mm` – the
+  model can publish them) and `types/section` reading them; contract change needs the tech lead (contracts/building.ts).
+- **Requests (not done here):** (1) host/S1b – canvas share at 1440×900 is 54 % with the pane open and 73 % closed (the
+  3D view fills 100 % of the editor region; the 83 px ribbon and the 340 + 72 px pane column are host layout – same
+  numbers as the floor plan); (2) host – the view-bar "View options" menu opened upwards draws an empty rectangle above
+  it when the menu is taller than the space (seen with 11 items; the model now keeps 7 there and moved 3D quality and
+  camera views to Ctrl K); (3) phone/S6p – the phone toolbar lists the Roof tab's commands (Select, Roof shape, Slab …)
+  although the phone is read-only.
+- **Gaps (mockup commands that do not exist – not declared):** Walk mode (view bar "Walk", "Walk through the house"),
+  sun date / time and shadows (view bar "Sun: 21 June, 12:00", "Sun and shadow"), Dormer, Roof window, Chimney,
+  Facade, 360° panorama, Walkthrough link, Show recent changes, Catalog pane (roof windows, coverings), covering /
+  gutters / knee wall fields of the roof, per-plane pitch (putRoof takes one pitch and one overhang).
