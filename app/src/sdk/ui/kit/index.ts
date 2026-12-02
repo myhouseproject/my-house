@@ -9,3 +9,4 @@ export * from './components';
 export * from './form';
 export * from './state';
 export * from './collections';
+export * from './props';

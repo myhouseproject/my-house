@@ -170,7 +170,7 @@ export function useNextStepView(summary: ProjectSummary | null): NextStepView | 
     case 'fix': return {
       text: t('next.fix', { part: name(n.component), message: remarkText(n.problem) }),
       primary: { label: t('next.fixBtn', { part: name(n.component) }), testId: 'next-primary', run: () => navigate(R.component(ws, n.component, { sel: n.problem.urn ? [n.problem.urn] : undefined })) },
-      secondary: { label: n.remarks === 2 ? t('next.showBoth') : t('next.showAll', { n: n.remarks }), run: () => { if (overlays.openProblemsFor) overlays.openProblemsFor(n.component); else overlays.setProblems(true); } },
+      secondary: { label: n.remarks === 2 ? t('next.showBoth') : t('next.showAll', { n: n.remarks }), run: () => navigate(R.component(ws, n.component, { pane: 'check' })) },
     };
     case 'open': return { text: t('next.open', { n: n.stage.index + 1, stage: stage(n.stage), part: name(n.component) }), primary: { label: t('next.openBtn', { part: name(n.component) }), testId: 'next-primary', run: () => navigate(R.component(ws, n.component)) } };
     case 'create': return n.type

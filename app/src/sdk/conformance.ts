@@ -6,7 +6,9 @@
 // schema, apply is pure (frozen input not mutated, same input → same output) and its result passes the part
 // schemas · compute is deterministic (run twice, deep-equal) and does not read the clock or randomness ·
 // fixture outputs have the declared contract shape / equal the expected payload · checks and measures run ·
-// the editor module resolves to a component and renders every fixture (SSR smoke test, pl + en).
+// the editor module resolves to a component and renders every fixture (SSR smoke test, pl + en) · editor contract
+// (ux-v2 S2): an editor that declares its chrome (frame.setChrome / useEditorChrome) meets the limits of
+// sdk/chrome.ts, exposes the same commands in Basic and Pro and shows ≤ 6 fields in the Basic Properties main tier.
 import type { z } from 'zod';
 import type { ApplyContext, ComponentTypePlugin, EditorProps, Json, LoadedComponent, Parts, ResolvedInputs } from './types';
 import { examplesOf } from './define';
@@ -26,6 +28,8 @@ export interface ConformanceOptions {
 }
 
 import { REQUIRED_INPUT_ALLOWLIST, STANDALONE_COMPUTE_ALLOWLIST } from './conformance-required-inputs';
+import { CHROME_LIMITS, chromeCommandIds, chromeCommands, chromeProblems, type EditorChrome } from './chrome';
+import type { EditorFrame, FrameRibbonGroup, FrameRibbonTab } from './frame';
 import { authoringOf } from './authoring';
 const AT = '2026-01-01T12:00:00Z';
 
@@ -191,6 +195,29 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
           catch (e) { errs.push(`"${tgt.name}" (${locale}): ${errText(e)}`); }
         }
         if (errs.length) fail('editor render', errs.join('\n')); else pass('editor render', `${targets.length * 2} render(s)`);
+        // editor contract (ux-v2 S2) – only for editors that declare their chrome; legacy editors are reported
+        const chromeErrs: string[] = []; let declared = 0, legacy = 0;
+        for (const tgt of targets) {
+          const outputs: Record<string, unknown> = {};
+          for (const [port, def] of Object.entries(plugin.outputs)) { try { outputs[port] = def.compute(computeContext(plugin, tgt.component), tgt.component.parts, tgt.inputs); } catch { /* reported above */ } }
+          const props: EditorProps = {
+            component: tgt.component, status: undefined, inputs: tgt.inputs, outputs, locale: 'en', dispatch: () => undefined, selection: [], select: () => undefined,
+            project: { workspace: { schema: 'myhouse.workspace/1', id: tgt.component.component.workspace, name: 'Demo', kind: 'sandbox', units: { length: 'mm', area: 'm2', currency: 'PLN' }, stage: 'concept', folders: [], settings: {}, roles: [] }, components: { [tgt.component.component.id]: tgt.component } },
+            blobUrl: path => `blob:${path}`,
+          };
+          const basic = await captureChrome(mod.default, props, 'basic'), pro = await captureChrome(mod.default, props, 'pro');
+          if (!basic.chrome) { if (basic.legacy) legacy++; continue; }
+          declared++;
+          for (const p of chromeProblems(basic.chrome)) chromeErrs.push(`"${tgt.name}": ${p}`);
+          const { ACTIONS } = await import('./ui/keyboard');
+          for (const x of chromeCommands(basic.chrome)) if (x.action && !ACTIONS.some(a => a.id === x.action)) chromeErrs.push(`"${tgt.name}": command ${x.id}: unknown keyboard action ${x.action} (sdk/ui/keyboard.ts)`);
+          if (!pro.chrome) chromeErrs.push(`"${tgt.name}": no chrome declared in Pro`);
+          else if (chromeCommandIds(basic.chrome).join() !== chromeCommandIds(pro.chrome).join()) chromeErrs.push(`"${tgt.name}": Basic and Pro expose different commands (${chromeCommandIds(basic.chrome).join(', ')} ≠ ${chromeCommandIds(pro.chrome).join(', ')})`);
+          const n = await basicMainFields(basic.chrome);
+          if (n > CHROME_LIMITS.basicFields) chromeErrs.push(`"${tgt.name}": Properties shows ${n} fields in the Basic main tier > ${CHROME_LIMITS.basicFields} (move the rest under PropsSection tier="more")`);
+        }
+        if (chromeErrs.length) fail('editor contract', chromeErrs.join('\n'));
+        else pass('editor contract', declared ? `${declared} declaration(s)` : legacy ? 'legacy chrome (setRibbon) – shown through the adapter' : 'no chrome declared');
       }
     } catch (e) { fail('editor', errText(e)); }
   }
@@ -216,6 +243,71 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
   }
 
   return { type: id, ok: results.every(r => r.ok), results };
+}
+
+// ---------- editor contract capture (ux-v2 S2) ----------
+// The suite renders on the server (no DOM): effects do not run there, so the editor's useEffect / useLayoutEffect
+// callbacks are collected during renderToString and run afterwards – which is when useEditorChrome / setRibbon publish
+// to the frame. Effects that need the DOM throw and are ignored (they are not part of the declaration).
+type Dispatcher = Record<string, unknown> | null;
+async function renderRunningEffects(el: unknown): Promise<void> {
+  const React = await import('react');
+  const { renderToString } = await import('react-dom/server');
+  const holder = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED: { ReactCurrentDispatcher: { current: Dispatcher } } })
+    .__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentDispatcher;
+  const pending: (() => unknown)[] = [];
+  let raw: Dispatcher = holder.current;
+  const collect = (fn: () => unknown) => { pending.push(fn); };
+  const wrap = (d: Dispatcher): Dispatcher => (d ? { ...d, useEffect: collect, useLayoutEffect: collect, useInsertionEffect: collect } : d);
+  Object.defineProperty(holder, 'current', { configurable: true, enumerable: true, get: () => wrap(raw), set: (v: Dispatcher) => { raw = v; } });
+  const err = console.error;
+  console.error = () => undefined;
+  try { renderToString(el as never); }
+  finally { Object.defineProperty(holder, 'current', { configurable: true, enumerable: true, writable: true, value: raw }); }
+  try { for (const fn of pending) { try { fn(); } catch { /* DOM-only effect */ } } } finally { console.error = err; }
+}
+
+/** Render the editor with a capturing frame; returns the last chrome it declared (null = none) and whether it used
+ *  the legacy setRibbon. */
+export async function captureChrome(Editor: unknown, props: EditorProps, mode: 'basic' | 'pro'): Promise<{ chrome: EditorChrome | null; legacy: boolean; ribbon: { tabs: FrameRibbonTab[]; home: FrameRibbonGroup[] } | null }> {
+  const { createElement } = await import('react');
+  let chrome: EditorChrome | null = null, legacy = false;
+  let ribbon: { tabs: FrameRibbonTab[]; home: FrameRibbonGroup[] } | null = null;
+  const frame: EditorFrame = {
+    registerLifecycle: () => () => undefined,
+    setRibbon: (tabs: FrameRibbonTab[], home?: FrameRibbonGroup[]) => { if (tabs.length || home?.length) { legacy = true; ribbon = { tabs, home: home ?? [] }; } },
+    setStatus: () => undefined, highlight: [], readOnly: false, focusMode: false,
+    prefs: { units: 'mm', density: 'comfortable', touch: false, keyboard: 'default' },
+    beginInteraction: () => undefined, endInteraction: () => undefined, dispatchGrouped: () => undefined, notify: () => undefined,
+    setChrome: c => { if (c) chrome = c; }, mode, openPane: () => undefined, report: () => undefined, onReveal: () => () => undefined,
+  };
+  try { await renderRunningEffects(createElement(Editor as never, { ...props, frame } as never)); } catch { /* render errors are reported by 'editor render' */ }
+  return { chrome, legacy, ribbon };
+}
+
+/** Fields shown in the Basic main tier of the Properties pane: kit fields (.ds-field / .ds-check / .ds-seg) and bare
+ *  form controls inside the data-props-tier="main" sections (or the whole pane when it uses no tiers). */
+export async function basicMainFields(chrome: EditorChrome): Promise<number> {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  let html = '';
+  try { html = renderToStaticMarkup(chrome.panes.props.render({ mode: 'basic', readOnly: false, locale: 'en' }) as never); } catch { return 0; }
+  const tiered = html.includes('data-props-tier=');
+  let depth = 0, inMain = 0, n = 0, fieldDepth = -1;
+  const re = /<(\/?)([a-zA-Z][\w-]*)([^>]*?)(\/?)>/g;
+  const VOID = new Set(['input', 'br', 'img', 'hr', 'meta', 'link', 'col', 'area', 'source', 'wbr']);
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    const [, close, tag, attrs, selfClose] = m;
+    if (close) { if (inMain && depth === inMain) inMain = 0; if (depth === fieldDepth) fieldDepth = -1; depth--; continue; }
+    const isVoid = VOID.has(tag.toLowerCase()) || selfClose === '/';
+    if (!isVoid) depth++;
+    if (!inMain && attrs.includes('data-props-tier="main"')) { inMain = depth; continue; }
+    if (tiered && !inMain) continue;
+    if (fieldDepth >= 0) continue;
+    const cls = / class="([^"]*)"/.exec(attrs)?.[1].split(/\s+/) ?? [];
+    if (cls.includes('ds-field') || cls.includes('ds-check') || cls.includes('ds-seg')) { n++; if (!isVoid) fieldDepth = depth; continue; }
+    if (/^(input|select|textarea)$/i.test(tag) && !/type="hidden"/.test(attrs)) n++;
+  }
+  return n;
 }
 
 /** Human-readable failure summary for test output. */

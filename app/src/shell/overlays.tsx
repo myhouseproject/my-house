@@ -46,7 +46,7 @@ function buildItems(s: ShellCtx, q: string, close: () => void, switchTo: (ws: st
     ...(snap.redo.length ? [{ id: 'c:redo', group: G.cmd, label: t('pal2.redo'), hint: 'Ctrl Shift Z', icon: ic(I.redo), run: () => { close(); runtime.redo(); } }] : []),
     { id: 'c:name', group: G.cmd, label: t('pal2.nameVersion'), hint: 'Ctrl S', icon: ic(I.star), disabled: ws ? undefined : t('pal2.needProject'), run: () => { close(); overlays.setSave(true); } },
     { id: 'c:deps', group: G.cmd, label: t('pal2.dependencies'), icon: ic(I.connections), disabled: ws ? undefined : t('pal2.needProject'), run: () => { close(); if (ws) navigate(R.connections(ws)); } },
-    { id: 'c:problems', group: G.cmd, label: t('pal2.remarks'), icon: ic(I.problems), run: () => { close(); overlays.setProblems(true); } },
+    { id: 'c:problems', group: G.cmd, label: t('pal2.remarks'), icon: ic(I.problems), run: () => { close(); if (route.page === 'component') navigate(R.component(route.ws, route.id, { ...route.params, pane: 'check' })); else overlays.setProblems(true); } },
     { id: 'c:explorer', group: G.cmd, label: t('pal2.explorer'), hint: 'Ctrl Shift E', icon: ic(I.list), run: () => { close(); explorer.toggle(); } },
     { id: 'c:assistant', group: G.cmd, label: t('pal2.assistant'), hint: 'Ctrl J', icon: ic(I.assistant), run: () => { close(); shellActions.toggleAssistant?.(); } },
     { id: 'c:mode', group: G.cmd, label: pro ? t('pal2.toBasic') : t('pal2.toPro'), icon: ic(I.layout), run: () => { close(); prefs.setMode(pro ? 'basic' : 'pro'); } },

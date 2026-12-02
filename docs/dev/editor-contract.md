@@ -1,0 +1,144 @@
+# Editor contract (ux-v2 S2)
+
+An editor **declares** its chrome; the shell **renders** it. The editor renders only its canvas. Spec:
+[`ux-v2.md` §4–§6](../design/ux-v2.md), API: [`app/src/sdk/chrome.ts`](../../app/src/sdk/chrome.ts), reference
+implementation: [`app/src/shell/dev/DemoEditor.tsx`](../../app/src/shell/dev/DemoEditor.tsx).
+
+```
+ribbon      [Tab][Tab][Tab]                         [variant] [Basic|Pro]
+            tool tool tool │ action action  More tools ▾      trailing  Undo Redo
+canvas  ┌───────────────────────────────────────┐ ┌ pane (one) ┐ ┌ switcher ┐
+        │   ┌ Actions for: Living room ───────┐ │ │ title      │ │Properties│
+        │   └ 4 actions + More ───────────────┘ │ │ subtitle   │ │Check (2) │
+        │ [view bar: level ▾ · toggle · − 100% + · Fit all]   │ │List      │
+        └───────────────────────────────────────┘ └────────────┘ └──────────┘
+status      hint / result of the user's action · Undo        updated elsewhere · facts · units
+```
+
+## Publish a declaration
+
+Call `useEditorChrome(props, build)` once per render. There is **no dependency list**: `build` runs on every render and
+the host always calls the latest handlers (the published copy holds stable trampolines that look the command up by
+id). The host re-renders ribbon / toolbars / view bar / status only when the visible shape changes (ids, labels,
+icons, enabled + reason, active, keys, tabs, values, hint, summary); otherwise only the open pane re-renders.
+Command ids must be unique within a declaration.
+
+```tsx
+import { useEditorChrome, frameOf, type EditorProps } from '../../sdk';
+import { PropsSection, NumberField, Input, ListRows, StateView } from '../../sdk/ui';
+
+export default function PlanEditor(props: EditorProps) {
+  const frame = frameOf(props);                        // undefined in tests / conformance: keep working without it
+  const [tool, setTool] = useState<'select' | 'wall'>('select');
+  const room = selectedRoom(props);                    // your own selection model (props.selection = URNs)
+
+  // the on-object toolbar position has its own channel: call it on pan / zoom / drag (coalesced per frame)
+  useLayoutEffect(() => { frame?.setObjectAnchor?.(room ? screenBoxOf(room) : null); });
+
+  useEditorChrome(props, () => ({
+    tabs: [
+      { id: 'draw', label: 'Draw', commands: [
+        { id: 'floorplan.select', label: 'Select', icon: ICON.select, kind: 'tool', action: 'tool.select', active: tool === 'select', run: () => setTool('select') },
+        { id: 'floorplan.wall', label: 'Wall', icon: ICON.wall, kind: 'tool', action: 'tool.wall', active: tool === 'wall', run: () => setTool('wall') },
+        { id: 'floorplan.more', label: 'More tools', icon: ICON.more, kind: 'menu', groupStart: true, items: [
+          { id: 'floorplan.move', label: 'Move', icon: ICON.move, action: 'tool.move', run: startMove },
+        ] },
+      ] },
+      { id: 'check', label: 'Check', commands: [
+        { id: 'floorplan.recent', label: 'Show recent changes', icon: ICON.history, run: showRecent,
+          disabled: hasHistory ? false : { reason: 'Nothing has changed yet.' } },   // a reason is mandatory
+      ] },
+    ],
+    activeTab: tool === 'wall' ? 'draw' : undefined,  // applied whenever it changes; a user click holds until then
+    objectToolbar: room && tool === 'select' ? {
+      label: `Actions for: ${room.name}`,               // the position comes from frame.setObjectAnchor
+      actions: [{ id: 'floorplan.rename', label: 'Rename', icon: ICON.edit, run: rename }],   // ≤ 4
+      more: [{ id: 'floorplan.delete', label: 'Delete', icon: ICON.trash, run: remove }],     // Shift F10 opens it
+    } : null,
+    viewBar: {
+      items: [{ type: 'select', id: 'level', label: 'Level', value: level, options: levels, onChange: openLevel }],
+      zoom: { percent: Math.round(view.zoom * 100), zoomIn, zoomOut, fit: fitAll },   // the host draws − / % / + / Fit all
+    },
+    panes: {
+      props: {
+        subtitle: room ? 'Room selected on the plan' : undefined,
+        render: ctx => room ? <>
+          <PropsSection tier="main">                   {/* ≤ 6 fields – conformance counts them in Basic */}
+            <Input label="Name" value={room.name} onChange={…} />
+            <NumberField label="Height" value={room.height} unit="cm" onCommit={setHeight} />
+          </PropsSection>
+          <PropsSection tier="more" kind="room" marked={room.flooring !== 'default'}>…</PropsSection>
+          <PropsSection tier="technical" mode={ctx.mode}>…</PropsSection>   {/* Pro only */}
+        </> : <><StateView kind="nothing-selected" compact />{/* the part's own properties */}</>,
+      },
+      list: { render: () => <ListRows label="Plan" groups={groups} selected={room?.id} onSelect={selectAndReveal} /> },
+      check: { actions: [] },                          // optional extra buttons at the top of the host's Check pane
+    },
+    status: { hint: tool === 'wall' ? 'Click the start of the wall, then type its length.' : 'Click an element to select it.',
+              facts: [{ id: 'scale', text: '1:50', pro: true }] },
+    canvasSummary: `Floor plan: ${rooms.length} rooms, ${windows.length} windows.`,
+    more: [{ id: 'floorplan.shortcuts', label: 'Keyboard shortcuts', icon: ICON.help, run: openHelp }],  // Ctrl K only
+    elementLabel: urn => nameOf(urn),                  // "Window O2" in Check / Comments
+  }));
+
+  // results of the user's own action → status bar (not a toast); Undo stays bound to that change
+  const onEnlarge = () => { dispatch(…); frame?.report?.('Window O2 enlarged', { undo: true }); };
+  // "Show on the plan" from the host's Check / Comments panes
+  useEffect(() => frame?.onReveal?.(urns => zoomTo(urns)), [frame]);
+
+  // mark the drawing surface: F6 and Esc (from the on-object toolbar) focus it
+  return <svg data-canvas-focus tabIndex={0} role="application" aria-label="Floor plan drawing" … />;
+}
+```
+
+Keep in mind: the zoom percent is part of the shape (round it); prefer `setObjectAnchor` over `objectToolbar.anchor`
+for anything that moves. Host callbacks in `EditorProps` (`dispatch`, `select`, …) and the frame are identity-stable.
+
+## Rules (checked by `sdk/conformance.ts` for every registered type)
+
+| Slot | Limit / rule |
+|---|---|
+| `tabs` | 1–3 tabs; ≤ 7 visible commands per tab, an optional last `kind: 'menu'` "More tools" holds the overflow |
+| commands | label + 24×24 path icon always; `disabled` always has a `reason`; keys: `action` = a keyboard-scheme action id (sdk/ui/keyboard.ts – the user's scheme decides the keys: 'V', 'Space', 'Ctrl+D', 'W A'), or `shortcut` = one letter/digit, never F (focus mode); unknown actions fail conformance; no `run` → no command (do not show placeholders) |
+| `objectToolbar` | one, ≤ 4 actions + `more` (Shift F10 / the context-menu key on the drawing opens it); only actions on the selection; `null` while nothing is selected or a tool is drawing (the host also hides it during `beginInteraction`…`endInteraction`); position through `frame.setObjectAnchor` |
+| `viewBar.items` | ≤ 4 (select / segmented / toggle / menu "View options"); zoom is host-rendered |
+| `trailing` | ≤ 1 (e.g. Sheets "Export ▾") |
+| `panes.props` | required; ≤ 6 fields in `<PropsSection tier="main">` in Basic |
+| Basic / Pro | the SAME command ids in both (`frame.mode` may only change density: `tier="technical"`, `pro` facts) |
+| `canvasSummary` | non-empty text alternative of the canvas |
+
+Over-limit declarations still render: the host moves the overflow to "More tools", "More", "View options" or Ctrl K
+(`shell/editor/v2/chromeLimits.ts`). Every command of the declaration is published to Ctrl K
+(`shell/commandRegistry.ts`, `chromeToActive`).
+
+## Host-owned (do not build these in an editor)
+
+Undo / Redo and Basic | Pro on the ribbon; the pane switcher; the **Check** pane (from `snap.problems`, `Problem.text`,
+`Problem.basis`, `Problem.fix`) and the **Comments** pane; the status bar's right side (linked parts updated · Show
+changes, facts, units); part commands (rename, edit as text, dependencies, history, compare, focus mode … in Ctrl K);
+banners (past version, missing source, errors with a Details disclosure).
+
+Check remarks: `severity` error|warning with `basis.kind` regulation/print (or no basis) → **To fix**; `info` or
+`basis.kind: 'practice'` → **To consider**. Write `Problem.text` (English, `{ en, pl? }`) — a first line break splits
+title and explanation — and `basis.label` ("WT 2026 §53 ust. 2").
+
+## Keyboard (host)
+
+`F6` / `Shift F6` cycle the regions marked `data-f6-region` (top bar, rail, ribbon, canvas, on-object toolbar, pane,
+pane switcher, status bar). Entering the canvas region focuses the drawing surface: `[data-canvas-focus]`, else
+`[role=application]`, `.mh-canvas`, a focusable `canvas` / `svg` – never the view bar or the on-object toolbar.
+`Ctrl .` toggles the last pane · `Alt F10` focuses the on-object toolbar, `Esc` returns to the drawing surface ·
+`Shift F10` opens its More menu · `F` focus mode. Tool keys (`action` / `shortcut`) fire while focus is in the
+drawing area – the canvas region outside the on-object toolbar, the view bar and menus – never while typing and never
+when the editor already handled the key (`event.preventDefault()`). Sequences ('W A') wait 900 ms for the next key.
+
+## Legacy editors
+
+Editors that only call `frame.setRibbon` / `setStatus` are shown in the same frame by
+`shell/editor/v2/legacyAdapter.ts` (mapping table in its header): home groups → "Tools", own tab ids → own tabs,
+`insert` → "Insert", `analyze` → "Check", `view` → view bar "View options"; status items → hint + facts. Their own side
+panels stay inside the canvas until they migrate. Developer mode shows a "Legacy chrome" badge; the conformance
+report says `legacy chrome (setRibbon)`. `frame.notify` is routed by the policy (success/neutral → status bar,
+warning → the single message, danger → the error banner – through `notify()` of shell/notify). Status items keep their tones.
+
+An editor is **migrated** when it calls `useEditorChrome` and renders nothing but the canvas.

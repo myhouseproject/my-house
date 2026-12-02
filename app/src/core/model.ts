@@ -110,6 +110,12 @@ export interface Problem {
   hint?: string;
   /** Additive (E40 rules): the rule behind the problem – citation ("WT 2026 §74 ust. 1–2 · wt26.openings.door-sanitary"), rule id, verify flag. */
   source?: { label: string; rule: string; verify?: boolean };
+  /** Additive (ux-v2 S2): localisable message – the same shape as sdk `Text` (plain English or { en, pl? }). When
+   *  present the Check pane shows it instead of `message`. */
+  text?: string | { en: string; pl?: string };
+  /** Additive (ux-v2 S2): what the remark rests on. regulation/print with error|warning → "To fix"; practice or info
+   *  → "To consider". `label` is the "Basis:" line ("WT 2026 §53 ust. 2", "good practice, not a rule"). */
+  basis?: { kind: 'regulation' | 'practice' | 'print'; label: string };
 }
 
 // ---------- commands ----------

@@ -105,7 +105,7 @@ export function NewComponentSheet() {
       close();
       const wsId = preset.ws ?? runtime.getSnapshot().current?.workspace.id;
       if (openAfter && wsId) {
-        if (startMode === 'yaml') navigate(R.component(wsId, id, { pane: 'yaml' }));
+        if (startMode === 'yaml') navigate(R.component(wsId, id, { dialog: 'text' }));
         else if (startMode === 'form') navigate(R.component(wsId, id, { pane: 'props' }));
         else if (startMode === 'capture') navigate(R.capture(type));
         else navigate(R.component(wsId, id));

@@ -11,8 +11,16 @@
 //   const restored = frame?.restored as { camera?: Camera } | undefined;   // state from the last onDeactivate
 //   useEffect(() => frame?.setRibbon([{ id: 'walls', label: 'Ściany', groups: [...] }]), [frame, ...]);
 //   frame?.beginInteraction(); … dispatch(…) … frame?.endInteraction();  // E06-F02-S05: drag preview / pointer-up
+//
+// ux-v2 (plan S2): the v2 members below are optional and additive. An editor that calls `setChrome` (normally via
+// `useEditorChrome`) switches the host from the legacy adapter (setRibbon / setStatus) to the editor contract
+// (sdk/chrome.ts, docs/dev/editor-contract.md). setRibbon / setStatus stay until the cleanup stage (S7).
+import { useEffect, useMemo, useRef } from 'react';
 import type { Json, Urn } from '../core/model';
 import type { EditorProps } from './plugin';
+import type { EditorChrome, ObjectAnchor, PaneId } from './chrome';
+import { chromeSignature, trampolined } from './chrome';
+import type { Text } from './i18n';
 
 /** Tab lifecycle contract: heavy (3D) editors are unmounted when their tab is deactivated – WebGL contexts are
  *  released – and get their view state back through `frame.restored` on return. */
@@ -65,11 +73,54 @@ export interface EditorFrame {
   endInteraction(): void;
   /** Continuous edit: every call with the same group merges into one undo step. */
   dispatchGrouped(type: string, payload: Json, group: string, opts?: { label?: string }): void;
-  /** Show a short message (toast). */
+  /** Legacy: a short message. The host routes it by the notification policy (success/neutral → status bar,
+   *  warning/danger → the single transient message). v2 editors use `report` for results of the user's actions. */
   notify(message: string, tone?: 'neutral' | 'success' | 'warning' | 'danger'): void;
+
+  // ---- v2 (optional; absent in conformance renders and older hosts) ----
+  /** Declare the whole chrome; null clears it. Calling it switches the host from the legacy adapter to the contract.
+   *  Use useEditorChrome – it publishes stable trampolines and only re-publishes on a visible change. */
+  setChrome?(chrome: EditorChrome | null): void;
+  /** Position of the on-object toolbar (selection bounds, px in the canvas area) – a separate, cheap channel for
+   *  pan / zoom / drag: it does not re-render the host. null hides the toolbar's anchor (falls back to
+   *  objectToolbar.anchor). */
+  setObjectAnchor?(anchor: ObjectAnchor | null): void;
+  /** Basic / Pro density preference of the user (default 'basic'). Never changes capability. */
+  readonly mode?: 'basic' | 'pro';
+  /** Open a pane (null closes the pane). Selecting an element should NOT call this – the host keeps the open pane. */
+  openPane?(pane: PaneId | null): void;
+  /** Result of the user's own action → status bar (polite live region), with Undo when `undo` is true. */
+  report?(text: Text, opts?: { undo?: boolean }): void;
+  /** Reveal elements on the canvas from host panes ("Show on the plan"); returns the unregister function. */
+  onReveal?(handler: (urns: Urn[]) => void): () => void;
 }
 
 export const frameOf = (props: EditorProps): EditorFrame | undefined => (props as EditorProps & { frame?: EditorFrame }).frame;
+
+/** v2: publish the editor's chrome. Call it once per render with a builder – no dependency list:
+ *
+ *    useEditorChrome(props, () => ({ tabs: [...], panes: { props: { render: ctx => <Props/> } },
+ *      status: { hint: 'Click to place a wall.' }, canvasSummary: `${rooms} rooms` }));
+ *
+ *  `build` runs on every render and the latest declaration is kept. The host receives a copy whose handlers are stable
+ *  trampolines (they call the LATEST run / onChange / render by id), and it re-renders the ribbon, toolbars, view bar
+ *  and status only when the visible shape changes (chromeSignature: ids, labels, enabled / reasons, active, shortcuts,
+ *  tabs, values, hint …); otherwise only the open pane re-renders. Cleared on unmount. Returns the frame (undefined
+ *  without a host, e.g. in tests): the editor keeps working without it. */
+export function useEditorChrome(props: EditorProps, build: () => EditorChrome): EditorFrame | undefined {
+  const frame = frameOf(props);
+  const chrome = build();
+  const latest = useRef(chrome);
+  latest.current = chrome;
+  const sig = chromeSignature(chrome);
+  const published = useMemo(() => trampolined(() => latest.current), [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const frameRef = useRef(frame);
+  frameRef.current = frame;
+  // every commit: the same object again means "content may have changed" (the host refreshes the pane only)
+  useEffect(() => { frame?.setChrome?.(published); });
+  useEffect(() => () => frameRef.current?.setChrome?.(null), []);
+  return frame;
+}
 
 const UNIT = { mm: 1, cm: 10, m: 1000 } as const;
 /** Format a length stored in mm for display in the user's unit (en by default; pl: decimal comma). */

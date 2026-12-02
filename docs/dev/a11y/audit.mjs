@@ -1,4 +1,5 @@
-// WCAG 2.2 AA automated checks for the shell (E36-F02-S01), dependency-free (puppeteer-core only):
+// WCAG 2.2 AA automated checks for the shell (E36-F02-S01), dependency-free (puppeteer-core only). Pages include the
+// v2 editor frame with each host pane open and in Basic / Pro (ux-v2 S2).
 //   1.4.3 text contrast ≥ 4.5:1 (≥ 3:1 for large text) · 1.4.11 non-text: focus ring present and form-control
 //   boundaries ≥ 3:1 (ux-v2 §12 --control-border) · 2.5.8 targets ≥ 24 px
 //   · 4.1.2 every control has an accessible name · 1.4.10 reflow at 320 CSS px (= 1280 px at 400 %) on document pages
@@ -95,6 +96,13 @@ const pages = [
   { name: 'kit', hash: '#/settings/ds' },
   // ux-v2 S1b: new shell pages
   { name: 'catalog', hash: '#/catalog', reflow: true }, { name: 'sources', hash: '#/settings/sources' },
+  // ux-v2 S2: editor frame states – each host pane, Basic and Pro (legacy floor plan through the adapter), then the
+  // demo editor that declares its chrome (shell-demo.html; it shares this origin's storage, restored after it)
+  { name: 'editor-check', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'basic', pane: 'check' } },
+  { name: 'editor-comments', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'basic', pane: 'comments' } },
+  { name: 'editor-pro', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'pro', pane: 'props' } },
+  { name: 'demo-props', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'basic', pane: 'props', type: 'myhouse.model' } },
+  { name: 'demo-list-pro', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'pro', pane: 'list', type: 'myhouse.model' } },
   // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet
   // stays open across the hash navigations of this loop
   { name: 'create', hash: '#/create', reflow: true },
@@ -109,7 +117,18 @@ try {
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
-      await page.goto(`${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan))}`, { waitUntil: 'networkidle0' });
+      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan))}`;
+      const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
+      if (pg.editor) {
+        // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh
+        await page.evaluate(e => {
+          localStorage.setItem('myhouse.editor.v2', JSON.stringify({ pane: { [e.type ?? 'myhouse.floorplan']: e.pane } }));
+          const prefs = JSON.parse(localStorage.getItem('myhouse.shell.prefs') ?? '{}');   // Basic / Pro lives in the shell prefs
+          localStorage.setItem('myhouse.shell.prefs', JSON.stringify({ ...prefs, mode: e.mode }));
+        }, pg.editor);
+        await page.goto(url, { waitUntil: 'networkidle0' });
+        await page.reload({ waitUntil: 'networkidle0' });
+      } else await page.goto(url, { waitUntil: 'networkidle0' });
       await new Promise(r => setTimeout(r, 900));
       // transient toasts (seeding, autosave) are dismissed first – they are not part of the page under test
       await page.evaluate(() => document.querySelectorAll('.ds-toast__x, .sh-message__x').forEach(b => b.click()));
@@ -141,6 +160,8 @@ try {
         await page.setViewport(vp);
       }
       report.push(...v.map(x => ({ page: `${vp.tag}:${pg.name}`, ...x })));
+      // the demo (fake runtime) shares this origin's storage: put the real app's storage back
+      if (saved) await page.evaluate(j => { localStorage.clear(); for (const [k, x] of Object.entries(JSON.parse(j))) localStorage.setItem(k, x); }, saved);
     }
   }
 } finally { await browser.close(); srv.close(); }
