@@ -83,55 +83,64 @@ export class ModelViewer {
     configureRenderer(r, lightTierOf(opts.tier));
     r.domElement.setAttribute('aria-hidden', 'true');
     host.append(r.domElement);
-    r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); this.events.onContextLost?.(); });
+    try {
+      r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); this.events.onContextLost?.(); });
 
-    this.scene.background = new THREE.Color(0xeef1f4);
-    this.lighting = new Lighting(this.scene, r, lightTierOf(opts.tier));
+      this.scene.background = new THREE.Color(0xeef1f4);
+      this.lighting = new Lighting(this.scene, r, lightTierOf(opts.tier));
 
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.16 }));
-    this.ground.rotation.x = -Math.PI / 2; this.ground.position.y = -0.005; this.ground.receiveShadow = true;
-    this.grid = new THREE.GridHelper(200, 200, 0xd3d8dd, 0xe2e6ea);
-    (this.grid.material as THREE.Material).transparent = true; (this.grid.material as THREE.Material).opacity = 0.6;
-    this.grid.position.y = -0.01;
-    this.scene.add(this.ground, this.grid);
+      this.ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.16 }));
+      this.ground.rotation.x = -Math.PI / 2; this.ground.position.y = -0.005; this.ground.receiveShadow = true;
+      this.grid = new THREE.GridHelper(200, 200, 0xd3d8dd, 0xe2e6ea);
+      (this.grid.material as THREE.Material).transparent = true; (this.grid.material as THREE.Material).opacity = 0.6;
+      this.grid.position.y = -0.01;
+      this.scene.add(this.ground, this.grid);
 
-    this.composer = new SceneComposer({ clippingPlanes: this.planes, shadows: opts.tier === 'high', resolve: opts.resolve, onChange: () => { this.dirty = true; } });
-    if (opts.tier === 'high') {
-      try { this.ao = new AmbientOcclusion(r, this.scene, this.camera, Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), this.planes); } catch { this.ao = null; }
+      this.composer = new SceneComposer({ clippingPlanes: this.planes, shadows: opts.tier === 'high', resolve: opts.resolve, onChange: () => { this.dirty = true; } });
+      if (opts.tier === 'high') {
+        try { this.ao = new AmbientOcclusion(r, this.scene, this.camera, Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), this.planes); } catch { this.ao = null; }
+      }
+      this.scene.add(this.composer.root);
+      this.site.name = 'site-context';
+      this.scene.add(this.site);
+      this.caps = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x4d575e, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      this.caps.name = 'caps';
+      this.scene.add(this.caps);
+      this.boxFrame = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e4e8c, transparent: true, opacity: 0.8, depthTest: false }));
+      this.boxFrame.renderOrder = 10;
+      this.boxHandles.add(this.boxFrame);
+      this.dims.renderOrder = 13; this.dims.frustumCulled = false; this.dims.name = 'dims';
+      this.scene.add(this.boxHandles, this.gizmo, this.ghost, this.dims);
+      this.boxHandles.visible = false;
+      this.setClip(null, null);
+
+      const c = this.controls = new OrbitControls(this.camera, r.domElement);
+      c.enableDamping = !opts.reducedMotion; c.dampingFactor = 0.12;
+      c.zoomToCursor = true; c.screenSpacePanning = true;
+      c.minDistance = 0.3; c.maxDistance = 600; c.maxPolarAngle = Math.PI * 0.98;
+      c.addEventListener('change', () => { this.dirty = true; this.events.onPose?.(this.pose()); });
+      c.addEventListener('start', () => { this.anim = null; this.navigated = true; });
+
+      const el = r.domElement;
+      el.addEventListener('pointerdown', this.onDown, { capture: true });
+      el.addEventListener('pointermove', this.onMove);
+      el.addEventListener('pointerup', this.onUp);
+      el.addEventListener('pointerleave', this.onLeave);
+      el.addEventListener('contextmenu', e => e.preventDefault());
+
+      this.ro = new ResizeObserver(() => this.resize());
+      this.ro.observe(host);
+      this.resize();
+      this.camera.position.set(12, 10, 14); c.target.set(0, 0, 0); c.update();
+      this.loop();
+    } catch (e) {
+      // never leave an orphan canvas / WebGL context behind ("Try again" creates a new viewer)
+      const part = this as unknown as { ro?: ResizeObserver; controls?: OrbitControls };
+      try { cancelAnimationFrame(this.raf); part.ro?.disconnect(); part.controls?.dispose(); } catch { /* partial init */ }
+      try { r.forceContextLoss(); } catch { /* no context */ }
+      r.dispose(); r.domElement.remove();
+      throw e;
     }
-    this.scene.add(this.composer.root);
-    this.site.name = 'site-context';
-    this.scene.add(this.site);
-    this.caps = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x4d575e, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-    this.caps.name = 'caps';
-    this.scene.add(this.caps);
-    this.boxFrame = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e4e8c, transparent: true, opacity: 0.8, depthTest: false }));
-    this.boxFrame.renderOrder = 10;
-    this.boxHandles.add(this.boxFrame);
-    this.dims.renderOrder = 13; this.dims.frustumCulled = false; this.dims.name = 'dims';
-    this.scene.add(this.boxHandles, this.gizmo, this.ghost, this.dims);
-    this.boxHandles.visible = false;
-    this.setClip(null, null);
-
-    const c = this.controls = new OrbitControls(this.camera, r.domElement);
-    c.enableDamping = !opts.reducedMotion; c.dampingFactor = 0.12;
-    c.zoomToCursor = true; c.screenSpacePanning = true;
-    c.minDistance = 0.3; c.maxDistance = 600; c.maxPolarAngle = Math.PI * 0.98;
-    c.addEventListener('change', () => { this.dirty = true; this.events.onPose?.(this.pose()); });
-    c.addEventListener('start', () => { this.anim = null; this.navigated = true; });
-
-    const el = r.domElement;
-    el.addEventListener('pointerdown', this.onDown, { capture: true });
-    el.addEventListener('pointermove', this.onMove);
-    el.addEventListener('pointerup', this.onUp);
-    el.addEventListener('pointerleave', this.onLeave);
-    el.addEventListener('contextmenu', e => e.preventDefault());
-
-    this.ro = new ResizeObserver(() => this.resize());
-    this.ro.observe(host);
-    this.resize();
-    this.camera.position.set(12, 10, 14); c.target.set(0, 0, 0); c.update();
-    this.loop();
   }
 
   // ---------- scene ----------
@@ -321,6 +330,22 @@ export class ModelViewer {
     if (v.z > 1 || v.z < -1) return null;
     const el = this.renderer.domElement;
     return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
+  }
+
+  /** Screen box (canvas CSS px) of the given picks – the on-object toolbar anchor; null when nothing is in front. */
+  screenBoxOf(picks: string[]): { x: number; y: number; width: number; height: number } | null {
+    const b = picks.length ? this.composer.boundsOf(picks) : null;
+    if (!b || b.isEmpty()) return null;
+    const el = this.renderer.domElement, w = el.clientWidth, h = el.clientHeight;
+    const xs: number[] = [], ys: number[] = [];
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      const v = new THREE.Vector3(x, y, z).project(this.camera);
+      if (v.z > 1 || v.z < -1) continue;
+      xs.push(((v.x + 1) / 2) * w); ys.push(((1 - v.y) / 2) * h);
+    }
+    if (!xs.length) return null;
+    const x0 = Math.max(0, Math.min(...xs)), x1 = Math.min(w, Math.max(...xs)), y0 = Math.max(0, Math.min(...ys)), y1 = Math.min(h, Math.max(...ys));
+    return x1 >= x0 && y1 >= y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
   }
 
   // ---------- camera ----------

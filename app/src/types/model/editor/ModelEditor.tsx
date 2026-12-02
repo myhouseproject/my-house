@@ -1,70 +1,83 @@
-// Building model 3D editor (E16-F01-S02..S05, E16-F02-S01..S03, E07-F01-S03 editor side).
-// The model's own Scene3D output, composed by URN (scene/composer.ts) in an on-demand three.js viewer; CAD
-// navigation with a view cube and keyboard alternatives; split 2D/3D with shared selection and a per-level cutaway;
-// pick a wall and move it in place – the edit is routed by URN to the floor plan that owns it (dispatchTo).
+// Building model 3D editor – "Massing and roof" (E16-F01-S02..S05, E16-F02-S01..S03, E07-F01-S03 editor side; ux-v2 S4a).
+// The model's own Scene3D output, composed by URN (scene/composer.ts) in an on-demand three.js viewer; CAD navigation
+// with a view cube and keyboard orbit; optional plan alongside with shared selection and a per-level cutaway; pick a
+// wall and move it in place – the edit is routed by URN to the floor plan that owns it (dispatchTo).
+// Everything outside the canvas is declared through useEditorChrome (./chrome.ts): ribbon Roof / Present / Check,
+// view bar Outside | Top + level + View options, on-object toolbar (./objectActions.ts), Properties (./PropsPane.tsx),
+// List (./ListPane.tsx). The editor renders only the canvas.
 import './model.css';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { ClaimInput, EditorProps, Json, ParsedLength } from '../../../sdk';
-import { claimForIntent, frameOf, readPart, type FrameRibbonGroup, type FrameRibbonTab } from '../../../sdk';
-import { L, type ResistDecision } from '../../../sdk/ui';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import type { ClaimInput, EditorProps, Json } from '../../../sdk';
+import { claimForIntent, frameOf, readPart } from '../../../sdk';
+import { useEditorChrome } from '../../../sdk/frame';
+import type { Urn } from '../../../core/model';
+import type { ResistDecision } from '../../../sdk/ui';
+import { Button, FieldHeader, StateView } from '../../../sdk/ui/kit';
 import { MODEL, ModelPart, type P3 } from '../model';
 import { CATEGORIES, defaultOptions, normaliseScene, ownerOfUrn, type Category, type SceneItem } from '../scene/adapter';
-import { NAMED_VIEWS, POLE, snapMm, type NamedView, type Pose } from '../scene/camera';
+import { NAMED_VIEWS, snapMm, type NamedView, type Pose } from '../scene/camera';
 import { intersectBoxes, OPEN_BOX, type ClipBox } from '../scene/caps';
 import { toProject, toViewer, type V3 } from '../scene/geometry';
 import { applyLevelDefs, floorToFloor, levelExtent, levelsFromInputs, type LevelInfo } from '../scene/levels';
-import { defaultRoof, nextId, roofFromModel, roofPayload, roofPreview, slabFromModel, slabPayload, toPutRoof, type RoofDraft, type SlabDraft } from '../scene/roof';
+import { defaultRidgeAxis, nextId, payloadOfRoof, slabFromModel, slabPayload, toPutRoof, type RoofPayload, type SlabDraft } from '../scene/roof';
 import { declutterLabels, labelWidth } from '../scene/labels';
-import { heightCommand, resolveHeight, roomHeights, snapHeight, type HeightScope } from '../scene/heights';
-import { canRoute, ownerParamStatus, routeCommand, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
+import { heightCommand, roomHeights, snapHeight, type HeightScope } from '../scene/heights';
+import { canRoute, ownerParamStatus, routeCommand, routeExplanation, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
 import { risersFor, stairFromModel, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
 import { fovOfLens, lensOfFov, type SavedView } from '../scene/views';
 import { ModelViewer, deviceTier, prefersReducedMotion, type Tier } from '../scene/viewer';
-import { Seg } from './fields';
-import { HeightPanel, LevelHeights } from './HeightPanel';
 import { SitePanel, useTilesBackdrop } from './SitePanel';
 import { DEFAULT_UNDULATION_M, hasSiteContext, siteContextFromInputs, withContext } from '../scene/site';
-import { OpeningPanel, OwnerBanner, RoofPanel, Section, SectionPanel, SlabPanel, StairPanel, ViewsPanel, WallPanel } from './Panels';
+import { SectionPanel, SlabPanel, StairPanel, ViewsPanel } from './Panels';
 import { Plan2D } from './Plan2D';
 import { useSavedViews } from './useSavedViews';
 import { ViewCube } from './ViewCube';
+import { buildModelChrome, type CameraView, type Layout, type Tool } from './chrome';
+import { objectActions, type FocusField, type SelKind } from './objectActions';
+import { FOCUS_ATTR, effectiveRoof, OpeningProps, PartProps, RoofProps, RoomProps, SurfaceProps, ToolProps, WallProps } from './PropsPane';
+import { ModelList } from './ListPane';
 
-type Mode = '3d' | 'split' | '2d';
-type Tool = 'select' | 'roof' | 'slab' | 'stair' | 'section' | 'views';
 interface Pending { owner: string; type: PlanCommandType; payload: PlanCommands[PlanCommandType]; expression?: string; reason: string; label: string }
 
-const CAT_LABEL: Record<Category, { pl: string; en: string }> = {
-  structure: { pl: 'Konstrukcja', en: 'Structure' }, roof: { pl: 'Dach', en: 'Roof' }, openings: { pl: 'Otwory', en: 'Openings' }, finishes: { pl: 'Wykończenia', en: 'Finishes' },
-  furniture: { pl: 'Meble', en: 'Furniture' }, services: { pl: 'Instalacje', en: 'Services' }, site: { pl: 'Teren', en: 'Site' }, annotation: { pl: 'Opisy', en: 'Annotations' },
+const CAT_LABEL: Record<Category, string> = {
+  structure: 'Structure', roof: 'Roof', openings: 'Openings', finishes: 'Finishes', furniture: 'Furniture', services: 'Services', site: 'Surroundings', annotation: 'Annotations',
 };
-const VIEW_LABEL: Record<NamedView, { pl: string; en: string }> = {
-  top: { pl: 'Góra (rzut)', en: 'Top (plan)' }, bottom: { pl: 'Dół', en: 'Bottom' }, front: { pl: 'Przód (od +Y)', en: 'Front (from +Y)' }, back: { pl: 'Tył (od −Y)', en: 'Back (from −Y)' },
-  left: { pl: 'Lewo (od −X)', en: 'Left (from −X)' }, right: { pl: 'Prawo (od +X)', en: 'Right (from +X)' },
-  isoSE: { pl: 'Izometria PD-W', en: 'Iso SE' }, isoSW: { pl: 'Izometria PD-Z', en: 'Iso SW' }, isoNE: { pl: 'Izometria PN-W', en: 'Iso NE' }, isoNW: { pl: 'Izometria PN-Z', en: 'Iso NW' },
+const VIEW_LABEL: Record<NamedView, string> = {
+  top: 'the top', bottom: 'below', front: 'the front', back: 'the back', left: 'the left', right: 'the right',
+  isoSE: 'the south-east corner', isoSW: 'the south-west corner', isoNE: 'the north-east corner', isoNW: 'the north-west corner',
 };
-/** 24×24 stroke icons (path data) for the frame ribbon. */
-const ICONS = {
-  plan: 'M4 4h16v16H4zM4 12h9M13 4v16', cube: 'M12 3 3 8v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8', split: 'M4 5h16v14H4zM12 5v14',
-  roof: 'M3 12 12 4l9 8M5 10v10h14V10', slab: 'M3 10h18v4H3z', stair: 'M4 20h4v-4h4v-4h4V8h4', open: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
-  levels: 'M4 18h16M4 13h16M4 8h16', level: 'M4 12h16', cut: 'M3 12h18M6 8l6-4 6 4M6 16l6 4 6-4', frame: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
-  top: 'M12 4v16M8 8l4-4 4 4', front: 'M4 6h16v12H4z', edges: 'M4 4h16v16H4zM4 4l16 16', xray: 'M12 5c-5 0-9 7-9 7s4 7 9 7 9-7 9-7-4-7-9-7zM12 9v6',
-  views: 'M4 7h12v12H4zM8 3h12v12', options: 'M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7z', quality: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', png: 'M4 5h16v14H4zM8 13l3-3 5 5M14 11l2-2 4 4', pane: 'M4 4h16v16H4zM15 4v16', box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10', category: 'M4 6h16M4 12h10M4 18h6',
-};
-const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 768;
 type TierPref = 'auto' | Tier;
 const TIER_KEY = 'myhouse.model.tier';
 const readTier = (): TierPref => { try { const v = globalThis.localStorage?.getItem(TIER_KEY); return v === 'high' || v === 'low' ? v : 'auto'; } catch { return 'auto'; } };
 const mmToM = (v: number) => v / 1000;
+/** English-first UI (ux-v2): the legacy tool panels keep their (pl, en) pairs; the English text is shown. */
+const t = (_pl: string, en: string) => en;
+const READ_ONLY_ROUTE: RouteCheck = { ok: false, reason: 'read-only' };
+const CANVAS_LABEL = '3D view of the building. Arrow keys orbit, Shift with arrows pans, plus and minus zoom, T looks from the top, H returns to the home view, Enter edits the selection.';
+
+/** Render counter of the canvas (tests and the model-roof e2e read it through globalThis.__mhCount). */
+const counter = () => (globalThis as { __mhCount?: Record<string, number> }).__mhCount;
+/** The 3D surface: a stable element the viewer draws into. Chrome / pane / status updates never re-render it. */
+const ModelCanvas = memo(function ModelCanvas({ hostRef, onKey }: { hostRef: RefObject<HTMLDivElement>; onKey(e: KeyboardEvent<HTMLDivElement>): void }) {
+  const c = counter(); if (c) c.meCanvas = (c.meCanvas ?? 0) + 1;
+  return <div className="me-canvas" ref={hostRef} tabIndex={0} role="application" aria-roledescription="3D view" aria-label={CANVAS_LABEL} data-canvas-focus="" onKeyDown={onKey} />;
+});
+
+/** Latest-value ref + a stable function calling it (for handlers handed to memoised children). */
+function useStableFn<A extends unknown[], R>(fn: (...a: A) => R): (...a: A) => R {
+  const r = useRef(fn); r.current = fn;
+  return useCallback((...a: A) => r.current(...a), []);
+}
 
 export default function ModelEditor(props: EditorProps) {
   const { component, outputs, inputs, locale, dispatch, selection, select, project } = props;
-  const t = L(locale);
   const frame = frameOf(props);
   const readOnly = !!frame?.readOnly;
   const highlight = frame?.highlight;
   const part = readPart<ModelPart>(component.parts, MODEL);
   const cut = part.cut_mm;
-  const myId = component.component.id;
+  const myId = component.component.id, ws = component.component.workspace;
+  const ownUrn = useCallback((id: string) => `${ws}/${myId}#${id}`, [ws, myId]);
   const own = useMemo(() => { const r = ModelPart.safeParse(component.parts[MODEL]); return r.success ? r.data : null; }, [component.parts]);
   const levels = useMemo(() => applyLevelDefs(levelsFromInputs(inputs, component.component.connectors), outputs.levelDefs, own?.levels),
     [inputs, component.component.connectors, outputs.levelDefs, own?.levels]);
@@ -79,7 +92,7 @@ export default function ModelEditor(props: EditorProps) {
   const scene = useMemo(() => normaliseScene(withContext(outputs.scene, siteCtx.scene), bands), [outputs.scene, siteCtx.scene, bands]);
 
   // ---------- view state ----------
-  const [mode, setMode] = useState<Mode>(() => (isPhone() ? '3d' : 'split'));
+  const [layout, setLayout] = useState<Layout>('3d');      // the 3D view fills the editor; the plan alongside is a View option
   const [activeLevel, setActiveLevel] = useState<string | null>(null);
   const [cats, setCats] = useState<Set<Category>>(() => new Set(CATEGORIES));
   const [xray, setXray] = useState(false);
@@ -91,15 +104,17 @@ export default function ModelEditor(props: EditorProps) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [poseTick, setPoseTick] = useState(0);
   const poseRaf = useRef(0);
+  const dist = useRef<{ base: number | null; now: number }>({ base: null, now: 0 });
   const [heightScope, setHeightScope] = useState<HeightScope>('room');
   const [heightsOn, setHeightsOn] = useState(false);
   const [heightDrag, setHeightDrag] = useState<number | null>(null);
+  const [heightError, setHeightError] = useState<string | undefined>();
   const [dragDelta, setDragDelta] = useState<number | null>(null);
   const [hover, setHover] = useState<SceneItem | null>(null);
-  const [status, setStatus] = useState('');
-  const [glError, setGlError] = useState<string | null>(null);
-  const [paneOpen, setPaneOpen] = useState(() => !isPhone());
+  const [glError, setGlError] = useState<{ text: string; details?: unknown } | null>(null);
+  const [glTry, setGlTry] = useState(0);
   const host = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const viewer = useRef<ModelViewer | null>(null);
   const savedViews = useSavedViews(props);
   // ---------- lighting tier (E16-F02-S04): auto by device, overridable (kept in this browser) ----------
@@ -107,17 +122,13 @@ export default function ModelEditor(props: EditorProps) {
   const tier: Tier = tierPref === 'auto' ? deviceTier() : tierPref;
   const chooseTier = (p: TierPref) => { setTierPref(p); try { globalThis.localStorage?.setItem(TIER_KEY, p); } catch { /* storage blocked */ } };
   const [gen, setGen] = useState(0);                       // bumps when the viewer is (re)created
-  // ---------- options A/B/C of the finishes (view-side switch; the decision itself belongs to the cladding) ----------
+  // ---------- options A/B/C of the finishes (view-side switch; the decision itself belongs to Finishes) ----------
   const [chosen, setChosen] = useState<Map<string, string>>(() => defaultOptions(scene.options));
   useEffect(() => {
-    // new groups get their active option; known choices are kept while the option still exists
     setChosen(prev => { const d = defaultOptions(scene.options); for (const [g, o] of prev) if (scene.options.some(x => x.group === g && x.options.some(y => y.id === o))) d.set(g, o); return d; });
   }, [scene.options]);
   const [lens, setLens] = useState(35);
   const [correction, setCorrection] = useState(true);
-  const [phone, setPhone] = useState(isPhone);
-  useEffect(() => { const on = () => setPhone(isPhone()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
-  useEffect(() => { if (phone && mode === 'split') setMode('3d'); }, [phone, mode]);
 
   const levelIndex = useMemo(() => new Map(levels.map((l, i) => [l.id, i])), [levels]);
   const active = levels.find(l => l.id === activeLevel) ?? null;
@@ -137,17 +148,23 @@ export default function ModelEditor(props: EditorProps) {
   const sel = selUrn ? elements.get(selUrn) : undefined;
   const selItem = selUrn ? scene.items.find(i => i.pick === selUrn) : undefined;
   const selOwner = selUrn ? (selItem?.owner ?? ownerOfUrn(selUrn).owner) : null;
-  const READ_ONLY: RouteCheck = { ok: false, reason: 'read-only' };
-  const selRoute: RouteCheck = readOnly ? READ_ONLY : canRoute(props, selOwner);
+  const selRoute: RouteCheck = readOnly ? READ_ONLY_ROUTE : canRoute(props, selOwner);
+  const ownPrefix = `${ws}/${myId}#`;
+  const ownSel = selUrn?.startsWith(ownPrefix) ? selUrn.slice(ownPrefix.length) : selItem?.owner === myId ? selItem.element : null;
+  const selRoof = ownSel ? own?.roofs.find(r => r.id === ownSel) : undefined;
+  /** What a stored roof really is (per-side slopes win over kind / pitch / overhang). */
+  const effRoof = (r: NonNullable<typeof own>['roofs'][number]) => effectiveRoof(payloadOfRoof(r as Parameters<typeof payloadOfRoof>[0]));
+  const roofWords = (r: NonNullable<typeof own>['roofs'][number]) => { const e = effRoof(r); return e.mixed ? 'different slopes per side' : e.kind === 'flat' ? 'flat' : `${e.kind === 'hip' ? 'hip' : e.kind === 'mono' ? 'mono-pitch' : 'gable'}, ${e.pitchDeg}°`; };
 
   const ownerLabel = (owner: string | null) => {
-    if (!owner) return t('nieznany', 'unknown');
-    if (owner === myId) return t('Ten model budynku', 'This building model');
+    if (!owner) return 'an unknown part';
+    if (owner === myId) return 'this building model';
     const c = project?.components?.[owner]?.component;
     const lvl = levels.find(l => l.owner === owner);
-    const typeName = c?.type.id === 'myhouse.floorplan' ? t('Rzut kondygnacji', 'Floor plan') : t('Składnik', 'Component');
-    return `${typeName} · ${c?.name ?? lvl?.name ?? owner}`;
+    return `${c?.type.id === 'myhouse.floorplan' ? 'the floor plan' : 'the part'} “${c?.name ?? lvl?.name ?? owner}”`;
   };
+  const say = useStableFn((m: string, tone: 'neutral' | 'warning' = 'warning') => frame?.notify(m, tone));
+  const report = (m: string) => { if (frame?.report) frame.report(m, { undo: true }); else frame?.notify(m, 'success'); };
 
   // ---------- clip region: section box ∩ level cutaway ----------
   const cutZ = useMemo(() => {
@@ -170,10 +187,8 @@ export default function ModelEditor(props: EditorProps) {
   }, [scene.bounds]);
 
   // ---------- viewer lifecycle ----------
-  const selRef = useRef(selection);
-  selRef.current = selection;
   const handlers = useRef<{ pick(i: SceneItem | null, p: P3 | null, e: { shift: boolean; ctrl: boolean }): void; gizmo(d: number, done: boolean, m: { shift: boolean; alt: boolean }): void; box(b: ClipBox, done: boolean): void }>(null!);
-
+  const lastPose = useRef<Pose | null>(null);
   useEffect(() => {
     const el = host.current; if (!el) return;
     let v: ModelViewer;
@@ -183,16 +198,20 @@ export default function ModelEditor(props: EditorProps) {
         events: {
           onPick: (i, p, e) => handlers.current.pick(i, p, e),
           onHover: i => setHover(i),
-          onPose: p => { setDir(p.dir); if (!poseRaf.current) poseRaf.current = requestAnimationFrame(() => { poseRaf.current = 0; setPoseTick(k => k + 1); }); },
+          onPose: p => {
+            dist.current.now = p.distance; if (dist.current.base === null && p.distance > 0) dist.current.base = p.distance;
+            setDir(p.dir); if (!poseRaf.current) poseRaf.current = requestAnimationFrame(() => { poseRaf.current = 0; setPoseTick(k => k + 1); });
+          },
           onGizmoDrag: (d, done, m) => handlers.current.gizmo(d, done, m),
           onBoxDrag: (b, done) => handlers.current.box(b, done),
-          onContextLost: () => setGlError(t('Przeglądarka zwolniła kontekst grafiki 3D. Odśwież stronę.', 'The browser dropped the 3D graphics context. Reload the page.')),
+          onContextLost: () => setGlError({ text: 'The 3D view stopped: the browser released the graphics memory.' }),
         },
       });
-    } catch {
-      setGlError(t('Ta przeglądarka nie obsługuje WebGL – widok 3D jest niedostępny. Rzut 2D działa.', 'This browser has no WebGL – the 3D view is unavailable. The 2D plan works.'));
+    } catch (e) {
+      setGlError({ text: 'The 3D view could not start on this device.', details: e });
       return;
     }
+    setGlError(null);
     viewer.current = v;
     v.setLens(fovOfLens(lens));
     setGen(g => g + 1);
@@ -201,8 +220,7 @@ export default function ModelEditor(props: EditorProps) {
     const onMq = () => v.setReducedMotion(mq.matches);
     mq?.addEventListener?.('change', onMq);
     return () => { const pose = v.pose(); mq?.removeEventListener?.('change', onMq); v.dispose(); viewer.current = null; lastPose.current = pose; delete (window as unknown as { __modelViewer?: ModelViewer }).__modelViewer; };
-  }, [tier]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lastPose = useRef<Pose | null>(null);
+  }, [tier, glTry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { const v = viewer.current; if (!v) return; v.setScene(scene); if (lastPose.current) { v.setPose(lastPose.current, false); lastPose.current = null; } }, [scene, gen]);
   useEffect(() => { viewer.current?.setOptions(chosen); }, [chosen, scene, gen]);
@@ -218,21 +236,22 @@ export default function ModelEditor(props: EditorProps) {
   const tilesState = useTilesBackdrop(viewer.current, siteCtx, tilesOn && cats.has('site'), gen);
   useEffect(() => { viewer.current?.setEdges(edges); }, [edges, gen]);
   useEffect(() => { viewer.current?.setClip(clip, sectionOn ? section : null); }, [clip, sectionOn, section, gen]);
-  // the 3D side resizes when the split changes – nothing to do (ResizeObserver)
+  useEffect(() => { viewer.current?.setHighlight(highlight ?? []); }, [highlight, scene, gen]);
+  // the 3D side resizes with its box (ResizeObserver) – opening the pane keeps the camera
 
   // ---------- routed edits ----------
   const send = (owner: string, type: PlanCommandType, payload: PlanCommands[PlanCommandType], claim: ClaimInput, label: string) => {
     if (readOnly) return;
     const r = routeCommand(props, owner, type, payload as never, { claim, label });
-    if (!r.ok) setStatus(t('Nie można zapisać: ', 'Cannot save: ') + r.reason);
-    else setStatus(t(`Zapisano w: ${ownerLabel(owner)}`, `Saved to: ${ownerLabel(owner)}`));
+    if (!r.ok) say(`Not saved: ${routeExplanation(r, t)}`);
+    else report(`${label} – saved in ${ownerLabel(owner)}`);
   };
   const request = <K extends PlanCommandType>(owner: string | null, type: K, payload: PlanCommands[K], opts: { expression?: string; status?: string; label: string }) => {
     if (!owner) return;
     const claim: ClaimInput = { status: 'assumed', ...(opts.expression ? { expression: opts.expression } : {}) };
     if (opts.status === 'measured' || opts.status === 'ordered') {
       setPending({ owner, type, payload, expression: opts.expression, label: opts.label,
-        reason: opts.status === 'measured' ? t('Ta wartość jest zmierzona na budowie.', 'This value was measured on site.') : t('Ta wartość dotyczy zamówionego elementu.', 'This value belongs to an ordered element.') });
+        reason: opts.status === 'measured' ? 'This value was measured on site.' : 'This value belongs to an ordered element.' });
       return;
     }
     send(owner, type, payload, claim, opts.label);
@@ -241,30 +260,34 @@ export default function ModelEditor(props: EditorProps) {
     const p = pending; setPending(null);
     if (p && c !== 'cancel') send(p.owner, p.type, p.payload, claimForIntent(c, p.expression), p.label);
   };
-  useEffect(() => { setPending(null); if (selUrn && phone) setPaneOpen(true); }, [selUrn]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPending(null); setHeightError(undefined); }, [selUrn]);
 
-  const moveWall = (v: ParsedLength) => {
-    if (!sel?.wall || !v.value) return;
-    request(selOwner, 'floorplan.moveWall', { wall: sel.wall.id, delta: v.value }, { expression: v.expression, status: ownerParamStatus(project, selOwner, 'walls.yaml', sel.wall.id, 'line') ?? sel.wall.status, label: t(`Przesuń ${sel.wall.id} (z modelu 3D)`, `Move ${sel.wall.id} (from 3D)`) });
+  const moveWall = (delta: number, expression: string) => {
+    if (!sel?.wall || !delta) return;
+    request(selOwner, 'floorplan.moveWall', { wall: sel.wall.id, delta }, { expression, status: ownerParamStatus(project, selOwner, 'walls.yaml', sel.wall.id, 'line') ?? sel.wall.status, label: `Wall ${sel.wall.id} moved ${delta > 0 ? '+' : ''}${delta} mm` });
   };
 
   // ---------- room / level heights (owner feedback R2): drag the ceiling or type '2880', '+50' ----------
   const roomCentroid = (poly: Pt[]): Pt => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
   const heights = sel?.room ? roomHeights(project, selOwner, sel.room.id, { levelCeiling: sel.level.ceiling, clear: sel.room.clearHeight }) : null;
-  const setHeight = (value: number, scope: HeightScope, expression?: string) => {
+  const setHeight = (raw: number, scope: HeightScope, expression?: string) => {
     if (!sel?.room || !heights) return;
+    const value = snapHeight(raw);
+    if (value < 1500 || value > 6000) { setHeightError('Type a height between 1 500 and 6 000 mm.'); return; }
+    setHeightError(undefined);
     const cmd = heightCommand(scope, sel.room.id, value);
-    const label = scope === 'room' ? t(`Wysokość ${sel.room.id}: ${value} mm (z modelu 3D)`, `Height of ${sel.room.id}: ${value} mm (from 3D)`) : t(`Wysokość kondygnacji ${sel.level.name}: ${value} mm (z modelu 3D)`, `Level ${sel.level.name} ceiling: ${value} mm (from 3D)`);
+    const label = scope === 'room' ? `Clear height of ${sel.room.name || sel.room.id}: ${value} mm` : `Clear height of ${sel.level.name}: ${value} mm`;
     request(selOwner, cmd.type, cmd.payload as never, { ...(expression ? { expression } : {}), status: scope === 'room' ? heights.status : 'project', label });
   };
-  const setLevelCeiling = (l: LevelInfo, value: number, expression?: string) => {
+  const setLevelCeiling = (l: LevelInfo, raw: number, expression?: string) => {
     if (!l.owner) return;
-    request(l.owner, 'floorplan.setLevel', { ceiling: value }, { ...(expression ? { expression } : {}), label: t(`Wysokość kondygnacji ${l.name}: ${value} mm (z modelu 3D)`, `Level ${l.name} ceiling: ${value} mm (from 3D)`) });
+    const value = snapHeight(raw);
+    if (value < 1500 || value > 6000) { say('Type a height between 1 500 and 6 000 mm.'); return; }
+    request(l.owner, 'floorplan.setLevel', { ceiling: value }, { ...(expression ? { expression } : {}), label: `Clear height of ${l.name}: ${value} mm` });
   };
 
-  // height labels: always for the selected / hovered room; for every room of the shown level only in the height
-  // mode (Wysokości) or the cutaway / section box – decluttered in screen space (larger rooms first, overlaps and
-  // rooms smaller than their label dropped), so dense real plans stay readable.
+  // height labels: always for the selected / hovered room; for every room of the shown level only with "Room heights"
+  // or the cutaway / section box – decluttered in screen space (larger rooms first, overlaps and slivers dropped).
   const hoverRoom = hover && !sel?.room ? levels.flatMap(l => l.rooms.map(r => ({ l, r }))).find(x => x.r.urn === hover.pick) ?? null : null;
   const allHeights = heightsOn || cut !== null || sectionOn;
   const dims = useMemo(() => {
@@ -316,9 +339,8 @@ export default function ModelEditor(props: EditorProps) {
     v.setGizmo({ origin: [mmToM((x0 + x1) / 2), mmToM((y0 + y1) / 2), mmToM(zc) + 0.25], axis: w.axis === 'x' ? 'y' : 'x', reach: Math.max(0.5, mmToM(w.thickness) + 0.35) });
   }, [gizmoWall?.wall, gizmoWall?.level, gizmoRoom?.room, heights?.effective, cutZ, gen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---------- tools: drafts (slabs, roofs, stairs are owned by this model – plain dispatch of model.put*) ----------
+  // ---------- model-owned elements: roofs edit in place; slabs and stairs are drafted, then saved ----------
   const topLevel = levels[levels.length - 1] ?? null;
-  const [roof, setRoof] = useState<RoofDraft | null>(null);
   const [slab, setSlab] = useState<(SlabDraft & { loop?: Pt[] }) | null>(null);
   const [stair, setStair] = useState<StairDraft | null>(null);
   const [pickStart, setPickStart] = useState(false);
@@ -327,46 +349,34 @@ export default function ModelEditor(props: EditorProps) {
     const a = levels.find(l => l.id === from), b = levels.find(l => l.id === to);
     return a && b ? b.elevation - a.elevation : floorToFloor(levels, from);
   };
-  const newRoof = () => defaultRoof(nextId('RF', ownIds), topLevel?.id ?? 'L0');
   const newSlab = (): SlabDraft => { const l = planLevel ?? topLevel; return { id: nextId('SL', ownIds), level: l?.id ?? 'L0', thickness: l?.slab || 250, boundary: 'outer-core' }; };
   const newStair = (): StairDraft => {
     const l = planLevel ?? levels[0], ext = (l && levelExtent(l)) ?? [0, 0, 4000, 4000], next = l ? levels[levels.indexOf(l) + 1] : undefined;
     return { id: nextId('ST', ownIds), from: l?.id ?? 'L0', to: next?.id ?? '', kind: 'straight', start: [Math.round((ext[0] + ext[2]) / 20) * 10, Math.round((ext[1] + ext[3]) / 20) * 10], dir: '+x', turn: 'left', width: 1000, going: 280, risers: risersFor(l ? heightFrom(l.id, next?.id) : 2900) };
   };
-  const loadRoof = (id: string | null) => { const r = id && own?.roofs.find(x => x.id === id); setRoof(r ? roofFromModel(r) : newRoof()); };
   const loadSlab = (id: string | null) => { const r = id && own?.slabs.find(x => x.id === id); setSlab(r ? slabFromModel(r) : newSlab()); };
   const loadStair = (id: string | null) => { const r = id && own?.stairs.find(x => x.id === id); setStair(r ? stairFromModel(r, risersFor(heightFrom(r.from, r.to))) : newStair()); };
   useEffect(() => {
-    if (tool === 'roof' && !roof) loadRoof(own?.roofs[0]?.id ?? null);
     if (tool === 'slab' && !slab) loadSlab(own?.slabs[0]?.id ?? null);
     if (tool === 'stair' && !stair) loadStair(own?.stairs[0]?.id ?? null);
     if (tool !== 'stair') setPickStart(false);
   }, [tool]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // picking a model-owned roof / slab / stair in 3D opens its tool with that element
+  // picking a model-owned slab / stair opens its tool with that element (roofs are edited in Properties directly)
   useEffect(() => {
-    if (!selItem || selItem.owner !== myId || !own) return;
-    const id = selItem.element;
-    if (own.roofs.some(r => r.id === id)) { loadRoof(id); setTool('roof'); }
-    else if (own.slabs.some(r => r.id === id)) { loadSlab(id); setTool('slab'); }
-    else if (own.stairs.some(r => r.id === id)) { loadStair(id); setTool('stair'); }
+    if (!ownSel || !own) return;
+    if (own.slabs.some(r => r.id === ownSel)) { loadSlab(ownSel); setTool('slab'); }
+    else if (own.stairs.some(r => r.id === ownSel)) { loadStair(ownSel); setTool('stair'); }
   }, [selUrn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const levelById = (id: string | undefined) => levels.find(l => l.id === id);
-  const roofLevel = levelById(roof?.level), slabLevel = levelById(slab?.level), stairLevel = levelById(stair?.from);
+  const slabLevel = levelById(slab?.level), stairLevel = levelById(stair?.from);
   const stairHeight = stair ? heightFrom(stair.from, stair.to || undefined) : 0;
   const slabRoom = slab?.room ? elements.get(slab.room)?.room : undefined;
   const slabCheck = slab ? slabPayload(slab, (slabRoom?.polygon as Pt[] | undefined) ?? slab.loop) : null;
-
-  // saved state of the drafts (the ghost shows only unsaved changes; saved ones come back in the Scene3D)
-  const roofPutOf = (d: RoofDraft) => { const r = roofPayload(d); return r.ok ? toPutRoof(r.roof, d.level) : null; };
   const slabPutOf = (d: SlabDraft & { loop?: Pt[] }, poly?: Pt[]) => { const r = slabPayload(d, poly ?? d.loop); return r.ok ? r.slab : null; };
   const stairPutOf = (d: StairDraft) => { const r = stairPayload(d); return r.ok ? r.stair : null; };
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  const roofMap = roof ? roofPayload(roof) : null;
-  const roofPut = roof ? roofPutOf(roof) : null;
-  const savedRoof = roof && own?.roofs.find(r => r.id === roof.id);
-  const roofDirty = !!roofPut && (!savedRoof || !same(roofPut, roofPutOf(roofFromModel(savedRoof))));
   const savedSlab = slab && own?.slabs.find(r => r.id === slab.id);
   const slabDirty = !!slabCheck?.ok && (!savedSlab || !same(slabCheck.slab, slabPutOf(slabFromModel(savedSlab))));
   const stairCheck = stair ? stairPayload(stair) : null;
@@ -376,10 +386,7 @@ export default function ModelEditor(props: EditorProps) {
   // ghost preview of the active tool (unsaved drafts only)
   useEffect(() => {
     const v = viewer.current; if (!v) return;
-    if (tool === 'roof' && roof && roofLevel && roofDirty && roofMap?.ok) {
-      const ext = levelExtent(roofLevel);
-      v.setGhost(ext ? roofPreview(roofMap.roof, ext, roofLevel.elevation + roofLevel.wallTop) : null);
-    } else if (tool === 'slab' && slab && slabLevel && slabDirty) {
+    if (tool === 'slab' && slab && slabLevel && slabDirty) {
       const ext = levelExtent(slabLevel), z1 = slabLevel.elevation + (slab.over ? slabLevel.ceiling + slab.thickness : 0), z0 = z1 - slab.thickness, poly = (slabRoom?.polygon as Pt[] | undefined) ?? slab.loop;
       if (slab.boundary === 'room' && poly) {
         const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
@@ -388,20 +395,46 @@ export default function ModelEditor(props: EditorProps) {
     } else if (tool === 'stair' && stair && stairLevel && stairHeight > 0 && stairDirty) {
       v.setGhost(null, stairPreview(stair, stairLevel.elevation, stairHeight));
     } else v.setGhost(null);
-  }, [tool, roof, slab, stair, roofLevel, slabLevel, stairLevel, stairHeight, slabRoom, roofDirty, slabDirty, stairDirty, gen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tool, slab, stair, slabLevel, stairLevel, stairHeight, slabRoom, slabDirty, stairDirty, gen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const put = <K extends keyof ModelCommands>(type: K, payload: ModelCommands[K], label: string) => {
     if (readOnly) return;
     dispatch(type, payload as unknown as Json, { label });
-    setStatus(t(`Zapisano w modelu: ${label}`, `Saved in the model: ${label}`));
+    report(label);
   };
-  const applyRoof = () => { if (roof && roofPut) put('model.putRoof', roofPut, t(`Dach ${roof.id}`, `Roof ${roof.id}`)); };
-  const applySlab = () => { if (slab && slabCheck?.ok) put('model.putSlab', slabCheck.slab, t(`Strop ${slab.id}`, `Slab ${slab.id}`)); };
-  const applyStair = () => { if (stair && stairCheck?.ok) put('model.putStair', stairCheck.stair, t(`Schody ${stair.id}`, `Stair ${stair.id}`)); };
+  const putRoof = (r: RoofPayload, level: string, label: string) => put('model.putRoof', toPutRoof(r, level), label);
+  const applySlab = () => { if (slab && slabCheck?.ok) put('model.putSlab', slabCheck.slab, `Slab ${slab.id} saved`); };
+  const applyStair = () => { if (stair && stairCheck?.ok) put('model.putStair', stairCheck.stair, `Stair ${stair.id} saved`); };
   const removeOwn = (kind: 'roof' | 'slab' | 'stair', id: string) => {
-    put('model.removeElement', { kind, id }, t(`Usunięto ${id}`, `Removed ${id}`));
-    if (kind === 'roof') setRoof(null); if (kind === 'slab') setSlab(null); if (kind === 'stair') setStair(null);
-    setTool('select');
+    put('model.removeElement', { kind, id }, `${kind === 'roof' ? 'Roof' : kind === 'slab' ? 'Slab' : 'Stair'} ${id} deleted`);
+    if (kind === 'slab') setSlab(null); if (kind === 'stair') setStair(null);
+    select([]); setTool('select');
+  };
+
+  /** The Properties pane field for an on-object action ("Pitch", "Move", "Clear height" …). */
+  const focusField = useStableFn((f: FocusField) => {
+    frame?.openPane?.('props');
+    let tries = 0;
+    const go = () => {
+      const scope: ParentNode = root.current?.closest('.sh-editor') ?? document;
+      const el = scope.querySelector<HTMLInputElement | HTMLSelectElement>(`[${FOCUS_ATTR}="${f}"]`);
+      if (el) { el.focus(); (el as HTMLInputElement).select?.(); return; }
+      if (++tries < 12) requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  });
+  /** "Roof shape": the roof made from the outline of the top level's walls (one undo step), then its Shape field. */
+  const addRoof = () => {
+    if (readOnly || !topLevel) return;
+    const id = nextId('RF', ownIds);
+    // ridge along the longer side – the same default the kernel and the sections use (D1)
+    putRoof({ id, kind: 'gable', pitchDeg: 38, overhang: 500, ridgeAxis: defaultRidgeAxis(levelExtent(topLevel)) }, topLevel.id, `Roof ${id} added`);
+    setTool('select'); select([ownUrn(id)]); focusField('shape');
+  };
+  const roofShape = () => {
+    const first = own?.roofs[0];
+    if (!first) { addRoof(); return; }
+    setTool('select'); select([ownUrn(first.id)]); focusField('shape');
   };
 
   // ---------- pointer handlers (kept current through a ref) ----------
@@ -436,17 +469,26 @@ export default function ModelEditor(props: EditorProps) {
         return;
       }
       v.setPreview(null); setDragDelta(null);
-      if (d) moveWall({ value: d, relative: true, expression: (d > 0 ? '+' : '') + d });
+      if (d) moveWall(d, (d > 0 ? '+' : '') + d);
     },
     box: (b, _done) => setSection(b),
   };
 
   // ---------- camera commands ----------
   const viewNamed = (k: NamedView) => viewer.current?.view(NAMED_VIEWS[k]);
-  const frameSel = () => viewer.current?.frameSelection(selection);
-  const home = () => viewer.current?.view(NAMED_VIEWS.isoSE);
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const v = viewer.current; if (!v) return;
+  const frameSel = useStableFn(() => viewer.current?.frameSelection(selection));
+  const fitAll = () => viewer.current?.frame();
+  const home = useStableFn(() => viewer.current?.view(NAMED_VIEWS.isoSE));
+  const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const camera: CameraView = dot(dir, NAMED_VIEWS.top) > 0.985 ? 'top' : 'outside';
+  /** Enter on the drawing: the main field of the selection in Properties. */
+  const editSelection = () => {
+    if (selRoof) focusField(effRoof(selRoof).kind === 'flat' ? 'shape' : 'pitch');
+    else if (sel?.wall || sel?.opening) focusField('move');
+    else if (sel?.room) focusField('height');
+  };
+  const onKey = useStableFn((e: KeyboardEvent<HTMLDivElement>) => {
+    const v = viewer.current; if (!v || e.ctrlKey || e.metaKey || e.altKey) return;
     const step = Math.PI / 12, k = e.key;
     let handled = true;
     if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') {
@@ -454,32 +496,26 @@ export default function ModelEditor(props: EditorProps) {
       if (e.shiftKey) v.panBy(sx * 0.08, sy * 0.08); else v.orbitBy(-sx * step, -sy * step);
     } else if (k === '+' || k === '=') v.zoomBy(0.85);
     else if (k === '-' || k === '_') v.zoomBy(1 / 0.85);
-    else if (k === 'f' || k === 'F') frameSel();
     else if (k === 'h' || k === 'H' || k === 'Home') home();
     else if (k === 't' || k === 'T') viewNamed('top');
     else if (k === 'x' || k === 'X') setXray(x => !x);
-    else if (k === 'Escape') { if (tool !== 'select') setTool('select'); else select([]); }
+    else if (k === 'Enter' && selection.length === 1) editSelection();
+    else if (k === 'Escape') { if (pickStart) setPickStart(false); else if (tool !== 'select') setTool('select'); else if (selection.length) select([]); else handled = false; }
     else handled = false;
     if (handled) e.preventDefault();
-  };
-  // global F / 1-2-3 shortcuts while focus is inside the editor but not in a field
-  const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '1') { setMode('2d'); e.preventDefault(); } else if (e.key === '2') { setMode('3d'); e.preventDefault(); } else if (e.key === '3') { setMode('split'); e.preventDefault(); }
-    else if ((e.key === 'f' || e.key === 'F') && (e.target as HTMLElement).closest('.me-view3d') === null) { frameSel(); e.preventDefault(); }
-  };
+  });
+  useEffect(() => frame?.onReveal?.(urns => { viewer.current?.frameSelection(urns); }), [frame]);
 
   // ---------- saved views ----------
   const pickOption = (group: string, id: string) => setChosen(prev => new Map(prev).set(group, id));
   const capturePng = () => {
-    const v = viewer.current; if (!v) return;
+    const v = viewer.current; if (!v) { say('The 3D view is not running – there is nothing to save.'); return; }
     try {
       const a = document.createElement('a');
-      a.href = v.capture(); a.download = `${component.component.name || 'model'}-widok.png`.replace(/[\\/:*?"<>|]+/g, '_');
+      a.href = v.capture(); a.download = `${component.component.name || 'model'}-view.png`.replace(/[\\/:*?"<>|]+/g, '_');
       a.click();
-      setStatus(t('Zapisano obraz widoku (PNG).', 'View image saved (PNG).'));
-    } catch { setStatus(t('Nie udało się zapisać obrazu.', 'Could not save the image.')); }
+      frame?.report?.('View snapshot saved (PNG).');
+    } catch { say('The snapshot could not be saved.'); }
   };
   const saveView = (name: string) => {
     const v = viewer.current; if (!v || readOnly) return;
@@ -498,269 +534,248 @@ export default function ModelEditor(props: EditorProps) {
     if (sv.cutaway !== (cut !== null) && !readOnly) dispatch('model.setCut', { cut_mm: sv.cutaway ? 1600 : null });
     if (v) {
       const target = toViewer(sv.camera.target), pos = toViewer(sv.camera.position);
-      const d: V3 = [pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]], dist = Math.hypot(...d) || 1;
-      v.setPose({ target, dir: [d[0] / dist, d[1] / dist, d[2] / dist], distance: dist } as Pose);
+      const d: V3 = [pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]], dd = Math.hypot(...d) || 1;
+      v.setPose({ target, dir: [d[0] / dd, d[1] / dd, d[2] / dd], distance: dd } as Pose);
     }
   };
 
   // ---------- toggles ----------
-  const toggleTool = (k: Tool) => { setTool(x => (x === k ? 'select' : k)); if (!paneOpen) setPaneOpen(true); };
   const toggleSection = () => {
     const on = !sectionOn;
     if (on && !section) setSection(fitSection());
     setSectionOn(on);
-    if (on) setTool('section');
+    if (on) { setTool('section'); frame?.openPane?.('props'); }
     else if (tool === 'section') setTool('select');
   };
-  const toggleCut = () => { if (!readOnly) dispatch('model.setCut', { cut_mm: cut ? null : 1600 }); };
+  const toggleCut = () => { if (!readOnly) dispatch('model.setCut', { cut_mm: cut ? null : 1600 }, { label: cut ? 'Cutaway off' : 'Cutaway at 1.6 m' }); };
+  const chooseTool = (k: Tool) => {
+    if (k === 'section') { toggleSection(); return; }
+    setTool(k);
+    if (k !== 'select') frame?.openPane?.('props');
+  };
 
-  // ---------- editor frame (IR-F-01): ribbon tabs, status bar, highlight ----------
-  const ownerOfSel = selOwner && selOwner !== myId ? selOwner : null;
-  useEffect(() => {
-    if (!frame) return;
-    const C = (id: string, label: string, icon: string, onClick: () => void, o: { size?: 'large' | 'small'; active?: boolean; disabled?: boolean; shortcut?: string } = {}) => ({ id, label, icon, onClick, ...o });
-    const layout: FrameRibbonGroup = { id: 'm-layout', label: t('Układ', 'Layout'), commands: [
-      C('m-2d', '2D', ICONS.plan, () => setMode('2d'), { active: mode === '2d', shortcut: '1' }),
-      C('m-3d', '3D', ICONS.cube, () => setMode('3d'), { active: mode === '3d', shortcut: '2', size: 'small' }),
-      ...(phone ? [] : [C('m-split', t('Podział', 'Split'), ICONS.split, () => setMode('split'), { active: mode === 'split', shortcut: '3', size: 'small' })]),
-    ] };
-    const tools: FrameRibbonGroup = { id: 'm-tools', label: t('Elementy modelu', 'Model elements'), commands: [
-      C('m-roof', t('Dach', 'Roof'), ICONS.roof, () => toggleTool('roof'), { active: tool === 'roof', disabled: !levels.length }),
-      C('m-slab', t('Strop', 'Slab'), ICONS.slab, () => toggleTool('slab'), { active: tool === 'slab', disabled: !levels.length }),
-      C('m-stair', t('Schody', 'Stair'), ICONS.stair, () => toggleTool('stair'), { active: tool === 'stair', disabled: !levels.length }),
-    ] };
-    const owner: FrameRibbonGroup[] = ownerOfSel && props.openComponent ? [{ id: 'm-owner', label: t('Właściciel', 'Owner'), commands: [
-      C('m-open', t('Otwórz rzut', 'Open plan'), ICONS.open, () => props.openComponent!(ownerOfSel, selection)),
-    ] }] : [];
-    const tabs: FrameRibbonTab[] = [
-      // ids match the common tabs so a host that merges by id puts the groups there (IR-E-7)
-      { id: 'insert', label: t('Model', 'Model'), groups: [tools, ...owner] },
-      { id: 'view', label: t('Widok 3D', '3D view'), groups: [
-        layout,
-        { id: 'm-levels', label: t('Kondygnacje', 'Levels'), commands: [
-          C('m-lv-all', t('Wszystkie', 'All'), ICONS.levels, () => setActiveLevel(null), { active: activeLevel === null }),
-          ...levels.map(l => C(`m-lv-${l.id}`, l.name, ICONS.level, () => setActiveLevel(l.id), { active: activeLevel === l.id, size: 'small' as const })),
-          C('m-cut', cut ? t(`Przekrój ${(cut / 1000).toLocaleString('pl-PL')} m`, `Cut ${cut / 1000} m`) : t('Przekrój poziomy', 'Cutaway'), ICONS.cut, toggleCut, { active: !!cut, disabled: readOnly, size: 'small' }),
-        ] },
-        { id: 'm-camera', label: t('Kamera', 'Camera'), commands: [
-          C('m-frame', selection.length ? t('Pokaż zaznaczenie', 'Frame selection') : t('Pokaż całość', 'Frame all'), ICONS.frame, frameSel, { shortcut: 'F' }),
-          C('m-top', t('Góra', 'Top'), ICONS.top, () => viewNamed('top'), { size: 'small', shortcut: 'T' }),
-          C('m-front', t('Przód', 'Front'), ICONS.front, () => viewNamed('front'), { size: 'small' }),
-          C('m-right', t('Prawo', 'Right'), ICONS.front, () => viewNamed('right'), { size: 'small' }),
-          C('m-iso', t('Izometria', 'Iso'), ICONS.cube, () => viewNamed('isoSE'), { size: 'small', shortcut: 'H' }),
-        ] },
-        ...scene.options.map(g => ({ id: `m-opt-${g.group}`, label: t(`Warianty: ${g.label}`, `Options: ${g.label}`), commands: g.options.map(o =>
-          C(`m-opt-${g.group}-${o.id}`, o.name, ICONS.options, () => pickOption(g.group, o.id), { active: chosen.get(g.group) === o.id, size: 'small' as const })) })),
-        { id: 'm-quality', label: t('Jakość 3D', '3D quality'), commands: [
-          C('m-q-auto', t(`Auto (${deviceTier() === 'high' ? 'komputer' : 'telefon'})`, `Auto (${deviceTier() === 'high' ? 'desktop' : 'phone'})`), ICONS.quality, () => chooseTier('auto'), { active: tierPref === 'auto', size: 'small' }),
-          C('m-q-low', t('Telefon', 'Phone'), ICONS.quality, () => chooseTier('low'), { active: tierPref === 'low', size: 'small' }),
-          C('m-q-high', t('Komputer (cienie, AO)', 'Desktop (shadows, AO)'), ICONS.quality, () => chooseTier('high'), { active: tierPref === 'high', size: 'small' }),
-        ] },
-        { id: 'm-style', label: t('Styl', 'Style'), commands: [
-          C('m-edges', t('Krawędzie', 'Edges'), ICONS.edges, () => setEdges(e => !e), { active: edges, size: 'small' }),
-          C('m-xray', t('Rentgen', 'X-ray'), ICONS.xray, () => setXray(x => !x), { active: xray, size: 'small', shortcut: 'X' }),
-          C('m-heights', t('Wysokości', 'Heights'), ICONS.levels, () => setHeightsOn(x => !x), { active: heightsOn, size: 'small' }),
-          C('m-views', t('Zapisane widoki', 'Saved views'), ICONS.views, () => toggleTool('views'), { active: tool === 'views' }),
-          C('m-png', t('Obraz PNG', 'PNG image'), ICONS.png, capturePng, { size: 'small' }),
-          C('m-pane', t('Właściwości modelu', 'Model properties'), ICONS.pane, () => setPaneOpen(o => !o), { active: paneOpen, size: 'small' }),
-        ] },
-      ] },
-      { id: 'analyze', label: t('Analiza 3D', '3D analysis'), groups: [
-        { id: 'm-section', label: t('Przekrój', 'Section'), commands: [
-          C('m-box', t('Ramka przekroju', 'Section box'), ICONS.box, toggleSection, { active: sectionOn, disabled: !scene.bounds }),
-        ] },
-        { id: 'm-cats', label: t('Kategorie', 'Categories'), commands: CATEGORIES.map(c => C(`m-cat-${c}`, CAT_LABEL[c][locale], ICONS.category, () => setCats(s0 => { const n = new Set(s0); if (n.has(c)) n.delete(c); else n.add(c); return n; }), { active: cats.has(c), size: 'small' as const })) },
-      ] },
-    ];
-    frame.setRibbon(tabs, [layout, tools]);
-  }, [frame, mode, tool, activeLevel, cut, levels, selection, sectionOn, cats, edges, xray, paneOpen, readOnly, phone, locale, ownerOfSel, scene.bounds, scene.options, chosen, tierPref]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => frame?.setRibbon([], []), [frame]);
-  useEffect(() => {
-    if (!frame) return;
-    const items: { id: string; text: string; tone?: 'neutral' | 'success' | 'warning' | 'danger' }[] = [];
-    if (readOnly) items.push({ id: 'm-ro', text: t('Tylko do odczytu', 'Read only'), tone: 'warning' });
-    if (status) items.push({ id: 'm-status', text: status, tone: 'success' });
-    if (dragDelta !== null) items.push({ id: 'm-drag', text: `Δ ${dragDelta > 0 ? '+' : ''}${dragDelta} mm` });
-    items.push({ id: 'm-sel', text: selection.length ? t(`Zaznaczono: ${selection.length === 1 ? ownerOfUrn(selection[0]).element : selection.length}`, `Selected: ${selection.length === 1 ? ownerOfUrn(selection[0]).element : selection.length}`) : t(`${scene.items.length} elementów 3D`, `${scene.items.length} 3D elements`) });
-    if (activeLevel) items.push({ id: 'm-level', text: levels.find(l => l.id === activeLevel)?.name ?? activeLevel });
-    frame.setStatus(items);
-  }, [frame, status, readOnly, dragDelta, selection, scene.items.length, activeLevel, levels, locale]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => frame?.setStatus([]), [frame]);
-  useEffect(() => { viewer.current?.setHighlight(highlight ?? []); }, [highlight, scene, gen]);
+  // ---------- selection subject (labels, kind) ----------
+  const finishItems = selUrn ? scene.items.filter(i => i.pick === selUrn && (i.category === 'finishes' || i.category === 'furniture') && (!i.option || chosen.get(i.option.group) === i.option.id)) : [];
+  const finishRows = finishItems.map(i => ({ i, m: scene.materials.get(i.material) })).filter(x => x.m && x.m.kind && x.m.kind !== 'joint');
+  const elementName = (urn: string): string | undefined => {
+    const e = elements.get(urn), id = urn.startsWith(ownPrefix) ? urn.slice(ownPrefix.length) : null;
+    if (id && own) {
+      if (own.roofs.some(r => r.id === id)) return `Roof ${id}`;
+      if (own.slabs.some(r => r.id === id) || id.startsWith('SL-')) return `Slab ${id}`;
+      if (own.stairs.some(r => r.id === id)) return `Stair ${id}`;
+    }
+    if (e?.wall) return `Wall ${e.wall.id}`;
+    if (e?.opening) return `${e.opening.type === 'window' ? 'Window' : e.opening.type === 'door' ? 'Door' : 'Opening'} ${e.opening.id}`;
+    if (e?.room) return e.room.name ? `${e.room.name} (${e.room.id})` : `Room ${e.room.id}`;
+    return undefined;
+  };
+  const selKind: SelKind | null = !selUrn ? null : selRoof ? 'roof' : ownSel && own?.slabs.some(s => s.id === ownSel) ? 'slab' : ownSel && own?.stairs.some(s => s.id === ownSel) ? 'stair'
+    : sel?.wall ? 'wall' : sel?.opening ? 'opening' : sel?.room ? 'room' : selItem || finishRows.length ? 'other' : null;
+  const selTitle = selUrn ? elementName(selUrn) ?? ownerOfUrn(selUrn).element : '';
+  const routedOwner = selKind === 'wall' || selKind === 'opening' || selKind === 'room' || selKind === 'other' ? (selOwner && selOwner !== myId ? selOwner : null) : null;
+  const openOwner = routedOwner && props.openComponent ? () => props.openComponent!(routedOwner, selection) : undefined;
+  const obj = objectActions({
+    kind: selKind, title: selTitle, count: selection.length, readOnly,
+    canEdit: selKind === 'roof' || selKind === 'slab' || selKind === 'stair' ? true : selRoute.ok,
+    whyNot: selRoute.ok ? undefined : routeExplanation(selRoute, t),
+    focusField, fitSelection: frameSel, clear: () => select([]), openOwner,
+    edit: () => { if (selKind === 'slab' && ownSel) { loadSlab(ownSel); chooseTool('slab'); } else if (selKind === 'stair' && ownSel) { loadStair(ownSel); chooseTool('stair'); } },
+    remove: ownSel && (selKind === 'roof' || selKind === 'slab' || selKind === 'stair') ? () => removeOwn(selKind, ownSel) : undefined,
+  });
+  const showToolbar = tool === 'select' && !pending && dragDelta === null && heightDrag === null && !pickStart;
 
-  const show3d = mode !== '2d', show2d = mode !== '3d';
-  const stairOverlay = tool === 'stair' && stair && stair.from === planLevel?.id ? { path: stairPath(stair), width: stair.width } : undefined;
-  const roofOverlay = tool === 'roof' && roof && planLevel ? { rect: levelExtent(planLevel) } : undefined;
-
-  // ---------- inspector ----------
-  const inspector = (() => {
-    const OWN: RouteCheck = readOnly ? READ_ONLY : { ok: true, component: myId };
-    const picker = (kind: 'roof' | 'slab' | 'stair', current: string, list: { id: string }[], load: (id: string | null) => void) => (
+  // ---------- the Properties pane ----------
+  const roofFacts = (id: string) => {
+    const r = own?.roofs.find(x => x.id === id), b = (outputs.building as { roofs?: { urn: string; outline: [number, number][]; pitchDeg: number; ridge_mm: number }[] } | undefined)?.roofs?.find(x => x.urn.endsWith(`#${id}`));
+    const lvl = levelById(r?.level);
+    const base = lvl ? lvl.elevation + lvl.wallTop : undefined;
+    const e = r ? effRoof(r) : null;
+    const tan = Math.tan(((e?.kind === 'flat' ? 0 : e?.pitchDeg ?? 0) * Math.PI) / 180);
+    const planArea = b?.outline?.length ? Math.abs(b.outline.reduce((a, p, i) => { const q = b.outline[(i + 1) % b.outline.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 / 1e6 : undefined;
+    return {
+      ridge: b?.ridge_mm, base, eave: base !== undefined && e ? base - e.overhang * tan : undefined,
+      area: planArea !== undefined ? planArea / Math.cos(Math.atan(tan)) : undefined,
+    };
+  };
+  const routed = (ctxRO: boolean) => ({
+    ownerLabel: ownerLabel(selOwner), canEdit: selRoute.ok, whyNot: selRoute.ok ? undefined : routeExplanation(selRoute, t), openOwner,
+    pending: pending ? { reason: pending.reason } : null, decide, readOnly: readOnly || ctxRO,
+  });
+  const renderProps = (ctx: { mode: 'basic' | 'pro'; readOnly: boolean }) => {
+    const c = { locale, mode: ctx.mode, readOnly: readOnly || ctx.readOnly };
+    const OWN: RouteCheck = c.readOnly ? READ_ONLY_ROUTE : { ok: true, component: myId };
+    const picker = (kind: 'slab' | 'stair', current: string, list: { id: string }[], load: (id: string | null) => void) => (
       <span className="me-picker">
-        <select aria-label={t('Element', 'Element')} value={list.some(x => x.id === current) ? current : ''} onChange={e => load(e.target.value || null)}>
-          <option value="">{t('+ nowy', '+ new')}{list.some(x => x.id === current) ? '' : ` (${current})`}</option>
+        <select aria-label={`${kind === 'slab' ? 'Slab' : 'Stair'} to edit`} value={list.some(x => x.id === current) ? current : ''} onChange={e => load(e.target.value || null)}>
+          <option value="">+ new{list.some(x => x.id === current) ? '' : ` (${current})`}</option>
           {list.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
         </select>
-        {list.some(x => x.id === current) && <button type="button" className="btn sm danger" onClick={() => removeOwn(kind, current)}>{t('Usuń', 'Delete')}</button>}
+        {list.some(x => x.id === current) && <Button size="sm" variant="danger" disabled={c.readOnly} onClick={() => removeOwn(kind, current)}>Delete</Button>}
       </span>);
-    const ownNote = <p className="hint">{t('Właściciel: ten model budynku – zapis od razu, cofanie Ctrl+Z.', 'Owned by this building model – saved directly, undo with Ctrl+Z.')}</p>;
-    if (tool === 'roof' && roof) return <Section title={t('Dach', 'Roof')} actions={picker('roof', roof.id, own?.roofs ?? [], loadRoof)}>{ownNote}<RoofPanel draft={roof} levels={levels} t={t} locale={locale} route={OWN} dirty={roofDirty} onChange={setRoof} onApply={applyRoof} /></Section>;
-    if (tool === 'slab' && slab) return <Section title={t('Strop', 'Slab')} actions={picker('slab', slab.id, own?.slabs ?? [], loadSlab)}>{ownNote}<SlabPanel draft={slab} levels={levels} rooms={(slabLevel?.rooms ?? []).map(r => ({ urn: r.urn, label: `${r.id} ${r.name}` }))} t={t} locale={locale} route={OWN} dirty={slabDirty} onChange={d => setSlab({ ...d, ...(d.boundary === 'room' && !d.room ? { loop: slab.loop } : { loop: undefined }) })} onApply={applySlab}
-      autoSlabs={own?.autoSlabs ?? true} onAutoSlabs={on => put('model.setAutoSlabs', { on }, on ? t('Stropy automatyczne', 'Automatic slabs') : t('Bez stropów automatycznych', 'No automatic slabs'))}
-      error={slabCheck && !slabCheck.ok ? (slabCheck.reason === 'no-room' ? t('Wybierz pomieszczenie.', 'Choose a room.') : t('Grubość 50–1000 mm.', 'Thickness 50–1000 mm.')) : null} /></Section>;
-    if (tool === 'stair' && stair) return <Section title={t('Schody', 'Stair')} actions={picker('stair', stair.id, own?.stairs ?? [], loadStair)}>{ownNote}<StairPanel draft={stair} levels={levels} t={t} locale={locale} route={OWN} dirty={stairDirty} picking={pickStart} onPick={() => setPickStart(p => !p)} onChange={setStair} onApply={applyStair} height={stairHeight} /></Section>;
-    if (tool === 'section' && sectionOn && section) return <Section title={t('Ramka przekroju', 'Section box')} actions={<button type="button" className="btn sm" onClick={toggleSection}>{t('Wyłącz', 'Turn off')}</button>}><SectionPanel box={section} t={t} locale={locale} onChange={setSection} onReset={() => setSection(fitSection())} /></Section>;
-    if (tool === 'views') return <Section title={t('Zapisane widoki', 'Saved views')}><ViewsPanel views={savedViews.views} t={t} lens={lens} onLens={setLens} correction={correction} onCorrection={setCorrection} onSave={saveView} onApply={applyView} onDelete={savedViews.remove} legacy={savedViews.legacy} onImport={savedViews.importLegacy} readOnly={readOnly} /></Section>;
-    if (selection.length > 1) return <Section title={t('Zaznaczenie', 'Selection')}><p>{t(`Zaznaczono ${selection.length} elementy.`, `${selection.length} elements selected.`)}</p><button type="button" className="btn sm" onClick={frameSel}>{t('Pokaż zaznaczenie (F)', 'Frame selection (F)')}</button></Section>;
-    if (!selUrn) return (
-      <Section title={t('Model budynku', 'Building model')}>
-        <p className="hint">{t('Kliknij ścianę, otwór lub pomieszczenie w 3D albo w rzucie. Ściany przesuwasz tutaj – zmiana zapisuje się w rzucie, do którego należą.', 'Click a wall, opening or room in 3D or in the plan. Walls are moved here – the change is saved in the floor plan that owns them.')}</p>
-        <dl className="me-kv">
-          <dt>{t('Kondygnacje', 'Levels')}</dt><dd>{levels.map(l => l.name).join(', ') || '—'}</dd>
-          <dt>{t('Elementy 3D', '3D elements')}</dt><dd className="num">{scene.items.length}{scene.skipped ? ` (+${scene.skipped})` : ''}</dd>
-        </dl>
-        {hasSiteContext(siteCtx) && <SitePanel t={t} locale={locale} ctx={siteCtx} visible={cats.has('site')} tilesOn={tilesOn} onTiles={setTilesOn} undulation={undulation} onUndulation={setUndulation} tiles={tilesState} />}
-        <LevelHeights t={t} locale={locale} levels={levels} readOnly={readOnly} canEdit={l => (readOnly ? false : canRoute(props, l.owner).ok)} pending={pending ? { reason: pending.reason } : null} onDecide={decide}
-          onValue={(l, v) => { const h = resolveHeight(v, l.ceiling); if (h !== null) setLevelCeiling(l, h, v.expression); else setStatus(t('Wysokość poza zakresem 1500–6000 mm.', 'Height outside 1500–6000 mm.')); }} />
-        <p className="hint">{t('Nawigacja: lewy przycisk – obrót, prawy lub Shift – przesuwanie, kółko – powiększenie, F – pokaż zaznaczenie, H – widok domyślny. Klawiatura (fokus na widoku 3D): strzałki – obrót, Shift+strzałki – przesuwanie, +/− – powiększenie, T – rzut z góry.', 'Navigation: left button orbit, right or Shift pan, wheel zoom, F frame selection, H home. Keyboard (focus on the 3D view): arrows orbit, Shift+arrows pan, +/− zoom, T top view.')}</p>
-      </Section>);
-    // finishes and furniture: what is on the picked surface in the shown option (product, tile, joint)
-    const finishItems = scene.items.filter(i => i.pick === selUrn && (i.category === 'finishes' || i.category === 'furniture') && (!i.option || chosen.get(i.option.group) === i.option.id));
-    const finishRows = finishItems.map(i => ({ i, m: scene.materials.get(i.material) })).filter(x => x.m && x.m.kind && x.m.kind !== 'joint');
-    if (!sel && finishRows.length) {
-      const mm = (v: number) => Math.round(v * 1000);
-      const kindLabel = (k?: string) => ({ tile: t('Płytki', 'Tiles'), board: t('Deski', 'Boards'), panel: t('Panele', 'Panels'), paint: t('Farba', 'Paint'), plaster: t('Tynk', 'Plaster'), product: t('Wyposażenie', 'Fixture') } as Record<string, string>)[k ?? ''] ?? k ?? '';
-      return (
-        <Section title={finishRows[0].m!.kind === 'product' ? t(`Wyposażenie ${ownerOfUrn(selUrn).element}`, `Fixture ${ownerOfUrn(selUrn).element}`) : t(`Powierzchnia ${ownerOfUrn(selUrn).element}`, `Surface ${ownerOfUrn(selUrn).element}`)} actions={<button type="button" className="btn sm" onClick={frameSel} title="F">{t('Pokaż', 'Frame')}</button>}>
-          <dl className="me-kv">
-            {finishRows.map(({ i, m }) => (<Fragment key={i.id}>
-              <dt>{kindLabel(m!.kind)}{i.option ? ` · ${t('wariant', 'option')} ${i.option.id}` : ''}</dt>
-              <dd>{m!.productName ?? m!.product ?? '—'}{m!.tile ? ` · ${mm(m!.tile[0])}×${mm(m!.tile[1])} mm` : ''}{m!.joint ? t(` · fuga ${mm(m!.joint.width)} mm`, ` · joint ${mm(m!.joint.width)} mm`) : ''}{m!.map ? '' : t(' · bez tekstury (kolor produktu)', ' · no texture (product colour)')}</dd>
-            </Fragment>))}
-          </dl>
-          <p className="hint">{t('Układ płytek zmieniasz w składniku Okładziny; tutaj przełączasz warianty A/B/C do porównania.', 'The tile layout is edited in the Cladding component; here you switch options A/B/C to compare.')}</p>
-        </Section>);
+    if (tool === 'slab' && slab) return <ToolProps title={`Slab ${slab.id}`} kind="Slab" tiered actions={picker('slab', slab.id, own?.slabs ?? [], loadSlab)}>
+      <SlabPanel draft={slab} levels={levels} rooms={(slabLevel?.rooms ?? []).map(r => ({ urn: r.urn, label: `${r.id} ${r.name}` }))} t={t} locale={locale} route={OWN} dirty={slabDirty} onChange={d => setSlab({ ...d, ...(d.boundary === 'room' && !d.room ? { loop: slab.loop } : { loop: undefined }) })} onApply={applySlab}
+        autoSlabs={own?.autoSlabs ?? true} onAutoSlabs={on => put('model.setAutoSlabs', { on }, on ? 'Automatic slabs on' : 'Automatic slabs off')}
+        error={slabCheck && !slabCheck.ok ? (slabCheck.reason === 'no-room' ? 'Choose a room.' : 'Thickness 50–1000 mm.') : null} /></ToolProps>;
+    if (tool === 'stair' && stair) return <ToolProps title={`Stair ${stair.id}`} kind="Stair" tiered actions={picker('stair', stair.id, own?.stairs ?? [], loadStair)}>
+      <StairPanel draft={stair} levels={levels} t={t} locale={locale} route={OWN} dirty={stairDirty} picking={pickStart} onPick={() => setPickStart(p => !p)} onChange={setStair} onApply={applyStair} height={stairHeight} /></ToolProps>;
+    if (tool === 'section' && sectionOn && section) return <ToolProps title="Section box" kind="View" actions={<Button size="sm" onClick={toggleSection}>Turn off</Button>}>
+      <SectionPanel box={section} t={t} locale={locale} onChange={setSection} onReset={() => setSection(fitSection())} /></ToolProps>;
+    if (tool === 'views') return <ToolProps title="Saved views" kind="Present">
+      <ViewsPanel views={savedViews.views} t={t} lens={lens} onLens={setLens} correction={correction} onCorrection={setCorrection} onSave={saveView} onApply={applyView} onDelete={savedViews.remove} legacy={savedViews.legacy} onImport={savedViews.importLegacy} readOnly={c.readOnly} /></ToolProps>;
+    if (selection.length > 1) return <><FieldHeader title={`${selection.length} elements selected`} /><p className="ds-hint">Select one element to change it.</p><Button size="sm" onClick={frameSel}>Zoom to them</Button></>;
+    if (!selUrn) {
+      const r = own?.roofs[0];
+      return <PartProps {...c} levels={levels} elementCount={scene.items.length}
+        roof={r ? { id: r.id, label: `Roof ${r.id}: ${roofWords(r)}` } : null}
+        canEditLevel={l => (c.readOnly ? false : canRoute(props, l.owner).ok)} setCeiling={(l, v, e) => setLevelCeiling(l, v, e)}
+        addRoof={c.readOnly || !topLevel ? undefined : addRoof} editRoof={r ? () => { select([ownUrn(r.id)]); focusField(effRoof(r).kind === 'flat' ? 'shape' : 'pitch'); } : undefined}
+        pending={pending ? { reason: pending.reason } : null} decide={decide}
+        autoSlabs={own?.autoSlabs ?? true} onAutoSlabs={c.readOnly ? undefined : on => put('model.setAutoSlabs', { on }, on ? 'Automatic slabs on' : 'Automatic slabs off')}
+        site={hasSiteContext(siteCtx) ? <div className="mh-editor me-props"><SitePanel t={t} locale={locale} ctx={siteCtx} visible={cats.has('site')} tilesOn={tilesOn} onTiles={setTilesOn} undulation={undulation} onUndulation={setUndulation} tiles={tilesState} /></div> : undefined} />;
     }
-    const kind = sel?.wall ? t('Ściana', 'Wall') : sel?.opening ? t('Otwór', 'Opening') : sel?.room ? t('Pomieszczenie', 'Room') : t('Element', 'Element');
-    const id = sel?.wall?.id ?? sel?.opening?.id ?? sel?.room?.id ?? ownerOfUrn(selUrn).element;
-    return (
-      <Section title={`${kind} ${id}`} actions={<button type="button" className="btn sm" onClick={frameSel} title="F">{t('Pokaż', 'Frame')}</button>}>
-        <OwnerBanner ownerLabel={ownerLabel(selOwner)} route={selRoute} t={t} onOpen={props.openComponent && selOwner ? () => props.openComponent!(selOwner, [selUrn]) : undefined} />
-        {sel?.wall && <WallPanel wall={sel.wall} level={sel.level} route={selRoute} t={t} locale={locale} pending={pending ? { reason: pending.reason } : null} onDecide={decide}
-          onMove={moveWall} dragDelta={dragDelta}
-          onThickness={v => request(selOwner, 'floorplan.setThickness', { wall: sel.wall!.id, value: v }, { status: sel.wall!.status, label: t(`Grubość ${sel.wall!.id} (z modelu 3D)`, `Thickness of ${sel.wall!.id} (from 3D)`) })} />}
-        {sel?.opening && <OpeningPanel opening={sel.opening} route={selRoute} t={t} locale={locale}
-          onMove={v => request(selOwner, 'floorplan.moveOpening', { opening: sel.opening!.id, delta: v.value }, { expression: v.expression, status: ownerParamStatus(project, selOwner, 'openings.yaml', sel.opening!.id, 'along') ?? sel.opening!.status, label: t(`Przesuń ${sel.opening!.id} (z modelu 3D)`, `Move ${sel.opening!.id} (from 3D)`) })} />}
-        {sel?.room && heights && <HeightPanel t={t} locale={locale} info={heights} roomId={sel.room.id} levelName={sel.level.name} scope={heightScope} onScope={setHeightScope}
-          route={selRoute} drag={heightDrag} pending={pending ? { reason: pending.reason } : null} onDecide={decide}
-          onValue={v => { const h = resolveHeight(v, heightScope === 'room' ? heights.effective : heights.level); if (h !== null) setHeight(h, heightScope, v.expression); else setStatus(t('Wysokość poza zakresem 1500–6000 mm.', 'Height outside 1500–6000 mm.')); }} />}
-        {sel?.room && <dl className="me-kv"><dt>{t('Nazwa', 'Name')}</dt><dd>{sel.room.name}</dd><dt>{t('Powierzchnia', 'Area')}</dt><dd className="num">{sel.room.area.toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB', { maximumFractionDigits: 2 })} m²</dd><dt>{t('Kondygnacja', 'Level')}</dt><dd>{sel.level.name}</dd></dl>}
-      </Section>);
-  })();
+    if (selRoof) {
+      const roofAxis = (id: string) => { const lv = levelById(id) ?? topLevel; return defaultRidgeAxis(lv ? levelExtent(lv) : null); };
+      const payload = payloadOfRoof(selRoof as Parameters<typeof payloadOfRoof>[0]);
+      return <RoofProps key={selRoof.id} {...c} roof={{ ...payload, level: selRoof.level }} levels={levels} defaultAxis={roofAxis(selRoof.level)} facts={roofFacts(selRoof.id)} put={putRoof} />;
+    }
+    if (sel?.wall) return <WallProps key={selUrn} {...c} {...routed(ctx.readOnly)} wall={sel.wall} level={sel.level} drag={dragDelta} move={moveWall}
+      thickness={v => request(selOwner, 'floorplan.setThickness', { wall: sel.wall!.id, value: v }, { status: sel.wall!.status, label: `Wall ${sel.wall!.id}: thickness ${v} mm` })} />;
+    if (sel?.opening) return <OpeningProps key={selUrn} {...c} {...routed(ctx.readOnly)} opening={sel.opening}
+      move={(v, expression) => request(selOwner, 'floorplan.moveOpening', { opening: sel.opening!.id, delta: v }, { expression, status: ownerParamStatus(project, selOwner, 'openings.yaml', sel.opening!.id, 'along') ?? sel.opening!.status, label: `${sel.opening!.id} moved ${v > 0 ? '+' : ''}${v} mm` })} />;
+    if (sel?.room && heights) return <RoomProps key={selUrn} {...c} {...routed(ctx.readOnly)} room={sel.room} level={sel.level} heights={heights} scope={heightScope} onScope={setHeightScope} drag={heightDrag} error={heightError}
+      setHeight={(v, scope, e) => setHeight(v, scope, e)} />;
+    if (finishRows.length) {
+      const mm = (v: number) => Math.round(v * 1000);
+      const kindLabel = (k?: string) => ({ tile: 'Tiles', board: 'Boards', panel: 'Panels', paint: 'Paint', plaster: 'Plaster', product: 'Fixture' } as Record<string, string>)[k ?? ''] ?? k ?? '';
+      const el = ownerOfUrn(selUrn).element;
+      return <SurfaceProps title={finishRows[0].m!.kind === 'product' ? `Fixture ${el}` : `Surface ${el}`} zoom={frameSel}
+        rows={finishRows.map(({ i, m }) => [`${kindLabel(m!.kind)}${i.option ? ` · option ${i.option.id}` : ''}`,
+          `${m!.productName ?? m!.product ?? '—'}${m!.tile ? ` · ${mm(m!.tile[0])}×${mm(m!.tile[1])} mm` : ''}${m!.joint ? ` · joint ${mm(m!.joint.width)} mm` : ''}${m!.map ? '' : ' · no texture (product colour)'}`] as [string, string])} />;
+    }
+    return <><FieldHeader title={selTitle} kind="Element" /><p className="ds-hint">{`Made from ${ownerLabel(selOwner)}.`}</p>{openOwner && <Button size="sm" variant="ghost" onClick={openOwner}>Open the floor plan</Button>}</>;
+  };
+  const propsSubtitle = tool === 'slab' ? 'Slab tool' : tool === 'stair' ? 'Stair tool' : tool === 'section' && sectionOn ? 'Section box of the 3D view' : tool === 'views' ? 'Camera views of this model'
+    : selection.length > 1 ? `${selection.length} elements selected in 3D` : !selUrn ? 'The building model – nothing selected'
+    : selKind === 'roof' ? 'Roof selected in 3D' : selKind === 'wall' ? 'Wall selected in 3D' : selKind === 'opening' ? 'Opening selected in 3D' : selKind === 'room' ? 'Room selected in 3D' : 'Element selected in 3D';
 
-  const cutLabel = cut ? `${(cut / 1000).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB')} m` : '';
+  // ---------- the List pane ----------
+  const listItems = useMemo(() => ({
+    roofs: (own?.roofs ?? []).map(r => ({ urn: ownUrn(r.id), id: r.id, label: `Roof ${r.id}`, value: roofWords(r) })),
+    slabs: (own?.slabs ?? []).map(s => ({ urn: ownUrn(s.id), id: s.id, label: `Slab ${s.id}`, value: `${s.thickness_mm.value} mm` })),
+    stairs: (own?.stairs ?? []).map(s => ({ urn: ownUrn(s.id), id: s.id, label: `Stair ${s.id}` })),
+    rooms: levels.flatMap(l => l.rooms.map(r => ({ urn: r.urn, id: r.id, label: `${r.name || r.id}${levels.length > 1 ? ` · ${l.name}` : ''}`, area: r.area }))),
+  }), [own, levels, ownUrn]);
+
+  // ---------- chrome ----------
+  const levelOpts = levels.map(l => ({ value: l.id, label: l.name }));
+  const pct = dist.current.base && dist.current.now ? Math.round((dist.current.base / dist.current.now) * 100) : 100;
+  const roofCount = own?.roofs.length ?? 0;
+  const hint = pending ? 'This value is protected – choose in Properties how to change it.'
+    : pickStart ? 'Click on a floor where the stair starts. Esc cancels.'
+    : dragDelta !== null ? `Moving the wall ${dragDelta > 0 ? '+' : ''}${dragDelta} mm. Shift moves in 1 mm steps, Alt in 50 mm.`
+    : heightDrag !== null ? `Clear height ${heightDrag} mm.`
+    : tool === 'slab' ? 'Set the slab in Properties, then save it.'
+    : tool === 'stair' ? 'Set the stair in Properties, then save it.'
+    : tool === 'section' ? 'Drag the blue handles of the box, or type its limits in Properties.'
+    : tool === 'views' ? 'Set up the camera, then save the view in Properties.'
+    : selection.length === 1 ? `Selected: ${selTitle}. Enter edits it in Properties; arrows keep orbiting.`
+    : selection.length > 1 ? `${selection.length} elements selected.`
+    : 'Drag to orbit or use the arrow keys. Click a wall, room or the roof to select it.';
+  const summary = `Building model in 3D: ${levels.length} level${levels.length === 1 ? '' : 's'}${levels.length ? ` (${levels.map(l => l.name).join(', ')})` : ''}, ${roofCount ? `${roofCount} roof${roofCount === 1 ? '' : 's'}` : 'no roof'}, ${scene.items.length} elements.`
+    + (selection.length === 1 ? ` Selected: ${selTitle}.` : selection.length ? ` ${selection.length} elements selected.` : '')
+    + ' The List pane lists the roofs, slabs, stairs and rooms.';
+
+  useEditorChrome(props, () => buildModelChrome({
+    tool, readOnly, hasLevels: levels.length > 0, hasBounds: !!scene.bounds, hasRoof: roofCount > 0, sectionOn, layout, camera,
+    levels: levelOpts, level: activeLevel ?? '',
+    view: { cut: !!cut, edges, xray, heights: heightsOn, tier: tierPref, autoTier: deviceTier(), tiles: siteCtx.tiles ? tilesOn : null },
+    categories: CATEGORIES.map(c => ({ id: c, label: CAT_LABEL[c], on: cats.has(c) })),
+    namedViews: (Object.keys(NAMED_VIEWS) as NamedView[]).map(k => ({ id: k, label: VIEW_LABEL[k] })),
+    options: scene.options.map(g => ({ group: g.group, label: g.label, options: g.options.map(o => ({ id: o.id, name: o.name, on: chosen.get(g.group) === o.id })) })),
+    zoomPercent: pct, hasSelection: selection.length > 0,
+    status: {
+      hint,
+      facts: [
+        ...(activeLevel ? [{ id: 'level', text: levels.find(l => l.id === activeLevel)?.name ?? activeLevel }] : []),
+        ...(cut ? [{ id: 'cut', text: 'Cutaway 1.6 m' }] : []),
+        { id: 'elements', text: `${scene.items.length} 3D elements`, pro: true },
+        ...(readOnly ? [{ id: 'ro', text: 'Read-only', tone: 'warning' as const }] : []),
+      ],
+    },
+    summary,
+    objectToolbar: showToolbar ? obj.toolbar : null,
+    panes: {
+      props: { subtitle: propsSubtitle, render: ctx => <div className="mh-editor me-paneprops">{renderProps(ctx)}</div> },
+      list: { subtitle: 'Roofs, slabs, stairs and rooms', render: () => <ModelList {...listItems} selected={selUrn} locale={locale} onAddRoof={readOnly || !topLevel ? undefined : addRoof}
+        onSelect={u => { setTool('select'); select([u]); requestAnimationFrame(() => viewer.current?.frameSelection([u])); }} /> },
+    },
+    elementLabel: (u: Urn) => elementName(u),
+  }, {
+    tool: chooseTool, roofShape, toggleSection, snapshot: capturePng,
+    openPane: p => frame?.openPane?.(p),
+    camera: v => (v === 'top' ? viewNamed('top') : home()),
+    namedView: id => viewNamed(id as NamedView),
+    level: id => setActiveLevel(id || null),
+    layout: setLayout,
+    toggle: v => { if (v === 'cut') toggleCut(); else if (v === 'edges') setEdges(e => !e); else if (v === 'xray') setXray(x => !x); else if (v === 'heights') setHeightsOn(x => !x); else setTilesOn(x => !x); },
+    tier: p => chooseTier(p),
+    category: id => setCats(s0 => { const n = new Set(s0); const c = id as Category; if (n.has(c)) n.delete(c); else n.add(c); return n; }),
+    option: pickOption,
+    zoomIn: () => viewer.current?.zoomBy(0.8), zoomOut: () => viewer.current?.zoomBy(1.25), fit: fitAll, fitSelection: frameSel,
+  }));
+
+  // on-object toolbar position: the selection's screen box, relative to the host's canvas area (own channel)
+  const lastAnchor = useRef('');
+  useLayoutEffect(() => {
+    if (!frame?.setObjectAnchor) return;
+    const area = root.current?.closest('.ev2-canvas') as HTMLElement | null, el = host.current;
+    let a: { x: number; y: number; width: number; height: number } | null = null;
+    const v = viewer.current;
+    if (area && el && v && selection.length && showToolbar && layout !== '2d') {
+      const b = v.screenBoxOf(selection);
+      if (b) {
+        const off = el.getBoundingClientRect(), ar = area.getBoundingClientRect();
+        a = { x: Math.round(off.left - ar.left + b.x), y: Math.round(off.top - ar.top + area.scrollTop + b.y), width: Math.round(b.width), height: Math.round(b.height) };
+      }
+    }
+    const k = JSON.stringify(a);
+    if (k !== lastAnchor.current) { lastAnchor.current = k; frame.setObjectAnchor(a); }
+  });
+
+  const show3d = layout !== '2d', show2d = layout !== '3d';
+  const stairOverlay = tool === 'stair' && stair && stair.from === planLevel?.id ? { path: stairPath(stair), width: stair.width } : undefined;
+  const firstPlan = levels.find(l => l.owner)?.owner;
 
   return (
-    <div className="me-root" onKeyDown={onRootKey}>
-      {!frame && <div className="me-ribbon" role="toolbar" aria-label={t('Narzędzia modelu', 'Model tools')}>
-        <div className="me-group">
-          <span className="me-group__label">{t('Widok', 'View')}</span>
-          <Seg<Mode> label={t('Układ', 'Layout')} value={mode} onChange={setMode}
-            options={[{ value: '2d', label: '2D', title: '1' }, { value: '3d', label: '3D', title: '2' }, ...(phone ? [] : [{ value: 'split' as Mode, label: t('Podział', 'Split'), title: '3' }])]} />
-          <select aria-label={t('Kondygnacja', 'Level')} value={activeLevel ?? ''} onChange={e => setActiveLevel(e.target.value || null)}>
-            <option value="">{t('Wszystkie kondygnacje', 'All levels')}</option>
-            {levels.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
-          <label className="me-check"><input type="checkbox" checked={!!cut} onChange={toggleCut} /> {t('Przekrój poziomy', 'Cutaway')} {cutLabel}</label>
-        </div>
-        <div className="me-group">
-          <span className="me-group__label">{t('Model', 'Model')}</span>
-          <button type="button" className={`btn sm${tool === 'roof' ? ' primary' : ''}`} aria-pressed={tool === 'roof'} onClick={() => toggleTool('roof')} disabled={!levels.length}>⌂ {t('Dach', 'Roof')}</button>
-          <button type="button" className={`btn sm${tool === 'slab' ? ' primary' : ''}`} aria-pressed={tool === 'slab'} onClick={() => toggleTool('slab')} disabled={!levels.length}>▤ {t('Strop', 'Slab')}</button>
-          <button type="button" className={`btn sm${tool === 'stair' ? ' primary' : ''}`} aria-pressed={tool === 'stair'} onClick={() => toggleTool('stair')} disabled={!levels.length}>⌇ {t('Schody', 'Stair')}</button>
-        </div>
-        <div className="me-group">
-          <span className="me-group__label">{t('Widoki', 'Views')}</span>
-          <button type="button" className={`btn sm${sectionOn ? ' primary' : ''}`} aria-pressed={sectionOn} onClick={toggleSection} disabled={!scene.bounds}>⬚ {t('Ramka przekroju', 'Section box')}</button>
-          <button type="button" className={`btn sm${tool === 'views' ? ' primary' : ''}`} aria-pressed={tool === 'views'} onClick={() => toggleTool('views')}>⧉ {t('Zapisane widoki', 'Saved views')}</button>
-          <select aria-label={t('Ustaw widok kamery', 'Set camera view')} value="" onChange={e => { if (e.target.value) viewNamed(e.target.value as NamedView); }}>
-            <option value="">{t('Kamera…', 'Camera…')}</option>
-            {(Object.keys(NAMED_VIEWS) as NamedView[]).map(k => <option key={k} value={k}>{VIEW_LABEL[k][locale]}</option>)}
-          </select>
-          <button type="button" className={`btn sm${heightsOn ? ' primary' : ''}`} aria-pressed={heightsOn} onClick={() => setHeightsOn(x => !x)}>↕ {t('Wysokości', 'Heights')}</button>
-          <button type="button" className="btn sm" onClick={frameSel} title="F">{selection.length ? t('Pokaż zaznaczenie', 'Frame selection') : t('Pokaż całość', 'Frame all')}</button>
-        </div>
-        <div className="me-group">
-          <span className="me-group__label">{t('Styl', 'Style')}</span>
-          <label className="me-check"><input type="checkbox" checked={edges} onChange={e => setEdges(e.target.checked)} /> {t('Krawędzie', 'Edges')}</label>
-          <label className="me-check"><input type="checkbox" checked={xray} onChange={e => setXray(e.target.checked)} /> {t('Rentgen', 'X-ray')}</label>
-          <select aria-label={t('Jakość 3D', '3D quality')} value={tierPref} onChange={e => chooseTier(e.target.value as TierPref)}>
-            <option value="auto">{t('Jakość: auto', 'Quality: auto')} ({deviceTier() === 'high' ? t('komputer', 'desktop') : t('telefon', 'phone')})</option>
-            <option value="low">{t('Jakość: telefon', 'Quality: phone')}</option>
-            <option value="high">{t('Jakość: komputer (cienie, AO)', 'Quality: desktop (shadows, AO)')}</option>
-          </select>
-          <button type="button" className="btn sm" onClick={capturePng}>{t('Obraz PNG', 'PNG image')}</button>
-          <details className="me-cats">
-            <summary>{t('Kategorie', 'Categories')}</summary>
-            <div className="me-cats__list">
-              {CATEGORIES.map(c => (
-                <label key={c} className="me-check"><input type="checkbox" checked={cats.has(c)} onChange={e => setCats(s => { const n = new Set(s); if (e.target.checked) n.add(c); else n.delete(c); return n; })} /> {CAT_LABEL[c][locale]}</label>))}
-            </div>
-          </details>
-        </div>
-        <span className="grow" />
-        <button type="button" className="btn sm me-panetoggle" aria-expanded={paneOpen} onClick={() => setPaneOpen(o => !o)}>{paneOpen ? t('Ukryj właściwości', 'Hide properties') : t('Właściwości', 'Properties')}</button>
-      </div>}
-
-      <div className={`me-body mode-${mode}${paneOpen ? '' : ' no-pane'}`}>
+    <div className="me-root" ref={root}>
+      <div className={`me-body mode-${layout}`}>
         {show2d && (
           <div className="me-view2d">
             {levels.length > 1 && (
-              <div className="me-levels" role="tablist" aria-label={t('Kondygnacja rzutu', 'Plan level')}>
-                {levels.map(l => <button key={l.id} type="button" role="tab" aria-selected={planLevel?.id === l.id} className={planLevel?.id === l.id ? 'on' : ''} onClick={() => setActiveLevel(l.id)}>{l.name}</button>)}
+              <div className="me-levels" role="group" aria-label="Plan level">
+                {levels.map(l => <button key={l.id} type="button" aria-pressed={planLevel?.id === l.id} className={planLevel?.id === l.id ? 'on' : ''} onClick={() => setActiveLevel(l.id)}>{l.name}</button>)}
               </div>)}
             <Plan2D level={planLevel} selection={selection} highlight={highlight} locale={locale} onSelect={u => select(u ? [u] : [])}
               pickPoint={pickStart} onPoint={p => { if (stair) setStair({ ...stair, start: p }); setPickStart(false); }}
-              overlay={stairOverlay ?? roofOverlay} section={sectionOn ? section : null} />
+              overlay={stairOverlay} section={sectionOn ? section : null} />
           </div>)}
         <div className="me-view3d" style={show3d ? undefined : { display: 'none' }}>
-          <div className="me-canvas" ref={host} tabIndex={0} role="application" onKeyDown={onKey}
-            aria-label={t('Widok 3D modelu. Strzałki – obrót, Shift+strzałki – przesuwanie, plus/minus – powiększenie, F – pokaż zaznaczenie, H – widok domyślny.', '3D model view. Arrows orbit, Shift+arrows pan, plus/minus zoom, F frame selection, H home view.')} />
-          {glError && <div className="me-glerror" role="alert">{glError}</div>}
-          {!outputs.scene && <div className="me-empty"><p>{t('Podłącz kondygnację (rzut) do wejścia „Kondygnacje”.', 'Connect a level (floor plan) to the “Levels” input.')}</p></div>}
+          <ModelCanvas hostRef={host} onKey={onKey} />
+          {glError && <div className="me-state"><StateView kind="error" text={glError.text} details={glError.details}
+            primary={{ label: 'Try again', onClick: () => { setGlError(null); setGlTry(x => x + 1); }, testId: 'me-gl-retry' }}
+            secondary={firstPlan && props.openComponent ? { label: 'Open the floor plan', onClick: () => props.openComponent!(firstPlan, []) } : undefined} /></div>}
+          {!glError && !outputs.scene && <div className="me-state"><StateView kind="empty" compact text="The model is built from the floor plans. Connect a floor plan in Dependencies to see the building in 3D." /></div>}
           {dimLabels.map(d => (
             <span key={d.key} className={`me-dim${d.override ? ' me-dim--override' : ''}`} style={{ left: d.s!.x, top: d.s!.y }}
-              title={d.override ? t('Wysokość w świetle – nadpisana dla pomieszczenia', 'Clear height – room override') : t('Wysokość w świetle – domyślna kondygnacji', 'Clear height – level default')}>
+              title={d.override ? 'Clear height – this room only' : 'Clear height – level default'}>
               {(heightDrag !== null && sel?.room?.urn === d.key ? heightDrag : d.h).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB')}
             </span>))}
-          <ViewCube dir={dir} locale={locale} onView={d => viewer.current?.view(d)} onHome={home} />
-          {scene.options.length > 0 && (
-            <div className="me-options" role="group" aria-label={t('Warianty wykończenia', 'Finish options')}>
-              {scene.options.map(g => (
-                <div key={g.group} className="me-options__group" role="radiogroup" aria-label={g.label}>
-                  <span className="me-options__label">{g.label}</span>
-                  {g.options.map(o => (
-                    <button key={o.id} type="button" role="radio" aria-checked={chosen.get(g.group) === o.id} title={o.name}
-                      className={`me-options__btn${chosen.get(g.group) === o.id ? ' on' : ''}`} onClick={() => pickOption(g.group, o.id)}>
-                      {o.id}{o.active ? <span className="me-options__star" aria-label={t(' (wybrany w okładzinie)', ' (chosen in the cladding)')}>★</span> : null}
-                    </button>))}
-                </div>))}
-            </div>)}
-          <div className="me-navbtns" role="group" aria-label={t('Nawigacja bez przeciągania', 'Navigation without dragging')}>
-            <button type="button" className="icon-btn sm" aria-label={t('Obróć w lewo', 'Orbit left')} onClick={() => viewer.current?.orbitBy(Math.PI / 12, 0)}>⟲</button>
-            <button type="button" className="icon-btn sm" aria-label={t('Obróć w prawo', 'Orbit right')} onClick={() => viewer.current?.orbitBy(-Math.PI / 12, 0)}>⟳</button>
-            <button type="button" className="icon-btn sm" aria-label={t('Przybliż', 'Zoom in')} onClick={() => viewer.current?.zoomBy(0.8)}>+</button>
-            <button type="button" className="icon-btn sm" aria-label={t('Oddal', 'Zoom out')} onClick={() => viewer.current?.zoomBy(1.25)}>−</button>
-            <button type="button" className="icon-btn sm" aria-label={t('Rzut z góry', 'Top view')} onClick={() => viewer.current?.view([0, Math.cos(POLE), Math.sin(POLE)])}>⊤</button>
-          </div>
-          {phone && <button type="button" className="btn sm me-fabprops" aria-expanded={paneOpen} onClick={() => setPaneOpen(o => !o)}>{paneOpen ? t('Ukryj właściwości', 'Hide properties') : t('Właściwości', 'Properties')}</button>}
+          <ViewCube dir={dir} locale="en" onView={d => viewer.current?.view(d)} onHome={home} />
           {dragDelta !== null && <div className="me-dragchip" aria-hidden="true">Δ {dragDelta > 0 ? '+' : ''}{dragDelta} mm</div>}
-          {hover && !dragDelta && <div className="me-hover" aria-hidden="true">{ownerOfUrn(hover.pick).element}{hover.owner ? ` · ${ownerLabel(hover.owner)}` : ''}</div>}
+          {hover && dragDelta === null && <div className="me-hover" aria-hidden="true">{elementName(hover.pick) ?? ownerOfUrn(hover.pick).element}</div>}
           {tilesState.status === 'on' && <div className="me-attribution" role="note">{tilesState.attribution || 'Google'}</div>}
-          {pickStart && <div className="me-banner" role="status">{t('Kliknij na podłodze, gdzie zaczynają się schody (Esc – anuluj).', 'Click on a floor where the stair starts (Esc to cancel).')}</div>}
+          {pickStart && <div className="me-banner" role="status">Click on a floor where the stair starts (Esc cancels).</div>}
         </div>
-        {paneOpen && <aside className="me-pane" aria-label={t('Właściwości', 'Properties')}>{inspector}{!frame && <div className="me-status" role="status" aria-live="polite">{status}</div>}</aside>}
       </div>
     </div>);
 }
-

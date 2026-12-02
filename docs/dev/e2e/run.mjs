@@ -39,6 +39,10 @@
 //                  building (P, Enter) → the boundary remark in the Check pane names the drawn distance → ] rotates the
 //                  building by keyboard → the remark follows the new distance (finding m-k) → Ctrl Z restores it; the
 //                  map canvas does not re-render for tab / pane changes.
+//   model-roof     (ux-v2 S4a) Massing and roof: walls drawn by keyboard on the plan → the model's 3D view fills the
+//                  editor region → "Roof shape" adds the roof and focuses its Shape → Pitch typed and stepped by
+//                  keyboard in Properties → keyboard orbit → opening / closing the pane keeps the camera → Ctrl Z undoes
+//                  the pitch steps → chrome updates never re-render the 3D canvas.
 //   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
 //                  tablist ≤ 3 tabs, one pane at a time (switcher collapses), on-object toolbar for the selection
 //                  (Alt F10), status hint, F6 region cycling, Ctrl . pane toggle, Basic|Pro survives a reload; then a
@@ -919,6 +923,69 @@ FLOWS['site-plot'] = async (page, base, vp) => {
   const after = await page.evaluate(() => window.__mhCount.stCanvas);
   if (after !== before) throw new Error(`tab / pane changes re-rendered the map ${after - before}×`);
   return { ws, nearest: { placed: d0, rotated: d1, undone: d2 } };
+};
+
+FLOWS['model-roof'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone shows a read-only viewer (S6p); roof editing is a desktop flow' };
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-node]', { timeout: 15000 });
+  const nodes = await componentIds(page);
+  const plan = nodes.find(n => /plan|rzut/i.test(n)), model = nodes.find(n => /model/i.test(n));
+  if (!plan || !model) throw new Error(`the new-house template lacks a plan or a model: ${nodes.join(', ')}`);
+  const ctrl = async (k, shift = false) => { await page.keyboard.down('Control'); if (shift) await page.keyboard.down('Shift'); await page.keyboard.press(k); if (shift) await page.keyboard.up('Shift'); await page.keyboard.up('Control'); };
+  // 1. a 9 × 6 m outline drawn by keyboard on the floor plan (the model is built from its walls)
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(800);
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('w'); await sleep(200);
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); await sleep(40); }
+  await page.keyboard.press('Enter'); await sleep(200);
+  for (const [len, ang] of [['9000', '0'], ['6000', '90'], ['9000', '180'], ['6000', '270']]) {
+    await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+    await ctrl('a'); await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+  }
+  await page.keyboard.press('Escape'); await sleep(1500);
+  // 2. the model: the 3D view fills the editor region
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(model)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.me-canvas[data-canvas-focus]', { timeout: 20000 });
+  await page.waitForFunction(() => !!window.__modelViewer, { timeout: 15000 }); await sleep(1200);
+  if (await page.$('[data-testid="pane-props"]') && (await page.$eval('[data-testid="pane-props"]', e => e.getAttribute('aria-expanded'))) !== 'true') { await page.click('[data-testid="pane-props"]'); await sleep(400); }
+  const share = () => page.evaluate(() => { const c = document.querySelector('.me-canvas').getBoundingClientRect(), a = document.querySelector('.ev2-canvas').getBoundingClientRect(); return { ofRegion: (c.width * c.height) / (a.width * a.height), ofWindow: (c.width * c.height) / (innerWidth * innerHeight) }; });
+  const open = await share();
+  if (open.ofRegion < 0.95) throw new Error(`the 3D view fills ${Math.round(open.ofRegion * 100)} % of the editor region`);
+  for (const id of ['me-pane', 'me-status', 'me-ribbon', 'me-navbtns']) if (await page.$(`.${id}`)) throw new Error(`the editor still renders its own .${id}`);
+  // 3. Roof shape → the roof is added and its Shape field gets the focus
+  await page.click('[data-testid="rtab-roof"]'); await sleep(150);
+  await page.click('[data-testid="rcmd-roofShape"]'); await sleep(1200);
+  if ((await page.evaluate(() => document.activeElement?.getAttribute('data-me-focus'))) !== 'shape') throw new Error('"Roof shape" did not focus the Shape field of the new roof');
+  const pitchVal = () => page.evaluate(() => document.querySelector('[data-me-focus="pitch"]')?.value ?? '');
+  const first = await pitchVal();
+  if (first !== '38') throw new Error(`the new roof's pitch is ${first} (expected the 38° default)`);
+  // 4. pitch by keyboard: typed, then stepped with the arrow key
+  await page.focus('[data-me-focus="pitch"]'); await ctrl('a'); await page.keyboard.type('45'); await page.keyboard.press('Enter'); await sleep(900);
+  if ((await pitchVal()) !== '45') throw new Error(`typed pitch not stored: ${await pitchVal()}`);
+  await page.keyboard.press('ArrowUp'); await sleep(900);
+  if ((await pitchVal()) !== '46') throw new Error(`ArrowUp did not step the pitch: ${await pitchVal()}`);
+  // 5. orbit by keyboard; opening / closing the pane keeps the camera
+  const pose = () => page.evaluate(() => { const p = window.__modelViewer.pose(); return p.dir.map(v => Math.round(v * 1000) / 1000).join(','); });
+  await page.focus('[data-canvas-focus]'); const p0 = await pose();
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowLeft'); await sleep(60); }
+  await sleep(300); const p1 = await pose();
+  if (p1 === p0) throw new Error('arrow keys on the 3D view did not orbit');
+  await ctrl('.'); await sleep(500); const closed = await share(); await ctrl('.'); await sleep(500);
+  if ((await pose()) !== p1) throw new Error('opening / closing the pane changed the camera');
+  // 6. undo the two pitch steps
+  await page.focus('[data-canvas-focus]'); await ctrl('z'); await sleep(900);
+  if ((await pitchVal()) !== '45') throw new Error(`Ctrl Z did not undo the pitch step: ${await pitchVal()}`);
+  await ctrl('z'); await sleep(900);
+  if ((await pitchVal()) !== '38') throw new Error(`the second Ctrl Z did not restore 38°: ${await pitchVal()}`);
+  // 7. chrome updates never re-render the 3D canvas
+  await page.evaluate(() => { window.__mhCount = { meCanvas: 0 }; });
+  await page.click('[data-testid="rtab-present"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-roof"]'); await sleep(150);
+  await page.click('[data-testid="pane-list"]'); await sleep(300); await page.click('[data-testid="pane-props"]'); await sleep(300);
+  const renders = await page.evaluate(() => window.__mhCount.meCanvas);
+  if (renders) throw new Error(`tab / pane changes re-rendered the 3D canvas ${renders} times`);
+  return { ws, share: { paneOpen: Math.round(open.ofWindow * 100), paneClosed: Math.round(closed.ofWindow * 100) }, orbit: [p0, p1] };
 };
 
 const puppeteer = await loadPuppeteer();

@@ -104,6 +104,10 @@ const pages = [
   // ux-v2 S3: the floor plan declares its chrome – its own List and Catalog panes (Basic and Pro)
   { name: 'plan-list', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'basic', pane: 'list' } },
   { name: 'plan-catalog-pro', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'pro', pane: 'catalog' } },
+  // ux-v2 S4a: the building model declares its chrome – Properties (Basic, Pro), List and Check panes
+  { name: 'model-props', hash: '#/w/{ws}/c/{model}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.model' } },
+  { name: 'model-list-pro', hash: '#/w/{ws}/c/{model}', editor: { mode: 'pro', pane: 'list', type: 'myhouse.model' } },
+  { name: 'model-check', hash: '#/w/{ws}/c/{model}', editor: { mode: 'basic', pane: 'check', type: 'myhouse.model' } },
   { name: 'demo-props', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'basic', pane: 'props', type: 'myhouse.model' } },
   { name: 'demo-list-pro', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'pro', pane: 'list', type: 'myhouse.model' } },
   // ux-v2 S6p: phone destinations (on the desktop viewport #/walk opens the 3D model, #/comments shows the page)
@@ -137,6 +141,8 @@ try {
   await setLocale(page, LOCALE);
   const ws = await seedSynthetic(page, srv.url);
   const plan = await floorPlanId(page, srv.url, ws);
+  // the seeded project's building model (ids are slugs of the localised names – read them from the project's links)
+  const model = await page.$$eval('a[href*="/c/"]', as => as.map(a => decodeURIComponent(a.getAttribute('href').split('/c/')[1].split(/[?/]/)[0]))).then(ids => ids.find(id => /model/.test(id)) ?? '');
   // S4c: a "Sheets for print" part with one sheet (New part → Create and open → first sheet)
   await page.goto(`${srv.url}#/create?ws=${encodeURIComponent(ws)}&type=myhouse.sheet`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 });
@@ -175,7 +181,8 @@ try {
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
-      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site))}`;
+      if (pg.hash?.includes('{model}') && !model) { console.log(`– ${pg.name}: no building model in the seeded project`); continue; }
+      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site))}`.replace('{model}', encodeURIComponent(model));
       const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
       if (pg.editor) {
         // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh
