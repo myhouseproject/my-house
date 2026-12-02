@@ -1538,9 +1538,14 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
     dialog); `formatRoute` writes `dialog`; `NewComponentSheet` "start as text" uses `{ dialog: 'text' }`;
     `router.test.ts` updated. `sourceBridge.test.ts` already follows S1b's `#/sources` redirect (passes unchanged).
   - `data-f6-region` added to the top bar (`top-bar`) and rail (`rail`) in `shell/chrome.tsx`.
-  - 8 px overflow fixed: `shell/css/base.css` removes the body margin for the shell. That exposed a pre-existing S5-area
-    bug – the connections canvas' workflow overlay was absolutely positioned inside the 0-px `.sh-cv__flows` box (off
-    screen); one rule in `shell/css/pages.css` (`.sh-cv__flows .fl-overlay { position: static; }`) fixes it.
+  - 8 px overflow fixed: `shell/css/base.css` removes the body margin for the shell. (The workflow-overlay rule this
+    first needed in `pages.css` was dropped after rebasing on S5: S5 no longer mounts that overlay on the canvas.)
   - Additional files outside S2's Owns column in this round: `shell/router.ts`, `shell/router.test.ts`,
-    `shell/format.ts`, `shell/main.tsx`, `shell/chrome.tsx`, `shell/NewComponentSheet.tsx`, `shell/css/base.css`,
-    `shell/css/pages.css`.
+    `shell/format.ts`, `shell/main.tsx`, `shell/chrome.tsx`, `shell/NewComponentSheet.tsx`, `shell/css/base.css`.
+  - After rebasing on S5 (#72): `flows/stages.ts` `isToFix` reads `Problem.basis.kind` (S5 had assumed a string
+    basis; same mapping as the Check pane); `shell/pages/project.tsx` Next step "Show all remarks" opens the part with
+    `?pane=check` (the editor's Check pane) instead of the old Problems panel; `shell/overlays.tsx` Ctrl K "Remarks"
+    opens the Check pane when an editor is open (elsewhere still the Problems panel). `audit.mjs`: S2 editor pages run
+    before S5's `create` page (which must stay last). Bench scripts run locally: page timing median 537 ms (budget
+    1500), phone profile 59 fps / interactive 844 ms, engine benchmarks pass. Note for S5: e2e `option-switch` now takes
+    ~18 s (was ~4 s) – it waits 15 s for `.sh-typecard`, which the New-part sheet no longer renders.

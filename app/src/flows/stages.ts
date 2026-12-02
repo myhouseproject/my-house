@@ -104,8 +104,9 @@ export interface StageInput {
   isPlanned?(type: string): boolean;
 }
 
-/** "To fix" (regulation or no basis, error/warning) – info remarks are "To consider" and never counted. */
-export const isToFix = (p: Pick<Problem, 'severity'> & { basis?: string }) => p.severity !== 'info' && p.basis !== 'practice';
+/** "To fix" (regulation / print / no basis, error|warning) – info or good-practice remarks are "To consider" and never
+ *  counted. Same mapping as the Check pane (kit remarkKindOf; Problem.basis from ux-v2 S2). */
+export const isToFix = (p: Pick<Problem, 'severity' | 'basis'>) => p.severity !== 'info' && p.basis?.kind !== 'practice';
 export function toFixByPart(problems: Problem[]): Map<ComponentId, Problem[]> {
   const m = new Map<ComponentId, Problem[]>();
   for (const p of problems) if (isToFix(p)) m.set(p.component, [...(m.get(p.component) ?? []), p]);
