@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Graph, GraphEdge, GraphNode } from '../canvas/graph';
-import { chainOf, changesetKey, depsColumns, depsRows, impactMatches, partGroup, partState, projectFacts, readStageCache, removeStageCache, writeStageCache } from './projectModel';
+import { chainOf, changesetKey, depsColumns, depsRows, impactMatches, projectFacts, readStageCache, removeStageCache, writeStageCache } from './projectModel';
 import type { TypeRegistry } from '../../sdk/plugin';
 
 const node = (id: string, type: string, category: string): GraphNode => ({ id, name: id, typeId: `myhouse.${type}`, category: category as never, freshness: 'fresh', inputs: [], outputs: [], planned: false, external: false, problems: 0 });
@@ -40,20 +40,6 @@ describe('Dependencies (diagram columns and table rows)', () => {
 });
 
 describe('project page model', () => {
-  it('groups parts as Building / Surroundings / Numbers and documents / Files and measurements', () => {
-    expect(['building', 'interiors', 'services', 'site', 'money', 'deliverables', 'sources'].map(partGroup)).toEqual(['building', 'building', 'building', 'surroundings', 'numbers', 'numbers', 'sources']);
-  });
-  it('maps internal states to one plain state', () => {
-    const b = { toFix: 0, empty: false, source: false };
-    expect(partState({ ...b, freshness: 'fresh', toFix: 2 })).toEqual({ kind: 'fix', n: 2 });
-    expect(partState({ ...b, freshness: 'stale' })).toEqual({ kind: 'review' });
-    expect(partState({ ...b, freshness: 'to_verify' })).toEqual({ kind: 'review' });
-    expect(partState({ ...b, freshness: 'computing' })).toEqual({ kind: 'updating' });
-    expect(partState({ ...b, freshness: 'fresh', empty: true })).toEqual({ kind: 'not-started' });
-    expect(partState({ ...b, freshness: 'fresh', source: true })).toEqual({ kind: 'loaded' });
-    expect(partState({ ...b, freshness: 'fresh' })).toEqual({ kind: 'up-to-date' });
-    expect(partState({ ...b, freshness: 'planned' })).toEqual({ kind: 'later' });
-  });
   it('facts: "—" (with a reason) instead of zero when the part is missing', () => {
     const measure = { id: 'floorplan.roomArea', label: { pl: '', en: '' }, unit: 'm2', port: 'rooms', evaluate: (p: unknown) => (p as { rooms: { area_m2: number }[] }).rooms.reduce((s, r) => s + r.area_m2, 0) };
     const registry = { get: (id: string) => (id === 'myhouse.floorplan' ? { measures: [measure] } : { measures: [] }), list: () => [] } as unknown as TypeRegistry;

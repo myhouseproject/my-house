@@ -3,13 +3,15 @@
 // and the "New part" menu. Stages are guidance only (flows/stages.ts) – nothing here disables a part.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ComponentId, LoadedComponent, ProjectState } from '../../core/model';
-import { Button, I, Icon, cx, menuKey, useToast } from '../../ds';
+import { Button, I, Icon, cx, menuKey } from '../../sdk/ui/kit';
+import { notify } from '../notify/notify';
 import { useShell } from '../context';
 import { R } from '../router';
 import { downloadBundle } from '../overlays';
 import { isEmptyComponent, partsPristine } from '../editor/ModesStrip';
-import { STAGE_SETS, currentStage, nextStep, stageStatus, startingPointOf, toFixByPart, type NextStep, type StageStatus, type StartingPoint } from '../../flows/stages';
-import { KIND_KEYS, partGroup, partState, projectFacts, writeStageCache, type Facts, type PartState } from './projectModel';
+import { STAGE_SETS, currentStage, nextStep, stageStatus, startingPointOf, type NextStep, type StageStatus, type StartingPoint } from '../../flows/stages';
+import { KIND_KEYS, projectFacts, writeStageCache, type Facts } from './projectModel';
+import { isSourcePart, partState, type PartStateInfo } from '../parts';
 import type { StringKey } from '../i18n';
 
 export interface ProjectSummary {
@@ -19,7 +21,7 @@ export interface ProjectSummary {
   current: StageStatus | undefined;
   next: NextStep;
   facts: Facts;
-  partStates: Record<ComponentId, PartState>;
+  partStates: Record<ComponentId, PartStateInfo>;
   live: LoadedComponent[];
 }
 
@@ -53,14 +55,9 @@ export function useProjectSummary(): ProjectSummary | null {
     const starting = startingPointOf(state);
     const set = STAGE_SETS[starting];
     const stages = stageStatus(input, set);
-    const fix = toFixByPart(snap.problems);
-    const partStates: Record<ComponentId, PartState> = {};
+    const partStates: Record<ComponentId, PartStateInfo> = {};
     for (const lc of live) {
-      const m = registry.get(lc.component.type.id)?.manifest;
-      partStates[lc.component.id] = partState({
-        freshness: snap.statuses[lc.component.id]?.freshness, toFix: fix.get(lc.component.id)?.length ?? 0, empty: empty.get(lc.component.id) ?? false,
-        source: partGroup(m?.category) === 'sources', planned: !!lc.component.lifecycle.planned || m?.maturity === 'planned',
-      });
+      partStates[lc.component.id] = partState(snap.statuses[lc.component.id], snap.problems, lc.component.id, { empty: empty.get(lc.component.id) ?? false, source: isSourcePart(lc.component.type.id) });
     }
     return { state, starting, stages, current: currentStage(stages), next: nextStep(input, set), facts: projectFacts(state, snap.outputs as never, registry, snap.problems), partStates, live } satisfies ProjectSummary;
   }, [state, snap.statuses, snap.problems, snap.outputs, registry]);
@@ -81,19 +78,22 @@ export const stageLabelKey = (set: StartingPoint, id: string) => `stage.${set}.$
 export const lastChanged = (live: LoadedComponent[]) => live.map(c => c.component.lifecycle.modified?.at).filter(Boolean).sort().at(-1) as string | undefined;
 
 // ---------- state pill ----------
-const STATE_GLYPH: Record<PartState['kind'], { glyph: string; tone: string }> = {
-  fix: { glyph: '⚠', tone: 'warning' }, review: { glyph: '↻', tone: 'accent' }, updating: { glyph: '↻', tone: 'accent' },
-  'not-started': { glyph: '○', tone: 'neutral' }, loaded: { glyph: '✓', tone: 'success' }, 'up-to-date': { glyph: '✓', tone: 'success' }, later: { glyph: '◌', tone: 'neutral' },
-};
-export function partStateText(t: ReturnType<typeof useShell>['t'], s: PartState): string {
-  return s.kind === 'fix' ? t('state.fix', { n: s.n }) : t(`state.${s.kind}` as StringKey);
+const STATE_TONE: Record<PartStateInfo['state'], string> = { 'to-fix': 'warning', 'to-review': 'accent', refreshing: 'accent', 'not-started': 'neutral', 'up-to-date': 'success' };
+const STATE_GLYPH: Record<PartStateInfo['state'], string> = { 'to-fix': '⚠', 'to-review': '↻', refreshing: '↻', 'not-started': '○', 'up-to-date': '✓' };
+export function partStateText(t: ReturnType<typeof useShell>['t'], s: PartStateInfo): string {
+  switch (s.state) {
+    case 'to-fix': return t('state.toFix', { n: s.n });
+    case 'to-review': return t('state.to-review');
+    case 'refreshing': return t('state.refreshing');
+    case 'not-started': return t('state.not-started');
+    default: return s.loaded ? t('state.loaded') : t('state.up-to-date');
+  }
 }
-/** One plain state per part: word + glyph, never colour alone (spec §2, §12). */
-export function PartStatePill({ state }: { state: PartState | undefined }) {
+/** One plain state per part (shell/parts.ts): word + glyph, never colour alone (spec §2, §12). */
+export function PartStatePill({ state }: { state: PartStateInfo | undefined }) {
   const { t } = useShell();
-  const s = state ?? { kind: 'up-to-date' as const };
-  const g = STATE_GLYPH[s.kind];
-  return <span className={`pj-state pj-state--${g.tone}`}><span aria-hidden="true" className="pj-state__glyph">{g.glyph}</span>{partStateText(t, s)}</span>;
+  const s = state ?? { state: 'up-to-date' as const, n: 0 };
+  return <span className={`pj-state pj-state--${STATE_TONE[s.state]}`}><span aria-hidden="true" className="pj-state__glyph">{STATE_GLYPH[s.state]}</span>{partStateText(t, s)}</span>;
 }
 
 // ---------- facts ----------
@@ -160,7 +160,6 @@ export interface NextStepView { text: string; primary?: { label: string; run(): 
 
 export function useNextStepView(summary: ProjectSummary | null): NextStepView | null {
   const { t, navigate, overlays, runtime } = useShell();
-  const toast = useToast();
   const kind = useKindLabel();
   if (!summary) return null;
   const ws = summary.state.workspace.id;
@@ -178,7 +177,7 @@ export function useNextStepView(summary: ProjectSummary | null): NextStepView | 
       ? { text: t('next.create', { n: n.stage.index + 1, stage: stage(n.stage), kind: kind(n.type).toLowerCase() }), primary: { label: t('next.createBtn', { kind: kind(n.type).toLowerCase() }), testId: 'next-primary', run: () => overlays.openNew({ ws, type: n.type }) } }
       : { text: t('next.createAny', { n: n.stage.index + 1, stage: stage(n.stage) }), primary: { label: t('next.createAnyBtn'), testId: 'next-primary', run: () => overlays.openNew({ ws }) } };
     case 'review': return { text: t('next.review', { part: name(n.component) }), primary: { label: t('next.reviewBtn', { part: name(n.component) }), testId: 'next-primary', run: () => navigate(R.component(ws, n.component)) } };
-    default: return { text: t('next.complete'), primary: { label: t('next.completeBtn'), testId: 'next-primary', run: () => void downloadBundle(runtime).then(() => toast({ text: t('proj.exported') })) } };
+    default: return { text: t('next.complete'), primary: { label: t('next.completeBtn'), testId: 'next-primary', run: () => void downloadBundle(runtime).then(() => notify({ kind: 'result', text: t('proj.exported') })) } };
   }
 }
 

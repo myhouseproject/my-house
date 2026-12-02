@@ -1,25 +1,13 @@
 // Project page model (pure, tested in dependencies.test.ts / projectModel.test.ts): part groups and plain states,
 // the facts row, the Dependencies diagram columns and table rows, and a small per-device cache of each project's stage
 // (other projects are not loaded, so Home and Projects show the last stage seen on this device).
-import type { ComponentId, ComponentStatus, Freshness, Problem, ProjectState } from '../../core/model';
+import type { ComponentId, ComponentStatus, Problem, ProjectState } from '../../core/model';
 import type { TypeRegistry } from '../../sdk/plugin';
 import type { Graph, GraphNode } from '../canvas/graph';
 import { dependencyDepth } from '../canvas/graph';
 import { isToFix } from '../../flows/stages';
 
-// ---------- groups ----------
-export type PartGroup = 'building' | 'surroundings' | 'numbers' | 'sources';
-export const PART_GROUPS: PartGroup[] = ['building', 'surroundings', 'numbers', 'sources'];
-/** Building (building, interiors, services) · Surroundings (site) · Numbers and documents (money, deliverables) ·
- *  Files and measurements (sources, catalogue copies – shown collapsed). */
-export function partGroup(category: string | undefined): PartGroup {
-  switch (category) {
-    case 'building': case 'interiors': case 'services': return 'building';
-    case 'site': return 'surroundings';
-    case 'sources': case 'library': return 'sources';
-    default: return 'numbers';
-  }
-}
+// Part groups and plain part states live in shell/parts.ts (S1b; S5 added isSourcePart and the empty/source options).
 
 /** v2 part kind names (New-part entries, spec §9) by type id; other types use their manifest name. */
 export const KIND_KEYS: Record<string, string> = {
@@ -29,22 +17,6 @@ export const KIND_KEYS: Record<string, string> = {
   'myhouse.schedule': 'kind.schedule', 'myhouse.costs': 'kind.costs', 'myhouse.sheet': 'kind.sheet', 'myhouse.documents': 'kind.documents',
   'myhouse.underlay': 'kind.underlay', 'myhouse.photos': 'kind.photos', 'myhouse.survey': 'kind.survey', 'myhouse.render': 'kind.render',
 };
-
-// ---------- plain part states (spec §2: one pill per part) ----------
-export type PartState =
-  | { kind: 'fix'; n: number } | { kind: 'review' } | { kind: 'updating' } | { kind: 'not-started' }
-  | { kind: 'loaded' } | { kind: 'up-to-date' } | { kind: 'later' };
-
-/** Internal freshness + remarks → exactly one plain state (no raw state names in the UI). */
-export function partState(o: { freshness: Freshness | undefined; toFix: number; empty: boolean; source: boolean; planned?: boolean }): PartState {
-  if (o.planned || o.freshness === 'planned') return { kind: 'later' };
-  if (o.toFix > 0) return { kind: 'fix', n: o.toFix };
-  if (o.freshness === 'error' || o.freshness === 'blocked') return { kind: 'fix', n: 1 };
-  if (o.freshness === 'computing') return { kind: 'updating' };
-  if (o.freshness === 'stale' || o.freshness === 'pinned-behind' || o.freshness === 'to_verify') return { kind: 'review' };
-  if (o.empty || o.freshness === 'incomplete') return { kind: 'not-started' };
-  return o.source ? { kind: 'loaded' } : { kind: 'up-to-date' };
-}
 
 export function toFixCount(problems: Problem[], component?: ComponentId): number {
   return problems.filter(p => isToFix(p) && (!component || p.component === component)).length;

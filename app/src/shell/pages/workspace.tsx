@@ -11,10 +11,11 @@ import { useShell } from '../context';
 import { TypeIcon, folderPath, useVerbs } from '../common';
 import { fmtRelative } from '../format';
 import { R, type Route } from '../router';
-import { downloadBundle } from '../overlays';
+import { downloadBundle, shellActions } from '../overlays';
 import { ChangesPanel } from '../editor/ChangesPanel';
+import { notify } from '../notify/notify';
 import { ext } from '../rt';
-import { PART_GROUPS, partGroup } from './projectModel';
+import { PART_GROUPS, isSourcePart, partGroup } from '../parts';
 import { FactValue, NewPartMenu, NextStepBanner, PartStatePill, StageStrip, ToFixValue, lastChanged, useFactFormat, useKindLabel, useNextStepView, useProjectSummary, type ProjectSummary } from './project';
 import type { StringKey } from '../i18n';
 
@@ -62,7 +63,6 @@ export function WorkspacePage({ route }: { route: Extract<Route, { page: 'worksp
 
 function ProjectHeader({ summary }: { summary: ProjectSummary }) {
   const { t, locale, navigate, runtime } = useShell();
-  const toast = useToast();
   const ws = summary.state.workspace;
   const when = lastChanged(summary.live);
   const kind = ws.kind === 'library' ? t('proj.kind.library') : t(`proj.kind.${summary.starting}` as StringKey);
@@ -73,11 +73,12 @@ function ProjectHeader({ summary }: { summary: ProjectSummary }) {
         <p className="pj-sub">{when ? t('proj.changed', { kind, when: fmtRelative(when, locale) }) : kind}</p>
       </div>
       <div className="pj-head__actions">
-        <Button icon={I.download} data-testid="proj-export" onClick={() => void downloadBundle(runtime).then(() => toast({ text: t('proj.exported') }))}>{t('proj.export')}</Button>
+        <Button icon={I.download} data-testid="proj-export" onClick={() => void downloadBundle(runtime).then(() => notify({ kind: 'result', text: t('proj.exported') }))}>{t('proj.export')}</Button>
         <NewPartMenu ws={ws.id} />
         <Menu label={t('proj.more')} items={[
           { id: 'proj-settings', label: t('proj.settings'), icon: I.settings, onSelect: () => navigate(R.wsTab(ws.id, 'settings')) },
-          { id: 'proj-people', label: t('proj.people'), icon: I.members, onSelect: () => navigate(R.wsTab(ws.id, 'members')) },
+          // people and roles: the top bar's Share dialog (S1b); the old members view is the fallback without it
+          { id: 'proj-people', label: t('proj.people'), icon: I.members, onSelect: () => { if (shellActions.share) shellActions.share(); else navigate(R.wsTab(ws.id, 'members')); } },
         ]} />
       </div>
     </header>
@@ -136,7 +137,7 @@ function ProjectTabs({ summary, tab }: { summary: ProjectSummary; tab: ProjectTa
 
 // ---------- Parts ----------
 function PartsTab({ summary }: { summary: ProjectSummary }) {
-  const { t, registry, locale, overlays } = useShell();
+  const { t, locale, overlays } = useShell();
   const verbs = useVerbs();
   const kind = useKindLabel();
   const [filter, setFilter] = useStageFilter();
@@ -147,7 +148,12 @@ function PartsTab({ summary }: { summary: ProjectSummary }) {
   if (!summary.live.length) {
     return <EmptyState icon={I.workspaces} text={t('proj.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('newpart.button')}</Button>} />;
   }
-  const groups = PART_GROUPS.map(g => ({ g, rows: shown.filter(lc => partGroup(registry.get(lc.component.type.id)?.manifest.category) === g).sort((a, b) => a.component.name.localeCompare(b.component.name, locale)) })).filter(x => x.rows.length);
+  // Building / Surroundings / Numbers and documents (shell/parts.ts); files and measurements under a collapsed row
+  const byName = (a: LoadedComponent, b: LoadedComponent) => a.component.name.localeCompare(b.component.name, locale);
+  const groups: { g: string; rows: LoadedComponent[] }[] = [
+    ...PART_GROUPS.map(g => ({ g, rows: shown.filter(lc => !isSourcePart(lc.component.type.id) && partGroup(lc.component.type.id) === g).sort(byName) })),
+    { g: 'sources', rows: shown.filter(lc => isSourcePart(lc.component.type.id)).sort(byName) },
+  ].filter(x => x.rows.length);
   const openSources = sourcesOpen || !!stage;   // a stage filter shows its sources too
   const row = (lc: LoadedComponent) => {
     const c = lc.component;

@@ -6,7 +6,8 @@
 // wiring stays available as "Edit connections" (the connections canvas, shell/canvas).
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ComponentId } from '../../core/model';
-import { Button, Dialog, EmptyState, I, Skeleton, cx, useToast } from '../../ds';
+import { Button, Dialog, EmptyState, I, Skeleton, cx } from '../../sdk/ui/kit';
+import { notify } from '../notify/notify';
 import { useShell } from '../context';
 import { TypeIcon } from '../common';
 import { R } from '../router';
@@ -184,7 +185,6 @@ function DepsTable({ summary, rows, sel, onSelect }: { summary: ProjectSummary; 
 
 function SelectionPanel({ summary, graph, sel }: { summary: ProjectSummary; graph: G; sel?: ComponentId }) {
   const { t, snap, runtime, navigate, locale, overlays } = useShell();
-  const toast = useToast();
   const rx = ext(runtime);
   const ws = summary.state.workspace.id;
   const top = snap.undo.at(-1);
@@ -225,7 +225,7 @@ function SelectionPanel({ summary, graph, sel }: { summary: ProjectSummary; grap
         ) : <p className="pj-hint">{t('deps.noEffect')}</p>}
         <div className="pj-panel__actions">
           {reviewItem && <Button variant="primary" onClick={() => navigate(R.component(ws, reviewItem.component))}>{t('deps.reviewPart', { part: reviewItem.name ?? name(reviewItem.component) })}</Button>}
-          <Button icon={I.undo} data-testid="deps-undo-all" onClick={() => { runtime.undo(); toast({ text: t('deps.undone'), action: { label: t('deps.redo'), onClick: () => runtime.redo() } }); }}>{t('deps.undoAll')}</Button>
+          <Button icon={I.undo} data-testid="deps-undo-all" onClick={() => { runtime.undo(); notify({ kind: 'refreshed', text: t('deps.undone'), action: { label: t('deps.redo'), run: () => runtime.redo() } }); }}>{t('deps.undoAll')}</Button>
         </div>
       </> : <p className="pj-hint">{t('deps.noChange')}</p>}
       <div className="pj-panel__actions">

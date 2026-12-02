@@ -1445,3 +1445,19 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
 - **Review fixes (S5, second commit):**
   - `shell/main.tsx`: the `./flowsMount` import also brings in `StartingPointRecorder`, and `<StartingPointRecorder />` is mounted next to `<WorkflowAutoAssign />` (both marked `// S5`). It is a changeset amender, `flows/stages.ts` `startingPointAmender`: the first edit of a project without a stored starting point saves the inferred one in the same changeset, so the stage set never flips later.
   - **Request (runtime, tech lead): `renameWorkspace(id, name)` without opening the project.** Today Projects › Rename on a project that is not open does four things: it opens that project, renames it, saves a version and then opens the previous project again.
+- **Rebase onto S1b (c1475b2) – how the conflicts were resolved:**
+  - `router.ts`: S1b's `projects` route is kept. S5's block now covers only `deps`, `history` and `workflows`, plus the redirects from `connections`, `changes` and `recycle`. `RP.projects()` returns S1b's route.
+  - `main.tsx`: `PAGES.projects` renders `ProjectsPage` from `pages/hubs.tsx`; S1b's interim page is deleted. `PAGES.create` is still `CreatePage`, which now redirects to the project page with the New-part sheet open. `StartingPointRecorder` is mounted next to `WorkflowAutoAssign`.
+  - `overlays.tsx`: S1b's `buildItems` is kept, and `globalCommands.list()` is appended to its commands (Ctrl K "Custom workflows").
+  - `pages.css`: the v1 `.sh-search` / `.sh-brand` rule in the 1100 px media query is deleted.
+- **`shell/parts.ts` (S1b) – additive edits by S5:**
+  - New `isSourcePart(typeId)` (documents, underlay, photos, survey, library).
+  - `partState(status, problems, id, opts?)` takes an optional `{ empty, source }`. An empty part returns `not-started`; an up-to-date source returns `loaded: true` (it reads "Loaded").
+  - Callers that don't pass the options get the same results as before. The new cases are tested in `parts.test.ts`.
+  - S5 now uses `PART_GROUPS`, `partGroup` and `partState` from `parts.ts`; its own copies in `projectModel.ts` are deleted.
+  - Sources appear as a collapsed "Files and measurements" row inside "Numbers and documents".
+- **i18n:**
+  - S5's Projects page keys are renamed `plist.*`, because S1b's `projects.*` keys use the same names.
+  - The part-state labels now come from S1b's `state.*` keys in `shell.ts`; S5 keeps only `state.loaded`.
+- **Notices:** S5 pages now call `notify()` instead of the toast for creating, importing, renaming, deleting and exporting projects, and for "Undo everywhere". The inherited History, recycle-bin and settings sections in `workspace.tsx` still use `useToast`; the classifying sink routes those calls.
+- **Share / People:** the project header's "People and roles" item opens S1b's Share dialog (`shellActions.share`). The rail's Projects link (`R.projects()`) opens the S5 Projects page, which now carries `data-testid="projects-row-<id>"` on each project row, as the shell-nav e2e flow expects.

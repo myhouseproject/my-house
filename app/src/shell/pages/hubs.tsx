@@ -4,7 +4,8 @@
 // CreatePage / BrowsePage are gone: their routes redirect (Create → the project's "New part" sheet, Browse → Projects).
 import { useEffect, useRef, useState } from 'react';
 import type { WorkspaceId } from '../../core/model';
-import { Button, Dialog, EmptyState, I, Icon, Input, Menu, Skeleton, cx, useToast } from '../../ds';
+import { Button, Dialog, EmptyState, I, Icon, Input, Menu, Skeleton, cx, detailsText } from '../../sdk/ui/kit';
+import { notify } from '../notify/notify';
 import { useShell } from '../context';
 import { fmtRelative } from '../format';
 import { R } from '../router';
@@ -136,7 +137,6 @@ const CARD_ICON: Record<string, string> = { 'new-house': I.layout, 'existing-pdf
  *  and dependencies plus the starting point in ONE changeset (one undo step), then the first part's editor opens. */
 function useStart() {
   const { t, snap, runtime, registry, locale, navigate } = useShell();
-  const toast = useToast();
   const [busy, setBusy] = useState<TemplateId | null>(null);
   const start = async (id: TemplateId) => {
     setBusy(id);
@@ -148,8 +148,8 @@ function useStart() {
       const plan = planTemplate(id, runtime.getSnapshot().current!, registry, locale);
       runtime.transact(plan.label, plan.commands as never);
       navigate(R.component(ws, plan.focus));   // the first part's editor – never the dependencies diagram
-      toast({ text: t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
-    } catch (e) { toast({ text: t('home2.createFailed'), tone: 'danger' }); console.warn(e); }
+      notify({ kind: 'result', text: t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length }), undo: () => runtime.undo() });
+    } catch (e) { notify({ kind: 'error', text: t('home2.createFailed'), details: detailsText(e) }); }
     finally { setBusy(null); }
   };
   return { start, busy };
@@ -157,7 +157,6 @@ function useStart() {
 
 function StartSection({ first }: { first: boolean }) {
   const { t, runtime, navigate } = useShell();
-  const toast = useToast();
   const { start, busy } = useStart();
   const file = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -183,7 +182,7 @@ function StartSection({ first }: { first: boolean }) {
           const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
           setImporting(true);
           try { const r = await runtime.importBundle(f); if (r.workspaces[0]) navigate(R.ws(r.workspaces[0])); }
-          catch (err) { toast({ text: t('home2.importFailed'), tone: 'danger' }); console.warn(err); }
+          catch (err) { notify({ kind: 'error', text: t('home2.importFailed'), details: detailsText(err) }); }
           setImporting(false);
         }} />
       </p>
@@ -199,7 +198,6 @@ export function ProjectsPage() {
   const cache = readStageCache();
   const [del, setDel] = useState<{ id: string; name: string; typed: string } | null>(null);
   const [ren, setRen] = useState<{ id: string; name: string } | null>(null);
-  const toast = useToast();
   /** Rename: the open project directly; another project is opened only for the write and the previous project is
    *  restored afterwards (the runtime has no rename-without-open yet – requested in INTERFACE_REQUESTS). */
   const rename = async (id: string, name: string) => {
@@ -209,13 +207,13 @@ export function ProjectsPage() {
       runtime.updateWorkspace(id, { name });
       // another project: save the rename as a version (autosave only runs for the open project) before switching back
       if (prev !== id) await runtime.save(t('plist.renamed', { name }));
-      toast({ text: t('plist.renamed', { name }) });
-    } catch (e) { toast({ text: t('plist.renameFailed'), tone: 'danger' }); console.warn(e); }
+      notify({ kind: 'result', text: t('plist.renamed', { name }) });
+    } catch (e) { notify({ kind: 'error', text: t('plist.renameFailed'), details: detailsText(e) }); }
     finally { if (prev && prev !== id) await runtime.openWorkspace(prev).catch(() => undefined); }
   };
   const remove = async (id: string, name: string) => {
-    try { await runtime.deleteWorkspace(id); removeStageCache(id); toast({ text: t('plist.deleted', { name }) }); }
-    catch (e) { toast({ text: t('plist.deleteFailed'), tone: 'danger' }); console.warn(e); }
+    try { await runtime.deleteWorkspace(id); removeStageCache(id); notify({ kind: 'result', text: t('plist.deleted', { name }) }); }
+    catch (e) { notify({ kind: 'error', text: t('plist.deleteFailed'), details: detailsText(e) }); }
   };
   return (
     <div className="sh-page pj-page">
@@ -238,7 +236,7 @@ export function ProjectsPage() {
                 const isOpen = snap.current?.workspace.id === id;
                 return (
                   <tr key={id}>
-                    <th scope="row"><a className="pj-partlink" href={`#/w/${encodeURIComponent(id)}`}><span>{w.name}<span className="pj-folder"> · {t('plist.parts', { n: w.components })}</span></span></a></th>
+                    <th scope="row"><a className="pj-partlink" href={`#/w/${encodeURIComponent(id)}`} data-testid={`projects-row-${id}`}><span>{w.name}<span className="pj-folder"> · {t('plist.parts', { n: w.components })}</span></span></a></th>
                     <td className="pj-dim pj-col-kind">{c ? t(`proj.kind.${c.starting}` as StringKey) : t('plist.unknown')}</td>
                     <td>{st ? <span>{st.n}/{st.m} · {st.name}</span> : <span className="pj-dim" title={t('home2.stageUnknown')}>{t('plist.unknown')}</span>}</td>
                     <td>{(isOpen ? toFixCount(snap.problems) : w.attention) > 0 ? <span className="pj-warn"><span aria-hidden="true">⚠ </span>{t('plist.toFix', { n: isOpen ? toFixCount(snap.problems) : w.attention })}</span> : <span className="pj-ok"><span aria-hidden="true">✓ </span>{t('plist.ok')}</span>}</td>
