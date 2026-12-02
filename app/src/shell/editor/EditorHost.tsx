@@ -109,7 +109,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const typeId = lc?.component.type.id ?? current?.component.type.id ?? '';
   // below 1024 px the pane overlays the canvas (never pinned) and starts closed
   const overlayPane = useMediaQuery('(max-width: 1023px)') && !isPhone;
-  const paneState = prefsState.panes[typeId] ?? { width: 340, open: !isPhone };
+  const paneState = prefsState.panes[typeId] ?? { open: !isPhone };
+  // the user's own width (resized with the splitter); the old fixed default 340 counts as "not resized"
+  const paneWidth = paneState.width && paneState.width !== 340 ? paneState.width : undefined;
   const [paneOpenLocal, setPaneOpenLocal] = useState(false);
   const paneOpen = isPhone || overlayPane ? paneOpenLocal : paneState.open;
   const setPaneOpen = (v: boolean) => (isPhone || overlayPane ? setPaneOpenLocal(v) : prefs.setPane(typeId, { open: v }));
@@ -533,10 +535,11 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       </div>
     )}
     {error && <div className="sh-edheaderr"><Banner tone="danger" glyph="✕" action={<IconButton size="sm" icon={I.close} label={t('c.close')} onClick={() => setError(null)} />}>{t('err.kept')} <details><summary>{t('err.details')}</summary>{error}</details></Banner></div>}
-    {!readOnly && plugin && !planned && isEmptyComponent(plugin, lc, outputs[lc.component.id] ?? {}) && (
-      <ModesStrip key={lc.component.id} plugin={plugin} lc={lc} onYaml={() => setDialog('text')} onForm={() => openPane('props')} />
-    )}
   </>;
+  // the empty-part strip floats over the (empty) canvas instead of pushing it down (host-canvas density, E02-F01-S02)
+  const canvasNotice = !readOnly && plugin && !planned && isEmptyComponent(plugin, lc, outputs[lc.component.id] ?? {})
+    ? <ModesStrip key={lc.component.id} plugin={plugin} lc={lc} onYaml={() => setDialog('text')} onForm={() => openPane('props')} />
+    : null;
 
   const canvas = Editor ? (
     <EditorBoundary resetKey={c.type.id + (params.at ?? '')} fallback={e => <FallbackEditor kind="error" detail={e} onRetry={() => setParams({})} />}>
@@ -570,9 +573,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     <>
       <EditorFrameV2
         chrome={chrome} locale={locale} t={t} mode={mode} onMode={setMode} activeTab={activeTab} onTab={pickTab}
-        undo={undo} redo={redo} ribbonExtra={ribbonExtra} banners={banners}
+        undo={undo} redo={redo} ribbonExtra={ribbonExtra} banners={banners} canvasNotice={canvasNotice}
         canvas={canvas} canvasLabel={`${t('ed2.canvas')}: ${c.name}`} canvasSummary={msg(locale, chrome.canvasSummary)} onCanvasKeyDown={onCanvasKeyDown}
-        panes={panes} pane={pane} onPane={openPane} paneWidth={paneState.width} onPaneWidth={w => prefs.setPane(typeId, { width: w })}
+        panes={panes} pane={pane} onPane={openPane} paneWidth={paneWidth} onPaneWidth={w => prefs.setPane(typeId, { width: w ?? undefined })}
         anchors={anchors}
         status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
         interacting={interacting} focusMode={focusMode} readOnly={readOnly} overlayPane={overlayPane}

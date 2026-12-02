@@ -86,14 +86,20 @@
   --control-h: 36px;
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
 
-  /* v2 layout (ux-v2.md §3, §4, §12): top bar, rail, ribbon rows, pane, pane switcher, status bar */
+  /* v2 layout (ux-v2.md §3, §4, §12): top bar, rail, ribbon, pane, pane switcher, status bar. Host-canvas density
+     (E02-F01-S02): one 40 px ribbon row, pane ≤ 320 px (20.5 % of the window, ≥ 260, resizable to 640), 72 px switcher,
+     24 px status bar, 48 px icon rail while an editor is open. */
   --topbar-h: 48px;
   --rail-w: 72px;
+  --rail-w-editor: 48px;
   --ribbon-tabs-h: 36px;
+  --ribbon-h: 40px;
   --command-h: 32px;
-  --pane-w: 340px;
+  --pane-w: 320px;
+  --pane-min-w: 260px;
+  --pane-max-w: 640px;
   --pane-switcher-w: 72px;
-  --status-bar-h: 28px;
+  --status-bar-h: 24px;
   --segmented-h: 26px;
 
   /* motion */

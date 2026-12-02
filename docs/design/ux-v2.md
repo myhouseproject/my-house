@@ -92,7 +92,7 @@ pane).
 
 A "Skip to content" link is the first focusable element.
 
-### 3.2 Left rail — 72 px, icon + label under it (12 px text)
+### 3.2 Left rail — 72 px, icon + label under it (12 px text); 48 px icons only while an editor is open
 
 | Group | Items |
 |---|---|
@@ -102,7 +102,8 @@ A "Skip to content" link is the first focusable element.
 
 The current item has `aria-current="page"`, tint `--accent-tint` and a 3 px accent bar. There is no flyout and no
 tab strip above the page: the rail's open-parts group *is* the list of open parts. Closing a part: context menu or
-`Ctrl W`.
+`Ctrl W`. While an editor is open the rail narrows to 48 px and shows icons only (the label stays the accessible name
+and the tooltip) – host-canvas density, E02-F01-S02.
 
 ### 3.3 Pages
 
@@ -152,11 +153,10 @@ Mockups: `Plan.dc.html` (reference), `View3D.dc.html`, `Site.dc.html`, `Sheets.d
 
 ```
 ┌ top bar ───────────────────────────────────────────────────────────────────────┐
-│ rail │ RIBBON  [Tab][Tab][Tab]                          Undo Redo  [Basic|Pro] │
-│      │         tool tool tool tool tool tool │ action action …                 │
+│ rail │ RIBBON [Tab][Tab][Tab] │ tool tool tool │ action …   Undo Redo [Basic|Pro] │
 │      ├──────────────────────────────────────────────┬───────────────┬─────────┤
 │      │ CANVAS                                        │ PANE (one)    │ PANE    │
-│      │   ┌ on-object toolbar: 4 actions + More ┐     │ 340 px        │ SWITCHER│
+│      │   ┌ on-object toolbar: 4 actions + More ┐     │ 260–320 px    │ SWITCHER│
 │      │   └─────────────────────────────────────┘     │               │ 72 px   │
 │      │ [view bar: bottom-left]                       │               │         │
 │      ├──────────────────────────────────────────────┴───────────────┴─────────┤
@@ -187,6 +187,11 @@ panes.
 
 ### 4.2 Ribbon
 
+- **One 40 px row** (host-canvas density, E02-F01-S02): tabs, then the active tab's commands, then the trailing
+  command, Undo / Redo and Basic | Pro. *Mockup parity:* the mockups draw the tabs above the commands (two rows,
+  ~83 px); v2 puts them in one row like the Office simplified ribbon / Fabric command bar so the canvas keeps ≥ 60 %
+  (pane open) / ≥ 80 % (closed) of a 1440×900 window. When the row does not fit it wraps; below 1360 px of ribbon
+  width the tool letters and the Undo / Redo words hide first (still in the tooltip and the accessible name).
 - Tabs are a `tablist` (roving tabindex, arrows move, `Home`/`End`); the command row is a `toolbar` labelled with
   the tab name. The first tab holds the drawing tools; the conventional last tab is **Check**.
 - A **tool** shows its shortcut letter next to the label (V, W, R, D, O, M) and exposes it via `aria-keyshortcuts`.
@@ -209,11 +214,16 @@ panes.
 - A vertical, **labelled** switcher (icon + word) sits at the far right: Properties, Check (n), List, Catalog,
   Comments. Exactly **one** pane is open. Clicking the active item collapses the pane (`aria-expanded`,
   `aria-controls`); `Ctrl .` toggles the last pane.
-- Pane width 340 px (resizable 260–640, also by keyboard). Under 1024 px the pane overlays the canvas.
+- Pane width: 20.5 % of the window between 260 and 320 px by default (295 px at 1440, 262 px at 1280); the splitter
+  resizes it 260–640 by pointer or keyboard (arrows 20 px, Shift 80 px, `Home`/`End` narrowest/widest, `Enter` or
+  double-click = default) and the width is remembered per user and editor type. Under 1024 px the pane overlays the
+  canvas.
 - Each pane has a title and a one-line subtitle naming its subject ("Room selected on the plan").
 - Selecting an element opens Properties only if a pane is already open; it never steals focus from the canvas.
 
 ### 4.5 Status bar
+
+One 24 px line (links inside it are 24 px high).
 
 Left: the tool hint ("Selected: Living room. Double-click a dimension to type it."). Right: what happened
 elsewhere as a result of the user's work ("Updated 5 linked parts · **Show changes**", "Updating A-02, a few
@@ -375,8 +385,9 @@ the only boundary of an interactive control. Text colours: `--ink` `#111827`, `-
 `#9AA3AF` and lighter are never used for text. Status colours: To fix = warning pair (`#7A4E00` on `#FDF6E7`),
 Up to date / Done = success pair (`#1B5E3F`), always with a word, never colour alone.
 
-Dimensions: top bar 48, rail 72, ribbon tab row 36, command 32, pane switcher 72, pane 340, status bar 28,
-segmented control 26 (inside a ≥ 32 px row).
+Dimensions: top bar 48, rail 72 (48 while an editor is open), ribbon 40 (one row), command 32, pane switcher 72,
+pane 260–320 by default (resizable to 640), status bar 24, segmented control 26 (inside a ≥ 32 px row). Canvas share
+at 1440×900: ≥ 60 % with the pane open, ≥ 80 % closed (e2e `host-canvas`).
 
 ## 13. Keyboard and accessibility (WCAG 2.2 AA)
 

@@ -31,7 +31,9 @@ export const monogram = (name: string) => name.split(/[\s–-]+/).filter(w => /\
 
 // ---------- preferences (local to this browser; not project data) ----------
 export interface RecentEntry { ws: WorkspaceId; id: ComponentId; name: string; type: string; at: string }
-export interface PaneState { width: number; open: boolean }
+/** width: set only when the user resized the pane (else the frame uses its default, 20.5 % of the window between 260 and
+ *  320 px – host-canvas density). The old fixed default 340 is read as "not resized" (it was stored on every toggle). */
+export interface PaneState { width?: number; open: boolean }
 export interface Prefs {
   locale: Locale; recent: RecentEntry[]; favourites: { ws: WorkspaceId; id: ComponentId }[]; pinnedWs: WorkspaceId[]; openWs: WorkspaceId[]; lastWs?: WorkspaceId;
   /** E01-F01-S03 open component tabs. */
@@ -72,7 +74,7 @@ export function createPrefs(storage: Pick<Storage, 'getItem' | 'setItem'> | null
     openWorkspace: (ws: WorkspaceId) => { if (state.openWs[0] !== ws || state.lastWs !== ws) set({ lastWs: ws, openWs: [ws, ...state.openWs.filter(w => w !== ws)].slice(0, 3) }); },
     setTabs: (tabs: TabsState) => set({ tabs }),
     setDisplay: (d: Partial<DisplayPrefs>) => set({ display: { ...state.display, ...d } }),
-    setPane: (typeId: string, p: Partial<PaneState>) => set({ panes: { ...state.panes, [typeId]: { ...{ width: 340, open: true }, ...state.panes[typeId], ...p } } }),
+    setPane: (typeId: string, p: Partial<PaneState>) => set({ panes: { ...state.panes, [typeId]: { ...({ open: true } as PaneState), ...state.panes[typeId], ...p } } }),
     setMode: (mode: 'basic' | 'pro') => set({ mode }),
     setDevMode: (v: boolean) => set({ devMode: v }),
     dismiss: (id: string) => set({ dismissed: [...state.dismissed.filter(x => x !== id), id].slice(-200) }),

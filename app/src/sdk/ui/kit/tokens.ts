@@ -24,7 +24,11 @@ export const COLORS = {
 export const SHAPE = { radiusCard: 10, radiusControl: 6, radiusPill: 999, controlH: 36, controlHTouch: 44, spacing: [4, 8, 12, 16, 24, 32, 48] } as const;
 
 /** v2 layout dimensions in px (ux-v2.md §12) – mirrored as --topbar-h, --rail-w, … in tokens.css. */
-export const LAYOUT = { topbarH: 48, railW: 72, ribbonTabsH: 36, commandH: 32, paneW: 340, paneSwitcherW: 72, statusBarH: 28, segmentedH: 26 } as const;
+/** v2 layout (ux-v2.md §3, §4, §12). Host-canvas density (E02-F01-S02): one 40 px ribbon row (tabs + commands), a pane of
+ *  20.5 % of the window between paneMinW and paneW (user-resizable to paneMaxW), a 72 px pane switcher, a 24 px status bar
+ *  and a 48 px icon rail while an editor is open – the canvas gets ≥ 60 % of a 1440×900 window with the pane open and
+ *  ≥ 80 % with it closed. */
+export const LAYOUT = { topbarH: 48, railW: 72, railWEditor: 48, ribbonTabsH: 36, ribbonH: 40, commandH: 32, paneW: 320, paneMinW: 260, paneMaxW: 640, paneSwitcherW: 72, statusBarH: 24, segmentedH: 26 } as const;
 
 /** Text/background and boundary pairs the product relies on, with the WCAG minimum each must meet
  *  (ds/tokens.test.ts computes every ratio). 4.5 = body text (1.4.3), 3 = large text / non-text (1.4.11). */

@@ -1,6 +1,9 @@
-// Ribbon (ux-v2 spec §4.2, mockup Plan.dc.html): a tablist of ≤ 3 task tabs with Basic | Pro on the right, and
-// below it the active tab's commands as one toolbar (roving tabindex) with the trailing command and Undo / Redo on
-// the right. Commands always show icon + label; tools show their letter (aria-keyshortcuts).
+// Ribbon (ux-v2 spec §4.2, mockup Plan.dc.html): ONE 40 px row (host-canvas density, E02-F01-S02 – like the Office
+// simplified ribbon / the Fabric command bar): the tablist of ≤ 3 task tabs, then the active tab's commands as one
+// toolbar (roving tabindex, the tabpanel), the trailing command, Undo / Redo and Basic | Pro on the right. Commands
+// always show icon + label; tools show their letter (aria-keyshortcuts). When the row is too narrow it wraps (reflow);
+// below 1360 px of ribbon width the tool letters and the Undo / Redo words are hidden first (they stay in the tooltip
+// and in the accessible name / aria-keyshortcuts).
 import { useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { ChromeCommand, ChromeTab } from '../../../sdk/chrome';
 import { Icon, I, Segmented, cx, rovingIndex } from '../../../sdk/ui/kit';
@@ -66,7 +69,7 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
   if (!tabs.length && !(trailing && trailing.length)) {
     return (
       <div className="ev2-ribbon is-slim" role="region" aria-label={labels.ribbon} data-f6-region="ribbon">
-        <div className="ev2-ribbon__tabs">
+        <div className="ev2-ribbon__bar">
           <span className="ds-grow" />
           {extra}
           {histBar}
@@ -77,7 +80,7 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
   }
   return (
     <div className="ev2-ribbon" role="region" aria-label={labels.ribbon} data-f6-region="ribbon">
-      <div className="ev2-ribbon__tabs">
+      <div className="ev2-ribbon__bar">
         {tabs.length > 0 && (
           <div ref={tabsRef} role="tablist" aria-label={labels.tabs} className="ev2-tablist" onKeyDown={onTabKey}>
             {tabs.map(t => (
@@ -88,15 +91,14 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
             ))}
           </div>
         )}
-        <span className="ds-grow" />
+        <div className="ev2-ribbon__row" {...(cur ? { id: panelId, role: 'tabpanel', 'aria-labelledby': `${uid}-tab-${cur.id}` } : {})}>
+          {cur && <CommandRow commands={cur.commands} label={T(cur.label)} locale={locale} />}
+          <span className="ds-grow" />
+          {trailing && trailing.length > 0 && <CommandRow commands={trailing} label={T(trailing[0].label)} locale={locale} className="ev2-trailing" />}
+          {histBar}
+        </div>
         {extra}
         <Segmented size="sm" label={labels.mode} value={mode} onChange={onMode} options={[{ value: 'basic', label: labels.basic }, { value: 'pro', label: labels.pro }]} />
-      </div>
-      <div className="ev2-ribbon__row" {...(cur ? { id: panelId, role: 'tabpanel', 'aria-labelledby': `${uid}-tab-${cur.id}` } : {})}>
-        {cur && <CommandRow commands={cur.commands} label={T(cur.label)} locale={locale} />}
-        <span className="ds-grow" />
-        {trailing && trailing.length > 0 && <CommandRow commands={trailing} label={T(trailing[0].label)} locale={locale} className="ev2-trailing" />}
-        {histBar}
       </div>
     </div>
   );

@@ -1900,3 +1900,28 @@ same field frame as `Input`, keeps line breaks; used for the room card's Notes.
 - **Review fixes (S4a):** `edges` were dropped by every Properties put (silent shape change) – fixed with tests; the shape
   without a stored ridge direction falls back to the longer side of the level (kernel default); `ModelViewer` disposes
   the renderer and removes its canvas when the start fails after attaching it (no orphan WebGL contexts on "Try again").
+
+## host-canvas – host frame density (E02-F01-S02 / E02-F06-S05)
+
+- **Problem:** at 1440×900 the canvas region had 50–54 % of the window with the pane open and 68–73 % closed (floor
+  plan, 3D, finishes, sheets – same host layout; the floor plan's empty-part strip took another 47 px). Answers the
+  S4a request (1) above.
+- **Done (host):** one 40 px ribbon row (tabs | commands … trailing · Undo Redo · Basic|Pro; wraps when it does not fit,
+  tool letters and Undo / Redo words hide below 1360 px of ribbon width); status bar 24 px; pane default 20.5 % of the
+  window between 260 and 320 px (`defaultPaneWidth`), splitter keys arrows / Shift / Home / End / Enter, double-click
+  = default, width stored only when the user resizes (`PaneState.width` optional; a stored 340 – the old default that
+  every toggle used to write – counts as "not resized"); pane switcher 72 px including its border (was 72 + 16), active
+  item no longer bold (labels fit at 12 px); the empty-part strip (`ModesStrip`) floats over the empty canvas
+  (`EditorFrameV2` prop `canvasNotice`) instead of pushing it down. Tokens: `--ribbon-h` 40, `--status-bar-h` 24,
+  `--pane-w` 320, `--pane-min-w` 260, `--pane-max-w` 640, `--rail-w-editor` 48 (`LAYOUT` mirrored).
+- **Result (1440×900, Basic = Pro):** 62.3 % pane open / 80.3 % closed in plan, 3D, plot, finishes and sheets
+  (1280×800: 60.3 % / 77.9 % – the targets are defined at 1440×900). e2e flow `host-canvas` fails below 60 / 80 %.
+- **Outside the host frame (S1b owns the rail, minimal):** `shell/main.tsx` sets `.is-editor` on `.sh-app` on the
+  component route; `shell/chrome.tsx` rail items get `title={label}` (tooltip while the labels are hidden). The 48 px
+  icon rail itself is CSS in `shell/css/editor.css` (`.sh-app.is-editor`), S1b's `chrome.css` is unchanged. S1b may
+  move it into `chrome.css` or make it a user choice.
+- **Editors with hard-coded heights (not changed, for their stages):** `types/lighting/lighting.css` `.el-side
+  { max-height: calc(100vh - 200px) }`, `types/furnishing/furnishing.css` `.fu-cat, .fu-side { max-height: calc(100vh -
+  160px) }` – legacy side panels sized against the old chrome; they should fill the canvas region / move to panes.
+- **Not done:** a real overflow menu for the ribbon row (it wraps to a second row when a tab's commands do not fit –
+  e.g. long Insert labels below ~1250 px); the top bar (48 px, S1b) is unchanged.

@@ -151,7 +151,7 @@ function Shell() {
   }
 
   return (
-    <div className={'ds-root sh-app' + (full ? ' is-full' : '')}>
+    <div className={'ds-root sh-app' + (full ? ' is-full' : '') + (route.page === 'component' ? ' is-editor' : '')}>
       <a className="sh-skip" href="#sh-main">{t('shell.skip')}</a>
       <TopBar />
       <EnginePanelHost />

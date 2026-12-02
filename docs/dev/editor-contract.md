@@ -5,8 +5,7 @@ An editor **declares** its chrome; the shell **renders** it. The editor renders 
 implementation: [`app/src/shell/dev/DemoEditor.tsx`](../../app/src/shell/dev/DemoEditor.tsx).
 
 ```
-ribbon      [Tab][Tab][Tab]                         [variant] [Basic|Pro]
-            tool tool tool │ action action  More tools ▾      trailing  Undo Redo
+ribbon      [Tab][Tab][Tab] │ tool tool │ action  More tools ▾   trailing  Undo Redo  [variant] [Basic|Pro]   (one 40 px row)
 canvas  ┌───────────────────────────────────────┐ ┌ pane (one) ┐ ┌ switcher ┐
         │   ┌ Actions for: Living room ───────┐ │ │ title      │ │Properties│
         │   └ 4 actions + More ───────────────┘ │ │ subtitle   │ │Check (2) │

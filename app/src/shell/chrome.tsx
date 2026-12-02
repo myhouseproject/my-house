@@ -137,7 +137,7 @@ export function Rail() {
   });
 
   const item = (key: string, icon: string, label: string, to: string, testid: string) => (
-    <a key={key} href={to} className={cx('sh-rail__item', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid}>
+    <a key={key} href={to} className={cx('sh-rail__item', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} title={label}>
       <span className="sh-rail__icon"><Icon d={icon} size={20} /></span>
       <span className="sh-rail__label">{label}</span>
     </a>
