@@ -6,11 +6,11 @@
 //   planNorthOf        the project north published by the connected floor plan(s) (Geometry.Level@1.4 northDeg)
 //   defaultRotation    bearing that lays the building's long axis along the own parcel's long axis (not the default
 //                      any more – one project north: the building arrives as the plan's north arrow says)
-//   placementCheck     outside-the-parcel test + distances to each boundary vs WT 2026 § 11 (4 m / 3 m) and setbacks
+//   placementCheck     re-exported from ./boundary (per wall, per side, with the exceptions)
 // Plan axes: x has grid bearing `rotationDeg` (clockwise from grid north), y has bearing `rotationDeg + 90`.
-import { convergenceDeg, distToSegment, pointInPolygon, polygonArea, projectToGrid, toLonLat, type GridCrs, type XY } from '../../contracts/geo';
-import { frameOf, toPcs } from './compute';
-import type { GeoPart, SitePart } from './model';
+import { convergenceDeg, polygonArea, projectToGrid, toLonLat, type GridCrs, type XY } from '../../contracts/geo';
+import { frameOf } from './compute';
+import type { GeoPart } from './model';
 
 const norm360 = (d: number) => ((d % 360) + 360) % 360;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -103,64 +103,5 @@ export function defaultRotation(parcelGrid: XY[] | null | undefined, footprintPc
   return r3(((((beta - phi) % 180) + 180) % 180));
 }
 
-// ---------- boundary distances: WT 2026 § 11 ust. 1 (3 m, wall) and ust. 2 pkt 1 (4 m, windows/doors facing the boundary);
-// formerly WT 2002 § 12 ust. 1 pkt 1–2 – verified 2026-12-01 (kernel/rules/pack.ts lists the sources) ----------
-export const WT_WITH_OPENINGS_MM = 4000;
-export const WT_BLANK_WALL_MM = 3000;
-
-export interface OpeningLite { type: 'window' | 'door' | 'passage'; footprint: XY[] }
-export interface EdgeCheck {
-  parcel: string; edge: number; distance_mm: number;
-  /** Larger of the WT minimum and any setback line drawn for this edge. */
-  required_mm: number;
-  /** true/false = windows or doors face this edge; null = no opening data (4 m assumed). */
-  openings: boolean | null;
-  setback_mm: number;
-  warn: boolean;
-}
-export interface PlacementCheck { outside: boolean; parcel: string | null; edges: EdgeCheck[]; warnings: string[] }
-
-const fmtM = (mm: number) => (mm / 1000).toFixed(2).replace('.', ',');
-
-/** Does any window/door face boundary segment a–b from the wall nearest to it? (all PCS mm) */
-function facingOpenings(openings: OpeningLite[], a: XY, b: XY, dist_mm: number): boolean {
-  const ex = b[0] - a[0], ey = b[1] - a[1], el = Math.hypot(ex, ey) || 1;
-  return openings.some(o => {
-    if (o.type === 'passage' || o.footprint.length < 2) return false;
-    const la = longAxis(o.footprint)?.dir ?? [1, 0];
-    const parallel = Math.abs((la[0] * ex + la[1] * ey) / el) > Math.cos((30 * Math.PI) / 180);
-    const c = footprintCentre(o.footprint);
-    return parallel && distToSegment(c, a, b) <= dist_mm + 1000;   // in the wall closest to that boundary
-  });
-}
-
-/**
- * Footprint (PCS mm) against the own parcel(s): outside test and per-edge distances with the WT 2026 § 11 minimum
- * (4 m for a wall with windows/doors facing the boundary, 3 m for a blank wall; 4 m when openings are unknown)
- * and any setback lines of the parcel.
- */
-export function placementCheck(p: SitePart, footprintPcs: XY[] | null | undefined, openings?: OpeningLite[] | null): PlacementCheck {
-  const none: PlacementCheck = { outside: false, parcel: null, edges: [], warnings: [] };
-  if (!p.geo || !footprintPcs || footprintPcs.length < 3) return none;
-  const own = p.parcels.filter(x => x.role === 'own').map(x => ({ x, ring: x.outline.map(q => toPcs(p.geo!, x.crs, q)) }));
-  if (!own.length) return none;
-  const inside = (ring: XY[]) => footprintPcs.every(q => pointInPolygon(q, ring)) && !ring.some(q => pointInPolygon(q, footprintPcs));
-  const host = own.find(o => inside(o.ring)) ?? own.find(o => footprintPcs.some(q => pointInPolygon(q, o.ring))) ?? own[0];
-  const outside = !inside(host.ring);
-  const warnings: string[] = [];
-  if (outside) warnings.push('Część obrysu budynku leży poza granicą działki.');
-  const edges: EdgeCheck[] = host.ring.map((a, i) => {
-    const b = host.ring[(i + 1) % host.ring.length];
-    const d = Math.round(Math.min(...footprintPcs.map(q => distToSegment(q, a, b))));
-    const op = openings ? facingOpenings(openings, a, b, d) : null;
-    const wt = op === false ? WT_BLANK_WALL_MM : WT_WITH_OPENINGS_MM;
-    const sb = Math.max(0, ...p.setbacks.filter(s => s.parcel === host.x.id && (!s.edges || s.edges.includes(i))).map(s => s.distance_mm));
-    const required = Math.max(wt, sb);
-    return { parcel: host.x.id, edge: i, distance_mm: d, required_mm: required, openings: op, setback_mm: sb, warn: outside || d < required - 0.5 };
-  });
-  for (const e of edges) if (!outside && e.warn) {
-    const why = e.setback_mm >= e.required_mm && e.setback_mm > 0 ? 'linia odsunięcia' : e.openings === false ? 'WT 2026 § 11 ust. 1: ściana bez otworów' : e.openings ? 'WT 2026 § 11 ust. 2: ściana z oknami/drzwiami' : 'WT 2026 § 11 ust. 2: przyjęto ścianę z oknami/drzwiami';
-    warnings.push(`Bok ${e.edge + 1}: ${fmtM(e.distance_mm)} m od granicy – wymagane ${fmtM(e.required_mm)} m (${why}).`);
-  }
-  return { outside, parcel: host.x.id, edges, warnings };
-}
+// boundary distances (WT 2026 § 11–12) live in ./boundary.ts – the engine check loads them at boot
+export { placementCheck, edgeBasis, edgeWhy, fmtM, type EdgeCheck, type PlacementCheck, type Wall } from './boundary';

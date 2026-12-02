@@ -1811,3 +1811,55 @@ same field frame as `Input`, keeps line breaks; used for the room card's Notes.
 - Checks now carry English `text` + `basis` (all "To consider", good tiling practice); the variant summary is English.
 - Not owned, still Polish: `kernel/tiles` quantity derivations (shown only in Pro › Technical data) and
   `sdk/drawing` finish legend labels / `finishKind().label.pl` (room drawings' legend). Owners: kernel / sdk.
+## UXV2-S4b – site editor on the editor contract (wave 4) · API requests and notes
+- **No change to `sdk/chrome.ts`, `sdk/frame.ts` or the host.** `types/site` uses only contract 1.0: `useEditorChrome`,
+  `frame.setObjectAnchor`, `openPane`, `report`, `notify` (warnings only), `onReveal`, `dispatchGrouped`, `action` /
+  `shortcut`, `PropsSection` tiers, `data-canvas-focus`. Files: `types/site/editor.tsx` (canvas only),
+  `types/site/ui/{chrome.ts,PropsPane.tsx,ListPane.tsx,balance.ts,chrome.test.tsx}`, `types/site/checks.ts`.
+- **Finding m-k (stale distance remark) – cause and fix.** The editor ran `placementCheck` once when the building was
+  placed and pushed the result through `frame.notify` (page banner) and its own message line; neither was recomputed
+  on rotate / move / undo, so the banner kept 3.51 m while the drawing showed 3.11 m. The engine check
+  (`site.placement`) only covered drawn setback lines. Now: no remark is computed in the editor; `types/site/checks.ts`
+  runs the WT 2026 §11 boundary check (4 m with windows/doors – §11 ust. 2 pkt 1, 3 m without – §11 ust. 1, 4 m
+  assumed without window data; setback lines win when larger) after every command, with English `Problem.text`,
+  `basis` and a one-click "Move the building … away" fix (`site.nudgeGeo`). Remarks are pinned to
+  `<ws>/<site>#building` (shown by the host at the top of Properties when the building is selected) and parcels to
+  `<ws>/<site>#parcel-<id>`; remark ids are per edge (`site.boundary.<parcel>.<edge>`) so the Check pane updates in
+  place. e2e `site-plot` asserts the Check pane names the drawn distance before and after a keyboard rotation and
+  after Ctrl Z.
+- **Contract (done here, additive, AGENTS.md rule 3): SitePlacement@1.1.0** (`contracts/site.ts`, `contracts/index.ts`,
+  `contracts/site.test.ts`) – optional `facades: { urn?, footprint, openings: boolean | null }[]`: the outside walls of the
+  placed building with a per-wall openings flag (null = the plan gives no window data). 1.0.0 stays registered
+  (SUPERSEDED_V1). Chosen over a site-private extra key: a check can only read the part's own declared outputs, and a
+  per-wall FLAG (not the openings) means moving a window along its wall does not re-hash `site` for consumers (model,
+  garden) – only wall geometry (which already changes `footprint`) or the first / last opening of a wall does.
+- **Boundary check after the code review (`types/site/boundary.ts`, boot):** per outside wall and per plot side, segment to
+  polygon both ways (reflex plot corners), 4 m for a wall with windows/doors FACING the side (host wall direction,
+  never the opening's outline), 3 m otherwise; side roles (`ParcelPart.edgeRoles`, command `site.setEdgeRole`:
+  neighbouring building plot – default – or road: no WT minimum, setback line only); exceptions for blank walls
+  (`SetbackPart.kind: 'allowance'` from the local plan: 1.5 m or on the boundary; plot ≤ 16 m wide along its marked
+  road side); unconfirmed exceptions for blank walls at ≥ 1.5 m or on the boundary (no local plan notes, unmarked
+  narrow plot, no 16 × 16 m square – unverified) → "To consider"; a windowed wall below 4 m is always "To fix"; ≤ 50 mm = on the boundary, never outside; worst violation per side. The "Move the
+  building away" fix is simulated with the same check and offered only when it clears the side without a new
+  warning; otherwise the remark says the plot is too narrow for both minimum distances. Citations keep "verify in
+  WT 2026" where paragraph numbers are not verified.
+- **Boot bundle:** the check needs only `boundary.ts`; the editor-only placement helpers (`placement.ts`) stay lazy.
+- **Moved out of the editor:** the `st-toolbar` icon row and the `st-side` tab panel (Parcel · Placement · Layers ·
+  Context · Terrain · Sun · Files) are gone. The sections live in the Properties pane, opened by the ribbon
+  (Insert › Background map → layers, Neighbouring buildings → surroundings, Terrain heights → terrain; Check › Sun and
+  shadow → sun; Ctrl K "Import or export files"). Pan is the default gesture (drag always pans; Ctrl K "Pan the map",
+  V). Place info → More tools. CRS / cursor E N / scale → status facts (Pro). Offline / failing map layers → a kit
+  `Banner` on the canvas. Basic shows "Rotation" and "Ground floor level (m above sea level)"; Pro shows "x-axis
+  bearing (° from grid north)", "±0.00 elevation (m, EVRF2007)" and the coordinate-system fields. Grid label on the
+  map: "Grid squares: 10 km" (was "siatka 10 km").
+- **Keyboard (map):** arrows pan, + / − zoom, Enter picks the map centre in Place / Pick / Info / Draw; with Move
+  building (M) the arrows move the building 10 cm (Shift 1 m) and `[` `]` rotate it 1° (`{` `}` 0.1°) about the
+  footprint centre (finding m3 pivot kept) – consecutive moves / turns are one undo step; Esc returns to panning, then
+  clears the selection. Place building P, Plot boundary G.
+- **Mockup gaps (not built – no command exists today):** Select V on the plot, terrain editing (Teren T), Driveway and
+  path, Terrace, Fence, Dimension on the site, Plants / Shed / From catalog, Neighbour building drawing, Compare
+  variants, the Catalog pane (plants), plot balance limits from the local plan (E13-F01-S02 – the balance shows plot
+  area, footprint, built-up share and nearest boundary; biologically active / paved shares are "—" with the reason).
+- **Edits outside `types/site`:** `shell/editor/v2/v2.test.tsx` (site left the legacy-ribbon list),
+  `docs/dev/e2e/run.mjs` (new flow `site-plot`), `docs/dev/a11y/audit.mjs` (creates a Site part in the seeded project;
+  pages `site-props`, `site-list`, `site-props-pro`), this file.

@@ -8,7 +8,8 @@ import { MapBackground, SiteFeatures, SitePlacement, Terrain, terrainHeightAt, t
 import { contracts } from '../../contracts';
 import site from './index';
 import { PLAN, SAMPLE, siteComponent } from './fixtures';
-import { boundaryDistances, offsetPolygon, sitePart, siteProblems } from './compute';
+import { boundaryDistances, offsetPolygon, sitePart } from './compute';
+import { checks, siteProblems } from './checks';
 import { SitePartSchema } from './model';
 import { prismShadow, shadowVector, sunPosition, sunTimes, warsawOffset } from './sun';
 
@@ -85,8 +86,16 @@ describe('placement and setbacks (E24-F01-S03/S05)', () => {
     const c2 = { ...comp(), parts: moved };
     const ps = siteProblems(sitePart(moved), 'site', out<SP>(c2, 'site').footprint as [number, number][]);
     expect(ps).toHaveLength(1);
-    expect(ps[0]).toMatchObject({ severity: 'warning', id: 'site.setback.s1' });
-    expect(ps[0].message).toContain('3,00 m');
+    expect(ps[0]).toMatchObject({ severity: 'warning', id: 'site.boundary.000000_0.0000.1.2', urn: 'local/site#building', basis: { kind: 'regulation' } });
+    expect(ps[0].message).toContain('3.00 m from boundary 3');
+    expect(ps[0].fix?.command).toMatchObject({ type: 'site.nudgeGeo', payload: { de: 0, dn: -1.01 } });
+    // the engine check reads the current placement from the outputs: rotate → the remark follows (finding m-k)
+    const rot = applyCommand(site, c2, 'site.nudgeGeo', { dRot: -5 });
+    const c3 = { ...comp(), parts: rot };
+    const ps3 = checks[0].run({ typeVersion: '1', componentId: 'site', workspace: 'demo', settings: {}, log: () => undefined }, rot, { site: out<SP>(c3, 'site') });
+    expect(ps3).toHaveLength(1);
+    expect(ps3[0].urn).toBe('demo/site#building');
+    expect(ps3[0].message).not.toBe(ps[0].message);
     const away = applyCommand(site, comp(), 'site.nudgeGeo', { de: 40 });
     expect(siteProblems(sitePart(away), 'site', out<SP>({ ...comp(), parts: away }, 'site').footprint as [number, number][])[0].id).toBe('site.outside');
   });

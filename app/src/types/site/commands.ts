@@ -40,7 +40,7 @@ export const nudgeGeo = defineCommand<{ de?: number; dn?: number; dRot?: number;
 export const clearGeo = defineCommand<Record<string, never>>({
   type: 'site.clearGeo', schema: z.object({}).strict(),
   update: (_c, parts) => put(parts, { ...ok(parts), geo: null }),
-  describe: { pl: 'Usunięcie osadzenia na mapie (czysty arkusz)', en: 'Remove geo placement (raw canvas)' },
+  describe: { pl: 'Usunięcie osadzenia na mapie (czysty arkusz)', en: 'Remove the placement on the map' },
   examples: () => [{}],
 });
 
@@ -85,6 +85,22 @@ export const setParcelRole = defineCommand<{ id: string; role: 'own' | 'neighbou
   describe: (a, l) => (l === 'pl' ? `Działka ${a.id}: ${a.role === 'own' ? 'inwestora' : 'sąsiednia'}` : `Parcel ${a.id}: ${a.role}`),
   examples: parts => ok(parts).parcels.slice(0, 1).map(x => ({ id: x.id, role: 'neighbour' as const })),
   fuzz: (parts, r) => ok(parts).parcels.slice(0, 1).map(x => ({ id: x.id, role: r.pick(['own', 'neighbour'] as const) })),
+});
+
+export const setEdgeRole = defineCommand<{ parcel: string; edge: number; role: 'neighbour' | 'road' }>({
+  type: 'site.setEdgeRole', schema: z.object({ parcel: z.string(), edge: z.number().int().min(0), role: z.enum(['neighbour', 'road']) }),
+  update: (_c, parts, a) => {
+    const p = ok(parts), par = p.parcels.find(x => x.id === a.parcel);
+    if (!par) throw new Error(`No plot ${a.parcel}`);
+    if (a.edge >= par.outline.length) throw new Error('Side number outside the plot outline');
+    const roles = Array.from({ length: par.outline.length }, (_, i) => par.edgeRoles?.[i] ?? null);
+    roles[a.edge] = a.role === 'neighbour' ? null : a.role;
+    const { edgeRoles: _r, ...rest } = par;
+    return put(parts, { ...p, parcels: p.parcels.map(x => (x.id === a.parcel ? (roles.some(Boolean) ? { ...rest, edgeRoles: roles } : rest) : x)) });
+  },
+  describe: (a, l) => (l === 'pl' ? `Bok ${a.edge + 1} działki: ${a.role === 'road' ? 'droga' : 'działka budowlana sąsiada'}` : `Plot side ${a.edge + 1}: ${a.role === 'road' ? 'road' : 'neighbouring building plot'}`),
+  examples: parts => ok(parts).parcels.slice(0, 1).map(x => ({ parcel: x.id, edge: 0, role: 'road' as const })),
+  fuzz: (parts, r) => ok(parts).parcels.slice(0, 1).map(x => ({ parcel: x.id, edge: r.int(0, x.outline.length - 1), role: r.pick(['neighbour', 'road'] as const) })),
 });
 
 // ---------- terrain ----------
@@ -163,15 +179,16 @@ export const removeLayer = defineCommand<{ id: string }>({
 });
 
 // ---------- setbacks / zoning / sun ----------
-export const setSetback = defineCommand<{ id?: string; parcel: string; distance_mm: number; edges?: number[]; label?: string }>({
+export const setSetback = defineCommand<{ id?: string; parcel: string; distance_mm: number; edges?: number[]; label?: string; kind?: 'setback' | 'allowance' }>({
   type: 'site.setSetback', schema: SetbackPart.extend({ id: SetbackPart.shape.id.optional() }),
   update: (_c, parts, a) => {
     const p = ok(parts);
     const par = p.parcels.find(x => x.id === a.parcel);
     if (!par) throw new Error(`Nie ma działki ${a.parcel}`);
-    if (a.edges?.some(e => e >= par.outline.length)) throw new Error('Numer boku poza obrysem działki');
+    if (a.edges?.some(e => e >= par.outline.length)) throw new Error('Side number outside the plot outline');
+    if (a.kind !== 'allowance' && !(a.distance_mm > 0)) throw new Error('A setback line needs a distance above 0');
     const id = a.id ?? nextId('s', p.setbacks);
-    return put(parts, { ...p, setbacks: [...p.setbacks.filter(s => s.id !== id), { id, parcel: a.parcel, distance_mm: Math.round(a.distance_mm), ...(a.edges ? { edges: [...new Set(a.edges)].sort((x, y) => x - y) } : {}), ...(a.label ? { label: a.label } : {}) }] });
+    return put(parts, { ...p, setbacks: [...p.setbacks.filter(s => s.id !== id), { id, parcel: a.parcel, distance_mm: Math.round(a.distance_mm), ...(a.edges ? { edges: [...new Set(a.edges)].sort((x, y) => x - y) } : {}), ...(a.label ? { label: a.label } : {}), ...(a.kind === 'allowance' ? { kind: 'allowance' as const } : {}) }] });
   },
   describe: (a, l) => (l === 'pl' ? `Linia odsunięcia ${(a.distance_mm / 1000).toFixed(1).replace('.', ',')} m od granicy` : `Setback ${(a.distance_mm / 1000).toFixed(1)} m`),
   examples: parts => ok(parts).parcels.slice(0, 1).map(x => ({ parcel: x.id, distance_mm: 4000, label: '4,0 m' })),
@@ -205,4 +222,4 @@ export const setSun = defineCommand<{ date: string; time: string }>({
   fuzz: (_p, r) => [{ date: r.pick(['2026-03-21', '2026-06-21', '2026-12-21']), time: `${String(r.int(6, 19)).padStart(2, '0')}:${r.pick(['00', '30'])}` }],
 });
 
-export const commands = [setGeo, nudgeGeo, clearGeo, importParcels, drawParcel, removeParcel, setParcelRole, setTerrain, importFeatures, removeFeatures, setFeatureHeight, addLayer, updateLayer, removeLayer, setSetback, removeSetback, addZoning, removeZoning, setSun];
+export const commands = [setGeo, nudgeGeo, clearGeo, importParcels, drawParcel, removeParcel, setParcelRole, setEdgeRole, setTerrain, importFeatures, removeFeatures, setFeatureHeight, addLayer, updateLayer, removeLayer, setSetback, removeSetback, addZoning, removeZoning, setSun];

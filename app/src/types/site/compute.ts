@@ -1,11 +1,11 @@
 // Site context outputs – pure and deterministic (no network: Live layers are published as references that viewers
 // resolve through the external sources service at display time).
-//   site        SitePlacement@1.0.0 – geo-reference, parcels, setbacks (+ offset lines), zoning, placed footprint
+//   site        SitePlacement@1.1.0 – geo-reference, parcels, setbacks (+ offset lines), zoning, placed footprint, facades
 //   terrain     Terrain@1.0.0       – imported height grid in PCS, or a flat 'assumed' ground around the plot
 //   background  MapBackground@1.0.0 – background layers (live source refs, imported images) with attribution
 //   features    SiteFeatures@1.0.0  – neighbour buildings (with heights), roads, trees, utilities in PCS
 //   scene       Scene3D@1.2.0       – parcels, neighbour volumes and trees for the building model 3D
-import type { CheckDef, OutputDef, Parts, Problem } from '../../sdk';
+import type { OutputDef, Parts } from '../../sdk';
 import { readPart } from '../../sdk';
 import {
   convergenceDeg, gridToProject, pointInPolygon, polygonArea, distToSegment, toLonLat, transform, trueNorthOnPlanDeg,
@@ -13,7 +13,6 @@ import {
 } from '../../contracts/geo';
 import type { GeoReference, MapBackground, SiteFeatures, SitePlacement, Terrain } from '../../contracts/site';
 import { terrainHeightAt } from '../../contracts/site';
-import { fmtArea, LARGE_PLOT_M2, ringArea } from './manual';
 import { SITE, SitePartSchema, type FeaturePart, type GeoPart, type LevelInput, type SitePart, type TerrainPart } from './model';
 
 export const sitePart = (parts: Readonly<Parts>): SitePart => SitePartSchema.parse(readPart<SitePart>(parts, SITE) ?? {});
@@ -76,8 +75,31 @@ export function offsetPolygon(poly: XY[], dist: (i: number) => number): XY[] {
 // ---------- outputs ----------
 const ownParcelsPcs = (p: SitePart) => (p.geo ? p.parcels.map(x => ({ x, outline: x.outline.map(q => rxy(toPcs(p.geo!, x.crs, q))) })) : []);
 
+/** Outside walls of the connected plan (exterior walls and frozen walls, PCS mm) with an openings flag – SitePlacement 1.1
+ *  `facades`. An opening belongs to its host wall (Geometry.Level `host` urn), else to the wall whose footprint holds its
+ *  centre – never to a direction guessed from the opening's own outline. `openings: null` = the plan gives no openings
+ *  list (unknown); a flag per wall, so moving a window along its wall does not change the payload. */
+export function facadesOf(levels: LevelInput[]): { urn?: string; footprint: XY[]; openings: boolean | null }[] {
+  const out: { urn?: string; footprint: XY[]; openings: boolean | null }[] = [];
+  for (const l of levels) {
+    const known = Array.isArray(l.openings);
+    const ops = (l.openings ?? []).filter(o => o.type !== 'passage' && Array.isArray(o.footprint) && o.footprint.length >= 2);
+    const walls = [...l.walls.filter(w => w.kind !== 'partition').map(w => ({ urn: w.urn as string | undefined, footprint: w.footprint as XY[] })), ...(l.frozen ?? []).map(f => ({ urn: undefined, footprint: f.footprint as XY[] }))];
+    const centre = (pts: XY[]): XY => [pts.reduce((t, q) => t + q[0], 0) / pts.length, pts.reduce((t, q) => t + q[1], 0) / pts.length];
+    const hosted = new Set<number>();
+    ops.forEach(o => {
+      let k = o.host ? walls.findIndex(w => w.urn === o.host) : -1;
+      if (k < 0) { const c = centre(o.footprint as XY[]); k = walls.findIndex(w => w.footprint.length >= 3 && (pointInPolygon(c, w.footprint) || w.footprint.some((q, i) => distToSegment(c, q, w.footprint[(i + 1) % w.footprint.length]) <= 50))); }
+      if (k >= 0) hosted.add(k);
+    });
+    walls.forEach((w, k) => { if (w.footprint.length >= 3) out.push({ ...(w.urn ? { urn: w.urn } : {}), footprint: w.footprint.map(rxy), openings: known ? hosted.has(k) : null }); });
+  }
+  return out;
+}
+
 export function sitePlacement(p: SitePart, ws: string, comp: string, levels: LevelInput[]): SitePlacement {
   const b = buildingOf(levels);
+  const facades = b ? facadesOf(levels) : [];
   const parcels = ownParcelsPcs(p);
   return {
     ...(p.geo ? { geo: geoReference(p.geo) } : {}),
@@ -89,13 +111,14 @@ export function sitePlacement(p: SitePart, ws: string, comp: string, levels: Lev
       ...(x.county ? { county: x.county } : {}), ...(x.voivodeship ? { voivodeship: x.voivodeship } : {}),
       ...(x.source ? { source: x.source } : {}), status: x.status,
     })),
-    setbacks: p.setbacks.map(s => {
+    setbacks: p.setbacks.filter(s => s.kind !== 'allowance').map(s => {
       const par = parcels.find(q => q.x.id === s.parcel);
       const line = par ? [offsetPolygon(par.outline, i => (!s.edges || s.edges.includes(i) ? s.distance_mm : 0))] : undefined;
       return { id: s.id, parcel: s.parcel, distance_mm: s.distance_mm, ...(s.edges ? { edges: [...s.edges] } : {}), ...(s.label ? { label: s.label } : {}), ...(line && line[0].length >= 3 ? { line } : {}) };
     }),
     zoning: p.zoning.map(z => ({ id: z.id, title: z.title, text: z.text, attrs: { ...z.attrs }, ...(z.source ? { source: z.source } : {}) })),
     ...(b ? { footprint: b.outline } : {}),
+    ...(facades.length ? { facades } : {}),
     ...(p.parcels.length ? { status: p.parcels.some(x => x.status === 'to_verify') ? 'to_verify' as const : p.parcels.some(x => x.status === 'assumed') ? 'assumed' as const : 'measured' as const } : { status: 'assumed' as const }),
   };
 }
@@ -204,37 +227,6 @@ export const outputs: Record<string, OutputDef> = {
   features: { dependsOn: { parts: [SITE] }, compute: (ctx, parts) => featuresOut(sitePart(parts), ctx.workspace, ctx.componentId) },
   scene: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => sceneOut(sitePart(parts), ctx.workspace, ctx.componentId, levelsOf(inputs)) },
 };
-
-// ---------- checks (E24-F01-S03) ----------
-export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefined): Problem[] {
-  const out: Problem[] = [];
-  const b = footprint && footprint.length >= 3 ? { outline: footprint } : null;
-  const parcels = ownParcelsPcs(p).filter(x => x.x.role === 'own');
-  // a residential plot over 5 ha is almost always a scale mistake (hand-drawn on the country-wide view)
-  for (const x of p.parcels.filter(q => q.role === 'own')) {
-    const a = ringArea(x.outline as XY[]);
-    if (a > LARGE_PLOT_M2) out.push({ id: `site.large.${x.id}`, severity: 'warning', component: comp, urn: `parcel-${x.id}`, message: `Działka ${x.number ?? x.id} ma ${fmtArea(a)} – ponad 5 ha jak na działkę pod dom. Sprawdź skalę obrysu (rysuj w metrach: boki wpisywane z klawiatury lub „Prostokąt 25 × 40 m”).` });
-  }
-  if (!p.geo && (p.parcels.length || p.features.length)) out.push({ id: 'site.unplaced', severity: 'info', component: comp, message: 'Dane otoczenia są wczytane, ale budynek nie jest osadzony na mapie – ustaw położenie.' });
-  if (!b || !parcels.length) return out;
-  const own = parcels.find(x => b.outline.every(q => pointInPolygon(q, x.outline)));
-  if (!own) {
-    out.push({ id: 'site.outside', severity: 'error', component: comp, urn: `parcel-${parcels[0].x.id}`, message: 'Obrys budynku wychodzi poza granicę działki.' });
-    return out;
-  }
-  for (const s of p.setbacks.filter(x => x.parcel === own.x.id)) {
-    let worst = Infinity, edge = -1;
-    own.outline.forEach((a, i) => {
-      if (s.edges && !s.edges.includes(i)) return;
-      const c = own.outline[(i + 1) % own.outline.length];
-      for (const q of b.outline) { const d = distToSegment(q, a, c); if (d < worst) { worst = d; edge = i; } }
-    });
-    if (worst < s.distance_mm - 0.5) out.push({ id: `site.setback.${s.id}`, severity: 'warning', component: comp, urn: `parcel-${own.x.id}`, message: `Budynek stoi ${(worst / 1000).toFixed(2).replace('.', ',')} m od granicy (bok ${edge + 1}) – wymagane ${(s.distance_mm / 1000).toFixed(2).replace('.', ',')} m.` });
-  }
-  return out;
-}
-
-export const checks: CheckDef[] = [{ id: 'site.placement', run: (ctx, parts, outs) => siteProblems(sitePart(parts), ctx.componentId, (outs.site as SitePlacement | undefined)?.footprint as XY[] | undefined) }];
 
 /** Live distances from the footprint to each boundary edge of the containing own parcel (mm), for the editor. */
 export function boundaryDistances(p: SitePart, levels: LevelInput[]): { parcel: string; edge: number; distance_mm: number }[] {

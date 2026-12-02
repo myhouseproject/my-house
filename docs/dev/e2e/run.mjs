@@ -1,6 +1,6 @@
 // End-to-end suite of the key flows (E38-F03-S03) – synthetic data only, puppeteer-core + the runner's Chrome.
 // Usage: node docs/dev/e2e/run.mjs [app/dist] [report.json]      (exit 1 when a flow fails)
-// Env: PUPPETEER_CORE (path to puppeteer-core), CHROME (binary), E2E_ONLY=flow1,flow2, E2E_VIEWPORTS=desktop,phone,
+// Env: PUPPETEER_CORE (path to puppeteer-core), CHROME (binary), E2E_ONLY=flow1,flow2, E2E_VIEWPORTS=desktop,phone, E2E_NET=slow,
 //      E2E_LOCALE=en|pl (UI locale set explicitly before the app loads; default en).
 // Controls are found by data-testid / data-template / ARIA, never by their (localised) label.
 // Flows (each on the desktop 1440×900 and the phone 390×844 viewport):
@@ -35,6 +35,10 @@
 //                  without Dependencies → "Place all drawings" → standard scales (1:100) → Export ▾ PDF for print.
 //   plan-keyboard  (ux-v2 S3) the floor plan by keyboard only: crosshair wall start, Check fix + undo/redo, canvas
 //                  render counter across pane / tab / mode changes, List → rename, List → wall length.
+//   site-plot      (ux-v2 S4b) new house → keyboard walls → new Site part (plan wired) → "Plot by size" 13 × 30 m → Place
+//                  building (P, Enter) → the boundary remark in the Check pane names the drawn distance → ] rotates the
+//                  building by keyboard → the remark follows the new distance (finding m-k) → Ctrl Z restores it; the
+//                  map canvas does not re-render for tab / pane changes.
 //   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
 //                  tablist ≤ 3 tabs, one pane at a time (switcher collapses), on-object toolbar for the selection
 //                  (Alt F10), status hint, F6 region cycling, Ctrl . pane toggle, Basic|Pro survives a reload; then a
@@ -847,6 +851,76 @@ FLOWS['plan-keyboard'] = async (page, base, vp) => {
   return { ws, walls, room: roomId, canvasRenders: steps };
 };
 
+FLOWS['site-plot'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone views the site read-only; placing and rotating is a desktop flow' };
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(800);
+  const ctrl = async (k, shift = false) => { await page.keyboard.down('Control'); if (shift) await page.keyboard.down('Shift'); await page.keyboard.press(k); if (shift) await page.keyboard.up('Shift'); await page.keyboard.up('Control'); };
+  // 1. a 10 × 8 m house by keyboard on the floor plan
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('w'); await sleep(200);
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); await sleep(40); }
+  await page.keyboard.press('Enter'); await sleep(200);
+  for (const [len, ang] of [['10000', '0'], ['8000', '90'], ['10000', '180'], ['8000', '270']]) {
+    await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+    await ctrl('a'); await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+  }
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await sleep(1500);
+  const walls = await page.evaluate(() => Number(document.querySelector('[data-testid="fp-count-walls"]')?.textContent ?? 0));
+  if (walls < 4) throw new Error(`keyboard drawing made ${walls} walls`);
+  // 2. a Site part – the plan is wired to it automatically (suggested source)
+  await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="type-myhouse.site"]', { timeout: 15000 });
+  await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.site"]')?.click()); await sleep(800);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await page.waitForSelector('.st-map[data-canvas-focus]', { timeout: 20000 }); await sleep(1000);
+  // 3. Plot by size 13 × 30 m (Properties), then Place building by keyboard (P, Enter = the middle of our plot);
+  //    every step waits for a STATE (test ids), never for the network (map services may answer slowly on CI)
+  const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`); await sleep(150); } };
+  if ((await page.$eval('[data-testid="pane-props"]', e => e.getAttribute('aria-expanded'))) !== 'true') await page.click('[data-testid="pane-props"]');
+  const rect = await page.waitForSelector('[data-st-focus="rect"]', { timeout: 5000 });
+  await rect.click({ clickCount: 3 }); await page.keyboard.type('13 x 30'); await page.keyboard.press('Enter');
+  await until(() => page.evaluate(() => /m²/.test(document.querySelector('[data-testid="st-balance-plot"]')?.textContent ?? '')), 'the 13 × 30 m plot');
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('p');
+  await until(() => page.$eval('[data-testid="rcmd-place"]', b => b.getAttribute('aria-pressed') === 'true'), '"Place building" armed by P');
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('Enter');
+  const nearest = () => page.evaluate(() => document.querySelector('[data-testid="st-nearest"]')?.textContent ?? '-');
+  const rotation = () => page.evaluate(() => document.querySelector('[data-testid="st-rotation-value"]')?.textContent ?? '-');
+  const d0 = await until(async () => { const d = await nearest(); return d !== '-' && d; }, 'the building placed on the plot');
+  const remarks = async () => {
+    if ((await page.$eval('[data-testid="pane-check"]', e => e.getAttribute('aria-expanded'))) !== 'true') await page.click('[data-testid="pane-check"]');
+    return page.evaluate(() => document.querySelector('[data-testid="check-pane"]')?.textContent ?? '');
+  };
+  const remarkWith = (d, what) => until(async () => { const r = await remarks(); return r.includes(`${d} m from boundary`) && r; }, what);
+  const r0 = await remarkWith(d0, `the Check pane naming the drawn distance ${d0} m`);
+  if (!/WT 2026 §11/.test(r0)) throw new Error('the boundary remark has no WT 2026 §11 basis');
+  // walls 1.2 m from the side boundaries: below 1.5 m no exception applies (not even "no 16 × 16 m square") → To fix
+  if (!/To fix/.test(r0)) throw new Error(`the boundary remark is not "To fix": ${r0.slice(0, 200)}`);
+  // 4. rotate by keyboard (Move building is armed after placing): ] three times → the remark follows the drawing
+  await page.focus('[data-canvas-focus]');
+  if ((await page.$eval('[data-testid="rcmd-move"]', b => b.getAttribute('aria-pressed'))) !== 'true') await page.keyboard.press('m');
+  await until(() => page.$eval('[data-testid="rcmd-move"]', b => b.getAttribute('aria-pressed') === 'true'), '"Move building" armed');
+  const rot0 = await rotation();
+  for (let i = 0; i < 3; i++) { const before = await rotation(); await page.keyboard.press(']'); await until(async () => (await rotation()) !== before, `turn ${i + 1}`); }
+  const d1 = await until(async () => { const d = await nearest(); return d !== d0 && d; }, 'a new nearest distance after rotating');
+  const r1 = await remarkWith(d1, `the remark following the rotation (${d1} m)`);
+  if (r1.includes(`${d0} m from boundary`)) throw new Error(`the Check pane still shows the old distance ${d0} m`);
+  // 5. one Ctrl Z undoes the three turns (grouped) and the remark returns to the first distance
+  await page.focus('[data-canvas-focus]'); await ctrl('z');
+  await until(async () => (await rotation()) === rot0, `Ctrl Z restoring the rotation ${rot0}`);
+  const d2 = await nearest();
+  if (d2 !== d0) throw new Error(`Ctrl Z did not restore the placement: ${d2} m instead of ${d0} m`);
+  await remarkWith(d0, 'the remark following the undo');
+  // 6. chrome updates never re-render the map canvas
+  await page.evaluate(() => { window.__mhCount = { stCanvas: 0 }; });
+  await page.mouse.move(5, 5); await sleep(4500);   // settle hover state and the autosave of the last change first (as plan-keyboard)
+  const before = await page.evaluate(() => window.__mhCount.stCanvas);
+  await page.click('[data-testid="rtab-insert"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); await sleep(150);
+  await page.click('[data-testid="pane-list"]'); await sleep(300); await page.click('[data-testid="pane-props"]'); await sleep(300);
+  const after = await page.evaluate(() => window.__mhCount.stCanvas);
+  if (after !== before) throw new Error(`tab / pane changes re-rendered the map ${after - before}×`);
+  return { ws, nearest: { placed: d0, rotated: d1, undone: d2 } };
+};
+
 const puppeteer = await loadPuppeteer();
 const srv = await serve(dist);
 const browser = await puppeteer.launch({ executablePath: chromePath(), args: ['--no-sandbox'], headless: 'new' });
@@ -861,6 +935,12 @@ try {
     page.on('pageerror', e => errors.push(String(e.message ?? e)));
     if (process.env.E2E_DEBUG) { page.on("console", m => { if (m.type() === "error" || m.type() === "warning") console.log("console:", m.text().slice(0, 300)); }); page.on("pageerror", e => console.log("pageerror:", String(e.message ?? e).slice(0, 300))); }
     await page.setViewport(VP[vp]);
+    // E2E_NET=slow: every request outside the local server answers after 3 s (E2E_NET_DELAY ms) (CI has real map services; locally they
+    // fail at once) – flows must wait for states, never for the network
+    if (process.env.E2E_NET === 'slow') {
+      await page.setRequestInterception(true);
+      page.on('request', r => { const u = new URL(r.url()); if (/^(127\.0\.0\.1|localhost)$/.test(u.hostname) || u.protocol === 'data:' || u.protocol === 'blob:') r.continue(); else setTimeout(() => r.respond({ status: 200, contentType: 'application/json', body: '{}' }).catch(() => undefined), Number(process.env.E2E_NET_DELAY ?? 3000)); });
+    }
     const t0 = Date.now();
     try {
       const detail = await flow(page, srv.url, vp);

@@ -77,11 +77,26 @@ export const SitePlacementSchema = z.object({
   footprint: Polygon.optional(),
   status: PayloadStatus,
 });
-export type SitePlacement = z.infer<typeof SitePlacementSchema>;
-export const SitePlacement = defineContract({
+export const SitePlacementV1_0 = defineContract({
   id: 'SitePlacement', version: '1.0.0', schema: SitePlacementSchema, collection: 'parcels', key: keyBy('urn'),
   statusOf: statusOfCollection('parcels'),
   description: 'Geo-reference of the project (PL-1992/PL-2000, EVRF2007, true north), parcels, setbacks and zoning notes in project coordinates.',
+});
+
+// ---------- SitePlacement@1.1.0 (additive, ux-v2 S4b) ----------
+/** One outside wall of the placed building as it faces the plot boundaries: its footprint (PCS mm) and whether it has
+ *  windows or doors. A boolean per wall, not the openings themselves: moving a window along its wall does not change
+ *  the payload (no churn for consumers); adding the first / removing the last opening of a wall does. */
+export const FacadeSchema = z.object({ urn: Urn.optional(), footprint: Polygon, openings: z.boolean().nullable() });   // null = the plan gives no window data
+export const SitePlacementSchemaV1_1 = SitePlacementSchema.extend({
+  /** Outside walls of the connected plan with an "openings" flag – the WT 2026 boundary-distance check (4 m / 3 m). */
+  facades: z.array(FacadeSchema).optional(),
+});
+export type SitePlacement = z.infer<typeof SitePlacementSchemaV1_1>;
+export const SitePlacement = defineContract({
+  id: 'SitePlacement', version: '1.1.0', schema: SitePlacementSchemaV1_1, collection: 'parcels', key: keyBy('urn'),
+  statusOf: statusOfCollection('parcels'),
+  description: 'Geo-reference of the project (PL-1992/PL-2000, EVRF2007, true north), parcels, setbacks, zoning notes and the outside walls (with / without openings) in project coordinates.',
 });
 
 // ---------- Terrain@1.0.0 ----------
@@ -201,7 +216,8 @@ export const SiteFeatures = defineContract({
 
 export const SITE_CONTRACTS = [SitePlacement, Terrain, MapBackground, SiteFeatures];
 export const SITE_CHANGELOG: Record<string, { version: string; note: string }[]> = {
-  SitePlacement: [{ version: '1.0.0', note: 'New (R2 – G site-context): geo-reference (PL-1992/PL-2000, EVRF2007, true north), parcels, setbacks, zoning notes, placed footprint; PCS mm.' }],
+  SitePlacement: [{ version: '1.0.0', note: 'New (R2 – G site-context): geo-reference (PL-1992/PL-2000, EVRF2007, true north), parcels, setbacks, zoning notes, placed footprint; PCS mm.' },
+    { version: '1.1.0', note: 'Additive (ux-v2 S4b): optional `facades` – outside walls of the placed building with an openings flag, for the WT 2026 boundary-distance check.' }],
   Terrain: [{ version: '1.0.0', note: 'New (R2 – G site-context): DTM/DSM height grid in PCS (origin, col/row directions, step), heights rel. ±0.00; helpers terrainHeightAt/terrainMesh.' }],
   MapBackground: [{ version: '1.0.0', note: 'New (R2 – G site-context): background layers (live source refs without keys, or imported images) with attribution.' }],
   SiteFeatures: [{ version: '1.0.0', note: 'New (R2 – G site-context): context features (buildings with heights, roads, trees, utilities) with provenance.' }],
