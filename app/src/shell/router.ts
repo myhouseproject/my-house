@@ -13,6 +13,9 @@ import type { ComponentId, WorkspaceId } from '../core/model';
 // ---- S5 routes (Projects, Dependencies, History, Custom workflows; /connections → Dependencies) – ux-v2 plan S5 ----
 import { formatS5Route, parseS5Route, type S5Route } from './pages/routes';
 // ---- end S5 ----
+// ---- S6p phone routes (#/walk, #/comments) – shell/phone/routes.ts ----
+import { formatPhoneRoute, parsePhoneRoute, type PhoneRoute } from './phone/routes';
+// ---- end S6p ----
 
 export type WorkspaceTab = 'components' | 'connections' | 'variants' | 'changes' | 'members' | 'settings' | 'recycle';
 export const WORKSPACE_TABS: WorkspaceTab[] = ['components', 'connections', 'variants', 'changes', 'members', 'settings', 'recycle'];
@@ -59,7 +62,8 @@ export type Route =
   | { page: 'workspace'; ws: WorkspaceId; tab: Exclude<WorkspaceTab, 'components' | 'connections'> }
   | { page: 'component'; ws: WorkspaceId; id: ComponentId; params: EditorParams }
   | { page: 'notfound'; path: string }
-  | S5Route;   // S5
+  | S5Route   // S5
+  | PhoneRoute;   // S6p
 
 export interface LegacyContext { lastWorkspace?: WorkspaceId }
 
@@ -76,6 +80,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
   const parts = path.split('/').filter(Boolean).map(dec);
   const [a, b, c, d] = parts;
   { const s5 = parseS5Route(parts, q); if (s5) return s5; }   // S5 routes and redirects (pages/routes.ts)
+  { const ph = parsePhoneRoute(parts); if (ph) return ph; }   // S6p
 
   // legacy scheme
   if (a === 'item' && b) {
@@ -159,6 +164,7 @@ export function formatRoute(r: Route): string {
       return `#/w/${enc(r.ws)}/c/${enc(r.id)}` + qs([['view', p.view], ['level', p.level], ['sel', p.sel?.length ? p.sel.join(',') : undefined], ['pane', p.pane], ['dialog', p.dialog], ['at', p.at], ['compare', p.compare], ['split', p.split], ['details', p.details]]);
     }
     case 'notfound': return '#/' + r.path.replace(/^\//, '');
+    case 'walk': case 'comments': return formatPhoneRoute(r)!;   // S6p
   }
 }
 

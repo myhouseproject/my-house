@@ -1,11 +1,10 @@
 // Open project parts (ux-v2 S1b, spec §3.2, E01-F02-S04). The v1 tab strip is gone from the layout: the rail's
 // "open parts" group lists them (chrome.tsx). This module keeps the model in sync with the route, switches and closes
 // parts with the tab lifecycle (E01-F01-S04: closing a part whose editor holds unfinished tool state prompts
-// Save / Discard / Cancel), and offers the phone's recent-parts switcher (moves to S6p).
+// Save / Discard / Cancel). (The phone's recent-parts switcher was replaced by the phone shell's project overview, S6p.)
 import { useEffect, useState } from 'react';
-import { Button, Dialog, Sheet } from '../sdk/ui/kit';
+import { Button, Dialog } from '../sdk/ui/kit';
 import { useShell } from './context';
-import { TypeIcon } from './common';
 import { R, type EditorParams } from './router';
 import { activateTab, closeTab, openTab, pruneTabs, tabKey, type Tab } from './tabs';
 import { lifecycles } from './editor/lifecycle';
@@ -95,26 +94,5 @@ function ClosePrompt({ tab, onDone, onClose }: { tab: Tab | null; onDone(): void
       </>}>
       <p>{t('rail.promptBody')}</p>
     </Dialog>
-  );
-}
-
-/** Phone: a recent-parts switcher (S6p replaces it with the phone navigation). */
-export function PhoneSwitcher({ open, onClose }: { open: boolean; onClose(): void }) {
-  const { t, prefsState, navigate, snap } = useShell();
-  const items = [...prefsState.tabs.tabs].sort((a, b) => b.lastActive - a.lastActive);
-  const recent = prefsState.recent.filter(r => !items.some(x => x.ws === r.ws && x.id === r.id)).slice(0, 8);
-  const row = (ws: string, id: string, name: string, type: string) => (
-    <button key={`${ws}/${id}`} type="button" className="sh-switch__row" onClick={() => { onClose(); navigate(R.component(ws, id)); }}>
-      <TypeIcon typeId={type} size={20} /><span className="ds-grow">{name}</span><span className="ds-muted sh-small">{snap.workspaces.find(w => w.id === ws)?.name ?? ws}</span>
-    </button>
-  );
-  return (
-    <Sheet open={open} onClose={onClose} side="bottom" title={t('rail.recentParts')} closeLabel={t('c.close')}>
-      <div className="sh-switch">
-        {items.map(x => row(x.ws, x.id, x.name, x.type))}
-        {recent.map(r => row(r.ws, r.id, r.name, r.type))}
-        {!items.length && !recent.length && <p className="ds-hint">{t('home.noRecent')}</p>}
-      </div>
-    </Sheet>
   );
 }

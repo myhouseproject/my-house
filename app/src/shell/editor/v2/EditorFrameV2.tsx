@@ -50,7 +50,6 @@ export interface EditorFrameV2Props {
   interacting: boolean;
   focusMode: boolean;
   readOnly: boolean;
-  isPhone: boolean;
   /** Below 1024 px the pane overlays the canvas. */
   overlayPane: boolean;
   /** Secondary frame of a split: no ribbon tabs row extras, no pane switcher; a slim header with Close. */
@@ -58,7 +57,6 @@ export interface EditorFrameV2Props {
   /** data-split-pane key: in a split only the frame holding focus reacts to the shortcuts. */
   splitKey: string;
   /** Phone: the editor toolbar in place of the ribbon (moves to S6p). */
-  phoneToolbar?: ReactNode;
   legacy: boolean;
 }
 
@@ -87,8 +85,8 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
   if (p.pane) lastPane.current = p.pane;
   const pane = p.panes.find(x => x.id === p.pane) ?? null;
   const showPane = !!pane && !p.focusMode;
-  const showSwitcher = !p.focusMode && !p.secondary && !p.isPhone;
-  const showRibbon = !p.focusMode && !p.isPhone;
+  const showSwitcher = !p.focusMode && !p.secondary;
+  const showRibbon = !p.focusMode;
 
   // ---- frame shortcuts (window level so they work wherever focus is inside the frame) ----
   const live = useRef(p); live.current = p;
@@ -175,9 +173,9 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
         </section>
         {showPane && p.overlayPane && <button type="button" className="ev2-scrim" aria-label={t('ed2.pane.close')} onClick={() => p.onPane(null)} />}
         {showPane && pane && (
-          <aside id={paneId} className={cx('ev2-pane', 'sh-edpane', p.overlayPane && 'is-overlay', p.isPhone && 'is-sheet')} aria-labelledby={`${paneId}-title`} data-f6-region="pane" data-testid="editor-pane" data-pane={pane.id}
-            style={p.isPhone ? undefined : { width: p.overlayPane ? Math.min(p.paneWidth, 380) : p.paneWidth }}>
-            {!p.isPhone && !p.overlayPane && (
+          <aside id={paneId} className={cx('ev2-pane', 'sh-edpane', p.overlayPane && 'is-overlay')} aria-labelledby={`${paneId}-title`} data-f6-region="pane" data-testid="editor-pane" data-pane={pane.id}
+            style={{ width: p.overlayPane ? Math.min(p.paneWidth, 380) : p.paneWidth }}>
+            {!p.overlayPane && (
               <div className="ev2-pane__resize" role="separator" aria-orientation="vertical" aria-label={t('ed2.pane.resize')} aria-valuenow={p.paneWidth} aria-valuemin={260} aria-valuemax={640} tabIndex={0}
                 onPointerDown={startResize}
                 onKeyDown={e => { if (e.key === 'ArrowLeft') { e.preventDefault(); p.onPaneWidth(Math.min(640, p.paneWidth + 20)); } if (e.key === 'ArrowRight') { e.preventDefault(); p.onPaneWidth(Math.max(260, p.paneWidth - 20)); } }} />
@@ -187,7 +185,7 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
                 <h2 id={`${paneId}-title`} className="ev2-pane__title">{pane.title}</h2>
                 {pane.subtitle && <p className="ev2-pane__sub">{pane.subtitle}</p>}
               </div>
-              {(p.overlayPane || p.isPhone || !showSwitcher) && <IconButton size="sm" icon={I.close} label={t('ed2.pane.close')} onClick={() => p.onPane(null)} />}
+              {(p.overlayPane || !showSwitcher) && <IconButton size="sm" icon={I.close} label={t('ed2.pane.close')} onClick={() => p.onPane(null)} />}
             </header>
             <div className="ev2-pane__body">{pane.render()}</div>
           </aside>
@@ -196,10 +194,7 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
           <PaneSwitcher panes={p.panes.map(x => ({ id: x.id, label: x.label }))} open={p.pane} onChange={p.onPane} paneId={paneId} label={t('ed2.panes')} />
         )}
       </div>
-      {p.isPhone && p.phoneToolbar}
-      {!p.isPhone && (
-        <StatusBar label={t('ed2.status')} hint={p.status.hint} hintTone={p.status.hintTone} report={p.status.report} undoLabel={t('ed2.undo')} impact={p.status.impact} facts={p.status.facts} units={p.status.units} />
-      )}
+      <StatusBar label={t('ed2.status')} hint={p.status.hint} hintTone={p.status.hintTone} report={p.status.report} undoLabel={t('ed2.undo')} impact={p.status.impact} facts={p.status.facts} units={p.status.units} />
     </div>
   );
 }

@@ -7,17 +7,16 @@ import './css/base.css';
 import './css/chrome.css';
 import './css/pages.css';
 import './css/editor.css';
-import './css/phone.css';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry } from '../sdk/plugin';
 import { I, ToastProvider, useMediaQuery } from '../sdk/ui/kit';
 import { OUT_OF_SCOPE_KEY, scopedStep } from './undoScope';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
-import { BottomNav, Rail, TopBar } from './chrome';
-import { AssistantPane, CommandPalette, ConflictBanner, ProblemsPanel, SaveDialog, shellActions, useAutosave } from './overlays';
+import { Rail, TopBar } from './chrome';
+import { AssistantPane, ConflictBanner, ProblemsPanel, SaveDialog, shellActions, useAutosave } from './overlays';
 import { NewWorkspaceHost, StartingPointRecorder, WorkflowAutoAssign } from './flowsMount';   // S5: + StartingPointRecorder
-import { PhoneSwitcher, useTabSync } from './TabBar';
+import { useTabSync } from './TabBar';
 import { classifyToast, notify } from './notify/notify';
 import { ErrorNotice, MessageSlot } from './notify/NoticeHost';
 import { notifier } from './notify/notify';
@@ -35,7 +34,10 @@ import { ImportHost } from './import/importHost';
 import { SourceBindingHost, registerExternalBindings } from './editor/sourceBridge';
 registerExternalBindings();   // G-01: "Nowy składnik → ze źródła" through F's source slot
 import { lazy, Suspense, createElement } from 'react';
-const CapturePage = lazy(() => import('./pages/capture').then(m => ({ default: m.CapturePage })));
+const CapturePage = lazy(() => import('./phone/MeasurePage').then(m => ({ default: m.MeasurePage })));   // S6p
+// S6p: below 768 px the phone shell (Project · Measure · 3D walkthrough · Comments) replaces the desktop layout
+const PhoneShell = lazy(() => import('./phone/PhoneShell'));
+const PhoneDestination = lazy(() => import('./phone/screens').then(m => ({ default: m.DesktopDestination })));
 // G-01: "Źródła danych" – the page and the external sources service load in their own chunks (boot budget)
 const SourcesPage = lazy(() => import('./sources/SourcesPage').then(m => ({ default: m.SourcesPage })));
 if (typeof window !== 'undefined') void import('./sources/install').catch(() => { /* offline first load: the Site editor shows its own notice */ });
@@ -84,13 +86,15 @@ export const PAGES: { [P in Route['page']]: PageEntry<P> } = {
   library: () => ({ el: <LibraryPage /> }),
   approvals: () => ({ el: <HomePage /> }),
   sources: (_r, { locale }) => ({ el: lazyPage(<div className="sh-page"><SourcesPage locale={locale} /></div>) }),
+  // S6p phone destinations; on a computer #/walk opens the 3D model and #/comments shows the project's comments
+  walk: r => ({ el: lazyPage(<PhoneDestination route={r} />) }),
+  comments: r => ({ el: lazyPage(<PhoneDestination route={r} />) }),
 };
 
 function Shell() {
   const s = useShell();
   const { route, isPhone, overlays, runtime, snap, t, locale } = s;
   const [assistant, setAssistant] = useState(false);
-  const [switcher, setSwitcher] = useState(false);
   useTabSync();
   useAutosave();
   useEffect(() => { shellActions.toggleAssistant = () => setAssistant(a => !a); return () => { shellActions.toggleAssistant = undefined; }; }, []);
@@ -121,25 +125,41 @@ function Shell() {
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (runtime.getSnapshot().current) overlays.setSave(true); return; }
       if (mod && e.key === 'j') { e.preventDefault(); setAssistant(a => !a); return; }
       if (typing) return;
+      // S6p: parts are view-only on the phone – no undo/redo from the keyboard there (the viewer offers none either)
+      if (isPhone && route.page === 'component' && mod && /^[zy]$/i.test(e.key)) { e.preventDefault(); return; }
       const step = (dir: 'undo' | 'redo') => { if (!scopedStep(runtime, route as never, dir)) notify({ kind: 'result', text: t(OUT_OF_SCOPE_KEY) }); };
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey ? 'redo' : 'undo'); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); step('redo'); return; }
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
-  }, [overlays, runtime, route, t]);
+  }, [overlays, runtime, route, t, isPhone]);
 
   const { el: page, full } = (PAGES[route.page] as PageEntry<Route['page']>)(route as never, { t, locale });
 
+  if (isPhone) {
+    return (
+      <div className="ds-root sh-app is-phone">
+        <Suspense fallback={<PageLoading />}><PhoneShell page={page} /></Suspense>
+        <WhyDialogHost />
+        <ImportHost />
+        <MessageSlot />
+        <SaveDialog />
+        <WorkflowAutoAssign />
+        <StartingPointRecorder />
+      </div>
+    );
+  }
+
   return (
-    <div className={'ds-root sh-app' + (isPhone ? ' is-phone' : '') + (full ? ' is-full' : '')}>
+    <div className={'ds-root sh-app' + (full ? ' is-full' : '')}>
       <a className="sh-skip" href="#sh-main">{t('shell.skip')}</a>
-      <TopBar onSwitcher={isPhone ? () => setSwitcher(true) : undefined} />
+      <TopBar />
       <EnginePanelHost />
       <WhyDialogHost />
       <ObjectExplorerHost />
       <ImportHost />
       <SourceBindingHost />
-      {!isPhone && <Rail />}
+      <Rail />
       <div className="sh-mainwrap">
         <main id="sh-main" className="sh-main" tabIndex={-1}>
           <ConflictBanner />
@@ -147,13 +167,9 @@ function Shell() {
           {snap.error && route.page !== 'workspace' && route.page !== 'component' && <ErrorBanner error={snap.error} />}
           {page}
         </main>
-        {overlays.problems && !isPhone && <ProblemsPanel />}
-        {assistant && !isPhone && <AssistantPane onClose={() => setAssistant(false)} />}
+        {overlays.problems && <ProblemsPanel />}
+        {assistant && <AssistantPane onClose={() => setAssistant(false)} />}
       </div>
-      {isPhone && overlays.problems && <ProblemsPanel />}
-      {isPhone && route.page !== 'component' && <BottomNav />}
-      {isPhone && <PhoneSwitcher open={switcher} onClose={() => setSwitcher(false)} />}
-      {isPhone && <CommandPalette />}
       <MessageSlot />
       <NewComponentSheet />
       <SaveDialog />

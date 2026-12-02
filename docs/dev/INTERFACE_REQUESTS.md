@@ -1646,3 +1646,59 @@ chromeSignature, trampolined, visibleCount, defineChrome) and the v2 members of 
 **frozen as contract version 1.0** at the S3 commit. S4 and S6 build on exactly this version. From now on changes are
 additive only (new optional members → minor version, recorded here); anything breaking needs the tech lead's approval
 and a major version. The host-side additions above (Properties-pane remarks, F guard) are behaviour, not API.
+
+## UXV2-S6p – phone layout (info for S3 / S4 / S6a–e / S7)
+- **What the phone is now.** Below 768 px (and landscape phones < 520 px high, the S1b media query) `shell/main.tsx`
+  renders the lazy `shell/phone/PhoneShell` instead of the desktop layout: a header (back, title, save state), the page,
+  and a bottom navigation with exactly four links – Project · Measure · 3D walkthrough · Comments (`phone-nav-*`).
+  Screens (`shell/phone/screens.tsx`): projects list (Home/Projects), project overview (stage, To fix, parts by group
+  → view-only part, "Measure a room", "Share project"), `#/walk` (opens the project's `myhouse.model` part; honest
+  states for no project / no model / several models), `#/comments` (empty state + Share – no comment model yet),
+  and "Open on a computer to edit" (`phone-desktop-only`) for catalog, settings, data sources, new part, and the
+  project tabs other than the overview, with Measure / 3D walkthrough / Comments / "Send this link to my computer".
+  Which route shows what is pure and tested: `shell/phone/routes.ts` (`phoneScreen`, `navKey`).
+- **Routes (S1b file, edited as agreed).** `shell/router.ts`: one marked block importing `shell/phone/routes.ts`,
+  `| PhoneRoute` in `Route`, one parse line after S5's, `case 'walk': case 'comments'` in `formatRoute`.
+  `shell/main.tsx`: `PAGES.walk/comments` (desktop renders the same content in a page), `PAGES.capture` →
+  `shell/phone/MeasurePage` (moved from `shell/pages/capture.tsx`, deleted), the phone branch, phone.css no longer
+  imported eagerly (it loads with the phone chunk), Rail/TopBar no longer conditional.
+- **Removed (replaced by the phone shell):** `BottomNav` (chrome.tsx), the phone branch of `TopBar` and its
+  `onSwitcher` prop, `PhoneSwitcher` (TabBar.tsx), `PhoneToolbar` and the `phoneToolbar`/`isPhone` props and
+  `.is-sheet` pane of `EditorFrameV2` (S2 area, phone branches only). `CommandPalette` (overlays.tsx) is no longer
+  mounted anywhere (it was phone-only); S7 may delete it.
+- **Editors on the phone (S3, S4, S6a–e – please read).** `EditorHost` forces `readOnly` on the phone
+  (`readOnly = pastView || isPhone`; the past-version banner uses `pastView`) and renders `shell/phone/PartViewer`
+  instead of the frame: an explanation line, the editor, and – when something is selected – a bottom sheet (below the
+  drawing, never over it) with the **Properties slot rendered with `{ mode: 'basic', readOnly: true }`** (legacy
+  editors: the host's `PartProps`) and the comments placeholder. No ribbon, pane switcher, status bar or tools.
+  The editor is rendered inside the new additive `PhoneViewerContext` (`sdk/ui/Overlays.tsx`, exported from
+  `sdk/ui`): **`useIsPhone()` returns false inside the viewer**, so editors draw their framed layout and need no phone
+  code. Requests: (1) **S3 floor plan**: drop the `framed = !!frame && !phone` phone branch, the phone keypad button,
+  the phone BottomSheet inspector and the own `fp-inspector` once the Props slot exists; the read-only toast says
+  "Past version – read-only." even on the phone – use the host's reason (`frame.readOnly` without `?at=` is the phone
+  view) or say nothing; the empty-plan hint "Draw walls with the Wall tool" should not show when `frame.readOnly`.
+  **Update after rebasing on S3 (aed56b5):** S3 removed `fp-inspector`/`fp-ribbon`/`fp-main` and hides "Draw walls"
+  when read-only, so the interim `phone.css` rules are deleted. Inside the viewer `useIsPhone()` is false, so the
+  floor plan's remaining phone bits (keypad button, phone hint) are never taken; S3 may delete them. No edit to
+  `types/floorplan`. The phone sheet also shows S3's `SelectionRemarks` (read-only) above the Properties slot. (2) S4a model: its
+  own phone detection (`window.innerWidth < 768`) still picks 3D mode on the phone – good; please also hide editing
+  affordances when `frame.readOnly` (the "Properties" button is fine). (3) S6a–e: `useIsPhone` layout branches can
+  go – inside the viewer they are never taken.
+- **Measure (types/survey/capture, S6p-owned).** The guided wall-by-wall screen is `guided.tsx` (per Phone.dc.html);
+  pure helpers `wallSlots`, `oppositeIndex`, `plausibility`, `upsertDraft` in `logic.ts` (tested). Readings go to the
+  phone outbox first (localStorage `myhouse.capture.v1.<ws>.<survey>`); the outbox is sent as one change
+  (`survey.captureBatch`) by itself when the phone is online and the room is done (or the user is on the room list),
+  manually with "Send n measurements". **Request (S6c, `types/survey/model.ts`/`commands.ts`): an additive optional
+  `photo` (blob path) on `Reading`/`AddReading`** – until then "Add photo" stores the picture in the project
+  (`runtime.stageFile`, re-encoded through a canvas so EXIF/location is dropped; undecodable photos are refused) and
+  links it as `note: "Photo: <path>"`. "Connect laser meter" says honestly that meters cannot be connected yet
+  (E26-F03-S01 not built). The sketch mode (no plan) still uses the keypad sheet.
+- **e2e / audit (`docs/dev`).** New flows `phone-nav`, `phone-view`; `phone-capture` redefined (phone: room drawn at
+  desktop width, then offline: four walls, plausibility, "Saved on this phone", "No signal", Send disabled; online
+  → "Sent to the project"); `startTemplate` starts projects at desktop width (no start cards on the phone);
+  `openParts()` reads the parts from the phone overview on the phone; `new-house`/`pdf-start`/`editor-contract`
+  accept the phone viewer. `audit.mjs`: pages `measure` (#/capture), `comments`, `walk`.
+- **Files touched outside S6p's Owns column:** `sdk/ui/Overlays.tsx` + `sdk/ui/index.ts` (PhoneViewerContext),
+  `shell/router.ts`, `shell/main.tsx`, `shell/chrome.tsx`, `shell/TabBar.tsx`, `shell/editor/EditorHost.tsx`,
+  `shell/editor/v2/EditorFrameV2.tsx`, `shell/i18n/index.ts` + `shell/i18n.test.ts` (new `shell/i18n/phone.ts`),
+  `shell/pages/capture.tsx` (moved to `shell/phone/MeasurePage.tsx`), `docs/dev/e2e/run.mjs`, `docs/dev/a11y/audit.mjs`.

@@ -106,6 +106,8 @@ const pages = [
   { name: 'plan-catalog-pro', hash: '#/w/{ws}/c/{plan}', editor: { mode: 'pro', pane: 'catalog' } },
   { name: 'demo-props', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'basic', pane: 'props', type: 'myhouse.model' } },
   { name: 'demo-list-pro', path: 'shell-demo.html#/w/dom-demo/c/model?sel=dom-demo%2Fmodel%23P03', editor: { mode: 'pro', pane: 'list', type: 'myhouse.model' } },
+  // ux-v2 S6p: phone destinations (on the desktop viewport #/walk opens the 3D model, #/comments shows the page)
+  { name: 'measure', hash: '#/capture', reflow: true }, { name: 'comments', hash: '#/comments', reflow: true }, { name: 'walk', hash: '#/walk' },
   // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet
   // stays open across the hash navigations of this loop
   { name: 'create', hash: '#/create', reflow: true },

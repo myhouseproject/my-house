@@ -8,9 +8,12 @@ import type { CaptureProps } from './api';
 import { METHOD_LABEL, QUANTITY_LABEL, READINGS, type Method, type Quantity, type Reading, type ReadingsPart } from '../model';
 import { isPlanLevel, roomsOf, type PlanLevelLike, type RoomGeom } from '../plan';
 import {
-  batchLabel, batchPayload, delta, display, evaluate, freeLabel, loadDrafts, makeDraft, pressKey, roomSlots, saveDrafts, slotId, suggestNext,
+  batchLabel, batchPayload, delta, upsertDraft, display, evaluate, freeLabel, loadDrafts, makeDraft, pressKey, roomSlots, slotId, suggestNext,
+  EMPTY_OUTBOX, openOutbox, outboxDrafts, outboxTarget, putOutbox, type Outbox,
   type Draft, type DraftStore, type Key, type Slot, type Unit,
 } from './logic';
+import { GuidedRoom, type SaveState } from './guided';
+import { ct } from './strings';
 import './capture.css';
 
 const SURVEY = 'myhouse.survey';
@@ -20,7 +23,7 @@ const LAST_WS = 'myhouse.capture.lastWorkspace';
 const defaultStore = (): DraftStore | undefined => { try { return typeof window !== 'undefined' ? window.localStorage : undefined; } catch { return undefined; } };
 const nowIso = () => new Date().toISOString();
 
-export default function CaptureFlow({ runtime, registry, locale, initial, onClose, onReview, storage, author = 'owner' }: CaptureProps) {
+export default function CaptureFlow({ runtime, registry, locale, initial, onReview, storage, author = 'owner' }: CaptureProps) {
   const t = (pl: string, en: string) => (locale === 'pl' ? pl : en);
   const snap = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot, runtime.getSnapshot);
   const store = useMemo(() => storage ?? defaultStore(), [storage]);
@@ -28,10 +31,12 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
   const [step, setStep] = useState<Step>(initial?.survey ? (initial.room ? 'measure' : 'room') : initial?.ws ? 'survey' : 'ws');
   const [survey, setSurvey] = useState<ComponentId | undefined>(initial?.survey);
   const [roomId, setRoomId] = useState<string | undefined>(initial?.room);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [box, setBox] = useState<Outbox>(EMPTY_OUTBOX);
   const [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine !== false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [committed, setCommitted] = useState(false);
+  const [roomDone, setRoomDone] = useState(false);
+  const [other, setOther] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -41,8 +46,13 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
   }, []);
   // deep link: open the requested workspace
   useEffect(() => { if (initial?.ws && ws !== initial.ws) void runtime.openWorkspace(initial.ws).catch(() => setStep('ws')); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ws && survey) setDrafts(loadDrafts(store, ws, survey)); }, [ws, survey, store]);
-  const putDrafts = (next: Draft[]) => { setDrafts(next); if (ws && survey) saveDrafts(store, ws, survey, next); };
+  // the outbox is keyed by project + survey: picking a survey loads its own drafts in the same handler (chooseSurvey);
+  // this effect only covers a deep link / the project opening later
+  useEffect(() => { if (ws && survey && (box.ws !== ws || box.survey !== survey)) setBox(openOutbox(store, ws, survey)); }, [ws, survey, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drafts = outboxDrafts(box, ws, survey);
+  const chooseSurvey = (id: ComponentId) => { setSurvey(id); setBox(ws ? openOutbox(store, ws, id) : EMPTY_OUTBOX); setCommitted(false); setMessage(null); };
+  /** Write the current survey's drafts; refused while the loaded outbox belongs to another survey. */
+  const putDrafts = (next: Draft[]) => { const b = putOutbox(store, box, ws, survey, next); if (b) setBox(b); };
 
   const components = snap.current?.components ?? {};
   const surveys = Object.values(components).filter(c => c.component.type.id === SURVEY && !c.component.lifecycle.deleted);
@@ -71,23 +81,27 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
   const existing: Reading[] = surveyComp ? (surveyComp.parts[READINGS] as unknown as ReadingsPart | undefined)?.readings ?? [] : [];
 
   const commit = () => {
-    if (!ws || !survey || !drafts.length) return;
+    const target = outboxTarget(box, ws, survey);
+    if (!target) return;
     try {
-      const label = batchLabel(drafts, locale);
-      runtime.transact(label, [{ type: 'survey.captureBatch', target: `${ws}/${survey}`, payload: batchPayload(drafts, label) as never }]);
+      const label = batchLabel(box.drafts, locale);
+      runtime.transact(label, [{ type: 'survey.captureBatch', target, payload: batchPayload(box.drafts, label) as never }]);
       putDrafts([]);
       setCommitted(true);
-      setMessage({ kind: 'ok', text: t(`Zapisano: ${label}`, `Saved: ${label}`) });
+      setMessage({ kind: 'ok', text: ct(locale, 'f.sentLabel', { label }) });
     } catch (e) {
-      setMessage({ kind: 'err', text: t('Nie udało się zapisać – odczyty zostają na telefonie. ', 'Could not save – readings stay on this phone. ') + (e as Error).message });
+      setMessage({ kind: 'err', text: ct(locale, 'f.sendFailed', { why: (e as Error).message }) });
     }
   };
+  // E26-F01-S02: the outbox is sent by itself when the phone is online and the user is not typing a wall
+  const measuring = step === 'measure' && !!roomId && !roomDone;
+  useEffect(() => { if (online && drafts.length && !measuring && (step === 'measure' ? !!roomId : step === 'room')) commit(); }, [online, drafts.length, measuring, step, survey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveState: SaveState = drafts.length ? 'phone' : committed ? 'sent' : 'none';
 
   const header = (title: string, back?: () => void) => (
     <header className="cap-head">
-      {back ? <button className="cap-icon" onClick={back} aria-label={t('Wstecz', 'Back')}>‹</button> : <span className="cap-icon-space" />}
+      {back ? <button className="cap-icon" onClick={back} aria-label={ct(locale, 'f.back')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button> : <span className="cap-icon-space" />}
       <h1>{title}</h1>
-      {onClose && <button className="cap-icon" onClick={onClose} aria-label={t('Zamknij pomiar', 'Close capture')}>✕</button>}
     </header>);
   const banner = (
     <>
@@ -101,17 +115,17 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
     const list = [...snap.workspaces].sort((a, b) => Number(b.id === last) - Number(a.id === last));
     return (
       <div className="cap">
-        {header(t('Pomiar – obszar roboczy', 'Capture – workspace'))}
+        {header(ct(locale, 'f.whichProject'))}
         {banner}
-        <ul className="cap-list" aria-label={t('Obszary robocze', 'Workspaces')}>
+        <ul className="cap-list" aria-label={ct(locale, 'f.projects')}>
           {list.map(w => (
             <li key={w.id}><button className={'cap-row' + (w.id === ws ? ' on' : '')} onClick={async () => {
               try { if (w.id !== ws) await runtime.openWorkspace(w.id); store?.setItem(LAST_WS, w.id); setStep('survey'); }
               catch (e) { setMessage({ kind: 'err', text: (e as Error).message }); }
             }}>
-              <span className="cap-row-main">{w.name}</span><span className="cap-row-sub">{w.components} {t('składników', 'components')}{w.id === last ? ' · ' + t('ostatnio', 'last used') : ''}</span>
+              <span className="cap-row-main">{w.name}</span><span className="cap-row-sub">{ct(locale, 'f.parts', { n: w.components })}{w.id === last ? ' · ' + ct(locale, 'f.lastUsed') : ''}</span>
             </button></li>))}
-          {!list.length && <li className="cap-empty">{snap.loading ? t('Wczytywanie…', 'Loading…') : t('Brak obszarów roboczych.', 'No workspaces.')}</li>}
+          {!list.length && <li className="cap-empty">{snap.loading ? ct(locale, 'f.loading') : ct(locale, 'f.noProjects')}</li>}
         </ul>
       </div>);
   }
@@ -123,17 +137,17 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
       try {
         const id = runtime.createComponent({ type: SURVEY, name });
         if (plans[0]) { try { runtime.connect({ target: { component: plans[0].id, port: 'measurements' }, source: { component: id, port: 'measurements' }, policy: 'review' }); } catch { /* plan may not accept – the mapping dialog can connect later */ } }
-        setSurvey(id); setStep('room');
+        chooseSurvey(id); setStep('room');
       } catch (e) { setMessage({ kind: 'err', text: (e as Error).message }); }
     };
     return (
       <div className="cap">
-        {header(t('Do której inwentaryzacji?', 'Which survey?'), () => setStep('ws'))}
+        {header(ct(locale, 'f.whichSurvey'), () => setStep('ws'))}
         {banner}
         <ul className="cap-list">
           {surveys.map(c => {
             const n = loadDrafts(store, ws!, c.component.id).length, rs = (c.parts[READINGS] as unknown as ReadingsPart | undefined)?.readings.length ?? 0;
-            return <li key={c.component.id}><button className="cap-row" onClick={() => { setSurvey(c.component.id); setStep('room'); }}>
+            return <li key={c.component.id}><button className="cap-row" onClick={() => { chooseSurvey(c.component.id); setStep('room'); }}>
               <span className="cap-row-main">{c.component.name}</span>
               <span className="cap-row-sub">{rs} {t('odczytów', 'readings')}{n ? ` · ${n} ${t('na telefonie', 'on this phone')}` : ''}</span>
             </button></li>;
@@ -147,7 +161,7 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
   if (step === 'room' || (!room && roomId !== '')) {
     return (
       <div className="cap">
-        {header(surveyComp.component.name, () => setStep('survey'))}
+        {header(ct(locale, 'f.whichRoom', { survey: surveyComp.component.name }), () => setStep('survey'))}
         {banner}
         <p className="cap-hint">{plan ? t(`Pomieszczenia z rzutu „${plan.name}”`, `Rooms from plan “${plan.name}”`) : t('Brak rzutu – mierz w trybie szkicu.', 'No plan – measure in sketch mode.')}</p>
         <ul className="cap-list">
@@ -164,10 +178,25 @@ export default function CaptureFlow({ runtime, registry, locale, initial, onClos
       </div>);
   }
 
+  const keypad = other && <Keypad room={room?.id} locale={locale} tolerance={tolerance} author={author} seq={drafts.length + existing.length + 1}
+    onCancel={() => setOther(false)} onSave={d => { putDrafts([...drafts, d]); setCommitted(false); setOther(false); }} />;
+  if (room) {
+    const review = plan?.connectorId && onReview ? () => onReview({ target: plan.id, connectorId: plan.connectorId! }) : undefined;
+    return (
+      <>
+        <GuidedRoom key={roomId} room={room} level={plan?.level} locale={locale} tolerance={tolerance} existing={existing} drafts={drafts} author={author}
+          online={online} saveState={saveState} message={message}
+          onSave={d => { putDrafts(upsertDraft(drafts, d)); setCommitted(false); setMessage(null); }}
+          onBack={() => { setRoomDone(false); setStep('room'); }} onDone={setRoomDone} onSend={commit} onOther={() => setOther(true)}
+          stagePhoto={survey ? async f => (await runtime.stageFile(survey, f)).path : undefined}
+          {...(review ? { onReview: review } : {})} />
+        {keypad}
+      </>);
+  }
   return (
     <MeasureRoom key={roomId} room={room} locale={locale} tolerance={tolerance} existing={existing} drafts={drafts} author={author}
       level={plan?.level}
-      header={header(room ? `${room.id} · ${room.name}` : t('Szkic', 'Sketch'), () => setStep('room'))} banner={banner}
+      header={header(ct(locale, 'f.sketchMode'), () => setStep('room'))} banner={banner}
       onAdd={d => { putDrafts([...drafts, d]); setCommitted(false); setMessage(null); }}
       tray={<DraftTray drafts={drafts} locale={locale} onRemove={id => putDrafts(drafts.filter(d => d.draftId !== id))} onCommit={commit} committed={committed}
         review={plan?.connectorId && onReview ? () => onReview({ target: plan.id, connectorId: plan.connectorId! }) : undefined} />} />);

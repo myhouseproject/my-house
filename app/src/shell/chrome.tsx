@@ -1,15 +1,14 @@
 // v2 shell chrome (ux-v2 spec §3.1–3.2, plan S1b): the 48 px top bar (logo, breadcrumb with the part switcher,
 // search / command field, save state, Notifications, Share, account) and the 72 px left rail (Home, Projects,
 // Catalog · open project and its open parts · Help, Settings). One navigation system: no workspaces flyout, no tab
-// strip. The phone keeps a compact header and the bottom navigation until S6p.
+// strip. The phone has its own shell (shell/phone, S6p).
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Dialog, I, Icon, IconButton, Menu, Table, cx, menuKey } from '../sdk/ui/kit';
+import { Button, Dialog, I, Icon, Table, cx, menuKey } from '../sdk/ui/kit';
 import { useShell } from './context';
 import { TypeIcon } from './common';
 import { R, href, type Route } from './router';
 import { ext } from './rt';
-import { captureOf } from '../sdk/capture';
 import { CommandSearch, shellActions } from './overlays';
 import { NotificationsMenu } from './notify/NotificationsMenu';
 import { notify, saveStatus } from './notify/notify';
@@ -195,28 +194,9 @@ export function Rail() {
 }
 
 // ---------- top bar ----------
-export function TopBar({ onSwitcher }: { onSwitcher?(): void }) {
-  const { t, snap, runtime, overlays, isPhone, route, navigate } = useShell();
-  const title = usePageTitle();
+export function TopBar() {
+  const { t, snap, route } = useShell();
   const inProject = !!snap.current && (route.page === 'workspace' || route.page === 'component');
-  if (isPhone) {
-    return (
-      <header className="sh-top sh-top--phone">
-        {route.page === 'component' || route.page === 'workspace' ? (
-          <IconButton icon={I.chevronLeft} label={t('nav.back')} onClick={() => (history.length > 1 ? history.back() : navigate(R.home()))} />
-        ) : <a className="sh-brand" href={href(R.home())} aria-label={t('top.homeLink')}><span className="sh-logo"><Icon d={I.logo} size={18} /></span></a>}
-        <h1 className="sh-top__title">{title}</h1>
-        {onSwitcher && <IconButton icon={I.layout} label={t('rail.recentParts')} onClick={onSwitcher} />}
-        <IconButton icon={I.search} label={t('search.label')} onClick={() => overlays.setPalette(true)} data-testid="top-search-phone" />
-        <NotificationsMenu compact />
-        <SaveState compact />
-        <Menu label={t('c.more')} items={[
-          { id: 'undo', label: t('cmd.undo'), icon: I.undo, disabled: !snap.undo.length, onSelect: () => runtime.undo() },
-          { id: 'redo', label: t('cmd.redo'), icon: I.redo, disabled: !snap.redo.length, onSelect: () => runtime.redo() },
-        ]} />
-      </header>
-    );
-  }
   return (
     <header className="sh-top" data-f6-region="top-bar">
       <a className="sh-brand" href={href(R.home())} aria-label={t('top.homeLink')} data-testid="top-logo"><span className="sh-logo"><Icon d={I.logo} size={20} /></span></a>
@@ -363,27 +343,3 @@ function AccountMenu() {
     </MenuButton>
   );
 }
-
-// ---------- phone bottom navigation (S6p replaces it with Project · Measure · 3D walkthrough · Comments) ----------
-export function BottomNav() {
-  const { t, route, overlays, registry, navigate } = useShell();
-  const hasCapture = registry.list().some(p => !!captureOf(p));
-  const active = railKey(route);
-  const item = (key: string, icon: string, label: string, to: string) => (
-    <a href={to} className={cx('sh-bnav__item', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined}>
-      <span className="sh-rail__icon"><Icon d={icon} size={22} /></span><span>{label}</span>
-    </a>
-  );
-  return (
-    <nav className="sh-bnav" aria-label={t('rail.main')}>
-      {item('home', I.home, t('shell.home'), href(R.home()))}
-      {item('projects', I.browse, t('shell.projects'), href(R.projects()))}
-      <button type="button" className={cx('sh-bnav__item sh-bnav__capture', active === 'capture' && 'is-active')} onClick={() => (hasCapture ? navigate(R.capture()) : overlays.openNew({}))}>
-        <span className="sh-bnav__plus"><Icon d={I.create} size={24} /></span><span>{t('top.measure')}</span>
-      </button>
-      {item('catalog', I.library, t('shell.catalog'), href(R.catalog()))}
-      {item('settings', I.settings, t('shell.settings'), href(R.settings()))}
-    </nav>
-  );
-}
-
