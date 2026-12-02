@@ -554,7 +554,10 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       <Suspense fallback={<StateView kind="loading" text={t('ed.loading')} />}>
         <PartViewer name={c.name} typeId={c.type.id} canvas={canvas} banners={banners} selection={selection} selectionLabel={selName}
           summary={msg(locale, chrome.canvasSummary)} onClearSelection={() => setParams({ sel: undefined })}
-          details={propsSlot ? <SlotPane slot={slot} render={() => propsSlot.render({ mode: 'basic', readOnly: true, locale })} />
+          details={propsSlot ? <>
+            <SelectionRemarks problems={snap.problems} component={c.id} selection={selection} locale={locale} readOnly onFix={fix} labels={{ practice: t('ed2.check.practice') }} />
+            <SlotPane slot={slot} render={() => propsSlot.render({ mode: 'basic', readOnly: true, locale })} />
+          </>
             : <PartProps lc={lc} owners={owners} readOnly={pastView} mode="basic" selected={selection.length} />} />
       </Suspense>
     );

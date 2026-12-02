@@ -84,10 +84,6 @@ button.sh-ph__row { grid-template-columns: auto minmax(0, 1fr) auto; grid-templa
 .sh-pv__h3 { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .sh-pv__empty { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--ink-2); font-size: 14px; line-height: 20px; }
 .sh-pv__empty svg { flex: none; margin-top: 1px; }
-/* legacy editors inside the viewer: their own desktop inspector / tool strip stay hidden (the host's sheet shows the
-   selection) until each editor declares its chrome (S3/S4/S6 migrations remove these classes) */
-.sh-pv__canvas .mh-editor .fp-inspector, .sh-pv__canvas .mh-editor .fp-keypad-btn, .sh-pv__canvas .mh-editor .fp-empty button { display: none; }
-.sh-pv__canvas .mh-editor .fp-main { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 
 /* ---------- touch targets everywhere on the phone ---------- */
 .is-phone .ds-iconbtn { min-width: 44px; min-height: 44px; }

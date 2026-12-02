@@ -1677,8 +1677,10 @@ and a major version. The host-side additions above (Properties-pane remarks, F g
   the phone BottomSheet inspector and the own `fp-inspector` once the Props slot exists; the read-only toast says
   "Past version – read-only." even on the phone – use the host's reason (`frame.readOnly` without `?at=` is the phone
   view) or say nothing; the empty-plan hint "Draw walls with the Wall tool" should not show when `frame.readOnly`.
-  Until then `shell/css/phone.css` hides `.fp-inspector`, `.fp-keypad-btn`, the `.fp-empty` button and collapses the
-  `.fp-main` second column **inside `.sh-pv__canvas` only** (interim, delete with the S3 merge). (2) S4a model: its
+  **Update after rebasing on S3 (aed56b5):** S3 removed `fp-inspector`/`fp-ribbon`/`fp-main` and hides "Draw walls"
+  when read-only, so the interim `phone.css` rules are deleted. Inside the viewer `useIsPhone()` is false, so the
+  floor plan's remaining phone bits (keypad button, phone hint) are never taken; S3 may delete them. No edit to
+  `types/floorplan`. The phone sheet also shows S3's `SelectionRemarks` (read-only) above the Properties slot. (2) S4a model: its
   own phone detection (`window.innerWidth < 768`) still picks 3D mode on the phone – good; please also hide editing
   affordances when `frame.readOnly` (the "Properties" button is fine). (3) S6a–e: `useIsPhone` layout branches can
   go – inside the viewer they are never taken.
