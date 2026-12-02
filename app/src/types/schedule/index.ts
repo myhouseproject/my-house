@@ -5,7 +5,7 @@ import { ICON, SCHEDULE, SchedulePart, emptySchedule, migrateSchedulePart } from
 
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.schedule', version: '1.2.0',
+    id: 'myhouse.schedule', version: '1.3.0',
     name: { pl: 'Zestawienie', en: 'Schedule' },
     description: { pl: 'Zestawienia z modelu budynku i okładzin: pomieszczenia, drzwi, okna, ściany, powierzchnie, warstwy, kondygnacje, wykończenia i płytki; lista pól, grupowanie z sumami, filtry, kolumny obliczeniowe z kontrolą jednostek. Eksport CSV i XLSX.', en: 'Schedules from the building model and cladding: rooms, doors, windows, walls, surfaces, layers, levels, finishes and tiles; field list, grouping with subtotals, filters, calculated columns with unit checks. CSV and XLSX export.' },
     category: 'deliverables', icon: ICON,

@@ -1983,3 +1983,53 @@ list; no editor publishes a legacy ribbon any more), `docs/dev/e2e/run.mjs` (flo
 **Notes for later stages:** the bathroom façade cannot use `frame.dispatchGrouped` for member parts (it targets the
 own part) – an optional `target` there would let façades group nudges natively. Selection does not carry over between
 interiors parts (URNs belong to each part). The Fronts view of the kitchen is the Drawing2D output (read-only).
+## UXV2-S6d – derived: section / elevation, schedule, render on the editor contract
+- **Migrated** (`useEditorChrome`, canvas only, no phone branches, no own ribbon / tabs / side panels):
+  `types/section/editor.tsx` (canvas = the chosen drawing; view bar Show ▾ Section / Elevations / Plan with the line ·
+  Scale ▾; tab Section: Select, Section line L, Line through the building, Flip view direction, Elevation ▾),
+  `types/schedule/editor.tsx` (canvas = WAI-ARIA data grid: one tab stop, arrows / Home / End / Ctrl Home / Ctrl End /
+  Page Up / Page Down, Enter on a heading sorts, Enter on a row selects, Shift Enter / double-click opens at the source;
+  column, grouping, filter and calculated-field settings in Properties; trailing Export ▾ CSV / XLSX – `xlsx.ts` is
+  imported only when exporting), `types/render/editor.tsx` (canvas = the shot's picture; `scene/shared/still.ts` (three)
+  is imported only when rendering; shots in the List pane, shot settings in Properties). No change to `sdk/chrome.ts`,
+  `sdk/frame.ts` or the host.
+- **Contract (done here, additive, AGENTS.md rule 3) – answers the S4a D1 request: Geometry.Building@1.1.0**
+  (`contracts/building.ts`, `contracts/index.ts` CHANGELOG + `GeometryBuildingV1_0` kept registered in SUPERSEDED_V1,
+  `sdk/ports.ts` C map): optional roof `kind`, `ridgeAxis`, `eave_mm` and `planes` (plan polygon + plane z = a·x + b·y + c,
+  mm). Without planes a consumer rebuilds them from kind / ridgeAxis / eave_mm; without kind it keeps the 1.0 assumption
+  (gable along the longer side). Mono without planes: low eave on the min-y (ridge x) / min-x (ridge y) side, as the
+  kernel builds it.
+- **Producer change outside S6d (types/model, no owner since S4a merged – minimal):** `types/model/compute.ts`
+  `geometryBuilding(a, part?)` publishes the four fields per roof (`roofShape`: kernel planes, or the exact per-side
+  planes of `roofedges.edgeRoof` when the roof has `edges` – then `ridge_mm` is the exact ridge, as the 3D shows);
+  the `building` output passes the part. New test `types/model/roofshape.test.ts` (fields present, planes agree with
+  ridge / eave, payload validates as 1.1.0). `myhouse.model` manifest version unchanged (its output port now declares
+  Geometry.Building@1.1.0 through `produces`).
+- **Section (findings D1, default line, collisions, m7, English):** `types/section/roof.ts` – planes, roof height (lower
+  envelope), planes beyond the cut (hips / eaves seen behind the cut are drawn thin), exact profile breaks (the ridge is
+  never between samples), `defaultCut` (across the ridge through the middle of the building, 1 m outside the outermost
+  wall / overhang on both sides – the cross section that shows ridge and both eaves; without a roof across the shorter
+  side). Opening names are no longer printed in sections (they sat on the doors); the roof build-up legend sits right of
+  the height chain with a leader; titles sit above everything drawn; the baked "skala 1:n" caption is gone (the sheets
+  and the editor state the real scale); elevation windows get a frame, a mullion per ~1 m and dashed opening marks;
+  window names under the sill, door names over the head; roof planes hatched; a material legend under each elevation
+  ("Façade (finish not set in the model)" – Geometry.Building carries no façade finish). All drawing text English:
+  SECTION A-A, NORTH ELEVATION, ridge / eaves / ground / top of wall / top of slab / footing bottom, "±0.00 = finished
+  ground floor level", level marks with a decimal point.
+- **Schedule:** `myhouse.schedule` 1.2.0 → **1.3.0** (additive: template `joinery`; no migration). New template
+  "Door and window schedule (by type)" (`joinery.ts`): types D / G / W / P with mark, drawn symbol, size, sill, count and
+  the openings of the type; garage gates are their own category (door ≥ 2.2 m, or ≥ 1.8 m into a garage); Hand (L/R) and
+  Uw show "not set" (not in the model – request to the floor plan / library owners: opening hand and Uw on
+  Geometry.Level openings / ProductRef). Rooms: columns "Area class (PN-ISO 9836)" (Usable / Service: garage, boiler,
+  plant, technical / Circulation: hall, corridor, stairs), "Floor finish" (from the connected finish layout's floor
+  surfaces, else "not set"), "Usable area" (usable class only, headroom rule); new room schedules group by class with
+  totals per class. Kinds shown in English (`KIND_EN`), new titles English (`setTemplate` stores `title.en`; old Polish
+  default titles are shown in English), field list uses readable names (`labels.ts fieldLabel`, editor only), the
+  expression check carries English `Problem.text`.
+- **Edits outside the stage's folders:** `contracts/building.ts`, `contracts/index.ts`, `sdk/ports.ts`,
+  `types/model/compute.ts`, `types/model/roofshape.test.ts` (new), `docs/dev/e2e/run.mjs` (flow `section-elevation`;
+  `E2E_SHOTS=<dir>` saves screenshots), `docs/dev/a11y/audit.mjs` (creates section / schedule / render parts; pages
+  `section-props` (+reflow), `section-pro`, `schedule-props` (+reflow), `schedule-pro`, `render-props`), this file.
+- **Gaps / deferred:** façade materials from finishes (no façade finish in any contract yet); opening hand and Uw;
+  type marks on plans matching the schedule (floor plan owner); zoom in the section canvas (scale select only); the
+  render editor cannot be exercised end to end without saved cameras in the scene (E-2 saved views still localStorage).

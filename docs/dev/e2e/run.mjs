@@ -39,6 +39,9 @@
 //                  building (P, Enter) → the boundary remark in the Check pane names the drawn distance → ] rotates the
 //                  building by keyboard → the remark follows the new distance (finding m-k) → Ctrl Z restores it; the
 //                  map canvas does not re-render for tab / pane changes.
+//   section-elevation (ux-v2 S6d) 12 × 8 m house, gable along the longer side → Section part → line through the
+//                  building → ridge / eaves on the section match the elevations within 10 mm, English texts → roof
+//                  turned into a hip → the section follows → schedule template "Door and window schedule (by type)".
 //   model-roof     (ux-v2 S4a) Massing and roof: walls drawn by keyboard on the plan → the model's 3D view fills the
 //                  editor region → "Roof shape" adds the roof and focuses its Shape → Pitch typed and stepped by
 //                  keyboard in Properties → keyboard orbit → opening / closing the pane keeps the camera → Ctrl Z undoes
@@ -1053,6 +1056,124 @@ FLOWS['interiors-place'] = async (page, base, vp) => {
     await page.screenshot({ path: `${process.env.E2E_SHOTS}/interiors-phone.png` });
   }
   return { ws, fixtures: await count() };
+};
+
+// ux-v2 S6d (architect findings D1 / M4): a 12 × 8 m house with a gable roof whose ridge runs along the longer side →
+// a new Section part → "Line through the building" → the section's ridge and eaves marks match the elevations' within
+// 10 mm and are English; the roof turned into a hip → the section follows; the room schedule's template "Door and
+// window schedule (by type)" groups the doors and windows by type with English titles; the grid is keyboard-driven.
+FLOWS['section-elevation'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone shows a read-only viewer (S6p); drawing a section line and editing the roof are desktop flows' };
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-node]', { timeout: 15000 });
+  const nodes = await componentIds(page);
+  const plan = nodes.find(n => /plan|rzut/i.test(n)), model = nodes.find(n => /model/i.test(n)), sched = nodes.find(n => /sched|zestaw/i.test(n));
+  if (!plan || !model) throw new Error(`the new-house template lacks a plan or a model: ${nodes.join(', ')}`);
+  const ctrl = async k => { await page.keyboard.down('Control'); await page.keyboard.press(k); await page.keyboard.up('Control'); };
+  const open = async id => { await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(id)}`, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(900); };
+  // 1. walls 12 × 8 m drawn by keyboard on the floor plan
+  await open(plan);
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('w'); await sleep(200);
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); await sleep(40); }
+  await page.keyboard.press('Enter'); await sleep(200);
+  for (const [len, ang] of [['12000', '0'], ['8000', '90'], ['12000', '180'], ['8000', '270']]) {
+    await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+    await ctrl('a'); await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+  }
+  await page.keyboard.press('Escape'); await sleep(800);
+  const place = await placeRoomButton(page);                  // a room in the closed outline (rows for the room schedule)
+  if (place) { await place.evaluate(b => b.click()); await sleep(1200); }
+  // 2. the roof: "Roof shape" adds a gable with the ridge along the longer side
+  await open(model);
+  await page.click('[data-testid="rtab-roof"]'); await sleep(150);
+  await page.click('[data-testid="rcmd-roofShape"]'); await sleep(1500);
+  const shape0 = await page.$eval('[data-me-focus="shape"]', e => e.value);
+  if (shape0 !== 'gable-x') throw new Error(`the new roof on a 12 × 8 m house is ${shape0} (expected a gable with the ridge along x)`);
+  // 3. a Section part, line through the building
+  await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}&type=myhouse.section`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 }); await sleep(400);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 });
+  await page.waitForSelector('[data-testid="rcmd-auto"]', { timeout: 20000 }); await sleep(1000);
+  const section = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));
+  for (const id of ['.se .ribbon', '.se-grid', '.se-tabs']) if (await page.$(id)) throw new Error(`the section editor still renders its own ${id}`);
+  await page.click('[data-testid="rcmd-auto"]'); await sleep(1500);
+  const marks = sel => page.evaluate(sel => {
+    const t = [...document.querySelectorAll(`${sel} text`)].map(x => x.textContent.trim().replace(/\s+/g, ' '));
+    const num = re => t.filter(x => re.test(x)).map(x => Math.round(Number(x.split(' ')[0].replace('±', '').replace('−', '-').replace('+', '')) * 1000));
+    return { ridge: num(/^[±+−]\S+ (.* )?ridge( |$)/), eaves: num(/^[±+−]\S+ (.* )?eaves( |$)/), texts: t };
+  }, sel);
+  await page.waitForSelector('[data-testid="se-canvas-view"] svg', { timeout: 15000 });
+  const shot = async n => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/s6d-${n}.png` }); };
+  await shot('section');
+  const s1 = await marks('[data-testid="se-canvas-view"]');
+  if (!s1.ridge.length || !s1.eaves.length) throw new Error(`the section shows no ridge / eaves marks: ${s1.texts.filter(x => /^[±+−]/.test(x)).join(' | ')}`);
+  if (s1.texts.some(x => /kalenica|okap|teren|PRZEKRÓJ|ELEWACJA|skala|Narysuj/.test(x))) throw new Error(`Polish text on the section: ${s1.texts.filter(x => /kalenica|okap|teren|PRZEKRÓJ|skala/.test(x)).join(' | ')}`);
+  if (!s1.texts.some(x => /^SECTION A-A$/.test(x))) throw new Error('the section title is not "SECTION A-A"');
+  await page.click('[data-testid="vcmd-show"]'); await sleep(200); await page.click('[data-testid="menu-show-elevations"]'); await sleep(1200);
+  await shot('elevations');
+  const e1 = await marks('[data-testid="se-canvas-elevations"]');
+  const titles = e1.texts.filter(x => /ELEVATION$/.test(x));
+  if (titles.join('|') !== 'NORTH ELEVATION|EAST ELEVATION|SOUTH ELEVATION|WEST ELEVATION') throw new Error(`elevation titles: ${titles.join(', ')}`);
+  const close = (a, b) => a.length && b.length && Math.abs(Math.max(...a) - Math.max(...b)) <= 10;
+  if (!close(s1.ridge, e1.ridge) || !close(s1.eaves.map(v => -v), e1.eaves.map(v => -v))) throw new Error(`section ridge ${s1.ridge} / eaves ${s1.eaves} vs elevations ridge ${e1.ridge} / eaves ${e1.eaves}`);
+  // 4. hip roof → the section follows (the line crosses the ridge, so ridge and eaves keep their heights; the hip planes
+  //    seen beyond the cut change the drawing) and still agrees with the elevations
+  const beyond = () => page.$$eval('[data-testid="se-canvas-view"] svg *', els => els.length);
+  await page.click('[data-testid="vcmd-show"]'); await sleep(200); await page.click('[data-testid="menu-show-view"]'); await sleep(800);
+  const n0 = await beyond();
+  await open(model);
+  // select the roof in the List, then its Shape in Properties
+  await page.click('[data-testid="pane-list"]'); await sleep(400);
+  await page.evaluate(() => { const r = [...document.querySelectorAll('[data-testid="editor-pane"] [role=option], [data-testid="editor-pane"] button, [data-testid="editor-pane"] li')].find(e => /^Roof /.test(e.textContent.trim())); r?.click(); });
+  await sleep(500); await page.click('[data-testid="pane-props"]'); await sleep(500);
+  await page.waitForSelector('[data-me-focus="shape"]', { timeout: 10000 });
+  await page.select('[data-me-focus="shape"]', 'hip'); await sleep(1500);
+  await open(section);
+  await page.waitForSelector('[data-testid="se-canvas-view"] svg', { timeout: 15000 }); await sleep(600);
+  const s2 = await marks('[data-testid="se-canvas-view"]'), n1 = await beyond();
+  if (n1 === n0) throw new Error('changing the roof to hip did not change the section');
+  await page.click('[data-testid="vcmd-show"]'); await sleep(200); await page.click('[data-testid="menu-show-elevations"]'); await sleep(1200);
+  const e2 = await marks('[data-testid="se-canvas-elevations"]');
+  if (!close(s2.ridge, e2.ridge) || !close(s2.eaves.map(v => -v), e2.eaves.map(v => -v))) throw new Error(`hip: section ridge ${s2.ridge} / eaves ${s2.eaves} vs elevations ${e2.ridge} / ${e2.eaves}`);
+  // 5. the schedule: the data grid is the canvas (keyboard grid on the room schedule), then the template "Door and
+  //    window schedule (by type)" with its English title (its grouping by type is covered by types/schedule/joinery.test.ts)
+  let schedule = null;
+  if (sched) {
+    await open(sched);
+    for (const id of ['.sc-fields', '.sc-bar', '.sc-calc']) if (await page.$(id)) throw new Error(`the schedule editor still renders its own ${id}`);
+    await page.waitForSelector('[data-testid="sc-grid"]', { timeout: 15000 });
+    await shot('schedule');
+    const heads = await page.$$eval('[data-testid="sc-grid"] [role=columnheader]', els => els.map(e => e.textContent.trim()));
+    if (heads.some(h => /_m2|_mm\b|^[a-z]+_[a-z]/.test(h))) throw new Error(`raw field ids as column names: ${heads.join(', ')}`);
+    if (!heads.some(h => /^Floor finish/.test(h)) || !heads.some(h => /^Area class/.test(h))) throw new Error(`room schedule columns: ${heads.join(', ')}`);
+    await page.focus('[data-testid="sc-grid"] [tabindex="0"]');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('End'); await sleep(150);
+    const cell = await page.evaluate(() => document.activeElement?.getAttribute('data-cell'));
+    if (!cell || cell === '0:0' || cell.endsWith(':0')) throw new Error(`grid keyboard: active cell ${cell}`);
+    await page.keyboard.down('Control'); await page.keyboard.press('Home'); await page.keyboard.up('Control'); await sleep(100);
+    if ((await page.evaluate(() => document.activeElement?.getAttribute('data-cell'))) !== '0:0') throw new Error('Ctrl Home did not return to the first cell');
+    const sort0 = await page.$eval('[data-testid="sc-grid"] [role=columnheader]', e => e.getAttribute('aria-sort'));
+    await page.keyboard.press('Enter'); await sleep(900);
+    const sort1 = await page.$eval('[data-testid="sc-grid"] [role=columnheader]', e => e.getAttribute('aria-sort'));
+    if (sort1 === sort0 || sort1 === 'none') throw new Error(`Enter on a column header did not sort (${sort0} → ${sort1})`);
+    await page.click('[data-testid="rtab-schedule"]'); await sleep(150);
+    await page.click('[data-testid="rcmd-template"]'); await sleep(200);
+    await page.click('[data-testid="menu-tpl-joinery"]'); await sleep(1500);
+    const text = await page.$eval('.sc', e => e.innerText);
+    if (!/Door and window schedule/.test(text)) throw new Error('the door and window schedule has no English title');
+    if (/drzwi|okno|Zestawienie/i.test(text)) throw new Error('Polish words in the door and window schedule');
+    await shot('joinery');
+    if (process.env.E2E_SHOTS) {
+      await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}&type=myhouse.render`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 }); await sleep(400);
+      await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+      await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 }); await sleep(2000); await shot('render');
+    }
+    schedule = { heads, cell };
+  }
+  return { ws, gable: { section: s1, elevations: { ridge: e1.ridge, eaves: e1.eaves } }, hip: { ridge: s2.ridge, eaves: s2.eaves }, schedule };
 };
 
 FLOWS['host-canvas'] = async function hostCanvas(page, base, vp) {

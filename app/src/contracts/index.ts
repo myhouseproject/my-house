@@ -3,7 +3,7 @@
 import type { DataContract } from './types';
 import { parseContractRef, satisfies } from './types';
 import { FileSet, Image, Measurements, PdfDocument, PdfPageSet, ScaledUnderlay } from './sources';
-import { GeometryBuilding, GeometryLevel, GeometryLevelV1_0, LevelDefs, RoomSet, RoomSetV1_0, SemanticModel, SurfaceSet, SurfaceSetV1_0 } from './building';
+import { GeometryBuilding, GeometryBuildingV1_0, GeometryLevel, GeometryLevelV1_0, LevelDefs, RoomSet, RoomSetV1_0, SemanticModel, SurfaceSet, SurfaceSetV1_0 } from './building';
 import { PatternLibrary, ProductRef, TypeLibrary } from './library';
 import { PlacementSet, ServicePointSet } from './interiors';
 import { Budget, Quantities } from './money';
@@ -85,7 +85,7 @@ export const CATALOGUE_V1: DataContract[] = [
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
 export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D,
   Table, Scene3DV1_2, FileSet, ScaledUnderlay, ProductRef, TypeLibrary, PlacementSet, ServicePointSet, Drawing2D, Drawing2DV1_1, FinishLayout,
-  GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3, GeometryLevelV1_3, SitePlacementV1_0] as DataContract[];
+  GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3, GeometryLevelV1_3, SitePlacementV1_0, GeometryBuildingV1_0] as DataContract[];
 
 /** Default registry with the full v1 catalogue. */
 export const contracts: ContractRegistry = createContractRegistry([...CATALOGUE_V1, ...SUPERSEDED_V1]);
@@ -95,6 +95,10 @@ const STATUS_NOTE = 'R0 integration: optional top-level `status` summary declare
 /** Per-contract changelog, oldest first (MAJOR bumps require adapters or a coordinated migration). */
 export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
   ...Object.fromEntries(CATALOGUE_V1.map(c => [c.id, [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]])),
+  'Geometry.Building': [
+    { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
+    { version: '1.1.0', note: 'Additive (ux-v2 S6d, S4a finding D1): optional roof `kind`, `ridgeAxis`, `eave_mm` and `planes` (plan polygon + plane equation) so sections and elevations draw hip, mono, per-side and turned roofs as modelled.' },
+  ],
   'Geometry.Level': [
     { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
     { version: '1.1.0', note: 'Additive: optional element ids, axis, rect, wall length, opening along/rooms, room number/name/areas/clear height, level wall_top_mm and `frozen` footprints (what the floor plan resolves and the model consumes).' },

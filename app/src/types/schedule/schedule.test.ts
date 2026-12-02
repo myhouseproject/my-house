@@ -58,7 +58,7 @@ describe('schedule (E26-F01-S01..S02)', () => {
   it('templates, filter and calculated columns (expression or standard measure); rows carry status', async () => {
     const c = (await cases())[3];
     const t = computeOutput(schedule, c.component, 'table', c.inputs) as Table;
-    expect(t.rows.every(r => r.cells.kind === 'okno')).toBe(true);   // stored 'window', shown in Polish
+    expect(t.rows.every(r => r.cells.kind === 'window')).toBe(true);   // stored 'window', shown in English (ux-v2)
     expect(t.rows.map(r => r.cells.glass_m2)).toEqual(t.rows.map(r => Math.round((r.cells.area_m2 as number) * 0.8 * 1e4) / 1e4));
     expect(t.rows.every(r => r.status)).toBe(true);
     const withMeasure = applyCommand(schedule, (await cases())[0].component, 'schedule.addColumn', { id: 'attic', label: { pl: 'A', en: 'A' }, measure: 'room.areaAttic', total: 'sum' });
@@ -83,8 +83,8 @@ describe('schedule (E26-F01-S01..S02)', () => {
   it('exports CSV for Polish spreadsheets', async () => {
     const c = (await cases())[0];
     const csv = toCsv(computeOutput(schedule, c.component, 'table', c.inputs) as Table, 'pl').split('\n');
-    expect(csv[0]).toBe('Pomieszczenie;Nazwa;Pole [m²];Obwód [m];Wysokość [mm];Ściany netto [m²];Otwory;Listwy [m];Okna / podłoga [%];Oświetlenie dzienne 1:8;Pow. użytkowa (wysokość) [m²];Kubatura [m³]');
-    expect(csv[1]).toBe('R01;Pokój dzienny;27,30;20,98;2600;51,26;2;20,08;5,3;✗;27,30;70,99');
+    expect(csv[0]).toBe('Pomieszczenie;Nazwa;Rodzaj powierzchni (PN-ISO 9836);Posadzka;Pole [m²];Obwód [m];Wysokość [mm];Ściany netto [m²];Otwory;Listwy [m];Okna / podłoga [%];Oświetlenie dzienne 1:8;Pow. użytkowa [m²];Kubatura [m³]');
+    expect(csv[1]).toBe('R01;Pokój dzienny;Usable;not set;27,30;20,98;2600;51,26;2;20,08;5,3;✗;27,30;70,99');
     // WT 2026 §53 ust. 2: 5,3 % < 1:8 (12,5 %) → ✗; a room without the daylight requirement shows '–'
     const t = computeOutput(schedule, c.component, 'table', c.inputs) as Table;
     expect(t.rows.map(r => r.cells.daylight)).toContain('✗');
@@ -102,9 +102,9 @@ describe('schedule (E26-F01-S01..S02)', () => {
     expect(Object.keys(files).sort()).toEqual(['[Content_Types].xml', '_rels/.rels', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']);
     const ws = files['xl/worksheets/sheet1.xml'];
     expect(ws).toContain('<c r="A1" t="inlineStr" s="1"><is><t xml:space="preserve">Pomieszczenie</t></is></c>');
-    expect(ws).toContain('<c r="C2" s="4"><v>27.303</v></c>');
+    expect(ws).toContain('<c r="E2" s="4"><v>27.303</v></c>');
     expect(ws).toContain('<t xml:space="preserve">Razem</t>');
-    expect(files['xl/workbook.xml']).toContain('name="Zestawienie powierzchni"');
+    expect(files['xl/workbook.xml']).toContain('name="Room schedule"');
     expect(toXlsx(t, 'pl')).toEqual(toXlsx(t, 'pl'));                          // deterministic
   });
 });
@@ -163,7 +163,7 @@ describe('schedule – field list, groups, units, consumed cells, templates (E26
     const cs = await cases(), by = (n: string) => cs.find(c => c.name.startsWith(n))!;
     const doors = computeOutput(schedule, by('doors').component, 'table', by('doors').inputs) as Table;
     expect(doors.rows.length).toBeGreaterThan(0);
-    expect(doors.rows.every(r => r.cells.kind === 'drzwi' || r.cells.kind === 'przejście')).toBe(true);
+    expect(doors.rows.every(r => r.cells.kind === 'door' || r.cells.kind === 'passage')).toBe(true);
     expect(doors.rows.every(r => typeof r.cells.level !== 'string' || !/^L\d+$/.test(r.cells.level))).toBe(true);   // level names, not ids
     expect(doors.groups!.length).toBeGreaterThan(0);
     const tiles = computeOutput(schedule, by('tiles').component, 'table', by('tiles').inputs) as Table;
@@ -175,7 +175,7 @@ describe('schedule – field list, groups, units, consumed cells, templates (E26
     expect(fin.rows.map(r => r.cells.surface)).toEqual(['R02.F', 'R02.S1', 'R02.S2']);
     expect(fin.groups).toEqual([expect.objectContaining({ key: 'R02', depth: 0, totals: expect.objectContaining({ area_m2: 19 }) })]);
     const b = with_(by('finishes'), ['schedule.setOption', { option: 'B' }]);
-    expect(b.rows.map(r => [r.cells.surface, r.cells.kinds])).toEqual([['R02.S1', 'farba']]);
+    expect(b.rows.map(r => [r.cells.surface, r.cells.kinds])).toEqual([['R02.S1', 'paint']]);
     for (const tpl of ['doors', 'windows', 'finishes', 'tiles']) {
       const p = applyCommand(schedule, by('tiles').component, 'schedule.setTemplate', { template: tpl });
       const out = computeOutput(schedule, { ...by('tiles').component, parts: p }, 'table', { ...by('tiles').inputs, ...cs[0].inputs }) as Table;
@@ -237,12 +237,12 @@ describe('finish materials schedule – every finish kind', () => {
   });
 });
 
-describe('schedule display names (Polish UI, no raw codes or ids)', () => {
-  it('kinds in Polish, level ids → level names, room urns → number and name', () => {
+describe('schedule display names (English UI, no raw codes or ids)', () => {
+  it('kinds in English, level ids → level names, room urns → number and name', () => {
     const d = displayNames({ Levels: [{ id: 'L0', name: 'Parter' }], Rooms: [{ urn: 'ws/plan#R08', id: 'R08', number: '1.08', name: 'Łazienka' }] });
-    expect(d.cell('kind', 'door', {})).toBe('drzwi');
-    expect(d.cell('kind', 'window', {})).toBe('okno');
-    expect(d.cell('kinds', 'tiles, paint', {})).toBe('płytki, farba');
+    expect(d.cell('kind', 'door', {})).toBe('door');
+    expect(d.cell('kind', 'window', {})).toBe('window');
+    expect(d.cell('kinds', 'tiles, paint', {})).toBe('tiles, paint');
     expect(d.cell('level', 'L0', {})).toBe('Parter');
     expect(d.cell('rooms', 'R08', {})).toBe('1.08 Łazienka');
     expect(d.cell('level', 'L9', {})).toBe('L9');
