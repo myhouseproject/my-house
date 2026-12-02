@@ -235,7 +235,7 @@ const FLOWS = {
     await page.waitForSelector('[data-node]', { timeout: 15000 });
     // the templates hold no type with options: add a Finishes (cladding) component, which uses sdk/options
     await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.sh-typecard', { timeout: 15000 }).catch(() => undefined);
+    await page.waitForSelector('[data-testid="type-myhouse.cladding"]', { timeout: 15000 });
     await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.cladding"]')?.click());
     await sleep(800);
     await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
