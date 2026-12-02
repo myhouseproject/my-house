@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalJson, createEngine, createWorkerExecutor, definitionHash, diffPayload, hashValue, serveComputeWorker, sha256Text, shortHash } from './index';
+import { canonicalJson, createEngine, createWorkerExecutor, definitionHash, diffPayload, hashValue, InThreadExecutor, serveComputeWorker, sha256Text, shortHash } from './index';
+import type { ComputeExecutor } from './index';
 import type { ProjectState } from '../core/model';
 import { contracts } from '../contracts';
 import {
@@ -305,6 +306,29 @@ describe('impact dry-run', () => {
     expect(rep2.problemsAdded.map(p => p.id)).toContain('model:broken:c-m');
     const rep3 = await e.impact(broken, before, reg);
     expect(rep3.problemsRemoved.map(p => p.id)).toContain('model:broken:c-m');
+  });
+  it('is deterministic when the before-state source computes slower than the after-state (pinned payload comes from before)', async () => {
+    const before = await acceptAll(house('pinned'));
+    const slowParts = canonicalJson(before.components.survey.parts as never);
+    const inner = new InThreadExecutor();
+    const slowBefore: ComputeExecutor = {
+      kind: 'in-thread',
+      async run(task, plugin, signal) {
+        if (task.typeId === 'test.survey' && canonicalJson(task.parts as never) === slowParts) await new Promise(r => setTimeout(r, 20));
+        return inner.run(task, plugin, signal);
+      },
+    };
+    const e = createEngine({ executor: slowBefore });
+    const rep = await e.impact(before, setParts(before, 'survey', { readings: readings(3000, 2500, 4100) }), reg);
+    expect(rep.items.find(i => i.component === 'model')).toMatchObject({ change: 'pinned-behind', policy: 'pinned' });
+    expect(rep.items.some(i => i.component === 'model' && i.change === 'recomputed')).toBe(false);
+    expect(rep.problemsAdded.map(p => p.id)).not.toContain('model:pin-unavailable:c-m');
+  });
+  it('a pin whose payload is not cached is still pinned-behind (and says so), never silently fresh', async () => {
+    const s0 = await acceptAll(house('pinned'));
+    const r = await newEngine().evaluate(setParts(s0, 'survey', { readings: readings(3000) }), reg);
+    expect(r.statuses.model.freshness).toBe('pinned-behind');
+    expect(r.problems.map(p => p.id)).toContain('model:pin-unavailable:c-m');
   });
   it('summarises multi-record changes', () => {
     const d = diffPayload(contracts.get('RoomSet'), { rooms: [{ urn: 'a', x: 1 }, { urn: 'b', x: 1 }] }, { rooms: [{ urn: 'a', x: 2 }, { urn: 'c', x: 1 }, { urn: 'd', x: 1 }] });
