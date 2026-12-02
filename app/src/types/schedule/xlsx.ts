@@ -1,6 +1,8 @@
 // Minimal XLSX writer (no dependencies): one worksheet, inline strings, numbers with a per-column number format,
 // a bold header row, frozen header, optional totals row. ZIP container with STORED entries + CRC-32.
-// Pure: returns bytes; the editor turns them into a download.
+// Pure: returns bytes; the editor turns them into a download. Editor-only: imported by editor.tsx, NOT by compute.ts
+// (boot budget – docs/dev/editor-contract.md).
+import type { Cell, Table } from './model';
 
 const enc = new TextEncoder();
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -69,4 +71,22 @@ export function xlsx(sheet: { name: string; columns: SheetColumn[]; rows: SheetC
     ['xl/styles.xml', styles],
   ];
   return zip(files.map(([n, s]) => ({ name: n, data: enc.encode(s) })));
+}
+
+/** XLSX bytes of a Table (header, rows with bold group subtotal rows after each group, totals row). */
+export function toXlsx(t: Table, locale: 'pl' | 'en' = 'pl'): Uint8Array {
+  const hasTotals = Object.values(t.totals ?? {}).some(v => v !== '' && v !== null);
+  const rows: Cell[][] = [], bold: boolean[] = [];
+  const word = locale === 'pl' ? 'Razem' : 'Total';
+  for (const r of t.rows) {
+    rows.push(t.columns.map(c => r.cells[c.id] ?? null)); bold.push(false);
+    const closing = (t.groups ?? []).filter(g => g.rows[g.rows.length - 1] === r.id).sort((a, b) => b.depth - a.depth);
+    for (const g of closing) { rows.push(t.columns.map((c, i) => (i === 0 ? `${word} ${g.key}` : typeof g.totals[c.id] === 'number' ? g.totals[c.id] : null))); bold.push(true); }
+  }
+  return xlsx({
+    name: t.title || 'Zestawienie',
+    columns: t.columns.map(c => ({ header: c.label[locale] + (c.unit ? ` [${c.unit}]` : ''), type: c.type, digits: c.digits })),
+    rows, bold,
+    ...(hasTotals ? { totals: t.columns.map((c, i) => (i === 0 && (t.totals[c.id] === '' || t.totals[c.id] === undefined) ? word : t.totals[c.id])) } : {}),
+  });
 }

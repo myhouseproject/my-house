@@ -127,7 +127,6 @@ export default function ${P}Editor({ component, outputs, locale, dispatch }: Edi
     'index.ts': `import { definePart, definePlugin, output } from '../../sdk';
 import { commands } from './commands';
 import { outputs } from './compute';
-import { fixtures } from './fixtures';
 import { ICON, PART, ${P}Part } from './model';
 
 const plugin = definePlugin({
@@ -149,7 +148,7 @@ const plugin = definePlugin({
   outputs,
   commands,
   ui: { editor: () => import('./editor') },
-  fixtures: async () => fixtures(plugin)(),
+  fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: keeps synthetic data out of the boot chunk (docs/dev/editor-contract.md, Boot budget)
 });
 
 export default plugin;

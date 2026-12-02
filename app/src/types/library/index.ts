@@ -5,7 +5,6 @@
 import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { checks, outputs } from './compute';
-import { fixtures } from './fixtures';
 import { ICON, LIBRARY, LibraryPart } from './model';
 import { starterLibrary } from './starter';
 
@@ -35,7 +34,7 @@ const plugin = definePlugin({
   commands,
   checks,
   ui: { editor: () => import('./editor') },
-  fixtures: async () => fixtures(plugin)(),
+  fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });
 
 export default plugin;

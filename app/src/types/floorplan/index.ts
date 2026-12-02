@@ -1,7 +1,6 @@
 import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { checks, measures, outputs, validate } from './compute';
-import { fixtures } from './fixtures';
 import { migrateOpenings1to2, migrateRooms1to2, migrateWalls1to2 } from './migrate';
 import { ANNOTATIONS, AnnotationsPart, ICON, ISSUES, IssuesPart, LEVELS, LevelsPart, OPENINGS, OpeningsPart2, ROOMS, RoomsPart2, WALLS, WallsPart2 } from './model';
 import { defaultTypes } from './library';
@@ -45,7 +44,7 @@ const plugin = definePlugin({
   checks,
   measures,
   ui: { editor: () => import('./editor') },
-  fixtures: async () => fixtures(plugin)(),
+  fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });
 
 export default plugin;

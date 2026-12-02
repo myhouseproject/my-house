@@ -5,7 +5,6 @@ import type { ComponentTypePlugin } from '../../sdk';
 import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { outputs } from './compute';
-import { fixtures } from './fixtures';
 import { BathroomPart, ICON, PART, TYPE_ID, emptyPart } from './model';
 import { planBathroomFitOut } from './template';
 
@@ -36,7 +35,7 @@ const plugin = definePlugin({
   definition: { parts: { [PART]: definePart(BathroomPart, 1) }, create: () => ({ [PART]: emptyPart() }) },
   outputs, commands,
   ui: { editor: () => import('./editor') },
-  fixtures: async () => fixtures(plugin)(),
+  fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });
 
 /** Templates this type contributes (requested in INTERFACE_REQUESTS D-R2-05: the shell lists them under

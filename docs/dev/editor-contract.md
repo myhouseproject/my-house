@@ -152,3 +152,32 @@ follows the user to other pages; remarks belong to the Check pane). Status items
 tabs and no trailing command gets a slim ribbon (Undo / Redo + Basic | Pro), never an empty command band.
 
 An editor is **migrated** when it calls `useEditorChrome` and renders nothing but the canvas.
+
+## Boot budget
+
+Everything `types/<name>/index.ts` imports **statically** is in the boot chunk: the registry builds every built-in
+type before the first workspace paints, and compute and checks run synchronously at boot. Budgets
+(`docs/dev/perf/bundle-size.mjs`, CI job `bench`): boot ≤ **330 KB gz**, and no single `types/<name>` folder may put
+more than **28 KB gz** into boot (`TYPE_BOOT_BUDGET_KB` in `docs/dev/perf/boot-cost.mjs`). Ranked table of what each
+type and module costs: `node docs/dev/perf/boot-cost.mjs app/dist` (`--files` per file). `sdk/bootgraph.test.ts` fails
+without a build when a type statically reaches fixtures or React files.
+
+| May be in boot (static imports of `index.ts`) | Must stay lazy (`() => import('./…')`) |
+|---|---|
+| manifest, part schemas + migrations, `create`, `outputs[].compute`, `checks`, `commands` (apply, schema, describe, examples – the palette reads them), `templates[].plan` | `ui.editor` and every `.tsx` / React view, `fixtures` and synthetic data (`fixture-house.ts`, demo catalogues), export writers only the editor calls (XLSX/PDF/DXF), large tables only an editor shows |
+
+- **Fixtures**: `fixtures: async () => (await import('./fixtures')).fixtures(plugin)()` (the scaffold generates it).
+- **Compute and checks**: keep them pure and lean; put an editor-only helper (an export, a preview, a picker table)
+  in its own module imported by the editor directly, not in (or re-exported from) `compute.ts` – a module the boot
+  chunk imports drags along everything it imports, re-exports or exports to another chunk (schedule `toXlsx`
+  moved to `xlsx.ts` for this).
+- **Shared code between types** goes to `kernel/` (types never import each other), not into copies: copies are
+  bundled once per type (the interiors kit was 5 × 2.5 KB gz until it moved to `kernel/interiors/kit.ts`; the
+  per-type `kit.ts` is now a one-line re-export).
+- **Remark texts**: `Problem.message` / `text` / `hint` / `basis` stay populated by the check (the Check pane, CLI,
+  nightly and AI read them; `Problem` is frozen). Keep each check's texts short – one sentence of message, one of
+  hint – and build them from a small per-rule table with parameters instead of repeating prose per element. Long
+  explanations (background, how-to, citations beyond the `basis` label) belong in the editor's or the Check pane's
+  lazily loaded help, not in `checks`.
+- Over budget? Look at the table first: usually a fixture, an editor helper or a copied module was imported by
+  `index.ts` / `compute.ts`. Raising the per-type budget needs the tech lead.

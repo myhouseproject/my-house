@@ -11,6 +11,8 @@ All measurements run on **synthetic data only** (fixtures and Start-from templat
 | cell engine: single wall move recomputes | < 10 % of cells | idem (20×20 grid) |
 | workspace page (cold navigation → table rows) | < 1.5 s | `docs/dev/perf/page-timing.mjs` |
 | shell bundle (entry JS/CSS, gzip) | < 300 KB | `docs/dev/perf/bundle-size.mjs` |
+| boot bundle (runtime, engine, built-in types; gzip) | < 330 KB | `docs/dev/perf/bundle-size.mjs` |
+| one type's share of boot (`types/<name>`, gzip) | < 28 KB | `docs/dev/perf/bundle-size.mjs` / `boot-cost.mjs` (editor-contract.md "Boot budget") |
 | reference phone wall drag | ≥ 50 fps | `docs/dev/perf/phone-profile.mjs` |
 
 `docs/dev/perf/compare.mjs` fails the job on a budget breach or a regression > 10 % against the **main baseline**

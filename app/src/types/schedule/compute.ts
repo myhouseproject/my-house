@@ -14,7 +14,6 @@ import { SCHEDULE, SchedulePart, emptySchedule, migrateSchedulePart, type Cell, 
 import { checkUnits, unitOfColumn } from './units';
 import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
 import { productsOf } from '../../contracts/r2b';
-import { xlsx } from './xlsx';
 import { classifyRoom, daylightOkPct, needsDaylight } from '../../kernel/rules';
 
 /** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2026 §53 ust. 2, formerly WT 2002 §57 ust. 2) on the row's own "Okna / podłoga [%]"
@@ -363,20 +362,4 @@ export function toCsv(t: Table, locale: 'pl' | 'en' = 'pl'): string {
   return [head, ...t.rows.map(r => line(r.cells))].join('\n');
 }
 
-/** XLSX bytes of a Table (header, rows with bold group subtotal rows after each group, totals row). */
-export function toXlsx(t: Table, locale: 'pl' | 'en' = 'pl'): Uint8Array {
-  const hasTotals = Object.values(t.totals ?? {}).some(v => v !== '' && v !== null);
-  const rows: Cell[][] = [], bold: boolean[] = [];
-  const word = locale === 'pl' ? 'Razem' : 'Total';
-  for (const r of t.rows) {
-    rows.push(t.columns.map(c => r.cells[c.id] ?? null)); bold.push(false);
-    const closing = (t.groups ?? []).filter(g => g.rows[g.rows.length - 1] === r.id).sort((a, b) => b.depth - a.depth);
-    for (const g of closing) { rows.push(t.columns.map((c, i) => (i === 0 ? `${word} ${g.key}` : typeof g.totals[c.id] === 'number' ? g.totals[c.id] : null))); bold.push(true); }
-  }
-  return xlsx({
-    name: t.title || 'Zestawienie',
-    columns: t.columns.map(c => ({ header: c.label[locale] + (c.unit ? ` [${c.unit}]` : ''), type: c.type, digits: c.digits })),
-    rows, bold,
-    ...(hasTotals ? { totals: t.columns.map((c, i) => (i === 0 && (t.totals[c.id] === '' || t.totals[c.id] === undefined) ? word : t.totals[c.id])) } : {}),
-  });
-}
+// toXlsx lives in xlsx.ts: only the editor exports XLSX, and a re-export here would pull the writer into boot.
