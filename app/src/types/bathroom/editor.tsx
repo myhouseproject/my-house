@@ -13,6 +13,7 @@ import { type Pt, add, lastSeg, mul, nearestWall, normDeg, onWall, pointInPolygo
 import { roomsByPurpose } from './rooms';
 import { type BathroomPart, CMD, FIXTURES, MEMBER_ROLES, MEMBER_TYPE, type MemberRole, PART, type PlacementLoose, finishProduct } from './model';
 import { planBathroomFitOut } from './template';
+import { type MemberCommand, movePlacement, nudgePlacement, nudgePoint } from './edits';
 
 const PLUMB: { kind: string; en: string; wall: boolean; contract: string }[] = [{ kind: 'cold', en: 'Cold water', wall: true, contract: 'water_cold' }, { kind: 'hot', en: 'Hot water', wall: true, contract: 'water_hot' }, { kind: 'drain', en: 'Drain', wall: true, contract: 'waste' }, { kind: 'wc', en: 'WC drain', wall: true, contract: 'waste' }, { kind: 'shower', en: 'Shower drain', wall: false, contract: 'waste' }];
 const ELEC: { kind: string; en: string; wall: boolean; contract: string }[] = [{ kind: 'light', en: 'Ceiling light', wall: false, contract: 'light' }, { kind: 'wall_light', en: 'Wall light', wall: true, contract: 'light' }, { kind: 'socket', en: 'Socket', wall: true, contract: 'socket' }, { kind: 'switch', en: 'Switch', wall: true, contract: 'switch' }];
@@ -106,21 +107,29 @@ export default function BathroomEditor(props: EditorProps) {
   const findings = useMemo(() => bathroomFindings(v), [v]);
   const objects = useMemo((): IkObject[] => [
     ...pls.filter(p => p.footprint).map(p => {
-      const bad = findings.some(f => f.urn === p.urn), zone = zoneOf(p);
+      const bad = findings.some(f => f.urn === p.urn && f.severity === 'warning'), zone = zoneOf(p);
       return {
-        id: lastSeg(p.urn), urn: p.urn, label: `${p.label ?? 'Fixture'} ${lastSeg(p.urn)}`, group: 'Fixtures', footprint: p.footprint, at: [p.transform.x_mm, p.transform.y_mm] as Pt,
+        id: p.urn, urn: p.urn, label: `${p.label ?? 'Fixture'} ${lastSeg(p.urn)}`, group: 'Fixtures', footprint: p.footprint, at: [p.transform.x_mm, p.transform.y_mm] as Pt,
         front: rot([0, 1], p.transform.rotDeg), wall: p.mount === 'wall', ...(bad ? { tone: 'warn' as const } : {}),
-        ...(zone ? { zone, zoneBad: findings.some(f => f.urn === p.urn && f.code !== 'in-wall') } : {}), value: p.host ? `wall ${lastSeg(p.host.surface).split('.').pop()}` : undefined, caps: ALL_CAPS,
+        ...(zone ? { zone, zoneBad: findings.some(f => f.urn === p.urn && f.code === 'clearance-door') } : {}), value: p.host ? `wall ${lastSeg(p.host.surface).split('.').pop()}` : undefined, caps: ALL_CAPS,
       };
     }),
     ...pts.map(p => ({
-      id: lastSeg(p.urn), urn: p.urn, label: `${p.label ?? POINT_KIND_LABEL[p.kind] ?? p.kind} ${lastSeg(p.urn)}`, group: ['socket', 'switch', 'light', 'data'].includes(p.kind) ? 'Electrical points' : 'Water and drains', at: p.position, wall: !!p.surface,
+      id: p.urn, urn: p.urn, label: `${p.label ?? POINT_KIND_LABEL[p.kind] ?? p.kind} ${lastSeg(p.urn)}`, group: ['socket', 'switch', 'light', 'data'].includes(p.kind) ? 'Electrical points' : 'Water and drains', at: p.position, wall: !!p.surface,
       glyph: (at: Pt, px: (n: number) => number) => <circle cx={at[0]} cy={at[1]} r={px(7)} stroke={KIND_COLOR[p.kind] ?? '#111827'} strokeWidth={px(2)} fill={p.kind === 'waste' ? '#4B5563' : '#fff'} />,
       value: `h ${fmt(p.height_mm)}`, caps: POINT_CAPS as IkCaps,
     })),
   ], [pls, pts, findings]);
-  const plOf = (id: string) => pls.find(p => lastSeg(p.urn) === id);
-  const ptOf = (id: string) => pts.find(p => lastSeg(p.urn) === id);
+  // element ids of the drawing are member URNs: two parts may both have a "K1" (a drain and a wall light)
+  const plOf = (urn: string) => pls.find(p => p.urn === urn);
+  const ptOf = (urn: string) => pts.find(p => p.urn === urn);
+  const eid = (urn: string) => lastSeg(urn);
+  /** Send to the part that owns the element (its URN), only when it is a member of this set. */
+  const sendUrn = (urn: string, type: string, payload: Record<string, unknown>, label: string): boolean => {
+    const role = roleOfUrn(urn); return role ? send(role, type, payload, label) : false;
+  };
+  const sendCmd = (c: MemberCommand | null, label: string) => { if (!c) return false; const role = MEMBER_ROLES.find(r => members[r] === c.component); return role ? send(role, c.type, c.payload, label) : false; };
+  const fixtureUrn = (id: string) => `${ws}/${members.furnishing}#${id}`;
   const nameOf = (id: string) => objects.find(o => o.id === id)?.label ?? id;
   const nextFixtureId = () => { let n = 0; for (const p of pls) { const m = lastSeg(p.urn).match(/^F(\d+)$/); if (m) n = Math.max(n, Number(m[1])); } return `F${n + 1}`; };
 
@@ -141,7 +150,7 @@ export default function BathroomEditor(props: EditorProps) {
       if (!members.furnishing) return fail(needs('furnishing') as string);
       const id = nextFixtureId(), host = hostFor(at, f.w, f.d);
       send('furnishing', CMD.furnishing.place, { id, product: f.key, room: room.id, host }, `Place ${f.en}`);
-      return ok(`${f.en} placed with its back to wall ${host!.wall}.`, id);
+      return ok(`${f.en} placed with its back to wall ${host!.wall}.`, fixtureUrn(id));
     }
     if (kind === 'tile') {
       if (!members.cladding) return fail(needs('cladding') as string);
@@ -161,15 +170,25 @@ export default function BathroomEditor(props: EditorProps) {
     if (!room || !pointInPolygon(to, room.polygon)) return fail('Outside the bathroom – the element stays where it was.');
     const pl = plOf(id);
     if (pl) {
-      const host = hostFor(to, pl.size_mm?.w ?? 0, pl.size_mm?.d ?? 0, pl.transform.rotDeg)!;
-      send('furnishing', CMD.furnishing.move, { id, room: room.id, host }, `Move ${nameOf(id)}`);
-      return ok(`${nameOf(id)} against wall ${host.wall}.`);
+      const c = movePlacement(room, pl, to);
+      if (!sendCmd(c, `Move ${nameOf(id)}`)) return fail('This fixture belongs to a part outside the set.');
+      const host = c.payload.host as { wall: string } | undefined;
+      return ok(host ? `${nameOf(id)} against wall ${host.wall}.` : `${nameOf(id)} moved.`);
     }
     const pt = ptOf(id); if (!pt) return fail('That element is gone.');
     const role = roleOfUrn(pt.urn); if (!role) return fail('This point belongs to a part outside the set.');
     const nw = nearestWall(room, to)!;
-    send(role, role === 'plumbing' ? CMD.plumbing.move : CMD.lighting.move, pt.surface ? { id, room: room.id, host: { wall: nw.wall.id, u: Math.round(nw.u), from: 'start' } } : { id, room: room.id, at: [Math.round(to[0]), Math.round(to[1])] }, `Move ${nameOf(id)}`);
+    send(role, role === 'plumbing' ? CMD.plumbing.move : CMD.lighting.move, pt.surface ? { id: eid(id), room: room.id, host: { wall: nw.wall.id, u: Math.round(nw.u), from: 'start' } } : { id: eid(id), room: room.id, at: [Math.round(to[0]), Math.round(to[1])] }, `Move ${nameOf(id)}`);
     return ok(`${nameOf(id)} moved.`);
+  };
+  /** Summed arrow nudges (sent once after a pause): keeps wall, corner, gap, free position and rotation. */
+  const nudgeBy = (id: string, d: Pt) => {
+    if (!room) return fail('Choose the bathroom room first.');
+    const pl = plOf(id), pt = ptOf(id);
+    const c = pl ? nudgePlacement(room, pl, d) : pt ? nudgePoint(room, pt, d) : null;
+    if (!pl && !pt) return fail('That element is gone.');
+    if (!c) return fail(`${nameOf(id)} is already as far as it goes that way.`);
+    return sendCmd(c, `Nudge ${nameOf(id)}`) ? ok() : fail('This element belongs to a part outside the set.');
   };
   const relRot = (p: PlacementLoose) => { const w = p.host && room ? wallOf(room, lastSeg(p.host.surface).split('.').pop()) : undefined; return normDeg(p.transform.rotDeg - (w ? wallRot(w) : 0)); };
   const resolve = (rid: string) => {
@@ -216,18 +235,18 @@ export default function BathroomEditor(props: EditorProps) {
     ...(noRoom ? { notice: noRoom } : noFixtures ? { notice: noFixtures } : {}),
     requests: v.openRequests.map(r => { const w = room ? wallOf(room, r.surface ? lastSeg(r.surface).split('.').pop() : undefined) : undefined; return { id: r.urn, at: w && r.u_mm !== undefined ? onWall(w, r.u_mm, 120) : r.position, label: `${r.label ?? r.kind} · h ${fmt(r.height_mm)}` }; }),
     resolve,
-    place, move,
-    rotate: (id, by) => { const p = plOf(id); if (!p) return fail(POINT_CAPS.rotate as string); send('furnishing', CMD.furnishing.rotate, { id, rot: normDeg(relRot(p) + by) }, `Rotate ${nameOf(id)}`); return ok(`${nameOf(id)} rotated ${by > 0 ? '+' : ''}${by}°.`); },
-    mirror: id => { if (!plOf(id)) return fail(POINT_CAPS.mirror as string); send('furnishing', 'furnishing.mirror', { id }, `Mirror ${nameOf(id)}`); return ok(`${nameOf(id)} mirrored – its connections swap sides.`); },
+    place, move, nudgeBy,
+    rotate: (id, by) => { const p = plOf(id); if (!p) return fail(POINT_CAPS.rotate as string); sendUrn(id, CMD.furnishing.rotate, { id: eid(id), rot: normDeg(relRot(p) + by) }, `Rotate ${nameOf(id)}`); return ok(`${nameOf(id)} rotated ${by > 0 ? '+' : ''}${by}°.`); },
+    mirror: id => { if (!plOf(id)) return fail(POINT_CAPS.mirror as string); sendUrn(id, 'furnishing.mirror', { id: eid(id) }, `Mirror ${nameOf(id)}`); return ok(`${nameOf(id)} mirrored – its connections swap sides.`); },
     replace: (id, entry) => {
       const [kind, key] = [entry.slice(0, entry.indexOf(':')), entry.slice(entry.indexOf(':') + 1)];
-      if (plOf(id) && kind === 'fix') { send('furnishing', 'furnishing.setProduct', { id, product: key }, `Replace ${nameOf(id)}`); return ok(`${nameOf(id)} replaced – same place.`); }
+      if (plOf(id) && kind === 'fix') { sendUrn(id, 'furnishing.setProduct', { id: eid(id), product: key }, `Replace ${nameOf(id)}`); return ok(`${nameOf(id)} replaced – same place.`); }
       const pt = ptOf(id), role = pt ? roleOfUrn(pt.urn) : undefined;
       const spec = (kind === 'plumb' ? PLUMB : kind === 'elec' ? ELEC : []).find(k => k.kind === key);
       if (!pt || !role || !spec || (role === 'plumbing') !== (kind === 'plumb')) return fail('Pick a replacement of the same kind (a fixture for a fixture, a point for a point).');
       const w = room ? wallOf(room, pt.surface ? lastSeg(pt.surface).split('.').pop() : undefined) : undefined;
       sendMany(`Replace ${nameOf(id)}`, [
-        { role, type: role === 'plumbing' ? CMD.plumbing.remove : CMD.lighting.remove, payload: { id } },
+        { role, type: role === 'plumbing' ? CMD.plumbing.remove : CMD.lighting.remove, payload: { id: eid(id) } },
         { role, type: role === 'plumbing' ? CMD.plumbing.add : CMD.lighting.add, payload: { kind: spec.kind, room: room!.id, ...(w && pt.u_mm !== undefined && spec.wall ? { host: { wall: w.id, u: pt.u_mm, from: 'start' } } : { at: pt.position }) } },
       ]);
       return ok(`${nameOf(id)} replaced by ${spec.en}.`);
@@ -235,9 +254,9 @@ export default function BathroomEditor(props: EditorProps) {
     replaceChip: id => (plOf(id) ? 'fixtures' : ptOf(id) && roleOfUrn(ptOf(id)!.urn) === 'plumbing' ? 'plumbing' : 'lighting'),
     remove: id => {
       const pl = plOf(id);
-      if (pl) { send('furnishing', CMD.furnishing.remove, { id }, `Delete ${nameOf(id)}`); return ok(`${nameOf(id)} deleted.`); }
+      if (pl) { sendUrn(id, CMD.furnishing.remove, { id: eid(id) }, `Delete ${nameOf(id)}`); return ok(`${nameOf(id)} deleted.`); }
       const pt = ptOf(id), role = pt ? roleOfUrn(pt.urn) : undefined; if (!role) return fail('This point belongs to a part outside the set.');
-      send(role, role === 'plumbing' ? CMD.plumbing.remove : CMD.lighting.remove, { id }, `Delete ${nameOf(id)}`); return ok(`${nameOf(id)} deleted.`);
+      send(role, role === 'plumbing' ? CMD.plumbing.remove : CMD.lighting.remove, { id: eid(id) }, `Delete ${nameOf(id)}`); return ok(`${nameOf(id)} deleted.`);
     },
     duplicate: id => {
       const pl = plOf(id);
@@ -246,21 +265,21 @@ export default function BathroomEditor(props: EditorProps) {
         if (!w) return fail('The wall of this fixture is not in the room.');
         const width = pl.size_mm?.w ?? 600, u0 = pl.host.from === 'end' ? w.length - pl.host.u_mm : pl.host.u_mm;
         const u = Math.min(w.length - width / 2, u0 + width);
-        send('furnishing', CMD.furnishing.place, { id: nid, product: pl.product, room: room.id, host: { wall: w.id, u: Math.round(u), from: 'start', gap: 0 } }, `Duplicate ${nameOf(id)}`);
-        return ok(`${nameOf(id)} duplicated.`, nid);
+        if (!sendUrn(id, CMD.furnishing.place, { id: nid, product: pl.product, room: room.id, host: { wall: w.id, u: Math.round(u), from: 'start', gap: pl.host.gap_mm ?? 0 } }, `Duplicate ${nameOf(id)}`)) return fail('This fixture belongs to a part outside the set.');
+        return ok(`${nameOf(id)} duplicated.`, `${pl.urn.split('#')[0]}#${nid}`);
       }
       return fail('Duplicate works for fixtures on a wall – place another point from the Catalog.');
     },
     props: (o, ctx) => {
       const pl = o ? plOf(o.id) : undefined, pt = o ? ptOf(o.id) : undefined;
       if (pl) return <PropsSection tier="main">
-        {pl.host && <FocusMark><NumberField label={`Axis from corner (wall ${lastSeg(pl.host.surface).split('.').pop()})`} value={pl.host.u_mm} min={0} disabled={ctx.readOnly} onCommit={x => send('furnishing', CMD.furnishing.setOffset, { id: o!.id, u: x }, 'Axis from corner')} /></FocusMark>}
-        <NumberField label="Mounting height" value={pl.transform.z_mm} min={0} disabled={ctx.readOnly} onCommit={x => send('furnishing', CMD.furnishing.setHeight, { id: o!.id, z: x }, 'Mounting height')} />
-        <p className="ik-muted">Stored in the part “{project.components[members.furnishing ?? '']?.component.name ?? members.furnishing}”.</p>
+        {pl.host && <FocusMark><NumberField label={`Axis from corner (wall ${lastSeg(pl.host.surface).split('.').pop()})`} value={pl.host.u_mm} min={0} disabled={ctx.readOnly} onCommit={x => sendUrn(o!.id, CMD.furnishing.setOffset, { id: eid(o!.id), u: x }, 'Axis from corner')} /></FocusMark>}
+        <NumberField label="Mounting height" value={pl.transform.z_mm} min={0} disabled={ctx.readOnly} onCommit={x => sendUrn(o!.id, CMD.furnishing.setHeight, { id: eid(o!.id), z: x }, 'Mounting height')} />
+        <p className="ik-muted">Stored in the part “{project.components[pl.urn.split('#')[0].split('/').pop() ?? '']?.component.name ?? pl.urn.split('#')[0]}”.</p>
       </PropsSection>;
       if (pt) { const role = roleOfUrn(pt.urn); return <PropsSection tier="main">
-        {pt.u_mm !== undefined && <FocusMark><NumberField label={`From corner ${pt.corner ?? ''}`} value={pt.u_mm} min={0} disabled={ctx.readOnly} onCommit={x => { if (role) send(role, role === 'plumbing' ? CMD.plumbing.set : CMD.lighting.set, { id: o!.id, u: x, from: 'start' }, 'From corner'); }} /></FocusMark>}
-        <NumberField label="Height above the floor" value={pt.height_mm} min={0} disabled={ctx.readOnly} onCommit={x => { if (role) send(role, role === 'plumbing' ? CMD.plumbing.set : CMD.lighting.set, { id: o!.id, height: x }, 'Height'); }} />
+        {pt.u_mm !== undefined && <FocusMark><NumberField label={`From corner ${pt.corner ?? ''}`} value={pt.u_mm} min={0} disabled={ctx.readOnly} onCommit={x => { if (role) send(role, role === 'plumbing' ? CMD.plumbing.set : CMD.lighting.set, { id: eid(o!.id), u: x, from: 'start' }, 'From corner'); }} /></FocusMark>}
+        <NumberField label="Height above the floor" value={pt.height_mm} min={0} disabled={ctx.readOnly} onCommit={x => { if (role) send(role, role === 'plumbing' ? CMD.plumbing.set : CMD.lighting.set, { id: eid(o!.id), height: x }, 'Height'); }} />
       </PropsSection>; }
       return <PartProps v={v} members={members} project={project} readOnly={ctx.readOnly} rooms={roomsByPurpose(v.ctx.rooms, 'bathroom')} onRoom={chooseRoom} onFitOut={transact && missing.length ? fitOut : undefined} />;
     },

@@ -36,3 +36,12 @@ export function pushInside(room: Pick<RoomGeo, 'walls' | 'polygon'>, footprint: 
   }
   return polygonInside(fp, room.polygon, 2) ? [r1(total[0]), r1(total[1])] : undefined;
 }
+
+/** Extent of a w × d footprint along a wall when turned `relDeg` from "back to the wall". */
+export const extentAlong = (w: number, d: number, relDeg: number) => { const a = (relDeg * Math.PI) / 180; return Math.abs(w * Math.cos(a)) + Math.abs(d * Math.sin(a)); };
+/** New axis position after moving by `du`, kept so the extent stays on the wall – limiting only the delta: an item
+ *  already past the limit (legacy data) is never pulled back across its current position. */
+export function slideAlong(cur: number, du: number, len: number, extent: number): number {
+  const lo = Math.min(cur, extent / 2), hi = Math.max(cur, len - extent / 2);
+  return r1(Math.min(hi, Math.max(lo, cur + du)));
+}

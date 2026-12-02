@@ -15,12 +15,14 @@ import type { EditorProps } from '../../plugin';
 import { useEditorChrome, frameOf } from '../../frame';
 import type { PaneContext } from '../../chrome';
 import { CatalogGrid, ListRows, SearchBox, StateView, type ListGroup } from '../kit';
-import { type Pt, type RoomContext, type RoomGeo, bbox, centroid, lastSeg, rectPoly } from '../../../kernel/interiors/kit';
+import { type Pt, type RoomContext, type RoomGeo, bbox, centroid, rectPoly } from '../../../kernel/interiors/kit';
 import { buildIkChrome, type IkCaps, type IkChromeDef } from './chrome';
 import { RoomsPlan, planBounds, pts } from './KitView';
+import { NudgeBuffer } from './nudges';
 
 export interface IkObject {
-  /** Element id inside the owning part ('F1'); `urn` is what the selection holds. */
+  /** Unique within the adapter: the element id of the owning part ('F1'), or the URN when elements of several parts
+   *  are shown (the bathroom). `urn` is what the selection holds. */
   id: string; urn: string;
   /** "WC F1" – toolbar, list and remarks. */
   label: string;
@@ -59,10 +61,12 @@ export interface IkAdapter {
   notice?: ReactNode;
   place(entry: string, at: Pt): IkResult;
   move(id: string, to: Pt): IkResult;
-  /** Nudge by `d` (mm, plan axes). `group` merges consecutive nudges into one undo step. When the adapter cannot
-   *  group (another part's commands – the bathroom set), it leaves `nudge` out and the shell sends ONE move after
-   *  the person stops nudging. */
+  /** Nudge by `d` (mm, plan axes). `group` merges consecutive nudges into one undo step. */
   nudge?(id: string, d: Pt, group: string): IkResult;
+  /** Adapters that cannot group (another part's commands – the bathroom set) give `nudgeBy` instead: the shell sends
+   *  ONE call with the summed delta after the person stops nudging (./nudges.ts). It must keep how the element is
+   *  placed (wall offset, gap, free position, rotation) and send nothing when the delta changes nothing. */
+  nudgeBy?(id: string, d: Pt): IkResult;
   rotate(id: string, by: number): IkResult;
   mirror(id: string): IkResult;
   replace(id: string, entry: string): IkResult;
@@ -82,6 +86,8 @@ export interface IkAdapter {
 }
 
 interface Box { x: number; y: number; w: number; h: number }
+/** Test id from an element id (URN ids contain '/' and '#'). */
+const tid = (id: string) => id.replace(/[^A-Za-z0-9_-]+/g, '-');
 const fitBox = (b: [number, number, number, number], pad = 0.08): Box => {
   const w = Math.max(b[2] - b[0], 1), h = Math.max(b[3] - b[1], 1), p = Math.max(w, h) * pad;
   return { x: b[0] - p, y: b[1] - p, w: w + 2 * p, h: h + 2 * p };
@@ -118,7 +124,7 @@ const IkCanvas = memo(function IkCanvas(p: CanvasProps) {
     const cls = 'ik-obj' + (o.wall ? ' wall' : '') + (o.tone ? ' ' + o.tone : '') + (o.id === p.selected && !ghost ? ' sel' : '');
     const d = p.drag?.id === o.id ? p.drag.d : null;
     return (
-      <g key={(ghost ? 'g-' : '') + o.id} data-id={ghost ? undefined : o.id} data-testid={ghost ? undefined : `ik-obj-${o.id}`} className={cls} transform={d ? `translate(${d[0]} ${d[1]})` : undefined} opacity={ghost ? 0.55 : undefined}>
+      <g key={(ghost ? 'g-' : '') + o.id} data-id={ghost ? undefined : o.id} data-testid={ghost ? undefined : `ik-obj-${tid(o.id)}`} className={cls} transform={d ? `translate(${d[0]} ${d[1]})` : undefined} opacity={ghost ? 0.55 : undefined}>
         {o.footprint ? <>
           <polygon points={pts(o.footprint)} strokeWidth={px(o.id === p.selected ? 2.5 : 1.4)} />
           {o.front && <line className="ik-front" x1={o.at[0]} y1={o.at[1]} x2={o.at[0] + o.front[0] * px(14)} y2={o.at[1] + o.front[1] * px(14)} strokeWidth={px(1.2)} />}
@@ -165,12 +171,15 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
   const [query, setQuery] = useState('');
   const [listQ, setListQ] = useState('');
   const [replacing, setReplacing] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ id: string; d: Pt } | null>(null);   // deferred nudges (no grouping)
-  const pendingTimer = useRef<ReturnType<typeof setTimeout>>();
+  const [, setPendingTick] = useState(0);
+  const sendNudge = useStableFn((id: string, d: Pt) => { if (A.nudgeBy) report(A.nudgeBy(id, d)); });
+  const buffer = useMemo(() => new NudgeBuffer((id, d) => sendNudge(id, d), () => setPendingTick(x => x + 1)), [sendNudge]);
+  const pending = buffer.current;
   const nudgeGroup = useRef('');
 
   // ───────── selection (props.selection = URNs; honours sel= and the host's "Show") ─────────
-  const sel = A.objects.find(o => props.selection.includes(o.urn)) ?? A.objects.find(o => props.selection.some(u => lastSeg(u) === o.id && u.startsWith(o.urn.split('#')[0])));
+  // ids are unique within the adapter (the bathroom uses member URNs); the selection holds URNs
+  const sel = A.objects.find(o => props.selection.includes(o.urn));
   const select = useStableFn((id: string | null) => {
     const o = id ? A.objects.find(x => x.id === id) : undefined;
     props.select(o ? [o.urn] : []);
@@ -242,13 +251,7 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
     if (mode.kind !== 'move') return;
     const r = A.move(mode.id, at); report(r); cancel();
   };
-  const flushPending = () => {
-    if (pendingTimer.current) clearTimeout(pendingTimer.current);
-    setPending(p => {
-      if (p) { const o = A.objects.find(x => x.id === p.id); if (o) report(A.move(p.id, [o.at[0] + p.d[0], o.at[1] + p.d[1]])); }
-      return null;
-    });
-  };
+  const flushPending = () => buffer.flush();
   const nudge = (o: IkObject, d: Pt) => {
     if (readOnly) return;
     if (o.caps.move !== true) { report({ ok: false, text: o.caps.move }); return; }
@@ -258,12 +261,11 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
       const r = A.nudge(o.id, d, g); if (!r.ok) report(r);
       return;
     }
-    setPending(p => ({ id: o.id, d: p && p.id === o.id ? [p.d[0] + d[0], p.d[1] + d[1]] : d }));
-    if (pendingTimer.current) clearTimeout(pendingTimer.current);
-    pendingTimer.current = setTimeout(() => flushPendingRef.current(), 700);
+    if (A.nudgeBy) buffer.add(o.id, d);
   };
-  const flushPendingRef = useRef(flushPending); flushPendingRef.current = flushPending;
-  useEffect(() => () => { if (pendingTimer.current) clearTimeout(pendingTimer.current); }, []);
+  // a pending nudge is sent before the selection changes and when the editor closes
+  useEffect(() => { if (buffer.current && buffer.current.id !== sel?.id) buffer.flush(); });
+  useEffect(() => () => buffer.flush(), [buffer]);
   const capRun = (k: keyof IkCaps, fn: () => IkResult) => {
     if (!sel || readOnly) return;
     if (sel.caps[k] !== true) { report({ ok: false, text: sel.caps[k] as string }); return; }
@@ -299,7 +301,7 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
 
   // reveal ("Show on the plan" in Check / Comments)
   useEffect(() => frame?.onReveal?.(urns => {
-    const o = A.objects.find(x => urns.includes(x.urn)) ?? A.objects.find(x => urns.some(u => lastSeg(u) === x.id));
+    const o = A.objects.find(x => urns.includes(x.urn));
     if (o) { props.select([o.urn]); zoomToRef.current(o); }
   }), [frame]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoomToRef = useRef(zoomTo); zoomToRef.current = zoomTo;
@@ -393,7 +395,7 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
     const by = new Map<string, ListGroup>();
     for (const o of A.objects) if (hit(`${o.label} ${o.group}`)) {
       const g = by.get(o.group) ?? by.set(o.group, { id: o.group, label: o.group, rows: [] }).get(o.group)!;
-      g.rows.push({ id: o.id, label: o.label, value: o.value, testId: `ik-row-${o.id}` });
+      g.rows.push({ id: o.id, label: o.label, value: o.value, testId: `ik-row-${tid(o.id)}` });
     }
     const out = [...by.values()];
     const reqs = (A.requests ?? []).filter(r => hit(r.label));

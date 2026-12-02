@@ -444,7 +444,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const showOnDrawing = (p: Problem) => { if (!p.urn) return; if (revealRef.current) revealRef.current([p.urn]); setParams({ sel: [p.urn] }); };
   const fix = (p: Problem) => {
     if (!p.fix || readOnly) return;
-    guard(() => { runtime.dispatch(fixCommand(p.fix!) as never); stable.report(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
+    // a fix of a remark shown here may target another part (a façade's member): undoable from here (S6a)
+    guard(() => { markRouted(runtime.dispatch(fixCommand(p.fix!) as never), { ws, id: c.id }); stable.report(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
   };
   const propsSlot = v2Chrome?.panes.props;
   const panes: FramePane[] = [

@@ -111,7 +111,7 @@ export const outputs: Record<string, OutputDef> = {
       const points = a.points.map(x => ({
         urn: urnOf(ctx, x.p.id), kind: CONTRACT_KIND[x.p.kind], room: x.room?.urn ?? x.p.room, ...(x.wall ? { surface: x.wall.surface } : {}),
         position: x.pos, height_mm: r1(x.height), status: x.placed ? x.p.status : 'to_verify' as const,
-        id: x.p.id, subtype: x.p.kind, label: x.p.label ?? KIND_LABEL[x.p.kind].pl, ...(x.p.dn ? { dn: x.p.dn } : {}),
+        id: x.p.id, subtype: x.p.kind, label: x.p.label ?? KIND_LABEL[x.p.kind].en, ...(x.p.dn ? { dn: x.p.dn } : {}),
         ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}), ...(x.p.resolves ? { resolves: x.p.resolves } : {}),
       }));
       return { points, status: points.some(p => p.status === 'to_verify') ? 'to_verify' : 'project' };

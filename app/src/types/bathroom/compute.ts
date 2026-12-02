@@ -1,9 +1,8 @@
 // Bathroom façade – read-only views over the member components' outputs (it owns no data): a checklist table and
 // a combined room plan (Drawing2D) with fixtures, outlets, light points and open requests.
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
-import { problemFix, readPart } from '../../sdk';
-import { D2, type Pt, type RoomContext, type RoomGeo, add, convexOverlap, doorSwing, dot, lastSeg, mul, polygonInside, polygonsTouch, r1, readRooms, rectPoly, rot, roomById, wallOf } from './kit';
-import { pushInside, wallPenetration } from '../../kernel/interiors/fit';
+import { readPart } from '../../sdk';
+import { D2, type Pt, type RoomContext, type RoomGeo, add, convexOverlap, doorSwing, dot, lastSeg, mul, r1, readRooms, rectPoly, rot, roomById } from './kit';
 import { roomForPurpose } from './rooms';
 import { type BathroomPart, type FinishLayoutLoose, type FinishLoose, PART, activeFinishes, type PlacementLoose, type PointLoose } from './model';
 
@@ -82,45 +81,63 @@ export const outputs: Record<string, OutputDef> = {
   },
 };
 
-// ───────── checks (ux-v2 S6a): clearances in front of the fixtures and fixtures reaching into a wall ─────────
-// Good practice, not a regulation (WT 2002/2026 set no free space in front of fixtures of a single-family house):
-// the free space comes from the fixture's catalogue entry (WC 600 mm, basin / bath / shower 700 mm, washer 900 mm).
-export interface BathFinding { code: 'clearance-wall' | 'clearance-blocked' | 'clearance-door' | 'in-wall'; item: string; urn: string; other?: string; title: string; why: string; fix?: { label: string; component: string; type: string; payload: Record<string, unknown> } }
-const PRACTICE = { kind: 'practice' as const, label: 'Good practice (free space in front of a fixture), not a regulation' };
+// ───────── checks (ux-v2 S6a): what only the bathroom sees ─────────
+// The furniture part already reports a fixture reaching into a wall ("outside") and a blocked / cut free space in
+// front of it ("clearance") – the bathroom does not repeat them. It adds what needs the bathroom's view of its set:
+//   wc-side         the WC axis closer than 400 mm to a side wall or to a fixture beside it (good practice);
+//   clearance-door  the free space in front of a fixture overlaps the swing of a door (info – To consider).
+// Good practice, not a regulation (WT 2002/2026 set neither for a single-family house).
+export interface BathFinding { code: 'wc-side' | 'clearance-door'; severity: 'warning' | 'info'; item: string; urn: string; other?: string; title: string; why: string; value_mm?: number }
+const PRACTICE = { kind: 'practice' as const, label: 'Good practice (space at a fixture), not a regulation' };
+export const WC_SIDE_MM = 400;
 const nameOfP = (p: PlacementLoose) => `${p.label ?? 'Fixture'} ${lastSeg(p.urn)}`;
+const isWc = (p: PlacementLoose) => /(^|[:\s-])wc($|[\s-])/i.test(p.product) || /\bwc\b/i.test(p.label ?? '');
+const z0 = (p: PlacementLoose) => p.transform.z_mm, z1 = (p: PlacementLoose) => p.transform.z_mm + (p.size_mm?.h ?? 0);
 
 /** The free-space zone in front of a placed fixture (plan), when it needs one. */
 export function zoneOf(p: PlacementLoose): Pt[] | undefined {
-  const c = (p as PlacementLoose & { clearance_mm?: number }).clearance_mm;
+  const c = p.clearance_mm;
   if (!c || !p.size_mm) return undefined;
   const front = rot([0, 1], p.transform.rotDeg), at: Pt = [p.transform.x_mm, p.transform.y_mm];
   return rectPoly(add(at, mul(front, p.size_mm.d / 2 + c / 2)), p.size_mm.w, c, p.transform.rotDeg);
+}
+
+/** Distance from `o` along unit `dir` to the room outline (ray cast), Infinity when it misses. */
+function rayToOutline(o: Pt, dir: Pt, poly: Pt[]): number {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], e: Pt = [b[0] - a[0], b[1] - a[1]];
+    const den = dir[0] * e[1] - dir[1] * e[0]; if (Math.abs(den) < 1e-9) continue;
+    const t = ((a[0] - o[0]) * e[1] - (a[1] - o[1]) * e[0]) / den, u = ((a[0] - o[0]) * dir[1] - (a[1] - o[1]) * dir[0]) / den;
+    if (t > 0.5 && u >= -1e-6 && u <= 1 + 1e-6) best = Math.min(best, t);
+  }
+  return best;
 }
 
 export function bathroomFindings(v: View): BathFinding[] {
   const room = v.room; if (!room) return [];
   const out: BathFinding[] = [];
   for (const p of v.placements) {
-    if (!p.footprint) continue;
-    const comp = p.urn.split('#')[0].split('/').pop() ?? '', id = lastSeg(p.urn), c = (p as PlacementLoose & { clearance_mm?: number }).clearance_mm ?? 0;
-    if (!polygonInside(p.footprint, room.polygon, 2)) {
-      const depth = wallPenetration(room, p.footprint), t = pushInside(room, p.footprint);
-      let fix: BathFinding['fix'];
-      if (t && p.host) {
-        const w = wallOf(room, lastSeg(p.host.surface).split('.').pop());
-        if (w) fix = { label: 'Move inside', component: comp, type: 'furnishing.setOffset', payload: { id, u: r1(Math.max(0, p.host.u_mm + dot(t, w.dir) * (p.host.from === 'end' ? -1 : 1))) } };
-      } else if (t) fix = { label: 'Move inside', component: comp, type: 'furnishing.move', payload: { id, at: [r1(p.transform.x_mm + t[0]), r1(p.transform.y_mm + t[1])], rot: p.transform.rotDeg } };
-      out.push({ code: 'in-wall', item: id, urn: p.urn, title: `${nameOfP(p)} reaches ${Math.round(depth)} mm into a wall`, why: 'Fixtures stand inside the room, against the finished wall face.', ...(fix ? { fix } : {}) });
+    if (!p.footprint || !p.size_mm) continue;
+    const id = lastSeg(p.urn), at: Pt = [p.transform.x_mm, p.transform.y_mm];
+    if (isWc(p)) {
+      const side = rot([1, 0], p.transform.rotDeg), front = rot([0, 1], p.transform.rotDeg), hd = p.size_mm.d / 2;
+      let gap = Math.min(rayToOutline(at, side, room.polygon), rayToOutline(at, [-side[0], -side[1]], room.polygon)), by = 'a side wall';
+      for (const q of v.placements) {
+        if (q.urn === p.urn || !q.footprint || !(z0(q) < Math.max(z1(p), 1200))) continue;
+        const f = q.footprint.map(x => dot([x[0] - at[0], x[1] - at[1]], front)), sd = q.footprint.map(x => dot([x[0] - at[0], x[1] - at[1]], side));
+        if (Math.min(...f) >= hd - 0.5 || Math.max(...f) <= -hd + 0.5) continue;      // not beside it (front / back)
+        const lo = Math.min(...sd), hi = Math.max(...sd);
+        const g = lo > 0 ? lo : hi < 0 ? -hi : 0;
+        if (g < gap) { gap = g; by = nameOfP(q); }
+      }
+      if (gap < WC_SIDE_MM - 0.5) out.push({ code: 'wc-side', severity: 'warning', item: id, urn: p.urn, ...(by !== 'a side wall' ? { other: lastSeg(v.placements.find(q => nameOfP(q) === by)!.urn) } : {}), value_mm: r1(gap),
+        title: `Too little space beside ${nameOfP(p)}: ${Math.round(gap)} mm to ${by}`, why: `Keep the WC axis at least ${WC_SIDE_MM} mm from a side wall or the fixture next to it.` });
     }
     const zone = zoneOf(p); if (!zone) continue;
-    if (!polygonInside(zone, room.polygon, 2)) out.push({ code: 'clearance-wall', item: id, urn: p.urn, title: `Free space in front of ${nameOfP(p)} is cut by a wall`, why: `Keep ${Math.round(c)} mm free in front of it – turn it to face the room or move it.` });
-    for (const q of v.placements) {
-      if (q === p || !q.footprint || q.urn === p.urn) continue;
-      if (convexOverlap(zone, q.footprint) > 0) out.push({ code: 'clearance-blocked', item: id, urn: p.urn, other: lastSeg(q.urn), title: `Free space in front of ${nameOfP(p)} is blocked by ${nameOfP(q)}`, why: `Keep ${Math.round(c)} mm free in front of it.` });
-    }
     for (const o of room.openings) {
       const sw = doorSwing(room, o);
-      if (sw && polygonsTouch(sw, zone)) out.push({ code: 'clearance-door', item: id, urn: p.urn, other: o.id, title: `Free space in front of ${nameOfP(p)} overlaps the swing of door ${o.label}`, why: 'The door opens into the space you need in front of the fixture – consider an outward or sliding door.' });
+      if (sw && convexOverlap(sw, zone) > 0.5) out.push({ code: 'clearance-door', severity: 'info', item: id, urn: p.urn, other: o.id, title: `Free space in front of ${nameOfP(p)} overlaps the swing of door ${o.label}`, why: 'The door opens into the space you need in front of the fixture – consider an outward or sliding door.' });
     }
   }
   return out;
@@ -128,16 +145,11 @@ export function bathroomFindings(v: View): BathFinding[] {
 
 export const checks: CheckDef[] = [{
   id: 'bathroom.clearances',
-  run(ctx, parts, outs): Problem[] {
+  run(ctx, _parts, outs): Problem[] {
     const t = outs.checks as { rows?: { cells: Record<string, string | null> }[] } | undefined;
-    void parts;
     return (t?.rows ?? []).map(r => {
       const f = JSON.parse(String(r.cells.data)) as BathFinding;
-      return {
-        id: `${f.code}/${f.item}${f.other ? '/' + f.other : ''}`, severity: 'warning' as const, component: ctx.componentId, urn: f.urn,
-        message: f.title, text: { en: `${f.title}\n${f.why}` }, basis: f.code === 'in-wall' ? { kind: 'practice' as const, label: 'Good practice, not a regulation' } : PRACTICE,
-        ...(f.fix ? { fix: problemFix(f.fix.label, ctx.workspace, f.fix.component, f.fix.type, f.fix.payload as never) } : {}),
-      };
+      return { id: `${f.code}/${f.item}${f.other ? '/' + f.other : ''}`, severity: f.severity, component: ctx.componentId, urn: f.urn, message: f.title, text: { en: `${f.title}\n${f.why}` }, basis: PRACTICE };
     });
   },
 }];

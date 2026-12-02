@@ -1954,7 +1954,8 @@ walls"; used by furnishing snaps, furnishing and bathroom checks).
 
 **Host change outside the stage (smallest possible, with a test):** `shell/undoScope.ts` `markRouted(csId, scope)` +
 `inEditorScope` accepts changesets that editor routed to another part; `shell/editor/EditorHost.tsx` marks
-`dispatchTo` and `transact` changesets. Before, Undo was disabled in the bathroom for every edit it made (all its edits
+`dispatchTo` and `transact` changesets and a remark fix applied from its Check / Properties pane (a fix may target
+a member part). Before, Undo was disabled in the bathroom for every edit it made (all its edits
 go to member parts – finding m-c in that case). Test: `shell/undoScope.test.ts`.
 
 **Other files outside the type folders:** `shell/editor/v2/v2.test.tsx` (the interiors types left the legacy-ribbon
@@ -1966,10 +1967,16 @@ list; no editor publishes a legacy ribbon any more), `docs/dev/e2e/run.mjs` (flo
   the whole width on the wall and push free placements back inside the room; finding `outside` now says how deep the
   item reaches into the wall and carries a one-click fix "Move inside" (`checks` table column `fix`); placements and
   service-request labels are English.
-- `myhouse.bathroom` 2.0.0 → 2.1.0: output `checks` (Table) + check `bathroom.clearances`: free space in front of a
-  fixture cut by a wall / blocked by another fixture / in a door swing, fixture reaching into a wall (fix "Move inside"
-  routed to the furniture part). All "To consider", basis "Good practice (free space in front of a fixture), not a
-  regulation" – the interiors checks had no regulation citations to keep; none were added (nothing to verify).
+- `myhouse.bathroom` 2.0.0 → 2.1.0: output `checks` (Table) + check `bathroom.clearances` with only what the set view
+  adds – `wc-side` (WC axis < 400 mm from a side wall or the fixture beside it; neighbours filtered by height like the
+  furniture checks) and `clearance-door` (free space in front of a fixture overlapping a door swing, info). Remarks the
+  furniture part already reports (into a wall, blocked / cut free space) are not repeated. Basis "Good practice (space
+  at a fixture), not a regulation" – the interiors checks had no regulation citations to keep; none were added.
+- Bathroom edits (`types/bathroom/edits.ts`, review fixes): drawing element ids are member URNs (a plumbing `K1` and a
+  lighting `K1` no longer collide); moves keep the reference corner, gap and rotation; nudges go through the
+  adapter's `nudgeBy` (summed, one command after a pause – `sdk/ui/interiors/nudges.ts`), keep wall / corner / gap /
+  free position / rotation and send nothing when nothing changes. Delta-only clamping (`kernel/interiors/fit.ts`
+  `slideAlong`, `extentAlong`) in furniture and bathroom: a legacy item past the limit is never pulled across.
 - Furnishing, kitchen, lighting, plumbing checks: English `Problem.text` (title + explanation) and `basis` per finding
   code (drawing inconsistencies – clash, above the ceiling, run longer than the wall – stay "To fix" without basis).
 

@@ -8,9 +8,9 @@ import { frameOf, readPart } from '../../sdk';
 import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { ALL_CAPS, FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, fail, ok, roomLabel } from '../../sdk/ui/interiors';
 import { type Resolved, analyze, servicePoint, zoneViolated } from './compute';
-import { type Pt, dot, roomAt } from './kit';
+import { type Pt, roomAt } from './kit';
 import { type CatalogItem, type Category, type FurnishingPart, CATEGORY_LABEL, PART, SERVICE_LABEL, nextId } from './model';
-import { snapPlacement } from './snap';
+import { nudgeStep, snapPlacement } from './snap';
 
 const chipOf = (c: Category) => (c === 'sanitary' ? 'fixtures' : c === 'appliance' || c === 'kitchen' ? 'appliances' : 'furniture');
 const CHIPS = [{ value: 'furniture', label: 'Furniture' }, { value: 'fixtures', label: 'Fixtures' }, { value: 'appliances', label: 'Appliances' }];
@@ -52,30 +52,16 @@ export default function FurnishingEditor(props: EditorProps) {
   const move = (id: string, to: Pt) => {
     const r = byId(id); if (!r) return fail('That element is gone.');
     if (!roomAt(a.ctx, to)) return fail('Outside the rooms – the element stays where it was.');
-    const s = snapPlacement(a.ctx, r.cat, to, { roomHint: r.item.room, self: id, from: r.item.host?.from, resolved: a.resolved, rot: r.rot });
+    const s = snapPlacement(a.ctx, r.cat, to, { roomHint: r.item.room, self: id, from: r.item.host?.from, resolved: a.resolved, rot: r.rot, relRot: r.item.host ? r.item.rot : 0 });
     if (!s) return fail('Outside the rooms – the element stays where it was.');
     run('furnishing.move', { id, room: s.room, ...(s.host ? { host: s.host } : { at: s.at, rot: r.rot }) }, `Move ${nameOf(r)}`);
     return ok(s.host ? `${nameOf(r)} against wall ${s.host.wall}.` : `${nameOf(r)} moved.`);
   };
   const nudge = (id: string, d: Pt, group: string) => {
     const r = byId(id); if (!r) return fail('That element is gone.');
-    if (r.item.host && r.wall) {
-      const du = dot(d, r.wall.dir), dn = dot(d, r.wall.n), w = r.cat.size.w, len = r.wall.length;
-      if (Math.abs(du) >= Math.abs(dn)) {
-        const along = (r.uCenter ?? 0) + du, clamped = len >= w ? Math.min(len - w / 2, Math.max(w / 2, along)) : along;
-        if (Math.abs(clamped - (r.uCenter ?? 0)) < 0.5) return fail(`${nameOf(r)} is already in the corner.`);
-        grouped('furnishing.setOffset', { id, u: Math.max(0, r.item.host.from === 'end' ? len - clamped : clamped) }, group, `Nudge ${nameOf(r)}`);
-      } else {
-        const gap = Math.max(0, r.item.host.gap + dn);
-        if (gap === r.item.host.gap) return fail(`${nameOf(r)} is already against the wall.`);
-        grouped('furnishing.setOffset', { id, gap }, group, `Nudge ${nameOf(r)}`);
-      }
-      return ok();
-    }
-    const s = snapPlacement(a.ctx, r.cat, [r.center[0] + d[0], r.center[1] + d[1]], { roomHint: r.item.room, self: id, free: true, rot: r.rot });
-    if (!s?.at) return fail('Outside the rooms.');
-    if (Math.abs(s.at[0] - r.center[0]) < 0.5 && Math.abs(s.at[1] - r.center[1]) < 0.5) return fail(`${nameOf(r)} stops at the wall face.`);
-    grouped('furnishing.move', { id, at: s.at, rot: r.rot }, group, `Nudge ${nameOf(r)}`);
+    const step = nudgeStep(r, d);
+    if (!step.ok) return fail(step.text.replace('{name}', nameOf(r)));
+    grouped(step.type, step.payload, group, `Nudge ${nameOf(r)}`);
     return ok();
   };
 

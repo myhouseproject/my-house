@@ -133,7 +133,7 @@ export const outputs: Record<string, OutputDef> = {
         urn: urnOf(ctx, x.p.id), kind: KIND_OUT[x.p.kind], room: x.room?.urn ?? x.p.room, ...(x.wall ? { surface: x.wall.surface } : {}),
         position: x.pos, height_mm: r1(x.height), ...(x.p.circuit ? { circuit: x.p.circuit } : {}), status: x.placed ? x.p.status : 'to_verify' as const,
         // additive (requested ServicePointSet 1.1, D-R2-03)
-        id: x.p.id, subtype: x.p.kind, label: x.p.label ?? KIND_LABEL[x.p.kind].pl, ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}),
+        id: x.p.id, subtype: x.p.kind, label: x.p.label ?? KIND_LABEL[x.p.kind].en, ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}),
         ...(x.p.resolves ? { resolves: x.p.resolves } : {}), ...(x.p.controls ? { controls: x.p.controls.map(c => urnOf(ctx, c)) } : {}), ...(x.p.count ? { count: x.p.count } : {}),
       }));
       return { points, status: points.some(p => p.status === 'to_verify') ? 'to_verify' : 'project' };

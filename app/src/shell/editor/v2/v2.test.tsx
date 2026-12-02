@@ -133,7 +133,7 @@ describe('legacy adapter – no lost command in any real editor', () => {
       // S4b – types/site/ui/chrome.test.tsx; myhouse.model since S4a – types/model/editor/chrome.test.tsx)
       // (the interiors types – furnishing, kitchen, bathroom, lighting, plumbing – declare v2 chrome since S6a through
       // sdk/ui/interiors, covered by sdk/ui/interiors/interiors.test.tsx; no editor publishes a legacy ribbon any more)
-      expect(published, 'no legacy ribbon left').toBeGreaterThanOrEqual(0);
+      expect(published, 'no legacy ribbon left').toBe(0);
       if (process.env.V2_DEBUG) console.log(plugin.manifest.id, published);
     }, 30_000);
   }
