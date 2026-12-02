@@ -4,14 +4,15 @@
 // shell's top bar / rail implementation.
 //
 // Keyboard: F6 / Shift F6 cycle the regions marked data-f6-region (the shell may mark its top bar and rail too);
-// Ctrl . toggles the last pane; Alt F10 focuses the on-object toolbar; Esc in it returns to the canvas. Tool letters
-// are handled by the host (EditorHost) only while the canvas has focus.
+// Ctrl . toggles the last pane; Alt F10 focuses the on-object toolbar; Esc in it returns to the drawing surface;
+// Shift F10 opens its More menu. Tool keys are handled by the host (EditorHost, ./toolKeys.ts) while focus is in the
+// drawing area (the canvas region outside the on-object toolbar and the view bar).
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import type { EditorChrome, PaneId } from '../../../sdk/chrome';
+import type { EditorChrome, PaneId, StatusTone } from '../../../sdk/chrome';
 import { IconButton, I, cx } from '../../../sdk/ui/kit';
 import type { T } from '../../i18n';
 import { RibbonV2 } from './RibbonV2';
-import { ObjectToolbarLayer } from './ObjectToolbarLayer';
+import { ObjectToolbarLayer, type AnchorSource } from './ObjectToolbarLayer';
 import { ViewBarHost } from './ViewBarHost';
 import { PaneSwitcher } from './PaneSwitcher';
 import { StatusBar, type StatusReport } from './StatusBar';
@@ -37,12 +38,14 @@ export interface EditorFrameV2Props {
   canvasLabel: string;
   canvasSummary: string;
   onCanvasKeyDown?(e: ReactKeyboardEvent): void;
+  /** On-object toolbar position channel (frame.setObjectAnchor). */
+  anchors?: AnchorSource;
   panes: FramePane[];
   pane: PaneId | null;
   onPane(p: PaneId | null): void;
   paneWidth: number;
   onPaneWidth(w: number): void;
-  status: { hint: string; report: StatusReport | null; impact?: ReactNode; facts: { id: string; text: string }[]; units: string };
+  status: { hint: string; hintTone?: StatusTone; report: StatusReport | null; impact?: ReactNode; facts: { id: string; text: string; tone?: StatusTone }[]; units: string };
   /** True between frame.beginInteraction and endInteraction: the on-object toolbar hides. */
   interacting: boolean;
   focusMode: boolean;
@@ -61,11 +64,15 @@ export interface EditorFrameV2Props {
 
 const regions = (root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>('[data-f6-region]')].filter(el => el.offsetParent !== null || el === document.activeElement);
 const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+/** The drawing surface of the canvas region: an editor marks it with data-canvas-focus (or role="application" /
+ *  .mh-canvas); else the first focusable canvas / svg. Never the view bar or the on-object toolbar. */
+const SURFACE = ['[data-canvas-focus]', '[role=application]', '.mh-canvas', 'canvas[tabindex]', 'svg[tabindex]'];
 function focusRegion(el: HTMLElement) {
   // first candidate that belongs to this region (not to a region nested in it, e.g. the on-object toolbar)
-  const own = (sel: string) => [...el.querySelectorAll<HTMLElement>(sel)].find(x => x.closest('[data-f6-region]') === el && x.offsetParent !== null);
-  const target = own('[role=tab][aria-selected=true]') ?? own('[tabindex="0"]') ?? own(FOCUSABLE) ?? el;
-  if (target === el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+  const own = (sel: string) => [...el.querySelectorAll<HTMLElement>(sel)].find(x => x.closest('[data-f6-region]') === el && !x.closest('.ev2-viewbar') && (x.offsetParent !== null || x instanceof SVGElement));
+  const surface = el.getAttribute('data-f6-region') === 'canvas' ? SURFACE.map(own).find(Boolean) : undefined;
+  const target = surface ?? own('[role=tab][aria-selected=true]') ?? own('[tabindex="0"]') ?? own(FOCUSABLE) ?? el;
+  if (!target.hasAttribute('tabindex') && !target.matches(FOCUSABLE)) target.setAttribute('tabindex', '-1');
   target.focus();
 }
 
@@ -133,11 +140,18 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
       {p.banners}
       <div className="ev2-body">
         <section ref={canvasRef} className="ev2-canvas sh-edmain" aria-label={p.canvasLabel} aria-describedby={summaryId} data-f6-region="canvas" tabIndex={-1}
-          onKeyDown={p.onCanvasKeyDown}>
+          onKeyDown={e => {
+            // Shift F10 / the context-menu key opens the on-object toolbar's More menu (= the selection's context menu)
+            if (!p.legacy && !e.defaultPrevented && ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu')) {
+              const more = rootRef.current?.querySelector<HTMLElement>('.ev2-ot [data-testid="ocmd-more"]');
+              if (more) { e.preventDefault(); more.click(); return; }
+            }
+            p.onCanvasKeyDown?.(e);
+          }}>
           <span id={summaryId} className="ds-sr">{p.canvasSummary}</span>
           {p.canvas}
           {chrome.objectToolbar && !p.interacting && (
-            <ObjectToolbarLayer toolbar={chrome.objectToolbar} locale={locale} moreLabel={t('ed2.more')} onEscape={focusCanvas} />
+            <ObjectToolbarLayer toolbar={chrome.objectToolbar} anchors={p.anchors} locale={locale} moreLabel={t('ed2.more')} onEscape={focusCanvas} />
           )}
           {chrome.viewBar && !p.focusMode && (
             <ViewBarHost bar={chrome.viewBar} locale={locale} labels={{ view: t('ed2.view'), zoomIn: t('ed2.zoomIn'), zoomOut: t('ed2.zoomOut'), fit: t('ed2.fit'), zoom: n => t('ed2.zoom', { n }) }} />
@@ -168,7 +182,7 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
       </div>
       {p.isPhone && p.phoneToolbar}
       {!p.isPhone && (
-        <StatusBar label={t('ed2.status')} hint={p.status.hint} report={p.status.report} undoLabel={t('ed2.undo')} impact={p.status.impact} facts={p.status.facts} units={p.status.units} />
+        <StatusBar label={t('ed2.status')} hint={p.status.hint} hintTone={p.status.hintTone} report={p.status.report} undoLabel={t('ed2.undo')} impact={p.status.impact} facts={p.status.facts} units={p.status.units} />
       )}
     </div>
   );

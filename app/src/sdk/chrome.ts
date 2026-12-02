@@ -22,8 +22,14 @@ export interface ChromeCommand {
   icon: string;
   /** 'tool' stays active (aria-pressed, one-letter shortcut) · 'action' runs once / starts a flow · 'menu' opens `items`. */
   kind?: 'tool' | 'action' | 'menu';
-  /** Tools: a single letter, active only while the canvas has focus. Actions: a hint such as 'Ctrl D' (display only). */
+  /** A single letter (not F – reserved for focus mode). The host binds it while focus is in the drawing area (the canvas
+   *  region, outside the on-object toolbar and view bar) and shows it next to the label. Prefer `action` for commands
+   *  that have an entry in the keyboard schemes. */
   shortcut?: string;
+  /** Id of a keyboard-scheme action (sdk/ui/keyboard.ts ACTIONS, e.g. 'tool.wall'): the host binds the keys of the
+   *  user's scheme (single keys, Space, modifiers such as Ctrl+D, sequences such as 'W A') and shows them. Wins over
+   *  `shortcut`. */
+  action?: string;
   /** Tools and toggles → aria-pressed. */
   active?: boolean;
   /** A reason is mandatory when disabled; it is shown as tooltip and accessible description. */
@@ -40,14 +46,18 @@ export interface ChromeCommand {
 /** ≤ 3 tabs, ≤ 7 commands per tab (a trailing "More tools" menu holds the overflow). */
 export interface ChromeTab { id: string; label: Text; commands: ChromeCommand[] }
 
+export interface ObjectAnchor { x: number; y: number; width: number; height: number }
+
 export interface ObjectToolbar {
   /** "Actions for: Living room" – the toolbar's accessible name. */
   label: Text;
-  /** Selection bounds in px, relative to the canvas box (the element the editor renders). */
-  anchor: { x: number; y: number; width: number; height: number };
+  /** Selection bounds in px, relative to the canvas area (the host region the editor fills). Prefer
+   *  `frame.setObjectAnchor(rect)` – a separate channel that follows pan / zoom / drag without re-publishing the
+   *  declaration; an anchor given here is used only when none was set through the channel. */
+  anchor?: ObjectAnchor;
   /** ≤ 4 actions on the selection only. */
   actions: ChromeCommand[];
-  /** "More": remaining selection actions, then Delete. The same list is the editor's context menu (Shift F10). */
+  /** "More": remaining selection actions, then Delete. Shift F10 / the context-menu key on the canvas opens it. */
   more?: ChromeCommand[];
 }
 
@@ -89,16 +99,20 @@ export interface ChromePanes {
   check?: { actions?: ChromeCommand[] };
 }
 
+export type StatusTone = 'neutral' | 'success' | 'warning' | 'danger';
 export interface ChromeStatus {
   /** One sentence for the active tool / selection (left of the status bar). No ids, no buttons. */
   hint: Text;
+  /** Tone of the hint (legacy status items carried one). */
+  tone?: StatusTone;
   /** Short facts (units, scale, coordinates). `pro: true` facts show only in Pro. */
-  facts?: { id: string; text: Text; pro?: boolean }[];
+  facts?: { id: string; text: Text; pro?: boolean; tone?: StatusTone }[];
 }
 
 export interface EditorChrome {
   tabs: ChromeTab[];
-  /** The editor may switch tabs (e.g. after choosing a tool); otherwise the user's choice is kept. */
+  /** The editor's preferred tab. Applied whenever its value changes (also after the user clicked another tab); the
+   *  user's click wins until the editor changes it again. */
   activeTab?: string;
   /** ≤ 1 command at the right of the ribbon, left of Undo / Redo (e.g. Sheets "Export ▾"). */
   trailing?: ChromeCommand[];
@@ -178,7 +192,8 @@ export function chromeProblems(c: EditorChrome): string[] {
     if (x.disabled && !textOf(x.disabled.reason).trim()) p.push(`command ${x.id}: disabled without a reason`);
     if (x.kind === 'menu' && !x.items?.length) p.push(`command ${x.id}: menu without items`);
     if (x.kind !== 'menu' && !x.run && !x.disabled) p.push(`command ${x.id}: no run() (commands that do not exist yet are not shown)`);
-    if (x.kind === 'tool' && x.shortcut && !/^[A-Za-z0-9]$/.test(x.shortcut)) p.push(`command ${x.id}: tool shortcut must be one letter`);
+    if (x.shortcut && !/^[A-Za-z0-9]$/.test(x.shortcut)) p.push(`command ${x.id}: shortcut must be one letter or digit (use \`action\` for scheme keys)`);
+    if (x.shortcut && /^f$/i.test(x.shortcut)) p.push(`command ${x.id}: F is reserved for focus mode`);
   }
   for (const [id, n] of ids) if (n > 1 && !isMenuCopy(c, id)) p.push(`command id ${id} declared ${n} times`);
   return p;
@@ -192,4 +207,54 @@ function isMenuCopy(c: EditorChrome, id: string): boolean {
   for (const t of c.tabs) walk(t.commands);
   walk(c.trailing);
   return inRibbon <= 1;
+}
+
+// ---------- publishing (used by useEditorChrome in ./frame) ----------
+
+/** Everything visible outside the pane content: ids, labels, icons, enabled / reasons, active, shortcuts, tabs,
+ *  view-bar values, zoom percent, status, summary, pane presence and subtitles. Functions are left out (render /
+ *  elementLabel only count as present), so a new closure alone never re-publishes. */
+export function chromeSignature(c: EditorChrome): string {
+  return JSON.stringify(c, (k, v) => (typeof v === 'function' ? (k === 'render' || k === 'elementLabel' ? 1 : undefined) : v));
+}
+
+/** A copy of the declaration whose handlers are stable trampolines: each resolves the LATEST handler (by command id,
+ *  view item id, pane) through `get` when it runs, so editors never act on stale closures. */
+export function trampolined(get: () => EditorChrome): EditorChrome {
+  const c = get();
+  const cmdById = (id: string) => chromeCommands(get()).find(x => x.id === id);
+  const viewById = (id: string) => get().viewBar?.items.find(v => v.id === id);
+  const cmd = (x: ChromeCommand): ChromeCommand => ({
+    ...x,
+    ...(x.run ? { run: () => cmdById(x.id)?.run?.() } : {}),
+    ...(x.items ? { items: x.items.map(cmd) } : {}),
+  });
+  const view = (v: ViewItem): ViewItem => {
+    if (v.type === 'menu') return { ...v, commands: v.commands.map(cmd) };
+    if (v.type === 'toggle') return { ...v, onChange: (on: boolean) => { const n = viewById(v.id); if (n?.type === 'toggle') n.onChange(on); } };
+    return { ...v, onChange: (val: string) => { const n = viewById(v.id); if (n && (n.type === 'select' || n.type === 'segmented')) n.onChange(val); } };
+  };
+  const slot = (name: 'props' | 'list' | 'catalog'): PaneSlot | undefined => {
+    const s = c.panes[name];
+    return s ? { subtitle: s.subtitle, render: ctx => get().panes[name]?.render(ctx) ?? null } : undefined;
+  };
+  const z = c.viewBar?.zoom;
+  return {
+    ...c,
+    tabs: c.tabs.map(t => ({ ...t, commands: t.commands.map(cmd) })),
+    trailing: c.trailing?.map(cmd),
+    objectToolbar: c.objectToolbar ? { ...c.objectToolbar, actions: c.objectToolbar.actions.map(cmd), more: c.objectToolbar.more?.map(cmd) } : c.objectToolbar,
+    viewBar: c.viewBar ? {
+      items: c.viewBar.items.map(view),
+      ...(z ? { zoom: { percent: z.percent, zoomIn: () => get().viewBar?.zoom?.zoomIn(), zoomOut: () => get().viewBar?.zoom?.zoomOut(), fit: () => get().viewBar?.zoom?.fit() } } : {}),
+    } : undefined,
+    panes: {
+      props: slot('props')!,
+      ...(c.panes.list ? { list: slot('list') } : {}),
+      ...(c.panes.catalog ? { catalog: slot('catalog') } : {}),
+      ...(c.panes.check ? { check: { actions: c.panes.check.actions?.map(cmd) } } : {}),
+    },
+    more: c.more?.map(cmd),
+    elementLabel: c.elementLabel ? (urn: Urn) => get().elementLabel?.(urn) : undefined,
+  };
 }

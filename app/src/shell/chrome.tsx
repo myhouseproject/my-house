@@ -145,7 +145,7 @@ export function Rail() {
     </a>
   );
   return (
-    <nav className="sh-rail" aria-label={t('rail.main')}>
+    <nav className="sh-rail" aria-label={t('rail.main')} data-f6-region="rail">
       {item('home', I.home, t('shell.home'), href(R.home()), 'rail-home')}
       {item('projects', I.browse, t('shell.projects'), href(R.projects()), 'rail-projects')}
       {item('catalog', I.library, t('shell.catalog'), href(R.catalog()), 'rail-catalog')}
@@ -219,7 +219,7 @@ export function TopBar({ onSwitcher }: { onSwitcher?(): void }) {
     );
   }
   return (
-    <header className="sh-top">
+    <header className="sh-top" data-f6-region="top-bar">
       <a className="sh-brand" href={href(R.home())} aria-label={t('top.homeLink')} data-testid="top-logo"><span className="sh-logo"><Icon d={I.logo} size={20} /></span></a>
       <Breadcrumb />
       <CommandSearch />

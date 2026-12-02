@@ -118,7 +118,7 @@ const okChrome = (mode: 'basic' | 'pro' = 'basic', fields = 3): EditorChrome => 
 function chromeEditor(make: (mode: 'basic' | 'pro') => EditorChrome) {
   return async () => ({ default: (props: EditorProps) => {
     const mode = (props as EditorProps & { frame?: { mode?: 'basic' | 'pro' } }).frame?.mode ?? 'basic';
-    useEditorChrome(props, () => make(mode), [mode]);
+    useEditorChrome(props, () => make(mode));
     return createElement('div', null, 'canvas');
   } });
 }
@@ -146,7 +146,8 @@ describe('editor contract – limits and parity (sdk/chrome.ts + conformance)', 
     const p = chromeProblems({ ...okChrome(), tabs: [{ id: 't', label: 'T', commands: [
       { id: 'p.a', label: 'A', icon, disabled: { reason: '' } }, { id: 'p.b', label: '', icon: '<svg/>', run: () => undefined }, { id: 'p.c', label: 'C', icon, kind: 'tool', shortcut: 'Ctrl W', run: () => undefined },
     ] }] }).join('\n');
-    expect(p).toMatch(/p.a: disabled without a reason/); expect(p).toMatch(/p.b: empty label/); expect(p).toMatch(/p.b: icon/); expect(p).toMatch(/p.c: tool shortcut/);
+    expect(p).toMatch(/p.a: disabled without a reason/); expect(p).toMatch(/p.b: empty label/); expect(p).toMatch(/p.b: icon/); expect(p).toMatch(/p.c: shortcut must be one letter/);
+    expect(chromeProblems({ ...okChrome(), tabs: [{ id: 't', label: 'T', commands: [{ id: 'p.f', label: 'Fit', icon, shortcut: 'F', run: () => undefined }] }] }).join()).toMatch(/F is reserved for focus mode/);
   });
   it('captures a declaration on the server and counts Basic main-tier fields', async () => {
     const mod = await chromeEditor(m => okChrome(m, 6))();

@@ -20,7 +20,9 @@ import { RibbonV2 } from './RibbonV2';
 import { StatusBar } from './StatusBar';
 import { placeToolbar } from './ObjectToolbarLayer';
 import { CheckPane, groupRemarks, remarkText } from './panes/CheckPane';
-import { toolForKey } from '../EditorHost';
+import { createToolKeys, toolKeyTarget, ariaKeys, displayKey } from './toolKeys';
+import { createChromeSlot } from './chromeSlot';
+import { chromeSignature, trampolined } from '../../../sdk/chrome';
 import { chromeToActive } from '../../commandRegistry';
 
 // ---------- shallow renderer (one component level, real hook state) ----------
@@ -234,9 +236,36 @@ describe('on-object toolbar placement and tool letters', () => {
       { id: 'a.more', label: 'More', icon, kind: 'menu', items: [{ id: 'a.move', label: 'Move', icon, kind: 'tool', shortcut: 'M', run: () => undefined }] },
       { id: 'a.wall', label: 'Wall', icon, kind: 'tool', shortcut: 'W', disabled: { reason: 'no' } },
     ] }], panes: { props: { render: () => null } }, status: { hint: '' }, canvasSummary: 'x' };
-    expect(toolForKey(c, 'v')?.id).toBe('a.select');
-    expect(toolForKey(c, 'm')?.id).toBe('a.move');
-    expect(toolForKey(c, 'w')).toBeUndefined();
+    const k = createToolKeys(() => 'default');
+    const ev = (key: string, o = {}) => ({ key, ...o });
+    expect(k.handle(c, ev('v'), 0)?.id).toBe('a.select');
+    expect(k.handle(c, ev('m'), 10)?.id).toBe('a.move');
+    expect(k.handle(c, ev('w'), 20)).toBeNull();
+    expect(k.handle(c, ev('v', { ctrlKey: true }), 30)).toBeNull();
+  });
+  it('binds keyboard-scheme actions: single keys, Ctrl chords, Space and sequences (AutoCAD-like "W A")', () => {
+    const c: EditorChrome = { tabs: [{ id: 't', label: 'T', commands: [
+      { id: 'a.select', label: 'Select', icon, kind: 'tool', action: 'tool.select', run: () => undefined },
+      { id: 'a.wall', label: 'Wall', icon, kind: 'tool', action: 'tool.wall', run: () => undefined },
+      { id: 'a.dim', label: 'Dimension', icon, kind: 'tool', action: 'tool.dimension', run: () => undefined },
+    ] }], panes: { props: { render: () => null } }, status: { hint: '' }, canvasSummary: 'x' };
+    const d = createToolKeys(() => 'default');
+    expect(d.handle(c, { key: 'w' }, 0)?.id).toBe('a.wall');
+    expect(d.handle(c, { key: 'd', ctrlKey: true }, 5000)?.id).toBe('a.dim');
+    const su = createToolKeys(() => 'sketchup');
+    expect(su.handle(c, { key: ' ' }, 0)?.id).toBe('a.select');
+    const ac = createToolKeys(() => 'autocad');
+    expect(ac.handle(c, { key: 'w' }, 0)).toBeNull();            // waits for the second key
+    expect(ac.handle(c, { key: 'a' }, 100)?.id).toBe('a.wall');
+    expect(displayKey({ action: 'tool.wall' }, 'autocad')).toBe('W A');
+    expect(displayKey({ shortcut: 'w' })).toBe('W');
+    expect(ariaKeys('W A')).toBeUndefined(); expect(ariaKeys('Ctrl+D')).toBe('Control+D'); expect(ariaKeys('Delete / Backspace')).toBe('Delete Backspace');
+  });
+  it('tool keys never fire while typing, inside the on-object toolbar / view bar, or after the editor handled the key', () => {
+    const el = (sel: string | null) => ({ closest: (q: string) => (sel && q.includes(sel) ? {} : null) });
+    expect(toolKeyTarget({ defaultPrevented: false, target: el(null) as never })).toBe(true);
+    expect(toolKeyTarget({ defaultPrevented: true, target: el(null) as never })).toBe(false);
+    for (const sel of ['input', '.ev2-ot', '.ev2-viewbar']) expect(toolKeyTarget({ defaultPrevented: false, target: el(sel) as never })).toBe(false);
   });
 });
 
@@ -285,3 +314,55 @@ describe('Ctrl K publishing (chromeToActive)', () => {
 
 // keep createElement referenced for JSX in older TS settings
 void createElement;
+
+describe('chrome slot – publications tagged by part', () => {
+  const ch = (hint: string): EditorChrome => ({ tabs: [{ id: 't', label: 'T', commands: [] }], panes: { props: { render: () => null } }, status: { hint }, canvasSummary: hint });
+  it('switching between two parts of one type keeps the new part\'s chrome and ribbon whatever the effect order', () => {
+    const s = createChromeSlot(f => f());
+    s.use('w/plan-a');
+    s.setChrome('w/plan-a', ch('A')); s.setRibbon('w/plan-a', [{ id: 'x', label: 'X', groups: [] }], []);
+    expect(s.shape().chrome?.status.hint).toBe('A');
+    // part B of the same type: the new frame publishes BEFORE the host selects the part (child effects first) …
+    s.setChrome('w/plan-b', ch('B')); s.setRibbon('w/plan-b', [{ id: 'y', label: 'Y', groups: [] }], []);
+    s.use('w/plan-b');
+    expect(s.shape().chrome?.status.hint).toBe('B');
+    expect(s.shape().ribbon.tabs.map(x => x.id)).toEqual(['y']);
+    // … and the old frame's late clear (unmount) or publication is ignored
+    s.setChrome('w/plan-a', null); s.setRibbon('w/plan-a', [], []);
+    expect(s.shape().chrome?.status.hint).toBe('B');
+    expect(s.shape().ribbon.tabs.map(x => x.id)).toEqual(['y']);
+  });
+  it('the same object again only ticks the pane; a new object changes the shape; anchors are coalesced per frame', () => {
+    const frames: (() => void)[] = [];
+    const s = createChromeSlot(f => { frames.push(f); });
+    s.use('k');
+    let shapes = 0, ticks = 0, anchors = 0;
+    s.subscribeShape(() => shapes++); s.subscribeTick(() => ticks++); s.subscribeAnchor(() => anchors++);
+    const a = ch('A');
+    s.setChrome('k', a); s.setChrome('k', a); s.setChrome('k', a);
+    expect([shapes, ticks]).toEqual([1, 3]);
+    s.setAnchor('k', { x: 1, y: 1, width: 1, height: 1 }); s.setAnchor('k', { x: 2, y: 2, width: 1, height: 1 });
+    expect(frames).toHaveLength(1); frames[0]();
+    expect(anchors).toBe(1); expect(s.anchor()?.x).toBe(2);
+  });
+});
+
+describe('useEditorChrome publishing (signature + trampolines)', () => {
+  it('handlers resolve the latest declaration; the signature ignores new closures but sees visible changes', () => {
+    let n = 0;
+    const make = (k: number, disabled = false): EditorChrome => ({
+      tabs: [{ id: 't', label: 'T', commands: [{ id: 'a.inc', label: 'Add', icon, run: () => { n = k; }, ...(disabled ? { disabled: { reason: 'no' } } : {}) }] }],
+      viewBar: { items: [{ type: 'toggle', id: 'g', label: 'Grid', on: false, onChange: v => { n = v ? 100 + k : -k; } }], zoom: { percent: 100, zoomIn: () => { n = 1000 + k; }, zoomOut: () => undefined, fit: () => undefined } },
+      panes: { props: { render: () => `props ${k}` } }, status: { hint: 'h' }, canvasSummary: 's',
+    });
+    let latest = make(1);
+    const pub = trampolined(() => latest);
+    expect(chromeSignature(make(1))).toBe(chromeSignature(make(2)));
+    expect(chromeSignature(make(1))).not.toBe(chromeSignature(make(1, true)));
+    latest = make(2);
+    pub.tabs[0].commands[0].run!(); expect(n).toBe(2);
+    const v = pub.viewBar!.items[0]; if (v.type === 'toggle') v.onChange(true); expect(n).toBe(102);
+    pub.viewBar!.zoom!.zoomIn(); expect(n).toBe(1002);
+    expect(pub.panes.props.render({ mode: 'basic', readOnly: false, locale: 'en' })).toBe('props 2');
+  });
+});

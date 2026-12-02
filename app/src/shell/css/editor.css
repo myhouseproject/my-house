@@ -208,3 +208,4 @@
 .ev2.is-focus .ev2-body { background: var(--surface); }
 @media (max-width: 1023px) { .ev2-status__fact:not(:last-child) { display: none; } }
 @media (max-width: 767px) { .ev2-ribbon__tabs .ds-seg { margin-left: auto; } }
+.ev2-status .is-warning { color: var(--warning-fg); } .ev2-status .is-danger { color: var(--danger-fg); } .ev2-status .is-success { color: var(--success-fg); }

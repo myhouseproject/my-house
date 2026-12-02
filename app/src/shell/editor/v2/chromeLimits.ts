@@ -22,7 +22,7 @@ export function enforceLimits(c: EditorChrome, moreToolsLabel: string, viewOptio
     const own = last?.kind === 'menu' && t.commands.length > 1 ? last : undefined;
     const visible = own ? t.commands.slice(0, -1) : t.commands;
     if (visible.length <= L.commandsPerTab) return t;
-    return { ...t, commands: withMoreTools(t.id, [...visible, ...(own?.items ?? [])], own ? own.label as string : moreToolsLabel) };
+    return { ...t, commands: withMoreTools(t.id, [...visible, ...(own?.items ?? [])], own ? own.label : moreToolsLabel) };
   });
   const trailing = c.trailing?.slice(0, L.trailing);
   const more = [...(c.trailing?.slice(L.trailing) ?? []), ...(c.more ?? [])];

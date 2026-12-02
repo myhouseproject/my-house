@@ -28,7 +28,7 @@ export interface ConformanceOptions {
 }
 
 import { REQUIRED_INPUT_ALLOWLIST, STANDALONE_COMPUTE_ALLOWLIST } from './conformance-required-inputs';
-import { CHROME_LIMITS, chromeCommandIds, chromeProblems, type EditorChrome } from './chrome';
+import { CHROME_LIMITS, chromeCommandIds, chromeCommands, chromeProblems, type EditorChrome } from './chrome';
 import type { EditorFrame, FrameRibbonGroup, FrameRibbonTab } from './frame';
 import { authoringOf } from './authoring';
 const AT = '2026-01-01T12:00:00Z';
@@ -209,6 +209,8 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
           if (!basic.chrome) { if (basic.legacy) legacy++; continue; }
           declared++;
           for (const p of chromeProblems(basic.chrome)) chromeErrs.push(`"${tgt.name}": ${p}`);
+          const { ACTIONS } = await import('./ui/keyboard');
+          for (const x of chromeCommands(basic.chrome)) if (x.action && !ACTIONS.some(a => a.id === x.action)) chromeErrs.push(`"${tgt.name}": command ${x.id}: unknown keyboard action ${x.action} (sdk/ui/keyboard.ts)`);
           if (!pro.chrome) chromeErrs.push(`"${tgt.name}": no chrome declared in Pro`);
           else if (chromeCommandIds(basic.chrome).join() !== chromeCommandIds(pro.chrome).join()) chromeErrs.push(`"${tgt.name}": Basic and Pro expose different commands (${chromeCommandIds(basic.chrome).join(', ')} ≠ ${chromeCommandIds(pro.chrome).join(', ')})`);
           const n = await basicMainFields(basic.chrome);

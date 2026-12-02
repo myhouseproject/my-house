@@ -3,6 +3,7 @@ import { useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } fr
 import type { ChromeCommand } from '../../../sdk/chrome';
 import { msg, type Text } from '../../../sdk/i18n';
 import { Icon, Menu, cx, rovingIndex, type MenuItem } from '../../../sdk/ui/kit';
+import { ariaKeys, displayKey } from './toolKeys';
 
 export type Locale = 'pl' | 'en';
 export const tx = (locale: Locale) => (t: Text | undefined): string => msg(locale, t);
@@ -31,7 +32,7 @@ const menuItems = (cmds: ChromeCommand[], T: (t: Text | undefined) => string): M
   icon: c.icon,
   disabled: !!c.disabled,
   title: c.disabled ? T(c.disabled.reason) : undefined,
-  hint: c.active ? '✓' : c.shortcut,
+  hint: c.active ? '✓' : displayKey(c),
   onSelect: () => c.run?.(),
 }));
 
@@ -43,8 +44,8 @@ export function CommandButton({ cmd, locale, tabIndex, onFocus, showKey = true, 
   const T = tx(locale);
   const label = T(cmd.label);
   const reason = cmd.disabled ? T(cmd.disabled.reason) : undefined;
-  const tool = cmd.kind === 'tool';
-  const key = tool && cmd.shortcut ? cmd.shortcut.toUpperCase() : undefined;
+  const shown = displayKey(cmd);
+  const key = cmd.kind === 'tool' ? shown : undefined;
   if (cmd.kind === 'menu' || cmd.items?.length) {
     return (
       <Menu label={label} align="start" items={menuItems(cmd.items ?? [], T)} trigger={({ toggle, ref, open }) => (
@@ -62,7 +63,7 @@ export function CommandButton({ cmd, locale, tabIndex, onFocus, showKey = true, 
     <button type="button" data-rv="" tabIndex={tabIndex} onFocus={onFocus} data-testid={`${testPrefix}-${tidOf(cmd.id)}`}
       className={cx('ds-tbtn', 'ev2-cmd', cmd.active && 'is-active', reason && 'is-disabled', compact && 'ev2-cmd--compact')}
       aria-pressed={cmd.active === undefined ? undefined : cmd.active} aria-disabled={reason ? true : undefined}
-      aria-keyshortcuts={key} title={reason ?? (cmd.shortcut ? `${label} (${cmd.shortcut})` : undefined)}
+      aria-keyshortcuts={ariaKeys(key)} title={reason ?? (shown ? `${label} (${shown})` : undefined)}
       onClick={() => { if (!reason) cmd.run?.(); }}>
       <Icon d={cmd.icon} size={18} />
       <span className="ds-tbtn__label">{label}</span>

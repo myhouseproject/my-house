@@ -7,16 +7,19 @@
 // Undo/Redo, Basic | Pro, the pane switcher, Check and Comments panes, the status bar's right side, part commands
 // (rename, edit as text, dependencies, history … → Ctrl K, dialog-sized until S5 gives them a home).
 // Routed edits (dispatchTo, E07-F01-S03), the tab lifecycle (E01-F01-S04) and split view (SplitHost) are wired here.
-import { inEditorScope } from '../undoScope';
+import { inEditorScope, scopedStep, OUT_OF_SCOPE_KEY } from '../undoScope';
+import { notifier, notify } from '../notify/notify';
+import { PartBanner } from '../notify/PartBanner';
 import '../../sdk/ui/editors.css';
-import { Component as ReactComponent, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Component as ReactComponent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { ComponentId, Json, LoadedComponent, Problem, ProjectState, Urn } from '../../core/model';
 import type { EditorProps, ResolvedInputs } from '../../sdk/plugin';
 import type { EditorFrame, EditorLifecycle, FrameRibbonGroup, FrameRibbonTab, FrameStatusItem } from '../../sdk/frame';
+import type { ObjectAnchor } from '../../sdk/chrome';
 import type { ChromeCommand, EditorChrome, PaneId } from '../../sdk/chrome';
 import { msg, type Text } from '../../sdk/i18n';
 import { fixCommand } from '../../sdk/problems';
-import { Banner, Button, Dialog, EmptyState, I, IconButton, Input, Menu, Pill, Skeleton, cx, useMediaQuery, useToast } from '../../ds';
+import { Banner, Button, Dialog, EmptyState, I, IconButton, Input, Menu, Pill, Skeleton, cx, useMediaQuery } from '../../ds';
 import { StateView } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { useVerbs } from '../common';
@@ -39,7 +42,9 @@ import { consumerCandidates, planCreateConsumer } from '../../flows/assign';
 import { EditorFrameV2, type FramePane } from './v2/EditorFrameV2';
 import { adaptLegacy } from './v2/legacyAdapter';
 import { enforceLimits } from './v2/chromeLimits';
-import { useEditorMode, useLastPane } from './v2/editorPrefs';
+import { useLastPane } from './v2/editorPrefs';
+import { createChromeSlot, type ChromeSlot } from './v2/chromeSlot';
+import { createToolKeys, toolKeyTarget } from './v2/toolKeys';
 import { CheckPane, groupRemarks } from './v2/panes/CheckPane';
 import { PartProps } from './v2/panes/PartProps';
 import type { StatusReport } from './v2/StatusBar';
@@ -69,16 +74,16 @@ const IMPACT_THRESHOLD_DEFAULT = 500;   // zł (E06-F03-S02), workspace setting 
 const REPORT_MS = 8000;
 const PANE_IDS: PaneId[] = ['props', 'check', 'list', 'catalog', 'comments'];
 type HostDialog = 'rename' | 'deps' | 'text' | 'history' | null;
+const EMPTY_SEL: Urn[] = [];
+
+/** The open pane's content: re-renders when the editor re-renders with the same visible chrome (chromeSlot tick). */
+function SlotPane({ slot, render }: { slot: ChromeSlot; render(): ReactNode }) {
+  useSyncExternalStore(slot.subscribeTick, slot.tick, slot.tick);
+  return <>{render()}</>;
+}
 
 /** E01-F01-S05: the right pane of a split editor area – its own view state, selection shared with the primary. */
 export interface SecondaryPane { primaryId: ComponentId; primaryParams: EditorParams; onClose(): void }
-
-/** Tool letter of a v2 chrome for a key press on the canvas (tools in tabs and their menus). Exported for tests. */
-export function toolForKey(chrome: EditorChrome, key: string): ChromeCommand | undefined {
-  const k = key.toLowerCase();
-  const all = chrome.tabs.flatMap(t => t.commands.flatMap(c => [c, ...(c.items ?? [])]));
-  return all.find(c => c.kind === 'tool' && c.shortcut?.toLowerCase() === k && !c.disabled);
-}
 
 export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: string; id: ComponentId; params: EditorParams; secondary?: SecondaryPane }) {
   const s = useShell();
@@ -89,7 +94,6 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   /** Editor (canvas/tool) changes carry authoring mode 'draw' (AUTHORING-MODES rule 2). */
   const drawn = <T,>(fn: () => T): T => (rx.withMode ? rx.withMode({ mode: 'draw' }, fn) : fn());
   const verbs = useVerbs();
-  const toast = useToast();
   const key = `${ws}/${id}`;
   const current = snap.current?.workspace.id === ws ? snap.current.components[id] : undefined;
   const [past, setPast] = useState<PastView | null>(null);
@@ -103,19 +107,28 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const [paneOpenLocal, setPaneOpenLocal] = useState(false);
   const paneOpen = isPhone || overlayPane ? paneOpenLocal : paneState.open;
   const setPaneOpen = (v: boolean) => (isPhone || overlayPane ? setPaneOpenLocal(v) : prefs.setPane(typeId, { open: v }));
-  const [mode, setMode] = useEditorMode(prefs as never, prefsState as { mode?: 'basic' | 'pro' });
+  const mode = prefsState.mode;
+  const setMode = prefs.setMode;
   const [focusMode, setFocusMode] = useState(false);
-  const [ribbonTab, setRibbonTab] = useState('');
-  const [editorTabs, setEditorTabs] = useState<{ tabs: FrameRibbonTab[]; home: FrameRibbonGroup[] }>({ tabs: [], home: [] });
-  const [statusItems, setStatusItems] = useState<FrameStatusItem[]>([]);
-  const [v2Chrome, setV2Chrome] = useState<EditorChrome | null>(null);
-  const [report, setReport] = useState<StatusReport | null>(null);
+  // the user's tab, remembered against the editor's activeTab at click time: a new activeTab from the editor wins
+  const [ribbonTab, setRibbonTab] = useState<{ id: string; forActive: string | undefined }>({ id: '', forActive: undefined });
+  // what the editor published (tagged with the part key – switching parts of one type never loses the new chrome)
+  const slot = useMemo(() => createChromeSlot(), []);
+  slot.use(key, true);
+  const shape = useSyncExternalStore(slot.subscribeShape, slot.shape, slot.shape);
+  const v2Chrome: EditorChrome | null = shape.chrome;
+  const editorTabs = shape.ribbon;
+  const statusItems = shape.status;
+  const anchors = useMemo(() => ({ subscribe: slot.subscribeAnchor, get: slot.anchor }), [slot]);
+  const toolKeys = useMemo(() => createToolKeys(), []);
+  const notices = useSyncExternalStore(notifier.subscribe, notifier.get, notifier.get);
+  /** The last report with Undo: its notifier seq and the changeset it undoes (Undo hides once that is not the top). */
+  const lastReport = useRef<{ seq: number; cs?: string } | null>(null);
   const [interacting, setInteracting] = useState(false);
   const [dialog, setDialog] = useState<HostDialog>(null);
   const revealRef = useRef<((urns: Urn[]) => void) | null>(null);
   const [highlight, setHighlight] = useState<Urn[]>([]);
   const [impact, setImpact] = useState<LastImpact | null>(null);
-  const [impactModal, setImpactModal] = useState<LastImpact | null>(null);
   const [showWhat, setShowWhat] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -131,9 +144,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   useEffect(() => { if (current) prefs.touchRecent({ ws, id, name: current.component.name, type: current.component.type.id }); }, [ws, id, !!current]); // eslint-disable-line react-hooks/exhaustive-deps
   // tab lifecycle: cache the editor's view state when it unmounts (tab switch / navigation)
   useEffect(() => () => lifecycles.deactivate(key), [key]);
-  // a new part starts from its own chrome
-  useEffect(() => { setV2Chrome(null); setEditorTabs({ tabs: [], home: [] }); setStatusItems([]); setRibbonTab(''); setReport(null); }, [key]);
-  useEffect(() => { if (!report) return; const h = setTimeout(() => setReport(r => (r?.id === report.id ? null : r)), REPORT_MS); return () => clearTimeout(h); }, [report]);
+  // the editor status bar owns the notifier's status slot while it is mounted (desktop)
+  useEffect(() => (isPhone ? undefined : notifier.claimStatus()), [isPhone]);
+  useEffect(() => { const st = notices.status; if (!st) return; const h = setTimeout(() => notifier.clearStatus(st.seq), REPORT_MS); return () => clearTimeout(h); }, [notices.status]);
 
   // ---- impact after each own changeset (E06-F03-S02) ----
   const routedFrom = useRef(new Set<string>());
@@ -148,7 +161,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         if (!live || !li || li.changeset.id !== topId) return;
         setImpact(li);
         const threshold = Number(snap.current?.workspace.settings.impactThresholdPLN ?? IMPACT_THRESHOLD_DEFAULT);
-        if (li.pinnedDependents.length || li.lockedChanged.length || Math.abs(li.costDelta) > threshold) setImpactModal(li);
+        if (li.pinnedDependents.length || li.lockedChanged.length || Math.abs(li.costDelta) > threshold) raiseImpactDecision.current(li);
       }).catch(() => undefined);
     }, 250);
     return () => { live = false; clearTimeout(h); };
@@ -179,12 +192,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const [lastPane, setLastPane] = useLastPane(typeId, available);
   const openPane = (p: PaneId | null) => { if (p) { setLastPane(p); setPaneOpen(true); } else setPaneOpen(false); };
   const pane: PaneId | null = paneOpen ? lastPane : null;
-  useEffect(() => {
-    const rp = params.pane as string | undefined;
-    if (!rp) return;
-    if ((PANE_IDS as string[]).includes(rp)) openPane(rp as PaneId);
-    else if (rp === 'io') setDialog('deps'); else if (rp === 'yaml') setDialog('text'); else if (rp === 'changes') setDialog('history');
-  }, [params.pane]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (params.pane) openPane(params.pane); }, [params.pane]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (params.dialog) setDialog(params.dialog); }, [params.dialog]);
 
   // ---- keyboard: F focus mode, Esc leaves it (F6, Ctrl ., Alt F10 live in the frame) ----
   useEffect(() => {
@@ -204,23 +213,40 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   useEffect(() => { if (paletteRef.current) activeCommands.set({ component: key, typeId, commands: paletteRef.current }); });
   useEffect(() => () => { if (activeCommands.get()?.component === key) activeCommands.set(null); }, [key]);
 
-  const guard = useCallback((fn: () => void) => {
-    try { fn(); setError(null); }
-    catch (e) { const m = (e as Error).message; setError(m); }
-  }, []);
-  const doReport = useCallback((text: Text, opts?: { undo?: boolean }) => setReport({ text: msg(locale, text), undo: opts?.undo ? () => runtime.undo() : undefined, id: Date.now() + Math.random() }), [locale, runtime]);
-  /** Legacy notify routing (spec §7): results → status bar, problems → the single transient message. When S1b's
-   *  notify() service lands, this is the one place that switches to it. */
-  const routeNotify = useCallback((message: string, tone?: 'neutral' | 'success' | 'warning' | 'danger') => {
-    if (!tone || tone === 'neutral' || tone === 'success') doReport(message);
-    else toast({ text: message, tone });
-  }, [doReport, toast]);
+  // ---- stable callbacks: everything the editor and the frame call goes through `live` (latest render's values), so
+  // their identities never change and editors' effects / memos are not re-run by the host's re-renders ----
+  const live = useRef({ readOnly, ws, id, key, locale, t, isPhone, secondary, setError: (_: string | null) => undefined as void });
+  live.current = { ...live.current, readOnly, ws, id, key, locale, t, isPhone, secondary, setError };
+  const scope = () => ({ page: 'component', ws: live.current.ws, id: live.current.id });
+  const stable = useMemo(() => {
+    const guard = (fn: () => void) => { try { fn(); live.current.setError(null); } catch (e) { live.current.setError((e as Error).message); } };
+    /** Undo / redo limited to this part's changes (undoScope); out of scope → a status message. */
+    const step = (dir: 'undo' | 'redo') => { if (!scopedStep(runtime, scope() as never, dir)) notify({ kind: 'result', text: live.current.t(OUT_OF_SCOPE_KEY) }); };
+    /** Result of the user's own action → status bar; Undo stays bound to the change it reports. */
+    const report = (text: Text, opts?: { undo?: boolean }) => {
+      const cs = opts?.undo ? runtime.getSnapshot().undo.at(-1)?.id : undefined;
+      notify({ kind: 'result', text: msg(live.current.locale, text), ...(cs ? { undo: () => { if (runtime.getSnapshot().undo.at(-1)?.id === cs) step('undo'); } } : {}) });
+      const st = notifier.get().status;
+      lastReport.current = st ? { seq: st.seq, cs } : null;
+    };
+    /** Legacy frame.notify / props.notify (spec §7): results → status bar, warnings → the single message, failures → banner. */
+    const routeNotify = (message: string, tone?: 'neutral' | 'success' | 'warning' | 'danger') => {
+      if (!tone || tone === 'neutral' || tone === 'success') report(message);
+      else if (tone === 'warning') notify({ kind: 'transient', text: message });
+      else notify({ kind: 'error', text: message });
+    };
+    return { guard, step, report, routeNotify };
+  }, [runtime]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { guard } = stable;
+  const raiseImpactDecision = useRef((_: LastImpact) => undefined as void);
+  const openPaneRef = useRef((_: PaneId | null) => undefined as void);
+  openPaneRef.current = openPane;
 
   const frame: EditorFrame = useMemo(() => ({
     restored: lifecycles.restored(key),
     registerLifecycle: (l: EditorLifecycle) => lifecycles.register(key, l),
-    setRibbon: (tabs: FrameRibbonTab[], home: FrameRibbonGroup[] = []) => setEditorTabs({ tabs, home }),
-    setStatus: (items: FrameStatusItem[]) => setStatusItems(items),
+    setRibbon: (tabs: FrameRibbonTab[], home: FrameRibbonGroup[] = []) => slot.setRibbon(key, tabs, home),
+    setStatus: (items: FrameStatusItem[]) => slot.setStatus(key, items),
     highlight,
     readOnly,
     focusMode,
@@ -228,18 +254,32 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     beginInteraction: () => { setInteracting(true); rx.beginInteraction?.(id); },
     endInteraction: () => { setInteracting(false); rx.endInteraction?.(); },
     dispatchGrouped: (type: string, payload: Json, group: string, opts?: { label?: string }) => {
-      if (readOnly) return;
+      if (live.current.readOnly) return;
       guard(() => drawn(() => runtime.dispatch({ type, target: `${ws}/${id}`, payload, label: opts?.label }, { group: `${key}:${group}` })));
     },
-    notify: routeNotify,
+    notify: stable.routeNotify,
     // v2 (sdk/chrome.ts)
-    setChrome: (c: EditorChrome | null) => setV2Chrome(c),
+    setChrome: (c: EditorChrome | null) => slot.setChrome(key, c),
+    setObjectAnchor: (a: ObjectAnchor | null) => slot.setAnchor(key, a),
     mode,
-    openPane: (p: PaneId | null) => openPane(p),
-    report: doReport,
+    openPane: (p: PaneId | null) => openPaneRef.current(p),
+    report: stable.report,
     onReveal: (h: (urns: Urn[]) => void) => { revealRef.current = h; return () => { if (revealRef.current === h) revealRef.current = null; }; },
-  }), [key, highlight, readOnly, focusMode, prefsState.display, mode, routeNotify, doReport]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [key, highlight, readOnly, focusMode, prefsState.display, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // EditorProps callbacks with stable identities (they read the latest render through `handlers`)
+  const handlers = useRef<Partial<Pick<EditorProps, 'dispatch' | 'select' | 'dispatchTo' | 'openComponent' | 'explain' | 'outputOf' | 'sourcePayload' | 'transact' | 'blobUrl'>>>({});
+  const stableProps = useMemo(() => ({
+    dispatch: ((...a) => handlers.current.dispatch!(...a)) as EditorProps['dispatch'],
+    select: ((u) => handlers.current.select!(u)) as EditorProps['select'],
+    dispatchTo: ((...a) => handlers.current.dispatchTo!(...a)) as NonNullable<EditorProps['dispatchTo']>,
+    openComponent: ((...a) => handlers.current.openComponent!(...a)) as NonNullable<EditorProps['openComponent']>,
+    explain: ((...a) => handlers.current.explain!(...a)) as NonNullable<EditorProps['explain']>,
+    outputOf: ((...a) => handlers.current.outputOf!(...a)) as NonNullable<EditorProps['outputOf']>,
+    sourcePayload: ((c) => handlers.current.sourcePayload!(c)) as NonNullable<EditorProps['sourcePayload']>,
+    transact: ((...a) => handlers.current.transact!(...a)) as NonNullable<EditorProps['transact']>,
+    blobUrl: ((p) => handlers.current.blobUrl!(p)) as EditorProps['blobUrl'],
+  }), []);
   if (snap.loading || (!current && snap.current?.workspace.id !== ws && !snap.error)) return <div className="sh-page"><Skeleton rows={6} /></div>;
   if (params.at && !past) {
     return <div className="sh-page">{pastError ? <Banner tone="danger" glyph="✕" action={<Button size="sm" onClick={() => setParams({ at: undefined })}>{t('past.back')}</Button>}>{t('past.loadError')} <details><summary>{t('err.details')}</summary>{pastError}</details></Banner> : <Skeleton rows={6} />}</div>;
@@ -255,19 +295,16 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const planned = !plugin || plugin.manifest.maturity === 'planned' || !!c.lifecycle.planned;
   const m = plugin?.manifest;
 
-  const props: EditorProps & { frame: EditorFrame } = {
-    component: lc, status, inputs, outputs: outputs[c.id] ?? {}, locale,
+  handlers.current = {
     dispatch: (type: string, payload: Json, opts) => {
-      if (readOnly) { routeNotify(t('past.readOnly'), 'warning'); return; }
+      if (readOnly) { stable.routeNotify(t('past.readOnly'), 'warning'); return; }
       guard(() => drawn(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload, label: opts?.label, claim: opts?.claim })));
     },
-    selection: (params.sel ?? []) as Urn[],
     select: (urns: Urn[]) => setParams({ sel: urns.length ? urns : undefined }),
-    project: state!,
     blobUrl: path => runtime.blobUrl(path),
     // E07-F01-S03: routed edit to the owning (upstream) component – same bus, same undo stack
     dispatchTo: (component: string, type: string, payload: Json, opts) => {
-      if (readOnly) { routeNotify(t('past.readOnly'), 'warning'); return; }
+      if (readOnly) { stable.routeNotify(t('past.readOnly'), 'warning'); return; }
       const st = runtime.getSnapshot().current;
       if (!st) throw new Error('dispatchTo: no workspace is open');
       const r = checkRoute(st, c.id, component);
@@ -278,18 +315,30 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       const { workspace, id: target } = routeTargetId(component, ws);
       navigate(R.component(workspace, target, select?.length ? { sel: select } : {}));
     },
-    frame,
     // R2 (frozen, optional): why-chain, read-only outputs, one-changeset command lists, unfiltered connector sources
     explain: (urn: string, field?: string) => whyStore.open({ urn: urn.includes('/') || !urn.includes('#') ? urn : `${ws}/${urn}`, ...(field ? { field } : {}) }),
     outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
     sourcePayload: (connectorId: string) => unfilteredSource(c.connectors, outputs, connectorId),
-    ...(readOnly ? {} : {
-      transact: (label: string, cmds: EditorCommand[]) => {
-        try { const id = runtime.transact(label, normalizeEditorCommands(ws, c.id, cmds)); setError(null); return id; }
-        catch (e) { setError((e as Error).message); return ''; }
-      },
-    }),
-    ...({ stageFile: (f: File) => runtime.stageFile(c.id, f), notify: (text: string) => routeNotify(text) }),
+    transact: (label: string, cmds: EditorCommand[]) => {
+      try { const tid = runtime.transact(label, normalizeEditorCommands(ws, c.id, cmds)); setError(null); return tid; }
+      catch (e) { setError((e as Error).message); return ''; }
+    },
+  };
+  const props: EditorProps & { frame: EditorFrame } = {
+    component: lc, status, inputs, outputs: outputs[c.id] ?? {}, locale,
+    dispatch: stableProps.dispatch,
+    selection: (params.sel as Urn[] | undefined) ?? EMPTY_SEL,
+    select: stableProps.select,
+    project: state!,
+    blobUrl: stableProps.blobUrl,
+    dispatchTo: stableProps.dispatchTo,
+    openComponent: stableProps.openComponent,
+    frame,
+    explain: stableProps.explain,
+    outputOf: stableProps.outputOf,
+    sourcePayload: stableProps.sourcePayload,
+    ...(readOnly ? {} : { transact: stableProps.transact }),
+    ...({ stageFile: (f: File) => runtime.stageFile(c.id, f), notify: stable.routeNotify }),
   };
   const Editor = !planned && plugin ? editorFor(c.type.id, plugin.ui.editor) : null;
 
@@ -304,7 +353,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     if (!st) throw new Error(t('new.workspaceFirst'));
     const plan = planCreateConsumer(st, registry, { source: c.id, type, locale });
     runtime.transact(plan.label, plan.commands as never);
-    doReport(t('ed2.created', { name: plan.name, source: c.name }), { undo: true });
+    stable.report(t('ed2.created', { name: plan.name, source: c.name }), { undo: true });
     navigate(R.component(ws, plan.id));
   });
 
@@ -332,7 +381,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     }, { disabled: roReason })] : []),
     ...consumers.map(x => hc(`use-${x.type}`, t('ed2.cmd.useIn', { type: typeName(x.type) }), I.create, () => useInNew(x.type))),
     ...(impact ? [hc('show-what', t('ed2.cmd.showWhat'), I.info, () => setShowWhat(true))] : []),
-    ...(rx.verifyDependsOn ? [hc('verify', t('ed2.cmd.verify'), I.check, () => { void rx.verifyDependsOn!().then(ms => { if (ms.length) toast({ text: ms.map(x => x.message).join('\n'), tone: 'warning' }); else doReport(t('ed2.cmd.checksOk')); }); })] : []),
+    ...(rx.verifyDependsOn ? [hc('verify', t('ed2.cmd.verify'), I.check, () => { void rx.verifyDependsOn!().then(ms => { if (ms.length) notify({ kind: 'transient', text: ms.map(x => x.message).join('\n') }); else stable.report(t('ed2.cmd.checksOk')); }); })] : []),
     ...(!readOnly && current ? verbs.items(current, { exclude: ['open'] }).filter(v => !v.separator && v.onSelect).map(v => hc(`verb-${v.id}`, v.label, v.icon ?? I.more, () => v.onSelect!(), v.disabled ? { disabled: { reason: v.title ?? t('ed2.notNow') } } : {})) : []),
   ];
   // D-R2-05/12: type templates for the selected room ("Bathroom fit-out for R07") – create actions
@@ -344,7 +393,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     if (!room) return [];
     return entries.map(e => ({
       id: 'tpl-' + e.template.id, label: t('ed2.templatesFor', { template: e.template.title[locale] || e.template.title.en, room: room.id }), icon: I.create,
-      run: () => guard(() => { const focus = runTemplate(runtime, registry, e, roomTemplateOptions(state, registry, room, locale)); doReport(e.template.title[locale] || e.template.title.en, { undo: true }); navigate(R.component(ws, focus)); }),
+      run: () => guard(() => { const focus = runTemplate(runtime, registry, e, roomTemplateOptions(state, registry, room, locale)); stable.report(e.template.title[locale] || e.template.title.en, { undo: true }); navigate(R.component(ws, focus)); }),
     }));
   })();
 
@@ -362,7 +411,10 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       more: hostMore, insertExtras: templateCmds,
     });
   const chrome = enforceLimits(baseChrome, t('ed2.moreTools'), t('ed2.viewOptions'));
-  const activeTab = chrome.tabs.some(x => x.id === ribbonTab) ? ribbonTab : chrome.activeTab && chrome.tabs.some(x => x.id === chrome.activeTab) ? chrome.activeTab : chrome.tabs[0]?.id ?? '';
+  // the user's click holds until the editor changes its activeTab (sdk/chrome.ts)
+  const has = (x?: string) => !!x && chrome.tabs.some(tb => tb.id === x);
+  const activeTab = ribbonTab.forActive === chrome.activeTab && has(ribbonTab.id) ? ribbonTab.id : has(chrome.activeTab) ? chrome.activeTab! : chrome.tabs[0]?.id ?? '';
+  const pickTab = (tabId: string) => setRibbonTab({ id: tabId, forActive: chrome.activeTab });
 
   // publish every command for Ctrl K (E01-F03-S01: every ribbon command is reachable from search) – after commit
   paletteRef.current = secondary ? null : chromeToActive(chrome, locale, { more: t('ed2.cmd.group'), object: t('ed2.more'), view: t('ed2.view'), check: t('ed2.pane.check') });
@@ -374,13 +426,13 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const showOnDrawing = (p: Problem) => { if (!p.urn) return; if (revealRef.current) revealRef.current([p.urn]); setParams({ sel: [p.urn] }); };
   const fix = (p: Problem) => {
     if (!p.fix || readOnly) return;
-    guard(() => { runtime.dispatch(fixCommand(p.fix!) as never); doReport(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
+    guard(() => { runtime.dispatch(fixCommand(p.fix!) as never); stable.report(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
   };
   const propsSlot = v2Chrome?.panes.props;
   const panes: FramePane[] = [
     { id: 'props', label: t('ed2.pane.props'), title: t('ed2.pane.props'),
       subtitle: propsSlot?.subtitle !== undefined ? msg(locale, propsSlot.subtitle) : selection.length ? t('ed2.props.subSel') : t('ed2.props.sub'),
-      render: () => (propsSlot ? propsSlot.render(ctx) : <PartProps lc={lc} owners={owners} readOnly={readOnly} mode={mode} selected={selection.length} />) },
+      render: () => (propsSlot ? <SlotPane slot={slot} render={() => propsSlot.render(ctx)} /> : <PartProps lc={lc} owners={owners} readOnly={readOnly} mode={mode} selected={selection.length} />) },
     { id: 'check', label: remarks.fix.length ? t('ed2.pane.checkN', { n: remarks.fix.length }) : t('ed2.pane.check'), title: t('ed2.pane.check'),
       subtitle: remarks.fix.length || remarks.consider.length ? t('ed2.check.subCount', { fix: remarks.fix.length, consider: remarks.consider.length }) : t('ed2.check.sub'),
       render: () => (
@@ -388,28 +440,48 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
           elementName={elementName} onFix={fix} onShow={showOnDrawing}
           labels={{ none: t('ed2.check.none'), practice: t('ed2.check.practice'), rule: id => t('ed2.check.rule', { id }), verify: t('ed2.check.verify'), show: name => t('ed2.check.show', { name }), actions: t('ed2.pane.check') }} />
       ) },
-    ...(v2Chrome?.panes.list ? [{ id: 'list' as const, label: t('ed2.pane.list'), title: t('ed2.pane.list'), subtitle: msg(locale, v2Chrome.panes.list.subtitle) || t('ed2.list.sub'), render: () => v2Chrome.panes.list!.render(ctx) }] : []),
-    ...(v2Chrome?.panes.catalog ? [{ id: 'catalog' as const, label: t('ed2.pane.catalog'), title: t('ed2.pane.catalog'), subtitle: msg(locale, v2Chrome.panes.catalog.subtitle) || t('ed2.catalog.sub'), render: () => v2Chrome.panes.catalog!.render(ctx) }] : []),
+    ...(v2Chrome?.panes.list ? [{ id: 'list' as const, label: t('ed2.pane.list'), title: t('ed2.pane.list'), subtitle: msg(locale, v2Chrome.panes.list.subtitle) || t('ed2.list.sub'), render: () => <SlotPane slot={slot} render={() => v2Chrome.panes.list!.render(ctx)} /> }] : []),
+    ...(v2Chrome?.panes.catalog ? [{ id: 'catalog' as const, label: t('ed2.pane.catalog'), title: t('ed2.pane.catalog'), subtitle: msg(locale, v2Chrome.panes.catalog.subtitle) || t('ed2.catalog.sub'), render: () => <SlotPane slot={slot} render={() => v2Chrome.panes.catalog!.render(ctx)} /> }] : []),
     { id: 'comments', label: t('ed2.pane.comments'), title: t('ed2.pane.comments'), subtitle: t('ed2.comments.sub'),
       render: () => <StateView kind="empty" icon="M4 5h16v11H9l-5 4z" title={t('ed2.comments.none')} text={t('ed2.comments.text')}
         primary={{ label: t('ed2.comments.share'), icon: I.members, onClick: () => navigate(R.wsTab(ws, 'members')), testId: 'comments-share' }} /> },
   ];
 
   // ---- status bar ----
+  const undoTop = snap.undo.at(-1), redoTop = snap.redo.at(-1);
+  // E06-F03-S02: a change that touched pinned / locked parts or a large cost → a decision (Notifications + part banner)
+  raiseImpactDecision.current = (li: LastImpact) => {
+    const names = (xs: string[]) => xs.map(x => snap.current?.components[x]?.component.name ?? x).join(', ');
+    const body = [
+      li.pinnedDependents.length ? t('imp.pinned', { list: names(li.pinnedDependents) }) : '',
+      li.lockedChanged.length ? t('imp.locked', { list: names(li.lockedChanged) }) : '',
+      Math.abs(li.costDelta) > 0 ? t('imp.cost', { d: li.costDelta.toFixed(0) }) : '',
+    ].filter(Boolean).join(' ');
+    notify({ kind: 'decision', id: `impact-${li.changeset.id}`, part: c.id, title: t('imp.modalTitle'), body, actions: [
+      { label: t('imp.undo'), run: () => { if (runtime.getSnapshot().undo.at(-1)?.id === li.changeset.id) stable.step('undo'); } },
+      { label: t('imp.showWhat'), run: () => setShowWhat(true) },
+      { label: t('imp.keep'), run: () => undefined, primary: true },
+    ] });
+  };
   const impactNode = impact && !readOnly ? (() => {
     const n = new Set(impact.summary.items.filter(i => i.component !== c.id).map(i => i.component)).size;
     return <>{n === 1 ? t('ed2.status.updatedOne') : n ? t('ed2.status.updated', { n }) : t('ed2.status.noneUpdated')}{(impact.summary.items.length > 0 || impact.summary.problemsAdded.length > 0) && <> · <button type="button" className="sh-link ev2-status__link" onClick={() => setShowWhat(true)}>{t('ed2.status.showChanges')}</button></>}</>;
   })() : null;
-  const facts = (chrome.status.facts ?? []).filter(f => !f.pro || mode === 'pro').map(f => ({ id: f.id, text: msg(locale, f.text) }));
+  const facts = (chrome.status.facts ?? []).filter(f => !f.pro || mode === 'pro').map(f => ({ id: f.id, text: msg(locale, f.text), tone: f.tone }));
+  // the notifier's status message (result / refreshed): Undo only while the reported change is the top of the stack
+  const st = notices.status;
+  const stale = !!st && lastReport.current?.seq === st.seq && !!lastReport.current.cs && undoTop?.id !== lastReport.current.cs;
+  const report: StatusReport | null = st ? {
+    id: st.seq, text: msg(locale, st.text) + (st.count > 1 ? ` (×${st.count})` : ''),
+    ...(st.action && !stale ? { undo: () => { st.action!.run(); notifier.clearStatus(st.seq); }, actionLabel: msg(locale, st.action.label) } : {}),
+  } : null;
 
-  const undoTop = snap.undo.at(-1), redoTop = snap.redo.at(-1);
-  const undo = { run: () => runtime.undo(), reason: readOnly ? t('ed2.readOnlyReason') : !inEditorScope(undoTop, { ws, id: c.id }) ? t('ed2.nothingToUndo') : undefined };
-  const redo = { run: () => runtime.redo(), reason: readOnly ? t('ed2.readOnlyReason') : !inEditorScope(redoTop, { ws, id: c.id }) ? t('ed2.nothingToRedo') : undefined };
+  const undo = { run: () => stable.step('undo'), reason: readOnly ? t('ed2.readOnlyReason') : !inEditorScope(undoTop, { ws, id: c.id }) ? t('ed2.nothingToUndo') : undefined };
+  const redo = { run: () => stable.step('redo'), reason: readOnly ? t('ed2.readOnlyReason') : !inEditorScope(redoTop, { ws, id: c.id }) ? t('ed2.nothingToRedo') : undefined };
 
   const onCanvasKeyDown = (e: ReactKeyboardEvent) => {
-    if (legacy || readOnly || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
-    if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable=true]')) return;
-    const tool = toolForKey(chrome, e.key);
+    if (legacy || readOnly || !toolKeyTarget(e)) return;
+    const tool = toolKeys.handle(chrome, e, Date.now(), late => late.run?.());
     if (tool) { e.preventDefault(); tool.run?.(); }
   };
 
@@ -423,10 +495,11 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   </>;
 
   const banners = <>
+    {!secondary && <PartBanner part={c.id} />}
     {readOnly && (
       <div className="sh-pastbar" role="status">
         <Banner tone="warning" glyph="🕑" action={<>
-          {rx.restoreFrom && current && <Button size="sm" variant="primary" icon={I.restore} onClick={() => { void rx.restoreFrom!(params.at!, c.id).then(() => { setParams({ at: undefined }); doReport(t('chg.restored'), { undo: true }); }, e => setError((e as Error).message)); }}>{t('past.restore')}</Button>}
+          {rx.restoreFrom && current && <Button size="sm" variant="primary" icon={I.restore} onClick={() => { void rx.restoreFrom!(params.at!, c.id).then(() => { setParams({ at: undefined }); stable.report(t('chg.restored'), { undo: true }); }, e => setError((e as Error).message)); }}>{t('past.restore')}</Button>}
           <Button size="sm" onClick={() => setParams({ at: undefined })}>{t('past.back')}</Button></>}>
           {t('past.banner', { at: past?.at ? fmtDateTime(past.at, locale) : params.at! })}
         </Banner>
@@ -452,7 +525,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
           ? <DetailsPage lc={lc} tab={params.details} onTab={d => setParams({ details: d })} onOpenEditor={() => setParams({ details: undefined })} />
           : params.compare && plugin
           ? <CompareView plugin={plugin} lc={lc} inputs={inputs} draftOutputs={outputs[c.id] ?? {}} param={params.compare} onChange={v => setParams({ compare: v })} onClose={() => setParams({ compare: undefined })} />
-          : <div className="mh-editor" data-readonly={readOnly || undefined}><Editor key={params.at ?? 'live'} {...props} /></div>}
+          : <div className="mh-editor" data-readonly={readOnly || undefined}><Editor key={`${key}|${params.at ?? 'live'}`} {...props} /></div>}
       </Suspense>
     </EditorBoundary>
   ) : <FallbackEditor kind={plugin ? 'planned' : 'unknown'} onIO={() => setDialog('deps')} typeId={c.type.id} />;
@@ -462,14 +535,15 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   return (
     <>
       <EditorFrameV2
-        chrome={chrome} locale={locale} t={t} mode={mode} onMode={setMode} activeTab={activeTab} onTab={setRibbonTab}
+        chrome={chrome} locale={locale} t={t} mode={mode} onMode={setMode} activeTab={activeTab} onTab={pickTab}
         undo={undo} redo={redo} ribbonExtra={ribbonExtra} banners={banners}
         canvas={canvas} canvasLabel={`${t('ed2.canvas')}: ${c.name}`} canvasSummary={msg(locale, chrome.canvasSummary)} onCanvasKeyDown={onCanvasKeyDown}
         panes={panes} pane={pane} onPane={openPane} paneWidth={paneState.width} onPaneWidth={w => prefs.setPane(typeId, { width: w })}
-        status={{ hint: msg(locale, chrome.status.hint), report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
+        anchors={anchors}
+        status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
         interacting={interacting} focusMode={focusMode} readOnly={readOnly} isPhone={isPhone} overlayPane={overlayPane}
         secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} legacy={legacy}
-        phoneToolbar={!focusMode && !readOnly ? <PhoneToolbar commands={phoneCmds} locale={locale} onDetails={() => openPane(pane ? null : 'props')} /> : undefined}
+        phoneToolbar={!focusMode && !readOnly ? <PhoneToolbar commands={phoneCmds} locale={locale} onUndo={() => stable.step('undo')} onDetails={() => openPane(pane ? null : 'props')} /> : undefined}
       />
       <Dialog open={dialog === 'rename'} onClose={() => setDialog(null)} title={t('ed2.dlg.rename')} closeLabel={t('c.close')}>
         {dialog === 'rename' && <RenameForm name={c.name} labels={{ name: t('ed2.dlg.name'), save: t('ed2.dlg.save'), cancel: t('ed2.dlg.cancel') }}
@@ -483,17 +557,6 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       </Dialog>
       <Dialog open={dialog === 'history'} onClose={() => setDialog(null)} width={720} title={t('ed2.cmd.history')} closeLabel={t('c.close')}>
         {dialog === 'history' && <ChangesPanel id={c.id} onShowAt={v => { setDialog(null); setParams({ at: v }); }} />}
-      </Dialog>
-      <Dialog open={!!impactModal} onClose={() => setImpactModal(null)} width={720} title={t('imp.modalTitle')} closeLabel={t('c.close')}
-        footer={<><Button onClick={() => { runtime.undo(); setImpactModal(null); }}>{t('imp.undo')}</Button><Button variant="primary" onClick={() => setImpactModal(null)}>{t('imp.keep')}</Button></>}>
-        {impactModal && <>
-          <ul className="sh-plainlist">
-            {impactModal.pinnedDependents.length > 0 && <li>📌 {t('imp.pinned', { list: impactModal.pinnedDependents.map(x => snap.current?.components[x]?.component.name ?? x).join(', ') })}</li>}
-            {impactModal.lockedChanged.length > 0 && <li>🔒 {t('imp.locked', { list: impactModal.lockedChanged.map(x => snap.current?.components[x]?.component.name ?? x).join(', ') })}</li>}
-            {Math.abs(impactModal.costDelta) > 0 && <li>Σ {t('imp.cost', { d: impactModal.costDelta.toFixed(0) })}</li>}
-          </ul>
-          <ImpactSummaryView summary={impactModal.summary} />
-        </>}
       </Dialog>
       <Dialog open={showWhat} onClose={() => setShowWhat(false)} width={720} title={t('imp.showWhat')} closeLabel={t('c.close')} footer={<Button onClick={() => setShowWhat(false)}>{t('c.close')}</Button>}>
         {impact ? <ImpactSummaryView summary={impact.summary} /> : <p className="ds-hint">{t('imp.none')}</p>}
@@ -529,10 +592,10 @@ function FallbackEditor({ kind, onIO, detail, typeId, onRetry }: { kind: 'planne
 }
 
 /** Phone: inside editors the bottom bar is the editor toolbar – max 4 tools + More (E34-F01-S01; moves to S6p). */
-function PhoneToolbar({ commands, locale, onDetails }: { commands: ChromeCommand[]; locale: 'pl' | 'en'; onDetails(): void }) {
-  const { t, runtime, snap } = useShell();
+function PhoneToolbar({ commands, locale, onDetails, onUndo }: { commands: ChromeCommand[]; locale: 'pl' | 'en'; onDetails(): void; onUndo(): void }) {
+  const { t, snap } = useShell();
   const base = [
-    { id: 'undo', label: t('ed2.undo'), icon: I.undo, run: () => runtime.undo(), off: !snap.undo.length, active: undefined as boolean | undefined },
+    { id: 'undo', label: t('ed2.undo'), icon: I.undo, run: onUndo, off: !snap.undo.length, active: undefined as boolean | undefined },
     ...commands.map(c => ({ id: c.id, label: msg(locale, c.label), icon: c.icon, run: () => c.run?.(), off: !!c.disabled, active: c.active })),
   ];
   const shown = base.slice(0, 4), more = [...base.slice(4), { id: 'details', label: t('ed2.pane.props'), icon: I.info, run: onDetails, off: false, active: undefined }];

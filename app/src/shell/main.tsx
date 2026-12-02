@@ -20,7 +20,6 @@ import { NewWorkspaceHost, StartingPointRecorder, WorkflowAutoAssign } from './f
 import { PhoneSwitcher, useTabSync } from './TabBar';
 import { classifyToast, notify } from './notify/notify';
 import { ErrorNotice, MessageSlot } from './notify/NoticeHost';
-import { PartBanner } from './notify/PartBanner';
 import type { Route } from './router';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
@@ -76,7 +75,8 @@ export const PAGES: { [P in Route['page']]: PageEntry<P> } = {
   help: (_r, { t }) => ({ el: <PlaceholderPage title={t('shell.help')} text={t('help.lead')} icon={I.help} /> }),
   settings: (r, { locale }) => ({ el: r.section === 'sources' ? lazyPage(<div className="sh-page"><SourcesPage locale={locale} /></div>) : <SettingsPage section={r.section} /> }),
   workspace: r => ({ el: lazyPage(<WorkspacePage route={r} />), full: r.tab === 'connections' }),
-  component: r => ({ el: <><PartBanner part={r.id} /><SplitHost key={r.ws + '/' + r.id} ws={r.ws} id={r.id} params={r.params} /></>, full: true }),
+  // the editor host mounts the part's PartBanner itself (ux-v2 S2)
+  component: r => ({ el: <SplitHost key={r.ws + '/' + r.id} ws={r.ws} id={r.id} params={r.params} />, full: true }),
   notfound: () => ({ el: <NotFoundPage /> }),
   // v1 hubs: parseRoute redirects these hashes; the entries only cover a stale in-memory route
   browse: () => ({ el: <ProjectsPage /> }),

@@ -120,8 +120,12 @@ try {
       const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan))}`;
       const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
       if (pg.editor) {
-        // editor-frame preferences (shell/editor/v2/editorPrefs.ts) are read at load: set them, then load the page fresh
-        await page.evaluate(e => localStorage.setItem('myhouse.editor.v2', JSON.stringify({ mode: e.mode, pane: { [e.type ?? 'myhouse.floorplan']: e.pane } })), pg.editor);
+        // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh
+        await page.evaluate(e => {
+          localStorage.setItem('myhouse.editor.v2', JSON.stringify({ pane: { [e.type ?? 'myhouse.floorplan']: e.pane } }));
+          const prefs = JSON.parse(localStorage.getItem('myhouse.shell.prefs') ?? '{}');   // Basic / Pro lives in the shell prefs
+          localStorage.setItem('myhouse.shell.prefs', JSON.stringify({ ...prefs, mode: e.mode }));
+        }, pg.editor);
         await page.goto(url, { waitUntil: 'networkidle0' });
         await page.reload({ waitUntil: 'networkidle0' });
       } else await page.goto(url, { waitUntil: 'networkidle0' });

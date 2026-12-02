@@ -13,7 +13,7 @@ describe('router', () => {
       { page: 'workspace', ws: 'dom-demo', tab: 'components', filters: { folder: undefined, cat: undefined, type: undefined, status: undefined, q: undefined } },
       // S5: connections / changes / recycle redirect (pages/routes.test.ts)
       ...(['variants', 'members', 'settings'] as const).map(tab => ({ page: 'workspace', ws: 'w', tab }) as Route),
-      { page: 'component', ws: 'dom-demo', id: 'rzut-parter', params: { view: '3d', level: 'L0', sel: ['dom-demo/rzut-parter#W12', 'dom-demo/rzut-parter#D03'], pane: 'io', at: 'v2' } },
+      { page: 'component', ws: 'dom-demo', id: 'rzut-parter', params: { view: '3d', level: 'L0', sel: ['dom-demo/rzut-parter#W12', 'dom-demo/rzut-parter#D03'], pane: 'check', at: 'v2' } },
     ];
     routes.forEach(roundTrip);
   });
@@ -52,8 +52,14 @@ describe('router', () => {
     expect(parseRoute(formatRoute({ page: 'library' })).redirect).toBe('#/catalog');
   });
 
-  it('accepts the v2 pane names next to the v1 ones', () => {
-    for (const pane of ['props', 'check', 'list', 'catalog', 'comments', 'io', 'changes', 'yaml'] as const) {
+  it('redirects the v1 panes to part dialogs (ux-v2 S2)', () => {
+    for (const [pane, dialog] of [['io', 'deps'], ['yaml', 'text'], ['changes', 'history']] as const) {
+      const { route } = parseRoute(`#/w/x/c/y?pane=${pane}`);
+      expect(route.page === 'component' && [route.params.pane, route.params.dialog]).toEqual([undefined, dialog]);
+    }
+  });
+  it('accepts the v2 pane names', () => {
+    for (const pane of ['props', 'check', 'list', 'catalog', 'comments'] as const) {
       const { route } = parseRoute(`#/w/x/c/y?pane=${pane}`);
       expect(route.page === 'component' && route.params.pane).toBe(pane);
     }

@@ -16,15 +16,20 @@ import { formatS5Route, parseS5Route, type S5Route } from './pages/routes';
 
 export type WorkspaceTab = 'components' | 'connections' | 'variants' | 'changes' | 'members' | 'settings' | 'recycle';
 export const WORKSPACE_TABS: WorkspaceTab[] = ['components', 'connections', 'variants', 'changes', 'members', 'settings', 'recycle'];
-/** v2 panes (spec §6) plus the v1 panes the editor host still renders until S2 replaces them (io, changes, yaml). */
-export type EditorPane = 'props' | 'check' | 'list' | 'catalog' | 'comments' | 'io' | 'changes' | 'yaml';
-export const EDITOR_PANES: EditorPane[] = ['props', 'check', 'list', 'catalog', 'comments', 'io', 'changes', 'yaml'];
+/** v2 panes (spec §6). The v1 panes are redirected (ux-v2 S2): ?pane=io → dialog=deps, yaml → text, changes → history. */
+export type EditorPane = 'props' | 'check' | 'list' | 'catalog' | 'comments';
+export const EDITOR_PANES: EditorPane[] = ['props', 'check', 'list', 'catalog', 'comments'];
+/** Dialog-sized part views opened from Ctrl K until S5 gives them a home (Dependencies, Edit as text, History). */
+export type EditorDialog = 'deps' | 'text' | 'history';
+const V1_PANE_DIALOG: Record<string, EditorDialog> = { io: 'deps', yaml: 'text', changes: 'history' };
 export type CanvasMode = 'lineage' | 'wire';
 export type BrowseTab = 'recent' | 'favourites' | 'catalog';
 
 export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string; flow?: string; /** H-01: workflow task filter 'flowId:taskId' */ task?: string }
 export interface EditorParams {
   view?: string; sel?: string[]; pane?: EditorPane; level?: string; at?: string;
+  /** ux-v2 S2: a part dialog to open (old ?pane=io|yaml|changes links land here). */
+  dialog?: EditorDialog;
   /** R2 E08-F02-S03: compare view – 'A|B' (two options) or 'v:<version>' (a past version vs the draft). */
   compare?: string;
   /** R2 E01-F01-S05: second component shown side by side (split editor area). */
@@ -106,6 +111,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
             view: opt(q.get('view')), level: opt(q.get('level')), at: opt(q.get('at')),
             compare: opt(q.get('compare')), split: opt(q.get('split')), details: opt(q.get('details')),
             pane: (EDITOR_PANES as (string | null)[]).includes(pane) ? pane as EditorPane : undefined,
+            ...(pane && V1_PANE_DIALOG[pane] ? { dialog: V1_PANE_DIALOG[pane] } : q.get('dialog') && Object.values(V1_PANE_DIALOG).includes(q.get('dialog') as EditorDialog) ? { dialog: q.get('dialog') as EditorDialog } : {}),
             sel: sel ? sel.split(',').map(s => s.trim()).filter(Boolean) : undefined,
           },
         },
@@ -150,7 +156,7 @@ export function formatRoute(r: Route): string {
     }
     case 'component': {
       const p = r.params;
-      return `#/w/${enc(r.ws)}/c/${enc(r.id)}` + qs([['view', p.view], ['level', p.level], ['sel', p.sel?.length ? p.sel.join(',') : undefined], ['pane', p.pane], ['at', p.at], ['compare', p.compare], ['split', p.split], ['details', p.details]]);
+      return `#/w/${enc(r.ws)}/c/${enc(r.id)}` + qs([['view', p.view], ['level', p.level], ['sel', p.sel?.length ? p.sel.join(',') : undefined], ['pane', p.pane], ['dialog', p.dialog], ['at', p.at], ['compare', p.compare], ['split', p.split], ['details', p.details]]);
     }
     case 'notfound': return '#/' + r.path.replace(/^\//, '');
   }

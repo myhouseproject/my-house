@@ -222,6 +222,8 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-cvsel__list { display: grid; gap: var(--s-2); border: 0; padding: 0; margin: 0; max-height: 50vh; overflow: auto; }
 .sh-cv__qitem.is-ghost { border: 1px dashed var(--line-strong); }
 .sh-cv__flows { position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 5; max-width: calc(100% - 2 * var(--s-2)); }
+/* ux-v2 S2: the workflow overlay is positioned by this wrapper (it was absolute inside a 0-px box → off-screen) */
+.sh-cv__flows .fl-overlay { position: static; }
 
 /* ---------- S5: Home, Projects, project page, Dependencies (Main / Project / Lineage mockups) ---------- */
 .pj-page { margin: 0 auto; max-width: 1200px; padding: 28px 40px 48px; gap: 20px; }

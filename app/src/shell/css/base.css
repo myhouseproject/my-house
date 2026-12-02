@@ -2,9 +2,9 @@
 /* my-house shell layout (prefix sh-). Depends on ds/tokens.css + ds/ds.css. */
 /* The shell is an app frame of exactly one viewport: the document itself never scrolls (the browser's 8 px body
    margin made it 16 px taller than the window, so typing, focusing or switching tools nudged the page by 8–30 px). */
-/* body margin kept: removing it shifted the connections canvas fit (a11y audit: workflow nodes under the rail);
-   overflow:hidden below already stops the document from scrolling */
+/* ux-v2 S2: the body margin is removed too – it pushed the app 8 px down, so the status bar ended 8 px below the window */
 html:has(> body > #root > .sh-app), html:has(> body > #root > .sh-app) > body { overflow: hidden; }
+html:has(> body > #root > .sh-app) > body { margin: 0; }
 .sh-app { display: grid; height: 100vh; height: 100dvh; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); grid-template-areas: "top top" "rail main"; overflow: hidden; }
 .sh-skip { position: absolute; left: -9999px; top: 8px; z-index: 300; background: var(--surface); padding: 8px 12px; border-radius: 6px; }
 .sh-skip:focus { left: 8px; }

@@ -6,7 +6,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EditorProps } from '../../sdk/plugin';
 import { frameOf, useEditorChrome } from '../../sdk/frame';
-import type { ObjectToolbar } from '../../sdk/chrome';
 import { msg } from '../../sdk/i18n';
 import { Button, FieldList, I, Input, ListRows, PropsSection, StateView } from '../../sdk/ui/kit';
 
@@ -16,7 +15,6 @@ export default function DemoEditor(props: EditorProps) {
   const { component, locale, dispatch, selection, select, outputs } = props;
   const [view, setView] = useState<'2d' | '3d'>('2d');
   const [zoom, setZoom] = useState(100);
-  const [anchor, setAnchor] = useState<ObjectToolbar['anchor'] | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const notes = ((component.parts['notes.yaml'] as { notes?: { type: string; at: string }[] } | undefined)?.notes ?? []);
   const short = component.component.type.id.split('.').pop();
@@ -28,21 +26,22 @@ export default function DemoEditor(props: EditorProps) {
   const selected = elements.find(e => selection.includes(urn(e)));
   const addEntry = () => dispatch(`${short}.addNote`, { text: 'demo' }, { label: 'Added entry' });
 
-  // on-object toolbar anchor: the selected element's box relative to the canvas area
+  const frame = frameOf(props);
+  // on-object toolbar position: its own channel (no re-publish of the declaration on scroll / layout changes)
   useLayoutEffect(() => {
     const root = rootRef.current;
     const el = selected ? root?.querySelector<HTMLElement>(`[data-el="${CSS.escape(selected)}"]`) : null;
     const box = root?.closest('.ev2-canvas') ?? root;
-    if (!el || !box) { setAnchor(null); return; }
+    if (!el || !box) { frame?.setObjectAnchor?.(null); return; }
     const a = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-    setAnchor({ x: a.left - b.left, y: a.top - b.top + (box as HTMLElement).scrollTop, width: a.width, height: a.height });
-  }, [selected, elements.length, notes.length]);
+    frame?.setObjectAnchor?.({ x: a.left - b.left, y: a.top - b.top + (box as HTMLElement).scrollTop, width: a.width, height: a.height });
+  });
 
-  const frame = frameOf(props);
+  // the declaration is rebuilt every render; handlers always see the latest state (no dependency list)
   useEditorChrome(props, () => ({
     tabs: [
       { id: 'edit', label: 'Edit', commands: [
-        { id: 'demo.select', label: 'Select', icon: ICON.select, kind: 'tool', shortcut: 'V', active: true, run: () => undefined },
+        { id: 'demo.select', label: 'Select', icon: ICON.select, kind: 'tool', action: 'tool.select', active: true, run: () => undefined },
         { id: 'demo.add', label: 'Add entry', icon: ICON.add, groupStart: true, run: addEntry },
         { id: 'demo.clear', label: 'Clear selection', icon: ICON.clear, run: () => select([]), disabled: selection.length ? false : { reason: 'Nothing is selected.' } },
       ] },
@@ -50,12 +49,13 @@ export default function DemoEditor(props: EditorProps) {
         { id: 'demo.remarks', label: 'Show remarks', icon: ICON.check, run: () => frame?.openPane?.('check') },
       ] },
     ],
-    objectToolbar: selected && anchor ? {
-      label: `Actions for: ${selected}`, anchor,
+    objectToolbar: selected ? {
+      label: `Actions for: ${selected}`,
       actions: [
         { id: 'demo.obj.add', label: 'Add entry', icon: ICON.add, run: addEntry },
         { id: 'demo.obj.clear', label: 'Deselect', icon: ICON.clear, run: () => select([]) },
       ],
+      more: [{ id: 'demo.obj.remarks', label: 'Show remarks', icon: ICON.check, run: () => frame?.openPane?.('check') }],
     } : null,
     viewBar: {
       items: [{ type: 'segmented', id: 'mode', label: 'View', value: view, options: [{ value: '2d', label: '2D' }, { value: '3d', label: '3D' }], onChange: v => setView(v as '2d' | '3d') }],
@@ -88,10 +88,10 @@ export default function DemoEditor(props: EditorProps) {
     },
     canvasSummary: `Demo drawing with ${elements.length} elements and ${notes.length} entries.`,
     elementLabel: u => elements.find(e => urn(e) === u),
-  }), [selected, anchor, view, zoom, notes.length, elements.join(','), selection.length, frame?.mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }));
 
   return (
-    <div ref={rootRef} className="demo-canvas" style={{ flex: 1, overflow: 'auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 16, background: 'var(--canvas)', minHeight: '100%', boxSizing: 'border-box' }}>
+    <div ref={rootRef} className="demo-canvas" data-canvas-focus="" tabIndex={0} role="group" aria-label="Demo drawing" style={{ flex: 1, overflow: 'auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 16, background: 'var(--canvas)', minHeight: '100%', boxSizing: 'border-box' }}>
       <div className="ds-card" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 720 }}>
         <h3 className="ds-h3">{msg(locale, 'Editor canvas (demo)')}</h3>
         <p className="ds-hint" style={{ margin: 0 }}>Real editors come from type plugins. Selection lives in the address (&amp;sel=).</p>

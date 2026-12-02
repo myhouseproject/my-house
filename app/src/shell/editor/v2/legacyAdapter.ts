@@ -8,12 +8,13 @@
 //   tab id 'analyze'                     → tab "Check"
 //   tab id 'view'                        → view bar "View options" menu (and Ctrl K)
 //   tabs beyond 3                        → their commands join the last tab's "More tools" (nothing is lost)
-//   setStatus(items)                     → status.facts; hint = the first item
+//   setStatus(items)                     → status.facts; hint = the first item (tones kept)
 //   disabled: true                       → disabled with a reason (read-only, else "not available now")
 // Groups become separators (groupStart). Ids are kept, so data-testid="rcmd-<id>" stays stable for e2e.
 import type { ChromeCommand, ChromeTab, EditorChrome, PaneSlot, ViewItem } from '../../../sdk/chrome';
 import type { FrameRibbonCommand, FrameRibbonGroup, FrameRibbonTab, FrameStatusItem } from '../../../sdk/frame';
 import { CHROME_LIMITS } from '../../../sdk/chrome';
+import type { Text } from '../../../sdk/i18n';
 
 export interface LegacyLabels {
   tools: string; insert: string; check: string; moreTools: string; viewOptions: string;
@@ -54,7 +55,7 @@ const flatten = (groups: FrameRibbonGroup[], readOnly: boolean, labels: LegacyLa
   groups.flatMap((g, gi) => g.commands.map((c, ci) => adaptCommand(c, readOnly, labels, gi > 0 && ci === 0)));
 
 /** Split into ≤ 7 visible commands + a "More tools" menu holding the rest. */
-export function withMoreTools(tabId: string, cmds: ChromeCommand[], moreLabel: string): ChromeCommand[] {
+export function withMoreTools(tabId: string, cmds: ChromeCommand[], moreLabel: Text): ChromeCommand[] {
   const max = CHROME_LIMITS.commandsPerTab;
   if (cmds.length <= max) return cmds;
   const rest = cmds.slice(max).map(c => ({ ...c, groupStart: undefined }));
@@ -92,7 +93,8 @@ export function adaptLegacy(input: LegacyInput): EditorChrome {
     panes: { props: input.props },
     status: {
       hint: input.status[0]?.text ?? labels.ready,
-      facts: input.status.slice(1).map(s => ({ id: s.id, text: s.text })),
+      ...(input.status[0]?.tone && input.status[0].tone !== 'neutral' ? { tone: input.status[0].tone } : {}),
+      facts: input.status.slice(1).map(s => ({ id: s.id, text: s.text, ...(s.tone && s.tone !== 'neutral' ? { tone: s.tone } : {}) })),
     },
     canvasSummary: input.canvasSummary,
     more: input.more ?? [],

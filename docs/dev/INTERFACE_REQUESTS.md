@@ -1512,3 +1512,35 @@ element's classification through, else `sceneNodeKind(node.kind)`), D `types/fur
   index.ts,kit.css}` (PropsSection), `sdk/conformance.test.ts`, `shell/dev/DemoEditor.tsx` (reference editor, as the
   plan asks), `docs/dev/e2e/run.mjs` (new flow `editor-contract`), `docs/dev/a11y/audit.mjs` (editor pane / Pro /
   demo pages), `docs/dev/editor-contract.md` (new).
+- **S2 review round (after rebase on S1b) – supersedes the notes above where they differ:**
+  - `useEditorChrome(props, build)` has **no deps**: build runs every render; the host gets stable trampolines (latest
+    handler by command / view-item id, latest pane render) and re-renders the frame only when `chromeSignature`
+    changes; otherwise only the open pane re-renders (`shell/editor/v2/chromeSlot.ts` tick). Host `EditorProps`
+    callbacks (`dispatch`, `select`, `dispatchTo`, `openComponent`, …) and `selection` (EMPTY constant) are
+    identity-stable. Chrome / ribbon / status / anchor publications are stored per part key, so switching parts of one
+    type keeps the new part's chrome; the editor element is also re-mounted per part.
+  - New optional frame member `setObjectAnchor(rect | null)` (rAF-coalesced channel; `ObjectToolbar.anchor` is now
+    optional and only a fallback). New optional `ChromeCommand.action` (keyboard.ts scheme action id; the host binds the
+    user's scheme incl. Space, Ctrl chords and sequences); `shortcut` is one letter/digit, F reserved (conformance).
+    `ChromeStatus.tone` and fact `tone` (legacy status tones shown again). `chrome.activeTab` applies whenever it
+    changes. Shift F10 / context-menu key opens `objectToolbar.more`. F6/Esc focus `[data-canvas-focus]` /
+    `[role=application]` / `.mh-canvas` / focusable canvas|svg.
+  - Undo: ribbon, phone toolbar and status-bar Undo go through `scopedStep`; a report's Undo is bound to the changeset
+    it reported and disappears once that is no longer the top of the stack.
+  - S1b handover done: Basic/Pro = `prefsState.mode` / `prefs.setMode` (local fallback removed; `myhouse.editor.v2`
+    keeps only the last pane per type); `ribbonSimple` removed from `shell/format.ts` Prefs (+ export/import);
+    `frame.notify`/`props.notify` → `notify()` (success/neutral → result, warning → transient, danger → error);
+    `frame.report` → `notify({ kind: 'result' })`; the editor status bar claims `notifier.claimStatus()` and renders
+    `notifier.get().status`; the impact modal became a `decision` notice (Undo / Show what changed / Keep);
+    `PartBanner` is mounted by the editor host (removed from `main.tsx` PAGES.component).
+  - Router (S1b file, edited by S2 as agreed): `EditorPane` = `props | check | list | catalog | comments`; old
+    `?pane=io|yaml|changes` parse to the new `EditorParams.dialog` = `deps | text | history` (the host opens the
+    dialog); `formatRoute` writes `dialog`; `NewComponentSheet` "start as text" uses `{ dialog: 'text' }`;
+    `router.test.ts` updated. `sourceBridge.test.ts` already follows S1b's `#/sources` redirect (passes unchanged).
+  - `data-f6-region` added to the top bar (`top-bar`) and rail (`rail`) in `shell/chrome.tsx`.
+  - 8 px overflow fixed: `shell/css/base.css` removes the body margin for the shell. That exposed a pre-existing S5-area
+    bug – the connections canvas' workflow overlay was absolutely positioned inside the 0-px `.sh-cv__flows` box (off
+    screen); one rule in `shell/css/pages.css` (`.sh-cv__flows .fl-overlay { position: static; }`) fixes it.
+  - Additional files outside S2's Owns column in this round: `shell/router.ts`, `shell/router.test.ts`,
+    `shell/format.ts`, `shell/main.tsx`, `shell/chrome.tsx`, `shell/NewComponentSheet.tsx`, `shell/css/base.css`,
+    `shell/css/pages.css`.

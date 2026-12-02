@@ -422,10 +422,24 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
   if (!/P03/.test(hint)) throw new Error(`status hint does not name the selection: ${hint}`);
   await page.keyboard.down('Alt'); await page.keyboard.press('F10'); await page.keyboard.up('Alt'); await sleep(100);
   if ((await active()) !== 'object-toolbar') throw new Error('Alt F10 did not focus the on-object toolbar');
+  // Shift F10 on the drawing opens the selection's More menu
+  await page.focus('[data-canvas-focus]');
+  await page.keyboard.down('Shift'); await page.keyboard.press('F10'); await page.keyboard.up('Shift'); await sleep(200);
+  if (!(await has('[data-testid="menu-remarks"]'))) throw new Error('Shift F10 did not open the on-object More menu');
+  await page.keyboard.press('Escape'); await sleep(100);
+  // F6 reaches the drawing surface itself (data-canvas-focus), not a button inside the canvas region
+  await page.focus('[data-testid="pane-props"]');
+  for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement?.hasAttribute('data-canvas-focus'))); i++) { await page.keyboard.press('F6'); await sleep(60); }
+  if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-canvas-focus')))) throw new Error('F6 never focused the drawing surface');
   // F6 cycles regions
   const seen = new Set();
-  for (let i = 0; i < 6; i++) { await page.keyboard.press('F6'); await sleep(60); seen.add(await active()); }
-  for (const r of ['ribbon', 'canvas', 'pane', 'panes']) if (!seen.has(r)) throw new Error(`F6 never reached the ${r} region (${[...seen].join(', ')})`);
+  for (let i = 0; i < 10; i++) { await page.keyboard.press('F6'); await sleep(60); seen.add(await active()); }
+  for (const r of ['top-bar', 'rail', 'ribbon', 'canvas', 'pane', 'panes']) if (!seen.has(r)) throw new Error(`F6 never reached the ${r} region (${[...seen].join(', ')})`);
+  // two parts of the same type one after the other: the second keeps its ribbon (chrome tagged per part)
+  await page.goto(`${base}shell-demo.html#/w/dom-demo/c/rzut-parter`, { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.sh-editor[data-chrome="v2"] [data-testid="rtab-edit"]', { timeout: 15000 });
+  await page.goto(`${base}shell-demo.html#/w/dom-demo/c/rzut-pietro`, { waitUntil: 'networkidle0' }); await sleep(400);
+  if (!(await has('.sh-editor[data-chrome="v2"] [data-testid="rtab-edit"]'))) throw new Error('switching to a second part of the same type lost the ribbon');
   // Basic | Pro: same commands, preference survives a reload
   const ids = () => page.$$eval('.ev2-ribbon [data-testid^="rcmd-"]', bs => bs.map(b => b.getAttribute('data-testid')).join());
   const basicIds = await ids();

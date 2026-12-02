@@ -21,5 +21,5 @@ export * from './authoring';
 export { problemFix, fixCommand } from './problems';
 export { msg, type Text } from './i18n';
 // ux-v2 S2 – the editor contract (docs/dev/editor-contract.md)
-export { CHROME_LIMITS, defineChrome, chromeCommands, chromeCommandIds, chromeProblems } from './chrome';
-export type { EditorChrome, ChromeCommand, ChromeTab, ChromePanes, ChromeStatus, ObjectToolbar, ViewBar, ViewItem, ViewOption, PaneId, PaneContext, PaneSlot } from './chrome';
+export { CHROME_LIMITS, defineChrome, chromeCommands, chromeCommandIds, chromeProblems, chromeSignature, trampolined } from './chrome';
+export type { EditorChrome, ChromeCommand, ChromeTab, ChromePanes, ChromeStatus, StatusTone, ObjectToolbar, ObjectAnchor, ViewBar, ViewItem, ViewOption, PaneId, PaneContext, PaneSlot } from './chrome';
