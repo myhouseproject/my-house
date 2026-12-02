@@ -72,6 +72,7 @@ IDs are `Exx-Fyy-Szz` in the v2 file. Where the Source column cites a v1 story i
 | E32 Performance | Budgets for load, interaction and large projects, measured in CI | 6 | 3 | 1 | 2 | 0 | 0 |
 | E33 Quality and testing | End-to-end tests, accessibility audits, conformance and an architect acceptance run per release | 13 | 12 | 1 | 0 | 0 | 0 |
 | E34 Learning and onboarding | Learn while doing: first-run guidance, explanations on demand, sample project | 5 | 2 | 0 | 1 | 0 | 2 |
+| E35 External sources | Outside data as project parts (catalogs, price lists, cloud files, public registers) that feed drawings through dependencies, with refresh control and pinning | 7 | 0 | 4 | 3 | 0 | 0 |
 
 ## 3. Releases: goals and exit criteria
 
