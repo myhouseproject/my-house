@@ -46,7 +46,7 @@ export const addProduct = defineCommand<z.input<typeof LocalProduct>>({
   schema: LocalProduct,
   update: (_c, parts, p) => {
     const m = cl(parts), prod = LocalProduct.parse(p);
-    if (['tile', 'board', 'panel'].includes(prod.kind) && !(prod.length_mm && prod.width_mm)) throw new Error('Płytka, deska lub panel wymaga długości i szerokości');
+    if (['tile', 'board', 'panel'].includes(prod.kind) && !(prod.length_mm && prod.width_mm)) throw new Error('A tile, board or panel needs a length and a width');
     return putCl(parts, { ...m, products: m.products.some(x => x.id === prod.id) ? m.products.map(x => (x.id === prod.id ? prod : x)) : [...m.products, prod] });
   },
   touches: p => [p.id],
@@ -61,7 +61,7 @@ export const addProduct = defineCommand<z.input<typeof LocalProduct>>({
 export const removeProduct = defineCommand<{ id: string }>({
   type: 'cladding.removeProduct',
   schema: z.object({ id: z.string().min(1) }),
-  update: (_c, parts, p) => { const m = cl(parts); if (!m.products.some(x => x.id === p.id)) throw new Error(`Nie ma produktu ${p.id}`); return putCl(parts, { ...m, products: m.products.filter(x => x.id !== p.id) }); },
+  update: (_c, parts, p) => { const m = cl(parts); if (!m.products.some(x => x.id === p.id)) throw new Error(`There is no product ${p.id}`); return putCl(parts, { ...m, products: m.products.filter(x => x.id !== p.id) }); },
   touches: p => [p.id],
   describe: (p, l) => (l === 'pl' ? `Usuń produkt ${p.id}` : `Remove product ${p.id}`),
   examples: parts => cl(parts).products.slice(0, 1).map(x => ({ id: x.id })),
@@ -74,7 +74,7 @@ export const addFreeSurface = defineCommand<{ id?: string; name: string; kind: '
     const m = cl(parts);
     let id = p.id ?? 'F1';
     if (!p.id) for (let i = 1; m.surfaces.some(s => s.id === id); i++) id = `F${i + 1}`;
-    if (m.surfaces.some(s => s.id === id)) throw new Error(`Powierzchnia ${id} już istnieje`);
+    if (m.surfaces.some(s => s.id === id)) throw new Error(`Surface ${id} already exists`);
     const w = q(p.width_mm), h = q(p.height_mm);
     return putCl(parts, { ...m, surfaces: [...m.surfaces, FreeSurface.parse({ id, name: p.name, kind: p.kind, outline: [[0, 0], [w, 0], [w, h], [0, h]], holes: [] })] });
   },
@@ -87,7 +87,7 @@ export const setFreeSurface = defineCommand<{ id: string; outline?: [number, num
   schema: z.object({ id: z.string().min(1), outline: z.array(Pt).min(3).max(200).optional(), holes: z.array(z.array(Pt).min(3).max(200)).max(50).optional(), name: z.string().min(1).max(120).optional() }),
   update: (_c, parts, p) => {
     const m = cl(parts), s = m.surfaces.find(x => x.id === p.id);
-    if (!s) throw new Error(`Nie ma powierzchni ${p.id}`);
+    if (!s) throw new Error(`There is no surface ${p.id}`);
     const rq = (r: [number, number][]) => r.map(([u, v]) => [q(u), q(v)] as [number, number]);
     return putCl(parts, { ...m, surfaces: m.surfaces.map(x => (x.id === p.id ? { ...x, ...(p.name ? { name: p.name } : {}), ...(p.outline ? { outline: rq(p.outline) } : {}), ...(p.holes ? { holes: p.holes.map(rq) } : {}) } : x)) });
   },
@@ -99,7 +99,7 @@ export const removeFreeSurface = defineCommand<{ id: string }>({
   type: 'cladding.removeFreeSurface',
   schema: z.object({ id: z.string().min(1) }),
   update: (ctx, parts, p) => {
-    const m = cl(parts); if (!m.surfaces.some(x => x.id === p.id)) throw new Error(`Nie ma powierzchni ${p.id}`);
+    const m = cl(parts); if (!m.surfaces.some(x => x.id === p.id)) throw new Error(`There is no surface ${p.id}`);
     const urn = `free:${p.id}`;
     // the surface's finishes go in every option: the active finishes.yaml and the inactive copies
     let out = putFinishes(ctx, putCl(parts, { ...m, surfaces: m.surfaces.filter(x => x.id !== p.id) }), finishes(ctx, parts).filter(f => f.surface !== urn));
@@ -152,7 +152,7 @@ export const assignProduct = defineCommand<{ surface: string; product: string; p
       return { ...base, trims: [...(base.trims ?? []).filter(t => t.kind !== tk), { kind: tk, product: p.product }] };
     }
     if (pk === 'layer') {
-      if (!base.bands.length) throw new Error('Najpierw przypisz wykończenie, potem warstwy podkładu');
+      if (!base.bands.length) throw new Error('Give the surface a finish first, then add the build-up layers');
       const b0 = base.bands[0];
       return { ...base, bands: [{ ...b0, layers: [...(b0.layers ?? []), { material: p.product.split('#').pop() ?? p.product, thickness_mm: 0, product: p.product }] }, ...base.bands.slice(1)] };
     }
@@ -172,7 +172,7 @@ export const setBand = defineCommand<{ surface: string; band: z.input<typeof Ban
   schema: z.object({ surface: z.string().min(1), band: BandSchema }),
   update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const b = BandSchema.parse({ ...p.band, origin: [q(p.band.origin?.[0] ?? 0), q(p.band.origin?.[1] ?? 0)] });
-    if (b.to_mm <= b.from_mm) throw new Error('Pas musi mieć wysokość > 0');
+    if (b.to_mm <= b.from_mm) throw new Error('A band must be taller than 0 mm');
     const bands = d?.bands.some(x => x.id === b.id) ? d.bands.map(x => (x.id === b.id ? b : x)) : [...(d?.bands ?? []), b];
     return { ...(d ?? { surface: p.surface }), bands: bands.sort((x, y) => x.from_mm - y.from_mm) } as SurfaceDesign;
   }),
@@ -187,7 +187,7 @@ export const splitBand = defineCommand<{ surface: string; at_mm: number; kind?: 
   update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const at = q(p.at_mm);
     const host = d?.bands.find(b => b.from_mm < at && b.to_mm > at);
-    if (!d || !host) throw new Error('Wysokość podziału poza pasami');
+    if (!d || !host) throw new Error('The split height is outside the bands');
     const id = nextBandId(d);
     const upper = BandSchema.parse({ ...host, id, from_mm: at, ...(p.kind ? { kind: p.kind } : {}), ...(p.product !== undefined ? { product: p.product } : {}) });
     if (!upper.product) delete (upper as Partial<BandDesign>).product;
@@ -203,7 +203,7 @@ export const removeBand = defineCommand<{ surface: string; band: string}>({
   schema: z.object({ surface: z.string().min(1), band: z.string().min(1) }),
   update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const i = d?.bands.findIndex(b => b.id === p.band) ?? -1;
-    if (!d || i < 0) throw new Error(`Nie ma pasa ${p.band}`);
+    if (!d || i < 0) throw new Error(`There is no band ${p.band}`);
     if (d.bands.length === 1) return d.skirting ? { ...d, bands: [] } : undefined;
     const gone = d.bands[i], bands = d.bands.filter(b => b.id !== p.band);
     // the neighbour below (or above) takes over the freed height
@@ -224,7 +224,7 @@ export const setOrigin = defineCommand<{ surface: string; band?: string; origin?
     .refine(p => p.origin || p.x !== undefined || p.y !== undefined, 'origin or x/y required'),
   update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => {
     const target = p.band ? d?.bands.find(b => b.id === p.band) : d?.bands.find(b => ['tiles', 'boards', 'panel'].includes(b.kind)) ?? d?.bands[0];
-    if (!d || !target) throw new Error(`Nie ma pasa ${p.band ?? ''}`);
+    if (!d || !target) throw new Error(`There is no band ${p.band ?? ''}`);
     const o: [number, number] = p.origin ?? [p.x ?? target.origin[0], p.y ?? target.origin[1]];
     return { ...d, bands: d.bands.map(b => (b.id === target.id ? { ...b, origin: [q(o[0]), q(o[1])] as [number, number], ...(p.anchor ? { anchor: p.anchor } : {}) } : b)) };
   }),
@@ -249,7 +249,7 @@ export const setSkirting = defineCommand<{ surface: string; product: string | nu
 export const clearFinish = defineCommand<{ surface: string}>({
   type: 'cladding.clearFinish',
   schema: z.object({ surface: z.string().min(1) }),
-  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => { if (!d) throw new Error('Powierzchnia nie ma wykończenia'); return undefined; }),
+  update: (ctx, parts, p) => editFinish(ctx, parts, p.surface, d => { if (!d) throw new Error('The surface has no finish'); return undefined; }),
   touches: p => [p.surface],
   describe: (p, l) => (l === 'pl' ? `Usuń wykończenie ${p.surface}` : `Clear finish ${p.surface}`),
   examples: parts => { const s = sample(parts); return s.fin ? [{ surface: s.fin.surface }] : []; },
@@ -260,7 +260,7 @@ export const copyFinish = defineCommand<{ from: string; to: string[]}>({
   schema: z.object({ from: z.string().min(1), to: z.array(z.string().min(1)).min(1).max(200) }),
   update: (ctx, parts, p) => {
     const src = finishes(ctx, parts).find(f => f.surface === p.from) ?? finishes(ctx, parts).find(f => sameSurface(f.surface, p.from));
-    if (!src) throw new Error(`${p.from} nie ma wykończenia`);
+    if (!src) throw new Error(`${p.from} has no finish`);
     return p.to.filter(t => t !== p.from).reduce((acc, t) => editFinish(ctx, acc, t, () => ({ ...src, surface: t })), parts as Parts);
   },
   touches: p => p.to,
@@ -299,6 +299,45 @@ export const setTrims = defineCommand<{ surface: string; trims?: { kind: 'cornic
   examples: parts => { const s = sample(parts); return s.fin ? [{ surface: s.fin.surface, trims: [{ kind: 'corner_bead' as const, product: 'bead-alu' }], expansionGap_mm: 10 }, { surface: s.fin.surface, trims: [] }] : []; },
 });
 
+/** One step from "nothing" to a tile layout, and the tile size field of Properties: a local tile product of that size
+ *  (created once, id `tile-<L>x<W>`) laid on the band – a new tile band over the whole surface when it has none. */
+export const setTileSize = defineCommand<{ surface: string; band?: string; length_mm: number; width_mm: number }>({
+  type: 'cladding.setTileSize',
+  schema: z.object({ surface: z.string().min(1), band: z.string().min(1).optional(), length_mm: z.number().min(20).max(4000), width_mm: z.number().min(20).max(4000) }),
+  update: (ctx, parts, p) => {
+    const L = Math.round(p.length_mm), Wd = Math.round(p.width_mm), id = `tile-${L}x${Wd}`, m = cl(parts);
+    const withProduct = m.products.some(x => x.id === id) ? parts : putCl(parts, { ...m, products: [...m.products, LocalProduct.parse({ id, name: `Tile ${L} × ${Wd} mm`, kind: 'tile', length_mm: L, width_mm: Wd, color: '#ECE7DC' })] });
+    return editFinish(ctx, withProduct, p.surface, d => {
+      const target = d?.bands.find(b => b.id === p.band) ?? d?.bands.find(b => b.kind === 'tiles') ?? (p.band ? undefined : d?.bands[0]);
+      if (d && target) return { ...d, bands: d.bands.map(b => (b.id === target.id ? BandSchema.parse({ ...b, kind: 'tiles', product: id }) : b)) };
+      const band = BandSchema.parse({ id: nextBandId(d), kind: 'tiles', product: id, from_mm: -100000, to_mm: 100000, origin: [0, 0] });
+      return { ...(d ?? { surface: p.surface }), bands: [...(d?.bands ?? []), band].sort((x, y) => x.from_mm - y.from_mm) } as SurfaceDesign;
+    });
+  },
+  touches: p => [p.surface],
+  describe: (p, l) => (l === 'pl' ? `Płytka ${Math.round(p.length_mm)} × ${Math.round(p.width_mm)} mm (${p.surface})` : `Tile ${Math.round(p.length_mm)} × ${Math.round(p.width_mm)} mm (${p.surface})`),
+  examples: parts => { const s = sample(parts); const m = cl(parts); const surface = s.fin?.surface ?? (m.surfaces[0] ? `free:${m.surfaces[0].id}` : undefined); return surface ? [{ surface, length_mm: 600, width_mm: 300 }] : []; },
+});
+
+/** A room typed by hand (no room connected): a floor and four walls as free-form surfaces, in one step. */
+export const addFreeRoom = defineCommand<{ name?: string; width_mm: number; length_mm: number; height_mm: number }>({
+  type: 'cladding.addFreeRoom',
+  schema: z.object({ name: z.string().min(1).max(80).optional(), width_mm: z.number().min(300).max(50000), length_mm: z.number().min(300).max(50000), height_mm: z.number().min(300).max(20000) }),
+  update: (_c, parts, p) => {
+    const m = cl(parts), w = q(p.width_mm), l = q(p.length_mm), h = q(p.height_mm), name = p.name ?? 'Room';
+    const taken = new Set(m.surfaces.map(s => s.id)), ids: string[] = [];
+    for (let i = 1; ids.length < 5; i++) if (!taken.has(`F${i}`)) ids.push(`F${i}`);
+    const rect = (a: number, b: number): [number, number][] => [[0, 0], [a, 0], [a, b], [0, b]];
+    const made = [
+      { id: ids[0], name: `${name} – floor`, kind: 'floor' as const, outline: rect(w, l), holes: [] },
+      ...[w, l, w, l].map((len, i) => ({ id: ids[i + 1], name: `${name} – wall ${i + 1}`, kind: 'wall' as const, outline: rect(len, h), holes: [] })),
+    ];
+    return putCl(parts, { ...m, surfaces: [...m.surfaces, ...made.map(x => FreeSurface.parse(x))] });
+  },
+  describe: (p, l) => (l === 'pl' ? `Pomieszczenie ${p.width_mm} × ${p.length_mm} mm` : `Room ${p.width_mm} × ${p.length_mm} mm, ${p.height_mm} mm high`),
+  examples: () => [{ width_mm: 2400, length_mm: 1800, height_mm: 2500 }],
+});
+
 // ───────── review policy: accept the current surface geometry (E19-F03-S03) ─────────
 export const acceptSurfaces = defineCommand<{ surfaces: { urn: string; hash: string; outline: [number, number][]; holes: [number, number][][] }[] }>({
   type: 'cladding.acceptSurfaces',
@@ -315,5 +354,5 @@ export const acceptSurfaces = defineCommand<{ surfaces: { urn: string; hash: str
 export const commands = [
   addProduct, removeProduct, addFreeSurface, setFreeSurface, removeFreeSurface, setRoom, setRules, addPattern,
   assignProduct, setBand, splitBand, removeBand, setOrigin, setSkirting, clearFinish, copyFinish,
-  applyToSurfaces, setTrims, acceptSurfaces,
+  applyToSurfaces, setTrims, acceptSurfaces, setTileSize, addFreeRoom,
 ];

@@ -61,8 +61,8 @@ describe('outputs', () => {
     expect(pcs.qty).toBeGreaterThan(0);
     expect(pcs.derivation).toMatch(/zamówienie/);
     expect(q.lines.find(l => l.id === 'A:lib-demo#tile-60x120:pack')!.qty).toBe(Math.ceil(pcs.qty / 2));
-    expect(q.lines.some(l => l.unit === 'kg' && /Klej/.test(l.item))).toBe(true);
-    expect(q.lines.some(l => l.unit === 'kg' && /Fuga/.test(l.item))).toBe(true);
+    expect(q.lines.some(l => l.unit === 'kg' && /adhesive/i.test(l.item))).toBe(true);
+    expect(q.lines.some(l => l.unit === 'kg' && /Grout/.test(l.item))).toBe(true);
     expect(q.lines.find(l => l.unit === 'l')!.qty).toBeGreaterThan(0);
     const sk = q.lines.find(l => l.unit === 'm')!;
     expect(sk.qty).toBeCloseTo(10.1 - 0.8, 6);                                     // perimeter − door D90

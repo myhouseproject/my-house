@@ -30,14 +30,14 @@ export interface SceneOptions {
 export function snapLines(rec: SurfaceRec, points: readonly { u: number; v: number; label: string }[] = []): { u: { at: number; label: string }[]; v: { at: number; label: string }[] } {
   const u: { at: number; label: string }[] = [], v: { at: number; label: string }[] = [];
   const b = bboxOf(rec.outline);
-  u.push({ at: b[0], label: 'narożnik' }, { at: b[2], label: 'narożnik' }, { at: (b[0] + b[2]) / 2, label: 'środek ściany' });
-  v.push({ at: b[1], label: 'posadzka' }, { at: b[3], label: 'góra' }, { at: (b[1] + b[3]) / 2, label: 'środek wysokości' });
+  u.push({ at: b[0], label: 'corner' }, { at: b[2], label: 'corner' }, { at: (b[0] + b[2]) / 2, label: 'wall centre' });
+  v.push({ at: b[1], label: 'floor' }, { at: b[3], label: 'top' }, { at: (b[1] + b[3]) / 2, label: 'mid-height' });
   rec.holes.forEach((h, i) => {
-    const hb = bboxOf(h), name = rec.openings[i]?.urn.split('#').pop() ?? `otwór ${i + 1}`;
-    u.push({ at: hb[0], label: `${name} – krawędź` }, { at: hb[2], label: `${name} – krawędź` }, { at: (hb[0] + hb[2]) / 2, label: `${name} – oś` });
-    v.push({ at: hb[1], label: `${name} – dół` }, { at: hb[3], label: `${name} – góra` });
+    const hb = bboxOf(h), name = rec.openings[i]?.urn.split('#').pop() ?? `opening ${i + 1}`;
+    u.push({ at: hb[0], label: `${name} – edge` }, { at: hb[2], label: `${name} – edge` }, { at: (hb[0] + hb[2]) / 2, label: `${name} – axis` });
+    v.push({ at: hb[1], label: `${name} – bottom` }, { at: hb[3], label: `${name} – top` });
   });
-  for (const p of points) { u.push({ at: p.u, label: `${p.label} – oś` }); v.push({ at: p.v, label: p.label }); }
+  for (const p of points) { u.push({ at: p.u, label: `${p.label} – axis` }); v.push({ at: p.v, label: p.label }); }
   return { u, v };
 }
 

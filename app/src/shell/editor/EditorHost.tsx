@@ -507,7 +507,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   const ribbonExtra = <>
     {legacy && prefsState.devMode && <span title={t('ed2.legacyHint')}><Pill tone="warning" glyph="⚑">{t('ed2.legacy')}</Pill></span>}
-    {isOptionsPlugin(plugin) && !isPhone && (
+    {isOptionsPlugin(plugin) && !isPhone && legacy && (
       <Suspense fallback={null}><OptionsBar plugin={plugin!} lc={lc} variants={(outputs[c.id] ?? {}).variants as never} locale={locale} readOnly={readOnly}
         dispatch={(type, payload, label) => guard(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload: payload as Json, label }))}
         onCompare={(a, b) => setParams({ compare: `${a}|${b}` })} /></Suspense>

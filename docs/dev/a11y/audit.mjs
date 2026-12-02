@@ -112,6 +112,16 @@ const pages = [
   { name: 'sheet-props', hash: '#/w/{ws}/c/{sheet}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.sheet' }, reflow: true },
   { name: 'sheet-pro', hash: '#/w/{ws}/c/{sheet}', editor: { mode: 'pro', pane: 'props', type: 'myhouse.sheet' } },
   { name: 'sheet-check', hash: '#/w/{ws}/c/{sheet}', editor: { mode: 'basic', pane: 'check', type: 'myhouse.sheet' } },
+  // ux-v2 S6b: the tile layout (Finishes) – drawing with Properties (Basic, Pro), List, Catalog; the Variants view;
+  // the room card
+  { name: 'finishes-props', hash: '#/w/{ws}/c/{fin}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.cladding' } },
+  { name: 'finishes-pro', hash: '#/w/{ws}/c/{fin}', editor: { mode: 'pro', pane: 'props', type: 'myhouse.cladding' } },
+  { name: 'finishes-list', hash: '#/w/{ws}/c/{fin}', editor: { mode: 'basic', pane: 'list', type: 'myhouse.cladding' } },
+  { name: 'finishes-catalog', hash: '#/w/{ws}/c/{fin}', editor: { mode: 'basic', pane: 'catalog', type: 'myhouse.cladding' } },
+  { name: 'finishes-variants', hash: '#/w/{ws}/c/{fin}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.cladding' }, then: async page => {
+    await page.click('[data-testid="rtab-check"]').catch(() => undefined); await new Promise(r => setTimeout(r, 200));
+    await page.click('[data-testid="rcmd-compare"]').catch(() => undefined); await new Promise(r => setTimeout(r, 400)); } },
+  { name: 'room-props', hash: '#/w/{ws}/c/{room}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.room' } },
   // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet
   // stays open across the hash navigations of this loop
   { name: 'create', hash: '#/create', reflow: true },
@@ -132,10 +142,32 @@ try {
   await page.waitForSelector('[data-testid="sh-place-all"], [data-testid="sh-new-sheet"]', { timeout: 15000 });
   await page.evaluate(() => (document.querySelector('[data-testid="sh-place-all"]') ?? document.querySelector('[data-testid="sh-new-sheet"]'))?.click());
   await new Promise(r => setTimeout(r, 3500));    // autosave
+  // ux-v2 S6b: a Finishes part with a room typed by hand and tiles laid, and a room card (synthetic, through the UI)
+  const addPart = async type => {
+    await page.goto(`${srv.url}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector(`[data-testid="type-${type}"]`, { timeout: 15000 });
+    await page.evaluate(t => document.querySelector(`[data-testid="type-${t}"]`)?.click(), type);
+    await new Promise(r => setTimeout(r, 800));
+    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+    await page.waitForSelector('.sh-editor', { timeout: 15000 });
+    await new Promise(r => setTimeout(r, 800));
+    return page.evaluate(() => decodeURIComponent((location.hash.split('/c/')[1] ?? '').split('?')[0]));
+  };
+  const fin = await addPart('myhouse.cladding');
+  await page.click('[data-testid="cl-empty-room"]').catch(() => undefined);
+  await new Promise(r => setTimeout(r, 600));
+  if (await page.$('[data-testid="pane-props"]') && (await page.$eval('[data-testid="pane-props"]', e => e.getAttribute('aria-expanded'))) !== 'true') await page.click('[data-testid="pane-props"]');
+  await new Promise(r => setTimeout(r, 400));
+  await page.click('[data-testid="cl-lay-tiles"]').catch(() => undefined);
+  await new Promise(r => setTimeout(r, 2500));   // autosave
+  const room = await addPart('myhouse.room');
+  await new Promise(r => setTimeout(r, 2500));
+  if (!fin || !room || !(await page.evaluate(() => !!document.querySelector('.rm')))) throw new Error(`could not create the Finishes / room parts (${fin}, ${room})`);
+  console.log(`audit parts: ${fin}, ${room}`);
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
-      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{sheet}', encodeURIComponent(sheet))}`;
+      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet))}`;
       const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
       if (pg.editor) {
         // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh
@@ -148,6 +180,7 @@ try {
         await page.reload({ waitUntil: 'networkidle0' });
       } else await page.goto(url, { waitUntil: 'networkidle0' });
       await new Promise(r => setTimeout(r, 900));
+      if (pg.then) await pg.then(page);
       // transient toasts (seeding, autosave) are dismissed first – they are not part of the page under test
       await page.evaluate(() => document.querySelectorAll('.ds-toast__x, .sh-message__x').forEach(b => b.click()));
       const v = await page.evaluate(inPage);

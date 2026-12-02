@@ -1768,3 +1768,30 @@ and a major version. The host-side additions above (Properties-pane remarks, F g
   drawing that already has a baseline never re-sends `seen` (another sheet's "To review" survives); Arrange fills in the
   baseline only where it is missing; a cancelled drag (`pointercancel` / `lostpointercapture`) writes nothing
   (`editor/drag.ts ViewDrag`); the decision is dismissed when the editor closes or turns read-only.
+## UXV2-S6b – finishes: tile layout (`types/cladding`) and room card (`types/room`) on the editor contract
+
+Both editors call `useEditorChrome` and render only the canvas (no `setRibbon` / `setStatus` / own toolbars or
+panels; the phone branches are gone – S6p forces `frame.readOnly` on phones). No contract change.
+
+**Touched outside the stage's folders (smallest possible, for the merge):**
+- `shell/editor/EditorHost.tsx` – the host `OptionsBar` (variants A/B/C in the ribbon extra) renders only for editors
+  still on the legacy adapter: `isOptionsPlugin(plugin) && !isPhone && legacy && (…)`. The tile layout is the only
+  type with `sdk/options` and now shows its variants itself ("Compare variants" + the Variants view, trailing menu
+  "Variant A ▾"). S7 can delete `shell/editor/OptionsBar.tsx` and the `.sh-options*` CSS.
+- `shell/editor/v2/v2.test.tsx` – `myhouse.cladding` removed from the legacy "ribbon captured" list.
+- `docs/dev/e2e/run.mjs` – `option-switch` rewritten for the Variants view; new flow `finishes-tiles`; helpers
+  `createFinishesPart`, `openPane`, `openVariants`.
+- `docs/dev/a11y/audit.mjs` – creates a Finishes part (room typed by hand, tiles laid) and a room card in the seeded
+  project and audits `finishes-props|pro|list|catalog|variants` and `room-props` on both viewports.
+
+**Additive commands (type-local, boot +0.8 KB gz):** `cladding.setTileSize { surface, band?, length_mm, width_mm }`
+(one step from nothing to a tile band; a local product `tile-<L>x<W>` is created once) and
+`cladding.addFreeRoom { name?, width_mm, length_mm, height_mm }` (a floor and four walls as free-form surfaces).
+Data stays compatible: options are still `sdk/options` (`cladding.option.*`), finishes.yaml/options.yaml unchanged.
+
+**Notes for later stages:**
+- Selection = the surface on the drawing: `props.selection` holds the surface URN (Problem.urn), so `sel=` links
+  and the Check pane's "Show" open exactly that surface (architect M1).
+- Checks now carry English `text` + `basis` (all "To consider", good tiling practice); the variant summary is English.
+- Not owned, still Polish: `kernel/tiles` quantity derivations (shown only in Pro › Technical data) and
+  `sdk/drawing` finish legend labels / `finishKind().label.pl` (room drawings' legend). Owners: kernel / sdk.

@@ -21,8 +21,10 @@
 //                  the comments placeholder; closing it clears the selection;
 //   r07-replay     "One room" start card → open the floor plan → select a room → the inspector shows its area
 //                  and the why button opens the chain (R07-like single-room replay on synthetic data);
-//   option-switch  every editor with an options bar (sdk/options) switches A → B → A through the radiogroup and the
-//                  status settles (a Finishes/cladding component is created first – it uses sdk/options);
+//   option-switch  (ux-v2 S6b) a Finishes part (the type with variants, sdk/options): Check › Compare variants →
+//                  the Variants view switches A → B → A through its radiogroup (click and arrow keys); no options bar;
+//   finishes-tiles (ux-v2 S6b) tile layout: room by hand → Lay tiles → tile length typed in Properties → Optimise
+//                  start point (result in the status bar) → duplicate A as B, switch → undo twice;
 //   canvas-keys    Project › Dependencies › Diagram: Tab moves between part cards (each announces its state), Enter
 //                  selects one (the panel names it), "Open …" opens the editor (E05-F01-S03, retargeted in ux-v2 S5);
 //   deps-review    draw a room on the plan → Dependencies shows the last change and its effect on each dependent part
@@ -129,6 +131,34 @@ async function placeRoomButton(page) {
     await sleep(300); b = await page.$('[data-testid="fp-place-room"]');
   }
   return b;
+}
+
+/** ux-v2 S6b: create a Finishes (tile layout) part in a fresh "one room" project and open its editor. */
+async function createFinishesPart(page, base) {
+  const ws = await startTemplate(page, base, 'one-room');
+  await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="type-myhouse.cladding"]', { timeout: 15000 });
+  await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.cladding"]')?.click());
+  await sleep(800);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await page.waitForSelector('.sh-editor', { timeout: 15000 });
+  await page.waitForSelector('.cl-root', { timeout: 15000 });
+  const id = await page.evaluate(() => decodeURIComponent((location.hash.split('/c/')[1] ?? '').split('?')[0]));
+  return { ws, id };
+}
+/** Open a pane of the v2 editor frame when it is not already open. */
+async function openPane(page, pane) {
+  const sw = `[data-testid="pane-${pane}"]`;
+  await page.waitForSelector(sw, { timeout: 10000 });
+  if ((await page.$eval(sw, e => e.getAttribute('aria-expanded'))) !== 'true') await page.click(sw);
+  await sleep(300);
+}
+/** Check tab → "Compare variants" → the Variants view. */
+async function openVariants(page) {
+  await page.click('[data-testid="rtab-check"]');
+  await page.waitForSelector('[data-testid="rcmd-compare"]', { timeout: 5000 });
+  await page.click('[data-testid="rcmd-compare"]');
+  await page.waitForSelector('[data-testid="cl-variants"]', { timeout: 5000 });
 }
 
 /** Transient messages on screen (spec §7: at most one). */
@@ -335,40 +365,72 @@ const FLOWS = {
   },
 
   async 'option-switch'(page, base, vp) {
-    if (vp === 'phone') return { skipped: 'the phone views parts read-only (ux-v2 S6p): no options bar' };
-    const ws = await startTemplate(page, base, 'one-room');
-    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-node]', { timeout: 15000 });
-    // the templates hold no type with options: add a Finishes (cladding) component, which uses sdk/options
-    await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-testid="type-myhouse.cladding"]', { timeout: 15000 });
-    await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.cladding"]')?.click());
-    await sleep(800);
-    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
-    await page.waitForSelector('.sh-editor', { timeout: 15000 }).catch(() => undefined);
-    const created = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1] ?? ''));
-    if (process.env.E2E_DEBUG) { console.log('created', created, await page.evaluate(() => location.hash)); await page.screenshot({ path: '/tmp/e2e-opt.png' }); }
-    const ids = [...new Set([created, ...await componentIds(page).catch(() => [])].filter(Boolean))];
-    for (const id of ids) {
-      await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(id)}`, { waitUntil: 'domcontentloaded' });
-      await page.waitForSelector('.sh-editor', { timeout: 15000 }).catch(() => undefined);
-      await sleep(500);
-      if (!(await page.$('.sh-options'))) continue;
-      const opts = await page.$$('.sh-options__opt');
-      if (opts.length < 2) {
-        await page.click('.sh-options [aria-haspopup], .sh-options button[aria-label]');
-        await sleep(200);
-        const dup = await page.$('[role=menuitem]');
-        if (dup) await dup.click();
-        await sleep(500);
-      }
-      const t0 = Date.now();
-      const list = await page.$$('.sh-options__opt');
-      await list[1].click(); await sleep(50); await list[0].click();
-      await page.waitForFunction(() => document.querySelector('.sh-options__opt.is-on')?.textContent?.startsWith('A'), { timeout: 3000 });
-      return { component: id, switchMs: Date.now() - t0 };
-    }
-    return { skipped: 'no type with options could be created' };
+    if (vp === 'phone') return { skipped: 'phone: parts are read-only viewers (S6p); variants are switched on desktop' };
+    // ux-v2 S6b: the host's options bar is gone – variants live in the Finishes editor ("Compare variants" → Variants)
+    const { ws, id } = await createFinishesPart(page, base);
+    await openVariants(page);
+    if (!(await page.$('[data-testid="variant-opt-B"]'))) { await page.click('[data-testid="variant-duplicate"]'); await page.waitForSelector('[data-testid="variant-opt-B"]', { timeout: 5000 }); }
+    const t0 = Date.now();
+    await page.click('[data-testid="variant-opt-B"]'); await sleep(50); await page.click('[data-testid="variant-opt-A"]');
+    await page.waitForFunction(() => document.querySelector('[data-testid="variant-opt-A"]')?.getAttribute('aria-checked') === 'true', { timeout: 3000 });
+    // the radiogroup also moves by arrow keys
+    await page.focus('[data-testid="variant-opt-A"]'); await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('[data-testid="variant-opt-B"]')?.getAttribute('aria-checked') === 'true', { timeout: 3000 })
+      .catch(() => { throw new Error('ArrowRight did not activate variant B'); });
+    if (await page.$('.sh-options')) throw new Error('the old options bar is still shown in the editor header');
+    return { ws, component: id, switchMs: Date.now() - t0 };
+  },
+
+  // ux-v2 S6b: a tile layout end to end – a room typed by hand, tiles laid, the tile size changed by keyboard in
+  // Properties, "Optimise start point" as one command with a result in the status bar, variants A/B compared, undo.
+  async 'finishes-tiles'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'phone: parts are read-only viewers (S6p)' };
+    const { ws, id } = await createFinishesPart(page, base);
+    const num = tid => countOf(page, tid);
+    await page.waitForSelector('[data-testid="cl-empty-room"]', { timeout: 10000 });
+    await page.click('[data-testid="cl-empty-room"]');
+    await openPane(page, 'props');
+    await page.waitForSelector('[data-testid="cl-lay-tiles"]', { timeout: 10000 });
+    await page.click('[data-testid="cl-lay-tiles"]');
+    await page.waitForFunction(() => Number(document.querySelector('[data-testid="cl-count-tiles"]')?.textContent) > 0, { timeout: 10000 });
+    const tiles600 = await num('cl-count-tiles');
+    const qty600 = await page.$eval('[data-testid="cl-qty"]', e => e.textContent);
+    if (!/pcs/.test(qty600) || !/%/.test(qty600)) throw new Error(`quantities without units / waste: ${qty600}`);
+    // tile size by keyboard: focus the field, type, Enter
+    await page.focus('[data-testid="cl-tile-length"]');
+    await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+    await page.keyboard.type('300'); await page.keyboard.press('Enter');
+    await page.waitForFunction(n => Number(document.querySelector('[data-testid="cl-count-tiles"]')?.textContent) > n, { timeout: 5000 }, tiles600)
+      .catch(() => { throw new Error('changing the tile length did not change the layout'); });
+    const tiles300 = await num('cl-count-tiles');
+    const lenShown = await page.$eval('[data-testid="cl-tile-length"]', e => e.value);
+    if (!/^300$/.test(lenShown)) throw new Error(`the tile length field shows ${lenShown}`);
+    // optimise the start point: one command, a clear result
+    const origin0 = await page.$eval('[data-testid="cl-origin"]', e => e.textContent);
+    await page.click('[data-testid="rcmd-optimise"]');
+    await page.waitForFunction(() => /start point/i.test(document.querySelector('[data-testid="status-hint"]')?.textContent ?? ''), { timeout: 5000 })
+      .catch(() => { throw new Error('"Optimise start point" reported nothing in the status bar'); });
+    const optimised = await page.$eval('[data-testid="status-hint"]', e => e.textContent);
+    const origin1 = await page.$eval('[data-testid="cl-origin"]', e => e.textContent);
+    // compare variants: duplicate A as B, switch, the layouts stay per variant
+    await openVariants(page);
+    await page.click('[data-testid="variant-duplicate"]');
+    await page.waitForSelector('[data-testid="variant-opt-B"][aria-checked="true"]', { timeout: 5000 });
+    await page.click('[data-testid="variant-opt-A"]');
+    await page.waitForSelector('[data-testid="variant-opt-A"][aria-checked="true"]', { timeout: 5000 });
+    // undo: back to B, then undo again removes B
+    await page.click('[data-testid="rcmd-undo"]');
+    await page.waitForSelector('[data-testid="variant-opt-B"][aria-checked="true"]', { timeout: 5000 }).catch(() => { throw new Error('undo did not restore variant B as active'); });
+    await page.click('[data-testid="rcmd-undo"]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="variant-opt-B"]'), { timeout: 5000 }).catch(() => { throw new Error('undo did not remove variant B'); });
+    if ((await num('cl-count-tiles')) !== tiles300) throw new Error('the layout of variant A changed after undoing the variant steps');
+    // a remark link (sel=) opens exactly that surface (architect M1)
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(id)}?sel=${encodeURIComponent('free:F3')}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.cl-root', { timeout: 15000 });
+    await openPane(page, 'props');
+    await page.waitForFunction(() => /wall 2/.test(document.querySelector('.cl-props .ds-fhead__title')?.textContent ?? ''), { timeout: 5000 })
+      .catch(() => { throw new Error('sel= did not open the linked surface'); });
+    return { ws, component: id, tiles600, tiles300, origin: [origin0, origin1], optimised };
   },
 
   async 'shell-nav'(page, base, vp) {
