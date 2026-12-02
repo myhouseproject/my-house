@@ -68,7 +68,7 @@ export function View3D(p: View3DProps) {
     const el = host.current;
     if (!el) return;
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch { setErr('Podgląd 3D niedostępny (brak WebGL).'); return; }
+    try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch { setErr('The 3D view is not available in this browser (no WebGL). The plan view still works.'); return; }
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(renderer.domElement);
@@ -157,14 +157,14 @@ export function View3D(p: View3DProps) {
           g.drawImage(im, 0, 0); drawn++;
         }
         if (cancelled) return;
-        if (!drawn) { setNoDrape('Podkład mapy nie dał się nałożyć na teren (serwer nie zezwala na użycie obrazu w 3D – CORS).'); return; }
+        if (!drawn) { setNoDrape('The background map cannot be laid on the terrain: its server does not allow it in 3D.'); return; }
         try {
           g.getImageData(0, 0, 1, 1);   // throws on a tainted canvas
           const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = c.renderer.capabilities.getMaxAnisotropy();
           target.map = tex; target.color.set('#ffffff'); target.needsUpdate = true;
           if (target.userData.plane) (target.userData.plane as THREE.Mesh).visible = true;
-        } catch { setNoDrape('Podkład mapy nie dał się nałożyć na teren (serwer nie zezwala na użycie obrazu w 3D – CORS).'); }
-      }).catch(e => setNoDrape(`Podkład mapy w 3D: ${(e as Error).message}`));
+        } catch { setNoDrape('The background map cannot be laid on the terrain: its server does not allow it in 3D.'); }
+      }).catch(() => setNoDrape('The background map could not be loaded in 3D.'));
     }
     if (p.house && p.house.outline.length >= 3) {
       const H = p.house;
@@ -222,15 +222,15 @@ export function View3D(p: View3DProps) {
     let handle: Tiles3dHandle | undefined, dead = false;
     svc.mountTiles3d(p.google.sourceId, { scene: c.scene, camera: c.camera, renderer: c.renderer, anchor: p.google.anchor, trueNorthDeg: p.google.trueNorthDeg })
       .then(h => { if (dead) h.dispose(); else { handle = h; c.tiles = h; setErr(''); } })
-      .catch(e => setErr((e as Error).message));
+      .catch(() => setErr('The photorealistic 3D tiles could not be loaded. The terrain view still works.'));
     return () => { dead = true; handle?.dispose(); if (c.tiles === handle) c.tiles = undefined; p.onAttribution?.(''); };
   }, [p.google?.sourceId, p.google?.anchor.lon, p.google?.anchor.lat, p.google?.anchor.height_m, p.google?.trueNorthDeg]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="st-3d" ref={host} role="group" aria-label={p.label}>
+    <div className="st-3d" ref={host} role="application" aria-roledescription="3D view" tabIndex={0} data-canvas-focus="" aria-label={p.label}>
       {(err || noDrape) && <div className="st-3d-err" role="status">{err || noDrape}</div>}
       <div className="st-3d-tools">
-        <button type="button" className="st-btn" onClick={frameAll}>Pokaż całość</button>
+        <button type="button" className="st-btn" onClick={frameAll}>Fit all</button>
         {p.buildingsAction && !p.features.some(f => f.kind === 'building') && <button type="button" className="st-btn" onClick={p.buildingsAction.run}>{p.buildingsAction.label}</button>}
       </div>
     </div>

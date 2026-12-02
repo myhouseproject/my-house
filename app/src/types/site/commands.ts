@@ -40,7 +40,7 @@ export const nudgeGeo = defineCommand<{ de?: number; dn?: number; dRot?: number;
 export const clearGeo = defineCommand<Record<string, never>>({
   type: 'site.clearGeo', schema: z.object({}).strict(),
   update: (_c, parts) => put(parts, { ...ok(parts), geo: null }),
-  describe: { pl: 'Usunięcie osadzenia na mapie (czysty arkusz)', en: 'Remove geo placement (raw canvas)' },
+  describe: { pl: 'Usunięcie osadzenia na mapie (czysty arkusz)', en: 'Remove the placement on the map' },
   examples: () => [{}],
 });
 

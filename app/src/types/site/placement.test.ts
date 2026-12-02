@@ -90,21 +90,23 @@ describe('placement check (WT 2026 § 11 + setbacks)', () => {
     const r = placementCheck(site(g), HOUSE);
     const north = r.edges.find(e => e.distance_mm === 3500)!;
     expect(north.warn).toBe(true);
-    expect(r.warnings.join(' ')).toMatch(/3,50 m od granicy – wymagane 4,00 m/);
+    expect(r.warnings.join(' ')).toMatch(/3\.50 m from the building – at least 4\.00 m required \(WT 2026 §11 ust\. 2/);
+    expect(north.rule).toBe('assumed');
     // window in the wall at plan y≈0 (the north wall, rotation 90 → plan −y is north)
     const win = { type: 'window' as const, footprint: rect(4000, 0, 5500, 300) };
     expect(placementCheck(site(g), HOUSE, [win]).edges.find(e => e.distance_mm === 3500)).toMatchObject({ openings: true, required_mm: 4000, warn: true });
     // window only in the south wall → the north wall is blank → 3 m suffices
     const south = { type: 'window' as const, footprint: rect(4000, 8700, 5500, 9000) };
-    expect(placementCheck(site(g), HOUSE, [south]).edges.find(e => e.distance_mm === 3500)).toMatchObject({ openings: false, required_mm: 3000, warn: false });
+    expect(placementCheck(site(g), HOUSE, [south]).edges.find(e => e.distance_mm === 3500)).toMatchObject({ openings: false, required_mm: 3000, warn: false, rule: 'blank' });
   });
   it('a setback line larger than WT wins; outside the parcel is flagged', () => {
     const r = placementCheck(site(SAMPLE.geo, [{ id: 's1', parcel: SAMPLE.parcels[0].id, distance_mm: 6000 }]), HOUSE);
     expect(r.edges.find(e => e.distance_mm === 5000)).toMatchObject({ required_mm: 6000, warn: true });
-    expect(r.warnings[0]).toMatch(/linia odsunięcia/);
+    expect(r.warnings[0]).toMatch(/Setback line/);
+    expect(r.edges.find(e => e.distance_mm === 5000)?.rule).toBe('setback');
     const out = placementCheck(site({ ...SAMPLE.geo!, origin: { ...SAMPLE.geo!.origin, n: 459338 } }), HOUSE);
     expect(out.outside).toBe(true);
-    expect(out.warnings[0]).toMatch(/poza granicą/);
+    expect(out.warnings[0]).toMatch(/outside the plot boundary/);
     expect(out.edges.every(e => e.warn)).toBe(true);
   });
   it('no geo / no own parcel / no footprint → nothing to check', () => {

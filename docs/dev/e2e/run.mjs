@@ -35,6 +35,10 @@
 //                  without Dependencies → "Place all drawings" → standard scales (1:100) → Export ▾ PDF for print.
 //   plan-keyboard  (ux-v2 S3) the floor plan by keyboard only: crosshair wall start, Check fix + undo/redo, canvas
 //                  render counter across pane / tab / mode changes, List → rename, List → wall length.
+//   site-plot      (ux-v2 S4b) new house → keyboard walls → new Site part (plan wired) → "Plot by size" 13 × 30 m → Place
+//                  building (P, Enter) → the boundary remark in the Check pane names the drawn distance → ] rotates the
+//                  building by keyboard → the remark follows the new distance (finding m-k) → Ctrl Z restores it; the
+//                  map canvas does not re-render for tab / pane changes.
 //   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
 //                  tablist ≤ 3 tabs, one pane at a time (switcher collapses), on-object toolbar for the selection
 //                  (Alt F10), status hint, F6 region cycling, Ctrl . pane toggle, Basic|Pro survives a reload; then a
@@ -845,6 +849,73 @@ FLOWS['plan-keyboard'] = async (page, base, vp) => {
   const len = await page.evaluate(() => document.querySelector('[data-fp-focus="main"]')?.value ?? '');
   if (!/^4[\s,.]?200$/.test(len)) throw new Error(`the typed length is not shown: ${len}`);
   return { ws, walls, room: roomId, canvasRenders: steps };
+};
+
+FLOWS['site-plot'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone views the site read-only; placing and rotating is a desktop flow' };
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(800);
+  const ctrl = async (k, shift = false) => { await page.keyboard.down('Control'); if (shift) await page.keyboard.down('Shift'); await page.keyboard.press(k); if (shift) await page.keyboard.up('Shift'); await page.keyboard.up('Control'); };
+  // 1. a 10 × 8 m house by keyboard on the floor plan
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('w'); await sleep(200);
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); await sleep(40); }
+  await page.keyboard.press('Enter'); await sleep(200);
+  for (const [len, ang] of [['10000', '0'], ['8000', '90'], ['10000', '180'], ['8000', '270']]) {
+    await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+    await ctrl('a'); await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+  }
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await sleep(1500);
+  const walls = await page.evaluate(() => Number(document.querySelector('[data-testid="fp-count-walls"]')?.textContent ?? 0));
+  if (walls < 4) throw new Error(`keyboard drawing made ${walls} walls`);
+  // 2. a Site part – the plan is wired to it automatically (suggested source)
+  await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="type-myhouse.site"]', { timeout: 15000 });
+  await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.site"]')?.click()); await sleep(800);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await page.waitForSelector('.st-map[data-canvas-focus]', { timeout: 20000 }); await sleep(1000);
+  // 3. Plot by size 13 × 30 m (Properties), then Place building by keyboard (P, Enter = the centre of the map)
+  if ((await page.$eval('[data-testid="pane-props"]', e => e.getAttribute('aria-expanded'))) !== 'true') await page.click('[data-testid="pane-props"]');
+  const rect = await page.waitForSelector('[data-st-focus="rect"]', { timeout: 5000 });
+  await rect.click({ clickCount: 3 }); await page.keyboard.type('13 x 30'); await page.keyboard.press('Enter'); await sleep(800);
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('p'); await sleep(200);
+  if ((await page.$eval('[data-testid="rcmd-place"]', b => b.getAttribute('aria-pressed'))) !== 'true') throw new Error('P did not arm "Place building"');
+  await page.keyboard.press('Enter'); await sleep(1500);
+  const nearest = () => page.evaluate(() => document.querySelector('[data-testid="st-nearest"]')?.textContent ?? '-');
+  const remarks = async () => {
+    if ((await page.$eval('[data-testid="pane-check"]', e => e.getAttribute('aria-expanded'))) !== 'true') await page.click('[data-testid="pane-check"]');
+    await sleep(400);
+    return page.evaluate(() => document.querySelector('[data-testid="check-pane"]')?.textContent ?? '');
+  };
+  const d0 = await nearest();
+  if (d0 === '-') throw new Error('the building was not placed on the plot');
+  const r0 = await remarks();
+  if (!r0.includes(`${d0} m from boundary`)) throw new Error(`the Check pane does not name the drawn distance ${d0} m: ${r0.slice(0, 300)}`);
+  if (!/WT 2026 §11/.test(r0)) throw new Error('the boundary remark has no WT 2026 §11 basis');
+  // 4. rotate by keyboard (Move building is armed after placing): ] three times → the remark follows the drawing
+  await page.focus('[data-canvas-focus]');
+  if ((await page.$eval('[data-testid="rcmd-move"]', b => b.getAttribute('aria-pressed'))) !== 'true') { await page.keyboard.press('m'); await sleep(200); }
+  for (let i = 0; i < 3; i++) { await page.keyboard.press(']'); await sleep(250); }
+  await sleep(1200);
+  const d1 = await nearest();
+  if (d1 === d0) throw new Error(`rotating did not change the nearest distance (${d0} m)`);
+  const r1 = await remarks();
+  if (!r1.includes(`${d1} m from boundary`)) throw new Error(`stale remark after rotating: drawing ${d1} m, Check pane: ${r1.slice(0, 300)}`);
+  if (r1.includes(`${d0} m from boundary`)) throw new Error(`the Check pane still shows the old distance ${d0} m`);
+  // 5. one Ctrl Z undoes the three turns (grouped) and the remark returns to the first distance
+  await page.focus('[data-canvas-focus]'); await ctrl('z'); await sleep(1500);
+  const d2 = await nearest();
+  if (d2 !== d0) throw new Error(`Ctrl Z did not restore the placement: ${d2} m instead of ${d0} m`);
+  const r2 = await remarks();
+  if (!r2.includes(`${d0} m from boundary`)) throw new Error('the remark did not follow the undo');
+  // 6. chrome updates never re-render the map canvas
+  await page.evaluate(() => { window.__mhCount = { stCanvas: 0 }; });
+  await page.mouse.move(5, 5); await sleep(1500);
+  const before = await page.evaluate(() => window.__mhCount.stCanvas);
+  await page.click('[data-testid="rtab-insert"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); await sleep(150);
+  await page.click('[data-testid="pane-list"]'); await sleep(300); await page.click('[data-testid="pane-props"]'); await sleep(300);
+  const after = await page.evaluate(() => window.__mhCount.stCanvas);
+  if (after !== before) throw new Error(`tab / pane changes re-rendered the map ${after - before}×`);
+  return { ws, nearest: { placed: d0, rotated: d1, undone: d2 } };
 };
 
 const puppeteer = await loadPuppeteer();

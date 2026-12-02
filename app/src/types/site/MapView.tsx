@@ -3,7 +3,7 @@
 // imported images, terrain contours, parcels, setback lines, context features, the placed house with live
 // distances, shadows. Pan: drag / arrow keys; zoom: wheel, pinch, +/−. Every drag has a typed alternative in the
 // side panel (placement fields, nudge buttons).
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import type { RasterPiece } from '../../contracts/external';
 import { externalSources } from '../../contracts/external';
 import { pointInPolygon, type GridCrs, type XY } from '../../contracts/geo';
@@ -27,6 +27,8 @@ export interface MapData {
   marker?: XY;
   /** No background map: draw a metric grid (lines every 1/2/5/10… m, labelled) so hand drawing has a scale. */
   grid?: boolean;
+  /** Selected element: 'building' or a parcel id (drawn with a heavier outline). */
+  selected?: string | null;
   trueNorthDeg: number;            // map rotation of true north vs grid north (deg, clockwise)
 }
 
@@ -37,13 +39,26 @@ const W2S = (v: View, w: number, h: number) => (p: XY): XY => [(p[0] - v.cx) / v
 const S2W = (v: View, w: number, h: number) => (s: XY): XY => [v.cx + (s[0] - w / 2) * v.mpp, v.cy - (s[1] - h / 2) * v.mpp];
 const css = (name: string, fallback: string) => (typeof getComputedStyle !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback : fallback);
 
-export function MapView(props: {
+/** Render counter (tests and the site-plot e2e read it through globalThis.__mhCount.stCanvas). */
+const counter = () => (globalThis as { __mhCount?: Record<string, number> }).__mhCount;
+
+/** The map canvas – memoised: the editor hands it stable callbacks, so chrome / pane / status updates never reach it. */
+export const MapView = memo(function MapView(props: {
   data: MapData; view: View; onView(v: View): void; tool: Tool; label: string;
+  /** Click without a drag in the Pan / Move tools: select what is under the pointer (grid point). */
+  onSelectAt?(p: XY): void;
+  /** Keyboard in the Move tool: arrows move the building (metres E/N), [ ] rotate it (degrees, clockwise). */
+  onNudge?(d: XY, rotDeg: number): void;
+  /** Esc on the map (the editor returns to the default gesture / clears the selection); true = handled. */
+  onEscape?(): boolean;
+  /** Size of the drawing in px (for the on-object toolbar anchor and Fit all). */
+  onSize?(w: number, h: number): void;
   onPick?(p: XY): void; onMoveHouse?(d: XY): void; onRotateHouse?(deg: number): void; onAttribution?(a: string[]): void; onPointer?(p: XY | null): void;
   /** Layers whose current image is slow (> LAYER_SLOW_MS) or failed – the editor names them instead of a white map. */
   onLayerIssues?(issues: LayerIssue[]): void;
 }) {
   const { data, view, tool } = props;
+  const cnt = counter(); if (cnt) cnt.stCanvas = (cnt.stCanvas ?? 0) + 1;
   const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number]>([800, 600]);
   const [pieces, setPieces] = useState<Record<string, RasterPiece[]>>({});
@@ -61,7 +76,7 @@ export function MapView(props: {
   useEffect(() => {
     const el = wrap.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setSize([Math.max(200, el.clientWidth), Math.max(200, el.clientHeight)]));
+    const ro = new ResizeObserver(() => { const w = Math.max(200, el.clientWidth), h = Math.max(200, el.clientHeight); setSize([w, h]); props.onSize?.(w, h); });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -132,7 +147,7 @@ export function MapView(props: {
         g.strokeStyle = major ? 'rgba(60,60,80,.28)' : 'rgba(60,60,80,.1)'; g.beginPath(); g.moveTo(0, sy); g.lineTo(w, sy); g.stroke();
       }
       g.fillStyle = 'rgba(40,40,60,.7)';
-      g.fillText(`siatka ${step >= 1000 ? `${step / 1000} km` : `${fmtM(step, step < 1 ? 1 : 0)} m`}`, 10, h - 36);
+      g.fillText(`Grid squares: ${step >= 1000 ? `${step / 1000} km` : `${fmtM(step, step < 1 ? 1 : 0)} m`}`, 10, h - 92);
     }
     const path = (ring: XY[], close = true) => { g.beginPath(); ring.map(ws).forEach((s, k) => (k ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]))); if (close) g.closePath(); };
     // contours
@@ -151,7 +166,7 @@ export function MapView(props: {
     // parcels
     for (const p of data.parcels) {
       path(p.ring); g.fillStyle = p.own ? 'rgba(245,158,11,.12)' : 'rgba(156,163,175,.08)'; g.fill();
-      g.strokeStyle = p.own ? '#d97706' : '#9ca3af'; g.lineWidth = p.own ? 2.5 : 1.5; g.stroke();
+      g.strokeStyle = p.own ? '#d97706' : '#9ca3af'; g.lineWidth = data.selected === p.id ? 4.5 : p.own ? 2.5 : 1.5; g.stroke();
       const cx = p.ring.reduce((s, q) => s + q[0], 0) / p.ring.length, cy = p.ring.reduce((s, q) => s + q[1], 0) / p.ring.length, s = ws([cx, cy]);
       g.fillStyle = p.own ? '#92400e' : '#4b5563'; g.font = '600 12px system-ui'; g.textAlign = 'center'; g.fillText(p.label, s[0], s[1]); g.textAlign = 'start';
     }
@@ -162,7 +177,7 @@ export function MapView(props: {
     if (data.house) {
       const { d, rot } = ghost, c0 = data.house.center, th = (rot * Math.PI) / 180;
       const T = (q: XY): XY => { const x = q[0] - c0[0], y = q[1] - c0[1]; return [c0[0] + x * Math.cos(th) + y * Math.sin(th) + d[0], c0[1] - x * Math.sin(th) + y * Math.cos(th) + d[1]]; };
-      path(data.house.outline.map(T)); g.fillStyle = 'rgba(37,99,235,.18)'; g.fill(); g.strokeStyle = '#2563eb'; g.lineWidth = 2; g.stroke();
+      path(data.house.outline.map(T)); g.fillStyle = 'rgba(37,99,235,.18)'; g.fill(); g.strokeStyle = '#2563eb'; g.lineWidth = data.selected === 'building' ? 4 : 2; g.stroke();
       g.fillStyle = '#1e3a8a';
       for (const wl of data.house.walls) { path(wl.map(T)); g.fill(); }
       if (tool === 'move') {
@@ -211,8 +226,8 @@ export function MapView(props: {
     g.beginPath(); g.moveTo(0, -18); g.lineTo(8, 10); g.lineTo(0, 4); g.lineTo(-8, 10); g.closePath(); g.fillStyle = '#111827'; g.fill();
     g.fillStyle = '#111827'; g.font = '700 12px system-ui'; g.textAlign = 'center'; g.fillText('N', 0, -22); g.restore();
     const nice = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(m => m / view.mpp > 70) ?? 5000, px = nice / view.mpp;
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(10, h - 28, px + 50, 20);
-    g.fillStyle = '#111827'; g.fillRect(16, h - 16, px, 4); g.font = '11px system-ui'; g.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, 20 + px, h - 12);
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(10, h - 84, px + 50, 20);
+    g.fillStyle = '#111827'; g.fillRect(16, h - 72, px, 4); g.font = '11px system-ui'; g.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, 20 + px, h - 68);
   }, [data, view, size, pieces, ghost, tool, tick, hover]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // layer health: a layer whose image errored, or is still loading LAYER_SLOW_MS after it was requested
@@ -277,6 +292,7 @@ export function MapView(props: {
     if (d.mode === 'house' && moved) props.onMoveHouse?.([Math.round(ghost.d[0] * 100) / 100, Math.round(ghost.d[1] * 100) / 100]);
     else if (d.mode === 'rotate' && ghost.rot) props.onRotateHouse?.(ghost.rot);
     else if (!moved && tool !== 'pan' && tool !== 'move') props.onPick?.(S2W(view, w, h)(s));
+    else if (!moved) props.onSelectAt?.(S2W(view, w, h)(s));
     setGhost({ d: [0, 0], rot: 0 });
   };
   const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
@@ -285,6 +301,15 @@ export function MapView(props: {
     props.onView({ cx: view.cx + before[0] - after[0], cy: view.cy + before[1] - after[1], mpp });
   };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.ctrlKey || e.metaKey) return;                     // Ctrl Z, Ctrl K … belong to the host
+    if (e.key === 'Escape') { if (props.onEscape?.()) e.preventDefault(); return; }
+    if (tool === 'move' && props.onNudge && data.house) {
+      const k = e.shiftKey ? 1 : 0.1;
+      const d: Record<string, XY> = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, k], ArrowDown: [0, -k] };
+      const r: Record<string, number> = { '[': -1, ']': 1, '{': -0.1, '}': 0.1 };
+      if (d[e.key] && !e.altKey) { e.preventDefault(); props.onNudge(d[e.key], 0); return; }
+      if (r[e.key] !== undefined) { e.preventDefault(); props.onNudge([0, 0], r[e.key]); return; }
+    }
     const step = 80 * view.mpp;
     const m: Record<string, () => View> = {
       ArrowLeft: () => ({ ...view, cx: view.cx - step }), ArrowRight: () => ({ ...view, cx: view.cx + step }),
@@ -292,13 +317,13 @@ export function MapView(props: {
       '+': () => ({ ...view, mpp: view.mpp / 1.5 }), '=': () => ({ ...view, mpp: view.mpp / 1.5 }), '-': () => ({ ...view, mpp: view.mpp * 1.5 }),
     };
     if (m[e.key]) { e.preventDefault(); props.onView(m[e.key]()); }
-    else if (e.key === 'Enter' && tool !== 'pan' && tool !== 'move') props.onPick?.([view.cx, view.cy]);
+    else if (e.key === 'Enter' && tool !== 'pan' && tool !== 'move') { e.preventDefault(); props.onPick?.([view.cx, view.cy]); }
   };
   return (
-    <div className="st-map" ref={wrap} tabIndex={0} onKeyDown={onKey} role="application" aria-label={props.label}>
+    <div className="st-map" ref={wrap} tabIndex={0} onKeyDown={onKey} role="application" aria-roledescription="map" aria-label={props.label} data-canvas-focus="">
       <canvas ref={cv} style={{ width: size[0], height: size[1], cursor: tool === 'pan' ? 'grab' : tool === 'move' ? 'move' : 'crosshair', touchAction: 'none' }}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => { props.onPointer?.(null); setHover(null); }} onWheel={onWheel} />
       {tool !== 'pan' && tool !== 'move' && <div className="st-crosshair" aria-hidden="true" />}
     </div>
   );
-}
+});

@@ -1811,3 +1811,43 @@ same field frame as `Input`, keeps line breaks; used for the room card's Notes.
 - Checks now carry English `text` + `basis` (all "To consider", good tiling practice); the variant summary is English.
 - Not owned, still Polish: `kernel/tiles` quantity derivations (shown only in Pro › Technical data) and
   `sdk/drawing` finish legend labels / `finishKind().label.pl` (room drawings' legend). Owners: kernel / sdk.
+## UXV2-S4b – site editor on the editor contract (wave 4) · API requests and notes
+- **No change to `sdk/chrome.ts`, `sdk/frame.ts` or the host.** `types/site` uses only contract 1.0: `useEditorChrome`,
+  `frame.setObjectAnchor`, `openPane`, `report`, `notify` (warnings only), `onReveal`, `dispatchGrouped`, `action` /
+  `shortcut`, `PropsSection` tiers, `data-canvas-focus`. Files: `types/site/editor.tsx` (canvas only),
+  `types/site/ui/{chrome.ts,PropsPane.tsx,ListPane.tsx,balance.ts,chrome.test.tsx}`, `types/site/checks.ts`.
+- **Finding m-k (stale distance remark) – cause and fix.** The editor ran `placementCheck` once when the building was
+  placed and pushed the result through `frame.notify` (page banner) and its own message line; neither was recomputed
+  on rotate / move / undo, so the banner kept 3.51 m while the drawing showed 3.11 m. The engine check
+  (`site.placement`) only covered drawn setback lines. Now: no remark is computed in the editor; `types/site/checks.ts`
+  runs the WT 2026 §11 boundary check (4 m with windows/doors – §11 ust. 2 pkt 1, 3 m without – §11 ust. 1, 4 m
+  assumed without window data; setback lines win when larger) after every command, with English `Problem.text`,
+  `basis` and a one-click "Move the building … away" fix (`site.nudgeGeo`). Remarks are pinned to
+  `<ws>/<site>#building` (shown by the host at the top of Properties when the building is selected) and parcels to
+  `<ws>/<site>#parcel-<id>`; remark ids are per edge (`site.boundary.<parcel>.<edge>`) so the Check pane updates in
+  place. e2e `site-plot` asserts the Check pane names the drawn distance before and after a keyboard rotation and
+  after Ctrl Z.
+- **Request (contracts owner, additive SitePlacement@1.1):** the check needs the plan's windows/doors, but `CheckDef.run`
+  sees only the part and its own outputs. The site output now carries an extra key `footprintOpenings: { type,
+  footprint }[]` (PCS mm) next to `footprint`. Contract validation is non-strict (safeParse keeps the payload), so this
+  is invisible to consumers; please register it as an optional field in SitePlacement 1.1.
+- **Boot bundle:** `checks.ts` pulls `placement.ts` into the type definition (boot) – +2.0 KB gz (340.3 → 342.3 KB).
+- **Moved out of the editor:** the `st-toolbar` icon row and the `st-side` tab panel (Parcel · Placement · Layers ·
+  Context · Terrain · Sun · Files) are gone. The sections live in the Properties pane, opened by the ribbon
+  (Insert › Background map → layers, Neighbouring buildings → surroundings, Terrain heights → terrain; Check › Sun and
+  shadow → sun; Ctrl K "Import or export files"). Pan is the default gesture (drag always pans; Ctrl K "Pan the map",
+  V). Place info → More tools. CRS / cursor E N / scale → status facts (Pro). Offline / failing map layers → a kit
+  `Banner` on the canvas. Basic shows "Rotation" and "Ground floor level (m above sea level)"; Pro shows "x-axis
+  bearing (° from grid north)", "±0.00 elevation (m, EVRF2007)" and the coordinate-system fields. Grid label on the
+  map: "Grid squares: 10 km" (was "siatka 10 km").
+- **Keyboard (map):** arrows pan, + / − zoom, Enter picks the map centre in Place / Pick / Info / Draw; with Move
+  building (M) the arrows move the building 10 cm (Shift 1 m) and `[` `]` rotate it 1° (`{` `}` 0.1°) about the
+  footprint centre (finding m3 pivot kept) – consecutive moves / turns are one undo step; Esc returns to panning, then
+  clears the selection. Place building P, Plot boundary G.
+- **Mockup gaps (not built – no command exists today):** Select V on the plot, terrain editing (Teren T), Driveway and
+  path, Terrace, Fence, Dimension on the site, Plants / Shed / From catalog, Neighbour building drawing, Compare
+  variants, the Catalog pane (plants), plot balance limits from the local plan (E13-F01-S02 – the balance shows plot
+  area, footprint, built-up share and nearest boundary; biologically active / paved shares are "—" with the reason).
+- **Edits outside `types/site`:** `shell/editor/v2/v2.test.tsx` (site left the legacy-ribbon list),
+  `docs/dev/e2e/run.mjs` (new flow `site-plot`), `docs/dev/a11y/audit.mjs` (creates a Site part in the seeded project;
+  pages `site-props`, `site-list`, `site-props-pro`), this file.

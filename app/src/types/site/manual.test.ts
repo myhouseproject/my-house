@@ -1,7 +1,7 @@
 // Manual plot drawing in metres (architect review: the hand-drawn plot became ~100 × 130 km).
 import { describe, expect, it } from 'vitest';
 import { addSides, draftSummary, largePlotQuestion, parseRectangle, parseSides, rectangle, ringArea, sideLengths } from './manual';
-import { siteProblems } from './compute';
+import { siteProblems } from './checks';
 import { emptySite } from './model';
 
 describe('typed sides and the rectangle form', () => {
@@ -49,7 +49,8 @@ describe('sanity check: a residential plot over 5 ha', () => {
     const p = { ...emptySite(), parcels: [{ id: 'dz1', crs: 'EPSG:2180' as const, outline: km, role: 'own' as const, status: 'to_verify' as const }] };
     const w = siteProblems(p, 'site', undefined).find(x => x.id === 'site.large.dz1')!;
     expect(w.severity).toBe('warning');
-    expect(w.message).toContain('Sprawdź skalę');
+    expect(w.message).toContain('over 5 ha');
+    expect(typeof w.text === 'object' && w.text.en).toMatch(/Check the scale/);
     const ok = { ...p, parcels: [{ ...p.parcels[0], outline: rectangle([0, 0], 25, 40) }] };
     expect(siteProblems(ok, 'site', undefined).some(x => x.id.startsWith('site.large'))).toBe(false);
   });

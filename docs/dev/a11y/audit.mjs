@@ -122,6 +122,10 @@ const pages = [
     await page.click('[data-testid="rtab-check"]').catch(() => undefined); await new Promise(r => setTimeout(r, 200));
     await page.click('[data-testid="rcmd-compare"]').catch(() => undefined); await new Promise(r => setTimeout(r, 400)); } },
   { name: 'room-props', hash: '#/w/{ws}/c/{room}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.room' } },
+  // ux-v2 S4b: the site editor on the contract – Properties (plot balance), List, Check in Pro
+  { name: 'site-props', hash: '#/w/{ws}/c/{site}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.site' } },
+  { name: 'site-list', hash: '#/w/{ws}/c/{site}', editor: { mode: 'basic', pane: 'list', type: 'myhouse.site' } },
+  { name: 'site-props-pro', hash: '#/w/{ws}/c/{site}', editor: { mode: 'pro', pane: 'props', type: 'myhouse.site' } },
   // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet
   // stays open across the hash navigations of this loop
   { name: 'create', hash: '#/create', reflow: true },
@@ -141,7 +145,7 @@ try {
   const sheet = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split(/[?/]/)[0]));
   await page.waitForSelector('[data-testid="sh-place-all"], [data-testid="sh-new-sheet"]', { timeout: 15000 });
   await page.evaluate(() => (document.querySelector('[data-testid="sh-place-all"]') ?? document.querySelector('[data-testid="sh-new-sheet"]'))?.click());
-  await new Promise(r => setTimeout(r, 3500));    // autosave
+  await new Promise(r => setTimeout(r, 2000));    // let the sheet action and its autosave finish
   // ux-v2 S6b: a Finishes part with a room typed by hand and tiles laid, and a room card (synthetic, through the UI)
   const addPart = async type => {
     await page.goto(`${srv.url}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
@@ -163,11 +167,15 @@ try {
   const room = await addPart('myhouse.room');
   await new Promise(r => setTimeout(r, 2500));
   if (!fin || !room || !(await page.evaluate(() => !!document.querySelector('.rm')))) throw new Error(`could not create the Finishes / room parts (${fin}, ${room})`);
-  console.log(`audit parts: ${fin}, ${room}`);
+  // ux-v2 S4b: a Site part (the New part sheet wires the plan to it)
+  const site = await addPart('myhouse.site');
+  await new Promise(r => setTimeout(r, 2500));   // autosave
+  if (!site) throw new Error('could not create the Site part');
+  console.log(`audit parts: ${fin}, ${room}, ${site}`);
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
-      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet))}`;
+      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site))}`;
       const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
       if (pg.editor) {
         // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh

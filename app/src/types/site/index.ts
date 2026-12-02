@@ -5,7 +5,8 @@
 // background layers (MapBackground), neighbours/roads/trees (SiteFeatures) and a context scene (Scene3D).
 import { definePart, definePlugin, input } from '../../sdk';
 import { commands } from './commands';
-import { checks, outputs } from './compute';
+import { outputs } from './compute';
+import { checks } from './checks';
 import { fixtures } from './fixtures';
 import { ICON, SITE, SitePartSchema } from './model';
 

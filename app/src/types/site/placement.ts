@@ -116,11 +116,28 @@ export interface EdgeCheck {
   /** true/false = windows or doors face this edge; null = no opening data (4 m assumed). */
   openings: boolean | null;
   setback_mm: number;
+  /** What sets `required_mm`: a drawn setback line, or WT 2026 § 11 for a wall with / without openings (or assumed). */
+  rule: 'setback' | 'openings' | 'blank' | 'assumed';
   warn: boolean;
 }
 export interface PlacementCheck { outside: boolean; parcel: string | null; edges: EdgeCheck[]; warnings: string[] }
 
-const fmtM = (mm: number) => (mm / 1000).toFixed(2).replace('.', ',');
+/** Citation of the rule behind an edge's minimum (English UI; WT 2026 with the former WT 2002 paragraph). */
+export function edgeBasis(e: Pick<EdgeCheck, 'rule'>): { kind: 'regulation'; label: string } {
+  if (e.rule === 'setback') return { kind: 'regulation', label: 'Setback line drawn for this plot (local plan or decision)' };
+  if (e.rule === 'blank') return { kind: 'regulation', label: 'WT 2026 §11 ust. 1 (formerly WT 2002 §12 ust. 1 pkt 2)' };
+  return { kind: 'regulation', label: 'WT 2026 §11 ust. 2 pkt 1 (formerly WT 2002 §12 ust. 1 pkt 1)' };
+}
+/** One sentence explaining the minimum of an edge. */
+export function edgeWhy(e: Pick<EdgeCheck, 'rule'>): string {
+  return e.rule === 'setback' ? 'the setback line drawn for this plot'
+    : e.rule === 'blank' ? 'a wall without windows or doors must be at least 3 m from the boundary'
+    : e.rule === 'openings' ? 'a wall with windows or doors facing the boundary must be at least 4 m from it'
+    : 'no window data from the plan, so a wall with windows is assumed (4 m)';
+}
+
+/** Metres with two decimals (English: decimal point). */
+export const fmtM = (mm: number) => (mm / 1000).toFixed(2);
 
 /** Does any window/door face boundary segment a–b from the wall nearest to it? (all PCS mm) */
 function facingOpenings(openings: OpeningLite[], a: XY, b: XY, dist_mm: number): boolean {
@@ -148,7 +165,7 @@ export function placementCheck(p: SitePart, footprintPcs: XY[] | null | undefine
   const host = own.find(o => inside(o.ring)) ?? own.find(o => footprintPcs.some(q => pointInPolygon(q, o.ring))) ?? own[0];
   const outside = !inside(host.ring);
   const warnings: string[] = [];
-  if (outside) warnings.push('Część obrysu budynku leży poza granicą działki.');
+  if (outside) warnings.push('Part of the building is outside the plot boundary.');
   const edges: EdgeCheck[] = host.ring.map((a, i) => {
     const b = host.ring[(i + 1) % host.ring.length];
     const d = Math.round(Math.min(...footprintPcs.map(q => distToSegment(q, a, b))));
@@ -156,11 +173,9 @@ export function placementCheck(p: SitePart, footprintPcs: XY[] | null | undefine
     const wt = op === false ? WT_BLANK_WALL_MM : WT_WITH_OPENINGS_MM;
     const sb = Math.max(0, ...p.setbacks.filter(s => s.parcel === host.x.id && (!s.edges || s.edges.includes(i))).map(s => s.distance_mm));
     const required = Math.max(wt, sb);
-    return { parcel: host.x.id, edge: i, distance_mm: d, required_mm: required, openings: op, setback_mm: sb, warn: outside || d < required - 0.5 };
+    const rule: EdgeCheck['rule'] = sb > 0 && sb >= wt ? 'setback' : op === false ? 'blank' : op ? 'openings' : 'assumed';
+    return { parcel: host.x.id, edge: i, distance_mm: d, required_mm: required, openings: op, setback_mm: sb, rule, warn: outside || d < required - 0.5 };
   });
-  for (const e of edges) if (!outside && e.warn) {
-    const why = e.setback_mm >= e.required_mm && e.setback_mm > 0 ? 'linia odsunięcia' : e.openings === false ? 'WT 2026 § 11 ust. 1: ściana bez otworów' : e.openings ? 'WT 2026 § 11 ust. 2: ściana z oknami/drzwiami' : 'WT 2026 § 11 ust. 2: przyjęto ścianę z oknami/drzwiami';
-    warnings.push(`Bok ${e.edge + 1}: ${fmtM(e.distance_mm)} m od granicy – wymagane ${fmtM(e.required_mm)} m (${why}).`);
-  }
+  for (const e of edges) if (!outside && e.warn) warnings.push(`Boundary ${e.edge + 1}: ${fmtM(e.distance_mm)} m from the building – at least ${fmtM(e.required_mm)} m required (${edgeBasis(e).label}).`);
   return { outside, parcel: host.x.id, edges, warnings };
 }
