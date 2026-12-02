@@ -12,7 +12,7 @@ import { CRS_LABEL, GRID_CRS, type GridCrs } from '../../../contracts/geo';
 import type { FeatureInfo, ImportedFile, SourceInfo } from '../../../contracts/external';
 import { Banner, Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../../sdk/ui/kit';
 import type { SitePart } from '../model';
-import type { EdgeCheck } from '../placement';
+import type { EdgeCheck } from '../boundary';
 import type { BalanceRow } from './balance';
 import type { SiteTool, Topic } from './chrome';
 
@@ -49,7 +49,9 @@ export interface SitePaneModel {
   setRole(id: string, role: 'own' | 'neighbour'): void;
   removeParcel(id: string): void;
   showParcel(id: string): void;
-  setbacks: { dist: string; setDist(v: string): void; edges: number[]; toggleEdge(i: number): void; add(): void; remove(id: string): void; ownEdges: number };
+  setbacks: { dist: string; setDist(v: string): void; kind: 'setback' | 'allow15' | 'allow0'; setKind(v: 'setback' | 'allow15' | 'allow0'): void; edges: number[]; toggleEdge(i: number): void; add(): void; remove(id: string): void; ownEdges: number };
+  /** What lies beyond each side of the own plot. */
+  edgeRoles: { roles: ('neighbour' | 'road')[]; set(i: number, role: 'neighbour' | 'road'): void } | null;
   goTo: { text: string; set(v: string): void; go(): void };
   // building
   rotation: number | null; setRotation(deg: number): void;
@@ -130,7 +132,7 @@ function PlotSection({ m }: { m: SitePaneModel }) {
     {m.edges.length > 0 && <section className="st-sec" aria-labelledby="st-dist-h">
       <h3 id="st-dist-h">Distances to the boundaries</h3>
       <ul className="st-list" data-testid="st-distances">{m.edges.map(d => <li key={`${d.parcel}-${d.edge}`} className={d.warn ? 'warn' : ''} data-edge={d.edge + 1}>
-        Boundary {d.edge + 1}: <strong>{n2(d.distance_mm / 1000)} m</strong> (min. {n2(d.required_mm / 1000, 1)} m{d.rule === 'setback' ? ', setback line' : d.openings === null ? ', windows assumed' : d.openings ? ', wall with windows' : ', wall without windows'})</li>)}</ul>
+        Boundary {d.edge + 1}{d.role === 'road' ? ' (road)' : ''}: <strong>{n2((d.warn ? d.wall_mm : d.distance_mm) / 1000)} m</strong> ({d.rule === 'none' ? 'no minimum' : `min. ${n2(d.required_mm / 1000, 1)} m`}{d.rule === 'setback' ? ', setback line' : d.rule === 'assumed' ? ', windows assumed' : d.rule === 'openings' ? ', wall with windows' : d.rule === 'blank' ? ', wall without windows' : ''}{d.exception ? (d.exception === 'allowance' ? ', local plan allows closer' : ', plot up to 16 m wide') : ''}{d.warn && d.consider ? ' – to consider' : ''})</li>)}</ul>
       {m.outside && <p className="st-meta warn">Part of the building is outside the plot.</p>}
       <p className="st-meta">Dashed lines on the map show these distances (red: too close). Remarks are listed in Check.</p>
     </section>}
@@ -153,13 +155,19 @@ function PlotSection({ m }: { m: SitePaneModel }) {
       </li>)}</ul>
     </section>}
     <PropsSection tier="more" kind="site-plot" marked={p.setbacks.length > 0}>
+      {own && m.edgeRoles && <fieldset className="st-edges st-roles"><legend>Beyond each side</legend>
+        {m.edgeRoles.roles.map((r, i) => <Select key={i} label={`Side ${i + 1}`} value={r} onChange={v => m.edgeRoles!.set(i, v as 'neighbour' | 'road')} disabled={ro}
+          options={[{ value: 'neighbour', label: 'Neighbouring building plot' }, { value: 'road', label: 'Road (not a building plot)' }]} />)}
+      </fieldset>}
       {own && <>
-        <Input label="Setback line: distance from the boundary (m)" inputMode="decimal" value={m.setbacks.dist} onChange={e => m.setbacks.setDist(e.target.value)} disabled={ro} />
+        <Select label="From the local plan" value={m.setbacks.kind} onChange={v => m.setbacks.setKind(v as 'setback' | 'allow15' | 'allow0')} disabled={ro}
+          options={[{ value: 'setback', label: 'Setback line (keep at least …)' }, { value: 'allow15', label: 'Allows a blank wall at 1.5 m' }, { value: 'allow0', label: 'Allows a blank wall on the boundary' }]} />
+        {m.setbacks.kind === 'setback' && <Input label="Setback line: distance from the boundary (m)" inputMode="decimal" value={m.setbacks.dist} onChange={e => m.setbacks.setDist(e.target.value)} disabled={ro} />}
         <fieldset className="st-edges"><legend>Sides (none = all)</legend>
           {Array.from({ length: m.setbacks.ownEdges }, (_, i) => <Checkbox key={i} label={String(i + 1)} checked={m.setbacks.edges.includes(i)} onChange={() => m.setbacks.toggleEdge(i)} disabled={ro} />)}
         </fieldset>
-        <Row><Button onClick={m.setbacks.add} disabled={ro}>Add setback line</Button></Row>
-        {p.setbacks.length > 0 && <ul className="st-list">{p.setbacks.map(s => <li key={s.id}>{n2(s.distance_mm / 1000, 1)} m {s.edges ? `(sides ${s.edges.map(e => e + 1).join(', ')})` : '(all sides)'} <Button size="sm" variant="ghost" onClick={() => m.setbacks.remove(s.id)} disabled={ro}>Remove</Button></li>)}</ul>}
+        <Row><Button onClick={m.setbacks.add} disabled={ro}>{m.setbacks.kind === 'setback' ? 'Add setback line' : 'Add allowance'}</Button></Row>
+        {p.setbacks.length > 0 && <ul className="st-list">{p.setbacks.map(s => <li key={s.id}>{s.kind === 'allowance' ? `Allowed: blank wall ${s.distance_mm ? `at ${n2(s.distance_mm / 1000, 1)} m` : 'on the boundary'}` : `${n2(s.distance_mm / 1000, 1)} m`} {s.edges ? `(sides ${s.edges.map(e => e + 1).join(', ')})` : '(all sides)'} <Button size="sm" variant="ghost" onClick={() => m.setbacks.remove(s.id)} disabled={ro}>Remove</Button></li>)}</ul>}
       </>}
       <Input label="Go to a place (latitude, longitude)" placeholder="52.2297, 21.0122" value={m.goTo.text} onChange={e => m.goTo.set(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') m.goTo.go(); }} />
       <Row><Button onClick={m.goTo.go}>Go</Button></Row>

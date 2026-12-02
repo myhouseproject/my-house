@@ -1,6 +1,6 @@
 // Site context outputs – pure and deterministic (no network: Live layers are published as references that viewers
 // resolve through the external sources service at display time).
-//   site        SitePlacement@1.0.0 – geo-reference, parcels, setbacks (+ offset lines), zoning, placed footprint
+//   site        SitePlacement@1.1.0 – geo-reference, parcels, setbacks (+ offset lines), zoning, placed footprint, facades
 //   terrain     Terrain@1.0.0       – imported height grid in PCS, or a flat 'assumed' ground around the plot
 //   background  MapBackground@1.0.0 – background layers (live source refs, imported images) with attribution
 //   features    SiteFeatures@1.0.0  – neighbour buildings (with heights), roads, trees, utilities in PCS
@@ -75,16 +75,31 @@ export function offsetPolygon(poly: XY[], dist: (i: number) => number): XY[] {
 // ---------- outputs ----------
 const ownParcelsPcs = (p: SitePart) => (p.geo ? p.parcels.map(x => ({ x, outline: x.outline.map(q => rxy(toPcs(p.geo!, x.crs, q))) })) : []);
 
-/** Windows / doors of the connected plan (PCS mm) for the boundary check – an extra key on the SitePlacement payload
- *  (`footprintOpenings`, not in SitePlacement@1.0.0; requested as an additive 1.1 field – INTERFACE_REQUESTS UXV2-S4b). */
-export function openingsOf(levels: LevelInput[]): { type: 'window' | 'door' | 'passage'; footprint: XY[] }[] | null {
-  if (!levels.some(l => Array.isArray(l.openings))) return null;
-  return levels.flatMap(l => (l.openings ?? []).filter(o => Array.isArray(o?.footprint) && o.footprint.length >= 2).map(o => ({ type: o.type, footprint: (o.footprint as XY[]).map(rxy) })));
+/** Outside walls of the connected plan (exterior walls and frozen walls, PCS mm) with an openings flag – SitePlacement 1.1
+ *  `facades`. An opening belongs to its host wall (Geometry.Level `host` urn), else to the wall whose footprint holds its
+ *  centre – never to a direction guessed from the opening's own outline. `openings: null` = the plan gives no openings
+ *  list (unknown); a flag per wall, so moving a window along its wall does not change the payload. */
+export function facadesOf(levels: LevelInput[]): { urn?: string; footprint: XY[]; openings: boolean | null }[] {
+  const out: { urn?: string; footprint: XY[]; openings: boolean | null }[] = [];
+  for (const l of levels) {
+    const known = Array.isArray(l.openings);
+    const ops = (l.openings ?? []).filter(o => o.type !== 'passage' && Array.isArray(o.footprint) && o.footprint.length >= 2);
+    const walls = [...l.walls.filter(w => w.kind !== 'partition').map(w => ({ urn: w.urn as string | undefined, footprint: w.footprint as XY[] })), ...(l.frozen ?? []).map(f => ({ urn: undefined, footprint: f.footprint as XY[] }))];
+    const centre = (pts: XY[]): XY => [pts.reduce((t, q) => t + q[0], 0) / pts.length, pts.reduce((t, q) => t + q[1], 0) / pts.length];
+    const hosted = new Set<number>();
+    ops.forEach(o => {
+      let k = o.host ? walls.findIndex(w => w.urn === o.host) : -1;
+      if (k < 0) { const c = centre(o.footprint as XY[]); k = walls.findIndex(w => w.footprint.length >= 3 && (pointInPolygon(c, w.footprint) || w.footprint.some((q, i) => distToSegment(c, q, w.footprint[(i + 1) % w.footprint.length]) <= 50))); }
+      if (k >= 0) hosted.add(k);
+    });
+    walls.forEach((w, k) => { if (w.footprint.length >= 3) out.push({ ...(w.urn ? { urn: w.urn } : {}), footprint: w.footprint.map(rxy), openings: known ? hosted.has(k) : null }); });
+  }
+  return out;
 }
 
-export function sitePlacement(p: SitePart, ws: string, comp: string, levels: LevelInput[]): SitePlacement & { footprintOpenings?: { type: 'window' | 'door' | 'passage'; footprint: XY[] }[] } {
+export function sitePlacement(p: SitePart, ws: string, comp: string, levels: LevelInput[]): SitePlacement {
   const b = buildingOf(levels);
-  const openings = b ? openingsOf(levels) : null;
+  const facades = b ? facadesOf(levels) : [];
   const parcels = ownParcelsPcs(p);
   return {
     ...(p.geo ? { geo: geoReference(p.geo) } : {}),
@@ -96,14 +111,14 @@ export function sitePlacement(p: SitePart, ws: string, comp: string, levels: Lev
       ...(x.county ? { county: x.county } : {}), ...(x.voivodeship ? { voivodeship: x.voivodeship } : {}),
       ...(x.source ? { source: x.source } : {}), status: x.status,
     })),
-    setbacks: p.setbacks.map(s => {
+    setbacks: p.setbacks.filter(s => s.kind !== 'allowance').map(s => {
       const par = parcels.find(q => q.x.id === s.parcel);
       const line = par ? [offsetPolygon(par.outline, i => (!s.edges || s.edges.includes(i) ? s.distance_mm : 0))] : undefined;
       return { id: s.id, parcel: s.parcel, distance_mm: s.distance_mm, ...(s.edges ? { edges: [...s.edges] } : {}), ...(s.label ? { label: s.label } : {}), ...(line && line[0].length >= 3 ? { line } : {}) };
     }),
     zoning: p.zoning.map(z => ({ id: z.id, title: z.title, text: z.text, attrs: { ...z.attrs }, ...(z.source ? { source: z.source } : {}) })),
     ...(b ? { footprint: b.outline } : {}),
-    ...(openings ? { footprintOpenings: openings } : {}),
+    ...(facades.length ? { facades } : {}),
     ...(p.parcels.length ? { status: p.parcels.some(x => x.status === 'to_verify') ? 'to_verify' as const : p.parcels.some(x => x.status === 'assumed') ? 'assumed' as const : 'measured' as const } : { status: 'assumed' as const }),
   };
 }

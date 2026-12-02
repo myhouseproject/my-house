@@ -891,6 +891,8 @@ FLOWS['site-plot'] = async (page, base, vp) => {
   const r0 = await remarks();
   if (!r0.includes(`${d0} m from boundary`)) throw new Error(`the Check pane does not name the drawn distance ${d0} m: ${r0.slice(0, 300)}`);
   if (!/WT 2026 §11/.test(r0)) throw new Error('the boundary remark has no WT 2026 §11 basis');
+  // walls 1.2 m from the side boundaries: below 1.5 m no exception applies (not even "no 16 × 16 m square") → To fix
+  if (!/To fix/.test(r0)) throw new Error(`the boundary remark is not "To fix": ${r0.slice(0, 200)}`);
   // 4. rotate by keyboard (Move building is armed after placing): ] three times → the remark follows the drawing
   await page.focus('[data-canvas-focus]');
   if ((await page.$eval('[data-testid="rcmd-move"]', b => b.getAttribute('aria-pressed'))) !== 'true') { await page.keyboard.press('m'); await sleep(200); }

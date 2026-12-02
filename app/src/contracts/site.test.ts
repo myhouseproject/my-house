@@ -86,9 +86,13 @@ const terrain = (): TerrainT => ({
 describe('site contracts', () => {
   it('are registered with a changelog', () => {
     for (const c of [SitePlacement, Terrain, MapBackground, SiteFeatures]) {
-      expect(contracts.get(c.id)?.version).toBe('1.0.0');
+      expect(contracts.get(c.id)?.version).toBe(c.id === 'SitePlacement' ? '1.1.0' : '1.0.0');
       expect(CHANGELOG[c.id]?.[0]?.version).toBe('1.0.0');
     }
+    // ux-v2 S4b: SitePlacement 1.1.0 adds optional `facades`; 1.0.0 stays registered
+    expect(CHANGELOG.SitePlacement.at(-1)?.version).toBe('1.1.0');
+    expect(contracts.resolve('SitePlacement@1.0.0')?.version).toBe('1.0.0');
+    expect(SitePlacement.schema.safeParse({ parcels: [], status: 'assumed', facades: [{ footprint: [[0, 0], [1, 0], [1, 1]], openings: null }] }).success).toBe(true);
   });
   it('terrain: grid size is validated, bilinear height, mesh skips missing cells', () => {
     expect(Terrain.schema.safeParse(terrain()).success).toBe(true);

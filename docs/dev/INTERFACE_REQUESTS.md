@@ -1827,11 +1827,23 @@ same field frame as `Input`, keeps line breaks; used for the room card's Notes.
   `<ws>/<site>#parcel-<id>`; remark ids are per edge (`site.boundary.<parcel>.<edge>`) so the Check pane updates in
   place. e2e `site-plot` asserts the Check pane names the drawn distance before and after a keyboard rotation and
   after Ctrl Z.
-- **Request (contracts owner, additive SitePlacement@1.1):** the check needs the plan's windows/doors, but `CheckDef.run`
-  sees only the part and its own outputs. The site output now carries an extra key `footprintOpenings: { type,
-  footprint }[]` (PCS mm) next to `footprint`. Contract validation is non-strict (safeParse keeps the payload), so this
-  is invisible to consumers; please register it as an optional field in SitePlacement 1.1.
-- **Boot bundle:** `checks.ts` pulls `placement.ts` into the type definition (boot) – +2.0 KB gz (340.3 → 342.3 KB).
+- **Contract (done here, additive, AGENTS.md rule 3): SitePlacement@1.1.0** (`contracts/site.ts`, `contracts/index.ts`,
+  `contracts/site.test.ts`) – optional `facades: { urn?, footprint, openings: boolean | null }[]`: the outside walls of the
+  placed building with a per-wall openings flag (null = the plan gives no window data). 1.0.0 stays registered
+  (SUPERSEDED_V1). Chosen over a site-private extra key: a check can only read the part's own declared outputs, and a
+  per-wall FLAG (not the openings) means moving a window along its wall does not re-hash `site` for consumers (model,
+  garden) – only wall geometry (which already changes `footprint`) or the first / last opening of a wall does.
+- **Boundary check after the code review (`types/site/boundary.ts`, boot):** per outside wall and per plot side, segment to
+  polygon both ways (reflex plot corners), 4 m for a wall with windows/doors FACING the side (host wall direction,
+  never the opening's outline), 3 m otherwise; side roles (`ParcelPart.edgeRoles`, command `site.setEdgeRole`:
+  neighbouring building plot – default – or road: no WT minimum, setback line only); exceptions for blank walls
+  (`SetbackPart.kind: 'allowance'` from the local plan: 1.5 m or on the boundary; plot ≤ 16 m wide along its marked
+  road side); unconfirmed exceptions for blank walls at ≥ 1.5 m or on the boundary (no local plan notes, unmarked
+  narrow plot, no 16 × 16 m square – unverified) → "To consider"; a windowed wall below 4 m is always "To fix"; ≤ 50 mm = on the boundary, never outside; worst violation per side. The "Move the
+  building away" fix is simulated with the same check and offered only when it clears the side without a new
+  warning; otherwise the remark says the plot is too narrow for both minimum distances. Citations keep "verify in
+  WT 2026" where paragraph numbers are not verified.
+- **Boot bundle:** the check needs only `boundary.ts`; the editor-only placement helpers (`placement.ts`) stay lazy.
 - **Moved out of the editor:** the `st-toolbar` icon row and the `st-side` tab panel (Parcel · Placement · Layers ·
   Context · Terrain · Sun · Files) are gone. The sections live in the Properties pane, opened by the ribbon
   (Insert › Background map → layers, Neighbouring buildings → surroundings, Terrain heights → terrain; Check › Sun and

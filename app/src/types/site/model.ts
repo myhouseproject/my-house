@@ -30,6 +30,10 @@ export const ParcelPart = z.object({
   number: z.string().max(40).optional(), region: z.string().max(120).optional(), commune: z.string().max(120).optional(),
   county: z.string().max(120).optional(), voivodeship: z.string().max(60).optional(), teryt: z.string().max(40).optional(),
   role: z.enum(['own', 'neighbour']).default('own'),
+  /** What lies beyond each side (index i = outline[i] → outline[i+1]): 'neighbour' – a neighbouring building plot (the WT
+   *  minimum distances apply; the default), 'road' – a road or other land that is not a building plot (no WT minimum;
+   *  the building line comes from the local plan as a setback line). */
+  edgeRoles: z.array(z.enum(['neighbour', 'road']).nullable()).max(5000).optional(),
   source: SourceStamp.optional(),
   status: z.enum(['measured', 'project', 'assumed', 'to_verify']).default('measured'),
 });
@@ -72,7 +76,10 @@ export const LayerPart = z.object({
 });
 export type LayerPart = z.infer<typeof LayerPart>;
 
-export const SetbackPart = z.object({ id: Id, parcel: Id, distance_mm: z.number().positive().max(100000), edges: z.array(z.number().int().min(0)).optional(), label: z.string().max(80).optional() });
+/** A line from the local plan (or a decision) for some / all sides of a plot. kind 'setback' (default): the building must
+ *  stay at least `distance_mm` away. kind 'allowance': the local plan ALLOWS a wall without windows / doors closer than
+ *  the WT minimum – at `distance_mm` (1 500) or on the boundary (0); it never raises a minimum. */
+export const SetbackPart = z.object({ id: Id, parcel: Id, distance_mm: z.number().min(0).max(100000), edges: z.array(z.number().int().min(0)).optional(), label: z.string().max(80).optional(), kind: z.enum(['setback', 'allowance']).optional() });
 export const ZoningPart = z.object({ id: Id, title: z.string().max(200), text: z.string().max(4000), attrs: z.record(z.string().max(500)).default({}), source: SourceStamp.optional() });
 
 export const SitePartSchema = z.object({

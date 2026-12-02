@@ -25,7 +25,8 @@ import { MapView, type LayerIssue, type MapData, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
 import { findPlot } from './search';
-import { angleDiff, footprintCentre, placeCentred, placementCheck, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
+import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
+import { placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
 import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle } from './manual';
 import { buildSiteChrome, ICON, type SiteTool, type Topic } from './ui/chrome';
@@ -137,8 +138,7 @@ export default function SiteEditor(props: EditorProps) {
   const feats = useMemo(() => featuresOut(part, ws, compId), [part, ws, compId]);
   const geoRef = part.geo ? geoReference(part.geo) : null;
   const sun = useMemo(() => (geoRef ? sunPosition(geoRef.lonLat[0], geoRef.lonLat[1], part.sun.date, part.sun.time) : null), [geoRef?.lonLat[0], geoRef?.lonLat[1], part.sun.date, part.sun.time]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const openings = useMemo(() => (levels.some(l => Array.isArray(l.openings)) ? levels.flatMap(l => (l.openings ?? []).filter(o => Array.isArray(o?.footprint)).map(o => ({ type: o.type, footprint: o.footprint as XY[] }))) : null), [levels]);
-  const check = useMemo(() => placementCheck(part, building?.outline, openings), [part, building, openings]);
+  const check = useMemo(() => placementCheck(part, building?.outline, (site.facades as Wall[] | undefined) ?? null), [part, building, site]);
   const pivot: XY = building ? footprintCentre(building.outline) : [0, 0];
 
   // ---------- selection (URNs: <ws>/<part>#building, #parcel-<id>; honours ?sel= on open) ----------
@@ -175,18 +175,7 @@ export default function SiteEditor(props: EditorProps) {
       contours: showContours && part.terrain && part.geo ? contours(terrain, cstep).map(s => ({ a: pcsToView(s.a), b: pcsToView(s.b), major: Math.abs(s.level % (cstep * 5)) < 1 })) : [],
       ...(houseOutline && building ? { house: { walls: building.walls.map(w => w.map(pcsToView)), outline: houseOutline, center: pcsToView(footprintCentre(building.outline)) } } : {}),
       shadows,
-      distances: building && part.geo ? check.edges.map(d => {
-        const par = site.parcels.find(p => p.id === d.parcel);
-        if (!par) return null;
-        const a = par.outline[d.edge] as XY, b = par.outline[(d.edge + 1) % par.outline.length] as XY;
-        let best: XY = building.outline[0], bd = Infinity, foot: XY = a;
-        for (const q of building.outline) {
-          const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, tt = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2));
-          const f: XY = [a[0] + tt * dx, a[1] + tt * dy], dd = Math.hypot(q[0] - f[0], q[1] - f[1]);
-          if (dd < bd) { bd = dd; best = q; foot = f; }
-        }
-        return { a: pcsToView(best), b: pcsToView(foot), text: `${n2(d.distance_mm / 1000)} m`, warn: d.warn };
-      }).filter((x): x is NonNullable<typeof x> => !!x) : [],
+      distances: building && part.geo ? check.edges.map(d => ({ a: pcsToView(d.near[0]), b: pcsToView(d.near[1]), text: `${n2(d.distance_mm / 1000)} m`, warn: d.warn })) : [],
       draft, ...(marker ? { marker } : {}),
       grid: !showMap || !part.layers.some(l => l.visible),
       selected: selected === 'building' ? 'building' : selParcel,
@@ -320,7 +309,9 @@ export default function SiteEditor(props: EditorProps) {
   };
   const onMoveHouse = useStableFn((d: XY) => nudge(d[0], d[1]));
   const onRotateHouse = useStableFn((d: number) => rotate(d));
-  const onNudge = useStableFn((d: XY, r: number) => { if (r) rotate(r, true); else nudge(d[0], d[1], true); });
+  /** Keyboard moves / turns are announced politely (status bar live region) with the distance to the nearest boundary. */
+  const announce = useRef<string | null>(null);
+  const onNudge = useStableFn((d: XY, r: number) => { announce.current = r ? 'Building rotated' : 'Building moved'; if (r) rotate(r, true); else nudge(d[0], d[1], true); });
   const onSelectAt = useStableFn((p: XY) => {
     if (mapData.house && pointInPolygon(p, mapData.house.outline)) { selectId('building'); return; }
     const hit = [...mapData.parcels].sort((a, b) => Number(b.own) - Number(a.own)).find(x => pointInPolygon(p, x.ring));
@@ -477,6 +468,7 @@ export default function SiteEditor(props: EditorProps) {
   const [layerPick, setLayerPick] = useState('');
   const [sbDist, setSbDist] = useState('4');
   const [sbEdges, setSbEdges] = useState<number[]>([]);
+  const [sbKind, setSbKind] = useState<'setback' | 'allow15' | 'allow0'>('setback');
   const [geoForm, setGeoForm] = useState<{ e?: string; n?: string; crs?: GridCrs }>({});
   const ownParcel = part.parcels.find(p => p.role === 'own');
   const ownPcsRing = check.parcel ? (site.parcels.find(p => p.id === check.parcel)?.outline as XY[] | undefined) ?? null : (ownPcs[0]?.outline as XY[] | undefined) ?? null;
@@ -505,11 +497,18 @@ export default function SiteEditor(props: EditorProps) {
     removeParcel: id => run('site.removeParcel', { id }, 'Remove plot'),
     showParcel: id => revealIds([`parcel:${id}`]),
     setbacks: {
-      dist: sbDist, setDist: setSbDist, edges: sbEdges, toggleEdge: i => setSbEdges(s => (s.includes(i) ? s.filter(x => x !== i) : [...s, i])), ownEdges: ownParcel?.outline.length ?? 0,
-      add: () => { const d = num(sbDist); if (!ownParcel || !d) { warn('Type the setback distance in metres.'); return; } run('site.setSetback', { parcel: ownParcel.id, distance_mm: Math.round(d * 1000), ...(sbEdges.length ? { edges: sbEdges } : {}), label: `${sbDist} m` }, 'Setback line'); },
+      dist: sbDist, setDist: setSbDist, kind: sbKind, setKind: setSbKind, edges: sbEdges, toggleEdge: i => setSbEdges(s => (s.includes(i) ? s.filter(x => x !== i) : [...s, i])), ownEdges: ownParcel?.outline.length ?? 0,
+      add: () => {
+        if (!ownParcel) return;
+        const edges = sbEdges.length ? { edges: sbEdges } : {};
+        if (sbKind !== 'setback') { run('site.setSetback', { parcel: ownParcel.id, distance_mm: sbKind === 'allow15' ? 1500 : 0, kind: 'allowance', ...edges, label: sbKind === 'allow15' ? '1.5 m allowed' : 'on the boundary allowed' }, 'Local plan allowance'); return; }
+        const d = num(sbDist); if (!d) { warn('Type the setback distance in metres.'); return; }
+        run('site.setSetback', { parcel: ownParcel.id, distance_mm: Math.round(d * 1000), ...edges, label: `${sbDist} m` }, 'Setback line');
+      },
       remove: id => run('site.removeSetback', { id }),
     },
     goTo: { text: goTo, set: setGoTo, go },
+    edgeRoles: ownParcel ? { roles: ownParcel.outline.map((_, i) => (ownParcel.edgeRoles?.[i] === 'road' ? 'road' as const : 'neighbour' as const)), set: (i, role) => run('site.setEdgeRole', { parcel: ownParcel.id, edge: i, role }, `Side ${i + 1}: ${role === 'road' ? 'road' : 'neighbouring plot'}`) } : null,
     rotation: part.geo ? Math.round(part.geo.rotationDeg * 100) / 100 : null,
     setRotation: d => { if (part.geo) run('site.setGeo', withRotation(part.geo, d, pivot), `Rotate building to ${n2(d, 2)}°`); },
     level: part.geo ? part.geo.origin.h : null,
@@ -598,6 +597,7 @@ export default function SiteEditor(props: EditorProps) {
   })() : null;
 
   const near = check.edges.length ? check.edges.reduce((a, b) => (b.distance_mm < a.distance_mm ? b : a)) : null;
+  const worst = check.edges.filter(e => e.warn).reduce<typeof near>((a, b) => (!a || b.shortfall_mm > a.shortfall_mm ? b : a), null);
   const hint = busy ? busy
     : tool === 'move' ? 'Drag the building, or use the arrows (Shift: 1 m); [ and ] rotate it by 1° about its centre. Esc ends.'
     : tool === 'place' ? 'Click where the building should stand (Enter: the centre of the map).'
@@ -608,6 +608,11 @@ export default function SiteEditor(props: EditorProps) {
     : selected === 'building' ? 'Building selected. Press M to move it; the on-object toolbar rotates it.'
     : part.geo && building ? 'Drag to pan, + and − zoom. Dashed lines show the distances to the boundaries (red: too close).'
     : 'Drag or use the arrows to pan, + and − zoom. Start with the plot: draw it or find it on the map.';
+  useEffect(() => {
+    if (!announce.current) return;
+    const what = announce.current; announce.current = null;
+    if (near) report(`${what}: nearest boundary ${n2(near.distance_mm / 1000)} m${worst ? `; boundary ${worst.edge + 1} too close (at least ${n2(worst.required_mm / 1000)} m)` : ''}.`);
+  }, [part.geo]);   // eslint-disable-line react-hooks/exhaustive-deps
   const scale = Math.round((view.mpp * 1000 * 96) / 25.4);
   const facts = [
     { id: 'placed', text: part.geo ? 'On the map' : 'Not on a map yet', tone: part.geo ? 'success' as const : 'neutral' as const },
@@ -617,7 +622,7 @@ export default function SiteEditor(props: EditorProps) {
     ...(ro ? [{ id: 'ro', text: 'Read-only', tone: 'warning' as const }] : []),
   ];
   const summary = `Site map: ${part.parcels.length} plot${part.parcels.length === 1 ? '' : 's'}, ${building ? (part.geo ? 'building placed' : 'building not placed') : 'no building connected'}`
-    + (near ? `; nearest boundary ${n2(near.distance_mm / 1000)} m${near.warn ? ` – at least ${n2(near.required_mm / 1000)} m required` : ''}` : '') + '.'
+    + (near ? `; nearest boundary ${n2(near.distance_mm / 1000)} m` : '') + (worst ? `; boundary ${worst.edge + 1} too close: ${n2(worst.wall_mm / 1000)} m, at least ${n2(worst.required_mm / 1000)} m required` : near ? ', all distances meet the minimum' : '') + '.'
     + (selected ? ` Selected: ${label(selected)}.` : '') + ' The full list is in the List pane.';
   const subtitle = topic !== 'plot' ? TOPIC_TITLE[topic] : selected === 'building' ? 'Building selected on the plot' : selParcel ? 'Plot selected on the map' : TOPIC_TITLE.plot;
   const sourceReason = noSvc ? 'Map data sources are not available here.' : null;

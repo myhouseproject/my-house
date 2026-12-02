@@ -25,7 +25,7 @@ const plugin = definePlugin({
         input('files', 'FileSet', '0..n', { pl: 'Pliki (mapy, KML, GML, NMT)', en: 'Files (maps, KML, GML, DEM)' }),
       ],
       outputs: [
-        { name: 'site', contract: 'SitePlacement@1.0.0', cost: 'cheap', label: { pl: 'Położenie i działki', en: 'Placement & parcels' } },
+        { name: 'site', contract: 'SitePlacement@1.1.0', cost: 'cheap', label: { pl: 'Położenie i działki', en: 'Placement & parcels' } },
         { name: 'terrain', contract: 'Terrain@1.0.0', cost: 'heavy', label: { pl: 'Teren', en: 'Terrain' } },
         { name: 'background', contract: 'MapBackground@1.0.0', cost: 'cheap', label: { pl: 'Podkład mapowy', en: 'Map background' } },
         { name: 'features', contract: 'SiteFeatures@1.0.0', cost: 'cheap', label: { pl: 'Obiekty otoczenia', en: 'Context features' } },

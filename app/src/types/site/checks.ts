@@ -5,16 +5,17 @@
 //   site.unplaced            context data loaded but the building is not on the map                → To consider
 //   site.outside             the footprint crosses the own plot boundary                           → To fix
 //   site.boundary.<p>.<e>    distance to boundary e below WT 2026 § 11 (4 m with windows/doors, 3 m without) or below
-//                            a setback line drawn for the plot – with a one-click "move away" fix   → To fix
+//                            a setback line, per wall and side (./boundary.ts) – with a simulated "move away" fix → To fix;
+//                            "To consider" when an exception may apply but the data do not confirm it
 // Texts are English (`text`: title, line break, explanation) with the WT 2026 citation in `basis`; `message` keeps a
 // short plain-text copy for legacy consumers.
 import type { CheckDef, Problem } from '../../sdk';
 import { problemFix } from '../../sdk';
 import type { SitePlacement } from '../../contracts/site';
-import { transform, type XY } from '../../contracts/geo';
-import { sitePart } from './compute';
+import type { XY } from '../../contracts/geo';
+import { sitePart, toPcs } from './compute';
 import { fmtArea, LARGE_PLOT_M2, ringArea } from './manual';
-import { edgeBasis, edgeWhy, fmtM, placementCheck, type OpeningLite } from './placement';
+import { edgeBasis, edgeWhy, fmtM, placementCheck, type EdgeCheck, type Wall } from './boundary';
 import type { SitePart } from './model';
 
 /** URNs the site uses for its own elements (the editor selects them; remarks are pinned to them). */
@@ -22,22 +23,41 @@ export const buildingUrn = (ws: string, comp: string) => `${ws}/${comp}#building
 export const parcelUrn = (ws: string, comp: string, id: string) => `${ws}/${comp}#parcel-${id}`;
 
 const text = (title: string, body: string) => ({ en: `${title}\n${body}` });
+const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 
-/** Grid move (metres E/N) that takes the footprint `need_mm` further from edge `edge` of the own parcel (inward). */
-function awayFrom(p: SitePart, parcel: string, edge: number, need_mm: number): { de: number; dn: number } | null {
-  const x = p.parcels.find(q => q.id === parcel);
-  if (!x || !p.geo) return null;
-  const ring = x.outline.map(q => (x.crs === p.geo!.crs ? q : transform(x.crs, p.geo!.crs, q))) as XY[];
-  const a = ring[edge], b = ring[(edge + 1) % ring.length];
-  if (!a || !b) return null;
-  const area = ring.reduce((s, q, i) => { const r = ring[(i + 1) % ring.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0);
+/**
+ * "Move the building away" for side `e`: the move goes from the side's nearest point towards the building (so a corner
+ * past the side's ends is handled), then along the side's inward normal; each candidate is simulated with the same check
+ * and offered only if it clears this side without a new warning and without leaving the plot.
+ */
+export function awayFix(p: SitePart, footprint: XY[], walls: Wall[] | null, e: EdgeCheck): { de: number; dn: number; by_mm: number } | null {
+  if (!p.geo) return null;
+  const g = p.geo, x = p.parcels.find(q => q.id === e.parcel);
+  if (!x) return null;
+  const ring = x.outline.map(q => toPcs(g, x.crs, q)) as XY[];
+  const a = ring[e.edge], b = ring[(e.edge + 1) % ring.length];
+  const before = placementCheck(p, footprint, walls);
+  const bad = new Set(before.edges.filter(q => q.warn).map(q => q.edge));
+  const area = ring.reduce((t, q, i) => { const r = ring[(i + 1) % ring.length]; return t + q[0] * r[1] - r[0] * q[1]; }, 0);
   const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
-  const nx = (area > 0 ? -dy : dy) / L, ny = (area > 0 ? dx : -dx) / L;   // inward normal
-  const m = need_mm / 1000 + 0.01;
-  return { de: Math.round(nx * m * 1000) / 1000 + 0, dn: Math.round(ny * m * 1000) / 1000 + 0 };
+  const normal: XY = area > 0 ? [-dy / L, dx / L] : [dy / L, -dx / L];
+  const [pb, pq] = e.near, nd = Math.hypot(pb[0] - pq[0], pb[1] - pq[1]);
+  const dirs: XY[] = [...(nd > 1 ? [[(pb[0] - pq[0]) / nd, (pb[1] - pq[1]) / nd] as XY] : []), normal];
+  for (const d of dirs) {
+    const s = e.shortfall_mm + 10;
+    // PCS move → grid move: the building moves by v in PCS, i.e. the origin moves by R(v) in grid metres
+    const th = (g.rotationDeg * Math.PI) / 180, ex: XY = [Math.sin(th), Math.cos(th)], ey: XY = [Math.sin(th + Math.PI / 2), Math.cos(th + Math.PI / 2)];
+    const v: XY = [d[0] * s / 1000, d[1] * s / 1000];
+    const de = r3(v[0] * ex[0] + v[1] * ey[0]), dn = r3(v[0] * ex[1] + v[1] * ey[1]);
+    const moved: SitePart = { ...p, geo: { ...g, origin: { ...g.origin, e: g.origin.e + de, n: g.origin.n + dn } } };
+    const after = placementCheck(moved, footprint, walls);
+    const ok = !after.outside && !after.edges.find(q => q.edge === e.edge)?.warn && after.edges.every(q => !q.warn || bad.has(q.edge));
+    if (ok) return { de, dn, by_mm: s };
+  }
+  return null;
 }
 
-export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefined, opts: { ws?: string; openings?: OpeningLite[] | null } = {}): Problem[] {
+export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefined, opts: { ws?: string; walls?: Wall[] | null } = {}): Problem[] {
   const ws = opts.ws ?? 'local';
   const out: Problem[] = [];
   for (const x of p.parcels.filter(q => q.role === 'own')) {
@@ -52,35 +72,33 @@ export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefi
   if (!p.geo && (p.parcels.length || p.features.length)) out.push({ id: 'site.unplaced', severity: 'info', component: comp,
     message: 'The building is not on the map yet.', text: text('The building is not on the map yet', 'Place it on the plot to check the distances to the boundaries.'),
     basis: { kind: 'practice', label: 'Good practice, not a regulation' } });
-  const c = placementCheck(p, footprint && footprint.length >= 3 ? footprint : null, opts.openings);
-  if (!c.parcel) return out;
+  const fp = footprint && footprint.length >= 3 ? footprint : null;
+  const c = placementCheck(p, fp, opts.walls);
+  if (!c.parcel || !fp) return out;
   const bu = buildingUrn(ws, comp);
   if (c.outside) {
     out.push({ id: 'site.outside', severity: 'error', component: comp, urn: bu, message: 'The building crosses the plot boundary.',
-      text: text('The building crosses the plot boundary', 'Move it inside the plot – drag it with "Move building" or use the arrow keys.') });
+      text: text('The building crosses the plot boundary', 'Move it inside the plot – drag it with "Move building" or use the arrow keys. A wall standing on the boundary is not outside.') });
     return out;
   }
   for (const e of c.edges) {
     if (!e.warn) continue;
-    const short = e.required_mm - e.distance_mm;
-    const move = awayFrom(p, e.parcel, e.edge, short);
-    const title = `Building ${fmtM(e.distance_mm)} m from boundary ${e.edge + 1} – at least ${fmtM(e.required_mm)} m required`;
+    const title = e.onBoundary ? `Building on boundary ${e.edge + 1} – at least ${fmtM(e.required_mm)} m required` : `Building ${fmtM(e.wall_mm)} m from boundary ${e.edge + 1} – at least ${fmtM(e.required_mm)} m required`;
+    const fix = e.consider ? null : awayFix(p, fp, opts.walls ?? null, e);
+    const body = `Here ${edgeWhy(e)}.` + (e.consider ? ` ${e.consider}` : '') + (!e.consider && !fix ? ' The plot is too narrow for both minimum distances – check the plan or ask about an exception in the local plan.' : '');
     out.push({
-      id: `site.boundary.${e.parcel}.${e.edge}`, severity: 'warning', component: comp, urn: bu,
-      message: `${title}.`,
-      text: text(title, `Here ${edgeWhy(e)}. Exceptions (WT 2026 §11 ust. 3): the local plan allows building closer, or the wall stands on the boundary.`),
-      basis: edgeBasis(e),
-      ...(move ? { fix: problemFix(`Move the building ${fmtM(short + 10)} m away`, ws, comp, 'site.nudgeGeo', move) } : {}),
+      id: `site.boundary.${e.parcel}.${e.edge}`, severity: e.consider ? 'info' : 'warning', component: comp, urn: bu,
+      message: `${title}.`, text: text(title, body), basis: edgeBasis(e),
+      ...(fix ? { fix: problemFix(`Move the building ${fmtM(fix.by_mm)} m away`, ws, comp, 'site.nudgeGeo', { de: fix.de, dn: fix.dn }) } : {}),
     });
   }
   return out;
 }
 
-type SiteOut = SitePlacement & { footprintOpenings?: OpeningLite[] };
 export const checks: CheckDef[] = [{
   id: 'site.placement',
   run: (ctx, parts, outs) => {
-    const s = outs.site as SiteOut | undefined;
-    return siteProblems(sitePart(parts), ctx.componentId, s?.footprint as XY[] | undefined, { ws: ctx.workspace, openings: s?.footprintOpenings ?? null });
+    const s = outs.site as SitePlacement | undefined;
+    return siteProblems(sitePart(parts), ctx.componentId, s?.footprint as XY[] | undefined, { ws: ctx.workspace, walls: (s?.facades as Wall[] | undefined) ?? null });
   },
 }];

@@ -4,8 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { projectToGrid, trueNorthOnPlanDeg, type XY } from '../../contracts/geo';
 import { frameOf } from './compute';
 import { SAMPLE } from './fixtures';
-import { SitePartSchema, type SitePart } from './model';
-import { angleDiff, defaultRotation, footprintCentre, longAxis, placeCentred, placementCheck, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
+import { angleDiff, defaultRotation, footprintCentre, longAxis, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): XY[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const HOUSE = rect(0, 0, 12000, 9000);   // PCS mm, long along plan x
@@ -76,41 +75,3 @@ describe('default bearing follows the parcel', () => {
   });
 });
 
-describe('placement check (WT 2026 § 11 + setbacks)', () => {
-  const site = (geo: SitePart['geo'], setbacks: SitePart['setbacks'] = []): SitePart => SitePartSchema.parse({ ...SAMPLE, geo, setbacks });
-  it('fixture house: inside, ≥ 5 m from every edge, no warnings', () => {
-    const r = placementCheck(site(SAMPLE.geo), HOUSE);
-    expect(r.outside).toBe(false);
-    expect(r.edges.map(e => e.distance_mm).sort((a, b) => a - b)).toEqual([5000, 10000, 18000, 21000]);
-    expect(r.edges.every(e => e.required_mm === 4000 && e.openings === null)).toBe(true);
-    expect(r.warnings).toEqual([]);
-  });
-  it('3,5 m from the north boundary: warns with 4 m (unknown openings) but not with a blank wall', () => {
-    const g = { ...SAMPLE.geo!, origin: { ...SAMPLE.geo!.origin, n: 459331.5 } };
-    const r = placementCheck(site(g), HOUSE);
-    const north = r.edges.find(e => e.distance_mm === 3500)!;
-    expect(north.warn).toBe(true);
-    expect(r.warnings.join(' ')).toMatch(/3\.50 m from the building – at least 4\.00 m required \(WT 2026 §11 ust\. 2/);
-    expect(north.rule).toBe('assumed');
-    // window in the wall at plan y≈0 (the north wall, rotation 90 → plan −y is north)
-    const win = { type: 'window' as const, footprint: rect(4000, 0, 5500, 300) };
-    expect(placementCheck(site(g), HOUSE, [win]).edges.find(e => e.distance_mm === 3500)).toMatchObject({ openings: true, required_mm: 4000, warn: true });
-    // window only in the south wall → the north wall is blank → 3 m suffices
-    const south = { type: 'window' as const, footprint: rect(4000, 8700, 5500, 9000) };
-    expect(placementCheck(site(g), HOUSE, [south]).edges.find(e => e.distance_mm === 3500)).toMatchObject({ openings: false, required_mm: 3000, warn: false, rule: 'blank' });
-  });
-  it('a setback line larger than WT wins; outside the parcel is flagged', () => {
-    const r = placementCheck(site(SAMPLE.geo, [{ id: 's1', parcel: SAMPLE.parcels[0].id, distance_mm: 6000 }]), HOUSE);
-    expect(r.edges.find(e => e.distance_mm === 5000)).toMatchObject({ required_mm: 6000, warn: true });
-    expect(r.warnings[0]).toMatch(/Setback line/);
-    expect(r.edges.find(e => e.distance_mm === 5000)?.rule).toBe('setback');
-    const out = placementCheck(site({ ...SAMPLE.geo!, origin: { ...SAMPLE.geo!.origin, n: 459338 } }), HOUSE);
-    expect(out.outside).toBe(true);
-    expect(out.warnings[0]).toMatch(/outside the plot boundary/);
-    expect(out.edges.every(e => e.warn)).toBe(true);
-  });
-  it('no geo / no own parcel / no footprint → nothing to check', () => {
-    expect(placementCheck(site(null), HOUSE).edges).toEqual([]);
-    expect(placementCheck(site(SAMPLE.geo), null).edges).toEqual([]);
-  });
-});

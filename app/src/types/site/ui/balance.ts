@@ -3,7 +3,7 @@
 // shares need surfaces (driveway, terrace, lawn) that no part draws yet: shown as "—" with the reason.
 import type { XY } from '../../../contracts/geo';
 import { polygonArea } from '../../../contracts/geo';
-import type { EdgeCheck } from '../placement';
+import type { EdgeCheck } from '../boundary';
 
 export interface BalanceRow { id: string; label: string; value: string; hint?: string; tone?: 'ok' | 'warn' }
 
@@ -15,6 +15,8 @@ export function plotBalance(plotPcs: XY[] | null, footprintPcs: XY[] | null, edg
   const plot = plotPcs && plotPcs.length >= 3 ? Math.abs(polygonArea(plotPcs)) / 1e6 : null;
   const foot = footprintPcs && footprintPcs.length >= 3 ? Math.abs(polygonArea(footprintPcs)) / 1e6 : null;
   const near = edges.length ? edges.reduce((a, b) => (b.distance_mm < a.distance_mm ? b : a)) : null;
+  // the state follows ANY side that fails; the value then shows the worst violation, not merely the smallest distance
+  const worst = edges.filter(e => e.warn).reduce<EdgeCheck | null>((a, b) => (!a || b.shortfall_mm > a.shortfall_mm ? b : a), null);
   const surfaces = 'Not counted yet: driveways, terraces and green areas are not drawn in this project.';
   return [
     { id: 'plot', label: 'Plot area', value: plot !== null ? m2(plot) : '—', ...(plot === null ? { hint: 'Draw the plot or find it on the map.' } : {}) },
@@ -23,7 +25,10 @@ export function plotBalance(plotPcs: XY[] | null, footprintPcs: XY[] | null, edg
       ...(plot && foot !== null ? { hint: 'Compare with the limit of the local plan.' } : { hint: 'Needs the plot and the building.' }) },
     { id: 'green', label: 'Biologically active area', value: '—', hint: surfaces },
     { id: 'paved', label: 'Paved surfaces', value: '—', hint: surfaces },
-    { id: 'nearest', label: 'Nearest boundary', value: near ? `${(near.distance_mm / 1000).toFixed(2)} m` : '—',
-      ...(near ? { tone: near.warn ? 'warn' as const : 'ok' as const, hint: near.warn ? `At least ${(near.required_mm / 1000).toFixed(2)} m required – see Check.` : 'Distances meet the minimum.' } : { hint: 'Place the building on the plot.' }) },
+    worst
+      ? { id: 'nearest', label: `Too close: boundary ${worst.edge + 1}`, value: `${(worst.wall_mm / 1000).toFixed(2)} m`, tone: 'warn' as const,
+        hint: `At least ${(worst.required_mm / 1000).toFixed(2)} m required${worst.consider ? ' unless an exception applies' : ''} – see Check.` }
+      : { id: 'nearest', label: 'Nearest boundary', value: near ? `${(near.distance_mm / 1000).toFixed(2)} m` : '—',
+        ...(near ? { tone: 'ok' as const, hint: 'All distances meet the minimum.' } : { hint: 'Place the building on the plot.' }) },
   ];
 }
