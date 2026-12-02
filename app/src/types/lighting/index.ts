@@ -5,7 +5,6 @@
 import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { checks, measures, outputs } from './compute';
-import { fixtures } from './fixtures';
 import { ICON, LightingPart, PART, TYPE_ID, emptyPart } from './model';
 
 const plugin = definePlugin({
@@ -39,7 +38,7 @@ const plugin = definePlugin({
   definition: { parts: { [PART]: definePart(LightingPart, 1) }, create: () => ({ [PART]: emptyPart() }) },
   outputs, commands, checks, measures,
   ui: { editor: () => import('./editor') },
-  fixtures: async () => fixtures(plugin)(),
+  fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });
 
 export default plugin;

@@ -7,7 +7,6 @@
 import { OPTIONS_PART, OptionsPartSchema, definePart, definePlugin, input, output, withOptions } from '../../sdk';
 import { commands } from './commands';
 import { checks, measures, optionMeasures, optionSummary, outputs } from './compute';
-import { fixtures } from './fixtures';
 import { CLADDING, CladdingPart, FINISHES, FinishesPart, ICON, emptyCladding, emptyFinishes, migrateOptionsPart } from './model';
 
 const base = definePlugin({
@@ -51,7 +50,7 @@ const base = definePlugin({
   checks,
   measures,
   ui: { editor: () => import('./editor') },
-  fixtures: async () => fixtures(plugin)(),
+  fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });
 
 // Options A/B/C through sdk/options (R2-F-01): finishes.yaml is the optioned part; `cladding.option.*` commands and the

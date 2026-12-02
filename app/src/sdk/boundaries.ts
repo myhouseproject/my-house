@@ -32,6 +32,23 @@ export function importsOf(source: string): string[] {
   return ts.preProcessFile(source, true, true).importedFiles.map(f => f.fileName);
 }
 
+/** Value (non-type) static imports and re-exports of a module file – what a bundler pulls in eagerly; dynamic
+ *  import() and `import type` are left out (boot budget guard, sdk/bootgraph.test.ts). */
+export function staticImports(file: string): string[] {
+  const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false);
+  const out: string[] = [];
+  for (const st of sf.statements) {
+    if (ts.isImportDeclaration(st)) {
+      const c = st.importClause;
+      if (c?.isTypeOnly) continue;
+      const named = c?.namedBindings;
+      if (c && !c.name && named && ts.isNamedImports(named) && named.elements.length && named.elements.every(e => e.isTypeOnly)) continue;
+      out.push((st.moduleSpecifier as ts.StringLiteral).text);
+    } else if (ts.isExportDeclaration(st) && st.moduleSpecifier && !st.isTypeOnly) out.push((st.moduleSpecifier as ts.StringLiteral).text);
+  }
+  return out;
+}
+
 const isTest = (f: string) => /\.test\.tsx?$/.test(f);
 const pkgName = (spec: string) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]);
 

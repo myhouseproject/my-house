@@ -1,0 +1,47 @@
+// Boot budget guard (docs/dev/editor-contract.md "Boot budget"): what the registry statically imports from types/*
+// is in the boot chunk – every type's manifest, part schemas, compute, checks and commands. Fixtures (synthetic
+// data), editors and other React views must stay behind a dynamic import(). The per-type KB budget after a build is
+// enforced by docs/dev/perf/bundle-size.mjs (boot-cost.mjs); this test gives the same signal without a build.
+import { existsSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { staticImports } from './boundaries';
+
+const src = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+function resolve(from: string, spec: string): string | undefined {
+  if (!spec.startsWith('.')) return undefined;
+  const base = join(dirname(from), spec);
+  return [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')].find(p => existsSync(p) && !p.endsWith('/') && /\.(tsx?|json)$/.test(p));
+}
+
+/** Every module statically reachable from sdk/catalog.ts (the registry the boot chunk builds). */
+function bootGraph(): string[] {
+  const seen = new Set<string>(), stack = [join(src, 'sdk/catalog.ts')];
+  while (stack.length) {
+    const f = stack.pop()!;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    if (f.endsWith('.json')) continue;
+    for (const s of staticImports(f)) { const r = resolve(f, s); if (r) stack.push(r); }
+  }
+  return [...seen].map(f => relative(src, f).split('\\').join('/')).sort();
+}
+
+describe('boot budget: what the registry pulls into the boot chunk', () => {
+  const graph = bootGraph();
+  it('reaches every built-in type (sanity)', () => {
+    expect(graph.filter(f => /^types\/[^/]+\/index\.ts$/.test(f)).length).toBeGreaterThan(15);
+  });
+  it('no fixtures, synthetic fixture data or demo data statically (use fixtures: async () => (await import(\'./fixtures\')).fixtures(plugin)())', () => {
+    expect(graph.filter(f => /(^|\/)fixtures?([-.][^/]*)?\.(ts|json)$|fixture-[^/]*\.ts$|\/fixtures\//.test(f) && f.startsWith('types/'))).toEqual([]);
+  });
+  it('no editors or other React views from types/* (ui.editor: () => import(\'./editor\'))', () => {
+    expect(graph.filter(f => f.startsWith('types/') && (f.endsWith('.tsx') || /\/editor\//.test(f)))).toEqual([]);
+  });
+  it('one interiors kit: types/*/kit.ts re-export kernel/interiors/kit.ts instead of copying it', () => {
+    for (const f of graph.filter(f => /^types\/[^/]+\/kit\.ts$/.test(f)))
+      expect(staticImports(join(src, f)), f).toEqual(['../../kernel/interiors/kit']);
+  });
+});

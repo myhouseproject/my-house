@@ -3,7 +3,6 @@ import { definePart, definePlugin, input, output } from '../../sdk';
 import type { CaptureHook } from '../../sdk/capture';
 import { commands } from './commands';
 import { checks, measures, outputs } from './compute';
-import { fixtures } from './fixtures';
 import { ICON, READINGS, ReadingsPart, migrateV1 } from './model';
 
 /** `ui.capture` = the phone Capture flow (E13-F02-S01) through the shell's Capture ⊕ hook (sdk/capture.ts, IR-F-02). */
@@ -34,7 +33,7 @@ const plugin = definePlugin({
   checks,
   measures,
   ui,
-  fixtures: async () => fixtures(plugin)(),
+  fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });
 
 export default plugin;
