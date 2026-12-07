@@ -90,7 +90,9 @@ export function tileQuantity(product: ProductInfo, pieces: readonly Piece[], are
   const area = area_mm2 / 1e6;
   const tiles = full + cut - reused;
   const byArea = coverage > 0 ? Math.ceil(area * (1 + opts.wastePct / 100) / coverage - 1e-9) : 0;
-  const order = Math.max(tiles, byArea);
+  // m5 (acceptance-5): the waste allowance applies to the tiles in the layout too, rounded UP (24 × 1.10 = 26.4 → 27)
+  const byLayout = Math.ceil(tiles * (1 + opts.wastePct / 100) - 1e-9);
+  const order = Math.max(byLayout, byArea);
   const pack = product.pack;
   const boxes = pack?.pcs ? Math.ceil(order / pack.pcs) : pack?.m2 && coverage ? Math.ceil((order * L * W / 1e6) / pack.m2 - 1e-9) : undefined;
   const depth = Math.max(2, (product.thickness_mm ?? 9) - 1);
@@ -99,7 +101,7 @@ export function tileQuantity(product: ProductInfo, pieces: readonly Piece[], are
   const grout = isTile && L && W && j > 0 ? r1(area * groutRate(L, W, j, depth)) : undefined;
   const derivation = [
     `${r2(area)} m² netto; ${full} całych + ${cut} docinanych${reused ? ` − ${reused} z odzysku` : ''} = ${tiles} szt. w układzie`,
-    `zamówienie = max(${tiles}, ⌈${r2(area)} × ${(1 + opts.wastePct / 100).toFixed(2)} / ${coverage.toFixed(4)} m²⌉ = ${byArea}) = ${order} szt.`,
+    `zamówienie = max(⌈${tiles} × ${(1 + opts.wastePct / 100).toFixed(2)}⌉ = ${byLayout}, ⌈${r2(area)} × ${(1 + opts.wastePct / 100).toFixed(2)} / ${coverage.toFixed(4)} m²⌉ = ${byArea}) = ${order} szt.`,
     boxes !== undefined ? (pack?.pcs ? `opakowania ⌈${order} / ${pack.pcs}⌉ = ${boxes}` : `opakowania ⌈${r2(order * L * W / 1e6)} m² / ${pack?.m2} m²⌉ = ${boxes}`) : 'brak danych opakowania',
     adhesive !== undefined ? `klej ${adhesiveRate(Math.max(L, W))} kg/m² × ${r2(area)} = ${adhesive} kg` : '',
     grout !== undefined ? `fuga (L+W)/(L·W)·${j}·${depth}·1,6 × ${r2(area)} = ${grout} kg` : '',

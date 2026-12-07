@@ -107,7 +107,15 @@ export function roomSheet(part: RoomPart, inputs: ResolvedInputs): RoomSheet {
 }
 
 // ---------- drawings ----------
-const SERVICE: Record<string, string> = { socket: 'G', switch: 'W', light: 'L', data: 'D', water_cold: 'ZW', water_hot: 'CW', waste: 'K', gas: 'Gaz', heating: 'CO', other: '•' };
+/** "tile-750x600" / "catalog:wc-compact" → "Tile 750x600" / "Wc compact" – a product slug made readable. */
+export const productName = (p: string) => { const t = frag(p).split(':').pop()!.replace(/[-_]+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : p; };
+function boxAt(c: P, w: number, d: number, deg: number): P[] {
+  const a = (deg * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a);
+  return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => [c[0] + x * co - y * si, c[1] + x * si + y * co] as P);
+}
+// English abbreviations (acceptance-5 language), explained by the legend under the drawing
+const SERVICE: Record<string, string> = { socket: 'S', switch: 'SW', light: 'L', data: 'D', water_cold: 'CW', water_hot: 'HW', waste: 'W', gas: 'G', heating: 'H', other: '•' };
+const SERVICE_NAME: Record<string, string> = { socket: 'socket', switch: 'switch', light: 'light', data: 'data', water_cold: 'cold water', water_hot: 'hot water', waste: 'waste', gas: 'gas', heating: 'heating' };
 interface LevelIn { walls?: { urn: string; kind: string; footprint: P[] }[] }
 
 function emptyDrawing(title: string): Drawing { return { units: 'mm', layers: [], items: [], title }; }
@@ -147,7 +155,7 @@ export function roomPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
       const toC: P = [c[0] - A[0], c[1] - A[1]], l = Math.hypot(toC[0], toC[1]) || 1;
       b.text('corners', [A[0] + (toC[0] / l) * 250, A[1] + (toC[1] / l) * 250], w.corners![0], { size: 3, bold: true });
       b.text('walls', [mid[0] - nrm[0] * outward * 300, mid[1] - nrm[1] * outward * 300], w.label, { size: 2.5, color: '#555' });
-      if (w.status === 'assumed' || w.status === 'to_verify') assumed.push({ urn: w.urn, label: `${r.id} ${w.label}: ${'wymiary'}`, status: w.status });
+      if (w.status === 'assumed' || w.status === 'to_verify') assumed.push({ urn: w.urn, label: `${r.name || r.id} ${w.label}: dimensions`, status: w.status });
     }
   } else {
     for (let i = 0; i < poly.length; i++) {
@@ -157,18 +165,25 @@ export function roomPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
       b.text('corners', [a[0] + (c[0] - a[0]) * 0.08, a[1] + (c[1] - a[1]) * 0.08], `N${i + 1}`, { size: 3, bold: true });
     }
   }
-  for (const sp of inputPayloads<ServicePointSetIn>(inputs, 'services').flatMap(x => x.points).filter(x => sameRoom(x.room, r.urn))) {
+  const sps = inputPayloads<ServicePointSetIn>(inputs, 'services').flatMap(x => x.points).filter(x => sameRoom(x.room, r.urn));
+  for (const sp of sps) {
     b.circle('services', sp.position, 1.6, { paper: true, pen: 'outline', fill: '#fff', pick: sp.urn, cat: 'services' });
     b.text('services', sp.position, SERVICE[sp.kind] ?? '•', { size: 1.6, bold: true, cat: 'services' });
   }
+  const kinds = [...new Set(sps.map(x => x.kind))].filter(k => SERVICE_NAME[k]);
+  if (kinds.length) { const ys = poly.map(q => q[1]), xs = poly.map(q => q[0]); b.text('services', [Math.min(...xs), Math.max(...ys) + 900], kinds.map(k => `${SERVICE[k]} ${SERVICE_NAME[k]}`).join(' · '), { size: 2, anchor: 'start', cat: 'services' }); }
   for (const f of inputPayloads<PlacementSetIn>(inputs, 'placements').flatMap(x => x.placements).filter(x => sameRoom(x.room, r.urn))) {
-    b.circle('fixtures', [f.transform.x_mm, f.transform.y_mm], 1.2, { paper: true, pen: 'thin', pick: f.urn, cat: 'furniture' });
-    b.text('fixtures', [f.transform.x_mm, f.transform.y_mm], `   ${frag(f.product)}`, { size: 1.8, anchor: 'start', cat: 'furniture' });
+    // fixtures drawn as their outline with a readable name (acceptance-5 D: product names, never slugs)
+    const sz = (f as { size_mm?: { w: number; d: number } }).size_mm, at: P = [f.transform.x_mm, f.transform.y_mm];
+    const fp = (f as { footprint?: P[] }).footprint ?? (sz ? boxAt(at, sz.w, sz.d, f.transform.rotDeg ?? 0) : undefined);
+    if (fp) b.polygon('fixtures', fp, { pen: 'outline', fill: '#fff', pick: f.urn, cat: 'furniture' });
+    else b.circle('fixtures', at, 1.2, { paper: true, pen: 'thin', pick: f.urn, cat: 'furniture' });
+    b.text('fixtures', at, (f as { label?: string }).label ?? productName(f.product), { size: 1.8, cat: 'furniture' });
   }
-  b.text('tag', c, `${r.id ?? frag(r.urn)} ${r.name}`, { size: 3.5, bold: true, baseline: 'bottom' });
+  b.text('tag', c, r.name || (r.id ?? frag(r.urn)), { size: 3.5, bold: true, baseline: 'bottom' });
   b.text('tag', c, `${fmtArea(r.area_m2)} m²${r.clearHeight_mm ? ` · h = ${fmtLen(r.clearHeight_mm, unit)}` : ''}`, { size: 2.5, baseline: 'top' });
-  if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: `${r.id ?? frag(r.urn)}: ${'obrys pomieszczenia'}`, status: r.status });
-  return b.drawing({ title: `${r.id ?? frag(r.urn)} ${r.name} – plan`, datum: 'finished faces, corners N1…', status: r.status, scale: 50, ...(assumed.length ? { assumed } : {}) });
+  if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: `${r.name || (r.id ?? frag(r.urn))}: room outline`, status: r.status });
+  return b.drawing({ title: `${r.name || (r.id ?? frag(r.urn))} – plan`, datum: 'finished faces, corners N1…', status: r.status, scale: 50, ...(assumed.length ? { assumed } : {}) });
 }
 
 /** Wall unfolding (cross or strip). */

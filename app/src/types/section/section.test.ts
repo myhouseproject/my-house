@@ -3,6 +3,7 @@ import { computeOutput } from '../../sdk';
 import { snapCut } from './compute';
 import type { Drawing } from '../../sdk/drawing';
 import section from './index';
+import { SectionPart, migrateSectionV1 } from './model';
 import { lineIntervals, markText, minus, projectNorth, viewDir } from './compute';
 import { applyCommand } from '../../sdk';
 
@@ -29,8 +30,11 @@ describe('section (E17-F01-S01)', () => {
     const titles = all.items.filter(i => i.layer === 'title').map(i => i.text);
     expect(titles).toEqual(['NORTH ELEVATION', 'EAST ELEVATION', 'SOUTH ELEVATION', 'WEST ELEVATION']);
     expect(all.items.some(i => i.layer === 'roof')).toBe(true);
-    const s = computeOutput(section, e.component, 'view', e.inputs) as Drawing;
+    const s = computeOutput(section, e.component, 'elevationS', e.inputs) as Drawing;
     expect(s.items.some(i => i.layer === 'openings')).toBe(true);
+    // acceptance-5 B: the section stays the section; the added elevation is its own drawing
+    expect((computeOutput(section, e.component, 'view', e.inputs) as Drawing).items.filter(i => i.layer === 'title').map(i => i.text)[0]).toMatch(/^SECTION/);
+    expect((computeOutput(section, e.component, 'elevationN', e.inputs) as Drawing).items.every(i => i.kind === 'text')).toBe(true);
     expect(viewDir('N')).toEqual([-0, 1]);
   });
   it('one project north: elevations follow the floor plan north (Geometry.Level@1.4 northDeg in the building levels), not a section setting', async () => {
@@ -103,7 +107,7 @@ describe('section content for permit drawings (architect review B4)', () => {
   });
   it('elevations: plinth down to the terrain, terrain / eaves / ridge marks, title and scale', async () => {
     const [, , one] = (await section.fixtures!()).cases;
-    const d = computeOutput(section, { ...one.component, parts: { 'section.yaml': { ...(one.component.parts['section.yaml'] as object), mode: 'elevation', direction: 'S' } } }, 'view', one.inputs) as Drawing;
+    const d = computeOutput(section, { ...one.component, parts: { 'section.yaml': { ...(one.component.parts['section.yaml'] as object), elevations: ['S'] } } }, 'elevationS', one.inputs) as Drawing;
     expect(d.items.some(i => i.layer === 'walls' && i.points.some(p => p[1] === -300) && i.points.some(p => p[1] === 0))).toBe(true);
     const marks = texts(d, 'levels').filter(t => t !== '▼');
     expect(marks.some(t => /ground/.test(t)) && marks.some(t => /ridge/.test(t)) && marks.some(t => /eaves/.test(t))).toBe(true);
@@ -131,15 +135,28 @@ describe('section line snapping (UX batch 3)', () => {
   });
 });
 
+describe('part v2 migration (acceptance-5 B)', () => {
+  it('a part turned into an elevation gets its section back and keeps the elevation alongside', () => {
+    expect(migrateSectionV1({ mode: 'elevation', direction: 'S', name: 'A-A', cut: { a: [0, 0], b: [1000, 0] } })).toEqual({ mode: 'section', direction: 'S', name: 'A-A', cut: { a: [0, 0], b: [1000, 0] }, elevations: ['S'] });
+    expect(migrateSectionV1({ mode: 'section', name: 'B-B' })).toEqual({ mode: 'section', name: 'B-B' });
+  });
+  it('the Elevation command of older histories adds the elevation instead of replacing the section', async () => {
+    const [c] = (await section.fixtures!()).cases;
+    const out = applyCommand(section, c.component, 'section.setProps', { mode: 'elevation', direction: 'S' }) as Record<string, SectionPart>;
+    expect(out['section.yaml']).toMatchObject({ mode: 'section', elevations: ['S'] });
+  });
+});
+
 describe('acceptance test B5: extents, scales, marks, elevation dimensions, label collisions', () => {
   const texts = (d: Drawing, layer?: string) => d.items.filter(i => i.kind === 'text' && (!layer || i.layer === layer)).map(i => (i.text ?? '').trim());
   const one = async (extra: object = {}) => {
     const [, , c] = (await section.fixtures!()).cases;
-    return computeOutput(section, { ...c.component, parts: { 'section.yaml': { ...(c.component.parts['section.yaml'] as object), ...extra } } }, 'view', c.inputs) as Drawing;
+    const port = (extra as { elevations?: string[] }).elevations ? `elevation${(extra as { elevations: string[] }).elevations[0]}` : 'view';
+    return computeOutput(section, { ...c.component, parts: { 'section.yaml': { ...(c.component.parts['section.yaml'] as object), ...extra } } }, port, c.inputs) as Drawing;
   };
   it('the full extents hold the level-mark labels, the title and the bottom dimension row (nothing cropped)', async () => {
     const { drawingExtents, drawingBounds, composeView, primsBounds } = await import('../../sdk/drawing');
-    for (const d of [await one(), await one({ mode: 'elevation', direction: 'S' })]) {
+    for (const d of [await one(), await one({ elevations: ['S'] })]) {
       for (const scale of [50, 100, 150]) {
         const e = drawingExtents(d, scale), g = drawingBounds(d);
         expect(e[0]).toBeLessThan(g[0]);   // labels reach left of the geometry
@@ -173,7 +190,7 @@ describe('acceptance test B5: extents, scales, marks, elevation dimensions, labe
     for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(279);
   });
   it('elevation: overall dimension wall corner to wall corner, roof overhangs dimensioned separately', async () => {
-    const d = await one({ mode: 'elevation', direction: 'S' });
+    const d = await one({ elevations: ['S'] });
     const dims = d.items.filter(i => i.kind === 'dimension' && i.layer === 'dims' && i.points[0][1] === i.points[1][1]);
     const len = (i: Drawing['items'][number]) => Math.abs(i.points[1][0] - i.points[0][0]);
     const walls = d.items.filter(i => i.layer === 'walls' && i.pen === 'outline').flatMap(i => i.points.map(p => p[0]));

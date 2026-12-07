@@ -4,7 +4,7 @@
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
 import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, bbox, lastSeg, onWall, r1, readRooms, roomById, wallOf } from './kit';
-import { CONTRACT_KIND, DEFAULTS, KIND_LABEL, PART, type PlumbingPart, type Point, type PointKind, type RequestLoose } from './model';
+import { CONTRACT_KIND, DEFAULTS, KIND_LABEL, PART, TAG_LEGEND, tagOf, type PlumbingPart, type Point, type PointKind, type RequestLoose } from './model';
 
 export interface RPoint { p: Point; room?: RoomGeo; wall?: WallGeo; pos: Pt; height: number; placed: boolean; u?: number; corner?: string }
 export interface Req { r: RequestLoose; room?: RoomGeo; wall?: WallGeo; resolvedBy?: string; host?: { wall: string; u: number; from: 'start' }; kind: PointKind }
@@ -65,15 +65,16 @@ export function plumberSheet(ctx: ComputeContext, a: Analysis) {
   for (const x of a.points.filter(p => p.placed)) {
     sym(x, x.pos, 'points');
     const lp: Pt = x.wall ? onWall(x.wall, x.u!, 260) : [x.pos[0] + 150, x.pos[1] - 150];
-    d.add('labels', 'text', [lp], { text: `${x.p.id} h${Math.round(x.height)}` });
+    d.add('labels', 'text', [lp], { text: `${tagOf(x.p)} h${Math.round(x.height)}` });
     if (x.wall) {   // plan dimension from the named corner along the finished face
       const c0 = x.p.host!.from === 'end' ? x.wall.length : 0;
-      d.add('dims', 'dimension', [onWall(x.wall, c0, -120), onWall(x.wall, x.u!, -120)], { text: `${Math.round(x.p.host!.u)} od ${x.corner}` });
+      d.add('dims', 'dimension', [onWall(x.wall, c0, -120), onWall(x.wall, x.u!, -120)], { text: `${Math.round(x.p.host!.u)} from ${x.corner}` });
     }
   }
   for (const q of a.requests.filter(q => !q.resolvedBy)) { const at = q.wall && q.host ? onWall(q.wall, q.host.u, 120) : q.r.position; d.add('requests', 'circle', [at, [at[0] + 110, at[1]]], { style: { stroke: '#6D28D9', width_mm: 0.25, dash: [2, 1.5] } }); d.add('requests', 'text', [at], { text: '?' }); }
   // elevations
   const b = bbox(a.ctx.rooms.flatMap(r => r.polygon));
+  if (a.points.length) d.add('labels', 'text', [[b[0], b[1] - 400]], { text: TAG_LEGEND });
   let y0 = b[3] + 1200;
   for (const room of a.ctx.rooms) {
     const walls = room.walls.filter(w => a.points.some(x => x.wall?.surface === w.surface));
@@ -91,7 +92,7 @@ export function plumberSheet(ctx: ComputeContext, a: Analysis) {
       pts.forEach((x, i) => {
         const at: Pt = [x0 + x.u!, B - x.height];
         sym(x, at, 'elev');
-        d.add('labels', 'text', [[at[0] + 90, at[1] - 90]], { text: x.p.id });
+        d.add('labels', 'text', [[at[0] + 90, at[1] - 90]], { text: tagOf(x.p) });
         const fromEnd = x.p.host!.from === 'end';
         d.add('dims', 'dimension', [[fromEnd ? x0 + w.length : x0, B + 250 + i * 160], [at[0], B + 250 + i * 160]], { text: String(Math.round(x.p.host!.u)) });
         d.add('dims', 'dimension', [[at[0] + 150, B], [at[0] + 150, at[1]]], { text: String(Math.round(x.height)) });
@@ -130,7 +131,7 @@ export const outputs: Record<string, OutputDef> = {
           { id: 'height_mm', label: { pl: 'Wysokość', en: 'Height' }, type: 'number', unit: 'mm', digits: 0 }, { id: 'dn', label: 'DN', type: 'number', digits: 0 },
           { id: 'label', label: { pl: 'Opis', en: 'Label' }, type: 'string' },
         ],
-        rows: a.points.map(x => ({ id: x.p.id, cells: { point: x.p.id, kind: KIND_LABEL[x.p.kind].pl, room: x.room?.id ?? x.p.room, wall: x.wall?.id ?? null, corner: x.corner ?? null, offset_mm: x.p.host?.u ?? null, height_mm: r1(x.height), dn: x.p.dn ?? null, label: x.p.label ?? null }, status: x.placed ? x.p.status : 'to_verify' as const })),
+        rows: a.points.map(x => ({ id: x.p.id, cells: { point: tagOf(x.p), kind: KIND_LABEL[x.p.kind].en, room: x.room?.id ?? x.p.room, wall: x.wall?.id ?? null, corner: x.corner ?? null, offset_mm: x.p.host?.u ?? null, height_mm: r1(x.height), dn: x.p.dn ?? null, label: x.p.label ?? null }, status: x.placed ? x.p.status : 'to_verify' as const })),
         status: 'project',
       };
     },
@@ -140,7 +141,7 @@ export const outputs: Record<string, OutputDef> = {
     compute(ctx, parts) {
       const by = new Map<string, Point[]>();
       for (const x of part(parts).points) { const k = `${x.kind}-dn${x.dn ?? DEFAULTS[x.kind].dn}`; by.set(k, [...(by.get(k) ?? []), x]); }
-      return { lines: [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, xs]) => ({ id: `wk.${k}`, item: `${KIND_LABEL[xs[0].kind].pl} DN${xs[0].dn ?? DEFAULTS[xs[0].kind].dn}`, unit: 'pcs' as const, qty: xs.length, scope: xs.map(x => urnOf(ctx, x.id)), status: 'project' as const, derivation: `${xs.length} szt.` })), status: 'project' };
+      return { lines: [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, xs]) => ({ id: `wk.${k}`, item: `${KIND_LABEL[xs[0].kind].en} DN${xs[0].dn ?? DEFAULTS[xs[0].kind].dn}`, unit: 'pcs' as const, qty: xs.length, scope: xs.map(x => urnOf(ctx, x.id)), status: 'project' as const, derivation: `${xs.length} pcs` })), status: 'project' };
     },
   },
   sheet: { dependsOn: DEPS, compute: (ctx, parts, inputs) => plumberSheet(ctx, analyze(part(parts), inputs)) },
@@ -150,7 +151,7 @@ export const outputs: Record<string, OutputDef> = {
       const a = analyze(part(parts), inputs); const m = (v: number) => Math.round(v) / 1000;
       const nodes = a.points.filter(x => x.placed).map(x => {
         const z = (x.room?.elevation ?? 0) + x.height, s = x.p.kind === 'riser' ? 60 : 30, h = x.p.kind === 'riser' ? (x.room?.clearHeight ?? 2600) : 60;
-        return { id: `wk-${x.p.id}`, name: `${x.p.id} ${KIND_LABEL[x.p.kind].pl}`, layer: 'plumbing', geometry: { kind: 'box' as const, min: [m(x.pos[0] - s), m(x.pos[1] - s), m(x.p.kind === 'riser' ? (x.room?.elevation ?? 0) : z - h / 2)] as [number, number, number], max: [m(x.pos[0] + s), m(x.pos[1] + s), m(x.p.kind === 'riser' ? (x.room?.elevation ?? 0) + h : z + h / 2)] as [number, number, number] }, material: `wk-${x.p.kind}`, pick: urnOf(ctx, x.p.id), element: urnOf(ctx, x.p.id), owner: ctx.componentId, level: x.room?.level, kind: 'other' as const, status: x.p.status };
+        return { id: `wk-${x.p.id}`, name: `${tagOf(x.p)} ${KIND_LABEL[x.p.kind].en}`, layer: 'plumbing', geometry: { kind: 'box' as const, min: [m(x.pos[0] - s), m(x.pos[1] - s), m(x.p.kind === 'riser' ? (x.room?.elevation ?? 0) : z - h / 2)] as [number, number, number], max: [m(x.pos[0] + s), m(x.pos[1] + s), m(x.p.kind === 'riser' ? (x.room?.elevation ?? 0) + h : z + h / 2)] as [number, number, number] }, material: `wk-${x.p.kind}`, pick: urnOf(ctx, x.p.id), element: urnOf(ctx, x.p.id), owner: ctx.componentId, level: x.room?.level, kind: 'other' as const, status: x.p.status };
       });
       return { units: 'm', nodes, materials: (Object.keys(COLORS) as PointKind[]).map(k => ({ id: `wk-${k}`, color: COLORS[k] })), status: 'project' };
     },

@@ -5,6 +5,7 @@ import * as pdfjs from 'pdfjs-dist';
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs';
 import { SAFE_DOC_OPTIONS, inventory } from './core';
 import type { DocReq, DocRes } from './protocol';
+import { PDF_DATA_OPTIONS } from '../../../sdk/pdfData';
 
 (globalThis as unknown as { pdfjsWorker: unknown }).pdfjsWorker = pdfWorker;
 const isPdf = (b: Uint8Array) => String.fromCharCode(...b.subarray(0, Math.min(1024, b.length))).includes('%PDF-');
@@ -18,7 +19,7 @@ class NoFilters { addFilter() { return 'none'; } addHCMFilter() { return 'none';
 
 const open = (data: Uint8Array) => {
   if (!isPdf(data)) throw new Error('Plik nie jest PDF / not a PDF');
-  return pdfjs.getDocument({ data, ...SAFE_DOC_OPTIONS, isOffscreenCanvasSupported: true, CanvasFactory: Canvases, FilterFactory: NoFilters } as never).promise;
+  return pdfjs.getDocument({ data, ...SAFE_DOC_OPTIONS, ...PDF_DATA_OPTIONS, isOffscreenCanvasSupported: true, CanvasFactory: Canvases, FilterFactory: NoFilters } as never).promise;
 };
 const docs = new Map<string, Promise<pdfjs.PDFDocumentProxy>>();
 const post = (m: DocRes) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);

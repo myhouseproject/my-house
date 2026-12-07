@@ -7,13 +7,13 @@ const plugin = definePlugin({
   manifest: {
     id: 'myhouse.schedule', version: '1.3.0',
     name: { pl: 'Zestawienie', en: 'Schedule' },
-    description: { pl: 'Zestawienia z modelu budynku i okładzin: pomieszczenia, drzwi, okna, ściany, powierzchnie, warstwy, kondygnacje, wykończenia i płytki; lista pól, grupowanie z sumami, filtry, kolumny obliczeniowe z kontrolą jednostek. Eksport CSV i XLSX.', en: 'Schedules from the building model and cladding: rooms, doors, windows, walls, surfaces, layers, levels, finishes and tiles; field list, grouping with subtotals, filters, calculated columns with unit checks. CSV and XLSX export.' },
+    description: { pl: 'Zestawienia z modelu budynku i okładzin: pomieszczenia, drzwi, okna, ściany, powierzchnie, warstwy, kondygnacje, wykończenia i płytki; lista pól, grupowanie z sumami, filtry, kolumny obliczeniowe z kontrolą jednostek. Eksport CSV i XLSX.', en: 'Lists of rooms, doors and windows, walls, finishes and tiles from the building model, with subtotals. Export to Excel.' },
     category: 'deliverables', icon: ICON,
     ports: {
       inputs: [
-        input('semantic', 'SemanticModel', '0..1', { pl: 'Model semantyczny', en: 'Semantic model' }),
+        input('semantic', 'SemanticModel', '0..1', { pl: 'Model semantyczny', en: 'Quantities from the building model' }),
         input('rooms', 'RoomSet', '0..1', { pl: 'Pomieszczenia', en: 'Rooms' }),
-        input('finishes', 'FinishLayout', '0..1', { pl: 'Układ wykończeń (okładziny)', en: 'Finish layout (cladding)' }),
+        input('finishes', 'FinishLayout', '0..1', { pl: 'Układ wykończeń (okładziny)', en: 'Finishes' }),
         input('products', 'ProductRef', '0..n', { pl: 'Produkty (nazwy, ceny)', en: 'Products (names, prices)' }),
       ],
       outputs: [output('table', 'Table', { pl: 'Tabela', en: 'Table' })],

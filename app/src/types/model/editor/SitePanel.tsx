@@ -45,8 +45,8 @@ export function SitePanel({ t, locale, ctx, visible, tilesOn, onTiles, undulatio
   const n = (v: number, d = 1) => v.toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB', { maximumFractionDigits: d });
   const own = ctx.parcels.filter(p => p.own).length;
   return (
-    <section aria-label={t('Otoczenie działki', 'Site context')}>
-      <h4 className="me-sub">{t('Otoczenie działki', 'Site context')}</h4>
+    <section aria-label={t('Otoczenie działki', 'Plot and surroundings')}>
+      <h4 className="me-sub">{t('Otoczenie działki', 'Plot and surroundings')}</h4>
       <dl className="me-kv">
         <dt>{t('Teren', 'Terrain')}</dt><dd>{ctx.terrain ? `${ctx.terrain.kind === 'dsm' ? 'NMPT' : 'NMT'} ${n(ctx.terrain.min, 2)} … ${n(ctx.terrain.max, 2)} m` : '—'}</dd>
         <dt>{t('Działki', 'Parcels')}</dt><dd className="num">{ctx.parcels.length ? `${own} + ${ctx.parcels.length - own}` : '—'}</dd>
@@ -62,7 +62,7 @@ export function SitePanel({ t, locale, ctx, visible, tilesOn, onTiles, undulatio
         {tiles.status === 'loading' && <p className="hint" role="status">{t('Wczytywanie kafli 3D…', 'Loading 3D tiles…')}</p>}
         {tiles.status === 'unavailable' && <p className="hint" role="status">{t('Źródło kafli 3D nie jest skonfigurowane w tej przeglądarce (Źródła danych).', 'The 3D tiles source is not configured in this browser (Data sources).')}</p>}
         {tiles.status === 'error' && <p className="hint" role="alert">{t('Nie udało się wczytać kafli 3D: ', 'Could not load the 3D tiles: ')}{tiles.error}</p>}
-      </>) : (ctx.geo ? <p className="hint">{t('Podkład 3D: dodaj warstwę Google 3D w składniku Otoczenie działki.', '3D backdrop: add a Google 3D layer in the Site context component.')}</p> : null)}
+      </>) : (ctx.geo ? <p className="hint">{t('Podkład 3D: dodaj warstwę Google 3D w składniku Otoczenie działki.', '3D backdrop: add a Google 3D layer in the Plot and surroundings part.')}</p> : null)}
       {ctx.attributions.length > 0 && <p className="hint">{t('Źródła: ', 'Sources: ')}{ctx.attributions.join(' · ')}</p>}
     </section>);
 }

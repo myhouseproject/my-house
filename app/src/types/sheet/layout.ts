@@ -94,7 +94,7 @@ export function placeOn(part: SheetSetPart, target: SheetPart | undefined, d: Dr
   return { newSheet: nextId('A', part.sheets.map(s => s.id)), ...(fp.size !== part.size ? { size: fp.size } : {}), x: Math.round((fresh.x0 + fresh.x1) / 2), y: Math.round((fresh.y0 + fresh.y1 - LABEL) / 2), w: z.w, h: z.h, scale: fp.scale };
 }
 
-export interface ArrangeItem { connector: string; title?: string; scale?: number; keep?: Partial<Pick<ViewportPart, 'center' | 'crop' | 'hidden'>> }
+export interface ArrangeItem { connector: string; title?: string; scale?: number; /** preferred scale of a new item (room drawings 1:20/1:25) */ preferred?: number; keep?: Partial<Pick<ViewportPart, 'center' | 'crop' | 'hidden'>> }
 export interface ArrangePlan { mode: 'perSheet' | 'grid'; sheets: { id: string; title?: string; size?: SheetSetPart['size']; viewports: Omit<ViewportPart, 'id'>[] }[] }
 const DEFAULT_TITLE = /^(Arkusz|Sheet) [A-Z]\d+$/;
 
@@ -120,7 +120,7 @@ export function arrangeViews(part: SheetSetPart, items: ArrangeItem[], drawings:
       const d = drawings.get(it.connector);
       const curSize = sheet?.size ?? part.size, orient = sheet?.orientation ?? part.orientation;
       const kept = it.scale && isStandardScale(it.scale) && fits(viewSize(d, it.scale), usableArea(curSize, orient)) ? it.scale : undefined;
-      const fp = kept ? { size: curSize, scale: kept } : fitPaper(d, curSize, orient, preferred);
+      const fp = kept ? { size: curSize, scale: kept } : fitPaper(d, curSize, orient, it.preferred ?? preferred);
       const area = usableArea(fp.size, orient), scale = fp.scale;
       const z = viewSize(d, scale);
       const tablesBelow = sheet ? takenOn({ ...sheet, viewports: [] }) : [];
@@ -134,7 +134,7 @@ export function arrangeViews(part: SheetSetPart, items: ArrangeItem[], drawings:
     let vps: Omit<ViewportPart, 'id'>[] = [];
     for (const it of items) {
       const d = drawings.get(it.connector);
-      const scale = it.scale && isStandardScale(it.scale) && fits(viewSize(d, it.scale), area) ? it.scale : chooseScale(d, area, preferred);
+      const scale = it.scale && isStandardScale(it.scale) && fits(viewSize(d, it.scale), area) ? it.scale : chooseScale(d, area, it.preferred ?? preferred);
       const z = viewSize(d, scale);
       let c = findSlot(rects, area, z.w, z.h);
       if (!c && vps.length) {

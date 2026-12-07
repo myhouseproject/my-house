@@ -52,6 +52,16 @@ describe('stages (ux-v2 §3.4)', () => {
     // a stage with no parts at all is never Done
     expect(stageStatus({ state: state([], { startingPoint: 'new-house' }), statuses: {}, problems: [] }).every(s => s.state === 'not-started')).toBe(true);
   });
+  it('acceptance-5 N5: plan Done needs walls and rooms; Interiors needs every interior part finished; a placed plot is Done while it waits for a review', () => {
+    const st = state([['site', 'site'], ['plan', 'floorplan'], ['room', 'room'], ['fin', 'cladding']], { startingPoint: 'new-house' });
+    const statuses = { site: { ...fresh('site'), freshness: 'stale' as const }, plan: fresh('plan'), room: fresh('room'), fin: fresh('fin') };
+    const out = stageStatus({ state: st, statuses, problems: [], isComplete: id => id !== 'plan' && id !== 'fin' });
+    expect(out[0].state).toBe('done');          // plot: placed, only "to review"
+    expect(out[1].state).toBe('progress');      // floor plan without walls / rooms
+    expect(out[3].state).toBe('progress');      // one tiled floor is not a finished interior
+    expect(out[3].incomplete).toEqual(['fin']);
+    expect(stageStatus({ state: st, statuses: { ...statuses, site: fresh('site') }, problems: [], isComplete: () => true })[3].state).toBe('done');
+  });
   it('N5: the next step opens the incomplete required part, then adds a missing required type', () => {
     const st = state([['site', 'site'], ['plan', 'floorplan'], ['model', 'model'], ['room', 'room'], ['light', 'lighting'], ['schedule', 'schedule']], { startingPoint: 'new-house' });
     const statuses = Object.fromEntries(Object.keys(st.components).map(id => [id, fresh(id)]));

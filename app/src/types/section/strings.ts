@@ -30,6 +30,7 @@ export const SE = {
   'e.whyNoBuilding': 'There is no building to cut yet – connect the building model in Dependencies.',
   'e.tabSection': { en: 'Section', pl: 'Przekrój' }, 'e.select': 'Select', 'e.line': 'Section line', 'e.auto': 'Line through the building',
   'e.flip': { en: 'Flip view direction', pl: 'Odwróć kierunek patrzenia' }, 'e.elevation': { en: 'Elevation', pl: 'Elewacja' },
+  'e.addElev': 'Add {elev}', 'e.showElev': 'Show {elev}', 'e.reportElev': '{elev} added alongside {name}.',
   'e.tabCheck': 'Check', 'e.check': 'Check the section', 'e.show': 'Show', 'e.scale': 'Scale',
   'e.subStored': 'Section {name} through the building', 'e.subDefault': 'Section {name} – default line through the building', 'e.subNone': 'No section line yet',
   'e.hintSecond': 'Click the second point of the section line. Nearly straight lines (within 7°) are straightened – hold Alt for any angle.',
@@ -42,6 +43,7 @@ export const SE = {
   'e.nothing': 'Nothing to draw yet.',
   // properties
   'p.kind': { en: 'Kind', pl: 'Rodzaj' }, 'p.kindSection': { en: 'Section', pl: 'przekrój' }, 'p.kindElevation': { en: 'Elevation', pl: 'elewacja' },
+  'p.elevations': 'Elevations alongside the section',
   'p.name': { en: 'Name', pl: 'Nazwa' }, 'p.elevation': { en: 'Elevation', pl: 'Elewacja' }, 'p.template': { en: 'View template', pl: 'Szablon' },
   'p.depth': { en: 'View depth', pl: 'Głębokość widoku' }, 'p.depthAll': { en: 'whole building', pl: 'cały budynek' }, 'p.flip': { en: 'Flip view direction', pl: 'Odwróć kierunek patrzenia' },
   'p.ground': { en: 'Ground relative to ±0.00', pl: 'Teren względem ±0,00' }, 'p.abs': { en: '±0.00 above sea level', pl: '±0,00 = [m n.p.m.]' }, 'p.unknown': { en: 'unknown', pl: 'nieznane' },

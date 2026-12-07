@@ -19,7 +19,7 @@ const plugin = definePlugin({
         // declared once the model publishes LevelDefs (kernel-building, E16-F01-S01) – see INTERFACE_REQUESTS.
         input('wallTypes', 'TypeLibrary', '0..1', { pl: 'Typy ścian', en: 'Wall types' }),
       ],
-      outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Level geometry' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }), output('drawing', 'Drawing2D', { pl: 'Rzut – rysunek', en: 'Plan – drawing' })],
+      outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Walls and openings' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }), output('drawing', 'Drawing2D', { pl: 'Rzut – rysunek', en: 'Plan – drawing' })],
     },
     suggestedSources: [{ port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }, { port: 'underlay', fromType: 'myhouse.underlay', fromPort: 'underlay' }],
     capabilities: ['editor2d', 'compute'], maturity: 'basic',

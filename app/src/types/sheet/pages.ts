@@ -5,7 +5,7 @@ import type { SurfaceFinish } from '../../contracts/r2';
 import { productsOf } from '../../contracts/r2b';
 import {
   P_, TITLE_H, TITLE_W, bbox, declutterTexts, finishKind, finishLegend, finishSchedule, composeView, fitScale, fmtArea, fmtLen, framePrims, frameOf, legendPrims, numberCuts, paginateRows, paperSize,
-  placeItems, scaleBarPrims, startPiece, surfaceDrawing, tablePrims, templateOf, titleBlockPrims, wrapText,
+  placeItems, scaleBarPrims, startPiece, surfaceDrawing, tablePrims, templateOf, textWidth, titleBlockPrims, wrapText,
   type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow,
 } from '../../sdk/drawing';
 import { viewportFrame } from './layout';
@@ -190,7 +190,9 @@ function furniture(p: PlannedSheet, part: SheetSetPart, ctx: RenderCtx, index: n
   return { prims, f, w, h };
 }
 
-const productName = (s: Sources) => (id: string) => { const p = s.products.get(id); return p ? `${p.name}${p.nominal ? ` ${p.nominal}` : ''}` : id; };
+/** A product id without a catalogue entry is printed readable ("lib#tile-750x600" → "Tile 750x600"), never as a slug. */
+export const readableId = (id: string) => { const t = frag(id).split(':').pop()!.replace(/[-_]+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : id; };
+const productName = (s: Sources) => (id: string) => { const p = s.products.get(id); return p ? `${p.name}${p.nominal ? ` ${p.nominal}` : ''}` : readableId(id); };
 
 /** SurfaceInput for a finish record (+ SurfaceSet labels for the holes when connected). */
 export function surfaceInputOf(f: SurfaceFinish, s: Sources): SurfaceInput {
@@ -247,18 +249,22 @@ export function sheetDrawing(d: Drawing, scale: number): Drawing {
  *  ("skala 1:100", Polish, the producer's template scale) is dropped and a caption with the view's real scale is put
  *  under each of its titles. Memoised per drawing object, scale and language. */
 const scaled = new WeakMap<Drawing, Map<string, Drawing>>();
-export function trueScaleCaptions(d: Drawing, scale: number, l: Locale = 'en'): Drawing {
-  const key = `${scale}|${l}`;
+const mainTitle = (d: Drawing) => d.items.filter(i => i.layer === 'title' && i.kind === 'text').reduce<DItem | undefined>((m, i) => (!m || (i.size ?? 0) > (m.size ?? 0) ? i : m), undefined);
+export function trueScaleCaptions(d: Drawing, scale: number, l: Locale = 'en', captions = true): Drawing {
+  const key = `${scale}|${l}|${captions}`;
   let m = scaled.get(d);
   if (!m) { m = new Map(); scaled.set(d, m); }
   const hit = m.get(key);
   if (hit) return hit;
   const off = 0.8 * scale, down = d.yUp ? -1 : 1;
   const items: DItem[] = [];
+  let captioned = false;
   for (const it of d.items) {
     if (it.layer === 'scale' && it.kind === 'text') continue;
     items.push(it);
-    if (it.layer === 'title' && it.kind === 'text' && it.points[0]) {
+    // D2: one caption per drawing (under its main, largest title) and none on a sheet with one scale – the title block says it
+    if (captions && !captioned && it === mainTitle(d) && it.points[0]) {
+      captioned = true;
       const [x, y] = it.points[0];
       items.push({ id: `${it.id}~scale`, layer: 'title', kind: 'text', points: [[x, y + down * off]], text: `${T(l, 'skala', 'scale')} 1:${scale}`, size: 2.5, anchor: it.anchor ?? 'middle', baseline: 'top' } as DItem);
     }
@@ -273,8 +279,8 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
   if (p.tableCont) {
     const F = furniture(p, part, ctx, index, total, '—');
     const tp = sh.tables.find(x => x.id === p.tableCont!.table)!, t = s.tables.get(tp.connector)!;
-    const { cols, rows, title } = tableFromContract(t, tp.w, ctx.locale);
-    return { id: p.id, w: F.w, h: F.h, title: p.title, prims: [...F.prims, ...tablePrims(F.f.inner[0] + 5, F.f.inner[1] + 6, cols, rows.slice(p.tableCont.from, p.tableCont.to), `${title ?? ''} (${T(ctx.locale, 'cd.', 'cont.')})`).prims] };
+    const { cols, rows, title, size, rowH } = tableFromContract(t, tp.w, ctx.locale);
+    return { id: p.id, w: F.w, h: F.h, title: p.title, prims: [...F.prims, ...tablePrims(F.f.inner[0] + 5, F.f.inner[1] + 6, cols, rows.slice(p.tableCont.from, p.tableCont.to), `${title ?? ''} (${T(ctx.locale, 'cd.', 'cont.')})`, rowH, size).prims] };
   }
   const tpl = templateOf(part.template);
   const scales = [...new Set(sh.viewports.map(v => v.scale))];
@@ -291,29 +297,59 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
     // one title per drawing (finding D2 "three titles per elevation sheet"): a drawing with its own titles gets no
     // extra label under the view; under each of its titles it states the scale it is shown at (never the baked one)
     const own = hasOwnTitle(d);
-    const shown = own ? trueScaleCaptions(sheetDrawing(d, v.scale), v.scale, ctx.locale) : sheetDrawing(d, v.scale);
+    const shown = own ? trueScaleCaptions(sheetDrawing(d, v.scale), v.scale, ctx.locale, scales.length > 1) : sheetDrawing(d, v.scale);
     prims.push(...composeView(shown, { x, y, w: v.w, h: v.h, scale: v.scale, ...(v.center ? { center: v.center } : {}), ...(v.crop ? { crop: v.crop } : {}), hidden: v.hidden, weight: tpl.weight }, { hiddenCats: tpl.hidden, hatches: tpl.hatches }));
     if (own) continue;
     const title = v.title ?? d.title ?? '';
-    prims.push(P_.text(x, y + v.h + 5, `${title}${title ? '  ' : ''}1:${v.scale}`, { size: 3, bold: true }), P_.line(x, y + v.h + 6, x + Math.min(v.w, 60), y + v.h + 6, { width: 0.35, color: '#000' }));
+    prims.push(P_.text(x, y + v.h + 5, scales.length > 1 ? `${title}${title ? '  ' : ''}1:${v.scale}` : title, { size: 3, bold: true }), P_.line(x, y + v.h + 6, x + Math.min(v.w, 60), y + v.h + 6, { width: 0.35, color: '#000' }));
   }
   for (const tp of sh.tables) {
     const t = s.tables.get(tp.connector);
     if (!t) continue;
-    const { cols, rows, title } = tableFromContract(t, tp.w, ctx.locale);
-    prims.push(...tablePrims(tp.x, tp.y, cols, rows.slice(0, tableCapacity(F.f.titleTop - tp.y)), title).prims);
+    const { cols, rows, title, size, rowH } = tableFromContract(t, tp.w, ctx.locale);
+    prims.push(...tablePrims(tp.x, tp.y, cols, rows.slice(0, tableCapacity(F.f.titleTop - tp.y)), title, rowH, size).prims);
   }
   return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
 }
 
-export function tableFromContract(t: TableIn, width: number, l: Locale): { cols: TableCol[]; rows: TableRow[]; title?: string } {
+/** A schedule (Table contract) for print (acceptance-5 D): column widths from their content (headers may wrap), the
+ *  font made smaller (down to 1.8 mm) only when the columns cannot fit otherwise, group headings and subtotals kept,
+ *  no row fills (assumed rows carry *), door / window symbols drawn. */
+export function tableFromContract(t: TableIn, width: number, l: Locale): { cols: TableCol[]; rows: TableRow[]; title?: string; size: number; rowH: number } {
   const lab = (x: string | { pl: string; en: string } | undefined) => (x === undefined ? '' : typeof x === 'string' ? x : x[l]);
-  const cw = width / Math.max(1, t.columns.length);
-  const cols: TableCol[] = t.columns.map(c => ({ id: c.id, label: `${lab(c.label)}${c.unit ? ` [${c.unit}]` : ''}`, w: cw, align: c.type === 'number' ? 'right' : 'left' }));
   const fmt = (v: unknown, digits?: number) => (typeof v === 'number' ? (digits !== undefined ? v.toFixed(digits) : String(Math.round(v * 1000) / 1000)).replace('.', ',') : v === null || v === undefined ? '' : String(v));
-  const rows: TableRow[] = t.rows.map(r => ({ cells: Object.fromEntries(t.columns.map(c => [c.id, fmt(r.cells[c.id], c.digits)])), ...(r.status === 'assumed' || r.status === 'to_verify' ? { tone: 'warn' as const } : {}) }));
-  if (t.totals) rows.push({ cells: Object.fromEntries(t.columns.map(c => [c.id, fmt(t.totals![c.id], c.digits)])), tone: 'total' });
-  return { cols, rows, ...(t.title ? { title: lab(t.title) } : {}) };
+  const first = t.columns[0]?.id;
+  const mark = (r: TableIn['rows'][number]) => r.status === 'assumed' || r.status === 'to_verify';
+  const body = (r: TableIn['rows'][number]): TableRow => ({ cells: Object.fromEntries(t.columns.map(c => [c.id, `${fmt(r.cells[c.id], c.digits)}${c.id === first && mark(r) ? ' *' : ''}`])) });
+  const total = (vals: Record<string, unknown>, label: string): TableRow => ({ cells: Object.fromEntries(t.columns.map((c, i) => [c.id, vals[c.id] !== undefined && vals[c.id] !== null && vals[c.id] !== '' ? fmt(vals[c.id], c.digits) : i === 0 ? label : ''])), tone: 'total' });
+  const groups = (t as TableIn & { groups?: { key: string; label: string; depth: number; rows: string[]; totals?: Record<string, unknown> }[] }).groups ?? [];
+  const rows: TableRow[] = [];
+  if (groups.length) {
+    const top = groups.filter(g => g.depth === Math.min(...groups.map(x => x.depth)));
+    const inGroup = new Set(top.flatMap(g => g.rows));
+    for (const g of top) {
+      rows.push({ cells: { [first]: g.label }, tone: 'group' });
+      for (const id of g.rows) { const r = t.rows.find(x => x.id === id); if (r) rows.push(body(r)); }
+      if (g.totals && Object.values(g.totals).some(v => v !== null && v !== undefined && v !== '')) rows.push(total(g.totals, T(l, `Razem ${g.label}`, `Subtotal ${g.label}`)));
+    }
+    for (const r of t.rows) if (!inGroup.has(r.id)) rows.push(body(r));
+  } else rows.push(...t.rows.map(body));
+  if (t.totals) rows.push(total(t.totals, T(l, 'Razem', 'Total')));
+  // widths from content: the longest header word and the widest cell; numbers right-aligned
+  const labels = t.columns.map(c => `${lab(c.label)}${c.unit ? ` [${c.unit}]` : ''}`);
+  const symbolCol = (id: string) => id === 'symbol' && t.rows.every(r => ['door', 'window', 'gate', 'passage', '', null, undefined].includes(r.cells[id] as string));
+  const need = (sz: number) => t.columns.map((c, i) => {
+    const head = Math.max(...labels[i].split(/\s+/).map(wd => textWidth(wd, sz * 0.9, true)));
+    const cells = symbolCol(c.id) ? 8 : Math.max(0, ...rows.filter(r => r.tone !== 'group').map(r => textWidth(r.cells[c.id] ?? '', sz, r.tone === 'total')));
+    return Math.max(head, cells) + 2.6;
+  });
+  let size = 2.4;
+  while (size > 1.8 && need(size).reduce((a, b) => a + b, 0) > width) size = Math.round((size - 0.1) * 10) / 10;
+  const n = need(size), sum = n.reduce((a, b) => a + b, 0), k = width / sum;
+  const cols: TableCol[] = t.columns.map((c, i) => ({ id: c.id, label: labels[i], w: n[i] * k, align: c.type === 'number' ? 'right' : 'left', ...(symbolCol(c.id) ? { symbol: true } : {}) }));
+  const marked = t.rows.some(mark);
+  const title = t.title ? `${lab(t.title)}${marked ? T(l, '  (* wartości założone)', '  (* assumed values)') : ''}` : undefined;
+  return { cols, rows, ...(title ? { title } : {}), size, rowH: Math.max(4.2, size * 2.1) };
 }
 
 // ----- tiler: one surface -----

@@ -81,7 +81,7 @@ describe('building checks (WT 2026)', () => {
     expect(run(low).find(x => x.key === 'wt26.openings.garage-door:D7')!.fix).toBeUndefined();
     // every garage-door preset of the opening library is a compliant gate
     const gates = DEFAULT_OPENING_TYPES.filter(o => /^BRAMA-/.test(o.id));
-    expect(gates.map(o => o.name)).toEqual(['Brama garażowa 260 × 212', 'Brama garażowa 300 × 212']);
+    expect(gates.map(o => o.name)).toEqual(['Garage door 260 × 212', 'Garage door 300 × 212']);
     for (const o of gates) {
       const g = house(); Object.assign(g.openings.find(x => x.id === 'D7')!, { width_mm: o.structural.width_mm, head_mm: o.structural.height_mm });
       expect(rules(g), o.name).toEqual([]);

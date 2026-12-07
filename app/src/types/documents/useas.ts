@@ -36,11 +36,21 @@ export function candidates(project: ProjectState, use: UseAs): { id: string; nam
     .sort((a, b) => b.component.lifecycle.modified.at.localeCompare(a.component.lifecycle.modified.at)).map(c => ({ id: c.component.id, name: c.component.name }));
 }
 
+/** The underlay a "Use as: PDF underlay" goes to when none is chosen: one already fed by this Documents part, else one
+ *  a floor plan draws, else the only one. Undefined → a new underlay is created (and connected to a floor plan). */
+export function existingUnderlay(project: ProjectState, docsId: string): string | undefined {
+  const live = Object.values(project.components).filter(c => c.component.type.id === 'myhouse.underlay' && !c.component.lifecycle.deleted);
+  const idOf = (x: unknown) => String(x).split('/').pop();
+  const drawn = (uid: string) => Object.values(project.components).some(c => c.component.type.id === 'myhouse.floorplan' && !c.component.lifecycle.deleted && c.component.connectors.some(k => idOf(k.source.component) === uid));
+  const fed = live.filter(c => c.component.connectors.some(k => idOf(k.source.component) === docsId));
+  return (fed.find(c => drawn(c.component.id)) ?? fed[0] ?? live.find(c => drawn(c.component.id)) ?? (live.length === 1 ? live[0] : undefined))?.component.id;
+}
+
 export function planUseAs(project: ProjectState, docsId: string, file: FileEntry, use: UseAs, opts: { target?: string; locale?: 'pl' | 'en' } = {}): Plan {
   const l = opts.locale ?? 'pl', ws = project.workspace.id, t = targetFor(use, file);
   if (use === 'underlay' && !isPdf(file) && !isImage(file)) throw new Error(l === 'pl' ? 'Podkład przyjmuje PDF albo obraz' : 'An underlay takes a PDF or an image');
   const cmds: Command[] = [];
-  let id = opts.target, created = false;
+  let id = opts.target ?? (use === 'underlay' ? existingUnderlay(project, docsId) : undefined), created = false;
   if (id && !project.components[id]) throw new Error(`Brak składnika ${id}`);
   if (!id) {
     id = uid(`${t.type.replace('myhouse.', '')}-${file.name.replace(/\.[^.]+$/, '')}`.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 40) || 'skladnik', x => !!project.components[x]);
@@ -59,6 +69,11 @@ export function planUseAs(project: ProjectState, docsId: string, file: FileEntry
     }
   } else {
     cmds.push({ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: uid(`c-${t.port}`, x => taken.has(x)), target: { port: t.port }, source: { component: docsId, port: t.fromPort }, policy: 'live', filter: { kind: 'elements', urns } } } });
+  }
+  // an underlay no floor plan draws yet is connected to a floor plan whose underlay input is still free (one PDF journey: acceptance-5 A)
+  if (use === 'underlay' && !Object.values(project.components).some(c => c.component.type.id === 'myhouse.floorplan' && !c.component.lifecycle.deleted && c.component.connectors.some(k => String(k.source.component).split('/').pop() === id))) {
+    const plan = Object.values(project.components).find(c => c.component.type.id === 'myhouse.floorplan' && !c.component.lifecycle.deleted && !c.component.connectors.some(k => k.target.port === 'underlay'));
+    if (plan) cmds.push({ type: 'core.connect', target: `${ws}/${plan.component.id}`, payload: { connector: { id: uid('c-underlay', x => plan.component.connectors.some(k => k.id === x)), target: { port: 'underlay' }, source: { component: id, port: 'underlay' }, policy: 'live' } } });
   }
   if (use === 'underlay') {
     const have = new Set(((target?.parts['underlay.yaml'] as { pages?: { id: string; source: { blob: string; page: number } }[] } | undefined)?.pages ?? []).map(p => `${p.source.blob}#${p.source.page}`));

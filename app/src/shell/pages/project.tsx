@@ -51,7 +51,7 @@ export function useProjectSummary(): ProjectSummary | null {
       state, statuses: snap.statuses, problems: snap.problems,
       isEmpty: (id: ComponentId) => empty.get(id) ?? false,
       isPlanned: (type: string) => !registry.get(type) || registry.get(type)!.manifest.maturity === 'planned',
-      isComplete: (id: ComponentId, stage: StageDef) => partCompleteForStage(state.components[id], stage),
+      isComplete: (id: ComponentId, stage: StageDef) => partCompleteForStage(state.components[id], stage, (snap.outputs[id] ?? {}) as Record<string, unknown>),
     };
     const starting = startingPointOf(state);
     const set = STAGE_SETS[starting];
@@ -71,8 +71,23 @@ export function useProjectSummary(): ProjectSummary | null {
 
 /** "Massing and roof" is not Done while the building model has no roof (the model keeps its roofs in a `roofs`
  *  list of its own part; read generically – the shell never imports a type). Other parts: complete when started. */
-export function partCompleteForStage(lc: LoadedComponent | undefined, stage: StageDef): boolean {
+export function partCompleteForStage(lc: LoadedComponent | undefined, stage: StageDef, outputs: Record<string, unknown> = {}): boolean {
   if (!lc) return false;
+  const type = lc.component.type.id, parts = Object.values(lc.parts as Record<string, unknown>) as Record<string, unknown>[];
+  const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+  // acceptance-5 N5 (read generically – the shell never imports a type):
+  // Floor plan: Done needs walls AND rooms
+  if (stage.id === 'plan' && type === 'myhouse.floorplan') return len((outputs.level as { walls?: unknown[] } | undefined)?.walls) > 0 && len((outputs.rooms as { rooms?: unknown[] } | undefined)?.rooms) > 0;
+  // Plot: the building is placed (geo-referenced) on an own plot
+  if (stage.id === 'plot' && type === 'myhouse.site') return parts.some(p => p && p.geo && Array.isArray(p.parcels) && (p.parcels as { role?: string }[]).some(x => (x.role ?? 'own') === 'own'));
+  // Interiors: a room sheet has its room; finishes cover the floor AND the walls of the room (one tiled floor is not Done)
+  if (stage.id === 'interiors' && type === 'myhouse.room') return parts.some(p => p && typeof p.room === 'string' && !!p.room);
+  if (stage.id === 'interiors' && type === 'myhouse.cladding') {
+    const lay = outputs.layout as { options?: { id: string; active?: boolean }[]; finishes?: { surface: string; option?: string; bands?: { kind: string }[] }[] } | undefined;
+    const opt = lay?.options?.find(o => o.active)?.id ?? 'A';
+    const done = (lay?.finishes ?? []).filter(f => (f.option ?? 'A') === opt && (f.bands ?? []).some(b => b.kind !== 'none')).map(f => f.surface);
+    return done.some(u => /\.F$/.test(u)) && done.some(u => /\.S\d+$/.test(u));
+  }
   if (stage.id === 'massing' && lc.component.type.id === 'myhouse.model') {
     return Object.values(lc.parts as Record<string, unknown>).some(p => Array.isArray((p as { roofs?: unknown } | null)?.roofs) && (p as { roofs: unknown[] }).roofs.length > 0);
   }

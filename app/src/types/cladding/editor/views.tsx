@@ -9,7 +9,7 @@ import { Button, CatalogGrid, Input, ListRows, Select, type ListGroup } from '..
 import type { OptionLayout, ProductRec } from '../engine';
 import { findProduct, surfaceArea_m2 } from '../engine';
 import { ProductKind as ProductKindSchema, type ProductKind } from '../model';
-import { cutKindName, productKindName, productSlug, surfaceGroupName, unitName } from './names';
+import { cutKindName, productKindName, productSlug, readableProduct, surfaceGroupName, unitName } from './names';
 
 const fmt = (x: number, d = 2) => x.toLocaleString('en-GB', { maximumFractionDigits: d });
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -105,7 +105,7 @@ export function listGroups(layout: OptionLayout, products: readonly ProductRec[]
   return ['floor', 'wall', 'ceiling', 'reveal'].map(k => ({
     id: k, label: surfaceGroupName(k),
     rows: layout.surfaces.filter(s => s.rec.kind === k).map(s => {
-      const prod = [...new Set(s.design?.bands.map(b => findProduct(products, b.product)?.name ?? b.product).filter(Boolean))].join(', ');
+      const prod = [...new Set(s.design?.bands.map(b => findProduct(products, b.product)?.name ?? (b.product ? readableProduct(b.product) : undefined)).filter(Boolean))].join(', ');
       return { id: s.rec.urn, label: s.rec.name, value: `${prod || 'no finish'} · ${fmt(surfaceArea_m2(s))} m²`, testId: `cl-surface-${s.rec.urn.replace(/[^A-Za-z0-9_-]/g, '_')}` };
     }),
   }));

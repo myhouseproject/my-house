@@ -187,7 +187,9 @@ export function NewComponentSheet() {
         <p className="ds-caps">{t('c.inputs')} <span className="ds-muted" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>– {t('new.inputsLead')}</span></p>
         {!plugin.manifest.ports.inputs.length && <p className="ds-hint">{t('new.noInputs')}</p>}
         <div className="sh-inputs">
-          {plugin.manifest.ports.inputs.map(p => {
+          {/* acceptance-5: Basic shows what a homeowner needs – required inputs and the ones already filled; the rest of
+              the wiring is listed in Pro */}
+          {plugin.manifest.ports.inputs.filter(p => s.prefsState.mode === 'pro' || p.required || choice[p.name]).map(p => {
             const cs = candidates(p);
             return (
               <div key={p.name} className="sh-inputrow">
@@ -202,6 +204,7 @@ export function NewComponentSheet() {
             );
           })}
         </div>
+        {s.prefsState.mode !== 'pro' && plugin.manifest.ports.inputs.some(p => !p.required && !choice[p.name]) && <p className="ds-hint" data-testid="new-more-inputs">{t('new.moreInPro', { n: plugin.manifest.ports.inputs.filter(p => !p.required && !choice[p.name]).length })}</p>}
         {Object.values(choice).some(Boolean) && <p className="ds-hint">✓ {t('new.suggested')}</p>}
       </>}
 
@@ -211,7 +214,7 @@ export function NewComponentSheet() {
           <Select label={t('c.folder')} value={folder} onChange={setFolder}
             options={[{ value: '', label: t('c.noFolder') }, ...(ws?.folders ?? []).map(f => ({ value: f.id, label: folderPath(ws!.folders, f.id) }))]} />
           <fieldset className="sh-startmodes"><legend>{locale === 'pl' ? 'Jak zaczniesz?' : 'How will you start?'}</legend>
-            {authoringOf(plugin, typeHasImporter(plugin.manifest.id, plugin)).filter(m => m !== 'assistant').map(m => {
+            {authoringOf(plugin, typeHasImporter(plugin.manifest.id, plugin)).filter(m => m !== 'assistant' && (s.prefsState.mode === 'pro' || m !== 'yaml')).map(m => {
               const ext = m === 'external' ? sourceBindingsFor(plugin.manifest.id) : [];
               return <label key={m} className="sh-radio"><input type="radio" name="startmode" checked={startMode === m} disabled={m === 'external' && !ext.length} onChange={() => setStartMode(m)} /> {MODE_LABEL[m].verb[locale]}{m === 'external' && !ext.length ? (locale === 'pl' ? ' (brak źródeł)' : ' (no sources)') : ''}</label>;
             })}

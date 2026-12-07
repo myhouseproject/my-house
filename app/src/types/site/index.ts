@@ -12,10 +12,10 @@ import { ICON, SITE, SitePartSchema } from './model';
 const plugin = definePlugin({
   manifest: {
     id: 'myhouse.site', version: '1.0.0',
-    name: { pl: 'Otoczenie działki', en: 'Site context' },
+    name: { pl: 'Otoczenie działki', en: 'Plot and surroundings' },
     description: {
       pl: 'Działka i jej otoczenie z Geoportalu, Google, OpenStreetMap lub z plików: ortofotomapa, granice działek (ULDK), teren z NMT, budynki sąsiednie, MPZP, uzbrojenie; osadzenie budynku (PL-2000/PL-1992), północ, nasłonecznienie, eksport do Google Earth.',
-      en: 'The plot and its surroundings from Geoportal, Google, OpenStreetMap or files: orthophoto, parcels (ULDK), terrain (NMT), neighbouring buildings, zoning, utilities; building placement (PL-2000/PL-1992), north, sun study, Google Earth export.',
+      en: 'Your plot and what is around it: aerial photo, plot boundaries, terrain, neighbouring buildings, zoning and utilities; where the house stands on the plot, north and sun.',
     },
     category: 'site', icon: ICON,
     ports: {

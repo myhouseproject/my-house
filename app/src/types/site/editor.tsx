@@ -169,7 +169,7 @@ export default function SiteEditor(props: EditorProps) {
       crs,
       rasters: showMap ? part.layers.filter(l => l.kind === 'raster' && l.visible && l.sourceId && !l.image).map(l => ({ key: l.id, sourceId: l.sourceId!, ...(l.layer ? { layer: l.layer } : {}), opacity: l.opacity, title: l.title })) : [],
       images: showMap ? part.layers.filter(l => l.visible && l.image).map(l => ({ key: l.id, url: blobUrl(l.image!.blob), corners: l.image!.corners.map(c => toView(l.image!.crs, c)) as [XY, XY, XY], opacity: l.opacity })) : [],
-      parcels: part.parcels.map(x => ({ id: x.id, ring: x.outline.map(q => toView(x.crs, q)), own: x.role === 'own', label: x.number ?? x.id })),
+      parcels: part.parcels.map(x => ({ id: x.id, ring: x.outline.map(q => toView(x.crs, q)), own: x.role === 'own', label: x.number ?? `Plot ${x.id.replace(/^(dz|plot)/, '')}` })),
       setbacks: (site.setbacks.flatMap(s => s.line ?? []) as XY[][]).map(r => r.map(pcsToView)),
       features: part.features.map(f => ({ id: f.id, kind: f.kind, type: f.geometry.type, coords: (f.geometry.type === 'point' ? [f.geometry.coords] : f.geometry.coords).map(q => toView(f.crs, q as XY)), ...(f.kind === 'building' && f.height_m ? { label: `${n2(f.height_m, 1)} m` } : f.name ? { label: f.name } : {}) })),
       contours: showContours && part.terrain && part.geo ? contours(terrain, cstep).map(s => ({ a: pcsToView(s.a), b: pcsToView(s.b), major: Math.abs(s.level % (cstep * 5)) < 1 })) : [],
@@ -597,7 +597,7 @@ export default function SiteEditor(props: EditorProps) {
   };
 
   // ---------- chrome ----------
-  const label = (id: string | null): string | undefined => id === 'building' ? 'Building' : id?.startsWith('parcel:') ? (() => { const x = part.parcels.find(q => q.id === id.slice(7)); return x ? `${x.role === 'own' ? 'Plot' : 'Neighbour plot'} ${x.number ?? x.id}` : undefined; })() : undefined;
+  const label = (id: string | null): string | undefined => id === 'building' ? 'Building' : id?.startsWith('parcel:') ? (() => { const x = part.parcels.find(q => q.id === id.slice(7)); return x ? `${x.role === 'own' ? 'Plot' : 'Neighbour plot'} ${x.number ?? x.id.replace(/^(dz|plot)/, '')}` : undefined; })() : undefined;
   const elementLabel = (u: Urn) => { const p = parseUrn(u); if (p.component && p.component !== compId) return undefined; return label(p.element === 'building' ? 'building' : p.element?.startsWith('parcel-') ? `parcel:${p.element.slice(7)}` : null); };
   const roCmd = ro ? { disabled: { reason: READ_ONLY_TEXT } } : {};
   const objectToolbar = mode === '2d' && tool !== 'draw' && !busy && selected === 'building' && part.geo ? {

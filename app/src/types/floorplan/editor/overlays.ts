@@ -58,6 +58,22 @@ export function underlayPages(inputs: ResolvedInputs): UnderlayPage[] {
 export function underlayItems(pages: UnderlayPage[]): DItem[] {
   return pages.map(p => ({ k: 'image' as const, src: p.src, width: p.width, height: p.height, transform: p.transform, ...(p.crop ? { crop: p.crop } : {}) }));
 }
+/** Box (mm) of the shown underlay pages – Fit all and the first view include the underlay (acceptance-5 A). */
+export function underlayBounds(pages: UnderlayPage[]): [number, number, number, number] | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of pages) {
+    const [cx, cy, cw, ch] = p.crop ?? [0, 0, p.width, p.height], t = p.transform;
+    for (const [x, y] of [[cx, cy], [cx + cw, cy], [cx, cy + ch], [cx + cw, cy + ch]]) {
+      const X = t[0] * x + t[2] * y + t[4], Y = t[1] * x + t[3] * y + t[5];
+      x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y);
+    }
+  }
+  return Number.isFinite(x0) ? [x0, y0, x1, y1] : null;
+}
+export function unionBox(a: [number, number, number, number] | null, b: [number, number, number, number] | null): [number, number, number, number] | null {
+  if (!a) return b; if (!b) return a;
+  return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+}
 /** Vector lines of the underlay in mm (Trace mode snaps). */
 export function underlayVectors(pages: UnderlayPage[]): Pt[][] {
   return pages.flatMap(p => [

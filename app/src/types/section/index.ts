@@ -3,13 +3,13 @@
 import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { outputs } from './compute';
-import { ICON, SECTION, SectionPart, defaultSection } from './model';
+import { ICON, SECTION, SECTION_PART_VERSION, SectionPart, defaultSection, migrateSectionV1 } from './model';
 
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.section', version: '1.0.0',
+    id: 'myhouse.section', version: '1.1.0',
     name: { pl: 'Przekrój / elewacja', en: 'Section / elevation' },
-    description: { pl: 'Linia przekroju na rzucie → przekrój z zakreskowaniem, poziomami i wymiarami wysokości; elewacje N/E/S/W z modelu; szablony widoków.', en: 'A section line on the plan → section with poché, levels and height dimensions; N/E/S/W elevations from the model; view templates.' },
+    description: { pl: 'Linia przekroju na rzucie → przekrój z zakreskowaniem, poziomami i wymiarami wysokości; elewacje N/E/S/W z modelu; szablony widoków.', en: 'A section through the house drawn from the plan and the building model, with levels and heights; north, east, south and west elevations alongside.' },
     category: 'building', icon: ICON,
     ports: {
       inputs: [input('building', 'Geometry.Building', '1', { pl: 'Budynek', en: 'Building' })],
@@ -17,13 +17,18 @@ const plugin = definePlugin({
         output('view', 'Drawing2D', { pl: 'Rysunek', en: 'Drawing' }),
         output('elevations', 'Drawing2D', { pl: 'Elewacje N/E/S/W', en: 'Elevations N/E/S/W' }),
         output('plan', 'Drawing2D', { pl: 'Rzut z linią przekroju', en: 'Plan with section line' }),
+        // acceptance-5 B (additive): each elevation added alongside the section is its own drawing
+        output('elevationN', 'Drawing2D', { pl: 'Elewacja północna', en: 'North elevation' }),
+        output('elevationE', 'Drawing2D', { pl: 'Elewacja wschodnia', en: 'East elevation' }),
+        output('elevationS', 'Drawing2D', { pl: 'Elewacja południowa', en: 'South elevation' }),
+        output('elevationW', 'Drawing2D', { pl: 'Elewacja zachodnia', en: 'West elevation' }),
       ],
     },
     suggestedSources: [{ port: 'building', fromType: 'myhouse.model', fromPort: 'building' }],
     capabilities: ['editor2d', 'compute'], maturity: 'basic',
   },
   definition: {
-    parts: { [SECTION]: definePart(SectionPart) },
+    parts: { [SECTION]: definePart(SectionPart, SECTION_PART_VERSION, { 1: old => migrateSectionV1(old) as never }) },
     create: (_ctx, settings) => ({ [SECTION]: { ...defaultSection(), ...(typeof settings.name === 'string' ? { name: settings.name } : {}) } as never }),
   },
   outputs,

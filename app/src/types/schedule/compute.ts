@@ -43,7 +43,9 @@ export interface TemplateDef {
 }
 export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
   rooms: {
-    table: 'Rooms', grain: 'room', hidden: ['level'], groupBy: ['class'], label: { pl: 'Pomieszczenia', en: 'Rooms' }, title: { pl: 'Zestawienie powierzchni', en: 'Room schedule' },
+    table: 'Rooms', grain: 'room', groupBy: ['class'],
+    // acceptance-5: the room schedule opens with 7 columns (the others are one tick away in Properties › More fields)
+    hidden: ['level', 'perimeter_m', 'netWall_m2', 'openings', 'skirting_m', 'windowFloor_pct', 'daylight', 'volume_m3'], label: { pl: 'Pomieszczenia', en: 'Rooms' }, title: { pl: 'Zestawienie powierzchni', en: 'Room schedule' },
     columns: [
       s('room', 'Pomieszczenie', 'Room', 'id'), s('name', 'Nazwa', 'Name', 'name'), s('level', 'Kondygnacja', 'Level', 'level'),
       // PN-ISO 9836 split (E20-F02-S01, architect finding m5): usable / service (garage, boiler and plant rooms) / circulation

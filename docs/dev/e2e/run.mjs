@@ -56,7 +56,8 @@
 //                  → Catalog › WC and Basin placed by keyboard (Enter on the card, arrows, Enter) next to each other →
 //                  the Check pane names the tight WC side space (To consider, good practice) → R turns the basin, M +
 //                  arrows + Enter moves it along the wall → remark gone → Ctrl Z twice brings it back.
-//   source-underlay (ux-v2 S6c) PDF start → a synthetic PDF uploaded in Documents (result in the status bar, no toast)
+//   source-underlay (ux-v2 S6c, acceptance-5 A) Home "I have a plan" → file chooser → synthetic PDF → exactly ONE underlay
+//                  (the template's, connected to the plan) opens; after calibration Trace walls is enabled; no empty-plan card
 //                  → the Underlay: S, crosshair by arrows + Enter for A and B, the distance typed (9.45 m) → measured
 //                  scale in Properties / List → the floor plan DRAWS the page (raster; canvas pixels) and View options › Underlay hides it → Ctrl Z restores "Not calibrated".
 //   host-canvas    (E02-F01-S02 / E02-F06-S05) canvas share = editor canvas region area / window area at 1440×900 for the
@@ -101,15 +102,21 @@ function syntheticPlanPdf() {
 }
 
 /** Click a start card by template id ('new-house', 'existing-pdf', 'measure', 'blank-plot', 'one-room'). */
-async function startTemplate(page, base, id) {
+async function startTemplate(page, base, id, file) {
   // starting a project is computer work (ux-v2 S6p: the phone shows no start cards) – start it at desktop width
   const vp0 = page.viewport();
-  if (vp0 && vp0.width < 768) { await page.setViewport({ width: 1440, height: 900 }); try { return await startTemplate(page, base, id); } finally { await page.setViewport(vp0); } }
+  if (vp0 && vp0.width < 768) { await page.setViewport({ width: 1440, height: 900 }); try { return await startTemplate(page, base, id, file); } finally { await page.setViewport(vp0); } }
   await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.sh-startcard', { timeout: 15000 });
   const card = await page.$(`.sh-startcard[data-template="${id}"]`);
   if (!card) throw new Error(`no start card ${id}`);
-  await card.click();
+  if (id === 'existing-pdf') {
+    // acceptance-5 A: "I have a plan" opens a file chooser first (a synthetic plan PDF, generated here, never committed)
+    const path = file ?? `/tmp/e2e-plan-${Date.now()}.pdf`;
+    if (!file) writeFileSync(path, syntheticPlanPdf());
+    const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 10000 }), card.click()]);
+    await chooser.accept([path]);
+  } else await card.click();
   await page.waitForFunction(() => /#\/w\/[^/]+\/(connections|c\/)/.test(location.hash), { timeout: 20000 });
   return page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
 }
@@ -691,6 +698,14 @@ const FLOWS = {
       await sleep(1200);
     };
     await create('myhouse.section');
+    // acceptance-5 B: Elevation ▾ South is ADDED alongside the section – the section stays
+    await page.waitForSelector('[data-testid="rcmd-elevation"]', { timeout: 15000 });
+    await page.click('[data-testid="rcmd-elevation"]'); await sleep(200); await page.click('[data-testid="menu-elevationS"]'); await sleep(1200);
+    const elevTexts = await page.$$eval('[data-testid="se-canvas-S"] text', els => els.map(e => e.textContent.trim()));
+    if (!elevTexts.includes('SOUTH ELEVATION')) throw new Error(`Elevation › South did not show the south elevation: ${elevTexts.filter(t => /[A-Z]{4}/.test(t)).join(' | ')}`);
+    await page.click('[data-testid="vcmd-show"]'); await sleep(200); await page.click('[data-testid="menu-show-view"]'); await sleep(800);
+    const secTexts = await page.$$eval('[data-testid="se-canvas-view"] text', els => els.map(e => e.textContent.trim()));
+    if (!secTexts.includes('SECTION A-A')) throw new Error('choosing an elevation replaced the section');
     await create('myhouse.sheet');
     // every drawing of the project is ready to place – no Dependencies, no Inputs dialog
     await page.waitForSelector('[data-testid="sh-place-all"]', { timeout: 20000 });
@@ -703,7 +718,11 @@ const FLOWS = {
     if (listed.some(t => /::|^[a-z0-9-]+$/.test(t))) throw new Error(`raw ids in Add drawing: ${listed.join(' | ')}`);
     await page.click('[data-testid="sh-place-all"]'); await sleep(1500);
     const sheets = await countOf(page, 'sh-count-sheets');
-    if (sheets < 2) throw new Error(`Place all drawings made ${sheets} sheets`);
+    if (sheets < 3) throw new Error(`Place all drawings made ${sheets} sheets (plan, section and south elevation expected)`);
+    // m4: sheets are named after their drawings, the section and the elevation each on their own
+    const sheetTitles = await page.$$eval('.sh2-strip [role=option]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    if (!sheetTitles.some(t => /Section A-A/.test(t)) || !sheetTitles.some(t => /South elevation/.test(t))) throw new Error(`sheet titles: ${sheetTitles.join(' | ')}`);
+    if (sheetTitles.some(t => /Section \/ elevation/.test(t))) throw new Error(`a sheet is titled with the part type: ${sheetTitles.join(' | ')}`);
     // standard scales only; the permit set's default is 1:100 (no 1:150)
     const scales = [];
     const pages = await page.$$('.sh2-strip [role=option]');
@@ -1338,21 +1357,22 @@ FLOWS['source-underlay'] = async (page, base, vp) => {
   if (vp === 'phone') return { skipped: 'the phone views parts read-only (S6p); calibrating an underlay is a desktop flow' };
   const until = async (fn, what, ms = 20000) => { const t0 = Date.now(); for (;;) { const v = await fn().catch(() => null); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`); await sleep(200); } };
   const ctrl = async k => { await page.keyboard.down('Control'); await page.keyboard.press(k); await page.keyboard.up('Control'); };
-  // 1. "I have a plan or a design": Documents → Underlay → Floor plan are wired by the template
-  const ws = await startTemplate(page, base, 'existing-pdf');
-  await openParts(page, base, ws, 'deps');
-  const nodes = await componentIds(page);
-  const ul = nodes.find(n => /underlay|podklad|podkład/i.test(n)), docs = nodes.find(n => n !== ul && /doc|dokument/i.test(n)), plan = nodes.find(n => n !== ul && /plan|rzut/i.test(n));
-  if (!docs || !ul || !plan) throw new Error(`the PDF template lacks documents / underlay / plan: ${nodes.join(', ')}`);
-  const open = async idc => { await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(idc)}`, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.sh-editor', { timeout: 15000 }); await sleep(600); };
-  // 2. a synthetic PDF (generated here, never committed) uploaded in Documents – the result is reported in the status bar
-  await open(docs);
+  // 1-2. acceptance-5 A: Home "I have a plan" opens a file chooser → a synthetic plan PDF (generated here, never
+  // committed) → the project is created, Documents uploads the file and "uses it as the PDF underlay": the template's
+  // own underlay (already connected to the floor plan) opens – no second underlay
   const path = `/tmp/e2e-underlay-${Date.now()}.pdf`;
   writeFileSync(path, syntheticPlanPdf());
-  const input = await page.waitForSelector('[data-testid="docs-file-input"]', { timeout: 10000 });
-  await input.uploadFile(path);
-  await until(() => page.evaluate(() => /uploaded/.test(document.querySelector('.ev2-status')?.textContent ?? '')), 'the upload result in the status bar');
-  if (await page.$('.ds-toast, .sh-message')) throw new Error('the upload raised a toast instead of a status-bar result');
+  const ws = await startTemplate(page, base, 'existing-pdf', path);
+  await until(() => page.evaluate(() => !!document.querySelector('[data-testid="ul-canvas"]')), 'the underlay editor opened after the upload', 30000);
+  const ulOpened = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));
+  await openParts(page, base, ws, 'deps');
+  const nodes = await componentIds(page);
+  const uls = nodes.filter(n => /underlay|podklad|podkład/i.test(n));
+  if (uls.length !== 1) throw new Error(`expected exactly one underlay part, got ${uls.join(', ') || 'none'}`);
+  const ul = uls[0], docs = nodes.find(n => n !== ul && /doc|dokument/i.test(n)), plan = nodes.find(n => n !== ul && /plan|rzut/i.test(n));
+  if (!docs || !plan) throw new Error(`the PDF template lacks documents / plan: ${nodes.join(', ')}`);
+  if (ulOpened !== ul) throw new Error(`"Use as underlay" opened ${ulOpened}, not the project's underlay ${ul}`);
+  const open = async idc => { await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(idc)}`, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.sh-editor', { timeout: 15000 }); await sleep(600); };
   // 3. the underlay shows the connected page; Set scale by keyboard: S, arrows + Enter (A), arrows + Enter (B), typed distance
   await open(ul);
   await page.waitForSelector('[data-testid="ul-canvas"]', { timeout: 20000 });
@@ -1370,6 +1390,9 @@ FLOWS['source-underlay'] = async (page, base, vp) => {
   const scale = await until(() => page.evaluate(() => { const t = document.querySelector('[data-testid="ul-result"]')?.textContent ?? ''; return /Scale 1:/.test(t) && t; }), 'the measured scale in Properties');
   const status = await page.evaluate(() => document.querySelector('.ev2-status')?.textContent ?? '');
   if (!/Scale set: 1:/.test(status)) throw new Error(`no "Scale set" result in the status bar: ${status}`);
+  // calibrated + connected → "Trace walls" is enabled (it opens the floor plan that draws this underlay)
+  const traceOff = await page.$eval('[data-testid="rcmd-trace"]', b => b.getAttribute('aria-disabled') === 'true' || b.disabled);
+  if (traceOff) throw new Error('"Trace walls" is still disabled after calibration');
   await openPane(page, 'list');
   const row = await page.$eval('[data-testid="ul-page-p1"]', e => e.textContent);
   if (!/1:/.test(row)) throw new Error(`the page list does not show the scale: ${row}`);
@@ -1386,6 +1409,7 @@ FLOWS['source-underlay'] = async (page, base, vp) => {
     return n ? dark / n : 0;
   });
   const drawn = await until(async () => { const v = await ink(); return v > 0.05 && v; }, 'the underlay drawn on the floor plan canvas', 20000);
+  if (await page.$('.fp-empty')) throw new Error('the empty-plan card still covers the shown underlay');
   const menus = await page.$$('[data-testid="view-bar"] [aria-haspopup="menu"]');
   let toggled = false;
   for (const m of menus) {

@@ -125,6 +125,22 @@ describe('documents – use as… (E12-F01-S04)', () => {
     expect(img.commands[0]).toMatchObject({ type: 'core.connect', payload: { connector: { target: { port: 'files' }, source: { port: 'files' } } } });
     expect(run(next, img).components[plan.component].component.connectors).toHaveLength(2);
   });
+  it('acceptance-5 A: one PDF journey – the template\'s connected underlay is reused; a new one is connected to the floor plan', async () => {
+    const s = await state(), f = files(s.components.docs.parts)[0];
+    const comp = (id: string, type: string, connectors: unknown[]) => ({ component: { schema: 'myhouse.component/1', id, workspace: 'demo', type: { id: type, version: '1.0.0' }, name: id, parts: [], settings: {}, connectors, lifecycle: { created: { at: 'x', by: 'owner' }, modified: { at: 'x', by: 'owner' } } }, parts: type === 'myhouse.underlay' ? { 'underlay.yaml': { pages: [] } } : {} }) as unknown as LoadedComponent;
+    // a floor plan without an underlay: a new underlay is created AND connected to it
+    const s0: ProjectState = { ...s, components: { ...s.components, plan: comp('plan', 'myhouse.floorplan', []) } };
+    const p0 = planUseAs(s0, 'docs', f, 'underlay');
+    expect(p0.created).toBe(true);
+    expect(p0.commands.find(c => c.type === 'core.connect' && c.target === 'demo/plan')?.payload).toMatchObject({ connector: { target: { port: 'underlay' }, source: { component: p0.component, port: 'underlay' } } });
+    // the PDF template: docs → underlay (all pages) → plan – "Use as: PDF underlay" adds the pages to THAT underlay
+    const s1: ProjectState = { ...s, components: { ...s.components,
+      ul: comp('ul', 'myhouse.underlay', [{ id: 'c-source', target: { port: 'source' }, source: { component: 'docs', port: 'pages' }, policy: 'live' }]),
+      plan: comp('plan', 'myhouse.floorplan', [{ id: 'c-underlay', target: { port: 'underlay' }, source: { component: 'ul', port: 'underlay' }, policy: 'live' }]) } };
+    const p1 = planUseAs(s1, 'docs', f, 'underlay');
+    expect(p1).toMatchObject({ component: 'ul', created: false });
+    expect(p1.commands.map(c => c.type)).toEqual(['underlay.addPage', 'underlay.addPage']);
+  });
   it('suggests kind and use from name, MIME and first bytes', () => {
     expect(suggest({ name: 'Projekt budowlany.pdf', mime: 'application/pdf' })).toEqual({ kind: 'drawing', uses: ['underlay'] });
     expect(suggest({ name: 'cennik-2026.pdf' }).uses).toEqual(['pricelist']);

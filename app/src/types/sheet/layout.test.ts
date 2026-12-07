@@ -166,7 +166,7 @@ describe('sections and elevations on sheets (acceptance test B5)', () => {
     const all = strs(page.prims).map(t => t.str);
     expect(all.filter(t => /PRZEKRÓJ A-A/.test(t))).toHaveLength(1);           // the drawing's own title, once
     expect(all.some(t => /^skala/.test(t))).toBe(false);                       // the baked (Polish) caption goes …
-    expect(all.filter(t => t === 'scale 1:100')).toHaveLength(1);             // … the true scale is printed under the title
+    expect(all.filter(t => /^scale 1:/.test(t))).toHaveLength(0);              // … and one scale on the sheet: only the title block states it (D2)
     expect(all.some(t => /Przekrój A-A\s+1:100/.test(t))).toBe(false);         // no view label under it
     expect(all).toContain('1:100');
   });
@@ -210,5 +210,30 @@ describe('sections and elevations on sheets (acceptance test B5)', () => {
     const page = renderAll(part, sourcesOf({ view: [{ connectorId: 'c', payload: d }] } as never), { locale: 'pl', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false })[0];
     const clip = page.prims.find(p => p.t === 'clip') as { rect: number[] };
     expect(clip.rect[2]).toBe(need.w); expect(clip.rect[3]).toBe(need.h);
+  });
+});
+
+describe('printed schedules (acceptance-5 D)', () => {
+  const strs = (prims: Prim[]): string[] => prims.flatMap(p => (p.t === 'clip' ? strs(p.prims) : p.t === 'text' ? [p.str] : []));
+  it('never truncate, keep group headings and subtotals, no row fills, symbols instead of words', () => {
+    const t = {
+      title: 'Room schedule',
+      columns: [{ id: 'room', label: 'Room', type: 'string' }, { id: 'name', label: 'Name', type: 'string' }, { id: 'class', label: 'Area class (PN-ISO 9836 – verify)', type: 'string' },
+        { id: 'area', label: 'Area', type: 'number', unit: 'm²', digits: 2 }, { id: 'symbol', label: 'Symbol', type: 'string' }],
+      rows: [{ id: 'a', cells: { room: '1', name: 'Living room with kitchenette', class: 'Usable (main)', area: 32.65, symbol: 'door' }, status: 'assumed' as const },
+        { id: 'b', cells: { room: '2', name: 'Vestibule', class: 'Circulation', area: 7.76, symbol: 'window' } }],
+      groups: [{ key: 'Usable', label: 'Usable', depth: 0, rows: ['a'], totals: { area: 32.65 } }, { key: 'Circulation', label: 'Circulation', depth: 0, rows: ['b'], totals: { area: 7.76 } }],
+      totals: { area: 40.41 },
+    };
+    const part = SheetSetSchema.parse({ title: 'Z', size: 'A3', orientation: 'landscape', template: 'permit', sheets: [{ id: 'A01', title: 'Schedules', tables: [{ id: 'T1', connector: 't', x: 20, y: 20, w: 120 }] }] });
+    const page = renderAll(part, sourcesOf({ table: [{ connectorId: 't', payload: t }] } as never), { locale: 'en', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false })[0];
+    const all = strs(page.prims);
+    expect(all.some(s => s.includes('…'))).toBe(false);
+    expect(all.join(' ')).toContain('Living room with');
+    expect(all).toEqual(expect.arrayContaining(['Usable', 'Circulation', 'Subtotal Usable', '32,65', 'Total', '40,41']));
+    expect(all).not.toContain('door'); expect(all).not.toContain('window');
+    expect(all.some(s => /\* assumed values/.test(s))).toBe(true);
+    const fills = (prims: Prim[]): string[] => prims.flatMap(p => (p.t === 'clip' ? fills(p.prims) : p.t === 'path' && p.fill ? [p.fill] : []));
+    expect(fills(page.prims).filter(f => f === '#FBE3E0' || f === '#F4F4F4')).toHaveLength(0);
   });
 });

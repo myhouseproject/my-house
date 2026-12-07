@@ -64,9 +64,11 @@ type GridRow =
 interface GridProps {
   t: T; table: Table; title: string; label: string; sort: SchedulePart['sort']; totals: boolean; selected: string | null;
   onSort(col: string): void; onSelect(id: string): void; onOpen(id: string): void; onActiveColumn(col: string | null): void; cellTitle(r: Table['rows'][number], col: string): string;
+  /** acceptance-5: status dots only in Pro (Basic reads the values; the reason stays in the cell title) */
+  marks?: boolean;
 }
 /** WAI-ARIA data grid (https://www.w3.org/WAI/ARIA/apg/patterns/grid/): one tab stop, the active cell moves by keyboard. */
-const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected, onSort, onSelect, onOpen, onActiveColumn, cellTitle }: GridProps) {
+const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected, onSort, onSelect, onOpen, onActiveColumn, cellTitle, marks }: GridProps) {
   if (typeof window !== 'undefined') { const w = window as unknown as { __mhCount?: Record<string, number> }; if (w.__mhCount) w.__mhCount.scGrid = (w.__mhCount.scGrid ?? 0) + 1; }
   const cols = table.columns;
   const rows = useMemo<GridRow[]>(() => {
@@ -138,8 +140,8 @@ const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected
             {cols.map((col, ci) => {
               const st = row.cellStatus?.[col.id] ?? row.status;
               return <td key={col.id} role="gridcell" aria-readonly="true" className={(col.type === 'number' ? 'r num' : '') + (weak(st) ? ' sc-assumed' : '')} title={cellTitle(row, col.id)} {...cellProps(ri, ci)}>
-                {ci === 0 && row.status && <ProvenanceGlyph status={row.status} locale="en" variant="dot" />}
-                {weak(st) && <span className="sc-dot" aria-label={statusLabel(t, st!)}>●</span>}{value(col, row.cells[col.id])}</td>;
+                {marks && ci === 0 && row.status && <ProvenanceGlyph status={row.status} locale="en" variant="dot" />}
+                {marks && weak(st) && <span className="sc-dot" aria-label={statusLabel(t, st!)}>●</span>}{value(col, row.cells[col.id])}</td>;
             })}</tr>;
         })}</tbody>
         {totals && <tfoot><tr role="row" aria-rowindex={rows.length} className="sc-total">{cols.map((col, ci) => <td key={col.id} role="gridcell" className={col.type === 'number' ? 'r num' : ''} {...cellProps(rows.length - 1, ci)}>
@@ -230,7 +232,7 @@ export default function ScheduleEditor(props: EditorProps) {
       {!table || !table.rows.length
         ? <StateView kind="empty" title={title} text={t(virtual ? 'c.emptyVirtual' : 'c.emptySemantic')} />
         : <Grid t={t} table={table} title={title} label={t('g.label', { template: tpl.label[L], rows: rowsTxt(t, table.rows.length) })} sort={def.sort} totals={def.totals}
-          selected={props.selection[0] ?? null} onSort={onSort} onSelect={onSelect} onOpen={onOpen} onActiveColumn={setActiveCol} cellTitle={cellTitle} />}
+          selected={props.selection[0] ?? null} onSort={onSort} onSelect={onSelect} onOpen={onOpen} onActiveColumn={setActiveCol} cellTitle={cellTitle} marks={frame?.mode === 'pro'} />}
     </div>);
 }
 

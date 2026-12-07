@@ -12,7 +12,7 @@ const plugin = definePlugin({
   manifest: {
     id: TYPE_ID, version: '2.1.0',
     name: { pl: 'Łazienka', en: 'Bathroom' },
-    description: { pl: 'Jedno okno dla łazienki: wyposażenie, wod-kan, elektryka i okładziny jednego pomieszczenia we wspólnej wstążce; dane zostają w składnikach zestawu.', en: 'One window for a bathroom: fixtures, plumbing, electrics and cladding of one room in one ribbon; the data stays in the member components.' },
+    description: { pl: 'Jedno okno dla łazienki: wyposażenie, wod-kan, elektryka i okładziny jednego pomieszczenia we wspólnej wstążce; dane zostają w składnikach zestawu.', en: 'One window for a bathroom: fixtures, plumbing, electrics and cladding of one room in one ribbon; everything is kept in the parts it belongs to.' },
     category: 'interiors', icon: ICON,
     ports: {
       inputs: [

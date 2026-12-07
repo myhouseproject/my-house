@@ -6,7 +6,10 @@ export const SECTION = 'section.yaml';
 export const ICON = 'M3 20h18M5 20V9l7-5 7 5v11M3 12h18';
 const Pt = z.tuple([z.number(), z.number()]);
 
+const Dir = z.enum(['N', 'E', 'S', 'W']);
 export const SectionPart = z.object({
+  /** Deprecated (acceptance-5 B, part v2): always 'section'. A part's section is never replaced by an elevation –
+   *  elevations are added ALONGSIDE it (`elevations`), each its own drawing (outputs elevationN/E/S/W). */
   mode: z.enum(['section', 'elevation']).default('section'),
   name: z.string().default('A-A'),
   /** cut line on the plan (project mm, floor-plan orientation); the viewer looks to the LEFT of a→b unless flipped. */
@@ -14,8 +17,10 @@ export const SectionPart = z.object({
   flip: z.boolean().default(false),
   /** how far beyond the cut plane elements are drawn (mm); null = whole building. */
   depth_mm: z.number().positive().nullable().default(null),
-  /** elevation shown on `view` in elevation mode. */
-  direction: z.enum(['N', 'E', 'S', 'W']).default('S'),
+  /** Deprecated (part v2): no longer read – see `elevations`. */
+  direction: Dir.default('S'),
+  /** Elevations added alongside the section (acceptance-5 B), in the order they were added. */
+  elevations: z.array(Dir).default([]),
   /** Deprecated (B5): no longer read. The project north comes from the floor plan (Geometry.Level@1.4 `northDeg`,
    *  carried in the Geometry.Building levels) – one north for the plan arrow, the site and the elevation names. */
   northDeg: z.number().min(-360).max(360).default(0),
@@ -41,6 +46,16 @@ export const SectionPart = z.object({
   }).default({}),
 });
 export type SectionPart = z.infer<typeof SectionPart>;
+export const SECTION_PART_VERSION = 2;
+/** Part v1 → v2: a part the Elevation menu had turned into an elevation ("mode: elevation") gets its section back and
+ *  keeps the chosen elevation as an added drawing – nothing is lost (the cut line, name and settings were kept). */
+export function migrateSectionV1(old: unknown): Record<string, unknown> {
+  const o = (old && typeof old === 'object' ? old : {}) as Record<string, unknown>;
+  if (o.mode !== 'elevation') return { ...o };
+  const dir = typeof o.direction === 'string' && ['N', 'E', 'S', 'W'].includes(o.direction) ? o.direction : 'S';
+  const have = Array.isArray(o.elevations) ? o.elevations as string[] : [];
+  return { ...o, mode: 'section', elevations: have.includes(dir) ? have : [...have, dir] };
+}
 export const defaultSection = (): SectionPart => SectionPart.parse({});
 
 export type P2 = [number, number];

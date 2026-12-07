@@ -34,11 +34,15 @@ export type PlumbingPart = z.infer<typeof PlumbingPart>;
 export const emptyPart = (): PlumbingPart => ({ points: [] });
 
 export const DEFAULTS: Record<PointKind, { h: number; dn: number; prefix: string }> = {
-  cold: { h: 550, dn: 16, prefix: 'ZW' }, hot: { h: 550, dn: 16, prefix: 'CW' }, drain: { h: 500, dn: 50, prefix: 'K' },
-  wc: { h: 220, dn: 110, prefix: 'WC' }, shower: { h: 0, dn: 50, prefix: 'OP' }, riser: { h: 0, dn: 110, prefix: 'PION' },
+  cold: { h: 550, dn: 16, prefix: 'CW' }, hot: { h: 550, dn: 16, prefix: 'HW' }, drain: { h: 500, dn: 50, prefix: 'W' },
+  wc: { h: 220, dn: 110, prefix: 'WC' }, shower: { h: 0, dn: 50, prefix: 'SD' }, riser: { h: 0, dn: 110, prefix: 'R' },
 };
+/** English tag shown on drawings and lists (acceptance-5 language): kind abbreviation + the point's number, also for
+ *  points stored with the older Polish ids (ZW1 → CW1 cold, CW1 → HW1 hot, K1 → W1 waste). */
+export const tagOf = (p: { id: string; kind: PointKind }) => `${DEFAULTS[p.kind].prefix}${p.id.match(/(\d+)$/)?.[1] ?? ''}`;
+export const TAG_LEGEND = 'CW cold water · HW hot water · W waste · WC WC drain · SD shower drain · R riser';
 export const KIND_LABEL: Record<PointKind, { pl: string; en: string }> = {
-  cold: { pl: 'Woda zimna (ZW)', en: 'Cold water' }, hot: { pl: 'Ciepła woda (CWU)', en: 'Hot water' }, drain: { pl: 'Odpływ kanalizacji', en: 'Drain' },
+  cold: { pl: 'Woda zimna (ZW)', en: 'Cold water (CW)' }, hot: { pl: 'Ciepła woda (CWU)', en: 'Hot water (HW)' }, drain: { pl: 'Odpływ kanalizacji', en: 'Drain' },
   wc: { pl: 'Odpływ WC', en: 'WC drain' }, shower: { pl: 'Odpływ prysznica', en: 'Shower drain' }, riser: { pl: 'Pion', en: 'Riser' },
 };
 export const CONTRACT_KIND: Record<PointKind, 'water_cold' | 'water_hot' | 'waste' | 'other'> = { cold: 'water_cold', hot: 'water_hot', drain: 'waste', wc: 'waste', shower: 'waste', riser: 'other' };

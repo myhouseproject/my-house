@@ -30,3 +30,6 @@ export const unitName = (u: string): string => UNIT[u] ?? u;
 /** Product id from a typed name: Polish letters transliterated (ł → l, ą → a …), lower case, dashes. */
 export const productSlug = (name: string): string => name.trim().replace(/ł/g, 'l').replace(/Ł/g, 'L').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+/** A product reference without a catalogue entry, made readable ("lib#tile-750x600" → "Tile 750x600") – never a slug. */
+export const readableProduct = (ref: string): string => { const t = (ref.split('#').pop() ?? ref).split(':').pop()!.replace(/[-_]+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ref; };

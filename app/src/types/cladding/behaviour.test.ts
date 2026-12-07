@@ -168,7 +168,7 @@ describe('integration: library catalogue, bathroom façade commands, service poi
     const out = computeAll(cladding, c0.component, inputs);
     const rows = (out.cuts as Table).rows.filter(r => String(r.cells.points).includes('gniazdo'));
     expect(rows).toHaveLength(1);
-    expect(rows[0].cells.surface).toBe('R90.S2');
+    expect(rows[0].cells.surface).toBe('Wall S2');
     const p = c0.component.parts;
     const { ctx, layouts } = layoutAll(CladdingPart.parse(p[CLADDING]), optionsViewOf(p, c0.component.component.settings), inputs);
     const s = layouts[0].surfaces.find(x => x.rec.urn.endsWith('R90.S2'))!;

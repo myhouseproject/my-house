@@ -196,7 +196,7 @@ export function sceneOut(p: SitePart, ws: string, comp: string, levels: LevelInp
   const zAt = (q: XY) => terrainHeightAt(terrain, q) ?? 0;
   for (const { x, outline } of ownParcelsPcs(p)) {
     const z = zAt(centroid(outline));
-    nodes.push({ id: `parcel-${x.id}`, parent: 'site', name: `Działka ${x.number ?? x.id}`, layer: 'site', kind: 'other', material: x.role === 'own' ? 'site-parcel' : 'site-parcel-neighbour', pick: `${ws}/${comp}#parcel-${x.id}`, status: x.status, geometry: { kind: 'polygon', outline: outline.map(q => [m(q[0]), m(q[1])]), z: m(z + 20) } });
+    nodes.push({ id: `parcel-${x.id}`, parent: 'site', name: `Plot ${x.number ?? x.id.replace(/^(dz|plot)/, '')}`, layer: 'site', kind: 'other', material: x.role === 'own' ? 'site-parcel' : 'site-parcel-neighbour', pick: `${ws}/${comp}#parcel-${x.id}`, status: x.status, geometry: { kind: 'polygon', outline: outline.map(q => [m(q[0]), m(q[1])]), z: m(z + 20) } });
   }
   for (const f of featuresOut(p, ws, comp).features) {
     const base = m(f.base_mm ?? 0), h = m(f.height_mm ?? 0);

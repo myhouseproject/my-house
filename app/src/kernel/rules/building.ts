@@ -181,7 +181,7 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
     const gates = own.filter(o => o.exterior && (o.width_mm + EPS >= DERIVED.vehicleDoorMin_mm || (!!o.label && /bram|gara|garage/i.test(o.label))));
     const R = RULES.garageDoor, w = R.params.w_m * 1000, h = R.params.h_m * 1000;
     const req = { pl: `${mPl(w)} × ${mPl(h)} m`, en: `${m(w)} × ${m(h)} m` };
-    const preset = { pl: `„Brama garażowa ${Math.round(w / 10)} × 212”`, en: `'Brama garażowa ${Math.round(w / 10)} × 212'` };
+    const preset = { pl: `„Brama garażowa ${Math.round(w / 10)} × 212”`, en: `'Garage door ${Math.round(w / 10)} × 212'` };
     if (!gates.length)
       add(R, g, { pl: `${label(g)}: brak bramy wjazdowej – garaż potrzebuje wjazdu lub bramy w ścianie zewnętrznej o wymiarach w świetle co najmniej ${req.pl}.`, en: `${label(g)}: no vehicle entrance – a garage needs an entrance or door in an exterior wall of at least ${req.en} in the clear.` },
         { pl: `Wstaw bramę garażową (np. ${preset.pl}) w ścianie zewnętrznej garażu – narzędzie Otwór, rodzaj Drzwi.`, en: `Insert a garage door (e.g. ${preset.en}) in an exterior wall of the garage – Opening tool, kind Door.` },
@@ -227,7 +227,7 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
   for (const r of f.rooms) if (r.useSource === 'none')
     out.push({ key: `rules.unclassified:${r.id}`, rule: { ...RULES.hHabitable, id: 'rules.room-use', kind: 'practice', severity: 'info', confidence: 'high', title: { pl: 'Funkcja pomieszczenia', en: 'Room use' }, params: {} },
       severity: 'info', element: r.id, elementUrn: r.urn,
-      message: { pl: `${r.id}: nieznana funkcja pomieszczenia – wybierz „Funkcja pomieszczenia” w inspektorze albo nadaj nazwę (np. „Sypialnia”, „Łazienka”, „Garaż”), aby sprawdzić wymagania WT.`, en: `${r.id}: unknown room use – pick "Room use" in the inspector or name the room (e.g. "Bedroom", "Bathroom", "Garage") so the WT requirements can be checked.` },
+      message: { pl: `${r.id}: nieznana funkcja pomieszczenia – wybierz „Funkcja pomieszczenia” we Właściwościach albo nadaj nazwę (np. „Sypialnia”, „Łazienka”, „Garaż”), aby sprawdzić wymagania WT.`, en: `${r.id}: unknown room use – pick "Room use" in Properties or name the room (e.g. "Bedroom", "Bathroom", "Garage") so the WT requirements can be checked.` },
       hint: { pl: `Rozpoznawane funkcje: ${Object.values(ROOM_USE_LABEL).map(x => x.pl).join(', ')}.`, en: `Recognised uses: ${Object.values(ROOM_USE_LABEL).map(x => x.en).join(', ')}.` },
       source: { pl: 'my-house · klasyfikacja pomieszczeń', en: 'my-house · room classification', verify: false } });
 

@@ -19,7 +19,7 @@ import { tr, type SeKey } from './strings';
 import type { Locale } from '../../sdk/i18n';
 import './section.css';
 
-type Show = 'view' | 'elevations' | 'plan';
+type Show = 'view' | 'elevations' | 'plan' | Dir;
 const ICON = {
   select: 'M5 3l12 9-6 1-3 6z', line: 'M4 20L20 4M4 20h4M20 4v4', auto: 'M3 12h18M12 3v18M7 7l10 10',
   flip: 'M7 4v16M7 4l-3 3M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3', elev: 'M3 20h18M5 20V9l7-5 7 5v11', check: 'M5 12l5 5 9-10',
@@ -53,7 +53,7 @@ export default function SectionEditor(props: EditorProps) {
   const part = SectionPart.parse(readPart<SectionPart>(component.parts, SECTION) ?? {});
   const B = building(props.inputs);
   const auto = defaultCut(B);
-  const [show, setShow] = useState<Show>(part.cut || auto || part.mode === 'elevation' ? 'view' : 'plan');
+  const [show, setShow] = useState<Show>(part.cut || auto ? 'view' : 'plan');
   const [scale, setScale] = useState(100);
   const [tool, setTool] = useState<'select' | 'line'>('select');
   const [pending, setPending] = useState<P | null>(null);
@@ -68,7 +68,7 @@ export default function SectionEditor(props: EditorProps) {
     frame?.report?.(t('e.reportAuto'), { undo: true });
   };
   const onPoint = useCallback((p0: P, free: boolean) => {
-    if (roRef.current || partRef.current.mode !== 'section') return;
+    if (roRef.current) return;
     const prev = pendingRef.current;
     if (!prev) { pendingRef.current = p0; setPending(p0); return; }
     const p = snapCut(prev, p0, free);          // within 7° of horizontal/vertical → straight (Alt: free angle)
@@ -77,10 +77,19 @@ export default function SectionEditor(props: EditorProps) {
   }, [dispatch, frame]);
   useEffect(() => { if (tool === 'select') { pendingRef.current = null; setPending(null); } }, [tool]);
 
-  const isSection = part.mode === 'section';
-  const viewName = isSection ? t('d.section', { name: part.name }) : elevTitle(part.direction);
-  const SHOW_LABEL: Record<Show, string> = { view: viewName, elevations: t('e.showElevations'), plan: t('e.showPlan') };
-  const lineWhy = ro ? READ_ONLY.reason : !isSection ? t('e.whyNotSection') : undefined;
+  const isSection = true;   // part v2: the section is never replaced (acceptance-5 B)
+  const viewName = t('d.section', { name: part.name });
+  const SHOW_LABEL: Record<Show, string> = { view: viewName, elevations: t('e.showElevations'), plan: t('e.showPlan'), N: elevTitle('N'), E: elevTitle('E'), S: elevTitle('S'), W: elevTitle('W') };
+  const shows: Show[] = ['view', ...part.elevations, 'elevations', 'plan'];
+  useEffect(() => { if (DIRS.includes(show as Dir) && !part.elevations.includes(show as Dir)) setShow('view'); }, [part.elevations.join(), show]); // eslint-disable-line react-hooks/exhaustive-deps
+  const addElevation = (d: Dir) => {
+    if (!part.elevations.includes(d)) {
+      dispatch('section.setProps', { elevations: [...part.elevations, d] });
+      frame?.report?.(t('e.reportElev', { elev: elevTitle(d), name: viewName }), { undo: true });
+    }
+    setShow(d);
+  };
+  const lineWhy = ro ? READ_ONLY.reason : undefined;
   const autoWhy = lineWhy ?? (!auto ? t('e.whyNoBuilding') : undefined);
   const flipWhy = lineWhy ?? (!part.cut && !auto ? t('e.whyNoBuilding') : undefined);
 
@@ -93,17 +102,17 @@ export default function SectionEditor(props: EditorProps) {
         { id: 'section.auto', label: t('e.auto'), icon: ICON.auto, run: insertAuto, ...(autoWhy ? { disabled: { reason: autoWhy } } : {}), keywords: ['default section line', 'cross section'] },
         { id: 'section.flip', label: t('e.flip'), icon: ICON.flip, run: () => dispatch('section.setProps', { flip: !part.flip }), ...(flipWhy ? { disabled: { reason: flipWhy } } : {}) },
         { id: 'section.elevation', label: t('e.elevation'), icon: ICON.elev, kind: 'menu', groupStart: true, ...(ro ? { disabled: READ_ONLY } : {}),
-          items: DIRS.map(d => ({ id: `section.elevation${d}`, label: elevTitle(d), icon: ICON.elev, run: () => { dispatch('section.setProps', { mode: 'elevation', direction: d }); setShow('view'); } })) },
+          items: DIRS.map(d => ({ id: `section.elevation${d}`, label: part.elevations.includes(d) ? t('e.showElev', { elev: elevTitle(d).toLowerCase() }) : t('e.addElev', { elev: elevTitle(d).toLowerCase() }), icon: ICON.elev, run: () => addElevation(d) })) },
       ] },
       { id: 'check', label: t('e.tabCheck'), commands: [{ id: 'section.check', label: t('e.check'), icon: ICON.check, run: () => frame?.openPane?.('check'), keywords: ['remarks'] }] },
     ],
     activeTab: tool === 'line' ? 'section' : undefined,
     viewBar: { items: [
-      { type: 'select', id: 'show', label: t('e.show'), value: show, options: (['view', 'elevations', 'plan'] as Show[]).map(v => ({ value: v, label: SHOW_LABEL[v] })), onChange: v => setShow(v as Show) },
+      { type: 'select', id: 'show', label: t('e.show'), value: show, options: shows.map(v => ({ value: v, label: SHOW_LABEL[v] })), onChange: v => setShow(v as Show) },
       { type: 'select', id: 'scale', label: t('e.scale'), value: String(scale), options: [50, 100, 200].map(s => ({ value: String(s), label: `1:${s}` })), onChange: v => setScale(Number(v)) },
     ] },
     panes: {
-      props: { subtitle: isSection ? t(part.cut ? 'e.subStored' : auto ? 'e.subDefault' : 'e.subNone', { name: part.name }) : elevTitle(part.direction),
+      props: { subtitle: t(part.cut ? 'e.subStored' : auto ? 'e.subDefault' : 'e.subNone', { name: part.name }),
         render: c => <SectionProps t={t} cut={part.cut ?? auto} part={part} readOnly={ro || c.readOnly} mode={c.mode} dispatch={dispatch} north={projectNorth(B)} scale={scale} /> },
     },
     status: {
@@ -114,7 +123,7 @@ export default function SectionEditor(props: EditorProps) {
     canvasSummary: !B ? t('e.summaryNone') : t('e.summary', { view: SHOW_LABEL[show], levels: B.levels.length, roofs: B.roofs.length }),
   }));
 
-  const d = (show === 'view' ? outputs.view : show === 'elevations' ? outputs.elevations : outputs.plan) as Drawing | undefined;
+  const d = (show === 'view' ? outputs.view : show === 'elevations' ? outputs.elevations : show === 'plan' ? outputs.plan : outputs[`elevation${show}`]) as Drawing | undefined;
   const regionProps = { 'data-canvas-focus': '', tabIndex: -1, role: 'region', 'aria-label': SHOW_LABEL[show] } as const;
   return (
     <div className="se" {...regionProps}>
@@ -144,15 +153,16 @@ function SectionProps({ t, part, cut, readOnly, mode, dispatch, north, scale }: 
   const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
   return <div className="se-props">
     <PropsSection tier="main">
-      <Select label={t('p.kind')} value={part.mode} disabled={readOnly} onChange={v => set({ mode: v })} options={[{ value: 'section', label: cap(t('p.kindSection')) }, { value: 'elevation', label: cap(t('p.kindElevation')) }]} />
-      {part.mode === 'section'
-        ? <DraftText label={t('p.name')} stored={part.name} disabled={readOnly} onSave={v => set({ name: v })} />
-        : <Select label={t('p.elevation')} value={part.direction} disabled={readOnly} onChange={v => set({ direction: v })} options={DIRS.map(d => ({ value: d, label: cap(DIR_NAME[d]) }))} />}
-      <Select label={t('p.template')} value={part.template} disabled={readOnly} onChange={v => set({ template: v })} options={Object.values(VIEW_TEMPLATES).map(v => ({ value: v.id, label: v.name.en }))} />
-      {part.mode === 'section' && <NumberField label={t('p.depth')} value={part.depth_mm} emptyText={t('p.depthAll')} unit="mm" min={100} disabled={readOnly} onCommit={v => set({ depth_mm: Math.max(100, v) })} />}
-      {part.mode === 'section' && <Checkbox label={t('p.flip')} checked={part.flip} disabled={readOnly || !cut} onChange={v => set({ flip: v })} />}
+      <DraftText label={t('p.name')} stored={part.name} disabled={readOnly} onSave={v => set({ name: v })} />
+      <fieldset className="se-elevs" data-testid="se-elevations"><legend>{t('p.elevations')}</legend>
+        {DIRS.map(d => <Checkbox key={d} label={cap(DIR_NAME[d])} checked={part.elevations.includes(d)} disabled={readOnly}
+          onChange={v => set({ elevations: v ? [...part.elevations, d] : part.elevations.filter(x => x !== d) })} />)}
+      </fieldset>
+      <Checkbox label={t('p.flip')} checked={part.flip} disabled={readOnly || !cut} onChange={v => set({ flip: v })} />
     </PropsSection>
-    <PropsSection tier="more" kind="section-detail" marked={part.terrain_mm !== -300 || part.absolute_m !== null}>
+    <PropsSection tier="more" kind="section-detail" marked={part.terrain_mm !== -300 || part.absolute_m !== null || part.template !== 'permit' || part.depth_mm !== null}>
+      <Select label={t('p.template')} value={part.template} disabled={readOnly} onChange={v => set({ template: v })} options={Object.values(VIEW_TEMPLATES).map(v => ({ value: v.id, label: v.name.en }))} />
+      <NumberField label={t('p.depth')} value={part.depth_mm} emptyText={t('p.depthAll')} unit="mm" min={100} disabled={readOnly} onCommit={v => set({ depth_mm: Math.max(100, v) })} />
       <NumberField label={t('p.ground')} value={part.terrain_mm} unit="mm" min={-5000} max={5000} disabled={readOnly} onCommit={v => set({ terrain_mm: v })} />
       <NumberField label={t('p.abs')} kind="number" unit="m" value={part.absolute_m} emptyText={t('p.unknown')} disabled={readOnly} onCommit={v => set({ absolute_m: v })} />
       <NumberField label={t('p.fDepth')} value={part.foundation.depth_mm} unit="mm" min={1} disabled={readOnly} onCommit={v => set({ foundation: { depth_mm: v } })} />
@@ -161,7 +171,7 @@ function SectionProps({ t, part, cut, readOnly, mode, dispatch, north, scale }: 
       <NumberField label={t('p.covering')} value={part.roofLayers.covering_mm} unit="mm" min={0} disabled={readOnly} onCommit={v => set({ roofLayers: { covering_mm: v } })} />
       <NumberField label={t('p.rafters')} value={part.roofLayers.rafters_mm} unit="mm" min={0} disabled={readOnly} onCommit={v => set({ roofLayers: { rafters_mm: v } })} />
       <NumberField label={t('p.insulation')} value={part.roofLayers.insulation_mm} unit="mm" min={0} disabled={readOnly} onCommit={v => set({ roofLayers: { insulation_mm: v } })} />
-      {part.mode === 'section' && cut && <fieldset className="se-coords"><legend>{t('p.line')}</legend>
+      {cut && <fieldset className="se-coords"><legend>{t('p.line')}</legend>
         <NumberField label={t('p.ax')} value={cut.a[0]} unit="mm" disabled={readOnly} onCommit={v => setCoord('a', 0, v)} />
         <NumberField label={t('p.ay')} value={cut.a[1]} unit="mm" disabled={readOnly} onCommit={v => setCoord('a', 1, v)} />
         <NumberField label={t('p.bx')} value={cut.b[0]} unit="mm" disabled={readOnly} onCommit={v => setCoord('b', 0, v)} />

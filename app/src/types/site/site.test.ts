@@ -119,7 +119,7 @@ describe('placement and setbacks (E24-F01-S03/S05)', () => {
     const r = applyCommand(site, { ...comp(), parts: p }, 'site.removeParcel', { id: '000000_0.0000.1' });
     expect(sitePart(r).setbacks).toEqual([]);
     const drawn = applyCommand(site, comp(), 'site.drawParcel', { crs: 'EPSG:2180', outline: [[0, 0], [1, 0], [1, 1]] }, { at: '2026-12-02T00:00:00Z' });
-    expect(sitePart(drawn).parcels.at(-1)).toMatchObject({ id: 'dz2', status: 'to_verify', source: { policy: 'drawn', at: '2026-12-02T00:00:00Z' } });
+    expect(sitePart(drawn).parcels.at(-1)).toMatchObject({ id: 'plot2', status: 'to_verify', source: { policy: 'drawn', at: '2026-12-02T00:00:00Z' } });
   });
 });
 

@@ -8,7 +8,7 @@ const plugin = definePlugin({
   manifest: {
     id: 'myhouse.documents', version: '1.0.0',
     name: { pl: 'Dokumentacja', en: 'Documents' },
-    description: { pl: 'Pliki źródłowe: projekt w PDF, zdjęcia, szkice, oferty. Każdy plik jest dowodem z sumą SHA-256.', en: 'Source files: PDF drawings, photos, sketches, offers. Every file is hashed evidence.' },
+    description: { pl: 'Pliki źródłowe: projekt w PDF, zdjęcia, szkice, oferty. Każdy plik jest dowodem z sumą SHA-256.', en: 'Source files: PDF drawings, photos, sketches, offers. Every file is kept unchanged as proof.' },
     category: 'sources', icon: ICON,
     ports: {
       inputs: [],

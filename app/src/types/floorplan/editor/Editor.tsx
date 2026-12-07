@@ -31,7 +31,7 @@ import { heightColor, heightItems } from './heights';
 import { heightReadings, roomHeights } from '../heights';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
-import { measureLines, measurementItems, underlayItems, underlayPages, underlayVectors } from './overlays';
+import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
 import { planSnapSources, type FaceData } from './snapsource';
@@ -316,7 +316,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const onView = useStableFn((v: View) => { view.current = v; setViewTick(x => x + 1); });
 
   // ───────── view: fit, zoom, reveal ─────────
-  const fitAll = useStableFn(() => { const b = planBounds(base); api.current?.fitBox(b ?? [-1000, -1000, 9000, 7000], 0.08); });
+  const fitAll = useStableFn(() => { const b = unionBox(planBounds(base), underlayOn ? underlayBounds(pages) : null); api.current?.fitBox(b ?? [-1000, -1000, 9000, 7000], 0.08); });
   const fitIds = useStableFn((ids: string[]) => {
     const pts = ids.flatMap(id => shapeOf(live.current.base, id) ?? []);
     if (!pts.length) return fitAll();
@@ -463,8 +463,9 @@ export default function FloorplanEditor(props: EditorProps) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fields = tool.fields();
-  const boundsKey = JSON.stringify(planBounds(base)?.map(v => Math.round(v / 100)));
-  const initialBox = useMemo(() => planBounds(base) ?? [-1000, -1000, 9000, 7000] as [number, number, number, number], [boundsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstBox = unionBox(planBounds(base), underlayOn ? underlayBounds(pages) : null);
+  const boundsKey = JSON.stringify(firstBox?.map(v => Math.round(v / 100)));
+  const initialBox = useMemo(() => firstBox ?? [-1000, -1000, 9000, 7000] as [number, number, number, number], [boundsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Screen area covered by the phone's bottom sheet / keypad – fitting keeps the plan visible above them. */
   const insets = useCallback(() => {
     const host = root.current?.querySelector('.fp-canvas')?.getBoundingClientRect();
@@ -611,7 +612,7 @@ export default function FloorplanEditor(props: EditorProps) {
           panOnDrag={panOnDrag} onPointer={onCanvasPointer} onContext={onContext} onView={onView} />
         {/* plain counts for tests and assistive tech (the host shows the canvas summary) */}
         <div className="ds-sr" data-fp-counts="">Walls: <span data-testid="fp-count-walls">{base.walls.length}</span>, rooms: <span data-testid="fp-count-rooms">{base.rooms.length}</span>.</div>
-        {!base.walls.length && !tool.busy() && toolId === 'select' && (
+        {!base.walls.length && !tool.busy() && toolId === 'select' && !(underlayOn && pages.length > 0) && (
           <div className="fp-empty">
             <StateView kind="empty" compact text="The plan is empty. Draw the first wall, or start from a file."
               primary={readOnly ? undefined : { label: 'Draw walls', onClick: () => { activate('wall'); refocus(); }, testId: 'fp-empty-draw' }}

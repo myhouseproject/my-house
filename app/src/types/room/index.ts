@@ -8,7 +8,7 @@ const plugin = definePlugin({
   manifest: {
     id: 'myhouse.room', version: '1.1.0',
     name: { pl: 'Karta pomieszczenia', en: 'Room sheet' },
-    description: { pl: 'Jedno pomieszczenie: wymiary, powierzchnie netto z narożnikami N1…, otwory, wykończenia, punkty instalacyjne, wyposażenie; rzut z wymiarami w cm i rozwinięcie ścian dla wykonawców.', en: 'One room: dimensions, net surfaces with corners N1…, openings, finishes, service points, fixtures; dimensioned plan in cm and wall unfolding for contractors.' },
+    description: { pl: 'Jedno pomieszczenie: wymiary, powierzchnie netto z narożnikami N1…, otwory, wykończenia, punkty instalacyjne, wyposażenie; rzut z wymiarami w cm i rozwinięcie ścian dla wykonawców.', en: 'One room for the contractors: dimensions, finishes, sockets and water points, fixtures; a dimensioned room plan and the walls unfolded.' },
     category: 'interiors', icon: ICON,
     ports: {
       inputs: [

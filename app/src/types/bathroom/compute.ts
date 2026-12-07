@@ -71,15 +71,27 @@ export const outputs: Record<string, OutputDef> = {
     dependsOn: DEPS,
     compute(_ctx, parts, inputs) {
       const v = view(part(parts), inputs);
-      const d = new D2([{ id: 'rooms', name: 'Pomieszczenie' }, { id: 'furniture', name: 'Wyposażenie' }, { id: 'points', name: 'Punkty' }, { id: 'requests', name: 'Zapotrzebowanie' }]);
+      const d = new D2([{ id: 'rooms', name: 'Room' }, { id: 'furniture', name: 'Fixtures' }, { id: 'points', name: 'Service points' }, { id: 'requests', name: 'Requests' }]);
       d.rooms({ ...v.ctx, rooms: v.room ? [v.room] : [] });
-      for (const p of v.placements) if (p.footprint) d.add('furniture', 'polygon', p.footprint, { style: { stroke: '#0F766E', width_mm: 0.35 }, pick: p.urn });
-      for (const p of v.points) { d.add('points', 'circle', [p.position, [p.position[0] + 60, p.position[1]]], { style: { stroke: p.kind === 'water_hot' ? '#B91C1C' : p.kind === 'water_cold' ? '#1D4ED8' : '#111827', width_mm: 0.3 }, pick: p.urn }); d.add('points', 'text', [[p.position[0] + 80, p.position[1] - 80]], { text: `${lastSeg(p.urn)} h${Math.round(p.height_mm)}` }); }
+      // fixtures are drawn on print too (acceptance-5 D): their footprint, else the box from position, size and turn
+      for (const p of v.placements) {
+        const fp = p.footprint ?? (p.size_mm ? rectPoly([p.transform.x_mm, p.transform.y_mm], p.size_mm.w, p.size_mm.d, p.transform.rotDeg) : undefined);
+        if (!fp) continue;
+        d.add('furniture', 'polygon', fp, { style: { stroke: '#0F766E', width_mm: 0.35 }, pick: p.urn });
+        if (p.label) d.add('furniture', 'text', [[p.transform.x_mm, p.transform.y_mm]], { text: p.label });
+      }
+      for (const p of v.points) { d.add('points', 'circle', [p.position, [p.position[0] + 60, p.position[1]]], { style: { stroke: p.kind === 'water_hot' ? '#B91C1C' : p.kind === 'water_cold' ? '#1D4ED8' : '#111827', width_mm: 0.3 }, pick: p.urn }); d.add('points', 'text', [[p.position[0] + 80, p.position[1] - 80]], { text: `${serviceTag(p)} h${Math.round(p.height_mm)}` }); }
+      if (v.points.length && v.room) { const xs = v.room.polygon.map(q => q[0]), ys = v.room.polygon.map(q => q[1]); d.add('points', 'text', [[Math.min(...xs), Math.max(...ys) + 350]], { text: SERVICE_LEGEND }); }
       for (const r of v.openRequests) { d.add('requests', 'circle', [r.position, [r.position[0] + 100, r.position[1]]], { style: { stroke: '#6D28D9', width_mm: 0.25, dash: [2, 1.5] } }); d.add('requests', 'text', [r.position], { text: '?' }); }
       return d.payload('derived');
     },
   },
 };
+
+/** English service-point tags on drawings (acceptance-5 language): CW cold water, HW hot water, W waste, G gas… + number. */
+const SERVICE_ABBR: Record<string, string> = { water_cold: 'CW', water_hot: 'HW', waste: 'W', gas: 'G', socket: 'S', switch: 'SW', light: 'L', data: 'D', heating: 'H', other: 'P' };
+export const serviceTag = (p: { urn: string; kind: string }) => `${SERVICE_ABBR[p.kind] ?? 'P'}${lastSeg(p.urn).match(/(\d+)$/)?.[1] ?? ''}`;
+export const SERVICE_LEGEND = 'CW cold water · HW hot water · W waste · G gas';
 
 // ───────── checks (ux-v2 S6a): what only the bathroom sees ─────────
 // The furniture part already reports a fixture reaching into a wall ("outside") and a blocked / cut free space in

@@ -10,25 +10,31 @@ import { digestOf, type Drawing } from '../../../sdk/drawing';
 import type { TableIn } from '../model';
 
 export type SourceKind = 'view' | 'table';
-interface SourceDef { type: string; port: string; kind: SourceKind; label: string; primary?: boolean; order: number }
+interface SourceDef { type: string; port: string; kind: SourceKind; label: string; primary?: boolean; order: number; /** preferred print scale (1:n) – room drawings 1:20 / 1:25 (acceptance-5 D) */ scale?: number }
 
 /** Producers of Drawing2D (port 'view' of the sheet) and Table (port 'table'). `primary` drawings are placed by
  *  "Place all drawings" (plans, sections, elevations); the rest are offered by "Add drawing" / "Schedule". */
 export const SOURCE_PORTS: SourceDef[] = [
   { type: 'myhouse.floorplan', port: 'drawing', kind: 'view', label: 'Plan', primary: true, order: 1 },
   { type: 'myhouse.section', port: 'view', kind: 'view', label: 'Section', primary: true, order: 2 },
-  { type: 'myhouse.section', port: 'elevations', kind: 'view', label: 'Elevations', primary: true, order: 3 },
+  // acceptance-5 B: each elevation added alongside a section is its own drawing (placed distinctly); the four-in-one
+  // sheet is placed only by a section part that has no elevations of its own
+  { type: 'myhouse.section', port: 'elevationN', kind: 'view', label: 'North elevation', primary: true, order: 3 },
+  { type: 'myhouse.section', port: 'elevationE', kind: 'view', label: 'East elevation', primary: true, order: 3.1 },
+  { type: 'myhouse.section', port: 'elevationS', kind: 'view', label: 'South elevation', primary: true, order: 3.2 },
+  { type: 'myhouse.section', port: 'elevationW', kind: 'view', label: 'West elevation', primary: true, order: 3.3 },
+  { type: 'myhouse.section', port: 'elevations', kind: 'view', label: 'Elevations', primary: true, order: 3.5 },
   { type: 'myhouse.section', port: 'plan', kind: 'view', label: 'Plan with the section line', order: 4 },
-  { type: 'myhouse.room', port: 'view', kind: 'view', label: 'Room plan', order: 10 },
-  { type: 'myhouse.room', port: 'unfolding', kind: 'view', label: 'Wall unfolding', order: 11 },
-  { type: 'myhouse.room', port: 'floor', kind: 'view', label: 'Floor finishes plan', order: 12 },
-  { type: 'myhouse.room', port: 'ceiling', kind: 'view', label: 'Reflected ceiling plan', order: 13 },
-  { type: 'myhouse.bathroom', port: 'view', kind: 'view', label: 'Bathroom plan', order: 14 },
-  { type: 'myhouse.kitchen', port: 'elevation', kind: 'view', label: 'Front elevation', order: 15 },
-  { type: 'myhouse.furnishing', port: 'view', kind: 'view', label: 'Furniture plan', order: 16 },
-  { type: 'myhouse.lighting', port: 'plan', kind: 'view', label: 'Electrical plan', order: 17 },
-  { type: 'myhouse.plumbing', port: 'sheet', kind: 'view', label: 'Plumbing plan', order: 18 },
-  { type: 'myhouse.cladding', port: 'view', kind: 'view', label: 'Tile layout', order: 19 },
+  { type: 'myhouse.room', port: 'view', kind: 'view', label: 'Room plan', order: 10, scale: 25 },
+  { type: 'myhouse.room', port: 'unfolding', kind: 'view', label: 'Wall unfolding', order: 11, scale: 25 },
+  { type: 'myhouse.room', port: 'floor', kind: 'view', label: 'Floor finishes plan', order: 12, scale: 25 },
+  { type: 'myhouse.room', port: 'ceiling', kind: 'view', label: 'Reflected ceiling plan', order: 13, scale: 25 },
+  { type: 'myhouse.bathroom', port: 'view', kind: 'view', label: 'Bathroom plan', order: 14, scale: 20 },
+  { type: 'myhouse.kitchen', port: 'elevation', kind: 'view', label: 'Front elevation', order: 15, scale: 20 },
+  { type: 'myhouse.furnishing', port: 'view', kind: 'view', label: 'Furniture plan', order: 16, scale: 50 },
+  { type: 'myhouse.lighting', port: 'plan', kind: 'view', label: 'Electrical plan', order: 17, scale: 50 },
+  { type: 'myhouse.plumbing', port: 'sheet', kind: 'view', label: 'Plumbing plan', order: 18, scale: 25 },
+  { type: 'myhouse.cladding', port: 'view', kind: 'view', label: 'Tile layout', primary: true, order: 19, scale: 25 },
   { type: 'myhouse.schedule', port: 'table', kind: 'table', label: 'Schedule', primary: true, order: 30 },
   { type: 'myhouse.room', port: 'finishes', kind: 'table', label: 'Finishes schedule', order: 31 },
   { type: 'myhouse.plumbing', port: 'table', kind: 'table', label: 'Plumbing points', order: 32 },
@@ -49,6 +55,8 @@ export interface ProjectDrawing {
   name: string;
   primary: boolean;
   order: number;
+  /** Preferred print scale (1:n) when the source has one (room drawings). */
+  scale?: number;
   /** The sheet's connector to it, when connected. */
   connector?: string;
   payload?: unknown;
@@ -114,16 +122,20 @@ export function projectDrawings(project: EditorProps['project'], self: LoadedCom
     const main = def && (def.order === 1 || def.order === 30);
     const name = !def ? cname
       : main ? cname
-      : def.type === 'myhouse.section' && port === 'view' ? englishTitle(title) && englishTitle(title) !== title ? englishTitle(title)! : cname
+      // m4: a section or an elevation is named after its drawing ("Section A-A", "North elevation"), never the part type
+      : def.type === 'myhouse.section' && port === 'view' ? englishTitle(title) || cname
       : def.type === 'myhouse.section' && port === 'elevations' ? 'Elevations'
+      : def.type === 'myhouse.section' && /^elevation[NESW]$/.test(port) ? englishTitle(title) || def.label
       : `${cname} – ${def.label.toLowerCase()}`;
     return {
       key: `${comp}::${port}`, cmd: `draw-${comp}-${port}`.replace(/[^A-Za-z0-9-]+/g, '-'), component: comp, port, kind, name,
-      primary: !!def?.primary || (!def && kind === 'view'), order: def?.order ?? 50,
+      primary: !!def?.primary || (!def && kind === 'view'), order: def?.order ?? 50, ...(def?.scale ? { scale: def.scale } : {}),
       ...(connector ? { connector } : {}), ...(payload !== undefined ? { payload } : {}),
       placedOn: connector ? placed.get(connector) ?? [] : [],
     };
   }
+  // a section part with elevations of its own: those are placed, not the four-in-one sheet
+  for (const d of out) if (d.port === 'elevations' && !d.connector && out.some(x => x.component === d.component && /^elevation[NESW]$/.test(x.port))) d.primary = false;
   // the same name twice (two sections, two plans named alike) → add the part's name
   const count = new Map<string, number>();
   for (const d of out) count.set(d.name, (count.get(d.name) ?? 0) + 1);
