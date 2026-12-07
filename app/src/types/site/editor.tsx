@@ -27,7 +27,7 @@ import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
 import { findPlot } from './search';
 import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
-import { placementCheck, type Wall } from './boundary';
+import { fmtDist, placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
 import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle, ringArea } from './manual';
 import { buildSiteChrome, ICON, type SiteTool, type Topic } from './ui/chrome';
@@ -733,7 +733,7 @@ export default function SiteEditor(props: EditorProps) {
         </div>)}
       <input ref={fileRef} type="file" hidden aria-hidden="true" tabIndex={-1} accept=".kml,.kmz,.geojson,.json,.tif,.tiff,.asc,.xyz,.txt,.dxf,.gml,.xml,.shp,.zip"
         onChange={async e => { const f = e.target.files?.[0]; if (f) openFile(f.name, new Uint8Array(await f.arrayBuffer())); e.target.value = ''; }} />
-      <div className="ds-sr" data-st-facts="">Nearest boundary: <span data-testid="st-nearest">{near ? n2(near.distance_mm / 1000) : '-'}</span> m; rotation <span data-testid="st-rotation-value">{part.geo ? n2(part.geo.rotationDeg) : '-'}</span>.</div>
+      <div className="ds-sr" data-st-facts="">Nearest boundary: <span data-testid="st-nearest">{near ? fmtDist(near.distance_mm) : '-'}</span> m; rotation <span data-testid="st-rotation-value">{part.geo ? n2(part.geo.rotationDeg) : '-'}</span>.</div>
     </div>
   );
 }
