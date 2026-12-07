@@ -53,5 +53,5 @@ export function ViewBarHost({ bar, locale, labels }: { bar: ViewBar; locale: Loc
     );
   }
   if (!nodes.length) return null;
-  return <div ref={ref} role="toolbar" aria-label={labels.view} className="ds-toolbar ev2-viewbar" data-testid="view-bar" onKeyDown={onKeyDown}>{nodes}</div>;
+  return <div ref={ref} role="toolbar" aria-label={labels.view} className="ds-toolbar ev2-viewbar" data-testid="view-bar" data-canvas-obstacle="" onKeyDown={onKeyDown}>{nodes}</div>;
 }

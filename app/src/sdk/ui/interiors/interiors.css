@@ -46,3 +46,6 @@
 .ik-pane li{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .ik-pane .ik-muted{color:var(--ink-3,#6B7280);font-size:12px}
 .ik-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* acceptance-5 minor 10: legend of the open-request bubbles */
+.ik-legend{position:absolute;right:12px;bottom:12px;max-width:min(420px,calc(100% - 24px));display:flex;gap:8px;align-items:center;padding:6px 10px;background:#fff;border:1px solid #8A94A6;border-radius:6px;font-size:12px;line-height:16px;color:#1F2937;pointer-events:none}
+.ik-legend__q{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px dashed #6D28D9;color:#6D28D9;font-weight:700}

@@ -39,7 +39,7 @@ export class WallTool implements Tool {
     const t = (pl: string, en: string) => (l === 'pl' ? pl : en);
     return this.chain.length
       ? t('Kliknij koniec ściany albo wpisz długość ⏎ · Tab = kąt · End = do ściany · Shift = poziomo/pionowo · ⏎ / dwuklik / Esc kończy', 'Click the wall end or type the length ⏎ · Tab = angle · End = to the wall · Shift = ortho · ⏎ / double-click / Esc ends')
-      : t('Ściana · kliknij początek · linia odniesienia i typ w opcjach narzędzia', 'Wall · click the start · location line and type in the tool options');
+      : t('Ściana · kliknij początek albo ⏎, aby zacząć w krzyżyku; strzałki go przesuwają', 'Click the start, or press Enter to start at the crosshair; arrows move it');
   }
   anchor() { return this.chain.at(-1)?.p; }
   snaps() { return true; }

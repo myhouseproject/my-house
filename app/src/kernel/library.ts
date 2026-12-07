@@ -96,3 +96,9 @@ export function englishLibraryName(name: string): string {
   const core = name.match(/^Rdzeń (.*) mm \(z migracji\)$/);
   return core ? `Core ${core[1]} mm (migrated)` : name;
 }
+
+/** Whether a name is EXACTLY a default-library name, Polish or English (acceptance-5 review: only these – and a bare
+ *  size form – are renamed from the current size; any other text is the user's own name). */
+export function isDefaultLibraryName(name: string): boolean {
+  return name in PL_DEFAULT_NAMES || Object.values(PL_DEFAULT_NAMES).includes(name);
+}

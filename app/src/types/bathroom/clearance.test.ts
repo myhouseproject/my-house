@@ -22,7 +22,7 @@ describe('bathroom checks', () => {
     for (const p of probs) {
       expect(p.basis?.kind).toBe('practice');
       expect(typeof p.text === 'object' && p.text.en.includes('\n')).toBe(true);
-      expect(p.id).toMatch(/^(wc-side|clearance-door)\//);
+      expect(p.id).toMatch(/^(wc-side\/|clearance-door\/|bathroom\.requests$)/);
     }
   });
   it('WC axis closer than 400 mm to the fixture beside it → remark; enough space → none', () => {

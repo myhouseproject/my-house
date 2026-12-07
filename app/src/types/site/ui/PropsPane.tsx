@@ -7,6 +7,7 @@
 //   layers · context · terrain · sun · files   the former side-panel tabs, in plain English
 // Basic labels are plain ("Rotation", "Ground floor level"); Pro adds the technical ones (CRS, x-axis bearing,
 // EVRF2007) – the same commands in both modes.
+import { fmtDist } from '../boundary';
 import type { ReactNode } from 'react';
 import { CRS_LABEL, GRID_CRS, type GridCrs } from '../../../contracts/geo';
 import type { FeatureInfo, ImportedFile, SourceInfo } from '../../../contracts/external';
@@ -17,6 +18,11 @@ import type { BalanceRow } from './balance';
 import type { SiteTool, Topic } from './chrome';
 
 export const FOCUS_ATTR = 'data-st-focus';
+/** Basic "Rotation": 0° = the plan's x-axis pointing east (unrotated), clockwise, −180…180 (acceptance-5 minor 3). */
+export const basicRotation = (bearing: number) => { const r = ((((bearing - 90) % 360) + 540) % 360) - 180; return Math.round((r === -180 ? 180 : r) * 100) / 100 + 0; };
+/** A distance next to its minimum (acceptance-5 minor 3): rounded DOWN to the centimetre, so a wall moved to 4.004 m
+ *  reads 4.00 m (never 4.01 m) and 3.996 m reads 3.99 m – a value shown never meets a minimum the wall does not. */
+export const distM = (mm: number, _minMm?: number) => fmtDist(mm);
 const n2 = (v: number, d = 2) => new Intl.NumberFormat('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false }).format(v);
 
 export const TOPIC_TITLE: Record<Topic, string> = {
@@ -107,7 +113,7 @@ function PlotSection({ m }: { m: SitePaneModel }) {
       </dl>
     </section>}
     {m.hasBuilding && p.geo ? <PropsSection tier="main" title="Building on the plot">
-      <NumberField kind="number" label={pro ? 'x-axis bearing (° from grid north)' : 'Rotation'} unit="°" value={m.rotation} step={1} onCommit={v => m.setRotation(v)} disabled={ro} {...focus('rotation')} data-testid="st-rotation" />
+      <NumberField kind="number" label={pro ? 'x-axis bearing (° from grid north)' : 'Rotation'} unit="°" value={pro || m.rotation === null ? m.rotation : basicRotation(m.rotation)} step={1} onCommit={v => m.setRotation(pro ? v : v + 90)} disabled={ro} {...focus('rotation')} data-testid="st-rotation" />
       <NumberField kind="number" label={pro ? '±0.00 elevation (m, EVRF2007)' : 'Ground floor level (m above sea level)'} unit="m" value={m.level} step={0.01} onCommit={v => m.setLevel(v)} disabled={ro} {...focus('level')} />
       <div className="st-nudge" role="group" aria-label="Move and rotate the building">
         <Button size="sm" onClick={() => m.nudge(0, 0.1)} disabled={ro} aria-label="Move north 10 cm">↑</Button>
@@ -132,7 +138,7 @@ function PlotSection({ m }: { m: SitePaneModel }) {
     {m.edges.length > 0 && <section className="st-sec" aria-labelledby="st-dist-h">
       <h3 id="st-dist-h">Distances to the boundaries</h3>
       <ul className="st-list" data-testid="st-distances">{m.edges.map(d => <li key={`${d.parcel}-${d.edge}`} className={d.warn ? 'warn' : ''} data-edge={d.edge + 1}>
-        Boundary {d.edge + 1}{d.role === 'road' ? ' (road)' : ''}: <strong>{n2((d.warn ? d.wall_mm : d.distance_mm) / 1000)} m</strong> ({d.rule === 'none' ? 'no minimum' : `min. ${n2(d.required_mm / 1000, 1)} m`}{d.rule === 'setback' ? ', setback line' : d.rule === 'assumed' ? ', windows assumed' : d.rule === 'openings' ? ', wall with windows' : d.rule === 'blank' ? ', wall without windows' : ''}{d.exception ? (d.exception === 'allowance' ? ', local plan allows closer' : ', plot up to 16 m wide') : ''}{d.warn && d.consider ? ' – to consider' : ''})</li>)}</ul>
+        Boundary {d.edge + 1}{d.role === 'road' ? ' (road)' : ''}: <strong>{distM(d.rule === 'none' ? d.distance_mm : d.wall_mm, d.required_mm)} m</strong> ({d.rule === 'none' ? 'no minimum' : `min. ${n2(d.required_mm / 1000, 1)} m`}{d.rule === 'setback' ? ', setback line' : d.rule === 'assumed' ? ', windows assumed' : d.rule === 'openings' ? ', wall with windows' : d.rule === 'blank' ? ', wall without windows' : ''}{d.exception ? (d.exception === 'allowance' ? ', local plan allows closer' : ', plot up to 16 m wide') : ''}{d.warn && d.consider ? ' – to consider' : ''})</li>)}</ul>
       {m.outside && <p className="st-meta warn">Part of the building is outside the plot.</p>}
       <p className="st-meta">Dashed lines on the map show these distances (red: too close). Remarks are listed in Check.</p>
     </section>}

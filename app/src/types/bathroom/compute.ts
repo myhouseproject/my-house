@@ -161,7 +161,18 @@ export const checks: CheckDef[] = [{
     const t = outs.checks as { rows?: { cells: Record<string, string | null> }[] } | undefined;
     return (t?.rows ?? []).map(r => {
       const f = JSON.parse(String(r.cells.data)) as BathFinding;
-      return { id: `${f.code}/${f.item}${f.other ? '/' + f.other : ''}`, severity: f.severity, component: ctx.componentId, urn: f.urn, message: f.title, text: { en: `${f.title}\n${f.why}` }, basis: PRACTICE };
-    });
+      return { id: `${f.code}/${f.item}${f.other ? '/' + f.other : ''}`, severity: f.severity, component: ctx.componentId, urn: f.urn, message: f.title, text: { en: `${f.title}\n${f.why}` }, basis: PRACTICE } as Problem;
+    }).concat(openRequestsProblem(ctx.componentId, outs.summary));
   },
 }];
+
+/** Acceptance-5 minor 10: open requests (points other parts need in this room) are a remark in Check too, so Check
+ *  and the status bar ("N open requests") say the same thing. */
+export function openRequestsProblem(component: string, summary: unknown): Problem[] {
+  const n = Number((summary as { rows?: { id: string; cells: Record<string, unknown> }[] } | undefined)?.rows?.find(r => r.id === 'requests')?.cells.count) || 0;
+  if (!n) return [];
+  const title = n === 1 ? '1 open request' : `${n} open requests`;
+  return [{ id: 'bathroom.requests', severity: 'info', component, message: title,
+    text: { en: `${title}\nOther parts need a point in this room (a water outlet, a drain, a light…). Each "?" on the drawing is one: select it, or pick it in the List, to place the point.` },
+    basis: { kind: 'practice', label: 'Coordination between the parts of the project, not a regulation' } }];
+}

@@ -296,7 +296,7 @@ function ToolSettings(p: PlanPropsInput & { tool: NonNullable<PlanPropsInput['to
     <Select label="Wall type" value={o.wallType.id} options={tool.wallTypes.map(w => ({ value: w.id, label: w.name.en }))}
       onChange={v => { tool.chooseType(); tool.set({ wallType: tool.wallTypes.find(w => w.id === v)! }); }} />
     <Select label="Location line" value={o.location} options={LOCATION_OPTIONS} onChange={v => tool.set({ location: v as LocationLine })} />
-    <p className="ds-hint">Click the start, then type the length ⏎ · Tab switches to the angle.</p>
+    <p className="ds-hint">Click the start (or press Enter to start at the crosshair; arrows move it), then type the length ⏎ · Tab switches to the angle.</p>
   </PropsSection>;
   if (tool.id === 'opening') {
     const same = OPENING_PRESETS.filter(x => x.kind === o.opening.kind);

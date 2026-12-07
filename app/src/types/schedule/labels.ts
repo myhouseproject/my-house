@@ -5,7 +5,7 @@ const FIELD_LABEL: Record<string, string> = {
   clearHeight_mm: 'Clear height', volume_m3: 'Volume', area_h220_m2: 'Area with headroom ≥ 2.20 m', area_h140_220_m2: 'Area with headroom 1.40–2.20 m',
   area_h0_140_m2: 'Area with headroom < 1.40 m', group: 'Group', type: 'Type', kind: 'Kind', length_m: 'Length', height_m: 'Height',
   thickness_mm: 'Thickness', grossArea_m2: 'Gross area', netArea_m2: 'Net area', openingsArea_m2: 'Openings area', room: 'Room', wall: 'Wall',
-  side: 'Side', width_mm: 'Width', height_mm: 'Height', host: 'Host wall', label: 'Label', sill_mm: 'Sill height', head_mm: 'Head height',
+  side: 'Side', width_mm: 'Width', clear_width_mm: 'Clear width', height_mm: 'Height', host: 'Host wall', label: 'Label', sill_mm: 'Sill height', head_mm: 'Head height',
   rooms: 'Rooms', material: 'Material', fn: 'Function', holes: 'Holes', slopeArea_m2: 'Slope area', pitchDeg: 'Pitch', ridge_mm: 'Ridge height',
   elevation_mm: 'Elevation', ceiling_mm: 'Ceiling height', wallTop_mm: 'Top of walls', slab_mm: 'Slab thickness', risers: 'Risers',
   riser_mm: 'Riser height', going_mm: 'Going', to: 'To level',

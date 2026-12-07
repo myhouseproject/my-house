@@ -90,3 +90,13 @@ describe('bathroom room (never silently the first room)', () => {
     expect(roomForPurpose([{ name: 'Hol' }, { name: 'Salon z aneksem kuchennym' }], 'kitchen')?.name).toBe('Salon z aneksem kuchennym');
   });
 });
+
+describe('open requests in Check (acceptance-5 minor 10)', () => {
+  it('Check says the same number as the status bar', async () => {
+    const { openRequestsProblem } = await import('./compute');
+    expect(openRequestsProblem('b', { rows: [{ id: 'requests', cells: { count: 0 } }] })).toEqual([]);
+    const [p] = openRequestsProblem('b', { rows: [{ id: 'requests', cells: { count: 11 } }] });
+    expect(p.text).toMatchObject({ en: expect.stringMatching(/^11 open requests\n/) });
+    expect(p.basis?.kind).toBe('practice');
+  });
+});

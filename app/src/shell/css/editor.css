@@ -235,3 +235,16 @@
 .ev2-notice { position: absolute; top: var(--s-3); left: var(--s-3); right: var(--s-3); z-index: 14; display: flex; justify-content: center; pointer-events: none; }
 .ev2-notice > * { pointer-events: auto; max-width: 100%; box-sizing: border-box; border: 1px solid var(--accent-line); border-radius: var(--radius-card); box-shadow: var(--float-shadow); }
 .ev2-notice .sh-modes { padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-bottom: 1px solid var(--accent-line); }
+/* acceptance-5 minor 9: selection remarks collapse to one line (SelectionRemarks.tsx) */
+.ev2-selremark-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 10px; text-align: left; background: var(--surface); border: 1px solid var(--line-strong, #8a94a6); border-left-width: 4px; border-radius: var(--radius-control); font: 13px/18px var(--font-ui); color: var(--ink); cursor: pointer; }
+.ev2-selremark-line--fix { border-left-color: var(--warning-fg); }
+.ev2-selremark-line--consider { border-left-color: var(--accent); }
+.ev2-selremark-line:focus-visible { outline: 2px solid var(--focus, #1e4e8c); outline-offset: 2px; }
+.ev2-selremark-tag { flex: none; font-size: 12px; font-weight: 600; }
+.ev2-selremark-line--fix .ev2-selremark-tag { color: var(--warning-fg); }
+.ev2-selremark-line--consider .ev2-selremark-tag { color: var(--info-fg); }
+.ev2-selremark-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev2-ribbonkeys { display: contents; }
+/* skip button: invisible until it has the keyboard focus */
+.ev2-skipcanvas { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.ev2-skipcanvas:focus { position: sticky; bottom: 8px; z-index: 20; display: block; width: auto; height: auto; margin: 8px 16px; padding: 6px 12px; border: 1px solid var(--accent); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font: 13px var(--font-ui); box-shadow: var(--focus-ring); }

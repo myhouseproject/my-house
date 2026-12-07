@@ -7,6 +7,7 @@
 // that turns whatever room inputs are connected – Geometry.Level 1.2 `solution` (best), SurfaceSet (frames), or a
 // bare RoomSet (polygon only) – into `RoomGeo`: walls S1…Sn with named corners and inward normals, doors with hinge
 // and swing side, clear height, level elevation. Pure TS; no React.
+import { displayOpeningName } from '../doors';
 
 /** The resolved inputs of a compute (structurally the sdk `ResolvedInputs`; the kernel does not import sdk/). */
 type ResolvedInputs = Record<string, readonly { payload: unknown }[]>;
@@ -226,7 +227,7 @@ function readRoomsUncached(inputs: ResolvedInputs | undefined): RoomContext {
             swingKnown = o.swing !== undefined;
           } else { hinge = 'a'; intoRoom = true; }
         }
-        openings.push({ id: o.id, label: o.label ?? o.id, kind, ...(wall ? { wall: wall.id } : {}), u0: r1(u0), u1: r1(u1), sill: o.sill.v, head: o.head.v, ...(hinge ? { hinge } : {}), ...(intoRoom !== undefined ? { intoRoom } : {}), swingKnown });
+        openings.push({ id: o.id, label: displayOpeningName({ kind: o.kind, swing: o.swing, width: o.width.v, height: o.head.v - o.sill.v, label: o.label, id: o.id }, o.rooms.map(rid => sol.rooms.find(x => x.id === rid)?.name)) || o.id, kind, ...(wall ? { wall: wall.id } : {}), u0: r1(u0), u1: r1(u1), sill: o.sill.v, head: o.head.v, ...(hinge ? { hinge } : {}), ...(intoRoom !== undefined ? { intoRoom } : {}), swingKnown });
       }
       const ch = rs?.clearHeight_mm ?? r.clearHeight?.v ?? ceiling;
       seen.add(r.id);
@@ -286,9 +287,11 @@ export function nearestWall(room: RoomGeo, p: Pt): { wall: WallGeo; u: number; d
 }
 export const roomAt = (ctx: RoomContext, p: Pt) => ctx.rooms.find(r => pointInPolygon(p, r.polygon));
 export const roomById = (ctx: RoomContext, id: string | undefined) => ctx.rooms.find(r => r.id === id || r.urn === id);
-/** Door swing sector in plan for a door opening of this room, if the leaf opens into it. */
+/** Door swing sector in plan for a door opening of this room, if the leaf opens into it. A door without a hinged leaf
+ *  (floor plan swing 'none': sliding / garage door – no `hinge` here) has no sector (acceptance-5 C: one swing
+ *  definition; the floor plan's swing / side decide it, types/floorplan/doorSymbol.ts). */
 export function doorSwing(room: RoomGeo, o: OpeningGeo): Pt[] | undefined {
-  if (o.kind !== 'door' || !o.wall || o.intoRoom === false) return undefined;
+  if (o.kind !== 'door' || !o.wall || !o.hinge || o.intoRoom === false) return undefined;
   const w = wallOf(room, o.wall); if (!w) return undefined;
   const width = o.u1 - o.u0;
   const hinge = onWall(w, o.hinge === 'b' ? o.u1 : o.u0);

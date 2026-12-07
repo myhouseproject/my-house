@@ -79,6 +79,9 @@ export default function SiteEditor(props: EditorProps) {
     if (part.geo) return { cx: part.geo.origin.e, cy: part.geo.origin.n, mpp: 0.15 };
     const aoi = areaOfInterest(part, crs);
     if (aoi) return { cx: (aoi[0] + aoi[2]) / 2, cy: (aoi[1] + aoi[3]) / 2, mpp: Math.max(0.05, (aoi[2] - aoi[0]) / 700) };
+    // acceptance-5 minor 3: nothing to show yet and no background map – start at plot scale (a 2 m grid where a
+    // 25 × 40 m plot fits), not on 10 km squares; with a background map the country view helps to find the place
+    if (!part.layers.length) return { cx: Math.round(POLAND.cx), cy: Math.round(POLAND.cy), mpp: LOCAL_MPP };
     return POLAND;
   };
   const [view, setView] = useState<View>(initialView);
@@ -294,7 +297,7 @@ export default function SiteEditor(props: EditorProps) {
    *  the house – an unplaced house is placed there in a local frame (to be geo-referenced later). */
   const startDraw = () => {
     setTool('draw'); setDraft([]); setMode('2d'); setTopic('plot');
-    if (view.mpp <= 2) return;
+    if (view.mpp <= 2 && (part.geo || !building)) return;
     const c: XY = part.geo ? drawCentre() : [Math.round(view.cx), Math.round(view.cy)];
     if (!part.geo && building) run('site.setGeo', { ...placeCentred(crs, c, 0, pivot, 100), source: 'local frame without a map – to be placed later' }, 'Building in a local frame');
     setView({ cx: c[0], cy: c[1], mpp: LOCAL_MPP });

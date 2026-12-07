@@ -23,6 +23,19 @@ export function planSnapSources(sol: PlanSolution, extra: { underlay?: Pt[][] } 
   for (const r of sol.rooms) for (const c of r.corners) points.push({ p: c.at, kind: 'endpoint', ref: r.id });
   for (const o of sol.openings) for (let i = 0; i < o.gap.length; i++) points.push({ p: o.gap[i], kind: 'endpoint', ref: o.id });
   for (const f of sol.frozen) f.footprint.forEach((p, i, a) => { points.push({ p, kind: 'endpoint', ref: f.id }); segments.push({ a: p, b: a[(i + 1) % a.length], kind: 'edge', ref: f.id }); });
-  for (const line of extra.underlay ?? []) for (let i = 0; i + 1 < line.length; i++) { segments.push({ a: line[i], b: line[i + 1], kind: 'underlay' }); points.push({ p: line[i], kind: 'endpoint' }); }
+  for (const line of extra.underlay ?? []) appendUnderlay(line, points, segments);
+  return { points, segments };
+}
+
+function appendUnderlay<R>(line: Pt[], points: SnapPoint[], segments: SnapSeg<R>[]) {
+  for (let i = 0; i + 1 < line.length; i++) segments.push({ a: line[i], b: line[i + 1], kind: 'underlay' });
+  for (const p of line) points.push({ p, kind: 'endpoint', ref: 'underlay' });
+}
+/** The underlay's vector line layer as its own snap sources (acceptance-5 minor 12 / review): segments (the engine
+ *  finds their intersections) and BOTH ends of every line as endpoints tagged ref 'underlay' (they follow the
+ *  "underlay" snap toggle). Indexed once per underlay (Editor: a SnapEngine layer memoised on the lines). */
+export function underlaySnapSources(lines: Pt[][]): SnapSources<FaceData> {
+  const points: SnapPoint[] = [], segments: SnapSeg<FaceData>[] = [];
+  for (const line of lines) appendUnderlay(line, points, segments);
   return { points, segments };
 }

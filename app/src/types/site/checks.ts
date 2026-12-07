@@ -15,7 +15,7 @@ import type { SitePlacement } from '../../contracts/site';
 import type { XY } from '../../contracts/geo';
 import { sitePart, toPcs } from './compute';
 import { fmtArea, LARGE_PLOT_M2, ringArea } from './manual';
-import { edgeBasis, edgeWhy, fmtM, placementCheck, type EdgeCheck, type Wall } from './boundary';
+import { edgeBasis, edgeWhy, fmtM, placementCheck, type EdgeCheck, type Wall , fmtDist } from './boundary';
 import type { SitePart } from './model';
 
 /** URNs the site uses for its own elements (the editor selects them; remarks are pinned to them). */
@@ -30,6 +30,9 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
  * past the side's ends is handled), then along the side's inward normal; each candidate is simulated with the same check
  * and offered only if it clears this side without a new warning and without leaving the plot.
  */
+/** What a "Move away" fix adds beyond the minimum (absorbs the 1 mm rounding of the move). */
+export const MOVE_TOLERANCE_MM = 4;
+
 export function awayFix(p: SitePart, footprint: XY[], walls: Wall[] | null, e: EdgeCheck): { de: number; dn: number; by_mm: number } | null {
   if (!p.geo) return null;
   const g = p.geo, x = p.parcels.find(q => q.id === e.parcel);
@@ -44,7 +47,8 @@ export function awayFix(p: SitePart, footprint: XY[], walls: Wall[] | null, e: E
   const [pb, pq] = e.near, nd = Math.hypot(pb[0] - pq[0], pb[1] - pq[1]);
   const dirs: XY[] = [...(nd > 1 ? [[(pb[0] - pq[0]) / nd, (pb[1] - pq[1]) / nd] as XY] : []), normal];
   for (const d of dirs) {
-    const s = e.shortfall_mm + 10;
+    // lands at the minimum + MOVE_TOLERANCE_MM (acceptance-5 minor 3: 4.005 m, read as 4.00 m – not 4.01 m)
+    const s = e.shortfall_mm + MOVE_TOLERANCE_MM;
     // PCS move → grid move: the building moves by v in PCS, i.e. the origin moves by R(v) in grid metres
     const th = (g.rotationDeg * Math.PI) / 180, ex: XY = [Math.sin(th), Math.cos(th)], ey: XY = [Math.sin(th + Math.PI / 2), Math.cos(th + Math.PI / 2)];
     const v: XY = [d[0] * s / 1000, d[1] * s / 1000];
@@ -83,13 +87,13 @@ export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefi
   }
   for (const e of c.edges) {
     if (!e.warn) continue;
-    const title = e.onBoundary ? `Building on boundary ${e.edge + 1} – at least ${fmtM(e.required_mm)} m required` : `Building ${fmtM(e.wall_mm)} m from boundary ${e.edge + 1} – at least ${fmtM(e.required_mm)} m required`;
+    const title = e.onBoundary ? `Building on boundary ${e.edge + 1} – at least ${fmtM(e.required_mm)} m required` : `Building ${fmtDist(e.wall_mm)} m from boundary ${e.edge + 1} – at least ${fmtM(e.required_mm)} m required`;
     const fix = e.consider ? null : awayFix(p, fp, opts.walls ?? null, e);
     const body = `Here ${edgeWhy(e)}.` + (e.consider ? ` ${e.consider}` : '') + (!e.consider && !fix ? ' The plot is too narrow for both minimum distances – check the plan or ask about an exception in the local plan.' : '');
     out.push({
       id: `site.boundary.${e.parcel}.${e.edge}`, severity: e.consider ? 'info' : 'warning', component: comp, urn: bu,
       message: `${title}.`, text: text(title, body), basis: edgeBasis(e),
-      ...(fix ? { fix: problemFix(`Move the building ${fmtM(fix.by_mm)} m away`, ws, comp, 'site.nudgeGeo', { de: fix.de, dn: fix.dn }) } : {}),
+      ...(fix ? { fix: problemFix(`Move the building ${(Math.ceil(fix.by_mm / 10) / 100).toFixed(2)} m away`, ws, comp, 'site.nudgeGeo', { de: fix.de, dn: fix.dn }) } : {}),
     });
   }
   return out;

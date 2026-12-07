@@ -12,8 +12,8 @@
 </g>
 <g data-layer="openings">
 <path data-id="demo/plan#D1" d="M4940 2500L4940 3400L5060 3400L5060 2500Z" fill="#FBFCFC" stroke="#4B5563" stroke-width="8.7"/>
-<path data-id="demo/plan#D1" d="M5060 2500L5960 2500" fill="none" stroke="#1F2937" stroke-width="14.5"/>
-<path data-id="demo/plan#D1" d="M5960 2500L5955.7 2588.2L5942.7 2675.6L5921.2 2761.3L5891.5 2844.4L5853.7 2924.3L5808.3 3000L5755.7 3071L5696.4 3136.4L5631 3195.7L5560 3248.3L5484.3 3293.7L5404.4 3331.5L5321.3 3361.2L5235.6 3382.7L5148.2 3395.7L5060 3400" fill="none" stroke="#6B7280" stroke-width="8.7" stroke-dasharray="34.9 34.9"/>
+<path data-id="demo/plan#D1" d="M5060 2500L5960 2500" fill="none" stroke="#1F2937" stroke-width="17.4"/>
+<path data-id="demo/plan#D1" d="M5960 2500L5955.7 2588.2L5942.7 2675.6L5921.2 2761.3L5891.5 2844.4L5853.7 2924.3L5808.3 3000L5755.7 3071L5696.4 3136.4L5631 3195.7L5560 3248.3L5484.3 3293.7L5404.4 3331.5L5321.3 3361.2L5235.6 3382.7L5148.2 3395.7L5060 3400" fill="none" stroke="#374151" stroke-width="10.5"/>
 <path data-id="demo/plan#O1" d="M1500 5850L2700 5850L2700 6150L1500 6150Z" fill="#FBFCFC" stroke="#4B5563" stroke-width="8.7"/>
 <path data-id="demo/plan#O1" d="M1500 5955L2700 5955" fill="none" stroke="#1F2937" stroke-width="8.7"/>
 <path data-id="demo/plan#O1" d="M1500 6000L2700 6000" fill="none" stroke="#1F2937" stroke-width="14.5"/>

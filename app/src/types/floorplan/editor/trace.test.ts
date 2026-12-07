@@ -5,6 +5,7 @@ import { underlayPages, underlayVectors } from './overlays';
 import { TraceTool } from './tools/trace';
 import type { PlanToolCtx } from './tools/context';
 import type { Emitted } from '../../../sdk/ui';
+import { SnapEngine } from '../../../sdk/ui';
 
 // synthetic underlay: a 240 mm wall drawn as two faces, each split into 3 strokes with tiny gaps/jitter
 const strokes = [
@@ -60,5 +61,43 @@ describe('underlay trace (R2)', () => {
     expect(tool.submit()).toBeNull();                // Enter commits the highlighted line again
     tool.cancel();
     expect(tool.submit()).toMatch(/linię podkładu/);
+  });
+});
+
+describe('underlay snapping (acceptance-5 minor 12, review)', () => {
+  it('both ends of every underlay line are endpoints tagged "underlay"; the segments are offered for intersections', async () => {
+    const { underlaySnapSources } = await import('./snapsource');
+    const src = underlaySnapSources([[[0, 0], [10000, 0]], [[5000, -500], [5000, 500]]]);
+    const ends = src.points.filter(p => p.ref === 'underlay').map(p => p.p);
+    expect(ends).toContainEqual([10000, 0]);
+    expect(ends).toContainEqual([0, 0]);
+    expect(src.segments.filter(s => s.kind === 'underlay')).toHaveLength(2);
+  });
+  it('the "underlay" toggle off → no underlay point, intersection or line snap', async () => {
+    const { underlaySnapSources } = await import('./snapsource');
+    const layer = new SnapEngine(underlaySnapSources([[[0, 0], [10000, 0]], [[5000, -500], [5000, 500]]]));
+    const eng = new SnapEngine({ points: [], segments: [] }, 1000, [layer]);
+    expect(eng.infer([9990, 5], { tol: 50 })?.pt).toEqual([10000, 0]);
+    expect(eng.infer([5010, 8], { tol: 50 })?.pt).toEqual([5000, 0]);
+    const off = { tol: 50, enabled: { underlay: false } as Record<string, boolean> };
+    for (const c of [[9990, 5], [5010, 8], [2000, 10]] as [number, number][]) {
+      const s = eng.infer(c, off as never);
+      expect(s === null || !['endpoint', 'intersection', 'underlay'].includes(s.kind)).toBe(true);
+    }
+  });
+  it('20,000 underlay segments: a pointer-move snap takes < 4 ms (median)', async () => {
+    const { underlaySnapSources } = await import('./snapsource');
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const lines: [number, number][][] = [];
+    for (let i = 0; i < 20000; i++) {   // a dense synthetic drawing: 60 × 40 m, short strokes and long diagonals
+      const a: [number, number] = [rnd() * 60000, rnd() * 40000], L = i % 50 === 0 ? 20000 : 300 + rnd() * 3000, t = rnd() * Math.PI * 2;
+      lines.push([a, [a[0] + Math.cos(t) * L, a[1] + Math.sin(t) * L]]);
+    }
+    const layer = new SnapEngine(underlaySnapSources(lines));
+    const eng = new SnapEngine({ points: [], segments: [] }, 1000, [layer]);
+    const times: number[] = [];
+    for (let k = 0; k < 200; k++) { const c: [number, number] = [rnd() * 60000, rnd() * 40000]; const t0 = performance.now(); eng.infer(c, { tol: 150, from: [c[0] - 2000, c[1] - 1000] }); times.push(performance.now() - t0); }
+    times.sort((a, b) => a - b);
+    expect(times[100]).toBeLessThan(process.env.CI ? 8 : 4);
   });
 });

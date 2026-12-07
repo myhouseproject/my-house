@@ -127,7 +127,7 @@ describe('remarks and the simulated "move away" fix', () => {
     expect(ps).toHaveLength(1);
     expect(ps[0]).toMatchObject({ id: 'site.boundary.p1.0', severity: 'warning', basis: { kind: 'regulation' } });
     // moving south in PCS (+y) = moving south in the grid (dn < 0)
-    expect(ps[0].fix?.command.payload).toMatchObject({ de: 0, dn: -1.01 });
+    expect(ps[0].fix?.command.payload).toMatchObject({ de: 0, dn: -1.004 });
   });
   it('a plot too narrow for both minimum distances: no fix, the remark says so', () => {
     const plot = rect(0, 0, 18000, 40000), fp = rect(1500, 8000, 16500, 20000), w = house(1500, 8000, 16500, 20000, [true, true, true, true]);
@@ -141,5 +141,34 @@ describe('remarks and the simulated "move away" fix', () => {
     const c = placementCheck(site(plot, { zoning: true }), fp, house(10000, 3500, 37000, 15000, [false, true, false, false]));
     const row = plotBalance(plot, fp, c.edges).find(r => r.id === 'nearest')!;
     expect(row).toMatchObject({ label: 'Too close: boundary 2', value: '3.00 m', tone: 'warn' });   // windowed right wall 3 m < 4 m
+  });
+});
+
+describe('acceptance-5 minors 2–3: labels state the rule applied, rotation and rounding', () => {
+  it('a windowed wall facing the side governs the label even when a blank wall is as near', () => {
+    // south wall (facing side 1) has windows, the side walls have none
+    const plot = rect(0, 0, 40000, 40000), fp = rect(10000, 5000, 25000, 15000), w = house(10000, 5000, 25000, 15000, [true, false, false, false]);
+    const c = placementCheck(site(plot, { zoning: true }), fp, w);
+    expect(c.edges[0]).toMatchObject({ rule: 'openings', required_mm: 4000, warn: false, wall_mm: 5000 });
+  });
+  it('Basic rotation: an unrotated building (x-axis east) reads 0°; distances that meet the minimum round down', async () => {
+    const { basicRotation, distM } = await import('./ui/PropsPane');
+    expect(basicRotation(90)).toBe(0);
+    expect(basicRotation(100)).toBe(10);
+    expect(basicRotation(80)).toBe(-10);
+    expect(distM(4004, 4000)).toBe('4.00');
+    expect(distM(3996, 4000)).toBe('3.99');
+    expect(distM(3990, 4000)).toBe('3.99');
+    expect(distM(5237, 4000)).toBe('5.23');
+  });
+});
+
+describe('Check and Properties round distances the same way (acceptance-5 review)', () => {
+  it('3.996 m reads 3.99 m in the Check title, as in the Properties pane', async () => {
+    const { distM } = await import('./ui/PropsPane');
+    const plot = rect(0, 0, 40000, 40000), fp = rect(10000, 3996, 25000, 15000), w = house(10000, 3996, 25000, 15000, [true, true, true, true]);
+    const ps = siteProblems(site(plot, { zoning: true }), 'site', fp, { ws: 'w', walls: w });
+    expect(ps[0].message).toContain(`Building ${distM(3996, 4000)} m from boundary 1`);
+    expect(distM(3996, 4000)).toBe('3.99');
   });
 });

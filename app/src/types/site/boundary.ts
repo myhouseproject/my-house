@@ -59,6 +59,9 @@ export interface PlacementCheck {
 
 /** Metres with two decimals (English: decimal point). */
 export const fmtM = (mm: number) => (mm / 1000).toFixed(2);
+/** A measured distance next to a minimum: rounded DOWN to the cm, everywhere it is shown (Properties pane, Check,
+ *  status) – 4.004 m reads 4.00, 3.996 m reads 3.99 (acceptance-5 minor 3, review). */
+export const fmtDist = (mm: number) => (Math.floor(mm / 10 + 1e-6) / 100).toFixed(2);
 
 // ---------- geometry ----------
 const sub = (a: XY, b: XY): XY => [a[0] - b[0], a[1] - b[1]];
@@ -180,7 +183,11 @@ export function placementCheck(p: SitePart, footprintPcs: XY[] | null | undefine
     const nearest = per.reduce((x, y) => (y.m.d < x.m.d ? y : x));
     const bad = per.filter(w => w.shortfall > 0.5);
     const hard = bad.filter(w => !w.maybe);
-    const rep = (hard.length ? hard : bad).reduce((x, y) => (y.shortfall > x.shortfall ? y : x), nearest);
+    // the reported wall: the worst violation, else the GOVERNING wall – the least margin to its own minimum – so the
+    // label states the rule actually applied (a windowed wall facing the side → "min. 4.0 m, wall with windows"),
+    // not the nearest wall's (acceptance-5 minor 2)
+    const governing = per.reduce((x, y) => (y.shortfall > x.shortfall + 0.5 || (Math.abs(y.shortfall - x.shortfall) <= 0.5 && y.m.d < x.m.d) ? y : x), nearest);
+    const rep = bad.length ? (hard.length ? hard : bad).reduce((x, y) => (y.shortfall > x.shortfall ? y : x)) : governing;
     const warn = outside || bad.length > 0;
     let consider: string | null = null;
     if (bad.length && !hard.length) consider = narrowPossible
@@ -194,7 +201,7 @@ export function placementCheck(p: SitePart, footprintPcs: XY[] | null | undefine
       setback_mm: sb, shortfall_mm: Math.max(0, Math.round(rep.shortfall)), warn, consider: warn && !outside ? consider : null, exception, onBoundary: rep.onB,
     };
   });
-  for (const e of edges) if (!outside && e.warn) warnings.push(`Boundary ${e.edge + 1}: ${fmtM(e.wall_mm)} m from the building – at least ${fmtM(e.required_mm)} m required (${edgeBasis(e).label}).`);
+  for (const e of edges) if (!outside && e.warn) warnings.push(`Boundary ${e.edge + 1}: ${fmtDist(e.wall_mm)} m from the building – at least ${fmtM(e.required_mm)} m required (${edgeBasis(e).label}).`);
   return { outside, parcel: host.x.id, edges, warnings, frontWidth_mm, noSquare16 };
 }
 

@@ -8,6 +8,7 @@ import { fmtNum } from '../../../../sdk';
 import { alongToLegacy, cornersOnWall, faceOffset, frame, LEGACY_ALONG, nextId, wallOf } from '../plan';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
+import { doorStrokes } from '../../doorSymbol';
 
 interface Hover { host: SolvedWall; t0: number; side: -1 | 1; before?: { name: string; t: number }; after?: { name: string; t: number } }
 
@@ -93,10 +94,9 @@ export class OpeningTool implements Tool {
     const lo = faceOffset(h.host, -1), hi = faceOffset(h.host, 1);
     const out: DItem[] = [{ k: 'path', pts: [add(s, mul(f.n, lo)), add(e, mul(f.n, lo)), add(e, mul(f.n, hi)), add(s, mul(f.n, hi))], closed: true, style: { fill: 'rgba(255,255,255,0.9)', stroke: '#1E4E8C', width: 1.5 } }];
     if (o.kind === 'door') {
-      const hinge = add(o.swing === 'R' ? e : s, mul(f.n, h.side * Math.abs(h.side === 1 ? hi : lo))), arc: Pt[] = [];
-      const along = o.swing === 'R' ? mul(f.dir, -1) : f.dir, nn = mul(f.n, h.side);
-      for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI / 2; arc.push(add(hinge, add(mul(nn, w * Math.cos(a)), mul(along, w * Math.sin(a))))); }
-      out.push({ k: 'path', pts: [hinge, add(hinge, mul(nn, w))], style: { stroke: '#1E4E8C', width: 1.5 } }, { k: 'path', pts: arc, style: { stroke: '#1E4E8C', width: 1, dash: [3, 3] } });
+      // same symbol as the placed door (doorSymbol.ts): leaf + arc, sliding or garage
+      for (const st of doorStrokes({ s, e, dir: f.dir, n: f.n, faceOff: sd => faceOffset(h.host, sd), height: o.head - o.sill }, { swing: o.swing, side: h.side }, o.swing !== 'none' ? 'hinged' : /^BRAMA/.test(o.id) ? 'overhead' : 'sliding'))
+        out.push({ k: 'path', pts: st.pts, style: { stroke: '#1E4E8C', width: st.pen === 'leaf' ? 1.5 : 1, ...(st.pen === 'hidden' ? { dash: [6, 4] } : {}) } });
     }
     const face = (t: number): Pt => add(add(h.host.a, mul(f.dir, t)), mul(f.n, h.side === 1 ? hi : lo));
     const startT = h.before?.t ?? 0, endT = h.after?.t ?? f.L;

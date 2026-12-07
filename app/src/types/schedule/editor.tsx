@@ -15,6 +15,7 @@ import { ProvenanceGlyph } from '../../sdk/ui';
 import { Button, Checkbox, FieldList, Input, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { checkFilter, checkRow } from '../../kernel/measure/measure';
 import { englishLibraryName } from '../../kernel';
+import { displayOpeningName } from '../../kernel/doors';
 import { SCHEDULE, TEMPLATES, type SchedulePart, type FieldFilter, type Table, type Template } from './model';
 import { TEMPLATE_DEFS, availableFields, columnUnit, normalizeDef, toCsv } from './compute';
 import { fieldLabel } from './labels';
@@ -118,7 +119,16 @@ const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected
     'data-cell': `${ri}:${ci}`, tabIndex: ri === r && ci === Math.min(c, colsOf(rows[ri]) - 1) ? 0 : -1,
     onFocus: () => { focusInside.current = true; if (ri !== r || ci !== c) setAt({ r: ri, c: ci }); },
   });
-  const value = (col: Table['columns'][number], v: unknown) => (col.id === 'symbol' && typeof v === 'string' ? <><Symbol kind={v} /><span className="ds-sr">{v}</span></> : col.type === 'number' ? (v === null || v === undefined ? '' : num(v, col.digits)) : englishLibraryName(String(v ?? '')));   // stored Polish default names shown in English
+  const value = (col: Table['columns'][number], v: unknown, cells?: Record<string, unknown>) => (col.id === 'symbol' && typeof v === 'string' ? <><Symbol kind={v} /><span className="ds-sr">{v}</span></> : col.type === 'number' ? (v === null || v === undefined ? '' : num(v, col.digits)) : labelText(col.id, v, cells));
+  // stored Polish default names shown in English; an opening's library / size-form name follows its CURRENT size
+  // (acceptance-5 C, display only – kernel/doors.ts)
+  const labelText = (id: string, v: unknown, cells?: Record<string, unknown>) => {
+    const t = String(v ?? '');
+    if (id !== 'label' || !cells || typeof cells.width_mm !== 'number' || typeof cells.height_mm !== 'number') return englishLibraryName(t);
+    // the semantic table has no swing: a stored garage-door name keeps the garage reading
+    const kind = String(cells.kind ?? cells.type ?? ''), garage = /brama|garage/i.test(t);
+    return displayOpeningName({ kind, swing: garage ? 'none' : undefined, width: cells.width_mm, height: cells.height_mm, label: t }, garage ? ['garage'] : []);
+  };
   return (
     <div ref={ref} className="sc-grid-wrap" onBlur={e => { if (!ref.current?.contains(e.relatedTarget as Node)) focusInside.current = false; }}>
       <div className="sc-grid-title"><span className="sc-title" data-testid="sc-title">{title}</span><span className="ds-hint">{label}</span></div>
@@ -142,7 +152,7 @@ const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected
               const st = row.cellStatus?.[col.id] ?? row.status;
               return <td key={col.id} role="gridcell" aria-readonly="true" className={(col.type === 'number' ? 'r num' : '') + (weak(st) ? ' sc-assumed' : '')} title={cellTitle(row, col.id)} {...cellProps(ri, ci)}>
                 {marks && ci === 0 && row.status && <ProvenanceGlyph status={row.status} locale="en" variant="dot" />}
-                {marks && weak(st) && <span className="sc-dot" aria-label={statusLabel(t, st!)}>●</span>}{value(col, row.cells[col.id])}</td>;
+                {marks && weak(st) && <span className="sc-dot" aria-label={statusLabel(t, st!)}>●</span>}{value(col, row.cells[col.id], row.cells)}</td>;
             })}</tr>;
         })}</tbody>
         {totals && <tfoot><tr role="row" aria-rowindex={rows.length} className="sc-total">{cols.map((col, ci) => <td key={col.id} role="gridcell" className={col.type === 'number' ? 'r num' : ''} {...cellProps(rows.length - 1, ci)}>

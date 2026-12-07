@@ -8,6 +8,8 @@ import { add, boxInPolygon, dist, LabelSet, mul, poleOfInaccessibility, polygonA
 import { STATUS_COLOR, fmtNum } from '../../../sdk';
 import type { StoredAnnotation } from './fromLegacy';
 import { faceLine, faceOffset, frame, openingSpan } from './plan';
+import { doorStrokes, type DoorStroke } from '../doorSymbol';
+import { doorOperation } from '../../../kernel/doors';
 
 export const PLAN_BG = '#FBFCFC';
 const WALL_FILL: Record<string, string> = { exterior: '#2F3A3F', structural: '#3A474C', partition: '#6D7A7F', column: '#2F3A3F' };
@@ -89,9 +91,8 @@ function openingItems(sol: PlanSolution, urn: (id: string) => string, hide: Read
         out.push({ k: 'path', id, pts: [add(span.s, mul(f.n, t)), add(span.e, mul(f.n, t))], style: { stroke: '#1F2937', width: k === 0 ? 1.25 : 0.75 } });
       }
     } else if (op.kind === 'door') {
-      const d = doorSwing(sol, op)!;
-      out.push({ k: 'path', id, pts: [d.hinge, d.leafEnd], style: { stroke: '#1F2937', width: 1.25 } });
-      if (d.arc) out.push({ k: 'path', id, pts: d.arc, style: { stroke: '#6B7280', width: 0.75, dash: [3, 3] } });
+      // acceptance-5 C: leaf AND swing arc (hinged), sliding and garage symbols – one definition (doorSymbol.ts)
+      for (const st of doorSymbolOf(sol, op)) out.push({ k: 'path', id, pts: st.pts, style: DOOR_STYLE[st.pen] });
     } else if (op.kind === 'passage') {
       out.push({ k: 'path', id, pts: [offP(span.s, 1), offP(span.e, -1)], style: { stroke: '#9CA3AF', width: 0.75, dash: [2, 3] } });
     }
@@ -101,17 +102,27 @@ function openingItems(sol: PlanSolution, urn: (id: string) => string, hide: Read
 
 /** Door leaf and swing arc (world mm): the leaf opens to `side` (default +1); swing 'L' = hinge at the start of the
  *  gap, 'R' = at its end, 'none' = no arc. */
-export function doorSwing(sol: PlanSolution, op: PlanSolution['openings'][number]): { hinge: Pt; leafEnd: Pt; arc: Pt[] | null } | null {
+const DOOR_STYLE: Record<DoorStroke['pen'], { stroke: string; width: number; dash?: number[] }> = {
+  leaf: { stroke: '#1F2937', width: 1.5 }, arc: { stroke: '#374151', width: 0.9 }, hidden: { stroke: '#374151', width: 0.9, dash: [6, 4] },
+};
+
+/** Strokes of a door symbol (world mm) from the opening's swing / side – the one definition (doorSymbol.ts). */
+export function doorSymbolOf(sol: PlanSolution, op: PlanSolution['openings'][number]): DoorStroke[] {
   const span = openingSpan(sol, op);
-  if (!span || op.kind !== 'door') return null;
+  if (!span || op.kind !== 'door') return [];
   const f = frame(span.host);
-  const side = op.side ?? 1, atEnd = op.swing === 'R';
-  const hinge = add(atEnd ? span.e : span.s, mul(f.n, faceOffset(span.host, side))), w = dist(span.s, span.e);
-  const nn = mul(f.n, side), along = atEnd ? mul(f.dir, -1) : f.dir, leafEnd = add(hinge, mul(nn, w));
-  if (op.swing === 'none') return { hinge, leafEnd, arc: null };
-  const arc: Pt[] = [];
-  for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI / 2; arc.push(add(hinge, add(mul(nn, w * Math.cos(a)), mul(along, w * Math.sin(a))))); }
-  return { hinge, leafEnd, arc };
+  const names = op.rooms.map(r => sol.rooms.find(x => x.id === r)?.name);
+  return doorStrokes({ s: span.s, e: span.e, dir: f.dir, n: f.n, faceOff: sd => faceOffset(span.host, sd), height: op.head.v - op.sill.v }, { swing: op.swing, side: op.side }, doorOperation({ swing: op.swing, width: dist(span.s, span.e) }, names));
+}
+
+/** Door leaf and swing arc (world mm): the leaf opens to `side` (default +1); swing 'L' = hinge at the start of the
+ *  gap, 'R' = at its end, 'none' = no arc (sliding / garage door: its symbol stays in the wall face). */
+export function doorSwing(sol: PlanSolution, op: PlanSolution['openings'][number]): { hinge: Pt; leafEnd: Pt; arc: Pt[] | null } | null {
+  const strokes = doorSymbolOf(sol, op);
+  if (!strokes.length) return null;
+  // sliding / garage: the leaf in the wall face only (the dashed open panel is no label obstacle)
+  const leaf = strokes[0].pts, arc = op.swing === 'none' ? undefined : strokes.find(x => x.pen === 'arc');
+  return { hinge: leaf[0], leafEnd: leaf[1], arc: (arc?.pts ?? null) as Pt[] | null };
 }
 
 /** Bounding boxes of the door swings (label obstacles, finding M3: a room tag never sits on a door leaf). */
@@ -216,4 +227,30 @@ export function drivingDimItems(sol: PlanSolution, dims: DrivingDimView[], urn: 
       text: `${STATUS_GLYPH[(d.target.status as Status) ?? 'assumed'] ?? ''} ${fmtNum(d.target.value, locale)}${off ? ` ≠ ${fmtNum(g.actual, locale)}` : ''}` });
   }
   return out;
+}
+
+/** Plain-words door list for assistive tech and tests (acceptance-5 C): "D1 hinged, hinge left, opens into R01" –
+ *  the same symbol the drawing shows; "opens outwards" when the leaf leaves every room. */
+export function doorFacts(sol: PlanSolution): string[] {
+  const out: string[] = [];
+  for (const op of sol.openings) {
+    if (op.kind !== 'door') continue;
+    const st = doorSymbolOf(sol, op);
+    if (!st.length) continue;
+    const kind = op.swing === 'none' ? (st.some(x => x.pen === 'hidden') ? 'garage' : 'sliding') : 'hinged';
+    const leaf = st[0].pts, tip: Pt = kind === 'hinged' ? leaf[1] : st.find(x => x.pen === 'hidden')?.pts[1] ?? leaf[1];
+    // a point just inside the leaf tip (back towards the hinge)
+    const probe: Pt = [tip[0] + (leaf[0][0] - tip[0]) * 0.1, tip[1] + (leaf[0][1] - tip[1]) * 0.1];
+    const room = sol.rooms.find(r => r.polygon.length >= 3 && pip(probe, r.polygon as Pt[]));
+    out.push(`${op.id} ${kind}${kind === 'hinged' ? `, hinge ${op.swing === 'R' ? 'right' : 'left'}` : ''}, ${room ? `opens into ${room.id}` : 'opens outwards'}`);
+  }
+  return out;
+}
+function pip(p: Pt, poly: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }

@@ -8,15 +8,31 @@ import { CommandButton, tx, useRoving, type Locale } from './common';
 
 const GAP = 8;
 
-/** Position of a toolbar of size w×h for an anchor inside a box of size W×H: centred above, flipped below when it
- *  would leave the top, clamped to the box. Exported for tests. */
-export function placeToolbar(anchor: ObjectAnchor, w: number, h: number, W: number, H: number): { left: number; top: number; flipped: boolean } {
-  const cx = anchor.x + anchor.width / 2;
-  const left = Math.max(GAP, Math.min(cx - w / 2, Math.max(GAP, W - w - GAP)));
-  let top = anchor.y - h - GAP, flipped = false;
-  if (top < GAP) { top = anchor.y + anchor.height + GAP; flipped = true; }
-  top = Math.max(GAP, Math.min(top, Math.max(GAP, H - h - GAP)));
-  return { left, top, flipped };
+export interface Box { x: number; y: number; width: number; height: number }
+const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
+/** Position of a toolbar of size w×h for an anchor inside a box of size W×H (acceptance-5 minor 9): the first of
+ *  above / below / right / left (each kept inside the box) that covers neither the selection nor an obstacle (the
+ *  view / zoom bar); if none is free, the one covering the least. Exported for tests. */
+export function placeToolbar(anchor: ObjectAnchor, w: number, h: number, W: number, H: number, obstacles: readonly Box[] = []): { left: number; top: number; flipped: boolean } {
+  const cx = anchor.x + anchor.width / 2, cy = anchor.y + anchor.height / 2;
+  const clampX = (x: number) => Math.max(GAP, Math.min(x, Math.max(GAP, W - w - GAP)));
+  const clampY = (y: number) => Math.max(GAP, Math.min(y, Math.max(GAP, H - h - GAP)));
+  const cands = [
+    { left: clampX(cx - w / 2), top: clampY(anchor.y - h - GAP), flipped: false, fits: anchor.y - h - GAP >= GAP },
+    { left: clampX(cx - w / 2), top: clampY(anchor.y + anchor.height + GAP), flipped: true, fits: anchor.y + anchor.height + GAP + h <= H - GAP },
+    { left: clampX(anchor.x + anchor.width + GAP), top: clampY(cy - h / 2), flipped: true, fits: anchor.x + anchor.width + GAP + w <= W - GAP },
+    { left: clampX(anchor.x - w - GAP), top: clampY(cy - h / 2), flipped: true, fits: anchor.x - w - GAP >= GAP },
+  ];
+  let best = cands[0], bestCost = Infinity;
+  for (const c of cands) {
+    const r = { x: c.left, y: c.top, width: w, height: h };
+    // covering the selection weighs most, then an obstacle; a side that does not fit unclamped is a last resort
+    const cost = overlap(r, anchor) * 4 + obstacles.reduce((t, o) => t + overlap(r, o) * 2, 0) + (c.fits ? 0 : 1);
+    if (cost < bestCost - 1e-6) { best = c; bestCost = cost; }
+    if (cost === 0) break;
+  }
+  return { left: best.left, top: best.top, flipped: best.flipped };
 }
 
 export interface AnchorSource { subscribe(f: () => void): () => void; get(): ObjectAnchor | null }
@@ -39,7 +55,10 @@ function PlacedToolbar({ toolbar, anchor: a, locale, moreLabel, onEscape }: { to
   useLayoutEffect(() => {
     const el = ref.current, box = el?.parentElement;
     if (!el || !box) return;
-    const p = placeToolbar(a, el.offsetWidth, el.offsetHeight, box.clientWidth, box.clientHeight);
+    // obstacles: the view / zoom bar (and any other floating bar of the canvas box)
+    const br = box.getBoundingClientRect();
+    const obstacles = [...box.querySelectorAll<HTMLElement>('[data-canvas-obstacle]')].map(o => { const r = o.getBoundingClientRect(); return { x: r.left - br.left, y: r.top - br.top, width: r.width, height: r.height }; });
+    const p = placeToolbar(a, el.offsetWidth, el.offsetHeight, box.clientWidth, box.clientHeight, obstacles);
     setPos({ left: p.left, top: p.top });
   }, [a.x, a.y, a.width, a.height, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (

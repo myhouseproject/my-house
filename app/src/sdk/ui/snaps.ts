@@ -44,6 +44,9 @@ export const SNAP_META: Record<SnapKind, { color: string; glyph: GlyphShape; lab
 
 const make = <R>(kind: SnapKind, pt: Pt, extra: Partial<Snap<R>> = {}): Snap<R> => ({ pt, kind, ...SNAP_META[kind], guides: [], ...extra });
 
+/** Segments considered for intersections per pointer move (nearest first). */
+export const MAX_INTERSECT = 32;
+
 export class SnapEngine<R = unknown> {
   private pcells = new Map<string, SnapPoint[]>();
   private scells = new Map<string, SnapSeg<R>[]>();
@@ -51,14 +54,23 @@ export class SnapEngine<R = unknown> {
   readonly points: SnapPoint[];
   readonly segments: SnapSeg<R>[];
 
-  constructor(src: SnapSources<R>, private cell = 1000) {
+  /** `layers` (additive, acceptance-5 review): pre-built engines queried together with this one – e.g. the underlay
+   *  line layer, indexed once per underlay and not again on every solve of the plan. */
+  constructor(src: SnapSources<R>, private cell = 1000, private layers: readonly SnapEngine<R>[] = []) {
     this.points = src.points; this.segments = src.segments;
     for (const p of src.points) this.push(this.pcells, this.key(p.p[0], p.p[1]), p);
     for (const s of src.segments) {
       const x0 = Math.floor(Math.min(s.a[0], s.b[0]) / cell), x1 = Math.floor(Math.max(s.a[0], s.b[0]) / cell);
       const y0 = Math.floor(Math.min(s.a[1], s.b[1]) / cell), y1 = Math.floor(Math.max(s.a[1], s.b[1]) / cell);
-      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) { this.big.push(s); continue; }
-      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) this.push(this.scells, x + ',' + y, s);
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 400) { for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) this.push(this.scells, x + ',' + y, s); continue; }
+      // a long (diagonal) segment: the cells along it, not its bounding box; only the extreme ones stay unindexed
+      const n = Math.ceil((2 * dist(s.a, s.b)) / cell);
+      if (n > 4000) { this.big.push(s); continue; }
+      const seen = new Set<string>();
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, cx = Math.floor((s.a[0] + (s.b[0] - s.a[0]) * t) / cell), cy = Math.floor((s.a[1] + (s.b[1] - s.a[1]) * t) / cell);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (cx + dx) + ',' + (cy + dy); if (!seen.has(k)) { seen.add(k); this.push(this.scells, k, s); } }
+      }
     }
   }
   private key(x: number, y: number) { return Math.floor(x / this.cell) + ',' + Math.floor(y / this.cell); }
@@ -69,8 +81,8 @@ export class SnapEngine<R = unknown> {
       for (let y = Math.floor((p[1] - r) / c); y <= Math.floor((p[1] + r) / c); y++) for (const v of m.get(x + ',' + y) ?? []) out.add(v);
     return [...out];
   }
-  nearPoints(p: Pt, r: number): SnapPoint[] { return this.around(this.pcells, p, r).filter(q => dist(q.p, p) <= r); }
-  nearSegments(p: Pt, r: number): SnapSeg<R>[] { return [...this.around(this.scells, p, r), ...this.big].filter(s => projectOnSegment(p, s.a, s.b).d <= r); }
+  nearPoints(p: Pt, r: number): SnapPoint[] { return [...this.around(this.pcells, p, r).filter(q => dist(q.p, p) <= r), ...this.layers.flatMap(l => l.nearPoints(p, r))]; }
+  nearSegments(p: Pt, r: number): SnapSeg<R>[] { return [...[...this.around(this.scells, p, r), ...this.big].filter(s => projectOnSegment(p, s.a, s.b).d <= r), ...this.layers.flatMap(l => l.nearSegments(p, r))]; }
 
   infer(cursor: Pt, o: InferOptions): Snap<R> | null {
     const on = (k: SnapKind) => !o.suppress && o.enabled?.[k] !== false;
@@ -86,16 +98,20 @@ export class SnapEngine<R = unknown> {
     const tol = o.tol;
 
     // 1. point snaps
-    const pts = this.nearPoints(c, tol).filter(p => on(p.kind));
+    // underlay points (ref 'underlay') follow the "underlay" toggle, not "endpoint"
+    const ptOn = (p: SnapPoint) => (p.ref === 'underlay' ? on('underlay') && on(p.kind) : on(p.kind));
+    const pts = this.nearPoints(c, tol).filter(ptOn);
     const rank = { endpoint: 0, center: 2, midpoint: 2 } as const;
     pts.sort((a, b) => rank[a.kind] - rank[b.kind] || dist(a.p, c) - dist(b.p, c));
-    const segs = this.nearSegments(c, tol * 1.5);
-    // 2. intersections of nearby segments
+    const segs = this.nearSegments(c, tol * 1.5).filter(s => s.kind !== 'underlay' || on('underlay'));
+    // 2. intersections of nearby segments – the nearest MAX_INTERSECT only (a dense underlay stays cheap per move)
     let inter: { p: Pt; s: SnapSeg<R> } | null = null;
     if (on('intersection')) {
-      for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
-        const x = intersect(segs[i].a, segs[i].b, segs[j].a, segs[j].b, true);
-        if (x && dist(x, c) <= tol && (!inter || dist(x, c) < dist(inter.p, c))) inter = { p: x, s: segs[i] };
+      const near = segs.length > MAX_INTERSECT ? segs.map(s => ({ s, d: projectOnSegment(c, s.a, s.b).d })).sort((a, b) => a.d - b.d).slice(0, MAX_INTERSECT).map(x => x.s) : segs;
+      for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+        const segsI = near[i], segsJ = near[j];
+        const x = intersect(segsI.a, segsI.b, segsJ.a, segsJ.b, true);
+        if (x && dist(x, c) <= tol && (!inter || dist(x, c) < dist(inter.p, c))) inter = { p: x, s: segsI };
       }
     }
     if (pts[0]?.kind === 'endpoint' && (!lockLine || onLine(pts[0].p, lockLine))) return make<R>('endpoint', pts[0].p, { ref: pts[0].ref });
@@ -122,7 +138,7 @@ export class SnapEngine<R = unknown> {
     let alignKind: SnapKind | null = null;
     if (o.from && on('axis') && !lockLine) alignKind = align(o.from, SNAP_COLORS.axisX, 'axis') ?? alignKind;
     if (on('extension')) {
-      const ends = this.nearPoints(c, tol * 40).filter(p => p.kind === 'endpoint').sort((a, b) => dist(a.p, c) - dist(b.p, c)).slice(0, 24);
+      const ends = this.nearPoints(c, tol * 40).filter(p => p.kind === 'endpoint' && ptOn(p)).sort((a, b) => dist(a.p, c) - dist(b.p, c)).slice(0, 24);
       for (const e of ends) { if (x !== null && y !== null) break; alignKind = align(e.p, SNAP_COLORS.extension, 'extension') ?? alignKind; }
     }
 

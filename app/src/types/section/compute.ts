@@ -9,6 +9,7 @@ import { inputPayloads, readPart, weakest } from '../../sdk';
 import { DrawingBuilder, bbox, declutterTexts, drawingExtents, fmtLevel, placeItems, templateOf, type DItem, type Drawing, type P } from '../../sdk/drawing';
 import { SECTION, SectionPart, type BuildingIn } from './model';
 import { englishLibraryName } from '../../kernel';
+import { displayOpeningName } from '../../kernel/doors';
 import { dt } from './strings';
 import { defaultCut as defaultCutOf, planes3d, planesBeyond, profileBreaks, ridgeEave, roofPlanes, roofZ } from './roof';
 
@@ -405,8 +406,8 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
         b.line('openings', [a0, z1 - f], [am, z0 + f], 'hidden', { cat: 'openings' }); b.line('openings', [a1, z1 - f], [am, z0 + f], 'hidden', { cat: 'openings' });
       }
       // labels: windows under the sill, doors over the head – never stacked on the window above
-      if (o.type === 'window') b.text('openings', [(s0 + s1) / 2, z0 - 100], o.label ? englishLibraryName(o.label) : frag(o.urn), { size: 2, baseline: 'top', cat: 'openings' });
-      else b.text('openings', [(s0 + s1) / 2, z1 + 100], o.label ? englishLibraryName(o.label) : frag(o.urn), { size: 2, baseline: 'bottom', cat: 'openings' });
+      if (o.type === 'window') b.text('openings', [(s0 + s1) / 2, z0 - 100], openingLabel(o), { size: 2, baseline: 'top', cat: 'openings' });
+      else b.text('openings', [(s0 + s1) / 2, z1 + 100], openingLabel(o), { size: 2, baseline: 'bottom', cat: 'openings' });
     } });
     vdims.push(z0, z1); sdims.add(Math.round(s0)); sdims.add(Math.round(s1));
   }
@@ -543,4 +544,13 @@ export function snapCut(a: P, b: P, free = false, tolDeg = 7): P {
   if (offH <= tolDeg) return [b[0], a[1]];
   if (offV <= tolDeg) return [a[0], b[1]];
   return b;
+}
+
+/** Elevation label of an opening (acceptance-5 C): a library / size-form name follows the CURRENT size and type
+ *  (kernel/doors.ts, display only); the user's own names are kept; no label → the opening mark. */
+function openingLabel(o: { label?: string; urn: string; type: string; width_mm: number; sill_mm: number; head_mm: number }): string {
+  if (!o.label) return frag(o.urn);
+  // the level payload carries no swing / room names here: a stored garage-door name keeps the garage reading
+  const garage = /brama|garage/i.test(o.label);
+  return englishLibraryName(displayOpeningName({ kind: o.type, swing: garage ? 'none' : undefined, width: o.width_mm, height: o.head_mm - o.sill_mm, label: o.label }, garage ? ['garage'] : []));
 }

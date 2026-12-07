@@ -74,7 +74,7 @@ export function ringArea(ring: readonly XY[]): number {
   return Math.abs(s) / 2;
 }
 
-export const fmtM = (v: number, d = 2) => v.toLocaleString('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d });
+export const fmtM = (v: number, d = 2) => v.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
 /** "1 000,0 m²" below 1 ha, "1,25 ha (12 500 m²)" above. */
 export function fmtArea(m2: number): string {
   return m2 >= 10_000 ? `${fmtM(m2 / 10_000, 2)} ha (${fmtM(m2, 0)} m²)` : `${fmtM(m2, 1)} m²`;

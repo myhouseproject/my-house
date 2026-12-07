@@ -71,7 +71,8 @@ describe('building checks (WT 2026)', () => {
     expect(f.message.pl).toContain('2,60 × 2,00 m');
     expect(f.message.pl).not.toContain('2,30');
     expect(f.hint.pl).toContain('Brama garażowa 260 × 212');
-    expect(f.source.pl).toBe('WT 2026 §100 pkt 2 (dawniej WT 2002 §102 pkt 2) · wt26.openings.garage-door');
+    expect(f.source.pl).toBe('WT 2026 §100 pkt 2 (dawniej WT 2002 §102 pkt 2) · wymaganie potwierdzone przez inwestora · wt26.openings.garage-door');
+    expect(f.source.en).toBe('WT 2026 §100 pkt 2 (formerly WT 2002 §102 pkt 2) · owner-confirmed requirement · wt26.openings.garage-door');   // owner decision, acceptance-5
     expect(f.source.verify).toBe(false);
     const narrow = house(); narrow.openings.find(o => o.id === 'D7')!.width_mm = 2400;
     const n = run(narrow).find(x => x.key === 'wt26.openings.garage-door:D7')!;

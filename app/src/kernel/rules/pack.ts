@@ -28,6 +28,9 @@ export interface RuleMeta {
   ref: string;
   /** The same rule's paragraph in WT 2002 (pl-wt2002t.yaml, 'equivalent'), cited as "dawniej …". */
   ref02?: string;
+  /** Additive (acceptance-5, owner decision): the value is a requirement the owner confirmed for this project – cited
+   *  as "owner-confirmed requirement" next to the regulation reference. */
+  ownerConfirmed?: boolean;
   /** Paragraph and value checked against the published WT 2026 text (YAML `verified: <date>`). Unverified law rules
    *  keep the "do weryfikacji w WT 2026" label. */
   verified?: boolean;
@@ -48,7 +51,8 @@ export const RULES = {
   doorHabitable: wt('wt26.openings.door-habitable', ['Drzwi do pokoju i kuchni – wymiary w świetle', 'Door to habitable room and kitchen – clear size'], '§70 ust. 1', 'error', 'high', { w_m: 0.8, h_m: 2.0 }, '§75 ust. 1'),
   doorEntrance: wt('wt26.openings.door-entrance', ['Drzwi wejściowe do budynku – wymiary w świetle', 'Building entrance door – clear size'], '§58 ust. 1', 'error', 'high', { w_m: 0.9, h_m: 2.0 }, '§62 ust. 1'),
   doorSanitary: wt('wt26.openings.door-sanitary', ['Drzwi do łazienki/WC – wymiary i kierunek', 'Bathroom/WC door – size and swing'], '§74 ust. 1–2', 'error', 'high', { w_m: 0.8, h_m: 2.0 }, '§79 ust. 1–2'),
-  garageDoor: wt('wt26.openings.garage-door', ['Brama garażowa – wymiary w świetle', 'Garage door – clear size'], '§100 pkt 2', 'error', 'high', { w_m: 2.6, h_m: 2.0 }, '§102 pkt 2'),
+  // owner decision (acceptance-5): the 2.60 m clear width stays – an owner-confirmed requirement beside the WT citation
+  garageDoor: { ...wt('wt26.openings.garage-door', ['Brama garażowa – wymiary w świetle', 'Garage door – clear size'], '§100 pkt 2', 'error', 'high', { w_m: 2.6, h_m: 2.0 }, '§102 pkt 2'), ownerConfirmed: true },
   garageSeparation: wt('wt26.fire.fire-garage-separation', ['Garaż w domu – oddzielenie REI 60 / EI 30', 'Integral garage – REI 60 / EI 30 separation'], '§287 ust. 5', 'error', 'high', { rei: 60, ei: 30 }),
   // kitchens, bathrooms and WCs need ventilation: §146 ust. 2 (ventilation in rooms for people and rooms without a window),
   // §149 ust. 2 (air flows from the rooms into the kitchen and the sanitary rooms – the extract side). Was misnamed
@@ -75,6 +79,13 @@ export const DERIVED = {
 /** Citation shown in Problems. Verified: "WT 2026 §74 ust. 1–2 (dawniej WT 2002 §79 ust. 1–2) · wt26.openings.door-sanitary".
  *  Not verified: "WT 2002 §… (WT 2026 §…) – do weryfikacji w WT 2026 · id" (the WT 2002 paragraph is the provisional number). */
 export function citation(r: RuleMeta, locale: 'pl' | 'en' = 'pl'): string {
+  const c = citationOf(r, locale);
+  if (!r.ownerConfirmed) return c;
+  const owner = locale === 'pl' ? 'wymaganie potwierdzone przez inwestora' : 'owner-confirmed requirement';
+  const i = c.lastIndexOf(' · ');
+  return i > 0 ? `${c.slice(0, i)} · ${owner}${c.slice(i)}` : `${c} · ${owner}`;
+}
+function citationOf(r: RuleMeta, locale: 'pl' | 'en'): string {
   if (r.kind === 'practice') return `${locale === 'pl' ? 'Dobra praktyka' : 'Good practice'} · ${r.id}`;
   if (r.verified) {
     const was = r.ref02 ? ` (${locale === 'pl' ? 'dawniej' : 'formerly'} WT 2002 ${r.ref02})` : '';

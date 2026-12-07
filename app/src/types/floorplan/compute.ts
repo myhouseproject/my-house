@@ -7,6 +7,7 @@ import { problemFix, urnOf, weakest } from '../../sdk';
 import type { PlanSolution } from '../../kernel';
 import { planParts, solveParts } from './plan-model';
 import { planDrawing } from './drawing';
+import { doorOperation } from '../../kernel/doors';
 import { ANNOTATIONS, LEVELS, OPENINGS, ROOMS, WALLS, type GeometryLevel, type P2, type Rect, type RoomSet } from './model';
 
 const rectOf = (pts: readonly (readonly [number, number])[]): Rect => {
@@ -145,6 +146,7 @@ export function planProblems(ctx: Pick<ComputeContext, 'componentId' | 'workspac
       out.push({ id: `area-${r.id}`, severity: 'warning', component, urn: urn(r.id), message: `${r.id} ${r.name}: pole w modelu ${m2(sr.area_m2.v)} m² różni się od projektu (${m2(rep)} m²) o ponad 5%`,
         text: { en: `${r.id} ${r.name}: area differs from the design\nThe drawing gives ${m2en(sr.area_m2.v)} m², the design ${m2en(rep)} m² – more than 5 % apart.`, pl: `${r.id} ${r.name}: pole w modelu ${m2(sr.area_m2.v)} m² różni się od projektu (${m2(rep)} m²) o ponad 5%` } });
   }
+  out.push(...doorProblems(s, pp.openings.openings, component, urn));
   const rank = { error: 0, warning: 1, info: 2 } as const;
   return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
 }
@@ -181,3 +183,85 @@ export function validate(parts: Parts): Problem[] {
 }
 
 export type { Status };
+
+// ───── acceptance-5 C: openings that cannot be built as drawn ─────
+type P2v = [number, number];
+const pin = (p: P2v, poly: readonly (readonly [number, number])[]) => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+const BASIS_DRAWING = (label: string) => ({ kind: 'print' as const, label });
+/** Width above which an opening in a non-load-bearing partition needs a designed lintel (good practice). */
+export const PARTITION_OPENING_MAX_MM = 1500;
+
+/** Doors (and other openings) that cross a wall junction, garage-type doors in interior walls, wide openings in
+ *  partitions, doors wider than the room they serve and hinged leaves that hit the opposite wall. English text +
+ *  basis (To fix: drawing errors; To consider: good practice). */
+export function doorProblems(s: PlanSolution, authored: readonly { id: string; swing?: 'L' | 'R' | 'none'; side?: -1 | 1 }[], component: string, urn: (id: string) => string): Problem[] {
+  const out: Problem[] = [];
+  const add = (id: string, el: string, severity: Problem['severity'], en: string, basis: Problem['basis']) =>
+    out.push({ id, severity, component, urn: urn(el), message: en.replace('\n', ' – '), text: { en }, ...(basis ? { basis } : {}) });
+  const byId = new Map(s.walls.map(w => [w.id, w]));
+  const swingOf = new Map(authored.map(o => [o.id, o]));
+  for (const o of s.openings) {
+    const h = byId.get(o.host);
+    if (!h || o.gap.length < 3 || o.kind === 'niche') continue;
+    const d = [h.b[0] - h.a[0], h.b[1] - h.a[1]], L = Math.hypot(d[0], d[1]) || 1, dir: P2v = [d[0] / L, d[1] / L];
+    const n: P2v = Math.abs(dir[1]) < 1e-9 ? [0, 1] : Math.abs(dir[0]) < 1e-9 ? [1, 0] : [-dir[1], dir[0]];
+    const rel = (p: readonly number[]): P2v => [p[0] - h.a[0], p[1] - h.a[1]];
+    const u = (p: readonly number[]) => { const r = rel(p); return r[0] * dir[0] + r[1] * dir[1]; };
+    const v = (p: readonly number[]) => { const r = rel(p); return r[0] * n[0] + r[1] * n[1]; };
+    const us = o.gap.map(u), u0 = Math.min(...us), u1 = Math.max(...us), width = u1 - u0;
+    const lo = h.faces['finish:-1']?.v ?? h.faces['core:-1']?.v ?? -h.thickness.v / 2, hi = h.faces['finish:1']?.v ?? h.faces['core:1']?.v ?? h.thickness.v / 2;
+    const what = o.kind === 'door' ? 'Door' : o.kind === 'window' ? 'Window' : 'Opening';
+    // 1. a wall meeting the host inside the opening
+    for (const w of s.walls) {
+      if (w.id === h.id || w.outline.length < 3) continue;
+      const near = w.outline.filter(q => { const vv = v(q); return vv >= lo - 5 && vv <= hi + 5; });
+      if (!near.length) continue;
+      const wu = near.map(u), a = Math.min(...wu), b = Math.max(...wu);
+      if (b - a < 1 || b <= u0 + 1 || a >= u1 - 1) continue;
+      add(`door-junction-${o.id}-${w.id}`, o.id, 'warning', `${o.id}: ${what.toLowerCase()} cuts the junction with wall ${w.id}\nThe opening in wall ${h.id} runs across the place where wall ${w.id} meets it. Move the opening along the wall or make it narrower.`,
+        BASIS_DRAWING('Drawing: an opening must lie within one wall, clear of junctions'));
+      break;
+    }
+    if (o.kind !== 'door' && o.kind !== 'passage') continue;
+    const names = o.rooms.map(rid => s.rooms.find(r => r.id === rid)?.name ?? '');
+    const auth = swingOf.get(o.id), op = o.kind === 'door' ? doorOperation({ swing: auth?.swing ?? o.swing, width }, names) : 'hinged';
+    // 2. a garage door (garage room on one side, vehicle width, no hinged leaf) in an interior wall
+    if (o.kind === 'door' && op === 'overhead' && h.kind !== 'exterior')
+      add(`door-garage-interior-${o.id}`, o.id, 'warning', `${o.id}: garage door in an interior wall\nA ${fmtM(width)} m garage door belongs in an exterior wall. Use an interior door (e.g. 90) here, or move the garage door to the outside wall.`,
+        BASIS_DRAWING('Drawing: a vehicle door is placed in an exterior wall'));
+    // 3. wider than a partition can carry (independent of 2)
+    if (h.kind === 'partition' && width > PARTITION_OPENING_MAX_MM + 0.5)
+      add(`door-partition-width-${o.id}`, o.id, 'warning', `${o.id}: ${fmtM(width)} m opening in partition ${h.id}\nA non-load-bearing partition (${Math.round(h.thickness.v / 10)} cm) carries openings up to about ${fmtM(PARTITION_OPENING_MAX_MM)} m; a wider one needs a lintel designed by the structural engineer.`,
+        { kind: 'practice', label: 'Good practice: openings in partitions up to about 1.5 m, wider with a designed lintel' });
+    // 4. wider than a room it opens into
+    for (const rid of o.rooms) {
+      const r = s.rooms.find(x => x.id === rid);
+      if (!r || r.polygon.length < 3) continue;
+      const ru = r.polygon.map(u), ext = Math.max(...ru) - Math.min(...ru);
+      if (width > ext + 1) {
+        add(`door-room-width-${o.id}-${rid}`, o.id, 'warning', `${o.id}: ${what.toLowerCase()} wider than room ${r.id} ${r.name}\nThe opening is ${fmtM(width)} m wide but the room is only ${fmtM(ext)} m along this wall. Make the opening narrower.`,
+          BASIS_DRAWING('Drawing: an opening fits within the rooms it connects'));
+        break;
+      }
+    }
+    // 5. a hinged leaf that hits the opposite wall (interior walls; exterior doors may open outwards)
+    if (o.kind === 'door' && op === 'hinged' && h.kind !== 'exterior' && o.rooms.length) {
+      const side = auth?.side ?? o.side ?? 1, atEnd = (auth?.swing ?? o.swing) === 'R';
+      const hingeU = atEnd ? u1 : u0, face = side === 1 ? hi : lo;
+      const tipV = face + side * (width - 20), p: P2v = [h.a[0] + dir[0] * hingeU + n[0] * tipV, h.a[1] + dir[1] * hingeU + n[1] * tipV];
+      const inset: P2v = [p[0] + dir[0] * (atEnd ? -20 : 20), p[1] + dir[1] * (atEnd ? -20 : 20)];
+      if (!s.rooms.some(r => r.polygon.length >= 3 && pin(inset, r.polygon)))
+        add(`door-leaf-${o.id}`, o.id, 'warning', `${o.id}: door leaf hits a wall\nOpened, the ${fmtM(width)} m leaf reaches past the opposite wall. Flip the side it opens to, hinge it on the other jamb or use a narrower or sliding door.`,
+          { kind: 'practice', label: 'Good practice: a door leaf opens fully (90°) inside the room' });
+    }
+  }
+  return out;
+}
+const fmtM = (mm: number) => (mm / 1000).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

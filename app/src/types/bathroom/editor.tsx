@@ -246,7 +246,7 @@ export default function BathroomEditor(props: EditorProps) {
     },
     canPlace: shortcutsReady,
     ...(noRoom ? { notice: noRoom } : noFixtures ? { notice: noFixtures } : {}),
-    requests: v.openRequests.map(r => { const w = room ? wallOf(room, r.surface ? lastSeg(r.surface).split('.').pop() : undefined) : undefined; return { id: r.urn, at: w && r.u_mm !== undefined ? onWall(w, r.u_mm, 120) : r.position, label: `${r.label ?? r.kind} · h ${fmt(r.height_mm)}` }; }),
+    requests: v.openRequests.map(r => { const w = room ? wallOf(room, r.surface ? lastSeg(r.surface).split('.').pop() : undefined) : undefined; return { id: r.urn, at: w && r.u_mm !== undefined ? onWall(w, r.u_mm, 120) : r.position, label: `Open request: place a point for ${r.label ?? r.kind} · h ${fmt(r.height_mm)} mm` }; }),
     resolve,
     place, move, nudgeBy,
     rotate: (id, by) => { const p = plOf(id); if (!p) return fail(POINT_CAPS.rotate as string); sendUrn(id, CMD.furnishing.rotate, { id: eid(id), rot: normDeg(relRot(p) + by) }, `Rotate ${nameOf(id)}`); return ok(`${nameOf(id)} rotated ${by > 0 ? '+' : ''}${by}°.`); },

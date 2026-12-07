@@ -24,14 +24,19 @@ describe('door and window schedule by type', () => {
   it('groups openings into types with marks, symbol, size, count; the garage gate is not a door', () => {
     const rows = joineryRows(tables);
     expect(rows.map(r => [r.type, r.category, r.width_mm, r.height_mm, r.count, r.marks])).toEqual([
-      ['D1', 'Door', 900, 2070, 2, 'D1, D2'], ['G1', 'Garage gate', 2500, 2125, 1, 'D3'], ['W1', 'Window', 1500, 1500, 2, 'O1, O2'], ['W2', 'Window', 900, 1500, 1, 'O3']]);
+      ['ET1', 'Entrance door', 900, 2070, 1, 'D2'], ['DT1', 'Interior door', 900, 2070, 1, 'D1'], ['GT1', 'Garage gate', 2500, 2125, 1, 'D3'], ['WT1', 'Window', 1500, 1500, 2, 'O1, O2'], ['WT2', 'Window', 900, 1500, 1, 'O3']]);
+    // acceptance-5 minor 4: type marks never collide with the plan's opening marks; clear width beside the opening width
+    const ids = new Set(tables.Openings.map(o => o.id));
+    expect(rows.every(r => !ids.has(String(r.type)))).toBe(true);
+    expect(rows[1].clear_width_mm).toBe(900 - 100);
+    expect(rows[3].clear_width_mm).toBeNull();
     expect(rows[0].status).toBe('assumed');
-    expect(rows[0].symbol).toBe('door'); expect(rows[1].symbol).toBe('gate'); expect(rows[2].symbol).toBe('window');
-    expect(rows[0].hand).toBe('not set'); expect(rows[2].uw).toBe('not set');     // not in the model: said, never guessed
+    expect(rows[0].symbol).toBe('door'); expect(rows[2].symbol).toBe('gate'); expect(rows[3].symbol).toBe('window');
+    expect(rows[0].hand).toBe('not set'); expect(rows[3].uw).toBe('not set');     // not in the model: said, never guessed
     expect(categoryOf({ kind: 'door', width_mm: 2200 }, ['Garaż'])).toBe('Garage gate');
-    expect(categoryOf({ kind: 'door', width_mm: 1900 }, ['Garaż'])).toBe('Door');           // below the vehicle door width
-    expect(categoryOf({ kind: 'door', width_mm: 900 }, ['Garaż', 'Hall'])).toBe('Door');
-    expect(categoryOf({ kind: 'door', width_mm: 2600 }, ['Living room'])).toBe('Door');      // terrace door: never a gate
+    expect(categoryOf({ kind: 'door', width_mm: 1900 }, ['Garaż'])).toBe('Entrance door');           // below the vehicle door width
+    expect(categoryOf({ kind: 'door', width_mm: 900 }, ['Garaż', 'Hall'])).toBe('Interior door');
+    expect(categoryOf({ kind: 'door', width_mm: 2600 }, ['Living room'])).toBe('Entrance door');      // terrace door: never a gate
   });
   it('is a template of the schedule (English title, grouped by category)', async () => {
     const c = (await schedule.fixtures!()).cases[0];
@@ -39,8 +44,8 @@ describe('door and window schedule by type', () => {
     const t = computeOutput(schedule, { ...c.component, parts }, 'table', c.inputs) as Table;
     expect(t.title).toBe('Door and window schedule');
     expect(t.rows.length).toBeGreaterThan(0);
-    expect(t.rows.every(r => /^[DWGP]\d+$/.test(String(r.cells.type)))).toBe(true);
-    expect(t.groups?.some(g => g.label === 'Door' || g.label === 'Window')).toBe(true);
+    expect(t.rows.every(r => /^[DEWGP]T\d+$/.test(String(r.cells.type)))).toBe(true);
+    expect(t.groups?.some(g => g.label === 'Interior door' || g.label === 'Entrance door' || g.label === 'Window')).toBe(true);
     expect(t.totals.count).toBe(t.rows.reduce((a, r) => a + (r.cells.count as number), 0));
   });
 });
