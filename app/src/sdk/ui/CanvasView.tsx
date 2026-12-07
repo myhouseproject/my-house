@@ -68,12 +68,22 @@ export const CanvasView = forwardRef<CanvasViewApi, CanvasViewProps>(function Ca
     if (which !== 'base') d.over = true;
     if (!d.raf && typeof requestAnimationFrame !== 'undefined') d.raf = requestAnimationFrame(draw);
   };
+  // S6c: a store path may not resolve yet on a cold open (blobUrl() returns '' while the bytes load) and a load may
+  // fail transiently – such images are retried (backoff, at most 20 tries) instead of being cached as missing.
+  const retries = useRef(new Map<string, number>());
   const image = (src: string) => {
     const m = images.current;
     if (m.has(src)) { const im = m.get(src); return im && im.complete && im.naturalWidth ? im : null; }
+    const url = propsRef.current.imageUrl ? propsRef.current.imageUrl(src) : src;
+    const retry = () => {
+      const n = (retries.current.get(src) ?? 0) + 1; retries.current.set(src, n);
+      if (n <= 20) setTimeout(() => { m.delete(src); schedule('base'); }, Math.min(3000, 150 * n));
+    };
+    if (!url) { m.set(src, null); retry(); return null; }
     const im = new Image(); m.set(src, im);
-    im.onload = () => schedule('base'); im.onerror = () => m.set(src, null);
-    im.src = propsRef.current.imageUrl ? propsRef.current.imageUrl(src) : src;
+    im.onload = () => { retries.current.delete(src); schedule('base'); };
+    im.onerror = () => { m.set(src, null); retry(); };
+    im.src = url;
     return null;
   };
   function draw() {

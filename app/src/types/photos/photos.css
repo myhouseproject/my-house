@@ -1,42 +1,26 @@
-.ph { display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(280px, 360px); gap: 12px; padding: 12px; font-family: var(--font-ui); color: var(--ink); box-sizing: border-box; }
-.ph .meta { font-size: 12px; color: var(--ink-3); display: block; }
-.ph h3 { font-size: 13px; margin: 8px 0 2px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
-.ph input, .ph select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); min-height: 32px; box-sizing: border-box; }
-.ph-btn { font: inherit; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: var(--radius-control); padding: 6px 10px; min-height: 36px; cursor: pointer; }
-.ph-btn[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-strong); }
-.ph-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; width: 100%; }
-.ph-btn.danger { color: var(--danger-fg); }
-.ph-btn:disabled { opacity: .5; cursor: default; }
-.ph-link { border: 0; background: none; color: var(--accent-strong); padding: 0 4px; cursor: pointer; font: inherit; text-decoration: underline; }
-.ph button:focus-visible, .ph input:focus-visible, .ph select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.ph-gallery ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ph-thumb { display: flex; gap: 8px; align-items: center; width: 100%; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); padding: 4px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
-.ph-thumb[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.ph-thumb img, .ph-heic { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; image-orientation: from-image; flex: none; background: var(--canvas); display: grid; place-items: center; font-size: 11px; color: var(--ink-3); }
-.ph-heic.big { width: 100%; height: 240px; padding: 16px; text-align: center; }
-.ph-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.ph-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
-.ph-tools label, .ph-form label, .ph-pinform label { display: flex; flex-direction: column; font-size: 12px; color: var(--ink-3); gap: 2px; }
-.ph-photo { position: relative; align-self: flex-start; max-width: 100%; }
-.ph-photo img { display: block; max-width: 100%; max-height: 70vh; image-orientation: from-image; border-radius: var(--radius-card); }
+/* Photos & scans (E12-F02, ux-v2 S6c): canvas = the photo (or the plan with pins) + the gallery strip; panes are host-rendered. */
+.ph { flex: 1 1 auto; height: 100%; min-height: 320px; display: flex; flex-direction: column; background: var(--canvas); font-family: var(--font-ui); color: var(--ink); }
+.ph-err { padding: 12px 16px 0; }
+.ph-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; outline: none; }
+.ph-empty:focus-visible, .ph-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.ph-stage { flex: 1; min-height: 0; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 12px; outline: none; }
+.ph-photo { position: relative; max-width: none; }
+.ph-photo img { display: block; width: 100%; height: auto; image-orientation: from-image; background: #fff; }
 .ph-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ph-anno line, .ph-anno circle { stroke: #ffd400; stroke-width: 4; fill: none; vector-effect: non-scaling-stroke; }
 .ph-anno text { fill: #ffd400; font-size: 34px; font-weight: 700; paint-order: stroke; stroke: #000; stroke-width: 4px; }
-.ph-annos { margin: 0; padding-left: 18px; font-size: 13px; }
-.ph-empty { padding: 24px; border: 1px dashed var(--line-strong); border-radius: var(--radius-card); color: var(--ink-3); text-align: center; }
-.ph-side { border-left: 1px solid var(--line); padding-left: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ph-form { display: flex; flex-direction: column; gap: 6px; }
-.ph-pinform { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; align-items: end; }
-.ph-plan { width: 100%; max-height: 360px; background: var(--canvas); border-radius: var(--radius-card); }
-.ph-room { fill: var(--surface); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ph-cross line { stroke: #B91C1C; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ph-plan { width: 100%; height: 100%; max-height: 100%; background: var(--surface); }
+.ph-room { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ph-room.on { fill: var(--accent-tint); }
 .ph-wall { fill: var(--ink-2); }
 .ph-pin circle { fill: var(--accent); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: pointer; }
 .ph-pin.on circle { fill: var(--danger-fg); }
 .ph-cone { fill: var(--accent); opacity: .35; }
-@media (max-width: 767px) {
-  .ph { grid-template-columns: 1fr; padding: 8px; }
-  .ph-gallery ul { flex-direction: row; overflow-x: auto; }
-  .ph-thumb span { display: none; }
-  .ph-side { border-left: 0; border-top: 1px solid var(--line); padding: 10px 0 0; }
-}
+.ph-pending { fill: #ffd400; stroke: #000; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ph-strip { flex: none; border-top: 1px solid var(--line); background: var(--surface); overflow-x: auto; }
+.ph-strip img, .ph-heic { width: 56px; height: 42px; object-fit: cover; border-radius: 4px; image-orientation: from-image; display: grid; place-items: center; font-size: 11px; color: var(--ink-3); background: var(--canvas); }
+.ph-props, .ph-group { display: flex; flex-direction: column; gap: 8px; }
+.ph-ul { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.ph-props > :not(.ds-props) { margin-left: var(--s-5); margin-right: var(--s-5); }
+.ph-props > :first-child:not(.ds-props) { margin-top: var(--s-3); }

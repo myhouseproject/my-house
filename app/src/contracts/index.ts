@@ -15,6 +15,7 @@ import { GeometryLevelV1_3, PlacementSetV1_2, R2C_CHANGELOG, RoomSetV1_2, Scene3
 import { MapBackground, SITE_CHANGELOG, SiteFeatures, SitePlacement, SitePlacementV1_0, Terrain } from './site';
 import { B5_CHANGELOG, GeometryLevelV1_4 } from './b5';
 import { CATALOG_CHANGELOG, ProductRefV1_2 } from './catalog';
+import { MeasurementsV1_1, S6C_CHANGELOG, ScaledUnderlayV1_2 } from './s6c';
 
 export * from './types';
 export * from './common';
@@ -34,6 +35,7 @@ export * from './r2c';
 export * from './classification';
 export * from './b5';
 export * from './catalog';
+export * from './s6c';
 
 export interface ContractRegistry {
   /** Latest registered version of a contract id, or the exact version when given. */
@@ -78,7 +80,7 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
 
 /** The v1 catalogue (latest version of each contract), in the order of system-design.md §1.5, plus RoomSheet (§1.4). */
 export const CATALOGUE_V1: DataContract[] = [
-  FileSetV1_1, PdfPageSet, Measurements, ScaledUnderlayV1_1, LevelDefs, GeometryLevelV1_4, GeometryBuilding, RoomSetV1_2, SurfaceSetV1_2,
+  FileSetV1_1, PdfPageSet, MeasurementsV1_1, ScaledUnderlayV1_2, LevelDefs, GeometryLevelV1_4, GeometryBuilding, RoomSetV1_2, SurfaceSetV1_2,
   SemanticModelV1_1, ProductRefV1_2, TypeLibraryV1_1, PatternLibrary, PlacementSetV1_2, ServicePointSetV1_2, Quantities, Budget,
   Drawing2DV1_2, TableV1_2, Scene3DV1_4, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayoutV1_1, PhotoSet,
   SitePlacement, Terrain, MapBackground, SiteFeatures,
@@ -87,7 +89,7 @@ export const CATALOGUE_V1: DataContract[] = [
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
 export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D,
   Table, Scene3DV1_2, FileSet, ScaledUnderlay, ProductRef, TypeLibrary, PlacementSet, ServicePointSet, Drawing2D, Drawing2DV1_1, FinishLayout,
-  GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3, GeometryLevelV1_3, SitePlacementV1_0, GeometryBuildingV1_0, ProductRefV1_1] as DataContract[];
+  GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3, GeometryLevelV1_3, SitePlacementV1_0, GeometryBuildingV1_0, ProductRefV1_1, Measurements, ScaledUnderlayV1_1] as DataContract[];
 
 /** Default registry with the full v1 catalogue. */
 export const contracts: ContractRegistry = createContractRegistry([...CATALOGUE_V1, ...SUPERSEDED_V1]);
@@ -141,6 +143,10 @@ for (const [id, entry] of Object.entries(R2B_STAGED_CHANGELOG)) {
 }
 // R2 (platform, tech lead addendum): element classification.
 for (const [id, entry] of Object.entries(R2C_CHANGELOG)) {
+  CHANGELOG[id] = [...(CHANGELOG[id] ?? [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]), entry];
+}
+// S6c (sources owner): Measurements photo, ScaledUnderlay width/height/image.
+for (const [id, entry] of Object.entries(S6C_CHANGELOG)) {
   CHANGELOG[id] = [...(CHANGELOG[id] ?? [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]), entry];
 }
 // B5 (floor plan owner): room ventilation + plan north on Geometry.Level.

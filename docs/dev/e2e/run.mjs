@@ -53,6 +53,9 @@
 //                  → Catalog › WC and Basin placed by keyboard (Enter on the card, arrows, Enter) next to each other →
 //                  the Check pane names the tight WC side space (To consider, good practice) → R turns the basin, M +
 //                  arrows + Enter moves it along the wall → remark gone → Ctrl Z twice brings it back.
+//   source-underlay (ux-v2 S6c) PDF start → a synthetic PDF uploaded in Documents (result in the status bar, no toast)
+//                  → the Underlay: S, crosshair by arrows + Enter for A and B, the distance typed (9.45 m) → measured
+//                  scale in Properties / List → the floor plan DRAWS the page (raster; canvas pixels) and View options › Underlay hides it → Ctrl Z restores "Not calibrated".
 //   host-canvas    (E02-F01-S02 / E02-F06-S05) canvas share = editor canvas region area / window area at 1440×900 for the
 //                  floor plan, massing and roof, plot, finishes and sheets, Basic and Pro: ≥ 60 % with the pane open and
 //                  ≥ 80 % with it closed (fails below); one ribbon row; the pane splitter resizes by keyboard (End,
@@ -75,6 +78,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /** Smallest valid single-page PDF (synthetic, no content). */
 function syntheticPdf() {
   const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>'];
+  let body = '%PDF-1.4\n'; const offs = [];
+  objs.forEach((o, i) => { offs.push(body.length); body += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = body.length;
+  body += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return body;
+}
+
+/** Synthetic one-page plan PDF (no real data): a large dark filled block and a few lines, so a drawn underlay is
+ *  measurable in the plan canvas pixels. */
+function syntheticPlanPdf() {
+  const content = '0.15 g 60 160 475 560 re f 1 g 2 w 120 300 m 470 300 l S 120 300 m 120 620 l S';
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>', `<< /Length ${content.length} >>\nstream\n${content}\nendstream`];
   let body = '%PDF-1.4\n'; const offs = [];
   objs.forEach((o, i) => { offs.push(body.length); body += `${i + 1} 0 obj\n${o}\nendobj\n`; });
   const xref = body.length;
@@ -1250,6 +1265,79 @@ FLOWS['section-elevation'] = async (page, base, vp) => {
     schedule = { heads, cell };
   }
   return { ws, gable: { section: s1, elevations: { ridge: e1.ridge, eaves: e1.eaves } }, hip: { ridge: s2.ridge, eaves: s2.eaves }, schedule };
+};
+
+FLOWS['source-underlay'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone views parts read-only (S6p); calibrating an underlay is a desktop flow' };
+  const until = async (fn, what, ms = 20000) => { const t0 = Date.now(); for (;;) { const v = await fn().catch(() => null); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`); await sleep(200); } };
+  const ctrl = async k => { await page.keyboard.down('Control'); await page.keyboard.press(k); await page.keyboard.up('Control'); };
+  // 1. "I have a plan or a design": Documents → Underlay → Floor plan are wired by the template
+  const ws = await startTemplate(page, base, 'existing-pdf');
+  await openParts(page, base, ws, 'deps');
+  const nodes = await componentIds(page);
+  const ul = nodes.find(n => /underlay|podklad|podkład/i.test(n)), docs = nodes.find(n => n !== ul && /doc|dokument/i.test(n)), plan = nodes.find(n => n !== ul && /plan|rzut/i.test(n));
+  if (!docs || !ul || !plan) throw new Error(`the PDF template lacks documents / underlay / plan: ${nodes.join(', ')}`);
+  const open = async idc => { await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(idc)}`, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.sh-editor', { timeout: 15000 }); await sleep(600); };
+  // 2. a synthetic PDF (generated here, never committed) uploaded in Documents – the result is reported in the status bar
+  await open(docs);
+  const path = `/tmp/e2e-underlay-${Date.now()}.pdf`;
+  writeFileSync(path, syntheticPlanPdf());
+  const input = await page.waitForSelector('[data-testid="docs-file-input"]', { timeout: 10000 });
+  await input.uploadFile(path);
+  await until(() => page.evaluate(() => /uploaded/.test(document.querySelector('.ev2-status')?.textContent ?? '')), 'the upload result in the status bar');
+  if (await page.$('.ds-toast, .sh-message')) throw new Error('the upload raised a toast instead of a status-bar result');
+  // 3. the underlay shows the connected page; Set scale by keyboard: S, arrows + Enter (A), arrows + Enter (B), typed distance
+  await open(ul);
+  await page.waitForSelector('[data-testid="ul-canvas"]', { timeout: 20000 });
+  // the PNG raster the floor plan draws is rendered and staged first, then stored with the page in the calibration change
+  await until(() => page.$eval('.ul-root', e => e.dataset.raster === 'staged' || e.dataset.raster === 'ready'), 'the page raster for the floor plan', 30000);
+  await sleep(300);
+  await page.focus('[data-testid="ul-canvas"]'); await page.keyboard.press('s');
+  await until(() => page.$eval('[data-testid="rcmd-scale"]', b => b.getAttribute('aria-pressed') === 'true'), '"Set scale" armed by S');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter'); await sleep(200);
+  await page.keyboard.down('Shift'); for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight'); await page.keyboard.up('Shift');
+  await page.keyboard.press('Enter');
+  await until(() => page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'ul-distance'), 'the "Real distance A→B" field focused after B');
+  await page.keyboard.type('9.45 m'); await page.keyboard.press('Enter');
+  const scale = await until(() => page.evaluate(() => { const t = document.querySelector('[data-testid="ul-result"]')?.textContent ?? ''; return /Scale 1:/.test(t) && t; }), 'the measured scale in Properties');
+  const status = await page.evaluate(() => document.querySelector('.ev2-status')?.textContent ?? '');
+  if (!/Scale set: 1:/.test(status)) throw new Error(`no "Scale set" result in the status bar: ${status}`);
+  await openPane(page, 'list');
+  const row = await page.$eval('[data-testid="ul-page-p1"]', e => e.textContent);
+  if (!/1:/.test(row)) throw new Error(`the page list does not show the scale: ${row}`);
+  // 4. the floor plan DRAWS the underlay (pixels of its canvas), and its View options can hide it again
+  await open(plan);
+  await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(800);
+  const ink = () => page.evaluate(() => {
+    let dark = 0, n = 0;
+    for (const c of document.querySelectorAll('.sh-editor .mh-editor canvas')) {
+      if (!c.width || !c.height) continue;
+      const d = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data; if (!d) continue;
+      for (let i = 0; i < d.length; i += 4 * 7) { n++; if (d[i + 3] > 0 && d[i] + d[i + 1] + d[i + 2] < 600) dark++; }
+    }
+    return n ? dark / n : 0;
+  });
+  const drawn = await until(async () => { const v = await ink(); return v > 0.05 && v; }, 'the underlay drawn on the floor plan canvas', 20000);
+  const menus = await page.$$('[data-testid="view-bar"] [aria-haspopup="menu"]');
+  let toggled = false;
+  for (const m of menus) {
+    await m.click(); await sleep(250);
+    toggled = await page.evaluate(() => { const it = [...document.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]')].find(e => /^\s*Underlay/.test(e.textContent ?? '')); it?.click(); return !!it; });
+    if (toggled) break;
+    await page.keyboard.press('Escape');
+  }
+  if (!toggled) throw new Error('the floor plan does not offer the underlay layer (View options › Underlay)');
+  const hidden = await until(async () => { const v = await ink(); return v < drawn / 2 ? v + 1e-9 : 0; }, 'the underlay hidden after View options › Underlay', 8000);
+
+  // 5. undo: one Ctrl Z removes the calibration (page added + calibrated in one change)
+  await open(ul);
+  await page.waitForSelector('[data-testid="ul-canvas"]', { timeout: 20000 }); await sleep(500);
+  await page.focus('[data-testid="ul-canvas"]'); await ctrl('z');
+  await openPane(page, 'props');
+  await until(() => page.evaluate(() => /Not calibrated/.test(document.querySelector('[data-testid="ul-result"]')?.textContent ?? '')), 'Ctrl Z restoring "Not calibrated"');
+  if (await transientCount(page) > 1) throw new Error('more than one transient message on screen');
+  return { ws, scale: scale.replace(/\s+/g, ' ').slice(0, 60), plan: { drawn: Math.round(drawn * 1000) / 1000, hidden: Math.round(hidden * 1000) / 1000 } };
 };
 
 FLOWS['host-canvas'] = async function hostCanvas(page, base, vp) {

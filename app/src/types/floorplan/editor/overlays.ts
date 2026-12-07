@@ -14,7 +14,7 @@ import { faceOffset, frame, wallOf } from './plan';
 import { mmSegments, type Seg } from './trace';
 
 type Affine = [number, number, number, number, number, number];
-export interface UnderlayPage { src: string; width: number; height: number; transform: Affine; opacity: number; vectors: Pt[][]; segments?: Seg[]; label: string; connectorId: string }
+export interface UnderlayPage { src: string; width: number; height: number; transform: Affine; opacity: number; crop?: [number, number, number, number]; vectors: Pt[][]; segments?: Seg[]; label: string; connectorId: string }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -39,21 +39,24 @@ export function underlayPages(inputs: ResolvedInputs): UnderlayPage[] {
     const pages = Array.isArray(pl.pages) ? pl.pages as Record<string, unknown>[] : (pl.transform && (pl.blob || pl.image)) ? [pl] : [];
     pages.forEach((p, i) => {
       const tr = affineOf(p);
-      const src = (p.image ?? p.tileUrl ?? p.blob ?? p.src) as string | undefined;
+      // S6c: a PDF page is drawn from its raster (`image`, ScaledUnderlay 1.2) – a PDF blob cannot be drawn as an image
+      const pdf = p.kind === 'pdf' || (typeof p.blob === 'string' && /\.pdf$/i.test(p.blob));
+      const src = (p.image ?? p.tileUrl ?? (pdf ? undefined : p.blob) ?? p.src) as string | undefined;
       if (!tr || typeof src !== 'string') return;
-      const crop = Array.isArray(p.crop) ? p.crop as number[] : null;
-      const width = num(p.width) ? p.width as number : num(p.width_px) ? p.width_px as number : crop?.[2] ?? 2000;
-      const height = num(p.height) ? p.height as number : num(p.height_px) ? p.height_px as number : crop?.[3] ?? 1400;
+      const crop = Array.isArray(p.crop) && p.crop.length === 4 && p.crop.every(num) ? p.crop as [number, number, number, number] : undefined;
+      const size = Array.isArray(p.size) && p.size.length === 2 && p.size.every(num) ? p.size as [number, number] : undefined;
+      const width = num(p.width) ? p.width as number : num(p.width_px) ? p.width_px as number : size?.[0] ?? crop?.[2] ?? 2000;
+      const height = num(p.height) ? p.height as number : num(p.height_px) ? p.height_px as number : size?.[1] ?? crop?.[3] ?? 1400;
       const vectors = Array.isArray(p.vectors) ? (p.vectors as unknown[]).filter((l): l is Pt[] => Array.isArray(l)) : [];
       const segments = mmSegments(p.vectors);   // R2: { a, b } segments already in mm (agent B's underlay output)
-      out.push({ src, width, height, transform: tr, opacity: num(p.opacity) ? p.opacity as number : num(pl.opacity) ? pl.opacity as number : 0.4, vectors, segments, label: `${port} ${i + 1}`, connectorId });
+      out.push({ src, width, height, transform: tr, ...(crop ? { crop } : {}), opacity: num(p.opacity) ? p.opacity as number : num(pl.opacity) ? pl.opacity as number : 0.4, vectors, segments, label: `${port} ${i + 1}`, connectorId });
     });
   }
   return out;
 }
 
 export function underlayItems(pages: UnderlayPage[]): DItem[] {
-  return pages.map(p => ({ k: 'image' as const, src: p.src, width: p.width, height: p.height, transform: p.transform }));
+  return pages.map(p => ({ k: 'image' as const, src: p.src, width: p.width, height: p.height, transform: p.transform, ...(p.crop ? { crop: p.crop } : {}) }));
 }
 /** Vector lines of the underlay in mm (Trace mode snaps). */
 export function underlayVectors(pages: UnderlayPage[]): Pt[][] {

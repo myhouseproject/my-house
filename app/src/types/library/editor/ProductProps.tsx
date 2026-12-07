@@ -136,7 +136,8 @@ function Files({ p, ro, run, blobUrl, host, notify }: { p: Product; ro: boolean;
   const upload = async (list: File[]) => {
     if (!host.stageFile || !list.length) return;
     setBusy('upload');
-    try { for (const f of list) { const s = await host.stageFile(f); run('library.attachAsset', { id: p.id, asset: { kind: kindOf(f), blob: s.path, name: f.name } }); } }
+    try { const clean = await import('../../../sdk/image-clean');   // S6c privacy: images are stored without camera location
+      for (const f0 of list) { const f = clean.isImageFile(f0) ? (await clean.withoutLocation(f0)).file : f0; const s = await host.stageFile(f); run('library.attachAsset', { id: p.id, asset: { kind: kindOf(f), blob: s.path, name: f.name } }); } }
     catch (e) { notify(`The file could not be attached. ${(e as Error).message}`, 'danger'); } finally { setBusy(''); }
   };
   const importGlb = async (f: File) => {

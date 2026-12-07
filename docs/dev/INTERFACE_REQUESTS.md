@@ -2107,3 +2107,74 @@ one starts with the basic catalog). Manifest name is now "Catalog".
 **Deferred:** shared catalog projects (workspaces of kind `library`) are not listed on the Catalog page yet – they are
 still connected per part through Dependencies (IOPanel external sources). Layouts and plants (spec §3.3) have no data
 type yet. The Catalog page keeps its selection in component state (no `?sel=` deep link).
+## UXV2-S6c – sources on the editor contract: Documents, Underlay, Photos, Survey (desktop)
+- **Migrated** (`types/{documents,underlay,photos,survey}`): each editor calls `useEditorChrome(props, build)` and renders
+  only its canvas (`data-canvas-focus`). No own toolbars, side panels, status lines, confirm bars or toasts are left.
+  - Underlay: canvas = the page viewer (`view.tsx`, memoised, imperative zoom API → host zoom); ribbon Underlay (Select V,
+    Set scale S, Crop C, Rotate `tool.rotate`, Add page, Trace walls, More tools: Read lines from the PDF, Check pair,
+    Lock / Unlock, Remove page) · Check; view bar Page ▾ / Lines from the PDF; Properties (≤ 6 main fields, method,
+    typed points, check pair, crop, line layer under More settings, numbers in Technical data); List (pages + Add page).
+    **Calibration by keyboard**: S → arrows move a crosshair (Shift ×10, Alt fine; snaps to PDF line ends) → Enter places
+    A → Enter places B → the "Real distance A→B" field is focused → typed distance + Enter saves the scale. A page shown
+    from the connected file (not yet added) is added and calibrated in ONE `transact` (one undo step).
+  - Documents: canvas = preview of the chosen file (PDF page by page) + drop zone; Files (Upload files, Use as underlay,
+    Use as… ▾, More tools: Read pages, Remove file) · Check; view bar Page ▾; List with search, grouped by kind.
+  - Photos: canvas = photo with annotations or the plan with pins (view bar Photo | Plan) + gallery strip (kit
+    `PageStrip`); Photos (Select, Add photos, Arrow, Text, Dimension, Pin to plan P, More tools: Circle, Link room,
+    Remove photo) · Check. Keyboard crosshair (arrows + Enter) for every two-click placement; pins can be typed.
+  - Survey (desktop; `capture/**` untouched except below): canvas = readings table (one tab stop, arrows move the
+    selection, Enter edits the value in Properties) | Sketch | evidence Photo; Measure (Select, Add reading N, Approve,
+    Mark to verify, Pin on photo, More tools: Remove reading) · Check (Check measurements, Unmapped only); on-object
+    toolbar of the selected row (Approve, Edit value, Pin on photo, More).
+- **Notifications:** the former `frame.notify` toasts (8 in Documents, 2 in Photos) are results via `frame.report`
+  (with Undo) or inline errors (kit `StateView kind="error"` with Details) in the canvas / Properties pane.
+- **Location stripped (Photos):** uploads go through `types/photos/photo-clean.ts`: JPEG GPS IFD emptied in place and XMP
+  removed (`exif.ts stripJpegLocation`, tested on a synthetic GPS JPEG), other formats re-encoded via canvas; a photo
+  that cannot be cleaned is refused inline.
+- **Survey `photo` field (request of S6p, done):** optional `photo` (store path) on `Reading`, `AddReading`
+  (`survey.addReading` / `survey.captureBatch` schemas) and the published `MeasurementReading`. Survey plugin
+  1.1.0 → **1.2.0** (additive). `readings.yaml` part version unchanged (additive optional field, R1 precedent).
+  **Edit in S6p's area (minimal):** `types/survey/capture/guided.tsx` passes `photo: path` instead of
+  `note: "Photo: <path>"`; `capture/logic.ts makeDraft` accepts and forwards `photo`. The string key `g.photoNote` is
+  now unused (S6p may delete it). **Request (contracts owner):** register `Measurements@1.1.0` with the optional
+  `photo` on a reading (the 1.0 schema is not strict, so the field already passes validation).
+- **ScaledUnderlay payload (additive):** each page also publishes `width` / `height` (= `size`): the floor plan's image
+  layer reads those names and fell back to 2000 × 1400 px. **Note for S3 / floor plan:** a PDF page is drawn as `<img
+  src=blob>`, which browsers cannot render – the plan shows the underlay only for image pages (gap, not changed here).
+- **Checks:** underlay and survey remarks carry English `text` / `hint`; calibration-quality and measuring remarks have
+  `basis: practice` (To consider); "not calibrated" is To fix with the one-click fix "Use the stated scale 1:n" when the
+  drawing states one.
+- **Tests / tools:** `types/<name>/<name>-chrome.test.ts` for the four types (v2 chrome, plan commands, Basic = Pro,
+  conformance), photos stripping tests, survey `photo` tests; e2e flow `source-underlay` (docs/dev/e2e/run.mjs); audit pages
+  `docs-props`, `docs-list`, `underlay-props`, `underlay-list-pro`, `photos-props`, `survey-props`, `survey-list-pro`.
+- **Files touched outside S6c's folders:** `types/survey/capture/guided.tsx`, `types/survey/capture/logic.ts` (above),
+  `docs/dev/e2e/run.mjs`, `docs/dev/a11y/audit.mjs`, this file.
+- **S6c review fixes (second commit):**
+  - **PDF underlays are drawn on the floor plan.** The underlay editor renders a PNG of each PDF page (render worker
+    tiles composited, `render/raster.ts`), stages it and stores it on the page (`raster`, additive; new command
+    `underlay.setRaster`, allowed on a locked page; a page shown from the file gets it in the same change as its first
+    edit). ScaledUnderlay publishes it as `image`. **Edits outside S6c (allowed for this fix, minimal):**
+    `types/floorplan/editor/overlays.ts` – a PDF page is drawn from `image` (never the PDF blob), size from
+    `width`/`height`/`size`, crop passed on; `sdk/ui/display.ts` – optional `ImageItem.crop` (bounds follow it);
+    `sdk/ui/canvas.ts` – crop drawn as a source rectangle; `sdk/ui/svg.ts` – crop as a clipped nested viewport;
+    `sdk/ui/CanvasView.tsx` – an image whose `imageUrl()` is still '' or whose load failed is retried (backoff, ≤ 20)
+    instead of being cached as missing. Tests: `sdk/ui/image-crop.test.ts`, `types/floorplan/editor/editor.test.ts`
+    ("underlay from ScaledUnderlay 1.2"). The e2e `source-underlay` now measures the plan canvas pixels (drawn ≈ 38 %
+    ink, hidden again through View options › Underlay).
+  - **Contracts (AGENTS rule 3):** `contracts/s6c.ts` – `Measurements@1.1.0` (optional `readings[].photo`) and
+    `ScaledUnderlay@1.2.0` (optional `width`, `height`, `image` on the payload and every page), now the latest in
+    `CATALOGUE_V1`; `Measurements@1.0.0` and `ScaledUnderlay@1.1.0` moved to `SUPERSEDED_V1`; changelog entries;
+    `sdk/ports.ts` produced versions bumped; `contracts/contracts.test.ts` latest table updated; `contracts/s6c.test.ts`.
+  - **Privacy – one image cleaner in `sdk/image-clean.ts`** (types may not import each other): JPEG GPS IFD emptied,
+    every non-Exif APP1 (XMP, extended XMP), APP13 (IPTC), APP2 MPF and COM removed, output cut after the main
+    image's EOI (MPF secondary images, motion-photo trailers); anything it cannot follow is re-encoded through a canvas;
+    `withoutLocation` never returns the original File unchecked. Used by Photos, Documents (`documents/upload.ts`,
+    images only – that is also the survey evidence path), the phone Measure photo (`survey/capture/photo.ts` now
+    delegates – S6p area, 1 file) and **`types/library/editor.tsx` asset upload (S6e area, 3 lines)**. Tests:
+    `sdk/image-clean.test.ts` (GPS, XMP, extended XMP, APP13, MPF, trailer, truncated, hostile bytes),
+    `documents.test.ts` (uploads cleaned, PDFs untouched).
+  - Batch uploads (Photos, Documents) handle each file on its own and say exactly which were added, refused (cannot
+    be cleaned) or failed.
+  - Keyboard: after the check pair C/D is placed the "Real distance C→D" field is in the main tier (it replaces A→B
+    until typed), so the focus lands on a visible field; Survey "Pin on photo" has the crosshair path (arrows 1 %,
+    Shift 10 %, Enter places, Esc cancels).

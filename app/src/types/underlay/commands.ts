@@ -29,13 +29,15 @@ export function nextPageId(u: UnderlayPart): string {
   return 'p' + n;
 }
 
-export const addPage = defineCommand<{ id?: string; name: string; source: z.infer<typeof PageSource>; declaredScale?: number }>({
+const Raster = z.object({ blob: z.string().min(1), size: Pt });
+
+export const addPage = defineCommand<{ id?: string; name: string; source: z.infer<typeof PageSource>; declaredScale?: number; raster?: z.infer<typeof Raster> }>({
   type: 'underlay.addPage',
-  schema: z.object({ id: z.string().regex(/^[A-Za-z0-9_-]+$/).optional(), name: z.string().min(1), source: PageSource, declaredScale: z.number().positive().optional() }),
+  schema: z.object({ id: z.string().regex(/^[A-Za-z0-9_-]+$/).optional(), name: z.string().min(1), source: PageSource, declaredScale: z.number().positive().optional(), raster: Raster.optional() }),
   update: (_ctx, parts, a) => {
     const u = part(parts), id = a.id ?? nextPageId(u);
     if (u.pages.some(p => p.id === id)) throw new Error(`Page ${id} already exists`);
-    const page: UnderlayPage = { id, name: a.name.trim(), source: a.source, rotationDeg: 0, opacity: 0.4, locked: false, ...(a.declaredScale ? { declaredScale: a.declaredScale } : {}) };
+    const page: UnderlayPage = { id, name: a.name.trim(), source: a.source, rotationDeg: 0, opacity: 0.4, locked: false, ...(a.declaredScale ? { declaredScale: a.declaredScale } : {}), ...(a.raster && a.source.kind === 'pdf' ? { raster: a.raster } : {}) };
     return put(parts, { pages: [...u.pages, page] });
   },
   describe: (a, l) => (l === 'pl' ? `Nowa strona podkładu „${a.name}”` : `New underlay page “${a.name}”`),
@@ -116,6 +118,19 @@ export const setCrop = defineCommand<{ page: string; crop: [number, number, numb
   examples: parts => first(parts).map(p => ({ page: p.id, crop: [20, 20, 800, 560] as [number, number, number, number] })),
 });
 
+/** S6c: the PNG raster of a PDF page that plans draw (rendered by the editor, store path). Allowed on a locked page –
+ *  it does not change the calibration. `raster: null` removes it. */
+export const setRaster = defineCommand<{ page: string; raster: z.infer<typeof Raster> | null }>({
+  type: 'underlay.setRaster',
+  schema: z.object({ page: z.string(), raster: Raster.nullable() }),
+  update: (_ctx, parts, { page, raster }) => edit(parts, page, p => {
+    if (raster && p.source.kind !== 'pdf') throw new Error('Only a PDF page needs a raster');
+    return raster ? { ...p, raster: { blob: raster.blob, size: rp(raster.size) } } : drop(p, 'raster') as UnderlayPage;
+  }, { evenIfLocked: true }),
+  describe: (p, l) => (p.raster ? (l === 'pl' ? 'Obraz strony dla rzutu' : 'Page image for the floor plan') : l === 'pl' ? 'Usuń obraz strony' : 'Remove page image'),
+  examples: parts => first(parts).filter(p => p.source.kind === 'pdf').map(p => ({ page: p.id, raster: { blob: 'blobs/demo/raster-p1.png', size: [2381, 1684] as [number, number] } })),
+});
+
 /** Opacity is a viewing preference: allowed on a locked page. */
 export const setOpacity = defineCommand<{ page: string; opacity: number }>({
   type: 'underlay.setOpacity',
@@ -156,4 +171,4 @@ export const setVectors = defineCommand<{ page: string; vectors: z.input<typeof 
   examples: parts => first(parts).filter(p => p.source.kind === 'pdf').map(p => { const c = cleanSegments([100, 200, 400, 200, 100, 200, 100, 500]); return { page: p.id, vectors: { data: encodeSegments(c.segments), count: c.segments.length / 4, truncated: false, minLength_pt: 1 } }; }),
 });
 
-export const commands = [addPage, removePage, renamePage, calibrate, setCheck, setDeclaredScale, setRotation, setCrop, setOpacity, setLocked, setAnchor, setVectors];
+export const commands = [setRaster, addPage, removePage, renamePage, calibrate, setCheck, setDeclaredScale, setRotation, setCrop, setOpacity, setLocked, setAnchor, setVectors];

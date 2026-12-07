@@ -69,3 +69,4 @@ describe('photos & scans (E12-F02-S01)', () => {
     expect(r.applied).toBeGreaterThan(100);
   }, 60_000);
 });
+

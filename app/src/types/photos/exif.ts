@@ -41,3 +41,4 @@ function parseTiff(dv: DataView, t: number, end: number, out: Exif) {
   };
   ifd(u32(t + 4), 0);
 }
+

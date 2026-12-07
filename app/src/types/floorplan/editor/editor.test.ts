@@ -288,3 +288,13 @@ describe('room label decluttering', () => {
     expect(roomTags(s, { locale: 'pl', k: 0.001 })).toEqual([]);
   });
 });
+
+describe('underlay from ScaledUnderlay 1.2 (S6c review)', () => {
+  it('a PDF page is drawn from its raster `image`, with the page size and the crop; without a raster it is not drawn as a broken image', async () => {
+    const { underlayPages, underlayItems } = await import('./overlays');
+    const page = { blob: 'blobs/a/plan.pdf', kind: 'pdf', page: 1, size: [595, 842], width: 595, height: 842, transform: [10, 0, 0, 0, 10, 0, 0, 0, 1], crop: [10, 20, 300, 400] };
+    const items = underlayItems(underlayPages({ underlay: [{ connectorId: 'c', payload: { ...page, pages: [{ ...page, image: 'blobs/a/plan-p1.png' }] } }] } as never));
+    expect(items).toEqual([expect.objectContaining({ src: 'blobs/a/plan-p1.png', width: 595, height: 842, crop: [10, 20, 300, 400] })]);
+    expect(underlayPages({ underlay: [{ connectorId: 'c', payload: { ...page, pages: [page] } }] } as never)).toEqual([]);
+  });
+});

@@ -46,6 +46,8 @@ export const UnderlayPage = z.object({
   opacity: z.number().min(0).max(1).default(0.4),
   locked: z.boolean().default(false),
   vectors: PageVectors.optional(),               // E14-F01-S07: PDF vector snap layer (page px, encoded)
+  // S6c (additive): PNG raster of a PDF page (store path + its pixel size), rendered by the editor – what plans draw.
+  raster: z.object({ blob: z.string().min(1), size: Pt }).optional(),
 });
 export type UnderlayPage = z.infer<typeof UnderlayPage>;
 
@@ -76,6 +78,10 @@ export interface UnderlayPayload {
   status: 'project' | 'assumed';
   // 1.1 superset
   id: string; name: string; kind: 'pdf' | 'image'; size: Pt;
+  /** = size, under the names the floor plan's image layer reads (S6c, additive). */
+  width: number; height: number;
+  /** ScaledUnderlay 1.2: raster of a PDF page (store path) – plans draw this instead of the PDF. */
+  image?: string;
   rotationDeg: number; locked: boolean; calibrated: boolean;
   scale: { mmPerPx: number; measured?: number; declared?: number; deviationPct?: number };
   residualPct?: number; rotationResidualDeg?: number;

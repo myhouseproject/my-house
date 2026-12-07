@@ -1,57 +1,31 @@
-/* Underlay editor (E14-F01). Desktop: pages | viewer | calibration; phone (< 768 px): one column. */
-.ul-page { max-width: none; }
-.ul-grid { display: grid; grid-template-columns: 200px minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
-.ul-pages, .ul-panel { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-.ul-pages h2, .ul-panel h2 { margin: 0; font-size: 15px; }
-.ul-panel h3 { margin: 10px 0 0; font-size: 13px; color: var(--ink3, #4B5563); }
-.ul-pages ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ul-pg { width: 100%; text-align: left; border: 1px solid var(--line, #E3E6EA); border-radius: 8px; background: var(--surface, #fff); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-height: 44px; font: inherit; }
-.ul-pg.on { border-color: var(--accent, #1E4E8C); background: var(--accent-tint, #EEF3FA); }
-.ul-pg small { color: var(--ink-muted, #6B7280); font-size: 12px; }
-.ul-add { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line, #E3E6EA); padding-top: 8px; }
-.ul-add select, .ul-add input, .ul-name, .ul-field input, .ul-pt input, .ul-inline input { min-height: 32px; border: 1px solid var(--line-strong, #D5D9DF); border-radius: 6px; font: inherit; padding: 0 8px; }
-.ul-viewer { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-.ul-toolbar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line, #E3E6EA); flex-wrap: wrap; }
-.ul-title { font-weight: 600; }
-.ul-pickhint { background: var(--warn-bg, #FDF6E7); color: var(--warn-fg, #7A4E00); padding: 2px 8px; border-radius: 6px; font-size: 13px; }
-.ul-pad { padding: 6px 12px; margin: 0; }
-.uv { position: relative; height: min(70vh, 720px); min-height: 320px; overflow: hidden; touch-action: none; user-select: none; background: #e5e7eb; outline: none; }
-.uv:focus-visible { box-shadow: inset 0 0 0 3px var(--accent, #1E4E8C); }
+/* Scaled underlay (E14-F01, ux-v2 S6c): the canvas fills the host region; panes are host-rendered (kit classes). */
+.ul-root { flex: 1 1 auto; height: 100%; min-height: 320px; position: relative; display: flex; flex-direction: column; background: var(--canvas); }
+.ul-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; outline: none; }
+.ul-empty:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.uv { position: relative; flex: 1; min-height: 240px; overflow: hidden; touch-action: none; user-select: none; background: var(--canvas); outline: none; }
+.uv:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .uv.picking { cursor: crosshair; }
 .uv-canvas { position: absolute; inset: 0; }
 .uv-overlay { position: absolute; inset: 0; pointer-events: none; }
 .uv-overlay line { stroke-width: 2; }
-.uv-overlay text { font: 600 12px Inter, system-ui, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.uv-overlay text { font: 600 12px var(--font-ui); paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .uv-overlay circle { fill: #fff; stroke-width: 2.5; }
 .uv-a line, .uv-a circle { stroke: #1E4E8C; } .uv-a text { fill: #1E4E8C; }
 .uv-check line, .uv-check circle { stroke: #0E7490; stroke-dasharray: 6 4; } .uv-check text { fill: #0E7490; }
 .uv-align line, .uv-align circle { stroke: #6D28D9; } .uv-align text { fill: #6D28D9; }
-.uv-crop { fill: none; stroke: #B45309; stroke-width: 2; stroke-dasharray: 8 4; }
+.uv-crop line, .uv-crop circle { stroke: #B45309; } .uv-crop text { fill: #B45309; }
+rect.uv-crop { fill: none; stroke: #B45309; stroke-width: 2; stroke-dasharray: 8 4; }
 .uv-cursor line { stroke: #111827; stroke-width: 1; }
+.uv-cursor.is-key line { stroke: #B91C1C; stroke-width: 2; }
 .uv-loupe { position: absolute; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1E4E8C, 0 8px 24px rgba(0,0,0,.25); pointer-events: none; background: #fff; }
-.uv-zoom { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 4px; }
-.uv-zoom button { width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--line-strong, #D5D9DF); background: #fff; font-size: 18px; }
-.uv-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #6B7280; }
-.ul-modes, .ul-step { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ul-modes legend, .ul-step legend { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
-.ul-modes label { display: flex; gap: 8px; align-items: center; min-height: 32px; }
-.ul-pt { display: grid; grid-template-columns: auto 1fr; gap: 6px; }
-.ul-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.ul-field input[aria-invalid=true] { border-color: #9B1C1C; }
-.ul-sub { display: flex; flex-direction: column; gap: 6px; border-left: 3px solid #0E7490; padding-left: 8px; font-size: 13px; }
-.ul-result { background: var(--sunken, #F9FAFB); border: 1px solid var(--line, #E3E6EA); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+/* pane content (rendered by the host outside .ul-root) */
+.ul-props, .ul-list { display: flex; flex-direction: column; gap: 10px; }
+.ul-result { background: var(--surface-2, var(--canvas)); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .ul-warn { color: var(--warn-fg, #7A4E00); font-weight: 600; }
-.ul-ok { color: var(--ok-fg, #1B5E3F); }
-.ul-err { color: #9B1C1C; background: #FDEEEE; border-radius: 6px; padding: 6px 8px; margin: 0; font-size: 13px; }
-.ul-save { align-self: flex-start; }
-.ul-locked { background: var(--accent-tint, #EEF3FA); border-radius: 8px; padding: 6px 8px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ul-ok { color: var(--success-fg, #1B5E3F); }
+.ul-note { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
 .ul-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.ul-inline { display: inline-flex; gap: 4px; align-items: center; }
-.ul-inline input { width: 72px; }
-.ul-check { display: flex; gap: 8px; align-items: center; min-height: 32px; }
-.ul-prov { margin: 0; font-size: 13px; }
-.ul-empty { padding: 16px 18px; }
-@media (max-width: 1100px) { .ul-grid { grid-template-columns: 180px minmax(0, 1fr); } .ul-panel { grid-column: 1 / -1; } }
-@media (max-width: 767px) { .ul-grid { grid-template-columns: 1fr; } .uv { height: 56vh; } .ul-page { padding: 8px; } }
-.ul-pt input, .ul-field input, .ul-add input, .ul-add select { min-width: 0; width: 100%; box-sizing: border-box; }
-.ul-inline input { width: 72px; }
+.ul-vec { display: flex; flex-direction: column; gap: 4px; }
+.ul-add { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding: 10px 0; }
+.ul-props > :not(.ds-props), .ul-add, .ul-list > .ds-hint { margin-left: var(--s-5); margin-right: var(--s-5); }
+.ul-props > :first-child:not(.ds-props) { margin-top: var(--s-3); }

@@ -58,6 +58,9 @@ export const Reading = z.object({
   target: TargetHint.optional(),
   segmentOf: z.string().optional(),              // key of the overall reading this one is a segment of (sum check)
   sketch: z.tuple([SketchPt, SketchPt]).optional(),   // free-sketch line in sketch mm (no plan connected)
+  // S6c (additive, optional – survey 1.2.0): store path of a site photo of this reading (phone Measure "Add photo";
+  // EXIF / location is dropped before it is stored). Replaces the `note: "Photo: <path>"` workaround.
+  photo: z.string().min(1).optional(),
 });
 export type Reading = z.infer<typeof Reading>;
 
@@ -90,6 +93,8 @@ export interface MeasurementReading {
   key: string; label: string; value_mm: number; status: ReadingStatus; datum: string;
   expression?: string; note?: string; pin?: [number, number]; evidence?: string;
   method?: Method; by?: string; at?: string; device?: string; room?: string; target?: TargetHint; segmentOf?: string;
+  /** S6c: site photo (store path). */
+  photo?: string;
 }
 
 /** Measurements@1 payload. */

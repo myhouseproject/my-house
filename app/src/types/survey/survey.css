@@ -1,31 +1,46 @@
-/* Survey editor additions (R1): filters, metadata, sketch view, checks footer. Scoped under .mh-editor by the shell. */
-.survey-page .sv-filters { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
-.survey-page .sv-filters select { min-height: 32px; font: inherit; border: 1px solid var(--line-strong, #D5D9DF); border-radius: 6px; }
-.survey-page .sv-chip { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong, #D5D9DF); background: var(--surface, #fff); font: inherit; font-size: 13px; }
-.survey-page .sv-chip.on { background: var(--accent-tint, #EEF3FA); border-color: var(--accent, #1E4E8C); color: var(--accent-strong, #163A69); font-weight: 600; }
-.survey-page .sv-meta { white-space: normal; }
-.survey-page .sv-room { flex: 0 1 110px !important; }
-.survey-page .add-row select { height: 32px; border: 1px solid var(--line-strong, #D5D9DF); border-radius: 6px; font: inherit; }
-.survey-page .sv-unmapped { color: var(--warn-fg, #7A4E00); }
-.survey-page .sv-checks { padding: 12px 18px; }
-.survey-page .sv-checks h3 { margin: 0 0 6px; font-size: 14px; }
-.survey-page .sv-checks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.survey-page .sv-f .link { text-decoration: none; text-align: left; font-size: 13px; color: var(--ink2, #374151); min-height: 28px; }
-.survey-page .sv-f.warning .link, .survey-page .sv-f.error .link { color: var(--warn-fg, #7A4E00); font-weight: 600; }
-.survey-page .sv-f.ok .link { color: var(--ok-fg, #1B5E3F); }
-.survey-page .sv-sketch { display: flex; flex-direction: column; gap: 8px; }
-.survey-page .sv-sketch-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.survey-page .sv-svg { width: 100%; max-height: 60vh; min-height: 260px; background: var(--sunken, #F9FAFB); border: 1px solid var(--line, #E3E6EA); border-radius: 8px; }
-.survey-page .sv-svg.drawing { cursor: crosshair; }
-.survey-page .sv-room { fill: var(--accent-tint, #EEF3FA); }
-.survey-page .sv-wall { fill: #9CA3AF; }
-.survey-page .sv-side { fill: var(--ink-muted, #6B7280); text-anchor: middle; dominant-baseline: middle; }
-.survey-page .sv-line { cursor: pointer; outline: none; }
-.survey-page .sv-line line { stroke-width: 3px; vector-effect: non-scaling-stroke; }
-.survey-page .sv-line.on line, .survey-page .sv-line:focus line { stroke-width: 7px; }
-.survey-page .sv-line text { text-anchor: middle; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 4px; vector-effect: non-scaling-stroke; }
-.survey-page .sv-line.on text { text-decoration: underline; }
-.survey-page .sv-first { fill: var(--accent, #1E4E8C); }
-.survey-page .sv-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; font-size: 12px; }
-.survey-page .sv-legend span { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
-@media (max-width: 767px) { .survey-page { padding: 12px; } }
+/* Survey (E13-F01, ux-v2 S6c): the canvas is the readings table / sketch / evidence photo; panes are host-rendered. */
+.sv { flex: 1 1 auto; height: 100%; min-height: 320px; display: flex; flex-direction: column; overflow: auto; background: var(--surface); font-family: var(--font-ui); color: var(--ink); }
+.sv-err { padding: 12px 16px 0; }
+.sv-table, .sv-pad { flex: 1; padding: 12px 16px; outline: none; }
+.sv-table > .ds-state { margin: auto; }
+.sv-table:has(> .ds-state:only-child) { display: flex; }
+.sv-table:focus-visible, .sv-pad:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.sv-grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sv-grid th { text-align: left; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--line-strong); padding: 6px 8px; }
+.sv-grid td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; cursor: pointer; }
+.sv-grid .r { text-align: right; }
+.sv-grid .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sv-grid tr.is-selected td { background: var(--accent-tint); box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.sv-unmapped { color: var(--warn-fg, #7A4E00); }
+.sv-add { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--canvas); }
+.sv-add > .ds-field { flex: 1 1 160px; }
+.sv-add__acts { display: flex; gap: 6px; }
+.sv-props { display: flex; flex-direction: column; gap: 10px; }
+.sv-status { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sv-fig { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.sv-fig img { max-width: 100%; border-radius: var(--radius-control); image-orientation: from-image; }
+.sv-ok ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--success-fg, #1B5E3F); }
+.sv-photo { position: relative; max-width: none; }
+.sv-photo img { display: block; width: 100%; height: auto; image-orientation: from-image; }
+.sv-photo.picking { cursor: crosshair; }
+.sv-pin { position: absolute; transform: translate(-50%, -50%); min-width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--accent); border: 2px solid #fff; }
+.sv-pin.v { background: #92400E; }
+.sv-pin.sel { outline: 3px solid var(--danger-fg); }
+.sv-sketch { display: flex; flex-direction: column; gap: 8px; }
+.sv-sketch-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sv-svg { width: 100%; max-height: 65vh; min-height: 260px; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.sv-svg.drawing { cursor: crosshair; }
+.sv-svg .sv-room { fill: var(--accent-tint); }
+.sv-wall { fill: #9CA3AF; }
+.sv-side { fill: var(--ink-3); text-anchor: middle; dominant-baseline: middle; }
+.sv-line { cursor: pointer; outline: none; }
+.sv-line line { stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.sv-line.on line, .sv-line:focus line { stroke-width: 7px; }
+.sv-line text { text-anchor: middle; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 4px; vector-effect: non-scaling-stroke; }
+.sv-line.on text { text-decoration: underline; }
+.sv-first { fill: var(--accent); }
+.sv-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; font-size: 12px; }
+.sv-legend span { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
+.sv-props > :not(.ds-props) { margin-left: var(--s-5); margin-right: var(--s-5); }
+.sv-props > :first-child:not(.ds-props) { margin-top: var(--s-3); }
+.sv-cross { position: absolute; width: 28px; height: 28px; transform: translate(-50%, -50%); pointer-events: none; background: linear-gradient(#B91C1C, #B91C1C) center / 2px 100% no-repeat, linear-gradient(#B91C1C, #B91C1C) center / 100% 2px no-repeat; }

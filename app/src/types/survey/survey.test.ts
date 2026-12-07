@@ -47,3 +47,25 @@ describe('Measurements output', () => {
     expect(statusOf(computeOutput(survey, withParts(c, approved), 'measurements') as Measurements)).toBe('assumed');
   });
 });
+
+describe('site photo of a reading (S6c, survey 1.2.0, additive)', () => {
+  it('addReading and captureBatch keep `photo`; Measurements publishes it; the phone draft carries it (no note workaround)', async () => {
+    const c = await fixture();
+    const p1 = applyCommand(survey, c, 'survey.addReading', { label: 'S1', value_mm: 2480, photo: 'blobs/site/p1.jpg' });
+    expect(readings(p1).at(-1)).toMatchObject({ photo: 'blobs/site/p1.jpg' });
+    expect(readings(p1).at(-1)!.note).toBeUndefined();
+    const p2 = applyCommand(survey, c, 'survey.captureBatch', { readings: [{ label: 'S2', value_mm: 3950, status: 'measured', method: 'laser', photo: 'blobs/site/p2.jpg' }] });
+    expect(readings(p2).at(-1)!.photo).toBe('blobs/site/p2.jpg');
+    const m = computeOutput(survey, withParts(c, p2), 'measurements') as Measurements;
+    expect(m.readings.at(-1)!.photo).toBe('blobs/site/p2.jpg');
+    const { makeDraft } = await import('./capture/logic');
+    const d = makeDraft({ label: 'S1', value: 1, expression: '1mm', status: 'measured', by: 'o', at: 'x', seq: 1, photo: 'blobs/site/p3.jpg' });
+    expect(d.photo).toBe('blobs/site/p3.jpg');
+    expect(d.note).toBeUndefined();
+    expect(survey.manifest.version).toBe('1.2.0');
+  });
+  it('an empty photo path is refused', async () => {
+    const c = await fixture();
+    expect(() => applyCommand(survey, c, 'survey.addReading', { label: 'x', value_mm: 1, photo: '' })).toThrow();
+  });
+});

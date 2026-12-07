@@ -146,3 +146,21 @@ describe('documents – conformance kit and 300-step fuzz', () => {
     expect(r.applied).toBeGreaterThan(100);
   }, 60_000);
 });
+
+describe('uploads are stored without camera location (ux-v2 S6c)', () => {
+  const u16 = (v: number) => [v >> 8, v & 255];
+  const seg = (m: number, p: number[]) => [0xff, m, ...u16(p.length + 2), ...p];
+  const str = (s: string) => [...s].map(c => c.charCodeAt(0));
+  const SOF = seg(0xc0, [8, 0, 10, 0, 10, 1, 1, 0x11, 0]), SCAN = [...seg(0xda, [1, 1, 0, 0, 63, 0]), 1, 2, 3], EOI = [0xff, 0xd9];
+  it('an image goes through the shared cleaner (XMP / trailer removed); a PDF is stored as it is', async () => {
+    const { prepareForStaging } = await import('./upload');
+    const { hasLocation } = await import('../../sdk/image-clean');
+    const photo = new File([new Uint8Array([0xff, 0xd8, ...seg(0xe1, str('http://ns.adobe.com/xap/1.0/\0GPS')), ...SOF, ...SCAN, ...EOI, 9, 9, 9]) as BlobPart], 'site.jpg', { type: 'image/jpeg' });
+    const r = await prepareForStaging(photo);
+    expect(r.cleaned).toBe(true);
+    expect(hasLocation(new Uint8Array(await r.file.arrayBuffer()))).toBe(false);
+    const pdf = new File(['%PDF-1.4'], 'plan.pdf', { type: 'application/pdf' });
+    expect((await prepareForStaging(pdf)).file).toBe(pdf);
+    await expect(prepareForStaging(new File([new Uint8Array([1, 2, 3]) as BlobPart], 'broken.png', { type: 'image/png' }))).rejects.toThrow();
+  });
+});

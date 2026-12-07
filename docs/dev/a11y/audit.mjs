@@ -153,6 +153,14 @@ const pages = [
   { name: 'render-props', hash: '#/w/{ws}/c/{render}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.render' } },
   // ux-v2 S5: #/create redirects to the project page with the "New part" sheet open – last, because the modal sheet
   // stays open across the hash navigations of this loop
+  // ux-v2 S6c: source editors (documents, underlay, photos, survey) – empty parts made through the UI
+  { name: 'docs-props', hash: '#/w/{ws}/c/{docs}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.documents' } },
+  { name: 'docs-list', hash: '#/w/{ws}/c/{docs}', editor: { mode: 'basic', pane: 'list', type: 'myhouse.documents' } },
+  { name: 'underlay-props', hash: '#/w/{ws}/c/{ul}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.underlay' } },
+  { name: 'underlay-list-pro', hash: '#/w/{ws}/c/{ul}', editor: { mode: 'pro', pane: 'list', type: 'myhouse.underlay' } },
+  { name: 'photos-props', hash: '#/w/{ws}/c/{ph}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.photos' } },
+  { name: 'survey-props', hash: '#/w/{ws}/c/{sv}', editor: { mode: 'basic', pane: 'props', type: 'myhouse.survey' } },
+  { name: 'survey-list-pro', hash: '#/w/{ws}/c/{sv}', editor: { mode: 'pro', pane: 'list', type: 'myhouse.survey' } },
   { name: 'create', hash: '#/create', reflow: true },
 ];
 const report = [];
@@ -212,17 +220,19 @@ try {
   const render = await addPart('myhouse.render');
   await new Promise(r => setTimeout(r, 2500));   // autosave
   const extra = { section, schedule, render };
+  const src = { docs: await addPart('myhouse.documents'), ul: await addPart('myhouse.underlay'), ph: await addPart('myhouse.photos'), sv: await addPart('myhouse.survey') };
+  await new Promise(r => setTimeout(r, 2500));   // autosave
   // ux-v2 S6e: the project's catalog part (starts with the basic catalog)
   const lib = await addPart('myhouse.library');
   await new Promise(r => setTimeout(r, 2500));   // autosave
   const libsel = await page.waitForSelector('[data-testid^="lib-card-"]', { timeout: 10000 }).then(e => e.evaluate(x => x.dataset.id)).catch(() => '');
   if (!lib || !libsel) throw new Error(`could not create the catalog part (${lib}, ${libsel})`);
-  console.log(`audit parts: ${fin}, ${room}, ${site}, ${bath}, ${kitchen}, ${section}, ${schedule}, ${render}, ${lib}`);
+  console.log(`audit parts: ${fin}, ${room}, ${site}, ${bath}, ${kitchen}, ${section}, ${schedule}, ${render}, ${Object.values(src).join(', ')}, ${lib}`);
   for (const vp of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone', isMobile: true, hasTouch: true }]) {
     await page.setViewport(vp);
     for (const pg of pages) {
       if (pg.hash?.includes('{model}') && !model) { console.log(`– ${pg.name}: no building model in the seeded project`); continue; }
-      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site)).replace('{bath}', encodeURIComponent(bath)).replace('{kitchen}', encodeURIComponent(kitchen)).replace('{libsel}', encodeURIComponent(`${ws}/${lib}#${libsel}`)).replace('{lib}', encodeURIComponent(lib))}`.replace('{model}', encodeURIComponent(model)).replace(/\{(section|schedule|render)\}/, (_m, k) => encodeURIComponent(extra[k] ?? ''));
+      const url = pg.path ? `${srv.url}${pg.path}` : `${srv.url}${pg.hash.replace('{ws}', encodeURIComponent(ws)).replace('{plan}', encodeURIComponent(plan)).replace('{fin}', encodeURIComponent(fin)).replace('{room}', encodeURIComponent(room)).replace('{sheet}', encodeURIComponent(sheet)).replace('{site}', encodeURIComponent(site)).replace('{bath}', encodeURIComponent(bath)).replace('{kitchen}', encodeURIComponent(kitchen)).replace('{docs}', encodeURIComponent(src.docs)).replace('{ul}', encodeURIComponent(src.ul)).replace('{ph}', encodeURIComponent(src.ph)).replace('{sv}', encodeURIComponent(src.sv)).replace('{libsel}', encodeURIComponent(`${ws}/${lib}#${libsel}`)).replace('{lib}', encodeURIComponent(lib))}`.replace('{model}', encodeURIComponent(model)).replace(/\{(section|schedule|render)\}/, (_m, k) => encodeURIComponent(extra[k] ?? ''));
       const saved = pg.path ? await page.evaluate(() => JSON.stringify({ ...localStorage })) : null;
       if (pg.editor) {
         // editor-frame preferences (last pane: shell/editor/v2/editorPrefs.ts; mode: shell prefs) are read at load: set them, then load the page fresh

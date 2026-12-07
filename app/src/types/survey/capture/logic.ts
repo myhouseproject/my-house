@@ -105,7 +105,7 @@ export function loadDrafts(store: DraftStore | undefined, ws: string, survey: st
 export function saveDrafts(store: DraftStore | undefined, ws: string, survey: string, drafts: Draft[]): void {
   try { if (!drafts.length) store?.removeItem(KEY(ws, survey)); else store?.setItem(KEY(ws, survey), JSON.stringify(drafts)); } catch { /* quota – drafts stay in memory */ }
 }
-export function makeDraft(input: { slot?: Slot; label: string; value: number; expression: string; status: Reading['status']; datum?: Reading['datum']; method?: Method; room?: string; target?: TargetHint; by: string; at: string; device?: string; seq: number; note?: string }): Draft {
+export function makeDraft(input: { slot?: Slot; label: string; value: number; expression: string; status: Reading['status']; datum?: Reading['datum']; method?: Method; room?: string; target?: TargetHint; by: string; at: string; device?: string; seq: number; note?: string; photo?: string }): Draft {
   const target = input.slot?.target ?? input.target;
   return {
     draftId: `d${input.seq}-${input.at}`, label: input.label, value_mm: input.value, expression: input.expression, status: input.status,
@@ -113,6 +113,7 @@ export function makeDraft(input: { slot?: Slot; label: string; value: number; ex
     ...(input.device ? { device: input.device } : {}), ...(input.room ? { room: input.room } : {}), ...(target ? { target } : {}),
     ...(input.slot?.plan !== undefined ? { plan: input.slot.plan } : {}),
     ...(input.note ? { note: input.note } : {}),
+    ...(input.photo ? { photo: input.photo } : {}),
   };
 }
 /** Drafts → the captureBatch payload (one change). */
