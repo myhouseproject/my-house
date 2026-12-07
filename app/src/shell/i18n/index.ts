@@ -8,17 +8,18 @@ import { SHELL } from './shell';
 import { EDITOR } from './editor';
 import { PROJECT } from './project';
 import { PHONE } from './phone';   // S6p
+import { CATALOG } from './catalog';   // S6e
 
 export type Locale = 'pl' | 'en';
 
 export type LegacyKey = keyof typeof LEGACY;
-export type V2Key = keyof typeof SHELL | keyof typeof EDITOR | keyof typeof PROJECT | keyof typeof PHONE;
+export type V2Key = keyof typeof SHELL | keyof typeof EDITOR | keyof typeof PROJECT | keyof typeof PHONE | keyof typeof CATALOG;
 export type StringKey = V2Key | LegacyKey;
 
 /** Legacy [pl, en] tuples. */
 export const STRINGS: Record<LegacyKey, readonly [string, string]> = LEGACY;
 /** v2 keys → English text. */
-export const V2_STRINGS: Readonly<Record<string, string>> = { ...SHELL, ...EDITOR, ...PROJECT, ...PHONE };
+export const V2_STRINGS: Readonly<Record<string, string>> = { ...SHELL, ...EDITOR, ...PROJECT, ...PHONE, ...CATALOG };
 
 /** v2 key → English (Polish overlay not maintained until the translation phase); else legacy tuple; else the key. */
 export function translate(locale: Locale, key: StringKey, vars?: Record<string, string | number>): string {

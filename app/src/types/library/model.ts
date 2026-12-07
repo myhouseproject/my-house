@@ -51,6 +51,22 @@ export const Geometry = z.object({
 });
 export type Geometry = z.infer<typeof Geometry>;
 
+/** Where a product comes from (ux-v2 S6e; prepared for E35 External sources – no connector yet):
+ *  local     entered by hand in this project (the default when `source` is absent – existing data stays valid);
+ *  library   copied from a catalog (the basic catalog, an imported catalog file, a shared catalog project);
+ *  external  fetched from a manufacturer's or shop's feed / price service: `provider`, its product `ref`, `url` and the
+ *            `fetchedAt` date (E35-F02-S01 "Products keep a link to the source and the fetch date"). */
+export const ProductSource = z.object({
+  kind: z.enum(['local', 'library', 'external']),
+  provider: z.string().max(200).optional(),
+  ref: z.string().max(200).optional(),
+  url: z.string().max(500).optional(),
+  fetchedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}/, 'date YYYY-MM-DD').optional(),
+});
+export type ProductSource = z.infer<typeof ProductSource>;
+/** The source of a product, `local` when none is recorded. */
+export const sourceOf = (p: { source?: ProductSource }): ProductSource => p.source ?? { kind: 'local' };
+
 export const Product = z.object({
   id: Id,
   name: z.string().min(1).max(200),
@@ -75,6 +91,7 @@ export const Product = z.object({
   note: z.string().max(2000).optional(),
   url: z.string().max(500).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),          // display colour when there is no texture
+  source: ProductSource.optional(),                                  // S6e / E35: local (default), library, external
 }).merge(FinishSpecs);
 export type Product = z.infer<typeof Product>;
 

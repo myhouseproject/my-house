@@ -152,9 +152,8 @@ export function NewComponentSheet() {
         )}
         <SearchBox label={t('create.searchTypes')} placeholder={t('create.searchTypes')} value={q} onChange={setQ} autoFocus />
         {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
-        {[...CATEGORIES.map(cat => ({ id: cat.id as string, label: cat.label[locale], list: types.filter(p => p.manifest.category === cat.id && p.manifest.maturity !== 'planned') })),
-          // placeholder types (maturity 'planned') in one final group, never mixed with the ready ones
-          { id: 'soon', label: locale === 'pl' ? 'Wkrótce' : 'Coming soon', list: types.filter(p => p.manifest.maturity === 'planned') }].map(cat => {
+        {/* ux-v2 S6e: placeholder types (maturity 'planned') are not offered – a part is offered once its editor exists */}
+        {CATEGORIES.map(cat => ({ id: cat.id as string, label: cat.label[locale], list: types.filter(p => p.manifest.category === cat.id && p.manifest.maturity !== 'planned') })).map(cat => {
           const list = cat.list;
           if (!list.length) return null;
           return (

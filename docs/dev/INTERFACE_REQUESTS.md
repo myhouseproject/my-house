@@ -2053,3 +2053,57 @@ interiors parts (URNs belong to each part). The Fronts view of the kitchen is th
   - A section without a stored line uses the default line through the building as soon as a building is connected
     (`compute.ts effectiveCut`) – Sheets' "Place all drawings" always finds a section. "Line through the building"
     stores it. A failed lazy load of the XLSX writer (and of the renderer) shows a warning instead of failing silently.
+## UXV2-S6e – Catalog page, catalog part (`types/library`) on the editor contract, planned stubs · API requests and notes
+
+Owned: `types/library/**`, `shell/pages/catalog/**` (new, lazy), `shell/pages/misc.tsx` (`LibraryPage` → lazy
+`CatalogPage`), `shell/i18n/catalog.ts` (new), `sdk/ui/PlannedEditor.tsx`.
+
+**Touched outside the stage (smallest change, please reconcile):** (also `contracts/{catalog.ts,index.ts,contracts.test.ts}`, `sdk/ports.ts`, `core/runtime.ts`, `runtime/runtime.ts`, `shell/connect.ts`, `shell/editor/IOPanel.tsx`, `shell/canvas/Canvas.tsx` – see below)
+- `shell/i18n/index.ts`, `shell/i18n.test.ts` – register the `CATALOG` string table (same pattern as `PHONE`).
+- `shell/NewComponentSheet.tsx`, `shell/pages/project.tsx` (`NewPartMenu`) – planned types (maturity `'planned'`) are
+  hidden from "New part" (the "Coming soon" group and the "· Coming later" entries are gone). Cost estimate is a
+  planned stub, so the menu shows 9 entries until `types/costs` gets an editor.
+- `shell/css/editor.css` (host follow-up) – pane switcher labels: the 12 px rule never applied (`.ds-root button
+  { font-size: inherit }` won, labels were 14 px and "Properties"/"Comments" clipped at 68 px). Selector is now
+  `.ev2-switcher .ev2-switcher__btn` (12 px / 16 px) and labels may wrap to two lines. Width stays 72 px.
+- `shell/editor/ModesStrip.tsx` (host follow-up) – the floating "Empty part – start:" strip drops its sentence and
+  hint when the editor shows its own empty state (a kit `StateView kind="empty"` inside `.mh-editor`, detected with a
+  MutationObserver on the canvas region – no contract change); its buttons are capitalised ("From a file", "Draw",
+  "Form"). Exported `editorShowsEmptyState(canvas)`.
+- `sdk/ui/editors.css` – `.planned-part` layout for the StateView-based planned editor.
+- `docs/dev/e2e/run.mjs` – new flow `catalog-browse`; `docs/dev/a11y/audit.mjs` – a catalog part in the seeded
+  project, pages `catalog-detail`, `catalog-add`, `library-props`, `library-pro`, `library-list`.
+
+**Catalog page (`#/catalog`).** Reads the open project's catalog parts (`myhouse.library`) through their published
+contracts only (`products`: ProductRef 1.1, `types`: TypeLibrary 1.1) – the shell never reads the library part file.
+Writes are library commands on the catalog part (`library.putProduct`, `library.updateProduct`, `library.addPrice`,
+`library.clear`) and `runtime.connect` for "Use this catalog" (a part's ProductRef input ← the catalog's `products`).
+Pure model in `shell/pages/catalog/model.ts` (entries, filters, where used, parts that can use the catalog).
+
+**Product source (prepared for E35 External sources; no connector built).** `types/library` `Product.source?:
+{ kind: 'local' | 'library' | 'external'; provider?; ref?; url?; fetchedAt? }` (additive, optional – stored catalogs
+stay valid; absent = `local`). The basic catalog marks its products `{ kind: 'library', provider: 'Basic catalog' }`;
+products of older catalogs with no source and a basic-catalog id are *shown* as from the basic catalog (display
+fallback in the Catalog page and the catalog editor; data and published payloads are not rewritten).
+Contract (AGENTS.md rule 3): **ProductRef 1.2.0** (`contracts/catalog.ts`, additive: `product.source`), 1.1.0 stays
+registered (SUPERSEDED_V1), changelog entry, `sdk/ports.ts` `C.ProductRef = '1.2.0'`, tests in
+`contracts/catalog.test.ts`. The empty-catalog placeholder product name stays `(pusta biblioteka)` (hash-stable).
+
+**One-step connect (review fix, outside ownership – please reconcile):** `core/runtime.ts` gains optional
+`connectPinned?(req, label?)` and `runtime/runtime.ts` implements it: for an input that should be pinned it computes the
+pin hash in shadow (state with the connector applied, never persisted) and commits `core.connect` + `core.pin` as ONE
+changeset, so the "connected · Undo" Undo removes the connection (before, `connect()` pinned in a second changeset and
+Undo only removed the pin). `shell/connect.ts` `connectOneStep()` falls back to `connect()`. Used by the Catalog page,
+`shell/editor/IOPanel.tsx` and `shell/canvas/Canvas.tsx` (both now connect asynchronously; their toast appears when
+the connection is made). Tests: `runtime/runtime.test.ts` "connectPinned".
+
+**Catalog part editor** (`types/library/editor/`): `useEditorChrome` – one tab "Catalog" (Add product, Import, Export,
+Wall and slab types, More tools: Load the basic catalog / Load sample products / Clear the catalog), view bar "Show"
+(sections), Properties (product: 5 main fields, More settings, Technical data in Pro; Prices, Files and 3D model, Used
+in this project), List (products, wall/slab types, other sections). Catalog remarks are English `Problem.text` with
+`basis: practice` (To consider). `isEmpty`: a catalog is empty only without products, assemblies and materials (a new
+one starts with the basic catalog). Manifest name is now "Catalog".
+
+**Deferred:** shared catalog projects (workspaces of kind `library`) are not listed on the Catalog page yet – they are
+still connected per part through Dependencies (IOPanel external sources). Layouts and plants (spec §3.3) have no data
+type yet. The Catalog page keeps its selection in component state (no `?sel=` deep link).

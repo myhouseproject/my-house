@@ -196,6 +196,39 @@ describe('connect to a pinned input from a source created a moment ago (UX walkt
   });
 });
 
+describe('connectPinned – connect and pin as one undo step (ux-v2 S6e)', () => {
+  it('pins in the same changeset; one Undo removes the connection', async () => {
+    const d = deps(), rt = createRuntime(d);
+    await rt.ready;
+    await rt.createWorkspace({ name: 'Pin house 3' });
+    const s = rt.createComponent({ type: 'test.sink', name: 'Sum' });
+    const a = rt.createComponent({ type: 'test.source', name: 'Src' });
+    await rt.idle();
+    const steps = rt.getSnapshot().undo.length;
+    const req = { target: { component: s, port: 'values' }, source: { component: a, port: 'values' }, policy: 'pinned' as const };
+    const id = await rt.connectPinned!(req);
+    await rt.idle();
+    const k = rt.getSnapshot().current!.components[s].component.connectors.find(x => x.id === id)!;
+    expect(k.policy).toBe('pinned');
+    expect(k.pin?.outputHash).toBeTruthy();
+    expect(rt.getSnapshot().undo.length).toBe(steps + 1);
+    rt.undo();
+    expect(rt.getSnapshot().current!.components[s].component.connectors).toHaveLength(0);
+  });
+  it('a live input connects in one plain step', async () => {
+    const d = deps(), rt = createRuntime(d);
+    await rt.ready;
+    await rt.createWorkspace({ name: 'Pin house 4' });
+    const s = rt.createComponent({ type: 'test.sink', name: 'Sum' });
+    const a = rt.createComponent({ type: 'test.source', name: 'Src' });
+    const id = await rt.connectPinned!({ target: { component: s, port: 'values' }, source: { component: a, port: 'values' }, policy: 'live' });
+    await rt.idle();
+    expect(rt.getSnapshot().current!.components[s].component.connectors.find(x => x.id === id)!.pin).toBeUndefined();
+    rt.undo();
+    expect(rt.getSnapshot().current!.components[s].component.connectors).toHaveLength(0);
+  });
+});
+
 describe('pin-pending connectors (one rule for every creation path)', () => {
   it('a transaction may create a same-workspace connector "pinned" without a pin; the runtime pins it after commit', async () => {
     const d = deps(), rt = createRuntime(d);

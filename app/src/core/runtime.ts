@@ -70,6 +70,9 @@ export interface ProjectRuntime {
   duplicateComponent(id: ComponentId, withInputs: boolean): ComponentId;
   canConnect(req: ConnectRequest): ConnectCheck;
   connect(req: ConnectRequest): string;              // returns connector id; throws if !canConnect
+  /** ux-v2 S6e (additive): connect and – for an input that should be pinned – pin it in the SAME changeset, so one
+   *  Undo removes the connection (connect() pins in a second changeset once the hash is known). Throws if !canConnect. */
+  connectPinned?(req: ConnectRequest, label?: string): Promise<string>;
   updateConnector(target: ComponentId, connectorId: string, patch: Partial<Pick<Connector, 'policy' | 'filter' | 'mapping' | 'options'>>): void;
   disconnect(target: ComponentId, connectorId: string): void;
   refresh(target: ComponentId, connectorId?: string): void;   // accept current source hash(es) (undoable)

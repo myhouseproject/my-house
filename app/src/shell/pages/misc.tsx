@@ -1,5 +1,5 @@
-// Placeholder hubs (Library, Approvals, Help), Settings (language, data, design-system gallery) and Not found.
-import { Suspense, lazy, useEffect, useRef } from 'react';
+// Catalog page entry (lazy), placeholder hubs (Help), Settings (language, data, design-system gallery) and Not found.
+import { Suspense, lazy, useRef } from 'react';
 import { Button, EmptyState, I, Segmented, Skeleton, Tabs, useToast } from '../../ds';
 import { useShell } from '../context';
 import { formatDisplayLength } from '../../sdk/frame';
@@ -18,34 +18,14 @@ export function PlaceholderPage({ title, text, icon }: { title: string; text: st
 
 export const LIBRARY_TYPE = 'myhouse.library';
 
-/** Left-rail "Biblioteka": opens the open workspace's product library component (the only one directly, a choice when
- *  there are several), offers to create one when there is none, and points to Start when no workspace is open. */
-export function LibraryPage() {
-  const { t, snap, navigate, runtime, registry } = useShell();
-  const toast = useToast();
-  const ws = snap.current?.workspace;
-  const libs = Object.values(snap.current?.components ?? {}).map(lc => lc.component).filter(c => c.type.id === LIBRARY_TYPE).sort((a, b) => a.name.localeCompare(b.name));
-  const only = libs.length === 1 ? libs[0].id : undefined;
-  useEffect(() => { if (ws && only) navigate(R.component(ws.id, only), { replace: true }); }, [ws?.id, only]); // eslint-disable-line react-hooks/exhaustive-deps
-  const create = () => {
-    if (!ws) return;
-    try {
-      const id = runtime.createComponent({ type: LIBRARY_TYPE, name: t('lib.defaultName') });
-      navigate(R.component(ws.id, id));
-    } catch (e) { toast({ text: String((e as Error)?.message ?? e), tone: 'danger' }); }
-  };
-  const head = <header className="sh-pagehead"><h1 className="ds-h1">{t('nav.library')}</h1></header>;
-  if (!ws) return <div className="sh-page">{head}<EmptyState icon={I.library} text={t('lib.noWorkspace')} primary={<Button variant="primary" onClick={() => navigate(R.home())}>{t('lib.toStart')}</Button>} /></div>;
-  if (only) return <div className="sh-page">{head}<Skeleton rows={2} height={48} /></div>;
-  if (!libs.length) return <div className="sh-page">{head}<EmptyState icon={I.library} text={t('lib.none', { ws: ws.name })}
-    primary={registry.get(LIBRARY_TYPE) ? <Button variant="primary" onClick={create}>{t('lib.create')}</Button> : undefined} secondary={<span className="ds-hint">{t('lib.noneHint')}</span>} /></div>;
-  return (
-    <div className="sh-page">{head}
-      <p className="ds-hint">{t('lib.pick')}</p>
-      <ul className="sh-targetlist" aria-label={t('nav.library')}>{libs.map(c => <li key={c.id}><Button variant="ghost" icon={I.library} onClick={() => navigate(R.component(ws.id, c.id))}>{c.name}</Button></li>)}</ul>
-    </div>
-  );
+const CatalogLazy = lazy(() => import('./catalog/CatalogPage'));
+/** Rail "Catalog" (#/catalog, ux-v2 S6e): the Catalog page – products, wall types, doors and windows of the open
+ *  project's catalog part, loaded lazily (shell/pages/catalog/). */
+export function CatalogPage() {
+  return <Suspense fallback={<div className="sh-page"><Skeleton rows={4} height={48} /></div>}><CatalogLazy /></Suspense>;
 }
+/** @deprecated v1 name of the Catalog page (#/library redirects to #/catalog). */
+export const LibraryPage = CatalogPage;
 
 export function NotFoundPage() {
   const { t, navigate } = useShell();
