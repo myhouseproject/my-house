@@ -15,14 +15,16 @@ function contentOps(pdf: Uint8Array): string {
 }
 
 describe('units', () => {
-  it('formats contractor centimetres with a decimal comma', () => {
+  it('formats contractor centimetres with a decimal point (English, as the editors; Polish comma on request)', () => {
     expect(fmtLen(2400)).toBe('240');
-    expect(fmtLen(375)).toBe('37,5');
-    expect(fmtLen(2404.96)).toBe('240,5');
+    expect(fmtLen(375)).toBe('37.5');
+    expect(fmtLen(375, 'cm', 'pl')).toBe('37,5');
+    expect(fmtLen(2404.96)).toBe('240.5');
     expect(fmtLen(2400, 'mm')).toBe('2400');
-    expect(fmtLen(2400, 'm')).toBe('2,40');
-    expect(fmtLevel(1200)).toBe('+1,20');
-    expect(fmtLevel(0)).toBe('±0,00');
+    expect(fmtLen(2400, 'm')).toBe('2.40');
+    expect(fmtLevel(1200)).toBe('+1.20');
+    expect(fmtLevel(1200, 'pl')).toBe('+1,20');
+    expect(fmtLevel(0)).toBe('±0.00');
   });
 });
 

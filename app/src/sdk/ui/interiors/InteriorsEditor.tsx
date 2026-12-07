@@ -113,6 +113,33 @@ interface CanvasProps {
   onPointer(kind: 'down' | 'move' | 'up' | 'cancel', e: React.PointerEvent): void;
 }
 
+/** Fixture name inside its footprint, never cut or under a request bubble (acceptance-5 minor 10, like the floor plan's
+ *  room tags): one line if it fits, else name / mark on two lines, the font shrinks to fit (not below 7 px), and the
+ *  first of centre / upper / lower third that keeps clear of the "?" bubbles is used. */
+export function labelLayout(label: string, fp: Pt[], px: (n: number) => number, bubbles: Pt[] = []): { lines: string[]; size: number; at: Pt } {
+  const xs = fp.map(q => q[0]), ys = fp.map(q => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const maxW = Math.max(px(10), x1 - x0 - px(8)), cw = 0.58;
+  const fits = (ls: string[], f: number) => Math.max(...ls.map(l => l.length)) * f * cw <= maxW;
+  const sp = label.lastIndexOf(' ');
+  let lines = [label], size = px(11);
+  if (!fits(lines, size) && sp > 0) lines = [label.slice(0, sp), label.slice(sp + 1)];
+  if (!fits(lines, size)) size = Math.max(px(7), maxW / (Math.max(...lines.map(l => l.length)) * cw));
+  const h = lines.length * size * 1.15, w = Math.min(maxW, Math.max(...lines.map(l => l.length)) * size * cw);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, r = px(11);
+  const clear = (c: Pt) => bubbles.every(b => b[0] < c[0] - w / 2 - r || b[0] > c[0] + w / 2 + r || b[1] < c[1] - h / 2 - r || b[1] > c[1] + h / 2 + r);
+  const cands: Pt[] = [[cx, cy], [cx, y0 + (y1 - y0) / 4], [cx, y1 - (y1 - y0) / 4], [x0 + (x1 - x0) / 3, cy], [x1 - (x1 - x0) / 3, cy]];
+  return { lines, size, at: cands.find(clear) ?? cands[0] };
+}
+
+function FootprintLabel({ o, px, requests }: { o: IkObject; px: (n: number) => number; requests?: IkRequest[] }) {
+  const L = labelLayout(o.label, o.footprint!, px, requests?.map(r => r.at));
+  const top = L.at[1] - ((L.lines.length - 1) * L.size * 1.15) / 2;
+  return <text x={L.at[0]} y={top} fontSize={L.size} textAnchor="middle" dominantBaseline="middle">
+    {L.lines.map((l, i) => <tspan key={i} x={L.at[0]} dy={i ? L.size * 1.15 : 0}>{l}</tspan>)}
+  </text>;
+}
+
 /** The drawing (memoised: chrome updates – tabs, panes, Basic | Pro – do not re-render it). */
 const IkCanvas = memo(function IkCanvas(p: CanvasProps) {
   const rect = p.svgRef.current?.getBoundingClientRect();
@@ -128,7 +155,7 @@ const IkCanvas = memo(function IkCanvas(p: CanvasProps) {
         {o.footprint ? <>
           <polygon points={pts(o.footprint)} strokeWidth={px(o.id === p.selected ? 2.5 : 1.4)} />
           {o.front && <line className="ik-front" x1={o.at[0]} y1={o.at[1]} x2={o.at[0] + o.front[0] * px(14)} y2={o.at[1] + o.front[1] * px(14)} strokeWidth={px(1.2)} />}
-          <text x={o.at[0]} y={o.at[1]} fontSize={px(11)} textAnchor="middle" dominantBaseline="middle">{o.label}</text>
+          <FootprintLabel o={o} px={px} requests={p.requests} />
         </> : <>
           <circle className="ik-hit" cx={o.at[0]} cy={o.at[1]} r={px(14)} />
           {o.id === p.selected && !ghost && <circle className="ik-halo" cx={o.at[0]} cy={o.at[1]} r={px(16)} strokeWidth={px(1.5)} />}
@@ -457,6 +484,8 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
         : !isPlan && A.renderView ? <div className="ik-view">{A.renderView()}</div>
           : <IkCanvas ctx={A.ctx} room={A.room} objects={shownObjects} background={A.background} requests={A.requests} selected={sel?.id} zones={zones} view={view}
             cross={mode.kind !== 'idle' ? cross : null} ghost={ghost} drag={drag} overlay={A.overlay} svgRef={svgRef} label={A.def.tab} onPointer={onPointer} />}
+      {/* acceptance-5 minor 10: what the "?" bubbles are */}
+      {!A.notice && isPlan && (A.requests?.length ?? 0) > 0 && <div className="ik-legend" data-testid="ik-req-legend"><span className="ik-legend__q" aria-hidden="true">?</span> Open request: another part needs a point here – select it, or pick it in the List, to place it</div>}
       {(armedEntry || moving) && !A.notice && isPlan && <div className="ik-hint" aria-hidden="true">{armedEntry ? `Placing ${armedEntry.title} – click a place or use the arrow keys and Enter` : `Moving ${moving!.label} – click the new place or use the arrow keys and Enter`}</div>}
       <div className="ik-sr" data-testid="ik-count">{A.objects.length}</div>
     </div>);

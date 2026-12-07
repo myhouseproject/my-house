@@ -24,7 +24,7 @@ import { StateView } from '../../../sdk/ui/kit';
 import { useEditorChrome } from '../../../sdk/frame';
 import type { Urn } from '../../../core/model';
 import { commands as planCommands, resistanceOf } from '../commands';
-import { buildPlanDisplay, PLAN_BG } from './display';
+import { buildPlanDisplay, doorFacts, PLAN_BG } from './display';
 import { prepare } from './emit';
 import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
 import { heightColor, heightItems } from './heights';
@@ -34,7 +34,7 @@ import { buildOverlay, shapeOf } from './overlay';
 import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
-import { planSnapSources, type FaceData } from './snapsource';
+import { planSnapSources, underlaySnapSources, type FaceData } from './snapsource';
 import type { PlanToolCtx, ToolOptions } from './tools/context';
 import { DimensionTool, TextTool } from './tools/annotate';
 import { OpeningTool } from './tools/opening';
@@ -53,11 +53,13 @@ import { objectActions, type FocusField } from './objectActions';
 import { FOCUS_ATTR, PlanProps, propsSubtitle } from './PropsPane';
 import { PlanList } from './ListPane';
 import { PlanCatalog } from './CatalogPane';
-import { KeyCrosshair } from './drafts';
+import { KeyCrosshair, keyBelongsToControl } from './drafts';
 import './editor.css';
 
 const commandByType = new Map(planCommands.map(c => [c.type, c]));
 const FILTER_ALL: FilterKind[] = ['wall', 'opening', 'room', 'annotation', 'other'];
+/** Drawing tools whose first point Enter places at the keyboard crosshair (acceptance-5 minor 1). */
+const KB_START: ReadonlySet<string> = new Set(['wall', 'room', 'dimension']);
 /** 100 % zoom = drawing scale 1:100 on a 96 dpi screen (px per mm). */
 const K100 = 96 / 25.4 / 100;
 const READ_ONLY_TEXT = 'This is a past version – it cannot be changed.';
@@ -161,7 +163,10 @@ export default function FloorplanEditor(props: EditorProps) {
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
   const traceLines = useMemo(() => mergeCollinear(underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b })))), [pages]);
-  const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base, { underlay: trace ? traceLines.map(l => [l.a, l.b]) : [] })), [base, trace, traceLines]);
+  // the underlay line layer is indexed once per underlay; the plan's own sources per solve
+  const underlaySnaps = useMemo(() => new SnapEngine<FaceData>(underlaySnapSources(traceLines.map(l => [l.a, l.b]))), [traceLines]);
+  const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base), 1000, trace || underlayOn ? [underlaySnaps] : []), [base, trace, underlayOn, underlaySnaps]);
+  // acceptance-5 minor 12: a visible underlay with a line layer is snapped to while drawing (not only in Trace mode)
   const kindOf = useMemo(() => kindIndex(sol), [sol]);
 
   // ───────── commands ─────────
@@ -383,6 +388,19 @@ export default function FloorplanEditor(props: EditorProps) {
   /** Keyboard crosshair of the drawing tools (spec §13.2): arrows move it on a 100 mm grid (Shift 1 m, Ctrl 10 mm),
    *  Enter places the point – a wall, room or opening can be drawn without a pointer. */
   const kb = useRef(new KeyCrosshair());
+  /** keyboard focus arriving on the drawing with a drawing tool armed shows the crosshair at once (acceptance-5) */
+  // a drawing tool armed by its letter while the drawing has the keyboard focus: show the crosshair at once
+  useEffect(() => {
+    const el = root.current;
+    if (!el || document.activeElement !== el || toolId === 'select' || kb.current.active || tool.busy()) return;
+    let kbd = false; try { kbd = el.matches(':focus-visible'); } catch { /* old engines */ }
+    if (kbd) { kbMove(0, 0, 0); bump(); }
+  }, [toolId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onRootFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || toolId === 'select' || kb.current.active || tool.busy()) return;
+    let kbd = false; try { kbd = e.currentTarget.matches(':focus-visible'); } catch { /* old engines */ }
+    if (kbd) { kbMove(0, 0, 0); bump(); }
+  };
   const kbPointer = (at: [number, number]): CanvasPointer => ({ world: at, screen: (api.current?.toScreen(at) ?? [0, 0]) as [number, number], shift: false, ctrl: false, alt: false, button: 0, touch: false });
   const viewCentre = (): [number, number] => {
     const v = api.current?.view(), sz = api.current?.size();
@@ -392,7 +410,9 @@ export default function FloorplanEditor(props: EditorProps) {
   const kbPlace = () => { const at = kb.current.place(); if (!at) return; onPointer('down', kbPointer(at)); onPointer('up', kbPointer(at)); };
   const onKey = (e: React.KeyboardEvent) => {
     const tgt = e.target as HTMLElement;
-    if (tgt.closest?.('input,textarea,select,[role=dialog],[role=menu]')) return;
+    // keys on a control inside the drawing (decision bar buttons, links, dialogs, fields) belong to that control – never
+    // a tool's Enter / arrows (acceptance-5 review)
+    if (keyBelongsToControl(tgt, e.currentTarget)) return;
     const k = keyOf(e.nativeEvent);
     if (e.key === 'Alt') { alt.current = true; return; }
     if (e.key === 'Escape') {
@@ -413,6 +433,9 @@ export default function FloorplanEditor(props: EditorProps) {
       return;
     }
     if (e.key === 'Enter' && toolId !== 'select' && kb.current.active) { e.preventDefault(); kbPlace(); bump(); return; }
+    // acceptance-5 minor 1: Enter with a drawing tool armed and nothing started places the first point at the
+    // crosshair (the view centre, or where the last chain ended) – no arrow press needed first
+    if (e.key === 'Enter' && KB_START.has(toolId) && !tool.busy()) { e.preventDefault(); kbMove(0, 0, 0); kbPlace(); bump(); return; }
     if (e.key.startsWith('Arrow') && toolId !== 'select' && !e.altKey) {
       e.preventDefault();
       const [dx, dy] = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
@@ -604,14 +627,15 @@ export default function FloorplanEditor(props: EditorProps) {
   };
 
   return (
-    <div ref={root} className={'fp-editor' + (phone ? ' is-phone' : '')} tabIndex={0} onKeyDown={onKey} onKeyUp={onKeyUp}
+    <div ref={root} className={'fp-editor' + (phone ? ' is-phone' : '')} tabIndex={0} onKeyDown={onKey} onKeyUp={onKeyUp} onFocus={onRootFocus}
       data-canvas-focus="" role="application" aria-roledescription="drawing" aria-label="Floor plan drawing">
       <div className="fp-canvas">
         <PlanCanvas ref={api} list={list} overlay={overlay} initialBox={initialBox} insets={insets} fitPad={phone ? 0.03 : 0.06} label="Floor plan" background={PLAN_BG}
           cursor={toolId === 'select' ? (hover ? 'pointer' : 'default') : 'crosshair'} imageUrl={props.blobUrl}
           panOnDrag={panOnDrag} onPointer={onCanvasPointer} onContext={onContext} onView={onView} />
         {/* plain counts for tests and assistive tech (the host shows the canvas summary) */}
-        <div className="ds-sr" data-fp-counts="">Walls: <span data-testid="fp-count-walls">{base.walls.length}</span>, rooms: <span data-testid="fp-count-rooms">{base.rooms.length}</span>.</div>
+        <div className="ds-sr" data-fp-counts="">Walls: <span data-testid="fp-count-walls">{base.walls.length}</span>, rooms: <span data-testid="fp-count-rooms">{base.rooms.length}</span>.
+          {' '}<span data-testid="fp-doors">{doorFacts(base).join('; ')}</span></div>
         {!base.walls.length && !tool.busy() && toolId === 'select' && !(underlayOn && pages.length > 0) && (
           <div className="fp-empty">
             <StateView kind="empty" compact text="The plan is empty. Draw the first wall, or start from a file."

@@ -6,7 +6,7 @@ import { msg, type Locale, type Text } from '../../sdk/i18n';
 export const SC = {
   // values in the table
   'v.notSet': { en: 'not set', pl: 'nie podano' },
-  'v.door': { en: 'Door', pl: 'Drzwi' }, 'v.window': { en: 'Window', pl: 'Okno' }, 'v.gate': { en: 'Garage gate', pl: 'Brama garażowa' }, 'v.passage': { en: 'Passage', pl: 'Przejście' },
+  'v.door': { en: 'Door', pl: 'Drzwi' }, 'v.entrance': { en: 'Entrance door', pl: 'Drzwi zewnętrzne' }, 'v.interior': { en: 'Interior door', pl: 'Drzwi wewnętrzne' }, 'v.window': { en: 'Window', pl: 'Okno' }, 'v.gate': { en: 'Garage gate', pl: 'Brama garażowa' }, 'v.passage': { en: 'Passage', pl: 'Przejście' },
   'v.main': { en: 'Usable – main', pl: 'Użytkowa – podstawowa' }, 'v.aux': { en: 'Usable – auxiliary', pl: 'Użytkowa – pomocnicza' },
   'v.service': { en: 'Service', pl: 'Usługowa' }, 'v.circulation': { en: 'Circulation', pl: 'Ruchu' },
   // grid

@@ -2247,3 +2247,91 @@ Edits outside a single owner, by area (all minimal; tech lead to reconcile):
   cells, printed tables, floor plan presets. No output of the floor plan changes.
 - **Stages:** `doneWhenComplete` only when no part of the stage is blocked / in error; a finishes part is complete when
   every surface it targets (its `surfaces` connector, element filter and room applied, reveals left out) has a finish.
+
+## Acceptance-5 fixes (round 2)
+
+Branch `v2/acc5-plan` (architect run 5, minors 1–4, 7, 9, 10, 12 and major C). Round 1 works in parallel on the PDF
+underlay journey, section vs elevations, print of interiors / schedules, English names / ids across drawings and
+dialogs, tile rounding, Ctrl K open, stage logic – none of those files is edited here except where noted.
+
+- **Doors – one definition (major C).** New `types/floorplan/doorSymbol.ts`: `doorOperation` (hinged / sliding /
+  garage = swing 'none' at ≥ 1.80 m), `doorStrokes` (leaf + quarter arc; sliding leaf on the face with an arrow;
+  garage: closed panel + dashed open panel and rails inside) and `openingName` (English name from kind, operation,
+  catalogue type and the CURRENT size; a typed name is kept). Used by the editor display (`editor/display.ts`
+  `doorSymbolOf`, `doorSwing`, `swingBoxes`, new `doorFacts` – plain-words door list in the plan's screen-reader
+  counts, `data-testid="fp-doors"`), the printed plan (`drawing.ts`) and the opening tool preview. Kernel model and
+  published openings carry the derived name (`plan-model.ts`, `compute.ts geometryLevel`) – elevations / schedules /
+  the kit read it, so "Brama garażowa 260 × 212" resized to 0.90 m reads "Sliding door 90 × 212".
+  **Edit outside the floor plan:** `kernel/interiors/kit.ts doorSwing` – no sector for a door without a hinge (swing
+  'none'); that was the cause of shots 29 vs 67 (the bathroom drew a swing into the room for a garage-type door the
+  plan drew as a leaf only). Test `types/floorplan/doors.test.ts` (all four side / hinge combinations: plan leaf side ==
+  kit `intoRoom`, same hinge point).
+- **Door checks** (`compute.ts doorProblems`, English text + basis): opening across a wall junction (warning, basis
+  `print` "Drawing: …" → To fix), garage door in an interior wall (To fix), opening > 1.50 m in a partition (practice →
+  To consider), opening wider than a room it connects (To fix), hinged leaf hitting the opposite wall (practice).
+- **Owner decision – garage entrance 2.60 m:** rule value unchanged; `RuleMeta.ownerConfirmed` (additive,
+  `kernel/rules/pack.ts`) cites "owner-confirmed requirement" / "wymaganie potwierdzone przez inwestora" between the
+  WT citation and the rule id. The verify note stays only where a paragraph is unverified (this one is marked verified).
+  `engine/rules.test.ts` updated.
+- **Selection remarks (host, `shell/editor/v2/panes/SelectionRemarks.tsx`, `EditorHost.tsx`):** cards collapse to one
+  line (`selremark-line-<id>`, click expands) when they would push the element's fields below the fold, when there
+  are more than two, and always while a placement tool is armed (the Door / Window type selector never moves under the
+  pointer). New keys `ed2.remark.*`, CSS in `shell/css/editor.css`.
+- **On-object toolbar (`ObjectToolbarLayer.tsx placeToolbar`):** first of above / below / right / left that covers
+  neither the selection nor an element marked `data-canvas-obstacle` (the view bar now carries it); else the least
+  covering. `v2.test.tsx` extended.
+- **Keyboard (minor 1):** Wall hint "Click the start, or press Enter to start at the crosshair; arrows move it";
+  Enter with Wall / Room / Dimension armed and nothing started places the first point at the crosshair; keyboard focus
+  on the drawing with a drawing tool armed shows the crosshair; canvas focus ring is an overlay (`::after`, 3 px
+  accent + white inner edge – the old inset shadow was painted over by the canvas). **Host:** a tool letter pressed
+  on a ribbon button runs the tool and focuses the drawing (`EditorFrameV2.tsx`, wrapper `.ev2-ribbonkeys`); a
+  "Back to the drawing (F6)" skip button at the end of the Properties pane (`skip-to-canvas`, visible on focus).
+- **Site (minors 2–3):** the per-boundary label reports the governing wall (least margin to its own minimum), so a
+  windowed facing wall reads "min. 4.0 m, wall with windows"; distances are shown rounded down to the cm; "Move away"
+  lands at minimum + 4 mm (`MOVE_TOLERANCE_MM`) and its label rounds up to the cm; Basic "Rotation" shows 0° for an
+  unrotated building (bearing − 90°; Pro keeps the x-axis bearing); without a background map and plot the map opens at
+  plot scale (2 m grid), not 10 km squares.
+- **Joinery schedule (minor 4) – request to round 1 (schedule printing):** type marks now use their own series –
+  interior door types `DT1…`, entrance / exterior door types `ET1…` (a door with a room on one side only), garage
+  `GT1…`, windows `WT1…`, passages `PT1…`; the Openings column lists the plan marks (ids). Columns "Opening width"
+  (structural) and new "Clear width" (`clear_width_mm`, doors: opening − frame allowance; garage door: as drawn);
+  categories "Entrance door" / "Interior door". Printed schedules should pick up the new column / group names.
+  Hand (L/R) stays "not set": the semantic Openings table has no swing / side (**request, contracts owner:** add
+  optional `swing`, `side` to `SemanticModel` Openings so the schedule can show the hand from the plan's definition).
+- **Number formats (minor 7):** `sdk/drawing/units.ts` formats in English by default (decimal point; '37.5', '±0.00',
+  '+1.20', '12.78'), optional `'pl'` locale; dimension texts carry no thousands separator (drawing practice). Plan
+  scale bar and site metres (`site/manual.ts fmtM`) English too. **Snapshot owned by round 1:**
+  `types/section/__snapshots__/section.test.ts.snap` needs re-recording – the only change is two dimension texts
+  `174,3` → `174.3`, `839,3` → `839.3` (verified by diffing the text nodes); not re-recorded here (section is round 1's
+  area). Still Polish-formatted, in round 1's files: `types/sheet/pages.ts` (schedule cells), `types/section/compute.ts`
+  (`h=` room heights), `types/underlay/compute.ts`. Sheet dimension unit per user prefs: not done (sheet layout is
+  round 1's) – request: default a new sheet's `units` from the user's display units.
+- **Bathroom (minor 10):** fixture names fit their footprint (`sdk/ui/interiors/InteriorsEditor.tsx labelLayout`: two
+  lines name / mark, shrink to ≥ 7 px, the first position clear of "?" bubbles); legend "Open request: another part
+  needs a point here…" (`ik-req-legend`); bubble tooltip "Open request: place a point for …"; Check lists "N open
+  requests" (info, practice basis – `types/bathroom/compute.ts openRequestsProblem`) so Check and the status bar agree.
+- **Tracing snap (minor 12):** with the underlay shown (not only in Trace mode) its vector line layer is a snap source;
+  both ends of every line are endpoints, segments give intersections (`editor/snapsource.ts`, `Editor.tsx`).
+- **e2e:** new flows `wall-enter-start` (W on a ribbon button, Enter-only start, skip button) and `door-swing` (door
+  by keyboard, flip side, plan door facts vs bathroom swing sector in both states).
+- **Files outside the floor plan / site / schedule / bathroom folders:** `kernel/interiors/kit.ts`,
+  `kernel/rules/pack.ts`, `sdk/drawing/units.ts`, `sdk/ui/interiors/InteriorsEditor.tsx`, `sdk/ui/interiors/interiors.css`,
+  `shell/editor/EditorHost.tsx`, `shell/editor/v2/EditorFrameV2.tsx`, `shell/editor/v2/ObjectToolbarLayer.tsx`,
+  `shell/editor/v2/ViewBarHost.tsx`, `shell/editor/v2/panes/SelectionRemarks.tsx`, `shell/i18n/editor.ts`,
+  `shell/css/editor.css`, tests (`engine/rules.test.ts`, `sdk/drawing/drawing.test.ts`, `shell/editor/v2/v2.test.tsx`,
+  `sdk/ui/interiors/interiors.test.tsx`), `docs/dev/e2e/run.mjs`, this file.
+- **Review fixes (after #93):** door operation and display names moved to `kernel/doors.ts` (`doorOperation`: garage
+  only with a garage room on one side and ≥ `DERIVED.vehicleDoorMin_mm`, else a door without a leaf is sliding;
+  `displayOpeningName`: renames only exact default-library names (`kernel/library.ts isDefaultLibraryName`, additive)
+  and "<words> N × M" size forms – "Okno 1", "Drzwi 2", "Door 3" are kept). Names are derived at DISPLAY time only –
+  `plan-model.ts` / `compute.ts` outputs keep the stored label (no output-hash change); used by the kit
+  (`kernel/interiors/kit.ts` room openings), the schedule grid (`types/schedule/editor.tsx`, label column) and the
+  elevation labels (`types/section/compute.ts openingLabel` – edit in round 1's file, minimal). The garage-door and
+  partition-width checks are independent. Floor plan keys on controls inside the drawing (decision bar buttons, links,
+  [role=alertdialog]) never reach a tool (`editor/drafts.ts keyBelongsToControl`). Underlay snapping: `SnapEngine`
+  gets optional pre-built `layers` (additive, `sdk/ui/snaps.ts`), long diagonals indexed along their cells,
+  intersections over the nearest `MAX_INTERSECT` (32) segments; underlay points carry ref 'underlay' and follow the
+  "underlay" toggle; the underlay layer is memoised per underlay lines. Site Check titles use the same rounded-down
+  distance as Properties (`boundary.ts fmtDist`).
+- **Section snapshot (owner decision pending):** the only failing test; exact diff: two dimension texts in
+  `section SVG snapshot` – `174,3` → `174.3` and `839,3` → `839.3` (English decimal point from `sdk/drawing/units.ts`).

@@ -20,7 +20,7 @@ describe('typed sides and the rectangle form', () => {
     expect(d).toEqual([[1000, 2000], [1025, 2000], [1025, 2040], [1000, 2040]]);
     expect(ringArea(d)).toBeCloseTo(1000, 6);
     expect(sideLengths(d, true).map(v => Math.round(v * 100) / 100)).toEqual([25, 40, 25, 40]);
-    expect(draftSummary(d)).toBe('Boki: 25,00 · 40,00 · 25,00 m · zamknięcie 40,00 m · pole 1000,0 m²'.replace('1000,0', (1000).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })));
+    expect(draftSummary(d)).toBe('Boki: 25.00 · 40.00 · 25.00 m · zamknięcie 40.00 m · pole 1,000.0 m²');
     // typing the fourth side back to the start closes the loop without a duplicate point
     expect(addSides(d, parseSides('40')!, [0, 0])).toHaveLength(4);
     // explicit directions

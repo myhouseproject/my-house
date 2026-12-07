@@ -70,3 +70,18 @@ describe('Flip side toggles', () => {
     expect(sideOf(twice.parts)).toBe(sideOf(c.parts));
   });
 });
+
+describe('keys on controls inside the drawing (acceptance-5 review)', () => {
+  it('Enter on the decision bar Cancel is the button\'s, not a tool\'s; on the surface it is a tool key', async () => {
+    const { keyBelongsToControl } = await import('./drafts');
+    const surface = { closest: () => null };
+    // the decision bar: <div class="fp-decision"><button>Cancel</button></div> inside the surface
+    const cancel = { closest: (s: string) => (s.split(',').includes('button') ? cancel : null) };
+    const alert = { closest: (s: string) => (s.includes('[role=alertdialog]') ? alert : null) };
+    const plainChild = { closest: () => null };
+    expect(keyBelongsToControl(cancel, surface)).toBe(true);
+    expect(keyBelongsToControl(alert, surface)).toBe(true);
+    expect(keyBelongsToControl(surface, surface)).toBe(false);
+    expect(keyBelongsToControl(plainChild, surface)).toBe(false);
+  });
+});

@@ -162,9 +162,19 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
         </div>
       )}
       {showRibbon && (
+        // acceptance-5 minor 1: a tool letter pressed while a ribbon button has the focus runs the tool and moves the
+        // focus to the drawing (keys typed in fields and menus are left alone)
+        <div className="ev2-ribbonkeys" onKeyDown={e => {
+          if (p.legacy || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/[a-z]/i.test(e.key)) return;
+          const el = e.target as HTMLElement;
+          if (el.closest('input, textarea, select, [contenteditable=true], [role=menu], [role=listbox]')) return;
+          p.onCanvasKeyDown?.(e);
+          if (e.defaultPrevented) focusCanvas();
+        }}>
         <RibbonV2 tabs={chrome.tabs} activeTab={p.activeTab} onTab={p.onTab} trailing={chrome.trailing} locale={locale}
           mode={p.mode} onMode={p.onMode} undo={p.undo} redo={p.redo} extra={p.secondary ? undefined : p.ribbonExtra}
           labels={{ ribbon: t('ed2.ribbon'), tabs: t('ed2.ribbonTabs'), mode: t('ed2.mode'), basic: t('ed2.basic'), pro: t('ed2.pro'), undo: t('ed2.undo'), redo: t('ed2.redo'), undoRedo: t('ed2.undoRedo') }} />
+        </div>
       )}
       {p.banners}
       <div className="ev2-body">
@@ -210,7 +220,10 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
               </div>
               {(p.overlayPane || !showSwitcher) && <IconButton size="sm" icon={I.close} label={t('ed2.pane.close')} onClick={() => p.onPane(null)} />}
             </header>
-            <div className="ev2-pane__body">{pane.render()}</div>
+            <div className="ev2-pane__body">{pane.render()}
+              {/* acceptance-5 minor 1: one tab stop back to the drawing from the tool options (F6 does the same) */}
+              {pane.id === 'props' && <button type="button" className="ev2-skipcanvas" data-testid="skip-to-canvas" onClick={focusCanvas}>{t('ed2.backToDrawing')}</button>}
+            </div>
           </aside>
         )}
         {showSwitcher && (

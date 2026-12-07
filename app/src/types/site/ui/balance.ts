@@ -3,7 +3,7 @@
 // shares need surfaces (driveway, terrace, lawn) that no part draws yet: shown as "—" with the reason.
 import type { XY } from '../../../contracts/geo';
 import { polygonArea } from '../../../contracts/geo';
-import type { EdgeCheck } from '../boundary';
+import { fmtDist, type EdgeCheck } from '../boundary';
 
 export interface BalanceRow { id: string; label: string; value: string; hint?: string; tone?: 'ok' | 'warn' }
 
@@ -26,9 +26,9 @@ export function plotBalance(plotPcs: XY[] | null, footprintPcs: XY[] | null, edg
     { id: 'green', label: 'Biologically active area', value: '—', hint: surfaces },
     { id: 'paved', label: 'Paved surfaces', value: '—', hint: surfaces },
     worst
-      ? { id: 'nearest', label: `Too close: boundary ${worst.edge + 1}`, value: `${(worst.wall_mm / 1000).toFixed(2)} m`, tone: 'warn' as const,
+      ? { id: 'nearest', label: `Too close: boundary ${worst.edge + 1}`, value: `${fmtDist(worst.wall_mm)} m`, tone: 'warn' as const,
         hint: `At least ${(worst.required_mm / 1000).toFixed(2)} m required${worst.consider ? ' unless an exception applies' : ''} – see Check.` }
-      : { id: 'nearest', label: 'Nearest boundary', value: near ? `${(near.distance_mm / 1000).toFixed(2)} m` : '—',
+      : { id: 'nearest', label: 'Nearest boundary', value: near ? `${fmtDist(near.distance_mm)} m` : '—',
         ...(near ? { tone: 'ok' as const, hint: 'All distances meet the minimum.' } : { hint: 'Place the building on the plot.' }) },
   ];
 }

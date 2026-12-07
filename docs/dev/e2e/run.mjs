@@ -1046,6 +1046,7 @@ FLOWS['site-plot'] = async (page, base, vp) => {
   await page.click('[data-testid="pane-list"]'); await sleep(300); await page.click('[data-testid="pane-props"]'); await sleep(300);
   const after = await page.evaluate(() => window.__mhCount.stCanvas);
   if (after !== before) throw new Error(`tab / pane changes re-rendered the map ${after - before}×`);
+  if (process.env.E2E_SHOTS) { await openPane(page, 'props'); await sleep(400); await page.screenshot({ path: `${process.env.E2E_SHOTS}/acc5-site.png` }); }
   return { ws, nearest: { placed: d0, rotated: d1, undone: d2 } };
 };
 
@@ -1429,6 +1430,98 @@ FLOWS['source-underlay'] = async (page, base, vp) => {
   await until(() => page.evaluate(() => /Not calibrated/.test(document.querySelector('[data-testid="ul-result"]')?.textContent ?? '')), 'Ctrl Z restoring "Not calibrated"');
   if (await transientCount(page) > 1) throw new Error('more than one transient message on screen');
   return { ws, scale: scale.replace(/\s+/g, ' ').slice(0, 60), plan: { drawn: Math.round(drawn * 1000) / 1000, hidden: Math.round(hidden * 1000) / 1000 } };
+};
+
+// acceptance-5 minor 1: with the Wall tool armed, Enter alone (no arrow first) starts the wall at the crosshair; the
+// hint says so; a tool letter pressed while a ribbon button has the focus runs the tool and focuses the drawing.
+FLOWS['wall-enter-start'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'drawing by keyboard is a desktop flow' };
+  const ws = await startTemplate(page, base, 'one-room');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-node]', { timeout: 15000 });
+  const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(1000);
+  // a fresh load: no "Project created" result over the tool hint in the status bar
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(1000);
+  // W with the focus on a ribbon button → the Wall tool, focus on the drawing
+  await page.focus('[data-testid="rcmd-room"]'); await page.keyboard.press('w'); await sleep(300);
+  if ((await page.$eval('[data-testid="rcmd-wall"]', b => b.getAttribute('aria-pressed'))) !== 'true') throw new Error('W on a focused ribbon button did not arm the Wall tool');
+  if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-canvas-focus')))) throw new Error('the tool letter did not move the focus to the drawing');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/acc5-wall-armed-focus.png` });
+  const hint = await page.evaluate(() => document.querySelector('.ev2-status')?.textContent ?? '');
+  if (!/press Enter to start at the crosshair/i.test(hint)) throw new Error(`the Wall hint does not explain the keyboard start: ${hint.slice(0, 160)}`);
+  // Enter only: the first point at the crosshair, then typed sides
+  await page.keyboard.press('Enter'); await sleep(250);
+  for (const [len, ang] of [['3000', '0'], ['2000', '90']]) {
+    await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+    await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+    await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+  }
+  await page.keyboard.press('Escape'); await sleep(600);
+  const walls = await countOf(page, 'fp-count-walls');
+  if (walls < 2) throw new Error(`Enter-only start drew ${walls} walls`);
+  // the skip button in Properties returns to the drawing in one step
+  const skip = await page.$('[data-testid="skip-to-canvas"]');
+  if (skip) { await skip.focus(); await page.keyboard.press('Enter'); await sleep(500); const at = await page.evaluate(() => { const a = document.activeElement; return a?.closest('.ev2-canvas') ? '' : `${a?.tagName}.${a?.className} ${a?.getAttribute('data-testid') ?? ''} vis=${!!skip}`; }); if (at) throw new Error(`"Back to the drawing" did not focus the drawing: ${at}`); }
+  return { ws, walls };
+};
+
+// acceptance-5 C: one swing definition – a door placed on the plan, its side flipped; the plan's door facts (drawn from
+// the same symbol as the printed plan) and the bathroom editor's swing sector agree in both states.
+FLOWS['door-swing'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'placing doors is a desktop flow' };
+  const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`); await sleep(150); } };
+  const { ws, plan } = await drawRoom(page, base);
+  const planUrl = `${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`;
+  const doors = () => page.evaluate(() => document.querySelector('[data-testid="fp-doors"]')?.textContent ?? '');
+  // Door tool, keyboard crosshair from the view centre downwards until a door lands on a wall
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('0'); await sleep(300);
+  await page.keyboard.press('d'); await sleep(300);
+  for (let i = 0; i < 40 && !(await doors()); i++) { await page.keyboard.press('ArrowDown'); await sleep(40); await page.keyboard.press('Enter'); await sleep(250); }
+  const placed = await doors();
+  if (!/^D\d+ hinged, hinge (left|right), opens/.test(placed)) throw new Error(`no hinged door with a swing was placed: "${placed}"`);
+  const id = placed.split(' ')[0];
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/acc5-door-placed.png` });
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await sleep(300);
+  const intoRoom = s => /opens into R/.test(s);
+  const states = [intoRoom(placed)];
+  // flip the side from the on-object toolbar of the selected door
+  await openPane(page, 'list');
+  const row = await until(() => page.$(`[data-testid="editor-pane"] [data-testid="fp-row-${id}"]`), `the List row of ${id}`);
+  await row.focus(); await page.keyboard.press('Enter'); await sleep(400);
+  const flip = await until(() => page.$('[data-testid="ocmd-flip"]'), 'Flip side on the on-object toolbar');
+  await flip.click();
+  await until(async () => intoRoom(await doors()) !== states[0], 'the flipped side on the plan');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/acc5-door-flipped-toolbar.png` });
+  states.push(intoRoom(await doors()));
+  // the bathroom editor of the same room: a swing sector exactly when the plan says the leaf opens into the room
+  await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="type-myhouse.bathroom"]', { timeout: 15000 });
+  await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.bathroom"]')?.click()); await sleep(800);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await page.waitForSelector('.ik-bathroom[data-canvas-focus]', { timeout: 20000 }); await sleep(800);
+  const fit = await until(() => page.$('[data-testid="ba-fitout"]'), 'the "Create the bathroom set" action');
+  await fit.click();
+  await until(() => page.evaluate(() => !document.querySelector('[data-testid="ba-fitout"]') && !!document.querySelector('.ik-bathroom svg.ik-svg')), 'the bathroom drawing');
+  await sleep(1200);
+  const bathUrl = page.url();
+  const swings = () => page.evaluate(() => document.querySelectorAll('.ik-bathroom .ik-swing').length);
+  const check = async (into, when) => { const n = await until(async () => { const v = await swings(); return (into ? v > 0 : v === 0) ? String(v) : null; }, `the bathroom swing (${when}: plan says ${into ? 'into the room' : 'outwards'})`, 8000); return Number(n); };
+  await check(states[1], 'after the flip');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/acc5-door-bathroom-${states[1] ? 'into' : 'out'}.png` });
+  // flip back on the plan → the bathroom follows
+  await page.goto(planUrl, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await sleep(1000);
+  await openPane(page, 'list');
+  const row2 = await until(() => page.$(`[data-testid="editor-pane"] [data-testid="fp-row-${id}"]`), `the List row of ${id}`);
+  await row2.focus(); await page.keyboard.press('Enter'); await sleep(400);
+  await (await until(() => page.$('[data-testid="ocmd-flip"]'), 'Flip side')).click();
+  await until(async () => intoRoom(await doors()) === states[0], 'the side flipped back');
+  await sleep(1500);
+  await page.goto(bathUrl, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.ik-bathroom svg.ik-svg', { timeout: 20000 }); await sleep(1200);
+  await check(states[0], 'flipped back');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/acc5-door-bathroom-${states[0] ? 'into' : 'out'}.png` });
+  return { ws, door: id, states };
 };
 
 FLOWS['host-canvas'] = async function hostCanvas(page, base, vp) {

@@ -456,12 +456,16 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     guard(() => { own(() => runtime.dispatch(fixCommand(p.fix!) as never)); stable.report(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
   };
   const propsSlot = v2Chrome?.panes.props;
+  // acceptance-5: a placement tool armed (any active tool but Select) – remark cards stay one line so the tool's
+  // settings never move under the pointer
+  const toolArmed = chrome.tabs.some(tb => tb.commands.some(cm => cm.kind === 'tool' && cm.active && cm.action !== 'tool.select' && !/(^|\.)select$/.test(cm.id)));
   const panes: FramePane[] = [
     { id: 'props', label: t('ed2.pane.props'), title: t('ed2.pane.props'),
       subtitle: propsSlot?.subtitle !== undefined ? msg(locale, propsSlot.subtitle) : selection.length ? t('ed2.props.subSel') : t('ed2.props.sub'),
       render: () => (propsSlot ? <>
         {/* S3: inline remarks of the selection (host data, same fix path as the Check pane) */}
-        <SelectionRemarks problems={snap.problems} component={c.id} selection={selection} locale={locale} readOnly={readOnly} onFix={fix} labels={{ practice: t('ed2.check.practice') }} />
+        <SelectionRemarks problems={snap.problems} component={c.id} selection={selection} locale={locale} readOnly={readOnly} onFix={fix} toolArmed={toolArmed}
+          labels={{ practice: t('ed2.check.practice'), toFix: t('ed2.remark.toFix'), toConsider: t('ed2.remark.toConsider'), expand: t('ed2.remark.expand') }} />
         <SlotPane slot={slot} render={() => propsSlot.render(ctx)} />
       </> : <PartProps lc={lc} owners={owners} readOnly={readOnly} mode={mode} selected={selection.length} />) },
     { id: 'check', label: remarks.fix.length ? t('ed2.pane.checkN', { n: remarks.fix.length }) : t('ed2.pane.check'), title: t('ed2.pane.check'),

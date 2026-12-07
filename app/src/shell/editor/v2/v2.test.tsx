@@ -251,6 +251,12 @@ describe('on-object toolbar placement and tool letters', () => {
     expect(placeToolbar({ x: 400, y: 10, width: 100, height: 50 }, 200, 40, 1000, 800)).toMatchObject({ top: 68, flipped: true });
     expect(placeToolbar({ x: 980, y: 300, width: 10, height: 10 }, 200, 40, 1000, 800).left).toBe(792);
     expect(placeToolbar({ x: 0, y: 300, width: 10, height: 10 }, 200, 40, 1000, 800).left).toBe(8);
+     // acceptance-5 minor 9: never over the zoom bar; a tall selection (room) gets the toolbar beside it, not on it
+    const zoom = { x: 0, y: 740, width: 380, height: 52 };
+    const p = placeToolbar({ x: 100, y: 700, width: 60, height: 20 }, 300, 40, 1000, 800, [zoom]);
+    expect(p.top + 40 <= 700 || p.left >= 380).toBe(true);
+    const room = placeToolbar({ x: 100, y: 20, width: 200, height: 760 }, 300, 40, 1000, 800);
+    expect(room.left).toBeGreaterThanOrEqual(300);
   });
   it('maps a letter to an enabled tool, including tools inside a menu', () => {
     const c: EditorChrome = { tabs: [{ id: 't', label: 'T', commands: [

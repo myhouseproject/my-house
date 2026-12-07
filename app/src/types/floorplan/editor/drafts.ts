@@ -46,3 +46,11 @@ export class KeyCrosshair {
   pointer() { this.active = false; }
   reset() { this.at = null; this.active = false; }
 }
+
+/** Controls inside the drawing whose keys are their own (acceptance-5 review): a key pressed on the decision bar's
+ *  Cancel, a link, a dialog or a field never reaches a tool (Enter would place a point). Only keys on the drawing
+ *  surface itself, or on non-control children of it, are tool keys. */
+export const CONTROL_SELECTOR = 'input,textarea,select,button,a,[role=dialog],[role=alertdialog],[role=menu]';
+export function keyBelongsToControl(target: { closest?(sel: string): unknown } | null, surface: unknown): boolean {
+  return !!target && target !== surface && !!target.closest?.(CONTROL_SELECTOR);
+}

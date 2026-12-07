@@ -64,7 +64,7 @@ describe('plan drawing (Rzut – rysunek)', () => {
     expect(tags).toHaveLength(7);
     expect(tags.map(t => t.text)).toContain('O1 150/150 h=85');   // windows carry the sill height
     expect(tags.map(t => t.text)).toContain('D1 120/215');
-    expect(d.items.filter(i => i.kind === 'polyline' && i.cat === 'openings')).toHaveLength(2);    // two hinged doors
+    expect(d.items.filter(i => i.kind === 'polyline' && i.cat === 'openings' && i.pen === 'thin')).toHaveLength(2);    // two hinged doors: leaf + arc
     expect(d.items.some(i => i.pen === 'hidden' && i.pick === 'w/rzut#D2')).toBe(true);         // garage door, no swing
     // window tags sit outside the building
     const o1 = tags.find(t => t.text!.startsWith('O1 '))!;
@@ -75,9 +75,9 @@ describe('plan drawing (Rzut – rysunek)', () => {
     const r1 = d.items.filter(i => i.group === 'tag:R01').map(i => i.text);
     expect(r1).toContain('1');
     expect(r1).toContain('Salon');
-    expect(r1).toContain(`${s.rooms.find(r => r.id === 'R01')!.area_m2.v.toFixed(2).replace('.', ',')} m²`);
-    expect(d.items.filter(i => i.role === 'level-mark' && i.group?.startsWith('level:')).map(i => i.text)).toEqual(['▼ ±0,00', '▼ ±0,00']);
-    expect(d.items.find(i => i.group === 'levels')!.text).toMatch(/±0,00/);
+    expect(r1).toContain(`${s.rooms.find(r => r.id === 'R01')!.area_m2.v.toFixed(2)} m²`);
+    expect(d.items.filter(i => i.role === 'level-mark' && i.group?.startsWith('level:')).map(i => i.text)).toEqual(['▼ ±0.00', '▼ ±0.00']);
+    expect(d.items.find(i => i.group === 'levels')!.text).toMatch(/±0.00/);
   });
   it('exterior chains: openings + overall on a straight side (the segment chain only with projections); sums = overall', () => {
     const chains = groups(d, 'chain:');
@@ -115,7 +115,7 @@ describe('plan drawing (Rzut – rysunek)', () => {
     expect(d.items.filter(i => i.role === 'scale-bar' && i.kind === 'polygon')).toHaveLength(5);
     expect(d.items.find(i => i.role === 'scale-bar' && i.text === '1:100')).toBeTruthy();
     const d50 = draw(c, 50);
-    expect(d50.items.find(i => i.role === 'scale-bar' && i.text === '2,5 m')).toBeTruthy();
+    expect(d50.items.find(i => i.role === 'scale-bar' && i.text === '2.5 m')).toBeTruthy();
     expect(d.items.find(i => i.role === 'scale-bar' && i.text === '5 m')).toBeTruthy();
     expect(d50.items.find(i => i.role === 'scale-bar' && i.text === '1:50')).toBeTruthy();
   });

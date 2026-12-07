@@ -82,3 +82,17 @@ describe('service points (lighting, plumbing): one placement logic', () => {
     expect(sent[0][2]).toBe(sent[1][2]);
   });
 });
+
+describe('fixture labels fit their footprint (acceptance-5 minor 10)', () => {
+  it('splits name / mark, shrinks to fit and keeps clear of request bubbles', async () => {
+    const { labelLayout } = await import('./InteriorsEditor');
+    const px = (n: number) => n * 10;               // 10 mm per screen px
+    const fp: [number, number][] = [[0, 0], [600, 0], [600, 500], [0, 500]];
+    const L = labelLayout('Washbasin 60 F3', fp, px);
+    expect(L.lines).toEqual(['Washbasin 60', 'F3']);
+    expect(Math.max(...L.lines.map(l => l.length)) * L.size * 0.58).toBeLessThanOrEqual(600 - 80 + 1);
+    const tall: [number, number][] = [[0, 0], [600, 0], [600, 1200], [0, 1200]];
+    const centre = labelLayout('Washbasin 60 F3', tall, px, [[300, 600]]);
+    expect(centre.at).not.toEqual([300, 600]);
+  });
+});

@@ -2,7 +2,7 @@
 // architectural floor plan needs at 1:100 / 1:50:
 //   walls cut at the openings, hatched per layer with its material (masonry / aerated concrete / reinforced concrete /
 //   drywall / insulation layer of exterior walls – partitions too), the wall contour with the cut pen;
-//   door leaves with swings (garage / overhead doors without a swing: dashed), window symbols, opening tags
+//   door leaves with swing arcs, sliding and garage (overhead) door symbols (doorSymbol.ts), window symbols, opening tags
 //   "O1 90/150" (structural width / height in cm; windows with the sill height "O1 150/150 h=85");
 //   room tags: number, name, area m², optional floor finish, the room's floor level;
 //   three exterior dimension chains per side (openings, wall segments / projections, overall) + clear room dimensions;
@@ -14,6 +14,8 @@ import { DrawingBuilder, HATCHES, fmtArea, fmtLen, fmtLevel, textWidth, type DIt
 import { poleOfInaccessibility } from '../../sdk/ui/labels';
 import { outerEdges, type PlanSolution, type SolvedOpening, type SolvedWall } from '../../kernel';
 import { planParts } from './plan-model';
+import { doorStrokes } from './doorSymbol';
+import { doorOperation } from '../../kernel/doors';
 
 export type Role = 'dimension-chain' | 'room-tag' | 'opening-tag' | 'level-mark' | 'section-mark' | 'north-arrow' | 'scale-bar' | 'legend';
 export interface PlanItem extends DItem { group?: string; role?: Role }
@@ -121,7 +123,7 @@ export function tagAnchor(poly: P[], pole: P, hw: number, top: number, bottom: n
   return best ? [r1(best[0]), r1(best[1])] : pole;
 }
 
-const mLabel = (mm: number) => String(+(mm / 1000).toFixed(2)).replace('.', ',');
+const mLabel = (mm: number) => String(+(mm / 1000).toFixed(2));
 const uniqSorted = (xs: number[], gap = 0.5) => [...xs].sort((a, b) => a - b).filter((x, i, a) => i === 0 || x - a[i - 1] > gap);
 
 export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDrawingOptions): PlanDrawing {
@@ -171,20 +173,17 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
     if (op.status === 'assumed') assumed.push({ urn: urn(op.id), label: `${op.id}: opening`, status: op.status });
     const { dir, n } = frameOf(w), mid = (faceOff(w, -1) + faceOff(w, 1)) / 2, T = w.thickness.v;
     const at = (t: number, off: number): P => add(add(w.a as P, mul(dir, t)), mul(n, off));
-    const width = sp[1] - sp[0], pick = urn(op.id);
+    const pick = urn(op.id);
     if (op.kind === 'window') {
       for (const k of [-0.12, 0, 0.12]) b.line('openings', at(sp[0], mid + k * T), at(sp[1], mid + k * T), k === 0 ? 'outline' : 'thin', { pick, cat: 'openings' });
     } else if (op.kind === 'door') {
-      const side = op.side ?? 1, hingeT = op.swing === 'R' ? sp[1] : sp[0], along: P = op.swing === 'R' ? mul(dir, -1) : dir;
-      const hinge = at(hingeT, faceOff(w, side)), nn = mul(n, side);
-      if (op.swing === 'none') {
-        // overhead / sliding door (garage): the leaf drawn dashed in the wall
-        b.line('openings', at(sp[0], mid), at(sp[1], mid), 'hidden', { pick, cat: 'openings' });
-      } else {
-        b.line('openings', hinge, add(hinge, mul(nn, width)), 'outline', { pick, cat: 'openings' });
-        const arc: P[] = [];
-        for (let i = 0; i <= 16; i++) { const ang = (i / 16) * Math.PI / 2; arc.push(add(hinge, add(mul(nn, width * Math.cos(ang)), mul(along, width * Math.sin(ang))))); }
-        b.polyline('openings', arc.map(p => [r1(p[0]), r1(p[1])] as P), 'thin', { pick, cat: 'openings' });
+      // acceptance-5 C: leaf + quarter arc (hinged), sliding and garage symbols – one definition (doorSymbol.ts)
+      const pen = { leaf: 'outline', arc: 'thin', hidden: 'hidden' } as const;
+      for (const st of doorStrokes({ s: at(sp[0], 0), e: at(sp[1], 0), dir, n, faceOff: sd => faceOff(w, sd), height: op.head.v - op.sill.v }, { swing: op.swing, side: op.side },
+        doorOperation({ swing: op.swing, width: sp[1] - sp[0] }, op.rooms.map(r => s.rooms.find(x => x.id === r)?.name)))) {
+        const pts = st.pts.map(p => [r1(p[0]), r1(p[1])] as P);
+        if (pts.length === 2) b.line('openings', pts[0], pts[1], pen[st.pen], { pick, cat: 'openings' });
+        else b.polyline('openings', pts, pen[st.pen], { pick, cat: 'openings' });
       }
     } else if (op.kind === 'passage') {
       b.line('openings', at(sp[0], faceOff(w, -1)), at(sp[1], faceOff(w, -1)), 'hidden', { pick, cat: 'openings' });
