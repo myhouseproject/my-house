@@ -1,22 +1,6 @@
-.mh-editor .rd-root,.rd-root{display:grid;grid-template-columns:260px 1fr;gap:0;height:100%;min-height:480px}
-.rd-list{border-right:1px solid var(--line);padding:12px;overflow:auto;background:var(--surface)}
-.rd-list h3{font-size:13px;margin:12px 0 6px;color:var(--ink2)}
-.rd-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
-.rd-shot{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font:inherit;text-align:left;cursor:pointer}
-.rd-shot.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
-.rd-shot .meta,.rd-root .meta{font-size:12px;color:var(--ink3)}
-.rd-main{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:16px;padding:12px;overflow:auto}
-.rd-form{display:flex;flex-direction:column;gap:10px}
-.rd-field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
-.rd-field input,.rd-field select,.rd-wh input{height:32px;border:1px solid var(--line-strong);border-radius:6px;font:inherit;font-size:13px;padding:0 6px;background:var(--surface);color:var(--ink)}
-.rd-wh{display:flex;gap:8px;align-items:flex-end;font-size:12px}
-.rd-wh label{display:flex;flex-direction:column;gap:2px}
-.rd-wh input{width:90px}
-.rd-opts{border:1px solid var(--line);border-radius:8px;padding:6px 10px}
-.rd-radio{display:flex;align-items:center;gap:6px;min-height:32px;color:var(--ink)}
-.rd-actions{display:flex;flex-wrap:wrap;gap:6px}
-.rd-msg{min-height:1.2em;font-size:13px;color:var(--ink2);margin:0}
-.rd-preview{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
-.rd-preview img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#eef1f4}
-.rd-empty{display:flex;align-items:center;justify-content:center;min-height:200px;border:1px dashed var(--line-strong);border-radius:8px;color:var(--ink3);padding:16px;text-align:center}
-@media (max-width:767px){.rd-root{grid-template-columns:1fr}.rd-list{border-right:0;border-bottom:1px solid var(--line)}.rd-main{grid-template-columns:1fr}}
+/* Render – the canvas is the picture of the chosen shot (ux-v2 S6d); the chrome comes from the host. */
+.rd{height:100%;min-height:0;overflow:auto;background:var(--canvas);padding:12px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;outline:none}
+.rd:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
+.rd-preview{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%;width:100%}
+.rd-preview img{max-width:100%;max-height:calc(100% - 24px);object-fit:contain;height:auto;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface)}
+@media (max-width:767px){.rd{padding:6px}}

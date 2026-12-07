@@ -1,17 +1,9 @@
-/* Section / elevation editor. */
-.se .ribbon{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
-.se .ribbon .grow{flex:1}
-.se label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink3)}
-.se input[type=text],.se input[type=number],.se select{height:30px;border:1px solid var(--line-strong);border-radius:6px;padding:0 6px;font:inherit;color:var(--ink);background:var(--surface)}
-.se .se-grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:12px;margin-top:10px}
-.se .se-draw{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px}
-.se .se-draw svg{display:block;max-width:100%;height:auto}
+/* Section / elevation – the canvas is the drawing (ux-v2 S6d); the chrome comes from the host. */
+.se{height:100%;min-height:0;overflow:auto;background:var(--canvas);padding:12px;box-sizing:border-box;outline:none}
+.se:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
+.se .se-draw{display:inline-block;min-width:100%;background:#fff;border:1px solid var(--line);border-radius:var(--radius-control);box-sizing:border-box}
+.se .se-draw svg{display:block;max-width:none;height:auto;margin:0 auto}
 .se .se-draw.pick{cursor:crosshair}
-.se .se-coords{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.se .se-coords fieldset{border:1px solid var(--line);border-radius:6px;display:flex;gap:6px;padding:4px 8px}
-.se .se-coords input{width:90px}
-.se .se-tabs{display:flex;gap:4px;margin-bottom:8px}
-.se .se-tabs .btn.on{background:var(--accent-tint);border-color:var(--accent-line);color:var(--accent-strong);font-weight:600}
-@media (max-width:767px){.se .se-grid{grid-template-columns:1fr}}
-.se .se-more>summary{cursor:pointer;font-size:12px;color:var(--ink3)}
-.se .se-more-body{display:flex;flex-wrap:wrap;gap:6px 12px;padding:6px 0;max-width:640px}
+.se-props .se-coords{border:1px solid var(--line);border-radius:var(--radius-control);padding:6px 8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0}
+.se-props .se-coords legend{font-size:12px;color:var(--ink-3);padding:0 4px}
+@media (max-width:767px){.se{padding:6px}.se-props .se-coords{grid-template-columns:1fr}}

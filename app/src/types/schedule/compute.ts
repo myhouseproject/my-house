@@ -15,6 +15,8 @@ import { checkUnits, unitOfColumn } from './units';
 import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
 import { productsOf } from '../../contracts/r2b';
 import { classifyRoom, daylightOkPct, needsDaylight } from '../../kernel/rules';
+import { AREA_CLASS_NAME, areaClass, joineryRows, levelUsableArea, usableArea } from './joinery';
+import { vt } from './strings';
 
 /** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2026 §53 ust. 2, formerly WT 2002 §57 ust. 2) on the row's own "Okna / podłoga [%]"
  *  value: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
@@ -23,7 +25,7 @@ export function daylightCell(room: Record<string, unknown>, windowFloor_pct: unk
   return daylightOkPct(typeof windowFloor_pct === 'number' && Number.isFinite(windowFloor_pct) ? windowFloor_pct : 0) ? '✓' : '✗';
 }
 
-type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean; rule?: 'daylight' };
+type Col = { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number; total?: 'sum' | 'none'; expr?: string; measure?: string; custom?: boolean; rule?: 'daylight' | 'roomClass' | 'floorFinish' | 'usable' };
 const s = (id: string, pl: string, en: string, expr: string): Col => ({ id, label: { pl, en }, type: 'string', expr, total: 'none' });
 const n = (id: string, pl: string, en: string, expr: string, unit?: string, digits = 2, total: 'sum' | 'none' = 'sum'): Col => ({ id, label: { pl, en }, type: 'number', expr, ...(unit ? { unit } : {}), digits, total });
 
@@ -31,7 +33,7 @@ const n = (id: string, pl: string, en: string, expr: string, unit?: string, digi
 export interface TemplateDef {
   table: string; label: { pl: string; en: string }; title: { pl: string; en: string }; grain?: 'room' | 'level'; columns: Col[];
   /** Where rows come from: the semantic model (default), or the FinishLayout (finishes per surface / tiles per product). */
-  source?: 'semantic' | 'finishes' | 'tiles';
+  source?: 'semantic' | 'finishes' | 'tiles' | 'joinery';
   /** Fixed condition of the template (measure language), e.g. doors only. */
   baseFilter?: string;
   /** Default grouping and sort applied when the template is chosen. */
@@ -41,9 +43,12 @@ export interface TemplateDef {
 }
 export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
   rooms: {
-    table: 'Rooms', grain: 'room', hidden: ['level'], label: { pl: 'Pomieszczenia', en: 'Rooms' }, title: { pl: 'Zestawienie powierzchni', en: 'Room schedule' },
+    table: 'Rooms', grain: 'room', hidden: ['level'], groupBy: ['class'], label: { pl: 'Pomieszczenia', en: 'Rooms' }, title: { pl: 'Zestawienie powierzchni', en: 'Room schedule' },
     columns: [
       s('room', 'Pomieszczenie', 'Room', 'id'), s('name', 'Nazwa', 'Name', 'name'), s('level', 'Kondygnacja', 'Level', 'level'),
+      // PN-ISO 9836 split (E20-F02-S01, architect finding m5): usable / service (garage, boiler and plant rooms) / circulation
+      { id: 'class', label: { pl: 'Rodzaj powierzchni (PN-ISO 9836)', en: 'Area class (PN-ISO 9836 – verify)' }, type: 'string', total: 'none', rule: 'roomClass' },
+      { id: 'floorFinish', label: { pl: 'Posadzka', en: 'Floor finish' }, type: 'string', total: 'none', rule: 'floorFinish' },
       n('area_m2', 'Pole', 'Area', 'area_m2', 'm²'), n('perimeter_m', 'Obwód', 'Perimeter', 'perimeter_m', 'm'),
       n('height_mm', 'Wysokość', 'Height', 'clearHeight_mm', 'mm', 0, 'none'),
       n('netWall_m2', 'Ściany netto', 'Net walls', "sum(Surfaces.netArea_m2 where kind = 'wall')", 'm²'),
@@ -51,15 +56,23 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
       n('skirting_m', 'Listwy', 'Skirting', "perimeter_m - sum(Openings.width_mm where kind in ('door', 'passage')) / 1000", 'm'),
       n('windowFloor_pct', 'Okna / podłoga', 'Window / floor', "sum(Openings.area_m2 where kind = 'window') / area_m2 * 100", '%', 1, 'none'),
       { id: 'daylight', label: { pl: 'Oświetlenie dzienne 1:8', en: 'Daylight 1:8' }, type: 'string', total: 'none', rule: 'daylight' },
-      n('usable_m2', 'Pow. użytkowa (wysokość)', 'Usable (height rule)', 'area_h220_m2 + 0.5 * area_h140_220_m2', 'm²'),
+      { id: 'usable_m2', label: { pl: 'Pow. użytkowa (PN-ISO 9836)', en: 'Usable area (PN-ISO 9836 – verify)' }, type: 'number', unit: 'm²', digits: 2, total: 'sum', rule: 'usable' },
       n('volume_m3', 'Kubatura', 'Volume', 'volume_m3', 'm³'),
     ],
   },
   openings: {
-    table: 'Openings', label: { pl: 'Okna i drzwi', en: 'Windows and doors' }, title: { pl: 'Zestawienie stolarki', en: 'Door and window schedule' },
+    table: 'Openings', label: { pl: 'Okna i drzwi (każde osobno)', en: 'Windows and doors (one row each)' }, title: { pl: 'Wykaz otworów', en: 'Opening list' },
     columns: [s('opening', 'Otwór', 'Opening', 'id'), s('kind', 'Rodzaj', 'Kind', 'kind'), s('level', 'Kondygnacja', 'Level', 'level'),
       n('width_mm', 'Szerokość', 'Width', 'width_mm', 'mm', 0, 'none'), n('height_mm', 'Wysokość', 'Height', 'height_mm', 'mm', 0, 'none'),
       n('sill_mm', 'Parapet', 'Sill', 'sill_mm', 'mm', 0, 'none'), n('area_m2', 'Powierzchnia', 'Area', 'area_m2', 'm²'), n('count', 'Szt.', 'Pcs', '1', undefined, 0)],
+  },
+  joinery: {
+    table: 'Joinery', source: 'joinery', groupBy: ['category'], sort: { column: 'type', dir: 'asc' },
+    label: { pl: 'Stolarka wg typów', en: 'Door and window schedule (by type)' }, title: { pl: 'Zestawienie stolarki', en: 'Door and window schedule' },
+    columns: [s('type', 'Typ', 'Type', 'type'), s('symbol', 'Symbol', 'Symbol', 'symbol'), s('category', 'Rodzaj', 'Category', 'category'),
+      n('width_mm', 'Szerokość', 'Width', 'width_mm', 'mm', 0, 'none'), n('height_mm', 'Wysokość', 'Height', 'height_mm', 'mm', 0, 'none'),
+      n('sill_mm', 'Parapet', 'Sill', 'sill_mm', 'mm', 0, 'none'), s('hand', 'Kierunek', 'Hand (L/R)', 'hand'), s('uw', 'Uw', 'Uw [W/m²K]', 'uw'),
+      n('count', 'Szt.', 'Quantity', 'count', undefined, 0), s('marks', 'Oznaczenia', 'Openings', 'marks'), s('levels', 'Kondygnacje', 'Levels', 'levels')],
   },
   walls: {
     table: 'Walls', label: { pl: 'Ściany', en: 'Walls' }, title: { pl: 'Zestawienie ścian', en: 'Wall schedule' },
@@ -80,7 +93,7 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
   levels: {
     table: 'Levels', grain: 'level', label: { pl: 'Kondygnacje', en: 'Levels' }, title: { pl: 'Zestawienie kondygnacji', en: 'Level schedule' },
     columns: [s('level', 'Kondygnacja', 'Level', 'name'), n('elevation_mm', 'Rzędna', 'Elevation', 'elevation_mm', 'mm', 0, 'none'),
-      n('area_m2', 'Pow. pomieszczeń', 'Room area', 'sum(Rooms.area_m2)', 'm²'), n('usable_m2', 'Pow. użytkowa (wysokość)', 'Usable (height rule)', 'sum(Rooms.area_h220_m2) + 0.5 * sum(Rooms.area_h140_220_m2)', 'm²'),
+      n('area_m2', 'Pow. pomieszczeń', 'Room area', 'sum(Rooms.area_m2)', 'm²'), { id: 'usable_m2', label: { pl: 'Pow. użytkowa (PN-ISO 9836)', en: 'Usable area (PN-ISO 9836 – verify)' }, type: 'number', unit: 'm²', digits: 2, total: 'sum', rule: 'usable' },
       n('rooms', 'Pomieszczenia', 'Rooms', 'count(Rooms)', undefined, 0), n('walls_m2', 'Ściany netto', 'Net walls', 'sum(Walls.netArea_m2)', 'm²'), n('slab_m2', 'Strop', 'Slab', 'sum(Slabs.area_m2)', 'm²')],
   },
   doors: {
@@ -115,6 +128,14 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
 };
 
 
+/** English names of the stored codes a person reads in a schedule (ux-v2: English UI; the data keeps the codes). */
+export const KIND_EN: Record<string, string> = {
+  door: 'door', window: 'window', passage: 'passage', opening: 'opening', 'french-window': 'French window', skylight: 'roof window',
+  exterior: 'exterior', interior: 'interior', partition: 'partition', bearing: 'load-bearing', curtain: 'curtain wall',
+  wall: 'wall', floor: 'floor', ceiling: 'ceiling', roof: 'roof',
+  tiles: 'tiles', boards: 'boards / laminate', paint: 'paint', plaster: 'plaster', panel: 'panels', veneer: 'stone / brick veneer', resin: 'microcement / resin',
+  wallpaper: 'wallpaper', slats: 'slats', carpet: 'carpet', none: 'no finish',
+};
 /** Polish names of the stored codes a person reads in a schedule (the data and the expression filters keep the codes). */
 export const KIND_PL: Record<string, string> = {
   door: 'drzwi', window: 'okno', passage: 'przejście', opening: 'otwór', 'french-window': 'drzwi balkonowe', skylight: 'okno dachowe',
@@ -124,7 +145,7 @@ export const KIND_PL: Record<string, string> = {
   wallpaper: 'tapeta', slats: 'lamele', carpet: 'wykładzina', none: 'bez wykończenia',
 };
 const DISPLAY_COLS = new Set(['kind', 'kinds', 'level', 'rooms', 'room']);
-/** Display names for codes and ids: kinds in Polish, level ids → level names, room urns/ids → "number name". */
+/** Display names for codes and ids: kinds in English, level ids → level names, room urns/ids → "number name". */
 export function displayNames(tables: Record<string, Record<string, unknown>[]>) {
   const levels = new Map<string, string>(), rooms = new Map<string, string>();
   for (const l of tables.Levels ?? []) { const n = typeof l.name === 'string' && l.name ? l.name : undefined; if (n) { if (l.id) levels.set(String(l.id), n); if (l.urn) levels.set(String(l.urn), n); } }
@@ -133,7 +154,7 @@ export function displayNames(tables: Record<string, Record<string, unknown>[]>) 
     if (!label) continue;
     for (const k of [r.urn, r.id]) if (k) { rooms.set(String(k), label); rooms.set(String(k).split('#').pop()!, label); }
   }
-  const kind = (v: string) => v.split(/,\s*/).map(x => KIND_PL[x] ?? x).join(', ');
+  const kind = (v: string) => v.split(/,\s*/).map(x => KIND_EN[x] ?? x).join(', ');
   const level = (v: string) => levels.get(v) ?? levels.get(v.split('#').pop()!) ?? v;
   const room = (v: string) => v.split(/,\s*/).map(x => rooms.get(x) ?? rooms.get(x.split('#').pop()!) ?? x.split('#').pop()!).join(', ');
   return {
@@ -164,9 +185,28 @@ export function tablesFromRoomSet(rs: RoomSet): Record<string, Record<string, un
   return { Rooms, Openings: [...openings.values()], Surfaces, Levels: [...new Set(rs.rooms.map(r => r.level))].map(id => ({ id, name: id, elevation_mm: 0, status: 'derived' })) };
 }
 
+/** Floor finish per room (architect finding m5): the finish layout's floor surfaces of the room – finish kind and
+ *  product names – or "not set" when no finish layout covers the room's floor. */
+function floorFinishes(tables: Record<string, Record<string, unknown>[]>, inputs: ResolvedInputs, products: () => ProductIn[]) {
+  const fl = inputPayloads<FinishLayoutIn>(inputs, 'finishes')[0];
+  const floors = new Set((tables.Surfaces ?? []).filter(x => x.kind === 'floor').map(x => String(x.urn)));
+  const byRoom = new Map<string, string[]>();
+  if (fl) {
+    const opt = fl.options?.find(o => o.active)?.id ?? fl.options?.[0]?.id ?? 'A';
+    const ps = products(), name = (id?: string) => (id ? ps.find(p => p.id === id || p.urn === id || p.urn.endsWith(`/${id}`) || p.urn.endsWith(`#${id}`))?.name ?? id : undefined);
+    for (const f of fl.finishes.filter(x => (x.option ?? 'A') === opt)) {
+      const isFloor = floors.has(f.surface) || [...floors].some(u => u.split('#').pop() === f.surface.split('#').pop()) || /(^|[.#])F\d*$/.test(f.surface);
+      if (!isFloor) continue;
+      const txt = [...new Set(f.bands.map(b => [KIND_EN[b.kind] ?? b.kind, name(b.product)].filter(Boolean).join(' – ')))].join(', ');
+      for (const k of [f.room, f.room.split('#').pop()!]) byRoom.set(k, [...(byRoom.get(k) ?? []), txt]);
+    }
+  }
+  return (urn: string, id: string) => { const v = byRoom.get(urn) ?? byRoom.get(id) ?? byRoom.get(urn.split('#').pop()!); return v?.length ? [...new Set(v)].join('; ') : vt('v.notSet'); };
+}
+
 /** Columns a field list offers for a template: the base table's columns (semantic schema or virtual row keys). */
 export function availableFields(tpl: TemplateDef): { id: string; type: 'string' | 'number' | 'list' }[] {
-  if (tpl.source === 'finishes' || tpl.source === 'tiles') return tpl.columns.map(c => ({ id: c.expr!, type: c.type }));
+  if (tpl.source === 'finishes' || tpl.source === 'tiles' || tpl.source === 'joinery') return tpl.columns.map(c => ({ id: c.expr!, type: c.type }));
   const cols = SEMANTIC_SCHEMA.tables[tpl.table]?.columns ?? {};
   return Object.entries(cols).filter(([, t]) => t !== 'status').map(([id, t]) => ({ id, type: t === 'list' ? 'list' : t === 'number' ? 'number' : 'string' }));
 }
@@ -215,18 +255,20 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
   // ---- base rows ----
   let tables: Record<string, Record<string, unknown>[]> = {};
   let fallback: string | undefined;
-  if (src === 'semantic') {
+  const products = () => inputPayloads<{ product?: ProductIn; products?: ProductIn[] }>(inputs, 'products').flatMap(p => productsOf(p as never) as unknown as ProductIn[]);
+  if (src === 'semantic' || src === 'joinery') {
     const sm = inputPayloads<SemanticModel>(inputs, 'semantic')[0], rs = inputPayloads<RoomSet>(inputs, 'rooms')[0];
     tables = sm?.tables ?? (rs ? tablesFromRoomSet(rs) : {});
     fallback = sm ? srcComponent('semantic') : srcComponent('rooms');
+    if (src === 'joinery') tables = { ...tables, Joinery: joineryRows(tables) };
   } else {
     const fl = inputPayloads<FinishLayoutIn>(inputs, 'finishes')[0];
-    const products = inputPayloads<{ product?: ProductIn; products?: ProductIn[] }>(inputs, 'products').flatMap(p => productsOf(p as never) as unknown as ProductIn[]);
-    tables = { [tpl.table]: src === 'finishes' ? finishRows(fl, products, def.option) : tileRows(fl, products, def.option) };
+    tables = { [tpl.table]: src === 'finishes' ? finishRows(fl, products(), def.option) : tileRows(fl, products(), def.option) };
     fallback = srcComponent('finishes');
   }
 
   const display = displayNames(tables);
+  const floorOf = def.template === 'rooms' ? floorFinishes(tables, inputs, products) : null;
   // ---- columns: template + custom, all computed (hidden ones too, for filters), then ordered/visible ----
   const custom: Col[] = def.columns.map((c: ScheduleColumn) => ({ id: c.id, label: c.label, type: 'number', ...(c.unit ? { unit: c.unit } : {}), digits: c.digits ?? 2, total: c.total ?? 'sum', ...(c.expr ? { expr: c.expr } : {}), ...(c.measure ? { measure: c.measure } : {}), custom: true }));
   const all: Col[] = [...tpl.columns.map(c => ({ ...c })), ...custom.filter(c => !tpl.columns.some(t => t.id === c.id))];
@@ -263,7 +305,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     const cells: Record<string, Cell> = {}, rowSt = r.status as ReadingStatus | undefined, st: (ReadingStatus | undefined)[] = [rowSt];
     const cellStatus: Record<string, ReadingStatus> = {};
     for (const c of all) {
-      if (c.rule === 'daylight') continue;     // after the row's other cells: it reads windowFloor_pct
+      if (c.rule) continue;                    // after the row's other cells (daylight reads windowFloor_pct)
       if (c.measure) {
         const m = measures.get(c.measure);
         if (!m || !tpl.grain) { cells[c.id] = null; continue; }
@@ -279,7 +321,12 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
       cells[c.id] = typeof v.value === 'number' ? (Number.isFinite(v.value) ? round(v.value) : null) : Array.isArray(v.value) ? v.value.map(x => String(x).split('#').pop()).join(', ') : v.value;
       if (v.status) { st.push(v.status as ReadingStatus); if (v.status !== rowSt) cellStatus[c.id] = weakest([v.status as ReadingStatus, rowSt]) as ReadingStatus; }
     }
-    for (const c of all) if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct) : null;
+    for (const c of all) {
+      if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct) : null;
+      else if (c.rule === 'roomClass') cells[c.id] = tpl.table === 'Rooms' ? AREA_CLASS_NAME[areaClass(r.name)] : null;
+      else if (c.rule === 'usable') cells[c.id] = tpl.table === 'Rooms' ? round(usableArea(r)) : tpl.table === 'Levels' ? round(levelUsableArea(tables.Rooms, r.id)) : null;
+      else if (c.rule === 'floorFinish') cells[c.id] = floorOf ? floorOf(String(r.urn ?? ''), String(r.id ?? '')) : null;
+    }
     if (def.template === 'surfaces' && typeof cells.surface === 'string') cells.surface = cells.surface.split('#').pop()!;
     if (def.template === 'layers' && typeof cells.layer === 'string') cells.layer = cells.layer.split('#').pop()!;
     const raw: Record<string, Cell> = {};
@@ -348,6 +395,7 @@ export const checks: CheckDef[] = [{
   run: (ctx, parts) => schedule(readPart<SchedulePart>(parts, SCHEDULE), {}).errors.map((e, i): Problem => ({
     id: `${ctx.componentId}:expr:${e.column ?? 'filter'}:${i}`, severity: 'error', component: ctx.componentId,
     message: `${e.filter ? 'Filtr' : `Kolumna ${e.column}`}: ${e.pl} (znak ${e.at + 1})`,
+    text: { en: `${e.filter ? 'Row filter' : `Column ${e.column}`}: ${e.en} (character ${e.at + 1})\nFix the expression in Properties › More settings.`, pl: `${e.filter ? 'Filtr' : `Kolumna ${e.column}`}: ${e.pl} (znak ${e.at + 1})` },
   })),
 }];
 

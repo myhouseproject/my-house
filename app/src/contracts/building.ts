@@ -82,12 +82,33 @@ export const GeometryBuildingSchema = z.object({
   voids: z.array(z.object({ urn: Urn, level: z.string(), outline: Polygon })).default([]),
   status: PayloadStatus,
 });
-export type GeometryBuilding = z.infer<typeof GeometryBuildingSchema>;
-export const GeometryBuilding = defineContract({
-  id: 'Geometry.Building', version: '1.0.0', schema: GeometryBuildingSchema, collection: 'levels',
-  key: r => (r as { level?: { id?: string } })?.level?.id ?? '',
-  statusOf: p => weakest([p.status, ...p.levels.flatMap(l => [...l.walls, ...l.openings, ...l.rooms].map(e => e.status))]),
+const buildingKey = (r: unknown) => (r as { level?: { id?: string } })?.level?.id ?? '';
+const buildingStatus = (p: { status?: ReadingStatus; levels: { walls: { status: ReadingStatus }[]; openings: { status: ReadingStatus }[]; rooms: { status: ReadingStatus }[] }[] }) =>
+  weakest([p.status, ...p.levels.flatMap(l => [...l.walls, ...l.openings, ...l.rooms].map(e => e.status))]);
+/** Geometry.Building@1.0.0 – kept registered for producers that declare the exact 1.0.0 version. */
+export const GeometryBuildingV1_0 = defineContract({
+  id: 'Geometry.Building', version: '1.0.0', schema: GeometryBuildingSchema, collection: 'levels', key: buildingKey, statusOf: buildingStatus,
   description: 'All storeys + roofs + stairs + voids in project coordinates.',
+});
+// 1.1.0 (additive, ux-v2 S6d / S4a finding D1): what a consumer needs to draw the roof without guessing its shape –
+// the roof kind, the ridge direction (gable / mono; 'x' = ridge parallel to the plan x axis), the eave height (mm above
+// ±0, at the outline) and the roof planes themselves (plan polygon + plane z = a·x + b·y + c, mm; exact for hip, mono,
+// per-side slopes and turned ridges). All optional: a 1.0.0 payload is a valid 1.1.0 payload; without `planes` a
+// consumer rebuilds the planes from kind / ridgeAxis / eave_mm, without `kind` it assumes a gable with the ridge along
+// the longer side of the outline (the 1.0.0 behaviour). Mono without planes: the low eave is on the min-y (ridge 'x')
+// or min-x (ridge 'y') side, as the building kernel builds it.
+export const RoofPlaneSchema = z.object({ outline: Polygon, eq: z.tuple([z.number(), z.number(), z.number()]) });
+export const GeometryBuildingSchemaV1_1 = GeometryBuildingSchema.extend({
+  roofs: z.array(z.object({
+    urn: Urn, outline: Polygon, pitchDeg: z.number(), ridge_mm: z.number(), status: ReadingStatusSchema,
+    kind: z.enum(['gable', 'hip', 'mono', 'flat']).optional(), ridgeAxis: z.enum(['x', 'y']).optional(), eave_mm: z.number().optional(),
+    planes: z.array(RoofPlaneSchema).optional(),
+  })).default([]),
+});
+export type GeometryBuilding = z.infer<typeof GeometryBuildingSchemaV1_1>;
+export const GeometryBuilding = defineContract({
+  id: 'Geometry.Building', version: '1.1.0', schema: GeometryBuildingSchemaV1_1, collection: 'levels', key: buildingKey, statusOf: buildingStatus,
+  description: 'All storeys + roofs (kind, ridge direction, eave height, planes) + stairs + voids in project coordinates.',
 });
 
 // ---------- RoomSet@1 ----------

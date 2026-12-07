@@ -45,7 +45,7 @@ export const setTemplate = defineCommand<{ template: Template }>({
   update: (_ctx, parts, p) => {
     const m = part(parts), d = TEMPLATE_DEFS[p.template];
     // E26-F01-S06: a template creates a pre-configured schedule (columns, grouping, sort, hidden helper columns)
-    return put(parts, { ...m, template: p.template, title: d.title.pl, sort: d.sort ?? (p.template === 'rooms' ? { column: 'number', dir: 'asc' } : { column: d.columns[0].id, dir: 'asc' }),
+    return put(parts, { ...m, template: p.template, title: d.title.en, sort: d.sort ?? (p.template === 'rooms' ? { column: 'number', dir: 'asc' } : { column: d.columns[0].id, dir: 'asc' }),
       filter: '', columns: [], hidden: [...(d.hidden ?? [])], groupBy: [...(d.groupBy ?? [])], filters: [], order: [] });
   },
   describe: (p, l) => (l === 'pl' ? `Szablon zestawienia: ${tplLabel(p.template, l)}` : `Schedule template: ${tplLabel(p.template, l)}`),
@@ -83,7 +83,7 @@ export const addColumn = defineCommand<z.input<typeof ScheduleColumn>>({
   describe: (p, l) => (l === 'pl' ? `Kolumna obliczeniowa ${p.label.pl}: ${p.expr ?? p.measure}` : `Calculated column ${p.label.en}: ${p.expr ?? p.measure}`),
   examples: parts => (part(parts).template === 'rooms' ? [
     { id: 'tiles_m2', label: { pl: 'Płytki nad 1,2 m', en: 'Tiles above 1.2 m' }, expr: "sum(Surfaces.netArea_m2 where kind = 'wall') - perimeter_m * 1.2", unit: 'm²', digits: 2, total: 'sum' as const },
-    { id: 'attic_m2', label: { pl: 'Pow. użytkowa (poddasze)', en: 'Usable (attic rule)' }, measure: 'room.areaAttic', unit: 'm²', digits: 2, total: 'sum' as const },
+    { id: 'attic_m2', label: { pl: 'Pow. z regułą wysokości', en: 'Area, headroom rule' }, measure: 'room.areaAttic', unit: 'm²', digits: 2, total: 'sum' as const },
   ] : []),
 });
 

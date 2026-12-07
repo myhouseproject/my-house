@@ -55,7 +55,9 @@ export interface BuildingIn {
     /** Geometry.Level@1.4: plan bearing of true north (deg clockwise from plan up) – the floor plan's north. */
     northDeg?: number;
   }[];
-  roofs: { urn: string; outline: P2[]; pitchDeg: number; ridge_mm: number; status: ReadingStatus }[];
+  /** Geometry.Building@1.1 adds kind, ridgeAxis, eave_mm and the planes (optional – roof.ts rebuilds what is missing). */
+  roofs: { urn: string; outline: P2[]; pitchDeg: number; ridge_mm: number; status: ReadingStatus;
+    kind?: 'gable' | 'hip' | 'mono' | 'flat'; ridgeAxis?: 'x' | 'y'; eave_mm?: number; planes?: { outline: P2[]; eq: [number, number, number] }[] }[];
   stairs?: { urn: string; outline: P2[]; risers: number }[];
   status?: ReadingStatus;
 }
