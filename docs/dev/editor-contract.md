@@ -124,6 +124,32 @@ Undo / Redo and Basic | Pro on the ribbon; the pane switcher; the **Check** pane
 changes, facts, units); part commands (rename, edit as text, dependencies, history, compare, focus mode … in Ctrl K);
 banners (past version, missing source, errors with a Details disclosure).
 
+### Undo per part
+
+The host's Undo / Redo in an editor work **per part** (ux-v2 §4.1 "Undo per part"); an editor does nothing special:
+
+- every change made through `props.dispatch`, `frame.dispatchGrouped`, `dispatchTo`, `transact` and a Check-pane fix
+  carries `meta.origin` = the editor's part (`Runtime.withOrigin`), so routed edits of a façade are its own – this
+  replaces the S6a `markRouted` tab-session map (removed) and survives a reload (the draft stores the meta);
+- `frame.report(text, { undo: true })` binds Undo to exactly that changeset (`Runtime.undoStep({ changeset })`), and
+  stays available while that change can still be undone (not only while it is the newest change of the project);
+- one `dispatchGrouped` group (drag, arrow nudges) stays one undo step of the part.
+
+Runtime API (`runtime/runtime.ts`, rules in `runtime/partUndo.ts`): `canUndo / canRedo({ part } | { changeset } | {})`
+→ `{ ok, changeset, code: 'empty' | 'blocked' | 'invalid', blockedBy: { changeset, part } }`, `undoStep / redoStep`
+(same targets, validated, state untouched on refusal), `ownsChangeset`, `changesetParts`. `undo()` / `redo()` =
+project-wide newest step. Data model: the undo list stays one list in the real order; an out-of-order undo removes
+the changeset from it (its inverse applied to the current state after a round-trip check, every later changeset
+replayed on the state without it and compared); redo appends at the end. Persistence: no undone flags and no inverse
+changesets – the draft keeps the unsaved changesets in order and an undo of an already-saved (autosaved) changeset
+folds into the draft's `revert` patches (base → start of the unsaved changesets), exactly as undo past a saved version
+already did; the redo list is per tab session, as before. Shell helpers: `shell/undoScope.ts` (`scopedStep`, `issueOf`
+– the creation of the open part is not undone from its own editor) and `shell/undoBind.ts` (`bindUndo` for toasts and
+notices – bound to the changeset just made; `stepChangeset` for "Undo this change everywhere" and its Redo;
+`stepRoute` for the keyboard and Ctrl K: per part in an editor, project-wide elsewhere; refusals → a status message).
+Save race: a commit keeps as saved only the longest prefix of the undo list that still matches the committed
+changesets in order; when one of them was undone meanwhile, the draft's start is recomputed from the current state.
+
 Check remarks: `severity` error|warning with `basis.kind` regulation/print (or no basis) → **To fix**; `info` or
 `basis.kind: 'practice'` → **To consider**. Write `Problem.text` (English, `{ en, pl? }`) — a first line break splits
 title and explanation — and `basis.label` ("WT 2026 §53 ust. 2").

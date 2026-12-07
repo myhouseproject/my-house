@@ -1,5 +1,6 @@
 // New component: 3-step sheet Type → Inputs → Details (ux.md §4.6, E01-F04-S03). Every step except Type is
 // skippable; the Inputs step preselects the single obvious source per port by contract compatibility.
+import { bindUndo } from './undoBind';
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
 import { connectReason } from '../core/runtime';
@@ -100,7 +101,7 @@ export function NewComponentSheet() {
         if (chk.ok) runtime.connect(req);
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
-      toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
       preset.onCreated?.(id);
       close();
       const wsId = preset.ws ?? runtime.getSnapshot().current?.workspace.id;
@@ -143,7 +144,7 @@ export function NewComponentSheet() {
           <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={(e, opts) => {
             try {
               const focus = runTemplate(runtime, registry, e, opts);
-              toast({ text: e.template.title[locale] || e.template.title.en, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+              toast({ text: e.template.title[locale] || e.template.title.en, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
               close();
               const wsId = runtime.getSnapshot().current?.workspace.id;
               if (wsId) navigate(R.component(wsId, focus));

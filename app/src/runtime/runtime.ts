@@ -18,7 +18,7 @@ import { sha256Hex } from '../store/bytes';
 import { canReadBinary } from '../store/versioned';
 import { exportBundle as exportStoreBundle, importBundle as importStoreBundle, parseBundle, stringifyBundle } from '../store/bundle';
 import {
-  applyChangeset, applyCommand, createEnvelopes, describeCommand, redoApplied, undoApplied, type Applied, type BusContext, type CommandInput,
+  applyChangeset, applyCommand, createEnvelopes, describeCommand, undoApplied, type Applied, type BusContext, type CommandInput,
 } from '../commands/bus';
 import { checkConnect } from '../commands/core';
 import { checkRoute } from '../commands/route';
@@ -33,6 +33,8 @@ import { upgradeComponent } from '../sdk/parts';
 import {
   changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
 } from './history';
+import { checkRedo, checkUndo, clearRedoFor, owns, partsOf, redoOn, undoAt, type StepCheck, type StepTarget } from './partUndo';
+export type { StepCheck, StepTarget } from './partUndo';
 
 /**
  * Engine additions approved by the tech lead (to be merged into core/engine.ts at integration).
@@ -159,6 +161,21 @@ export interface Runtime extends ProjectRuntime {
    *  dispatch, createComponent …) just before it is applied; the commands it returns are appended to the SAME changeset
    *  (one undo step). Used by the shell to assign new components to workflow tasks. Returns an unregister function. */
   amendChangesets(fn: ChangesetAmender): () => void;
+  /** Per-part undo (ux-v2, owner decision m-c): what Undo would revert for a part (`{ part }`), one changeset
+   *  (`{ changeset }`) or the whole project (`{}`), and whether it may (partUndo.ts: blocked / invalid + by what). */
+  canUndo(t?: StepTarget): StepCheck;
+  canRedo(t?: StepTarget): StepCheck;
+  /** Undo / redo for a part, a changeset or the project – validated on the current state; refuses (ok: false, state
+   *  untouched) when blocked or when the inverse no longer applies. undo()/redo() = undoStep({})/redoStep({}). */
+  undoStep(t?: StepTarget): StepCheck;
+  redoStep(t?: StepTarget): StepCheck;
+  /** Changesets created inside `fn` carry `meta.origin` = the part whose editor made them (routed edits of a façade
+   *  count as that part's own; persisted with the draft). */
+  withOrigin<T>(part: ComponentId, fn: () => T): T;
+  /** True when the changeset is one of `part`'s own changes (it changed the part, or was made from its editor). */
+  ownsChangeset(changesetId: string, part: ComponentId): boolean;
+  /** Parts a changeset in the undo / redo list changed ('' = project settings). */
+  changesetParts(changesetId: string): string[];
   /** Wait until pending engine evaluations and draft writes settle (tests, before export). */
   idle(): Promise<void>;
   dispose(): void;
@@ -345,7 +362,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   function commitApplied(a: Applied, state: ProjectState) {
     const o = need();
-    o.state = state; o.undo = [...o.undo, a]; o.redo = [];
+    o.state = state; o.undo = [...o.undo, a]; o.redo = clearRedoFor(o.redo, a);
     changed();
     pinPending(a.changeset.commands);
   }
@@ -477,8 +494,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const after = applyCommand(o.state, e, bus);
       const changeset = { ...last.changeset, commands: [...last.changeset.commands, e] };
       o.state = after;
-      o.undo = [...o.undo.slice(0, -1), { changeset, forward: diff(before, after), inverse: diff(after, before), group: opts.group }];
-      o.redo = [];
+      const merged: Applied = { changeset, forward: diff(before, after), inverse: diff(after, before), group: opts.group };
+      o.undo = [...o.undo.slice(0, -1), merged];
+      o.redo = clearRedoFor(o.redo, merged);
       changed();
       return changeset.id;
     }
@@ -496,7 +514,39 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const prev = modeCtx; modeCtx = mode;
     try { return fn(); } finally { modeCtx = prev; }
   }
-  const withMeta = (cs: Changeset): Changeset => ({ ...cs, meta: modeCtx ?? { mode: 'form' } } as Changeset);
+  let originCtx: ComponentId | null = null;
+  function withOrigin<T>(part: ComponentId, fn: () => T): T {
+    const prev = originCtx; originCtx = part;
+    try { return fn(); } finally { originCtx = prev; }
+  }
+  const withMeta = (cs: Changeset): Changeset => ({ ...cs, meta: { ...(modeCtx ?? { mode: 'form' }), ...(originCtx ? { origin: originCtx } : {}) } } as Changeset);
+
+  // ---- per-part undo / redo (partUndo.ts) ----
+  function undoStep(t: StepTarget = {}): StepCheck {
+    const o = open;
+    if (!o) return { ok: false, code: 'empty' };
+    const c = checkUndo(o.undo, t);
+    if (!c.ok) return c;
+    const r = undoAt(o.state, o.undo, c.index, bus, o.savedAt);
+    if (!('state' in r)) return r;
+    const a = o.undo[c.index];
+    o.state = r.state; o.undo = r.undo; o.redo = [...o.redo, a];
+    if (c.index < o.savedAt) { o.savedAt -= 1; o.mid = r.mid ?? o.state; }   // undo past a saved version: draft revert
+    changed();
+    return r.check;
+  }
+  function redoStep(t: StepTarget = {}): StepCheck {
+    const o = open;
+    if (!o) return { ok: false, code: 'empty' };
+    const c = checkRedo(o.redo, t);
+    if (!c.ok) return c;
+    const r = redoOn(o.state, o.redo[c.index], bus);
+    if (!('state' in r)) return r;
+    o.state = r.state; o.redo = o.redo.filter((_, k) => k !== c.index); o.undo = [...o.undo, r.applied];
+    changed();
+    return r.check;
+  }
+  const findApplied = (id: string) => open?.undo.find(a => a.changeset.id === id) ?? open?.redo.find(a => a.changeset.id === id);
 
   function transact(label: string, cmds: CommandInput[], opts?: ChangeMode): string {
     if (opts) return withMode(opts, () => transact(label, cmds));
@@ -736,6 +786,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       o.baseCommit = head;
     }
     const snapState = o.state, snapUndo = o.undo.length;
+    const savedIds = o.undo.map(a => a.changeset.id);   // the changesets this commit contains, in order
     const state = withEngineState(snapState, at);
     const after = serializeState(state);
     const files: Record<string, string | Uint8Array | null> = diffFiles(o.baseFiles, after);
@@ -784,8 +835,20 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (open !== o) return { version: head };
     o.baseCommit = head; o.baseFiles = after; o.base = state; o.conflicted = [];
     if (o.state === snapState) { o.state = state; o.mid = state; o.savedAt = o.undo.length; }
-    else if (o.undo.length >= snapUndo) { o.mid = state; o.savedAt = snapUndo; }   // edits made while saving stay unsaved
-    else { o.savedAt = o.undo.length; o.mid = o.state; }                            // undone past the snapshot while saving
+    else {
+      // edits / undos made while saving (per-part undo can remove a saved entry from the middle): the saved prefix is
+      // the longest prefix of the undo list that still matches the committed changesets in order
+      let k = 0;
+      while (k < savedIds.length && k < o.undo.length && o.undo[k].changeset.id === savedIds[k]) k++;
+      o.savedAt = k;
+      if (k === savedIds.length) o.mid = state;                                     // all committed entries still applied
+      else {
+        // an entry of the commit was undone: the unsaved changesets start from the current state minus their effect
+        let mid = o.state;
+        for (let i = o.undo.length - 1; i >= k; i--) mid = undoApplied(mid, o.undo[i]);
+        o.mid = mid;
+      }
+    }
     if (lastEval && lastEval.state === snapState) lastEval = { ...lastEval, state };
     if (lastEval) baseEval = lastEval.result;
     persistDraft();
@@ -901,7 +964,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const { changeset } = o.conflicted[i];
     if (choice === 'mine' && changeset.commands.length) {
       const r = applyChangeset(o.state, changeset, bus);    // throws (and keeps the conflict) when it no longer applies
-      o.state = r.state; o.undo = [...o.undo, r.applied]; o.redo = [];
+      o.state = r.state; o.undo = [...o.undo, r.applied]; o.redo = clearRedoFor(o.redo, r.applied);
     }
     o.conflicted = o.conflicted.filter((_, j) => j !== i);
     if (!o.conflicted.length) emit({ error: null });
@@ -1033,19 +1096,13 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     updateConnector: (t, connectorId, patch) => { dispatch({ type: 'core.updateConnector', target: target(t), payload: { connectorId, patch: patch as unknown as Json } }); },
     disconnect: (t, connectorId) => { dispatch({ type: 'core.disconnect', target: target(t), payload: { connectorId } }); },
     refresh, pin,
-    undo() {
-      const o = need(), a = o.undo.at(-1);
-      if (!a) return;
-      o.state = undoApplied(o.state, a); o.undo = o.undo.slice(0, -1); o.redo = [...o.redo, a];
-      if (o.undo.length < o.savedAt) { o.savedAt = o.undo.length; o.mid = o.state; }   // undo past a saved version
-      changed();
-    },
-    redo() {
-      const o = need(), a = o.redo.at(-1);
-      if (!a) return;
-      o.state = redoApplied(o.state, a); o.redo = o.redo.slice(0, -1); o.undo = [...o.undo, a];
-      changed();
-    },
+    undo() { need(); const r = undoStep({}); if (!r.ok && r.code === 'invalid') emit({ error: r.reason ?? null }); },
+    redo() { need(); const r = redoStep({}); if (!r.ok && r.code === 'invalid') emit({ error: r.reason ?? null }); },
+    canUndo: (t = {}) => (open ? checkUndo(open.undo, t) : { ok: false, code: 'empty' }),
+    canRedo: (t = {}) => (open ? checkRedo(open.redo, t) : { ok: false, code: 'empty' }),
+    undoStep, redoStep, withOrigin,
+    ownsChangeset: (id, part) => { const a = findApplied(id); return !!a && owns(a, part); },
+    changesetParts: id => { const a = findApplied(id); return a ? [...partsOf(a)] : []; },
     discardDraft() {
       const o = need();
       o.state = o.base; o.mid = o.base; o.undo = []; o.redo = []; o.savedAt = 0; o.conflicted = [];

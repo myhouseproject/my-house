@@ -56,6 +56,13 @@ export const SHELL = {
   'notice.repeat': '(×{n})',
   'notice.fixFailed': 'The fix could not be applied. Nothing was changed.',
   'undo.outOfScope': 'This step is not an edit of this part (for example, its creation). Undo it from the project page or its History.',
+  'undo.blocked': 'Undo first: “{change}” in {part}.',
+  'redo.blocked': 'Redo first: “{change}” in {part}.',
+  'undo.dependsOn': '“{what}” cannot be undone on its own: “{change}” in {part} depends on it. Undo that first.',
+  'redo.dependsOn': '“{what}” cannot be redone: “{change}” in {part} changed what it needs.',
+  'undo.invalid': '“{what}” can no longer be undone: it was changed again later. Nothing was changed.',
+  'redo.invalid': '“{what}” can no longer be redone: the project changed since. Nothing was changed.',
+  'undo.projectPart': 'project settings',
 
   // share and account
   'share.button': 'Share',

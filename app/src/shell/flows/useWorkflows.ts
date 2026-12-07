@@ -6,6 +6,8 @@ import type { ProjectRuntime } from '../../core/runtime';
 import type { TypeRegistry } from '../../sdk/plugin';
 import { useToast } from '../../ds';
 import { useShell } from '../context';
+import { bindUndo } from '../undoBind';
+import { makeT } from '../i18n';
 import {
   computeTaskStatuses, nextStep, planApplyFlow, planCreateForTask, planEdit, planSaveAsFlow, readWorkflows,
   type ApplyFlowInput, type FlowPlan, type TaskStatus, type WorkflowDefinition, type WorkflowInstance, type WorkflowSettings,
@@ -172,7 +174,7 @@ export function useWorkflows(): WorkflowActions {
       const cur = runtime.getSnapshot().current;
       const nm = (id: string) => cur?.components[id]?.component.name ?? id;
       const wired = [...new Set(plan.wired.map(w => (w.to === plan.id ? w.from : w.to)))].map(nm);
-      toast({ text: `${tr(locale, 'created', { name: nm(plan.id) })}${wired.length ? ` – ${tr(locale, 'wiredWith', { list: wired.join(', ') })}` : ''}.`, tone: 'success', action: { label: tr(locale, 'undo'), onClick: () => runtime.undo() } });
+      toast({ text: `${tr(locale, 'created', { name: nm(plan.id) })}${wired.length ? ` – ${tr(locale, 'wiredWith', { list: wired.join(', ') })}` : ''}.`, tone: 'success', action: { label: tr(locale, 'undo'), onClick: bindUndo(runtime, makeT(locale === 'pl' ? 'pl' : 'en')) } });
       return plan;
     }),
     applyFlow: (def, opts) => guard(() => run.applyFlow(def, opts)),

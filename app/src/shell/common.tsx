@@ -1,5 +1,6 @@
 // Shared shell widgets: type icons, input dots, port labels, workspace chips and the component verbs
 // (the same ⋯ menu everywhere – provided by the shell, never by plugins: E02-F02-S02).
+import { bindUndo } from './undoBind';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { ComponentId, LoadedComponent } from '../core/model';
 import {
@@ -88,12 +89,12 @@ export function VerbsProvider({ children }: { children: ReactNode }) {
       { id: 'connections', label: t('v.showConnections'), icon: I.connections, onSelect: () => navigate(R.connections(c.workspace, c.id)) },
       { id: 'fav', label: fav ? t('c.unfavourite') : t('c.favourite'), icon: I.star, onSelect: () => prefs.toggleFavourite(c.workspace, c.id) },
       { id: 'sep1', label: '', separator: true },
-      { id: 'duplicate', label: t('v.duplicate'), icon: I.copy, onSelect: () => { runtime.duplicateComponent(c.id, false); toast({ text: t('v.duplicated', { name: c.name }), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); } },
-      { id: 'duplicateInputs', label: t('v.duplicateInputs'), icon: I.copy, onSelect: () => { runtime.duplicateComponent(c.id, true); toast({ text: t('v.duplicated', { name: c.name }), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); } },
+      { id: 'duplicate', label: t('v.duplicate'), icon: I.copy, onSelect: () => { runtime.duplicateComponent(c.id, false); toast({ text: t('v.duplicated', { name: c.name }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); } },
+      { id: 'duplicateInputs', label: t('v.duplicateInputs'), icon: I.copy, onSelect: () => { runtime.duplicateComponent(c.id, true); toast({ text: t('v.duplicated', { name: c.name }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); } },
       { id: 'move', label: t('v.move'), icon: I.move, onSelect: () => setMove({ id: c.id, name: c.name, folder: c.folder ?? '' }) },
       { id: 'rename', label: t('v.rename'), icon: I.edit, onSelect: () => setRename({ id: c.id, name: c.name, description: c.description ?? '' }) },
       { id: 'sep2', label: '', separator: true },
-      { id: 'delete', label: t('v.delete'), icon: I.trash, danger: true, onSelect: () => { runtime.deleteComponent(c.id); toast({ text: t('v.deleted', { name: c.name }), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); } },
+      { id: 'delete', label: t('v.delete'), icon: I.trash, danger: true, onSelect: () => { runtime.deleteComponent(c.id); toast({ text: t('v.deleted', { name: c.name }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); } },
     ];
     return all.filter(i => !opts?.exclude?.includes(i.id));
   };
@@ -112,7 +113,7 @@ export function VerbsProvider({ children }: { children: ReactNode }) {
       </Dialog>
       <Dialog open={!!move} onClose={() => setMove(null)} title={move ? t('wsp.moveTitle', { name: move.name }) : ''} closeLabel={t('c.close')}
         footer={<><Button onClick={() => setMove(null)}>{t('c.cancel')}</Button>
-          <Button variant="primary" onClick={() => { const f = ws?.folders.find(x => x.id === move!.folder); runtime.moveComponent(move!.id, move!.folder || undefined); toast({ text: t('v.moved', { folder: f?.name ?? t('c.noFolder') }), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); setMove(null); }}>{t('c.save')}</Button></>}>
+          <Button variant="primary" onClick={() => { const f = ws?.folders.find(x => x.id === move!.folder); runtime.moveComponent(move!.id, move!.folder || undefined); toast({ text: t('v.moved', { folder: f?.name ?? t('c.noFolder') }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); setMove(null); }}>{t('c.save')}</Button></>}>
         {move && <Select label={t('c.folder')} value={move.folder} onChange={v => setMove({ ...move, folder: v })}
           options={[{ value: '', label: t('c.noFolder') }, ...(ws?.folders ?? []).map(f => ({ value: f.id, label: folderPath(ws!.folders, f.id) }))]} />}
       </Dialog>

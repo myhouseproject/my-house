@@ -2,6 +2,7 @@
 // with one primary button, four facts), other projects, "All projects (n)", then "Start a new project" with four
 // starting points and "Other options". Projects: a table of projects (name, kind, stage, state, changed).
 // CreatePage / BrowsePage are gone: their routes redirect (Create → the project's "New part" sheet, Browse → Projects).
+import { bindUndo } from '../undoBind';
 import { useEffect, useRef, useState } from 'react';
 import type { WorkspaceId } from '../../core/model';
 import { Button, Dialog, EmptyState, I, Icon, Input, Menu, Skeleton, cx, detailsText } from '../../sdk/ui/kit';
@@ -149,7 +150,7 @@ function useStart() {
       const plan = planTemplate(id, runtime.getSnapshot().current!, registry, locale);
       runtime.transact(plan.label, plan.commands as never);
       navigate(R.component(ws, plan.focus));   // the first part's editor – never the dependencies diagram
-      notify({ kind: 'result', text: t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length }), undo: () => runtime.undo() });
+      notify({ kind: 'result', text: t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length }), undo: bindUndo(runtime, t) });
     } catch (e) { notify({ kind: 'error', text: t('home2.createFailed'), details: detailsText(e) }); }
     finally { setBusy(null); }
   };

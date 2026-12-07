@@ -3,6 +3,7 @@
 // Lineage mode: read-only auto layout, selection highlights upstream/downstream and dims the rest to 30 %.
 // Wire mode: drag from an output port – compatible inputs glow, incompatible fade; release on a port connects,
 // on a node opens a port picker, on empty space opens quick-add. Keyboard alternative: "Connect to…" list.
+import { bindUndo } from '../undoBind';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { ComponentId } from '../../core/model';
 import { connectReason, errorText, type ConnectRequest, type ImpactReport } from '../../core/runtime';
@@ -144,7 +145,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
     }
     // ux-v2 S6e: connect (and pin) as one undo step – the toast's Undo removes the connection
     void connectOneStep(runtime, req).then(
-      () => toast({ text: t('cv.connected', { src: name(String(req.source.component)), dst: name(req.target.component) }), action: { label: t('c.undo'), onClick: () => runtime.undo() } }),
+      () => toast({ text: t('cv.connected', { src: name(String(req.source.component)), dst: name(req.target.component) }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }),
       e => toast({ text: (e as Error).message, tone: 'danger' }));
     return true;
   };
@@ -162,7 +163,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
     setOverrides(o => ({ ...o, [id]: { x: wx, y: wy - 20 } }));
     if (cur) commitCanvases(canvasOps.move(cur.nodes ? canvasOps.show(saved, cur.id, id, true, [...fullGraph.nodes.map(n => n.id), id]) : saved, cur.id, id, { x: wx, y: wy - 20 }), t('cv.canvasMoved'));
     setSel({ kind: 'node', id });
-    toast({ text: t('new.created', { name: nm }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+    toast({ text: t('new.created', { name: nm }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
   };
 
   // ---------- pointer handling ----------
@@ -201,7 +202,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
     const k = snap.current!.components[edge.target.component]?.component.connectors.find(x => x.id === edge.connectorId);
     if (!k) return;
     if (!target) {
-      try { runtime.disconnect(edge.target.component, edge.connectorId); setSel(null); toast({ text: t('cv.removed'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }
+      try { runtime.disconnect(edge.target.component, edge.connectorId); setSel(null); toast({ text: t('cv.removed'), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); }
       catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
       return;
     }
@@ -218,7 +219,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
         { type: 'core.connect', target: `${ws.id}/${target.component}`, payload: { connector: next as never } },
       ]);
       setSel(null);
-      toast({ text: t('cv.retargetedTo', { name: name(target.component) }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      toast({ text: t('cv.retargetedTo', { name: name(target.component) }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
     } catch (err) {
       const m = (err as Error).message;
       if (/cycle/i.test(m)) setCycle({ path: [], reason: m }); else toast({ text: `${t('cv.refused')}: ${m}`, tone: 'danger' });
@@ -310,7 +311,7 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel?.kind === 'edge') {
       const ed = graph.edges.find(x => x.id === sel.id); if (!ed) return;
       runtime.disconnect(ed.target.component, ed.connectorId); setSel(null);
-      toast({ text: t('k.disconnected'), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      toast({ text: t('k.disconnected'), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
     }
   };
 
@@ -707,9 +708,9 @@ export function ConnectorPane({ edge, graph, onClose }: { edge: GraphEdge; graph
         <span className="ds-hint">{t(`k.${k.policy}Hint` as 'k.liveHint')}</span>
       </div>
       <div className="ds-row">
-        {(edge.state === 'stale' || edge.state === 'pinned-behind') && <Button variant="primary" size="sm" icon={I.check} onClick={() => { runtime.refresh(edge.target.component, k.id); toast({ text: t('k.acceptedDone'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('k.accept')}</Button>}
-        {k.policy !== 'pinned' && edge.state !== 'broken' && <Button size="sm" icon={I.pin} onClick={() => { runtime.pin(edge.target.component, k.id); toast({ text: t('k.pinnedDone'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('k.pin')}</Button>}
-        <Button size="sm" variant="danger" icon={I.unplug} onClick={() => { runtime.disconnect(edge.target.component, k.id); onClose?.(); toast({ text: t('k.disconnected'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('k.disconnect')}</Button>
+        {(edge.state === 'stale' || edge.state === 'pinned-behind') && <Button variant="primary" size="sm" icon={I.check} onClick={() => { runtime.refresh(edge.target.component, k.id); toast({ text: t('k.acceptedDone'), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); }}>{t('k.accept')}</Button>}
+        {k.policy !== 'pinned' && edge.state !== 'broken' && <Button size="sm" icon={I.pin} onClick={() => { runtime.pin(edge.target.component, k.id); toast({ text: t('k.pinnedDone'), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); }}>{t('k.pin')}</Button>}
+        <Button size="sm" variant="danger" icon={I.unplug} onClick={() => { runtime.disconnect(edge.target.component, k.id); onClose?.(); toast({ text: t('k.disconnected'), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); }}>{t('k.disconnect')}</Button>
       </div>
       <h3 className="ds-caps">{t('k.impact')}</h3>
       {!impact ? <Skeleton rows={2} height={20} /> : !impact.items.length && !impact.problemsAdded.length ? <p className="ds-hint">{t('k.impactNone')}</p> : (

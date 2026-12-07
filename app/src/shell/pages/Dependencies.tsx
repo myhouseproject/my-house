@@ -4,6 +4,7 @@
 // and what it did to each dependent part (runtime lastImpact), with "Review …" and "Undo this change everywhere".
 // "Uses" opens the source picker of the Inputs & outputs panel (shell/editor/IOPanel, imported unchanged); free
 // wiring stays available as "Edit connections" (the connections canvas, shell/canvas).
+import { stepChangeset } from '../undoBind';
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ComponentId } from '../../core/model';
 import { Button, Dialog, EmptyState, I, Skeleton, cx } from '../../sdk/ui/kit';
@@ -191,16 +192,16 @@ interface LastChangeState {
   loading: boolean;
   /** Set right after "Undo this change everywhere" until the next change: the bar reports it, the panel stops
    *  showing effects (they would describe an earlier change). */
-  undone: { label: string; key: string } | null;
+  undone: { label: string; key: string; id: string } | null;
   undo(): void;
   redo(): void;
 }
 function useLastChange(): LastChangeState {
-  const { snap, runtime } = useShell();
+  const { snap, runtime, t } = useShell();
   const rx = ext(runtime);
   const top = snap.undo.at(-1);
   const [impact, setImpact] = useState<LastImpact | null | 'loading'>(null);
-  const [undone, setUndone] = useState<{ label: string; key: string } | null>(null);
+  const [undone, setUndone] = useState<{ label: string; key: string; id: string } | null>(null);
   // re-computed for every new changeset AND when commands merge into the top one (key = id + command count)
   const topKey = changesetKey(top);
   useEffect(() => {
@@ -217,10 +218,12 @@ function useLastChange(): LastChangeState {
     li: undone ? null : li, loading: impact === 'loading', undone,
     undo: () => {
       if (!li) return;
-      runtime.undo();
-      setUndone({ label: li.changeset.label, key: changesetKey(runtime.getSnapshot().undo.at(-1)) });
+      // per-part undo rules (runtime/partUndo.ts): exactly this change, everywhere it touched
+      if (!stepChangeset(runtime, t, 'undo', li.changeset.id)) return;   // refused → status message (issueOf)
+      setUndone({ label: li.changeset.label, key: changesetKey(runtime.getSnapshot().undo.at(-1)), id: li.changeset.id });
     },
-    redo: () => { setUndone(null); runtime.redo(); },
+    // redo exactly the change undone here (same rules; a refusal → status message)
+    redo: () => { if (undone && stepChangeset(runtime, t, 'redo', undone.id)) setUndone(null); },
   };
 }
 

@@ -4,6 +4,7 @@
 // "Add product" (your own product, kept in the project's catalog part) and "Use this catalog" for the parts that take
 // products (the existing connection between parts). Reads the catalog part's published products and types (ProductRef
 // 1.1, TypeLibrary 1.1); every change is a command on the catalog part (undo, history). Loaded lazily (misc.tsx).
+import { bindUndo } from '../../undoBind';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ComponentId } from '../../../core/model';
 import { Button, Dialog, I, Icon, Input, SearchBox, Select, Skeleton, StateView, cx, detailsText } from '../../../sdk/ui/kit';
@@ -43,7 +44,7 @@ export default function CatalogPage() {
       const id = newId(t('cat.title'), Object.keys(state.components));
       runtime.transact(t('cat.created'), createCatalogCommands(ws.id, id, t('cat.title'), LIBRARY_TYPE, empty));
       setLibPick(id);
-      notify({ kind: 'result', text: t('cat.created'), undo: () => runtime.undo() });
+      notify({ kind: 'result', text: t('cat.created'), undo: bindUndo(runtime, t) });
     } catch (e) { notify({ kind: 'error', text: t('cat.createFailed'), details: detailsText(e) }); }
   };
   if (!lib) return <div className="sh-page pj-page cat-page">{head()}
@@ -101,7 +102,7 @@ function CatalogBody({ wsId, libId, libName, libs, onLib, head }: {
     if (!chk.ok) { notify({ kind: 'error', text: t('cat.connectFailed', { name: c.name }), details: detailsText(chk) }); return; }
     // connect and pin as ONE changeset, so the Undo below removes the connection (ux-v2 S6e review)
     void connectOneStep(runtime, req, t('cat.connected', { name: c.name })).then(
-      () => notify({ kind: 'result', text: t('cat.connected', { name: c.name }), undo: () => runtime.undo() }),
+      () => notify({ kind: 'result', text: t('cat.connected', { name: c.name }), undo: bindUndo(runtime, t) }),
       e => notify({ kind: 'error', text: t('cat.connectFailed', { name: c.name }), details: detailsText(e) }));
   };
 
@@ -278,13 +279,13 @@ function ProductDialog({ wsId, libId, libName, edit, taken, onClose, onSaved }: 
         const cmds = [{ type: 'library.updateProduct', target, payload: { id: edit.id, patch: fields, ...(unset.length ? { unset } : {}) } },
           ...(price ? [{ type: 'library.addPrice', target, payload: { id: edit.id, price } }] : [])];
         runtime.transact(t('cat.saved', { name: fields.name }), cmds as never);
-        notify({ kind: 'result', text: t('cat.saved', { name: fields.name }), undo: () => runtime.undo() });
+        notify({ kind: 'result', text: t('cat.saved', { name: fields.name }), undo: bindUndo(runtime, t) });
         onSaved(edit.id);
       } else {
         const id = newId(fields.name, taken);
         runtime.dispatch({ type: 'library.putProduct', target, label: t('cat.added', { name: fields.name }),
           payload: { id, ...fields, prices: price ? [price] : [], assets: [], tags: [], status: 'project' } } as never);
-        notify({ kind: 'result', text: t('cat.added', { name: fields.name }), undo: () => runtime.undo() });
+        notify({ kind: 'result', text: t('cat.added', { name: fields.name }), undo: bindUndo(runtime, t) });
         onSaved(id);
       }
     } catch (e) { notify({ kind: 'error', text: t('cat.saveFailed'), details: detailsText(e) }); }

@@ -10,7 +10,7 @@ import './css/editor.css';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry } from '../sdk/plugin';
 import { I, ToastProvider, useMediaQuery } from '../sdk/ui/kit';
-import { OUT_OF_SCOPE_KEY, scopedStep } from './undoScope';
+import { stepRoute } from './undoBind';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { Rail, TopBar } from './chrome';
@@ -127,7 +127,7 @@ function Shell() {
       if (typing) return;
       // S6p: parts are view-only on the phone – no undo/redo from the keyboard there (the viewer offers none either)
       if (isPhone && route.page === 'component' && mod && /^[zy]$/i.test(e.key)) { e.preventDefault(); return; }
-      const step = (dir: 'undo' | 'redo') => { if (!scopedStep(runtime, route as never, dir)) notify({ kind: 'result', text: t(OUT_OF_SCOPE_KEY) }); };
+      const step = (dir: 'undo' | 'redo') => stepRoute(runtime, t, route as never, dir);
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey ? 'redo' : 'undo'); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); step('redo'); return; }
     };

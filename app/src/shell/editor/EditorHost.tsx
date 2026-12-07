@@ -7,7 +7,7 @@
 // Undo/Redo, Basic | Pro, the pane switcher, Check and Comments panes, the status bar's right side, part commands
 // (rename, edit as text, dependencies, history … → Ctrl K, dialog-sized until S5 gives them a home).
 // Routed edits (dispatchTo, E07-F01-S03), the tab lifecycle (E01-F01-S04) and split view (SplitHost) are wired here.
-import { inEditorScope, markRouted, scopedStep, OUT_OF_SCOPE_KEY } from '../undoScope';
+import { check as checkStep, issueOf, scopedStep } from '../undoScope';
 import { notifier, notify } from '../notify/notify';
 import { PartBanner } from '../notify/PartBanner';
 import { decidePart } from './v2/partDecision';
@@ -96,7 +96,10 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const { t, snap, registry, runtime, navigate, locale, isPhone, prefs, prefsState, typeName } = s;
   const rx = ext(runtime);
   /** Editor (canvas/tool) changes carry authoring mode 'draw' (AUTHORING-MODES rule 2). */
-  const drawn = <T,>(fn: () => T): T => (rx.withMode ? rx.withMode({ mode: 'draw' }, fn) : fn());
+  /** Changes made from this editor carry `meta.origin` = this part: routed edits (a façade's dispatchTo / transact, a
+   *  fix of a member's remark) are this part's own for per-part undo (runtime/partUndo.ts). */
+  const own = <T,>(fn: () => T): T => (rx.withOrigin ? rx.withOrigin(id, fn) : fn());
+  const drawn = <T,>(fn: () => T): T => own(() => (rx.withMode ? rx.withMode({ mode: 'draw' }, fn) : fn()));
   const verbs = useVerbs();
   const key = `${ws}/${id}`;
   const current = snap.current?.workspace.id === ws ? snap.current.components[id] : undefined;
@@ -162,10 +165,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   useEffect(() => { const st = notices.status; if (!st) return; const h = setTimeout(() => notifier.clearStatus(st.seq), REPORT_MS); return () => clearTimeout(h); }, [notices.status]);
 
   // ---- impact after each own changeset (E06-F03-S02) ----
-  const routedFrom = useRef(new Set<string>());
   const mountedTop = useRef(snap.undo.at(-1)?.id);       // only changesets made while this editor is open
   const topId = snap.undo.at(-1)?.id;
-  const topMine = !!snap.undo.at(-1) && (snap.undo.at(-1)!.commands.some(c => c.target === key) || routedFrom.current.has(snap.undo.at(-1)!.id));
+  const topMine = !!topId && (rx.ownsChangeset ? rx.ownsChangeset(topId, id) : snap.undo.at(-1)!.commands.some(c => c.target === key));
   useEffect(() => {
     if (!topId || !topMine || !rx.lastImpact || readOnly || topId === mountedTop.current) { setImpact(null); return; }
     let live = true;
@@ -237,11 +239,17 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const stable = useMemo(() => {
     const guard = (fn: () => void) => { try { fn(); live.current.setError(null); } catch (e) { live.current.setError((e as Error).message); } };
     /** Undo / redo limited to this part's changes (undoScope); out of scope → a status message. */
-    const step = (dir: 'undo' | 'redo') => { if (!scopedStep(runtime, scope() as never, dir)) notify({ kind: 'result', text: live.current.t(OUT_OF_SCOPE_KEY) }); };
+    const nameOf = (part: string) => (part ? runtime.getSnapshot().current?.components[part]?.component.name ?? part : live.current.t('undo.projectPart'));
+    /** Undo / redo of this part's own changes (per-part undo); `changeset` = exactly that change. A refused step → a
+     *  status message saying why (e.g. "Undo first: … in …"); nothing changes. */
+    const step = (dir: 'undo' | 'redo', changeset?: string) => {
+      const issue = scopedStep(runtime as never, scope() as never, dir, nameOf, changeset);
+      if (issue) notify({ kind: 'result', text: live.current.t(issue.key as never, issue.params as never) });
+    };
     /** Result of the user's own action → status bar; Undo stays bound to the change it reports. */
     const report = (text: Text, opts?: { undo?: boolean }) => {
       const cs = opts?.undo ? runtime.getSnapshot().undo.at(-1)?.id : undefined;
-      notify({ kind: 'result', text: msg(live.current.locale, text), ...(cs ? { undo: () => { if (runtime.getSnapshot().undo.at(-1)?.id === cs) step('undo'); } } : {}) });
+      notify({ kind: 'result', text: msg(live.current.locale, text), ...(cs ? { undo: () => step('undo', cs) } : {}) });
       const st = notifier.get().status;
       lastReport.current = st ? { seq: st.seq, cs } : null;
     };
@@ -253,7 +261,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     };
     /** hostExtras.decide (S4c): a decision about this part → Notifications + its banner. */
     const decide = (d: Parameters<typeof decidePart>[2]) => decidePart(notifier, live.current.id, d);
-    return { guard, step, report, routeNotify, decide };
+    return { guard, step, report, routeNotify, decide, nameOf };
   }, [runtime]); // eslint-disable-line react-hooks/exhaustive-deps
   const { guard } = stable;
   const raiseImpactDecision = useRef((_: LastImpact) => undefined as void);
@@ -327,7 +335,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       if (!st) throw new Error('dispatchTo: no workspace is open');
       const r = checkRoute(st, c.id, component);
       if (!r.ok) throw new Error(r.reason);
-      guard(() => { const csId = drawn(() => runtime.dispatch({ type, target: `${ws}/${r.target}`, payload, label: opts?.label, claim: opts?.claim })); routedFrom.current.add(csId); markRouted(csId, { ws, id: c.id }); });
+      guard(() => { drawn(() => runtime.dispatch({ type, target: `${ws}/${r.target}`, payload, label: opts?.label, claim: opts?.claim })); });
     },
     openComponent: (component: string, select?: Urn[]) => {
       const { workspace, id: target } = routeTargetId(component, ws);
@@ -338,7 +346,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
     sourcePayload: (connectorId: string) => unfilteredSource(c.connectors, outputs, connectorId),
     transact: (label: string, cmds: EditorCommand[]) => {
-      try { const tid = runtime.transact(label, normalizeEditorCommands(ws, c.id, cmds)); markRouted(tid, { ws, id: c.id }); setError(null); return tid; }
+      try { const tid = own(() => runtime.transact(label, normalizeEditorCommands(ws, c.id, cmds))); setError(null); return tid; }
       catch (e) { setError((e as Error).message); return ''; }
     },
   };
@@ -445,7 +453,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const fix = (p: Problem) => {
     if (!p.fix || readOnly) return;
     // a fix of a remark shown here may target another part (a façade's member): undoable from here (S6a)
-    guard(() => { markRouted(runtime.dispatch(fixCommand(p.fix!) as never), { ws, id: c.id }); stable.report(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
+    guard(() => { own(() => runtime.dispatch(fixCommand(p.fix!) as never)); stable.report(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
   };
   const propsSlot = v2Chrome?.panes.props;
   const panes: FramePane[] = [
@@ -471,7 +479,6 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   ];
 
   // ---- status bar ----
-  const undoTop = snap.undo.at(-1), redoTop = snap.redo.at(-1);
   // E06-F03-S02: a change that touched pinned / locked parts or a large cost → a decision (Notifications + part banner)
   raiseImpactDecision.current = (li: LastImpact) => {
     const names = (xs: string[]) => xs.map(x => snap.current?.components[x]?.component.name ?? x).join(', ');
@@ -481,7 +488,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       Math.abs(li.costDelta) > 0 ? t('imp.cost', { d: li.costDelta.toFixed(0) }) : '',
     ].filter(Boolean).join(' ');
     notify({ kind: 'decision', id: `impact-${li.changeset.id}`, part: c.id, title: t('imp.modalTitle'), body, actions: [
-      { label: t('imp.undo'), run: () => { if (runtime.getSnapshot().undo.at(-1)?.id === li.changeset.id) stable.step('undo'); } },
+      { label: t('imp.undo'), run: () => stable.step('undo', li.changeset.id) },
       { label: t('imp.showWhat'), run: () => setShowWhat(true) },
       { label: t('imp.keep'), run: () => undefined, primary: true },
     ] });
@@ -493,14 +500,20 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const facts = (chrome.status.facts ?? []).filter(f => !f.pro || mode === 'pro').map(f => ({ id: f.id, text: msg(locale, f.text), tone: f.tone }));
   // the notifier's status message (result / refreshed): Undo only while the reported change is the top of the stack
   const st = notices.status;
-  const stale = !!st && lastReport.current?.seq === st.seq && !!lastReport.current.cs && undoTop?.id !== lastReport.current.cs;
+  const stale = !!st && lastReport.current?.seq === st.seq && !!lastReport.current.cs && !checkStep(runtime as never, 'undo', { changeset: lastReport.current.cs }).ok;
   const report: StatusReport | null = alert ? { id: alert.seq, text: alert.text, tone: 'danger' } : st ? {
     id: st.seq, text: msg(locale, st.text) + (st.count > 1 ? ` (×${st.count})` : ''),
     ...(st.action && !stale ? { undo: () => { st.action!.run(); notifier.clearStatus(st.seq); }, actionLabel: msg(locale, st.action.label) } : {}),
   } : null;
 
-  const undo = { run: () => stable.step('undo'), reason: readOnly ? t('ed2.readOnlyReason') : !inEditorScope(undoTop, { ws, id: c.id }) ? t('ed2.nothingToUndo') : undefined };
-  const redo = { run: () => stable.step('redo'), reason: readOnly ? t('ed2.readOnlyReason') : !inEditorScope(redoTop, { ws, id: c.id }) ? t('ed2.nothingToRedo') : undefined };
+  // per-part undo: the reason says what to undo first when a multi-part change waits for another part
+  const stepReason = (dir: 'undo' | 'redo') => {
+    if (readOnly) return t('ed2.readOnlyReason');
+    const issue = issueOf(checkStep(runtime as never, dir, { part: c.id }), dir, c.id, stable.nameOf);
+    return issue ? t(issue.key as never, issue.params as never) : undefined;
+  };
+  const undo = { run: () => stable.step('undo'), reason: stepReason('undo') };
+  const redo = { run: () => stable.step('redo'), reason: stepReason('redo') };
 
   const onCanvasKeyDown = (e: ReactKeyboardEvent) => {
     if (legacy || readOnly || !toolKeyTarget(e)) return;

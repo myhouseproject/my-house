@@ -185,6 +185,20 @@ on the right of the ribbon; the pane switcher; the status bar's right side ("Upd
 changes**", "Matches the floor plan · **Show dependencies**", "Units: mm"); zoom controls; the Check and Comments
 panes.
 
+**Undo per part** (owner decision, finding m-c). In an editor, Undo / Redo (ribbon, `Ctrl Z` / `Ctrl Shift Z` /
+`Ctrl Y`, the status bar's report Undo) step back and forward through *that part's own* changes, even when other
+parts were edited since – like most design tools. A part's own changes are the changes that altered it plus the
+changes made from its editor (a façade such as the bathroom routes its edits to its member parts). A change that
+touched several parts at once (one transaction, a routed edit, "Undo this change everywhere", a template, connect +
+pin) is one unit: undoing it from any of them undoes it everywhere – but only when no later change touched one of
+those parts; otherwise Undo is disabled with the reason "Undo first: *change* in *part*". Redo is symmetric ("Redo
+first: …"); a new edit clears the redo of the parts it touched only. An undo is the inverse applied to the current
+state and validated; when a later change depends on it (for example a connection to the part it created), it is
+refused with a message and nothing changes. The creation of the part itself is not undone from its own editor
+("Undo it from the project page or its History"). Ctrl K's Undo / Redo follow the same rule. A message's Undo (toast, status
+bar) always undoes the change it reports. Outside an editor Undo / Redo stay project-wide (newest first);
+History keeps the real order. Rules and data: `app/src/runtime/partUndo.ts`, docs/dev/editor-contract.md.
+
 ### 4.2 Ribbon
 
 - **One 40 px row** (host-canvas density, E02-F01-S02): tabs, then the active tab's commands, then the trailing
