@@ -20,16 +20,20 @@ import { fieldLabel } from './labels';
 import { checkUnits, formatUnit } from './units';
 import { compileVirtual } from './virtual';
 import './schedule.css';
+import { tr, type ScKey } from './strings';
+import type { Locale } from '../../sdk/i18n';
+
+type T = (k: ScKey, v?: Record<string, string | number>) => string;
 
 const ICON = {
   template: 'M4 4h16v16H4zM4 9h16M10 4v16', sortAsc: 'M7 4v16M7 4l-3 3M7 4l3 3M13 8h7M13 12h5M13 16h3', group: 'M4 5h16M7 10h13M7 15h13M4 5v14',
   hide: 'M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM4 4l16 16', totals: 'M6 4h12l-7 8 7 8H6', export: 'M12 3v12M7 10l5 5 5-5M5 21h14', check: 'M5 12l5 5 9-10',
   columns: 'M4 4h16v16H4zM9 4v16M15 4v16',
 };
-const READ_ONLY = { reason: 'This is a past version – it cannot be changed.' } as const;
-const STATUS_LABEL: Record<string, string> = { measured: 'measured', ordered: 'ordered', project: 'design', assumed: 'assumed', to_verify: 'to verify', derived: 'derived' };
+const STATUS_KEYS = ['measured', 'ordered', 'project', 'assumed', 'to_verify', 'derived'];
+const statusLabel = (t: T, st: string) => (STATUS_KEYS.includes(st) ? t(`s.${st}` as ScKey) : st);
 const INPUT_OF: Record<string, string> = { semantic: 'semantic', joinery: 'semantic', finishes: 'finishes', tiles: 'finishes' };
-const rowsTxt = (n: number) => `${n} ${n === 1 ? 'row' : 'rows'}`;
+const rowsTxt = (t: T, n: number) => t(n === 1 ? 'g.rows1' : 'g.rowsN', { n });
 const weak = (s?: string) => s === 'assumed' || s === 'to_verify';
 const num = (v: unknown, d = 2) => (typeof v === 'number' ? v.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }) : String(v ?? ''));
 /** Stored titles from before ux-v2 (Polish template titles) are shown in English. */
@@ -58,11 +62,11 @@ type GridRow =
   | { kind: 'total' };
 
 interface GridProps {
-  table: Table; title: string; label: string; sort: SchedulePart['sort']; totals: boolean; selected: string | null;
+  t: T; table: Table; title: string; label: string; sort: SchedulePart['sort']; totals: boolean; selected: string | null;
   onSort(col: string): void; onSelect(id: string): void; onOpen(id: string): void; onActiveColumn(col: string | null): void; cellTitle(r: Table['rows'][number], col: string): string;
 }
 /** WAI-ARIA data grid (https://www.w3.org/WAI/ARIA/apg/patterns/grid/): one tab stop, the active cell moves by keyboard. */
-const Grid = memo(function Grid({ table, title, label, sort, totals, selected, onSort, onSelect, onOpen, onActiveColumn, cellTitle }: GridProps) {
+const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected, onSort, onSelect, onOpen, onActiveColumn, cellTitle }: GridProps) {
   if (typeof window !== 'undefined') { const w = window as unknown as { __mhCount?: Record<string, number> }; if (w.__mhCount) w.__mhCount.scGrid = (w.__mhCount.scGrid ?? 0) + 1; }
   const cols = table.columns;
   const rows = useMemo<GridRow[]>(() => {
@@ -127,7 +131,7 @@ const Grid = memo(function Grid({ table, title, label, sort, totals, selected, o
             <td role="gridcell" colSpan={cols.length} aria-colspan={cols.length} {...cellProps(ri, 0)}>{gr.label}</td></tr>;
           if (gr.kind === 'sub') return <tr key={`s${gr.key}`} role="row" aria-rowindex={ri + 1} className={`sc-sub d${gr.depth}`}>
             {cols.map((col, ci) => <td key={col.id} role="gridcell" className={col.type === 'number' ? 'r num' : ''} {...cellProps(ri, ci)}>
-              {typeof gr.totals[col.id] === 'number' ? num(gr.totals[col.id], col.digits) : ci === 0 ? `Total ${gr.label}` : ''}</td>)}</tr>;
+              {typeof gr.totals[col.id] === 'number' ? num(gr.totals[col.id], col.digits) : ci === 0 ? t('g.totalOf', { label: gr.label }) : ''}</td>)}</tr>;
           const row = gr.row;
           return <tr key={row.id} role="row" aria-rowindex={ri + 1} aria-selected={selected === row.id} className={selected === row.id ? 'is-selected' : ''}
             onClick={() => onSelect(row.id)} onDoubleClick={() => onOpen(row.id)} data-row={row.id}>
@@ -135,11 +139,11 @@ const Grid = memo(function Grid({ table, title, label, sort, totals, selected, o
               const st = row.cellStatus?.[col.id] ?? row.status;
               return <td key={col.id} role="gridcell" aria-readonly="true" className={(col.type === 'number' ? 'r num' : '') + (weak(st) ? ' sc-assumed' : '')} title={cellTitle(row, col.id)} {...cellProps(ri, ci)}>
                 {ci === 0 && row.status && <ProvenanceGlyph status={row.status} locale="en" variant="dot" />}
-                {weak(st) && <span className="sc-dot" aria-label={STATUS_LABEL[st!]}>●</span>}{value(col, row.cells[col.id])}</td>;
+                {weak(st) && <span className="sc-dot" aria-label={statusLabel(t, st!)}>●</span>}{value(col, row.cells[col.id])}</td>;
             })}</tr>;
         })}</tbody>
         {totals && <tfoot><tr role="row" aria-rowindex={rows.length} className="sc-total">{cols.map((col, ci) => <td key={col.id} role="gridcell" className={col.type === 'number' ? 'r num' : ''} {...cellProps(rows.length - 1, ci)}>
-          {typeof table.totals[col.id] === 'number' ? num(table.totals[col.id], col.digits) : ci === 0 ? 'Total' : ''}</td>)}</tr></tfoot>}
+          {typeof table.totals[col.id] === 'number' ? num(table.totals[col.id], col.digits) : ci === 0 ? t('g.total') : ''}</td>)}</tr></tfoot>}
       </table>
     </div>);
 });
@@ -154,12 +158,15 @@ export default function ScheduleEditor(props: EditorProps) {
   const title = displayTitle(def.title);
   const [activeCol, setActiveCol] = useState<string | null>(null);
   const run = (type: string, payload: unknown) => { if (!ro) dispatch(type, payload as never); };
+  const L = (props.locale ?? 'en') as Locale;
+  const t = useCallback<T>((k, v) => tr(L, k, v), [L]);
+  const READ_ONLY = { reason: t('c.readOnly') };
 
   // 'Edit at source': the row's owner, else the component connected to the template's input
   const inputSource = component.component.connectors.find(k => k.target.port === INPUT_OF[tpl.source ?? 'semantic'])?.source.component;
   const sourceOf = (r: Table['rows'][number]) => r.source ?? (inputSource ? { component: String(inputSource).split('/').pop()!, element: r.id } : undefined);
   const nameOf = (id: string) => project.components[id]?.component.name ?? id;
-  const latest = useRef({ table, def, tpl, sourceOf, nameOf, ro }); latest.current = { table, def, tpl, sourceOf, nameOf, ro };
+  const latest = useRef({ table, def, tpl, sourceOf, nameOf, ro, t }); latest.current = { table, def, tpl, sourceOf, nameOf, ro, t };
   const onSort = useCallback((column: string) => { const { def: d, ro: r } = latest.current; if (!r) dispatch('schedule.sortBy', { column, dir: d.sort.column === column && d.sort.dir === 'asc' ? 'desc' : 'asc' } as never); }, [dispatch]);
   const onSelect = useCallback((id: string) => select([id]), [select]);
   const onOpen = useCallback((id: string) => {
@@ -167,67 +174,69 @@ export default function ScheduleEditor(props: EditorProps) {
     if (s && openComponent) openComponent(s.component, [s.element]);
   }, [openComponent]);
   const cellTitle = useCallback((r: Table['rows'][number], colId: string) => {
-    const { tpl: t, def: d, sourceOf: so, nameOf: no } = latest.current;
-    const c = [...t.columns, ...d.columns].find(x => x.id === colId) as { label?: { en: string }; unit?: string } | undefined;
+    const { tpl: tp, def: d, sourceOf: so, nameOf: no, t } = latest.current;
+    const c = [...tp.columns, ...d.columns].find(x => x.id === colId) as { label?: { en: string }; unit?: string } | undefined;
     const s = so(r), st = r.cellStatus?.[colId] ?? r.status;
-    return [`${c?.label?.en ?? colId}${c?.unit ? ` [${c.unit}]` : ''}`, s ? `Source: ${no(s.component)} → ${s.element.split('#').pop()}` : '', st ? `Status: ${STATUS_LABEL[st] ?? st}` : '', 'Shift Enter or double-click: open at the source'].filter(Boolean).join('\n');
+    return [`${c?.label?.en ?? colId}${c?.unit ? ` [${c.unit}]` : ''}`, s ? t('g.cellSource', { part: no(s.component), element: s.element.split('#').pop()! }) : '', st ? t('g.cellStatus', { status: statusLabel(t, st) }) : '', t('g.cellOpen')].filter(Boolean).join('\n');
   }, []);
 
   const fileName = (ext: string) => title.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase() + '.' + ext;
-  const exportCsv = () => { if (!table) return; download(fileName('csv'), '﻿' + toCsv(table, 'en'), 'text/csv;charset=utf-8'); frame?.report?.(`Exported ${table.rows.length} rows as CSV.`); };
+  const exportCsv = () => { if (!table) return; download(fileName('csv'), '﻿' + toCsv(table, 'en'), 'text/csv;charset=utf-8'); frame?.report?.(t('c.exportedCsv', { rows: rowsTxt(t, table.rows.length) })); };
   const exportXlsx = async () => {
     if (!table) return;
-    const { toXlsx } = await import('./xlsx');              // lazy: the writer stays out of the editor chunk
+    let toXlsx: typeof import('./xlsx').toXlsx;
+    try { ({ toXlsx } = await import('./xlsx')); }        // lazy: the writer stays out of the editor chunk
+    catch (e) { console.error(e); frame?.notify?.(t('c.xlsxFailed'), 'warning'); return; }
     download(fileName('xlsx'), toXlsx(table, 'en') as BlobPart, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    frame?.report?.(`Exported ${table.rows.length} rows as Excel (XLSX).`);
+    frame?.report?.(t('c.exportedXlsx', { rows: rowsTxt(t, table.rows.length) }));
   };
   const colLabel = (id: string | null) => (id ? table?.columns.find(c => c.id === id)?.label.en ?? id : '');
-  const noCol = !activeCol ? { reason: 'Move to a cell of the column first (arrow keys or a click).' } : undefined;
-  const empty = !table?.rows.length ? { reason: 'The schedule has no rows yet.' } : undefined;
+  const noCol = !activeCol ? { reason: t('c.noCol') } : undefined;
+  const empty = !table?.rows.length ? { reason: t('c.noRows') } : undefined;
 
   useEditorChrome(props, () => ({
     tabs: [
-      { id: 'schedule', label: 'Schedule', commands: [
-        { id: 'schedule.template', label: 'Template', icon: ICON.template, kind: 'menu', ...(ro ? { disabled: READ_ONLY } : {}),
-          items: TEMPLATES.map(k => ({ id: `schedule.tpl-${k}`, label: TEMPLATE_DEFS[k].label.en, icon: ICON.template, active: k === def.template, run: () => run('schedule.setTemplate', { template: k as Template }) })) },
-        { id: 'schedule.sort', label: 'Sort', keywords: ['sort by this column'], icon: ICON.sortAsc, groupStart: true, run: () => activeCol && onSort(activeCol), ...(ro ? { disabled: READ_ONLY } : noCol ? { disabled: noCol } : {}) },
-        { id: 'schedule.group', label: 'Group by', keywords: ['group by this column'], icon: ICON.group, run: () => activeCol && run('schedule.setGroupBy', { columns: [...def.groupBy.filter(g => g !== activeCol), activeCol].slice(-3) }), ...(ro ? { disabled: READ_ONLY } : noCol ? { disabled: noCol } : {}) },
-        { id: 'schedule.hide', label: 'Hide column', keywords: ['hide this column'], icon: ICON.hide, run: () => { if (activeCol) { run('schedule.showColumn', { id: activeCol, visible: false }); frame?.report?.(`Column “${colLabel(activeCol)}” hidden – show it again in Properties › More settings.`, { undo: true }); } }, ...(ro ? { disabled: READ_ONLY } : noCol ? { disabled: noCol } : {}) },
-        { id: 'schedule.totals', label: 'Totals', icon: ICON.totals, kind: 'tool', active: def.totals, groupStart: true, run: () => run('schedule.setTotals', { on: !def.totals }), ...(ro ? { disabled: READ_ONLY } : {}) },
-        { id: 'schedule.columns', label: 'Columns', icon: ICON.columns, run: () => frame?.openPane?.('props'), keywords: ['columns and filters', 'fields', 'filter', 'calculated field'] },
+      { id: 'schedule', label: t('c.tab'), commands: [
+        { id: 'schedule.template', label: t('c.template'), icon: ICON.template, kind: 'menu', ...(ro ? { disabled: READ_ONLY } : {}),
+          items: TEMPLATES.map(k => ({ id: `schedule.tpl-${k}`, label: TEMPLATE_DEFS[k].label[L], icon: ICON.template, active: k === def.template, run: () => run('schedule.setTemplate', { template: k as Template }) })) },
+        { id: 'schedule.sort', label: t('c.sort'), keywords: ['sort by this column'], icon: ICON.sortAsc, groupStart: true, run: () => activeCol && onSort(activeCol), ...(ro ? { disabled: READ_ONLY } : noCol ? { disabled: noCol } : {}) },
+        { id: 'schedule.group', label: t('c.group'), keywords: ['group by this column'], icon: ICON.group, run: () => activeCol && run('schedule.setGroupBy', { columns: [...def.groupBy.filter(g => g !== activeCol), activeCol].slice(-3) }), ...(ro ? { disabled: READ_ONLY } : noCol ? { disabled: noCol } : {}) },
+        { id: 'schedule.hide', label: t('c.hide'), keywords: ['hide this column'], icon: ICON.hide, run: () => { if (activeCol) { run('schedule.showColumn', { id: activeCol, visible: false }); frame?.report?.(t('c.hidden', { name: colLabel(activeCol) }), { undo: true }); } }, ...(ro ? { disabled: READ_ONLY } : noCol ? { disabled: noCol } : {}) },
+        { id: 'schedule.totals', label: t('c.totals'), icon: ICON.totals, kind: 'tool', active: def.totals, groupStart: true, run: () => run('schedule.setTotals', { on: !def.totals }), ...(ro ? { disabled: READ_ONLY } : {}) },
+        { id: 'schedule.columns', label: t('c.columns'), icon: ICON.columns, run: () => frame?.openPane?.('props'), keywords: ['columns and filters', 'fields', 'filter', 'calculated field'] },
       ] },
-      { id: 'check', label: 'Check', commands: [{ id: 'schedule.check', label: 'Check the schedule', icon: ICON.check, run: () => frame?.openPane?.('check'), keywords: ['remarks', 'errors'] }] },
+      { id: 'check', label: t('c.tabCheck'), commands: [{ id: 'schedule.check', label: t('c.check'), icon: ICON.check, run: () => frame?.openPane?.('check'), keywords: ['remarks', 'errors'] }] },
     ],
-    trailing: [{ id: 'schedule.export', label: 'Export', icon: ICON.export, kind: 'menu', keywords: ['csv', 'excel', 'xlsx'], items: [
-      { id: 'schedule.exportCsv', label: 'CSV (comma separated)', icon: ICON.export, run: exportCsv, ...(empty ? { disabled: empty } : {}) },
-      { id: 'schedule.exportXlsx', label: 'Excel (XLSX)', icon: ICON.export, run: () => { void exportXlsx(); }, ...(empty ? { disabled: empty } : {}) },
+    trailing: [{ id: 'schedule.export', label: t('c.export'), icon: ICON.export, kind: 'menu', keywords: ['csv', 'excel', 'xlsx'], items: [
+      { id: 'schedule.exportCsv', label: t('c.csv'), icon: ICON.export, run: exportCsv, ...(empty ? { disabled: empty } : {}) },
+      { id: 'schedule.exportXlsx', label: t('c.xlsx'), icon: ICON.export, run: () => { void exportXlsx(); }, ...(empty ? { disabled: empty } : {}) },
     ] }],
     panes: {
-      props: { subtitle: `${tpl.label.en} · ${title}`, render: c => <ScheduleProps def={def} readOnly={ro || c.readOnly} mode={c.mode} run={run} /> },
+      props: { subtitle: `${tpl.label[L]} · ${title}`, render: c => <ScheduleProps t={t} L={L} def={def} readOnly={ro || c.readOnly} mode={c.mode} run={run} /> },
     },
     status: {
-      hint: !table?.rows.length ? 'No rows yet – connect the building model in Dependencies, or change the filters.'
-        : activeCol ? `Column ${colLabel(activeCol)}. Enter on a heading sorts; Enter on a row selects it; Shift Enter opens it at the source.` : 'Arrow keys move between cells. Cells are computed from the sources (read-only).',
-      facts: [{ id: 'rows', text: rowsTxt(table?.rows.length ?? 0) }, ...(ro ? [{ id: 'ro', text: 'Read-only', tone: 'warning' as const }] : [])],
+      hint: !table?.rows.length ? t('c.hintEmpty')
+        : activeCol ? t('c.hintCol', { name: colLabel(activeCol) }) : t('c.hintGrid'),
+      facts: [{ id: 'rows', text: rowsTxt(t, table?.rows.length ?? 0) }, ...(ro ? [{ id: 'ro', text: t('c.factRo'), tone: 'warning' as const }] : [])],
     },
-    canvasSummary: table?.rows.length ? `${title}: ${rowsTxt(table.rows.length)}, ${table.columns.length} columns${table.groups?.length ? `, grouped by ${def.groupBy.map(colLabel).join(' and ')}` : ''}.` : `${title}: no rows yet.`,
+    canvasSummary: table?.rows.length ? t(table.groups?.length ? 'c.summaryGrouped' : 'c.summary', { title, rows: rowsTxt(t, table.rows.length), cols: table.columns.length, by: def.groupBy.map(colLabel).join(', ') }) : t('c.summaryEmpty', { title }),
     elementLabel: urn => { const r = table?.rows.find(x => x.id === urn); return r ? String(r.cells[table!.columns[0]?.id] ?? '') : undefined; },
   }));
 
-  const regionProps = { 'data-canvas-focus': '', tabIndex: -1, role: 'region', 'aria-label': `${title} – data grid` } as const;
+  const regionProps = { 'data-canvas-focus': '', tabIndex: -1, role: 'region', 'aria-label': t('c.region', { title }) } as const;
   const virtual = !!tpl.source && tpl.source !== 'semantic' && tpl.source !== 'joinery';
   return (
     <div className="sc" {...regionProps} onFocus={e => { if (e.target === e.currentTarget) e.currentTarget.querySelector<HTMLElement>('[role=grid] [tabindex="0"]')?.focus(); }}>
       {!table || !table.rows.length
-        ? <StateView kind="empty" title={title} text={virtual ? 'No rows. Connect the tile layout (finishes) and the product catalogue in Dependencies – or change the filters.' : 'No rows. Connect the building model in Dependencies – or change the filters in Properties.'} />
-        : <Grid table={table} title={title} label={`${tpl.label.en} · ${rowsTxt(table.rows.length)} · read-only, computed from the sources`} sort={def.sort} totals={def.totals}
+        ? <StateView kind="empty" title={title} text={t(virtual ? 'c.emptyVirtual' : 'c.emptySemantic')} />
+        : <Grid t={t} table={table} title={title} label={t('g.label', { template: tpl.label[L], rows: rowsTxt(t, table.rows.length) })} sort={def.sort} totals={def.totals}
           selected={props.selection[0] ?? null} onSort={onSort} onSelect={onSelect} onOpen={onOpen} onActiveColumn={setActiveCol} cellTitle={cellTitle} />}
     </div>);
 }
 
-function ExprError({ error }: { error: { en: string; at: number } | null }) {
+function ExprError({ t, L, error }: { t: T; L: Locale; error: { en: string; pl: string; at: number } | null }) {
   if (!error) return null;
-  return <p className="sc-err" role="alert">{error.en}{error.at ? ` · character ${error.at + 1}` : ''}</p>;
+  return <p className="sc-err" role="alert">{L === 'pl' ? error.pl : error.en}{error.at ? ` · ${t('p.char', { n: error.at + 1 })}` : ''}</p>;
 }
 
 /** A text field that writes only what was typed (Enter or leaving it); Esc restores. */
@@ -240,7 +249,7 @@ function DraftText({ label, stored, onSave, disabled }: { label: string; stored:
     onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { e.stopPropagation(); st.current = { v: stored, typed: false }; redraw(); } }} />;
 }
 
-function ScheduleProps({ def, readOnly, mode, run }: { def: SchedulePart; readOnly: boolean; mode: 'basic' | 'pro'; run(type: string, payload: unknown): void }) {
+function ScheduleProps({ t, L, def, readOnly, mode, run }: { t: T; L: Locale; def: SchedulePart; readOnly: boolean; mode: 'basic' | 'pro'; run(type: string, payload: unknown): void }) {
   const tpl = TEMPLATE_DEFS[def.template];
   const virtual = !!tpl.source && tpl.source !== 'semantic';
   const [filter, setFilter] = useState(def.filter);
@@ -254,7 +263,7 @@ function ScheduleProps({ def, readOnly, mode, run }: { def: SchedulePart; readOn
     else { const c = checkRow(colExpr, tpl.table); if (!c.ok) return c; }
     return checkUnits(colExpr, columnUnit(tpl), colUnit.trim() || undefined);
   }, [colExpr, colUnit, tpl, virtual]);
-  const allCols = [...tpl.columns.map(c => ({ id: c.id, label: c.label.en, custom: false })), ...def.columns.filter(c => !tpl.columns.some(x => x.id === c.id)).map(c => ({ id: c.id, label: c.label.en, custom: true }))];
+  const allCols = [...tpl.columns.map(c => ({ id: c.id, label: c.label[L], custom: false })), ...def.columns.filter(c => !tpl.columns.some(x => x.id === c.id)).map(c => ({ id: c.id, label: c.label[L], custom: true }))];
   const rank = (id: string) => { const i = def.order.indexOf(id); return i < 0 ? def.order.length + allCols.findIndex(c => c.id === id) : i; };
   const ordered = [...allCols].sort((a, b) => rank(a.id) - rank(b.id));
   const move = (id: string, to: number) => { const ids = ordered.map(c => c.id).filter(x => x !== id); ids.splice(Math.max(0, Math.min(ids.length, to)), 0, id); run('schedule.setOrder', { order: ids }); };
@@ -267,53 +276,53 @@ function ScheduleProps({ def, readOnly, mode, run }: { def: SchedulePart; readOn
   const colOpts = allCols.map(c => ({ value: c.id, label: c.label }));
   return <div className="sc-props">
     <PropsSection tier="main">
-      <Select label="Template" value={def.template} disabled={readOnly} onChange={v => run('schedule.setTemplate', { template: v as Template })} options={TEMPLATES.map(k => ({ value: k, label: TEMPLATE_DEFS[k].label.en }))} />
-      <DraftText label="Title" stored={displayTitle(def.title)} disabled={readOnly} onSave={v => run('schedule.setTitle', { title: v })} />
-      <Select label="Group by" value={def.groupBy[0] ?? ''} disabled={readOnly} onChange={v => run('schedule.setGroupBy', { columns: v ? [v, ...def.groupBy.slice(1).filter(g => g !== v)] : [] })} options={[{ value: '', label: 'No grouping' }, ...colOpts]} />
-      <Checkbox label="Totals" checked={def.totals} disabled={readOnly} onChange={v => run('schedule.setTotals', { on: v })} />
-      {(tpl.source === 'finishes' || tpl.source === 'tiles') && <DraftText label="Layout variant (empty = the active one)" stored={def.option ?? ''} disabled={readOnly} onSave={v => run('schedule.setOption', { option: v || null })} />}
+      <Select label={t('p.template')} value={def.template} disabled={readOnly} onChange={v => run('schedule.setTemplate', { template: v as Template })} options={TEMPLATES.map(k => ({ value: k, label: TEMPLATE_DEFS[k].label[L] }))} />
+      <DraftText label={t('p.title')} stored={displayTitle(def.title)} disabled={readOnly} onSave={v => run('schedule.setTitle', { title: v })} />
+      <Select label={t('p.groupBy')} value={def.groupBy[0] ?? ''} disabled={readOnly} onChange={v => run('schedule.setGroupBy', { columns: v ? [v, ...def.groupBy.slice(1).filter(g => g !== v)] : [] })} options={[{ value: '', label: t('p.noGroup') }, ...colOpts]} />
+      <Checkbox label={t('p.totals')} checked={def.totals} disabled={readOnly} onChange={v => run('schedule.setTotals', { on: v })} />
+      {(tpl.source === 'finishes' || tpl.source === 'tiles') && <DraftText label={t('p.option')} stored={def.option ?? ''} disabled={readOnly} onSave={v => run('schedule.setOption', { option: v || null })} />}
     </PropsSection>
-    <PropsSection tier="more" kind="schedule-fields" title="Columns and filters" marked={def.hidden.length > (tpl.hidden?.length ?? 0) || def.filters.length > 0 || !!def.filter || def.columns.length > 0}>
-      <fieldset className="sc-fs"><legend>Columns</legend>
+    <PropsSection tier="more" kind="schedule-fields" title={t('p.more')} marked={def.hidden.length > (tpl.hidden?.length ?? 0) || def.filters.length > 0 || !!def.filter || def.columns.length > 0}>
+      <fieldset className="sc-fs"><legend>{t('p.columns')}</legend>
         <ul className="sc-list">{ordered.map((c, i) => <li key={c.id}>
-          <Checkbox label={`${c.label}${c.custom ? ' (calculated)' : ''}`} checked={!def.hidden.includes(c.id)} disabled={readOnly} onChange={v => run('schedule.showColumn', { id: c.id, visible: v })} />
+          <Checkbox label={c.custom ? t('p.calculated', { name: c.label }) : c.label} checked={!def.hidden.includes(c.id)} disabled={readOnly} onChange={v => run('schedule.showColumn', { id: c.id, visible: v })} />
           <span className="sc-acts">
-            <Button size="sm" variant="ghost" disabled={readOnly || i === 0} aria-label={`Move up: ${c.label}`} onClick={() => move(c.id, i - 1)}>↑</Button>
-            <Button size="sm" variant="ghost" disabled={readOnly || i === ordered.length - 1} aria-label={`Move down: ${c.label}`} onClick={() => move(c.id, i + 1)}>↓</Button>
-            {c.custom && <Button size="sm" variant="ghost" disabled={readOnly} aria-label={`Remove column ${c.label}`} onClick={() => run('schedule.removeColumn', { id: c.id })}>Remove</Button>}
+            <Button size="sm" variant="ghost" disabled={readOnly || i === 0} aria-label={t('p.up', { name: c.label })} onClick={() => move(c.id, i - 1)}>↑</Button>
+            <Button size="sm" variant="ghost" disabled={readOnly || i === ordered.length - 1} aria-label={t('p.down', { name: c.label })} onClick={() => move(c.id, i + 1)}>↓</Button>
+            {c.custom && <Button size="sm" variant="ghost" disabled={readOnly} aria-label={t('p.removeCol', { name: c.label })} onClick={() => run('schedule.removeColumn', { id: c.id })}>{t('p.remove')}</Button>}
           </span></li>)}</ul>
-        {extraFields.length > 0 && <Select label="Add a field" value="" disabled={readOnly} placeholder="Choose a field…"
+        {extraFields.length > 0 && <Select label={t('p.addField')} value="" disabled={readOnly} placeholder={t('p.chooseField')}
           onChange={v => { if (!v) return; const u = columnUnit(tpl)(v); addColumn(fieldLabel(v).replace(/ \[[^\]]+\]$/, ''), v, u ? formatUnit(u) : undefined); }}
           options={extraFields.map(f => ({ value: f.id, label: fieldLabel(f.id) }))} />}
       </fieldset>
-      {[1, 2].map(level => def.groupBy[level - 1] ? <Select key={level} label={`Then group by (level ${level + 1})`} value={def.groupBy[level] ?? ''} disabled={readOnly}
+      {[1, 2].map(level => def.groupBy[level - 1] ? <Select key={level} label={t('p.thenGroup', { n: level + 1 })} value={def.groupBy[level] ?? ''} disabled={readOnly}
         onChange={v => run('schedule.setGroupBy', { columns: [...def.groupBy.slice(0, level), ...(v ? [v] : [])] })} options={[{ value: '', label: '–' }, ...colOpts]} /> : null)}
-      <fieldset className="sc-fs"><legend>Field filters</legend>
+      <fieldset className="sc-fs"><legend>{t('p.filters')}</legend>
         {def.filters.map((f, i) => <div key={i} className="sc-filter"><span>{allCols.find(c => c.id === f.column)?.label ?? fieldLabel(f.column)} {f.op} {String(f.value)}</span>
-          <Button size="sm" variant="ghost" disabled={readOnly} aria-label="Remove filter" onClick={() => run('schedule.setFieldFilters', { filters: def.filters.filter((_, j) => j !== i) })}>Remove</Button></div>)}
+          <Button size="sm" variant="ghost" disabled={readOnly} aria-label={t('p.removeFilter')} onClick={() => run('schedule.setFieldFilters', { filters: def.filters.filter((_, j) => j !== i) })}>{t('p.remove')}</Button></div>)}
         <form className="sc-filter-new" onSubmit={e => { e.preventDefault(); const v = typeof nf.value === 'string' && nf.value.trim() !== '' && Number.isFinite(Number(nf.value.replace(',', '.'))) ? Number(nf.value.replace(',', '.')) : nf.value; run('schedule.setFieldFilters', { filters: [...def.filters, { ...nf, value: v }] }); setNf({ ...nf, value: '' }); }}>
-          <Select label="Column" value={nf.column} disabled={readOnly} onChange={v => setNf({ ...nf, column: v })} options={colOpts} />
-          <Select label="Condition" value={nf.op} disabled={readOnly} onChange={v => setNf({ ...nf, op: v as FieldFilter['op'] })} options={(['=', '!=', '<', '<=', '>', '>=', 'contains'] as const).map(o => ({ value: o, label: o === 'contains' ? 'contains' : o === '!=' ? '≠' : o }))} />
-          <Input label="Value" value={String(nf.value)} disabled={readOnly} onChange={e => setNf({ ...nf, value: e.target.value })} />
-          <Button size="sm" type="submit" disabled={readOnly || String(nf.value).trim() === ''}>Add filter</Button>
+          <Select label={t('p.fColumn')} value={nf.column} disabled={readOnly} onChange={v => setNf({ ...nf, column: v })} options={colOpts} />
+          <Select label={t('p.fCond')} value={nf.op} disabled={readOnly} onChange={v => setNf({ ...nf, op: v as FieldFilter['op'] })} options={(['=', '!=', '<', '<=', '>', '>=', 'contains'] as const).map(o => ({ value: o, label: o === 'contains' ? t('p.contains') : o === '!=' ? '≠' : o }))} />
+          <Input label={t('p.fValue')} value={String(nf.value)} disabled={readOnly} onChange={e => setNf({ ...nf, value: e.target.value })} />
+          <Button size="sm" type="submit" disabled={readOnly || String(nf.value).trim() === ''}>{t('p.addFilter')}</Button>
         </form>
       </fieldset>
       {!virtual && <form className="sc-fs" onSubmit={e => { e.preventDefault(); if (filterCheck.ok) run('schedule.setFilter', { filter }); }}>
-        <Input label="Row filter (expression)" hint={def.template === 'rooms' ? "e.g. level = 'L0' and area_m2 > 5" : 'e.g. width_mm > 800'} value={filter} disabled={readOnly} spellCheck={false} aria-invalid={!filterCheck.ok} onChange={e => setFilter(e.target.value)} />
-        <ExprError error={filterCheck.ok ? null : filterCheck.error} />
-        <Button size="sm" type="submit" disabled={readOnly || !filterCheck.ok || filter === def.filter}>Apply the row filter</Button>
+        <Input label={t('p.rowFilter')} hint={t('p.eg', { ex: def.template === 'rooms' ? "level = 'L0' and area_m2 > 5" : 'width_mm > 800' })} value={filter} disabled={readOnly} spellCheck={false} aria-invalid={!filterCheck.ok} onChange={e => setFilter(e.target.value)} />
+        <ExprError t={t} L={L} error={filterCheck.ok ? null : filterCheck.error} />
+        <Button size="sm" type="submit" disabled={readOnly || !filterCheck.ok || filter === def.filter}>{t('p.applyFilter')}</Button>
       </form>}
       <form className="sc-fs" onSubmit={e => { e.preventDefault(); if (colCheck?.ok && colName.trim()) { addColumn(colName.trim(), colExpr.trim(), colUnit.trim() || undefined); setColName(''); setColExpr(''); setColUnit(''); } }}>
-        <Input label="Calculated field: name" value={colName} disabled={readOnly} maxLength={80} onChange={e => setColName(e.target.value)} />
-        <Input label="Expression" hint={virtual ? 'e.g. buy_m2 - area_m2' : def.template === 'rooms' ? "e.g. sum(Surfaces.netArea_m2 where kind = 'wall') * 1.1" : 'e.g. width_mm * height_mm / 1000000'} value={colExpr} disabled={readOnly} spellCheck={false} aria-invalid={colCheck ? !colCheck.ok : undefined} onChange={e => setColExpr(e.target.value)} />
-        <Input label="Unit" value={colUnit} disabled={readOnly} placeholder="m², mm, %" onChange={e => setColUnit(e.target.value)} />
-        {colCheck?.ok && 'unit' in colCheck && colCheck.unit && <p className="ds-hint">Result in {formatUnit(colCheck.unit, 'en')}</p>}
-        <ExprError error={colCheck && !colCheck.ok ? colCheck.error : null} />
-        <Button size="sm" type="submit" disabled={readOnly || !colCheck?.ok || !colName.trim()}>Add the calculated field</Button>
+        <Input label={t('p.calcName')} value={colName} disabled={readOnly} maxLength={80} onChange={e => setColName(e.target.value)} />
+        <Input label={t('p.expr')} hint={t('p.eg', { ex: virtual ? 'buy_m2 - area_m2' : def.template === 'rooms' ? "sum(Surfaces.netArea_m2 where kind = 'wall') * 1.1" : 'width_mm * height_mm / 1000000' })} value={colExpr} disabled={readOnly} spellCheck={false} aria-invalid={colCheck ? !colCheck.ok : undefined} onChange={e => setColExpr(e.target.value)} />
+        <Input label={t('p.unit')} value={colUnit} disabled={readOnly} placeholder="m², mm, %" onChange={e => setColUnit(e.target.value)} />
+        {colCheck?.ok && 'unit' in colCheck && colCheck.unit && <p className="ds-hint">{t('p.resultIn', { unit: formatUnit(colCheck.unit, L) })}</p>}
+        <ExprError t={t} L={L} error={colCheck && !colCheck.ok ? colCheck.error : null} />
+        <Button size="sm" type="submit" disabled={readOnly || !colCheck?.ok || !colName.trim()}>{t('p.addCalc')}</Button>
       </form>
     </PropsSection>
     <PropsSection tier="technical" mode={mode}>
-      <FieldList className="ds-flist" rows={[['Base table', tpl.table], ...tpl.columns.filter(c => !def.hidden.includes(c.id)).map(c => [c.label.en, c.rule ? `rule: ${c.rule}` : c.expr ?? ''] as [string, string]), ...def.columns.map(c => [c.label.en, c.expr ?? c.measure ?? ''] as [string, string])]} />
+      <FieldList className="ds-flist" rows={[[t('p.baseTable'), tpl.table], ...tpl.columns.filter(c => !def.hidden.includes(c.id)).map(c => [c.label[L], c.rule ? t('p.rule', { rule: c.rule }) : c.expr ?? ''] as [string, string]), ...def.columns.map(c => [c.label[L], c.expr ?? c.measure ?? ''] as [string, string])]} />
     </PropsSection>
   </div>;
 }

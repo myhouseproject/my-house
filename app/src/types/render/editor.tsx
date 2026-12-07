@@ -6,7 +6,7 @@
 //             settings; the stored image in Technical data), List (shots)
 // The renderer (three.js, soft shadows + ambient occlusion) is loaded only when the user renders.
 import './render.css';
-import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, hostExtras, readPart } from '../../sdk';
 import { useEditorChrome } from '../../sdk/frame';
@@ -14,6 +14,10 @@ import { FieldList, Input, ListRows, NumberField, PropsSection, Select, StateVie
 import { PRESETS, RENDER, RenderPart, type Shot } from './model';
 import { defaultOptions, normaliseScene } from './scene/shared/adapter';
 import type { StillResult } from './scene/shared/still';
+import { tr, type RdKey } from './strings';
+import type { Locale } from '../../sdk/i18n';
+
+type T = (k: RdKey, v?: Record<string, string | number>) => string;
 
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 async function sha256Hex(b: Blob): Promise<string | undefined> {
@@ -24,13 +28,12 @@ const ICON = {
   add: 'M12 5v14M5 12h14', render: 'M3 7h4l2-3h6l2 3h4v12H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   publish: 'M12 21V9M7 14l5-5 5 5M5 3h14', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', check: 'M5 12l5 5 9-10',
 };
-const READ_ONLY = { reason: 'This is a past version – it cannot be changed.' } as const;
 
 /** The picture of the shot (memoised: chrome updates never repaint it). */
-const Picture = memo(function Picture({ url, alt, caption, busy }: { url: string; alt: string; caption?: string; busy: boolean }) {
+const Picture = memo(function Picture({ url, alt, caption, busy, t }: { url: string; alt: string; caption?: string; busy: boolean; t: T }) {
   if (typeof window !== 'undefined') { const w = window as unknown as { __mhCount?: Record<string, number> }; if (w.__mhCount) w.__mhCount.rdCanvas = (w.__mhCount.rdCanvas ?? 0) + 1; }
   return <figure className="rd-preview" aria-busy={busy}>
-    {url ? <img src={url} alt={alt} /> : <StateView kind={busy ? 'loading' : 'empty'} compact text={busy ? 'Rendering…' : 'No picture yet – Render (R) makes one.'} />}
+    {url ? <img src={url} alt={alt} /> : <StateView kind={busy ? 'loading' : 'empty'} compact text={t(busy ? 'rendering' : 'noPicture')} />}
     {caption && <figcaption className="ds-hint">{caption}</figcaption>}
   </figure>;
 });
@@ -40,6 +43,9 @@ export default function RenderEditor(props: EditorProps) {
   const frame = frameOf(props);
   const ro = !!frame?.readOnly;
   const host = hostExtras(props);
+  const L = (props.locale ?? 'en') as Locale;
+  const t = useCallback<T>((k, v) => tr(L, k, v), [L]);
+  const READ_ONLY = { reason: t('readOnly') };
   const part = useMemo(() => { const r = RenderPart.safeParse(readPart<RenderPart>(component.parts, RENDER) ?? {}); return r.success ? r.data : { shots: [], published: null, kept: null }; }, [component.parts]);
   const sources = inputs.scene ?? [];
   const [src, setSrc] = useState(0);
@@ -58,30 +64,32 @@ export default function RenderEditor(props: EditorProps) {
   const newShot = (cameraId: string) => {
     const cam = cameras.find(c => c.id === cameraId); if (!cam || ro) return;
     const id = `S${(part.shots.reduce((m, s) => Math.max(m, Number(s.id.replace(/\D/g, '')) || 0), 0) + 1)}`;
-    dispatch('render.putShot', { id, name: cam.name, camera: cam.id, width: 1920, height: 1080, options: { ...(cam.options ?? {}) } } as unknown as Json, { label: `New shot ${cam.name}` });
+    dispatch('render.putShot', { id, name: cam.name, camera: cam.id, width: 1920, height: 1080, options: { ...(cam.options ?? {}) } } as unknown as Json, { label: t('newShotLabel', { name: cam.name }) });
     setSelId(id);
-    frame?.report?.(`Shot “${cam.name}” added. Render (R) makes its picture.`, { undo: true });
+    frame?.report?.(t('added', { name: cam.name }), { undo: true });
   };
   const render = async () => {
     const shot = sel; if (!shot) return;
     const cam = cameras.find(c => c.id === shot.camera);
-    if (!cam) { frame?.notify?.('This shot’s camera is no longer in the 3D scene – choose another camera in Properties.', 'warning'); return; }
-    setBusy(true); frame?.report?.('Rendering…');
+    if (!cam) { frame?.notify?.(t('camMissing'), 'warning'); return; }
+    setBusy(true); frame?.report?.(t('rendering'));
     try {
-      const { renderStill } = await import('./scene/shared/still');       // three.js only when rendering
+      let renderStill: typeof import('./scene/shared/still').renderStill;
+      try { ({ renderStill } = await import('./scene/shared/still')); }    // three.js only when rendering
+      catch (e) { console.error(e); frame?.notify?.(t('rendererFailed'), 'warning'); return; }
       const options = new Map(defaultOptions(scene.options));
       for (const [g, o] of Object.entries(shot.options)) options.set(g, o);
       const r = await renderStill({ scene, camera: cam, width: shot.width, height: shot.height, tier: shot.tier, options, resolve: p => { try { return props.blobUrl(p) || null; } catch { return null; } } });
       setResult(old => { if (old) URL.revokeObjectURL(old.url); return { ...r, url: URL.createObjectURL(r.blob), shot: shot.id, key: keyOf(shot) }; });
-      frame?.report?.(`Rendered ${r.width}×${r.height} in ${(r.ms / 1000).toFixed(1)} s${r.textures.failed ? ` – ${r.textures.failed} textures were not available` : ''}.`);
+      frame?.report?.(t('rendered', { w: r.width, h: r.height, s: (r.ms / 1000).toFixed(1) }) + (r.textures.failed ? t('texturesFailed', { n: r.textures.failed }) : ''));
     } catch (e) {
       console.error(e);
-      frame?.notify?.('The picture could not be rendered on this computer (3D graphics are not available).', 'warning');
+      frame?.notify?.(t('renderFailed'), 'warning');
     } finally { setBusy(false); }
   };
   const fresh = !!result && !!sel && result.shot === sel.id && result.key === keyOf(sel);
   const fileName = (s: Shot) => `${slug(component.component.name)}-${slug(s.name)}-${s.width}x${s.height}.png`;
-  const download = () => { if (!fresh || !sel) return; const a = document.createElement('a'); a.href = result!.url; a.download = fileName(sel); a.click(); frame?.report?.(`Downloaded ${fileName(sel)}.`); };
+  const download = () => { if (!fresh || !sel) return; const a = document.createElement('a'); a.href = result!.url; a.download = fileName(sel); a.click(); frame?.report?.(t('downloaded', { file: fileName(sel) })); };
   const publish = async () => {
     if (!fresh || !sel || ro || !host.stageFile) return;
     setBusy(true);
@@ -91,51 +99,51 @@ export default function RenderEditor(props: EditorProps) {
       const sha = staged.sha256?.replace(/^sha256:/, '') || await sha256Hex(result!.blob);
       const cam = cameras.find(c => c.id === sel.camera);
       dispatch('render.setImage', { shot: sel.id, image: { blob: staged.path, ...(sha && /^[0-9a-f]{64}$/.test(sha) ? { sha256: sha } : {}), width_px: result!.width, height_px: result!.height, at: new Date().toISOString(), ...(cam ? { camera: cam.name.slice(0, 80) } : {}) }, publish: true } as unknown as Json,
-        { label: `Image ${sel.name}` });
-      frame?.report?.('Published as the Image of this part (boards and sheets can use it).', { undo: true });
-    } catch (e) { console.error(e); frame?.notify?.('The picture could not be stored in the project.', 'warning'); } finally { setBusy(false); }
+        { label: t('imageLabel', { name: sel.name }) });
+      frame?.report?.(t('published'), { undo: true });
+    } catch (e) { console.error(e); frame?.notify?.(t('storeFailed'), 'warning'); } finally { setBusy(false); }
   };
-  const remove = () => { if (!sel || ro) return; dispatch('render.removeShot', { id: sel.id }); setSelId(null); frame?.report?.(`Shot “${sel.name}” deleted.`, { undo: true }); };
+  const remove = () => { if (!sel || ro) return; dispatch('render.removeShot', { id: sel.id }); setSelId(null); frame?.report?.(t('deleted', { name: sel.name }), { undo: true }); };
 
   const stored = sel?.image ? (() => { try { return props.blobUrl(sel.image!.blob); } catch { return ''; } })() : '';
-  const noShot = !sel ? { reason: 'Add a shot first: New shot.' } : undefined;
-  const noPic = noShot ?? (!fresh ? { reason: 'Render the shot first.' } : undefined);
-  const renderWhy = noShot ?? (busy ? { reason: 'Rendering…' } : sel && !cameras.some(c => c.id === sel.camera) ? { reason: 'The shot’s camera is not in the 3D scene – choose a camera in Properties.' } : undefined);
+  const noShot = !sel ? { reason: t('whyNoShot') } : undefined;
+  const noPic = noShot ?? (!fresh ? { reason: t('whyNoPic') } : undefined);
+  const renderWhy = noShot ?? (busy ? { reason: t('rendering') } : sel && !cameras.some(c => c.id === sel.camera) ? { reason: t('whyCam') } : undefined);
   useEditorChrome(props, () => ({
     tabs: [
-      { id: 'render', label: 'Render', commands: [
+      { id: 'render', label: t('tab'), commands: [
         cameras.length
-          ? { id: 'render.new', label: 'New shot', icon: ICON.add, kind: 'menu', ...(ro ? { disabled: READ_ONLY } : {}),
-            items: cameras.map(c => ({ id: `render.new-${c.id}`, label: `From camera “${c.name}”`, icon: ICON.add, run: () => newShot(c.id) })) }
-          : { id: 'render.new', label: 'New shot', icon: ICON.add, disabled: { reason: 'The 3D scene has no saved cameras – save a view in the building model (3D view › Saved views).' } },
-        { id: 'render.render', label: 'Render', icon: ICON.render, shortcut: 'R', groupStart: true, run: () => { void render(); }, ...(renderWhy ? { disabled: renderWhy } : {}) },
-        { id: 'render.download', label: 'Download PNG', icon: ICON.download, run: download, ...(noPic ? { disabled: noPic } : {}) },
-        { id: 'render.publish', label: 'Publish as image', icon: ICON.publish, run: () => { void publish(); }, ...(ro ? { disabled: READ_ONLY } : noPic ? { disabled: noPic } : !host.stageFile ? { disabled: { reason: 'Storing pictures in the project is not available here – download the PNG.' } } : {}) },
-        { id: 'render.delete', label: 'Delete shot', icon: ICON.trash, groupStart: true, run: remove, ...(ro ? { disabled: READ_ONLY } : noShot ? { disabled: noShot } : {}) },
+          ? { id: 'render.new', label: t('newShot'), icon: ICON.add, kind: 'menu', ...(ro ? { disabled: READ_ONLY } : {}),
+            items: cameras.map(c => ({ id: `render.new-${c.id}`, label: t('fromCamera', { name: c.name }), icon: ICON.add, run: () => newShot(c.id) })) }
+          : { id: 'render.new', label: t('newShot'), icon: ICON.add, disabled: { reason: t('whyNoCams') } },
+        { id: 'render.render', label: t('render'), icon: ICON.render, shortcut: 'R', groupStart: true, run: () => { void render(); }, ...(renderWhy ? { disabled: renderWhy } : {}) },
+        { id: 'render.download', label: t('download'), icon: ICON.download, run: download, ...(noPic ? { disabled: noPic } : {}) },
+        { id: 'render.publish', label: t('publish'), icon: ICON.publish, run: () => { void publish(); }, ...(ro ? { disabled: READ_ONLY } : noPic ? { disabled: noPic } : !host.stageFile ? { disabled: { reason: t('whyNoStore') } } : {}) },
+        { id: 'render.delete', label: t('delete'), icon: ICON.trash, groupStart: true, run: remove, ...(ro ? { disabled: READ_ONLY } : noShot ? { disabled: noShot } : {}) },
       ] },
-      { id: 'check', label: 'Check', commands: [{ id: 'render.check', label: 'Check the render', icon: ICON.check, run: () => frame?.openPane?.('check') }] },
+      { id: 'check', label: t('tabCheck'), commands: [{ id: 'render.check', label: t('check'), icon: ICON.check, run: () => frame?.openPane?.('check') }] },
     ],
-    viewBar: sources.length > 1 ? { items: [{ type: 'select', id: 'scene', label: '3D scene', value: String(src), options: sources.map((_, i) => ({ value: String(i), label: `Scene ${i + 1}` })), onChange: v => setSrc(Number(v)) }] } : undefined,
+    viewBar: sources.length > 1 ? { items: [{ type: 'select', id: 'scene', label: t('scene'), value: String(src), options: sources.map((_, i) => ({ value: String(i), label: t('sceneN', { n: i + 1 }) })), onChange: v => setSrc(Number(v)) }] } : undefined,
     panes: {
-      props: { subtitle: sel ? `Shot “${sel.name}”` : 'No shot yet', render: c => sel
-        ? <ShotProps shot={sel} shots={part.shots} cameras={cameras} options={scene.options} readOnly={ro || c.readOnly} mode={c.mode} put={put} choose={setSelId} published={part.published === sel.id} />
-        : <StateView kind="nothing-selected" compact text={cameras.length ? 'Add a shot: Render › New shot.' : 'The 3D scene has no saved cameras yet.'} /> },
-      list: { subtitle: 'Shots of this render', render: () => <ListRows label="Shots" selected={sel?.id ?? null} onSelect={id => setSelId(id)}
-        empty={<p className="ds-hint">No shots yet.</p>}
-        groups={[{ id: 'shots', label: 'Shots', rows: part.shots.map(s => ({ id: s.id, label: s.name, value: `${s.width}×${s.height}${part.published === s.id ? ' · published' : s.image ? ' · picture' : ''}` })) }]} /> },
+      props: { subtitle: sel ? t('subShot', { name: sel.name }) : t('subNone'), render: c => sel
+        ? <ShotProps t={t} L={L} shot={sel} shots={part.shots} cameras={cameras} options={scene.options} readOnly={ro || c.readOnly} mode={c.mode} put={put} choose={setSelId} published={part.published === sel.id} />
+        : <StateView kind="nothing-selected" compact text={t(cameras.length ? 'addShot' : 'noCams')} /> },
+      list: { subtitle: t('listSub'), render: () => <ListRows label={t('shots')} selected={sel?.id ?? null} onSelect={id => setSelId(id)}
+        empty={<p className="ds-hint">{t('noShots')}</p>}
+        groups={[{ id: 'shots', label: t('shots'), rows: part.shots.map(s => ({ id: s.id, label: s.name, value: `${s.width}×${s.height}${part.published === s.id ? t('vPublished') : s.image ? t('vPicture') : ''}` })) }]} /> },
     },
-    status: { hint: !sources.length ? 'Connect a 3D scene (building model) in Dependencies.' : !sel ? 'Add a shot from a saved camera: Render › New shot.' : fresh ? 'Download the PNG or publish it as the image of this part.' : 'Render (R) makes the picture of this shot.',
-      facts: [...(sel ? [{ id: 'size', text: `${sel.width}×${sel.height} px` }] : []), ...(ro ? [{ id: 'ro', text: 'Read-only', tone: 'warning' as const }] : [])] },
-    canvasSummary: !sel ? 'Render without shots.' : `Shot “${sel.name}”, ${sel.width}×${sel.height} px: ${fresh ? 'new picture rendered' : stored ? 'stored picture' : 'no picture yet'}.`,
+    status: { hint: t(!sources.length ? 'hintNoScene' : !sel ? 'hintNoShot' : fresh ? 'hintFresh' : 'hintRender'),
+      facts: [...(sel ? [{ id: 'size', text: `${sel.width}×${sel.height} px` }] : []), ...(ro ? [{ id: 'ro', text: t('factRo'), tone: 'warning' as const }] : [])] },
+    canvasSummary: !sel ? t('sumNone') : t('sum', { name: sel.name, w: sel.width, h: sel.height, state: t(fresh ? 'stNew' : stored ? 'stStored' : 'stNone') }),
     elementLabel: id => part.shots.find(s => s.id === id || id.endsWith(`#${s.id}`))?.name,
   }));
 
-  const regionProps = { 'data-canvas-focus': '', tabIndex: -1, role: 'region', 'aria-label': sel ? `Picture of the shot ${sel.name}` : 'Render' } as const;
-  if (!sources.length) return <div className="rd" {...regionProps}><StateView kind="empty" text="Connect a 3D scene: Dependencies › this part › 3D scenes ← Building model (3D scene)." /></div>;
+  const regionProps = { 'data-canvas-focus': '', tabIndex: -1, role: 'region', 'aria-label': sel ? t('region', { name: sel.name }) : t('regionNone') } as const;
+  if (!sources.length) return <div className="rd" {...regionProps}><StateView kind="empty" text={t('emptyScene')} /></div>;
   return <div className="rd" {...regionProps}>
-    {!sel ? <StateView kind="empty" text={cameras.length ? 'No shots yet. Render › New shot takes one from a saved camera.' : 'The 3D scene has no saved cameras. Save a view in the building model (3D view › Saved views).'} />
-      : <Picture url={fresh ? result!.url : stored} busy={busy} alt={`Picture of the shot ${sel.name}`}
-        caption={fresh ? `New picture ${result!.width}×${result!.height} – not stored yet` : sel.image ? `Stored picture ${sel.image.width_px}×${sel.image.height_px} · ${sel.image.at.slice(0, 16).replace('T', ' ')}${part.published === sel.id ? ' · published' : ''}` : undefined} />}
+    {!sel ? <StateView kind="empty" text={t(cameras.length ? 'emptyShots' : 'emptyCams')} />
+      : <Picture url={fresh ? result!.url : stored} busy={busy} t={t} alt={t('region', { name: sel.name })}
+        caption={fresh ? t('capNew', { w: result!.width, h: result!.height }) : sel.image ? t('capStored', { w: sel.image.width_px, h: sel.image.height_px, at: sel.image.at.slice(0, 16).replace('T', ' ') }) + (part.published === sel.id ? t('vPublished') : '') : undefined} />}
   </div>;
 }
 
@@ -150,27 +158,27 @@ function DraftText({ label, stored, onSave, disabled }: { label: string; stored:
 
 type Cam = ReturnType<typeof normaliseScene>['cameras'][number];
 type Opt = ReturnType<typeof normaliseScene>['options'][number];
-function ShotProps({ shot, shots, cameras, options, readOnly, mode, put, choose, published }: { shot: Shot; shots: Shot[]; cameras: Cam[]; options: Opt[]; readOnly: boolean; mode: 'basic' | 'pro'; put(s: Shot, label: string): void; choose(id: string): void; published: boolean }) {
+function ShotProps({ t, L, shot, shots, cameras, options, readOnly, mode, put, choose, published }: { t: T; L: Locale; shot: Shot; shots: Shot[]; cameras: Cam[]; options: Opt[]; readOnly: boolean; mode: 'basic' | 'pro'; put(s: Shot, label: string): void; choose(id: string): void; published: boolean }) {
   const preset = PRESETS.find(p => p.w === shot.width && p.h === shot.height)?.id ?? 'custom';
   return <div className="rd-props">
     <PropsSection tier="main">
-      {shots.length > 1 && <Select label="Shot" value={shot.id} onChange={choose} options={shots.map(s => ({ value: s.id, label: s.name }))} />}
-      <DraftText label="Name" stored={shot.name} disabled={readOnly} onSave={v => put({ ...shot, name: v }, `Shot ${v}`)} />
-      <Select label="Camera" value={shot.camera} disabled={readOnly} onChange={v => put({ ...shot, camera: v }, 'Shot camera')}
-        options={[...(!cameras.some(c => c.id === shot.camera) ? [{ value: shot.camera, label: `${shot.camera} (not in the scene)` }] : []), ...cameras.map(c => ({ value: c.id, label: `${c.name} · ${c.lens_mm ?? Math.round(12 / Math.tan((c.fovDeg * Math.PI) / 360))} mm${c.verticalCorrection ? ' · verticals' : ''}` }))]} />
-      <Select label="Resolution" value={preset} disabled={readOnly} onChange={v => { const p = PRESETS.find(x => x.id === v); if (p) put({ ...shot, width: p.w, height: p.h }, `Shot ${p.w}×${p.h}`); }}
-        options={[...PRESETS.map(p => ({ value: p.id, label: p.label.en })), { value: 'custom', label: 'Custom size', disabled: true }]} />
-      <Select label="Lighting" value={shot.tier} disabled={readOnly} onChange={v => put({ ...shot, tier: v as Shot['tier'] }, 'Shot lighting')}
-        options={[{ value: 'desktop', label: 'Full (soft shadows, occlusion)' }, { value: 'phone', label: 'Fast (no shadows)' }]} />
+      {shots.length > 1 && <Select label={t('shot')} value={shot.id} onChange={choose} options={shots.map(s => ({ value: s.id, label: s.name }))} />}
+      <DraftText label={t('name')} stored={shot.name} disabled={readOnly} onSave={v => put({ ...shot, name: v }, t('shotLabel', { name: v }))} />
+      <Select label={t('camera')} value={shot.camera} disabled={readOnly} onChange={v => put({ ...shot, camera: v }, t('shotCamera'))}
+        options={[...(!cameras.some(c => c.id === shot.camera) ? [{ value: shot.camera, label: t('camMissingOpt', { id: shot.camera }) }] : []), ...cameras.map(c => ({ value: c.id, label: `${c.name} · ${c.lens_mm ?? Math.round(12 / Math.tan((c.fovDeg * Math.PI) / 360))} mm${c.verticalCorrection ? t('verticals') : ''}` }))]} />
+      <Select label={t('resolution')} value={preset} disabled={readOnly} onChange={v => { const p = PRESETS.find(x => x.id === v); if (p) put({ ...shot, width: p.w, height: p.h }, t('shotLabel', { name: `${p.w}×${p.h}` })); }}
+        options={[...PRESETS.map(p => ({ value: p.id, label: p.label[L] })), { value: 'custom', label: t('custom'), disabled: true }]} />
+      <Select label={t('lighting')} value={shot.tier} disabled={readOnly} onChange={v => put({ ...shot, tier: v as Shot['tier'] }, t('shotLighting'))}
+        options={[{ value: 'desktop', label: t('full') }, { value: 'phone', label: t('fast') }]} />
     </PropsSection>
     <PropsSection tier="more" kind="render-shot" marked={preset === 'custom' || Object.keys(shot.options).length > 0}>
-      <NumberField label="Width" kind="number" unit="px" value={shot.width} min={16} max={8192} disabled={readOnly} onCommit={v => put({ ...shot, width: Math.round(v) }, 'Shot width')} />
-      <NumberField label="Height" kind="number" unit="px" value={shot.height} min={16} max={8192} disabled={readOnly} onCommit={v => put({ ...shot, height: Math.round(v) }, 'Shot height')} />
-      {options.map(g => <Select key={g.group} label={`Variant: ${g.label}`} value={shot.options[g.group] ?? defaultOptions([g]).get(g.group) ?? ''} disabled={readOnly}
-        onChange={v => put({ ...shot, options: { ...shot.options, [g.group]: v } }, `Shot variant ${g.label}`)} options={g.options.map(o => ({ value: o.id, label: o.name }))} />)}
+      <NumberField label={t('width')} kind="number" unit="px" value={shot.width} min={16} max={8192} disabled={readOnly} onCommit={v => put({ ...shot, width: Math.round(v) }, t('shotWidth'))} />
+      <NumberField label={t('height')} kind="number" unit="px" value={shot.height} min={16} max={8192} disabled={readOnly} onCommit={v => put({ ...shot, height: Math.round(v) }, t('shotHeight'))} />
+      {options.map(g => <Select key={g.group} label={t('variant', { name: g.label })} value={shot.options[g.group] ?? defaultOptions([g]).get(g.group) ?? ''} disabled={readOnly}
+        onChange={v => put({ ...shot, options: { ...shot.options, [g.group]: v } }, t('variant', { name: g.label }))} options={g.options.map(o => ({ value: o.id, label: o.name }))} />)}
     </PropsSection>
     <PropsSection tier="technical" mode={mode}>
-      <FieldList className="ds-flist" rows={[['Shot id', shot.id], ['Camera id', shot.camera], ['Stored picture', shot.image ? `${shot.image.width_px}×${shot.image.height_px}, ${shot.image.at.slice(0, 16).replace('T', ' ')}` : '—'], ['Published', published ? 'yes' : 'no']]} />
+      <FieldList className="ds-flist" rows={[[t('tShotId'), shot.id], [t('tCamId'), shot.camera], [t('tStored'), shot.image ? `${shot.image.width_px}×${shot.image.height_px}, ${shot.image.at.slice(0, 16).replace('T', ' ')}` : '—'], [t('tPublished'), t(published ? 'yes' : 'no')]]} />
     </PropsSection>
   </div>;
 }

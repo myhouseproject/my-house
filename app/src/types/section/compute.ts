@@ -8,7 +8,8 @@ import type { OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { inputPayloads, readPart, weakest } from '../../sdk';
 import { DrawingBuilder, bbox, declutterTexts, drawingExtents, fmtLevel, placeItems, templateOf, type DItem, type Drawing, type P } from '../../sdk/drawing';
 import { SECTION, SectionPart, type BuildingIn } from './model';
-import { planes3d, planesBeyond, profileBreaks, ridgeEave, roofPlanes, roofZ } from './roof';
+import { dt } from './strings';
+import { defaultCut as defaultCutOf, planes3d, planesBeyond, profileBreaks, ridgeEave, roofPlanes, roofZ } from './roof';
 
 export { defaultCut, roofPlanes } from './roof';
 
@@ -109,12 +110,17 @@ export function minus(a: number, b: number, cover: [number, number][]): [number,
 }
 
 // ---------- section ----------
-export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Drawing {
+/** The line the section is cut along: the stored one, else the default line through the building (ux-v2 S6d review: a
+ *  new section shows a section as soon as a building is connected – Sheets can place it at once). */
+export const effectiveCut = (part: SectionPart, B: BuildingIn | undefined) => part.cut ?? defaultCutOf(B);
+
+export function sectionDrawing(partIn: SectionPart, B: BuildingIn | undefined): Drawing {
+  const part = { ...partIn, cut: effectiveCut(partIn, B) };
   const b = new DrawingBuilder('sx');
-  const title = `SECTION ${part.name}`.toUpperCase();
+  const title = dt('d.sectionTitle', { name: part.name }).toUpperCase();
   if (!B || !part.cut) {
-    b.text('note', [0, 0], part.cut ? 'Connect the building model (building geometry).' : 'Draw the section line on the plan (two points).', { size: 3.5, anchor: 'start' });
-    return { ...b.drawing({ title: `Section ${part.name}`, yUp: true }), bounds: [0, -500, 8000, 3000] };
+    b.text('note', [0, 0], part.cut ? dt('d.noBuilding') : dt('d.noCut'), { size: 3.5, anchor: 'start' });
+    return { ...b.drawing({ title: dt('d.section', { name: part.name }), yUp: true }), bounds: [0, -500, 8000, 3000] };
   }
   const { a, b: bb } = part.cut;
   const L = Math.hypot(bb[0] - a[0], bb[1] - a[1]) || 1;
@@ -201,16 +207,16 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
             if (slabBottom > zf + 1) b.rect('foundation', p, zf, q, slabBottom, { pen: 'cut', hatch: 'concrete', pick: w.urn, cat: 'structure' });
           }
           vdims.push(zb);
-          marks.push({ z: zb, label: 'footing bottom' });
+          marks.push({ z: zb, label: dt('d.footing') });
         }
-        if (w.kind !== 'partition') marks.push({ z: z1, label: 'top of wall' });
-        if (w.status === 'assumed' || w.status === 'to_verify') assumed.push({ urn: w.urn, label: `${frag(w.urn)}: wall`, status: w.status });
+        if (w.kind !== 'partition') marks.push({ z: z1, label: dt('d.topWall') });
+        if (w.status === 'assumed' || w.status === 'to_verify') assumed.push({ urn: w.urn, label: dt('d.wall', { id: frag(w.urn) }), status: w.status });
       }
     }
     for (const s of cuts) for (const [p, q] of s.iv) {
       b.rect('cut', p, s.z0, q, s.z1, { pen: 'cut', hatch: 'rc', pick: s.urn, cat: 'structure' });
       sMin = Math.min(sMin, p); sMax = Math.max(sMax, q);
-      if (s.over) { vdims.push(s.z0, s.z1); marks.push({ z: s.z1, label: 'top of slab' }); }
+      if (s.over) { vdims.push(s.z0, s.z1); marks.push({ z: s.z1, label: dt('d.topSlab') }); }
     }
     vdims.push(e);
     if (Lv.level.ceiling_mm) vdims.push(e + Lv.level.ceiling_mm);
@@ -267,18 +273,18 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
       const top = plane.map(([x, z]) => [x, z + (raf + cov) / cos] as P);
       const zr = Math.max(...top.map(q => q[1])), ze = Math.min(top[0][1], top[top.length - 1][1]);
       vdims.push(zr);
-      marks.push({ z: zr, label: 'ridge' }, { z: ze, label: 'eaves' });
+      marks.push({ z: zr, label: dt('d.ridge') }, { z: ze, label: dt('d.eaves') });
       sMin = Math.min(sMin, t0 * L); sMax = Math.max(sMax, t1 * L);
       // build-up legend: beside the drawing on the right with a leader to the right slope (never struck by the roof line)
       const k = top.length - 1 - Math.floor((top.length - 1) / 4);
-      legendAt.push({ x: top[k][0], z: top[k][1], urn: r.urn, lines: [`Roof covering with battens ${Math.round(cov / 10)} cm`, `Rafters ${Math.round(raf / 10)} cm, mineral wool between`, ...(ins > 0 ? [`Mineral wool under the rafters ${Math.round(ins / 10)} cm, vapour barrier`] : [])] });
+      legendAt.push({ x: top[k][0], z: top[k][1], urn: r.urn, lines: [dt('d.covering', { cm: Math.round(cov / 10) }), dt('d.rafters', { cm: Math.round(raf / 10) }), ...(ins > 0 ? [dt('d.insulation', { cm: Math.round(ins / 10) })] : [])] });
     }
-    if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: `${frag(r.urn)}: roof (pitch / ridge)`, status: r.status });
+    if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: dt('d.roof', { id: frag(r.urn) }), status: r.status });
   }
   if (!Number.isFinite(sMin)) { sMin = 0; sMax = L; }
   ground(b, sMin, sMax, terrain, outer);
   vdims.push(terrain);
-  marks.push({ z: terrain, label: 'ground' });
+  marks.push({ z: terrain, label: dt('d.ground') });
   levelMarks(b, levels, sMin, sMax);
   sideMarks(b, marks, sMin, levels, part);
   // height chain on the right
@@ -293,7 +299,7 @@ export function sectionDrawing(part: SectionPart, B: BuildingIn | undefined): Dr
   for (const nt of part.notes) b.text('notes', nt.at, nt.text, { size: 2.5, anchor: 'start' });
   titleBlock(b, (sMin + sMax) / 2, title, part.template);
   const st = weakest([B.status, ...B.roofs.map(r => r.status)]);
-  return declutterOpenings(applyTemplate(b.drawing({ title: `Section ${part.name}`, yUp: true, datum: datumText(part), ...(st ? { status: st } : {}), ...(assumed.length ? { assumed } : {}) }), part.template), part.template);
+  return declutterOpenings(applyTemplate(b.drawing({ title: dt('d.section', { name: part.name }), yUp: true, datum: datumText(part), ...(st ? { status: st } : {}), ...(assumed.length ? { assumed } : {}) }), part.template), part.template);
 }
 /** Opening names that would overlap other texts (dimension texts, marks, each other) at the template scale are
  *  lifted one line or dropped – the openings stay dimensioned. */
@@ -306,12 +312,12 @@ function titleBlock(b: DrawingBuilder, x: number, title: string, template: strin
   const top = Math.max(0, ...b.items.filter(i => i.layer !== 'note').flatMap(i => i.points.map(p => p[1] + (i.kind === 'text' ? (i.size ?? 2.5) * sc : 0))));
   b.text('title', [x, top + 6 * sc], title, { size: 5, bold: true, baseline: 'bottom' });
 }
-const datumText = (part: SectionPart) => `±0.00 = finished ground floor level${part.absolute_m !== null && part.absolute_m !== undefined ? ` = ${part.absolute_m.toFixed(2)} m above sea level` : ''}`;
+const datumText = (part: SectionPart) => `${dt('d.datum')}${part.absolute_m !== null && part.absolute_m !== undefined ? dt('d.datumAbs', { m: part.absolute_m.toFixed(2) }) : ''}`;
 
 // ---------- elevations ----------
 const DIRS = { N: 0, E: 90, S: 180, W: 270 } as const;
 export type Dir = keyof typeof DIRS;
-export const DIR_NAME: Record<Dir, string> = { N: 'north', E: 'east', S: 'south', W: 'west' };
+export const DIR_NAME: Record<Dir, string> = { N: dt('d.N'), E: dt('d.E'), S: dt('d.S'), W: dt('d.W') };
 
 /** The project north: the floor plan's `northDeg` (Geometry.Level@1.4, passed through Geometry.Building) of the lowest
  *  storey that publishes one; 0 (north = plan up) when no plan publishes it. */
@@ -327,15 +333,15 @@ export function viewDir(dir: Dir, northDeg = 0): P {
   return [-out[0], -out[1]];
 }
 
-export const elevTitle = (dir: Dir) => `${DIR_NAME[dir][0].toUpperCase()}${DIR_NAME[dir].slice(1)} elevation`;
+export const elevTitle = (dir: Dir) => { const t = dt('d.elevation', { dir: DIR_NAME[dir] }); return t[0].toUpperCase() + t.slice(1); };
 /** Material legend under an elevation (finding m7): the fills the elevation uses. Façade finishes are not in the building
  *  geometry yet, so the walls say so instead of inventing a material. */
 function materialLegend(b: DrawingBuilder, x: number, y: number, sc: number, roof: boolean, plinth: boolean) {
   const rows: { label: string; fill: string; hatch?: 'f-boards' | 'none' }[] = [
-    { label: 'Façade (finish not set in the model)', fill: '#FFFFFF' },
-    ...(plinth ? [{ label: 'Plinth', fill: '#E6E3DD' }] : []),
-    ...(roof ? [{ label: 'Roof covering', fill: '#F2F0EC', hatch: 'f-boards' as const }] : []),
-    { label: 'Glazing', fill: '#EEF4F7' },
+    { label: dt('d.lgFacade'), fill: '#FFFFFF' },
+    ...(plinth ? [{ label: dt('d.lgPlinth'), fill: '#E6E3DD' }] : []),
+    ...(roof ? [{ label: dt('d.lgRoof'), fill: '#F2F0EC', hatch: 'f-boards' as const }] : []),
+    { label: dt('d.lgGlazing'), fill: '#EEF4F7' },
   ];
   rows.forEach((r, i) => {
     const yy = y - i * 4.5 * sc;
@@ -420,8 +426,8 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
   const [s0, , s1] = all.length ? bbox(all) : [0, 0, 1000, 0];
   ground(b, s0, s1, terrain);
   levelMarks(b, levels, s0, s1);
-  const marks: Mark[] = [{ z: terrain, label: 'ground' }];
-  for (const r of B.roofs) { const re = ridgeEave(roofPlanes(r)); marks.push({ z: re.ridge + lift(r), label: 'ridge' }, { z: re.eave + lift(r), label: 'eaves' }); }
+  const marks: Mark[] = [{ z: terrain, label: dt('d.ground') }];
+  for (const r of B.roofs) { const re = ridgeEave(roofPlanes(r)); marks.push({ z: re.ridge + lift(r), label: dt('d.ridge') }, { z: re.eave + lift(r), label: dt('d.eaves') }); }
   sideMarks(b, marks, s0, levels, part);
   for (const Lv of levels) vdims.push(Lv.level.elevation_mm);
   vdims.push(terrain);
@@ -474,11 +480,12 @@ export function elevationsSheet(part: SectionPart, B: BuildingIn | undefined): D
     const ox = (i % 2) * w - bs[i][0], oy = (i < 2 ? h : 0) - bs[i][1];
     items.push(...placeItems(d.items, ([x, y]) => [x + ox, y + oy], true, true, `${'NESW'[i]}/`));
   });
-  return { units: 'mm', layers: [...new Set(items.map(i => i.layer))].map(id => ({ id, name: id, visible: true })), items, yUp: true, title: 'Elewacje', scale: templateOf(part.template).scale, ...(ds[0].status ? { status: ds[0].status } : {}) };
+  return { units: 'mm', layers: [...new Set(items.map(i => i.layer))].map(id => ({ id, name: id, visible: true })), items, yUp: true, title: dt('d.elevations'), scale: templateOf(part.template).scale, ...(ds[0].status ? { status: ds[0].status } : {}) };
 }
 
 /** Plan of the lowest level's walls (floor-plan orientation) with the cut line – for the editor and the plan marker. */
-export function cutPlan(part: SectionPart, B: BuildingIn | undefined): Drawing {
+export function cutPlan(partIn: SectionPart, B: BuildingIn | undefined): Drawing {
+  const part = { ...partIn, cut: effectiveCut(partIn, B) };
   const b = new DrawingBuilder('cp');
   const L = B?.levels.slice().sort((x, y) => x.level.elevation_mm - y.level.elevation_mm)[0];
   for (const w of L?.walls ?? []) b.polygon('walls', w.footprint, { pen: 'cut', hatch: hatchFor(w.kind), pick: w.urn, cat: 'structure' });
@@ -492,7 +499,7 @@ export function cutPlan(part: SectionPart, B: BuildingIn | undefined): Drawing {
       b.text('cut', [p[0] - u[0] * 250 * (p === a ? 1 : -1), p[1] - u[1] * 250 * (p === a ? 1 : -1)], part.name.split('-')[0] || 'A', { size: 4, bold: true });
     }
   }
-  return b.drawing({ title: 'Plan with the section line' });
+  return b.drawing({ title: dt('d.cutPlan') });
 }
 
 export const building = (inputs: ResolvedInputs) => inputPayloads<BuildingIn>(inputs, 'building')[0] as BuildingIn | undefined;

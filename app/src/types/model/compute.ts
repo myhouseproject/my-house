@@ -107,13 +107,23 @@ export function levelDefs(a: Assembly, part: ModelPart) {
 
 /** Geometry.Building@1.1 roof fields (ux-v2 S6d, finding D1): kind, ridge direction, eave height and the planes the 3D
  *  shows (per-side roofs: the exact edge planes), so sections and elevations never guess the roof shape. */
-function roofShape(r: SolvedRoofEx, edges: RoofEdgeS[] | undefined) {
+/** Ridge direction of the planes: every sloped plane of a gable / mono rises along one axis only (eq a = 0 → ridge
+ *  along x, b = 0 → ridge along y); null when that does not hold (hip, flat). */
+export function ridgeAxisOfPlanes(planes: { eq: [number, number, number] | number[] }[]): 'x' | 'y' | null {
+  const sloped = planes.filter(p => Math.abs(p.eq[0]) > 1e-9 || Math.abs(p.eq[1]) > 1e-9);
+  if (!sloped.length) return null;
+  if (sloped.every(p => Math.abs(p.eq[0]) <= 1e-9)) return 'x';
+  if (sloped.every(p => Math.abs(p.eq[1]) <= 1e-9)) return 'y';
+  return null;
+}
+function roofShape(r: SolvedRoofEx, edges: RoofEdgeS[] | undefined, stored?: 'x' | 'y') {
   const exact = edges && r.wallPlate?.length >= 3 ? edgeRoof(r.wallPlate as P2[], r.base, edges) : null;
   const planes = (exact?.planes ?? r.planes ?? []).map(p => ({ outline: p.plan as P2[], eq: p.eq.map(v => round(v, 9)) as [number, number, number] }));
   const [x0, y0, x1, y1] = r.wallPlate?.length ? bboxOf(r.wallPlate as P2[]) : bboxOf(r.outline as P2[]);
   const k = edges ? kindOfEdges(edges) : undefined;
   const kind = k?.kind ?? r.kind;
-  const ridgeAxis = kind === 'gable' || kind === 'mono' ? (k?.ridgeAxis ?? (r as { ridgeAxis?: 'x' | 'y' }).ridgeAxis ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y')) : undefined;
+  // the stored direction (model part), else what the planes say, else the kernel default (longer side of the wall plate)
+  const ridgeAxis = kind === 'gable' || kind === 'mono' ? (k?.ridgeAxis ?? stored ?? ridgeAxisOfPlanes(planes) ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y')) : undefined;
   const zs = planes.flatMap(p => p.outline.map(([x, y]) => p.eq[0] * x + p.eq[1] * y + p.eq[2]));
   return { kind, ...(ridgeAxis ? { ridgeAxis } : {}), eave_mm: r1(zs.length ? Math.min(...zs) : r.eave), ...(planes.length ? { planes } : {}), ...(exact && zs.length ? { ridge_mm: r1(Math.max(...zs)) } : {}) };
 }
@@ -121,7 +131,8 @@ const bboxOf = (p: P2[]): [number, number, number, number] => [Math.min(...p.map
 
 export function geometryBuilding(a: Assembly, part?: ModelPart) {
   const edgesOf = new Map((part?.roofs ?? []).filter(r => r.edges).map(r => [r.id, r.edges!]));
-  const roofs = a.building.levels.flatMap(L => L.roofs.map(r => ({ urn: a.urn(L.level.id, r.id), outline: r.outline as P2[], pitchDeg: r.pitchDeg.v, ridge_mm: r.ridge.v, status: r.status, ...roofShape(r as SolvedRoofEx, edgesOf.get(r.id)) })));
+  const axisOf = new Map((part?.roofs ?? []).filter(r => r.ridgeAxis).map(r => [r.id, r.ridgeAxis!]));
+  const roofs = a.building.levels.flatMap(L => L.roofs.map(r => ({ urn: a.urn(L.level.id, r.id), outline: r.outline as P2[], pitchDeg: r.pitchDeg.v, ridge_mm: r.ridge.v, status: r.status, ...roofShape(r as SolvedRoofEx, edgesOf.get(r.id), axisOf.get(r.id)) })));
   const stairs = a.building.levels.flatMap(L => L.stairs.map(s => ({ urn: a.urn(L.level.id, s.id), from: L.level.id, to: (s as { to?: string }).to ?? '', outline: s.outline as P2[], risers: Math.max(1, s.risers) })));
   const voids = a.building.levels.flatMap(L => L.slabs.flatMap(s => s.holes.map((h, i) => ({ urn: `${a.urn(L.level.id, s.id)}.H${i + 1}`, level: L.level.id, outline: h as P2[] }))));
   // the model's slabs (floor slabs and the ceiling slab over the top storey) travel in their storey; top_mm relative to its FFL

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand, computeOutput } from '../../sdk';
 import schedule from './index';
 import { fieldLabel } from './labels';
-import { areaClass, categoryOf, joineryRows, usableArea } from './joinery';
+import { AREA_CLASS_NAME, areaClass, categoryOf, joineryRows, usableArea } from './joinery';
 import { FINISHES } from './fixtures';
 import type { Table } from './model';
 
@@ -28,8 +28,10 @@ describe('door and window schedule by type', () => {
     expect(rows[0].status).toBe('assumed');
     expect(rows[0].symbol).toBe('door'); expect(rows[1].symbol).toBe('gate'); expect(rows[2].symbol).toBe('window');
     expect(rows[0].hand).toBe('not set'); expect(rows[2].uw).toBe('not set');     // not in the model: said, never guessed
-    expect(categoryOf({ kind: 'door', width_mm: 1900 }, ['Garaż'])).toBe('Garage gate');
-    expect(categoryOf({ kind: 'door', width_mm: 900 }, ['Garaż'])).toBe('Door');
+    expect(categoryOf({ kind: 'door', width_mm: 2200 }, ['Garaż'])).toBe('Garage gate');
+    expect(categoryOf({ kind: 'door', width_mm: 1900 }, ['Garaż'])).toBe('Door');           // below the vehicle door width
+    expect(categoryOf({ kind: 'door', width_mm: 900 }, ['Garaż', 'Hall'])).toBe('Door');
+    expect(categoryOf({ kind: 'door', width_mm: 2600 }, ['Living room'])).toBe('Door');      // terrace door: never a gate
   });
   it('is a template of the schedule (English title, grouped by category)', async () => {
     const c = (await schedule.fixtures!()).cases[0];
@@ -44,18 +46,38 @@ describe('door and window schedule by type', () => {
 });
 
 describe('room schedule: PN-ISO 9836 classes and floor finish', () => {
-  it('garage and boiler room are service area, hall and stairs circulation, the rest usable', () => {
-    expect(['Living room', 'Kuchnia', 'Łazienka', 'Garaż', 'Kotłownia', 'Boiler room', 'Hol', 'Klatka schodowa'].map(areaClass))
-      .toEqual(['Usable', 'Usable', 'Usable', 'Service', 'Service', 'Service', 'Circulation', 'Circulation']);
-    expect(usableArea({ name: 'Garage', area_m2: 20, area_h220_m2: 20, area_h140_220_m2: 0 })).toBe(0);
+  it('PN-ISO 9836 classes: main / auxiliary usable, service, circulation; a main use wins over other words', () => {
+    const cases: [string, string][] = [
+      ['Living room', 'Usable – main'], ['Kuchnia', 'Usable – main'], ['Łazienka', 'Usable – main'], ['WC', 'Usable – main'],
+      ['Pokój nad garażem', 'Usable – main'], ['Sypialnia przy holu', 'Usable – main'],
+      ['Garaż', 'Usable – auxiliary'], ['Schowek pod schodami', 'Usable – auxiliary'], ['Pralnia', 'Usable – auxiliary'], ['Garderoba', 'Usable – auxiliary'], ['Spiżarnia', 'Usable – auxiliary'],
+      ['Kotłownia', 'Service'], ['Boiler room', 'Service'], ['Pomieszczenie techniczne', 'Service'],
+      ['Hol', 'Circulation'], ['Korytarz', 'Circulation'], ['Klatka schodowa', 'Circulation'], ['Wiatrołap', 'Circulation'],
+    ];
+    for (const [n, c] of cases) expect([n, AREA_CLASS_NAME[areaClass(n)]]).toEqual([n, c]);
+    expect(usableArea({ name: 'Garage', area_m2: 20, area_h220_m2: 20, area_h140_220_m2: 0 })).toBe(20);   // auxiliary counts
+    expect(usableArea({ name: 'Kotłownia', area_m2: 6, area_h220_m2: 6, area_h140_220_m2: 0 })).toBe(0);
+    expect(usableArea({ name: 'Hol', area_m2: 8, area_h220_m2: 8, area_h140_220_m2: 0 })).toBe(0);
     expect(usableArea({ name: 'Bedroom', area_m2: 20, area_h220_m2: 12, area_h140_220_m2: 6 })).toBe(15);   // headroom rule
+  });
+  it('the levels schedule and the room schedule give the same usable area', async () => {
+    const c = (await schedule.fixtures!()).cases[0];
+    const sem = (c.inputs.semantic as { payload: { tables: Record<string, Record<string, unknown>[]> } }[])[0].payload;
+    // rename two rooms so the classes differ, then compare the totals of both templates
+    const rooms = sem.tables.Rooms.map((r, i) => (i === 0 ? { ...r, name: 'Kotłownia' } : i === 1 ? { ...r, name: 'Hol' } : r));
+    const inputs = { ...c.inputs, semantic: [{ connectorId: 'x', payload: { ...sem, tables: { ...sem.tables, Rooms: rooms } } }] } as never;
+    const roomsT = computeOutput(schedule, c.component, 'table', inputs) as Table;
+    const levels = computeOutput(schedule, { ...c.component, parts: applyCommand(schedule, c.component, 'schedule.setTemplate', { template: 'levels' }) }, 'table', inputs) as Table;
+    expect(levels.totals.usable_m2).toBeCloseTo(roomsT.totals.usable_m2 as number, 3);
+    expect(roomsT.rows.filter(r => r.cells.class === 'Service' || r.cells.class === 'Circulation').every(r => r.cells.usable_m2 === 0)).toBe(true);
+    expect(roomsT.totals.usable_m2).toBeLessThan(roomsT.totals.area_m2 as number);
   });
   it('the new room schedule is grouped by class with totals per class and shows the floor finish', async () => {
     const c = (await schedule.fixtures!()).cases[0];
     const t = computeOutput(schedule, c.component, 'table', { ...c.inputs, finishes: [{ connectorId: 'f', payload: FINISHES }] } as never) as Table;
     expect(t.title).toBe('Room schedule');
-    expect(t.columns.map(x => x.label.en)).toEqual(expect.arrayContaining(['Area class (PN-ISO 9836)', 'Floor finish', 'Usable area']));
-    expect(t.groups?.every(g => ['Usable', 'Service', 'Circulation'].includes(g.label))).toBe(true);
+    expect(t.columns.map(x => x.label.en)).toEqual(expect.arrayContaining(['Area class (PN-ISO 9836 – verify)', 'Floor finish', 'Usable area (PN-ISO 9836 – verify)']));
+    expect(t.groups?.every(g => ['Usable – main', 'Usable – auxiliary', 'Service', 'Circulation'].includes(g.label))).toBe(true);
     const r2 = t.rows.find(r => r.id.endsWith('#R02'));
     expect(r2?.cells.floorFinish).toBe('tiles – tile-120x120');
     expect(t.rows.find(r => r.id.endsWith('#R01'))?.cells.floorFinish).toBe('not set');

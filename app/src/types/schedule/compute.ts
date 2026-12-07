@@ -15,7 +15,8 @@ import { checkUnits, unitOfColumn } from './units';
 import { VIRTUAL_UNITS, compileVirtual, finishRows, tileRows, type FinishLayoutIn, type ProductIn, type Row } from './virtual';
 import { productsOf } from '../../contracts/r2b';
 import { classifyRoom, daylightOkPct, needsDaylight } from '../../kernel/rules';
-import { areaClass, joineryRows, usableArea } from './joinery';
+import { AREA_CLASS_NAME, areaClass, joineryRows, levelUsableArea, usableArea } from './joinery';
+import { vt } from './strings';
 
 /** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2026 §53 ust. 2, formerly WT 2002 §57 ust. 2) on the row's own "Okna / podłoga [%]"
  *  value: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
@@ -46,7 +47,7 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
     columns: [
       s('room', 'Pomieszczenie', 'Room', 'id'), s('name', 'Nazwa', 'Name', 'name'), s('level', 'Kondygnacja', 'Level', 'level'),
       // PN-ISO 9836 split (E20-F02-S01, architect finding m5): usable / service (garage, boiler and plant rooms) / circulation
-      { id: 'class', label: { pl: 'Rodzaj powierzchni (PN-ISO 9836)', en: 'Area class (PN-ISO 9836)' }, type: 'string', total: 'none', rule: 'roomClass' },
+      { id: 'class', label: { pl: 'Rodzaj powierzchni (PN-ISO 9836)', en: 'Area class (PN-ISO 9836 – verify)' }, type: 'string', total: 'none', rule: 'roomClass' },
       { id: 'floorFinish', label: { pl: 'Posadzka', en: 'Floor finish' }, type: 'string', total: 'none', rule: 'floorFinish' },
       n('area_m2', 'Pole', 'Area', 'area_m2', 'm²'), n('perimeter_m', 'Obwód', 'Perimeter', 'perimeter_m', 'm'),
       n('height_mm', 'Wysokość', 'Height', 'clearHeight_mm', 'mm', 0, 'none'),
@@ -55,7 +56,7 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
       n('skirting_m', 'Listwy', 'Skirting', "perimeter_m - sum(Openings.width_mm where kind in ('door', 'passage')) / 1000", 'm'),
       n('windowFloor_pct', 'Okna / podłoga', 'Window / floor', "sum(Openings.area_m2 where kind = 'window') / area_m2 * 100", '%', 1, 'none'),
       { id: 'daylight', label: { pl: 'Oświetlenie dzienne 1:8', en: 'Daylight 1:8' }, type: 'string', total: 'none', rule: 'daylight' },
-      { id: 'usable_m2', label: { pl: 'Pow. użytkowa', en: 'Usable area' }, type: 'number', unit: 'm²', digits: 2, total: 'sum', rule: 'usable' },
+      { id: 'usable_m2', label: { pl: 'Pow. użytkowa (PN-ISO 9836)', en: 'Usable area (PN-ISO 9836 – verify)' }, type: 'number', unit: 'm²', digits: 2, total: 'sum', rule: 'usable' },
       n('volume_m3', 'Kubatura', 'Volume', 'volume_m3', 'm³'),
     ],
   },
@@ -92,7 +93,7 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
   levels: {
     table: 'Levels', grain: 'level', label: { pl: 'Kondygnacje', en: 'Levels' }, title: { pl: 'Zestawienie kondygnacji', en: 'Level schedule' },
     columns: [s('level', 'Kondygnacja', 'Level', 'name'), n('elevation_mm', 'Rzędna', 'Elevation', 'elevation_mm', 'mm', 0, 'none'),
-      n('area_m2', 'Pow. pomieszczeń', 'Room area', 'sum(Rooms.area_m2)', 'm²'), n('usable_m2', 'Pow. użytkowa (wysokość)', 'Usable (height rule)', 'sum(Rooms.area_h220_m2) + 0.5 * sum(Rooms.area_h140_220_m2)', 'm²'),
+      n('area_m2', 'Pow. pomieszczeń', 'Room area', 'sum(Rooms.area_m2)', 'm²'), { id: 'usable_m2', label: { pl: 'Pow. użytkowa (PN-ISO 9836)', en: 'Usable area (PN-ISO 9836 – verify)' }, type: 'number', unit: 'm²', digits: 2, total: 'sum', rule: 'usable' },
       n('rooms', 'Pomieszczenia', 'Rooms', 'count(Rooms)', undefined, 0), n('walls_m2', 'Ściany netto', 'Net walls', 'sum(Walls.netArea_m2)', 'm²'), n('slab_m2', 'Strop', 'Slab', 'sum(Slabs.area_m2)', 'm²')],
   },
   doors: {
@@ -200,7 +201,7 @@ function floorFinishes(tables: Record<string, Record<string, unknown>[]>, inputs
       for (const k of [f.room, f.room.split('#').pop()!]) byRoom.set(k, [...(byRoom.get(k) ?? []), txt]);
     }
   }
-  return (urn: string, id: string) => { const v = byRoom.get(urn) ?? byRoom.get(id) ?? byRoom.get(urn.split('#').pop()!); return v?.length ? [...new Set(v)].join('; ') : 'not set'; };
+  return (urn: string, id: string) => { const v = byRoom.get(urn) ?? byRoom.get(id) ?? byRoom.get(urn.split('#').pop()!); return v?.length ? [...new Set(v)].join('; ') : vt('v.notSet'); };
 }
 
 /** Columns a field list offers for a template: the base table's columns (semantic schema or virtual row keys). */
@@ -322,8 +323,8 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     }
     for (const c of all) {
       if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct) : null;
-      else if (c.rule === 'roomClass') cells[c.id] = tpl.table === 'Rooms' ? areaClass(r.name) : null;
-      else if (c.rule === 'usable') cells[c.id] = tpl.table === 'Rooms' ? round(usableArea(r)) : null;
+      else if (c.rule === 'roomClass') cells[c.id] = tpl.table === 'Rooms' ? AREA_CLASS_NAME[areaClass(r.name)] : null;
+      else if (c.rule === 'usable') cells[c.id] = tpl.table === 'Rooms' ? round(usableArea(r)) : tpl.table === 'Levels' ? round(levelUsableArea(tables.Rooms, r.id)) : null;
       else if (c.rule === 'floorFinish') cells[c.id] = floorOf ? floorOf(String(r.urn ?? ''), String(r.id ?? '')) : null;
     }
     if (def.template === 'surfaces' && typeof cells.surface === 'string') cells.surface = cells.surface.split('#').pop()!;

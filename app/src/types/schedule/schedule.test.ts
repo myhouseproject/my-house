@@ -51,7 +51,8 @@ describe('schedule (E26-F01-S01..S02)', () => {
       expect(r.cells.netWall_m2).toBeCloseTo(evaluateMeasure(m('room.netWallArea'), T, f).value, 4);
       expect(r.cells.skirting_m).toBeCloseTo(evaluateMeasure(m('room.skirting'), T, f).value, 4);
       expect(r.cells.windowFloor_pct).toBeCloseTo(evaluateMeasure(m('room.windowToFloor'), T, f).value, 4);
-      expect(r.cells.usable_m2).toBeCloseTo(evaluateMeasure(m('room.areaAttic'), T, f).value, 4);
+      // usable area (PN-ISO 9836) = the headroom-rule measure for main and auxiliary rooms, 0 for service / circulation
+      expect(r.cells.usable_m2).toBeCloseTo(String(r.cells.class).startsWith('Usable') ? evaluateMeasure(m('room.areaAttic'), T, f).value : 0, 4);
     }
     expect(t.totals.area_m2).toBeCloseTo(evaluateMeasure(m('room.area'), T).value, 4);
   });
@@ -63,7 +64,7 @@ describe('schedule (E26-F01-S01..S02)', () => {
     expect(t.rows.every(r => r.status)).toBe(true);
     const withMeasure = applyCommand(schedule, (await cases())[0].component, 'schedule.addColumn', { id: 'attic', label: { pl: 'A', en: 'A' }, measure: 'room.areaAttic', total: 'sum' });
     const t2 = computeOutput(schedule, { ...(await cases())[0].component, parts: withMeasure }, 'table', (await cases())[0].inputs) as Table;
-    expect(t2.rows.map(r => r.cells.attic)).toEqual(t2.rows.map(r => r.cells.usable_m2));
+    expect(t2.rows.map(r => r.cells.attic)).toEqual(t2.rows.map(r => (String(r.cells.class).startsWith('Usable') ? r.cells.usable_m2 : r.cells.attic)));
     for (const tpl of ['rooms', 'openings', 'walls', 'surfaces', 'layers', 'levels']) {
       const p = applyCommand(schedule, (await cases())[0].component, 'schedule.setTemplate', { template: tpl });
       const out = computeOutput(schedule, { ...(await cases())[0].component, parts: p }, 'table', (await cases())[0].inputs);
@@ -83,8 +84,8 @@ describe('schedule (E26-F01-S01..S02)', () => {
   it('exports CSV for Polish spreadsheets', async () => {
     const c = (await cases())[0];
     const csv = toCsv(computeOutput(schedule, c.component, 'table', c.inputs) as Table, 'pl').split('\n');
-    expect(csv[0]).toBe('Pomieszczenie;Nazwa;Rodzaj powierzchni (PN-ISO 9836);Posadzka;Pole [m²];Obwód [m];Wysokość [mm];Ściany netto [m²];Otwory;Listwy [m];Okna / podłoga [%];Oświetlenie dzienne 1:8;Pow. użytkowa [m²];Kubatura [m³]');
-    expect(csv[1]).toBe('R01;Pokój dzienny;Usable;not set;27,30;20,98;2600;51,26;2;20,08;5,3;✗;27,30;70,99');
+    expect(csv[0]).toBe('Pomieszczenie;Nazwa;Rodzaj powierzchni (PN-ISO 9836);Posadzka;Pole [m²];Obwód [m];Wysokość [mm];Ściany netto [m²];Otwory;Listwy [m];Okna / podłoga [%];Oświetlenie dzienne 1:8;Pow. użytkowa (PN-ISO 9836) [m²];Kubatura [m³]');
+    expect(csv[1]).toBe('R01;Pokój dzienny;Usable – main;not set;27,30;20,98;2600;51,26;2;20,08;5,3;✗;27,30;70,99');
     // WT 2026 §53 ust. 2: 5,3 % < 1:8 (12,5 %) → ✗; a room without the daylight requirement shows '–'
     const t = computeOutput(schedule, c.component, 'table', c.inputs) as Table;
     expect(t.rows.map(r => r.cells.daylight)).toContain('✗');

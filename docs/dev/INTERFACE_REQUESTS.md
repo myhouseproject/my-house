@@ -2033,3 +2033,23 @@ interiors parts (URNs belong to each part). The Fronts view of the kitchen is th
 - **Gaps / deferred:** façade materials from finishes (no façade finish in any contract yet); opening hand and Uw;
   type marks on plans matching the schedule (floor plan owner); zoom in the section canvas (scale select only); the
   render editor cannot be exercised end to end without saved cameras in the scene (E-2 saved views still localStorage).
+- **Review fixes (S6d):**
+  1. `types/model/compute.ts` took `ridgeAxis` from the solved kernel roof (no such field) → always the bbox fallback; now
+     the model part's stored `ridgeAxis` (else what the planes say – `ridgeAxisOfPlanes` – else the kernel default).
+     Cross-type test `runtime/roof-section.test.ts`: a turned ridge is published with the exact axis and the section's
+     default line crosses it (ridge mark = model ridge + build-up within 10 mm).
+  2. Joinery: a door is a garage gate only into a garage and from the rules' `DERIVED.vehicleDoorMin_mm` (2200 mm, the
+     garage-entrance rule's threshold); a 2.6 m terrace door into a living room stays a door.
+  3. PN-ISO 9836 classes (tech lead's reading; labels say "verify"): Usable – main (habitable, kitchen, bathroom, WC,
+     other) / Usable – auxiliary (garage in a dwelling, storage, laundry, wardrobe, pantry) / Service (boiler, plant,
+     technical installation rooms) / Circulation (hall, corridor, stairs, lobby). A main use in the name wins ("Pokój nad
+     garażem" = main, "Schowek pod schodami" = auxiliary). "Usable area (PN-ISO 9836 – verify)" = main + auxiliary with
+     the headroom rule, in the room AND the levels template (same rule, totals agree – test). The kernel measure
+     `room.areaAttic` (headroom rule over all rooms) is a different quantity: the schedule's example column using it is
+     now labelled "Area, headroom rule". Kernel owner: its label "Usable area with the attic height rule" could say
+     "Area with the headroom rule" to avoid the clash.
+  4. Strings keyed (AGENTS.md rule 6): `types/{section,schedule,render}/strings.ts` (English source, Polish overlay where
+     the pre-v2 text existed), resolved with `msg()`; drawing texts and table values resolve in English.
+  - A section without a stored line uses the default line through the building as soon as a building is connected
+    (`compute.ts effectiveCut`) – Sheets' "Place all drawings" always finds a section. "Line through the building"
+    stores it. A failed lazy load of the XLSX writer (and of the renderer) shows a warning instead of failing silently.

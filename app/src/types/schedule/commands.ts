@@ -83,7 +83,7 @@ export const addColumn = defineCommand<z.input<typeof ScheduleColumn>>({
   describe: (p, l) => (l === 'pl' ? `Kolumna obliczeniowa ${p.label.pl}: ${p.expr ?? p.measure}` : `Calculated column ${p.label.en}: ${p.expr ?? p.measure}`),
   examples: parts => (part(parts).template === 'rooms' ? [
     { id: 'tiles_m2', label: { pl: 'Płytki nad 1,2 m', en: 'Tiles above 1.2 m' }, expr: "sum(Surfaces.netArea_m2 where kind = 'wall') - perimeter_m * 1.2", unit: 'm²', digits: 2, total: 'sum' as const },
-    { id: 'attic_m2', label: { pl: 'Pow. użytkowa (poddasze)', en: 'Usable (attic rule)' }, measure: 'room.areaAttic', unit: 'm²', digits: 2, total: 'sum' as const },
+    { id: 'attic_m2', label: { pl: 'Pow. z regułą wysokości', en: 'Area, headroom rule' }, measure: 'room.areaAttic', unit: 'm²', digits: 2, total: 'sum' as const },
   ] : []),
 });
 
