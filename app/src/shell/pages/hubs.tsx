@@ -11,6 +11,7 @@ import { useShell } from '../context';
 import { fmtRelative } from '../format';
 import { R } from '../router';
 import { planTemplate, type TemplateId } from '../templates';
+import { handFiles } from '../../sdk/pendingFiles';
 import { STAGE_SETS } from '../../flows/stages';
 import { readStageCache, removeStageCache, toFixCount, type StageCacheEntry } from './projectModel';
 import { FactValue, StageBars, currentStageText, ToFixValue, lastChanged, remarksText, stageLabelKey, useFactFormat, useNextStepView, useProjectSummary } from './project';
@@ -140,7 +141,7 @@ const CARD_ICON: Record<string, string> = { 'new-house': I.layout, 'existing-pdf
 function useStart() {
   const { t, snap, runtime, registry, locale, navigate } = useShell();
   const [busy, setBusy] = useState<TemplateId | null>(null);
-  const start = async (id: TemplateId) => {
+  const start = async (id: TemplateId, files?: File[]) => {
     setBusy(id);
     try {
       const cur = snap.current;
@@ -149,6 +150,7 @@ function useStart() {
       if (runtime.getSnapshot().current?.workspace.id !== ws) await runtime.openWorkspace(ws);
       const plan = planTemplate(id, runtime.getSnapshot().current!, registry, locale);
       runtime.transact(plan.label, plan.commands as never);
+      if (files?.length) handFiles(plan.focus, { files, use: 'underlay' });   // Documents uploads it and uses it as the underlay
       navigate(R.component(ws, plan.focus));   // the first part's editor – never the dependencies diagram
       notify({ kind: 'result', text: t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length }), undo: bindUndo(runtime, t) });
     } catch (e) { notify({ kind: 'error', text: t('home2.createFailed'), details: detailsText(e) }); }
@@ -161,6 +163,7 @@ function StartSection({ first }: { first: boolean }) {
   const { t, runtime, navigate } = useShell();
   const { start, busy } = useStart();
   const file = useRef<HTMLInputElement>(null);
+  const plan = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const H = first ? 'h1' : 'h2';
   return (
@@ -168,7 +171,7 @@ function StartSection({ first }: { first: boolean }) {
       <div><H id="h-new" className={first ? 'pj-h1' : 'pj-h2'}>{t('home2.start')}</H><p className="pj-sub">{t('home2.startLead')}</p></div>
       <div className="pj-startgrid">
         {CARDS.map(id => (
-          <button key={id} type="button" className="sh-startcard pj-startcard" data-template={id} disabled={!!busy} aria-busy={busy === id} onClick={() => void start(id)}>
+          <button key={id} type="button" className="sh-startcard pj-startcard" data-template={id} disabled={!!busy} aria-busy={busy === id} onClick={() => (id === 'existing-pdf' ? plan.current?.click() : void start(id))}>
             <Icon d={CARD_ICON[id]} size={28} />
             <strong className="pj-startcard__title">{t(`start.${id}.title` as StringKey)}</strong>
             <span className="pj-startcard__lead">{t(`start.${id}.lead` as StringKey)}</span>
@@ -176,6 +179,10 @@ function StartSection({ first }: { first: boolean }) {
           </button>
         ))}
       </div>
+      {/* "I have a plan": choose the file first; the project, its underlay and the upload follow (acceptance-5 A) */}
+      <input ref={plan} type="file" accept=".pdf,application/pdf,image/png,image/jpeg" hidden data-testid="home-plan-file" onChange={e => {
+        const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void start('existing-pdf', fs);
+      }} />
       <p className="pj-otheropts"><span>{t('home2.other')}</span>
         <button type="button" className="sh-startcard pj-linkbtn" data-template="one-room" disabled={!!busy} onClick={() => void start('one-room')}>{t('start.one-room.title')}</button>
         {/* "Ready house layout from the catalog" appears only when a catalog layout exists (none yet) */}

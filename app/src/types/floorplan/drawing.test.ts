@@ -50,12 +50,12 @@ describe('plan drawing (Rzut – rysunek)', () => {
     const out = computeOutput(floorplan, { ...c, component: { ...c.component } }, 'drawing', {}) as PlanDrawing;
     expect(out.items.length).toBe(d.items.length);
     expect(d.scale).toBe(100);
-    expect(d.title).toMatch(/^Rzut – /);
+    expect(d.title).toMatch(/^Plan – /);
   });
   it('walls hatched with their material: masonry and insulation of the exterior walls, the silicate partition as masonry; legend', () => {
     const h = new Set(d.items.filter(i => i.hatch).map(i => i.hatch));
     expect([...h].sort()).toEqual(['insulation', 'masonry']);
-    expect(d.legend.map(l => l.label).sort()).toEqual(['izolacja', 'mur']);
+    expect(d.legend.map(l => l.label).sort()).toEqual(['insulation', 'masonry']);
     // walls are cut at the openings: Z1 has two windows → three contour pieces
     expect(d.items.filter(i => i.pen === 'cut' && i.pick === 'w/rzut#Z1')).toHaveLength(3);
   });
@@ -138,7 +138,7 @@ describe('plan drawing – acceptance test B5 (hatches, sill heights, tags vs. c
     expect(materialHatch('pustak ceramiczny')).toBe('masonry');
     expect(materialHatch('żelbet C25/30')).toBe('rc');
     expect(materialHatch('nieznany')).toBeNull();
-    for (const [type, hatch, label] of [['DZ-10', 'aac', 'beton komórkowy'], ['DZ-GK100', 'drywall', 'płyta g-k na stelażu']] as const) {
+    for (const [type, hatch, label] of [['DZ-10', 'aac', 'aerated concrete'], ['DZ-GK100', 'drywall', 'drywall on studs']] as const) {
       let c = house();
       c = run(c, 'floorplan.setWallType', { wall: 'P1', type });
       const d = draw(c);

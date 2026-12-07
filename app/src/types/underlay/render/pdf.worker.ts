@@ -6,6 +6,7 @@ import * as pdfjs from 'pdfjs-dist';
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs';
 import { NoFilterFactory, OffscreenCanvasFactory, SAFE_DOC_OPTIONS, pageVectors, renderRegion, type PDFDocumentProxy } from './pdf-core';
 import { assertRenderable } from './sniff';
+import { PDF_DATA_OPTIONS } from '../../../sdk/pdfData';
 import { fitsWhole, scaleOf, tileSize, TILE } from './tiles';
 import type { Req, Res } from './protocol';
 
@@ -23,7 +24,7 @@ async function open(key: string, url: string, kind: 'pdf' | 'image') {
       const buf = new Uint8Array(await res.arrayBuffer());
       assertRenderable(buf, kind);
       if (kind === 'image') return { kind: 'image' as const, bitmap: await createImageBitmap(new Blob([buf])) };
-      const doc = await pdfjs.getDocument({ data: buf, ...SAFE_DOC_OPTIONS, CanvasFactory: OffscreenCanvasFactory, FilterFactory: NoFilterFactory } as never).promise;
+      const doc = await pdfjs.getDocument({ data: buf, ...SAFE_DOC_OPTIONS, ...PDF_DATA_OPTIONS, CanvasFactory: OffscreenCanvasFactory, FilterFactory: NoFilterFactory } as never).promise;
       return { kind: 'pdf' as const, doc };
     })();
     docs.set(key, p);

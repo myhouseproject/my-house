@@ -1,7 +1,7 @@
 // Wall types and door/window presets for the authoring tools, taken from the kernel's default library
 // (kernel/library.ts: DEFAULT_WALL_TYPES, DEFAULT_OPENING_TYPES). `floorplan.addWall` copies a library type into the
 // plan on first use (Edit.ensureType), so no upsert is needed. Plan-local types are merged in by the editor.
-import { DEFAULT_OPENING_TYPES, DEFAULT_WALL_TYPES, type WallType } from '../../../kernel';
+import { DEFAULT_OPENING_TYPES, DEFAULT_WALL_TYPES, englishLibraryName, type WallType } from '../../../kernel';
 import type { OpeningPreset, WallTypePreset } from './tools/context';
 
 /** English names of the default library (kernel/library.ts keeps the Polish catalogue names; ux-v2: English UI). */
@@ -16,7 +16,7 @@ const EN: Record<string, string> = {
   'OKNO-900x1500': 'Window 90 × 150', 'OKNO-1200x1500': 'Window 120 × 150', 'OKNO-1500x1500': 'Window 150 × 150', 'OKNO-TARAS-2400x2200': 'Patio door 240 × 220',
 };
 /** English name of a library type (ids not in the default library keep their own name). */
-export const enName = (id: string, name: string): string => EN[id] ?? name.replace(/^Rdzeń (.*) mm \(z migracji\)$/, 'Core $1 mm (migrated)');
+export const enName = (id: string, name: string): string => EN[id] ?? (id.endsWith('~') && EN[id.slice(0, -1)] ? `${EN[id.slice(0, -1)]} (mirrored)` : englishLibraryName(name.replace(/^Rdzeń (.*) mm \(z migracji\)$/, 'Core $1 mm (migrated)')));
 
 const KIND_OF = (priority: number): WallTypePreset['kind'] => (priority >= 30 ? 'exterior' : priority >= 20 ? 'structural' : 'partition');
 

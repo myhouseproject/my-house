@@ -177,7 +177,7 @@ export default function SheetEditor(props: EditorProps) {
     }
     const dr = d.payload as Drawing | undefined;
     const title = d.name;
-    const pl = placeOn(part, target, dr, tpl.scale);
+    const pl = placeOn(part, target, dr, d.scale ?? tpl.scale);
     const payload = pl.sheet
       ? { sheet: pl.sheet, connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) }
       : { newSheet: true, sheetTitle: title, ...(pl.size ? { sheetSize: pl.size } : {}), connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) };
@@ -205,7 +205,7 @@ export default function SheetEditor(props: EditorProps) {
     for (const d of fresh) {
       const c = ids.get(d.key)!;
       seenC.add(c);
-      items.push({ connector: c, title: d.name });
+      items.push({ connector: c, title: d.name, ...(d.scale ? { preferred: d.scale } : {}) });
       if (d.payload) { pay.set(c, d.payload as Drawing); const s = seenOf(d.payload); if (s) seen[c] = s; }
     }
     if (!items.length) { warn('There are no drawings to arrange yet. Draw a floor plan or add sections and elevations first.'); return; }

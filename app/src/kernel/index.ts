@@ -16,7 +16,7 @@ export { solvePlan } from './solve';
 export { parseLength } from './length';
 export { hitTest } from './hit';
 export { parseBind, resolveBind, type BindRef, type BoundReading } from './bind';
-export { DEFAULT_WALL_TYPES, DEFAULT_SLAB_TYPES, DEFAULT_OPENING_TYPES, coreType, lookupType, type OpeningTypeDef, type SlabTypeDef } from './library';
+export { DEFAULT_WALL_TYPES, DEFAULT_SLAB_TYPES, DEFAULT_OPENING_TYPES, coreType, englishLibraryName, lookupType, type OpeningTypeDef, type SlabTypeDef } from './library';
 export * as coords from './coords';
 export { toQ, fromQ, qmm, Q, COINCIDE_Q, JOIN_Q } from './tolerance';
 export { weakestStatus } from './cells';

@@ -203,3 +203,12 @@ describe('performance', () => {
     expect(performance.now() - t).toBeLessThan(1000);
   });
 });
+
+describe('tile order (acceptance-5 m5)', () => {
+  it('the waste allowance on the laid tiles rounds UP: 24 in the layout × 1.10 = 26.4 → 27', () => {
+    const pieces = Array.from({ length: 24 }, (_, i) => ({ band: 'b', cell: `c${i}`, part: 1, full: true, small: false } as unknown as Piece));
+    const q = tileQuantity({ id: 't', kind: 'tile', length_mm: 750, width_mm: 600 }, pieces, 1e6, { joint_mm: 2, wastePct: 10 });
+    expect(q.pieces).toBe(24);
+    expect(q.order).toBe(27);
+  });
+});

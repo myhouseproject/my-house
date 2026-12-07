@@ -8,6 +8,7 @@ import type { OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { inputPayloads, readPart, weakest } from '../../sdk';
 import { DrawingBuilder, bbox, declutterTexts, drawingExtents, fmtLevel, placeItems, templateOf, type DItem, type Drawing, type P } from '../../sdk/drawing';
 import { SECTION, SectionPart, type BuildingIn } from './model';
+import { englishLibraryName } from '../../kernel';
 import { dt } from './strings';
 import { defaultCut as defaultCutOf, planes3d, planesBeyond, profileBreaks, ridgeEave, roofPlanes, roofZ } from './roof';
 
@@ -92,6 +93,17 @@ function sideMarks(b: DrawingBuilder, marks: Mark[], s0: number, levels: Level[]
     if (Math.abs(y - m.z) > 1) b.line('levels', [x - 150, m.z], [x - 450, y], 'thin', { cat: 'annotation' });
     b.text('levels', [Math.abs(y - m.z) > 1 ? x - 450 : x, y], `   ${markText(m.z, part)}  ${m.label}   `, { size: 2.5, anchor: 'end', baseline: 'bottom' });
   });
+}
+/** Paper gap (mm) under which two heights of a dimension chain would overprint their texts (M3: "8 / 15 / 53,1"). */
+const CHAIN_GAP = 3;
+/** Heights for a chain with no segment shorter than `gap` (model mm): the bottom and the top always stay; a height too
+ *  close to the one kept below it is left out (it is still marked on the left or dimensioned by its opening). */
+export function thinChain(zs: number[], gap: number): number[] {
+  if (zs.length < 3) return zs;
+  const top = zs[zs.length - 1], out = [zs[0]];
+  for (const z of zs.slice(1, -1)) if (z - out[out.length - 1] >= gap && top - z >= gap) out.push(z);
+  out.push(top);
+  return out;
 }
 /** Terrain: ground line + hatch outside [in0, in1] (the building's outer faces); across everything when unknown. */
 function ground(b: DrawingBuilder, s0: number, s1: number, z = 0, inside?: [number, number]) {
@@ -288,7 +300,7 @@ export function sectionDrawing(partIn: SectionPart, B: BuildingIn | undefined): 
   levelMarks(b, levels, sMin, sMax);
   sideMarks(b, marks, sMin, levels, part);
   // height chain on the right
-  const zs = [...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q);
+  const zs = thinChain([...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q), CHAIN_GAP * templateOf(part.template).scale);
   b.chain('dims', zs.map(z => [sMax + 900, z] as P), -6, part.units, -14);
   const sc = templateOf(part.template).scale;
   legendAt.slice(0, 1).forEach(g => {
@@ -393,8 +405,8 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
         b.line('openings', [a0, z1 - f], [am, z0 + f], 'hidden', { cat: 'openings' }); b.line('openings', [a1, z1 - f], [am, z0 + f], 'hidden', { cat: 'openings' });
       }
       // labels: windows under the sill, doors over the head – never stacked on the window above
-      if (o.type === 'window') b.text('openings', [(s0 + s1) / 2, z0 - 100], o.label ?? frag(o.urn), { size: 2, baseline: 'top', cat: 'openings' });
-      else b.text('openings', [(s0 + s1) / 2, z1 + 100], o.label ?? frag(o.urn), { size: 2, baseline: 'bottom', cat: 'openings' });
+      if (o.type === 'window') b.text('openings', [(s0 + s1) / 2, z0 - 100], o.label ? englishLibraryName(o.label) : frag(o.urn), { size: 2, baseline: 'top', cat: 'openings' });
+      else b.text('openings', [(s0 + s1) / 2, z1 + 100], o.label ? englishLibraryName(o.label) : frag(o.urn), { size: 2, baseline: 'bottom', cat: 'openings' });
     } });
     vdims.push(z0, z1); sdims.add(Math.round(s0)); sdims.add(Math.round(s1));
   }
@@ -431,7 +443,7 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
   sideMarks(b, marks, s0, levels, part);
   for (const Lv of levels) vdims.push(Lv.level.elevation_mm);
   vdims.push(terrain);
-  const zs = [...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q);
+  const zs = thinChain([...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q), CHAIN_GAP * templateOf(part.template).scale);
   b.chain('dims', zs.map(z => [s1 + 900, z] as P), -6, part.units, -14);
   // horizontal dimensions: openings chained between the wall corners; the overall row gives the building width
   // (wall corner to wall corner) with the roof overhangs dimensioned separately beside it
@@ -504,8 +516,19 @@ export function cutPlan(partIn: SectionPart, B: BuildingIn | undefined): Drawing
 
 export const building = (inputs: ResolvedInputs) => inputPayloads<BuildingIn>(inputs, 'building')[0] as BuildingIn | undefined;
 const sec = (parts: Parts) => SectionPart.parse(readPart<SectionPart>(parts, SECTION) ?? {});
+/** An elevation that is not added to this part: only a note (Sheets does not offer a drawing that holds just a note). */
+function notAdded(dir: Dir): Drawing {
+  const b = new DrawingBuilder(`el${dir}`);
+  b.text('note', [0, 0], `Add the ${DIR_NAME[dir]} elevation in this part (Elevation menu).`, { size: 3.5, anchor: 'start' });
+  return { ...b.drawing({ title: elevTitle(dir), yUp: true }), bounds: [0, -500, 8000, 3000] };
+}
 export const outputs: Record<string, OutputDef> = {
-  view: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => { const p = sec(parts); return p.mode === 'elevation' ? elevationDrawing(p, building(inputs), p.direction) : sectionDrawing(p, building(inputs)); } },
+  // acceptance-5 B: `view` is the section (or, for a part from v1 that had become an elevation, that elevation – viewAs);
+  // `section` is always the section; elevations added alongside it are separate drawings
+  view: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => { const p = sec(parts); return p.viewAs === 'section' ? sectionDrawing(p, building(inputs)) : elevationDrawing(p, building(inputs), p.viewAs); } },
+  section: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => sectionDrawing(sec(parts), building(inputs)) },
+  ...Object.fromEntries((['N', 'E', 'S', 'W'] as Dir[]).map(dir => [`elevation${dir}`, { dependsOn: { parts: [SECTION], inputs: ['building'] },
+    compute: (_c: unknown, parts: Parts, inputs: ResolvedInputs) => { const p = sec(parts); return p.elevations.includes(dir) ? elevationDrawing(p, building(inputs), dir) : notAdded(dir); } } as OutputDef])),
   elevations: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => elevationsSheet(sec(parts), building(inputs)) },
   plan: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => cutPlan(sec(parts), building(inputs)) },
 };

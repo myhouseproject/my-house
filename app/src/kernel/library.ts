@@ -66,3 +66,33 @@ export function lookupType(types: Map<string, WallType>, id: string): WallType |
   const base = types.get(id.slice(0, -1));
   return base ? { ...base, id, name: `${base.name} (odwrócona)`, layers: [...base.layers].reverse() } : undefined;
 }
+
+/** English name for a default-library name that older projects stored in Polish – EXACT default names only (a user's
+ *  own label such as "Drzwi do łazienki" is never touched). For display and print; outputs keep the stored text so
+ *  pinned consumers see no change (acceptance-5 review). "<default name> (odwrócona)" → "<English> (mirrored)". */
+const PL_DEFAULT_NAMES: Record<string, string> = {
+  'Ściana zewnętrzna 24 + 20 cm EPS (silikat/ceramika 24 + EPS/wełna 20 + tynk)': 'Exterior wall 24 + 20 cm EPS (sand-lime/clay 24 + EPS/wool 20 + render)',
+  'Ściana zewnętrzna: silikat 24 cm + styropian 15 cm': 'Exterior wall: sand-lime 24 cm + EPS 15 cm',
+  'Ściana zewnętrzna: ceramika 25 cm + styropian 15 cm': 'Exterior wall: clay block 25 cm + EPS 15 cm',
+  'Ściana zewnętrzna: gazobeton 24 cm + styropian 12 cm': 'Exterior wall: aerated concrete 24 cm + EPS 12 cm',
+  'Ściana zewnętrzna: ceramika 25 cm + wełna 15 cm': 'Exterior wall: clay block 25 cm + mineral wool 15 cm',
+  'Ściana zewnętrzna jednowarstwowa: ceramika 44 cm': 'Exterior wall, single layer: clay block 44 cm',
+  'Ściana wewnętrzna nośna: silikat 18 cm': 'Load-bearing interior wall: sand-lime 18 cm',
+  'Ściana wewnętrzna nośna: ceramika 25 cm': 'Load-bearing interior wall: clay block 25 cm',
+  'Ściana wewnętrzna nośna: gazobeton 24 cm': 'Load-bearing interior wall: aerated concrete 24 cm',
+  'Ściana działowa 12 cm (cegła/silikat)': 'Partition 12 cm (brick/sand-lime)',
+  'Ściana działowa 10 cm (gazobeton)': 'Partition 10 cm (aerated concrete)',
+  'Ściana działowa g-k 100 mm (CW75 + wełna)': 'Plasterboard partition 100 mm (CW75 + wool)',
+  'Drzwi wewnętrzne 70': 'Interior door 70', 'Drzwi wewnętrzne 80': 'Interior door 80', 'Drzwi wewnętrzne 90': 'Interior door 90',
+  'Drzwi zewnętrzne 100': 'Exterior door 100', 'Drzwi wejściowe 110': 'Entrance door 110',
+  'Brama garażowa 260 × 212': 'Garage door 260 × 212', 'Brama garażowa 300 × 212': 'Garage door 300 × 212',
+  'Okno 90 × 150': 'Window 90 × 150', 'Okno 120 × 150': 'Window 120 × 150', 'Okno 150 × 150': 'Window 150 × 150',
+  'Drzwi tarasowe 240 × 220': 'Terrace door 240 × 220',
+};
+export function englishLibraryName(name: string): string {
+  if (PL_DEFAULT_NAMES[name]) return PL_DEFAULT_NAMES[name];
+  const m = name.match(/^(.*) \(odwrócona\)$/);
+  if (m && (PL_DEFAULT_NAMES[m[1]] || DEFAULT_WALL_TYPES.some(t => t.name === m[1]))) return `${PL_DEFAULT_NAMES[m[1]] ?? m[1]} (mirrored)`;
+  const core = name.match(/^Rdzeń (.*) mm \(z migracji\)$/);
+  return core ? `Core ${core[1]} mm (migrated)` : name;
+}

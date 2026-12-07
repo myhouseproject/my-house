@@ -40,6 +40,7 @@ function Preview({ d, scale, label, onPick }: { d: Drawing | undefined; scale: n
 export default function RoomEditor(props: EditorProps) {
   const { component, outputs, inputs, dispatch, project } = props;
   const frame = frameOf(props);
+  const pro = frame?.mode === 'pro';   // acceptance-5: "assumed" badges only in Pro
   const ro = !!frame?.readOnly;
   const part = readPart<RoomPart>(component.parts, ROOM);
   const sheet = outputs.room as RoomSheet | undefined;
@@ -97,7 +98,7 @@ export default function RoomEditor(props: EditorProps) {
       ...(view !== 'sheet' ? [{ type: 'select' as const, id: 'scale', label: 'Scale', value: String(scale), options: [20, 25, 50, 100].map(s => ({ value: String(s), label: `1:${s}` })), onChange: (v: string) => setScale(Number(v)) }] : []),
     ] },
     panes: {
-      props: { subtitle: x ? `Room ${x.id} · ${x.name}` : 'Choose the room this sheet is for', render: c => <RoomProps part={part} sheet={sheet} rooms={rooms} readOnly={ro || c.readOnly} mode={c.mode} dispatch={dispatch} check={check} setCheck={setCheck} walls={walls} /> },
+      props: { subtitle: x ? `Room ${x.name || x.id}` : 'Choose the room this sheet is for', render: c => <RoomProps part={part} sheet={sheet} rooms={rooms} readOnly={ro || c.readOnly} mode={c.mode} dispatch={dispatch} check={check} setCheck={setCheck} walls={walls} /> },
       list: { subtitle: 'Surfaces, openings and points of the room', render: () => <ListRows label="Room elements" selected={props.selection[0] ?? null} onSelect={u => props.select([u])}
         empty={<p className="ds-hint">Nothing listed yet – choose the room first.</p>}
         groups={[
@@ -106,7 +107,7 @@ export default function RoomEditor(props: EditorProps) {
           { id: 'points', label: 'Service points', rows: (sheet?.services ?? []).map(s => ({ id: s.urn, label: `${frag(s.urn)} · ${s.kind}`, value: fmtMm(s.height_mm, 'en') })) },
         ]} /> },
     },
-    status: { hint: !x ? 'Choose the room this sheet is for.' : view === 'sheet' ? `${x.id} ${x.name}: ${n(x.area_m2)} m² floor, ${n(x.netWall_m2, 1)} m² of walls (net).` : `Click a wall or tile to open the tile layout with that surface.`,
+    status: { hint: !x ? 'Choose the room this sheet is for.' : view === 'sheet' ? `${x.name || x.id}: ${n(x.area_m2)} m² floor, ${n(x.netWall_m2, 1)} m² of walls (net).` : `Click a wall or tile to open the tile layout with that surface.`,
       facts: [{ id: 'dunits', text: `Drawings in ${part.units ?? 'cm'}`, pro: true }, ...(ro ? [{ id: 'ro', text: 'Read-only', tone: 'warning' as const }] : [])] },
     canvasSummary: x ? `Room sheet ${x.id} ${x.name}: floor ${n(x.area_m2)} m², walls ${n(x.grossWall_m2, 1)} m² gross / ${n(x.netWall_m2, 1)} m² net, perimeter ${n(x.perimeter_m)} m, ${surfaces.length} surfaces, ${sheet?.openings.length ?? 0} openings. Showing: ${VIEW_LABEL[view]}.` : 'Room sheet without a room yet.',
     elementLabel: urn => surfaces.find(s => frag(s.urn) === frag(urn))?.label ?? sheet?.openings.find(o => frag(o.urn) === frag(urn))?.id,
@@ -133,16 +134,16 @@ export default function RoomEditor(props: EditorProps) {
         <div className="rm-kpi"><span>Perimeter</span><b>{n(x.perimeter_m)} m</b></div>
         <div className="rm-kpi"><span>Height</span><b>{fmtMm(x.clearHeight_mm, 'en')}</b></div>
       </div>
-      {view === 'plan' && <section className="rm-view"><h2>{x.id} · {x.name} – plan <span className="ds-hint">1:{scale} · dimensions from finished faces</span></h2>
+      {view === 'plan' && <section className="rm-view"><h2>{x.name || x.id} – plan <span className="ds-hint">1:{scale} · dimensions from finished faces</span></h2>
         <Preview d={outputs.view as Drawing | undefined} scale={scale} label="Room plan" onPick={urn => props.select([urn])} /></section>}
-      {(view === 'floor' || view === 'ceiling') && <section className="rm-view"><h2>{x.id} · {x.name} – {view === 'floor' ? 'floor finishes, laying direction, transitions' : 'reflected ceiling: zones, heights, lights'}</h2>
+      {(view === 'floor' || view === 'ceiling') && <section className="rm-view"><h2>{x.name || x.id} – {view === 'floor' ? 'floor finishes, laying direction, transitions' : 'reflected ceiling: zones, heights, lights'}</h2>
         <Preview d={outputs[view] as Drawing | undefined} scale={scale} label={view === 'floor' ? 'Floor finishes plan' : 'Reflected ceiling plan'} onPick={openFinish} /></section>}
-      {view === 'unfold' && <section className="rm-view"><h2>{x.id} · {x.name} – wall unfolding</h2>
+      {view === 'unfold' && <section className="rm-view"><h2>{x.name || x.id} – wall unfolding</h2>
         <p className="ds-hint">Click a tile or a wall to open the tile layout with that surface. The layout of the unfolding is in Properties › More settings.</p>
         <Preview d={outputs.unfolding as Drawing | undefined} scale={scale} label="Wall unfolding" onPick={openFinish} /></section>}
       {view === 'sheet' && <div className="rm-grid">
         <section className="rm-card">
-          <h2>{x.id} · {x.name} {sheet.status && <ProvenanceGlyph status={sheet.status} locale="en" />}</h2>
+          <h2>{x.name || x.id} {pro && sheet.status && <ProvenanceGlyph status={sheet.status} locale="en" />}</h2>
           <Preview d={outputs.view as Drawing | undefined} scale={100} label="Room plan" onPick={urn => props.select([urn])} />
         </section>
         <section className="rm-card rm-tables">
@@ -150,21 +151,21 @@ export default function RoomEditor(props: EditorProps) {
             <thead><tr><th scope="col">Element</th><th scope="col">Finish</th><th scope="col">Product</th><th scope="col">Colour</th><th scope="col" className="r">Quantity</th></tr></thead>
             <tbody>{(outputs.finishes as { rows: { id: string; cells: Record<string, string | number> }[] }).rows.map(r => <tr key={r.id}><td>{r.cells.group}</td><td>{r.cells.kind}</td><td>{r.cells.product}</td><td>{r.cells.colour}</td><td className="r">{n(Number(r.cells.area))}{String(r.cells.kind).endsWith('[m]') ? ' m' : ' m²'}</td></tr>)}</tbody></table>}
           {walls.length > 0 ? <table className="rm-table"><caption>Surfaces</caption><thead><tr><th scope="col">Surface</th><th scope="col">Corners</th><th scope="col" className="r">W × H (mm)</th><th scope="col" className="r">Net</th><th scope="col">Finish</th></tr></thead>
-            <tbody>{surfaces.filter(s => s.kind !== 'reveal').map(s => <tr key={s.urn} className={isSel(s.urn) ? 'is-selected' : ''}><td><button type="button" className="rm-link" onClick={() => openFinish(s.urn)}>{s.label}</button> <ProvenanceGlyph status={s.status} locale="en" /></td><td>{s.corners ? `${s.corners[0]}–${s.corners[1]}` : s.kind}</td>
+            <tbody>{surfaces.filter(s => s.kind !== 'reveal').map(s => <tr key={s.urn} className={isSel(s.urn) ? 'is-selected' : ''}><td><button type="button" className="rm-link" onClick={() => openFinish(s.urn)}>{s.label}</button> {pro && <ProvenanceGlyph status={s.status} locale="en" />}</td><td>{s.corners ? `${s.corners[0]}–${s.corners[1]}` : s.kind}</td>
               <td className="r">{Math.round(s.width_mm)} × {Math.round(s.height_mm)}</td><td className="r">{n(s.net_m2)} m²</td><td>{s.finish ?? '—'}</td></tr>)}</tbody></table>
             : <table className="rm-table"><caption>Walls</caption><thead><tr><th scope="col">Wall</th><th scope="col" className="r">Length</th><th scope="col" className="r">Gross area</th></tr></thead>
               <tbody>{sheet.walls.map(w => <tr key={w.index}><td>Wall {w.index}</td><td className="r">{fmtMm(Math.round(w.length_mm), 'en')}</td><td className="r">{n(w.gross_m2)} m²</td></tr>)}</tbody></table>}
           {sheet.openings.length > 0 && <table className="rm-table"><caption>Openings</caption><thead><tr><th scope="col">Opening</th><th scope="col">Type</th><th scope="col" className="r">W × H (mm)</th><th scope="col" className="r">Sill (mm)</th></tr></thead>
             <tbody>{sheet.openings.map(o => <tr key={o.urn} className={isSel(o.urn) ? 'is-selected' : ''}><td>{o.id}</td><td>{o.type}</td><td className="r">{Math.round(o.width_mm)} × {Math.round(o.height_mm)}</td><td className="r">{Math.round(o.sill_mm)}</td></tr>)}</tbody></table>}
           {(sheet.services ?? []).length > 0 && <table className="rm-table"><caption>Service points</caption><thead><tr><th scope="col">Point</th><th scope="col">Kind</th><th scope="col" className="r">Height</th></tr></thead>
-            <tbody>{sheet.services!.map(s => <tr key={s.urn}><td>{frag(s.urn)}</td><td>{s.kind}</td><td className="r">{fmtMm(s.height_mm, 'en')} <ProvenanceGlyph status={s.status} locale="en" /></td></tr>)}</tbody></table>}
+            <tbody>{sheet.services!.map(s => <tr key={s.urn}><td>{frag(s.urn)}</td><td>{s.kind}</td><td className="r">{fmtMm(s.height_mm, 'en')} {pro && <ProvenanceGlyph status={s.status} locale="en" />}</td></tr>)}</tbody></table>}
           {(sheet.fixtures ?? []).length > 0 && <table className="rm-table"><caption>Fixtures</caption><thead><tr><th scope="col">Fixture</th><th scope="col">Product</th></tr></thead>
             <tbody>{sheet.fixtures!.map(f => <tr key={f.urn}><td>{frag(f.urn)}</td><td>{frag(f.product)}</td></tr>)}</tbody></table>}
           {(sheet.photos ?? []).length > 0 && <div className="rm-photos"><h3>Photos</h3>
             <ul>{sheet.photos!.map(p => <li key={p.urn}><img src={props.blobUrl(p.blob)} alt={p.caption ?? p.name} loading="lazy" />
               <span>{p.caption ?? p.name}</span><span className="ds-hint">{p.takenAt?.slice(0, 10) ?? ''}{p.status === 'measured' ? ' · measured' : ''}</span></li>)}</ul></div>}
           {sheet.readings.length > 0 && <table className="rm-table"><caption>Measurements</caption><thead><tr><th scope="col">Reading</th><th scope="col" className="r">Value</th><th scope="col">Status</th></tr></thead>
-            <tbody>{sheet.readings.map(m => <tr key={m.key}><td>{m.label}<div className="ds-hint">{m.expression ? `“${m.expression}”` : m.key}</div></td><td className="r">{fmtMm(m.value_mm, 'en')}</td><td><ProvenanceGlyph status={m.status} locale="en" /></td></tr>)}</tbody></table>}
+            <tbody>{sheet.readings.map(m => <tr key={m.key}><td>{m.label}<div className="ds-hint">{m.expression ? `“${m.expression}”` : m.key}</div></td><td className="r">{fmtMm(m.value_mm, 'en')}</td><td>{pro && <ProvenanceGlyph status={m.status} locale="en" />}</td></tr>)}</tbody></table>}
         </section>
       </div>}
     </div>);
@@ -196,7 +197,7 @@ function RoomProps({ part, sheet, rooms, readOnly, mode, dispatch, check, setChe
   const u = part.unfolding ?? { layout: 'cross', start: 0, direction: 'cw' };
   const req = (part.requiredFinishes ?? []).join(', ');
   return <div className="rm-props">
-    {x && <FieldHeader title={`${x.id} · ${x.name}`} kind="Room" />}
+    {x && <FieldHeader title={x.name || x.id} kind="Room" />}
     <PropsSection tier="main">
       {rooms.length > 0 && <Select label="Room" value={x ? (rooms.find(r => r.urn === x.urn || (r.id ?? frag(r.urn)) === x.id)?.id ?? frag(x.urn)) : ''} disabled={readOnly} placeholder={x ? undefined : '— choose —'}
         onChange={v => v && dispatch('room.selectRoom', { room: v })} options={rooms.map(r => ({ value: r.id ?? frag(r.urn), label: `${r.id ?? frag(r.urn)} · ${r.name}` }))} />}

@@ -63,8 +63,8 @@ export const importParcels = defineCommand<{ parcels: z.infer<typeof ParcelIn>[]
 export const drawParcel = defineCommand<{ id?: string; crs: z.infer<typeof GridCrsSchema>; outline: [number, number][]; number?: string }>({
   type: 'site.drawParcel', schema: z.object({ id: z.string().regex(/^[A-Za-z0-9_.\-/ ]+$/).max(80).optional(), crs: GridCrsSchema, outline: z.array(z.tuple([z.number().finite(), z.number().finite()])).min(3).max(500), number: z.string().max(40).optional() }),
   update: (c, parts, a) => {
-    const p = ok(parts), id = a.id ?? nextId('dz', p.parcels);
-    const parcel = ParcelPart.parse({ id, crs: a.crs, outline: ring(a.outline), ...(a.number ? { number: a.number } : {}), role: 'own', status: 'to_verify', source: { connector: 'drawn', source: 'obrys ręczny', at: c.at, policy: 'drawn' } });
+    const p = ok(parts), id = a.id ?? nextId('dz', p.parcels);   // the editor passes newParcelId(); no id = an older history
+    const parcel = ParcelPart.parse({ id, crs: a.crs, outline: ring(a.outline), ...(a.number ? { number: a.number } : {}), role: 'own', status: 'to_verify', source: { connector: 'drawn', source: 'drawn outline', at: c.at, policy: 'drawn' } });
     return put(parts, { ...p, parcels: [...p.parcels.filter(x => x.id !== id), parcel] });
   },
   describe: { pl: 'Obrys działki (ręcznie)', en: 'Parcel outline (drawn)' },

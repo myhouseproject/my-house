@@ -34,15 +34,24 @@ export interface ProductRec extends ProductInfo { name: string; color: string; s
   module?: { width_mm: number; gap_mm: number; length_mm: number; battens_mm?: number }; board_mm?: [number, number]; match?: 'straight' | 'offset' | 'random' }
 
 const shortName = (urn: string) => urn.split('#').pop() ?? urn;
+/** "R04.F" → "Floor", "R04.S1" → "Wall S1" (acceptance-5: no raw ids as names); "Room 4 · …" when several rooms. */
+export function surfaceName(urn: string, kind: string, withRoom: boolean): string {
+  const [room, mark = ''] = shortName(urn).split('.');
+  const word = ({ floor: 'Floor', wall: 'Wall', ceiling: 'Ceiling', reveal: 'Reveal' } as Record<string, string>)[kind] ?? kind;
+  const own = kind === 'wall' || kind === 'reveal' ? `${word} ${mark}`.trim() : word;
+  const n = room.match(/^R0*(\d+)$/)?.[1];
+  return withRoom ? `${n ? `Room ${n}` : room} · ${own}` : own;
+}
 
 /** Surfaces the component works on: the connected SurfaceSet (optionally filtered to one room) + free-form ones. */
 export function surfacesOf(part: CladdingPart, inputs: ResolvedInputs | undefined): SurfaceRec[] {
   const sets = (inputs?.surfaces ?? []).map(x => x.payload as SurfaceSet | undefined).filter((x): x is SurfaceSet => !!x && Array.isArray(x.surfaces));
   const out: SurfaceRec[] = [];
+  const rooms = new Set(sets.flatMap(x => x.surfaces).filter(s => !part.room || s.room === part.room || shortName(s.room) === shortName(part.room)).map(s => shortName(s.room)));
   for (const set of sets) for (const s of set.surfaces) {
     if (part.room && s.room !== part.room && shortName(s.room) !== shortName(part.room)) continue;
     out.push({
-      urn: s.urn, room: s.room, kind: s.kind, name: shortName(s.urn), outline: s.polygon2d as Ring, holes: (s.holes ?? []) as Ring[],
+      urn: s.urn, room: s.room, kind: s.kind, name: surfaceName(s.urn, s.kind, rooms.size > 1), outline: s.polygon2d as Ring, holes: (s.holes ?? []) as Ring[],
       openings: (s as { openings?: SurfaceRec['openings'] }).openings ?? [], status: s.status as Status,
       ...((s as { perimeter_m?: number }).perimeter_m !== undefined ? { perimeter_m: (s as { perimeter_m?: number }).perimeter_m } : {}),
       ...(typeof s.netArea_m2 === 'number' ? { netArea_m2: s.netArea_m2 } : {}),

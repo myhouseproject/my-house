@@ -7,7 +7,7 @@ const plugin = definePlugin({
   manifest: {
     id: 'myhouse.model', version: '1.2.0',
     name: { pl: 'Model budynku', en: 'Building model' },
-    description: { pl: 'Bryła 3D z kondygnacji: stropy, dach, schody, pomieszczenia, powierzchnie ścian, podłóg i sufitów oraz model semantyczny dla zestawień i kosztów.', en: '3D building from levels: slabs, roof, stairs, rooms, wall/floor/ceiling surfaces and the semantic model for schedules and costs.' },
+    description: { pl: 'Bryła 3D z kondygnacji: stropy, dach, schody, pomieszczenia, powierzchnie ścian, podłóg i sufitów oraz model semantyczny dla zestawień i kosztów.', en: '3D building from levels: slabs, roof, stairs, rooms, wall/floor/ceiling surfaces and the quantities for schedules and costs.' },
     category: 'building', icon: ICON,
     ports: {
       inputs: [
@@ -26,7 +26,7 @@ const plugin = definePlugin({
       outputs: [
         output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }),
         output('surfaces', 'SurfaceSet', { pl: 'Powierzchnie', en: 'Surfaces' }),
-        output('semantic', 'SemanticModel', { pl: 'Model semantyczny', en: 'Semantic model' }),
+        output('semantic', 'SemanticModel', { pl: 'Model semantyczny', en: 'Quantities for schedules' }),
         output('scene', 'Scene3D', { pl: 'Scena 3D', en: '3D scene' }, 'heavy'),
         output('levelDefs', 'LevelDefs', { pl: 'Definicje kondygnacji', en: 'Level definitions' }),
         output('building', 'Geometry.Building', { pl: 'Budynek (geometria)', en: 'Building geometry' }),

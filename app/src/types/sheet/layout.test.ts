@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, computeOutput } from '../../sdk';
-import { DrawingBuilder, pageToSvg, type Drawing, type Prim } from '../../sdk/drawing';
+import { DrawingBuilder, frameOf, pageToSvg, type Drawing, type Prim } from '../../sdk/drawing';
 import { writePdf } from '../../sdk/drawing/pdf';
 import sheet from './index';
 import { arrangeViews, findSlot, fitPaper, occupied, placeOn, usableArea, viewSize } from './layout';
@@ -166,7 +166,7 @@ describe('sections and elevations on sheets (acceptance test B5)', () => {
     const all = strs(page.prims).map(t => t.str);
     expect(all.filter(t => /PRZEKRÓJ A-A/.test(t))).toHaveLength(1);           // the drawing's own title, once
     expect(all.some(t => /^skala/.test(t))).toBe(false);                       // the baked (Polish) caption goes …
-    expect(all.filter(t => t === 'scale 1:100')).toHaveLength(1);             // … the true scale is printed under the title
+    expect(all.filter(t => /^scale 1:/.test(t))).toHaveLength(0);              // … and one scale on the sheet: only the title block states it (D2)
     expect(all.some(t => /Przekrój A-A\s+1:100/.test(t))).toBe(false);         // no view label under it
     expect(all).toContain('1:100');
   });
@@ -210,5 +210,56 @@ describe('sections and elevations on sheets (acceptance test B5)', () => {
     const page = renderAll(part, sourcesOf({ view: [{ connectorId: 'c', payload: d }] } as never), { locale: 'pl', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false })[0];
     const clip = page.prims.find(p => p.t === 'clip') as { rect: number[] };
     expect(clip.rect[2]).toBe(need.w); expect(clip.rect[3]).toBe(need.h);
+  });
+});
+
+describe('printed schedules (acceptance-5 D)', () => {
+  const strs = (prims: Prim[]): string[] => prims.flatMap(p => (p.t === 'clip' ? strs(p.prims) : p.t === 'text' ? [p.str] : []));
+  it('never truncate, keep group headings and subtotals, no row fills, symbols instead of words', () => {
+    const t = {
+      title: 'Room schedule',
+      columns: [{ id: 'room', label: 'Room', type: 'string' }, { id: 'name', label: 'Name', type: 'string' }, { id: 'class', label: 'Area class (PN-ISO 9836 – verify)', type: 'string' },
+        { id: 'area', label: 'Area', type: 'number', unit: 'm²', digits: 2 }, { id: 'symbol', label: 'Symbol', type: 'string' }],
+      rows: [{ id: 'a', cells: { room: '1', name: 'Living room with kitchenette', class: 'Usable (main)', area: 32.65, symbol: 'door' }, status: 'assumed' as const },
+        { id: 'b', cells: { room: '2', name: 'Vestibule', class: 'Circulation', area: 7.76, symbol: 'window' } }],
+      groups: [{ key: 'Usable', label: 'Usable', depth: 0, rows: ['a'], totals: { area: 32.65 } }, { key: 'Circulation', label: 'Circulation', depth: 0, rows: ['b'], totals: { area: 7.76 } }],
+      totals: { area: 40.41 },
+    };
+    const part = SheetSetSchema.parse({ title: 'Z', size: 'A3', orientation: 'landscape', template: 'permit', sheets: [{ id: 'A01', title: 'Schedules', tables: [{ id: 'T1', connector: 't', x: 20, y: 20, w: 120 }] }] });
+    const page = renderAll(part, sourcesOf({ table: [{ connectorId: 't', payload: t }] } as never), { locale: 'en', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false })[0];
+    const all = strs(page.prims);
+    expect(all.some(s => s.includes('…'))).toBe(false);
+    expect(all.join(' ')).toContain('Living room with');
+    expect(all).toEqual(expect.arrayContaining(['Usable', 'Circulation', 'Subtotal Usable', '32,65', 'Total', '40,41']));
+    expect(all).not.toContain('door'); expect(all).not.toContain('window');
+    expect(all.some(s => /\* assumed values/.test(s))).toBe(true);
+    const fills = (prims: Prim[]): string[] => prims.flatMap(p => (p.t === 'clip' ? fills(p.prims) : p.t === 'path' && p.fill ? [p.fill] : []));
+    expect(fills(page.prims).filter(f => f === '#FBE3E0' || f === '#F4F4F4')).toHaveLength(0);
+  });
+});
+
+describe('printed schedules across pages (acceptance-5 review #1)', () => {
+  const strs = (prims: Prim[]): { str: string; y: number }[] => prims.flatMap(p => (p.t === 'clip' ? strs(p.prims) : p.t === 'text' ? [{ str: p.str, y: p.y }] : []));
+  it('a grouped room schedule with totals spanning pages prints every row, every subtotal and the Total, nothing past the title block', () => {
+    const n = 70;
+    const rows = Array.from({ length: n }, (_, i) => ({ id: `r${i}`, cells: { room: String(i + 1), name: i % 7 === 0 ? 'Living room with a long name that has to wrap in the column' : `Room ${i + 1}`, area: 10 + i } }));
+    const t = {
+      title: 'Room schedule', columns: [{ id: 'room', label: 'Room', type: 'string' }, { id: 'name', label: 'Name', type: 'string' }, { id: 'area', label: 'Area', type: 'number', unit: 'm²', digits: 2 }],
+      rows,
+      groups: [{ key: 'A', label: 'Usable', depth: 0, rows: rows.slice(0, 40).map(r => r.id), totals: { area: 1 } }, { key: 'B', label: 'Circulation', depth: 0, rows: rows.slice(40).map(r => r.id), totals: { area: 2 } }],
+      totals: { area: 3 },
+    };
+    const part = SheetSetSchema.parse({ title: 'Z', size: 'A4', orientation: 'portrait', template: 'permit', sheets: [{ id: 'A01', title: 'Schedules', tables: [{ id: 'T1', connector: 't', x: 15, y: 120, w: 120 }] }] });
+    const pages = renderAll(part, sourcesOf({ table: [{ connectorId: 't', payload: t }] } as never), { locale: 'en', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false });
+    expect(pages.length).toBeGreaterThan(2);
+    const all = pages.flatMap(p => strs(p.prims).map(x => x.str));
+    for (let i = 1; i <= n; i++) expect(all, `row ${i}`).toContain(String(i));
+    expect(all).toEqual(expect.arrayContaining(['Usable', 'Subtotal Usable', 'Circulation', 'Subtotal Circulation', 'Total']));
+    // nothing below the top of the title block (frame titleTop) on any page
+    for (const p of pages) {
+      const top = frameOf(p.w, p.h).titleTop;
+      const rowsBelow = strs(p.prims).filter(x => /^\d+$/.test(x.str) && x.y + 1.5 > top);
+      expect(rowsBelow, p.id).toEqual([]);
+    }
   });
 });

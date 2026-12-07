@@ -27,6 +27,9 @@ const POINT_KIND_LABEL: Record<string, string> = { water_cold: 'Cold water', wat
 type Transact = NonNullable<EditorProps['transact']>;
 interface CatProduct { urn: string; name: string; category?: string; nominal?: string }
 
+/** Same as plumbing TAG_PREFIX (types never import each other). */
+const PLUMB_PREFIX: Record<string, string> = { cold: 'CW', hot: 'HW', drain: 'W', wc: 'WC', shower: 'SD', riser: 'R' };
+
 export default function BathroomEditor(props: EditorProps) {
   const { component, inputs, dispatch, dispatchTo, project } = props;
   const frame = frameOf(props);
@@ -163,7 +166,7 @@ export default function BathroomEditor(props: EditorProps) {
     const role: MemberRole = kind === 'plumb' ? 'plumbing' : 'lighting';
     if (!members[role]) return fail(needs(role) as string);
     const nw = nearestWall(room, at)!;
-    send(role, role === 'plumbing' ? CMD.plumbing.add : CMD.lighting.add, { kind: spec.kind, room: room.id, ...(spec.wall ? { host: { wall: nw.wall.id, u: Math.round(nw.u), from: 'start' } } : { at: [Math.round(at[0]), Math.round(at[1])] }) }, `Place ${spec.en}`);
+    send(role, role === 'plumbing' ? CMD.plumbing.add : CMD.lighting.add, { ...(role === 'plumbing' ? { id: plumbId(spec.kind) } : {}), kind: spec.kind, room: room.id, ...(spec.wall ? { host: { wall: nw.wall.id, u: Math.round(nw.u), from: 'start' } } : { at: [Math.round(at[0]), Math.round(at[1])] }) }, `Place ${spec.en}`);
     return ok(`${spec.en} placed${spec.wall ? ` on wall ${nw.wall.id}` : ''}.`);
   };
   const move = (id: string, to: Pt) => {
@@ -191,13 +194,23 @@ export default function BathroomEditor(props: EditorProps) {
     return sendCmd(c, `Nudge ${nameOf(id)}`) ? ok() : fail('This element belongs to a part outside the set.');
   };
   const relRot = (p: PlacementLoose) => { const w = p.host && room ? wallOf(room, lastSeg(p.host.surface).split('.').pop()) : undefined; return normDeg(p.transform.rotDeg - (w ? wallRot(w) : 0)); };
+  /** Id of a new plumbing point, passed with the command so a replay gives the same id (acceptance-5 review): the
+   *  plumbing part's English prefix and the next number of that kind (same rule as plumbing newPointId). */
+  const plumbId = (kind: string) => {
+    const pts = v.points.filter(p => !p.request && members.plumbing && p.urn.includes(`/${members.plumbing}#`));
+    const ids = new Set(pts.map(p => lastSeg(p.urn)));
+    let n = 1 + Math.max(0, ...pts.filter(p => p.subtype === kind).map(p => Number(lastSeg(p.urn).match(/(\d+)$/)?.[1] ?? 0)));
+    const pre = PLUMB_PREFIX[kind] ?? 'P';
+    while (ids.has(`${pre}${n}`)) n++;
+    return `${pre}${n}`;
+  };
   const resolve = (rid: string) => {
     const r = v.openRequests.find(q => q.urn === rid); if (!r || !room) return fail('That request is gone.');
     const role: MemberRole = ['socket', 'data'].includes(r.kind) ? 'lighting' : 'plumbing';
     if (!members[role]) return fail(needs(role) as string);
     const kind = role === 'lighting' ? (r.kind === 'data' ? 'data' : 'socket') : r.kind === 'water_cold' ? 'cold' : r.kind === 'water_hot' ? 'hot' : /wc/i.test(r.label ?? '') ? 'wc' : 'drain';
     const w = wallOf(room, r.surface ? lastSeg(r.surface).split('.').pop() : undefined);
-    send(role, role === 'lighting' ? CMD.lighting.resolve : CMD.plumbing.resolve, { kind, room: room.id, ...(w && r.u_mm !== undefined ? { host: { wall: w.id, u: r.u_mm, from: 'start' } } : { at: r.position }), height: r.height_mm, resolves: r.urn }, 'Place a point for a request');
+    send(role, role === 'lighting' ? CMD.lighting.resolve : CMD.plumbing.resolve, { ...(role === 'plumbing' ? { id: plumbId(kind) } : {}), kind, room: room.id, ...(w && r.u_mm !== undefined ? { host: { wall: w.id, u: r.u_mm, from: 'start' } } : { at: r.position }), height: r.height_mm, resolves: r.urn }, 'Place a point for a request');
     return ok(`Placed for “${r.label ?? r.kind}”.`);
   };
 

@@ -2181,3 +2181,69 @@ type yet. The Catalog page keeps its selection in component state (no `?sel=` de
   - Keyboard: after the check pair C/D is placed the "Real distance C→D" field is in the main tier (it replaces A→B
     until typed), so the focus lands on a visible field; Survey "Pin on photo" has the crosshair path (arrows 1 %,
     Shift 10 %, Enter places, Esc cancels).
+
+## Acceptance-5 fixes (journeys round: A PDF, B section/elevation, D print, language/ids, small)
+
+Edits outside a single owner, by area (all minimal; tech lead to reconcile):
+- **sdk (additive):** `sdk/pdfData.ts` (pdf.js standard fonts + packed CMaps bundled as hashed assets, fetched by the
+  workers only – never in the boot graph; `PDF_DATA_OPTIONS` passed to getDocument in `types/underlay/render/pdf.worker.ts`
+  and `types/documents/pdf/worker.ts`). `sdk/pendingFiles.ts` (in-memory hand-over of files chosen on Home to the
+  Documents part: `handFiles` / `takeFiles`). `sdk/drawing/sheet.ts` `tablePrims`: headers and cells wrap (rows grow),
+  no fills for total/assumed rows (tiler 'warn'/'start' tones keep theirs), new row tone `group`, `TableCol.symbol`
+  draws door / window / gate / passage symbols.
+- **A – PDF journey:** `types/documents/useas.ts` `existingUnderlay()` – "Use as: PDF underlay" goes to the underlay this
+  Documents part already feeds (else one a floor plan draws, else the only one); an underlay no floor plan draws is
+  connected to a floor plan with a free `underlay` input in the same changeset. Documents takes pending files on mount
+  and uses the upload as the underlay (`types/documents/editor.tsx`). Home "I have a plan" opens a file chooser first
+  (`shell/pages/hubs.tsx`, `data-testid="home-plan-file"`). Underlay: typing "Scale stated on the drawing" on a page
+  without a measured calibration calibrates it (declared mode, one change); "Trace walls" needs a calibrated page and
+  reads the PDF lines before opening the floor plan. Floor plan: Fit all and the first view include the shown underlay
+  (`overlays.ts underlayBounds/unionBox`); the empty-plan card hides while an underlay is shown.
+- **B – section/elevation:** section part **v2** (`definePart(..., 2, {1: migrateSectionV1})`): `mode`/`direction`
+  deprecated; `elevations: Dir[]` added alongside the section; v1 parts with `mode: elevation` migrate to the section
+  plus that elevation (lossless). `section.setProps` keeps accepting `mode: 'elevation'` (old histories) and turns it
+  into "add elevation". Manifest 1.1.0: additive outputs `elevationN/E/S/W` (Drawing2D; a not-added one is note-only).
+  `view` is always the section. Editor: Elevation ▾ "Add/Show … elevation", Show ▾ lists the added ones, Properties
+  checkboxes "Elevations alongside the section" (template and depth moved to More settings – 6 Basic fields).
+  Sheets (`types/sheet/editor/drawings.ts`): the four elevation ports are primary; the 4-in-1 sheet is not placed when
+  the part has its own elevations; section / elevation names come from the drawing title (m4).
+- **D – print:** preferred sheet scales per source (room plan / unfolding / floor / ceiling / plumbing / tile layout 1:25,
+  bathroom plan and kitchen front 1:20, furniture / electrical 1:50) through `ProjectDrawing.scale` /
+  `ArrangeItem.preferred`; tile layout primary (placed by Place all). `tableFromContract`: widths from content, font
+  2.4 → ≥1.8 mm only when needed, group headings + subtotals from Table 1.2 `groups`, assumed rows marked `*`.
+  D2: no "scale 1:n" captions on single-scale sheets; one caption (main title) otherwise. Bathroom view draws fixtures
+  (footprint or size box) with names; room plan draws fixture outlines with readable names (no slugs).
+- **Language/ids:** kernel default library names English (`kernel/library.ts`, "(mirrored)"), `englishLibraryName()`
+  maps names stored by older projects (floor plan `openings` output labels, editor presets). Floor plan drawing:
+  "Levels:", "Plan – …", English legend/assumed labels. Plumbing new ids CW/HW/W/WC/SD/R; `tagOf()` shows English tags
+  for stored Polish ids; legend line on the plumber's sheet; bathroom / room service tags CW/HW/W/G with a legend.
+  Site new parcel ids `plot1…`, labels "Plot n". Finishes surfaces named "Floor" / "Wall S1" (`surfaceName`), unknown
+  product refs printed readable. New-part dialog (Basic): only required / filled inputs ("n more … in Pro"), "from YAML"
+  only in Pro; manifest descriptions / port labels without jargon (site → "Plot and surroundings"). Room sheet: no
+  "assumed" badges in Basic, room names instead of ids. Room schedule template opens with 7 columns; status dots only in Pro.
+- **Small:** tile order = max(⌈laid × (1+waste)⌉, area-based) (m5); Ctrl K exact part name puts that part first (minor 8);
+  stages (`flows/stages.ts` `allComplete`, `doneWhenComplete`; `shell/pages/project.tsx partCompleteForStage` reads
+  outputs): plan Done needs walls + rooms, Interiors needs every interior part complete (room chosen; finishes on floor
+  AND walls), Plot Done once placed on an own plot even while "to review". R01 text "in Properties".
+- Section height chains drop heights closer than 3 mm on paper (M3 overprint).
+
+### Acceptance-5 fixes – review round
+- **Schedules on sheets:** planning and printing use ONE row list (`tableFromContract`: group headings, subtotals,
+  total) paginated by measured row heights (`sdk/drawing/sheet.ts` `tableMetrics` / `paginateMeasured`,
+  `types/sheet/pages.ts` `tablePages`); continuation pages keep the table's x and width.
+- **Section part v2 – why no major bump:** no output changes meaning for existing data. A v1 part that had become an
+  elevation migrates to `viewAs: <dir>` and `view` still draws exactly that elevation (byte-identical; tested), so
+  sheets that placed it print the same. New parts have `viewAs: 'section'` (what `view` always meant for them). Added
+  (minor, 1.1.0): `section` (always the section) and `elevationN/E/S/W`. `applyLegacyView()` is shared by the
+  migration and the replay of v1 `setProps { mode, direction }`, so replaying v1 history equals migrating its result.
+  Sheets list `section` beside a kept elevation and never list two identical drawings of one part.
+- **Generated ids replay deterministically:** commands without an id keep the legacy prefixes (plumbing ZW/CW/K/OP/PION,
+  site `dz`) so histories from before v2 replay unchanged; the editors pass the new id in the payload
+  (plumbing/bathroom `newPointId` = English prefix + next number of that kind across legacy and new ids; site
+  `newParcelId` = `plot` + one more than the largest dz…/plot… number). Printed tags (`tagOf`) are unique per point;
+  plot labels via `plotLabel` never repeat.
+- **Library names:** the kernel default library keeps its stored (Polish) names; `englishLibraryName()` maps EXACT default
+  names only (a user's own label is unchanged) at display / print time – section and elevation opening labels, schedule
+  cells, printed tables, floor plan presets. No output of the floor plan changes.
+- **Stages:** `doneWhenComplete` only when no part of the stage is blocked / in error; a finishes part is complete when
+  every surface it targets (its `surfaces` connector, element filter and room applied, reveals left out) has a finish.

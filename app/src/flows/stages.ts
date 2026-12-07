@@ -21,6 +21,11 @@ export interface StageDef {
   /** Part types the stage cannot be Done without: each needs a started part (that is also complete, see
    *  StageInput.isComplete). A stage with started parts but a missing required one stays "In progress". */
   required?: string[];
+  /** acceptance-5 N5: every started part of the stage must be complete (StageInput.isComplete), not only required ones. */
+  allComplete?: boolean;
+  /** acceptance-5 N5: complete required parts without "To fix" remarks make the stage Done even while a part waits for a
+   *  review of an input change (a placed building on the plot is Done, not "In progress"). */
+  doneWhenComplete?: boolean;
 }
 export interface StageSet { id: StartingPoint; stages: StageDef[] }
 
@@ -31,10 +36,10 @@ export const STAGE_SETS: Record<StartingPoint, StageSet> = {
   'new-house': {
     id: 'new-house',
     stages: [
-      { id: 'plot', label: 'Plot', types: [T('site'), T('garden')], required: [T('site')] },
+      { id: 'plot', label: 'Plot', types: [T('site'), T('garden')], required: [T('site')], doneWhenComplete: true },
       { id: 'plan', label: 'Floor plan', types: [T('floorplan'), T('underlay'), T('survey')], required: [T('floorplan')] },
       { id: 'massing', label: 'Massing and roof', types: [T('model'), T('section'), T('render')], required: [T('model')] },
-      { id: 'interiors', label: 'Interiors', types: [T('room'), T('furnishing'), T('kitchen'), T('bathroom'), T('cladding')] },
+      { id: 'interiors', label: 'Interiors', types: [T('room'), T('furnishing'), T('kitchen'), T('bathroom'), T('cladding')], allComplete: true },
       { id: 'services', label: 'Services', types: [T('lighting'), T('plumbing')] },
       { id: 'docs', label: 'Documentation', types: [T('sheet'), T('schedule'), T('costs')], required: [T('sheet')] },
     ],
@@ -168,10 +173,11 @@ export function stageStatus(input: StageInput, set: StageSet = STAGE_SETS[starti
     const started = parts.filter(id => !input.isEmpty?.(id));
     const typeOf = (id: ComponentId) => input.state.components[id]?.component.type.id;
     const missing = (stage.required ?? []).filter(type => !started.some(id => typeOf(id) === type));
-    const incomplete = started.filter(id => (stage.required ?? []).includes(typeOf(id) ?? '') && input.isComplete && !input.isComplete(id, stage));
+    const incomplete = started.filter(id => (stage.allComplete || (stage.required ?? []).includes(typeOf(id) ?? '')) && input.isComplete && !input.isComplete(id, stage));
     let state: StageState;
     // "n remarks" only with n > 0; a part that cannot update (blocked input, error) keeps the stage in progress
     if (remarks > 0) state = 'remarks';
+    else if (stage.doneWhenComplete && ts.state !== 'problems' && started.length && !missing.length && !incomplete.length) state = 'done';
     else if (ts.state === 'empty') state = 'not-started';
     else if (ts.state === 'problems' || ts.state === 'progress' || parts.length > ts.components.length) state = 'progress';   // stale parts, or some parts still empty
     else if (missing.length || incomplete.length) state = 'progress';   // a required part is missing or not complete (no roof, no sheet)

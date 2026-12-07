@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
-import { DEFAULTS, Host, POINT_KINDS, type Point, PlumbingPart, Status, nextId } from './model';
+import { DEFAULTS, Host, POINT_KINDS, type Point, PlumbingPart, Status, legacyPointId } from './model';
 
 const read = (parts: Readonly<Parts>) => readPart<PlumbingPart>(parts, 'plumbing.yaml');
 const write = (parts: Readonly<Parts>, p: PlumbingPart): Parts => withPart(parts, 'plumbing.yaml', PlumbingPart.parse(p));
@@ -19,7 +19,7 @@ export const AddPoint = z.object({
 export type AddPoint = z.infer<typeof AddPoint>;
 
 function addTo(p: PlumbingPart, x: AddPoint): PlumbingPart {
-  const id = x.id ?? nextId(p.points.map(i => i.id), DEFAULTS[x.kind].prefix);
+  const id = x.id ?? legacyPointId(p.points, x.kind);   // editors pass newPointId(); no id = an older history
   if (p.points.some(i => i.id === id)) throw new Error(`Point ${id} exists`);
   if (x.resolves && p.points.some(i => i.resolves === x.resolves)) throw new Error(`Request ${x.resolves} is already resolved`);
   const pt: Point = {

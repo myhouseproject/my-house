@@ -9,7 +9,7 @@ import { Button, Input, NumberField, PropsSection, StateView } from '../../sdk/u
 import { Drawing2DView, FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, POINT_CAPS, fail, ok, pointOps, roomLabel } from '../../sdk/ui/interiors';
 import { type Analysis, COLORS, type RPoint, analyze } from './compute';
 import { type Pt, lastSeg, onWall } from './kit';
-import { DEFAULTS, KIND_LABEL, PART, POINT_KINDS, type PlacementLoose, type PlumbingPart, type PointKind, nextId } from './model';
+import { DEFAULTS, KIND_LABEL, PART, POINT_KINDS, type PlacementLoose, type PlumbingPart, type PointKind, newPointId } from './model';
 
 const WALL_KINDS: PointKind[] = ['cold', 'hot', 'drain', 'wc'];
 const CHIP: Record<PointKind, string> = { cold: 'water', hot: 'water', drain: 'drains', wc: 'drains', shower: 'drains', riser: 'risers' };
@@ -37,7 +37,7 @@ export default function PlumbingEditor(props: EditorProps) {
   const urn = (id: string) => `${component.component.workspace}/${component.component.id}#${id}`;
   const run = (type: string, payload: unknown, lbl?: string) => { if (!readOnly) dispatch(type, payload as Json, lbl ? { label: lbl } : undefined); };
   const grouped = (type: string, payload: unknown, group: string, lbl: string) => { if (readOnly) return; if (frame) frame.dispatchGrouped(type, payload as Json, group, { label: lbl }); else dispatch(type, payload as Json); };
-  const ops = pointOps({ ns: 'plumbing', ctx: a.ctx, points: a.points, wallKinds: WALL_KINDS, kindLabel: label, nextId: k => nextId(part.points.map(p => p.id), DEFAULTS[k as PointKind].prefix), run, grouped });
+  const ops = pointOps({ ns: 'plumbing', ctx: a.ctx, points: a.points, wallKinds: WALL_KINDS, kindLabel: label, nextId: k => newPointId(part.points, k as PointKind), run, grouped });
   const placements = (inputs.placements ?? []).flatMap(x => ((x.payload as { placements?: PlacementLoose[] })?.placements ?? []));
   const openReq = a.requests.filter(q => !q.resolvedBy);
   const byId = (id: string) => a.points.find(x => x.p.id === id);
@@ -53,7 +53,7 @@ export default function PlumbingEditor(props: EditorProps) {
   }), [a]); // eslint-disable-line react-hooks/exhaustive-deps
   const resolve = (rid: string) => {
     const q = a.requests.find(r => r.r.urn === rid); if (!q) return fail('That request is gone.');
-    run('plumbing.resolveRequest', { kind: q.kind, room: q.room?.id ?? lastSeg(q.r.room), ...(q.host ? { host: q.host } : { at: q.r.position }), height: q.r.height_mm, resolves: q.r.urn, ...(q.r.label ? { label: q.r.label.split('–').pop()!.trim() } : {}) }, 'Place a point for a request');
+    run('plumbing.resolveRequest', { id: newPointId(part.points, q.kind), kind: q.kind, room: q.room?.id ?? lastSeg(q.r.room), ...(q.host ? { host: q.host } : { at: q.r.position }), height: q.r.height_mm, resolves: q.r.urn, ...(q.r.label ? { label: q.r.label.split('–').pop()!.trim() } : {}) }, 'Place a point for a request');
     return ok(`${label(q.kind)} placed for “${q.r.label ?? q.r.kind}”.`);
   };
 

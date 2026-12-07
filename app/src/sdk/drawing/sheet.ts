@@ -2,7 +2,7 @@
 // workspace/room/revision, tables that paginate, scale bar, legend, 'provisional' stamp.
 import { P_ } from './compose';
 import { HATCHES, hatchPrims } from './hatch';
-import { fitText, textWidth } from './metrics';
+import { fitText, textWidth, wrapText } from './metrics';
 import type { HatchId, Prim, PenStyle } from './types';
 import { PENS, PAPER, type PaperSize } from './types';
 
@@ -87,8 +87,8 @@ export function provisionalStamp(f: SheetFrame, locale: 'pl' | 'en' = 'pl', text
 }
 
 // ---------- tables ----------
-export interface TableCol { id: string; label: string; w: number; align?: 'left' | 'right' | 'center' }
-export interface TableRow { cells: Record<string, string>; bold?: boolean; tone?: 'warn' | 'start' | 'total' }
+export interface TableCol { id: string; label: string; w: number; align?: 'left' | 'right' | 'center'; /** cells hold 'door' / 'window' / 'gate' / 'passage': drawn as symbols */ symbol?: boolean }
+export interface TableRow { cells: Record<string, string>; bold?: boolean; tone?: 'warn' | 'start' | 'total' | 'group' }
 
 /** Rows that fit into `height` for each page (header repeated). */
 export function paginateRows(rows: TableRow[], height: number, rowH = 5, headH = 6, titleH = 7): TableRow[][] {
@@ -99,33 +99,80 @@ export function paginateRows(rows: TableRow[], height: number, rowH = 5, headH =
 }
 
 /** Table at (x, y) top-left; returns primitives and the height used. */
+/** Measured layout of a table (acceptance-5 review): title, header and every row height in paper mm – the same numbers
+ *  tablePrims draws with, so pagination never cuts a row (wrapped cells, group headings, subtotals, totals). */
+export function tableMetrics(cols: TableCol[], rows: TableRow[], title?: string, rowH = 5, size = 2.4): { titleH: number; headH: number; rowHs: number[]; lines: { head: string[][]; rows: string[][][] } } {
+  const pad = 1.2, lineH = size * 1.25, hs = size * 0.9;
+  const linesOf = (c: TableCol, str: string, sz: number, bold: boolean) => (c.symbol && SYMBOLS.has(str) ? [str] : wrapText(str, sz, c.w - 2 * pad, bold).map(l => fitText(l, sz, c.w - 2 * pad, bold)));
+  const head = cols.map(c => linesOf(c, c.label, hs, true));
+  const headH = Math.max(6, Math.max(...head.map(l => l.length)) * hs * 1.25 + 2.4);
+  const rl = rows.map(r => { const bold = !!r.bold || r.tone === 'total' || r.tone === 'group'; return cols.map(c => linesOf(c, r.cells[c.id] ?? '', size, bold)); });
+  const rowHs = rl.map(ls => Math.max(rowH, Math.max(...ls.map(l => l.length)) * lineH + (rowH - lineH)));
+  return { titleH: title ? 7 : 0, headH, rowHs, lines: { head, rows: rl } };
+}
+/** Rows [from, to) per page: the first page has `first` mm (title + header + rows), each next one `next` mm (header
+ *  repeated, a "(cont.)" title). At least one row per page. */
+export function paginateMeasured(m: { titleH: number; headH: number; rowHs: number[] }, first: number, next: number): [number, number][] {
+  const out: [number, number][] = [];
+  let i = 0, avail = first - m.titleH - m.headH;
+  while (i < m.rowHs.length) {
+    const from = i;
+    let used = 0;
+    while (i < m.rowHs.length && (i === from || used + m.rowHs[i] <= avail)) { used += m.rowHs[i]; i++; }
+    out.push([from, i]);
+    avail = next - 7 - m.headH;
+  }
+  return out;
+}
+
 export function tablePrims(x: number, y: number, cols: TableCol[], rows: TableRow[], title?: string, rowH = 5, size = 2.4): { prims: Prim[]; h: number; w: number } {
+  // acceptance-5 D: nothing is cut off – header and cells wrap (the row grows), no row fills (group headings and totals
+  // are bold with a rule; schedules on sheets never set a fill tone), symbol columns draw the door / window symbol instead of a word
   const out: Prim[] = [];
-  const w = cols.reduce((s, c) => s + c.w, 0);
+  const w = cols.reduce((s, c) => s + c.w, 0), pad = 1.2;
+  const m = tableMetrics(cols, rows, title, rowH, size), hs = size * 0.9, headH = m.headH;
   let cy = y;
   if (title) { out.push(P_.text(x, cy + 5, title, { size: 3.2, bold: true })); cy += 7; }
-  const headH = 6;
   out.push(P_.rect(x, cy, w, headH, undefined, '#EEF1F2'));
   let cx = x;
-  for (const c of cols) { out.push(cellText(cx, cy, c, c.label, headH, size * 0.9, true)); cx += c.w; }
+  cols.forEach((c, i) => { out.push(...cellLines(cx, cy, c, m.lines.head[i], headH, hs, true)); cx += c.w; });
   out.push(P_.line(x, cy, x + w, cy, mid), P_.line(x, cy + headH, x + w, cy + headH, mid));
   cy += headH;
-  for (const r of rows) {
-    if (r.tone) out.push(P_.rect(x, cy, w, rowH, undefined, r.tone === 'warn' ? '#FBE3E0' : r.tone === 'start' ? '#DDF1E4' : '#F4F4F4'));
+  rows.forEach((r, ri) => {
+    const bold = !!r.bold || r.tone === 'total' || r.tone === 'group';
+    const ls = m.lines.rows[ri], h = m.rowHs[ri];
+    if (r.tone === 'warn' || r.tone === 'start') out.push(P_.rect(x, cy, w, h, undefined, r.tone === 'warn' ? '#FBE3E0' : '#DDF1E4'));   // tiler sheets only
+    if (r.tone === 'total') out.push(P_.line(x, cy, x + w, cy, mid));
     cx = x;
-    for (const c of cols) { out.push(cellText(cx, cy, c, r.cells[c.id] ?? '', rowH, size, !!r.bold || r.tone === 'total')); cx += c.w; }
-    cy += rowH;
+    cols.forEach((c, i) => { const v = r.cells[c.id] ?? ''; out.push(...(c.symbol && SYMBOLS.has(v) ? symbolPrims(cx + pad, cy, c.w - 2 * pad, h, v) : cellLines(cx, cy, c, ls[i], h, size, bold))); cx += c.w; });
+    cy += h;
     out.push(P_.line(x, cy, x + w, cy, thin));
-  }
+  });
   cx = x;
   for (const c of [...cols, null]) { out.push(P_.line(cx, y + (title ? 7 : 0), cx, cy, thin)); if (c) cx += c.w; }
   out.push(P_.line(x, cy, x + w, cy, mid));
   return { prims: out, h: cy - y, w };
 }
-function cellText(x: number, y: number, c: TableCol, s: string, h: number, size: number, bold: boolean): Prim {
-  const pad = 1.2, str = fitText(s, size, c.w - 2 * pad, bold);
+function cellLines(x: number, y: number, c: TableCol, lines: string[], h: number, size: number, bold: boolean): Prim[] {
+  const pad = 1.2, lh = size * 1.25, top = y + h / 2 - ((lines.length - 1) * lh) / 2;
   const tx = c.align === 'right' ? x + c.w - pad : c.align === 'center' ? x + c.w / 2 : x + pad;
-  return P_.text(tx, y + h / 2, str, { size, bold, anchor: c.align === 'right' ? 'end' : c.align === 'center' ? 'middle' : 'start', baseline: 'middle' });
+  return lines.map((l, i) => P_.text(tx, top + i * lh, l, { size, bold, anchor: c.align === 'right' ? 'end' : c.align === 'center' ? 'middle' : 'start', baseline: 'middle' }));
+}
+/** Drawn symbols for schedule "symbol" cells (plan symbols, not words). */
+const SYMBOLS = new Set(['door', 'window', 'gate', 'passage']);
+function symbolPrims(x: number, y: number, w: number, h: number, kind: string): Prim[] {
+  const s = Math.min(h - 1.6, 6), x0 = x + 0.5, y1 = y + h / 2 + s / 2, y0 = y1 - s, pen = { width: 0.25, color: '#000' };
+  if (kind === 'window') return [P_.rect(x0, y0 + s * 0.3, s * 1.6, s * 0.4, pen), P_.line(x0, y0 + s * 0.5, x0 + s * 1.6, y0 + s * 0.5, pen)];
+  if (kind === 'passage') return [P_.line(x0, y1, x0, y0 + s * 0.5, pen), P_.line(x0 + s * 1.4, y1, x0 + s * 1.4, y0 + s * 0.5, pen)];
+  // door / gate: wall stubs, the leaf and its quarter-circle swing (a gate: wider, two leaves)
+  const leaf = kind === 'gate' ? s * 0.8 : s, out: Prim[] = [P_.line(x0, y1, x0 + 0.6, y1, mid)];
+  const arc = (cx: number, dir: 1 | -1) => { const pts: [number, number][] = []; for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI / 2; pts.push([cx + dir * leaf * Math.cos(a), y1 - leaf * Math.sin(a)]); } return { t: 'path' as const, d: pts.map((p, i) => [i ? 'L' : 'M', p[0], p[1]] as ['M' | 'L', number, number]), stroke: { ...pen, dash: [0.6, 0.4] } } as Prim; };
+  const a0 = x0 + 0.6;
+  out.push(P_.line(a0, y1, a0, y1 - leaf, pen), arc(a0, 1));
+  if (kind === 'gate') { const a1 = a0 + 2 * leaf; out.push(P_.line(a1, y1, a1, y1 - leaf, pen), arc(a1, -1), P_.line(a1, y1, a1 + 0.6, y1, mid)); }
+  else out.push(P_.line(a0 + leaf, y1, a0 + leaf + 0.6, y1, mid));
+  void w;
+  return out;
 }
 
 /** Scale bar: 0 … 1 m (or 5 m) at scale 1:n, true length on paper. */

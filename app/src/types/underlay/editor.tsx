@@ -275,7 +275,7 @@ export default function UnderlayEditor(props: EditorProps) {
         toolCmd('crop', ICON.crop, { shortcut: 'C' }),
         toolCmd('rotate', ICON.rotate, { action: 'tool.rotate' }),
         { id: 'underlay.addPage', label: 'Add page', icon: ICON.add, groupStart: true, run: () => { frame?.openPane?.('list'); }, ...dis(ro ? READ_ONLY : !offered.length ? 'Every page of the connected files is already in the underlay. Upload a PDF or an image in Documents to add more.' : undefined) },
-        { id: 'underlay.trace', label: 'Trace walls', icon: ICON.trace, keywords: ['floor plan', 'walls'], run: () => consumer && props.openComponent?.(consumer.component.id, []), ...dis(!consumer ? 'No floor plan uses this underlay yet – connect it to a floor plan in Dependencies.' : !props.openComponent ? 'Open the floor plan from the project page.' : undefined) },
+        { id: 'underlay.trace', label: 'Trace walls', icon: ICON.trace, keywords: ['floor plan', 'walls'], run: () => { if (!consumer) return; void (async () => { if (!ro && page?.source.kind === 'pdf' && !page.vectors && source) await extractVectors(); props.openComponent?.(consumer.component.id, []); })(); }, ...dis(!consumer ? 'No floor plan uses this underlay yet – connect it to a floor plan in Dependencies.' : !sv?.calibrated ? 'Set the scale first (S), so the traced walls get their real lengths.' : !props.openComponent ? 'Open the floor plan from the project page.' : undefined) },
         { id: 'underlay.moreTools', label: 'More tools', icon: ICON.more, kind: 'menu', items: [
           { id: 'underlay.lines', label: 'Read lines from the PDF', icon: ICON.lines, run: () => void extractVectors(), ...dis(pdfWhy) },
           toolCmd('check', ICON.pair, {}, page && !page.calibration && !draft.a ? 'Set the scale first; the check pair verifies it.' : undefined),
@@ -387,7 +387,13 @@ export function PageProps(p: PagePropsP) {
         hint={pending ? 'Points A and B are placed – type the real distance and press Enter.' : shownA && shownB ? undefined : 'Set scale (S) first: place A and B on a known dimension.'}
         onCommit={(mm, info) => p.onDistance(mm, info.expression)} {...{ [FOCUS_ATTR]: 'distance', 'data-testid': 'ul-distance' }} />}
       {pdf && <NumberField label="Scale stated on the drawing (1:n)" kind="number" value={page.declaredScale ?? null} min={1} max={100000} readOnly={readOnly} unit="" emptyText="e.g. 100"
-        onCommit={v => setNum('underlay.setDeclaredScale', { scale: v }, `Stated scale 1:${v}.`)} />}
+        onCommit={v => {
+          // a PDF page has a known paper size: with no measured calibration the stated scale calibrates it (acceptance-5 A)
+          if (!edit && (!cal || cal.mode === 'declared')) {
+            if (p.run([{ type: 'underlay.setDeclaredScale', payload: { page: page.id, scale: v } }, { type: 'underlay.calibrate', payload: { page: page.id, calibration: { mode: 'declared', scale: v } } }], `Scale 1:${v} from the drawing`))
+              p.report(`Scale set from the drawing: 1:${v}. Check it with two points on a known dimension if the PDF may have been resized.`);
+          } else setNum('underlay.setDeclaredScale', { scale: v }, `Stated scale 1:${v}.`);
+        }} />}
       <NumberField label="Rotation" kind="number" unit="°" value={page.rotationDeg ?? 0} min={-360} max={360} step={1} readOnly={edit}
         onCommit={v => setNum('underlay.setRotation', { deg: v }, `Underlay rotated to ${v}°.`)} />
       <NumberField label="Opacity" kind="number" unit="%" value={Math.round((page.opacity ?? 0.4) * 100)} min={0} max={100} step={5} readOnly={readOnly}

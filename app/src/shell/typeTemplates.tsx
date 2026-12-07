@@ -80,7 +80,7 @@ export function TemplatePicker({ registry, state, outputs, locale, onRun }: {
   const r = rooms.find(x => x.id === room);
   return (
     <section className="sh-typegroup sh-templates" aria-label={t('Szablony', 'Templates')}>
-      <h3 className="ds-caps">{t('Szablony – zestaw połączonych składników', 'Templates – a wired set of components')}</h3>
+      <h3 className="ds-caps">{t('Szablony – zestaw połączonych składników', 'Ready-made sets of parts, already connected')}</h3>
       {rooms.length > 0
         ? <Select label={t('Pomieszczenie', 'Room')} value={room} onChange={setRoom} options={rooms.map(x => ({ value: x.id, label: `${x.id} · ${x.name}` }))} />
         : <p className="ds-hint">{t('Szablony pomieszczeń potrzebują rzutu z pomieszczeniami.', 'Room templates need a floor plan with rooms.')}</p>}

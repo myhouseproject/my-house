@@ -232,6 +232,16 @@ describe('project drawings, print checks and the "To review" baseline', () => {
     expect(englishTitle('Ground floor')).toBe('Ground floor');
   });
 
+  it('acceptance-5 B / m4: a section part with an added elevation gives "Section A-A" and "South elevation" as two drawings to place', () => {
+    const self = emptySet();
+    const south = { ...elevations(), title: 'South elevation' };
+    const out: Record<string, Record<string, unknown>> = { ...OUT, 'sec-aa': { ...OUT['sec-aa'], view: { ...section(), title: 'Section A-A' }, elevationS: south } };
+    const ds = projectDrawings(project(self), self, {}, placedMap([]), (c, p) => out[c]?.[p]);
+    const prim = ds.filter(d => d.primary && d.kind === 'view').map(d => d.name);
+    expect(prim).toEqual(['Ground floor plan', 'Section A-A', 'South elevation']);
+    expect(ds.find(d => d.port === 'elevations')?.primary).toBe(false);
+  });
+
   it('Check before print: a view that does not fit, a non-standard scale (1:150) – each with a one-click fix', () => {
     const part = SheetSetSchema.parse({ title: 'S', size: 'A3', sheets: [
       { id: 'A01', title: 'Elevations', viewports: [{ id: 'V01', connector: 'c-el', x: 210, y: 140, w: 330, h: 200, scale: 50 }] },

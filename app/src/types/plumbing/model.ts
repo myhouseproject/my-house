@@ -37,8 +37,28 @@ export const DEFAULTS: Record<PointKind, { h: number; dn: number; prefix: string
   cold: { h: 550, dn: 16, prefix: 'ZW' }, hot: { h: 550, dn: 16, prefix: 'CW' }, drain: { h: 500, dn: 50, prefix: 'K' },
   wc: { h: 220, dn: 110, prefix: 'WC' }, shower: { h: 0, dn: 50, prefix: 'OP' }, riser: { h: 0, dn: 110, prefix: 'PION' },
 };
+/** English tag prefixes (acceptance-5): what drawings and lists show, and the prefix of ids the editors generate.
+ *  DEFAULTS.prefix stays the id prefix of a command WITHOUT an id, so histories from before v2 replay unchanged. */
+export const TAG_PREFIX: Record<PointKind, string> = { cold: 'CW', hot: 'HW', drain: 'W', wc: 'WC', shower: 'SD', riser: 'R' };
+const numOf = (id: string) => Number(id.match(/(\d+)$/)?.[1] ?? 0);
+/** Next number of a kind: one more than any point of that kind, whatever its id prefix (legacy ZW1 or new CW2) – so no
+ *  two points of a kind ever print the same tag. */
+export const nextKindNumber = (points: readonly { id: string; kind: PointKind }[], kind: PointKind) => 1 + Math.max(0, ...points.filter(p => p.kind === kind).map(p => numOf(p.id)));
+function freeId(points: readonly { id: string; kind: PointKind }[], kind: PointKind, prefix: string): string {
+  const ids = new Set(points.map(p => p.id));
+  let n = nextKindNumber(points, kind);
+  while (ids.has(`${prefix}${n}`)) n++;
+  return `${prefix}${n}`;
+}
+/** Id an editor passes with plumbing.addPoint / resolveRequest (deterministic replay): English prefix, kind number. */
+export const newPointId = (points: readonly { id: string; kind: PointKind }[], kind: PointKind) => freeId(points, kind, TAG_PREFIX[kind]);
+/** Id of a command without one (older histories): the legacy prefix, numbered by kind. */
+export const legacyPointId = (points: readonly { id: string; kind: PointKind }[], kind: PointKind) => freeId(points, kind, DEFAULTS[kind].prefix);
+/** English tag shown on drawings and lists: kind prefix + the point's number (ZW1 → CW1 cold, CW1 → HW1 hot, K1 → W1). */
+export const tagOf = (p: { id: string; kind: PointKind }) => `${TAG_PREFIX[p.kind]}${p.id.match(/(\d+)$/)?.[1] ?? ''}`;
+export const TAG_LEGEND = 'CW cold water · HW hot water · W waste · WC WC drain · SD shower drain · R riser';
 export const KIND_LABEL: Record<PointKind, { pl: string; en: string }> = {
-  cold: { pl: 'Woda zimna (ZW)', en: 'Cold water' }, hot: { pl: 'Ciepła woda (CWU)', en: 'Hot water' }, drain: { pl: 'Odpływ kanalizacji', en: 'Drain' },
+  cold: { pl: 'Woda zimna (ZW)', en: 'Cold water (CW)' }, hot: { pl: 'Ciepła woda (CWU)', en: 'Hot water (HW)' }, drain: { pl: 'Odpływ kanalizacji', en: 'Drain' },
   wc: { pl: 'Odpływ WC', en: 'WC drain' }, shower: { pl: 'Odpływ prysznica', en: 'Shower drain' }, riser: { pl: 'Pion', en: 'Riser' },
 };
 export const CONTRACT_KIND: Record<PointKind, 'water_cold' | 'water_hot' | 'waste' | 'other'> = { cold: 'water_cold', hot: 'water_hot', drain: 'waste', wc: 'waste', shower: 'waste', riser: 'other' };

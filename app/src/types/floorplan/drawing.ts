@@ -138,7 +138,7 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
   for (const op of s.openings) if (op.kind !== 'niche') byHost.set(op.host, [...(byHost.get(op.host) ?? []), op]);
   for (const w of s.walls) {
     if (w.outline.length < 3) continue;
-    if (w.status === 'assumed') assumed.push({ urn: urn(w.id), label: `${w.id}: ściana`, status: w.status });
+    if (w.status === 'assumed') assumed.push({ urn: urn(w.id), label: `${w.id}: wall`, status: w.status });
     const { dir } = frameOf(w), a = w.a as P;
     const cuts = (byHost.get(w.id) ?? []).map(op => spanOf(w, op)).filter((x): x is [number, number] => !!x).sort((x, y) => x[0] - y[0]);
     const pieces: [number, number][] = [];
@@ -168,7 +168,7 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
     const w = s.walls.find(x => x.id === op.host);
     const sp = w && spanOf(w, op);
     if (!w || !sp) continue;
-    if (op.status === 'assumed') assumed.push({ urn: urn(op.id), label: `${op.id}: otwór`, status: op.status });
+    if (op.status === 'assumed') assumed.push({ urn: urn(op.id), label: `${op.id}: opening`, status: op.status });
     const { dir, n } = frameOf(w), mid = (faceOff(w, -1) + faceOff(w, 1)) / 2, T = w.thickness.v;
     const at = (t: number, off: number): P => add(add(w.a as P, mul(dir, t)), mul(n, off));
     const width = sp[1] - sp[0], pick = urn(op.id);
@@ -206,7 +206,7 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
   for (const r of s.rooms) {
     if (r.polygon.length < 3) continue;
     const poly = r.polygon as P[], g = `tag:${r.id}`, pick = urn(r.id);
-    if (r.status === 'assumed') assumed.push({ urn: pick, label: `${r.id}: pomieszczenie`, status: r.status });
+    if (r.status === 'assumed') assumed.push({ urn: pick, label: `${r.name || r.id}: room`, status: r.status });
     const fin = finishOf.get(r.id), area = `${fmtArea(r.area_m2.v)} m²`;
     // tag box in paper mm around its anchor c: number circle on top … level mark at the bottom
     const half = Math.max(textWidth(r.name, 2.5), textWidth(area, 2.5, true), fin ? textWidth(fin, 2) : 0, textWidth(`▼ ${fmtLevel(lvl)}`, 2), 5.2) / 2 + 0.8;
@@ -266,7 +266,7 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
   // ───── storey levels, north arrow, scale bar ─────
   const [X0, Y0, X1, Y1] = bx ?? [0, 0, 10000, 10000];
   const levels = o.levels ?? pp.levels.levels.map(l => ({ name: l.name, elevation_mm: l.elevation_mm }));
-  tag(b.text('notes', [X0, Y0 - pm(32)], `Poziomy: ${levels.map(l => `${l.name} ${fmtLevel(l.elevation_mm)}`).join(' · ')}`, { size: 2.5, anchor: 'start' }), 'levels', 'level-mark');
+  tag(b.text('notes', [X0, Y0 - pm(32)], `Levels: ${levels.map(l => `${l.name} ${fmtLevel(l.elevation_mm)}`).join(' · ')}`, { size: 2.5, anchor: 'start' }), 'levels', 'level-mark');
   const nc: P = [X1 + pm(24), Y0 - pm(24)], th = ((o.northDeg ?? 0) * Math.PI) / 180, up: P = [Math.sin(th), -Math.cos(th)], rt: P = [-up[1], up[0]];
   tag(b.circle('symbols', nc, 6, { paper: true, pen: 'thin', cat: 'annotation' }), 'north', 'north-arrow');
   tag(b.polygon('symbols', [add(nc, mul(up, pm(6))), add(nc, add(mul(rt, pm(2.2)), mul(up, -pm(4)))), nc, add(nc, add(mul(rt, -pm(2.2)), mul(up, -pm(4))))].map(p => [r1(p[0]), r1(p[1])] as P), { pen: 'thin', fill: '#000', cat: 'annotation' }), 'north', 'north-arrow');
@@ -279,10 +279,10 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
   tag(b.text('symbols', [sx + 5 * seg, sy + pm(4)], `${mLabel(5 * seg)} m`, { size: 2 }), 'scale', 'scale-bar');
   tag(b.text('symbols', [sx + 5 * seg + pm(6), sy + pm(1)], `1:${S}`, { size: 2.5, anchor: 'start', bold: true }), 'scale', 'scale-bar');
 
-  const legend = [...used].map(h => ({ hatch: h, label: HATCHES[h].label.pl }));
+  const legend = [...used].map(h => ({ hatch: h, label: HATCHES[h].label.en }));
   const status = weakest([...s.walls.map(w => w.status), ...s.openings.map(x => x.status), ...s.rooms.map(r => r.status)] as Status[]);
   const d = b.drawing({
-    title: `Rzut – ${s.level.name}`, scale: S, bounds: [X0 - pm(40), Y0 - pm(40), X1 + pm(40), Y1 + pm(45)],
+    title: `Plan – ${s.level.name}`, scale: S, bounds: [X0 - pm(40), Y0 - pm(40), X1 + pm(40), Y1 + pm(45)],
     datum: `wymiary w cm; ±0,00 = poziom posadzki; kondygnacja ${fmtLevel(lvl)}`, ...(status ? { status } : {}), ...(assumed.length ? { assumed } : {}),
   });
   return { ...d, items: d.items as PlanItem[], legend };

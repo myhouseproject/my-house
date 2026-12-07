@@ -17,6 +17,7 @@ import type { ChromeCommand } from '../../sdk/chrome';
 import { Button, FieldList, Input, ListRows, PropsSection, Select, StateView, TextArea, detailsText } from '../../sdk/ui/kit';
 import { FILES, ICON, KINDS, KIND_LABEL, versionCount, type FileEntry, type FilesPart, type Kind } from './model';
 import { isImage, isPdf } from './compute';
+import { takeFiles } from '../../sdk/pendingFiles';
 import { candidates, planUseAs, suggest, USE_AS, type Command, type UseAs } from './useas';
 import './documents.css';
 
@@ -65,7 +66,7 @@ export default function DocumentsEditor(props: EditorProps) {
   };
   const choose = (path: string) => { setSel(path); props.select([urnOf(path)]); };
 
-  const add = async (list: File[]) => {
+  const add = async (list: File[], then?: 'underlay') => {
     if (!list.length || !host.stageFile || ro) return;
     setBusy(true); setErr(null);
     const warnings: string[] = [], refused: string[] = [], failed: string[] = [];
@@ -98,6 +99,9 @@ export default function DocumentsEditor(props: EditorProps) {
         dispatch('documents.addFiles', { files } as never);
         report(`${files.length === 1 ? `“${files[0].name}” uploaded` : `${files.length} files uploaded`}${cleaned ? ' (camera location removed from photos)' : ''}.${warnings.length ? ' ' + warnings.join(' ') : ''}`);
         if (first) { choose(first.path); if (first.uses.length) setAsked(first); }
+        // Home "I have a plan": the chosen file goes straight to the project's PDF underlay (acceptance-5 A)
+        const lead = files[0];
+        if (then === 'underlay' && lead && (isPdf(lead) || isImage(lead))) useAs(lead, 'underlay');
       }
       const msgs = [
         ...(refused.length ? [`${refused.map(n => `“${n}”`).join(', ')} could not be read as ${refused.length === 1 ? 'an image' : 'images'}, so ${refused.length === 1 ? 'it was' : 'they were'} not added (a photo is never stored with its location). Choose a JPEG or PNG.`] : []),
@@ -109,6 +113,7 @@ export default function DocumentsEditor(props: EditorProps) {
     } finally { setBusy(false); }
   };
 
+  useEffect(() => { const p = takeFiles(id); if (p?.files.length) void add(p.files, p.use); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const useAs = (f: FileEntry, use: UseAs, target?: string) => {
     if (!transact) { setErr({ text: '“Use as” is not available in this view. Open the project in the app to connect the file.' }); return; }
     try {
