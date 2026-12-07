@@ -49,6 +49,9 @@
 //                  editor region → "Roof shape" adds the roof and focuses its Shape → Pitch typed and stepped by
 //                  keyboard in Properties → keyboard orbit → opening / closing the pane keeps the camera → Ctrl Z undoes
 //                  the pitch steps → chrome updates never re-render the 3D canvas.
+//   per-part-undo  (owner decision m-c) walls on the floor plan → roof + pitch 45° in the 3D model → back on the plan
+//                  Undo is enabled and removes the plan's last wall; the roof keeps 45°; Ctrl Shift Z on the plan
+//                  brings the wall back.
 //   interiors-place (ux-v2 S6a) the shared interiors editor: a drawn room → new Bathroom part → "Create the bathroom set"
 //                  → Catalog › WC and Basin placed by keyboard (Enter on the card, arrows, Enter) next to each other →
 //                  the Check pane names the tight WC side space (To consider, good practice) → R turns the basin, M +
@@ -1088,6 +1091,70 @@ FLOWS['model-roof'] = async (page, base, vp) => {
   const renders = await page.evaluate(() => window.__mhCount.meCanvas);
   if (renders) throw new Error(`tab / pane changes re-rendered the 3D canvas ${renders} times`);
   return { ws, share: { paneOpen: Math.round(open.ofWindow * 100), paneClosed: Math.round(closed.ofWindow * 100) }, orbit: [p0, p1] };
+};
+
+FLOWS['per-part-undo'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone shows read-only viewers (S6p): no undo there; per-part undo is a desktop flow' };
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-node]', { timeout: 15000 });
+  const nodes = await componentIds(page);
+  const plan = nodes.find(n => /plan|rzut/i.test(n)), model = nodes.find(n => /model/i.test(n));
+  if (!plan || !model) throw new Error(`the new-house template lacks a plan or a model: ${nodes.join(', ')}`);
+  const ctrl = async k => { await page.keyboard.down('Control'); await page.keyboard.press(k); await page.keyboard.up('Control'); };
+  const count = id => page.evaluate(i => Number(document.querySelector(`[data-testid="${i}"]`)?.textContent ?? -1), id);
+  const disabled = id => page.$eval(`[data-testid="${id}"]`, b => b.getAttribute('aria-disabled') === 'true');
+  const openPlan = async () => {
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await page.waitForSelector('[data-testid="fp-count-walls"]', { timeout: 10000 }); await sleep(800);
+  };
+  const openModel = async () => {
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(model)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.me-canvas[data-canvas-focus]', { timeout: 20000 }); await sleep(1200);
+  };
+  const pitchVal = () => page.evaluate(() => document.querySelector('[data-me-focus="pitch"]')?.value ?? '');
+  // 1. floor plan: an outline drawn by keyboard (each wall is a change of the plan)
+  await openPlan();
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('w'); await sleep(200);
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); await sleep(40); }
+  await page.keyboard.press('Enter'); await sleep(200);
+  for (const [len, ang] of [['9000', '0'], ['6000', '90'], ['9000', '180'], ['6000', '270']]) {
+    await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+    await ctrl('a'); await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+  }
+  await page.keyboard.press('Escape'); await sleep(1200);
+  const walls = await count('fp-count-walls');
+  if (walls < 3) throw new Error(`keyboard drawing made ${walls} walls`);
+  // 2. the 3D model: a roof and its pitch (changes of another part, made after the plan's)
+  await openModel();
+  if (await page.$('[data-testid="pane-props"]') && (await page.$eval('[data-testid="pane-props"]', e => e.getAttribute('aria-expanded'))) !== 'true') { await page.click('[data-testid="pane-props"]'); await sleep(400); }
+  await page.click('[data-testid="rtab-roof"]'); await sleep(150);
+  await page.click('[data-testid="rcmd-roofShape"]'); await sleep(1200);
+  await page.focus('[data-me-focus="pitch"]'); await ctrl('a'); await page.keyboard.type('45'); await page.keyboard.press('Enter'); await sleep(900);
+  if ((await pitchVal()) !== '45') throw new Error(`typed pitch not stored: ${await pitchVal()}`);
+  const roofUrl = await page.evaluate(() => location.href);
+  // 3. back to the floor plan: Undo is enabled and undoes the PLAN's latest change
+  await openPlan();
+  if (await disabled('rcmd-undo')) throw new Error(`Undo is disabled on the floor plan after editing the roof: ${await page.$eval('[data-testid="rcmd-undo"]', b => b.title)}`);
+  await page.click('[data-testid="rcmd-undo"]'); await sleep(900);
+  const afterUndo = await count('fp-count-walls');
+  if (afterUndo !== walls - 1) throw new Error(`Undo on the plan: ${walls} → ${afterUndo} walls (expected one wall less)`);
+  if (await disabled('rcmd-redo')) throw new Error('Redo is disabled after the per-part undo');
+  // 4. the roof is unchanged
+  await openModel();
+  if (await page.$('[data-testid="pane-props"]') && (await page.$eval('[data-testid="pane-props"]', e => e.getAttribute('aria-expanded'))) !== 'true') { await page.click('[data-testid="pane-props"]'); await sleep(400); }
+  if (!(await page.$('[data-me-focus="pitch"]'))) {   // reselect the roof: the model's URL with the roof selected
+    await page.goto(roofUrl, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('[data-me-focus="pitch"]', { timeout: 15000 }); await sleep(600);
+  }
+  const pitch = await pitchVal();
+  if (pitch !== '45') throw new Error(`the roof changed after the plan's undo: pitch ${pitch}`);
+  // 5. Redo on the plan (Ctrl Shift Z) restores the wall
+  await openPlan();
+  await page.focus('[data-canvas-focus]');
+  await page.keyboard.down('Control'); await page.keyboard.down('Shift'); await page.keyboard.press('Z'); await page.keyboard.up('Shift'); await page.keyboard.up('Control'); await sleep(900);
+  const afterRedo = await count('fp-count-walls');
+  if (afterRedo !== walls) throw new Error(`Redo on the plan: ${afterRedo} walls (expected ${walls})`);
+  return { ws, walls, afterUndo, afterRedo, pitch };
 };
 
 FLOWS['interiors-place'] = async (page, base, vp) => {

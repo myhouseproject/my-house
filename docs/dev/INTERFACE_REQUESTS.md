@@ -1957,6 +1957,9 @@ walls"; used by furnishing snaps, furnishing and bathroom checks).
 `dispatchTo` and `transact` changesets and a remark fix applied from its Check / Properties pane (a fix may target
 a member part). Before, Undo was disabled in the bathroom for every edit it made (all its edits
 go to member parts – finding m-c in that case). Test: `shell/undoScope.test.ts`.
+*Superseded (per-part undo, owner decision m-c):* `markRouted` and `inEditorScope` are removed; routed changesets
+carry `meta.origin` (`Runtime.withOrigin`) and the runtime's per-part undo (`runtime/partUndo.ts`) treats them as the
+editor part's own – see editor-contract.md "Undo per part".
 
 **Other files outside the type folders:** `shell/editor/v2/v2.test.tsx` (the interiors types left the legacy-ribbon
 list; no editor publishes a legacy ribbon any more), `docs/dev/e2e/run.mjs` (flow `interiors-place`),

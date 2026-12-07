@@ -217,7 +217,8 @@ function useLastChange(): LastChangeState {
     li: undone ? null : li, loading: impact === 'loading', undone,
     undo: () => {
       if (!li) return;
-      runtime.undo();
+      // per-part undo rules (runtime/partUndo.ts): exactly this change, everywhere it touched
+      if (rx.undoStep) { if (!rx.undoStep({ changeset: li.changeset.id }).ok) return; } else runtime.undo();
       setUndone({ label: li.changeset.label, key: changesetKey(runtime.getSnapshot().undo.at(-1)) });
     },
     redo: () => { setUndone(null); runtime.redo(); },
