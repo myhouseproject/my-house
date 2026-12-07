@@ -153,6 +153,32 @@ describe('per-part undo', () => {
     expect(parts(rt3.getSnapshot().current!)).toEqual(parts(want));
   });
 
+  it('save race: an out-of-order undo + a new edit while a commit is in flight are kept in the draft (no data loss)', async () => {
+    const { rt, d, a, b, set } = await two();
+    set(a, 1); set(b, 10);
+    let release!: () => void, entered!: () => void;
+    const gate = new Promise<void>(r => { release = r; }), inCommit = new Promise<void>(r => { entered = r; });
+    const store = d.store as MemoryStore, commit = store.commit.bind(store);
+    store.commit = (async (...args: Parameters<MemoryStore['commit']>) => { entered(); await gate; return commit(...args); }) as MemoryStore['commit'];
+    const saving = rt.save(undefined, { auto: true });
+    await inCommit;
+    expect(rt.undoStep({ part: a }).ok).toBe(true);    // removes a committed entry from the middle
+    set(b, 11);                                          // same undo length as at the snapshot
+    release(); await saving; await rt.idle();
+    store.commit = commit;
+    const rt2 = createRuntime({ ...d, engine: new FakeEngine() });
+    await rt2.ready; await rt2.openWorkspace('test-house');
+    const v = (id: string) => (rt2.component(id)?.parts['values.yaml'] as { values: Record<string, number> }).values.x;
+    expect(v(a)).toBeUndefined();
+    expect(v(b)).toBe(11);
+    // and the next autosave writes exactly that state
+    await rt.save(undefined, { auto: true });
+    const rt3 = createRuntime({ ...d, engine: new FakeEngine(), drafts: new MemoryDraftStore() });
+    await rt3.ready; await rt3.openWorkspace('test-house');
+    expect((rt3.component(a)?.parts['values.yaml'] as { values: Record<string, number> }).values.x).toBeUndefined();
+    expect((rt3.component(b)?.parts['values.yaml'] as { values: Record<string, number> }).values.x).toBe(11);
+  });
+
   it('project-wide undo/redo keep the old behaviour (newest first)', async () => {
     const { rt, a, b, set, val } = await two();
     set(a, 1); set(b, 2);

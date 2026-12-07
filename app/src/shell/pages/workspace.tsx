@@ -4,6 +4,7 @@
 // measurements"). Stages are guidance: a stage chip filters the Parts table and never disables a part. People and
 // project settings open from the header menu (Share / Settings in the shell); the recycle bin lives under History.
 // Custom workflows are kept (stored instances untouched) and reachable through Ctrl K only (#/w/{ws}/workflows).
+import { bindUndo } from '../undoBind';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { LoadedComponent, StageId } from '../../core/model';
 import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Menu, Pill, Select, Skeleton, Table, cx, useToast } from '../../ds';
@@ -333,7 +334,7 @@ function RecycleBin() {
           { key: 't', header: t('c.type'), render: r => <span className="sh-dim">{typeName(r.component.type.id)}</span> },
           { key: 'd', header: t('bin.deleted'), render: r => <span className="ds-num sh-dim">{fmtRelative(r.component.lifecycle.deleted!.at, locale)} · {t('bin.daysLeft', { n: days(r.component.lifecycle.deleted!.at) })}</span> },
           { key: 'a', header: <span className="ds-sr">{t('c.more')}</span>, align: 'right', render: r => <span className="ds-row" style={{ justifyContent: 'flex-end' }}>
-            <Button size="sm" icon={I.restore} onClick={() => { runtime.restoreComponent(r.component.id); toast({ text: t('bin.restored', { name: r.component.name }), action: { label: t('c.undo'), onClick: () => runtime.undo() } }); }}>{t('bin.restore')}</Button>
+            <Button size="sm" icon={I.restore} onClick={() => { runtime.restoreComponent(r.component.id); toast({ text: t('bin.restored', { name: r.component.name }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }); }}>{t('bin.restore')}</Button>
             <Button size="sm" variant="danger" onClick={() => setPurge({ id: r.component.id, name: r.component.name, typed: '' })}>{t('bin.purge')}</Button></span> },
         ]} />
       </div>

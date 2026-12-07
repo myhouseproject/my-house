@@ -1,6 +1,7 @@
 // Changes panel (E08-F02-S01) per component (editor pane) and per workspace (Changes tab): unsaved changes, then
 // saved versions grouped by day; each entry expands to the element-level diff, the propagation (impact trailer) and
 // attribution; actions: open the component at that version (?at=, read-only) and restore it as a new change.
+import { bindUndo } from '../undoBind';
 import { Fragment, useEffect, useState } from 'react';
 import type { ComponentId } from '../../core/model';
 import { Button, EmptyState, I, Pill, Skeleton, useToast } from '../../ds';
@@ -85,7 +86,7 @@ export function ChangesPanel({ id, onShowAt }: { id?: ComponentId; onShowAt?(ver
                       {id && (
                         <div className="ds-row" style={{ gap: 8, flexWrap: 'wrap' }}>
                           <Button size="sm" icon={I.history} onClick={() => (onShowAt ? onShowAt(v.id) : navigate(R.component(ws, id, { at: v.id })))}>{t('chg.showAt')}</Button>
-                          {rx.restoreFrom && <Button size="sm" variant="ghost" icon={I.restore} onClick={() => { void rx.restoreFrom!(v.id, id).then(() => toast({ text: t('chg.restored'), action: { label: t('c.undo'), onClick: () => runtime.undo() } }), e => toast({ text: (e as Error).message, tone: 'danger' })); }}>{t('chg.restore')}</Button>}
+                          {rx.restoreFrom && <Button size="sm" variant="ghost" icon={I.restore} onClick={() => { void rx.restoreFrom!(v.id, id).then(() => toast({ text: t('chg.restored'), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }), e => toast({ text: (e as Error).message, tone: 'danger' })); }}>{t('chg.restore')}</Button>}
                         </div>
                       )}
                     </div>

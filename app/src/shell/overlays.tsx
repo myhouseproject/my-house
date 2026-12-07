@@ -1,6 +1,7 @@
 // Global overlays: the Ctrl K command search (top-bar field with its dropdown; a dialog on the phone), Problems
 // panel (reached from Ctrl K and status chips, no top-bar button in v2), Save-version dialog, autosave, conflicts,
 // New-project dialog, Assistant placeholder.
+import { bindUndo, stepRoute } from './undoBind';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Problem } from '../core/model';
@@ -39,11 +40,19 @@ function buildItems(s: ShellCtx, q: string, close: () => void, switchTo: (ws: st
   const rx = ext(runtime);
   const stale = rx.staleConnectors?.().length ?? 0;
   const pro = prefsState.mode === 'pro';
+  // per-part undo: inside an editor the palette's Undo / Redo step through that part's own changes (as the ribbon)
+  const inPart = route.page === 'component' && route.ws === ws ? route.id : undefined;
+  const palStep = (dir: 'undo' | 'redo') => {
+    if (inPart === undefined) return dir === 'undo' ? snap.undo.at(-1) : snap.redo.at(-1);
+    const c = (dir === 'undo' ? rx.canUndo : rx.canRedo)?.({ part: inPart });
+    return c ? (c.ok ? c.changeset : undefined) : (dir === 'undo' ? snap.undo.at(-1) : snap.redo.at(-1));
+  };
+  const palUndo = palStep('undo'), palRedo = palStep('redo');
   const commands: PalItem[] = [
     { id: 'c:new', group: G.cmd, label: t('pal2.newPart'), icon: ic(I.create), disabled: ws ? undefined : t('pal2.needProject'), run: () => { close(); overlays.openNew({ ws }); } },
     { id: 'c:newws', group: G.cmd, label: t('pal2.newProject'), icon: ic(I.workspaces), run: () => { close(); overlays.setNewWorkspace(true); } },
-    ...(snap.undo.length ? [{ id: 'c:undo', group: G.cmd, label: t('pal2.undo', { what: snap.undo[snap.undo.length - 1].label }), hint: 'Ctrl Z', icon: ic(I.undo), run: () => { close(); runtime.undo(); } }] : []),
-    ...(snap.redo.length ? [{ id: 'c:redo', group: G.cmd, label: t('pal2.redo'), hint: 'Ctrl Shift Z', icon: ic(I.redo), run: () => { close(); runtime.redo(); } }] : []),
+    ...(palUndo ? [{ id: 'c:undo', group: G.cmd, label: t('pal2.undo', { what: palUndo.label }), hint: 'Ctrl Z', icon: ic(I.undo), run: () => { close(); stepRoute(runtime, t, route, 'undo'); } }] : []),
+    ...(palRedo ? [{ id: 'c:redo', group: G.cmd, label: t('pal2.redo'), hint: 'Ctrl Shift Z', icon: ic(I.redo), run: () => { close(); stepRoute(runtime, t, route, 'redo'); } }] : []),
     { id: 'c:name', group: G.cmd, label: t('pal2.nameVersion'), hint: 'Ctrl S', icon: ic(I.star), disabled: ws ? undefined : t('pal2.needProject'), run: () => { close(); overlays.setSave(true); } },
     { id: 'c:deps', group: G.cmd, label: t('pal2.dependencies'), icon: ic(I.connections), disabled: ws ? undefined : t('pal2.needProject'), run: () => { close(); if (ws) navigate(R.connections(ws)); } },
     { id: 'c:problems', group: G.cmd, label: t('pal2.remarks'), icon: ic(I.problems), run: () => { close(); if (route.page === 'component') navigate(R.component(route.ws, route.id, { ...route.params, pane: 'check' })); else overlays.setProblems(true); } },
@@ -265,7 +274,7 @@ export function ProblemsPanel() {
                 {p.source && <p className="ds-hint" data-problem-source title={p.source.rule} style={{ margin: 0, fontSize: '0.75rem' }}>{locale === 'pl' ? 'Podstawa: ' : 'Source: '}{p.source.label}</p>}
                 <div className="ds-row">
                   {p.fix && <Button size="sm" variant="primary" data-fix onClick={() => {
-                    try { runtime.dispatch(fixCommand(p.fix!) as never); notify({ kind: 'result', text: `${p.fix!.label} ✓`, undo: () => runtime.undo() }); }
+                    try { runtime.dispatch(fixCommand(p.fix!) as never); notify({ kind: 'result', text: `${p.fix!.label} ✓`, undo: bindUndo(runtime, t) }); }
                     catch (e) { notify({ kind: 'error', text: t('notice.fixFailed'), details: String((e as Error)?.message ?? e) }); }
                   }}>{p.fix.label}</Button>}
                   {ws && comps[p.component] && <Button size="sm" data-show onClick={show}>{locale === 'pl' ? 'Pokaż' : 'Show'}{el ? ` ${el}` : ''}</Button>}
@@ -305,7 +314,7 @@ export function SaveDialog() {
   return (
     <Dialog open={overlays.save} onClose={() => overlays.setSave(false)} title={t('ver.title')} closeLabel={t('c.close')} subtitle={t('ver.lead')}
       footer={<>
-        {snap.dirty && <Button variant="ghost" onClick={() => { runtime.discardDraft(); overlays.setSave(false); notify({ kind: 'result', text: t('save.discarded'), undo: () => runtime.undo() }); }}>{t('save.discard')}</Button>}
+        {snap.dirty && <Button variant="ghost" onClick={() => { runtime.discardDraft(); overlays.setSave(false); notify({ kind: 'result', text: t('save.discarded'), undo: bindUndo(runtime, t) }); }}>{t('save.discard')}</Button>}
         <span className="ds-grow" />
         <Button onClick={() => overlays.setSave(false)}>{t('c.cancel')}</Button>
         <Button variant="primary" loading={busy} onClick={doSave}>{t('ver.save')}</Button></>}>

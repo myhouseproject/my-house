@@ -143,8 +143,12 @@ the changeset from it (its inverse applied to the current state after a round-tr
 replayed on the state without it and compared); redo appends at the end. Persistence: no undone flags and no inverse
 changesets – the draft keeps the unsaved changesets in order and an undo of an already-saved (autosaved) changeset
 folds into the draft's `revert` patches (base → start of the unsaved changesets), exactly as undo past a saved version
-already did; the redo list is per tab session, as before. Shell helper: `shell/undoScope.ts` (`scopedStep`, `issueOf`
-– the creation of the open part is not undone from its own editor).
+already did; the redo list is per tab session, as before. Shell helpers: `shell/undoScope.ts` (`scopedStep`, `issueOf`
+– the creation of the open part is not undone from its own editor) and `shell/undoBind.ts` (`bindUndo` for toasts and
+notices – bound to the changeset just made; `stepChangeset` for "Undo this change everywhere" and its Redo;
+`stepRoute` for the keyboard and Ctrl K: per part in an editor, project-wide elsewhere; refusals → a status message).
+Save race: a commit keeps as saved only the longest prefix of the undo list that still matches the committed
+changesets in order; when one of them was undone meanwhile, the draft's start is recomputed from the current state.
 
 Check remarks: `severity` error|warning with `basis.kind` regulation/print (or no basis) → **To fix**; `info` or
 `basis.kind: 'practice'` → **To consider**. Write `Problem.text` (English, `{ en, pl? }`) — a first line break splits

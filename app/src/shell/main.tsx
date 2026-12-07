@@ -10,7 +10,7 @@ import './css/editor.css';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry } from '../sdk/plugin';
 import { I, ToastProvider, useMediaQuery } from '../sdk/ui/kit';
-import { scopedStep } from './undoScope';
+import { stepRoute } from './undoBind';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { Rail, TopBar } from './chrome';
@@ -127,11 +127,7 @@ function Shell() {
       if (typing) return;
       // S6p: parts are view-only on the phone – no undo/redo from the keyboard there (the viewer offers none either)
       if (isPhone && route.page === 'component' && mod && /^[zy]$/i.test(e.key)) { e.preventDefault(); return; }
-      const step = (dir: 'undo' | 'redo') => {
-        const st = runtime.getSnapshot().current;
-        const issue = scopedStep(runtime as never, route as never, dir, id => (id ? st?.components[id]?.component.name ?? id : t('undo.projectPart')));
-        if (issue) notify({ kind: 'result', text: t(issue.key as never, issue.params as never) });
-      };
+      const step = (dir: 'undo' | 'redo') => stepRoute(runtime, t, route as never, dir);
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey ? 'redo' : 'undo'); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); step('redo'); return; }
     };

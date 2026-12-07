@@ -71,3 +71,8 @@ export function scopedStep(rt: UndoRuntime, route: UndoRoute, dir: 'undo' | 'red
   if (dir === 'undo') rt.undo(); else rt.redo();
   return null;
 }
+
+/** The part name for messages: the component's name, '' = project settings (`projectLabel`). */
+export function partNamer(rt: { getSnapshot(): unknown }, projectLabel: string): (id: ComponentId) => string {
+  return id => (id ? (rt.getSnapshot() as { current?: { components: Record<string, { component: { name: string } }> } | null }).current?.components[id]?.component.name ?? id : projectLabel);
+}

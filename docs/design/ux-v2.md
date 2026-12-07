@@ -195,7 +195,8 @@ those parts; otherwise Undo is disabled with the reason "Undo first: *change* in
 first: …"); a new edit clears the redo of the parts it touched only. An undo is the inverse applied to the current
 state and validated; when a later change depends on it (for example a connection to the part it created), it is
 refused with a message and nothing changes. The creation of the part itself is not undone from its own editor
-("Undo it from the project page or its History"). Outside an editor Undo / Redo stay project-wide (newest first);
+("Undo it from the project page or its History"). Ctrl K's Undo / Redo follow the same rule. A message's Undo (toast, status
+bar) always undoes the change it reports. Outside an editor Undo / Redo stay project-wide (newest first);
 History keeps the real order. Rules and data: `app/src/runtime/partUndo.ts`, docs/dev/editor-contract.md.
 
 ### 4.2 Ribbon

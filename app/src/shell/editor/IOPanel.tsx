@@ -3,6 +3,7 @@
 // Accept, Show in canvas, Disconnect); "Connect…" and "Create source…" for empty ports; per output "used by N" with
 // each consumer's status. Hovering (or focusing) an input row reports the element URNs that came through that wire
 // (onHighlight) so the editor canvas can highlight them.
+import { bindUndo } from '../undoBind';
 import { useEffect, useState } from 'react';
 import type { ComponentId, Connector, Json, Urn } from '../../core/model';
 import { Button, Dialog, I, Menu, Pill, StatusPill, cx, useToast } from '../../ds';
@@ -76,7 +77,7 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
   const m = registry.get(c.type.id)?.manifest;
   const policyLabel = { live: t('k.live'), review: t('k.review'), pinned: `📌 ${t('k.pinned')}` } as const;
   const consumers = (port: string) => Object.values(comps).filter(d => !d.component.lifecycle.deleted).flatMap(d => d.component.connectors.filter(k => String(k.source.component) === id && k.source.port === port).map(k => ({ d: d.component, k })));
-  const undoToast = (text: string) => toast({ text, action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+  const undoToast = (text: string) => toast({ text, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
   const guard = (fn: () => void) => { try { fn(); } catch (e) { toast({ text: `${t('err.action')} ${errorText(e, locale)}`, tone: 'danger' }); } };
   const brokenReason = (k: Connector) => snap.problems.find(p => p.id === `${id}:broken:${k.id}`)?.message;
   /** Two connections of one input from parts with the same name: tell them apart by what each provides. */

@@ -786,6 +786,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       o.baseCommit = head;
     }
     const snapState = o.state, snapUndo = o.undo.length;
+    const savedIds = o.undo.map(a => a.changeset.id);   // the changesets this commit contains, in order
     const state = withEngineState(snapState, at);
     const after = serializeState(state);
     const files: Record<string, string | Uint8Array | null> = diffFiles(o.baseFiles, after);
@@ -834,8 +835,20 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (open !== o) return { version: head };
     o.baseCommit = head; o.baseFiles = after; o.base = state; o.conflicted = [];
     if (o.state === snapState) { o.state = state; o.mid = state; o.savedAt = o.undo.length; }
-    else if (o.undo.length >= snapUndo) { o.mid = state; o.savedAt = snapUndo; }   // edits made while saving stay unsaved
-    else { o.savedAt = o.undo.length; o.mid = o.state; }                            // undone past the snapshot while saving
+    else {
+      // edits / undos made while saving (per-part undo can remove a saved entry from the middle): the saved prefix is
+      // the longest prefix of the undo list that still matches the committed changesets in order
+      let k = 0;
+      while (k < savedIds.length && k < o.undo.length && o.undo[k].changeset.id === savedIds[k]) k++;
+      o.savedAt = k;
+      if (k === savedIds.length) o.mid = state;                                     // all committed entries still applied
+      else {
+        // an entry of the commit was undone: the unsaved changesets start from the current state minus their effect
+        let mid = o.state;
+        for (let i = o.undo.length - 1; i >= k; i--) mid = undoApplied(mid, o.undo[i]);
+        o.mid = mid;
+      }
+    }
     if (lastEval && lastEval.state === snapState) lastEval = { ...lastEval, state };
     if (lastEval) baseEval = lastEval.result;
     persistDraft();

@@ -1,6 +1,7 @@
 // "Update all…" (E02-F02-S05, E06-F02-S08): one consolidated impact preview, then every stale review connector is
 // accepted in topological order as ONE changeset (one undo step). Connectors that cannot be updated are listed
 // without stopping independent branches.
+import { bindUndo } from './undoBind';
 import { useEffect, useState } from 'react';
 import { Banner, Button, Dialog, Skeleton, useToast } from '../ds';
 import { useShell } from './context';
@@ -27,7 +28,7 @@ export function UpdateAllDialog({ open, onClose }: { open: boolean; onClose(): v
     if (!plan || !rx.applyRefreshAll) return;
     try {
       rx.applyRefreshAll(plan, t('upd.label', { n: plan.commands.length }));
-      toast({ text: t('upd.done', { n: plan.commands.length }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
+      toast({ text: t('upd.done', { n: plan.commands.length }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
       onClose();
     } catch (e) { setError((e as Error).message); }
   };
