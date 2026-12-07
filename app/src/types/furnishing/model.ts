@@ -54,6 +54,7 @@ export const Item = z.object({
   host: Host.optional(),                          // back-to-wall placement, stored in the surface frame
   at: z.tuple([mm, mm]).optional(),               // free placement: plan centre (mm)
   rot: mm.default(0),                             // deg; hosted: extra rotation (0 = back to wall), free: plan rotation
+  mirror: z.boolean().optional(),                 // mirrored (left/right hand): service offsets flip (1.1, additive)
   z: nonneg.optional(),                           // mounting height of the bottom (mm from FFL); default from catalogue
   size: Size.optional(),
   clearance: Clearance.optional(),

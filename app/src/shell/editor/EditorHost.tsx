@@ -7,7 +7,7 @@
 // Undo/Redo, Basic | Pro, the pane switcher, Check and Comments panes, the status bar's right side, part commands
 // (rename, edit as text, dependencies, history … → Ctrl K, dialog-sized until S5 gives them a home).
 // Routed edits (dispatchTo, E07-F01-S03), the tab lifecycle (E01-F01-S04) and split view (SplitHost) are wired here.
-import { inEditorScope, scopedStep, OUT_OF_SCOPE_KEY } from '../undoScope';
+import { inEditorScope, markRouted, scopedStep, OUT_OF_SCOPE_KEY } from '../undoScope';
 import { notifier, notify } from '../notify/notify';
 import { PartBanner } from '../notify/PartBanner';
 import { decidePart } from './v2/partDecision';
@@ -327,7 +327,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       if (!st) throw new Error('dispatchTo: no workspace is open');
       const r = checkRoute(st, c.id, component);
       if (!r.ok) throw new Error(r.reason);
-      guard(() => { const csId = drawn(() => runtime.dispatch({ type, target: `${ws}/${r.target}`, payload, label: opts?.label, claim: opts?.claim })); routedFrom.current.add(csId); });
+      guard(() => { const csId = drawn(() => runtime.dispatch({ type, target: `${ws}/${r.target}`, payload, label: opts?.label, claim: opts?.claim })); routedFrom.current.add(csId); markRouted(csId, { ws, id: c.id }); });
     },
     openComponent: (component: string, select?: Urn[]) => {
       const { workspace, id: target } = routeTargetId(component, ws);
@@ -338,7 +338,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     outputOf: (component: string, port: string) => outputs[component.split('/').pop()!]?.[port],
     sourcePayload: (connectorId: string) => unfilteredSource(c.connectors, outputs, connectorId),
     transact: (label: string, cmds: EditorCommand[]) => {
-      try { const tid = runtime.transact(label, normalizeEditorCommands(ws, c.id, cmds)); setError(null); return tid; }
+      try { const tid = runtime.transact(label, normalizeEditorCommands(ws, c.id, cmds)); markRouted(tid, { ws, id: c.id }); setError(null); return tid; }
       catch (e) { setError((e as Error).message); return ''; }
     },
   };
@@ -444,7 +444,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const showOnDrawing = (p: Problem) => { if (!p.urn) return; if (revealRef.current) revealRef.current([p.urn]); setParams({ sel: [p.urn] }); };
   const fix = (p: Problem) => {
     if (!p.fix || readOnly) return;
-    guard(() => { runtime.dispatch(fixCommand(p.fix!) as never); stable.report(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
+    // a fix of a remark shown here may target another part (a façade's member): undoable from here (S6a)
+    guard(() => { markRouted(runtime.dispatch(fixCommand(p.fix!) as never), { ws, id: c.id }); stable.report(t('ed2.check.fixed', { label: p.fix!.label }), { undo: true }); });
   };
   const propsSlot = v2Chrome?.panes.props;
   const panes: FramePane[] = [

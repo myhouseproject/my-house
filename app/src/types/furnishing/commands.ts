@@ -81,6 +81,15 @@ export const rotate = defineCommand({
   fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, rot: rng.pick([0, 90, 180, 270, 45]) })),
 });
 
+export const mirror = defineCommand({
+  type: 'furnishing.mirror', schema: z.object({ id: z.string() }),
+  describe: (p, l) => (l === 'pl' ? `Odbij ${p.id}` : `Mirror ${p.id}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { mirror: m, ...rest } = it; return m ? rest : { ...rest, mirror: true }; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)! }] : []),
+  fuzz: (parts, rng) => ids(parts).slice(0, 1).map(id => (rng.bool() ? { id } : { id })),
+});
+
 export const setHeight = defineCommand({
   type: 'furnishing.setHeight', schema: z.object({ id: z.string(), z: z.number().finite().nonnegative().nullable() }),
   describe: (p, l) => (l === 'pl' ? `Wysokość montażu ${p.id}: ${p.z ?? 'domyślna'}` : `Mounting height ${p.id}: ${p.z ?? 'default'}`),
@@ -186,4 +195,4 @@ export const setSettings = defineCommand({
   examples: () => [{ doorZone_mm: 300 }, { swingChecks: false }],
 });
 
-export const commands = [place, move, setOffset, rotate, setHeight, setSize, setClearance, setServices, setLabel, setProduct, setStatus, remove, duplicate, defineProduct, importItems, setSettings];
+export const commands = [place, move, setOffset, rotate, mirror, setHeight, setSize, setClearance, setServices, setLabel, setProduct, setStatus, remove, duplicate, defineProduct, importItems, setSettings];

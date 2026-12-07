@@ -43,6 +43,10 @@
 //                  editor region → "Roof shape" adds the roof and focuses its Shape → Pitch typed and stepped by
 //                  keyboard in Properties → keyboard orbit → opening / closing the pane keeps the camera → Ctrl Z undoes
 //                  the pitch steps → chrome updates never re-render the 3D canvas.
+//   interiors-place (ux-v2 S6a) the shared interiors editor: a drawn room → new Bathroom part → "Create the bathroom set"
+//                  → Catalog › WC and Basin placed by keyboard (Enter on the card, arrows, Enter) next to each other →
+//                  the Check pane names the tight WC side space (To consider, good practice) → R turns the basin, M +
+//                  arrows + Enter moves it along the wall → remark gone → Ctrl Z twice brings it back.
 //   host-canvas    (E02-F01-S02 / E02-F06-S05) canvas share = editor canvas region area / window area at 1440×900 for the
 //                  floor plan, massing and roof, plot, finishes and sheets, Basic and Pro: ≥ 60 % with the pane open and
 //                  ≥ 80 % with it closed (fails below); one ribbon row; the pane splitter resizes by keyboard (End,
@@ -990,6 +994,65 @@ FLOWS['model-roof'] = async (page, base, vp) => {
   const renders = await page.evaluate(() => window.__mhCount.meCanvas);
   if (renders) throw new Error(`tab / pane changes re-rendered the 3D canvas ${renders} times`);
   return { ws, share: { paneOpen: Math.round(open.ofWindow * 100), paneClosed: Math.round(closed.ofWindow * 100) }, orbit: [p0, p1] };
+};
+
+FLOWS['interiors-place'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone shows a read-only viewer (S6p); placing fixtures is a desktop flow' };
+  const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`); await sleep(150); } };
+  const { ws } = await drawRoom(page, base);
+  // 1. a Bathroom part – rooms and plan are wired by the New part sheet
+  await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="type-myhouse.bathroom"]', { timeout: 15000 });
+  await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.bathroom"]')?.click()); await sleep(800);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await page.waitForSelector('.ik-bathroom[data-canvas-focus]', { timeout: 20000 }); await sleep(800);
+  // 2. the set: fixtures, plumbing, electrics and tiles parts in one step
+  await until(() => page.$('[data-testid="ba-fitout"]'), 'the "Create the bathroom set" action');
+  await page.click('[data-testid="ba-fitout"]');
+  await until(() => page.evaluate(() => !document.querySelector('[data-testid="ba-fitout"]') && !!document.querySelector('.ik-bathroom svg.ik-svg')), 'the bathroom drawing after creating the set');
+  const count = () => page.evaluate(() => Number(document.querySelector('[data-testid="ik-count"]')?.textContent ?? -1));
+  const mode = () => page.$eval('[data-testid="ik-canvas"]', e => e.getAttribute('data-mode'));
+  // 3. Catalog › WC by keyboard: Enter on the card arms it and focuses the drawing; Enter places it at the cross
+  const placeByKeys = async (card, arrows) => {
+    await openPane(page, 'catalog');
+    const c = await until(() => page.$(`[data-testid="${card}"]`), `catalog card ${card}`);
+    await c.focus(); await page.keyboard.press('Enter');
+    await until(async () => (await mode()) === 'place', `${card} armed`);
+    const n0 = await count();
+    for (const k of arrows) { await page.keyboard.press(k); await sleep(40); }
+    await page.keyboard.press('Enter');
+    await until(async () => (await count()) === n0 + 1, `${card} placed`);
+  };
+  const down = Array(5).fill('ArrowDown');
+  await placeByKeys('ba-cat-wc', down);
+  await placeByKeys('ba-cat-basin', ['ArrowRight', 'ArrowRight', 'ArrowRight', ...down]);
+  // the basin is selected after placing: the on-object toolbar names it
+  await until(() => page.evaluate(() => /basin/i.test(document.querySelector('.ev2-ot')?.getAttribute('aria-label') ?? document.querySelector('.ev2-ot')?.textContent ?? '')), 'the basin selected (on-object toolbar)');
+  const remarks = async () => { await openPane(page, 'check'); return page.evaluate(() => document.querySelector('[data-testid="check-pane"]')?.textContent ?? ''); };
+  const tight = r => /Too little space beside [^:]*WC[^:]*: \d+ mm to [^.]*basin/i.test(r);
+  // 4. the basin right next to the WC → To consider remark (WC side space, good practice)
+  const r1 = await until(async () => { const r = await remarks(); return tight(r) && r; }, 'the WC side-space remark');
+  if (!/To consider/.test(r1) || !/Good practice/.test(r1)) throw new Error(`the side-space remark is not "To consider" with a good-practice basis: ${r1.slice(0, 240)}`);
+  // 5. rotate the basin (R), then Move it along the wall: M, arrows, Enter – it stays on the wall face
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('r'); await sleep(400);
+  await page.focus('[data-canvas-focus]'); await page.keyboard.press('m');
+  await until(async () => (await mode()) === 'move', 'Move armed by M');
+  for (let i = 0; i < 12; i++) { await page.keyboard.press('ArrowRight'); await sleep(30); }
+  await page.keyboard.press('Enter');
+  await until(async () => (await mode()) === 'idle', 'the move committed');
+  await until(async () => !tight(await remarks()), 'the remark gone after moving the basin away');
+  if ((await count()) !== 2) throw new Error(`expected 2 fixtures after the move, found ${await count()}`);
+  // 6. undo the move and the turn (the bathroom undoes what it routed to the fixtures part) → the remark is back
+  const ctrlZ = async () => { await page.focus('[data-canvas-focus]'); await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control'); await sleep(500); };
+  for (let i = 0; i < 2; i++) await ctrlZ();
+  await until(async () => tight(await remarks()), 'Ctrl Z restoring the basin (remark back)');
+  if ((await count()) !== 2) throw new Error(`undo removed a fixture: ${await count()} left`);
+  if (process.env.E2E_SHOTS) {   // review screenshots (desktop, then the phone viewer of the same part)
+    await openPane(page, 'catalog'); await page.screenshot({ path: `${process.env.E2E_SHOTS}/interiors-desktop.png` });
+    await page.setViewport(PHONE_VP); await page.reload({ waitUntil: 'domcontentloaded' }); await sleep(2500);
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/interiors-phone.png` });
+  }
+  return { ws, fixtures: await count() };
 };
 
 FLOWS['host-canvas'] = async function hostCanvas(page, base, vp) {

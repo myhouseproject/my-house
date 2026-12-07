@@ -1925,3 +1925,61 @@ same field frame as `Input`, keeps line breaks; used for the room card's Notes.
   160px) }` – legacy side panels sized against the old chrome; they should fill the canvas region / move to panes.
 - **Not done:** a real overflow menu for the ribbon row (it wraps to a second row when a tab's commands do not fit –
   e.g. long Insert labels below ~1250 px); the top bar (48 px, S1b) is unchanged.
+
+## UXV2-S6a – interiors kit: furnishing, kitchen, bathroom, lighting, plumbing on the editor contract
+
+All five editors call `useEditorChrome` (through one shared component) and render only the canvas; no `setRibbon` /
+`setStatus`, no own toolbars or side panels, no `useIsPhone` branches. No contract change (`sdk/chrome.ts` untouched).
+
+**New shared folder (logged as requested by the plan: "sdk/ui/KitView.tsx"):** `app/src/sdk/ui/interiors/`
+- `InteriorsEditor.tsx` – the ONE editor shell: SVG canvas (`data-canvas-focus`, controlled view, zoom for the host
+  view bar), Catalog → "click a product, then a place" (keyboard: Enter on a card, arrows move a cross 100 mm / Shift
+  10 mm, Enter places), selection (props.selection URNs, `sel=` and `frame.onReveal`), drag-move, arrow nudges
+  (10 / Shift 100 mm, `frame.dispatchGrouped` through the adapter; a façade without grouping sends one move after the
+  person stops), R / Shift R rotate, M = move mode (click or arrows + Enter, snaps to the nearest wall face), Delete,
+  Enter → Properties (`data-ik-focus`), `frame.setObjectAnchor`; List pane (groups + open requests), Catalog pane,
+  Properties pane from the type's adapter. Each type passes an `IkAdapter` (its data + how an action becomes commands).
+- `chrome.ts` – `buildIkChrome(def, state, actions)`: main tab Select V │ ≤ 3 catalog shortcuts · From catalog · ≤ 2
+  extras │ More tools; Check tab Show remarks · Clearance zones · ≤ 2 extras │ List everything; on-object Move ·
+  Rotate · Mirror · Replace product, More Duplicate · Zoom to it · Delete (missing capabilities disabled with reason);
+  view bar Room ▾ and type views (Plumbing: Plan | Plumber's sheet, Kitchen: Plan | Fronts).
+- `KitView.tsx` (+ `interiors.css`) – the former five byte-identical `kitview.tsx` copies (deleted); token-based CSS,
+  no `calc(100vh - …)` heights (host-canvas note: `.el-side`, `.fu-cat`, `.fu-side` are gone with the old panels).
+- `points.ts` – shared placement / nudge / replace of service points (lighting and plumbing share command shapes).
+- Test: `interiors.test.tsx`. View memory per project + room set: switching between the interiors parts of one room
+  keeps the zoom (E02-F06-S06, partly: selection is per part).
+
+**Kernel (new file):** `kernel/interiors/fit.ts` – `wallPenetration`, `pushInside` (architect m2 "fixtures through
+walls"; used by furnishing snaps, furnishing and bathroom checks).
+
+**Host change outside the stage (smallest possible, with a test):** `shell/undoScope.ts` `markRouted(csId, scope)` +
+`inEditorScope` accepts changesets that editor routed to another part; `shell/editor/EditorHost.tsx` marks
+`dispatchTo` and `transact` changesets and a remark fix applied from its Check / Properties pane (a fix may target
+a member part). Before, Undo was disabled in the bathroom for every edit it made (all its edits
+go to member parts – finding m-c in that case). Test: `shell/undoScope.test.ts`.
+
+**Other files outside the type folders:** `shell/editor/v2/v2.test.tsx` (the interiors types left the legacy-ribbon
+list; no editor publishes a legacy ribbon any more), `docs/dev/e2e/run.mjs` (flow `interiors-place`),
+`docs/dev/a11y/audit.mjs` (bathroom props/catalog/list-pro/check, kitchen catalog/props-pro).
+
+**Type data (own folders, additive):**
+- `myhouse.furnishing` 2.0.0 → 2.1.0: `Item.mirror?` + command `furnishing.mirror` (service offsets flip); snaps keep
+  the whole width on the wall and push free placements back inside the room; finding `outside` now says how deep the
+  item reaches into the wall and carries a one-click fix "Move inside" (`checks` table column `fix`); placements and
+  service-request labels are English.
+- `myhouse.bathroom` 2.0.0 → 2.1.0: output `checks` (Table) + check `bathroom.clearances` with only what the set view
+  adds – `wc-side` (WC axis < 400 mm from a side wall or the fixture beside it; neighbours filtered by height like the
+  furniture checks) and `clearance-door` (free space in front of a fixture overlapping a door swing, info). Remarks the
+  furniture part already reports (into a wall, blocked / cut free space) are not repeated. Basis "Good practice (space
+  at a fixture), not a regulation" – the interiors checks had no regulation citations to keep; none were added.
+- Bathroom edits (`types/bathroom/edits.ts`, review fixes): drawing element ids are member URNs (a plumbing `K1` and a
+  lighting `K1` no longer collide); moves keep the reference corner, gap and rotation; nudges go through the
+  adapter's `nudgeBy` (summed, one command after a pause – `sdk/ui/interiors/nudges.ts`), keep wall / corner / gap /
+  free position / rotation and send nothing when nothing changes. Delta-only clamping (`kernel/interiors/fit.ts`
+  `slideAlong`, `extentAlong`) in furniture and bathroom: a legacy item past the limit is never pulled across.
+- Furnishing, kitchen, lighting, plumbing checks: English `Problem.text` (title + explanation) and `basis` per finding
+  code (drawing inconsistencies – clash, above the ceiling, run longer than the wall – stay "To fix" without basis).
+
+**Notes for later stages:** the bathroom façade cannot use `frame.dispatchGrouped` for member parts (it targets the
+own part) – an optional `target` there would let façades group nudges natively. Selection does not carry over between
+interiors parts (URNs belong to each part). The Fronts view of the kitchen is the Drawing2D output (read-only).

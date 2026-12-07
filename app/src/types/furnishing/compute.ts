@@ -1,6 +1,7 @@
 // Furniture & fixtures – pure resolution of placements against the room geometry, checks and outputs.
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
-import { readPart } from '../../sdk';
+import { problemFix, readPart } from '../../sdk';
+import { pushInside, wallPenetration } from '../../kernel/interiors/fit';
 import {
   type Pt, type RoomContext, type RoomGeo, type WallGeo, add, bbox, convexOverlap, dot, doorSwing, mul, normDeg, onWall,
   openingZone, polygonInside, polygonsTouch, r1, readRooms, rectPoly, rot, roomById, sub, wallOf, wallRot,
@@ -27,6 +28,8 @@ export interface Finding {
   item: string; other?: string; room?: string;
   value_mm?: number;
   message: { pl: string; en: string };
+  /** One-click fix (command type + payload), e.g. "Move inside" for an item reaching into a wall. */
+  fix?: { label: string; type: string; payload: Record<string, unknown> };
 }
 
 export interface Analysis { ctx: RoomContext; resolved: Resolved[]; findings: Finding[]; catalog: CatalogItem[] }
@@ -35,7 +38,8 @@ const fallbackCat = (key: string): CatalogItem => ({ key, name: { pl: key, en: k
 
 export function effectiveCat(item: Item, catalog: CatalogItem[]): CatalogItem {
   const base = catalog.find(c => c.key === item.product) ?? fallbackCat(item.product);
-  return { ...base, size: item.size ?? base.size, clearance: item.clearance ?? base.clearance, services: item.services ?? base.services, z: item.z ?? base.z };
+  const services = item.services ?? base.services;
+  return { ...base, size: item.size ?? base.size, clearance: item.clearance ?? base.clearance, services: item.mirror ? services.map(s => ({ ...s, dx: -s.dx })) : services, z: item.z ?? base.z };
 }
 
 export function resolveItem(item: Item, cat: CatalogItem, ctx: RoomContext): Resolved {
@@ -86,8 +90,15 @@ export function analyze(part: FurnishingPart, inputs: ResolvedInputs | undefined
         pl: `[D-CEILING] ${name(r, 'pl')}: góra na ${fmt(r.z1)} mm, sufit ${room.id} na ${fmt(room.clearHeight)} mm${room.clearHeightKnown ? '' : ' (przyjęty)'} – koliduje o ${fmt(over)} mm`,
         en: `[D-CEILING] ${name(r, 'en')}: top at ${fmt(r.z1)} mm, ceiling of ${room.id} at ${fmt(room.clearHeight)} mm${room.clearHeightKnown ? '' : ' (assumed)'} – clashes by ${fmt(over)} mm` } });
     }
-    if (!polygonInside(r.footprint, room.polygon, 2))
-      findings.push({ code: 'outside', severity: 'warning', item: r.item.id, room: room.id, message: { pl: `${name(r, 'pl')} wystaje poza obrys ${room.id}`, en: `${name(r, 'en')} sticks out of ${room.id}` } });
+    if (!polygonInside(r.footprint, room.polygon, 2)) {
+      const depth = wallPenetration(room, r.footprint), t = pushInside(room, r.footprint);
+      let fix: Finding['fix'];
+      if (t && r.item.host && r.wall) {
+        const du = dot(t, r.wall.dir) * (r.item.host.from === 'end' ? -1 : 1), dn = dot(t, r.wall.n);
+        fix = { label: 'Move inside', type: 'furnishing.setOffset', payload: { id: r.item.id, u: r1(Math.max(0, r.item.host.u + du)), ...(dn > 0.5 ? { gap: r1(r.item.host.gap + dn) } : {}) } };
+      } else if (t) fix = { label: 'Move inside', type: 'furnishing.move', payload: { id: r.item.id, at: [r1(r.center[0] + t[0]), r1(r.center[1] + t[1])], rot: r.rot } };
+      findings.push({ code: 'outside', severity: 'warning', item: r.item.id, room: room.id, value_mm: depth, ...(fix ? { fix } : {}), message: { pl: `${name(r, 'pl')} wchodzi ${fmt(depth)} mm w ścianę ${room.id}`, en: `${name(r, 'en')} reaches ${fmt(depth)} mm into a wall of ${room.id}` } });
+    }
     for (const o of room.openings) {
       // door swing collisions (items below the door head)
       const sw = part.settings.swingChecks ? doorSwing(room, o) : undefined;
@@ -161,7 +172,7 @@ export function requestsPayload(ctx: ComputeContext, a: Analysis) {
       const sid = `${r.item.id}.req.${need.kind}${k > 1 ? k : ''}`;
       points.push({
         urn: urnOf(ctx, sid), kind: need.kind, room: roomUrn(r), ...(r.wall ? { surface: r.wall.surface } : {}), position: servicePoint(r, need), height_mm: need.h,
-        status: 'to_verify', request: true, for: urnOf(ctx, r.item.id), label: `${SERVICE_LABEL[need.kind].pl} – ${r.item.label ?? r.cat.name.pl}`,
+        status: 'to_verify', request: true, for: urnOf(ctx, r.item.id), label: `${SERVICE_LABEL[need.kind].en} – ${r.item.label ?? r.cat.name.en}`,
         ...(r.wall && r.uCenter !== undefined ? { u_mm: r1(r.uCenter + need.dx * (Math.sign(dot(rot([1, 0], r.rot), r.wall.dir)) || 1)), corner: r.wall.corners[0] } : {}),
       });
     }
@@ -182,7 +193,7 @@ export const outputs: Record<string, OutputDef> = {
         ...(r.cat.clearance.front > 0 ? { clearance_mm: r.cat.clearance.front } : {}),
         status: status(r),
         // additive fields (requested: PlacementSet 1.1, D-R2-02)
-        id: r.item.id, label: r.item.label ?? r.cat.name.pl, category: r.cat.category, mount: r.cat.mount, size_mm: r.cat.size, footprint: r.footprint,
+        id: r.item.id, label: r.item.label ?? r.cat.name.en, category: r.cat.category, mount: r.cat.mount, size_mm: r.cat.size, footprint: r.footprint,
         ...(r.item.host ? { host: { surface: r.wall?.surface ?? `${r.item.room}.${r.item.host.wall}`, u_mm: r.item.host.u, from: r.item.host.from, gap_mm: r.item.host.gap } } : {}),
         ...(r.cat.services.length ? { services: r.cat.services.map(s => s.kind) } : {}),
       }));
@@ -257,21 +268,42 @@ export function checksTable(findings: Finding[]) {
       { id: 'value_mm', label: { pl: 'Wartość', en: 'Value' }, type: 'number' as const, unit: 'mm', digits: 0 },
       { id: 'message_pl', label: { pl: 'Opis', en: 'Description (PL)' }, type: 'string' as const },
       { id: 'message_en', label: { pl: 'Opis (EN)', en: 'Description' }, type: 'string' as const },
+      { id: 'fix', label: { pl: 'Poprawka', en: 'Fix' }, type: 'string' as const },
     ],
-    rows: findings.map((f, i) => ({ id: `${f.code}:${f.item}${f.other ? ':' + f.other : ''}:${i}`, cells: { code: f.code, severity: f.severity, item: f.item, other: f.other ?? null, room: f.room ?? null, value_mm: f.value_mm ?? null, message_pl: f.message.pl, message_en: f.message.en } })),
+    rows: findings.map((f, i) => ({ id: `${f.code}:${f.item}${f.other ? ':' + f.other : ''}:${i}`, cells: { code: f.code, severity: f.severity, item: f.item, other: f.other ?? null, room: f.room ?? null, value_mm: f.value_mm ?? null, message_pl: f.message.pl, message_en: f.message.en, fix: f.fix ? JSON.stringify(f.fix) : null } })),
     status: 'derived' as const,
   };
 }
+
+/** How each finding is told in the Check pane: title line, explanation, basis (none = the drawing itself is
+ *  inconsistent → To fix). Short texts built from parameters (boot budget: no prose per element). */
+const BASIS_PRACTICE = { kind: 'practice' as const, label: 'Good practice, not a regulation' };
+const RULES: Record<string, { why: string; basis?: typeof BASIS_PRACTICE }> = {
+  'D-CEILING': { why: 'Lower the item or check the clear height of the room.' },
+  clash: { why: 'Two items take the same place – move one of them.' },
+  outside: { why: 'Fixtures and furniture stand inside the room, against the finished wall face.', basis: BASIS_PRACTICE },
+  clearance: { why: 'Keep the free space in front of it (e.g. 600 mm before a WC, 700 mm before a basin or bath).', basis: { kind: 'practice', label: 'Good practice (free space in front of a fixture), not a regulation' } },
+  'door-swing': { why: 'The door would hit it when opening – move the item or change the door swing.', basis: BASIS_PRACTICE },
+  'D-ART': { why: 'Keep wall-mounted items out of the clear opening of a door.', basis: BASIS_PRACTICE },
+};
+const ruleOf = (code: string) => RULES[code] ?? (code.startsWith('D-ART') ? RULES['D-ART'] : undefined);
 
 /** Checks registered by the plugin: every finding row becomes a Problem (D-CEILING, D-ART-*, clashes…). */
 export const checks: CheckDef[] = [{
   id: 'furnishing.findings',
   run(ctx, _parts, outs): Problem[] {
     const t = outs.checks as ReturnType<typeof checksTable> | undefined;
-    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info' || String(r.cells.code).startsWith('D-')).map(r => ({
-      id: `${r.cells.code}/${r.cells.item}${r.cells.other ? '/' + r.cells.other : ''}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId,
-      urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`, message: String(r.cells.message_pl),
-    }));
+    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info' || String(r.cells.code).startsWith('D-')).map(r => {
+      const rule = ruleOf(String(r.cells.code));
+      const fix = r.cells.fix ? JSON.parse(String(r.cells.fix)) as NonNullable<Finding['fix']> : undefined;
+      return {
+        id: `${r.cells.code}/${r.cells.item}${r.cells.other ? '/' + r.cells.other : ''}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId,
+        urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`, message: String(r.cells.message_en),
+        text: { en: `${String(r.cells.message_en).replace(/^\[[^\]]+\]\s*/, '')}${rule ? '\n' + rule.why : ''}` },
+        ...(rule?.basis ? { basis: rule.basis } : {}),
+        ...(fix ? { fix: problemFix(fix.label, ctx.workspace, ctx.componentId, fix.type, fix.payload as never) } : {}),
+      };
+    });
   },
 }];
 

@@ -36,7 +36,7 @@ export const FIXTURES: { key: string; pl: string; en: string; w: number; d: numb
 ];
 
 // consumed shapes (private)
-export interface PlacementLoose { urn: string; product: string; room: string; label?: string; footprint?: [number, number][]; host?: { surface: string; u_mm: number; from: string }; transform: { x_mm: number; y_mm: number; z_mm: number; rotDeg: number }; size_mm?: { w: number; d: number; h: number } }
+export interface PlacementLoose { urn: string; product: string; room: string; label?: string; footprint?: [number, number][]; host?: { surface: string; u_mm: number; from: string; gap_mm?: number }; transform: { x_mm: number; y_mm: number; z_mm: number; rotDeg: number }; size_mm?: { w: number; d: number; h: number }; clearance_mm?: number; category?: string; mount?: string; services?: string[] }
 export interface PointLoose { urn: string; kind: string; subtype?: string; room: string; surface?: string; position: [number, number]; height_mm: number; status?: string; request?: boolean; resolves?: string; label?: string; u_mm?: number; corner?: string; for?: string }
 /** FinishLayout@1 as the bathroom reads it: one record per surface and option in `finishes`. */
 export interface FinishLoose { surface: string; room?: string; option?: string; bands?: { kind: string; product?: string }[]; quantities?: { product: string }[] }

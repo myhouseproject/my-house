@@ -8,7 +8,7 @@ import { FurnishingPart, ICON, PART, TYPE_ID, emptyPart } from './model';
 
 const plugin = definePlugin({
   manifest: {
-    id: TYPE_ID, version: '2.0.0',
+    id: TYPE_ID, version: '2.1.0',
     name: { pl: 'Umeblowanie i armatura', en: 'Furniture & fixtures' },
     description: { pl: 'Meble, zabudowy, AGD i armatura z biblioteki; ustawienie od narożnika, strefy dojścia, kolizje i wysokość sufitu; zapotrzebowanie na gniazda, wodę i odpływ.', en: 'Furniture, built-ins, appliances and fittings from the library; placement from a corner, clearance zones, clashes and ceiling height; requests for sockets, water and drains.' },
     category: 'interiors', icon: ICON,

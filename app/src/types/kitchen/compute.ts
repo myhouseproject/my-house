@@ -176,10 +176,26 @@ export const outputs: Record<string, OutputDef> = {
   },
 };
 
+const PRACTICE = { kind: 'practice' as const, label: 'Good practice, not a regulation' };
+/** Check pane wording per finding code: explanation line and basis (none = the drawing itself is inconsistent → To fix). */
+const RULES: Record<string, { why: string; basis?: { kind: 'practice'; label: string } }> = {
+  'run-too-long': { why: 'Shorten the run or move its start – the cabinets do not fit on the wall.' },
+  'D-CEILING': { why: 'Lower the unit or check the clear height of the room.' },
+  opening: { why: 'Move the unit away from the opening or change its width.' },
+  'opening-window': { why: 'A wall unit or a tall unit in front of a window takes daylight – move it if you can.', basis: PRACTICE },
+  clearance: { why: 'Keep about 1200 mm free in front of a kitchen run so two people can pass and doors open fully.', basis: { kind: 'practice', label: 'Good practice (free space in front of a kitchen run), not a regulation' } },
+};
+
 export const checks: CheckDef[] = [{
   id: 'kitchen.findings',
   run(ctx, _parts, outs): Problem[] {
     const t = outs.checks as { rows?: { cells: Record<string, string> }[] } | undefined;
-    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => ({ id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`, message: r.cells.message_pl }));
+    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => {
+      const code = r.cells.code === 'opening' && /window/.test(r.cells.message_en) ? 'opening-window' : r.cells.code, rule = RULES[code];
+      return {
+        id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`,
+        message: r.cells.message_en, text: { en: `${r.cells.message_en.replace(/^\[[^\]]+\]\s*/, '')}${rule ? '\n' + rule.why : ''}` }, ...(rule?.basis ? { basis: rule.basis } : {}),
+      };
+    });
   },
 }];

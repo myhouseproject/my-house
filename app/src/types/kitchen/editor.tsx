@@ -1,139 +1,170 @@
-// Kitchen run editor (E21-F02-S01, ux.md §4.16): select a wall, define a run, insert modular units from the
-// palette, reorder (buttons – the non-drag alternative), typed widths/heights; front elevation with the ceiling
-// line and units over the clear height in red; plan with worktop and clearance zone.
-import { useEffect, useMemo, useState } from 'react';
+// Kitchen editor (E21-F02, ux-v2 S6a) on the shared interiors editor (sdk/ui/interiors). Cabinet runs along a wall:
+// placing a cabinet or an appliance from the Catalog puts it into the run on the nearest wall (a new run starts
+// there when the wall has none – one undo step); arrows / Move reorder it along the run; the worktop is generated.
+// View bar: Plan | Fronts (the dimensioned front elevation with the ceiling line).
+import { useMemo, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
-import { L, Viewport, fitView, useIsPhone } from '../../sdk/ui';
+import { Button, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
+import { Drawing2DView, FocusMark, IK_ICON, type IkAdapter, type IkCaps, type IkObject, InteriorsEditor, fail, ok, roomLabel } from '../../sdk/ui/interiors';
 import { type Analysis, type LRun, type LUnit, analyze } from './compute';
-import { onWall } from './kit';
-import { roomForPurpose, roomsByPurpose } from './rooms';
-import { Drawing2DView, KIT_CSS, RoomsPlan, planBounds, pts } from './kitview';
-import { BASE_TYPES, type KitchenPart, MODULE_WIDTHS, PART, UNIT_LABEL, UPPER_TYPES, type UnitType } from './model';
-import './kitchen.css';
+import { type Pt, centroid, dot, nearestWall, roomAt, sub } from './kit';
+import { roomForPurpose } from './rooms';
+import { type KitchenPart, MODULE_WIDTHS, PART, UNIT_LABEL, UPPER_TYPES, type UnitType, allIds, nextId } from './model';
 
-const PALETTE: [UnitType, number][] = [['base', 600], ['base', 400], ['base', 800], ['drawers', 600], ['sink', 800], ['hob', 600], ['dishwasher', 600], ['oven', 600], ['fridge', 600], ['tall', 600], ['filler', 150], ['wall', 600], ['wall', 400], ['wall', 800], ['hood', 600]];
+const PALETTE: [UnitType, number][] = [['base', 600], ['base', 400], ['base', 800], ['drawers', 600], ['sink', 800], ['tall', 600], ['filler', 150], ['wall', 600], ['wall', 400], ['wall', 800], ['hob', 600], ['dishwasher', 600], ['oven', 600], ['fridge', 600], ['hood', 600]];
+const APPLIANCES: UnitType[] = ['hob', 'oven', 'dishwasher', 'fridge', 'hood'];
+const CHIPS = [{ value: 'cabinets', label: 'Cabinets' }, { value: 'appliances', label: 'Appliances' }];
+const CAPS: IkCaps = { move: true, rotate: 'Kitchen units always face the room from their wall.', mirror: 'Kitchen units have no left or right hand here – change the hinge side with the supplier.', replace: true, duplicate: true };
+const fmt = (v: number) => String(Math.round(v));
+const rowOf = (t: UnitType) => (UPPER_TYPES.includes(t) && t !== 'filler' ? 'upper' as const : 'base' as const);
+const SETTINGS: [keyof KitchenPart['settings'], string][] = [['plinth', 'Plinth'], ['body', 'Base unit body'], ['worktop', 'Worktop thickness'], ['upperBottom', 'Wall units – bottom'], ['tallHeight', 'Tall unit body'], ['clearanceFront', 'Free in front of the run']];
 
 export default function KitchenEditor(props: EditorProps) {
-  const { component, inputs, outputs, locale, dispatch } = props;
-  const t = L(locale);
+  const { component, inputs, outputs, dispatch } = props;
   const frame = frameOf(props);
   const readOnly = !!frame?.readOnly;
   const part = readPart<KitchenPart>(component.parts, PART);
-  const a: Analysis = useMemo(() => analyze(part, inputs), [part, inputs]);
-  const isPhone = useIsPhone();
-  const [runId, setRunId] = useState<string | undefined>();
-  const [unitId, setUnitId] = useState<string | undefined>();
-  const [view, setView] = useState<'edit' | 'drawing'>('edit');
-  const [focusRoom, setFocusRoom] = useState<string | undefined>();
-  const lr = a.runs.find(r => r.run.id === runId) ?? a.runs[0];
-  const sel = lr?.units.find(x => x.unit.id === unitId);
-  const run = (type: string, payload: unknown) => { if (!readOnly) dispatch(type, payload as Json); };
-  const n = (v: number) => Math.round(v).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB');
-  const errs = a.findings.filter(f => f.severity === 'error').length;
+  const a = useMemo(() => analyze(part, inputs), [part, inputs]);
+  const [roomId, setRoomId] = useState<string | undefined>(undefined);
+  const [view, setView] = useState('plan');
+  const kitchen = roomForPurpose(a.ctx.rooms, 'kitchen');
+  const sel0 = roomId ?? kitchen?.id ?? '*';
+  const room = a.ctx.rooms.find(r => r.id === sel0);
+  const urn = (id: string) => `${component.component.workspace}/${component.component.id}#${id}`;
+  const run = (type: string, payload: unknown, lbl?: string) => { if (!readOnly) dispatch(type, payload as Json, lbl ? { label: lbl } : undefined); };
+  const grouped = (type: string, payload: unknown, group: string, lbl: string) => { if (readOnly) return; if (frame) frame.dispatchGrouped(type, payload as Json, group, { label: lbl }); else dispatch(type, payload as Json); };
+  const units = a.runs.flatMap(r => r.units.map(x => ({ x, lr: r })));
+  const unitOf = (id: string) => units.find(u => u.x.unit.id === id);
+  const nameOf = (x: LUnit) => `${x.unit.label ?? UNIT_LABEL[x.unit.type].en} ${x.unit.id}`;
 
-  useEffect(() => {
-    frame?.setStatus([{ id: 'runs', text: `${part.runs.length} ${t('ciągów', 'runs')} · ${part.runs.reduce((s, r) => s + r.base.length + r.upper.length, 0)} ${t('modułów', 'units')}` }, { id: 'err', text: `${errs} ${t('błędów', 'errors')}`, tone: errs ? 'danger' : 'success' }]);
-  }, [frame, part, errs, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  const objects = useMemo((): IkObject[] => units.filter(u => u.lr.placed).map(({ x, lr }) => {
+    const bad = a.findings.find(f => (f.item === x.unit.id || f.item === lr.run.id) && f.severity !== 'info');
+    const c = centroid(x.footprint);
+    return {
+      id: x.unit.id, urn: urn(x.unit.id), label: nameOf(x), group: `Run ${lr.run.id} · wall ${lr.run.wall}${x.row === 'upper' ? ' · wall units' : ''}`,
+      footprint: x.footprint, at: c, front: lr.wall?.n, wall: x.row === 'upper',
+      ...(bad ? { tone: bad.severity === 'error' ? 'err' as const : 'warn' as const } : {}),
+      ...(x.row === 'base' && lr.zone && lr.units.find(u => u.row === 'base')?.unit.id === x.unit.id ? { zone: lr.zone, zoneBad: a.findings.some(f => f.code === 'clearance' && f.item === lr.run.id) } : {}),
+      value: `${fmt(x.unit.width)} mm`, caps: CAPS,
+    };
+  }), [a]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!a.ctx.rooms.length) return <div className="page kt"><div className="card empty"><p>{t('Brak pomieszczeń. Połącz wejście „Pomieszczenia”.', 'No rooms. Connect “Rooms”.')}</p></div></div>;
-  // the kitchen room: the current run's, the user's pick, else the one named kuchnia/aneks – never silently the first
-  const kitchenRoom = lr?.room?.id ?? focusRoom ?? roomForPurpose(a.ctx.rooms, 'kitchen')?.id;
-  const orderedRooms = roomsByPurpose(a.ctx.rooms, 'kitchen');
-  const insert = (type: UnitType, width: number) => { if (lr) run('kitchen.insertUnit', { run: lr.run.id, type, width, ...(sel && sel.row === (UPPER_TYPES.includes(type) && type !== 'filler' ? 'upper' : 'base') ? { index: lr.run[sel.row].findIndex(u => u.id === sel.unit.id) + 1 } : {}) }); };
+  /** Index in the row for a plan point projected on the run's wall. */
+  const indexAt = (lr: LRun, row: 'base' | 'upper', p: Pt, self?: string) => {
+    const u = dot(sub(p, lr.wall!.a), lr.wall!.dir);
+    return lr.units.filter(x => x.row === row && x.unit.id !== self && (x.u0 + x.u1) / 2 < u).length;
+  };
+  const place = (entry: string, at: Pt) => {
+    const [type, w] = entry.split(':') as [UnitType, string]; const width = Number(w);
+    const rm = roomAt(a.ctx, at); if (!rm) return fail('Click inside a room – cabinets stand against a wall of the room.');
+    const nw = nearestWall(rm, at)!;
+    const row = rowOf(type), ids = allIds(part);
+    const id = nextId(ids, row === 'base' ? 'D' : 'G');
+    const lr = a.runs.find(r => r.room?.id === rm.id && r.wall?.id === nw.wall.id);
+    if (lr) {
+      run('kitchen.insertUnit', { run: lr.run.id, type, width, id, index: indexAt(lr, row, at) }, `Insert ${UNIT_LABEL[type].en}`);
+      return ok(`${UNIT_LABEL[type].en} ${width} added to run ${lr.run.id}.`, id);
+    }
+    const rid = nextId(ids, 'C'), g = `place:${rid}`;
+    const start = Math.max(0, Math.min(nw.wall.length - width, Math.round(nw.u - width / 2)));
+    grouped('kitchen.addRun', { id: rid, room: rm.id, wall: nw.wall.id, start }, g, `Insert ${UNIT_LABEL[type].en}`);
+    grouped('kitchen.insertUnit', { run: rid, type, width, id }, g, `Insert ${UNIT_LABEL[type].en}`);
+    return ok(`New run ${rid} on wall ${nw.wall.id} with ${UNIT_LABEL[type].en} ${width}.`, id);
+  };
+  const move = (id: string, to: Pt) => {
+    const u = unitOf(id); if (!u || !u.lr.wall) return fail('That unit is gone.');
+    const rm = roomAt(a.ctx, to), nw = rm ? nearestWall(rm, to) : undefined;
+    if (!nw || rm!.id !== u.lr.room?.id || nw.wall.id !== u.lr.wall.id) return fail('Units move along their run – to use another wall, delete the unit and place it there.');
+    run('kitchen.moveUnit', { run: u.lr.run.id, unit: id, index: indexAt(u.lr, u.x.row, to, id) }, `Move ${nameOf(u.x)}`);
+    return ok(`${nameOf(u.x)} moved along run ${u.lr.run.id}.`);
+  };
+  const nudge = (id: string, d: Pt, g: string) => {
+    const u = unitOf(id); if (!u || !u.lr.wall) return fail('That unit is gone.');
+    const along = dot(d, u.lr.wall.dir);
+    if (Math.abs(along) < 0.5) return fail('Units move along their run (left and right).');
+    const row = u.lr.run[u.x.row], i = row.findIndex(x => x.id === id), j = i + (along > 0 ? 1 : -1);
+    if (j < 0 || j >= row.length) return fail(`${nameOf(u.x)} is already at the end of the run.`);
+    grouped('kitchen.moveUnit', { run: u.lr.run.id, unit: id, index: j }, g, `Move ${nameOf(u.x)}`);
+    return ok();
+  };
+  const replace = (id: string, entry: string) => {
+    const u = unitOf(id); if (!u) return fail('That unit is gone.');
+    const [type, w] = entry.split(':') as [UnitType, string];
+    const i = u.lr.run[u.x.row].findIndex(x => x.id === id), g = `replace:${id}:${Date.now()}`, row = rowOf(type);
+    grouped('kitchen.removeUnit', { run: u.lr.run.id, unit: id }, g, `Replace ${nameOf(u.x)}`);
+    const nid = nextId(allIds(part), row === 'base' ? 'D' : 'G');
+    grouped('kitchen.insertUnit', { run: u.lr.run.id, type, width: Number(w), id: nid, ...(row === u.x.row ? { index: i } : {}) }, g, `Replace ${nameOf(u.x)}`);
+    return ok(`${nameOf(u.x)} replaced by ${UNIT_LABEL[type].en} ${w}.`, nid);
+  };
+  const focusWorktop = () => { props.select([]); frame?.openPane?.('props'); };
 
-  return (
-    <div className={'page kt' + (isPhone ? ' phone' : '')}>
-      <style>{KIT_CSS}</style>
-      <div className="kt-grid">
-        <aside className="card kt-side">
-          <h2>{t('Ściany', 'Walls')}</h2>
-          {!kitchenRoom && <div className="kt-pickroom" role="group" aria-label={t('Pomieszczenie kuchni', 'Kitchen room')}>
-            <p className="meta">{t('Które pomieszczenie to kuchnia? Żadna nazwa nie wskazuje kuchni – wybierz:', 'Which room is the kitchen? No room is named kitchen – choose:')}</p>
-            {orderedRooms.map(r => <button key={r.id} className="btn sm" onClick={() => setFocusRoom(r.id)}>{r.id} · {r.name}</button>)}
-          </div>}
-          {orderedRooms.map(room => <details key={room.id + (room.id === kitchenRoom ? ':k' : '')} open={room.id === kitchenRoom}><summary>{room.id} · {room.name}</summary>
-            <ul className="kt-walls">{room.walls.map(w => <li key={w.id}><span>{w.id} <span className="meta">{w.corners[0]}→{w.corners[1]} · {n(w.length)}</span></span>
-              <button className="btn sm" disabled={readOnly} onClick={() => run('kitchen.addRun', { room: room.id, wall: w.id, start: 0 })}>{t('+ ciąg', '+ run')}</button></li>)}</ul></details>)}
-          <h2>{t('Ciągi', 'Runs')}</h2>
-          <ul className="kt-runs">{a.runs.map(r => <li key={r.run.id}><button className={'link' + (r === lr ? ' on' : '')} onClick={() => { setRunId(r.run.id); setUnitId(undefined); }}>{r.run.id} {r.run.label ?? ''} · {r.run.room}.{r.run.wall} · {n(r.end - r.run.start)} mm</button></li>)}
-            {!a.runs.length && <li className="meta">{t('Wybierz ścianę i dodaj ciąg.', 'Pick a wall and add a run.')}</li>}</ul>
-          {lr && <>
-            <label className="kt-num">{t('Początek od narożnika', 'Start from corner')} {lr.wall?.corners[0]}<input key={lr.run.id + lr.run.start} defaultValue={lr.run.start} disabled={readOnly} inputMode="numeric" onBlur={e => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0 && v !== lr.run.start) run('kitchen.setRun', { id: lr.run.id, start: v }); }} /></label>
-            <button className="btn sm danger" disabled={readOnly} onClick={() => run('kitchen.removeRun', { id: lr.run.id })}>{t('Usuń ciąg', 'Delete run')}</button>
-          </>}
-          <h3>{t('Kontrole', 'Checks')}</h3>
-          <ul className="kt-find">{a.findings.map((f, i) => <li key={i} className={'sev-' + f.severity}><button className="link" onClick={() => setUnitId(f.item)}>{f.message[locale]}</button></li>)}{!a.findings.length && <li className="meta">{t('Brak uwag.', 'No issues.')}</li>}</ul>
-        </aside>
-        <section className="kt-main">
-          <div className="card kt-palette" role="toolbar" aria-label={t('Moduły', 'Modules')}>
-            {PALETTE.map(([ty, w]) => <button key={ty + w} className="btn sm" disabled={readOnly || !lr} onClick={() => insert(ty, w)}>{UNIT_LABEL[ty][locale]} {w}</button>)}
-            <span className="grow" />
-            <button className={'btn sm' + (view === 'drawing' ? ' on' : '')} aria-pressed={view === 'drawing'} onClick={() => setView(view === 'edit' ? 'drawing' : 'edit')}>{view === 'edit' ? t('Rysunek frontów', 'Front drawing') : t('Edycja', 'Edit')}</button>
-          </div>
-          {view === 'drawing' ? <div className="card kt-elev"><Drawing2DView d={outputs.elevation as never} label={t('Widok frontów', 'Front elevation')} /></div>
-            : lr?.placed ? <Elevation lr={lr} a={a} sel={unitId} onSel={setUnitId} t={t} /> : <div className="card empty"><p className="meta">{t('Dodaj ciąg na ścianie.', 'Add a run on a wall.')}</p></div>}
-          <div className="card kt-plan">
-            <Viewport initial={fitView(planBounds(a.ctx), 0.08)} className="kt-vp" label={t('Rzut', 'Plan')} onSelect={id => { if (id) setUnitId(id); }}>
-              {api => <g>
-                <RoomsPlan ctx={a.ctx} px={api.px} activeRoom={lr?.room?.id} />
-                {a.runs.filter(r => r.placed).map(r => <g key={r.run.id}>
-                  {r.zone && <polygon points={pts(r.zone)} className="kt-zone" strokeWidth={api.px(1)} />}
-                  {r.worktops.map((w, i) => <polygon key={i} points={pts(w.footprint)} className="kt-wt" strokeWidth={api.px(1)} />)}
-                  {r.units.filter(x => x.row === 'base').map(x => <polygon key={x.unit.id} data-id={x.unit.id} points={pts(x.footprint)} className={'kt-u' + (x.unit.id === unitId ? ' sel' : '')} strokeWidth={api.px(1.2)} />)}
-                  {r.units.filter(x => x.row === 'upper').map(x => <polygon key={x.unit.id} data-id={x.unit.id} points={pts(x.footprint)} className={'kt-u up' + (x.unit.id === unitId ? ' sel' : '')} strokeWidth={api.px(1)} />)}
-                  <text {...(() => { const p = onWall(r.wall!, r.run.start, -api.px(14)); return { x: p[0], y: p[1] }; })()} fontSize={api.px(10)} className="kt-lbl">{r.run.id}</text>
-                </g>)}
-              </g>}
-            </Viewport>
-          </div>
-        </section>
-        <aside className="card kt-side">
-          {sel && lr ? <UnitInspector x={sel} lr={lr} t={t} locale={locale} readOnly={readOnly} run={run} n={n} onGone={() => setUnitId(undefined)} /> : <p className="meta">{t('Kliknij moduł w widoku frontów. Moduły wstawiane są za zaznaczonym.', 'Click a unit in the elevation. New units go after the selected one.')}</p>}
-          <h3>{t('Wymiary systemu', 'System dimensions')}</h3>
-          {(['plinth', 'body', 'worktop', 'upperBottom', 'tallHeight', 'clearanceFront'] as const).map(k => <label key={k} className="kt-num">{{ plinth: t('Cokół', 'Plinth'), body: t('Korpus dolny', 'Base body'), worktop: t('Blat', 'Worktop'), upperBottom: t('Spód szafek górnych', 'Wall units bottom'), tallHeight: t('Słupek (korpus)', 'Tall unit body'), clearanceFront: t('Wolne przed ciągiem', 'Free in front') }[k]}
-            <input key={k + part.settings[k]} defaultValue={part.settings[k]} disabled={readOnly} inputMode="numeric" onBlur={e => { const v = Number(e.target.value); if (Number.isFinite(v) && v > 0 && v !== part.settings[k]) run('kitchen.setSettings', { [k]: v }); }} /></label>)}
-        </aside>
-      </div>
-    </div>);
+  const adapter: IkAdapter = {
+    def: {
+      key: 'kitchen', tab: 'Kitchen', noun: 'unit',
+      shortcuts: [{ chip: 'cabinets', label: 'Cabinets', icon: IK_ICON.cabinet, keywords: ['base unit', 'wall unit', 'sink'] }, { chip: 'appliances', label: 'Appliances', icon: IK_ICON.appliance, keywords: ['hob', 'oven', 'fridge', 'dishwasher'] }],
+      extra: [{ id: 'kitchen.worktop', label: 'Worktop', icon: IK_ICON.worktop, run: focusWorktop, keywords: ['thickness', 'system dimensions'] }],
+      checkExtra: [{ id: 'kitchen.fronts', label: 'Fronts', icon: IK_ICON.sheet, active: view === 'fronts', run: () => setView(view === 'fronts' ? 'plan' : 'fronts'), keywords: ['elevation', 'ceiling'] }],
+    },
+    ctx: a.ctx, ...(room ? { room } : {}),
+    rooms: [{ value: '*', label: 'All rooms' }, ...a.ctx.rooms.map(r => ({ value: r.id, label: roomLabel(r) }))], setRoom: setRoomId,
+    objects,
+    catalog: { chips: CHIPS, entries: PALETTE.map(([t, w]) => ({ id: `${t}:${w}`, title: `${UNIT_LABEL[t].en} ${w}`, subtitle: rowOf(t) === 'upper' ? 'wall unit row' : 'base row', chip: APPLIANCES.includes(t) ? 'appliances' : 'cabinets', size: { w, d: rowOf(t) === 'upper' ? part.settings.upperDepth : part.settings.baseDepth } })) },
+    canPlace: a.ctx.rooms.length ? true : 'There is no room yet – connect a floor plan or a building model.',
+    ...(a.ctx.rooms.length ? {} : { notice: <StateView kind="empty" text="No rooms yet. Connect a floor plan (or a building model) to this part – then place cabinets along the kitchen walls." /> }),
+    place, move, nudge,
+    rotate: () => fail(CAPS.rotate as string), mirror: () => fail(CAPS.mirror as string),
+    replace, replaceChip: id => { const u = unitOf(id); return u ? (APPLIANCES.includes(u.x.unit.type) ? 'appliances' : 'cabinets') : undefined; },
+    remove: id => { const u = unitOf(id); if (!u) return fail('That unit is gone.'); run('kitchen.removeUnit', { run: u.lr.run.id, unit: id }, `Delete ${nameOf(u.x)}`); return ok(`${nameOf(u.x)} deleted.`); },
+    duplicate: id => {
+      const u = unitOf(id); if (!u) return fail('That unit is gone.');
+      const nid = nextId(allIds(part), u.x.row === 'base' ? 'D' : 'G');
+      run('kitchen.insertUnit', { run: u.lr.run.id, type: u.x.unit.type, width: u.x.unit.width, id: nid, row: u.x.row, index: u.lr.run[u.x.row].findIndex(x => x.id === id) + 1 }, `Duplicate ${nameOf(u.x)}`);
+      return ok(`${nameOf(u.x)} duplicated.`, nid);
+    },
+    props: (o, ctx) => { const u = o ? unitOf(o.id) : undefined; return u ? <UnitProps x={u.x} lr={u.lr} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} readOnly={ctx.readOnly} run={run} />; },
+    partSubtitle: 'Cabinet runs and system dimensions',
+    views: [{ value: 'plan', label: 'Plan' }, { value: 'fronts', label: 'Fronts' }], view, setView,
+    renderView: () => <section data-testid="kt-fronts"><h2>Fronts</h2>{(outputs.elevation as { items?: unknown[] } | undefined)?.items?.length ? <Drawing2DView d={outputs.elevation as never} label="Front elevation of the cabinet runs" /> : <StateView kind="empty" compact text="No cabinets yet – place them in the Plan view." />}</section>,
+    overlay: px => <g aria-hidden="true">{a.runs.filter(r => r.placed).flatMap(r => r.worktops.map((w, i) => <polygon key={r.run.id + i} points={w.footprint.map(p => p.join(',')).join(' ')} fill="rgba(214,199,161,.35)" stroke="#A8916A" strokeWidth={px(1)} />))}</g>,
+    facts: [{ id: 'runs', text: `${part.runs.length} runs · ${part.runs.reduce((s, r) => s + r.base.length + r.upper.length, 0)} units` }],
+    summary: `Kitchen plan: ${part.runs.length} cabinet runs, ${units.length} units, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
+    idleHint: 'Pick a cabinet or an appliance in the Catalog, then click near a wall – it joins the run on that wall.',
+  };
+  return <InteriorsEditor props={props} adapter={adapter} />;
 }
 
-function Elevation({ lr, a, sel, onSel, t }: { lr: LRun; a: Analysis; sel?: string; onSel(id: string): void; t: (pl: string, en: string) => string }) {
-  const w = lr.wall!, H = lr.room!.clearHeight, pad = 300;
-  const bad = new Set(a.findings.filter(f => f.severity === 'error').map(f => f.item));
-  const top = a.s.plinth + a.s.body;
-  const maxZ = Math.max(H, ...lr.units.map(x => x.z1));
-  return (
-    <div className="card kt-elev">
-      <svg viewBox={`${-pad} ${-pad - (maxZ - H)} ${w.length + 2 * pad} ${maxZ + 2 * pad}`} role="img" aria-label={t('Widok frontów', 'Front elevation')}>
-        <rect x={0} y={0} width={w.length} height={H} className="kt-wall" />
-        <line x1={-pad / 2} y1={0} x2={w.length + pad / 2} y2={0} className="kt-ceil" /><text x={w.length + 20} y={-20} className="kt-t">{t('sufit', 'ceiling')} {Math.round(H)}</text>
-        {lr.room!.openings.filter(o => o.wall === w.id).map(o => <rect key={o.id} x={o.u0} y={H - o.head} width={o.u1 - o.u0} height={o.head - o.sill} className="kt-open" />)}
-        {lr.worktops.map((wt, i) => <rect key={i} x={wt.u0} y={H - top - a.s.worktop} width={wt.u1 - wt.u0} height={a.s.worktop} className="kt-wtop" />)}
-        {lr.units.map((x: LUnit) => <g key={x.unit.id} role="button" tabIndex={0} aria-label={`${x.unit.id} ${x.unit.width}`} onClick={() => onSel(x.unit.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') onSel(x.unit.id); }} className={'kt-eu' + (bad.has(x.unit.id) ? ' bad' : '') + (x.unit.id === sel ? ' sel' : '') + (x.unit.type === 'filler' ? ' fill' : '')}>
-          <rect x={x.u0 + 2} y={H - x.z1} width={x.unit.width - 4} height={x.z1 - x.z0} />
-          <text x={(x.u0 + x.u1) / 2} y={H - (x.z0 + x.z1) / 2} textAnchor="middle" className="kt-t">{x.unit.id}</text>
-          <text x={(x.u0 + x.u1) / 2} y={H - (x.z0 + x.z1) / 2 + 90} textAnchor="middle" className="kt-t small">{Math.round(x.unit.width)}</text>
-        </g>)}
-        <text x={0} y={H + 120} className="kt-t">{w.corners[0]}</text><text x={w.length} y={H + 120} className="kt-t" textAnchor="end">{w.corners[1]}</text>
-      </svg>
-    </div>);
-}
-
-function UnitInspector({ x, lr, t, locale, readOnly, run, n, onGone }: { x: LUnit; lr: LRun; t: (pl: string, en: string) => string; locale: 'pl' | 'en'; readOnly: boolean; run(type: string, p: unknown): void; n(v: number): string; onGone(): void }) {
+function UnitProps({ x, lr, readOnly, mode, run }: { x: LUnit; lr: LRun; readOnly: boolean; mode: 'basic' | 'pro'; run(type: string, p: unknown, l?: string): void }) {
   const row = lr.run[x.row], i = row.findIndex(u => u.id === x.unit.id);
-  const types = x.row === 'base' ? BASE_TYPES : UPPER_TYPES;
-  return (
-    <div className="kt-insp">
-      <h2>{x.unit.label ?? UNIT_LABEL[x.unit.type][locale]} <span className="meta">{x.unit.id}</span></h2>
-      <p className="meta">{types.includes(x.unit.type) ? '' : '⚠'} {x.row === 'base' ? t('rząd dolny', 'base row') : t('rząd górny', 'upper row')} · {t('od', 'from')} {n(x.u0)} {t('do', 'to')} {n(x.u1)} mm · {t('góra', 'top')} {n(x.z1)} mm</p>
-      <label className="kt-num">{t('Szerokość modułu', 'Module width')}<select value={MODULE_WIDTHS.includes(x.unit.width) ? x.unit.width : ''} disabled={readOnly} onChange={e => run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, width: Number(e.target.value) })}>
-        {!MODULE_WIDTHS.includes(x.unit.width) && <option value="">{x.unit.width}</option>}{MODULE_WIDTHS.map(w => <option key={w} value={w}>{w}</option>)}</select></label>
-      <label className="kt-num">{t('Wysokość korpusu (puste = systemowa)', 'Body height (empty = system)')}<input key={x.unit.id + (x.unit.height ?? '')} defaultValue={x.unit.height ?? ''} disabled={readOnly} inputMode="numeric" onBlur={e => { const v = e.target.value.trim(); const num = Number(v); if (!v) { if (x.unit.height) run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, height: null }); } else if (Number.isFinite(num) && num > 0 && num !== x.unit.height) run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, height: num }); }} /></label>
-      <div className="kt-row">
-        <button className="btn sm" disabled={readOnly || i <= 0} onClick={() => run('kitchen.moveUnit', { run: lr.run.id, unit: x.unit.id, index: i - 1 })} aria-label={t('Przesuń w lewo', 'Move left')}>◀</button>
-        <button className="btn sm" disabled={readOnly || i >= row.length - 1} onClick={() => run('kitchen.moveUnit', { run: lr.run.id, unit: x.unit.id, index: i + 1 })} aria-label={t('Przesuń w prawo', 'Move right')}>▶</button>
-        <button className="btn sm danger" disabled={readOnly} onClick={() => { run('kitchen.removeUnit', { run: lr.run.id, unit: x.unit.id }); onGone(); }}>{t('Usuń', 'Delete')}</button>
+  return <>
+    <PropsSection tier="main">
+      <FocusMark><Select label="Module width" value={String(x.unit.width)} disabled={readOnly} options={[...new Set([...MODULE_WIDTHS, x.unit.width])].sort((p, q) => p - q).map(w => ({ value: String(w), label: `${w} mm` }))} onChange={v => run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, width: Number(v) }, 'Module width')} /></FocusMark>
+      <NumberField label="Body height (empty = system)" value={x.unit.height ?? null} emptyText="system" min={1} disabled={readOnly} onCommit={v => run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, height: v }, 'Body height')} />
+      <Input key={x.unit.id + (x.unit.label ?? '')} label="Label" defaultValue={x.unit.label ?? ''} disabled={readOnly} onBlur={e => { const v = e.target.value.trim(); if ((v || null) !== (x.unit.label ?? null)) run('kitchen.setUnit', { run: lr.run.id, unit: x.unit.id, label: v || null }, 'Label'); }} />
+      <div className="ik-row">
+        <Button size="sm" disabled={readOnly || i <= 0} onClick={() => run('kitchen.moveUnit', { run: lr.run.id, unit: x.unit.id, index: i - 1 }, 'Move left')}>Move left</Button>
+        <Button size="sm" disabled={readOnly || i >= row.length - 1} onClick={() => run('kitchen.moveUnit', { run: lr.run.id, unit: x.unit.id, index: i + 1 }, 'Move right')}>Move right</Button>
       </div>
-    </div>);
+    </PropsSection>
+    <PropsSection tier="more" kind="kitchen-run" title={`Run ${lr.run.id}`}>
+      <NumberField label={`Run start from corner ${lr.wall?.corners[0] ?? ''}`} value={lr.run.start} min={0} disabled={readOnly} onCommit={v => run('kitchen.setRun', { id: lr.run.id, start: v }, 'Run start')} />
+      <Button size="sm" variant="danger" disabled={readOnly} onClick={() => run('kitchen.removeRun', { id: lr.run.id }, 'Delete the run')}>Delete run {lr.run.id}</Button>
+    </PropsSection>
+    <PropsSection tier="technical" mode={mode}>
+      <p className="ik-muted">{x.row === 'base' ? 'Base row' : 'Wall unit row'} · from {fmt(x.u0)} to {fmt(x.u1)} mm · top {fmt(x.z1)} mm</p>
+    </PropsSection>
+  </>;
+}
+
+function PartProps({ part, a, readOnly, run }: { part: KitchenPart; a: Analysis; readOnly: boolean; run(type: string, p: unknown, l?: string): void }) {
+  return <>
+    <StateView kind="nothing-selected" compact />
+    <PropsSection tier="main" title="System dimensions">
+      {SETTINGS.map(([k, l]) => <div key={k} {...(k === 'worktop' ? { 'data-ik-focus': '' } : {})}><NumberField label={l} value={part.settings[k]} min={1} disabled={readOnly} onCommit={v => run('kitchen.setSettings', { [k]: v }, l)} /></div>)}
+    </PropsSection>
+    <PropsSection tier="more" kind="kitchen-part" title="Runs">
+      <ul>{a.runs.map(r => <li key={r.run.id}><span>Run {r.run.id} · {r.run.room}.{r.run.wall}</span><span>{fmt(r.end - r.run.start)} mm</span></li>)}</ul>
+      {!a.runs.length && <p className="ik-muted">No runs yet – place a cabinet near a wall.</p>}
+    </PropsSection>
+  </>;
 }

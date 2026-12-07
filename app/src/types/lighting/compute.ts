@@ -133,7 +133,7 @@ export const outputs: Record<string, OutputDef> = {
         urn: urnOf(ctx, x.p.id), kind: KIND_OUT[x.p.kind], room: x.room?.urn ?? x.p.room, ...(x.wall ? { surface: x.wall.surface } : {}),
         position: x.pos, height_mm: r1(x.height), ...(x.p.circuit ? { circuit: x.p.circuit } : {}), status: x.placed ? x.p.status : 'to_verify' as const,
         // additive (requested ServicePointSet 1.1, D-R2-03)
-        id: x.p.id, subtype: x.p.kind, label: x.p.label ?? KIND_LABEL[x.p.kind].pl, ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}),
+        id: x.p.id, subtype: x.p.kind, label: x.p.label ?? KIND_LABEL[x.p.kind].en, ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}),
         ...(x.p.resolves ? { resolves: x.p.resolves } : {}), ...(x.p.controls ? { controls: x.p.controls.map(c => urnOf(ctx, c)) } : {}), ...(x.p.count ? { count: x.p.count } : {}),
       }));
       return { points, status: points.some(p => p.status === 'to_verify') ? 'to_verify' : 'project' };
@@ -195,11 +195,25 @@ export const outputs: Record<string, OutputDef> = {
   },
 };
 
+const PRACTICE = { kind: 'practice' as const, label: 'Good practice, not a regulation' };
+const RULES: Record<string, { why: string; basis?: { kind: 'practice'; label: string } }> = {
+  'above-ceiling': { why: 'Lower the point or check the clear height of the room.' },
+  'not-switched': { why: 'Link it to a switch: drop a switch onto it, or tick it in the switch’s Properties.', basis: PRACTICE },
+  overload: { why: 'Estimated load above the breaker – split the points over two circuits (an estimate, not a design calculation).', basis: PRACTICE },
+  'request-open': { why: 'A piece of furniture asks for an outlet here – select the request in the List to place one.', basis: PRACTICE },
+};
+
 export const checks: CheckDef[] = [{
   id: 'lighting.findings',
   run(ctx, _parts, outs): Problem[] {
     const t = outs.checks as { rows?: { cells: Record<string, string> }[] } | undefined;
-    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => ({ id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`, message: r.cells.message_pl }));
+    return (t?.rows ?? []).filter(r => r.cells.severity !== 'info').map(r => {
+      const code = r.cells.code === 'opening' && /window/.test(r.cells.message_en) ? 'opening-window' : r.cells.code, rule = RULES[code];
+      return {
+        id: `${r.cells.code}/${r.cells.item}`, severity: r.cells.severity as Problem['severity'], component: ctx.componentId, urn: `${ctx.workspace}/${ctx.componentId}#${r.cells.item}`,
+        message: r.cells.message_en, text: { en: `${r.cells.message_en.replace(/^\[[^\]]+\]\s*/, '')}${rule ? '\n' + rule.why : ''}` }, ...(rule?.basis ? { basis: rule.basis } : {}),
+      };
+    });
   },
 }];
 
