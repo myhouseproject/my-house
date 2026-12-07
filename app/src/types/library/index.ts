@@ -34,7 +34,10 @@ const plugin = definePlugin({
   commands,
   // a new catalog starts with the basic catalogue, so "empty" means: nothing in it (ux-v2 S6e – the authoring strip
   // must not cover a full catalog)
-  isEmpty: parts => { const l = readPart<{ products?: unknown[]; assemblies?: unknown[]; materials?: unknown[] }>(parts, LIBRARY); return !l?.products?.length && !l?.assemblies?.length && !l?.materials?.length; },
+  isEmpty: parts => {
+    const l = readPart<Record<string, unknown[] | undefined>>(parts, LIBRARY);
+    return !(['products', 'assemblies', 'materials', 'openingTypes', 'templates', 'symbols'] as const).some(k => l?.[k]?.length);
+  },
   checks,
   ui: { editor: () => import('./editor/Editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk

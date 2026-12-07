@@ -134,8 +134,14 @@ export const CATALOG = {
   'cat.unit.pcs': 'piece',
   'cat.unit.pack': 'pack',
   'cat.unit.m': 'm',
+  'cat.unit.l': 'litre',
+  'cat.unit.kg': 'kg',
+
+  'cat.basic': 'Basic catalog',
   'cat.c.tile': 'Tiles', 'cat.c.stone': 'Stone', 'cat.c.board': 'Wood, laminate, LVT', 'cat.c.panel': 'Wall panels, slats', 'cat.c.paint': 'Paints',
   'cat.c.plaster': 'Decorative plaster', 'cat.c.wallpaper': 'Wallpaper', 'cat.c.carpet': 'Carpet', 'cat.c.ceiling': 'Ceilings', 'cat.c.trim': 'Trims and profiles',
   'cat.c.material': 'Materials', 'cat.c.fixture': 'Fittings', 'cat.c.furniture': 'Furniture', 'cat.c.lighting': 'Lighting', 'cat.c.appliance': 'Appliances',
   'cat.c.door': 'Doors', 'cat.c.window': 'Windows', 'cat.c.other': 'Other',
+  'cat.c.sanitary': 'Sanitary ware', 'cat.c.kitchen': 'Kitchen units', 'cat.c.storage': 'Storage', 'cat.c.bed': 'Beds', 'cat.c.seating': 'Seating',
+  'cat.c.table': 'Tables', 'cat.c.decor': 'Decor',
 } as const;

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import type { ComponentId, Connector, Json, Urn } from '../../core/model';
 import { Button, Dialog, I, Menu, Pill, StatusPill, cx, useToast } from '../../ds';
 import { useShell } from '../context';
+import { connectOneStep } from '../connect';
 import { PortLabel } from '../common';
 import { contractsCompatible, contractsMappable } from '../canvas/graph';
 import { R } from '../router';
@@ -116,15 +117,16 @@ export function IOPanel({ id, onHighlight, readOnly }: { id: ComponentId; onHigh
     }
     const chk = runtime.canConnect(req);
     if (!chk.ok) { toast({ text: `${t('cv.refused')}: ${connectReason(chk, locale)}${chk.cyclePath ? ' ' + chk.cyclePath.map(x => comps[x]?.component.name ?? x).join(' → ') : ''}`, tone: 'danger' }); return; }
-    guard(() => {
-      const kid = runtime.connect(req); setPick(null); undoToast(t('cv.connected', { src: comp.name, dst: c.name }));
+    // ux-v2 S6e: connect (and pin) as one undo step – the toast's Undo removes the connection
+    void connectOneStep(runtime, req).then(kid => {
+      setPick(null); undoToast(t('cv.connected', { src: comp.name, dst: c.name }));
       // E04-F02-S07: a mapped connector opens the field mapping editor right away
       const srcOut = registry.get(comp.id in comps ? comps[comp.id].component.type.id : '')?.manifest.ports.outputs.find(o => o.name === outPort);
       if (srcOut && contractsMappable(srcOut.contract, p.contract)) {
         const k = runtime.component(id)?.component.connectors.find(x => x.id === kid);
         if (k) setMapping(k);
       }
-    });
+    }, e => guard(() => { throw e; }));
   };
 
   const mapSrc = mapping ? comps[String(mapping.source.component)] : undefined;

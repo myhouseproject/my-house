@@ -2,7 +2,7 @@
 // used (downstream parts naming the id), parts that can use the catalog.
 import { describe, expect, it } from 'vitest';
 import type { LoadedComponent, ProjectState } from '../../../sdk';
-import { consumersOf, entriesOf, facets, filterEntries, newId, usesOf } from './model';
+import { consumersOf, createCatalogCommands, entriesOf, facets, filterEntries, newId, usesOf } from './model';
 
 const products = {
   product: { urn: 'w/lib#t1', name: 'Tile A' },
@@ -64,6 +64,19 @@ describe('catalog page model', () => {
     expect(entries[2].source).toMatchObject({ provider: 'Doors feed', fetchedAt: '2026-11-30' });
     expect(filterEntries(entries, { source: 'local' }).map(e => e.id)).toEqual(['t1']);
     expect(facets(entries).sources).toEqual(['local', 'library', 'external']);
+  });
+  it('a product with no recorded source and an id of the basic catalog shows as from the basic catalog (display only)', () => {
+    const e = entriesOf('lib', { products }, { ids: new Set(['t1']), provider: 'Basic catalog' });
+    expect(e[0].source).toEqual({ kind: 'library', provider: 'Basic catalog' });
+    expect(e[0].product?.source).toBeUndefined();                    // the payload is not rewritten
+    expect(e[2].source.kind).toBe('external');                       // a recorded source always wins
+  });
+  it('"Start empty" is one changeset: create the catalog part and clear it', () => {
+    expect(createCatalogCommands('w', 'catalog', 'Catalog', 'myhouse.library', true)).toEqual([
+      { type: 'core.createComponent', target: 'w/', payload: { id: 'catalog', type: 'myhouse.library', name: 'Catalog' } },
+      { type: 'library.clear', target: 'w/catalog', payload: {} },
+    ]);
+    expect(createCatalogCommands('w', 'catalog', 'Catalog', 'myhouse.library', false)).toHaveLength(1);
   });
   it('makes a free product id from a name', () => {
     expect(newId('Płytka 30×60', [])).toBe('plytka-30-60');

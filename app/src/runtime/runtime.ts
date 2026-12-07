@@ -1009,6 +1009,27 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       if (wantsPin(o.state, req)) { try { pin(req.target.component, k.id); } catch { /* stays 'review' – the user can pin from the connection */ } }
       return k.id;
     },
+    async connectPinned(req, label) {
+      const o = need(), k = connectorFor(o.state, req);
+      const check = checkConnect(o.state, req.target.component, k, bus);
+      if (!check.ok) throw Object.assign(new Error(check.reason ?? 'Cannot connect'), check.reasonPl ? { messagePl: check.reasonPl } : {});
+      const connectCmd: CommandInput = { type: 'core.connect', target: target(req.target.component), payload: { connector: k as unknown as Json } };
+      if (!wantsPin(o.state, req)) { dispatch(connectCmd); return k.id; }
+      // the pin hash of the connector as it will be: evaluate the state with the connection in shadow (never persisted)
+      let hash: string | undefined;
+      try {
+        const shadowState = applyCommand(o.state, env.envelope(connectCmd), bus);
+        hash = engine.inputHash
+          ? await engine.inputHash(shadowState, registry, req.target.component, k.id)
+          : await engine.outputHash(shadowState, registry, { component: String(req.source.component).split('/').pop()!, port: req.source.port });
+      } catch { hash = undefined; }
+      if (open !== o) throw new Error('The project was closed before the connection was made');
+      // the state moved on meanwhile (connector id taken): fall back to the two-step connect
+      if (o.state.components[req.target.component]?.component.connectors.some(x => x.id === k.id)) return this.connect(req);
+      const cmds: CommandInput[] = [connectCmd, ...(hash ? [{ type: 'core.pin', target: target(req.target.component), payload: { connectorId: k.id, outputHash: hash, commit: o.baseCommit } as unknown as Json }] : [])];
+      transact(label ?? describeCommand(env.envelope(connectCmd), bus, o.state, locale), cmds);
+      return k.id;
+    },
     updateConnector: (t, connectorId, patch) => { dispatch({ type: 'core.updateConnector', target: target(t), payload: { connectorId, patch: patch as unknown as Json } }); },
     disconnect: (t, connectorId) => { dispatch({ type: 'core.disconnect', target: target(t), payload: { connectorId } }); },
     refresh, pin,

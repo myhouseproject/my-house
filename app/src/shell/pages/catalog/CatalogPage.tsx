@@ -11,12 +11,11 @@ import { useShell } from '../../context';
 import { notify } from '../../notify/notify';
 import { R } from '../../router';
 import { contractsCompatible } from '../../canvas/graph';
-import type { StringKey } from '../../i18n';
-import { GROUPS, consumersOf, entriesOf, facets, filterEntries, newId, thickness, usesOf, type Consumer, type Entry, type Filter, type Group, type PriceFilter, type SourceKind, type Use } from './model';
+import { connectOneStep } from '../../connect';
+import { GROUPS, LOCAL_CATEGORIES, consumersOf, createCatalogCommands, entriesOf, facets, filterEntries, newId, thickness, usesOf, type Consumer, type Entry, type Filter, type Group, type PriceFilter, type SourceKind, type Use, type Category } from './model';
 import './catalog.css';
 
 export const LIBRARY_TYPE = 'myhouse.library';
-const CATEGORIES = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'carpet', 'ceiling', 'trim', 'material', 'fixture', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other'] as const;
 const fmtMoney = (v: number) => v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function CatalogPage() {
@@ -37,10 +36,12 @@ export default function CatalogPage() {
       primary={{ label: t('cat.toProjects'), onClick: () => navigate(R.projects()), testId: 'cat-to-projects' }} />}
   </div>;
 
+  /** One changeset: the catalog part (it starts with the basic catalog) and, for "Start empty", its clearing – one
+   *  Undo returns to a project without a catalog. */
   const create = (empty: boolean) => {
     try {
-      const id = runtime.createComponent({ type: LIBRARY_TYPE, name: t('cat.title') });
-      if (empty) runtime.dispatch({ type: 'library.clear', target: `${ws.id}/${id}`, payload: {} });
+      const id = newId(t('cat.title'), Object.keys(state.components));
+      runtime.transact(t('cat.created'), createCatalogCommands(ws.id, id, t('cat.title'), LIBRARY_TYPE, empty));
       setLibPick(id);
       notify({ kind: 'result', text: t('cat.created'), undo: () => runtime.undo() });
     } catch (e) { notify({ kind: 'error', text: t('cat.createFailed'), details: detailsText(e) }); }
@@ -60,7 +61,15 @@ function CatalogBody({ wsId, libId, libName, libs, onLib, head }: {
   const { t, snap, runtime, registry, navigate, typeName } = useShell();
   const state = snap.current!;
   const outputs = snap.outputs[libId];
-  const entries = useMemo(() => entriesOf(libId, outputs), [libId, outputs]);
+  // ids of the basic catalog (what a new catalog part starts with) – products loaded before sources were recorded
+  const basic = useMemo(() => {
+    const pl = registry.get(LIBRARY_TYPE);
+    try {
+      const parts = pl?.definition.create({ workspace: wsId, id: libId, at: '', author: '' } as never, {}) as Record<string, { products?: { id: string }[] }> | undefined;
+      return { ids: new Set(Object.values(parts ?? {}).flatMap(p => p?.products?.map(x => x.id) ?? [])), provider: t('cat.basic') };
+    } catch { return undefined; }
+  }, [registry, wsId, libId, t]);
+  const entries = useMemo(() => entriesOf(libId, outputs, basic), [libId, outputs, basic]);
   const [filter, setFilter] = useState<Filter>({ price: 'any' });
   const [selKey, setSelKey] = useState<string | undefined>();
   const [dialog, setDialog] = useState<{ edit?: Entry } | null>(null);
@@ -77,14 +86,23 @@ function CatalogBody({ wsId, libId, libName, libs, onLib, head }: {
   const groups = GROUPS.filter(g => counts.get(g));
   const openPart = (part: string, pane?: 'catalog') => navigate(R.component(wsId, part, pane ? { pane } : {}));
   const openEditor = (e?: Entry) => navigate(R.component(wsId, libId, e?.kind === 'product' ? { sel: [`${wsId}/${libId}#${e.id}`], pane: 'props' } : {}));
-  const pick = (key: string) => { setSelKey(key); requestAnimationFrame(() => { if (matchMedia('(max-width: 1023px)').matches) details.current?.scrollIntoView({ block: 'start' }); }); };
+  /** Picking a card moves focus to the details heading (announced by screen readers, Tab continues in the details). */
+  const pick = (key: string) => {
+    setSelKey(key);
+    requestAnimationFrame(() => {
+      if (matchMedia('(max-width: 1023px)').matches) details.current?.scrollIntoView({ block: 'start' });
+      details.current?.querySelector<HTMLElement>('[data-testid="cat-detail-name"]')?.focus();
+    });
+  };
 
   const connect = (c: Consumer) => {
     const req = { target: { component: c.part, port: c.port }, source: { component: libId, port: 'products' } };
     const chk = runtime.canConnect(req);
     if (!chk.ok) { notify({ kind: 'error', text: t('cat.connectFailed', { name: c.name }), details: detailsText(chk) }); return; }
-    try { runtime.connect(req); notify({ kind: 'result', text: t('cat.connected', { name: c.name }), undo: () => runtime.undo() }); }
-    catch (e) { notify({ kind: 'error', text: t('cat.connectFailed', { name: c.name }), details: detailsText(e) }); }
+    // connect and pin as ONE changeset, so the Undo below removes the connection (ux-v2 S6e review)
+    void connectOneStep(runtime, req, t('cat.connected', { name: c.name })).then(
+      () => notify({ kind: 'result', text: t('cat.connected', { name: c.name }), undo: () => runtime.undo() }),
+      e => notify({ kind: 'error', text: t('cat.connectFailed', { name: c.name }), details: detailsText(e) }));
   };
 
   const onChipsKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -114,7 +132,7 @@ function CatalogBody({ wsId, libId, libName, libs, onLib, head }: {
     <div className="cat-chips" role="group" aria-label={t('cat.groups')} onKeyDown={onChipsKey}>
       {[undefined, ...groups].map(g => <button key={g ?? 'all'} type="button" className={cx('ds-chip', filter.group === g && 'is-on')} aria-pressed={filter.group === g}
         data-testid={`cat-chip-${g ?? 'all'}`} onClick={() => setFilter({ ...filter, group: g })}>
-        {t(`cat.g.${g ?? 'all'}` as StringKey)} <span className="cat-count">{g ? counts.get(g) : entries.length}</span></button>)}
+        {t(`cat.g.${g ?? 'all'}`)} <span className="cat-count">{g ? counts.get(g) : entries.length}</span></button>)}
       <span className="cat-shown" role="status" data-testid="cat-shown">{t('cat.shown', { n: shown.length, total: entries.length })}</span>
     </div>
     <div className="cat-body">
@@ -149,7 +167,7 @@ function kindText(t: ReturnType<typeof useShell>['t'], e: Entry): string {
   if (e.kind === 'wallType') return t('cat.k.wallType');
   if (e.kind === 'slabType') return t('cat.k.slabType');
   if (e.kind === 'openingType') return t(e.opening?.kind === 'door' ? 'cat.k.door' : 'cat.k.window');
-  return t(`cat.c.${e.category ?? 'other'}` as StringKey);
+  return t(`cat.c.${e.category ?? 'other'}`);
 }
 
 /** "Your own product…", "From Basic catalog", "Tiles Ltd feed, fetched 2026-11-30" (E35 adds external providers). */
@@ -162,11 +180,11 @@ function sourceText(t: ReturnType<typeof useShell>['t'], e: Entry): string {
 
 function EntryCard({ e, on, used, onPick }: { e: Entry; on: boolean; used: number; onPick(): void }) {
   const { t } = useShell();
-  return <button type="button" className={cx('cat-card', on && 'is-on')} aria-pressed={on} onClick={onPick} data-testid={`cat-card-${e.kind}-${e.id}`}>
+  return <button type="button" className={cx('cat-card', on && 'is-on')} aria-current={on || undefined} onClick={onPick} data-testid={`cat-card-${e.kind}-${e.id}`}>
     <Swatch e={e} />
     <span className="cat-card__name">{e.name}</span>
     <span className="cat-card__meta">{[kindText(t, e), e.supplier, e.size].filter(Boolean).join(' · ')}</span>
-    <span className="cat-card__meta">{e.kind === 'product' ? (e.price ? t('cat.p.priceVal', { amount: fmtMoney(e.price.amount), unit: t(`cat.unit.${e.price.unit}` as StringKey), date: e.price.date }) : t('cat.noPrice')) : ''}
+    <span className="cat-card__meta">{e.kind === 'product' ? (e.price ? t('cat.p.priceVal', { amount: fmtMoney(e.price.amount), unit: t(`cat.unit.${e.price.unit}`), date: e.price.date }) : t('cat.noPrice')) : ''}
       {used > 0 && <span className="cat-used"> · {t('cat.usedN', { n: used })}</span>}</span>
     {e.kind === 'product' && e.source.kind === 'local' && <span className="cat-badge">{t('cat.local')}</span>}
   </button>;
@@ -179,7 +197,7 @@ function Details({ e, uses, consumers, libName, typeName, onOpenPart, onConnect,
   const { t } = useShell();
   const p = e.product;
   const rows: [string, string][] = [];
-  const add = (k: StringKey, v: string | number | undefined) => { if (v !== undefined && v !== '') rows.push([t(k), String(v)]); };
+  const add = (k: Parameters<typeof t>[0], v: string | number | undefined) => { if (v !== undefined && v !== '') rows.push([t(k), String(v)]); };
   add('cat.p.category', kindText(t, e));
   if (p) {
     add('cat.p.supplier', p.supplier); add('cat.p.manufacturer', p.manufacturer); add('cat.p.collection', p.collection); add('cat.p.code', p.sku);
@@ -187,15 +205,15 @@ function Details({ e, uses, consumers, libName, typeName, onOpenPart, onConnect,
     add('cat.p.thickness', p.thickness_mm !== undefined ? `${p.thickness_mm} mm` : undefined);
     add('cat.p.pack', p.pack ? (p.pack.m2 ? t('cat.p.packValM2', { pcs: p.pack.pcs, m2: p.pack.m2 }) : t('cat.p.packVal', { pcs: p.pack.pcs })) : undefined);
     add('cat.p.finish', p.finish); add('cat.p.colour', p.colour);
-    add('cat.p.price', e.price ? t('cat.p.priceVal', { amount: fmtMoney(e.price.amount), unit: t(`cat.unit.${e.price.unit}` as StringKey), date: e.price.date }) : t('cat.noPrice'));
+    add('cat.p.price', e.price ? t('cat.p.priceVal', { amount: fmtMoney(e.price.amount), unit: t(`cat.unit.${e.price.unit}`), date: e.price.date }) : t('cat.noPrice'));
     add('cat.p.source', e.price?.source);
-    add('cat.p.status', p.status ? t(`cat.status.${p.status}` as StringKey) : undefined);
+    add('cat.p.status', p.status ? t(`cat.status.${p.status}`) : undefined);
     add('cat.p.where', sourceText(t, e));
   }
   if (e.opening) add('cat.p.size', `${e.opening.width_mm} × ${e.opening.height_mm} mm`);
   if (e.layers) add('cat.p.total', `${thickness(e.layers)} mm`);
   return <div className="cat-detail">
-    <div className="cat-detail__head"><Swatch e={e} /><div><h2 className="cat-h2" data-testid="cat-detail-name">{e.name}</h2><p className="cat-hint">{e.kind === 'product' ? libName : kindText(t, e)}</p></div></div>
+    <div className="cat-detail__head"><Swatch e={e} /><div><h2 className="cat-h2" tabIndex={-1} data-testid="cat-detail-name">{e.name}</h2><p className="cat-hint">{e.kind === 'product' ? libName : kindText(t, e)}</p></div></div>
     <section aria-labelledby="cat-props-h">
       <h3 id="cat-props-h" className="cat-h3">{t('cat.props')}</h3>
       <dl className="cat-dl">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -276,7 +294,7 @@ function ProductDialog({ wsId, libId, libName, edit, taken, onClose, onSaved }: 
     footer={<><Button onClick={onClose}>{t('cat.cancel')}</Button><Button variant="primary" onClick={save} data-testid="cat-dlg-save">{t('cat.save')}</Button></>}>
     <form className="cat-form" onSubmit={e => { e.preventDefault(); save(); }} data-testid="cat-dialog">
       <div ref={nameRef} className="cat-form__wide"><Input label={t('cat.f.name')} required value={f.name} error={err('name')} onChange={e => setF({ ...f, name: e.target.value })} data-testid="cat-f-name" /></div>
-      <Select label={t('cat.f.category')} value={f.category} onChange={v => setF({ ...f, category: v })} options={CATEGORIES.map(c => ({ value: c, label: t(`cat.c.${c}` as StringKey) }))} />
+      <Select label={t('cat.f.category')} value={f.category} onChange={v => setF({ ...f, category: v as Category })} options={LOCAL_CATEGORIES.map(c => ({ value: c, label: t(`cat.c.${c}`) }))} />
       <Input label={t('cat.f.supplier')} value={f.supplier} onChange={e => setF({ ...f, supplier: e.target.value })} />
       <Input label={t('cat.f.nominal')} hint={t('cat.f.nominalHint')} value={f.nominal} onChange={e => setF({ ...f, nominal: e.target.value })} data-testid="cat-f-nominal" />
       <div className="cat-form__pair">
@@ -284,7 +302,7 @@ function ProductDialog({ wsId, libId, libName, edit, taken, onClose, onSaved }: 
         <Input label={t('cat.f.height')} suffix="mm" inputMode="decimal" value={f.h} onChange={e => setF({ ...f, h: e.target.value })} data-testid="cat-f-h" />
       </div>
       <Input label={t('cat.f.amount')} inputMode="decimal" value={f.amount} error={err('amount')} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="cat-f-amount" />
-      <Select label={t('cat.f.per')} value={f.unit} onChange={v => setF({ ...f, unit: v })} options={(['m2', 'pcs', 'pack', 'm'] as const).map(u => ({ value: u, label: t(`cat.unit.${u}`) }))} />
+      <Select label={t('cat.f.per')} value={f.unit} onChange={v => setF({ ...f, unit: v })} options={(['m2', 'pcs', 'pack', 'm', 'l', 'kg'] as const).map(u => ({ value: u, label: t(`cat.unit.${u}`) }))} />
       <div className="cat-form__wide"><Input label={t('cat.f.source')} hint={t('cat.f.sourceHint')} value={f.source} error={err('source')} onChange={e => setF({ ...f, source: e.target.value })} data-testid="cat-f-source" /></div>
       <button type="submit" hidden />
     </form>

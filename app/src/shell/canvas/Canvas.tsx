@@ -11,6 +11,7 @@ import {
   categoryToken, cx, dataTypeOf, useElementSize, useToast,
 } from '../../ds';
 import { useShell } from '../context';
+import { connectOneStep } from '../connect';
 import { PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
@@ -141,11 +142,11 @@ export function ConnectionsCanvas({ focus, mode, canvas: canvasId }: { focus?: C
       else toast({ text: `${t('cv.refused')}: ${connectReason(chk, locale)}`, tone: 'danger' });
       return false;
     }
-    try {
-      runtime.connect(req);
-      toast({ text: t('cv.connected', { src: name(String(req.source.component)), dst: name(req.target.component) }), action: { label: t('c.undo'), onClick: () => runtime.undo() } });
-      return true;
-    } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); return false; }
+    // ux-v2 S6e: connect (and pin) as one undo step – the toast's Undo removes the connection
+    void connectOneStep(runtime, req).then(
+      () => toast({ text: t('cv.connected', { src: name(String(req.source.component)), dst: name(req.target.component) }), action: { label: t('c.undo'), onClick: () => runtime.undo() } }),
+      e => toast({ text: (e as Error).message, tone: 'danger' }));
+    return true;
   };
 
   const quickCreate = (type: string, source: Drag['source'] | undefined, wx: number, wy: number) => {

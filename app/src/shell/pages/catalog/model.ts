@@ -8,12 +8,21 @@ import type { ProjectState } from '../../../sdk';
 export interface SourceInfo { kind: 'local' | 'library' | 'external'; provider?: string; ref?: string; url?: string; fetchedAt?: string }
 export type SourceKind = SourceInfo['kind'];
 
-export interface PriceObs { amount: number; unit: string; date: string; source: string; supplier?: string }
+/** Price units of ProductRef (contracts/r2b PriceObservation). */
+export type PriceUnit = 'pcs' | 'm2' | 'pack' | 'm' | 'l' | 'kg';
+/** Product categories of ProductRef 1.1+ (library categories ∪ furniture catalogue categories). */
+export const CATEGORIES = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'carpet', 'ceiling', 'trim', 'material', 'fixture', 'sanitary',
+  'kitchen', 'storage', 'bed', 'seating', 'table', 'decor', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other'] as const;
+export type Category = typeof CATEGORIES[number];
+/** Categories a local product can be added with (the catalog part's own list). */
+export const LOCAL_CATEGORIES = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'carpet', 'ceiling', 'trim', 'material', 'fixture', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other'] as const satisfies readonly Category[];
+export type ReadingStatus = 'project' | 'ordered' | 'measured' | 'assumed' | 'derived' | 'to_verify';
+export interface PriceObs { amount: number; unit: PriceUnit; date: string; source: string; supplier?: string }
 /** The ProductRef 1.1 product fields the page reads (contracts/r2b ProductV1_1). */
 export interface ProductLike {
-  urn: string; id?: string; name: string; category?: string; sku?: string; manufacturer?: string; collection?: string; supplier?: string;
+  urn: string; id?: string; name: string; category?: Category; sku?: string; manufacturer?: string; collection?: string; supplier?: string;
   finish?: string; colour?: string; nominal?: string; actual_mm?: { w: number; h: number }; thickness_mm?: number; pack?: { pcs: number; m2?: number };
-  size_mm?: { w: number; d: number; h: number }; prices?: PriceObs[]; status?: string; color?: string; paint?: { hex?: string; code?: string }; tags?: string[];
+  size_mm?: { w: number; d: number; h: number }; prices?: PriceObs[]; status?: ReadingStatus; color?: string; paint?: { hex?: string; code?: string }; tags?: string[];
   source?: SourceInfo;
 }
 interface Layer { material: string; thickness_mm: number; function?: string }
@@ -25,12 +34,12 @@ interface TypeLib {
 
 export type Group = 'tiles' | 'finishes' | 'windows' | 'doors' | 'fixtures' | 'furniture' | 'wallTypes' | 'other';
 export const GROUPS: Group[] = ['tiles', 'finishes', 'windows', 'doors', 'fixtures', 'furniture', 'wallTypes', 'other'];
-const GROUP_OF: Record<string, Group> = {
-  tile: 'tiles', stone: 'tiles',
+const GROUP_OF: Partial<Record<Category, Group>> = {
+  tile: 'tiles', stone: 'tiles', sanitary: 'fixtures', kitchen: 'furniture', storage: 'furniture', bed: 'furniture', seating: 'furniture', table: 'furniture', decor: 'other',
   board: 'finishes', panel: 'finishes', paint: 'finishes', plaster: 'finishes', wallpaper: 'finishes', carpet: 'finishes', ceiling: 'finishes', trim: 'finishes', material: 'finishes',
   window: 'windows', door: 'doors', fixture: 'fixtures', lighting: 'fixtures', appliance: 'fixtures', furniture: 'furniture',
 };
-export const groupOf = (category: string | undefined): Group => GROUP_OF[category ?? ''] ?? 'other';
+export const groupOf = (category: Category | undefined): Group => (category ? GROUP_OF[category] : undefined) ?? 'other';
 
 export interface Entry {
   /** Unique across the page: `<catalog part>:<kind>:<id>`. */
@@ -44,7 +53,7 @@ export interface Entry {
   /** Products: local (entered in this project), library (copied from a catalog) or external (a provider's feed, with
    *  its fetch date). Wall, slab and opening types are catalog content: 'library'. */
   source: SourceInfo;
-  category?: string;
+  category?: Category;
   supplier?: string;
   size?: string;
   price?: PriceObs;
@@ -61,14 +70,17 @@ export const latest = (prices: PriceObs[] | undefined): PriceObs | undefined => 
 const LIB: SourceInfo = { kind: 'library' };
 const idOf = (p: ProductLike) => p.id ?? p.urn.split('#').pop()!;
 
-/** Browse entries of one catalog part from its outputs (`products`: ProductRef, `types`: TypeLibrary). */
-export function entriesOf(lib: string, outputs: Record<string, unknown> | undefined): Entry[] {
+/** Browse entries of one catalog part from its outputs (`products`: ProductRef, `types`: TypeLibrary). `basic`: ids of
+ *  the basic catalog – a product with no recorded source and such an id was loaded from it before sources existed
+ *  (shown as from the basic catalog; the stored data is not rewritten). */
+export function entriesOf(lib: string, outputs: Record<string, unknown> | undefined, basic?: { ids: ReadonlySet<string>; provider: string }): Entry[] {
   const out: Entry[] = [];
   const ref = outputs?.products as { products?: ProductLike[]; product?: ProductLike } | undefined;
   const products = ref?.products ?? [];
   for (const p of products) {
     const id = idOf(p);
-    out.push({ key: `${lib}:product:${id}`, kind: 'product', id, name: p.name, group: groupOf(p.category), lib, category: p.category, source: p.source ?? { kind: 'local' },
+    out.push({ key: `${lib}:product:${id}`, kind: 'product', id, name: p.name, group: groupOf(p.category), lib, category: p.category,
+      source: p.source ?? (basic?.ids.has(id) ? { kind: 'library', provider: basic.provider } : { kind: 'local' }),
       supplier: p.supplier ?? p.manufacturer, size: p.nominal ?? (p.actual_mm ? `${p.actual_mm.w}×${p.actual_mm.h}` : undefined), price: latest(p.prices), product: p });
   }
   const types = outputs?.types as TypeLib | undefined;
@@ -171,4 +183,13 @@ export function newId(name: string, taken: Iterable<string>): string {
   const used = new Set(taken);
   if (!used.has(base)) return base;
   for (let i = 2; ; i++) if (!used.has(`${base}-${i}`)) return `${base}-${i}`;
+}
+
+/** The commands that add a catalog part as ONE changeset: the part (it starts with the basic catalog) and, for
+ *  "Start empty", its clearing – one Undo returns to a project without a catalog. */
+export function createCatalogCommands(ws: string, id: string, name: string, type: string, empty: boolean): { type: string; target: `${string}/${string}` | `${string}/`; payload: Record<string, string> }[] {
+  return [
+    { type: 'core.createComponent', target: `${ws}/` as const, payload: { id, type, name } },
+    ...(empty ? [{ type: 'library.clear', target: `${ws}/${id}` as const, payload: {} }] : []),
+  ];
 }

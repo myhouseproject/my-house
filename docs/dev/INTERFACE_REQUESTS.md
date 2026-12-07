@@ -2058,7 +2058,7 @@ interiors parts (URNs belong to each part). The Fronts view of the kitchen is th
 Owned: `types/library/**`, `shell/pages/catalog/**` (new, lazy), `shell/pages/misc.tsx` (`LibraryPage` → lazy
 `CatalogPage`), `shell/i18n/catalog.ts` (new), `sdk/ui/PlannedEditor.tsx`.
 
-**Touched outside the stage (smallest change, please reconcile):**
+**Touched outside the stage (smallest change, please reconcile):** (also `contracts/{catalog.ts,index.ts,contracts.test.ts}`, `sdk/ports.ts`, `core/runtime.ts`, `runtime/runtime.ts`, `shell/connect.ts`, `shell/editor/IOPanel.tsx`, `shell/canvas/Canvas.tsx` – see below)
 - `shell/i18n/index.ts`, `shell/i18n.test.ts` – register the `CATALOG` string table (same pattern as `PHONE`).
 - `shell/NewComponentSheet.tsx`, `shell/pages/project.tsx` (`NewPartMenu`) – planned types (maturity `'planned'`) are
   hidden from "New part" (the "Coming soon" group and the "· Coming later" entries are gone). Cost estimate is a
@@ -2082,12 +2082,20 @@ Pure model in `shell/pages/catalog/model.ts` (entries, filters, where used, part
 
 **Product source (prepared for E35 External sources; no connector built).** `types/library` `Product.source?:
 { kind: 'local' | 'library' | 'external'; provider?; ref?; url?; fetchedAt? }` (additive, optional – stored catalogs
-stay valid; absent = `local`). The basic catalog marks its products `{ kind: 'library', provider: 'Basic catalog' }`.
-`productPayload` publishes `source` in each ProductRef product; ProductRef 1.1 is a non-strict object, so payloads
-still validate, but the field is **not in the contract yet**. Request for E35 (contract owner): ProductRef **1.2**
-(additive) with `source` as above, so consumers (Finishes, Costs) can show "price from X, fetched Y" and flag
-`To review` when an external source changes (E35-F02-S01). The Catalog page already shows the source per product
-("Your own product…", "From Basic catalog", "<provider>, fetched <date>") and filters by it.
+stay valid; absent = `local`). The basic catalog marks its products `{ kind: 'library', provider: 'Basic catalog' }`;
+products of older catalogs with no source and a basic-catalog id are *shown* as from the basic catalog (display
+fallback in the Catalog page and the catalog editor; data and published payloads are not rewritten).
+Contract (AGENTS.md rule 3): **ProductRef 1.2.0** (`contracts/catalog.ts`, additive: `product.source`), 1.1.0 stays
+registered (SUPERSEDED_V1), changelog entry, `sdk/ports.ts` `C.ProductRef = '1.2.0'`, tests in
+`contracts/catalog.test.ts`. The empty-catalog placeholder product name stays `(pusta biblioteka)` (hash-stable).
+
+**One-step connect (review fix, outside ownership – please reconcile):** `core/runtime.ts` gains optional
+`connectPinned?(req, label?)` and `runtime/runtime.ts` implements it: for an input that should be pinned it computes the
+pin hash in shadow (state with the connector applied, never persisted) and commits `core.connect` + `core.pin` as ONE
+changeset, so the "connected · Undo" Undo removes the connection (before, `connect()` pinned in a second changeset and
+Undo only removed the pin). `shell/connect.ts` `connectOneStep()` falls back to `connect()`. Used by the Catalog page,
+`shell/editor/IOPanel.tsx` and `shell/canvas/Canvas.tsx` (both now connect asynchronously; their toast appears when
+the connection is made). Tests: `runtime/runtime.test.ts` "connectPinned".
 
 **Catalog part editor** (`types/library/editor/`): `useEditorChrome` – one tab "Catalog" (Add product, Import, Export,
 Wall and slab types, More tools: Load the basic catalog / Load sample products / Clear the catalog), view bar "Show"

@@ -9,6 +9,7 @@ import { Button, Checkbox, FieldList, Input, NumberField, PropsSection, Select, 
 import { CATEGORIES, CATEGORY_LABEL, FINISH_SPEC, pricePerM2, sourceOf, type Product } from '../model';
 import type { Use } from '../usage';
 import { SpecForm } from '../specform';
+import { starterLibrary } from '../starter';
 import { Footprint } from './sections';
 import { TextField, money, num, perUnit } from './fields';
 
@@ -85,8 +86,16 @@ export function ProductProps({ p, mode, ro, run, uses, openComponent, blobUrl, h
 }
 
 /** Where the product comes from (E35 prepares external providers with a fetch date). */
+/** Ids of the basic catalog: a product with such an id and no recorded source was loaded from it before sources were
+ *  recorded – shown as "Basic catalog" (display only; the stored data is not rewritten). */
+let basicIds: Set<string> | undefined;
+export function displaySource(p: Product) {
+  if (p.source) return p.source;
+  basicIds ??= new Set(starterLibrary().products.map(x => x.id));
+  return basicIds.has(p.id) ? { kind: 'library' as const, provider: 'Basic catalog' } : sourceOf(p);
+}
 export function sourceLine(p: Product): string {
-  const s = sourceOf(p);
+  const s = displaySource(p);
   if (s.kind === 'local') return 'Source: your own product, entered in this project.';
   if (s.kind === 'library') return `Source: ${s.provider ?? 'a catalog'}.`;
   return `Source: ${s.provider ?? 'a supplier feed'}${s.fetchedAt ? `, fetched ${s.fetchedAt.slice(0, 10)}` : ''}.`;

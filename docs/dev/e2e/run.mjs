@@ -479,6 +479,11 @@ const FLOWS = {
     // open a product: properties and "Used in this project"
     await page.click('[data-testid^="cat-card-product-"]');
     await page.waitForSelector('[data-testid="cat-detail-name"]', { timeout: 5000 });
+    // keyboard: picking a card moves focus to the details heading; the picked card is aria-current
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'cat-detail-name', { timeout: 3000 })
+      .catch(() => { throw new Error('picking a card did not move focus to the details heading'); });
+    if (await page.$('[data-testid^="cat-card-"][aria-pressed]')) throw new Error('catalog cards still use aria-pressed');
+    if (!(await page.$('[data-testid^="cat-card-product-"][aria-current="true"]'))) throw new Error('the picked card is not aria-current');
     const picked = await page.$eval('[data-testid="cat-detail-name"]', e => e.textContent);
     const used0 = await page.$eval('[data-testid="cat-used"]', e => e.textContent);
     if (!/Not used yet/.test(used0)) throw new Error(`an unused product says: ${used0}`);
@@ -500,6 +505,12 @@ const FLOWS = {
     await page.click(connect);
     const openPaneSel = `[data-testid="cat-open-pane-${fin}"]`;
     await page.waitForSelector(openPaneSel, { timeout: 5000 }).catch(() => { throw new Error('after "Use this catalog" the Finishes part is not marked as using it'); });
+    // the Undo of "… uses this catalog" removes the connection in one step (connect + pin = one changeset)
+    await sleep(600);
+    await page.evaluate(() => document.querySelector('[data-testid="notice-message"] .sh-message__action')?.click());
+    await page.waitForSelector(connect, { timeout: 5000 }).catch(() => { throw new Error('Undo after "Use this catalog" did not remove the connection'); });
+    await page.click(connect);
+    await page.waitForSelector(openPaneSel, { timeout: 5000 }).catch(() => { throw new Error('connecting again failed'); });
     await page.click(openPaneSel);
     await page.waitForSelector('.cl-root', { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector('[data-testid="pane-catalog"]')?.getAttribute('aria-expanded') === 'true', { timeout: 5000 })

@@ -1,15 +1,15 @@
-// Library outputs: ProductRef (1.1 superset – the whole catalogue in `products`, `product` = the first one),
+// Library outputs: ProductRef (1.2: 1.1 + product source; superset – the whole catalogue in `products`, `product` = the first one),
 // TypeLibrary (assemblies + opening types, 1.1 superset with nominal/structural sizes) and PatternLibrary.
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem } from '../../sdk';
 import { readPart, weakest } from '../../sdk';
-import type { ProductRefV1_1, ProductV1_1 } from '../../contracts/r2b';
+import type { ProductRefV1_2, ProductV1_2 } from '../../contracts/catalog';
 import { FINISH_SPEC, LIBRARY, LibraryPart, latestPrice, type Product } from './model';
 
 const lib = (parts: Readonly<Parts>): LibraryPart => LibraryPart.parse(readPart<LibraryPart>(parts, LIBRARY));
 export const productUrn = (ws: string, comp: string, id: string) => `${ws}/${comp}#${id}`;
 
-export function productPayload(p: Product, ws: string, comp: string): ProductV1_1 {
-  const o: ProductV1_1 = {
+export function productPayload(p: Product, ws: string, comp: string): ProductV1_2 {
+  const o: ProductV1_2 = {
     urn: productUrn(ws, comp, p.id), id: p.id, name: p.name, category: p.category,
     prices: p.prices.map(x => ({ ...x })), assets: p.assets.map(a => ({ kind: a.kind, blob: a.blob })), tags: [...p.tags], status: p.status,
   };
@@ -24,10 +24,10 @@ export function productPayload(p: Product, ws: string, comp: string): ProductV1_
 }
 const structuredCloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-export function productRef(l: LibraryPart, ws: string, comp: string): ProductRefV1_1 {
+export function productRef(l: LibraryPart, ws: string, comp: string): ProductRefV1_2 {
   const products = l.products.map(p => productPayload(p, ws, comp));
   // ProductRef 1.0 requires one `product`; an empty library publishes a placeholder and an empty catalogue.
-  const product = products[0] ?? { urn: productUrn(ws, comp, '_empty'), name: '(empty catalog)', prices: [], assets: [], tags: [], status: 'assumed' as const };
+  const product = products[0] ?? { urn: productUrn(ws, comp, '_empty'), name: '(pusta biblioteka)', prices: [], assets: [], tags: [], status: 'assumed' as const };
   const status = weakest(products.map(p => p.status));
   return { product, products, library: { component: comp, revision: l.revision }, ...(status ? { status } : {}) };
 }
