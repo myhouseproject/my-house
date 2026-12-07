@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, computeOutput } from '../../sdk';
-import { DrawingBuilder, pageToSvg, type Drawing, type Prim } from '../../sdk/drawing';
+import { DrawingBuilder, frameOf, pageToSvg, type Drawing, type Prim } from '../../sdk/drawing';
 import { writePdf } from '../../sdk/drawing/pdf';
 import sheet from './index';
 import { arrangeViews, findSlot, fitPaper, occupied, placeOn, usableArea, viewSize } from './layout';
@@ -235,5 +235,31 @@ describe('printed schedules (acceptance-5 D)', () => {
     expect(all.some(s => /\* assumed values/.test(s))).toBe(true);
     const fills = (prims: Prim[]): string[] => prims.flatMap(p => (p.t === 'clip' ? fills(p.prims) : p.t === 'path' && p.fill ? [p.fill] : []));
     expect(fills(page.prims).filter(f => f === '#FBE3E0' || f === '#F4F4F4')).toHaveLength(0);
+  });
+});
+
+describe('printed schedules across pages (acceptance-5 review #1)', () => {
+  const strs = (prims: Prim[]): { str: string; y: number }[] => prims.flatMap(p => (p.t === 'clip' ? strs(p.prims) : p.t === 'text' ? [{ str: p.str, y: p.y }] : []));
+  it('a grouped room schedule with totals spanning pages prints every row, every subtotal and the Total, nothing past the title block', () => {
+    const n = 70;
+    const rows = Array.from({ length: n }, (_, i) => ({ id: `r${i}`, cells: { room: String(i + 1), name: i % 7 === 0 ? 'Living room with a long name that has to wrap in the column' : `Room ${i + 1}`, area: 10 + i } }));
+    const t = {
+      title: 'Room schedule', columns: [{ id: 'room', label: 'Room', type: 'string' }, { id: 'name', label: 'Name', type: 'string' }, { id: 'area', label: 'Area', type: 'number', unit: 'm²', digits: 2 }],
+      rows,
+      groups: [{ key: 'A', label: 'Usable', depth: 0, rows: rows.slice(0, 40).map(r => r.id), totals: { area: 1 } }, { key: 'B', label: 'Circulation', depth: 0, rows: rows.slice(40).map(r => r.id), totals: { area: 2 } }],
+      totals: { area: 3 },
+    };
+    const part = SheetSetSchema.parse({ title: 'Z', size: 'A4', orientation: 'portrait', template: 'permit', sheets: [{ id: 'A01', title: 'Schedules', tables: [{ id: 'T1', connector: 't', x: 15, y: 120, w: 120 }] }] });
+    const pages = renderAll(part, sourcesOf({ table: [{ connectorId: 't', payload: t }] } as never), { locale: 'en', project: 'ws', revision: 'A', date: '2026-12-01', provisional: false });
+    expect(pages.length).toBeGreaterThan(2);
+    const all = pages.flatMap(p => strs(p.prims).map(x => x.str));
+    for (let i = 1; i <= n; i++) expect(all, `row ${i}`).toContain(String(i));
+    expect(all).toEqual(expect.arrayContaining(['Usable', 'Subtotal Usable', 'Circulation', 'Subtotal Circulation', 'Total']));
+    // nothing below the top of the title block (frame titleTop) on any page
+    for (const p of pages) {
+      const top = frameOf(p.w, p.h).titleTop;
+      const rowsBelow = strs(p.prims).filter(x => /^\d+$/.test(x.str) && x.y + 1.5 > top);
+      expect(rowsBelow, p.id).toEqual([]);
+    }
   });
 });

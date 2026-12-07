@@ -10,7 +10,7 @@ import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } f
 import type { EditorProps } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { useEditorChrome } from '../../sdk/frame';
-import { FieldList, Input, NumberField, PropsSection, Select, StateView, Checkbox } from '../../sdk/ui/kit';
+import { Button, FieldList, Input, NumberField, PropsSection, Select, StateView, Checkbox } from '../../sdk/ui/kit';
 import { VIEW_TEMPLATES, drawingExtents, drawingPage, pageToSvg, type Drawing, type P } from '../../sdk/drawing';
 import { building, DIR_NAME, elevTitle, projectNorth, snapCut, type Dir } from './compute';
 import { defaultCut } from './roof';
@@ -19,7 +19,7 @@ import { tr, type SeKey } from './strings';
 import type { Locale } from '../../sdk/i18n';
 import './section.css';
 
-type Show = 'view' | 'elevations' | 'plan' | Dir;
+type Show = 'view' | 'section' | 'elevations' | 'plan' | Dir;
 const ICON = {
   select: 'M5 3l12 9-6 1-3 6z', line: 'M4 20L20 4M4 20h4M20 4v4', auto: 'M3 12h18M12 3v18M7 7l10 10',
   flip: 'M7 4v16M7 4l-3 3M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3', elev: 'M3 20h18M5 20V9l7-5 7 5v11', check: 'M5 12l5 5 9-10',
@@ -64,7 +64,7 @@ export default function SectionEditor(props: EditorProps) {
   const insertAuto = () => {
     if (!auto || ro) return;
     dispatch('section.setCut', auto);
-    setShow('view');
+    setShow(part.viewAs !== 'section' ? 'section' : 'view');
     frame?.report?.(t('e.reportAuto'), { undo: true });
   };
   const onPoint = useCallback((p0: P, free: boolean) => {
@@ -73,14 +73,16 @@ export default function SectionEditor(props: EditorProps) {
     if (!prev) { pendingRef.current = p0; setPending(p0); return; }
     const p = snapCut(prev, p0, free);          // within 7° of horizontal/vertical → straight (Alt: free angle)
     pendingRef.current = null; setPending(null);
-    if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) >= 100) { dispatch('section.setCut', { a: prev, b: p }); setTool('select'); setShow('view'); frame?.report?.(t('e.reportSet'), { undo: true }); }
+    if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) >= 100) { dispatch('section.setCut', { a: prev, b: p }); setTool('select'); setShow(partRef.current.viewAs !== 'section' ? 'section' : 'view'); frame?.report?.(t('e.reportSet'), { undo: true }); }
   }, [dispatch, frame]);
   useEffect(() => { if (tool === 'select') { pendingRef.current = null; setPending(null); } }, [tool]);
 
   const isSection = true;   // part v2: the section is never replaced (acceptance-5 B)
   const viewName = t('d.section', { name: part.name });
-  const SHOW_LABEL: Record<Show, string> = { view: viewName, elevations: t('e.showElevations'), plan: t('e.showPlan'), N: elevTitle('N'), E: elevTitle('E'), S: elevTitle('S'), W: elevTitle('W') };
-  const shows: Show[] = ['view', ...part.elevations, 'elevations', 'plan'];
+  // a part from v1 that had become an elevation keeps it as its main drawing (viewAs) – its section is shown beside it
+  const kept = part.viewAs !== 'section' ? part.viewAs : null;
+  const SHOW_LABEL: Record<Show, string> = { view: kept ? elevTitle(kept) : viewName, section: viewName, elevations: t('e.showElevations'), plan: t('e.showPlan'), N: elevTitle('N'), E: elevTitle('E'), S: elevTitle('S'), W: elevTitle('W') };
+  const shows: Show[] = kept ? ['section', 'view', ...part.elevations.filter(x => x !== kept), 'elevations', 'plan'] : ['view', ...part.elevations, 'elevations', 'plan'];
   useEffect(() => { if (DIRS.includes(show as Dir) && !part.elevations.includes(show as Dir)) setShow('view'); }, [part.elevations.join(), show]); // eslint-disable-line react-hooks/exhaustive-deps
   const addElevation = (d: Dir) => {
     if (!part.elevations.includes(d)) {
@@ -123,7 +125,7 @@ export default function SectionEditor(props: EditorProps) {
     canvasSummary: !B ? t('e.summaryNone') : t('e.summary', { view: SHOW_LABEL[show], levels: B.levels.length, roofs: B.roofs.length }),
   }));
 
-  const d = (show === 'view' ? outputs.view : show === 'elevations' ? outputs.elevations : show === 'plan' ? outputs.plan : outputs[`elevation${show}`]) as Drawing | undefined;
+  const d = (show === 'view' ? outputs.view : show === 'section' ? outputs.section : show === 'elevations' ? outputs.elevations : show === 'plan' ? outputs.plan : outputs[`elevation${show}`]) as Drawing | undefined;
   const regionProps = { 'data-canvas-focus': '', tabIndex: -1, role: 'region', 'aria-label': SHOW_LABEL[show] } as const;
   return (
     <div className="se" {...regionProps}>
@@ -152,6 +154,8 @@ function SectionProps({ t, part, cut, readOnly, mode, dispatch, north, scale }: 
   };
   const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
   return <div className="se-props">
+    {part.viewAs !== 'section' && <p className="ds-hint" data-testid="se-kept">{t('p.kept', { elev: elevTitle(part.viewAs) })}{' '}
+      <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => set({ viewAs: 'section', elevations: [...new Set([...part.elevations, part.viewAs as Dir])] })}>{t('p.keptFix')}</Button></p>}
     <PropsSection tier="main">
       <DraftText label={t('p.name')} stored={part.name} disabled={readOnly} onSave={v => set({ name: v })} />
       <fieldset className="se-elevs" data-testid="se-elevations"><legend>{t('p.elevations')}</legend>

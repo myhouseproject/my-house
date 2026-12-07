@@ -14,6 +14,7 @@ import { useEditorChrome } from '../../sdk/frame';
 import { ProvenanceGlyph } from '../../sdk/ui';
 import { Button, Checkbox, FieldList, Input, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { checkFilter, checkRow } from '../../kernel/measure/measure';
+import { englishLibraryName } from '../../kernel';
 import { SCHEDULE, TEMPLATES, type SchedulePart, type FieldFilter, type Table, type Template } from './model';
 import { TEMPLATE_DEFS, availableFields, columnUnit, normalizeDef, toCsv } from './compute';
 import { fieldLabel } from './labels';
@@ -117,7 +118,7 @@ const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected
     'data-cell': `${ri}:${ci}`, tabIndex: ri === r && ci === Math.min(c, colsOf(rows[ri]) - 1) ? 0 : -1,
     onFocus: () => { focusInside.current = true; if (ri !== r || ci !== c) setAt({ r: ri, c: ci }); },
   });
-  const value = (col: Table['columns'][number], v: unknown) => (col.id === 'symbol' && typeof v === 'string' ? <><Symbol kind={v} /><span className="ds-sr">{v}</span></> : col.type === 'number' ? (v === null || v === undefined ? '' : num(v, col.digits)) : String(v ?? ''));
+  const value = (col: Table['columns'][number], v: unknown) => (col.id === 'symbol' && typeof v === 'string' ? <><Symbol kind={v} /><span className="ds-sr">{v}</span></> : col.type === 'number' ? (v === null || v === undefined ? '' : num(v, col.digits)) : englishLibraryName(String(v ?? '')));   // stored Polish default names shown in English
   return (
     <div ref={ref} className="sc-grid-wrap" onBlur={e => { if (!ref.current?.contains(e.relatedTarget as Node)) focusInside.current = false; }}>
       <div className="sc-grid-title"><span className="sc-title" data-testid="sc-title">{title}</span><span className="ds-hint">{label}</span></div>

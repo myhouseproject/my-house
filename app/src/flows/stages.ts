@@ -177,7 +177,7 @@ export function stageStatus(input: StageInput, set: StageSet = STAGE_SETS[starti
     let state: StageState;
     // "n remarks" only with n > 0; a part that cannot update (blocked input, error) keeps the stage in progress
     if (remarks > 0) state = 'remarks';
-    else if (stage.doneWhenComplete && started.length && !missing.length && !incomplete.length) state = 'done';
+    else if (stage.doneWhenComplete && ts.state !== 'problems' && started.length && !missing.length && !incomplete.length) state = 'done';
     else if (ts.state === 'empty') state = 'not-started';
     else if (ts.state === 'problems' || ts.state === 'progress' || parts.length > ts.components.length) state = 'progress';   // stale parts, or some parts still empty
     else if (missing.length || incomplete.length) state = 'progress';   // a required part is missing or not complete (no roof, no sheet)

@@ -2226,3 +2226,24 @@ Edits outside a single owner, by area (all minimal; tech lead to reconcile):
   outputs): plan Done needs walls + rooms, Interiors needs every interior part complete (room chosen; finishes on floor
   AND walls), Plot Done once placed on an own plot even while "to review". R01 text "in Properties".
 - Section height chains drop heights closer than 3 mm on paper (M3 overprint).
+
+### Acceptance-5 fixes – review round
+- **Schedules on sheets:** planning and printing use ONE row list (`tableFromContract`: group headings, subtotals,
+  total) paginated by measured row heights (`sdk/drawing/sheet.ts` `tableMetrics` / `paginateMeasured`,
+  `types/sheet/pages.ts` `tablePages`); continuation pages keep the table's x and width.
+- **Section part v2 – why no major bump:** no output changes meaning for existing data. A v1 part that had become an
+  elevation migrates to `viewAs: <dir>` and `view` still draws exactly that elevation (byte-identical; tested), so
+  sheets that placed it print the same. New parts have `viewAs: 'section'` (what `view` always meant for them). Added
+  (minor, 1.1.0): `section` (always the section) and `elevationN/E/S/W`. `applyLegacyView()` is shared by the
+  migration and the replay of v1 `setProps { mode, direction }`, so replaying v1 history equals migrating its result.
+  Sheets list `section` beside a kept elevation and never list two identical drawings of one part.
+- **Generated ids replay deterministically:** commands without an id keep the legacy prefixes (plumbing ZW/CW/K/OP/PION,
+  site `dz`) so histories from before v2 replay unchanged; the editors pass the new id in the payload
+  (plumbing/bathroom `newPointId` = English prefix + next number of that kind across legacy and new ids; site
+  `newParcelId` = `plot` + one more than the largest dz…/plot… number). Printed tags (`tagOf`) are unique per point;
+  plot labels via `plotLabel` never repeat.
+- **Library names:** the kernel default library keeps its stored (Polish) names; `englishLibraryName()` maps EXACT default
+  names only (a user's own label is unchanged) at display / print time – section and elevation opening labels, schedule
+  cells, printed tables, floor plan presets. No output of the floor plan changes.
+- **Stages:** `doneWhenComplete` only when no part of the stage is blocked / in error; a finishes part is complete when
+  every surface it targets (its `surfaces` connector, element filter and room applied, reveals left out) has a finish.

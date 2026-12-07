@@ -51,7 +51,7 @@ export function useProjectSummary(): ProjectSummary | null {
       state, statuses: snap.statuses, problems: snap.problems,
       isEmpty: (id: ComponentId) => empty.get(id) ?? false,
       isPlanned: (type: string) => !registry.get(type) || registry.get(type)!.manifest.maturity === 'planned',
-      isComplete: (id: ComponentId, stage: StageDef) => partCompleteForStage(state.components[id], stage, (snap.outputs[id] ?? {}) as Record<string, unknown>),
+      isComplete: (id: ComponentId, stage: StageDef) => partCompleteForStage(state.components[id], stage, (snap.outputs[id] ?? {}) as Record<string, unknown>, lc => surfacesTargeted(lc, snap.outputs)),
     };
     const starting = startingPointOf(state);
     const set = STAGE_SETS[starting];
@@ -69,9 +69,28 @@ export function useProjectSummary(): ProjectSummary | null {
   return summary;
 }
 
+/** Surfaces a finishes part works on, read generically from what its `surfaces` connector delivers (element filter and
+ *  the part's own room filter applied; reveals left out). */
+export function surfacesTargeted(lc: LoadedComponent, outputs: Record<string, Record<string, unknown> | undefined>): string[] {
+  const frag = (u: string) => u.split('#').pop() ?? u;
+  const room = Object.values(lc.parts as Record<string, unknown>).map(p => (p as { room?: unknown } | null)?.room).find(r => typeof r === 'string') as string | undefined;
+  const out: string[] = [];
+  for (const k of lc.component.connectors.filter(k => k.target.port === 'surfaces')) {
+    const src = String(k.source.component).split('/').pop()!;
+    const set = outputs[src]?.[k.source.port] as { surfaces?: { urn: string; room: string; kind: string }[] } | undefined;
+    const allowed = k.filter?.kind === 'elements' ? new Set(k.filter.urns.map(frag)) : null;
+    for (const sf of set?.surfaces ?? []) {
+      if (sf.kind === 'reveal' || (allowed && !allowed.has(frag(sf.urn)))) continue;
+      if (room && frag(sf.room) !== frag(room) && sf.room !== room) continue;
+      out.push(sf.urn);
+    }
+  }
+  return out;
+}
+
 /** "Massing and roof" is not Done while the building model has no roof (the model keeps its roofs in a `roofs`
  *  list of its own part; read generically – the shell never imports a type). Other parts: complete when started. */
-export function partCompleteForStage(lc: LoadedComponent | undefined, stage: StageDef, outputs: Record<string, unknown> = {}): boolean {
+export function partCompleteForStage(lc: LoadedComponent | undefined, stage: StageDef, outputs: Record<string, unknown> = {}, targetedSurfaces?: (lc: LoadedComponent) => string[]): boolean {
   if (!lc) return false;
   const type = lc.component.type.id, parts = Object.values(lc.parts as Record<string, unknown>) as Record<string, unknown>[];
   const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
@@ -83,10 +102,13 @@ export function partCompleteForStage(lc: LoadedComponent | undefined, stage: Sta
   // Interiors: a room sheet has its room; finishes cover the floor AND the walls of the room (one tiled floor is not Done)
   if (stage.id === 'interiors' && type === 'myhouse.room') return parts.some(p => p && typeof p.room === 'string' && !!p.room);
   if (stage.id === 'interiors' && type === 'myhouse.cladding') {
+    // finished = every surface the part targets (its connected surfaces, its room only when it has one) has a finish
     const lay = outputs.layout as { options?: { id: string; active?: boolean }[]; finishes?: { surface: string; option?: string; bands?: { kind: string }[] }[] } | undefined;
     const opt = lay?.options?.find(o => o.active)?.id ?? 'A';
-    const done = (lay?.finishes ?? []).filter(f => (f.option ?? 'A') === opt && (f.bands ?? []).some(b => b.kind !== 'none')).map(f => f.surface);
-    return done.some(u => /\.F$/.test(u)) && done.some(u => /\.S\d+$/.test(u));
+    const frag = (u: string) => u.split('#').pop() ?? u;
+    const done = new Set((lay?.finishes ?? []).filter(f => (f.option ?? 'A') === opt && (f.bands ?? []).some(b => b.kind !== 'none')).map(f => frag(f.surface)));
+    const targets = targetedSurfaces?.(lc) ?? [];
+    return targets.length ? targets.every(u => done.has(frag(u))) : done.size > 0;
   }
   if (stage.id === 'massing' && lc.component.type.id === 'myhouse.model') {
     return Object.values(lc.parts as Record<string, unknown>).some(p => Array.isArray((p as { roofs?: unknown } | null)?.roofs) && (p as { roofs: unknown[] }).roofs.length > 0);

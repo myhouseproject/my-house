@@ -62,6 +62,11 @@ describe('stages (ux-v2 §3.4)', () => {
     expect(out[3].incomplete).toEqual(['fin']);
     expect(stageStatus({ state: st, statuses: { ...statuses, site: fresh('site') }, problems: [], isComplete: () => true })[3].state).toBe('done');
   });
+  it('acceptance-5 review: a placed plot whose part cannot update (blocked / error) is not Done', () => {
+    const st = state([['site', 'site']], { startingPoint: 'new-house' });
+    const out = stageStatus({ state: st, statuses: { site: { ...fresh('site'), freshness: 'blocked' as never } }, problems: [], isComplete: () => true });
+    expect(out[0].state).toBe('progress');
+  });
   it('N5: the next step opens the incomplete required part, then adds a missing required type', () => {
     const st = state([['site', 'site'], ['plan', 'floorplan'], ['model', 'model'], ['room', 'room'], ['light', 'lighting'], ['schedule', 'schedule']], { startingPoint: 'new-house' });
     const statuses = Object.fromEntries(Object.keys(st.components).map(id => [id, fresh(id)]));

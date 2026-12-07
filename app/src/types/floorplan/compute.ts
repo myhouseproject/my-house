@@ -5,7 +5,6 @@ import { heightWhy } from './heights';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs, Status } from '../../sdk';
 import { problemFix, urnOf, weakest } from '../../sdk';
 import type { PlanSolution } from '../../kernel';
-import { englishLibraryName } from '../../kernel';
 import { planParts, solveParts } from './plan-model';
 import { planDrawing } from './drawing';
 import { ANNOTATIONS, LEVELS, OPENINGS, ROOMS, WALLS, type GeometryLevel, type P2, type Rect, type RoomSet } from './model';
@@ -44,7 +43,7 @@ export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: strin
   const frozen = s.frozen.map(f => ({ urn: urn(f.id), id: f.id, kind: f.kind === 'exterior' || f.kind === 'structural' ? 'wall_core' : f.kind, footprint: f.footprint as P2[], z_bottom_mm: f.base, z_top_mm: f.top, status: f.status }));
   const numberOf = new Map(s.rooms.map(r => [r.id, r.number]));
   const hostAxis = (h: string) => authored.get(h)?.axis;
-  const labels = new Map(pp.openings.openings.map(o => [o.id, o.label ? englishLibraryName(o.label) : o.label]));   // acceptance-5: English names also for older Polish presets
+  const labels = new Map(pp.openings.openings.map(o => [o.id, o.label]));
   const openings = s.openings.filter(o => o.kind !== 'niche' && o.gap.length >= 3 && o.width.v > 0).map(o => ({
     urn: urn(o.id), id: o.id, type: openingType(o.kind), host: o.host, ...(hostAxis(o.host) ? { axis: hostAxis(o.host)! } : {}),
     rect: rectOf(o.gap), footprint: o.gap as P2[], along_mm: o.along.v, width_mm: o.width.v, sill_mm: o.sill.v, head_mm: o.head.v,

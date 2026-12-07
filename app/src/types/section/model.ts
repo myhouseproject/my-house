@@ -17,8 +17,13 @@ export const SectionPart = z.object({
   flip: z.boolean().default(false),
   /** how far beyond the cut plane elements are drawn (mm); null = whole building. */
   depth_mm: z.number().positive().nullable().default(null),
-  /** Deprecated (part v2): no longer read – see `elevations`. */
+  /** Part v2: the direction of the drawing `view` shows when `viewAs` is an elevation (kept for parts and histories from
+   *  v1, where the Elevation command turned the part into that elevation). */
   direction: Dir.default('S'),
+  /** What the `view` output draws (part v2). 'section' for every new part; a v1 part that had become an elevation keeps
+   *  that elevation here, so sheets that placed it print exactly what they printed before (AGENTS.md rule 3: the
+   *  output's meaning does not change for existing data). The section itself is the `section` output. */
+  viewAs: z.enum(['section', 'N', 'E', 'S', 'W']).default('section'),
   /** Elevations added alongside the section (acceptance-5 B), in the order they were added. */
   elevations: z.array(Dir).default([]),
   /** Deprecated (B5): no longer read. The project north comes from the floor plan (Geometry.Level@1.4 `northDeg`,
@@ -47,14 +52,23 @@ export const SectionPart = z.object({
 });
 export type SectionPart = z.infer<typeof SectionPart>;
 export const SECTION_PART_VERSION = 2;
-/** Part v1 → v2: a part the Elevation menu had turned into an elevation ("mode: elevation") gets its section back and
- *  keeps the chosen elevation as an added drawing – nothing is lost (the cut line, name and settings were kept). */
+/** The one rule shared by the v1 → v2 migration and the replay of v1 commands (setProps with `mode` / `direction`):
+ *  "mode: elevation" makes `view` that elevation, "mode: section" makes it the section again, and a direction set
+ *  while `view` is an elevation turns that elevation (as v1 did). Everything else in the part is unchanged. */
+export function applyLegacyView(cur: { viewAs?: string; direction?: string }, p: { mode?: string; direction?: string }): { viewAs: 'section' | 'N' | 'E' | 'S' | 'W'; direction?: string } {
+  const dir = (p.direction ?? cur.direction ?? 'S') as 'N' | 'E' | 'S' | 'W';
+  const viewAs = (cur.viewAs ?? 'section') as 'section' | 'N' | 'E' | 'S' | 'W';
+  if (p.mode === 'elevation') return { viewAs: dir, direction: dir };
+  if (p.mode === 'section') return { viewAs: 'section' };
+  if (p.direction && viewAs !== 'section') return { viewAs: dir, direction: dir };
+  return { viewAs };
+}
+/** Part v1 → v2: a part the Elevation menu had turned into an elevation ("mode: elevation") keeps showing that
+ *  elevation on `view` (viewAs) – sheets that placed it are unchanged; its section is the new `section` output. */
 export function migrateSectionV1(old: unknown): Record<string, unknown> {
   const o = (old && typeof old === 'object' ? old : {}) as Record<string, unknown>;
-  if (o.mode !== 'elevation') return { ...o };
-  const dir = typeof o.direction === 'string' && ['N', 'E', 'S', 'W'].includes(o.direction) ? o.direction : 'S';
-  const have = Array.isArray(o.elevations) ? o.elevations as string[] : [];
-  return { ...o, mode: 'section', elevations: have.includes(dir) ? have : [...have, dir] };
+  const v = applyLegacyView({ viewAs: 'section', direction: o.direction as string | undefined }, { mode: o.mode as string | undefined });
+  return { ...o, mode: 'section', ...v };
 }
 export const defaultSection = (): SectionPart => SectionPart.parse({});
 

@@ -5,7 +5,7 @@ import { formatFuzzReport, runFuzz } from '../../sdk/fuzz';
 import plugin from './index';
 import { analyze } from './compute';
 import { plumbingInputs, plumbingPart } from './fixtures';
-import { PART, tagOf, type PlumbingPart } from './model';
+import { PART, newPointId, tagOf, type PlumbingPart, type PointKind } from './model';
 
 const lc = (part: PlumbingPart) => ({ component: { id: 'plumbing', workspace: 'demo', settings: {} } as never, parts: { [PART]: part } as never });
 
@@ -25,9 +25,22 @@ describe('plumbing', () => {
   it('resolving places a real outlet', () => {
     const parts = applyCommand(plugin, lc(plumbingPart()), 'plumbing.resolveRequest', { kind: 'cold', room: 'R01', host: { wall: 'S2', u: 1010, from: 'start' }, height: 550, resolves: 'demo/furniture#F2.req.water_cold' });
     const p = parts[PART] as unknown as PlumbingPart;
-    expect(p.points.at(-1)).toMatchObject({ id: 'CW2', kind: 'cold', resolves: 'demo/furniture#F2.req.water_cold' });
+    expect(p.points.at(-1)).toMatchObject({ id: 'ZW1', kind: 'cold', resolves: 'demo/furniture#F2.req.water_cold' });   // no id: an older history replays with its legacy id
     // acceptance-5: English tags, also for points stored with the older Polish ids
     expect([tagOf({ id: 'ZW1', kind: 'cold' }), tagOf({ id: 'CW1', kind: 'hot' }), tagOf({ id: 'K3', kind: 'drain' }), tagOf({ id: 'CW2', kind: 'cold' })]).toEqual(['CW1', 'HW1', 'W3', 'CW2']);
+  });
+  it('acceptance-5 review: no two points share a printed tag – fixture plus new hot / drain / riser / cold, by id and without', () => {
+    let c = lc(plumbingPart());
+    const add = (kind: PointKind, withId: boolean) => {
+      const pts = (c.parts[PART] as unknown as PlumbingPart).points;
+      const payload = { ...(withId ? { id: newPointId(pts, kind) } : {}), kind, room: 'R01', at: [500, 500 + pts.length * 10] };
+      c = { ...c, parts: applyCommand(plugin, c, 'plumbing.addPoint', payload as never) as never };
+    };
+    for (const k of ['hot', 'drain', 'riser', 'cold', 'hot', 'wc', 'shower'] as PointKind[]) { add(k, true); add(k, false); }
+    const pts = (c.parts[PART] as unknown as PlumbingPart).points;
+    const tags = pts.map(tagOf);
+    expect(new Set(tags).size).toBe(tags.length);
+    expect(new Set(pts.map(p => p.id)).size).toBe(pts.length);
   });
   it("plumber's sheet: elevations with dimensions from corner and floor; point list with heights", () => {
     const out = computeAll(plugin, lc(plumbingPart()), plumbingInputs()) as { sheet: { items: { layer: string; kind: string; text?: string }[] }; table: { rows: { cells: Record<string, unknown> }[] } };

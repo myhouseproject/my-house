@@ -10,7 +10,7 @@ import site from './index';
 import { PLAN, SAMPLE, siteComponent } from './fixtures';
 import { boundaryDistances, offsetPolygon, sitePart } from './compute';
 import { checks, siteProblems } from './checks';
-import { SitePartSchema } from './model';
+import { SitePartSchema, newParcelId, plotLabel } from './model';
 import { prismShadow, shadowVector, sunPosition, sunTimes, warsawOffset } from './sun';
 
 const comp = (part = SAMPLE) => siteComponent(site, 'site', part);
@@ -119,7 +119,21 @@ describe('placement and setbacks (E24-F01-S03/S05)', () => {
     const r = applyCommand(site, { ...comp(), parts: p }, 'site.removeParcel', { id: '000000_0.0000.1' });
     expect(sitePart(r).setbacks).toEqual([]);
     const drawn = applyCommand(site, comp(), 'site.drawParcel', { crs: 'EPSG:2180', outline: [[0, 0], [1, 0], [1, 1]] }, { at: '2026-12-02T00:00:00Z' });
-    expect(sitePart(drawn).parcels.at(-1)).toMatchObject({ id: 'plot2', status: 'to_verify', source: { policy: 'drawn', at: '2026-12-02T00:00:00Z' } });
+    expect(sitePart(drawn).parcels.at(-1)).toMatchObject({ id: 'dz2', status: 'to_verify', source: { policy: 'drawn', at: '2026-12-02T00:00:00Z' } });
+  });
+  it('acceptance-5 review: an old history (drawParcel without id → dz2, removeParcel dz2) replays clean; new plots get plot<n> with no duplicate label', () => {
+    const tri = { crs: 'EPSG:2180', outline: [[0, 0], [1, 0], [1, 1]] };
+    const p1 = applyCommand(site, comp(), 'site.drawParcel', tri);
+    expect(sitePart(p1).parcels.at(-1)!.id).toBe('dz2');
+    const p2 = applyCommand(site, { ...comp(), parts: p1 }, 'site.removeParcel', { id: 'dz2' });
+    expect(sitePart(p2).parcels.some(x => x.id === 'dz2')).toBe(false);
+    // the editor passes newParcelId(): numbered after the largest dz… / plot…
+    const id = newParcelId([...sitePart(p1).parcels, { id: 'plot1' }]);
+    expect(id).toBe('plot3');
+    const p3 = applyCommand(site, { ...comp(), parts: p1 }, 'site.drawParcel', { ...tri, id });
+    const labels = sitePart(p3).parcels.filter(x => /^(dz|plot)\d+$/.test(x.id)).map(plotLabel);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).toContain('Plot 3');
   });
 });
 

@@ -44,6 +44,7 @@ export const SE = {
   // properties
   'p.kind': { en: 'Kind', pl: 'Rodzaj' }, 'p.kindSection': { en: 'Section', pl: 'przekrój' }, 'p.kindElevation': { en: 'Elevation', pl: 'elewacja' },
   'p.elevations': 'Elevations alongside the section',
+  'p.kept': 'Sheets placed before show this part as the {elev}.', 'p.keptFix': 'Show the section there instead',
   'p.name': { en: 'Name', pl: 'Nazwa' }, 'p.elevation': { en: 'Elevation', pl: 'Elewacja' }, 'p.template': { en: 'View template', pl: 'Szablon' },
   'p.depth': { en: 'View depth', pl: 'Głębokość widoku' }, 'p.depthAll': { en: 'whole building', pl: 'cały budynek' }, 'p.flip': { en: 'Flip view direction', pl: 'Odwróć kierunek patrzenia' },
   'p.ground': { en: 'Ground relative to ±0.00', pl: 'Teren względem ±0,00' }, 'p.abs': { en: '±0.00 above sea level', pl: '±0,00 = [m n.p.m.]' }, 'p.unknown': { en: 'unknown', pl: 'nieznane' },

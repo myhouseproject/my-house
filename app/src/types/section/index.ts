@@ -18,6 +18,7 @@ const plugin = definePlugin({
         output('elevations', 'Drawing2D', { pl: 'Elewacje N/E/S/W', en: 'Elevations N/E/S/W' }),
         output('plan', 'Drawing2D', { pl: 'Rzut z linią przekroju', en: 'Plan with section line' }),
         // acceptance-5 B (additive): each elevation added alongside the section is its own drawing
+        output('section', 'Drawing2D', { pl: 'Przekrój', en: 'Section' }),
         output('elevationN', 'Drawing2D', { pl: 'Elewacja północna', en: 'North elevation' }),
         output('elevationE', 'Drawing2D', { pl: 'Elewacja wschodnia', en: 'East elevation' }),
         output('elevationS', 'Drawing2D', { pl: 'Elewacja południowa', en: 'South elevation' }),

@@ -4,7 +4,7 @@ import { snapCut } from './compute';
 import type { Drawing } from '../../sdk/drawing';
 import section from './index';
 import { SectionPart, migrateSectionV1 } from './model';
-import { lineIntervals, markText, minus, projectNorth, viewDir } from './compute';
+import { building, elevationDrawing, lineIntervals, markText, minus, projectNorth, viewDir } from './compute';
 import { applyCommand } from '../../sdk';
 
 describe('section (E17-F01-S01)', () => {
@@ -135,15 +135,29 @@ describe('section line snapping (UX batch 3)', () => {
   });
 });
 
-describe('part v2 migration (acceptance-5 B)', () => {
-  it('a part turned into an elevation gets its section back and keeps the elevation alongside', () => {
-    expect(migrateSectionV1({ mode: 'elevation', direction: 'S', name: 'A-A', cut: { a: [0, 0], b: [1000, 0] } })).toEqual({ mode: 'section', direction: 'S', name: 'A-A', cut: { a: [0, 0], b: [1000, 0] }, elevations: ['S'] });
-    expect(migrateSectionV1({ mode: 'section', name: 'B-B' })).toEqual({ mode: 'section', name: 'B-B' });
+describe('part v2 migration (acceptance-5 B + review)', () => {
+  const v1 = { mode: 'elevation', direction: 'S', name: 'A-A', cut: { a: [0, 0], b: [1000, 0] } };
+  it('a v1 part turned into an elevation keeps that elevation on `view` (viewAs); its section is the `section` output', () => {
+    expect(migrateSectionV1(v1)).toEqual({ ...v1, mode: 'section', viewAs: 'S', direction: 'S' });
+    expect(migrateSectionV1({ mode: 'section', name: 'B-B' })).toEqual({ mode: 'section', name: 'B-B', viewAs: 'section' });
   });
-  it('the Elevation command of older histories adds the elevation instead of replacing the section', async () => {
+  it('a sheet that placed a v1 elevation part prints exactly the same drawing after the migration', async () => {
     const [c] = (await section.fixtures!()).cases;
-    const out = applyCommand(section, c.component, 'section.setProps', { mode: 'elevation', direction: 'S' }) as Record<string, SectionPart>;
-    expect(out['section.yaml']).toMatchObject({ mode: 'section', elevations: ['S'] });
+    const before = elevationDrawing(SectionPart.parse({ ...(c.component.parts['section.yaml'] as object) }), building(c.inputs), 'S');   // what v1 `view` computed
+    const migrated = { ...c.component, parts: { 'section.yaml': SectionPart.parse(migrateSectionV1({ ...(c.component.parts['section.yaml'] as object), mode: 'elevation', direction: 'S' })) as never } };
+    const after = computeOutput(section, migrated, 'view', c.inputs) as Drawing;
+    expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+    expect((after.items.filter(i => i.layer === 'title').map(i => i.text))).toEqual(['SOUTH ELEVATION']);
+    expect((computeOutput(section, migrated, 'section', c.inputs) as Drawing).items.filter(i => i.layer === 'title').map(i => i.text)[0]).toMatch(/^SECTION/);
+  });
+  it('replaying v1 commands gives the same part as migrating the v1 result: [{mode: elevation, N}, {direction: W}]', async () => {
+    const [c] = (await section.fixtures!()).cases;
+    const p1 = applyCommand(section, c.component, 'section.setProps', { mode: 'elevation', direction: 'N' });
+    const p2 = applyCommand(section, { ...c.component, parts: p1 }, 'section.setProps', { direction: 'W' }) as Record<string, SectionPart>;
+    // v1: the same two commands leave { mode: 'elevation', direction: 'W' }, then the load migration runs
+    const v1State = { ...(c.component.parts['section.yaml'] as object), mode: 'elevation', direction: 'W' };
+    expect(p2['section.yaml']).toEqual(SectionPart.parse(migrateSectionV1(v1State)));
+    expect(p2['section.yaml']).toMatchObject({ mode: 'section', viewAs: 'W', elevations: [] });
   });
 });
 

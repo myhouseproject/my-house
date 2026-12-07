@@ -99,32 +99,55 @@ export function paginateRows(rows: TableRow[], height: number, rowH = 5, headH =
 }
 
 /** Table at (x, y) top-left; returns primitives and the height used. */
+/** Measured layout of a table (acceptance-5 review): title, header and every row height in paper mm – the same numbers
+ *  tablePrims draws with, so pagination never cuts a row (wrapped cells, group headings, subtotals, totals). */
+export function tableMetrics(cols: TableCol[], rows: TableRow[], title?: string, rowH = 5, size = 2.4): { titleH: number; headH: number; rowHs: number[]; lines: { head: string[][]; rows: string[][][] } } {
+  const pad = 1.2, lineH = size * 1.25, hs = size * 0.9;
+  const linesOf = (c: TableCol, str: string, sz: number, bold: boolean) => (c.symbol && SYMBOLS.has(str) ? [str] : wrapText(str, sz, c.w - 2 * pad, bold).map(l => fitText(l, sz, c.w - 2 * pad, bold)));
+  const head = cols.map(c => linesOf(c, c.label, hs, true));
+  const headH = Math.max(6, Math.max(...head.map(l => l.length)) * hs * 1.25 + 2.4);
+  const rl = rows.map(r => { const bold = !!r.bold || r.tone === 'total' || r.tone === 'group'; return cols.map(c => linesOf(c, r.cells[c.id] ?? '', size, bold)); });
+  const rowHs = rl.map(ls => Math.max(rowH, Math.max(...ls.map(l => l.length)) * lineH + (rowH - lineH)));
+  return { titleH: title ? 7 : 0, headH, rowHs, lines: { head, rows: rl } };
+}
+/** Rows [from, to) per page: the first page has `first` mm (title + header + rows), each next one `next` mm (header
+ *  repeated, a "(cont.)" title). At least one row per page. */
+export function paginateMeasured(m: { titleH: number; headH: number; rowHs: number[] }, first: number, next: number): [number, number][] {
+  const out: [number, number][] = [];
+  let i = 0, avail = first - m.titleH - m.headH;
+  while (i < m.rowHs.length) {
+    const from = i;
+    let used = 0;
+    while (i < m.rowHs.length && (i === from || used + m.rowHs[i] <= avail)) { used += m.rowHs[i]; i++; }
+    out.push([from, i]);
+    avail = next - 7 - m.headH;
+  }
+  return out;
+}
+
 export function tablePrims(x: number, y: number, cols: TableCol[], rows: TableRow[], title?: string, rowH = 5, size = 2.4): { prims: Prim[]; h: number; w: number } {
   // acceptance-5 D: nothing is cut off – header and cells wrap (the row grows), no row fills (group headings and totals
   // are bold with a rule; schedules on sheets never set a fill tone), symbol columns draw the door / window symbol instead of a word
   const out: Prim[] = [];
-  const w = cols.reduce((s, c) => s + c.w, 0), pad = 1.2, lineH = size * 1.25;
-  const linesOf = (c: TableCol, str: string, sz: number, bold: boolean) => (c.symbol && SYMBOLS.has(str) ? [str] : wrapText(str, sz, c.w - 2 * pad, bold).map(l => fitText(l, sz, c.w - 2 * pad, bold)));
+  const w = cols.reduce((s, c) => s + c.w, 0), pad = 1.2;
+  const m = tableMetrics(cols, rows, title, rowH, size), hs = size * 0.9, headH = m.headH;
   let cy = y;
   if (title) { out.push(P_.text(x, cy + 5, title, { size: 3.2, bold: true })); cy += 7; }
-  const hs = size * 0.9, head = cols.map(c => linesOf(c, c.label, hs, true));
-  const headH = Math.max(6, Math.max(...head.map(l => l.length)) * hs * 1.25 + 2.4);
   out.push(P_.rect(x, cy, w, headH, undefined, '#EEF1F2'));
   let cx = x;
-  cols.forEach((c, i) => { out.push(...cellLines(cx, cy, c, head[i], headH, hs, true)); cx += c.w; });
+  cols.forEach((c, i) => { out.push(...cellLines(cx, cy, c, m.lines.head[i], headH, hs, true)); cx += c.w; });
   out.push(P_.line(x, cy, x + w, cy, mid), P_.line(x, cy + headH, x + w, cy + headH, mid));
   cy += headH;
-  for (const r of rows) {
+  rows.forEach((r, ri) => {
     const bold = !!r.bold || r.tone === 'total' || r.tone === 'group';
-    const ls = cols.map(c => linesOf(c, r.cells[c.id] ?? '', size, bold));
-    const h = Math.max(rowH, Math.max(...ls.map(l => l.length)) * lineH + (rowH - lineH));
+    const ls = m.lines.rows[ri], h = m.rowHs[ri];
     if (r.tone === 'warn' || r.tone === 'start') out.push(P_.rect(x, cy, w, h, undefined, r.tone === 'warn' ? '#FBE3E0' : '#DDF1E4'));   // tiler sheets only
     if (r.tone === 'total') out.push(P_.line(x, cy, x + w, cy, mid));
     cx = x;
     cols.forEach((c, i) => { const v = r.cells[c.id] ?? ''; out.push(...(c.symbol && SYMBOLS.has(v) ? symbolPrims(cx + pad, cy, c.w - 2 * pad, h, v) : cellLines(cx, cy, c, ls[i], h, size, bold))); cx += c.w; });
     cy += h;
     out.push(P_.line(x, cy, x + w, cy, thin));
-  }
+  });
   cx = x;
   for (const c of [...cols, null]) { out.push(P_.line(cx, y + (title ? 7 : 0), cx, cy, thin)); if (c) cx += c.w; }
   out.push(P_.line(x, cy, x + w, cy, mid));

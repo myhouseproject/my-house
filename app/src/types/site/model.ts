@@ -111,6 +111,16 @@ export interface LevelInput {
   northDeg?: number;
 }
 
+/** Id of a plot the editor draws (passed with site.drawParcel so a replay is deterministic): 'plot' + one more than the
+ *  largest number among the dz… / plot… ids – never a second "Plot 2". */
+export function newParcelId(used: { id: string }[]): string {
+  const s = new Set(used.map(x => x.id));
+  let n = 1 + Math.max(0, ...used.map(x => Number(x.id.match(/^(?:dz|plot)(\d+)$/)?.[1] ?? 0)));
+  while (s.has(`plot${n}`)) n++;
+  return `plot${n}`;
+}
+/** "Plot 3" for dz3 / plot3, the plot number when it has one, else the id. */
+export const plotLabel = (x: { id: string; number?: string }) => x.number ?? (/^(?:dz|plot)\d+$/.test(x.id) ? `Plot ${x.id.replace(/^(?:dz|plot)/, '')}` : x.id);
 export function nextId(prefix: string, used: { id: string }[]): string {
   const s = new Set(used.map(x => x.id));
   let n = used.length + 1;

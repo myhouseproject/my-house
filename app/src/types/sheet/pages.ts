@@ -5,10 +5,11 @@ import type { SurfaceFinish } from '../../contracts/r2';
 import { productsOf } from '../../contracts/r2b';
 import {
   P_, TITLE_H, TITLE_W, bbox, declutterTexts, finishKind, finishLegend, finishSchedule, composeView, fitScale, fmtArea, fmtLen, framePrims, frameOf, legendPrims, numberCuts, paginateRows, paperSize,
-  placeItems, scaleBarPrims, startPiece, surfaceDrawing, tablePrims, templateOf, textWidth, titleBlockPrims, wrapText,
+  placeItems, scaleBarPrims, startPiece, surfaceDrawing, tableMetrics, paginateMeasured, tablePrims, templateOf, textWidth, titleBlockPrims, wrapText,
   type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow,
 } from '../../sdk/drawing';
 import { viewportFrame } from './layout';
+import { englishLibraryName } from '../../kernel';
 import { STAGE_LABEL, sheetNo, stageOf, type FinishLayoutIn, type ProductIn, type SheetPart, type SheetSetPart, type Stage, type SurfaceSetIn, type TableIn } from './model';
 
 export type Locale = 'pl' | 'en';
@@ -102,7 +103,13 @@ const roomFinishes = (s: Sources, option: string) => {
   return [...byRoom.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 };
 
-const tableCapacity = (h: number) => Math.max(1, Math.floor((h - 7 - 6 - 4) / 5));
+/** Row ranges [from, to) of a placed schedule per page: the first on its own sheet below the placement, the rest on
+ *  continuation sheets from the top of the frame. Rows = tableFromContract (what is printed), heights measured. */
+export function tablePages(t: TableIn, tp: { y: number; w: number }, fr: { titleTop: number; inner: number[] }, l: Locale): [number, number][] {
+  const tb = tableFromContract(t, tp.w, l);
+  const m = tableMetrics(tb.cols, tb.rows, tb.title, tb.rowH, tb.size);
+  return paginateMeasured(m, fr.titleTop - tp.y - 2, fr.titleTop - (fr.inner[1] + 6) - 2);
+}
 const surfaceNoun = (label: string, l: Locale) => (/^S\d/.test(label) ? T(l, 'ściana', 'wall') : label === 'F' ? T(l, 'podłoga', 'floor') : label === 'C' ? T(l, 'sufit', 'ceiling') : T(l, 'powierzchnia', 'surface'));
 // surface page layout constants (A3 landscape)
 const PANEL_W = TITLE_W, CUT_ROW = 4.2;
@@ -118,13 +125,9 @@ export function planSheets(part: SheetSetPart, s: Sources, l: Locale = 'en'): Pl
     for (const tp of sh.tables) {
       const t = s.tables.get(tp.connector);
       if (!t) continue;
-      const rows = t.rows.length + (t.totals ? 1 : 0);
-      const first = tableCapacity(fr.titleTop - tp.y), next = tableCapacity(fr.titleTop - fr.inner[1] - 8);
-      let from = first, k = 2;
-      while (from < rows) {
-        out.push({ id: `${sh.id}-${tp.id}-${k}`, title: `${sh.title} – ${T(l, 'tabela (cd.)', 'table (cont.)')}`, kind: 'views', size, orientation, sheet: sh, tableCont: { table: tp.id, from, to: Math.min(rows, from + next) } });
-        from += next; k++;
-      }
+      // acceptance-5 review: the SAME row list the page prints (group headings, subtotals, total) paginated by measured heights
+      tablePages(t, tp, fr, l).slice(1).forEach(([from, to], i) =>
+        out.push({ id: `${sh.id}-${tp.id}-${i + 2}`, title: `${sh.title} – ${T(l, 'tabela (cd.)', 'table (cont.)')}`, kind: 'views', size, orientation, sheet: sh, tableCont: { table: tp.id, from, to } }));
     }
   }
   if (!part.tiler.enabled) return out;
@@ -280,7 +283,7 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
     const F = furniture(p, part, ctx, index, total, '—');
     const tp = sh.tables.find(x => x.id === p.tableCont!.table)!, t = s.tables.get(tp.connector)!;
     const { cols, rows, title, size, rowH } = tableFromContract(t, tp.w, ctx.locale);
-    return { id: p.id, w: F.w, h: F.h, title: p.title, prims: [...F.prims, ...tablePrims(F.f.inner[0] + 5, F.f.inner[1] + 6, cols, rows.slice(p.tableCont.from, p.tableCont.to), `${title ?? ''} (${T(ctx.locale, 'cd.', 'cont.')})`, rowH, size).prims] };
+    return { id: p.id, w: F.w, h: F.h, title: p.title, prims: [...F.prims, ...tablePrims(tp.x, F.f.inner[1] + 6, cols, rows.slice(p.tableCont.from, p.tableCont.to), `${title ?? ''} (${T(ctx.locale, 'cd.', 'cont.')})`, rowH, size).prims] };
   }
   const tpl = templateOf(part.template);
   const scales = [...new Set(sh.viewports.map(v => v.scale))];
@@ -307,7 +310,8 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
     const t = s.tables.get(tp.connector);
     if (!t) continue;
     const { cols, rows, title, size, rowH } = tableFromContract(t, tp.w, ctx.locale);
-    prims.push(...tablePrims(tp.x, tp.y, cols, rows.slice(0, tableCapacity(F.f.titleTop - tp.y)), title, rowH, size).prims);
+    const [, to] = tablePages(t, tp, F.f, ctx.locale)[0] ?? [0, rows.length];
+    prims.push(...tablePrims(tp.x, tp.y, cols, rows.slice(0, to), title, rowH, size).prims);
   }
   return { id: p.id, w: F.w, h: F.h, prims, title: p.title };
 }
@@ -317,7 +321,7 @@ function viewsPage(p: PlannedSheet, index: number, total: number, part: SheetSet
  *  no row fills (assumed rows carry *), door / window symbols drawn. */
 export function tableFromContract(t: TableIn, width: number, l: Locale): { cols: TableCol[]; rows: TableRow[]; title?: string; size: number; rowH: number } {
   const lab = (x: string | { pl: string; en: string } | undefined) => (x === undefined ? '' : typeof x === 'string' ? x : x[l]);
-  const fmt = (v: unknown, digits?: number) => (typeof v === 'number' ? (digits !== undefined ? v.toFixed(digits) : String(Math.round(v * 1000) / 1000)).replace('.', ',') : v === null || v === undefined ? '' : String(v));
+  const fmt = (v: unknown, digits?: number) => (typeof v === 'number' ? (digits !== undefined ? v.toFixed(digits) : String(Math.round(v * 1000) / 1000)).replace('.', ',') : v === null || v === undefined ? '' : englishLibraryName(String(v)));   // print: stored Polish default names in English
   const first = t.columns[0]?.id;
   const mark = (r: TableIn['rows'][number]) => r.status === 'assumed' || r.status === 'to_verify';
   const body = (r: TableIn['rows'][number]): TableRow => ({ cells: Object.fromEntries(t.columns.map(c => [c.id, `${fmt(r.cells[c.id], c.digits)}${c.id === first && mark(r) ? ' *' : ''}`])) });

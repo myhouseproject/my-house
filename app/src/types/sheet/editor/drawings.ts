@@ -17,6 +17,8 @@ interface SourceDef { type: string; port: string; kind: SourceKind; label: strin
 export const SOURCE_PORTS: SourceDef[] = [
   { type: 'myhouse.floorplan', port: 'drawing', kind: 'view', label: 'Plan', primary: true, order: 1 },
   { type: 'myhouse.section', port: 'view', kind: 'view', label: 'Section', primary: true, order: 2 },
+  // acceptance-5 review: `section` is always the section; `view` of a part from v1 may be a kept elevation
+  { type: 'myhouse.section', port: 'section', kind: 'view', label: 'Section', primary: true, order: 2.1 },
   // acceptance-5 B: each elevation added alongside a section is its own drawing (placed distinctly); the four-in-one
   // sheet is placed only by a section part that has no elevations of its own
   { type: 'myhouse.section', port: 'elevationN', kind: 'view', label: 'North elevation', primary: true, order: 3 },
@@ -123,7 +125,7 @@ export function projectDrawings(project: EditorProps['project'], self: LoadedCom
     const name = !def ? cname
       : main ? cname
       // m4: a section or an elevation is named after its drawing ("Section A-A", "North elevation"), never the part type
-      : def.type === 'myhouse.section' && port === 'view' ? englishTitle(title) || cname
+      : def.type === 'myhouse.section' && (port === 'view' || port === 'section') ? englishTitle(title) || cname
       : def.type === 'myhouse.section' && port === 'elevations' ? 'Elevations'
       : def.type === 'myhouse.section' && /^elevation[NESW]$/.test(port) ? englishTitle(title) || def.label
       : `${cname} – ${def.label.toLowerCase()}`;
@@ -133,6 +135,15 @@ export function projectDrawings(project: EditorProps['project'], self: LoadedCom
       ...(connector ? { connector } : {}), ...(payload !== undefined ? { payload } : {}),
       placedOn: connector ? placed.get(connector) ?? [] : [],
     };
+  }
+  // one drawing once: a section part's `section` / elevation that draws exactly what its `view` draws is not listed twice
+  const dig = new Map<string, string>();
+  for (let i = 0; i < out.length; i++) {
+    const d = out[i];
+    if (typeOf(d.component) !== 'myhouse.section' || d.payload === undefined) continue;
+    const k = `${d.component}|${digestOf(d.payload)}`, have = dig.get(k);
+    if (have && !d.connector) { out.splice(i--, 1); continue; }
+    if (!have) dig.set(k, d.key);
   }
   // a section part with elevations of its own: those are placed, not the four-in-one sheet
   for (const d of out) if (d.port === 'elevations' && !d.connector && out.some(x => x.component === d.component && /^elevation[NESW]$/.test(x.port))) d.primary = false;

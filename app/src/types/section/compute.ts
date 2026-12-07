@@ -8,6 +8,7 @@ import type { OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { inputPayloads, readPart, weakest } from '../../sdk';
 import { DrawingBuilder, bbox, declutterTexts, drawingExtents, fmtLevel, placeItems, templateOf, type DItem, type Drawing, type P } from '../../sdk/drawing';
 import { SECTION, SectionPart, type BuildingIn } from './model';
+import { englishLibraryName } from '../../kernel';
 import { dt } from './strings';
 import { defaultCut as defaultCutOf, planes3d, planesBeyond, profileBreaks, ridgeEave, roofPlanes, roofZ } from './roof';
 
@@ -404,8 +405,8 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
         b.line('openings', [a0, z1 - f], [am, z0 + f], 'hidden', { cat: 'openings' }); b.line('openings', [a1, z1 - f], [am, z0 + f], 'hidden', { cat: 'openings' });
       }
       // labels: windows under the sill, doors over the head – never stacked on the window above
-      if (o.type === 'window') b.text('openings', [(s0 + s1) / 2, z0 - 100], o.label ?? frag(o.urn), { size: 2, baseline: 'top', cat: 'openings' });
-      else b.text('openings', [(s0 + s1) / 2, z1 + 100], o.label ?? frag(o.urn), { size: 2, baseline: 'bottom', cat: 'openings' });
+      if (o.type === 'window') b.text('openings', [(s0 + s1) / 2, z0 - 100], o.label ? englishLibraryName(o.label) : frag(o.urn), { size: 2, baseline: 'top', cat: 'openings' });
+      else b.text('openings', [(s0 + s1) / 2, z1 + 100], o.label ? englishLibraryName(o.label) : frag(o.urn), { size: 2, baseline: 'bottom', cat: 'openings' });
     } });
     vdims.push(z0, z1); sdims.add(Math.round(s0)); sdims.add(Math.round(s1));
   }
@@ -522,8 +523,10 @@ function notAdded(dir: Dir): Drawing {
   return { ...b.drawing({ title: elevTitle(dir), yUp: true }), bounds: [0, -500, 8000, 3000] };
 }
 export const outputs: Record<string, OutputDef> = {
-  // acceptance-5 B: `view` is always the section; elevations added alongside it are separate drawings
-  view: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => sectionDrawing(sec(parts), building(inputs)) },
+  // acceptance-5 B: `view` is the section (or, for a part from v1 that had become an elevation, that elevation – viewAs);
+  // `section` is always the section; elevations added alongside it are separate drawings
+  view: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => { const p = sec(parts); return p.viewAs === 'section' ? sectionDrawing(p, building(inputs)) : elevationDrawing(p, building(inputs), p.viewAs); } },
+  section: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => sectionDrawing(sec(parts), building(inputs)) },
   ...Object.fromEntries((['N', 'E', 'S', 'W'] as Dir[]).map(dir => [`elevation${dir}`, { dependsOn: { parts: [SECTION], inputs: ['building'] },
     compute: (_c: unknown, parts: Parts, inputs: ResolvedInputs) => { const p = sec(parts); return p.elevations.includes(dir) ? elevationDrawing(p, building(inputs), dir) : notAdded(dir); } } as OutputDef])),
   elevations: { dependsOn: { parts: [SECTION], inputs: ['building'] }, compute: (_c, parts, inputs) => elevationsSheet(sec(parts), building(inputs)) },
