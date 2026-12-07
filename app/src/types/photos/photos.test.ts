@@ -70,39 +70,3 @@ describe('photos & scans (E12-F02-S01)', () => {
   }, 60_000);
 });
 
-describe('camera location is removed before a photo is stored (ux-v2 S6c)', () => {
-  /** Synthetic JPEG with an Exif GPS IFD (latitude rational triple) and an XMP block naming the location. */
-  function jpegWithGps(): Uint8Array {
-    const u16 = (v: number) => [v >> 8, v & 255], u32 = (v: number) => [v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255];
-    // TIFF (big endian): IFD0 at 8 with orientation + GPS pointer (→ 38); GPS IFD: 2 entries (LatitudeRef 'N', Latitude 3 rationals at 68)
-    const tiff: number[] = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8];
-    tiff.push(...u16(2), ...u16(0x0112), ...u16(3), ...u32(1), ...u16(1), 0, 0, ...u16(0x8825), ...u16(4), ...u32(1), ...u32(38), ...u32(0));
-    tiff.push(...u16(2), ...u16(1), ...u16(2), ...u32(2), 0x4e, 0, 0, 0, ...u16(2), ...u16(5), ...u32(3), ...u32(68), ...u32(0));
-    tiff.push(...u32(52), ...u32(1), ...u32(13), ...u32(1), ...u32(37), ...u32(1));
-    const app1 = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
-    const xmpText = 'http://ns.adobe.com/xap/1.0/\0<x:xmpmeta><rdf:Description exif:GPSLatitude="52,13.37N"/></x:xmpmeta>';
-    const xmp = [...xmpText].map(c => c.charCodeAt(0));
-    const sof = [0xff, 0xc0, ...u16(17), 8, ...u16(480), ...u16(640), 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
-    return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, ...u16(app1.length + 2), ...app1, 0xff, 0xe1, ...u16(xmp.length + 2), ...xmp, ...sof, 0xff, 0xda, 0, 2, 0x12, 0x34]);
-  }
-  it('empties the GPS IFD in place, drops XMP, keeps orientation, size and image data', async () => {
-    const { hasLocation, stripJpegLocation, readExif: rx } = await import('./exif');
-    const src = jpegWithGps();
-    expect(hasLocation(src)).toBe(true);
-    const { bytes, removed } = stripJpegLocation(src);
-    expect(removed).toBe(true);
-    expect(hasLocation(bytes)).toBe(false);
-    expect(String.fromCharCode(...bytes)).not.toMatch(/GPS|xap/);
-    expect(rx(bytes)).toMatchObject({ orientation: 1, width: 640, height: 480 });
-    expect([...bytes.slice(-2)]).toEqual([0x12, 0x34]);
-    expect(hasLocation(src)).toBe(true);                    // the input buffer is not changed
-  });
-  it('leaves photos without location and non-JPEG bytes unchanged; hostile input never throws', async () => {
-    const { stripJpegLocation } = await import('./exif');
-    const plain = jpeg();
-    expect(stripJpegLocation(plain).removed).toBe(false);
-    expect([...stripJpegLocation(plain).bytes]).toEqual([...plain]);
-    expect(stripJpegLocation(new Uint8Array([0x89, 0x50, 0x4e, 0x47])).removed).toBe(false);
-    for (let n = 0; n < 50; n++) { const b = jpegWithGps(); b[20 + (n % 40)] = 0xff; expect(() => stripJpegLocation(b)).not.toThrow(); }
-  });
-});

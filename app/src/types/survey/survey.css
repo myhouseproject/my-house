@@ -43,3 +43,4 @@
 .sv-legend span { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
 .sv-props > :not(.ds-props) { margin-left: var(--s-5); margin-right: var(--s-5); }
 .sv-props > :first-child:not(.ds-props) { margin-top: var(--s-3); }
+.sv-cross { position: absolute; width: 28px; height: 28px; transform: translate(-50%, -50%); pointer-events: none; background: linear-gradient(#B91C1C, #B91C1C) center / 2px 100% no-repeat, linear-gradient(#B91C1C, #B91C1C) center / 100% 2px no-repeat; }

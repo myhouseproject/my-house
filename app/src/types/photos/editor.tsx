@@ -78,28 +78,34 @@ export default function PhotosEditor(props: EditorProps) {
   const upload = async (list: File[]) => {
     if (!host.stageFile || !list.length || ro) return;
     setBusy(true); setErr(null);
-    const refused: string[] = [];
+    const refused: string[] = [], failed: string[] = [];
     let cleaned = 0;
+    const out: Record<string, unknown>[] = [];
     try {
-      const { withoutLocation } = await import('./photo-clean');
-      const out: Record<string, unknown>[] = [];
+      const { withoutLocation } = await import('../../sdk/image-clean');
       for (const f0 of list) {
-        const raw = await f0.arrayBuffer();
-        const exif = readExif(new Uint8Array(raw.slice(0, 256 * 1024)));
-        let f: File;
-        try { const r = await withoutLocation(f0); f = r.file; if (r.removed) cleaned++; }
-        catch { refused.push(f0.name); continue; }
-        const s = await host.stageFile(f);
-        out.push({ path: s.path, name: f.name, mime: f.type || (isHeic(f) ? 'image/heic' : 'application/octet-stream'), size: s.size, sha256: s.sha256.replace(/^sha256:/, '') || await sha256Hex(await f.arrayBuffer()),
-          ...(exif.takenAt ? { takenAt: exif.takenAt } : {}), ...(exif.orientation ? { orientation: exif.orientation } : {}), ...(exif.width && exif.height ? { width: exif.width, height: exif.height } : {}),
-          kind: /skan|scan|szkic|sketch/i.test(f.name) ? 'scan' : 'photo' });
+        try {
+          const raw = await f0.arrayBuffer();
+          const exif = readExif(new Uint8Array(raw.slice(0, 256 * 1024)));
+          let f: File;
+          try { const r = await withoutLocation(f0); f = r.file; if (r.removed) cleaned++; }
+          catch { refused.push(f0.name); continue; }
+          const s = await host.stageFile(f);
+          out.push({ path: s.path, name: f.name, mime: f.type || (isHeic(f) ? 'image/heic' : 'application/octet-stream'), size: s.size, sha256: s.sha256.replace(/^sha256:/, '') || await sha256Hex(await f.arrayBuffer()),
+            ...(exif.takenAt ? { takenAt: exif.takenAt } : {}), ...(exif.orientation ? { orientation: exif.orientation } : {}), ...(exif.width && exif.height ? { width: exif.width, height: exif.height } : {}),
+            kind: /skan|scan|szkic|sketch/i.test(f.name) ? 'scan' : 'photo' });
+        } catch { failed.push(f0.name); }
       }
       if (out.length) {
         dispatch('photos.add', { photos: out } as never);
-        report(`${out.length === 1 ? 'Photo added' : `${out.length} photos added`}${cleaned ? ' – camera location removed' : ''}.`);
+        report(`${out.length === 1 ? `“${out[0].name}” added` : `${out.length} photos added`}${cleaned ? ' – camera location removed' : ''}.`);
       }
-      if (refused.length) setErr({ text: `${refused.map(n => `“${n}”`).join(', ')} could not be read, so ${refused.length === 1 ? 'it was' : 'they were'} not added (a photo is never stored with its location). Choose a JPEG or PNG.` });
-    } catch (e) { setErr({ text: 'The photos could not be added. Nothing was changed; try again.', details: e }); } finally { setBusy(false); }
+      const msgs = [
+        ...(refused.length ? [`${refused.map(n => `“${n}”`).join(', ')} could not be read, so ${refused.length === 1 ? 'it was' : 'they were'} not added (a photo is never stored with its location). Choose a JPEG or PNG.`] : []),
+        ...(failed.length ? [`${failed.map(n => `“${n}”`).join(', ')} could not be stored – try ${failed.length === 1 ? 'it' : 'them'} again.`] : []),
+      ];
+      if (msgs.length) setErr({ text: (out.length ? `${out.length} of ${list.length} added. ` : 'Nothing was added. ') + msgs.join(' ') });
+    } catch (e) { setErr({ text: `${out.length ? `${out.length} photos were stored but not added to the gallery.` : 'Nothing was added.'} Try again.`, details: e }); } finally { setBusy(false); }
   };
 
   // ───────── placing points (click or keyboard crosshair) ─────────

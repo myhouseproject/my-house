@@ -2149,3 +2149,32 @@ type yet. The Catalog page keeps its selection in component state (no `?sel=` de
   `docs-props`, `docs-list`, `underlay-props`, `underlay-list-pro`, `photos-props`, `survey-props`, `survey-list-pro`.
 - **Files touched outside S6c's folders:** `types/survey/capture/guided.tsx`, `types/survey/capture/logic.ts` (above),
   `docs/dev/e2e/run.mjs`, `docs/dev/a11y/audit.mjs`, this file.
+- **S6c review fixes (second commit):**
+  - **PDF underlays are drawn on the floor plan.** The underlay editor renders a PNG of each PDF page (render worker
+    tiles composited, `render/raster.ts`), stages it and stores it on the page (`raster`, additive; new command
+    `underlay.setRaster`, allowed on a locked page; a page shown from the file gets it in the same change as its first
+    edit). ScaledUnderlay publishes it as `image`. **Edits outside S6c (allowed for this fix, minimal):**
+    `types/floorplan/editor/overlays.ts` – a PDF page is drawn from `image` (never the PDF blob), size from
+    `width`/`height`/`size`, crop passed on; `sdk/ui/display.ts` – optional `ImageItem.crop` (bounds follow it);
+    `sdk/ui/canvas.ts` – crop drawn as a source rectangle; `sdk/ui/svg.ts` – crop as a clipped nested viewport;
+    `sdk/ui/CanvasView.tsx` – an image whose `imageUrl()` is still '' or whose load failed is retried (backoff, ≤ 20)
+    instead of being cached as missing. Tests: `sdk/ui/image-crop.test.ts`, `types/floorplan/editor/editor.test.ts`
+    ("underlay from ScaledUnderlay 1.2"). The e2e `source-underlay` now measures the plan canvas pixels (drawn ≈ 38 %
+    ink, hidden again through View options › Underlay).
+  - **Contracts (AGENTS rule 3):** `contracts/s6c.ts` – `Measurements@1.1.0` (optional `readings[].photo`) and
+    `ScaledUnderlay@1.2.0` (optional `width`, `height`, `image` on the payload and every page), now the latest in
+    `CATALOGUE_V1`; `Measurements@1.0.0` and `ScaledUnderlay@1.1.0` moved to `SUPERSEDED_V1`; changelog entries;
+    `sdk/ports.ts` produced versions bumped; `contracts/contracts.test.ts` latest table updated; `contracts/s6c.test.ts`.
+  - **Privacy – one image cleaner in `sdk/image-clean.ts`** (types may not import each other): JPEG GPS IFD emptied,
+    every non-Exif APP1 (XMP, extended XMP), APP13 (IPTC), APP2 MPF and COM removed, output cut after the main
+    image's EOI (MPF secondary images, motion-photo trailers); anything it cannot follow is re-encoded through a canvas;
+    `withoutLocation` never returns the original File unchecked. Used by Photos, Documents (`documents/upload.ts`,
+    images only – that is also the survey evidence path), the phone Measure photo (`survey/capture/photo.ts` now
+    delegates – S6p area, 1 file) and **`types/library/editor.tsx` asset upload (S6e area, 3 lines)**. Tests:
+    `sdk/image-clean.test.ts` (GPS, XMP, extended XMP, APP13, MPF, trailer, truncated, hostile bytes),
+    `documents.test.ts` (uploads cleaned, PDFs untouched).
+  - Batch uploads (Photos, Documents) handle each file on its own and say exactly which were added, refused (cannot
+    be cleaned) or failed.
+  - Keyboard: after the check pair C/D is placed the "Real distance C→D" field is in the main tier (it replaces A→B
+    until typed), so the focus lands on a visible field; Survey "Pin on photo" has the crosshair path (arrows 1 %,
+    Shift 10 %, Enter places, Esc cancels).

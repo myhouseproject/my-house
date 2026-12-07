@@ -48,7 +48,12 @@ function item(it: DItem, k: number): string {
     case 'image': {
       const [a, b, c, dd, e, f] = it.transform;
       void imageCorners;
-      return `<image${id} href="${esc(it.src)}" width="${it.width}" height="${it.height}" transform="matrix(${[a, b, c, dd, e, f].map(x => +x.toPrecision(8)).join(' ')})"${it.opacity !== undefined ? ` opacity="${it.opacity}"` : ''}/>`;
+      const m = `matrix(${[a, b, c, dd, e, f].map(x => +x.toPrecision(8)).join(' ')})`, op = it.opacity !== undefined ? ` opacity="${it.opacity}"` : '';
+      if (it.crop) {                                         // S6c: the crop is a nested viewport in image units
+        const [cx, cy, cw, ch] = it.crop;
+        return `<svg${id} x="${cx}" y="${cy}" width="${cw}" height="${ch}" viewBox="${cx} ${cy} ${cw} ${ch}" overflow="hidden" transform="${m}"${op}><image href="${esc(it.src)}" width="${it.width}" height="${it.height}"/></svg>`;
+      }
+      return `<image${id} href="${esc(it.src)}" width="${it.width}" height="${it.height}" transform="${m}"${op}/>`;
     }
   }
 }

@@ -54,3 +54,35 @@ describe('underlay editor helpers', () => {
     expect(offers.map(o => `${o.kind}:${o.blob}#${o.page}`)).toEqual(['pdf:b/a.pdf#9', 'pdf:b/z.pdf#0', 'image:b/p.jpg#1']);
   });
 });
+
+describe('check pair by keyboard (S6c review)', () => {
+  it('after C and D are placed the C→D distance field is in the main tier, so focusing it needs no disclosure', async () => {
+    const { createElement } = await import('react');
+    const { renderToString } = await import('react-dom/server');
+    const { PageProps } = await import('./editor');
+    const page = { ...CALIBRATED.pages[1], locked: false, calibration: CALIBRATED.pages[0].calibration };
+    const base = { page, virtual: false, locked: false, readOnly: false, mode: 'basic' as const, setDraft: () => undefined, err: null, run: () => true, report: () => undefined,
+      onDistance: () => undefined, source: null, showVec: false, setShowVec: () => undefined, vecBusy: false, extractVectors: async () => undefined, startTool: () => undefined };
+    const html = renderToString(createElement(PageProps, { ...base, draft: { c: [10, 10], d: [10, 200] } } as never));
+    const main = html.slice(html.indexOf('data-props-tier="main"'), html.indexOf('data-props-tier="more"'));
+    expect(main).toContain('data-ul-focus="checkDistance"');
+    expect(main).not.toContain('data-ul-focus="distance"');
+    const idle = renderToString(createElement(PageProps, { ...base, draft: {} } as never));
+    expect(idle.slice(idle.indexOf('data-props-tier="main"'), idle.indexOf('data-props-tier="more"'))).toContain('data-ul-focus="distance"');
+  });
+});
+
+describe('PDF raster for plans (S6c review)', () => {
+  it('a raster stored with a PDF page is published as `image` with width / height; images never get one', async () => {
+    const { applyCommand, computeOutput } = await import('../../sdk');
+    const c = (await underlay.fixtures!()).cases[0];
+    const parts = applyCommand(underlay, c.component, 'underlay.setRaster', { page: 'p1', raster: { blob: 'blobs/r/p1.png', size: [2381, 1684] } });
+    const out = computeOutput(underlay, { ...c.component, parts }, 'underlay', c.inputs as never) as { pages: { image?: string; width: number; height: number }[] };
+    expect(out.pages[0]).toMatchObject({ image: 'blobs/r/p1.png', width: 1190.6, height: 841.9 });
+    const img = (await underlay.fixtures!()).cases[1];
+    expect(() => applyCommand(underlay, img.component, 'underlay.setRaster', { page: 'p1', raster: { blob: 'x.png', size: [1, 1] } })).toThrow(/PDF/);
+    const { rasterLevel } = await import('./render/raster');
+    expect(rasterLevel([595, 842])).toBe(1);
+    expect(rasterLevel([3370, 2384])).toBe(-1);
+  });
+});

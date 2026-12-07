@@ -68,31 +68,44 @@ export default function DocumentsEditor(props: EditorProps) {
   const add = async (list: File[]) => {
     if (!list.length || !host.stageFile || ro) return;
     setBusy(true); setErr(null);
-    const warnings: string[] = [];
+    const warnings: string[] = [], refused: string[] = [], failed: string[] = [];
+    const files: FileEntry[] = [];
+    let first: { path: string; kind: Kind; uses: UseAs[] } | null = null, cleaned = 0;
     try {
-      const files: FileEntry[] = [];
-      let first: { path: string; kind: Kind; uses: UseAs[] } | null = null;
-      for (const file of list) {
-        const bytes = await file.arrayBuffer();
-        const staged = await host.stageFile(file);
-        const pdf = isPdf({ mime: file.type, name: file.name });
-        let pages: FileEntry['pages'] = [];
-        if (pdf) {
-          try { pages = await (await import('./pdf/client')).listPages(bytes); }
-          catch { warnings.push(`The pages of “${file.name}” could not be read – use “Read pages” later.`); }
-        }
-        const s = suggest({ name: file.name, mime: file.type }, new Uint8Array(bytes.slice(0, 2048)));
-        const prev = part.files.find(f => f.name.trim().toLowerCase() === file.name.trim().toLowerCase());
-        files.push({ path: staged.path, name: file.name, mime: file.type || 'application/octet-stream', size: staged.size,
-          sha256: staged.sha256.replace(/^sha256:/, '') || await sha256Hex(bytes), ...(pages?.length ? { pages } : {}), ...(prev?.kind ? {} : { kind: s.kind }) });
-        if (prev && pdf && prev.pages?.length && pages?.length && prev.pages.length !== pages.length) warnings.push(`“${file.name}”: the new version has ${pages.length} pages (the previous one had ${prev.pages.length}).`);
-        if (!first) first = { path: staged.path, kind: s.kind, uses: s.uses };
+      const { prepareForStaging } = await import('./upload');
+      for (const original of list) {
+        try {
+          let file: File;                                          // images are stored without camera location
+          try { const r = await prepareForStaging(original); file = r.file; if (r.cleaned) cleaned++; }
+          catch { refused.push(original.name); continue; }
+          const bytes = await file.arrayBuffer();
+          const staged = await host.stageFile(file);
+          const pdf = isPdf({ mime: file.type, name: file.name });
+          let pages: FileEntry['pages'] = [];
+          if (pdf) {
+            try { pages = await (await import('./pdf/client')).listPages(bytes); }
+            catch { warnings.push(`The pages of “${file.name}” could not be read – use “Read pages” later.`); }
+          }
+          const s = suggest({ name: file.name, mime: file.type }, new Uint8Array(bytes.slice(0, 2048)));
+          const prev = part.files.find(f => f.name.trim().toLowerCase() === file.name.trim().toLowerCase());
+          files.push({ path: staged.path, name: file.name, mime: file.type || 'application/octet-stream', size: staged.size,
+            sha256: staged.sha256.replace(/^sha256:/, '') || await sha256Hex(bytes), ...(pages?.length ? { pages } : {}), ...(prev?.kind ? {} : { kind: s.kind }) });
+          if (prev && pdf && prev.pages?.length && pages?.length && prev.pages.length !== pages.length) warnings.push(`“${file.name}”: the new version has ${pages.length} pages (the previous one had ${prev.pages.length}).`);
+          if (!first) first = { path: staged.path, kind: s.kind, uses: s.uses };
+        } catch { failed.push(original.name); }
       }
-      dispatch('documents.addFiles', { files } as never);
-      report(`${files.length === 1 ? `“${files[0].name}” uploaded` : `${files.length} files uploaded`}.${warnings.length ? ' ' + warnings.join(' ') : ''}`);
-      if (first) { choose(first.path); if (first.uses.length) setAsked(first); }
+      if (files.length) {
+        dispatch('documents.addFiles', { files } as never);
+        report(`${files.length === 1 ? `“${files[0].name}” uploaded` : `${files.length} files uploaded`}${cleaned ? ' (camera location removed from photos)' : ''}.${warnings.length ? ' ' + warnings.join(' ') : ''}`);
+        if (first) { choose(first.path); if (first.uses.length) setAsked(first); }
+      }
+      const msgs = [
+        ...(refused.length ? [`${refused.map(n => `“${n}”`).join(', ')} could not be read as ${refused.length === 1 ? 'an image' : 'images'}, so ${refused.length === 1 ? 'it was' : 'they were'} not added (a photo is never stored with its location). Choose a JPEG or PNG.`] : []),
+        ...(failed.length ? [`${failed.map(n => `“${n}”`).join(', ')} could not be uploaded – try again.`] : []),
+      ];
+      if (msgs.length) setErr({ text: (files.length ? `${files.length} of ${list.length} uploaded. ` : 'Nothing was added. ') + msgs.join(' ') });
     } catch (e) {
-      setErr({ text: list.length === 1 ? `“${list[0].name}” could not be uploaded. Nothing was added; try again or choose another file.` : 'The files could not be uploaded. Nothing was added; try again.', details: e });
+      setErr({ text: files.length ? `${files.map(f => `“${f.name}”`).join(', ')} were stored but could not be added to the list. Try uploading them again.` : 'Nothing was added. Try again or choose another file.', details: e });
     } finally { setBusy(false); }
   };
 

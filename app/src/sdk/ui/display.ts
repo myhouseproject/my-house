@@ -41,6 +41,8 @@ export interface ImageItem extends Base {
   /** Affine image px → mm: x' = a·x + c·y + e, y' = b·x + d·y + f. */
   transform: [number, number, number, number, number, number];
   opacity?: number;
+  /** Additive (S6c): only this rectangle of the image is drawn – x, y, w, h in the same units as width / height. */
+  crop?: [number, number, number, number];
 }
 export type DItem = PathItem | TextItem | DimItem | GlyphItem | ImageItem;
 
@@ -50,7 +52,8 @@ export interface DisplayList { layers: Layer[] }
 /** Corners of an image in mm. */
 export function imageCorners(im: ImageItem): Pt[] {
   const [a, b, c, d, e, f] = im.transform, T = (x: number, y: number): Pt => [a * x + c * y + e, b * x + d * y + f];
-  return [T(0, 0), T(im.width, 0), T(im.width, im.height), T(0, im.height)];
+  const [x0, y0, w, h] = im.crop ?? [0, 0, im.width, im.height];
+  return [T(x0, y0), T(x0 + w, y0), T(x0 + w, y0 + h), T(x0, y0 + h)];
 }
 
 /** Geometry of a dimension: extension lines and the dimension line (mm). */

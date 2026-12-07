@@ -28,3 +28,14 @@ describe('survey on the v2 contract (S6c)', () => {
     expect(String(basic.chrome!.canvasSummary).length).toBeGreaterThan(10);
   }, 30_000);
 });
+
+describe('Pin on photo by keyboard (S6c review)', () => {
+  it('arrows move the crosshair by 1 % (Shift 10 %), clamped to the photo; other keys are not taken', async () => {
+    const { moveCross } = await import('./editor');
+    expect(moveCross([50, 50], 'ArrowRight')).toEqual([51, 50]);
+    expect(moveCross([50, 50], 'ArrowUp', true)).toEqual([50, 40]);
+    expect(moveCross([95, 2], 'ArrowRight', true)).toEqual([100, 2]);
+    expect(moveCross([0, 0], 'ArrowLeft')).toEqual([0, 0]);
+    expect(moveCross([10, 10], 'Enter')).toBeNull();
+  });
+});

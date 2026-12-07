@@ -74,12 +74,18 @@ function drawItem(ctx: Ctx2D, it: DItem, v: View, o: RenderOptions, layerAlpha: 
       ctx.save();
       ctx.globalAlpha = layerAlpha * (it.opacity ?? 1);
       ctx.setTransform(dpr * a * v.k, dpr * b * v.k, dpr * c * v.k, dpr * d * v.k, dpr * (e - v.x) * v.k, dpr * (f - v.y) * v.k);
-      ctx.drawImage(img, 0, 0, it.width, it.height);
+      if (it.crop) {                                       // S6c: source rectangle of the image (underlay crop)
+        const [cx, cy, cw, ch] = it.crop, kx = imgW(img) / it.width, ky = imgH(img) / it.height;
+        ctx.drawImage(img, cx * kx, cy * ky, cw * kx, ch * ky, cx, cy, cw, ch);
+      } else ctx.drawImage(img, 0, 0, it.width, it.height);
       ctx.restore();
       return;
     }
   }
 }
+
+const imgW = (i: CanvasImageSource) => (i as HTMLImageElement).naturalWidth || (i as { width: number }).width;
+const imgH = (i: CanvasImageSource) => (i as HTMLImageElement).naturalHeight || (i as { height: number }).height;
 
 function drawPath(ctx: Ctx2D, it: PathItem, v: View, layerAlpha: number) {
   const st = it.style;

@@ -12,7 +12,7 @@
 // Results go to the status bar (frame.report); failures are shown inline in the pane (never a toast).
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { EditorProps, Urn } from '../../sdk';
-import { fmtNum, frameOf, inputPayloads, readPart, useEditorChrome } from '../../sdk';
+import { fmtNum, frameOf, hostExtras, inputPayloads, readPart, useEditorChrome } from '../../sdk';
 import type { ChromeCommand, EditorChrome } from '../../sdk/chrome';
 import { Button, Checkbox, FieldList, Input, ListRows, NumberField, PropsSection, Select, StateView, detailsText } from '../../sdk/ui/kit';
 import { MM_PER_PT, paperOf, payloadOf, solve } from './calibrate';
@@ -106,6 +106,7 @@ export default function UnderlayEditor(props: EditorProps) {
   const [showVec, setShowVec] = useState(false);
   const [vecBusy, setVecBusy] = useState(false);
   const [zoom, setZoom] = useState(100);
+  const [rasters, setRasters] = useState<Record<string, { blob: string; size: Pt } | 'busy' | 'failed'>>({});
   const view = useRef<UnderlayViewApi>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { setDraft({}); setTool('select'); setStep(0); }, [page?.id, page?.calibration]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -117,11 +118,35 @@ export default function UnderlayEditor(props: EditorProps) {
   const source = useMemo(() => (!page || !blobReady || (page.source.kind === 'image' && !page.source.size[0]) ? null
     : { key: page.source.blob, url: blobReady, kind: page.source.kind, page: page.source.page }), [page?.source.blob, page?.source.kind, page?.source.page, page?.source.size[0], blobReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // S6c: a PDF page gets a PNG raster (store path) – the floor plan draws it, since a PDF cannot be drawn as an image.
+  // Stored with the page when it is added (same change as the first edit), or by itself for a page added elsewhere.
+  const host = hostExtras(props);
+  const rasterKey = page ? `${page.source.blob}#${page.source.page}` : '';
+  const rasterState = page?.raster ? 'ready' : rasters[rasterKey] === undefined ? 'none' : typeof rasters[rasterKey] === 'object' ? 'staged' : String(rasters[rasterKey]);
+  useEffect(() => {
+    if (!page || page.source.kind !== 'pdf' || page.raster || !source || !host.stageFile || ro || rasters[rasterKey] !== undefined) return;
+    setRasters(m => ({ ...m, [rasterKey]: 'busy' }));
+    (async () => {
+      const { renderRaster } = await import('./render/raster');
+      const r = await renderRaster(tileClient(), source, page.source.size);
+      const name = `${(page.source.name ?? 'page').replace(/\.pdf$/i, '')}-p${page.source.page}.png`;
+      const staged = await host.stageFile!(new File([r.blob], name, { type: 'image/png' }));
+      const raster = { blob: staged.path, size: r.size };
+      setRasters(m => ({ ...m, [rasterKey]: raster }));
+    })().catch(() => setRasters(m => ({ ...m, [rasterKey]: 'failed' })));
+  }, [rasterKey, !!page?.raster, !!source]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const r = rasters[rasterKey];
+    if (!page || virtual || page.raster || ro || !r || typeof r !== 'object') return;
+    run([{ type: 'underlay.setRaster', payload: { page: page.id, raster: r } }], 'Page image for the floor plan');
+  }, [rasterKey, rasters[rasterKey], virtual, !!page?.raster]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ───────── commands ─────────
   const run = (cmds: Cmd[], label?: string): boolean => {
     if (ro || !page || !cmds.length) return false;
     setErr(null);
-    const all: Cmd[] = virtual ? [{ type: 'underlay.addPage', payload: { id: page.id, name: page.name, source: page.source, ...(page.declaredScale ? { declaredScale: page.declaredScale } : {}) } }, ...cmds] : cmds;
+    const r = rasters[`${page.source.blob}#${page.source.page}`];
+    const all: Cmd[] = virtual ? [{ type: 'underlay.addPage', payload: { id: page.id, name: page.name, source: page.source, ...(page.declaredScale ? { declaredScale: page.declaredScale } : {}), ...(r && typeof r === 'object' ? { raster: r } : {}) } }, ...cmds] : cmds;
     try {
       if (all.length === 1) dispatch(all[0].type, all[0].payload as never);
       else if (props.transact) props.transact(label ?? 'Underlay', all.map(c => ({ type: c.type, payload: c.payload as never })));
@@ -292,7 +317,7 @@ export default function UnderlayEditor(props: EditorProps) {
       </div>
     </div>);
   return (
-    <div className="ul-root" ref={root}>
+    <div className="ul-root" ref={root} data-raster={rasterState}>
       {source ? <UnderlayView ref={view} source={source} size={page.source.size} picking={!!pickKey} crossFrom={crossFrom} marks={marks} segs={segs} crop={page.crop as [number, number, number, number] | undefined}
         label={summary} onPoint={onPoint} onCross={onCross} onCancel={onCancel} onZoom={onZoom} onError={onError} />
         : <div className="ul-empty" data-canvas-focus="" tabIndex={-1} role="region" aria-label={summary}>
@@ -332,14 +357,14 @@ function PointInput({ label, p, unit, onSet, disabled }: { label: string; p?: Pt
     onChange={e => setTxt(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} />;
 }
 
-interface PagePropsP {
+export interface PagePropsP {
   page?: UnderlayPage; virtual: boolean; locked: boolean; readOnly: boolean; mode: 'basic' | 'pro';
   draft: Draft; setDraft(f: (d: Draft) => Draft): void; err: { text: string; details?: unknown } | null;
   run(cmds: Cmd[], label?: string): boolean; report(t: string): void; onDistance(mm: number, expr: string): void; distance?: number;
   pub?: ScaledUnderlayOut['pages'][number]; source: unknown; showVec: boolean; setShowVec(v: boolean): void; vecBusy: boolean; extractVectors(): Promise<void>; startTool(t: Tool): void;
 }
 
-function PageProps(p: PagePropsP) {
+export function PageProps(p: PagePropsP) {
   const { page, virtual, locked, readOnly, draft } = p;
   if (!page) return <StateView kind="nothing-selected" compact text="No page yet. Add a page from the List pane." />;
   const sv = solve(page);
@@ -348,15 +373,19 @@ function PageProps(p: PagePropsP) {
   const cal = page.calibration;
   const shownA = draft.a ?? cal?.pair?.a, shownB = draft.b ?? (draft.a ? undefined : cal?.pair?.b);
   const pending = !!(draft.a && draft.b);
+  const checkPending = !!(draft.c && draft.d) && !!cal;   // the C→D field moves to the main tier until it is typed (keyboard path)
   const setNum = (type: string, payload: Record<string, unknown>, msg: string) => { if (p.run([{ type, payload: { page: page.id, ...payload } }])) p.report(msg); };
   return <div className="ul-props">
     {p.err && <StateView kind="error" compact text={p.err.text} kept={false} details={p.err.details !== undefined ? detailsText(p.err.details) : undefined} />}
     {locked && <p className="ds-hint ul-note">This page is locked after calibration. <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => setNum('underlay.setLocked', { locked: false }, 'Page unlocked.')}>Unlock</Button></p>}
     <PropsSection tier="main">
       <DraftInput label="Page name" stored={page.name} disabled={readOnly} testId="ul-name" onSave={v => setNum('underlay.renamePage', { name: v }, `Page renamed to “${v}”.`)} />
-      <NumberField label="Real distance A→B" value={pending ? null : p.distance ?? null} unit="mm" locale="en" min={1} readOnly={edit} emptyText={pending ? 'type it, e.g. 9450 or 9.45 m' : undefined}
+      {checkPending ? <NumberField label="Real distance C→D" value={null} unit="mm" locale="en" min={1} readOnly={edit} emptyText="type it, e.g. 7000 or 7 m" {...{ [FOCUS_ATTR]: 'checkDistance', 'data-testid': 'ul-check-distance' }}
+        hint="Check points C and D are placed – type the real distance between them and press Enter."
+        onCommit={(mm, info) => setNum('underlay.setCheck', { check: { a: draft.c!, b: draft.d!, distance_mm: mm, expression: info.expression } }, 'Check pair saved.')} />
+      : <NumberField label="Real distance A→B" value={pending ? null : p.distance ?? null} unit="mm" locale="en" min={1} readOnly={edit} emptyText={pending ? 'type it, e.g. 9450 or 9.45 m' : undefined}
         hint={pending ? 'Points A and B are placed – type the real distance and press Enter.' : shownA && shownB ? undefined : 'Set scale (S) first: place A and B on a known dimension.'}
-        onCommit={(mm, info) => p.onDistance(mm, info.expression)} {...{ [FOCUS_ATTR]: 'distance', 'data-testid': 'ul-distance' }} />
+        onCommit={(mm, info) => p.onDistance(mm, info.expression)} {...{ [FOCUS_ATTR]: 'distance', 'data-testid': 'ul-distance' }} />}
       {pdf && <NumberField label="Scale stated on the drawing (1:n)" kind="number" value={page.declaredScale ?? null} min={1} max={100000} readOnly={readOnly} unit="" emptyText="e.g. 100"
         onCommit={v => setNum('underlay.setDeclaredScale', { scale: v }, `Stated scale 1:${v}.`)} />}
       <NumberField label="Rotation" kind="number" unit="°" value={page.rotationDeg ?? 0} min={-360} max={360} step={1} readOnly={edit}
@@ -384,9 +413,9 @@ function PageProps(p: PagePropsP) {
       <PointInput label="Point B" p={shownB} unit={unit} disabled={edit} onSet={pt => p.setDraft(d => ({ ...d, a: d.a ?? cal?.pair?.a, b: pt }))} />
       <PointInput label="Check point C" p={draft.c ?? cal?.check?.a} unit={unit} disabled={edit || !cal} onSet={pt => p.setDraft(d => ({ ...d, c: pt }))} />
       <PointInput label="Check point D" p={draft.d ?? cal?.check?.b} unit={unit} disabled={edit || !cal} onSet={pt => p.setDraft(d => ({ ...d, d: pt }))} />
-      <NumberField label="Real distance C→D" value={cal?.check?.distance_mm ?? null} unit="mm" locale="en" min={1} readOnly={edit || !cal} {...{ [FOCUS_ATTR]: 'checkDistance' }}
+      {!checkPending && <NumberField label="Real distance C→D" value={cal?.check?.distance_mm ?? null} unit="mm" locale="en" min={1} readOnly={edit || !cal}
         hint={cal ? 'A second known dimension that verifies the scale.' : 'Set the scale first.'}
-        onCommit={(mm, info) => { const c = draft.c ?? cal?.check?.a, d = draft.d ?? cal?.check?.b; if (c && d) setNum('underlay.setCheck', { check: { a: c, b: d, distance_mm: mm, expression: info.expression } }, 'Check pair saved.'); }} />
+        onCommit={(mm, info) => { const c = draft.c ?? cal?.check?.a, d = draft.d ?? cal?.check?.b; if (c && d) setNum('underlay.setCheck', { check: { a: c, b: d, distance_mm: mm, expression: info.expression } }, 'Check pair saved.'); }} />}
       {page.crop && <Button size="sm" disabled={edit} onClick={() => setNum('underlay.setCrop', { crop: null }, 'Crop removed.')}>Remove crop</Button>}
       {pdf && <div className="ul-vec">
         <span className="ds-label">Lines from the PDF</span>

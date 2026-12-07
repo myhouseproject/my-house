@@ -50,6 +50,13 @@ export function mappedKeys(props: Pick<EditorProps, 'component' | 'project'>): {
   }
   return { keys, plans };
 }
+/** Keyboard crosshair on the evidence photo (% of width / height): arrows move 1 % (big: 10 %), clamped to the photo. */
+export function moveCross(from: [number, number], key: string, big = false): [number, number] | null {
+  const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (!d[key]) return null;
+  const k = big ? 10 : 1, c = (v: number) => Math.min(100, Math.max(0, Math.round(v * 10) / 10));
+  return [c(from[0] + d[key][0] * k), c(from[1] + d[key][1] * k)];
+}
 const meta = (m: Reading) => [m.method ? METHOD_LABEL[m.method].en : null, m.by, m.at ? m.at.slice(0, 10) : null, m.device].filter(Boolean).join(' · ');
 
 export default function SurveyEditor(props: EditorProps) {
@@ -60,6 +67,8 @@ export default function SurveyEditor(props: EditorProps) {
   const { workspace, id } = component.component;
   const [show, setShow] = useState<Show>('table');
   const [pinning, setPinning] = useState(false);
+  const [cross, setCross] = useState<[number, number] | null>(null);   // keyboard crosshair on the evidence photo (% of w / h)
+  useEffect(() => { setCross(null); if (pinning) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-testid="sv-photo"]')?.focus()); }, [pinning]);
   const [adding, setAdding] = useState(false);
   const [roomFilter, setRoomFilter] = useState('');
   const [unmappedOnly, setUnmappedOnly] = useState(false);
@@ -123,7 +132,7 @@ export default function SurveyEditor(props: EditorProps) {
   const addWhy = ro ? READ_ONLY : undefined;
   const startAdd = () => { setShow('table'); setAdding(true); setErr(null); };
   const summary = `Survey: ${spec.readings.length} readings, ${spec.readings.filter(r => r.status === 'to_verify').length} to verify, ${unmappedCount} not used by a plan.${cur ? ` Selected: ${cur.label}, ${fmtMm(cur.value_mm, 'en')}, ${STATUS_EN(cur.status)}.` : ''} Showing: ${show}.`;
-  const hint = pinning ? `Click the spot on the photo where “${cur?.label}” was measured. Esc cancels.`
+  const hint = pinning ? `Click the spot on the photo where “${cur?.label}” was measured, or move the crosshair with the arrow keys and press Enter.${cross ? ` Crosshair at ${cross[0]} %, ${cross[1]} %.` : ''} Esc cancels.`
     : adding ? 'Type what was measured and the value as written (e.g. 265 cm or 75+100+90cm), then Add.'
       : cur ? `${cur.label}: ${fmtMm(cur.value_mm, 'en')} (${STATUS_EN(cur.status)}). Enter edits the value; arrows move to the next reading.`
         : spec.readings.length ? 'Select a reading: arrow keys in the table, or the List pane.' : 'No readings yet. Add one (N), or measure with the phone (Measure).';
@@ -167,11 +176,23 @@ export default function SurveyEditor(props: EditorProps) {
   }));
 
   // ───────── canvas ─────────
+  const pinAt = (pin: [number, number]) => {
+    if (!cur) return;
+    run('survey.setPin', { key: cur.key, pin }, `“${cur.label}” pinned on the photo.`);
+    setPinning(false);
+  };
   const onPhoto = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!pinning || !cur) return;
     const r = e.currentTarget.getBoundingClientRect();
-    run('survey.setPin', { key: cur.key, pin: [Math.round(((e.clientX - r.left) / r.width) * 1000) / 10, Math.round(((e.clientY - r.top) / r.height) * 1000) / 10] }, `“${cur.label}” pinned on the photo.`);
-    setPinning(false);
+    pinAt([Math.round(((e.clientX - r.left) / r.width) * 1000) / 10, Math.round(((e.clientY - r.top) / r.height) * 1000) / 10]);
+  };
+  /** Pin on photo by keyboard: arrows move a crosshair (1 %, Shift 10 %), Enter places the pin, Esc cancels. */
+  const onPhotoKey = (e: React.KeyboardEvent) => {
+    if (!pinning || e.ctrlKey || e.metaKey) return;
+    const next = moveCross(cross ?? cur?.pin ?? [50, 50], e.key, e.shiftKey);
+    if (next) { e.preventDefault(); setCross(next); return; }
+    if (e.key === 'Enter') { e.preventDefault(); pinAt(cross ?? cur?.pin ?? [50, 50]); return; }
+    if (e.key === 'Escape') { e.preventDefault(); setPinning(false); }
   };
   const onTableKey = (e: React.KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.target !== e.currentTarget) return;
@@ -205,9 +226,11 @@ export default function SurveyEditor(props: EditorProps) {
         </div>)}
       {show === 'sketch' && <div className="sv-pad" data-canvas-focus="" tabIndex={-1}><Sketch readings={shown} level={level} selected={selected} readOnly={ro} label={summary} onSelect={k => choose(k)} onSketch={(key, line) => run('survey.setSketch', { key, line }, line ? 'Sketch line placed.' : 'Sketch line removed.')} /></div>}
       {show === 'photo' && spec.evidence && (
-        <div className="sv-pad" data-canvas-focus="" tabIndex={0} role="region" aria-label={`Evidence photo with ${spec.readings.filter(r => r.pin).length} pinned readings`}>
+        <div className="sv-pad" data-canvas-focus="" tabIndex={0} role={pinning ? 'application' : 'region'} data-testid="sv-photo" onKeyDown={onPhotoKey}
+          aria-label={pinning ? `Pin “${cur?.label}” on the photo: click the spot, or move the crosshair with the arrow keys and press Enter. Esc cancels.${cross ? ` Crosshair at ${cross[0]} %, ${cross[1]} %.` : ''}` : `Evidence photo with ${spec.readings.filter(r => r.pin).length} pinned readings`}>
           <div className={'sv-photo' + (pinning ? ' picking' : '')} style={{ width: `${zoom}%` }} onClick={onPhoto}>
             <img src={blobUrl(spec.evidence)} alt="Evidence photo" />
+            {pinning && cross && <span className="sv-cross" style={{ left: cross[0] + '%', top: cross[1] + '%' }} aria-hidden="true" />}
             {spec.readings.map((m, k) => m.pin && <span key={m.key} className={'sv-pin ' + (m.status === 'to_verify' ? 'v' : 'ok') + (selected.has(m.key) ? ' sel' : '')} style={{ left: m.pin[0] + '%', top: m.pin[1] + '%' }} title={m.label}>{k + 1}</span>)}
           </div>
         </div>)}
