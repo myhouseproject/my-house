@@ -4,6 +4,10 @@
 // (status/intent/source) through dispatch opts – protected values resist weaker claims (sdk/claims.ts).
 import type { Pt } from '../../kernel/api';
 
+/** Additive: the definition of a wall type that is not in the plan yet (a Catalog type from a connected TypeLibrary).
+ *  `floorplan.addWall` / `setWallType` copy it into the plan on first use, like a default-library type. */
+export interface WallTypeDef { id: string; name: string; priority: number; layers: { name: string; material: string; thickness: number; fn: 'core' | 'finish' | 'insulation' | 'membrane' | 'air' }[] }
+
 export interface FloorplanCommands {
   // existing (R0) – kept
   'floorplan.moveWall': { wall: string; delta: number };
@@ -12,10 +16,10 @@ export interface FloorplanCommands {
   'floorplan.moveOpening': { opening: string; delta: number };
   'floorplan.setOpeningParam': { opening: string; param: 'along' | 'width' | 'sill' | 'head' | 'depth'; value: number; expression?: string };
   // walls
-  'floorplan.addWall': { id?: string; group?: string; kind: 'exterior' | 'structural' | 'partition' | 'column'; type: string; a: Pt; b: Pt; reference?: 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1'; snapA?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; snapB?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; chainFix?: { wall: string; reference?: 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1'; type?: string }[] };
+  'floorplan.addWall': { id?: string; group?: string; kind: 'exterior' | 'structural' | 'partition' | 'column'; type: string; a: Pt; b: Pt; reference?: 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1'; snapA?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; snapB?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; chainFix?: { wall: string; reference?: 'axis' | 'core:-1' | 'core:1' | 'finish:-1' | 'finish:1'; type?: string }[]; typeDef?: WallTypeDef };
   'floorplan.deleteElements': { ids: string[] };
   'floorplan.splitWall': { wall: string; at: number };            // distance from wall start
-  'floorplan.setWallType': { wall: string; type: string };
+  'floorplan.setWallType': { wall: string; type: string; typeDef?: WallTypeDef };
   'floorplan.setLayer': { wall: string; key: string; value: number; expression?: string };   // key 'finish:-1'
   'floorplan.setWallHeights': { wall: string; base?: number; top?: number };
   /** Additive (UX R2): move one end of a wall – to a point, to a length (the solved length as shown, measured from the

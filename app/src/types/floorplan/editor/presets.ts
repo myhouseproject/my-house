@@ -30,6 +30,11 @@ export function presetOf(t: Pick<WallType, 'id' | 'name' | 'priority'> & { layer
 
 export const WALL_TYPES: WallTypePreset[] = DEFAULT_WALL_TYPES.map(presetOf);
 
+/** `typeDef` for a command that uses a Catalog type, so the plan copies it on first use (else {}). */
+export const typeDefOf = (t: WallTypePreset | undefined) => (t?.catalog
+  ? { typeDef: { id: t.id, name: t.name.pl, priority: t.priority, layers: t.layers.map(l => ({ name: l.name, material: l.material, thickness: l.thickness, fn: l.fn })) } }
+  : {});
+
 export const OPENING_PRESETS: OpeningPreset[] = [
   ...DEFAULT_OPENING_TYPES.map(o => {
     const door = o.kind === 'door', sill = door || /taras/i.test(o.id) ? 0 : 850;

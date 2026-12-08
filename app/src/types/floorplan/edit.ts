@@ -58,8 +58,17 @@ export class Edit {
   levelId(): string { const s = this.ctx.component.settings?.level; return (typeof s === 'string' && this.pp.levels.levels.some(l => l.id === s)) ? s : this.pp.levels.levels[0].id; }
   level() { const id = this.levelId(); return this.pp.levels.levels.find(l => l.id === id)!; }
   /** Make sure a wall type is in the plan library (copied from the default library when needed). */
-  ensureType(id: string): void {
+  /** Copy a wall type into the plan on first use: from the plan's own types (a mirrored '<id>~' variant), from `def`
+   *  (a Catalog type carried with the command; it wins over a default type of the same id) or from the default library. */
+  ensureType(id: string, def?: { id: string; name: string; priority: number; layers: { name: string; material: string; thickness: number; fn: WallType['layers'][number]['fn'] }[] }): void {
     if (this.pp.walls.types.some(t => t.id === id)) return;
+    const base = id.endsWith('~') ? id.slice(0, -1) : id;
+    if (def && def.id === base && !this.pp.walls.types.some(t => t.id === base)) {
+      if (!def.layers.some(l => l.fn === 'core')) throw new Error(`${def.id}: a wall type needs a core layer`);
+      this.pp.walls.types.push({ id: def.id, name: def.name, priority: def.priority, source: 'library', layers: def.layers.map(l => ({ name: l.name, material: l.material, fn: l.fn, thickness: param(l.thickness, 'project') })) });
+      this.touch('walls');
+      if (id === base) return;
+    }
     const lib = new Map<string, WallType>(DEFAULT_WALL_TYPES.map(t => [t.id, t]));
     for (const t of this.pp.walls.types) lib.set(t.id, { ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value, status: l.thickness.status } })) });
     const t = lookupType(lib, id);

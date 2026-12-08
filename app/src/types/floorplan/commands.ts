@@ -25,6 +25,8 @@ const Face = z.object({ wall: z.string(), side: Side, face: z.enum(['core', 'fin
 const Kind = z.enum(['exterior', 'structural', 'partition', 'column']);
 const Ref = z.enum(['axis', 'core:-1', 'core:1', 'finish:-1', 'finish:1']);
 const Fn = z.enum(['core', 'finish', 'insulation', 'membrane', 'air']);
+/** Additive: a Catalog wall type carried with the command that first uses it (copied into the plan by Edit.ensureType). */
+const TypeDef = z.object({ id: z.string().min(1), name: z.string(), priority: z.number().finite(), layers: z.array(z.object({ name: z.string(), material: z.string(), thickness: z.number().finite().nonnegative(), fn: Fn })).min(1) });
 const OKind = z.enum(['window', 'door', 'passage', 'niche']);
 const len = z.number().finite();
 const pos = z.number().finite().positive();
@@ -152,11 +154,11 @@ export const addWall = defineCommand<C['floorplan.addWall']>({
   type: 'floorplan.addWall',
   schema: z.object({ id: z.string().min(1).optional(), group: z.string().optional(), kind: Kind, type: z.string().min(1), a: Pt, b: Pt, reference: Ref.optional(), snapA: Face.optional(), snapB: Face.optional(),
     // additive (B4): walls drawn earlier in the same chain take the side decided by this wall (exterior face out)
-    chainFix: z.array(z.object({ wall: z.string(), reference: Ref.optional(), type: z.string().min(1).optional() })).optional() }),
+    chainFix: z.array(z.object({ wall: z.string(), reference: Ref.optional(), type: z.string().min(1).optional() })).optional(), typeDef: TypeDef.optional() }),
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts);
     const id = e.fresh(p.id, PREFIX[p.kind]);
-    e.ensureType(p.type);
+    e.ensureType(p.type, p.typeDef);
     for (const s of [p.snapA, p.snapB]) if (s) e.wall(s.wall);
     const a: [number, number] = [r1(p.a[0]), r1(p.a[1])], b: [number, number] = [r1(p.b[0]), r1(p.b[1])];
     if (a[0] === b[0] && a[1] === b[1]) throw new Error('Wall of zero length');
@@ -176,7 +178,7 @@ export const addWall = defineCommand<C['floorplan.addWall']>({
     for (const f of p.chainFix ?? []) {
       const x = e.wall(f.wall);
       if (f.reference) x.reference = f.reference;
-      if (f.type) { e.ensureType(f.type); x.type = f.type; }
+      if (f.type) { e.ensureType(f.type, p.typeDef); x.type = f.type; }
     }
     e.touch('walls');
     splitRooms(e, parts);                  // a wall across a room: room stays on the larger part, new room for the rest
@@ -251,8 +253,8 @@ export const splitWall = defineCommand<C['floorplan.splitWall']>({
 });
 
 export const setWallType = defineCommand<C['floorplan.setWallType']>({
-  type: 'floorplan.setWallType', schema: z.object({ wall: z.string(), type: z.string().min(1) }),
-  update: (ctx, parts, p) => { const e = new Edit(ctx, parts); e.ensureType(p.type); e.wall(p.wall).type = p.type; return e.touch('walls').done(); },
+  type: 'floorplan.setWallType', schema: z.object({ wall: z.string(), type: z.string().min(1), typeDef: TypeDef.optional() }),
+  update: (ctx, parts, p) => { const e = new Edit(ctx, parts); e.ensureType(p.type, p.typeDef); e.wall(p.wall).type = p.type; return e.touch('walls').done(); },
   describe: (p, l) => L(l, `Typ ${p.wall} = ${p.type}`, `${p.wall} type = ${p.type}`),
   examples: parts => firstWall(parts).map(w => ({ wall: w.id, type: w.kind === 'partition' ? 'DZ-12' : 'WN-SIL18' })),
 });
