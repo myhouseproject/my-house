@@ -69,7 +69,8 @@ export class TransformTool implements Tool {
       this.emit({ op: 'rotate', about: a, angleDeg: ang }); this.pts = []; return null;
     }
     if (v.count !== undefined) { const c = parseNumber(v.count); if (c === null || c < 1 || !Number.isInteger(c)) return t('Liczba całkowita ≥ 1', 'Integer ≥ 1'); this.count = c; }
-    let dir: Pt = this.cursor && dist(this.cursor, a) > 1 ? axisDir(norm(sub(this.cursor, a))) : [1, 0];
+    let dir: Pt = this.cursor && dist(this.cursor, a) > 1 ? norm(sub(this.cursor, a)) : [1, 0];
+    if (v.dist !== undefined) dir = axisDir(dir);            // a typed distance along a nearly straight cursor runs on the axis
     if (v.angle !== undefined) { const g = parseNumber(v.angle); if (g === null) return t('Kąt w stopniach', 'Angle in degrees'); dir = fromScreenAngle(g); }
     let len = this.cursor ? dist(this.cursor, a) : 0;
     if (v.dist !== undefined) { const r = parseLengthExpr(v.dist); if (!r.ok) return r.error[l]; len = r.relative ? len + r.mm : r.mm; }

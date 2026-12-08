@@ -1,7 +1,8 @@
 // Room separator tool (house test: split the kitchen from the living room without a wall). A separator is a line
 // with no thickness that divides one closed area into two rooms (Revit "room separation line", ArchiCAD zone
 // boundary). Click the start, then click the end or type the length ⏎ (Tab → angle); End = to the next wall.
-// An end that stops in the open room is carried on to the next wall along the line – a separator that touches no
+// An end that stops in the open room is carried on to the next wall along the line (one clicked outside the
+// building is trimmed back to the wall it crossed) – a separator that touches no
 // wall divides nothing. One floorplan.addSeparator per line; the room stays on the larger part and the other part
 // gets a new room (same rule as a new wall).
 import type { PlanSolution } from '../../../../kernel/api';
@@ -36,8 +37,11 @@ export function reachWalls(sol: PlanSolution, seps: readonly StoredSeparator[], 
   const reach = (p: Pt, from: Pt): Pt => {
     if (touches(sol, seps, p)) return p;
     const hit = toNextWall(sol, p, norm(sub(p, from)));
-    if (!hit) { free++; return p; }
-    return rpt(hit.at);
+    if (hit) return rpt(hit.at);
+    // clicked just outside the building: trim back to the first wall the line crosses on its way in
+    const back = toNextWall(sol, p, norm(sub(from, p)));
+    if (back && back.t < dist(p, from)) return rpt(back.at);
+    free++; return p;
   };
   const a2 = reach(a, b), b2 = reach(b, a);
   return { a: a2, b: b2, free };

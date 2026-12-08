@@ -174,6 +174,37 @@ describe('Mirror keeps rooms', () => {
   });
 });
 
+describe('review findings', () => {
+  it('rotating by 30° keeps every room (attached ends of walls that turn slanted become points)', () => {
+    const s = house(), before = s.sol();
+    s.run('floorplan.transform', { ids: [...before.walls.map(w => w.id), ...before.rooms.map(r => r.id)], op: 'rotate', about: [0, 0], angleDeg: 30 });
+    const after = s.sol();
+    expect(after.problems.filter(p => p.severity === 'error')).toEqual([]);
+    expect(areas(after).map(a => Math.round(a * 10))).toEqual(areas(before).map(a => Math.round(a * 10)));
+  });
+  it('mirroring one wall about its own line leaves an unselected wall attached to the face that looks at it', () => {
+    const s = house();
+    const y0 = wall(s.sol(), 'W6').a[1];
+    s.run('floorplan.transform', { ids: ['W5'], op: 'mirror', axis: { a: [0, 4000], b: [1, 4000] } });
+    expect(wall(s.sol(), 'W6').a[1]).toBe(y0);
+  });
+  it('a slanted wall ending on a face near a corner stays inside the building', () => {
+    const { s, t } = outline();
+    t.up(pi([3000, 2840])); t.up(pi([460, 300], { wall: 'W4', side: 1 })); t.endChain();
+    const w = s.sol().walls.at(-1)!;
+    expect(Math.min(...w.outline.map(p => p[1]))).toBeGreaterThanOrEqual(0);
+  });
+  it('a separator clicked just outside the building is trimmed back to the wall, without a warning', () => {
+    const { s } = outline();
+    s.run('floorplan.addRoom', { number: 1, name: 'Open plan', seed: [3000, 3000] });
+    const t = new SeparatorTool(s.ctx, () => storedSeparators(s.c.parts));
+    t.up(pi([460, 5000])); t.up(pi([12300, 5000]));
+    expect(storedSeparators(s.c.parts)[0].b[0]).toBeLessThanOrEqual(12000);
+    expect(s.notes).toEqual([]);
+    expect(s.sol().rooms).toHaveLength(2);
+  });
+});
+
 describe('room separator: kitchen and living room without a wall', () => {
   it('a line drawn across an open room divides it into two rooms; the room keeps the larger part', () => {
     const { s } = outline();
