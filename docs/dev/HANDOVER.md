@@ -1,0 +1,109 @@
+# Handover — how this project is run (for a coordinator or a new session)
+
+State as of 2026-12-08, main at or after PR #96. Read this together with `AGENTS.md`,
+`docs/design/ux-v2.md`, `docs/design/ux-v2-plan.md`, `docs/design/backlog-v2.csv` and `docs/dev/editor-contract.md`.
+
+## Where we are
+
+- **V2 rework, waves 1–4: done.** S0, S1a, S1b, S2, S3, S4a–c, S5, S6a–e and S6p are merged. Every editor runs on the frozen
+  editor contract (`sdk/chrome.ts` v1.0).
+- **Since then, also merged:**
+  - per-part undo (#92);
+  - two rounds of fixes from architect acceptance run 5 (#93, #94);
+  - halls count as usable area (#95);
+  - the boot bundle trim (#96).
+- **Still to do for V2.0, in order:**
+  1. **S7 cleanup:** retire the legacy UI code. See `docs/dev/LEGACY_RETIREMENT.md` and the S7 section of the plan.
+  2. **A final home-architect acceptance run** (`home-architect` agent) against the V2.0 exit criteria in `backlog-v2-summary.md`.
+  3. **Release V2.0.**
+- **Next, V2.1:** start with epic **E35 External sources**. The first two connectors are a generic feed-file connector
+  (CSV/JSON/URL, for shop and manufacturer feeds and the owner's own price lists) and the free Bimstore public API.
+  After that come BIMobject (needs an approved developer account) and Sekocenbud (needs a licence). Products already
+  carry `source` (ProductRef 1.2).
+- **The owner's own house project lives outside the repo.** It is being built in four versions: (1) the building permit
+  design, (2) the interior design, (3) the house as built, (4) purchases. This is private data; see "Rules" below.
+  The purchases version needs cost estimates and purchase tracking, which are still a planned stub (`types/costs`).
+
+## Rules the owner set (binding)
+
+- **The repo contains only code.** No project data: no YAML projects, PDFs, photos, measurements, addresses,
+  coordinates or `.myhouse.json` bundles (AGENTS.md rule 1). The owner's house files never go into git, artifacts or
+  the deployed site.
+- **The UI is English-first.** Translation comes later. Use the v2 vocabulary: Project, Project part, Element,
+  Dependency, "To fix" (regulation) / "To consider" (good practice). No data-platform jargon in Basic.
+- **Merging:** merge PRs once CI is green, without asking the owner. Push with `git -c push.negotiate=true push`;
+  create and merge PRs with `gh api`.
+- **Every stage must pass all the gates:**
+  - typecheck, vitest and build;
+  - `bundle-size.mjs` (boot ≤ 310 KB gz, each `types/*` folder ≤ 28 KB, shell ≤ 300 KB);
+  - e2e on desktop and on phone;
+  - the a11y audit with zero violations;
+  - the `host-canvas` e2e (canvas share ≥ 60 % with the pane open, ≥ 80 % with it closed, at 1440×900).
+- **After the gates:**
+  1. A code review agent checks the work. Every review so far has found real bugs; fix them before merging.
+  2. After each wave, the home-architect agent tests the deployed build hands-on.
+- **Pace:** two agents at a time. Four in parallel used up the weekly usage limit in about five days.
+- **Ask the owner one question at a time, and keep updates short.**
+
+## Product decisions already taken (don't reopen without the owner)
+
+- **The five v2 decisions:**
+  - "Project parts" (walls and windows are "elements").
+  - Basic/Pro density only, Basic by default, remembered per user.
+  - Stages depend on the starting point. Renovation has three: Measurement → Finishes → Quantities and documents.
+    Stages never lock a part.
+  - Control-border token `#7D8694`.
+  - Phone does only measure, view (incl. 3D), comments and the project overview. Everything else shows "Open on a
+    computer".
+- **Undo is per part** (`runtime/partUndo.ts`).
+  - Changesets that span several parts are undone as one unit.
+  - Every undo is validated by replaying the later changesets, and refused if the result would differ.
+  - Each toast's or notice's Undo undoes its own changeset (`shell/undoBind.ts`).
+  - Inside an editor, Ctrl K's Undo steps per part.
+  - Open questions: redo is not kept across a reload, and conflicts are detected per part, not per field.
+- **Area classes (PN-ISO 9836, labelled "verify"):**
+  - Usable = main + auxiliary. Auxiliary includes the garage in a dwelling, storage, laundry, and also halls,
+    corridors and vestibules (owner decision, Polish single-family practice).
+  - Service area = boiler and plant rooms.
+  - Circulation = stair flights and stairwells only.
+  - A main use in the room name wins.
+- **Garage entrance minimum: 2.60 m wide.** This is an owner-confirmed requirement (`RuleMeta.ownerConfirmed`) and is
+  cited next to the WT reference.
+- **Boundary distances (site):**
+  - Measured wall by wall. Each plot side has a role: neighbouring building plot, or road (a road side has no WT
+    minimum).
+  - A wall with windows or doors below 4 m is always "To fix".
+  - Exceptions for blank walls: local-plan allowances (1.5 m or on the boundary), and plots up to 16 m wide.
+  - The "no 16×16 m square" relaxation is unverified, so it gives only "To consider".
+  - The "Move away" fix is simulated first and offered only when it actually clears the side.
+- **Doors:**
+  - A door is a garage door only when it opens into a garage room and is at least `DERIVED.vehicleDoorMin_mm` wide.
+    Otherwise a door with no hinged leaf is a sliding door.
+  - One swing definition is used everywhere.
+  - Display names are derived only from exact default-library names, at display time. User names and output hashes
+    don't change.
+- **Number format:** English in drawings (3,494.2 mm, ±0.00).
+- **Data contracts:**
+  - Additive changes bump the minor version and keep the old version registered (AGENTS.md rule 3).
+  - Display-only changes must not alter output payloads, because that would mark every pinned consumer as changed.
+- **Regulations:**
+  - WT 2026 paragraph numbers are only partly verified. Keep the "verify" markers until they are checked against the
+    official text.
+  - Prefer "To consider" when an exception could apply but the data cannot confirm it.
+
+## How work is organised
+
+- **Stages and briefs:**
+  - Each stage owns files (see the plan's ownership table); anything outside them is logged in
+    `docs/dev/INTERFACE_REQUESTS.md`.
+  - Stage briefs live in the plan; the review checklists are in the PR history (#64–#96).
+- **Agents work in git worktrees** with `node_modules` symlinked from `/home/claude/my-house/app/node_modules`. e2e and
+  a11y need `PUPPETEER_CORE=/tmp/pt/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js`.
+- **Known flaky timing tests under machine load:**
+  - the floor plan's "200 walls < 8 ms";
+  - the kernel's "40-wall solve < 30 ms";
+  - the occasional engine bench regression on CI.
+
+  Re-run once. If one fails twice, look into it.
+- **Reviews and acceptance runs are reported as messages, not files.** Keep a short findings file outside the repo
+  for the next round when a run is large.
