@@ -135,11 +135,12 @@ export function sectionDrawing(partIn: SectionPart, B: BuildingIn | undefined): 
     b.text('note', [0, 0], part.cut ? dt('d.noBuilding') : dt('d.noCut'), { size: 3.5, anchor: 'start' });
     return { ...b.drawing({ title: dt('d.section', { name: part.name }), yUp: true }), bounds: [0, -500, 8000, 3000] };
   }
-  const { a, b: bb } = part.cut;
+  // viewer looks to the left of a→b on the y-down plan. Flip turns the viewer round, so the drawing is also mirrored
+  // (rebuild bug 8): looking the other way, the cut line runs b→a from the viewer's left to right.
+  const { a, b: bb } = part.flip ? { a: part.cut.b, b: part.cut.a } : part.cut;
   const L = Math.hypot(bb[0] - a[0], bb[1] - a[1]) || 1;
   const u: P = [(bb[0] - a[0]) / L, (bb[1] - a[1]) / L];
-  // viewer looks to the left of a→b on the y-down plan; flip swaps
-  const look: P = part.flip ? [-u[1], u[0]] : [u[1], -u[0]];
+  const look: P = [u[1], -u[0]];
   const sOf = (p: P) => dot([p[0] - a[0], p[1] - a[1]], u), depthOf = (p: P) => dot([p[0] - a[0], p[1] - a[1]], look);
   const at = (t: number): P => [a[0] + (bb[0] - a[0]) * t, a[1] + (bb[1] - a[1]) * t];
   const maxDepth = part.depth_mm ?? Infinity;
@@ -295,21 +296,26 @@ export function sectionDrawing(partIn: SectionPart, B: BuildingIn | undefined): 
     if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: dt('d.roof', { id: frag(r.urn) }), status: r.status });
   }
   if (!Number.isFinite(sMin)) { sMin = 0; sMax = L; }
+  // marks and the height chain go outside everything drawn (the ground line excepted) – a cut line longer than the building also shows walls
+  // beyond it, and the labels must not print over them (rebuild bug 15)
+  let xMin = sMin, xMax = sMax;
+  for (const i of b.items) for (const p of i.points) { if (p[0] < xMin) xMin = p[0]; if (p[0] > xMax) xMax = p[0]; }
   ground(b, sMin, sMax, terrain, outer);
   vdims.push(terrain);
   marks.push({ z: terrain, label: dt('d.ground') });
-  levelMarks(b, levels, sMin, sMax);
-  sideMarks(b, marks, sMin, levels, part);
+  levelMarks(b, levels, xMin, xMax);
+  sideMarks(b, marks, xMin, levels, part);
   // height chain on the right
   const zs = thinChain([...new Set(vdims.map(z => Math.round(z)))].sort((p, q) => p - q), CHAIN_GAP * templateOf(part.template).scale);
-  b.chain('dims', zs.map(z => [sMax + 900, z] as P), -6, part.units, -14);
+  b.chain('dims', zs.map(z => [xMax + 900, z] as P), -6, part.units, -14);
   const sc = templateOf(part.template).scale;
   legendAt.slice(0, 1).forEach(g => {
-    const lx = sMax + 900 + 22 * sc, ly = g.z + 4 * sc;
+    const lx = xMax + 900 + 22 * sc, ly = g.z + 4 * sc;
     b.line('roofLayers', [g.x, g.z], [lx - 1 * sc, ly - 1 * sc], 'thin', { cat: 'annotation' });
     g.lines.forEach((tx, i) => b.text('roofLayers', [lx, ly - i * 3.3 * sc], tx, { size: 2, anchor: 'start', baseline: 'middle', cat: 'annotation', pick: g.urn }));
   });
-  for (const nt of part.notes) b.text('notes', nt.at, nt.text, { size: 2.5, anchor: 'start' });
+  // notes are stored in the unflipped drawing's coordinates: a flipped (mirrored) section mirrors them too
+  for (const nt of part.notes) b.text('notes', part.flip ? [L - nt.at[0], nt.at[1]] : nt.at, nt.text, { size: 2.5, anchor: part.flip ? 'end' : 'start' });
   titleBlock(b, (sMin + sMax) / 2, title, part.template);
   const st = weakest([B.status, ...B.roofs.map(r => r.status)]);
   return declutterOpenings(applyTemplate(b.drawing({ title: dt('d.section', { name: part.name }), yUp: true, datum: datumText(part), ...(st ? { status: st } : {}), ...(assumed.length ? { assumed } : {}) }), part.template), part.template);
@@ -376,6 +382,9 @@ export function elevationBearing(dir: Dir, northDeg = 0, axisDeg = 0): number {
   const snapped = axisDeg + DIRS[dir] + k * 90;
   return ((snapped % 360) + 360) % 360;
 }
+
+/** The section's deprecated own north is set (not 0) and differs from the project north. */
+export const ownNorthIgnored = (own: number, project: number) => { const d = (((own - project) % 360) + 360) % 360; return own !== 0 && Math.min(d, 360 - d) > 0.05; };
 
 /** Viewing direction (plan, y down) for the façade facing `dir`: the viewer stands on that side looking at the house.
  *  `axisDeg` (the building axis) snaps the view square to the walls; omit it for the raw compass direction. */

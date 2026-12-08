@@ -198,10 +198,19 @@ export function CommandSearch() {
   );
 }
 
-export async function downloadBundle(runtime: { exportBundle(): Promise<Blob> }) {
+/** Export file name: the project's name and the date (rebuild bug 16), `projekt <date>` without a single project.
+ *  Characters that file systems refuse are replaced; Polish letters stay. */
+export function bundleFileName(projectName: string | undefined, date = new Date()): string {
+  const base = (projectName ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim().replace(/^[.\s-]+|[.\s-]+$/g, '').slice(0, 80) || 'projekt';
+  return `${base} ${date.toISOString().slice(0, 10)}.myhouse.json`;
+}
+
+export async function downloadBundle(runtime: { exportBundle(): Promise<Blob>; getSnapshot?: () => { current: { workspace: { name: string } } | null; workspaces: readonly unknown[] } }) {
   const blob = await runtime.exportBundle();
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `projekt-${new Date().toISOString().slice(0, 10)}.myhouse.json`;
+  // the bundle holds every project in this browser: it carries a project's name only when that is the only one
+  const snap = runtime.getSnapshot?.();
+  a.href = URL.createObjectURL(blob); a.download = bundleFileName(snap && snap.workspaces.length === 1 ? snap.current?.workspace.name : undefined);
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

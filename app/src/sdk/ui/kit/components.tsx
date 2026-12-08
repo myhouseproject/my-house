@@ -227,8 +227,19 @@ function useFocusTrap(ref: React.RefObject<HTMLElement>, active: boolean, onClos
       if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
       else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
     };
+    // focus lost to the page (e.g. the focused Apply button became disabled): Escape still closes the topmost dialog
+    // (rebuild bug 12)
+    const lost = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !el) return;
+      const a = document.activeElement;
+      if (a && a !== document.body && a !== document.documentElement) return;
+      const all = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (all[all.length - 1] !== el) return;
+      e.stopPropagation(); onClose();
+    };
     el?.addEventListener('keydown', key);
-    return () => { el?.removeEventListener('keydown', key); prev?.focus?.(); };
+    document.addEventListener('keydown', lost);
+    return () => { el?.removeEventListener('keydown', key); document.removeEventListener('keydown', lost); prev?.focus?.(); };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

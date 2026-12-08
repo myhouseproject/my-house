@@ -155,11 +155,20 @@ function RoomProps(p: PlanPropsInput & { id: string }) {
 }
 
 // ---------- wall ----------
+/** A mirrored type ('<id>~', the same layers turned round) is the same choice as its base type in the lists (rebuild
+ *  bug 13): the list shows the base type's name, never the raw id. */
+export const baseTypeId = (id: string) => (id.endsWith('~') ? id.slice(0, -1) : id);
+export function wallTypeOptions(types: readonly { id: string; name: { en: string } }[], current: string): { value: string; label: string }[] {
+  const opts = types.filter(x => !x.id.endsWith('~')).map(x => ({ value: x.id, label: x.name.en }));
+  const cur = baseTypeId(current);
+  if (cur && !opts.some(o => o.value === cur)) opts.push({ value: cur, label: types.find(x => x.id === current)?.name.en ?? cur });
+  return opts;
+}
 function WallProps(p: PlanPropsInput & { id: string }) {
   const { locale } = p, w = wallOf(p.sol, p.id)!, ps = p.params.get(w.id) ?? {}, f = frame(w);
   const openings = p.sol.openings.filter(x => x.host === w.id);
   const types = p.wallTypes ?? WALL_TYPES;
-  const typeOptions = [...types.filter(x => !x.id.endsWith('~')).map(x => ({ value: x.id, label: x.name.en })), ...(!types.some(x => x.id === w.type) ? [{ value: w.type, label: w.type }] : [])];
+  const typeOptions = wallTypeOptions(types, w.type);
   const layerRows = layerFields(w.layers);
   const th = wallU(w.layers.map(l => ({ material: l.material, fn: l.fn, thickness_mm: l.thickness.v })));
   const axisAligned = Math.abs(f.dir[0]) < 1e-9 || Math.abs(f.dir[1]) < 1e-9;
@@ -169,7 +178,7 @@ function WallProps(p: PlanPropsInput & { id: string }) {
   return <>
     <FieldHeader title={`Wall ${w.id}`} kind={KIND_LABEL[w.kind]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(w.id))} urn={w.id} locale={locale} /></FieldHeader>
     <PropsSection tier="main">
-      <Select label="Wall type" value={w.type} disabled={p.readOnly} options={typeOptions} onChange={v => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v, ...typeDefOf(types.find(x => x.id === v)) } })} />
+      <Select label="Wall type" value={baseTypeId(w.type)} disabled={p.readOnly} options={typeOptions} onChange={v => v !== baseTypeId(w.type) && p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v, ...typeDefOf(types.find(x => x.id === v)) } })} />
       <NumberField label="Length" value={w.length.v} unit={p.units} locale={locale} min={10} allowRelative readOnly={p.readOnly} {...{ [FOCUS_ATTR]: 'main' }}
         onCommit={(v, i) => { const len = i.relative ? w.length.v + v : v; if (len >= 10) p.emit({ type: 'floorplan.setWallEnd', payload: { wall: w.id, end: 'end', length: Math.round(len * 10) / 10, expression: i.expression } }, typedStatus(w)); }} />
       <NumberField label="Core thickness" value={core.value} unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
@@ -259,14 +268,14 @@ function MultiProps(p: PlanPropsInput) {
   const counts = new Map<string, number>(); for (const id of selection) counts.set(kind(id), (counts.get(kind(id)) ?? 0) + 1);
   const KN: Record<string, string> = { wall: 'walls', opening: 'openings', room: 'rooms', frozen: 'frozen', other: 'other' };
   const common = (vals: number[]) => (vals.every(v => Math.abs(v - vals[0]) < 0.05) ? vals[0] : null);
-  const thick = common(walls.map(w => w.thickness.v)), type = walls.every(w => w.type === walls[0]?.type) ? walls[0]?.type ?? '' : '';
+  const thick = common(walls.map(w => w.thickness.v)), type = walls.every(w => baseTypeId(w.type) === baseTypeId(walls[0]?.type ?? '')) ? walls[0]?.type ?? '' : '';
   return <>
     <FieldHeader title={`${selection.length} selected`} kind={[...counts].map(([k, n]) => `${n} ${KN[k] ?? k}`).join(', ')} />
     <PropsSection tier="main">
       {walls.length > 0 && <>
-        <Select label="Wall type" value={type} disabled={p.readOnly} placeholder={type ? undefined : '— mixed —'}
-          options={[...(p.wallTypes ?? WALL_TYPES).filter(x => !x.id.endsWith('~')).map(x => ({ value: x.id, label: x.name.en })), ...(type && !(p.wallTypes ?? WALL_TYPES).some(x => x.id === type) ? [{ value: type, label: type }] : [])]}
-          onChange={v => { if (v) walls.forEach(w => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v, ...typeDefOf((p.wallTypes ?? WALL_TYPES).find(x => x.id === v)) } })); }} />
+        <Select label="Wall type" value={baseTypeId(type)} disabled={p.readOnly} placeholder={type ? undefined : '— mixed —'}
+          options={wallTypeOptions(p.wallTypes ?? WALL_TYPES, type)}
+          onChange={v => { if (v) walls.filter(w => baseTypeId(w.type) !== v).forEach(w => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v, ...typeDefOf((p.wallTypes ?? WALL_TYPES).find(x => x.id === v)) } })); }} />
         <NumberField label="Thickness" value={thick} emptyText="— mixed —" unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
           onCommit={(v, i) => walls.forEach(w => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(w.thickness)))} />
       </>}
