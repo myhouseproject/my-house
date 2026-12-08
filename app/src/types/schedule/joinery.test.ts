@@ -57,12 +57,13 @@ describe('room schedule: PN-ISO 9836 classes and floor finish', () => {
       ['Pokój nad garażem', 'Usable – main'], ['Sypialnia przy holu', 'Usable – main'],
       ['Garaż', 'Usable – auxiliary'], ['Schowek pod schodami', 'Usable – auxiliary'], ['Pralnia', 'Usable – auxiliary'], ['Garderoba', 'Usable – auxiliary'], ['Spiżarnia', 'Usable – auxiliary'],
       ['Kotłownia', 'Service'], ['Boiler room', 'Service'], ['Pomieszczenie techniczne', 'Service'],
-      ['Hol', 'Circulation'], ['Korytarz', 'Circulation'], ['Klatka schodowa', 'Circulation'], ['Wiatrołap', 'Circulation'],
+      ['Hol', 'Usable – auxiliary'], ['Korytarz', 'Usable – auxiliary'], ['Klatka schodowa', 'Circulation'], ['Wiatrołap', 'Usable – auxiliary'], ['Schody', 'Circulation'],
     ];
     for (const [n, c] of cases) expect([n, AREA_CLASS_NAME[areaClass(n)]]).toEqual([n, c]);
     expect(usableArea({ name: 'Garage', area_m2: 20, area_h220_m2: 20, area_h140_220_m2: 0 })).toBe(20);   // auxiliary counts
     expect(usableArea({ name: 'Kotłownia', area_m2: 6, area_h220_m2: 6, area_h140_220_m2: 0 })).toBe(0);
-    expect(usableArea({ name: 'Hol', area_m2: 8, area_h220_m2: 8, area_h140_220_m2: 0 })).toBe(0);
+    expect(usableArea({ name: 'Hol', area_m2: 8, area_h220_m2: 8, area_h140_220_m2: 0 })).toBe(8);
+    expect(usableArea({ name: 'Schody', area_m2: 4, area_h220_m2: 4, area_h140_220_m2: 0 })).toBe(0);
     expect(usableArea({ name: 'Bedroom', area_m2: 20, area_h220_m2: 12, area_h140_220_m2: 6 })).toBe(15);   // headroom rule
   });
   it('the levels schedule and the room schedule give the same usable area', async () => {

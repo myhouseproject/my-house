@@ -71,18 +71,21 @@ export function joineryRows(tables: Record<string, Record<string, unknown>[]>): 
 // ---------- rooms: PN-ISO 9836 area classes ----------
 // Reading of PN-ISO 9836 (labels say "verify"): usable area = main (habitable rooms, kitchen, bathroom, WC, other main
 // rooms) + auxiliary (garage in a dwelling, storage, laundry, wardrobe, pantry); service area = boiler, plant and
-// technical installation rooms; circulation = hall, corridor, stairs, lobby. Service and circulation are not usable area.
+// technical installation rooms; circulation = stair flights and stairwells. Service and circulation are not usable area.
+// Owner decision (2026-12-08, architect run 5): halls, corridors, vestibules and lobbies inside the dwelling are usable
+// (auxiliary), as in Polish single-family practice; only stairs stay circulation.
 // A room named for a main use stays main whatever else its name says ("Pokój nad garażem"); only names matching no
 // main use fall to auxiliary / service / circulation, in that order of the more specific word.
 export type AreaClass = 'main' | 'auxiliary' | 'service' | 'circulation';
 export const AREA_CLASS_NAME: Record<AreaClass, string> = { main: vt('v.main'), auxiliary: vt('v.aux'), service: vt('v.service'), circulation: vt('v.circulation') };
+const STAIRS = /schod|klatk|stair/i;
 const PLANT = /kotłown|kotlown|techniczn|instalac|maszynown|wymiennikown|boiler|plant room|technical|mechanical/i;
 export function areaClass(name: unknown): AreaClass {
   const n = String(name ?? ''), uses = classifyRoom(n).uses;
   if (uses.some(u => u === 'habitable' || u === 'kitchen' || u === 'bathroom' || u === 'wc')) return 'main';
   if (PLANT.test(n)) return 'service';
   if (uses.includes('technical') || uses.includes('garage')) return 'auxiliary';
-  if (uses.includes('circulation')) return 'circulation';
+  if (uses.includes('circulation')) return STAIRS.test(n) ? 'circulation' : 'auxiliary';
   return 'main';
 }
 export const isUsable = (c: AreaClass) => c === 'main' || c === 'auxiliary';
