@@ -1,5 +1,5 @@
 // Wall drawing helpers (pure, unit-tested): walls hit along a drawing direction, snapping a typed end onto a
-// wall that it nearly reaches, "to the next wall", closing a chain on its start, and the default wall type
+// wall that it reaches (plaster tolerance only), "to the next wall", closing a chain on its start, and the default wall type
 // (exterior while the outline is drawn, partition inside a closed outline).
 import type { PlanSolution } from '../../../kernel/api';
 import type { Pt } from '../../../sdk/ui';
@@ -40,25 +40,36 @@ export function wallHits(sol: PlanSolution, from: Pt, dir: Pt, exclude: Readonly
 export interface EndSnap { t: number; at: Pt; snap: FaceData; wall: string }
 const snapOf = (from: Pt, dir: Pt, h: WallHit): EndSnap => ({ t: h.tNear, at: add(from, mul(dir, h.tNear)), snap: { wall: h.wall, side: h.side, face: 'core' }, wall: h.wall });
 
-/** Tolerance of the typed-end snap: 300 mm, or the target wall's thickness + 100 mm when that is more. */
-export const endSnapTol = (thickness: number) => Math.max(300, thickness + 100);
+/** How far before a wall's near core face a typed end may stop and still attach to it (mm): enough for the plaster
+ *  (a clear dimension typed from finish face to finish face), small enough that a typed value is never visibly moved. */
+export const TYPED_END_SNAP_MM = 30;
 
-/** A typed length that ends near (≤ tolerance before, inside, or just past) a wall crossed along the direction
- *  snaps onto that wall's near core face (the end attaches – snapB). null = keep the typed length. */
+/** A typed length is what the owner measured, so it wins (house test: typed positions were moved by up to 560 mm).
+ *  It attaches to a wall crossed along the direction only when the typed end already reaches it: at most
+ *  TYPED_END_SNAP_MM before the near core face, or inside the wall. null = keep the typed length as it is. */
 export function snapTypedEnd(sol: PlanSolution, from: Pt, dir: Pt, len: number, exclude?: ReadonlySet<string>): EndSnap | null {
-  let best: { h: WallHit; d: number } | null = null;
   for (const h of wallHits(sol, from, dir, exclude)) {
-    const d = len < h.tNear ? h.tNear - len : len > h.tFar ? len - h.tFar : 0;
-    if (d > endSnapTol(h.thickness)) continue;
-    if (!best || d < best.d) best = { h, d };
+    if (len < h.tNear - TYPED_END_SNAP_MM) return null;          // stops clearly before the nearest wall ahead
+    if (len <= h.tFar + 1) return snapOf(from, dir, h);           // reaches the wall or ends inside it
   }
-  return best ? snapOf(from, dir, best.h) : null;
+  return null;
 }
 
 /** "Do ściany": the nearest wall crossed along the direction. */
 export function toNextWall(sol: PlanSolution, from: Pt, dir: Pt, exclude?: ReadonlySet<string>): EndSnap | null {
   const h = wallHits(sol, from, dir, exclude)[0];
   return h ? snapOf(from, dir, h) : null;
+}
+
+/** Typed values follow the cursor direction; a cursor within this many degrees of horizontal/vertical means the axis
+ *  (polar tracking): a typed 12 m wall drawn with the mouse 1° off must not end 200 mm off its line (house test). */
+export const AXIS_SNAP_DEG = 3;
+/** The direction, set exactly on the nearest plan axis when it lies within AXIS_SNAP_DEG of it. */
+export function axisDir(dir: Pt): Pt {
+  const lim = Math.sin((AXIS_SNAP_DEG * Math.PI) / 180);
+  if (Math.abs(dir[1]) <= lim * Math.hypot(dir[0], dir[1])) return [Math.sign(dir[0]) || 1, 0];
+  if (Math.abs(dir[0]) <= lim * Math.hypot(dir[0], dir[1])) return [0, Math.sign(dir[1]) || 1];
+  return dir;
 }
 
 /** Does a new chain point close the polyline on its start? (needs ≥ 2 drawn walls) */

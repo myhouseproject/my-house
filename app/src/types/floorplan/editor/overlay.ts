@@ -20,24 +20,27 @@ export interface OverlayInput {
   dim: DimTarget | null;
   locale: 'pl' | 'en';
   mmPerPx: number;
+  /** Room separators (stored, not in the solution) – hover and selection outline them. */
+  separators?: readonly { id: string; a: Pt; b: Pt }[];
 }
 
 const SEL_FILL = 'rgba(30,78,140,0.30)';
 
-export function shapeOf(sol: PlanSolution, id: string): Pt[] | null {
-  return wallOf(sol, id)?.outline ?? openingOf(sol, id)?.gap ?? roomOf(sol, id)?.polygon ?? sol.frozen.find(f => f.id === id)?.footprint ?? null;
+export function shapeOf(sol: PlanSolution, id: string, separators: readonly { id: string; a: Pt; b: Pt }[] = []): Pt[] | null {
+  const s = separators.find(x => x.id === id);
+  return wallOf(sol, id)?.outline ?? openingOf(sol, id)?.gap ?? roomOf(sol, id)?.polygon ?? sol.frozen.find(f => f.id === id)?.footprint ?? (s ? [s.a, s.b] : null);
 }
 
 export function buildOverlay(o: OverlayInput): DisplayList {
   const sel: DItem[] = [], dims: DItem[] = [], snaps: DItem[] = [];
   const { sol, locale } = o;
-  if (o.hover && !o.selection.includes(o.hover)) { const s = shapeOf(sol, o.hover); if (s) sel.push({ k: 'path', pts: s, closed: true, style: { stroke: ACCENT, width: 1 } }); }
+  if (o.hover && !o.selection.includes(o.hover)) { const s = shapeOf(sol, o.hover, o.separators); if (s) sel.push({ k: 'path', pts: s, closed: true, style: { stroke: ACCENT, width: 1 } }); }
   for (const id of o.highlight ?? []) {
-    const s = shapeOf(sol, id);
+    const s = shapeOf(sol, id, o.separators);
     if (s) sel.push({ k: 'path', pts: s, closed: true, style: { fill: 'rgba(217,119,6,0.22)', stroke: '#D97706', width: 2.5, dash: [6, 3] } });
   }
   for (const id of o.selection) {
-    const s = shapeOf(sol, id);
+    const s = shapeOf(sol, id, o.separators);
     if (s) sel.push({ k: 'path', pts: s, closed: true, style: { fill: SEL_FILL, stroke: ACCENT, width: 2 } });
   }
   if (o.selection.length === 1) dims.push(...selectionDims(o));

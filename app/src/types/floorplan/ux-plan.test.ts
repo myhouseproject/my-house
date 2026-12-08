@@ -12,7 +12,7 @@ import type { PlanToolCtx, ToolOptions } from './editor/tools/context';
 import { WallTool } from './editor/tools/wall';
 import { endTarget } from './editor/tools/select';
 import { elementIds, prunedSelection } from './editor/plan';
-import { closesChain, defaultWallType, endSnapTol, snapTypedEnd, toNextWall, wallHits } from './editor/walldraw';
+import { closesChain, defaultWallType, TYPED_END_SNAP_MM, snapTypedEnd, toNextWall, wallHits } from './editor/walldraw';
 
 const meta = { schema: 'myhouse.component/1' as const, workspace: 'w', settings: {}, connectors: [], lifecycle: { created: { at: 'x', by: 'owner' as const }, modified: { at: 'x', by: 'owner' as const } } };
 function empty(): LoadedComponent {
@@ -65,14 +65,19 @@ describe('rooms follow wall commands (same command → one undo)', () => {
 
 describe('typed wall end near a wall', () => {
   const s = sol(outline());
-  it('snaps onto the wall it nearly reaches (240 mm short), with the face towards the start', () => {
+  it('attaches only when the typed end reaches the wall (plaster tolerance), with the face towards the start', () => {
     const h = wallHits(s, [4000, 0], [0, 1]);
     expect(h[0].wall).toBe('Z3');
-    const sn = snapTypedEnd(s, [4000, 0], [0, 1], h[0].tNear - 240)!;
+    const sn = snapTypedEnd(s, [4000, 0], [0, 1], h[0].tNear - 15)!;           // ends on the plaster face
     expect(sn).toMatchObject({ wall: 'Z3', snap: { wall: 'Z3', side: -1, face: 'core' } });
     expect(sn.at[1]).toBeCloseTo(h[0].tNear);
-    expect(snapTypedEnd(s, [4000, 0], [0, 1], h[0].tFar + 50)!.wall).toBe('Z3');    // just past the wall
-    expect(snapTypedEnd(s, [4000, 0], [0, 1], h[0].tNear - endSnapTol(h[0].thickness) - 10)).toBeNull();
+    expect(snapTypedEnd(s, [4000, 0], [0, 1], (h[0].tNear + h[0].tFar) / 2)!.wall).toBe('Z3');   // inside the wall
+  });
+  it('a typed length that stops short of a wall or passes it is kept (house test: typed positions were ignored)', () => {
+    const h = wallHits(s, [4000, 0], [0, 1]);
+    expect(snapTypedEnd(s, [4000, 0], [0, 1], h[0].tNear - 240)).toBeNull();
+    expect(snapTypedEnd(s, [4000, 0], [0, 1], h[0].tNear - TYPED_END_SNAP_MM - 1)).toBeNull();
+    expect(snapTypedEnd(s, [4000, 0], [0, 1], h[0].tFar + 50)).toBeNull();
     expect(snapTypedEnd(s, [4000, 0], [0, 1], 4000)).toBeNull();
   });
   it('"Do ściany" finds the next wall along the direction; walls containing the start are skipped', () => {
@@ -82,7 +87,7 @@ describe('typed wall end near a wall', () => {
     expect(toNextWall(s, [20000, 4000], [1, 0])).toBeNull();
   });
   it('the snapped end attaches (snapB) and the partition reaches the wall', () => {
-    const sn = snapTypedEnd(s, [4000, 0], [0, 1], 7760)!;
+    const sn = snapTypedEnd(s, [4000, 0], [0, 1], wallHits(s, [4000, 0], [0, 1])[0].tNear)!;
     const c = run(outline(), 'floorplan.addWall', { kind: 'partition', type: 'DZ-12', a: [4000, 0], b: sn.at, snapB: sn.snap });
     const w = sol(c).walls.at(-1)!;
     expect(Math.max(w.a[1], w.b[1])).toBeCloseTo(sn.at[1], 0);
@@ -171,11 +176,14 @@ describe('wall tool', () => {
     const s = sol(outline());
     const f = fakeCtx(s, { wallType: WALL_TYPES.find(w => w.id === 'DZ-12')! }), t = new WallTool(f.ctx);
     drive(t, [['up', [4000, 0]], ['move', [4000, 3000]]]);
-    t.typing({ length: '7760', angle: '-90' });
+    const reach = String(wallHits(s, [4000, 0], [0, 1])[0].tNear - 10);
+    t.typing({ length: '7000', angle: '-90' });
+    expect(t.fields()[0].label.pl).toBe('Długość');                    // stops short: the typed length wins
+    t.typing({ length: reach, angle: '-90' });
     expect(t.fields()[0].label.pl).toBe('Długość · do ściany Z3');
-    expect(t.submit({ length: '7760', angle: '-90' }, 'pl')).toBeNull();
+    expect(t.submit({ length: reach, angle: '-90' }, 'pl')).toBeNull();
     expect(f.sent[0].payload).toMatchObject({ a: [4000, 0], snapB: { wall: 'Z3', side: -1, face: 'core' } });
-    expect((f.sent[0].payload.b as Pt)[1]).toBeGreaterThan(7760);
+    expect((f.sent[0].payload.b as Pt)[1]).toBeGreaterThan(Number(reach));
     // End: to the next wall in the cursor direction
     drive(t, [['move', [6000, (f.sent[0].payload.b as Pt)[1]]]]);
     expect(t.actions().map(a => a.key)).toEqual(['End']);

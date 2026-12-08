@@ -27,7 +27,7 @@ import { commands as planCommands } from '../commands';
 import { resistanceOf } from '../resistance';
 import { buildPlanDisplay, doorFacts, PLAN_BG } from './display';
 import { prepare } from './emit';
-import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
+import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions, storedSeparators } from './fromLegacy';
 import { heightColor, heightItems } from './heights';
 import { heightReadings, roomHeights } from '../roomHeights';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
@@ -44,6 +44,7 @@ import { SelectTool } from './tools/select';
 import { MatchTool, TransformTool } from './tools/transform';
 import { WallTool } from './tools/wall';
 import { TraceTool } from './tools/trace';
+import { SeparatorTool } from './tools/separator';
 import { mergeCollinear } from './trace';
 import { defaultWallType } from './walldraw';
 import type { GeometryLevel } from '../model';
@@ -143,6 +144,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const toggleHeights = () => setHeightsMode(m => { try { globalThis.localStorage?.setItem('myhouse.floorplan.heights', m ? '0' : '1'); } catch { /* ignore */ } return !m; });
   const annotations = useMemo(() => storedAnnotations(parts), [parts]);
   const drivingDims = useMemo(() => storedDimensions(parts), [parts]);
+  const separators = useMemo(() => storedSeparators(parts), [parts]);
   const [snapsOn, setSnapsOn] = useState(true);
   const [snapKinds, setSnapKinds] = useState<Partial<Record<SnapKind, boolean>>>({});
   const [filter, setFilter] = useState<Set<FilterKind>>(new Set(FILTER_ALL));
@@ -155,11 +157,11 @@ export default function FloorplanEditor(props: EditorProps) {
   const [viewTick, setViewTick] = useState(0);
   const kBucket = 2 ** (Math.round(Math.log2(view.current.k) * 4) / 4);
   const list = useMemo(() => buildPlanDisplay(sol, {
-    urn, locale, k: kBucket, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, areaBefore, dimensions: drivingDims as never,
+    urn, locale, k: kBucket, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),
     ...(heightsMode ? { roomFill: (id: string) => { const h = heights.find(x => x.room === id); return h ? heightColor(h.value, h.levelDefault) : undefined; } } : {}),
     heights: placed => heightItems(sol, heights, { mode: heightsMode, locale, k: kBucket, placed }),
-  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode]);
+  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
   const traceLines = useMemo(() => mergeCollinear(underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b })))), [pages]);
@@ -228,12 +230,14 @@ export default function FloorplanEditor(props: EditorProps) {
     dimensions: () => live.current.drivingDims as never,
     alongSign: id => openingDeltaSign(live.current.parts, live.current.base, id),
     autoWallType: start => autoWallType(start),
+    separator: id => { const s = storedSeparators(live.current.parts).find(x => x.id === id); return s ? [s.a, s.b] : null; },
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   function tolMm() { return (touchRef.current ? 22 : 9) / view.current.k; }
   const tools = useMemo(() => ({
     select: new SelectTool(ctx), wall: new WallTool(ctx), opening: new OpeningTool(ctx), room: new RoomTool(ctx),
     move: new TransformTool(ctx, 'move'), copy: new TransformTool(ctx, 'copy'), rotate: new TransformTool(ctx, 'rotate'), mirror: new TransformTool(ctx, 'mirror'), array: new TransformTool(ctx, 'array'),
     match: new MatchTool(ctx), text: new TextTool(ctx), dimension: new DimensionTool(ctx), trace: new TraceTool(ctx, () => live.current.traceLines),
+    separator: new SeparatorTool(ctx, () => storedSeparators(live.current.parts)),
   }) as Record<ToolId, Tool>, [ctx]);
   const [toolId, setToolId] = useState<ToolId>('select');
   const toolRef = useRef<ToolId>('select'); toolRef.current = toolId;
@@ -325,7 +329,7 @@ export default function FloorplanEditor(props: EditorProps) {
   // ───────── view: fit, zoom, reveal ─────────
   const fitAll = useStableFn(() => { const b = unionBox(planBounds(base), underlayOn ? underlayBounds(pages) : null); api.current?.fitBox(b ?? [-1000, -1000, 9000, 7000], 0.08); });
   const fitIds = useStableFn((ids: string[]) => {
-    const pts = ids.flatMap(id => shapeOf(live.current.base, id) ?? []);
+    const pts = ids.flatMap(id => shapeOf(live.current.base, id, storedSeparators(live.current.parts)) ?? []);
     if (!pts.length) return fitAll();
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     api.current?.fitBox([Math.min(...xs) - 500, Math.min(...ys) - 500, Math.max(...xs) + 500, Math.max(...ys) + 500], 0.15);
@@ -355,7 +359,7 @@ export default function FloorplanEditor(props: EditorProps) {
   };
   /** Elements in reading order (top to bottom in 1 m bands, then left to right): arrows walk them with nothing selected. */
   const readingOrder = () => {
-    const at = (id: string) => { const pts = shapeOf(base, id) ?? []; return pts.length ? [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length] : [0, 0]; };
+    const at = (id: string) => { const pts = shapeOf(base, id, separators) ?? []; return pts.length ? [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length] : [0, 0]; };
     return [...base.rooms.map(r => r.id), ...base.walls.map(w => w.id), ...base.openings.map(o => o.id)].filter(id => filter.has(kindOf(id) as FilterKind))
       .map(id => ({ id, p: at(id) })).sort((a, b) => Math.floor(a.p[1] / 1000) - Math.floor(b.p[1] / 1000) || a.p[0] - b.p[0]).map(x => x.id);
   };
@@ -471,7 +475,7 @@ export default function FloorplanEditor(props: EditorProps) {
 
   // ───────── overlay ─────────
   const overlay = useMemo(() => buildOverlay({
-    sol, urn, selection, hover, snap, highlight: (frame?.highlight ?? []).map(u => parseUrn(u)).filter(x => !x.component || x.component === compId).map(x => x.element), tool: tool.overlay(mmPerPx), dim: toolId === 'select' ? selectTool.dim : null, locale, mmPerPx,
+    sol, urn, selection, hover, snap, highlight: (frame?.highlight ?? []).map(u => parseUrn(u)).filter(x => !x.component || x.component === compId).map(x => x.element), tool: tool.overlay(mmPerPx), dim: toolId === 'select' ? selectTool.dim : null, locale, mmPerPx, separators,
   }), [sol, urn, selection, hover, snap, tool, toolId, selectTool, locale, mmPerPx, previewCmd, viewTick, box, pending, tick, frame?.highlight]); // eslint-disable-line react-hooks/exhaustive-deps
   dimIndex.current = SpatialIndex.of({ layers: overlay.layers.filter(l => l.id === 'dims') }, mmPerPx);
 
@@ -503,6 +507,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const label = (id: string): string => {
     const r = roomOf(base, id); if (r) return r.name || r.id;
     if (wallOf(base, id)) return `Wall ${id}`;
+    if (separators.some(s => s.id === id)) return `Room separator ${id}`;
     const o = openingOf(base, id); if (o) return `${o.kind === 'window' ? 'Window' : o.kind === 'door' ? 'Door' : 'Opening'} ${id}`;
     return id;
   };
@@ -601,7 +606,7 @@ export default function FloorplanEditor(props: EditorProps) {
     const area = root.current?.closest('.ev2-canvas') as HTMLElement | null, el = root.current?.querySelector('.fp-canvas');
     let a: { x: number; y: number; width: number; height: number } | null = null;
     if (area && el && api.current && selection.length && !busy) {
-      const pts = selection.flatMap(id => shapeOf(base, id) ?? []).map(p => api.current!.toScreen(p));
+      const pts = selection.flatMap(id => shapeOf(base, id, separators) ?? []).map(p => api.current!.toScreen(p));
       if (pts.length) {
         const off = el.getBoundingClientRect(), ar = area.getBoundingClientRect();
         const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);

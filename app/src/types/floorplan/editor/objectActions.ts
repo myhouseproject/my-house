@@ -1,7 +1,7 @@
 // On-object toolbar of the floor plan (ux-v2 spec §4.3, plan S3): ≤ 4 actions on the selection plus "More" (the
 // remaining selection actions, then Delete). The same list is the canvas context menu (right click, long press,
 // Shift F10). Only actions on the selection – nothing that creates unrelated things.
-//   room     Rename · Clear height · Add window · Split            More: Move, Copy, Rotate, Mirror, Zoom to it, Delete
+//   room     Rename · Clear height · Add window · Split            More: Divide without a wall, Move, Copy, Rotate, Mirror, Zoom to it, Delete
 //   wall     Add door · Add window · Move · Length                 More: Copy, Rotate, Mirror, Array, Match properties, Zoom to it, Delete
 //   door     Flip side · Hinge left · Hinge right · Width          More: Move, Copy, Match properties, Zoom to it, Delete
 //   window   Flip side · Width · Move                              More: Copy, Match properties, Zoom to it, Delete
@@ -46,7 +46,7 @@ export function objectActions(ids: string[], d: ObjectDeps): { toolbar: ObjectTo
     const id = ids[0], kind = kindIndex(d.sol)(id), o = openingOf(d.sol, id);
     if (roomOf(d.sol, id)) {
       actions = [cmd('rename', 'Rename', ICON.edit, () => d.focusField('name')), cmd('height', 'Clear height', ICON.height, () => d.focusField('height')), tool('opening', 'Add window', 'window'), cmd('split', 'Split', ICON.wall, d.split)];
-      more = [tool('move', 'Move'), tool('copy', 'Copy'), tool('rotate', 'Rotate'), tool('mirror', 'Mirror'), zoom, del];
+      more = [tool('separator', 'Divide without a wall'), tool('move', 'Move'), tool('copy', 'Copy'), tool('rotate', 'Rotate'), tool('mirror', 'Mirror'), zoom, del];
     } else if (wallOf(d.sol, id)) {
       actions = [tool('opening', 'Add door', 'door'), tool('opening', 'Add window', 'window'), tool('move', 'Move'), cmd('length', 'Length', ICON.dimension, () => d.focusField('main'))];
       more = [tool('copy', 'Copy'), tool('rotate', 'Rotate'), tool('mirror', 'Mirror'), tool('array', 'Array'), tool('match', 'Match properties'), zoom, del];

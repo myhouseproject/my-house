@@ -40,6 +40,8 @@ export interface PlanToolCtx {
   /** Wall tool, first click of a chain: let the editor pick the default wall type for this start point
    *  (exterior outside / in an empty plan, partition inside a closed outline) unless the owner chose one. */
   autoWallType?(start: Pt): void;
+  /** A stored room separator's two points (not part of the solution), for previews of the selection. */
+  separator?(id: string): Pt[] | null;
   /** Extra overlay items of the preview (drawn by the editor). */
   setGhost?(items: DItem[]): void;
 }
