@@ -339,9 +339,40 @@ export function projectNorth(B: BuildingIn | undefined): number {
   return lv ? ((lv.northDeg! % 360) + 360) % 360 : 0;
 }
 
-/** Viewing direction (plan, y down) for the façade facing `dir`: the viewer stands on that side looking at the house. */
-export function viewDir(dir: Dir, northDeg = 0): P {
-  const ang = ((DIRS[dir] + northDeg) * Math.PI) / 180;
+/** The building's main axes on the plan: the wall direction (deg clockwise from plan up, in [0, 90)) that most of the
+ *  outer wall length runs along (length-weighted circular mean of the wall directions modulo 90°). 0 when there are no
+ *  walls. Elevations are drawn square to these axes, never obliquely. */
+export function buildingAxis(B: BuildingIn | undefined): number {
+  let sx = 0, sy = 0;
+  for (const Lv of B?.levels ?? []) for (const w of Lv.walls) {
+    if (w.kind === 'partition') continue;
+    const f = w.footprint;
+    for (let i = 0; i < f.length; i++) {
+      const a = f[i], q = f[(i + 1) % f.length], dx = q[0] - a[0], dy = q[1] - a[1], len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const th = 4 * Math.atan2(dx, -dy);   // ×4: directions 90° apart count as the same axis
+      sx += len * Math.cos(th); sy += len * Math.sin(th);
+    }
+  }
+  if (Math.hypot(sx, sy) < 1e-6) return 0;
+  const deg = (Math.atan2(sy, sx) * 180) / Math.PI / 4;
+  const r = Math.round((((deg % 90) + 90) % 90) * 1000) / 1000;
+  return r >= 90 ? 0 : r;
+}
+
+/** Plan bearing (deg clockwise from plan up) of the façade normal drawn as the `dir` elevation: the compass direction
+ *  turned by the project north, then snapped to the nearest building axis so the façade is seen square-on. With north
+ *  79.7° and a building square to the plan, the north elevation shows the façade facing plan right (90°). */
+export function elevationBearing(dir: Dir, northDeg = 0, axisDeg = 0): number {
+  const raw = DIRS[dir] + northDeg;
+  const snapped = axisDeg + Math.round((raw - axisDeg) / 90) * 90;
+  return ((snapped % 360) + 360) % 360;
+}
+
+/** Viewing direction (plan, y down) for the façade facing `dir`: the viewer stands on that side looking at the house.
+ *  `axisDeg` (the building axis) snaps the view square to the walls; omit it for the raw compass direction. */
+export function viewDir(dir: Dir, northDeg = 0, axisDeg?: number): P {
+  const ang = ((axisDeg === undefined ? DIRS[dir] + northDeg : elevationBearing(dir, northDeg, axisDeg)) * Math.PI) / 180;
   const out: P = [Math.sin(ang), -Math.cos(ang)];   // outward normal of the façade (N = −y for northDeg 0)
   return [-out[0], -out[1]];
 }
@@ -366,7 +397,7 @@ function materialLegend(b: DrawingBuilder, x: number, y: number, sc: number, roo
 export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, dir: Dir): Drawing {
   const b = new DrawingBuilder(`el${dir}`);
   if (!B) { b.text('note', [0, 0], 'Connect the building model (building geometry).', { size: 3.5, anchor: 'start' }); return { ...b.drawing({ title: elevTitle(dir), yUp: true }), bounds: [0, -500, 8000, 3000] }; }
-  const v = viewDir(dir, projectNorth(B)), right: P = [-v[1], v[0]];
+  const v = viewDir(dir, projectNorth(B), buildingAxis(B)), right: P = [-v[1], v[0]];
   const sOf = (p: P) => dot(p, right), dOf = (p: P) => dot(p, v);
   const levels = [...B.levels].sort((x, y) => x.level.elevation_mm - y.level.elevation_mm);
   type Face = { depth: number; draw: () => void };

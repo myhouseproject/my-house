@@ -8,7 +8,8 @@ import { MapBackground, SiteFeatures, SitePlacement, Terrain, terrainHeightAt, t
 import { contracts } from '../../contracts';
 import site from './index';
 import { PLAN, SAMPLE, siteComponent } from './fixtures';
-import { boundaryDistances, offsetPolygon, sitePart } from './compute';
+import { boundaryDistances, buildingOf, offsetPolygon, sitePart, wallOutline } from './compute';
+import { polygonArea } from '../../contracts/geo';
 import { checks, siteProblems } from './checks';
 import { SitePartSchema, newParcelId, plotLabel } from './model';
 import { prismShadow, shadowVector, sunPosition, sunTimes, warsawOffset } from './sun';
@@ -193,5 +194,32 @@ describe('legacy site component (R1 bundle: planned, type myhouse.site 1.0.0, no
     // commands work on it (undo-able path)
     const next = applyCommand(site, r.loaded, 'site.setSun', { date: '2026-03-21', time: '09:00' });
     expect(sitePart(next).sun).toEqual({ date: '2026-03-21', time: '09:00' });
+  });
+});
+
+describe('building footprint on the plot (rebuild bug 1)', () => {
+  const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  it('follows the notch of an L-shaped house instead of its convex hull', () => {
+    // 10×10 m with a 5×5 m corner cut out, 300 mm outer walls
+    const lv = { level: { elevation_mm: 0 }, walls: [
+      { kind: 'exterior', footprint: rect(0, 0, 10000, 300), z_top_mm: 2800 },
+      { kind: 'exterior', footprint: rect(9700, 0, 10000, 5000), z_top_mm: 2800 },
+      { kind: 'exterior', footprint: rect(5000, 4700, 10000, 5000), z_top_mm: 2800 },
+      { kind: 'exterior', footprint: rect(5000, 4700, 5300, 10000), z_top_mm: 2800 },
+      { kind: 'exterior', footprint: rect(0, 9700, 5300, 10000), z_top_mm: 2800 },
+      { kind: 'exterior', footprint: rect(0, 0, 300, 10000), z_top_mm: 2800 },
+      { kind: 'partition', footprint: rect(2000, 300, 2100, 9700), z_top_mm: 2800 },
+    ] } as never;
+    const b = buildingOf([lv])!;
+    expect(Math.abs(polygonArea(b.outline)) / 1e6).toBeCloseTo(100 - 4.7 * 5, 6);   // the convex hull would give 100 − 4.7 × 5 / 2
+    expect(b.outline).toHaveLength(6);
+  });
+  it('falls back to the convex hull when the walls do not close', () => {
+    const lv = { level: { elevation_mm: 0 }, walls: [
+      { kind: 'exterior', footprint: rect(0, 0, 4000, 300), z_top_mm: 2800 },
+      { kind: 'exterior', footprint: rect(0, 3000, 4000, 3300), z_top_mm: 2800 },
+    ] } as never;
+    expect(wallOutline(buildingOf([lv])!.walls)).toBeNull();
+    expect(Math.abs(polygonArea(buildingOf([lv])!.outline))).toBeCloseTo(4000 * 3300, 0);
   });
 });

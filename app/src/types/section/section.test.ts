@@ -4,7 +4,7 @@ import { snapCut } from './compute';
 import type { Drawing } from '../../sdk/drawing';
 import section from './index';
 import { SectionPart, migrateSectionV1 } from './model';
-import { building, elevationDrawing, lineIntervals, markText, minus, projectNorth, viewDir } from './compute';
+import { building, buildingAxis, elevationBearing, elevationDrawing, lineIntervals, markText, minus, projectNorth, viewDir } from './compute';
 import { applyCommand } from '../../sdk';
 
 describe('section (E17-F01-S01)', () => {
@@ -54,6 +54,25 @@ describe('section (E17-F01-S01)', () => {
     // the section's own (deprecated) northDeg no longer turns anything
     const own = { ...c.component, parts: { ...c.component.parts, 'section.yaml': { ...(c.component.parts['section.yaml'] as object), northDeg: 90 } } };
     expect(JSON.stringify((computeOutput(section, own, 'elevations', c.inputs) as Drawing).items)).toBe(JSON.stringify(a.items));
+  });
+  it('elevations are square to the building, never oblique, when north is not a multiple of 90° (rebuild bug 2)', async () => {
+    const [c] = (await section.fixtures!()).cases;
+    const B = (c.inputs.building as { payload: { levels: { northDeg?: number }[] } }[] | { payload: { levels: { northDeg?: number }[] } });
+    const pl = Array.isArray(B) ? B[0].payload : B.payload;
+    const withNorth = (n: number) => { const t = { ...pl, levels: pl.levels.map(l => ({ ...l, northDeg: n })) }; return Array.isArray(c.inputs.building) ? { ...c.inputs, building: [{ ...c.inputs.building[0], payload: t }] } : { ...c.inputs, building: { ...(c.inputs.building as object), payload: t } }; };
+    expect(buildingAxis(pl as never)).toBe(0);
+    // 79.7° snaps to 90°: identical drawings (all four elevations)
+    const at = (n: number) => JSON.stringify((computeOutput(section, c.component, 'elevations', withNorth(n) as never) as Drawing).items);
+    expect(at(79.7)).toBe(at(90));
+    expect(at(-44)).toBe(at(0));
+    // the four bearings stay four different façades
+    expect((['N', 'E', 'S', 'W'] as const).map(d => elevationBearing(d, 79.7, 0))).toEqual([90, 180, 270, 0]);
+    // a building turned 30° on the plan: the view is square to its walls
+    expect(elevationBearing('N', 0, 30)).toBe(30);
+    expect(elevationBearing('N', 50, 30)).toBe(30);
+    expect(elevationBearing('E', 50, 30)).toBe(120);
+    const sq = (cx: number, cy: number, deg: number, h: number): [number, number][] => { const r = (deg * Math.PI) / 180, c2 = Math.cos(r), s2 = Math.sin(r); return [[-h, -100], [h, -100], [h, 100], [-h, 100]].map(([x, y]) => [cx + x * c2 - y * s2, cy + x * s2 + y * c2]); };
+    expect(buildingAxis({ levels: [{ level: { elevation_mm: 0 }, walls: [{ kind: 'exterior', footprint: sq(0, 0, 30, 5000) }, { kind: 'exterior', footprint: sq(0, 0, 120, 3000) }] }] } as never)).toBeCloseTo(30, 2);
   });
   it('view templates change categories, weights and scale (E17-F01-S03)', async () => {
     const [, e] = (await section.fixtures!()).cases;
