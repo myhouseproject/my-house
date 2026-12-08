@@ -12,7 +12,7 @@
     "cli": "vite-node scripts/cli.ts --",
     "build-bundle": "vite-node scripts/build-bundle.ts --",
     "check-dist": "node scripts/check-dist.mjs",
-    "seal-house": "vite-node scripts/seal-house.ts --"
+    "house-link": "vite-node scripts/house-link.ts --"
   },
   "dependencies": {
     "3d-tiles-renderer": "^0.5.4",
