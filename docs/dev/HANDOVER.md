@@ -24,7 +24,12 @@ and merge). Read this together with `AGENTS.md`,
   (CSV/JSON/URL, for shop and manufacturer feeds and the owner's own price lists) and the free Bimstore public API.
   After that come BIMobject (needs an approved developer account) and Sekocenbud (needs a licence). Products already
   carry `source` (ProductRef 1.2).
-- **The owner's own house project lives outside the repo.** It is being built in four versions: (1) the building permit
+- **The owner's house is published encrypted (owner decision 2026-12-08).** `app/public/house.sealed.json`
+  (`myhouse.sealed/1`: gzip + AES-256-GCM, PBKDF2-SHA-256 600k). Home asks the passphrase once per browser
+  (`shell/owner`), then each newer published version is imported by itself (one commit; the state before stays in
+  History). To publish a new house version: `HOUSE_PASSPHRASE=… npm run seal-house -- <bundle.myhouse.json>` in `app/`,
+  then a PR. The passphrase and the plain bundle stay in the owner's private project files, never in git.
+- **The owner's own house project lives outside the repo** (plain form). It is being built in four versions: (1) the building permit
   design, (2) the interior design, (3) the house as built, (4) purchases. This is private data; see "Rules" below.
   The purchases version needs cost estimates and purchase tracking, which are still a planned stub (`types/costs`).
 

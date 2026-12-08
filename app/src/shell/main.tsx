@@ -39,6 +39,7 @@ const CapturePage = lazy(() => import('./phone/MeasurePage').then(m => ({ defaul
 const PhoneShell = lazy(() => import('./phone/PhoneShell'));
 const PhoneDestination = lazy(() => import('./phone/screens').then(m => ({ default: m.DesktopDestination })));
 // G-01: "Źródła danych" – the page and the external sources service load in their own chunks (boot budget)
+const OwnerHouseHost = lazy(() => import('./owner/OwnerHouse').then(m => ({ default: m.OwnerHouseHost })));
 const SourcesPage = lazy(() => import('./sources/SourcesPage').then(m => ({ default: m.SourcesPage })));
 if (typeof window !== 'undefined') void import('./sources/install').catch(() => { /* offline first load: the Site editor shows its own notice */ });
 const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
@@ -141,6 +142,7 @@ function Shell() {
         <SaveDialog />
         <WorkflowAutoAssign />
         <StartingPointRecorder />
+        <Suspense fallback={null}><OwnerHouseHost /></Suspense>
       </div>
     );
   }
@@ -171,6 +173,7 @@ function Shell() {
       <NewWorkspaceHost />
       <WorkflowAutoAssign />
       <StartingPointRecorder />{/* S5 */}
+      <Suspense fallback={null}><OwnerHouseHost /></Suspense>
     </div>
   );
 }

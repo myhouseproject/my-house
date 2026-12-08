@@ -3,7 +3,7 @@
 // starting points and "Other options". Projects: a table of projects (name, kind, stage, state, changed).
 // CreatePage / BrowsePage are gone: their routes redirect (Create → the project's "New part" sheet, Browse → Projects).
 import { bindUndo } from '../undoBind';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { WorkspaceId } from '../../core/model';
 import { Button, Dialog, EmptyState, I, Icon, Input, Menu, Skeleton, cx, detailsText } from '../../sdk/ui/kit';
 import { notify } from '../notify/notify';
@@ -41,6 +41,8 @@ function useProjectOrder(): WorkspaceId[] {
   return [...ids].sort((a, b) => Number(b === resume) - Number(a === resume) || (last(b) ?? '').localeCompare(last(a) ?? ''));
 }
 
+const HouseUnlock = lazy(() => import('../owner/OwnerHouse').then(m => ({ default: m.HouseUnlock })));
+
 export function HomePage() {
   const { t, snap, runtime } = useShell();
   const order = useProjectOrder();
@@ -65,7 +67,9 @@ export function HomePage() {
           <a className="pj-alllink" href="#/projects" data-testid="home-all-projects">{t('home2.allProjects', { n: total })}</a>
         </section>
       ) : null}
+      {resumeId && <Suspense fallback={null}><HouseUnlock /></Suspense>}
       <StartSection first={!resumeId} />
+      {!resumeId && <Suspense fallback={null}><HouseUnlock /></Suspense>}
     </div>
   );
 }
