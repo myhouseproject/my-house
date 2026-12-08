@@ -11,7 +11,8 @@ import { solveParts } from './plan-model';
 import { ROOMS, type Room2, type RoomsPart2 } from './model';
 
 type P = [number, number];
-const NEW_ROOM_NAME = 'Pomieszczenie';
+/** Name of a room made by a split: English-first, Polish when the plan's settings say so (review 4). */
+const newRoomName = (e: Edit) => (settingsOf(e).locale === 'pl' ? 'Pomieszczenie' : 'Room');
 
 function inside(p: readonly number[], poly: readonly (readonly number[])[]): boolean {
   let c = false;
@@ -38,7 +39,7 @@ export function unseededPoints(s: PlanSolution): P[] {
 function newRoom(e: Edit, number: number, seed: P): Room2 {
   const pad = `R${String(number).padStart(2, '0')}`;
   const id = e.ids().has(pad) ? e.nextId('R') : pad;
-  return { id, number, name: NEW_ROOM_NAME, level: e.levelId(), seed: [r1(seed[0]), r1(seed[1])], provenance: prov(e.ctx) };
+  return { id, number, name: newRoomName(e), level: e.levelId(), seed: [r1(seed[0]), r1(seed[1])], provenance: prov(e.ctx) };
 }
 
 /** After walls were added (`e.pp` already holds them): split rooms whose region was cut. `before` = parts before. */

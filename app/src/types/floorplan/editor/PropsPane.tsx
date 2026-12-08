@@ -47,6 +47,8 @@ export interface PlanPropsInput {
   /** L1: room separators of the plan and the tool that draws one. */
   separators?: { id: string; a: [number, number]; b: [number, number] }[];
   separate?(): void;
+  /** Sign of `moveOpening.delta` for a move along the host direction (corner offsets may run against it). */
+  alongSign?(id: string): 1 | -1;
 }
 
 /** Subtitle of the pane (one line naming its subject). */
@@ -96,6 +98,11 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 const AXIS_HELP = 'Coordinate of the wall line from the plan origin: x for a vertical wall, y for a horizontal one. Negative values lie left of / above the origin.';
 const AXIS_MOVE_HELP = 'Distance to move the wall: + moves it right or down, − left or up.';
 export const axisParse = (moveBy: boolean) => (text: string, unit: LengthUnit) => { const r = parseKitLength(text, unit); return r.ok ? { ...r, relative: moveBy } : r; };
+/** "Start along the wall": an absolute value (from the wall's start as drawn) sets the position; a +/− entry moves
+ *  the opening by that distance and keeps a corner rule ("750 mm from R07.N1") – review 3. */
+export const alongCommand = (opening: string, host: Parameters<typeof alongToLegacy>[0], v: number, relative: boolean, expression: string, sign: 1 | -1 = 1): Emitted =>
+  (relative ? { type: 'floorplan.moveOpening', payload: { opening, delta: r1(v * sign) } }
+    : { type: 'floorplan.setOpeningParam', payload: { opening, param: 'along', value: r1(alongToLegacy(host, v)), expression } });
 /** The command for a typed axis position (absolute) or distance (relative): always the absolute coordinate. */
 export const axisCommand = (wall: string, line: number, v: number, relative: boolean, expression: string): Emitted =>
   ({ type: 'floorplan.setWallLine', payload: { wall, value: r1(relative ? line + v : v), ...(relative ? {} : { expression }) } });
@@ -219,7 +226,8 @@ function OpeningProps(p: PlanPropsInput & { id: string }) {
     const t = k === 'along' && host ? legacyAlong(host, o.along.v) : pr.value;
     return <NumberField key={k} label={label[k]} value={t} unit={p.units} locale={locale} allowRelative={k === 'along'} readOnly={p.readOnly || !!src}
       hint={src ? `From ${src.label}` : k === 'along' ? 'From the start of the wall (marked on the plan) to the near edge of the opening; +/− moves it along the wall.' : undefined} {...(k === 'width' ? { [FOCUS_ATTR]: 'main' } : {})}
-      onCommit={(v, i) => p.emit({ type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: k === 'along' && host ? r1(alongToLegacy(host, i.relative ? t + v : v)) : v, expression: i.expression } }, typedStatus(pr))} />;
+      onCommit={(v, i) => p.emit(k === 'along' && host ? alongCommand(o.id, host, v, i.relative, i.expression, p.alongSign?.(o.id) ?? 1)
+        : { type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: i.expression } }, typedStatus(pr))} />;
   };
   return <>
     <FieldHeader title={`${KIND_LABEL[o.kind] ?? 'Opening'} ${o.id}`} kind={o.rooms.join(', ') || undefined}><ProvenanceGlyph status={o.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(o.id))} urn={o.id} locale={locale} /></FieldHeader>

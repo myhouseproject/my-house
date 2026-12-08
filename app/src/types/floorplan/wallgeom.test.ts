@@ -17,7 +17,7 @@ import { OpeningTool } from './editor/tools/opening';
 import { SeparatorTool } from './editor/tools/separator';
 import { alongToLegacy, faceOffset, frame, legacyAlong, openingSpan } from './editor/plan';
 import { toNextWall } from './editor/walldraw';
-import { axisCommand, axisParse } from './editor/PropsPane';
+import { alongCommand, axisCommand, axisParse } from './editor/PropsPane';
 import { listGroups } from './editor/ListPane';
 import { doorStrokes } from './doorSymbol';
 
@@ -262,5 +262,47 @@ describe('B6: a typed length at an L corner still moves the corner', () => {
     expect(wall(d, 'Z1').length.v).toBeCloseTo(L + 200, 0);
     expect(stored(d, 'Z1').end).toHaveProperty('at');
     expect(wall(d, 'Z2').a[0]).toBeCloseTo(10200, 0);
+  });
+});
+
+describe('review fixes', () => {
+  const withP1 = () => run(outline(), 'floorplan.addWall', { id: 'P1', kind: 'partition', type: 'DZ-12', a: [4000, 0], b: [4000, 8000], snapA: { wall: 'Z1', side: 1, face: 'core' }, snapB: { wall: 'Z3', side: -1, face: 'core' } });
+  it('1: turning only Z1 over in place (rotate 180° about its centre, mirror about its own line) leaves the attached P1 where it is', () => {
+    const c = withP1(), p1 = wall(c, 'P1');
+    for (const pl of [{ op: 'rotate', angleDeg: 180, about: [5000, 0] }, { op: 'mirror', axis: { a: [0, 0], b: [10000, 0] } }]) {
+      const d = run(c, 'floorplan.transform', { ids: ['Z1'], ...pl });
+      expect(stored(d, 'P1').start).toEqual({ attach: { wall: 'Z1', side: 1, face: 'core' } });
+      expect(wall(d, 'P1').a).toEqual(p1.a);
+      expect(wall(d, 'P1').b).toEqual(p1.b);
+    }
+  });
+  it('2: rotating everything by 45° and back restores the walls, their types and the attached ends', () => {
+    const c = withP1(), ids = sol(c).walls.map(w => w.id);
+    const back = run(run(c, 'floorplan.transform', { ids, op: 'rotate', angleDeg: 45, about: [5000, 4000] }), 'floorplan.transform', { ids, op: 'rotate', angleDeg: -45, about: [5000, 4000] });
+    for (const id of ids) {
+      const a = stored(c, id), b = stored(back, id);
+      expect([b.axis, b.line?.value, b.type, b.reference]).toEqual([a.axis, a.line?.value, a.type, a.reference]);
+      expect(wall(back, id).outline.map(p => p.map(Math.round)).sort()).toEqual(wall(c, id).outline.map(p => p.map(Math.round)).sort());
+    }
+    expect(stored(back, 'P1').start).toEqual({ attach: { wall: 'Z1', side: 1, face: 'core' } });
+    expect(stored(back, 'P1').end).toEqual({ attach: { wall: 'Z3', side: -1, face: 'core' } });
+  });
+  it('3: a +/− "Start along the wall" moves the opening and keeps its corner rule; an absolute value sets it', () => {
+    let c = run(withP1(), 'floorplan.addRoom', { number: 1, name: 'Hall', seed: [2000, 4000] });
+    c = run(c, 'floorplan.addOpening', { id: 'D1', host: 'P1', kind: 'door', along: 1000, width: 900, sill: 0, head: 2000 });
+    c = run(c, 'floorplan.setOpeningFromCorner', { opening: 'D1', corner: 'R01.N1', offset: 500 });
+    const host = wall(c, 'P1'), o = planParts(c.parts).openings.openings[0];
+    const rel = alongCommand('D1', host, 50, true, '+50');
+    expect(rel).toEqual({ type: 'floorplan.moveOpening', payload: { opening: 'D1', delta: 50 } });
+    const d = send(c, [rel]), o2 = planParts(d.parts).openings.openings[0];
+    expect(o2.corner).toEqual(expect.objectContaining({ corner: o.corner!.corner, offset: expect.objectContaining({ value: 550 }) }));
+    expect(o2.corner!.offset.claims.at(-1)).not.toHaveProperty('expression');
+    expect(alongCommand('D1', host, 2000, false, '2000')).toMatchObject({ type: 'floorplan.setOpeningParam', payload: { param: 'along', value: alongToLegacy(host, 2000) } });
+  });
+  it('4: a room made by a split is called "Room" (Polish plans keep "Pomieszczenie")', () => {
+    const c = run(outline(), 'floorplan.addRoom', { number: 1, name: 'Living', seed: [3000, 3000] });
+    expect(sol(run(c, 'floorplan.addSeparator', { a: [6000, 0], b: [6000, 8000] })).rooms.map(r => r.name).sort()).toEqual(['Living', 'Room']);
+    const pl = { ...c, component: { ...c.component, settings: { locale: 'pl' } } } as LoadedComponent;
+    expect(sol(run(pl, 'floorplan.addSeparator', { a: [6000, 0], b: [6000, 8000] })).rooms.map(r => r.name).sort()).toEqual(['Living', 'Pomieszczenie']);
   });
 });

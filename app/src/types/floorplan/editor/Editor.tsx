@@ -532,7 +532,7 @@ export default function FloorplanEditor(props: EditorProps) {
   });
   const drawingTool = toolId === 'wall' || toolId === 'opening' || toolId === 'room' ? toolId : null;
   const propsInput = {
-    sol, params, selection, locale, units, readOnly, emit, send: sendChecked, select, heights, sourceOf, separators, separate: () => activate('separator'),
+    sol, params, selection, locale, units, readOnly, emit, send: sendChecked, select, heights, sourceOf, separators, separate: () => activate('separator'), alongSign: (id: string) => openingDeltaSign(parts, base, id),
     roomMeta: (id: string) => roomMeta(parts, id),
     explain: props.explain ? (id: string, field?: string) => props.explain!(urn(id), field) : undefined,
     north: { deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) },

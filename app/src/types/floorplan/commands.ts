@@ -526,6 +526,8 @@ export const setDimension = defineCommand<C['floorplan.setDimension']>({
 
 // ───────────── transforms ─────────────
 type V2 = [number, number];
+/** 0.1 mm, but onto the whole millimetre within 0.15 mm (rotations by other angles than 90° and back). */
+const near1 = (v: number) => (Math.abs(v - Math.round(v)) < 0.15 ? Math.round(v) : r1(v));
 export const transform = defineCommand<C['floorplan.transform']>({
   type: 'floorplan.transform',
   schema: z.object({ ids: z.array(z.string()).min(1), op: z.enum(['move', 'copy', 'rotate', 'mirror', 'array']), dx: len.optional(), dy: len.optional(), angleDeg: len.optional(), about: Pt.optional(), axis: z.object({ a: Pt, b: Pt }).optional(), count: z.number().int().positive().max(100).optional() }),
@@ -551,19 +553,21 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
   else if (p.op === 'rotate') {
     const a = ((p.angleDeg ?? 90) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), o = p.about ?? [0, 0];
     const snap = (v: number) => (Math.abs(v) < 1e-12 ? 0 : Math.abs(Math.abs(v) - 1) < 1e-12 ? Math.sign(v) : v);
-    const cc = snap(c), ss = snap(s);
-    T = q => [r1(o[0] + (q[0] - o[0]) * cc - (q[1] - o[1]) * ss), r1(o[1] + (q[0] - o[0]) * ss + (q[1] - o[1]) * cc)];
+    const cc = snap(c), ss = snap(s), R = cc * ss === 0 ? r1 : near1;
+    T = q => [R(o[0] + (q[0] - o[0]) * cc - (q[1] - o[1]) * ss), R(o[1] + (q[0] - o[0]) * ss + (q[1] - o[1]) * cc)];
   } else {
     if (!p.axis) throw new Error('Mirror needs an axis');
     const { a, b } = p.axis, d: V2 = [b[0] - a[0], b[1] - a[1]], l2 = d[0] * d[0] + d[1] * d[1];
     if (!l2) throw new Error('Mirror axis of zero length');
-    T = q => { const t = ((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / l2, f: V2 = [a[0] + d[0] * t, a[1] + d[1] * t]; return [r1(2 * f[0] - q[0]), r1(2 * f[1] - q[1])]; };
+    const R = d[0] * d[1] === 0 ? r1 : near1;
+    T = q => { const t = ((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / l2, f: V2 = [a[0] + d[0] * t, a[1] + d[1] * t]; return [R(2 * f[0] - q[0]), R(2 * f[1] - q[1])]; };
   }
   const explicit = (w: Wall2, A: V2, B: V2) => {
-    const axis = A[1] === B[1] ? 'x' : A[0] === B[0] ? 'y' : undefined;
+    // within 0.5 mm of x / y (as addWall): an axis wall again after a rotation there and back (review 2)
+    const axis = Math.abs(A[1] - B[1]) < 0.5 ? 'x' : Math.abs(A[0] - B[0]) < 0.5 ? 'y' : undefined;
     if (axis) {
-      const k = axis === 'x' ? 0 : 1;
-      w.axis = axis; w.line = w.line && w.axis === axis ? setP(w.line, axis === 'x' ? A[1] : A[0], ctx) : newP(axis === 'x' ? A[1] : A[0], ctx);
+      const k = axis === 'x' ? 0 : 1, line = axis === 'x' ? r1((A[1] + B[1]) / 2) : r1((A[0] + B[0]) / 2);
+      w.line = w.line && w.axis === axis ? setP(w.line, line, ctx) : newP(line, ctx); w.axis = axis;
       w.start = { at: newP(A[k], ctx) }; w.end = { at: newP(B[k], ctx) };
     } else {
       delete w.axis; delete w.line;
@@ -622,6 +626,18 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
     const sol = solveParts(e.parts, ctx.component.settings).solution, sel = new Set(walls.map(w => w.id));
     const flipped = new Set<string>(), u = (v: V2): V2 => { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; };
     const lin = (q: V2, v: V2): V2 => { const a = T(q), b = T([q[0] + v[0] * 1e4, q[1] + v[1] * 1e4]); return [b[0] - a[0], b[1] - a[1]]; };
+    // an end lying on a core face of another selected wall (e.g. lost by an oblique step of a rotation and back)
+    const axis0 = new Map(walls.map(w => [w.id, { axis: w.axis }]));          // before the loop changes them
+    const faceAt = (P: V2, self: string): { attach: { wall: string; side: -1 | 1; face: 'core' } } | null => {
+      for (const h of walls) {
+        const g = fr.get(h.id), sh = sol.walls.find(x => x.id === h.id);
+        if (h.id === self || !g?.ok || !sh) continue;
+        const n = kernelNormal(axis0.get(h.id)!, g.d), t = (P[0] - g.a[0]) * g.d[0] + (P[1] - g.a[1]) * g.d[1], o = (P[0] - g.a[0]) * n[0] + (P[1] - g.a[1]) * n[1];
+        if (t < -0.5 || t > g.len + 0.5) continue;
+        for (const side of [-1, 1] as const) if (Math.abs(o - (sh.faces[`core:${side}`]?.v ?? Infinity)) < 0.5) return { attach: { wall: h.id, side, face: 'core' } };
+      }
+      return null;
+    };
     for (const o of e.pp.openings.openings) if (sel.has(o.host) && o.corner) {
       const so = sol.openings.find(x => x.id === o.id);
       if (so) { delete o.corner; o.along = newP(so.along.v, ctx); }
@@ -630,15 +646,17 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
       const f = fr.get(w.id); if (!f) continue;
       const n0 = lin(f.a, kernelNormal(w, f.d)), keep = (['start', 'end'] as const).map(k => { const x = w[k]; return 'attach' in x && sel.has(x.attach.wall) ? x : null; });
       explicit(w, T(f.a), T(f.b));
-      if (w.axis) keep.forEach((x, i) => { if (x) w[i ? 'end' : 'start'] = x; });
+      if (w.axis) keep.forEach((x, i) => { const k = i ? 'end' : 'start'; const r = x ?? faceAt(i ? f.b : f.a, w.id); if (r) w[k] = r; });
       else { const i = keep.findIndex(Boolean); if (i >= 0) w[i ? 'end' : 'start'] = keep[i]!; }
       const n1 = kernelNormal(w, u([T(f.b)[0] - T(f.a)[0], T(f.b)[1] - T(f.a)[1]]));
       if (n0[0] * n1[0] + n0[1] * n1[1] < 0) { flipped.add(w.id); flipSides(e, w); }
     }
+    // only references held by what moves with the selection turn over (review 1): ends of the selected walls,
+    // dimensions / annotations between two selected walls. A wall left in place stays on the face it touches.
     const flipRef = <F extends { wall: string; side: -1 | 1 }>(r: F): F => (flipped.has(r.wall) ? { ...r, side: -r.side as -1 | 1 } : r);
-    for (const w of e.pp.walls.walls) for (const k of ['start', 'end'] as const) { const x = w[k]; if ('attach' in x) w[k] = { attach: flipRef(x.attach) }; }
-    for (const d of e.pp.walls.dimensions) { d.a = flipRef(d.a); d.b = flipRef(d.b); }
-    for (const a of e.pp.annotations.annotations) { if (a.a) a.a = flipRef(a.a); if (a.b) a.b = flipRef(a.b); }
+    for (const w of walls) for (const k of ['start', 'end'] as const) { const x = w[k]; if ('attach' in x) w[k] = { attach: flipRef(x.attach) }; }
+    for (const d of e.pp.walls.dimensions) if (sel.has(d.a.wall) && sel.has(d.b.wall)) { d.a = flipRef(d.a); d.b = flipRef(d.b); }
+    for (const a of e.pp.annotations.annotations) if (a.a && a.b && sel.has(a.a.wall) && sel.has(a.b.wall)) { a.a = flipRef(a.a); a.b = flipRef(a.b); }
     for (const o of e.pp.openings.openings) if (sel.has(o.host)) {
       relAlong(o); delete o.cross_mm;
       if (flipped.has(o.host) && o.side) o.side = -o.side as -1 | 1;
