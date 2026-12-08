@@ -4,9 +4,10 @@ import type { PlanSolution } from '../../../kernel/api';
 import type { DItem, LabelSet, Pt } from '../../../sdk/ui';
 import { poleOfInaccessibility, textWidthPx } from '../../../sdk/ui';
 import { fmtNum } from '../../../sdk';
-import type { RoomHeight } from '../heights';
+import type { RoomHeight } from '../roomHeights';
 
-export { bindSource, heightReadings, heightWhy, roomHeights, type HeightReading, type RoomHeight } from '../heights';
+export { heightWhy } from '../heights';
+export { bindSource, heightReadings, roomHeights, type HeightReading, type RoomHeight } from '../roomHeights';
 
 /** Colour ramp: lower than the level default → blue, equal → neutral grey, higher → orange (stronger with |Δ|). */
 export function heightColor(value: number, levelDefault: number): string {

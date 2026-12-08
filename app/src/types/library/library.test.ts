@@ -5,7 +5,8 @@ import { runFuzz, formatFuzzReport } from '../../sdk/fuzz';
 import { contracts, ProductRefV1_1, TypeLibraryV1_1, productsOf } from '../../contracts';
 import library from './index';
 import { DEMO_LIBRARY, libraryComponent } from './fixtures';
-import { LibraryPart, pricePerM2, latestPrice } from './model';
+import { LibraryPart, latestPrice } from './model';
+import { pricePerM2 } from './labels';
 import { usedIn, filterProducts, downstream } from './usage';
 import { analyse, convexHull, decimate, guessUnit, normalisingMatrix, apply, footprintSymbol } from './geometry';
 

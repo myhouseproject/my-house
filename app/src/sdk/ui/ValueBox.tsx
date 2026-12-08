@@ -1,7 +1,7 @@
 // Dimension / value box (§7.1): type '+52,6', '2650' or '75+100+90cm'; shows the owner's decision when a
 // measured or ordered value resists the change (correction / planned change / unlock / cancel).
 import { useEffect, useState } from 'react';
-import { parseLength, type ParsedLength } from '../expr';
+import { parseLength, type ParsedLength } from '../parseLength';
 import { L } from './i18n';
 
 export type ResistDecision = 'correction' | 'change' | 'unlock' | 'cancel';

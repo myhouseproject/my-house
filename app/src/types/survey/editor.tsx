@@ -15,7 +15,8 @@ import type { ChromeCommand } from '../../sdk/chrome';
 import { StatusPill } from '../../sdk/ui';
 import { Button, FieldList, Input, ListRows, NumberField, PropsSection, Select, StateView, TextArea, detailsText } from '../../sdk/ui/kit';
 import { checkOptions, roomOf, surveyFindings } from './checks';
-import { DATUM_LABEL, METHOD_LABEL, READINGS, type FileSet, type Method, type Reading, type ReadingsPart } from './model';
+import { READINGS, type FileSet, type Method, type Reading, type ReadingsPart } from './model';
+import { DATUM_LABEL, METHOD_LABEL } from './labels';
 import { isPlanLevel, roomsOf, type PlanLevelLike, type RoomGeom } from './plan';
 import './survey.css';
 

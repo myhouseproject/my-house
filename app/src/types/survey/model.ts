@@ -87,7 +87,6 @@ export function migrateV1(old: Json): Json {
   } as Json;
 }
 
-
 /** One Measurements@1 reading as published (1.0 fields + the 1.1 superset requested from the contracts owner). */
 export interface MeasurementReading {
   key: string; label: string; value_mm: number; status: ReadingStatus; datum: string;
@@ -107,29 +106,3 @@ export interface Measurements {
 /** FileSet@1 payload (consumed on the evidence port). */
 export interface FileSet { files: { blob: string; name: string; mime: string; size: number; sha256: string }[] }
 
-export const METHOD_LABEL: Record<Method, { pl: string; en: string }> = {
-  laser: { pl: 'dalmierz', en: 'laser' },
-  tape: { pl: 'taśma', en: 'tape' },
-  drawing: { pl: 'z rysunku', en: 'from drawing' },
-  lidar: { pl: 'LiDAR', en: 'LiDAR' },
-};
-
-export const QUANTITY_LABEL: Record<Quantity, { pl: string; en: string }> = {
-  length: { pl: 'długość', en: 'length' },
-  thickness: { pl: 'grubość', en: 'thickness' },
-  width: { pl: 'szerokość', en: 'width' },
-  offset: { pl: 'od narożnika', en: 'from corner' },
-  sill: { pl: 'parapet', en: 'sill' },
-  head: { pl: 'nadproże', en: 'head' },
-  height: { pl: 'wysokość w świetle', en: 'clear height' },
-  diagonal: { pl: 'przekątna', en: 'diagonal' },
-  other: { pl: 'inny', en: 'other' },
-};
-
-export const DATUM_LABEL: Record<string, { pl: string; en: string }> = {
-  finished: { pl: 'na gotowo', en: 'finished' },
-  core: { pl: 'surowy (rdzeń)', en: 'core' },
-  centerline: { pl: 'oś', en: 'centreline' },
-  floor: { pl: 'od posadzki', en: 'from floor' },
-  world: { pl: 'globalnie', en: 'world' },
-};

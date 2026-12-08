@@ -23,12 +23,13 @@ import {
 import { StateView } from '../../../sdk/ui/kit';
 import { useEditorChrome } from '../../../sdk/frame';
 import type { Urn } from '../../../core/model';
-import { commands as planCommands, resistanceOf } from '../commands';
+import { commands as planCommands } from '../commands';
+import { resistanceOf } from '../resistance';
 import { buildPlanDisplay, doorFacts, PLAN_BG } from './display';
 import { prepare } from './emit';
 import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
 import { heightColor, heightItems } from './heights';
-import { heightReadings, roomHeights } from '../heights';
+import { heightReadings, roomHeights } from '../roomHeights';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
 import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DrawingBuilder } from './build';
-import { composeView, dimensionPrims, fitScale } from './compose';
+import { composeView, dimensionPrims } from './compose';
+import { fitScale } from './page';
 import { hatchSegments } from './hatch';
 import { normalizeText, textWidth } from './metrics';
 import { PT_PER_MM, writePdf } from './pdf';

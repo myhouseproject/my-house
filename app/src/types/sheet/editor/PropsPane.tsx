@@ -10,7 +10,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Checkbox, FieldList, FieldRow, Input, NumberField, PropsSection, Select, StateView, type LengthUnit } from '../../../sdk/ui/kit';
 import { VIEW_TEMPLATES, type Drawing } from '../../../sdk/drawing';
-import { SCALE_PRESETS, SIZES, STAGES, STAGE_LABEL, sheetNo, stageOf, type SheetOutput, type SheetPart, type SheetSetPart, type Stage, type ViewportPart } from '../model';
+import { SCALE_PRESETS, SIZES, STAGES, sheetNo, stageOf, type SheetOutput, type SheetPart, type SheetSetPart, type Stage, type ViewportPart } from '../model';
+import { STAGE_LABEL } from '../labels';
 import type { PlannedSheet } from '../pages';
 import type { ProjectDrawing } from './drawings';
 

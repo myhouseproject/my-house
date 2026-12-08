@@ -3,9 +3,9 @@
 // "Prostokąt 25 × 40 m" quick form, side lengths and area while drawing, and the > 5 ha sanity check.
 // Coordinates are the site's grid CRS (metres, x east, y north).
 import type { XY } from '../../contracts/geo';
+import { LARGE_PLOT_M2, fmtArea, fmtM, ringArea } from './area';
+export { LARGE_PLOT_M2, fmtArea, fmtM, ringArea } from './area';
 
-/** A residential plot larger than this asks for confirmation (5 ha). */
-export const LARGE_PLOT_M2 = 50_000;
 /** View scale for drawing a plot by hand (metres per pixel: ~60 m across a typical canvas). */
 export const LOCAL_MPP = 0.08;
 
@@ -68,18 +68,6 @@ export function sideLengths(ring: readonly XY[], closed: boolean): number[] {
   for (let i = 0; i < (closed ? n : n - 1); i++) { const a = ring[i], b = ring[(i + 1) % n]; out.push(Math.hypot(b[0] - a[0], b[1] - a[1])); }
   return out;
 }
-export function ringArea(ring: readonly XY[]): number {
-  let s = 0;
-  for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; s += a[0] * b[1] - b[0] * a[1]; }
-  return Math.abs(s) / 2;
-}
-
-export const fmtM = (v: number, d = 2) => v.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
-/** "1 000,0 m²" below 1 ha, "1,25 ha (12 500 m²)" above. */
-export function fmtArea(m2: number): string {
-  return m2 >= 10_000 ? `${fmtM(m2 / 10_000, 2)} ha (${fmtM(m2, 0)} m²)` : `${fmtM(m2, 1)} m²`;
-}
-
 /** The sanity check: a residential plot over 5 ha is probably a scale mistake. Returns the question to ask, or null. */
 export function largePlotQuestion(ring: readonly XY[]): string | null {
   const a = ringArea(ring);

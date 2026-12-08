@@ -11,7 +11,7 @@
 import type { Parts, Status } from '../../sdk';
 import { urnOf, weakest } from '../../sdk';
 import { DrawingBuilder, HATCHES, fmtArea, fmtLen, fmtLevel, textWidth, type DItem, type Drawing, type HatchId, type P } from '../../sdk/drawing';
-import { poleOfInaccessibility } from '../../sdk/ui/labels';
+import { poleOfInaccessibility } from '../../sdk/ui/pole';
 import { outerEdges, type PlanSolution, type SolvedOpening, type SolvedWall } from '../../kernel';
 import { planParts } from './plan-model';
 import { doorStrokes } from './doorSymbol';

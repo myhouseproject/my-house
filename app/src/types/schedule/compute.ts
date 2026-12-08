@@ -6,7 +6,7 @@
 // RoomSet when no semantic model is connected. Publishes Table (1.2 superset); CSV and XLSX read the same Table.
 import type { SemanticTables } from '../../kernel/api';
 import { evaluateMeasure, standardMeasures } from '../../kernel/measure';
-import { SEMANTIC_SCHEMA, compileFilter, compileRow, evalRow, rowEvaluator } from '../../kernel/measure/measure';
+import { compileFilter, compileRow, evalRow, rowEvaluator } from '../../kernel/measure/measure';
 import { MeasureError } from '../../kernel/measure/lang';
 import type { CheckDef, ComponentId, OutputDef, Problem, ReadingStatus, ResolvedInputs } from '../../sdk';
 import { inputPayloads, readPart, weakest } from '../../sdk';
@@ -130,7 +130,6 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
   },
 };
 
-
 /** English names of the stored codes a person reads in a schedule (ux-v2: English UI; the data keeps the codes). */
 export const KIND_EN: Record<string, string> = {
   door: 'door', window: 'window', passage: 'passage', opening: 'opening', 'french-window': 'French window', skylight: 'roof window',
@@ -205,13 +204,6 @@ function floorFinishes(tables: Record<string, Record<string, unknown>[]>, inputs
     }
   }
   return (urn: string, id: string) => { const v = byRoom.get(urn) ?? byRoom.get(id) ?? byRoom.get(urn.split('#').pop()!); return v?.length ? [...new Set(v)].join('; ') : vt('v.notSet'); };
-}
-
-/** Columns a field list offers for a template: the base table's columns (semantic schema or virtual row keys). */
-export function availableFields(tpl: TemplateDef): { id: string; type: 'string' | 'number' | 'list' }[] {
-  if (tpl.source === 'finishes' || tpl.source === 'tiles' || tpl.source === 'joinery') return tpl.columns.map(c => ({ id: c.expr!, type: c.type }));
-  const cols = SEMANTIC_SCHEMA.tables[tpl.table]?.columns ?? {};
-  return Object.entries(cols).filter(([, t]) => t !== 'status').map(([id, t]) => ({ id, type: t === 'list' ? 'list' : t === 'number' ? 'number' : 'string' }));
 }
 
 /** Unit of a base column (name suffix, or the virtual table's explicit units). */
@@ -402,15 +394,5 @@ export const checks: CheckDef[] = [{
   })),
 }];
 
-const fmt = (v: number, digits: number, locale: 'pl' | 'en') => v.toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
-
-/** CSV for spreadsheets (Polish Excel: ';' separator, decimal comma, BOM added by the caller). */
-export function toCsv(t: Table, locale: 'pl' | 'en' = 'pl'): string {
-  const sep = locale === 'pl' ? ';' : ',';
-  const esc = (s: string) => (/[;,"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const head = t.columns.map(c => esc(c.label[locale] + (c.unit ? ` [${c.unit}]` : ''))).join(sep);
-  const line = (cells: Record<string, Cell>) => t.columns.map(c => { const v = cells[c.id]; return typeof v === 'number' ? fmt(v, c.digits ?? 2, locale) : esc(String(v ?? '')); }).join(sep);
-  return [head, ...t.rows.map(r => line(r.cells))].join('\n');
-}
-
-// toXlsx lives in xlsx.ts: only the editor exports XLSX, and a re-export here would pull the writer into boot.
+// toXlsx lives in xlsx.ts, toCsv in csv.ts and availableFields in fields.ts: only the editor uses them, and a
+// re-export here would pull them into boot.

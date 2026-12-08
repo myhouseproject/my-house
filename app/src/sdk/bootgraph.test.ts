@@ -40,6 +40,20 @@ describe('boot budget: what the registry pulls into the boot chunk', () => {
   it('no editors or other React views from types/* (ui.editor: () => import(\'./editor\'))', () => {
     expect(graph.filter(f => f.startsWith('types/') && (f.endsWith('.tsx') || /\/editor\//.test(f)))).toEqual([]);
   });
+  it('compute reaches no editor UI kit: from sdk/ui only the pure pole of inaccessibility (sdk/ui/pole.ts)', () => {
+    // geom2d.ts / labels.ts serve editors; a compute output that places labels imports sdk/ui/pole.ts directly
+    expect(graph.filter(f => f.startsWith('sdk/ui/') && f !== 'sdk/ui/pole.ts')).toEqual([]);
+  });
+  it('editor-only modules (page rendering, editor strings and labels, exports, pickers) stay out of boot', () => {
+    // A module the boot chunk imports keeps every export a lazy chunk uses in the boot chunk – so editor-only code
+    // lives in its own module, imported by the editor directly (docs/dev/editor-contract.md "Boot budget").
+    const EDITOR_ONLY = [
+      'types/sheet/render.ts', 'types/sheet/arrange.ts', 'types/sheet/labels.ts', 'sdk/drawing/sheetPrims.ts', 'sdk/drawing/pdf.ts',
+      'types/floorplan/resistance.ts', 'types/floorplan/roomHeights.ts', 'types/schedule/csv.ts', 'types/schedule/xlsx.ts',
+      'types/schedule/fields.ts', 'types/library/geometry.ts', 'types/site/manual.ts', 'types/bathroom/facade.ts',
+    ];
+    expect(graph.filter(f => EDITOR_ONLY.includes(f) || /^types\/[^/]+\/(editorStrings|labels)\.ts$/.test(f))).toEqual([]);
+  });
   it('one interiors kit: types/*/kit.ts re-export kernel/interiors/kit.ts instead of copying it', () => {
     for (const f of graph.filter(f => /^types\/[^/]+\/kit\.ts$/.test(f)))
       expect(staticImports(join(src, f)), f).toEqual(['../../kernel/interiors/kit']);

@@ -5,6 +5,7 @@ export * from './ports';
 export * from './parts';
 export * from './claims';
 export * from './expr';
+export * from './parseLength';
 export * from './urn';
 export * from './json';
 export { manifestProblems, pluginProblems, CATEGORIES } from './manifest';

@@ -10,7 +10,7 @@ import {
   type Collection, emptyLibrary, slug, uniqueId,
 } from './model';
 import { STARTER_NAME, starterLibrary } from './starter';
-import { footprintSymbol } from './geometry';
+import { footprintSymbol } from './footprint';
 
 export const part = (parts: Readonly<Parts>): LibraryPart => LibraryPart.parse(readPart<LibraryPart>(parts, LIBRARY));
 const put = (parts: Readonly<Parts>, lib: LibraryPart): Parts => withPart(parts, LIBRARY, { ...lib, revision: lib.revision + 1 });

@@ -3,9 +3,11 @@ import { applyCommand, computeOutput } from '../../sdk';
 import { DrawingBuilder, frameOf, pageToSvg, type Drawing, type Prim } from '../../sdk/drawing';
 import { writePdf } from '../../sdk/drawing/pdf';
 import sheet from './index';
-import { arrangeViews, findSlot, fitPaper, occupied, placeOn, usableArea, viewSize } from './layout';
+import { occupied, usableArea, viewSize } from './layout';
+import { arrangeViews, findSlot, fitPaper, placeOn } from './arrange';
 import { SHEETS, SheetSetSchema, watermarkOf, type SheetOutput, type SheetSetPart } from './model';
-import { normalizeDrawing, planSheets, renderAll, sourcesOf } from './pages';
+import { normalizeDrawing, planSheets, sourcesOf } from './pages';
+import { renderAll } from './render';
 
 const comp = (part: SheetSetPart) => ({ component: { id: 'sheets', workspace: 'demo', connectors: [] } as never, parts: { [SHEETS]: part as never } });
 const ctx = { at: '2026-12-01T10:00:00Z', author: 'owner' };

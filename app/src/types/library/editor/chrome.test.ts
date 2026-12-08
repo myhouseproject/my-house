@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { chromeCommandIds, chromeProblems } from '../../../sdk/chrome';
 import { buildLibraryChrome, SECTIONS } from './chrome';
 import { TextDraft } from './fields';
-import { ProductSource, sourceOf } from '../model';
+import { ProductSource } from '../model';
+import { sourceOf } from '../labels';
 import { starterLibrary } from '../starter';
 import { productPayload } from '../compute';
 
