@@ -1,6 +1,6 @@
 // The floor plan's chrome declaration (ux-v2 spec §9, plan S3; reference: Plan.dc.html). Pure: the editor passes its
 // state and handlers, this builds the EditorChrome that useEditorChrome publishes.
-//   Draw    Select V · Wall W · Room R · Door D · Window O · Dimension · More tools ▾ (Move, Copy, Rotate, Mirror,
+//   Draw    Select V · Wall W · Room R · Door D · Window O · Dimension · More tools ▾ (Room separator S, Move, Copy, Rotate, Mirror,
 //           Array, Match properties, Wall from underlay)
 //   Insert  Text · From catalog │ PDF or DWG underlay · Phone measurement · Furniture   (links appear only when the
 //           project has that part – types never create other types' parts themselves)
@@ -14,10 +14,10 @@ import type { ChromeCommand, ChromePanes, ChromeStatus, EditorChrome, ObjectTool
 import type { FilterKind, SnapKind } from '../../../sdk/ui';
 import type { Urn } from '../../../core/model';
 
-export type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension' | 'trace';
-export const TOOL_ACTION: Record<ToolId, string> = { select: 'tool.select', wall: 'tool.wall', opening: 'tool.opening', room: 'tool.room', move: 'tool.move', copy: 'tool.copy', rotate: 'tool.rotate', mirror: 'tool.mirror', array: 'tool.array', match: 'tool.match', text: 'tool.text', dimension: 'tool.dimension', trace: 'tool.trace' };
+export type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'separator' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension' | 'trace';
+export const TOOL_ACTION: Record<ToolId, string> = { select: 'tool.select', wall: 'tool.wall', opening: 'tool.opening', room: 'tool.room', separator: 'tool.separator', move: 'tool.move', copy: 'tool.copy', rotate: 'tool.rotate', mirror: 'tool.mirror', array: 'tool.array', match: 'tool.match', text: 'tool.text', dimension: 'tool.dimension', trace: 'tool.trace' };
 export const TOOL_LABEL: Record<ToolId, string> = {
-  select: 'Select', wall: 'Wall', opening: 'Door or window', room: 'Room', move: 'Move', copy: 'Copy', rotate: 'Rotate', mirror: 'Mirror', array: 'Array',
+  select: 'Select', wall: 'Wall', opening: 'Door or window', room: 'Room', separator: 'Room separator', move: 'Move', copy: 'Copy', rotate: 'Rotate', mirror: 'Mirror', array: 'Array',
   match: 'Match properties', text: 'Text', dimension: 'Dimension', trace: 'Wall from underlay',
 };
 
@@ -26,6 +26,7 @@ export const ICON = {
   select: 'M5 3l12 9-6 1-3 6z',
   wall: 'M3 7h18v4H3zM3 13h18v4H3z',
   room: 'M4 4h16v16H4z',
+  separator: 'M4 4h16v16H4zM12 4v3M12 10v4M12 17v3',
   door: 'M5 21V4h9v17M14 21a9 9 0 0 0-9-9',
   window: 'M4 9h16v6H4zM12 9v6',
   opening: 'M3 9h6v6H3zM15 9h6v6h-6zM9 15a6 6 0 0 0 6-6',
@@ -103,7 +104,7 @@ export interface PlanChromeActions {
 export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): EditorChrome {
   const ro = (c: ChromeCommand): ChromeCommand => (s.readOnly ? { ...c, disabled: READ_ONLY } : c);
   const tool = (id: ToolId, extra: Partial<ChromeCommand> = {}): ChromeCommand => {
-    const c: ChromeCommand = { id: `floorplan.${id}`, label: TOOL_LABEL[id], icon: ICON[id as keyof typeof ICON] ?? ICON.move, kind: 'tool', ...(id === 'trace' ? {} : { action: TOOL_ACTION[id] }), active: s.tool === id, run: () => a.tool(id), ...extra };
+    const c: ChromeCommand = { id: `floorplan.${id}`, label: TOOL_LABEL[id], icon: ICON[id as keyof typeof ICON] ?? ICON.move, kind: 'tool', ...(id === 'trace' ? {} : id === 'separator' ? { shortcut: 'S', keywords: ['split room', 'open space', 'zone'] } : { action: TOOL_ACTION[id] }), active: s.tool === id, run: () => a.tool(id), ...extra };
     return id === 'select' ? c : ro(c);
   };
   const opening = (kind: 'door' | 'window'): ChromeCommand => ro({
@@ -118,7 +119,7 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
   const draw: ChromeCommand[] = [
     tool('select'), tool('wall'), tool('room'), opening('door'), opening('window'), tool('dimension'),
     { id: 'floorplan.moreTools', label: 'More tools', icon: ICON.more, kind: 'menu', groupStart: true, items: [
-      tool('move'), tool('copy'), tool('rotate'), tool('mirror'), tool('array'), tool('match'),
+      tool('separator'), { ...tool('move'), groupStart: true }, tool('copy'), tool('rotate'), tool('mirror'), tool('array'), tool('match'),
       ...(s.hasTrace ? [tool('trace')] : []),
     ] },
   ];

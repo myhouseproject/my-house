@@ -163,7 +163,25 @@ export function solveParts(parts: Readonly<Parts>, settings: Record<string, unkn
     : solved;
   const entry = { key, inputs, built, solution };
   solveCache.set(parts, [entry, ...list].slice(0, 4));
+  for (const w of solution.walls) wallModel.set(w, built.model);
   return entry;
+}
+
+// Authored facts of a solved wall the solution does not carry (no payload change): whether the kernel treats it as a
+// general wall (side +1 = left of its direction even when it runs along x or y) and its authored start point a0
+// (openings' `along` is measured from a0; the solved `a` may sit elsewhere after joins). Computed lazily per solve.
+const wallModel = new WeakMap<object, PlanModel>();
+const metaCache = new WeakMap<PlanModel, Map<string, { general: boolean; a0: [number, number] }>>();
+export function wallMeta(w: { id: string }): { general: boolean; a0: [number, number] } | undefined {
+  const m = wallModel.get(w);
+  if (!m) return undefined;
+  let meta = metaCache.get(m);
+  if (!meta) {
+    const fr = wallFrames(m), ax = new Map(m.walls.map(x => [x.id, !!x.axis]));
+    meta = new Map([...fr].map(([id, f]) => [id, { general: !ax.get(id), a0: f.a }]));
+    metaCache.set(m, meta);
+  }
+  return meta.get(w.id);
 }
 
 /** Wall types published by a connected TypeLibrary (Biblioteka → "Typy przegród"), as plan wall types. */

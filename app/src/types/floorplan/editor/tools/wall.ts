@@ -9,8 +9,8 @@ import type { DItem, PointerInfo, Pt, Tool, ToolAction, ValueField } from '../..
 import { add, dist, fromScreenAngle, mul, norm, parseLengthExpr, parseNumber, perp, rpt, screenAngle, sub } from '../../../../sdk/ui';
 import { fmtNum } from '../../../../sdk';
 import type { FaceData } from '../snapsource';
-import { nextId } from '../plan';
-import { chainInside, closesChain, snapTypedEnd, toNextWall, wallPlacement, type EndSnap, type KernelReference } from '../walldraw';
+import { attachAt, chainInside, closesChain, snapTypedEnd, toNextWall, wallPlacement, type EndSnap, type KernelReference } from '../walldraw';
+import { frame, nextId, wallOf } from '../plan';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
 
@@ -65,7 +65,7 @@ export class WallTool implements Tool {
     const o = this.ctx.options(), id = nextId(this.ctx.sol(), 'W', this.created);
     this.created.push(id);
     // the side of the location line follows the chain's orientation: the exterior face stays outside (B4)
-    const inside = chainInside(closes ? this.chain.map(c => c.p) : [...this.chain.map(c => c.p), end.p]);
+    const sol = this.ctx.sol(), inside = chainInside(closes ? this.chain.map(c => c.p) : [...this.chain.map(c => c.p), end.p], sol);
     const place = wallPlacement(o.location, from.p, end.p, inside, o.wallType);
     const payload: Record<string, unknown> = { id, group: id, kind: o.wallType.kind, type: place.type, a: rpt(from.p), b: rpt(end.p), reference: place.reference };
     const fix = this.drawn.flatMap(d => {
@@ -76,8 +76,14 @@ export class WallTool implements Tool {
     });
     if (fix.length) payload.chainFix = fix;
     this.drawn.push({ id, a: from.p, b: end.p, reference: place.reference, type: place.type });
-    if (from.snap && from.snap.face !== 'axis') payload.snapA = from.snap;
-    if (end.snap && end.snap.face !== 'axis' && end.snap.wall !== id) payload.snapB = end.snap;
+    // B5: an end on a wall attaches to it (the wall follows when that wall moves), whatever the snap under the click was
+    const dir = norm(sub(end.p, from.p)), mine = new Set([id, ...this.drawn.map(d => d.id)]);
+    const ortho = Math.abs(end.p[0] - from.p[0]) < 0.5 || Math.abs(end.p[1] - from.p[1]) < 0.5;
+    const fits = (s?: FaceData) => { const h = s && s.face !== 'axis' && !mine.has(s.wall) ? wallOf(sol, s.wall) : undefined; if (!h) return undefined;
+      const c = Math.abs(dir[0] * frame(h).dir[1] - dir[1] * frame(h).dir[0]); return c > 0.05 && (ortho || c > 0.999) ? s : undefined; };
+    const sa = fits(attachAt(sol, from.p, dir, mine)), sb = fits(end.snap) ?? fits(attachAt(sol, end.p, [-dir[0], -dir[1]], mine));
+    if (sa) payload.snapA = sa;
+    if (sb) payload.snapB = sb;
     this.ctx.emit({ type: 'floorplan.addWall', payload });
     this.last = { id, a: from.p, dir: norm(sub(end.p, from.p)), len: dist(from.p, end.p), snapA: from.snap };
     this.typed = {};
@@ -181,7 +187,7 @@ export class WallTool implements Tool {
     const { from } = pl, to = pl.closes ? this.chain[0].p : pl.to, L = dist(from, to);
     if (L < 1) return out;
     const o = this.ctx.options(), th = o.wallType.thickness, n = perp(norm(sub(to, from)));
-    const rel = wallPlacement(o.location, from, to, chainInside([...this.chain.map(c => c.p), to]), o.wallType).rel, off = -rel * th / 2;
+    const rel = wallPlacement(o.location, from, to, chainInside([...this.chain.map(c => c.p), to], this.ctx.sol()), o.wallType).rel, off = -rel * th / 2;
     const c0 = add(from, mul(n, off)), c1 = add(to, mul(n, off)), h = th / 2;
     out.push({ k: 'path', pts: [add(c0, mul(n, -h)), add(c1, mul(n, -h)), add(c1, mul(n, h)), add(c0, mul(n, h))], closed: true, style: { fill: 'rgba(30,78,140,0.25)', stroke: '#1E4E8C', width: 1.5 } });
     out.push({ k: 'path', pts: [from, to], style: { stroke: '#1E4E8C', width: 1, dash: [6, 3] } });

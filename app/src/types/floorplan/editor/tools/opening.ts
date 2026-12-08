@@ -5,7 +5,7 @@ import type { SolvedWall } from '../../../../kernel/api';
 import type { DItem, PointerInfo, Pt, Tool, ValueField } from '../../../../sdk/ui';
 import { add, dot, mul, parseLengthExpr, projectOnSegment, sub } from '../../../../sdk/ui';
 import { fmtNum } from '../../../../sdk';
-import { alongToLegacy, cornersOnWall, faceOffset, frame, LEGACY_ALONG, nextId, wallOf } from '../plan';
+import { alongToLegacy, cornersOnWall, faceOffset, frame, nextId, wallOf } from '../plan';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
 import { doorStrokes } from '../../doorSymbol';
@@ -57,9 +57,9 @@ export class OpeningTool implements Tool {
   private place(h: Hover, t0: number, width: number, fromCorner?: { corner: string; offset: number; expression: string }) {
     const o = this.ctx.options().opening, id = nextId(this.ctx.sol(), o.kind === 'door' ? 'D' : o.kind === 'window' ? 'O' : o.kind === 'niche' ? 'N' : 'P', this.created);
     this.created.push(id);
-    const host = h.host, along = LEGACY_ALONG ? Math.min(alongToLegacy(host, t0), alongToLegacy(host, t0 + width)) : t0;
+    const host = h.host, along = alongToLegacy(host, t0);
     this.ctx.emit({ type: 'floorplan.addOpening', payload: { id, host: host.id, kind: o.kind, along: Math.round(along * 10) / 10, width, sill: o.sill, head: o.head, ...(o.swing ? { swing: o.swing } : {}), side: h.side, label: o.name.pl } });
-    if (fromCorner && !LEGACY_ALONG) this.ctx.emit({ type: 'floorplan.setOpeningFromCorner', payload: { opening: id, corner: fromCorner.corner, offset: fromCorner.offset, expression: fromCorner.expression } });
+    if (fromCorner) this.ctx.emit({ type: 'floorplan.setOpeningFromCorner', payload: { opening: id, corner: fromCorner.corner, offset: fromCorner.offset, expression: fromCorner.expression } });
   }
 
   cancel() { if (this.hover) { this.hover = null; return true; } return false; }

@@ -61,7 +61,9 @@ export function selectionDims(o: Pick<OverlayInput, 'sol' | 'selection' | 'urn' 
     const side: -1 | 1 = 1, off = faceOffset(w, side) + 260;
     out.push({ k: 'dim', a: w.a, b: w.b, offset: -off, text: `${fmtNum(f.L, locale)} · ${fmtNum(w.thickness.v, locale)}`, color: '#374151' });
   }
-  const op = openingOf(sol, id);
+  const op = openingOf(sol, id), opHost = op && wallOf(sol, op.host);
+  // M13: where "Start along the wall" is measured from
+  if (opHost) out.push({ k: 'glyph', at: opHost.a, shape: 'circle', size: 5, color: '#B45309', label: locale === 'pl' ? 'początek ściany' : 'wall start' });
   if (op) {
     for (const d of opDims(sol, op.id)) {
       const host = d.host, hf = frame(host), face = (t: number) => add(add(host.a, mul(hf.dir, t)), mul(hf.n, faceOffset(host, 1)));

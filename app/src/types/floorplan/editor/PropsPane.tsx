@@ -9,14 +9,15 @@
 //   a tool   its settings (wall type and location line, opening type, room name)
 // Edits go through the editor's `emit` (status rules: measured / ordered values resist through the decision bar).
 // Remarks of the selection are shown by the host above this content (Check pane data).
-import { useEffect, useReducer, useRef, type ReactNode } from 'react';
+import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { NameDraft } from './drafts';
 import type { Cell, PlanSolution, Status } from '../../../kernel/api';
 import type { ClaimInput, Param } from '../../../sdk';
 import { fmtNum } from '../../../sdk';
 import { ParamRow, ProvenanceGlyph, WhyButton, type Emitted } from '../../../sdk/ui';
 import { Button, FieldHeader, FieldList, FieldRow, Input, NumberField, PropsSection, RemarkCard, Select, StateView, type LengthUnit } from '../../../sdk/ui/kit';
-import { frame, kindIndex, openingOf, roomOf, wallOf } from './plan';
+import { alongToLegacy, frame, kindIndex, legacyAlong, openingOf, roomOf, wallOf } from './plan';
+import { parseKitLength } from '../../../sdk/ui/kit/parse';
 import { OPENING_PRESETS, WALL_TYPES } from './presets';
 import { RoomHeightPanel, setHeightCommand } from './RoomHeight';
 import { heightWhy } from '../heights';
@@ -43,6 +44,9 @@ export interface PlanPropsInput {
   /** Active drawing tool and its options (the pane shows the tool's settings instead of the selection). */
   tool?: { id: 'wall' | 'opening' | 'room'; opts: ToolOptions; wallTypes: WallTypePreset[]; set(o: Partial<ToolOptions>): void; chooseType(): void };
   underlay?: { opacity: number; set(v: number): void };
+  /** L1: room separators of the plan and the tool that draws one. */
+  separators?: { id: string; a: [number, number]; b: [number, number] }[];
+  separate?(): void;
 }
 
 /** Subtitle of the pane (one line naming its subject). */
@@ -85,6 +89,16 @@ const asParam = (c: Cell): Param => ({ value: c.v, status: c.status === 'derived
 /** Status of a typed value: keeps "measured" when the value was measured (as the claim chips did), else assumed. */
 const typedStatus = (p?: Pick<Param, 'status'>): Status => (p?.status === 'measured' ? 'measured' : 'assumed');
 const m2 = (v: number, l: 'pl' | 'en') => `${fmtNum(v, l, 2)} m²`;
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+// M11: "Axis position" is always an absolute coordinate (negative = left of / above the plan origin); a distance to
+// move the wall is typed with "Move by a distance" on, where + moves right / down and − left / up.
+const AXIS_HELP = 'Coordinate of the wall line from the plan origin: x for a vertical wall, y for a horizontal one. Negative values lie left of / above the origin.';
+const AXIS_MOVE_HELP = 'Distance to move the wall: + moves it right or down, − left or up.';
+export const axisParse = (moveBy: boolean) => (text: string, unit: LengthUnit) => { const r = parseKitLength(text, unit); return r.ok ? { ...r, relative: moveBy } : r; };
+/** The command for a typed axis position (absolute) or distance (relative): always the absolute coordinate. */
+export const axisCommand = (wall: string, line: number, v: number, relative: boolean, expression: string): Emitted =>
+  ({ type: 'floorplan.setWallLine', payload: { wall, value: r1(relative ? line + v : v), ...(relative ? {} : { expression }) } });
 
 /** Field marker the editor focuses from the on-object toolbar ("Rename", "Clear height…", "Width…"). */
 export const FOCUS_ATTR = 'data-fp-focus';
@@ -98,6 +112,10 @@ export function PlanProps(p: PlanPropsInput) {
   if (roomOf(sol, id)) return <RoomProps key={id} {...p} id={id} />;   // key: fresh name / number fields per room (stale-field fix)
   if (wallOf(sol, id)) return <WallProps key={id} {...p} id={id} />;
   if (openingOf(sol, id)) return <OpeningProps key={id} {...p} id={id} />;
+  const sep = p.separators?.find(x => x.id === id);
+  if (sep) return <PropsSection tier="main"><FieldHeader title={`Room separator ${sep.id}`} kind="Splits a space into two rooms" />
+    <FieldRow label="Length" value={<span className="ds-num">{fmtNum(Math.hypot(sep.b[0] - sep.a[0], sep.b[1] - sep.a[1]), p.locale)} mm</span>} />
+    <p className="ds-hint">An invisible line between two rooms of one open space – no wall is built. Press Delete to remove it; the two rooms become one.</p></PropsSection>;
   const fz = sol.frozen.find(x => x.id === id);
   if (fz) return <PropsSection tier="main"><FieldHeader title={fz.id} kind="Frozen (from evidence)" /><p className="ds-hint">{fz.reason || 'Geometry taken as-is from evidence.'}</p></PropsSection>;
   return <PropsSection tier="main"><FieldHeader title={id} /></PropsSection>;
@@ -130,6 +148,7 @@ function RoomProps(p: PlanPropsInput & { id: string }) {
         onCommit={(v, i) => p.emit(setHeightCommand([r.id], i.relative ? h.value + v : v, i.expression), typedStatus(param))} />}
     </PropsSection>
     <p className="ds-hint">Outline and area follow the walls – move a wall and the area updates.</p>
+    {!p.readOnly && p.separate && <div className="ds-row"><Button size="sm" data-testid="fp-separate" onClick={p.separate}>Split without a wall</Button></div>}
     <PropsSection tier="more" kind="room" marked={!!meta.ventilation || !!h?.override}>
       <NumberField label="Room number" kind="number" value={r.number} locale={locale} min={1} readOnly={p.readOnly}
         onCommit={v => { if (Number.isInteger(v) && v > 0 && v !== r.number) p.emit({ type: 'floorplan.setRoom', payload: { room: r.id, number: v } }); }} />
@@ -159,6 +178,7 @@ function WallProps(p: PlanPropsInput & { id: string }) {
   const line = ps.line ?? (axisAligned ? asParam({ v: Math.abs(f.dir[1]) < 1e-9 ? w.a[1] : w.a[0], status: w.status }) : undefined);
   const core = ps.thickness ?? asParam({ v: w.layers.filter(l => l.fn === 'core').reduce((a, l) => a + l.thickness.v, 0) || w.thickness.v, status: w.thickness.status });
   const ro = p.readOnly || !!p.sourceOf?.(w.id, 'line');
+  const [moveBy, setMoveBy] = useState(false);
   return <>
     <FieldHeader title={`Wall ${w.id}`} kind={KIND_LABEL[w.kind]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(w.id))} urn={w.id} locale={locale} /></FieldHeader>
     <PropsSection tier="main">
@@ -167,9 +187,11 @@ function WallProps(p: PlanPropsInput & { id: string }) {
         onCommit={(v, i) => { const len = i.relative ? w.length.v + v : v; if (len >= 10) p.emit({ type: 'floorplan.setWallEnd', payload: { wall: w.id, end: 'end', length: Math.round(len * 10) / 10, expression: i.expression } }, typedStatus(w)); }} />
       <NumberField label="Core thickness" value={core.value} unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
         onCommit={(v, i) => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(core))} />
-      {line && <NumberField label="Axis position" value={line.value} unit={p.units} locale={locale} allowRelative readOnly={ro}
-        hint={p.sourceOf?.(w.id, 'line') ? `From ${p.sourceOf(w.id, 'line')!.label}` : 'Signed entry (+52) moves the wall.'}
-        onCommit={(v, i) => p.emit(i.relative ? { type: 'floorplan.moveWall', payload: { wall: w.id, delta: v, expression: i.expression } } : { type: 'floorplan.setWallLine', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(line))} />}
+      {line && <NumberField label={moveBy ? 'Move the wall by' : 'Axis position'} value={moveBy ? 0 : line.value} unit={p.units} locale={locale} allowRelative={moveBy} readOnly={ro}
+        parse={axisParse(moveBy)} data-testid="fp-axis"
+        hint={p.sourceOf?.(w.id, 'line') ? `From ${p.sourceOf(w.id, 'line')!.label}` : moveBy ? AXIS_MOVE_HELP : AXIS_HELP}
+        onCommit={(v, i) => p.emit(axisCommand(w.id, line.value, v, i.relative, i.expression), typedStatus(line))} />}
+      {line && !ro && <div className="ds-row"><Button size="sm" aria-pressed={moveBy} data-testid="fp-axis-moveby" onClick={() => setMoveBy(m => !m)}>Move by a distance</Button></div>}
     </PropsSection>
     <PropsSection tier="more" kind="wall">
       <FieldList className="ds-flist" rows={[
@@ -190,11 +212,14 @@ function WallProps(p: PlanPropsInput & { id: string }) {
 function OpeningProps(p: PlanPropsInput & { id: string }) {
   const { locale } = p, o = openingOf(p.sol, p.id)!, ps = p.params.get(o.id) ?? {};
   const label = { along: 'Start along the wall', width: 'Width', sill: 'Sill', head: 'Head' } as const;
+  const host = wallOf(p.sol, o.host);
   const field = (k: 'along' | 'width' | 'sill' | 'head') => {
     const pr = ps[k] ?? asParam(o[k]), src = p.sourceOf?.(o.id, k);
-    return <NumberField key={k} label={label[k]} value={pr.value} unit={p.units} locale={locale} allowRelative={k === 'along'} readOnly={p.readOnly || !!src}
-      hint={src ? `From ${src.label}` : undefined} {...(k === 'width' ? { [FOCUS_ATTR]: 'main' } : {})}
-      onCommit={(v, i) => p.emit(i.relative && k === 'along' ? { type: 'floorplan.moveOpening', payload: { opening: o.id, delta: v, expression: i.expression } } : { type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: i.expression } }, typedStatus(pr))} />;
+    // M13: the start along the wall is measured from the wall's start as drawn (marked on the plan), on every wall
+    const t = k === 'along' && host ? legacyAlong(host, o.along.v) : pr.value;
+    return <NumberField key={k} label={label[k]} value={t} unit={p.units} locale={locale} allowRelative={k === 'along'} readOnly={p.readOnly || !!src}
+      hint={src ? `From ${src.label}` : k === 'along' ? 'From the start of the wall (marked on the plan) to the near edge of the opening; +/− moves it along the wall.' : undefined} {...(k === 'width' ? { [FOCUS_ATTR]: 'main' } : {})}
+      onCommit={(v, i) => p.emit({ type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: k === 'along' && host ? r1(alongToLegacy(host, i.relative ? t + v : v)) : v, expression: i.expression } }, typedStatus(pr))} />;
   };
   return <>
     <FieldHeader title={`${KIND_LABEL[o.kind] ?? 'Opening'} ${o.id}`} kind={o.rooms.join(', ') || undefined}><ProvenanceGlyph status={o.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(o.id))} urn={o.id} locale={locale} /></FieldHeader>

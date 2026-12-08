@@ -3,12 +3,14 @@
 import type { FaceRef, PlanSolution, SolvedOpening, SolvedWall } from '../../../kernel/api';
 import type { Pt } from '../../../sdk/ui';
 import { add, dist, dot, mul, norm, perp, projectOnSegment, sub } from '../../../sdk/ui';
+import { wallMeta } from '../plan-model';
 
 export interface WallFrame { a: Pt; b: Pt; dir: Pt; n: Pt; L: number }
-/** Wall frame. n points to side +1 as in the kernel (walls.ts normalOf): +y for X walls, +x for Y walls, else (−dy, dx). */
-export const frame = (w: Pick<SolvedWall, 'a' | 'b'>): WallFrame => {
+/** Wall frame. n points to side +1 as in the kernel (walls.ts normalOf): +y for X walls, +x for Y walls, else (−dy, dx).
+ *  A general wall (no axis in the model) that happens to run along x or y keeps (−dy, dx), as in the kernel (B4/M12). */
+export const frame = (w: Pick<SolvedWall, 'a' | 'b'> & { id?: string }): WallFrame => {
   const d = sub(w.b, w.a), dir = norm(d);
-  const n: Pt = Math.abs(dir[1]) < 1e-9 ? [0, 1] : Math.abs(dir[0]) < 1e-9 ? [1, 0] : perp(dir);
+  const n: Pt = w.id && wallMeta(w as { id: string })?.general ? perp(dir) : Math.abs(dir[1]) < 1e-9 ? [0, 1] : Math.abs(dir[0]) < 1e-9 ? [1, 0] : perp(dir);
   return { a: w.a, b: w.b, dir, n, L: Math.hypot(d[0], d[1]) };
 };
 
@@ -21,8 +23,9 @@ export function faceLine(w: SolvedWall, side: -1 | 1, face: 'core' | 'finish' | 
 }
 
 export type ElementKind = 'wall' | 'opening' | 'room' | 'frozen' | 'annotation' | 'dimension' | 'measurement' | 'other';
-export function kindIndex(sol: PlanSolution): (id: string) => ElementKind {
+export function kindIndex(sol: PlanSolution, separators: Iterable<string> = []): (id: string) => ElementKind {
   const m = new Map<string, ElementKind>();
+  for (const id of separators) m.set(id, 'room');     // a room separator belongs to the rooms (selection filter)
   for (const w of sol.walls) m.set(w.id, 'wall');
   for (const o of sol.openings) m.set(o.id, 'opening');
   for (const r of sol.rooms) m.set(r.id, 'room');
@@ -79,23 +82,17 @@ export function openingSpan(sol: PlanSolution, o: Pick<SolvedOpening, 'host' | '
   return { host, s: add(host.a, mul(f.dir, Math.min(t0, t1))), e: add(host.a, mul(f.dir, Math.max(t0, t1))) };
 }
 
-/** Legacy openings store `along` as an absolute plan coordinate; the kernel (KOpening.from.along) measures from
- *  the host start. INTEGRATION: set to false when the editor runs on kernel.solvePlan. */
-export const LEGACY_ALONG = false;
-
-/** Position along the reference line (from a) of an opening `along` value. */
-export function legacyAlong(host: SolvedWall, along: number): number {
-  if (!LEGACY_ALONG) return along;
-  const f = frame(host);
-  if (Math.abs(f.dir[1]) < 1e-9) return f.dir[0] > 0 ? along - host.a[0] : host.a[0] - along;
-  return f.dir[1] > 0 ? along - host.a[1] : host.a[1] - along;
+/** Distance from the authored start of a wall (where the kernel measures openings' `along` from) to its start as
+ *  drawn (`a`, after joins – e.g. a partition ending on a wall axis is drawn from the wall face). */
+export function startShift(host: SolvedWall): number {
+  const a0 = wallMeta(host)?.a0;
+  return a0 ? dot(sub(host.a, a0), frame(host).dir) : 0;
 }
-/** Inverse of legacyAlong: legacy along coordinate of a point at distance t from a. */
-export function alongToLegacy(host: SolvedWall, t: number): number {
-  if (!LEGACY_ALONG) return t;
-  const p = add(host.a, mul(frame(host).dir, t));
-  return Math.abs(frame(host).dir[1]) < 1e-9 ? p[0] : p[1];
-}
+/** M13: every position along a wall the owner sees or types is measured from the wall's start as drawn (`a`).
+ *  Position along the reference line (from a) of an opening's stored `along` value (from the authored start). */
+export function legacyAlong(host: SolvedWall, along: number): number { return along - startShift(host); }
+/** Inverse of legacyAlong: stored `along` of a point at distance t from a. */
+export function alongToLegacy(host: SolvedWall, t: number): number { return t + startShift(host); }
 
 /** Room corners lying on a face of a host wall, with their distance along the wall (from a). */
 export function cornersOnWall(sol: PlanSolution, host: SolvedWall, tol = 2): { room: string; name: string; t: number; at: Pt; side: -1 | 1 }[] {
@@ -129,17 +126,9 @@ export function planBounds(sol: PlanSolution): [number, number, number, number] 
 }
 
 /** Change of an opening's `along` value for a drag vector (legacy: plan axis direction; kernel: host direction). */
-export function alongDelta(host: SolvedWall, v: Pt): number {
-  const f = frame(host);
-  if (!LEGACY_ALONG) return dot(v, f.dir);
-  return Math.abs(f.dir[1]) < 1e-9 ? v[0] : v[1];
-}
+export function alongDelta(host: SolvedWall, v: Pt): number { return dot(v, frame(host).dir); }
 /** Unit vector in which a positive `along` change moves the opening. */
-export function alongUnit(host: SolvedWall): Pt {
-  const f = frame(host);
-  if (!LEGACY_ALONG) return f.dir;
-  return Math.abs(f.dir[1]) < 1e-9 ? [1, 0] : [0, 1];
-}
+export function alongUnit(host: SolvedWall): Pt { return frame(host).dir; }
 
 /** Ids of solved elements (walls, openings, rooms, frozen) – to drop deleted elements from the selection. */
 export const elementIds = (sol: PlanSolution): Set<string> => new Set([...sol.walls.map(w => w.id), ...sol.openings.map(o => o.id), ...sol.rooms.map(r => r.id), ...sol.frozen.map(f => f.id)]);

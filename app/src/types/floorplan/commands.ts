@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { ApplyContext, Parts } from '../../sdk';
 import { defineCommand, fmtMm, r1 } from '../../sdk';
 import { wallFrames } from '../../kernel';
+import { distToSegment, pointInPolygon } from '../../kernel/geom';
 import type { FloorplanCommands as C } from './commands.api';
 import { Edit, newP, prov, setP } from './edit';
 import { buildModel, planParts, solveParts } from './plan-model';
@@ -17,7 +18,7 @@ import { ROOM_USE_SYSTEM, ROOM_USES } from '../../kernel/rules/classify';
 const USE_ONE = ROOM_USES.join('|'), USE_CODE = new RegExp(`^((${USE_ONE})(,(${USE_ONE}))*)?$`);
 const VENT_PL = { gravity: 'grawitacyjna', mechanical: 'mechaniczna', none: 'brak', auto: 'nieokreślona' } as const;
 import { mergeRooms, splitRooms } from './rooms-fix';
-import { KIND_RANK, followMoved, framesOf, hostAt, kernelNormal, setEndPoint, type Fr } from './joins';
+import { KIND_RANK, bodyAt, followMoved, framesOf, hostAt, kernelNormal, setEndPoint, type Fr } from './joins';
 
 const Pt = z.tuple([z.number().finite(), z.number().finite()]);
 const Side = z.union([z.literal(-1), z.literal(1)]);
@@ -59,10 +60,15 @@ function moveWallBy(e: Edit, id: string, delta: number, target?: number, express
     e.touch('walls');
     return;
   }
-  if (target !== undefined) throw new Error(`${id}: setWallLine needs an axis wall`);
   const f = frames(e).get(id);
   if (!f) throw new Error(`No wall ${id}`);
   const n = normal(f.d);
+  if (target !== undefined) {
+    // B4: a general wall that runs along x or y has an axis position too (x of a vertical wall, y of a horizontal one)
+    const k = Math.abs(f.d[0]) < 1e-9 ? 0 : Math.abs(f.d[1]) < 1e-9 ? 1 : -1;
+    if (k < 0) throw new Error(`${id}: an oblique wall has no axis position`);
+    delta = (target - f.a[k as 0 | 1]) * n[k as 0 | 1];
+  }
   const moved = new Set<string>();
   for (const end of [w.start, w.end]) {
     if ('pt' in end) { end.pt = [setP(end.pt[0], end.pt[0].value + n[0] * delta, e.ctx), setP(end.pt[1], end.pt[1].value + n[1] * delta, e.ctx)]; }
@@ -137,7 +143,8 @@ export const setOpeningParam = defineCommand<C['floorplan.setOpeningParam']>({
   update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts), o = e.opening(p.opening);
     if (p.param === 'along') {
-      if (o.corner) { delete o.corner; o.along = newP(p.value, ctx, p.expression); }      // explicit position replaces the corner rule
+      // an explicit position (from the host start) replaces the corner rule and a migrated plan coordinate
+      if (o.corner || o.along?.datum === 'world') { delete o.corner; o.along = newP(p.value, ctx, p.expression); }
       else o.along = setP(o.along, p.value, ctx, p.expression);
     } else if (p.param === 'depth') o.depth = setP(o.depth, p.value, ctx, p.expression);
     else o[p.param] = setP(o[p.param], p.value, ctx, p.expression);
@@ -160,7 +167,8 @@ export const addWall = defineCommand<C['floorplan.addWall']>({
     for (const s of [p.snapA, p.snapB]) if (s) e.wall(s.wall);
     const a: [number, number] = [r1(p.a[0]), r1(p.a[1])], b: [number, number] = [r1(p.b[0]), r1(p.b[1])];
     if (a[0] === b[0] && a[1] === b[1]) throw new Error('Wall of zero length');
-    const axis = a[1] === b[1] ? 'x' : a[0] === b[0] ? 'y' : undefined;
+    // within 0.5 mm of x / y (snapped ends land on faces with fractions): an axis wall, so both ends can attach (B5)
+    const axis = Math.abs(a[1] - b[1]) < 0.5 ? 'x' : Math.abs(a[0] - b[0]) < 0.5 ? 'y' : undefined;
     const lv = e.level();
     let w: Wall2;
     const base = { id, group: p.group ?? id, kind: p.kind, level: lv.id, type: p.type, reference: p.reference ?? 'axis', base: newP(0, ctx), top: newP(lv.wall_top_mm, ctx), provenance: prov(ctx) } as const;
@@ -218,7 +226,7 @@ export const deleteElements = defineCommand<C['floorplan.deleteElements']>({
     pp.rooms.separators = drop(pp.rooms.separators);
     pp.annotations.annotations = drop(pp.annotations.annotations);
     e.touch('walls', 'openings', 'rooms', 'annotations');
-    if (walls.size) mergeRooms(e, parts);  // rooms now in one region: the lower number stays
+    if (walls.size || parts0(parts).rooms.separators.some(x => ids.has(x.id))) mergeRooms(e, parts);  // rooms now in one region: the lower number stays
     return e.done();
   },
   describe: (p, l) => L(l, `Usuń ${p.ids.join(', ')}`, `Delete ${p.ids.join(', ')}`),
@@ -300,14 +308,17 @@ export const setWallEnd = defineCommand<C['floorplan.setWallEnd']>({
     const u0: V2p = [P[0] - old[0], P[1] - old[1]];
     const slides = !p.snap && !('node' in cur) && !near(P, old, 0.05) && Math.abs(u0[0] * u[1] - u0[1] * u[0]) < 0.5;
     if (slides) {
-      const keepAttach = 'attach' in cur && dragNeighbour(e, fr, e.wall(cur.attach.wall), w, old, P);
-      if (!keepAttach) {
-        const host = 'attach' in cur ? undefined : hostAt(e, fr, old, w.id);
-        if (w.axis && w.line) w[k] = { at: 'at' in cur ? setP(cur.at, w.axis === 'x' ? P[0] : P[1], ctx, p.expression) : newP(w.axis === 'x' ? P[0] : P[1], ctx, p.expression) };
-        else w[k] = ptEnd(P, cur);
-        if (host) dragNeighbour(e, fr, host, w, old, P);
-      }
+      // B6: the edited wall extends / shortens; a wall it was attached to (or ended on) stays where it is. The end
+      // attaches to the wall whose body it now lies in, else it becomes a free end.
+      // an L corner at the old end keeps its join (the neighbour follows below), so that end never re-attaches
+      const corner = e.pp.walls.walls.some(x => { const g = fr.get(x.id); return x.id !== w.id && !!g?.ok && (near(g.a, old) || near(g.b, old)); });
+      const att = corner ? undefined : bodyAt(e, solveParts(parts, ctx.component.settings).solution, fr, P, w, fixed, other);
+      const T = !('attach' in cur) && hostAt(e, fr, old, w.id);
+      if (att) w[k] = { attach: att };
+      else if (w.axis && w.line) w[k] = { at: 'at' in cur ? setP(cur.at, w.axis === 'x' ? P[0] : P[1], ctx, p.expression) : newP(w.axis === 'x' ? P[0] : P[1], ctx, p.expression) };
+      else w[k] = ptEnd(P, cur);
       e.touch('walls');
+      if ('attach' in cur || T) return e.done();
       for (const x of [...e.pp.walls.walls]) {
         if (x.id === w.id) continue;
         const g = fr.get(x.id);
@@ -477,7 +488,9 @@ export const addSeparator = defineCommand<C['floorplan.addSeparator']>({
     const e = new Edit(ctx, parts);
     if (p.a[0] === p.b[0] && p.a[1] === p.b[1]) throw new Error('Separator of zero length');
     e.pp.rooms.separators.push({ id: e.nextId('X'), a: [r1(p.a[0]), r1(p.a[1])], b: [r1(p.b[0]), r1(p.b[1])] });
-    return e.touch('rooms').done();
+    e.touch('rooms');
+    splitRooms(e, parts);                  // L1: the cut-off part becomes a room at once, as with a wall
+    return e.done();
   },
   describe: (p, l) => L(l, 'Nowa linia podziału pomieszczeń', 'New room separator') + ` (${p.a.join(', ')} → ${p.b.join(', ')})`,
   examples: () => [{ a: [0, 3000] as [number, number], b: [2000, 3000] as [number, number] }],
@@ -534,7 +547,6 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
   const opens = e.pp.openings.openings.filter(o => ids.has(o.id));
   if (!walls.length && !rooms.length && !seps.length && !opens.length) throw new Error(`Nothing to transform: ${p.ids.join(', ')}`);
   let T: (q: V2, k?: number) => V2;
-  let mirror = false;
   if (p.op === 'move' || p.op === 'copy' || p.op === 'array') T = (q, k = 1) => [r1(q[0] + dx * k), r1(q[1] + dy * k)];
   else if (p.op === 'rotate') {
     const a = ((p.angleDeg ?? 90) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), o = p.about ?? [0, 0];
@@ -545,7 +557,6 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
     if (!p.axis) throw new Error('Mirror needs an axis');
     const { a, b } = p.axis, d: V2 = [b[0] - a[0], b[1] - a[1]], l2 = d[0] * d[0] + d[1] * d[1];
     if (!l2) throw new Error('Mirror axis of zero length');
-    mirror = true;
     T = q => { const t = ((q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]) / l2, f: V2 = [a[0] + d[0] * t, a[1] + d[1] * t]; return [r1(2 * f[0] - q[0]), r1(2 * f[1] - q[1])]; };
   }
   const explicit = (w: Wall2, A: V2, B: V2) => {
@@ -604,16 +615,52 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
     }
     e.touch('openings');
   } else {
-    for (const w of walls) { const f = fr.get(w.id); if (f) explicit(w, T(f.a), T(f.b)); }
-    for (const o of e.pp.openings.openings) if (walls.some(w => w.id === o.host)) {
-      relAlong(o);
-      if (mirror) { if (o.swing === 'L') o.swing = 'R'; else if (o.swing === 'R') o.swing = 'L'; }
+    // B8: rotate / mirror is exact – walls whose kernel side +1 turns to the other side swap their side-bound data
+    // (location line, layer overrides, asymmetric type, faces attached to them, door leaf side); ends attached to a
+    // wall that turns with them stay attached; corner-positioned openings keep their place; rooms and separators
+    // lying on the turned walls go with them.
+    const sol = solveParts(e.parts, ctx.component.settings).solution, sel = new Set(walls.map(w => w.id));
+    const flipped = new Set<string>(), u = (v: V2): V2 => { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; };
+    const lin = (q: V2, v: V2): V2 => { const a = T(q), b = T([q[0] + v[0] * 1e4, q[1] + v[1] * 1e4]); return [b[0] - a[0], b[1] - a[1]]; };
+    for (const o of e.pp.openings.openings) if (sel.has(o.host) && o.corner) {
+      const so = sol.openings.find(x => x.id === o.id);
+      if (so) { delete o.corner; o.along = newP(so.along.v, ctx); }
     }
-    for (const r of rooms) { r.seed = T(r.seed); delete r.s1; }
-    for (const s of seps) { s.a = T(s.a); s.b = T(s.b); }
-    e.touch('openings');
+    for (const w of walls) {
+      const f = fr.get(w.id); if (!f) continue;
+      const n0 = lin(f.a, kernelNormal(w, f.d)), keep = (['start', 'end'] as const).map(k => { const x = w[k]; return 'attach' in x && sel.has(x.attach.wall) ? x : null; });
+      explicit(w, T(f.a), T(f.b));
+      if (w.axis) keep.forEach((x, i) => { if (x) w[i ? 'end' : 'start'] = x; });
+      else { const i = keep.findIndex(Boolean); if (i >= 0) w[i ? 'end' : 'start'] = keep[i]!; }
+      const n1 = kernelNormal(w, u([T(f.b)[0] - T(f.a)[0], T(f.b)[1] - T(f.a)[1]]));
+      if (n0[0] * n1[0] + n0[1] * n1[1] < 0) { flipped.add(w.id); flipSides(e, w); }
+    }
+    const flipRef = <F extends { wall: string; side: -1 | 1 }>(r: F): F => (flipped.has(r.wall) ? { ...r, side: -r.side as -1 | 1 } : r);
+    for (const w of e.pp.walls.walls) for (const k of ['start', 'end'] as const) { const x = w[k]; if ('attach' in x) w[k] = { attach: flipRef(x.attach) }; }
+    for (const d of e.pp.walls.dimensions) { d.a = flipRef(d.a); d.b = flipRef(d.b); }
+    for (const a of e.pp.annotations.annotations) { if (a.a) a.a = flipRef(a.a); if (a.b) a.b = flipRef(a.b); }
+    for (const o of e.pp.openings.openings) if (sel.has(o.host)) {
+      relAlong(o); delete o.cross_mm;
+      if (flipped.has(o.host) && o.side) o.side = -o.side as -1 | 1;
+    }
+    const on = (q: V2) => sol.walls.some(w => sel.has(w.id) && (pointInPolygon(q, w.outline) || w.outline.some((a, i, pl) => distToSegment(q, a, pl[(i + 1) % pl.length]) <= 5)));
+    const rs = new Set(rooms);
+    for (const r of e.pp.rooms.rooms) { const sr = sol.rooms.find(x => x.id === r.id); if (sr?.polygon.length && sr.polygon.every(on)) rs.add(r); }
+    for (const r of rs) { r.seed = T(r.seed); delete r.s1; }
+    for (const s of e.pp.rooms.separators) if (seps.includes(s) || (on(s.a) && on(s.b))) { s.a = T(s.a); s.b = T(s.b); }
+    e.touch('openings', 'annotations');
   }
   return e.touch('walls', 'rooms').done();
+}
+
+/** Swap everything bound to a wall's side −1 / +1 (its kernel normal turned over). */
+function flipSides(e: Edit, w: Wall2) {
+  const fl = (k: string) => k.replace(/:(-?1)$/, (_, s) => `:${-Number(s)}`);
+  w.reference = fl(w.reference) as Wall2['reference'];
+  if (w.layers) w.layers = Object.fromEntries(Object.entries(w.layers).map(([k, v]) => [fl(k), v]));
+  const base = w.type.replace(/~$/, ''), t = e.pp.walls.types.find(x => x.id === base);
+  const sym = t?.layers.every((l, i, a) => { const m = a[a.length - 1 - i]; return m.fn === l.fn && Math.abs(m.thickness.value - l.thickness.value) < 0.05; });
+  if (!sym) { const id = w.type.endsWith('~') ? base : `${base}~`; e.ensureType(id); w.type = id; }
 }
 
 type AnnotationFace = { wall: string; side: -1 | 1; face?: 'core' | 'finish' | 'axis' };

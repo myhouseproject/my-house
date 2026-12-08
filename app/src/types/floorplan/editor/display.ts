@@ -25,6 +25,8 @@ export interface PlanDisplayOptions {
   /** Stored driving dimensions (pickable). */
   dimensions?: DrivingDimView[];
   annotations?: StoredAnnotation[];
+  /** L1: room separators (dashed lines, pickable). */
+  separators?: { id: string; a: Pt; b: Pt }[];
   /** Area before the running preview, to show the change (+0,25) in the room tags. */
   areaBefore?: Map<string, number>;
   /** Current zoom (px per mm) – labels are sized and decluttered for it. */
@@ -48,6 +50,7 @@ export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): Disp
   layers.push({ id: 'rooms', items: rooms });
   layers.push({ id: 'walls', items: wallItems(sol, o.urn, hide) });
   layers.push({ id: 'openings', items: openingItems(sol, o.urn, hide) });
+  if (o.separators?.length) layers.push({ id: 'separators', items: o.separators.map(s => ({ k: 'path', id: o.urn(s.id), pts: [s.a, s.b], style: { stroke: '#8A6D3B', width: 1.5, dash: [8, 4] } })) });
   // one label set for the whole plan: door swings are obstacles, room tags avoid them, height values avoid both
   const placed = new LabelSet();
   for (const b of swingBoxes(sol, hide)) placed.add(b);

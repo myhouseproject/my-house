@@ -3,9 +3,9 @@
 // (exterior while the outline is drawn, partition inside a closed outline).
 import type { PlanSolution } from '../../../kernel/api';
 import type { Pt } from '../../../sdk/ui';
-import { add, cross, dist, mul, sub } from '../../../sdk/ui';
+import { add, cross, dist, dot, mul, sub } from '../../../sdk/ui';
 import type { FaceData } from './snapsource';
-import { faceLine } from './plan';
+import { faceLine, faceOffset, frame } from './plan';
 import { regionAt } from './loops';
 import type { LocationLine, WallTypePreset } from './tools/context';
 
@@ -61,6 +61,23 @@ export function toNextWall(sol: PlanSolution, from: Pt, dir: Pt, exclude?: Reado
   return h ? snapOf(from, dir, h) : null;
 }
 
+/** B5: the face a drawn wall's end at P attaches to (so the wall follows when that wall moves): a wall whose body
+ *  contains P – not near its ends (corners stay free joins) and not parallel to the drawing – on the core face of the
+ *  side the new wall runs to (`dir` points from the end into the new wall). */
+export function attachAt(sol: PlanSolution, P: Pt, dir: Pt, exclude: ReadonlySet<string> = new Set()): FaceData | undefined {
+  let best: { f: FaceData; d: number } | undefined;
+  for (const w of sol.walls) {
+    const f = frame(w);
+    if (exclude.has(w.id) || Math.abs(cross(f.dir, dir)) < 0.05) continue;
+    const t = dot(sub(P, w.a), f.dir), o = dot(sub(P, w.a), f.n), m = w.thickness.v / 2 + 1;
+    const lo = Math.min(faceOffset(w, -1, 'finish'), faceOffset(w, 1, 'finish')) - 1, hi = Math.max(faceOffset(w, -1, 'finish'), faceOffset(w, 1, 'finish')) + 1;
+    if (o < lo || o > hi || t <= m || t >= f.L - m) continue;
+    const d = Math.abs(o - (lo + hi) / 2);
+    if (!best || d < best.d) best = { f: { wall: w.id, side: dot(f.n, dir) >= 0 ? 1 : -1, face: 'core' }, d };
+  }
+  return best?.f;
+}
+
 /** Does a new chain point close the polyline on its start? (needs ≥ 2 drawn walls) */
 export function closesChain(chain: readonly Pt[], p: Pt, tol: number): boolean {
   return chain.length >= 3 && dist(p, chain[0]) <= Math.max(tol, 1);
@@ -91,10 +108,14 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 /** Side of the inside of a chain of points relative to the drawing direction (+1 = right on screen): the sign of the
  *  shoelace area of the closed chain (y down: positive = clockwise on screen = inside on the right). A straight or
  *  single segment has no inside yet: +1 (drawn clockwise is assumed until the chain turns). */
-export function chainInside(pts: readonly Pt[]): 1 | -1 {
+export function chainInside(pts: readonly Pt[], sol?: PlanSolution): 1 | -1 {
   let a = 0;
   for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
-  return a < -1e-6 ? -1 : 1;
+  if (Math.abs(a) > 1e-6 || !sol?.walls.length || pts.length < 2) return a < -1e-6 ? -1 : 1;
+  // B5: a chain without a turn yet (e.g. started on an exterior corner) has its inside towards the existing building
+  const c = sol.walls.reduce<Pt>((s, w) => [s[0] + (w.a[0] + w.b[0]) / 2 / sol.walls.length, s[1] + (w.a[1] + w.b[1]) / 2 / sol.walls.length], [0, 0]);
+  const d = sub(pts[pts.length - 1], pts[0]), k = dot([-d[1], d[0]], sub(c, pts[0]));
+  return Math.abs(k) < 1e-6 ? 1 : k > 0 ? 1 : -1;
 }
 
 /** Kernel side of a side relative to the drawing direction a→b (+1 = right on screen). Same axis rule as addWall. */

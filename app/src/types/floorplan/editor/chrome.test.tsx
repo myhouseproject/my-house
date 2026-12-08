@@ -98,6 +98,7 @@ describe('buildPlanChrome', () => {
     expect(cmd(x, 'floorplan.wall').action).toBe('tool.wall');
     expect(cmd(x, 'floorplan.door').action).toBe('tool.opening');
     expect(cmd(x, 'floorplan.window').shortcut).toBe('O');
+    expect(cmd(x, 'floorplan.separator')).toMatchObject({ label: 'Room separator', kind: 'tool', shortcut: 'S' });   // L1
     expect(chromeCommands(x).some(k => /^f$/i.test(k.shortcut ?? ''))).toBe(false);
     expect(chromeProblems(x)).toEqual([]);
   });

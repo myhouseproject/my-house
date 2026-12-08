@@ -27,7 +27,7 @@ import { commands as planCommands } from '../commands';
 import { resistanceOf } from '../resistance';
 import { buildPlanDisplay, doorFacts, PLAN_BG } from './display';
 import { prepare } from './emit';
-import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
+import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions, storedSeparators } from './fromLegacy';
 import { heightColor, heightItems } from './heights';
 import { heightReadings, roomHeights } from '../roomHeights';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
@@ -44,6 +44,7 @@ import { SelectTool } from './tools/select';
 import { MatchTool, TransformTool } from './tools/transform';
 import { WallTool } from './tools/wall';
 import { TraceTool } from './tools/trace';
+import { SeparatorTool } from './tools/separator';
 import { mergeCollinear } from './trace';
 import { defaultWallType } from './walldraw';
 import type { GeometryLevel } from '../model';
@@ -60,7 +61,7 @@ import './editor.css';
 const commandByType = new Map(planCommands.map(c => [c.type, c]));
 const FILTER_ALL: FilterKind[] = ['wall', 'opening', 'room', 'annotation', 'other'];
 /** Drawing tools whose first point Enter places at the keyboard crosshair (acceptance-5 minor 1). */
-const KB_START: ReadonlySet<string> = new Set(['wall', 'room', 'dimension']);
+const KB_START: ReadonlySet<string> = new Set(['wall', 'room', 'dimension', 'separator']);
 /** 100 % zoom = drawing scale 1:100 on a 96 dpi screen (px per mm). */
 const K100 = 96 / 25.4 / 100;
 const READ_ONLY_TEXT = 'This is a past version – it cannot be changed.';
@@ -143,6 +144,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const toggleHeights = () => setHeightsMode(m => { try { globalThis.localStorage?.setItem('myhouse.floorplan.heights', m ? '0' : '1'); } catch { /* ignore */ } return !m; });
   const annotations = useMemo(() => storedAnnotations(parts), [parts]);
   const drivingDims = useMemo(() => storedDimensions(parts), [parts]);
+  const separators = useMemo(() => storedSeparators(parts), [parts]);
   const [snapsOn, setSnapsOn] = useState(true);
   const [snapKinds, setSnapKinds] = useState<Partial<Record<SnapKind, boolean>>>({});
   const [filter, setFilter] = useState<Set<FilterKind>>(new Set(FILTER_ALL));
@@ -155,11 +157,11 @@ export default function FloorplanEditor(props: EditorProps) {
   const [viewTick, setViewTick] = useState(0);
   const kBucket = 2 ** (Math.round(Math.log2(view.current.k) * 4) / 4);
   const list = useMemo(() => buildPlanDisplay(sol, {
-    urn, locale, k: kBucket, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, areaBefore, dimensions: drivingDims as never,
+    urn, locale, k: kBucket, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, areaBefore, dimensions: drivingDims as never, separators,
     measurements: measurementItems(mlines, urn, tolerance, locale),
     ...(heightsMode ? { roomFill: (id: string) => { const h = heights.find(x => x.room === id); return h ? heightColor(h.value, h.levelDefault) : undefined; } } : {}),
     heights: placed => heightItems(sol, heights, { mode: heightsMode, locale, k: kBucket, placed }),
-  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode]);
+  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode, separators]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
   const traceLines = useMemo(() => mergeCollinear(underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b })))), [pages]);
@@ -167,7 +169,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const underlaySnaps = useMemo(() => new SnapEngine<FaceData>(underlaySnapSources(traceLines.map(l => [l.a, l.b]))), [traceLines]);
   const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base), 1000, trace || underlayOn ? [underlaySnaps] : []), [base, trace, underlayOn, underlaySnaps]);
   // acceptance-5 minor 12: a visible underlay with a line layer is snapped to while drawing (not only in Trace mode)
-  const kindOf = useMemo(() => kindIndex(sol), [sol]);
+  const kindOf = useMemo(() => kindIndex(sol, separators.map(s => s.id)), [sol, separators]);
 
   // ───────── commands ─────────
   const readOnlyRef = useRef(readOnly); readOnlyRef.current = readOnly;
@@ -231,7 +233,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const tools = useMemo(() => ({
     select: new SelectTool(ctx), wall: new WallTool(ctx), opening: new OpeningTool(ctx), room: new RoomTool(ctx),
     move: new TransformTool(ctx, 'move'), copy: new TransformTool(ctx, 'copy'), rotate: new TransformTool(ctx, 'rotate'), mirror: new TransformTool(ctx, 'mirror'), array: new TransformTool(ctx, 'array'),
-    match: new MatchTool(ctx), text: new TextTool(ctx), dimension: new DimensionTool(ctx), trace: new TraceTool(ctx, () => live.current.traceLines),
+    match: new MatchTool(ctx), text: new TextTool(ctx), dimension: new DimensionTool(ctx), trace: new TraceTool(ctx, () => live.current.traceLines), separator: new SeparatorTool(ctx),
   }) as Record<ToolId, Tool>, [ctx]);
   const [toolId, setToolId] = useState<ToolId>('select');
   const toolRef = useRef<ToolId>('select'); toolRef.current = toolId;
@@ -240,7 +242,7 @@ export default function FloorplanEditor(props: EditorProps) {
   // a selected element that no longer exists (deleted, undone) leaves the selection
   const prevIds = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const ids = elementIds(base), prev = prevIds.current;
+    const ids = new Set([...elementIds(base), ...separators.map(s => s.id)]), prev = prevIds.current;
     prevIds.current = ids;
     const keep = prev && prunedSelection(selRef.current, prev, ids);
     if (keep) select(keep);
@@ -357,7 +359,7 @@ export default function FloorplanEditor(props: EditorProps) {
     return [...base.rooms.map(r => r.id), ...base.walls.map(w => w.id), ...base.openings.map(o => o.id)].filter(id => filter.has(kindOf(id) as FilterKind))
       .map(id => ({ id, p: at(id) })).sort((a, b) => Math.floor(a.p[1] / 1000) - Math.floor(b.p[1] / 1000) || a.p[0] - b.p[0]).map(x => x.id);
   };
-  const selectAll = () => select([...base.walls.map(w => w.id), ...base.openings.map(o => o.id), ...base.rooms.map(r => r.id)].filter(id => filter.has(kindOf(id) as FilterKind)));
+  const selectAll = () => select([...base.walls.map(w => w.id), ...base.openings.map(o => o.id), ...base.rooms.map(r => r.id), ...separators.map(s => s.id)].filter(id => filter.has(kindOf(id) as FilterKind)));
   const toggleGhost = () => setGhostOn(g => { saveGhost(compId, !g); return !g; });
   const runAction = (a: string) => {
     if (a === 'tool.opening') { activate('opening', 'door'); return; }
@@ -530,7 +532,7 @@ export default function FloorplanEditor(props: EditorProps) {
   });
   const drawingTool = toolId === 'wall' || toolId === 'opening' || toolId === 'room' ? toolId : null;
   const propsInput = {
-    sol, params, selection, locale, units, readOnly, emit, send: sendChecked, select, heights, sourceOf,
+    sol, params, selection, locale, units, readOnly, emit, send: sendChecked, select, heights, sourceOf, separators, separate: () => activate('separator'),
     roomMeta: (id: string) => roomMeta(parts, id),
     explain: props.explain ? (id: string, field?: string) => props.explain!(urn(id), field) : undefined,
     north: { deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) },

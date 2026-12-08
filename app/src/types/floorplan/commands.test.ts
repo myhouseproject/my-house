@@ -76,8 +76,11 @@ describe('floor plan commands (full catalogue)', () => {
     let c = run(base(), 'floorplan.setRoom', { room: 'R01', name: 'Salon', clearHeight: 2550, s1: { wall: 'N', side: 1, face: 'finish' } });
     expect(sol(c).rooms[0]).toMatchObject({ name: 'Salon', clearHeight: { v: 2550 } });
     expect(sol(c).surfaces.find(s => s.urn === 'R01.S1')!.face!.wall).toBe('N');
+    const n = sol(c).rooms.length;
     c = run(c, 'floorplan.addSeparator', { a: [150, 3000], b: [4940, 3000] });
-    expect(sol(c).problems.map(p => p.code)).toContain('face-no-seed');
+    // L1: the part cut off by the separator becomes a room in the same command (as with a wall)
+    expect(sol(c).problems.map(p => p.code)).not.toContain('face-no-seed');
+    expect(sol(c).rooms.length).toBe(n + 1);
   });
   it('B5: room use picker and ventilation property → classification myhouse.use + Geometry.Level@1.4 ventilation; plan north on the level', () => {
     let c = run(base(), 'floorplan.setRoom', { room: 'R01', use: 'bathroom', ventilation: 'gravity' });

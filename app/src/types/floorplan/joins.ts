@@ -8,7 +8,8 @@
 // Everything happens inside the command that made the edit, so it is one undo step.
 import type { ApplyContext, Parts } from '../../sdk';
 import { r1 } from '../../sdk';
-import { wallFrames } from '../../kernel';
+import { wallFrames, type PlanSolution } from '../../kernel';
+import { pointInPolygon } from '../../kernel/geom';
 import type { Edit } from './edit';
 import { newP, setP } from './edit';
 import { buildModel } from './plan-model';
@@ -113,4 +114,19 @@ export function followMoved(e: Edit, before: Map<string, Fr>, moved: ReadonlySet
       if (j.kind === 'L' && j.corner && !near(endPt(f1, j.corner), P, 0.05)) setEndPoint(e, m, j.corner, P, e.ctx);
     }
   }
+}
+
+/** B6: the face an end at P attaches to – the core face, towards `from`, of the wall whose outline contains P (not
+ *  the wall itself, not a parallel one). A general wall attaches only square to the host (the kernel drops the
+ *  perpendicular from its other end) and only when its other end is not attached too. */
+export function bodyAt(e: Edit, sol: PlanSolution, fr: Map<string, Fr>, P: V, w: Wall2, from: V, other: EndKey): { wall: string; side: -1 | 1; face: 'core' } | undefined {
+  const f = fr.get(w.id);
+  if (!f || (!w.axis && 'attach' in w[other])) return undefined;
+  for (const sw of sol.walls) {
+    const g = fr.get(sw.id), x = e.pp.walls.walls.find(y => y.id === sw.id);
+    if (sw.id === w.id || !g?.ok || !x || Math.abs(cross(f.d, g.d)) < 1e-6 || (!w.axis && Math.abs(dot(f.d, g.d)) > 1e-6)) continue;
+    if (!pointInPolygon(P, sw.outline)) continue;
+    return { wall: sw.id, side: dot(kernelNormal(x, g.d), sub(from, g.a)) >= 0 ? 1 : -1, face: 'core' };
+  }
+  return undefined;
 }

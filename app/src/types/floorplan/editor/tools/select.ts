@@ -6,7 +6,7 @@ import type { PlanSolution, SolvedWall } from '../../../../kernel/api';
 import type { DItem, Emitted, PointerInfo, Pt, Tool, ValueField } from '../../../../sdk/ui';
 import { add, boxModeOf, boxSelect, clickSelect, dist, dot, mul, parseLengthExpr, sub } from '../../../../sdk/ui';
 import { fmtNum } from '../../../../sdk';
-import { alongDelta, faceOffset, frame, KIND_PRIORITY, neighbours, openingOf, wallOf, LEGACY_ALONG, legacyAlong, cornersOnWall, alongUnit } from '../plan';
+import { alongDelta, faceOffset, frame, KIND_PRIORITY, neighbours, openingOf, wallOf, legacyAlong, alongToLegacy, cornersOnWall, alongUnit } from '../plan';
 import type { FaceData } from '../snapsource';
 import { wallHits } from '../walldraw';
 import type { PlanToolCtx } from './context';
@@ -171,8 +171,10 @@ export class SelectTool implements Tool {
     }
     if (key === 'move') {
       const id = this.ctx.selection()[0], s = this.ctx.sol(), w = wallOf(s, id), o = openingOf(s, id);
-      if (w) this.ctx.emit(r.relative ? { type: 'floorplan.moveWall', payload: { wall: id, delta: r.mm, expression: r.expression } } : { type: 'floorplan.setWallLine', payload: { wall: id, value: r.mm, expression: r.expression } });
-      else if (o) this.ctx.emit(r.relative ? { type: 'floorplan.moveOpening', payload: { opening: id, delta: r.mm, expression: r.expression } } : { type: 'floorplan.setOpeningParam', payload: { opening: id, param: 'along', value: r.mm, expression: r.expression } });
+      // + moves a wall right / down, as the Axis position counts (B4); an opening's value is from the wall's start (M13)
+      const n = w && frame(w).n, k = n && Math.abs(n[0]) + Math.abs(n[1]) > 0.999 && Math.abs(n[0] * n[1]) < 1e-9 ? n[0] + n[1] : 1, host = o && wallOf(s, o.host);
+      if (w) this.ctx.emit(r.relative ? { type: 'floorplan.moveWall', payload: { wall: id, delta: r.mm * k, expression: r.expression } } : { type: 'floorplan.setWallLine', payload: { wall: id, value: r.mm, expression: r.expression } });
+      else if (o) this.ctx.emit(r.relative ? { type: 'floorplan.moveOpening', payload: { opening: id, delta: r.mm * (this.ctx.alongSign?.(id) ?? 1), expression: r.expression } } : { type: 'floorplan.setOpeningParam', payload: { opening: id, param: 'along', value: host ? r1(alongToLegacy(host, r.mm)) : r.mm, expression: r.expression } });
       if (r.relative) this.last = { kind: w ? 'wall' : 'opening', id, delta: r.mm };
       return null;
     }
@@ -235,7 +237,7 @@ export class SelectTool implements Tool {
     }
     const o = openingOf(s, parts[1])!, v = opDims(s, o.id).find(x => x.end === parts[2])!;
     const host = wallOf(s, o.host)!, dt = v.end === 'start' ? diff : -diff;     // move along the wall direction
-    if (!LEGACY_ALONG && v.corner) {
+    if (v.corner) {
       this.ctx.emit({ type: 'floorplan.setOpeningFromCorner', payload: { opening: o.id, corner: v.corner, offset: target, expression } });
       return null;
     }
