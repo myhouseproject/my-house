@@ -339,9 +339,48 @@ export function projectNorth(B: BuildingIn | undefined): number {
   return lv ? ((lv.northDeg! % 360) + 360) % 360 : 0;
 }
 
-/** Viewing direction (plan, y down) for the façade facing `dir`: the viewer stands on that side looking at the house. */
-export function viewDir(dir: Dir, northDeg = 0): P {
-  const ang = ((DIRS[dir] + northDeg) * Math.PI) / 180;
+/** The building's main axes on the plan: the wall direction (deg clockwise from plan up, in [0, 90)) that most of the
+ *  outer wall length runs along. Directions are taken modulo 90° and binned per degree; the heaviest ±1° window wins
+ *  and is refined by the length-weighted mean inside it, so a small skewed wing never tilts the main façades.
+ *  0 when there are no walls. Elevations are drawn square to these axes, never obliquely. */
+export function buildingAxis(B: BuildingIn | undefined): number {
+  const edges: { a: number; len: number }[] = [];
+  for (const Lv of B?.levels ?? []) for (const w of Lv.walls) {
+    if (w.kind === 'partition') continue;
+    const f = w.footprint;
+    for (let i = 0; i < f.length; i++) {
+      const a = f[i], q = f[(i + 1) % f.length], dx = q[0] - a[0], dy = q[1] - a[1], len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+      edges.push({ a: ((deg % 90) + 90) % 90, len });
+    }
+  }
+  if (!edges.length) return 0;
+  const bins = new Array<number>(90).fill(0);
+  for (const e of edges) bins[Math.round(e.a) % 90] += e.len;
+  let best = 0, bw = -1;
+  for (let k = 0; k < 90; k++) { const w = bins[(k + 89) % 90] + bins[k] + bins[(k + 1) % 90]; if (w > bw + 1e-6) { bw = w; best = k; } }
+  // weighted mean of the offsets from the winning bin, within ±1.5° (wrapping at 0/90)
+  let sw = 0, so = 0;
+  for (const e of edges) { const d = ((e.a - best + 135) % 90) - 45; if (Math.abs(d) <= 1.5) { sw += e.len; so += e.len * d; } }
+  const r = Math.round(((((best + (sw ? so / sw : 0)) % 90) + 90) % 90) * 1000) / 1000;
+  return r >= 90 ? 0 : r;
+}
+
+/** Plan bearing (deg clockwise from plan up) of the façade normal drawn as the `dir` elevation: the compass direction
+ *  turned by the project north, then snapped to the nearest building axis so the façade is seen square-on. With north
+ *  79.7° and a building square to the plan, the north elevation shows the façade facing plan right (90°). */
+export function elevationBearing(dir: Dir, northDeg = 0, axisDeg = 0): number {
+  // one rounding for all four directions, so they always stay four different façades
+  const k = Math.round((northDeg - axisDeg) / 90);
+  const snapped = axisDeg + DIRS[dir] + k * 90;
+  return ((snapped % 360) + 360) % 360;
+}
+
+/** Viewing direction (plan, y down) for the façade facing `dir`: the viewer stands on that side looking at the house.
+ *  `axisDeg` (the building axis) snaps the view square to the walls; omit it for the raw compass direction. */
+export function viewDir(dir: Dir, northDeg = 0, axisDeg?: number): P {
+  const ang = ((axisDeg === undefined ? DIRS[dir] + northDeg : elevationBearing(dir, northDeg, axisDeg)) * Math.PI) / 180;
   const out: P = [Math.sin(ang), -Math.cos(ang)];   // outward normal of the façade (N = −y for northDeg 0)
   return [-out[0], -out[1]];
 }
@@ -366,7 +405,7 @@ function materialLegend(b: DrawingBuilder, x: number, y: number, sc: number, roo
 export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, dir: Dir): Drawing {
   const b = new DrawingBuilder(`el${dir}`);
   if (!B) { b.text('note', [0, 0], 'Connect the building model (building geometry).', { size: 3.5, anchor: 'start' }); return { ...b.drawing({ title: elevTitle(dir), yUp: true }), bounds: [0, -500, 8000, 3000] }; }
-  const v = viewDir(dir, projectNorth(B)), right: P = [-v[1], v[0]];
+  const v = viewDir(dir, projectNorth(B), buildingAxis(B)), right: P = [-v[1], v[0]];
   const sOf = (p: P) => dot(p, right), dOf = (p: P) => dot(p, v);
   const levels = [...B.levels].sort((x, y) => x.level.elevation_mm - y.level.elevation_mm);
   type Face = { depth: number; draw: () => void };

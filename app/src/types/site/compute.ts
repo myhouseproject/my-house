@@ -13,6 +13,8 @@ import {
 } from '../../contracts/geo';
 import type { GeoReference, MapBackground, SiteFeatures, SitePlacement, Terrain } from '../../contracts/site';
 import { terrainHeightAt } from '../../contracts/site';
+import { buildArrangement } from '../../kernel/arrangement';
+import { simplifyLoop } from '../../kernel/geom';
 import { SITE, SitePartSchema, plotLabel, type FeaturePart, type GeoPart, type LevelInput, type SitePart, type TerrainPart } from './model';
 
 export const sitePart = (parts: Readonly<Parts>): SitePart => SitePartSchema.parse(readPart<SitePart>(parts, SITE) ?? {});
@@ -43,12 +45,28 @@ function hull(pts: XY[]): XY[] {
   for (const q of [...p].reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
   return [...lo.slice(0, -1), ...up.slice(0, -1)];
 }
-/** Simplified building footprint (convex hull of the outer walls of all connected levels) and height. */
+/** Outer contour of the union of the outer walls (exact, so an L- or U-shaped house keeps its notches): the largest
+ *  outside boundary of their planar arrangement, counter-clockwise, collinear points removed. null when the walls do
+ *  not enclose a space as one connected outline (then the caller falls back to the convex hull). */
+export function wallOutline(walls: XY[][]): XY[] | null {
+  const polys = walls.filter(w => w.length >= 3).map((w, i) => ({ id: `w${i}`, pts: w.map(([x, y]) => [Math.round(x * 10), Math.round(y * 10)] as [number, number]) }));
+  if (!polys.length) return null;
+  const arr = buildArrangement(polys, []);
+  // the walls must enclose something (a bounded face that is not wall material), else a C of walls would shrink the
+  // footprint to the walls themselves
+  if (!arr.faces.some(f => !f.solid)) return null;
+  const outs = arr.unbounded.filter(c => Math.abs(c.area2) / 200 > 1e6);   // > 1 m²
+  if (outs.length !== 1) return null;
+  const ring = simplifyLoop([...outs[0].pts].reverse()).map(([x, y]) => [x / 10, y / 10] as XY);
+  return ring.length >= 3 ? ring : null;
+}
+/** Building footprint (outer contour of the outer walls of all connected levels; convex hull when they do not close)
+ *  and height. */
 export function buildingOf(levels: LevelInput[]): { outline: XY[]; height_mm: number; walls: XY[][] } | null {
   const walls = levels.flatMap(l => [...l.walls.filter(w => w.kind !== 'partition').map(w => w.footprint), ...(l.frozen ?? []).map(f => f.footprint)]) as XY[][];
   const pts = walls.flat();
   if (pts.length < 3) return null;
-  const outline = hull(pts);
+  const outline = wallOutline(walls) ?? hull(pts);
   if (outline.length < 3 || Math.abs(polygonArea(outline)) < 1) return null;
   const height_mm = Math.max(3000, ...levels.flatMap(l => [...l.walls.map(w => (l.level.elevation_mm ?? 0) + w.z_top_mm), ...(l.frozen ?? []).map(f => (l.level.elevation_mm ?? 0) + f.z_top_mm)]));
   return { outline: outline.map(rxy), height_mm, walls };
