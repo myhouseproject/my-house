@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand, type LoadedComponent } from './test-utils';
 import floorplan from './index';
 import { demoComponent } from './fixtures';
-import { buildModel, linkedTypeDefs, planParts, solveParts, wallTypeUse } from './plan-model';
+import { buildModel, linkedTypeDefs, planParts, solveParts, staleCatalogCopies, wallTypeUse } from './plan-model';
+import { planProblems } from './compute';
 import { wallTypeList, withTypeDefs } from './editor/linkedTypes';
 import { PlanProps, layerFields, pickedType, wallTypeOptions, type PlanPropsInput } from './editor/PropsPane';
 import { createElement } from 'react';
@@ -49,6 +50,31 @@ describe('B1 – a linked catalog wall type draws and renders', () => {
     const thicker = lib([{ ...CAT, layers: CAT.layers.map(l => (l.function === 'insulation' ? { ...l, thickness_mm: 300 } : l)) }]);
     expect(buildModel(c.parts, c.component.settings, thicker).model.types.find(t => t.id === CAT.id)!.layers.map(l => l.thickness.value)).toEqual([15, 300, 300, 5]);
   });
+  it('a catalog edit then an unlink keeps the current build-up (the copy is refreshed, never reverted)', () => {
+    const c = draw(base(), CAT.id);                                   // 15 + 300 + 260 + 5 = 580
+    const edited = lib([{ ...CAT, layers: CAT.layers.map(l => (l.function === 'insulation' ? { ...l, thickness_mm: 235 } : l)) }]);
+    const wall = (x: LoadedComponent, id: string, inputs?: ResolvedInputs) => solveParts(x.parts, x.component.settings, inputs).solution.walls.find(w => w.id === id)!.thickness.v;
+    expect(wall(c, 'Z9', edited)).toBe(555);
+    expect(staleCatalogCopies(c.parts, edited)).toEqual([CAT.id]);
+    // an untouched wall: a "To consider" remark whose fix refreshes the copy
+    const sol = solveParts(c.parts, c.component.settings, edited).solution;
+    const remark = planProblems({ componentId: 'plan-h1', workspace: 'demo' }, c.parts, sol).find(p => p.id === 'catalog-copy-Z9')!;
+    expect(remark).toMatchObject({ severity: 'info', basis: { kind: 'practice' } });
+    const fixed = run(c, remark.fix!.command.type, remark.fix!.command.payload);
+    expect(staleCatalogCopies(fixed.parts, edited)).toEqual([]);
+    expect(wall(fixed, 'Z9')).toBe(555);                              // unlinked: still 555
+    expect(planProblems({ componentId: 'plan-h1', workspace: 'demo' }, fixed.parts, solveParts(fixed.parts, fixed.component.settings, edited).solution).some(p => p.id === 'catalog-copy-Z9')).toBe(false);
+    // drawing another wall of the type also refreshes the copy (the editor sends the current definition)
+    const cmd = withTypeDefs({ type: 'floorplan.addWall', payload: { id: 'Z10', kind: 'exterior', type: CAT.id, a: [0, -6000], b: [4000, -6000] } }, c.parts, edited);
+    expect((cmd.payload as { typeDefs?: unknown[] }).typeDefs).toHaveLength(1);
+    const d = run(c, cmd.type, cmd.payload);
+    expect([wall(d, 'Z9'), wall(d, 'Z10')]).toEqual([555, 555]);
+    // the plan's own types are never replaced by a catalog definition
+    const own = run(base(), 'floorplan.upsertWallType', { type: { id: CAT.id, name: 'Mine', priority: 30, layers: [{ name: 'core', material: 'x', thickness: 250, fn: 'core' }] } });
+    expect(linkedTypeDefs([CAT.id], own.parts, INPUTS)).toEqual([]);
+    const forced = run(own, 'floorplan.setWallType', { wall: 'P1', type: CAT.id, typeDefs: linkedTypeDefs([CAT.id], base().parts, INPUTS) });
+    expect(planParts(forced.parts).walls.types.find(t => t.id === CAT.id)!.name).toBe('Mine');
+  });
   it('typeDefs only for catalog types not yet in the plan; other commands untouched', () => {
     const c = base();
     expect(linkedTypeDefs(['DZ-12', 'nope'], c.parts, INPUTS)).toEqual([]);
@@ -69,6 +95,8 @@ describe('B1 – a linked catalog wall type draws and renders', () => {
     expect(wallTypeUse({ ...CAT, use: 'interior' })).toBe('interior');
     expect(wallTypeUse({ id: 'x', name: 'Ściana 12 silikat', layers: [{ material: 's', thickness_mm: 120, function: 'structure' }] })).toBe('partition');
     expect(wallTypeUse({ id: 'x', name: 'Ściana 24 silikat', layers: [{ material: 's', thickness_mm: 240, function: 'structure' }] })).toBe('interior');
+    expect(wallTypeUse({ id: 'x', name: 'Ściana 44 ceramika', layers: [{ material: 'c', thickness_mm: 440, function: 'structure' }] })).toBe('exterior');
+    expect(wallTypeUse({ id: 'x', name: 'Partition next to bathroom', layers: [{ material: 's', thickness_mm: 240, function: 'structure' }] })).toBe('partition');
   });
 });
 

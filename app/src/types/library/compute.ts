@@ -4,7 +4,6 @@ import type { CheckDef, ComputeContext, OutputDef, Parts, Problem } from '../../
 import { readPart, weakest } from '../../sdk';
 import type { ProductRefV1_2, ProductV1_2 } from '../../contracts/catalog';
 import { FINISH_SPEC, LIBRARY, LibraryPart, latestPrice, type Product } from './model';
-import { assemblyUse } from './use';
 
 const lib = (parts: Readonly<Parts>): LibraryPart => LibraryPart.parse(readPart<LibraryPart>(parts, LIBRARY));
 export const productUrn = (ws: string, comp: string, id: string) => `${ws}/${comp}#${id}`;
@@ -35,7 +34,7 @@ export function productRef(l: LibraryPart, ws: string, comp: string): ProductRef
 
 export function typeLibrary(l: LibraryPart) {
   return {
-    wallTypes: l.assemblies.filter(a => a.kind === 'wall').map(a => ({ id: a.id, name: a.name, layers: a.layers.map(x => ({ ...x })), use: assemblyUse(a) })),
+    wallTypes: l.assemblies.filter(a => a.kind === 'wall').map(a => ({ id: a.id, name: a.name, layers: a.layers.map(x => ({ ...x })), ...(a.use ? { use: a.use } : {}) })),
     slabTypes: l.assemblies.filter(a => a.kind === 'slab').map(a => ({ id: a.id, name: a.name, layers: a.layers.map(x => ({ ...x })) })),
     openingTypes: l.openingTypes.map(o => ({
       id: o.id, kind: o.kind, name: o.name, width_mm: (o.structural ?? o.nominal).width_mm, height_mm: (o.structural ?? o.nominal).height_mm,

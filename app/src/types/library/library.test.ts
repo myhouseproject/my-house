@@ -272,22 +272,36 @@ describe('H1 – wall types: auto-name follows the layers (B3), U limit for exte
     const next = followName(a, { ...a, layers: layers.map(l => (l.function === 'insulation' ? { ...l, thickness_mm: 200 } : l)) }, COMMON_MATERIALS);
     expect(next.id).toBe(a.id);
     expect(next.name).toBe('Ściana 1,5 Tynk + 30 Bloczek + 20 Styropian + 0,5 Tynk');
-    const renamed = { ...a, name: 'Exterior wall – our house' };
+    const renamed = { ...a, name: 'Exterior wall – our house', named: true };
     expect(followName(renamed, { ...renamed, layers: layers.slice(0, 2) }, COMMON_MATERIALS).name).toBe('Exterior wall – our house');
   });
-  it('U ≤ 0.20 is checked for exterior walls only; interior walls use Rsi on both faces', async () => {
-    const { assemblyCalc, assemblyUse } = await import('./assemblies');
+  it('U ≤ 0.20: stated for walls marked exterior, "To consider" when the use is guessed, no number for interior walls', async () => {
+    const { assemblyCalc } = await import('./assemblies');
     const { uNote } = await import('./assemblies-editor');
     const ext = { id: 'x', kind: 'wall' as const, name: 'Ściana', layers };
-    expect(assemblyUse(ext)).toBe('exterior');
-    expect(uNote(ext, assemblyCalc(ext, []))).toMatch(/U ≤ 0\.20 – met/);
-    const part = { id: 'dz', kind: 'wall' as const, name: 'Ściana 12', layers: [{ material: 'tynk-gipsowy', thickness_mm: 10, function: 'finish' as const }, { material: 'silikat', thickness_mm: 120, function: 'structure' as const }, { material: 'tynk-gipsowy', thickness_mm: 10, function: 'finish' as const }] };
-    expect(assemblyUse(part)).toBe('partition');
-    const pc = assemblyCalc(part, []);
+    expect(uNote({ ...ext, use: 'exterior' }, assemblyCalc({ ...ext, use: 'exterior' }, []))).toMatch(/asks for U ≤ 0\.20 – met\.$/);
+    // guessed (no "Used as"): the limit stays as To consider, never "no limit"
+    expect(uNote(ext, assemblyCalc(ext, []))).toMatch(/To consider: if this is an exterior wall.*U ≤ 0\.20 – met.*guessed: exterior wall/);
+    const part = { id: 'dz', kind: 'wall' as const, name: 'Partition next to bathroom', layers: [{ material: 'tynk-gipsowy', thickness_mm: 10, function: 'finish' as const }, { material: 'silikat', thickness_mm: 120, function: 'structure' as const }, { material: 'tynk-gipsowy', thickness_mm: 10, function: 'finish' as const }] };
+    expect(uNote(part, assemblyCalc(part, []))).toMatch(/To consider: .*guessed: partition/);
+    // marked interior / partition: Rsi on both faces, no number, a pointer to the unheated-space limit
+    const pi = { ...part, use: 'partition' as const }, pc = assemblyCalc(pi, []);
     expect(pc.u).toBeCloseTo(1 / (0.26 + 0.02 / 0.4 + 0.12 / 0.56), 3);
-    expect(uNote(part, pc)).not.toMatch(/U ≤ 0\.20/);
-    expect(uNote({ ...ext, use: 'interior' }, assemblyCalc({ ...ext, use: 'interior' }, []))).not.toMatch(/0\.20/);
+    const note = uNote(pi, pc);
+    expect(note).not.toMatch(/0\.20|No U limit applies/);
+    expect(note).toMatch(/unheated space has its own limit .*\(verify\)/);
     expect(uNote({ ...part, use: 'exterior' }, assemblyCalc({ ...part, use: 'exterior' }, []))).toMatch(/U ≤ 0\.20 – not met/);
+  });
+  it('use guess: whole words, interior/partition words first, single-layer masonry is exterior', async () => {
+    const { assemblyUseOf } = await import('./assemblies');
+    const one = (mm: number, extra: object = {}) => ({ layers: [{ material: 'm', thickness_mm: mm, function: 'structure' as const }], ...extra });
+    expect(assemblyUseOf(one(120, { name: 'Partition next to bathroom' }))).toEqual({ use: 'partition', guessed: true });
+    expect(assemblyUseOf(one(240, { name: 'Text wall' })).use).toBe('interior');                  // 'text' is not 'ext'
+    expect(assemblyUseOf(one(240, { name: 'Ściana wewnętrzna 24' })).use).toBe('interior');
+    expect(assemblyUseOf(one(440, { name: 'Ściana 44 ceramika' }))).toEqual({ use: 'exterior', guessed: true });
+    expect(assemblyUseOf(one(480, { id: 'sciana-48-gazobeton' })).use).toBe('exterior');
+    expect(assemblyUseOf(one(240, { name: 'External wall' })).use).toBe('exterior');
+    expect(assemblyUseOf(one(440, { name: 'Ściana', use: 'interior' }))).toEqual({ use: 'interior', guessed: false });
   });
   it('the Name field has a label; the published wall type says what it is used as', async () => {
     const { createElement } = await import('react');
@@ -299,6 +313,31 @@ describe('H1 – wall types: auto-name follows the layers (B3), U limit for exte
     expect(html).toMatch(/<label for="lib-asm-name-w1">Name<\/label><input id="lib-asm-name-w1"/);
     const { typeLibrary } = await import('./compute');
     expect(typeLibrary(lib).wallTypes[0].use).toBe('exterior');
-    expect(typeLibrary({ ...lib, assemblies: [{ ...lib.assemblies[0], use: undefined, name: 'Ściana 12', layers: layers.slice(0, 2).map(l => ({ ...l, thickness_mm: 100 })) }] }).wallTypes[0].use).toBe('partition');
+    // a guessed use is not published (existing payloads stay byte-identical)
+    expect('use' in typeLibrary({ ...lib, assemblies: [{ ...lib.assemblies[0], use: undefined }] }).wallTypes[0]).toBe(false);
+  });
+});
+
+describe('H1 review fixes – catalog output unchanged, auto-name survives a material rename', () => {
+  it('the TypeLibrary output of an existing library is byte-identical to the one before H1 (no guessed use)', async () => {
+    const { typeLibrary } = await import('./compute');
+    const { starterLibrary } = await import('./starter');
+    const l = starterLibrary();
+    const before = { wallTypes: l.assemblies.filter(a => a.kind === 'wall').map(a => ({ id: a.id, name: a.name, layers: a.layers.map(x => ({ ...x })) })) };
+    expect(l.assemblies.some(a => a.kind === 'wall')).toBe(true);
+    expect(JSON.stringify(typeLibrary(l).wallTypes)).toBe(JSON.stringify(before.wallTypes));
+  });
+  it('a renamed material does not stop the name from following the layers; a hand-made name stays', async () => {
+    const { autoName, followName, isAutoName, COMMON_MATERIALS } = await import('./assemblies');
+    const mats = COMMON_MATERIALS.map(m => ({ ...m }));
+    const a = { id: 'w', kind: 'wall' as const, name: '', named: false, layers: [{ material: 'silikat', thickness_mm: 240, function: 'structure' as const }, { material: 'eps', thickness_mm: 200, function: 'insulation' as const }] };
+    a.name = autoName(a, mats);
+    const renamedMats = mats.map(m => (m.id === 'silikat' ? { ...m, name: 'Silka blok' } : m));
+    expect(isAutoName(a, renamedMats)).toBe(true);
+    const next = followName(a, { ...a, layers: a.layers.map(l => (l.function === 'insulation' ? { ...l, thickness_mm: 260 } : l)) }, renamedMats);
+    expect(next.name).toBe('Ściana 24 Silka + 26 Styropian');
+    // older parts (no flag): auto only while the name is the current auto-name
+    const legacy = { ...a, named: undefined, name: 'Ściana zewnętrzna – nasza' };
+    expect(followName(legacy, { ...legacy, layers: legacy.layers.slice(0, 1) }, mats).name).toBe('Ściana zewnętrzna – nasza');
   });
 });

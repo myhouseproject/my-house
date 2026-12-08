@@ -100,7 +100,10 @@ export const Material = z.object({
 export type Material = z.infer<typeof Material>;
 /** `use` (H1-M8, additive, optional): what a wall type is used as – the U ≤ 0.20 limit is for exterior walls only;
  *  absent = read from the name and build-up (assemblies.ts assemblyUse). Published as TypeLibrary 1.2 wallTypes[].use. */
-export const Assembly = z.object({ id: Id, kind: z.enum(['wall', 'slab']), name: z.string().min(1).max(200), layers: z.array(Layer).min(1), use: z.enum(['exterior', 'interior', 'partition']).optional() });
+export const Assembly = z.object({ id: Id, kind: z.enum(['wall', 'slab']), name: z.string().min(1).max(200), layers: z.array(Layer).min(1), use: z.enum(['exterior', 'interior', 'partition']).optional(),
+  /** H1-B3 (additive): true = the owner named it (the name stays), false = the name follows the layers; absent (older
+   *  parts) = follows while it equals the auto-name. Not published. */
+  named: z.boolean().optional() });
 export type Assembly = z.infer<typeof Assembly>;
 const Size = z.object({ width_mm: z.number().positive(), height_mm: z.number().positive() });
 export const OpeningType = z.object({ id: Id, kind: z.enum(['door', 'window']), name: z.string().min(1).max(200), nominal: Size, structural: Size.optional(), product: Id.optional() });

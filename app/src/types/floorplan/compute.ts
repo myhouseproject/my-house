@@ -2,7 +2,7 @@
 // checks (kernel problems + claim checks) and measures. Pure and deterministic; the solve is memoised per
 // parts object so outputs and checks share one solve.
 import { heightWhy } from './heights';
-import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs, Status } from '../../sdk';
+import type { CheckDef, ComputeContext, Json, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs, Status } from '../../sdk';
 import { problemFix, urnOf, weakest } from '../../sdk';
 import type { PlanSolution } from '../../kernel';
 import { planParts, solveParts } from './plan-model';
@@ -117,6 +117,15 @@ export function planProblems(ctx: Pick<ComputeContext, 'componentId' | 'workspac
   const enParam = (n: string) => EN_PARAM[n] ?? n.replace(/^warstwa /, 'layer ');
   const nextNumber = Math.max(0, ...s.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1;
   s.problems.forEach((p, i) => {
+    // H1: a catalog copy behind the linked catalog – "To consider", fix = refresh the copy (setWallType with typeDefs)
+    if (p.code === 'catalog-copy-stale' && p.params?.length === 3) {
+      const [wall, type, def] = p.params.map(String);
+      let typeDefs: Json[] | undefined; try { typeDefs = [JSON.parse(def) as Json]; } catch { typeDefs = undefined; }
+      out.push({ id: `catalog-copy-${wall}`, severity: 'info', component, urn: urn(wall), message: p.message.pl,
+        text: { en: titled(p.message.en), pl: p.message.pl }, basis: { kind: 'practice', label: 'Good practice, not a rule' },
+        ...(typeDefs && component ? { fix: problemFix('Update the plan’s copy', ctx.workspace, component, 'floorplan.setWallType', { wall, type, typeDefs }) } : {}) });
+      return;
+    }
     const res = p.residual_mm !== undefined ? ` [${p.params?.join(', ')}]` : '';
     // two rooms in one outline: quick fix = delete the higher-numbered room (floorplan.deleteElements, undoable)
     // a closed area without a room: quick fix = place a room there (the Room tool's click, floorplan.addRoom)

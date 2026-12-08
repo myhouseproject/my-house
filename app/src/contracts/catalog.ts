@@ -38,6 +38,24 @@ export const TypeLibraryV1_2 = defineContract({
   description: 'Wall/slab layer assemblies (wall types say whether they are exterior, interior or partition walls) and door/window types (nominal and structural sizes).',
 });
 
+export type WallUse = 'exterior' | 'interior' | 'partition';
+/** What a wall type is used as (H1-M8), shared by the catalog and the floor plan: the stated `use` (guessed: false),
+ *  else a guess (guessed: true) – whole words of the id/name first (partition: dział/ścianka/partition; interior:
+ *  wewn/interior/internal; exterior: zewn/ext/exterior/external), then the build-up: insulation ≥ 50 mm on a
+ *  structure ≥ 150 mm, or a single structure ≥ 250 mm (one-layer clay or aerated-concrete wall) → exterior; structure
+ *  < 150 mm → partition; otherwise interior. A guess is never a basis for "no limit applies". */
+export function wallUseOf(t: { id?: string; name?: string; use?: string; layers: { thickness_mm: number; function?: string }[] }): { use: WallUse; guessed: boolean } {
+  if (t.use === 'exterior' || t.use === 'interior' || t.use === 'partition') return { use: t.use, guessed: false };
+  const text = `${t.id ?? ''} ${t.name ?? ''}`.replace(/[-_]/g, ' ');
+  if (/dzia[lł]|ścian(k|ek)|\bpartition/i.test(text)) return { use: 'partition', guessed: true };
+  if (/wewn|\b(interior|internal)\b/i.test(text)) return { use: 'interior', guessed: true };
+  if (/zewn|\b(ext|exterior|external)\b/i.test(text)) return { use: 'exterior', guessed: true };
+  const sum = (f: string) => t.layers.filter(l => l.function === f).reduce((s, l) => s + l.thickness_mm, 0);
+  const structure = sum('structure'), insulation = sum('insulation');
+  if ((insulation >= 50 && structure >= 150) || (insulation === 0 && structure >= 250)) return { use: 'exterior', guessed: true };
+  return { use: structure > 0 && structure < 150 ? 'partition' : 'interior', guessed: true };
+}
+
 export const CATALOG_CHANGELOG: Record<string, { version: string; note: string }> = {
   TypeLibrary: { version: '1.2.0', note: "Additive (H1-M8): optional wallTypes[].use 'exterior' | 'interior' | 'partition' – the floor plan's join priority and the U ≤ 0.20 limit (exterior walls only); absent = read from the name and build-up." },
   ProductRef: { version: '1.2.0', note: "Additive (S6e, catalog owner; prepared for E35 External sources): optional product `source` { kind: 'local' | 'library' | 'external', provider?, ref?, url?, fetchedAt? } – absent = local." },

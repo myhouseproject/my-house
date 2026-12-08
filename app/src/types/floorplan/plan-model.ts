@@ -6,6 +6,7 @@ import {
   DEFAULT_WALL_TYPES, lookupType, parseBind, resolveBind, solvePlan, wallFrames,
   type BoundReading, type KOpening, type KWall, type LevelDef, type PlanModel, type PlanSolution, type PValue, type SolveOptions, type Status, type WallType,
 } from '../../kernel';
+import { wallUseOf } from '../../contracts/catalog';
 import { migrateOpenings1to2, migrateRooms1to2, migrateWalls1to2 } from './migrate';
 import {
   ANNOTATIONS, LEVELS, OPENINGS, ROOMS, WALLS,
@@ -31,7 +32,7 @@ export function planParts(parts: Readonly<Parts>): PlanParts {
   return out;
 }
 
-export interface AdapterProblem { id: string; severity: 'error' | 'warning' | 'info'; element: string; message: { pl: string; en: string } }
+export interface AdapterProblem { id: string; severity: 'error' | 'warning' | 'info'; element: string; message: { pl: string; en: string }; code?: string; params?: string[] }
 export interface Built { model: PlanModel; problems: AdapterProblem[]; level: LevelsPart['levels'][number] }
 
 /** Readings of all connected Measurements payloads (component taken from spec.id or the connector id). */
@@ -77,6 +78,15 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
   const linked = libraryWallTypes(inputs), linkedById = new Map(linked.map(t => [t.id, t]));
   for (const t of pp.walls.types) {
     const live = t.source === 'catalog' ? lookupType(linkedById, t.id) : undefined;
+    // the stored copy is what the walls keep when the catalog is unlinked: say so when it is behind the catalog
+    if (live && !sameDef(typeDefOf(live), typeDefOfP(t))) {
+      const users = pp.walls.walls.filter(w => w.type === t.id || w.type === `${t.id}~`).map(w => w.id);
+      const first = users.length ? pp.walls.walls.find(w => w.id === users[0]) : undefined;
+      // params: the wall and its type, then the catalog definition (the fix re-sends it: floorplan.setWallType typeDefs)
+      if (first) problems.push({ id: `catalog-copy-${t.id}`, code: 'catalog-copy-stale', severity: 'info', element: first.id, params: [first.id, first.type, JSON.stringify(typeDefOf(live))],
+        message: { pl: `${t.id}: kopia typu ściany w rzucie różni się od katalogu – zaktualizuj ją, aby ściany zachowały typ po odłączeniu katalogu`,
+          en: `${t.name}: the plan's copy is older than the catalog – update it, so the walls keep this build-up if the catalog is unlinked` } });
+    }
     types.set(t.id, live ?? { id: t.id, name: t.name, priority: t.priority, layers: t.layers.map((l, i) => ({ name: l.name, material: l.material, fn: l.fn, thickness: P(l.thickness, `types/${t.id}/layers/${i}`, t.id) })) });
   }
   for (const t of linked) if (!types.has(t.id)) types.set(t.id, t);
@@ -164,7 +174,7 @@ export function solveParts(parts: Readonly<Parts>, settings: Record<string, unkn
   const built = buildModel(parts, settings, inputs);
   const solved = solvePlan(built.model, opts);
   const solution = built.problems.length
-    ? { ...solved, problems: [...solved.problems, ...built.problems.map(p => ({ code: 'unresolved-bind', severity: p.severity, message: p.message, elements: [p.element], params: [p.id.slice(5)] }))] }
+    ? { ...solved, problems: [...solved.problems, ...built.problems.map(p => ({ code: p.code ?? 'unresolved-bind', severity: p.severity, message: p.message, elements: [p.element], params: p.params ?? [p.id.slice(5)] }))] }
     : solved;
   const entry = { key, inputs, built, solution };
   solveCache.set(parts, [entry, ...list].slice(0, 4));
@@ -172,17 +182,8 @@ export function solveParts(parts: Readonly<Parts>, settings: Record<string, unkn
 }
 
 type LibLayer = { material: string; thickness_mm: number; function?: string };
-/** Use of a catalog wall type: TypeLibrary 1.2 `use`, else read from the id/name ("zewn…", "exterior"), else from the
- *  build-up (insulation ≥ 50 mm on a structure ≥ 150 mm → exterior; structure < 150 mm → partition; otherwise interior). */
-export function wallTypeUse(t: { id: string; name: string; use?: string; layers: LibLayer[] }): 'exterior' | 'interior' | 'partition' {
-  if (t.use === 'exterior' || t.use === 'interior' || t.use === 'partition') return t.use;
-  if (/zewn|ext/i.test(t.id + ' ' + t.name)) return 'exterior';
-  if (/dział|partition/i.test(t.name)) return 'partition';
-  const sum = (f: string) => t.layers.filter(l => l.function === f).reduce((s, l) => s + l.thickness_mm, 0);
-  const structure = sum('structure');
-  if (sum('insulation') >= 50 && structure >= 150) return 'exterior';
-  return structure > 0 && structure < 150 ? 'partition' : 'interior';
-}
+/** Use of a catalog wall type (stated, or guessed from name and build-up – contracts/catalog.ts wallUseOf). */
+export const wallTypeUse = (t: { id: string; name: string; use?: string; layers: LibLayer[] }): 'exterior' | 'interior' | 'partition' => wallUseOf(t).use;
 const PRIORITY = { exterior: 30, interior: 20, partition: 10 } as const;
 
 /** Wall types published by a connected TypeLibrary (Catalog → "Wall and opening types"), as plan wall types. */
@@ -194,18 +195,36 @@ export function libraryWallTypes(inputs: unknown): WallType[] {
   }));
 }
 
+type Def = { id: string; name: string; priority: number; layers: { name: string; material: string; thickness: number; fn: WallType['layers'][number]['fn'] }[] };
+const typeDefOf = (t: WallType): Def => ({ id: t.id, name: t.name, priority: t.priority, layers: t.layers.map(l => ({ name: l.name, material: l.material, thickness: l.thickness.value, fn: l.fn })) });
+const typeDefOfP = (t: WallsPart2['types'][number]): Def => ({ id: t.id, name: t.name, priority: t.priority, layers: t.layers.map(l => ({ name: l.name, material: l.material, thickness: l.thickness.value, fn: l.fn })) });
+/** Same definition (name, priority and every layer; thicknesses to 0.1 mm). */
+export const sameDef = (a: Def, b: Def): boolean => a.name === b.name && a.priority === b.priority && a.layers.length === b.layers.length
+  && a.layers.every((l, i) => { const m = b.layers[i]; return l.name === m.name && l.material === m.material && l.fn === m.fn && Math.abs(l.thickness - m.thickness) < 0.05; });
+
 /** The definitions of linked-catalog types a command needs (H1-B1): ids (or their mirrored '<id>~') that are not in
  *  the plan yet but are offered by the linked catalog. Sent as the command's `typeDefs`. */
-export function linkedTypeDefs(ids: readonly string[], parts: Readonly<Parts>, inputs: unknown) {
-  let own: Set<string>;
-  try { own = new Set(planParts(parts).walls.types.map(t => t.id)); } catch { own = new Set(); }
+export function linkedTypeDefs(ids: readonly string[], parts: Readonly<Parts>, inputs: unknown): Def[] {
+  let own: WallsPart2['types'];
+  try { own = planParts(parts).walls.types; } catch { own = []; }
   const linked = new Map(libraryWallTypes(inputs).map(t => [t.id, t]));
-  const out: { id: string; name: string; priority: number; layers: { name: string; material: string; thickness: number; fn: WallType['layers'][number]['fn'] }[] }[] = [];
+  const out: Def[] = [];
   for (const id of ids) {
     const base = id.endsWith('~') ? id.slice(0, -1) : id;
-    if (own.has(id) || own.has(base) || out.some(d => d.id === base)) continue;
     const t = linked.get(base);
-    if (t) out.push({ id: t.id, name: t.name, priority: t.priority, layers: t.layers.map(l => ({ name: l.name, material: l.material, thickness: l.thickness.value, fn: l.fn })) });
+    if (!t || out.some(d => d.id === base)) continue;
+    const def = typeDefOf(t);
+    // not in the plan yet, or a catalog copy behind the catalog (refreshed, so an unlink keeps the current build-up);
+    // a plan's own ('user') or default-library copy is never replaced
+    const mine = own.find(x => x.id === base) ?? own.find(x => x.id === id);
+    if (!mine || (mine.source === 'catalog' && !sameDef(def, typeDefOfP(mine)))) out.push(def);
   }
   return out;
+}
+
+/** Ids of the plan's catalog copies that are behind the linked catalog (for a refresh of all of them at once). */
+export function staleCatalogCopies(parts: Readonly<Parts>, inputs: unknown): string[] {
+  let own: WallsPart2['types'];
+  try { own = planParts(parts).walls.types; } catch { return []; }
+  return linkedTypeDefs(own.filter(t => t.source === 'catalog').map(t => t.id), parts, inputs).map(d => d.id);
 }

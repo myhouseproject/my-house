@@ -3,7 +3,7 @@
 // from the typical list is added to the library in the same step). Published through the TypeLibrary output, which
 // the floor plan reads on its wall types.
 import { useEffect, useState } from 'react';
-import { COMMON_MATERIALS, LAYER_FN, assemblyCalc, assemblyUse, autoName, followName, isAutoName, materialOf, type LayerFn } from './assemblies';
+import { COMMON_MATERIALS, LAYER_FN, assemblyCalc, assemblyUse, assemblyUseOf, autoName, followName, isAutoName, materialOf, type LayerFn } from './assemblies';
 import { slug, uniqueId, type Assembly, type LibraryPart, type Material } from './model';
 
 type Cmd = { type: string; payload: unknown };
@@ -21,7 +21,7 @@ export function AssembliesSection({ lib, ro, apply, selected, onSelect }: { lib:
       ? [{ material: 'tynk-gipsowy', thickness_mm: 15, function: 'finish' }, { material: 'silikat', thickness_mm: 240, function: 'structure' }, { material: 'eps', thickness_mm: 200, function: 'insulation' }, { material: 'tynk-cienkowarstwowy', thickness_mm: 5, function: 'finish' }]
       : [{ material: 'beton', thickness_mm: 50, function: 'finish' }, { material: 'eps', thickness_mm: 100, function: 'insulation' }, { material: 'zelbet', thickness_mm: 200, function: 'structure' }];
     const need = missingMaterials(layers, lib.materials);
-    const a: Assembly = { id: '', kind, name: '', layers };
+    const a: Assembly = { id: '', kind, name: '', layers, named: false };
     a.name = autoName(a, [...lib.materials, ...need]);
     a.id = uniqueId(slug(a.name), ids);
     save(a, need.map(m => ({ type: 'library.putMaterial', payload: m })), `New wall or slab type “${a.name}”`);
@@ -30,7 +30,7 @@ export function AssembliesSection({ lib, ro, apply, selected, onSelect }: { lib:
   const duplicate = () => {
     if (!cur) return;
     const name = `${cur.name} (copy)`, id = uniqueId(slug(name), ids);
-    save({ ...cur, id, name, layers: cur.layers.map(l => ({ ...l })) }, [], `Duplicate “${cur.name}”`);
+    save({ ...cur, id, name, named: true, layers: cur.layers.map(l => ({ ...l })) }, [], `Duplicate “${cur.name}”`);
     setSel(id);
   };
   return <>
@@ -77,14 +77,14 @@ function AssemblyForm({ a, lib, ro, onSave, onRemove }: { a: Assembly; lib: Libr
     <div className="lib-bar">
       <label htmlFor={`lib-asm-name-${a.id}`}>{'Name'}</label>
       <input id={`lib-asm-name-${a.id}`} data-testid="lib-asm-name" value={name} disabled={ro} aria-describedby={`lib-asm-name-hint-${a.id}`} onChange={e => setName(e.target.value)}
-        onBlur={() => { if (name.trim() && name !== a.name) onSave({ ...a, name: name.trim() }); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        onBlur={() => { if (name.trim() && name !== a.name) onSave({ ...a, name: name.trim(), named: true }); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       <span id={`lib-asm-name-hint-${a.id}`} className="meta">{isAutoName(a, lib.materials) ? 'Follows the layers until you rename it.' : 'Your own name.'}</span>
       <label>{'Kind'}<select value={a.kind} disabled={ro} onChange={e => onSave(followName(a, { ...a, kind: e.target.value as Assembly['kind'] }, lib.materials))}><option value="wall">{'wall'}</option><option value="slab">{'slab'}</option></select></label>
       {a.kind === 'wall' && <label>{'Used as'}<select data-testid="lib-asm-use" value={a.use ?? ''} disabled={ro} onChange={e => onSave(withUse(a, (e.target.value || undefined) as Assembly['use']))}>
-        <option value="">{`Automatic (${USE_LABEL[assemblyUse(a)]})`}</option>
+        <option value="">{`Automatic – guessed: ${USE_LABEL[assemblyUse(a)]}`}</option>
         {(['exterior', 'interior', 'partition'] as const).map(u => <option key={u} value={u}>{USE_LABEL[u]}</option>)}
       </select></label>}
-      {!ro && <button type="button" className="lib-btn" onClick={() => onSave({ ...a, name: autoName(a, lib.materials) })}>{'Name from layers'}</button>}
+      {!ro && <button type="button" className="lib-btn" onClick={() => onSave({ ...a, name: autoName(a, lib.materials), named: false })}>{'Name from layers'}</button>}
     </div>
     <table className="lib-asm-table">
       <thead><tr><th>#</th><th>{'Material'}</th><th className="r">{'Thickness [mm]'}</th><th>{'Function'}</th><th className="r">λ</th><th className="r">R</th><th /></tr></thead>
@@ -118,14 +118,20 @@ function AssemblyForm({ a, lib, ro, onSave, onRemove }: { a: Assembly; lib: Libr
 
 const USE_LABEL = { exterior: 'exterior wall', interior: 'interior wall', partition: 'partition' } as const;
 const withUse = (a: Assembly, use: Assembly['use']): Assembly => { const { use: _u, ...rest } = a; return use ? { ...rest, use } : rest; };
-/** U-value line: the WT 2026 U ≤ 0.20 limit is for exterior walls only (M8/M9); interior walls show U without a limit. */
+/** U-value line (M8/M9): the WT 2026 U ≤ 0.20 limit (annex 2, external wall, ti ≥ 16 °C) is stated for walls the owner
+ *  marked exterior; for a guessed use it stays as "To consider" (a guess never says "no limit"); an interior wall or
+ *  partition gets no number – walls next to unheated spaces have their own limits in the regulation (to verify). */
 export function uNote(a: Pick<Assembly, 'kind' | 'layers' | 'use' | 'id' | 'name'>, c: { u?: number; missing: string[] }): string {
   if (c.u === undefined) return `U not computed – no λ for: ${c.missing.join(', ')}.`;
-  const ext = a.kind === 'wall' && assemblyUse(a) === 'exterior';
-  const rs = a.kind === 'slab' ? 'Rsi 0.10, Rse 0.04' : ext ? 'Rsi 0.13, Rse 0.04' : 'Rsi 0.13 on both sides';
-  const limit = ext ? ` WT 2026 annex 2 (external wall, ti ≥ 16 °C) asks for U ≤ 0.20 – ${c.u <= 0.2 ? 'met' : 'not met'}.`
-    : a.kind === 'wall' ? ' No U limit applies to an interior wall or a partition between heated rooms.' : '';
-  return `Indicative U (ISO 6946: ${rs}; no thermal bridges or fixings).${limit}`;
+  const both = a.kind === 'wall' && (a.use === 'interior' || a.use === 'partition');
+  const rs = a.kind === 'slab' ? 'Rsi 0.10, Rse 0.04' : both ? 'Rsi 0.13 on both sides' : 'Rsi 0.13, Rse 0.04';
+  const head = `Indicative U (ISO 6946: ${rs}; no thermal bridges or fixings).`;
+  if (a.kind !== 'wall') return head;
+  const met = c.u <= 0.2 ? 'met' : 'not met';
+  const { use, guessed } = assemblyUseOf(a);
+  if (!guessed && use === 'exterior') return `${head} WT 2026 annex 2 (external wall, ti ≥ 16 °C) asks for U ≤ 0.20 – ${met}.`;
+  if (guessed) return `${head} To consider: if this is an exterior wall, WT 2026 annex 2 asks for U ≤ 0.20 – ${met}. Set “Used as” to confirm (guessed: ${USE_LABEL[use]}).`;
+  return `${head} No limit between heated rooms; a wall next to an unheated space has its own limit in WT 2026 annex 2 (verify).`;
 }
 
 const fnFor = (m: Material): LayerFn => (m.kind === 'insulation' ? 'insulation' : m.kind === 'finish' || m.kind === 'board' ? 'finish' : m.kind === 'membrane' ? 'membrane' : 'structure');

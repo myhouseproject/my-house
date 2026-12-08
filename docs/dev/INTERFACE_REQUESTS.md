@@ -2458,8 +2458,13 @@ in the linked catalog (Catalog → "Wall and opening types" → plan "Wall types
   additive, `commands.api.ts` `WallTypeDef`). The editor fills it in one place (`editor/linkedTypes.ts withTypeDefs`, called
   from `send`) for every referenced type – `type` and `chainFix[].type` – that the plan lacks and the linked catalog has.
 - The plan keeps the copy with **`source: 'catalog'`** (base id only; a mirrored `<id>~` is derived by the kernel's
-  `lookupType`). While the link exists, **the catalog's current definition wins** at solve time (`plan-model.ts buildModel`),
-  so later catalog edits flow into the plan; without the link the stored copy renders the same wall.
+  `lookupType`). While the link exists, the catalog's current definition wins at solve time (`plan-model.ts buildModel`).
+- The copy is what the walls keep **when the catalog is unlinked**, so it must not fall behind (review fix): the editor
+  also sends `typeDefs` for a referenced catalog copy that differs from the linked catalog, and `ensureType` replaces an
+  existing `source: 'catalog'` entry (never a `'user'` or `'library'` type). For walls nobody touches, the plan raises a
+  "To consider" remark (`catalog-copy-stale`, good practice) whose fix re-sends the current definition
+  (`floorplan.setWallType` with `typeDefs`). Without the fix an unlink reverts those walls to the stored copy – the
+  remark says so. Test: catalog edit (580 → 555 mm), fix, unlink → 555 mm.
 
 **B2 – Properties list linked catalog types; per-wall layers.** Design chosen: both routes, no contract change.
 - The wall Properties type list (single and several walls) uses the editor's list (plan → linked catalog → default
@@ -2470,17 +2475,26 @@ in the linked catalog (Catalog → "Wall and opening types" → plan "Wall types
   260 insulation is either a catalog type, or any type with Core thickness 300 and "Insulation – right side" 260 on that
   wall. Per-wall values are overrides (claims), the type stays.
 
-**B3 – catalog type name.** The name follows the layers while it equals the auto-name of the current layers
-(`assemblies.ts isAutoName / followName`; no schema field); once renamed it stays. The id stays as created (stable
-references) and is not shown as a name anywhere. The Name field has an explicit `<label for>` and a hint.
+**B3 – catalog type name.** Library `Assembly.named?: boolean` (additive, not published): `true` when the owner renames,
+`false` for new types and after "Name from layers"; the name follows the layers while it is not `true`. Older parts
+without the flag follow while their name equals the current auto-name. A material rename no longer stops the name from
+following (review fix). The id stays as created and is not shown as a name. The Name field has an explicit
+`<label for>` and a hint.
 
 **M8/M9 – U ≤ 0.20 for exterior walls only.** Library `Assembly.use?: 'exterior' | 'interior' | 'partition'` (optional,
-additive; "Used as" select, "Automatic (…)" by default). Absent → read from id/name, else from the build-up (insulation
-≥ 50 mm on structure ≥ 150 mm → exterior; structure < 150 → partition; otherwise interior) – `library/use.ts assemblyUse`,
-same rule in `floorplan/plan-model.ts wallTypeUse`. Interior walls get Rsi on both faces and no U limit.
-- **Contract: TypeLibrary 1.2.0** (`contracts/catalog.ts`, additive): optional `wallTypes[].use`. 1.1 stays registered;
-  `sdk/ports.ts` latest = 1.2.0. The catalog publishes `use` (stated or automatic); the floor plan uses it for the join
-  priority (exterior 30 / interior 20 / partition 10) instead of the name regex alone.
+additive; "Used as" select, "Automatic – guessed: …" by default). The guess is one shared rule,
+`contracts/catalog.ts wallUseOf` (catalog and floor plan): whole words of id/name first – partition (dział/ścianka/
+partition), interior (wewn/interior/internal), exterior (zewn/ext/exterior/external; "next", "text" no longer match) –
+then the build-up: insulation ≥ 50 mm on structure ≥ 150 mm, or a single structure ≥ 250 mm (one-layer clay / aerated
+concrete) → exterior; structure < 150 → partition; otherwise interior.
+- Marked exterior: "WT 2026 annex 2 asks for U ≤ 0.20 – met / not met".
+- Guessed (not set): the U ≤ 0.20 line stays, as "To consider … set Used as to confirm" – a guess never says "no limit".
+- Marked interior / partition: Rsi on both faces; no number – "a wall next to an unheated space has its own limit in
+  WT 2026 annex 2 (verify)" (values not verified, so none are stated).
+- **Contract: TypeLibrary 1.2.0** (`contracts/catalog.ts`, additive): optional `wallTypes[].use`, published **only when the
+  owner set it** (review fix: existing payloads and hashes stay byte-identical). 1.1 stays registered; `sdk/ports.ts`
+  latest = 1.2.0. The floor plan uses the stated or guessed use for the join priority (exterior 30 / interior 20 /
+  partition 10).
 
 **M10 – several walls.** The field is "Core thickness" and shows the shared core thickness it writes
 (`floorplan.setThickness`); the total thickness with finishes is the hint. "— mixed —" no longer appears when walls store
@@ -2495,3 +2509,8 @@ catalogue, 1.1 superseded), `contracts/contracts.test.ts`, `contracts/catalog.te
   a project setting read by the floor plan and its RoomSet output – a separate stage (it changes RoomSet payloads when on).
 - The wall tool's own type list still offers mirrored plan copies of default types as separate entries (existing
   behaviour; the Properties lists merge them).
+- **English-first auto-names** for "+ Wall type": the auto-name is built from the material names, which are the Polish
+  catalogue names (`COMMON_MATERIALS`, starter catalog); an English name needs English material names (or display-time
+  translation as for default library names) and a rule for older auto-named parts – a separate change.
+- The stale-copy remark carries the catalog definition as a JSON string in the kernel problem's params (the problem shape
+  has no payload slot); a typed field would be cleaner if the kernel problem type grows one.
