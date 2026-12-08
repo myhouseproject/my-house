@@ -9,7 +9,6 @@ export const PROJECT = {
   'home2.stageOf': 'Stage {n} of {m}:',
   'home2.open': 'Open {part}',
   'home2.overview': 'Project overview',
-  'home2.openProject': 'Open the project',
   'home2.allProjects': 'All projects ({n})',
   'home2.noRemarks': 'No remarks',
   'home2.stageUnknown': 'Open the project to see its stage',
@@ -133,9 +132,7 @@ export const PROJECT = {
   // part states: shell.ts (S1b) owns state.up-to-date / toFix / to-review / refreshing / not-started
   'state.loaded': 'Loaded',
   'var.lead2': 'Variants let you compare two versions of a part side by side. Create one with "Compare variants" in a part.',
-  'hist.title': 'History',
   'hist.bin': 'Recycle bin',
-  'hist.file': 'Project file',
 
   // ---- kinds (New part entries, spec §9) ----
 
@@ -165,7 +162,6 @@ export const PROJECT = {
   'plist.changed': 'Changed',
   'plist.parts': '{n} parts',
   'plist.new': 'New project',
-  'plist.import': 'Open a project file',
   'plist.empty': 'No projects yet. Start one on Home.',
   'plist.goHome': 'Go to Home',
   'plist.more': 'More actions: {name}',
@@ -235,5 +231,4 @@ export const PROJECT = {
   'wf.command': 'Custom workflows',
   'wf.title': 'Custom workflows',
   'wf.lead': 'Your own task maps from earlier versions. They are kept as they were; stages on the project page replace them.',
-  'wf.none': 'This project has no custom workflows.',
 } as const satisfies Record<string, string>;

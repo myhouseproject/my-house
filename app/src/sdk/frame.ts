@@ -9,12 +9,11 @@
 //     commitToolState: () => finishPolyline(), discardToolState: () => cancelPolyline(),
 //   }), [frame]);
 //   const restored = frame?.restored as { camera?: Camera } | undefined;   // state from the last onDeactivate
-//   useEffect(() => frame?.setRibbon([{ id: 'walls', label: 'Ściany', groups: [...] }]), [frame, ...]);
 //   frame?.beginInteraction(); … dispatch(…) … frame?.endInteraction();  // E06-F02-S05: drag preview / pointer-up
 //
-// ux-v2 (plan S2): the v2 members below are optional and additive. An editor that calls `setChrome` (normally via
-// `useEditorChrome`) switches the host from the legacy adapter (setRibbon / setStatus) to the editor contract
-// (sdk/chrome.ts, docs/dev/editor-contract.md). setRibbon / setStatus stay until the cleanup stage (S7).
+// ux-v2 (plan S2): editors declare their chrome with `useEditorChrome` (sdk/chrome.ts, docs/dev/editor-contract.md).
+// S7 removed the legacy members `setRibbon` / `setStatus` and the types FrameRibbonTab / FrameRibbonGroup /
+// FrameRibbonCommand / FrameStatusItem: no editor used them any more (INTERFACE_REQUESTS.md, UXV2-S7).
 import { useEffect, useMemo, useRef } from 'react';
 import type { Json, Urn } from '../core/model';
 import type { EditorProps } from './plugin';
@@ -37,16 +36,6 @@ export interface EditorLifecycle {
   discardToolState?(): void;
 }
 
-export interface FrameRibbonCommand {
-  id: string; label: string; icon: string; onClick(): void;
-  size?: 'large' | 'small'; disabled?: boolean; active?: boolean; shortcut?: string;
-}
-export interface FrameRibbonGroup { id: string; label: string; commands: FrameRibbonCommand[] }
-/** A type-specific ribbon tab shown after the common Home / Insert / Analyze / View tabs. */
-export interface FrameRibbonTab { id: string; label: string; groups: FrameRibbonGroup[] }
-
-export interface FrameStatusItem { id: string; text: string; tone?: 'neutral' | 'success' | 'warning' | 'danger' }
-
 export interface DisplayPrefs {
   /** Display unit for lengths; storage stays mm quantised to 0.1 mm (E01-F06-S03). */
   units: 'mm' | 'cm' | 'm';
@@ -59,9 +48,6 @@ export interface EditorFrame {
   /** View state returned by the last `onDeactivate` of this tab (undefined on first open). */
   readonly restored?: Json;
   registerLifecycle(l: EditorLifecycle): () => void;
-  /** Type-specific ribbon tabs + groups merged into the common Home group. */
-  setRibbon(tabs: FrameRibbonTab[], home?: FrameRibbonGroup[]): void;
-  setStatus(items: FrameStatusItem[]): void;
   /** Element URNs to highlight (hover in the Inputs & outputs panel). */
   readonly highlight: Urn[];
   /** Past version (?at=) or no edit rights: the editor must not dispatch. */
@@ -73,12 +59,12 @@ export interface EditorFrame {
   endInteraction(): void;
   /** Continuous edit: every call with the same group merges into one undo step. */
   dispatchGrouped(type: string, payload: Json, group: string, opts?: { label?: string }): void;
-  /** Legacy: a short message. The host routes it by the notification policy (success/neutral → status bar,
-   *  warning/danger → the single transient message). v2 editors use `report` for results of the user's actions. */
+  /** A short message. The host routes it by the notification policy (success/neutral → status bar, warning → the
+   *  single transient message, danger → this part's status bar). Results of the user's actions go to `report`. */
   notify(message: string, tone?: 'neutral' | 'success' | 'warning' | 'danger'): void;
 
   // ---- v2 (optional; absent in conformance renders and older hosts) ----
-  /** Declare the whole chrome; null clears it. Calling it switches the host from the legacy adapter to the contract.
+  /** Declare the whole chrome; null clears it (the host then shows only its own part commands).
    *  Use useEditorChrome – it publishes stable trampolines and only re-publishes on a visible change. */
   setChrome?(chrome: EditorChrome | null): void;
   /** Position of the on-object toolbar (selection bounds, px in the canvas area) – a separate, cheap channel for

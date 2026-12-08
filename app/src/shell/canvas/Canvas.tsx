@@ -10,7 +10,7 @@ import { connectReason, errorText, type ConnectRequest, type ImpactReport } from
 import {
   Banner, Button, DATA_TYPES, Dialog, EmptyState, FRESHNESS, I, Icon, IconButton, Menu, Pane, Pill, PortGlyph, Segmented, Skeleton, StatusPill,
   categoryToken, cx, dataTypeOf, useElementSize, useToast,
-} from '../../ds';
+} from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { connectOneStep } from '../connect';
 import { PortLabel, TypeIcon } from '../common';

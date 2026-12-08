@@ -29,7 +29,7 @@ export interface ConformanceOptions {
 
 import { REQUIRED_INPUT_ALLOWLIST, STANDALONE_COMPUTE_ALLOWLIST } from './conformance-required-inputs';
 import { CHROME_LIMITS, chromeCommandIds, chromeCommands, chromeProblems, type EditorChrome } from './chrome';
-import type { EditorFrame, FrameRibbonGroup, FrameRibbonTab } from './frame';
+import type { EditorFrame } from './frame';
 import { authoringOf } from './authoring';
 const AT = '2026-01-01T12:00:00Z';
 
@@ -195,8 +195,8 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
           catch (e) { errs.push(`"${tgt.name}" (${locale}): ${errText(e)}`); }
         }
         if (errs.length) fail('editor render', errs.join('\n')); else pass('editor render', `${targets.length * 2} render(s)`);
-        // editor contract (ux-v2 S2) – only for editors that declare their chrome; legacy editors are reported
-        const chromeErrs: string[] = []; let declared = 0, legacy = 0;
+        // editor contract (ux-v2 S2) – for editors that declare their chrome (some declare it only with a DOM)
+        const chromeErrs: string[] = []; let declared = 0;
         for (const tgt of targets) {
           const outputs: Record<string, unknown> = {};
           for (const [port, def] of Object.entries(plugin.outputs)) { try { outputs[port] = def.compute(computeContext(plugin, tgt.component), tgt.component.parts, tgt.inputs); } catch { /* reported above */ } }
@@ -206,7 +206,7 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
             blobUrl: path => `blob:${path}`,
           };
           const basic = await captureChrome(mod.default, props, 'basic'), pro = await captureChrome(mod.default, props, 'pro');
-          if (!basic.chrome) { if (basic.legacy) legacy++; continue; }
+          if (!basic.chrome) continue;
           declared++;
           for (const p of chromeProblems(basic.chrome)) chromeErrs.push(`"${tgt.name}": ${p}`);
           const { ACTIONS } = await import('./ui/keyboard');
@@ -217,7 +217,7 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
           if (n > CHROME_LIMITS.basicFields) chromeErrs.push(`"${tgt.name}": Properties shows ${n} fields in the Basic main tier > ${CHROME_LIMITS.basicFields} (move the rest under PropsSection tier="more")`);
         }
         if (chromeErrs.length) fail('editor contract', chromeErrs.join('\n'));
-        else pass('editor contract', declared ? `${declared} declaration(s)` : legacy ? 'legacy chrome (setRibbon) – shown through the adapter' : 'no chrome declared');
+        else pass('editor contract', declared ? `${declared} declaration(s)` : 'no chrome declared');
       }
     } catch (e) { fail('editor', errText(e)); }
   }
@@ -247,7 +247,7 @@ export async function runConformance(plugin: ComponentTypePlugin, opts: Conforma
 
 // ---------- editor contract capture (ux-v2 S2) ----------
 // The suite renders on the server (no DOM): effects do not run there, so the editor's useEffect / useLayoutEffect
-// callbacks are collected during renderToString and run afterwards – which is when useEditorChrome / setRibbon publish
+// callbacks are collected during renderToString and run afterwards – which is when useEditorChrome publishes
 // to the frame. Effects that need the DOM throw and are ignored (they are not part of the declaration).
 type Dispatcher = Record<string, unknown> | null;
 async function renderRunningEffects(el: unknown): Promise<void> {
@@ -267,22 +267,19 @@ async function renderRunningEffects(el: unknown): Promise<void> {
   try { for (const fn of pending) { try { fn(); } catch { /* DOM-only effect */ } } } finally { console.error = err; }
 }
 
-/** Render the editor with a capturing frame; returns the last chrome it declared (null = none) and whether it used
- *  the legacy setRibbon. */
-export async function captureChrome(Editor: unknown, props: EditorProps, mode: 'basic' | 'pro'): Promise<{ chrome: EditorChrome | null; legacy: boolean; ribbon: { tabs: FrameRibbonTab[]; home: FrameRibbonGroup[] } | null }> {
+/** Render the editor with a capturing frame; returns the last chrome it declared (null = none). */
+export async function captureChrome(Editor: unknown, props: EditorProps, mode: 'basic' | 'pro'): Promise<{ chrome: EditorChrome | null }> {
   const { createElement } = await import('react');
-  let chrome: EditorChrome | null = null, legacy = false;
-  let ribbon: { tabs: FrameRibbonTab[]; home: FrameRibbonGroup[] } | null = null;
+  let chrome: EditorChrome | null = null;
   const frame: EditorFrame = {
     registerLifecycle: () => () => undefined,
-    setRibbon: (tabs: FrameRibbonTab[], home?: FrameRibbonGroup[]) => { if (tabs.length || home?.length) { legacy = true; ribbon = { tabs, home: home ?? [] }; } },
-    setStatus: () => undefined, highlight: [], readOnly: false, focusMode: false,
+    highlight: [], readOnly: false, focusMode: false,
     prefs: { units: 'mm', density: 'comfortable', touch: false, keyboard: 'default' },
     beginInteraction: () => undefined, endInteraction: () => undefined, dispatchGrouped: () => undefined, notify: () => undefined,
     setChrome: c => { if (c) chrome = c; }, mode, openPane: () => undefined, report: () => undefined, onReveal: () => () => undefined,
   };
   try { await renderRunningEffects(createElement(Editor as never, { ...props, frame } as never)); } catch { /* render errors are reported by 'editor render' */ }
-  return { chrome, legacy, ribbon };
+  return { chrome };
 }
 
 /** Fields shown in the Basic main tier of the Properties pane: kit fields (.ds-field / .ds-check / .ds-seg) and bare

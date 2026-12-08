@@ -1,13 +1,14 @@
 // Commands of the active editor for Ctrl K (E01-F02-S02, ux-v2 S2): every ChromeCommand of the editor's chrome
 // (ribbon tabs and their "More tools", trailing, on-object toolbar + More, view-bar menus, Check actions, `more`)
 // plus the host's part commands, published by the editor frame. Module-level, last writer wins (one active editor).
-// The entry shape stays compatible with the pre-v2 palette (label/icon/onClick/disabled/group); v2 adds the disabled
-// reason, keywords and the tab path.
-import type { FrameRibbonCommand } from '../sdk/frame';
+// An entry: label, icon, onClick, disabled with its reason, keywords and the tab path (group).
 import type { ChromeCommand, EditorChrome } from '../sdk/chrome';
 import { msg } from '../sdk/i18n';
 
-export type ActiveCommand = FrameRibbonCommand & { group: string; reason?: string; keywords?: string[] };
+export interface ActiveCommand {
+  id: string; label: string; icon: string; onClick(): void; group: string;
+  disabled?: boolean; reason?: string; active?: boolean; shortcut?: string; keywords?: string[];
+}
 export interface ActiveCommands { component: string; typeId: string; commands: ActiveCommand[] }
 let active: ActiveCommands | null = null;
 export const activeCommands = {

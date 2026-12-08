@@ -4,7 +4,7 @@
 //   Live:   dispatches the binding's command with { id, title, kind, sourceId, connector, policy: 'live', attribution }
 //   Import: opens the component's editor, which runs the request (it needs user input such as a parcel id).
 import { Suspense, lazy, useState, useSyncExternalStore } from 'react';
-import { Button, Dialog, useToast } from '../../ds';
+import { Button, Dialog, useToast } from '../../sdk/ui/kit';
 import { sourceBindings, type SourceBinding as ExternalBinding } from '../../external/bindings';
 import { externalSources } from '../../contracts/external';
 import { useShell } from '../context';
@@ -68,7 +68,7 @@ function BindingDialog({ ctx, onClose }: { ctx: SourceBindingContext; onClose():
   };
   return (
     <Dialog open onClose={onClose} title={pl ? 'Nowy składnik ze źródła danych' : 'New part from a data source'} closeLabel={pl ? 'Zamknij' : 'Close'}
-      footer={<><Button onClick={() => { navigate({ page: 'sources' }); onClose(); }}>{pl ? 'Źródła danych…' : 'Data sources…'}</Button><Button variant="primary" onClick={apply} disabled={!b || (b.policy === 'live' && !sourceId)}>{b?.policy === 'live' ? (pl ? 'Dodaj' : 'Add') : (pl ? 'Dalej' : 'Next')}</Button></>}>
+      footer={<><Button onClick={() => { navigate({ page: 'settings', section: 'sources' }); onClose(); }}>{pl ? 'Źródła danych…' : 'Data sources…'}</Button><Button variant="primary" onClick={apply} disabled={!b || (b.policy === 'live' && !sourceId)}>{b?.policy === 'live' ? (pl ? 'Dodaj' : 'Add') : (pl ? 'Dalej' : 'Next')}</Button></>}>
       {!list.length ? <p>{pl ? 'Ten typ nie ma powiązań ze źródłami.' : 'This type has no source bindings.'}</p> : <>
         <fieldset className="sh-fieldset"><legend>{pl ? 'Co pobrać' : 'What to fetch'}</legend>
           {list.map((x, k) => (

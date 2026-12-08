@@ -1,6 +1,6 @@
 // The v2 editor frame (ux-v2 spec §4, mockup Plan.dc.html): ribbon → [canvas (on-object toolbar, view bar) | one
 // pane | pane switcher] → status bar. The editor only renders the canvas; everything else comes from its
-// EditorChrome (or from the legacy adapter). Layout uses the kit layout tokens only, so it is independent of the
+// EditorChrome (or the host's own part commands). Layout uses the kit layout tokens only, so it is independent of the
 // shell's top bar / rail implementation.
 //
 // Keyboard: F6 / Shift F6 cycle the regions marked data-f6-region (the shell may mark its top bar and rail too);
@@ -30,8 +30,6 @@ export interface EditorFrameV2Props {
   onTab(id: string): void;
   undo: { run(): void; reason?: string };
   redo: { run(): void; reason?: string };
-  /** Tab row extras (variant switcher, legacy badge). */
-  ribbonExtra?: ReactNode;
   /** Banners on top of the part (read-only, error, missing source, authoring modes). */
   banners?: ReactNode;
   /** A notice that floats at the top of the canvas (the empty-part strip): it never takes height from the canvas. */
@@ -56,12 +54,12 @@ export interface EditorFrameV2Props {
   readOnly: boolean;
   /** Below 1024 px the pane overlays the canvas. */
   overlayPane: boolean;
-  /** Secondary frame of a split: no ribbon tabs row extras, no pane switcher; a slim header with Close. */
+  /** Secondary frame of a split: no pane switcher; a slim header with Close. */
   secondary?: { title: string; onClose(): void };
   /** data-split-pane key: in a split only the frame holding focus reacts to the shortcuts. */
   splitKey: string;
-  /** Phone: the editor toolbar in place of the ribbon (moves to S6p). */
-  legacy: boolean;
+  /** The part has no chrome of its own (planned / unknown type): no tool letters, no on-object toolbar keys. */
+  hostOnly: boolean;
 }
 
 const regions = (root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>('[data-f6-region]')].filter(el => el.offsetParent !== null || el === document.activeElement);
@@ -154,7 +152,7 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
   }, [p.splitKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div ref={rootRef} className={cx('sh-editor', 'ev2', p.focusMode && 'is-focus', p.readOnly && 'is-readonly', p.legacy && 'is-legacy')} data-mode={p.mode} data-chrome={p.legacy ? 'legacy' : 'v2'}>
+    <div ref={rootRef} className={cx('sh-editor', 'ev2', p.focusMode && 'is-focus', p.readOnly && 'is-readonly')} data-mode={p.mode} data-chrome={p.hostOnly ? 'host' : 'v2'}>
       {p.secondary && (
         <div className="ev2-sechead">
           <strong className="ev2-sechead__title">{p.secondary.title}</strong>
@@ -165,14 +163,14 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
         // acceptance-5 minor 1: a tool letter pressed while a ribbon button has the focus runs the tool and moves the
         // focus to the drawing (keys typed in fields and menus are left alone)
         <div className="ev2-ribbonkeys" onKeyDown={e => {
-          if (p.legacy || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/[a-z]/i.test(e.key)) return;
+          if (p.hostOnly || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/[a-z]/i.test(e.key)) return;
           const el = e.target as HTMLElement;
           if (el.closest('input, textarea, select, [contenteditable=true], [role=menu], [role=listbox]')) return;
           p.onCanvasKeyDown?.(e);
           if (e.defaultPrevented) focusCanvas();
         }}>
         <RibbonV2 tabs={chrome.tabs} activeTab={p.activeTab} onTab={p.onTab} trailing={chrome.trailing} locale={locale}
-          mode={p.mode} onMode={p.onMode} undo={p.undo} redo={p.redo} extra={p.secondary ? undefined : p.ribbonExtra}
+          mode={p.mode} onMode={p.onMode} undo={p.undo} redo={p.redo}
           labels={{ ribbon: t('ed2.ribbon'), tabs: t('ed2.ribbonTabs'), mode: t('ed2.mode'), basic: t('ed2.basic'), pro: t('ed2.pro'), undo: t('ed2.undo'), redo: t('ed2.redo'), undoRedo: t('ed2.undoRedo') }} />
         </div>
       )}
@@ -181,7 +179,7 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
         <section ref={canvasRef} className="ev2-canvas sh-edmain" aria-label={p.canvasLabel} aria-describedby={summaryId} data-f6-region="canvas" tabIndex={-1}
           onKeyDown={e => {
             // Shift F10 / the context-menu key opens the on-object toolbar's More menu (= the selection's context menu)
-            if (!p.legacy && !e.defaultPrevented && ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu')) {
+            if (!p.hostOnly && !e.defaultPrevented && ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu')) {
               const more = rootRef.current?.querySelector<HTMLElement>('.ev2-ot [data-testid="ocmd-more"]');
               if (more) { e.preventDefault(); more.click(); return; }
             }

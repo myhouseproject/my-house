@@ -2,7 +2,7 @@
 // preview; "Bez przepływu" is always the first and default choice. Also the dialogs that use it: adding a workflow
 // to the open workspace (new / replace / append, import from file) and "Nowy obszar roboczy → wybierz przepływ pracy".
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dialog, Input, Segmented, Select, categoryToken, useToast } from '../../ds';
+import { Button, Dialog, Input, Segmented, Select, categoryToken, useToast } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { R } from '../router';
 import {

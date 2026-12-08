@@ -2,7 +2,17 @@
 // lets one break the layout – the overflow moves to "More tools" / "More" / "View options" / Ctrl K, nothing is
 // dropped. Pure function, tested in v2.test.tsx.
 import { CHROME_LIMITS, type ChromeCommand, type ChromeTab, type EditorChrome, type ViewItem } from '../../../sdk/chrome';
-import { withMoreTools } from './legacyAdapter';
+import type { Text } from '../../../sdk/i18n';
+
+const MORE_ICON = 'M5 12h.01M12 12h.01M19 12h.01';
+
+/** Split into ≤ 7 visible commands + a "More tools" menu holding the rest. */
+export function withMoreTools(tabId: string, cmds: ChromeCommand[], moreLabel: Text): ChromeCommand[] {
+  const max = CHROME_LIMITS.commandsPerTab;
+  if (cmds.length <= max) return cmds;
+  const rest = cmds.slice(max).map(c => ({ ...c, groupStart: undefined }));
+  return [...cmds.slice(0, max), { id: `${tabId}.more-tools`, label: moreLabel, icon: MORE_ICON, kind: 'menu', groupStart: true, items: rest }];
+}
 
 const viewItemAsCommands = (v: ViewItem): ChromeCommand[] => {
   const icon = 'M4 12h16';

@@ -12,7 +12,7 @@
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { EditorProps, LoadedComponent, ResolvedInputs } from '../../../sdk/types';
-import type { EditorFrame, FrameRibbonGroup, FrameRibbonTab } from '../../../sdk/frame';
+import type { EditorFrame } from '../../../sdk/frame';
 import { chromeSignature, type EditorChrome } from '../../../sdk/chrome';
 import { BUILTIN_TYPES } from '../../../sdk/catalog';
 import { computeContext } from '../../../sdk/compute';
@@ -50,8 +50,6 @@ async function hostRounds(Editor: unknown, base: Omit<EditorProps, 'frame'>, mod
   let v2sig = '';
   const frame: EditorFrame = {
     registerLifecycle: () => () => undefined,
-    setRibbon: (tabs: FrameRibbonTab[], home: FrameRibbonGroup[] = []) => slot.setRibbon(key, tabs, home),
-    setStatus: items => slot.setStatus(key, items),
     setChrome: (c: EditorChrome | null) => { const s = c ? chromeSignature(c) : ''; if (s === v2sig) return; v2sig = s; slot.setChrome(key, c); },
     setObjectAnchor: a => slot.setAnchor(key, a),
     highlight: [], readOnly: false, focusMode: false,
@@ -94,24 +92,4 @@ describe('every editor type settles inside the host (no update loop, N1)', () =>
       }
     }, 60_000);
   }
-});
-
-describe('chrome slot: identical legacy publications do not re-render the host', () => {
-  it('same ribbon / status → no shape change; the shown ribbon runs the latest handler', () => {
-    const slot = createChromeSlot(f => f());
-    slot.use('k');
-    let changes = 0; slot.subscribeShape(() => { changes++; });
-    const calls: string[] = [];
-    const tab = (h: string): FrameRibbonTab[] => [{ id: 'cladding', label: 'Layout', groups: [{ id: 'g', label: 'G', commands: [{ id: 'fit', label: 'Fit', icon: 'M0 0', onClick: () => calls.push(h) }] }] }];
-    slot.setRibbon('k', tab('first'), []); slot.setStatus('k', [{ id: 's', text: 'Option A' }]);
-    expect(changes).toBe(2);
-    for (let i = 0; i < 50; i++) { slot.setRibbon('k', tab(`render ${i}`), []); slot.setStatus('k', [{ id: 's', text: 'Option A' }]); }
-    expect(changes).toBe(2);
-    slot.shape().ribbon.tabs[0].groups[0].commands[0].onClick();
-    expect(calls).toEqual(['render 49']);
-    slot.setStatus('k', [{ id: 's', text: 'Option B' }]);
-    expect(changes).toBe(3);
-    slot.setRibbon('k', [], []);
-    expect(changes).toBe(4);
-  });
 });

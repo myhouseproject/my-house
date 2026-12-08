@@ -3,7 +3,7 @@
 // test the connection, read the provider's terms, attribution and caching policy. Sources and keys live only in
 // this browser's local settings (never in project files). Route: #/sources (mounted by the shell, agent F).
 import { useEffect, useMemo, useState } from 'react';
-import { Banner, Button, EmptyState, Input, Select } from '../../ds';
+import { Banner, Button, EmptyState, Input, Select } from '../../sdk/ui/kit';
 import { sourceManager } from './install';
 import type { ConnectorDef, SourceConfig, TestResult } from '../../external';
 import { capabilitiesUrl, parseWmsLayers } from '../../external/ogc';

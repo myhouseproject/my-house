@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import type { ComponentId, LoadedComponent } from '../../core/model';
 import type { ProjectRuntime } from '../../core/runtime';
 import type { TypeRegistry } from '../../sdk/plugin';
-import { useToast } from '../../ds';
+import { useToast } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { bindUndo } from '../undoBind';
 import { makeT } from '../i18n';

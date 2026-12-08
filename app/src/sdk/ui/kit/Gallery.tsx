@@ -3,7 +3,7 @@
 // Synthetic sample content only.
 import { useState } from 'react';
 import {
-  Banner, Button, Card, Dialog, EmptyState, IconButton, Input, Kbd, MaturityBadge, Menu, Pill, Ribbon, SearchBox, Segmented, Select, Skeleton,
+  Banner, Button, Card, Dialog, EmptyState, IconButton, Input, Kbd, MaturityBadge, Menu, Pill, SearchBox, Segmented, Select, Skeleton,
   StatusPill, Table, Tabs, useToast,
 } from './components';
 import { CATEGORIES, DATA_TYPES, FRESHNESS, type Freshness } from './tokens';
@@ -105,12 +105,6 @@ export default function KitGallery({ locale = 'en', lead }: { locale?: 'pl' | 'e
             items={[{ id: 'p1', title: 'Washbasin 60', subtitle: '600 × 460 mm' }, { id: 'p2', title: 'Shower tray 90', subtitle: '900 × 900 mm' }].filter(x => !q || x.title.toLowerCase().includes(q.toLowerCase()))} />
           <PageStrip pages={[{ id: 'a01', label: 'A-01 Plan' }, { id: 'a02', label: 'A-02 Sections' }]} value={page} onChange={setPage} />
         </div>
-      </Card>
-      <Card><h3 className="ds-h3">Ribbon (legacy, replaced in S2)</h3>
-        <Ribbon tabs={[{ id: 'h', label: 'Home' }, { id: 'i', label: 'Insert' }]} activeTab="h" groups={[
-          { id: 'e', label: 'Edit', commands: [{ id: 'g-undo', label: 'Undo', icon: I.undo }, { id: 'g-redo', label: 'Redo', icon: I.redo, disabled: true }] },
-          { id: 't', label: 'Tools', commands: [{ id: 'g-sel', label: 'Select', icon: I.check, active: true }, { id: 'g-draw', label: 'Draw', icon: I.edit }, { id: 'g-move', label: 'Move', icon: I.move, size: 'small' }] },
-        ]} />
       </Card>
       <Card><h3 className="ds-h3">Table · Skeleton · Banner · EmptyState</h3>
         <Table label="Parts" rows={[{ id: '1', n: 'Floor plan – ground floor', s: 'fresh' as Freshness }, { id: '2', n: 'Finishes – bathroom', s: 'stale' as Freshness }]} rowKey={r => r.id} selected="2" onRowClick={() => undefined}

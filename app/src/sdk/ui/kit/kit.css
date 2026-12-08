@@ -196,20 +196,6 @@ input:not(:disabled), select:not(:disabled), textarea:not(:disabled) { --line: v
 .ds-table th:first-child, .ds-table td:first-child { padding-left: 16px; }
 
 /* ---------- Ribbon ---------- */
-.ds-ribbon { background: var(--surface); border-bottom: 1px solid var(--line); }
-.ds-ribbon__tabs { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
-.ds-ribbon__body { display: flex; align-items: stretch; height: 88px; padding: 4px 8px 0; overflow-x: auto; }
-.ds-ribbon.is-simplified .ds-ribbon__body { height: 40px; align-items: center; padding: 0 8px; }
-.ds-ribbon__group { display: flex; flex-direction: column; padding: 0 8px; border-right: 1px solid var(--line); flex: none; }
-.ds-ribbon__group:last-child { border-right: 0; }
-.ds-ribbon__cmds { flex: 1; display: flex; align-items: flex-start; gap: 2px; }
-.ds-ribbon__label { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--ink-3); text-align: center; padding: 2px 0 4px; }
-.ds-rcmd { border: 1px solid transparent; background: none; border-radius: 6px; color: var(--ink-2); cursor: pointer; display: flex; align-items: center; }
-.ds-rcmd:hover { background: var(--accent-tint); color: var(--accent-strong); }
-.ds-rcmd.is-active { background: var(--accent-tint); color: var(--accent-strong); border-color: var(--accent-line); }
-.ds-rcmd:disabled { color: var(--ink-disabled); background: none; cursor: default; }
-.ds-rcmd--large { flex-direction: column; gap: 4px; min-width: 56px; height: 64px; padding: 6px 6px 4px; font-size: 12px; line-height: 14px; justify-content: center; }
-.ds-rcmd--small { gap: 6px; height: 28px; padding: 0 8px; font-size: 13px; }
 
 /* ---------- Pane ---------- */
 .ds-pane { background: var(--surface); display: flex; flex-direction: column; min-height: 0; flex: none; }
@@ -230,8 +216,6 @@ input:not(:disabled), select:not(:disabled), textarea:not(:disabled) { --line: v
 .ds-card.is-selected { border: 2px solid var(--accent); padding: 15px; }
 
 /* R2 tablet ribbon: one row of icon buttons + overflow menu (E34-F01-S02) */
-.ds-ribbon.is-overflow .ds-ribbon__body { height: 48px; align-items: center; gap: 4px; overflow: hidden; }
-.ds-rcmd--icon { width: 40px; height: 40px; display: inline-grid; place-items: center; padding: 0; }
 
 /* ---------- v2 kit (ux-v2 plan S1a): Field, Checkbox, NumberField, Disclosure, StateView, RemarkCard,
    Toolbar, ListRows, CatalogGrid, PageStrip ---------- */

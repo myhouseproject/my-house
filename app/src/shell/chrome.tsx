@@ -22,11 +22,11 @@ import type { StringKey } from './i18n';
 /** Which rail item a route belongs to (aria-current). Extend when adding a page (router.ts header). */
 export function railKey(route: Route): string {
   switch (route.page) {
-    case 'home': case 'create': case 'approvals': return 'home';
-    case 'projects': case 'browse': return 'projects';
-    case 'catalog': case 'library': return 'catalog';
+    case 'home': case 'create': return 'home';
+    case 'projects': return 'projects';
+    case 'catalog': return 'catalog';
     case 'capture': return 'capture';
-    case 'settings': case 'sources': return 'settings';
+    case 'settings': return 'settings';
     case 'help': return 'help';
     case 'workspace': return 'project';
     case 'component': return 'part:' + route.id;
@@ -213,12 +213,12 @@ export function TopBar() {
 function usePageTitle(): string {
   const { t, route, snap } = useShell();
   switch (route.page) {
-    case 'home': case 'approvals': return t('shell.home');
-    case 'projects': case 'browse': return t('shell.projects');
-    case 'catalog': case 'library': return t('shell.catalog');
+    case 'home': return t('shell.home');
+    case 'projects': return t('shell.projects');
+    case 'catalog': return t('shell.catalog');
     case 'create': return t('top.newPart');
     case 'capture': return t('top.measure');
-    case 'settings': case 'sources': return route.page === 'sources' || route.section === 'sources' ? t('pal2.dataSources') : t('shell.settings');
+    case 'settings': return route.section === 'sources' ? t('pal2.dataSources') : t('shell.settings');
     case 'help': return t('shell.help');
     case 'workspace': return snap.workspaces.find(w => w.id === route.ws)?.name ?? route.ws;
     case 'component': return snap.current?.components[route.id]?.component.name ?? route.id;

@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import type { ProjectRuntime } from '../../core/runtime';
 import type { TypeRegistry } from '../../sdk/plugin';
 import { importersFor, type ImportFile, type ImportResult, type Importer } from '../../sdk/importers';
-import { Button, Dialog, Select } from '../../ds';
+import { Button, Dialog, Select } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { R } from '../router';
 import { ext } from '../rt';

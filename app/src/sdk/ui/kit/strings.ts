@@ -6,12 +6,8 @@ export interface KitStrings {
   remove: string;
   close: string;
   dismiss: string;
-  ribbon: string;
-  expandRibbon: string;
-  collapseRibbon: string;
   collapsePane: string;
   expandPane: string;
-  moreCount(n: number): string;
   more: string;
   loading: string;
   /** Spoken when a loading state lasts longer than a second (ux-v2 §8). */
@@ -50,12 +46,8 @@ export const KIT_STRINGS_EN: KitStrings = {
   remove: 'Remove',
   close: 'Close',
   dismiss: 'Dismiss',
-  ribbon: 'Ribbon',
-  expandRibbon: 'Expand the ribbon',
-  collapseRibbon: 'Collapse the ribbon (Ctrl F1)',
   collapsePane: 'Collapse the pane',
   expandPane: 'Expand the pane',
-  moreCount: n => `More (${n})`,
   more: 'More',
   loading: 'Loading…',
   stillLoading: 'Still loading…',

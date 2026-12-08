@@ -7,7 +7,7 @@ import type { LoadedComponent } from '../../core/model';
 import type { ComponentTypePlugin } from '../../sdk/plugin';
 import { parseYaml, toCanonicalYaml } from '../../store/yaml';
 import { fieldDocs, keysAt, toJsonSchema } from '../../sdk/schemaDoc';
-import { Button, Select } from '../../ds';
+import { Button, Select } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { ext } from '../rt';
 

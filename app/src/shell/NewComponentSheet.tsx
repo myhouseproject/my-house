@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
 import { connectReason } from '../core/runtime';
 import type { ComponentTypePlugin, InputPortDecl } from '../sdk/plugin';
-import { Banner, Button, CATEGORIES, Dialog, I, Input, MaturityBadge, Pill, SearchBox, Select, cx, useToast } from '../ds';
+import { Banner, Button, CATEGORIES, Dialog, I, Input, MaturityBadge, Pill, SearchBox, Select, cx, useToast } from '../sdk/ui/kit';
 import { useShell } from './context';
 import { PortLabel, TypeIcon, folderPath } from './common';
 import { contractsCompatible } from './canvas/graph';

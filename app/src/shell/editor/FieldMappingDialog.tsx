@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { contracts } from '../../contracts/index';
 import { applyFieldMapping, sourceFields, targetFields, type FieldInfo } from '../../engine/fieldmap';
-import { Button, Dialog } from '../../ds';
+import { Button, Dialog } from '../../sdk/ui/kit';
 import type { MappingDialogProps } from './mappingSlot';
 
 const AUTO = '';

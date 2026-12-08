@@ -164,20 +164,20 @@ pane switcher, status bar). Entering the canvas region focuses the drawing surfa
 drawing area – the canvas region outside the on-object toolbar, the view bar and menus – never while typing and never
 when the editor already handled the key (`event.preventDefault()`). Sequences ('W A') wait 900 ms for the next key.
 
-## Legacy editors
+## Parts without a declaration; messages
 
-Editors that only call `frame.setRibbon` / `setStatus` are shown in the same frame by
-`shell/editor/v2/legacyAdapter.ts` (mapping table in its header): home groups → "Tools", own tab ids → own tabs,
-`insert` → "Insert", `analyze` → "Check", `view` → view bar "View options"; status items → hint + facts. Their own side
-panels stay inside the canvas until they migrate. Developer mode shows a "Legacy chrome" badge; the conformance
-report says `legacy chrome (setRibbon)`. `frame.notify` is routed by the policy (success/neutral → status bar,
-warning → the single message, danger → the status bar of that part in the danger tone – never a page banner that
-follows the user to other pages; remarks belong to the Check pane). Status items keep their tones. Identical
-`setRibbon` / `setStatus` publications (same visible shape) do not re-render the host, and the ribbon runs the latest
-`onClick` by command id – re-publishing from an effect on every render is safe (wave-2 N1). A declaration with no
-tabs and no trailing command gets a slim ribbon (Undo / Redo + Basic | Pro), never an empty command band.
+**The legacy adapter was removed in S7** (`shell/editor/v2/legacyAdapter.ts`, `EditorFrame.setRibbon` / `setStatus`
+and the `FrameRibbon*` / `FrameStatusItem` types; every editor had migrated – INTERFACE_REQUESTS.md, UXV2-S7). A part
+whose editor declares nothing – a planned or unknown type, or an editor before its first commit – gets the host's own
+chrome: the type templates for the selected room in an "Insert" tab, the part commands in Ctrl K, the generic
+Properties (`shell/editor/v2/panes/PartProps.tsx`) and the "Ready." hint. `frame.notify` stays and is routed by the
+policy (success/neutral → status bar, warning → the single message, danger → the status bar of that part in the
+danger tone – never a page banner that follows the user to other pages; remarks belong to the Check pane); results of
+the user's own actions go to `frame.report`. A declaration with no tabs and no trailing command gets a slim ribbon
+(Undo / Redo + Basic | Pro), never an empty command band.
 
-An editor is **migrated** when it calls `useEditorChrome` and renders nothing but the canvas.
+Every editor calls `useEditorChrome` and renders nothing but the canvas; `sdk/ui/css-lint.test.ts` fails when a type
+renders its own `role="toolbar"` or `<aside>`.
 
 ## Boot budget
 

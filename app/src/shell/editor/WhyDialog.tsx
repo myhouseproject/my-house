@@ -1,7 +1,7 @@
 // "Why is this value what it is?" dialog (E06-F02-S10). Opened through `whyStore.open({ urn, field })` – editors call
 // it via the host extra `explain` (EditorHost), the floor plan inspector and any WhyButton. Shows the chain of records
 // (engine/why.ts) with values, provenance glyphs and sources; each link opens its owning component focused on it.
-import { Button, Dialog, EmptyState, I } from '../../ds';
+import { Button, Dialog, EmptyState, I } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { R } from '../router';
 import { whyChain, type WhyLink } from '../../engine/why';

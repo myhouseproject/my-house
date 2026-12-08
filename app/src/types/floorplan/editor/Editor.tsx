@@ -17,7 +17,7 @@ import type { ClaimInput, EditorProps, Json, Parts } from '../../../sdk';
 import { claimForIntent, elementOf, fmtNum, parseUrn, urnOf } from '../../../sdk';
 import {
   CanvasView, ContextMenu, DecisionBar, FloatingValueBox, KeyMatcher, PickCycler, ShortcutSheet, SnapEngine, SpatialIndex,
-  keyOf, loadScheme, saveScheme, scaleLabel, useIsPhone, escapeStep, applyFilter, zoomAt,
+  keyOf, loadScheme, saveScheme, scaleLabel, escapeStep, applyFilter, zoomAt,
   type CanvasPointer, type CanvasViewApi, type CanvasViewProps, type ContextItem, type Emitted, type FilterKind, type PointerInfo, type ResistDecision, type SchemeId, type Snap, type SnapKind, type Tool, type View,
 } from '../../../sdk/ui';
 import { StateView } from '../../../sdk/ui/kit';
@@ -90,7 +90,6 @@ function useStableFn<A extends unknown[], R>(fn: (...a: A) => R): (...a: A) => R
 
 export default function FloorplanEditor(props: EditorProps) {
   const { component, locale, dispatch, inputs } = props;
-  const phone = useIsPhone();
   const frame = frameOf(props);
   const readOnly = !!frame?.readOnly;
   const units = frame?.prefs?.units ?? 'mm';
@@ -490,15 +489,11 @@ export default function FloorplanEditor(props: EditorProps) {
   const firstBox = unionBox(planBounds(base), underlayOn ? underlayBounds(pages) : null);
   const boundsKey = JSON.stringify(firstBox?.map(v => Math.round(v / 100)));
   const initialBox = useMemo(() => firstBox ?? [-1000, -1000, 9000, 7000] as [number, number, number, number], [boundsKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** Screen area covered by the phone's bottom sheet / keypad – fitting keeps the plan visible above them. */
+  /** Screen area below the visible viewport (on-screen keyboard) – fitting keeps the plan visible above it. */
   const insets = useCallback(() => {
     const host = root.current?.querySelector('.fp-canvas')?.getBoundingClientRect();
     if (!host || typeof document === 'undefined') return {};
-    let bottom = Math.max(0, host.bottom - (window.visualViewport?.height ?? window.innerHeight));
-    for (const el of document.querySelectorAll('.sh-edpane.is-sheet, .mh-sheet, .mh-valuebox.phone')) {
-      const r = el.getBoundingClientRect();
-      if (r.height > 0 && r.top < host.bottom && r.bottom > host.top + 40) bottom = Math.max(bottom, host.bottom - r.top);
-    }
+    const bottom = Math.max(0, host.bottom - (window.visualViewport?.height ?? window.innerHeight));
     return { bottom: Math.min(bottom, host.height * 0.6) };
   }, []);
 
@@ -549,7 +544,7 @@ export default function FloorplanEditor(props: EditorProps) {
     : busy ? tool.hint(locale)
     : one ? `Selected: ${label(one)}. Click a dimension to type it; arrows move it by 10 mm.`
     : selection.length ? `${selection.length} elements selected. Arrows move them; Delete removes them.`
-    : phone ? 'Tap an element · one finger pans · pinch zooms · long-press – menu' : tool.hint(locale);
+    : tool.hint(locale);
   const pct = Math.round((view.current.k / K100) * 100);
 
   useEditorChrome(props, () => buildPlanChrome({
@@ -628,10 +623,10 @@ export default function FloorplanEditor(props: EditorProps) {
   };
 
   return (
-    <div ref={root} className={'fp-editor' + (phone ? ' is-phone' : '')} tabIndex={0} onKeyDown={onKey} onKeyUp={onKeyUp} onFocus={onRootFocus}
+    <div ref={root} className="fp-editor" tabIndex={0} onKeyDown={onKey} onKeyUp={onKeyUp} onFocus={onRootFocus}
       data-canvas-focus="" role="application" aria-roledescription="drawing" aria-label="Floor plan drawing">
       <div className="fp-canvas">
-        <PlanCanvas ref={api} list={list} overlay={overlay} initialBox={initialBox} insets={insets} fitPad={phone ? 0.03 : 0.06} label="Floor plan" background={PLAN_BG}
+        <PlanCanvas ref={api} list={list} overlay={overlay} initialBox={initialBox} insets={insets} fitPad={0.06} label="Floor plan" background={PLAN_BG}
           cursor={toolId === 'select' ? (hover ? 'pointer' : 'default') : 'crosshair'} imageUrl={props.blobUrl}
           panOnDrag={panOnDrag} onPointer={onCanvasPointer} onContext={onContext} onView={onView} />
         {/* plain counts for tests and assistive tech (the host shows the canvas summary) */}
@@ -644,7 +639,7 @@ export default function FloorplanEditor(props: EditorProps) {
               secondary={opener('myhouse.underlay') || opener('myhouse.documents') ? { label: 'Upload a plan', onClick: (opener('myhouse.underlay') ?? opener('myhouse.documents'))! } : undefined} />
           </div>)}
         {showBox && (
-          <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} phone={phone} seed={box!.seed} initialField={box!.field} resetKey={box!.key}
+          <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} seed={box!.seed} initialField={box!.field} resetKey={box!.key}
             onSubmit={v => { const e = tool.submit?.(v, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
             onChange={tool.typing ? (v => { tool.typing!(v); bump(); }) : undefined}
             onEmptySubmit={toolId === 'wall' ? () => { (tool as WallTool).endChain(); setBox(null); bump(); refocus(); } : undefined}
@@ -658,7 +653,6 @@ export default function FloorplanEditor(props: EditorProps) {
             {dim.canMoveB && <button type="button" className={dim.moving === 'b' ? 'on' : ''} aria-pressed={dim.moving === 'b'} onClick={() => { selectTool.setMoving('b'); bump(); }}>{dim.label.split(' ↔ ')[1]}</button>}
             {dim.id.startsWith('dim:') && <button type="button" title="Save as a driving dimension – the plan keeps this value" onClick={() => { selectTool.saveDriving(); setBox(null); bump(); refocus(); }}>⨍ Keep dimension</button>}
           </div>)}
-        {phone && fields.length > 0 && !showBox && <button type="button" className="fp-keypad-btn" onClick={() => setBox({ seed: '', key: Date.now() })}>⌨ {fields[0].label[locale]}</button>}
         {heightsMode && (
           <div className="fp-hlegend" role="note" aria-label="Height legend">
             <b>Clear heights</b>

@@ -1,6 +1,6 @@
 // Catalog page entry (lazy), placeholder hubs (Help), Settings (language, data, design-system gallery) and Not found.
 import { Suspense, lazy, useRef } from 'react';
-import { Button, EmptyState, I, Segmented, Skeleton, Tabs, useToast } from '../../ds';
+import { Button, EmptyState, I, Segmented, Skeleton, Tabs, useToast } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { formatDisplayLength } from '../../sdk/frame';
 import { R } from '../router';
@@ -15,8 +15,6 @@ export function PlaceholderPage({ title, text, icon }: { title: string; text: st
     </div>
   );
 }
-
-export const LIBRARY_TYPE = 'myhouse.library';
 
 const CatalogLazy = lazy(() => import('./catalog/CatalogPage'));
 /** Rail "Catalog" (#/catalog, ux-v2 S6e): the Catalog page – products, wall types, doors and windows of the open
@@ -53,7 +51,7 @@ export function SettingsPage({ section }: { section?: string }) {
         <section className="ds-card sh-section">
           <h2 className="ds-h3">{t('nav.sources')}</h2>
           <p className="ds-hint" style={{ margin: 0 }}>{t('set.sources')}</p>
-          <div><Button icon={I.plug} onClick={() => navigate({ page: 'sources' })}>{t('nav.sources')}</Button></div>
+          <div><Button icon={I.plug} onClick={() => navigate({ page: 'settings', section: 'sources' })}>{t('nav.sources')}</Button></div>
         </section>
         <section className="ds-card sh-section">
           <h2 className="ds-h3">{t('set.data')}</h2>

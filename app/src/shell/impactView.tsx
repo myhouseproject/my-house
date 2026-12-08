@@ -1,7 +1,7 @@
 // Impact summary rendering (impact modal, "Show what changed", Update all preview, history entries).
 import type { ImpactReport } from '../core/runtime';
 import type { ImpactSummary } from '../runtime/history';
-import { Pill, StatusPill } from '../ds';
+import { Pill, StatusPill } from '../sdk/ui/kit';
 import { useShell } from './context';
 import { useEffect, useState } from 'react';
 import { ext } from './rt';

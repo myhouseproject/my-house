@@ -7,9 +7,6 @@ import { emptyTabs, type TabsState } from './tabs';
 /** BCP 47 tag used for Intl formatting (English UI keeps British date/number style). */
 export const localeTag = (locale: Locale): string => ({ pl: 'pl-PL', en: 'en-GB' } as Record<string, string>)[locale] ?? locale;
 
-export const fmtNumber = (n: number, locale: Locale, digits = 0) =>
-  new Intl.NumberFormat(localeTag(locale), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
-
 export function fmtRelative(iso: string | undefined, locale: Locale, now = Date.now()): string {
   if (!iso) return '—';
   const t = Date.parse(iso); if (Number.isNaN(t)) return '—';

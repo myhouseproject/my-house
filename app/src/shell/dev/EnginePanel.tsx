@@ -2,7 +2,7 @@
 // enabled). Lists the last engine runs (full / preview) with total time, per-port timings sorted by cost, memo hits,
 // compute logs and errors; "Export JSON" downloads all runs. Reads runtime.engineJobs() (runtime/runtime.ts).
 import { useEffect, useMemo, useState } from 'react';
-import { Button, I, Sheet, cx } from '../../ds';
+import { Button, I, Sheet, cx } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { ext } from '../rt';
 import type { EngineJob } from '../../runtime/runtime';

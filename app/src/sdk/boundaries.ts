@@ -1,6 +1,6 @@
 // Import boundary rules (system-design §6.3, R0-PLAN): what makes parallel plugin development safe.
 //   types/<name>/**  may import: own folder, sdk/, contracts/, core/, and shared libraries (allowlist).
-//                    never: another types/<other>, shell/, ui/, doc/, store/, engine/, runtime/, commands/, ds/.
+//                    never: another types/<other>, shell/, ui/, doc/, store/, engine/, runtime/, commands/.
 //   kernel/**        pure TS: imports only kernel/, contracts/ and KERNEL_LIBS (no react/three/DOM); types may import kernel.
 //   sdk/**           never imports shell/, ui/, doc/, store/, engine/, runtime/; only catalog.ts, pipeline.ts
 //                    and tests may import types/* (the registry is how everybody else reaches types).
@@ -16,8 +16,8 @@ export const SHARED_LIBS = ['react', 'react-dom', 'react/jsx-runtime', 'three', 
 export const KERNEL_LIBS = ['zod'];
 const TEST_LIBS = ['vitest', 'node:fs', 'node:path', 'node:url', 'node:os'];
 const NODE_ONLY = new Set(['boundaries.ts', 'scaffold.ts']);   // node-side helpers (tests, scripts)
-const FORBIDDEN_FOR_TYPES = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'ds', 'migrate', 'App.tsx', 'main.tsx'];
-const FORBIDDEN_FOR_SDK = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'ds', 'migrate'];
+const FORBIDDEN_FOR_TYPES = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'migrate', 'App.tsx', 'main.tsx'];
+const FORBIDDEN_FOR_SDK = ['shell', 'ui', 'doc', 'store', 'engine', 'runtime', 'commands', 'migrate'];
 /** Packages the UI kit may import (React only). */
 export const KIT_LIBS = ['react', 'react-dom', 'react/jsx-runtime'];
 const SDK_MAY_IMPORT_TYPES = new Set(['catalog.ts', 'pipeline.ts', 'scaffold.ts']);

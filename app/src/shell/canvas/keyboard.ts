@@ -2,7 +2,7 @@
 // Separate from graph.ts so they load with the (lazy) canvas chunk only.
 import type { Freshness } from '../../core/model';
 import type { Localized, TypeRegistry } from '../../sdk/plugin';
-import { dataTypeOf } from '../../ds/tokens';
+import { dataTypeOf } from '../../sdk/ui/kit/tokens';
 import { contractsCompatible, type Box, type Graph } from './graph';
 
 // ---------- keyboard order & screen-reader text (E05-F01-S03) ----------

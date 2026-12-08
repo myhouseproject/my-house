@@ -500,6 +500,10 @@ tablets keep full editing. Comments on the phone have no backend yet.
 
 ## S7 — Cleanup and guard rails (serial)
 
+> **Done 2026-12-08** (branch `v2/s7-cleanup`). What was removed, kept and left as follow-ups:
+> `docs/dev/INTERFACE_REQUESTS.md` › "UXV2-S7 – cleanup". Guards: `app/src/sdk/ui/css-lint.test.ts`,
+> `app/src/deadcode.test.ts`.
+
 - Delete `ds/` (shim), `sdk/ui/editors.css` legacy classes, `legacyAdapter.ts`, `EditorFrame.setRibbon` /
   `setStatus` / `notify` (major bump of the SDK surface, noted in `docs/dev/INTERFACE_REQUESTS.md`),
   `shell/TabBar.tsx`, `shell/flows/*` views if the owner confirms, `shell/i18n/legacy.ts`, `ToastProvider` stacking,

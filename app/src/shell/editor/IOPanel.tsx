@@ -6,7 +6,7 @@
 import { bindUndo } from '../undoBind';
 import { useEffect, useState } from 'react';
 import type { ComponentId, Connector, Json, Urn } from '../../core/model';
-import { Button, Dialog, I, Menu, Pill, StatusPill, cx, useToast } from '../../ds';
+import { Button, Dialog, I, Menu, Pill, StatusPill, cx, useToast } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { connectOneStep } from '../connect';
 import { PortLabel } from '../common';

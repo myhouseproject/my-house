@@ -4,7 +4,7 @@
 // always show icon + label; tools show their letter (aria-keyshortcuts). When the row is too narrow it wraps (reflow);
 // below 1360 px of ribbon width the tool letters and the Undo / Redo words are hidden first (they stay in the tooltip
 // and in the accessible name / aria-keyshortcuts).
-import { useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ChromeCommand, ChromeTab } from '../../../sdk/chrome';
 import { Icon, I, Segmented, cx, rovingIndex } from '../../../sdk/ui/kit';
 import { CommandButton, tx, useRoving, type Locale } from './common';
@@ -20,8 +20,6 @@ export interface RibbonV2Props {
   undo: { run(): void; reason?: string };
   redo: { run(): void; reason?: string };
   labels: { ribbon: string; tabs: string; mode: string; basic: string; pro: string; undo: string; redo: string; undoRedo: string };
-  /** Extra content in the tab row, left of Basic | Pro (variant switcher, dev-mode legacy badge). */
-  extra?: ReactNode;
 }
 
 export function CommandRow({ commands, label, locale, className }: { commands: ChromeCommand[]; label: string; locale: Locale; className?: string }) {
@@ -37,7 +35,7 @@ export function CommandRow({ commands, label, locale, className }: { commands: C
   );
 }
 
-export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMode, undo, redo, labels, extra }: RibbonV2Props) {
+export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMode, undo, redo, labels }: RibbonV2Props) {
   const uid = useId();
   const T = tx(locale);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -71,7 +69,6 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
       <div className="ev2-ribbon is-slim" role="region" aria-label={labels.ribbon} data-f6-region="ribbon">
         <div className="ev2-ribbon__bar">
           <span className="ds-grow" />
-          {extra}
           {histBar}
           <Segmented size="sm" label={labels.mode} value={mode} onChange={onMode} options={[{ value: 'basic', label: labels.basic }, { value: 'pro', label: labels.pro }]} />
         </div>
@@ -97,7 +94,6 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
           {trailing && trailing.length > 0 && <CommandRow commands={trailing} label={T(trailing[0].label)} locale={locale} className="ev2-trailing" />}
           {histBar}
         </div>
-        {extra}
         <Segmented size="sm" label={labels.mode} value={mode} onChange={onMode} options={[{ value: 'basic', label: labels.basic }, { value: 'pro', label: labels.pro }]} />
       </div>
     </div>

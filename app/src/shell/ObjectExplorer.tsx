@@ -4,7 +4,7 @@
 //   onto a sheet (agent C's editor) → the sheet adds its view (drop payload COMPONENT_MIME, see INTERFACE_REQUESTS R2-F-05).
 // Keyboard: ↑/↓ move, ←/→ collapse/expand a workspace, Enter opens, A adds to the current canvas (non-drag alternative).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { I, IconButton, SearchBox, cx } from '../ds';
+import { I, IconButton, SearchBox, cx } from '../sdk/ui/kit';
 import { useShell } from './context';
 import { R } from './router';
 import { TypeIcon } from './common';

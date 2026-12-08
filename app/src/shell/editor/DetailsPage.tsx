@@ -7,7 +7,7 @@
 // Route: #/w/{ws}/c/{id}?details=overview|deps|activity|perms (Canvas: I; editor header: ⓘ).
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId, LoadedComponent } from '../../core/model';
-import { Button, EmptyState, FRESHNESS, I, Pill, Segmented, StatusPill, Tabs } from '../../ds';
+import { Button, EmptyState, FRESHNESS, I, Pill, Segmented, StatusPill, Tabs } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { R } from '../router';
 import { ext } from '../rt';
