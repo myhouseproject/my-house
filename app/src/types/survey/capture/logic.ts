@@ -1,7 +1,8 @@
 // Phone Capture – pure logic (keypad grammar, suggestions, drafts, labels). The React flow is in ./index.tsx.
 import { parseLength } from '../../../sdk';
 import type { AddReading } from '../commands';
-import { DATUM_LABEL, QUANTITY_LABEL, type Method, type Quantity, type Reading, type TargetHint } from '../model';
+import { type Method, type Quantity, type Reading, type TargetHint } from '../model';
+import { DATUM_LABEL, QUANTITY_LABEL } from '../labels';
 import type { RoomGeom } from '../plan';
 
 // ───────── keypad ─────────

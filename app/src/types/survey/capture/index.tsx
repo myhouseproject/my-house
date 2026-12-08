@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ComponentId, LoadedComponent } from '../../../core/model';
 import { fmtNum } from '../../../sdk';
 import type { CaptureProps } from './api';
-import { METHOD_LABEL, QUANTITY_LABEL, READINGS, type Method, type Quantity, type Reading, type ReadingsPart } from '../model';
+import { READINGS, type Method, type Quantity, type Reading, type ReadingsPart } from '../model';
+import { METHOD_LABEL, QUANTITY_LABEL } from '../labels';
 import { isPlanLevel, roomsOf, type PlanLevelLike, type RoomGeom } from '../plan';
 import {
   batchLabel, batchPayload, delta, upsertDraft, display, evaluate, freeLabel, loadDrafts, makeDraft, pressKey, roomSlots, slotId, suggestNext,

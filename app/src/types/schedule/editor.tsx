@@ -17,12 +17,14 @@ import { checkFilter, checkRow } from '../../kernel/measure/measure';
 import { englishLibraryName } from '../../kernel';
 import { displayOpeningName } from '../../kernel/doors';
 import { SCHEDULE, TEMPLATES, type SchedulePart, type FieldFilter, type Table, type Template } from './model';
-import { TEMPLATE_DEFS, availableFields, columnUnit, normalizeDef, toCsv } from './compute';
+import { TEMPLATE_DEFS, columnUnit, normalizeDef } from './compute';
+import { toCsv } from './csv';
+import { availableFields } from './fields';
 import { fieldLabel } from './labels';
 import { checkUnits, formatUnit } from './units';
 import { compileVirtual } from './virtual';
 import './schedule.css';
-import { tr, type ScKey } from './strings';
+import { tr, type ScKey } from './editorStrings';
 import type { Locale } from '../../sdk/i18n';
 
 type T = (k: ScKey, v?: Record<string, string | number>) => string;

@@ -11,7 +11,7 @@ All measurements run on **synthetic data only** (fixtures and Start-from templat
 | cell engine: single wall move recomputes | < 10 % of cells | idem (20×20 grid) |
 | workspace page (cold navigation → table rows) | < 1.5 s | `docs/dev/perf/page-timing.mjs` |
 | shell bundle (entry JS/CSS, gzip) | < 300 KB | `docs/dev/perf/bundle-size.mjs` |
-| boot bundle (runtime, engine, built-in types; gzip) | < 330 KB | `docs/dev/perf/bundle-size.mjs` |
+| boot bundle (runtime, engine, built-in types; gzip) | < 310 KB | `docs/dev/perf/bundle-size.mjs` |
 | one type's share of boot (`types/<name>`, gzip) | < 28 KB | `docs/dev/perf/bundle-size.mjs` / `boot-cost.mjs` (editor-contract.md "Boot budget") |
 | reference phone wall drag | ≥ 50 fps | `docs/dev/perf/phone-profile.mjs` |
 
@@ -26,6 +26,23 @@ cd .. && node docs/dev/perf/bundle-size.mjs app/dist /tmp/s.json
 PUPPETEER_CORE=/path/to/node_modules/puppeteer-core CHROME=/usr/bin/google-chrome node docs/dev/perf/page-timing.mjs app/dist /tmp/p.json
 node docs/dev/perf/merge.mjs /tmp/all.json /tmp/b.json /tmp/s.json /tmp/p.json && node docs/dev/perf/compare.mjs /tmp/all.json
 ```
+
+## Boot chunk: what may be in it (boot-trim2)
+Last measurement (`node docs/dev/perf/boot-cost.mjs app/dist`): boot **304.2 KB gz** (was 327.9), largest types
+floorplan 25.2, cladding 19.1, model 18.6, schedule 13.4, site 12.2 KB gz. Rules (editor-contract.md "Boot budget"):
+- A module the boot chunk imports keeps **every export any lazy chunk uses** in the boot chunk. Editor-only helpers
+  (page rendering, slot finding, CSV/XLSX, pickers, label tables, editor strings) go into their own module imported
+  by the editor directly – e.g. `types/sheet/render.ts`, `sdk/drawing/sheetPrims.ts`, `types/*/labels.ts`,
+  `types/*/editorStrings.ts`. A barrel re-export is harmless as long as nothing in boot uses the module.
+- Keyed string tables: compute imports only the keys it writes into outputs (`strings.ts`); the editor merges them
+  with its own texts (`editorStrings.ts`).
+- Compute that places labels uses `sdk/ui/pole.ts`, never the editor geometry/label kit (`sdk/ui/geom2d.ts`,
+  `labels.ts`). `sdk/bootgraph.test.ts` guards these three rules.
+- Build target (`app/vite.config.ts`) = the browser floor the code already needs at runtime (structuredClone:
+  Chrome/Edge 98, Firefox 94, Safari 15.4). Raising it needs a reason in the code (a newer API), not just a smaller bundle.
+- To find the next candidates: build, then look for boot declarations reachable only from lazy chunks (top-level
+  bindings of the boot chunk not referenced from `boot.ts` or side-effect statements) and for large tables in
+  compute modules.
 
 ## Reference-phone profile (E38-F02-S02)
 `docs/dev/perf/phone-profile.mjs` emulates the reference phone (mid-range Android 2024): 390×844 CSS px, DPR 3, touch,

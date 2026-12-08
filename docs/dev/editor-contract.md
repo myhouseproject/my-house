@@ -183,10 +183,11 @@ An editor is **migrated** when it calls `useEditorChrome` and renders nothing bu
 
 Everything `types/<name>/index.ts` imports **statically** is in the boot chunk: the registry builds every built-in
 type before the first workspace paints, and compute and checks run synchronously at boot. Budgets
-(`docs/dev/perf/bundle-size.mjs`, CI job `bench`): boot ≤ **330 KB gz**, and no single `types/<name>` folder may put
+(`docs/dev/perf/bundle-size.mjs`, CI job `bench`): boot ≤ **310 KB gz**, and no single `types/<name>` folder may put
 more than **28 KB gz** into boot (`TYPE_BOOT_BUDGET_KB` in `docs/dev/perf/boot-cost.mjs`). Ranked table of what each
 type and module costs: `node docs/dev/perf/boot-cost.mjs app/dist` (`--files` per file). `sdk/bootgraph.test.ts` fails
-without a build when a type statically reaches fixtures or React files.
+without a build when a type statically reaches fixtures or React files, an editor-only module (list in the test,
+`types/*/labels.ts`, `types/*/editorStrings.ts`) or the editor UI kit (`sdk/ui/*` other than `sdk/ui/pole.ts`).
 
 | May be in boot (static imports of `index.ts`) | Must stay lazy (`() => import('./…')`) |
 |---|---|
@@ -197,6 +198,14 @@ without a build when a type statically reaches fixtures or React files.
   in its own module imported by the editor directly, not in (or re-exported from) `compute.ts` – a module the boot
   chunk imports drags along everything it imports, re-exports or exports to another chunk (schedule `toXlsx`
   moved to `xlsx.ts` for this).
+- **Exports a lazy chunk uses stay in their module's chunk**: when an editor imports a helper from a module the boot
+  chunk also imports (model.ts, compute.ts, pages.ts, a kernel or sdk module), the helper ships in boot. Give
+  editor-only helpers their own module (boot-trim2 moved page rendering to `sheet/render.ts` and `sdk/drawing/sheetPrims.ts`,
+  slot finding to `sheet/arrange.ts`, the editor's resistance test to `floorplan/resistance.ts`, room-height readings to
+  `floorplan/roomHeights.ts`, CSV and field pickers to `schedule/csv.ts` / `fields.ts`, label tables to `types/*/labels.ts`).
+- **String tables**: `types/<name>/strings.ts` holds only the keys compute writes into outputs; editor, chrome and
+  property texts live in `editorStrings.ts` (spreads the output keys), imported by the editor.
+- **Label placement in compute** uses `sdk/ui/pole.ts` (pure), never `sdk/ui/geom2d.ts` / `labels.ts`.
 - **Shared code between types** goes to `kernel/` (types never import each other), not into copies: copies are
   bundled once per type (the interiors kit was 5 × 2.5 KB gz until it moved to `kernel/interiors/kit.ts`; the
   per-type `kit.ts` is now a one-line re-export).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addClaim, claimForIntent, param, resists, weakest } from './claims';
-import { parseLength } from './expr';
+import { parseLength } from './parseLength';
 import { parseUrn, urnOf } from './urn';
 
 const on = { on: '2026-01-01', by: 'owner' as const };

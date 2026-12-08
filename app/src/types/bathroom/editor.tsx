@@ -11,7 +11,8 @@ import { ALL_CAPS, FocusMark, IK_ICON, type IkAdapter, type IkCaps, type IkObjec
 import { bathroomFindings, view, zoneOf } from './compute';
 import { type Pt, add, lastSeg, mul, nearestWall, normDeg, onWall, pointInPolygon, rot, wallOf, wallRot } from './kit';
 import { roomsByPurpose } from './rooms';
-import { type BathroomPart, CMD, FIXTURES, MEMBER_ROLES, MEMBER_TYPE, type MemberRole, PART, type PlacementLoose, finishProduct } from './model';
+import { type BathroomPart, MEMBER_ROLES, MEMBER_TYPE, type MemberRole, PART, type PlacementLoose } from './model';
+import { CMD, FIXTURES, finishProduct } from './facade';
 import { planBathroomFitOut } from './template';
 import { type MemberCommand, movePlacement, nudgePlacement, nudgePoint } from './edits';
 

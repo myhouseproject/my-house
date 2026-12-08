@@ -9,7 +9,8 @@ import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView }
 import { ALL_CAPS, FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, fail, ok, roomLabel } from '../../sdk/ui/interiors';
 import { type Resolved, analyze, servicePoint, zoneViolated } from './compute';
 import { type Pt, roomAt } from './kit';
-import { type CatalogItem, type Category, type FurnishingPart, CATEGORY_LABEL, PART, SERVICE_LABEL, nextId } from './model';
+import { type CatalogItem, type Category, type FurnishingPart, PART, SERVICE_LABEL, nextId } from './model';
+import { CATEGORY_LABEL } from './labels';
 import { nudgeStep, snapPlacement } from './snap';
 
 const chipOf = (c: Category) => (c === 'sanitary' ? 'fixtures' : c === 'appliance' || c === 'kitchen' ? 'appliances' : 'furniture');

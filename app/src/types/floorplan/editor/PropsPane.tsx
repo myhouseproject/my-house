@@ -19,7 +19,8 @@ import { Button, FieldHeader, FieldList, FieldRow, Input, NumberField, PropsSect
 import { frame, kindIndex, openingOf, roomOf, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES } from './presets';
 import { RoomHeightPanel, setHeightCommand } from './RoomHeight';
-import { heightWhy, type RoomHeight } from '../heights';
+import { heightWhy } from '../heights';
+import type { RoomHeight } from '../roomHeights';
 import { classifyRoom, ROOM_USE_LABEL, ROOM_USES } from '../../../kernel/rules/classify';
 import type { LocationLine, OpeningPreset, ToolOptions, WallTypePreset } from './tools/context';
 

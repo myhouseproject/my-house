@@ -4,6 +4,7 @@ export * from './units';
 export * from './build';
 export * from './hatch';
 export * from './compose';
+export * from './page';
 export * from './metrics';
 export * from './svg';
 export * from './text';

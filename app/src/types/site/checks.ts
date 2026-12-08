@@ -14,7 +14,7 @@ import { problemFix } from '../../sdk';
 import type { SitePlacement } from '../../contracts/site';
 import type { XY } from '../../contracts/geo';
 import { sitePart, toPcs } from './compute';
-import { fmtArea, LARGE_PLOT_M2, ringArea } from './manual';
+import { fmtArea, LARGE_PLOT_M2, ringArea } from './area';
 import { edgeBasis, edgeWhy, fmtM, placementCheck, type EdgeCheck, type Wall , fmtDist } from './boundary';
 import type { SitePart } from './model';
 

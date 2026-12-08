@@ -15,7 +15,7 @@ import { VIEW_TEMPLATES, drawingExtents, drawingPage, pageToSvg, type Drawing, t
 import { building, DIR_NAME, elevTitle, projectNorth, snapCut, type Dir } from './compute';
 import { defaultCut } from './roof';
 import { SECTION, SectionPart } from './model';
-import { tr, type SeKey } from './strings';
+import { tr, type SeKey } from './editorStrings';
 import type { Locale } from '../../sdk/i18n';
 import './section.css';
 

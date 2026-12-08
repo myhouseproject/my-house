@@ -20,12 +20,6 @@ export const SIZES = ['A4', 'A3', 'A2'] as const;
 /** Design stage of the set (drives the title block and the 'provisional' watermark). */
 export const STAGES = ['concept', 'permit', 'construction', 'survey'] as const;
 export type Stage = typeof STAGES[number];
-export const STAGE_LABEL: Record<Stage, { pl: string; en: string; block: { pl: string; en: string } }> = {
-  concept: { pl: 'Koncepcja', en: 'Concept', block: { pl: 'KONCEPCJA', en: 'CONCEPT' } },
-  permit: { pl: 'Projekt budowlany', en: 'Building permit design', block: { pl: 'PROJEKT BUDOWLANY', en: 'PERMIT DESIGN' } },
-  construction: { pl: 'Projekt wykonawczy', en: 'Construction design', block: { pl: 'PROJEKT WYKONAWCZY', en: 'CONSTRUCTION DESIGN' } },
-  survey: { pl: 'Inwentaryzacja', en: 'As-built survey', block: { pl: 'INWENTARYZACJA', en: 'AS-BUILT SURVEY' } },
-};
 
 export const ViewportSchema = z.object({
   id: z.string().min(1),

@@ -13,7 +13,8 @@ import { createRuntime } from './runtime';
 import { demoParts } from '../types/floorplan/fixtures';
 import type { PlanSolution } from '../kernel/api';
 import type { Param } from '../sdk';
-import { heightReadings, heightWhy, roomHeights } from '../types/floorplan/heights';
+import { heightWhy } from '../types/floorplan/heights';
+import { heightReadings, roomHeights } from '../types/floorplan/roomHeights';
 import { acceptCommand } from '../types/floorplan/editor/RoomHeight';
 
 async function setup() {

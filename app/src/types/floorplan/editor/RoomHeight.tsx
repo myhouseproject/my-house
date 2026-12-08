@@ -9,7 +9,8 @@ import type { PlanSolution, Status } from '../../../kernel/api';
 import type { ClaimInput, Param } from '../../../sdk';
 import { fmtMm, fmtNum } from '../../../sdk';
 import { L, ParamRow, ProvenanceGlyph, STATUS_GLYPH, STATUS_HINT, WhyButton, parseLengthExpr, type Emitted } from '../../../sdk/ui';
-import { bindSource, heightWhy, type RoomHeight } from '../heights';
+import { heightWhy } from '../heights';
+import { bindSource, type RoomHeight } from '../roomHeights';
 
 export interface RoomHeightPanelProps {
   sol: PlanSolution;

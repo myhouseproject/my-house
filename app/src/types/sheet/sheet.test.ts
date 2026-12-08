@@ -6,7 +6,8 @@ import sheet from './index';
 import { summarizeSources } from './compute';
 import { fixtureInputs, fixturePart } from './fixtures';
 import type { SheetOutput } from './model';
-import { planSheets, renderAll, sourcesOf } from './pages';
+import { planSheets, sourcesOf } from './pages';
+import { renderAll } from './render';
 
 const ctx = { locale: 'pl' as const, project: 'Dom przykładowy', revision: 'A', date: '2026-12-01', provisional: false, stamp: 'test' };
 

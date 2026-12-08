@@ -16,14 +16,7 @@ export const CATEGORIES = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster'
 /** Interior finish kinds and the spec group each one needs (FinishSpecs). */
 export const FINISH_SPEC: Partial<Record<Category, keyof FinishSpecs>> = { paint: 'paint', plaster: 'plaster', wallpaper: 'wallpaper', panel: 'panel', board: 'board', carpet: 'carpet', stone: 'stone', ceiling: 'ceiling', trim: 'trim' };
 export type Category = typeof CATEGORIES[number];
-export const CATEGORY_LABEL: Record<Category, { pl: string; en: string }> = {
-  tile: { pl: 'Płytki', en: 'Tiles' }, board: { pl: 'Deski, panele podłogowe, LVT', en: 'Wood, laminate, LVT' }, paint: { pl: 'Farby', en: 'Paints' },
-  stone: { pl: 'Kamień', en: 'Stone' }, panel: { pl: 'Panele ścienne, lamele', en: 'Wall panels, slats' }, plaster: { pl: 'Tynki dekoracyjne, mikrocement', en: 'Decorative plaster, microcement' },
-  wallpaper: { pl: 'Tapety', en: 'Wallpaper' }, carpet: { pl: 'Wykładziny', en: 'Carpet' }, ceiling: { pl: 'Sufity', en: 'Ceilings' }, trim: { pl: 'Listwy i profile', en: 'Trims and profiles' },
-  material: { pl: 'Materiały', en: 'Materials' }, fixture: { pl: 'Armatura i ceramika', en: 'Fittings' }, furniture: { pl: 'Meble', en: 'Furniture' },
-  lighting: { pl: 'Oświetlenie', en: 'Lighting' }, appliance: { pl: 'AGD', en: 'Appliances' }, door: { pl: 'Drzwi', en: 'Doors' },
-  window: { pl: 'Okna', en: 'Windows' }, other: { pl: 'Inne', en: 'Other' },
-};
+
 
 export const Price = z.object({
   amount: z.number().finite().nonnegative(),
@@ -65,7 +58,7 @@ export const ProductSource = z.object({
 });
 export type ProductSource = z.infer<typeof ProductSource>;
 /** The source of a product, `local` when none is recorded. */
-export const sourceOf = (p: { source?: ProductSource }): ProductSource => p.source ?? { kind: 'local' };
+
 
 export const Product = z.object({
   id: Id,
@@ -158,17 +151,6 @@ export function latestPrice(p: Pick<Product, 'prices'>): Price | undefined {
   let best: Price | undefined;
   for (const x of p.prices) if (!best || x.date >= best.date) best = x;
   return best;
-}
-
-/** Price per m² of a tile/board when derivable (m² price, pack price with pack m², piece price with actual size). */
-export function pricePerM2(p: Product): number | undefined {
-  const x = latestPrice(p);
-  if (!x) return undefined;
-  if (x.unit === 'm2') return x.amount;
-  if (x.unit === 'pack' && p.pack?.m2) return Math.round((x.amount / p.pack.m2) * 100) / 100;
-  if (x.unit === 'pcs' && p.board) return Math.round((x.amount / ((p.board.length_mm * p.board.width_mm) / 1e6)) * 100) / 100;
-  if (x.unit === 'pcs' && p.actual_mm) return Math.round((x.amount / ((p.actual_mm.w * p.actual_mm.h) / 1e6)) * 100) / 100;
-  return undefined;
 }
 
 /** Slug for a new id from a name (deterministic; diacritics folded). */

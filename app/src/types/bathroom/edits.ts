@@ -4,7 +4,8 @@
 // rotation; a point on a wall slides along the wall from its own corner. A delta that changes nothing → no command
 // (no empty undo step). Clamping limits only the delta: an element already past a limit is never pulled across.
 import { type Pt, type RoomGeo, type WallGeo, add, dot, lastSeg, mul, nearestWall, normDeg, r1, rot, wallOf, wallRot } from './kit';
-import { CMD, type PlacementLoose, type PointLoose } from './model';
+import type { PlacementLoose, PointLoose } from './model';
+import { CMD } from './facade';
 import { extentAlong, slideAlong } from '../../kernel/interiors/fit';
 
 export interface MemberCommand { component: string; type: string; payload: Record<string, unknown> }

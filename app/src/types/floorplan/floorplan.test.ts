@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, computeOutput, loadParts, runConformanceLite, type LoadedComponent, type Parts } from './test-utils';
 import floorplan from './index';
-import { resistanceOf } from './commands';
+import { resistanceOf } from './resistance';
 import { planProblems, validate } from './compute';
 import { demoComponent, legacyParts, legacyRefs } from './fixtures';
 import { planParts, solveParts } from './plan-model';
