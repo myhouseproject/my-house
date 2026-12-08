@@ -7,7 +7,6 @@ export const PHONE = {
   'ph.nav.measure': 'Measure',
   'ph.nav.walk': '3D walkthrough',
   'ph.nav.comments': 'Comments',
-  'ph.back': 'Back',
   'ph.backTo': 'Back to {name}',
   'ph.loading': 'Loading…',
 
@@ -18,7 +17,6 @@ export const PHONE = {
   'ph.projects.noneText': 'Start a project on a computer. Then you can view it, measure rooms and read comments here.',
   'ph.projects.parts': '{n} parts',
   'ph.projects.onePart': '1 part',
-  'ph.projects.open': 'Open',
   'ph.projects.current': 'Open now',
   'ph.projects.measure': 'Measure a room',
 
@@ -51,7 +49,6 @@ export const PHONE = {
   'ph.sheet.expand': 'Show more',
   'ph.sheet.collapse': 'Show less',
   'ph.sheet.close': 'Close details',
-  'ph.sheet.selected': '{n} selected',
   'ph.sheet.announce': 'Selected: {name}. Its properties and comments are below the drawing.',
 
   // walkthrough

@@ -2,8 +2,8 @@
 // version ?at=), builds the EditorProps + EditorFrame the plugin receives, guards dispatches, tracks the impact of the
 // user's own changes, and renders the v2 frame (./v2/EditorFrameV2): ribbon → canvas → one pane → status bar.
 //
-// Chrome comes from the editor's own declaration (frame.setChrome / useEditorChrome, sdk/chrome.ts) or – for editors
-// not migrated yet – from the legacy adapter (frame.setRibbon / setStatus → ./v2/legacyAdapter.ts). Host-owned:
+// Chrome comes from the editor's own declaration (frame.setChrome / useEditorChrome, sdk/chrome.ts); a part without
+// one (planned or unknown type, an editor before its first commit) shows the host's part commands only. Host-owned:
 // Undo/Redo, Basic | Pro, the pane switcher, Check and Comments panes, the status bar's right side, part commands
 // (rename, edit as text, dependencies, history … → Ctrl K, dialog-sized until S5 gives them a home).
 // Routed edits (dispatchTo, E07-F01-S03), the tab lifecycle (E01-F01-S04) and split view (SplitHost) are wired here.
@@ -15,13 +15,12 @@ import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { ComponentId, Json, LoadedComponent, Problem, ProjectState, Urn } from '../../core/model';
 import type { EditorProps, ResolvedInputs } from '../../sdk/plugin';
-import type { EditorFrame, EditorLifecycle, FrameRibbonGroup, FrameRibbonTab, FrameStatusItem } from '../../sdk/frame';
+import type { EditorFrame, EditorLifecycle } from '../../sdk/frame';
 import type { ObjectAnchor } from '../../sdk/chrome';
 import type { ChromeCommand, EditorChrome, PaneId } from '../../sdk/chrome';
 import { msg, type Text } from '../../sdk/i18n';
 import { fixCommand } from '../../sdk/problems';
-import { Banner, Button, Dialog, EmptyState, I, IconButton, Input, Pill, Skeleton, useMediaQuery } from '../../ds';
-import { StateView } from '../../sdk/ui/kit';
+import { Banner, Button, Dialog, EmptyState, I, IconButton, Input, Skeleton, StateView, useMediaQuery } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { useVerbs } from '../common';
 import { fmtDateTime } from '../format';
@@ -41,8 +40,7 @@ import { pickAndImport } from '../import/importHost';
 import { ModesStrip, isEmptyComponent } from './ModesStrip';
 import { consumerCandidates, planCreateConsumer } from '../../flows/assign';
 import { EditorFrameV2, type FramePane } from './v2/EditorFrameV2';
-import { adaptLegacy } from './v2/legacyAdapter';
-import { enforceLimits } from './v2/chromeLimits';
+import { enforceLimits, withMoreTools } from './v2/chromeLimits';
 import { useLastPane } from './v2/editorPrefs';
 import { createChromeSlot, type ChromeSlot } from './v2/chromeSlot';
 import { createToolKeys, toolKeyTarget } from './v2/toolKeys';
@@ -56,9 +54,6 @@ const YamlPanel = lazy(() => import('./YamlPanel').then(m => ({ default: m.YamlP
 // R2 views loaded on demand (keep the shell bundle within budget)
 const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
 const DetailsPage = lazy(() => import('./DetailsPage').then(m => ({ default: m.DetailsPage })));
-// sdk/options is loaded with the options bar (only types wrapped by withOptions have the 'options.yaml' part)
-const OptionsBar = lazy(() => import('./OptionsBar').then(m => ({ default: m.OptionsBar })));
-const isOptionsPlugin = (p: { definition: { parts: Record<string, unknown> } } | undefined) => !!p?.definition.parts['options.yaml'];
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
 function editorFor(typeId: string, load: () => Promise<{ default: ComponentType<EditorProps> }>) {
@@ -128,8 +123,6 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   slot.use(key, true);
   const shape = useSyncExternalStore(slot.subscribeShape, slot.shape, slot.shape);
   const v2Chrome: EditorChrome | null = shape.chrome;
-  const editorTabs = shape.ribbon;
-  const statusItems = shape.status;
   const anchors = useMemo(() => ({ subscribe: slot.subscribeAnchor, get: slot.anchor }), [slot]);
   const toolKeys = useMemo(() => createToolKeys(), []);
   const notices = useSyncExternalStore(notifier.subscribe, notifier.get, notifier.get);
@@ -253,7 +246,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       const st = notifier.get().status;
       lastReport.current = st ? { seq: st.seq, cs } : null;
     };
-    /** Legacy frame.notify / props.notify (spec §7): results → status bar, warnings → the single message, failures → banner. */
+    /** frame.notify / props.notify (spec §7): results → status bar, warnings → the single message, failures → banner. */
     const routeNotify = (message: string, tone?: 'neutral' | 'success' | 'warning' | 'danger') => {
       if (!tone || tone === 'neutral' || tone === 'success') report(message);
       else if (tone === 'warning') notify({ kind: 'transient', text: message });
@@ -271,8 +264,6 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const frame: EditorFrame = useMemo(() => ({
     restored: lifecycles.restored(key),
     registerLifecycle: (l: EditorLifecycle) => lifecycles.register(key, l),
-    setRibbon: (tabs: FrameRibbonTab[], home: FrameRibbonGroup[] = []) => slot.setRibbon(key, tabs, home),
-    setStatus: (items: FrameStatusItem[]) => slot.setStatus(key, items),
     highlight,
     readOnly,
     focusMode,
@@ -426,16 +417,18 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   // owner banner: selected elements owned by another component (routed edits write there)
   const owners = [...new Set((params.sel ?? []).map(u => ownerOfUrn(u)).filter((x): x is string => !!x && x !== c.id))];
   const selection = (params.sel ?? []) as Urn[];
-  const legacy = !v2Chrome;
+  // no declaration (planned / unknown type, or before the editor's first commit): the host's own chrome – the type
+  // templates in an Insert tab, the part commands in Ctrl K, the generic Properties (PartProps)
+  const hostOnly = !v2Chrome;
   const baseChrome: EditorChrome = v2Chrome
     ? { ...v2Chrome, more: [...(v2Chrome.more ?? []), ...templateCmds, ...hostMore] }
-    : adaptLegacy({
-      tabs: editorTabs.tabs, home: editorTabs.home, status: statusItems, readOnly,
-      labels: { tools: t('ed2.tab.tools'), insert: t('ed2.tab.insert'), check: t('ed2.tab.check'), moreTools: t('ed2.moreTools'), viewOptions: t('ed2.viewOptions'), notNow: t('ed2.notNow'), readOnly: t('ed2.readOnlyReason'), ready: t('ed2.status.ready') },
-      props: { render: () => null },
+    : {
+      tabs: templateCmds.length ? [{ id: 'insert', label: t('ed2.tab.insert'), commands: withMoreTools('insert', templateCmds, t('ed2.moreTools')) }] : [],
+      panes: { props: { render: () => null } },
+      status: { hint: t('ed2.status.ready'), facts: [] },
       canvasSummary: t('ed2.canvasLegacy', { type: typeName(c.type.id), name: c.name }),
-      more: hostMore, insertExtras: templateCmds,
-    });
+      more: hostMore,
+    };
   const chrome = enforceLimits(baseChrome, t('ed2.moreTools'), t('ed2.viewOptions'));
   // the user's click holds until the editor changes its activeTab (sdk/chrome.ts)
   const has = (x?: string) => !!x && chrome.tabs.some(tb => tb.id === x);
@@ -520,19 +513,10 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const redo = { run: () => stable.step('redo'), reason: stepReason('redo') };
 
   const onCanvasKeyDown = (e: ReactKeyboardEvent) => {
-    if (legacy || readOnly || !toolKeyTarget(e)) return;
+    if (hostOnly || readOnly || !toolKeyTarget(e)) return;
     const tool = toolKeys.handle(chrome, e, Date.now(), late => late.run?.());
     if (tool) { e.preventDefault(); tool.run?.(); }
   };
-
-  const ribbonExtra = <>
-    {legacy && prefsState.devMode && <span title={t('ed2.legacyHint')}><Pill tone="warning" glyph="⚑">{t('ed2.legacy')}</Pill></span>}
-    {isOptionsPlugin(plugin) && !isPhone && legacy && (
-      <Suspense fallback={null}><OptionsBar plugin={plugin!} lc={lc} variants={(outputs[c.id] ?? {}).variants as never} locale={locale} readOnly={readOnly}
-        dispatch={(type, payload, label) => guard(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload: payload as Json, label }))}
-        onCompare={(a, b) => setParams({ compare: `${a}|${b}` })} /></Suspense>
-    )}
-  </>;
 
   const banners = <>
     {!secondary && <PartBanner part={c.id} />}
@@ -591,13 +575,13 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     <>
       <EditorFrameV2
         chrome={chrome} locale={locale} t={t} mode={mode} onMode={setMode} activeTab={activeTab} onTab={pickTab}
-        undo={undo} redo={redo} ribbonExtra={ribbonExtra} banners={banners} canvasNotice={canvasNotice}
+        undo={undo} redo={redo} banners={banners} canvasNotice={canvasNotice}
         canvas={canvas} canvasLabel={`${t('ed2.canvas')}: ${c.name}`} canvasSummary={msg(locale, chrome.canvasSummary)} onCanvasKeyDown={onCanvasKeyDown}
         panes={panes} pane={pane} onPane={openPane} paneWidth={paneWidth} onPaneWidth={w => prefs.setPane(typeId, { width: w ?? undefined })}
         anchors={anchors}
         status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
         interacting={interacting} focusMode={focusMode} readOnly={readOnly} overlayPane={overlayPane}
-        secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} legacy={legacy}
+        secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} hostOnly={hostOnly}
       />
       <Dialog open={dialog === 'rename'} onClose={() => setDialog(null)} title={t('ed2.dlg.rename')} closeLabel={t('c.close')}>
         {dialog === 'rename' && <RenameForm name={c.name} labels={{ name: t('ed2.dlg.name'), save: t('ed2.dlg.save'), cancel: t('ed2.dlg.cancel') }}

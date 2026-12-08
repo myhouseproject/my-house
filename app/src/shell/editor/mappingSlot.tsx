@@ -5,7 +5,7 @@
 import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
 import type { ComponentId, Connector, WorkspaceId } from '../../core/model';
 import type { InputPortDecl, OutputPortDecl } from '../../sdk/plugin';
-import { Button, Dialog } from '../../ds';
+import { Button, Dialog } from '../../sdk/ui/kit';
 const FieldMappingDialog = lazy(() => import('./FieldMappingDialog').then(m => ({ default: m.FieldMappingDialog })));
 
 export interface MappingDialogProps {

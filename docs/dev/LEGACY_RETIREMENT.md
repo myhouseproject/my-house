@@ -28,3 +28,22 @@ replacement, and is no longer used even locally. We never maintain two engines l
    component, the test and the release.
 3. Here: update this table (status + date) and any workflow notes in `AGENTS.md`/`docs/dev`.
 4. Python deletion PRs (for anything that might come back into a repo) require a green parity run (E11-F05-S04).
+
+## Legacy UI code in the app – retired by the ux-v2 rework (S7, 2026-12-08)
+The pre-v2 UI paths inside `app/` are gone; each replacement was in place and covered by its tests before deletion
+(details, kept items and follow-ups: `docs/dev/INTERFACE_REQUESTS.md` › "UXV2-S7 – cleanup").
+
+| Legacy UI part | Replaced by | Status |
+|---|---|---|
+| `ds/` shim (S1a) | `sdk/ui/kit` (one kit for shell and editors) | **Retired** (deleted) |
+| Kit `Ribbon` (v1 editor ribbon) | v2 frame ribbon `shell/editor/v2/RibbonV2.tsx` | **Retired** |
+| Legacy adapter, `frame.setRibbon` / `setStatus` | editor contract `useEditorChrome` (`sdk/chrome.ts` 1.0) | **Retired** (SDK members removed) |
+| Host options bar (`OptionsBar`) | variants inside the tile layout editor (S6b) | **Retired** |
+| Phone `CommandPalette` dialog, phone editing branches | phone shell (S6p), read-only part viewer | **Retired** |
+| v1 hub routes `#/browse`, `#/library`, `#/approvals`, `#/sources` | Projects, Catalog, Home, Settings › Data sources | **Retired** (old hashes still redirect) |
+| v1 page CSS and 244 unused string keys | v2 pages (S1b–S6e) | **Retired** |
+| `shell/i18n/legacy.ts` (`[pl, en]` tuples still used by v1 workspace screens) | English-only v2 keys | Pending (follow-up 3) |
+| `.mh-editor .btn` / `.icon-btn` aliases | kit `Button` / `IconButton` | Pending (follow-up 1, visual check) |
+
+Guards against regressions: `app/src/deadcode.test.ts` (import graph, unused i18n keys) and
+`app/src/sdk/ui/css-lint.test.ts` (tokens, prefixes, legacy classes).

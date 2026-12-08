@@ -5,7 +5,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { ComponentId, LoadedComponent } from '../core/model';
 import {
   Button, Dialog, I, Icon, Input, Select, categoryToken, dataTypeOf, PortGlyph, useToast, type MenuItem, type PortFill,
-} from '../ds';
+} from '../sdk/ui/kit';
 import { useShell } from './context';
 import { R } from './router';
 import { monogram } from './format';
@@ -37,42 +37,10 @@ export function PortLabel({ contract, label, fill = 'filled', size = 12 }: { con
   return <span className="sh-portlabel"><PortGlyph glyph={dt.glyph} color={dt.color} fill={fill} size={size} />{label}</span>;
 }
 
-/** One dot (glyph) per input port: filled = connected, ring = required and missing, hollow = open. */
-export function InputDots({ lc }: { lc: LoadedComponent }) {
-  const { manifest, L, t, snap } = useShell();
-  const ins = manifest(lc.component.type.id)?.ports.inputs ?? [];
-  if (!ins.length) return <span className="ds-muted">—</span>;
-  const comps = snap.current?.components ?? {};
-  let sat = 0;
-  const items = ins.map(p => {
-    const ks = lc.component.connectors.filter(k => k.target.port === p.name);
-    const broken = ks.some(k => { const s = comps[String(k.source.component)]; return !String(k.source.component).includes('/') && (!s || s.component.lifecycle.deleted); });
-    const ok = ks.length > 0 && !broken;
-    if (ok) sat++;
-    const fill: PortFill = broken ? 'error' : ok ? 'filled' : p.required ? 'ring' : 'hollow';
-    const src = ks[0] ? comps[String(ks[0].source.component)]?.component.name ?? String(ks[0].source.component) : '';
-    const text = ok ? t('wsp.inputOk', { port: L(p.label), src }) : p.required ? t('wsp.inputMissing', { port: L(p.label) }) : t('wsp.inputOpen', { port: L(p.label) });
-    return { p, fill, text };
-  });
-  const summary = t('wsp.inputsOf', { s: sat, t: ins.length });
-  return (
-    <span className="sh-dots" title={[summary, ...items.map(i => i.text)].join('\n')} aria-label={[summary, ...items.map(i => i.text)].join('. ')} role="img">
-      {items.map(({ p, fill }) => { const dt = dataTypeOf(p.contract); return <PortGlyph key={p.name} glyph={dt.glyph} color={dt.color} fill={fill} size={11} />; })}
-      <span className="sh-dots__n ds-num" aria-hidden="true">{sat}/{ins.length}</span>
-    </span>
-  );
-}
-
 // ---------- component verbs ----------
 interface VerbsCtx { items(lc: LoadedComponent, opts?: { exclude?: string[] }): MenuItem[] }
 const VCtx = createContext<VerbsCtx>({ items: () => [] });
 export const useVerbs = () => useContext(VCtx);
-
-const FOLDER_BAD = /[~"#.&*:<>?/{|}\u0000-\u001f]/;
-export function folderNameError(name: string, siblings: string[]): boolean {
-  const n = name.trim();
-  return !n || n !== name.replace(/^\s+|\s+$/g, '') || FOLDER_BAD.test(n) || n.length > 255 || ['$recycle.bin', 'recycled', 'recycler'].includes(n.toLowerCase()) || siblings.some(s => s.toLowerCase() === n.toLowerCase());
-}
 
 export function VerbsProvider({ children }: { children: ReactNode }) {
   const { runtime, t, navigate, snap, prefs, prefsState } = useShell();

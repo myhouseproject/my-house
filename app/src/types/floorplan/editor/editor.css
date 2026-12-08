@@ -13,8 +13,6 @@
 .mh-editor .fp-chips button{height:32px;border:1px solid var(--control-border);border-radius:999px;background:var(--surface);padding:0 10px;font-size:12px}
 .mh-editor .fp-chips button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 .mh-editor .fp-decision{position:absolute;left:12px;right:12px;bottom:64px;z-index:22}
-.mh-editor .fp-keypad-btn{position:absolute;right:12px;bottom:64px;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--accent);background:var(--surface);color:var(--accent-strong);font-weight:600;z-index:15}
-.mh-editor .fp-editor.is-phone .fp-canvas{min-height:60vh}
 /* R2 heights: Heights legend on the canvas; clear height panel in the Properties pane */
 .mh-editor .fp-height{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .mh-editor .fp-height-head{display:flex;align-items:center;gap:8px}

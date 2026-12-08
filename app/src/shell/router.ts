@@ -26,7 +26,6 @@ export const EDITOR_PANES: EditorPane[] = ['props', 'check', 'list', 'catalog', 
 export type EditorDialog = 'deps' | 'text' | 'history';
 const V1_PANE_DIALOG: Record<string, EditorDialog> = { io: 'deps', yaml: 'text', changes: 'history' };
 export type CanvasMode = 'lineage' | 'wire';
-export type BrowseTab = 'recent' | 'favourites' | 'catalog';
 
 export interface ListFilters { folder?: string; cat?: string; type?: string; status?: string; q?: string; flow?: string; /** H-01: workflow task filter 'flowId:taskId' */ task?: string }
 export interface EditorParams {
@@ -46,16 +45,8 @@ export type Route =
   | { page: 'projects' }
   | { page: 'catalog' }
   | { page: 'create'; ws?: WorkspaceId; type?: string }
-  /** @deprecated v1 hub – parseRoute redirects #/browse to #/projects. */
-  | { page: 'browse'; tab?: BrowseTab; q?: string }
-  /** @deprecated v1 hub – parseRoute redirects #/library to #/catalog. */
-  | { page: 'library' }
-  /** @deprecated v1 hub – parseRoute redirects #/approvals to #/home. */
-  | { page: 'approvals' }
   | { page: 'capture'; type?: string }
   | { page: 'help' }
-  /** @deprecated parseRoute redirects #/sources to #/settings/sources. */
-  | { page: 'sources' }
   | { page: 'settings'; section?: string }
   | { page: 'workspace'; ws: WorkspaceId; tab: 'components'; filters: ListFilters }
   | { page: 'workspace'; ws: WorkspaceId; tab: 'connections'; mode?: CanvasMode; focus?: ComponentId; canvas?: string }
@@ -145,12 +136,8 @@ export function formatRoute(r: Route): string {
     case 'projects': return '#/projects';
     case 'catalog': return '#/catalog';
     case 'create': return '#/create' + qs([['ws', r.ws], ['type', r.type]]);
-    case 'browse': return '#/browse' + qs([['tab', r.tab], ['q', r.q]]);
-    case 'library': return '#/library';
-    case 'approvals': return '#/approvals';
     case 'capture': return '#/capture' + qs([['type', r.type]]);
     case 'help': return '#/help';
-    case 'sources': return '#/sources';
     case 'settings': return '#/settings' + (r.section ? '/' + enc(r.section) : '');
     case 'workspace': {
       { const s5 = formatS5Route(r); if (s5) return s5; }   // S5
@@ -176,7 +163,6 @@ export const R = {
   help: (): Route => ({ page: 'help' }),
   settings: (section?: string): Route => ({ page: 'settings', section }),
   create: (ws?: WorkspaceId, type?: string): Route => ({ page: 'create', ws, type }),
-  browse: (tab?: BrowseTab): Route => ({ page: 'browse', tab }),
   capture: (type?: string): Route => ({ page: 'capture', type }),
   ws: (ws: WorkspaceId, filters: ListFilters = {}): Route => ({ page: 'workspace', ws, tab: 'components', filters }),
   wsTab: (ws: WorkspaceId, tab: WorkspaceTab): Route =>
@@ -185,10 +171,6 @@ export const R = {
   component: (ws: WorkspaceId, id: ComponentId, params: EditorParams = {}): Route => ({ page: 'component', ws, id, params }),
 };
 export const href = (r: Route) => formatRoute(r);
-
-/** Workspace the route belongs to (for the rail, breadcrumb and runtime.openWorkspace). */
-export const routeWorkspace = (r: Route): WorkspaceId | undefined =>
-  r.page === 'workspace' || r.page === 'component' ? r.ws : r.page === 'create' ? r.ws : undefined;
 
 /** Element URN 'ws/comp#P12.1' → owning component and element id. */
 export function parseUrn(urn: string): { workspace?: WorkspaceId; component?: ComponentId; element?: string } {

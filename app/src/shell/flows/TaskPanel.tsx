@@ -2,7 +2,7 @@
 // assign / unassign components (the non-drag alternative to dropping on a card), arrows, done flag, delete.
 import { useEffect, useState } from 'react';
 import type { ComponentId } from '../../core/model';
-import { Button, I, IconButton, Input, Pill, Select, StatusPill, categoryToken, type MenuItem } from '../../ds';
+import { Button, I, IconButton, Input, Pill, Select, StatusPill, categoryToken, type MenuItem } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { TypeIcon } from '../common';
 import { R } from '../router';

@@ -1,5 +1,9 @@
 # my-house — UX/UI Specification
 
+> **Superseded for the UI by [`ux-v2.md`](./ux-v2.md)** (owner, 2026-12-01; v2 rework finished with S7, 2026-12-08).
+> The sections marked below are history; principles not contradicted by ux-v2 still hold. Polish-first labels and the
+> Fabric-style shell described here are not implemented any more.
+
 | | |
 |---|---|
 | Status | UX research and specification v1, 2026-11-30 |

@@ -66,10 +66,9 @@
 //                  Enter = default) and the width survives a reload.
 //   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
 //                  tablist ≤ 3 tabs, one pane at a time (switcher collapses), on-object toolbar for the selection
-//                  (Alt F10), status hint, F6 region cycling, Ctrl . pane toggle, Basic|Pro survives a reload; then a
-//                  legacy editor (floor plan, setRibbon) inside the same frame through the adapter: Tools tab with
-//                  ... since S3 the floor plan declares v2 chrome (Draw tab, rcmd-wall, View options) and the legacy
-//                  check runs on the first part of the new-house project that still uses setRibbon.
+//                  (Alt F10), status hint, F6 region cycling, Ctrl . pane toggle, Basic|Pro survives a reload; the
+//                  floor plan's v2 chrome (Draw tab, rcmd-wall, View options); the parts of the new-house project are
+//                  opened one by one (the legacy-adapter check went with the adapter in S7).
 import { writeFileSync } from 'node:fs';
 import { LOCALE, chromePath, loadPuppeteer, serve, setLocale } from '../perf/lib.mjs';
 
@@ -821,7 +820,7 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
     if (leaks.length) throw new Error(`desktop editor chrome on the phone: ${leaks.join(', ')}`);
     return { ws, skipped: 'ribbon / pane switcher are desktop regions; the phone viewer shows none' };
   }
-  // ---- the floor plan declares v2 chrome since S3; a legacy editor (setRibbon) is still shown through the adapter ----
+  // ---- the floor plan declares v2 chrome; the project's parts are opened one by one (Check / Comments on the last) ----
   const ws = await startTemplate(page, base, 'new-house');
   await page.waitForSelector('.sh-editor[data-chrome="v2"] [data-testid="rtab-draw"]', { timeout: 20000 })
     .catch(() => { throw new Error('the floor plan does not declare its v2 chrome (Draw tab)'); });
@@ -829,14 +828,9 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
   if (!(await has('[data-testid="view-bar"] [data-testid="vcmd-view-options"]'))) throw new Error('floor plan View options missing in the view bar');
   await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-node]', { timeout: 15000 });
-  let legacyPart = '';
   for (const id of await componentIds(page)) {
     await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(id)}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.sh-editor[data-chrome]', { timeout: 15000 }).catch(() => undefined); await sleep(800);
-    if (await has('.sh-editor[data-chrome="legacy"] [data-testid="rtab-tools"]')) { legacyPart = id; break; }
-  }
-  if (legacyPart) {
-    if (!(await has('.ev2-ribbon [data-testid^="rcmd-"]'))) throw new Error(`legacy editor ${legacyPart}: no command in the Tools tab`);
   }
   await page.click('[data-testid="pane-check"]'); await sleep(200);
   if (!(await has('[data-testid="check-pane"]'))) throw new Error('Check pane did not open');
@@ -890,7 +884,7 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
   await page.reload({ waitUntil: 'networkidle0' }); await page.waitForSelector('.sh-editor[data-mode]', { timeout: 15000 });
   if ((await page.$eval('.sh-editor', e => e.getAttribute('data-mode'))) !== 'pro') throw new Error('Pro was not remembered');
   await page.click('.ev2-ribbon [role=radio]:nth-child(1)');
-  return { tabs: tabs.length, legacyWs: ws, legacyPart: legacyPart || 'none (every part of the template is migrated)' };
+  return { tabs: tabs.length, ws };
 };
 
 // ux-v2 S3: the floor plan by keyboard only (spec §13.2) – start a wall with the keyboard crosshair (W, arrows, Enter)

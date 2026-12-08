@@ -5,7 +5,6 @@ import { resistanceOf } from './resistance';
 import { planProblems, validate } from './compute';
 import { demoComponent, legacyParts, legacyRefs } from './fixtures';
 import { planParts, solveParts } from './plan-model';
-import { planData } from './plan-data';
 import type { GeometryLevel, RoomSet } from './model';
 
 const fixture = async (i = 0) => (await floorplan.fixtures!()).cases[i].component;
@@ -106,13 +105,7 @@ describe('commands keep R0 behaviour', () => {
     const moved = run(c, 'floorplan.moveWall', { wall: 'P1', delta: 600 });
     expect(planProblems({ componentId: 'plan-l0', workspace: 'demo' }, moved.parts).map(p => p.id)).toContain('area-R01');
   });
-  it('the legacy view keeps the R0 editor working', async () => {
-    const c = loaded(await fixture(1));
-    const v = planData(c.parts, { level: 'L0' });
-    expect(v.walls.map(w => w.id)).toEqual(['N', 'S', 'W', 'E', 'P1']);
-    expect(v.openings.find(o => o.id === 'D1')!.along.value).toBe(2500);
-    expect(v.rooms[0].vertices_mm).toEqual([[4940, 150], [4940, 5850], [150, 5850], [150, 150]]);
-  });
+
 });
 
 describe('conformance', () => {

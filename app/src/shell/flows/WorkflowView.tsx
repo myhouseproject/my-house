@@ -5,7 +5,7 @@
 // view is a one-line invitation, never a gate.
 import { useMemo, useRef, useState } from 'react';
 import type { ComponentId } from '../../core/model';
-import { Banner, Button, Dialog, I, Icon, IconButton, Input, Menu, Pill, Select, Sheet, categoryToken, useToast, type MenuItem } from '../../ds';
+import { Banner, Button, Dialog, I, Icon, IconButton, Input, Menu, Pill, Select, Sheet, categoryToken, useToast, type MenuItem } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { TypeIcon } from '../common';
 import { R } from '../router';

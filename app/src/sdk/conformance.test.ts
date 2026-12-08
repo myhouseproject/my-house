@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createElement, useEffect } from 'react';
+import { createElement } from 'react';
 import { z } from 'zod';
 import { BUILTIN_TYPES } from './catalog';
 import { formatReport, runConformance, captureChrome, basicMainFields } from './conformance';
@@ -165,15 +165,5 @@ describe('editor contract – limits and parity (sdk/chrome.ts + conformance)', 
     expect(await failed(base({ ui: { editor: chromeEditor(m => okChrome(m, 7)) } }))).toMatch(/7 fields in the Basic main tier > 6/);
     expect(await failed(base({ ui: { editor: chromeEditor(m => ({ ...okChrome(m), tabs: [...okChrome(m).tabs, ...(m === 'pro' ? [{ id: 'pro', label: 'Pro only', commands: [{ id: 'probe.pro', label: 'Pro', icon, run: () => undefined }] }] : [])] })) } }))).toMatch(/Basic and Pro expose different commands/);
     expect(await failed(base({ ui: { editor: chromeEditor(m => ({ ...okChrome(m), canvasSummary: '' })) } }))).toMatch(/canvasSummary: empty/);
-  });
-  it('reports legacy editors (setRibbon) without failing them', async () => {
-    const legacy = async () => ({ default: (props: EditorProps) => {
-      const frame = (props as EditorProps & { frame?: { setRibbon(t: unknown[], h: unknown[]): void } }).frame;
-      useEffect(() => { frame?.setRibbon([{ id: 'x', label: 'X', groups: [{ id: 'g', label: 'G', commands: [{ id: 'a', label: 'A', icon, onClick: () => undefined }] }] }], []); }, [frame]);
-      return createElement('div', null, 'legacy');
-    } });
-    const r = await runConformance(base({ ui: { editor: legacy } }));
-    expect(r.ok, formatReport(r)).toBe(true);
-    expect(r.results.find(x => x.check === 'editor contract')?.detail).toMatch(/legacy chrome/);
   });
 });

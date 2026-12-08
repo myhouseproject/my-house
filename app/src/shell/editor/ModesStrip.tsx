@@ -6,7 +6,7 @@ import { MODE_LABEL, authoringOf } from '../../sdk/authoring';
 import { typeHasImporter } from '../../sdk/importers';
 import { stableStringify } from '../../sdk/json';
 import { useEffect, useRef, useState } from 'react';
-import { Button, I, IconButton, Menu } from '../../ds';
+import { Button, I, IconButton, Menu } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { R } from '../router';
 import { pickAndImport } from '../import/importHost';

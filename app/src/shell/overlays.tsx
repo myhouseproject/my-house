@@ -1,11 +1,9 @@
-// Global overlays: the Ctrl K command search (top-bar field with its dropdown; a dialog on the phone), Problems
-// panel (reached from Ctrl K and status chips, no top-bar button in v2), Save-version dialog, autosave, conflicts,
-// New-project dialog, Assistant placeholder.
+// Global overlays: the Ctrl K command search (top-bar field with its dropdown), Problems panel (reached from Ctrl K
+// and status chips, no top-bar button in v2), Save-version dialog, autosave, conflicts, Assistant placeholder.
 import { bindUndo, stepRoute } from './undoBind';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { Problem } from '../core/model';
-import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Kbd, Pane, Pill, Segmented, Select, SEVERITY, cx } from '../sdk/ui/kit';
+import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Pane, Pill, Segmented, Select, SEVERITY, cx } from '../sdk/ui/kit';
 import { useShell, type ShellCtx } from './context';
 import { TypeIcon, WsChip } from './common';
 import { R, parseUrn, type EditorParams, type Route } from './router';
@@ -200,31 +198,6 @@ export function CommandSearch() {
   );
 }
 
-/** Phone: the same search as a dialog (opened from the top bar's search button or Ctrl K). */
-export function CommandPalette() {
-  const s = useShell();
-  const { t, overlays } = s;
-  const open = overlays.palette;
-  const p = usePalette(open);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) requestAnimationFrame(() => inputRef.current?.focus()); }, [open]);
-  if (!open) return null;
-  const id = 'sh-pal-list';
-  return createPortal(
-    <div className="ds-overlay ds-portal" onMouseDown={e => { if (e.target === e.currentTarget) overlays.setPalette(false); }}>
-      <div className="sh-pal" role="dialog" aria-modal="true" aria-label={t('search.label')}>
-        <div className="sh-pal__input">
-          <Icon d={I.search} size={18} />
-          <input ref={inputRef} value={p.q} onChange={e => p.setQ(e.target.value)} placeholder={t('search.placeholderShort')} aria-label={t('search.label')} onKeyDown={p.onKey}
-            role="combobox" aria-expanded="true" aria-controls={id} aria-autocomplete="list" aria-activedescendant={p.items[p.active] ? `${id}-${p.active}` : undefined} />
-          <button type="button" className="sh-message__x" aria-label={t('c.close')} onClick={() => overlays.setPalette(false)}><Icon d={I.close} size={16} /></button>
-        </div>
-        <PaletteList id={id} items={p.items} active={p.active} setActive={p.setActive} t={t} />
-        <div className="sh-pal__foot">{t('pal2.hint')} <Kbd>Esc</Kbd></div>
-      </div>
-    </div>, document.body);
-}
-
 export async function downloadBundle(runtime: { exportBundle(): Promise<Blob> }) {
   const blob = await runtime.exportBundle();
   const a = document.createElement('a');
@@ -407,31 +380,6 @@ function ConflictPanel({ open, onClose }: { open: boolean; onClose(): void }) {
           );
         })}
       </ul>
-    </Dialog>
-  );
-}
-
-// ---------- New workspace ----------
-export function NewWorkspaceDialog() {
-  const { t, overlays, runtime, navigate } = useShell();
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<'house' | 'library' | 'sandbox'>('house');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { if (overlays.newWorkspace) { setName(''); setKind('house'); } }, [overlays.newWorkspace]);
-  const create = async () => {
-    if (!name.trim()) return;
-    setBusy(true);
-    const id = await runtime.createWorkspace({ name: name.trim(), kind });
-    setBusy(false); overlays.setNewWorkspace(false); navigate(R.ws(id));
-  };
-  return (
-    <Dialog open={overlays.newWorkspace} onClose={() => overlays.setNewWorkspace(false)} title={t('ws.new')} closeLabel={t('c.close')}
-      footer={<><Button onClick={() => overlays.setNewWorkspace(false)}>{t('c.cancel')}</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={create}>{t('ws.create')}</Button></>}>
-      <form onSubmit={e => { e.preventDefault(); void create(); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Input label={t('ws.name')} value={name} onChange={e => setName(e.target.value)} data-autofocus placeholder="Dom – …" />
-        <Select label={t('ws.kind')} value={kind} onChange={v => setKind(v as 'house')} options={[
-          { value: 'house', label: t('ws.kind.house') }, { value: 'library', label: t('ws.kind.library') }, { value: 'sandbox', label: t('ws.kind.sandbox') }]} />
-      </form>
     </Dialog>
   );
 }

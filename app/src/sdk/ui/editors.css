@@ -19,11 +19,11 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor .page{padding:24px 32px 40px;max-width:1240px;width:100%;display:flex;flex-direction:column;gap:16px}
 .mh-editor .link{border:0;background:none;color:var(--accent);padding:0;text-decoration:underline;text-underline-offset:2px}
 .mh-editor .card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
-.mh-editor .table-wrap{overflow-x:auto}
-.mh-editor table.items,.mh-editor table.mtable{width:100%;border-collapse:collapse;min-width:640px}
-.mh-editor .items th,.mh-editor .mtable th{background:var(--sunken);text-align:left;font-size:12px;line-height:18px;color:var(--ink3);font-weight:600;padding:10px 12px}
+
+.mh-editor table.items{width:100%;border-collapse:collapse;min-width:640px}
+.mh-editor .items th{background:var(--sunken);text-align:left;font-size:12px;line-height:18px;color:var(--ink3);font-weight:600;padding:10px 12px}
 .mh-editor .items th:first-child,.mh-editor .items td:first-child{padding-left:20px}
-.mh-editor .items td,.mh-editor .mtable td{padding:11px 12px;border-top:1px solid var(--line-subtle);vertical-align:middle}
+.mh-editor .items td{padding:11px 12px;border-top:1px solid var(--line-subtle);vertical-align:middle}
 .mh-editor .items tbody tr{cursor:pointer}
 .mh-editor .items tbody tr:hover{background:var(--muted-bg)}
 .mh-editor .kind{font-size:12px;line-height:18px;padding:2px 8px;border-radius:4px;background:var(--accent-tint);color:var(--accent-strong);white-space:nowrap}
@@ -31,15 +31,15 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor .pill.ok{background:var(--ok-bg);color:var(--ok-fg);border-color:var(--ok-line)}
 .mh-editor .pill.warn{background:var(--warn-bg);color:var(--warn-fg);border-color:var(--warn-line)}
 .mh-editor .pill.plan{background:var(--surface);color:var(--ink3);border-color:var(--line-strong)}
-.mh-editor .pdot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.8}
+
 .mh-editor .seg2{display:inline-flex;border:1px solid var(--control-border);border-radius:6px;overflow:hidden}
 .mh-editor .seg2 button{height:32px;padding:0 12px;border:0;background:var(--surface);color:var(--ink2)}
 .mh-editor .seg2 button.on{background:var(--accent-tint);color:var(--accent-strong);font-weight:600}
-.mh-editor .src-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+
 .mh-editor .src{overflow:hidden;display:flex;flex-direction:column}
 .mh-editor .src .thumb img{width:100%;height:220px;object-fit:cover;display:block;background:var(--muted-bg)}
 .mh-editor .src-body{padding:14px 16px;display:flex;flex-direction:column;gap:4px}
-.mh-editor .spec-grid{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+
 .mh-editor .evidence{flex:1 1 360px;max-width:560px;padding:16px 18px}
 .mh-editor .values{flex:999 1 520px;min-width:0;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
 .mh-editor .photo{position:relative;margin-top:10px;border-radius:8px;overflow:hidden;background:var(--muted-bg)}
@@ -47,15 +47,11 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor .pin{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px #0005}
 .mh-editor .pin.ok{background:var(--ok-dot)}
 .mh-editor .pin.v{background:var(--accent)}
-.mh-editor .row-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.mh-editor .mtable{min-width:560px}
+
 .mh-editor .acts{display:flex;gap:6px;justify-content:flex-end}
-.mh-editor .cell-input{width:110px;padding:4px 6px;border:1px solid var(--accent);border-radius:6px;font:inherit;text-align:right}
+
 .mh-editor .code{margin:0;padding:12px 14px;background:var(--sunken);border:1px solid var(--line);border-radius:8px;font:12px/19px ui-monospace,Menlo,Consolas,monospace;overflow:auto;max-height:60vh}
-.mh-editor .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.mh-editor .kpi{padding:16px 18px;display:flex;flex-direction:column;gap:4px}
-.mh-editor .kpi b{font-family:"Inter Tight",Inter,sans-serif;font-size:24px;line-height:32px;font-weight:600}
-.mh-editor .planned-card{padding:20px;max-width:720px}
+
 .mh-editor .planned-part{padding:24px;max-width:720px;margin:0 auto}
 .mh-editor .planned-part__notes{display:flex;flex-direction:column;gap:8px;width:100%;max-width:560px;text-align:left}
 .mh-editor .editor{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 320px;grid-template-areas:"left views right"}
@@ -70,27 +66,7 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor .outline li.on{background:var(--accent-tint);color:var(--accent-strong);font-weight:600}
 .mh-editor .outline li.sub{padding-left:20px}
 .mh-editor .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
-.mh-editor .plan2d{width:100%;height:100%;display:block;touch-action:none;background:#fbfcfc;cursor:grab}
-.mh-editor .plan2d .room{fill:#f3efe6;stroke:#d8cfbd}
-.mh-editor .plan2d .label text{fill:#4a5a60;font-weight:600;pointer-events:none}
-.mh-editor .plan2d .label text.sub{font-weight:400;fill:#7b8a90}
-.mh-editor .plan2d .label text.changed{fill:#b3261e;font-weight:700}
-.mh-editor .plan2d .wall{fill:#3a474c}
-.mh-editor .plan2d .wall.partition{fill:#6d7a7f}
-.mh-editor .plan2d .wall.column{fill:#2a3336}
-.mh-editor .plan2d .wall.frozen{fill:#8a7f70}
-.mh-editor .plan2d .wall.measured{stroke:var(--ok-dot);stroke-width:calc(var(--px) * 1.5)}
-.mh-editor .plan2d .opening rect{fill:#fff;stroke:#7b8a90}
-.mh-editor .plan2d .opening.window line{stroke:#3d8fb8}
-.mh-editor .plan2d .opening.door rect{fill:#fff7e6}
-.mh-editor .plan2d .hov,.mh-editor .plan2d .hov rect{fill:#cfe2f8}
-.mh-editor .plan2d .run{fill:#5b8fd1}
-.mh-editor .plan2d .sel,.mh-editor .plan2d .sel rect{fill:var(--accent) !important;fill-opacity:.9}
-.mh-editor .plan2d .room.sel{fill-opacity:.2}
-.mh-editor .plan2d .dim{fill:var(--accent-strong);font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:calc(var(--px) * 3)}
-.mh-editor .view3d{position:absolute;inset:0}
-.mh-editor .view3d canvas{width:100%;height:100%;display:block;touch-action:none}
-.mh-editor .view-tools{position:absolute;left:10px;bottom:10px;background:#ffffffee;border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:13px}
+
 .mh-editor .dimbox{border-top:1px solid var(--line);background:var(--surface);padding:8px 12px}
 .mh-editor .dimbox form{display:flex;gap:8px;align-items:center}
 .mh-editor .dimbox label{color:var(--ink3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
@@ -124,7 +100,7 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor .inline-set button{height:32px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:6px;padding:0 10px}
 .mh-editor .err{color:var(--err-fg)}
 @media (max-width:1279px){
-.mh-editor .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+
 .mh-editor .editor{grid-template-columns:200px minmax(0,1fr) 280px}
 }
 @media (max-width:767px){
@@ -136,54 +112,31 @@ font:14px/22px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i
 .mh-editor table.items{min-width:0}
 .mh-editor .items th:nth-child(2),.mh-editor .items td:nth-child(2),.mh-editor .items th:nth-child(3),.mh-editor .items td:nth-child(3),.mh-editor .items th:nth-child(5),.mh-editor .items td:nth-child(5){display:none}
 .mh-editor .items th:first-child,.mh-editor .items td:first-child{padding-left:14px}
-.mh-editor .room-grid{grid-template-columns:minmax(0,1fr)}
+
 }
-.mh-editor .ticon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:7px;flex:none;background:var(--accent-tint);color:var(--accent-strong)}
-.mh-editor .ticon.sm{width:22px;height:22px;border-radius:5px}
-.mh-editor .ticon.lg{width:52px;height:52px;border-radius:12px}
-.mh-editor .t-survey{background:#EEF3FA;color:#163A69}
-.mh-editor .t-design{background:#ECF7F1;color:#1B5E3F}
-.mh-editor .t-interior{background:#FDF6E7;color:#7A4E00}
-.mh-editor .t-site{background:#EEF7EE;color:#2F5E1B}
-.mh-editor .t-delivery{background:#F3F0FA;color:#4B2E83}
+
 .mh-editor .items tfoot td{font-weight:600;border-top:1px solid var(--line);background:var(--sunken)}
 .mh-editor .empty{padding:24px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-.mh-editor .r-ready{color:var(--ok-fg)}
+
 .mh-editor .ribbon{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
-.mh-editor .dropzone{display:flex;align-items:center;gap:14px;border:1.5px dashed var(--line-strong);border-radius:10px;padding:16px;background:var(--surface);color:var(--ink2);flex-wrap:wrap}
-.mh-editor .dropzone.on{border-color:var(--accent);background:var(--accent-tint)}
+
 .mh-editor .src .thumb{display:block;border:0;padding:0;background:var(--muted-bg);cursor:zoom-in;width:100%}
-.mh-editor .doc-thumb{height:140px;display:flex !important;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--ink3);cursor:default !important;font-size:12px;font-weight:600}
-.mh-editor .lightbox{position:fixed;inset:0;background:rgba(17,24,39,.85);z-index:70;display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out}
-.mh-editor .lightbox img{max-width:100%;max-height:100%}
+
 .mh-editor .add-row{display:flex;gap:6px;flex-wrap:wrap}
 .mh-editor .add-row input{height:32px;padding:0 8px;border:1px solid var(--control-border);border-radius:6px;font:inherit;flex:1 1 180px}
-.mh-editor .room-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
-.mh-editor .room-plan{padding:16px 18px}
-.mh-editor .room-plan svg{width:100%;height:auto;max-height:420px;display:block;margin-top:8px}
-.mh-editor .room-poly{fill:#f3efe6;stroke:#3a474c;stroke-width:30}
-.mh-editor .room-v{fill:var(--accent)}
-.mh-editor .room-dim{fill:var(--accent-strong);font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:24}
-.mh-editor .room-grid .table-wrap .items+.items{border-top:8px solid var(--canvas)}
-.mh-editor .planned-card .row-head{margin-bottom:8px}
-.mh-editor .room-grid table.items{min-width:0}
-@media (max-width:767px){
-.mh-editor .room-grid{grid-template-columns:minmax(0,1fr)}
-}
+
 /* layout wrappers of the R0 plugin editors */
 .mh-editor{height:100%;background:var(--canvas)}
 .mh-editor .editor.floorplan{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;outline:none;height:100%}
-.mh-editor .plan-wrap{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:420px;background:#fbfcfc;border-right:1px solid var(--line)}
-.mh-editor .plan-wrap{overflow:hidden;grid-template-columns:minmax(0,1fr)}
-.mh-editor .plan-wrap svg{width:100%;height:100%;min-width:0;min-height:0;display:block}
+
 .mh-editor .inspector{background:var(--surface);overflow:auto;padding:12px 14px;font-size:13px}
 .mh-editor .readings{margin-top:12px;font-size:13px}.mh-editor .readings summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 .mh-editor .readings ul{list-style:none;padding:0;margin:6px 0}.mh-editor .readings li{padding:4px 0;border-bottom:1px solid var(--line-subtle)}
 .mh-editor .pin.sel{outline:3px solid var(--accent);outline-offset:2px}
 .mh-editor tr.on td{background:var(--accent-tint)}
-.mh-editor .page select,.mh-editor .row-head select,.mh-editor .ribbon select{height:32px;border:1px solid var(--control-border);border-radius:6px;background:var(--surface);font:inherit;padding:0 8px}
-.mh-editor .view3d{position:relative;min-height:520px;height:calc(100vh - 160px)}
-@media (max-width:767px){.mh-editor .editor.floorplan{grid-template-columns:minmax(0,1fr);grid-template-rows:60vh auto}.mh-editor .plan-wrap{border-right:0}}
+.mh-editor .page select, .mh-editor .ribbon select{height:32px;border:1px solid var(--control-border);border-radius:6px;background:var(--surface);font:inherit;padding:0 8px}
+
+@media (max-width:767px){.mh-editor .editor.floorplan{grid-template-columns:minmax(0,1fr);grid-template-rows:60vh auto}}
 /* R1 editor primitives (sdk/ui): provenance glyphs, status chips, floating value box + keypad, bottom sheet,
    context menu, shortcut sheet. Touch targets ≥ 44 px on coarse pointers. */
 .mh-editor .pglyph{display:inline-block;min-width:1em;text-align:center;font-size:13px;line-height:1;cursor:help}

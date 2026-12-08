@@ -1,4 +1,4 @@
-// ux-v2 S6c: the photos editor declares v2 chrome (no legacy ribbon) with the commands of the plan, the same in Basic
+// ux-v2 S6c: the photos editor declares v2 chrome with the commands of the plan, the same in Basic
 // and Pro, and conforms to the contract limits.
 import { describe, expect, it } from 'vitest';
 import type { EditorProps, ResolvedInputs } from '../../sdk';
@@ -20,7 +20,6 @@ async function chromeOf(plugin: typeof photos, mode: 'basic' | 'pro' = 'basic', 
 describe('photos on the v2 contract (S6c)', () => {
   it(`${photos.manifest.id}: v2 chrome, plan commands, Basic = Pro, conforms`, async () => {
     const basic = await chromeOf(photos, 'basic'), pro = await chromeOf(photos, 'pro');
-    expect(basic.legacy).toBe(false);
     expect(basic.chrome).not.toBeNull();
     expect(chromeCommandIds(basic.chrome!)).toEqual(expect.arrayContaining(['photos.add', 'photos.arrow', 'photos.text', 'photos.measure', 'photos.circle', 'photos.pin', 'photos.link', 'photos.remove', 'photos.check']));
     expect(chromeCommandIds(pro.chrome!)).toEqual(chromeCommandIds(basic.chrome!));

@@ -2335,3 +2335,115 @@ dialogs, tile rounding, Ctrl K open, stage logic – none of those files is edit
   distance as Properties (`boundary.ts fmtDist`).
 - **Section snapshot (owner decision pending):** the only failing test; exact diff: two dimension texts in
   `section SVG snapshot` – `174,3` → `174.3` and `839,3` → `839.3` (English decimal point from `sdk/drawing/units.ts`).
+
+## UXV2-S7 – cleanup (legacy UI retired, guard rails) · API changes and follow-ups
+No behaviour change for any user flow; data compatibility untouched (migrations, old command replay, contract and
+part versions stay). Every "S7" note above is either done here or listed under **Follow-ups** with the reason.
+
+**API changes (sdk)**
+- **`sdk/frame.ts` (major for out-of-tree plugins, none in-tree):** removed `EditorFrame.setRibbon` / `setStatus` and the
+  types `FrameRibbonTab`, `FrameRibbonGroup`, `FrameRibbonCommand`, `FrameStatusItem` (also from `sdk/index.ts`). No
+  editor called them since S6e; an editor declares its chrome with `useEditorChrome` (`docs/dev/editor-contract.md`).
+  `frame.notify` stays (editors use it for warnings and failures). `sdk/plugin.ts` and `sdk/chrome.ts` are unchanged
+  (contract 1.0).
+- **`sdk/conformance.ts`:** `captureChrome()` returns `{ chrome }` (the `legacy` / `ribbon` fields are gone); the
+  "editor contract" check no longer reports "legacy chrome (setRibbon)".
+- **`sdk/ui/kit`:** removed `Ribbon`, `RibbonCommand`, `RibbonGroup` (v1 kit ribbon, only the gallery used it) and the
+  kit strings `ribbon`, `expandRibbon`, `collapseRibbon`, `moreCount`. `ds/` (the S1a re-export shim) is deleted: import
+  `sdk/ui/kit` (stylesheets `sdk/ui/kit/tokens.css` + `kit.css`); the token test moved to `sdk/ui/tokens.test.ts`
+  (it imports core/, which the kit may not). `sdk/boundaries.ts`: the `ds` entry left the forbidden lists.
+
+**S7 notes above – status**
+- S1a "`ds/` … deleted in S7": **done**. S1a "`.sh-gallery*` unused": **done** (rules deleted).
+- S1b "v1 Route members (`browse`, `library`, `approvals`, `sources`) … S7 removes them": **done** – the routes are gone
+  from `Route` / `formatRoute` / `R` / `PAGES` / `railKey`; the old hashes still redirect in `parseRoute`
+  (`router.test.ts`); "Data sources" buttons navigate to `#/settings/sources` directly.
+- S2 "delete `legacyAdapter.ts`, `FrameRibbon*` members": **done**. `withMoreTools` moved to `v2/chromeLimits.ts`;
+  a part without a declaration gets the host's own chrome in `EditorHost` (Insert tab with the room templates,
+  part commands in Ctrl K, PartProps, "Ready.") – the same output the adapter gave for an empty ribbon.
+  "the `.sh-edpane*` / `.sh-pastbar` legacy rules": **partly** – `.sh-edpane__resize`, `.sh-edpane__scrim` deleted;
+  see follow-ups. "`PartProps` once every editor declares its own Properties slot": **kept** – see follow-ups.
+- S6p "`CommandPalette` … S7 may delete it": **done** (with the unused `NewWorkspaceDialog`).
+- S6b "S7 can delete `shell/editor/OptionsBar.tsx` and the `.sh-options*` CSS": **done** (the host bar rendered only
+  for options types still on the adapter; the tile layout shows its variants itself).
+- Plan S7 "CSS lint as a test": **done** – `sdk/ui/css-lint.ts` + `sdk/ui/css-lint.test.ts` (budgets per file, see below).
+  "types may not render chrome": **done** for `role="toolbar"` / `<aside>` (zero today); `role="status"` stays allowed
+  (13 local progress messages, not status bars). "`ToastProvider` stacking", "`shell/i18n/legacy.ts`", "no
+  `locale === 'pl'` ternaries / `(pl, en)` helpers": follow-ups.
+
+**Removed (dead, proven by the import graph + grep + typecheck + tests)**
+- Editor host: `shell/editor/v2/legacyAdapter.ts`, legacy ribbon / status in `chromeSlot.ts`, `shell/editor/OptionsBar.tsx`,
+  the dev-mode "Legacy chrome" badge, `ribbonExtra` / `extra` props of the frame and ribbon; `EditorFrameV2` prop
+  `legacy` → `hostOnly` (`data-chrome="host" | "v2"`, no CSS used `is-legacy`). Tests: the adapter mapping table and
+  "no lost command" suites (`v2.test.tsx`), the legacy publication test (`editorLoop.test.tsx`), the conformance
+  "reports legacy editors" case, `basic.legacy` assertions in four S6c chrome tests.
+- Shell: `CommandPalette`, `NewWorkspaceDialog` (`overlays.tsx`), `BrowsePage` (`pages/hubs.tsx`), `InputDots`,
+  `folderNameError` (`common.tsx`), `LIBRARY_TYPE`, `snapEx`, `fmtNumber`, `routeWorkspace`, `BrowseTab`; unreachable
+  modules `shell/recommend.ts`, `shell/updateAll.tsx`, `shell/statusReason.ts` (+ its test), `doc/store.ts` (v1 editor
+  store), `config.ts`, `types/floorplan/geometry.ts` (ported to the kernel long ago).
+- Floor plan phone branch: `useIsPhone` use, the keypad button, the phone hint, `is-phone` class and fit padding, the
+  phone-sheet insets (`types/floorplan/editor/Editor.tsx`, two `editor.css` rules) – the editor never renders on a phone
+  outside the S6p viewer, where `useIsPhone()` is false.
+- CSS: rules whose every selector names a class nothing renders any more – `.sh-gallery*`, `.sh-options*`, `.sh-att*`,
+  `.sh-wscard*`, `.sh-typecard*`, `.sh-flow*`, `.sh-wshead*`, `.sh-dots*`, `.sh-pal__input` and other v1 page classes
+  (`pages.css`, `base.css`, `chrome.css`, `editor.css`, `phone.css`), the kit ribbon (`.ds-ribbon*`, `.ds-rcmd*`), 29 v1
+  editor classes in `sdk/ui/editors.css` (`.kpis`, `.plan2d`, `.dropzone`, `.lightbox`, …). Classes built at runtime
+  (`is-${tone}`, `ds-btn--${variant}`, `pj-state--…`) were kept.
+- i18n: 244 keys nothing referenced by app code (221 legacy `[pl, en]` tuples – v1 home, browse, tabs, ribbon, save, palette …; 23
+  v2 keys incl. `ed2.legacy*`).
+
+**Guard rails (run with `npm test`, so in CI)**
+- `src/deadcode.test.ts`: (1) import graph – every module is reachable from an entry (index.html, shell-demo.html, dev
+  harness pages, `scripts/*`, `src/**/*.mjs`) or a test, else it is deleted or listed in `KEPT_UNREACHABLE` with a reason;
+  (2) every shell i18n key is referenced.
+- `src/sdk/ui/css-lint.test.ts`: colour literals outside `tokens.css`, `!important`, px heights / font sizes / radii,
+  type-prefix selectors in `types/**`, `.sh-`-style prefixes in `shell/css`, legacy chrome classes (`.btn`, `.icon-btn`,
+  `.toolbar`, `.inspector`, `.status-bar`) – budgets per file are today's counts (may go down, never up; a new stylesheet
+  starts at zero); each rule has a seeded-violation test.
+- `docs/dev/deadcode/unused-exports.cjs` (dev tool, not CI, ≈ 20 s): ts-prune-like list of unused / test-only exports.
+
+**Kept, with the reason**
+- `PartProps` – the Properties of parts without a declaration (planned / unknown types) and of the phone viewer for them.
+- `.mh-editor .btn` / `.icon-btn` aliases (`kit.css`, `editors.css`) – 12 call sites in `types/model/editor/Panels.tsx`,
+  `types/floorplan/editor/RoomHeight.tsx`, `sdk/ui/InspectorRows.tsx`, `sdk/ui/FloatingValueBox.tsx`. Swapping them for
+  `ds-btn` changes the cascade (`.mh-editor .btn.sm` 0-3-0 beats `.ds-root button { font: inherit }`; `.ds-btn--sm`
+  does not), so it is a visual change, not a deletion. Budgeted at today's count by the lint (`legacyTsx`).
+- `.sh-edpane` / `.sh-edpane.is-overlay` / `.sh-pastbar` – still on the v2 pane and the past-version bar.
+- Kit `ToastProvider` stack – the flows dev harness (`shell/flows/dev/harness.tsx`) renders toasts without a sink.
+- `doc/commands.ts`, `doc/migrate.ts` – v1 document command replay and the document/1 → 2 migration (data
+  compatibility; owner decides); `commands/index.ts`, `store/index.ts` – public barrels. All four are in
+  `KEPT_UNREACHABLE`.
+- `sdk/ui` `useIsPhone`, `BottomSheet`, `FloatingValueBox` phone mode – plugin-facing API, no in-tree phone caller now.
+
+**Follow-ups (not S7: each is a visible change or needs a decision)**
+1. Replace `.btn` / `.icon-btn` in the four files above with kit `Button` / `IconButton` and drop the aliases (visual
+   check of the model and floor plan panels; then lower the `legacyTsx` budgets to 0).
+2. Fold `.sh-edpane` rules into `.ev2-pane` (host-canvas e2e to confirm the canvas share).
+3. `shell/i18n/legacy.ts` (354 `[pl, en]` tuples still used by v1 screens: workspace tabs, canvas, IO panel, history …)
+   – move to English-only keys when those screens are redone; then the i18n test for `locale === 'pl'` ternaries.
+4. Kit `ToastProvider` stacking – delete once the flows dev harness passes a sink.
+5. Lower the CSS budgets file by file (colours in `types/survey/capture/capture.css` 129, `shell/mapping/mapping.css` 69).
+6. Remove `useIsPhone` / `BottomSheet` / the `FloatingValueBox` phone mode from `sdk/ui` with a deprecation note
+   (plugin-facing API; nothing in-tree uses the phone paths).
+7. `doc/commands.ts` / `doc/migrate.ts`: owner decision whether document/1 bundles still need to load.
+8. Small unused helpers outside the UI (`sdk/ui/geom2d.ts boxGrow/boxValid/centroid`, `sdk/ui/snaps.ts SNAP_KINDS`,
+   `shell/mapping/plan.ts planValue`, `sdk/pdfData.ts PDF_DATA_COUNTS`, `sdk/drawing/sheetPrims.ts hatchLabel`) – see
+   `docs/dev/deadcode/unused-exports.cjs`.
+- **Review round (S7):**
+  - `shell/css/phone.css`: `.sh-ph--viewer .sh-ph__main { overflow: hidden; }` restored (the class is built at runtime,
+    `sh-ph--${screen}` in `shell/phone/PhoneShell.tsx`). A rescan of every template-built class prefix found no other
+    rule deleted by mistake. The scan is now a dev tool with an allow-list of runtime prefixes:
+    `docs/dev/deadcode/unused-css.mjs` (`RUNTIME_PREFIXES`, plus automatic detection of `` `x-${…}` `` / `'x-' +`).
+  - `src/deadcode.test.ts`: reachability is from the app's entries only; a module reached only from tests is reported
+    unless it is a test helper by name (fixture(s), test-helpers, test-utils, testkit, fuzz, `__tests__/`) or is in
+    `KEPT` with a reason (now also `doc/expr.ts`, `kernel/measure/narrow.ts` – E04-F02-S05 not wired yet, the
+    conformance / boundary / CSS-lint kits, `runtime/fakes.ts`, `migrate/synthetic.ts`, `shell/sources/index.ts`).
+    Comments are stripped by a small lexer before matching (strings, template literals, regex literals kept);
+    multi-line imports and template-literal dynamic imports (glob over the matching files) are handled; parser tests
+    for each form. The i18n check ignores test files: `nav.workspaces`, `nav.settings`, `wsp.connections` (used only by
+    `shell/i18n.test.ts`) are deleted and the test uses live keys. `types/floorplan/plan-data.ts` (legacy view for the
+    R0 editor, test-only) and the `PlanData` type are deleted with their test case.
+  - `src/sdk/ui/css-lint.test.ts`: the count must equal the budget ("lower BUDGET[file].rule to n" when a file got
+    cleaner); budget entries of files that no longer exist fail; `selectorsOf` splits only on top-level commas (not
+    inside `:is()` / `:not()` / `:where()` / `:has()` or attribute values) – tests for each.
+

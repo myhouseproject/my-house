@@ -4,7 +4,7 @@
 import { bindUndo } from '../undoBind';
 import { Fragment, useEffect, useState } from 'react';
 import type { ComponentId } from '../../core/model';
-import { Button, EmptyState, I, Pill, Skeleton, useToast } from '../../ds';
+import { Button, EmptyState, I, Pill, Skeleton, useToast } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { fmtDate, fmtDateTime } from '../format';
 import { R } from '../router';

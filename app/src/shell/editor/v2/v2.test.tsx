@@ -1,5 +1,4 @@
-// v2 editor frame (ux-v2 plan S2): legacy adapter mapping table, "no lost command" for every real editor, host
-// limits, pane switcher, ribbon roles and keyboard, status bar live region, on-object toolbar placement, tool
+// v2 editor frame (ux-v2 plan S2): host limits, pane switcher, ribbon roles and keyboard, status bar live region, on-object toolbar placement, tool
 // letters, Check pane grouping and Ctrl K publishing. Node only: markup via react-dom/server, keyboard via a small
 // shallow renderer that drives the component's own hooks (same approach as sdk/ui/kit/kit.test.tsx).
 import * as React from 'react';
@@ -7,13 +6,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Problem } from '../../../core/model';
-import type { EditorProps, LoadedComponent, ResolvedInputs } from '../../../sdk/types';
-import type { FrameRibbonGroup, FrameRibbonTab } from '../../../sdk/frame';
 import { chromeCommandIds, type ChromeCommand, type EditorChrome } from '../../../sdk/chrome';
-import { BUILTIN_TYPES } from '../../../sdk/catalog';
-import { captureChrome } from '../../../sdk/conformance';
-import { computeContext } from '../../../sdk/compute';
-import { adaptLegacy, legacyCommandIds, type LegacyLabels } from './legacyAdapter';
 import { enforceLimits } from './chromeLimits';
 import { PaneSwitcher, nextPane } from './PaneSwitcher';
 import { clampPaneWidth, defaultPaneWidth } from './EditorFrameV2';
@@ -51,94 +44,7 @@ beforeAll(() => {
   vi.spyOn(console, 'error').mockImplementation((m: unknown, ...rest: unknown[]) => { if (!String(m).includes('useLayoutEffect does nothing on the server')) err(m, ...rest); });
 });
 
-const LABELS: LegacyLabels = { tools: 'Tools', insert: 'Insert', check: 'Check', moreTools: 'More tools', viewOptions: 'View options', notNow: 'Not now.', readOnly: 'Past version.', ready: 'Ready.' };
 const icon = 'M4 4h16v16H4z';
-const fc = (id: string, o: Partial<{ disabled: boolean; active: boolean; shortcut: string }> = {}) => ({ id, label: id.toUpperCase(), icon, onClick: () => undefined, ...o });
-const group = (id: string, ids: string[]): FrameRibbonGroup => ({ id, label: id, commands: ids.map(x => fc(x)) });
-const legacy = (tabs: FrameRibbonTab[], home: FrameRibbonGroup[], extra: Partial<Parameters<typeof adaptLegacy>[0]> = {}) =>
-  adaptLegacy({ tabs, home, status: [], readOnly: false, labels: LABELS, props: { render: () => null }, canvasSummary: 'Plan', ...extra });
-
-describe('legacy adapter – mapping table', () => {
-  it('home groups → "Tools": 7 visible commands, the rest in "More tools"; groups become separators', () => {
-    const c = legacy([], [group('draw', ['select', 'wall', 'room', 'opening']), group('modify', ['move', 'copy', 'rotate', 'mirror', 'array'])]);
-    expect(c.tabs.map(t => t.label)).toEqual(['Tools']);
-    const cmds = c.tabs[0].commands;
-    expect(cmds.slice(0, 7).map(x => x.id)).toEqual(['select', 'wall', 'room', 'opening', 'move', 'copy', 'rotate']);
-    expect(cmds[4].groupStart).toBe(true);
-    expect(cmds[7]).toMatchObject({ kind: 'menu', label: 'More tools' });
-    expect(cmds[7].items!.map(x => x.id)).toEqual(['mirror', 'array']);
-  });
-  it('insert → Insert, analyze → Check, own tab ids → own tabs, view → view bar "View options"', () => {
-    const c = legacy([
-      { id: 'plumbing', label: 'Plumbing', groups: [group('g', ['water', 'drain'])] },
-      { id: 'insert', label: 'Wstaw', groups: [group('g', ['dimension', 'text'])] },
-      { id: 'analyze', label: 'Analiza', groups: [group('g', ['heights-a'])] },
-      { id: 'view', label: 'Widok', groups: [group('g', ['fit', 'snaps'])] },
-    ], []);
-    expect(c.tabs.map(t => [t.id, t.label])).toEqual([['plumbing', 'Plumbing'], ['insert', 'Insert'], ['check', 'Check']]);
-    expect(c.viewBar?.items).toHaveLength(1);
-    const v = c.viewBar!.items[0];
-    expect(v.type === 'menu' && v.label).toBe('View options');
-    expect(v.type === 'menu' && v.commands.map(x => x.id)).toEqual(['fit', 'snaps']);
-  });
-  it('more than 3 tabs: the extra commands join the last tab\'s "More tools" – nothing is lost', () => {
-    const tabs = ['a', 'b', 'c', 'd'].map(x => ({ id: `bath-${x}`, label: x, groups: [group('g', [`${x}1`, `${x}2`])] }));
-    const c = legacy(tabs, [group('home', ['select'])]);
-    expect(c.tabs).toHaveLength(3);
-    expect(chromeCommandIds(c)).toEqual(expect.arrayContaining(legacyCommandIds(tabs, [group('home', ['select'])])));
-  });
-  it('disabled commands get a reason; read-only disables everything with the read-only reason; status → hint + facts', () => {
-    const c = legacy([], [{ id: 'g', label: 'g', commands: [fc('a', { disabled: true }), fc('b', { active: true, shortcut: 'W' })] }], { status: [{ id: 'h', text: 'Click to start a wall.' }, { id: 's', text: '1:50' }] });
-    expect(c.tabs[0].commands[0].disabled).toEqual({ reason: 'Not now.' });
-    expect(c.tabs[0].commands[1]).toMatchObject({ active: true, shortcut: 'W' });
-    expect(c.status).toEqual({ hint: 'Click to start a wall.', facts: [{ id: 's', text: '1:50' }] });
-    const ro = legacy([], [group('g', ['a'])], { readOnly: true });
-    expect(ro.tabs[0].commands[0].disabled).toEqual({ reason: 'Past version.' });
-    expect(legacy([], []).status.hint).toBe('Ready.');
-  });
-  it('host extras: Ctrl K commands land in `more`, templates in the Insert tab', () => {
-    const more: ChromeCommand[] = [{ id: 'part.rename', label: 'Rename part…', icon, run: () => undefined }];
-    const tpl: ChromeCommand[] = [{ id: 'tpl-bath', label: 'Bathroom for R07', icon, run: () => undefined }];
-    const c = legacy([], [group('g', ['a'])], { more, insertExtras: tpl });
-    expect(c.more?.map(x => x.id)).toEqual(['part.rename']);
-    expect(c.tabs.find(t => t.id === 'insert')?.commands.map(x => x.id)).toEqual(['tpl-bath']);
-  });
-});
-
-// every real editor: whatever it publishes through setRibbon is reachable in the adapted chrome AND in Ctrl K
-describe('legacy adapter – no lost command in any real editor', () => {
-  const project = (lc: LoadedComponent) => ({ workspace: { schema: 'myhouse.workspace/1' as const, id: lc.component.workspace, name: 'Demo', kind: 'sandbox' as const, units: { length: 'mm' as const, area: 'm2' as const, currency: 'PLN' }, stage: 'concept', folders: [], settings: {}, roles: [] }, components: { [lc.component.id]: lc } });
-  for (const plugin of BUILTIN_TYPES.filter(p => p.manifest.maturity !== 'planned')) {
-    it(plugin.manifest.id, async () => {
-      const mod = await plugin.ui.editor();
-      const cases = plugin.fixtures ? (await plugin.fixtures()).cases : [];
-      let published = 0;
-      for (const c of cases) {
-        const outputs: Record<string, unknown> = {};
-        for (const [port, def] of Object.entries(plugin.outputs)) { try { outputs[port] = def.compute(computeContext(plugin, c.component), c.component.parts, c.inputs as ResolvedInputs); } catch { /* not needed */ } }
-        const props = { component: c.component, status: undefined, inputs: c.inputs, outputs, locale: 'en', dispatch: () => undefined, selection: [], select: () => undefined, project: project(c.component), blobUrl: (p: string) => p } as unknown as EditorProps;
-        const cap = await captureChrome(mod.default, props, 'basic');
-        if (cap.chrome || !cap.ribbon) continue;
-        published++;
-        const adapted = enforceLimits(legacy(cap.ribbon.tabs, cap.ribbon.home), 'More tools', 'View options');
-        const ids = legacyCommandIds(cap.ribbon.tabs, cap.ribbon.home);
-        expect(chromeCommandIds(adapted), `${plugin.manifest.id} / ${c.name}`).toEqual(expect.arrayContaining(ids));
-        const palette = chromeToActive(adapted, 'en', { more: 'This part', object: 'More', view: 'View', check: 'Check' }).map(x => x.id);
-        expect(palette, `${plugin.manifest.id} / ${c.name} in Ctrl K`).toEqual(expect.arrayContaining(ids));
-        expect(adapted.tabs.length).toBeLessThanOrEqual(3);
-        for (const t of adapted.tabs) expect(t.commands.filter(x => x.kind !== 'menu').length, t.id).toBeLessThanOrEqual(7);
-      }
-      // these editors publish their ribbon from an effect that runs without a DOM; the others are covered by e2e
-      // (myhouse.floorplan declares v2 chrome since S3 – covered by types/floorplan/editor/chrome.test.tsx; myhouse.site since
-      // S4b – types/site/ui/chrome.test.tsx; myhouse.model since S4a – types/model/editor/chrome.test.tsx)
-      // (the interiors types – furnishing, kitchen, bathroom, lighting, plumbing – declare v2 chrome since S6a through
-      // sdk/ui/interiors, covered by sdk/ui/interiors/interiors.test.tsx; no editor publishes a legacy ribbon any more)
-      expect(published, 'no legacy ribbon left').toBe(0);
-      if (process.env.V2_DEBUG) console.log(plugin.manifest.id, published);
-    }, 30_000);
-  }
-});
-
 describe('host limits (chromeLimits.enforceLimits)', () => {
   const cmd = (i: number): ChromeCommand => ({ id: `p.c${i}`, label: `C${i}`, icon, run: () => undefined });
   const base: EditorChrome = { tabs: [], panes: { props: { render: () => null } }, status: { hint: '' }, canvasSummary: 'x' };
@@ -345,20 +251,18 @@ void createElement;
 
 describe('chrome slot – publications tagged by part', () => {
   const ch = (hint: string): EditorChrome => ({ tabs: [{ id: 't', label: 'T', commands: [] }], panes: { props: { render: () => null } }, status: { hint }, canvasSummary: hint });
-  it('switching between two parts of one type keeps the new part\'s chrome and ribbon whatever the effect order', () => {
+  it('switching between two parts of one type keeps the new part\'s chrome whatever the effect order', () => {
     const s = createChromeSlot(f => f());
     s.use('w/plan-a');
-    s.setChrome('w/plan-a', ch('A')); s.setRibbon('w/plan-a', [{ id: 'x', label: 'X', groups: [] }], []);
+    s.setChrome('w/plan-a', ch('A'));
     expect(s.shape().chrome?.status.hint).toBe('A');
     // part B of the same type: the new frame publishes BEFORE the host selects the part (child effects first) …
-    s.setChrome('w/plan-b', ch('B')); s.setRibbon('w/plan-b', [{ id: 'y', label: 'Y', groups: [] }], []);
+    s.setChrome('w/plan-b', ch('B'));
     s.use('w/plan-b');
     expect(s.shape().chrome?.status.hint).toBe('B');
-    expect(s.shape().ribbon.tabs.map(x => x.id)).toEqual(['y']);
-    // … and the old frame's late clear (unmount) or publication is ignored
-    s.setChrome('w/plan-a', null); s.setRibbon('w/plan-a', [], []);
+    // … and the old frame's late clear (unmount) is ignored
+    s.setChrome('w/plan-a', null);
     expect(s.shape().chrome?.status.hint).toBe('B');
-    expect(s.shape().ribbon.tabs.map(x => x.id)).toEqual(['y']);
   });
   it('the same object again only ticks the pane; a new object changes the shape; anchors are coalesced per frame', () => {
     const frames: (() => void)[] = [];

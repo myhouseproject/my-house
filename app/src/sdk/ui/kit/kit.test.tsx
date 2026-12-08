@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  CatalogGrid, Disclosure, Field, FieldList, ListRows, Menu, NumberField, PageStrip, Pane, Pill, RemarkCard, Ribbon, Segmented, StateView, Tabs,
+  CatalogGrid, Disclosure, Field, FieldList, ListRows, Menu, NumberField, PageStrip, Pane, Pill, RemarkCard, Segmented, StateView, Tabs,
   Toolbar, KIT_STRINGS_EN, menuKey, remarkKindOf, rovingIndex, setKitStrings, type ToolbarItem,
 } from './index';
 import KitGallery from './Gallery';
@@ -310,15 +310,10 @@ describe('StateView and RemarkCard', () => {
 describe('default labels are English (kit string table), overridable', () => {
   it('replaces the former Polish defaults', () => {
     expect(html(<Pill onRemove={() => undefined}>x</Pill>)).toContain('aria-label="Remove"');
-    expect(html(<Ribbon groups={[{ id: 'g', label: 'G', commands: [{ id: 'wall', label: 'Wall', icon: 'M0 0' }] }]} />)).toContain('role="toolbar" aria-label="Ribbon"');
     expect(html(<Pane title="Properties" onToggle={() => undefined}>x</Pane>)).toContain('aria-label="Collapse the pane"');
     expect(html(<Pane title="Properties" collapsed onToggle={() => undefined}>x</Pane>)).toContain('aria-label="Expand the pane: Properties"');
     const all = JSON.stringify(Object.values(KIT_STRINGS_EN).map(v => (typeof v === 'function' ? v(1 as never, '' as never, '' as never) : v)));
     expect(all).not.toMatch(/[ąćęłńóśźż]|Usuń|Zamknij|Wstążka|panel/i);
-  });
-  it('keeps the e2e hooks: data-testid="rcmd-<id>" on ribbon commands', () => {
-    expect(html(<Ribbon groups={[{ id: 'g', label: 'G', commands: [{ id: 'wall', label: 'Wall', icon: 'M0 0' }] }]} />)).toContain('data-testid="rcmd-wall"');
-    expect(html(<Ribbon overflow groups={[{ id: 'g', label: 'G', commands: [{ id: 'wall', label: 'Wall', icon: 'M0 0' }] }]} />)).toContain('data-testid="rcmd-wall"');
   });
   it('setKitStrings installs a translation; missing keys fall back to English', () => {
     setKitStrings({ remove: 'Usuń' });

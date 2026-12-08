@@ -3,8 +3,8 @@
 import { isMappable } from '../../engine/fieldmap';
 import { contracts } from '../../contracts/index';
 import type { ComponentId, ComponentStatus, Freshness, ProjectState, RefreshPolicy } from '../../core/model';
-import type { CategoryId, DataTypeId } from '../../ds/tokens';
-import { dataTypeOf } from '../../ds/tokens';
+import type { CategoryId, DataTypeId } from '../../sdk/ui/kit/tokens';
+import { dataTypeOf } from '../../sdk/ui/kit/tokens';
 import type { Localized, TypeRegistry } from '../../sdk/plugin';
 import { parseContractRef, satisfies } from '../../contracts/types';
 import { bridge } from '../../engine/adapters';

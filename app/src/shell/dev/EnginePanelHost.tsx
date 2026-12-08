@@ -1,7 +1,7 @@
 // Engine dev panel host (E38-F03-S04): developer mode toggle (Ctrl Shift D) and the floating button; the panel itself
 // is loaded on demand (shell bundle budget).
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { I, IconButton } from '../../ds';
+import { I, IconButton } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 
 const EnginePanel = lazy(() => import('./EnginePanel').then(m => ({ default: m.EnginePanel })));

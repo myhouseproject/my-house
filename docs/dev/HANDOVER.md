@@ -1,6 +1,7 @@
 # Handover — how this project is run (for a coordinator or a new session)
 
-State as of 2026-12-08, main at or after PR #96. Read this together with `AGENTS.md`,
+State as of 2026-12-08, main at or after PR #97; S7 cleanup on branch `v2/s7-cleanup` (pushed, waiting for review
+and merge). Read this together with `AGENTS.md`,
 `docs/design/ux-v2.md`, `docs/design/ux-v2-plan.md`, `docs/design/backlog-v2.csv` and `docs/dev/editor-contract.md`.
 
 ## Where we are
@@ -13,7 +14,10 @@ State as of 2026-12-08, main at or after PR #96. Read this together with `AGENTS
   - halls count as usable area (#95);
   - the boot bundle trim (#96).
 - **Still to do for V2.0, in order:**
-  1. **S7 cleanup:** retire the legacy UI code. See `docs/dev/LEGACY_RETIREMENT.md` and the S7 section of the plan.
+  1. **S7 cleanup: done on `v2/s7-cleanup`** (review, then merge). Legacy adapter, `ds/`, kit Ribbon, options bar,
+     phone palette, v1 routes, dead CSS and 244 unused string keys removed; CSS lint and dead-code guards in vitest.
+     What was kept and the follow-ups: `docs/dev/INTERFACE_REQUESTS.md` › "UXV2-S7 – cleanup",
+     `docs/dev/LEGACY_RETIREMENT.md`.
   2. **A final home-architect acceptance run** (`home-architect` agent) against the V2.0 exit criteria in `backlog-v2-summary.md`.
   3. **Release V2.0.**
 - **Next, V2.1:** start with epic **E35 External sources**. The first two connectors are a generic feed-file connector
@@ -34,7 +38,7 @@ State as of 2026-12-08, main at or after PR #96. Read this together with `AGENTS
 - **Merging:** merge PRs once CI is green, without asking the owner. Push with `git -c push.negotiate=true push`;
   create and merge PRs with `gh api`.
 - **Every stage must pass all the gates:**
-  - typecheck, vitest and build;
+  - typecheck, vitest and build (vitest includes the S7 guards: `src/deadcode.test.ts`, `src/sdk/ui/css-lint.test.ts`);
   - `bundle-size.mjs` (boot ≤ 310 KB gz, each `types/*` folder ≤ 28 KB, shell ≤ 300 KB);
   - e2e on desktop and on phone;
   - the a11y audit with zero violations;

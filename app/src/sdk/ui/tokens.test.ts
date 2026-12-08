@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { Freshness as CoreFreshness } from '../core/model';
-import { CATEGORIES, COLORS, CONTRAST_PAIRS, DATA_TYPES, FRESHNESS, LAYOUT, dataTypeOf, type Freshness } from './tokens';
+import type { Freshness as CoreFreshness } from '../../core/model';
+import { CATEGORIES, COLORS, CONTRAST_PAIRS, DATA_TYPES, FRESHNESS, LAYOUT, dataTypeOf, type Freshness } from './kit/tokens';
 
-// The token source is sdk/ui/kit/tokens.css (ux-v2 plan S1a); ds/tokens.css is an @import shim.
-const css = readFileSync(new URL('../sdk/ui/kit/tokens.css', import.meta.url), 'utf8');
+// The token source is sdk/ui/kit/tokens.css (ux-v2 plan S1a).
+const css = readFileSync(new URL('./kit/tokens.css', import.meta.url), 'utf8');
 const cssVar = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1].trim();
 
 /** WCAG 2.x relative luminance / contrast ratio of two #RRGGBB colours. */

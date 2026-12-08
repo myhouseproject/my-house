@@ -19,8 +19,7 @@
 .sh-io__reason { flex-basis: 100%; font-size: 12px; color: var(--danger-fg); line-height: 1.35; }
 
 .sh-edpane { position: relative; }
-.sh-edpane__resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 5; }
-.sh-edpane__resize:hover, .sh-edpane__resize:focus-visible { background: var(--sel-fill); outline: none; box-shadow: inset 2px 0 0 var(--accent); }
+
 .sh-pastbar, .sh-edheaderr, .sh-conflictbar { padding: 8px 12px 0; flex: none; }
 .sh-conflictbar { padding: 8px 24px 0; }
 
@@ -42,16 +41,6 @@
 .sh-io__shadow { flex-basis: 100%; font-size: 12px; color: var(--warning-fg); }
 
 /* ---- R2 options A/B/C switcher (E08-F03-S01) ---- */
-.sh-options { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
-.sh-options__group { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
-.sh-options__opt { display: inline-flex; gap: 6px; align-items: baseline; min-height: 32px; min-width: 32px; padding: 0 10px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.sh-options__opt + .sh-options__opt { border-left: 1px solid var(--line); }
-.sh-options__opt.is-on { background: var(--accent-tint); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
-.sh-options__opt:focus-visible { box-shadow: var(--focus-ring); }
-.sh-options__id { font-variant-numeric: tabular-nums; }
-.sh-options__name { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85em; }
-.sh-options__summary { font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
-@media (max-width: 767px) { .sh-options__summary, .sh-options__name { display: none; } }
 
 /* ---- R2 field mapping (E04-F02-S07) ---- */
 .sh-fmap { display: grid; gap: var(--s-3); }
@@ -107,8 +96,6 @@
 
 /* ---- R2 tablet layout (E34-F01-S02): panes overlay the canvas below 1024 px ---- */
 .sh-edpane.is-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 25; background: var(--surface); box-shadow: var(--float-shadow); }
-.sh-edpane.is-overlay .sh-edpane__resize { display: none; }
-.sh-edpane__scrim { position: absolute; inset: 0; z-index: 24; background: var(--overlay); border: 0; padding: 0; cursor: default; }
 
 /* ---- R2 type templates (D-R2-05/12) ---- */
 .sh-templates { display: grid; gap: var(--s-2); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); margin-bottom: var(--s-3); }
@@ -127,8 +114,6 @@
 .sh-modes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); background: var(--info-bg); border-bottom: 1px solid var(--line); }
 .sh-modes__lead { font-weight: 600; }
 .sh-import__preview { display: grid; gap: var(--s-2); margin: var(--s-2) 0; }
-.sh-statusbtn { all: unset; cursor: pointer; border-radius: 999px; }
-.sh-statusbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* =====================================================================================================================
    ux-v2 S2 – the editor frame (EditorFrameV2): ribbon → [canvas | one pane | pane switcher] → status bar.

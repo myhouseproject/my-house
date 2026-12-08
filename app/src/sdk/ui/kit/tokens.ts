@@ -2,7 +2,7 @@
 // with glyph shapes, freshness → status pill. Design: docs/design/ux.md §2.4, §7.1, §7.4; ux-v2.md §12.
 // Part of the kit (sdk/ui/kit): imports nothing outside sdk/ and React (sdk/boundaries.ts).
 
-/** Port/part freshness. Structurally identical to core/model `Freshness` (ds/tokens.test.ts asserts it); declared
+/** Port/part freshness. Structurally identical to core/model `Freshness` (sdk/ui/tokens.test.ts asserts it); declared
  *  here so the kit does not import core/. */
 export type Freshness = 'fresh' | 'stale' | 'pinned-behind' | 'computing' | 'error' | 'blocked' | 'to_verify' | 'planned' | 'incomplete';
 
@@ -31,7 +31,7 @@ export const SHAPE = { radiusCard: 10, radiusControl: 6, radiusPill: 999, contro
 export const LAYOUT = { topbarH: 48, railW: 72, railWEditor: 48, ribbonTabsH: 36, ribbonH: 40, commandH: 32, paneW: 320, paneMinW: 260, paneMaxW: 640, paneSwitcherW: 72, statusBarH: 24, segmentedH: 26 } as const;
 
 /** Text/background and boundary pairs the product relies on, with the WCAG minimum each must meet
- *  (ds/tokens.test.ts computes every ratio). 4.5 = body text (1.4.3), 3 = large text / non-text (1.4.11). */
+ *  (sdk/ui/tokens.test.ts computes every ratio). 4.5 = body text (1.4.3), 3 = large text / non-text (1.4.11). */
 export const CONTRAST_PAIRS: { fg: keyof typeof COLORS; bg: keyof typeof COLORS; min: number; use: string }[] = [
   { fg: 'ink', bg: 'surface', min: 4.5, use: 'body text' },
   { fg: 'ink', bg: 'canvas', min: 4.5, use: 'body text on the canvas' },

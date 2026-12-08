@@ -1,52 +1,15 @@
 /* my-house shell – pages, workspace, new component sheet, connections canvas, workflow strip (S5). Split from shell/shell.css (ux-v2 S0, pure move); imported from shell/main.tsx in order base, chrome, pages, editor, phone. */
 /* ---------- pages ---------- */
 .sh-page { padding: 24px 32px 48px; max-width: 1240px; width: 100%; display: flex; flex-direction: column; gap: 20px; }
-.sh-page--wide { max-width: none; }
+
 .sh-pagehead { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .sh-lead { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; line-height: 22px; max-width: 720px; }
 section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; align-items: center; }
-.sh-attgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
-.sh-att { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.sh-att p { margin: 0; color: var(--ink-2); font-size: 13px; }
-.sh-att__title { display: flex; gap: 8px; align-items: center; font: 600 15px/20px var(--font-display); }
-.sh-att__glyph { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; font-size: 13px; }
-.sh-att--warning .sh-att__glyph { background: var(--warning-bg); color: var(--warning-fg); }
-.sh-att--danger .sh-att__glyph { background: var(--danger-bg); color: var(--danger-fg); }
-.sh-att--accent .sh-att__glyph { background: var(--accent-tint); color: var(--accent-strong); }
-.sh-wsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
-.sh-wscard { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); }
-.sh-wscard__name { display: block; font: 600 15px/20px var(--font-display); }
-.sh-wscard__meta { display: block; font-size: 12px; color: var(--ink-3); }
-.sh-wscard__warn { display: block; font-size: 12px; color: var(--warning-fg); margin-top: 2px; }
-.sh-wscard--new { justify-content: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-card); background: none; color: var(--ink-2); font-weight: 500; min-height: 74px; cursor: pointer; }
-.sh-wscard--new:hover { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-tint); }
+
 .sh-tablecard { padding: 0; overflow: hidden; }
-.sh-tablecard__head { padding: 4px 12px 0; border-bottom: 1px solid var(--line); }
-.sh-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.sh-chip { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 500; cursor: pointer; }
-.sh-chip:hover { border-color: #B9C0CA; }
-.sh-chip.is-on { background: var(--accent-tint); color: var(--accent-strong); border-color: #C5D6EC; font-weight: 600; }
-.sh-typegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; }
-.sh-typecard { display: flex; flex-direction: column; gap: 8px; align-items: stretch; font: inherit; color: inherit; padding: 14px; }
-.sh-typecard__head { display: flex; align-items: center; gap: 10px; }
-.sh-typecard__name { flex: 1; font: 600 15px/20px var(--font-display); min-width: 0; }
-.sh-typecard__desc { color: var(--ink-2); font-size: 13px; line-height: 18px; min-height: 36px; }
-.sh-typecard__ports { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; }
-.sh-typecard__pg { display: inline-flex; gap: 4px; align-items: center; }
+
 .sh-portlabel { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.sh-dots { display: inline-flex; align-items: center; gap: 4px; }
-.sh-dots__n { font-size: 12px; color: var(--ink-3); margin-left: 4px; }
-.sh-namecell { display: flex; flex-direction: column; }
-.sh-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sh-filters .ds-select { min-width: 170px; }
-.sh-listfoot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; color: var(--ink-3); font-size: 13px; }
-.sh-folderpath { display: flex; align-items: center; gap: 2px; font-size: 14px; flex-wrap: wrap; }
-.sh-folderpath a { color: var(--accent); text-decoration: none; }
-.sh-folderpath .ds-btn { margin-left: 8px; }
-.sh-split { display: flex; gap: 16px; align-items: flex-start; }
-.sh-detail { width: 340px; flex: none; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 0; }
-.sh-detail__ports { display: flex; flex-direction: column; gap: 4px; }
-.sh-detail__list { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
+
 .sh-section { display: flex; flex-direction: column; gap: 12px; }
 .sh-section__head { display: flex; align-items: center; gap: 8px; }
 .sh-danger { border-color: var(--danger-line); }
@@ -54,18 +17,8 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-changes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 .sh-changes li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .sh-changes li:last-child { border-bottom: 0; }
-.sh-gallery { display: flex; flex-direction: column; gap: 16px; }
-.sh-gallery .ds-card { display: flex; flex-direction: column; gap: 12px; }
-.sh-gallery__dt { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 8px; font-size: 13px; }
-.sh-gallery__dt code { color: var(--muted); font-size: 11px; }
-.sh-gallery__inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 
 /* ---------- workspace ---------- */
-.sh-wspage { display: flex; flex-direction: column; min-height: 100%; }
-.sh-wspage.is-canvas { height: 100%; min-height: 0; }
-.sh-wshead { background: var(--surface); border-bottom: 1px solid var(--line); padding: 14px 32px 0; display: flex; flex-direction: column; gap: 8px; flex: none; }
-.sh-wshead__row { display: flex; align-items: center; gap: 12px; }
-.sh-wshead__desc { margin: 0; font-size: 13px; color: var(--ink-3); }
 
 /* ---------- new component sheet ---------- */
 .sh-steps { display: flex; align-items: center; list-style: none; margin: 8px 0 0; padding: 0; gap: 0; }
@@ -179,35 +132,15 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 @media (max-width: 1100px) { .sh-cv__hint { display: none; } }   /* S5: v1 .sh-search / .sh-brand rules removed (chrome.css owns them) */
 @media (pointer: coarse) { .sh-port__hit { width: 28px; height: 28px; } .ds-table td { height: 48px; } }
 .sh-capture { max-width: 720px; }
-.sh-startgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+
 .sh-startcard { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-align: left; font: inherit; color: inherit; border: 1px solid var(--line); background: var(--surface); }
-.sh-startcard__title { font-weight: 600; font-size: 15px; }
-.sh-startcard__lead { font-size: 13px; color: var(--ink-3); }
-.sh-startcard--primary { border-color: var(--accent); background: var(--accent-tint); box-shadow: inset 3px 0 0 var(--accent); }
-.sh-startcard--primary .sh-startcard__title { color: var(--accent-strong); }
-.sh-rec { position: relative; display: flex; }
-.sh-rec > .ds-card { flex: 1; padding-right: 40px; }
-.sh-rec > .ds-iconbtn { position: absolute; top: 6px; right: 6px; }
-.sh-flow { position: relative; flex: none; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--canvas); overflow: hidden; }
-.sh-flow.is-collapsed { height: auto; padding: 6px 12px; background: none; border-style: dashed; }
-.sh-flow__scroll { overflow-x: auto; height: 100%; }
-.sh-flow__tools { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; z-index: 2; background: var(--surface); border-radius: var(--radius-control); box-shadow: var(--float-shadow); }
-.sh-flow__node { cursor: pointer; }
-.sh-flow__node:focus-visible { outline: none; }
-.sh-flow__node:focus-visible rect:first-child { stroke: var(--accent); stroke-width: 6; }
-.sh-flow__resize { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: row-resize; }
-.sh-flow__resize:hover, .sh-flow__resize:focus-visible { background: var(--sel-fill); outline: none; box-shadow: inset 0 -2px 0 var(--accent); }
-.sh-flowfilter { margin: 0; }
+
 .sh-wire__end { position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--accent); background: var(--surface); cursor: grab; z-index: 3; padding: 0; }
 .sh-wire__end:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .sh-node__menu { position: absolute; top: 4px; right: 4px; z-index: 2; }
 .sh-cv__find { width: 200px; }
 .sh-targetgroup { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .sh-targetgroup__name { margin: 4px 0 2px; font-weight: 600; font-size: 13px; }
-
-.sh-wshead { min-width: 0; }
-.sh-wspage { min-width: 0; }
-.sh-rec { min-width: 0; } .sh-rec > .ds-card, .sh-typecard { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- R2 incompatible drop (E05-F02-S07) ---- */
 .sh-refusal { max-width: 340px; border-color: var(--danger-line); }
@@ -221,7 +154,6 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-cvsel__select { min-height: var(--control-h); max-width: 18ch; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); padding: 0 var(--s-2); }
 .sh-cvsel__list { display: grid; gap: var(--s-2); border: 0; padding: 0; margin: 0; max-height: 50vh; overflow: auto; }
 .sh-cv__qitem.is-ghost { border: 1px dashed var(--line-strong); }
-.sh-cv__flows { position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 5; max-width: calc(100% - 2 * var(--s-2)); }
 
 /* ---------- S5: Home, Projects, project page, Dependencies (Main / Project / Lineage mockups) ---------- */
 .pj-page { margin: 0 auto; max-width: 1200px; padding: 28px 40px 48px; gap: 20px; }

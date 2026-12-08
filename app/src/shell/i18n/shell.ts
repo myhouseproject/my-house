@@ -17,7 +17,6 @@ export const SHELL = {
   'top.notFound': 'Page not found',
   'search.label': 'Search or type a command',
   'search.placeholder': 'Search or type a command, e.g. "add window"',
-  'search.placeholderShort': 'Search or type a command',
   'crumb.label': 'Breadcrumb',
   'crumb.parts': 'Project parts',
   'crumb.switch': '{part} – switch project part',
@@ -91,7 +90,6 @@ export const SHELL = {
   'rail.openBeside': 'Open alongside the current part',
   'rail.closePart': 'Close part',
   'rail.closeOthers': 'Close other parts',
-  'rail.recentParts': 'Recent parts',
   'rail.busy': 'Finish the current step in the editor before you switch parts.',
   'rail.evicted': 'Closed “{name}”, the part you used least recently. The rail keeps 5 open parts per project.',
   'rail.refused': '“{name}” is open but not kept in the rail: the other open parts have unfinished steps. Finish or close one of them.',
@@ -99,11 +97,6 @@ export const SHELL = {
   'rail.promptBody': 'The editor has an unfinished step (for example, a wall being drawn). Keep it as a change, discard it, or stay.',
 
   // projects page (interim, until S5)
-  'projects.new': 'New project',
-  'projects.none': 'No projects yet. Start one from Home.',
-  'projects.name': 'Name',
-  'projects.kind': 'Kind',
-  'projects.parts': 'Parts',
 
   // Ctrl K (spec §3.1 item 3)
   'pal2.results': 'Results',

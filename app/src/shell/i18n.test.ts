@@ -44,9 +44,7 @@ describe('i18n', () => {
     expect(hits).toEqual([]);
   });
   it('uses the agreed Polish vocabulary', () => {
-    expect(translate('pl', 'nav.workspaces')).toBe('Obszary robocze');
     expect(translate('pl', 'wsp.components')).toBe('Składniki');
-    expect(translate('pl', 'wsp.connections')).toBe('Połączenia');
     expect(translate('pl', 'c.inputs')).toBe('Wejścia');
     expect(translate('pl', 'c.outputs')).toBe('Wyjścia');
     const all = Object.values(STRINGS).map(p => p[0]).join(' ').toLowerCase();
@@ -69,8 +67,8 @@ describe('i18n', () => {
     });
     it('falls back to the key for unknown keys and keeps legacy tuples per locale', () => {
       expect(translate('en', 'no.such.key' as StringKey)).toBe('no.such.key');
-      expect(translate('pl', 'nav.settings')).toBe('Ustawienia');
-      expect(translate('en', 'nav.settings')).toBe('Settings');
+      expect(translate('pl', 'c.close')).toBe('Zamknij');
+      expect(translate('en', 'c.close')).toBe('Close');
     });
   });
 });

@@ -7,7 +7,7 @@
 import { bindUndo } from '../undoBind';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { LoadedComponent, StageId } from '../../core/model';
-import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Menu, Pill, Select, Skeleton, Table, cx, useToast } from '../../ds';
+import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Menu, Pill, Select, Skeleton, Table, cx, useToast } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { TypeIcon, folderPath, useVerbs } from '../common';
 import { fmtRelative } from '../format';

@@ -1,5 +1,9 @@
 # Shell & design system – R0 notes
 
+> **Historical (R0).** Superseded by the v2 shell (`docs/design/ux-v2.md`, `docs/design/ux-v2-plan.md`) and the
+> editor contract (`docs/dev/editor-contract.md`). `ds/` no longer exists: the one UI kit is `app/src/sdk/ui/kit`
+> (S1a, shim removed in S7); the kit Ribbon, the v1 pages and panels named below are gone. Kept for history.
+
 Owner: Shell agent. Branch `r0/shell`. Spec: `docs/design/ux.md` §1–4.9, 6, 7; backlog E01, E02, E05, E06-F04, E36 (R0).
 
 ## Run it

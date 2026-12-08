@@ -8,7 +8,7 @@ import { useState } from 'react';
 import type { ComponentId, ProjectState, Urn } from '../core/model';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry, TypeTemplate } from '../sdk/plugin';
-import { Button, Select } from '../ds';
+import { Button, Select } from '../sdk/ui/kit';
 
 export interface RoomRef { urn: Urn; id: string; name: string; component: ComponentId; port: string }
 export interface TemplateEntry { typeId: string; template: TypeTemplate }

@@ -32,6 +32,7 @@ describe('source bindings mounted in the shell', () => {
   });
   it('data sources have a route (ux-v2 S1b: under Settings; the old #/sources redirects)', () => {
     expect(parseRoute('#/settings/sources').route).toEqual({ page: 'settings', section: 'sources' });
-    expect(parseRoute(formatRoute({ page: 'sources' })).redirect).toBe('#/settings/sources');
+    expect(parseRoute(formatRoute({ page: 'settings', section: 'sources' })).redirect).toBeUndefined();
+    expect(parseRoute('#/sources').redirect).toBe('#/settings/sources');
   });
 });

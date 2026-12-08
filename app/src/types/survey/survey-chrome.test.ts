@@ -1,4 +1,4 @@
-// ux-v2 S6c: the survey editor declares v2 chrome (no legacy ribbon) with the commands of the plan, the same in Basic
+// ux-v2 S6c: the survey editor declares v2 chrome with the commands of the plan, the same in Basic
 // and Pro, and conforms to the contract limits.
 import { describe, expect, it } from 'vitest';
 import type { EditorProps, ResolvedInputs } from '../../sdk';
@@ -20,7 +20,6 @@ async function chromeOf(plugin: typeof survey, mode: 'basic' | 'pro' = 'basic', 
 describe('survey on the v2 contract (S6c)', () => {
   it(`${survey.manifest.id}: v2 chrome, plan commands, Basic = Pro, conforms`, async () => {
     const basic = await chromeOf(survey, 'basic'), pro = await chromeOf(survey, 'pro');
-    expect(basic.legacy).toBe(false);
     expect(basic.chrome).not.toBeNull();
     expect(chromeCommandIds(basic.chrome!)).toEqual(expect.arrayContaining(['survey.add', 'survey.approve', 'survey.toVerify', 'survey.pin', 'survey.remove', 'survey.check', 'survey.unmapped']));
     expect(chromeCommandIds(pro.chrome!)).toEqual(chromeCommandIds(basic.chrome!));

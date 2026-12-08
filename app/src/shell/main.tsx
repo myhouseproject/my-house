@@ -1,8 +1,8 @@
 // Shell entry: export ShellApp({ runtime, registry }). The tech lead swaps the app entry during integration;
 // app/src/App.tsx stays untouched. Demo: app/shell-demo.html → src/shell/dev/demo.tsx (fake runtime + registry).
 import { useEffect, useRef, useState } from 'react';
-import '../ds/tokens.css';
-import '../ds/ds.css';
+import '../sdk/ui/kit/tokens.css';
+import '../sdk/ui/kit/kit.css';
 import './css/base.css';
 import './css/chrome.css';
 import './css/pages.css';
@@ -81,11 +81,6 @@ export const PAGES: { [P in Route['page']]: PageEntry<P> } = {
   // the editor host mounts the part's PartBanner itself (ux-v2 S2)
   component: r => ({ el: <SplitHost key={r.ws + '/' + r.id} ws={r.ws} id={r.id} params={r.params} />, full: true }),
   notfound: () => ({ el: <NotFoundPage /> }),
-  // v1 hubs: parseRoute redirects these hashes; the entries only cover a stale in-memory route
-  browse: () => ({ el: <ProjectsPage /> }),
-  library: () => ({ el: <LibraryPage /> }),
-  approvals: () => ({ el: <HomePage /> }),
-  sources: (_r, { locale }) => ({ el: lazyPage(<div className="sh-page"><SourcesPage locale={locale} /></div>) }),
   // S6p phone destinations; on a computer #/walk opens the 3D model and #/comments shows the project's comments
   walk: r => ({ el: lazyPage(<PhoneDestination route={r} />) }),
   comments: r => ({ el: lazyPage(<PhoneDestination route={r} />) }),

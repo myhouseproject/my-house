@@ -47,9 +47,6 @@ describe('router', () => {
     expect(parseRoute('#/sources')).toEqual({ route: { page: 'settings', section: 'sources' }, redirect: '#/settings/sources' });
     // the redirect targets are canonical (no second redirect)
     for (const h of ['#/projects', '#/catalog', '#/home', '#/settings/sources']) expect(parseRoute(h).redirect).toBeUndefined();
-    // the deprecated route objects still format to their old hash, which then redirects
-    expect(parseRoute(formatRoute(R.browse('catalog'))).redirect).toBe('#/projects');
-    expect(parseRoute(formatRoute({ page: 'library' })).redirect).toBe('#/catalog');
   });
 
   it('redirects the v1 panes to part dialogs (ux-v2 S2)', () => {

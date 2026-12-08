@@ -7,7 +7,7 @@ import type { LoadedComponent, PortName } from '../../core/model';
 import type { ComponentTypePlugin, ResolvedInputs } from '../../sdk/plugin';
 import { contracts } from '../../contracts/index';
 import { readOptions } from '../../sdk/options';
-import { Button, I, Skeleton } from '../../ds';
+import { Button, I, Skeleton } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { ext } from '../rt';
 import { compareOutputs, formatCompare, markOf, optionOutputs, parseCompare, type CompareResult, type Side } from './compare';

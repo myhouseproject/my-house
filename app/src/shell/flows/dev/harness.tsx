@@ -2,14 +2,14 @@
 // synthetic data only. Open with the Vite dev server: /src/shell/flows/dev/harness.html (not part of the build).
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import '../../../ds/tokens.css';
-import '../../../ds/ds.css';
+import '../../../sdk/ui/kit/tokens.css';
+import '../../../sdk/ui/kit/kit.css';
 import '../../css/base.css';
 import '../../css/chrome.css';
 import '../../css/pages.css';
 import '../../css/editor.css';
 import '../../css/phone.css';
-import { Button, Menu, StatusPill, ToastProvider, useMediaQuery } from '../../../ds';
+import { Button, Menu, StatusPill, ToastProvider, useMediaQuery } from '../../../sdk/ui/kit';
 import { ShellProvider, useShell } from '../../context';
 import { TypeIcon } from '../../common';
 import type { Runtime } from '../../../runtime';

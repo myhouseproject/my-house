@@ -290,9 +290,3 @@ export function CreatePage() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className={cx('sh-page')}><Skeleton rows={3} /></div>;
 }
-/** #/browse → Projects (the catalog tab → Catalog). */
-export function BrowsePage() {
-  const { route, navigate } = useShell();
-  useEffect(() => { navigate(route.page === 'browse' && route.tab === 'catalog' ? { page: 'library' } : (RP.projects() as never), { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div className="sh-page"><Skeleton rows={3} /></div>;
-}

@@ -1,5 +1,8 @@
 # R0 Plugins – notes for the tech lead
 
+> **Historical (R0).** Editors now declare their chrome through `useEditorChrome` (`docs/dev/editor-contract.md`);
+> `frame.setRibbon` / `setStatus` and `ds/` were removed in ux-v2 S7. Kept for history.
+
 Branch `r0/plugins`. Scope: `app/src/sdk/` (except the frozen `plugin.ts`) and `app/src/types/*`.
 No frozen interface, `doc/`, `ui/`, `store/` or `contracts/` file was changed. `cd app && npx tsc -b && npx vitest run`
 is green (14 test files, 108 tests, ~5 s).
