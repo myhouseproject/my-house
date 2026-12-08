@@ -57,9 +57,22 @@ export class Edit {
   }
   levelId(): string { const s = this.ctx.component.settings?.level; return (typeof s === 'string' && this.pp.levels.levels.some(l => l.id === s)) ? s : this.pp.levels.levels[0].id; }
   level() { const id = this.levelId(); return this.pp.levels.levels.find(l => l.id === id)!; }
-  /** Make sure a wall type is in the plan library (copied from the default library when needed). */
-  ensureType(id: string): void {
-    if (this.pp.walls.types.some(t => t.id === id)) return;
+  /** Make sure a wall type is in the plan library (copied from the default library when needed). `defs`: definitions
+   *  the editor sends along for types of a linked catalog (Catalog → "Wall and opening types" → plan "Wall types"):
+   *  commands have no inputs, so the catalog type travels in the payload and is kept in the plan with source
+   *  'catalog' (the linked catalog's current definition still wins at solve time – plan-model.ts buildModel). A
+   *  mirrored id '<id>~' stores the base type only; the kernel mirrors it (lookupType). */
+  ensureType(id: string, defs: readonly TypeDef[] = []): void {
+    const has = (x: string) => this.pp.walls.types.some(t => t.id === x);
+    if (has(id) || (id.endsWith('~') && has(id.slice(0, -1)))) return;
+    const def = defs.find(d => d.id === id) ?? (id.endsWith('~') ? defs.find(d => d.id === id.slice(0, -1)) : undefined);
+    if (def) {
+      if (!def.layers.some(l => l.fn === 'core')) throw new Error(`${def.id}: a wall type needs a core layer`);
+      this.pp.walls.types.push({ id: def.id, name: def.name, priority: def.priority, source: 'catalog',
+        layers: def.layers.map(l => ({ name: l.name, material: l.material, fn: l.fn, thickness: param(r1(l.thickness), 'project') })) });
+      this.touch('walls');
+      return;
+    }
     const lib = new Map<string, WallType>(DEFAULT_WALL_TYPES.map(t => [t.id, t]));
     for (const t of this.pp.walls.types) lib.set(t.id, { ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value, status: l.thickness.status } })) });
     const t = lookupType(lib, id);
@@ -69,5 +82,8 @@ export class Edit {
     this.touch('walls');
   }
 }
+
+/** A wall type definition carried in a command payload (same shape as floorplan.upsertWallType's `type`). */
+export interface TypeDef { id: string; name: string; priority: number; layers: { name: string; material: string; thickness: number; fn: 'core' | 'finish' | 'insulation' | 'membrane' | 'air' }[] }
 
 export const prov = (ctx: ApplyContext) => ({ status: (ctx.claim?.status ?? 'assumed') as Param['status'], note: `Utworzone w edytorze (${ctx.at.slice(0, 10)}, ${ctx.author})` });

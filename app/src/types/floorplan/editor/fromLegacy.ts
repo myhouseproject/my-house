@@ -27,11 +27,6 @@ export function roomMeta(parts: Readonly<Parts>, id: string): { use: string; ven
   } catch { return { use: '' }; }
 }
 
-/** The plan's own wall types (library entries copied into walls.yaml). */
-export function planTypes(parts: Readonly<Parts>): WallsPart2['types'] {
-  try { return planParts(parts).walls.types; } catch { return []; }
-}
-
 /** Authored parameters with their claim stacks, keyed by element id → parameter name. */
 export function authoredParams(parts: Readonly<Parts>): Map<string, Record<string, Param>> {
   const out = new Map<string, Record<string, Param>>();

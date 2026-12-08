@@ -2,6 +2,8 @@
 // design thermal conductivities, total thickness and an indicative U-value (PN-EN ISO 6946 surface resistances).
 // Pure – used by the editor and tested. The published TypeLibrary carries only material/thickness/function.
 import type { Assembly, Material } from './model';
+import { assemblyUse } from './use';
+export { assemblyUse };
 
 export type LayerFn = 'structure' | 'insulation' | 'finish' | 'membrane' | 'other';
 /** UI order and Polish labels; 'other' is an air layer / cavity ("pustka"), read by the floor plan as 'air'. */
@@ -45,7 +47,7 @@ export function materialOf(id: string, lib: Material[]): Material | undefined {
 }
 
 /** Total thickness and – when every solid layer has a known λ – thermal resistance and U [W/(m²K)]. */
-export function assemblyCalc(a: Pick<Assembly, 'kind' | 'layers'>, materials: Material[]): AssemblyCalc {
+export function assemblyCalc(a: Pick<Assembly, 'kind' | 'layers'> & Partial<Pick<Assembly, 'use' | 'id' | 'name'>>, materials: Material[]): AssemblyCalc {
   const missing: string[] = [];
   const layers = a.layers.map(l => {
     const m = materialOf(l.material, materials);
@@ -57,7 +59,8 @@ export function assemblyCalc(a: Pick<Assembly, 'kind' | 'layers'>, materials: Ma
   });
   const thickness_mm = Math.round(a.layers.reduce((s, l) => s + l.thickness_mm, 0) * 10) / 10;
   if (missing.length || !layers.length) return { thickness_mm, layers, missing };
-  const [rsi, rse] = RS[a.kind];
+  // an interior wall or partition has room air on both sides: Rsi on both faces (ISO 6946)
+  const [rsi, rse] = a.kind === 'wall' && a.layers.length && assemblyUse(a) !== 'exterior' ? [RS.wall[0], RS.wall[0]] : RS[a.kind];
   const r = rsi + rse + layers.reduce((s, l) => s + (l.r ?? 0), 0);
   return { thickness_mm, layers, r: Math.round(r * 1000) / 1000, u: Math.round((1 / r) * 1000) / 1000, missing };
 }
@@ -68,3 +71,11 @@ export function autoName(a: Pick<Assembly, 'kind' | 'layers'>, materials: Materi
   const short = (id: string) => (materialOf(id, materials)?.name ?? id).split(/[ (]/)[0];
   return `${a.kind === 'wall' ? 'Ściana' : 'Strop'} ${a.layers.filter(l => l.function !== 'membrane').map(l => `${cm(l.thickness_mm)} ${short(l.material)}`).join(' + ')}`;
 }
+
+/** The name follows the layers while it is the auto-name of the current layers (B3: until the user renames it). */
+export const isAutoName = (a: Pick<Assembly, 'kind' | 'layers' | 'name'>, materials: Material[]): boolean => a.name === autoName(a, materials);
+/** `next` with its name re-derived from its layers when `prev`'s name was the auto-name; the id never changes. */
+export function followName(prev: Assembly, next: Assembly, materials: Material[]): Assembly {
+  return isAutoName(prev, materials) ? { ...next, name: autoName(next, materials) } : next;
+}
+

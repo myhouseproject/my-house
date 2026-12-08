@@ -260,3 +260,45 @@ describe('Typy przegród: custom build-ups (assemblies editor)', () => {
     expect(w.layers.map(l => [l.material, l.thickness_mm, l.function])).toEqual([['tynk-gipsowy', 15, 'finish'], ['silikat', 240, 'structure'], ['eps', 200, 'insulation'], ['tynk-cienkowarstwowy', 5, 'finish']]);
   });
 });
+
+describe('H1 – wall types: auto-name follows the layers (B3), U limit for exterior walls only (M8/M9)', () => {
+  const layers = [
+    { material: 'tynk-gipsowy', thickness_mm: 15, function: 'finish' as const }, { material: 'silikat', thickness_mm: 300, function: 'structure' as const },
+    { material: 'eps', thickness_mm: 260, function: 'insulation' as const }, { material: 'tynk-cienkowarstwowy', thickness_mm: 5, function: 'finish' as const }];
+  it('the auto-name follows layer changes until the user renames; the id never changes', async () => {
+    const { autoName, followName, COMMON_MATERIALS } = await import('./assemblies');
+    const a = { id: 'sciana-1-5-tynk-24-bloczek', kind: 'wall' as const, name: '', layers };
+    a.name = autoName(a, COMMON_MATERIALS);
+    const next = followName(a, { ...a, layers: layers.map(l => (l.function === 'insulation' ? { ...l, thickness_mm: 200 } : l)) }, COMMON_MATERIALS);
+    expect(next.id).toBe(a.id);
+    expect(next.name).toBe('Ściana 1,5 Tynk + 30 Bloczek + 20 Styropian + 0,5 Tynk');
+    const renamed = { ...a, name: 'Exterior wall – our house' };
+    expect(followName(renamed, { ...renamed, layers: layers.slice(0, 2) }, COMMON_MATERIALS).name).toBe('Exterior wall – our house');
+  });
+  it('U ≤ 0.20 is checked for exterior walls only; interior walls use Rsi on both faces', async () => {
+    const { assemblyCalc, assemblyUse } = await import('./assemblies');
+    const { uNote } = await import('./assemblies-editor');
+    const ext = { id: 'x', kind: 'wall' as const, name: 'Ściana', layers };
+    expect(assemblyUse(ext)).toBe('exterior');
+    expect(uNote(ext, assemblyCalc(ext, []))).toMatch(/U ≤ 0\.20 – met/);
+    const part = { id: 'dz', kind: 'wall' as const, name: 'Ściana 12', layers: [{ material: 'tynk-gipsowy', thickness_mm: 10, function: 'finish' as const }, { material: 'silikat', thickness_mm: 120, function: 'structure' as const }, { material: 'tynk-gipsowy', thickness_mm: 10, function: 'finish' as const }] };
+    expect(assemblyUse(part)).toBe('partition');
+    const pc = assemblyCalc(part, []);
+    expect(pc.u).toBeCloseTo(1 / (0.26 + 0.02 / 0.4 + 0.12 / 0.56), 3);
+    expect(uNote(part, pc)).not.toMatch(/U ≤ 0\.20/);
+    expect(uNote({ ...ext, use: 'interior' }, assemblyCalc({ ...ext, use: 'interior' }, []))).not.toMatch(/0\.20/);
+    expect(uNote({ ...part, use: 'exterior' }, assemblyCalc({ ...part, use: 'exterior' }, []))).toMatch(/U ≤ 0\.20 – not met/);
+  });
+  it('the Name field has a label; the published wall type says what it is used as', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { AssembliesSection } = await import('./assemblies-editor');
+    const { emptyLibrary } = await import('./model');
+    const lib = { ...emptyLibrary(), assemblies: [{ id: 'w1', kind: 'wall' as const, name: 'W1', layers, use: 'exterior' as const }] };
+    const html = renderToStaticMarkup(createElement(AssembliesSection, { lib, ro: false, apply: () => {} }));
+    expect(html).toMatch(/<label for="lib-asm-name-w1">Name<\/label><input id="lib-asm-name-w1"/);
+    const { typeLibrary } = await import('./compute');
+    expect(typeLibrary(lib).wallTypes[0].use).toBe('exterior');
+    expect(typeLibrary({ ...lib, assemblies: [{ ...lib.assemblies[0], use: undefined, name: 'Ściana 12', layers: layers.slice(0, 2).map(l => ({ ...l, thickness_mm: 100 })) }] }).wallTypes[0].use).toBe('partition');
+  });
+});

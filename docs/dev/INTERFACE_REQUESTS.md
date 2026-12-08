@@ -2447,3 +2447,51 @@ part versions stay). Every "S7" note above is either done here or listed under *
     cleaner); budget entries of files that no longer exist fail; `selectorsOf` splits only on top-level commas (not
     inside `:is()` / `:not()` / `:where()` / `:has()` or attribute values) – tests for each.
 
+
+## H1 – wall types (exterior wall = masonry core + insulation + plaster) · design and API notes
+Found while modelling a single-family house; reproduced on synthetic plans only (`types/floorplan/walltypes.test.ts`,
+`types/library/library.test.ts` › "H1").
+
+**B1 – linked catalog types draw.** Commands have no inputs, so `Edit.ensureType` could not see a type that exists only
+in the linked catalog (Catalog → "Wall and opening types" → plan "Wall types") and threw "Unknown wall type <id>~".
+- `floorplan.addWall` and `floorplan.setWallType` take an optional **`typeDefs`** (same shape as `upsertWallType.type`;
+  additive, `commands.api.ts` `WallTypeDef`). The editor fills it in one place (`editor/linkedTypes.ts withTypeDefs`, called
+  from `send`) for every referenced type – `type` and `chainFix[].type` – that the plan lacks and the linked catalog has.
+- The plan keeps the copy with **`source: 'catalog'`** (base id only; a mirrored `<id>~` is derived by the kernel's
+  `lookupType`). While the link exists, **the catalog's current definition wins** at solve time (`plan-model.ts buildModel`),
+  so later catalog edits flow into the plan; without the link the stored copy renders the same wall.
+
+**B2 – Properties list linked catalog types; per-wall layers.** Design chosen: both routes, no contract change.
+- The wall Properties type list (single and several walls) uses the editor's list (plan → linked catalog → default
+  library, `wallTypeList`), one entry per type with its name and total thickness – never the bare id; a mirrored variant
+  is listed once and a type change keeps the wall's orientation (`pickedType`).
+- "More settings" of a wall shows the layers outside the core (`layerFields`) and writes them with the existing
+  `floorplan.setLayer` `'<fn>:<side>'` (the kernel's "outermost layer of that function on that side" rule). So 300 core +
+  260 insulation is either a catalog type, or any type with Core thickness 300 and "Insulation – right side" 260 on that
+  wall. Per-wall values are overrides (claims), the type stays.
+
+**B3 – catalog type name.** The name follows the layers while it equals the auto-name of the current layers
+(`assemblies.ts isAutoName / followName`; no schema field); once renamed it stays. The id stays as created (stable
+references) and is not shown as a name anywhere. The Name field has an explicit `<label for>` and a hint.
+
+**M8/M9 – U ≤ 0.20 for exterior walls only.** Library `Assembly.use?: 'exterior' | 'interior' | 'partition'` (optional,
+additive; "Used as" select, "Automatic (…)" by default). Absent → read from id/name, else from the build-up (insulation
+≥ 50 mm on structure ≥ 150 mm → exterior; structure < 150 → partition; otherwise interior) – `library/use.ts assemblyUse`,
+same rule in `floorplan/plan-model.ts wallTypeUse`. Interior walls get Rsi on both faces and no U limit.
+- **Contract: TypeLibrary 1.2.0** (`contracts/catalog.ts`, additive): optional `wallTypes[].use`. 1.1 stays registered;
+  `sdk/ports.ts` latest = 1.2.0. The catalog publishes `use` (stated or automatic); the floor plan uses it for the join
+  priority (exterior 30 / interior 20 / partition 10) instead of the name regex alone.
+
+**M10 – several walls.** The field is "Core thickness" and shows the shared core thickness it writes
+(`floorplan.setThickness`); the total thickness with finishes is the hint. "— mixed —" no longer appears when walls store
+`X` and `X~`.
+
+**Files outside the floor plan / catalog owners:** `contracts/catalog.ts`, `contracts/index.ts` (TypeLibrary 1.2 in the
+catalogue, 1.1 superseded), `contracts/contracts.test.ts`, `contracts/catalog.test.ts`, `sdk/ports.ts` (one version string).
+
+**Open (not done here):**
+- **L4 – room area at the masonry face** (PN-ISO 9836 practice: areas between unfinished wall faces) as a per-project
+  setting, default unchanged (finished face). Needs a kernel room-polygon option (core faces instead of finish faces) and
+  a project setting read by the floor plan and its RoomSet output – a separate stage (it changes RoomSet payloads when on).
+- The wall tool's own type list still offers mirrored plan copies of default types as separate entries (existing
+  behaviour; the Properties lists merge them).

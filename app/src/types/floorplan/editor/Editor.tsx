@@ -10,7 +10,7 @@
 // Performance: the declaration is rebuilt every render, but the host re-renders its chrome only when the visible
 // shape changes, and the canvas (<PlanCanvas>, memoised with stable callbacks) re-renders only when its display
 // lists, cursor or initial box change – never for a pane, tab, mode or status change.
-import { libraryWallTypes } from '../plan-model';
+import { wallTypeList, withTypeDefs } from './linkedTypes';
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { PlanSolution, Status } from '../../../kernel/api';
 import type { ClaimInput, EditorProps, Json, Parts } from '../../../sdk';
@@ -27,14 +27,14 @@ import { commands as planCommands } from '../commands';
 import { resistanceOf } from '../resistance';
 import { buildPlanDisplay, doorFacts, PLAN_BG } from './display';
 import { prepare } from './emit';
-import { authoredParams, openingDeltaSign, planTypes, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
+import { authoredParams, openingDeltaSign, readable, roomMeta, solvePlanView, storedAnnotations, storedDimensions } from './fromLegacy';
 import { heightColor, heightItems } from './heights';
 import { heightReadings, roomHeights } from '../roomHeights';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
 import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
-import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
+import { OPENING_PRESETS, WALL_TYPES } from './presets';
 import { planSnapSources, underlaySnapSources, type FaceData } from './snapsource';
 import type { PlanToolCtx, ToolOptions } from './tools/context';
 import { DimensionTool, TextTool } from './tools/annotate';
@@ -174,10 +174,11 @@ export default function FloorplanEditor(props: EditorProps) {
   const frameRef = useRef(frame); frameRef.current = frame;
   const previewing = useRef(false);
   const [pending, setPending] = useState<Pending | null>(null);
-  const send = useCallback((cmd: Emitted, claim: ClaimInput) => {
+  const send = useCallback((raw: Emitted, claim: ClaimInput) => {
+    const cmd = withTypeDefs(raw, parts, inputs);
     try { dispatch(cmd.type, cmd.payload as Json, { claim, ...(cmd.label ? { label: cmd.label } : {}) }); }
     catch (e) { say(`That did not work: ${e instanceof Error ? e.message : String(e)}`, 'danger'); }
-  }, [dispatch, say]);
+  }, [dispatch, say, parts, inputs]);
   const emit = useCallback((raw: Emitted, status?: Status) => {
     if (readOnlyRef.current) { say(READ_ONLY_TEXT); return; }
     const { cmd, claim, expression } = prepare(raw, status), payload = cmd.payload;
@@ -189,7 +190,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const decide = (choice: ResistDecision) => { const p = pending; setPending(null); if (p && choice !== 'cancel') send(p.cmd, claimForIntent(choice, p.expression)); };
 
   // ───────── tools ─────────
-  const wallTypes = useMemo(() => { const own = planTypes(parts).map(t => presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) })); const lib = libraryWallTypes(inputs).filter(t => !own.some(o => o.id === t.id)).map(presetOf); const mine = [...own, ...lib]; return [...mine, ...WALL_TYPES.filter(w => !mine.some(o => o.id === w.id))]; }, [parts, inputs]);
+  const wallTypes = useMemo(() => wallTypeList(parts, inputs), [parts, inputs]);
   const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
   // default wall type: exterior in an empty plan / while the outline is open, partition inside a closed outline –
   // until the owner picks a type (the selector always wins)
@@ -530,7 +531,7 @@ export default function FloorplanEditor(props: EditorProps) {
   });
   const drawingTool = toolId === 'wall' || toolId === 'opening' || toolId === 'room' ? toolId : null;
   const propsInput = {
-    sol, params, selection, locale, units, readOnly, emit, send: sendChecked, select, heights, sourceOf,
+    sol, params, selection, locale, units, readOnly, emit, send: sendChecked, select, heights, sourceOf, wallTypes,
     roomMeta: (id: string) => roomMeta(parts, id),
     explain: props.explain ? (id: string, field?: string) => props.explain!(urn(id), field) : undefined,
     north: { deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) },

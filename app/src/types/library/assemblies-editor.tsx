@@ -3,7 +3,7 @@
 // from the typical list is added to the library in the same step). Published through the TypeLibrary output, which
 // the floor plan reads on its wall types.
 import { useEffect, useState } from 'react';
-import { COMMON_MATERIALS, LAYER_FN, assemblyCalc, autoName, materialOf, type LayerFn } from './assemblies';
+import { COMMON_MATERIALS, LAYER_FN, assemblyCalc, assemblyUse, autoName, followName, isAutoName, materialOf, type LayerFn } from './assemblies';
 import { slug, uniqueId, type Assembly, type LibraryPart, type Material } from './model';
 
 type Cmd = { type: string; payload: unknown };
@@ -66,7 +66,8 @@ function AssemblyForm({ a, lib, ro, onSave, onRemove }: { a: Assembly; lib: Libr
   const c = assemblyCalc(a, lib.materials);
   const setLayers = (layers: Assembly['layers'], label?: string) => {
     if (!layers.length) return;
-    onSave({ ...a, layers }, missingMaterials(layers, lib.materials).map(m => ({ type: 'library.putMaterial', payload: m })), label);
+    const need = missingMaterials(layers, lib.materials);
+    onSave(followName(a, { ...a, layers }, [...lib.materials, ...need]), need.map(m => ({ type: 'library.putMaterial', payload: m })), label);
   };
   const patch = (i: number, p: Partial<Assembly['layers'][number]>) => setLayers(a.layers.map((l, k) => (k === i ? { ...l, ...p } : l)));
   const move = (i: number, d: -1 | 1) => { const j = i + d; if (j < 0 || j >= a.layers.length) return; const n = [...a.layers]; [n[i], n[j]] = [n[j], n[i]]; setLayers(n, 'Layer order'); };
@@ -74,8 +75,15 @@ function AssemblyForm({ a, lib, ro, onSave, onRemove }: { a: Assembly; lib: Libr
   const options = [...lib.materials, ...COMMON_MATERIALS.filter(m => !libIds.has(m.id))];
   return <section className="lib-asm-form" aria-label={'Layers'}>
     <div className="lib-bar">
-      <label>{'Name'}<input value={name} disabled={ro} onChange={e => setName(e.target.value)} onBlur={() => { if (name.trim() && name !== a.name) onSave({ ...a, name: name.trim() }); }} /></label>
-      <label>{'Kind'}<select value={a.kind} disabled={ro} onChange={e => onSave({ ...a, kind: e.target.value as Assembly['kind'] })}><option value="wall">{'wall'}</option><option value="slab">{'slab'}</option></select></label>
+      <label htmlFor={`lib-asm-name-${a.id}`}>{'Name'}</label>
+      <input id={`lib-asm-name-${a.id}`} data-testid="lib-asm-name" value={name} disabled={ro} aria-describedby={`lib-asm-name-hint-${a.id}`} onChange={e => setName(e.target.value)}
+        onBlur={() => { if (name.trim() && name !== a.name) onSave({ ...a, name: name.trim() }); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      <span id={`lib-asm-name-hint-${a.id}`} className="meta">{isAutoName(a, lib.materials) ? 'Follows the layers until you rename it.' : 'Your own name.'}</span>
+      <label>{'Kind'}<select value={a.kind} disabled={ro} onChange={e => onSave(followName(a, { ...a, kind: e.target.value as Assembly['kind'] }, lib.materials))}><option value="wall">{'wall'}</option><option value="slab">{'slab'}</option></select></label>
+      {a.kind === 'wall' && <label>{'Used as'}<select data-testid="lib-asm-use" value={a.use ?? ''} disabled={ro} onChange={e => onSave(withUse(a, (e.target.value || undefined) as Assembly['use']))}>
+        <option value="">{`Automatic (${USE_LABEL[assemblyUse(a)]})`}</option>
+        {(['exterior', 'interior', 'partition'] as const).map(u => <option key={u} value={u}>{USE_LABEL[u]}</option>)}
+      </select></label>}
       {!ro && <button type="button" className="lib-btn" onClick={() => onSave({ ...a, name: autoName(a, lib.materials) })}>{'Name from layers'}</button>}
     </div>
     <table className="lib-asm-table">
@@ -100,14 +108,24 @@ function AssemblyForm({ a, lib, ro, onSave, onRemove }: { a: Assembly; lib: Libr
       </tr>; })}</tbody>
       <tfoot><tr><td /><td><b>{'Total'}</b></td><td className="r"><b>{fmt(c.thickness_mm, 1)}</b></td><td colSpan={2} className="r">{c.r !== undefined ? <>R = {fmt(c.r, 2)} m²K/W</> : ''}</td><td colSpan={2} className="r"><b>{c.u !== undefined ? `U = ${fmt(c.u, 2)} W/(m²K)` : 'U: —'}</b></td></tr></tfoot>
     </table>
-    <p className="meta">{c.u !== undefined
-      ? `Indicative U (ISO 6946: Rsi ${a.kind === 'wall' ? '0.13' : '0.10'}, Rse 0.04; no thermal bridges or fixings).${a.kind === 'wall' ? ` WT 2026 annex 2 (external wall, ti ≥ 16 °C) asks for U ≤ 0.20 – ${c.u <= 0.2 ? 'met' : 'not met'}.` : ''}`
-      : `U not computed – no λ for: ${c.missing.join(', ')}.`}</p>
+    <p className="meta" data-testid="lib-asm-u">{uNote(a, c)}</p>
     {!ro && <div className="lib-bar">
       <button className="lib-btn" onClick={() => setLayers([...a.layers, { material: 'tynk-gipsowy', thickness_mm: 10, function: 'finish' }], 'Add layer')}>{'+ Layer'}</button>
       <button className="lib-btn danger" onClick={onRemove}>{'Delete type'}</button>
     </div>}
   </section>;
+}
+
+const USE_LABEL = { exterior: 'exterior wall', interior: 'interior wall', partition: 'partition' } as const;
+const withUse = (a: Assembly, use: Assembly['use']): Assembly => { const { use: _u, ...rest } = a; return use ? { ...rest, use } : rest; };
+/** U-value line: the WT 2026 U ≤ 0.20 limit is for exterior walls only (M8/M9); interior walls show U without a limit. */
+export function uNote(a: Pick<Assembly, 'kind' | 'layers' | 'use' | 'id' | 'name'>, c: { u?: number; missing: string[] }): string {
+  if (c.u === undefined) return `U not computed – no λ for: ${c.missing.join(', ')}.`;
+  const ext = a.kind === 'wall' && assemblyUse(a) === 'exterior';
+  const rs = a.kind === 'slab' ? 'Rsi 0.10, Rse 0.04' : ext ? 'Rsi 0.13, Rse 0.04' : 'Rsi 0.13 on both sides';
+  const limit = ext ? ` WT 2026 annex 2 (external wall, ti ≥ 16 °C) asks for U ≤ 0.20 – ${c.u <= 0.2 ? 'met' : 'not met'}.`
+    : a.kind === 'wall' ? ' No U limit applies to an interior wall or a partition between heated rooms.' : '';
+  return `Indicative U (ISO 6946: ${rs}; no thermal bridges or fixings).${limit}`;
 }
 
 const fnFor = (m: Material): LayerFn => (m.kind === 'insulation' ? 'insulation' : m.kind === 'finish' || m.kind === 'board' ? 'finish' : m.kind === 'membrane' ? 'membrane' : 'structure');

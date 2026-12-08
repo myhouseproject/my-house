@@ -3,7 +3,7 @@
 // re-read from the connected Measurements on every compute, so a refresh re-resolves them (E04-F03-S02).
 import type { Json, Param, Parts, ResolvedInputs } from '../../sdk';
 import {
-  DEFAULT_WALL_TYPES, parseBind, resolveBind, solvePlan, wallFrames,
+  DEFAULT_WALL_TYPES, lookupType, parseBind, resolveBind, solvePlan, wallFrames,
   type BoundReading, type KOpening, type KWall, type LevelDef, type PlanModel, type PlanSolution, type PValue, type SolveOptions, type Status, type WallType,
 } from '../../kernel';
 import { migrateOpenings1to2, migrateRooms1to2, migrateWalls1to2 } from './migrate';
@@ -73,8 +73,13 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
   };
   // types: plan library first, then a connected TypeLibrary, then the default Polish library
   const types = new Map<string, WallType>();
-  for (const t of pp.walls.types) types.set(t.id, { id: t.id, name: t.name, priority: t.priority, layers: t.layers.map((l, i) => ({ name: l.name, material: l.material, fn: l.fn, thickness: P(l.thickness, `types/${t.id}/layers/${i}`, t.id) })) });
-  for (const t of libraryWallTypes(inputs)) if (!types.has(t.id)) types.set(t.id, t);
+  // a type copied from the linked catalog (source 'catalog') follows the catalog while the link exists (H1-B1)
+  const linked = libraryWallTypes(inputs), linkedById = new Map(linked.map(t => [t.id, t]));
+  for (const t of pp.walls.types) {
+    const live = t.source === 'catalog' ? lookupType(linkedById, t.id) : undefined;
+    types.set(t.id, live ?? { id: t.id, name: t.name, priority: t.priority, layers: t.layers.map((l, i) => ({ name: l.name, material: l.material, fn: l.fn, thickness: P(l.thickness, `types/${t.id}/layers/${i}`, t.id) })) });
+  }
+  for (const t of linked) if (!types.has(t.id)) types.set(t.id, t);
   for (const t of DEFAULT_WALL_TYPES) if (!types.has(t.id)) types.set(t.id, t);
 
   const end = (w: Wall2, e: Wall2['start'], which: 'start' | 'end'): KWall['start'] => {
@@ -166,11 +171,41 @@ export function solveParts(parts: Readonly<Parts>, settings: Record<string, unkn
   return entry;
 }
 
-/** Wall types published by a connected TypeLibrary (Biblioteka → "Typy przegród"), as plan wall types. */
+type LibLayer = { material: string; thickness_mm: number; function?: string };
+/** Use of a catalog wall type: TypeLibrary 1.2 `use`, else read from the id/name ("zewn…", "exterior"), else from the
+ *  build-up (insulation ≥ 50 mm on a structure ≥ 150 mm → exterior; structure < 150 mm → partition; otherwise interior). */
+export function wallTypeUse(t: { id: string; name: string; use?: string; layers: LibLayer[] }): 'exterior' | 'interior' | 'partition' {
+  if (t.use === 'exterior' || t.use === 'interior' || t.use === 'partition') return t.use;
+  if (/zewn|ext/i.test(t.id + ' ' + t.name)) return 'exterior';
+  if (/dział|partition/i.test(t.name)) return 'partition';
+  const sum = (f: string) => t.layers.filter(l => l.function === f).reduce((s, l) => s + l.thickness_mm, 0);
+  const structure = sum('structure');
+  if (sum('insulation') >= 50 && structure >= 150) return 'exterior';
+  return structure > 0 && structure < 150 ? 'partition' : 'interior';
+}
+const PRIORITY = { exterior: 30, interior: 20, partition: 10 } as const;
+
+/** Wall types published by a connected TypeLibrary (Catalog → "Wall and opening types"), as plan wall types. */
 export function libraryWallTypes(inputs: unknown): WallType[] {
-  const lib = (inputs as { wallTypes?: { payload?: unknown }[] } | undefined)?.wallTypes?.[0]?.payload as { wallTypes?: { id: string; name: string; layers: { material: string; thickness_mm: number; function?: string }[] }[] } | undefined;
+  const lib = (inputs as { wallTypes?: { payload?: unknown }[] } | undefined)?.wallTypes?.[0]?.payload as { wallTypes?: { id: string; name: string; use?: string; layers: LibLayer[] }[] } | undefined;
   return (lib?.wallTypes ?? []).map(t => ({
-    id: t.id, name: t.name, priority: /zewn|ext/i.test(t.id + t.name) ? 30 : /dział|partition/i.test(t.name) ? 10 : 20,
+    id: t.id, name: t.name, priority: PRIORITY[wallTypeUse(t)],
     layers: t.layers.map(l => ({ name: l.material, material: l.material, thickness: { value: l.thickness_mm, status: 'project' as const }, fn: (l.function === 'structure' ? 'core' : l.function === 'insulation' ? 'insulation' : l.function === 'membrane' ? 'membrane' : l.function === 'finish' ? 'finish' : 'air') as WallType['layers'][number]['fn'] })),
   }));
+}
+
+/** The definitions of linked-catalog types a command needs (H1-B1): ids (or their mirrored '<id>~') that are not in
+ *  the plan yet but are offered by the linked catalog. Sent as the command's `typeDefs`. */
+export function linkedTypeDefs(ids: readonly string[], parts: Readonly<Parts>, inputs: unknown) {
+  let own: Set<string>;
+  try { own = new Set(planParts(parts).walls.types.map(t => t.id)); } catch { own = new Set(); }
+  const linked = new Map(libraryWallTypes(inputs).map(t => [t.id, t]));
+  const out: { id: string; name: string; priority: number; layers: { name: string; material: string; thickness: number; fn: WallType['layers'][number]['fn'] }[] }[] = [];
+  for (const id of ids) {
+    const base = id.endsWith('~') ? id.slice(0, -1) : id;
+    if (own.has(id) || own.has(base) || out.some(d => d.id === base)) continue;
+    const t = linked.get(base);
+    if (t) out.push({ id: t.id, name: t.name, priority: t.priority, layers: t.layers.map(l => ({ name: l.name, material: l.material, thickness: l.thickness.value, fn: l.fn })) });
+  }
+  return out;
 }
