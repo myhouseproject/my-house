@@ -58,14 +58,32 @@ export class Edit {
   levelId(): string { const s = this.ctx.component.settings?.level; return (typeof s === 'string' && this.pp.levels.levels.some(l => l.id === s)) ? s : this.pp.levels.levels[0].id; }
   level() { const id = this.levelId(); return this.pp.levels.levels.find(l => l.id === id)!; }
   /** Make sure a wall type is in the plan library (copied from the default library when needed). */
-  ensureType(id: string): void {
+  /** Copy a wall type into the plan on first use: from the plan's own types (a mirrored '<id>~' variant), from `def`
+   *  (a Catalog type carried with the command; it wins over a default type of the same id) or from the default library. */
+  ensureType(id: string, def?: { id: string; name: string; priority: number; layers: { name: string; material: string; thickness: number; fn: WallType['layers'][number]['fn'] }[] }): void {
     if (this.pp.walls.types.some(t => t.id === id)) return;
+    const base = id.endsWith('~') ? id.slice(0, -1) : id;
+    if (def && def.id === base && !this.pp.walls.types.some(t => t.id === base)) {
+      // a Catalog type without a structure layer is copied as it is: the solver takes its thickest layer as core and warns
+      this.pp.walls.types.push({ id: def.id, name: def.name, priority: def.priority, source: 'library', layers: def.layers.map(l => ({ name: l.name, material: l.material, fn: l.fn, thickness: param(l.thickness, 'project') })) });
+      this.touch('walls');
+      if (id === base) return;
+    }
     const lib = new Map<string, WallType>(DEFAULT_WALL_TYPES.map(t => [t.id, t]));
     for (const t of this.pp.walls.types) lib.set(t.id, { ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value, status: l.thickness.status } })) });
     const t = lookupType(lib, id);
     if (!t) throw new Error(`Unknown wall type ${id}`);
     const tp: WallTypeP = { id: t.id, name: t.name, priority: t.priority, layers: t.layers.map(l => ({ name: l.name, material: l.material, thickness: param(l.thickness.value, l.thickness.status), fn: l.fn })), source: 'library' };
     this.pp.walls.types.push(tp);
+  }
+  /** Layer functions of a plan type from side −1 to +1 (after ensureType), with the kernel's zones. */
+  typeZones(id: string): { fn: string; zone: -1 | 0 | 1 }[] {
+    const t = this.pp.walls.types.find(x => x.id === id);
+    if (!t) return [];
+    let c0 = t.layers.findIndex(l => l.fn === 'core');
+    if (c0 < 0) { let k = 0; t.layers.forEach((l, i) => { if (l.thickness.value > t.layers[k].thickness.value) k = i; }); c0 = k; }
+    let c1 = c0; while (c1 + 1 < t.layers.length && t.layers[c1 + 1].fn === 'core') c1++;
+    return t.layers.map((l, i) => ({ fn: l.fn, zone: i < c0 ? -1 : i > c1 ? 1 : 0 }));
     this.touch('walls');
   }
 }

@@ -41,6 +41,7 @@ export function authoredParams(parts: Readonly<Parts>): Map<string, Record<strin
       const r: Record<string, Param> = {};
       if (w.line) r.line = w.line;
       if (w.layers?.core) r.thickness = w.layers.core;
+      for (const [k, v] of Object.entries(w.layers ?? {})) if (k !== 'core') r[`layer:${k}`] = v;
       r.base = w.base; r.top = w.top;
       out.set(w.id, r);
     }

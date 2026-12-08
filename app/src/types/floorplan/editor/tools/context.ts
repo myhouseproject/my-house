@@ -2,7 +2,7 @@
 import type { PlanSolution } from '../../../../kernel/api';
 import type { Box, DItem, Emit, Emitted, Pt } from '../../../../sdk/ui';
 
-export interface WallTypePreset { id: string; name: { pl: string; en: string }; kind: 'exterior' | 'structural' | 'partition' | 'column'; thickness: number; layers: { name: string; material: string; thickness: number; fn: 'core' | 'finish' | 'insulation' | 'membrane' | 'air' }[]; priority: number }
+export interface WallTypePreset { id: string; name: { pl: string; en: string }; kind: 'exterior' | 'structural' | 'partition' | 'column'; thickness: number; layers: { name: string; material: string; thickness: number; fn: 'core' | 'finish' | 'insulation' | 'membrane' | 'air' }[]; priority: number; /** from a connected Catalog (not in the plan yet): commands carry its definition */ catalog?: boolean }
 export interface OpeningPreset { id: string; name: { pl: string; en: string }; kind: 'window' | 'door' | 'passage' | 'niche'; width: number; sill: number; head: number; swing?: 'L' | 'R' | 'none' }
 /** Location line of the wall tool. Left/right (-1/1) are relative to the drawing direction as seen on screen;
  *  'out'/'in' = the exterior / interior face of the outline being drawn (side decided by the chain's orientation). */

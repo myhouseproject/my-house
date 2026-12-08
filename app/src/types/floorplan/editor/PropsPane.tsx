@@ -17,7 +17,8 @@ import { fmtNum } from '../../../sdk';
 import { ParamRow, ProvenanceGlyph, WhyButton, type Emitted } from '../../../sdk/ui';
 import { Button, FieldHeader, FieldList, FieldRow, Input, NumberField, PropsSection, RemarkCard, Select, StateView, type LengthUnit } from '../../../sdk/ui/kit';
 import { frame, kindIndex, openingOf, roomOf, wallOf } from './plan';
-import { OPENING_PRESETS, WALL_TYPES } from './presets';
+import { OPENING_PRESETS, WALL_TYPES, typeDefOf } from './presets';
+import { U_MAX_EXTERIOR_WALL, wallU } from '../../../kernel/thermal';
 import { RoomHeightPanel, setHeightCommand } from './RoomHeight';
 import { heightWhy } from '../heights';
 import type { RoomHeight } from '../roomHeights';
@@ -42,6 +43,8 @@ export interface PlanPropsInput {
   north: { deg: number; set?(deg: number): void };
   /** Active drawing tool and its options (the pane shows the tool's settings instead of the selection). */
   tool?: { id: 'wall' | 'opening' | 'room'; opts: ToolOptions; wallTypes: WallTypePreset[]; set(o: Partial<ToolOptions>): void; chooseType(): void };
+  /** Wall types the plan can use: its own, a connected Catalog's and the default library (default: the default library). */
+  wallTypes?: WallTypePreset[];
   underlay?: { opacity: number; set(v: number): void };
 }
 
@@ -155,7 +158,10 @@ function RoomProps(p: PlanPropsInput & { id: string }) {
 function WallProps(p: PlanPropsInput & { id: string }) {
   const { locale } = p, w = wallOf(p.sol, p.id)!, ps = p.params.get(w.id) ?? {}, f = frame(w);
   const openings = p.sol.openings.filter(x => x.host === w.id);
-  const typeOptions = [...WALL_TYPES.map(x => ({ value: x.id, label: x.name.en })), ...(!WALL_TYPES.some(x => x.id === w.type) ? [{ value: w.type, label: w.type }] : [])];
+  const types = p.wallTypes ?? WALL_TYPES;
+  const typeOptions = [...types.filter(x => !x.id.endsWith('~')).map(x => ({ value: x.id, label: x.name.en })), ...(!types.some(x => x.id === w.type) ? [{ value: w.type, label: w.type }] : [])];
+  const layerRows = layerFields(w.layers);
+  const th = wallU(w.layers.map(l => ({ material: l.material, fn: l.fn, thickness_mm: l.thickness.v })));
   const axisAligned = Math.abs(f.dir[0]) < 1e-9 || Math.abs(f.dir[1]) < 1e-9;
   const line = ps.line ?? (axisAligned ? asParam({ v: Math.abs(f.dir[1]) < 1e-9 ? w.a[1] : w.a[0], status: w.status }) : undefined);
   const core = ps.thickness ?? asParam({ v: w.layers.filter(l => l.fn === 'core').reduce((a, l) => a + l.thickness.v, 0) || w.thickness.v, status: w.thickness.status });
@@ -163,11 +169,12 @@ function WallProps(p: PlanPropsInput & { id: string }) {
   return <>
     <FieldHeader title={`Wall ${w.id}`} kind={KIND_LABEL[w.kind]}><ProvenanceGlyph status={w.status} locale={locale} variant="glyph" /><WhyButton explain={p.explain && (() => p.explain!(w.id))} urn={w.id} locale={locale} /></FieldHeader>
     <PropsSection tier="main">
-      <Select label="Wall type" value={w.type} disabled={p.readOnly} options={typeOptions} onChange={v => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v } })} />
+      <Select label="Wall type" value={w.type} disabled={p.readOnly} options={typeOptions} onChange={v => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v, ...typeDefOf(types.find(x => x.id === v)) } })} />
       <NumberField label="Length" value={w.length.v} unit={p.units} locale={locale} min={10} allowRelative readOnly={p.readOnly} {...{ [FOCUS_ATTR]: 'main' }}
         onCommit={(v, i) => { const len = i.relative ? w.length.v + v : v; if (len >= 10) p.emit({ type: 'floorplan.setWallEnd', payload: { wall: w.id, end: 'end', length: Math.round(len * 10) / 10, expression: i.expression } }, typedStatus(w)); }} />
       <NumberField label="Core thickness" value={core.value} unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
         onCommit={(v, i) => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(core))} />
+      {layerRows.filter(l => l.fn === 'insulation').map(l => layerField(p, w.id, l, ps))}
       {line && <NumberField label="Axis position" value={line.value} unit={p.units} locale={locale} allowRelative readOnly={ro}
         hint={p.sourceOf?.(w.id, 'line') ? `From ${p.sourceOf(w.id, 'line')!.label}` : 'Signed entry (+52) moves the wall.'}
         onCommit={(v, i) => p.emit(i.relative ? { type: 'floorplan.moveWall', payload: { wall: w.id, delta: v, expression: i.expression } } : { type: 'floorplan.setWallLine', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(line))} />}
@@ -175,16 +182,44 @@ function WallProps(p: PlanPropsInput & { id: string }) {
     <PropsSection tier="more" kind="wall">
       <FieldList className="ds-flist" rows={[
         ['Total thickness', `${fmtNum(w.thickness.v, locale)} mm`],
+        ['U-value', th.u !== undefined ? `${fmtNum(th.u, locale, 2)} W/(m²K)${w.kind === 'exterior' ? (th.u > U_MAX_EXTERIOR_WALL + 1e-9 ? ' – above 0.20' : ' – meets 0.20') : ''}` : `Not known (${th.missing.join(', ')})`],
         ['Direction', Math.abs(f.dir[1]) < 1e-9 ? 'Horizontal (X)' : Math.abs(f.dir[0]) < 1e-9 ? 'Vertical (Y)' : 'Oblique'],
         ['Height', `${fmtNum(w.base.v, locale)} → ${fmtNum(w.top.v, locale)} mm`],
         ['Openings', openings.length ? <Links ids={openings.map(x => x.id)} select={p.select} /> : '—'],
       ]} />
+      {layerRows.filter(l => l.fn !== 'insulation').map(l => layerField(p, w.id, l, ps))}
     </PropsSection>
     <PropsSection tier="technical" mode={p.mode}>
       <FieldList className="ds-flist" rows={[['Element', w.id], ['Dimension source', STATUS_WORD[w.status] ?? w.status], ['Layers', w.layers.map(l => `${l.fn} ${fmtNum(l.thickness.v, locale)}`).join(' · ') || '—']]} />
       <ClaimRows locale={locale} rows={[['Axis position', line], ['Core thickness', core]]} />
     </PropsSection>
   </>;
+}
+
+/** Non-core layers a wall can change on its own (floorplan.setLayer '<fn>:<side>' = the outermost layer of that
+ *  function on that side), from the solved layers (side −1 → +1 around the core run). */
+type LayerRow = { key: string; fn: string; side: -1 | 1; thickness: number; material: string; status: Status; label?: string };
+const SIDE_WORD = { '-1': 'side 1', '1': 'side 2' } as const;
+const FN_WORD: Record<string, string> = { insulation: 'Insulation', finish: 'Finish', membrane: 'Membrane', air: 'Air gap' };
+export function layerFields(layers: PlanSolution['walls'][number]['layers']): LayerRow[] {
+  const c0 = layers.findIndex(l => l.fn === 'core');
+  if (c0 < 0) return [];
+  let c1 = c0; while (c1 + 1 < layers.length && layers[c1 + 1].fn === 'core') c1++;   // the kernel's zones: the first core run
+  const rows = new Map<string, LayerRow>();
+  layers.forEach((l, i) => {
+    if ((i >= c0 && i <= c1) || l.fn === 'core') return;
+    const side: -1 | 1 = i < c0 ? -1 : 1, key = `${l.fn}:${side}`;
+    // outermost of its function on that side: the first one on side −1, the last one on side +1
+    if (side === -1 && rows.has(key)) return;
+    rows.set(key, { key, fn: l.fn, side, thickness: l.thickness.v, material: l.material, status: l.thickness.status });
+  });
+  const list = [...rows.values()];
+  return list.map(r => ({ ...r, label: list.filter(x => x.fn === r.fn).length > 1 ? `${FN_WORD[r.fn] ?? r.fn} (${SIDE_WORD[String(r.side) as '-1' | '1']})` : FN_WORD[r.fn] ?? r.fn }));
+}
+function layerField(p: PlanPropsInput, wall: string, l: LayerRow, ps: Record<string, Param>) {
+  const pr = ps[`layer:${l.key}`] ?? asParam({ v: l.thickness, status: l.status });
+  return <NumberField key={l.key} label={l.label ?? l.key} value={pr.value} unit={p.units} locale={p.locale} min={0} readOnly={p.readOnly}
+    hint={l.material} onCommit={(v, i) => p.emit({ type: 'floorplan.setLayer', payload: { wall, key: l.key, value: v, expression: i.expression } }, typedStatus(pr))} />;
 }
 
 // ---------- opening ----------
@@ -230,8 +265,8 @@ function MultiProps(p: PlanPropsInput) {
     <PropsSection tier="main">
       {walls.length > 0 && <>
         <Select label="Wall type" value={type} disabled={p.readOnly} placeholder={type ? undefined : '— mixed —'}
-          options={[...WALL_TYPES.map(x => ({ value: x.id, label: x.name.en })), ...(type && !WALL_TYPES.some(x => x.id === type) ? [{ value: type, label: type }] : [])]}
-          onChange={v => { if (v) walls.forEach(w => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v } })); }} />
+          options={[...(p.wallTypes ?? WALL_TYPES).filter(x => !x.id.endsWith('~')).map(x => ({ value: x.id, label: x.name.en })), ...(type && !(p.wallTypes ?? WALL_TYPES).some(x => x.id === type) ? [{ value: type, label: type }] : [])]}
+          onChange={v => { if (v) walls.forEach(w => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v, ...typeDefOf((p.wallTypes ?? WALL_TYPES).find(x => x.id === v)) } })); }} />
         <NumberField label="Thickness" value={thick} emptyText="— mixed —" unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
           onCommit={(v, i) => walls.forEach(w => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(w.thickness)))} />
       </>}

@@ -11,6 +11,7 @@ import { add, dist, fromScreenAngle, mul, norm, parseLengthExpr, parseNumber, pe
 import { fmtNum } from '../../../../sdk';
 import type { FaceData } from '../snapsource';
 import { nextId } from '../plan';
+import { typeDefOf } from '../presets';
 import { axisDir, chainInside, closesChain, snapTypedEnd, toNextWall, wallPlacement, type EndSnap, type KernelReference } from '../walldraw';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
@@ -68,7 +69,7 @@ export class WallTool implements Tool {
     // the side of the location line follows the chain's orientation: the exterior face stays outside (B4)
     const inside = chainInside(closes ? this.chain.map(c => c.p) : [...this.chain.map(c => c.p), end.p]);
     const place = wallPlacement(o.location, from.p, end.p, inside, o.wallType);
-    const payload: Record<string, unknown> = { id, group: id, kind: o.wallType.kind, type: place.type, a: rpt(from.p), b: rpt(end.p), reference: place.reference };
+    const payload: Record<string, unknown> = { id, group: id, kind: o.wallType.kind, type: place.type, a: rpt(from.p), b: rpt(end.p), reference: place.reference, ...typeDefOf(o.wallType) };
     const fix = this.drawn.flatMap(d => {
       const q = wallPlacement(o.location, d.a, d.b, inside, o.wallType);
       if (q.reference === d.reference && q.type === d.type) return [];

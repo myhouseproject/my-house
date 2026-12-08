@@ -191,7 +191,9 @@ export default function FloorplanEditor(props: EditorProps) {
   const decide = (choice: ResistDecision) => { const p = pending; setPending(null); if (p && choice !== 'cancel') send(p.cmd, claimForIntent(choice, p.expression)); };
 
   // ───────── tools ─────────
-  const wallTypes = useMemo(() => { const own = planTypes(parts).map(t => presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) })); const lib = libraryWallTypes(inputs).filter(t => !own.some(o => o.id === t.id)).map(presetOf); const mine = [...own, ...lib]; return [...mine, ...WALL_TYPES.filter(w => !mine.some(o => o.id === w.id))]; }, [parts, inputs]);
+  // Catalog types keep `catalog` after their first use, so every command that uses one carries its definition (per-part
+  // undo replays a later wall without the earlier copy). Mirrored '~' plan types are left out: the tools mirror by side.
+  const wallTypes = useMemo(() => { const cat = libraryWallTypes(inputs), inCat = new Set(cat.map(t => t.id)); const own = planTypes(parts).filter(t => !t.id.endsWith('~')).map(t => ({ ...presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) }), ...(inCat.has(t.id) ? { catalog: true } : {}) })); const lib = cat.filter(t => !own.some(o => o.id === t.id)).map(t => ({ ...presetOf(t), catalog: true })); const mine = [...own, ...lib]; return [...mine, ...WALL_TYPES.filter(w => !mine.some(o => o.id === w.id))]; }, [parts, inputs]);
   const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
   // default wall type: exterior in an empty plan / while the outline is open, partition inside a closed outline –
   // until the owner picks a type (the selector always wins)
@@ -535,6 +537,7 @@ export default function FloorplanEditor(props: EditorProps) {
   });
   const drawingTool = toolId === 'wall' || toolId === 'opening' || toolId === 'room' ? toolId : null;
   const propsInput = {
+    wallTypes,
     sol, params, selection, locale, units, readOnly, emit, send: sendChecked, select, heights, sourceOf,
     roomMeta: (id: string) => roomMeta(parts, id),
     explain: props.explain ? (id: string, field?: string) => props.explain!(urn(id), field) : undefined,
