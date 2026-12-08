@@ -1,6 +1,6 @@
 # Working rules for humans and AI
 
-1. This repository holds **code only**. Never commit project data: no YAML project files, PDFs, photos, measurements, addresses, coordinates or `.myhouse.json` bundles. Tests use synthetic fixtures. The one exception is `app/public/house.sealed.json`: the owner's house encrypted (AES-256-GCM, `npm run seal-house`), checked by `scripts/check-dist.mjs`. Never commit the passphrase or a decrypted copy.
+1. This repository holds **code only**. Never commit project data: no YAML project files, PDFs, photos, measurements, addresses, coordinates or `.myhouse.json` bundles. Tests use synthetic fixtures. The owner's house reaches browsers only through a private link (`npm run house-link`, data in the URL fragment); never commit the link or its output.
 2. Component types never import each other. They talk through versioned data contracts (`app/src/contracts`). `sdk/boundaries.test.ts` enforces this.
 3. Contract changes are versioned: additive changes bump the minor version, breaking changes bump the major version and need a migration.
 4. Every change to a component goes through commands, so undo/redo and history keep working.

@@ -28,6 +28,7 @@ import { LibraryPage, NotFoundPage, PlaceholderPage, SettingsPage } from './page
 import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
 import { EnginePanelHost } from './dev/EnginePanelHost';
+import { watchHouseLink } from './owner/house';
 import { WhyDialogHost } from './editor/whyHost';
 import { ObjectExplorerHost } from './explorerHost';
 import { ImportHost } from './import/importHost';
@@ -41,6 +42,7 @@ const PhoneDestination = lazy(() => import('./phone/screens').then(m => ({ defau
 // G-01: "Źródła danych" – the page and the external sources service load in their own chunks (boot budget)
 const OwnerHouseHost = lazy(() => import('./owner/OwnerHouse').then(m => ({ default: m.OwnerHouseHost })));
 const SourcesPage = lazy(() => import('./sources/SourcesPage').then(m => ({ default: m.SourcesPage })));
+watchHouseLink();   // #/house/… private link: take it out of the address bar before the router reads it
 if (typeof window !== 'undefined') void import('./sources/install').catch(() => { /* offline first load: the Site editor shows its own notice */ });
 const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
 import type { MappingDialogProps } from './editor/mappingSlot';

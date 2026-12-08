@@ -1,78 +1,102 @@
-// The owner's house in this browser: fetch the sealed copy published with the app, keep the key after the first
-// unlock, and import each newer published version once (one commit: the state before it stays in History).
-import { deriveKey, fromB64, isSealed, openSealed, toB64, type Sealed } from './seal';
+// The owner's house from a private link (owner decision 2026-12-08, replaces the encrypted copy in the repo).
+// The link carries the project bundle in the URL fragment: `#/house/<base64url(gzip(bundle))>`. A fragment never
+// reaches a server, so nothing about the house is published with the app or stored in the repository. Opening the
+// link imports the bundle once (one commit: the state before stays in History); opening the same link again does
+// nothing. Links are made outside the repo with `npm run house-link -- <bundle.myhouse.json>`.
 
-export const SEALED_FILE = 'house.sealed.json';
-const KEY = 'mh.ownerHouse.key', REV = 'mh.ownerHouse.rev';
+export const HOUSE_PREFIX = '#/house/';
+const REV = 'mh.ownerHouse.rev';
+const OLD_KEYS = ['mh.ownerHouse.key'];                 // the retired passphrase flow kept a key here
 
 export type HouseState =
-  | { kind: 'none' } | { kind: 'locked'; sealed: Sealed } | { kind: 'current'; rev: string }
+  | { kind: 'none' } | { kind: 'current'; rev: string; workspaces: string[] }
   | { kind: 'updated'; rev: string; workspaces: string[] }
-  /** a newer version is published but the house has unsaved edits here: loaded only when the owner asks */
-  | { kind: 'waiting'; sealed: Sealed }
+  /** the link holds a newer version but a project has unsaved edits: loaded only when the owner asks */
+  | { kind: 'waiting'; payload: string }
   | { kind: 'failed'; error: string };
 export interface HouseRuntime {
   importBundle(file: File): Promise<{ workspaces: string[] }>;
   /** true when a project with unsaved edits would be replaced */
   busy?(): boolean;
+  /** true when this browser still has the project (a deleted house is imported again from the same link) */
+  has?(workspace: string): boolean;
 }
-interface Stored { salt: string; key: string }
+interface Stored { rev: string; workspaces: string[] }
+const readRev = (): Stored | null => {
+  try { const v = JSON.parse(localStorage.getItem(REV) ?? 'null') as Stored | null; return v && typeof v.rev === 'string' && Array.isArray(v.workspaces) ? v : null; } catch { return null; }
+};
 
-const read = (): Stored | null => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Stored | null; return v && typeof v.key === 'string' && typeof v.salt === 'string' ? v : null; } catch { return null; } };
-const keyOf = (s: Sealed) => { const k = read(); return k && k.salt === s.kdf.salt ? fromB64(k.key) : null; };
+// ---- link payload: gzip + base64url (no padding) ----
+const toB64url = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const fromB64url = (s: string) => {
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error('The link is damaged (unexpected characters).');
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
+  const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+const pipe = async (bytes: Uint8Array, t: CompressionStream | DecompressionStream) =>
+  new Uint8Array(await new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(t)).arrayBuffer());
 
-export async function fetchSealed(base = import.meta.env.BASE_URL ?? './'): Promise<Sealed | null> {
-  try {
-    const r = await fetch(`${base}${SEALED_FILE}`, { cache: 'no-cache' });
-    if (!r.ok) return null;
-    const v: unknown = await r.json();
-    return isSealed(v) ? v : null;
-  } catch { return null; }
+export async function encodeHouse(bundleText: string): Promise<string> {
+  return toB64url(await pipe(new TextEncoder().encode(bundleText), new CompressionStream('gzip')));
 }
 
-/** Decrypt (a wrong key clears it and asks again), then import unless this rev is already here. Import errors are
- *  their own state: the key stays. REV is written as soon as the import committed. */
-async function apply(s: Sealed, key: Uint8Array<ArrayBuffer>, rt: HouseRuntime, force: boolean): Promise<HouseState> {
+/** Payload → bundle text and its revision (first 16 hex digits of SHA-256). Throws a readable error. */
+export async function decodeHouse(payload: string): Promise<{ text: string; rev: string }> {
   let text: string;
-  try { text = await openSealed(s, key); } catch { localStorage.removeItem(KEY); return { kind: 'locked', sealed: s }; }
-  if (localStorage.getItem(REV) === s.rev) return { kind: 'current', rev: s.rev };
-  if (!force && rt.busy?.()) return { kind: 'waiting', sealed: s };
-  try {
-    const r = await rt.importBundle(new File([text], 'my-house.myhouse.json', { type: 'application/json' }));
-    localStorage.setItem(REV, s.rev);
-    return { kind: 'updated', rev: s.rev, workspaces: r.workspaces };
-  } catch (err) {
-    return { kind: 'failed', error: err instanceof Error ? err.message : String(err) };
-  }
+  try { text = new TextDecoder().decode(await pipe(fromB64url(payload), new DecompressionStream('gzip'))); }
+  catch (err) { throw new Error(err instanceof Error && err.message.startsWith('The link') ? err.message : 'The link is damaged or cut short. Copy the whole link and open it again.'); }
+  let format: unknown;
+  try { format = (JSON.parse(text) as { format?: unknown }).format; } catch { format = undefined; }
+  if (format !== 'myhouse.bundle/1') throw new Error('The link does not hold a project.');
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return { text, rev: [...hash.slice(0, 8)].map(b => b.toString(16).padStart(2, '0')).join('') };
 }
 
-// one check or unlock at a time per page, whatever mounts the host (phone/desktop switch, StrictMode)
+// ---- taking the link out of the address bar (runs before the router reads the hash) ----
+let pending: string | null = null;
+const listeners = new Set<() => void>();
+/** Keep the payload for the host and replace the address with Home, so the house is not left in the address bar,
+ *  the back/forward list or a bookmark. The browser's own History list still keeps the opened link (no page can
+ *  remove that): delete that History entry afterwards. A private window
+ *  would not keep the house either, because it forgets its storage when closed. */
+export function captureHouseLink(loc: Pick<Location, 'hash' | 'pathname' | 'search'> | undefined = typeof location === 'undefined' ? undefined : location,
+  hist: Pick<History, 'replaceState'> | undefined = typeof history === 'undefined' ? undefined : history): boolean {
+  if (!loc?.hash.startsWith(HOUSE_PREFIX)) return false;
+  pending = loc.hash.slice(HOUSE_PREFIX.length);
+  hist?.replaceState(null, '', `${loc.pathname}${loc.search}#/home`);
+  listeners.forEach(f => f());
+  return true;
+}
+/** Capture now and whenever a link is opened in a tab where the app already runs (same-page hash change). The
+ *  listener is added before the router's, so the router only ever sees #/home. */
+export function watchHouseLink(): void {
+  captureHouseLink();
+  if (typeof addEventListener !== 'undefined') addEventListener('hashchange', () => { captureHouseLink(); });
+}
+export function takeHouseLink(): string | null { const p = pending; pending = null; return p; }
+/** Called after each captured link (the host then takes it). */
+export function onHouseLink(f: () => void): () => void { listeners.add(f); return () => { listeners.delete(f); }; }
+
+// one import at a time per page (phone/desktop switch, StrictMode)
 let inflight: Promise<HouseState> | null = null;
 const once = (f: () => Promise<HouseState>) => { const p = (inflight ?? Promise.resolve(null)).then(f, f); inflight = p.finally(() => { if (inflight === p) inflight = null; }); return p; };
 
-/** On start: nothing published → none; no key kept (or a new passphrase) → locked; else import when newer. */
-export function checkHouse(rt: HouseRuntime, sealed?: Sealed | null): Promise<HouseState> {
+/** Import the house from a link payload unless this version is already here. `force` ignores unsaved edits. */
+export function openHouseLink(rt: HouseRuntime, payload: string, force = false): Promise<HouseState> {
   return once(async () => {
-    const s = sealed === undefined ? await fetchSealed() : sealed;
-    if (!s) return { kind: 'none' };
-    const key = keyOf(s);
-    return key ? apply(s, key, rt, false) : { kind: 'locked', sealed: s };
+    for (const k of OLD_KEYS) localStorage.removeItem(k);
+    let house: { text: string; rev: string };
+    try { house = await decodeHouse(payload); } catch (err) { return { kind: 'failed', error: err instanceof Error ? err.message : String(err) }; }
+    const here = readRev();
+    if (here?.rev === house.rev && here.workspaces.every(w => rt.has?.(w) ?? true)) return { kind: 'current', rev: house.rev, workspaces: here.workspaces };
+    if (!force && rt.busy?.()) return { kind: 'waiting', payload };
+    try {
+      const r = await rt.importBundle(new File([house.text], 'my-house.myhouse.json', { type: 'application/json' }));
+      localStorage.setItem(REV, JSON.stringify({ rev: house.rev, workspaces: r.workspaces } satisfies Stored));
+      return { kind: 'updated', rev: house.rev, workspaces: r.workspaces };
+    } catch (err) {
+      return { kind: 'failed', error: err instanceof Error ? err.message : String(err) };
+    }
   });
-}
-
-/** Load a version that waited for unsaved edits (the owner asked). */
-export function loadWaiting(rt: HouseRuntime, s: Sealed): Promise<HouseState> {
-  return once(async () => { const key = keyOf(s); return key ? apply(s, key, rt, true) : { kind: 'locked', sealed: s }; });
-}
-
-/** First unlock on this device: false when the passphrase is wrong (nothing is kept then). */
-export function unlockHouse(rt: HouseRuntime, s: Sealed, passphrase: string): Promise<HouseState | false> {
-  let wrong = false;
-  return once(async () => {
-    const key = await deriveKey(passphrase, s.kdf);
-    try { await openSealed(s, key); } catch { wrong = true; return { kind: 'locked', sealed: s }; }
-    localStorage.setItem(KEY, JSON.stringify({ salt: s.kdf.salt, key: toB64(key) } satisfies Stored));
-    localStorage.removeItem(REV);
-    return apply(s, key, rt, true);
-  }).then(r => (wrong ? false : r));
 }

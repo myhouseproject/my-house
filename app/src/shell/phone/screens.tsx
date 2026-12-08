@@ -1,6 +1,6 @@
 // Phone screens (spec §11, ux-v2 plan S6p): projects, project overview, 3D walkthrough (resolves the model part),
 // comments and "Open on a computer to edit". One primary action per screen, at the bottom, full width (≥ 48 px).
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import '../css/phone.css';
 import { Button, I, Icon, StateView } from '../../sdk/ui/kit';
 import { useShell } from '../context';
@@ -31,15 +31,12 @@ export function PhoneActions({ children }: { children: ReactNode }) {
 }
 
 // ---------- projects ----------
-const HouseUnlock = lazy(() => import('../owner/OwnerHouse').then(m => ({ default: m.HouseUnlock })));
-
 export function ProjectsScreen() {
   const { t, snap, navigate } = useShell();
   const cur = snap.current?.workspace.id;
   const list = [...snap.workspaces].filter(w => w.kind !== 'library').sort((a, b) => Number(b.id === cur) - Number(a.id === cur) || a.name.localeCompare(b.name));
   return (
     <div className="sh-ph__screen">
-      <Suspense fallback={null}><HouseUnlock /></Suspense>
       {list.length ? (
         <ul className="sh-ph__list" aria-label={t('ph.projects.list')}>
           {list.map(w => (
