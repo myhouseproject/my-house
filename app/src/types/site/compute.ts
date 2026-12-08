@@ -47,12 +47,15 @@ function hull(pts: XY[]): XY[] {
 }
 /** Outer contour of the union of the outer walls (exact, so an L- or U-shaped house keeps its notches): the largest
  *  outside boundary of their planar arrangement, counter-clockwise, collinear points removed. null when the walls do
- *  not form one connected outline (then the caller falls back to the convex hull). */
+ *  not enclose a space as one connected outline (then the caller falls back to the convex hull). */
 export function wallOutline(walls: XY[][]): XY[] | null {
   const polys = walls.filter(w => w.length >= 3).map((w, i) => ({ id: `w${i}`, pts: w.map(([x, y]) => [Math.round(x * 10), Math.round(y * 10)] as [number, number]) }));
   if (!polys.length) return null;
   const arr = buildArrangement(polys, []);
-  const outs = arr.unbounded.filter(c => Math.abs(c.area2) / 200 > 1e6).sort((a, b) => a.area2 - b.area2);   // > 1 m², largest first
+  // the walls must enclose something (a bounded face that is not wall material), else a C of walls would shrink the
+  // footprint to the walls themselves
+  if (!arr.faces.some(f => !f.solid)) return null;
+  const outs = arr.unbounded.filter(c => Math.abs(c.area2) / 200 > 1e6);   // > 1 m²
   if (outs.length !== 1) return null;
   const ring = simplifyLoop([...outs[0].pts].reverse()).map(([x, y]) => [x / 10, y / 10] as XY);
   return ring.length >= 3 ? ring : null;

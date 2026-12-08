@@ -214,6 +214,15 @@ describe('building footprint on the plot (rebuild bug 1)', () => {
     expect(Math.abs(polygonArea(b.outline)) / 1e6).toBeCloseTo(100 - 4.7 * 5, 6);   // the convex hull would give 100 − 4.7 × 5 / 2
     expect(b.outline).toHaveLength(6);
   });
+  it('falls back to the convex hull for a connected C of walls that encloses nothing (fourth side a partition)', () => {
+    const lv = { level: { elevation_mm: 0 }, walls: [
+      { kind: 'exterior', footprint: rect(0, 0, 10000, 300), z_top_mm: 2800 },
+      { kind: 'exterior', footprint: rect(9700, 0, 10000, 8000), z_top_mm: 2800 },
+      { kind: 'exterior', footprint: rect(0, 0, 300, 8000), z_top_mm: 2800 },
+      { kind: 'partition', footprint: rect(0, 7700, 10000, 8000), z_top_mm: 2800 },
+    ] } as never;
+    expect(Math.abs(polygonArea(buildingOf([lv])!.outline)) / 1e6).toBeCloseTo(80, 6);
+  });
   it('falls back to the convex hull when the walls do not close', () => {
     const lv = { level: { elevation_mm: 0 }, walls: [
       { kind: 'exterior', footprint: rect(0, 0, 4000, 300), z_top_mm: 2800 },

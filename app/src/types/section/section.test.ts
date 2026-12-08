@@ -74,6 +74,18 @@ describe('section (E17-F01-S01)', () => {
     const sq = (cx: number, cy: number, deg: number, h: number): [number, number][] => { const r = (deg * Math.PI) / 180, c2 = Math.cos(r), s2 = Math.sin(r); return [[-h, -100], [h, -100], [h, 100], [-h, 100]].map(([x, y]) => [cx + x * c2 - y * s2, cy + x * s2 + y * c2]); };
     expect(buildingAxis({ levels: [{ level: { elevation_mm: 0 }, walls: [{ kind: 'exterior', footprint: sq(0, 0, 30, 5000) }, { kind: 'exterior', footprint: sq(0, 0, 120, 3000) }] }] } as never)).toBeCloseTo(30, 2);
   });
+  it('a small skewed wing does not tilt the main axis; a 45° offset still gives four façades (review of rebuild bug 2)', () => {
+    const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    const rot = (pts: [number, number][], deg: number, c: [number, number]): [number, number][] => { const r = (deg * Math.PI) / 180; return pts.map(([x, y]) => [c[0] + (x - c[0]) * Math.cos(r) - (y - c[1]) * Math.sin(r), c[1] + (x - c[0]) * Math.sin(r) + (y - c[1]) * Math.cos(r)]); };
+    const box = [rect(0, 0, 12000, 300), rect(11700, 0, 12000, 10000), rect(0, 9700, 12000, 10000), rect(0, 0, 300, 10000)];
+    const wing = [rect(12000, 2000, 18000, 2300), rect(12000, 4700, 18000, 5000)].map(w => rot(w, 30, [12000, 3500]));
+    const lv = (ws: [number, number][][]) => ({ levels: [{ level: { elevation_mm: 0 }, walls: ws.map(footprint => ({ kind: 'exterior', footprint })) }] }) as never;
+    expect(buildingAxis(lv(box))).toBe(0);
+    expect(buildingAxis(lv([...box, ...wing]))).toBe(0);
+    for (const [axis, north] of [[0.003, 315.003], [0, 45], [10, 55], [0, -45]]) {
+      expect(new Set((['N', 'E', 'S', 'W'] as const).map(d => Math.round(elevationBearing(d, north, axis))) ).size).toBe(4);
+    }
+  });
   it('view templates change categories, weights and scale (E17-F01-S03)', async () => {
     const [, e] = (await section.fixtures!()).cases;
     const client = computeOutput(section, e.component, 'view', e.inputs) as Drawing;

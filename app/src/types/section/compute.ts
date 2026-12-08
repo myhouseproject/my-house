@@ -340,23 +340,30 @@ export function projectNorth(B: BuildingIn | undefined): number {
 }
 
 /** The building's main axes on the plan: the wall direction (deg clockwise from plan up, in [0, 90)) that most of the
- *  outer wall length runs along (length-weighted circular mean of the wall directions modulo 90°). 0 when there are no
- *  walls. Elevations are drawn square to these axes, never obliquely. */
+ *  outer wall length runs along. Directions are taken modulo 90° and binned per degree; the heaviest ±1° window wins
+ *  and is refined by the length-weighted mean inside it, so a small skewed wing never tilts the main façades.
+ *  0 when there are no walls. Elevations are drawn square to these axes, never obliquely. */
 export function buildingAxis(B: BuildingIn | undefined): number {
-  let sx = 0, sy = 0;
+  const edges: { a: number; len: number }[] = [];
   for (const Lv of B?.levels ?? []) for (const w of Lv.walls) {
     if (w.kind === 'partition') continue;
     const f = w.footprint;
     for (let i = 0; i < f.length; i++) {
       const a = f[i], q = f[(i + 1) % f.length], dx = q[0] - a[0], dy = q[1] - a[1], len = Math.hypot(dx, dy);
       if (len < 1) continue;
-      const th = 4 * Math.atan2(dx, -dy);   // ×4: directions 90° apart count as the same axis
-      sx += len * Math.cos(th); sy += len * Math.sin(th);
+      const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+      edges.push({ a: ((deg % 90) + 90) % 90, len });
     }
   }
-  if (Math.hypot(sx, sy) < 1e-6) return 0;
-  const deg = (Math.atan2(sy, sx) * 180) / Math.PI / 4;
-  const r = Math.round((((deg % 90) + 90) % 90) * 1000) / 1000;
+  if (!edges.length) return 0;
+  const bins = new Array<number>(90).fill(0);
+  for (const e of edges) bins[Math.round(e.a) % 90] += e.len;
+  let best = 0, bw = -1;
+  for (let k = 0; k < 90; k++) { const w = bins[(k + 89) % 90] + bins[k] + bins[(k + 1) % 90]; if (w > bw + 1e-6) { bw = w; best = k; } }
+  // weighted mean of the offsets from the winning bin, within ±1.5° (wrapping at 0/90)
+  let sw = 0, so = 0;
+  for (const e of edges) { const d = ((e.a - best + 135) % 90) - 45; if (Math.abs(d) <= 1.5) { sw += e.len; so += e.len * d; } }
+  const r = Math.round(((((best + (sw ? so / sw : 0)) % 90) + 90) % 90) * 1000) / 1000;
   return r >= 90 ? 0 : r;
 }
 
@@ -364,8 +371,9 @@ export function buildingAxis(B: BuildingIn | undefined): number {
  *  turned by the project north, then snapped to the nearest building axis so the façade is seen square-on. With north
  *  79.7° and a building square to the plan, the north elevation shows the façade facing plan right (90°). */
 export function elevationBearing(dir: Dir, northDeg = 0, axisDeg = 0): number {
-  const raw = DIRS[dir] + northDeg;
-  const snapped = axisDeg + Math.round((raw - axisDeg) / 90) * 90;
+  // one rounding for all four directions, so they always stay four different façades
+  const k = Math.round((northDeg - axisDeg) / 90);
+  const snapped = axisDeg + DIRS[dir] + k * 90;
   return ((snapped % 360) + 360) % 360;
 }
 
