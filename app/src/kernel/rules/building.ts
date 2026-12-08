@@ -13,6 +13,9 @@ export interface RoomFact {
   /** Room is ventilated: the stated ventilation (gravity/mechanical) or – when not stated – a marker in the name,
    *  the classification code 'vent' or an opening label (fallback). */
   ventMarker: boolean;
+  /** Additive (rebuild bug 6): rooms this one is open to – they share a boundary with no wall in between (a room
+   *  separator, e.g. a kitchen zone in the living room). Daylight is checked for the open space as a whole. */
+  openTo?: string[];
 }
 export interface OpeningFact {
   urn: string; id: string; kind: 'window' | 'door' | 'passage'; width_mm: number; height_mm: number;
@@ -54,7 +57,7 @@ export interface Finding {
 type Cls = readonly { system: string; code: string }[] | undefined;
 /** The Geometry.Level@1.4 payload shape the rules read (structural – the contract type lives with its producer). */
 export interface LevelLike {
-  rooms: { urn: string; id: string; number: number; name: string; area_m2: number; clearHeight_mm: number; classification?: Cls; ventilation?: 'gravity' | 'mechanical' | 'none' }[];
+  rooms: { urn: string; id: string; number: number; name: string; area_m2: number; clearHeight_mm: number; classification?: Cls; ventilation?: 'gravity' | 'mechanical' | 'none'; polygon?: readonly (readonly [number, number])[] }[];
   openings: { urn: string; id: string; type: 'window' | 'door' | 'passage'; host: string; width_mm: number; sill_mm: number; head_mm: number; rooms: number[]; label?: string }[];
   walls: { id: string; kind: string }[];
   /** Kernel PlanSolution (optional) – exterior walls are read from its wall kinds when present. */
@@ -79,7 +82,44 @@ export function factsFromLevel(g: LevelLike): BuildingFacts {
       : VENT_MARKER.test(r.name) || /\bvent\b/.test(code.replace(/[,+]/g, ' ')) || openings.some(o => o.rooms.includes(r.id) && !!o.label && VENT_MARKER.test(o.label));
     return { urn: r.urn, id: r.id, name: r.name, area_m2: r.area_m2, clearHeight_mm: r.clearHeight_mm, uses: c.uses, useSource: c.source, ...(v ? { ventilation: v } : {}), ventMarker };
   });
+  const open = openNeighbours(g.rooms);
+  for (const r of rooms) { const n = open.get(r.id); if (n?.length) r.openTo = n; }
   return { rooms, openings };
+}
+
+/** Length (mm) along which two room outlines touch (collinear, overlapping edges within 1 mm): rooms split only by a
+ *  separator share their boundary line; rooms with a wall between them are a wall thickness apart. */
+function sharedLength(p: readonly (readonly [number, number])[], q: readonly (readonly [number, number])[]): number {
+  let t = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (L < 1) continue;
+    const ux = dx / L, uy = dy / L;
+    for (let j = 0; j < q.length; j++) {
+      const c = q[j], d = q[(j + 1) % q.length];
+      const dc = Math.abs((c[0] - a[0]) * uy - (c[1] - a[1]) * ux), dd = Math.abs((d[0] - a[0]) * uy - (d[1] - a[1]) * ux);
+      if (dc > 1 || dd > 1) continue;
+      const tc = (c[0] - a[0]) * ux + (c[1] - a[1]) * uy, td = (d[0] - a[0]) * ux + (d[1] - a[1]) * uy;
+      t += Math.max(0, Math.min(L, Math.max(tc, td)) - Math.max(0, Math.min(tc, td)));
+    }
+  }
+  return t;
+}
+/** Room id → ids of the rooms it is open to (shared outline of at least 300 mm). */
+function openNeighbours(rs: LevelLike['rooms']): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+    const p = rs[i].polygon, q = rs[j].polygon;
+    if (!p || !q || p.length < 3 || q.length < 3 || sharedLength(p, q) < 300) continue;
+    out.set(rs[i].id, [...(out.get(rs[i].id) ?? []), rs[j].id]); out.set(rs[j].id, [...(out.get(rs[j].id) ?? []), rs[i].id]);
+  }
+  return out;
+}
+/** The open space a room belongs to: the room and every room reachable through `openTo`, ids sorted. */
+export function openSpace(r: RoomFact, byId: ReadonlyMap<string, RoomFact>): RoomFact[] {
+  const seen = new Set([r.id]), todo = [r];
+  while (todo.length) for (const id of todo.pop()!.openTo ?? []) { const x = byId.get(id); if (x && !seen.has(id)) { seen.add(id); todo.push(x); } }
+  return [...seen].sort().map(id => byId.get(id)!);
 }
 
 // ───────────── helpers ─────────────
@@ -129,17 +169,21 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
     const R = RULES.daylightRatio;
     for (const r of f.rooms) {
       if (!needsDaylight(r.uses) || r.area_m2 <= 0) continue;
-      const ws = windowsOf(r), area = ws.reduce((a, o) => a + (o.width_mm * o.height_mm) / 1e6, 0), d = daylight(area, r.area_m2);
+      // an open space (rooms split only by separators, e.g. kitchen + living room) is lit as one room (rebuild bug 6)
+      const space = openSpace(r, roomById), floor = space.reduce((t, x) => t + x.area_m2, 0);
+      const ws = f.openings.filter(o => o.kind === 'window' && o.rooms.some(id => space.some(x => x.id === id)));
+      const area = ws.reduce((a, o) => a + (o.width_mm * o.height_mm) / 1e6, 0), d = daylight(area, floor);
       if (d.ok) continue;
       const a = num(area), req = num(d.required_m2), ratio = d.ratio > 0 ? `1:${(1 / d.ratio).toFixed(1)}` : '0';
+      const with_ = space.length > 1 ? { pl: ` (razem z ${space.filter(x => x !== r).map(label).join(', ')})`, en: ` (together with ${space.filter(x => x !== r).map(label).join(', ')})` } : { pl: '', en: '' };
       add(R, r, ws.length
-        ? { pl: `${label(r)}: okna ${a.pl} m² przy podłodze ${num(r.area_m2).pl} m² (${ratio.replace('.', ',')}) – wymagane co najmniej 1:8, czyli ${req.pl} m².`, en: `${label(r)}: windows ${a.en} m² for ${num(r.area_m2).en} m² of floor (${ratio}) – at least 1:8 required, i.e. ${req.en} m².` }
+        ? { pl: `${label(r)}${with_.pl}: okna ${a.pl} m² przy podłodze ${num(floor).pl} m² (${ratio.replace('.', ',')}) – wymagane co najmniej 1:8, czyli ${req.pl} m².`, en: `${label(r)}${with_.en}: windows ${a.en} m² for ${num(floor).en} m² of floor (${ratio}) – at least 1:8 required, i.e. ${req.en} m².` }
         : { pl: `${label(r)}: brak okna – pomieszczenie na pobyt ludzi wymaga okien o powierzchni co najmniej 1/8 podłogi (${req.pl} m²).`, en: `${label(r)}: no window – a room for people needs windows of at least 1/8 of the floor (${req.en} m²).` },
         { pl: 'Powiększ okna lub dodaj okno (także dachowe). Liczy się powierzchnia otworu okiennego w świetle.', en: 'Enlarge the windows or add one (roof windows count). The clear window opening counts.' });
     }
     // a kitchen (not part of a habitable room) with no window at all
     const D = RULES.daylightDirect;
-    for (const r of f.rooms) if (has(r, 'kitchen') && !has(r, 'habitable') && !windowsOf(r).length)
+    for (const r of f.rooms) if (has(r, 'kitchen') && !has(r, 'habitable') && !openSpace(r, roomById).some(x => windowsOf(x).length))
       add(D, r, { pl: `${label(r)}: kuchnia bez okna – wymagane bezpośrednie światło dzienne.`, en: `${label(r)}: kitchen without a window – direct daylight required.` },
         { pl: 'Dodaj okno albo połącz kuchnię z pokojem z oknem (aneks).', en: 'Add a window or merge the kitchen into a room with a window.' });
   }

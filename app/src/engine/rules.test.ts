@@ -130,6 +130,23 @@ describe('building checks (WT 2026)', () => {
     expect(run(m).find(x => x.element === 'R4')!.hint.pl).toContain('ustaw „Wentylacja”');
   });
 
+  it('an open-plan kitchen split off by a separator is lit together with the living room (rebuild bug 6)', () => {
+    const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    const plan = (gap: number): LevelLike => ({
+      rooms: [room(1, 'Salon', 30, { polygon: rect(0, 0, 6000, 5000) }), room(2, 'Kuchnia + jadalnia', 20, { polygon: rect(6000 + gap, 0, 10000 + gap, 5000) })],
+      openings: [win('O1', 1, 3000, 2000), win('O2', 1, 2000, 2000), win('O3', 2, 1000, 2000)], walls,
+    });
+    // 10 + 2 m² of windows for 50 m² together (1:4.2): fine, though the kitchen alone has 2 m² for 20 m² (1:10)
+    expect(rules(plan(0)).filter(k => k.includes('daylight'))).toEqual([]);
+    expect(factsFromLevel(plan(0)).rooms.find(r => r.id === 'R2')!.openTo).toEqual(['R1']);
+    // a wall between them (300 mm apart): the kitchen is checked on its own
+    expect(rules(plan(300)).filter(k => k.includes('daylight'))).toEqual(['wt26.spaces.daylight-ratio:R2']);
+    // the open space as a whole too small: reported with the rooms it is lit with
+    const dark = plan(0); dark.openings = [win('O3', 2, 1000, 2000)];
+    const f = run(dark).find(x => x.key === 'wt26.spaces.daylight-ratio:R1')!;
+    expect(f.message.en).toContain('together with R2'); expect(f.message.en).toContain('50.00 m²');
+  });
+
   it('window-to-floor ratio below 1:8 for rooms for people (and kitchens), not for a hall', () => {
     const g = house(); g.openings = g.openings.filter(o => o.id !== 'O2');          // living room 3.6 m² < 30/8 = 3.75 m²
     const f = run(g).find(x => x.key === 'wt26.spaces.daylight-ratio:R2')!;

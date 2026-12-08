@@ -226,7 +226,10 @@ export function doorProblems(s: PlanSolution, authored: readonly { id: string; s
       const near = w.outline.filter(q => { const vv = v(q); return vv >= lo - 5 && vv <= hi + 5; });
       if (!near.length) continue;
       const wu = near.map(u), a = Math.min(...wu), b = Math.max(...wu);
-      if (b - a < 1 || b <= u0 + 1 || a >= u1 - 1) continue;
+      // the meeting wall's own finish (plaster) may reach into the opening: an opening that ends at the face of the
+      // meeting wall's core, or fills the gap between two walls, is clear of the junction (rebuild bugs 4 and 5)
+      const fin = Math.max(0, ...([-1, 1] as const).map(k => Math.abs((w.faces[`finish:${k}`]?.v ?? 0) - (w.faces[`core:${k}`]?.v ?? w.faces[`finish:${k}`]?.v ?? 0))));
+      if (b - a < 1 || b <= u0 + 1 + fin || a >= u1 - 1 - fin) continue;
       add(`door-junction-${o.id}-${w.id}`, o.id, 'warning', `${o.id}: ${what.toLowerCase()} cuts the junction with wall ${w.id}\nThe opening in wall ${h.id} runs across the place where wall ${w.id} meets it. Move the opening along the wall or make it narrower.`,
         BASIS_DRAWING('Drawing: an opening must lie within one wall, clear of junctions'));
       break;
