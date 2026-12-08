@@ -1,11 +1,11 @@
 // CSS guard rails (ux-v2 plan S7): hard-coded colours, heights, font sizes and radii, !important, selector prefixes
-// and legacy chrome classes must not come back. Rules: sdk/ui/css-lint.ts. BUDGET = the count per file when the guard
-// was added; lower it when you clean a file up, never raise it (use the tokens in sdk/ui/kit/tokens.css instead).
+// and legacy chrome classes must not come back. Rules: sdk/ui/css-lint.ts. BUDGET = the exact count per file and rule:
+// above it fails (use the tokens in sdk/ui/kit/tokens.css instead), below it fails until you lower it (ratchet).
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { lintCss, legacyClassNames, type CssCounts } from './css-lint';
+import { lintCss, legacyClassNames, selectorsOf, type CssCounts } from './css-lint';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 type Budget = CssCounts & { legacyTsx?: number };
@@ -49,20 +49,24 @@ const walk = (d: string, o: string[] = []): string[] => {
 const rel = (f: string) => relative(SRC, f).split('\\').join('/');
 
 describe('CSS lint (S7 guard rails)', () => {
-  it('no stylesheet or editor goes over its budget (new files start at zero)', () => {
-    const over: string[] = [];
+  it('every stylesheet and editor is exactly at its budget (new files start at zero; budgets of missing files fail)', () => {
+    const over: string[] = [], under: string[] = [], seen = new Set<string>();
     for (const f of walk(SRC)) {
       const r = rel(f);
       let counts: Budget | null = null;
       if (f.endsWith('.css')) counts = lintCss(r, readFileSync(f, 'utf8'));
       else if (f.endsWith('.tsx') && !f.includes('.test.') && (r.startsWith('types/') || /^sdk\/ui\/[^/]+\.tsx$/.test(r))) counts = { legacyTsx: legacyClassNames(readFileSync(f, 'utf8')) };
       if (!counts) continue;
-      for (const [rule, n] of Object.entries(counts)) {
-        const max = BUDGET[r]?.[rule as keyof Budget] ?? 0;
-        if ((n ?? 0) > max) over.push(`${r}: ${rule} ${n} > ${max}`);
+      seen.add(r);
+      for (const rule of new Set([...Object.keys(counts), ...Object.keys(BUDGET[r] ?? {})])) {
+        const n = counts[rule as keyof Budget] ?? 0, max = BUDGET[r]?.[rule as keyof Budget] ?? 0;
+        if (n > max) over.push(`${r}: ${rule} ${n} > ${max}`);
+        else if (n < max) under.push(`lower BUDGET['${r}'].${rule} to ${n}`);
       }
     }
     expect(over, 'use the tokens (sdk/ui/kit/tokens.css), the type prefix and kit classes – see sdk/ui/css-lint.ts').toEqual([]);
+    expect(under, 'a file got cleaner – lower its budget').toEqual([]);
+    expect(Object.keys(BUDGET).filter(r => !seen.has(r)), 'budget entries for files that no longer exist – delete them').toEqual([]);
   });
 
   it('component types draw no chrome of their own: no role="toolbar" and no <aside> in types/** (the host frame owns them)', () => {
@@ -89,6 +93,12 @@ describe('CSS lint (S7 guard rails)', () => {
       expect(lintCss('types/site/site.css', 'button{}').prefix).toBe(1);
       expect(lintCss('types/site/site.css', '.st-x .btn{} .st-x .toolbar{}').legacy).toBe(2);
       expect(legacyClassNames('<button className="btn sm primary"/><b className={`icon-btn ${x}`}/><i className="ds-btn"/>')).toBe(2);
+    });
+    it('selector lists split on top-level commas only (:is / :not / :where / :has and attribute values stay whole)', () => {
+      expect(selectorsOf('.st-a:is(.x, .y) .b, .st-c:not(.p,.q){} .st-d:where(:has(> a, > b)){} .st-e[data-k="a,b"], .st-f{}'))
+        .toEqual(['.st-a:is(.x, .y) .b', '.st-c:not(.p,.q)', '.st-d:where(:has(> a, > b))', '.st-e[data-k="a,b"]', '.st-f']);
+      expect(lintCss('types/site/site.css', '.st-a:is(.x, .y), .st-b:not(.p, .q){}').prefix).toBe(0);
+      expect(selectorsOf('@media (max-width: 767px) { .st-a, .st-b { x: 1 } } @keyframes k { from, to { o: 1 } }')).toEqual(['.st-a', '.st-b']);
     });
     it('shell stylesheets: selectors start with .sh- (or .ev2- / .pj- / .ds- / .is- / html)', () => {
       expect(lintCss('shell/css/pages.css', '.sh-page{} .ev2-x{} html[data-x] .sh-y{}').prefix).toBe(0);

@@ -15,7 +15,7 @@ and merge). Read this together with `AGENTS.md`,
   - the boot bundle trim (#96).
 - **Still to do for V2.0, in order:**
   1. **S7 cleanup: done on `v2/s7-cleanup`** (review, then merge). Legacy adapter, `ds/`, kit Ribbon, options bar,
-     phone palette, v1 routes, dead CSS and 241 unused string keys removed; CSS lint and dead-code guards in vitest.
+     phone palette, v1 routes, dead CSS and 244 unused string keys removed; CSS lint and dead-code guards in vitest.
      What was kept and the follow-ups: `docs/dev/INTERFACE_REQUESTS.md` › "UXV2-S7 – cleanup",
      `docs/dev/LEGACY_RETIREMENT.md`.
   2. **A final home-architect acceptance run** (`home-architect` agent) against the V2.0 exit criteria in `backlog-v2-summary.md`.

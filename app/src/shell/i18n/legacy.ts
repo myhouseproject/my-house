@@ -4,9 +4,7 @@
 export const LEGACY = {
   // app & rail
   'nav.home': ['Strona główna', 'Home'],
-  'nav.workspaces': ['Obszary robocze', 'Workspaces'],
   'nav.assistant': ['Asystent', 'Assistant'],
-  'nav.settings': ['Ustawienia', 'Settings'],
   'nav.sources': ['Źródła danych', 'Data sources'],
   'set.sources': ['Źródła danych (mapy, działki, teren, OSM, Google)', 'Data sources (maps, parcels, terrain, OSM, Google)'],
   'ws.name': ['Nazwa obszaru roboczego', 'Workspace name'],
@@ -95,7 +93,6 @@ export const LEGACY = {
 
   // workspace
   'wsp.components': ['Składniki', 'Components'],
-  'wsp.connections': ['Połączenia', 'Connections'],
   'wsp.changes': ['Zmiany', 'Changes'],
   'wsp.members': ['Członkowie', 'Members'],
   'wsp.recycle': ['Kosz', 'Recycle bin'],

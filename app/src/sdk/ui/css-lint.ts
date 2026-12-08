@@ -10,8 +10,8 @@
 //                prefix class; shell/css/*.css: every selector starts with .sh-, .ev2-, .pj-, .ds-, .is- or html / :root
 //   legacy     – no legacy chrome class in types/** (.btn, .icon-btn, .toolbar, .inspector, .statusbar, .status-bar);
 //                also counted in the className strings of types/** and sdk/ui/*.tsx
-// The test holds a budget per file and rule (the count when the guard was added); a file may go down, never up, and
-// a new stylesheet starts at zero.
+// The test holds a budget per file and rule and requires the count to EQUAL it: going up fails (use the tokens), going
+// down fails too until the budget is lowered (a ratchet), and a new stylesheet starts at zero.
 export type CssRule = 'colour' | 'important' | 'heightPx' | 'fontPx' | 'radiusPx' | 'prefix' | 'legacy';
 export type CssCounts = Partial<Record<CssRule, number>>;
 
@@ -31,9 +31,25 @@ export function selectorsOf(css: string): string[] {
   for (const m of stripComments(css).matchAll(/([^{}]+)\{/g)) {
     const head = m[1].trim();
     if (!head || head.startsWith('@') || /^(?:from|to|\d+(?:\.\d+)?%)(?:\s*,\s*(?:from|to|\d+(?:\.\d+)?%))*$/.test(head)) continue;
-    out.push(...head.split(',').map(s => s.trim()).filter(Boolean));
+    out.push(...splitSelectors(head));
   }
   return out;
+}
+
+/** Split a selector list on top-level commas only (not inside :is() / :not() / :where() / :has() or [attr="a,b"]). */
+export function splitSelectors(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0, quote = '', cur = '';
+  for (const ch of list) {
+    if (quote) { if (ch === quote) quote = ''; cur += ch; continue; }
+    if (ch === '"' || ch === '\'') quote = ch;
+    else if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur.trim());
+  return out.filter(Boolean);
 }
 
 /** `file` is the path relative to app/src with forward slashes (e.g. 'types/site/site.css'). */

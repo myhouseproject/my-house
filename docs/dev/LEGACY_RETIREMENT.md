@@ -41,7 +41,7 @@ The pre-v2 UI paths inside `app/` are gone; each replacement was in place and co
 | Host options bar (`OptionsBar`) | variants inside the tile layout editor (S6b) | **Retired** |
 | Phone `CommandPalette` dialog, phone editing branches | phone shell (S6p), read-only part viewer | **Retired** |
 | v1 hub routes `#/browse`, `#/library`, `#/approvals`, `#/sources` | Projects, Catalog, Home, Settings › Data sources | **Retired** (old hashes still redirect) |
-| v1 page CSS and 241 unused string keys | v2 pages (S1b–S6e) | **Retired** |
+| v1 page CSS and 244 unused string keys | v2 pages (S1b–S6e) | **Retired** |
 | `shell/i18n/legacy.ts` (`[pl, en]` tuples still used by v1 workspace screens) | English-only v2 keys | Pending (follow-up 3) |
 | `.mh-editor .btn` / `.icon-btn` aliases | kit `Button` / `IconButton` | Pending (follow-up 1, visual check) |
 

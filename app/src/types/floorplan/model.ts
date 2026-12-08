@@ -4,7 +4,7 @@
 //     attach-to-face ends), measured per-wall layer overrides, driving dimensions, openings positioned along
 //     the host or from a named room corner, rooms as seeds (+ separators), annotations (slabs/roofs/stairs: building model).
 //   v1 (R0, myhouse.document/2): axis/line/thickness walls, rooms with edges + vertices_mm – migrated on load
-//     by migrate.ts; the v1 shapes below also serve as the read-only "legacy view" of the R0 editor.
+//     by migrate.ts.
 import { z } from 'zod';
 import type * as Contract from '../../contracts';
 import { ParamSchema, ProvenanceSchema } from '../../sdk';
@@ -128,7 +128,7 @@ export type LevelsPart = z.infer<typeof LevelsPart>;
 // current part versions
 export const PART_VERSIONS = { [WALLS]: 2, [OPENINGS]: 2, [ROOMS]: 2, [LEVELS]: 1, [ISSUES]: 1, [ANNOTATIONS]: 1 } as const;
 
-// ───────────── v1 (document/2) – migration input and the R0 editor's legacy view ─────────────
+// ───────────── v1 (document/2) – migration input ─────────────
 /** End of a segment: fixed coordinate along the axis, or attached to a face of another segment. */
 export const WallEnd = z.union([z.object({ at: z.number() }), z.object({ attach: z.object({ wall: z.string(), side: Side }) })]);
 export type WallEnd = z.infer<typeof WallEnd>;
@@ -158,9 +158,6 @@ export const RoomsPart = z.object({ rooms: z.array(Room) });
 export type WallsPart = z.infer<typeof WallsPart>;
 export type OpeningsPart = z.infer<typeof OpeningsPart>;
 export type RoomsPart = z.infer<typeof RoomsPart>;
-
-/** Legacy view of one floor plan (v1 shapes) for the R0 editor; built from v2 parts by plan-data.ts. */
-export interface PlanData { level: Level; walls: Wall[]; frozen: FrozenWall[]; openings: Opening[]; rooms: Room[] }
 
 export type Rect = [number, number, number, number];   // minx, miny, maxx, maxy (mm)
 export type P2 = [number, number];
