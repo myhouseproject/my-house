@@ -254,7 +254,27 @@ export const splitWall = defineCommand<C['floorplan.splitWall']>({
 
 export const setWallType = defineCommand<C['floorplan.setWallType']>({
   type: 'floorplan.setWallType', schema: z.object({ wall: z.string(), type: z.string().min(1), typeDef: TypeDef.optional() }),
-  update: (ctx, parts, p) => { const e = new Edit(ctx, parts); e.ensureType(p.type, p.typeDef); e.wall(p.wall).type = p.type; return e.touch('walls').done(); },
+  update: (ctx, parts, p) => {
+    const e = new Edit(ctx, parts), w = e.wall(p.wall);
+    e.ensureType(p.type, p.typeDef);
+    w.type = p.type;
+    // per-wall layer changes follow the layer to the side where the new type has it (e.g. a mirrored type); a change
+    // to a layer the new type has on neither side is dropped instead of adding a phantom layer
+    if (w.layers) {
+      const zones = e.typeZones(p.type), has = (fn: string, side: -1 | 1) => zones.some(z => z.fn === fn && z.zone === side);
+      const next: typeof w.layers = {};
+      for (const [k, v] of Object.entries(w.layers)) {
+        const m = /^(finish|insulation|membrane|air):(-1|1)$/.exec(k);
+        if (!m) { next[k] = v; continue; }
+        const fn = m[1], side = Number(m[2]) as -1 | 1;
+        if (has(fn, side)) next[k] = next[k] ?? v;
+        else if (has(fn, -side as -1 | 1) && !w.layers[`${fn}:${-side}`]) next[`${fn}:${-side}`] = v;
+        else if (fn === 'finish') next[k] = v;          // a measured plaster stays (the kernel adds the finish layer)
+      }
+      w.layers = next;
+    }
+    return e.touch('walls').done();
+  },
   describe: (p, l) => L(l, `Typ ${p.wall} = ${p.type}`, `${p.wall} type = ${p.type}`),
   examples: parts => firstWall(parts).map(w => ({ wall: w.id, type: w.kind === 'partition' ? 'DZ-12' : 'WN-SIL18' })),
 });

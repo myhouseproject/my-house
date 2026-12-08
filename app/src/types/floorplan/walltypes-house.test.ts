@@ -47,10 +47,6 @@ describe('Catalog wall types in the floor plan', () => {
     const c = run(base(), 'floorplan.addWall', { kind: 'exterior', type: def.id, a: [0, -2000], b: [4000, -2000], typeDef: def });
     expect(planParts(c.parts).walls.types.find(x => x.id === def.id)!.layers.map(l => l.thickness.value)).toEqual([15, 240, 250, 5]);
   });
-  it('a type definition without a core layer is refused', () => {
-    const bad = { ...CAT, layers: CAT.layers.filter(l => l.fn !== 'core') };
-    expect(() => run(base(), 'floorplan.addWall', { kind: 'exterior', type: CAT.id, a: [0, -2000], b: [4000, -2000], typeDef: bad })).toThrow(/core/);
-  });
 });
 
 describe('per-wall insulation thickness', () => {
@@ -98,5 +94,54 @@ describe('U-value of exterior walls', () => {
     expect(u).toHaveLength(1);
     expect(u[0]).toMatchObject({ severity: 'info', basis: { kind: 'practice' } });
     expect(String(u[0].message)).toContain('2 exterior walls');
+  });
+});
+
+describe('review fixes', () => {
+  it('a Catalog type without a structure layer can be drawn (the solver takes the thickest layer as core)', () => {
+    const gk = { id: 'scianka-gk-10', name: 'Ścianka g-k 10', priority: 10, layers: [
+      { name: 'gk', material: 'plyta-gk', thickness: 12.5, fn: 'finish' as const }, { name: 'wełna', material: 'welna-mineralna', thickness: 75, fn: 'insulation' as const }, { name: 'gk', material: 'plyta-gk', thickness: 12.5, fn: 'finish' as const }] };
+    const c = run(base(), 'floorplan.addWall', { kind: 'partition', type: gk.id, a: [0, -2000], b: [4000, -2000], typeDef: gk });
+    expect(sol(c).walls.at(-1)!.thickness.v).toBe(100);
+    expect(sol(c).problems.map(p => p.code)).toContain('type-no-core');
+  });
+  it('a layer without a function (arrives as air) uses its material λ, a real air gap stays R 0.18', () => {
+    const core = { material: 'silikat', fn: 'core' as const, thickness_mm: 240 };
+    expect(wallU([core, { material: 'eps', fn: 'air', thickness_mm: 200 }]).u).toBeCloseTo(1 / (0.17 + 0.24 / 0.56 + 5), 3);
+    expect(wallU([core, { material: 'pustka-powietrzna', fn: 'air', thickness_mm: 40 }]).u).toBeCloseTo(1 / (0.17 + 0.24 / 0.56 + 0.18), 3);
+  });
+  it('switching to the mirrored type moves the insulation change to the other side, no phantom layer', () => {
+    let c = run(base(), 'floorplan.addWall', { kind: 'exterior', type: 'ZW-SIL24-EPS15', a: [0, -2000], b: [4000, -2000] });
+    const id = sol(c).walls.at(-1)!.id;
+    c = run(c, 'floorplan.setLayer', { wall: id, key: 'insulation:1', value: 250 });
+    c = run(c, 'floorplan.setWallType', { wall: id, type: 'ZW-SIL24-EPS15~' });
+    const w = sol(c).walls.find(x => x.id === id)!;
+    expect(w.layers.filter(l => l.fn === 'insulation').map(l => l.thickness.v)).toEqual([250]);
+    expect(w.thickness.v).toBe(15 + 240 + 250 + 5);
+  });
+  it('a change to a layer the new type does not have is dropped', () => {
+    let c = run(base(), 'floorplan.addWall', { kind: 'exterior', type: 'ZW-SIL24-EPS15', a: [0, -2000], b: [4000, -2000] });
+    const id = sol(c).walls.at(-1)!.id;
+    c = run(c, 'floorplan.setLayer', { wall: id, key: 'insulation:1', value: 250 });
+    c = run(c, 'floorplan.setWallType', { wall: id, type: 'ZW-CER44' });
+    expect(sol(c).walls.find(x => x.id === id)!.layers.some(l => l.fn === 'insulation')).toBe(false);
+  });
+  it('layerFields follows the kernel zones in a split core (insulation between two structure layers is zone +1)', () => {
+    const cell = (v: number) => ({ v, status: 'project' as const });
+    const L = (fn: 'core' | 'insulation' | 'finish', t: number) => ({ name: fn, material: fn, fn, thickness: cell(t), outline: [] });
+    expect(layerFields([L('finish', 15), L('core', 240), L('insulation', 100), L('core', 120)] as never).map(r => r.key)).toEqual(['finish:-1', 'insulation:1']);
+  });
+});
+
+describe('garage walls', () => {
+  it('an exterior wall of a garage above 0.20 is To consider, not To fix', () => {
+    let c = base();
+    for (const w of ['N', 'S', 'W', 'E']) c = run(c, 'floorplan.setWallType', { wall: w, type: 'ZW-SIL24-EPS15' });
+    const before = thermalProblems(sol(c), 'p', x => x).filter(p => p.id.startsWith('wall-u-') && !p.id.includes('unknown'));
+    expect(before.every(p => p.severity === 'warning')).toBe(true);
+    c = run(c, 'floorplan.setRoom', { room: 'R01', name: 'Garaż' });
+    const after = thermalProblems(sol(c), 'p', x => x).filter(p => p.id.startsWith('wall-u-') && !p.id.includes('unknown'));
+    expect(after.some(p => p.severity === 'info' && p.basis?.kind === 'practice')).toBe(true);
+    expect(after.length).toBe(before.length);
   });
 });

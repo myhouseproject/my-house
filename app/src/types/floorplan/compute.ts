@@ -270,6 +270,14 @@ const fmtM = (mm: number) => (mm / 1000).toLocaleString('en-GB', { minimumFracti
 
 // ───── thermal: U-value of exterior walls (house test: a thicker insulation must be checkable) ─────
 const U_BASIS = { kind: 'regulation' as const, label: 'WT annex 2 (since 2021): exterior walls of heated rooms U ≤ 0.20 W/(m²K) – verify in WT 2026' };
+/** A garage room on either side of the wall (points just off both faces at mid-length). */
+function bordersGarage(s: PlanSolution, w: PlanSolution['walls'][number]): boolean {
+  const d = [w.b[0] - w.a[0], w.b[1] - w.a[1]], L = Math.hypot(d[0], d[1]) || 1, dir: P2v = [d[0] / L, d[1] / L];
+  const n: P2v = Math.abs(dir[1]) < 1e-9 ? [0, 1] : Math.abs(dir[0]) < 1e-9 ? [1, 0] : [-dir[1], dir[0]];   // as doorProblems (face offsets)
+  const m: P2v = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
+  const lo = (w.faces['finish:-1']?.v ?? -w.thickness.v / 2) - 100, hi = (w.faces['finish:1']?.v ?? w.thickness.v / 2) + 100;
+  return [lo, hi].some(off => { const p: P2v = [m[0] + n[0] * off, m[1] + n[1] * off]; return s.rooms.some(r => /gara/i.test(r.name) && r.polygon.length >= 3 && pin(p, r.polygon)); });
+}
 const fmtU = (u: number) => u.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Exterior walls whose indicative U-value (ISO 6946, λ by material name, after per-wall layer changes) is above
@@ -286,8 +294,12 @@ export function thermalProblems(s: PlanSolution, component: string, urn: (id: st
     }
     if (r.u > U_MAX_EXTERIOR_WALL + 1e-9) {
       const ins = w.layers.filter(l => l.fn === 'insulation').reduce((t, l) => t + l.thickness.v, 0);
-      const en = `${w.id}: exterior wall U = ${fmtU(r.u)} W/(m²K), above ${fmtU(U_MAX_EXTERIOR_WALL)}\nWith ${ins ? `${Math.round(ins / 10)} cm of insulation` : 'no insulation layer'} this wall loses more heat than the regulations allow for a heated room. Make the insulation thicker or pick a better wall type. An unheated garage has a lower requirement.`;
-      out.push({ id: `wall-u-${w.id}`, severity: 'warning', component, urn: urn(w.id), message: en.replace('\n', ' – '), text: { en }, basis: U_BASIS });
+      const garage = bordersGarage(s, w);
+      const en = garage
+        ? `${w.id}: garage wall U = ${fmtU(r.u)} W/(m²K)\nAbove ${fmtU(U_MAX_EXTERIOR_WALL)}, the limit for a heated room. That is fine if the garage stays unheated (a lower requirement applies); if it is heated, make the insulation thicker.`
+        : `${w.id}: exterior wall U = ${fmtU(r.u)} W/(m²K), above ${fmtU(U_MAX_EXTERIOR_WALL)}\nWith ${ins ? `${Math.round(ins / 10)} cm of insulation` : 'no insulation layer'} this wall loses more heat than the regulations allow for a heated room. Make the insulation thicker or pick a better wall type.`;
+      out.push({ id: `wall-u-${w.id}`, severity: garage ? 'info' : 'warning', component, urn: urn(w.id), message: en.replace('\n', ' – '), text: { en },
+        basis: garage ? { kind: 'practice', label: 'Unheated garage: the heated-room U_max may not apply – check how the garage will be used' } : U_BASIS });
     }
   }
   for (const [type, e] of unknown) {

@@ -64,7 +64,7 @@ export class Edit {
     if (this.pp.walls.types.some(t => t.id === id)) return;
     const base = id.endsWith('~') ? id.slice(0, -1) : id;
     if (def && def.id === base && !this.pp.walls.types.some(t => t.id === base)) {
-      if (!def.layers.some(l => l.fn === 'core')) throw new Error(`${def.id}: a wall type needs a core layer`);
+      // a Catalog type without a structure layer is copied as it is: the solver takes its thickest layer as core and warns
       this.pp.walls.types.push({ id: def.id, name: def.name, priority: def.priority, source: 'library', layers: def.layers.map(l => ({ name: l.name, material: l.material, fn: l.fn, thickness: param(l.thickness, 'project') })) });
       this.touch('walls');
       if (id === base) return;
@@ -75,6 +75,15 @@ export class Edit {
     if (!t) throw new Error(`Unknown wall type ${id}`);
     const tp: WallTypeP = { id: t.id, name: t.name, priority: t.priority, layers: t.layers.map(l => ({ name: l.name, material: l.material, thickness: param(l.thickness.value, l.thickness.status), fn: l.fn })), source: 'library' };
     this.pp.walls.types.push(tp);
+  }
+  /** Layer functions of a plan type from side −1 to +1 (after ensureType), with the kernel's zones. */
+  typeZones(id: string): { fn: string; zone: -1 | 0 | 1 }[] {
+    const t = this.pp.walls.types.find(x => x.id === id);
+    if (!t) return [];
+    let c0 = t.layers.findIndex(l => l.fn === 'core');
+    if (c0 < 0) { let k = 0; t.layers.forEach((l, i) => { if (l.thickness.value > t.layers[k].thickness.value) k = i; }); c0 = k; }
+    let c1 = c0; while (c1 + 1 < t.layers.length && t.layers[c1 + 1].fn === 'core') c1++;
+    return t.layers.map((l, i) => ({ fn: l.fn, zone: i < c0 ? -1 : i > c1 ? 1 : 0 }));
     this.touch('walls');
   }
 }

@@ -28,6 +28,7 @@ const LAMBDA: [RegExp, number][] = [
   [/drewn|timber|wood/, 0.13],
 ];
 
+const AIR = /pustk|powietrz|szczelin|\bair\b|cavity/;
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toLowerCase().replace(/[-_]+/g, ' ');
 
 /** Design λ [W/(mK)] for a material name, or undefined when it is not known. */
@@ -46,8 +47,9 @@ export function wallU(layers: readonly ThermalLayer[]): WallU {
   let r = RSI + RSE;
   for (const l of layers) {
     if (!(l.thickness_mm > 0) || l.fn === 'membrane') continue;
-    if (l.fn === 'air') { r += l.thickness_mm >= 25 ? R_AIR : (l.thickness_mm / 25) * R_AIR; continue; }
     const lambda = lambdaOf(l.material);
+    // an air gap is an air gap only by its material: Catalog layers without a function arrive as 'air' too
+    if (l.fn === 'air' && (lambda === undefined || AIR.test(fold(l.material)))) { r += l.thickness_mm >= 25 ? R_AIR : (l.thickness_mm / 25) * R_AIR; continue; }
     if (lambda === undefined) { if (!missing.includes(l.material)) missing.push(l.material); continue; }
     r += l.thickness_mm / 1000 / lambda;
   }
