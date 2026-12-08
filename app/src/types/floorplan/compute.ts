@@ -8,6 +8,7 @@ import type { PlanSolution } from '../../kernel';
 import { planParts, solveParts } from './plan-model';
 import { planDrawing } from './drawing';
 import { doorOperation } from '../../kernel/doors';
+import { U_MAX_EXTERIOR_WALL, wallU } from '../../kernel/thermal';
 import { ANNOTATIONS, LEVELS, OPENINGS, ROOMS, WALLS, type GeometryLevel, type P2, type Rect, type RoomSet } from './model';
 
 const rectOf = (pts: readonly (readonly [number, number])[]): Rect => {
@@ -147,6 +148,7 @@ export function planProblems(ctx: Pick<ComputeContext, 'componentId' | 'workspac
         text: { en: `${r.id} ${r.name}: area differs from the design\nThe drawing gives ${m2en(sr.area_m2.v)} m², the design ${m2en(rep)} m² – more than 5 % apart.`, pl: `${r.id} ${r.name}: pole w modelu ${m2(sr.area_m2.v)} m² różni się od projektu (${m2(rep)} m²) o ponad 5%` } });
   }
   out.push(...doorProblems(s, pp.openings.openings, component, urn));
+  out.push(...thermalProblems(s, component, urn));
   const rank = { error: 0, warning: 1, info: 2 } as const;
   return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
 }
@@ -265,3 +267,44 @@ export function doorProblems(s: PlanSolution, authored: readonly { id: string; s
   return out;
 }
 const fmtM = (mm: number) => (mm / 1000).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// ───── thermal: U-value of exterior walls (house test: a thicker insulation must be checkable) ─────
+const U_BASIS = { kind: 'regulation' as const, label: 'WT annex 2 (since 2021): exterior walls of heated rooms U ≤ 0.20 W/(m²K) – verify in WT 2026' };
+/** A garage room on either side of the wall (points just off both faces at mid-length). */
+function bordersGarage(s: PlanSolution, w: PlanSolution['walls'][number]): boolean {
+  const d = [w.b[0] - w.a[0], w.b[1] - w.a[1]], L = Math.hypot(d[0], d[1]) || 1, dir: P2v = [d[0] / L, d[1] / L];
+  const n: P2v = Math.abs(dir[1]) < 1e-9 ? [0, 1] : Math.abs(dir[0]) < 1e-9 ? [1, 0] : [-dir[1], dir[0]];   // as doorProblems (face offsets)
+  const m: P2v = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
+  const lo = (w.faces['finish:-1']?.v ?? -w.thickness.v / 2) - 100, hi = (w.faces['finish:1']?.v ?? w.thickness.v / 2) + 100;
+  return [lo, hi].some(off => { const p: P2v = [m[0] + n[0] * off, m[1] + n[1] * off]; return s.rooms.some(r => /gara/i.test(r.name) && r.polygon.length >= 3 && pin(p, r.polygon)); });
+}
+const fmtU = (u: number) => u.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Exterior walls whose indicative U-value (ISO 6946, λ by material name, after per-wall layer changes) is above
+ *  U_max: To fix. Materials without a known λ: one To consider per wall type, as the U-value cannot be worked out. */
+export function thermalProblems(s: PlanSolution, component: string, urn: (id: string) => string): Problem[] {
+  const out: Problem[] = [], unknown = new Map<string, { walls: string[]; missing: string[] }>();
+  for (const w of s.walls) {
+    if (w.kind !== 'exterior' || !w.layers.length) continue;
+    const r = wallU(w.layers.map(l => ({ material: l.material, fn: l.fn, thickness_mm: l.thickness.v })));
+    if (r.u === undefined) {
+      const k = w.type.replace(/~$/, ''), e = unknown.get(k) ?? { walls: [], missing: r.missing };
+      e.walls.push(w.id); unknown.set(k, e);
+      continue;
+    }
+    if (r.u > U_MAX_EXTERIOR_WALL + 1e-9) {
+      const ins = w.layers.filter(l => l.fn === 'insulation').reduce((t, l) => t + l.thickness.v, 0);
+      const garage = bordersGarage(s, w);
+      const en = garage
+        ? `${w.id}: garage wall U = ${fmtU(r.u)} W/(m²K)\nAbove ${fmtU(U_MAX_EXTERIOR_WALL)}, the limit for a heated room. That is fine if the garage stays unheated (a lower requirement applies); if it is heated, make the insulation thicker.`
+        : `${w.id}: exterior wall U = ${fmtU(r.u)} W/(m²K), above ${fmtU(U_MAX_EXTERIOR_WALL)}\nWith ${ins ? `${Math.round(ins / 10)} cm of insulation` : 'no insulation layer'} this wall loses more heat than the regulations allow for a heated room. Make the insulation thicker or pick a better wall type.`;
+      out.push({ id: `wall-u-${w.id}`, severity: garage ? 'info' : 'warning', component, urn: urn(w.id), message: en.replace('\n', ' – '), text: { en },
+        basis: garage ? { kind: 'practice', label: 'Unheated garage: the heated-room U_max may not apply – check how the garage will be used' } : U_BASIS });
+    }
+  }
+  for (const [type, e] of unknown) {
+    const en = `U-value not checked for ${e.walls.length === 1 ? `wall ${e.walls[0]}` : `${e.walls.length} exterior walls`} (${type})\nThe thermal conductivity of ${e.missing.join(', ')} is not known. Use a Catalog wall type whose materials have a λ value.`;
+    out.push({ id: `wall-u-unknown-${type}`, severity: 'info', component, urn: urn(e.walls[0]), message: en.replace('\n', ' – '), text: { en }, basis: { kind: 'practice', label: 'Good practice: check the U-value of every exterior wall' } });
+  }
+  return out;
+}
