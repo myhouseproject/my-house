@@ -14,6 +14,8 @@ import { doorOperation } from '../../../kernel/doors';
 export const PLAN_BG = '#FBFCFC';
 const WALL_FILL: Record<string, string> = { exterior: '#2F3A3F', structural: '#3A474C', partition: '#6D7A7F', column: '#2F3A3F' };
 const ROOM_FILL = '#F3EFE6', ROOM_STROKE = '#D8CFBD';
+/** Room separator line: thin, dashed, darker than the room outline so it reads as a boundary, not a wall. */
+const SEPARATOR_STROKE = '#7A6E58';
 
 export interface PlanDisplayOptions {
   urn(id: string): string;
@@ -25,6 +27,8 @@ export interface PlanDisplayOptions {
   /** Stored driving dimensions (pickable). */
   dimensions?: DrivingDimView[];
   annotations?: StoredAnnotation[];
+  /** Room separators (dashed lines that divide a room without a wall; pickable). */
+  separators?: { id: string; a: Pt; b: Pt }[];
   /** Area before the running preview, to show the change (+0,25) in the room tags. */
   areaBefore?: Map<string, number>;
   /** Current zoom (px per mm) – labels are sized and decluttered for it. */
@@ -48,6 +52,8 @@ export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): Disp
   layers.push({ id: 'rooms', items: rooms });
   layers.push({ id: 'walls', items: wallItems(sol, o.urn, hide) });
   layers.push({ id: 'openings', items: openingItems(sol, o.urn, hide) });
+  const seps = (o.separators ?? []).filter(s => !hide.has(s.id));
+  if (seps.length) layers.push({ id: 'separators', items: seps.map(s => ({ k: 'path', id: o.urn(s.id), pts: [s.a, s.b], style: { stroke: SEPARATOR_STROKE, width: 1.5, dash: [8, 4] } })) });
   // one label set for the whole plan: door swings are obstacles, room tags avoid them, height values avoid both
   const placed = new LabelSet();
   for (const b of swingBoxes(sol, hide)) placed.add(b);

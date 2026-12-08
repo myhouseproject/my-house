@@ -7,6 +7,7 @@ import { fmtNum } from '../../../../sdk';
 import { openingOf, roomOf, wallOf } from '../plan';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
+import { axisDir } from '../walldraw';
 
 export type TransformOp = 'move' | 'copy' | 'rotate' | 'mirror' | 'array';
 const r1 = (v: number) => (Math.round(v * 10) / 10) + 0;
@@ -68,7 +69,7 @@ export class TransformTool implements Tool {
       this.emit({ op: 'rotate', about: a, angleDeg: ang }); this.pts = []; return null;
     }
     if (v.count !== undefined) { const c = parseNumber(v.count); if (c === null || c < 1 || !Number.isInteger(c)) return t('Liczba całkowita ≥ 1', 'Integer ≥ 1'); this.count = c; }
-    let dir: Pt = this.cursor && dist(this.cursor, a) > 1 ? norm(sub(this.cursor, a)) : [1, 0];
+    let dir: Pt = this.cursor && dist(this.cursor, a) > 1 ? axisDir(norm(sub(this.cursor, a))) : [1, 0];
     if (v.angle !== undefined) { const g = parseNumber(v.angle); if (g === null) return t('Kąt w stopniach', 'Angle in degrees'); dir = fromScreenAngle(g); }
     let len = this.cursor ? dist(this.cursor, a) : 0;
     if (v.dist !== undefined) { const r = parseLengthExpr(v.dist); if (!r.ok) return r.error[l]; len = r.relative ? len + r.mm : r.mm; }
@@ -101,7 +102,7 @@ export class TransformTool implements Tool {
 const angleBetween = (c: Pt, a: Pt, b: Pt) => { let d = screenAngle(sub(b, c)) - screenAngle(sub(a, c)); if (d > 180) d -= 360; if (d <= -180) d += 360; return d; };
 function shapeOf(ctx: PlanToolCtx, id: string): Pt[] | null {
   const s = ctx.sol();
-  return wallOf(s, id)?.outline ?? openingOf(s, id)?.gap ?? roomOf(s, id)?.polygon ?? null;
+  return wallOf(s, id)?.outline ?? openingOf(s, id)?.gap ?? roomOf(s, id)?.polygon ?? ctx.separator?.(id) ?? null;
 }
 
 /** Match properties (eyedropper): pick a source wall/opening, then click targets of the same kind. */

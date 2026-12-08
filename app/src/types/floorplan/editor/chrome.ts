@@ -14,11 +14,11 @@ import type { ChromeCommand, ChromePanes, ChromeStatus, EditorChrome, ObjectTool
 import type { FilterKind, SnapKind } from '../../../sdk/ui';
 import type { Urn } from '../../../core/model';
 
-export type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension' | 'trace';
-export const TOOL_ACTION: Record<ToolId, string> = { select: 'tool.select', wall: 'tool.wall', opening: 'tool.opening', room: 'tool.room', move: 'tool.move', copy: 'tool.copy', rotate: 'tool.rotate', mirror: 'tool.mirror', array: 'tool.array', match: 'tool.match', text: 'tool.text', dimension: 'tool.dimension', trace: 'tool.trace' };
+export type ToolId = 'select' | 'wall' | 'opening' | 'room' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'match' | 'text' | 'dimension' | 'trace' | 'separator';
+export const TOOL_ACTION: Record<ToolId, string> = { select: 'tool.select', wall: 'tool.wall', opening: 'tool.opening', room: 'tool.room', move: 'tool.move', copy: 'tool.copy', rotate: 'tool.rotate', mirror: 'tool.mirror', array: 'tool.array', match: 'tool.match', text: 'tool.text', dimension: 'tool.dimension', trace: 'tool.trace', separator: 'tool.separator' };
 export const TOOL_LABEL: Record<ToolId, string> = {
   select: 'Select', wall: 'Wall', opening: 'Door or window', room: 'Room', move: 'Move', copy: 'Copy', rotate: 'Rotate', mirror: 'Mirror', array: 'Array',
-  match: 'Match properties', text: 'Text', dimension: 'Dimension', trace: 'Wall from underlay',
+  match: 'Match properties', text: 'Text', dimension: 'Dimension', trace: 'Wall from underlay', separator: 'Room separator',
 };
 
 /** 24×24 stroke icons (path data). */
@@ -39,6 +39,7 @@ export const ICON = {
   match: 'M14 4l6 6-9 9H5v-6zM12 6l6 6',
   text: 'M5 5h14M12 5v14',
   trace: 'M4 18 10 6l4 8 2-4 4 8M3 21h18',
+  separator: 'M4 4h16v16H4zM12 4v3M12 10.5v3M12 17v3',
   catalog: 'M4 5h16v14H4zM4 10h16M10 10v9',
   underlay: 'M6 3h9l4 4v14H6zM9 13h6M9 17h4',
   survey: 'M3 17L17 3l4 4L7 21H3zM12 8l2 2M9 11l1 1M15 5l2 2',
@@ -103,7 +104,7 @@ export interface PlanChromeActions {
 export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): EditorChrome {
   const ro = (c: ChromeCommand): ChromeCommand => (s.readOnly ? { ...c, disabled: READ_ONLY } : c);
   const tool = (id: ToolId, extra: Partial<ChromeCommand> = {}): ChromeCommand => {
-    const c: ChromeCommand = { id: `floorplan.${id}`, label: TOOL_LABEL[id], icon: ICON[id as keyof typeof ICON] ?? ICON.move, kind: 'tool', ...(id === 'trace' ? {} : { action: TOOL_ACTION[id] }), active: s.tool === id, run: () => a.tool(id), ...extra };
+    const c: ChromeCommand = { id: `floorplan.${id}`, label: TOOL_LABEL[id], icon: ICON[id as keyof typeof ICON] ?? ICON.move, kind: 'tool', ...(id === 'trace' || id === 'separator' ? {} : { action: TOOL_ACTION[id] }), active: s.tool === id, run: () => a.tool(id), ...extra };
     return id === 'select' ? c : ro(c);
   };
   const opening = (kind: 'door' | 'window'): ChromeCommand => ro({
@@ -118,7 +119,8 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
   const draw: ChromeCommand[] = [
     tool('select'), tool('wall'), tool('room'), opening('door'), opening('window'), tool('dimension'),
     { id: 'floorplan.moreTools', label: 'More tools', icon: ICON.more, kind: 'menu', groupStart: true, items: [
-      tool('move'), tool('copy'), tool('rotate'), tool('mirror'), tool('array'), tool('match'),
+      tool('separator', { keywords: ['split room', 'divide room', 'kitchen', 'open plan', 'room separation line', 'zone boundary'] }),
+      tool('move', { groupStart: true }), tool('copy'), tool('rotate'), tool('mirror'), tool('array'), tool('match'),
       ...(s.hasTrace ? [tool('trace')] : []),
     ] },
   ];

@@ -55,6 +55,7 @@ export function propsSubtitle(p: Pick<PlanPropsInput, 'sol' | 'selection' | 'too
   if (wallOf(p.sol, id)) return 'Wall selected on the plan';
   const o = openingOf(p.sol, id);
   if (o) return `${o.kind === 'window' ? 'Window' : o.kind === 'door' ? 'Door' : 'Opening'} selected on the plan`;
+  if (/^X\d+$/.test(id)) return 'Room separator selected on the plan';
   return 'Element selected on the plan';
 }
 

@@ -1,7 +1,8 @@
 // Wall tool (E15-F03-S02): click-chain; after the first click type the length ⏎ (Tab → angle) – the wall goes in
-// the cursor direction; Shift = ortho (inference engine); location line and wall type from the tool options;
-// ends snapped onto a wall face carry snapA/snapB so the kernel makes the L/T join. A typed length that ends
-// near a wall snaps onto it ("do ściany W3"); End = to the next wall along the direction. The chain ends when it
+// the cursor direction (within 3° of an axis: exactly on it); Shift = ortho (inference engine); location line and
+// wall type from the tool options; ends snapped onto a wall face carry snapA/snapB so the kernel makes the L/T join.
+// A typed length is kept as typed; only when it already reaches a wall (plaster tolerance) does the end attach to it
+// ("do ściany W3"); End = to the next wall along the direction. The chain ends when it
 // closes on its start, on a click on the last point (double-click), or on Enter with nothing typed. While a value
 // is typed the preview shows the typed length/angle. After the chain ends the last wall's length stays editable.
 // One command per wall.
@@ -10,7 +11,7 @@ import { add, dist, fromScreenAngle, mul, norm, parseLengthExpr, parseNumber, pe
 import { fmtNum } from '../../../../sdk';
 import type { FaceData } from '../snapsource';
 import { nextId } from '../plan';
-import { chainInside, closesChain, snapTypedEnd, toNextWall, wallPlacement, type EndSnap, type KernelReference } from '../walldraw';
+import { axisDir, chainInside, closesChain, snapTypedEnd, toNextWall, wallPlacement, type EndSnap, type KernelReference } from '../walldraw';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
 
@@ -109,6 +110,7 @@ export class WallTool implements Tool {
     const cur = this.cursor ? dist(this.cursor.p, from.p) : 0;
     let len = cur, snap: EndSnap | undefined;
     if (values.length !== undefined) {
+      if (values.angle === undefined) dir = axisDir(dir);      // a typed length along a nearly straight cursor runs on the axis
       const r = parseLengthExpr(values.length); if (!r.ok) return r.error[this.ctx.locale()];
       len = r.relative ? cur + r.mm : r.mm;
       const raw = add(from.p, mul(dir, len));
@@ -147,7 +149,7 @@ export class WallTool implements Tool {
   toWall(): string | null {
     const from = this.chain.at(-1), t = T(this.ctx);
     if (!from) return t('Najpierw kliknij początek ściany', 'Click the wall start first');
-    let dir = this.dir();
+    let dir = axisDir(this.dir());
     if (this.typed.angle !== undefined) { const a = parseNumber(this.typed.angle); if (a !== null) dir = fromScreenAngle(a); }
     const hit = toNextWall(this.ctx.sol(), from.p, dir);
     if (!hit || hit.t < 10) return t('W tym kierunku nie ma ściany', 'No wall in this direction');

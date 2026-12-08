@@ -83,6 +83,11 @@ export function storedAnnotations(parts: Readonly<Parts>): StoredAnnotation[] {
   try { return planParts(parts).annotations.annotations as StoredAnnotation[]; } catch { return []; }
 }
 
+/** Stored room separators (rooms.yaml separators): lines that divide a room without a wall. */
+export function storedSeparators(parts: Readonly<Parts>): { id: string; a: [number, number]; b: [number, number] }[] {
+  try { return planParts(parts).rooms.separators; } catch { return []; }
+}
+
 /** Stored driving dimensions (walls.yaml dimensions). */
 export function storedDimensions(parts: Readonly<Parts>): WallsPart2['dimensions'] {
   try { return planParts(parts).walls.dimensions; } catch { return []; }
