@@ -30,6 +30,7 @@ export const SAMPLE: SitePart = SitePartSchema.parse({
   terrain: { crs: 'EPSG:2180', origin: [499980, 459360], step_m: 20, cols: 4, rows: 4, h: [120.6, 120.4, 120.2, 120.0, 120.5, 120.3, 120.1, 119.9, 120.4, 120.2, 120.0, 119.8, 120.3, 120.1, 119.9, null], kind: 'dtm', status: 'measured', source: { ...STAMP, connector: 'gugik.nmt', source: 'Geoportal – NMT' } },
   layers: [{ id: 'orto', title: 'Ortofotomapa', kind: 'raster', sourceId: 'gugik-orto-1', connector: 'gugik.orto', layer: 'standard', policy: 'live', visible: true, opacity: 1, attribution: 'Źródło: Geoportal.gov.pl (GUGiK)' }],
   setbacks: [{ id: 's1', parcel: '000000_0.0000.1', distance_mm: 4000, label: '4,0 m' }],
+  pads: [{ id: 'pad1', on: 'building', z_mm: -300, margin_mm: 1000, slope: 0.5 }],   // Land decision 3
   zoning: [{ id: 'z1', title: 'MPZP (przykład)', text: 'MN – zabudowa mieszkaniowa jednorodzinna', attrs: { symbol: 'MN' } }],
 });
 

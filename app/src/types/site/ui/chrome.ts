@@ -121,6 +121,9 @@ export function buildSiteChrome(s: SiteChromeState, a: SiteChromeActions): Edito
     gardenTool('planting', 'Planting bed', ['plants', 'shrubs', 'flowers', 'hedge']),
     gardenTool('fence', 'Fence', ['boundary', 'gate', 'wall'], { groupStart: true }),
     gardenTool('tree', 'Tree', ['plant', 'shade']),
+    { id: 'site.gardenMore', label: 'More', icon: ICON.more, kind: 'menu', groupStart: true, items: [
+      act('levelGround', 'Level the ground', ICON.terrain, () => a.topic('terrain', 'pads'), { keywords: ['terrain', 'pad', 'earthworks', 'cut and fill', 'slope'] }),
+    ] },
   ];
   const check: ChromeCommand[] = [
     act('checkDistances', 'Check distances', ICON.check, () => a.openPane('check'), { keywords: ['boundary', 'remarks', 'to fix'] }),

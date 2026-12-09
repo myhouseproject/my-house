@@ -18,7 +18,7 @@ import {
   CRS_LABEL, convergenceDeg, fromLonLat, gridToProject, isGridCrs, pl2000For, pointInPolygon, projectToGrid, toLonLat, transform, type GridCrs, type XY,
 } from '../../contracts/geo';
 import { terrainHeightAt } from '../../contracts/site';
-import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, siteInForce, sitePart, sitePlacement, terrainOut } from './compute';
+import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, shapedTerrain, siteInForce, sitePart, sitePlacement } from './compute';
 import { buildingUrn, parcelUrn } from './checks';
 import type { LevelInput, SitePart } from './model';
 import { GARDEN, gardenKindOf, newParcelId, plotLabel, type GardenKind } from './model';
@@ -158,7 +158,8 @@ export default function SiteEditor(props: EditorProps) {
 
   // ---------- derived ----------
   const site = useMemo(() => sitePlacement(part, ws, compId, levels), [part, ws, compId, levels]);
-  const terrain = useMemo(() => terrainOut(part, levels), [part, levels]);
+  const shaped = useMemo(() => shapedTerrain(part, levels), [part, levels]);
+  const terrain = shaped.terrain;
   const feats = useMemo(() => featuresOut(part, ws, compId), [part, ws, compId]);
   const geoRef = part.geo ? geoReference(part.geo) : null;
   const sun = useMemo(() => (geoRef ? sunPosition(geoRef.lonLat[0], geoRef.lonLat[1], part.sun.date, part.sun.time) : null), [geoRef?.lonLat[0], geoRef?.lonLat[1], part.sun.date, part.sun.time]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -674,6 +675,17 @@ export default function SiteEditor(props: EditorProps) {
       removeNote: id => run('site.removeZoning', { id }),
     },
     terrain: {
+      pads: {
+        canShape: !part.terrain ? 'Fetch the terrain heights first – then the ground can be levelled.' : !part.geo ? 'Place the building on the map first.' : null,
+        list: (part.pads ?? []).map(d => ({ id: d.id, on: d.on, z_mm: d.z_mm, margin_mm: d.margin_mm,
+          label: d.on === 'building' ? 'Under the house' : `Under ${part.features.find(f => f.id === d.on.slice(8))?.name?.toLowerCase() ?? 'a removed surface'}` })),
+        candidates: [...(building && !(part.pads ?? []).some(d => d.on === 'building') ? [{ on: 'building', label: 'Level under the house', z_mm: -300 }] : []),
+          ...part.features.filter(f => f.geometry.type === 'polygon' && (gardenKindOf(f) === 'terrace' || gardenKindOf(f) === 'driveway') && !(part.pads ?? []).some(d => d.on === `feature:${f.id}`))
+            .map(f => ({ on: `feature:${f.id}`, label: `Level under ${(f.name ?? 'surface').toLowerCase()}`, z_mm: -150 }))],
+        earthworks: shaped.earthworks,
+        set: (on: string, z_mm: number, margin_mm?: number) => run('site.setPad', { on, z_mm, ...(margin_mm !== undefined ? { margin_mm } : {}) }, on === 'building' ? 'Level under the house' : 'Level under the surface'),
+        remove: (id: string) => run('site.removePad', { id }, 'Remove level area'),
+      },
       canFetch: !firstReady('elevation') ? 'No terrain height source is set up – add one in Settings › Data sources.' : !part.geo && !part.parcels.length ? 'Load a plot or place the building first – terrain is fetched around them.' : null,
       fetch: () => fetchTerrain(num(margin) ?? 40),
       summary: part.terrain ? [

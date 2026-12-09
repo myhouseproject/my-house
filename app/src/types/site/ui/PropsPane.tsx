@@ -77,7 +77,11 @@ export interface SitePaneModel {
   // other sections
   layers: { pick: string; setPick(v: string): void; options: { value: string; label: string; disabled?: boolean }[]; add(): void; toggle(id: string, on: boolean): void; opacity(id: string, v: number): void; move(id: string, to: number): void; remove(id: string): void; missing(id: string): boolean; manage?(): void; quickStart(): void };
   context: { source: string; setSource(v: string): void; margin: string; setMargin(v: string): void; fetch(): void; counts: string; connectors: string[]; removeFrom(c: string): void; heights: { id: string; name: string; height?: number }[]; setHeight(id: string, h: number | null): void; info: (FeatureInfo & { source: SourceInfo })[]; saveNote(i: number): void; removeNote(id: string): void };
-  terrain: { canFetch: string | null; fetch(): void; summary: [string, string][] | null; contours: boolean; setContours(v: boolean): void; step: string; setStep(v: string): void; remove(): void; tiles: string; setTiles(v: string): void; offset: string; setOffset(v: string): void };
+  terrain: {
+    /** Land decision 3: level areas under the house and under a terrace or driveway, with cut and fill. */
+    pads: { canShape: string | null; list: { id: string; on: string; label: string; z_mm: number; margin_mm: number }[]; candidates: { on: string; label: string; z_mm: number }[];
+      earthworks: { cut_m3: number; fill_m3: number }; set(on: string, z_mm: number, margin_mm?: number): void; remove(id: string): void };
+    canFetch: string | null; fetch(): void; summary: [string, string][] | null; contours: boolean; setContours(v: boolean): void; step: string; setStep(v: string): void; remove(): void; tiles: string; setTiles(v: string): void; offset: string; setOffset(v: string): void };
   sun: { date: string; time: string; minutes: number; set(date: string, time: string): void; slide(min: number): void; azimuth: string; sunrise: string; shadows: boolean; setShadows(v: boolean): void } | null;
   files: { pick(): void; fromDocs: { name: string; open(): void }[]; preview: { file: ImportedFile; crsPick: string } | null; setPreviewCrs(v: string): void; apply(all: boolean): void; cancel(): void; exportKml(kmz: boolean): void; canExport: string | null };
 }
@@ -273,6 +277,18 @@ function TerrainSection({ m }: { m: SitePaneModel }) {
     <Checkbox label="Contour lines" checked={t.contours} onChange={t.setContours} />
     <Input label="Contour interval (m)" inputMode="decimal" value={t.step} onChange={e => t.setStep(e.target.value)} />
     {m.part.terrain && <Button variant="ghost" onClick={t.remove} disabled={ro}>Remove terrain</Button>}
+    <h3 {...focus('pads')}>Level the ground</h3>
+    {t.pads.canShape ? <p className="st-meta">{t.pads.canShape}</p> : <>
+      <p className="st-meta">A level area sits at the height you give (relative to the ground floor ±0.00); around it the ground meets the existing terrain on a 1:2 slope. Contours and the 3D view follow.</p>
+      <ul className="st-list" data-testid="st-pads">{t.pads.list.map(d => <li key={d.id}>
+        <strong>{d.label}</strong>
+        <NumberField kind="number" label="Ground level (m, ±0.00 = ground floor)" unit="m" step={0.05} value={d.z_mm / 1000} onCommit={v => t.pads.set(d.on, Math.round(v * 1000))} disabled={ro} />
+        {d.on === 'building' && <NumberField kind="number" label="Level strip around the house" unit="m" step={0.5} min={0} value={d.margin_mm / 1000} onCommit={v => t.pads.set(d.on, d.z_mm, Math.round(v * 1000))} disabled={ro} />}
+        <Button size="sm" variant="ghost" onClick={() => t.pads.remove(d.id)} disabled={ro}>Remove</Button>
+      </li>)}</ul>
+      {t.pads.candidates.length > 0 && <Row>{t.pads.candidates.map(c => <Button key={c.on} onClick={() => t.pads.set(c.on, c.z_mm)} disabled={ro}>{c.label}</Button>)}</Row>}
+      {t.pads.list.length > 0 && <p className="st-meta" data-testid="st-earthworks">Earthworks: fill {t.pads.earthworks.fill_m3.toLocaleString('en-GB')} m³ · cut {t.pads.earthworks.cut_m3.toLocaleString('en-GB')} m³ (from the terrain grid – an estimate).</p>}
+    </>}
     <h3>3D surroundings</h3>
     <Select label="Photorealistic 3D tiles (preview)" value={t.tiles} onChange={t.setTiles} placeholder="— none —" options={tiles} disabled={m.noSvc} />
     {t.tiles && m.mode === 'pro' && <Input label="Geoid undulation (m)" hint="Google tiles use ellipsoidal heights; in Poland the quasi-geoid is about 29–36 m above the ellipsoid." inputMode="decimal" value={t.offset} onChange={e => t.setOffset(e.target.value)} />}

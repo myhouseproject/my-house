@@ -82,6 +82,14 @@ export type LayerPart = z.infer<typeof LayerPart>;
 export const SetbackPart = z.object({ id: Id, parcel: Id, distance_mm: z.number().min(0).max(100000), edges: z.array(z.number().int().min(0)).optional(), label: z.string().max(80).optional(), kind: z.enum(['setback', 'allowance']).optional() });
 export const ZoningPart = z.object({ id: Id, title: z.string().max(200), text: z.string().max(4000), attrs: z.record(z.string().max(500)).default({}), source: SourceStamp.optional() });
 
+/** A level area (Land decision 3). `on` names the host: the building (footprint + margin) or a garden feature by id.
+ *  `z_mm` – the ground level of the pad relative to ±0.00; `slope` – rise per run of the bank around it (0.5 = 1:2). */
+export const PadPart = z.object({
+  id: Id, on: z.union([z.literal('building'), z.string().regex(/^feature:[A-Za-z0-9_.\-/ ]+$/)]),
+  z_mm: z.number().min(-20000).max(20000), margin_mm: z.number().min(0).max(20000).default(1000), slope: z.number().min(0.1).max(3).default(0.5),
+});
+export type PadPart = z.infer<typeof PadPart>;
+
 export const SitePartSchema = z.object({
   geo: GeoPart.nullable().default(null),
   parcels: z.array(ParcelPart).default([]),
@@ -90,6 +98,8 @@ export const SitePartSchema = z.object({
   layers: z.array(LayerPart).default([]),
   setbacks: z.array(SetbackPart).default([]),
   zoning: z.array(ZoningPart).default([]),
+  /** Land decision 3: level areas under the building or a garden feature (./pads.ts); optional so older files stay unchanged. */
+  pads: z.array(PadPart).max(20).optional(),
   /** Land decision 4: limits from the local plan (MPZP) or the planning decision (WZ) – the plot balance checks them. */
   limits: z.object({ builtUpMax_pct: z.number().min(0).max(100).optional(), greenMin_pct: z.number().min(0).max(100).optional() }).optional(),
   sun: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) }).default({ date: '2026-06-21', time: '12:00' }),
