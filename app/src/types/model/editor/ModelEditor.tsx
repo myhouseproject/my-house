@@ -586,12 +586,14 @@ export default function ModelEditor(props: EditorProps) {
 
   // ---------- the Properties pane ----------
   const roofFacts = (id: string) => {
-    const r = own?.roofs.find(x => x.id === id), b = (outputs.building as { roofs?: { urn: string; outline: [number, number][]; pitchDeg: number; ridge_mm: number }[] } | undefined)?.roofs?.find(x => x.urn.endsWith(`#${id}`));
+    const r = own?.roofs.find(x => x.id === id), b = (outputs.building as { roofs?: { urn: string; outline: [number, number][]; pitchDeg: number; ridge_mm: number; parapet_mm?: number; planes?: { outline: [number, number][] }[] }[] } | undefined)?.roofs?.find(x => x.urn.endsWith(`#${id}`));
     const lvl = levelById(r?.level);
     const base = lvl ? lvl.elevation + lvl.wallTop : undefined;
     const e = r ? effRoof(r) : null;
     const tan = Math.tan(((e?.kind === 'flat' ? 0 : e?.pitchDeg ?? 0) * Math.PI) / 180);
-    const planArea = b?.outline?.length ? Math.abs(b.outline.reduce((a, p, i) => { const q = b.outline[(i + 1) % b.outline.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 / 1e6 : undefined;
+    const polyArea = (o: [number, number][]) => Math.abs(o.reduce((a, p, i) => { const q = o[(i + 1) % o.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 / 1e6;
+    // behind a parapet the roof is its inner area (the published outline includes the parapet ring)
+    const planArea = e?.kind === 'flat' && b?.planes?.length ? b.planes.reduce((s, pl) => s + polyArea(pl.outline), 0) : b?.outline?.length ? polyArea(b.outline) : undefined;
     return {
       ridge: b?.ridge_mm, base, eave: base !== undefined && e ? base - e.overhang * tan : undefined,
       area: planArea !== undefined ? planArea / Math.cos(Math.atan(tan)) : undefined,

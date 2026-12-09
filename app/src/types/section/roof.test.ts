@@ -74,3 +74,28 @@ describe('the section and the elevations agree (D1)', () => {
     expect(s.datum).toMatch(/^±0\.00 = finished ground floor level/);
   });
 });
+
+describe('flat roof (rebuild bug 7)', () => {
+  const W: [number, number][] = [[-650, -650], [9650, -650], [9650, 6650], [-650, 6650]];
+  const inner: [number, number][] = [[-250, -250], [9250, -250], [9250, 6250], [-250, 6250]];
+  const B = withRoof({ kind: 'flat', pitchDeg: 0, outline: W, ridge_mm: 3400, eave_mm: 3400, buildup_mm: 400, parapet_mm: 600, parapetThickness_mm: 400, planes: [{ outline: inner, eq: [0, 0, 3400] }] });
+  const texts = (d: Drawing) => d.items.filter(i => i.kind === 'text').map(i => i.text ?? '');
+  it('the section draws the build-up and the parapet – no rafters, no wool, no ridge', () => {
+    const s = sectionDrawing(part({ a: [4500, -2000], b: [4500, 8000] }), B);
+    expect(s.items.some(i => i.hatch === 'wood')).toBe(false);
+    expect(texts(s).some(t => /rafter|wool/i.test(t))).toBe(false);
+    expect(texts(s).some(t => /^Flat roof 40 cm/.test(t))).toBe(true);
+    expect(marks(s, 'ridge')).toHaveLength(0);
+    expect(marks(s, 'top of roof')[0]).toBeCloseTo(3400, -1);
+    expect(marks(s, 'top of parapet')[0]).toBeCloseTo(4000, -1);
+    // two parapets, one over each outer wall, 400 mm wide from the build-up's underside to their top
+    const par = s.items.filter(i => i.layer === 'cut' && i.hatch === 'masonry' && i.pick === 'demo/model#RF1');
+    expect(par).toHaveLength(2);
+    for (const p of par) { const xs = p.points.map(q => q[0]), zs = p.points.map(q => q[1]); expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(400, 0); expect(Math.min(...zs)).toBeCloseTo(3000, 0); expect(Math.max(...zs)).toBeCloseTo(4000, 0); }
+  });
+  it('the elevation shows the parapet as the top of the façade', () => {
+    const e = elevationDrawing(part(null), B, 'S');
+    expect(marks(e, 'top of parapet')[0]).toBeCloseTo(4000, -1);
+    expect(marks(e, 'ridge')).toHaveLength(0);
+  });
+});

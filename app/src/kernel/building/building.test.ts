@@ -5,7 +5,7 @@ import { assembleBuilding } from './assemble';
 import { AUTHORED, GROUND_SPEC, attic, groundFloor, twoStoreys } from './fixtures';
 import { area, filledOutline, offset, rect } from './geom';
 import { planFromRects } from './plan';
-import { solveRoof, type SolvedRoofEx } from './roof';
+import { FLAT_BUILDUP, solveRoof, type SolvedRoofEx } from './roof';
 import { solveSlab, storeyOutline } from './slab';
 import { solveStair, type SolvedStairEx } from './stair';
 
@@ -75,6 +75,32 @@ describe('roofs (E11-F02-S06)', () => {
       if (kind !== 'flat') expect(r.slopeArea_m2.v).toBeCloseTo(fp / 1e6 / Math.cos((40 * Math.PI) / 180), 2);
     });
   }
+  it('flat roof (rebuild bug 7): a build-up above the wall plate; a parapet stops it at the inner face of the outer walls', () => {
+    const r0 = solveRoof(roof('flat'), top).roof;
+    expect(r0.buildup).toBe(FLAT_BUILDUP);
+    expect(r0.planes[0].eq[2]).toBe(r0.base + FLAT_BUILDUP);                // never a sheet lying on the wall tops
+    expect(r0.parapet).toBeUndefined();
+    const r = solveRoof(roof('flat', 0, 500, { buildup: 400, parapet: 600 }), top).roof;
+    expect(r.parapet!.top).toBe(r.base + 1000);
+    expect(area(r.planes[0].plan)).toBeCloseTo(area(r.parapet!.inner), 0);   // no overhang behind a parapet
+    expect(area(r.parapet!.inner)).toBeLessThan(area(r.wallPlate));
+    expect(area(r.outline)).toBe(area(r.wallPlate));
+    expect(r.ridge.v).toBe(r.base + 400);
+  });
+  it('flat roof: a bay narrower than two parapets gives no parapet and a problem (never a folded inset)', () => {
+    const bay: Pt[] = [[0, 0], [10000, 0], [10000, 8000], [5300, 8000], [5300, 8400], [4700, 8400], [4700, 8000], [0, 8000]];
+    const res = solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600, footprint: bay }), top);
+    expect(res.roof.parapet).toBeUndefined();
+    expect(res.problems.map(p => p.code)).toContain('roof-parapet');
+    const ok = solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600, footprint: bay.filter((_, i) => i < 3 || i > 6) }), top);
+    expect(ok.roof.parapet).toBeDefined();
+  });
+  it('flat roof: outer walls drawn above the finished roof are its parapet – the roof stops at their inner face', () => {
+    const up = { ...top, walls: top.walls.map(w => (w.kind === 'exterior' ? { ...w, top: { ...w.top, v: w.top.v + 900 } } : w)) };
+    const r = solveRoof(roof('flat', 0, 500, { buildup: 300 }), up).roof;
+    expect(r.parapet).toBeUndefined();
+    expect(area(r.planes[0].plan)).toBeLessThan(area(r.wallPlate));
+  });
   it('gable ridge height = wall plate + half span × tan(pitch)', () => {
     const r = solveRoof(roof('gable'), top).roof;
     expect(r.base).toBe(3050 + 1200);

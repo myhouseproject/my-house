@@ -117,7 +117,8 @@ export function ridgeAxisOfPlanes(planes: { eq: [number, number, number] | numbe
   return null;
 }
 function roofShape(r: SolvedRoofEx, edges: RoofEdgeS[] | undefined, stored?: 'x' | 'y') {
-  const exact = edges && r.wallPlate?.length >= 3 ? edgeRoof(r.wallPlate as P2[], r.base, edges) : null;
+  // a flat roof with its build-up: the kernel's planes are the finished roof (edgeRoof would put it on the wall plate)
+  const exact = edges && r.wallPlate?.length >= 3 && !(r.kind === 'flat' && r.buildup !== undefined) ? edgeRoof(r.wallPlate as P2[], r.base, edges) : null;
   const planes = (exact?.planes ?? r.planes ?? []).map(p => ({ outline: p.plan as P2[], eq: p.eq.map(v => round(v, 9)) as [number, number, number] }));
   const [x0, y0, x1, y1] = r.wallPlate?.length ? bboxOf(r.wallPlate as P2[]) : bboxOf(r.outline as P2[]);
   const k = edges ? kindOfEdges(edges) : undefined;
@@ -125,7 +126,8 @@ function roofShape(r: SolvedRoofEx, edges: RoofEdgeS[] | undefined, stored?: 'x'
   // the stored direction (model part), else what the planes say, else the kernel default (longer side of the wall plate)
   const ridgeAxis = kind === 'gable' || kind === 'mono' ? (k?.ridgeAxis ?? stored ?? ridgeAxisOfPlanes(planes) ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y')) : undefined;
   const zs = planes.flatMap(p => p.outline.map(([x, y]) => p.eq[0] * x + p.eq[1] * y + p.eq[2]));
-  return { kind, ...(ridgeAxis ? { ridgeAxis } : {}), eave_mm: r1(zs.length ? Math.min(...zs) : r.eave), ...(planes.length ? { planes } : {}), ...(exact && zs.length ? { ridge_mm: r1(Math.max(...zs)) } : {}) };
+  const flat = kind === 'flat' && r.buildup !== undefined ? { buildup_mm: r1(r.buildup), ...(r.parapet ? { parapet_mm: r1(r.parapet.top - r.base - r.buildup), parapetThickness_mm: r1(r.parapet.thickness) } : {}) } : {};
+  return { kind, ...flat, ...(ridgeAxis ? { ridgeAxis } : {}), eave_mm: r1(zs.length ? Math.min(...zs) : r.eave), ...(planes.length ? { planes } : {}), ...(exact && zs.length ? { ridge_mm: r1(Math.max(...zs)) } : {}) };
 }
 const bboxOf = (p: P2[]): [number, number, number, number] => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))];
 

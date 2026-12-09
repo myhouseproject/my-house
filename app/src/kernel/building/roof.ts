@@ -19,7 +19,14 @@ export interface SolvedRoofEx extends SolvedRoof {
   base: number;                    // wall-plate height (mm above ±0)
   eave: number;                    // eave height at the overhang edge
   level: string;
+  /** Flat roof (rebuild bug 7): build-up from the wall plate to the finished roof (the plane), and the parapet – a ring
+   *  from the outer face of the walls inwards by the outer wall thickness, up to `top`. */
+  buildup?: number;
+  parapet?: { outer: Loop; inner: Loop; top: number; thickness: number };
 }
+
+/** Default build-up of a flat roof without one set: slab-top membrane, insulation laid to falls, waterproofing. */
+export const FLAT_BUILDUP = 300;
 
 const lift = (plan: Loop, eq: [number, number, number]): P3[] => plan.map(([x, y]) => [q(x), q(y), q(eq[0] * x + eq[1] * y + eq[2])]);
 
@@ -39,14 +46,32 @@ export function solveRoof(roof: KRoof, plan: PlanSolution, opts: { base?: number
   if (kind !== 'flat' && !(pitch > 0 && pitch < 75)) problems.push(problem('roof-pitch', 'error', `Roof ${roof.id}: pitch ${pitch}° outside 0–75°`, `Dach ${roof.id}: kąt ${pitch}° poza zakresem 0–75°`, [roof.id]));
   const p = Math.min(Math.max(pitch, 0), 75), t = Math.tan((p * Math.PI) / 180), o = Math.max(0, roof.overhang.value);
   const base = q(Math.max(plan.level.elevation.v + plan.level.wallTop.v, opts.base ?? -Infinity));
-  const F = W.length >= 3 ? offset(W, o) : [];
+  // a flat roof sits on its build-up; with a parapet it stops at the parapet's inner face (no overhang)
+  const buildup = kind === 'flat' ? Math.max(0, roof.buildup ?? FLAT_BUILDUP) : 0;
+  const parH = kind === 'flat' ? Math.max(0, roof.parapet ?? 0) : 0;
+  const outerWalls = plan.walls.filter(w => w.kind === 'exterior').map(w => w.thickness.v).sort((x, y) => x - y);
+  const thk = outerWalls.length ? outerWalls[Math.floor(outerWalls.length / 2)] : 250;
+  // outer walls drawn higher than the finished roof already are its parapet: the roof stops at their inner face too
+  const wallsUp = kind === 'flat' && !roof.footprint && plan.walls.some(w => w.kind === 'exterior' && plan.level.elevation.v + w.top.v > base + buildup + 1);
+  const inner = (parH > 0 || wallsUp) && W.length >= 3 ? offset(W, -thk) : [];
+  // an inset folds over itself where the outline is narrower than two parapets (a bay, a small footprint): an edge of
+  // the inset then runs against its outer edge – no parapet then, and a problem says why
+  const Wn = ccw(simplify(W));
+  const folded = inner.length !== Wn.length || inner.some((a, i) => {
+    const b = inner[(i + 1) % inner.length], c = Wn[i], d = Wn[(i + 1) % Wn.length];
+    return (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) <= 0;
+  });
+  if (parH > 0 && inner.length && folded) problems.push(problem('roof-parapet', 'warning', `Roof ${roof.id}: the outline is too narrow in places for a ${Math.round(thk)} mm parapet – drawn without it`, `Dach ${roof.id}: obrys miejscami za wąski na attykę ${Math.round(thk)} mm – narysowano bez niej`, [roof.id]));
+  const insetOk = !folded && inner.length >= 3 && area(inner) > 1;
+  const parapet = insetOk && parH > 0 ? { outer: W, inner, top: q(base + buildup + parH), thickness: thk } : undefined;
+  const F = insetOk ? inner : W.length >= 3 ? offset(W, o) : [];
   const planes: RoofPlane[] = [], gables: P3[][] = [];
   const status = weakestStatus(statuses);
   if (F.length >= 3) {
     const [x0, y0, x1, y1] = bbox(W);
     const axis = roof.ridgeAxis ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
     const push = (pl: Loop, eq: [number, number, number]) => { const s = simplify(pl); if (s.length >= 3 && area(s) > 1) planes.push({ plan: s.map(([x, y]) => [q(x), q(y)]), eq, outline3d: lift(s, eq) }); };
-    if (kind === 'flat') push(F, [0, 0, base]);
+    if (kind === 'flat') push(F, [0, 0, q(base + buildup)]);
     else if (kind === 'mono') push(F, axis === 'x' ? [0, t, base - t * y0] : [t, 0, base - t * x0]);
     else if (kind === 'gable') {
       if (axis === 'x') {
@@ -90,7 +115,8 @@ export function solveRoof(roof: KRoof, plan: PlanSolution, opts: { base?: number
   const slope = planArea / Math.cos((p * Math.PI) / 180) / 1e6;
   return {
     roof: {
-      id: roof.id, kind, level: plan.level.id, outline: F, wallPlate: W, planes, gables, base, eave: q(base - o * t),
+      id: roof.id, kind, level: plan.level.id, outline: insetOk ? W : F, wallPlate: W, planes, gables, base, eave: q(kind === 'flat' ? base + buildup : base - o * t),
+      ...(kind === 'flat' ? { buildup } : {}), ...(parapet ? { parapet } : {}),
       pitchDeg: cell(p, roof.pitchDeg.status, [`roofs/${roof.id}/pitchDeg`]),
       ridge: cell(q(ridge), status), slopeArea_m2: cell(round(slope, 3), status), status,
     },

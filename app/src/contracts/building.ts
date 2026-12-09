@@ -105,10 +105,22 @@ export const GeometryBuildingSchemaV1_1 = GeometryBuildingSchema.extend({
     planes: z.array(RoofPlaneSchema).optional(),
   })).default([]),
 });
-export type GeometryBuilding = z.infer<typeof GeometryBuildingSchemaV1_1>;
-export const GeometryBuilding = defineContract({
+/** Geometry.Building@1.1.0 – kept registered for producers that declare the exact 1.1.0 version. */
+export const GeometryBuildingV1_1 = defineContract({
   id: 'Geometry.Building', version: '1.1.0', schema: GeometryBuildingSchemaV1_1, collection: 'levels', key: buildingKey, statusOf: buildingStatus,
   description: 'All storeys + roofs (kind, ridge direction, eave height, planes) + stairs + voids in project coordinates.',
+});
+// 1.2.0 (additive, rebuild bug 7): a flat roof's build-up (wall plate → finished roof, mm; its planes are the finished
+// surface) and parapet (height above the finished roof and wall thickness, the ring following the roof outline inwards).
+export const GeometryBuildingSchemaV1_2 = GeometryBuildingSchemaV1_1.extend({
+  roofs: z.array(GeometryBuildingSchemaV1_1.shape.roofs.removeDefault().element.extend({
+    buildup_mm: z.number().nonnegative().optional(), parapet_mm: z.number().nonnegative().optional(), parapetThickness_mm: z.number().positive().optional(),
+  })).default([]),
+});
+export type GeometryBuilding = z.infer<typeof GeometryBuildingSchemaV1_2>;
+export const GeometryBuilding = defineContract({
+  id: 'Geometry.Building', version: '1.2.0', schema: GeometryBuildingSchemaV1_2, collection: 'levels', key: buildingKey, statusOf: buildingStatus,
+  description: 'All storeys + roofs (kind, ridge direction, eave height, planes, flat-roof build-up and parapet) + stairs + voids in project coordinates.',
 });
 
 // ---------- RoomSet@1 ----------

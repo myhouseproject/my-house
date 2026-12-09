@@ -36,6 +36,9 @@ export const ModelRoof = z.object({
   id: Id, level: Id, kind: z.enum(['gable', 'hip', 'mono', 'flat']), pitchDeg: PV, overhang_mm: PV,
   ridgeAxis: z.enum(['x', 'y']).optional(), footprint: LoopS.optional(),
   edges: z.array(RoofEdgeS).length(4).optional(),          // overrides kind/pitch/overhang when present
+  // flat roof (rebuild bug 7): build-up above the wall plate / ceiling slab (membrane, insulation to falls; default
+  // 300) and a parapet rising above the finished roof (0 / absent: none; the outer walls carried up)
+  buildup_mm: z.number().min(0).max(1500).optional(), parapet_mm: z.number().min(0).max(3000).optional(),
 });
 export type ModelRoof = z.infer<typeof ModelRoof>;
 export const ModelStair = z.object({

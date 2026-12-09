@@ -165,6 +165,13 @@ export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scen
     }
     for (const r of L.roofs as SolvedRoofEx[]) {
       const el = urn(lid, r.id);
+      // a flat roof is a solid build-up on the wall plate (never a sheet lying on the wall tops: rebuild bug 7), with
+      // its parapet carried up from the outer walls
+      if (r.kind === 'flat' && r.buildup !== undefined) {
+        r.planes.forEach((p, i) => add({ id: `${el}:p${i + 1}`, layer: 'roof', material: 'roof', ...meta(L, el, 'roof', r.status), ...extrusion(p.plan, r.base, Math.max(r.base + 1, p.eq[2])) }));
+        if (r.parapet) add({ id: `${el}:parapet`, layer: 'structure', material: 'exterior', ...meta(L, el, 'roof', r.status), ...extrusion(r.parapet.outer, r.base, r.parapet.top, [r.parapet.inner]) });
+        continue;
+      }
       const exact = edgesOf.get(r.id) && r.wallPlate?.length >= 3 ? edgeRoof(r.wallPlate as P2[], r.base, edgesOf.get(r.id)!) : null;
       (exact?.planes ?? r.planes ?? []).forEach((p, i) => add({ id: `${el}:p${i + 1}`, layer: 'roof', material: 'roof', ...meta(L, el, 'roof', r.status), ...planar(p.outline3d, true) }));
       (exact?.gables ?? r.gables ?? []).forEach((g, i) => add({ id: `${el}:g${i + 1}`, layer: 'structure', material: 'gable', ...meta(L, el, 'gable', r.status), ...planar(g, false) }));

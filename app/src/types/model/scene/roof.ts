@@ -11,12 +11,16 @@ export interface RoofDraft { id: string; level: string; edges: RoofEdge[]; footp
 /** Roof shape (level-independent); `toPutRoof` adds the level and the payload naming of model.putRoof. */
 export interface RoofPayload { id: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[];
   /** Per-side slopes (R2): override kind / pitch / overhang when present – always passed through on a put. */
-  edges?: RoofEdgeS[] }
+  edges?: RoofEdgeS[];
+  /** Flat roof build-up and parapet (mm; rebuild bug 7) – passed through on every put so an edit never drops them. */
+  buildup?: number; parapet?: number }
+const flatOf = (r: { buildup?: number; parapet?: number }) => ({ ...(r.buildup !== undefined ? { buildup_mm: r.buildup } : {}), ...(r.parapet !== undefined ? { parapet_mm: r.parapet } : {}) });
 export const toPutRoof = (r: RoofPayload, level: string): ModelCommands['model.putRoof'] =>
-  ({ id: r.id, level, kind: r.kind, pitchDeg: r.pitchDeg, overhang_mm: r.overhang, ...(r.ridgeAxis && (r.kind === 'gable' || r.kind === 'mono') ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}), ...(r.edges ? { edges: r.edges.map(e => ({ ...e })) } : {}) });
+  ({ id: r.id, level, kind: r.kind, pitchDeg: r.pitchDeg, overhang_mm: r.overhang, ...(r.ridgeAxis && (r.kind === 'gable' || r.kind === 'mono') ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}), ...(r.edges ? { edges: r.edges.map(e => ({ ...e })) } : {}), ...flatOf(r) });
 /** A stored model roof (model.yaml) → the put payload, per-side data included (never dropped on an edit). */
-export const payloadOfRoof = (r: { id: string; kind: RoofPayload['kind']; pitchDeg: { value: number }; overhang_mm: { value: number }; ridgeAxis?: 'x' | 'y'; footprint?: Pt[]; edges?: RoofEdgeS[] }): RoofPayload =>
-  ({ id: r.id, kind: r.kind, pitchDeg: r.pitchDeg.value, overhang: r.overhang_mm.value, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}), ...(r.edges ? { edges: r.edges.map(e => ({ ...e })) } : {}) });
+export const payloadOfRoof = (r: { id: string; kind: RoofPayload['kind']; pitchDeg: { value: number }; overhang_mm: { value: number }; ridgeAxis?: 'x' | 'y'; footprint?: Pt[]; edges?: RoofEdgeS[]; buildup_mm?: number; parapet_mm?: number }): RoofPayload =>
+  ({ id: r.id, kind: r.kind, pitchDeg: r.pitchDeg.value, overhang: r.overhang_mm.value, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}), ...(r.edges ? { edges: r.edges.map(e => ({ ...e })) } : {}),
+    ...(r.buildup_mm !== undefined ? { buildup: r.buildup_mm } : {}), ...(r.parapet_mm !== undefined ? { parapet: r.parapet_mm } : {}) });
 /** A stored model roof (model.yaml) → draft. */
 export const roofFromModel = (r: { id: string; level: string; kind: RoofPayload['kind']; pitchDeg: { value: number }; overhang_mm: { value: number }; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] }): RoofDraft =>
   roofFromPayload({ id: r.id, kind: r.kind, pitchDeg: r.pitchDeg.value, overhang: r.overhang_mm.value, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}), ...(r.footprint ? { footprint: r.footprint } : {}) }, r.level);
