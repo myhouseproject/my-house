@@ -23,7 +23,7 @@ import {
 import { checkConnect } from '../commands/core';
 import { checkRoute } from '../commands/route';
 import { diff } from '../commands/patch';
-import { entryText, readZip, textEntry, writeZip, type ZipEntry } from '../store/zip';
+import type { ZipEntry } from '../store/zip';
 import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../commands/drafts';
 import { applyCommand as busApply } from '../commands/bus';
 import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
@@ -1180,6 +1180,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         const { state: _s, ...component } = lc.component;
         return [id, { ...lc, component: component as Component }];
       })) };
+      const { textEntry, writeZip } = await import('../store/zip');      // export only: kept out of the boot chunk
       const entries: ZipEntry[] = Object.entries(serializeState(clean)).map(([p, t]) => textEntry(p, t));
       const used = referencedBlobs(clean);
       if (used.length) {
@@ -1200,6 +1201,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       return new Blob([writeZip(entries) as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
     },
     async importWorkspaceZip(file) {
+      const { entryText, readZip } = await import('../store/zip');
       const entries = readZip(new Uint8Array(await file.arrayBuffer()));
       const ids = [...new Set(entries.map(e => e.path.match(/^workspaces\/([^/]+)\/workspace\.yaml$/)?.[1]).filter((x): x is string => !!x))];
       if (ids.length !== 1) throw new Error(`Plik ZIP powinien zawierać dokładnie jeden obszar roboczy (znaleziono: ${ids.length}).`);

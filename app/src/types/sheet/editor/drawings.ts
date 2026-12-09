@@ -15,7 +15,9 @@ interface SourceDef { type: string; port: string; kind: SourceKind; label: strin
 /** Producers of Drawing2D (port 'view' of the sheet) and Table (port 'table'). `primary` drawings are placed by
  *  "Place all drawings" (plans, sections, elevations); the rest are offered by "Add drawing" / "Schedule". */
 export const SOURCE_PORTS: SourceDef[] = [
+  { type: 'myhouse.site', port: 'drawing', kind: 'view', label: 'Site plan', primary: true, order: 0.5, scale: 500 },
   { type: 'myhouse.floorplan', port: 'drawing', kind: 'view', label: 'Plan', primary: true, order: 1 },
+  { type: 'myhouse.model', port: 'roofPlan', kind: 'view', label: 'Roof plan', primary: true, order: 1.5 },
   { type: 'myhouse.section', port: 'view', kind: 'view', label: 'Section', primary: true, order: 2 },
   // acceptance-5 review: `section` is always the section; `view` of a part from v1 may be a kept elevation
   { type: 'myhouse.section', port: 'section', kind: 'view', label: 'Section', primary: true, order: 2.1 },

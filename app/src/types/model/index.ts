@@ -30,6 +30,7 @@ const plugin = definePlugin({
         output('scene', 'Scene3D', { pl: 'Scena 3D', en: '3D scene' }, 'heavy'),
         output('levelDefs', 'LevelDefs', { pl: 'Definicje kondygnacji', en: 'Level definitions' }),
         output('building', 'Geometry.Building', { pl: 'Budynek (geometria)', en: 'Building geometry' }),
+        output('roofPlan', 'Drawing2D', { pl: 'Rzut dachu', en: 'Roof plan' }),
       ],
     },
     suggestedSources: [
