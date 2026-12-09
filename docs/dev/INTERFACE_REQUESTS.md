@@ -2447,3 +2447,12 @@ part versions stay). Every "S7" note above is either done here or listed under *
     cleaner); budget entries of files that no longer exist fail; `selectorsOf` splits only on top-level commas (not
     inside `:is()` / `:not()` / `:where()` / `:has()` or attribute values) – tests for each.
 
+
+## Rebuild bug 7 – flat roof build-up and parapet (Geometry.Building@1.2.0)
+
+- **Contract (done here, additive, AGENTS.md rule 3): Geometry.Building@1.2.0** (`contracts/building.ts`,
+  `contracts/index.ts` CHANGELOG + `GeometryBuildingV1_1` kept registered in SUPERSEDED_V1, `sdk/ports.ts` C map):
+  optional flat-roof `buildup_mm` (wall plate / ceiling slab → finished roof; the roof planes are the finished surface),
+  `parapet_mm` (height above the finished roof) and `parapetThickness_mm` (the ring runs inwards from the roof outline).
+  Consumers without them keep the 1.1 behaviour. Model part: optional roof `buildup_mm` (default 300 when absent) and
+  `parapet_mm` on `model.putRoof`; kernel `KRoof.buildup` / `parapet`.

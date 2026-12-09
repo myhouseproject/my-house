@@ -105,7 +105,9 @@ export interface DrivingDimension {
 }
 
 export interface KSlab { id: string; type?: string; classification?: Classification; thickness: PValue; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Loop }; holes?: Loop[] }
-export interface KRoof { id: string; classification?: Classification; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: PValue; overhang: PValue; ridgeAxis?: 'x' | 'y'; footprint?: Loop }
+export interface KRoof { id: string; classification?: Classification; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: PValue; overhang: PValue; ridgeAxis?: 'x' | 'y'; footprint?: Loop;
+  /** Flat roof only (rebuild bug 7): build-up above the wall plate (default 300 mm) and parapet height above the finished roof. */
+  buildup?: Mm; parapet?: Mm }
 export interface KStair { id: string; classification?: Classification; to: string; kind: 'straight' | 'L' | 'U'; path: Pt[]; width: PValue; risers?: number; going: PValue }
 /** Geometry kept as-is from evidence (not yet modelled parametrically). */
 export interface FrozenSolid { id: string; kind: KWall['kind']; footprint: Loop; base: Mm; top: Mm; reason: string; status: Status }

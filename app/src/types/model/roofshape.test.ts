@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { computeOutput } from '../../sdk';
 import { contracts } from '../../contracts';
 import model from './index';
+import { payloadOfRoof, toPutRoof } from './scene/roof';
 
 describe('Geometry.Building@1.1 roof fields', () => {
   it('every roof publishes kind, eave_mm and planes; the payload validates as 1.1.0', async () => {
@@ -21,9 +22,17 @@ describe('Geometry.Building@1.1 roof fields', () => {
         expect(Math.max(...zs)).toBeCloseTo(r.ridge_mm, 0);
         expect(Math.min(...zs)).toBeCloseTo(r.eave_mm!, 0);
       }
-      if (b) expect(contracts.get('Geometry.Building', '1.1.0')!.schema.safeParse(b).success).toBe(true);
+      if (b) for (const v of ['1.1.0', '1.2.0']) expect(contracts.get('Geometry.Building', v)!.schema.safeParse(b).success).toBe(true);
     }
     expect(seen).toBeGreaterThan(0);
     expect(contracts.get('Geometry.Building', '1.0.0')).toBeDefined();
+  });
+});
+
+describe('flat roof build-up and parapet (rebuild bug 7)', () => {
+  it('an edit of a stored flat roof keeps its build-up and parapet', () => {
+    const stored = { id: 'RF1', kind: 'flat' as const, pitchDeg: { value: 0 }, overhang_mm: { value: 0 }, buildup_mm: 450, parapet_mm: 700 };
+    const put = toPutRoof({ ...payloadOfRoof(stored), overhang: 100 }, 'L0');
+    expect(put).toMatchObject({ kind: 'flat', overhang_mm: 100, buildup_mm: 450, parapet_mm: 700 });
   });
 });

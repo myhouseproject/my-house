@@ -14,7 +14,7 @@ export interface EdgeRoofGeometry { planes: { plan: P2[]; eq: Eq; outline3d: P3[
 
 /** Model roof → kernel roof (closest single kind when edges are given). */
 export function roofKernelOf(r: ModelRoof): KRoof & { level: string } {
-  const base = { id: r.id, level: r.level, ...(r.footprint ? { footprint: r.footprint } : {}) };
+  const base = { id: r.id, level: r.level, ...(r.footprint ? { footprint: r.footprint } : {}), ...(r.buildup_mm !== undefined ? { buildup: r.buildup_mm } : {}), ...(r.parapet_mm !== undefined ? { parapet: r.parapet_mm } : {}) };
   if (!r.edges) return { ...base, kind: r.kind, pitchDeg: r.pitchDeg, overhang: r.overhang_mm, ...(r.ridgeAxis ? { ridgeAxis: r.ridgeAxis } : {}) };
   const k = kindOfEdges(r.edges);
   return { ...base, kind: k.kind, pitchDeg: { ...r.pitchDeg, value: k.pitchDeg }, overhang: { ...r.overhang_mm, value: k.overhang }, ...(k.ridgeAxis ? { ridgeAxis: k.ridgeAxis } : {}) };

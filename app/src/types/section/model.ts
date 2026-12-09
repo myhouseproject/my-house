@@ -86,7 +86,9 @@ export interface BuildingIn {
   }[];
   /** Geometry.Building@1.1 adds kind, ridgeAxis, eave_mm and the planes (optional – roof.ts rebuilds what is missing). */
   roofs: { urn: string; outline: P2[]; pitchDeg: number; ridge_mm: number; status: ReadingStatus;
-    kind?: 'gable' | 'hip' | 'mono' | 'flat'; ridgeAxis?: 'x' | 'y'; eave_mm?: number; planes?: { outline: P2[]; eq: [number, number, number] }[] }[];
+    kind?: 'gable' | 'hip' | 'mono' | 'flat'; ridgeAxis?: 'x' | 'y'; eave_mm?: number; planes?: { outline: P2[]; eq: [number, number, number] }[];
+    /** Geometry.Building@1.2 (rebuild bug 7): flat roof build-up (its planes are the finished roof) and parapet. */
+    buildup_mm?: number; parapet_mm?: number; parapetThickness_mm?: number }[];
   stairs?: { urn: string; outline: P2[]; risers: number }[];
   status?: ReadingStatus;
 }

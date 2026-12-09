@@ -255,6 +255,26 @@ export function sectionDrawing(partIn: SectionPart, B: BuildingIn | undefined): 
   for (const r of B.roofs) {
     const planes = roofPlanes(r);
     const iv = lineIntervals(r.outline, a, bb);
+    if (r.kind === 'flat' && r.buildup_mm !== undefined) {
+      // flat roof (rebuild bug 7): the build-up under the finished roof, the parapet over the outer walls – no rafters
+      const top = planes[0]?.eq[2] ?? r.ridge_mm, bu = r.buildup_mm, par = r.parapet_mm ?? 0;
+      const on: [number, number][] = planes.flatMap(pl => lineIntervals(pl.outline, a, bb));
+      for (const [t0, t1] of on) {
+        b.rect('cut', t0 * L, top - bu, t1 * L, top, { pen: 'cut', hatch: 'insulation', pick: r.urn, cat: 'structure' });
+        sMin = Math.min(sMin, t0 * L); sMax = Math.max(sMax, t1 * L);
+      }
+      if (on.length) {
+        vdims.push(top); marks.push({ z: top, label: dt('d.roofTop') });
+        if (par > 0) for (const [t0, t1] of iv) for (const [p, q] of minus(t0 * L, t1 * L, on.map(([u, v]) => [u * L, v * L] as [number, number]))) {
+          b.rect('cut', p, top - bu, q, top + par, { pen: 'cut', hatch: 'masonry', pick: r.urn, cat: 'structure' });
+        }
+        if (par > 0) { vdims.push(top + par); marks.push({ z: top + par, label: dt('d.parapet') }); }
+        const k = on[on.length - 1];
+        legendAt.push({ x: (k[0] * 0.25 + k[1] * 0.75) * L, z: top, urn: r.urn, lines: [dt('d.flatRoof', { cm: Math.round(bu / 10) }), ...(par > 0 ? [dt('d.parapetH', { cm: Math.round(par / 10) })] : [])] });
+      }
+      if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: dt('d.roof', { id: frag(r.urn) }), status: r.status });
+      continue;
+    }
     const cos = Math.cos((r.pitchDeg * Math.PI) / 180) || 1;
     const lift = (RL.rafters_mm + RL.covering_mm) / cos;
     // roof planes beyond the cut (thin): eaves, ridge and hips seen behind the cut plane
@@ -459,8 +479,17 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
     } });
     vdims.push(z0, z1); sdims.add(Math.round(s0)); sdims.add(Math.round(s1));
   }
-  const lift = (r: BuildingIn['roofs'][number]) => (part.roofLayers.rafters_mm + part.roofLayers.covering_mm) / (Math.cos((r.pitchDeg * Math.PI) / 180) || 1);
-  for (const r of B.roofs) {
+  // a flat roof with its build-up published: the planes are the finished roof already
+  const isFlat = (r: BuildingIn['roofs'][number]) => r.kind === 'flat' && r.buildup_mm !== undefined;
+  const lift = (r: BuildingIn['roofs'][number]) => isFlat(r) ? 0 : (part.roofLayers.rafters_mm + part.roofLayers.covering_mm) / (Math.cos((r.pitchDeg * Math.PI) / 180) || 1);
+  for (const r of B.roofs) if (isFlat(r)) {
+    // flat roof: the band from the wall plate to the top of the parapet (or of the roof) over the whole outline
+    const top = (roofPlanes(r)[0]?.eq[2] ?? r.ridge_mm) + (r.parapet_mm ?? 0), z0 = top - (r.parapet_mm ?? 0) - r.buildup_mm!;
+    const ss = r.outline.map(sOf), depth = Math.min(...r.outline.map(dOf)) - 0.25;
+    vdims.push(top);
+    faces.push({ depth, draw: () => b.rect('roof', Math.min(...ss), z0, Math.max(...ss), top, { pen: 'outline', fill: '#FFFFFF', pick: r.urn, cat: 'structure' }) });
+  }
+  for (const r of B.roofs.filter(x => !isFlat(x))) {
     // silhouette (gable end seen from the side, eaves seen from the front): roof plane + build-up (fascia at the eaves)
     const up = lift(r), planes3 = planes3d(roofPlanes(r)).flat(), pts3 = [...planes3, ...planes3.map(([x, y, z]) => [x, y, z + up] as [number, number, number])];
     const hull = convexHull(pts3.map(([x, y, z]) => [sOf([x, y]), z] as P));
@@ -488,7 +517,8 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
   ground(b, s0, s1, terrain);
   levelMarks(b, levels, s0, s1);
   const marks: Mark[] = [{ z: terrain, label: dt('d.ground') }];
-  for (const r of B.roofs) { const re = ridgeEave(roofPlanes(r)); marks.push({ z: re.ridge + lift(r), label: dt('d.ridge') }, { z: re.eave + lift(r), label: dt('d.eaves') }); }
+  for (const r of B.roofs) if (isFlat(r)) { const t = roofPlanes(r)[0]?.eq[2] ?? r.ridge_mm; marks.push({ z: t, label: dt('d.roofTop') }, ...(r.parapet_mm ? [{ z: t + r.parapet_mm, label: dt('d.parapet') }] : [])); }
+  else { const re = ridgeEave(roofPlanes(r)); marks.push({ z: re.ridge + lift(r), label: dt('d.ridge') }, { z: re.eave + lift(r), label: dt('d.eaves') }); }
   sideMarks(b, marks, s0, levels, part);
   for (const Lv of levels) vdims.push(Lv.level.elevation_mm);
   vdims.push(terrain);

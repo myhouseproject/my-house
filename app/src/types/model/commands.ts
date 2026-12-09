@@ -69,15 +69,18 @@ export const putSlab = defineCommand<SlabIn>({
   examples: () => [{ id: 'SL1', level: 'L1', thickness_mm: 220, follow: 'outer-core' as const, holes: [[[1000, 1000], [1900, 1000], [1900, 4000], [1000, 4000]]] }],
 });
 
-type RoofIn = { id: string; level: string; kind: ModelRoof['kind']; pitchDeg: number; overhang_mm: number; ridgeAxis?: 'x' | 'y'; footprint?: [number, number][]; edges?: RoofEdge[] };
+type RoofIn = { id: string; level: string; kind: ModelRoof['kind']; pitchDeg: number; overhang_mm: number; ridgeAxis?: 'x' | 'y'; footprint?: [number, number][]; edges?: RoofEdge[]; buildup_mm?: number; parapet_mm?: number };
 export const putRoof = defineCommand<RoofIn>({
   type: 'model.putRoof',
   schema: z.object({ id: Id, level: Id, kind: z.enum(['gable', 'hip', 'mono', 'flat']), pitchDeg: z.number().finite().min(0).max(75), overhang_mm: z.number().finite().min(0).max(3000), ridgeAxis: z.enum(['x', 'y']).optional(), footprint: Loop.optional(),
     // R1 E-3: per-edge pitch / overhang / gable (N, E, S, W once each); overrides kind/pitchDeg/overhang_mm
-    edges: z.array(RoofEdgeS).length(4).refine(es => new Set(es.map(e => e.side)).size === 4, { message: 'edges: N, E, S, W once each' }).optional() }),
+    edges: z.array(RoofEdgeS).length(4).refine(es => new Set(es.map(e => e.side)).size === 4, { message: 'edges: N, E, S, W once each' }).optional(),
+    // flat roof build-up and parapet (rebuild bug 7)
+    buildup_mm: z.number().finite().min(0).max(1500).optional(), parapet_mm: z.number().finite().min(0).max(3000).optional() }),
   update: (ctx, parts, p) => {
     const edges = p.edges ? (['N', 'E', 'S', 'W'] as const).map(side => { const e = p.edges!.find(x => x.side === side)!; return { side, slope: e.slope, pitchDeg: Math.round(e.pitchDeg * 10) / 10, overhang_mm: Math.round(e.overhang_mm * 10) / 10 }; }) : undefined;
-    const roof: ModelRoof = { id: p.id, level: p.level, kind: p.kind, pitchDeg: { value: p.pitchDeg, status: ctx.claim?.status ?? 'project' }, overhang_mm: pv(ctx, p.overhang_mm), ...(p.ridgeAxis ? { ridgeAxis: p.ridgeAxis } : {}), ...(p.footprint ? { footprint: p.footprint } : {}), ...(edges ? { edges } : {}) };
+    const roof: ModelRoof = { id: p.id, level: p.level, kind: p.kind, pitchDeg: { value: p.pitchDeg, status: ctx.claim?.status ?? 'project' }, overhang_mm: pv(ctx, p.overhang_mm), ...(p.ridgeAxis ? { ridgeAxis: p.ridgeAxis } : {}), ...(p.footprint ? { footprint: p.footprint } : {}), ...(edges ? { edges } : {}),
+      ...(p.buildup_mm !== undefined ? { buildup_mm: Math.round(p.buildup_mm) } : {}), ...(p.parapet_mm !== undefined ? { parapet_mm: Math.round(p.parapet_mm) } : {}) };
     const m = part(parts);
     return put(parts, { ...m, roofs: upsert(m.roofs, roof) });
   },

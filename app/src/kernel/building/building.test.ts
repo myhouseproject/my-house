@@ -5,7 +5,7 @@ import { assembleBuilding } from './assemble';
 import { AUTHORED, GROUND_SPEC, attic, groundFloor, twoStoreys } from './fixtures';
 import { area, filledOutline, offset, rect } from './geom';
 import { planFromRects } from './plan';
-import { solveRoof, type SolvedRoofEx } from './roof';
+import { FLAT_BUILDUP, solveRoof, type SolvedRoofEx } from './roof';
 import { solveSlab, storeyOutline } from './slab';
 import { solveStair, type SolvedStairEx } from './stair';
 
@@ -75,6 +75,18 @@ describe('roofs (E11-F02-S06)', () => {
       if (kind !== 'flat') expect(r.slopeArea_m2.v).toBeCloseTo(fp / 1e6 / Math.cos((40 * Math.PI) / 180), 2);
     });
   }
+  it('flat roof (rebuild bug 7): a build-up above the wall plate; a parapet stops it at the inner face of the outer walls', () => {
+    const r0 = solveRoof(roof('flat'), top).roof;
+    expect(r0.buildup).toBe(FLAT_BUILDUP);
+    expect(r0.planes[0].eq[2]).toBe(r0.base + FLAT_BUILDUP);                // never a sheet lying on the wall tops
+    expect(r0.parapet).toBeUndefined();
+    const r = solveRoof(roof('flat', 0, 500, { buildup: 400, parapet: 600 }), top).roof;
+    expect(r.parapet!.top).toBe(r.base + 1000);
+    expect(area(r.planes[0].plan)).toBeCloseTo(area(r.parapet!.inner), 0);   // no overhang behind a parapet
+    expect(area(r.parapet!.inner)).toBeLessThan(area(r.wallPlate));
+    expect(area(r.outline)).toBe(area(r.wallPlate));
+    expect(r.ridge.v).toBe(r.base + 400);
+  });
   it('gable ridge height = wall plate + half span × tan(pitch)', () => {
     const r = solveRoof(roof('gable'), top).roof;
     expect(r.base).toBe(3050 + 1200);

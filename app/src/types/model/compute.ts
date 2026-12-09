@@ -125,7 +125,8 @@ function roofShape(r: SolvedRoofEx, edges: RoofEdgeS[] | undefined, stored?: 'x'
   // the stored direction (model part), else what the planes say, else the kernel default (longer side of the wall plate)
   const ridgeAxis = kind === 'gable' || kind === 'mono' ? (k?.ridgeAxis ?? stored ?? ridgeAxisOfPlanes(planes) ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y')) : undefined;
   const zs = planes.flatMap(p => p.outline.map(([x, y]) => p.eq[0] * x + p.eq[1] * y + p.eq[2]));
-  return { kind, ...(ridgeAxis ? { ridgeAxis } : {}), eave_mm: r1(zs.length ? Math.min(...zs) : r.eave), ...(planes.length ? { planes } : {}), ...(exact && zs.length ? { ridge_mm: r1(Math.max(...zs)) } : {}) };
+  const flat = kind === 'flat' && r.buildup !== undefined ? { buildup_mm: r1(r.buildup), ...(r.parapet ? { parapet_mm: r1(r.parapet.top - r.base - r.buildup), parapetThickness_mm: r1(r.parapet.thickness) } : {}) } : {};
+  return { kind, ...flat, ...(ridgeAxis ? { ridgeAxis } : {}), eave_mm: r1(zs.length ? Math.min(...zs) : r.eave), ...(planes.length ? { planes } : {}), ...(exact && zs.length ? { ridge_mm: r1(Math.max(...zs)) } : {}) };
 }
 const bboxOf = (p: P2[]): [number, number, number, number] => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))];
 

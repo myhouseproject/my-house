@@ -15,6 +15,7 @@ import type { HeightInfo, HeightScope } from '../scene/heights';
 import type { LevelInfo, LevelOpening, LevelRoom, LevelWall } from '../scene/levels';
 import { roofFromPayload, type RoofPayload } from '../scene/roof';
 import { kindOfEdges } from '../roofedges';
+import { FLAT_BUILDUP } from '../../../kernel/building/roof';
 import type { RoofEdgeS } from '../model';
 
 /** Field marker the editor focuses from the on-object toolbar ("Pitch", "Move", "Clear height" …). */
@@ -102,10 +103,16 @@ export function RoofProps(p: RoofInput) {
         onChange={v => put(withShape(stored, v as RoofShape), `Roof ${stored.id}: ${SHAPE_OPTIONS.find(o => o.value === v)?.label.toLowerCase() ?? v}`)} />
       {!flat && <NumberField label={r.mixed ? 'Steepest pitch' : 'Pitch'} kind="number" unit="°" value={r.pitchDeg} min={1} max={74} step={1} locale={locale} readOnly={ro} {...focus('pitch')}
         onCommit={v => { const d = Math.round(v * 10) / 10; if (d !== r.pitchDeg) put(withPitch(stored, d), `Roof ${stored.id}: pitch ${fmtNum(d, locale, 1)}°`); }} />}
-      <NumberField label={r.mixed ? 'Largest overhang' : 'Overhang'} value={r.overhang} min={0} max={2000} step={50} locale={locale} readOnly={ro} {...focus('overhang')}
-        hint="Measured from the outer wall face." onCommit={v => { const o = Math.round(v); if (o !== r.overhang) put(withOverhang(stored, o), `Roof ${stored.id}: overhang ${o} mm`); }} />
+      {flat && <NumberField label="Roof build-up" value={stored.buildup ?? FLAT_BUILDUP} min={0} max={1500} step={10} locale={locale} readOnly={ro} {...focus('buildup')}
+        hint="From the top of the walls or ceiling slab to the finished roof: insulation laid to falls and waterproofing."
+        onCommit={v => { const d = Math.round(v); if (d !== (stored.buildup ?? FLAT_BUILDUP)) put({ ...stored, buildup: d }, `Roof ${stored.id}: build-up ${d} mm`); }} />}
+      {flat && <NumberField label="Parapet" value={stored.parapet ?? 0} min={0} max={3000} step={50} locale={locale} readOnly={ro} {...focus('parapet')}
+        hint="Height of the outer walls above the finished roof; 0 for none." data-testid="me-roof-parapet"
+        onCommit={v => { const d = Math.round(v); if (d !== (stored.parapet ?? 0)) put({ ...stored, parapet: d }, d ? `Roof ${stored.id}: parapet ${d} mm` : `Roof ${stored.id}: no parapet`); }} />}
+      {!(flat && (stored.parapet ?? 0) > 0) && <NumberField label={r.mixed ? 'Largest overhang' : 'Overhang'} value={r.overhang} min={0} max={2000} step={50} locale={locale} readOnly={ro} {...focus('overhang')}
+        hint="Measured from the outer wall face." onCommit={v => { const o = Math.round(v); if (o !== r.overhang) put(withOverhang(stored, o), `Roof ${stored.id}: overhang ${o} mm`); }} />}
       {facts.area !== undefined && <FieldRow label="Roof area" value={<span className="ds-num">{fmtNum(facts.area, locale, 1)} m²</span>} />}
-      {facts.ridge !== undefined && <FieldRow label="Ridge height" value={<span className="ds-num" data-testid="me-ridge">{metres(facts.ridge, locale)}</span>} />}
+      {facts.ridge !== undefined && <FieldRow label={flat ? 'Top of roof' : 'Ridge height'} value={<span className="ds-num" data-testid="me-ridge">{metres(facts.ridge, locale)}</span>} />}
     </PropsSection>
     {stored.edges && <PropsSection tier="more" kind="roof-sides" marked={r.mixed} title="Slopes per side">
       <FieldList className="ds-flist" rows={stored.edges.map(e => [SIDE_NAME[e.side], `${e.slope ? `${fmtNum(e.pitchDeg, locale, 1)}°` : 'gable end'} · overhang ${fmtNum(e.overhang_mm, locale)} mm`] as [string, string])} />
