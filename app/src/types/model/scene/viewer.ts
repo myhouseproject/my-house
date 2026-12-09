@@ -496,7 +496,7 @@ export class ModelViewer {
     const ray = this.ndc(e), hit = this.composer.pick(ray);
     // nothing hit: the point on the ground (±0.00), so a stair start or a terrace railing can be placed outside the walls
     const g = hit ? null : ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-    const at = hit?.point ?? g;
+    const at = hit?.point ?? (g && g.distanceTo(ray.ray.origin) < 300 ? g : null);   // not far out at the horizon
     this.events.onPick?.(hit?.item ?? null, at ? [at.x, at.z, at.y] : null, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
   };
   private onLeave = () => { if (this.hoverItem) { this.hoverItem = null; this.composer.setHover(null); this.dirty = true; this.events.onHover?.(null); } };

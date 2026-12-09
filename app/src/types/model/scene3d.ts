@@ -270,7 +270,7 @@ function railNodes(run: RailRun, idBase: string): { id: string; layer: 'structur
     const top = (t: number, s: number): P3 => { const c = at(t); return [c.x + n[0] * s, c.y + n[1] * s, c.z + H]; };
     out.push({ id: `${idBase}:rail${i + 1}`, layer: 'structure', material: 'railing', ...planar([top(0, -rail / 2), top(len, -rail / 2), top(len, rail / 2), top(0, rail / 2)], true) });
     if (run.infill === 'bars') {
-      const bars = Math.max(0, Math.floor(len / BAR_PITCH_MM) - 1);
+      const bars = Math.max(0, Math.ceil(len / BAR_PITCH_MM) - 1);
       for (let j = 1; j <= bars; j++) { const c = at((len * j) / (bars + 1)); out.push({ id: `${idBase}:bar${i + 1}.${j}`, layer: 'structure', material: 'railing', ...ex(sq(c.x, c.y, B), c.z + 80, c.z + H - 20) }); }
     } else {
       const lo = (t: number): P3 => { const c = at(t); return [c.x, c.y, c.z + 100]; }, hi = (t: number): P3 => { const c = at(t); return [c.x, c.y, c.z + H - 60]; };

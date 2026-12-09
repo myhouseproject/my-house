@@ -45,11 +45,13 @@ export function stairRailRuns(s: SolvedStairEx, mode: ModelStair['railing'], wal
       const a = add(add(c0, u, -going / 2), left, off), b = add(add(c1, u, going / 2), left, off);
       if (mode === 'left' && side === 'R' || mode === 'right' && side === 'L') continue;
       if (!mode || mode === 'auto') {
-        // a side is closed when a wall runs along it (most samples just outside it fall in a wall)
-        const out = sgn * 150, hits = [0.1, 0.3, 0.5, 0.7, 0.9].filter(t => { const q = add(add(a, sub(b, a), t), left, out); return walls.some(w => w.outline.length >= 3 && inside(q, w.outline)); }).length;
+        // a side is closed when a wall runs along it: most sample stations have a wall just outside the edge (a thin
+        // partition included – several depths are tried)
+        const hits = [0.1, 0.3, 0.5, 0.7, 0.9].filter(t => [30, 70, 150].some(d => { const q = add(add(a, sub(b, a), t), left, sgn * d); return walls.some(w => w.outline.length >= 3 && inside(q, w.outline)); })).length;
         if (hits >= 3) continue;
       }
-      runs.push({ id: `rail-${side}${f + 1}`, points: [{ p: a, z: treads[0].z - h }, { p: b, z: treads[treads.length - 1].z }], height: STAIR_RAIL_MM, infill: 'bars' });
+      // the nosing line: the front edge of the first tread at its top, the back edge of the last at the floor above it
+      runs.push({ id: `rail-${side}${f + 1}`, points: [{ p: a, z: treads[0].z }, { p: b, z: treads[treads.length - 1].z + h }], height: STAIR_RAIL_MM, infill: 'bars' });
     }
   });
   return runs;

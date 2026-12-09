@@ -20,7 +20,9 @@ describe('railings: stairs', () => {
     expect(runs.map(r => r.id)).toEqual(['rail-L1', 'rail-R1']);
     const [a, b] = runs[0].points;
     expect(runs[0].height).toBe(STAIR_RAIL_MM);
+    expect(a.z).toBeCloseTo(stair.treads[0].z, 1);
     expect(b.z - a.z).toBeCloseTo(stair.treads.at(-1)!.z - stair.treads[0].z + stair.riser.v, 0);
+    expect(b.z).toBeCloseTo(stair.treads.at(-1)!.z + stair.riser.v, 1);
     expect(runLength(runs[0])).toBeGreaterThan(3500);
   });
   it('a side along a wall needs none; the setting can force sides or switch it off', () => {
@@ -30,6 +32,8 @@ describe('railings: stairs', () => {
     const o = (k: number) => pts.map(p => [p[0] + n[0] * k, p[1] + n[1] * k]);
     const wall = { outline: [...o(0), ...o(400).reverse()] };
     expect(stairRailRuns(stair, undefined, [wall]).map(r => r.id)).toEqual(['rail-R1']);
+    // a 100 mm partition flush with the side counts too
+    expect(stairRailRuns(stair, undefined, [{ outline: [...o(0), ...o(100).reverse()] }]).map(r => r.id)).toEqual(['rail-R1']);
     expect(stairRailRuns(stair, 'both', [wall]).map(r => r.id)).toEqual(['rail-L1', 'rail-R1']);
     expect(stairRailRuns(stair, 'right', []).map(r => r.id)).toEqual(['rail-R1']);
     expect(stairRailRuns(stair, 'none', [])).toEqual([]);

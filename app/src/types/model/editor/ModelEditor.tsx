@@ -508,6 +508,7 @@ export default function ModelEditor(props: EditorProps) {
     if (selRoof) focusField(effRoof(selRoof).kind === 'flat' ? 'shape' : 'pitch');
     else if (sel?.wall || sel?.opening) focusField('move');
     else if (sel?.room) focusField('height');
+    else if (ownSel && own?.railings?.some(r => r.id === ownSel)) { loadRailing(ownSel); chooseTool('railing'); }
   };
   const onKey = useStableFn((e: KeyboardEvent<HTMLDivElement>) => {
     const v = viewer.current; if (!v || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -593,20 +594,20 @@ export default function ModelEditor(props: EditorProps) {
     if (e?.room) return e.room.name ? `${e.room.name} (${e.room.id})` : `Room ${e.room.id}`;
     return undefined;
   };
-  const selKind: SelKind | null = !selUrn ? null : selRoof ? 'roof' : ownSel && own?.slabs.some(s => s.id === ownSel) ? 'slab' : ownSel && own?.stairs.some(s => s.id === ownSel) ? 'stair'
+  const selKind: SelKind | null = !selUrn ? null : selRoof ? 'roof' : ownSel && own?.slabs.some(s => s.id === ownSel) ? 'slab' : ownSel && own?.stairs.some(s => s.id === ownSel) ? 'stair' : ownSel && own?.railings?.some(s => s.id === ownSel) ? 'railing'
     : sel?.wall ? 'wall' : sel?.opening ? 'opening' : sel?.room ? 'room' : selItem || finishRows.length ? 'other' : null;
   const selTitle = selUrn ? elementName(selUrn) ?? ownerOfUrn(selUrn).element : '';
   const routedOwner = selKind === 'wall' || selKind === 'opening' || selKind === 'room' || selKind === 'other' ? (selOwner && selOwner !== myId ? selOwner : null) : null;
   const openOwner = routedOwner && props.openComponent ? () => props.openComponent!(routedOwner, selection) : undefined;
   const obj = objectActions({
     kind: selKind, title: selTitle, count: selection.length, readOnly,
-    canEdit: selKind === 'roof' || selKind === 'slab' || selKind === 'stair' ? true : selRoute.ok,
+    canEdit: selKind === 'roof' || selKind === 'slab' || selKind === 'stair' || selKind === 'railing' ? true : selRoute.ok,
     whyNot: selRoute.ok ? undefined : routeExplanation(selRoute, t),
     focusField, fitSelection: frameSel, clear: () => select([]), openOwner,
-    edit: () => { if (selKind === 'slab' && ownSel) { loadSlab(ownSel); chooseTool('slab'); } else if (selKind === 'stair' && ownSel) { loadStair(ownSel); chooseTool('stair'); } },
+    edit: () => { if (selKind === 'slab' && ownSel) { loadSlab(ownSel); chooseTool('slab'); } else if (selKind === 'stair' && ownSel) { loadStair(ownSel); chooseTool('stair'); } else if (selKind === 'railing' && ownSel) { loadRailing(ownSel); chooseTool('railing'); } },
     // a picked roof window is removed on its own; its roof stays
     remove: ownSel && selKind === 'roof' && selRoof && selRoof.id !== ownSel ? () => put('model.removeRoofWindow', { roof: selRoof.id, id: ownSel }, `Roof window ${ownSel} removed`)
-      : ownSel && (selKind === 'roof' || selKind === 'slab' || selKind === 'stair') ? () => removeOwn(selKind, selKind === 'roof' && selRoof ? selRoof.id : ownSel) : undefined,
+      : ownSel && (selKind === 'roof' || selKind === 'slab' || selKind === 'stair' || selKind === 'railing') ? () => removeOwn(selKind, selKind === 'roof' && selRoof ? selRoof.id : ownSel) : undefined,
   });
   const showToolbar = tool === 'select' && !pending && dragDelta === null && heightDrag === null && !pickStart;
 
