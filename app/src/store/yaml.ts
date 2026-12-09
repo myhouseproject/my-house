@@ -1,8 +1,17 @@
 // Canonical YAML for the component layout (workspace.yaml, component.yaml, part files).
 // Same value → same bytes on every device: stable key order, numbers quantised, dates and ambiguous strings quoted,
 // short scalar lists inline. Derived from app/src/doc/yaml.ts (myhouse.document/2) and extended for envelopes.
-import yaml from 'js-yaml';
 import type { Json } from '../core/model';
+
+// js-yaml (~15 KB gz) stays out of the boot chunk: files the app wrote itself (everything toCanonicalYaml emits) are
+// read by the small strict reader below, which gives exactly what js-yaml's core schema gives for that form
+// (store/yaml.test.ts proves it on every fixture and on random values). Anything else – hand-edited YAML in the
+// YAML panel, foreign files – goes to js-yaml, which starts loading in the background as soon as this module runs.
+type FullYaml = typeof import('js-yaml');
+let full: FullYaml | undefined;
+const fullReady: Promise<FullYaml> = import('js-yaml').then(m => (full = (m.default ?? m) as FullYaml));
+/** Resolves once the full YAML parser is loaded (for callers that may read non-canonical YAML right at startup). */
+export const yamlReady = (): Promise<unknown> => fullReady;
 
 /**
  * Number policy.
@@ -94,9 +103,82 @@ export function toCanonicalYaml(value: unknown, opts: CanonicalOptions = {}): st
   return header + body + '\n';
 }
 
+/** Thrown by the canonical reader for anything outside the canonical form. */
+class NotCanonical extends Error {}
+const no = (): never => { throw new NotCanonical(); };
+const NUM = /^-?(0|[1-9]\d*)(\.\d+)?(e[+-]\d+)?$/;
+const QUOTED = /^"(?:[^"\\]|\\.)*"/;
+const KEY = /^([A-Za-z_][A-Za-z0-9_.\-]*|"(?:[^"\\]|\\.)*"):(?: (.+))?$/;
+
+function plainOrQuoted(s: string): Json {
+  if (s[0] === '"') { const m = QUOTED.exec(s); return m && m[0].length === s.length ? JSON.parse(s) as string : no(); }
+  if (s === 'null') return null;
+  if (s === 'true' || s === 'false') return s === 'true';
+  if (NUM.test(s)) return Number(s);
+  // a plain string is canonical only when str() would have written it plain
+  return str(s) === s ? s : no();
+}
+function inline(s: string): Json {
+  if (s === '{}') return {};
+  if (s === '[]') return [];
+  if (s[0] !== '[') return plainOrQuoted(s);
+  if (s.at(-1) !== ']') no();
+  const out: Json[] = [];
+  let rest = s.slice(1, -1);
+  while (rest) {
+    const m = rest[0] === '"' ? QUOTED.exec(rest) : /^[^,"[\]{}]+/.exec(rest);
+    if (!m) no();
+    out.push(plainOrQuoted(m![0]));
+    rest = rest.slice(m![0].length);
+    if (rest && !rest.startsWith(', ')) no();
+    rest = rest.slice(2);
+  }
+  return out;
+}
+/** Strict reader for the canonical form written by toCanonicalYaml (two-space block maps and lists, flow scalar lists). */
+export function parseCanonical(text: string): Json {
+  if (text.includes('\r') || text.includes('\t')) no();
+  const lines: { ind: number; text: string }[] = [];
+  for (const raw of text.split('\n')) {
+    const t = raw.trimStart();
+    if (!t || t[0] === '#') continue;
+    if (t !== t.trimEnd()) no();
+    lines.push({ ind: raw.length - t.length, text: t });
+  }
+  let i = 0;
+  const node = (ind: number): Json => {
+    const l = lines[i];
+    if (!l || l.ind !== ind) return no();
+    if (l.text === '-' || l.text.startsWith('- ')) {
+      const list: Json[] = [];
+      while (lines[i]?.ind === ind && lines[i].text.startsWith('- ')) {
+        lines[i] = { ind: ind + 2, text: lines[i].text.slice(2) };
+        list.push(node(ind + 2));
+      }
+      return list;
+    }
+    const m0 = KEY.exec(l.text);
+    if (!m0) { i++; return inline(l.text); }
+    const map: Record<string, Json> = {};
+    let m: RegExpExecArray | null;
+    while (lines[i]?.ind === ind && (m = KEY.exec(lines[i].text))) {
+      const key = m[1][0] === '"' ? JSON.parse(m[1]) as string : m[1];
+      if (Object.hasOwn(map, key) || key === '__proto__') no();
+      i++;
+      map[key] = m[2] !== undefined ? inline(m[2]) : lines[i] && lines[i].ind > ind ? node(lines[i].ind) : no();
+    }
+    return map;
+  };
+  if (!lines.length) return null;
+  const v = node(0);
+  return i === lines.length ? v : no();
+}
+
 /** Parse YAML with the core schema (no Date / binary magic → strings stay strings). */
 export function parseYaml(text: string): Json {
-  return (yaml.load(text, { schema: yaml.CORE_SCHEMA }) ?? null) as Json;
+  try { return parseCanonical(text); } catch (e) { if (!(e instanceof NotCanonical) && !(e instanceof SyntaxError)) throw e; }
+  if (!full) throw new Error('This YAML is not in the form the app writes, and the full YAML reader is still loading – try again in a moment.');
+  return (full.load(text, { schema: full.CORE_SCHEMA }) ?? null) as Json;
 }
 
 /** Normalise a value the way a canonical write + read would (quantised numbers, dropped undefined). */
