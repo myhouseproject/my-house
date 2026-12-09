@@ -1,7 +1,7 @@
 // The site editor's chrome declaration (ux-v2 spec §9, plan S4b; reference: Site.dc.html). Pure: the editor passes its
 // state and handlers, this builds the EditorChrome that useEditorChrome publishes.
-//   Plot    Move building M · Place building P · Plot boundary G · Plot by size · Find parcel · Background map · More ▾
-//           (Pick parcel, Neighbouring buildings, Terrain heights, From file, Place info, My location, Remove placement)
+//   Plot    Move building M · Place building P · Plot boundary G · Find parcel · More ▾
+//           (Plot by size, Background map, Pick parcel, Neighbouring buildings, Terrain heights, From file, Place info, My location, Remove placement)
 //   Garden  Driveway · Path · Terrace · Lawn · Planting bed · Fence · Tree (Land decision 2, 2026-12-09)
 //   Check   Check distances · Plot balance · Sun and shadow │ Google Earth (KMZ)
 //   View bar  Plan | Terrain 3D · Map background · Shadow at HH:MM · zoom − % + · Fit all (host)
@@ -98,10 +98,10 @@ export function buildSiteChrome(s: SiteChromeState, a: SiteChromeActions): Edito
     tool('move', 'Move building', ICON.move, { action: 'tool.move', keywords: ['rotate', 'turn'], ...(s.placed ? {} : { disabled: notPlaced }) }),
     tool('place', 'Place building', ICON.place, { shortcut: 'P', keywords: ['position', 'geo-reference'] }),
     tool('draw', 'Plot boundary', ICON.boundary, { shortcut: 'G', keywords: ['parcel outline', 'draw plot'] }),
-    ro(act('rectangle', 'Plot by size', ICON.size, () => a.topic('plot', 'rect'), { keywords: ['rectangle', 'width depth'] })),
     act('findParcel', 'Find parcel', ICON.search, () => a.topic('plot', 'find'), s.noSources ? { disabled: { reason: s.noSources } } : { groupStart: true, keywords: ['address', 'parcel number'] }),
-    ro(act('background', 'Background map', ICON.map, a.background, s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['orthophoto', 'layers'] })),
     { id: 'site.moreTools', label: 'More tools', icon: ICON.more, kind: 'menu', groupStart: true, items: [
+      ro(act('rectangle', 'Plot by size', ICON.size, () => a.topic('plot', 'rect'), { keywords: ['rectangle', 'width depth'] })),
+      ro(act('background', 'Background map', ICON.map, a.background, s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['orthophoto', 'layers'] })),
       tool('parcel', 'Pick parcel', ICON.parcel, s.noParcelSource ? { disabled: { reason: s.noParcelSource } } : { keywords: ['land registry'] }),
       act('neighbours', 'Neighbouring buildings', ICON.neighbours, () => a.topic('context'), { keywords: ['roads', 'trees', 'context'] }),
       act('terrain', 'Terrain heights', ICON.terrain, () => a.topic('terrain'), { keywords: ['contours', 'slope'] }),
