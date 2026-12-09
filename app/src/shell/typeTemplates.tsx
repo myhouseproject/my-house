@@ -58,12 +58,24 @@ export function roomTemplateOptions(state: ProjectState, registry: TypeRegistry,
 }
 
 /** Plan + apply as one changeset; returns the focus component (open it) or throws with the bus message. */
-export function runTemplate(runtime: ProjectRuntime, registry: TypeRegistry, entry: TemplateEntry, opts: Record<string, unknown>): ComponentId {
-  const state = runtime.getSnapshot().current;
-  if (!state) throw new Error('Otwórz obszar roboczy');
-  const plan = entry.template.plan(state, opts, registry);
-  runtime.transact(plan.label, plan.commands as never);
-  return plan.focus;
+let running = false;
+export async function runTemplate(runtime: ProjectRuntime, registry: TypeRegistry, entry: TemplateEntry, opts: Record<string, unknown>): Promise<ComponentId> {
+  // one run at a time (a double click while the template's code loads would plan the same ids twice)
+  if (running) throw new Error('A template is already being created');
+  running = true;
+  try {
+    let state = runtime.getSnapshot().current, plan;
+    // the plan may load its code first: plan again on the current state when the project changed meanwhile
+    for (let tries = 0; ; tries++) {
+      if (!state) throw new Error('Otwórz obszar roboczy');
+      plan = await entry.template.plan(state, opts, registry);
+      const now = runtime.getSnapshot().current;
+      if (now === state || tries >= 2) break;
+      state = now;
+    }
+    runtime.transact(plan.label, plan.commands as never);
+    return plan.focus;
+  } finally { running = false; }
 }
 
 /** "Szablony" block of the New component sheet. */

@@ -115,6 +115,19 @@ function openNeighbours(rs: LevelLike['rooms']): Map<string, string[]> {
   }
   return out;
 }
+/** Open-plan spaces of a storey: room id → the space's key (its room ids sorted, joined with '+'), only for rooms
+ *  open to at least one other room (a shared outline of 300 mm or more, e.g. a kitchen split off by a separator). */
+export function openSpaceKeys(rs: { id: string; polygon?: readonly (readonly [number, number])[] }[]): Map<string, string> {
+  const nb = openNeighbours(rs as LevelLike['rooms']), out = new Map<string, string>();
+  for (const r of rs) {
+    if (out.has(r.id) || !nb.has(r.id)) continue;
+    const seen = new Set([r.id]), todo = [r.id];
+    while (todo.length) for (const id of nb.get(todo.pop()!) ?? []) if (!seen.has(id)) { seen.add(id); todo.push(id); }
+    const key = [...seen].sort().join('+');
+    for (const id of seen) out.set(id, key);
+  }
+  return out;
+}
 /** The open space a room belongs to: the room and every room reachable through `openTo`, ids sorted. */
 export function openSpace(r: RoomFact, byId: ReadonlyMap<string, RoomFact>): RoomFact[] {
   const seen = new Set([r.id]), todo = [r];

@@ -141,9 +141,9 @@ export function NewComponentSheet() {
 
       {step === 1 && <>
         {!preset.source && !preset.consumer && (
-          <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={(e, opts) => {
+          <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={async (e, opts) => {
             try {
-              const focus = runTemplate(runtime, registry, e, opts);
+              const focus = await runTemplate(runtime, registry, e, opts);
               toast({ text: e.template.title[locale] || e.template.title.en, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
               close();
               const wsId = runtime.getSnapshot().current?.workspace.id;

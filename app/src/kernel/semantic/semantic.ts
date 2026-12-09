@@ -6,6 +6,7 @@ import { area, clipConvex, clipHalfPlane, isConvex, round } from '../building/ge
 import type { SolvedRoofEx } from '../building/roof';
 import type { SolvedStairEx } from '../building/stair';
 import type { SemanticTablesEx } from './schema';
+import { openSpaceKeys } from '../rules/building';
 
 /** PN-ISO 9836 attic rule thresholds (mm): ≥ 2.20 m counts fully, 1.40–2.20 m by half, < 1.40 m not at all. */
 export const ATTIC = { full: 2200, half: 1400 } as const;
@@ -46,11 +47,14 @@ export function semanticEx(building: BuildingSolution, urnPrefix: (levelId: stri
     const lv = L.level, id = lv.id, P = urnPrefix(id), u = (e: string) => `${P}#${e}`;
     const ffl = lv.elevation.v;
     t.Levels.push({ id, name: lv.name, elevation_mm: ffl, ceiling_mm: lv.ceiling.v, wallTop_mm: lv.wallTop.v, slab_mm: lv.slab.v, status: weakestStatus([lv.elevation.status, lv.ceiling.status]) });
+    const spaces = openSpaceKeys(L.rooms);
     for (const r of L.rooms) {
       const z = heightZones(r.polygon, ffl, r.clearHeight.v, roofPlanes.filter(p => Math.min(...p.plan.map(([x, y]) => p.eq[0] * x + p.eq[1] * y + p.eq[2])) < ffl + r.clearHeight.v && Math.max(...p.plan.map(([x, y]) => p.eq[0] * x + p.eq[1] * y + p.eq[2])) > ffl));
       t.Rooms.push({
         urn: u(r.id), id: r.id, number: r.number, name: r.name, level: id, area_m2: r.area_m2.v, perimeter_m: r.perimeter_m.v, clearHeight_mm: r.clearHeight.v, volume_m3: r.volume_m3.v,
         area_h220_m2: round(z.h220), area_h140_220_m2: round(z.h140), area_h0_140_m2: round(z.h0),
+        // open-plan space (rebuild bug 6 follow-up): the daylight 1:8 is judged over the whole space
+        ...(spaces.has(r.id) ? { space: `${id}:${spaces.get(r.id)}` } : {}),
         status: weakestStatus([r.status, r.area_m2.status, r.clearHeight.status]),
       });
     }

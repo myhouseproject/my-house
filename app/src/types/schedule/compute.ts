@@ -19,9 +19,13 @@ import { AREA_CLASS_NAME, areaClass, joineryRows, levelUsableArea, usableArea } 
 import { vt } from './strings';
 
 /** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2026 §53 ust. 2, formerly WT 2002 §57 ust. 2) on the row's own "Okna / podłoga [%]"
- *  value: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
-export function daylightCell(room: Record<string, unknown>, windowFloor_pct: unknown): string {
+ *  value – or, for a room open to others (`space`), the whole open space's windows against its floor, as the check
+ *  judges it: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
+export function daylightCell(room: Record<string, unknown>, windowFloor_pct: unknown, spacePct?: ReadonlyMap<string, number>): string {
   if (!needsDaylight(classifyRoom(String(room.name ?? '')).uses)) return '–';
+  // a room open to others (kitchen split off by a separator): the windows of the whole space against its floor
+  const sp = typeof room.space === 'string' ? spacePct?.get(room.space) : undefined;
+  if (sp !== undefined) return daylightOkPct(sp) ? '✓' : '✗';
   return daylightOkPct(typeof windowFloor_pct === 'number' && Number.isFinite(windowFloor_pct) ? windowFloor_pct : 0) ? '✓' : '✗';
 }
 
@@ -296,6 +300,17 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
   if (tpl.baseFilter) base = compileFilter(tpl.baseFilter, tpl.table);
   const baseRows = (Array.isArray(tables[tpl.table]) ? tables[tpl.table] : []).filter(r => (!base || ev.test(base, r)) && (!filter || ev.test(filter, r)));
 
+  // window / floor of each open-plan space, over all its rooms (filters and the row's own cell aside)
+  const spacePct = new Map<string, number>();
+  if (tpl.table === 'Rooms') {
+    const rs = (Array.isArray(tables.Rooms) ? tables.Rooms : []) as Record<string, unknown>[], ops = (Array.isArray(tables.Openings) ? tables.Openings : []) as Record<string, unknown>[];
+    for (const key of new Set(rs.map(r => r.space).filter((x): x is string => typeof x === 'string'))) {
+      const urns = new Set(rs.filter(r => r.space === key).map(r => String(r.urn)));
+      const floor = rs.filter(r => r.space === key).reduce((s, r) => s + (Number(r.area_m2) || 0), 0);
+      const win = ops.filter(o => o.kind === 'window' && Array.isArray(o.rooms) && (o.rooms as string[]).some(u => urns.has(u))).reduce((s, o) => s + (Number(o.area_m2) || 0), 0);
+      if (floor > 0) spacePct.set(key, (win / floor) * 100);
+    }
+  }
   const rows = baseRows.map(r => {
     const cells: Record<string, Cell> = {}, rowSt = r.status as ReadingStatus | undefined, st: (ReadingStatus | undefined)[] = [rowSt];
     const cellStatus: Record<string, ReadingStatus> = {};
@@ -317,7 +332,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
       if (v.status) { st.push(v.status as ReadingStatus); if (v.status !== rowSt) cellStatus[c.id] = weakest([v.status as ReadingStatus, rowSt]) as ReadingStatus; }
     }
     for (const c of all) {
-      if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct) : null;
+      if (c.rule === 'daylight') cells[c.id] = tpl.table === 'Rooms' ? daylightCell(r, cells.windowFloor_pct, spacePct) : null;
       else if (c.rule === 'roomClass') cells[c.id] = tpl.table === 'Rooms' ? AREA_CLASS_NAME[areaClass(r.name)] : null;
       else if (c.rule === 'usable') cells[c.id] = tpl.table === 'Rooms' ? round(usableArea(r)) : tpl.table === 'Levels' ? round(levelUsableArea(tables.Rooms, r.id)) : null;
       else if (c.rule === 'floorFinish') cells[c.id] = floorOf ? floorOf(String(r.urn ?? ''), String(r.id ?? '')) : null;
