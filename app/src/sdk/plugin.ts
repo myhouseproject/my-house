@@ -138,7 +138,10 @@ export interface TypeTemplate<O = Record<string, unknown>> {
   id: string;
   title: Localized;
   lead: Localized;
-  plan(state: ProjectState, opts: O, registry?: TypeRegistry): { label: string; commands: { type: string; target: string; payload: Json }[]; focus: ComponentId };
+  /** May load its code on demand (a Promise): templates stay out of the boot chunk. */
+  plan(state: ProjectState, opts: O, registry?: TypeRegistry): TemplatePlan | Promise<TemplatePlan>;
+}
+export interface TemplatePlan { label: string; commands: { type: string; target: string; payload: Json }[]; focus: ComponentId;
 }
 
 export interface CardProps { component: Component; status: ComponentStatus | undefined; locale: 'pl' | 'en' }

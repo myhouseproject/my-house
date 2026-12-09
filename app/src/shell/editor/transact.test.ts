@@ -57,7 +57,7 @@ describe('EditorProps.transact end to end (R2)', () => {
     const tpl = (registry.get('myhouse.bathroom') ?? bathroom).templates?.[0];
     expect(tpl?.id).toBe('bathroom-fit-out');
     const room = (rt.getSnapshot().outputs[plan].rooms as { rooms: { urn: string }[] }).rooms[0].urn;
-    const p = tpl!.plan(rt.getSnapshot().current!, { room: room.split('#')[1], roomUrn: room, rooms: { component: plan, port: 'rooms' }, level: { component: plan, port: 'level' } }, registry);
+    const p = await tpl!.plan(rt.getSnapshot().current!, { room: room.split('#')[1], roomUrn: room, rooms: { component: plan, port: 'rooms' }, level: { component: plan, port: 'level' } }, registry);
     const before = rt.getSnapshot().undo.length;
     transact(plan)(p.label, p.commands);
     await rt.idle();
@@ -93,7 +93,7 @@ describe('EditorProps.transact end to end (R2)', () => {
     const opts = roomTemplateOptions(rt.getSnapshot().current!, registry, rooms[0], 'pl');
     expect(opts.level).toEqual({ component: plan, port: 'level' });
     const before = rt.getSnapshot().undo.length;
-    const focus = runTemplate(rt, registry, entries.find(e => e.template.id === 'bathroom-fit-out')!, opts);
+    const focus = await runTemplate(rt, registry, entries.find(e => e.template.id === 'bathroom-fit-out')!, opts);
     await rt.idle();
     expect(rt.getSnapshot().undo.length).toBe(before + 1);
     expect(rt.component(focus)?.component.type.id).toBe('myhouse.bathroom');

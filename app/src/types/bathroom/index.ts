@@ -6,7 +6,6 @@ import { definePart, definePlugin, input, output } from '../../sdk';
 import { commands } from './commands';
 import { checks, outputs } from './compute';
 import { BathroomPart, ICON, PART, TYPE_ID, emptyPart } from './model';
-import { planBathroomFitOut } from './template';
 
 const plugin = definePlugin({
   manifest: {
@@ -45,7 +44,8 @@ export const templates = [{
   id: 'bathroom-fit-out',
   title: { pl: 'Łazienka – wykończenie', en: 'Bathroom fit-out' },
   lead: { pl: 'Karta pomieszczenia, okładziny, wyposażenie, wod-kan, elektryka i okno łazienki – połączone.', en: 'Room sheet, cladding, fixtures, plumbing, electrics and the bathroom window – wired.' },
-  plan: planBathroomFitOut,
+  // loaded on demand: the plan is only needed when the template runs (boot bundle)
+  plan: async (...a: Parameters<typeof import('./template').planBathroomFitOut>) => (await import('./template')).planBathroomFitOut(...a),
 }];
 (plugin as ComponentTypePlugin & { templates?: typeof templates }).templates = templates;
 

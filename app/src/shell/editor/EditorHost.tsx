@@ -410,7 +410,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     if (!room) return [];
     return entries.map(e => ({
       id: 'tpl-' + e.template.id, label: t('ed2.templatesFor', { template: e.template.title[locale] || e.template.title.en, room: room.id }), icon: I.create,
-      run: () => guard(() => { const focus = runTemplate(runtime, registry, e, roomTemplateOptions(state, registry, room, locale)); stable.report(e.template.title[locale] || e.template.title.en, { undo: true }); navigate(R.component(ws, focus)); }),
+      run: () => { runTemplate(runtime, registry, e, roomTemplateOptions(state, registry, room, locale)).then(focus => { stable.report(e.template.title[locale] || e.template.title.en, { undo: true }); navigate(R.component(ws, focus)); }, err => guard(() => { throw err; })); },
     }));
   })();
 

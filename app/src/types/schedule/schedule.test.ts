@@ -95,6 +95,9 @@ describe('schedule (E26-F01-S01..S02)', () => {
     expect(daylightCell({ name: 'Sypialnia' }, 12.5)).toBe('✓');
     expect(daylightCell({ name: 'Sypialnia' }, 12.4)).toBe('✗');
     expect(daylightCell({ name: 'Sypialnia' }, null)).toBe('✗');
+    // an open-plan space (kitchen split off by a separator) is judged as a whole: 13,3 % alone, 10 % with the kitchen
+    expect(daylightCell({ name: 'Pokój dzienny', space: 'L0:R1+R2' }, 13.3, new Map([['L0:R1+R2', 10]]))).toBe('✗');
+    expect(daylightCell({ name: 'Pokój dzienny' }, 13.3, new Map([['L0:R1+R2', 10]]))).toBe('✓');
     expect(toCsv({ title: 't', columns: [{ id: 'a', label: { pl: 'A', en: 'A' }, type: 'string' }], rows: [{ id: '1', cells: { a: 'x;"y"\nz' } }], totals: {} })).toBe('A\n"x;""y""\nz"');
   });
   it('exports a well-formed XLSX (stored zip, CRCs, sheet with header, numbers and totals)', async () => {
@@ -248,5 +251,16 @@ describe('schedule display names (English UI, no raw codes or ids)', () => {
     expect(d.cell('level', 'L0', {})).toBe('Parter');
     expect(d.cell('rooms', 'R08', {})).toBe('1.08 Łazienka');
     expect(d.cell('level', 'L9', {})).toBe('L9');
+  });
+});
+
+describe('open-plan spaces (rebuild bug 6 follow-up)', () => {
+  it('openSpaceKeys groups rooms sharing 300 mm of outline or more', async () => {
+    const { openSpaceKeys } = await import('../../kernel/rules');
+    const sq = (x0: number, x1: number): [number, number][] => [[x0, 0], [x1, 0], [x1, 4000], [x0, 4000]];
+    const k = openSpaceKeys([{ id: 'R2', polygon: sq(0, 3000) }, { id: 'R1', polygon: sq(3000, 9000) }, { id: 'R3', polygon: [[20000, 0], [22000, 0], [22000, 2000], [20000, 2000]] }]);
+    expect(k.get('R1')).toBe('R1+R2');
+    expect(k.get('R2')).toBe('R1+R2');
+    expect(k.has('R3')).toBe(false);
   });
 });

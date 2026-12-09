@@ -58,10 +58,10 @@ export function roomTemplateOptions(state: ProjectState, registry: TypeRegistry,
 }
 
 /** Plan + apply as one changeset; returns the focus component (open it) or throws with the bus message. */
-export function runTemplate(runtime: ProjectRuntime, registry: TypeRegistry, entry: TemplateEntry, opts: Record<string, unknown>): ComponentId {
+export async function runTemplate(runtime: ProjectRuntime, registry: TypeRegistry, entry: TemplateEntry, opts: Record<string, unknown>): Promise<ComponentId> {
   const state = runtime.getSnapshot().current;
   if (!state) throw new Error('Otwórz obszar roboczy');
-  const plan = entry.template.plan(state, opts, registry);
+  const plan = await entry.template.plan(state, opts, registry);
   runtime.transact(plan.label, plan.commands as never);
   return plan.focus;
 }
