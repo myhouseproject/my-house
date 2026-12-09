@@ -114,7 +114,7 @@ function plainOrQuoted(s: string): Json {
   if (s[0] === '"') { const m = QUOTED.exec(s); return m && m[0].length === s.length ? JSON.parse(s) as string : no(); }
   if (s === 'null') return null;
   if (s === 'true' || s === 'false') return s === 'true';
-  if (NUM.test(s)) return Number(s);
+  if (NUM.test(s)) return s === '-0' ? no() : Number(s);
   // a plain string is canonical only when str() would have written it plain
   return str(s) === s ? s : no();
 }
@@ -140,10 +140,10 @@ export function parseCanonical(text: string): Json {
   if (text.includes('\r') || text.includes('\t')) no();
   const lines: { ind: number; text: string }[] = [];
   for (const raw of text.split('\n')) {
-    const t = raw.trimStart();
+    const ind = /^ */.exec(raw)![0].length, t = raw.slice(ind);
     if (!t || t[0] === '#') continue;
-    if (t !== t.trimEnd()) no();
-    lines.push({ ind: raw.length - t.length, text: t });
+    if (/^\s/.test(t) || t !== t.trimEnd()) no();
+    lines.push({ ind, text: t });
   }
   let i = 0;
   const node = (ind: number): Json => {
@@ -162,7 +162,7 @@ export function parseCanonical(text: string): Json {
     const map: Record<string, Json> = {};
     let m: RegExpExecArray | null;
     while (lines[i]?.ind === ind && (m = KEY.exec(lines[i].text))) {
-      const key = m[1][0] === '"' ? JSON.parse(m[1]) as string : m[1];
+      const key = m[1][0] === '"' ? JSON.parse(m[1]) as string : /^(true|false|null|y|n|yes|no)$/i.test(m[1]) ? no() : m[1];
       if (Object.hasOwn(map, key) || key === '__proto__') no();
       i++;
       map[key] = m[2] !== undefined ? inline(m[2]) : lines[i] && lines[i].ind > ind ? node(lines[i].ind) : no();

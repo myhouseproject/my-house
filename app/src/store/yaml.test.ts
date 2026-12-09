@@ -56,5 +56,9 @@ describe('canonical YAML reader', () => {
     expect(parseYaml("{a: 'x', b: [1, {c: 2}]}")).toEqual({ a: 'x', b: [1, { c: 2 }] });
     expect(parseYaml('a: 0o17\nb: yes\n')).toEqual({ a: 15, b: 'yes' });
     expect(() => parseCanonical('a:\n- 1\n')).toThrow();
+    // review: non-canonical spellings js-yaml reads differently must not be accepted
+    for (const t of ['a:\n\u00A0b: 1\n', 'NULL: 1\n', 'True: 1\n', 'a: -0\n', 'a:\n  \u3000\n'])
+      expect(() => parseCanonical(t), JSON.stringify(t)).toThrow();
+    expect(parseYaml('a:\n\u00A0b: 1\n')).toEqual({ a: null, '\u00A0b': 1 });
   });
 });
