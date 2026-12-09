@@ -85,7 +85,7 @@ const noop = () => undefined;
 const A: PlanChromeActions = { tool: noop, openPane: noop, toggle: noop, filter: noop, snapKind: noop, openLevel: noop, zoomIn: noop, zoomOut: noop, fit: noop, fitSelection: noop, selectAll: noop, help: noop };
 const S = (o: Partial<PlanChromeState> = {}): PlanChromeState => ({
   tool: 'select', openingKind: 'door', readOnly: false, hasTrace: false, levels: [], level: 'a',
-  view: { heights: false, ghost: false, ghostAvailable: false, snaps: true, underlay: null, filter: new Set(['wall', 'opening', 'room', 'annotation', 'other']), snapKinds: {} },
+  view: { heights: false, ghost: false, ghostAvailable: false, snaps: true, underlay: null, plot: null, filter: new Set(['wall', 'opening', 'room', 'annotation', 'other']), snapKinds: {} },
   zoomPercent: 100, links: {}, hasSelection: false, status: { hint: 'Click an element to select it.' }, summary: 'Plan', objectToolbar: null,
   panes: { props: { render: () => null } }, elementLabel: () => undefined, ...o,
 });

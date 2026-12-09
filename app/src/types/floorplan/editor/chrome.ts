@@ -5,7 +5,7 @@
 //   Insert  Text · From catalog │ PDF or DWG underlay · Phone measurement · Furniture   (links appear only when the
 //           project has that part – types never create other types' parts themselves)
 //   Check   Check regulations │ Room schedule
-//   View bar  Level ▾ · View options ▾ (Heights, Level below, Underlay, Snap to underlay, Snapping, selection filter,
+//   View bar  Level ▾ · View options ▾ (Heights, Level below, Plot and surroundings, Underlay, Snap to underlay, Snapping, selection filter,
 //           Keyboard shortcuts) · zoom − % + · Fit all (host)
 //   Ctrl K  Zoom to selection, Select all, snap kinds
 // Tool keys come from the user's keyboard scheme (sdk/ui/keyboard.ts `action`); Window has no scheme action, so it
@@ -41,6 +41,7 @@ export const ICON = {
   trace: 'M4 18 10 6l4 8 2-4 4 8M3 21h18',
   separator: 'M4 4h16v16H4zM12 4v3M12 10.5v3M12 17v3',
   catalog: 'M4 5h16v14H4zM4 10h16M10 10v9',
+  plot: 'M3 20 9 4l6 10 3-4 3 10z',
   underlay: 'M6 3h9l4 4v14H6zM9 13h6M9 17h4',
   survey: 'M3 17L17 3l4 4L7 21H3zM12 8l2 2M9 11l1 1M15 5l2 2',
   furniture: 'M5 11h14v6H5zM7 17v3M17 17v3',
@@ -76,11 +77,13 @@ export interface PlanChromeState {
   view: {
     heights: boolean; ghost: boolean; ghostAvailable: boolean; snaps: boolean;
     underlay: { on: boolean; trace: boolean } | null;
+    /** The plot under the walls: shown/hidden, or `connect` – a Land part exists but is not connected yet. */
+    plot: { on: boolean; connect?: boolean } | null;
     filter: ReadonlySet<FilterKind>; snapKinds: Partial<Record<SnapKind, boolean>>;
   };
   zoomPercent: number;
   /** Parts of the project this plan can open (shown only when present). */
-  links: { underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void };
+  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void };
   hasSelection: boolean;
   status: ChromeStatus;
   summary: string;
@@ -92,7 +95,7 @@ export interface PlanChromeState {
 export interface PlanChromeActions {
   tool(id: ToolId, preset?: 'door' | 'window'): void;
   openPane(p: PaneId): void;
-  toggle(v: 'heights' | 'ghost' | 'underlay' | 'trace' | 'snaps'): void;
+  toggle(v: 'heights' | 'ghost' | 'underlay' | 'trace' | 'snaps' | 'plot'): void;
   filter(k: FilterKind): void;
   snapKind(k: SnapKind): void;
   openLevel(id: string): void;
@@ -127,6 +130,7 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
   const insert: ChromeCommand[] = [
     tool('text'),
     action('catalog', 'From catalog', ICON.catalog, () => a.openPane('catalog'), { keywords: ['window', 'door', 'product'] }),
+    ...(s.links.land ? [action('land', 'Plot and surroundings', ICON.plot, s.links.land, { keywords: ['land', 'site', 'map', 'garden'] })] : []),
     ...(s.links.underlay ? [action('underlay', 'PDF or DWG underlay', ICON.underlay, s.links.underlay)] : []),
     ...(s.links.survey ? [action('survey', 'Phone measurement', ICON.survey, s.links.survey)] : []),
     ...(s.links.furniture ? [action('furniture', 'Furniture', ICON.furniture, s.links.furniture)] : []),
@@ -142,6 +146,7 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
   const viewOptions: ChromeCommand[] = [
     toggle('heights', 'Heights', ICON.height, s.view.heights, () => a.toggle('heights'), { keywords: ['clear height'] }),
     toggle('ghost', 'Level below', ICON.ghost, s.view.ghost && s.view.ghostAvailable, () => a.toggle('ghost'), s.view.ghostAvailable ? {} : { disabled: { reason: 'There is no level below this one.' } }),
+    ...(s.view.plot ? [toggle('plot', s.view.plot.connect ? 'Show the plot' : 'Plot and surroundings', ICON.plot, s.view.plot.on, () => a.toggle('plot'), { keywords: ['land', 'site', 'map', 'boundary', 'garden'] })] : []),
     ...(s.view.underlay ? [
       toggle('underlay', 'Underlay', ICON.underlay, s.view.underlay.on, () => a.toggle('underlay')),
       toggle('trace', 'Snap to underlay lines', ICON.trace, s.view.underlay.trace, () => a.toggle('trace')),

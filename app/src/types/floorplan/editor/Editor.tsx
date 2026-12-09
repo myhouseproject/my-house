@@ -32,6 +32,7 @@ import { heightColor, heightItems } from './heights';
 import { heightReadings, roomHeights } from '../roomHeights';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
+import { planInputs, plotConnectors, plotView } from './plot';
 import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
@@ -90,7 +91,16 @@ function useStableFn<A extends unknown[], R>(fn: (...a: A) => R): (...a: A) => R
 }
 
 export default function FloorplanEditor(props: EditorProps) {
-  const { component, locale, dispatch, inputs } = props;
+  const { component, locale, dispatch } = props;
+  // the plan's own inputs, stable while only the plot changes (the plot follows the plan – it must not re-solve it)
+  const inputsRef = useRef<EditorProps['inputs'] | null>(null);
+  const inputs = useMemo(() => {
+    const next = planInputs(props.inputs), prev = inputsRef.current;
+    // the host rebuilds every port list on each snapshot: compare connector ids and payload identities, not the arrays
+    const same = prev && Object.keys(next).length === Object.keys(prev).length && Object.keys(next).every(k => prev[k]?.length === next[k].length
+      && next[k].every((x, i) => x.connectorId === prev[k][i].connectorId && x.payload === prev[k][i].payload));
+    return (inputsRef.current = same ? prev : next);
+  }, [props.inputs]);
   const frame = frameOf(props);
   const readOnly = !!frame?.readOnly;
   const units = frame?.prefs?.units ?? 'mm';
@@ -136,6 +146,23 @@ export default function FloorplanEditor(props: EditorProps) {
   const [underlayOpacity, setUnderlayOpacity] = useState(0.4);
   const [underlayOn, setUnderlayOn] = useState(true);
   const [trace, setTrace] = useState(false);
+  // Land decision 1: the plot under the walls (connected from the Land part with one click, remembered per browser)
+  const plot = useMemo(() => plotView(props.inputs), [props.inputs.site?.[0]?.payload, props.inputs.siteFeatures?.[0]?.payload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [plotOn, setPlotOn] = useState(() => { try { return globalThis.localStorage?.getItem('myhouse.floorplan.plot') !== '0'; } catch { return true; } });
+  const plotShown = plotOn && plot.items.length > 0;
+  const plotLink = plotConnectors(props.project, component.component.connectors);
+  const connecting = useRef(false);
+  useEffect(() => { connecting.current = false; }, [component.component.connectors]);
+  const togglePlot = () => {
+    if (!plot.items.length && plotLink?.add.length && props.transact && !readOnly) {
+      if (connecting.current) return;   // a second click before the connectors arrive
+      connecting.current = true;
+      props.transact('Show the plot', plotLink.add.map(k => ({ type: 'core.connect', payload: { connector: k } as unknown as Json, label: 'Show the plot' })));
+      setPlotOn(true); try { globalThis.localStorage?.setItem('myhouse.floorplan.plot', '1'); } catch { /* ignore */ }
+      return;
+    }
+    setPlotOn(v => { try { globalThis.localStorage?.setItem('myhouse.floorplan.plot', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
+  };
   const tolerance = useMemo(() => { const k = component.component.connectors.find(c => c.target.port === 'measurements'); const v = k?.options?.tolerance_mm; return typeof v === 'number' ? v : 5; }, [component.component.connectors]);
   const mlines = useMemo(() => measureLines(inputs, sol), [inputs, sol]);
   const hReadings = useMemo(() => heightReadings(inputs), [inputs]);
@@ -157,14 +184,14 @@ export default function FloorplanEditor(props: EditorProps) {
   const [viewTick, setViewTick] = useState(0);
   const kBucket = 2 ** (Math.round(Math.log2(view.current.k) * 4) / 4);
   const list = useMemo(() => buildPlanDisplay(sol, {
-    urn, locale, k: kBucket, ghost, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
+    urn, locale, k: kBucket, ghost, plot: plotShown ? plot.items : undefined, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),
     ...(heightsMode ? { roomFill: (id: string) => { const h = heights.find(x => x.room === id); return h ? heightColor(h.value, h.levelDefault) : undefined; } } : {}),
     heights: placed => heightItems(sol, heights, { mode: heightsMode, locale, k: kBucket, placed }),
-  }), [sol, urn, locale, ghost, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode]);
+  }), [sol, urn, locale, ghost, plotShown, plot, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const traceLines = useMemo(() => mergeCollinear(underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b })))), [pages]);
+  const traceLines = useMemo(() => mergeCollinear([...underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b }))), ...(plotShown ? plot.edges.map(([a, b]) => ({ a, b })) : [])]), [pages, plotShown, plot]);
   // the underlay line layer is indexed once per underlay; the plan's own sources per solve
   const underlaySnaps = useMemo(() => new SnapEngine<FaceData>(underlaySnapSources(traceLines.map(l => [l.a, l.b]))), [traceLines]);
   const snapEngine = useMemo(() => new SnapEngine<FaceData>(planSnapSources(base), 1000, trace || underlayOn ? [underlaySnaps] : []), [base, trace, underlayOn, underlaySnaps]);
@@ -327,7 +354,7 @@ export default function FloorplanEditor(props: EditorProps) {
   const onView = useStableFn((v: View) => { view.current = v; setViewTick(x => x + 1); });
 
   // ───────── view: fit, zoom, reveal ─────────
-  const fitAll = useStableFn(() => { const b = unionBox(planBounds(base), underlayOn ? underlayBounds(pages) : null); api.current?.fitBox(b ?? [-1000, -1000, 9000, 7000], 0.08); });
+  const fitAll = useStableFn(() => { const b = unionBox(unionBox(planBounds(base), underlayOn ? underlayBounds(pages) : null), plotShown ? plot.box : null); api.current?.fitBox(b ?? [-1000, -1000, 9000, 7000], 0.08); });
   const fitIds = useStableFn((ids: string[]) => {
     const pts = ids.flatMap(id => shapeOf(live.current.base, id, storedSeparators(live.current.parts)) ?? []);
     if (!pts.length) return fitAll();
@@ -492,7 +519,7 @@ export default function FloorplanEditor(props: EditorProps) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fields = tool.fields();
-  const firstBox = unionBox(planBounds(base), underlayOn ? underlayBounds(pages) : null);
+  const firstBox = unionBox(unionBox(planBounds(base), underlayOn ? underlayBounds(pages) : null), plotShown ? plot.box : null);
   const boundsKey = JSON.stringify(firstBox?.map(v => Math.round(v / 100)));
   const initialBox = useMemo(() => firstBox ?? [-1000, -1000, 9000, 7000] as [number, number, number, number], [boundsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Screen area below the visible viewport (on-screen keyboard) – fitting keeps the plan visible above it. */
@@ -558,9 +585,9 @@ export default function FloorplanEditor(props: EditorProps) {
   useEditorChrome(props, () => buildPlanChrome({
     tool: toolId, openingKind: opts.opening.kind, readOnly, hasTrace: traceLines.length > 0,
     levels: levels.map(l => ({ value: l.component, label: `${l.level} (${fmtNum(l.elevation / 1000, locale, 2)} m)` })), level: compId,
-    view: { heights: heightsMode, ghost: ghostOn, ghostAvailable: !!below, snaps: snapsOn, underlay: pages.length ? { on: underlayOn, trace } : null, filter, snapKinds },
+    view: { heights: heightsMode, ghost: ghostOn, ghostAvailable: !!below, snaps: snapsOn, underlay: pages.length ? { on: underlayOn, trace } : null, plot: plot.items.length ? { on: plotOn } : plotLink?.add.length && !readOnly && props.transact ? { on: false, connect: true } : null, filter, snapKinds },
     zoomPercent: pct,
-    links: { underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: opener('myhouse.furnishing'), schedule: opener('myhouse.schedule') },
+    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: opener('myhouse.furnishing'), schedule: opener('myhouse.schedule') },
     hasSelection: selection.length > 0,
     status: {
       hint,
@@ -590,7 +617,7 @@ export default function FloorplanEditor(props: EditorProps) {
   }, {
     tool: (id, preset) => { activate(id, preset); refocus(); },
     openPane: p => frame?.openPane?.(p),
-    toggle: v => { if (v === 'heights') toggleHeights(); else if (v === 'ghost') toggleGhost(); else if (v === 'underlay') setUnderlayOn(u => !u); else if (v === 'trace') setTrace(x => !x); else setSnapsOn(x => !x); },
+    toggle: v => { if (v === 'heights') toggleHeights(); else if (v === 'ghost') toggleGhost(); else if (v === 'underlay') setUnderlayOn(u => !u); else if (v === 'trace') setTrace(x => !x); else if (v === 'plot') togglePlot(); else setSnapsOn(x => !x); },
     filter: k => setFilter(f => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; }),
     snapKind: k => setSnapKinds(m => ({ ...m, [k]: m[k] === false })),
     openLevel,
