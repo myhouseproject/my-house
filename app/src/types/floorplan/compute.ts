@@ -228,7 +228,9 @@ export function doorProblems(s: PlanSolution, authored: readonly { id: string; s
       const wu = near.map(u), a = Math.min(...wu), b = Math.max(...wu);
       // the meeting wall's own finish (plaster) may reach into the opening: an opening that ends at the face of the
       // meeting wall's core, or fills the gap between two walls, is clear of the junction (rebuild bugs 4 and 5)
-      const fin = Math.max(0, ...([-1, 1] as const).map(k => Math.abs((w.faces[`finish:${k}`]?.v ?? 0) - (w.faces[`core:${k}`]?.v ?? w.faces[`finish:${k}`]?.v ?? 0))));
+      // only 'finish' layers (plaster, render) at either end of the stack count – never insulation or the core
+      const run = (ls: typeof w.layers) => { let t = 0; for (const l of ls) { if (l.fn !== 'finish') break; t += l.thickness.v; } return t; };
+      const fin = Math.max(run(w.layers), run([...w.layers].reverse()));
       if (b - a < 1 || b <= u0 + 1 + fin || a >= u1 - 1 - fin) continue;
       add(`door-junction-${o.id}-${w.id}`, o.id, 'warning', `${o.id}: ${what.toLowerCase()} cuts the junction with wall ${w.id}\nThe opening in wall ${h.id} runs across the place where wall ${w.id} meets it. Move the opening along the wall or make it narrower.`,
         BASIS_DRAWING('Drawing: an opening must lie within one wall, clear of junctions'));

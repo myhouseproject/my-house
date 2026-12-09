@@ -651,7 +651,7 @@ export default function FloorplanEditor(props: EditorProps) {
             onSubmit={v => { const e = tool.submit?.(v, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
             onChange={tool.typing ? (v => { tool.typing!(v); bump(); }) : undefined}
             onEmptySubmit={toolId === 'wall' ? () => { (tool as WallTool).endChain(); setBox(null); bump(); refocus(); } : undefined}
-            actions={tool.actions?.()} onAction={id => { const e = tool.action?.(id, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
+            actions={tool.actions?.()} onAction={id => { const toggle = tool.actions?.().find(a => a.id === id)?.toggle; const e = tool.action?.(id, locale) ?? null; if (!e && toggle) { say(tool.actions!().find(a => a.id === id)!.label[locale]); bump(); } else if (!e) { setBox(null); bump(); refocus(); } return e; }}
             onClose={() => { setBox(null); if (toolId === 'select' && selectTool.dim) { selectTool.cancel(); bump(); } refocus(); }} />)}
         {dim && (
           <div className="fp-chips" role="group" aria-label="Which end moves">

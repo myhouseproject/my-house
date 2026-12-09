@@ -145,9 +145,11 @@ export function projectDrawings(project: EditorProps['project'], self: LoadedCom
     if (four.port !== 'elevations' || typeOf(four.component) !== 'myhouse.section') continue;
     const fp = four.payload as Drawing | undefined;
     if (!fp || !Array.isArray(fp.items)) continue;
-    const has = (['N', 'E', 'S', 'W'] as const).filter(x => out.some(d => d.component === four.component && d.port === `elevation${x}`));
+    // the elevations the part draws now (a connected one whose part no longer draws it holds only a note)
+    const has = (['N', 'E', 'S', 'W'] as const).filter(x => out.some(d => d.component === four.component && d.port === `elevation${x}` && hasContent('view', d.payload)));
+    const offered = (['N', 'E', 'S', 'W'] as const).filter(x => out.some(d => d.component === four.component && d.port === `elevation${x}`));
     for (const dir of ['N', 'E', 'S', 'W'] as const) {
-      if (has.includes(dir)) continue;
+      if (offered.includes(dir)) continue;
       const items = fp.items.filter(i => typeof i.id === 'string' && i.id.startsWith(`${dir}/`));
       if (!items.some(i => i.kind !== 'text')) continue;
       const def = SOURCE_PORTS.find(d => d.type === 'myhouse.section' && d.port === `elevation${dir}`)!;

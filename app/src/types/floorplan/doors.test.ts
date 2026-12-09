@@ -108,6 +108,10 @@ describe('door checks (To fix / To consider with basis)', () => {
     const m = (along: number) => { const x = plan({ from: { along: P(along) } }, [ax('P2', 'partition', 'PART-P', 'x', 1500, att('P1', 1), att('E', -1))]); x.types.push(plastered); x.walls.find(w => w.id === 'P1')!.type = 'PART-P'; return x; };
     expect(codes(m(490))).not.toContain('door-junction');   // door 640–1440 along P1 (P1 starts at y = 150): ends at P2's core
     expect(codes(m(500))).toContain('door-junction');       // 10 mm into the core
+    // insulation is not plaster: with 200 mm EPS on P2's other face the tolerance stays 15 mm
+    const insulated: WallType = { ...plastered, id: 'PART-I', layers: [...plastered.layers.slice(0, 2), { name: 'eps', material: 'eps', thickness: P(200), fn: 'insulation' }, { name: 'r', material: 'render', thickness: P(10), fn: 'finish' }] };
+    const mi = (along: number) => { const x = m(along); x.types.push(insulated); x.walls.find(w => w.id === 'P2')!.type = 'PART-I'; return x; };
+    expect(codes(mi(600))).toContain('door-junction');      // 110 mm into P2's core
   });
   it('garage door (garage room, vehicle width) in a partition, across a junction, wider than the room', () => {
     const names: [string, string] = ['Garage', 'Hall'];

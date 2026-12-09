@@ -59,7 +59,7 @@ export function FloatingValueBox({ fields, at, locale, seed, phone, resetKey, in
     const e = onSubmit(filled);
     if (e) setErr(e); else { setErr(''); setVals({}); setActive(0); }
   };
-  const run = (id: string) => { const r = onAction?.(id) ?? null; if (r) setErr(r); else { setErr(''); setVals({}); setActive(0); } };
+  const run = (id: string) => { const r = onAction?.(id) ?? null; if (r) setErr(r); else if (actions?.find(a => a.id === id)?.toggle) setErr(''); else { setErr(''); setVals({}); setActive(0); } };
   const key = (e: React.KeyboardEvent) => {
     const act = actions?.find(a => a.key && a.key === e.key);
     if (act) { e.preventDefault(); e.stopPropagation(); run(act.id); return; }

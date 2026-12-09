@@ -171,6 +171,8 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
       if (!needsDaylight(r.uses) || r.area_m2 <= 0) continue;
       // an open space (rooms split only by separators, e.g. kitchen + living room) is lit as one room (rebuild bug 6)
       const space = openSpace(r, roomById), floor = space.reduce((t, x) => t + x.area_m2, 0);
+      // one remark per open space: on its first room that needs daylight
+      if (space.find(x => needsDaylight(x.uses) && x.area_m2 > 0) !== r) continue;
       const ws = f.openings.filter(o => o.kind === 'window' && o.rooms.some(id => space.some(x => x.id === id)));
       const area = ws.reduce((a, o) => a + (o.width_mm * o.height_mm) / 1e6, 0), d = daylight(area, floor);
       if (d.ok) continue;
@@ -178,7 +180,7 @@ export function checkBuilding(f: BuildingFacts, opts: RuleOptions = {}): Finding
       const with_ = space.length > 1 ? { pl: ` (razem z ${space.filter(x => x !== r).map(label).join(', ')})`, en: ` (together with ${space.filter(x => x !== r).map(label).join(', ')})` } : { pl: '', en: '' };
       add(R, r, ws.length
         ? { pl: `${label(r)}${with_.pl}: okna ${a.pl} m² przy podłodze ${num(floor).pl} m² (${ratio.replace('.', ',')}) – wymagane co najmniej 1:8, czyli ${req.pl} m².`, en: `${label(r)}${with_.en}: windows ${a.en} m² for ${num(floor).en} m² of floor (${ratio}) – at least 1:8 required, i.e. ${req.en} m².` }
-        : { pl: `${label(r)}: brak okna – pomieszczenie na pobyt ludzi wymaga okien o powierzchni co najmniej 1/8 podłogi (${req.pl} m²).`, en: `${label(r)}: no window – a room for people needs windows of at least 1/8 of the floor (${req.en} m²).` },
+        : { pl: `${label(r)}${with_.pl}: brak okna – pomieszczenie na pobyt ludzi wymaga okien o powierzchni co najmniej 1/8 podłogi (${num(floor).pl} m² → ${req.pl} m²).`, en: `${label(r)}${with_.en}: no window – a room for people needs windows of at least 1/8 of the floor (${num(floor).en} m² → ${req.en} m²).` },
         { pl: 'Powiększ okna lub dodaj okno (także dachowe). Liczy się powierzchnia otworu okiennego w świetle.', en: 'Enlarge the windows or add one (roof windows count). The clear window opening counts.' });
     }
     // a kitchen (not part of a habitable room) with no window at all

@@ -166,6 +166,9 @@ describe('wall tool', () => {
       expect(f.sent[0].payload).toMatchObject({ a: [0, 0], b: [5000, 0] });
       drive(t, [['up', [5600, 3000]]]);                                   // click: projected onto the vertical axis
       expect(f.sent[1].payload).toMatchObject({ a: [5000, 0], b: [5000, 3000] });
+      drive(t, [['move', [4000, 4000]]]);                                 // relative length: along the axis (1000), not 1414
+      expect(t.submit({ length: '+500' }, 'pl')).toBeNull();
+      expect(f.sent[2].payload).toMatchObject({ a: [5000, 3000], b: [3500, 3000] });
     } finally { t.action('ortho'); }
     expect(t.actions().find(a => a.id === 'ortho')!.label.en).toBe('Ortho: off');
   });

@@ -61,10 +61,11 @@ export class WallTool implements Tool {
     if (!this.chain.length) { this.ctx.autoWallType?.(pt); this.chain = [{ p: pt, snap }]; this.last = null; this.typed = {}; return; }
     const from = this.chain.at(-1)!;
     if (dist(from.p, pt) < 10) { this.finish(); return; }            // click on the last point (double-click) ends the chain
-    if (orthoLock) {   // the click end projected onto the axis through the last point (its snap no longer applies)
+    if (orthoLock) {   // the click end projected onto the axis through the last point; a wall face there still binds
       const d = orthoDir(sub(pt, from.p)), l = (pt[0] - from.p[0]) * d[0] + (pt[1] - from.p[1]) * d[1];
       const q = rpt(add(from.p, mul(d, l)));
-      const err = this.commit(from, { p: q, snap: dist(q, pt) < 1 ? snap : undefined });
+      const s = dist(q, pt) < 1 ? null : snapTypedEnd(this.ctx.sol(), from.p, d, l);
+      const err = this.commit(from, s ? { p: rpt(add(from.p, mul(d, s.t))), snap: s.snap } : { p: q, snap: dist(q, pt) < 1 ? snap : undefined });
       if (err) this.ctx.notify(err);
       return;
     }
@@ -108,6 +109,12 @@ export class WallTool implements Tool {
 
   cancel() { if (this.chain.length) { this.finish(); return true; } this.last = null; return false; }
 
+  /** Cursor distance from the last point – along the axis while the ortho lock is on. */
+  private curLen(from: Pt): number {
+    if (!this.cursor) return 0;
+    if (!orthoLock) return dist(this.cursor.p, from);
+    const d = this.dir(); return Math.abs((this.cursor.p[0] - from[0]) * d[0] + (this.cursor.p[1] - from[1]) * d[1]);
+  }
   private dir(): Pt {
     const from = this.chain.at(-1)?.p;
     const d = from && this.cursor && dist(this.cursor.p, from) > 1 ? norm(sub(this.cursor.p, from)) : this.last?.dir ?? [1, 0];
@@ -123,7 +130,7 @@ export class WallTool implements Tool {
     const t = T(this.ctx);
     let dir = this.dir();
     if (values.angle !== undefined) { const a = parseNumber(values.angle); if (a === null) return t('Kąt w stopniach, np. 90', 'Angle in degrees, e.g. 90'); dir = fromScreenAngle(a); }
-    const cur = this.cursor ? dist(this.cursor.p, from.p) : 0;
+    const cur = this.curLen(from.p);
     let len = cur, snap: EndSnap | undefined;
     if (values.length !== undefined) {
       if (values.angle === undefined) dir = axisDir(dir);      // a typed length along a nearly straight cursor runs on the axis
@@ -146,7 +153,7 @@ export class WallTool implements Tool {
   fields(): ValueField[] {
     const l = this.ctx.locale(), from = this.chain.at(-1)?.p;
     if (from) {
-      const len = this.cursor ? dist(this.cursor.p, from) : 0, pl = this.plan();
+      const len = this.curLen(from), pl = this.plan();
       const sn = pl && typeof pl === 'object' ? pl.snap : undefined;
       return [
         { id: 'length', kind: 'length', label: sn ? { pl: `Długość · do ściany ${sn.wall}`, en: `Length · to wall ${sn.wall}` } : { pl: 'Długość', en: 'Length' }, live: fmtNum(len, l) },
@@ -159,7 +166,7 @@ export class WallTool implements Tool {
   private lastLen() { return this.last ? (this.ctx.sol().walls.find(w => w.id === this.last!.id)?.length.v ?? this.last.len) : 0; }
 
   actions(): ToolAction[] {
-    const ortho: ToolAction = { id: 'ortho', label: orthoLock ? { pl: 'Orto: wł.', en: 'Ortho: on' } : { pl: 'Orto: wył.', en: 'Ortho: off' }, key: 'F8' };
+    const ortho: ToolAction = { id: 'ortho', label: orthoLock ? { pl: 'Orto: wł.', en: 'Ortho: on' } : { pl: 'Orto: wył.', en: 'Ortho: off' }, key: 'F8', toggle: true };
     return this.chain.length ? [{ id: 'toWall', label: { pl: 'Do ściany', en: 'To wall' }, key: 'End' }, ortho] : [ortho];
   }
   action(id: string): string | null {
