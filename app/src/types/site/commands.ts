@@ -6,7 +6,7 @@ import { defineCommand, withPart, type Parts } from '../../sdk';
 import { GridCrsSchema, SourceStamp } from '../../contracts/site';
 import { sitePart } from './compute';
 import { ringArea } from './area';
-import { FeaturePart, GARDEN, GARDEN_KINDS, gardenKindOf, GeoPart, LayerPart, ParcelPart, SITE, SetbackPart, TerrainPart, ZoningPart, nextId, type SitePart } from './model';
+import { FeaturePart, MAX_PADS, PadPart, GARDEN, GARDEN_KINDS, gardenKindOf, GeoPart, LayerPart, ParcelPart, SITE, SetbackPart, TerrainPart, ZoningPart, nextId, type SitePart } from './model';
 
 const put = (parts: Readonly<Parts>, p: SitePart) => withPart(parts, SITE, p);
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -187,6 +187,43 @@ export const setGardenKind = defineCommand<{ id: string; surface: keyof typeof G
   fuzz: parts => ok(parts).features.filter(f => f.geometry.type === 'polygon' && gardenKindOf(f)).slice(0, 1).map(f => ({ id: f.id, surface: 'lawn' as const })),
 });
 
+// ---------- level areas (Land decision 3) ----------
+export const setPad = defineCommand<{ id?: string; on: string; z_mm: number; margin_mm?: number; slope?: number }>({
+  type: 'site.setPad', schema: PadPart.extend({ id: PadPart.shape.id.optional(), margin_mm: z.number().min(0).max(20000).optional(), slope: z.number().min(0.1).max(3).optional() }) as unknown as z.ZodType<{ id?: string; on: string; z_mm: number; margin_mm?: number; slope?: number }>,
+  update: (_c, parts, a) => {
+    const p = ok(parts), pads = p.pads ?? [];
+    if (a.on.startsWith('feature:') && !p.features.some(f => f.id === a.on.slice(8) && f.geometry.type === 'polygon')) throw new Error(`No surface ${a.on.slice(8)} to level`);
+    const prev = pads.find(d => (a.id ? d.id === a.id : d.on === a.on));
+    if (!prev && pads.length >= MAX_PADS) throw new Error(`At most ${MAX_PADS} level areas`);
+    const pad = PadPart.parse({ id: prev?.id ?? a.id ?? nextId('pad', pads), on: a.on, z_mm: Math.round(a.z_mm), margin_mm: a.margin_mm ?? prev?.margin_mm ?? (a.on === 'building' ? 1000 : 0), slope: a.slope ?? prev?.slope ?? 0.5 });
+    return put(parts, { ...p, pads: prev ? pads.map(d => (d === prev ? pad : d)) : [...pads, pad] });
+  },
+  describe: (a, l) => (l === 'pl' ? 'Wyrównanie terenu' : `Level the ground ${a.on === 'building' ? 'under the house' : 'under the surface'} at ${(a.z_mm / 1000).toFixed(2)} m`),
+  examples: () => [{ on: 'building', z_mm: -300 }],
+  fuzz: (_p, r) => [{ on: 'building', z_mm: -r.int(0, 800), ...(r.bool() ? { margin_mm: r.int(0, 3000) } : {}) }],
+});
+export const removePad = defineCommand<{ id: string }>({
+  type: 'site.removePad', schema: z.object({ id: z.string() }),
+  update: (_c, parts, a) => { const p = ok(parts), pads = (p.pads ?? []).filter(d => d.id !== a.id); const { pads: _x, ...rest } = p; return put(parts, pads.length ? { ...rest, pads } : rest as SitePart); },
+  describe: { pl: 'Usunięcie wyrównania terenu', en: 'Remove a level area' },
+  examples: parts => (ok(parts).pads ?? []).slice(0, 1).map(d => ({ id: d.id })),
+  fuzz: parts => (ok(parts).pads ?? []).slice(0, 1).map(d => ({ id: d.id })),
+});
+
+// ---------- plot balance limits (Land decision 4) ----------
+export const setLimits = defineCommand<{ builtUpMax_pct?: number | null; greenMin_pct?: number | null }>({
+  type: 'site.setLimits', schema: z.object({ builtUpMax_pct: z.number().min(0).max(100).nullable().optional(), greenMin_pct: z.number().min(0).max(100).nullable().optional() }),
+  update: (_c, parts, a) => {
+    const p = ok(parts), l: { builtUpMax_pct?: number; greenMin_pct?: number } = { ...p.limits };
+    for (const k of ['builtUpMax_pct', 'greenMin_pct'] as const) if (a[k] === null) delete l[k]; else if (a[k] !== undefined) l[k] = Math.round(a[k]! * 10) / 10;
+    const { limits: _old, ...rest } = p;
+    return put(parts, Object.keys(l).length ? { ...rest, limits: l } : rest as SitePart);
+  },
+  describe: (a, l) => (l === 'pl' ? 'Wskaźniki z planu miejscowego' : `Local plan limits${a.builtUpMax_pct != null ? `: built-up ≤ ${a.builtUpMax_pct}%` : ''}${a.greenMin_pct != null ? `, green ≥ ${a.greenMin_pct}%` : ''}`),
+  examples: () => [{ builtUpMax_pct: 30, greenMin_pct: 50 }],
+  fuzz: (_p, r) => [{ builtUpMax_pct: r.bool(0.2) ? null : r.int(10, 60), greenMin_pct: r.int(20, 70) }],
+});
+
 // ---------- layers ----------
 export const addLayer = defineCommand<z.infer<typeof LayerPart>>({
   type: 'site.addLayer', schema: LayerPart as unknown as z.ZodType<z.infer<typeof LayerPart>>,
@@ -261,4 +298,4 @@ export const setSun = defineCommand<{ date: string; time: string }>({
   fuzz: (_p, r) => [{ date: r.pick(['2026-03-21', '2026-06-21', '2026-12-21']), time: `${String(r.int(6, 19)).padStart(2, '0')}:${r.pick(['00', '30'])}` }],
 });
 
-export const commands = [setGeo, nudgeGeo, clearGeo, importParcels, drawParcel, removeParcel, setParcelRole, setEdgeRole, setTerrain, importFeatures, removeFeatures, setFeatureHeight, drawGarden, setGardenKind, addLayer, updateLayer, removeLayer, setSetback, removeSetback, addZoning, removeZoning, setSun];
+export const commands = [setGeo, nudgeGeo, clearGeo, importParcels, drawParcel, removeParcel, setParcelRole, setEdgeRole, setTerrain, importFeatures, removeFeatures, setFeatureHeight, drawGarden, setGardenKind, setPad, removePad, setLimits, addLayer, updateLayer, removeLayer, setSetback, removeSetback, addZoning, removeZoning, setSun];

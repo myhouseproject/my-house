@@ -5,6 +5,7 @@
 //   background  MapBackground@1.0.0 – background layers (live source refs, imported images) with attribution
 //   features    SiteFeatures@1.0.0  – neighbour buildings (with heights), roads, trees, utilities in PCS
 //   scene       Scene3D@1.2.0       – parcels, neighbour volumes and trees for the building model 3D
+import { shapeTerrain, type Earthworks, type PadShape } from './pads';
 import type { OutputDef, Parts } from '../../sdk';
 import { readPart } from '../../sdk';
 import {
@@ -151,9 +152,24 @@ function flatTerrain(p: SitePart, levels: LevelInput[]): Terrain {
 }
 
 export function terrainOut(p: SitePart, levels: LevelInput[]): Terrain {
+  return shapedTerrain(p, levels).terrain;
+}
+/** Land decision 3: the pads in project coordinates – the building's footprint or a garden feature's outline. */
+export function padShapes(p: SitePart, levels: LevelInput[]): PadShape[] {
+  if (!p.geo || !p.pads?.length) return [];
+  const house = buildingOf(levels);
+  return p.pads.flatMap(d => {
+    let ring: XY[] | undefined;
+    if (d.on === 'building') ring = house?.outline;
+    else { const f = p.features.find(x => x.id === d.on.slice(8)); const g = f && geomPcs(p.geo!, f); ring = g && g.type === 'polygon' ? g.coords as XY[] : undefined; }
+    return ring && ring.length >= 3 ? [{ id: d.id, ring, margin_mm: d.margin_mm, z_mm: d.z_mm, slope: d.slope }] : [];
+  });
+}
+/** The terrain in force (pads applied; flat without fetched heights) and the cut / fill of the pads. */
+export function shapedTerrain(p: SitePart, levels: LevelInput[]): { terrain: Terrain; earthworks: Earthworks } {
   const t = p.terrain;
-  if (!p.geo || !t) return flatTerrain(p, levels);
-  return terrainToPcs(p.geo, t);
+  if (!p.geo || !t) return { terrain: flatTerrain(p, levels), earthworks: { cut_m3: 0, fill_m3: 0 } };
+  return shapeTerrain(terrainToPcs(p.geo, t), padShapes(p, levels));
 }
 export function terrainToPcs(g: GeoPart, t: TerrainPart): Terrain {
   const o = toPcs(g, t.crs, t.origin), e = toPcs(g, t.crs, [t.origin[0] + t.step_m, t.origin[1]]), s = toPcs(g, t.crs, [t.origin[0], t.origin[1] - t.step_m]);

@@ -18,10 +18,10 @@ import {
   CRS_LABEL, convergenceDeg, fromLonLat, gridToProject, isGridCrs, pl2000For, pointInPolygon, projectToGrid, toLonLat, transform, type GridCrs, type XY,
 } from '../../contracts/geo';
 import { terrainHeightAt } from '../../contracts/site';
-import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, siteInForce, sitePart, sitePlacement, terrainOut } from './compute';
+import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, shapedTerrain, siteInForce, sitePart, sitePlacement } from './compute';
 import { buildingUrn, parcelUrn } from './checks';
 import type { LevelInput, SitePart } from './model';
-import { GARDEN, gardenKindOf, newParcelId, plotLabel, type GardenKind } from './model';
+import { GARDEN, gardenKindOf, MAX_PADS, newParcelId, plotLabel, type GardenKind } from './model';
 import { MapView, type LayerIssue, type MapData, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
@@ -30,7 +30,7 @@ import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCen
 import type { GeoPart } from './model';
 import { fmtDist, placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
-import { gardenAt } from './garden';
+import { gardenAt, plotNumbers } from './garden';
 import { addSides, draftSummary, fmtArea, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle, ringArea } from './manual';
 import { buildSiteChrome, ICON, type SiteTool, type Topic } from './ui/chrome';
 import { FOCUS_ATTR, SiteProps, TOPIC_TITLE, type SitePaneModel } from './ui/PropsPane';
@@ -158,7 +158,8 @@ export default function SiteEditor(props: EditorProps) {
 
   // ---------- derived ----------
   const site = useMemo(() => sitePlacement(part, ws, compId, levels), [part, ws, compId, levels]);
-  const terrain = useMemo(() => terrainOut(part, levels), [part, levels]);
+  const shaped = useMemo(() => shapedTerrain(part, levels), [part, levels]);
+  const terrain = shaped.terrain;
   const feats = useMemo(() => featuresOut(part, ws, compId), [part, ws, compId]);
   const geoRef = part.geo ? geoReference(part.geo) : null;
   const sun = useMemo(() => (geoRef ? sunPosition(geoRef.lonLat[0], geoRef.lonLat[1], part.sun.date, part.sun.time) : null), [geoRef?.lonLat[0], geoRef?.lonLat[1], part.sun.date, part.sun.time]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -613,7 +614,8 @@ export default function SiteEditor(props: EditorProps) {
   const tminutes = Number(part.sun.time.slice(0, 2)) * 60 + Number(part.sun.time.slice(3));
   const model: SitePaneModel = {
     part, mode: frame?.mode ?? 'basic', readOnly: ro, topic, setTopic: t => setTopicState(t), tool, setTool: switchTool, hasBuilding: !!building, busy, noSvc, sources,
-    balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges), edges: check.edges, outside: check.outside,
+    balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges, plotNumbers(part), part.limits ?? {}), edges: check.edges, outside: check.outside,
+    limits: { builtUpMax_pct: part.limits?.builtUpMax_pct ?? null, greenMin_pct: part.limits?.greenMin_pct ?? null, set: (k, v) => run('site.setLimits', { [k]: v }, k === 'builtUpMax_pct' ? 'Built-up limit' : 'Green area minimum') },
     selectedParcel: selParcel, areaOf,
     parcelQuery, setParcelQuery, findParcel, rectText, setRectText, rectOk: !!parseRectangle(rectText), placeRectangle, startDraw,
     garden: tool === 'garden' ? { label: GARDEN[gardenKind].label, geom: GARDEN[gardenKind].geom, points: draft.length, finish: finishDraft, undoPoint: () => setDraft(d => d.slice(0, -1)),
@@ -673,6 +675,17 @@ export default function SiteEditor(props: EditorProps) {
       removeNote: id => run('site.removeZoning', { id }),
     },
     terrain: {
+      pads: {
+        canShape: !part.terrain ? 'Fetch the terrain heights first – then the ground can be levelled.' : !part.geo ? 'Place the building on the map first.' : null,
+        list: (part.pads ?? []).map(d => ({ id: d.id, on: d.on, z_mm: d.z_mm, margin_mm: d.margin_mm,
+          label: d.on === 'building' ? 'Under the house' : `Under ${part.features.find(f => f.id === d.on.slice(8))?.name?.toLowerCase() ?? 'a removed surface'}` })),
+        candidates: (part.pads ?? []).length >= MAX_PADS ? [] : [...(building && !(part.pads ?? []).some(d => d.on === 'building') ? [{ on: 'building', label: 'Level under the house', z_mm: -300 }] : []),
+          ...part.features.filter(f => f.geometry.type === 'polygon' && (gardenKindOf(f) === 'terrace' || gardenKindOf(f) === 'driveway') && !(part.pads ?? []).some(d => d.on === `feature:${f.id}`))
+            .map(f => ({ on: `feature:${f.id}`, label: `Level under ${(f.name ?? 'surface').toLowerCase()}`, z_mm: -150 }))].slice(0, MAX_PADS - (part.pads ?? []).length),
+        earthworks: shaped.earthworks,
+        set: (on: string, z_mm: number, margin_mm?: number) => run('site.setPad', { on, z_mm, ...(margin_mm !== undefined ? { margin_mm } : {}) }, on === 'building' ? 'Level under the house' : 'Level under the surface'),
+        remove: (id: string) => run('site.removePad', { id }, 'Remove level area'),
+      },
       canFetch: !firstReady('elevation') ? 'No terrain height source is set up – add one in Settings › Data sources.' : !part.geo && !part.parcels.length ? 'Load a plot or place the building first – terrain is fetched around them.' : null,
       fetch: () => fetchTerrain(num(margin) ?? 40),
       summary: part.terrain ? [
