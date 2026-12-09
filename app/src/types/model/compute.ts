@@ -18,6 +18,7 @@ import type { Scene3D, SceneCamera, SceneMaterial } from './model';
 import { edgeRoof, kindOfEdges, roofKernelOf } from './roofedges';
 import type { SolvedRoofEx } from '../../kernel/building/roof';
 import type { RoofEdgeS } from './model';
+import { insidePlan, placeRoofWindows, roofPlanesOf, type PlacedRoofWindow, type RoofWindowProblem } from './roofwindows';
 
 const levelsOf = (inputs: ResolvedInputs) => inputPayloads<GeometryLevel>(inputs, 'levels').slice().sort((a, b) => a.level.elevation_mm - b.level.elevation_mm || a.level.id.localeCompare(b.level.id));
 const status = <T extends { status: Status }>(xs: T[]) => weakest(xs.map(x => x.status));
@@ -59,7 +60,7 @@ export function assembly(ctx: Pick<ComputeContext, 'workspace' | 'componentId'>,
   const levels = levelsOf(inputs);
   const prefixes = new Map(levels.map(g => [g.level.id, urnPrefixOf(g)]));
   const building = assembleBuilding(levels.map(g => planOf(g, own.get(g.level.id))), authored(part));
-  const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).map(r => r.id), ...(part.stairs ?? []).map(s => s.id), ...building.levels.flatMap(l => [`SL-${l.level.id}`, `SL-${l.level.id}-top`])]);
+  const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).flatMap(r => [r.id, ...(r.windows ?? []).map(w => w.id)]), ...(part.stairs ?? []).map(s => s.id), ...building.levels.flatMap(l => [`SL-${l.level.id}`, `SL-${l.level.id}-top`])]);
   const modelPrefix = `${ctx.workspace}/${ctx.componentId}`;
   const urn = (levelId: string, el: string) => `${owned.has(el) ? modelPrefix : prefixes.get(levelId) ?? `level-${levelId}`}#${el}`;
   return { building, inputs: levels, urn, owned, modelPrefix };
@@ -83,11 +84,35 @@ export function surfaces(a: Assembly, datum: ModelPart['surfaceDatum']): Surface
 /** The measure catalogue (SemanticModel@1.1: '%' unit, 'opening' grain, PL/EN descriptions). */
 export const SEMANTIC_MEASURES: SemanticModel['measures'] = standardMeasures();
 
-export function semantic(a: Assembly): SemanticModel {
+/** The model's roof windows placed on the solved roofs (E12-F02-S02), with the level they belong to and what did not fit. */
+export function roofWindows(a: Assembly, part?: ModelPart): { placed: (PlacedRoofWindow & { level: string })[]; problems: RoofWindowProblem[] } {
+  const byId = new Map((part?.roofs ?? []).filter(r => r.windows?.length).map(r => [r.id, r]));
+  const placed: (PlacedRoofWindow & { level: string })[] = [], problems: RoofWindowProblem[] = [];
+  if (!byId.size) return { placed, problems };
+  for (const L of a.building.levels) for (const r of L.roofs) {
+    const own = byId.get(r.id);
+    if (!own) continue;
+    const res = placeRoofWindows(r.id, roofPlanesOf(r as SolvedRoofEx, own.edges), own.windows!);
+    placed.push(...res.placed.map(w => ({ ...w, level: L.level.id })));
+    problems.push(...res.problems);
+  }
+  return { placed, problems };
+}
+
+export function semantic(a: Assembly, part?: ModelPart): SemanticModel {
   const prefixes = new Map(a.building.levels.map(l => [l.level.id, a.urn(l.level.id, '').slice(0, -1)]));
   const t = semanticEx(a.building, lid => prefixes.get(lid) ?? `level-${lid}`);
   const fix = <T extends { urn: string; id: string; level: string }>(rows: T[]) => rows.map(r => (a.owned.has(r.id) ? { ...r, urn: `${a.modelPrefix}#${r.id}` } : r));
-  const tables = { ...t, Slabs: fix(t.Slabs), Roofs: fix(t.Roofs), Stairs: fix(t.Stairs) };
+  // roof windows are windows: they count in the window schedule and in the daylight of the room under them
+  const solved = new Map(a.building.levels.map(L => [L.level.id, L]));
+  const roofUrn = (id: string) => `${a.modelPrefix}#${id}`;
+  const rw: SemanticModel['tables']['Openings'] = roofWindows(a, part).placed.map(w => {
+    const L = solved.get(w.level)!, ffl = L.level.elevation.v;
+    const room = L.rooms.find(r => r.polygon.length >= 3 && insidePlan(w.centre, r.polygon as P2[]));
+    return { urn: roofUrn(w.id), id: w.id, kind: 'window', host: roofUrn(w.roof), level: w.level, label: 'Roof window', width_mm: w.width_mm, height_mm: w.height_mm,
+      sill_mm: r1(w.zMin - ffl), head_mm: r1(w.zMax - ffl), area_m2: round((w.width_mm * w.height_mm) / 1e6, 4), rooms: room ? [`${prefixes.get(w.level)}#${room.id}`] : [], status: 'project' as Status };
+  });
+  const tables = { ...t, Openings: [...t.Openings, ...rw], Slabs: fix(t.Slabs), Roofs: fix(t.Roofs), Stairs: fix(t.Stairs) };
   const s = weakest(Object.values(tables).flatMap(rows => (rows as { status: Status }[]).map(r => r.status)));
   return { tables, relationships: CONTRACT_RELATIONSHIPS, measures: SEMANTIC_MEASURES, ...(s ? { status: s } : {}) };
 }
@@ -150,8 +175,16 @@ export function geometryBuilding(a: Assembly, part?: ModelPart) {
   });
   const s = weakest([...levels.map(l => l.status), ...roofs.map(r => r.status)]);
   // `problems` (kernel problems of the assembly, pl/en) travels as an extra key – read by the model's check.
-  const problems = [...a.building.problems, ...a.building.levels.flatMap(l => l.problems)];
+  const problems = [...a.building.problems, ...a.building.levels.flatMap(l => l.problems), ...roofWindows(a, part).problems.map(roofWindowProblem)];
   return { levels, roofs, stairs, voids, problems, ...(s ? { status: s } : {}) };
+}
+
+function roofWindowProblem(p: RoofWindowProblem): KProblem {
+  return p.reason === 'no-slope'
+    ? { code: 'roof-window-no-slope', severity: 'warning', elements: [p.id], message: { en: `Roof window ${p.id}: roof ${p.roof} has no slope facing that way – the window is not shown`, pl: `Okno dachowe ${p.id}: dach ${p.roof} nie ma połaci w tę stronę – okna nie pokazano` } }
+    : p.reason === 'overlap'
+    ? { code: 'roof-window-overlap', severity: 'warning', elements: [p.id], message: { en: `Roof window ${p.id} overlaps another roof window – move it`, pl: `Okno dachowe ${p.id} nachodzi na inne okno dachowe – przesuń je` } }
+    : { code: 'roof-window-outside', severity: 'warning', elements: [p.id], message: { en: `Roof window ${p.id} does not fit on its roof slope – move it or pick a smaller size`, pl: `Okno dachowe ${p.id} nie mieści się na połaci – przesuń je albo wybierz mniejszy rozmiar` } };
 }
 
 /** Kernel problems → platform Problems (Polish message; ids stable per code + elements). */
@@ -186,7 +219,7 @@ const asm = (c: ComputeContext, parts: Parts, inputs: ResolvedInputs): Assembly 
 export const outputs: Record<string, OutputDef> = {
   rooms: { dependsOn: { inputs: ['levels'] }, compute: (_c: ComputeContext, _p, inputs) => rooms(levelsOf(inputs)) },
   surfaces: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => surfaces(asm(c, parts, inputs), settings(parts).surfaceDatum) },
-  semantic: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => semantic(asm(c, parts, inputs)) },
+  semantic: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => semantic(asm(c, parts, inputs), settings(parts)) },
   scene: { dependsOn: { parts: [MODEL], inputs: ['levels', 'finishes', 'products', 'placements'] }, compute: (c, parts, inputs) => {
     const a = asm(c, parts, inputs), part = settings(parts);
     return dropDegenerate(withInteriors(buildScene({ building: a.building, urn: a.urn, cut: part.cut_mm, roofs: part.roofs ?? [] }), a, part, inputs));

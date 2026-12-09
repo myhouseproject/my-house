@@ -8,6 +8,7 @@ import type { SolvedStairEx } from '../../kernel/building/stair';
 import { parseUrn } from '../../sdk';
 import type { ModelRoof, P2, P3, Scene3D, SceneKind, SceneMaterial, SceneNode } from './model';
 import { edgeRoof } from './roofedges';
+import { placeRoofWindows, roofPlanesOf, type PlacedRoofWindow } from './roofwindows';
 
 /** Scene materials by node material id; unknown ids fall back to grey. */
 export const SCENE_MATERIALS: Record<string, Omit<SceneMaterial, 'id'>> = {
@@ -86,6 +87,7 @@ const isRect = (o: Loop) => o.length === 4 && o.every((a, i) => { const b = o[(i
 
 export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scene3D {
   const edgesOf = new Map(roofs.filter(r => r.edges).map(r => [r.id, r.edges!]));
+  const windowsOf = new Map(roofs.filter(r => r.windows?.length).map(r => [r.id, r.windows!]));
   const nodes: SceneNode[] = [], pts: P3[] = [];
   const add = (n: Omit<SceneNode, 'owner' | 'element'> & { element: string; world: P3[] }) => {
     const { world, ...rest } = n;
@@ -167,13 +169,22 @@ export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scen
       const el = urn(lid, r.id);
       // a flat roof is a solid build-up on the wall plate (never a sheet lying on the wall tops: rebuild bug 7), with
       // its parapet carried up from the outer walls
+      const rw = windowsOf.has(r.id) ? placeRoofWindows(r.id, roofPlanesOf(r, edgesOf.get(r.id)), windowsOf.get(r.id)!).placed : [];
+      const holesOf = (i: number) => rw.filter(w => w.plane === i);
       if (r.kind === 'flat' && r.buildup !== undefined) {
-        r.planes.forEach((p, i) => add({ id: `${el}:p${i + 1}`, layer: 'roof', material: 'roof', ...meta(L, el, 'roof', r.status), ...extrusion(p.plan, r.base, Math.max(r.base + 1, p.eq[2])) }));
+        r.planes.forEach((p, i) => add({ id: `${el}:p${i + 1}`, layer: 'roof', material: 'roof', ...meta(L, el, 'roof', r.status), ...extrusion(p.plan, r.base, Math.max(r.base + 1, p.eq[2]), holesOf(i).map(w => ccwLoop(w.plan))) }));
+        // roof windows are in the Roof layer (hiding the roof hides them); a flat roof window sits on a 150 mm kerb: frame ring from the roof up, glass on top
+        for (const w of rw) {
+          const wel = urn(lid, w.id), top = w.zMax, inner = insetCorners(w.world, FRAME.width).map(p => [p[0], p[1]] as P2);
+          add({ id: `${wel}:kerb`, layer: 'roof', material: 'frame', ...meta(L, wel, 'opening', r.status), ...extrusion(ccwLoop(w.plan), top, top + 150, [ccwLoop(inner)]) });
+          add({ id: `${wel}:glass`, layer: 'roof', material: 'glass', ...meta(L, wel, 'glass', r.status), geometry: { kind: 'polygon', outline: ccwLoop(inner).map(m2), z: m(top + 140) }, world: inner.map(([x, y]) => [x, y, top + 140] as P3) });
+        }
         if (r.parapet) add({ id: `${el}:parapet`, layer: 'structure', material: 'exterior', ...meta(L, el, 'roof', r.status), ...extrusion(r.parapet.outer, r.base, r.parapet.top, [r.parapet.inner]) });
         continue;
       }
       const exact = edgesOf.get(r.id) && r.wallPlate?.length >= 3 ? edgeRoof(r.wallPlate as P2[], r.base, edgesOf.get(r.id)!) : null;
-      (exact?.planes ?? r.planes ?? []).forEach((p, i) => add({ id: `${el}:p${i + 1}`, layer: 'roof', material: 'roof', ...meta(L, el, 'roof', r.status), ...planar(p.outline3d, true) }));
+      (exact?.planes ?? r.planes ?? []).forEach((p, i) => add({ id: `${el}:p${i + 1}`, layer: 'roof', material: 'roof', ...meta(L, el, 'roof', r.status), ...planar(p.outline3d, true, holesOf(i).map(w => w.world)) }));
+      for (const w of rw) roofWindowNodes(w, urn(lid, w.id)).forEach(n => add({ ...n, layer: 'roof', ...meta(L, urn(lid, w.id), n.material === 'glass' ? 'glass' : 'opening', r.status) }));
       (exact?.gables ?? r.gables ?? []).forEach((g, i) => add({ id: `${el}:g${i + 1}`, layer: 'structure', material: 'gable', ...meta(L, el, 'gable', r.status), ...planar(g, false) }));
     }
     for (const s of L.stairs as SolvedStairEx[]) {
@@ -190,7 +201,7 @@ export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scen
 }
 
 /** A planar 3D polygon (mm) as a `polygon` node in a local frame + column-major transform (metres). */
-function planar(pts3: P3[], up: boolean): { geometry: { kind: 'polygon'; outline: P2[]; z: number }; transform: number[]; world: P3[] } {
+function planar(pts3: P3[], up: boolean, holes3: P3[][] = []): { geometry: { kind: 'polygon'; outline: P2[]; z: number; holes?: P2[][] }; transform: number[]; world: P3[] } {
   const p0 = pts3[0], sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -200,6 +211,28 @@ function planar(pts3: P3[], up: boolean): { geometry: { kind: 'polygon'; outline
   for (let i = 2; i < pts3.length; i++) { const c = cross(sub(pts3[1], p0), sub(pts3[i], p0)); if (Math.hypot(...c) > 1e-6) { n = unit(c); break; } }
   if (up && n[2] < 0) n = [-n[0], -n[1], -n[2]];
   const v = cross(n, u);
-  const outline = pts3.map(p => { const d = sub(p, p0); return [m(dot(d, u)), m(dot(d, v))] as P2; });
-  return { geometry: { kind: 'polygon', outline, z: 0 }, transform: [r6(u[0]), r6(u[1]), r6(u[2]), 0, r6(v[0]), r6(v[1]), r6(v[2]), 0, r6(n[0]), r6(n[1]), r6(n[2]), 0, m(p0[0]), m(p0[1]), m(p0[2]), 1], world: pts3 };
+  const local = (p: P3) => { const d = sub(p, p0); return [m(dot(d, u)), m(dot(d, v))] as P2; };
+  const outline = pts3.map(local), holes = holes3.map(h => h.map(local));
+  return { geometry: { kind: 'polygon', outline, z: 0, ...(holes.length ? { holes } : {}) }, transform: [r6(u[0]), r6(u[1]), r6(u[2]), 0, r6(v[0]), r6(v[1]), r6(v[2]), 0, r6(n[0]), r6(n[1]), r6(n[2]), 0, m(p0[0]), m(p0[1]), m(p0[2]), 1], world: pts3 };
+}
+
+/** The corners of a roof window (bottom-left, bottom-right, top-right, top-left) moved `d` mm inwards along its edges. */
+function insetCorners(c: P3[], d: number): P3[] {
+  const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const unit = (a: P3): P3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const ux = unit(sub(c[1], c[0])), uy = unit(sub(c[3], c[0])), sx = [1, -1, -1, 1], sy = [1, 1, -1, -1];
+  return c.map((p, i) => [p[0] + (ux[0] * sx[i] + uy[0] * sy[i]) * d, p[1] + (ux[1] * sx[i] + uy[1] * sy[i]) * d, p[2] + (ux[2] * sx[i] + uy[2] * sy[i]) * d] as P3);
+}
+/** A roof window on a sloped plane: the frame (a ring 60 mm wide) standing 50 mm proud of the roof, the pane inside it. */
+function roofWindowNodes(w: PlacedRoofWindow, el: string): { id: string; element: string; material: 'frame' | 'glass'; geometry: { kind: 'polygon'; outline: P2[]; z: number; holes?: P2[][] }; transform: number[]; world: P3[] }[] {
+  const [a, b, , d] = w.world;
+  const e1: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2: P3 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+  let n: P3 = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+  const l = Math.hypot(...n) || 1; n = [n[0] / l, n[1] / l, n[2] / l]; if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+  const lift = (ps: P3[], h: number) => ps.map(p => [p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h] as P3);
+  const inner = insetCorners(w.world, FRAME.width);
+  return [
+    { id: `${el}:frame`, element: el, material: 'frame', ...planar(lift(w.world, 50), true, [lift(inner, 50)]) },
+    { id: `${el}:glass`, element: el, material: 'glass', ...planar(lift(inner, 30), true) },
+  ];
 }
