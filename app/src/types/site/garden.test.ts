@@ -18,6 +18,8 @@ describe('garden in Land', () => {
     expect(f.map(x => [x.id, x.kind, x.geometry.type, x.attrs.surface])).toEqual([['lawn1', 'landuse', 'polygon', 'lawn'], ['fence2', 'fence', 'line', 'fence'], ['tree3', 'tree', 'point', 'tree']]);
     expect(f[0].source).toMatchObject({ connector: 'drawn', policy: 'drawn', at: '2026-12-09T12:00:00Z' });
     expect(() => apply(drawGarden, parts, { surface: 'terrace', crs: 'EPSG:2180', coords: [[0, 0], [1, 1]] })).toThrow(/3 points/);
+    expect(() => apply(drawGarden, parts, { surface: 'lawn', crs: 'EPSG:2180', coords: [[1, 1], [1, 1], [1, 1]] })).toThrow(/no area/);
+    expect(() => apply(drawGarden, parts, { surface: 'fence', crs: 'EPSG:2180', coords: [[1, 1], [1, 1]] })).toThrow(/no length/);
   });
   it('turns a lawn into a terrace, but not into a fence', () => {
     let parts: Record<string, unknown> = { [SITE]: emptySite() };
@@ -29,6 +31,9 @@ describe('garden in Land', () => {
   it('reads older drawn hardstanding ("paved") as a driveway; imported context is not garden', () => {
     expect(gardenKindOf({ attrs: { surface: 'paved' } })).toBe('driveway');
     expect(gardenKindOf({ attrs: {} })).toBeNull();
+    expect(gardenKindOf({ attrs: { surface: 'paved' }, source: { connector: 'osm.overpass', policy: 'import' } })).toBeNull();   // an OSM road
+    expect(gardenKindOf({ attrs: { surface: 'paved' }, source: { connector: 'drawn', policy: 'drawn' } })).toBe('driveway');
+    expect(gardenKindOf({ attrs: { surface: 'constructor' } })).toBeNull();
   });
   it('picks trees, then fences, then the smallest surface under the point', () => {
     const fs = [

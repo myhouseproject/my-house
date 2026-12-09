@@ -139,7 +139,7 @@ export default function SiteEditor(props: EditorProps) {
   // messages: results → status bar (frame.report), problems → the host's single message; never check results
   const report = (text: string, undo = false) => { frame?.report?.(text, { undo }); };
   const warn = (text: string) => { frame?.notify(text, 'warning'); };
-  const run = (type: string, payload: unknown, label?: string) => { if (ro) { warn(READ_ONLY_TEXT); return; } dispatch(type, payload as Json, label ? { label } : undefined); };
+  const run = (type: string, payload: unknown, label?: string): boolean => { if (ro) { warn(READ_ONLY_TEXT); return false; } dispatch(type, payload as Json, label ? { label } : undefined); return true; };
   const guard = async (what: string, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { warn((e as Error).message); } finally { setBusy(''); } };
   const openPane = (p: 'props' | 'check' | 'list') => frame?.openPane?.(p);
   /** Properties section + optional field to focus (scoped to this editor's frame). */
@@ -309,6 +309,7 @@ export default function SiteEditor(props: EditorProps) {
       const near = (a: XY) => Math.hypot(p[0] - a[0], p[1] - a[1]) < 12 * view.mpp;
       if (geom === 'polygon' && draft.length >= 3 && near(draft[0])) { finishDraft(); return; }
       if (geom === 'line' && draft.length >= 2 && near(draft[draft.length - 1])) { finishDraft(); return; }   // click the last point again: done
+      if (draft.length && near(draft[draft.length - 1])) return;   // a double click / repeated Enter adds no zero-length side
       setDraft(d => [...d, q]);
     }
   });
@@ -319,22 +320,36 @@ export default function SiteEditor(props: EditorProps) {
     return true;
   };
   /** A garden element drawn by hand (Land decision 2) – in the map's grid CRS like the plot outline. */
-  const saveGarden = (pts: XY[]) => {
-    const g = GARDEN[gardenKind];
-    if (!part.geo && !part.parcels.length) { warn('Draw or find the plot first – the garden is drawn on it.'); return; }
-    run('site.drawGarden', { surface: gardenKind, crs, coords: pts }, g.label);
+  const saveGarden = (pts: XY[], kind: GardenKind = gardenKind): boolean => {
+    const g = GARDEN[kind];
+    if (!part.geo && !part.parcels.length) { warn('Draw or find the plot first – the garden is drawn on it.'); return false; }
+    if (g.geom === 'polygon' && ringArea(pts) < 0.05) { warn(`${g.label}: the outline has no area – click at least three different corners.`); return false; }
+    if (!run('site.drawGarden', { surface: kind, crs, coords: pts }, g.label)) return false;
     report(`${g.label} drawn${g.geom === 'polygon' ? `: ${fmtArea(ringArea(pts))}` : ''}.`, true);
+    return true;
   };
   const finishDraft = () => {
     if (tool === 'garden') {
       const need = GARDEN[gardenKind].geom === 'line' ? 2 : 3;
-      if (draft.length >= need) saveGarden(draft);
+      if (draft.length >= need && !saveGarden(draft)) return;   // refused: the draft stays
       setDraft([]);   // the Garden tool stays armed: draw the next lawn or bed straight away (Esc ends)
       return;
     }
     if (draft.length >= 3 && !savePlot(draft, 'Plot outline')) return; setDraft([]); setTool('pan');
   };
-  const startGarden = (k: GardenKind) => { setGardenKind(k); setTool('garden'); setDraft([]); setMode('2d'); };
+  /** Arm a garden kind. A draft of the same shape carries over (lawn → terrace keeps the corners); otherwise a finished
+   *  enough draft is saved first, and only an unfinishable one is dropped. */
+  const startGarden = (k: GardenKind) => {
+    const was = tool === 'garden' ? GARDEN[gardenKind].geom : tool === 'draw' ? 'polygon' : null;
+    if (draft.length && was && was !== GARDEN[k].geom) {
+      if (tool === 'garden' && draft.length >= (was === 'line' ? 2 : 3)) saveGarden(draft);
+      else if (tool === 'draw' && draft.length >= 3) savePlot(draft, 'Plot outline');
+      setDraft([]);
+    } else if (tool === 'draw' && draft.length >= 3) { savePlot(draft, 'Plot outline'); setDraft([]); }
+    setGardenKind(k); setTool('garden'); setMode('2d');
+  };
+  /** Any other tool: a drawing in progress cannot be finished there, so it ends. */
+  const switchTool = (t: SiteTool) => { if (t !== 'draw' && t !== 'garden') setDraft([]); setTool(t); setMode('2d'); };
   const drawCentre = (): XY => (building && part.geo ? pcsToView(footprintCentre(building.outline)) : [view.cx, view.cy]);
   /** Drawing by hand happens in metres: at country scale (no map yet) the view zooms to a local metric grid centred on
    *  the house – an unplaced house is placed there in a local frame (to be geo-referenced later). */
@@ -527,7 +542,7 @@ export default function SiteEditor(props: EditorProps) {
   const zoomBy = (f: number) => setView(v => ({ ...v, mpp: Math.max(0.02, Math.min(500, v.mpp / f)) }));
   const revealIds = useStableFn((ids: (string | null)[]) => { const pts = ids.flatMap(ptsOf); if (pts.length) { setMode('2d'); fitBox(pts, 12); } });
   useEffect(() => frame?.onReveal?.(urns => {
-    const ids = urns.map(u => parseUrn(u)).filter(p => !p.component || p.component === compId).map(p => (p.element === 'building' ? 'building' : p.element?.startsWith('parcel-') ? `parcel:${p.element.slice(7)}` : null));
+    const ids = urns.map(u => parseUrn(u)).filter(p => !p.component || p.component === compId).map(p => (p.element === 'building' ? 'building' : p.element?.startsWith('parcel-') ? `parcel:${p.element.slice(7)}` : p.element ? `garden:${p.element}` : null));
     requestAnimationFrame(() => revealIds(ids));
   }), [frame]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -597,7 +612,7 @@ export default function SiteEditor(props: EditorProps) {
   };
   const tminutes = Number(part.sun.time.slice(0, 2)) * 60 + Number(part.sun.time.slice(3));
   const model: SitePaneModel = {
-    part, mode: frame?.mode ?? 'basic', readOnly: ro, topic, setTopic: t => setTopicState(t), tool, setTool: t => { setTool(t); setMode('2d'); }, hasBuilding: !!building, busy, noSvc, sources,
+    part, mode: frame?.mode ?? 'basic', readOnly: ro, topic, setTopic: t => setTopicState(t), tool, setTool: switchTool, hasBuilding: !!building, busy, noSvc, sources,
     balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges), edges: check.edges, outside: check.outside,
     selectedParcel: selParcel, areaOf,
     parcelQuery, setParcelQuery, findParcel, rectText, setRectText, rectOk: !!parseRectangle(rectText), placeRectangle, startDraw,
@@ -610,7 +625,7 @@ export default function SiteEditor(props: EditorProps) {
         size: geom === 'polygon' ? fmtArea(ringArea(r)) : geom === 'line' ? `${n2(len)} m long` : 'One tree',
         kinds: (Object.keys(GARDEN) as GardenKind[]).filter(x => GARDEN[x].geom === geom).map(x => ({ value: x, label: GARDEN[x].label })),
         setKind: (v: string) => run('site.setGardenKind', { id: selGarden.id, surface: v }, `Now a ${GARDEN[v as GardenKind].label.toLowerCase()}`),
-        remove: () => { run('site.removeFeatures', { ids: [selGarden.id] }, `Remove ${GARDEN[k].label.toLowerCase()}`); selectId(null); } };
+        remove: () => { if (run('site.removeFeatures', { ids: [selGarden.id] }, `Remove ${GARDEN[k].label.toLowerCase()}`)) selectId(null); } };
     })() : null,
     draw: tool === 'draw' ? { sideText, setSideText, typeSides, finish: finishDraft, undoPoint: () => setDraft(d => d.slice(0, -1)), points: draft.length, summary: draft.length ? draftSummary(draft) : '' } : null,
     setRole: (id, role) => run('site.setParcelRole', { id, role }),
@@ -649,8 +664,8 @@ export default function SiteEditor(props: EditorProps) {
     },
     context: {
       source: featSrc, setSource: setFeatSrc, margin, setMargin, fetch: () => fetchFeatures(featSrc, num(margin) ?? 40),
-      counts: (['building', 'road', 'tree', 'utility', 'water', 'fence'] as const).map(k => `${({ building: 'buildings', road: 'roads', tree: 'trees', utility: 'utilities', water: 'water', fence: 'fences' })[k]}: ${part.features.filter(f => f.kind === k).length}`).join(' · '),
-      connectors: [...new Set(part.features.map(f => f.source?.connector).filter((c): c is string => !!c))],
+      counts: (['building', 'road', 'tree', 'utility', 'water', 'fence'] as const).map(k => `${({ building: 'buildings', road: 'roads', tree: 'trees', utility: 'utilities', water: 'water', fence: 'fences' })[k]}: ${part.features.filter(f => f.kind === k && !gardenKindOf(f)).length}`).join(' · '),
+      connectors: [...new Set(part.features.map(f => f.source?.connector).filter((c): c is string => !!c && c !== 'drawn'))],
       removeFrom: c => run('site.removeFeatures', { connector: c }),
       heights: part.features.filter(f => f.kind === 'building').slice(0, 200).map(f => ({ id: f.id, name: f.name ?? f.id, ...(f.height_m !== undefined ? { height: f.height_m } : {}) })),
       setHeight: (id, h) => run('site.setFeatureHeight', { id, height_m: h }),
@@ -713,7 +728,7 @@ export default function SiteEditor(props: EditorProps) {
     label: `Actions for: ${selGarden.name ?? 'Garden'}`,
     actions: [
       { id: 'site.obj.show', label: 'Show', icon: ICON.fit, run: () => revealIds([selected]) },
-      { id: 'site.obj.delete', label: 'Remove', icon: ICON.trash, run: () => { run('site.removeFeatures', { ids: [selGarden.id] }, 'Remove from the garden'); selectId(null); }, ...roCmd },
+      { id: 'site.obj.delete', label: 'Remove', icon: ICON.trash, run: () => { if (run('site.removeFeatures', { ids: [selGarden.id] }, 'Remove from the garden')) selectId(null); }, ...roCmd },
     ],
   } : null;
 
@@ -770,7 +785,7 @@ export default function SiteEditor(props: EditorProps) {
     },
     elementLabel,
   }, {
-    tool: t => { if (t === 'draw') startDraw(); else { setTool(t); setMode('2d'); } root.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus(); },
+    tool: t => { if (t === 'draw') startDraw(); else switchTool(t); root.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus(); },
     garden: k => { startGarden(k); setTopic('plot'); root.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus(); },
     topic: (t, f) => setTopic(t, f),
     openPane: p => frame?.openPane?.(p),

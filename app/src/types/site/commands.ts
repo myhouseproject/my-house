@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { defineCommand, withPart, type Parts } from '../../sdk';
 import { GridCrsSchema, SourceStamp } from '../../contracts/site';
 import { sitePart } from './compute';
-import { FeaturePart, GARDEN, GARDEN_KINDS, GeoPart, LayerPart, ParcelPart, SITE, SetbackPart, TerrainPart, ZoningPart, nextId, type SitePart } from './model';
+import { ringArea } from './area';
+import { FeaturePart, GARDEN, GARDEN_KINDS, gardenKindOf, GeoPart, LayerPart, ParcelPart, SITE, SetbackPart, TerrainPart, ZoningPart, nextId, type SitePart } from './model';
 
 const put = (parts: Readonly<Parts>, p: SitePart) => withPart(parts, SITE, p);
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -159,6 +160,8 @@ export const drawGarden = defineCommand<{ surface: keyof typeof GARDEN; crs: z.i
     const p = ok(parts), g = GARDEN[a.surface];
     const need = g.geom === 'polygon' ? 3 : g.geom === 'line' ? 2 : 1;
     if (a.coords.length < need) throw new Error(`${g.label}: ${need} points needed`);
+    if (g.geom === 'polygon' && ringArea(a.coords) < 0.01) throw new Error(`${g.label}: the outline has no area`);
+    if (g.geom === 'line' && a.coords.every(q => q[0] === a.coords[0][0] && q[1] === a.coords[0][1])) throw new Error(`${g.label}: the line has no length`);
     const pts = ring(a.coords);
     const geometry = g.geom === 'point' ? { type: 'point' as const, coords: pts[0] } : { type: g.geom, coords: pts };
     const f = FeaturePart.parse({ id: nextId(a.surface, p.features), kind: g.kind, crs: a.crs, geometry, name: a.name ?? g.label, attrs: { surface: a.surface },
@@ -174,12 +177,14 @@ export const setGardenKind = defineCommand<{ id: string; surface: keyof typeof G
   update: (_c, parts, a) => {
     const p = ok(parts), g = GARDEN[a.surface], f = p.features.find(x => x.id === a.id);
     if (!f) throw new Error(`Nie ma obiektu ${a.id}`);
+    const was = gardenKindOf(f);
+    if (!was) throw new Error(`${a.id} is not part of the garden`);
     if ((f.geometry.type === 'point') !== (g.geom === 'point') || (f.geometry.type === 'line') !== (g.geom === 'line')) throw new Error(`${g.label} needs a ${g.geom}`);
-    return put(parts, { ...p, features: p.features.map(x => (x.id === a.id ? { ...x, kind: g.kind, name: g.label, attrs: { ...x.attrs, surface: a.surface } } : x)) });
+    return put(parts, { ...p, features: p.features.map(x => (x.id === a.id ? { ...x, kind: g.kind, name: !x.name || x.name === GARDEN[was].label ? g.label : x.name, attrs: { ...x.attrs, surface: a.surface } } : x)) });
   },
   describe: (a, l) => (l === 'pl' ? `Rodzaj: ${a.surface}` : `Now a ${GARDEN[a.surface].label.toLowerCase()}`),
-  examples: parts => ok(parts).features.filter(f => f.geometry.type === 'polygon').slice(0, 1).map(f => ({ id: f.id, surface: 'terrace' as const })),
-  fuzz: parts => ok(parts).features.filter(f => f.geometry.type === 'polygon').slice(0, 1).map(f => ({ id: f.id, surface: 'lawn' as const })),
+  examples: parts => ok(parts).features.filter(f => f.geometry.type === 'polygon' && gardenKindOf(f)).slice(0, 1).map(f => ({ id: f.id, surface: 'terrace' as const })),
+  fuzz: parts => ok(parts).features.filter(f => f.geometry.type === 'polygon' && gardenKindOf(f)).slice(0, 1).map(f => ({ id: f.id, surface: 'lawn' as const })),
 });
 
 // ---------- layers ----------

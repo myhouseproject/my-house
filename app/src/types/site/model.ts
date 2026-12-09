@@ -143,8 +143,10 @@ export const GARDEN = {
 export type GardenKind = keyof typeof GARDEN;
 export const GARDEN_KINDS = Object.keys(GARDEN) as GardenKind[];
 /** The garden kind of a drawn feature (null for imported context: neighbours, roads, OSM trees). */
-export function gardenKindOf(f: { attrs?: Record<string, string>; source?: { policy?: string } }): GardenKind | null {
+export function gardenKindOf(f: { attrs?: Record<string, string>; source?: { policy?: string; connector?: string } }): GardenKind | null {
+  // only what was drawn by hand: an imported OSM road tagged surface=paved is context, not our driveway
+  if (f.source && f.source.policy !== 'drawn' && f.source.connector !== 'drawn') return null;
   const s = f.attrs?.surface;
   if (s === 'paved') return 'driveway';
-  return s && s in GARDEN ? s as GardenKind : null;
+  return s && Object.hasOwn(GARDEN, s) ? s as GardenKind : null;
 }
