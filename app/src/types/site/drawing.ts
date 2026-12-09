@@ -7,7 +7,6 @@ import { distToSegment, pointInPolygon, polygonArea, trueNorthOnPlanDeg, type XY
 import { buildingOf, frameOf, geomPcs, ownParcelsPcs } from './compute';
 import { plotLabel, type LevelInput, type SitePart } from './model';
 
-const r1 = (v: number) => Math.round(v * 10) / 10;
 const centre = (pts: XY[]): XY => [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
 /** Foot of the perpendicular from p onto segment a–b (clamped). */
 function foot(p: XY, a: XY, b: XY): XY {
@@ -57,12 +56,7 @@ export function siteDrawing(p: SitePart, levels: LevelInput[], ws: string, comp:
   if (pts.length) {
     const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
     const nc: P = [Math.max(...xs) + pm(15), Math.min(...ys) + pm(10)];
-    const deg = p.geo ? trueNorthOnPlanDeg(frameOf(p.geo)) : 0, t = (deg * Math.PI) / 180;
-    const up: P = [Math.sin(t), -Math.cos(t)], rt: P = [Math.cos(t), Math.sin(t)];
-    const at = (u: number, r: number): P => [r1(nc[0] + up[0] * pm(u) + rt[0] * pm(r)), r1(nc[1] + up[1] * pm(u) + rt[1] * pm(r))];
-    b.circle('symbols', nc, 6, { paper: true, pen: 'thin' });
-    b.polygon('symbols', [at(6, 0), at(-4, 2.2), nc, at(-4, -2.2)], { pen: 'thin', fill: '#000', cat: 'annotation' });
-    b.text('symbols', at(9, 0), 'N', { size: 3, bold: true });
+    b.northArrow('symbols', nc, p.geo ? trueNorthOnPlanDeg(frameOf(p.geo)) : 0, pm);
   }
   return b.drawing({ title: 'Site plan', scale: S });
 }

@@ -60,6 +60,13 @@ export class DrawingBuilder {
     this.text(layer, at, `   ${label}   `, { size: 2.5, anchor: left ? 'end' : 'start', baseline: 'bottom' });
   }
 
+  /** North arrow at `c`: true north `deg` clockwise from plan up (y down); `pm` paper mm → model mm. Returns its items. */
+  northArrow(layer: string, c: P, deg: number, pm: (mm: number) => number): DItem[] {
+    const t = (deg * Math.PI) / 180, at = (u: number, r: number): P => [Math.round((c[0] + Math.sin(t) * pm(u) + Math.cos(t) * pm(r)) * 10) / 10, Math.round((c[1] - Math.cos(t) * pm(u) + Math.sin(t) * pm(r)) * 10) / 10];
+    return [this.circle(layer, c, 6, { paper: true, pen: 'thin', cat: 'annotation' }), this.polygon(layer, [at(6, 0), at(-4, 2.2), c, at(-4, -2.2)], { pen: 'thin', fill: '#000', cat: 'annotation' }),
+      this.text(layer, at(9, 0), 'N', { size: 3, bold: true })];
+  }
+
   drawing(extra: Partial<Drawing> = {}): Drawing {
     return { units: 'mm', layers: [...this.layers].map(([id, name]) => ({ id, name, visible: true })), items: this.items, ...extra };
   }

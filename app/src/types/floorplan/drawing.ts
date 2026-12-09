@@ -266,10 +266,7 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
   const [X0, Y0, X1, Y1] = bx ?? [0, 0, 10000, 10000];
   const levels = o.levels ?? pp.levels.levels.map(l => ({ name: l.name, elevation_mm: l.elevation_mm }));
   tag(b.text('notes', [X0, Y0 - pm(32)], `Levels: ${levels.map(l => `${l.name} ${fmtLevel(l.elevation_mm)}`).join(' · ')}`, { size: 2.5, anchor: 'start' }), 'levels', 'level-mark');
-  const nc: P = [X1 + pm(24), Y0 - pm(24)], th = ((o.northDeg ?? 0) * Math.PI) / 180, up: P = [Math.sin(th), -Math.cos(th)], rt: P = [-up[1], up[0]];
-  tag(b.circle('symbols', nc, 6, { paper: true, pen: 'thin', cat: 'annotation' }), 'north', 'north-arrow');
-  tag(b.polygon('symbols', [add(nc, mul(up, pm(6))), add(nc, add(mul(rt, pm(2.2)), mul(up, -pm(4)))), nc, add(nc, add(mul(rt, -pm(2.2)), mul(up, -pm(4))))].map(p => [r1(p[0]), r1(p[1])] as P), { pen: 'thin', fill: '#000', cat: 'annotation' }), 'north', 'north-arrow');
-  tag(b.text('symbols', add(nc, mul(up, pm(9))), 'N', { size: 3, bold: true }), 'north', 'north-arrow');
+  for (const it of b.northArrow('symbols', [X1 + pm(24), Y0 - pm(24)], o.northDeg ?? 0, pm)) tag(it, 'north', 'north-arrow');
   const seg = pm(10), sy = Y1 + pm(32), sx = X0;
   for (let i = 0; i < 5; i++) {
     tag(b.rect('symbols', sx + i * seg, sy, sx + (i + 1) * seg, sy + pm(1.5), { pen: 'thin', ...(i % 2 === 0 ? { fill: '#000' } : {}), cat: 'annotation' }), 'scale', 'scale-bar');
