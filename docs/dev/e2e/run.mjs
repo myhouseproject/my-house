@@ -1036,7 +1036,7 @@ FLOWS['site-plot'] = async (page, base, vp) => {
   await page.evaluate(() => { window.__mhCount = { stCanvas: 0 }; });
   await page.mouse.move(5, 5); await sleep(4500);   // settle hover state and the autosave of the last change first (as plan-keyboard)
   const before = await page.evaluate(() => window.__mhCount.stCanvas);
-  await page.click('[data-testid="rtab-insert"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); await sleep(150);
+  await page.click('[data-testid="rtab-garden"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); await sleep(150);
   await page.click('[data-testid="pane-list"]'); await sleep(300); await page.click('[data-testid="pane-props"]'); await sleep(300);
   const after = await page.evaluate(() => window.__mhCount.stCanvas);
   if (after !== before) throw new Error(`tab / pane changes re-rendered the map ${after - before}×`);

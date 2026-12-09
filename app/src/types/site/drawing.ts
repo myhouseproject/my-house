@@ -6,7 +6,10 @@ import { DrawingBuilder } from '../../sdk/drawing';
 import { polygonArea, trueNorthOnPlanDeg, type XY } from '../../contracts/geo';
 import { fmtDist, placementCheck } from './boundary';
 import { buildingOf, frameOf, geomPcs, ownParcelsPcs } from './compute';
-import { plotLabel, type LevelInput, type SitePart } from './model';
+import { gardenKindOf, plotLabel, type LevelInput, type SitePart } from './model';
+
+/** Garden surfaces on the site plan (Land decision 2), light tints that print. */
+const SURFACE_FILL: Record<string, string> = { driveway: '#E2E0DB', paved: '#E2E0DB', path: '#E8E5DF', terrace: '#EAD9BC', lawn: '#E1EED3', planting: '#D3E6C0' };
 
 const centre = (pts: XY[]): XY => [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
 
@@ -22,6 +25,7 @@ export function siteDrawing(p: SitePart, levels: LevelInput[], ws: string, comp:
   for (const f of p.features) {
     const g = geomPcs(p.geo, f);
     if (f.kind === 'building' && g.type === 'polygon') { b.polygon('context', g.coords as P[], { pen: 'thin', fill: '#D9D6D0', pick: urn(f.id), cat: 'structure' }); pts.push(...g.coords); }
+    else if (g.type === 'polygon' && gardenKindOf(f) && SURFACE_FILL[gardenKindOf(f)!]) b.polygon('context', g.coords as P[], { pen: 'thin', fill: SURFACE_FILL[gardenKindOf(f)!], pick: urn(f.id) });   // garden (Land 2)
     else if ((f.kind === 'road' || f.kind === 'fence') && g.type === 'line') b.polyline('context', g.coords as P[], f.kind === 'fence' ? 'thin' : 'beyond', { pick: urn(f.id) });
     else if (f.kind === 'road' && g.type === 'polygon') b.polygon('context', g.coords as P[], { pen: 'beyond', pick: urn(f.id) });
     else if (f.kind === 'tree' && g.type === 'point') b.circle('context', g.coords as P, 2000, { pen: 'thin', pick: urn(f.id) });

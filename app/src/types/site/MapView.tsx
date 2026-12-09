@@ -10,8 +10,13 @@ import { pointInPolygon, type GridCrs, type XY } from '../../contracts/geo';
 import { fmtArea, fmtM, ringArea } from './manual';
 
 export interface View { cx: number; cy: number; mpp: number }
-export type Tool = 'pan' | 'move' | 'place' | 'parcel' | 'info' | 'draw';
-export interface MapFeature { id: string; kind: string; type: 'polygon' | 'line' | 'point'; coords: XY[]; label?: string }
+export type Tool = 'pan' | 'move' | 'place' | 'parcel' | 'info' | 'draw' | 'garden';
+export interface MapFeature { id: string; kind: string; type: 'polygon' | 'line' | 'point'; coords: XY[]; label?: string; surface?: string }
+/** Garden surfaces drawn in Land (decision 2): fill / outline per kind. */
+const GARDEN_STYLE: Record<string, [string, string]> = {
+  driveway: ['rgba(214,211,204,.9)', '#8a857b'], path: ['rgba(226,222,214,.9)', '#9c968b'], terrace: ['rgba(222,196,150,.9)', '#a07a46'],
+  lawn: ['rgba(170,212,130,.55)', '#6b9b45'], planting: ['rgba(120,170,80,.6)', '#4f7a2e'],
+};
 export interface MapData {
   crs: GridCrs;
   rasters: { key: string; sourceId: string; layer?: string; opacity: number; title?: string }[];
@@ -24,6 +29,8 @@ export interface MapData {
   shadows: XY[][];
   distances: { a: XY; b: XY; text: string; warn: boolean }[];
   draft: XY[];
+  /** The draft is a line (a fence), not a closed outline. */
+  draftOpen?: boolean;
   marker?: XY;
   /** No background map: draw a metric grid (lines every 1/2/5/10… m, labelled) so hand drawing has a scale. */
   grid?: boolean;
@@ -160,9 +167,12 @@ export const MapView = memo(function MapView(props: {
     for (const sh of data.shadows) { path(sh); g.fill(); }
     // features
     for (const f of data.features) {
-      if (f.type === 'polygon') { path(f.coords); g.fillStyle = f.kind === 'building' ? 'rgba(214,211,209,.9)' : f.kind === 'water' ? 'rgba(96,165,250,.5)' : 'rgba(180,180,180,.25)'; g.fill(); g.strokeStyle = '#78716c'; g.lineWidth = 1; g.stroke(); }
+      const gs = f.surface ? GARDEN_STYLE[f.surface] : undefined, sel = data.selected === f.id;
+      if (f.type === 'polygon' && gs) { path(f.coords); g.fillStyle = gs[0]; g.fill(); g.strokeStyle = sel ? '#1d4ed8' : gs[1]; g.lineWidth = sel ? 3 : 1; g.stroke(); }
+      else if (f.type === 'line' && f.surface === 'fence') { path(f.coords, false); g.strokeStyle = sel ? '#1d4ed8' : '#57534e'; g.lineWidth = sel ? 3 : 2; g.setLineDash([7, 3]); g.stroke(); g.setLineDash([]); }
+      else if (f.type === 'polygon') { path(f.coords); g.fillStyle = f.kind === 'building' ? 'rgba(214,211,209,.9)' : f.kind === 'water' ? 'rgba(96,165,250,.5)' : 'rgba(180,180,180,.25)'; g.fill(); g.strokeStyle = '#78716c'; g.lineWidth = 1; g.stroke(); }
       else if (f.type === 'line') { path(f.coords, false); g.strokeStyle = f.kind === 'road' ? '#a8a29e' : f.kind === 'utility' ? '#7c3aed' : f.kind === 'fence' ? '#57534e' : '#0ea5e9'; g.lineWidth = f.kind === 'road' ? Math.max(2, 5 / view.mpp) : 1.5; g.stroke(); }
-      else { const s = ws(f.coords[0]); g.beginPath(); g.arc(s[0], s[1], f.kind === 'tree' ? Math.max(3, 2.5 / view.mpp) : 3, 0, Math.PI * 2); g.fillStyle = f.kind === 'tree' ? 'rgba(77,124,58,.75)' : '#1d4ed8'; g.fill(); }
+      else { const s = ws(f.coords[0]); g.beginPath(); g.arc(s[0], s[1], f.kind === 'tree' ? Math.max(3, 2.5 / view.mpp) : 3, 0, Math.PI * 2); g.fillStyle = f.kind === 'tree' ? 'rgba(77,124,58,.75)' : '#1d4ed8'; g.fill(); if (sel) { g.strokeStyle = '#1d4ed8'; g.lineWidth = 3; g.stroke(); } }
       if (f.label && view.mpp < 0.6) { const s = ws(f.type === 'point' ? f.coords[0] : f.coords[0]); g.fillStyle = '#292524'; g.font = '11px system-ui'; g.fillText(f.label, s[0] + 4, s[1] - 4); }
     }
     // parcels
@@ -210,11 +220,11 @@ export const MapView = memo(function MapView(props: {
       const len = (a: XY, b: XY) => `${fmtM(Math.hypot(b[0] - a[0], b[1] - a[1]))} m`;
       for (let i = 1; i < data.draft.length; i++) label(data.draft[i - 1], data.draft[i], len(data.draft[i - 1], data.draft[i]));
       const last = data.draft[data.draft.length - 1];
-      if (hover && tool === 'draw') {
+      if (hover && (tool === 'draw' || tool === 'garden')) {
         const a = ws(last), b = ws(hover); g.strokeStyle = 'rgba(217,119,6,.7)'; g.lineWidth = 1.5; g.setLineDash([2, 3]);
         g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); label(last, hover, len(last, hover));
       }
-      if (data.draft.length >= 3) {
+      if (data.draft.length >= 3 && !data.draftOpen) {
         const a = ws(last), b = ws(data.draft[0]); g.strokeStyle = 'rgba(217,119,6,.45)'; g.lineWidth = 1; g.setLineDash([1, 3]);
         g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); label(last, data.draft[0], len(last, data.draft[0]), true);
         const cx = data.draft.reduce((t, q) => t + q[0], 0) / data.draft.length, cy = data.draft.reduce((t, q) => t + q[1], 0) / data.draft.length, sc = ws([cx, cy]);
@@ -266,7 +276,7 @@ export const MapView = memo(function MapView(props: {
   const onMove = (e: RPointerEvent<HTMLCanvasElement>) => {
     const s = local(e), [w, h] = size;
     props.onPointer?.(S2W(view, w, h)(s));
-    if (tool === 'draw' && data.draft.length) setHover(S2W(view, w, h)(s)); else if (hover) setHover(null);
+    if ((tool === 'draw' || tool === 'garden') && data.draft.length) setHover(S2W(view, w, h)(s)); else if (hover) setHover(null);
     const d = drag.current;
     if (!d) return;
     d.pointers.set(e.pointerId, s);

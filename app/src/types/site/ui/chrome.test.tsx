@@ -43,7 +43,7 @@ describe('site declaration (real editor)', () => {
     expect(chromeProblems(basic)).toEqual([]);
     expect(await basicMainFields(basic)).toBeLessThanOrEqual(6);
     expect(chromeCommandIds(pro)).toEqual(chromeCommandIds(basic));
-    expect(basic.tabs.map(t => t.id)).toEqual(['draw', 'insert', 'check']);
+    expect(basic.tabs.map(t => t.id)).toEqual(['draw', 'garden', 'check']);
     expect(String(basic.canvasSummary)).toMatch(/^Site map: /);
   });
 

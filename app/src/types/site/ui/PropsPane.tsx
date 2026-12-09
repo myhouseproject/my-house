@@ -52,6 +52,9 @@ export interface SitePaneModel {
   rectText: string; setRectText(v: string): void; rectOk: boolean; placeRectangle(): void;
   startDraw(): void;
   draw: { sideText: string; setSideText(v: string): void; typeSides(): void; finish(): void; undoPoint(): void; points: number; summary: string } | null;
+  /** Land decision 2: the armed garden tool (its draft) and the selected garden element. */
+  garden: { label: string; geom: 'polygon' | 'line' | 'point'; points: number; summary: string; finish(): void; undoPoint(): void } | null;
+  gardenSel: { label: string; size: string; kind: string; kinds: { value: string; label: string }[]; setKind(v: string): void; remove(): void } | null;
   setRole(id: string, role: 'own' | 'neighbour'): void;
   removeParcel(id: string): void;
   showParcel(id: string): void;
@@ -96,7 +99,21 @@ function PlotSection({ m }: { m: SitePaneModel }) {
   const p = m.part, ro = m.readOnly, pro = m.mode === 'pro';
   const sel = m.selectedParcel ? p.parcels.find(x => x.id === m.selectedParcel) : undefined;
   const own = p.parcels.find(x => x.role === 'own');
+  const g = m.garden, gs = m.gardenSel;
   return <>
+    {g && <PropsSection tier="main" title={`Drawing: ${g.label}`}>
+      <p className="st-meta" data-garden-hint="">{g.geom === 'point' ? 'Click on the map to plant it. Each click adds one more.'
+        : g.geom === 'line' ? 'Click the points of the fence; click the last point again or press Finish.'
+        : 'Click the corners on the map; click the first corner again or press Finish.'}</p>
+      {g.geom !== 'point' && <Row><Button variant="primary" onClick={g.finish} disabled={ro || g.points < (g.geom === 'line' ? 2 : 3)}>Finish</Button><Button onClick={g.undoPoint} disabled={!g.points}>Undo point</Button></Row>}
+      {g.points > 0 && <p className="st-meta" data-garden-summary="">{g.summary}</p>}
+    </PropsSection>}
+    {gs && !g && <PropsSection tier="main" title={gs.label}>
+      <p className="st-meta" data-garden-size="">{gs.size}</p>
+      {gs.kinds.length > 1 && <label className="st-field">What it is
+        <select value={gs.kind} onChange={e => gs.setKind(e.target.value)} disabled={ro} data-garden-kind="">{gs.kinds.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
+      <Row><Button onClick={gs.remove} disabled={ro} data-garden-remove="">Remove</Button></Row>
+    </PropsSection>}
     {m.draw && <PropsSection tier="main" title="Drawing the plot boundary">
       <Input label="Next side (m)" hint="Type a length and press Enter – each side turns 90°; 25@90 sets the direction. An empty Enter closes the outline."
         value={m.draw.sideText} onChange={e => m.draw!.setSideText(e.target.value)} disabled={ro} {...focus('side')} data-plot-side=""

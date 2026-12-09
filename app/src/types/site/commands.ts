@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { defineCommand, withPart, type Parts } from '../../sdk';
 import { GridCrsSchema, SourceStamp } from '../../contracts/site';
 import { sitePart } from './compute';
-import { FeaturePart, GeoPart, LayerPart, ParcelPart, SITE, SetbackPart, TerrainPart, ZoningPart, nextId, type SitePart } from './model';
+import { ringArea } from './area';
+import { FeaturePart, GARDEN, GARDEN_KINDS, gardenKindOf, GeoPart, LayerPart, ParcelPart, SITE, SetbackPart, TerrainPart, ZoningPart, nextId, type SitePart } from './model';
 
 const put = (parts: Readonly<Parts>, p: SitePart) => withPart(parts, SITE, p);
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -150,6 +151,42 @@ export const setFeatureHeight = defineCommand<{ id: string; height_m: number | n
   fuzz: (parts, r) => ok(parts).features.slice(0, 1).map(f => ({ id: f.id, height_m: r.bool(0.2) ? null : r.int(2, 30) })),
 });
 
+// ---------- garden (Land decision 2) ----------
+const GardenKindSchema = z.enum(GARDEN_KINDS as [keyof typeof GARDEN, ...(keyof typeof GARDEN)[]]);
+const XY = z.tuple([z.number().finite(), z.number().finite()]);
+export const drawGarden = defineCommand<{ surface: keyof typeof GARDEN; crs: z.infer<typeof GridCrsSchema>; coords: [number, number][]; name?: string }>({
+  type: 'site.drawGarden', schema: z.object({ surface: GardenKindSchema, crs: GridCrsSchema, coords: z.array(XY).min(1).max(500), name: z.string().max(200).optional() }),
+  update: (c, parts, a) => {
+    const p = ok(parts), g = GARDEN[a.surface];
+    const need = g.geom === 'polygon' ? 3 : g.geom === 'line' ? 2 : 1;
+    if (a.coords.length < need) throw new Error(`${g.label}: ${need} points needed`);
+    if (g.geom === 'polygon' && ringArea(a.coords) < 0.01) throw new Error(`${g.label}: the outline has no area`);
+    if (g.geom === 'line' && a.coords.every(q => q[0] === a.coords[0][0] && q[1] === a.coords[0][1])) throw new Error(`${g.label}: the line has no length`);
+    const pts = ring(a.coords);
+    const geometry = g.geom === 'point' ? { type: 'point' as const, coords: pts[0] } : { type: g.geom, coords: pts };
+    const f = FeaturePart.parse({ id: nextId(a.surface, p.features), kind: g.kind, crs: a.crs, geometry, name: a.name ?? g.label, attrs: { surface: a.surface },
+      source: { connector: 'drawn', source: 'Drawn by hand', at: c.at, policy: 'drawn' }, status: 'project' });
+    return put(parts, { ...p, features: [...p.features, f] });
+  },
+  describe: (a, l) => (l === 'pl' ? `Ogród: ${a.surface}` : `${GARDEN[a.surface].label} drawn`),
+  examples: () => [{ surface: 'lawn', crs: 'EPSG:2180', coords: [[500005, 459305], [500020, 459305], [500020, 459320], [500005, 459320]] }, { surface: 'fence', crs: 'EPSG:2180', coords: [[500000, 459300], [500040, 459300]] }, { surface: 'tree', crs: 'EPSG:2180', coords: [[500030, 459330]] }],
+  fuzz: (_p, r) => [{ surface: r.pick(GARDEN_KINDS), crs: 'EPSG:2180', coords: [[500000 + r.int(0, 20), 459300 + r.int(0, 20)], [500025 + r.int(0, 10), 459300 + r.int(0, 10)], [500030, 459330 + r.int(0, 5)]] }],
+});
+export const setGardenKind = defineCommand<{ id: string; surface: keyof typeof GARDEN }>({
+  type: 'site.setGardenKind', schema: z.object({ id: z.string(), surface: GardenKindSchema }),
+  update: (_c, parts, a) => {
+    const p = ok(parts), g = GARDEN[a.surface], f = p.features.find(x => x.id === a.id);
+    if (!f) throw new Error(`Nie ma obiektu ${a.id}`);
+    const was = gardenKindOf(f);
+    if (!was) throw new Error(`${a.id} is not part of the garden`);
+    if ((f.geometry.type === 'point') !== (g.geom === 'point') || (f.geometry.type === 'line') !== (g.geom === 'line')) throw new Error(`${g.label} needs a ${g.geom}`);
+    return put(parts, { ...p, features: p.features.map(x => (x.id === a.id ? { ...x, kind: g.kind, name: !x.name || x.name === GARDEN[was].label ? g.label : x.name, attrs: { ...x.attrs, surface: a.surface } } : x)) });
+  },
+  describe: (a, l) => (l === 'pl' ? `Rodzaj: ${a.surface}` : `Now a ${GARDEN[a.surface].label.toLowerCase()}`),
+  examples: parts => ok(parts).features.filter(f => f.geometry.type === 'polygon' && gardenKindOf(f)).slice(0, 1).map(f => ({ id: f.id, surface: 'terrace' as const })),
+  fuzz: parts => ok(parts).features.filter(f => f.geometry.type === 'polygon' && gardenKindOf(f)).slice(0, 1).map(f => ({ id: f.id, surface: 'lawn' as const })),
+});
+
 // ---------- layers ----------
 export const addLayer = defineCommand<z.infer<typeof LayerPart>>({
   type: 'site.addLayer', schema: LayerPart as unknown as z.ZodType<z.infer<typeof LayerPart>>,
@@ -224,4 +261,4 @@ export const setSun = defineCommand<{ date: string; time: string }>({
   fuzz: (_p, r) => [{ date: r.pick(['2026-03-21', '2026-06-21', '2026-12-21']), time: `${String(r.int(6, 19)).padStart(2, '0')}:${r.pick(['00', '30'])}` }],
 });
 
-export const commands = [setGeo, nudgeGeo, clearGeo, importParcels, drawParcel, removeParcel, setParcelRole, setEdgeRole, setTerrain, importFeatures, removeFeatures, setFeatureHeight, addLayer, updateLayer, removeLayer, setSetback, removeSetback, addZoning, removeZoning, setSun];
+export const commands = [setGeo, nudgeGeo, clearGeo, importParcels, drawParcel, removeParcel, setParcelRole, setEdgeRole, setTerrain, importFeatures, removeFeatures, setFeatureHeight, drawGarden, setGardenKind, addLayer, updateLayer, removeLayer, setSetback, removeSetback, addZoning, removeZoning, setSun];

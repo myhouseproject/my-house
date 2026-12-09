@@ -24,6 +24,8 @@ export const SAMPLE: SitePart = SitePartSchema.parse({
     { id: 'osm-w1', kind: 'building', crs: 'EPSG:2180', geometry: { type: 'polygon', coords: [[500050, 459300], [500060, 459300], [500060, 459310], [500050, 459310]] }, height_m: 7.5, source: { ...STAMP, connector: 'osm.overpass', source: 'OpenStreetMap', attribution: '© OpenStreetMap contributors', licence: 'ODbL' } },
     { id: 'osm-n2', kind: 'tree', crs: 'EPSG:2180', geometry: { type: 'point', coords: [500005, 459305] } },
     { id: 'osm-w3', kind: 'road', crs: 'EPSG:2180', geometry: { type: 'line', coords: [[499990, 459340], [500060, 459340]] }, name: 'ul. Przykładowa' },
+    // Land decision 2: a lawn drawn by hand in the garden
+    { id: 'lawn1', kind: 'landuse', crs: 'EPSG:2180', geometry: { type: 'polygon', coords: [[500002, 459302], [500008, 459302], [500008, 459310], [500002, 459310]] }, name: 'Lawn', attrs: { surface: 'lawn' }, source: { connector: 'drawn', source: 'Drawn by hand', at: '2026-12-09T12:00:00Z', policy: 'drawn' }, status: 'project' },
   ],
   terrain: { crs: 'EPSG:2180', origin: [499980, 459360], step_m: 20, cols: 4, rows: 4, h: [120.6, 120.4, 120.2, 120.0, 120.5, 120.3, 120.1, 119.9, 120.4, 120.2, 120.0, 119.8, 120.3, 120.1, 119.9, null], kind: 'dtm', status: 'measured', source: { ...STAMP, connector: 'gugik.nmt', source: 'Geoportal – NMT' } },
   layers: [{ id: 'orto', title: 'Ortofotomapa', kind: 'raster', sourceId: 'gugik-orto-1', connector: 'gugik.orto', layer: 'standard', policy: 'live', visible: true, opacity: 1, attribution: 'Źródło: Geoportal.gov.pl (GUGiK)' }],
