@@ -5,9 +5,8 @@
 // background layers (MapBackground), neighbours/roads/trees (SiteFeatures) and a context scene (Scene3D).
 import { definePart, definePlugin, input } from '../../sdk';
 import { commands } from './commands';
-import { outputs, sitePart } from './compute';
+import { levelsOf, outputs, siteInForce, sitePart } from './compute';
 import { siteDrawing } from './drawing';
-import type { LevelInput } from './model';
 import { checks } from './checks';
 import { ICON, SITE, SitePartSchema } from './model';
 
@@ -48,7 +47,7 @@ const plugin = definePlugin({
   outputs: {
     ...outputs,
     drawing: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) =>
-      siteDrawing(sitePart(parts), (inputs.plan ?? []).map(x => x.payload as LevelInput).filter(x => x && Array.isArray(x.walls)), ctx.workspace, ctx.componentId) },
+      { const levels = levelsOf(inputs); return siteDrawing(siteInForce(sitePart(parts), levels), levels, ctx.workspace, ctx.componentId); } },
   },
   commands,
   checks,

@@ -16,6 +16,7 @@ import { terrainHeightAt } from '../../contracts/site';
 import { buildArrangement } from '../../kernel/arrangement';
 import { simplifyLoop } from '../../kernel/geom';
 import { SITE, SitePartSchema, plotLabel, type FeaturePart, type GeoPart, type LevelInput, type SitePart, type TerrainPart } from './model';
+import { followPlanNorth, footprintCentre, planNorthOf } from './north';
 
 export const sitePart = (parts: Readonly<Parts>): SitePart => SitePartSchema.parse(readPart<SitePart>(parts, SITE) ?? {});
 const r1 = (v: number) => Math.round(v * 10) / 10 + 0;
@@ -236,14 +237,25 @@ export function sceneOut(p: SitePart, ws: string, comp: string, levels: LevelInp
   };
 }
 
-const levelsOf = (inputs: Record<string, { payload: unknown }[]>) => (inputs.plan ?? []).map(x => x.payload as LevelInput).filter(x => x && Array.isArray(x.walls));
+export const levelsOf = (inputs: Record<string, { payload: unknown }[]>) => (inputs.plan ?? []).map(x => x.payload as LevelInput).filter(x => x && Array.isArray(x.walls));
+
+/** The site with the placement in force (./north followPlanNorth): with a floor plan connected the plan's north arrow is
+ *  the one project north and the building is turned to it about its footprint centre. Every output reads this. */
+export function siteInForce(p: SitePart, levels: LevelInput[]): SitePart {
+  if (!p.geo) return p;
+  const b = buildingOf(levels);
+  const geo = followPlanNorth(p.geo, planNorthOf(levels), b ? footprintCentre(b.outline) : [0, 0]);
+  return geo === p.geo ? p : { ...p, geo };
+}
+const siteOf = (parts: Readonly<Parts>, inputs: Record<string, { payload: unknown }[]>) => siteInForce(sitePart(parts), levelsOf(inputs));
 
 export const outputs: Record<string, OutputDef> = {
-  site: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => sitePlacement(sitePart(parts), ctx.workspace, ctx.componentId, levelsOf(inputs)) },
-  terrain: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (_ctx, parts, inputs) => terrainOut(sitePart(parts), levelsOf(inputs)) },
-  background: { dependsOn: { parts: [SITE] }, compute: (_ctx, parts) => background(sitePart(parts)) },
-  features: { dependsOn: { parts: [SITE] }, compute: (ctx, parts) => featuresOut(sitePart(parts), ctx.workspace, ctx.componentId) },
-  scene: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => sceneOut(sitePart(parts), ctx.workspace, ctx.componentId, levelsOf(inputs)) },
+  site: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => sitePlacement(siteOf(parts, inputs), ctx.workspace, ctx.componentId, levelsOf(inputs)) },
+  terrain: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (_ctx, parts, inputs) => terrainOut(siteOf(parts, inputs), levelsOf(inputs)) },
+  // background and features are in plan coordinates too, so they follow the plan north as well
+  background: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (_ctx, parts, inputs) => background(siteOf(parts, inputs)) },
+  features: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => featuresOut(siteOf(parts, inputs), ctx.workspace, ctx.componentId) },
+  scene: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => sceneOut(siteOf(parts, inputs), ctx.workspace, ctx.componentId, levelsOf(inputs)) },
 };
 
 /** Live distances from the footprint to each boundary edge of the containing own parcel (mm), for the editor. */

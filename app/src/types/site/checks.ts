@@ -103,6 +103,9 @@ export const checks: CheckDef[] = [{
   id: 'site.placement',
   run: (ctx, parts, outs) => {
     const s = outs.site as SitePlacement | undefined;
-    return siteProblems(sitePart(parts), ctx.componentId, s?.footprint as XY[] | undefined, { ws: ctx.workspace, walls: (s?.facades as Wall[] | undefined) ?? null });
+    // the placement in force is the one the site output published (it follows the plan north – ./north)
+    const p = sitePart(parts), g = s?.geo;
+    const site = p.geo && g ? { ...p, geo: { ...p.geo, origin: { ...g.origin }, rotationDeg: g.rotationDeg } } : p;
+    return siteProblems(site, ctx.componentId, s?.footprint as XY[] | undefined, { ws: ctx.workspace, walls: (s?.facades as Wall[] | undefined) ?? null });
   },
 }];

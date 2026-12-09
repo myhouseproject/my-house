@@ -18,7 +18,7 @@ import {
   CRS_LABEL, convergenceDeg, fromLonLat, gridToProject, isGridCrs, pl2000For, pointInPolygon, projectToGrid, toLonLat, transform, type GridCrs, type XY,
 } from '../../contracts/geo';
 import { terrainHeightAt } from '../../contracts/site';
-import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, sitePart, sitePlacement, terrainOut } from './compute';
+import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, siteInForce, sitePart, sitePlacement, terrainOut } from './compute';
 import { buildingUrn, parcelUrn } from './checks';
 import type { LevelInput, SitePart } from './model';
 import { newParcelId, plotLabel } from './model';
@@ -26,7 +26,8 @@ import { MapView, type LayerIssue, type MapData, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
 import { findPlot } from './search';
-import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
+import { footprintCentre, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
+import type { GeoPart } from './model';
 import { fmtDist, placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
 import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle, ringArea } from './manual';
@@ -56,9 +57,11 @@ export default function SiteEditor(props: EditorProps) {
   const frame = frameOf(props), host = hostExtras(props);
   const ro = !!frame?.readOnly;
   const ws = component.component.workspace, compId = component.component.id;
-  const part: SitePart = useMemo(() => { try { return sitePart(component.parts); } catch { return sitePart({}); } }, [component.parts]);
-  const partRef = useRef(part); partRef.current = part;
   const levels = useMemo(() => inputPayloads<LevelInput>(inputs, 'plan').filter(l => Array.isArray(l?.walls)), [inputs]);
+  // one project north: with a floor plan connected the placement shown and edited is the one in force (its bearing
+  // follows the plan's north arrow – ./north), never a second stored north that could disagree
+  const part: SitePart = useMemo(() => { let p: SitePart; try { p = sitePart(component.parts); } catch { p = sitePart({}); } return siteInForce(p, levels); }, [component.parts, levels]);
+  const partRef = useRef(part); partRef.current = part;
   const building = useMemo(() => buildingOf(levels), [levels]);
   const planNorth = planNorthOf(levels);
   const planSources = component.component.connectors.filter(k => k.target.port === 'plan' && typeof k.source.component === 'string').map(k => k.source.component as string);
@@ -332,10 +335,25 @@ export default function SiteEditor(props: EditorProps) {
     const g = partRef.current.geo;
     if (!g) return;
     if (ro) { warn(READ_ONLY_TEXT); return; }
-    const next = rotateKeepingCentre(g, d, pivot);
-    partRef.current = { ...partRef.current, geo: next };   // fast repeats build on the last turn
+    turnTo(rotateKeepingCentre(g, d, pivot), `Rotate building ${n2(d, 1)}°`, grouped);
+  };
+  /** Turn the building. With a floor plan connected its north arrow IS the project north, so the turn is written to the
+   *  plan's north setting (every connected storey) together with the placement, in one undo step. */
+  const turnTo = (next: GeoPart, label: string, grouped = false) => {
+    if (ro) { warn(READ_ONLY_TEXT); return; }
+    if (planNorth !== null) {
+      if (!planSources.length || !props.transact) { warn('North comes from the floor plan here – set Plan north in the floor plan.'); return; }
+      partRef.current = { ...partRef.current, geo: next };   // fast repeats build on the last turn
+      const northDeg = Math.round(geoReference(next).trueNorthDeg * 1000) / 1000;
+      props.transact(label, [
+        { type: 'site.setGeo', target: compId, payload: next as unknown as Json },
+        ...planSources.map(id => ({ type: 'core.updateSettings', target: id, payload: { settings: { northDeg } } })),
+      ]);
+      return;
+    }
+    partRef.current = { ...partRef.current, geo: next };
     if (grouped && frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', next as unknown as Json, 'site:rotate-building', { label: 'Rotate building' });
-    else run('site.setGeo', next, `Rotate building ${n2(d, 1)}°`);
+    else run('site.setGeo', next, label);
   };
   const onMoveHouse = useStableFn((d: XY) => nudge(d[0], d[1]));
   const onRotateHouse = useStableFn((d: number) => rotate(d));
@@ -518,7 +536,6 @@ export default function SiteEditor(props: EditorProps) {
     setGeoForm({});
   };
   const tminutes = Number(part.sun.time.slice(0, 2)) * 60 + Number(part.sun.time.slice(3));
-  const northDiffers = !!(geoRef && planNorth !== null && Math.abs(angleDiff(geoRef.trueNorthDeg, planNorth)) > 0.05);
   const model: SitePaneModel = {
     part, mode: frame?.mode ?? 'basic', readOnly: ro, topic, setTopic: t => setTopicState(t), tool, setTool: t => { setTool(t); setMode('2d'); }, hasBuilding: !!building, busy, noSvc, sources,
     balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges), edges: check.edges, outside: check.outside,
@@ -542,15 +559,11 @@ export default function SiteEditor(props: EditorProps) {
     goTo: { text: goTo, set: setGoTo, go },
     edgeRoles: ownParcel ? { roles: ownParcel.outline.map((_, i) => (ownParcel.edgeRoles?.[i] === 'road' ? 'road' as const : 'neighbour' as const)), set: (i, role) => run('site.setEdgeRole', { parcel: ownParcel.id, edge: i, role }, `Side ${i + 1}: ${role === 'road' ? 'road' : 'neighbouring plot'}`) } : null,
     rotation: part.geo ? Math.round(part.geo.rotationDeg * 100) / 100 : null,
-    setRotation: d => { if (part.geo) run('site.setGeo', withRotation(part.geo, d, pivot), `Rotate building to ${n2(d, 2)}°`); },
+    setRotation: d => { if (part.geo) turnTo(withRotation(part.geo, d, pivot), `Rotate building to ${n2(d, 2)}°`); },
     level: part.geo ? part.geo.origin.h : null,
     setLevel: h => { if (part.geo) run('site.setGeo', { ...part.geo, origin: { ...part.geo.origin, h } }, 'Ground floor level'); },
     nudge: (de, dn) => nudge(de, dn), rotate: d => rotate(d), clearGeo: () => run('site.clearGeo', {}, 'Remove placement'),
-    north: geoRef && planNorth !== null ? {
-      planDeg: planNorth, mapDeg: geoRef.trueNorthDeg, differs: northDiffers,
-      rotateToPlan: () => run('site.setGeo', { ...withRotation(part.geo!, rotationForNorth(part.geo!.crs, [part.geo!.origin.e, part.geo!.origin.n], planNorth), pivot), ...(part.geo!.source ? { source: part.geo!.source } : {}) }, 'Rotate to the plan north'),
-      ...(planSources.length && props.transact ? { adopt: () => props.transact!(`Plan north ${deg(geoRef.trueNorthDeg, 1)}° (from the site)`, planSources.map(id => ({ type: 'core.updateSettings', target: id, payload: { settings: { northDeg: Math.round(geoRef.trueNorthDeg * 100) / 100 } } }))) } : {}),
-    } : null,
+    north: geoRef && planNorth !== null ? { planDeg: planNorth } : null,
     facts: geoRef ? { wgs: `${geoRef.lonLat[1].toFixed(7)}°, ${geoRef.lonLat[0].toFixed(7)}°`, convergence: `${n2(geoRef.convergenceDeg, 4)}°`, trueNorth: `${deg(geoRef.trueNorthDeg)}° from plan up`, zone: CRS_LABEL[pl2000For(geoRef.lonLat[0])], ...(part.geo?.source ? { source: part.geo.source } : {}) } : null,
     geoForm: { ...gf, set: p => setGeoForm(f => ({ ...f, ...p })), save: saveGeo },
     layers: {
@@ -613,7 +626,6 @@ export default function SiteEditor(props: EditorProps) {
       { id: 'site.obj.position', label: 'Rotation and level', icon: ICON.edit, run: () => setTopic('plot', 'rotation') },
     ],
     more: [
-      ...(northDiffers ? [{ id: 'site.obj.north', label: 'Rotate to the plan north', icon: ICON.north, run: () => model.north?.rotateToPlan(), ...roCmd }] : []),
       { id: 'site.obj.clear', label: 'Remove placement', icon: ICON.trash, run: () => run('site.clearGeo', {}, 'Remove placement'), ...roCmd },
     ],
   } : mode === '2d' && tool !== 'draw' && !busy && selParcel ? (() => {
