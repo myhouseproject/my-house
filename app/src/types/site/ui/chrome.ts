@@ -1,17 +1,17 @@
 // The site editor's chrome declaration (ux-v2 spec §9, plan S4b; reference: Site.dc.html). Pure: the editor passes its
 // state and handlers, this builds the EditorChrome that useEditorChrome publishes.
-//   Draw    Move building M · Place building P · Plot boundary G · Plot by size · Pick parcel · More tools ▾ (Place info,
-//           My location, Remove placement)
-//   Insert  Background map · Find parcel · Neighbouring buildings · Terrain heights · From file
+//   Plot    Move building M · Place building P · Plot boundary G · Plot by size · Find parcel · Background map · More ▾
+//           (Pick parcel, Neighbouring buildings, Terrain heights, From file, Place info, My location, Remove placement)
+//   Garden  Driveway · Path · Terrace · Lawn · Planting bed · Fence · Tree (Land decision 2, 2026-12-09)
 //   Check   Check distances · Plot balance · Sun and shadow │ Google Earth (KMZ)
 //   View bar  Plan | Terrain 3D · Map background · Shadow at HH:MM · zoom − % + · Fit all (host)
 //   Ctrl K  Pan the map (V – the default gesture: drag always pans), Background layers, Import file
-// Commands that the mockup shows but that do not exist yet (terrain editing, driveway, terrace, fence, plants, compare
-// variants) are not declared – see INTERFACE_REQUESTS "UXV2-S4b".
+// Commands that the mockup shows but that do not exist yet (compare variants) are not declared.
 import type { ChromeCommand, ChromePanes, ChromeStatus, EditorChrome, ObjectToolbar, PaneId, ViewItem } from '../../../sdk/chrome';
 import type { Urn } from '../../../core/model';
 
-export type SiteTool = 'pan' | 'move' | 'place' | 'parcel' | 'info' | 'draw';
+export type SiteTool = 'pan' | 'move' | 'place' | 'parcel' | 'info' | 'draw' | 'garden';
+export type GardenTool = 'driveway' | 'path' | 'terrace' | 'lawn' | 'planting' | 'fence' | 'tree';
 export type Topic = 'plot' | 'layers' | 'context' | 'terrain' | 'sun' | 'files';
 
 export const ICON = {
@@ -39,12 +39,21 @@ export const ICON = {
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   north: 'M12 3l5 16-5-4-5 4z',
+  driveway: 'M7 21 9 3M17 21 15 3M12 5v2M12 11v2M12 17v2',
+  path: 'M8 21c0-5 8-6 8-11 0-3-2-5-4-7',
+  terrace: 'M3 10h18v9H3zM3 13h18M3 16h18M8 10v9M14 10v9',
+  lawn: 'M4 20c1-4 2-6 2-9M9 20c0-4 1-7 3-10M15 20c0-3 1-6 3-8M3 20h18',
+  planting: 'M12 20v-7M12 13c-3 0-5-2-5-5 3 0 5 2 5 5zM12 13c3 0 5-2 5-5-3 0-5 2-5 5zM6 20h12',
+  fence: 'M5 21V6l2-2 2 2v15M15 21V6l2-2 2 2v15M3 10h18M3 16h18',
+  tree: 'M12 21v-6M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z',
 } as const;
 
 const READ_ONLY = { reason: 'This is a past version – it cannot be changed.' } as const;
 
 export interface SiteChromeState {
   tool: SiteTool;
+  /** Armed garden element when tool = 'garden'. */
+  garden?: GardenTool;
   mode: '2d' | '3d';
   readOnly: boolean;
   placed: boolean;
@@ -64,6 +73,7 @@ export interface SiteChromeState {
 
 export interface SiteChromeActions {
   tool(t: SiteTool): void;
+  garden(k: GardenTool): void;
   topic(t: Topic, focus?: string): void;
   openPane(p: PaneId): void;
   background(): void;
@@ -89,19 +99,28 @@ export function buildSiteChrome(s: SiteChromeState, a: SiteChromeActions): Edito
     tool('place', 'Place building', ICON.place, { shortcut: 'P', keywords: ['position', 'geo-reference'] }),
     tool('draw', 'Plot boundary', ICON.boundary, { shortcut: 'G', keywords: ['parcel outline', 'draw plot'] }),
     ro(act('rectangle', 'Plot by size', ICON.size, () => a.topic('plot', 'rect'), { keywords: ['rectangle', 'width depth'] })),
-    tool('parcel', 'Pick parcel', ICON.parcel, s.noParcelSource ? { disabled: { reason: s.noParcelSource } } : { keywords: ['land registry'] }),
+    act('findParcel', 'Find parcel', ICON.search, () => a.topic('plot', 'find'), s.noSources ? { disabled: { reason: s.noSources } } : { groupStart: true, keywords: ['address', 'parcel number'] }),
+    ro(act('background', 'Background map', ICON.map, a.background, s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['orthophoto', 'layers'] })),
     { id: 'site.moreTools', label: 'More tools', icon: ICON.more, kind: 'menu', groupStart: true, items: [
-      tool('info', 'Place info', ICON.info, s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['local plan', 'utilities'] }),
+      tool('parcel', 'Pick parcel', ICON.parcel, s.noParcelSource ? { disabled: { reason: s.noParcelSource } } : { keywords: ['land registry'] }),
+      act('neighbours', 'Neighbouring buildings', ICON.neighbours, () => a.topic('context'), { keywords: ['roads', 'trees', 'context'] }),
+      act('terrain', 'Terrain heights', ICON.terrain, () => a.topic('terrain'), { keywords: ['contours', 'slope'] }),
+      ro(act('file', 'From file', ICON.file, a.pickFile, s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['KML', 'GML', 'DXF', 'survey map'] })),
+      tool('info', 'Place info', ICON.info, s.noSources ? { disabled: { reason: s.noSources } } : { groupStart: true, keywords: ['local plan', 'utilities'] }),
       act('myLocation', 'My location', ICON.locate, a.myLocation),
       ro(act('clearGeo', 'Remove placement', ICON.trash, a.clearGeo, s.placed ? {} : { disabled: { reason: 'The building is not on the map.' } })),
     ] },
   ];
-  const insert: ChromeCommand[] = [
-    ro(act('background', 'Background map', ICON.map, a.background, s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['orthophoto', 'layers'] })),
-    act('findParcel', 'Find parcel', ICON.search, () => a.topic('plot', 'find'), s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['address', 'parcel number'] }),
-    act('neighbours', 'Neighbouring buildings', ICON.neighbours, () => a.topic('context'), { keywords: ['roads', 'trees', 'context'] }),
-    act('terrain', 'Terrain heights', ICON.terrain, () => a.topic('terrain'), { keywords: ['contours', 'slope'] }),
-    ro(act('file', 'From file', ICON.file, a.pickFile, s.noSources ? { disabled: { reason: s.noSources } } : { groupStart: true, keywords: ['KML', 'GML', 'DXF', 'survey map'] })),
+  const gardenTool = (k: GardenTool, label: string, keywords: string[], extra: Partial<ChromeCommand> = {}): ChromeCommand =>
+    ro({ id: `site.garden.${k}`, label, icon: ICON[k], kind: 'tool', active: s.tool === 'garden' && s.garden === k && s.mode === '2d', run: () => a.garden(k), keywords: ['garden', ...keywords], ...extra });
+  const garden: ChromeCommand[] = [
+    gardenTool('driveway', 'Driveway', ['paving', 'parking', 'hardstanding']),
+    gardenTool('path', 'Path', ['walkway', 'paving']),
+    gardenTool('terrace', 'Terrace', ['patio', 'deck']),
+    gardenTool('lawn', 'Lawn', ['grass', 'green area', 'biologically active'], { groupStart: true }),
+    gardenTool('planting', 'Planting bed', ['plants', 'shrubs', 'flowers', 'hedge']),
+    gardenTool('fence', 'Fence', ['boundary', 'gate', 'wall'], { groupStart: true }),
+    gardenTool('tree', 'Tree', ['plant', 'shade']),
   ];
   const check: ChromeCommand[] = [
     act('checkDistances', 'Check distances', ICON.check, () => a.openPane('check'), { keywords: ['boundary', 'remarks', 'to fix'] }),
@@ -118,11 +137,11 @@ export function buildSiteChrome(s: SiteChromeState, a: SiteChromeActions): Edito
 
   return {
     tabs: [
-      { id: 'draw', label: 'Draw', commands: draw },
-      { id: 'insert', label: 'Insert', commands: insert },
+      { id: 'draw', label: 'Plot', commands: draw },
+      { id: 'garden', label: 'Garden', commands: garden },
       { id: 'check', label: 'Check', commands: check },
     ],
-    activeTab: s.tool !== 'pan' && s.tool !== 'info' ? 'draw' : undefined,
+    activeTab: s.tool === 'garden' ? 'garden' : s.tool !== 'pan' && s.tool !== 'info' ? 'draw' : undefined,
     objectToolbar: s.objectToolbar,
     viewBar: { items, ...(s.zoomPercent !== null && s.mode === '2d' ? { zoom: { percent: s.zoomPercent, zoomIn: a.zoomIn, zoomOut: a.zoomOut, fit: a.fit } } : {}) },
     panes: s.panes,

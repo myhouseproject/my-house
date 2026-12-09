@@ -1,0 +1,51 @@
+// Land decision 2: the garden is drawn in Land – commands, picking and areas.
+import { describe, expect, it } from 'vitest';
+import { drawGarden, setGardenKind } from './commands';
+import { gardenAreas, gardenAt } from './garden';
+import { SITE, gardenKindOf, type SitePart } from './model';
+import { emptySite } from './model';
+
+const ctx = { component: {} as never, at: '2026-12-09T12:00:00Z', author: 'owner', claim: { status: 'assumed', intent: 'change' } } as never;
+const apply = (cmd: typeof drawGarden | typeof setGardenKind, parts: Record<string, unknown>, a: unknown) => (cmd as unknown as { apply(c: unknown, p: unknown, a: unknown): { parts: Record<string, unknown> } }).apply(ctx, parts, a).parts;
+
+describe('garden in Land', () => {
+  it('draws a lawn, a fence and a tree as drawn features with a surface; ids follow the kind', () => {
+    let parts: Record<string, unknown> = { [SITE]: emptySite() };
+    parts = { ...parts, ...apply(drawGarden, parts, { surface: 'lawn', crs: 'EPSG:2180', coords: [[0, 0], [10, 0], [10, 5]] }) };
+    parts = { ...parts, ...apply(drawGarden, parts, { surface: 'fence', crs: 'EPSG:2180', coords: [[0, 0], [30, 0]] }) };
+    parts = { ...parts, ...apply(drawGarden, parts, { surface: 'tree', crs: 'EPSG:2180', coords: [[4, 4]] }) };
+    const f = (parts[SITE] as SitePart).features;
+    expect(f.map(x => [x.id, x.kind, x.geometry.type, x.attrs.surface])).toEqual([['lawn1', 'landuse', 'polygon', 'lawn'], ['fence2', 'fence', 'line', 'fence'], ['tree3', 'tree', 'point', 'tree']]);
+    expect(f[0].source).toMatchObject({ connector: 'drawn', policy: 'drawn', at: '2026-12-09T12:00:00Z' });
+    expect(() => apply(drawGarden, parts, { surface: 'terrace', crs: 'EPSG:2180', coords: [[0, 0], [1, 1]] })).toThrow(/3 points/);
+  });
+  it('turns a lawn into a terrace, but not into a fence', () => {
+    let parts: Record<string, unknown> = { [SITE]: emptySite() };
+    parts = { ...parts, ...apply(drawGarden, parts, { surface: 'lawn', crs: 'EPSG:2180', coords: [[0, 0], [10, 0], [10, 5]] }) };
+    parts = { ...parts, ...apply(setGardenKind, parts, { id: 'lawn1', surface: 'terrace' }) };
+    expect((parts[SITE] as SitePart).features[0]).toMatchObject({ kind: 'landuse', name: 'Terrace', attrs: { surface: 'terrace' } });
+    expect(() => apply(setGardenKind, parts, { id: 'lawn1', surface: 'fence' })).toThrow();
+  });
+  it('reads older drawn hardstanding ("paved") as a driveway; imported context is not garden', () => {
+    expect(gardenKindOf({ attrs: { surface: 'paved' } })).toBe('driveway');
+    expect(gardenKindOf({ attrs: {} })).toBeNull();
+  });
+  it('picks trees, then fences, then the smallest surface under the point', () => {
+    const fs = [
+      { id: 'lawn', surface: 'lawn', type: 'polygon', coords: [[0, 0], [20, 0], [20, 20], [0, 20]] as [number, number][] },
+      { id: 'bed', surface: 'planting', type: 'polygon', coords: [[5, 5], [8, 5], [8, 8], [5, 8]] as [number, number][] },
+      { id: 'fence', surface: 'fence', type: 'line', coords: [[0, 10], [20, 10]] as [number, number][] },
+      { id: 'tree', surface: 'tree', type: 'point', coords: [[15, 15]] as [number, number][] },
+      { id: 'osm', type: 'polygon', coords: [[0, 0], [50, 0], [50, 50]] as [number, number][] },
+    ];
+    expect(gardenAt(fs, [6, 6], 0.5)).toBe('bed');
+    expect(gardenAt(fs, [2, 10.2], 0.5)).toBe('fence');
+    expect(gardenAt(fs, [15.3, 15], 0.5)).toBe('tree');
+    expect(gardenAt(fs, [2, 2], 0.5)).toBe('lawn');
+    expect(gardenAt(fs, [40, 5], 0.5)).toBeNull();
+  });
+  it('sums paved and green areas', () => {
+    const sq = (s: number): [number, number][] => [[0, 0], [s, 0], [s, s], [0, s]];
+    expect(gardenAreas([{ kind: 'lawn', ring: sq(10000) }, { kind: 'terrace', ring: sq(5000) }, { kind: 'driveway', ring: sq(4000) }, { kind: 'fence', ring: sq(1000) }])).toEqual({ green: 100, paved: 41 });
+  });
+});

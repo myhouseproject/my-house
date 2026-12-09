@@ -127,3 +127,24 @@ export function nextId(prefix: string, used: { id: string }[]): string {
   while (s.has(`${prefix}${n}`)) n++;
   return `${prefix}${n}`;
 }
+
+// ---------- garden (Land decision 2, 2026-12-09: driveway, terrace, lawn and fence are drawn in Land) ----------
+// A garden element is an ordinary feature drawn by hand: kind + attrs.surface say what it is, the geometry where.
+// Projects drawn before this (attrs.surface 'paved') read as a driveway.
+export const GARDEN = {
+  driveway: { kind: 'road', geom: 'polygon', label: 'Driveway', group: 'paved' },
+  path: { kind: 'road', geom: 'polygon', label: 'Path', group: 'paved' },
+  terrace: { kind: 'landuse', geom: 'polygon', label: 'Terrace', group: 'paved' },
+  lawn: { kind: 'landuse', geom: 'polygon', label: 'Lawn', group: 'green' },
+  planting: { kind: 'landuse', geom: 'polygon', label: 'Planting bed', group: 'green' },
+  fence: { kind: 'fence', geom: 'line', label: 'Fence', group: null },
+  tree: { kind: 'tree', geom: 'point', label: 'Tree', group: null },
+} as const;
+export type GardenKind = keyof typeof GARDEN;
+export const GARDEN_KINDS = Object.keys(GARDEN) as GardenKind[];
+/** The garden kind of a drawn feature (null for imported context: neighbours, roads, OSM trees). */
+export function gardenKindOf(f: { attrs?: Record<string, string>; source?: { policy?: string } }): GardenKind | null {
+  const s = f.attrs?.surface;
+  if (s === 'paved') return 'driveway';
+  return s && s in GARDEN ? s as GardenKind : null;
+}

@@ -21,7 +21,7 @@ import { terrainHeightAt } from '../../contracts/site';
 import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, siteInForce, sitePart, sitePlacement, terrainOut } from './compute';
 import { buildingUrn, parcelUrn } from './checks';
 import type { LevelInput, SitePart } from './model';
-import { newParcelId, plotLabel } from './model';
+import { GARDEN, gardenKindOf, newParcelId, plotLabel, type GardenKind } from './model';
 import { MapView, type LayerIssue, type MapData, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
@@ -30,7 +30,8 @@ import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCen
 import type { GeoPart } from './model';
 import { fmtDist, placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
-import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle, ringArea } from './manual';
+import { gardenAt } from './garden';
+import { addSides, draftSummary, fmtArea, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle, ringArea } from './manual';
 import { buildSiteChrome, ICON, type SiteTool, type Topic } from './ui/chrome';
 import { FOCUS_ATTR, SiteProps, TOPIC_TITLE, type SitePaneModel } from './ui/PropsPane';
 import { SiteList } from './ui/ListPane';
@@ -111,6 +112,8 @@ export default function SiteEditor(props: EditorProps) {
   const [cursor, setCursor] = useState<XY | null>(null);
   const [marker, setMarker] = useState<XY | undefined>();
   const [draft, setDraft] = useState<XY[]>([]);
+  /** Land decision 2: what the Garden tool draws (the draft points are shared with the plot outline). */
+  const [gardenKind, setGardenKind] = useState<GardenKind>('lawn');
   const [info, setInfo] = useState<(FeatureInfo & { source: SourceInfo })[]>([]);
   const [attr, setAttr] = useState<string[]>([]);
   const [layerIssues, setLayerIssues] = useState<LayerIssue[]>([]);
@@ -169,11 +172,13 @@ export default function SiteEditor(props: EditorProps) {
       if (p.component && p.component !== compId) continue;
       if (p.element === 'building') return 'building';
       if (p.element?.startsWith('parcel-')) { const id = p.element.slice(7); if (part.parcels.some(x => x.id === id)) return `parcel:${id}`; }
+      if (p.element && part.features.some(f => f.id === p.element && gardenKindOf(f))) return `garden:${p.element}`;
     }
     return null;
-  }, [props.selection, compId, part.parcels]);
+  }, [props.selection, compId, part.parcels, part.features]);
   const selParcel = selected?.startsWith('parcel:') ? selected.slice(7) : null;
-  const selectId = (id: string | null) => props.select(id === 'building' ? [buildingUrn(ws, compId)] : id?.startsWith('parcel:') ? [parcelUrn(ws, compId, id.slice(7))] : []);
+  const selGarden = selected?.startsWith('garden:') ? part.features.find(f => f.id === selected.slice(7)) ?? null : null;
+  const selectId = (id: string | null) => props.select(id === 'building' ? [buildingUrn(ws, compId)] : id?.startsWith('parcel:') ? [parcelUrn(ws, compId, id.slice(7))] : id?.startsWith('garden:') ? [`${ws}/${compId}#${id.slice(7)}`] : []);
 
   const mapData: MapData = useMemo(() => {
     const houseOutline = building && part.geo ? building.outline.map(pcsToView) : undefined;
@@ -192,17 +197,18 @@ export default function SiteEditor(props: EditorProps) {
       images: showMap ? part.layers.filter(l => l.visible && l.image).map(l => ({ key: l.id, url: blobUrl(l.image!.blob), corners: l.image!.corners.map(c => toView(l.image!.crs, c)) as [XY, XY, XY], opacity: l.opacity })) : [],
       parcels: part.parcels.map(x => ({ id: x.id, ring: x.outline.map(q => toView(x.crs, q)), own: x.role === 'own', label: plotLabel(x) })),
       setbacks: (site.setbacks.flatMap(s => s.line ?? []) as XY[][]).map(r => r.map(pcsToView)),
-      features: part.features.map(f => ({ id: f.id, kind: f.kind, type: f.geometry.type, coords: (f.geometry.type === 'point' ? [f.geometry.coords] : f.geometry.coords).map(q => toView(f.crs, q as XY)), ...(f.kind === 'building' && f.height_m ? { label: `${n2(f.height_m, 1)} m` } : f.name ? { label: f.name } : {}) })),
+      features: part.features.map(f => ({ id: f.id, kind: f.kind, surface: gardenKindOf(f) ?? undefined, type: f.geometry.type, coords: (f.geometry.type === 'point' ? [f.geometry.coords] : f.geometry.coords).map(q => toView(f.crs, q as XY)), ...(f.kind === 'building' && f.height_m ? { label: `${n2(f.height_m, 1)} m` } : f.name ? { label: f.name } : {}) })),
       contours: showContours && part.terrain && part.geo ? contours(terrain, cstep).map(s => ({ a: pcsToView(s.a), b: pcsToView(s.b), major: Math.abs(s.level % (cstep * 5)) < 1 })) : [],
       ...(houseOutline && building ? { house: { walls: building.walls.map(w => w.map(pcsToView)), outline: houseOutline, center: pcsToView(footprintCentre(building.outline)) } } : {}),
       shadows,
       distances: building && part.geo ? check.edges.map(d => ({ a: pcsToView(d.near[0]), b: pcsToView(d.near[1]), text: `${n2(d.distance_mm / 1000)} m`, warn: d.warn })) : [],
       draft, ...(marker ? { marker } : {}),
       grid: !showMap || !part.layers.some(l => l.visible),
-      selected: selected === 'building' ? 'building' : selParcel,
+      selected: selected === 'building' ? 'building' : selParcel ?? selGarden?.id ?? null,
+      ...(tool === 'garden' && GARDEN[gardenKind].geom === 'line' ? { draftOpen: true } : {}),
       trueNorthDeg: part.geo ? -convergenceDeg(crs, toLonLat(crs, [part.geo.origin.e, part.geo.origin.n])) : 0,
     };
-  }, [part, building, site, terrain, feats, sun, showShadows, showContours, contourStep, draft, marker, check, showMap, selected, selParcel]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [part, building, site, terrain, feats, sun, showShadows, showContours, contourStep, draft, marker, check, showMap, selected, selParcel, selGarden, tool, gardenKind]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- actions ----------
   const pickParcelAt = (p: XY) => guard('Finding the parcel…', async () => {
@@ -297,9 +303,13 @@ export default function SiteEditor(props: EditorProps) {
     if (tool === 'parcel') pickParcelAt(p);
     else if (tool === 'place') placeAt(p);
     else if (tool === 'info') infoAt(p);
-    else if (tool === 'draw') {
-      if (draft.length >= 3) { const s0 = draft[0]; if (Math.hypot(p[0] - s0[0], p[1] - s0[1]) < 12 * view.mpp) { finishDraft(); return; } }
-      setDraft(d => [...d, [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]]);
+    else if (tool === 'draw' || tool === 'garden') {
+      const q: XY = [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000], geom = tool === 'garden' ? GARDEN[gardenKind].geom : 'polygon';
+      if (geom === 'point') { saveGarden([q]); return; }
+      const near = (a: XY) => Math.hypot(p[0] - a[0], p[1] - a[1]) < 12 * view.mpp;
+      if (geom === 'polygon' && draft.length >= 3 && near(draft[0])) { finishDraft(); return; }
+      if (geom === 'line' && draft.length >= 2 && near(draft[draft.length - 1])) { finishDraft(); return; }   // click the last point again: done
+      setDraft(d => [...d, q]);
     }
   });
   const savePlot = (ring: XY[], label: string): boolean => {
@@ -308,7 +318,23 @@ export default function SiteEditor(props: EditorProps) {
     run('site.drawParcel', { id: newParcelId(part.parcels), crs, outline: ring }, label);
     return true;
   };
-  const finishDraft = () => { if (draft.length >= 3 && !savePlot(draft, 'Plot outline')) return; setDraft([]); setTool('pan'); };
+  /** A garden element drawn by hand (Land decision 2) – in the map's grid CRS like the plot outline. */
+  const saveGarden = (pts: XY[]) => {
+    const g = GARDEN[gardenKind];
+    if (!part.geo && !part.parcels.length) { warn('Draw or find the plot first – the garden is drawn on it.'); return; }
+    run('site.drawGarden', { surface: gardenKind, crs, coords: pts }, g.label);
+    report(`${g.label} drawn${g.geom === 'polygon' ? `: ${fmtArea(ringArea(pts))}` : ''}.`, true);
+  };
+  const finishDraft = () => {
+    if (tool === 'garden') {
+      const need = GARDEN[gardenKind].geom === 'line' ? 2 : 3;
+      if (draft.length >= need) saveGarden(draft);
+      setDraft([]);   // the Garden tool stays armed: draw the next lawn or bed straight away (Esc ends)
+      return;
+    }
+    if (draft.length >= 3 && !savePlot(draft, 'Plot outline')) return; setDraft([]); setTool('pan');
+  };
+  const startGarden = (k: GardenKind) => { setGardenKind(k); setTool('garden'); setDraft([]); setMode('2d'); };
   const drawCentre = (): XY => (building && part.geo ? pcsToView(footprintCentre(building.outline)) : [view.cx, view.cy]);
   /** Drawing by hand happens in metres: at country scale (no map yet) the view zooms to a local metric grid centred on
    *  the house – an unplaced house is placed there in a local frame (to be geo-referenced later). */
@@ -393,11 +419,13 @@ export default function SiteEditor(props: EditorProps) {
   const onNudge = useStableFn((d: XY, r: number) => { announce.current = r ? 'Building rotated' : 'Building moved'; if (r) rotate(r, true); else nudge(d[0], d[1], true); });
   const onSelectAt = useStableFn((p: XY) => {
     if (mapData.house && pointInPolygon(p, mapData.house.outline)) { selectId('building'); return; }
+    const g = gardenAt(mapData.features, p, 8 * view.mpp);
+    if (g) { selectId(`garden:${g}`); return; }
     const hit = [...mapData.parcels].sort((a, b) => Number(b.own) - Number(a.own)).find(x => pointInPolygon(p, x.ring));
     selectId(hit ? `parcel:${hit.id}` : null);
   });
   const onEscape = useStableFn(() => {
-    if (tool === 'draw' && draft.length) { setDraft([]); return true; }
+    if ((tool === 'draw' || tool === 'garden') && draft.length) { setDraft([]); return true; }
     if (tool !== 'pan') { setTool('pan'); return true; }
     if (selected) { selectId(null); return true; }
     return false;
@@ -490,7 +518,8 @@ export default function SiteEditor(props: EditorProps) {
     const b = boxOf(pts, pad), [w, h] = size;
     setView({ cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, mpp: Math.max(0.02, (b[2] - b[0]) / Math.max(100, w), (b[3] - b[1]) / Math.max(100, h)) });
   };
-  const ptsOf = (id: string | null): XY[] => id === 'building' ? mapData.house?.outline ?? [] : id?.startsWith('parcel:') ? mapData.parcels.find(x => x.id === id.slice(7))?.ring ?? [] : [];
+  const ptsOf = (id: string | null): XY[] => id === 'building' ? mapData.house?.outline ?? [] : id?.startsWith('parcel:') ? mapData.parcels.find(x => x.id === id.slice(7))?.ring ?? []
+    : id?.startsWith('garden:') ? (() => { const c = mapData.features.find(f => f.id === id.slice(7))?.coords ?? []; return c.length === 1 ? [[c[0][0] - 3, c[0][1] - 3], [c[0][0] + 3, c[0][1] + 3]] as XY[] : c; })() : [];
   const fitAll = () => {
     const pts = [...mapData.parcels.filter(p => p.own).flatMap(p => p.ring), ...(mapData.house?.outline ?? [])];
     if (pts.length) fitBox(pts); else if (part.geo) setView({ cx: part.geo.origin.e, cy: part.geo.origin.n, mpp: 0.15 });
@@ -572,6 +601,17 @@ export default function SiteEditor(props: EditorProps) {
     balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges), edges: check.edges, outside: check.outside,
     selectedParcel: selParcel, areaOf,
     parcelQuery, setParcelQuery, findParcel, rectText, setRectText, rectOk: !!parseRectangle(rectText), placeRectangle, startDraw,
+    garden: tool === 'garden' ? { label: GARDEN[gardenKind].label, geom: GARDEN[gardenKind].geom, points: draft.length, finish: finishDraft, undoPoint: () => setDraft(d => d.slice(0, -1)),
+      summary: draft.length >= 3 && GARDEN[gardenKind].geom === 'polygon' ? `${draft.length} corners, ${fmtArea(ringArea(draft))}` : `${draft.length} point${draft.length === 1 ? '' : 's'}` } : null,
+    gardenSel: selGarden ? (() => {
+      const k = gardenKindOf(selGarden)!, geom = GARDEN[k].geom, r = selGarden.geometry.type === 'point' ? [] : (selGarden.geometry.coords as XY[]).map(q => toView(selGarden.crs, q));
+      const len = r.slice(1).reduce((t, b, i) => t + Math.hypot(b[0] - r[i][0], b[1] - r[i][1]), 0);
+      return { label: selGarden.name ?? GARDEN[k].label, kind: k,
+        size: geom === 'polygon' ? fmtArea(ringArea(r)) : geom === 'line' ? `${n2(len)} m long` : 'One tree',
+        kinds: (Object.keys(GARDEN) as GardenKind[]).filter(x => GARDEN[x].geom === geom).map(x => ({ value: x, label: GARDEN[x].label })),
+        setKind: (v: string) => run('site.setGardenKind', { id: selGarden.id, surface: v }, `Now a ${GARDEN[v as GardenKind].label.toLowerCase()}`),
+        remove: () => { run('site.removeFeatures', { ids: [selGarden.id] }, `Remove ${GARDEN[k].label.toLowerCase()}`); selectId(null); } };
+    })() : null,
     draw: tool === 'draw' ? { sideText, setSideText, typeSides, finish: finishDraft, undoPoint: () => setDraft(d => d.slice(0, -1)), points: draft.length, summary: draft.length ? draftSummary(draft) : '' } : null,
     setRole: (id, role) => run('site.setParcelRole', { id, role }),
     removeParcel: id => run('site.removeParcel', { id }, 'Remove plot'),
@@ -645,8 +685,8 @@ export default function SiteEditor(props: EditorProps) {
   };
 
   // ---------- chrome ----------
-  const label = (id: string | null): string | undefined => id === 'building' ? 'Building' : id?.startsWith('parcel:') ? (() => { const x = part.parcels.find(q => q.id === id.slice(7)); return x ? (x.role === 'own' ? (x.number ? `Plot ${x.number}` : plotLabel(x)) : `Neighbour plot ${x.number ?? x.id}`) : undefined; })() : undefined;
-  const elementLabel = (u: Urn) => { const p = parseUrn(u); if (p.component && p.component !== compId) return undefined; return label(p.element === 'building' ? 'building' : p.element?.startsWith('parcel-') ? `parcel:${p.element.slice(7)}` : null); };
+  const label = (id: string | null): string | undefined => id?.startsWith('garden:') ? part.features.find(f => f.id === id.slice(7))?.name : id === 'building' ? 'Building' : id?.startsWith('parcel:') ? (() => { const x = part.parcels.find(q => q.id === id.slice(7)); return x ? (x.role === 'own' ? (x.number ? `Plot ${x.number}` : plotLabel(x)) : `Neighbour plot ${x.number ?? x.id}`) : undefined; })() : undefined;
+  const elementLabel = (u: Urn) => { const p = parseUrn(u); if (p.component && p.component !== compId) return undefined; return label(p.element === 'building' ? 'building' : p.element?.startsWith('parcel-') ? `parcel:${p.element.slice(7)}` : p.element ? `garden:${p.element}` : null); };
   const roCmd = ro ? { disabled: { reason: READ_ONLY_TEXT } } : {};
   const objectToolbar = mode === '2d' && tool !== 'draw' && !busy && selected === 'building' && part.geo ? {
     label: 'Actions for: Building',
@@ -669,7 +709,13 @@ export default function SiteEditor(props: EditorProps) {
       ],
       more: [{ id: 'site.obj.delete', label: 'Remove plot', icon: ICON.trash, run: () => { run('site.removeParcel', { id: x.id }, 'Remove plot'); selectId(null); }, ...roCmd }],
     };
-  })() : null;
+  })() : mode === '2d' && tool === 'pan' && !busy && selGarden ? {
+    label: `Actions for: ${selGarden.name ?? 'Garden'}`,
+    actions: [
+      { id: 'site.obj.show', label: 'Show', icon: ICON.fit, run: () => revealIds([selected]) },
+      { id: 'site.obj.delete', label: 'Remove', icon: ICON.trash, run: () => { run('site.removeFeatures', { ids: [selGarden.id] }, 'Remove from the garden'); selectId(null); }, ...roCmd },
+    ],
+  } : null;
 
   const near = check.edges.length ? check.edges.reduce((a, b) => (b.distance_mm < a.distance_mm ? b : a)) : null;
   const worst = check.edges.filter(e => e.warn).reduce<typeof near>((a, b) => (!a || b.shortfall_mm > a.shortfall_mm ? b : a), null);
@@ -678,6 +724,7 @@ export default function SiteEditor(props: EditorProps) {
     : tool === 'place' ? (part.parcels.some(x => x.role === 'own') ? 'Click where the building should stand, or press Enter to put it in the middle of the plot.' : 'Click where the building should stand (Enter: the centre of the map).')
     : tool === 'parcel' ? 'Click inside your parcel to load its boundary.'
     : tool === 'info' ? 'Click a place to see the local plan, parcels and utilities there.'
+    : tool === 'garden' ? `${GARDEN[gardenKind].label}: ${GARDEN[gardenKind].geom === 'point' ? 'click to plant' : GARDEN[gardenKind].geom === 'line' ? 'click the points, click the last one again to finish' : 'click the corners, click the first one again to finish'}. Esc ends.`
     : tool === 'draw' ? 'Click the corners of the plot, or type the sides in metres in Properties. Click the first corner to close.'
     : mode === '3d' ? 'Drag to orbit, wheel to zoom.'
     : selected === 'building' ? 'Building selected. Press M to move it; the on-object toolbar rotates it.'
@@ -703,7 +750,7 @@ export default function SiteEditor(props: EditorProps) {
   const sourceReason = noSvc ? 'Map data sources are not available here.' : null;
 
   useEditorChrome(props, () => buildSiteChrome({
-    tool, mode, readOnly: ro, placed: !!part.geo, hasBuilding: !!building,
+    tool, garden: gardenKind, mode, readOnly: ro, placed: !!part.geo, hasBuilding: !!building,
     noSources: sourceReason,
     noParcelSource: sourceReason ?? (firstReady('parcels') ? null : 'No parcel source is set up – add one in Settings › Data sources.'),
     sunTime: geoRef ? part.sun.time : null,
@@ -724,6 +771,7 @@ export default function SiteEditor(props: EditorProps) {
     elementLabel,
   }, {
     tool: t => { if (t === 'draw') startDraw(); else { setTool(t); setMode('2d'); } root.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus(); },
+    garden: k => { startGarden(k); setTopic('plot'); root.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus(); },
     topic: (t, f) => setTopic(t, f),
     openPane: p => frame?.openPane?.(p),
     background: () => (part.layers.length ? setTopic('layers') : quickStart()),
