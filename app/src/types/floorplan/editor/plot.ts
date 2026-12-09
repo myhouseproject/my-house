@@ -39,7 +39,7 @@ export function plotView(inputs: ResolvedInputs): PlotView {
   for (const f of (Array.isArray(feats?.features) ? feats!.features : []) as { kind?: string; attrs?: Record<string, string>; geometry?: { type?: string; coords?: unknown } }[]) {
     const g = f.geometry;
     if (!g) continue;
-    if (g.type === 'polygon' && ring(g.coords)) {
+    if (g.type === 'polygon' && ring(g.coords) && !(g as { holes?: unknown[] }).holes?.length) {   // holes: not drawn yet (no even-odd paths)
       const s = surfaceOf(f);
       if (!s) continue;
       surfaces.push({ k: 'path', pts: g.coords, closed: true, style: { fill: s.fill, stroke: s.stroke, width: 1 } });
@@ -76,8 +76,10 @@ export function planInputs(inputs: ResolvedInputs): ResolvedInputs {
 
 /** The Land part of the project that can feed this plan, and the connectors to add for the ports still empty. */
 export function plotConnectors(project: { components: Record<string, { component: { id: string; type: { id: string }; lifecycle: { deleted?: unknown } } }> } | undefined,
-  connectors: { id: string; target: { port: string } }[]): { source: string; add: { id: string; target: { port: string }; source: { component: string; port: string }; policy: 'live' }[] } | null {
-  const land = Object.values(project?.components ?? {}).find(c => c.component.type.id === 'myhouse.site' && !c.component.lifecycle.deleted)?.component.id;
+  connectors: { id: string; target: { port: string }; source?: { component?: string } }[]): { source: string; add: { id: string; target: { port: string }; source: { component: string; port: string }; policy: 'live' }[] } | null {
+  // follow the Land part one plot port already reads; otherwise the first one in the project
+  const wired = (connectors as { target: { port: string }; source?: { component?: string } }[]).find(k => (PLOT_PORTS as readonly string[]).includes(k.target.port) && k.source?.component)?.source?.component;
+  const land = wired ?? Object.values(project?.components ?? {}).find(c => c.component.type.id === 'myhouse.site' && !c.component.lifecycle.deleted)?.component.id;
   if (!land) return null;
   const taken = new Set(connectors.map(k => k.id));
   const add = ([['site', 'site'], ['siteFeatures', 'features']] as const)

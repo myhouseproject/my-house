@@ -47,3 +47,10 @@ describe('plot under the walls', () => {
     expect(createBuiltinRegistry().get('myhouse.floorplan')?.manifest.ports.inputs.map(p => p.name)).toEqual(expect.arrayContaining(['site', 'siteFeatures']));
   });
 });
+
+describe('plot connectors follow the Land part already wired (review)', () => {
+  it('uses the connected source for the missing port', () => {
+    const project = { components: { a: { component: { id: 'a', type: { id: 'myhouse.site' }, lifecycle: {} } }, b: { component: { id: 'b', type: { id: 'myhouse.site' }, lifecycle: {} } } } };
+    expect(plotConnectors(project, [{ id: 'c-site', target: { port: 'site' }, source: { component: 'b' } }])?.add[0].source.component).toBe('b');
+  });
+});

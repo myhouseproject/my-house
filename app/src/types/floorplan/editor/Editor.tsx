@@ -96,7 +96,9 @@ export default function FloorplanEditor(props: EditorProps) {
   const inputsRef = useRef<EditorProps['inputs'] | null>(null);
   const inputs = useMemo(() => {
     const next = planInputs(props.inputs), prev = inputsRef.current;
-    const same = prev && Object.keys(next).length === Object.keys(prev).length && Object.keys(next).every(k => next[k] === prev[k]);
+    // the host rebuilds every port list on each snapshot: compare connector ids and payload identities, not the arrays
+    const same = prev && Object.keys(next).length === Object.keys(prev).length && Object.keys(next).every(k => prev[k]?.length === next[k].length
+      && next[k].every((x, i) => x.connectorId === prev[k][i].connectorId && x.payload === prev[k][i].payload));
     return (inputsRef.current = same ? prev : next);
   }, [props.inputs]);
   const frame = frameOf(props);
@@ -145,12 +147,16 @@ export default function FloorplanEditor(props: EditorProps) {
   const [underlayOn, setUnderlayOn] = useState(true);
   const [trace, setTrace] = useState(false);
   // Land decision 1: the plot under the walls (connected from the Land part with one click, remembered per browser)
-  const plot = useMemo(() => plotView(props.inputs), [props.inputs.site, props.inputs.siteFeatures]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plot = useMemo(() => plotView(props.inputs), [props.inputs.site?.[0]?.payload, props.inputs.siteFeatures?.[0]?.payload]); // eslint-disable-line react-hooks/exhaustive-deps
   const [plotOn, setPlotOn] = useState(() => { try { return globalThis.localStorage?.getItem('myhouse.floorplan.plot') !== '0'; } catch { return true; } });
   const plotShown = plotOn && plot.items.length > 0;
   const plotLink = plotConnectors(props.project, component.component.connectors);
+  const connecting = useRef(false);
+  useEffect(() => { connecting.current = false; }, [component.component.connectors]);
   const togglePlot = () => {
-    if (plotLink?.add.length && props.transact && !readOnly) {
+    if (!plot.items.length && plotLink?.add.length && props.transact && !readOnly) {
+      if (connecting.current) return;   // a second click before the connectors arrive
+      connecting.current = true;
       props.transact('Show the plot', plotLink.add.map(k => ({ type: 'core.connect', payload: { connector: k } as unknown as Json, label: 'Show the plot' })));
       setPlotOn(true); try { globalThis.localStorage?.setItem('myhouse.floorplan.plot', '1'); } catch { /* ignore */ }
       return;
