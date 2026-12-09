@@ -18,6 +18,7 @@ import type { Scene3D, SceneCamera, SceneMaterial } from './model';
 import { edgeRoof, kindOfEdges, roofKernelOf } from './roofedges';
 import type { SolvedRoofEx } from '../../kernel/building/roof';
 import type { RoofEdgeS } from './model';
+import { RAIL_MM } from './railings';
 import { insidePlan, placeRoofWindows, roofPlanesOf, type PlacedRoofWindow, type RoofWindowProblem } from './roofwindows';
 
 const levelsOf = (inputs: ResolvedInputs) => inputPayloads<GeometryLevel>(inputs, 'levels').slice().sort((a, b) => a.level.elevation_mm - b.level.elevation_mm || a.level.id.localeCompare(b.level.id));
@@ -60,7 +61,7 @@ export function assembly(ctx: Pick<ComputeContext, 'workspace' | 'componentId'>,
   const levels = levelsOf(inputs);
   const prefixes = new Map(levels.map(g => [g.level.id, urnPrefixOf(g)]));
   const building = assembleBuilding(levels.map(g => planOf(g, own.get(g.level.id))), authored(part));
-  const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).flatMap(r => [r.id, ...(r.windows ?? []).map(w => w.id)]), ...(part.stairs ?? []).map(s => s.id), ...building.levels.flatMap(l => [`SL-${l.level.id}`, `SL-${l.level.id}-top`])]);
+  const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).flatMap(r => [r.id, ...(r.windows ?? []).map(w => w.id)]), ...(part.stairs ?? []).map(s => s.id), ...(part.railings ?? []).map(r => r.id), ...building.levels.flatMap(l => [`SL-${l.level.id}`, `SL-${l.level.id}-top`])]);
   const modelPrefix = `${ctx.workspace}/${ctx.componentId}`;
   const urn = (levelId: string, el: string) => `${owned.has(el) ? modelPrefix : prefixes.get(levelId) ?? `level-${levelId}`}#${el}`;
   return { building, inputs: levels, urn, owned, modelPrefix };
@@ -175,10 +176,16 @@ export function geometryBuilding(a: Assembly, part?: ModelPart) {
   });
   const s = weakest([...levels.map(l => l.status), ...roofs.map(r => r.status)]);
   // `problems` (kernel problems of the assembly, pl/en) travels as an extra key – read by the model's check.
-  const problems = [...a.building.problems, ...a.building.levels.flatMap(l => l.problems), ...roofWindows(a, part).problems.map(roofWindowProblem)];
+  const problems = [...a.building.problems, ...a.building.levels.flatMap(l => l.problems), ...roofWindows(a, part).problems.map(roofWindowProblem), ...railingProblems(part)];
   return { levels, roofs, stairs, voids, problems, ...(s ? { status: s } : {}) };
 }
 
+/** A drawn railing lower than 1.10 m (WT §298 ust. 1 – verify): stairs inside a single-family house may have 0.90 m,
+ *  galleries, landings and balconies need 1.10 m. */
+function railingProblems(part?: ModelPart): KProblem[] {
+  return (part?.railings ?? []).filter(r => r.height_mm < RAIL_MM).map(r => ({ code: 'railing-height', severity: 'warning', elements: [r.id],
+    message: { en: `Railing ${r.id} is ${r.height_mm} mm high – a gallery, landing or balcony railing needs at least ${RAIL_MM} mm (WT §298 ust. 1 – verify)`, pl: `Balustrada ${r.id} ma ${r.height_mm} mm – balustrada antresoli, podestu lub balkonu musi mieć co najmniej ${RAIL_MM} mm (WT §298 ust. 1 – verify)` } }));
+}
 function roofWindowProblem(p: RoofWindowProblem): KProblem {
   return p.reason === 'no-slope'
     ? { code: 'roof-window-no-slope', severity: 'warning', elements: [p.id], message: { en: `Roof window ${p.id}: roof ${p.roof} has no slope facing that way – the window is not shown`, pl: `Okno dachowe ${p.id}: dach ${p.roof} nie ma połaci w tę stronę – okna nie pokazano` } }
@@ -222,7 +229,7 @@ export const outputs: Record<string, OutputDef> = {
   semantic: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => semantic(asm(c, parts, inputs), settings(parts)) },
   scene: { dependsOn: { parts: [MODEL], inputs: ['levels', 'finishes', 'products', 'placements'] }, compute: (c, parts, inputs) => {
     const a = asm(c, parts, inputs), part = settings(parts);
-    return dropDegenerate(withInteriors(buildScene({ building: a.building, urn: a.urn, cut: part.cut_mm, roofs: part.roofs ?? [] }), a, part, inputs));
+    return dropDegenerate(withInteriors(buildScene({ building: a.building, urn: a.urn, cut: part.cut_mm, roofs: part.roofs ?? [], stairs: part.stairs ?? [], railings: part.railings ?? [] }), a, part, inputs));
   } },
   levelDefs: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => levelDefs(asm(c, parts, inputs), settings(parts)) },
   building: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => geometryBuilding(asm(c, parts, inputs), settings(parts)) },

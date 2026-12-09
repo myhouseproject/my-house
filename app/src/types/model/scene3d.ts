@@ -6,8 +6,9 @@ import type { SolvedRoofEx } from '../../kernel/building/roof';
 import type { SolvedSlabEx } from '../../kernel/building/slab';
 import type { SolvedStairEx } from '../../kernel/building/stair';
 import { parseUrn } from '../../sdk';
-import type { ModelRoof, P2, P3, Scene3D, SceneKind, SceneMaterial, SceneNode } from './model';
+import type { ModelRailing, ModelRoof, ModelStair, P2, P3, Scene3D, SceneKind, SceneMaterial, SceneNode } from './model';
 import { edgeRoof } from './roofedges';
+import { BAR_PITCH_MM, drawnRailRun, stairRailRuns, type RailRun } from './railings';
 import { placeRoofWindows, roofPlanesOf, type PlacedRoofWindow } from './roofwindows';
 
 /** Scene materials by node material id; unknown ids fall back to grey. */
@@ -17,6 +18,7 @@ export const SCENE_MATERIALS: Record<string, Omit<SceneMaterial, 'id'>> = {
   floor: { color: '#cdbfa8', roughness: 0.9 }, glass: { color: '#9fc6d8', roughness: 0.05, opacity: 0.45 },
   slab: { color: '#c9c4bb', roughness: 0.95 }, roof: { color: '#8a4b3c', roughness: 0.8 }, gable: { color: '#e9e5dd', roughness: 0.9 }, stair: { color: '#b89a74', roughness: 0.7 },
   frame: { color: '#3d4247', roughness: 0.5 }, door_leaf: { color: '#6b4a2f', roughness: 0.6 }, garage_door: { color: '#5d636b', roughness: 0.5 },
+  railing: { color: '#2f3337', roughness: 0.45 }, railing_panel: { color: '#d8d4cc', roughness: 0.7 },
 };
 const DEFAULT_MATERIAL: Omit<SceneMaterial, 'id'> = { color: '#dddddd', roughness: 0.9 };
 
@@ -31,6 +33,9 @@ export interface SceneInput {
   cut: number | null;
   /** The model's own roofs: those with per-edge `edges` are drawn exactly (roofedges.ts). */
   roofs?: ModelRoof[];
+  /** The model's stairs (their railing setting) and drawn railings (E11-F02-S01). */
+  stairs?: ModelStair[];
+  railings?: ModelRailing[];
 }
 
 // ---------- walls with openings ----------
@@ -85,7 +90,8 @@ export function openingInfill(kind: string, width: number, label: string | undef
 
 const isRect = (o: Loop) => o.length === 4 && o.every((a, i) => { const b = o[(i + 1) % 4]; return Math.abs(a[0] - b[0]) < 0.05 || Math.abs(a[1] - b[1]) < 0.05; });
 
-export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scene3D {
+export function buildScene({ building, urn, cut, roofs = [], stairs = [], railings = [] }: SceneInput): Scene3D {
+  const railOf = new Map(stairs.map(st => [st.id, st.railing]));
   const edgesOf = new Map(roofs.filter(r => r.edges).map(r => [r.id, r.edges!]));
   const windowsOf = new Map(roofs.filter(r => r.windows?.length).map(r => [r.id, r.windows!]));
   const nodes: SceneNode[] = [], pts: P3[] = [];
@@ -191,6 +197,11 @@ export function buildScene({ building, urn, cut, roofs = [] }: SceneInput): Scen
       const el = urn(lid, s.id), h = s.riser.v;
       (s.treads ?? []).forEach((t, i) => add({ id: `${el}:t${i + 1}`, layer: 'structure', material: 'stair', ...meta(L, el, 'stair', s.status), ...extrusion(t.outline, t.z - h, t.z) }));
       (s.landings ?? []).forEach((t, i) => add({ id: `${el}:l${i + 1}`, layer: 'structure', material: 'stair', ...meta(L, el, 'landing', s.status), ...extrusion(t.outline, t.z - h, t.z) }));
+      for (const run of stairRailRuns(s, railOf.get(s.id), L.walls)) railNodes(run, `${el}:${run.id}`).forEach(n => add({ ...n, ...meta(L, el, 'other', s.status) }));
+    }
+    for (const r of railings.filter(x => x.level === lid && x.path.length >= 2)) {
+      const el = urn(lid, r.id);
+      railNodes(drawnRailRun(r, z), el).forEach(n => add({ ...n, ...meta(L, el, 'other', 'project') }));
     }
   }
   const b: Scene3D['bounds'] = pts.length
@@ -235,4 +246,36 @@ function roofWindowNodes(w: PlacedRoofWindow, el: string): { id: string; element
     { id: `${el}:frame`, element: el, material: 'frame', ...planar(lift(w.world, 50), true, [lift(inner, 50)]) },
     { id: `${el}:glass`, element: el, material: 'glass', ...planar(lift(inner, 30), true) },
   ];
+}
+
+/** A railing run as scene nodes: posts (ends, corners, at most 1.5 m apart), a handrail on top and the infill. */
+function railNodes(run: RailRun, idBase: string): { id: string; layer: 'structure'; material: string; geometry: Scene3D['nodes'][number]['geometry']; transform?: number[]; world: P3[] }[] {
+  const out: ReturnType<typeof railNodes> = [], H = run.height, P = 40, B = 20, rail = 50;
+  const sq = (x: number, y: number, d: number): Loop => [[x - d / 2, y - d / 2], [x + d / 2, y - d / 2], [x + d / 2, y + d / 2], [x - d / 2, y + d / 2]];
+  const ex = (outline: Loop, z0: number, z1: number) => ({ geometry: { kind: 'extrusion' as const, outline: outline.map(m2), z0: m(z0), z1: m(z1) }, world: outline.flatMap(([x, y]) => [[x, y, z0], [x, y, z1]] as P3[]) });
+  let k = 0;
+  run.points.slice(1).forEach((q, i) => {
+    const a = run.points[i], len = Math.hypot(q.p[0] - a.p[0], q.p[1] - a.p[1]);
+    if (len < 1) return;
+    const u: P2 = [(q.p[0] - a.p[0]) / len, (q.p[1] - a.p[1]) / len], n: P2 = [-u[1], u[0]];
+    const at = (t: number): { x: number; y: number; z: number } => ({ x: a.p[0] + u[0] * t, y: a.p[1] + u[1] * t, z: a.z + ((q.z - a.z) * t) / len });
+    // posts: at the start of every segment (and the end of the last), then evenly at most 1.5 m apart
+    const posts = Math.max(1, Math.ceil(len / 1500));
+    for (let j = 0; j <= posts; j++) {
+      if (j === posts && i < run.points.length - 2) continue;
+      const c = at((len * j) / posts);
+      out.push({ id: `${idBase}:post${k++}`, layer: 'structure', material: 'railing', ...ex(sq(c.x, c.y, P), c.z, c.z + H) });
+    }
+    // handrail: a strip on top following the slope
+    const top = (t: number, s: number): P3 => { const c = at(t); return [c.x + n[0] * s, c.y + n[1] * s, c.z + H]; };
+    out.push({ id: `${idBase}:rail${i + 1}`, layer: 'structure', material: 'railing', ...planar([top(0, -rail / 2), top(len, -rail / 2), top(len, rail / 2), top(0, rail / 2)], true) });
+    if (run.infill === 'bars') {
+      const bars = Math.max(0, Math.ceil(len / BAR_PITCH_MM) - 1);
+      for (let j = 1; j <= bars; j++) { const c = at((len * j) / (bars + 1)); out.push({ id: `${idBase}:bar${i + 1}.${j}`, layer: 'structure', material: 'railing', ...ex(sq(c.x, c.y, B), c.z + 80, c.z + H - 20) }); }
+    } else {
+      const lo = (t: number): P3 => { const c = at(t); return [c.x, c.y, c.z + 100]; }, hi = (t: number): P3 => { const c = at(t); return [c.x, c.y, c.z + H - 60]; };
+      out.push({ id: `${idBase}:infill${i + 1}`, layer: 'structure', material: run.infill === 'glass' ? 'glass' : 'railing_panel', ...planar([lo(0), lo(len), hi(len), hi(0)], false) });
+    }
+  });
+  return out;
 }

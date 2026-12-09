@@ -5,7 +5,7 @@ import type { P3 } from '../model';
 import type { ModelCommands, Pt } from './routing';
 
 export type Dir = '+x' | '-x' | '+y' | '-y';
-export interface StairDraft { id: string; from: string; to: string; kind: 'straight' | 'L' | 'U'; start: Pt; dir: Dir; turn: 'left' | 'right'; width: number; going: number; risers: number }
+export interface StairDraft { id: string; from: string; to: string; kind: 'straight' | 'L' | 'U'; start: Pt; dir: Dir; turn: 'left' | 'right'; width: number; going: number; risers: number; railing?: 'auto' | 'both' | 'left' | 'right' | 'none' }
 export type StairPayload = ModelCommands['model.putStair'];
 
 const V: Record<Dir, Pt> = { '+x': [1, 0], '-x': [-1, 0], '+y': [0, 1], '-y': [0, -1] };
@@ -39,7 +39,7 @@ export function stairPayload(d: StairDraft): { ok: true; stair: StairPayload } |
   if (!(d.width >= 600 && d.width <= 3000)) return { ok: false, reason: 'width' };
   if (!(d.going >= 200 && d.going <= 400)) return { ok: false, reason: 'going' };
   if (!(d.risers >= 2 && d.risers <= 40)) return { ok: false, reason: 'risers' };
-  return { ok: true, stair: { id: d.id, from: d.from, to: d.to, kind: d.kind, path: stairPath(d), width_mm: d.width, going_mm: d.going, risers: d.risers } };
+  return { ok: true, stair: { id: d.id, from: d.from, to: d.to, kind: d.kind, path: stairPath(d), width_mm: d.width, going_mm: d.going, risers: d.risers, ...(d.railing && d.railing !== 'auto' ? { railing: d.railing } : {}) } };
 }
 
 /** Preview solids (project metres): one block per tread and landing, stacked to the riser height. */
@@ -69,7 +69,7 @@ export function stairPreview(d: StairDraft, z0: number, height: number): { min: 
 
 const DIRS: Dir[] = ['+x', '-x', '+y', '-y'];
 /** A stored model stair → draft: start, direction and turn recovered from the walking line. */
-export function stairFromModel(s: { id: string; from: string; to: string; kind: StairDraft['kind']; path: Pt[]; width_mm: { value: number }; going_mm: { value: number }; risers?: number }, fallbackRisers: number): StairDraft {
+export function stairFromModel(s: { id: string; from: string; to: string; kind: StairDraft['kind']; path: Pt[]; width_mm: { value: number }; going_mm: { value: number }; risers?: number; railing?: StairDraft['railing'] }, fallbackRisers: number): StairDraft {
   const [a, b] = s.path, d: Pt = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])];
   const dir = DIRS.find(k => V[k][0] === d[0] && V[k][1] === d[1]) ?? '+x';
   let turn: 'left' | 'right' = 'left';
@@ -77,5 +77,5 @@ export function stairFromModel(s: { id: string; from: string; to: string; kind: 
     const c = s.path[2], e: Pt = [Math.sign(c[0] - b[0]), Math.sign(c[1] - b[1])], l = turnOf(V[dir], 'left');
     turn = e[0] === l[0] && e[1] === l[1] ? 'left' : 'right';
   }
-  return { id: s.id, from: s.from, to: s.to, kind: s.kind, start: [a[0], a[1]], dir, turn, width: s.width_mm.value, going: s.going_mm.value, risers: s.risers ?? fallbackRisers };
+  return { id: s.id, from: s.from, to: s.to, kind: s.kind, start: [a[0], a[1]], dir, turn, width: s.width_mm.value, going: s.going_mm.value, risers: s.risers ?? fallbackRisers, ...(s.railing && s.railing !== 'auto' ? { railing: s.railing } : {}) };
 }

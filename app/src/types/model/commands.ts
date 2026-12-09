@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import type { ApplyContext, Parts } from '../../sdk';
 import { defineCommand, fmtMm, readPart, withPart } from '../../sdk';
-import { MODEL, ModelPart, RoofEdgeS, RoofWindow, SavedViewSchema, type ModelLevel, type ModelRoof, type ModelSlab, type ModelStair, type PV, type RoofEdgeS as RoofEdge, type SavedView } from './model';
+import { MODEL, ModelPart, ModelRailing, RoofEdgeS, RoofWindow, SavedViewSchema, type ModelLevel, type ModelRoof, type ModelSlab, type ModelStair, type PV, type RoofEdgeS as RoofEdge, type SavedView } from './model';
 
 const part = (parts: Readonly<Parts>): ModelPart => ModelPart.parse(readPart<ModelPart>(parts, MODEL));
 const put = (parts: Readonly<Parts>, p: ModelPart): Parts => withPart(parts, MODEL, p);
@@ -103,7 +103,7 @@ export const putRoofWindow = defineCommand<RoofWindowIn>({
     const m = part(parts), roof = m.roofs.find(r => r.id === p.roof);
     if (!roof) throw new Error(`model.putRoofWindow: no roof ${p.roof}`);
     if (m.roofs.some(r => r.id !== p.roof && (r.windows ?? []).some(w => w.id === p.id))) throw new Error(`model.putRoofWindow: ${p.id} is on another roof`);
-    if ([...m.roofs, ...m.slabs, ...m.stairs, ...m.levels].some(e => e.id === p.id)) throw new Error(`model.putRoofWindow: ${p.id} is already used by another element`);
+    if ([...m.roofs, ...m.slabs, ...m.stairs, ...m.levels, ...(m.railings ?? [])].some(e => e.id === p.id)) throw new Error(`model.putRoofWindow: ${p.id} is already used by another element`);
     const r = (v: number) => Math.round(v);
     const w: RoofWindow = { id: p.id, side: p.side, along_mm: r(p.along_mm), up_mm: r(p.up_mm), width_mm: r(p.width_mm), height_mm: r(p.height_mm) };
     return put(parts, { ...m, roofs: m.roofs.map(x => (x.id === p.roof ? { ...x, windows: upsert(x.windows ?? [], w) } : x)) });
@@ -130,13 +130,13 @@ export const removeRoofWindow = defineCommand<{ roof: string; id: string }>({
   examples: parts => { const m = ModelPart.safeParse(parts[MODEL]); return m.success ? m.data.roofs.flatMap(r => (r.windows ?? []).map(w => ({ roof: r.id, id: w.id }))).slice(0, 2) : []; },
 });
 
-type StairIn = { id: string; from: string; to: string; kind: ModelStair['kind']; path: [number, number][]; width_mm: number; going_mm: number; risers?: number };
+type StairIn = { id: string; from: string; to: string; kind: ModelStair['kind']; path: [number, number][]; width_mm: number; going_mm: number; risers?: number; railing?: NonNullable<ModelStair['railing']> };
 export const putStair = defineCommand<StairIn>({
   type: 'model.putStair',
-  schema: z.object({ id: Id, from: Id, to: Id, kind: z.enum(['straight', 'L', 'U']), path: z.array(Pt).min(2).max(4), width_mm: Pos.max(5000), going_mm: z.number().finite().min(150).max(500), risers: z.number().int().positive().max(40).optional() })
+  schema: z.object({ id: Id, from: Id, to: Id, kind: z.enum(['straight', 'L', 'U']), path: z.array(Pt).min(2).max(4), width_mm: Pos.max(5000), going_mm: z.number().finite().min(150).max(500), risers: z.number().int().positive().max(40).optional(), railing: z.enum(['auto', 'both', 'left', 'right', 'none']).optional() })
     .refine(p => p.path.length === { straight: 2, L: 3, U: 4 }[p.kind], { message: 'path points: straight 2, L 3, U 4' }),
   update: (ctx, parts, p) => {
-    const stair: ModelStair = { id: p.id, from: p.from, to: p.to, kind: p.kind, path: p.path, width_mm: pv(ctx, p.width_mm), going_mm: pv(ctx, p.going_mm), ...(p.risers ? { risers: p.risers } : {}) };
+    const stair: ModelStair = { id: p.id, from: p.from, to: p.to, kind: p.kind, path: p.path, width_mm: pv(ctx, p.width_mm), going_mm: pv(ctx, p.going_mm), ...(p.risers ? { risers: p.risers } : {}), ...(p.railing && p.railing !== 'auto' ? { railing: p.railing } : {}) };
     const m = part(parts);
     return put(parts, { ...m, stairs: upsert(m.stairs, stair) });
   },
@@ -145,23 +145,40 @@ export const putStair = defineCommand<StairIn>({
   examples: () => [{ id: 'ST1', from: 'L0', to: 'L1', kind: 'straight' as const, path: [[1000, 1500], [1000, 5660]], width_mm: 900, going_mm: 260 }],
 });
 
-type RemoveIn = { kind: 'level' | 'slab' | 'roof' | 'stair'; id: string };
+type RemoveIn = { kind: 'level' | 'slab' | 'roof' | 'stair' | 'railing'; id: string };
 export const removeElement = defineCommand<RemoveIn>({
   type: 'model.removeElement',
-  schema: z.object({ kind: z.enum(['level', 'slab', 'roof', 'stair']), id: Id }),
+  schema: z.object({ kind: z.enum(['level', 'slab', 'roof', 'stair', 'railing']), id: Id }),
   update: (_ctx, parts, p) => {
-    const m = part(parts), key = ({ level: 'levels', slab: 'slabs', roof: 'roofs', stair: 'stairs' } as const)[p.kind];
-    const list = m[key] as { id: string }[];
+    const m = part(parts), key = ({ level: 'levels', slab: 'slabs', roof: 'roofs', stair: 'stairs', railing: 'railings' } as const)[p.kind];
+    const list = (m[key] ?? []) as { id: string }[];
     if (!list.some(x => x.id === p.id)) throw new Error(`model.removeElement: no ${p.kind} ${p.id}`);
     return put(parts, { ...m, [key]: list.filter(x => x.id !== p.id) });
   },
   touches: p => [p.id],
-  describe: (p, l) => (l === 'pl' ? `Usuń ${({ level: 'kondygnację', slab: 'strop', roof: 'dach', stair: 'schody' })[p.kind]} ${p.id}` : `Remove ${p.kind} ${p.id}`),
+  describe: (p, l) => (l === 'pl' ? `Usuń ${({ level: 'kondygnację', slab: 'strop', roof: 'dach', stair: 'schody', railing: 'balustradę' })[p.kind]} ${p.id}` : `Remove ${p.kind} ${p.id}`),
   examples: parts => {
     const m = ModelPart.safeParse(parts[MODEL]);
     if (!m.success) return [];
-    return [...m.data.roofs.map(r => ({ kind: 'roof' as const, id: r.id })), ...m.data.stairs.map(s => ({ kind: 'stair' as const, id: s.id })), ...m.data.slabs.map(s => ({ kind: 'slab' as const, id: s.id })), ...m.data.levels.map(s => ({ kind: 'level' as const, id: s.id }))].slice(0, 4);
+    return [...m.data.roofs.map(r => ({ kind: 'roof' as const, id: r.id })), ...m.data.stairs.map(s => ({ kind: 'stair' as const, id: s.id })), ...m.data.slabs.map(s => ({ kind: 'slab' as const, id: s.id })), ...m.data.levels.map(s => ({ kind: 'level' as const, id: s.id })), ...(m.data.railings ?? []).map(s => ({ kind: 'railing' as const, id: s.id }))].slice(0, 5);
   },
+});
+
+// ───────────── drawn railings (E11-F02-S01) ─────────────
+export const putRailing = defineCommand<ModelRailing>({
+  type: 'model.putRailing',
+  schema: ModelRailing.extend({ path: z.array(Pt).min(2).max(50) }),
+  update: (_ctx, parts, p) => {
+    const m = part(parts);
+    const ids = [...m.roofs.flatMap(r => [r.id, ...(r.windows ?? []).map(w => w.id)]), ...m.slabs.map(x => x.id), ...m.stairs.map(x => x.id), ...m.levels.map(x => x.id)];
+    if (ids.includes(p.id)) throw new Error(`model.putRailing: ${p.id} is already used by another element`);
+    const r = (v: number) => Math.round(v);
+    const rail: ModelRailing = { id: p.id, level: p.level, path: p.path.map(([x, y]) => [r(x), r(y)] as [number, number]), height_mm: r(p.height_mm), infill: p.infill };
+    return put(parts, { ...m, railings: upsert(m.railings ?? [], rail) });
+  },
+  touches: p => [p.id],
+  describe: (p, l) => (l === 'pl' ? `Balustrada ${p.id}, wysokość ${fmtMm(p.height_mm, l)}` : `Railing ${p.id}, ${fmtMm(p.height_mm, l)} high`),
+  examples: () => [{ id: 'RL1', level: 'L1', path: [[1000, 1000], [4000, 1000], [4000, 2500]] as [number, number][], height_mm: 1100, infill: 'bars' as const }],
 });
 
 // ───────────── saved views / cameras (R1 E-2, E30-F01-S02) ─────────────
@@ -186,4 +203,4 @@ export const deleteView = defineCommand<{ id: string }>({
   examples: parts => { const m = ModelPart.safeParse(parts[MODEL]); return m.success ? m.data.views.slice(0, 2).map(v => ({ id: v.id })) : []; },
 });
 
-export const commands = [setCut, setSurfaceDatum, setAutoSlabs, putLevel, putSlab, putRoof, putRoofWindow, removeRoofWindow, putStair, removeElement, saveView, deleteView];
+export const commands = [setCut, setSurfaceDatum, setAutoSlabs, putLevel, putSlab, putRoof, putRoofWindow, removeRoofWindow, putStair, putRailing, removeElement, saveView, deleteView];

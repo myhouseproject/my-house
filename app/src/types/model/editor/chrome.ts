@@ -1,17 +1,17 @@
 // The building model's chrome declaration (ux-v2 spec §9 "Massing and roof", plan S4a; reference: View3D.dc.html).
 // Pure: the editor passes its state and handlers, this builds the EditorChrome that useEditorChrome publishes.
-//   Roof     Select V │ Roof shape · More tools ▾ (Slab, Stair, Section box)
+//   Roof     Select V │ Roof shape · More tools ▾ (Slab, Stair, Railing, Section box)
 //   Present  View snapshot (PNG) · Saved views
 //   Check    Check regulations │ Compare finish options ▾ (only when the finishes offer options)
 //   View bar  View: Outside | Top · Level ▾ (more than one level) · View options ▾ (layout 3D / 3D with plan / plan,
 //             cutaway, edges, X-ray, room heights) · zoom − % + · Fit all (host)
 //   Ctrl K   zoom to selection, fit all, 3D quality, every named camera view, categories, 3D backdrop
-// Commands the mockup shows that do not exist yet (dormer, roof window, chimney, facade, walk through the house,
+// Roof windows are edited in the roof's Properties. Commands the mockup shows that do not exist yet (dormer, chimney, facade, walk through the house,
 // 360° panorama, sun and shadow, walkthrough link, recent changes) are not declared – see the S4a gap list.
 import type { ChromeCommand, ChromePanes, ChromeStatus, EditorChrome, ObjectToolbar, PaneId, ViewItem } from '../../../sdk/chrome';
 import type { Urn } from '../../../core/model';
 
-export type Tool = 'select' | 'slab' | 'stair' | 'section' | 'views';
+export type Tool = 'select' | 'slab' | 'stair' | 'railing' | 'section' | 'views';
 export type Layout = '3d' | 'split' | '2d';
 export type CameraView = 'outside' | 'top';
 
@@ -21,6 +21,7 @@ export const ICON = {
   roof: 'M3 13l9-8 9 8M6 11v8h12v-8',
   slab: 'M3 10h18v4H3z',
   stair: 'M4 20h4v-4h4v-4h4V8h4',
+  railing: 'M3 7h18M5 7v12M19 7v12M9.5 7v12M14.5 7v12M3 19h18',
   box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10',
   more: 'M4.5 11.5h1v1h-1zM11.5 11.5h1v1h-1zM18.5 11.5h1v1h-1z',
   photo: 'M4 8h4l2-3h4l2 3h4v11H4zM12 11a3 3 0 100 6 3 3 0 000-6z',
@@ -108,6 +109,7 @@ export function buildModelChrome(s: ModelChromeState, a: ModelChromeActions): Ed
     { id: 'model.moreTools', label: 'More tools', icon: ICON.more, kind: 'menu', groupStart: true, items: [
       tool('slab', 'Slab', ICON.slab, { keywords: ['floor', 'ceiling'] }),
       tool('stair', 'Stair', ICON.stair, { keywords: ['stairs', 'steps'] }),
+      tool('railing', 'Railing', ICON.railing, { keywords: ['balustrade', 'handrail', 'gallery', 'balcony'] }),
       cmd('sectionBox', 'Section box', ICON.box, a.toggleSection, { active: s.sectionOn, keywords: ['clip', 'cut'], ...(s.hasBounds ? {} : { disabled: { reason: 'The model is empty – there is nothing to cut.' } }) }),
     ] },
   ];

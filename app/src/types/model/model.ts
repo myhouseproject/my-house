@@ -54,8 +54,18 @@ export type ModelRoof = z.infer<typeof ModelRoof>;
 export const ModelStair = z.object({
   id: Id, from: Id, to: Id, kind: z.enum(['straight', 'L', 'U']), path: z.array(Pt).min(2).max(4),
   width_mm: PV, going_mm: PV, risers: z.number().int().positive().max(40).optional(),
+  /** Its railing (E11-F02-S01): absent / auto = on the open sides of each flight; or forced both, one side, none. */
+  railing: z.enum(['auto', 'both', 'left', 'right', 'none']).optional(),
 });
 export type ModelStair = z.infer<typeof ModelStair>;
+
+/** A drawn railing (E11-F02-S01): a path on a level (gallery, landing, balcony, terrace edge), its height above the
+ *  level's floor and its infill. */
+export const ModelRailing = z.object({
+  id: Id, level: Id, path: z.array(Pt).min(2).max(50),
+  height_mm: z.number().min(300).max(2000), infill: z.enum(['bars', 'glass', 'panel']),
+});
+export type ModelRailing = z.infer<typeof ModelRailing>;
 
 /** Scene categories (display layers) of the 3D view. */
 export const CATEGORIES = ['structure', 'roof', 'openings', 'finishes', 'furniture', 'services', 'site', 'annotation'] as const;
@@ -84,6 +94,7 @@ export const ModelPart = z.object({
   slabs: z.array(ModelSlab).default([]),
   roofs: z.array(ModelRoof).default([]),
   stairs: z.array(ModelStair).default([]),
+  railings: z.array(ModelRailing).max(200).optional(),   // drawn railings (stairs carry their own)
   views: z.array(SavedViewSchema).default([]),     // v3 (R2): saved views / cameras
 });
 export type ModelPart = z.infer<typeof ModelPart>;

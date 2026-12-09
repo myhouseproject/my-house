@@ -3,7 +3,7 @@
 // The roof and the selection have kit-based panes in ./PropsPane.
 import { useState, type ReactNode } from 'react';
 import { fmtMm } from '../../../sdk';
-import { PropsSection } from '../../../sdk/ui/kit';
+import { Button, PropsSection } from '../../../sdk/ui/kit';
 import type { ClipBox } from '../scene/caps';
 import type { LevelInfo } from '../scene/levels';
 import type { SlabDraft } from '../scene/roof';
@@ -69,8 +69,34 @@ export function StairPanel({ draft, levels, t, locale, route, dirty, picking, on
       <SelectField label={t('Kierunek wejścia', 'Direction up')} value={draft.dir} onChange={v => onChange({ ...draft, dir: v })}
         options={[{ value: '+x', label: t('w prawo (+X)', 'right (+X)') }, { value: '-x', label: t('w lewo (−X)', 'left (−X)') }, { value: '+y', label: t('w dół rzutu (+Y)', 'down the plan (+Y)') }, { value: '-y', label: t('w górę rzutu (−Y)', 'up the plan (−Y)') }]} />
       {draft.kind !== 'straight' && <Seg label={t('Skręt', 'Turn')} value={draft.turn} onChange={v => onChange({ ...draft, turn: v })} options={[{ value: 'left', label: t('w lewo', 'left') }, { value: 'right', label: t('w prawo', 'right') }]} />}
+      <SelectField label={t('Balustrada', 'Railing')} value={draft.railing ?? 'auto'} onChange={v => onChange({ ...draft, railing: v === 'auto' ? undefined : v })}
+        options={[{ value: 'auto', label: t('Po otwartych stronach (bez ściany)', 'On the open sides (no wall)') }, { value: 'both', label: t('Po obu stronach', 'Both sides') }, { value: 'left', label: t('Po lewej (idąc w górę)', 'Left side (going up)') }, { value: 'right', label: t('Po prawej (idąc w górę)', 'Right side (going up)') }, { value: 'none', label: t('Bez balustrady', 'No railing') }]} />
       <LengthField label={t('Podstopnie', 'Risers')} unit={t('szt.', 'pcs')} value={draft.risers} min={2} max={40} locale={locale} onChange={v => onChange({ ...draft, risers: Math.round(v) })} />
       <p className="hint">{t('Otwór w stropie nad schodami model wycina automatycznie.', 'The model cuts the slab hole above the stair automatically.')}</p>
+    </>} />;
+}
+
+// ---------- railing (E11-F02-S01) ----------
+export interface RailingDraft { id: string; level: string; path: [number, number][]; height: number; infill: 'bars' | 'glass' | 'panel' }
+export function RailingPanel({ draft, levels, t, locale, route, dirty, onChange, onApply }: {
+  draft: RailingDraft; levels: LevelInfo[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; dirty: boolean; onChange(d: RailingDraft): void; onApply(): void;
+}) {
+  const n = draft.path.length, len = draft.path.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - draft.path[i][0], q[1] - draft.path[i][1]), 0);
+  return <Tiers kind="railing" main={<>
+      <p className="hint">{n < 2 ? t('Klikaj na podłodze w 3D lub w rzucie: każdy klik to narożnik balustrady.', 'Click on a floor in 3D or in the plan: each click adds a corner of the railing.')
+        : t(`Punkty: ${n}, długość ${fmtMm(len, locale)}. Kliknij dalej, aby dodać narożnik.`, `Points: ${n}, length ${fmtMm(len, locale)}. Click on to add a corner.`)}</p>
+      <SelectField label={t('Kondygnacja', 'Level')} value={draft.level} options={levels.map(l => ({ value: l.id, label: l.name }))} onChange={v => onChange({ ...draft, level: v })} />
+      <LengthField label={t('Wysokość', 'Height')} value={draft.height} min={300} max={2000} locale={locale} onChange={v => onChange({ ...draft, height: v })} />
+      {draft.height < 1100 && <p className="me-warn">{t('Balustrada antresoli, podestu lub balkonu: co najmniej 1100 mm (WT §298).', 'A gallery, landing or balcony railing needs at least 1100 mm (WT §298).')}</p>}
+      <Seg label={t('Wypełnienie', 'Infill')} value={draft.infill} onChange={v => onChange({ ...draft, infill: v })}
+        options={[{ value: 'bars', label: t('Pręty', 'Bars') }, { value: 'glass', label: t('Szkło', 'Glass') }, { value: 'panel', label: t('Panel', 'Panel') }]} />
+      {!route.ok && <p className="me-warn">{routeExplanation(route, t)}</p>}
+      <div className="me-row">
+        <Button size="sm" disabled={!n} onClick={() => onChange({ ...draft, path: draft.path.slice(0, -1) })}>{t('Cofnij punkt', 'Remove last point')}</Button>
+        <Button variant="primary" disabled={n < 2 || !route.ok || !dirty} onClick={onApply}>{dirty ? t('Zapisz balustradę', 'Save railing') : t('Zapisano', 'Saved')}</Button>
+      </div>
+    </>} more={<>
+      <p className="hint">{t('Schody dostają balustradę same, po stronach bez ściany (ustawienie w narzędziu Schody). Tu rysujesz balustrady antresoli, podestów i balkonów.', 'Stairs get their own railing on the sides without a wall (set in the Stair tool). Draw gallery, landing and balcony railings here.')}</p>
     </>} />;
 }
 
