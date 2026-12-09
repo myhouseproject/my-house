@@ -67,6 +67,14 @@ export const ModelRailing = z.object({
 });
 export type ModelRailing = z.infer<typeof ModelRailing>;
 
+/** A post or column (E11-F03-S01, homeowner reading: porch, carport, terrace roof): where it stands on a level, its
+ *  section and material, and its height (absent: up to the top of that level's walls). */
+export const ModelColumn = z.object({
+  id: Id, level: Id, at: Pt, shape: z.enum(['square', 'round']), size_mm: z.number().min(50).max(1500),
+  material: z.enum(['timber', 'steel', 'concrete']), height_mm: z.number().min(300).max(15000).optional(),
+});
+export type ModelColumn = z.infer<typeof ModelColumn>;
+
 /** Scene categories (display layers) of the 3D view. */
 export const CATEGORIES = ['structure', 'roof', 'openings', 'finishes', 'furniture', 'services', 'site', 'annotation'] as const;
 const V3 = z.tuple([z.number(), z.number(), z.number()]);
@@ -95,6 +103,7 @@ export const ModelPart = z.object({
   roofs: z.array(ModelRoof).default([]),
   stairs: z.array(ModelStair).default([]),
   railings: z.array(ModelRailing).max(200).optional(),   // drawn railings (stairs carry their own)
+  columns: z.array(ModelColumn).max(500).optional(),     // posts and columns
   views: z.array(SavedViewSchema).default([]),     // v3 (R2): saved views / cameras
 });
 export type ModelPart = z.infer<typeof ModelPart>;

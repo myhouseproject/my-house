@@ -6,7 +6,7 @@ import type { SolvedRoofEx } from '../../kernel/building/roof';
 import type { SolvedSlabEx } from '../../kernel/building/slab';
 import type { SolvedStairEx } from '../../kernel/building/stair';
 import { parseUrn } from '../../sdk';
-import type { ModelRailing, ModelRoof, ModelStair, P2, P3, Scene3D, SceneKind, SceneMaterial, SceneNode } from './model';
+import type { ModelColumn, ModelRailing, ModelRoof, ModelStair, P2, P3, Scene3D, SceneKind, SceneMaterial, SceneNode } from './model';
 import { edgeRoof } from './roofedges';
 import { BAR_PITCH_MM, drawnRailRun, stairRailRuns, type RailRun } from './railings';
 import { placeRoofWindows, roofPlanesOf, type PlacedRoofWindow } from './roofwindows';
@@ -19,6 +19,7 @@ export const SCENE_MATERIALS: Record<string, Omit<SceneMaterial, 'id'>> = {
   slab: { color: '#c9c4bb', roughness: 0.95 }, roof: { color: '#8a4b3c', roughness: 0.8 }, gable: { color: '#e9e5dd', roughness: 0.9 }, stair: { color: '#b89a74', roughness: 0.7 },
   frame: { color: '#3d4247', roughness: 0.5 }, door_leaf: { color: '#6b4a2f', roughness: 0.6 }, garage_door: { color: '#5d636b', roughness: 0.5 },
   railing: { color: '#2f3337', roughness: 0.45 }, railing_panel: { color: '#d8d4cc', roughness: 0.7 },
+  post_timber: { color: '#a5774b', roughness: 0.75 }, post_steel: { color: '#4a4f55', roughness: 0.45 }, post_concrete: { color: '#bdbab3', roughness: 0.95 },
 };
 const DEFAULT_MATERIAL: Omit<SceneMaterial, 'id'> = { color: '#dddddd', roughness: 0.9 };
 
@@ -36,6 +37,8 @@ export interface SceneInput {
   /** The model's stairs (their railing setting) and drawn railings (E11-F02-S01). */
   stairs?: ModelStair[];
   railings?: ModelRailing[];
+  /** Posts and columns (E11-F03-S01). */
+  columns?: ModelColumn[];
 }
 
 // ---------- walls with openings ----------
@@ -90,7 +93,7 @@ export function openingInfill(kind: string, width: number, label: string | undef
 
 const isRect = (o: Loop) => o.length === 4 && o.every((a, i) => { const b = o[(i + 1) % 4]; return Math.abs(a[0] - b[0]) < 0.05 || Math.abs(a[1] - b[1]) < 0.05; });
 
-export function buildScene({ building, urn, cut, roofs = [], stairs = [], railings = [] }: SceneInput): Scene3D {
+export function buildScene({ building, urn, cut, roofs = [], stairs = [], railings = [], columns = [] }: SceneInput): Scene3D {
   const railOf = new Map(stairs.map(st => [st.id, st.railing]));
   const edgesOf = new Map(roofs.filter(r => r.edges).map(r => [r.id, r.edges!]));
   const windowsOf = new Map(roofs.filter(r => r.windows?.length).map(r => [r.id, r.windows!]));
@@ -198,6 +201,11 @@ export function buildScene({ building, urn, cut, roofs = [], stairs = [], railin
       (s.treads ?? []).forEach((t, i) => add({ id: `${el}:t${i + 1}`, layer: 'structure', material: 'stair', ...meta(L, el, 'stair', s.status), ...extrusion(t.outline, t.z - h, t.z) }));
       (s.landings ?? []).forEach((t, i) => add({ id: `${el}:l${i + 1}`, layer: 'structure', material: 'stair', ...meta(L, el, 'landing', s.status), ...extrusion(t.outline, t.z - h, t.z) }));
       for (const run of stairRailRuns(s, railOf.get(s.id), L.walls)) railNodes(run, `${el}:${run.id}`).forEach(n => add({ ...n, ...meta(L, el, 'other', s.status) }));
+    }
+    for (const c of columns.filter(x => x.level === lid)) {
+      const el = urn(lid, c.id), h = c.height_mm ?? L.level.wallTop.v, [x, y] = c.at, d = c.size_mm / 2;
+      const outline: Loop = c.shape === 'round' ? Array.from({ length: 16 }, (_, i) => [x + d * Math.cos((i * Math.PI) / 8), y + d * Math.sin((i * Math.PI) / 8)] as [number, number]) : [[x - d, y - d], [x + d, y - d], [x + d, y + d], [x - d, y + d]];
+      add({ id: el, layer: 'structure', material: `post_${c.material}`, ...meta(L, el, 'other', 'project'), ...extrusion(outline, z, z + h) });
     }
     for (const r of railings.filter(x => x.level === lid && x.path.length >= 2)) {
       const el = urn(lid, r.id);

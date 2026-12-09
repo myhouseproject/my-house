@@ -1,6 +1,6 @@
 // The building model's chrome declaration (ux-v2 spec §9 "Massing and roof", plan S4a; reference: View3D.dc.html).
 // Pure: the editor passes its state and handlers, this builds the EditorChrome that useEditorChrome publishes.
-//   Roof     Select V │ Roof shape · More tools ▾ (Slab, Stair, Railing, Section box)
+//   Roof     Select V │ Roof shape · More tools ▾ (Slab, Stair, Railing, Post, Section box)
 //   Present  View snapshot (PNG) · Saved views
 //   Check    Check regulations │ Compare finish options ▾ (only when the finishes offer options)
 //   View bar  View: Outside | Top · Level ▾ (more than one level) · View options ▾ (layout 3D / 3D with plan / plan,
@@ -11,7 +11,7 @@
 import type { ChromeCommand, ChromePanes, ChromeStatus, EditorChrome, ObjectToolbar, PaneId, ViewItem } from '../../../sdk/chrome';
 import type { Urn } from '../../../core/model';
 
-export type Tool = 'select' | 'slab' | 'stair' | 'railing' | 'section' | 'views';
+export type Tool = 'select' | 'slab' | 'stair' | 'railing' | 'post' | 'section' | 'views';
 export type Layout = '3d' | 'split' | '2d';
 export type CameraView = 'outside' | 'top';
 
@@ -22,6 +22,7 @@ export const ICON = {
   slab: 'M3 10h18v4H3z',
   stair: 'M4 20h4v-4h4v-4h4V8h4',
   railing: 'M3 7h18M5 7v12M19 7v12M9.5 7v12M14.5 7v12M3 19h18',
+  post: 'M10 4h4v15h-4zM6 19h12M7 4h10',
   box: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10',
   more: 'M4.5 11.5h1v1h-1zM11.5 11.5h1v1h-1zM18.5 11.5h1v1h-1z',
   photo: 'M4 8h4l2-3h4l2 3h4v11H4zM12 11a3 3 0 100 6 3 3 0 000-6z',
@@ -110,6 +111,7 @@ export function buildModelChrome(s: ModelChromeState, a: ModelChromeActions): Ed
       tool('slab', 'Slab', ICON.slab, { keywords: ['floor', 'ceiling'] }),
       tool('stair', 'Stair', ICON.stair, { keywords: ['stairs', 'steps'] }),
       tool('railing', 'Railing', ICON.railing, { keywords: ['balustrade', 'handrail', 'gallery', 'balcony'] }),
+      tool('post', 'Post', ICON.post, { keywords: ['column', 'pillar', 'porch', 'carport'] }),
       cmd('sectionBox', 'Section box', ICON.box, a.toggleSection, { active: s.sectionOn, keywords: ['clip', 'cut'], ...(s.hasBounds ? {} : { disabled: { reason: 'The model is empty – there is nothing to cut.' } }) }),
     ] },
   ];
