@@ -53,5 +53,5 @@ export function withRotation(g: GeoPart, rotationDeg: number, pivotPcs: XY): Geo
 export function followPlanNorth(g: GeoPart, planNorth: number | null, pivotPcs: XY): GeoPart {
   if (planNorth === null) return g;
   const rot = rotationForNorth(g.crs, [g.origin.e, g.origin.n], planNorth);
-  return Math.abs(angleDiff(rot, g.rotationDeg)) < 1e-3 ? g : withRotation(g, rot, pivotPcs);
+  return Math.abs(angleDiff(rot, g.rotationDeg)) < 2e-3 ? g : withRotation(g, rot, pivotPcs);
 }

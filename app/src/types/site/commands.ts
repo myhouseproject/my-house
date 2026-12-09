@@ -32,8 +32,10 @@ export const nudgeGeo = defineCommand<{ de?: number; dn?: number; dRot?: number;
     const g = p.geo;
     return put(parts, { ...p, geo: { ...g, origin: { e: r3(g.origin.e + (d.de ?? 0)), n: r3(g.origin.n + (d.dn ?? 0)), h: r3(g.origin.h + (d.dh ?? 0)) }, rotationDeg: r3((((g.rotationDeg + (d.dRot ?? 0)) % 360) + 360) % 360) } });
   },
-  describe: { pl: 'Przesunięcie / obrót budynku na działce', en: 'Move / rotate the building on the plot' },
-  examples: () => [{ de: 0.5, dRot: 1 }],
+  // dRot turns the stored bearing only: with a floor plan connected the plan's north arrow decides the bearing in force
+  // (./north followPlanNorth) – turn the building with the plan north (the site editor writes both)
+  describe: { pl: 'Przesunięcie budynku na działce (obrót: północ rzutu)', en: 'Move the building on the plot (turning: the plan north)' },
+  examples: () => [{ de: 0.5, dn: -0.2 }],
   fuzz: (p, r) => (sitePart(p).geo ? [{ de: r.int(-3, 3), dn: r.int(-3, 3), dRot: r.int(-15, 15) }] : []),
 });
 

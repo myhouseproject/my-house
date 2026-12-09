@@ -26,7 +26,7 @@ import { MapView, type LayerIssue, type MapData, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
 import { findPlot } from './search';
-import { footprintCentre, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
+import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
 import type { GeoPart } from './model';
 import { fmtDist, placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
@@ -60,11 +60,25 @@ export default function SiteEditor(props: EditorProps) {
   const levels = useMemo(() => inputPayloads<LevelInput>(inputs, 'plan').filter(l => Array.isArray(l?.walls)), [inputs]);
   // one project north: with a floor plan connected the placement shown and edited is the one in force (its bearing
   // follows the plan's north arrow – ./north), never a second stored north that could disagree
-  const part: SitePart = useMemo(() => { let p: SitePart; try { p = sitePart(component.parts); } catch { p = sitePart({}); } return siteInForce(p, levels); }, [component.parts, levels]);
+  // a turn made here is shown at once (and held while keys repeat) until the plan's new north comes back through its
+  // output – otherwise the building would snap back for a frame and fast repeats would start from the old bearing
+  const [pendingTurn, setPendingTurn] = useState<{ geo: GeoPart; northDeg: number; committed: boolean } | null>(null);
+  const part: SitePart = useMemo(() => {
+    let p: SitePart; try { p = sitePart(component.parts); } catch { p = sitePart({}); }
+    return pendingTurn ? { ...p, geo: pendingTurn.geo } : siteInForce(p, levels);
+  }, [component.parts, levels, pendingTurn]);
   const partRef = useRef(part); partRef.current = part;
   const building = useMemo(() => buildingOf(levels), [levels]);
   const planNorth = planNorthOf(levels);
-  const planSources = component.component.connectors.filter(k => k.target.port === 'plan' && typeof k.source.component === 'string').map(k => k.source.component as string);
+  // plans this editor can write the north to (a plan from another workspace cannot be changed from here)
+  const planSources = component.component.connectors.filter(k => k.target.port === 'plan' && typeof k.source.component === 'string' && !k.source.component.includes('/')).map(k => k.source.component as string);
+  const planNorthNow = planNorth;
+  useEffect(() => {
+    if (!pendingTurn?.committed) return;
+    if (planNorthNow !== null && Math.abs(angleDiff(planNorthNow, pendingTurn.northDeg)) < 2e-3) { setPendingTurn(null); return; }
+    const t = setTimeout(() => setPendingTurn(null), 3000);   // never hold a turn the plan did not take
+    return () => clearTimeout(t);
+  }, [pendingTurn, planNorthNow]);
   const svc = externalSources();
   const [rev, setRev] = useState(0);
   useEffect(() => svc?.subscribe(() => setRev(r => r + 1)), [svc]);
@@ -247,7 +261,7 @@ export default function SiteEditor(props: EditorProps) {
     const timeout = new Promise<null>(res => setTimeout(() => res(null), 4000));
     void Promise.race([groundAt(p).catch(() => null), timeout]).then(g => {
       const cur = partRef.current.geo;
-      if (g === null || !cur || cur.origin.e !== next.origin.e || cur.origin.n !== next.origin.n || cur.rotationDeg !== next.rotationDeg) return;
+      if (g === null || !cur || Math.abs(cur.origin.e - next.origin.e) > 0.01 || Math.abs(cur.origin.n - next.origin.n) > 0.01 || Math.abs(angleDiff(cur.rotationDeg, next.rotationDeg)) > 0.01) return;
       const withH = { ...cur, origin: { ...cur.origin, h: Math.round((g + 0.3) * 100) / 100 }, source: 'terrain height + 0.30 m (verify with the site plan)' };
       if (frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', withH as unknown as Json, group, { label: 'Place the building' });
       else run('site.setGeo', withH, 'Place the building');
@@ -325,6 +339,7 @@ export default function SiteEditor(props: EditorProps) {
   /** Keyboard / button moves and turns: consecutive ones merge into ONE undo step. */
   const nudge = (de: number, dn: number, grouped = false) => {
     if (!partRef.current.geo) return;
+    flushTurn();
     if (ro) { warn(READ_ONLY_TEXT); return; }
     const payload = { de: Math.round(de * 1000) / 1000, dn: Math.round(dn * 1000) / 1000 };
     if (grouped && frame?.dispatchGrouped) frame.dispatchGrouped('site.nudgeGeo', payload, 'site:move-building', { label: 'Move building' });
@@ -337,6 +352,20 @@ export default function SiteEditor(props: EditorProps) {
     if (ro) { warn(READ_ONLY_TEXT); return; }
     turnTo(rotateKeepingCentre(g, d, pivot), `Rotate building ${n2(d, 1)}°`, grouped);
   };
+  const turnQueue = useRef<{ geo: GeoPart; northDeg: number; label: string } | null>(null);
+  const turnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Write the queued turn: the placement and the plan north of every connected storey in one changeset. */
+  const flushTurn = useStableFn(() => {
+    if (turnTimer.current) { clearTimeout(turnTimer.current); turnTimer.current = null; }
+    const q = turnQueue.current; turnQueue.current = null;
+    if (!q || !props.transact) return;
+    const tid = props.transact(q.label, [
+      { type: 'site.setGeo', target: compId, payload: q.geo as unknown as Json },
+      ...planSources.map(id => ({ type: 'core.updateSettings', target: id, payload: { settings: { northDeg: q.northDeg } } })),
+    ]);
+    setPendingTurn(tid ? { geo: q.geo, northDeg: q.northDeg, committed: true } : null);
+  });
+  useEffect(() => () => flushTurn(), [flushTurn]);
   /** Turn the building. With a floor plan connected its north arrow IS the project north, so the turn is written to the
    *  plan's north setting (every connected storey) together with the placement, in one undo step. */
   const turnTo = (next: GeoPart, label: string, grouped = false) => {
@@ -345,10 +374,12 @@ export default function SiteEditor(props: EditorProps) {
       if (!planSources.length || !props.transact) { warn('North comes from the floor plan here – set Plan north in the floor plan.'); return; }
       partRef.current = { ...partRef.current, geo: next };   // fast repeats build on the last turn
       const northDeg = Math.round(geoReference(next).trueNorthDeg * 1000) / 1000;
-      props.transact(label, [
-        { type: 'site.setGeo', target: compId, payload: next as unknown as Json },
-        ...planSources.map(id => ({ type: 'core.updateSettings', target: id, payload: { settings: { northDeg } } })),
-      ]);
+      const pend = { geo: next, northDeg, label };
+      turnQueue.current = pend;
+      setPendingTurn({ geo: next, northDeg, committed: false });
+      // a run of keyboard turns becomes ONE undo step: it is written once the keys rest
+      if (turnTimer.current) clearTimeout(turnTimer.current);
+      if (grouped) turnTimer.current = setTimeout(flushTurn, 450); else flushTurn();
       return;
     }
     partRef.current = { ...partRef.current, geo: next };
