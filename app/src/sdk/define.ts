@@ -64,23 +64,25 @@ export const body = <P>(b: CommandBody<P>): CommandBody<P> => b;
  *  open editor always has them); `load` is the plugin's `loadCommands`, which the runtime awaits before it replays a
  *  stored draft and starts right after a workspace opens. A command applied before its bodies arrived throws a
  *  readable error (nothing is written). */
-export function lazyCommandBodies(name: string, load: () => Promise<unknown>) {
+export function lazyCommandBodies(name: string, loader: () => Promise<unknown>) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let table: Record<string, CommandBody<any>> | undefined;
   let pending: Promise<void> | undefined;
+  const load = (): Promise<void> => {
+    if (table) return Promise.resolve();
+    return (pending ??= loader()
+      .then(() => { if (!table) throw new Error(`${name}: the command module did not install its bodies`); })
+      .catch(e => { pending = undefined; throw e; }));   // a failed load (offline, stale deploy) can be retried
+  };
   return {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     install(t: Record<string, CommandBody<any>>) { table = t; },
     ready: () => table !== undefined,
-    load(): Promise<void> {
-      if (table) return Promise.resolve();
-      return (pending ??= load().then(() => { if (!table) throw new Error(`${name}: the command module did not install its bodies`); },
-        e => { pending = undefined; throw e; }));
-    },
+    load,
     /** The `apply` of one catalogue entry: runs the installed body. */
     apply<P>(type: string) {
       return (ctx: ApplyContext, parts: Readonly<Parts>, payload: P): { parts: Parts; settings?: Record<string, Json> } => {
-        if (!table) throw new Error(`${name} is still loading – try again in a moment`);
+        if (!table) { load().catch(() => undefined); throw new Error(`${name} is still loading – try again in a moment`); }   // (re)starts the load
         const b = table[type];
         if (!b) throw new Error(`${type}: no command body installed`);
         return 'update' in b ? { parts: b.update(ctx, parts, payload) } : b.apply(ctx, parts, payload);
