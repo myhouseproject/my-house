@@ -64,6 +64,9 @@ export interface ProjectDrawing {
   payload?: unknown;
   /** Sheet ids showing it. */
   placedOn: string[];
+  /** Commands run before connecting it, in the same changeset: a single elevation the section part does not draw yet
+   *  is added to that part first (rebuild bug 14). */
+  prepare?: EditorCommand[];
 }
 
 const short = (c: string) => String(c).split('/').pop() ?? String(c);
@@ -136,6 +139,24 @@ export function projectDrawings(project: EditorProps['project'], self: LoadedCom
       placedOn: connector ? placed.get(connector) ?? [] : [],
     };
   }
+  // 3. single elevations a section part does not draw yet (rebuild bug 14): offered from its four-in-one sheet, which
+  //    holds them as 'N/…', 'E/…' items; Add draws that elevation in the part, then places it on its own
+  for (const four of [...out]) {
+    if (four.port !== 'elevations' || typeOf(four.component) !== 'myhouse.section') continue;
+    const fp = four.payload as Drawing | undefined;
+    if (!fp || !Array.isArray(fp.items)) continue;
+    const has = (['N', 'E', 'S', 'W'] as const).filter(x => out.some(d => d.component === four.component && d.port === `elevation${x}`));
+    for (const dir of ['N', 'E', 'S', 'W'] as const) {
+      if (has.includes(dir)) continue;
+      const items = fp.items.filter(i => typeof i.id === 'string' && i.id.startsWith(`${dir}/`));
+      if (!items.some(i => i.kind !== 'text')) continue;
+      const def = SOURCE_PORTS.find(d => d.type === 'myhouse.section' && d.port === `elevation${dir}`)!;
+      const e = entry(def, four.component, def.port, 'view', undefined, { ...fp, items, title: def.label });
+      e.primary = false;
+      e.prepare = [{ type: 'section.setProps', target: `${self.component.workspace}/${four.component}`, payload: { elevations: [...has, dir] } as unknown as Json, label: `Add the ${def.label.toLowerCase()}` }];
+      seen.add(e.key); out.push(e);
+    }
+  }
   // one drawing once: a section part's `section` / elevation that draws exactly what its `view` draws is not listed twice
   const dig = new Map<string, string>();
   for (let i = 0; i < out.length; i++) {
@@ -146,7 +167,7 @@ export function projectDrawings(project: EditorProps['project'], self: LoadedCom
     if (!have) dig.set(k, d.key);
   }
   // a section part with elevations of its own: those are placed, not the four-in-one sheet
-  for (const d of out) if (d.port === 'elevations' && !d.connector && out.some(x => x.component === d.component && /^elevation[NESW]$/.test(x.port))) d.primary = false;
+  for (const d of out) if (d.port === 'elevations' && !d.connector && out.some(x => x.component === d.component && /^elevation[NESW]$/.test(x.port) && !x.prepare)) d.primary = false;
   // the same name twice (two sections, two plans named alike) → add the part's name
   const count = new Map<string, number>();
   for (const d of out) count.set(d.name, (count.get(d.name) ?? 0) + 1);

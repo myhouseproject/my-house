@@ -242,6 +242,20 @@ describe('project drawings, print checks and the "To review" baseline', () => {
     expect(ds.find(d => d.port === 'elevations')?.primary).toBe(false);
   });
 
+  it('single elevations a section part does not draw yet are offered from its four-in-one sheet (rebuild bug 14)', () => {
+    const self = emptySet();
+    const four = (() => { const e = elevations(); return { ...e, items: [...e.items.map(i => ({ ...i, id: `N/${i.id}` })), ...e.items.map(i => ({ ...i, id: `E/${i.id}` }))] }; })();
+    const out: Record<string, Record<string, unknown>> = { ...OUT, 'sec-aa': { ...OUT['sec-aa'], elevations: four, elevationE: { ...elevations(), title: 'East elevation' } } };
+    const ds = projectDrawings(project(self), self, {}, placedMap([]), (c, p) => out[c]?.[p]);
+    const north = ds.find(d => d.port === 'elevationN')!;
+    expect(north.name).toBe('North elevation');
+    expect(north.primary).toBe(false);                                     // offered in Add drawing, not by Place all
+    expect((north.payload as Drawing).items.every(i => i.id.startsWith('N/'))).toBe(true);
+    expect(north.prepare).toEqual([{ type: 'section.setProps', target: 'demo/sec-aa', payload: { elevations: ['E', 'N'] }, label: 'Add the north elevation' }]);
+    expect(ds.find(d => d.port === 'elevationS')).toBeUndefined();         // nothing of it in the four-in-one
+    expect(ds.find(d => d.port === 'elevationE')!.prepare).toBeUndefined();
+  });
+
   it('Check before print: a view that does not fit, a non-standard scale (1:150) – each with a one-click fix', () => {
     const part = SheetSetSchema.parse({ title: 'S', size: 'A3', sheets: [
       { id: 'A01', title: 'Elevations', viewports: [{ id: 'V01', connector: 'c-el', x: 210, y: 140, w: 330, h: 200, scale: 50 }] },
