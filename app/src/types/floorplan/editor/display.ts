@@ -21,6 +21,8 @@ export interface PlanDisplayOptions {
   urn(id: string): string;
   locale: 'pl' | 'en';
   ghost?: PlanSolution | null;
+  /** The plot under the walls (./plot.ts), drawn first. */
+  plot?: DItem[];
   underlay?: DItem[];
   underlayOpacity?: number;
   measurements?: DItem[];
@@ -45,6 +47,7 @@ export interface PlanDisplayOptions {
 export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): DisplayList {
   const layers: Layer[] = [];
   const hide = o.hide ?? new Set<string>();
+  if (o.plot?.length) layers.push({ id: 'plot', items: o.plot, opacity: 0.9, pickable: false });
   if (o.underlay?.length) layers.push({ id: 'underlay', items: o.underlay, opacity: o.underlayOpacity ?? 0.4, pickable: false });
   if (o.ghost) layers.push({ id: 'ghost', opacity: 0.15, pickable: false, items: wallItems(o.ghost, () => undefined, new Set()) });
 
