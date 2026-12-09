@@ -13,6 +13,7 @@ import { MODEL, type GeometryLevel, type ModelPart, type P2, type RoomSet, type 
 import { buildScene } from './scene3d';
 import { finishScene, furnitureScene, productIndex } from './finish';
 import type { FinishLayout } from '../../contracts/r2';
+import { roofPlanDrawing } from './roofplan';
 import type { Scene3D, SceneCamera, SceneMaterial } from './model';
 import { edgeRoof, kindOfEdges, roofKernelOf } from './roofedges';
 import type { SolvedRoofEx } from '../../kernel/building/roof';
@@ -192,6 +193,8 @@ export const outputs: Record<string, OutputDef> = {
   } },
   levelDefs: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => levelDefs(asm(c, parts, inputs), settings(parts)) },
   building: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => geometryBuilding(asm(c, parts, inputs), settings(parts)) },
+  // rebuild bug 3: the roof plan placed on sheets
+  roofPlan: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => roofPlanDrawing(asm(c, parts, inputs)) },
 };
 
 /** One broken element (a room or slab whose outline collapsed to < 3 points while the plan is being edited) must not

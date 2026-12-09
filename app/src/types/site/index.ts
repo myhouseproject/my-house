@@ -5,7 +5,9 @@
 // background layers (MapBackground), neighbours/roads/trees (SiteFeatures) and a context scene (Scene3D).
 import { definePart, definePlugin, input } from '../../sdk';
 import { commands } from './commands';
-import { outputs } from './compute';
+import { outputs, sitePart } from './compute';
+import { siteDrawing } from './drawing';
+import type { LevelInput } from './model';
 import { checks } from './checks';
 import { ICON, SITE, SitePartSchema } from './model';
 
@@ -29,6 +31,8 @@ const plugin = definePlugin({
         { name: 'background', contract: 'MapBackground@1.0.0', cost: 'cheap', label: { pl: 'Podkład mapowy', en: 'Map background' } },
         { name: 'features', contract: 'SiteFeatures@1.0.0', cost: 'cheap', label: { pl: 'Obiekty otoczenia', en: 'Context features' } },
         { name: 'scene', contract: 'Scene3D@1.2.0', cost: 'heavy', label: { pl: 'Scena 3D otoczenia', en: 'Context 3D scene' } },
+        // rebuild bug 3: the site plan placed on sheets
+        { name: 'drawing', contract: 'Drawing2D@1.2.0', cost: 'cheap', label: { pl: 'Plan zagospodarowania', en: 'Site plan' } },
       ],
     },
     suggestedSources: [
@@ -41,7 +45,11 @@ const plugin = definePlugin({
     parts: { [SITE]: definePart(SitePartSchema) },
     create: () => ({ [SITE]: SitePartSchema.parse({}) as never }),
   },
-  outputs,
+  outputs: {
+    ...outputs,
+    drawing: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) =>
+      siteDrawing(sitePart(parts), (inputs.plan ?? []).map(x => x.payload as LevelInput).filter(x => x && Array.isArray(x.walls)), ctx.workspace, ctx.componentId) },
+  },
   commands,
   checks,
   ui: { editor: () => import('./editor') },

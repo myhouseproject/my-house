@@ -91,7 +91,7 @@ export function offsetPolygon(poly: XY[], dist: (i: number) => number): XY[] {
 }
 
 // ---------- outputs ----------
-const ownParcelsPcs = (p: SitePart) => (p.geo ? p.parcels.map(x => ({ x, outline: x.outline.map(q => rxy(toPcs(p.geo!, x.crs, q))) })) : []);
+export const ownParcelsPcs = (p: SitePart) => (p.geo ? p.parcels.map(x => ({ x, outline: x.outline.map(q => rxy(toPcs(p.geo!, x.crs, q))) })) : []);
 
 /** Outside walls of the connected plan (exterior walls and frozen walls, PCS mm) with an openings flag – SitePlacement 1.1
  *  `facades`. An opening belongs to its host wall (Geometry.Level `host` urn), else to the wall whose footprint holds its
@@ -179,7 +179,7 @@ export function background(p: SitePart): MapBackground {
   };
 }
 
-const geomPcs = (g: GeoPart, f: FeaturePart) => {
+export const geomPcs = (g: GeoPart, f: FeaturePart) => {
   const t = (q: XY) => rxy(toPcs(g, f.crs, q));
   const G = f.geometry;
   return G.type === 'point' ? { type: 'point' as const, coords: t(G.coords) }
