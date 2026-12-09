@@ -108,6 +108,27 @@ function Balance({ rows, limits, ro }: { rows: BalanceRow[]; limits?: SitePaneMo
 
 function PlotSection({ m }: { m: SitePaneModel }) {
   const p = m.part, ro = m.readOnly, pro = m.mode === 'pro';
+  // Basic keeps the technical settings (levels, coordinates, data sources) behind "Technical details ▾" (Land decision 5);
+  // Pro shows them expanded as before.
+  const levelField = <NumberField kind="number" label={pro ? '±0.00 elevation (m, EVRF2007)' : 'Ground floor level (m above sea level)'} unit="m" value={m.level} step={0.01} onCommit={v => m.setLevel(v)} disabled={ro} {...focus('level')} />;
+  const goTo = <>
+    <Input label="Go to a place (latitude, longitude)" placeholder="52.2297, 21.0122" value={m.goTo.text} onChange={e => m.goTo.set(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') m.goTo.go(); }} />
+    <Row><Button onClick={m.goTo.go}>Go</Button></Row>
+  </>;
+  const technical = <>
+    <Select label="Coordinate system (CRS)" value={m.geoForm.crs} onChange={v => m.geoForm.set({ crs: v as GridCrs })} disabled={ro} options={GRID_CRS.map(c => ({ value: c, label: CRS_LABEL[c] }))} />
+    <Input label="E (m)" inputMode="decimal" value={m.geoForm.e} onChange={e => m.geoForm.set({ e: e.target.value })} disabled={ro} />
+    <Input label="N (m)" inputMode="decimal" value={m.geoForm.n} onChange={e => m.geoForm.set({ n: e.target.value })} disabled={ro} />
+    <Row><Button onClick={m.geoForm.save} disabled={ro}>Save placement</Button></Row>
+    {m.facts && <dl className="st-dl">
+      <dt>WGS84</dt><dd>{m.facts.wgs}</dd>
+      <dt>Grid convergence</dt><dd>{m.facts.convergence}</dd>
+      <dt>True north on the plan</dt><dd data-site-north="">{m.facts.trueNorth}</dd>
+      <dt>Suggested PL-2000 zone</dt><dd>{m.facts.zone}</dd>
+      {m.facts.source && <><dt>Elevation source</dt><dd>{m.facts.source}</dd></>}
+    </dl>}
+    {m.part.geo && <Button variant="ghost" onClick={m.clearGeo} disabled={ro}>Remove placement</Button>}
+  </>;
   const sel = m.selectedParcel ? p.parcels.find(x => x.id === m.selectedParcel) : undefined;
   const own = p.parcels.find(x => x.role === 'own');
   const g = m.garden, gs = m.gardenSel;
@@ -143,7 +164,7 @@ function PlotSection({ m }: { m: SitePaneModel }) {
     </section>}
     {m.hasBuilding && p.geo ? <PropsSection tier="main" title="Building on the plot">
       <NumberField kind="number" label={pro ? 'x-axis bearing (° from grid north)' : 'Rotation'} unit="°" value={pro || m.rotation === null ? m.rotation : basicRotation(m.rotation)} step={1} onCommit={v => m.setRotation(pro ? v : v + 90)} disabled={ro} {...focus('rotation')} data-testid="st-rotation" />
-      <NumberField kind="number" label={pro ? '±0.00 elevation (m, EVRF2007)' : 'Ground floor level (m above sea level)'} unit="m" value={m.level} step={0.01} onCommit={v => m.setLevel(v)} disabled={ro} {...focus('level')} />
+      {pro && levelField}
       <div className="st-nudge" role="group" aria-label="Move and rotate the building">
         <Button size="sm" onClick={() => m.nudge(0, 0.1)} disabled={ro} aria-label="Move north 10 cm">↑</Button>
         <Button size="sm" onClick={() => m.nudge(-0.1, 0)} disabled={ro} aria-label="Move west 10 cm">←</Button>
@@ -201,23 +222,9 @@ function PlotSection({ m }: { m: SitePaneModel }) {
         <Row><Button onClick={m.setbacks.add} disabled={ro}>{m.setbacks.kind === 'setback' ? 'Add setback line' : 'Add allowance'}</Button></Row>
         {p.setbacks.length > 0 && <ul className="st-list">{p.setbacks.map(s => <li key={s.id}>{s.kind === 'allowance' ? `Allowed: blank wall ${s.distance_mm ? `at ${n2(s.distance_mm / 1000, 1)} m` : 'on the boundary'}` : `${n2(s.distance_mm / 1000, 1)} m`} {s.edges ? `(sides ${s.edges.map(e => e + 1).join(', ')})` : '(all sides)'} <Button size="sm" variant="ghost" onClick={() => m.setbacks.remove(s.id)} disabled={ro}>Remove</Button></li>)}</ul>}
       </>}
-      <Input label="Go to a place (latitude, longitude)" placeholder="52.2297, 21.0122" value={m.goTo.text} onChange={e => m.goTo.set(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') m.goTo.go(); }} />
-      <Row><Button onClick={m.goTo.go}>Go</Button></Row>
     </PropsSection>
-    <PropsSection tier="technical" mode={m.mode}>
-      <Select label="Coordinate system (CRS)" value={m.geoForm.crs} onChange={v => m.geoForm.set({ crs: v as GridCrs })} disabled={ro} options={GRID_CRS.map(c => ({ value: c, label: CRS_LABEL[c] }))} />
-      <Input label="E (m)" inputMode="decimal" value={m.geoForm.e} onChange={e => m.geoForm.set({ e: e.target.value })} disabled={ro} />
-      <Input label="N (m)" inputMode="decimal" value={m.geoForm.n} onChange={e => m.geoForm.set({ n: e.target.value })} disabled={ro} />
-      <Row><Button onClick={m.geoForm.save} disabled={ro}>Save placement</Button></Row>
-      {m.facts && <dl className="st-dl">
-        <dt>WGS84</dt><dd>{m.facts.wgs}</dd>
-        <dt>Grid convergence</dt><dd>{m.facts.convergence}</dd>
-        <dt>True north on the plan</dt><dd data-site-north="">{m.facts.trueNorth}</dd>
-        <dt>Suggested PL-2000 zone</dt><dd>{m.facts.zone}</dd>
-        {m.facts.source && <><dt>Elevation source</dt><dd>{m.facts.source}</dd></>}
-      </dl>}
-      {m.part.geo && <Button variant="ghost" onClick={m.clearGeo} disabled={ro}>Remove placement</Button>}
-    </PropsSection>
+    {pro ? <PropsSection tier="technical" mode="pro">{technical}{goTo}</PropsSection>
+      : <PropsSection tier="more" kind="site-technical" title="Technical details">{m.hasBuilding && p.geo && levelField}{goTo}{technical}</PropsSection>}
   </>;
 }
 
@@ -250,7 +257,7 @@ function ContextSection({ m }: { m: SitePaneModel }) {
     <Input label="Area around the plot (m)" inputMode="numeric" value={c.margin} onChange={e => c.setMargin(e.target.value)} />
     <Row><Button onClick={c.fetch} disabled={ro || !c.source}>Fetch</Button></Row>
     <p className="st-meta">{c.counts}</p>
-    {c.connectors.map(k => <Button key={k} size="sm" variant="ghost" onClick={() => c.removeFrom(k)} disabled={ro}>Remove the objects from {k}</Button>)}
+    {c.connectors.map(k => <Button key={k} size="sm" variant="ghost" onClick={() => c.removeFrom(k)} disabled={ro}>Remove the objects from {m.sources.find(x => x.id === k)?.name ?? k}</Button>)}
     {c.heights.length > 0 && <details><summary>Heights of neighbouring buildings</summary>
       <ul className="st-list">{c.heights.map(f => <li key={f.id}>
         <NumberField kind="number" label={f.name} unit="m" value={f.height ?? null} emptyText="6 (assumed)" onCommit={v => c.setHeight(f.id, v)} disabled={ro} />
@@ -272,7 +279,7 @@ function TerrainSection({ m }: { m: SitePaneModel }) {
     <Row><Button variant="primary" onClick={t.fetch} disabled={ro || !!t.canFetch} title={t.canFetch ?? undefined}>Fetch terrain heights</Button></Row>
     {t.canFetch && <p className="st-meta">{t.canFetch}</p>}
     <p className="st-meta">Or import a terrain file (GeoTIFF, ASC, XYZ) in “Import and export files”.</p>
-    {t.summary ? <dl className="st-dl">{t.summary.map(([k, v]) => <div key={k} className="st-dl-row"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    {t.summary ? <dl className="st-dl">{t.summary.filter(([k]) => m.mode === 'pro' || k !== 'Grid').map(([k, v]) => <div key={k} className="st-dl-row"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       : <p className="st-empty">No terrain yet – the ground is assumed flat.</p>}
     <Checkbox label="Contour lines" checked={t.contours} onChange={t.setContours} />
     <Input label="Contour interval (m)" inputMode="decimal" value={t.step} onChange={e => t.setStep(e.target.value)} />

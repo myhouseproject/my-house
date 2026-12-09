@@ -75,11 +75,15 @@ describe('site declaration (real editor)', () => {
     expect((await capture(props())).objectToolbar).toBeNull();
   });
 
-  it('Properties: plot balance, plain labels in Basic, technical labels (CRS, x-axis bearing, EVRF2007) only in Pro', async () => {
+  it('Properties: plot balance, plain labels in Basic, technical details closed in Basic, technical labels (CRS, x-axis bearing, EVRF2007) only in Pro', async () => {
     const b = html(await capture(props()));
     expect(b).toContain('data-testid="st-balance"');
-    for (const l of ['Plot area', 'Building footprint', 'Built-up share', 'Green area (biologically active)', 'Paved surfaces', 'Rotation', 'Ground floor level (m above sea level)']) expect(b).toContain(l);
-    for (const t of ['CRS', 'x-axis bearing', 'EVRF2007', 'siatka', 'Technical data']) expect(b).not.toContain(t);
+    for (const l of ['Plot area', 'Building footprint', 'Built-up share', 'Green area (biologically active)', 'Paved surfaces', 'Rotation']) expect(b).toContain(l);
+    for (const t of ['x-axis bearing', 'EVRF2007', 'siatka', 'Technical data']) expect(b).not.toContain(t);
+    // Land decision 5: Basic keeps levels and coordinates behind a closed "Technical details" disclosure
+    const [visible, tech] = b.split('<span>Technical details</span>');
+    for (const t of ['CRS', 'Ground floor level', 'latitude, longitude', 'WGS84']) { expect(visible).not.toContain(t); expect(tech).toContain(t); }
+    expect(tech).toMatch(/^<\/button><div id="[^"]+" class="ds-disclosure__body" hidden="">/);
     const p = html(await capture(props(), 'pro'), 'pro');
     for (const t of ['Coordinate system (CRS)', 'x-axis bearing', 'EVRF2007', 'Technical data']) expect(p).toContain(t);
   });
