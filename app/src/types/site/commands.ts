@@ -187,6 +187,20 @@ export const setGardenKind = defineCommand<{ id: string; surface: keyof typeof G
   fuzz: parts => ok(parts).features.filter(f => f.geometry.type === 'polygon' && gardenKindOf(f)).slice(0, 1).map(f => ({ id: f.id, surface: 'lawn' as const })),
 });
 
+// ---------- plot balance limits (Land decision 4) ----------
+export const setLimits = defineCommand<{ builtUpMax_pct?: number | null; greenMin_pct?: number | null }>({
+  type: 'site.setLimits', schema: z.object({ builtUpMax_pct: z.number().min(0).max(100).nullable().optional(), greenMin_pct: z.number().min(0).max(100).nullable().optional() }),
+  update: (_c, parts, a) => {
+    const p = ok(parts), l: { builtUpMax_pct?: number; greenMin_pct?: number } = { ...p.limits };
+    for (const k of ['builtUpMax_pct', 'greenMin_pct'] as const) if (a[k] === null) delete l[k]; else if (a[k] !== undefined) l[k] = Math.round(a[k]! * 10) / 10;
+    const { limits: _old, ...rest } = p;
+    return put(parts, Object.keys(l).length ? { ...rest, limits: l } : rest as SitePart);
+  },
+  describe: (a, l) => (l === 'pl' ? 'Wskaźniki z planu miejscowego' : `Local plan limits${a.builtUpMax_pct != null ? `: built-up ≤ ${a.builtUpMax_pct}%` : ''}${a.greenMin_pct != null ? `, green ≥ ${a.greenMin_pct}%` : ''}`),
+  examples: () => [{ builtUpMax_pct: 30, greenMin_pct: 50 }],
+  fuzz: (_p, r) => [{ builtUpMax_pct: r.bool(0.2) ? null : r.int(10, 60), greenMin_pct: r.int(20, 70) }],
+});
+
 // ---------- layers ----------
 export const addLayer = defineCommand<z.infer<typeof LayerPart>>({
   type: 'site.addLayer', schema: LayerPart as unknown as z.ZodType<z.infer<typeof LayerPart>>,
@@ -261,4 +275,4 @@ export const setSun = defineCommand<{ date: string; time: string }>({
   fuzz: (_p, r) => [{ date: r.pick(['2026-03-21', '2026-06-21', '2026-12-21']), time: `${String(r.int(6, 19)).padStart(2, '0')}:${r.pick(['00', '30'])}` }],
 });
 
-export const commands = [setGeo, nudgeGeo, clearGeo, importParcels, drawParcel, removeParcel, setParcelRole, setEdgeRole, setTerrain, importFeatures, removeFeatures, setFeatureHeight, drawGarden, setGardenKind, addLayer, updateLayer, removeLayer, setSetback, removeSetback, addZoning, removeZoning, setSun];
+export const commands = [setGeo, nudgeGeo, clearGeo, importParcels, drawParcel, removeParcel, setParcelRole, setEdgeRole, setTerrain, importFeatures, removeFeatures, setFeatureHeight, drawGarden, setGardenKind, setLimits, addLayer, updateLayer, removeLayer, setSetback, removeSetback, addZoning, removeZoning, setSun];

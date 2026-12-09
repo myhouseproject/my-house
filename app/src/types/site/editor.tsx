@@ -30,7 +30,7 @@ import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCen
 import type { GeoPart } from './model';
 import { fmtDist, placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
-import { gardenAt } from './garden';
+import { gardenAt, plotNumbers } from './garden';
 import { addSides, draftSummary, fmtArea, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle, ringArea } from './manual';
 import { buildSiteChrome, ICON, type SiteTool, type Topic } from './ui/chrome';
 import { FOCUS_ATTR, SiteProps, TOPIC_TITLE, type SitePaneModel } from './ui/PropsPane';
@@ -613,7 +613,8 @@ export default function SiteEditor(props: EditorProps) {
   const tminutes = Number(part.sun.time.slice(0, 2)) * 60 + Number(part.sun.time.slice(3));
   const model: SitePaneModel = {
     part, mode: frame?.mode ?? 'basic', readOnly: ro, topic, setTopic: t => setTopicState(t), tool, setTool: switchTool, hasBuilding: !!building, busy, noSvc, sources,
-    balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges), edges: check.edges, outside: check.outside,
+    balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges, plotNumbers(part), part.limits ?? {}), edges: check.edges, outside: check.outside,
+    limits: { builtUpMax_pct: part.limits?.builtUpMax_pct ?? null, greenMin_pct: part.limits?.greenMin_pct ?? null, set: (k, v) => run('site.setLimits', { [k]: v }, k === 'builtUpMax_pct' ? 'Built-up limit' : 'Green area minimum') },
     selectedParcel: selParcel, areaOf,
     parcelQuery, setParcelQuery, findParcel, rectText, setRectText, rectOk: !!parseRectangle(rectText), placeRectangle, startDraw,
     garden: tool === 'garden' ? { label: GARDEN[gardenKind].label, geom: GARDEN[gardenKind].geom, points: draft.length, finish: finishDraft, undoPoint: () => setDraft(d => d.slice(0, -1)),

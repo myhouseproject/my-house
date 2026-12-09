@@ -90,6 +90,8 @@ export const SitePartSchema = z.object({
   layers: z.array(LayerPart).default([]),
   setbacks: z.array(SetbackPart).default([]),
   zoning: z.array(ZoningPart).default([]),
+  /** Land decision 4: limits from the local plan (MPZP) or the planning decision (WZ) – the plot balance checks them. */
+  limits: z.object({ builtUpMax_pct: z.number().min(0).max(100).optional(), greenMin_pct: z.number().min(0).max(100).optional() }).optional(),
   sun: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) }).default({ date: '2026-06-21', time: '12:00' }),
 }).superRefine((p, ctx) => {
   const dup = (xs: { id: string }[], what: string) => { const s = new Set<string>(); for (const x of xs) { if (s.has(x.id)) ctx.addIssue({ code: 'custom', message: `duplicate ${what} id ${x.id}` }); s.add(x.id); } };

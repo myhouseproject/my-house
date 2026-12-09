@@ -7,6 +7,8 @@
 //   site.boundary.<p>.<e>    distance to boundary e below WT 2026 § 11 (4 m with windows/doors, 3 m without) or below
 //                            a setback line, per wall and side (./boundary.ts) – with a simulated "move away" fix → To fix;
 //                            "To consider" when an exception may apply but the data do not confirm it
+//   site.limit.builtup       built-up share above the local plan's maximum (Land decision 4)                     → To fix
+//   site.limit.green         drawn green share below the local plan's minimum (only once anything is drawn)      → To fix
 // Texts are English (`text`: title, line break, explanation) with the WT 2026 citation in `basis`; `message` keeps a
 // short plain-text copy for legacy consumers.
 import type { CheckDef, Problem } from '../../sdk';
@@ -17,6 +19,8 @@ import { sitePart, toPcs } from './compute';
 import { fmtArea, LARGE_PLOT_M2, ringArea } from './area';
 import { edgeBasis, edgeWhy, fmtM, placementCheck, type EdgeCheck, type Wall , fmtDist } from './boundary';
 import type { SitePart } from './model';
+import { plotNumbers } from './garden';
+import { polygonArea } from '../../contracts/geo';
 
 /** URNs the site uses for its own elements (the editor selects them; remarks are pinned to them). */
 export const buildingUrn = (ws: string, comp: string) => `${ws}/${comp}#building`;
@@ -77,6 +81,7 @@ export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefi
     message: 'The building is not on the map yet.', text: text('The building is not on the map yet', 'Place it on the plot to check the distances to the boundaries.'),
     basis: { kind: 'practice', label: 'Good practice, not a regulation' } });
   const fp = footprint && footprint.length >= 3 ? footprint : null;
+  out.push(...limitProblems(p, fp, comp, ws));
   const c = placementCheck(p, fp, opts.walls);
   if (!c.parcel || !fp) return out;
   const bu = buildingUrn(ws, comp);
@@ -95,6 +100,28 @@ export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefi
       message: `${title}.`, text: text(title, body), basis: edgeBasis(e),
       ...(fix ? { fix: problemFix(`Move the building ${(Math.ceil(fix.by_mm / 10) / 100).toFixed(2)} m away`, ws, comp, 'site.nudgeGeo', { de: fix.de, dn: fix.dn }) } : {}),
     });
+  }
+  return out;
+}
+
+const pct1 = (v: number) => `${(Math.round(v * 10) / 10).toLocaleString('en-GB')}%`;
+const LOCAL_PLAN = { kind: 'regulation' as const, label: 'Local plan (MPZP) or planning decision (WZ) – the limit typed in the plot balance' };
+/** Land decision 4: the plot balance against the limits of the local plan. */
+export function limitProblems(p: SitePart, fp: XY[] | null, comp: string, ws: string): Problem[] {
+  const l = p.limits, n = l ? plotNumbers(p) : null, out: Problem[] = [];
+  if (!l || !n?.plot_m2) return out;
+  const urn = (id: string) => `${ws}/${comp}#${id}`;
+  if (l.builtUpMax_pct !== undefined && fp) {
+    const share = (Math.abs(polygonArea(fp)) / 1e6 / n.plot_m2) * 100;
+    if (share > l.builtUpMax_pct + 0.05) out.push({ id: 'site.limit.builtup', severity: 'warning', component: comp, urn: urn('building'),
+      message: `Built-up share ${pct1(share)} – the local plan allows ${pct1(l.builtUpMax_pct)}.`,
+      text: text(`Built-up share ${pct1(share)} – at most ${pct1(l.builtUpMax_pct)} allowed`, `The building covers ${fmtArea(Math.abs(polygonArea(fp)) / 1e6)} of a ${fmtArea(n.plot_m2)} plot. Make the footprint smaller, or check the limit in the local plan.`), basis: LOCAL_PLAN });
+  }
+  if (l.greenMin_pct !== undefined && n.drawn) {
+    const share = (n.green_m2 / n.plot_m2) * 100;
+    if (share < l.greenMin_pct - 0.05) out.push({ id: 'site.limit.green', severity: 'warning', component: comp,
+      message: `Green area ${pct1(share)} – the local plan asks for at least ${pct1(l.greenMin_pct)}.`,
+      text: text(`Green area ${pct1(share)} – at least ${pct1(l.greenMin_pct)} required`, `Lawns and planting beds drawn on the plot: ${fmtArea(n.green_m2)}; at least ${fmtArea((l.greenMin_pct / 100) * n.plot_m2)} needed. Draw more green in the Garden tab, or less paving.`), basis: LOCAL_PLAN });
   }
   return out;
 }

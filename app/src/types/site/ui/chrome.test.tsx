@@ -78,7 +78,7 @@ describe('site declaration (real editor)', () => {
   it('Properties: plot balance, plain labels in Basic, technical labels (CRS, x-axis bearing, EVRF2007) only in Pro', async () => {
     const b = html(await capture(props()));
     expect(b).toContain('data-testid="st-balance"');
-    for (const l of ['Plot area', 'Building footprint', 'Built-up share', 'Biologically active area', 'Paved surfaces', 'Rotation', 'Ground floor level (m above sea level)']) expect(b).toContain(l);
+    for (const l of ['Plot area', 'Building footprint', 'Built-up share', 'Green area (biologically active)', 'Paved surfaces', 'Rotation', 'Ground floor level (m above sea level)']) expect(b).toContain(l);
     for (const t of ['CRS', 'x-axis bearing', 'EVRF2007', 'siatka', 'Technical data']) expect(b).not.toContain(t);
     const p = html(await capture(props(), 'pro'), 'pro');
     for (const t of ['Coordinate system (CRS)', 'x-axis bearing', 'EVRF2007', 'Technical data']) expect(p).toContain(t);
@@ -122,9 +122,18 @@ describe('chrome builder, balance and list (pure)', () => {
     expect(rows.find(r => r.id === 'plot')?.value).toBe('1,400 m²');
     expect(rows.find(r => r.id === 'footprint')?.value).toBe('108 m²');
     expect(rows.find(r => r.id === 'builtup')?.value).toBe('7.7%');
-    expect(rows.find(r => r.id === 'green')).toMatchObject({ value: '—', hint: expect.stringMatching(/not drawn/) });
+    expect(rows.find(r => r.id === 'green')).toMatchObject({ value: '—', hint: expect.stringMatching(/Garden tab/) });
     expect(rows.find(r => r.id === 'nearest')).toMatchObject({ value: '5.00 m', tone: 'ok' });
     expect(plotBalance(null, null, []).every(r => r.value === '—')).toBe(true);
+  });
+  it('plot balance (Land 4): drawn green and paved areas against the local plan limits', () => {
+    const b = buildingOf([PLAN])!;
+    const plot: [number, number][] = [[0, 0], [40000, 0], [40000, 35000], [0, 35000]];
+    const rows = plotBalance(plot, b.outline, [], { green_m2: 560, paved_m2: 140, drawn: true }, { builtUpMax_pct: 5, greenMin_pct: 50 });
+    expect(rows.find(r => r.id === 'builtup')).toMatchObject({ value: '7.7%', tone: 'warn', hint: expect.stringMatching(/At most 5%/) });
+    expect(rows.find(r => r.id === 'green')).toMatchObject({ value: '560 m² · 40%', tone: 'warn', hint: expect.stringMatching(/At least 50% \(700 m²\)/) });
+    expect(rows.find(r => r.id === 'paved')?.value).toBe('140 m² · 10%');
+    expect(plotBalance(plot, b.outline, [], { green_m2: 800, paved_m2: 0, drawn: true }, { builtUpMax_pct: 30, greenMin_pct: 50 }).filter(r => r.tone === 'ok').map(r => r.id)).toEqual(['builtup', 'green']);
   });
   it('List pane: building, plots, setbacks, layers, surroundings', () => {
     const g = listGroups(SAMPLE, { hasBuilding: true, area: () => 1400 });

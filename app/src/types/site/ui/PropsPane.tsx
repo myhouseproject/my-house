@@ -44,6 +44,8 @@ export interface SitePaneModel {
   sources: SourceInfo[];
   // plot
   balance: BalanceRow[];
+  /** Land decision 4: the limits of the local plan the balance is checked against (0 clears a limit). */
+  limits: { builtUpMax_pct: number | null; greenMin_pct: number | null; set(k: 'builtUpMax_pct' | 'greenMin_pct', v: number | null): void };
   edges: EdgeCheck[];
   outside: boolean;
   selectedParcel: string | null;
@@ -83,7 +85,7 @@ export interface SitePaneModel {
 const Row = ({ children }: { children: ReactNode }) => <div className="st-row">{children}</div>;
 const focus = (id: string) => ({ [FOCUS_ATTR]: id });
 
-function Balance({ rows }: { rows: BalanceRow[] }) {
+function Balance({ rows, limits, ro }: { rows: BalanceRow[]; limits?: SitePaneModel['limits']; ro?: boolean }) {
   return (
     <section className="st-balance" aria-labelledby="st-balance-h" data-testid="st-balance">
       <h3 id="st-balance-h">Plot balance</h3>
@@ -91,6 +93,11 @@ function Balance({ rows }: { rows: BalanceRow[] }) {
         <dt>{r.label}</dt><dd data-testid={`st-balance-${r.id}`}>{r.value}</dd>
         {r.hint && <p className="st-meta">{r.hint}</p>}
       </div>)}</dl>
+      {limits && <div className="st-limits" data-testid="st-limits">
+        <p className="st-meta">Limits from the local plan (MPZP) or the planning decision (WZ) – leave empty or type 0 if there is none.</p>
+        <NumberField kind="number" label="Built-up share at most" unit="%" min={0} max={100} step={1} value={limits.builtUpMax_pct} emptyText="no limit" onCommit={v => limits.set('builtUpMax_pct', v > 0 ? v : null)} disabled={ro} {...focus('limit-builtup')} />
+        <NumberField kind="number" label="Green area at least" unit="%" min={0} max={100} step={1} value={limits.greenMin_pct} emptyText="no limit" onCommit={v => limits.set('greenMin_pct', v > 0 ? v : null)} disabled={ro} {...focus('limit-green')} />
+      </div>}
     </section>
   );
 }
@@ -121,7 +128,7 @@ function PlotSection({ m }: { m: SitePaneModel }) {
       <Row><Button variant="primary" onClick={m.draw.finish} disabled={m.draw.points < 3}>Finish</Button><Button onClick={m.draw.undoPoint} disabled={!m.draw.points}>Undo point</Button></Row>
       <p className="st-meta" data-plot-summary="">{m.draw.points ? m.draw.summary : 'Click the corners on the map, or type the sides here.'}</p>
     </PropsSection>}
-    <Balance rows={m.balance} />
+    <Balance rows={m.balance} limits={m.limits} ro={ro} />
     {sel && <section className="st-sec" aria-label="Selected plot">
       <h3>{sel.role === 'own' ? 'Plot' : 'Neighbour plot'} {sel.number ?? sel.id}</h3>
       <dl className="st-dl">
