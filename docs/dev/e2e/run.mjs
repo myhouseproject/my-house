@@ -940,7 +940,7 @@ FLOWS['plan-keyboard'] = async (page, base, vp) => {
   // (opening / closing the pane resizes the canvas – a layout change, measured separately below)
   const steps = {};
   const step = async (name, fn) => { const a = await page.evaluate(() => window.__mhCount.fpCanvas); await fn(); await sleep(250); steps[name] = (await page.evaluate(() => window.__mhCount.fpCanvas)) - a; };
-  await step('tabs', async () => { await page.click('[data-testid="rtab-garden"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); });
+  await step('tabs', async () => { await page.click('[data-testid="rtab-insert"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); });
   await step('mode', async () => { await page.click('.ev2-ribbon [role=radio]:nth-child(2)'); await sleep(250); await page.click('.ev2-ribbon [role=radio]:nth-child(1)'); });
   await step('panes', async () => { await page.click('[data-testid="pane-props"]'); await sleep(250); await page.click('[data-testid="pane-list"]'); });
   const after = await page.evaluate(() => window.__mhCount.fpCanvas);
