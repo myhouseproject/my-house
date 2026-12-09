@@ -82,3 +82,20 @@ describe('plot balance against the local plan (Land 4)', () => {
     expect((parts[SITE] as SitePart).limits).toBeUndefined();
   });
 });
+
+import { setPad } from './commands';
+import { MAX_PADS } from './model';
+import { plotBalance } from './ui/balance';
+describe('review fixes (Land 3/4)', () => {
+  it('the balance divides by all own plots, like the Check remarks', () => {
+    const ring: [number, number][] = [[0, 0], [20000, 0], [20000, 40000], [0, 40000]];   // the house plot alone: 800 m²
+    const fp: [number, number][] = [[0, 0], [10000, 0], [10000, 10000], [0, 10000]];     // 100 m²
+    const rows = plotBalance(ring, fp, [], { green_m2: 0, paved_m2: 0, drawn: false, plot_m2: 1000 }, { builtUpMax_pct: 11 });
+    expect(rows.find(r => r.id === 'plot')!.value).toBe('1,000 m²');
+    expect(rows.find(r => r.id === 'builtup')).toMatchObject({ value: '10%', tone: 'ok' });
+  });
+  it('setPad refuses more level areas than the schema allows', () => {
+    const p = { ...emptySite(), pads: Array.from({ length: MAX_PADS }, (_, i) => ({ id: `pad${i + 1}`, on: 'building', z_mm: 0, margin_mm: 0, slope: 0.5 })) };
+    expect(() => apply(setPad as never, { [SITE]: p }, { on: 'building', z_mm: -100, id: 'pad99' })).toThrow(/At most 20/);
+  });
+});

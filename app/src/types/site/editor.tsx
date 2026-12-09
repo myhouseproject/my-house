@@ -21,7 +21,7 @@ import { terrainHeightAt } from '../../contracts/site';
 import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, shapedTerrain, siteInForce, sitePart, sitePlacement } from './compute';
 import { buildingUrn, parcelUrn } from './checks';
 import type { LevelInput, SitePart } from './model';
-import { GARDEN, gardenKindOf, newParcelId, plotLabel, type GardenKind } from './model';
+import { GARDEN, gardenKindOf, MAX_PADS, newParcelId, plotLabel, type GardenKind } from './model';
 import { MapView, type LayerIssue, type MapData, type View } from './MapView';
 import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
@@ -679,9 +679,9 @@ export default function SiteEditor(props: EditorProps) {
         canShape: !part.terrain ? 'Fetch the terrain heights first – then the ground can be levelled.' : !part.geo ? 'Place the building on the map first.' : null,
         list: (part.pads ?? []).map(d => ({ id: d.id, on: d.on, z_mm: d.z_mm, margin_mm: d.margin_mm,
           label: d.on === 'building' ? 'Under the house' : `Under ${part.features.find(f => f.id === d.on.slice(8))?.name?.toLowerCase() ?? 'a removed surface'}` })),
-        candidates: [...(building && !(part.pads ?? []).some(d => d.on === 'building') ? [{ on: 'building', label: 'Level under the house', z_mm: -300 }] : []),
+        candidates: (part.pads ?? []).length >= MAX_PADS ? [] : [...(building && !(part.pads ?? []).some(d => d.on === 'building') ? [{ on: 'building', label: 'Level under the house', z_mm: -300 }] : []),
           ...part.features.filter(f => f.geometry.type === 'polygon' && (gardenKindOf(f) === 'terrace' || gardenKindOf(f) === 'driveway') && !(part.pads ?? []).some(d => d.on === `feature:${f.id}`))
-            .map(f => ({ on: `feature:${f.id}`, label: `Level under ${(f.name ?? 'surface').toLowerCase()}`, z_mm: -150 }))],
+            .map(f => ({ on: `feature:${f.id}`, label: `Level under ${(f.name ?? 'surface').toLowerCase()}`, z_mm: -150 }))].slice(0, MAX_PADS - (part.pads ?? []).length),
         earthworks: shaped.earthworks,
         set: (on: string, z_mm: number, margin_mm?: number) => run('site.setPad', { on, z_mm, ...(margin_mm !== undefined ? { margin_mm } : {}) }, on === 'building' ? 'Level under the house' : 'Level under the surface'),
         remove: (id: string) => run('site.removePad', { id }, 'Remove level area'),

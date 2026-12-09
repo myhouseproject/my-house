@@ -11,10 +11,11 @@ const m2 = (v: number) => `${new Intl.NumberFormat('en-GB', { maximumFractionDig
 const pct = (v: number) => `${new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(Math.round(v * 10) / 10)}%`;
 
 /** Rows of the balance. `plotPcs` – the own plot in PCS mm (null without a plot), `footprintPcs` – the building. */
-export interface BalanceGarden { paved_m2: number; green_m2: number; drawn: boolean }
+/** `plot_m2`: all own plots together (plotNumbers) – the same base as the Check remarks; the ring is the fallback. */
+export interface BalanceGarden { paved_m2: number; green_m2: number; drawn: boolean; plot_m2?: number | null }
 export interface BalanceLimits { builtUpMax_pct?: number; greenMin_pct?: number }
 export function plotBalance(plotPcs: XY[] | null, footprintPcs: XY[] | null, edges: EdgeCheck[], garden: BalanceGarden = { paved_m2: 0, green_m2: 0, drawn: false }, limits: BalanceLimits = {}): BalanceRow[] {
-  const plot = plotPcs && plotPcs.length >= 3 ? Math.abs(polygonArea(plotPcs)) / 1e6 : null;
+  const plot = garden.plot_m2 ? garden.plot_m2 : plotPcs && plotPcs.length >= 3 ? Math.abs(polygonArea(plotPcs)) / 1e6 : null;
   const foot = footprintPcs && footprintPcs.length >= 3 ? Math.abs(polygonArea(footprintPcs)) / 1e6 : null;
   const near = edges.length ? edges.reduce((a, b) => (b.distance_mm < a.distance_mm ? b : a)) : null;
   // the state follows ANY side that fails; the value then shows the worst violation, not merely the smallest distance

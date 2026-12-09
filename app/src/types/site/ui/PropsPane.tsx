@@ -98,7 +98,7 @@ function Balance({ rows, limits, ro }: { rows: BalanceRow[]; limits?: SitePaneMo
         {r.hint && <p className="st-meta">{r.hint}</p>}
       </div>)}</dl>
       {limits && <div className="st-limits" data-testid="st-limits">
-        <p className="st-meta">Limits from the local plan (MPZP) or the planning decision (WZ) – leave empty or type 0 if there is none.</p>
+        <p className="st-meta">Limits from the local plan (MPZP) or the planning decision (WZ) – type 0 to remove a limit.</p>
         <NumberField kind="number" label="Built-up share at most" unit="%" min={0} max={100} step={1} value={limits.builtUpMax_pct} emptyText="no limit" onCommit={v => limits.set('builtUpMax_pct', v > 0 ? v : null)} disabled={ro} {...focus('limit-builtup')} />
         <NumberField kind="number" label="Green area at least" unit="%" min={0} max={100} step={1} value={limits.greenMin_pct} emptyText="no limit" onCommit={v => limits.set('greenMin_pct', v > 0 ? v : null)} disabled={ro} {...focus('limit-green')} />
       </div>}

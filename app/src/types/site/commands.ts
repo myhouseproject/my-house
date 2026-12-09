@@ -6,7 +6,7 @@ import { defineCommand, withPart, type Parts } from '../../sdk';
 import { GridCrsSchema, SourceStamp } from '../../contracts/site';
 import { sitePart } from './compute';
 import { ringArea } from './area';
-import { FeaturePart, PadPart, GARDEN, GARDEN_KINDS, gardenKindOf, GeoPart, LayerPart, ParcelPart, SITE, SetbackPart, TerrainPart, ZoningPart, nextId, type SitePart } from './model';
+import { FeaturePart, MAX_PADS, PadPart, GARDEN, GARDEN_KINDS, gardenKindOf, GeoPart, LayerPart, ParcelPart, SITE, SetbackPart, TerrainPart, ZoningPart, nextId, type SitePart } from './model';
 
 const put = (parts: Readonly<Parts>, p: SitePart) => withPart(parts, SITE, p);
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -194,6 +194,7 @@ export const setPad = defineCommand<{ id?: string; on: string; z_mm: number; mar
     const p = ok(parts), pads = p.pads ?? [];
     if (a.on.startsWith('feature:') && !p.features.some(f => f.id === a.on.slice(8) && f.geometry.type === 'polygon')) throw new Error(`No surface ${a.on.slice(8)} to level`);
     const prev = pads.find(d => (a.id ? d.id === a.id : d.on === a.on));
+    if (!prev && pads.length >= MAX_PADS) throw new Error(`At most ${MAX_PADS} level areas`);
     const pad = PadPart.parse({ id: prev?.id ?? a.id ?? nextId('pad', pads), on: a.on, z_mm: Math.round(a.z_mm), margin_mm: a.margin_mm ?? prev?.margin_mm ?? (a.on === 'building' ? 1000 : 0), slope: a.slope ?? prev?.slope ?? 0.5 });
     return put(parts, { ...p, pads: prev ? pads.map(d => (d === prev ? pad : d)) : [...pads, pad] });
   },
