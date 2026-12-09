@@ -19,7 +19,8 @@ import { AREA_CLASS_NAME, areaClass, joineryRows, levelUsableArea, usableArea } 
 import { vt } from './strings';
 
 /** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2026 §53 ust. 2, formerly WT 2002 §57 ust. 2) on the row's own "Okna / podłoga [%]"
- *  value: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
+ *  value – or, for a room open to others (`space`), the whole open space's windows against its floor, as the check
+ *  judges it: '✓' / '✗' for habitable rooms (by room use), '–' for the others. */
 export function daylightCell(room: Record<string, unknown>, windowFloor_pct: unknown, spacePct?: ReadonlyMap<string, number>): string {
   if (!needsDaylight(classifyRoom(String(room.name ?? '')).uses)) return '–';
   // a room open to others (kitchen split off by a separator): the windows of the whole space against its floor
