@@ -27,7 +27,8 @@ export function roofPlanDrawing(a: Assembly, part?: ModelPart, scale = 100): Dra
     b.polygon('roof', edge, { pen: 'outline', pick, cat: 'structure' });
     // the walls under an overhang; a parapet's inner face
     if (plate.length >= 3 && !same(plate, edge)) b.polygon('walls', plate, { pen: 'hidden', pick, cat: 'structure' });
-    if (r.parapet) b.polygon('roof', r.parapet.inner as P[], { pen: 'outline', pick, cat: 'structure' });
+    // a flat roof behind a parapet (or outer walls carried up): its edge at their inner face
+    if (r.kind === 'flat' && !exact) for (const pl of planes) if (!same(pl.plan as P[], edge)) b.polygon('roof', pl.plan as P[], { pen: 'outline', pick, cat: 'structure' });
     for (const pl of planes) {
       const plan = pl.plan as P[];
       if (r.kind !== 'flat' || exact) b.polygon('roof', plan, { pen: 'thin', pick, cat: 'structure' });
