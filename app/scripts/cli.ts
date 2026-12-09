@@ -43,7 +43,10 @@ async function platform(): Promise<{ registry?: TypeRegistry; engine?: Engine; m
   const missing: string[] = [];
   let registry: TypeRegistry | undefined, engine: Engine | undefined;
   const load = async (path: string) => import(/* @vite-ignore */ new URL(path, import.meta.url).href);
-  try { registry = (await load('../src/sdk/catalog.ts')).createBuiltinRegistry(); } catch { missing.push('plugin registry (src/sdk/catalog.ts createBuiltinRegistry)'); }
+  try {
+    registry = (await load('../src/sdk/catalog.ts')).createBuiltinRegistry();
+    await (await load('../src/sdk/define.ts')).loadCommandBodies(registry);   // lazy command bodies (impact applies commands)
+  } catch { missing.push('plugin registry (src/sdk/catalog.ts createBuiltinRegistry)'); }
   try { engine = (await load('../src/engine/index.ts')).createEngine(); } catch { missing.push('engine (src/engine/index.ts createEngine)'); }
   return { registry, engine, missing };
 }

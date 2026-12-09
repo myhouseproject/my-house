@@ -30,6 +30,7 @@ import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine
 import { createEngine, type ExternalProvider } from '../engine/engine';
 import type { ChangeMode } from '../sdk/authoring';
 import { upgradeComponent } from '../sdk/parts';
+import { loadCommandBodies } from '../sdk/define';
 import {
   changedElements, elementDiff, formatCommitMessage, parseCommitMessage, summarizeImpact, type CommitMeta, type ElementChange, type ImpactSummary,
 } from './history';
@@ -422,6 +423,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const base = upgradeState(deserializeState(id, files));
       let state = base, mid = base, undo: Applied[] = [], conflicted: Open['conflicted'] = [], error: string | null = null;
       const draft = opts.skipDraft ? undefined : await drafts.load(id, branch);   // skipDraft: the draft stays stored, untouched
+      // lazy command bodies (sdk/define.ts lazyCommandBodies): a stored draft replays commands, so wait for them then;
+      // otherwise they load in the background while the workspace evaluates
+      const bodies = loadCommandBodies(registry);
+      if (draft?.changesets.length) await bodies; else bodies.catch(() => undefined);
       if (draft) {
         // E07-F03-S02: on a moved head, commands touching elements changed upstream (old base → head) are conflicted
         let oldBase: ProjectState | undefined;

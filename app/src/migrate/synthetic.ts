@@ -7,7 +7,7 @@ import type { RuntimeEngine } from '../runtime/runtime';
 import { createRuntime } from '../runtime/runtime';
 import { MemoryBlobStore } from '../store/browser';
 import { MemoryDraftStore } from '../commands/drafts';
-import { createRegistry } from '../sdk/define';
+import { createRegistry, loadCommandBodies } from '../sdk/define';
 import { TEMPLATES, planTemplate } from '../shell/templates';
 
 export interface SyntheticOptions { store: ProjectStore; plugins: ComponentTypePlugin[]; engine: RuntimeEngine; clock?: () => string }
@@ -19,6 +19,7 @@ export async function buildSyntheticWorkspaces(opts: SyntheticOptions): Promise<
   const clock = opts.clock ?? (() => new Date(Date.UTC(2026, 0, 1, 0, 0, n++)).toISOString());
   const rt = createRuntime({ store: opts.store, blobs: new MemoryBlobStore(), registry, engine: opts.engine, drafts: new MemoryDraftStore(), clock });
   await rt.ready;
+  await loadCommandBodies(registry);   // the templates below apply commands synchronously
   const ids: string[] = [];
   for (const tpl of TEMPLATES) {
     const ws = await rt.createWorkspace({ name: `synth ${tpl.id}`, kind: 'sandbox', description: 'Synthetic workspace (no house data) for nightly validation and benchmarks' });

@@ -24,6 +24,7 @@ import { StateView } from '../../../sdk/ui/kit';
 import { useEditorChrome } from '../../../sdk/frame';
 import type { Urn } from '../../../core/model';
 import { commands as planCommands } from '../commands';
+import '../commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 import { resistanceOf } from '../resistance';
 import { buildPlanDisplay, doorFacts, PLAN_BG } from './display';
 import { prepare } from './emit';

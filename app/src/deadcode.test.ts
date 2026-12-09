@@ -33,7 +33,7 @@ const KEPT: Record<string, string> = {
   'shell/sources/index.ts': 'mount barrel of the data-sources page, used by its test (main.tsx imports the modules directly)',
 };
 const isTest = (f: string) => /\.test\.tsx?$/.test(f);
-const isTestHelper = (rel: string) => /(^|\/)__tests__\//.test(rel) || /^(fixtures?([-.][\w-]+)?|test-helpers|test-utils|testkit|fuzz)\.tsx?$/.test(basename(rel)) || /(^|\/)fixtures\//.test(rel);
+const isTestHelper = (rel: string) => /(^|\/)__tests__\//.test(rel) || /^(fixtures?([-.][\w-]+)?|test-helpers|test-utils|test-setup|testkit|fuzz)\.tsx?$/.test(basename(rel)) || /(^|\/)fixtures\//.test(rel);
 
 // ---------- source scanning ----------
 /** Removes // and /* *\/ comments; strings, template literals (with ${} nesting) and regex literals stay. */
