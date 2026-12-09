@@ -18,7 +18,7 @@ import {
   CRS_LABEL, convergenceDeg, fromLonLat, gridToProject, isGridCrs, pl2000For, pointInPolygon, projectToGrid, toLonLat, transform, type GridCrs, type XY,
 } from '../../contracts/geo';
 import { terrainHeightAt } from '../../contracts/site';
-import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, sitePart, sitePlacement, terrainOut } from './compute';
+import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, siteInForce, sitePart, sitePlacement, terrainOut } from './compute';
 import { buildingUrn, parcelUrn } from './checks';
 import type { LevelInput, SitePart } from './model';
 import { newParcelId, plotLabel } from './model';
@@ -27,6 +27,7 @@ import { View3D } from './View3D';
 import { areaOfInterest, boxOf, contours, featuresToPayload, importedToPayloads, kmlDocument, parcelsToPayload, planGrid, stampFor, terrainFromHeights } from './plan';
 import { findPlot } from './search';
 import { angleDiff, footprintCentre, placeCentred, planNorthOf, rotateKeepingCentre, rotationForNorth, withRotation } from './placement';
+import type { GeoPart } from './model';
 import { fmtDist, placementCheck, type Wall } from './boundary';
 import { prismShadow, shadowVector, sunPosition, sunTimes } from './sun';
 import { addSides, draftSummary, largePlotQuestion, LOCAL_MPP, parseRectangle, parseSides, rectangle, ringArea } from './manual';
@@ -56,12 +57,28 @@ export default function SiteEditor(props: EditorProps) {
   const frame = frameOf(props), host = hostExtras(props);
   const ro = !!frame?.readOnly;
   const ws = component.component.workspace, compId = component.component.id;
-  const part: SitePart = useMemo(() => { try { return sitePart(component.parts); } catch { return sitePart({}); } }, [component.parts]);
-  const partRef = useRef(part); partRef.current = part;
   const levels = useMemo(() => inputPayloads<LevelInput>(inputs, 'plan').filter(l => Array.isArray(l?.walls)), [inputs]);
+  // one project north: with a floor plan connected the placement shown and edited is the one in force (its bearing
+  // follows the plan's north arrow – ./north), never a second stored north that could disagree
+  // a turn made here is shown at once (and held while keys repeat) until the plan's new north comes back through its
+  // output – otherwise the building would snap back for a frame and fast repeats would start from the old bearing
+  const [pendingTurn, setPendingTurn] = useState<{ geo: GeoPart; northDeg: number; committed: boolean } | null>(null);
+  const part: SitePart = useMemo(() => {
+    let p: SitePart; try { p = sitePart(component.parts); } catch { p = sitePart({}); }
+    return pendingTurn ? { ...p, geo: pendingTurn.geo } : siteInForce(p, levels);
+  }, [component.parts, levels, pendingTurn]);
+  const partRef = useRef(part); partRef.current = part;
   const building = useMemo(() => buildingOf(levels), [levels]);
   const planNorth = planNorthOf(levels);
-  const planSources = component.component.connectors.filter(k => k.target.port === 'plan' && typeof k.source.component === 'string').map(k => k.source.component as string);
+  // plans this editor can write the north to (a plan from another workspace cannot be changed from here)
+  const planSources = component.component.connectors.filter(k => k.target.port === 'plan' && typeof k.source.component === 'string' && !k.source.component.includes('/')).map(k => k.source.component as string);
+  const planNorthNow = planNorth;
+  useEffect(() => {
+    if (!pendingTurn?.committed) return;
+    if (planNorthNow !== null && Math.abs(angleDiff(planNorthNow, pendingTurn.northDeg)) < 2e-3) { setPendingTurn(null); return; }
+    const t = setTimeout(() => setPendingTurn(null), 3000);   // never hold a turn the plan did not take
+    return () => clearTimeout(t);
+  }, [pendingTurn, planNorthNow]);
   const svc = externalSources();
   const [rev, setRev] = useState(0);
   useEffect(() => svc?.subscribe(() => setRev(r => r + 1)), [svc]);
@@ -244,7 +261,7 @@ export default function SiteEditor(props: EditorProps) {
     const timeout = new Promise<null>(res => setTimeout(() => res(null), 4000));
     void Promise.race([groundAt(p).catch(() => null), timeout]).then(g => {
       const cur = partRef.current.geo;
-      if (g === null || !cur || cur.origin.e !== next.origin.e || cur.origin.n !== next.origin.n || cur.rotationDeg !== next.rotationDeg) return;
+      if (g === null || !cur || Math.abs(cur.origin.e - next.origin.e) > 0.01 || Math.abs(cur.origin.n - next.origin.n) > 0.01 || Math.abs(angleDiff(cur.rotationDeg, next.rotationDeg)) > 0.01) return;
       const withH = { ...cur, origin: { ...cur.origin, h: Math.round((g + 0.3) * 100) / 100 }, source: 'terrain height + 0.30 m (verify with the site plan)' };
       if (frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', withH as unknown as Json, group, { label: 'Place the building' });
       else run('site.setGeo', withH, 'Place the building');
@@ -322,6 +339,7 @@ export default function SiteEditor(props: EditorProps) {
   /** Keyboard / button moves and turns: consecutive ones merge into ONE undo step. */
   const nudge = (de: number, dn: number, grouped = false) => {
     if (!partRef.current.geo) return;
+    flushTurn();
     if (ro) { warn(READ_ONLY_TEXT); return; }
     const payload = { de: Math.round(de * 1000) / 1000, dn: Math.round(dn * 1000) / 1000 };
     if (grouped && frame?.dispatchGrouped) frame.dispatchGrouped('site.nudgeGeo', payload, 'site:move-building', { label: 'Move building' });
@@ -332,10 +350,41 @@ export default function SiteEditor(props: EditorProps) {
     const g = partRef.current.geo;
     if (!g) return;
     if (ro) { warn(READ_ONLY_TEXT); return; }
-    const next = rotateKeepingCentre(g, d, pivot);
-    partRef.current = { ...partRef.current, geo: next };   // fast repeats build on the last turn
+    turnTo(rotateKeepingCentre(g, d, pivot), `Rotate building ${n2(d, 1)}°`, grouped);
+  };
+  const turnQueue = useRef<{ geo: GeoPart; northDeg: number; label: string } | null>(null);
+  const turnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Write the queued turn: the placement and the plan north of every connected storey in one changeset. */
+  const flushTurn = useStableFn(() => {
+    if (turnTimer.current) { clearTimeout(turnTimer.current); turnTimer.current = null; }
+    const q = turnQueue.current; turnQueue.current = null;
+    if (!q || !props.transact) return;
+    const tid = props.transact(q.label, [
+      { type: 'site.setGeo', target: compId, payload: q.geo as unknown as Json },
+      ...planSources.map(id => ({ type: 'core.updateSettings', target: id, payload: { settings: { northDeg: q.northDeg } } })),
+    ]);
+    setPendingTurn(tid ? { geo: q.geo, northDeg: q.northDeg, committed: true } : null);
+  });
+  useEffect(() => () => flushTurn(), [flushTurn]);
+  /** Turn the building. With a floor plan connected its north arrow IS the project north, so the turn is written to the
+   *  plan's north setting (every connected storey) together with the placement, in one undo step. */
+  const turnTo = (next: GeoPart, label: string, grouped = false) => {
+    if (ro) { warn(READ_ONLY_TEXT); return; }
+    if (planNorth !== null) {
+      if (!planSources.length || !props.transact) { warn('North comes from the floor plan here – set Plan north in the floor plan.'); return; }
+      partRef.current = { ...partRef.current, geo: next };   // fast repeats build on the last turn
+      const northDeg = Math.round(geoReference(next).trueNorthDeg * 1000) / 1000;
+      const pend = { geo: next, northDeg, label };
+      turnQueue.current = pend;
+      setPendingTurn({ geo: next, northDeg, committed: false });
+      // a run of keyboard turns becomes ONE undo step: it is written once the keys rest
+      if (turnTimer.current) clearTimeout(turnTimer.current);
+      if (grouped) turnTimer.current = setTimeout(flushTurn, 450); else flushTurn();
+      return;
+    }
+    partRef.current = { ...partRef.current, geo: next };
     if (grouped && frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', next as unknown as Json, 'site:rotate-building', { label: 'Rotate building' });
-    else run('site.setGeo', next, `Rotate building ${n2(d, 1)}°`);
+    else run('site.setGeo', next, label);
   };
   const onMoveHouse = useStableFn((d: XY) => nudge(d[0], d[1]));
   const onRotateHouse = useStableFn((d: number) => rotate(d));
@@ -518,7 +567,6 @@ export default function SiteEditor(props: EditorProps) {
     setGeoForm({});
   };
   const tminutes = Number(part.sun.time.slice(0, 2)) * 60 + Number(part.sun.time.slice(3));
-  const northDiffers = !!(geoRef && planNorth !== null && Math.abs(angleDiff(geoRef.trueNorthDeg, planNorth)) > 0.05);
   const model: SitePaneModel = {
     part, mode: frame?.mode ?? 'basic', readOnly: ro, topic, setTopic: t => setTopicState(t), tool, setTool: t => { setTool(t); setMode('2d'); }, hasBuilding: !!building, busy, noSvc, sources,
     balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges), edges: check.edges, outside: check.outside,
@@ -542,15 +590,11 @@ export default function SiteEditor(props: EditorProps) {
     goTo: { text: goTo, set: setGoTo, go },
     edgeRoles: ownParcel ? { roles: ownParcel.outline.map((_, i) => (ownParcel.edgeRoles?.[i] === 'road' ? 'road' as const : 'neighbour' as const)), set: (i, role) => run('site.setEdgeRole', { parcel: ownParcel.id, edge: i, role }, `Side ${i + 1}: ${role === 'road' ? 'road' : 'neighbouring plot'}`) } : null,
     rotation: part.geo ? Math.round(part.geo.rotationDeg * 100) / 100 : null,
-    setRotation: d => { if (part.geo) run('site.setGeo', withRotation(part.geo, d, pivot), `Rotate building to ${n2(d, 2)}°`); },
+    setRotation: d => { if (part.geo) turnTo(withRotation(part.geo, d, pivot), `Rotate building to ${n2(d, 2)}°`); },
     level: part.geo ? part.geo.origin.h : null,
     setLevel: h => { if (part.geo) run('site.setGeo', { ...part.geo, origin: { ...part.geo.origin, h } }, 'Ground floor level'); },
     nudge: (de, dn) => nudge(de, dn), rotate: d => rotate(d), clearGeo: () => run('site.clearGeo', {}, 'Remove placement'),
-    north: geoRef && planNorth !== null ? {
-      planDeg: planNorth, mapDeg: geoRef.trueNorthDeg, differs: northDiffers,
-      rotateToPlan: () => run('site.setGeo', { ...withRotation(part.geo!, rotationForNorth(part.geo!.crs, [part.geo!.origin.e, part.geo!.origin.n], planNorth), pivot), ...(part.geo!.source ? { source: part.geo!.source } : {}) }, 'Rotate to the plan north'),
-      ...(planSources.length && props.transact ? { adopt: () => props.transact!(`Plan north ${deg(geoRef.trueNorthDeg, 1)}° (from the site)`, planSources.map(id => ({ type: 'core.updateSettings', target: id, payload: { settings: { northDeg: Math.round(geoRef.trueNorthDeg * 100) / 100 } } }))) } : {}),
-    } : null,
+    north: geoRef && planNorth !== null ? { planDeg: planNorth } : null,
     facts: geoRef ? { wgs: `${geoRef.lonLat[1].toFixed(7)}°, ${geoRef.lonLat[0].toFixed(7)}°`, convergence: `${n2(geoRef.convergenceDeg, 4)}°`, trueNorth: `${deg(geoRef.trueNorthDeg)}° from plan up`, zone: CRS_LABEL[pl2000For(geoRef.lonLat[0])], ...(part.geo?.source ? { source: part.geo.source } : {}) } : null,
     geoForm: { ...gf, set: p => setGeoForm(f => ({ ...f, ...p })), save: saveGeo },
     layers: {
@@ -613,7 +657,6 @@ export default function SiteEditor(props: EditorProps) {
       { id: 'site.obj.position', label: 'Rotation and level', icon: ICON.edit, run: () => setTopic('plot', 'rotation') },
     ],
     more: [
-      ...(northDiffers ? [{ id: 'site.obj.north', label: 'Rotate to the plan north', icon: ICON.north, run: () => model.north?.rotateToPlan(), ...roCmd }] : []),
       { id: 'site.obj.clear', label: 'Remove placement', icon: ICON.trash, run: () => run('site.clearGeo', {}, 'Remove placement'), ...roCmd },
     ],
   } : mode === '2d' && tool !== 'draw' && !busy && selParcel ? (() => {

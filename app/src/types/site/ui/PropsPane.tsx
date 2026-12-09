@@ -11,7 +11,7 @@ import { fmtDist } from '../boundary';
 import type { ReactNode } from 'react';
 import { CRS_LABEL, GRID_CRS, type GridCrs } from '../../../contracts/geo';
 import type { FeatureInfo, ImportedFile, SourceInfo } from '../../../contracts/external';
-import { Banner, Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../../sdk/ui/kit';
+import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../../sdk/ui/kit';
 import type { SitePart } from '../model';
 import type { EdgeCheck } from '../boundary';
 import type { BalanceRow } from './balance';
@@ -65,7 +65,8 @@ export interface SitePaneModel {
   nudge(de: number, dn: number): void;
   rotate(deg: number): void;
   clearGeo(): void;
-  north: { planDeg: number; mapDeg: number; differs: boolean; rotateToPlan(): void; adopt?(): void } | null;
+  /** Set when a floor plan is connected: its north arrow is the one project north and the building follows it. */
+  north: { planDeg: number } | null;
   facts: { wgs: string; convergence: string; trueNorth: string; zone: string; source?: string } | null;
   geoForm: { crs: GridCrs; e: string; n: string; set(p: Partial<{ crs: GridCrs; e: string; n: string }>): void; save(): void };
   // other sections
@@ -130,13 +131,8 @@ function PlotSection({ m }: { m: SitePaneModel }) {
       <p className="st-meta">The building is not on the map yet. Place it with a click – or draw the plot first.</p>
       <Row><Button variant="primary" aria-pressed={m.tool === 'place'} onClick={() => m.setTool('place')} disabled={ro}>Place by click</Button></Row>
     </section> : <p className="st-empty">Connect a floor plan to see the building on the plot.</p>}
-    {m.north?.differs && <Banner tone="warning">
-      {/* the buttons go under the text: beside it, the narrow pane squeezed the text to one word per line (rebuild bug 9) */}
-      <strong>North on the map differs from the plan</strong> – plan north arrow {n2(m.north.planDeg, 1)}°, building on the map {n2(m.north.mapDeg, 1)}°. Elevation names and the sun follow the plan.
-      <span className="st-row st-row--below">
-        <Button size="sm" onClick={m.north.rotateToPlan} disabled={ro} data-north-rotate="">Rotate to the plan</Button>
-        {m.north.adopt && <Button size="sm" onClick={m.north.adopt} disabled={ro} data-north-adopt="">Use in the plan</Button>}</span>
-    </Banner>}
+    {m.north && m.rotation !== null && <p className="st-meta" data-site-north-source="">
+      North follows the floor plan's north arrow ({n2(m.north.planDeg, 1)}°): one project north for the site plan, the map, the sun and the elevation names. Turning the building here turns the plan's arrow too.</p>}
     {m.edges.length > 0 && <section className="st-sec" aria-labelledby="st-dist-h">
       <h3 id="st-dist-h">Distances to the boundaries</h3>
       <ul className="st-list" data-testid="st-distances">{m.edges.map(d => <li key={`${d.parcel}-${d.edge}`} className={d.warn ? 'warn' : ''} data-edge={d.edge + 1}>
