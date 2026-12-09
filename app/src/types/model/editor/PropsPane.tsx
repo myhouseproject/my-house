@@ -16,7 +16,8 @@ import type { LevelInfo, LevelOpening, LevelRoom, LevelWall } from '../scene/lev
 import { roofFromPayload, type RoofPayload } from '../scene/roof';
 import { kindOfEdges } from '../roofedges';
 import { FLAT_BUILDUP } from '../../../kernel/building/roof';
-import type { RoofEdgeS } from '../model';
+import type { RoofEdgeS, RoofWindow } from '../model';
+import { ROOF_WINDOW_SIZES } from '../roofwindows';
 
 /** Field marker the editor focuses from the on-object toolbar ("Pitch", "Move", "Clear height" …). */
 export const FOCUS_ATTR = 'data-me-focus';
@@ -81,6 +82,56 @@ export interface RoofInput extends Common {
   defaultAxis: 'x' | 'y';
   facts: { ridge?: number; eave?: number; base?: number; area?: number };
   put(r: RoofPayload, level: string, label: string): void;
+  /** Roof windows on this roof (E12-F02-S02), the slopes they can go on, and the windows that do not fit. */
+  windows?: RoofWindow[];
+  windowSides?: RoofWindow['side'][];
+  misfits?: ReadonlySet<string>;
+  nextWindowId?: string;
+  putWindow?(w: RoofWindow, label: string): void;
+  removeWindow?(id: string): void;
+}
+const WINDOW_SIDE: Record<RoofWindow['side'], string> = { S: 'Bottom slope', N: 'Top slope', E: 'Right slope', W: 'Left slope', top: 'Flat roof' };
+const sizeKey = (w: Pick<RoofWindow, 'width_mm' | 'height_mm'>) => `${w.width_mm}x${w.height_mm}`;
+const sizeLabel = (w: number, h: number) => `${w / 10} × ${h / 10} cm`;
+/** The roof windows of one roof: add, slope, size, position, remove. Positions are on the slope, from the eave. */
+function RoofWindows(p: RoofInput) {
+  const ws = p.windows ?? [], sides = p.windowSides ?? [], ro = p.readOnly || !p.putWindow;
+  if (!sides.length && !ws.length) return null;
+  const put = (w: RoofWindow, label: string) => { if (!ro) p.putWindow!(w, label); };
+  const sideOpts = (cur: RoofWindow['side']) => [...new Set([...sides, cur])].map(s => ({ value: s, label: WINDOW_SIDE[s] }));
+  const sizeOpts = (w: RoofWindow) => {
+    const std = ROOF_WINDOW_SIZES.map(([a, b]) => ({ value: `${a}x${b}`, label: sizeLabel(a, b) }));
+    return std.some(o => o.value === sizeKey(w)) ? std : [...std, { value: sizeKey(w), label: sizeLabel(w.width_mm, w.height_mm) }];
+  };
+  const add = () => {
+    const side = sides.includes('S') ? 'S' : sides[0];
+    if (!side || !p.nextWindowId) return;
+    const [w, h] = ROOF_WINDOW_SIZES[0];
+    // next to the last window on that slope (never on top of it)
+    const same = ws.filter(x => x.side === side), along = same.length ? Math.max(...same.map(x => x.along_mm + x.width_mm / 2)) + 400 + w / 2 : 0;
+    put({ id: p.nextWindowId, side, along_mm: Math.round(along), up_mm: side === 'top' ? 0 : 1000, width_mm: w, height_mm: h }, `Roof window ${p.nextWindowId} added`);
+  };
+  return <PropsSection tier="more" kind="roof-windows" title={ws.length ? `Roof windows (${ws.length})` : 'Roof windows'} marked={ws.some(w => p.misfits?.has(w.id))}>
+    {ws.map(w => {
+      const flat = w.side === 'top';
+      return <div key={w.id} data-testid={`me-roofwin-${w.id}`}>
+        <FieldRow label="Roof window" value={<strong>{w.id}</strong>} />
+        {p.misfits?.has(w.id) && <Banner tone="warning">{w.id} does not fit on this slope or overlaps another window, so it is not shown. Move it or pick a smaller size.</Banner>}
+        <Select label="Slope" value={w.side} options={sideOpts(w.side)} disabled={ro}
+          onChange={v => put({ ...w, side: v as RoofWindow['side'], ...(v === 'top' ? { up_mm: 0 } : flat ? { up_mm: 1000 } : {}) }, `Roof window ${w.id}: ${WINDOW_SIDE[v as RoofWindow['side']].toLowerCase()}`)} />
+        <Select label="Size" value={sizeKey(w)} options={sizeOpts(w)} disabled={ro}
+          onChange={v => { const [a, b] = v.split('x').map(Number); put({ ...w, width_mm: a, height_mm: b }, `Roof window ${w.id}: ${sizeLabel(a, b)}`); }} />
+        <NumberField label={flat ? 'Move down' : 'From the eave'} value={w.up_mm} min={flat ? -20000 : 0} max={20000} step={50} locale={p.locale} readOnly={ro}
+          hint={flat ? 'From the middle of the roof; negative moves it up the plan.' : 'Measured up the slope, from the roof edge to the bottom of the window.'}
+          onCommit={v => { const d = Math.round(v); if (d !== w.up_mm) put({ ...w, up_mm: d }, `Roof window ${w.id}: ${flat ? 'moved' : `${d} mm from the eave`}`); }} />
+        <NumberField label={flat ? 'Move right' : 'Move sideways'} value={w.along_mm} min={-20000} max={20000} step={50} locale={p.locale} readOnly={ro}
+          hint={flat ? 'From the middle of the roof; negative moves it left.' : 'From the middle of the slope, to the right seen from outside; negative moves it left.'}
+          onCommit={v => { const d = Math.round(v); if (d !== w.along_mm) put({ ...w, along_mm: d }, `Roof window ${w.id}: moved sideways`); }} />
+        {!ro && p.removeWindow && <Button size="sm" onClick={() => p.removeWindow!(w.id)} data-testid={`me-roofwin-remove-${w.id}`}>Remove {w.id}</Button>}
+      </div>;
+    })}
+    {!ro && sides.length > 0 && <Button size="sm" onClick={add} data-testid="me-roofwin-add">Add a roof window</Button>}
+  </PropsSection>;
 }
 const SIDE_NAME: Record<RoofEdgeS['side'], string> = { N: 'Top side of the plan', E: 'Right side', S: 'Bottom side', W: 'Left side' };
 export function RoofProps(p: RoofInput) {
@@ -114,6 +165,7 @@ export function RoofProps(p: RoofInput) {
       {facts.area !== undefined && <FieldRow label="Roof area" value={<span className="ds-num">{fmtNum(facts.area, locale, 1)} m²</span>} />}
       {facts.ridge !== undefined && <FieldRow label={flat ? 'Top of roof' : 'Ridge height'} value={<span className="ds-num" data-testid="me-ridge">{metres(facts.ridge, locale)}</span>} />}
     </PropsSection>
+    <RoofWindows {...p} />
     {stored.edges && <PropsSection tier="more" kind="roof-sides" marked={r.mixed} title="Slopes per side">
       <FieldList className="ds-flist" rows={stored.edges.map(e => [SIDE_NAME[e.side], `${e.slope ? `${fmtNum(e.pitchDeg, locale, 1)}°` : 'gable end'} · overhang ${fmtNum(e.overhang_mm, locale)} mm`] as [string, string])} />
     </PropsSection>}

@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import type { ApplyContext, Parts } from '../../sdk';
 import { defineCommand, fmtMm, readPart, withPart } from '../../sdk';
-import { MODEL, ModelPart, RoofEdgeS, SavedViewSchema, type ModelLevel, type ModelRoof, type ModelSlab, type ModelStair, type PV, type RoofEdgeS as RoofEdge, type SavedView } from './model';
+import { MODEL, ModelPart, RoofEdgeS, RoofWindow, SavedViewSchema, type ModelLevel, type ModelRoof, type ModelSlab, type ModelStair, type PV, type RoofEdgeS as RoofEdge, type SavedView } from './model';
 
 const part = (parts: Readonly<Parts>): ModelPart => ModelPart.parse(readPart<ModelPart>(parts, MODEL));
 const put = (parts: Readonly<Parts>, p: ModelPart): Parts => withPart(parts, MODEL, p);
@@ -81,8 +81,8 @@ export const putRoof = defineCommand<RoofIn>({
     const edges = p.edges ? (['N', 'E', 'S', 'W'] as const).map(side => { const e = p.edges!.find(x => x.side === side)!; return { side, slope: e.slope, pitchDeg: Math.round(e.pitchDeg * 10) / 10, overhang_mm: Math.round(e.overhang_mm * 10) / 10 }; }) : undefined;
     const roof: ModelRoof = { id: p.id, level: p.level, kind: p.kind, pitchDeg: { value: p.pitchDeg, status: ctx.claim?.status ?? 'project' }, overhang_mm: pv(ctx, p.overhang_mm), ...(p.ridgeAxis ? { ridgeAxis: p.ridgeAxis } : {}), ...(p.footprint ? { footprint: p.footprint } : {}), ...(edges ? { edges } : {}),
       ...(p.buildup_mm !== undefined ? { buildup_mm: Math.round(p.buildup_mm) } : {}), ...(p.parapet_mm !== undefined ? { parapet_mm: Math.round(p.parapet_mm) } : {}) };
-    const m = part(parts);
-    return put(parts, { ...m, roofs: upsert(m.roofs, roof) });
+    const m = part(parts), windows = m.roofs.find(r => r.id === p.id)?.windows;     // re-shaping a roof keeps its windows
+    return put(parts, { ...m, roofs: upsert(m.roofs, windows?.length ? { ...roof, windows } : roof) });
   },
   touches: p => [p.id],
   describe: (p, l) => {
@@ -91,6 +91,43 @@ export const putRoof = defineCommand<RoofIn>({
   },
   examples: () => [{ id: 'RF1', level: 'L1', kind: 'gable' as const, pitchDeg: 40, overhang_mm: 500, ridgeAxis: 'x' as const }, { id: 'RF2', level: 'L0', kind: 'hip' as const, pitchDeg: 30, overhang_mm: 600 },
     { id: 'RF1', level: 'L1', kind: 'gable' as const, pitchDeg: 40, overhang_mm: 500, edges: [{ side: 'N' as const, slope: true, pitchDeg: 40, overhang_mm: 500 }, { side: 'E' as const, slope: false, pitchDeg: 0, overhang_mm: 300 }, { side: 'S' as const, slope: true, pitchDeg: 30, overhang_mm: 800 }, { side: 'W' as const, slope: false, pitchDeg: 0, overhang_mm: 300 }] }],
+});
+
+// ───────────── roof windows (E12-F02-S02) ─────────────
+type RoofWindowIn = { roof: string } & RoofWindow;
+const sideName = (s: RoofWindow['side'], l: 'pl' | 'en') => (s === 'top' ? (l === 'pl' ? 'dach płaski' : 'flat roof') : l === 'pl' ? `połać ${({ N: 'N', E: 'E', S: 'S', W: 'W' })[s]}` : `${s} slope`);
+export const putRoofWindow = defineCommand<RoofWindowIn>({
+  type: 'model.putRoofWindow',
+  schema: RoofWindow.extend({ roof: Id }),
+  update: (_ctx, parts, p) => {
+    const m = part(parts), roof = m.roofs.find(r => r.id === p.roof);
+    if (!roof) throw new Error(`model.putRoofWindow: no roof ${p.roof}`);
+    if (m.roofs.some(r => r.id !== p.roof && (r.windows ?? []).some(w => w.id === p.id))) throw new Error(`model.putRoofWindow: ${p.id} is on another roof`);
+    if ([...m.roofs, ...m.slabs, ...m.stairs, ...m.levels].some(e => e.id === p.id)) throw new Error(`model.putRoofWindow: ${p.id} is already used by another element`);
+    const r = (v: number) => Math.round(v);
+    const w: RoofWindow = { id: p.id, side: p.side, along_mm: r(p.along_mm), up_mm: r(p.up_mm), width_mm: r(p.width_mm), height_mm: r(p.height_mm) };
+    return put(parts, { ...m, roofs: m.roofs.map(x => (x.id === p.roof ? { ...x, windows: upsert(x.windows ?? [], w) } : x)) });
+  },
+  touches: p => [p.roof, p.id],
+  describe: (p, l) => (l === 'pl' ? `Okno dachowe ${p.id} ${p.width_mm / 10}×${p.height_mm / 10} cm (${sideName(p.side, l)})` : `Roof window ${p.id} ${p.width_mm / 10}×${p.height_mm / 10} cm (${sideName(p.side, l)})`),
+  examples: parts => {
+    const m = ModelPart.safeParse(parts[MODEL]);
+    const roof = m.success ? m.data.roofs.find(r => r.kind !== 'flat') : undefined;
+    return roof ? [{ roof: roof.id, id: 'RW1', side: 'S' as const, along_mm: 0, up_mm: 1200, width_mm: 780, height_mm: 1180 }] : [];
+  },
+});
+export const removeRoofWindow = defineCommand<{ roof: string; id: string }>({
+  type: 'model.removeRoofWindow',
+  schema: z.object({ roof: Id, id: Id }),
+  update: (_ctx, parts, p) => {
+    const m = part(parts), roof = m.roofs.find(r => r.id === p.roof);
+    if (!roof?.windows?.some(w => w.id === p.id)) throw new Error(`model.removeRoofWindow: no window ${p.id} on roof ${p.roof}`);
+    const windows = roof.windows.filter(w => w.id !== p.id);
+    return put(parts, { ...m, roofs: m.roofs.map(x => { if (x.id !== p.roof) return x; const { windows: _w, ...rest } = x; return windows.length ? { ...rest, windows } : rest; }) });
+  },
+  touches: p => [p.roof, p.id],
+  describe: (p, l) => (l === 'pl' ? `Usuń okno dachowe ${p.id}` : `Remove roof window ${p.id}`),
+  examples: parts => { const m = ModelPart.safeParse(parts[MODEL]); return m.success ? m.data.roofs.flatMap(r => (r.windows ?? []).map(w => ({ roof: r.id, id: w.id }))).slice(0, 2) : []; },
 });
 
 type StairIn = { id: string; from: string; to: string; kind: ModelStair['kind']; path: [number, number][]; width_mm: number; going_mm: number; risers?: number };
@@ -149,4 +186,4 @@ export const deleteView = defineCommand<{ id: string }>({
   examples: parts => { const m = ModelPart.safeParse(parts[MODEL]); return m.success ? m.data.views.slice(0, 2).map(v => ({ id: v.id })) : []; },
 });
 
-export const commands = [setCut, setSurfaceDatum, setAutoSlabs, putLevel, putSlab, putRoof, putStair, removeElement, saveView, deleteView];
+export const commands = [setCut, setSurfaceDatum, setAutoSlabs, putLevel, putSlab, putRoof, putRoofWindow, removeRoofWindow, putStair, removeElement, saveView, deleteView];

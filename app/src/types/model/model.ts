@@ -32,6 +32,15 @@ export type ModelSlab = z.infer<typeof ModelSlab>;
 /** Per-edge roof definition (R1 E-3, R2): N = min y, S = max y, W = min x, E = max x of the footprint. */
 export const RoofEdgeS = z.object({ side: z.enum(['N', 'E', 'S', 'W']), slope: z.boolean(), pitchDeg: z.number().min(0).max(75), overhang_mm: z.number().min(0).max(3000) });
 export type RoofEdgeS = z.infer<typeof RoofEdgeS>;
+/** A roof window (E12-F02-S02): the slope it sits in (the side it faces; 'top' on a flat roof), the offset of its middle
+ *  sideways from the middle of the slope, the distance up the slope from the eave to its bottom edge (on a flat roof:
+ *  offsets from the middle of the roof, x and y) and its outer frame size. Everything else is derived (roofwindows.ts). */
+export const RoofWindow = z.object({
+  id: Id, side: z.enum(['N', 'E', 'S', 'W', 'top']),
+  along_mm: z.number().min(-50000).max(50000), up_mm: z.number().min(-50000).max(50000),
+  width_mm: z.number().min(300).max(3000), height_mm: z.number().min(300).max(3000),
+});
+export type RoofWindow = z.infer<typeof RoofWindow>;
 export const ModelRoof = z.object({
   id: Id, level: Id, kind: z.enum(['gable', 'hip', 'mono', 'flat']), pitchDeg: PV, overhang_mm: PV,
   ridgeAxis: z.enum(['x', 'y']).optional(), footprint: LoopS.optional(),
@@ -39,6 +48,7 @@ export const ModelRoof = z.object({
   // flat roof (rebuild bug 7): build-up above the wall plate / ceiling slab (membrane, insulation to falls; default
   // 300) and a parapet rising above the finished roof (0 / absent: none; the outer walls carried up)
   buildup_mm: z.number().min(0).max(1500).optional(), parapet_mm: z.number().min(0).max(3000).optional(),
+  windows: z.array(RoofWindow).max(50).optional(),           // roof windows set into its planes
 });
 export type ModelRoof = z.infer<typeof ModelRoof>;
 export const ModelStair = z.object({

@@ -34,6 +34,7 @@ import { useSavedViews } from './useSavedViews';
 import { ViewCube } from './ViewCube';
 import { buildModelChrome, type CameraView, type Layout, type Tool } from './chrome';
 import { objectActions, type FocusField, type SelKind } from './objectActions';
+import { nextRoofWindowId, sidesOf } from '../roofwindows';
 import { FOCUS_ATTR, effectiveRoof, OpeningProps, PartProps, RoofProps, RoomProps, SurfaceProps, ToolProps, WallProps } from './PropsPane';
 import { ModelList } from './ListPane';
 
@@ -151,7 +152,8 @@ export default function ModelEditor(props: EditorProps) {
   const selRoute: RouteCheck = readOnly ? READ_ONLY_ROUTE : canRoute(props, selOwner);
   const ownPrefix = `${ws}/${myId}#`;
   const ownSel = selUrn?.startsWith(ownPrefix) ? selUrn.slice(ownPrefix.length) : selItem?.owner === myId ? selItem.element : null;
-  const selRoof = ownSel ? own?.roofs.find(r => r.id === ownSel) : undefined;
+  // a picked roof window selects its roof (its windows are edited in the roof's Properties)
+  const selRoof = ownSel ? own?.roofs.find(r => r.id === ownSel || (r.windows ?? []).some(w => w.id === ownSel)) : undefined;
   /** What a stored roof really is (per-side slopes win over kind / pitch / overhang). */
   const effRoof = (r: NonNullable<typeof own>['roofs'][number]) => effectiveRoof(payloadOfRoof(r as Parameters<typeof payloadOfRoof>[0]));
   const roofWords = (r: NonNullable<typeof own>['roofs'][number]) => { const e = effRoof(r); return e.mixed ? 'different slopes per side' : e.kind === 'flat' ? 'flat' : `${e.kind === 'hip' ? 'hip' : e.kind === 'mono' ? 'mono-pitch' : 'gable'}, ${e.pitchDeg}°`; };
@@ -580,7 +582,9 @@ export default function ModelEditor(props: EditorProps) {
     whyNot: selRoute.ok ? undefined : routeExplanation(selRoute, t),
     focusField, fitSelection: frameSel, clear: () => select([]), openOwner,
     edit: () => { if (selKind === 'slab' && ownSel) { loadSlab(ownSel); chooseTool('slab'); } else if (selKind === 'stair' && ownSel) { loadStair(ownSel); chooseTool('stair'); } },
-    remove: ownSel && (selKind === 'roof' || selKind === 'slab' || selKind === 'stair') ? () => removeOwn(selKind, ownSel) : undefined,
+    // a picked roof window is removed on its own; its roof stays
+    remove: ownSel && selKind === 'roof' && selRoof && selRoof.id !== ownSel ? () => put('model.removeRoofWindow', { roof: selRoof.id, id: ownSel }, `Roof window ${ownSel} removed`)
+      : ownSel && (selKind === 'roof' || selKind === 'slab' || selKind === 'stair') ? () => removeOwn(selKind, selKind === 'roof' && selRoof ? selRoof.id : ownSel) : undefined,
   });
   const showToolbar = tool === 'select' && !pending && dragDelta === null && heightDrag === null && !pickStart;
 
@@ -598,6 +602,12 @@ export default function ModelEditor(props: EditorProps) {
       ridge: b?.ridge_mm, base, eave: base !== undefined && e ? base - e.overhang * tan : undefined,
       area: planArea !== undefined ? planArea / Math.cos(Math.atan(tan)) : undefined,
     };
+  };
+  /** The slopes a window can go on, read from the published roof planes (per-side roofs: the exact ones). */
+  const roofWindowMisfits = new Set(((outputs.building as { problems?: { code: string; elements: string[] }[] } | undefined)?.problems ?? []).filter(p => p.code.startsWith('roof-window-')).flatMap(p => p.elements));
+  const roofWindowSides = (id: string) => {
+    const b = (outputs.building as { roofs?: { urn: string; planes?: { outline: [number, number][]; eq: [number, number, number] }[] }[] } | undefined)?.roofs?.find(x => x.urn.endsWith(`#${id}`));
+    return sidesOf((b?.planes ?? []).map(p => ({ plan: p.outline, eq: p.eq })));
   };
   const routed = (ctxRO: boolean) => ({
     ownerLabel: ownerLabel(selOwner), canEdit: selRoute.ok, whyNot: selRoute.ok ? undefined : routeExplanation(selRoute, t), openOwner,
@@ -638,7 +648,9 @@ export default function ModelEditor(props: EditorProps) {
     if (selRoof) {
       const roofAxis = (id: string) => { const lv = levelById(id) ?? topLevel; return defaultRidgeAxis(lv ? levelExtent(lv) : null); };
       const payload = payloadOfRoof(selRoof as Parameters<typeof payloadOfRoof>[0]);
-      return <RoofProps key={selRoof.id} {...c} roof={{ ...payload, level: selRoof.level }} levels={levels} defaultAxis={roofAxis(selRoof.level)} facts={roofFacts(selRoof.id)} put={putRoof} />;
+      return <RoofProps key={selRoof.id} {...c} roof={{ ...payload, level: selRoof.level }} levels={levels} defaultAxis={roofAxis(selRoof.level)} facts={roofFacts(selRoof.id)} put={putRoof}
+        windows={selRoof.windows ?? []} misfits={roofWindowMisfits} windowSides={roofWindowSides(selRoof.id)} nextWindowId={nextRoofWindowId(own?.roofs ?? [])}
+        putWindow={(w, label) => put('model.putRoofWindow', { roof: selRoof.id, ...w }, label)} removeWindow={id => put('model.removeRoofWindow', { roof: selRoof.id, id }, `Roof window ${id} removed`)} />;
     }
     if (sel?.wall) return <WallProps key={selUrn} {...c} {...routed(ctx.readOnly)} wall={sel.wall} level={sel.level} drag={dragDelta} move={moveWall}
       thickness={v => request(selOwner, 'floorplan.setThickness', { wall: sel.wall!.id, value: v }, { status: sel.wall!.status, label: `Wall ${sel.wall!.id}: thickness ${v} mm` })} />;

@@ -34,7 +34,8 @@ export const TWO_STOREY_MODEL: ModelPart = {
   cut_mm: null, surfaceDatum: 'core', autoSlabs: true,
   levels: [{ id: 'L1', name: 'Poddasze', elevation_mm: { value: 2950, status: 'project' }, ceiling_mm: { value: 2400, status: 'project' }, wallTop_mm: { value: 1200, status: 'project' } }],
   slabs: [],
-  roofs: [{ id: 'RF1', level: 'L1', kind: 'gable', pitchDeg: { value: 40, status: 'project' }, overhang_mm: { value: 500, status: 'assumed' }, ridgeAxis: 'x' }],
+  roofs: [{ id: 'RF1', level: 'L1', kind: 'gable', pitchDeg: { value: 40, status: 'project' }, overhang_mm: { value: 500, status: 'assumed' }, ridgeAxis: 'x',
+    windows: [{ id: 'RW1', side: 'S', along_mm: 0, up_mm: 1000, width_mm: 780, height_mm: 1180 }] }],
   stairs: [{ id: 'ST1', from: 'L0', to: 'L1', kind: 'straight', path: [[700, 900], [700, 4800]], width_mm: { value: 900, status: 'project' }, going_mm: { value: 260, status: 'project' } }],
   views: [],
 };

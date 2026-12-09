@@ -7,6 +7,7 @@ import type { SolvedRoofEx } from '../../kernel/building/roof';
 import type { Assembly } from './compute';
 import type { ModelPart, P2, RoofEdgeS } from './model';
 import { edgeRoof } from './roofedges';
+import { placeRoofWindows, roofPlanesOf } from './roofwindows';
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const centre = (pts: P[]): P => [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
@@ -14,6 +15,7 @@ const same = (a: P[], b: P[]) => a.length === b.length && a.every((p, i) => Math
 
 export function roofPlanDrawing(a: Assembly, part?: ModelPart, scale = 100): Drawing {
   const edgesOf = new Map<string, RoofEdgeS[]>((part?.roofs ?? []).filter(r => r.edges).map(r => [r.id, r.edges!]));
+  const windowsOf = new Map((part?.roofs ?? []).filter(r => r.windows?.length).map(r => [r.id, r.windows!]));
   const b = new DrawingBuilder('rf'), pm = (mm: number) => mm * scale;
   b.layer('roof', 'Roof').layer('walls', 'Walls below').layer('notes', 'Notes');
   for (const L of a.building.levels) for (const r of L.roofs as SolvedRoofEx[]) {
@@ -40,6 +42,13 @@ export function roofPlanDrawing(a: Assembly, part?: ModelPart, scale = 100): Dra
       b.line('notes', tail, head, 'thin', { pick });
       b.polygon('notes', [head, [head[0] - d[0] * pm(2) + side[0] * pm(0.8), head[1] - d[1] * pm(2) + side[1] * pm(0.8)], [head[0] - d[0] * pm(2) - side[0] * pm(0.8), head[1] - d[1] * pm(2) - side[1] * pm(0.8)]].map(p => [r1(p[0]), r1(p[1])] as P), { pen: 'thin', fill: '#000', cat: 'annotation' });
       b.text('notes', [r1(c[0] + side[0] * pm(2.5)), r1(c[1] + side[1] * pm(2.5))], `${Math.round((Math.atan(slope) * 180) / Math.PI)}°`, { size: 2.2, pick });
+    }
+    // roof windows: the frame outline with a diagonal cross, and the mark
+    if (windowsOf.has(r.id)) for (const w of placeRoofWindows(r.id, roofPlanesOf(r, edges), windowsOf.get(r.id)!).placed) {
+      const wp = a.urn(L.level.id, w.id), q = w.plan as P[];
+      b.polygon('roof', q, { pen: 'outline', pick: wp, cat: 'openings' });
+      b.line('roof', q[0], q[2], 'thin', { pick: wp }); b.line('roof', q[1], q[3], 'thin', { pick: wp });
+      b.text('notes', [r1(w.centre[0]), r1(w.centre[1] - pm(1) - (w.height_mm / 2))], `${w.id} ${w.width_mm / 10}×${w.height_mm / 10}`, { size: 2, pick: wp });
     }
     if (r.kind === 'flat') {
       const c = centre((r.parapet?.inner ?? edge) as P[]);
