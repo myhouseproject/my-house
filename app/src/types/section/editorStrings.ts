@@ -34,7 +34,7 @@ export const SE = {
   'p.fDepth': { en: 'Footing depth below ground', pl: 'Posadowienie poniżej terenu' }, 'p.fWidth': { en: 'Footing width', pl: 'Szerokość ławy' }, 'p.fHeight': { en: 'Footing height', pl: 'Wysokość ławy' },
   'p.covering': { en: 'Roof covering with battens', pl: 'Pokrycie z łatami' }, 'p.rafters': { en: 'Rafters', pl: 'Krokwie' }, 'p.insulation': { en: 'Insulation under the rafters', pl: 'Wełna pod krokwiami' },
   'p.line': 'Section line (plan coordinates)', 'p.ax': 'Start X', 'p.ay': 'Start Y', 'p.bx': 'End X', 'p.by': 'End Y',
-  'p.north': 'Project north', 'p.northVal': '{deg}° (set in the floor plan)', 'p.shownAt': 'Shown at', 'p.units': 'Drawing units',
+  'p.north': 'Project north', 'p.northVal': '{deg}° (set in the floor plan)', 'p.northOwn': 'This part still holds its own north ({deg}°) from an older version. It is not used: elevations follow the floor plan north. Change north in the floor plan.', 'p.shownAt': 'Shown at', 'p.units': 'Drawing units',
 } satisfies Record<string, Text>;
 
 export type SeKey = keyof typeof SE;

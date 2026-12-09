@@ -130,10 +130,12 @@ function PlotSection({ m }: { m: SitePaneModel }) {
       <p className="st-meta">The building is not on the map yet. Place it with a click – or draw the plot first.</p>
       <Row><Button variant="primary" aria-pressed={m.tool === 'place'} onClick={() => m.setTool('place')} disabled={ro}>Place by click</Button></Row>
     </section> : <p className="st-empty">Connect a floor plan to see the building on the plot.</p>}
-    {m.north?.differs && <Banner tone="warning" action={<span className="st-row">
-      <Button size="sm" onClick={m.north.rotateToPlan} disabled={ro} data-north-rotate="">Rotate to the plan</Button>
-      {m.north.adopt && <Button size="sm" onClick={m.north.adopt} disabled={ro} data-north-adopt="">Use in the plan</Button>}</span>}>
+    {m.north?.differs && <Banner tone="warning">
+      {/* the buttons go under the text: beside it, the narrow pane squeezed the text to one word per line (rebuild bug 9) */}
       <strong>North on the map differs from the plan</strong> – plan north arrow {n2(m.north.planDeg, 1)}°, building on the map {n2(m.north.mapDeg, 1)}°. Elevation names and the sun follow the plan.
+      <span className="st-row st-row--below">
+        <Button size="sm" onClick={m.north.rotateToPlan} disabled={ro} data-north-rotate="">Rotate to the plan</Button>
+        {m.north.adopt && <Button size="sm" onClick={m.north.adopt} disabled={ro} data-north-adopt="">Use in the plan</Button>}</span>
     </Banner>}
     {m.edges.length > 0 && <section className="st-sec" aria-labelledby="st-dist-h">
       <h3 id="st-dist-h">Distances to the boundaries</h3>

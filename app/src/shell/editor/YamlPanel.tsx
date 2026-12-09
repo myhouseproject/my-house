@@ -80,6 +80,7 @@ export function YamlPanel({ lc, plugin, readOnly }: { lc: LoadedComponent; plugi
       if (rx.transact) rx.transact(`YAML: ${path}`, cmd, { mode: 'yaml', source: path });
       else runtime.transact(`YAML: ${path}`, cmd as never);
       setMsg(t('Zastosowano – jedna zmiana (Cofnij: Ctrl Z).', 'Applied – one change (Undo: Ctrl Z).'));
+      requestAnimationFrame(() => ta.current?.focus());   // the Apply button turns disabled: keep focus in the dialog
     } catch (e) { setMsg((e as Error).message); }
   };
   return (

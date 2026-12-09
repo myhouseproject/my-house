@@ -4,7 +4,7 @@ import { snapCut } from './compute';
 import type { Drawing } from '../../sdk/drawing';
 import section from './index';
 import { SectionPart, migrateSectionV1 } from './model';
-import { building, buildingAxis, elevationBearing, elevationDrawing, lineIntervals, markText, minus, projectNorth, viewDir } from './compute';
+import { building, buildingAxis, effectiveCut, ownNorthIgnored, sectionDrawing, elevationBearing, elevationDrawing, lineIntervals, markText, minus, projectNorth, viewDir } from './compute';
 import { applyCommand } from '../../sdk';
 
 describe('section (E17-F01-S01)', () => {
@@ -85,6 +85,39 @@ describe('section (E17-F01-S01)', () => {
     for (const [axis, north] of [[0.003, 315.003], [0, 45], [10, 55], [0, -45]]) {
       expect(new Set((['N', 'E', 'S', 'W'] as const).map(d => Math.round(elevationBearing(d, north, axis))) ).size).toBe(4);
     }
+  });
+  it("says when the section's own (deprecated) north is ignored (rebuild bug 10)", () => {
+    expect(ownNorthIgnored(0, 79.7)).toBe(false);
+    expect(ownNorthIgnored(79.7, 79.7)).toBe(false);
+    expect(ownNorthIgnored(-280.3, 79.7)).toBe(false);
+    expect(ownNorthIgnored(90, 79.7)).toBe(true);
+  });
+  it('Flip view direction mirrors the section (rebuild bug 8)', async () => {
+    const [c] = (await section.fixtures!()).cases;
+    const part = SectionPart.parse(c.component.parts['section.yaml']);
+    const B = building(c.inputs as never);
+    const cutX = (flip: boolean) => {
+      const d = sectionDrawing({ ...part, flip }, B);
+      return d.items.filter(i => i.layer === 'cut' && i.pick).map(i => { const xs = i.points.map(p => p[0]); return [Math.round(Math.min(...xs)), Math.round(Math.max(...xs))] as const; });
+    };
+    const a = cutX(false), f = cutX(true);
+    expect(a.length).toBeGreaterThan(0);
+    const cut = (part.cut ?? effectiveCut(part, B))!, L = Math.round(Math.hypot(cut.b[0] - cut.a[0], cut.b[1] - cut.a[1]));
+    const mirrored = a.map(([x0, x1]) => `${L - x1},${L - x0}`).sort(), flipped = f.map(([x0, x1]) => `${x0},${x1}`).sort();
+    expect(flipped).toEqual(mirrored);
+  });
+  it('level labels stay left of everything drawn when the cut line runs past the building (rebuild bug 15)', async () => {
+    const [c] = (await section.fixtures!()).cases;
+    const part = SectionPart.parse(c.component.parts['section.yaml']);
+    const B = building(c.inputs as never);
+    const cut = effectiveCut(part, B)!;
+    const L = Math.hypot(cut.b[0] - cut.a[0], cut.b[1] - cut.a[1]), u = [(cut.b[0] - cut.a[0]) / L, (cut.b[1] - cut.a[1]) / L];
+    const long = { a: [cut.a[0] - u[0] * 6000, cut.a[1] - u[1] * 6000] as [number, number], b: [cut.b[0] + u[0] * 6000, cut.b[1] + u[1] * 6000] as [number, number] };
+    const d = sectionDrawing({ ...part, cut: long }, B);
+    const drawnMin = Math.min(...d.items.filter(i => i.layer === 'beyond' || i.layer === 'cut').flatMap(i => i.points.map(p => p[0])));
+    const marks = d.items.filter(i => i.layer === 'levels' && i.kind === 'text');
+    expect(marks.length).toBeGreaterThan(0);
+    for (const m of marks) expect(m.points[0][0]).toBeLessThan(drawnMin);
   });
   it('view templates change categories, weights and scale (E17-F01-S03)', async () => {
     const [, e] = (await section.fixtures!()).cases;

@@ -12,7 +12,7 @@ import { frameOf, readPart } from '../../sdk';
 import { useEditorChrome } from '../../sdk/frame';
 import { Button, FieldList, Input, NumberField, PropsSection, Select, StateView, Checkbox } from '../../sdk/ui/kit';
 import { VIEW_TEMPLATES, drawingExtents, drawingPage, pageToSvg, type Drawing, type P } from '../../sdk/drawing';
-import { building, DIR_NAME, elevTitle, projectNorth, snapCut, type Dir } from './compute';
+import { building, DIR_NAME, elevTitle, ownNorthIgnored, projectNorth, snapCut, type Dir } from './compute';
 import { defaultCut } from './roof';
 import { SECTION, SectionPart } from './model';
 import { tr, type SeKey } from './editorStrings';
@@ -184,6 +184,8 @@ function SectionProps({ t, part, cut, readOnly, mode, dispatch, north, scale }: 
     </PropsSection>
     <PropsSection tier="technical" mode={mode}>
       <FieldList className="ds-flist" rows={[[t('p.north'), t('p.northVal', { deg: Math.round(north * 10) / 10 })], [t('p.shownAt'), `1:${scale}`], [t('p.units'), part.units]]} />
+      {/* rebuild bug 10: a north set in the section before B5 was dropped silently – say so where north is shown */}
+      {ownNorthIgnored(part.northDeg, north) && <p className="ds-hint" role="note">{t('p.northOwn', { deg: Math.round(part.northDeg * 10) / 10 })}</p>}
     </PropsSection>
   </div>;
 }

@@ -17,6 +17,7 @@
 .st-busy { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-pill); padding: 6px 14px; box-shadow: var(--float-shadow); font-size: 13px; }
 .st-start { position: absolute; left: 12px; top: 12px; max-width: min(460px, calc(100% - 24px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-card); box-shadow: var(--float-shadow); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .st-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.st-row--below { margin-top: 8px; }
 
 /* Properties / List pane content */
 .st-pane { display: flex; flex-direction: column; gap: 0; font-size: 13px; min-width: 0; }
