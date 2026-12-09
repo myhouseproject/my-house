@@ -87,6 +87,14 @@ describe('roofs (E11-F02-S06)', () => {
     expect(area(r.outline)).toBe(area(r.wallPlate));
     expect(r.ridge.v).toBe(r.base + 400);
   });
+  it('flat roof: a bay narrower than two parapets gives no parapet and a problem (never a folded inset)', () => {
+    const bay: Pt[] = [[0, 0], [10000, 0], [10000, 8000], [5300, 8000], [5300, 8400], [4700, 8400], [4700, 8000], [0, 8000]];
+    const res = solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600, footprint: bay }), top);
+    expect(res.roof.parapet).toBeUndefined();
+    expect(res.problems.map(p => p.code)).toContain('roof-parapet');
+    const ok = solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600, footprint: bay.filter((_, i) => i < 3 || i > 6) }), top);
+    expect(ok.roof.parapet).toBeDefined();
+  });
   it('gable ridge height = wall plate + half span × tan(pitch)', () => {
     const r = solveRoof(roof('gable'), top).roof;
     expect(r.base).toBe(3050 + 1200);

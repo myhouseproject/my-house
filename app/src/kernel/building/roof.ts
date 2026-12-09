@@ -52,7 +52,15 @@ export function solveRoof(roof: KRoof, plan: PlanSolution, opts: { base?: number
   const outerWalls = plan.walls.filter(w => w.kind === 'exterior').map(w => w.thickness.v).sort((x, y) => x - y);
   const thk = outerWalls.length ? outerWalls[Math.floor(outerWalls.length / 2)] : 250;
   const inner = parH > 0 && W.length >= 3 ? offset(W, -thk) : [];
-  const parapet = inner.length >= 3 && area(inner) > 1 ? { outer: W, inner, top: q(base + buildup + parH), thickness: thk } : undefined;
+  // an inset folds over itself where the outline is narrower than two parapets (a bay, a small footprint): an edge of
+  // the inset then runs against its outer edge – no parapet then, and a problem says why
+  const Wn = ccw(simplify(W));
+  const folded = inner.length !== Wn.length || inner.some((a, i) => {
+    const b = inner[(i + 1) % inner.length], c = Wn[i], d = Wn[(i + 1) % Wn.length];
+    return (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) <= 0;
+  });
+  if (parH > 0 && inner.length && folded) problems.push(problem('roof-parapet', 'warning', `Roof ${roof.id}: the outline is too narrow in places for a ${Math.round(thk)} mm parapet – drawn without it`, `Dach ${roof.id}: obrys miejscami za wąski na attykę ${Math.round(thk)} mm – narysowano bez niej`, [roof.id]));
+  const parapet = !folded && inner.length >= 3 && area(inner) > 1 ? { outer: W, inner, top: q(base + buildup + parH), thickness: thk } : undefined;
   const F = parapet ? inner : W.length >= 3 ? offset(W, o) : [];
   const planes: RoofPlane[] = [], gables: P3[][] = [];
   const status = weakestStatus(statuses);

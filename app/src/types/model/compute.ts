@@ -117,7 +117,8 @@ export function ridgeAxisOfPlanes(planes: { eq: [number, number, number] | numbe
   return null;
 }
 function roofShape(r: SolvedRoofEx, edges: RoofEdgeS[] | undefined, stored?: 'x' | 'y') {
-  const exact = edges && r.wallPlate?.length >= 3 ? edgeRoof(r.wallPlate as P2[], r.base, edges) : null;
+  // a flat roof with its build-up: the kernel's planes are the finished roof (edgeRoof would put it on the wall plate)
+  const exact = edges && r.wallPlate?.length >= 3 && !(r.kind === 'flat' && r.buildup !== undefined) ? edgeRoof(r.wallPlate as P2[], r.base, edges) : null;
   const planes = (exact?.planes ?? r.planes ?? []).map(p => ({ outline: p.plan as P2[], eq: p.eq.map(v => round(v, 9)) as [number, number, number] }));
   const [x0, y0, x1, y1] = r.wallPlate?.length ? bboxOf(r.wallPlate as P2[]) : bboxOf(r.outline as P2[]);
   const k = edges ? kindOfEdges(edges) : undefined;
