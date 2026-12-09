@@ -25,4 +25,11 @@ describe('roof plan drawing (rebuild bug 3)', () => {
     expect(d.items.some(i => i.kind === 'text' && /Flat roof, build-up 33 cm/.test(i.text ?? ''))).toBe(true);
     expect(d.items.some(i => i.kind === 'text' && /°$/.test(i.text ?? ''))).toBe(false);
   });
+  it('a per-side roof: the exact slopes and pitches, not the kernel\'s closest single kind', () => {
+    const edges = [{ side: 'N' as const, slope: true, pitchDeg: 30, overhang_mm: 500 }, { side: 'E' as const, slope: false, pitchDeg: 0, overhang_mm: 300 },
+      { side: 'S' as const, slope: true, pitchDeg: 45, overhang_mm: 500 }, { side: 'W' as const, slope: false, pitchDeg: 0, overhang_mm: 300 }];
+    const d = roofPlanDrawing(asm('hip'), { roofs: [{ id: 'RF', edges }] } as never);
+    expect(d.items.filter(i => i.layer === 'roof' && i.pen === 'thin')).toHaveLength(2);
+    expect(d.items.filter(i => i.kind === 'text').map(i => i.text).sort()).toEqual(['30°', '45°']);
+  });
 });

@@ -194,7 +194,7 @@ export const outputs: Record<string, OutputDef> = {
   levelDefs: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => levelDefs(asm(c, parts, inputs), settings(parts)) },
   building: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => geometryBuilding(asm(c, parts, inputs), settings(parts)) },
   // rebuild bug 3: the roof plan placed on sheets
-  roofPlan: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => roofPlanDrawing(asm(c, parts, inputs)) },
+  roofPlan: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => roofPlanDrawing(asm(c, parts, inputs), settings(parts)) },
 };
 
 /** One broken element (a room or slab whose outline collapsed to < 3 points while the plan is being edited) must not
