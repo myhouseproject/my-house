@@ -24,11 +24,12 @@ import { declutterLabels, labelWidth } from '../scene/labels';
 import { heightCommand, roomHeights, snapHeight, type HeightScope } from '../scene/heights';
 import { canRoute, ownerParamStatus, routeCommand, routeExplanation, type ModelCommands, type PlanCommands, type PlanCommandType, type Pt, type RouteCheck } from '../scene/routing';
 import { risersFor, stairFromModel, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
+import { railingGhost } from '../scene/railghost';
 import { fovOfLens, lensOfFov, type SavedView } from '../scene/views';
 import { ModelViewer, deviceTier, prefersReducedMotion, type Tier } from '../scene/viewer';
 import { SitePanel, useTilesBackdrop } from './SitePanel';
 import { DEFAULT_UNDULATION_M, hasSiteContext, siteContextFromInputs, withContext } from '../scene/site';
-import { SectionPanel, SlabPanel, StairPanel, ViewsPanel } from './Panels';
+import { RailingPanel, SectionPanel, SlabPanel, StairPanel, ViewsPanel, type RailingDraft } from './Panels';
 import { Plan2D } from './Plan2D';
 import { useSavedViews } from './useSavedViews';
 import { ViewCube } from './ViewCube';
@@ -345,8 +346,9 @@ export default function ModelEditor(props: EditorProps) {
   const topLevel = levels[levels.length - 1] ?? null;
   const [slab, setSlab] = useState<(SlabDraft & { loop?: Pt[] }) | null>(null);
   const [stair, setStair] = useState<StairDraft | null>(null);
+  const [railing, setRailing] = useState<RailingDraft | null>(null);
   const [pickStart, setPickStart] = useState(false);
-  const ownIds = own ? [...own.roofs, ...own.slabs, ...own.stairs].map(x => x.id) : [];
+  const ownIds = own ? [...own.roofs.flatMap(r => [r, ...(r.windows ?? [])]), ...own.slabs, ...own.stairs, ...(own.railings ?? [])].map(x => x.id) : [];
   const heightFrom = (from: string, to?: string) => {
     const a = levels.find(l => l.id === from), b = levels.find(l => l.id === to);
     return a && b ? b.elevation - a.elevation : floorToFloor(levels, from);
@@ -356,11 +358,14 @@ export default function ModelEditor(props: EditorProps) {
     const l = planLevel ?? levels[0], ext = (l && levelExtent(l)) ?? [0, 0, 4000, 4000], next = l ? levels[levels.indexOf(l) + 1] : undefined;
     return { id: nextId('ST', ownIds), from: l?.id ?? 'L0', to: next?.id ?? '', kind: 'straight', start: [Math.round((ext[0] + ext[2]) / 20) * 10, Math.round((ext[1] + ext[3]) / 20) * 10], dir: '+x', turn: 'left', width: 1000, going: 280, risers: risersFor(l ? heightFrom(l.id, next?.id) : 2900) };
   };
+  const newRailing = (): RailingDraft => ({ id: nextId('RL', ownIds), level: (planLevel ?? levels[levels.length - 1])?.id ?? 'L0', path: [], height: 1100, infill: 'bars' });
+  const loadRailing = (id: string | null) => { const r = id && own?.railings?.find(x => x.id === id); setRailing(r ? { id: r.id, level: r.level, path: r.path.map(p => [p[0], p[1]] as [number, number]), height: r.height_mm, infill: r.infill } : newRailing()); };
   const loadSlab = (id: string | null) => { const r = id && own?.slabs.find(x => x.id === id); setSlab(r ? slabFromModel(r) : newSlab()); };
   const loadStair = (id: string | null) => { const r = id && own?.stairs.find(x => x.id === id); setStair(r ? stairFromModel(r, risersFor(heightFrom(r.from, r.to))) : newStair()); };
   useEffect(() => {
     if (tool === 'slab' && !slab) loadSlab(own?.slabs[0]?.id ?? null);
     if (tool === 'stair' && !stair) loadStair(own?.stairs[0]?.id ?? null);
+    if (tool === 'railing' && !railing) loadRailing(null);
     if (tool !== 'stair') setPickStart(false);
   }, [tool]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -369,6 +374,7 @@ export default function ModelEditor(props: EditorProps) {
     if (!ownSel || !own) return;
     if (own.slabs.some(r => r.id === ownSel)) { loadSlab(ownSel); setTool('slab'); }
     else if (own.stairs.some(r => r.id === ownSel)) { loadStair(ownSel); setTool('stair'); }
+    else if (own.railings?.some(r => r.id === ownSel)) { loadRailing(ownSel); setTool('railing'); }
   }, [selUrn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const levelById = (id: string | undefined) => levels.find(l => l.id === id);
@@ -381,6 +387,9 @@ export default function ModelEditor(props: EditorProps) {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const savedSlab = slab && own?.slabs.find(r => r.id === slab.id);
   const slabDirty = !!slabCheck?.ok && (!savedSlab || !same(slabCheck.slab, slabPutOf(slabFromModel(savedSlab))));
+  const savedRailing = railing && own?.railings?.find(r => r.id === railing.id);
+  const railingPut = railing && railing.path.length >= 2 ? { id: railing.id, level: railing.level, path: railing.path, height_mm: Math.round(railing.height), infill: railing.infill } : null;
+  const railingDirty = !!railingPut && (!savedRailing || !same(railingPut, { id: savedRailing.id, level: savedRailing.level, path: savedRailing.path, height_mm: savedRailing.height_mm, infill: savedRailing.infill }));
   const stairCheck = stair ? stairPayload(stair) : null;
   const savedStair = stair && own?.stairs.find(r => r.id === stair.id);
   const stairDirty = !!stairCheck?.ok && (!savedStair || !same(stairCheck.stair, stairPutOf(stairFromModel(savedStair, stairCheck.stair.risers ?? 0))));
@@ -396,8 +405,10 @@ export default function ModelEditor(props: EditorProps) {
       } else v.setGhost(null, ext ? [{ min: [mmToM(ext[0]), mmToM(ext[1]), mmToM(z0)], max: [mmToM(ext[2]), mmToM(ext[3]), mmToM(z1)] }] : []);
     } else if (tool === 'stair' && stair && stairLevel && stairHeight > 0 && stairDirty) {
       v.setGhost(null, stairPreview(stair, stairLevel.elevation, stairHeight));
+    } else if (tool === 'railing' && railing && railing.path.length && (railingDirty || railing.path.length < 2)) {
+      v.setGhost(null, railingGhost(railing, levelById(railing.level)?.elevation ?? 0));
     } else v.setGhost(null);
-  }, [tool, slab, stair, slabLevel, stairLevel, stairHeight, slabRoom, slabDirty, stairDirty, gen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tool, slab, stair, railing, slabLevel, stairLevel, stairHeight, slabRoom, slabDirty, stairDirty, railingDirty, gen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const put = <K extends keyof ModelCommands>(type: K, payload: ModelCommands[K], label: string) => {
     if (readOnly) return;
@@ -407,9 +418,10 @@ export default function ModelEditor(props: EditorProps) {
   const putRoof = (r: RoofPayload, level: string, label: string) => put('model.putRoof', toPutRoof(r, level), label);
   const applySlab = () => { if (slab && slabCheck?.ok) put('model.putSlab', slabCheck.slab, `Slab ${slab.id} saved`); };
   const applyStair = () => { if (stair && stairCheck?.ok) put('model.putStair', stairCheck.stair, `Stair ${stair.id} saved`); };
-  const removeOwn = (kind: 'roof' | 'slab' | 'stair', id: string) => {
-    put('model.removeElement', { kind, id }, `${kind === 'roof' ? 'Roof' : kind === 'slab' ? 'Slab' : 'Stair'} ${id} deleted`);
-    if (kind === 'slab') setSlab(null); if (kind === 'stair') setStair(null);
+  const applyRailing = () => { if (railingPut) put('model.putRailing', railingPut, `Railing ${railingPut.id} saved`); };
+  const removeOwn = (kind: 'roof' | 'slab' | 'stair' | 'railing', id: string) => {
+    put('model.removeElement', { kind, id }, `${{ roof: 'Roof', slab: 'Slab', stair: 'Stair', railing: 'Railing' }[kind]} ${id} deleted`);
+    if (kind === 'slab') setSlab(null); if (kind === 'stair') setStair(null); if (kind === 'railing') setRailing(null);
     select([]); setTool('select');
   };
 
@@ -439,10 +451,18 @@ export default function ModelEditor(props: EditorProps) {
     setTool('select'); select([ownUrn(first.id)]); focusField('shape');
   };
 
+  /** A clicked corner of the railing being drawn (plan mm); a click on the last point is ignored. */
+  const addRailingPoint = (q: Pt) => setRailing(r => {
+    if (!r) return r;
+    const last = r.path[r.path.length - 1];
+    return last && Math.hypot(q[0] - last[0], q[1] - last[1]) < 50 ? r : { ...r, path: [...r.path, [q[0], q[1]]] };
+  });
+
   // ---------- pointer handlers (kept current through a ref) ----------
   handlers.current = {
     pick: (i, p, e) => {
       if (pickStart && stair && p) { setStair({ ...stair, start: [Math.round(p[0] * 100) * 10, Math.round(p[1] * 100) * 10] }); setPickStart(false); return; }
+      if (tool === 'railing' && railing && p && !readOnly) { addRailingPoint([Math.round(p[0] * 100) * 10, Math.round(p[1] * 100) * 10]); return; }
       if (!i) { if (!e.shift && !e.ctrl) select([]); return; }
       if (e.shift || e.ctrl) select(selection.includes(i.pick) ? selection.filter(x => x !== i.pick) : [...selection, i.pick]);
       else select([i.pick]);
@@ -565,6 +585,8 @@ export default function ModelEditor(props: EditorProps) {
       if (own.roofs.some(r => r.id === id)) return `Roof ${id}`;
       if (own.slabs.some(r => r.id === id) || id.startsWith('SL-')) return `Slab ${id}`;
       if (own.stairs.some(r => r.id === id)) return `Stair ${id}`;
+      if (own.railings?.some(r => r.id === id)) return `Railing ${id}`;
+      if (own.roofs.some(r => (r.windows ?? []).some(w => w.id === id))) return `Roof window ${id}`;
     }
     if (e?.wall) return `Wall ${e.wall.id}`;
     if (e?.opening) return `${e.opening.type === 'window' ? 'Window' : e.opening.type === 'door' ? 'Door' : 'Opening'} ${e.opening.id}`;
@@ -616,9 +638,9 @@ export default function ModelEditor(props: EditorProps) {
   const renderProps = (ctx: { mode: 'basic' | 'pro'; readOnly: boolean }) => {
     const c = { locale, mode: ctx.mode, readOnly: readOnly || ctx.readOnly };
     const OWN: RouteCheck = c.readOnly ? READ_ONLY_ROUTE : { ok: true, component: myId };
-    const picker = (kind: 'slab' | 'stair', current: string, list: { id: string }[], load: (id: string | null) => void) => (
+    const picker = (kind: 'slab' | 'stair' | 'railing', current: string, list: { id: string }[], load: (id: string | null) => void) => (
       <span className="me-picker">
-        <select aria-label={`${kind === 'slab' ? 'Slab' : 'Stair'} to edit`} value={list.some(x => x.id === current) ? current : ''} onChange={e => load(e.target.value || null)}>
+        <select aria-label={`${{ slab: 'Slab', stair: 'Stair', railing: 'Railing' }[kind]} to edit`} value={list.some(x => x.id === current) ? current : ''} onChange={e => load(e.target.value || null)}>
           <option value="">+ new{list.some(x => x.id === current) ? '' : ` (${current})`}</option>
           {list.map(x => <option key={x.id} value={x.id}>{x.id}</option>)}
         </select>
@@ -630,6 +652,8 @@ export default function ModelEditor(props: EditorProps) {
         error={slabCheck && !slabCheck.ok ? (slabCheck.reason === 'no-room' ? 'Choose a room.' : 'Thickness 50–1000 mm.') : null} /></ToolProps>;
     if (tool === 'stair' && stair) return <ToolProps title={`Stair ${stair.id}`} kind="Stair" tiered actions={picker('stair', stair.id, own?.stairs ?? [], loadStair)}>
       <StairPanel draft={stair} levels={levels} t={t} locale={locale} route={OWN} dirty={stairDirty} picking={pickStart} onPick={() => setPickStart(p => !p)} onChange={setStair} onApply={applyStair} height={stairHeight} /></ToolProps>;
+    if (tool === 'railing' && railing) return <ToolProps title={`Railing ${railing.id}`} kind="Railing" tiered actions={picker('railing', railing.id, own?.railings ?? [], loadRailing)}>
+      <RailingPanel draft={railing} levels={levels} t={t} locale={locale} route={OWN} dirty={railingDirty} onChange={setRailing} onApply={applyRailing} /></ToolProps>;
     if (tool === 'section' && sectionOn && section) return <ToolProps title="Section box" kind="View" actions={<Button size="sm" onClick={toggleSection}>Turn off</Button>}>
       <SectionPanel box={section} t={t} locale={locale} onChange={setSection} onReset={() => setSection(fitSection())} /></ToolProps>;
     if (tool === 'views') return <ToolProps title="Saved views" kind="Present">
@@ -668,7 +692,7 @@ export default function ModelEditor(props: EditorProps) {
     }
     return <><FieldHeader title={selTitle} kind="Element" /><p className="ds-hint">{`Made from ${ownerLabel(selOwner)}.`}</p>{openOwner && <Button size="sm" variant="ghost" onClick={openOwner}>Open the floor plan</Button>}</>;
   };
-  const propsSubtitle = tool === 'slab' ? 'Slab tool' : tool === 'stair' ? 'Stair tool' : tool === 'section' && sectionOn ? 'Section box of the 3D view' : tool === 'views' ? 'Camera views of this model'
+  const propsSubtitle = tool === 'slab' ? 'Slab tool' : tool === 'stair' ? 'Stair tool' : tool === 'railing' ? 'Railing tool' : tool === 'section' && sectionOn ? 'Section box of the 3D view' : tool === 'views' ? 'Camera views of this model'
     : selection.length > 1 ? `${selection.length} elements selected in 3D` : !selUrn ? 'The building model – nothing selected'
     : selKind === 'roof' ? 'Roof selected in 3D' : selKind === 'wall' ? 'Wall selected in 3D' : selKind === 'opening' ? 'Opening selected in 3D' : selKind === 'room' ? 'Room selected in 3D' : 'Element selected in 3D';
 
@@ -677,6 +701,7 @@ export default function ModelEditor(props: EditorProps) {
     roofs: (own?.roofs ?? []).map(r => ({ urn: ownUrn(r.id), id: r.id, label: `Roof ${r.id}`, value: roofWords(r) })),
     slabs: (own?.slabs ?? []).map(s => ({ urn: ownUrn(s.id), id: s.id, label: `Slab ${s.id}`, value: `${s.thickness_mm.value} mm` })),
     stairs: (own?.stairs ?? []).map(s => ({ urn: ownUrn(s.id), id: s.id, label: `Stair ${s.id}` })),
+    railings: (own?.railings ?? []).map(r => ({ urn: ownUrn(r.id), id: r.id, label: `Railing ${r.id}`, value: `${r.height_mm} mm` })),
     rooms: levels.flatMap(l => l.rooms.map(r => ({ urn: r.urn, id: r.id, label: `${r.name || r.id}${levels.length > 1 ? ` · ${l.name}` : ''}`, area: r.area }))),
   }), [own, levels, ownUrn]);
 
@@ -690,6 +715,7 @@ export default function ModelEditor(props: EditorProps) {
     : heightDrag !== null ? `Clear height ${heightDrag} mm.`
     : tool === 'slab' ? 'Set the slab in Properties, then save it.'
     : tool === 'stair' ? 'Set the stair in Properties, then save it.'
+    : tool === 'railing' ? 'Click on a floor to add the corners of the railing, then save it in Properties.'
     : tool === 'section' ? 'Drag the blue handles of the box, or type its limits in Properties.'
     : tool === 'views' ? 'Set up the camera, then save the view in Properties.'
     : selection.length === 1 ? `Selected: ${selTitle}. Enter edits it in Properties; arrows keep orbiting.`
@@ -720,7 +746,7 @@ export default function ModelEditor(props: EditorProps) {
     objectToolbar: showToolbar ? obj.toolbar : null,
     panes: {
       props: { subtitle: propsSubtitle, render: ctx => <div className="mh-editor me-paneprops">{renderProps(ctx)}</div> },
-      list: { subtitle: 'Roofs, slabs, stairs and rooms', render: () => <ModelList {...listItems} selected={selUrn} locale={locale} onAddRoof={readOnly || !topLevel ? undefined : addRoof}
+      list: { subtitle: 'Roofs, slabs, stairs, railings and rooms', render: () => <ModelList {...listItems} selected={selUrn} locale={locale} onAddRoof={readOnly || !topLevel ? undefined : addRoof}
         onSelect={u => { setTool('select'); select([u]); requestAnimationFrame(() => viewer.current?.frameSelection([u])); }} /> },
     },
     elementLabel: (u: Urn) => elementName(u),
@@ -770,7 +796,7 @@ export default function ModelEditor(props: EditorProps) {
                 {levels.map(l => <button key={l.id} type="button" aria-pressed={planLevel?.id === l.id} className={planLevel?.id === l.id ? 'on' : ''} onClick={() => setActiveLevel(l.id)}>{l.name}</button>)}
               </div>)}
             <Plan2D level={planLevel} selection={selection} highlight={highlight} locale={locale} onSelect={u => select(u ? [u] : [])}
-              pickPoint={pickStart} onPoint={p => { if (stair) setStair({ ...stair, start: p }); setPickStart(false); }}
+              pickPoint={pickStart || (tool === 'railing' && !readOnly)} onPoint={p => { if (tool === 'railing' && !pickStart) { addRailingPoint(p); return; } if (stair) setStair({ ...stair, start: p }); setPickStart(false); }}
               overlay={stairOverlay} section={sectionOn ? section : null} />
           </div>)}
         <div className="me-view3d" style={show3d ? undefined : { display: 'none' }}>
