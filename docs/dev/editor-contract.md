@@ -193,6 +193,13 @@ without a build when a type statically reaches fixtures or React files, an edito
 |---|---|
 | manifest, part schemas + migrations, `create`, `outputs[].compute`, `checks`, `commands` (apply, schema, describe, examples – the palette reads them), `templates[].plan` | `ui.editor` and every `.tsx` / React view, `fixtures` and synthetic data (`fixture-house.ts`, demo catalogues), export writers only the editor calls (XLSX/PDF/DXF), large tables only an editor shows |
 
+- **Command bodies** may go lazy when a type's commands are heavy: keep the catalogue (`type`, `schema`, `describe`,
+  `rights`, `examples`) in boot with `apply: bodies.apply(type)`, put the bodies in `commands.impl.ts`
+  (`body<P>({ update })` entries, `bodies.install(table)` at the end), and set `loadCommands: bodies.load` on the plugin
+  (`sdk/define.ts lazyCommandBodies`). The editor imports `commands.impl` statically, the runtime awaits
+  `loadCommandBodies` before it replays a stored draft and starts it in the background when a workspace opens, and
+  vitest installs them in `src/test-setup.ts`. A command applied before its bodies arrive throws a readable error and
+  writes nothing. The floor plan does this (10 KB gz out of boot).
 - **Fixtures**: `fixtures: async () => (await import('./fixtures')).fixtures(plugin)()` (the scaffold generates it).
 - **Compute and checks**: keep them pure and lean; put an editor-only helper (an export, a preview, a picker table)
   in its own module imported by the editor directly, not in (or re-exported from) `compute.ts` – a module the boot

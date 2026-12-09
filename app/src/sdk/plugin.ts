@@ -160,6 +160,9 @@ export interface ComponentTypePlugin {
   };
   outputs: Record<PortName, OutputDef>;
   commands: CommandDef<any>[];                   // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** Optional (boot budget): loads command bodies kept out of the boot chunk (sdk/define.ts lazyCommandBodies). The
+   *  runtime awaits it before replaying a stored draft and starts it as soon as a workspace opens. */
+  loadCommands?(): Promise<void>;
   checks?: CheckDef[];
   measures?: MeasureDef[];
   ui: {
