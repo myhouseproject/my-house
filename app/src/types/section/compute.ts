@@ -487,6 +487,8 @@ export function elevationDrawing(part: SectionPart, B: BuildingIn | undefined, d
     const top = (roofPlanes(r)[0]?.eq[2] ?? r.ridge_mm) + (r.parapet_mm ?? 0), z0 = top - (r.parapet_mm ?? 0) - r.buildup_mm!;
     const ss = r.outline.map(sOf), depth = Math.min(...r.outline.map(dOf)) - 0.25;
     vdims.push(top);
+    // outer walls rising above it are the façade's top already (they act as the parapet)
+    if (levels.some(Lv => Lv.walls.some(w => w.kind !== 'partition' && Lv.level.elevation_mm + w.z_top_mm >= top - 1))) continue;
     faces.push({ depth, draw: () => b.rect('roof', Math.min(...ss), z0, Math.max(...ss), top, { pen: 'outline', fill: '#FFFFFF', pick: r.urn, cat: 'structure' }) });
   }
   for (const r of B.roofs.filter(x => !isFlat(x))) {

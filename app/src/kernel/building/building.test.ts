@@ -95,6 +95,12 @@ describe('roofs (E11-F02-S06)', () => {
     const ok = solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600, footprint: bay.filter((_, i) => i < 3 || i > 6) }), top);
     expect(ok.roof.parapet).toBeDefined();
   });
+  it('flat roof: outer walls drawn above the finished roof are its parapet – the roof stops at their inner face', () => {
+    const up = { ...top, walls: top.walls.map(w => (w.kind === 'exterior' ? { ...w, top: { ...w.top, v: w.top.v + 900 } } : w)) };
+    const r = solveRoof(roof('flat', 0, 500, { buildup: 300 }), up).roof;
+    expect(r.parapet).toBeUndefined();
+    expect(area(r.planes[0].plan)).toBeLessThan(area(r.wallPlate));
+  });
   it('gable ridge height = wall plate + half span × tan(pitch)', () => {
     const r = solveRoof(roof('gable'), top).roof;
     expect(r.base).toBe(3050 + 1200);

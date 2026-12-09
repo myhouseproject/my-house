@@ -593,7 +593,7 @@ export default function ModelEditor(props: EditorProps) {
     const tan = Math.tan(((e?.kind === 'flat' ? 0 : e?.pitchDeg ?? 0) * Math.PI) / 180);
     const polyArea = (o: [number, number][]) => Math.abs(o.reduce((a, p, i) => { const q = o[(i + 1) % o.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 / 1e6;
     // behind a parapet the roof is its inner area (the published outline includes the parapet ring)
-    const planArea = b?.parapet_mm && b.planes?.length ? b.planes.reduce((s, pl) => s + polyArea(pl.outline), 0) : b?.outline?.length ? polyArea(b.outline) : undefined;
+    const planArea = e?.kind === 'flat' && b?.planes?.length ? b.planes.reduce((s, pl) => s + polyArea(pl.outline), 0) : b?.outline?.length ? polyArea(b.outline) : undefined;
     return {
       ridge: b?.ridge_mm, base, eave: base !== undefined && e ? base - e.overhang * tan : undefined,
       area: planArea !== undefined ? planArea / Math.cos(Math.atan(tan)) : undefined,
