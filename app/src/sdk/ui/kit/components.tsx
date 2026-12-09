@@ -315,9 +315,11 @@ export function Menu({ items, label, icon = I.more, trigger, align = 'end', size
     let top = r.bottom + 4; if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 4);
     setPos({ top, left });
   }, [open, align, items.length]);
+  // the list renders once its position is known, so focus moves in then (Esc/arrows act on the menu, not the page)
+  const placed = open && !!pos;
+  useEffect(() => { if (placed) list.current?.querySelector<HTMLElement>('[role=menuitem]:not([disabled])')?.focus(); }, [placed]);
   useEffect(() => {
     if (!open) return;
-    list.current?.querySelector<HTMLElement>('[role=menuitem]:not([disabled])')?.focus();
     const close = (e: MouseEvent) => { if (!list.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false); };
     addEventListener('mousedown', close); return () => removeEventListener('mousedown', close);
   }, [open]);

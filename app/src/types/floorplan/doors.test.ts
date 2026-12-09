@@ -102,6 +102,17 @@ describe('floor plan and interiors kit agree on the swing side', () => {
 
 describe('door checks (To fix / To consider with basis)', () => {
   it('an ordinary 80 door raises nothing', () => expect(codes(plan({}))).toEqual([]));
+  it('an opening ending at the core face of a plastered meeting wall is clear of the junction (rebuild bugs 4, 5)', () => {
+    // plastered partitions (15 + 120 + 15): P2 meets P1 at y = 1500, its core spans 1440–1560, its plaster 1425–1575
+    const plastered: WallType = { id: 'PART-P', name: 'plastered', priority: 10, layers: [{ name: 'p', material: 'plaster', thickness: P(15), fn: 'finish' }, { name: 'core', material: 'masonry', thickness: P(120), fn: 'core' }, { name: 'p', material: 'plaster', thickness: P(15), fn: 'finish' }] };
+    const m = (along: number) => { const x = plan({ from: { along: P(along) } }, [ax('P2', 'partition', 'PART-P', 'x', 1500, att('P1', 1), att('E', -1))]); x.types.push(plastered); x.walls.find(w => w.id === 'P1')!.type = 'PART-P'; return x; };
+    expect(codes(m(490))).not.toContain('door-junction');   // door 640–1440 along P1 (P1 starts at y = 150): ends at P2's core
+    expect(codes(m(500))).toContain('door-junction');       // 10 mm into the core
+    // insulation is not plaster: with 200 mm EPS on P2's other face the tolerance stays 15 mm
+    const insulated: WallType = { ...plastered, id: 'PART-I', layers: [...plastered.layers.slice(0, 2), { name: 'eps', material: 'eps', thickness: P(200), fn: 'insulation' }, { name: 'r', material: 'render', thickness: P(10), fn: 'finish' }] };
+    const mi = (along: number) => { const x = m(along); x.types.push(insulated); x.walls.find(w => w.id === 'P2')!.type = 'PART-I'; return x; };
+    expect(codes(mi(600))).toContain('door-junction');      // 110 mm into P2's core
+  });
   it('garage door (garage room, vehicle width) in a partition, across a junction, wider than the room', () => {
     const names: [string, string] = ['Garage', 'Hall'];
     const c = codes(plan({ width: P(2600), swing: 'none', from: { along: P(200) } }, [ax('P2', 'partition', 'PART-120', 'x', 1500, att('P1', 1), att('E', -1))], names));

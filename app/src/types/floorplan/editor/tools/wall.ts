@@ -24,6 +24,14 @@ const tooShort = (t: (pl: string, en: string) => string, len: number) =>
   t(`Za krótka ściana (${Math.round(len)} mm) – najkrótsza to ${MIN_WALL_MM} mm. Wpisz długość w polu „Długość”, kąt w polu „Kąt”.`,
     `Wall too short (${Math.round(len)} mm) – the minimum is ${MIN_WALL_MM} mm. Type the length in “Length”, the angle in “Angle”.`);
 interface Planned { from: Pt; to: Pt; dir: Pt; len: number; snap?: EndSnap; closes: boolean }
+/** Ortho lock (F8, rebuild bug 17): every wall runs horizontally or vertically – the cursor direction is set on the
+ *  nearest plan axis, for clicks and typed lengths alike. Holding Shift does the same for one move, but cannot be held
+ *  while a length is typed. Kept for the session, across tool switches. */
+let orthoLock = false;
+export const isOrthoLocked = () => orthoLock;
+export const setOrthoLock = (on: boolean) => { orthoLock = on; };
+/** The nearest plan axis direction. */
+export const orthoDir = (d: Pt): Pt => (Math.abs(d[0]) >= Math.abs(d[1]) ? [Math.sign(d[0]) || 1, 0] : [0, Math.sign(d[1]) || 1]);
 
 export class WallTool implements Tool {
   readonly id = 'wall';
@@ -40,7 +48,7 @@ export class WallTool implements Tool {
   hint(l: 'pl' | 'en') {
     const t = (pl: string, en: string) => (l === 'pl' ? pl : en);
     return this.chain.length
-      ? t('Kliknij koniec ściany albo wpisz długość ⏎ · Tab = kąt · End = do ściany · Shift = poziomo/pionowo · ⏎ / dwuklik / Esc kończy', 'Click the wall end or type the length ⏎ · Tab = angle · End = to the wall · Shift = ortho · ⏎ / double-click / Esc ends')
+      ? t('Kliknij koniec ściany albo wpisz długość ⏎ · Tab = kąt · End = do ściany · Shift = poziomo/pionowo · F8 = blokada orto · ⏎ / dwuklik / Esc kończy', 'Click the wall end or type the length ⏎ · Tab = angle · End = to the wall · Shift = ortho · F8 = ortho lock · ⏎ / double-click / Esc ends')
       : t('Ściana · kliknij początek albo ⏎, aby zacząć w krzyżyku; strzałki go przesuwają', 'Click the start, or press Enter to start at the crosshair; arrows move it');
   }
   anchor() { return this.chain.at(-1)?.p; }
@@ -53,6 +61,14 @@ export class WallTool implements Tool {
     if (!this.chain.length) { this.ctx.autoWallType?.(pt); this.chain = [{ p: pt, snap }]; this.last = null; this.typed = {}; return; }
     const from = this.chain.at(-1)!;
     if (dist(from.p, pt) < 10) { this.finish(); return; }            // click on the last point (double-click) ends the chain
+    if (orthoLock) {   // the click end projected onto the axis through the last point; a wall face there still binds
+      const d = orthoDir(sub(pt, from.p)), l = (pt[0] - from.p[0]) * d[0] + (pt[1] - from.p[1]) * d[1];
+      const q = rpt(add(from.p, mul(d, l)));
+      const s = dist(q, pt) < 1 ? null : snapTypedEnd(this.ctx.sol(), from.p, d, l);
+      const err = this.commit(from, s ? { p: rpt(add(from.p, mul(d, s.t))), snap: s.snap } : { p: q, snap: dist(q, pt) < 1 ? snap : undefined });
+      if (err) this.ctx.notify(err);
+      return;
+    }
     const err = this.commit(from, { p: pt, snap });
     if (err) this.ctx.notify(err);
   }
@@ -93,10 +109,16 @@ export class WallTool implements Tool {
 
   cancel() { if (this.chain.length) { this.finish(); return true; } this.last = null; return false; }
 
+  /** Cursor distance from the last point – along the axis while the ortho lock is on. */
+  private curLen(from: Pt): number {
+    if (!this.cursor) return 0;
+    if (!orthoLock) return dist(this.cursor.p, from);
+    const d = this.dir(); return Math.abs((this.cursor.p[0] - from[0]) * d[0] + (this.cursor.p[1] - from[1]) * d[1]);
+  }
   private dir(): Pt {
     const from = this.chain.at(-1)?.p;
-    if (from && this.cursor && dist(this.cursor.p, from) > 1) return norm(sub(this.cursor.p, from));
-    return this.last?.dir ?? [1, 0];
+    const d = from && this.cursor && dist(this.cursor.p, from) > 1 ? norm(sub(this.cursor.p, from)) : this.last?.dir ?? [1, 0];
+    return orthoLock ? orthoDir(d) : d;
   }
 
   typing(values: Record<string, string>) { this.typed = { ...(values.length?.trim() ? { length: values.length } : {}), ...(values.angle?.trim() ? { angle: values.angle } : {}) }; }
@@ -108,7 +130,7 @@ export class WallTool implements Tool {
     const t = T(this.ctx);
     let dir = this.dir();
     if (values.angle !== undefined) { const a = parseNumber(values.angle); if (a === null) return t('Kąt w stopniach, np. 90', 'Angle in degrees, e.g. 90'); dir = fromScreenAngle(a); }
-    const cur = this.cursor ? dist(this.cursor.p, from.p) : 0;
+    const cur = this.curLen(from.p);
     let len = cur, snap: EndSnap | undefined;
     if (values.length !== undefined) {
       if (values.angle === undefined) dir = axisDir(dir);      // a typed length along a nearly straight cursor runs on the axis
@@ -121,8 +143,8 @@ export class WallTool implements Tool {
       }
     } else if (values.angle === undefined) {
       if (!this.cursor) return null;
-      const to = this.cursor.p;
-      return { from: from.p, to, dir, len: cur, closes: closesChain(this.chain.map(c => c.p), to, this.closeTol()) };
+      const to = orthoLock ? add(from.p, mul(dir, (this.cursor.p[0] - from.p[0]) * dir[0] + (this.cursor.p[1] - from.p[1]) * dir[1])) : this.cursor.p;
+      return { from: from.p, to, dir, len: dist(to, from.p), closes: closesChain(this.chain.map(c => c.p), to, this.closeTol()) };
     }
     const to = add(from.p, mul(dir, len));
     return { from: from.p, to, dir, len, snap, closes: closesChain(this.chain.map(c => c.p), to, this.closeTol()) };
@@ -131,7 +153,7 @@ export class WallTool implements Tool {
   fields(): ValueField[] {
     const l = this.ctx.locale(), from = this.chain.at(-1)?.p;
     if (from) {
-      const len = this.cursor ? dist(this.cursor.p, from) : 0, pl = this.plan();
+      const len = this.curLen(from), pl = this.plan();
       const sn = pl && typeof pl === 'object' ? pl.snap : undefined;
       return [
         { id: 'length', kind: 'length', label: sn ? { pl: `Długość · do ściany ${sn.wall}`, en: `Length · to wall ${sn.wall}` } : { pl: 'Długość', en: 'Length' }, live: fmtNum(len, l) },
@@ -143,8 +165,14 @@ export class WallTool implements Tool {
   }
   private lastLen() { return this.last ? (this.ctx.sol().walls.find(w => w.id === this.last!.id)?.length.v ?? this.last.len) : 0; }
 
-  actions(): ToolAction[] { return this.chain.length ? [{ id: 'toWall', label: { pl: 'Do ściany', en: 'To wall' }, key: 'End' }] : []; }
-  action(id: string): string | null { return id === 'toWall' ? this.toWall() : null; }
+  actions(): ToolAction[] {
+    const ortho: ToolAction = { id: 'ortho', label: orthoLock ? { pl: 'Orto: wł.', en: 'Ortho: on' } : { pl: 'Orto: wył.', en: 'Ortho: off' }, key: 'F8', toggle: true };
+    return this.chain.length ? [{ id: 'toWall', label: { pl: 'Do ściany', en: 'To wall' }, key: 'End' }, ortho] : [ortho];
+  }
+  action(id: string): string | null {
+    if (id === 'ortho') { orthoLock = !orthoLock; return null; }
+    return id === 'toWall' ? this.toWall() : null;
+  }
 
   /** End: extend to the next wall along the typed angle (or the cursor direction). */
   toWall(): string | null {

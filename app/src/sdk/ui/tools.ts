@@ -28,7 +28,7 @@ export interface ValueField {
 }
 
 /** A one-key action of the current tool step, offered as a button in the value box ('Do ściany', End). */
-export interface ToolAction { id: string; label: { pl: string; en: string }; key?: string }
+export interface ToolAction { id: string; label: { pl: string; en: string }; key?: string; /** a toggle (e.g. ortho lock): the typed values stay and the value box stays open */ toggle?: boolean }
 
 export interface Emitted { type: string; payload: Record<string, unknown>; label?: string }
 export type Emit = (cmd: Emitted) => void;

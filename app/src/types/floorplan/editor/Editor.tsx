@@ -453,7 +453,7 @@ export default function FloorplanEditor(props: EditorProps) {
     if (e.key === '0' && !e.ctrlKey) { e.preventDefault(); fitAll(); return; }
     if (e.key === 'Enter' && toolId === 'trace') { e.preventDefault(); (tool as TraceTool).commit(); bump(); return; }
     if (e.key === 'Enter' && toolId === 'wall' && (tool as WallTool).endChain()) { e.preventDefault(); bump(); return; }
-    if (e.key === 'End' && tool.actions?.().some(a => a.key === 'End')) { e.preventDefault(); const a = tool.actions!().find(x => x.key === 'End')!; const err = tool.action?.(a.id, locale); if (err) say(err); bump(); return; }
+    if ((e.key === 'End' || e.key === 'F8') && tool.actions?.().some(a => a.key === e.key)) { e.preventDefault(); const a = tool.actions!().find(x => x.key === e.key)!; const err = tool.action?.(a.id, locale); if (err) say(err); else if (a.id === 'ortho') say(tool.actions!().find(x => x.id === 'ortho')!.label[locale]); bump(); return; }
     if (e.key === 'Enter' && tool.fields().length) { e.preventDefault(); setBox({ seed: '', key: Date.now() }); return; }
     if (e.key === 'Enter' && toolId === 'select' && selRef.current.length === 1) { e.preventDefault(); focusField(roomOf(base, selRef.current[0]) ? 'name' : 'main'); return; }
     if (k.endsWith('Arrow') && toolId === 'select') {
@@ -651,7 +651,7 @@ export default function FloorplanEditor(props: EditorProps) {
             onSubmit={v => { const e = tool.submit?.(v, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
             onChange={tool.typing ? (v => { tool.typing!(v); bump(); }) : undefined}
             onEmptySubmit={toolId === 'wall' ? () => { (tool as WallTool).endChain(); setBox(null); bump(); refocus(); } : undefined}
-            actions={tool.actions?.()} onAction={id => { const e = tool.action?.(id, locale) ?? null; if (!e) { setBox(null); bump(); refocus(); } return e; }}
+            actions={tool.actions?.()} onAction={id => { const toggle = tool.actions?.().find(a => a.id === id)?.toggle; const e = tool.action?.(id, locale) ?? null; if (!e && toggle) { say(tool.actions!().find(a => a.id === id)!.label[locale]); bump(); } else if (!e) { setBox(null); bump(); refocus(); } return e; }}
             onClose={() => { setBox(null); if (toolId === 'select' && selectTool.dim) { selectTool.cancel(); bump(); } refocus(); }} />)}
         {dim && (
           <div className="fp-chips" role="group" aria-label="Which end moves">

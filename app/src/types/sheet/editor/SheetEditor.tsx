@@ -164,7 +164,8 @@ export default function SheetEditor(props: EditorProps) {
     const { commands, ids } = connectAll([d], component);
     const connector = ids.get(d.key)!;
     // the "To review" baseline only for a source that has none yet: placing it again never clears another sheet's state
-    const seen = d.connector && part.seen[d.connector] ? undefined : seenOf(d.payload);
+    // (an elevation added to its section part in the same step has no payload yet: no baseline, never flagged)
+    const seen = (d.connector && part.seen[d.connector]) || d.prepare ? undefined : seenOf(d.payload);
     const target = sheet ?? [...part.sheets].reverse()[0];
     if (d.kind === 'table') {
       const rows = (d.payload as { rows?: unknown[] } | undefined)?.rows?.length ?? 6, h = 14 + rows * 5, w = 170;
@@ -184,7 +185,7 @@ export default function SheetEditor(props: EditorProps) {
       ? { sheet: pl.sheet, connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) }
       : { newSheet: true, sheetTitle: title, ...(pl.size ? { sheetSize: pl.size } : {}), connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) };
     const where = pl.sheet ?? pl.newSheet!;
-    if (run(`Add ${title}`, [...commands, { type: 'sheet.placeView', payload: payload as Json }])) {
+    if (run(`Add ${title}`, [...(d.prepare ?? []), ...commands, { type: 'sheet.placeView', payload: payload as Json }])) {
       setCurId(where);
       report(pl.sheet ? `${title} placed on sheet ${sheetNo(where)} at 1:${pl.scale}.` : `${title} placed on a new sheet ${sheetNo(where)} at 1:${pl.scale}${pl.size ? ` (${pl.size})` : ''}.`, true);
     }

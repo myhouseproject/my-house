@@ -155,6 +155,23 @@ describe('wall tool', () => {
     expect(f.sent).toHaveLength(1);
     expect(t.busy()).toBe(true);
   });
+  it('F8 ortho lock: typed lengths and clicks run on the nearest axis (rebuild bug 17)', () => {
+    const f = fakeCtx(sol(empty())), t = new WallTool(f.ctx);
+    expect(t.actions().map(a => a.key)).toEqual(['F8']);
+    try {
+      expect(t.action('ortho')).toBeNull();
+      expect(t.actions()[0].label.en).toBe('Ortho: on');
+      drive(t, [['up', [0, 0]], ['move', [4000, 1000]]]);                // 14° off the axis: beyond the 3° polar snap
+      expect(t.submit({ length: '5000' }, 'pl')).toBeNull();
+      expect(f.sent[0].payload).toMatchObject({ a: [0, 0], b: [5000, 0] });
+      drive(t, [['up', [5600, 3000]]]);                                   // click: projected onto the vertical axis
+      expect(f.sent[1].payload).toMatchObject({ a: [5000, 0], b: [5000, 3000] });
+      drive(t, [['move', [4000, 4000]]]);                                 // relative length: along the axis (1000), not 1414
+      expect(t.submit({ length: '+500' }, 'pl')).toBeNull();
+      expect(f.sent[2].payload).toMatchObject({ a: [5000, 3000], b: [3500, 3000] });
+    } finally { t.action('ortho'); }
+    expect(t.actions().find(a => a.id === 'ortho')!.label.en).toBe('Ortho: off');
+  });
   it('Enter on an empty length ends the chain', () => {
     const f = fakeCtx(sol(empty())), t = new WallTool(f.ctx);
     drive(t, [['up', [0, 0]], ['up', [3000, 0]]]);
@@ -186,7 +203,7 @@ describe('wall tool', () => {
     expect((f.sent[0].payload.b as Pt)[1]).toBeGreaterThan(Number(reach));
     // End: to the next wall in the cursor direction
     drive(t, [['move', [6000, (f.sent[0].payload.b as Pt)[1]]]]);
-    expect(t.actions().map(a => a.key)).toEqual(['End']);
+    expect(t.actions().map(a => a.key)).toEqual(['End', 'F8']);
     expect(t.action('toWall')).toBeNull();
     expect(f.sent[1].payload).toMatchObject({ snapB: { wall: 'Z2', side: -1, face: 'core' } });
   });
