@@ -122,7 +122,7 @@ export function validateSpec(s: RoomSpec): Partial<Record<keyof RoomSpec, string
   const MIN = 600;
   if (s.shape === 'custom') {
     const o = outline(s), n = o.length;
-    if (n < 3 || (s.turns ?? []).some(t => !(t.len >= 300) || t.len > 50000 || !(t.angle > 0 && t.angle < 360))) e.turns = 'room.err.walls';
+    if (n < 3 || (s.turns ?? []).slice(0, -1).some(t => !(t.len >= 300) || t.len > 50000 || !(t.angle > 0 && t.angle < 360))) e.turns = 'room.err.walls';
     else if (o.some((a, i) => len(a, o[(i + 1) % n]) < 300) || selfCrossing(o) || signedArea(o) <= 0) e.turns = 'room.err.close';
     if (!(s.ceiling >= 1800) || s.ceiling > 8000) e.ceiling = 'room.err.ceiling';
     for (const w of s.wallProps ?? []) if (w && ((w.thickness !== undefined && !(w.thickness >= 60 && w.thickness <= 600)) || (w.height !== undefined && !(w.height >= 300 && w.height <= 8000)))) e.wallProps = 'room.err.wallProps';
@@ -154,14 +154,17 @@ function openingErrors(s: RoomSpec, e: Partial<Record<keyof RoomSpec, string>>) 
   }
 
 const signedArea = (o: P[]) => { let a = 0; for (let i = 0; i < o.length; i++) { const p = o[i], q = o[(i + 1) % o.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
-/** Do two non-adjacent edges of the outline cross or touch? */
+/** Do two non-adjacent edges of the outline cross or touch (a corner on another wall, walls overlapping)? */
 function selfCrossing(o: P[]): boolean {
-  const n = o.length, cr = (a: P, b: P, c: P) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const n = o.length, E = 0.5;
+  const cr = (a: P, b: P, c: P) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const onSeg = (a: P, b: P, p: P) => Math.abs(cr(a, b, p)) <= E * len(a, b) && p[0] >= Math.min(a[0], b[0]) - E && p[0] <= Math.max(a[0], b[0]) + E && p[1] >= Math.min(a[1], b[1]) - E && p[1] <= Math.max(a[1], b[1]) + E;
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     if (j === i + 1 || (i === 0 && j === n - 1)) continue;
     const a = o[i], b = o[(i + 1) % n], c = o[j], d = o[(j + 1) % n];
     const d1 = cr(c, d, a), d2 = cr(c, d, b), d3 = cr(a, b, c), d4 = cr(a, b, d);
     if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+    if (onSeg(c, d, a) || onSeg(c, d, b) || onSeg(a, b, c) || onSeg(a, b, d)) return true;
   }
   return false;
 }

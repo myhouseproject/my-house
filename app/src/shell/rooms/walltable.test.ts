@@ -74,3 +74,11 @@ describe('wall table', () => {
     expect(Object.keys(rooms).length).toBeGreaterThan(0);
   });
 });
+
+describe('review fixes', () => {
+  it('a corner lying on another wall is refused', () => {
+    const s = { ...defaultSpec('X', 'rect', [4000, 3000]), shape: 'custom' as const };
+    const touching = { ...s, turns: [{ len: 4000, angle: 90 }, { len: 3000, angle: 90 }, { len: 2000, angle: 90 }, { len: 2000, angle: 270 }, { len: 1000, angle: 135 }, { len: 1414.2, angle: 90 }, { len: 3000, angle: 90 }] };
+    expect(validateSpec(touching).turns).toBe('room.err.close');
+  });
+});

@@ -81,7 +81,8 @@ export const startingPointOfTemplate = (template: string): StartingPoint => (tem
  */
 export function startingPointOf(state: Pick<ProjectState, 'workspace' | 'components'> | null | undefined): StartingPoint {
   const v = state?.workspace.settings?.[STARTING_POINT_KEY];
-  if (v === 'renovation') return v;
+  // 'renovation' and 'room' stay as recorded; a recorded 'new-house' gives way when every part is in a room folder
+  if (v === 'renovation' || v === 'room') return v;
   // a workspace of rooms on their own floors follows the room steps, whatever was recorded before (feature 2)
   if (roomsOnly(state)) return 'room';
   if (v === 'new-house') return v;

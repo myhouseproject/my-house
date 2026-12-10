@@ -145,7 +145,7 @@ export const PL: Readonly<Record<string, string>> = {
   'room.f.wallAngle': 'Kąt wewnętrzny na końcu ściany {w}',
   'room.f.wallHeight': 'Wysokość ściany {w}',
   'room.f.wallThick': 'Grubość ściany {w}',
-  'room.wallsHint': 'Zmień długość albo kąt, żeby zrobić dowolny kształt. Ostatnia ściana sama zamyka pomieszczenie. Pusta wysokość = sufit; pusta grubość = 15 cm.',
+  'room.wallsHint': 'Zmień długość albo kąt, żeby zrobić dowolny kształt. Ostatnia ściana sama zamyka pomieszczenie. Pusta wysokość = do stropu (sufit + 25 cm); pusta grubość = 15 cm.',
   'room.err.walls': 'Każda ściana musi mieć co najmniej 30 cm, a kąt od 0° do 360°.',
   'room.err.close': 'Ściany nie zamykają pomieszczenia – zmień długość albo kąt.',
   'room.err.wallProps': 'Wysokość ściany 30–800 cm, grubość 6–60 cm.',

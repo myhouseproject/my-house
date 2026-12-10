@@ -64,7 +64,9 @@ type Sizes = Record<string, { w: number; d: number; h: number }>;
 
 /** Commands that build the inspiration: walls on the own floor plan, the tool's content, the style and the lock.
  *  `sizes` = the tool's catalogue sizes (Furniture's generic catalogue); unknown keys are skipped. */
-export function inspirationCommands(x: Inspiration, o: { ws: string; plan: string; tool: string; toolType: string; name: string; settings: RoomSettings; sizes: Sizes }): Cmd[] {
+export function inspirationCommands(x: Inspiration, o: { ws: string; plan: string; tool: string; toolType: string; name: string; settings: RoomSettings; sizes: Sizes; taken?: string[] }): Cmd[] {
+  const used = new Set(o.taken ?? []);
+  const uid = (prefix: string) => { let i = 1; while (used.has(`${prefix}${i}`)) i++; used.add(`${prefix}${i}`); return `${prefix}${i}`; };
   const spec = inspirationSpec(x, o.name);
   const target = `${o.ws}/${o.tool}`;
   const cmds: Cmd[] = specCommands(spec, `${o.ws}/${o.plan}`);
@@ -72,10 +74,9 @@ export function inspirationCommands(x: Inspiration, o: { ws: string; plan: strin
   const host = (wall: number, u: number) => ({ wall: `W${wall + 1}`, onWall: `W${wall + 1}`, u: Math.round(u), from: 'start', gap: 0 });
   if (o.toolType === 'myhouse.furnishing' && x.items) {
     cmds.push({ type: 'furnishing.setSettings', target, payload: { style: x.style } });
-    let n = 0;
     for (const it of x.items) {
       const size = o.sizes[it.key]; if (!size) continue;
-      const id = `F${++n}`;
+      const id = uid('F');
       if (it.centre) {
         const pts = outline(spec), cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
         cmds.push({ type: 'furnishing.place', target, payload: { id, product: it.key, room: 'R01', at: [Math.round(cx), Math.round(cy)], rot: 0, status: 'project' } });
@@ -88,12 +89,11 @@ export function inspirationCommands(x: Inspiration, o: { ws: string; plan: strin
   }
   if (o.toolType === 'myhouse.kitchen' && x.runs) {
     cmds.push({ type: 'kitchen.setSettings', target, payload: { style: x.style } });
-    let n = 0;
-    x.runs.forEach((r, ri) => {
-      const run = `C${ri + 1}`, len = walls[r.wall].length, total = r.base.reduce((s, [, w]) => s + w, 0);
+    x.runs.forEach(r => {
+      const run = uid('C'), len = walls[r.wall].length, total = r.base.reduce((s, [, w]) => s + w, 0);
       cmds.push({ type: 'kitchen.addRun', target, payload: { id: run, room: 'R01', wall: `W${r.wall + 1}`, onWall: `W${r.wall + 1}`, start: Math.max(0, Math.round((len - total) / 2)) } });
-      for (const [type, width] of r.base) cmds.push({ type: 'kitchen.insertUnit', target, payload: { run, type, width, id: `D${++n}`, row: 'base' } });
-      for (const [type, width] of r.upper) cmds.push({ type: 'kitchen.insertUnit', target, payload: { run, type, width, id: `G${++n}`, row: 'upper' } });
+      for (const [type, width] of r.base) cmds.push({ type: 'kitchen.insertUnit', target, payload: { run, type, width, id: uid('D'), row: 'base' } });
+      for (const [type, width] of r.upper) cmds.push({ type: 'kitchen.insertUnit', target, payload: { run, type, width, id: uid('G'), row: 'upper' } });
     });
   }
   cmds.push({ type: 'core.updateSettings', target, payload: { settings: { [ROOM_SETTINGS]: { ...o.settings, locked: x.id, lockedName: x.name } as unknown as Json } } });

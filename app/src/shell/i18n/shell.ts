@@ -258,7 +258,7 @@ export const SHELL = {
   'room.f.wallAngle': 'Inside angle at the end of wall {w}',
   'room.f.wallHeight': 'Wall {w} height',
   'room.f.wallThick': 'Wall {w} thickness',
-  'room.wallsHint': 'Change a length or an angle to make any shape. The last wall closes the room by itself. Empty height = the ceiling; empty thickness = 15 cm.',
+  'room.wallsHint': 'Change a length or an angle to make any shape. The last wall closes the room by itself. Empty height = up to the slab (ceiling + 25 cm); empty thickness = 15 cm.',
   'room.err.walls': 'Each wall needs at least 30 cm and an angle between 0° and 360°.',
   'room.err.close': 'The walls don’t close into a room – change a length or an angle.',
   'room.err.wallProps': 'Wall height 30–800 cm, thickness 6–60 cm.',

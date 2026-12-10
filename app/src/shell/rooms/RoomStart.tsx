@@ -12,7 +12,7 @@ import { bindUndo } from '../undoBind';
 import { roomsOf } from '../typeTemplates';
 import type { StringKey } from '../i18n';
 import { roomKind } from './kinds';
-import { planIsEmpty, planUseRoom, roomSettingsOf } from './plan';
+import { lockedTo, planIsEmpty, planUseRoom, roomSettingsOf } from './plan';
 import { inspirationCommands, inspirationSpec, inspirationsFor, type Inspiration } from './inspirations';
 import { BUILTIN as FURNITURE } from '../../types/furnishing/model';
 import { styleById } from '../../kernel/interiors/styles';
@@ -35,7 +35,8 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
   const ws = state.workspace.id;
   const tt = (k: string, v?: Record<string, string | number>) => t(k as StringKey, v);
   /** Shapes and sizes build on the room's own floor only while nothing is drawn there. */
-  const canBuild = !!settings?.plan && planIsEmpty(state, settings.plan);
+  const locked = !!lockedTo(lc?.component.settings);
+  const canBuild = !locked && !!settings?.plan && planIsEmpty(state, settings.plan);
 
   const build = async () => {
     if (!canBuild || !settings?.plan || Object.keys(validateSpec(spec)).length) return;
@@ -57,7 +58,8 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
       await registry.get(lc.component.type.id)?.loadCommands?.();
       const sizes = Object.fromEntries(FURNITURE.map(c => [c.key, c.size]));
       const label = t('room.insp.done', { name: x.name[locale] });
-      runtime.transact(label, inspirationCommands(x, { ws, plan: settings.plan, tool, toolType: lc.component.type.id, name, settings, sizes }) as never);
+      const taken = JSON.stringify(lc.parts).match(/"id":"[A-Za-z][A-Za-z0-9_.-]*"/g)?.map(m => m.slice(6, -1)) ?? [];
+      runtime.transact(label, inspirationCommands(x, { ws, plan: settings.plan, tool, toolType: lc.component.type.id, name, settings, sizes, taken }) as never);
       toast({ text: label, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
       onClose();
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
@@ -66,8 +68,8 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
   const options: { id: Step | 'draw' | 'inspire'; icon: string; title: string; text: string; disabled?: boolean }[] = [
     { id: 'shape', icon: 'M4 4h10v6h6v10H4z', title: t('room.opt.shape'), text: t('room.opt.shapeD'), disabled: !canBuild },
     { id: 'cells', icon: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14', title: t('room.opt.cells'), text: t('room.opt.cellsD'), disabled: !canBuild },
-    { id: 'draw', icon: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', title: t('room.opt.draw'), text: t('room.opt.drawD'), disabled: !settings?.plan },
-    { id: 'use', icon: 'M3 3h8v8H3zM13 13h8v8h-8zM11 7h6v6', title: t('room.opt.use'), text: t('room.opt.useD') },
+    { id: 'draw', icon: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', title: t('room.opt.draw'), text: t('room.opt.drawD'), disabled: locked || !settings?.plan },
+    { id: 'use', icon: 'M3 3h8v8H3zM13 13h8v8h-8zM11 7h6v6', title: t('room.opt.use'), text: t('room.opt.useD'), disabled: locked },
     { id: 'inspire', icon: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8 9.5 8z', title: t('room.opt.inspire'), text: t('room.opt.inspireD'), disabled: !canBuild || !inspirations.length },
   ];
   const choose = (id: (typeof options)[number]['id']) => {
@@ -169,7 +171,7 @@ function WallTable({ spec, onChange }: { spec: RoomSpec; onChange(s: RoomSpec): 
             <th scope="row">{L}{spec.door?.wall === i ? ' 🚪' : ''}{spec.window?.wall === i ? ' ▭' : ''}</th>
             <td>{cell(tt('room.f.wallLen', { w: L }), cm(w.len), v => { const x = Number(v); if (Number.isFinite(x) && x > 0) onChange(setTurn(spec, i, { len: Math.round(x * 10) })); }, { auto, suffix: 'cm', testid: `room-wall-len-${L}` })}</td>
             <td>{cell(tt('room.f.wallAngle', { w: L }), String(Math.round(w.angle * 10) / 10), v => { const x = Number(v); if (Number.isFinite(x) && x > 0 && x < 360) onChange(setTurn(spec, i, { angle: x })); }, { auto: angleAuto, suffix: '°', testid: `room-wall-angle-${L}` })}</td>
-            <td>{cell(tt('room.f.wallHeight', { w: L }), spec.wallProps?.[i]?.height !== undefined ? cm(spec.wallProps[i]!.height!) : '', v => prop(i, 'height', v), { suffix: 'cm', placeholder: cm(spec.ceiling), testid: `room-wall-h-${L}` })}</td>
+            <td>{cell(tt('room.f.wallHeight', { w: L }), spec.wallProps?.[i]?.height !== undefined ? cm(spec.wallProps[i]!.height!) : '', v => prop(i, 'height', v), { suffix: 'cm', placeholder: cm(spec.ceiling + 250), testid: `room-wall-h-${L}` })}</td>
             <td>{cell(tt('room.f.wallThick', { w: L }), spec.wallProps?.[i]?.thickness !== undefined ? cm(spec.wallProps[i]!.thickness!) : '', v => prop(i, 'thickness', v), { suffix: 'cm', placeholder: cm(ROOM_WALL.thickness), testid: `room-wall-t-${L}` })}</td>
           </tr>
         );

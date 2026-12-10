@@ -529,7 +529,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   };
 
   const banners = <>
-    {!secondary && !pastView && !isPhone && <RoomStepsBar id={c.id} readOnly={readOnly} />}
+    {!secondary && !pastView && !isPhone && <RoomStepsBar id={c.id} canCreate={!pastView && !isPhone} />}
     {!secondary && <PartBanner part={c.id} />}
     {pastView && (
       <div className="sh-pastbar" role="status">
@@ -619,7 +619,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       <Dialog open={dialog === 'history'} onClose={() => setDialog(null)} width={720} title={t('ed2.cmd.history')} closeLabel={t('c.close')}>
         {dialog === 'history' && <ChangesPanel id={c.id} onShowAt={v => { setDialog(null); setParams({ at: v }); }} />}
       </Dialog>
-      {dialog === 'room' && snap.current && <Suspense fallback={null}><RoomStart tool={c.id} onClose={() => { setDialog(null); if (params.dialog) setParams({ dialog: undefined }); }} /></Suspense>}
+      {dialog === 'room' && snap.current && !readOnly && <Suspense fallback={null}><RoomStart tool={c.id} onClose={() => { setDialog(null); if (params.dialog) setParams({ dialog: undefined }); }} /></Suspense>}
       <Dialog open={showWhat} onClose={() => setShowWhat(false)} width={720} title={t('imp.showWhat')} closeLabel={t('c.close')} footer={<Button onClick={() => setShowWhat(false)}>{t('c.close')}</Button>}>
         {impact ? <ImpactSummaryView summary={impact.summary} /> : <p className="ds-hint">{t('imp.none')}</p>}
         <ExternalConsumers component={c.id} />
