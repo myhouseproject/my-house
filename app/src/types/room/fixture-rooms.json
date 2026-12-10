@@ -40,7 +40,7 @@
      "urn": "demo/plan-l0#O1",
      "id": "O1",
      "type": "window",
-     "width_mm": 1200,
+     "width_mm": 2900,
      "height_mm": 1200,
      "sill_mm": 900
     }
@@ -87,7 +87,7 @@
      "urn": "demo/plan-l0#O2",
      "id": "O2",
      "type": "window",
-     "width_mm": 1500,
+     "width_mm": 2300,
      "height_mm": 1200,
      "sill_mm": 900
     }

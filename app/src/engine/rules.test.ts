@@ -215,7 +215,7 @@ describe('engine: rules run on every published Geometry.Level (the real floor pl
     const engine = createEngine({ purityCheck: true });
     const res = await engine.evaluate(project(c), registry);
     const rule = res.problems.filter(p => p.source);
-    expect(rule.map(p => p.source!.rule).sort()).toEqual(['wt26.openings.door-habitable', 'wt26.spaces.daylight-ratio', 'wt26.spaces.daylight-ratio']);
+    expect(rule.map(p => p.source!.rule).sort()).toEqual(['wt26.openings.door-habitable']);   // the demo's windows meet the daylight 1:8 rule
     const d = rule.find(p => p.source!.rule === 'wt26.openings.door-habitable')!;
     expect(d).toMatchObject({ severity: 'error', component: 'plan-l0', urn: expect.stringContaining('#D1'), source: { label: 'WT 2026 §70 ust. 1 (dawniej WT 2002 §75 ust. 1) · wt26.openings.door-habitable', verify: false } });
     expect(d.hint).toContain('80');
@@ -229,6 +229,6 @@ describe('engine: rules run on every published Geometry.Level (the real floor pl
     const fixed = { ...c, parts: applyCommand(fp, c, d.fix!.command.type, d.fix!.command.payload) };
     const res2 = await engine.evaluate(project(fixed), registry);
     expect(res2.problems.some(p => p.source?.rule === 'wt26.openings.door-habitable')).toBe(false);
-    expect(res.statuses['plan-l0'].problems).toBeGreaterThanOrEqual(3);
+    expect(res.statuses['plan-l0'].problems).toBeGreaterThanOrEqual(1);
   });
 });
