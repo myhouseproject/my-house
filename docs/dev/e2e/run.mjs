@@ -752,7 +752,7 @@ FLOWS['phone-nav'] = async (page, base, vp) => {
   const ws = await startTemplate(page, base, 'new-house');
   await page.waitForSelector('[data-testid="phone-viewer"] .mh-editor', { timeout: 20000 });
   const items = await page.$$eval('[data-testid="phone-nav"] a', as => as.map(a => ({ id: a.dataset.testid, text: a.textContent.trim(), h: a.getBoundingClientRect().height })));
-  if (items.map(i => i.text).join('|') !== 'Project|Measure|3D walkthrough|Comments') throw new Error(`phone nav: ${items.map(i => i.text).join(', ')}`);
+  if (items.map(i => i.text).join('|') !== 'Workspace|Measure|3D walkthrough|Comments') throw new Error(`phone nav: ${items.map(i => i.text).join(', ')}`);
   if (items.some(i => i.h < 44)) throw new Error('a phone nav target is smaller than 44 px');
   if (!(await page.$('[data-testid="phone-viewer-line"]'))) throw new Error('the viewer does not explain that drawing works on a computer');
   let leaks = await phoneChromeLeaks(page);

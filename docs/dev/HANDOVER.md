@@ -42,8 +42,11 @@ and merge). Read this together with `AGENTS.md`,
 - **The repo contains only code.** No project data: no YAML projects, PDFs, photos, measurements, addresses,
   coordinates or `.myhouse.json` bundles (AGENTS.md rule 1). The owner's house files never go into git, artifacts or
   the deployed site.
-- **The UI is English-first.** Translation comes later. Use the v2 vocabulary: Project, Project part, Element,
+- **The UI is English-first.** Translation comes later. Use the v2 vocabulary: Workspace, Item, Element,
   Dependency, "To fix" (regulation) / "To consider" (good practice). No data-platform jargon in Basic.
+  (Owner decision 2026-12-10: "Project" / "Project part" became "Workspace" / "Item", modelled on Fabric / Power BI:
+  New workspace → empty workspace → New item gallery with categories Land, Building, Interior, Drawings and lists,
+  Files and measurements, Library. Code identifiers keep their old names.)
 - **Merging:** merge PRs once CI is green, without asking the owner. Push with `git -c push.negotiate=true push`;
   create and merge PRs with `gh api`.
 - **Every stage must pass all the gates:**

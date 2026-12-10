@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
 import { connectReason } from '../core/runtime';
 import type { ComponentTypePlugin, InputPortDecl } from '../sdk/plugin';
-import { Banner, Button, CATEGORIES, Dialog, I, Input, MaturityBadge, Pill, SearchBox, Select, cx, useToast } from '../sdk/ui/kit';
+import { Banner, Button, Dialog, I, Input, Pill, Select, cx, useToast } from '../sdk/ui/kit';
 import { useShell } from './context';
 import { PortLabel, TypeIcon, folderPath } from './common';
 import { contractsCompatible } from './canvas/graph';
@@ -16,6 +16,7 @@ import type { AuthoringMode } from '../sdk/plugin';
 import { typeHasImporter } from '../sdk/importers';
 import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
+import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 
 type Choice = Record<string, string>; // port → 'componentId::port' | ''
 
@@ -25,7 +26,6 @@ export function NewComponentSheet() {
   const preset = overlays.newComponent;
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [type, setType] = useState<string>('');
-  const [q, setQ] = useState('');
   const [choice, setChoice] = useState<Choice>({});
   const [name, setName] = useState('');
   const [folder, setFolder] = useState('');
@@ -59,12 +59,15 @@ export function NewComponentSheet() {
     const taken = new Set(live.map(l => l.component.name));
     let n = base, i = 2; while (taken.has(n)) n = `${base} ${i++}`;
     setName(n);
-    setStep(pl.manifest.ports.inputs.length ? 2 : 3);
+    // Basic goes straight to the name: the obvious sources are already chosen. The connection step shows only when a
+    // required input has several candidates and none is obvious (or always in Pro).
+    const unsure = pl.manifest.ports.inputs.some(p => p.required && !ch[p.name] && candidates(p).length > 1);
+    setStep(pl.manifest.ports.inputs.length && (s.prefsState.mode === 'pro' || unsure) ? 2 : 3);
   };
 
   useEffect(() => {
     if (!preset) return;
-    setQ(''); setShowAll(false); setFolder(preset.folder ?? ''); setBusy(false); setType(''); setChoice({}); setStep(1);
+    setShowAll(false); setFolder(preset.folder ?? ''); setBusy(false); setType(''); setChoice({}); setStep(1);
     if (preset.type) pickType(preset.type);
   }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -72,9 +75,8 @@ export function NewComponentSheet() {
     (!preset?.source || pl.manifest.ports.inputs.some(p => contractsCompatible(preset.source!.contract, p.contract))) &&
     (!preset?.consumer || pl.manifest.ports.outputs.some(o => contractsCompatible(o.contract, preset.consumer!.contract)));
   const types = useMemo(() => registry.list().filter(pl => {
-    const qq = q.trim().toLowerCase();
-    return (!qq || L(pl.manifest.name).toLowerCase().includes(qq) || L(pl.manifest.description).toLowerCase().includes(qq)) && (showAll || fits(pl));
-  }), [q, showAll, preset, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+    return showAll || fits(pl);
+  }), [showAll, preset, locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!preset) return null;
   const ws = snap.current?.workspace;
@@ -101,6 +103,7 @@ export function NewComponentSheet() {
         if (chk.ok) runtime.connect(req);
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
+      rememberRecentItem(type);
       toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
       preset.onCreated?.(id);
       close();
@@ -130,8 +133,8 @@ export function NewComponentSheet() {
   );
 
   return (
-    <Dialog open onClose={close} title={t('new.title')} width={720} closeLabel={t('c.close')} footer={footer}
-      subtitle={<ol className="sh-steps" aria-label={t('new.title')}>{steps.map(([n, label], i) => (
+    <Dialog open onClose={close} title={t('new.title')} width={step === 1 ? 960 : 720} closeLabel={t('c.close')} footer={step === 1 ? undefined : footer}
+      subtitle={step === 1 || s.prefsState.mode !== 'pro' ? undefined : <ol className="sh-steps" aria-label={t('new.title')}>{steps.map(([n, label], i) => (
         <li key={n} className={cx(step === n && 'is-current', step > n && 'is-done')} aria-current={step === n ? 'step' : undefined}>
           {i > 0 && <span className="sh-steps__line" aria-hidden="true" />}
           <button type="button" disabled={!type || (n === 2 && !plugin?.manifest.ports.inputs.length)} onClick={() => setStep(n)}><span className="sh-steps__n">{n}</span>{label}</button>
@@ -140,45 +143,24 @@ export function NewComponentSheet() {
       {preset.source && <Banner tone="accent" glyph="→">{t('cv.quickAdd', { port: preset.source.port })}</Banner>}
 
       {step === 1 && <>
-        {!preset.source && !preset.consumer && (
+        {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
+        <NewItemGallery types={types} onPick={pickType} extra={!preset.source && !preset.consumer ? (
           <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={async (e, opts) => {
             try {
               const focus = await runTemplate(runtime, registry, e, opts);
+              rememberRecentItem(e.typeId);
               toast({ text: e.template.title[locale] || e.template.title.en, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
               close();
               const wsId = runtime.getSnapshot().current?.workspace.id;
               if (wsId) navigate(R.component(wsId, focus));
             } catch (err) { toast({ text: (err as Error).message, tone: 'danger' }); }
-          }} />
-        )}
-        <SearchBox label={t('create.searchTypes')} placeholder={t('create.searchTypes')} value={q} onChange={setQ} autoFocus />
-        {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
-        {/* ux-v2 S6e: placeholder types (maturity 'planned') are not offered – a part is offered once its editor exists */}
-        {CATEGORIES.map(cat => ({ id: cat.id as string, label: cat.label[locale], list: types.filter(p => p.manifest.category === cat.id && p.manifest.maturity !== 'planned') })).map(cat => {
-          const list = cat.list;
-          if (!list.length) return null;
-          return (
-            <section key={cat.id} className={cx('sh-typegroup', cat.id === 'soon' && 'is-soon')}>
-              <h3 className="ds-caps">{cat.label}</h3>
-              <div className="sh-typelist" role="list">
-                {list.map(p => (
-                  <button key={p.manifest.id} type="button" role="listitem" data-testid={`type-${p.manifest.id}`} className={cx('sh-typeopt', type === p.manifest.id && 'is-selected')} onClick={() => pickType(p.manifest.id)}>
-                    <TypeIcon typeId={p.manifest.id} tinted />
-                    <span className="ds-grow"><span className="sh-typeopt__name">{L(p.manifest.name)}</span><span className="sh-typeopt__desc">{L(p.manifest.description)}</span></span>
-                    {p.manifest.maturity !== 'ready' && <MaturityBadge maturity={p.manifest.maturity} locale={locale} />}
-                  </button>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-        {!types.length && <p className="ds-hint">{t('create.noTypes')}</p>}
+          }} />) : undefined} />
       </>}
 
       {step >= 2 && plugin && (
         <div className="sh-chosen">
           <TypeIcon typeId={type} tinted />
-          <span className="ds-grow"><strong>{L(plugin.manifest.name)}</strong> <span className="ds-muted">· {L(plugin.manifest.description)}</span></span>
+          <span className="ds-grow"><strong>{L(plugin.manifest.name)}</strong> <span className="ds-muted">· {itemDescription(t, L, plugin)}</span></span>
           {!preset.type && <Button size="sm" variant="ghost" onClick={() => setStep(1)}>{t('new.change')}</Button>}
         </div>
       )}
