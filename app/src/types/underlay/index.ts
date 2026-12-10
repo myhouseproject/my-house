@@ -1,6 +1,6 @@
 // Scaled underlay (Podkład w skali) – PDF pages and images calibrated to project millimetres (E14-F01).
 import { definePart, definePlugin, input, output } from '../../sdk';
-import { commands } from './commands';
+import { commands, bodies } from './commands';
 import { checks, outputs } from './compute';
 import { ICON, UNDERLAY, UnderlayPart } from './model';
 
@@ -26,6 +26,7 @@ const plugin = definePlugin({
   },
   outputs,
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   checks,
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk

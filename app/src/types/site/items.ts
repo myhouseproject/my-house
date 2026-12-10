@@ -4,6 +4,7 @@
 // (ids, limits, rounding) stay the same wherever the data lives.
 import { definePart, definePlugin, input, withPart, type CommandDef, type Parts } from '../../sdk';
 import * as site from './commands';
+import { bodies } from './commands';
 import {
   FeaturesItemSchema, GARDEN_PART, ICON, ITEM_PART, LAND, MAP_PART, MapItemSchema, SITE, SitePartSchema, SURROUNDINGS_PART, TERRAIN_PART, TerrainItemSchema,
   type LandKind,
@@ -75,6 +76,7 @@ export const terrain = definePlugin({
   definition: { parts: { [TERRAIN_PART]: definePart(TerrainItemSchema) }, create: () => ({ [TERRAIN_PART]: TerrainItemSchema.parse({}) as never }) },
   outputs: terrainOutputs,
   commands: ITEM_COMMANDS.terrain.map(c => retarget('terrain', c)),
+  loadCommands: bodies.load,   // the command bodies are a lazy chunk (commands.impl.ts)
   ui: { editor },
   fixtures: async () => (await import('./fixtures')).itemFixtures(terrain, 'terrain'),
 });
@@ -97,6 +99,7 @@ export const surroundings = definePlugin({
   definition: { parts: { [SURROUNDINGS_PART]: definePart(FeaturesItemSchema) }, create: () => ({ [SURROUNDINGS_PART]: FeaturesItemSchema.parse({}) as never }) },
   outputs: surroundingsOutputs,
   commands: ITEM_COMMANDS.surroundings.map(c => retarget('surroundings', c)),
+  loadCommands: bodies.load,   // the command bodies are a lazy chunk (commands.impl.ts)
   ui: { editor },
   fixtures: async () => (await import('./fixtures')).itemFixtures(surroundings, 'surroundings'),
 });
@@ -119,6 +122,7 @@ export const garden = definePlugin({
   definition: { parts: { [GARDEN_PART]: definePart(FeaturesItemSchema) }, create: () => ({ [GARDEN_PART]: FeaturesItemSchema.parse({}) as never }) },
   outputs: gardenOutputs,
   commands: ITEM_COMMANDS.garden.map(c => retarget('garden', c)),
+  loadCommands: bodies.load,   // the command bodies are a lazy chunk (commands.impl.ts)
   ui: { editor },
   fixtures: async () => (await import('./fixtures')).itemFixtures(garden, 'garden'),
 });
@@ -138,6 +142,7 @@ export const map = definePlugin({
   definition: { parts: { [MAP_PART]: definePart(MapItemSchema) }, create: () => ({ [MAP_PART]: MapItemSchema.parse({}) as never }) },
   outputs: mapOutputs,
   commands: ITEM_COMMANDS.map.map(c => retarget('map', c)),
+  loadCommands: bodies.load,   // the command bodies are a lazy chunk (commands.impl.ts)
   ui: { editor },
   fixtures: async () => (await import('./fixtures')).itemFixtures(map, 'map'),
 });

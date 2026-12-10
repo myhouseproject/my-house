@@ -5,7 +5,7 @@
 // still works on free-form surfaces (ux principle 2). Outputs: FinishLayout@1 (frozen R2 contract), Quantities,
 // Drawing2D (unfolded surfaces), Table (cut list for the tiler) and VariantSet (options for the decision board).
 import { OPTIONS_PART, OptionsPartSchema, definePart, definePlugin, input, output, withOptions } from '../../sdk';
-import { commands } from './commands';
+import { commands, bodies } from './commands';
 import { checks, measures, optionMeasures, optionSummary, outputs } from './compute';
 import { CLADDING, CladdingPart, FINISHES, FinishesPart, ICON, emptyCladding, emptyFinishes, migrateOptionsPart } from './model';
 
@@ -47,6 +47,7 @@ const base = definePlugin({
   },
   outputs,
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   checks,
   measures,
   ui: { editor: () => import('./editor') },

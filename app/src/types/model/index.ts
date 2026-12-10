@@ -1,5 +1,5 @@
 import { definePart, definePlugin, input, output } from '../../sdk';
-import { commands } from './commands';
+import { commands, bodies } from './commands';
 import { checks, measures, outputs } from './compute';
 import { ICON, MODEL, ModelPart, emptyModel, migrateModelPart } from './model';
 
@@ -51,6 +51,7 @@ const plugin = definePlugin({
   },
   outputs,
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   checks,
   measures,
   ui: { editor: () => import('./editor') },

@@ -52,7 +52,7 @@ describe('boot budget: what the registry pulls into the boot chunk', () => {
       'types/floorplan/resistance.ts', 'types/floorplan/roomHeights.ts', 'types/schedule/csv.ts', 'types/schedule/xlsx.ts',
       'types/schedule/fields.ts', 'types/library/geometry.ts', 'types/site/manual.ts', 'types/bathroom/facade.ts',
       // command bodies (sdk/define.ts lazyCommandBodies) and what only they use
-      'types/floorplan/commands.impl.ts', 'types/floorplan/joins.ts', 'types/floorplan/rooms-fix.ts', 'types/floorplan/edit.ts',
+      'types/floorplan/commands.impl.ts', 'types/site/commands.impl.ts', 'types/cladding/commands.impl.ts', 'types/model/commands.impl.ts', 'types/underlay/commands.impl.ts', 'types/library/commands.impl.ts', 'types/sheet/commands.impl.ts', 'types/floorplan/joins.ts', 'types/floorplan/rooms-fix.ts', 'types/floorplan/edit.ts',
     ];
     expect(graph.filter(f => EDITOR_ONLY.includes(f) || /^types\/[^/]+\/(editorStrings|labels)\.ts$/.test(f))).toEqual([]);
   });

@@ -28,6 +28,7 @@ import { isPieceKind, surfaceKindWord } from './editor/names';
 import './cladding.css';
 
 export { bandKindName, cutKindName, productKindName } from './editor/names';
+import './commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const surfaceHash = (s: Pick<SurfaceRec, 'outline' | 'holes'>) => String(seedOf(JSON.stringify([s.outline, s.holes])));

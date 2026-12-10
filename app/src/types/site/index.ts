@@ -5,7 +5,7 @@
 // 3D, the site plan for sheets and the plot balance. It reads the floor plan (footprint, north) and, for the site plan,
 // the balance and the 3D heights, the Surroundings, the Garden and the Terrain.
 import { definePart, definePlugin, input } from '../../sdk';
-import { commands } from './commands';
+import { bodies, commands } from './commands';
 import { houseOf, levelsOf, sceneOut, siteInForce, sitePart, sitePlacement } from './compute';
 import { siteDrawing, type PcsFeature } from './drawing';
 import { checks } from './checks';
@@ -71,6 +71,7 @@ const plugin = definePlugin({
     } },
   },
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   checks,
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk

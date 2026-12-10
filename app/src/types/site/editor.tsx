@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, hostExtras, inputPayloads, parseUrn } from '../../sdk';
+import './commands.impl';   // installs the Land command bodies (lazy chunk) – an open editor always has them
 import { useEditorChrome } from '../../sdk/frame';
 import { Banner, Button } from '../../sdk/ui/kit';
 import type { Urn } from '../../core/model';

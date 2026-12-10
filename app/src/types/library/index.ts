@@ -3,7 +3,7 @@
 // assemblies, opening types, symbols, templates and tile patterns. Publishes ProductRef (whole catalogue, 1.1
 // superset), TypeLibrary and PatternLibrary.
 import { definePart, definePlugin, input, output, readPart } from '../../sdk';
-import { commands } from './commands';
+import { commands, bodies } from './commands';
 import { checks, outputs } from './compute';
 import { ICON, LIBRARY, LibraryPart } from './model';
 import { starterLibrary } from './starter';
@@ -32,6 +32,7 @@ const plugin = definePlugin({
   },
   outputs,
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   // a new catalog starts with the basic catalogue, so "empty" means: nothing in it (ux-v2 S6e – the authoring strip
   // must not cover a full catalog)
   isEmpty: parts => {
