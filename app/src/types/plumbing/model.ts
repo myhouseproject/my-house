@@ -9,7 +9,8 @@ export const POINT_KINDS = ['cold', 'hot', 'drain', 'wc', 'shower', 'riser'] as 
 export type PointKind = typeof POINT_KINDS[number];
 const nonneg = z.number().finite().nonnegative();
 export const Status = z.enum(['measured', 'ordered', 'project', 'assumed', 'derived']);
-export const Host = z.object({ wall: z.string().min(1), u: nonneg, from: z.enum(['start', 'end']) });
+// onWall: the floor plan wall ('Z03') – the stable reference; `wall` ('S2') is its room-local label
+export const Host = z.object({ wall: z.string().min(1), u: nonneg, from: z.enum(['start', 'end']), onWall: z.string().min(1).optional() });
 export type Host = z.infer<typeof Host>;
 const Id = z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/);
 

@@ -2,7 +2,7 @@
 // clearance) and outputs: placements, front elevation (Drawing2D), quantities, service requests, scene.
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
-import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, onWall, polygonInside, r1, readRooms, roomById, wallOf } from './kit';
+import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, onWall, polygonInside, r1, readRooms, roomById, hostWall } from './kit';
 import { type KitchenPart, PART, type Run, type Settings, UNIT_LABEL, UNIT_SERVICES, type Unit, isTall } from './model';
 
 export interface LUnit { run: Run; unit: Unit; row: 'base' | 'upper'; u0: number; u1: number; z0: number; z1: number; depth: number; footprint: Pt[] }
@@ -14,7 +14,7 @@ export interface Analysis { ctx: RoomContext; runs: LRun[]; findings: Finding[];
 const fp = (w: WallGeo, u0: number, u1: number, d: number): Pt[] => [onWall(w, u0), onWall(w, u1), onWall(w, u1, d), onWall(w, u0, d)];
 
 export function layoutRun(run: Run, ctx: RoomContext, s: Settings): LRun {
-  const room = roomById(ctx, run.room), wall = wallOf(room, run.wall);
+  const room = roomById(ctx, run.room), wall = hostWall(room, run.wall, run.onWall);
   const units: LUnit[] = []; let u = run.start;
   for (const unit of run.base) {
     const tall = isTall(unit.type);

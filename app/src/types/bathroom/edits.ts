@@ -60,5 +60,5 @@ export function movePlacement(room: RoomGeo, p: PlacementLoose, to: Pt): MemberC
   const ext = extentAlong(p.size_mm?.w ?? 0, d, rel);
   const along = w.length >= ext ? Math.min(w.length - ext / 2, Math.max(ext / 2, nw.u)) : w.length / 2;
   const from = p.host.from === 'end' ? 'end' as const : 'start' as const;
-  return { component, type: CMD.furnishing.move, payload: { id, room: room.id, host: { wall: w.id, u: r1(from === 'end' ? w.length - along : along), from, gap: p.host.gap_mm ?? 0 } } };
+  return { component, type: CMD.furnishing.move, payload: { id, room: room.id, host: { wall: w.id, u: r1(from === 'end' ? w.length - along : along), from, gap: p.host.gap_mm ?? 0, ...(w.host ? { onWall: w.host } : {}) } } };
 }

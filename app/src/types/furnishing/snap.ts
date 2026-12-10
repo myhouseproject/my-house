@@ -63,5 +63,5 @@ export function snapPlacement(ctx: RoomContext, cat: Pick<CatalogItem, 'size' | 
   const ext = extentAlong(w, d, opts.relRot ?? 0);
   u = wall.length >= ext ? Math.max(ext / 2, Math.min(wall.length - ext / 2, r1(u))) : Math.max(0, Math.min(wall.length, r1(u)));
   const from = opts.from ?? 'start';
-  return { room: room.id, host: { wall: wall.id, u: from === 'end' ? r1(wall.length - u) : u, from, gap: 0 }, snapped };
+  return { room: room.id, host: { wall: wall.id, u: from === 'end' ? r1(wall.length - u) : u, from, gap: 0, ...(wall.host ? { onWall: wall.host } : {}) }, snapped };
 }

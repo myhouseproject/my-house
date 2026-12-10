@@ -43,6 +43,7 @@ export const Host = z.object({
   u: nonneg,                                      // distance of the item axis from the corner (mm)
   from: z.enum(['start', 'end']),                 // measured from the surface start corner (N_i) or its end corner
   gap: nonneg,                                    // back of the item to the finished wall face (mm)
+  onWall: z.string().min(1).optional(),           // the floor plan wall ('Z03'): the stable reference, `wall` is its label
 });
 export type Host = z.infer<typeof Host>;
 

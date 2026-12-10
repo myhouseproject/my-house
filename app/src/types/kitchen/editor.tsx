@@ -68,7 +68,7 @@ export default function KitchenEditor(props: EditorProps) {
     }
     const rid = nextId(ids, 'C'), g = `place:${rid}`;
     const start = Math.max(0, Math.min(nw.wall.length - width, Math.round(nw.u - width / 2)));
-    grouped('kitchen.addRun', { id: rid, room: rm.id, wall: nw.wall.id, start }, g, `Insert ${UNIT_LABEL[type].en}`);
+    grouped('kitchen.addRun', { id: rid, room: rm.id, wall: nw.wall.id, ...(nw.wall.host ? { onWall: nw.wall.host } : {}), start }, g, `Insert ${UNIT_LABEL[type].en}`);
     grouped('kitchen.insertUnit', { run: rid, type, width, id }, g, `Insert ${UNIT_LABEL[type].en}`);
     return ok(`New run ${rid} on wall ${nw.wall.id} with ${UNIT_LABEL[type].en} ${width}.`, id);
   };
