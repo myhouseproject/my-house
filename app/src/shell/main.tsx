@@ -29,6 +29,7 @@ import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
 import { EnginePanelHost } from './dev/EnginePanelHost';
 import { watchHouseLink } from './owner/house';
+import { watchShareLink } from './share/link';
 import { WhyDialogHost } from './editor/whyHost';
 import { ObjectExplorerHost } from './explorerHost';
 import { ImportHost } from './import/importHost';
@@ -41,8 +42,10 @@ const PhoneShell = lazy(() => import('./phone/PhoneShell'));
 const PhoneDestination = lazy(() => import('./phone/screens').then(m => ({ default: m.DesktopDestination })));
 // G-01: "Źródła danych" – the page and the external sources service load in their own chunks (boot budget)
 const OwnerHouseHost = lazy(() => import('./owner/OwnerHouse').then(m => ({ default: m.OwnerHouseHost })));
+const ShareOpenHost = lazy(() => import('./share/ShareOpenHost').then(m => ({ default: m.ShareOpenHost })));
 const SourcesPage = lazy(() => import('./sources/SourcesPage').then(m => ({ default: m.SourcesPage })));
 watchHouseLink();   // #/house/… private link: take it out of the address bar before the router reads it
+watchShareLink();   // #/open/… shared workspace (feature 9), same idea
 if (typeof window !== 'undefined') void import('./sources/install').catch(() => { /* offline first load: the Site editor shows its own notice */ });
 const WorkspacePage = lazy(() => import('./pages/workspace').then(m => ({ default: m.WorkspacePage })));
 import type { MappingDialogProps } from './editor/mappingSlot';
@@ -144,7 +147,7 @@ function Shell() {
         <SaveDialog />
         <WorkflowAutoAssign />
         <StartingPointRecorder />
-        <Suspense fallback={null}><OwnerHouseHost /></Suspense>
+        <Suspense fallback={null}><OwnerHouseHost /><ShareOpenHost /></Suspense>
       </div>
     );
   }
@@ -175,7 +178,7 @@ function Shell() {
       <NewWorkspaceHost />
       <WorkflowAutoAssign />
       <StartingPointRecorder />{/* S5 */}
-      <Suspense fallback={null}><OwnerHouseHost /></Suspense>
+      <Suspense fallback={null}><OwnerHouseHost /><ShareOpenHost /></Suspense>
     </div>
   );
 }

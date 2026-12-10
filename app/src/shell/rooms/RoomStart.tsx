@@ -3,7 +3,7 @@
 // 3D model of this workspace). Shapes and sizes become walls, one room, a door and a window on the room's own floor
 // plan in ONE changeset (one undo step). Finished rooms for inspiration are a placeholder for later.
 // Lazy chunk: opened from the room's editor (EditorHost dialog 'room').
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { dump as yamlDump, load as yamlLoad } from 'js-yaml';
 import { Banner, Button, Dialog, I, Icon, Input, Segmented, Select, TextArea, cx, useToast } from '../../sdk/ui/kit';
 import { useShell } from '../context';
@@ -13,12 +13,13 @@ import { roomsOf } from '../typeTemplates';
 import type { StringKey } from '../i18n';
 import { roomKind } from './kinds';
 import { lockedTo, planIsEmpty, planUseRoom, roomSettingsOf } from './plan';
+import { specFromRoomPlan, specFromTrace } from './fromsource';
 import { inspirationCommands, inspirationSpec, inspirationsFor, type Inspiration } from './inspirations';
 import { BUILTIN as FURNITURE } from '../../types/furnishing/model';
 import { styleById } from '../../kernel/interiors/styles';
 import { ROOM_WALL, SHAPES, SHAPE_CUTS, area_m2, defaultSpec, docToSpec, outline, setTurn, specCommands, specToDoc, turnsOf, validateSpec, wallLetter, wallsOf, type RoomSpec, type ShapeId } from './shapes';
 
-type Step = 'choose' | 'shape' | 'cells' | 'use' | 'inspire';
+type Step = 'choose' | 'shape' | 'cells' | 'use' | 'inspire' | 'trace';
 
 export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) {
   const { t, snap, runtime, registry, navigate, locale } = useShell();
@@ -65,16 +66,31 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
 
-  const options: { id: Step | 'draw' | 'inspire'; icon: string; title: string; text: string; disabled?: boolean }[] = [
+  const options: { id: Step | 'draw' | 'inspire' | 'scan'; icon: string; title: string; text: string; disabled?: boolean }[] = [
     { id: 'shape', icon: 'M4 4h10v6h6v10H4z', title: t('room.opt.shape'), text: t('room.opt.shapeD'), disabled: !canBuild },
     { id: 'cells', icon: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14', title: t('room.opt.cells'), text: t('room.opt.cellsD'), disabled: !canBuild },
     { id: 'draw', icon: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', title: t('room.opt.draw'), text: t('room.opt.drawD'), disabled: locked || !settings?.plan },
+    { id: 'trace', icon: 'M4 4h16v16H4zM8 15l3-4 3 3 2-2 2 3', title: t('room.opt.trace'), text: t('room.opt.traceD'), disabled: !canBuild },
+    { id: 'scan', icon: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8', title: t('room.opt.scan'), text: t('room.opt.scanD'), disabled: !canBuild },
     { id: 'use', icon: 'M3 3h8v8H3zM13 13h8v8h-8zM11 7h6v6', title: t('room.opt.use'), text: t('room.opt.useD'), disabled: locked },
     { id: 'inspire', icon: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8 9.5 8z', title: t('room.opt.inspire'), text: t('room.opt.inspireD'), disabled: !canBuild || !inspirations.length },
   ];
   const choose = (id: (typeof options)[number]['id']) => {
     if (id === 'draw') { onClose(); if (settings?.plan) navigate(R.component(ws, settings.plan)); return; }
-    if (id === 'shape' || id === 'cells' || id === 'use' || id === 'inspire') setStep(id);
+    if (id === 'scan') { scanInput?.click(); return; }
+    if (id === 'shape' || id === 'cells' || id === 'use' || id === 'inspire' || id === 'trace') setStep(id);
+  };
+
+  // feature 4: an Apple RoomPlan export (JSON) becomes the wall table, reviewed in the cells before building
+  let scanInput: HTMLInputElement | null = null;
+  const readScan = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const r = specFromRoomPlan(name, JSON.parse(await f.text()));
+      setSpec({ ...r.spec, name }); setStep('cells');
+      const n = r.skipped.doors + r.skipped.windows;
+      toast({ text: n ? t('room.scan.doneSkipped', { walls: r.walls, n }) : t('room.scan.done', { walls: r.walls }) });
+    } catch (e) { const m = (e as Error).message; toast({ text: tt(m.startsWith('room.') ? m : 'room.err.scan'), tone: 'danger' }); }
   };
 
   const footer = step === 'choose'
@@ -85,6 +101,7 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
 
   return (
     <Dialog open onClose={onClose} width={960} title={t('room.start.title', { room: name })} closeLabel={t('c.close')} footer={footer}>
+      <input ref={el => { scanInput = el; }} type="file" accept=".json,application/json" hidden data-testid="room-scan-file" onChange={e => { void readScan(e.target.files?.[0]); e.target.value = ''; }} />
       {step === 'choose' && <>
         <p className="ds-hint sh-rs-lead">{t('room.start.lead')}</p>
         {!canBuild && <Banner tone="accent" glyph="ℹ">{settings?.plan ? t('room.hasWalls') : t('room.usesOther')}</Banner>}
@@ -135,8 +152,62 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
         </div>
       </>}
 
+      {step === 'trace' && <TraceRoom onDone={corners => { try { setSpec({ ...specFromTrace(name, corners.pts, corners.scale, spec.ceiling), name }); setStep('cells'); } catch (e) { toast({ text: tt((e as Error).message), tone: 'danger' }); } }} />}
+
       {step === 'use' && <UseRoom tool={tool} own={settings?.plan} onDone={onClose} />}
     </Dialog>
+  );
+}
+
+// ---------- trace a plan picture (feature 4) ----------
+type Pt2 = [number, number];
+/** Load a picture of a plan, click two points of a known length and type it, then click the room's corners in
+ *  order (click the first corner again, or press "Use these walls"). The picture stays in this browser tab only. */
+function TraceRoom({ onDone }: { onDone(r: { pts: Pt2[]; scale: { a: Pt2; b: Pt2; mm: number } }): void }) {
+  const { t } = useShell();
+  const [img, setImg] = useState<{ url: string; w: number; h: number } | null>(null);
+  const [scale, setScale] = useState<Pt2[]>([]);
+  const [mm, setMm] = useState('');
+  const [pts, setPts] = useState<Pt2[]>([]);
+  const load = (f: File | undefined) => {
+    if (!f) return;
+    const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { setImg({ url, w: im.naturalWidth, h: im.naturalHeight }); setScale([]); setPts([]); };
+    im.onerror = () => URL.revokeObjectURL(url);
+    im.src = url;
+  };
+  useEffect(() => () => { if (img) URL.revokeObjectURL(img.url); }, [img]);   // the old picture goes on change and close
+  const scaled = scale.length === 2 && Number(mm) > 0;
+  const finish = (p = pts) => { if (scaled && p.length >= 3) onDone({ pts: p, scale: { a: scale[0], b: scale[1], mm: Number(mm) * 10 } }); };
+  const click = (e: React.MouseEvent<SVGSVGElement>) => {
+    const svg = e.currentTarget, m = svg.getScreenCTM(); if (!m || !img) return;
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), p: Pt2 = [Math.round(q.x), Math.round(q.y)];
+    if (scale.length < 2) { setScale([...scale, p]); return; }
+    if (!scaled) return;
+    const r = Math.max(img.w, img.h) / 80;
+    if (pts.length >= 3 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < r) { finish(); return; }
+    setPts([...pts, p]);
+  };
+  const r = img ? Math.max(img.w, img.h) / 160 : 4;
+  return (
+    <div className="sh-rs-trace">
+      <p className="ds-hint">{!img ? t('room.trace.load') : scale.length < 2 ? t('room.trace.scale') : !scaled ? t('room.trace.length') : t('room.trace.corners')}</p>
+      <div className="ds-row">
+        <input type="file" accept="image/*" aria-label={t('room.trace.file')} onChange={e => load(e.target.files?.[0])} data-testid="room-trace-file" />
+        {scale.length === 2 && <Input label={t('room.trace.mm')} type="number" suffix="cm" value={mm} onChange={e => setMm(e.target.value)} data-testid="room-trace-mm" />}
+        <Button size="sm" disabled={!pts.length && !scale.length} onClick={() => (pts.length ? setPts(pts.slice(0, -1)) : setScale(scale.slice(0, -1)))}>{t('room.trace.undo')}</Button>
+        <Button size="sm" variant="primary" disabled={!scaled || pts.length < 3} onClick={() => finish()} data-testid="room-trace-done">{t('room.trace.done')}</Button>
+      </div>
+      {img && (
+        <svg className="sh-rs-trace__pic" viewBox={`0 0 ${img.w} ${img.h}`} role="img" aria-label={t('room.trace.pic')} onClick={click}>
+          <image href={img.url} width={img.w} height={img.h} />
+          {scale.length > 0 && <polyline points={scale.map(p => p.join(',')).join(' ')} fill="none" stroke="var(--warning-fg)" strokeWidth={r / 2} />}
+          {scale.map((p, i) => <circle key={`s${i}`} cx={p[0]} cy={p[1]} r={r} fill="var(--warning-fg)" />)}
+          {pts.length > 0 && <polyline points={pts.map(p => p.join(',')).join(' ')} fill="rgba(0,0,0,.08)" stroke="var(--accent)" strokeWidth={r / 2} />}
+          {pts.map((p, i) => <circle key={`p${i}`} cx={p[0]} cy={p[1]} r={r} fill="var(--accent)" />)}
+        </svg>
+      )}
+    </div>
   );
 }
 

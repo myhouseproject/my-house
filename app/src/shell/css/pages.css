@@ -412,3 +412,5 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-rsteps__step.is-current { border-color: var(--accent); color: var(--ink); font-weight: 600; }
 .sh-rsteps__step.is-done .sh-rsteps__n { background: var(--accent); color: var(--surface); }
 .sh-rsteps__n { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--surface-muted); font-size: .85em; }
+.sh-rs-trace { display: grid; gap: 8px; }
+.sh-rs-trace__pic { width: 100%; max-height: 60vh; cursor: crosshair; background: var(--surface-muted); }
