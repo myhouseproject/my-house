@@ -49,7 +49,7 @@ function CompareBoard({ layouts, surface, surfaces, onSurface, products, inputs 
   layouts: ReturnType<typeof layoutAll>['layouts']; surface: string; surfaces: { urn: string; name: string }[]; onSurface(urn: string): void;
   products: Parameters<typeof buildScene>[3]['products']; inputs: EditorProps['inputs'];
 }) {
-  const cards = layouts.map(l => {
+  const cards = useMemo(() => layouts.map(l => {
     const s = l.surfaces.find(x => x.rec.urn === surface);
     if (!s) return null;
     const fixtures = fixturesOn(s.rec, inputs), near = jointsNearFixtures(s.layout, fixtures, 40, s.rec.outline);
@@ -57,13 +57,14 @@ function CompareBoard({ layouts, surface, surfaces, onSurface, products, inputs 
     const tile = s.design?.bands.map(b => findProduct(products, b.product)).find(Boolean);
     const list = buildScene(s.rec, s.design, s.layout, { labels: false, products, fixtures, near });
     return { l, s, list, near, pieces, tile, box: boxFor(s.rec, [350, 350, 350, 350]) };
-  }).filter(Boolean) as { l: (typeof layouts)[number]; s: (typeof layouts)[number]['surfaces'][number]; list: ReturnType<typeof buildScene>; near: ReturnType<typeof jointsNearFixtures>; pieces: Piece[]; tile?: { name: string }; box: [number, number, number, number] }[];
+  }).filter(Boolean) as { l: (typeof layouts)[number]; s: (typeof layouts)[number]['surfaces'][number]; list: ReturnType<typeof buildScene>; near: ReturnType<typeof jointsNearFixtures>; pieces: Piece[]; tile?: { name: string }; box: [number, number, number, number] }[], [layouts, surface, products, inputs]);
+  const picks = surfaces.some(s => s.urn === surface) ? surfaces : [...surfaces, { urn: surface, name: layouts.flatMap(l => l.surfaces).find(x => x.rec.urn === surface)?.rec.name ?? surface }];
   return <section className="cl-compare" aria-label="Variants side by side" data-testid="cl-compare">
     <div className="cl-compare__head">
       <h3 className="cl-view__title">Side by side</h3>
       <label className="cl-compare__pick">Surface{' '}
         <select value={surface} onChange={e => onSurface(e.target.value)} data-testid="cl-compare-surface">
-          {surfaces.map(s => <option key={s.urn} value={s.urn}>{s.name}</option>)}
+          {picks.map(s => <option key={s.urn} value={s.urn}>{s.name}</option>)}
         </select>
       </label>
     </div>

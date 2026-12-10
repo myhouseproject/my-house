@@ -27,6 +27,10 @@ describe('fixturesOn', () => {
     expect(f.map(x => x.label)).toEqual(['WC']);
     expect(f[0]).toMatchObject({ u0: 300, u1: 700, v0: 400, v1: 800 });
   });
+  it('leaves out an item standing behind the wall, in the next room', () => {
+    const behind = { urn: 'w/f#other', label: 'Other', transform: { x_mm: 1000, y_mm: -200, rotDeg: 0 }, size_mm: { w: 400, d: 200, h: 800 } };
+    expect(fixturesOn(wall, inputs([...pls, behind])).map(x => x.label)).toEqual(['WC']);
+  });
   it('shows nothing on a ceiling or without placements', () => {
     expect(fixturesOn({ ...floor, kind: 'ceiling' } as Rec, inputs(pls))).toEqual([]);
     expect(fixturesOn(floor, undefined)).toEqual([]);
@@ -44,6 +48,11 @@ describe('jointsNearFixtures', () => {
   it('ignores edges that land on a joint or far from one', () => {
     expect(jointsNearFixtures(layout, [fx(600, 900, 100, 400)])).toEqual([]);
     expect(jointsNearFixtures(layout, [fx(300, 900, 100, 400)])).toEqual([]);
+  });
+  it('uses only the joints of the rows the fixture crosses (running bond)', () => {
+    const bond = { bands: [{ pieces: [piece(0, 0, 600, 300), piece(602, 0, 1202, 300), piece(300, 302, 900, 602), piece(902, 302, 1502, 602)] }] } as unknown as Parameters<typeof jointsNearFixtures>[0];
+    expect(jointsNearFixtures(bond, [fx(590, 800, 400, 500)])).toEqual([]);   // row 2 has joints at 300/900 only
+    expect(jointsNearFixtures(bond, [fx(590, 800, 100, 200)])).toEqual([expect.objectContaining({ edge: 'left', at: 600 })]);
   });
   it('ignores fixture edges and joints against the surface border (finish thickness)', () => {
     const r = jointsNearFixtures(layout, [fx(15, 450, 15, 400)], 40, ring(1804, 600));

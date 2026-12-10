@@ -114,8 +114,9 @@ export function buildScene(rec: SurfaceRec, design: SurfaceDesign | undefined, l
     labels.push({ k: 'text', at: W([(hb[0] + hb[2]) / 2, (hb[1] + hb[3]) / 2]), text: name, size: 12, sizeMm: 90, color: '#374151', weight: 700, anchor: 'middle', baseline: 'middle' });
   });
   const outline: DItem = { k: 'path', pts: ring(rec.outline), closed: true, style: { stroke: TINT.outline, width: 1.6 } };
-  dims.push({ k: 'dim', a: W([b[0], b[1]]), b: W([b[2], b[1]]), offset: -260, text: `${Math.round((b[2] - b[0]) * 10) / 10}` });
-  dims.push({ k: 'dim', a: W([b[0], b[3]]), b: W([b[0], b[1]]), offset: -260, text: `${Math.round((b[3] - b[1]) * 10) / 10}` });
+  const flip = asPlan(rec) ? -1 : 1;   // dims sit outside the outline whichever way the surface is drawn
+  dims.push({ k: 'dim', a: W([b[0], b[1]]), b: W([b[2], b[1]]), offset: -260 * flip, text: `${Math.round((b[2] - b[0]) * 10) / 10}` });
+  dims.push({ k: 'dim', a: W([b[0], b[3]]), b: W([b[0], b[1]]), offset: -260 * flip, text: `${Math.round((b[3] - b[1]) * 10) / 10}` });
   const ghost: DItem[] = [];
   if (o.ghost) {
     for (const p of o.ghost.pieces) if (!p.full) ghost.push({ k: 'path', pts: ring(p.shape.outer), closed: true, style: { stroke: TINT.ghost, width: 1.2, dash: [4, 3], fill: p.small ? 'rgba(124,58,237,0.18)' : undefined } });
@@ -157,7 +158,7 @@ export function buildOverlay(rec: SurfaceRec, band: BandDesign | undefined, o: {
     items.push({ k: 'path', pts: [W([b[0] - 120, v]), W([b[2] + 120, v])], style: { stroke: TINT.origin, width: 1, dash: [6, 4], opacity: 0.8 } });
     items.push({ k: 'path', pts: [W([u, b[1] - 120]), W([u, b[3] + 120])], style: { stroke: TINT.origin, width: 1, dash: [6, 4], opacity: 0.8 } });
     items.push({ k: 'glyph', id: 'origin', at: W([u, v]), shape: 'circle', size: o.dragging ? 10 : 8, color: TINT.origin, fill: true, label: o.locale === 'pl' ? 'start' : 'start' });
-    if (Math.abs(u - b[0]) > 0.05) items.push({ k: 'dim', a: W([b[0], v]), b: W([u, v]), offset: 120, text: `${Math.round((u - b[0]) * 10) / 10}`, emphasis: true });
+    if (Math.abs(u - b[0]) > 0.05) items.push({ k: 'dim', a: W([b[0], v]), b: W([u, v]), offset: asPlan(rec) ? -120 : 120, text: `${Math.round((u - b[0]) * 10) / 10}`, emphasis: true });
     if (Math.abs(v - b[1]) > 0.05) items.push({ k: 'dim', a: W([u, b[1]]), b: W([u, v]), offset: 120, text: `${Math.round((v - b[1]) * 10) / 10}`, emphasis: true });
   }
   for (const g of o.guides) {
