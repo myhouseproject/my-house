@@ -44,8 +44,8 @@ export const DEMO_WALLS: WallsPart = {
 export const DEMO_OPENINGS: OpeningsPart = {
   openings: [
     opening('D1', 'door', 'P1', 2500, 900, 0, 2050, [1, 2]),
-    opening('O1', 'window', 'S', 1500, 1200, 900, 2100, [1]),
-    opening('O2', 'window', 'E', 2000, 1500, 900, 2100, [2]),
+    opening('O1', 'window', 'S', 1800, 2900, 900, 2100, [1]),   // sized to pass WT daylight 1:8 (nightly treats "To fix" as a finding)
+    opening('O2', 'window', 'E', 2000, 2300, 900, 2100, [2]),
   ],
 };
 export const DEMO_ROOMS: RoomsPart = {
