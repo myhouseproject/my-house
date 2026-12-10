@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
-import { Builtin, CatalogItem, Clearance, FurnishingPart, Host, Item, PART, ServiceNeed, Size, Status, nextId } from './model';
+import { Builtin, CatalogItem, Clearance, FurnishingPart, Host, Item, LOOKS, PART, ServiceNeed, Shape, Size, Status, nextId } from './model';
 
 const read = (parts: Readonly<Parts>) => readPart<FurnishingPart>(parts, PART);
 const write = (parts: Readonly<Parts>, p: FurnishingPart): Parts => withPart(parts, PART, FurnishingPart.parse(p));
@@ -22,12 +22,14 @@ export const PlacePayload = z.object({
   product: z.string().min(1), room: z.string().min(1), label: z.string().optional(),
   host: Host.optional(), at: Pt.optional(), rot: z.number().finite().optional(), z: z.number().finite().nonnegative().optional(),
   size: Size.optional(), status: Status.optional(), fit: z.literal('wall').optional(), builtin: Builtin.optional(),
+  fill: z.string().min(1).optional(), shape: Shape.optional(),
 }).refine(p => !!p.host || !!p.at, 'host or at is required');
 export type PlacePayload = z.infer<typeof PlacePayload>;
 
 const toItem = (p: PlacePayload, id: string): Item => Item.parse({
   id, product: p.product, room: p.room, ...(p.label ? { label: p.label } : {}), ...(p.host ? { host: p.host } : {}), ...(p.at && !p.host ? { at: [q(p.at[0]), q(p.at[1])] } : {}),
   rot: p.rot ?? 0, ...(p.z !== undefined ? { z: q(p.z) } : {}), ...(p.size ? { size: p.size } : {}), status: p.status ?? 'project', ...(p.fit && p.host ? { fit: p.fit } : {}), ...(p.builtin ? { builtin: p.builtin } : {}),
+  ...(p.fill ? { fill: p.fill } : {}), ...(p.shape ? { shape: p.shape } : {}),
 });
 
 export const place = defineCommand({
@@ -192,13 +194,13 @@ export const importItems = defineCommand({
 });
 
 export const setSettings = defineCommand({
-  type: 'furnishing.setSettings', schema: z.object({ doorZone_mm: z.number().finite().nonnegative().optional(), swingChecks: z.boolean().optional(), autoFit: z.boolean().optional(), style: z.string().max(40).nullable().optional() }),
+  type: 'furnishing.setSettings', schema: z.object({ doorZone_mm: z.number().finite().nonnegative().optional(), swingChecks: z.boolean().optional(), autoFit: z.boolean().optional(), style: z.string().max(40).nullable().optional(), look: z.enum(LOOKS).optional() }),
   describe: { pl: 'Ustawienia kontroli', en: 'Check settings' },
   update(_c, parts, p) {
     const part = read(parts); const { style, ...rest } = p; const { style: _s, ...keep } = part.settings;
     return write(parts, { ...part, settings: { ...(style === undefined ? part.settings : keep), ...rest, ...(style ? { style } : {}) } });
   },
-  examples: () => [{ doorZone_mm: 300 }, { swingChecks: false }, { style: 'japandi' }, { style: null }],
+  examples: () => [{ doorZone_mm: 300 }, { swingChecks: false }, { style: 'japandi' }, { style: null }, { look: 'block' as const }],
 });
 
 /** "Fit to wall": the editor measures the free run of the wall (furnishing/compute freeSpan) and stores the result –
@@ -229,4 +231,25 @@ export const setBuiltin = defineCommand({
   fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, builtin: rng.bool(0.2) ? null : { sections: Array.from({ length: rng.int(1, 6) }, () => ({ kind: rng.pick(['doors', 'drawers', 'shelves', 'niche', 'slats'] as const), ...(rng.bool(0.3) ? { w: rng.int(200, 1200) } : {}) })), ...(rng.bool() ? { toCeiling: true } : {}), ...(rng.bool() ? { plinth: rng.int(0, 150) } : {}) } })),
 });
 
-export const commands = [place, move, setOffset, rotate, mirror, setHeight, setSize, setClearance, setServices, setLabel, setProduct, setStatus, remove, duplicate, defineProduct, importItems, setSettings, fit, setBuiltin];
+/** Space block → real product: assign a real product into the reserved space (null = empty the space again). The
+ *  block's type, size and place stay; a product larger than the space is a remark ("Grow the space to fit"). */
+export const setFill = defineCommand({
+  type: 'furnishing.setFill', schema: z.object({ id: z.string(), product: z.string().min(1).nullable() }),
+  describe: (p, l) => (p.product ? (l === 'pl' ? `Produkt w ${p.id}: ${p.product}` : `Product in ${p.id}: ${p.product}`) : (l === 'pl' ? `Opróżnij ${p.id}` : `Empty ${p.id}`)),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { fill: _f, ...rest } = it; return p.product ? { ...rest, fill: p.product } : rest; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, product: 'sample:sofa-lund-3' }, { id: first(parts)!, product: null }] : []),
+  fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, product: rng.bool(0.3) ? null : rng.pick(['sample:sofa-lund-3', 'sample:table-ek-160', 'sample:base-ola-60']) })),
+});
+
+/** Generic shape options: doors / drawers across a cabinet front, seats of a sofa (null = defaults from the width). */
+export const setShape = defineCommand({
+  type: 'furnishing.setShape', schema: z.object({ id: z.string(), shape: Shape.nullable() }),
+  describe: (p, l) => (l === 'pl' ? `Kształt ${p.id}` : `Shape ${p.id}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { shape: _s, ...rest } = it; return p.shape && Object.keys(p.shape).length ? { ...rest, shape: Shape.parse(p.shape) } : rest; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, shape: { doors: 2 } }, { id: first(parts)!, shape: { drawers: 3 } }, { id: first(parts)!, shape: null }] : []),
+  fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, shape: rng.bool(0.2) ? null : { ...(rng.bool() ? { doors: rng.int(0, 4) } : { drawers: rng.int(0, 6) }), ...(rng.bool() ? { seats: rng.int(1, 5) } : {}) } })),
+});
+
+export const commands = [place, move, setOffset, rotate, mirror, setHeight, setSize, setClearance, setServices, setLabel, setProduct, setStatus, remove, duplicate, defineProduct, importItems, setSettings, fit, setBuiltin, setFill, setShape];

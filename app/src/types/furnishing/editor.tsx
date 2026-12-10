@@ -2,14 +2,16 @@
 // only builds the ADAPTER – catalogue (Library input + type defaults), the placed items, and how a placement / move /
 // nudge / rotation becomes a furnishing.* command. Snaps: back-to-wall, edge-to-edge, corners (./snap.ts); nothing
 // reaches through a wall face (kernel/interiors/fit.ts). Every write is a command; nudges merge into one undo step.
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { ALL_CAPS, FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, fail, ok, roomLabel } from '../../sdk/ui/interiors';
-import { type Analysis, type Resolved, analyze, builtinSections, effectiveCat, fitTo, resolveItem, servicePoint, stretch, zoneViolated } from './compute';
+import { type Analysis, type Resolved, analyze, box, builtinSections, effectiveCat, fitTo, partsOf, resolveItem, servicePoint, stretch, zoneViolated } from './compute';
 import { type Pt, roomAt } from './kit';
-import { type Builtin, type CatalogItem, type Category, type FurnishingPart, PART, SECTION_KINDS, type SectionKind, SERVICE_LABEL, nextId } from './model';
+import { type Builtin, type CatalogItem, type Category, type FurnishingPart, type Look, LOOKS, PART, SECTION_KINDS, type SectionKind, SERVICE_LABEL, type Shape, isGeneric, nextId, typeFor } from './model';
+import { LOOK_LABEL, productBox, shapeOf, shapeOptions, shapeParts } from './shapes';
+import { WallElevation, wallFor } from './elevation';
 import { CATEGORY_LABEL } from './labels';
 import { nudgeStep, snapPlacement } from './snap';
 import { FUNCTIONS, FUNCTION_LABEL, type RoomFunction, furnishRoom, guessFunction } from './furnish';
@@ -20,6 +22,9 @@ import { STYLES, styleById } from '../../kernel/interiors/styles';
 const chipOf = (c: Category) => (c === 'sanitary' ? 'fixtures' : c === 'appliance' || c === 'kitchen' ? 'appliances' : 'furniture');
 const CHIPS = [{ value: 'furniture', label: 'Furniture' }, { value: 'fixtures', label: 'Fixtures' }, { value: 'appliances', label: 'Appliances' }];
 const fmt = (v: number) => String(Math.round(v));
+// 3D is loaded only when it is opened (three.js stays out of the editor's first load)
+const View3D = lazy(() => import('./View3D'));
+const VIEWS = [{ value: 'plan', label: 'Plan' }, { value: 'split', label: 'Plan + wall' }, { value: '3d', label: '3D' }];
 
 export default function FurnishingEditor(props: EditorProps) {
   const { component, inputs, dispatch } = props;
@@ -28,6 +33,9 @@ export default function FurnishingEditor(props: EditorProps) {
   const part = readPart<FurnishingPart>(component.parts, PART);
   const a = useMemo(() => analyze(part, inputs), [part, inputs]);
   const [roomId, setRoomId] = useState('*');
+  const [view, setView] = useState('split');
+  const [wallPick, setWallPick] = useState<{ sel: string; room: string; wall: string } | null>(null);
+  const look: Look = part.settings.look ?? 'shape';
   const room = a.ctx.rooms.find(r => r.id === roomId);
   const urn = (id: string) => `${component.component.workspace}/${component.component.id}#${id}`;
   const run = (type: string, payload: unknown, label?: string) => { if (!readOnly) dispatch(type, payload as Json, label ? { label } : undefined); };
@@ -63,6 +71,12 @@ export default function FurnishingEditor(props: EditorProps) {
     if (!roomAt(a.ctx, at)) return fail('Click inside a room – fixtures and furniture stay inside the room outline.');
     const s = snapPlacement(a.ctx, c, at, { resolved: a.resolved }); if (!s) return fail('Click inside a room.');
     const id = nextId(part.items);
+    // a real product is placed as a space of its type, sized to the product, with the product in it (swap it later)
+    if (!isGeneric(c.key)) {
+      const type = typeFor(c), t = a.catalog.find(x => x.key === type);
+      run('furnishing.place', { id, product: type, room: s.room, ...(s.host ? { host: s.host } : { at: s.at }), size: c.size, fill: c.key }, `Place ${c.name.en}`);
+      return ok(`${c.name.en} placed in a ${t?.name.en.toLowerCase() ?? 'space'} of its size in ${s.room} – swap the product any time.`, id);
+    }
     // feature 8: a stretchable item dropped against a wall fills the free run of the wall at once (same undo step)
     const fitted = s.host && part.settings.autoFit !== false && stretch(c) ? fitTo(a, resolveItem({ id, product: c.key, room: s.room, host: s.host, rot: 0, status: 'project' }, c, a.ctx)) : undefined;
     if (s.host && fitted && 'w' in fitted) {
@@ -104,20 +118,38 @@ export default function FurnishingEditor(props: EditorProps) {
     place, move, nudge,
     rotate: (id, by) => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.rotate', { id, rot: r.item.rot + by }, `Rotate ${nameOf(r)}`); return ok(`${nameOf(r)} rotated ${by > 0 ? '+' : ''}${by}°.`); },
     mirror: id => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.mirror', { id }, `Mirror ${nameOf(r)}`); return ok(`${nameOf(r)} mirrored – its connections swap sides.`); },
-    replace: (id, key) => { const r = byId(id), c = a.catalog.find(x => x.key === key); if (!r || !c) return fail('That product is not in the catalog any more.'); run('furnishing.setProduct', { id, product: key }, `Replace ${nameOf(r)}`); return ok(`${nameOf(r)} is now ${c.name.en} – same place.`); },
+    replace: (id, key) => {
+      const r = byId(id), c = a.catalog.find(x => x.key === key); if (!r || !c) return fail('That product is not in the catalog any more.');
+      // a real product goes INTO the space (same type, size and place); a generic type changes the space's type
+      if (!isGeneric(key)) { run('furnishing.setFill', { id, product: key }, `Product in ${nameOf(r)}`); const f = productBox(r.cat.size, c.size); return ok(f.fits ? `${c.name.en} fills ${nameOf(r)}.` : `${c.name.en} is in ${nameOf(r)}, but it is larger than the space – see the remark.`); }
+      run('furnishing.setProduct', { id, product: key }, `Replace ${nameOf(r)}`); return ok(`${nameOf(r)} is now ${c.name.en} – same place.`);
+    },
     replaceChip: id => { const r = byId(id); return r ? chipOf(r.cat.category) : undefined; },
     remove: id => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.remove', { id }, `Delete ${nameOf(r)}`); return ok(`${nameOf(r)} deleted.`); },
     duplicate: id => { const r = byId(id); if (!r) return fail('That element is gone.'); const nid = nextId(part.items); run('furnishing.duplicate', { id, shift: r.cat.size.w }, `Duplicate ${nameOf(r)}`); return ok(`${nameOf(r)} duplicated.`, nid); },
-    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} room={room} readOnly={ctx.readOnly} run={run} placeMany={placeMany} many={many} />,
+    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} look={look} /> : <PartProps part={part} a={a} room={room} readOnly={ctx.readOnly} run={run} placeMany={placeMany} many={many} look={look} />,
+    views: VIEWS, view, setView, planViews: ['split'],
+    aside: sel => {
+      if (view !== 'split') return null;
+      const r = sel ? byId(sel.id) : undefined;
+      const rm = r?.room ?? room ?? a.ctx.rooms.find(x => a.resolved.some(y => y.room?.id === x.id)) ?? a.ctx.rooms[0];
+      if (!rm) return null;
+      const picked = wallPick && wallPick.sel === (sel?.id ?? '') && wallPick.room === rm.id ? rm.walls.find(w => w.id === wallPick.wall) : undefined;
+      const wall = picked ?? wallFor(r?.room?.id === rm.id ? r : undefined, rm);
+      if (!wall) return <p className="ik-muted">This room has no walls to show yet.</p>;
+      const step = (d: number) => { const i = rm.walls.indexOf(wall); const w = rm.walls[(i + d + rm.walls.length) % rm.walls.length]; setWallPick({ sel: sel?.id ?? '', room: rm.id, wall: w.id }); };
+      return <WallElevation a={a} room={rm} wall={wall} look={look} {...(sel ? { selected: sel.id } : {})} onPrev={() => step(-1)} onNext={() => step(1)} />;
+    },
+    renderView: () => <Suspense fallback={<StateView kind="loading" compact text="Loading the 3D view…" />}><View3D a={a} rooms={room ? [room] : a.ctx.rooms} look={look} {...(part.settings.style ? { style: part.settings.style } : {})} /></Suspense>,
     partSubtitle: 'Furniture and fixtures of this part',
     facts: [{ id: 'price', text: priceChip(priceTotal(a, room?.id, styleById(part.settings.style)?.priceFactor)) }, { id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
     summary: `Furniture plan: ${a.ctx.rooms.length} rooms, ${part.items.length} elements, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
-    overlay: px => <g className="fu-req" aria-hidden="true">{a.resolved.filter(r => r.placed).flatMap(r => r.cat.services.map((s, i) => { const p = servicePoint(r, s); return <circle key={`${r.item.id}-${i}`} cx={p[0]} cy={p[1]} r={px(4)} fill="#fff" stroke="#6D28D9" strokeWidth={px(1)} />; }))}</g>,
+    overlay: px => <><ShapeLines a={a} look={look} px={px} /><g className="fu-req" aria-hidden="true">{a.resolved.filter(r => r.placed).flatMap(r => r.cat.services.map((s, i) => { const p = servicePoint(r, s); return <circle key={`${r.item.id}-${i}`} cx={p[0]} cy={p[1]} r={px(4)} fill="#fff" stroke="#6D28D9" strokeWidth={px(1)} />; }))}</g></>,
   };
   return <InteriorsEditor props={props} adapter={adapter} />;
 }
 
-function ItemProps({ r, a, catalog, readOnly, mode, run }: { r: Resolved; a: Analysis; catalog: CatalogItem[]; readOnly: boolean; mode: 'basic' | 'pro'; run(type: string, p: unknown, label?: string): void }) {
+function ItemProps({ r, a, catalog, readOnly, mode, run, look }: { r: Resolved; a: Analysis; catalog: CatalogItem[]; readOnly: boolean; mode: 'basic' | 'pro'; run(type: string, p: unknown, label?: string): void; look: Look }) {
   if (!r) return <StateView kind="nothing-selected" compact />;
   const it = r.item, id = it.id, wall = r.wall;
   const corner = wall && it.host ? (it.host.from === 'end' ? wall.corners[1] : wall.corners[0]) : undefined;
@@ -129,8 +161,10 @@ function ItemProps({ r, a, catalog, readOnly, mode, run }: { r: Resolved; a: Ana
   </>;
   return <>
     <PropsSection tier="main">
-      <Select label="Product" value={it.product} disabled={readOnly} onChange={v => run('furnishing.setProduct', { id, product: v }, 'Replace product')}
-        options={catalog.filter(c => c.category === r.cat.category || c.key === it.product).map(c => ({ value: c.key, label: c.name.en }))} />
+      <Select label="Type of space" value={it.product} disabled={readOnly} onChange={v => run('furnishing.setProduct', { id, product: v }, 'Type of space')}
+        options={catalog.filter(c => c.key === it.product || (isGeneric(c.key) && (c.category === r.cat.category || c.key === 'generic:block'))).map(c => ({ value: c.key, label: c.name.en }))} />
+      <FillPicker r={r} catalog={catalog} readOnly={readOnly} run={run} />
+      <ShapePicker r={r} readOnly={readOnly} run={run} look={look} />
       <Input key={id + (it.label ?? '')} label="Label" defaultValue={it.label ?? ''} disabled={readOnly} onBlur={e => { const v = e.target.value.trim(); if ((v || null) !== (it.label ?? null)) run('furnishing.setLabel', { id, label: v || null }, 'Label'); }} />
       {it.host && wall
         ? <FocusMark><NumberField label={`Axis from corner ${corner} (wall ${wall.id})`} value={it.host.u} min={0} max={wall.length} disabled={readOnly} onCommit={v => run('furnishing.setOffset', { id, u: v }, 'Axis from corner')} /></FocusMark>
@@ -160,9 +194,15 @@ function ItemProps({ r, a, catalog, readOnly, mode, run }: { r: Resolved; a: Ana
   </>;
 }
 
-function PartProps({ part, a, room, readOnly, run, placeMany, many }: { part: FurnishingPart; a: ReturnType<typeof analyze>; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void; placeMany(label: string, places: unknown[]): boolean; many(label: string, cmds: { type: string; payload: unknown }[]): void }) {
+function PartProps({ part, a, room, readOnly, run, placeMany, many, look }: { part: FurnishingPart; a: ReturnType<typeof analyze>; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void; placeMany(label: string, places: unknown[]): boolean; many(label: string, cmds: { type: string; payload: unknown }[]): void; look: Look }) {
+  const filled = part.items.filter(i => i.fill).length;
   return <>
     <StateView kind="nothing-selected" compact />
+    <PropsSection tier="main" title="Show as">
+      <Select label="Show furniture as" value={look} disabled={readOnly} onChange={v => run('furnishing.setSettings', { look: v }, `Show as ${LOOK_LABEL[v as Look].toLowerCase()}`)}
+        options={LOOKS.map(l => ({ value: l, label: l === 'block' ? 'Blocks – the reserved spaces, fastest' : l === 'shape' ? 'Shapes – grey generic shapes' : 'Products – the real products in their spaces' }))} />
+      <p className="ik-muted">Place blocks first, size and align them, then put a real product into each one (select it → Product in this space). {filled} of {part.items.length} spaces have a product.</p>
+    </PropsSection>
     {room && <FurnishRoom key={room.id} part={part} a={a} room={room} readOnly={readOnly} placeMany={placeMany} />}
     <StylePicker part={part} a={a} readOnly={readOnly} many={many} />
     <PriceSection a={a} room={room} factor={styleById(part.settings.style)?.priceFactor} readOnly={readOnly} run={run} />
@@ -277,4 +317,62 @@ function BuiltinMore({ r, b, readOnly, run }: { r: Resolved; b: Builtin; readOnl
     <NumberField label="Plinth" value={b.plinth ?? 0} min={0} max={300} disabled={readOnly} onCommit={v => { const { plinth: _p, ...rest } = b; set(v > 0 ? { ...rest, plinth: v } : rest, 'Plinth'); }} />
     <Checkbox label="Up to the ceiling" checked={!!b.toCeiling} disabled={readOnly} onChange={v => { const { toCeiling: _t, ...rest } = b; set(v ? { ...rest, toCeiling: true } : rest, 'Up to the ceiling'); }} />
   </PropsSection>;
+}
+
+const dims = (z: { w: number; d: number; h: number }) => `${fmt(z.w)} × ${fmt(z.d)} × ${fmt(z.h)}`;
+
+/** Space block → real product: the products of the block's category, the ones that fit first; a product larger than
+ *  the space says by how much. The block (type, size, place) stays when the product is swapped or removed. */
+function FillPicker({ r, catalog, readOnly, run }: { r: Resolved; catalog: CatalogItem[]; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+  const id = r.item.id, cur = r.item.fill;
+  const cands = catalog.filter(c => !isGeneric(c.key) && (c.category === r.cat.category || c.key === cur)).map(c => ({ c, b: productBox(r.cat.size, c.size) }))
+    .sort((x, y) => Number(y.b.fits) - Number(x.b.fits) || x.c.name.en.localeCompare(y.c.name.en));
+  const over = (b: ReturnType<typeof productBox>) => (['w', 'd', 'h'] as const).filter(k => b.over[k] >= 0.5).map(k => `${fmt(b.over[k])} mm too ${k === 'w' ? 'wide' : k === 'd' ? 'deep' : 'tall'}`).join(', ');
+  const f = r.fill ? productBox(r.cat.size, r.fill.size) : undefined;
+  return <>
+    <Select label="Product in this space" value={cur ?? ''} disabled={readOnly} onChange={v => run('furnishing.setFill', { id, product: v || null }, v ? 'Product in the space' : 'Empty the space')}
+      options={[{ value: '', label: cands.length ? 'Empty space – no product yet' : 'No products of this kind in the catalog yet' }, ...cands.map(({ c, b }) => ({ value: c.key, label: `${b.fits ? '✓ ' : ''}${c.name.en} · ${dims(c.size)}${b.fits ? '' : ` · ${over(b)}`}${c.price !== undefined ? ` · ${fmt(c.price)} zł` : ''}` }))]} />
+    {r.fill && f && <p className={f.fits ? 'ik-muted' : 'ik-muted fu-bad'} role="status" data-testid="fu-fill-status">{f.fits
+      ? `Fits the space ${dims(r.cat.size)} mm (${fmt(r.cat.size.w - r.fill.size.w)} mm spare in width).`
+      : `Does not fit the space ${dims(r.cat.size)} mm: ${over(f)}. Grow the space, or pick a smaller product.`}</p>}
+    {r.fill && f && !f.fits && <Button size="sm" disabled={readOnly} onClick={() => { const st = r.item.size ?? r.cat.size; run('furnishing.setSize', { id, size: { w: Math.max(st.w, r.fill!.size.w), d: Math.max(st.d, r.fill!.size.d), h: Math.max(st.h, r.fill!.size.h) } }, 'Grow the space to fit'); }}>Grow the space to fit</Button>}
+  </>;
+}
+
+const FRONTS: { value: string; label: string; shape: Shape }[] = [
+  { value: 'd1', label: '1 door', shape: { doors: 1 } }, { value: 'd2', label: '2 doors', shape: { doors: 2 } }, { value: 'd3', label: '3 doors', shape: { doors: 3 } }, { value: 'd4', label: '4 doors', shape: { doors: 4 } },
+  { value: 'w2', label: '2 drawers', shape: { drawers: 2 } }, { value: 'w3', label: '3 drawers', shape: { drawers: 3 } }, { value: 'w4', label: '4 drawers', shape: { drawers: 4 } },
+  { value: 'o', label: 'Open (no fronts)', shape: { doors: 0, drawers: 0 } },
+];
+
+/** Generic shape options of the type: doors or drawers on a cabinet, seats on a sofa. */
+function ShapePicker({ r, readOnly, run, look }: { r: Resolved; readOnly: boolean; run(type: string, p: unknown, label?: string): void; look: Look }) {
+  const opt = shapeOptions(r.cat);
+  if (!opt.fronts && !opt.seats) return null;
+  const o = shapeOf(r.cat, r.item.shape), id = r.item.id, cur = r.item.shape ?? {};
+  const fv = o.drawers > 0 ? `w${o.drawers}` : o.doors > 0 ? `d${o.doors}` : 'o';
+  return <>
+    {opt.fronts && <Select label="Fronts" value={FRONTS.some(x => x.value === fv) ? fv : 'o'} disabled={readOnly} onChange={v => { const x = FRONTS.find(y => y.value === v)!; run('furnishing.setShape', { id, shape: { ...(cur.seats ? { seats: cur.seats } : {}), ...x.shape } }, `Fronts: ${x.label}`); }} options={FRONTS.map(x => ({ value: x.value, label: x.label }))} />}
+    {opt.seats && <Select label="Seats" value={String(o.seats)} disabled={readOnly} onChange={v => run('furnishing.setShape', { id, shape: { ...cur, seats: Number(v) } }, `Seats: ${v}`)} options={[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: `${n} seat${n > 1 ? 's' : ''}` }))} />}
+    {look === 'block' && <p className="ik-muted">Shown as a block – choose Show as: Shapes to see the fronts and seats.</p>}
+  </>;
+}
+
+/** Plan symbol of the look: the outlines of the generic shape's parts (legs hidden under the top), or the real
+ *  product inside its space (red where it does not fit). Blocks draw nothing extra. */
+function ShapeLines({ a, look, px }: { a: Analysis; look: Look; px(n: number): number }) {
+  if (look === 'block') return null;
+  const poly = (p: Pt[]) => p.map(q => `${q[0]},${q[1]}`).join(' ');
+  return <g className="fu-shape" aria-hidden="true" fill="none" pointerEvents="none">{a.resolved.filter(r => r.placed).flatMap(r => {
+    if (look === 'product' && r.fill) {
+      const b = productBox(r.cat.size, r.fill.size), col = b.fits ? '#1D4ED8' : '#B42318';
+      return [<polygon key={`${r.item.id}-p`} points={poly(box(r, b.x0, b.x1, b.y0, b.y1))} stroke={col} strokeWidth={px(1.5)} />,
+        ...shapeParts(r.fill, r.item.shape).filter(q => q.kind !== 'leg' && !(q.x0 <= 0.5 && q.y0 <= 0.5 && q.x1 >= r.fill!.size.w - 0.5 && q.y1 >= r.fill!.size.d - 0.5))
+          .map(q => <polygon key={`${r.item.id}-p-${q.id}`} points={poly(box(r, b.x0 + q.x0, b.x0 + q.x1, b.y0 + q.y0, b.y0 + q.y1))} stroke={col} strokeWidth={px(0.75)} />)];
+    }
+    if (r.cat.builtin) return [];
+    const { w, d } = r.cat.size;
+    return partsOf(r).filter(q => q.kind !== 'leg' && !(q.x0 <= 0.5 && q.y0 <= 0.5 && q.x1 >= w - 0.5 && q.y1 >= d - 0.5))
+      .map(q => <polygon key={`${r.item.id}-${q.id}`} points={poly(box(r, q.x0, q.x1, q.y0, q.y1))} stroke="#64748B" strokeWidth={px(0.75)} />);
+  })}</g>;
 }

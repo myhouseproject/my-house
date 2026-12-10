@@ -79,6 +79,10 @@ export interface IkAdapter {
   view?: string;
   setView?(v: string): void;
   renderView?(): ReactNode;
+  /** Views (besides the first) that still show the plan canvas; with `aside`, the plan shares the drawing area with
+   *  a second, read-only view below it (furnishing: Plan + wall). */
+  planViews?: string[];
+  aside?(sel: IkObject | undefined): ReactNode;
   overlay?(px: (n: number) => number): ReactNode;
   facts?: { id: string; text: string; pro?: boolean }[];
   summary: string;
@@ -442,7 +446,8 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
         : sel ? `${sel.label} selected. Arrow keys nudge it 10 mm (Shift 100 mm), R rotates, M moves, Delete removes.`
           : A.idleHint ?? 'Pick a product in the Catalog, then a place on the drawing.';
   const caps0: IkCaps = { move: true, rotate: true, mirror: true, replace: true, duplicate: true };
-  const isPlan = !A.views || !A.view || A.view === A.views[0].value;
+  const isPlan = !A.views || !A.view || A.view === A.views[0].value || !!A.planViews?.includes(A.view);
+  const aside = isPlan && !A.notice && A.aside ? A.aside(sel) : null;
 
   useEditorChrome(props, () => buildIkChrome(A.def, {
     readOnly, canPlace: A.canPlace, ...(mode.kind === 'place' ? { armed: mode.entry } : {}), moving: mode.kind === 'move',
@@ -482,7 +487,9 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
       data-canvas-focus="" role="application" aria-roledescription="drawing" aria-label={`${A.def.tab} drawing`} data-testid="ik-canvas" data-mode={mode.kind}>
       {A.notice ? <div className="ik-notice">{A.notice}</div>
         : !isPlan && A.renderView ? <div className="ik-view">{A.renderView()}</div>
-          : <IkCanvas ctx={A.ctx} room={A.room} objects={shownObjects} background={A.background} requests={A.requests} selected={sel?.id} zones={zones} view={view}
+          : aside ? <div className="ik-split"><div className="ik-split__plan"><IkCanvas ctx={A.ctx} room={A.room} objects={shownObjects} background={A.background} requests={A.requests} selected={sel?.id} zones={zones} view={view}
+            cross={mode.kind !== 'idle' ? cross : null} ghost={ghost} drag={drag} overlay={A.overlay} svgRef={svgRef} label={A.def.tab} onPointer={onPointer} /></div><div className="ik-aside">{aside}</div></div>
+            : <IkCanvas ctx={A.ctx} room={A.room} objects={shownObjects} background={A.background} requests={A.requests} selected={sel?.id} zones={zones} view={view}
             cross={mode.kind !== 'idle' ? cross : null} ghost={ghost} drag={drag} overlay={A.overlay} svgRef={svgRef} label={A.def.tab} onPointer={onPointer} />}
       {/* acceptance-5 minor 10: what the "?" bubbles are */}
       {!A.notice && isPlan && (A.requests?.length ?? 0) > 0 && <div className="ik-legend" data-testid="ik-req-legend"><span className="ik-legend__q" aria-hidden="true">?</span> Open request: another part needs a point here – select it, or pick it in the List, to place it</div>}
