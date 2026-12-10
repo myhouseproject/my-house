@@ -6,7 +6,7 @@
 // view bar Outside | Top + level + View options, on-object toolbar (./objectActions.ts), Properties (./PropsPane.tsx),
 // List (./ListPane.tsx). The editor renders only the canvas.
 import './model.css';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
 import type { ClaimInput, EditorProps, Json } from '../../../sdk';
 import { claimForIntent, frameOf, readPart } from '../../../sdk';
 import { useEditorChrome } from '../../../sdk/frame';
@@ -102,9 +102,15 @@ export default function ModelEditor(props: EditorProps) {
   const [tool, setTool] = useState<Tool>('select');
   const [sectionOn, setSectionOn] = useState(false);
   const [section, setSection] = useState<ClipBox | null>(null);
-  const [dir, setDir] = useState<V3>(NAMED_VIEWS.isoSE);
+  // the camera direction changes on every frame of an orbit: only the view cube follows it live (its own store), the
+  // editor re-renders only when the view switches between top and outside (phones: a full re-render per frame was
+  // the main cost of turning the model)
+  const dirStore = useMemo(() => liveValue<V3>(NAMED_VIEWS.isoSE), []);
+  const [topView, setTopView] = useState(false);
+  const [zoomPct, setZoomPct] = useState(100);
   const [pending, setPending] = useState<Pending | null>(null);
   const [poseTick, setPoseTick] = useState(0);
+  const labelsLive = useRef(false);   // height labels on screen follow the camera; nothing else needs a re-render per frame
   const poseRaf = useRef(0);
   const dist = useRef<{ base: number | null; now: number }>({ base: null, now: 0 });
   const [heightScope, setHeightScope] = useState<HeightScope>('room');
@@ -203,7 +209,9 @@ export default function ModelEditor(props: EditorProps) {
           onHover: i => setHover(i),
           onPose: p => {
             dist.current.now = p.distance; if (dist.current.base === null && p.distance > 0) dist.current.base = p.distance;
-            setDir(p.dir); if (!poseRaf.current) poseRaf.current = requestAnimationFrame(() => { poseRaf.current = 0; setPoseTick(k => k + 1); });
+            setZoomPct(dist.current.base && p.distance ? Math.round((dist.current.base / p.distance) * 100) : 100);   // same value → no re-render
+            dirStore.set(p.dir); setTopView(p.dir[0] * NAMED_VIEWS.top[0] + p.dir[1] * NAMED_VIEWS.top[1] + p.dir[2] * NAMED_VIEWS.top[2] > 0.985);
+            if (labelsLive.current && !poseRaf.current) poseRaf.current = requestAnimationFrame(() => { poseRaf.current = 0; setPoseTick(k => k + 1); });
           },
           onGizmoDrag: (d, done, m) => handlers.current.gizmo(d, done, m),
           onBoxDrag: (b, done) => handlers.current.box(b, done),
@@ -311,6 +319,7 @@ export default function ModelEditor(props: EditorProps) {
     return list;
   }, [allHeights, sel?.room, sel?.level, hoverRoom?.r, active, levels]); // eslint-disable-line react-hooks/exhaustive-deps
   void poseTick;
+  labelsLive.current = dims.length > 0;
   const dimLabels = (() => {
     const v = viewer.current; if (!v || !dims.length) return [];
     const el = v.renderer.domElement;
@@ -531,8 +540,7 @@ export default function ModelEditor(props: EditorProps) {
   const frameSel = useStableFn(() => viewer.current?.frameSelection(selection));
   const fitAll = () => viewer.current?.frame();
   const home = useStableFn(() => viewer.current?.view(NAMED_VIEWS.isoSE));
-  const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const camera: CameraView = dot(dir, NAMED_VIEWS.top) > 0.985 ? 'top' : 'outside';
+  const camera: CameraView = topView ? 'top' : 'outside';
   /** Enter on the drawing: the main field of the selection in Properties. */
   const editSelection = () => {
     if (selRoof) focusField(effRoof(selRoof).kind === 'flat' ? 'shape' : 'pitch');
@@ -743,7 +751,7 @@ export default function ModelEditor(props: EditorProps) {
 
   // ---------- chrome ----------
   const levelOpts = levels.map(l => ({ value: l.id, label: l.name }));
-  const pct = dist.current.base && dist.current.now ? Math.round((dist.current.base / dist.current.now) * 100) : 100;
+  const pct = zoomPct;
   const roofCount = own?.roofs.length ?? 0;
   const hint = pending ? 'This value is protected – choose in Properties how to change it.'
     : pickStart ? 'Click on a floor where the stair starts. Esc cancels.'
@@ -847,7 +855,7 @@ export default function ModelEditor(props: EditorProps) {
               title={d.override ? 'Clear height – this room only' : 'Clear height – level default'}>
               {(heightDrag !== null && sel?.room?.urn === d.key ? heightDrag : d.h).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB')}
             </span>))}
-          <ViewCube dir={dir} locale="en" onView={d => viewer.current?.view(d)} onHome={home} />
+          <LiveViewCube store={dirStore} locale="en" onView={d => viewer.current?.view(d)} onHome={home} />
           {dragDelta !== null && <div className="me-dragchip" aria-hidden="true">Δ {dragDelta > 0 ? '+' : ''}{dragDelta} mm</div>}
           {hover && dragDelta === null && <div className="me-hover" aria-hidden="true">{elementName(hover.pick) ?? ownerOfUrn(hover.pick).element}</div>}
           {tilesState.status === 'on' && <div className="me-attribution" role="note">{tilesState.attribution || 'Google'}</div>}
@@ -855,4 +863,14 @@ export default function ModelEditor(props: EditorProps) {
         </div>
       </div>
     </div>);
+}
+
+/** A value that changes many times a second, read by one small component only (useSyncExternalStore). */
+function liveValue<T>(initial: T) {
+  let v = initial; const subs = new Set<() => void>();
+  return { get: () => v, set: (n: T) => { v = n; for (const f of subs) f(); }, subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; } };
+}
+function LiveViewCube({ store, ...rest }: { store: ReturnType<typeof liveValue<V3>> } & Omit<Parameters<typeof ViewCube>[0], 'dir'>) {
+  const dir = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return <ViewCube dir={dir} {...rest} />;
 }

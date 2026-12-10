@@ -78,7 +78,7 @@ export class ModelViewer {
     this.host = host; this.events = opts.events; this.tier = opts.tier; this.reducedMotion = opts.reducedMotion;
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: opts.tier === 'high' || (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     // phone tier: cap the pixel ratio (fill rate and memory); desktop: up to 2
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.tier === 'high' ? 2 : 1.5));
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.tier === 'high' ? 2 : 1.5));   // = sharpDpr()
     r.localClippingEnabled = true;
     configureRenderer(r, lightTierOf(opts.tier));
     r.domElement.setAttribute('aria-hidden', 'true');
@@ -119,7 +119,8 @@ export class ModelViewer {
       c.zoomToCursor = true; c.screenSpacePanning = true;
       c.minDistance = 0.3; c.maxDistance = 600; c.maxPolarAngle = Math.PI * 0.98;
       c.addEventListener('change', () => { this.dirty = true; this.events.onPose?.(this.pose()); });
-      c.addEventListener('start', () => { this.anim = null; this.navigated = true; });
+      c.addEventListener('start', () => { this.anim = null; this.navigated = true; this.interact(true); });
+      c.addEventListener('end', () => { this.interact(false); });
 
       const el = r.domElement;
       el.addEventListener('pointerdown', this.onDown, { capture: true });
@@ -519,6 +520,15 @@ export class ModelViewer {
     this.camera.updateProjectionMatrix();
     this.dirty = true;
   }
+  /** Phones: draw at 1× pixel ratio while the camera moves (fill rate is what drops frames there), full sharpness
+   *  ~150 ms after it stops (damping included). */
+  private moveDpr = { held: false, until: 0, low: false };
+  private sharpDpr(): number { return Math.min(window.devicePixelRatio || 1, this.tier === 'high' ? 2 : 1.5); }
+  private interact(on: boolean) {
+    if (this.tier === 'high') return;
+    this.moveDpr.held = on; this.moveDpr.until = performance.now() + 150;
+    if (on && !this.moveDpr.low && this.sharpDpr() > 1) { this.moveDpr.low = true; this.renderer.setPixelRatio(1); this.dirty = true; }
+  }
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
@@ -528,7 +538,8 @@ export class ModelViewer {
       if (k >= 1) this.anim = null;
     }
     if (this.refit) { this.refit = false; this.navigated = false; this.frame(undefined, false); }
-    if (this.controls.update()) this.dirty = true;
+    if (this.controls.update()) { this.dirty = true; this.moveDpr.until = performance.now() + 150; }
+    if (this.moveDpr.low && !this.moveDpr.held && performance.now() > this.moveDpr.until) { this.moveDpr.low = false; this.renderer.setPixelRatio(this.sharpDpr()); this.dirty = true; }
     if (this.hooks.size) { for (const h of this.hooks) { try { h(); } catch { /* a backdrop must never break the model view */ } } this.dirty = true; }
     if (!this.dirty) return;
     this.dirty = false;
