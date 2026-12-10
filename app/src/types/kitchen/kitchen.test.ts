@@ -3,6 +3,7 @@ import { applyCommand, computeAll } from '../../sdk';
 import { formatReport, runConformance } from '../../sdk/conformance';
 import { formatFuzzReport, runFuzz } from '../../sdk/fuzz';
 import plugin from './index';
+import { kitchenChip, kitchenPrice, DEFAULT_RATES } from './price';
 import { analyze } from './compute';
 import { kitchenPart } from './fixtures';
 import { fixtureInputs } from './fixture-house';
@@ -48,4 +49,15 @@ describe('kitchen', () => {
   });
   it('conformance', { timeout: 60_000 }, async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
   it('300-step fuzz', { timeout: 120_000 }, async () => { const fx = await plugin.fixtures!(); const rep = runFuzz(plugin, { fixture: fx.cases[0], steps: 300, seed: 9 }); expect(rep.ok, formatFuzzReport(rep)).toBe(true); });
+});
+
+// Live price total (feature 6)
+describe('kitchen price estimate', () => {
+  it('rates per metre by unit type plus the worktop; own rates replace defaults', () => {
+    const a = { s: { prices: { sink: 2000 } }, runs: [{ placed: true, room: { id: 'R1' }, units: [{ unit: { type: 'base', width: 600 } }, { unit: { type: 'sink', width: 800 } }], worktops: [{ u0: 0, u1: 1400 }] }] } as never;
+    const p = kitchenPrice(a);
+    expect(p.total).toBe(Math.round(0.6 * DEFAULT_RATES.base) + 1600 + Math.round(1.4 * DEFAULT_RATES.worktop));
+    expect(kitchenChip(p)).toBe(`About ${p.total.toLocaleString('pl-PL').replace(/ /g, ' ')} zł · 2 units · 1,4 m worktop`);
+    expect(kitchenPrice(a, 'R9').units).toBe(0);
+  });
 });

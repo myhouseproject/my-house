@@ -10,6 +10,7 @@ import { Drawing2DView, FocusMark, IK_ICON, type IkAdapter, type IkCaps, type Ik
 import { type Analysis, type LRun, type LUnit, analyze } from './compute';
 import { type Pt, centroid, dot, nearestWall, roomAt, sub } from './kit';
 import { roomForPurpose } from './rooms';
+import { RATE_KEYS, DEFAULT_RATES, kitchenChip, kitchenPrice, money, rateLabel } from './price';
 import { type KitchenPart, MODULE_WIDTHS, PART, UNIT_LABEL, UPPER_TYPES, type UnitType, allIds, nextId } from './model';
 
 const PALETTE: [UnitType, number][] = [['base', 600], ['base', 400], ['base', 800], ['drawers', 600], ['sink', 800], ['tall', 600], ['filler', 150], ['wall', 600], ['wall', 400], ['wall', 800], ['hob', 600], ['dishwasher', 600], ['oven', 600], ['fridge', 600], ['hood', 600]];
@@ -18,7 +19,7 @@ const CHIPS = [{ value: 'cabinets', label: 'Cabinets' }, { value: 'appliances', 
 const CAPS: IkCaps = { move: true, rotate: 'Kitchen units always face the room from their wall.', mirror: 'Kitchen units have no left or right hand here – change the hinge side with the supplier.', replace: true, duplicate: true };
 const fmt = (v: number) => String(Math.round(v));
 const rowOf = (t: UnitType) => (UPPER_TYPES.includes(t) && t !== 'filler' ? 'upper' as const : 'base' as const);
-const SETTINGS: [keyof KitchenPart['settings'], string][] = [['plinth', 'Plinth'], ['body', 'Base unit body'], ['worktop', 'Worktop thickness'], ['upperBottom', 'Wall units – bottom'], ['tallHeight', 'Tall unit body'], ['clearanceFront', 'Free in front of the run']];
+const SETTINGS: [Exclude<keyof KitchenPart['settings'], 'prices'>, string][] = [['plinth', 'Plinth'], ['body', 'Base unit body'], ['worktop', 'Worktop thickness'], ['upperBottom', 'Wall units – bottom'], ['tallHeight', 'Tall unit body'], ['clearanceFront', 'Free in front of the run']];
 
 export default function KitchenEditor(props: EditorProps) {
   const { component, inputs, outputs, dispatch } = props;
@@ -127,7 +128,7 @@ export default function KitchenEditor(props: EditorProps) {
     views: [{ value: 'plan', label: 'Plan' }, { value: 'fronts', label: 'Fronts' }], view, setView,
     renderView: () => <section data-testid="kt-fronts"><h2>Fronts</h2>{(outputs.elevation as { items?: unknown[] } | undefined)?.items?.length ? <Drawing2DView d={outputs.elevation as never} label="Front elevation of the cabinet runs" /> : <StateView kind="empty" compact text="No cabinets yet – place them in the Plan view." />}</section>,
     overlay: px => <g aria-hidden="true">{a.runs.filter(r => r.placed).flatMap(r => r.worktops.map((w, i) => <polygon key={r.run.id + i} points={w.footprint.map(p => p.join(',')).join(' ')} fill="rgba(214,199,161,.35)" stroke="#A8916A" strokeWidth={px(1)} />))}</g>,
-    facts: [{ id: 'runs', text: `${part.runs.length} runs · ${part.runs.reduce((s, r) => s + r.base.length + r.upper.length, 0)} units` }],
+    facts: [{ id: 'price', text: kitchenChip(kitchenPrice(a, room?.id)) }, { id: 'runs', text: `${part.runs.length} runs · ${part.runs.reduce((s, r) => s + r.base.length + r.upper.length, 0)} units` }],
     summary: `Kitchen plan: ${part.runs.length} cabinet runs, ${units.length} units, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
     idleHint: 'Pick a cabinet or an appliance in the Catalog, then click near a wall – it joins the run on that wall.',
   };
@@ -156,12 +157,27 @@ function UnitProps({ x, lr, readOnly, mode, run }: { x: LUnit; lr: LRun; readOnl
   </>;
 }
 
+/** Live price (feature 6): the estimate by unit type; own rates per metre in More. */
+function KitchenPriceSection({ part, a, readOnly, run }: { part: KitchenPart; a: Analysis; readOnly: boolean; run(type: string, p: unknown, l?: string): void }) {
+  const p = kitchenPrice(a);
+  return <>
+    <PropsSection tier="main" title={`Price estimate: ${money(p.total)}`}>
+      {p.byType.length ? <ul>{p.byType.map(x => <li key={x.key}><span>{rateLabel(x.key)}{x.count ? ` (${x.count})` : ''}</span><span>{money(x.total)}</span></li>)}</ul> : <p className="ik-muted">No units yet.</p>}
+      <p className="ik-muted">Carcasses, fronts, appliance housings and worktop at mid-range rates, not the appliances themselves. Set your own rates in More.</p>
+    </PropsSection>
+    <PropsSection tier="more" kind="kitchen-prices" title="Own rates (PLN per metre)" marked={!!part.settings.prices}>
+      {RATE_KEYS.map(k => <NumberField key={k} label={rateLabel(k)} value={part.settings.prices?.[k] ?? DEFAULT_RATES[k]} min={0} disabled={readOnly} onCommit={v => run('kitchen.setSettings', { prices: { ...(part.settings.prices ?? {}), [k]: v } }, `Rate: ${rateLabel(k)}`)} />)}
+    </PropsSection>
+  </>;
+}
+
 function PartProps({ part, a, readOnly, run }: { part: KitchenPart; a: Analysis; readOnly: boolean; run(type: string, p: unknown, l?: string): void }) {
   return <>
     <StateView kind="nothing-selected" compact />
     <PropsSection tier="main" title="System dimensions">
       {SETTINGS.map(([k, l]) => <div key={k} {...(k === 'worktop' ? { 'data-ik-focus': '' } : {})}><NumberField label={l} value={part.settings[k]} min={1} disabled={readOnly} onCommit={v => run('kitchen.setSettings', { [k]: v }, l)} /></div>)}
     </PropsSection>
+    <KitchenPriceSection part={part} a={a} readOnly={readOnly} run={run} />
     <PropsSection tier="more" kind="kitchen-part" title="Runs">
       <ul>{a.runs.map(r => <li key={r.run.id}><span>Run {r.run.id} · {r.run.room}.{r.run.wall}</span><span>{fmt(r.end - r.run.start)} mm</span></li>)}</ul>
       {!a.runs.length && <p className="ik-muted">No runs yet – place a cabinet near a wall.</p>}

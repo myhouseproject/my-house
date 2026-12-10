@@ -38,6 +38,10 @@ export const Builtin = z.object({
   toCeiling: z.boolean().optional(),
 });
 export type Builtin = z.infer<typeof Builtin>;
+/** Stretchable along the wall (feature 8, auto-fit): the width may be set anywhere from `min` to `max`, in `step`s.
+ *  Built-ins are stretchable without it (see compute `stretch`). */
+export const Fit = z.object({ min: z.number().finite().positive(), max: z.number().finite().positive(), step: z.number().finite().positive().optional() });
+export type Fit = z.infer<typeof Fit>;
 
 export const CatalogItem = z.object({
   key: z.string().min(1),
@@ -52,6 +56,7 @@ export const CatalogItem = z.object({
   services: z.array(ServiceNeed).default([]),
   symbol: z.enum(SYMBOLS).default('box'),
   builtin: Builtin.optional(),                    // built-in joinery: the default section layout
+  fit: Fit.optional(),                            // stretchable along the wall (auto-fit)
 });
 export type CatalogItem = z.infer<typeof CatalogItem>;
 
@@ -80,6 +85,7 @@ export const Item = z.object({
   status: Status.default('project'),
   source: z.string().optional(),                  // e.g. 'legacy:bathroom' for imported items
   builtin: Builtin.optional(),                    // built-in joinery: sections and materials (overrides the catalogue's)
+  fit: z.literal('wall').optional(),              // kept fitted to the free run of its wall (a remark when that run changes)
 });
 export type Item = z.infer<typeof Item>;
 
@@ -88,6 +94,8 @@ export const Settings = z.object({
   doorZone_mm: nonneg.default(200),
   /** Clearance in front of fixtures checks against door swings too. */
   swingChecks: z.boolean().default(true),
+  /** A stretchable item dropped against a wall fills the free run of the wall at once (feature 8). */
+  autoFit: z.boolean().default(true),
 });
 
 export const FurnishingPart = z.object({
@@ -99,14 +107,14 @@ export const FurnishingPart = z.object({
   p.items.forEach((it, i) => { if (ids.has(it.id)) ctx.addIssue({ code: 'custom', message: `duplicate item id ${it.id}`, path: ['items', i, 'id'] }); ids.add(it.id); });
 });
 export type FurnishingPart = z.infer<typeof FurnishingPart>;
-export const emptyPart = (): FurnishingPart => ({ items: [], products: [], settings: { doorZone_mm: 200, swingChecks: true } });
+export const emptyPart = (): FurnishingPart => ({ items: [], products: [], settings: { doorZone_mm: 200, swingChecks: true, autoFit: true } });
 
 const C = (key: string, pl: string, en: string, category: Category, size: Size, mount: 'floor' | 'wall', z: number, front: number, services: ServiceNeed[], symbol: CatalogItem['symbol'], price?: number): CatalogItem =>
   ({ key: `generic:${key}`, name: { pl, en }, category, supplier: 'typowe', ...(price !== undefined ? { price } : {}), size, mount, z, clearance: { front, side: 0 }, services, symbol });
 const S = (kind: ServiceKind, h: number, dx = 0): ServiceNeed => ({ kind, h, dx });
 
-function B(key: string, pl: string, en: string, size: Size, front: number, kinds: SectionKind[], plinth: number): CatalogItem {
-  return { ...C(key, pl, en, 'storage', size, 'floor', 0, front, [], 'cabinet'), builtin: { sections: kinds.map(kind => ({ kind })), ...(plinth ? { plinth } : {}) } };
+function B(key: string, pl: string, en: string, size: Size, front: number, kinds: SectionKind[], plinth: number, price?: number): CatalogItem {
+  return { ...C(key, pl, en, 'storage', size, 'floor', 0, front, [], 'cabinet', price), builtin: { sections: kinds.map(kind => ({ kind })), ...(plinth ? { plinth } : {}) } };
 }
 
 /** Generic type defaults (synthetic, rounded – real products come from the Library input). */
@@ -124,7 +132,7 @@ export const BUILTIN: CatalogItem[] = [
   C('fridge', 'Lodówka', 'Fridge', 'kitchen', { w: 600, d: 650, h: 2000 }, 'floor', 0, 900, [S('socket', 2100)], 'appliance', 2500),
   C('base-600', 'Szafka dolna 60', 'Base unit 60', 'kitchen', { w: 600, d: 600, h: 870 }, 'floor', 0, 900, [], 'cabinet', 600),
   C('wall-600', 'Szafka górna 60', 'Wall unit 60', 'kitchen', { w: 600, d: 350, h: 720 }, 'wall', 1450, 0, [], 'cabinet', 450),
-  C('tall-unit', 'Zabudowa wysoka', 'Tall built-in unit', 'storage', { w: 1000, d: 600, h: 2400 }, 'floor', 0, 800, [], 'cabinet', 3000),
+  { ...C('tall-unit', 'Zabudowa wysoka', 'Tall built-in unit', 'storage', { w: 1000, d: 600, h: 2400 }, 'floor', 0, 800, [], 'cabinet', 3000), fit: { min: 400, max: 6000, step: 10 } },
   C('wardrobe', 'Szafa 200', 'Wardrobe 200', 'storage', { w: 2000, d: 600, h: 2400 }, 'floor', 0, 800, [], 'cabinet', 4000),
   C('bed-160', 'Łóżko 160×200', 'Bed 160×200', 'bed', { w: 1600, d: 2100, h: 450 }, 'floor', 0, 600, [S('socket', 300, -950), S('socket', 300, 950)], 'bed', 2500),
   C('bed-90', 'Łóżko 90×200', 'Single bed 90×200', 'bed', { w: 900, d: 2050, h: 450 }, 'floor', 0, 600, [S('socket', 300, -550)], 'bed', 1200),
@@ -134,14 +142,15 @@ export const BUILTIN: CatalogItem[] = [
   C('desk', 'Biurko 120', 'Desk 120', 'table', { w: 1200, d: 600, h: 750 }, 'floor', 0, 700, [S('socket', 300), S('data', 300, 200)], 'table', 800),
   C('tv', 'Telewizor 65″', 'TV 65″', 'appliance', { w: 1450, d: 60, h: 830 }, 'wall', 900, 0, [S('socket', 1100), S('data', 1100, 200)], 'tv', 3500),
   C('picture', 'Obraz', 'Picture', 'decor', { w: 1000, d: 40, h: 700 }, 'wall', 1300, 0, [], 'art', 500),
-  C('panel', 'Panel ścienny', 'Wall panel', 'decor', { w: 1200, d: 25, h: 2400 }, 'wall', 0, 0, [], 'art', 900),
+  { ...C('panel', 'Panel ścienny', 'Wall panel', 'decor', { w: 1200, d: 25, h: 2400 }, 'wall', 0, 0, [], 'art', 900), fit: { min: 300, max: 12000, step: 10 } },
+  { ...C('shelf', 'Półka ścienna', 'Wall shelf', 'storage', { w: 1200, d: 250, h: 40 }, 'wall', 1500, 0, [], 'box', 250), fit: { min: 300, max: 6000, step: 10 } },
   // built-in joinery: fitted to the wall, split into sections (Builtin)
-  B('builtin-wardrobe', 'Szafa wnękowa', 'Built-in wardrobe', { w: 2400, d: 600, h: 2600 }, 800, ['doors', 'doors', 'doors', 'doors'], 80),
-  B('builtin-bookcase', 'Regał w zabudowie', 'Built-in bookcase', { w: 2000, d: 350, h: 2400 }, 600, ['shelves', 'shelves', 'shelves'], 80),
-  B('builtin-tv-wall', 'Ściana TV', 'TV wall', { w: 3000, d: 400, h: 2400 }, 600, ['doors', 'niche', 'doors'], 80),
-  B('builtin-pantry', 'Regały spiżarni', 'Pantry shelving', { w: 1800, d: 400, h: 2400 }, 700, ['shelves', 'shelves', 'drawers'], 0),
-  B('builtin-hall', 'Zabudowa wiatrołapu', 'Hall wardrobe', { w: 1600, d: 600, h: 2600 }, 800, ['doors', 'shelves', 'doors'], 80),
-  { ...B('slat-panel', 'Lamele ścienne', 'Slat wall panel', { w: 1200, d: 30, h: 2600 }, 0, ['slats'], 0), mount: 'wall' as const, category: 'decor' as const, symbol: 'art' as const },
+  B('builtin-wardrobe', 'Szafa wnękowa', 'Built-in wardrobe', { w: 2400, d: 600, h: 2600 }, 800, ['doors', 'doors', 'doors', 'doors'], 80, 7000),
+  B('builtin-bookcase', 'Regał w zabudowie', 'Built-in bookcase', { w: 2000, d: 350, h: 2400 }, 600, ['shelves', 'shelves', 'shelves'], 80, 4000),
+  B('builtin-tv-wall', 'Ściana TV', 'TV wall', { w: 3000, d: 400, h: 2400 }, 600, ['doors', 'niche', 'doors'], 80, 6000),
+  B('builtin-pantry', 'Regały spiżarni', 'Pantry shelving', { w: 1800, d: 400, h: 2400 }, 700, ['shelves', 'shelves', 'drawers'], 0, 2500),
+  B('builtin-hall', 'Zabudowa wiatrołapu', 'Hall wardrobe', { w: 1600, d: 600, h: 2600 }, 800, ['doors', 'shelves', 'doors'], 80, 4500),
+  { ...B('slat-panel', 'Lamele ścienne', 'Slat wall panel', { w: 1200, d: 30, h: 2600 }, 0, ['slats'], 0, 900), mount: 'wall' as const, category: 'decor' as const, symbol: 'art' as const },
 ];
 export const isBuiltin = (c: { builtin?: Builtin }) => !!c.builtin;
 

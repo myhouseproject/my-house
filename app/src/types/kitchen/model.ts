@@ -26,6 +26,8 @@ export type Run = z.infer<typeof Run>;
 export const Settings = z.object({
   plinth: nonneg, body: pos, worktop: pos, worktopOverhang: nonneg, baseDepth: pos, upperDepth: pos, upperBottom: pos, tallHeight: pos, frontGap: nonneg,
   clearanceFront: nonneg,                          // free floor in front of the base row
+  /** Own prices, PLN per metre of unit width by unit type, and 'worktop' per metre (feature 6; defaults: price.ts). */
+  prices: z.record(z.string(), nonneg).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 export const KitchenPart = z.object({ runs: z.array(Run), settings: Settings }).superRefine((p, ctx) => {

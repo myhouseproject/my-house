@@ -7,13 +7,14 @@ import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { ALL_CAPS, FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, fail, ok, roomLabel } from '../../sdk/ui/interiors';
-import { type Analysis, type Resolved, alongWall, analyze, builtinSections, effectiveCat, freeSpan, servicePoint, zoneViolated } from './compute';
+import { type Analysis, type Resolved, analyze, builtinSections, effectiveCat, fitTo, resolveItem, servicePoint, stretch, zoneViolated } from './compute';
 import { type Pt, roomAt } from './kit';
 import { type Builtin, type CatalogItem, type Category, type FurnishingPart, PART, SECTION_KINDS, type SectionKind, SERVICE_LABEL, nextId } from './model';
 import { CATEGORY_LABEL } from './labels';
 import { nudgeStep, snapPlacement } from './snap';
 import { FUNCTIONS, FUNCTION_LABEL, type RoomFunction, furnishRoom, guessFunction } from './furnish';
 import type { RoomGeo } from './kit';
+import { money, priceChip, priceTotal } from './price';
 
 const chipOf = (c: Category) => (c === 'sanitary' ? 'fixtures' : c === 'appliance' || c === 'kitchen' ? 'appliances' : 'furniture');
 const CHIPS = [{ value: 'furniture', label: 'Furniture' }, { value: 'fixtures', label: 'Fixtures' }, { value: 'appliances', label: 'Appliances' }];
@@ -55,6 +56,12 @@ export default function FurnishingEditor(props: EditorProps) {
     if (!roomAt(a.ctx, at)) return fail('Click inside a room – fixtures and furniture stay inside the room outline.');
     const s = snapPlacement(a.ctx, c, at, { resolved: a.resolved }); if (!s) return fail('Click inside a room.');
     const id = nextId(part.items);
+    // feature 8: a stretchable item dropped against a wall fills the free run of the wall at once (same undo step)
+    const fitted = s.host && part.settings.autoFit !== false && stretch(c) ? fitTo(a, resolveItem({ id, product: c.key, room: s.room, host: s.host, rot: 0, status: 'project' }, c, a.ctx)) : undefined;
+    if (s.host && fitted && 'w' in fitted) {
+      run('furnishing.place', { id, product: c.key, room: s.room, host: { ...s.host, u: fitted.u }, size: { ...c.size, w: fitted.w }, fit: 'wall' }, `Place ${c.name.en}`);
+      return ok(`${c.name.en} fitted to wall ${s.host.wall} of ${s.room} (${fmt(fitted.w)} mm).`, id);
+    }
     run('furnishing.place', { id, product: c.key, room: s.room, ...(s.host ? { host: s.host } : { at: s.at }) }, `Place ${c.name.en}`);
     return ok(s.host ? `${c.name.en} placed with its back to wall ${s.host.wall} of ${s.room}.` : `${c.name.en} placed in ${s.room}.`, id);
   };
@@ -96,7 +103,7 @@ export default function FurnishingEditor(props: EditorProps) {
     duplicate: id => { const r = byId(id); if (!r) return fail('That element is gone.'); const nid = nextId(part.items); run('furnishing.duplicate', { id, shift: r.cat.size.w }, `Duplicate ${nameOf(r)}`); return ok(`${nameOf(r)} duplicated.`, nid); },
     props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} room={room} readOnly={ctx.readOnly} run={run} placeMany={placeMany} />,
     partSubtitle: 'Furniture and fixtures of this part',
-    facts: [{ id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
+    facts: [{ id: 'price', text: priceChip(priceTotal(a, room?.id)) }, { id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
     summary: `Furniture plan: ${a.ctx.rooms.length} rooms, ${part.items.length} elements, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
     overlay: px => <g className="fu-req" aria-hidden="true">{a.resolved.filter(r => r.placed).flatMap(r => r.cat.services.map((s, i) => { const p = servicePoint(r, s); return <circle key={`${r.item.id}-${i}`} cx={p[0]} cy={p[1]} r={px(4)} fill="#fff" stroke="#6D28D9" strokeWidth={px(1)} />; }))}</g>,
   };
@@ -122,7 +129,7 @@ function ItemProps({ r, a, catalog, readOnly, mode, run }: { r: Resolved; a: Ana
         ? <FocusMark><NumberField label={`Axis from corner ${corner} (wall ${wall.id})`} value={it.host.u} min={0} max={wall.length} disabled={readOnly} onCommit={v => run('furnishing.setOffset', { id, u: v }, 'Axis from corner')} /></FocusMark>
         : <FocusMark><NumberField label="Position X" value={r.center[0]} disabled={readOnly} onCommit={v => run('furnishing.move', { id, at: [v, r.center[1]], rot: r.rot }, 'Position')} /></FocusMark>}
       {!it.host && <NumberField label="Position Y" value={r.center[1]} disabled={readOnly} onCommit={v => run('furnishing.move', { id, at: [r.center[0], v], rot: r.rot }, 'Position')} />}
-      {b ? <BuiltinMain r={r} a={a} b={b} stored={stored} readOnly={readOnly} run={run} /> : rotHeight}
+      {b ? <BuiltinMain r={r} a={a} b={b} stored={stored} readOnly={readOnly} run={run} /> : <>{stretch(r.cat) && <FitButton r={r} a={a} stored={stored} readOnly={readOnly} run={run} />}{rotHeight}</>}
     </PropsSection>
     {b && <BuiltinMore r={r} b={b} readOnly={readOnly} run={run} />}
     <PropsSection tier="more" kind="furnishing-item" marked={!!it.size || !!it.clearance || (it.host?.gap ?? 0) > 0}>
@@ -150,15 +157,30 @@ function PartProps({ part, a, room, readOnly, run, placeMany }: { part: Furnishi
   return <>
     <StateView kind="nothing-selected" compact />
     {room && <FurnishRoom key={room.id} part={part} a={a} room={room} readOnly={readOnly} placeMany={placeMany} />}
+    <PriceSection a={a} room={room} readOnly={readOnly} run={run} />
     <PropsSection tier="main" title="Checks">
       <Checkbox label="Check door swings" checked={part.settings.swingChecks} disabled={readOnly} onChange={v => run('furnishing.setSettings', { swingChecks: v }, 'Door swing checks')} />
       <NumberField label="Keep clear in front of doors" value={part.settings.doorZone_mm} min={0} disabled={readOnly} onCommit={v => run('furnishing.setSettings', { doorZone_mm: v }, 'Door zone')} />
+      <Checkbox label="Fit stretchable items to the wall when placed" checked={part.settings.autoFit !== false} disabled={readOnly} onChange={v => run('furnishing.setSettings', { autoFit: v }, 'Auto-fit')} />
     </PropsSection>
     <PropsSection tier="more" kind="furnishing-part">
       <ul>{a.ctx.rooms.map(r => <li key={r.id}><span>{roomLabel(r)}</span><span>ceiling {fmt(r.clearHeight)} mm{r.clearHeightKnown ? '' : ' (assumed)'}</span></li>)}</ul>
       <p className="ik-muted">{a.ctx.source === 'solution' ? 'Doors and their swings come from the floor plan.' : 'Door positions are not known – connect the floor plan level.'}</p>
     </PropsSection>
   </>;
+}
+
+/** Live price (feature 6): total by category for the room (or all rooms) and a price field for each product that has
+ *  none (stored as a project product with that price, used by this total). */
+function PriceSection({ a, room, readOnly, run }: { a: Analysis; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+  const t = priceTotal(a, room?.id);
+  if (!t.lines.length) return null;
+  const missing = [...new Map(t.unpriced.map(l => [l.product, l])).values()];
+  return <PropsSection tier="main" title={`Price${room ? ` – ${roomLabel(room)}` : ''}: ${money(t.total)}`}>
+    <ul>{t.byCategory.map(c => <li key={c.category}><span>{CATEGORY_LABEL[c.category].en} ({c.count})</span><span>{money(c.total)}</span></li>)}</ul>
+    {missing.map(l => { const c = a.catalog.find(x => x.key === l.product); return c && <NumberField key={l.product} label={`Price of ${c.name.en} (PLN per piece)`} value={0} min={0} disabled={readOnly} onCommit={v => { if (v > 0) run('furnishing.defineProduct', { ...c, price: v }, `Price of ${c.name.en}`); }} />; })}
+    <p className="ik-muted">Prices of generic items are rough guides; stretched items are priced by width. The Shopping list schedule prices Library products with shops and links.</p>
+  </PropsSection>;
 }
 
 /** "Furnish this room": one proposal of a standard set for the room's function; one undo step; move things after. */
@@ -187,12 +209,19 @@ function FurnishRoom({ part, a, room, readOnly, placeMany }: { part: FurnishingP
 const SECTION_LABEL: Record<SectionKind, string> = { doors: 'Doors', drawers: 'Drawers', shelves: 'Open shelves', niche: 'Open niche', slats: 'Slats' };
 const withSections = (b: Builtin, n: number): Builtin => ({ ...b, sections: n > b.sections.length ? [...b.sections, ...Array.from({ length: n - b.sections.length }, () => ({ kind: b.sections[b.sections.length - 1]?.kind ?? 'doors' as SectionKind }))] : b.sections.slice(0, n) });
 
+/** "Fit to wall" for any stretchable item (feature 8): fills the free run of the wall, within the item's width range. */
+function FitButton({ r, a, stored, readOnly, run }: { r: Resolved; a: Analysis; stored: { d: number; h: number }; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+  const f = fitTo(a, r);
+  const same = 'w' in f && Math.abs(f.w - r.cat.size.w) < 1 && Math.abs(f.u - (r.item.host?.u ?? -1)) < 1;
+  const off = 'reason' in f ? f.reason : same ? (r.item.fit ? 'It already fills the free run of the wall.' : undefined) : undefined;
+  return <Button size="sm" disabled={readOnly || !!off} title={off} onClick={() => { if ('w' in f) run('furnishing.fit', { id: r.item.id, u: f.u, w: f.w, d: stored.d, h: stored.h }, 'Fit to wall'); }}>Fit to wall{'w' in f && !off ? ` (${fmt(f.w)} mm)` : ''}</Button>;
+}
+
 /** Built-in joinery, main fields: Fit to wall, number of sections, fronts material. */
 function BuiltinMain({ r, a, b, stored, readOnly, run }: { r: Resolved; a: Analysis; b: Builtin; stored: { w: number; d: number; h: number }; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
-  const id = r.item.id, span = r.item.host ? freeSpan(a, r) : undefined;
-  const fitOff = !r.item.host ? 'Put it with its back to a wall first.' : !alongWall(r) ? 'Turn it back to the wall first (rotation 0°).' : !span ? 'There is no free run of wall around it.' : Math.abs(span.u1 - span.u0 - r.cat.size.w) < 1 && r.uCenter !== undefined && Math.abs((span.u0 + span.u1) / 2 - r.uCenter) < 1 ? 'It already fills the free run of the wall.' : undefined;
+  const id = r.item.id;
   return <>
-    <Button size="sm" disabled={readOnly || !!fitOff} title={fitOff} onClick={() => { if (!span || !r.wall) return; const c = (span.u0 + span.u1) / 2; run('furnishing.fit', { id, u: r.item.host!.from === 'end' ? r.wall.length - c : c, w: span.u1 - span.u0, d: stored.d, h: stored.h }, 'Fit to wall'); }}>Fit to wall{span && !fitOff ? ` (${fmt(span.u1 - span.u0)} mm)` : ''}</Button>
+    <FitButton r={r} a={a} stored={stored} readOnly={readOnly} run={run} />
     <NumberField label="Sections" kind="number" value={b.sections.length} min={1} max={24} disabled={readOnly} onCommit={v => run('furnishing.setBuiltin', { id, builtin: withSections(b, Math.max(1, Math.min(24, Math.round(v)))) }, 'Sections')} />
     <Input key={id + 'fr' + (b.fronts ?? '')} label="Fronts (material or colour)" defaultValue={b.fronts ?? ''} disabled={readOnly} onBlur={e => { const v = e.target.value.trim(); if ((v || undefined) !== b.fronts) { const { fronts: _f, ...rest } = b; run('furnishing.setBuiltin', { id, builtin: v ? { ...rest, fronts: v } : rest }, 'Fronts'); } }} />
   </>;
