@@ -1,6 +1,6 @@
 // The catalog part's chrome declaration (ux-v2 spec §9: "Catalog: Add product, Import, Assemblies · panes P L").
 // Pure: the editor passes its state and handlers, this builds the EditorChrome that useEditorChrome publishes.
-//   Catalog   Add product · Import · Export │ Wall and slab types · More tools ▾ (Load the basic catalog, Load sample
+//   Catalog   Add from… (six sources) · Add product · Import · Export │ Wall and slab types · More tools ▾ (Load the basic catalog, Load sample
 //             products, Clear the catalog)
 //   View bar  Show ▾ (Products, Wall and slab types, Opening types, Materials, Symbols, Templates, Laying patterns)
 import type { ChromePanes, EditorChrome } from '../../../sdk/chrome';
@@ -15,6 +15,7 @@ export const ICON = {
   starter: 'M5 4h4v16H5zM11 4h4v16h-4zM17 5l3 1-3 14-3-1z',
   sample: 'M4 5h16v14H4zM4 10h16M10 10v9',
   clear: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  source: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
 } as const;
 
 export const SECTION_LABEL: Record<Collection, string> = {
@@ -31,7 +32,7 @@ export interface LibChromeState {
   selectedName?: string;
 }
 export interface LibChromeActions {
-  addProduct(): void; importFile(): void; exportFile(): void;
+  addProduct(): void; addFrom(): void; importFile(): void; exportFile(): void;
   loadStarter(): void; loadSample(): void; clear(): void;
   setSection(s: Collection): void;
 }
@@ -44,6 +45,7 @@ export function buildLibraryChrome(s: LibChromeState, a: LibChromeActions, panes
   return {
     tabs: [{
       id: 'catalog', label: 'Catalog', commands: [
+        { id: 'library.addFrom', label: 'Add from…', icon: ICON.source, run: a.addFrom, disabled: ro, keywords: ['generic', 'shape', 'link', 'shop', 'cc0', 'texture', 'painting', 'bim', 'upload', 'pdf', 'ifc', 'obj', 'draw', 'source'] },
         { id: 'library.add', label: 'Add product', icon: ICON.add, run: a.addProduct, disabled: ro, keywords: ['new', 'product', 'local'] },
         { id: 'library.import', label: 'Import', icon: ICON.import, run: a.importFile, disabled: ro, keywords: ['file', 'json', 'yaml'] },
         { id: 'library.export', label: 'Export', icon: ICON.export, run: a.exportFile, keywords: ['file', 'download'] },

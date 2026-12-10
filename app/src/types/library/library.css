@@ -69,3 +69,23 @@
 .lib-asm-num { width: 70px; height: 30px; text-align: right; }
 .lib-asm-acts { white-space: nowrap; }
 @media (max-width: 900px) { .lib-asm { grid-template-columns: minmax(0, 1fr); } .lib-asm-form { grid-column: 1; grid-row: auto; } }
+
+/* Add to catalog – the six sources (editor/AddFrom.tsx) */
+.lib-card__src { align-self: flex-start; }
+.lib-licence { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: var(--s-2) var(--s-5); border-bottom: 1px solid var(--line); }
+.lib-licence .lib-meta { margin: 0; }
+.lib-add { display: flex; flex-direction: column; gap: 12px; }
+.lib-add__body { display: flex; flex-direction: column; gap: 10px; }
+.lib-add__row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.lib-add__row > :first-child { flex: 1 1 260px; }
+.lib-add__form { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; }
+.lib-add__grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; max-height: 52vh; overflow: auto; }
+.lib-add__card { border: 1px solid var(--line); border-radius: var(--radius-card); padding: 8px; display: flex; flex-direction: column; gap: 4px; background: var(--surface); }
+.lib-add__acts { display: flex; gap: 6px; align-items: center; margin-top: auto; }
+.lib-add__thumb { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-card); background: var(--canvas); }
+.lib-add__photo { max-width: 200px; max-height: 24vh; object-fit: contain; border-radius: var(--radius-card); background: var(--canvas); }
+.lib-add__review { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.lib-add__paste { display: flex; flex-direction: column; gap: 6px; }
+.lib-add__links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.lib-add__credit { margin-top: 4px; }
+.lib-source:has(+ .lib-licence) { border-bottom: 0; padding-bottom: 0; }

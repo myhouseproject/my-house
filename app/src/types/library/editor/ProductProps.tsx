@@ -8,6 +8,7 @@ import { hostExtras } from '../../../sdk';
 import { Button, Checkbox, FieldList, Input, NumberField, PropsSection, Select, StateView } from '../../../sdk/ui/kit';
 import { CATEGORIES, FINISH_SPEC, type Product } from '../model';
 import { CATEGORY_LABEL, pricePerM2, sourceOf } from '../labels';
+import { CHANNEL_LABEL, LICENCES, licenceLine, licenceOf } from '../sources/licence';
 import type { Use } from '../usage';
 import { SpecForm } from '../specform';
 import { starterLibrary } from '../starter';
@@ -45,6 +46,7 @@ export function ProductProps({ p, mode, ro, run, uses, openComponent, blobUrl, h
         options={(['project', 'ordered', 'measured', 'assumed', 'to_verify'] as const).map(s => ({ value: s, label: STATUS_LABEL[s] }))} />
     </PropsSection>
     <p className="lib-source" data-testid="lib-source">{sourceLine(p)}</p>
+    <LicenceRow p={p} ro={ro} set={set} />
     <PropsSection tier="more" kind="product" marked={!!(p.manufacturer || p.collection || p.sku || p.actual_mm || p.pack)}>
       <TextField label="Manufacturer" value={p.manufacturer ?? ''} readOnly={ro} onCommit={text('manufacturer')} />
       <TextField label="Collection" value={p.collection ?? ''} readOnly={ro} onCommit={text('collection')} />
@@ -97,6 +99,7 @@ export function displaySource(p: Product) {
 }
 export function sourceLine(p: Product): string {
   const s = displaySource(p);
+  if (s.channel) return `Source: ${CHANNEL_LABEL[s.channel]}${s.provider ? ` – ${s.provider}` : ''}${s.fetchedAt ? `, ${s.fetchedAt.slice(0, 10)}` : ''}.`;
   if (s.kind === 'local') return 'Source: your own product, entered in this project.';
   if (s.kind === 'library') return `Source: ${s.provider ?? 'a catalog'}.`;
   return `Source: ${s.provider ?? 'a supplier feed'}${s.fetchedAt ? `, fetched ${s.fetchedAt.slice(0, 10)}` : ''}.`;
@@ -185,4 +188,18 @@ export function CatalogFacts({ products, revision, priceFiles, blobUrl }: { prod
       <ul className="lib-uses">{priceFiles.map(f => <li key={f.blob}><a href={blobUrl(f.blob)} target="_blank" rel="noreferrer">{f.name}</a></li>)}</ul>
       <p className="lib-meta">When you enter a price, name the file as its source.</p></section>}
   </>;
+}
+
+/** The licence of the entry and, for your own files, who it belongs to (decides storing and sharing of its files). */
+const PICKABLE = { user: LICENCES.user, cc0: LICENCES.cc0, file: LICENCES.file, bim: LICENCES.bim } as const;
+function LicenceRow({ p, ro, set }: { p: Product; ro: boolean; set(patch: Record<string, unknown>): void }) {
+  const lic = licenceOf(p);
+  const editable = !ro && (p.source?.channel === 'upload' || p.source?.channel === 'drawn' || p.source?.channel === 'bim');
+  const cur = (Object.keys(PICKABLE) as (keyof typeof PICKABLE)[]).find(k => PICKABLE[k].id === lic.id) ?? 'file';
+  return <div className="lib-licence" data-testid="lib-licence">
+    {editable && <Select label="Licence" value={cur} onChange={v => set({ source: { ...(p.source ?? { kind: 'local' }), licence: { ...PICKABLE[v as keyof typeof PICKABLE] } } })}
+      options={[{ value: 'user', label: 'My own work' }, { value: 'cc0', label: 'CC0 / public domain' }, { value: 'bim', label: 'BIM portal (no redistribution)' }, { value: 'file', label: 'Not stated (this project only)' }]} />}
+    <p className="lib-meta">{licenceLine(p)}{lic.url ? <> <a className="lib-link" href={lic.url} target="_blank" rel="noreferrer">Terms</a></> : null}</p>
+    {p.url && <p className="lib-meta"><a className="lib-link" href={p.url} target="_blank" rel="noreferrer">Open the product page</a></p>}
+  </div>;
 }

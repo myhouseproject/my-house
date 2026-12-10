@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { ReadingStatusSchema } from '../../sdk';
 import { FinishSpecs } from '../../contracts/r2b';
+import { LicenceSchema, ShapeSchema, SOURCE_CHANNELS } from '../../contracts/catalog';
 
 export const LIBRARY = 'library.yaml';
 export const ICON = 'M5 4h4v16H5zM11 4h4v16h-4zM17 5l3 1-3 14-3-1z';
@@ -12,7 +13,8 @@ export const Id = z.string().min(1).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const Pt = z.tuple([z.number().finite(), z.number().finite()]);
 const V3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 
-export const CATEGORIES = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'carpet', 'ceiling', 'trim', 'material', 'fixture', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other'] as const;
+export const CATEGORIES = ['tile', 'stone', 'board', 'panel', 'paint', 'plaster', 'wallpaper', 'carpet', 'ceiling', 'trim', 'material', 'fixture', 'furniture', 'lighting', 'appliance', 'door', 'window', 'other',
+  'storage', 'kitchen', 'seating', 'bed', 'table', 'decor', 'sanitary'] as const;
 /** Interior finish kinds and the spec group each one needs (FinishSpecs). */
 export const FINISH_SPEC: Partial<Record<Category, keyof FinishSpecs>> = { paint: 'paint', plaster: 'plaster', wallpaper: 'wallpaper', panel: 'panel', board: 'board', carpet: 'carpet', stone: 'stone', ceiling: 'ceiling', trim: 'trim' };
 export type Category = typeof CATEGORIES[number];
@@ -55,6 +57,10 @@ export const ProductSource = z.object({
   ref: z.string().max(200).optional(),
   url: z.string().max(500).optional(),
   fetchedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}/, 'date YYYY-MM-DD').optional(),
+  // catalogue sources (ProductRef 1.3): how it came in, what its licence lets the app do, a remote picture
+  channel: z.enum(SOURCE_CHANNELS).optional(),
+  licence: LicenceSchema.optional(),
+  image: z.string().max(1000).optional(),
 });
 export type ProductSource = z.infer<typeof ProductSource>;
 /** The source of a product, `local` when none is recorded. */
@@ -85,6 +91,7 @@ export const Product = z.object({
   url: z.string().max(500).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),          // display colour when there is no texture
   source: ProductSource.optional(),                                  // S6e / E35: local (default), library, external
+  shape: ShapeSchema.optional(),                                     // generic shape that stands in for the product
 }).merge(FinishSpecs);
 export type Product = z.infer<typeof Product>;
 

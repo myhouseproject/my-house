@@ -30,7 +30,7 @@ describe('contract registry', () => {
     expect(contracts.get('SurfaceSet')?.collection).toBe('surfaces');
   });
   it('keeps superseded versions resolvable next to the latest ones', () => {
-    const latest: Record<string, string> = { Drawing2D: '1.2.0', 'Geometry.Level': '1.4.0', RoomSet: '1.2.0', SurfaceSet: '1.2.0', Table: '1.2.0', Scene3D: '1.4.0', SemanticModel: '1.1.0', ProductRef: '1.2.0', TypeLibrary: '1.1.0', ScaledUnderlay: '1.2.0', Measurements: '1.1.0', FileSet: '1.1.0', PlacementSet: '1.4.0', ServicePointSet: '1.2.0' };
+    const latest: Record<string, string> = { Drawing2D: '1.2.0', 'Geometry.Level': '1.4.0', RoomSet: '1.2.0', SurfaceSet: '1.2.0', Table: '1.2.0', Scene3D: '1.4.0', SemanticModel: '1.1.0', ProductRef: '1.3.0', TypeLibrary: '1.1.0', ScaledUnderlay: '1.2.0', Measurements: '1.1.0', FileSet: '1.1.0', PlacementSet: '1.4.0', ServicePointSet: '1.2.0' };
     for (const [id, v] of Object.entries(latest)) {
       expect(contracts.resolve(`${id}@1.0.0`)?.version, id).toBe('1.0.0');
       expect(contracts.resolve(`${id}@^1`)?.version, id).toBe(v);
