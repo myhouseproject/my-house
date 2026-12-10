@@ -17,6 +17,9 @@ import { typeHasImporter } from '../sdk/importers';
 import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
+import { kindOfCardId } from './rooms/kinds';
+import { planNewRoom } from './rooms/plan';
+import type { StringKey } from './i18n';
 
 type Choice = Record<string, string>; // port → 'componentId::port' | ''
 
@@ -41,7 +44,27 @@ export function NewComponentSheet() {
     .filter(o => contractsCompatible(o.contract, p.contract))
     .map(o => ({ value: `${lc.component.id}::${o.name}`, label: `${lc.component.name} · ${L(o.label)}`, comp: lc.component.id })));
 
+  /** A room card: the room on its own floor (own floor plan + tool, one undo step), then its start view. */
+  const createRoom = async (cardId: string) => {
+    const kind = kindOfCardId(cardId), state0 = snap.current;
+    if (!kind || busy) return;
+    setBusy(true);
+    try {
+      if (preset?.ws && state0?.workspace.id !== preset.ws) await runtime.openWorkspace(preset.ws);
+      const state = runtime.getSnapshot().current;
+      if (!state) throw new Error(t('new.workspaceFirst'));
+      const p = planNewRoom(state, registry, kind, { room: t(`room.k.${kind.id}` as StringKey), walls: t('room.wallsItem', { room: '{room}' }), label: t('room.created', { room: '{room}' }) });
+      runtime.transact(p.label, p.commands as never);
+      rememberRecentItem(cardId);
+      toast({ text: p.label, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
+      preset?.onCreated?.(p.tool);
+      overlays.closeNew();
+      navigate(R.component(state.workspace.id, p.tool, { dialog: 'room' }));
+    } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
+  };
+
   const pickType = (id: string) => {
+    if (kindOfCardId(id)) { void createRoom(id); return; }
     const pl = registry.get(id); if (!pl) return;
     setType(id);
     setStartMode(pl.manifest.capabilities.some(c => c === 'editor2d' || c === 'editor3d') ? 'draw' : 'form');
@@ -144,7 +167,7 @@ export function NewComponentSheet() {
 
       {step === 1 && <>
         {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
-        <NewItemGallery types={types} onPick={pickType} extra={!preset.source && !preset.consumer ? (
+        <NewItemGallery types={types} onPick={pickType} roomCards={preset.source || preset.consumer ? false : undefined} extra={!preset.source && !preset.consumer ? (
           <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={async (e, opts) => {
             try {
               const focus = await runTemplate(runtime, registry, e, opts);

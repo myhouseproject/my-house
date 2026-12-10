@@ -20,7 +20,7 @@ export function allTemplates(registry: TypeRegistry): TemplateEntry[] {
   return registry.list().flatMap(p => (p.templates ?? []).map(template => ({ typeId: p.manifest.id, template })));
 }
 
-/** Rooms published by RoomSet outputs of the open workspace (first producer wins per room id). */
+/** Rooms published by RoomSet outputs of the open workspace (first producer wins per room URN). */
 export function roomsOf(state: ProjectState | null, outputs: Record<string, Record<string, unknown>>, registry: TypeRegistry): RoomRef[] {
   if (!state) return [];
   const out: RoomRef[] = [], seen = new Set<string>();
@@ -34,8 +34,10 @@ export function roomsOf(state: ProjectState | null, outputs: Record<string, Reco
       for (const r of Array.isArray(rooms) ? rooms : []) {
         if (!isObj(r) || typeof r.urn !== 'string') continue;
         const id = typeof r.id === 'string' ? r.id : r.urn.split('#').pop()!;
-        if (seen.has(id)) continue;
-        seen.add(id);
+        // one entry per room URN: a model re-publishes its floor plan's rooms under the plan's URNs, while two floor
+        // plans (a house and a room on its own floor) may both have an R01
+        if (seen.has(r.urn)) continue;
+        seen.add(r.urn);
         out.push({ urn: r.urn, id, name: typeof r.name === 'string' ? r.name : id, component: lc.component.id, port: o.name });
       }
     }

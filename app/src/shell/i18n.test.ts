@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { FORBIDDEN_EN_TERMS, FORBIDDEN_UI_WORDS, STRINGS, V2_STRINGS, translate, type StringKey } from './i18n';
+import { FORBIDDEN_EN_TERMS, FORBIDDEN_UI_WORDS, STRINGS, V2_PL, V2_STRINGS, translate, type StringKey } from './i18n';
 import { SHELL } from './i18n/shell';
 import { EDITOR } from './i18n/editor';
 import { PROJECT } from './i18n/project';
@@ -52,6 +52,24 @@ describe('i18n', () => {
   });
   it('interpolates variables', () => {
     expect(translate('en', 'v.deleted', { name: 'X' })).toBe('Moved "X" to the recycle bin');
+  });
+  describe('Polish overlay of v2 keys (one language per screen)', () => {
+    const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+    it('only overlays existing v2 keys, with the same placeholders, and never the banned words', () => {
+      for (const [key, pl] of Object.entries(V2_PL)) {
+        expect(V2_STRINGS[key], key).toBeTruthy();
+        expect(ph(pl), key).toEqual(ph(V2_STRINGS[key]));
+        for (const w of FORBIDDEN_UI_WORDS) expect(pl.toLowerCase().includes(w), `${key}: ${pl}`).toBe(false);
+      }
+    });
+    it('translates the New item gallery whole (every ni.* / item.* / room.* key has Polish)', () => {
+      const missing = Object.keys(V2_STRINGS).filter(k => /^(ni|item|room)\./.test(k) && !(k in V2_PL));
+      expect(missing).toEqual([]);
+    });
+    it('shows Polish for an overlaid key only when Polish is chosen', () => {
+      expect(translate('pl', 'item.g.interior' as StringKey)).toBe('Wnętrza');
+      expect(translate('en', 'item.g.interior' as StringKey)).toBe('Interior');
+    });
   });
   describe('v2 keys (English-only)', () => {
     const files: Record<string, Record<string, string>> = { shell: SHELL, editor: EDITOR, project: PROJECT, phone: PHONE, catalog: CATALOG };
