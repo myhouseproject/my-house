@@ -127,6 +127,7 @@ export const BUILTIN: CatalogItem[] = [
   C('tall-unit', 'Zabudowa wysoka', 'Tall built-in unit', 'storage', { w: 1000, d: 600, h: 2400 }, 'floor', 0, 800, [], 'cabinet', 3000),
   C('wardrobe', 'Szafa 200', 'Wardrobe 200', 'storage', { w: 2000, d: 600, h: 2400 }, 'floor', 0, 800, [], 'cabinet', 4000),
   C('bed-160', 'Łóżko 160×200', 'Bed 160×200', 'bed', { w: 1600, d: 2100, h: 450 }, 'floor', 0, 600, [S('socket', 300, -950), S('socket', 300, 950)], 'bed', 2500),
+  C('bed-90', 'Łóżko 90×200', 'Single bed 90×200', 'bed', { w: 900, d: 2050, h: 450 }, 'floor', 0, 600, [S('socket', 300, -550)], 'bed', 1200),
   C('bedside', 'Szafka nocna', 'Bedside table', 'storage', { w: 450, d: 400, h: 500 }, 'floor', 0, 0, [], 'box', 300),
   C('sofa', 'Sofa 3-os.', 'Sofa 3-seat', 'seating', { w: 2200, d: 900, h: 850 }, 'floor', 0, 600, [], 'sofa', 3000),
   C('table', 'Stół 160', 'Dining table 160', 'table', { w: 1600, d: 900, h: 750 }, 'floor', 0, 0, [], 'table', 1500),

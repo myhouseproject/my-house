@@ -12,6 +12,8 @@ import { type Pt, roomAt } from './kit';
 import { type Builtin, type CatalogItem, type Category, type FurnishingPart, PART, SECTION_KINDS, type SectionKind, SERVICE_LABEL, nextId } from './model';
 import { CATEGORY_LABEL } from './labels';
 import { nudgeStep, snapPlacement } from './snap';
+import { FUNCTIONS, FUNCTION_LABEL, type RoomFunction, furnishRoom, guessFunction } from './furnish';
+import type { RoomGeo } from './kit';
 
 const chipOf = (c: Category) => (c === 'sanitary' ? 'fixtures' : c === 'appliance' || c === 'kitchen' ? 'appliances' : 'furniture');
 const CHIPS = [{ value: 'furniture', label: 'Furniture' }, { value: 'fixtures', label: 'Fixtures' }, { value: 'appliances', label: 'Appliances' }];
@@ -28,6 +30,12 @@ export default function FurnishingEditor(props: EditorProps) {
   const urn = (id: string) => `${component.component.workspace}/${component.component.id}#${id}`;
   const run = (type: string, payload: unknown, label?: string) => { if (!readOnly) dispatch(type, payload as Json, label ? { label } : undefined); };
   const grouped = (type: string, payload: unknown, group: string, label: string) => { if (readOnly) return; if (frame) frame.dispatchGrouped(type, payload as Json, group, { label }); else dispatch(type, payload as Json); };
+  // several places as ONE changeset / undo step (host transact); without it, one grouped step per place
+  const placeMany = (label: string, places: unknown[]): boolean => {
+    if (readOnly) return false;
+    if (props.transact) { props.transact(label, places.map(p => ({ type: 'furnishing.place', target: `${component.component.workspace}/${component.component.id}`, payload: p as Json }))); return true; }
+    const g = `furnish-${Date.now()}`; for (const p of places) grouped('furnishing.place', p, g, label); return !!frame;
+  };
   const nameOf = (r: Resolved) => r.item.label ?? `${r.cat.name.en} ${r.item.id}`;
   const byId = (id: string) => a.resolved.find(r => r.item.id === id);
 
@@ -86,7 +94,7 @@ export default function FurnishingEditor(props: EditorProps) {
     replaceChip: id => { const r = byId(id); return r ? chipOf(r.cat.category) : undefined; },
     remove: id => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.remove', { id }, `Delete ${nameOf(r)}`); return ok(`${nameOf(r)} deleted.`); },
     duplicate: id => { const r = byId(id); if (!r) return fail('That element is gone.'); const nid = nextId(part.items); run('furnishing.duplicate', { id, shift: r.cat.size.w }, `Duplicate ${nameOf(r)}`); return ok(`${nameOf(r)} duplicated.`, nid); },
-    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} readOnly={ctx.readOnly} run={run} />,
+    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} room={room} readOnly={ctx.readOnly} run={run} placeMany={placeMany} />,
     partSubtitle: 'Furniture and fixtures of this part',
     facts: [{ id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
     summary: `Furniture plan: ${a.ctx.rooms.length} rooms, ${part.items.length} elements, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
@@ -138,9 +146,10 @@ function ItemProps({ r, a, catalog, readOnly, mode, run }: { r: Resolved; a: Ana
   </>;
 }
 
-function PartProps({ part, a, readOnly, run }: { part: FurnishingPart; a: ReturnType<typeof analyze>; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+function PartProps({ part, a, room, readOnly, run, placeMany }: { part: FurnishingPart; a: ReturnType<typeof analyze>; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void; placeMany(label: string, places: unknown[]): boolean }) {
   return <>
     <StateView kind="nothing-selected" compact />
+    {room && <FurnishRoom key={room.id} part={part} a={a} room={room} readOnly={readOnly} placeMany={placeMany} />}
     <PropsSection tier="main" title="Checks">
       <Checkbox label="Check door swings" checked={part.settings.swingChecks} disabled={readOnly} onChange={v => run('furnishing.setSettings', { swingChecks: v }, 'Door swing checks')} />
       <NumberField label="Keep clear in front of doors" value={part.settings.doorZone_mm} min={0} disabled={readOnly} onCommit={v => run('furnishing.setSettings', { doorZone_mm: v }, 'Door zone')} />
@@ -150,6 +159,29 @@ function PartProps({ part, a, readOnly, run }: { part: FurnishingPart; a: Return
       <p className="ik-muted">{a.ctx.source === 'solution' ? 'Doors and their swings come from the floor plan.' : 'Door positions are not known – connect the floor plan level.'}</p>
     </PropsSection>
   </>;
+}
+
+/** "Furnish this room": one proposal of a standard set for the room's function; one undo step; move things after. */
+function FurnishRoom({ part, a, room, readOnly, placeMany }: { part: FurnishingPart; a: Analysis; room: RoomGeo; readOnly: boolean; placeMany(label: string, places: unknown[]): boolean }) {
+  const [fn, setFn] = useState<RoomFunction | ''>(guessFunction(room.name) ?? '');
+  const [note, setNote] = useState('');
+  const go = () => {
+    if (!fn) return;
+    const used = part.items.map(i => ({ id: i.id }));
+    const res = furnishRoom(a, room, fn, () => { const id = nextId(used as never); used.push({ id }); return id; }, part.settings.doorZone_mm);
+    const label = `Furnish ${roomLabel(room)} as ${FUNCTION_LABEL[fn].toLowerCase()}`;
+    const oneStep = res.places.length ? placeMany(label, res.places) : false;
+    const unknown = res.openingsUnknown ? ' Door and window positions are not known (connect the floor plan level) – check nothing blocks them.' : '';
+    setNote(res.places.length
+      ? `Placed ${res.places.length} items.${res.skipped.length ? ` No free space for: ${res.skipped.join(', ')}.` : ''}${unknown} Move them as you like${oneStep ? '; Undo removes them all' : ''}.`
+      : `Nothing fits: no free wall long enough for ${res.skipped.join(', ')}.${unknown}`);
+  };
+  return <PropsSection tier="main" title="Furnish this room">
+    <Select label="Room function" value={fn} disabled={readOnly} onChange={v => { setFn(v as RoomFunction); setNote(''); }}
+      options={[...(fn ? [] : [{ value: '', label: 'Choose…' }]), ...FUNCTIONS.map(f => ({ value: f, label: FUNCTION_LABEL[f] }))]} />
+    <Button size="sm" disabled={readOnly || !fn} onClick={go}>Furnish {roomLabel(room)}</Button>
+    {note && <p className="ik-muted" role="status">{note}</p>}
+  </PropsSection>;
 }
 
 const SECTION_LABEL: Record<SectionKind, string> = { doors: 'Doors', drawers: 'Drawers', shelves: 'Open shelves', niche: 'Open niche', slats: 'Slats' };
