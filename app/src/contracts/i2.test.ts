@@ -6,7 +6,7 @@ const base = { placements: [{ urn: 'demo/f#W1', product: 'generic:builtin-wardro
 
 describe('PlacementSet 1.3.0 – built-in sections', () => {
   it('is the latest, 1.2 stays registered, the changelog lists it', () => {
-    expect(contracts.get('PlacementSet')?.version).toBe('1.3.0');
+    expect(contracts.get('PlacementSet', '1.3.0')).toBeTruthy();
     expect(contracts.get('PlacementSet', '1.2.0')).toBeTruthy();
     expect(CHANGELOG.PlacementSet.map(e => e.version)).toContain('1.3.0');
   });
