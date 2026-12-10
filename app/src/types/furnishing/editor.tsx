@@ -7,9 +7,9 @@ import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { ALL_CAPS, FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, fail, ok, roomLabel } from '../../sdk/ui/interiors';
-import { type Resolved, analyze, servicePoint, zoneViolated } from './compute';
+import { type Analysis, type Resolved, analyze, builtinSections, freeSpan, servicePoint, zoneViolated } from './compute';
 import { type Pt, roomAt } from './kit';
-import { type CatalogItem, type Category, type FurnishingPart, PART, SERVICE_LABEL, nextId } from './model';
+import { type Builtin, type CatalogItem, type Category, type FurnishingPart, PART, SECTION_KINDS, type SectionKind, SERVICE_LABEL, nextId } from './model';
 import { CATEGORY_LABEL } from './labels';
 import { nudgeStep, snapPlacement } from './snap';
 
@@ -86,7 +86,7 @@ export default function FurnishingEditor(props: EditorProps) {
     replaceChip: id => { const r = byId(id); return r ? chipOf(r.cat.category) : undefined; },
     remove: id => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.remove', { id }, `Delete ${nameOf(r)}`); return ok(`${nameOf(r)} deleted.`); },
     duplicate: id => { const r = byId(id); if (!r) return fail('That element is gone.'); const nid = nextId(part.items); run('furnishing.duplicate', { id, shift: r.cat.size.w }, `Duplicate ${nameOf(r)}`); return ok(`${nameOf(r)} duplicated.`, nid); },
-    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} readOnly={ctx.readOnly} run={run} />,
+    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} readOnly={ctx.readOnly} run={run} />,
     partSubtitle: 'Furniture and fixtures of this part',
     facts: [{ id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
     summary: `Furniture plan: ${a.ctx.rooms.length} rooms, ${part.items.length} elements, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
@@ -95,10 +95,15 @@ export default function FurnishingEditor(props: EditorProps) {
   return <InteriorsEditor props={props} adapter={adapter} />;
 }
 
-function ItemProps({ r, catalog, readOnly, mode, run }: { r: Resolved; catalog: CatalogItem[]; readOnly: boolean; mode: 'basic' | 'pro'; run(type: string, p: unknown, label?: string): void }) {
+function ItemProps({ r, a, catalog, readOnly, mode, run }: { r: Resolved; a: Analysis; catalog: CatalogItem[]; readOnly: boolean; mode: 'basic' | 'pro'; run(type: string, p: unknown, label?: string): void }) {
   if (!r) return <StateView kind="nothing-selected" compact />;
   const it = r.item, id = it.id, wall = r.wall;
   const corner = wall && it.host ? (it.host.from === 'end' ? wall.corners[1] : wall.corners[0]) : undefined;
+  const b = r.cat.builtin;
+  const rotHeight = <>
+    <NumberField label="Rotation" kind="number" unit="°" value={it.rot} min={-360} max={360} disabled={readOnly} onCommit={v => run('furnishing.rotate', { id, rot: v }, 'Rotation')} />
+    <NumberField label="Mounting height (bottom)" value={r.z0} min={0} disabled={readOnly} onCommit={v => run('furnishing.setHeight', { id, z: v }, 'Mounting height')} />
+  </>;
   return <>
     <PropsSection tier="main">
       <Select label="Product" value={it.product} disabled={readOnly} onChange={v => run('furnishing.setProduct', { id, product: v }, 'Replace product')}
@@ -108,10 +113,11 @@ function ItemProps({ r, catalog, readOnly, mode, run }: { r: Resolved; catalog: 
         ? <FocusMark><NumberField label={`Axis from corner ${corner} (wall ${wall.id})`} value={it.host.u} min={0} max={wall.length} disabled={readOnly} onCommit={v => run('furnishing.setOffset', { id, u: v }, 'Axis from corner')} /></FocusMark>
         : <FocusMark><NumberField label="Position X" value={r.center[0]} disabled={readOnly} onCommit={v => run('furnishing.move', { id, at: [v, r.center[1]], rot: r.rot }, 'Position')} /></FocusMark>}
       {!it.host && <NumberField label="Position Y" value={r.center[1]} disabled={readOnly} onCommit={v => run('furnishing.move', { id, at: [r.center[0], v], rot: r.rot }, 'Position')} />}
-      <NumberField label="Rotation" kind="number" unit="°" value={it.rot} min={-360} max={360} disabled={readOnly} onCommit={v => run('furnishing.rotate', { id, rot: v }, 'Rotation')} />
-      <NumberField label="Mounting height (bottom)" value={r.z0} min={0} disabled={readOnly} onCommit={v => run('furnishing.setHeight', { id, z: v }, 'Mounting height')} />
+      {b ? <BuiltinMain r={r} a={a} b={b} readOnly={readOnly} run={run} /> : rotHeight}
     </PropsSection>
+    {b && <BuiltinMore r={r} b={b} readOnly={readOnly} run={run} />}
     <PropsSection tier="more" kind="furnishing-item" marked={!!it.size || !!it.clearance || (it.host?.gap ?? 0) > 0}>
+      {b && rotHeight}
       <NumberField label="Width" value={r.cat.size.w} min={1} disabled={readOnly} onCommit={v => run('furnishing.setSize', { id, size: { ...r.cat.size, w: v } }, 'Size')} />
       <NumberField label="Depth" value={r.cat.size.d} min={1} disabled={readOnly} onCommit={v => run('furnishing.setSize', { id, size: { ...r.cat.size, d: v } }, 'Size')} />
       <NumberField label="Height" value={r.cat.size.h} min={1} disabled={readOnly} onCommit={v => run('furnishing.setSize', { id, size: { ...r.cat.size, h: v } }, 'Size')} />
@@ -143,4 +149,35 @@ function PartProps({ part, a, readOnly, run }: { part: FurnishingPart; a: Return
       <p className="ik-muted">{a.ctx.source === 'solution' ? 'Doors and their swings come from the floor plan.' : 'Door positions are not known – connect the floor plan level.'}</p>
     </PropsSection>
   </>;
+}
+
+const SECTION_LABEL: Record<SectionKind, string> = { doors: 'Doors', drawers: 'Drawers', shelves: 'Open shelves', niche: 'Open niche', slats: 'Slats' };
+const withSections = (b: Builtin, n: number): Builtin => ({ ...b, sections: n > b.sections.length ? [...b.sections, ...Array.from({ length: n - b.sections.length }, () => ({ kind: b.sections[b.sections.length - 1]?.kind ?? 'doors' as SectionKind }))] : b.sections.slice(0, n) });
+
+/** Built-in joinery, main fields: Fit to wall, number of sections, fronts material. */
+function BuiltinMain({ r, a, b, readOnly, run }: { r: Resolved; a: Analysis; b: Builtin; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+  const id = r.item.id, span = r.item.host ? freeSpan(a, r) : undefined;
+  const fitOff = !r.item.host ? 'Put it with its back to a wall first.' : !span ? 'There is no free run of wall around it.' : Math.abs(span.u1 - span.u0 - r.cat.size.w) < 1 && r.uCenter !== undefined && Math.abs((span.u0 + span.u1) / 2 - r.uCenter) < 1 ? 'It already fills the free run of the wall.' : undefined;
+  return <>
+    <Button size="sm" disabled={readOnly || !!fitOff} title={fitOff} onClick={() => span && run('furnishing.fit', { id, u: (span.u0 + span.u1) / 2, size: { ...r.cat.size, w: span.u1 - span.u0 } }, 'Fit to wall')}>Fit to wall{span && !fitOff ? ` (${fmt(span.u1 - span.u0)} mm)` : ''}</Button>
+    <NumberField label="Sections" kind="number" value={b.sections.length} min={1} max={24} disabled={readOnly} onCommit={v => run('furnishing.setBuiltin', { id, builtin: withSections(b, Math.max(1, Math.min(24, Math.round(v)))) }, 'Sections')} />
+    <Input key={id + 'fr' + (b.fronts ?? '')} label="Fronts (material or colour)" defaultValue={b.fronts ?? ''} disabled={readOnly} onBlur={e => { const v = e.target.value.trim(); if ((v || undefined) !== b.fronts) { const { fronts: _f, ...rest } = b; run('furnishing.setBuiltin', { id, builtin: v ? { ...rest, fronts: v } : rest }, 'Fronts'); } }} />
+  </>;
+}
+
+/** Built-in joinery, more settings: each section's kind and width, carcass, plinth, height to the ceiling. */
+function BuiltinMore({ r, b, readOnly, run }: { r: Resolved; b: Builtin; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+  const id = r.item.id, secs = builtinSections(r);
+  const set = (next: Builtin, label: string) => run('furnishing.setBuiltin', { id, builtin: next }, label);
+  const setSec = (i: number, patch: Partial<Builtin['sections'][number]>) => set({ ...b, sections: b.sections.map((x, j) => (j === i ? { ...x, ...patch } : x)) }, `Section ${i + 1}`);
+  return <PropsSection tier="more" title="Sections and materials" kind="furnishing-builtin" marked={!!r.item.builtin}>
+    {b.sections.map((x, i) => <div className="ik-row" key={i}>
+      <Select label={`Section ${i + 1}`} value={x.kind} disabled={readOnly} onChange={v => setSec(i, { kind: v as SectionKind })} options={SECTION_KINDS.map(k => ({ value: k, label: SECTION_LABEL[k] }))} />
+      <NumberField label={`Section ${i + 1} width`} value={secs[i]?.w ?? 0} min={50} max={r.cat.size.w} disabled={readOnly} onCommit={v => setSec(i, { w: v })} />
+    </div>)}
+    {b.sections.some(x => x.w !== undefined) && <Button size="sm" disabled={readOnly} onClick={() => set({ ...b, sections: b.sections.map(x => ({ kind: x.kind })) }, 'Equal sections')}>Make sections equal</Button>}
+    <Input key={id + 'ca' + (b.carcass ?? '')} label="Carcass and shelves (material)" defaultValue={b.carcass ?? ''} disabled={readOnly} onBlur={e => { const v = e.target.value.trim(); if ((v || undefined) !== b.carcass) { const { carcass: _c, ...rest } = b; set(v ? { ...rest, carcass: v } : rest, 'Carcass'); } }} />
+    <NumberField label="Plinth" value={b.plinth ?? 0} min={0} max={300} disabled={readOnly} onCommit={v => { const { plinth: _p, ...rest } = b; set(v > 0 ? { ...rest, plinth: v } : rest, 'Plinth'); }} />
+    <Checkbox label="Up to the ceiling" checked={!!b.toCeiling} disabled={readOnly} onChange={v => { const { toCeiling: _t, ...rest } = b; set(v ? { ...rest, toCeiling: true } : rest, 'Up to the ceiling'); }} />
+  </PropsSection>;
 }

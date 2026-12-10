@@ -6,7 +6,7 @@ import {
   type Pt, type RoomContext, type RoomGeo, type WallGeo, add, bbox, convexOverlap, dot, doorSwing, mul, normDeg, onWall,
   openingZone, polygonInside, polygonsTouch, r1, readRooms, rectPoly, rot, roomById, sub, wallOf, hostWall, wallRot,
 } from './kit';
-import { type CatalogItem, type FurnishingPart, type Item, type ServiceNeed, PART, SERVICE_LABEL, catalogue } from './model';
+import { type Builtin, type CatalogItem, type FurnishingPart, type Item, type SectionKind, type ServiceNeed, PART, SERVICE_LABEL, catalogue } from './model';
 
 export interface Resolved {
   item: Item;
@@ -39,13 +39,53 @@ const fallbackCat = (key: string): CatalogItem => ({ key, name: { pl: key, en: k
 export function effectiveCat(item: Item, catalog: CatalogItem[]): CatalogItem {
   const base = catalog.find(c => c.key === item.product) ?? fallbackCat(item.product);
   const services = item.services ?? base.services;
-  return { ...base, size: item.size ?? base.size, clearance: item.clearance ?? base.clearance, services: item.mirror ? services.map(s => ({ ...s, dx: -s.dx })) : services, z: item.z ?? base.z };
+  const builtin = item.builtin ?? base.builtin;
+  return { ...base, size: item.size ?? base.size, clearance: item.clearance ?? base.clearance, services: item.mirror ? services.map(s => ({ ...s, dx: -s.dx })) : services, z: item.z ?? base.z, ...(builtin ? { builtin } : {}) };
+}
+
+/** Widths of the built-in's sections: given widths are kept (scaled down if they do not fit), the rest share what
+ *  remains equally. Sums to `total`. */
+export function sectionWidths(b: Builtin, total: number): number[] {
+  const fixed = b.sections.reduce((s, x) => s + (x.w ?? 0), 0), free = b.sections.filter(x => x.w === undefined).length;
+  const k = fixed > total || (free === 0 && fixed > 0) ? total / Math.max(fixed, 1e-9) : 1;
+  const rest = Math.max(0, total - fixed * k) / Math.max(free, 1);
+  return b.sections.map(x => (x.w !== undefined ? x.w * k : rest));
+}
+
+/** Sections of a resolved built-in along its width: kind, offset from the item's left edge, width (mm). */
+export function builtinSections(r: Resolved): { kind: SectionKind; x0: number; w: number }[] {
+  const b = r.cat.builtin; if (!b) return [];
+  let x = 0;
+  return sectionWidths(b, r.cat.size.w).map((w, i) => { const s = { kind: b.sections[i].kind, x0: r1(x), w: r1(w) }; x += w; return s; });
+}
+
+/** Free run of the host wall around a wall-hosted item: from the nearest corner, opening or other item (at the same
+ *  heights) on its left to the nearest on its right. Used by "Fit to wall". */
+export function freeSpan(a: Analysis, r: Resolved): { u0: number; u1: number } | undefined {
+  if (!r.placed || !r.wall || r.uCenter === undefined) return undefined;
+  const w = r.wall, c = r.uCenter;
+  const blocks: [number, number][] = [];
+  for (const o of r.room!.openings) if (o.wall === w.id && r.z0 < o.head && r.z1 > o.sill) blocks.push([o.u0, o.u1]);
+  for (const b of a.resolved) {
+    if (b === r || !b.placed || b.room?.id !== r.room?.id || !zOverlap(b, r)) continue;
+    const us = b.footprint.map(p => dot(sub(p, w.a), w.dir)), ns = b.footprint.map(p => dot(sub(p, w.a), w.n));
+    if (Math.min(...ns) > r.cat.size.d + (r.item.host?.gap ?? 0) - 1) continue;          // stands clear in front of it
+    blocks.push([Math.min(...us), Math.max(...us)]);
+  }
+  let u0 = 0, u1 = w.length;
+  for (const [b0, b1] of blocks) {
+    if (b1 <= c) u0 = Math.max(u0, b1); else if (b0 >= c) u1 = Math.min(u1, b0);
+    else return undefined;                                                            // the axis sits on an obstacle
+  }
+  return u1 - u0 > 1 ? { u0: r1(Math.max(0, u0)), u1: r1(Math.min(w.length, u1)) } : undefined;
 }
 
 export function resolveItem(item: Item, cat: CatalogItem, ctx: RoomContext): Resolved {
   const room = roomById(ctx, item.room);
+  const z0 = item.z ?? cat.z;
+  if (cat.builtin?.toCeiling && room && room.clearHeight - z0 > 1) cat = { ...cat, size: { ...cat.size, h: r1(room.clearHeight - z0) } };
   const { w, d, h } = cat.size;
-  const z0 = item.z ?? cat.z, z1 = z0 + h;
+  const z1 = z0 + h;
   let center: Pt = item.at ?? [0, 0], angle = normDeg(item.rot), wall: WallGeo | undefined, uCenter: number | undefined, placed = !!room;
   if (item.host) {
     wall = hostWall(room, item.host.wall, item.host.onWall);
@@ -180,7 +220,50 @@ export function requestsPayload(ctx: ComputeContext, a: Analysis) {
   return { points, status: points.length ? 'to_verify' as const : 'project' as const };
 }
 
-const MAT: Record<string, string> = { sanitary: '#F8FAFC', kitchen: '#D6C7A1', storage: '#C9B48A', bed: '#B8C4D6', seating: '#94A3B8', table: '#A47D55', appliance: '#E5E7EB', decor: '#BE185D', other: '#9CA3AF' };
+const SECTION_EN: Record<SectionKind, string> = { doors: 'doors', drawers: 'drawers', shelves: 'open shelves', niche: 'open niche', slats: 'slats' };
+const FRONTED = new Set<SectionKind>(['doors', 'drawers', 'slats']);
+
+/** A point on a resolved item in its own frame: x from the left edge along the width, y from the back towards the front. */
+const local = (r: Resolved, x: number, y: number): Pt => {
+  const ax = rot([1, 0], r.rot), w = r.cat.size.w, d = r.cat.size.d;
+  return add(r.center, add(mul(ax, x - w / 2), mul(r.front, y - d / 2)));
+};
+const box = (r: Resolved, x0: number, x1: number, y0: number, y1: number): Pt[] => [local(r, x0, y0), local(r, x1, y0), local(r, x1, y1), local(r, x0, y1)].map(p => [r1(p[0]), r1(p[1])] as Pt);
+
+/** 3D boxes of a built-in: plinth, then one box per section (an open niche keeps only its back panel). */
+export function builtinNodes(r: Resolved): { id: string; outline: Pt[]; z0: number; z1: number; material: string }[] {
+  const b = r.cat.builtin!, d = r.cat.size.d, plinth = Math.min(b.plinth ?? 0, r.cat.size.h / 2), out: ReturnType<typeof builtinNodes> = [];
+  if (plinth > 0) out.push({ id: 'plinth', outline: box(r, 0, r.cat.size.w, 0, Math.max(d - 50, d / 2)), z0: r.z0, z1: r.z0 + plinth, material: 'furn-fronts' });
+  builtinSections(r).forEach((s, i) => {
+    const g = Math.min(1.5, s.w / 4), depth = s.kind === 'niche' ? Math.min(20, d) : d;
+    out.push({ id: `s${i + 1}`, outline: box(r, s.x0 + g, s.x0 + s.w - g, 0, depth), z0: r.z0 + plinth, z1: r.z1, material: FRONTED.has(s.kind) ? 'furn-fronts' : 'furn-carcass' });
+  });
+  return out;
+}
+
+/** Quantities of built-ins: one line per unit (size and sections in words) and the front area per fronts material. */
+function builtinLines(ctx: ComputeContext, items: Item[], catalog: CatalogItem[], a: Analysis) {
+  const lines: { id: string; item: string; unit: 'pcs' | 'm2'; qty: number; scope: string[]; status: 'ordered' | 'project'; derivation: string }[] = [];
+  const fronts = new Map<string, { m2: number; scope: string[]; parts: string[] }>();
+  for (const it of items) {
+    const r = a.resolved.find(x => x.item.id === it.id) ?? resolveItem(it, effectiveCat(it, catalog), a.ctx);
+    const secs = builtinSections(r), { w, d, h } = r.cat.size, plinth = Math.min(r.cat.builtin!.plinth ?? 0, h / 2);
+    const counts = [...new Set(secs.map(s => s.kind))].map(k => `${secs.filter(s => s.kind === k).length} × ${SECTION_EN[k]}`).join(', ');
+    lines.push({ id: `furn.builtin.${it.id}`, item: `${it.label ?? r.cat.name.en} ${fmt(w)} × ${fmt(d)} × ${fmt(h)} mm`, unit: 'pcs', qty: 1, scope: [urnOf(ctx, it.id)],
+      status: it.status === 'ordered' ? 'ordered' : 'project', derivation: `${secs.length} sections: ${counts}${r.cat.builtin!.fronts ? ` · fronts ${r.cat.builtin!.fronts}` : ''}${r.cat.builtin!.carcass ? ` · carcass ${r.cat.builtin!.carcass}` : ''}` });
+    const fw = secs.filter(s => FRONTED.has(s.kind)).reduce((t, s) => t + s.w, 0);
+    if (fw > 0) {
+      const key = r.cat.builtin!.fronts ?? 'fronts (material not set)', e = fronts.get(key) ?? { m2: 0, scope: [], parts: [] };
+      const m2 = (fw / 1000) * ((h - plinth) / 1000);
+      e.m2 += m2; e.scope.push(urnOf(ctx, it.id)); e.parts.push(`${it.id} ${(fw / 1000).toFixed(2)} × ${((h - plinth) / 1000).toFixed(2)} m`); fronts.set(key, e);
+    }
+  }
+  for (const [mat, e] of [...fronts.entries()].sort((x, y) => x[0].localeCompare(y[0])))
+    lines.push({ id: `furn.fronts.${mat.replace(/[^A-Za-z0-9]+/g, '-')}`, item: `Built-in fronts – ${mat}`, unit: 'm2', qty: Math.round(e.m2 * 100) / 100, scope: e.scope, status: 'project', derivation: e.parts.join(' + ') });
+  return lines;
+}
+
+const MAT: Record<string, string> = { fronts: '#3F3F46', carcass: '#C9A46A', sanitary: '#F8FAFC', kitchen: '#D6C7A1', storage: '#C9B48A', bed: '#B8C4D6', seating: '#94A3B8', table: '#A47D55', appliance: '#E5E7EB', decor: '#BE185D', other: '#9CA3AF' };
 
 export const outputs: Record<string, OutputDef> = {
   placements: {
@@ -205,12 +288,15 @@ export const outputs: Record<string, OutputDef> = {
     compute: (ctx, parts, inputs) => requestsPayload(ctx, analysisOf(parts, inputs)),
   },
   quantities: {
-    dependsOn: { parts: [PART], inputs: ['products'] },
+    dependsOn: { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'levelDefs', 'products'] },
     compute(ctx, parts, inputs) {
       const part = readPart<FurnishingPart>(parts, PART);
       const catalog = catalogue(part, inputs);
       const by = new Map<string, Item[]>();
       for (const it of part.items) by.set(it.product, [...(by.get(it.product) ?? []), it]);
+      const builtins = part.items.filter(it => effectiveCat(it, catalog).builtin);
+      const builtinIds = new Set(builtins.map(it => it.id));
+      for (const [k, items] of [...by.entries()]) { const rest = items.filter(i => !builtinIds.has(i.id)); if (rest.length) by.set(k, rest); else by.delete(k); }
       const lines = [...by.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([key, items]) => {
         const c = catalog.find(x => x.key === key);
         return {
@@ -219,7 +305,7 @@ export const outputs: Record<string, OutputDef> = {
           derivation: c?.price !== undefined ? `${items.length} szt. × ${c.price} zł = ${items.length * c.price} zł` : `${items.length} szt.`,
         };
       });
-      return { lines, status: 'project' };
+      return { lines: [...lines, ...builtinLines(ctx, builtins, catalog, analysisOf(parts, inputs))], status: 'project' };
     },
   },
   scene: {
@@ -227,13 +313,14 @@ export const outputs: Record<string, OutputDef> = {
     compute(ctx, parts, inputs) {
       const a = analysisOf(parts, inputs);
       const m = (v: number) => Math.round(v) / 1000;
-      const nodes = a.resolved.filter(r => r.placed).map(r => ({
-        id: `furn-${r.item.id}`, name: r.item.label ?? r.cat.name.pl, layer: 'furniture',
-        geometry: { kind: 'extrusion' as const, outline: r.footprint.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(r.room!.elevation + r.z0), z1: m(r.room!.elevation + r.z1) },
-        material: `furn-${r.cat.category}`, pick: urnOf(ctx, r.item.id), element: urnOf(ctx, r.item.id), owner: ctx.componentId, level: r.room!.level, kind: 'other' as const,
+      const node = (r: Resolved, id: string, outline: Pt[], z0: number, z1: number, material: string) => ({
+        id, name: r.item.label ?? r.cat.name.pl, layer: 'furniture',
+        geometry: { kind: 'extrusion' as const, outline: outline.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(r.room!.elevation + z0), z1: m(r.room!.elevation + z1) },
+        material, pick: urnOf(ctx, r.item.id), element: urnOf(ctx, r.item.id), owner: ctx.componentId, level: r.room!.level, kind: 'other' as const,
         status: r.item.status, product: r.item.product,
-      }));
-      const used = [...new Set(a.resolved.filter(r => r.placed).map(r => r.cat.category))].sort();
+      });
+      const nodes = a.resolved.filter(r => r.placed).flatMap(r => (r.cat.builtin ? builtinNodes(r).map(b => node(r, `furn-${r.item.id}-${b.id}`, b.outline, b.z0, b.z1, b.material)) : [node(r, `furn-${r.item.id}`, r.footprint, r.z0, r.z1, `furn-${r.cat.category}`)]));
+      const used = [...new Set(nodes.map(n => n.material.slice(5)))].sort();
       const pts = a.resolved.filter(r => r.placed).flatMap(r => r.footprint);
       const zs = a.resolved.filter(r => r.placed).flatMap(r => [r.room!.elevation + r.z0, r.room!.elevation + r.z1]);
       const b = bbox(pts);
@@ -316,6 +403,7 @@ export function planDrawing(ctx: ComputeContext, a: Analysis) {
   }
   for (const r of a.resolved.filter(x => x.placed)) {
     items.push({ id: `item-${r.item.id}`, layer: 'furniture', kind: 'polygon', points: r.footprint, style: { stroke: '#0F766E', width_mm: 0.35, ...(r.cat.mount === 'wall' ? { dash: [4, 2] } : {}) }, pick: urnOf(ctx, r.item.id) });
+    builtinSections(r).slice(1).forEach((sec, i) => items.push({ id: `div-${r.item.id}-${i + 1}`, layer: 'furniture', kind: 'polyline', points: [local(r, sec.x0, 0), local(r, sec.x0, r.cat.size.d)], style: { stroke: '#0F766E', width_mm: 0.18 } }));
     items.push({ id: `label-${r.item.id}`, layer: 'labels', kind: 'text', points: [r.center], text: r.item.label ?? r.cat.name.pl });
     if (r.zone) items.push({ id: `zone-${r.item.id}`, layer: 'clearance', kind: zoneViolated(a, r.item.id) ? 'hatch' : 'polygon', points: r.zone, style: { stroke: zoneViolated(a, r.item.id) ? '#9B1C1C' : '#9CA3AF', width_mm: 0.18, dash: [2, 2] } });
   }
