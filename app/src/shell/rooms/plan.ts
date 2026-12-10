@@ -99,3 +99,21 @@ export function planUseRoom(state: ProjectState, registry: TypeRegistry, tool: C
   commands.push({ type: 'core.updateSettings', target: `${ws}/${tool}`, payload: { settings: { [ROOM_SETTINGS]: { kind: roomSettingsOf(lc.component.settings)?.kind ?? 'room', plan: '' } } } });
   return commands;
 }
+
+// ---------- inspiration lock (feature 7) – here, not in inspirations.ts, so the editor host stays small ----------
+/** The inspiration a room is locked to (undefined = free to edit). */
+export function lockedTo(settings: Record<string, Json> | undefined): string | undefined {
+  const v = settings?.[ROOM_SETTINGS] as { locked?: unknown } | undefined;
+  return v && typeof v.locked === 'string' && v.locked ? v.locked : undefined;
+}
+/** Display name of the inspiration a room is locked to (stored with the lock), in a language. */
+export function lockedName(settings: Record<string, Json> | undefined, locale: 'pl' | 'en'): string | undefined {
+  const v = settings?.[ROOM_SETTINGS] as { locked?: unknown; lockedName?: Record<string, unknown> } | undefined;
+  const n = v?.lockedName?.[locale] ?? v?.lockedName?.en;
+  return typeof n === 'string' ? n : lockedTo(settings);
+}
+/** Unlock: the same settings without `locked`. */
+export function unlockCommand(ws: string, tool: string, settings: Record<string, Json> | undefined): { type: string; target: string; payload: Json } {
+  const { locked: _l, lockedName: _n, ...rest } = (settings?.[ROOM_SETTINGS] ?? {}) as Record<string, Json>;
+  return { type: 'core.updateSettings', target: `${ws}/${tool}`, payload: { settings: { [ROOM_SETTINGS]: rest } } };
+}

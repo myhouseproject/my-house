@@ -85,6 +85,9 @@ export const PROJECT = {
   'stage.renovation.measure': 'Measurement',
   'stage.renovation.finishes': 'Finishes',
   'stage.renovation.quantities': 'Quantities and documents',
+  'stage.room.shape': 'Shape',
+  'stage.room.furnish': 'Furnish',
+  'stage.room.view': 'View',
 
   // ---- next step ----
   'next.label': 'Next step:',
@@ -107,6 +110,7 @@ export const PROJECT = {
   'proj.changed': '{kind}, changed {when}',
   'proj.kind.new-house': 'New house',
   'proj.kind.renovation': 'Renovation',
+  'proj.kind.room': 'Rooms',
   'proj.kind.library': 'Catalog',
   'proj.kind.empty': 'Empty workspace',
   'proj.export': 'Export',
