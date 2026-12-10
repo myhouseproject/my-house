@@ -1,19 +1,19 @@
-// Library outputs: ProductRef (1.2: 1.1 + product source; superset – the whole catalogue in `products`, `product` = the first one),
+// Library outputs: ProductRef (1.3: 1.1 + product source, channel, licence, shape; superset – the whole catalogue in `products`, `product` = the first one),
 // TypeLibrary (assemblies + opening types, 1.1 superset with nominal/structural sizes) and PatternLibrary.
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem } from '../../sdk';
 import { readPart, weakest } from '../../sdk';
-import type { ProductRefV1_2, ProductV1_2 } from '../../contracts/catalog';
+import type { ProductRefV1_3, ProductV1_3 } from '../../contracts/catalog';
 import { FINISH_SPEC, LIBRARY, LibraryPart, latestPrice, type Product } from './model';
 
 const lib = (parts: Readonly<Parts>): LibraryPart => LibraryPart.parse(readPart<LibraryPart>(parts, LIBRARY));
 export const productUrn = (ws: string, comp: string, id: string) => `${ws}/${comp}#${id}`;
 
-export function productPayload(p: Product, ws: string, comp: string): ProductV1_2 {
-  const o: ProductV1_2 = {
+export function productPayload(p: Product, ws: string, comp: string): ProductV1_3 {
+  const o: ProductV1_3 = {
     urn: productUrn(ws, comp, p.id), id: p.id, name: p.name, category: p.category,
     prices: p.prices.map(x => ({ ...x })), assets: p.assets.map(a => ({ kind: a.kind, blob: a.blob })), tags: [...p.tags], status: p.status,
   };
-  const opt = ['sku', 'manufacturer', 'collection', 'supplier', 'finish', 'colour', 'nominal', 'actual_mm', 'thickness_mm', 'pack', 'size_mm', 'texture', 'color', 'source',
+  const opt = ['sku', 'manufacturer', 'collection', 'supplier', 'finish', 'colour', 'nominal', 'actual_mm', 'thickness_mm', 'pack', 'size_mm', 'texture', 'color', 'source', 'shape',
     'paint', 'plaster', 'wallpaper', 'panel', 'board', 'carpet', 'stone', 'ceiling', 'trim'] as const;
   for (const k of opt) if (p[k] !== undefined) (o as Record<string, unknown>)[k] = structuredCloneJson(p[k]);
   if (p.geometry) {
@@ -24,7 +24,7 @@ export function productPayload(p: Product, ws: string, comp: string): ProductV1_
 }
 const structuredCloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-export function productRef(l: LibraryPart, ws: string, comp: string): ProductRefV1_2 {
+export function productRef(l: LibraryPart, ws: string, comp: string): ProductRefV1_3 {
   const products = l.products.map(p => productPayload(p, ws, comp));
   // ProductRef 1.0 requires one `product`; an empty library publishes a placeholder and an empty catalogue.
   const product = products[0] ?? { urn: productUrn(ws, comp, '_empty'), name: '(pusta biblioteka)', prices: [], assets: [], tags: [], status: 'assumed' as const };

@@ -80,13 +80,33 @@ export async function importModel(file: File, opts: { unit?: Unit; up?: 'y' | 'z
   const exts = extensionsUsed(buf);
   const loader = await loaderFor(exts);
   const gltf = await loader.parseAsync(buf, '');
-  const { pos, index } = bake(gltf.scene);
+  return normalise(gltf.scene, opts, { meshopt: exts.some(e => e.includes('meshopt')), draco: exts.includes('KHR_draco_mesh_compression') });
+}
+
+/** A glTF from a URL with its side files next to it (open libraries, e.g. Poly Haven's 1k glTF). */
+export async function importModelUrl(url: string, opts: { unit?: Unit; up?: 'y' | 'z' } = {}): Promise<ImportedModel> {
+  const loader = await loaderFor([]);
+  loader.setCrossOrigin('anonymous');
+  const gltf = await loader.loadAsync(url);
+  return normalise(gltf.scene, opts, { meshopt: false, draco: false });
+}
+
+/** An OBJ file (geometry only; materials become plain grey). */
+export async function importObj(file: File, opts: { unit?: Unit; up?: 'y' | 'z' } = {}): Promise<ImportedModel> {
+  const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js');
+  const root = new OBJLoader().parse(await file.text());
+  root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.material = new THREE.MeshStandardMaterial({ color: 0xcccccc }); });
+  return normalise(root, opts, { meshopt: false, draco: false });
+}
+
+async function normalise(root: THREE.Object3D, opts: { unit?: Unit; up?: 'y' | 'z' }, needed: ImportedModel['needed']): Promise<ImportedModel> {
+  const { pos, index } = bake(root);
   if (!pos.length) throw new Error('Plik nie zawiera siatek / the file has no meshes');
   const analysis = analyse(pos, index, opts);
   const wrapper = new THREE.Group();
   wrapper.matrixAutoUpdate = false;
   wrapper.matrix.fromArray(analysis.matrix);
-  wrapper.add(gltf.scene);
+  wrapper.add(root);
   const scene = new THREE.Scene();
   scene.add(wrapper);
   const glb = await exportGlb(scene);
@@ -98,5 +118,5 @@ export async function importModel(file: File, opts: { unit?: Unit; up?: 'y' | 'z
     g.computeVertexNormals();
     lod = await exportGlb(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xcccccc })));
   }
-  return { glb, lod, analysis, needed: { meshopt: exts.some(e => e.includes('meshopt')), draco: exts.includes('KHR_draco_mesh_compression') } };
+  return { glb, lod, analysis, needed };
 }

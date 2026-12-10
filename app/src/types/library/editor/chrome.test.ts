@@ -10,7 +10,7 @@ import { starterLibrary } from '../starter';
 import { productPayload } from '../compute';
 
 const counts = Object.fromEntries(SECTIONS.map(s => [s, 0])) as Record<(typeof SECTIONS)[number], number>;
-const acts = () => ({ addProduct: vi.fn(), importFile: vi.fn(), exportFile: vi.fn(), loadStarter: vi.fn(), loadSample: vi.fn(), clear: vi.fn(), setSection: vi.fn() });
+const acts = () => ({ addProduct: vi.fn(), addFrom: vi.fn(), importFile: vi.fn(), exportFile: vi.fn(), loadStarter: vi.fn(), loadSample: vi.fn(), clear: vi.fn(), setSection: vi.fn() });
 const panes = { props: { render: () => null } };
 
 describe('catalog part chrome', () => {

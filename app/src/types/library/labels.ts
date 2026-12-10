@@ -9,6 +9,9 @@ export const CATEGORY_LABEL: Record<Category, { pl: string; en: string }> = {
   material: { pl: 'Materiały', en: 'Materials' }, fixture: { pl: 'Armatura i ceramika', en: 'Fittings' }, furniture: { pl: 'Meble', en: 'Furniture' },
   lighting: { pl: 'Oświetlenie', en: 'Lighting' }, appliance: { pl: 'AGD', en: 'Appliances' }, door: { pl: 'Drzwi', en: 'Doors' },
   window: { pl: 'Okna', en: 'Windows' }, other: { pl: 'Inne', en: 'Other' },
+  storage: { pl: 'Szafy i regały', en: 'Storage' }, kitchen: { pl: 'Meble kuchenne', en: 'Kitchen units' }, seating: { pl: 'Sofy i fotele', en: 'Seating' },
+  bed: { pl: 'Łóżka', en: 'Beds' }, table: { pl: 'Stoły i biurka', en: 'Tables' }, decor: { pl: 'Dekoracje, obrazy', en: 'Decor and art' },
+  sanitary: { pl: 'Ceramika sanitarna', en: 'Sanitary ware' },
 };
 
 export const sourceOf = (p: { source?: ProductSource }): ProductSource => p.source ?? { kind: 'local' };

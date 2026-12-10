@@ -1,0 +1,12 @@
+# my-house link reader (catalogue "paste a product link"). Not deployed yet – needs the owner's go-ahead.
+name = "myhouse-link-reader"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://myhouseproject.github.io,http://localhost:5173,http://localhost:4173"
+
+# Optional shared rate limit (create with: npx wrangler kv namespace create RATE)
+# [[kv_namespaces]]
+# binding = "RATE"
+# id = "<id>"
