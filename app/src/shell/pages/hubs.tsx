@@ -124,7 +124,7 @@ function OtherProject({ id }: { id: WorkspaceId }) {
   return (
     <li>
       <a href={`#/w/${encodeURIComponent(id)}`} className="pj-other">
-        <span className="pj-other__name"><strong>{w.name}</strong><span className="pj-sub">{when ? t('home2.lastNone', { when: fmtRelative(when, locale) }) : t('plist.parts', { n: w.components })}</span></span>
+        <span className="pj-other__name"><strong>{w.name}</strong><span className="pj-sub">{when ? t('home2.lastNone', { when: fmtRelative(when, locale) }) : (w.components === 1 ? t('plist.onePart') : t('plist.parts', { n: w.components }))}</span></span>
         <span className="pj-other__stage">{st ? <><span>{st.text}</span><StageBars index={st.n - 1} total={st.m} /></> : <span className="pj-dim">{t('home2.stageUnknown')}</span>}</span>
         <span className="pj-other__state">{w.attention > 0 ? <span className="pj-warn"><span aria-hidden="true">⚠ </span>{remarksText(t, w.attention)}</span> : <span className="pj-ok"><span aria-hidden="true">✓ </span>{t('home2.noRemarks')}</span>}</span>
       </a>
@@ -246,8 +246,8 @@ export function ProjectsPage() {
                 const isOpen = snap.current?.workspace.id === id;
                 return (
                   <tr key={id}>
-                    <th scope="row"><a className="pj-partlink" href={`#/w/${encodeURIComponent(id)}`} data-testid={`projects-row-${id}`}><span>{w.name}<span className="pj-folder"> · {t('plist.parts', { n: w.components })}</span></span></a></th>
-                    <td className="pj-dim pj-col-kind">{c ? t(`proj.kind.${c.starting}` as StringKey) : t('plist.unknown')}</td>
+                    <th scope="row"><a className="pj-partlink" href={`#/w/${encodeURIComponent(id)}`} data-testid={`projects-row-${id}`}><span>{w.name}<span className="pj-folder"> · {(w.components === 1 ? t('plist.onePart') : t('plist.parts', { n: w.components }))}</span></span></a></th>
+                    <td className="pj-dim pj-col-kind">{w.components === 0 ? t('proj.kind.empty') : c ? t(`proj.kind.${c.starting}` as StringKey) : t('plist.unknown')}</td>
                     <td>{st ? <span>{st.text}</span> : <span className="pj-dim" title={t('home2.stageUnknown')}>{t('plist.unknown')}</span>}</td>
                     <td>{(isOpen ? toFixCount(snap.problems) : w.attention) > 0 ? <span className="pj-warn"><span aria-hidden="true">⚠ </span>{t('plist.toFix', { n: isOpen ? toFixCount(snap.problems) : w.attention })}</span> : <span className="pj-ok"><span aria-hidden="true">✓ </span>{t('plist.ok')}</span>}</td>
                     <td className="pj-dim ds-num pj-col-changed">{fmtRelative(last(id) ?? (isOpen ? lastChanged(Object.values(snap.current!.components)) : undefined), locale)}</td>
