@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
-import { CatalogItem, Clearance, FurnishingPart, Host, Item, PART, ServiceNeed, Size, Status, nextId } from './model';
+import { Builtin, CatalogItem, Clearance, FurnishingPart, Host, Item, PART, ServiceNeed, Size, Status, nextId } from './model';
 
 const read = (parts: Readonly<Parts>) => readPart<FurnishingPart>(parts, PART);
 const write = (parts: Readonly<Parts>, p: FurnishingPart): Parts => withPart(parts, PART, FurnishingPart.parse(p));
@@ -135,7 +135,8 @@ export const setLabel = defineCommand({
 export const setProduct = defineCommand({
   type: 'furnishing.setProduct', schema: z.object({ id: z.string(), product: z.string().min(1) }),
   describe: (p, l) => (l === 'pl' ? `Zamień produkt ${p.id}` : `Swap product ${p.id}`),
-  update: (_c, parts, p) => patch(parts, p.id, it => ({ ...it, product: p.product })),
+  // a built-in layout of its own belongs to the old product: the new one starts from its catalogue default
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { builtin: _b, ...rest } = it; return p.product === it.product ? it : { ...rest, product: p.product }; }),
   touches: p => [p.id],
   examples: parts => (first(parts) ? [{ id: first(parts)!, product: 'generic:vanity' }] : []),
 });
@@ -195,4 +196,30 @@ export const setSettings = defineCommand({
   examples: () => [{ doorZone_mm: 300 }, { swingChecks: false }],
 });
 
-export const commands = [place, move, setOffset, rotate, mirror, setHeight, setSize, setClearance, setServices, setLabel, setProduct, setStatus, remove, duplicate, defineProduct, importItems, setSettings];
+/** "Fit to wall": the editor measures the free run of the wall (furnishing/compute freeSpan) and stores the result –
+ *  axis from the start corner and the new width – as one undo step. */
+export const fit = defineCommand({
+  type: 'furnishing.fit',
+  schema: z.object({ id: z.string(), u: z.number().finite().nonnegative(), w: z.number().finite().positive(), d: z.number().finite().positive(), h: z.number().finite().positive() }),
+  describe: (p, l) => (l === 'pl' ? `Dopasuj ${p.id} do ściany (${Math.round(p.w)} mm)` : `Fit ${p.id} to the wall (${Math.round(p.w)} mm)`),
+  // u: the axis from the corner the item is measured from; d, h: used only when the item has no size of its own
+  update: (_c, parts, p) => patch(parts, p.id, it => {
+    if (!it.host) throw new Error(`${p.id} is not placed on a wall`);
+    return { ...it, host: { ...it.host, u: q(p.u) }, size: { w: q(p.w), d: it.size?.d ?? q(p.d), h: it.size?.h ?? q(p.h) } };
+  }),
+  touches: p => [p.id],
+  examples: parts => { const it = read(parts).items.find(i => i.host); return it ? [{ id: it.id, u: 1200, w: 2400, d: 600, h: 2600 }] : []; },
+  fuzz: (parts, rng) => read(parts).items.filter(i => i.host).slice(0, 1).map(i => ({ id: i.id, u: rng.int(300, 3000), w: rng.int(300, 4000), d: rng.int(20, 700), h: rng.int(300, 2900) })),
+});
+
+/** Built-in joinery: sections, materials, plinth, to ceiling (null = back to the catalogue's default layout). */
+export const setBuiltin = defineCommand({
+  type: 'furnishing.setBuiltin', schema: z.object({ id: z.string(), builtin: Builtin.nullable() }),
+  describe: (p, l) => (l === 'pl' ? `Zabudowa ${p.id}${p.builtin ? `: ${p.builtin.sections.length} segm.` : ''}` : `Built-in ${p.id}${p.builtin ? `: ${p.builtin.sections.length} sections` : ''}`),
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { builtin: _b, ...rest } = it; return p.builtin === null ? rest : { ...rest, builtin: Builtin.parse(p.builtin) }; }),
+  touches: p => [p.id],
+  examples: parts => (first(parts) ? [{ id: first(parts)!, builtin: { sections: [{ kind: 'doors' as const }, { kind: 'shelves' as const, w: 600 }, { kind: 'doors' as const }], fronts: 'Czarny mat', plinth: 80 } }, { id: first(parts)!, builtin: null }] : []),
+  fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, builtin: rng.bool(0.2) ? null : { sections: Array.from({ length: rng.int(1, 6) }, () => ({ kind: rng.pick(['doors', 'drawers', 'shelves', 'niche', 'slats'] as const), ...(rng.bool(0.3) ? { w: rng.int(200, 1200) } : {}) })), ...(rng.bool() ? { toCeiling: true } : {}), ...(rng.bool() ? { plinth: rng.int(0, 150) } : {}) } })),
+});
+
+export const commands = [place, move, setOffset, rotate, mirror, setHeight, setSize, setClearance, setServices, setLabel, setProduct, setStatus, remove, duplicate, defineProduct, importItems, setSettings, fit, setBuiltin];

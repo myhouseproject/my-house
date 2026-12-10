@@ -16,6 +16,12 @@ export const FIXTURE_ITEMS: Item[] = [
   { id: 'F6', product: 'generic:bed-160', room: 'R02', host: { wall: 'S3', u: 1500, from: 'start', gap: 0 }, rot: 0, status: 'project' },
 ];
 
+/** Built-in joinery: a wardrobe fitted wall to wall, up to the ceiling, with fronts and a plinth; a TV wall with a niche. */
+export const builtinPart = (): FurnishingPart => ({ ...emptyPart(), items: [
+  { id: 'W1', product: 'generic:builtin-wardrobe', label: 'Szafa', room: 'R02', host: { wall: 'S4', u: 1595, from: 'start', gap: 0 }, rot: 0, size: { w: 3190, d: 600, h: 2600 }, builtin: { sections: [{ kind: 'doors' }, { kind: 'doors' }, { kind: 'drawers' }, { kind: 'doors' }], fronts: 'Czarny mat', carcass: 'Dąb', plinth: 80, toCeiling: true }, status: 'project' },
+  { id: 'TV', product: 'generic:builtin-tv-wall', room: 'R01', host: { wall: 'S3', u: 1350, from: 'start', gap: 0 }, rot: 0, status: 'project' },
+] });
+
 export const furnishedPart = (): FurnishingPart => ({ ...emptyPart(), items: FIXTURE_ITEMS });
 
 const comp = (plugin: ComponentTypePlugin, part: FurnishingPart, roomsOnly = false, name = 'Wyposażenie'): LoadedComponent => ({
@@ -31,6 +37,7 @@ export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<Fixtu
   cases: [
     { name: 'furnished bathroom and bedroom (kernel solution)', component: comp(plugin, furnishedPart()), inputs: fixtureInputs() },
     { name: 'room set only (polygon walls)', component: comp(plugin, furnishedPart(), true), inputs: fixtureInputs(2850, { roomsOnly: true }) },
+    { name: 'built-in joinery', component: comp(plugin, builtinPart()), inputs: fixtureInputs() },
     { name: 'empty, rooms connected', component: comp(plugin, emptyPart()), inputs: fixtureInputs() },
   ],
 });

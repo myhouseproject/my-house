@@ -23,6 +23,22 @@ export const ServiceNeed = z.object({ kind: z.enum(SERVICE_KINDS), h: nonneg, dx
 export type ServiceNeed = z.infer<typeof ServiceNeed>;
 export const Status = z.enum(['measured', 'ordered', 'project', 'assumed', 'derived']);
 
+/** Built-in joinery (wardrobe, bookcase, TV wall, pantry shelving, slat panel): the item's width is split into
+ *  sections side by side, each with doors, drawers, open shelves, an open niche or slats. Widths left out share
+ *  what remains equally. `toCeiling`: the height follows the room's clear height. */
+export const SECTION_KINDS = ['doors', 'drawers', 'shelves', 'niche', 'slats'] as const;
+export type SectionKind = typeof SECTION_KINDS[number];
+export const Section = z.object({ kind: z.enum(SECTION_KINDS), w: z.number().finite().positive().optional() });
+export type Section = z.infer<typeof Section>;
+export const Builtin = z.object({
+  sections: z.array(Section).min(1).max(24),
+  fronts: z.string().max(60).optional(),          // fronts material / colour ('Black matt')
+  carcass: z.string().max(60).optional(),         // carcass and shelves material ('Oak')
+  plinth: z.number().finite().nonnegative().max(300).optional(), // mm, plinth under the fronts
+  toCeiling: z.boolean().optional(),
+});
+export type Builtin = z.infer<typeof Builtin>;
+
 export const CatalogItem = z.object({
   key: z.string().min(1),
   name: z.object({ pl: z.string(), en: z.string() }),
@@ -35,6 +51,7 @@ export const CatalogItem = z.object({
   clearance: Clearance.default({ front: 0, side: 0 }),
   services: z.array(ServiceNeed).default([]),
   symbol: z.enum(SYMBOLS).default('box'),
+  builtin: Builtin.optional(),                    // built-in joinery: the default section layout
 });
 export type CatalogItem = z.infer<typeof CatalogItem>;
 
@@ -62,6 +79,7 @@ export const Item = z.object({
   services: z.array(ServiceNeed).optional(),
   status: Status.default('project'),
   source: z.string().optional(),                  // e.g. 'legacy:bathroom' for imported items
+  builtin: Builtin.optional(),                    // built-in joinery: sections and materials (overrides the catalogue's)
 });
 export type Item = z.infer<typeof Item>;
 
@@ -86,6 +104,10 @@ export const emptyPart = (): FurnishingPart => ({ items: [], products: [], setti
 const C = (key: string, pl: string, en: string, category: Category, size: Size, mount: 'floor' | 'wall', z: number, front: number, services: ServiceNeed[], symbol: CatalogItem['symbol'], price?: number): CatalogItem =>
   ({ key: `generic:${key}`, name: { pl, en }, category, supplier: 'typowe', ...(price !== undefined ? { price } : {}), size, mount, z, clearance: { front, side: 0 }, services, symbol });
 const S = (kind: ServiceKind, h: number, dx = 0): ServiceNeed => ({ kind, h, dx });
+
+function B(key: string, pl: string, en: string, size: Size, front: number, kinds: SectionKind[], plinth: number): CatalogItem {
+  return { ...C(key, pl, en, 'storage', size, 'floor', 0, front, [], 'cabinet'), builtin: { sections: kinds.map(kind => ({ kind })), ...(plinth ? { plinth } : {}) } };
+}
 
 /** Generic type defaults (synthetic, rounded – real products come from the Library input). */
 export const BUILTIN: CatalogItem[] = [
@@ -112,7 +134,15 @@ export const BUILTIN: CatalogItem[] = [
   C('tv', 'Telewizor 65″', 'TV 65″', 'appliance', { w: 1450, d: 60, h: 830 }, 'wall', 900, 0, [S('socket', 1100), S('data', 1100, 200)], 'tv', 3500),
   C('picture', 'Obraz', 'Picture', 'decor', { w: 1000, d: 40, h: 700 }, 'wall', 1300, 0, [], 'art', 500),
   C('panel', 'Panel ścienny', 'Wall panel', 'decor', { w: 1200, d: 25, h: 2400 }, 'wall', 0, 0, [], 'art', 900),
+  // built-in joinery: fitted to the wall, split into sections (Builtin)
+  B('builtin-wardrobe', 'Szafa wnękowa', 'Built-in wardrobe', { w: 2400, d: 600, h: 2600 }, 800, ['doors', 'doors', 'doors', 'doors'], 80),
+  B('builtin-bookcase', 'Regał w zabudowie', 'Built-in bookcase', { w: 2000, d: 350, h: 2400 }, 600, ['shelves', 'shelves', 'shelves'], 80),
+  B('builtin-tv-wall', 'Ściana TV', 'TV wall', { w: 3000, d: 400, h: 2400 }, 600, ['doors', 'niche', 'doors'], 80),
+  B('builtin-pantry', 'Regały spiżarni', 'Pantry shelving', { w: 1800, d: 400, h: 2400 }, 700, ['shelves', 'shelves', 'drawers'], 0),
+  B('builtin-hall', 'Zabudowa wiatrołapu', 'Hall wardrobe', { w: 1600, d: 600, h: 2600 }, 800, ['doors', 'shelves', 'doors'], 80),
+  { ...B('slat-panel', 'Lamele ścienne', 'Slat wall panel', { w: 1200, d: 30, h: 2600 }, 0, ['slats'], 0), mount: 'wall' as const, category: 'decor' as const, symbol: 'art' as const },
 ];
+export const isBuiltin = (c: { builtin?: Builtin }) => !!c.builtin;
 
 // ---------- consumed contract shapes (private) ----------
 /** ProductRef@1 payload, plus the optional furniture fields requested from the Library (INTERFACE_REQUESTS D-R2-01). */
