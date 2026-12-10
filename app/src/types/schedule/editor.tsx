@@ -36,7 +36,7 @@ const ICON = {
 };
 const STATUS_KEYS = ['measured', 'ordered', 'project', 'assumed', 'to_verify', 'derived'];
 const statusLabel = (t: T, st: string) => (STATUS_KEYS.includes(st) ? t(`s.${st}` as ScKey) : st);
-const INPUT_OF: Record<string, string> = { semantic: 'semantic', joinery: 'semantic', finishes: 'finishes', tiles: 'finishes' };
+const INPUT_OF: Record<string, string> = { semantic: 'semantic', joinery: 'semantic', finishes: 'finishes', tiles: 'finishes', shopping: 'quantities' };
 const rowsTxt = (t: T, n: number) => t(n === 1 ? 'g.rows1' : 'g.rowsN', { n });
 const weak = (s?: string) => s === 'assumed' || s === 'to_verify';
 const num = (v: unknown, d = 2) => (typeof v === 'number' ? v.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }) : String(v ?? ''));
@@ -243,7 +243,7 @@ export default function ScheduleEditor(props: EditorProps) {
   return (
     <div className="sc" {...regionProps} onFocus={e => { if (e.target === e.currentTarget) e.currentTarget.querySelector<HTMLElement>('[role=grid] [tabindex="0"]')?.focus(); }}>
       {!table || !table.rows.length
-        ? <StateView kind="empty" title={title} text={t(virtual ? 'c.emptyVirtual' : 'c.emptySemantic')} />
+        ? <StateView kind="empty" title={title} text={t(tpl.source === 'shopping' ? 'c.emptyShopping' : virtual ? 'c.emptyVirtual' : 'c.emptySemantic')} />
         : <Grid t={t} table={table} title={title} label={t('g.label', { template: tpl.label[L], rows: rowsTxt(t, table.rows.length) })} sort={def.sort} totals={def.totals}
           selected={props.selection[0] ?? null} onSort={onSort} onSelect={onSelect} onOpen={onOpen} onActiveColumn={setActiveCol} cellTitle={cellTitle} marks={frame?.mode === 'pro'} />}
     </div>);

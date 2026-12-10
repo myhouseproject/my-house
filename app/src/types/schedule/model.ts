@@ -6,7 +6,7 @@ import type * as Contract from '../../contracts';
 export const SCHEDULE = 'schedule.yaml';
 export const ICON = 'M4 4h16v16H4zM4 9h16M4 14h16M10 4v16';
 
-export const TEMPLATES = ['rooms', 'openings', 'joinery', 'walls', 'surfaces', 'layers', 'levels', 'doors', 'windows', 'finishes', 'tiles'] as const;
+export const TEMPLATES = ['rooms', 'openings', 'joinery', 'walls', 'surfaces', 'layers', 'levels', 'doors', 'windows', 'finishes', 'tiles', 'shopping'] as const;
 export type Template = typeof TEMPLATES[number];
 
 /** A calculated field: an expression of the measure language evaluated on each row of the template's table
