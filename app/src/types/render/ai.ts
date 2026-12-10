@@ -67,6 +67,6 @@ export async function outlineOf(picture: Blob): Promise<Blob> {
     const v = Math.hypot(gx, gy) > 80 ? 0 : 255;
     out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = v; out.data[i * 4 + 3] = 255;
   }
-  g.putImageData(out, 0, 0);
+  g.putImageData(out, 0, 0); bmp.close();
   return new Promise((ok, bad) => c.toBlob(b => (b ? ok(b) : bad(new Error('outline failed'))), 'image/png'));
 }
