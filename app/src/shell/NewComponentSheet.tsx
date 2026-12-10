@@ -61,7 +61,7 @@ export function NewComponentSheet() {
     setName(n);
     // Basic goes straight to the name: the obvious sources are already chosen. The connection step shows only when a
     // required input has several candidates and none is obvious (or always in Pro).
-    const unsure = pl.manifest.ports.inputs.some(p => p.required && !ch[p.name] && candidates(p).length > 1);
+    const unsure = pl.manifest.ports.inputs.some(p => p.required && !ch[p.name] && candidates(p).length !== 1);
     setStep(pl.manifest.ports.inputs.length && (s.prefsState.mode === 'pro' || unsure) ? 2 : 3);
   };
 

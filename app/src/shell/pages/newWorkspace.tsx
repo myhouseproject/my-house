@@ -22,12 +22,13 @@ export function NewWorkspaceDialog({ onClose }: { onClose(): void }) {
     } catch (e) { notify({ kind: 'error', text: t('nws.failed'), details: String((e as Error)?.message ?? e) }); setBusy(false); }
   };
   return (
-    <Dialog open onClose={onClose} title={t('nws.title')} closeLabel={t('c.close')}
-      footer={<><Button onClick={onClose}>{t('c.cancel')}</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={() => void create()} data-testid="nws-create">{t('nws.create')}</Button></>}>
+    <Dialog open onClose={() => { if (!busy) onClose(); }} title={t('nws.title')} closeLabel={t('c.close')}
+      footer={<><Button disabled={busy} onClick={onClose}>{t('c.cancel')}</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={() => void create()} data-testid="nws-create">{t('nws.create')}</Button></>}>
       <form className="sh-details" onSubmit={e => { e.preventDefault(); void create(); }}>
         <p className="ds-hint" style={{ margin: 0 }}>{t('nws.lead')}</p>
         <Input label={t('nws.name')} value={name} placeholder={t('nws.namePh')} onChange={e => setName(e.target.value)} data-autofocus data-testid="nws-name" />
         <Input label={t('nws.desc')} value={desc} onChange={e => setDesc(e.target.value)} />
+        <button type="submit" hidden />
       </form>
     </Dialog>
   );

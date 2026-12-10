@@ -71,17 +71,17 @@ export function NewItemGallery({ types, onPick, extra }: {
   const recents = read(RECENT_KEY).map(id => types.find(p => p.manifest.id === id)).filter((p): p is ComponentTypePlugin => !!p && p.manifest.maturity !== 'planned');
   const toggleFav = (id: string) => { const next = fav.includes(id) ? fav.filter(x => x !== id) : [...fav, id]; setFav(next); write(FAV_KEY, next); };
   const toggle = (id: string) => setClosed(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const allIds = [...groups.map(g => g.id as string), ...(extra ? ['sets'] : [])];
+  const allIds = [...ITEM_GROUPS.map(g => g.id as string), 'sets'];
   const isOpen = (id: string) => !!qq || !closed.has(id);
 
   const section = (id: string, title: string, lead: string, body: ReactNode) => (
     <section key={id} className="sh-ni-group" aria-labelledby={`ni-h-${id}`}>
       <h3 className="ds-h3 sh-ni-group__h" id={`ni-h-${id}`}>
-        <button type="button" aria-expanded={isOpen(id)} onClick={() => toggle(id)} data-testid={`ni-group-${id}`}>
+        <button type="button" aria-expanded={isOpen(id)} disabled={!!qq} onClick={() => toggle(id)} data-testid={`ni-group-${id}`}>
           <Icon d={isOpen(id) ? I.chevronDown : I.chevronRight} size={16} />{title}
         </button>
       </h3>
-      {isOpen(id) && <><p className="ds-hint sh-ni-group__lead">{lead}</p>{body}</>}
+      <div hidden={!isOpen(id)}><p className="ds-hint sh-ni-group__lead">{lead}</p>{body}</div>
     </section>
   );
 
@@ -98,9 +98,9 @@ export function NewItemGallery({ types, onPick, extra }: {
           <h3 className="ds-h3 sh-ni-group__h" id="sh-ni-h-recent"><span>{t('ni.recents')}</span></h3>
           <div className="sh-ni-recents__row" role="list">
             {recents.map(pl => (
-              <button key={pl.manifest.id} type="button" role="listitem" className="sh-ni-recent" data-testid={`ni-recent-${pl.manifest.id}`} onClick={() => onPick(pl.manifest.id)}>
+              <div key={pl.manifest.id} role="listitem"><button type="button" className="sh-ni-recent" data-testid={`ni-recent-${pl.manifest.id}`} onClick={() => onPick(pl.manifest.id)}>
                 <TypeIcon typeId={pl.manifest.id} tinted size={20} /><span>{typeName(pl.manifest.id)}</span>
-              </button>
+              </button></div>
             ))}
           </div>
         </section>

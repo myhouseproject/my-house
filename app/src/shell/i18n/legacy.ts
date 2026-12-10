@@ -104,7 +104,7 @@ export const LEGACY = {
   'wsp.export': ['Eksportuj pakiet (.myhouse.json)', 'Export bundle (.myhouse.json)'],
   'wsp.import': ['Importuj pakiet…', 'Import bundle…'],
   'wsp.imported': ['Zaimportowano: {list}', 'Imported: {list}'],
-  'wsp.exported': ['Pobrano pakiet projektu', 'Workspace bundle downloaded'],
+  'wsp.exported': ['Pobrano pakiet projektu', 'Backup of all workspaces downloaded'],
   'wsp.stage': ['Etap (tylko informacyjnie)', 'Stage (informational only)'],
   'wsp.folders': ['Foldery', 'Folders'],
   'wsp.danger': ['Strefa usuwania', 'Danger zone'],
@@ -130,8 +130,8 @@ export const LEGACY = {
   'chg.unsaved': ['Niezapisane zmiany', 'Unsaved changes'],
   'chg.history': ['Zapisane wersje', 'Saved versions'],
   'chg.noHistory': ['Brak zapisanych wersji. Zapisz wersję, aby mieć punkt powrotu.', 'No saved versions yet. Save a version to have a restore point.'],
-  'chg.bundle': ['Pakiet projektu', 'Workspace bundle'],
-  'chg.bundleLead': ['Cały projekt (wszystkie obszary, pliki i wersje) jako jeden plik. Dane zostają na tym urządzeniu, dopóki go nie wyślesz.', 'The whole workspace (all workspaces, files and versions) as one file. Data stays on this device until you send it.'],
+  'chg.bundle': ['Pakiet projektu', 'Backup of all workspaces'],
+  'chg.bundleLead': ['Cały projekt (wszystkie obszary, pliki i wersje) jako jeden plik. Dane zostają na tym urządzeniu, dopóki go nie wyślesz.', 'Everything on this device (all workspaces, files and versions) as one file. Data stays on this device until you send it.'],
   'chg.redoable': ['Do ponowienia', 'Can be redone'],
 
   // members / variants
