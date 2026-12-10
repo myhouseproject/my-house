@@ -54,11 +54,11 @@ describe('building model declaration (real editor, each kind of selection)', () 
     } else expect(basic.objectToolbar).toBeNull();
   });
 
-  it('ribbon: Roof = Select (V) │ Roof shape · More tools (Slab, Stair, Railing, Section box); Present; Check – nothing the code cannot do', async () => {
+  it('ribbon: Roof = Select (V) │ Roof shape · More tools (Slab, Stair, Railing, Post, Section box); Present; Check – nothing the code cannot do', async () => {
     const c = await capture(1);
     expect(visibleLabels(c, 'roof')).toEqual(['Select', 'Roof shape', 'More tools']);
     expect(c.tabs[0].commands[0]).toMatchObject({ kind: 'tool', action: 'tool.select', active: true });
-    expect(c.tabs[0].commands[2].items!.map(x => String(x.label))).toEqual(['Slab', 'Stair', 'Railing', 'Section box']);
+    expect(c.tabs[0].commands[2].items!.map(x => String(x.label))).toEqual(['Slab', 'Stair', 'Railing', 'Post', 'Section box']);
     expect(visibleLabels(c, 'present')).toEqual(['View snapshot', 'Saved views']);
     expect(visibleLabels(c, 'check')).toEqual(['Check regulations']);
     const all = chromeCommands(c).map(x => String(x.label).toLowerCase()).join('|');

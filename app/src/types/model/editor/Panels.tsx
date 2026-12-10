@@ -100,6 +100,29 @@ export function RailingPanel({ draft, levels, t, locale, route, dirty, onChange,
     </>} />;
 }
 
+// ---------- posts and columns (E11-F03-S01) ----------
+export interface PostDraft { id: string | null; level: string; shape: 'square' | 'round'; size: number; material: 'timber' | 'steel' | 'concrete'; height?: number; at?: [number, number] }
+export function PostPanel({ draft, levels, t, locale, route, wallTop, onChange }: {
+  draft: PostDraft; levels: LevelInfo[]; t: T; locale: 'pl' | 'en'; route: RouteCheck; wallTop: number; onChange(d: PostDraft): void;
+}) {
+  return <Tiers kind="post" main={<>
+      <p className="hint">{draft.id ? t(`Słup ${draft.id}: zmiany zapisują się od razu. Kliknij na podłodze lub terenie, aby postawić kolejny.`, `Post ${draft.id}: changes save at once. Click on a floor or the ground to place another.`)
+        : t('Kliknij na podłodze lub terenie, aby postawić słup (np. wiata, zadaszenie tarasu, carport).', 'Click on a floor or the ground to place a post (porch, terrace roof, carport).')}</p>
+      <SelectField label={t('Kondygnacja', 'Level')} value={draft.level} options={levels.map(l => ({ value: l.id, label: l.name }))} onChange={v => onChange({ ...draft, level: v })} />
+      <Seg label={t('Przekrój', 'Section')} value={draft.shape} onChange={v => onChange({ ...draft, shape: v })} options={[{ value: 'square', label: t('Kwadratowy', 'Square') }, { value: 'round', label: t('Okrągły', 'Round') }]} />
+      <LengthField label={draft.shape === 'round' ? t('Średnica', 'Diameter') : t('Bok', 'Side')} value={draft.size} min={50} max={1500} locale={locale} onChange={v => onChange({ ...draft, size: v })} />
+      <Seg label={t('Materiał', 'Material')} value={draft.material} onChange={v => onChange({ ...draft, material: v })} options={[{ value: 'timber', label: t('Drewno', 'Timber') }, { value: 'steel', label: t('Stal', 'Steel') }, { value: 'concrete', label: t('Żelbet', 'Concrete') }]} />
+      {!route.ok && <p className="me-warn">{routeExplanation(route, t)}</p>}
+    </>} more={<>
+      <label className="me-check"><input type="checkbox" checked={draft.height === undefined} onChange={e => onChange({ ...draft, height: e.target.checked ? undefined : wallTop })} /> {t('Do wierzchu ścian kondygnacji', 'Up to the top of the walls of the level')}</label>
+      {draft.height !== undefined && <LengthField label={t('Wysokość', 'Height')} value={draft.height} min={300} max={15000} locale={locale} onChange={v => onChange({ ...draft, height: v })} />}
+      {draft.at && <div className="me-row">
+        <LengthField label="X" value={draft.at[0]} locale={locale} onChange={v => onChange({ ...draft, at: [v, draft.at![1]] })} />
+        <LengthField label="Y" value={draft.at[1]} locale={locale} onChange={v => onChange({ ...draft, at: [draft.at![0], v] })} />
+      </div>}
+    </>} />;
+}
+
 // ---------- section box ----------
 export function SectionPanel({ box, t, locale, onChange, onReset }: { box: ClipBox; t: T; locale: 'pl' | 'en'; onChange(b: ClipBox): void; onReset(): void }) {
   const axes = ['X', 'Y', 'Z'];

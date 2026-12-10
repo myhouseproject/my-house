@@ -13,7 +13,7 @@ import type { ChromeCommand, ObjectToolbar } from '../../../sdk/chrome';
 import { ICON } from './chrome';
 
 export type FocusField = 'shape' | 'pitch' | 'overhang' | 'move' | 'thickness' | 'height' | 'main';
-export type SelKind = 'roof' | 'slab' | 'stair' | 'railing' | 'wall' | 'opening' | 'room' | 'other';
+export type SelKind = 'roof' | 'slab' | 'stair' | 'railing' | 'post' | 'wall' | 'opening' | 'room' | 'other';
 export interface ObjectDeps {
   kind: SelKind | null;
   /** "Roof RF1", "Wall W3" … */
@@ -55,7 +55,7 @@ export function objectActions(d: ObjectDeps): { toolbar: ObjectToolbar | null; a
       case 'roof':
         actions = [cmd('shape', 'Shape', ICON.roof, () => d.focusField('shape')), cmd('pitch', 'Pitch', ICON.pitch, () => d.focusField('pitch')), cmd('overhang', 'Overhang', ICON.overhang, () => d.focusField('overhang')), zoom];
         more = del; break;
-      case 'slab': case 'stair': case 'railing':
+      case 'slab': case 'stair': case 'railing': case 'post':
         actions = [cmd('edit', 'Edit', ICON.edit, () => d.edit?.()), zoom];
         more = del; break;
       case 'wall':

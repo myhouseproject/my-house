@@ -23,9 +23,10 @@ export interface ModelCommands {
   'model.putRoof': { id: string; level: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang_mm: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[]; edges?: { side: 'N' | 'E' | 'S' | 'W'; slope: boolean; pitchDeg: number; overhang_mm: number }[]; buildup_mm?: number; parapet_mm?: number };
   'model.putStair': { id: string; from: string; to: string; kind: 'straight' | 'L' | 'U'; path: Pt[]; width_mm: number; going_mm: number; risers?: number; railing?: 'auto' | 'both' | 'left' | 'right' | 'none' };
   'model.putRailing': { id: string; level: string; path: Pt[]; height_mm: number; infill: 'bars' | 'glass' | 'panel' };
+  'model.putColumn': { id: string; level: string; at: Pt; shape: 'square' | 'round'; size_mm: number; material: 'timber' | 'steel' | 'concrete'; height_mm?: number };
   'model.putRoofWindow': { roof: string; id: string; side: 'N' | 'E' | 'S' | 'W' | 'top'; along_mm: number; up_mm: number; width_mm: number; height_mm: number };
   'model.removeRoofWindow': { roof: string; id: string };
-  'model.removeElement': { kind: 'level' | 'slab' | 'roof' | 'stair' | 'railing'; id: string };
+  'model.removeElement': { kind: 'level' | 'slab' | 'roof' | 'stair' | 'railing' | 'column'; id: string };
   'model.setAutoSlabs': { on: boolean };
 }
 

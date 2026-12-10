@@ -61,7 +61,7 @@ export function assembly(ctx: Pick<ComputeContext, 'workspace' | 'componentId'>,
   const levels = levelsOf(inputs);
   const prefixes = new Map(levels.map(g => [g.level.id, urnPrefixOf(g)]));
   const building = assembleBuilding(levels.map(g => planOf(g, own.get(g.level.id))), authored(part));
-  const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).flatMap(r => [r.id, ...(r.windows ?? []).map(w => w.id)]), ...(part.stairs ?? []).map(s => s.id), ...(part.railings ?? []).map(r => r.id), ...building.levels.flatMap(l => [`SL-${l.level.id}`, `SL-${l.level.id}-top`])]);
+  const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).flatMap(r => [r.id, ...(r.windows ?? []).map(w => w.id)]), ...(part.stairs ?? []).map(s => s.id), ...(part.railings ?? []).map(r => r.id), ...(part.columns ?? []).map(c => c.id), ...building.levels.flatMap(l => [`SL-${l.level.id}`, `SL-${l.level.id}-top`])]);
   const modelPrefix = `${ctx.workspace}/${ctx.componentId}`;
   const urn = (levelId: string, el: string) => `${owned.has(el) ? modelPrefix : prefixes.get(levelId) ?? `level-${levelId}`}#${el}`;
   return { building, inputs: levels, urn, owned, modelPrefix };
@@ -229,7 +229,7 @@ export const outputs: Record<string, OutputDef> = {
   semantic: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => semantic(asm(c, parts, inputs), settings(parts)) },
   scene: { dependsOn: { parts: [MODEL], inputs: ['levels', 'finishes', 'products', 'placements'] }, compute: (c, parts, inputs) => {
     const a = asm(c, parts, inputs), part = settings(parts);
-    return dropDegenerate(withInteriors(buildScene({ building: a.building, urn: a.urn, cut: part.cut_mm, roofs: part.roofs ?? [], stairs: part.stairs ?? [], railings: part.railings ?? [] }), a, part, inputs));
+    return dropDegenerate(withInteriors(buildScene({ building: a.building, urn: a.urn, cut: part.cut_mm, roofs: part.roofs ?? [], stairs: part.stairs ?? [], railings: part.railings ?? [], columns: part.columns ?? [] }), a, part, inputs));
   } },
   levelDefs: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => levelDefs(asm(c, parts, inputs), settings(parts)) },
   building: { dependsOn: { parts: [MODEL], inputs: ['levels'] }, compute: (c, parts, inputs) => geometryBuilding(asm(c, parts, inputs), settings(parts)) },
