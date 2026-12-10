@@ -78,8 +78,11 @@ export function customOutline(turns: { len: number; angle: number }[]): P[] {
 }
 
 /** The wall table of any spec as lengths and inside angles (end corner of each wall), from its outline. */
-export function turnsOf(s: RoomSpec): { len: number; angle: number }[] {
-  const o = outline(s), n = o.length;
+export function turnsOf(s: RoomSpec): { len: number; angle: number }[] { return turnsFromPoints(outline(s)); }
+
+/** Lengths and inside angles of a clockwise outline (y down), wall by wall from its first corner. */
+export function turnsFromPoints(o: P[]): { len: number; angle: number }[] {
+  const n = o.length;
   return o.map((a, i) => {
     const b = o[(i + 1) % n], c = o[(i + 2) % n];
     const h1 = Math.atan2(b[1] - a[1], b[0] - a[0]), h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
