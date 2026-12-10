@@ -367,12 +367,20 @@ export default function ModelEditor(props: EditorProps) {
       : { id: null, level: (planLevel ?? levels[0])?.id ?? 'L0', shape: post?.shape ?? 'square', size: post?.size ?? 150, material: post?.material ?? 'timber', ...(post?.height !== undefined ? { height: post.height } : {}) });
   };
   /** A post placed where the floor or the ground was clicked, with the settings in the panel (one command each). */
-  const placePost = (q: Pt) => {
+  const placePost = (q: Pt, onLevel?: string) => {
     if (!post || readOnly) return;
-    const id = nextId('C', ownIds);
-    put('model.putColumn', { id, level: post.level, at: [q[0], q[1]], shape: post.shape, size_mm: Math.round(post.size), material: post.material, ...(post.height !== undefined ? { height_mm: Math.round(post.height) } : {}) }, `Post ${id} placed`);
-    setPost({ ...post, id, at: [q[0], q[1]] });
+    const id = nextId('C', ownIds), level = onLevel && levels.some(l => l.id === onLevel) ? onLevel : post.level;
+    put('model.putColumn', { id, level, at: [q[0], q[1]], shape: post.shape, size_mm: Math.round(post.size), material: post.material, ...(post.height !== undefined ? { height_mm: Math.round(post.height) } : {}) }, `Post ${id} placed`);
+    setPost({ ...post, id, level, at: [q[0], q[1]] });
   };
+  // the draft follows the model: undo / redo of a placed post's change, or of the post itself
+  useEffect(() => {
+    if (!post?.id) return;
+    const c = own?.columns?.find(x => x.id === post.id);
+    if (!c) { setPost(p => p && { ...p, id: null, at: undefined }); return; }
+    const d: PostDraft = { id: c.id, level: c.level, shape: c.shape, size: c.size_mm, material: c.material, height: c.height_mm, at: [c.at[0], c.at[1]] };
+    if (JSON.stringify(d) !== JSON.stringify({ ...post, height: post.height })) setPost(d);
+  }, [own]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Panel edits of a placed post save at once; before the first click they only set what the next post gets. */
   const changePost = (d: PostDraft) => {
     setPost(d);
@@ -384,7 +392,8 @@ export default function ModelEditor(props: EditorProps) {
     if (tool === 'slab' && !slab) loadSlab(own?.slabs[0]?.id ?? null);
     if (tool === 'stair' && !stair) loadStair(own?.stairs[0]?.id ?? null);
     if (tool === 'railing' && !railing) loadRailing(null);
-    if (tool === 'post' && !post) loadPost(null);
+    // the Post tool opened from the ribbon starts a new post (its settings kept), never edits the last one placed
+    if (tool === 'post' && !(ownSel && own?.columns?.some(c => c.id === ownSel))) loadPost(null);
     if (tool !== 'stair') setPickStart(false);
   }, [tool]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -483,7 +492,7 @@ export default function ModelEditor(props: EditorProps) {
     pick: (i, p, e) => {
       if (pickStart && stair && p) { setStair({ ...stair, start: [Math.round(p[0] * 100) * 10, Math.round(p[1] * 100) * 10] }); setPickStart(false); return; }
       if (tool === 'railing' && railing && p && !readOnly) { addRailingPoint([Math.round(p[0] * 100) * 10, Math.round(p[1] * 100) * 10]); return; }
-      if (tool === 'post' && post && p && !readOnly) { placePost([Math.round(p[0] * 100) * 10, Math.round(p[1] * 100) * 10]); return; }
+      if (tool === 'post' && post && p && !readOnly) { placePost([Math.round(p[0] * 100) * 10, Math.round(p[1] * 100) * 10], i?.level ?? undefined); return; }
       if (!i) { if (!e.shift && !e.ctrl) select([]); return; }
       if (e.shift || e.ctrl) select(selection.includes(i.pick) ? selection.filter(x => x !== i.pick) : [...selection, i.pick]);
       else select([i.pick]);
@@ -824,7 +833,7 @@ export default function ModelEditor(props: EditorProps) {
                 {levels.map(l => <button key={l.id} type="button" aria-pressed={planLevel?.id === l.id} className={planLevel?.id === l.id ? 'on' : ''} onClick={() => setActiveLevel(l.id)}>{l.name}</button>)}
               </div>)}
             <Plan2D level={planLevel} selection={selection} highlight={highlight} locale={locale} onSelect={u => select(u ? [u] : [])}
-              pickPoint={pickStart || ((tool === 'railing' || tool === 'post') && !readOnly)} onPoint={p => { if (tool === 'railing' && !pickStart) { addRailingPoint(p); return; } if (tool === 'post' && !pickStart) { placePost(p); return; } if (stair) setStair({ ...stair, start: p }); setPickStart(false); }}
+              pickPoint={pickStart || ((tool === 'railing' || tool === 'post') && !readOnly)} onPoint={p => { if (tool === 'railing' && !pickStart) { addRailingPoint(p); return; } if (tool === 'post' && !pickStart) { placePost(p, planLevel?.id); return; } if (stair) setStair({ ...stair, start: p }); setPickStart(false); }}
               overlay={stairOverlay} section={sectionOn ? section : null} />
           </div>)}
         <div className="me-view3d" style={show3d ? undefined : { display: 'none' }}>
