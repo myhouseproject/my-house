@@ -14,12 +14,13 @@ import type { StringKey } from '../i18n';
 import { roomKind } from './kinds';
 import { lockedTo, planIsEmpty, planUseRoom, roomSettingsOf } from './plan';
 import { specFromRoomPlan, specFromTrace } from './fromsource';
+import { BriefRoom } from './BriefRoom';
 import { inspirationCommands, inspirationSpec, inspirationsFor, type Inspiration } from './inspirations';
 import { BUILTIN as FURNITURE } from '../../types/furnishing/model';
 import { styleById } from '../../kernel/interiors/styles';
 import { ROOM_WALL, SHAPES, SHAPE_CUTS, area_m2, defaultSpec, docToSpec, outline, setTurn, specCommands, specToDoc, turnsOf, validateSpec, wallLetter, wallsOf, type RoomSpec, type ShapeId } from './shapes';
 
-type Step = 'choose' | 'shape' | 'cells' | 'use' | 'inspire' | 'trace';
+type Step = 'choose' | 'shape' | 'cells' | 'use' | 'inspire' | 'trace' | 'brief';
 
 export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) {
   const { t, snap, runtime, registry, navigate, locale } = useShell();
@@ -51,21 +52,22 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
   };
 
   const inspirations = inspirationsFor(settings?.kind).filter(x => (lc?.component.type.id === 'myhouse.kitchen' ? !!x.runs : lc?.component.type.id === 'myhouse.furnishing' ? !!x.items : false));
-  const useInspiration = async (x: Inspiration) => {
+  const useInspiration = async (x: Inspiration, lock = true) => {
     if (!canBuild || !settings?.plan || !lc) return;
     setBusy(true);
     try {
       await registry.get('myhouse.floorplan')?.loadCommands?.();
       await registry.get(lc.component.type.id)?.loadCommands?.();
       const sizes = Object.fromEntries(FURNITURE.map(c => [c.key, c.size]));
-      const label = t('room.insp.done', { name: x.name[locale] });
+      const label = lock ? t('room.insp.done', { name: x.name[locale] }) : t('room.brief.done', { room: name });
       const taken = JSON.stringify(lc.parts).match(/"id":"[A-Za-z][A-Za-z0-9_.-]*"/g)?.map(m => m.slice(6, -1)) ?? [];
-      runtime.transact(label, inspirationCommands(x, { ws, plan: settings.plan, tool, toolType: lc.component.type.id, name, settings, sizes, taken }) as never);
+      runtime.transact(label, inspirationCommands(x, { ws, plan: settings.plan, tool, toolType: lc.component.type.id, name, settings, sizes, taken, lock }) as never);
       toast({ text: label, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
       onClose();
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
 
+  const furnishable = lc?.component.type.id === 'myhouse.kitchen' || lc?.component.type.id === 'myhouse.furnishing';
   const options: { id: Step | 'draw' | 'inspire' | 'scan'; icon: string; title: string; text: string; disabled?: boolean }[] = [
     { id: 'shape', icon: 'M4 4h10v6h6v10H4z', title: t('room.opt.shape'), text: t('room.opt.shapeD'), disabled: !canBuild },
     { id: 'cells', icon: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14', title: t('room.opt.cells'), text: t('room.opt.cellsD'), disabled: !canBuild },
@@ -73,12 +75,13 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
     { id: 'trace', icon: 'M4 4h16v16H4zM8 15l3-4 3 3 2-2 2 3', title: t('room.opt.trace'), text: t('room.opt.traceD'), disabled: !canBuild },
     { id: 'scan', icon: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8', title: t('room.opt.scan'), text: t('room.opt.scanD'), disabled: !canBuild },
     { id: 'use', icon: 'M3 3h8v8H3zM13 13h8v8h-8zM11 7h6v6', title: t('room.opt.use'), text: t('room.opt.useD'), disabled: locked },
+    { id: 'brief', icon: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5', title: t('room.opt.brief'), text: t('room.opt.briefD'), disabled: !canBuild || !furnishable },
     { id: 'inspire', icon: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8 9.5 8z', title: t('room.opt.inspire'), text: t('room.opt.inspireD'), disabled: !canBuild || !inspirations.length },
   ];
   const choose = (id: (typeof options)[number]['id']) => {
     if (id === 'draw') { onClose(); if (settings?.plan) navigate(R.component(ws, settings.plan)); return; }
     if (id === 'scan') { scanInput?.click(); return; }
-    if (id === 'shape' || id === 'cells' || id === 'use' || id === 'inspire' || id === 'trace') setStep(id);
+    if (id === 'shape' || id === 'cells' || id === 'use' || id === 'inspire' || id === 'trace' || id === 'brief') setStep(id);
   };
 
   // feature 4: an Apple RoomPlan export (JSON) becomes the wall table, reviewed in the cells before building
@@ -153,6 +156,8 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
       </>}
 
       {step === 'trace' && <TraceRoom onDone={corners => { try { setSpec({ ...specFromTrace(name, corners.pts, corners.scale, spec.ceiling), name }); setStep('cells'); } catch (e) { toast({ text: tt((e as Error).message), tone: 'danger' }); } }} />}
+
+      {step === 'brief' && <BriefRoom name={name} kind={settings?.kind} size={size} busy={busy} onBuild={x => { void useInspiration(x, false); }} />}
 
       {step === 'use' && <UseRoom tool={tool} own={settings?.plan} onDone={onClose} />}
     </Dialog>
