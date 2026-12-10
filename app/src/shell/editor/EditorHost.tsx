@@ -10,6 +10,7 @@
 import { check as checkStep, issueOf, scopedStep } from '../undoScope';
 import { notifier, notify } from '../notify/notify';
 import { PartBanner } from '../notify/PartBanner';
+import { planIsEmpty, roomSettingsOf } from '../rooms/plan';
 import { decidePart } from './v2/partDecision';
 import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -53,6 +54,7 @@ const PartViewer = lazy(() => import('../phone/PartViewer'));
 const YamlPanel = lazy(() => import('./YamlPanel').then(m => ({ default: m.YamlPanel })));
 // R2 views loaded on demand (keep the shell bundle within budget)
 const CompareView = lazy(() => import('./CompareView').then(m => ({ default: m.CompareView })));
+const RoomStart = lazy(() => import('../rooms/RoomStart').then(m => ({ default: m.RoomStart })));
 const DetailsPage = lazy(() => import('./DetailsPage').then(m => ({ default: m.DetailsPage })));
 
 const lazyCache = new Map<string, ComponentType<EditorProps>>();
@@ -72,7 +74,7 @@ class EditorBoundary extends ReactComponent<{ fallback: (e: Error) => ReactNode;
 const IMPACT_THRESHOLD_DEFAULT = 500;   // zł (E06-F03-S02), workspace setting `impactThresholdPLN`
 const REPORT_MS = 8000;
 const PANE_IDS: PaneId[] = ['props', 'check', 'list', 'catalog', 'comments'];
-type HostDialog = 'rename' | 'deps' | 'text' | 'history' | null;
+type HostDialog = 'rename' | 'deps' | 'text' | 'history' | 'room' | null;
 const EMPTY_SEL: Urn[] = [];
 
 /** The open pane's content: re-renders when the editor re-renders with the same visible chrome (chromeSlot tick). */
@@ -307,6 +309,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       secondary={lc?.component.lifecycle.deleted ? <Button onClick={() => navigate(R.wsTab(ws, 'recycle'))}>{t('wsp.recycle')}</Button> : undefined} /></div>;
   }
   const c = lc.component;
+  /** A room on its own floor with nothing drawn yet: offer its start view (shell/rooms). */
+  const roomPlan = roomSettingsOf(c.settings)?.plan;
+  const roomStart = !!roomPlan && !!snap.current && snap.current.workspace.id === ws && planIsEmpty(snap.current, roomPlan);
   const plugin = registry.get(c.type.id);
   const status = params.at ? past?.result.statuses[c.id] : snap.statuses[c.id];
   const planned = !plugin || plugin.manifest.maturity === 'planned' || !!c.lifecycle.planned;
@@ -529,7 +534,12 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         </Banner>
       </div>
     )}
-    {!readOnly && missing.length > 0 && !planned && (
+    {!readOnly && !secondary && roomStart && dialog !== 'room' && (
+      <div className="ev2-banner" role="note" data-testid="room-start-banner">
+        <Banner tone="accent" glyph="▭" action={<Button size="sm" variant="primary" onClick={() => setDialog('room')}>{t('room.bannerBtn')}</Button>}>{t('room.banner')}</Banner>
+      </div>
+    )}
+    {!readOnly && missing.length > 0 && !planned && !roomStart && (
       <div className="ev2-banner" role="note" data-testid="missing-source">
         <Banner tone="accent" glyph="⧉" action={<Button size="sm" variant="primary" icon={I.link} onClick={() => setDialog('deps')}>{t('ed2.choose')}</Button>}>
           {missing.map(p => t('ed2.missing', { what: s.L(p.label), sources: sourcesFor(p.contract).slice(0, 2).join(t('c.or')) || t('ed2.missingAny') })).join(' ')}
@@ -539,7 +549,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     {error && <div className="sh-edheaderr"><Banner tone="danger" glyph="✕" action={<IconButton size="sm" icon={I.close} label={t('c.close')} onClick={() => setError(null)} />}>{t('err.kept')} <details><summary>{t('err.details')}</summary>{error}</details></Banner></div>}
   </>;
   // the empty-part strip floats over the (empty) canvas instead of pushing it down (host-canvas density, E02-F01-S02)
-  const canvasNotice = !readOnly && plugin && !planned && isEmptyComponent(plugin, lc, outputs[lc.component.id] ?? {})
+  const canvasNotice = !readOnly && plugin && !planned && !roomStart && isEmptyComponent(plugin, lc, outputs[lc.component.id] ?? {})
     ? <ModesStrip key={lc.component.id} plugin={plugin} lc={lc} onYaml={() => setDialog('text')} onForm={() => openPane('props')} />
     : null;
 
@@ -596,6 +606,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       <Dialog open={dialog === 'history'} onClose={() => setDialog(null)} width={720} title={t('ed2.cmd.history')} closeLabel={t('c.close')}>
         {dialog === 'history' && <ChangesPanel id={c.id} onShowAt={v => { setDialog(null); setParams({ at: v }); }} />}
       </Dialog>
+      {dialog === 'room' && snap.current && <Suspense fallback={null}><RoomStart tool={c.id} onClose={() => { setDialog(null); if (params.dialog) setParams({ dialog: undefined }); }} /></Suspense>}
       <Dialog open={showWhat} onClose={() => setShowWhat(false)} width={720} title={t('imp.showWhat')} closeLabel={t('c.close')} footer={<Button onClick={() => setShowWhat(false)}>{t('c.close')}</Button>}>
         {impact ? <ImpactSummaryView summary={impact.summary} /> : <p className="ds-hint">{t('imp.none')}</p>}
         <ExternalConsumers component={c.id} />

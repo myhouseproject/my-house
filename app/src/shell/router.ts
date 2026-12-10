@@ -23,7 +23,8 @@ export const WORKSPACE_TABS: WorkspaceTab[] = ['components', 'connections', 'var
 export type EditorPane = 'props' | 'check' | 'list' | 'catalog' | 'comments';
 export const EDITOR_PANES: EditorPane[] = ['props', 'check', 'list', 'catalog', 'comments'];
 /** Dialog-sized part views opened from Ctrl K until S5 gives them a home (Dependencies, Edit as text, History). */
-export type EditorDialog = 'deps' | 'text' | 'history';
+/** 'room' (2026-12-10): the start view of a room on its own floor (shape, sizes, draw, use a room you have). */
+export type EditorDialog = 'deps' | 'text' | 'history' | 'room';
 const V1_PANE_DIALOG: Record<string, EditorDialog> = { io: 'deps', yaml: 'text', changes: 'history' };
 export type CanvasMode = 'lineage' | 'wire';
 
@@ -107,7 +108,7 @@ export function parseRoute(hash: string, legacy: LegacyContext = {}): { route: R
             view: opt(q.get('view')), level: opt(q.get('level')), at: opt(q.get('at')),
             compare: opt(q.get('compare')), split: opt(q.get('split')), details: opt(q.get('details')),
             pane: (EDITOR_PANES as (string | null)[]).includes(pane) ? pane as EditorPane : undefined,
-            ...(pane && V1_PANE_DIALOG[pane] ? { dialog: V1_PANE_DIALOG[pane] } : q.get('dialog') && Object.values(V1_PANE_DIALOG).includes(q.get('dialog') as EditorDialog) ? { dialog: q.get('dialog') as EditorDialog } : {}),
+            ...(pane && V1_PANE_DIALOG[pane] ? { dialog: V1_PANE_DIALOG[pane] } : q.get('dialog') && [...Object.values(V1_PANE_DIALOG), 'room'].includes(q.get('dialog') as EditorDialog) ? { dialog: q.get('dialog') as EditorDialog } : {}),
             sel: sel ? sel.split(',').map(s => s.trim()).filter(Boolean) : undefined,
           },
         },
