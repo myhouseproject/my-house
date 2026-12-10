@@ -154,7 +154,7 @@ describe('composer diff by URN', () => {
     c.root.updateMatrixWorld(true);
     c.setPreview('demo/plan-l0#N', [0, 0, 1]);
     c.syncEdges();
-    const ray = new THREE.Raycaster(new THREE.Vector3(4, 1.0, 20), new THREE.Vector3(0, 0, -1));
+    const ray = new THREE.Raycaster(new THREE.Vector3(4, 0.5, 20), new THREE.Vector3(0, 0, -1));   // below the window sills
     expect(c.pick(ray)?.item.pick).toBe('demo/plan-l0#S');      // S at y≈6 m is hit before N moved to ~1 m
     c.dispose();
   });

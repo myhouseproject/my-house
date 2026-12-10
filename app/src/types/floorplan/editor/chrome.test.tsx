@@ -170,7 +170,7 @@ describe('List and Catalog panes', () => {
   it('groups rooms, windows, doors and walls with counts and one key value; the search filters', () => {
     const g = listGroups(sol(), 'en');
     expect(g.find(x => x.id === 'rooms')!.rows.map(r => r.id)).toEqual(['R01', 'R02']);
-    expect(g.find(x => x.id === 'windows')!.rows[0]).toMatchObject({ id: 'O1', label: expect.stringContaining('O1, '), value: '120 × 120', testId: 'fp-row-O1' });
+    expect(g.find(x => x.id === 'windows')!.rows[0]).toMatchObject({ id: 'O1', label: expect.stringContaining('O1, '), value: '290 × 120', testId: 'fp-row-O1' });
     expect(g.find(x => x.id === 'doors')!.rows[0].value).toBe('90');
     const f = listGroups(sol(), 'en', 'O2');
     expect(f.flatMap(x => x.rows.map(r => r.id))).toEqual(['O2']);
