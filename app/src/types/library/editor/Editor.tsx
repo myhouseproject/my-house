@@ -147,7 +147,12 @@ export default function LibraryEditor(props: EditorProps) {
   const fileBox = <input ref={fileInput} type="file" accept=".json,.yaml,.yml" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />;
 
   const addDialog = adding && <Suspense fallback={null}><AddFrom open onClose={() => setAdding(false)} lib={lib} host={host}
-    put={(p, label) => { run('library.putProduct', p, label); setSection('products'); pick(p.id); }}
+    put={(p, label) => {
+      // a 3D model goes through library.setGeometry (plan symbol, model file entry, size) in the same undo step
+      if (p.geometry) { const { geometry, ...rest } = p; applyCmds(label, [{ type: 'library.putProduct', payload: rest }, { type: 'library.setGeometry', payload: { id: p.id, geometry } }]); }
+      else run('library.putProduct', p, label);
+      setSection('products'); pick(p.id);
+    }}
     importMany={(ps, label) => run('library.import', { library: { products: ps }, mode: 'merge' }, label)}
     notify={(t, tone) => (tone === 'danger' ? fail(t) : report(t))} /></Suspense>;
 

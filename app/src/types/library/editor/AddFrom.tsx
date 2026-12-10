@@ -1,11 +1,11 @@
 // "Add to catalog" – the six catalogue sources in one dialog (loaded on demand from the catalog editor):
 //   Generic shapes · Open libraries · Product link · BIM portal · Upload · Draw your own.
-// Every source ends in ONE library command (library.putProduct, or library.import for "all generic shapes"), so undo
-// and history work as for any other edit. Each new entry carries its channel and licence (ProductRef 1.3).
+// Every source ends in ONE undo step (library.putProduct – plus library.setGeometry for a 3D model, so the plan symbol
+// and model file entry are made the usual way – or library.import for "all generic shapes"). Each new entry carries its channel and licence (ProductRef 1.3).
 import { useMemo, useRef, useState } from 'react';
 import type { hostExtras } from '../../../sdk';
 import { Banner, Button, Dialog, Disclosure, Input, NumberField, Select, Tabs, TextArea } from '../../../sdk/ui/kit';
-import { CATEGORIES, type LibraryPart, type Product } from '../model';
+import { CATEGORIES, Product, type LibraryPart } from '../model';
 import { categoryLabel } from './ProductProps';
 import { drawnProduct, GENERIC_SHAPES, genericProduct, missingGeneric, type GenericShape } from '../sources/generic';
 import { CHANNEL_LABEL, licenceLine } from '../sources/licence';
@@ -36,7 +36,12 @@ export default function AddFrom(props: AddFromProps) {
   const [tab, setTab] = useState<Tab>(props.initial ?? 'generic');
   const [draft, setDraft] = useState<GenericShape | undefined>();
   const taken = props.lib.products.map(p => p.id);
-  const save = (p: Product, label: string) => { props.put(p, label); props.notify(`${p.name} added to the catalog (${CHANNEL_LABEL[p.source!.channel!].toLowerCase()}).`, 'success'); };
+  const save = (p: Product, label: string) => {
+    const ok = Product.safeParse(p);
+    if (!ok.success) { props.notify(`${p.name} could not be added: ${ok.error.issues.slice(0, 2).map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`, 'danger'); return; }
+    props.put(ok.data, label);
+    props.notify(`${p.name} added to the catalog (${CHANNEL_LABEL[p.source!.channel!].toLowerCase()}).`, 'success');
+  };
   return <Dialog open={props.open} onClose={props.onClose} title="Add to catalog" width={960}
     subtitle="Pick where the product comes from. Every entry keeps its source and licence, so the app knows what it may store and share.">
     <div className="lib-add" data-testid="lib-add">
@@ -124,7 +129,8 @@ function OpenTab({ taken, host, notify, save }: { taken: string[]; host: AddFrom
         const { importModelUrl } = await import('../glb');
         const m = await importModelUrl(url);
         const staged = await host.stageFile(new File([m.glb as BlobPart], `${h.id}.glb`, { type: 'model/gltf-binary' }));
-        save(openProduct(h, taken, { geometry: { blob: staged.path, format: 'glb', bbox_m: m.analysis.bbox, ...(m.analysis.footprint.length >= 3 ? { footprint_mm: m.analysis.footprint } : {}), triangles: m.analysis.triangles } }), `Add ${h.name}`);
+        const lods = await stageLod(m, `${h.id}.glb`, host);
+        save(openProduct(h, taken, { geometry: { blob: staged.path, format: 'glb', bbox_m: m.analysis.bbox, ...(m.analysis.footprint.length >= 3 ? { footprint_mm: m.analysis.footprint } : {}), triangles: m.analysis.triangles, ...(lods.length ? { lods } : {}) } }), `Add ${h.name}`);
       } else {
         const url = h.kind === 'texture' ? (await polyHavenFiles(h.id, 'texture')).url : (h as OpenHit & { image: string }).image;
         const bytes = await fetchBytes(url);
@@ -155,22 +161,26 @@ function OpenTab({ taken, host, notify, save }: { taken: string[]; host: AddFrom
 
 // ---------- 3 Product link (and the page half of 4 BIM portal) ----------
 function useReader(notify: AddFromProps['notify']) {
-  const [page, setPage] = useState<ParsedPage | undefined>();
+  const [page, setPage0] = useState<ParsedPage | undefined>();
+  const [rev, setRev] = useState(0);                  // review form key: a new reading always starts a fresh form
   const [blocked, setBlocked] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const setPage = (p: ParsedPage | undefined) => { setPage0(p); setRev(r => r + 1); };
+  const parse = (html: string, url: string): ParsedPage => { try { return parseProductPage(html, url); } catch { return parseProductPage('', url); } };
   const read = async (raw: string) => {
     const c = checkLink(raw);
     if (!c.ok) { setErr(c.reason); return; }
-    setBusy(true); setErr(''); setBlocked(undefined);
-    try { setPage(parseProductPage(await fetchPage(c.url), c.url)); }
+    setBusy(true); setErr(''); setBlocked(undefined); setPage(undefined);
+    try { setPage(parse(await fetchPage(c.url), c.url)); }
     catch (e) {
-      if (e instanceof PageBlockedError) { setBlocked(c.url); setPage(parseProductPage('', c.url)); }
-      else { setErr((e as Error).message); }
+      // any failure (blocked, bot protection, reader down) offers the pasted source and a form to fill by hand
+      if (!(e instanceof PageBlockedError)) setErr((e as Error).message);
+      setBlocked(c.url); setPage(parse('', c.url));
     } finally { setBusy(false); }
   };
-  const fromSource = (html: string) => { if (blocked) { setPage(parseProductPage(html, blocked)); setBlocked(undefined); notify('Page read from the pasted source.', 'success'); } };
-  return { page, setPage, blocked, busy, err, read, fromSource };
+  const fromSource = (html: string) => { if (blocked) { setPage(parse(html, blocked)); setBlocked(undefined); setErr(''); notify('Page read from the pasted source.', 'success'); } };
+  return { page, rev, setPage, blocked, busy, err, read, fromSource };
 }
 
 function PageReview({ page, taken, save, onDone, extra }: { page: ParsedPage; taken: string[]; save(p: Product, l: string): void; onDone(): void; extra?: (p: Product) => Promise<Product> | Product }) {
@@ -226,13 +236,19 @@ function LinkTab({ taken, save, notify }: { taken: string[]; save(p: Product, l:
       <Button onClick={() => void r.read(url)} loading={r.busy} data-testid="lib-link-read">Read page</Button></div>
     {r.err && <Banner tone="danger">{r.err}</Banner>}
     {r.blocked && <PasteSource onSource={r.fromSource} />}
-    {r.page && <PageReview key={r.page.url + (r.page.name ?? '')} page={r.page} taken={taken} save={save} onDone={() => { r.setPage(undefined); setUrl(''); }} />}
+    {r.page && <PageReview key={r.rev} page={r.page} taken={taken} save={save} onDone={() => { r.setPage(undefined); setUrl(''); }} />}
     <p className="lib-meta">The picture is shown from the shop's page and is not copied. One page is read per paste; nothing is crawled.</p>
     <ReaderSettings />
   </>;
 }
 
 // ---------- 4 BIM portal ----------
+type Imported = Awaited<ReturnType<typeof import('../glb')['importModel']>>;
+async function stageLod(m: Imported, name: string, host: AddFromProps['host']): Promise<{ triangles: number; blob?: string }[]> {
+  if (!m.lod || !m.analysis.lod || !host.stageFile) return [];
+  const s = await host.stageFile(new File([m.lod as BlobPart], 'lod1-' + name.replace(/\.[^.]+$/, '') + '.glb', { type: 'model/gltf-binary' }));
+  return [{ triangles: m.analysis.lod.triangles, blob: s.path }];
+}
 async function attachModel(p: Product, f: File, host: AddFromProps['host']): Promise<Product> {
   if (!host.stageFile) return p;
   const k = uploadKind(f.name);
@@ -240,9 +256,9 @@ async function attachModel(p: Product, f: File, host: AddFromProps['host']): Pro
     const g = await import('../glb');
     const m = k === 'obj' ? await g.importObj(f) : await g.importModel(f);
     const staged = await host.stageFile(new File([m.glb as BlobPart], f.name.replace(/\.[^.]+$/, '') + '.glb', { type: 'model/gltf-binary' }));
-    const bb = m.analysis.bbox;
+    const bb = m.analysis.bbox, lods = await stageLod(m, f.name, host);
     return {
-      ...p, geometry: { blob: staged.path, format: 'glb', bbox_m: bb, ...(m.analysis.footprint.length >= 3 ? { footprint_mm: m.analysis.footprint } : {}), triangles: m.analysis.triangles, sourceUnit: m.analysis.unit, sourceUp: m.analysis.up },
+      ...p, geometry: { blob: staged.path, format: 'glb', bbox_m: bb, ...(m.analysis.footprint.length >= 3 ? { footprint_mm: m.analysis.footprint } : {}), triangles: m.analysis.triangles, ...(lods.length ? { lods } : {}), sourceUnit: m.analysis.unit, sourceUp: m.analysis.up },
       size_mm: p.size_mm ?? { w: Math.max(1, Math.round((bb.max[0] - bb.min[0]) * 1000)), d: Math.max(1, Math.round((bb.max[2] - bb.min[2]) * 1000)), h: Math.max(1, Math.round((bb.max[1] - bb.min[1]) * 1000)) },
     };
   }
@@ -266,7 +282,7 @@ function BimTab({ taken, host, save, notify }: { taken: string[]; host: AddFromP
     </div>
     {r.err && <Banner tone="danger">{r.err}</Banner>}
     {r.blocked && <PasteSource onSource={r.fromSource} />}
-    {r.page && <PageReview key={r.page.url} page={{ ...r.page, portal: r.page.portal ?? { id: 'bim', name: 'BIM portal', terms: '' } }} taken={taken} save={save}
+    {r.page && <PageReview key={r.rev} page={{ ...r.page, portal: r.page.portal ?? { id: 'bim', name: 'BIM portal', terms: '' } }} taken={taken} save={save}
       onDone={() => { r.setPage(undefined); setUrl(''); setFile(undefined); }}
       extra={async p => { let out = p; if (file) { if (uploadKind(file.name) === 'ifc') { const f = ifcFacts(await file.text()); out = { ...out, ...(f.size_mm?.w && f.size_mm.d && f.size_mm.h && !out.size_mm ? { size_mm: f.size_mm as Size } : {}), ...(f.manufacturer && !out.manufacturer ? { manufacturer: f.manufacturer } : {}) }; } out = await attachModel(out, file, host); } return out; }} />}
   </>;
@@ -296,7 +312,9 @@ function UploadTab({ taken, host, save, notify }: { taken: string[]; host: AddFr
   const [tile, setTile] = useState<{ w?: number; h?: number }>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const current = useRef<File | undefined>();
   const pick = async (f: File) => {
+    current.current = f;
     const k = uploadKind(f.name);
     setFile(f); setKind(k); setErr(''); setFacts(undefined); setSize({}); setTile({}); setCat(k === 'photo' ? 'tile' : '');
     setName(f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
@@ -304,6 +322,7 @@ function UploadTab({ taken, host, save, notify }: { taken: string[]; host: AddFr
     try {
       setBusy(true);
       const fx = k === 'sheet' ? sheetFacts(await pdfText(f), f.name) : k === 'ifc' ? ifcFacts(await f.text()) : undefined;
+      if (current.current !== f) return;   // another file was picked meanwhile
       if (fx) { setFacts(fx); if (fx.name) setName(fx.name); if (fx.size_mm) setSize({ ...fx.size_mm }); if ('category' in fx && fx.category) setCat(fx.category); }
     } catch (e) { setErr(`The file could not be read. ${(e as Error).message}`); } finally { setBusy(false); }
   };

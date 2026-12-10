@@ -21,11 +21,13 @@ const LIMIT = 30, WINDOW_S = 600;
 const UA = 'my-house-link-reader/1.0 (+https://github.com/myhouseproject/my-house; one page per user paste)';
 
 export function blockedHost(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || !h.includes('.') && !h.includes(':')) return true;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
     const [a, b] = h.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+    const c = Number(h.split('.')[2]);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+      || (a === 198 && (b === 18 || b === 19)) || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113);
   }
   if (h.includes(':')) return true;   // no IPv6 literals
   return false;
@@ -66,6 +68,13 @@ function cors(env: Env, origin: string | null): Record<string, string> {
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
+    try { return await handle(req, env); }
+    catch { return new Response('the page could not be read', { status: 502, headers: cors(env, req.headers.get('origin')) }); }
+  },
+};
+
+async function handle(req: Request, env: Env): Promise<Response> {
+  {
     const url = new URL(req.url), origin = req.headers.get('origin'), h = cors(env, origin);
     if (req.method === 'OPTIONS') return new Response(null, { status: h['access-control-allow-origin'] ? 204 : 403, headers: h });
     if (url.pathname === '/health') return new Response('ok', { headers: h });
@@ -96,6 +105,11 @@ export default {
     }
     const body = new Uint8Array(Math.min(size, MAX_BYTES)); let off = 0;
     for (const c of chunks) { const n = Math.min(c.length, body.length - off); body.set(c.subarray(0, n), off); off += n; if (off >= body.length) break; }
-    return new Response(body, { status: res.ok ? 200 : res.status, headers: { ...h, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, max-age=300', 'x-final-url': target.toString() } });
-  },
-};
+    // re-encode as UTF-8 from the page's own charset (Polish shops still use windows-1250 / ISO-8859-2); served as
+    // inert text so the reader's origin never renders third-party HTML
+    const charset = /charset=([\w-]+)/i.exec(type)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(new TextDecoder('latin1').decode(body.subarray(0, 4096)))?.[1] ?? 'utf-8';
+    let text: string;
+    try { text = new TextDecoder(charset).decode(body); } catch { text = new TextDecoder('utf-8').decode(body); }
+    return new Response(text, { status: res.ok ? 200 : res.status, headers: { ...h, 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox', 'cache-control': 'private, max-age=300', 'x-final-url': target.toString() } });
+  }
+}

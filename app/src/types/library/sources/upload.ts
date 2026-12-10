@@ -49,6 +49,7 @@ export function ifcFacts(step: string): IfcFacts {
   const splitArgs = (s: string) => { const out: string[] = []; let depth = 0, q = false, cur = ''; for (const ch of s) { if (ch === "'" ) q = !q; if (!q && ch === '(') depth++; if (!q && ch === ')') depth--; if (!q && depth === 0 && ch === ',') { out.push(cur.trim()); cur = ''; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; };
   for (const m of step.matchAll(/^#(\d+)\s*=\s*(IFC[A-Z0-9]+)\s*\(([\s\S]*?)\);\s*$/gm)) ents.set(m[1], { cls: m[2], args: splitArgs(m[3]) });
   let lengthUnit = 1000;
+  const imperial = [...ents.values()].some(e => e.cls === 'IFCCONVERSIONBASEDUNIT' && e.args[1] === '.LENGTHUNIT.');
   for (const e of ents.values()) if (e.cls === 'IFCSIUNIT' && e.args[1] === '.LENGTHUNIT.') lengthUnit = e.args[2] === '.MILLI.' ? 1 : e.args[2] === '.CENTI.' ? 10 : 1000;
   const f: IfcFacts = { lengthUnit };
   const el = [...ents.values()].find(e => IFC_CLASSES.test(e.cls));
@@ -71,7 +72,7 @@ export function ifcFacts(step: string): IfcFacts {
     }
     if ((e.cls === 'IFCDOOR' || e.cls === 'IFCWINDOW') && e === el) { put('height', num(e.args[8])); put('width', num(e.args[9])); }
   }
-  if (sizes.w || sizes.d || sizes.h) f.size_mm = sizes;
+  if ((sizes.w || sizes.d || sizes.h) && !imperial) f.size_mm = sizes;   // feet / inches: sizes are left for the user
   return f;
 }
 
@@ -88,7 +89,7 @@ export function uploadProduct(o: {
   const shape = ('shape' in f ? f.shape : undefined) ?? g.shape;
   return {
     id: uniqueId(slug(name), o.taken), name, category, prices: [], assets: [], tags: [], status: 'project',
-    ...(f.manufacturer ? { manufacturer: f.manufacturer } : {}), ...(f.sku ? { sku: f.sku } : {}),
+    ...(f.manufacturer ? { manufacturer: f.manufacturer.slice(0, 200) } : {}), ...(f.sku ? { sku: f.sku.slice(0, 100) } : {}),
     ...(s ? { size_mm: s } : {}),
     ...(o.tile_mm ? { actual_mm: o.tile_mm, nominal: `${Math.round(o.tile_mm.w / 10)}×${Math.round(o.tile_mm.h / 10)}` } : {}),
     ...(shape && !['tile', 'board', 'paint', 'wallpaper', 'stone', 'material'].includes(category) ? { shape } : {}),

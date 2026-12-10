@@ -47,13 +47,20 @@ export function checkLink(raw: string): { ok: true; url: string } | { ok: false;
   if (/^(localhost|.*\.local|.*\.internal)$/i.test(u.hostname) || /^(127\.|10\.|192\.168\.|169\.254\.|0\.|\[)/.test(u.hostname) || /^172\.(1[6-9]|2\d|3[01])\./.test(u.hostname))
     return { ok: false, reason: 'Local network addresses cannot be read.' };
   u.hash = '';
-  return { ok: true, url: u.toString() };
+  for (const k of [...u.searchParams.keys()]) if (/^(utm_|gclid$|fbclid$|msclkid$|_ga$|yclid$|mc_)/i.test(k)) u.searchParams.delete(k);
+  const url = u.toString();
+  if (url.length > 500) return { ok: false, reason: 'That address is too long. Copy the plain product page address (without search or tracking parts).' };
+  return { ok: true, url };
 }
 
 const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", oacute: 'ó', Oacute: 'Ó', times: '×' };
-export const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, (m, e: string) =>
-  e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e] ?? m);
-const clean = (s: unknown): string | undefined => {
+export const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, (m, e: string) => {
+  if (e[0] !== '#') return ENT[e] ?? m;
+  const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+  return Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+});
+const clean = (s0: unknown): string | undefined => {
+  const s = typeof s0 === 'number' && Number.isFinite(s0) ? String(s0) : s0;
   if (typeof s !== 'string') return undefined;
   const t = decode(s).replace(/\s+/g, ' ').trim();
   return t ? t.slice(0, 200) : undefined;
@@ -133,16 +140,20 @@ export function pageText(html: string): string {
 const N = String.raw`(\d+(?:[.,]\d+)?)`;
 const U = String.raw`\s*(mm|cm|m)\b`;
 const LABEL: Record<'w' | 'd' | 'h', string> = {
-  w: String.raw`szeroko[sś][cć]|szer\.|width|breite|\bW\b`,
-  d: String.raw`g[lł][eę]boko[sś][cć]|g[lł]\.|depth|tiefe|\bD\b`,
-  h: String.raw`wysoko[sś][cć]|wys\.|height|h[oö]he|\bH\b`,
+  w: String.raw`szeroko[sś][cć]|szer\.|width|breite`,
+  d: String.raw`g[lł][eę]boko[sś][cć]|g[lł]\.|depth|tiefe`,
+  h: String.raw`wysoko[sś][cć]|wys\.|height|h[oö]he`,
 };
+/** Single capital letters ("W 80 cm") count only in upper case and with a unit – "w" is a Polish word. */
+const LETTER: Record<'w' | 'd' | 'h', string> = { w: 'W', d: 'D|G', h: 'H' };
 /** Sizes from the page text (mm). Labelled values win; otherwise "Wymiary / Dimensions: a × b × c unit" = w × d × h. */
 export function textSizes(text: string): { w?: number; d?: number; h?: number } {
   const out: { w?: number; d?: number; h?: number } = {};
   for (const k of ['w', 'd', 'h'] as const) {
     const m = new RegExp(String.raw`(?:${LABEL[k]})(?:\s*\([^)]{0,12}\))?\s*[:=\-–]?\s*${N}(?:${U})?`, 'i').exec(text);
-    if (m) { const unit = (m[2] ?? (/\((mm|cm|m)\)/i.exec(m[0])?.[1] ?? 'cm')).toLowerCase(); const v = num(m[1]) * UNIT_MM[unit]; if (v > 0 && v < 20000) out[k] = Math.round(v); }
+    const l = m ? null : new RegExp(String.raw`(?<![\p{L}\d])(?:${LETTER[k]})\s*[:=]?\s*${N}\s*(mm|cm)\b`, 'u').exec(text);
+    const hit = m ?? l;
+    if (hit) { const unit = (hit[2] ?? (/\((mm|cm|m)\)/i.exec(hit[0])?.[1] ?? 'cm')).toLowerCase(); const v = num(hit[1]) * UNIT_MM[unit]; if (v > 0 && v < 20000) out[k] = Math.round(v); }
   }
   if (out.w && (out.d || out.h)) return out;
   const t = new RegExp(String.raw`(?:wymiary|dimensions|size|rozmiar|ma[ßs]e)[^\d\n]{0,40}${N}\s*[x×*]\s*${N}(?:\s*[x×*]\s*${N})?${U}`, 'i').exec(text);
@@ -222,20 +233,20 @@ export function parseProductPage(html: string, url: string): ParsedPage {
  *  picture is shown from the page (`source.image`) and never copied; a price is kept only in złoty (dated, with the
  *  page as its source). */
 export function pageProduct(pg: ParsedPage, taken: Iterable<string>, today: string, edits: Partial<Pick<ParsedPage, 'name' | 'category'>> & { size_mm?: { w: number; d: number; h: number } } = {}): Product {
-  const name = (edits.name ?? pg.name ?? pg.host) || 'Product from a link';
+  const name = ((edits.name ?? pg.name ?? pg.host) || 'Product from a link').trim().slice(0, 200) || 'Product from a link';
   const category = edits.category ?? pg.category ?? 'furniture';
   const size = edits.size_mm ?? (pg.size_mm?.w && pg.size_mm.d && pg.size_mm.h ? pg.size_mm as { w: number; d: number; h: number } : undefined);
   const lic = pg.portal ? { ...LICENCES.bim, name: `${pg.portal.name} – use in your own project, do not redistribute`, url: pg.portal.terms } : { ...LICENCES.shop };
   const p = {
-    id: uniqueId(slug(name), taken), name, category, prices: [], assets: [], tags: [], status: 'project', url: pg.url,
-    ...(pg.brand ? { manufacturer: pg.brand } : {}), ...(pg.sku ? { sku: pg.sku } : {}),
+    id: uniqueId(slug(name), taken), name, category, prices: [], assets: [], tags: [], status: 'project', url: pg.url.slice(0, 500),
+    ...(pg.brand ? { manufacturer: pg.brand } : {}), ...(pg.sku ? { sku: pg.sku.slice(0, 100) } : {}),
     ...(!pg.portal ? { supplier: pg.siteName ?? pg.host } : {}),
     ...(size ? { size_mm: size } : {}),
     ...(pg.tile_mm && (category === 'tile' || category === 'board') ? { actual_mm: pg.tile_mm, nominal: `${pg.tile_mm.w / 10}×${pg.tile_mm.h / 10}` } : {}),
     ...(pg.shape && !['tile', 'board', 'paint', 'wallpaper'].includes(category) ? { shape: pg.shape } : {}),
     ...(pg.description ? { note: pg.description.slice(0, 2000) } : {}),
     source: {
-      kind: 'external', provider: pg.portal?.name ?? pg.siteName ?? pg.host, url: pg.url, fetchedAt: today, ...(pg.sku ? { ref: pg.sku.slice(0, 200) } : {}),
+      kind: 'external', provider: (pg.portal?.name ?? pg.siteName ?? pg.host).slice(0, 200), url: pg.url.slice(0, 500), fetchedAt: today, ...(pg.sku ? { ref: pg.sku.slice(0, 200) } : {}),
       channel: pg.portal ? 'bim' : 'link', licence: lic, ...(pg.image ? { image: pg.image.slice(0, 1000) } : {}),
     },
   } as Product;

@@ -2,7 +2,7 @@
 
 The catalogue's **Product link** and **BIM portal** sources read one product page when the user pastes its address.
 Browsers block a static web app from reading most shop pages (CORS), so this tiny Worker fetches the page and returns
-its HTML to the app, which parses it itself (`app/src/types/library/sources/pageparse.ts`).
+its text (UTF-8, served as inert text/plain) to the app, which parses it itself (`app/src/types/library/sources/pageparse.ts`).
 
 - `GET /page?url=…` – one page, HTML only, at most 3 MB; `GET /health` – `ok`.
 - Only origins listed in `ALLOWED_ORIGINS` may call it. http(s) only, no credentials, no local/private addresses

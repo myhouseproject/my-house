@@ -80,14 +80,14 @@ export interface DrawnSpec {
 }
 /** Source 6: the user's own design, started from a generic shape. */
 export function drawnProduct(s: DrawnSpec, taken: Iterable<string>): Product {
-  const name = s.name.trim() || s.from.name;
+  const name = (s.name.trim() || s.from.name).slice(0, 200);
   const opts: Shape['options'] = {};
   for (const k of s.from.options ?? []) { const v = s.options?.[k]; if (v !== undefined && Number.isFinite(v)) opts[k] = Math.max(k === 'seats' ? 1 : 0, Math.min(8, Math.round(v))); }
   return {
     id: uniqueId(slug(name), taken), name, category: s.from.category, shape: { kind: s.from.shape.kind, options: opts },
     size_mm: { w: Math.max(1, Math.round(s.size.w)), d: Math.max(1, Math.round(s.size.d)), h: Math.max(1, Math.round(s.size.h)) },
     prices: [], assets: [], tags: ['own design'], status: 'project', color: /^#[0-9a-f]{6}$/i.test(s.colour ?? '') ? s.colour : GREY,
-    ...(s.material?.trim() ? { finish: s.material.trim() } : {}),
+    ...(s.material?.trim() ? { finish: s.material.trim().slice(0, 100) } : {}),
     source: { kind: 'local', channel: 'drawn', licence: { ...LICENCES.user } },
   } as Product;
 }

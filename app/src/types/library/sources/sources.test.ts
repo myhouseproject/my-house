@@ -89,6 +89,17 @@ describe('3 product link', () => {
     expect(parseProductPage('<title>Gres Stone 60x120 mat</title>', 'https://t.example/x').tile_mm).toEqual({ w: 600, h: 1200 });
     expect(textSizes('Width: 600 mm\nDepth: 560 mm\nHeight: 720 mm')).toEqual({ w: 600, d: 560, h: 720 });
   });
+  it('review fixes: bad entities do not crash, Polish "w" is not a width, long codes and links are cut or refused', () => {
+    expect(() => parseProductPage('<title>Szafa &#99999999; &#x110000;</title>', 'https://s.example/a')).not.toThrow();
+    expect(textSizes('Dostawa w 3 dni\nSzerokość: 80 cm\nGłębokość: 60 cm')).toEqual({ w: 800, d: 600 });
+    expect(textSizes('Wysyłka w 24 godziny')).toEqual({});
+    expect(textSizes('W 80 cm × D 60 cm × H 200 cm')).toEqual({ w: 800, d: 600, h: 2000 });
+    const pg = parseProductPage(`<script type="application/ld+json">{"@type":"Product","name":"Stół","sku":"${'X'.repeat(150)}"}</script>`, 'https://s.example/a');
+    expect(valid(pageProduct(pg, [], '2026-12-10')).sku).toHaveLength(100);
+    expect(parseProductPage('<script type="application/ld+json">{"@type":"Product","name":"Stół","sku":12345}</script>', 'https://s.example/a').sku).toBe('12345');
+    expect(checkLink('https://s.example/p?id=7&utm_source=x&gclid=y')).toEqual({ ok: true, url: 'https://s.example/p?id=7' });
+    expect(checkLink('https://s.example/p?q=' + 'a'.repeat(600)).ok).toBe(false);
+  });
   it('accepts only public web addresses', () => {
     expect(checkLink('https://shop.example/a#x')).toEqual({ ok: true, url: 'https://shop.example/a' });
     for (const bad of ['ftp://x.example', 'http://localhost:3000', 'http://192.168.1.4/', 'https://u:p@x.example', 'nonsense']) expect(checkLink(bad).ok).toBe(false);
@@ -164,6 +175,9 @@ DATA;
 ENDSEC;`;
     expect(ifcFacts(step)).toMatchObject({ name: 'Armchair Oslo', ifcClass: 'IFCFURNITURE', lengthUnit: 1, size_mm: { w: 820, d: 790, h: 760 }, manufacturer: "Nordic 'Chairs'", sku: 'OS-1' });
     expect(ifcFacts(step.replace('.MILLI.', '$').replace(/820\.|790\.|760\./g, '0.8')).size_mm).toEqual({ w: 800, d: 800, h: 800 });
+  });
+  it('IFC in feet/inches: sizes are left for the user', () => {
+    expect(ifcFacts(`#1=IFCCONVERSIONBASEDUNIT(#2,.LENGTHUNIT.,'FOOT',#3);\n#10=IFCFURNITURE('x',$,'Desk',$,$,$,$,$,$);\n#20=IFCQUANTITYLENGTH('Width',$,$,5.,$);`).size_mm).toBeUndefined();
   });
   it('tile photo: a tile with its real size', () => {
     const p = valid(uploadProduct({ name: 'Terrazzo', taken: [], kind: 'photo', tile_mm: { w: 600, h: 600 } }));
