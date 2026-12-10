@@ -279,5 +279,7 @@ export const SHELL = {
   'room.banner': 'This room has no walls yet.',
   'room.bannerBtn': 'Start the room',
   'room.done': '{room}: walls, door and window are ready.',
+  'room.hasWalls': 'This room already has walls. Change them on its floor plan, or use a room you already have.',
+  'room.usesOther': 'This room uses a room of another item. You can pick a different one.',
   'room.linked': '{room} now uses {source}.',
 } as const satisfies Record<string, string>;

@@ -163,5 +163,7 @@ export const PL: Readonly<Record<string, string>> = {
   'room.banner': 'To pomieszczenie nie ma jeszcze ścian.',
   'room.bannerBtn': 'Zacznij pomieszczenie',
   'room.done': '{room}: ściany, drzwi i okno są gotowe.',
+  'room.hasWalls': 'To pomieszczenie ma już ściany. Zmień je na jego rzucie albo użyj pomieszczenia, które już masz.',
+  'room.usesOther': 'To pomieszczenie korzysta z pomieszczenia innego składnika. Możesz wybrać inne.',
   'room.linked': '{room} korzysta teraz z: {source}.',
 };

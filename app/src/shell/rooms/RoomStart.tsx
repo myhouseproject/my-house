@@ -12,7 +12,7 @@ import { bindUndo } from '../undoBind';
 import { roomsOf } from '../typeTemplates';
 import type { StringKey } from '../i18n';
 import { roomKind } from './kinds';
-import { planUseRoom, roomSettingsOf } from './plan';
+import { planIsEmpty, planUseRoom, roomSettingsOf } from './plan';
 import { SHAPES, SHAPE_CUTS, area_m2, defaultSpec, docToSpec, outline, specCommands, specToDoc, validateSpec, wallLetter, wallsOf, type RoomSpec, type ShapeId } from './shapes';
 
 type Step = 'choose' | 'shape' | 'cells' | 'use';
@@ -31,9 +31,11 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
   const [busy, setBusy] = useState(false);
   const ws = state.workspace.id;
   const tt = (k: string, v?: Record<string, string | number>) => t(k as StringKey, v);
+  /** Shapes and sizes build on the room's own floor only while nothing is drawn there. */
+  const canBuild = !!settings?.plan && planIsEmpty(state, settings.plan);
 
   const build = async () => {
-    if (!settings?.plan || Object.keys(validateSpec(spec)).length) return;
+    if (!canBuild || !settings?.plan || Object.keys(validateSpec(spec)).length) return;
     setBusy(true);
     try {
       await registry.get('myhouse.floorplan')?.loadCommands?.();
@@ -44,9 +46,9 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
   };
 
   const options: { id: Step | 'draw' | 'inspire'; icon: string; title: string; text: string; disabled?: boolean }[] = [
-    { id: 'shape', icon: 'M4 4h10v6h6v10H4z', title: t('room.opt.shape'), text: t('room.opt.shapeD') },
-    { id: 'cells', icon: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14', title: t('room.opt.cells'), text: t('room.opt.cellsD') },
-    { id: 'draw', icon: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', title: t('room.opt.draw'), text: t('room.opt.drawD') },
+    { id: 'shape', icon: 'M4 4h10v6h6v10H4z', title: t('room.opt.shape'), text: t('room.opt.shapeD'), disabled: !canBuild },
+    { id: 'cells', icon: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14', title: t('room.opt.cells'), text: t('room.opt.cellsD'), disabled: !canBuild },
+    { id: 'draw', icon: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', title: t('room.opt.draw'), text: t('room.opt.drawD'), disabled: !settings?.plan },
     { id: 'use', icon: 'M3 3h8v8H3zM13 13h8v8h-8zM11 7h6v6', title: t('room.opt.use'), text: t('room.opt.useD') },
     { id: 'inspire', icon: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8 9.5 8z', title: t('room.opt.inspire'), text: t('room.opt.inspireD'), disabled: true },
   ];
@@ -65,10 +67,11 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
     <Dialog open onClose={onClose} width={960} title={t('room.start.title', { room: name })} closeLabel={t('c.close')} footer={footer}>
       {step === 'choose' && <>
         <p className="ds-hint sh-rs-lead">{t('room.start.lead')}</p>
+        {!canBuild && <Banner tone="accent" glyph="ℹ">{settings?.plan ? t('room.hasWalls') : t('room.usesOther')}</Banner>}
         <div className="sh-rs-options" role="list">
           {options.map(o => (
             <div key={o.id} role="listitem">
-              <button type="button" className={cx('sh-rs-option', o.disabled && 'is-later')} disabled={o.disabled} data-testid={`room-opt-${o.id}`} onClick={() => choose(o.id)}>
+              <button type="button" className={cx('sh-rs-option', o.id === 'inspire' && 'is-later')} disabled={o.disabled} data-testid={`room-opt-${o.id}`} onClick={() => choose(o.id)}>
                 <span className="sh-rs-option__icon" aria-hidden="true"><Icon d={o.icon} size={22} /></span>
                 <span className="sh-rs-option__title">{o.title}</span>
                 <span className="ds-hint">{o.text}</span>

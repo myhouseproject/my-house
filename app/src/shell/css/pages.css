@@ -371,6 +371,7 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
   background: var(--surface); font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
 .sh-rs-option:hover:not(:disabled), .sh-rs-shape:hover { border-color: var(--accent); }
 .sh-rs-option.is-later { cursor: default; border-style: dashed; color: var(--ink-3); background: var(--surface-muted); }
+.sh-rs-option:disabled { cursor: default; color: var(--ink-3); }
 .sh-rs-option__icon { display: inline-flex; padding: 8px; border-radius: var(--radius-control); background: var(--cat-interiors-tint); color: var(--cat-interiors); }
 .sh-rs-option__title { font-weight: 600; }
 .sh-rs-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }

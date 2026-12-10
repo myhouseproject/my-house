@@ -32,10 +32,14 @@ export const SHAPE_CUTS: Record<ShapeId, ('cutW' | 'cutL')[]> = { rect: [], L: [
 export function defaultSpec(name: string, shape: ShapeId, size: [number, number], ceiling = 2600): RoomSpec {
   const [w, l] = size, r = (v: number) => Math.round(v / 100) * 100;
   const s: RoomSpec = { name, shape, width: w, length: l, ceiling, cutW: shape === 'T' || shape === 'U' ? r(w / 3) : shape === 'cut' ? r(Math.min(w, l) * 0.4) : r(w * 0.4), cutL: r(l * 0.4), door: null, window: null };
-  // window on the longest wall, door on the longest of the others (a room always gets both)
+  // window on the longest wall, door on the longest other wall where one fits (as wide as possible up to 90 cm)
   const walls = wallsOf(s).map((x, i) => ({ ...x, i })).sort((a, b) => b.length - a.length || a.i - b.i);
-  const win = walls[0], door = walls[1];
-  return { ...s, door: { wall: door.i, width: Math.min(900, Math.round((door.length - 100) / 50) * 50) }, window: { wall: win.i, width: Math.min(1500, r(win.length * 0.4)), sill: 900 } };
+  const win = walls[0], withWin: RoomSpec = { ...s, window: { wall: win.i, width: Math.min(1500, r(win.length * 0.4)), sill: 900 } };
+  for (const w of walls.slice(1)) for (let dw = 900; dw >= 600; dw -= 50) {
+    const c = { ...withWin, door: { wall: w.i, width: dw } };
+    if (!validateSpec(c).door) return c;
+  }
+  return withWin;
 }
 
 /** Interior outline (finished faces), clockwise from the top-left corner. Assumes a valid spec. */
@@ -76,10 +80,14 @@ export function validateSpec(s: RoomSpec): Partial<Record<keyof RoomSpec, string
   if (cuts.includes('cutW') && !(s.cutW >= 300 && s.cutW <= maxW)) e.cutW = 'room.err.cut';
   if (cuts.includes('cutL') && !(s.cutL >= 300 && s.cutL <= s.length - side)) e.cutL = 'room.err.cut';
   if (!e.width && !e.length && !e.cutW && !e.cutL) {
-    const walls = wallsOf(s);
-    if (s.door && (!walls[s.door.wall] || s.door.width < 600 || s.door.width > walls[s.door.wall].length - 100)) e.door = 'room.err.opening';
-    if (s.window && (!walls[s.window.wall] || s.window.width < 300 || s.window.width > walls[s.window.wall].length - 100 || s.window.sill < 0 || s.window.sill > s.ceiling - 500)) e.window = 'room.err.opening';
-    if (s.door && s.window && s.door.wall === s.window.wall && s.door.width + s.window.width > walls[s.door.wall].length - 300) e.window = 'room.err.sameWall';
+    // an opening fits within the shorter of the wall's finished face and its axis (the axis stops half a wall short
+    // of the face next to an inside corner), with 5 cm to spare at each end
+    const o = outline(s), ax = axisOutline(o, ROOM_WALL.thickness), n = o.length;
+    const room = (i: number) => len(o[i], o[(i + 1) % n]) - 100;
+    const fits = (i: number, w: number) => { if (!(i >= 0 && i < n) || w > room(i)) return false; const a = alongOf(o, ax, i, w); return a >= 50 && a + w <= len(ax[i], ax[(i + 1) % n]) - 50; };
+    if (s.door && (s.door.width < 600 || !fits(s.door.wall, s.door.width))) e.door = 'room.err.opening';
+    if (s.window && (s.window.width < 300 || !fits(s.window.wall, s.window.width) || s.window.sill < 0 || s.window.sill > s.ceiling - 500)) e.window = 'room.err.opening';
+    if (s.door && s.window && s.door.wall === s.window.wall && s.door.width + s.window.width > room(s.door.wall) - 200) e.window = 'room.err.sameWall';
   }
   return e;
 }
@@ -103,6 +111,13 @@ export function axisOutline(o: P[], t: number): P[] {
   });
 }
 
+/** Distance along wall i's axis to the start of an opening of width w centred on the wall's finished face. */
+function alongOf(o: P[], ax: P[], i: number, w: number): number {
+  const n = o.length, a = ax[i], b = ax[(i + 1) % n], d = len(a, b), u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+  const m = [(o[i][0] + o[(i + 1) % n][0]) / 2, (o[i][1] + o[(i + 1) % n][1]) / 2];
+  return Math.round((m[0] - a[0]) * u[0] + (m[1] - a[1]) * u[1] - w / 2);
+}
+
 /** Seed point of the room: inside the solid top-left part of every shape. */
 function seedOf(s: RoomSpec): P {
   const a = s.shape === 'L' || s.shape === 'cut' ? s.width - s.cutW : s.shape === 'U' ? (s.width - s.cutW) / 2 : s.width;
@@ -117,13 +132,10 @@ export function specCommands(s: RoomSpec, target: string): Cmd[] {
   const o = outline(s), ax = axisOutline(o, ROOM_WALL.thickness), n = o.length;
   const cmds: Cmd[] = ax.map((a, i) => ({ type: 'floorplan.addWall', target, payload: { id: `W${i + 1}`, kind: 'partition', type: ROOM_WALL.type, a, b: ax[(i + 1) % n], reference: 'axis' } }));
   cmds.push({ type: 'floorplan.addRoom', target, payload: { id: 'R01', number: 1, name: s.name, seed: seedOf(s) } });
+  // the level follows the room: walls 25 cm above the ceiling (slab), so a tall room is not taller than its walls
+  cmds.push({ type: 'floorplan.setLevel', target, payload: { ceiling: Math.round(s.ceiling), wallTop: Math.round(s.ceiling) + 250 } });
   cmds.push({ type: 'floorplan.setRoom', target, payload: { room: 'R01', clearHeight: Math.round(s.ceiling) } });
-  /** Distance along the wall axis to the opening start, centred on the interior face. */
-  const along = (i: number, w: number) => {
-    const a = ax[i], b = ax[(i + 1) % n], d = len(a, b), u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
-    const m = [(o[i][0] + o[(i + 1) % n][0]) / 2, (o[i][1] + o[(i + 1) % n][1]) / 2];
-    return Math.round((m[0] - a[0]) * u[0] + (m[1] - a[1]) * u[1] - w / 2);
-  };
+  const along = (i: number, w: number) => alongOf(o, ax, i, w);
   if (s.door) cmds.push({ type: 'floorplan.addOpening', target, payload: { id: 'D1', host: `W${s.door.wall + 1}`, kind: 'door', along: along(s.door.wall, s.door.width), width: s.door.width, sill: 0, head: Math.min(2050, s.ceiling - 100), swing: 'L', side: 1 } });
   if (s.window) cmds.push({ type: 'floorplan.addOpening', target, payload: { id: 'O1', host: `W${s.window.wall + 1}`, kind: 'window', along: along(s.window.wall, s.window.width), width: s.window.width, sill: s.window.sill, head: Math.min(s.window.sill + 1500, s.ceiling - 200) } });
   return cmds;

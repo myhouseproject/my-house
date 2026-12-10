@@ -70,16 +70,18 @@ export function planUseRoom(state: ProjectState, registry: TypeRegistry, tool: C
   const outputsOf = (cid: ComponentId) => registry.get(state.components[cid]?.component.type.id ?? '')?.manifest.ports.outputs ?? [];
   // the floor plan that feeds a model (for the level when the room comes from the 3D model)
   const feeder = (cid: ComponentId) => state.components[cid]?.component.connectors.find(k => outputsOf(k.source.component).some(o => o.name === k.source.port && contractId(o.contract) === 'Geometry.Level'))?.source.component;
+  // replace what the own floor plan fed; once the room already uses another item (no own plan), replace its room and level
   const replaced = new Set<string>();
+  const levelPorts = new Set((tm?.ports.inputs ?? []).filter(i => contractId(i.contract) === 'Geometry.Level').map(i => i.name));
   for (const k of lc.component.connectors) {
-    if (k.source.component !== own) continue;
+    if (own ? k.source.component !== own : k.target.port !== 'rooms' && !levelPorts.has(k.target.port)) continue;
     commands.push({ type: 'core.disconnect', target: `${ws}/${tool}`, payload: { connectorId: k.id } });
     replaced.add(k.target.port);
   }
   const used = new Set(lc.component.connectors.map(k => k.id));
   for (const inp of tm?.ports.inputs ?? []) {
     if (!replaced.has(inp.name) && inp.name !== 'rooms') continue;
-    if (lc.component.connectors.some(k => k.target.port === inp.name && k.source.component !== own)) continue;
+    if (lc.component.connectors.some(k => k.target.port === inp.name && !replaced.has(k.target.port))) continue;
     const c = contractId(inp.contract);
     const from = [src.component, feeder(src.component)].filter((x): x is ComponentId => !!x)
       .map(cid => ({ cid, out: outputsOf(cid).find(o => (cid === src.component && c === 'RoomSet' ? o.name === src.port : contractId(o.contract) === c)) }))

@@ -12,6 +12,7 @@ import { createRuntime } from '../../runtime/runtime';
 import { ROOM_KINDS, roomKind } from './kinds';
 import { SHAPES, area_m2, defaultSpec, docToSpec, specCommands, specToDoc, validateSpec, wallsOf, axisOutline, outline } from './shapes';
 import { planIsEmpty, planNewRoom, planUseRoom, roomSettingsOf } from './plan';
+import { roomsOf } from '../typeTemplates';
 
 const NAMES = { room: 'Kitchen', walls: '{room} · walls', label: 'New room “{room}”' };
 async function setup() {
@@ -39,6 +40,10 @@ describe('shapes', () => {
     expect(validateSpec({ ...defaultSpec('X', 'L', [3000, 3000]), cutW: 2900 }).cutW).toBe('room.err.cut');
     expect(validateSpec({ ...defaultSpec('X', 'rect', [3000, 3000]), width: 100 }).width).toBe('room.err.size');
     expect(validateSpec({ ...defaultSpec('X', 'rect', [3000, 3000]), door: { wall: 0, width: 2990 } }).door).toBe('room.err.opening');
+    // L: wall B (the step, 1200 long) has its axis 75 mm short of the inside corner – a 1080 door would poke out
+    const l = defaultSpec('X', 'L', [3600, 3000]);
+    expect(validateSpec({ ...l, door: { wall: 1, width: 1080 } }).door).toBe('room.err.opening');
+    expect(validateSpec({ ...l, door: { wall: 1, width: 900 } }).door).toBeUndefined();
   });
   it('the YAML view round-trips and reads walls by letter', () => {
     const s = defaultSpec('Bedroom', 'L', [4000, 3500]);
@@ -80,6 +85,8 @@ describe('a room on its own floor (real runtime)', () => {
     expect(rooms[0].name).toBe('Bedroom');
     expect(rooms[0].area_m2).toBeCloseTo(area_m2(s), 2);
     expect(rooms[0].clearHeight_mm).toBe(2600);
+    const lvl = (rt.getSnapshot().current!.components[p.plan].parts['levels.yaml'] as { levels: { ceiling_mm: number; wall_top_mm: number }[] }).levels[0];
+    expect([lvl.ceiling_mm, lvl.wall_top_mm]).toEqual([2600, 2850]);
     expect(rooms[0].openings.map(x => x.type).sort()).toEqual(['door', 'window']);
     expect(planIsEmpty(rt.getSnapshot().current!, p.plan)).toBe(false);
   });
@@ -110,11 +117,26 @@ describe('a room on its own floor (real runtime)', () => {
     rt.transact(p.label, p.commands as never);
     await rt.idle();
     const room = (rt.getSnapshot().outputs as unknown as Out).house.rooms.rooms[0] as { urn: string; id: string };
+    // both plans have an R01 once the hall gets walls: the picker lists rooms per URN, so neither hides the other
+    rt.transact('Hall walls', specCommands(defaultSpec('Hall', 'rect', [3000, 1500]), `${ws}/${p.plan}`) as never);
+    await rt.idle();
+    expect(roomsOf(rt.getSnapshot().current, rt.getSnapshot().outputs as never, registry).map(r => r.name).sort()).toEqual(['Hall', 'Living room']);
+    rt.transact('Undo walls', [{ type: 'floorplan.deleteElements', target: `${ws}/${p.plan}`, payload: { ids: ['W1', 'W2', 'W3', 'W4', 'R01', 'D1', 'O1'] } }] as never);
+    await rt.idle();
     rt.transact('Use', planUseRoom(rt.getSnapshot().current!, registry, p.tool, { component: 'house', port: 'rooms', urn: room.urn, id: room.id }) as never);
     await rt.idle();
     const st = rt.getSnapshot().current!;
     expect(st.components[p.plan].component.lifecycle.deleted).toBeTruthy();
     expect(st.components[p.tool].component.connectors.every(k => k.source.component === 'house')).toBe(true);
     expect(((rt.getSnapshot().outputs as unknown as Out)[p.tool].room.room as { name: string }).name).toBe('Living room');
+    // a second pick (the room already uses another item) replaces the source instead of doing nothing
+    rt.transact('Other', [{ type: 'core.createComponent', target: `${ws}/`, payload: { id: 'upper', type: 'myhouse.floorplan', name: 'First floor' } }]);
+    rt.transact('Walls', specCommands(defaultSpec('Study', 'rect', [3000, 3000]), `${ws}/upper`) as never);
+    await rt.idle();
+    const study = (rt.getSnapshot().outputs as unknown as Out).upper.rooms.rooms[0] as { urn: string; id: string };
+    rt.transact('Use 2', planUseRoom(rt.getSnapshot().current!, registry, p.tool, { component: 'upper', port: 'rooms', urn: study.urn, id: study.id }) as never);
+    await rt.idle();
+    expect(rt.getSnapshot().current!.components[p.tool].component.connectors.map(k => k.source.component)).toEqual(['upper', 'upper']);
+    expect(((rt.getSnapshot().outputs as unknown as Out)[p.tool].room.room as { name: string }).name).toBe('Study');
   });
 });
