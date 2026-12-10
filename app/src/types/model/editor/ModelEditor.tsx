@@ -865,8 +865,8 @@ export default function ModelEditor(props: EditorProps) {
               title={d.override ? 'Clear height – this room only' : 'Clear height – level default'}>
               {(heightDrag !== null && sel?.room?.urn === d.key ? heightDrag : d.h).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB')}
             </span>))}
-          <button type="button" className="me-perf-btn" aria-expanded={perfOpen} onClick={() => setPerfOpen(o => !o)} data-testid="me-perf">Speed info</button>
-          {perfOpen && <div className="me-perf" role="status" data-testid="me-perf-panel">
+          {tier === 'low' && <button type="button" className="me-perf-btn" aria-expanded={perfOpen} onClick={() => setPerfOpen(o => !o)} data-testid="me-perf">Speed info</button>}
+          {perfOpen && tier === 'low' && <div className="me-perf" role="status" data-testid="me-perf-panel">
             <b>3D speed</b>
             <span>{perf?.fps ? `${perf.fps} frames/s while turning` : 'Turn the model to measure'}</span>
             <span>Graphics: {perf?.gpu ?? '…'}</span>
