@@ -128,6 +128,16 @@ export default function ModelEditor(props: EditorProps) {
   // ---------- lighting tier (E16-F02-S04): auto by device, overridable (kept in this browser) ----------
   const [tierPref, setTierPref] = useState<TierPref>(readTier);
   const tier: Tier = tierPref === 'auto' ? deviceTier() : tierPref;
+  // lite drawing (pixel ratio 1, no image-based light): on by default on phones, remembered per device
+  const [lite, setLite] = useState(() => { try { const v = localStorage.getItem('mh.3d.lite'); return v === null ? tier === 'low' : v === '1'; } catch { return tier === 'low'; } });
+  const [perfOpen, setPerfOpen] = useState(false);
+  const [perf, setPerf] = useState<ReturnType<ModelViewer['renderInfo']> | null>(null);
+  useEffect(() => { viewer.current?.setLite(lite); try { localStorage.setItem('mh.3d.lite', lite ? '1' : '0'); } catch { /* private mode */ } }, [lite, glTry, tier]);
+  useEffect(() => {
+    if (!perfOpen) return;
+    const tick = () => setPerf(viewer.current?.renderInfo() ?? null); tick();
+    const id = setInterval(tick, 500); return () => clearInterval(id);
+  }, [perfOpen]);
   const chooseTier = (p: TierPref) => { setTierPref(p); try { globalThis.localStorage?.setItem(TIER_KEY, p); } catch { /* storage blocked */ } };
   const [gen, setGen] = useState(0);                       // bumps when the viewer is (re)created
   // ---------- options A/B/C of the finishes (view-side switch; the decision itself belongs to Finishes) ----------
@@ -224,7 +234,7 @@ export default function ModelEditor(props: EditorProps) {
     }
     setGlError(null);
     viewer.current = v;
-    v.setLens(fovOfLens(lens));
+    v.setLens(fovOfLens(lens)); v.setLite(lite);
     setGen(g => g + 1);
     (window as unknown as { __modelViewer?: ModelViewer }).__modelViewer = v;           // test/debug hook
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -855,6 +865,15 @@ export default function ModelEditor(props: EditorProps) {
               title={d.override ? 'Clear height – this room only' : 'Clear height – level default'}>
               {(heightDrag !== null && sel?.room?.urn === d.key ? heightDrag : d.h).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB')}
             </span>))}
+          <button type="button" className="me-perf-btn" aria-expanded={perfOpen} onClick={() => setPerfOpen(o => !o)} data-testid="me-perf">Speed info</button>
+          {perfOpen && <div className="me-perf" role="status" data-testid="me-perf-panel">
+            <b>3D speed</b>
+            <span>{perf?.fps ? `${perf.fps} frames/s while turning` : 'Turn the model to measure'}</span>
+            <span>Graphics: {perf?.gpu ?? '…'}</span>
+            <span>Resolution {perf?.canvas ?? '…'} · ×{perf?.dpr ?? '…'} · {perf?.calls ?? 0} draws · {perf?.triangles ?? 0} triangles</span>
+            <span>{perf?.tier === 'low' ? 'Phone' : 'Computer'} mode · build {__BUILD__}</span>
+            <label><input type="checkbox" checked={lite} onChange={e => setLite(e.target.checked)} data-testid="me-lite" /> Lite drawing (faster, a bit flatter)</label>
+          </div>}
           <LiveViewCube store={dirStore} locale="en" onView={d => viewer.current?.view(d)} onHome={home} />
           {dragDelta !== null && <div className="me-dragchip" aria-hidden="true">Δ {dragDelta > 0 ? '+' : ''}{dragDelta} mm</div>}
           {hover && dragDelta === null && <div className="me-hover" aria-hidden="true">{elementName(hover.pick) ?? ownerOfUrn(hover.pick).element}</div>}
