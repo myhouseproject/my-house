@@ -60,12 +60,14 @@ export const addPoint = defineCommand({
     { kind: 'light' as const, room: 'R02', at: [2000, 1500] as [number, number], fixture: 'track' as const, length: 3000, spots: 5, dir: 90 },
     { kind: 'light' as const, room: 'R01', at: [1200, 1200] as [number, number], fixture: 'pendant' as const, drop: 800 },
   ],
-  fuzz: (_parts, rng) => [{ kind: rng.pick(POINT_KINDS), room: rng.pick(['R01', 'R02']), ...(rng.bool() ? { at: [rng.int(200, 5800), rng.int(200, 2800)] as [number, number] } : { host: { wall: rng.pick(['S1', 'S2', 'S3', 'S4']), u: rng.int(0, 2500), from: rng.pick(['start', 'end'] as const) }, height: rng.int(0, 2400) }) }],
+  fuzz: (_parts, rng) => [rng.bool(0.3)
+    ? { kind: 'light' as const, room: rng.pick(['R01', 'R02']), at: [rng.int(200, 5800), rng.int(200, 2800)] as [number, number], fixture: rng.pick(FIXTURES), drop: rng.int(0, 3000), length: rng.int(100, 6000), dir: rng.int(0, 359), spots: rng.int(0, 12), wPerM: rng.int(0, 30) }
+    : { kind: rng.pick(POINT_KINDS), room: rng.pick(['R01', 'R02']), ...(rng.bool() ? { at: [rng.int(200, 5800), rng.int(200, 2800)] as [number, number] } : { host: { wall: rng.pick(['S1', 'S2', 'S3', 'S4']), u: rng.int(0, 2500), from: rng.pick(['start', 'end'] as const) }, height: rng.int(0, 2400) }) }],
 });
 
 /** Resolve a furniture service request by placing a real point (E20-F01-S05, E22-F01-S04). */
 export const resolveRequest = defineCommand({
-  type: 'lighting.resolveRequest', schema: AddPoint.innerType().innerType().extend({ resolves: z.string().min(1) }),
+  type: 'lighting.resolveRequest', schema: AddPoint.innerType().innerType().extend({ resolves: z.string().min(1) }).refine(p => !!p.host || !!p.at, 'host or at is required').refine(p => !p.fixture || p.kind === 'light', 'fixtures are ceiling lights'),
   describe: (p, l) => (l === 'pl' ? `Rozwiąż zapotrzebowanie ${p.resolves.split('#').pop()}` : `Resolve request ${p.resolves.split('#').pop()}`),
   update: (_c, parts, p) => write(parts, addPointTo(read(parts), p)),
   examples: () => [{ kind: 'socket' as const, room: 'R02', host: { wall: 'S2', u: 400, from: 'start' as const }, height: 1100, resolves: 'demo/furniture#F5.req.socket', label: 'Pralka' }],
@@ -99,6 +101,7 @@ export const setPoint = defineCommand({
     const next: Record<string, unknown> = { ...x };
     for (const k of ['height', 'label', 'product', 'watts', 'count', 'ip', 'letter', 'drop', 'length', 'dir', 'spots', 'wPerM'] as const) {
       const v = p[k]; if (v === undefined) continue;
+      if (['drop', 'length', 'dir', 'spots', 'wPerM'].includes(k) && (x.kind !== 'light' || !x.fixture)) continue;   // fixture fields only on fixtures
       if (v === null || v === '') delete next[k]; else next[k] = typeof v === 'number' && ['height', 'drop', 'length', 'dir'].includes(k) ? q(v) : v;
     }
     if (p.status) next.status = p.status;

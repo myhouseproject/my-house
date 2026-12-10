@@ -17,6 +17,7 @@ const CHIP: Record<PointKind, string> = { light: 'lights', wall_light: 'lights',
 const CHIPS = [{ value: 'lights', label: 'Lights' }, { value: 'sockets', label: 'Sockets' }, { value: 'switches', label: 'Switches' }];
 const GROUP: Record<PointKind, string> = { light: 'Lights', wall_light: 'Lights', socket: 'Sockets and outlets', data: 'Sockets and outlets', tv: 'Sockets and outlets', switch: 'Switches' };
 const fmt = (v: number) => String(Math.round(v));
+const fixtureDefaults = (f: Fixture) => ({ fixture: f, ...(f === 'pendant' ? { drop: FIXTURE_DEFAULT.drop } : { length: FIXTURE_DEFAULT.length, dir: 0, ...(f === 'track' ? { spots: FIXTURE_DEFAULT.spots } : { wPerM: FIXTURE_DEFAULT.wPerM }) }) });
 const label = (k: string) => KIND_LABEL[k as PointKind]?.en ?? FIXTURE_LABEL[k as Fixture]?.en ?? k;
 const FIXTURE_SUB: Record<Fixture, string> = { pendant: `on the ceiling, cord ${FIXTURE_DEFAULT.drop} mm`, track: `on the ceiling, ${FIXTURE_DEFAULT.length / 1000} m with ${FIXTURE_DEFAULT.spots} spots`, strip: `on the ceiling, ${FIXTURE_DEFAULT.length / 1000} m at ${FIXTURE_DEFAULT.wPerM} W/m` };
 
@@ -94,13 +95,33 @@ export default function LightingEditor(props: EditorProps) {
       if (!(FIXTURES as readonly string[]).includes(k)) return ops.place(k, at);
       const r = roomAt(a.ctx, at); if (!r) return fail('Click inside a room – lights stay inside the room outline.');
       const f = k as Fixture, id = nextId(part.points.map(p => p.id), PREFIX.light);
-      run('lighting.addPoint', { id, kind: 'light', room: r.id, at: [Math.round(at[0]), Math.round(at[1])], fixture: f, ...(f === 'pendant' ? { drop: FIXTURE_DEFAULT.drop } : { length: FIXTURE_DEFAULT.length, dir: 0, ...(f === 'track' ? { spots: FIXTURE_DEFAULT.spots } : { wPerM: FIXTURE_DEFAULT.wPerM }) }) }, `Place ${FIXTURE_LABEL[f].en}`);
+      run('lighting.addPoint', { id, kind: 'light', room: r.id, at: [Math.round(at[0]), Math.round(at[1])], ...fixtureDefaults(f) }, `Place ${FIXTURE_LABEL[f].en}`);
       return ok(`${FIXTURE_LABEL[f].en} ${id} placed in ${r.id}.`, id);
     },
     move, nudge: ops.nudge,
     rotate: () => fail(POINT_CAPS.rotate as string), mirror: () => fail(POINT_CAPS.mirror as string),
-    replace: ops.replace, replaceChip: id => { const x = byId(id); return x ? CHIP[x.p.kind] : undefined; },
-    remove: ops.remove, duplicate: ops.duplicate,
+    replace: (id, k) => {
+      const x = byId(id); if (!x) return fail('That point is gone.');
+      if (!(FIXTURES as readonly string[]).includes(k)) return ops.replace(id, k);
+      // a fixture is a ceiling light: remove + add as ONE undo step, at the same place (wall points move into the room)
+      const f = k as Fixture, at: Pt = x.wall ? [x.pos[0] + x.wall.n[0] * 300, x.pos[1] + x.wall.n[1] * 300] : x.pos, room = x.room;
+      if (!room) return fail('That point is not in a room.');
+      const g = `replace:${id}:${Date.now()}`, nid = nextId(part.points.filter(p => p.id !== id).map(p => p.id), PREFIX.light);
+      grouped('lighting.removePoint', { id }, g, `Replace ${kindName(x.p)} ${id}`);
+      grouped('lighting.addPoint', { id: nid, kind: 'light', room: room.id, at: [Math.round(at[0]), Math.round(at[1])], ...fixtureDefaults(f), ...(x.p.circuit ? { circuit: x.p.circuit } : {}) }, g, `Replace ${kindName(x.p)} ${id}`);
+      return ok(`${kindName(x.p)} ${id} replaced by ${FIXTURE_LABEL[f].en}.`, nid);
+    }, replaceChip: id => { const x = byId(id); return x ? CHIP[x.p.kind] : undefined; },
+    remove: ops.remove,
+    duplicate: id => {
+      const x = byId(id); if (!x) return fail('That point is gone.');
+      if (!(x.p.kind === 'light' && x.p.fixture) || !x.room) return ops.duplicate(id);
+      // keep the fixture; a track / strip copy sits beside the original (across its direction)
+      const a0 = (((x.p.dir ?? 0) + 90) * Math.PI) / 180, at: Pt = isLinear(x.p) ? [x.pos[0] + Math.cos(a0) * 300, x.pos[1] + Math.sin(a0) * 300] : [x.pos[0] + 300, x.pos[1]];
+      if (!roomAt(a.ctx, at)) return fail('No room beside it for a copy – move it first.');
+      const { id: _i, host: _h, at: _a, resolves: _r, controls: _c, ...rest } = x.p, nid = nextId(part.points.map(p => p.id), PREFIX.light);
+      run('lighting.addPoint', { ...rest, id: nid, room: x.room.id, at: [Math.round(at[0]), Math.round(at[1])] }, `Duplicate ${kindName(x.p)} ${id}`);
+      return ok(`${kindName(x.p)} ${id} duplicated as ${nid}.`, nid);
+    },
     props: (o, ctx) => (o && byId(o.id) ? <PointProps x={byId(o.id)!} a={a} part={part} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps a={a} readOnly={ctx.readOnly} run={run} openReq={openReq.length} />),
     partSubtitle: 'Lights, sockets, switches and circuits',
     facts: [{ id: 'points', text: `${part.points.length} points` }, ...a.circuits.map(c => ({ id: 'c' + c.c.id, text: `${c.c.id} ${fmt(c.watts)} W`, pro: true }))],

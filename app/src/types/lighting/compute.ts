@@ -21,7 +21,8 @@ export function resolvePoint(p: Point, ctx: RoomContext): RPoint {
   const room = roomById(ctx, p.room);
   const defH = DEFAULT_HEIGHT[p.kind];
   const ceiling = room?.clearHeight ?? ctx.ceiling ?? 2600;
-  const height = p.height ?? defH ?? (p.kind === 'light' && p.fixture === 'pendant' ? Math.max(0, ceiling - (p.drop ?? FIXTURE_DEFAULT.drop)) : ceiling);
+  // a pendant hangs by its cord: the cord length decides the height (a stored height is ignored)
+  const height = p.kind === 'light' && p.fixture === 'pendant' ? Math.max(0, ceiling - (p.drop ?? FIXTURE_DEFAULT.drop)) : p.height ?? defH ?? ceiling;
   if (p.host) {
     const wall = hostWall(room, p.host.wall, p.host.onWall);
     if (wall) {
@@ -37,7 +38,8 @@ const productWatts = (inputs: ResolvedInputs | undefined, urn?: string) => {
   if (!urn) return undefined;
   return (inputs?.products ?? []).flatMap(x => productsOf(x.payload as never) as unknown as ProductLoose['product'][]).find(x => x?.urn === urn || x?.urn?.split('#').pop() === urn)?.watts;
 };
-export const wattsOf = (rp: RPoint, inputs?: ResolvedInputs) => (rp.p.watts ?? productWatts(inputs, rp.p.product) ?? fixtureWatts(rp.p) ?? DEFAULT_WATTS[rp.p.kind]);
+// tracks and strips: power follows spots / length (a stored `watts` is ignored – it could not be seen or edited)
+export const wattsOf = (rp: RPoint, inputs?: ResolvedInputs) => (rp.p.kind === 'light' && isLinear(rp.p) ? fixtureWatts(rp.p)! : rp.p.watts ?? productWatts(inputs, rp.p.product) ?? DEFAULT_WATTS[rp.p.kind]);
 /** Default power of a track (spots × 7 W) or strip (length × W/m); undefined for other points. */
 export const fixtureWatts = (p: Point): number | undefined => (p.kind !== 'light' ? undefined
   : p.fixture === 'track' ? (p.spots ?? FIXTURE_DEFAULT.spots) * FIXTURE_DEFAULT.spotW
@@ -196,7 +198,7 @@ export const outputs: Record<string, OutputDef> = {
       for (const [k, xs] of [...lin.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
         const len = xs.map(x => (x.length ?? FIXTURE_DEFAULT.length) / 1000), scope = xs.map(x => urnOf(ctx, x.id));
         lines.push({ id: `el.${k.replace(/[^A-Za-z0-9]+/g, '-')}`, item: FIXTURE_LABEL[xs[0].fixture!].pl, ...(xs[0].product ? { product: xs[0].product } : {}), unit: 'm', qty: r1(len.reduce((a, b) => a + b, 0) * 100) / 100, scope, status: 'project', derivation: len.map(v => `${v.toFixed(2)} m`).join(' + ') });
-        if (xs[0].fixture === 'track') { const sp = xs.map(x => x.spots ?? FIXTURE_DEFAULT.spots); lines.push({ id: `el.${k.replace(/[^A-Za-z0-9]+/g, '-')}-spots`, item: 'Reflektory na szynoprzewód', unit: 'pcs', qty: sp.reduce((a, b) => a + b, 0), scope, status: 'project', derivation: sp.map(v => `${v} szt.`).join(' + ') }); }
+        if (xs[0].fixture === 'track') { const sp = xs.map(x => x.spots ?? FIXTURE_DEFAULT.spots); lines.push({ id: `el.spots.${k.replace(/[^A-Za-z0-9]+/g, '-')}`, item: 'Reflektory na szynoprzewód', unit: 'pcs', qty: sp.reduce((a, b) => a + b, 0), scope, status: 'project', derivation: sp.map(v => `${v} szt.`).join(' + ') }); }
       }
       return { lines, status: 'project' };
     },
@@ -210,7 +212,10 @@ export const outputs: Record<string, OutputDef> = {
       const sq = (c: Pt, h: number): Pt[] => [[c[0] - h, c[1] - h], [c[0] + h, c[1] - h], [c[0] + h, c[1] + h], [c[0] - h, c[1] + h]];
       const fixtureNodes = a.points.filter(x => x.placed && x.p.kind === 'light' && x.p.fixture).flatMap(x => {
         const el = x.room?.elevation ?? 0, ceil = el + (x.room?.clearHeight ?? a.ctx.ceiling ?? 2600);
-        if (x.p.fixture === 'pendant') return [ext(x, `el-${x.p.id}~cord`, sq(x.pos, 5), el + x.height + 200, ceil), ext(x, `el-${x.p.id}~shade`, sq(x.pos, 150), el + x.height, el + x.height + 200)];
+        if (x.p.fixture === 'pendant') {
+          const z0 = Math.min(el + x.height, ceil), shadeTop = Math.min(ceil, z0 + 200);
+          return [...(shadeTop < ceil - 1 ? [ext(x, `el-${x.p.id}~cord`, sq(x.pos, 5), shadeTop, ceil)] : []), ...(shadeTop - z0 > 1 ? [ext(x, `el-${x.p.id}~shade`, sq(x.pos, 150), z0, shadeTop)] : [])];
+        }
         const [p0, p1] = linearEnds(x), L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, n: Pt = [-(p1[1] - p0[1]) / L, (p1[0] - p0[0]) / L], w = x.p.fixture === 'track' ? 20 : 8;
         const band: Pt[] = [[p0[0] + n[0] * w, p0[1] + n[1] * w], [p1[0] + n[0] * w, p1[1] + n[1] * w], [p1[0] - n[0] * w, p1[1] - n[1] * w], [p0[0] - n[0] * w, p0[1] - n[1] * w]];
         return [ext(x, `el-${x.p.id}~line`, band, ceil - (x.p.fixture === 'track' ? 40 : 10), ceil), ...(x.p.fixture === 'track' ? spotsOf(x).map((c, i) => ext(x, `el-${x.p.id}~spot${i + 1}`, sq(c, 40), ceil - 160, ceil - 40)) : [])];
