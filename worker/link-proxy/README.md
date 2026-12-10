@@ -14,6 +14,12 @@ page source (Ctrl+U, select all, copy) or to fill the details by hand.
 
 ## Deploy (owner's Cloudflare account, free plan)
 
+Automatic: with the repository secrets `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and
+`CLOUDFLARE_ACCOUNT_ID`, every push to main deploys the Worker and builds the app with its address
+(`.github/workflows/app.yml`, step "Deploy the link reader"). Same secrets as backend phase B0.
+
+By hand:
+
 ```sh
 cd worker/link-proxy
 npx wrangler deploy
