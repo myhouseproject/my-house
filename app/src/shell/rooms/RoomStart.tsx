@@ -12,13 +12,16 @@ import { bindUndo } from '../undoBind';
 import { roomsOf } from '../typeTemplates';
 import type { StringKey } from '../i18n';
 import { roomKind } from './kinds';
-import { planIsEmpty, planUseRoom, roomSettingsOf } from './plan';
-import { SHAPES, SHAPE_CUTS, area_m2, defaultSpec, docToSpec, outline, specCommands, specToDoc, validateSpec, wallLetter, wallsOf, type RoomSpec, type ShapeId } from './shapes';
+import { lockedTo, planIsEmpty, planUseRoom, roomSettingsOf } from './plan';
+import { inspirationCommands, inspirationSpec, inspirationsFor, type Inspiration } from './inspirations';
+import { BUILTIN as FURNITURE } from '../../types/furnishing/model';
+import { styleById } from '../../kernel/interiors/styles';
+import { ROOM_WALL, SHAPES, SHAPE_CUTS, area_m2, defaultSpec, docToSpec, outline, setTurn, specCommands, specToDoc, turnsOf, validateSpec, wallLetter, wallsOf, type RoomSpec, type ShapeId } from './shapes';
 
-type Step = 'choose' | 'shape' | 'cells' | 'use';
+type Step = 'choose' | 'shape' | 'cells' | 'use' | 'inspire';
 
 export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) {
-  const { t, snap, runtime, registry, navigate } = useShell();
+  const { t, snap, runtime, registry, navigate, locale } = useShell();
   const toast = useToast();
   const state = snap.current!;
   const lc = state.components[tool];
@@ -32,7 +35,8 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
   const ws = state.workspace.id;
   const tt = (k: string, v?: Record<string, string | number>) => t(k as StringKey, v);
   /** Shapes and sizes build on the room's own floor only while nothing is drawn there. */
-  const canBuild = !!settings?.plan && planIsEmpty(state, settings.plan);
+  const locked = !!lockedTo(lc?.component.settings);
+  const canBuild = !locked && !!settings?.plan && planIsEmpty(state, settings.plan);
 
   const build = async () => {
     if (!canBuild || !settings?.plan || Object.keys(validateSpec(spec)).length) return;
@@ -45,16 +49,32 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
 
+  const inspirations = inspirationsFor(settings?.kind).filter(x => (lc?.component.type.id === 'myhouse.kitchen' ? !!x.runs : lc?.component.type.id === 'myhouse.furnishing' ? !!x.items : false));
+  const useInspiration = async (x: Inspiration) => {
+    if (!canBuild || !settings?.plan || !lc) return;
+    setBusy(true);
+    try {
+      await registry.get('myhouse.floorplan')?.loadCommands?.();
+      await registry.get(lc.component.type.id)?.loadCommands?.();
+      const sizes = Object.fromEntries(FURNITURE.map(c => [c.key, c.size]));
+      const label = t('room.insp.done', { name: x.name[locale] });
+      const taken = JSON.stringify(lc.parts).match(/"id":"[A-Za-z][A-Za-z0-9_.-]*"/g)?.map(m => m.slice(6, -1)) ?? [];
+      runtime.transact(label, inspirationCommands(x, { ws, plan: settings.plan, tool, toolType: lc.component.type.id, name, settings, sizes, taken }) as never);
+      toast({ text: label, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
+      onClose();
+    } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
+  };
+
   const options: { id: Step | 'draw' | 'inspire'; icon: string; title: string; text: string; disabled?: boolean }[] = [
     { id: 'shape', icon: 'M4 4h10v6h6v10H4z', title: t('room.opt.shape'), text: t('room.opt.shapeD'), disabled: !canBuild },
     { id: 'cells', icon: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14', title: t('room.opt.cells'), text: t('room.opt.cellsD'), disabled: !canBuild },
-    { id: 'draw', icon: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', title: t('room.opt.draw'), text: t('room.opt.drawD'), disabled: !settings?.plan },
-    { id: 'use', icon: 'M3 3h8v8H3zM13 13h8v8h-8zM11 7h6v6', title: t('room.opt.use'), text: t('room.opt.useD') },
-    { id: 'inspire', icon: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8 9.5 8z', title: t('room.opt.inspire'), text: t('room.opt.inspireD'), disabled: true },
+    { id: 'draw', icon: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', title: t('room.opt.draw'), text: t('room.opt.drawD'), disabled: locked || !settings?.plan },
+    { id: 'use', icon: 'M3 3h8v8H3zM13 13h8v8h-8zM11 7h6v6', title: t('room.opt.use'), text: t('room.opt.useD'), disabled: locked },
+    { id: 'inspire', icon: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8 9.5 8z', title: t('room.opt.inspire'), text: t('room.opt.inspireD'), disabled: !canBuild || !inspirations.length },
   ];
   const choose = (id: (typeof options)[number]['id']) => {
     if (id === 'draw') { onClose(); if (settings?.plan) navigate(R.component(ws, settings.plan)); return; }
-    if (id === 'shape' || id === 'cells' || id === 'use') setStep(id);
+    if (id === 'shape' || id === 'cells' || id === 'use' || id === 'inspire') setStep(id);
   };
 
   const footer = step === 'choose'
@@ -71,7 +91,7 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
         <div className="sh-rs-options" role="list">
           {options.map(o => (
             <div key={o.id} role="listitem">
-              <button type="button" className={cx('sh-rs-option', o.id === 'inspire' && 'is-later')} disabled={o.disabled} data-testid={`room-opt-${o.id}`} onClick={() => choose(o.id)}>
+              <button type="button" className="sh-rs-option" disabled={o.disabled} data-testid={`room-opt-${o.id}`} onClick={() => choose(o.id)}>
                 <span className="sh-rs-option__icon" aria-hidden="true"><Icon d={o.icon} size={22} /></span>
                 <span className="sh-rs-option__title">{o.title}</span>
                 <span className="ds-hint">{o.text}</span>
@@ -99,9 +119,67 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
 
       {step === 'cells' && <SpecEditor spec={spec} onChange={setSpec} />}
 
+      {step === 'inspire' && <>
+        <p className="ds-hint sh-rs-lead">{t('room.insp.lead')}</p>
+        {!inspirations.length && <p className="ds-hint">{t('room.insp.none')}</p>}
+        <div className="sh-rs-shapes" role="list">
+          {inspirations.map(x => (
+            <div key={x.id} role="listitem">
+              <button type="button" className="sh-rs-shape" disabled={busy} data-testid={`room-insp-${x.id}`} onClick={() => { void useInspiration(x); }}>
+                <ShapePreview spec={inspirationSpec(x, name)} w={150} h={110} plain />
+                <span className="sh-rs-option__title">{x.name[locale]}</span>
+                <span className="ds-hint">{styleById(x.style)?.name[locale]} · {x.lead[locale]}</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      </>}
+
       {step === 'use' && <UseRoom tool={tool} own={settings?.plan} onDone={onClose} />}
     </Dialog>
   );
+}
+
+// ---------- the wall table (feature 1): length, angle, height, thickness per wall ----------
+/** Editing a length or an angle turns the room into a custom shape; the last wall closes the outline (shown as auto).
+ *  Height and thickness are per wall; empty = the room's ceiling / the 12 cm partition. */
+function WallTable({ spec, onChange }: { spec: RoomSpec; onChange(s: RoomSpec): void }) {
+  const { t } = useShell();
+  const tt = (k: string, v?: Record<string, string | number>) => t(k as StringKey, v);
+  const turns = turnsOf(spec), n = turns.length, errs = validateSpec(spec);
+  const cm = (mm: number) => String(Math.round(mm / 10));
+  const prop = (i: number, k: 'height' | 'thickness', v: string) => {
+    const props = Array.from({ length: n }, (_, j) => spec.wallProps?.[j] ?? null);
+    const cur = { ...(props[i] ?? {}) }; const x = Number(v);
+    if (v.trim() === '' || !Number.isFinite(x)) delete cur[k]; else cur[k] = Math.round(x * 10);
+    props[i] = Object.keys(cur).length ? cur : null;
+    onChange({ ...spec, wallProps: props.some(Boolean) ? props : undefined });
+  };
+  const cell = (label: string, value: string, on: (v: string) => void, opts: { auto?: boolean; suffix: string; placeholder?: string; testid: string }) => (
+    <Input label={label} hideLabel type="number" inputMode="decimal" suffix={opts.suffix} value={value} placeholder={opts.placeholder} disabled={opts.auto} data-testid={opts.testid}
+      onChange={e => on(e.target.value)} />
+  );
+  return <>
+    <table className="sh-rs-walls" data-testid="room-walls">
+      <caption className="ds-sr">{t('room.wallsTitle')}</caption>
+      <thead><tr><th scope="col">{t('room.wallCol')}</th><th scope="col">{t('room.lengthCol')}</th><th scope="col">{tt('room.angleCol')}</th><th scope="col">{tt('room.heightCol')}</th><th scope="col">{tt('room.thickCol')}</th></tr></thead>
+      <tbody>{turns.map((w, i) => {
+        const L = wallLetter(i), auto = i === n - 1;   // the last wall closes the outline
+        const angleAuto = i >= n - 2;                  // both corners of the closing wall follow from the others
+        return (
+          <tr key={L}>
+            <th scope="row">{L}{spec.door?.wall === i ? ' 🚪' : ''}{spec.window?.wall === i ? ' ▭' : ''}</th>
+            <td>{cell(tt('room.f.wallLen', { w: L }), cm(w.len), v => { const x = Number(v); if (Number.isFinite(x) && x > 0) onChange(setTurn(spec, i, { len: Math.round(x * 10) })); }, { auto, suffix: 'cm', testid: `room-wall-len-${L}` })}</td>
+            <td>{cell(tt('room.f.wallAngle', { w: L }), String(Math.round(w.angle * 10) / 10), v => { const x = Number(v); if (Number.isFinite(x) && x > 0 && x < 360) onChange(setTurn(spec, i, { angle: x })); }, { auto: angleAuto, suffix: '°', testid: `room-wall-angle-${L}` })}</td>
+            <td>{cell(tt('room.f.wallHeight', { w: L }), spec.wallProps?.[i]?.height !== undefined ? cm(spec.wallProps[i]!.height!) : '', v => prop(i, 'height', v), { suffix: 'cm', placeholder: cm(spec.ceiling + 250), testid: `room-wall-h-${L}` })}</td>
+            <td>{cell(tt('room.f.wallThick', { w: L }), spec.wallProps?.[i]?.thickness !== undefined ? cm(spec.wallProps[i]!.thickness!) : '', v => prop(i, 'thickness', v), { suffix: 'cm', placeholder: cm(ROOM_WALL.thickness), testid: `room-wall-t-${L}` })}</td>
+          </tr>
+        );
+      })}</tbody>
+    </table>
+    {(errs.turns || errs.wallProps) && <Banner tone="warning" glyph="⚠">{[errs.turns, errs.wallProps].filter(Boolean).map(k => tt(k!)).join(' ')}</Banner>}
+    <p className="ds-hint">{tt('room.wallsHint')}</p>
+  </>;
 }
 
 // ---------- sizes in cells, or as YAML ----------
@@ -136,11 +214,12 @@ function SpecEditor({ spec, onChange }: { spec: RoomSpec; onChange(s: RoomSpec):
           <div className="sh-rs-cells" data-testid="room-cells">
             <Input label={t('room.f.name')} value={spec.name} onChange={e => set({ name: e.target.value })} />
             <Select label={t('room.f.shape')} value={spec.shape} onChange={v => {
-              const sh = v as ShapeId, d = defaultSpec(spec.name, sh, [spec.width, spec.length], spec.ceiling);
-              onChange({ ...d, door: spec.door && d.door, window: spec.window && d.window });
-            }} options={SHAPES.map(sh => ({ value: sh, label: tt(`room.shape.${sh}`) }))} />
-            <div className="sh-rs-cells__row">{num(t('room.f.width'), 'width')}{num(t('room.f.length'), 'length')}</div>
-            {SHAPE_CUTS[spec.shape].length > 0 && <div className="sh-rs-cells__row">
+              const sh = v as ShapeId; if (sh === 'custom') return;
+              const d = defaultSpec(spec.name, sh, [spec.width, spec.length], spec.ceiling);
+              onChange({ ...d, door: spec.door && d.door, window: spec.window && d.window, ...(spec.wallProps && wallsOf(d).length === wallsOf(spec).length ? { wallProps: spec.wallProps } : {}) });
+            }} options={[...SHAPES, ...(spec.shape === 'custom' ? ['custom' as const] : [])].map(sh => ({ value: sh, label: tt(`room.shape.${sh}`) }))} />
+            {spec.shape !== 'custom' && <div className="sh-rs-cells__row">{num(t('room.f.width'), 'width')}{num(t('room.f.length'), 'length')}</div>}
+            {spec.shape !== 'custom' && SHAPE_CUTS[spec.shape].length > 0 && <div className="sh-rs-cells__row">
               {SHAPE_CUTS[spec.shape].includes('cutW') && num(t('room.f.cutW'), 'cutW')}
               {SHAPE_CUTS[spec.shape].includes('cutL') && num(t('room.f.cutL'), 'cutL')}
             </div>}
@@ -173,13 +252,7 @@ function SpecEditor({ spec, onChange }: { spec: RoomSpec; onChange(s: RoomSpec):
       <div className="sh-rs-spec__side">
         <ShapePreview spec={spec} w={380} h={290} />
         <p className="sh-rs-area">{t('room.area', { a: area_m2(spec).toFixed(2) })}</p>
-        <table className="sh-rs-walls">
-          <caption className="ds-sr">{t('room.wallsTitle')}</caption>
-          <thead><tr><th scope="col">{t('room.wallCol')}</th><th scope="col">{t('room.lengthCol')}</th></tr></thead>
-          <tbody>{walls.map((w, i) => (
-            <tr key={w.letter}><th scope="row">{w.letter}</th><td>{(w.length / 10).toFixed(0)} cm{spec.door?.wall === i ? ` · ${t('room.f.door')}` : ''}{spec.window?.wall === i ? ` · ${t('room.f.window')}` : ''}</td></tr>
-          ))}</tbody>
-        </table>
+        <WallTable spec={spec} onChange={onChange} />
       </div>
     </div>
   );

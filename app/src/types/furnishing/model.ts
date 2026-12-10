@@ -96,6 +96,8 @@ export const Settings = z.object({
   swingChecks: z.boolean().default(true),
   /** A stretchable item dropped against a wall fills the free run of the wall at once (feature 8). */
   autoFit: z.boolean().default(true),
+  /** Interior style (feature 3, kernel/interiors/styles.ts): 3D colours, built-in materials, generic price level. */
+  style: z.string().max(40).optional(),
 });
 
 export const FurnishingPart = z.object({

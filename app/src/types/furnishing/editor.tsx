@@ -15,6 +15,7 @@ import { nudgeStep, snapPlacement } from './snap';
 import { FUNCTIONS, FUNCTION_LABEL, type RoomFunction, furnishRoom, guessFunction } from './furnish';
 import type { RoomGeo } from './kit';
 import { money, priceChip, priceTotal } from './price';
+import { STYLES, styleById } from '../../kernel/interiors/styles';
 
 const chipOf = (c: Category) => (c === 'sanitary' ? 'fixtures' : c === 'appliance' || c === 'kitchen' ? 'appliances' : 'furniture');
 const CHIPS = [{ value: 'furniture', label: 'Furniture' }, { value: 'fixtures', label: 'Fixtures' }, { value: 'appliances', label: 'Appliances' }];
@@ -36,6 +37,12 @@ export default function FurnishingEditor(props: EditorProps) {
     if (readOnly) return false;
     if (props.transact) { props.transact(label, places.map(p => ({ type: 'furnishing.place', target: `${component.component.workspace}/${component.component.id}`, payload: p as Json }))); return true; }
     const g = `furnish-${Date.now()}`; for (const p of places) grouped('furnishing.place', p, g, label); return !!frame;
+  };
+  // several commands as ONE changeset (style change re-applies built-in materials)
+  const many = (label: string, cmds: { type: string; payload: unknown }[]) => {
+    if (readOnly || !cmds.length) return;
+    if (props.transact) { props.transact(label, cmds.map(c => ({ type: c.type, target: `${component.component.workspace}/${component.component.id}`, payload: c.payload as Json }))); return; }
+    const g = `many-${Date.now()}`; for (const c of cmds) grouped(c.type, c.payload, g, label);
   };
   const nameOf = (r: Resolved) => r.item.label ?? `${r.cat.name.en} ${r.item.id}`;
   const byId = (id: string) => a.resolved.find(r => r.item.id === id);
@@ -101,9 +108,9 @@ export default function FurnishingEditor(props: EditorProps) {
     replaceChip: id => { const r = byId(id); return r ? chipOf(r.cat.category) : undefined; },
     remove: id => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.remove', { id }, `Delete ${nameOf(r)}`); return ok(`${nameOf(r)} deleted.`); },
     duplicate: id => { const r = byId(id); if (!r) return fail('That element is gone.'); const nid = nextId(part.items); run('furnishing.duplicate', { id, shift: r.cat.size.w }, `Duplicate ${nameOf(r)}`); return ok(`${nameOf(r)} duplicated.`, nid); },
-    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} room={room} readOnly={ctx.readOnly} run={run} placeMany={placeMany} />,
+    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps part={part} a={a} room={room} readOnly={ctx.readOnly} run={run} placeMany={placeMany} many={many} />,
     partSubtitle: 'Furniture and fixtures of this part',
-    facts: [{ id: 'price', text: priceChip(priceTotal(a, room?.id)) }, { id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
+    facts: [{ id: 'price', text: priceChip(priceTotal(a, room?.id, styleById(part.settings.style)?.priceFactor)) }, { id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
     summary: `Furniture plan: ${a.ctx.rooms.length} rooms, ${part.items.length} elements, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
     overlay: px => <g className="fu-req" aria-hidden="true">{a.resolved.filter(r => r.placed).flatMap(r => r.cat.services.map((s, i) => { const p = servicePoint(r, s); return <circle key={`${r.item.id}-${i}`} cx={p[0]} cy={p[1]} r={px(4)} fill="#fff" stroke="#6D28D9" strokeWidth={px(1)} />; }))}</g>,
   };
@@ -153,11 +160,12 @@ function ItemProps({ r, a, catalog, readOnly, mode, run }: { r: Resolved; a: Ana
   </>;
 }
 
-function PartProps({ part, a, room, readOnly, run, placeMany }: { part: FurnishingPart; a: ReturnType<typeof analyze>; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void; placeMany(label: string, places: unknown[]): boolean }) {
+function PartProps({ part, a, room, readOnly, run, placeMany, many }: { part: FurnishingPart; a: ReturnType<typeof analyze>; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void; placeMany(label: string, places: unknown[]): boolean; many(label: string, cmds: { type: string; payload: unknown }[]): void }) {
   return <>
     <StateView kind="nothing-selected" compact />
     {room && <FurnishRoom key={room.id} part={part} a={a} room={room} readOnly={readOnly} placeMany={placeMany} />}
-    <PriceSection a={a} room={room} readOnly={readOnly} run={run} />
+    <StylePicker part={part} a={a} readOnly={readOnly} many={many} />
+    <PriceSection a={a} room={room} factor={styleById(part.settings.style)?.priceFactor} readOnly={readOnly} run={run} />
     <PropsSection tier="main" title="Checks">
       <Checkbox label="Check door swings" checked={part.settings.swingChecks} disabled={readOnly} onChange={v => run('furnishing.setSettings', { swingChecks: v }, 'Door swing checks')} />
       <NumberField label="Keep clear in front of doors" value={part.settings.doorZone_mm} min={0} disabled={readOnly} onCommit={v => run('furnishing.setSettings', { doorZone_mm: v }, 'Door zone')} />
@@ -170,10 +178,32 @@ function PartProps({ part, a, room, readOnly, run, placeMany }: { part: Furnishi
   </>;
 }
 
+/** Pick a style first (feature 3): colours in 3D, materials of built-ins (also re-applied to built-ins placed with the
+ *  previous style's words), generic price level, and what "Furnish this room" places. One undo step. */
+function StylePicker({ part, a, readOnly, many }: { part: FurnishingPart; a: Analysis; readOnly: boolean; many(label: string, cmds: { type: string; payload: unknown }[]): void }) {
+  const cur = styleById(part.settings.style);
+  const pick = (id: string) => {
+    const next = styleById(id);
+    const cmds: { type: string; payload: unknown }[] = [{ type: 'furnishing.setSettings', payload: { style: next ? next.id : null } }];
+    // built-ins still carrying the old style's words (or none) follow the new style; hand-typed materials stay
+    if (next) for (const r of a.resolved) {
+      const b = r.cat.builtin; if (!b) continue;
+      const styled = (v: string | undefined) => v === undefined || (cur ? v === cur.materials.fronts || v === cur.materials.carcass : false);
+      if (styled(b.fronts) && styled(b.carcass)) cmds.push({ type: 'furnishing.setBuiltin', payload: { id: r.item.id, builtin: { ...b, fronts: next.materials.fronts, carcass: next.materials.carcass } } });
+    }
+    many(next ? `Style: ${next.name.en}` : 'No style', cmds);
+  };
+  return <PropsSection tier="main" title={`Style${cur ? `: ${cur.name.en}` : ''}`}>
+    <Select label="Style" value={cur?.id ?? ''} disabled={readOnly} onChange={pick}
+      options={[{ value: '', label: 'No style' }, ...STYLES.map(s => ({ value: s.id, label: `${s.name.en} – ${s.lead.en}` }))]} />
+    {cur && <p className="ik-muted">Fronts {cur.materials.fronts.toLowerCase()}, wood {cur.materials.carcass.toLowerCase()}, floor {cur.materials.floor.toLowerCase()}, walls {cur.materials.walls.toLowerCase()}.{cur.priceFactor !== 1 ? ` Generic prices × ${String(cur.priceFactor).replace('.', ',')}.` : ''}</p>}
+  </PropsSection>;
+}
+
 /** Live price (feature 6): total by category for the room (or all rooms) and a price field for each product that has
  *  none (stored as a project product with that price, used by this total). */
-function PriceSection({ a, room, readOnly, run }: { a: Analysis; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
-  const t = priceTotal(a, room?.id);
+function PriceSection({ a, room, factor, readOnly, run }: { a: Analysis; room?: RoomGeo; factor?: number; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+  const t = priceTotal(a, room?.id, factor);
   if (!t.lines.length) return null;
   const missing = [...new Map(t.unpriced.map(l => [l.product, l])).values()];
   return <PropsSection tier="main" title={`Price${room ? ` – ${roomLabel(room)}` : ''}: ${money(t.total)}`}>
@@ -190,7 +220,7 @@ function FurnishRoom({ part, a, room, readOnly, placeMany }: { part: FurnishingP
   const go = () => {
     if (!fn) return;
     const used = part.items.map(i => ({ id: i.id }));
-    const res = furnishRoom(a, room, fn, () => { const id = nextId(used as never); used.push({ id }); return id; }, part.settings.doorZone_mm);
+    const res = furnishRoom(a, room, fn, () => { const id = nextId(used as never); used.push({ id }); return id; }, part.settings.doorZone_mm, styleById(part.settings.style));
     const label = `Furnish ${roomLabel(room)} as ${FUNCTION_LABEL[fn].toLowerCase()}`;
     const oneStep = res.places.length ? placeMany(label, res.places) : false;
     const unknown = res.openingsUnknown ? ' Door and window positions are not known (connect the floor plan level) – check nothing blocks them.' : '';

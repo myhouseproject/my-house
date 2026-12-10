@@ -25,7 +25,7 @@ Adds:
   it differs from the level). YAML gets `walls: [{len, angle, height, thickness}]` for custom shapes.
 - Not now: curved walls, sloped ceilings (roof windows exist in Building).
 
-Status: planned; builds on PR 128 once merged.
+Status: built (PR B). Custom shape from the wall table; last wall closes the room; per-wall height/thickness become `floorplan.setWallHeights` / `setThickness`.
 
 ## 2. Simple step flow: Start → Shape → Furnish → View
 
@@ -40,7 +40,7 @@ A thin guide over the editors for a room item, not a new editor.
 - Fixes the open issue from PR 128: a room-only workspace no longer shows "Next step: Plot" – a workspace whose items
   are all rooms gets the stage set `room` (Shape, Furnish, View).
 
-Status: planned.
+Status: built (PR B). Step bar `shell/rooms/RoomStepsBar.tsx`; View creates "<Room> · 3D" (building model fed by the room's floor plan and furniture). Stage set `room` (Shape, Furnish, View); a workspace whose parts all sit in room folders uses it even if 'new-house' was recorded.
 
 ## 3. Pick a style first
 
@@ -55,7 +55,7 @@ Status: planned.
   front and worktop colours; finishes get the floor and wall colours of the style for that room.
 - Not now: shop-specific product ranges per style (comes with E35 feeds).
 
-Status: planned.
+Status: built (PR B) for Furniture and Kitchen (styles in `kernel/interiors/styles.ts`). Finishes (floor/wall colours on the model) not yet: the room's own floor plan has no finishes part; comes with the Cladding link.
 
 ## 4. Scan, photo or plan into an editable room
 
@@ -98,7 +98,7 @@ Status: planned. Offline brief buildable now; AI brief needs a key (ask).
 - Style price level (§3) applies to generic prices only; real products keep their own price.
 - Settings: currency from the price (PLN default), show/hide the chip (density Basic shows it).
 
-Status: planned.
+Status: built (PR 129): Furniture chip + Price section; Kitchen estimate per metre with own rates.
 
 ## 7. Locked room templates / inspiration library
 
@@ -111,7 +111,7 @@ Status: planned.
   with a banner "From the inspiration ‹name› – Unlock to change". Unlock is one click and stays in History.
 - Own templates: "Save as inspiration" on any room stores its draft in the browser's library (local, private).
 
-Status: planned.
+Status: built (PR B): 6 inspirations (`shell/rooms/inspirations.ts`) in the room start view for furniture and kitchen rooms; "Save as inspiration" not yet.
 
 ## 8. Auto-fit for every wall item
 
@@ -126,7 +126,7 @@ Extends built-ins' Fit to wall (Interior 1) to every wall-mounted or against-the
   remark when the span becomes smaller than the item's minimum).
 - Settings: magnetic snap on/off, margin (default 50 mm).
 
-Status: planned.
+Status: built (PR 129). Kitchen runs keep their module widths (no stretch).
 
 ## 9. Share by link or code without an account
 

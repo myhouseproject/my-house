@@ -10,6 +10,7 @@ import { Drawing2DView, FocusMark, IK_ICON, type IkAdapter, type IkCaps, type Ik
 import { type Analysis, type LRun, type LUnit, analyze } from './compute';
 import { type Pt, centroid, dot, nearestWall, roomAt, sub } from './kit';
 import { roomForPurpose } from './rooms';
+import { STYLES, styleById } from '../../kernel/interiors/styles';
 import { RATE_KEYS, DEFAULT_RATES, kitchenChip, kitchenPrice, money, rateLabel } from './price';
 import { type KitchenPart, MODULE_WIDTHS, PART, UNIT_LABEL, UPPER_TYPES, type UnitType, allIds, nextId } from './model';
 
@@ -19,7 +20,7 @@ const CHIPS = [{ value: 'cabinets', label: 'Cabinets' }, { value: 'appliances', 
 const CAPS: IkCaps = { move: true, rotate: 'Kitchen units always face the room from their wall.', mirror: 'Kitchen units have no left or right hand here – change the hinge side with the supplier.', replace: true, duplicate: true };
 const fmt = (v: number) => String(Math.round(v));
 const rowOf = (t: UnitType) => (UPPER_TYPES.includes(t) && t !== 'filler' ? 'upper' as const : 'base' as const);
-const SETTINGS: [Exclude<keyof KitchenPart['settings'], 'prices'>, string][] = [['plinth', 'Plinth'], ['body', 'Base unit body'], ['worktop', 'Worktop thickness'], ['upperBottom', 'Wall units – bottom'], ['tallHeight', 'Tall unit body'], ['clearanceFront', 'Free in front of the run']];
+const SETTINGS: [Exclude<keyof KitchenPart['settings'], 'prices' | 'style'>, string][] = [['plinth', 'Plinth'], ['body', 'Base unit body'], ['worktop', 'Worktop thickness'], ['upperBottom', 'Wall units – bottom'], ['tallHeight', 'Tall unit body'], ['clearanceFront', 'Free in front of the run']];
 
 export default function KitchenEditor(props: EditorProps) {
   const { component, inputs, outputs, dispatch } = props;
@@ -161,6 +162,10 @@ function UnitProps({ x, lr, readOnly, mode, run }: { x: LUnit; lr: LRun; readOnl
 function KitchenPriceSection({ part, a, readOnly, run }: { part: KitchenPart; a: Analysis; readOnly: boolean; run(type: string, p: unknown, l?: string): void }) {
   const p = kitchenPrice(a);
   return <>
+    <PropsSection tier="more" kind="kitchen-style" title="Style" marked={!!part.settings.style}>
+      <Select label="Style" value={styleById(part.settings.style)?.id ?? ''} disabled={readOnly} onChange={v => run('kitchen.setSettings', { style: v }, v ? `Style: ${styleById(v)?.name.en}` : 'No style')}
+        options={[{ value: '', label: 'No style' }, ...STYLES.map(s => ({ value: s.id, label: `${s.name.en} – fronts ${s.materials.fronts.toLowerCase()}, worktop ${s.materials.worktop.toLowerCase()}` }))]} />
+    </PropsSection>
     <PropsSection tier="main" title={`Price estimate: ${money(p.total)}`}>
       {p.byType.length ? <ul>{p.byType.map(x => <li key={x.key}><span>{rateLabel(x.key)}{x.count ? ` (${x.count})` : ''}</span><span>{money(x.total)}</span></li>)}</ul> : <p className="ik-muted">No units yet.</p>}
       <p className="ik-muted">Carcasses, fronts, appliance housings and worktop at mid-range rates, not the appliances themselves. Set your own rates in More.</p>

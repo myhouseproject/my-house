@@ -21,13 +21,13 @@ export const PlacePayload = z.object({
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/).optional(),
   product: z.string().min(1), room: z.string().min(1), label: z.string().optional(),
   host: Host.optional(), at: Pt.optional(), rot: z.number().finite().optional(), z: z.number().finite().nonnegative().optional(),
-  size: Size.optional(), status: Status.optional(), fit: z.literal('wall').optional(),
+  size: Size.optional(), status: Status.optional(), fit: z.literal('wall').optional(), builtin: Builtin.optional(),
 }).refine(p => !!p.host || !!p.at, 'host or at is required');
 export type PlacePayload = z.infer<typeof PlacePayload>;
 
 const toItem = (p: PlacePayload, id: string): Item => Item.parse({
   id, product: p.product, room: p.room, ...(p.label ? { label: p.label } : {}), ...(p.host ? { host: p.host } : {}), ...(p.at && !p.host ? { at: [q(p.at[0]), q(p.at[1])] } : {}),
-  rot: p.rot ?? 0, ...(p.z !== undefined ? { z: q(p.z) } : {}), ...(p.size ? { size: p.size } : {}), status: p.status ?? 'project', ...(p.fit && p.host ? { fit: p.fit } : {}),
+  rot: p.rot ?? 0, ...(p.z !== undefined ? { z: q(p.z) } : {}), ...(p.size ? { size: p.size } : {}), status: p.status ?? 'project', ...(p.fit && p.host ? { fit: p.fit } : {}), ...(p.builtin ? { builtin: p.builtin } : {}),
 });
 
 export const place = defineCommand({
@@ -192,10 +192,13 @@ export const importItems = defineCommand({
 });
 
 export const setSettings = defineCommand({
-  type: 'furnishing.setSettings', schema: z.object({ doorZone_mm: z.number().finite().nonnegative().optional(), swingChecks: z.boolean().optional(), autoFit: z.boolean().optional() }),
+  type: 'furnishing.setSettings', schema: z.object({ doorZone_mm: z.number().finite().nonnegative().optional(), swingChecks: z.boolean().optional(), autoFit: z.boolean().optional(), style: z.string().max(40).nullable().optional() }),
   describe: { pl: 'Ustawienia kontroli', en: 'Check settings' },
-  update(_c, parts, p) { const part = read(parts); return write(parts, { ...part, settings: { ...part.settings, ...p } }); },
-  examples: () => [{ doorZone_mm: 300 }, { swingChecks: false }],
+  update(_c, parts, p) {
+    const part = read(parts); const { style, ...rest } = p; const { style: _s, ...keep } = part.settings;
+    return write(parts, { ...part, settings: { ...(style === undefined ? part.settings : keep), ...rest, ...(style ? { style } : {}) } });
+  },
+  examples: () => [{ doorZone_mm: 300 }, { swingChecks: false }, { style: 'japandi' }, { style: null }],
 });
 
 /** "Fit to wall": the editor measures the free run of the wall (furnishing/compute freeSpan) and stores the result –
