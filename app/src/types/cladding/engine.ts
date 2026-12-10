@@ -189,6 +189,79 @@ export function projectPoints(rec: SurfaceRec, pts: readonly { urn: string; kind
   return out;
 }
 
+/** A fixture or piece of furniture seen on a surface (owner request 2026-12-10: see where grout lines fall against the
+ *  vanity, the WC, the bath, the glass screen): on the floor its plan footprint, on a wall its front view (u range of
+ *  the footprint × its height) when it stands within `near_mm` of the wall. Ceilings show nothing. */
+export interface SurfaceFixture { urn: string; label: string; outline: Ring; hung: boolean; u0: number; u1: number; v0: number; v1: number }
+type LoosePlacement = { urn: string; label?: string; product?: string; transform: { x_mm: number; y_mm: number; z_mm?: number; rotDeg?: number }; footprint?: [number, number][]; size_mm?: { w: number; d: number; h: number } };
+export function fixturesOn(rec: SurfaceRec, inputs: ResolvedInputs | undefined, near_mm = 120): SurfaceFixture[] {
+  const f = rec.frame3d;
+  if (!f || rec.kind === 'ceiling') return [];
+  const pls = (inputs?.placements ?? []).flatMap(x => ((x.payload as { placements?: LoosePlacement[] } | undefined)?.placements ?? []));
+  const n = [f.u[1] * f.v[2] - f.u[2] * f.v[1], f.u[2] * f.v[0] - f.u[0] * f.v[2], f.u[0] * f.v[1] - f.u[1] * f.v[0]];
+  const nl = Math.hypot(n[0], n[1], n[2]) || 1;
+  const proj = (x: number, y: number, z: number) => { const d = [x - f.origin[0], y - f.origin[1], z - f.origin[2]]; return { u: d[0] * f.u[0] + d[1] * f.u[1] + d[2] * f.u[2], v: d[0] * f.v[0] + d[1] * f.v[1] + d[2] * f.v[2], w: (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / nl }; };
+  const b = bboxOf(rec.outline);
+  const out: SurfaceFixture[] = [];
+  for (const p of pls) {
+    const fp = p.footprint ?? (p.size_mm ? rectFootprint([p.transform.x_mm, p.transform.y_mm], p.size_mm.w, p.size_mm.d, p.transform.rotDeg ?? 0) : undefined);
+    if (!fp || fp.length < 3) continue;
+    const z0 = p.transform.z_mm ?? 0, z1 = z0 + (p.size_mm?.h ?? 0);
+    const label = p.label ?? p.urn.split('#').pop() ?? 'fixture';
+    if (rec.kind === 'floor') {
+      const ring = fp.map(q => { const r = proj(q[0], q[1], 0); return [r1(r.u), r1(r.v)] as [number, number]; });
+      const rb = bboxOf(ring);
+      if (rb[2] < b[0] || rb[0] > b[2] || rb[3] < b[1] || rb[1] > b[3]) continue;
+      out.push({ urn: p.urn, label, outline: ring, hung: z0 > 50, u0: rb[0], u1: rb[2], v0: rb[1], v1: rb[3] });
+      continue;
+    }
+    if (z1 <= z0) continue;
+    const ps = fp.map(q => proj(q[0], q[1], z0));
+    const w = Math.min(...ps.map(q => Math.abs(q.w)));
+    if (w > near_mm) continue;
+    const u0 = Math.max(b[0], Math.min(...ps.map(q => q.u))), u1 = Math.min(b[2], Math.max(...ps.map(q => q.u)));
+    const zv = (z: number) => proj(fp[0][0], fp[0][1], z).v;
+    const v0 = Math.max(b[1], Math.min(zv(z0), zv(z1))), v1 = Math.min(b[3], Math.max(zv(z0), zv(z1)));
+    if (u1 - u0 < 1 || v1 - v0 < 1) continue;
+    out.push({ urn: p.urn, label, outline: [[r1(u0), r1(v0)], [r1(u1), r1(v0)], [r1(u1), r1(v1)], [r1(u0), r1(v1)]], hung: z0 > 50, u0: r1(u0), u1: r1(u1), v0: r1(v0), v1: r1(v1) });
+  }
+  return out;
+}
+const rectFootprint = (c: [number, number], w: number, d: number, deg: number): [number, number][] => {
+  const r = (deg * Math.PI) / 180, co = Math.cos(r), si = Math.sin(r);
+  return ([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]] as [number, number][]).map(([x, y]) => [c[0] + x * co - y * si, c[1] + x * si + y * co]);
+};
+
+/** Grout lines that run close to a fixture edge (a thin sliver of tile or a joint right at the edge looks wrong):
+ *  for every vertical / horizontal joint of the layout, the distance to the fixture's side edges and top. */
+export interface JointNear { urn: string; label: string; edge: 'left' | 'right' | 'top' | 'bottom'; gap_mm: number; at: number }
+export function jointsNearFixtures(layout: SurfaceLayout | undefined, fixtures: readonly SurfaceFixture[], within_mm = 40, outline?: Ring): JointNear[] {
+  if (!layout) return [];
+  const us = new Set<number>(), vs = new Set<number>();
+  const sb = outline ? bboxOf(outline) : undefined, edge = 25;
+  const onBorder = (x: number, lo: number | undefined, hi: number | undefined) => lo !== undefined && hi !== undefined && (Math.abs(x - lo) <= edge || Math.abs(x - hi) <= edge);
+  for (const band of layout.bands) for (const pc of band.pieces) {
+    if (!pc.full) continue;
+    const pb = bboxOf(pc.shape.outer);
+    for (const x of [pb[0], pb[2]]) if (!onBorder(x, sb?.[0], sb?.[2])) us.add(r1(x));
+    for (const y of [pb[1], pb[3]]) if (!onBorder(y, sb?.[1], sb?.[3])) vs.add(r1(y));
+  }
+  const out: JointNear[] = [];
+  const near = (vals: Set<number>, x: number) => { let best: number | undefined; for (const v of vals) if (best === undefined || Math.abs(v - x) < Math.abs(best - x)) best = v; return best; };
+  for (const fx of fixtures) {
+    const edges: [JointNear['edge'], number, Set<number>][] = [['left', fx.u0, us], ['right', fx.u1, us], ['top', fx.v1, vs], ['bottom', fx.v0, vs]];
+    for (const [side, x, vals] of edges) {
+      // an edge that sits against the wall / floor (the 15 mm of tile and adhesive) is not a joint question
+      if (sb && ((side === 'left' || side === 'right') ? onBorder(x, sb[0], sb[2]) : onBorder(x, sb[1], sb[3]))) continue;
+      const j = near(vals, x);
+      if (j === undefined) continue;
+      const gap = Math.abs(j - x);
+      if (gap > 0.5 && gap <= within_mm) out.push({ urn: fx.urn, label: fx.label, edge: side, gap_mm: r1(gap), at: j });
+    }
+  }
+  return out;
+}
+
 /** Pieces with a service point inside (a cut-out or a drilled hole for the tiler). */
 export function pointsInPieces(layout: SurfaceLayout | undefined, pts: readonly SurfacePoint[]): Map<string, SurfacePoint[]> {
   const m = new Map<string, SurfacePoint[]>();

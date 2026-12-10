@@ -4,7 +4,7 @@ import type { DisplayList, DItem, Layer } from '../../sdk/ui/display';
 import type { P, Piece, Ring, SurfaceLayout } from '../../kernel/tiles';
 import { apply, bboxOf, invert, visibleTile } from '../../kernel/tiles';
 import type { BandDesign, SurfaceDesign } from './model';
-import type { ProductRec, SurfacePoint, SurfaceRec } from './engine';
+import type { JointNear, ProductRec, SurfaceFixture, SurfacePoint, SurfaceRec } from './engine';
 import { findProduct, pointsOn, projectPoints } from './engine';
 import type { ResolvedInputs } from '../../sdk';
 import type { PlacementSet } from '../../contracts/interiors';
@@ -12,9 +12,19 @@ export { projectPoints } from './engine';
 
 export const W = (p: P): P => [p[0], -p[1]];
 export const fromW = (p: P): P => [p[0], -p[1]];
-const ring = (r: Ring) => r.map(W);
+/** Floors and ceilings are drawn as seen from above, like the floor plan (their v runs with the plan's y, which points
+ *  down on screen); walls as elevations from the room (v up). Without this the floor came out mirrored, the entrance
+ *  at the top (owner's bathroom, 2026-12-10). */
+export const asPlan = (rec: { kind: string }) => rec.kind === 'floor' || rec.kind === 'ceiling';
+export const wFor = (rec: { kind: string }): ((p: P) => P) => (asPlan(rec) ? (p: P): P => [p[0], p[1]] : W);
+export const fromWFor = (rec: { kind: string }): ((p: P) => P) => (asPlan(rec) ? (p: P): P => [p[0], p[1]] : fromW);
+/** Screen box (world units) of a surface outline with margins. */
+export function boxFor(rec: SurfaceRec, m: [number, number, number, number] = [450, 300, 450, 450]): [number, number, number, number] {
+  const b = bboxOf(rec.outline);
+  return asPlan(rec) ? [b[0] - m[0], b[1] - m[1], b[2] + m[2], b[3] + m[3]] : [b[0] - m[0], -b[3] - m[1], b[2] + m[2], -b[1] + m[3]];
+}
 
-export const TINT = { cut: '#F5D9A6', small: '#F3B4AA', smallHatch: '#B42318', full: '#F3F0EA', hole: '#FFFFFF', outline: '#1F2937', ghost: '#7C3AED', origin: '#1E4E8C' };
+export const TINT = { cut: '#F5D9A6', small: '#F3B4AA', smallHatch: '#B42318', full: '#F3F0EA', hole: '#FFFFFF', outline: '#1F2937', ghost: '#7C3AED', origin: '#1E4E8C', fixture: '#1E40AF', near: '#C2410C' };
 
 export interface SceneOptions {
   labels: boolean;
@@ -25,6 +35,9 @@ export interface SceneOptions {
   ghost?: { pieces: Piece[]; outline?: Ring; label: string };
   /** Service points on this surface (sockets, outlets) – drawn with their label; pieces they fall in are marked. */
   points?: readonly SurfacePoint[];
+  /** Fixtures and furniture seen on this surface (outline + name), and joints that run close to their edges. */
+  fixtures?: readonly SurfaceFixture[];
+  near?: readonly JointNear[];
 }
 
 /** Snap lines (u and v values) for the start point: outline corners, opening edges and centres, the surface centre,
@@ -55,6 +68,7 @@ function visible(p: Piece, band: BandDesign | undefined, prod: ProductRec | unde
 }
 
 export function buildScene(rec: SurfaceRec, design: SurfaceDesign | undefined, layout: SurfaceLayout | undefined, o: SceneOptions): DisplayList {
+  const W = wFor(rec), ring = (r: Ring) => r.map(W);
   const base: DItem[] = [], joints: DItem[] = [], tiles: DItem[] = [], cuts: DItem[] = [], labels: DItem[] = [], holes: DItem[] = [], dims: DItem[] = [], bands: DItem[] = [];
   for (const s of layout?.region ?? []) base.push({ k: 'path', pts: ring(s.outer), holes: s.holes.map(ring), closed: true, style: { fill: '#FFFFFF' } });
   const b = bboxOf(rec.outline);
@@ -113,15 +127,30 @@ export function buildScene(rec: SurfaceRec, design: SurfaceDesign | undefined, l
     pts.push({ k: 'glyph', id: `point:${q.urn}`, at: W([q.u, q.v]), shape, size: 7, color: '#0F766E', fill: false, label: q.label });
     pts.push({ k: 'text', at: W([q.u + 45, q.v + 45]), text: `${q.label} (${Math.round(q.u)}; h ${Math.round(q.v)})`, size: 10, color: '#0F766E', anchor: 'start', baseline: 'bottom', halo: '#FFFFFF' });
   }
+  const fx: DItem[] = [];
+  for (const f of o.fixtures ?? []) {
+    fx.push({ k: 'path', id: `fixture:${f.urn}`, pts: ring(f.outline), closed: true, style: { fill: 'rgba(30,64,175,0.10)', stroke: TINT.fixture, width: 1.6, ...(f.hung ? { dash: [7, 4] } : {}) } });
+    const w = f.u1 - f.u0, h = f.v1 - f.v0;
+    fx.push({ k: 'text', at: W([(f.u0 + f.u1) / 2, (f.v0 + f.v1) / 2]), text: f.label, size: 11, sizeMm: Math.max(35, Math.min(80, Math.min(w, h) * 0.3)), color: TINT.fixture, weight: 700, anchor: 'middle', baseline: 'middle', halo: '#FFFFFF' });
+  }
+  for (const j of o.near ?? []) {
+    const f = (o.fixtures ?? []).find(x => x.urn === j.urn);
+    if (!f) continue;
+    const vert = j.edge === 'left' || j.edge === 'right';
+    const a: P = vert ? [j.at, f.v0] : [f.u0, j.at], c: P = vert ? [j.at, f.v1] : [f.u1, j.at];
+    fx.push({ k: 'path', pts: [W(a), W(c)], style: { stroke: TINT.near, width: 2.4 } });
+    fx.push({ k: 'text', at: W(vert ? [j.at, f.v1 + 40] : [f.u1 + 40, j.at]), text: `${j.gap_mm} mm`, size: 10, color: TINT.near, weight: 700, anchor: vert ? 'middle' : 'start', baseline: vert ? 'bottom' : 'middle', halo: '#FFFFFF' });
+  }
   const layers: Layer[] = [
     { id: 'base', items: base }, { id: 'joints', items: joints }, { id: 'tiles', items: tiles, pickable: true }, { id: 'cuts', items: cuts, pickable: true },
-    { id: 'holes', items: holes }, { id: 'outline', items: [outline] }, { id: 'bands', items: bands }, { id: 'labels', items: labels }, { id: 'dims', items: dims }, { id: 'points', items: pts }, { id: 'ghost', items: ghost },
+    { id: 'holes', items: holes }, { id: 'fixtures', items: fx }, { id: 'outline', items: [outline] }, { id: 'bands', items: bands }, { id: 'labels', items: labels }, { id: 'dims', items: dims }, { id: 'points', items: pts }, { id: 'ghost', items: ghost },
   ];
   return { layers };
 }
 
 /** Overlay: start point handle with crosshair, offset dimensions from the start corner, snap guides. */
 export function buildOverlay(rec: SurfaceRec, band: BandDesign | undefined, o: { guides: { a: P; b: P; label?: string }[]; dragging: boolean; locale: 'pl' | 'en' }): DisplayList {
+  const W = wFor(rec);
   const items: DItem[] = [];
   if (band && ['tiles', 'boards', 'panel'].includes(band.kind)) {
     const b = bboxOf(rec.outline), [u, v] = band.origin;
