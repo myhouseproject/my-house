@@ -15,6 +15,17 @@ export const ImageRef = z.object({
   camera: z.string().max(80).optional(),                  // camera name at render time (caption)
 });
 export type ImageRef = z.infer<typeof ImageRef>;
+/** An AI image made from the shot's picture (room planner feature 10): the provider redraws the render photo-like
+ *  in a style, keeping its edges. Kept beside the render, never published as the design: it is not to scale. */
+export const AiImage = z.object({
+  blob: z.string().min(1).max(500),
+  width_px: z.number().int().min(16).max(8192), height_px: z.number().int().min(16).max(8192),
+  at: z.string().min(1).max(40),
+  provider: z.string().min(1).max(80),                    // e.g. fal.ai flux-pro/v1/canny
+  style: z.string().max(40).optional(),
+  prompt: z.string().max(2000),
+});
+export type AiImage = z.infer<typeof AiImage>;
 export const Shot = z.object({
   id: Id,
   name: z.string().min(1).max(80),
@@ -24,6 +35,7 @@ export const Shot = z.object({
   options: z.record(z.string()).default({}),              // option group → option (default: the camera's / active)
   tier: z.enum(['desktop', 'phone']).default('desktop'),
   image: ImageRef.optional(),
+  ai: AiImage.optional(),
 });
 export type Shot = z.infer<typeof Shot>;
 export const RenderPart = z.object({
