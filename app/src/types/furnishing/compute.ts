@@ -46,23 +46,29 @@ export function effectiveCat(item: Item, catalog: CatalogItem[]): CatalogItem {
 /** Widths of the built-in's sections: given widths are kept (scaled down if they do not fit), the rest share what
  *  remains equally. Sums to `total`. */
 export function sectionWidths(b: Builtin, total: number): number[] {
-  const fixed = b.sections.reduce((s, x) => s + (x.w ?? 0), 0), free = b.sections.filter(x => x.w === undefined).length;
-  const k = fixed > total || (free === 0 && fixed > 0) ? total / Math.max(fixed, 1e-9) : 1;
+  const MIN = 50, free = b.sections.filter(x => x.w === undefined).length;
+  const fixed = b.sections.reduce((t, x) => t + (x.w ?? 0), 0), room = Math.max(0, total - free * Math.min(MIN, total / b.sections.length));
+  const k = fixed > room || (free === 0 && fixed > 0) ? room / Math.max(fixed, 1e-9) : 1;
   const rest = Math.max(0, total - fixed * k) / Math.max(free, 1);
   return b.sections.map(x => (x.w !== undefined ? x.w * k : rest));
 }
 
-/** Sections of a resolved built-in along its width: kind, offset from the item's left edge, width (mm). */
-export function builtinSections(r: Resolved): { kind: SectionKind; x0: number; w: number }[] {
+/** Sections of a resolved built-in along its width, left to right as seen from the front (reversed when the item
+ *  is mirrored): kind, index in the stored list, offset from the item's left edge, width (mm). */
+export function builtinSections(r: Resolved): { kind: SectionKind; index: number; x0: number; w: number }[] {
   const b = r.cat.builtin; if (!b) return [];
+  const ws = sectionWidths(b, r.cat.size.w).map((w, index) => ({ kind: b.sections[index].kind, index, w }));
   let x = 0;
-  return sectionWidths(b, r.cat.size.w).map((w, i) => { const s = { kind: b.sections[i].kind, x0: r1(x), w: r1(w) }; x += w; return s; });
+  return (r.item.mirror ? ws.reverse() : ws).map(s => { const o = { ...s, x0: r1(x), w: r1(s.w) }; x += s.w; return o; });
 }
+
+/** Fit to wall works on items whose width runs along the wall (rotation 0° or 180° from back-to-wall). */
+export const alongWall = (r: Resolved) => Math.abs(((normDeg(r.item.rot) + 90) % 180) - 90) < 0.5;
 
 /** Free run of the host wall around a wall-hosted item: from the nearest corner, opening or other item (at the same
  *  heights) on its left to the nearest on its right. Used by "Fit to wall". */
 export function freeSpan(a: Analysis, r: Resolved): { u0: number; u1: number } | undefined {
-  if (!r.placed || !r.wall || r.uCenter === undefined) return undefined;
+  if (!r.placed || !r.wall || r.uCenter === undefined || !alongWall(r)) return undefined;
   const w = r.wall, c = r.uCenter;
   const blocks: [number, number][] = [];
   for (const o of r.room!.openings) if (o.wall === w.id && r.z0 < o.head && r.z1 > o.sill) blocks.push([o.u0, o.u1]);
@@ -234,17 +240,20 @@ const box = (r: Resolved, x0: number, x1: number, y0: number, y1: number): Pt[] 
 export function builtinNodes(r: Resolved): { id: string; outline: Pt[]; z0: number; z1: number; material: string }[] {
   const b = r.cat.builtin!, d = r.cat.size.d, plinth = Math.min(b.plinth ?? 0, r.cat.size.h / 2), out: ReturnType<typeof builtinNodes> = [];
   if (plinth > 0) out.push({ id: 'plinth', outline: box(r, 0, r.cat.size.w, 0, Math.max(d - 50, d / 2)), z0: r.z0, z1: r.z0 + plinth, material: 'furn-fronts' });
-  builtinSections(r).forEach((s, i) => {
+  builtinSections(r).filter(s => s.w >= 1).forEach((s, i) => {
     const g = Math.min(1.5, s.w / 4), depth = s.kind === 'niche' ? Math.min(20, d) : d;
     out.push({ id: `s${i + 1}`, outline: box(r, s.x0 + g, s.x0 + s.w - g, 0, depth), z0: r.z0 + plinth, z1: r.z1, material: FRONTED.has(s.kind) ? 'furn-fronts' : 'furn-carcass' });
   });
   return out;
 }
 
+/** Material name → id fragment: case, diacritics and separators folded, so 'Biały mat' and 'biały-mat' are one line. */
+const matKey = (m: string) => m.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[łŁ]/g, 'l').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
+
 /** Quantities of built-ins: one line per unit (size and sections in words) and the front area per fronts material. */
 function builtinLines(ctx: ComputeContext, items: Item[], catalog: CatalogItem[], a: Analysis) {
   const lines: { id: string; item: string; unit: 'pcs' | 'm2'; qty: number; scope: string[]; status: 'ordered' | 'project'; derivation: string }[] = [];
-  const fronts = new Map<string, { m2: number; scope: string[]; parts: string[] }>();
+  const fronts = new Map<string, { name: string; m2: number; scope: string[]; parts: string[] }>();
   for (const it of items) {
     const r = a.resolved.find(x => x.item.id === it.id) ?? resolveItem(it, effectiveCat(it, catalog), a.ctx);
     const secs = builtinSections(r), { w, d, h } = r.cat.size, plinth = Math.min(r.cat.builtin!.plinth ?? 0, h / 2);
@@ -253,13 +262,13 @@ function builtinLines(ctx: ComputeContext, items: Item[], catalog: CatalogItem[]
       status: it.status === 'ordered' ? 'ordered' : 'project', derivation: `${secs.length} sections: ${counts}${r.cat.builtin!.fronts ? ` · fronts ${r.cat.builtin!.fronts}` : ''}${r.cat.builtin!.carcass ? ` · carcass ${r.cat.builtin!.carcass}` : ''}` });
     const fw = secs.filter(s => FRONTED.has(s.kind)).reduce((t, s) => t + s.w, 0);
     if (fw > 0) {
-      const key = r.cat.builtin!.fronts ?? 'fronts (material not set)', e = fronts.get(key) ?? { m2: 0, scope: [], parts: [] };
+      const key = r.cat.builtin!.fronts?.trim() || 'fronts (material not set)', e = fronts.get(matKey(key)) ?? { name: key, m2: 0, scope: [], parts: [] };
       const m2 = (fw / 1000) * ((h - plinth) / 1000);
-      e.m2 += m2; e.scope.push(urnOf(ctx, it.id)); e.parts.push(`${it.id} ${(fw / 1000).toFixed(2)} × ${((h - plinth) / 1000).toFixed(2)} m`); fronts.set(key, e);
+      e.m2 += m2; e.scope.push(urnOf(ctx, it.id)); e.parts.push(`${it.id} ${(fw / 1000).toFixed(2)} × ${((h - plinth) / 1000).toFixed(2)} m`); fronts.set(matKey(key), e);
     }
   }
-  for (const [mat, e] of [...fronts.entries()].sort((x, y) => x[0].localeCompare(y[0])))
-    lines.push({ id: `furn.fronts.${mat.replace(/[^A-Za-z0-9]+/g, '-')}`, item: `Built-in fronts – ${mat}`, unit: 'm2', qty: Math.round(e.m2 * 100) / 100, scope: e.scope, status: 'project', derivation: e.parts.join(' + ') });
+  for (const [key, e] of [...fronts.entries()].sort((x, y) => x[0].localeCompare(y[0])))
+    lines.push({ id: `furn.fronts.${key}`, item: `Built-in fronts – ${e.name}`, unit: 'm2', qty: Math.round(e.m2 * 100) / 100, scope: e.scope, status: 'project', derivation: e.parts.join(' + ') });
   return lines;
 }
 
@@ -319,7 +328,7 @@ export const outputs: Record<string, OutputDef> = {
         material, pick: urnOf(ctx, r.item.id), element: urnOf(ctx, r.item.id), owner: ctx.componentId, level: r.room!.level, kind: 'other' as const,
         status: r.item.status, product: r.item.product,
       });
-      const nodes = a.resolved.filter(r => r.placed).flatMap(r => (r.cat.builtin ? builtinNodes(r).map(b => node(r, `furn-${r.item.id}-${b.id}`, b.outline, b.z0, b.z1, b.material)) : [node(r, `furn-${r.item.id}`, r.footprint, r.z0, r.z1, `furn-${r.cat.category}`)]));
+      const nodes = a.resolved.filter(r => r.placed).flatMap(r => (r.cat.builtin ? builtinNodes(r).map(b => node(r, `furn-${r.item.id}~${b.id}`, b.outline, b.z0, b.z1, b.material)) : [node(r, `furn-${r.item.id}`, r.footprint, r.z0, r.z1, `furn-${r.cat.category}`)]));
       const used = [...new Set(nodes.map(n => n.material.slice(5)))].sort();
       const pts = a.resolved.filter(r => r.placed).flatMap(r => r.footprint);
       const zs = a.resolved.filter(r => r.placed).flatMap(r => [r.room!.elevation + r.z0, r.room!.elevation + r.z1]);
@@ -403,7 +412,7 @@ export function planDrawing(ctx: ComputeContext, a: Analysis) {
   }
   for (const r of a.resolved.filter(x => x.placed)) {
     items.push({ id: `item-${r.item.id}`, layer: 'furniture', kind: 'polygon', points: r.footprint, style: { stroke: '#0F766E', width_mm: 0.35, ...(r.cat.mount === 'wall' ? { dash: [4, 2] } : {}) }, pick: urnOf(ctx, r.item.id) });
-    builtinSections(r).slice(1).forEach((sec, i) => items.push({ id: `div-${r.item.id}-${i + 1}`, layer: 'furniture', kind: 'polyline', points: [local(r, sec.x0, 0), local(r, sec.x0, r.cat.size.d)], style: { stroke: '#0F766E', width_mm: 0.18 } }));
+    builtinSections(r).filter(s => s.w >= 1).slice(1).forEach((sec, i) => items.push({ id: `div-${r.item.id}-${i + 1}`, layer: 'furniture', kind: 'polyline', points: [local(r, sec.x0, 0), local(r, sec.x0, r.cat.size.d)], style: { stroke: '#0F766E', width_mm: 0.18 } }));
     items.push({ id: `label-${r.item.id}`, layer: 'labels', kind: 'text', points: [r.center], text: r.item.label ?? r.cat.name.pl });
     if (r.zone) items.push({ id: `zone-${r.item.id}`, layer: 'clearance', kind: zoneViolated(a, r.item.id) ? 'hatch' : 'polygon', points: r.zone, style: { stroke: zoneViolated(a, r.item.id) ? '#9B1C1C' : '#9CA3AF', width_mm: 0.18, dash: [2, 2] } });
   }

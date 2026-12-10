@@ -135,7 +135,8 @@ export const setLabel = defineCommand({
 export const setProduct = defineCommand({
   type: 'furnishing.setProduct', schema: z.object({ id: z.string(), product: z.string().min(1) }),
   describe: (p, l) => (l === 'pl' ? `Zamień produkt ${p.id}` : `Swap product ${p.id}`),
-  update: (_c, parts, p) => patch(parts, p.id, it => ({ ...it, product: p.product })),
+  // a built-in layout of its own belongs to the old product: the new one starts from its catalogue default
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { builtin: _b, ...rest } = it; return p.product === it.product ? it : { ...rest, product: p.product }; }),
   touches: p => [p.id],
   examples: parts => (first(parts) ? [{ id: first(parts)!, product: 'generic:vanity' }] : []),
 });
@@ -199,15 +200,16 @@ export const setSettings = defineCommand({
  *  axis from the start corner and the new width – as one undo step. */
 export const fit = defineCommand({
   type: 'furnishing.fit',
-  schema: z.object({ id: z.string(), u: z.number().finite().nonnegative(), size: Size }),
-  describe: (p, l) => (l === 'pl' ? `Dopasuj ${p.id} do ściany (${Math.round(p.size.w)} mm)` : `Fit ${p.id} to the wall (${Math.round(p.size.w)} mm)`),
+  schema: z.object({ id: z.string(), u: z.number().finite().nonnegative(), w: z.number().finite().positive(), d: z.number().finite().positive(), h: z.number().finite().positive() }),
+  describe: (p, l) => (l === 'pl' ? `Dopasuj ${p.id} do ściany (${Math.round(p.w)} mm)` : `Fit ${p.id} to the wall (${Math.round(p.w)} mm)`),
+  // u: the axis from the corner the item is measured from; d, h: used only when the item has no size of its own
   update: (_c, parts, p) => patch(parts, p.id, it => {
     if (!it.host) throw new Error(`${p.id} is not placed on a wall`);
-    return { ...it, host: { ...it.host, from: 'start', u: q(p.u) }, size: { w: q(p.size.w), d: q(p.size.d), h: q(p.size.h) } };
+    return { ...it, host: { ...it.host, u: q(p.u) }, size: { w: q(p.w), d: it.size?.d ?? q(p.d), h: it.size?.h ?? q(p.h) } };
   }),
   touches: p => [p.id],
-  examples: parts => { const it = read(parts).items.find(i => i.host); return it ? [{ id: it.id, u: 1200, size: { w: 2400, d: 600, h: 2600 } }] : []; },
-  fuzz: (parts, rng) => read(parts).items.filter(i => i.host).slice(0, 1).map(i => ({ id: i.id, u: rng.int(300, 3000), size: { w: rng.int(300, 4000), d: rng.int(20, 700), h: rng.int(300, 2900) } })),
+  examples: parts => { const it = read(parts).items.find(i => i.host); return it ? [{ id: it.id, u: 1200, w: 2400, d: 600, h: 2600 }] : []; },
+  fuzz: (parts, rng) => read(parts).items.filter(i => i.host).slice(0, 1).map(i => ({ id: i.id, u: rng.int(300, 3000), w: rng.int(300, 4000), d: rng.int(20, 700), h: rng.int(300, 2900) })),
 });
 
 /** Built-in joinery: sections, materials, plinth, to ceiling (null = back to the catalogue's default layout). */
