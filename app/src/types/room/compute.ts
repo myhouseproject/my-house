@@ -63,7 +63,7 @@ export function wallItems(placed: PlacementSetIn['placements'], surfaceUrn: stri
     const at = (x: number) => along([c[0] + ax[0] * (x - p.size_mm!.w / 2), c[1] + ax[1] * (x - p.size_mm!.w / 2)]);
     const facing = Math.abs(ax[0] * U[0] + ax[1] * U[1]) > 0.99;          // the front faces the reader: sections show
     const sections = facing ? (p.sections ?? []).map(sec => { const a = at(sec.x0_mm), b = at(sec.x0_mm + sec.w_mm); return { kind: sec.kind, u0: Math.max(u0, Math.min(a, b)), u1: Math.min(u1, Math.max(a, b)) }; }).filter(x => x.u1 - x.u0 > 1) : [];
-    out.push({ urn: p.urn, ...(p.label ? { label: p.label } : {}), u0, u1, v0, v1, ...(sections.length ? { sections } : {}) });
+    out.push({ urn: p.urn, ...(p.label ? { label: p.label } : {}), u0, u1, v0, v1, ...(p.mount === 'wall' ? { hung: true } : {}), ...(sections.length ? { sections } : {}) });
   }
   return out;
 }

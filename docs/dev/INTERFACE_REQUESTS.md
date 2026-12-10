@@ -2456,3 +2456,15 @@ part versions stay). Every "S7" note above is either done here or listed under *
   `parapet_mm` (height above the finished roof) and `parapetThickness_mm` (the ring runs inwards from the roof outline).
   Consumers without them keep the 1.1 behaviour. Model part: optional roof `buildup_mm` (default 300 when absent) and
   `parapet_mm` on `model.putRoof`; kernel `KRoof.buildup` / `parapet`.
+
+
+## Interior 2 – wall unfoldings show what is on the wall (PlacementSet@1.3.0)
+
+- **Contract (done here, additive, AGENTS.md rule 3): PlacementSet@1.3.0** (`contracts/i2.ts`, `contracts/index.ts`
+  CHANGELOG + `PlacementSetV1_2` kept registered in SUPERSEDED_V1, `sdk/ports.ts` C map): optional placement
+  `sections` [{ kind, x0_mm, w_mm }] – built-in joinery sections left to right as seen from the front, along the item's
+  local x axis. Producer: Furniture (built-ins only). Kitchen and bathroom payloads are unchanged (valid 1.3).
+- **Consumer: Room sheet** – the `unfolding` output now depends on `placements`. `wallItems` (types/room/compute.ts)
+  takes placements hosted on the wall or with the footprint within 80 mm of its face; `SurfaceInput.items`
+  (sdk/drawing/surface.ts) draws outlines, section marks, a width chain and the height of hung items (mount 'wall').
+- Effect on pinned / review consumers: Furniture's `placements` payload changes once for projects that have built-ins.

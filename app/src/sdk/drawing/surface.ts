@@ -25,7 +25,7 @@ export interface SurfaceInput {
   datum?: 'core' | 'finished';
 }
 
-export interface SurfaceItem { urn?: string; label?: string; u0: number; u1: number; v0: number; v1: number; sections?: { kind: string; u0: number; u1: number }[] }
+export interface SurfaceItem { urn?: string; label?: string; u0: number; u1: number; v0: number; v1: number; hung?: boolean; sections?: { kind: string; u0: number; u1: number }[] }
 
 export interface CutPiece { no: number; id: string; w: number; h: number; kind: string; small: boolean; reuseOf?: string; part?: number; minDim: number; product: string; center: P }
 
@@ -157,7 +157,7 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
       if (sec.kind === 'drawers') for (let k = 1; k < 3; k++) b.line('furniture', [sec.u0, it.v0 + (h * k) / 3], [sec.u1, it.v0 + (h * k) / 3], 'thin', o2);
       else if (sec.kind === 'shelves') for (let v = it.v0 + 350; v < it.v1 - 100; v += 350) b.line('furniture', [sec.u0, v], [sec.u1, v], 'hidden', o2);
       else if (sec.kind === 'slats') { const n = Math.min(80, Math.floor(w / 60)); for (let k = 1; k < n; k++) b.line('furniture', [sec.u0 + (w * k) / n, it.v0], [sec.u0 + (w * k) / n, it.v1], 'thin', o2); }
-      else if (sec.kind === 'doors' && !small) b.polyline('furniture', [[sec.u0, it.v1], [sec.u1, (it.v0 + it.v1) / 2], [sec.u0, it.v0]], 'hidden', o2);   // opening mark, hinge on the left
+      else if (sec.kind === 'doors' && !small) b.polyline('furniture', [[sec.u1, it.v1], [sec.u0, (it.v0 + it.v1) / 2], [sec.u1, it.v0]], 'hidden', o2);   // opening mark (hinge side not known: shown on the left)
     }
     if (!small && it.label) b.text('furniture', [(it.u0 + it.u1) / 2, it.v0 + Math.min(150, (it.v1 - it.v0) / 2)], it.label, { size: 1.8, baseline: 'bottom', cat: 'furniture' });
   }
@@ -185,7 +185,8 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
     const iu = new Set<number>([x0, x1]);
     for (const it of items) { iu.add(Math.max(x0, it.u0)); iu.add(Math.min(x1, it.u1)); }
     if (items.length) b.chain('dims', [...iu].sort((a, c) => a - c).map(u => [u, y0] as P), -6, unit);   // item widths along the wall
-    for (const it of items) if (it.v0 > y0 + 0.5) b.dim('dims', [it.u0, y0], [it.u0, it.v0], 4, unit);       // height of a hung item above the floor
+    const hungAt = new Map<number, number>();                                                              // stagger dims that share a u
+    for (const it of items) if (it.hung && it.v0 > y0 + 0.5) { const k = Math.round(it.u0); const n = hungAt.get(k) ?? 0; hungAt.set(k, n + 1); b.dim('dims', [it.u0, y0], [it.u0, it.v0], 4 + 4 * n, unit); }   // height of a hung item above the floor
     const su = [...us].sort((a, c) => a - c), sv = [...vs].sort((a, c) => a - c);
     b.chain('dims', su.map(u => [u, y0] as P), -12, unit, -20);
     b.chain('dims', sv.map(v => [x0, v] as P), 12, unit, 20);

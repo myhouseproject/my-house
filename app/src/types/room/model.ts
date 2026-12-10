@@ -39,7 +39,7 @@ export interface PhotoSetIn { photos: { id: string; urn: string; blob: string; n
 export interface PlacementSetIn { placements: {
   urn: string; product: string; room: string; transform: { x_mm: number; y_mm: number; z_mm?: number; rotDeg?: number }; status: ReadingStatus;
   // additive (PlacementSet 1.1 / 1.3): what wall unfoldings draw
-  label?: string; size_mm?: { w: number; d: number; h: number }; footprint?: P2[]; host?: { surface: string }; sections?: { kind: string; x0_mm: number; w_mm: number }[];
+  label?: string; mount?: 'floor' | 'wall'; size_mm?: { w: number; d: number; h: number }; footprint?: P2[]; host?: { surface: string }; sections?: { kind: string; x0_mm: number; w_mm: number }[];
 }[] }
 
 export interface SheetSurface { urn: string; label: string; kind: string; corners?: [string, string]; width_mm: number; height_mm: number; gross_m2: number; net_m2: number; openings: string[]; finish?: string; status: ReadingStatus }

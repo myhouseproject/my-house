@@ -45,13 +45,16 @@ describe('room sheet unfolding', () => {
     const c = (u0: number, u1: number, d: number) => { const p = at((u0 + u1) / 2, d / 2); return { x_mm: p[0], y_mm: p[1], rotDeg: deg }; };
     const placements = { placements: [
       { urn: 'demo/f#W1', product: 'generic:builtin-wardrobe', room: 'demo/plan-l0#R02', status: 'project', label: 'Szafa', host: { surface: s2.urn }, transform: { ...c(100, 1300, 600), z_mm: 0 }, size_mm: { w: 1200, d: 600, h: 2400 }, footprint: fp(100, 1300, 600), sections: [{ kind: 'doors', x0_mm: 0, w_mm: 600 }, { kind: 'drawers', x0_mm: 600, w_mm: 600 }] },
-      { urn: 'demo/k#U1', product: 'kitchen:wall', room: 'demo/plan-l0#R02', status: 'project', label: 'Górna', transform: { ...c(1500, 2100, 350), z_mm: 1450 }, size_mm: { w: 600, d: 350, h: 720 }, footprint: fp(1500, 2100, 350) },
+      { urn: 'demo/k#U1', product: 'kitchen:wall', room: 'demo/plan-l0#R02', status: 'project', label: 'Górna', mount: 'wall', transform: { ...c(1500, 2100, 350), z_mm: 1450 }, size_mm: { w: 600, d: 350, h: 720 }, footprint: fp(1500, 2100, 350) },
     ] };
     const u = computeOutput(room, { ...full.component, parts: { 'room.yaml': { room: 'R02', unfolding: { layout: 'strip', start: 0, direction: 'cw' } } } }, 'unfolding', { ...full.inputs, placements: [{ connectorId: 'c-pl', payload: placements }] }) as Drawing;
     const furn = u.items.filter(i => i.layer === 'furniture');
     expect(furn.filter(i => i.kind === 'polygon').length).toBe(2);
     expect(furn.some(i => i.kind === 'text' && i.text === 'Szafa')).toBe(true);
     expect(furn.filter(i => i.id.startsWith('S2/') && i.kind === 'line').length).toBeGreaterThanOrEqual(3);   // section divider + 2 drawer lines
-    expect(u.items.some(i => i.layer === 'dims' && i.kind === 'dimension' && i.id.startsWith('S2/'))).toBe(true);
+    const dims = u.items.filter(i => i.layer === 'dims' && i.kind === 'dimension' && i.id.startsWith('S2/'));
+    expect(dims.length).toBeGreaterThan(0);
+    // only the hung unit gets a height-above-floor dimension (1450 mm), the wardrobe on the floor does not
+    expect(dims.filter(i => Math.abs(i.points[0][1] - i.points[1][1]) > 1 && Math.abs(Math.abs(i.points[1][1] - i.points[0][1]) - 1450) < 1).length).toBe(1);
   });
 });
