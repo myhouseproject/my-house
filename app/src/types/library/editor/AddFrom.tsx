@@ -2,7 +2,7 @@
 //   Generic shapes · Open libraries · Product link · BIM portal · Upload · Draw your own.
 // Every source ends in ONE undo step (library.putProduct – plus library.setGeometry for a 3D model, so the plan symbol
 // and model file entry are made the usual way – or library.import for "all generic shapes"). Each new entry carries its channel and licence (ProductRef 1.3).
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { hostExtras } from '../../../sdk';
 import { Banner, Button, Dialog, Disclosure, Input, NumberField, Select, Tabs, TextArea } from '../../../sdk/ui/kit';
 import { CATEGORIES, Product, type LibraryPart } from '../model';
@@ -12,7 +12,7 @@ import { CHANNEL_LABEL, licenceLine } from '../sources/licence';
 import { BIM_PORTALS, checkLink, pageProduct, parseProductPage, type ParsedPage } from '../sources/pageparse';
 import { fetchBytes, fetchPage, PageBlockedError, proxyUrl, setProxyUrl } from '../sources/fetchers';
 import { openProduct, polyHavenFiles, searchPaintings, searchPolyHaven, type OpenHit } from '../sources/openlib';
-import { ifcFacts, sheetFacts, uploadKind, uploadProduct, type IfcFacts, type SheetFacts, type UploadKind } from '../sources/upload';
+import { fileStem, ifcFacts, sheetFacts, tileDrafts, uploadKind, uploadProduct, type IfcFacts, type SheetFacts, type TileDraft, type UploadKind } from '../sources/upload';
 
 type Tab = 'generic' | 'open' | 'link' | 'bim' | 'upload' | 'drawn';
 type Size = { w: number; d: number; h: number };
@@ -53,7 +53,7 @@ export default function AddFrom(props: AddFromProps) {
         {tab === 'open' && <OpenTab taken={taken} host={props.host} notify={props.notify} save={save} />}
         {tab === 'link' && <LinkTab taken={taken} save={save} notify={props.notify} />}
         {tab === 'bim' && <BimTab taken={taken} host={props.host} save={save} notify={props.notify} />}
-        {tab === 'upload' && <UploadTab taken={taken} host={props.host} save={save} notify={props.notify} />}
+        {tab === 'upload' && <UploadTab taken={taken} host={props.host} save={save} importMany={props.importMany} notify={props.notify} />}
         {tab === 'drawn' && <DrawTab key={draft?.id} taken={taken} from={draft} save={save} />}
       </div>
     </div>
@@ -301,8 +301,9 @@ async function pdfText(f: File): Promise<string> {
   } finally { w.terminate(); }
 }
 
-function UploadTab({ taken, host, save, notify }: { taken: string[]; host: AddFromProps['host']; save(p: Product, l: string): void; notify: AddFromProps['notify'] }) {
+function UploadTab({ taken, host, save, importMany, notify }: { taken: string[]; host: AddFromProps['host']; save(p: Product, l: string): void; importMany: AddFromProps['importMany']; notify: AddFromProps['notify'] }) {
   const ref = useRef<HTMLInputElement>(null);
+  const [batch, setBatch] = useState<File[] | undefined>();
   const [file, setFile] = useState<File | undefined>();
   const [kind, setKind] = useState<UploadKind>('unknown');
   const [facts, setFacts] = useState<SheetFacts | IfcFacts | undefined>();
@@ -346,8 +347,13 @@ function UploadTab({ taken, host, save, notify }: { taken: string[]; host: AddFr
   };
   return <>
     <p className="lib-meta">Bring your own file: a product sheet PDF (name, maker and sizes are read from it), a 3D model (GLB, glTF, OBJ, IFC) or a photo of a tile with its real size.</p>
-    <input ref={ref} type="file" hidden accept=".pdf,.glb,.gltf,.obj,.ifc,.jpg,.jpeg,.png,.webp" onChange={e => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ''; }} data-testid="lib-upload-input" />
-    <div className="lib-add__row"><Button onClick={() => ref.current?.click()} loading={busy && !file}>{file ? `File: ${file.name}` : 'Choose a file…'}</Button></div>
+    <input ref={ref} type="file" hidden multiple accept=".pdf,.glb,.gltf,.obj,.ifc,.jpg,.jpeg,.png,.webp,.zip" data-testid="lib-upload-input" onChange={e => {
+      const fs = [...(e.target.files ?? [])]; e.target.value = '';
+      if (fs.length === 1 && !/\.zip$/i.test(fs[0].name)) { setBatch(undefined); void pick(fs[0]); } else if (fs.length) { setFile(undefined); setBatch(fs); }
+    }} />
+    <div className="lib-add__row"><Button onClick={() => ref.current?.click()} loading={busy && !file}>{file ? `File: ${file.name}` : 'Choose files…'}</Button>
+      <span className="lib-meta">Several tiles at once: pick all the files (or a ZIP). The size is read from the file name, e.g. "Marble 60x120.jpg".</span></div>
+    {batch && <TileBatch key={batch.map(f => f.name).join('|')} files={batch} taken={taken} host={host} importMany={importMany} notify={notify} onDone={() => setBatch(undefined)} />}
     {err && <Banner tone="danger">{err}</Banner>}
     {file && kind !== 'unknown' && <>
       <div className="lib-add__form">
@@ -365,6 +371,76 @@ function UploadTab({ taken, host, save, notify }: { taken: string[]; host: AddFr
       <div className="lib-add__row"><Button variant="primary" loading={busy} disabled={!tileOk || !name.trim()} onClick={() => void add()} data-testid="lib-upload-add">Add to catalog</Button></div>
     </>}
   </>;
+}
+
+// ---------- 5b Several tiles at once ----------
+/** Tile models from several files or a ZIP: a photo and its IFC / PDF with the same name become one tile; the size
+ *  comes from the file name (or the IFC / sheet sizes) and can be corrected before adding. */
+function TileBatch({ files, taken, host, importMany, notify, onDone }: { files: File[]; taken: string[]; host: AddFromProps['host']; importMany: AddFromProps['importMany']; notify: AddFromProps['notify']; onDone(): void }) {
+  const [rows, setRows] = useState<(TileDraft & { on: boolean })[] | undefined>();
+  const [all, setAll] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const out: File[] = [];
+        for (const f of files) {
+          if (!/\.zip$/i.test(f.name)) { out.push(f); continue; }
+          const { readZip } = await import('../../../kernel/zip');
+          for (const e of await readZip(new Uint8Array(await f.arrayBuffer()))) if (!e.name.endsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(e.name)) out.push(new File([e.bytes as BlobPart], e.name.replace(/^.*\//, '')));
+        }
+        const withFacts = await Promise.all(out.map(async f => {
+          const k = uploadKind(f.name);
+          try { return { name: f.name, facts: k === 'ifc' ? ifcFacts(await f.text()) : k === 'sheet' ? sheetFacts(await pdfText(f), f.name) : undefined }; } catch { return { name: f.name }; }
+        }));
+        if (!live) return;
+        setAll(out); setRows(tileDrafts(withFacts).map(d => ({ ...d, on: true })));
+      } catch (e) { if (live) setErr(`The files could not be read. ${(e as Error).message}`); }
+    })();
+    return () => { live = false; };
+  }, [files]);
+  const set = (i: number, patch: Partial<TileDraft & { on: boolean }>) => setRows(r => r?.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const chosen = (rows ?? []).filter(r => r.on);
+  const ready = chosen.length > 0 && chosen.every(r => r.tile?.w && r.tile.h && r.name.trim());
+  const add = async () => {
+    if (!host.stageFile) { notify('Files cannot be stored here.', 'danger'); return; }
+    setBusy(true); setErr('');
+    try {
+      const clean = await import('../../../sdk/image-clean');
+      const ids = [...taken], ps: Product[] = [];
+      for (const r of chosen) {
+        const photo = all.find(f => uploadKind(f.name) === 'photo' && fileStem(f.name) === r.key);
+        let p = uploadProduct({ name: r.name, taken: ids, kind: photo ? 'photo' : r.files[0].kind, category: 'tile', tile_mm: r.tile!, facts: { name: r.name, ...(r.manufacturer ? { manufacturer: r.manufacturer } : {}), ...(r.sku ? { sku: r.sku } : {}) } });
+        if (photo) {
+          const f = clean.isImageFile(photo) ? (await clean.withoutLocation(photo)).file : photo;
+          p = { ...p, texture: { blob: (await host.stageFile(f)).path, size_mm: [r.tile!.w, r.tile!.h] } };
+        }
+        const ok = Product.safeParse(p);
+        if (!ok.success) throw new Error(`${r.name}: ${ok.error.issues[0]?.message ?? 'invalid'}`);
+        ids.push(ok.data.id); ps.push(ok.data);
+      }
+      importMany(ps, `Add ${ps.length} tiles`);
+      notify(`${ps.length} tiles added to the catalog. Pick them in a tile layout with "Tile from catalog".`, 'success');
+      onDone();
+    } catch (e) { setErr(`The tiles could not be added. ${(e as Error).message}`); } finally { setBusy(false); }
+  };
+  if (err) return <Banner tone="danger">{err}</Banner>;
+  if (!rows) return <p className="lib-meta">Reading {files.length} file{files.length === 1 ? '' : 's'}…</p>;
+  if (!rows.length) return <Banner tone="danger">No tile files found. Use photos (JPG, PNG, WebP), IFC or PDF sheets, or a ZIP of them.</Banner>;
+  return <div className="lib-tiles" data-testid="lib-tile-batch">
+    <table className="lib-tiles__table"><thead><tr><th scope="col">Add</th><th scope="col">Name</th><th scope="col">Width (mm)</th><th scope="col">Length (mm)</th><th scope="col">Files</th></tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={r.key}>
+        <td><input type="checkbox" checked={r.on} onChange={e => set(i, { on: e.target.checked })} aria-label={`Add ${r.name}`} /></td>
+        <td><Input label="Name" hideLabel value={r.name} onChange={e => set(i, { name: e.target.value })} /></td>
+        <td><NumberField label={`Width of ${r.name}`} hideLabel value={r.tile?.w ?? null} min={20} onCommit={v => set(i, { tile: { w: v, h: r.tile?.h ?? 0 } })} /></td>
+        <td><NumberField label={`Length of ${r.name}`} hideLabel value={r.tile?.h || null} min={20} onCommit={v => set(i, { tile: { w: r.tile?.w ?? 0, h: v } })} /></td>
+        <td className="lib-meta">{r.files.map(f => f.kind === 'photo' ? 'photo' : f.kind.toUpperCase()).join(' + ')}{r.files.some(f => f.kind === 'photo') ? '' : ' · no photo: plain colour'}</td>
+      </tr>)}</tbody></table>
+    {!ready && <p className="lib-meta">Enter the size of every tile you add (the file name had none).</p>}
+    <div className="lib-add__row"><Button variant="primary" loading={busy} disabled={!ready} onClick={() => void add()} data-testid="lib-tile-batch-add">Add {chosen.length} tile{chosen.length === 1 ? '' : 's'} to catalog</Button></div>
+  </div>;
 }
 
 /** Products whose licence status the editor shows (for tests and the list pane). */
