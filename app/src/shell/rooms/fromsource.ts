@@ -76,10 +76,17 @@ export function specFromRoomPlan(name: string, json: unknown): ScanResult {
   const nearestWall = (o: NonNullable<ReturnType<typeof frame>>) => {
     // compare directions and positions against the original chain (same walls, maybe reversed / rotated start)
     let bi = 0, best = Infinity;
-    const pts = chain.slice(); if (area2(pts) < 0) pts.reverse();
+    // the same point clean-up as specFromPolygon, so wall i here is wall i of the spec
+    let pts = chain.filter((p, i) => d(p, chain[(i + chain.length - 1) % chain.length]) > 1); if (area2(pts) < 0) pts = pts.reverse();
     const start = pts.reduce((b, p, i) => (p[0] + p[1] < pts[b][0] + pts[b][1] ? i : b), 0);
     const ord = [...pts.slice(start), ...pts.slice(0, start)];
-    ord.forEach((a, i) => { const b = ord[(i + 1) % ord.length], m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; const dd = d(m, o.c); if (dd < best) { best = dd; bi = i; } });
+    // distance from the opening's centre to each wall segment; walls not roughly parallel to the opening are skipped
+    ord.forEach((a, i) => {
+      const b = ord[(i + 1) % ord.length], vx = b[0] - a[0], vy = b[1] - a[1], L = Math.hypot(vx, vy) || 1;
+      if (Math.abs((vx * o.u[0] + vy * o.u[1]) / L) < 0.7) return;
+      const t = Math.max(0, Math.min(1, ((o.c[0] - a[0]) * vx + (o.c[1] - a[1]) * vy) / (L * L)));
+      const dd = d([a[0] + t * vx, a[1] + t * vy], o.c); if (dd < best) { best = dd; bi = i; }
+    });
     return bi;
   };
   const doors = (r.doors ?? []).map(frame).filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.w - a.w);

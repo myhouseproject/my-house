@@ -5,9 +5,8 @@ import { notify } from '../notify/notify';
 import { useShell } from '../context';
 import { R } from '../router';
 import type { ProjectRuntime } from '../../core/runtime';
-import { parseBundle } from '../../store/bundle';
 import { onShareLink, takeShareLink } from './link';
-import { readShared } from './share';
+import { readSharedBundle } from './share';
 
 const real = (rt: ProjectRuntime) => 'ready' in rt;
 
@@ -23,10 +22,8 @@ export function ShareOpenHost() {
     const run = async () => {
       const payload = takeShareLink(); if (!payload) return;
       try {
-        const { text } = await readShared(payload);
-        const b = parseBundle(text);
-        const ws = Object.keys(b.files).find(p => /^workspaces\/[^/]+\/workspace\.yaml$/.test(p))?.split('/')[1];
-        const here = ws ? runtime.getSnapshot().workspaces.find(w => w.id === ws) : undefined;
+        const { text, ws } = await readSharedBundle(payload);
+        const here = runtime.getSnapshot().workspaces.find(w => w.id === ws);
         if (here) notify({ kind: 'refreshed', text: t('slink.exists', { name: here.name }), action: { label: t('slink.replace'), run: () => void load(text).catch(e => notify({ kind: 'error', text: t('slink.failed'), details: (e as Error).message })) } });
         else await load(text);
       } catch (e) { notify({ kind: 'error', text: t('slink.failed'), details: (e as Error).message }); }

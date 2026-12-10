@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectBundle } from '../../store/types';
 import { parseYaml } from '../../store/yaml';
-import { OPEN_PREFIX, readShared, shareBundle, shareLink, sharedOf } from './share';
+import { OPEN_PREFIX, readShared, readSharedBundle, shareBundle, shareLink, sharedOf } from './share';
 import { ownCopyCommand } from './mark';
 import { captureShareLink, takeShareLink } from './link';
 
@@ -43,5 +43,17 @@ describe('share by link', () => {
     expect(takeShareLink()).toBe('abc_-');
     expect(takeShareLink()).toBeNull();
     expect(captureShareLink({ hash: '#/ws/a', pathname: '/', search: '' })).toBe(false);
+  });
+  it('a link must hold one workspace, only its files, no binaries', async () => {
+    const pay = async (b: ProjectBundle) => (await shareLink('https://x.test/', b)).split(OPEN_PREFIX)[1];
+    const { bundle } = shareBundle(all, 'a', { at: 't' });
+    await expect(readSharedBundle(await pay(bundle))).resolves.toMatchObject({ ws: 'a' });
+    await expect(readSharedBundle(await pay({ ...bundle, files: { ...bundle.files, 'workspaces/b/workspace.yaml': 'id: b\n' } }))).rejects.toThrow(/one shared workspace/);
+    await expect(readSharedBundle(await pay({ ...bundle, files: { ...bundle.files, 'tenant.yaml': 'x: 1\n' } }))).rejects.toThrow(/one shared workspace/);
+    await expect(readSharedBundle(await pay(all))).rejects.toThrow();
+  });
+  it('a link that expands past the cap is refused', async () => {
+    const huge: ProjectBundle = { ...all, files: { 'workspaces/a/workspace.yaml': 'id: a\n', 'workspaces/a/x.yaml': 'a'.repeat(21 * 1024 * 1024) }, blobs: {} };
+    await expect(readSharedBundle(await (await shareLink('https://x.test/', huge)).split(OPEN_PREFIX)[1])).rejects.toThrow(/too large/);
   });
 });

@@ -6,6 +6,7 @@
 import type { ProjectBundle } from '../../store/types';
 import { WS_PREFIX } from '../../store/layout';
 import { parseYaml, toCanonicalYaml } from '../../store/yaml';
+import { bundleWorkspaces, parseBundle } from '../../store/bundle';
 import { decodeHouse, encodeHouse } from '../owner/house';
 import type { SharedMark } from './mark';
 export { sharedOf } from './mark';
@@ -31,3 +32,14 @@ export async function shareLink(base: string, bundle: ProjectBundle): Promise<st
   return `${base.replace(/#.*$/, '')}${OPEN_PREFIX}${await encodeHouse(JSON.stringify(bundle))}`;
 }
 export const readShared = (payload: string) => decodeHouse(payload);
+
+/** Shared links come from other people: the payload is capped, and it must hold exactly ONE workspace, only files
+ *  under that workspace and no binaries, so a crafted link cannot replace other workspaces or project files. */
+export async function readSharedBundle(payload: string): Promise<{ text: string; ws: string }> {
+  if (payload.length > 4_000_000) throw new Error('The link is too large.');
+  const { text } = await decodeHouse(payload, 20 * 1024 * 1024);
+  const b = parseBundle(text), ids = bundleWorkspaces(b);
+  if (ids.length !== 1 || Object.keys(b.blobs).length || Object.keys(b.files).some(p => !p.startsWith(`${WS_PREFIX}${ids[0]}/`)))
+    throw new Error('The link does not hold one shared workspace.');
+  return { text, ws: ids[0] };
+}

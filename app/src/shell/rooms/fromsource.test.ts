@@ -46,4 +46,11 @@ describe('room from an Apple RoomPlan scan', () => {
     expect(() => specFromRoomPlan('X', { walls: [] })).toThrow('room.err.scan');
     expect(() => specFromRoomPlan('X', { walls: [wall(2, 0, 1, 0, 4), wall(9, 1.5, 0, 1, 3), wall(2, 3, -1, 0, 4)] })).toThrow('room.err.scanGap');
   });
+  it('a door near the end of a long wall goes on that wall, not on a short neighbour', () => {
+    // L room: top 6 m (wall A), right 1 m, step in 3 m, down 3 m, bottom 3 m, left 4 m; door 0.5 m from the top-right corner
+    const L = { walls: [wall(3, 0, 1, 0, 6), wall(6, 0.5, 0, 1, 1), wall(4.5, 1, 1, 0, 3), wall(3, 2.5, 0, 1, 3), wall(1.5, 4, 1, 0, 3), wall(0, 2, 0, 1, 4)],
+      doors: [{ dimensions: [0.9, 2.05, 0], transform: T(5.5, 0, 1, 0, 1.025) }] };
+    const r = specFromRoomPlan('L', L);
+    expect(r.spec.door?.wall).toBe(0);
+  });
 });

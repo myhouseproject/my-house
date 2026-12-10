@@ -3,7 +3,7 @@
 // 3D model of this workspace). Shapes and sizes become walls, one room, a door and a window on the room's own floor
 // plan in ONE changeset (one undo step). Finished rooms for inspiration are a placeholder for later.
 // Lazy chunk: opened from the room's editor (EditorHost dialog 'room').
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { dump as yamlDump, load as yamlLoad } from 'js-yaml';
 import { Banner, Button, Dialog, I, Icon, Input, Segmented, Select, TextArea, cx, useToast } from '../../sdk/ui/kit';
 import { useShell } from '../context';
@@ -173,8 +173,10 @@ function TraceRoom({ onDone }: { onDone(r: { pts: Pt2[]; scale: { a: Pt2; b: Pt2
     if (!f) return;
     const url = URL.createObjectURL(f), im = new Image();
     im.onload = () => { setImg({ url, w: im.naturalWidth, h: im.naturalHeight }); setScale([]); setPts([]); };
+    im.onerror = () => URL.revokeObjectURL(url);
     im.src = url;
   };
+  useEffect(() => () => { if (img) URL.revokeObjectURL(img.url); }, [img]);   // the old picture goes on change and close
   const scaled = scale.length === 2 && Number(mm) > 0;
   const finish = (p = pts) => { if (scaled && p.length >= 3) onDone({ pts: p, scale: { a: scale[0], b: scale[1], mm: Number(mm) * 10 } }); };
   const click = (e: React.MouseEvent<SVGSVGElement>) => {
