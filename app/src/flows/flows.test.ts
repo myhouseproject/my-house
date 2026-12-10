@@ -277,7 +277,7 @@ describe('planned ("wkrótce") types in workflow tasks', () => {
     const def = workflowById('pelny-projekt')!;
     const inst = { id: 'f', def, assignments: {}, done: [] };
     const r = computeTaskStatuses(inst, { components: {} }, {}, isPlanned);
-    expect(r.teren.soon).toBe(true);            // Ogród
+    expect(r.teren.soon).toBe(false);           // Ogród – a Land item since the Land split (2026-12-10)
     expect(r.warianty.soon).toBe(true);         // Warianty i decyzje
     expect(r.wycena.soon).toBe(false);          // costs planned, schedule ready
     expect(r.wycena.plannedTypes).toEqual(['myhouse.costs']);

@@ -6,7 +6,7 @@
 //   features    SiteFeatures@1.0.0  – neighbour buildings (with heights), roads, trees, utilities in PCS
 //   scene       Scene3D@1.2.0       – parcels, neighbour volumes and trees for the building model 3D
 import { shapeTerrain, type Earthworks, type PadShape } from './pads';
-import type { OutputDef, Parts } from '../../sdk';
+import type { Parts } from '../../sdk';
 import { readPart } from '../../sdk';
 import {
   convergenceDeg, gridToProject, pointInPolygon, polygonArea, distToSegment, toLonLat, transform, trueNorthOnPlanDeg,
@@ -143,33 +143,36 @@ export function sitePlacement(p: SitePart, ws: string, comp: string, levels: Lev
   };
 }
 
-function flatTerrain(p: SitePart, levels: LevelInput[]): Terrain {
-  const pts: XY[] = [...ownParcelsPcs(p).flatMap(x => x.outline), ...(buildingOf(levels)?.outline ?? [])];
+function flatTerrain(p: SitePart, house: XY[] | null): Terrain {
+  const pts: XY[] = [...ownParcelsPcs(p).flatMap(x => x.outline), ...(house ?? [])];
   const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
   const [x0, y0, x1, y1] = pts.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [0, 0, 20000, 20000];
   const pad = 20000, size = Math.max(x1 - x0, y1 - y0) + 2 * pad;
   return { origin: [r1(x0 - pad), r1(y0 - pad)], colDir: [1, 0], rowDir: [0, 1], step_mm: r1(size), cols: 2, rows: 2, z_mm: [0, 0, 0, 0], min_mm: 0, max_mm: 0, datum: 'PL-EVRF2007-NH', kind: 'dtm', status: 'assumed' };
 }
 
-export function terrainOut(p: SitePart, levels: LevelInput[]): Terrain {
-  return shapedTerrain(p, levels).terrain;
+/** The building's outline in project coordinates (mm) from the connected plan levels, or null. */
+export const houseOf = (levels: LevelInput[]): XY[] | null => buildingOf(levels)?.outline ?? null;
+/** Outline (PCS mm) of a surface by feature id – the Terrain item reads the Garden's published features. */
+export type FeatureRing = (id: string) => XY[] | undefined;
+const ownRing = (p: SitePart): FeatureRing => id => { const f = p.features.find(x => x.id === id); const g = f && p.geo && geomPcs(p.geo, f); return g && g.type === 'polygon' ? g.coords as XY[] : undefined; };
+
+export function terrainOut(p: SitePart, house: XY[] | null, ring?: FeatureRing): Terrain {
+  return shapedTerrain(p, house, ring).terrain;
 }
 /** Land decision 3: the pads in project coordinates – the building's footprint or a garden feature's outline. */
-export function padShapes(p: SitePart, levels: LevelInput[]): PadShape[] {
+export function padShapes(p: SitePart, house: XY[] | null, ring: FeatureRing = ownRing(p)): PadShape[] {
   if (!p.geo || !p.pads?.length) return [];
-  const house = buildingOf(levels);
   return p.pads.flatMap(d => {
-    let ring: XY[] | undefined;
-    if (d.on === 'building') ring = house?.outline;
-    else { const f = p.features.find(x => x.id === d.on.slice(8)); const g = f && geomPcs(p.geo!, f); ring = g && g.type === 'polygon' ? g.coords as XY[] : undefined; }
-    return ring && ring.length >= 3 ? [{ id: d.id, ring, margin_mm: d.margin_mm, z_mm: d.z_mm, slope: d.slope }] : [];
+    const r = d.on === 'building' ? house ?? undefined : ring(d.on.slice(8));
+    return r && r.length >= 3 ? [{ id: d.id, ring: r, margin_mm: d.margin_mm, z_mm: d.z_mm, slope: d.slope }] : [];
   });
 }
 /** The terrain in force (pads applied; flat without fetched heights) and the cut / fill of the pads. */
-export function shapedTerrain(p: SitePart, levels: LevelInput[]): { terrain: Terrain; earthworks: Earthworks } {
+export function shapedTerrain(p: SitePart, house: XY[] | null, ring?: FeatureRing): { terrain: Terrain; earthworks: Earthworks } {
   const t = p.terrain;
-  if (!p.geo || !t) return { terrain: flatTerrain(p, levels), earthworks: { cut_m3: 0, fill_m3: 0 } };
-  return shapeTerrain(terrainToPcs(p.geo, t), padShapes(p, levels));
+  if (!p.geo || !t) return { terrain: flatTerrain(p, house), earthworks: { cut_m3: 0, fill_m3: 0 } };
+  return shapeTerrain(terrainToPcs(p.geo, t), padShapes(p, house, ring));
 }
 export function terrainToPcs(g: GeoPart, t: TerrainPart): Terrain {
   const o = toPcs(g, t.crs, t.origin), e = toPcs(g, t.crs, [t.origin[0] + t.step_m, t.origin[1]]), s = toPcs(g, t.crs, [t.origin[0], t.origin[1] - t.step_m]);
@@ -205,9 +208,11 @@ export const geomPcs = (g: GeoPart, f: FeaturePart) => {
 };
 const centroid = (pts: XY[]): XY => [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
 
-export function featuresOut(p: SitePart, ws: string, comp: string): SiteFeatures {
+/** Features in project coordinates. Base heights from `ground` when given (the Terrain item's output; null = none), else
+ *  from the part's own height grid. */
+export function featuresOut(p: SitePart, ws: string, comp: string, ground?: Terrain | null): SiteFeatures {
   if (!p.geo) return { features: [], status: 'assumed' };
-  const terrain = p.terrain ? terrainToPcs(p.geo, p.terrain) : null;
+  const terrain = ground !== undefined ? ground : p.terrain ? terrainToPcs(p.geo, p.terrain) : null;
   return {
     features: p.features.map(f => {
       const geometry = geomPcs(p.geo!, f);
@@ -224,16 +229,18 @@ export function featuresOut(p: SitePart, ws: string, comp: string): SiteFeatures
   };
 }
 
-export function sceneOut(p: SitePart, ws: string, comp: string, levels: LevelInput[]) {
+/** The 3D context: the plots (Plot) and the neighbouring buildings and trees (Surroundings, Garden). `ground` – the
+ *  terrain the items sit on (the Terrain item's output), else the part's own. */
+export function sceneOut(p: SitePart, ws: string, comp: string, house: XY[] | null, ground?: Terrain | null, what: { parcels?: boolean; features?: boolean } = {}) {
   const nodes: Record<string, unknown>[] = [{ id: 'site', name: 'Otoczenie działki', layer: 'site' }];
   const m = (v: number) => Math.round(v) / 1000;
-  const terrain = terrainOut(p, levels);
+  const terrain = ground ?? terrainOut(p, house);
   const zAt = (q: XY) => terrainHeightAt(terrain, q) ?? 0;
-  for (const { x, outline } of ownParcelsPcs(p)) {
+  for (const { x, outline } of what.parcels === false ? [] : ownParcelsPcs(p)) {
     const z = zAt(centroid(outline));
     nodes.push({ id: `parcel-${x.id}`, parent: 'site', name: x.number ? `Plot ${x.number}` : plotLabel(x), layer: 'site', kind: 'other', material: x.role === 'own' ? 'site-parcel' : 'site-parcel-neighbour', pick: `${ws}/${comp}#parcel-${x.id}`, status: x.status, geometry: { kind: 'polygon', outline: outline.map(q => [m(q[0]), m(q[1])]), z: m(z + 20) } });
   }
-  for (const f of featuresOut(p, ws, comp).features) {
+  for (const f of what.features === false ? [] : featuresOut(p, ws, comp, ground).features) {
     const base = m(f.base_mm ?? 0), h = m(f.height_mm ?? 0);
     if (f.kind === 'building' && f.geometry.type === 'polygon' && h > 0)
       nodes.push({ id: f.id, parent: 'site', name: f.name ?? 'Budynek sąsiedni', layer: 'site', kind: 'other', material: 'site-building', pick: f.urn, ...(f.status ? { status: f.status } : {}), geometry: { kind: 'extrusion', outline: f.geometry.coords.map(q => [m(q[0]), m(q[1])]), z0: base, z1: Math.round((base + h) * 1000) / 1000 } });
@@ -263,17 +270,6 @@ export function siteInForce(p: SitePart, levels: LevelInput[]): SitePart {
   const geo = followPlanNorth(p.geo, planNorthOf(levels), b ? footprintCentre(b.outline) : [0, 0]);
   return geo === p.geo ? p : { ...p, geo };
 }
-const siteOf = (parts: Readonly<Parts>, inputs: Record<string, { payload: unknown }[]>) => siteInForce(sitePart(parts), levelsOf(inputs));
-
-export const outputs: Record<string, OutputDef> = {
-  site: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => sitePlacement(siteOf(parts, inputs), ctx.workspace, ctx.componentId, levelsOf(inputs)) },
-  terrain: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (_ctx, parts, inputs) => terrainOut(siteOf(parts, inputs), levelsOf(inputs)) },
-  // background and features are in plan coordinates too, so they follow the plan north as well
-  background: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (_ctx, parts, inputs) => background(siteOf(parts, inputs)) },
-  features: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => featuresOut(siteOf(parts, inputs), ctx.workspace, ctx.componentId) },
-  scene: { dependsOn: { parts: [SITE], inputs: ['plan'] }, compute: (ctx, parts, inputs) => sceneOut(siteOf(parts, inputs), ctx.workspace, ctx.componentId, levelsOf(inputs)) },
-};
-
 /** Live distances from the footprint to each boundary edge of the containing own parcel (mm), for the editor. */
 export function boundaryDistances(p: SitePart, levels: LevelInput[]): { parcel: string; edge: number; distance_mm: number }[] {
   const b = buildingOf(levels);

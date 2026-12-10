@@ -6,7 +6,7 @@ import { runConformance, formatReport } from '../../sdk/conformance';
 import { runFuzz, formatFuzzReport } from '../../sdk/fuzz';
 import { MapBackground, SiteFeatures, SitePlacement, Terrain, terrainHeightAt, terrainMesh, type SitePlacement as SP, type Terrain as T, type SiteFeatures as SF } from '../../contracts/site';
 import { contracts } from '../../contracts';
-import site from './index';
+import site, { garden, map, surroundings, terrain } from './index';
 import { PLAN, SAMPLE, siteComponent } from './fixtures';
 import { boundaryDistances, buildingOf, offsetPolygon, sitePart, wallOutline } from './compute';
 import { polygonArea } from '../../contracts/geo';
@@ -35,17 +35,25 @@ describe('site context outputs (PCS)', () => {
     expect(line).toContainEqual([-6000, -1000]);
     expect(line).toContainEqual([26000, 26000]);
   });
+  // Land split (2026-12-10): terrain, features and base maps come from the Terrain, Surroundings, Garden and Map items,
+  // placed by the Plot's SitePlacement – same numbers as the Plot published before
+  const placed = () => ({ site: [{ connectorId: 'c-site', payload: out<SP>(comp(), 'site') }] });
+  const item = (pl: typeof terrain, part: Record<string, unknown>, ins: Record<string, unknown> = placed()) =>
+    (port: string) => computeOutput(pl, { component: { ...siteComponent(pl, pl.manifest.id, SitePartSchema.parse({}), false).component, parts: [] }, parts: { [Object.keys(pl.definition.parts)[0]]: part as never } }, port, ins as never);
+  const terrainOf = item(terrain, { terrain: SAMPLE.terrain, pads: [] });
   it('raw canvas: no geo, flat assumed terrain, empty features – all outputs valid', () => {
     const c = siteComponent(site, 'e', SitePartSchema.parse({}), false);
-    const p = computeOutput(site, c, 'site') as SP, t = computeOutput(site, c, 'terrain') as T;
+    const p = computeOutput(site, c, 'site') as SP;
     expect(p.geo).toBeUndefined();
+    const t = item(terrain, {}, {})('terrain') as T;
     expect(Terrain.schema.safeParse(t).success).toBe(true);
     expect(t.status).toBe('assumed');
-    expect(SiteFeatures.schema.safeParse(computeOutput(site, c, 'features')).success).toBe(true);
-    expect(MapBackground.schema.safeParse(computeOutput(site, c, 'background')).success).toBe(true);
+    expect(SiteFeatures.schema.safeParse(item(surroundings, {}, {})('features')).success).toBe(true);
+    expect(MapBackground.schema.safeParse(item(map, {}, {})('background')).success).toBe(true);
+    expect(site.manifest.ports.outputs.map(o => o.name)).toEqual(['site', 'scene', 'drawing', 'balance']);
   });
   it('Terrain: grid rotated into PCS, heights relative to ±0.00, missing node kept, mesh', () => {
-    const t = out<T>(comp(), 'terrain');
+    const t = terrainOf('terrain') as T;
     expect(Terrain.schema.safeParse(t).success).toBe(true);
     expect(t.origin).toEqual([-30000, -30000]);                 // NW node (499980, 459360)
     expect(t.colDir).toEqual([1, 0]);                           // east = +x
@@ -58,22 +66,30 @@ describe('site context outputs (PCS)', () => {
     expect(terrainMesh(t).indices.length).toBe(6 * 8);          // 9 cells − 1 touching the hole
   });
   it('SiteFeatures and Scene3D: neighbour extrusion on terrain, tree with assumed height', () => {
-    const f = out<SF>(comp(), 'features');
+    const ins = { ...placed(), terrain: [{ connectorId: 'c-terrain', payload: terrainOf('terrain') }] };
+    const env = item(surroundings, { features: SAMPLE.features.filter(f => !f.attrs?.surface) }, ins);
+    const f = env('features') as SF;
     expect(SiteFeatures.schema.safeParse(f).success).toBe(true);
     const b = f.features.find(x => x.id === 'osm-w1')!;
-    expect(b).toMatchObject({ kind: 'building', height_mm: 7500, urn: 'demo/site#osm-w1' });
+    expect(b).toMatchObject({ kind: 'building', height_mm: 7500, urn: 'demo/myhouse.surroundings#osm-w1' });
     expect(b.base_mm).toBeUndefined();                         // outside the imported terrain grid
     const tree = f.features.find(x => x.id === 'osm-n2')!;
     expect(tree).toMatchObject({ height_mm: 8000, status: 'assumed' });
     expect(tree.base_mm).toBeGreaterThan(0);
-    const scene = out<{ nodes: { id: string; geometry?: { kind: string } }[] }>(comp(), 'scene');
+    const scene = env('scene') as { nodes: { id: string; geometry?: { kind: string } }[] };
     expect(contracts.resolve('Scene3D@1.2.0')!.schema.safeParse(scene).success).toBe(true);
     expect(scene.nodes.find(n => n.id === 'osm-w1')?.geometry?.kind).toBe('extrusion');
-    expect(scene.nodes.find(n => n.id === 'parcel-000000_0.0000.1')?.geometry?.kind).toBe('polygon');
+    const plotScene = computeOutput(site, siteComponent(site, 'site', { ...SAMPLE, features: [], terrain: null }), 'scene', { ...inputs, terrain: ins.terrain } as never) as typeof scene;
+    expect(plotScene.nodes.find(n => n.id === 'parcel-000000_0.0000.1')?.geometry?.kind).toBe('polygon');
+    // the garden's lawn: published without a base height (the Terrain reads it for level areas)
+    const lawn = (item(garden, { features: SAMPLE.features.filter(x => x.attrs?.surface) })('features') as SF).features[0];
+    expect(lawn).toMatchObject({ id: 'lawn1', kind: 'landuse', attrs: { surface: 'lawn' } });
+    expect(lawn.base_mm).toBeUndefined();
   });
   it('MapBackground: live layer reference without keys', () => {
-    const bg = out<{ layers: { sourceId?: string; policy: string }[] }>(comp(), 'background');
+    const bg = item(map, { layers: SAMPLE.layers })('background') as { layers: { sourceId?: string; policy: string }[]; geo?: unknown };
     expect(bg.layers[0]).toMatchObject({ sourceId: 'gugik-orto-1', policy: 'live' });
+    expect(bg.geo).toBeTruthy();
     expect(JSON.stringify(bg)).not.toMatch(/key=/i);
   });
 });

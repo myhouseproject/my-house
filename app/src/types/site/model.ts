@@ -164,3 +164,38 @@ export function gardenKindOf(f: { attrs?: Record<string, string>; source?: { pol
   if (s === 'paved') return 'driveway';
   return s && Object.hasOwn(GARDEN, s) ? s as GardenKind : null;
 }
+
+// ---------- Land items (2026-12-10: Land split into layer items) ----------
+// Land is a family of items, each with its own part: Plot (this type, 'site.yaml': parcels, placement, setbacks, local
+// plan), Map (base layers), Terrain (height grid + level areas), Surroundings (neighbouring buildings, roads, trees,
+// utilities) and Garden (what is drawn by hand). They exchange data only through contracts; the Plot's own part still
+// accepts terrain / features / layers / pads so older projects open and old History replays (the shell moves them into
+// the items when the workspace opens – ./split.ts).
+export const LAND = {
+  plot: 'myhouse.site', map: 'myhouse.map', terrain: 'myhouse.terrain', surroundings: 'myhouse.surroundings', garden: 'myhouse.garden',
+} as const;
+export type LandKind = keyof typeof LAND;
+export const LAND_KINDS = Object.keys(LAND) as LandKind[];
+export const landKindOf = (typeId: string): LandKind | null => (LAND_KINDS.find(k => LAND[k] === typeId) ?? null);
+
+export const TERRAIN_PART = 'terrain.yaml', SURROUNDINGS_PART = 'surroundings.yaml', MAP_PART = 'map.yaml', GARDEN_PART = 'garden.yaml';
+const dupIds = (what: string) => (xs: { id: string }[], ctx: z.RefinementCtx) => {
+  const s = new Set<string>(); for (const x of xs) { if (s.has(x.id)) ctx.addIssue({ code: 'custom', message: `duplicate ${what} id ${x.id}` }); s.add(x.id); }
+};
+export const TerrainItemSchema = z.object({
+  terrain: TerrainPart.nullable().default(null),
+  pads: z.array(PadPart).max(MAX_PADS).default([]),
+}).superRefine((p, ctx) => dupIds('level area')(p.pads, ctx));
+export type TerrainItem = z.infer<typeof TerrainItemSchema>;
+export const FeaturesItemSchema = z.object({ features: z.array(FeaturePart).max(5000).default([]) }).superRefine((p, ctx) => dupIds('feature')(p.features, ctx));
+export type FeaturesItem = z.infer<typeof FeaturesItemSchema>;
+export const MapItemSchema = z.object({ layers: z.array(LayerPart).max(40).default([]) }).superRefine((p, ctx) => dupIds('layer')(p.layers, ctx));
+export type MapItem = z.infer<typeof MapItemSchema>;
+
+/** Part path and the Plot fields each item owns. */
+export const ITEM_PART: Record<Exclude<LandKind, 'plot'>, { path: string; fields: readonly ('terrain' | 'pads' | 'features' | 'layers')[] }> = {
+  map: { path: MAP_PART, fields: ['layers'] },
+  terrain: { path: TERRAIN_PART, fields: ['terrain', 'pads'] },
+  surroundings: { path: SURROUNDINGS_PART, fields: ['features'] },
+  garden: { path: GARDEN_PART, fields: ['features'] },
+};

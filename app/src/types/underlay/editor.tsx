@@ -22,6 +22,7 @@ import { tileClient } from './render/client';
 import { cleanSegments, decodeSegments, encodeSegments } from './vectors';
 import { UnderlayView, type Mark, type Seg, type UnderlayViewApi } from './view';
 import './underlay.css';
+import './commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 
 export type Tool = 'select' | 'scale' | 'check' | 'crop' | 'rotate';
 type Draft = { a?: Pt; b?: Pt; c?: Pt; d?: Pt; align?: Pt; crop?: Pt };

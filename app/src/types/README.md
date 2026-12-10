@@ -74,4 +74,5 @@ server-side in PL and EN.
 | model | Model budynku / Building model | basic | `levels: Geometry.Level 1..n` → `rooms`, `surfaces: SurfaceSet`, `semantic: SemanticModel`, `scene: Scene3D` |
 | schedule | Zestawienie / Schedule | ready | `semantic 0..1` or `rooms 0..1` → `table: Table` |
 | room | Karta pomieszczenia / Room sheet | basic | `rooms: RoomSet 1 (element filter)`, `measurements 0..n` → `room: RoomSheet` |
-| underlay, photos, section, cladding, furnishing, kitchen, bathroom, lighting, plumbing, site, garden, costs, sheet, decision, render, assistant, library | placeholders | planned | ports per system-design §1.4 |
+| site (Land family) | Działka / Plot · Mapa / Map · Teren / Terrain · Otoczenie / Surroundings · Ogród / Garden | ready | Plot: `plan`, `features 0..n`, `terrain 0..1` → `site: SitePlacement`, `scene`, `drawing`, `balance: Table`; each other item: `site 0..1` → its own contract (`background`, `terrain`, `features`, `scene`). Several plugins in one folder so they share the canvas |
+| underlay, photos, section, cladding, furnishing, kitchen, bathroom, lighting, plumbing, costs, sheet, decision, render, assistant, library | placeholders | planned | ports per system-design §1.4 |

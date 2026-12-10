@@ -30,6 +30,7 @@ import { connectAll, englishTitle, placedMap, projectDrawings, seenOf, type Edit
 import { FOCUS_ATTR, SheetProps, propsSubtitle } from './PropsPane';
 import { ViewDrag, type DragGhost } from './drag';
 import './sheet.css';
+import '../commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 
 const today = () => new Date().toISOString().slice(0, 10);
 /** px per paper mm at 100 % (true size on a 96 dpi screen). */

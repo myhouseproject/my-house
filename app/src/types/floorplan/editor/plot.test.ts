@@ -33,13 +33,19 @@ describe('plot under the walls', () => {
     expect(Object.keys(planInputs(inputs as never))).toEqual(['measurements']);
   });
   it('offers the connectors still missing from the Land part', () => {
-    const project = { components: { land: { component: { id: 'land', type: { id: 'myhouse.site' }, lifecycle: {} } } } };
+    // Land split (2026-12-10): the plot from the Plot, the features from every Surroundings and Garden item
+    const project = { components: {
+      land: { component: { id: 'land', type: { id: 'myhouse.site' }, lifecycle: {} } },
+      env: { component: { id: 'env', type: { id: 'myhouse.surroundings' }, lifecycle: {} } },
+      gdn: { component: { id: 'gdn', type: { id: 'myhouse.garden' }, lifecycle: {} } },
+    } };
     expect(plotConnectors({ components: {} }, [])).toBeNull();
     expect(plotConnectors(project, [{ id: 'c-site', target: { port: 'underlay' } }])?.add).toEqual([
       { id: 'c-site-2', target: { port: 'site' }, source: { component: 'land', port: 'site' }, policy: 'live' },
-      { id: 'c-siteFeatures', target: { port: 'siteFeatures' }, source: { component: 'land', port: 'features' }, policy: 'live' },
+      { id: 'c-siteFeatures', target: { port: 'siteFeatures' }, source: { component: 'env', port: 'features' }, policy: 'live' },
+      { id: 'c-siteFeatures-2', target: { port: 'siteFeatures' }, source: { component: 'gdn', port: 'features' }, policy: 'live' },
     ]);
-    expect(plotConnectors(project, [{ id: 'a', target: { port: 'site' } }, { id: 'b', target: { port: 'siteFeatures' } }])?.add).toEqual([]);
+    expect(plotConnectors(project, [{ id: 'a', target: { port: 'site' } }, { id: 'b', target: { port: 'siteFeatures' }, source: { component: 'env' } }, { id: 'c', target: { port: 'siteFeatures' }, source: { component: 'gdn' } }])?.add).toEqual([]);
   });
   it('no output of the plan depends on the plot ports, so plan → Land → plan is not a cycle', () => {
     for (const o of Object.values(plugin.outputs)) expect(o.dependsOn.inputs ?? []).not.toContain('site');
@@ -51,7 +57,9 @@ describe('plot under the walls', () => {
 describe('plot connectors follow the Land part already wired (review)', () => {
   it('uses the connected source for the missing port', () => {
     const project = { components: { a: { component: { id: 'a', type: { id: 'myhouse.site' }, lifecycle: {} } }, b: { component: { id: 'b', type: { id: 'myhouse.site' }, lifecycle: {} } } } };
-    expect(plotConnectors(project, [{ id: 'c-site', target: { port: 'site' }, source: { component: 'b' } }])?.add[0].source.component).toBe('b');
+    // the plan already reads Plot b: nothing more to add from the Plots (no Surroundings or Garden here)
+    expect(plotConnectors(project, [{ id: 'c-site', target: { port: 'site' }, source: { component: 'b' } }])).toEqual({ source: 'b', add: [] });
+    expect(plotConnectors(project, [{ id: 'x', target: { port: 'underlay' } }])?.add[0].source.component).toBe('a');
   });
 });
 

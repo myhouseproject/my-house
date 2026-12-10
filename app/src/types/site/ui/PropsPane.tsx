@@ -27,11 +27,18 @@ const n2 = (v: number, d = 2) => new Intl.NumberFormat('en-GB', { minimumFractio
 
 export const TOPIC_TITLE: Record<Topic, string> = {
   plot: 'The plot and the building', layers: 'Background map', context: 'Neighbouring buildings, roads and trees',
-  terrain: 'Terrain', sun: 'Sun and shadow', files: 'Import and export files',
+  terrain: 'Terrain', sun: 'Sun and shadow', files: 'Import and export files', garden: 'Garden',
 };
+
+/** One Land item in the "Land items" list: open it, or add it (created and connected in one step). */
+export interface LandItemRow { kind: string; name: string; text: string; open?(): void; add?(): void; self: boolean }
 
 export interface SitePaneModel {
   part: SitePart;
+  /** The open item's own topic (Plot: 'plot', Map: 'layers', Terrain: 'terrain', Surroundings: 'context', Garden: 'garden'). */
+  home?: Topic;
+  /** Every Land item: open or add. */
+  items?: LandItemRow[];
   mode: 'basic' | 'pro';
   readOnly: boolean;
   topic: Topic;
@@ -131,21 +138,8 @@ function PlotSection({ m }: { m: SitePaneModel }) {
   </>;
   const sel = m.selectedParcel ? p.parcels.find(x => x.id === m.selectedParcel) : undefined;
   const own = p.parcels.find(x => x.role === 'own');
-  const g = m.garden, gs = m.gardenSel;
   return <>
-    {g && <PropsSection tier="main" title={`Drawing: ${g.label}`}>
-      <p className="st-meta" data-garden-hint="">{g.geom === 'point' ? 'Click on the map to plant it. Each click adds one more.'
-        : g.geom === 'line' ? 'Click the points of the fence; click the last point again or press Finish.'
-        : 'Click the corners on the map; click the first corner again or press Finish.'}</p>
-      {g.geom !== 'point' && <Row><Button variant="primary" onClick={g.finish} disabled={ro || g.points < (g.geom === 'line' ? 2 : 3)}>Finish</Button><Button onClick={g.undoPoint} disabled={!g.points}>Undo point</Button></Row>}
-      {g.points > 0 && <p className="st-meta" data-garden-summary="">{g.summary}</p>}
-    </PropsSection>}
-    {gs && !g && <PropsSection tier="main" title={gs.label}>
-      <p className="st-meta" data-garden-size="">{gs.size}</p>
-      {gs.kinds.length > 1 && <label className="st-field">What it is
-        <select value={gs.kind} onChange={e => gs.setKind(e.target.value)} disabled={ro} data-garden-kind="">{gs.kinds.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
-      <Row><Button onClick={gs.remove} disabled={ro} data-garden-remove="">Remove</Button></Row>
-    </PropsSection>}
+    <GardenBits m={m} />
     {m.draw && <PropsSection tier="main" title="Drawing the plot boundary">
       <Input label="Next side (m)" hint="Type a length and press Enter – each side turns 90°; 25@90 sets the direction. An empty Enter closes the outline."
         value={m.draw.sideText} onChange={e => m.draw!.setSideText(e.target.value)} disabled={ro} {...focus('side')} data-plot-side=""
@@ -344,11 +338,53 @@ function FilesSection({ m }: { m: SitePaneModel }) {
   </section>;
 }
 
-export function SiteProps({ m }: { m: SitePaneModel }) {
-  const Sec = { plot: PlotSection, layers: LayersSection, context: ContextSection, terrain: TerrainSection, sun: SunSection, files: FilesSection }[m.topic];
+function GardenBits({ m }: { m: SitePaneModel }) {
+  const ro = m.readOnly, g = m.garden, gs = m.gardenSel;
   return <>
-    {m.topic !== 'plot' && <div className="st-topic"><Button size="sm" variant="ghost" onClick={() => m.setTopic('plot')} data-testid="st-topic-back">← Plot and building</Button><h3>{TOPIC_TITLE[m.topic]}</h3></div>}
+    {g && <PropsSection tier="main" title={`Drawing: ${g.label}`}>
+      <p className="st-meta" data-garden-hint="">{g.geom === 'point' ? 'Click on the map to plant it. Each click adds one more.'
+        : g.geom === 'line' ? 'Click the points of the fence; click the last point again or press Finish.'
+        : 'Click the corners on the map; click the first corner again or press Finish.'}</p>
+      {g.geom !== 'point' && <Row><Button variant="primary" onClick={g.finish} disabled={ro || g.points < (g.geom === 'line' ? 2 : 3)}>Finish</Button><Button onClick={g.undoPoint} disabled={!g.points}>Undo point</Button></Row>}
+      {g.points > 0 && <p className="st-meta" data-garden-summary="">{g.summary}</p>}
+    </PropsSection>}
+    {gs && !g && <PropsSection tier="main" title={gs.label}>
+      <p className="st-meta" data-garden-size="">{gs.size}</p>
+      {gs.kinds.length > 1 && <label className="st-field">What it is
+        <select value={gs.kind} onChange={e => gs.setKind(e.target.value)} disabled={ro} data-garden-kind="">{gs.kinds.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
+      <Row><Button onClick={gs.remove} disabled={ro} data-garden-remove="">Remove</Button></Row>
+    </PropsSection>}
+  </>;
+}
+
+function GardenSection({ m }: { m: SitePaneModel }) {
+  return <>
+    <GardenBits m={m} />
+    {!m.garden && !m.gardenSel && <p className="st-meta" data-garden-start="">Pick what to draw in the Garden tab – driveway, path, terrace, lawn, planting bed, fence or tree – then click on the map. The plot, the terrain and the surroundings show underneath.</p>}
+    <Balance rows={m.balance} limits={m.limits} ro={m.readOnly} />
+  </>;
+}
+
+function ItemsSection({ m }: { m: SitePaneModel }) {
+  if (!m.items?.length) return null;
+  return <section className="st-sec" aria-labelledby="st-items-h" data-testid="st-land-items">
+    <h3 id="st-items-h">Land items</h3>
+    <p className="st-meta">Land is built from layers. Start with any of them and add the others when you need more detail.</p>
+    <ul className="st-list">{m.items.map(it => <li key={it.kind} data-land-item={it.kind}>
+      <strong>{it.name}</strong>{it.self ? ' (open)' : ''} – {it.text}{' '}
+      {!it.self && it.open && <Button size="sm" variant="ghost" onClick={it.open}>Open</Button>}
+      {!it.self && it.add && <Button size="sm" onClick={it.add} disabled={m.readOnly}>Add</Button>}
+    </li>)}</ul>
+  </section>;
+}
+
+export function SiteProps({ m }: { m: SitePaneModel }) {
+  const Sec = { plot: PlotSection, layers: LayersSection, context: ContextSection, terrain: TerrainSection, sun: SunSection, files: FilesSection, garden: GardenSection }[m.topic];
+  const home = m.home ?? 'plot';
+  return <>
+    {m.topic !== home && <div className="st-topic"><Button size="sm" variant="ghost" onClick={() => m.setTopic(home)} data-testid="st-topic-back">← {home === 'plot' ? 'Plot and building' : TOPIC_TITLE[home]}</Button><h3>{TOPIC_TITLE[m.topic]}</h3></div>}
     {m.busy && <p className="st-meta" role="status">{m.busy}</p>}
     <Sec m={m} />
+    {m.topic === home && <ItemsSection m={m} />}
   </>;
 }

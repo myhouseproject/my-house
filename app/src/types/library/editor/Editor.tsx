@@ -16,6 +16,7 @@ import { CatalogFacts, ProductProps, categoryLabel } from './ProductProps';
 import { Section } from './sections';
 import { money, perUnit } from './fields';
 import '../library.css';
+import '../commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 
 const AddFrom = lazy(() => import('./AddFrom'));
 

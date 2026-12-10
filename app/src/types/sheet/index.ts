@@ -1,7 +1,7 @@
 // Drawing sheet set (E28-F01-S01..S06): sheets with viewports onto Drawing2D outputs, tables, auto title block,
 // generated tiler pages from FinishLayout, vector PDF export, issued revisions with staleness, pre-flight.
 import { definePart, definePlugin, input, output } from '../../sdk';
-import { commands } from './commands';
+import { commands, bodies } from './commands';
 import { checks, outputs } from './compute';
 import { ICON, SHEETS, SheetSetSchema, emptySheetSet } from './model';
 
@@ -36,6 +36,7 @@ const plugin = definePlugin({
   outputs,
   checks,
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });

@@ -15,7 +15,7 @@ import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
 import { Rail, TopBar } from './chrome';
 import { AssistantPane, ConflictBanner, ProblemsPanel, SaveDialog, shellActions, useAutosave } from './overlays';
-import { NewWorkspaceHost, StartingPointRecorder, WorkflowAutoAssign } from './flowsMount';   // S5: + StartingPointRecorder
+import { NewWorkspaceHost, StartingPointRecorder, TypeUpgrades, WorkflowAutoAssign } from './flowsMount';   // S5: + StartingPointRecorder
 import { useTabSync } from './TabBar';
 import { classifyToast, notify } from './notify/notify';
 import { ErrorNotice, MessageSlot } from './notify/NoticeHost';
@@ -147,6 +147,7 @@ function Shell() {
         <SaveDialog />
         <WorkflowAutoAssign />
         <StartingPointRecorder />
+        <TypeUpgrades />
         <Suspense fallback={null}><OwnerHouseHost /><ShareOpenHost /></Suspense>
       </div>
     );
@@ -178,6 +179,7 @@ function Shell() {
       <NewWorkspaceHost />
       <WorkflowAutoAssign />
       <StartingPointRecorder />{/* S5 */}
+      <TypeUpgrades />
       <Suspense fallback={null}><OwnerHouseHost /><ShareOpenHost /></Suspense>
     </div>
   );

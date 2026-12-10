@@ -118,6 +118,8 @@ export interface Runtime extends ProjectRuntime {
   resolveConflict(changesetId: string, choice: 'mine' | 'theirs'): void;
   /** Review connectors whose source moved since acceptance (needs update). */
   staleConnectors(): StaleConnector[];
+  /** true while the open workspace was opened without its stored draft (nothing saved until a real edit). */
+  draftSkipped(): boolean;
   /** Refresh all (E06-F02-S08): plan + consolidated impact; apply with applyRefreshAll(plan). */
   planRefreshAll(): Promise<RefreshPlan>;
   applyRefreshAll(plan: RefreshPlan, label?: string): string | undefined;
@@ -1246,6 +1248,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       return verifyDeps(o.state, registry, res);
     },
     historyOf, versionDiff, loadAt, restoreFrom, resolveConflict, staleConnectors, planRefreshAll, applyRefreshAll,
+    draftSkipped: () => readOnlySaved,
     dispatchTo(from, component, type, payload, opts) {
       const o = need();
       const r = checkRoute(o.state, from, component);

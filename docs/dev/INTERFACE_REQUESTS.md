@@ -2468,3 +2468,16 @@ part versions stay). Every "S7" note above is either done here or listed under *
   takes placements hosted on the wall or with the footprint within 80 mm of its face; `SurfaceInput.items`
   (sdk/drawing/surface.ts) draws outlines, section marks, a width chain and the height of hung items (mount 'wall').
 - Effect on pinned / review consumers: Furniture's `placements` payload changes once for projects that have built-ins.
+
+
+## Land split – type upgrades across components (sdk/plugin.ts)
+
+- **SDK (done here, optional member): `ComponentTypePlugin.upgrade?(state)`** returns one `TypeUpgrade` changeset
+  (label + commands), sync or as a promise so the code can load on demand. Unlike part migrations it may create
+  components and re-connect readers. `shell/flowsMount.tsx` `TypeUpgrades` runs every type's upgrade once per workspace
+  and session after loading (never on a library), on the state as it is at that moment, and logs a failure without
+  blocking the workspace. First user: the Plot (`myhouse.site`) hands its terrain, surroundings, garden and base maps to
+  new Terrain, Surroundings, Garden and Map items and re-connects the building model and floor plans to them.
+- **Ports:** building model `context` is now 0..n (scenes merged, later ones prefixed), floor plan `siteFeatures` 0..n.
+  The Plot no longer publishes `terrain`, `background` or `features`; it adds `balance: Table` (plot area, footprint,
+  green and paved areas) that its green-area check reads.

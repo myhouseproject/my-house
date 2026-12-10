@@ -199,7 +199,8 @@ without a build when a type statically reaches fixtures or React files, an edito
   (`sdk/define.ts lazyCommandBodies`). The editor imports `commands.impl` statically, the runtime awaits
   `loadCommandBodies` before it replays a stored draft and starts it in the background when a workspace opens, and
   vitest installs them in `src/test-setup.ts`. A command applied before its bodies arrive throws a readable error and
-  writes nothing. The floor plan does this (10 KB gz out of boot).
+  writes nothing. The floor plan does this (10 KB gz out of boot); since the Land split (2026-12-10) also Land
+  (site + its items), sheets, library, underlay, building model and finishes (boot 312.4 → 305.9 KB gz).
 - **Fixtures**: `fixtures: async () => (await import('./fixtures')).fixtures(plugin)()` (the scaffold generates it).
 - **Compute and checks**: keep them pure and lean; put an editor-only helper (an export, a preview, a picker table)
   in its own module imported by the editor directly, not in (or re-exported from) `compute.ts` – a module the boot

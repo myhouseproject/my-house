@@ -65,7 +65,7 @@ export function awayFix(p: SitePart, footprint: XY[], walls: Wall[] | null, e: E
   return null;
 }
 
-export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefined, opts: { ws?: string; walls?: Wall[] | null } = {}): Problem[] {
+export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefined, opts: { ws?: string; walls?: Wall[] | null; numbers?: PlotNumbers | null } = {}): Problem[] {
   const ws = opts.ws ?? 'local';
   const out: Problem[] = [];
   for (const x of p.parcels.filter(q => q.role === 'own')) {
@@ -81,7 +81,7 @@ export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefi
     message: 'The building is not on the map yet.', text: text('The building is not on the map yet', 'Place it on the plot to check the distances to the boundaries.'),
     basis: { kind: 'practice', label: 'Good practice, not a regulation' } });
   const fp = footprint && footprint.length >= 3 ? footprint : null;
-  out.push(...limitProblems(p, fp, comp, ws));
+  out.push(...limitProblems(p, fp, comp, ws, opts.numbers));
   const c = placementCheck(p, fp, opts.walls);
   if (!c.parcel || !fp) return out;
   const bu = buildingUrn(ws, comp);
@@ -107,8 +107,8 @@ export function siteProblems(p: SitePart, comp: string, footprint: XY[] | undefi
 const pct1 = (v: number) => `${(Math.round(v * 10) / 10).toLocaleString('en-GB')}%`;
 const LOCAL_PLAN = { kind: 'regulation' as const, label: 'Local plan (MPZP) or planning decision (WZ) – the limit typed in the plot balance' };
 /** Land decision 4: the plot balance against the limits of the local plan. */
-export function limitProblems(p: SitePart, fp: XY[] | null, comp: string, ws: string): Problem[] {
-  const l = p.limits, n = l ? plotNumbers(p) : null, out: Problem[] = [];
+export function limitProblems(p: SitePart, fp: XY[] | null, comp: string, ws: string, numbers?: PlotNumbers | null): Problem[] {
+  const l = p.limits, n = l ? numbers ?? plotNumbers(p) : null, out: Problem[] = [];
   if (!l || !n?.plot_m2) return out;
   const urn = (id: string) => `${ws}/${comp}#${id}`;
   if (l.builtUpMax_pct !== undefined && fp) {
@@ -121,9 +121,18 @@ export function limitProblems(p: SitePart, fp: XY[] | null, comp: string, ws: st
     const share = (n.green_m2 / n.plot_m2) * 100;
     if (share < l.greenMin_pct - 0.05) out.push({ id: 'site.limit.green', severity: 'warning', component: comp,
       message: `Green area ${pct1(share)} – the local plan asks for at least ${pct1(l.greenMin_pct)}.`,
-      text: text(`Green area ${pct1(share)} – at least ${pct1(l.greenMin_pct)} required`, `Lawns and planting beds drawn on the plot: ${fmtArea(n.green_m2)}; at least ${fmtArea((l.greenMin_pct / 100) * n.plot_m2)} needed. Draw more green in the Garden tab, or less paving.`), basis: LOCAL_PLAN });
+      text: text(`Green area ${pct1(share)} – at least ${pct1(l.greenMin_pct)} required`, `Lawns and planting beds drawn on the plot: ${fmtArea(n.green_m2)}; at least ${fmtArea((l.greenMin_pct / 100) * n.plot_m2)} needed. Draw more green in the Garden, or less paving.`), basis: LOCAL_PLAN });
   }
   return out;
+}
+
+type PlotNumbers = ReturnType<typeof plotNumbers>;
+/** The plot balance output (which counts the connected Garden) read back as numbers; null when it is missing. */
+export function numbersOfBalance(t: unknown): PlotNumbers | null {
+  const rows = (t as { rows?: { id: string; cells: Record<string, unknown> }[] } | undefined)?.rows;
+  if (!Array.isArray(rows)) return null;
+  const v = (id: string) => { const x = rows.find(r => r.id === id)?.cells.area_m2; return typeof x === 'number' ? x : null; };
+  return { plot_m2: v('plot'), green_m2: v('green') ?? 0, paved_m2: v('paved') ?? 0, drawn: v('green') !== null };
 }
 
 export const checks: CheckDef[] = [{
@@ -133,6 +142,6 @@ export const checks: CheckDef[] = [{
     // the placement in force is the one the site output published (it follows the plan north – ./north)
     const p = sitePart(parts), g = s?.geo;
     const site = p.geo && g ? { ...p, geo: { ...p.geo, origin: { ...g.origin }, rotationDeg: g.rotationDeg } } : p;
-    return siteProblems(site, ctx.componentId, s?.footprint as XY[] | undefined, { ws: ctx.workspace, walls: (s?.facades as Wall[] | undefined) ?? null });
+    return siteProblems(site, ctx.componentId, s?.footprint as XY[] | undefined, { ws: ctx.workspace, walls: (s?.facades as Wall[] | undefined) ?? null, numbers: numbersOfBalance(outs.balance) });
   },
 }];

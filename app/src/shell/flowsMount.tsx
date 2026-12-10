@@ -1,6 +1,6 @@
 // Mount points for agent H's workflows (INTERFACE_REQUESTS "R2 – H workflows", H-01). The new-workspace dialog with the
 // flow picker loads lazily (only when opened); the workspace page / canvas / row menu use shell/flows directly.
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { useShell } from './context';
 import { ext } from './rt';
 import { amendCreateCommands } from '../flows/assign';
@@ -43,5 +43,41 @@ export function StartingPointRecorder() {
     if (!add) return;
     return add((state, cmds) => startingPointAmender(state, cmds as never) as never);
   }, [runtime]);
+  return null;
+}
+
+/**
+ * Type upgrades (Land split, 2026-12-10): when a workspace opens, every type may bring it up to date across components
+ * (ComponentTypePlugin.upgrade – e.g. the Plot hands its terrain, surroundings, garden and base maps to new Land items).
+ * Runs once per workspace and session, each type as ONE undoable changeset; never on a library, while loading, or when
+ * the workspace was opened without its draft (that must not create an unsaved change). The upgrade may load its code
+ * on demand: it is planned again on the state as it is once that code is there, so an edit made meanwhile is kept.
+ */
+export function TypeUpgrades() {
+  const { runtime, registry, snap } = useShell();
+  const done = useRef(new Set<string>());
+  const state = snap.current, ws = state?.workspace.id;
+  useEffect(() => {
+    if (!state || !ws || snap.loading || done.current.has(ws) || state.workspace.kind === 'library') return;
+    if ((runtime as { draftSkipped?: () => boolean }).draftSkipped?.()) return;
+    done.current.add(ws);
+    void (async () => {
+      for (const pl of registry.list()) {
+        if (!pl.upgrade) continue;
+        try {
+          const first = runtime.getSnapshot().current;
+          if (first?.workspace.id !== ws) return;
+          if (!(await pl.upgrade(first))) continue;               // loads the code; nothing to do → next type
+          const now = runtime.getSnapshot().current;
+          if (now?.workspace.id !== ws) return;
+          const plan = await pl.upgrade(now);                     // re-planned on the current state
+          if (!plan?.commands.length || runtime.getSnapshot().current !== now) continue;
+          runtime.transact(plan.label, plan.commands as never);
+        } catch (e) {
+          console.warn(`Could not bring ${pl.manifest.id} up to date in this workspace`, e);   // never blocks opening it
+        }
+      }
+    })();
+  }, [ws, snap.loading]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }

@@ -43,7 +43,7 @@ describe('site declaration (real editor)', () => {
     expect(chromeProblems(basic)).toEqual([]);
     expect(await basicMainFields(basic)).toBeLessThanOrEqual(6);
     expect(chromeCommandIds(pro)).toEqual(chromeCommandIds(basic));
-    expect(basic.tabs.map(t => t.id)).toEqual(['draw', 'garden', 'check']);
+    expect(basic.tabs.map(t => t.id)).toEqual(['draw', 'check']);   // the Garden is its own item since the Land split
     expect(String(basic.canvasSummary)).toMatch(/^Site map: /);
   });
 
