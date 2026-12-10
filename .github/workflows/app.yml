@@ -17,6 +17,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # the link reader (worker/link-proxy) is deployed from main once the owner adds the Cloudflare secrets
+      HAS_CF: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,6 +30,20 @@ jobs:
       - run: npm ci --prefix app
       - run: npm run typecheck --prefix app
       - run: npm test --prefix app
+      # Catalogue "paste a product link": deploy the link reader Worker and build the app pointing at it. A failed
+      # deploy never blocks the app – product links then fall back to "paste the page source".
+      - name: Deploy the link reader (Cloudflare Worker)
+        if: env.HAS_CF == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        continue-on-error: true
+        working-directory: worker/link-proxy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          out=$(npx --yes wrangler@3 deploy 2>&1) || { echo "$out"; exit 1; }
+          echo "$out"
+          url=$(echo "$out" | grep -oE 'https://[a-z0-9.-]+\.workers\.dev' | head -1)
+          if [ -n "$url" ]; then echo "VITE_LINK_PROXY=$url" >> "$GITHUB_ENV"; echo "Link reader: $url"; fi
       # build ends with check-dist: fails if any house data (YAML, PDF, photos, bundles) lands in dist
       - run: npm run build --prefix app
       - name: Package the site (app at / and at /app/ for old links)
