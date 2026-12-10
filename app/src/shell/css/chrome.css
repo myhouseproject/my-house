@@ -78,7 +78,7 @@
 .sh-rail__icon { position: relative; display: inline-flex; }
 .sh-rail__icon .ds-badge { top: -6px; right: -10px; }
 .sh-rail__icon .sh-ticon { width: 20px; height: 20px; color: inherit; }
-.sh-rail__label { font-size: 12px; line-height: 16px; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-rail__label { font-size: 11px; letter-spacing: -0.2px; line-height: 16px; max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-rail__group { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
 
 /* ---------- Ctrl K: dropdown of the top-bar field; dialog on the phone ---------- */

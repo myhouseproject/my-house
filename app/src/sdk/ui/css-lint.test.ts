@@ -18,7 +18,7 @@ const BUDGET: Record<string, Budget> = {
   'shell/css/base.css': { heightPx: 3, fontPx: 9, radiusPx: 4 },
   'shell/css/chrome.css': { colour: 5, important: 2, heightPx: 19, fontPx: 25, radiusPx: 11 },
   'shell/css/editor.css': { colour: 3, heightPx: 15, fontPx: 22, radiusPx: 3, prefix: 5 },
-  'shell/css/pages.css': { colour: 18, important: 2, heightPx: 25, fontPx: 56, radiusPx: 31, prefix: 2 },
+  'shell/css/pages.css': { colour: 18, important: 2, heightPx: 24, fontPx: 52, radiusPx: 27, prefix: 2 },
   'shell/css/phone.css': { heightPx: 20, fontPx: 14, radiusPx: 5, prefix: 1 },
   'shell/flows/flows.css': { colour: 2, heightPx: 13, fontPx: 17, radiusPx: 13 },
   'shell/mapping/mapping.css': { colour: 69, heightPx: 11, fontPx: 18, radiusPx: 14 },

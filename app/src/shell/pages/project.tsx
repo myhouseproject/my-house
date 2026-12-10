@@ -1,9 +1,9 @@
 // Project building blocks shared by Home and the project page (Main.dc.html, Project.dc.html): the project summary
 // (stages, next step, facts, part states), the part state pill, the facts row, the stage strip, the Next step banner
 // and the "New part" menu. Stages are guidance only (flows/stages.ts) – nothing here disables a part.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { ComponentId, LoadedComponent, ProjectState } from '../../core/model';
-import { Button, I, Icon, cx, menuKey } from '../../sdk/ui/kit';
+import { Button, I, Icon, cx } from '../../sdk/ui/kit';
 import { notify } from '../notify/notify';
 import { useShell } from '../context';
 import { R } from '../router';
@@ -255,60 +255,13 @@ export function NextStepBanner({ view }: { view: NextStepView }) {
   );
 }
 
-// ---------- New part menu (10 entries, spec §3.3 / §9) ----------
-interface Entry { id: string; type: string }
-const ENTRIES: Entry[] = [
-  { id: 'floorplan', type: 'myhouse.floorplan' }, { id: 'model', type: 'myhouse.model' }, { id: 'section', type: 'myhouse.section' },
-  { id: 'site', type: 'myhouse.site' }, { id: 'room', type: 'myhouse.room' }, { id: 'cladding', type: 'myhouse.cladding' },
-  { id: 'schedule', type: 'myhouse.schedule' }, { id: 'costs', type: 'myhouse.costs' }, { id: 'sheet', type: 'myhouse.sheet' },
-  { id: 'file', type: 'myhouse.documents' },
-];
-
-/** "New part": a menu of the ten kinds; an entry opens the creation sheet with the type chosen (the sheet connects the
- *  new part to what it needs). Planned kinds are marked "Coming later" and cannot be created. */
+// ---------- New item (owner request 2026-12-10) ----------
+/** "New item": opens the New item gallery directly (Fabric / Power BI style), where every kind of item is listed in
+ *  categories with a one-line description. The gallery connects the new item to what it needs. */
 export function NewPartMenu({ ws }: { ws: string }) {
-  const { t, overlays, registry, isPhone, typeName } = useShell();
-  const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    list.current?.querySelector<HTMLElement>('[role=menuitem]:not([aria-disabled=true])')?.focus();
-    const close = (e: MouseEvent) => { if (!list.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false); };
-    addEventListener('mousedown', close); return () => removeEventListener('mousedown', close);
-  }, [open]);
-  const onKey = (e: ReactKeyboardEvent) => {
-    const els = [...(list.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
-    const i = els.indexOf(document.activeElement as HTMLElement);
-    // two-column grid: left/right move by one, up/down by a row
-    const k = e.key === 'ArrowRight' ? 'ArrowDown' : e.key === 'ArrowLeft' ? 'ArrowUp' : e.key;
-    const act = e.key === 'ArrowDown' && !isPhone ? { focus: Math.min(els.length - 1, i + 2) } : e.key === 'ArrowUp' && !isPhone ? { focus: Math.max(0, i - 2) } : menuKey(k, i, els.length);
-    if (!act) return;
-    if ('focus' in act) { e.preventDefault(); els[act.focus]?.focus(); } else { setOpen(false); btn.current?.focus(); }
-  };
-  const pick = (type?: string) => { setOpen(false); overlays.openNew({ ws, type }); };
+  const { t, overlays } = useShell();
   return (
-    <div className="pj-newpart">
-      <button ref={btn} type="button" className="ds-btn ds-btn--primary ds-btn--md" aria-haspopup="menu" aria-expanded={open} data-testid="newpart-open" onClick={() => setOpen(o => !o)}>
-        <Icon d={I.create} size={18} /><span className="ds-btn__label">{t('newpart.button')}</span></button>
-      {open && (
-        <div ref={list} role="menu" aria-label={t('newpart.menu')} className="pj-newpart__menu" onKeyDown={onKey}>
-          {/* ux-v2 S6e: planned kinds (no editor yet) are hidden, not listed as "Coming later" */}
-          {ENTRIES.filter(e => { const m = registry.get(e.type)?.manifest; return !!m && m.maturity !== 'planned'; }).map(e => {
-            const later = false;
-            return (
-              <button key={e.id} type="button" role="menuitem" className="pj-newpart__item" data-testid={`newpart-${e.id}`} aria-disabled={later || undefined}
-                onClick={() => { if (!later) pick(e.type); }}>
-                <span><strong>{typeName(e.type)}</strong>{later && <span className="pj-newpart__later"> · {t('newpart.later')}</span>}<br />
-                  <span className="pj-newpart__d">{t(`newpart.${e.id}.d` as StringKey)}</span></span>
-              </button>
-            );
-          })}
-          <button type="button" role="menuitem" className="pj-newpart__item pj-newpart__all" data-testid="newpart-all" onClick={() => pick()}>
-            <span><Icon d={I.list} size={16} /> {t('newpart.other')}</span>
-          </button>
-        </div>
-      )}
-    </div>
+    <button type="button" className="ds-btn ds-btn--primary ds-btn--md" data-testid="newpart-open" onClick={() => overlays.openNew({ ws })}>
+      <Icon d={I.create} size={18} /><span className="ds-btn__label">{t('newpart.button')}</span></button>
   );
 }

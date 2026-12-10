@@ -6,12 +6,12 @@ import { ext } from './rt';
 import { amendCreateCommands } from '../flows/assign';
 import { startingPointAmender } from '../flows/stages';
 
-const NewWorkspaceFlowDialog = lazy(() => import('./flows').then(m => ({ default: m.NewWorkspaceFlowDialog })));
+const NewWorkspaceDialog = lazy(() => import('./pages/newWorkspace').then(m => ({ default: m.NewWorkspaceDialog })));
 
 export function NewWorkspaceHost() {
   const { overlays } = useShell();
   if (!overlays.newWorkspace) return null;
-  return <Suspense fallback={null}><NewWorkspaceFlowDialog open onClose={() => overlays.setNewWorkspace(false)} /></Suspense>;
+  return <Suspense fallback={null}><NewWorkspaceDialog onClose={() => overlays.setNewWorkspace(false)} /></Suspense>;
 }
 
 /**

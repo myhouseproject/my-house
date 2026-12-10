@@ -1,8 +1,8 @@
 // UI string catalog (ux-v2 S0). The UI is English-first: new strings are English-only v2 keys
 // (`key: 'English text'`) in shell.ts (S1b), editor.ts (S2) and project.ts (S5); translation comes later.
 // legacy.ts keeps the pre-v2 [Polish, English] tuples until their screens are replaced.
-// Vocabulary (docs/design/ux-v2.md §2): Project, Project part, Element, Dependency, "To fix" / "To consider",
-// Comments. Never in the UI: workspace, component, connector, port, input/output, lineage, pipeline, dataset.
+// Vocabulary (docs/design/ux-v2.md §2, owner decision 2026-12-10): Workspace, Item, Element, Dependency, "To fix" /
+// "To consider", Comments. Never in the UI: component, connector, port, input/output, lineage, pipeline, dataset.
 import { LEGACY } from './legacy';
 import { SHELL } from './shell';
 import { EDITOR } from './editor';

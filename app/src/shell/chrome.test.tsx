@@ -46,15 +46,15 @@ describe('shell chrome (spec §3.1–3.2)', () => {
     expect(html).toContain('role="status"');                      // save state live region
     // removed from the top bar: Undo/Redo, Problems, Object explorer; removed from the rail: v1 hubs
     expect(html).not.toMatch(/Undo \(Ctrl Z\)|Object explorer|>Problems</);
-    expect(html).not.toMatch(/Browse|Approvals|Assistant|Workspaces|Data sources/);
+    expect(html).not.toMatch(/Browse|Approvals|Assistant|Data sources/);
     expect(html).not.toContain('Share');                          // Share only inside a project
   });
 
   it('editor: Projects / project / part switcher, the open project group lists its open parts', async () => {
     const html = await render('#/w/dom-demo/c/rzut-parter', [{ id: 'model', name: 'Model', type: 'myhouse.model' }, { id: 'rzut-parter', name: 'Rzut parteru', type: 'myhouse.floorplan' }]);
-    expect(html).toMatch(/<a class="sh-crumb" href="#\/projects"><span>Projects<\/span><\/a>/);
-    expect(html).toMatch(/aria-haspopup="menu"[^>]*aria-label="[^"]+ – switch project part"/);
-    expect(html).toMatch(/role="group" aria-label="Open project: [^"]+"/);
+    expect(html).toMatch(/<a class="sh-crumb" href="#\/projects"><span>Workspaces<\/span><\/a>/);
+    expect(html).toMatch(/aria-haspopup="menu"[^>]*aria-label="[^"]+ – switch item"/);
+    expect(html).toMatch(/role="group" aria-label="Open workspace: [^"]+"/);
     expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*data-testid="rail-part-rzut-parter"/);
     expect(html).toContain('data-testid="rail-part-model"');
     expect(html).toContain('aria-keyshortcuts="Alt+1"');

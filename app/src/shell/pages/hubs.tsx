@@ -160,7 +160,7 @@ function useStart() {
 }
 
 function StartSection({ first }: { first: boolean }) {
-  const { t, runtime, navigate } = useShell();
+  const { t, runtime, navigate, overlays } = useShell();
   const { start, busy } = useStart();
   const file = useRef<HTMLInputElement>(null);
   const plan = useRef<HTMLInputElement>(null);
@@ -168,7 +168,8 @@ function StartSection({ first }: { first: boolean }) {
   const H = first ? 'h1' : 'h2';
   return (
     <section aria-labelledby="h-new" className="pj-stack pj-start">
-      <div><H id="h-new" className={first ? 'pj-h1' : 'pj-h2'}>{t('home2.start')}</H><p className="pj-sub">{t('home2.startLead')}</p></div>
+      <div className="pj-starthead"><div className="ds-grow"><H id="h-new" className={first ? 'pj-h1' : 'pj-h2'}>{t('home2.start')}</H><p className="pj-sub">{t('home2.startLead')}</p></div>
+        <Button variant="primary" icon={I.create} data-testid="home-new-ws" onClick={() => overlays.setNewWorkspace(true)}>{t('plist.new')}</Button></div>
       <div className="pj-startgrid">
         {CARDS.map(id => (
           <button key={id} type="button" className="sh-startcard pj-startcard" data-template={id} disabled={!!busy} aria-busy={busy === id} onClick={() => (id === 'existing-pdf' ? plan.current?.click() : void start(id))}>
@@ -201,7 +202,7 @@ function StartSection({ first }: { first: boolean }) {
 
 // ---------- Projects ----------
 export function ProjectsPage() {
-  const { t, snap, locale, navigate, runtime } = useShell();
+  const { t, snap, locale, navigate, runtime, overlays } = useShell();
   const order = useProjectOrder();
   const last = useLastOpened();
   const cache = readStageCache();
@@ -229,10 +230,10 @@ export function ProjectsPage() {
       <header className="pj-head">
         <div className="ds-grow"><h1 className="pj-h1">{t('plist.title')}</h1></div>
         <div className="pj-head__actions">
-          <a className="ds-btn ds-btn--primary ds-btn--md" href="#/home" data-testid="projects-new"><Icon d={I.create} size={18} /><span className="ds-btn__label">{t('plist.new')}</span></a>
+          <Button variant="primary" icon={I.create} data-testid="projects-new" onClick={() => overlays.setNewWorkspace(true)}>{t('plist.new')}</Button>
         </div>
       </header>
-      {!order.length ? <EmptyState icon={I.workspaces} text={t('plist.empty')} primary={<Button variant="primary" onClick={() => navigate(R.home())}>{t('plist.goHome')}</Button>} /> : (
+      {!order.length ? <EmptyState icon={I.workspaces} text={t('plist.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.setNewWorkspace(true)}>{t('plist.new')}</Button>} secondary={<Button onClick={() => navigate(R.home())}>{t('plist.goHome')}</Button>} /> : (
         <div className="pj-tablewrap">
           <table className="pj-table" data-testid="projects-table">
             <caption className="ds-sr">{t('plist.caption')}</caption>
