@@ -42,9 +42,22 @@ export async function encodeHouse(bundleText: string): Promise<string> {
 }
 
 /** Payload → bundle text and its revision (first 16 hex digits of SHA-256). Throws a readable error. */
-export async function decodeHouse(payload: string): Promise<{ text: string; rev: string }> {
+/** Gunzip with a ceiling on the output, so a crafted link cannot expand into gigabytes. */
+async function gunzipCapped(bytes: Uint8Array, max: number): Promise<Uint8Array> {
+  const reader = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const parts: Uint8Array[] = []; let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    n += value.length; if (n > max) { void reader.cancel(); throw new Error('The link is too large.'); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n); let o = 0; for (const v of parts) { out.set(v, o); o += v.length; }
+  return out;
+}
+
+export async function decodeHouse(payload: string, maxBytes = 64 * 1024 * 1024): Promise<{ text: string; rev: string }> {
   let text: string;
-  try { text = new TextDecoder().decode(await pipe(fromB64url(payload), new DecompressionStream('gzip'))); }
+  try { text = new TextDecoder().decode(await gunzipCapped(fromB64url(payload), maxBytes)); }
   catch (err) { throw new Error(err instanceof Error && err.message.startsWith('The link') ? err.message : 'The link is damaged or cut short. Copy the whole link and open it again.'); }
   let format: unknown;
   try { format = (JSON.parse(text) as { format?: unknown }).format; } catch { format = undefined; }

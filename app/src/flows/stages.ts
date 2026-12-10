@@ -9,7 +9,8 @@ import type { ComponentId, ComponentStatus, Json, LoadedComponent, Problem, Proj
 import type { WorkflowInstance } from './settings';
 import { computeTaskStatuses, nextStep as flowNextStep, type TaskStatus } from './status';
 
-export type StartingPoint = 'new-house' | 'renovation';
+/** 'room' (room planner feature 2): a workspace of rooms designed on their own floors – Shape, Furnish, View. */
+export type StartingPoint = 'new-house' | 'renovation' | 'room';
 export const STARTING_POINT_KEY = 'startingPoint';
 
 export interface StageDef {
@@ -52,7 +53,24 @@ export const STAGE_SETS: Record<StartingPoint, StageSet> = {
       { id: 'quantities', label: 'Quantities and documents', types: [T('schedule'), T('costs'), T('sheet')] },
     ],
   },
+  room: {
+    id: 'room',
+    stages: [
+      { id: 'shape', label: 'Shape', types: [T('floorplan'), T('underlay'), T('survey')], required: [T('floorplan')] },
+      { id: 'furnish', label: 'Furnish', types: [T('room'), T('furnishing'), T('kitchen'), T('bathroom'), T('cladding'), T('lighting'), T('plumbing')] },
+      { id: 'view', label: 'View', types: [T('model'), T('render'), T('sheet'), T('schedule')] },
+    ],
+  },
 };
+
+/** Settings key of a room's tool (shell/rooms/plan.ts ROOM_SETTINGS) – read here to tell a workspace of rooms. */
+const ROOM_KEY = 'myhouse.room';
+/** Every live part sits in a folder that holds a room's tool (a room on its own floor), and there is at least one. */
+export function roomsOnly(state: Pick<ProjectState, 'workspace' | 'components'> | null | undefined): boolean {
+  const live = Object.values(state?.components ?? {}).filter(c => !c.component.lifecycle.deleted);
+  const roomFolders = new Set(live.filter(c => c.component.settings?.[ROOM_KEY] !== undefined).map(c => c.component.folder ?? ''));
+  return roomFolders.size > 0 && !roomFolders.has('') && live.every(c => roomFolders.has(c.component.folder ?? ''));
+}
 
 /** Starting point of a template id (shell/templates.ts): only "one room" is a renovation. */
 export const startingPointOfTemplate = (template: string): StartingPoint => (template === 'one-room' ? 'renovation' : 'new-house');
@@ -63,7 +81,11 @@ export const startingPointOfTemplate = (template: string): StartingPoint => (tem
  */
 export function startingPointOf(state: Pick<ProjectState, 'workspace' | 'components'> | null | undefined): StartingPoint {
   const v = state?.workspace.settings?.[STARTING_POINT_KEY];
-  if (v === 'new-house' || v === 'renovation') return v;
+  // 'renovation' and 'room' stay as recorded; a recorded 'new-house' gives way when every part is in a room folder
+  if (v === 'renovation' || v === 'room') return v;
+  // a workspace of rooms on their own floors follows the room steps, whatever was recorded before (feature 2)
+  if (roomsOnly(state)) return 'room';
+  if (v === 'new-house') return v;
   const types = new Set(Object.values(state?.components ?? {}).filter(c => !c.component.lifecycle.deleted).map(c => c.component.type.id));
   const interior = [T('room'), T('bathroom'), T('kitchen'), T('cladding')].some(t => types.has(t));
   // sheets and sections belong to renovations too (room sheets, a wall elevation) – only a massing or a plot means a house
@@ -85,7 +107,10 @@ export function startingPointAmender(state: Pick<ProjectState, 'workspace' | 'co
   if (state.workspace.settings?.[STARTING_POINT_KEY] !== undefined) return undefined;
   if (state.workspace.kind === 'library') return undefined;
   if (cmds.some(c => c.type === 'core.updateWorkspace' && !!(c.payload as { patch?: { settings?: unknown } } | undefined)?.patch?.settings)) return undefined;
-  const sp = startingPointOf(state);
+  // the first change creates a room on its own floor in an empty workspace: a workspace of rooms
+  const empty = !Object.values(state.components).some(c => !c.component.lifecycle.deleted);
+  const makesRoom = cmds.some(c => c.type === 'core.createComponent' && (c.payload as { settings?: Record<string, unknown> } | undefined)?.settings?.[ROOM_KEY] !== undefined);
+  const sp = empty && makesRoom ? 'room' : startingPointOf(state);
   return [{ type: 'core.updateWorkspace', target: `${state.workspace.id}/`, payload: { patch: { settings: startingPointSettings(state.workspace.settings, sp) } } as unknown as Json }];
 }
 

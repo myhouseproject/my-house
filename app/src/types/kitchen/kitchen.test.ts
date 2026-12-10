@@ -61,3 +61,9 @@ describe('kitchen price estimate', () => {
     expect(kitchenPrice(a, 'R9').units).toBe(0);
   });
 });
+describe('kitchen style', () => {
+  it('the style price level scales the default rates', () => {
+    const k = { s: { style: 'classic' }, runs: [{ placed: true, room: { id: 'R' }, units: [{ unit: { type: 'base', width: 1000 } }], worktops: [] }] } as never;
+    expect(kitchenPrice(k).total).toBe(Math.round(DEFAULT_RATES.base * 1.4));
+  });
+});

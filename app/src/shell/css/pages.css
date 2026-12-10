@@ -370,7 +370,6 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-rs-option, .sh-rs-shape { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-control);
   background: var(--surface); font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
 .sh-rs-option:hover:not(:disabled), .sh-rs-shape:hover { border-color: var(--accent); }
-.sh-rs-option.is-later { cursor: default; border-style: dashed; color: var(--ink-3); background: var(--surface-muted); }
 .sh-rs-option:disabled { cursor: default; color: var(--ink-3); }
 .sh-rs-option__icon { display: inline-flex; padding: 8px; border-radius: var(--radius-control); background: var(--cat-interiors-tint); color: var(--cat-interiors); }
 .sh-rs-option__title { font-weight: 600; }
@@ -395,9 +394,26 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-rs-walls { border-collapse: collapse; width: 100%; }
 .sh-rs-walls th, .sh-rs-walls td { padding: 4px 8px; border-bottom: 1px solid var(--line-subtle); text-align: left; font-weight: 400; }
 .sh-rs-walls thead th { color: var(--ink-3); }
-.sh-rs-walls tbody th { font-weight: 600; width: 64px; }
+.sh-rs-walls tbody th { font-weight: 600; width: 48px; white-space: nowrap; }
+.sh-rs-walls td { padding: 2px 4px; }
+.sh-rs-walls .ds-field { margin: 0; min-width: 0; }
+.sh-rs-walls input { width: 100%; min-width: 48px; }
 .sh-rs-use { display: flex; flex-direction: column; gap: 8px; }
 .sh-rs-use__room { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
 .sh-rs-use__room:hover { border-color: var(--accent); }
 @media (max-width: 860px) { .sh-rs-spec { grid-template-columns: 1fr; } .sh-rs-cells__open { grid-template-columns: 1fr 1fr; } }
 .pj-starthead { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+
+/* room step bar (room planner feature 2) */
+.sh-rsteps { display: flex; align-items: center; gap: 8px; padding: 8px 12px 0; flex: none; }
+.sh-rsteps ol { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.sh-rsteps__step { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line-subtle); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-2); font: inherit; cursor: pointer; }
+.sh-rsteps__step:disabled { cursor: default; opacity: .6; }
+.sh-rsteps__step.is-current { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+.sh-rsteps__step.is-done .sh-rsteps__n { background: var(--accent); color: var(--surface); }
+.sh-rsteps__n { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--surface-muted); font-size: .85em; }
+.sh-rs-trace { display: grid; gap: 8px; }
+.sh-rs-trace__pic { width: 100%; max-height: 60vh; cursor: crosshair; background: var(--surface-muted); }
+.sh-rs-brief { display: grid; gap: 8px; }
+.sh-rs-brief__draft { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line-subtle); border-radius: var(--radius-card); }
+.sh-rs-brief__draft ul { margin: 0; padding-left: 1.2em; }

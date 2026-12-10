@@ -2,6 +2,7 @@
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { problemFix, readPart } from '../../sdk';
 import { pushInside, wallPenetration } from '../../kernel/interiors/fit';
+import { styleById, styleColour } from '../../kernel/interiors/styles';
 import {
   type Pt, type RoomContext, type RoomGeo, type WallGeo, add, bbox, convexOverlap, dot, doorSwing, mul, normDeg, onWall,
   openingZone, polygonInside, polygonsTouch, r1, readRooms, rectPoly, rot, roomById, sub, wallOf, hostWall, wallRot,
@@ -360,6 +361,7 @@ export const outputs: Record<string, OutputDef> = {
     dependsOn: { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'levelDefs', 'products'] },
     compute(ctx, parts, inputs) {
       const a = analysisOf(parts, inputs);
+      const style = styleById(readPart<FurnishingPart>(parts, PART).settings.style);
       const m = (v: number) => Math.round(v) / 1000;
       const node = (r: Resolved, id: string, outline: Pt[], z0: number, z1: number, material: string) => ({
         id, name: r.item.label ?? r.cat.name.pl, layer: 'furniture',
@@ -373,7 +375,7 @@ export const outputs: Record<string, OutputDef> = {
       const zs = a.resolved.filter(r => r.placed).flatMap(r => [r.room!.elevation + r.z0, r.room!.elevation + r.z1]);
       const b = bbox(pts);
       return {
-        units: 'm', nodes, materials: used.map(c => ({ id: `furn-${c}`, color: MAT[c] ?? '#9CA3AF', roughness: 0.7 })),
+        units: 'm', nodes, materials: used.map(c => ({ id: `furn-${c}`, color: styleColour(style, c) ?? MAT[c] ?? '#9CA3AF', roughness: 0.7 })),
         ...(nodes.length ? { bounds: [[m(b[0]), m(b[1]), m(Math.min(...zs))], [m(b[2]), m(b[3]), m(Math.max(...zs))]] } : {}), status: 'project',
       };
     },

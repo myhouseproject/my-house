@@ -6,6 +6,7 @@ import { type Analysis, type Resolved, resolveItem } from './compute';
 import { type Pt, type RoomGeo, type WallGeo, convexOverlap, doorSwing, openingZone, pointInPolygon, polygonInside, rectPoly } from './kit';
 import type { CatalogItem, Item } from './model';
 import type { PlacePayload } from './commands';
+import type { InteriorStyle } from '../../kernel/interiors/styles';
 
 export const FUNCTIONS = ['bedroom', 'living', 'dining', 'office', 'kids', 'hall'] as const;
 export type RoomFunction = (typeof FUNCTIONS)[number];
@@ -38,7 +39,8 @@ export interface FurnishResult { places: PlacePayload[]; skipped: string[]; open
 const MARGIN = 50;                                     // kept from corners' neighbours and door jambs (mm)
 
 /** One proposal for `room`. `ids` makes new item ids (the editor passes nextId over the part's items + earlier ones). */
-export function furnishRoom(a: Analysis, room: RoomGeo, fn: RoomFunction, ids: () => string, doorZone = 200): FurnishResult {
+/** `style` (feature 3): built-ins get the style's fronts and carcass materials. */
+export function furnishRoom(a: Analysis, room: RoomGeo, fn: RoomFunction, ids: () => string, doorZone = 200, style?: InteriorStyle): FurnishResult {
   const places: PlacePayload[] = [], skipped: string[] = [];
   // obstacles: the room's existing items (footprints), door swings; planned items join as they are placed
   const here = a.resolved.filter(r => r.placed && r.room?.id === room.id);
@@ -112,7 +114,7 @@ export function furnishRoom(a: Analysis, room: RoomGeo, fn: RoomFunction, ids: (
     if (!out.length) { skipped.push(cat.name.en); continue; }
     for (const r of out) {
       planned.set(want.key, r);
-      places.push({ id: ids(), product: cat.key, room: room.id, ...(r.item.host ? { host: r.item.host } : { at: r.item.at }), rot: r.item.rot, status: 'project' });
+      places.push({ id: ids(), product: cat.key, room: room.id, ...(r.item.host ? { host: r.item.host } : { at: r.item.at }), rot: r.item.rot, status: 'project', ...(style && cat.builtin ? { builtin: { ...cat.builtin, fronts: style.materials.fronts, carcass: style.materials.carcass } } : {}) });
     }
   }
   return { places, skipped, openingsUnknown: room.source !== 'solution' };

@@ -25,7 +25,7 @@ Adds:
   it differs from the level). YAML gets `walls: [{len, angle, height, thickness}]` for custom shapes.
 - Not now: curved walls, sloped ceilings (roof windows exist in Building).
 
-Status: planned; builds on PR 128 once merged.
+Status: built (PR 130). Custom shape from the wall table; last wall closes the room; per-wall height/thickness become `floorplan.setWallHeights` / `setThickness`.
 
 ## 2. Simple step flow: Start → Shape → Furnish → View
 
@@ -40,7 +40,7 @@ A thin guide over the editors for a room item, not a new editor.
 - Fixes the open issue from PR 128: a room-only workspace no longer shows "Next step: Plot" – a workspace whose items
   are all rooms gets the stage set `room` (Shape, Furnish, View).
 
-Status: planned.
+Status: built (PR 130). Step bar `shell/rooms/RoomStepsBar.tsx`; View creates "<Room> · 3D" (building model fed by the room's floor plan and furniture). Stage set `room` (Shape, Furnish, View); a workspace whose parts all sit in room folders uses it even if 'new-house' was recorded.
 
 ## 3. Pick a style first
 
@@ -55,7 +55,7 @@ Status: planned.
   front and worktop colours; finishes get the floor and wall colours of the style for that room.
 - Not now: shop-specific product ranges per style (comes with E35 feeds).
 
-Status: planned.
+Status: built (PR 130) for Furniture and Kitchen (styles in `kernel/interiors/styles.ts`). Finishes (floor/wall colours on the model) not yet: the room's own floor plan has no finishes part; comes with the Cladding link.
 
 ## 4. Scan, photo or plan into an editable room
 
@@ -70,7 +70,7 @@ Free parts first, all ending as the same room spec / floor plan commands as §1:
   returns the same wall table as JSON for the person to correct.
 - Settings: snap angle (1°/5°/off), units, which wall is A.
 
-Status: planned. Photo needs a paid API (ask before).
+Status: built (PR 131): trace a plan picture (scale + corners) and import an Apple RoomPlan JSON scan, both into the wall table. Photo-to-room needs an AI vision API and is not built.
 
 ## 5. AI agent that builds an editable design
 
@@ -86,7 +86,7 @@ Status: planned. Photo needs a paid API (ask before).
 - Lives in the existing planned type `myhouse.assistant` (becomes a real editor) and as "Describe your room" on the
   room start.
 
-Status: planned. Offline brief buildable now; AI brief needs a key (ask).
+Status: built (PR 132): "Describe your room" on the room start, offline parser (PL/EN) plus "Ask AI" with the owner's own Anthropic key (`claude-opus-5-5`, structured output, checked with the same schema). Not yet a `myhouse.assistant` editor, and the AI brief does not see an existing room's facts yet.
 
 ## 6. Live price total while furnishing
 
@@ -98,7 +98,7 @@ Status: planned. Offline brief buildable now; AI brief needs a key (ask).
 - Style price level (§3) applies to generic prices only; real products keep their own price.
 - Settings: currency from the price (PLN default), show/hide the chip (density Basic shows it).
 
-Status: planned.
+Status: built (PR 129): Furniture chip + Price section; Kitchen estimate per metre with own rates.
 
 ## 7. Locked room templates / inspiration library
 
@@ -111,7 +111,7 @@ Status: planned.
   with a banner "From the inspiration ‹name› – Unlock to change". Unlock is one click and stays in History.
 - Own templates: "Save as inspiration" on any room stores its draft in the browser's library (local, private).
 
-Status: planned.
+Status: built (PR 130): 6 inspirations (`shell/rooms/inspirations.ts`) in the room start view for furniture and kitchen rooms; "Save as inspiration" not yet.
 
 ## 8. Auto-fit for every wall item
 
@@ -126,7 +126,7 @@ Extends built-ins' Fit to wall (Interior 1) to every wall-mounted or against-the
   remark when the span becomes smaller than the item's minimum).
 - Settings: magnetic snap on/off, margin (default 50 mm).
 
-Status: planned.
+Status: built (PR 129). Kitchen runs keep their module widths (no stretch).
 
 ## 9. Share by link or code without an account
 
@@ -140,7 +140,7 @@ Status: planned.
   Until then "Share by code" shows a QR code of the link (works across devices with no server).
 - Privacy note in the dialog: "Anyone with the link can open this copy. Nothing is uploaded."
 
-Status: planned.
+Status: built (PR 131): Share › Share by link (one workspace, no pictures, optional view-only and sender name) and opening a link imports a copy; links over 60 000 characters offer a file. Share by code (short code) needs a server and is not built.
 
 ## 10. AI photo-real render in a chosen style
 
@@ -155,7 +155,7 @@ Status: planned.
 - Without a key the panel shows the prompt and the depth/outline images to download, so any external tool can be
   used by hand.
 
-Status: planned. Needs a paid API (ask before).
+Status: built (PR 133): Render › Properties › AI image (style, own words, prompt, outline download); with the owner's fal.ai key the picture is redrawn by FLUX.1 [pro] Canny (edges kept) and stored with the shot as `ai`, captioned "not to scale". The depth image is not made yet (edge control only).
 
 ## Build order
 

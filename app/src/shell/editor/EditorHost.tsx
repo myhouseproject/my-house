@@ -10,7 +10,9 @@
 import { check as checkStep, issueOf, scopedStep } from '../undoScope';
 import { notifier, notify } from '../notify/notify';
 import { PartBanner } from '../notify/PartBanner';
-import { planIsEmpty, roomSettingsOf } from '../rooms/plan';
+import { RoomStepsBar } from '../rooms/RoomStepsBar';
+import { ownCopyCommand, sharedOf } from '../share/mark';
+import { lockedName as lockedNameOf, lockedTo, planIsEmpty, roomSettingsOf, unlockCommand } from '../rooms/plan';
 import { decidePart } from './v2/partDecision';
 import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -105,7 +107,13 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const lc: LoadedComponent | undefined = params.at ? past?.state.components[id] : current;
   // S6p: the phone views parts read-only (spec §11) – frame.readOnly is forced there, so editors need no phone code
   const pastView = !!params.at;
-  const readOnly = pastView || isPhone;
+  // feature 7: a room built from an inspiration stays locked (its tool and its own floor plan) until unlocked
+  const lockTool = current && (lockedTo(current.component.settings) ? current
+    : Object.values(snap.current?.components ?? {}).find(o => !o.component.lifecycle.deleted && roomSettingsOf(o.component.settings)?.plan === id && lockedTo(o.component.settings)));
+  const lockedName = lockTool ? lockedTo(lockTool.component.settings) : undefined;
+  // feature 9: a view-only shared copy opens read-only until "Make it my own"
+  const shared = snap.current?.workspace.id === ws ? sharedOf(snap.current.workspace.settings as Record<string, unknown> | undefined) : undefined;
+  const readOnly = pastView || isPhone || !!lockedName || !!shared?.readOnly;
   const typeId = lc?.component.type.id ?? current?.component.type.id ?? '';
   // below 1024 px the pane overlays the canvas (never pinned) and starts closed
   const overlayPane = useMediaQuery('(max-width: 1023px)') && !isPhone;
@@ -524,6 +532,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   };
 
   const banners = <>
+    {!secondary && !pastView && !isPhone && <RoomStepsBar id={c.id} canCreate={!pastView && !isPhone} />}
     {!secondary && <PartBanner part={c.id} />}
     {pastView && (
       <div className="sh-pastbar" role="status">
@@ -531,6 +540,20 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
           {rx.restoreFrom && current && <Button size="sm" variant="primary" icon={I.restore} onClick={() => { void rx.restoreFrom!(params.at!, c.id).then(() => { setParams({ at: undefined }); stable.report(t('chg.restored'), { undo: true }); }, e => setError((e as Error).message)); }}>{t('past.restore')}</Button>}
           <Button size="sm" onClick={() => setParams({ at: undefined })}>{t('past.back')}</Button></>}>
           {t('past.banner', { at: past?.at ? fmtDateTime(past.at, locale) : params.at! })}
+        </Banner>
+      </div>
+    )}
+    {shared?.readOnly && !pastView && !isPhone && snap.current && (
+      <div className="ev2-banner" role="note" data-testid="shared-readonly">
+        <Banner tone="accent" glyph="🔗" action={<Button size="sm" variant="primary" onClick={() => { runtime.transact(t('slink.own'), [ownCopyCommand(snap.current!.workspace)] as never); stable.report(t('slink.ownDone'), { undo: true }); }}>{t('slink.own')}</Button>}>
+          {shared.from ? t('slink.viewOnlyFrom', { from: shared.from }) : t('slink.viewOnly')}
+        </Banner>
+      </div>
+    )}
+    {lockedName && lockTool && !pastView && !isPhone && (
+      <div className="ev2-banner" role="note" data-testid="room-locked">
+        <Banner tone="accent" glyph="🔒" action={<Button size="sm" variant="primary" onClick={() => { runtime.transact(t('room.unlocked'), [unlockCommand(ws, lockTool.component.id, lockTool.component.settings)] as never); stable.report(t('room.unlocked'), { undo: true }); }}>{t('room.unlock')}</Button>}>
+          {t('room.locked', { name: lockedNameOf(lockTool.component.settings, locale) ?? lockedName })}
         </Banner>
       </div>
     )}
@@ -606,7 +629,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       <Dialog open={dialog === 'history'} onClose={() => setDialog(null)} width={720} title={t('ed2.cmd.history')} closeLabel={t('c.close')}>
         {dialog === 'history' && <ChangesPanel id={c.id} onShowAt={v => { setDialog(null); setParams({ at: v }); }} />}
       </Dialog>
-      {dialog === 'room' && snap.current && <Suspense fallback={null}><RoomStart tool={c.id} onClose={() => { setDialog(null); if (params.dialog) setParams({ dialog: undefined }); }} /></Suspense>}
+      {dialog === 'room' && snap.current && !readOnly && <Suspense fallback={null}><RoomStart tool={c.id} onClose={() => { setDialog(null); if (params.dialog) setParams({ dialog: undefined }); }} /></Suspense>}
       <Dialog open={showWhat} onClose={() => setShowWhat(false)} width={720} title={t('imp.showWhat')} closeLabel={t('c.close')} footer={<Button onClick={() => setShowWhat(false)}>{t('c.close')}</Button>}>
         {impact ? <ImpactSummaryView summary={impact.summary} /> : <p className="ds-hint">{t('imp.none')}</p>}
         <ExternalConsumers component={c.id} />

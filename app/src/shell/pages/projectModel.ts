@@ -164,7 +164,7 @@ export function impactEffects(
 }
 
 // ---------- stage cache (per device) ----------
-export interface StageCacheEntry { index: number; total: number; label: string; toFix: number; at: string; starting: 'new-house' | 'renovation'; state?: StageState; remarks?: number }
+export interface StageCacheEntry { index: number; total: number; label: string; toFix: number; at: string; starting: 'new-house' | 'renovation' | 'room'; state?: StageState; remarks?: number }
 const CACHE_KEY = 'myhouse.s5.stages';
 type Store = Pick<Storage, 'getItem' | 'setItem'> | null;
 const store = (): Store => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };

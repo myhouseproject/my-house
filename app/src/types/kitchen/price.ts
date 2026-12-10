@@ -3,6 +3,7 @@
 // replace the defaults. Shown in the status bar and the part panel; the Shopping list schedule stays the real list.
 import type { Analysis } from './compute';
 import { type UnitType, UNIT_LABEL } from './model';
+import { styleById } from '../../kernel/interiors/styles';
 
 /** Default rates, PLN per metre (synthetic, rounded mid-range guides). */
 export const DEFAULT_RATES: Record<UnitType | 'worktop', number> = {
@@ -15,7 +16,8 @@ export const rateLabel = (k: UnitType | 'worktop') => (k === 'worktop' ? 'Workto
 export interface KitchenPrice { total: number; units: number; worktop_m: number; byType: { key: UnitType | 'worktop'; total: number; count: number }[] }
 
 export function kitchenPrice(a: Analysis, room?: string): KitchenPrice {
-  const rate = (k: UnitType | 'worktop') => a.s.prices?.[k] ?? DEFAULT_RATES[k];
+  const f = styleById(a.s.style)?.priceFactor ?? 1;
+  const rate = (k: UnitType | 'worktop') => a.s.prices?.[k] ?? DEFAULT_RATES[k] * f;
   const by = new Map<UnitType | 'worktop', { total: number; count: number }>();
   const add = (k: UnitType | 'worktop', v: number, n = 1) => { const c = by.get(k) ?? { total: 0, count: 0 }; c.total += v; c.count += n; by.set(k, c); };
   let units = 0, worktop = 0;

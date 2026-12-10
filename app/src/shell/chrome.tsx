@@ -2,7 +2,8 @@
 // search / command field, save state, Notifications, Share, account) and the 72 px left rail (Home, Projects,
 // Catalog · open project and its open parts · Help, Settings). One navigation system: no workspaces flyout, no tab
 // strip. The phone has its own shell (shell/phone, S6p).
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+const ShareDialog = lazy(() => import('./share/ShareDialog'));   // feature 9: share a copy by link (lazy)
 import { createPortal } from 'react-dom';
 import { Button, Dialog, I, Icon, Table, cx, menuKey } from '../sdk/ui/kit';
 import { useShell } from './context';
@@ -298,6 +299,7 @@ export function SaveState({ compact }: { compact?: boolean }) {
 function ShareButton() {
   const { t, snap } = useShell();
   const [open, setOpen] = useState(false);
+  const [copyLink, setCopyLink] = useState(false);
   useEffect(() => { shellActions.share = () => setOpen(true); return () => { shellActions.share = undefined; }; }, []);
   const ws = snap.current?.workspace;
   return (
@@ -316,9 +318,11 @@ function ShareButton() {
               const url = location.href.split('#')[0] + href(R.ws(ws.id));
               void navigator.clipboard?.writeText(url).then(() => notify({ kind: 'transient', text: t('share.copied') }), () => notify({ kind: 'transient', text: t('share.copyFailed') }));
             }}>{t('share.copyLink')}</Button>
+            <Button icon={I.link} variant="primary" data-testid="share-copy-link" onClick={() => { setOpen(false); setCopyLink(true); }}>{t('slink.btn')}</Button>
           </div>
         </div>}
       </Dialog>
+      {copyLink && ws && <Suspense fallback={null}><ShareDialog ws={ws.id} onClose={() => setCopyLink(false)} /></Suspense>}
     </>
   );
 }
