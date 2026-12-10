@@ -17,6 +17,7 @@ import { productsOf } from '../../contracts/r2b';
 import { classifyRoom, daylightOkPct, needsDaylight } from '../../kernel/rules';
 import { AREA_CLASS_NAME, areaClass, joineryRows, levelUsableArea, usableArea } from './joinery';
 import { vt } from './strings';
+import { type QuantitiesIn, type ShopProduct, shoppingRows } from './shopping';
 
 /** 1:8 daylight (wt26.spaces.daylight-ratio; WT 2026 §53 ust. 2, formerly WT 2002 §57 ust. 2) on the row's own "Okna / podłoga [%]"
  *  value – or, for a room open to others (`space`), the whole open space's windows against its floor, as the check
@@ -37,7 +38,7 @@ const n = (id: string, pl: string, en: string, expr: string, unit?: string, digi
 export interface TemplateDef {
   table: string; label: { pl: string; en: string }; title: { pl: string; en: string }; grain?: 'room' | 'level'; columns: Col[];
   /** Where rows come from: the semantic model (default), or the FinishLayout (finishes per surface / tiles per product). */
-  source?: 'semantic' | 'finishes' | 'tiles' | 'joinery';
+  source?: 'semantic' | 'finishes' | 'tiles' | 'joinery' | 'shopping';
   /** Fixed condition of the template (measure language), e.g. doors only. */
   baseFilter?: string;
   /** Default grouping and sort applied when the template is chosen. */
@@ -131,6 +132,12 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
       n('area_m2', 'Powierzchnia', 'Area', 'area_m2', 'm²'), n('pieces', 'Płytki', 'Tiles', 'pieces', 'szt.', 0), n('fullPieces', 'Całe', 'Full', 'fullPieces', 'szt.', 0),
       n('cutPieces', 'Docinki', 'Cuts', 'cutPieces', 'szt.', 0), n('smallCuts', 'Małe docinki', 'Small cuts', 'smallCuts', 'szt.', 0), n('boxes', 'Kartony', 'Boxes', 'boxes', 'szt.', 0),
       n('wastePct', 'Odpad', 'Waste', 'wastePct', '%', 1, 'none'), n('buy_m2', 'Do zakupu', 'To buy', 'buy_m2', 'm²'), s('buy', 'Zakup', 'Purchase', 'buy'), n('price_PLNm2', 'Cena', 'Price', 'price_PLNm2', 'zł/m²', 2, 'none'), n('cost_PLN', 'Koszt', 'Cost', 'cost_PLN', 'zł')],
+  },
+  shopping: {
+    table: 'Shopping', source: 'shopping', groupBy: ['room'], sort: { column: 'item', dir: 'asc' },
+    label: { pl: 'Lista zakupów', en: 'Shopping list' }, title: { pl: 'Lista zakupów', en: 'Shopping list' },
+    columns: [s('room', 'Pomieszczenie', 'Room', 'room'), s('item', 'Pozycja', 'Item', 'item'), s('product', 'Produkt', 'Product', 'product'), s('supplier', 'Sklep', 'Shop', 'supplier'), s('link', 'Link', 'Link', 'link'),
+      n('qty', 'Ilość', 'Quantity', 'qty', undefined, 2, 'none'), s('unit', 'Jedn.', 'Unit', 'unit'), n('price', 'Cena', 'Price', 'price', 'zł', 2, 'none'), n('cost', 'Koszt', 'Cost', 'cost', 'zł')],
   },
 };
 
@@ -260,6 +267,15 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     tables = sm?.tables ?? (rs ? tablesFromRoomSet(rs) : {});
     fallback = sm ? srcComponent('semantic') : srcComponent('rooms');
     if (src === 'joinery') tables = { ...tables, Joinery: joineryRows(tables) };
+  } else if (src === 'shopping') {
+    const sm = inputPayloads<SemanticModel>(inputs, 'semantic')[0], rs = inputPayloads<RoomSet>(inputs, 'rooms')[0];
+    const located = [
+      ...inputPayloads<{ placements?: { urn: string; room: string }[] }>(inputs, 'placements').flatMap(p => p.placements ?? []),
+      ...inputPayloads<{ points?: { urn: string; room: string }[] }>(inputs, 'points').flatMap(p => p.points ?? []),
+    ];
+    // room tables only for the room names (number + name) of the Room column
+    tables = { ...(sm?.tables ? { Rooms: sm.tables.Rooms ?? [] } : rs ? { Rooms: tablesFromRoomSet(rs).Rooms ?? [] } : {}), Shopping: shoppingRows(inputPayloads<QuantitiesIn>(inputs, 'quantities'), located, products() as ShopProduct[], connectors.filter(k => k.port === 'quantities').map(k => k.component)) };
+    fallback = srcComponent('quantities');
   } else {
     const fl = inputPayloads<FinishLayoutIn>(inputs, 'finishes')[0];
     tables = { [tpl.table]: src === 'finishes' ? finishRows(fl, products(), def.option) : tileRows(fl, products(), def.option) };
@@ -275,7 +291,8 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
   type Compiled = { kind: 'kernel'; k: ReturnType<typeof compileRow> } | { kind: 'virtual'; f: (r: Row) => number | string | null };
   const compiled = new Map<string, Compiled>();
   const measures = new Map(standardMeasures().map(m => [m.id, m]));
-  const virtualCols = src === 'semantic' ? [] : Object.keys((tables[tpl.table] ?? [])[0] ?? Object.fromEntries(tpl.columns.map(c => [c.expr!, 0])));
+  // every key any row has (a first row without a price must not hide the price column), plus the template's own names
+  const virtualCols = src === 'semantic' ? [] : [...new Set([...(tables[tpl.table] ?? []).flatMap(r => Object.keys(r)), ...tpl.columns.flatMap(c => (c.expr ? [c.expr] : []))])].filter(k => !k.startsWith('_'));
   for (const c of all) {
     if (c.rule) continue;
     if (c.measure) {
@@ -342,7 +359,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
     const raw: Record<string, Cell> = {};
     for (const c of all) if (!c.custom && DISPLAY_COLS.has(c.id) && cells[c.id] !== null && cells[c.id] !== undefined) { raw[c.id] = cells[c.id]; cells[c.id] = display.cell(c.id, cells[c.id], r, tpl.table); }
     const id = String(r.urn ?? r.id);
-    return { id, cells, raw, sortNumber: typeof r.number === 'number' ? r.number : undefined, status: weakest(st), source: sourceOf(id, fallback), cellStatus };
+    return { id, cells, raw, sortNumber: typeof r.number === 'number' ? r.number : undefined, status: weakest(st), source: (r._source as ReturnType<typeof sourceOf>) ?? sourceOf(id, fallback), cellStatus };
   }).filter(r => def.filters.every(f => passes(f, r.cells[f.column]) || (f.column in r.raw && passes(f, r.raw[f.column]))));
 
   // ---- sort (groups first) ----
@@ -396,7 +413,7 @@ export const connectorSources = (connectors: { target: { port: string }; source:
 export const table = (def: SchedulePart, inputs: ResolvedInputs, connectors: { port: string; component: string }[] = []): Table => schedule(def, inputs, connectors).table;
 
 export const outputs: Record<string, OutputDef> = {
-  table: { dependsOn: { parts: [SCHEDULE], inputs: ['semantic', 'rooms', 'finishes', 'products'] }, compute: (_ctx, parts, inputs) => table(readPart<SchedulePart>(parts, SCHEDULE), inputs) },
+  table: { dependsOn: { parts: [SCHEDULE], inputs: ['semantic', 'rooms', 'finishes', 'products', 'quantities', 'placements', 'points'] }, compute: (_ctx, parts, inputs) => table(readPart<SchedulePart>(parts, SCHEDULE), inputs) },
   // rows whose URN names no component (virtual finish/tile rows) get their 'Edit at source' target in the editor (connectors)
 };
 

@@ -27,6 +27,7 @@ export const SC = {
   'c.factRo': 'Read-only', 'c.summary': '{title}: {rows}, {cols} columns.', 'c.summaryGrouped': '{title}: {rows}, {cols} columns, grouped by {by}.', 'c.summaryEmpty': '{title}: no rows yet.',
   'c.region': '{title} – data grid',
   'c.emptyVirtual': { en: 'No rows. Connect the tile layout (finishes) and the product catalogue in Dependencies – or change the filters.', pl: 'Brak danych. Podłącz okładziny (układ wykończeń) i bibliotekę produktów – albo zmień filtry.' },
+  'c.emptyShopping': { en: 'No rows. Connect the quantities of Furniture, Lighting and Finishes in Dependencies (and their placed items, for the rooms) – or change the filters.', pl: 'Brak danych. Podłącz ilości z Umeblowania, Oświetlenia i Wykończeń (oraz ich ustawienie – dla pomieszczeń) – albo zmień filtry.' },
   'c.emptySemantic': { en: 'No rows. Connect the building model in Dependencies – or change the filters in Properties.', pl: 'Brak danych. Podłącz model budynku (model semantyczny) albo zestaw pomieszczeń – albo zmień filtr.' },
   // properties
   'p.template': { en: 'Template', pl: 'Szablon' }, 'p.title': 'Title', 'p.groupBy': { en: 'Group by', pl: 'Grupuj wg' }, 'p.noGroup': { en: 'No grouping', pl: 'bez grupowania' },

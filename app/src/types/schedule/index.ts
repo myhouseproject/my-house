@@ -5,7 +5,7 @@ import { ICON, SCHEDULE, SchedulePart, emptySchedule, migrateSchedulePart } from
 
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.schedule', version: '1.3.0',
+    id: 'myhouse.schedule', version: '1.4.0',
     name: { pl: 'Zestawienie', en: 'Schedule' },
     description: { pl: 'Zestawienia z modelu budynku i okładzin: pomieszczenia, drzwi, okna, ściany, powierzchnie, warstwy, kondygnacje, wykończenia i płytki; lista pól, grupowanie z sumami, filtry, kolumny obliczeniowe z kontrolą jednostek. Eksport CSV i XLSX.', en: 'Lists of rooms, doors and windows, walls, finishes and tiles from the building model, with subtotals. Export to Excel.' },
     category: 'deliverables', icon: ICON,
@@ -15,10 +15,14 @@ const plugin = definePlugin({
         input('rooms', 'RoomSet', '0..1', { pl: 'Pomieszczenia', en: 'Rooms' }),
         input('finishes', 'FinishLayout', '0..1', { pl: 'Układ wykończeń (okładziny)', en: 'Finishes' }),
         input('products', 'ProductRef', '0..n', { pl: 'Produkty (nazwy, ceny)', en: 'Products (names, prices)' }),
+        // shopping list: quantities of the interior parts, and where their items stand (for the Room column)
+        input('quantities', 'Quantities', '0..n', { pl: 'Ilości (meble, oświetlenie, wykończenia)', en: 'Quantities (furniture, lights, finishes)' }),
+        input('placements', 'PlacementSet', '0..n', { pl: 'Wyposażenie (pomieszczenia)', en: 'Placed items (their rooms)' }),
+        input('points', 'ServicePointSet', '0..n', { pl: 'Punkty instalacji (pomieszczenia)', en: 'Electrical and plumbing points (their rooms)' }),
       ],
       outputs: [output('table', 'Table', { pl: 'Tabela', en: 'Table' })],
     },
-    suggestedSources: [{ port: 'semantic', fromType: 'myhouse.model', fromPort: 'semantic' }, { port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' }, { port: 'products', fromType: 'myhouse.library', fromPort: 'products' }],
+    suggestedSources: [{ port: 'semantic', fromType: 'myhouse.model', fromPort: 'semantic' }, { port: 'finishes', fromType: 'myhouse.cladding', fromPort: 'layout' }, { port: 'products', fromType: 'myhouse.library', fromPort: 'products' }, { port: 'quantities', fromType: 'myhouse.furnishing', fromPort: 'quantities' }, { port: 'placements', fromType: 'myhouse.furnishing', fromPort: 'placements' }],
     capabilities: ['compute', 'export'], maturity: 'ready',
   },
   definition: {
