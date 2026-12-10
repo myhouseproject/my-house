@@ -3,7 +3,7 @@
 import type { DataContract } from './types';
 import { parseContractRef, satisfies } from './types';
 import { FileSet, Image, Measurements, PdfDocument, PdfPageSet, ScaledUnderlay } from './sources';
-import { GeometryBuilding, GeometryBuildingV1_0, GeometryBuildingV1_1, GeometryLevel, GeometryLevelV1_0, LevelDefs, RoomSet, RoomSetV1_0, SemanticModel, SurfaceSet, SurfaceSetV1_0 } from './building';
+import { GeometryBuilding, GeometryBuildingV1_0, GeometryBuildingV1_1, GeometryBuildingV1_2, GeometryLevel, GeometryLevelV1_0, LevelDefs, RoomSet, RoomSetV1_0, SemanticModel, SurfaceSet, SurfaceSetV1_0 } from './building';
 import { PatternLibrary, ProductRef, TypeLibrary } from './library';
 import { PlacementSet, ServicePointSet } from './interiors';
 import { Budget, Quantities } from './money';
@@ -89,7 +89,7 @@ export const CATALOGUE_V1: DataContract[] = [
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
 export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D,
   Table, Scene3DV1_2, FileSet, ScaledUnderlay, ProductRef, TypeLibrary, PlacementSet, ServicePointSet, Drawing2D, Drawing2DV1_1, FinishLayout,
-  GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3, GeometryLevelV1_3, SitePlacementV1_0, GeometryBuildingV1_0, ProductRefV1_1, Measurements, ScaledUnderlayV1_1, GeometryBuildingV1_1] as DataContract[];
+  GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3, GeometryLevelV1_3, SitePlacementV1_0, GeometryBuildingV1_0, ProductRefV1_1, Measurements, ScaledUnderlayV1_1, GeometryBuildingV1_1, GeometryBuildingV1_2] as DataContract[];
 
 /** Default registry with the full v1 catalogue. */
 export const contracts: ContractRegistry = createContractRegistry([...CATALOGUE_V1, ...SUPERSEDED_V1]);
@@ -103,6 +103,7 @@ export const CHANGELOG: Record<string, { version: string; note: string }[]> = {
     { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },
     { version: '1.1.0', note: 'Additive (ux-v2 S6d, S4a finding D1): optional roof `kind`, `ridgeAxis`, `eave_mm` and `planes` (plan polygon + plane equation) so sections and elevations draw hip, mono, per-side and turned roofs as modelled.' },
     { version: '1.2.0', note: 'Additive (rebuild bug 7): optional flat-roof `buildup_mm`, `parapet_mm` and `parapetThickness_mm`, so sections draw the real build-up and the parapet instead of rafters.' },
+    { version: '1.3.0', note: 'Additive (Building item 4): optional stair `treads`, `treadTops_mm`, `landings`, `walk` (walking line) and `riser_mm`, so floor plans draw stairs with the cut line and the direction arrow.' },
   ],
   'Geometry.Level': [
     { version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` },

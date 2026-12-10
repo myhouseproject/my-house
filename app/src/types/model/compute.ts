@@ -17,6 +17,7 @@ import { roofPlanDrawing } from './roofplan';
 import type { Scene3D, SceneCamera, SceneMaterial } from './model';
 import { edgeRoof, kindOfEdges, roofKernelOf } from './roofedges';
 import type { SolvedRoofEx } from '../../kernel/building/roof';
+import type { SolvedStairEx } from '../../kernel/building/stair';
 import type { RoofEdgeS } from './model';
 import { RAIL_MM } from './railings';
 import { insidePlan, placeRoofWindows, roofPlanesOf, type PlacedRoofWindow, type RoofWindowProblem } from './roofwindows';
@@ -162,7 +163,18 @@ export function geometryBuilding(a: Assembly, part?: ModelPart) {
   const edgesOf = new Map((part?.roofs ?? []).filter(r => r.edges).map(r => [r.id, r.edges!]));
   const axisOf = new Map((part?.roofs ?? []).filter(r => r.ridgeAxis).map(r => [r.id, r.ridgeAxis!]));
   const roofs = a.building.levels.flatMap(L => L.roofs.map(r => ({ urn: a.urn(L.level.id, r.id), outline: r.outline as P2[], pitchDeg: r.pitchDeg.v, ridge_mm: r.ridge.v, status: r.status, ...roofShape(r as SolvedRoofEx, edgesOf.get(r.id), axisOf.get(r.id)) })));
-  const stairs = a.building.levels.flatMap(L => L.stairs.map(s => ({ urn: a.urn(L.level.id, s.id), from: L.level.id, to: (s as { to?: string }).to ?? '', outline: s.outline as P2[], risers: Math.max(1, s.risers) })));
+  // 1.3.0: treads (bottom → top), landings, walking line and riser height, so floor plans draw the stair
+  const pathOf = new Map((part?.stairs ?? []).map(s => [s.id, s.path as P2[]]));
+  const stairs = a.building.levels.flatMap(L => L.stairs.map(s => {
+    const x = s as Partial<SolvedStairEx>, walk = pathOf.get(s.id);
+    return {
+      urn: a.urn(L.level.id, s.id), from: L.level.id, to: x.to ?? '', outline: s.outline as P2[], risers: Math.max(1, s.risers),
+      ...(x.treads?.length ? (() => { const ts = [...x.treads].sort((p, q) => p.z - q.z); return { treads: ts.map(t => t.outline as P2[]), treadTops_mm: ts.map(t => r1(t.z - L.level.elevation.v)) }; })() : {}),
+      ...(x.landings?.length ? { landings: x.landings.map(t => t.outline as P2[]) } : {}),
+      ...(walk && walk.length >= 2 ? { walk } : {}),
+      ...(s.riser?.v > 0 ? { riser_mm: r1(s.riser.v) } : {}),
+    };
+  }));
   const voids = a.building.levels.flatMap(L => L.slabs.flatMap(s => s.holes.map((h, i) => ({ urn: `${a.urn(L.level.id, s.id)}.H${i + 1}`, level: L.level.id, outline: h as P2[] }))));
   // the model's slabs (floor slabs and the ceiling slab over the top storey) travel in their storey; top_mm relative to its FFL
   const solved = new Map(a.building.levels.map(L => [L.level.id, L]));

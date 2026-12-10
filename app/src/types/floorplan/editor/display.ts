@@ -23,6 +23,8 @@ export interface PlanDisplayOptions {
   ghost?: PlanSolution | null;
   /** The plot under the walls (./plot.ts), drawn first. */
   plot?: DItem[];
+  /** Stairs from the building model (./stairs.ts), over the rooms, not pickable. */
+  stairs?: DItem[];
   underlay?: DItem[];
   underlayOpacity?: number;
   measurements?: DItem[];
@@ -53,6 +55,7 @@ export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): Disp
 
   const rooms: DItem[] = sol.rooms.filter(r => !hide.has(r.id)).map(r => ({ k: 'path', id: o.urn(r.id), pts: r.polygon, closed: true, style: { fill: o.roomFill?.(r.id) ?? ROOM_FILL, stroke: ROOM_STROKE, width: 1 } }));
   layers.push({ id: 'rooms', items: rooms });
+  if (o.stairs?.length) layers.push({ id: 'stairs', items: o.stairs, pickable: false });
   layers.push({ id: 'walls', items: wallItems(sol, o.urn, hide) });
   layers.push({ id: 'openings', items: openingItems(sol, o.urn, hide) });
   const seps = (o.separators ?? []).filter(s => !hide.has(s.id));

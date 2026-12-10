@@ -1,6 +1,6 @@
 // Land decision 1: the plot under the walls – display items, the plan's own inputs, one-click connection.
 import { describe, expect, it } from 'vitest';
-import { planInputs, plotConnectors, plotView } from './plot';
+import { planInputs, plotConnectors, plotView, stairConnector } from './plot';
 import plugin from '../index';
 import { createBuiltinRegistry } from '../../../sdk/catalog';
 
@@ -52,5 +52,15 @@ describe('plot connectors follow the Land part already wired (review)', () => {
   it('uses the connected source for the missing port', () => {
     const project = { components: { a: { component: { id: 'a', type: { id: 'myhouse.site' }, lifecycle: {} } }, b: { component: { id: 'b', type: { id: 'myhouse.site' }, lifecycle: {} } } } };
     expect(plotConnectors(project, [{ id: 'c-site', target: { port: 'site' }, source: { component: 'b' } }])?.add[0].source.component).toBe('b');
+  });
+});
+
+describe('stairConnector (Building item 4)', () => {
+  const comp = (id: string, type: string, connectors: unknown[] = []) => ({ component: { id, type: { id: type }, lifecycle: {}, connectors } });
+  it('connects the model that reads this plan, once', () => {
+    const project = { components: { plan: comp('plan', 'myhouse.floorplan'), m: comp('m', 'myhouse.model', [{ source: { component: 'plan' } }]) } };
+    expect(stairConnector(project as never, 'plan', [])).toEqual({ id: 'c-building', target: { port: 'building' }, source: { component: 'm', port: 'building' }, policy: 'live' });
+    expect(stairConnector(project as never, 'plan', [{ id: 'c-building', target: { port: 'building' } }])).toBeNull();
+    expect(stairConnector(project as never, 'other', [])).toBeNull();
   });
 });
