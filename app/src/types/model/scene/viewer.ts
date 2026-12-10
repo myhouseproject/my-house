@@ -528,7 +528,25 @@ export class ModelViewer {
   /** Phones: draw at 1× pixel ratio while the camera moves (fill rate is what drops frames there), full sharpness
    *  ~150 ms after it stops (damping included). */
   private moveDpr = { held: false, until: 0, low: false };
-  private sharpDpr(): number { return Math.min(window.devicePixelRatio || 1, this.tier === 'high' ? 2 : 1.5); }
+  private sharpDpr(): number { return this.lite ? 1 : Math.min(window.devicePixelRatio || 1, this.tier === 'high' ? 2 : 1.5); }
+  /** Lite drawing (phones by default): pixel ratio 1 and no image-based lighting – the cheapest look that still reads. */
+  private lite = false;
+  setLite(on: boolean) {
+    if (this.lite === on) return;
+    this.lite = on; this.lighting.setEnvironment(!on);
+    if (!this.moveDpr.low) this.renderer.setPixelRatio(this.sharpDpr());
+    this.dirty = true;
+  }
+  /** What the person's device is doing (shown on request, to compare phones): GPU, resolution, recent frame rate. */
+  private frameTimes: number[] = [];
+  renderInfo() {
+    const gl = this.renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = String((ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) ?? '?');
+    const t = this.frameTimes, span = t.length > 1 ? t[t.length - 1] - t[0] : 0;
+    const el = this.renderer.domElement;
+    return { gpu, tier: this.tier, lite: this.lite, dpr: this.renderer.getPixelRatio(), canvas: `${el.width}×${el.height}`,
+      fps: span > 0 ? Math.round(((t.length - 1) * 1000) / span) : null, triangles: this.renderer.info.render.triangles, calls: this.renderer.info.render.calls };
+  }
   private interact(on: boolean) {
     if (this.tier === 'high') return;
     this.moveDpr.held = on; this.moveDpr.until = performance.now() + 150;
@@ -559,6 +577,9 @@ export class ModelViewer {
   };
   private draw() {
     this.frames++;
+    const now = performance.now(), ft = this.frameTimes;
+    if (ft.length && now - ft[ft.length - 1] > 250) ft.length = 0;   // a pause starts a new measurement
+    ft.push(now); if (ft.length > 60) ft.shift();
     if (this.ao) this.ao.render(); else this.renderer.render(this.scene, this.camera);
   }
   /** Render synchronously now (screenshots/tests). */

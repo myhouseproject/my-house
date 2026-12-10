@@ -48,6 +48,11 @@ export class Lighting {
     this.sun.target.position.copy(c);
     this.sun.position.set(c.x + r * 1.4, c.y + r * 2.6, c.z + r * 1.9);
   }
+  /** Image-based lighting on / off (lite drawing on phones); the hemisphere light is raised to compensate. */
+  setEnvironment(on: boolean) {
+    this.scene.environment = on ? this.env : null;
+    this.hemi.intensity = on ? (this.tier === 'desktop' ? 0.75 : 1.0) : 1.6;
+  }
   dispose() {
     this.scene.remove(this.hemi, this.sun, this.sun.target);
     this.sun.shadow.map?.dispose(); this.sun.dispose(); this.hemi.dispose();
