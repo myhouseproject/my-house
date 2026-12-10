@@ -36,7 +36,11 @@ export interface FinishLayoutIn { options?: { id: string; name: string; active: 
 export interface ServicePointSetIn { points: { urn: string; kind: string; room: string; surface?: string; position: P2; height_mm: number; circuit?: string; status: ReadingStatus; u_mm?: number; label?: string; request?: boolean }[] }
 /** PhotoSet@1 (consumed, B-06). */
 export interface PhotoSetIn { photos: { id: string; urn: string; blob: string; name: string; mime: string; takenAt?: string; caption?: string; elements: string[]; status?: ReadingStatus }[] }
-export interface PlacementSetIn { placements: { urn: string; product: string; room: string; transform: { x_mm: number; y_mm: number; z_mm?: number; rotDeg?: number }; status: ReadingStatus }[] }
+export interface PlacementSetIn { placements: {
+  urn: string; product: string; room: string; transform: { x_mm: number; y_mm: number; z_mm?: number; rotDeg?: number }; status: ReadingStatus;
+  // additive (PlacementSet 1.1 / 1.3): what wall unfoldings draw
+  label?: string; size_mm?: { w: number; d: number; h: number }; footprint?: P2[]; host?: { surface: string }; sections?: { kind: string; x0_mm: number; w_mm: number }[];
+}[] }
 
 export interface SheetSurface { urn: string; label: string; kind: string; corners?: [string, string]; width_mm: number; height_mm: number; gross_m2: number; net_m2: number; openings: string[]; finish?: string; status: ReadingStatus }
 

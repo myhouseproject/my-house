@@ -3,7 +3,7 @@
 // the wall unfolding (`unfolding`, cross or strip), both in cm from the finished faces and named corners N1….
 import type { OutputDef, Parts, ResolvedInputs } from '../../sdk';
 import { elementOf, inputPayloads, readPart, weakest } from '../../sdk';
-import { DrawingBuilder, bbox, fmtArea, fmtLen, unfoldRoom, type Drawing, type P, type PlacedSurface } from '../../sdk/drawing';
+import { DrawingBuilder, bbox, fmtArea, fmtLen, unfoldRoom, type Drawing, type P, type PlacedSurface, type SurfaceItem } from '../../sdk/drawing';
 import type { SurfaceFinish } from '../../contracts/r2';
 import { ROOM, type FinishLayoutIn, type Measurements, type PhotoSetIn, type PlacementSetIn, type RoomPart, type RoomSet, type RoomSheet, type ServicePointSetIn, type SheetSurface, type SurfaceSetIn } from './model';
 
@@ -45,10 +45,34 @@ const n2 = (v: [number, number, number] | undefined): P => { if (!v) return [1, 
 const holesOf = (s: Surf) => s.holes.map((h, i) => ({ outline: h as P[], ...(s.openings?.[i] ? { urn: s.openings[i].urn, label: frag(s.openings[i].urn) } : {}) }));
 
 /** Placed surfaces (plan frames) for the unfolding. */
+/** Placements against one wall, in its surface frame (wall elevations): hosted on it, or with the footprint within
+ *  80 mm of its face. u from the footprint's extent along the wall, v from the mounting height and the item height;
+ *  built-in sections mapped through the item's own x axis. */
+export function wallItems(placed: PlacementSetIn['placements'], surfaceUrn: string, o: P, U: P, width: number): SurfaceItem[] {
+  const out: SurfaceItem[] = [];
+  for (const p of placed) {
+    if (!p.size_mm || !p.footprint?.length) continue;
+    const along = (q: readonly number[]) => (q[0] - o[0]) * U[0] + (q[1] - o[1]) * U[1];
+    const off = (q: readonly number[]) => Math.abs((q[0] - o[0]) * -U[1] + (q[1] - o[1]) * U[0]);
+    const us = p.footprint.map(along), near = Math.min(...p.footprint.map(off));
+    const hosted = !!p.host && frag(p.host.surface) === frag(surfaceUrn);
+    const u0 = Math.max(0, Math.min(...us)), u1 = Math.min(width, Math.max(...us));
+    if ((!hosted && near > 80) || u1 - u0 < 10) continue;
+    const v0 = p.transform.z_mm ?? 0, v1 = v0 + p.size_mm.h;
+    const rad = ((p.transform.rotDeg ?? 0) * Math.PI) / 180, ax: P = [Math.cos(rad), Math.sin(rad)], c: P = [p.transform.x_mm, p.transform.y_mm];
+    const at = (x: number) => along([c[0] + ax[0] * (x - p.size_mm!.w / 2), c[1] + ax[1] * (x - p.size_mm!.w / 2)]);
+    const facing = Math.abs(ax[0] * U[0] + ax[1] * U[1]) > 0.99;          // the front faces the reader: sections show
+    const sections = facing ? (p.sections ?? []).map(sec => { const a = at(sec.x0_mm), b = at(sec.x0_mm + sec.w_mm); return { kind: sec.kind, u0: Math.max(u0, Math.min(a, b)), u1: Math.min(u1, Math.max(a, b)) }; }).filter(x => x.u1 - x.u0 > 1) : [];
+    out.push({ urn: p.urn, ...(p.label ? { label: p.label } : {}), u0, u1, v0, v1, ...(sections.length ? { sections } : {}) });
+  }
+  return out;
+}
+
 export function placedSurfaces(roomUrn: string, inputs: ResolvedInputs): { walls: PlacedSurface[]; floor?: PlacedSurface; ceiling?: PlacedSurface } {
   const { walls, floor, ceiling } = roomSurfaces(roomUrn, inputs);
   const fin = finishesFor(inputs);
   const pts = inputPayloads<ServicePointSetIn>(inputs, 'services').flatMap(p => p.points).filter(p => sameRoom(p.room, roomUrn));
+  const placed = inputPayloads<PlacementSetIn>(inputs, 'placements').flatMap(p => p.placements).filter(p => sameRoom(p.room, roomUrn));
   const n = walls.length;
   const W = walls.map((s): PlacedSurface => {
     const o: P = s.frame3d ? [s.frame3d.origin[0], s.frame3d.origin[1]] : [0, 0], U = n2(s.frame3d?.u);
@@ -58,7 +82,8 @@ export function placedSurfaces(roomUrn: string, inputs: ResolvedInputs): { walls
       .map(p => ({ urn: p.urn, kind: p.kind, u: typeof p.u_mm === 'number' ? p.u_mm : (p.position[0] - o[0]) * U[0] + (p.position[1] - o[1]) * U[1], v: p.height_mm, ...(p.label ? { label: p.label } : {}) }))
       .filter(p => p.u >= -1 && p.u <= w + 1);
     const k = wallNo(s);
-    return { urn: s.urn, label: surfLabel(s.urn), kind: 'wall', outline: s.polygon2d as P[], holes: holesOf(s), corners: [`N${k}`, `N${(k % n) + 1}`], status: s.status, services, origin: o, U, datum: s.datum, ...(fin.get(frag(s.urn)) ? { finish: fin.get(frag(s.urn)) } : {}) };
+    const items = wallItems(placed, s.urn, o, U, w);
+    return { urn: s.urn, label: surfLabel(s.urn), kind: 'wall', outline: s.polygon2d as P[], holes: holesOf(s), corners: [`N${k}`, `N${(k % n) + 1}`], status: s.status, services, ...(items.length ? { items } : {}), origin: o, U, datum: s.datum, ...(fin.get(frag(s.urn)) ? { finish: fin.get(frag(s.urn)) } : {}) };
   });
   const flat = (s: Surf | undefined): PlacedSurface | undefined => s && ({
     urn: s.urn, label: surfLabel(s.urn), kind: s.kind as 'floor' | 'ceiling', outline: s.polygon2d as P[], holes: holesOf(s), status: s.status,
@@ -210,5 +235,5 @@ const deps = ['rooms', 'measurements', 'surfaces', 'finishes', 'services', 'plac
 export const outputs: Record<string, OutputDef> = {
   room: { dependsOn: { parts: [ROOM], inputs: deps }, compute: (_ctx, parts: Parts, inputs) => roomSheet(readPart<RoomPart>(parts, ROOM), inputs) },
   view: { dependsOn: { parts: [ROOM], inputs: ['rooms', 'surfaces', 'services', 'placements', 'level'] }, compute: (_ctx, parts: Parts, inputs) => roomPlan(readPart<RoomPart>(parts, ROOM), inputs) },
-  unfolding: { dependsOn: { parts: [ROOM], inputs: ['rooms', 'surfaces', 'finishes', 'services'] }, compute: (_ctx, parts: Parts, inputs) => roomUnfolding(readPart<RoomPart>(parts, ROOM), inputs) },
+  unfolding: { dependsOn: { parts: [ROOM], inputs: ['rooms', 'surfaces', 'finishes', 'services', 'placements'] }, compute: (_ctx, parts: Parts, inputs) => roomUnfolding(readPart<RoomPart>(parts, ROOM), inputs) },
 };

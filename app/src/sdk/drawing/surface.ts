@@ -19,8 +19,13 @@ export interface SurfaceInput {
   status?: string;
   /** service points in the surface frame (u, v). */
   services?: { urn?: string; kind: string; u: number; v: number; label?: string }[];
+  /** furniture, built-ins and kitchen units standing or hung against the wall, in the surface frame: u0..u1 along it,
+   *  v0..v1 height; built-in sections as u ranges (wall elevations, Interior 2). */
+  items?: SurfaceItem[];
   datum?: 'core' | 'finished';
 }
+
+export interface SurfaceItem { urn?: string; label?: string; u0: number; u1: number; v0: number; v1: number; sections?: { kind: string; u0: number; u1: number }[] }
 
 export interface CutPiece { no: number; id: string; w: number; h: number; kind: string; small: boolean; reuseOf?: string; part?: number; minDim: number; product: string; center: P }
 
@@ -142,6 +147,21 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
     }
   }
 
+  // what stands or hangs against the wall: outline, built-in sections with their fronts, name
+  for (const it of s.items ?? []) {
+    const o2 = { cat: 'furniture' as const, ...(it.urn ? { pick: it.urn } : {}) };
+    b.polygon('furniture', [[it.u0, it.v0], [it.u1, it.v0], [it.u1, it.v1], [it.u0, it.v1]], { pen: 'outline', ...o2 });
+    for (const sec of it.sections ?? []) {
+      if (sec.u0 > it.u0 + 0.5) b.line('furniture', [sec.u0, it.v0], [sec.u0, it.v1], 'thin', o2);
+      const h = it.v1 - it.v0, w = sec.u1 - sec.u0;
+      if (sec.kind === 'drawers') for (let k = 1; k < 3; k++) b.line('furniture', [sec.u0, it.v0 + (h * k) / 3], [sec.u1, it.v0 + (h * k) / 3], 'thin', o2);
+      else if (sec.kind === 'shelves') for (let v = it.v0 + 350; v < it.v1 - 100; v += 350) b.line('furniture', [sec.u0, v], [sec.u1, v], 'hidden', o2);
+      else if (sec.kind === 'slats') { const n = Math.min(80, Math.floor(w / 60)); for (let k = 1; k < n; k++) b.line('furniture', [sec.u0 + (w * k) / n, it.v0], [sec.u0 + (w * k) / n, it.v1], 'thin', o2); }
+      else if (sec.kind === 'doors' && !small) b.polyline('furniture', [[sec.u0, it.v1], [sec.u1, (it.v0 + it.v1) / 2], [sec.u0, it.v0]], 'hidden', o2);   // opening mark, hinge on the left
+    }
+    if (!small && it.label) b.text('furniture', [(it.u0 + it.u1) / 2, it.v0 + Math.min(150, (it.v1 - it.v0) / 2)], it.label, { size: 1.8, baseline: 'bottom', cat: 'furniture' });
+  }
+
   // service points
   for (const sp of s.services ?? []) {
     b.circle('services', [sp.u, sp.v], 1.6, { paper: true, pen: 'outline', fill: '#fff', cat: 'services', ...(sp.urn ? { pick: sp.urn } : {}) });
@@ -161,6 +181,11 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
     const us = new Set<number>([x0, x1]);
     const vs = new Set<number>([y0, y1]);
     for (const h of s.holes) { const hb = bbox(h.outline); us.add(hb[0]); us.add(hb[2]); vs.add(hb[1]); vs.add(hb[3]); }
+    const items = (s.items ?? []).filter(it => it.u1 > x0 + 0.5 && it.u0 < x1 - 0.5);
+    const iu = new Set<number>([x0, x1]);
+    for (const it of items) { iu.add(Math.max(x0, it.u0)); iu.add(Math.min(x1, it.u1)); }
+    if (items.length) b.chain('dims', [...iu].sort((a, c) => a - c).map(u => [u, y0] as P), -6, unit);   // item widths along the wall
+    for (const it of items) if (it.v0 > y0 + 0.5) b.dim('dims', [it.u0, y0], [it.u0, it.v0], 4, unit);       // height of a hung item above the floor
     const su = [...us].sort((a, c) => a - c), sv = [...vs].sort((a, c) => a - c);
     b.chain('dims', su.map(u => [u, y0] as P), -12, unit, -20);
     b.chain('dims', sv.map(v => [x0, v] as P), 12, unit, 20);
