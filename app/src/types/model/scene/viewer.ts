@@ -57,7 +57,12 @@ export class ModelViewer {
   private site = new THREE.Group();
   private terrain: THREE.Mesh | null = null;
   private hooks = new Set<() => void>();
-  private dirty = true;
+  // Frames are drawn on demand: the loop runs while something moves (camera damping, an animation, a backdrop hook)
+  // and stops when the view is still, so an open 3D view costs nothing (phones: battery, heat, other apps).
+  private _dirty = true;
+  private get dirty() { return this._dirty; }
+  private set dirty(v: boolean) { this._dirty = v; if (v) this.kick(); }
+  private kick() { if (!this.raf && !this.disposed) this.raf = requestAnimationFrame(this.loop); }
   private raf = 0;
   private anim: { from: Pose; to: Pose; t0: number; ms: number } | null = null;
   private ro: ResizeObserver;
@@ -76,7 +81,7 @@ export class ModelViewer {
 
   constructor(host: HTMLElement, opts: { tier: Tier; reducedMotion: boolean; events: ViewerEvents; resolve?: Resolve }) {
     this.host = host; this.events = opts.events; this.tier = opts.tier; this.reducedMotion = opts.reducedMotion;
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: opts.tier === 'high' || (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: opts.tier === 'high' || (window.devicePixelRatio || 1) < 2, powerPreference: opts.tier === 'high' ? 'high-performance' : 'low-power', preserveDrawingBuffer: false });
     // phone tier: cap the pixel ratio (fill rate and memory); desktop: up to 2
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.tier === 'high' ? 2 : 1.5));   // = sharpDpr()
     r.localClippingEnabled = true;
@@ -531,7 +536,8 @@ export class ModelViewer {
   }
   private loop = () => {
     if (this.disposed) return;
-    this.raf = requestAnimationFrame(this.loop);
+    cancelAnimationFrame(this.raf); this.raf = 0;
+    if (this.anim || this.refit || (this.moveDpr.low && !this.moveDpr.held)) this.kick();   // keep going until these settle
     if (this.anim) {
       const k = Math.min(1, (performance.now() - this.anim.t0) / this.anim.ms);
       this.applyPose(interpolatePose(this.anim.from, this.anim.to, easeInOut(k)));
