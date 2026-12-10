@@ -61,6 +61,8 @@ describe('space block → real product', () => {
     expect(typeFor(sample('sofa-lund-3'))).toBe('generic:sofa');
     expect(typeFor(sample('base-ola-60'))).toBe('generic:base-600');
     expect(typeFor({ ...sample('sofa-lund-3'), symbol: 'tv', category: 'other' })).toBe('generic:block');
+    // a wall-hung cabinet is not given a floor type
+    expect(typeFor({ ...sample('base-ola-60'), mount: 'wall' })).toBe('generic:wall-600');
   });
 });
 
@@ -75,6 +77,12 @@ describe('generic shapes', () => {
     expect(shapeOptions({ ...cab, builtin: undefined })).toEqual({ fronts: true, seats: false });
     // every part stays inside the block
     for (const p of [...shapeParts(sofa), ...shapeParts(cab)]) { expect(p.x0).toBeGreaterThanOrEqual(0); expect(p.x1).toBeLessThanOrEqual(cab.size.w > p.x1 ? cab.size.w : sofa.size.w); expect(p.z1).toBeLessThanOrEqual(870); }
+  });
+  it('a storage box takes doors when chosen; low shelves get no fronts', () => {
+    const bedside = { symbol: 'box' as const, category: 'storage' as const, size: { w: 450, d: 400, h: 500 }, mount: 'floor' as const };
+    expect(shapeOf(bedside).drawers).toBe(2);
+    expect(shapeOf(bedside, { doors: 1 })).toMatchObject({ doors: 1, drawers: 0 });
+    expect(shapeOptions({ ...bedside, size: { w: 1200, d: 250, h: 40 }, builtin: undefined }).fronts).toBe(false);
   });
   it('productBox measures by how much a product overflows its space', () => {
     expect(productBox({ w: 2200, d: 900, h: 850 }, { w: 2140, d: 880, h: 820 }).fits).toBe(true);

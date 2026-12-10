@@ -15,7 +15,7 @@ const clampInt = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi
 export function shapeOf(cat: Pick<CatalogItem, 'symbol' | 'category' | 'size'>, s?: Shape): Required<Shape> {
   const w = cat.size.w;
   const doors = s?.doors ?? (cat.symbol === 'cabinet' && !s?.drawers ? clampInt(w / 500, 1, 6) : 0);
-  const drawers = s?.drawers ?? (cat.symbol === 'box' && cat.category === 'storage' && cat.size.h < 900 && cat.size.d > 150 ? 2 : 0);
+  const drawers = s?.drawers ?? (s?.doors === undefined && cat.symbol === 'box' && cat.category === 'storage' && cat.size.h >= 300 && cat.size.h < 900 && cat.size.d > 150 ? 2 : 0);
   const seats = s?.seats ?? clampInt((w - 400) / 600, 1, 6);
   return { doors, drawers, seats };
 }
@@ -23,7 +23,7 @@ export function shapeOf(cat: Pick<CatalogItem, 'symbol' | 'category' | 'size'>, 
 /** Which shape options the type offers (the Properties pane shows only these). */
 export function shapeOptions(cat: Pick<CatalogItem, 'symbol' | 'category' | 'builtin' | 'mount' | 'size'>): { fronts: boolean; seats: boolean } {
   if (cat.builtin) return { fronts: false, seats: false };
-  return { fronts: cat.symbol === 'cabinet' || (cat.symbol === 'box' && cat.category === 'storage' && cat.size.d > 150), seats: cat.symbol === 'sofa' };
+  return { fronts: cat.symbol === 'cabinet' || (cat.symbol === 'box' && cat.category === 'storage' && cat.size.d > 150 && cat.size.h >= 300), seats: cat.symbol === 'sofa' };
 }
 
 /** The generic shape of a type in its own frame. Built-ins are drawn from their sections elsewhere (compute). */

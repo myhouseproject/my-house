@@ -54,7 +54,8 @@ export default function View3D({ a, rooms, look, style, selected }: { a: Analysi
 
   useEffect(() => {
     const c = ref.current; if (!c) return;
-    c.content.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
+    const free = () => c.content.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(x => x.dispose()); });
+    c.content.clear();
     c.content.clear();
     const floor = new THREE.MeshStandardMaterial({ color: '#F5F1EA', roughness: 0.9 });
     const wallMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.9, transparent: true, opacity: 0.35, depthWrite: false });
@@ -88,6 +89,7 @@ export default function View3D({ a, rooms, look, style, selected }: { a: Analysi
       }
     }
     (c as unknown as { frame: () => void }).frame();
+    return free;
   }, [a, rooms, look, style, selected]);
 
   return <div className="fu-3d" data-testid="fu-3d">

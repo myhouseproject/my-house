@@ -275,7 +275,8 @@ export const SERVICE_LABEL: Record<ServiceKind, { pl: string; en: string }> = {
  *  sofa product → 'Sofa 3-seat'), else the plain space block. */
 export function typeFor(c: CatalogItem): string {
   if (isGeneric(c.key)) return c.key;
-  return (BUILTIN.find(b => b.symbol === c.symbol && b.category === c.category && !b.builtin && !b.fit) ?? BUILTIN.find(b => b.symbol === c.symbol && b.category === c.category))?.key ?? 'generic:block';
+  const same = (b: CatalogItem) => b.symbol === c.symbol && b.category === c.category && b.mount === c.mount;
+  return (BUILTIN.find(b => same(b) && !b.builtin && !b.fit) ?? BUILTIN.find(same))?.key ?? 'generic:block';
 }
 
 /** Next free item id with a prefix ('F' → F1, F2…). Deterministic from the data. */

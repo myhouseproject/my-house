@@ -413,10 +413,11 @@ export const outputs: Record<string, OutputDef> = {
         id, name: r.item.label ?? r.cat.name.pl, layer: 'furniture',
         geometry: { kind: 'extrusion' as const, outline: outline.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(r.room!.elevation + z0), z1: m(r.room!.elevation + z1) },
         material, pick: urnOf(ctx, r.item.id), element: urnOf(ctx, r.item.id), owner: ctx.componentId, level: r.room!.level, kind: 'other' as const,
-        status: r.item.status, product: r.item.product,
+        status: r.item.status, product: r.fill?.key ?? r.item.product,
       });
-      const look: Look = settings.look ?? 'shape';
-      const nodes = a.resolved.filter(r => r.placed).flatMap(r => { const ns = lookNodes(r, look); return ns.length === 1 && !r.cat.builtin ? [node(r, `furn-${r.item.id}`, r.footprint, r.z0, r.z1, ns[0].material)] : ns.map(b => node(r, `furn-${r.item.id}~${b.id}`, b.outline, b.z0, b.z1, b.material)); });
+      // the scene follows a look only when one was chosen: parts saved before keep their one box per item
+      const look: Look = settings.look ?? 'block';
+      const nodes = a.resolved.filter(r => r.placed).flatMap(r => { const ns = lookNodes(r, look); return ns.length === 1 && !r.cat.builtin && !(look === 'product' && r.fill) ? [node(r, `furn-${r.item.id}`, r.footprint, r.z0, r.z1, ns[0].material)] : ns.map(b => node(r, `furn-${r.item.id}~${b.id}`, b.outline, b.z0, b.z1, b.material)); });
       const used = [...new Set(nodes.map(n => n.material.slice(5)))].sort();
       const pts = a.resolved.filter(r => r.placed).flatMap(r => r.footprint);
       const zs = a.resolved.filter(r => r.placed).flatMap(r => [r.room!.elevation + r.z0, r.room!.elevation + r.z1]);

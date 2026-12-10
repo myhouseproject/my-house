@@ -22,14 +22,14 @@ export const PlacePayload = z.object({
   product: z.string().min(1), room: z.string().min(1), label: z.string().optional(),
   host: Host.optional(), at: Pt.optional(), rot: z.number().finite().optional(), z: z.number().finite().nonnegative().optional(),
   size: Size.optional(), status: Status.optional(), fit: z.literal('wall').optional(), builtin: Builtin.optional(),
-  fill: z.string().min(1).optional(), shape: Shape.optional(),
+  fill: z.string().min(1).optional(), shape: Shape.optional(), clearance: Clearance.optional(), services: z.array(ServiceNeed).optional(),
 }).refine(p => !!p.host || !!p.at, 'host or at is required');
 export type PlacePayload = z.infer<typeof PlacePayload>;
 
 const toItem = (p: PlacePayload, id: string): Item => Item.parse({
   id, product: p.product, room: p.room, ...(p.label ? { label: p.label } : {}), ...(p.host ? { host: p.host } : {}), ...(p.at && !p.host ? { at: [q(p.at[0]), q(p.at[1])] } : {}),
   rot: p.rot ?? 0, ...(p.z !== undefined ? { z: q(p.z) } : {}), ...(p.size ? { size: p.size } : {}), status: p.status ?? 'project', ...(p.fit && p.host ? { fit: p.fit } : {}), ...(p.builtin ? { builtin: p.builtin } : {}),
-  ...(p.fill ? { fill: p.fill } : {}), ...(p.shape ? { shape: p.shape } : {}),
+  ...(p.fill ? { fill: p.fill } : {}), ...(p.shape ? { shape: p.shape } : {}), ...(p.clearance ? { clearance: p.clearance } : {}), ...(p.services ? { services: p.services } : {}),
 });
 
 export const place = defineCommand({

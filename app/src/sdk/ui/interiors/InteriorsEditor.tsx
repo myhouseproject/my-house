@@ -78,7 +78,7 @@ export interface IkAdapter {
   views?: { value: string; label: string }[];
   view?: string;
   setView?(v: string): void;
-  renderView?(): ReactNode;
+  renderView?(sel?: IkObject): ReactNode;
   /** Views (besides the first) that still show the plan canvas; with `aside`, the plan shares the drawing area with
    *  a second, read-only view below it (furnishing: Plan + wall). */
   planViews?: string[];
@@ -486,7 +486,7 @@ export function InteriorsEditor({ props, adapter: A }: { props: EditorProps; ada
     <div ref={root} className={`ik-root ik-${A.def.key}` + (mode.kind !== 'idle' ? ' is-placing' : '')} tabIndex={0} onKeyDown={onKey} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) flushPending(); }}
       data-canvas-focus="" role="application" aria-roledescription="drawing" aria-label={`${A.def.tab} drawing`} data-testid="ik-canvas" data-mode={mode.kind}>
       {A.notice ? <div className="ik-notice">{A.notice}</div>
-        : !isPlan && A.renderView ? <div className="ik-view">{A.renderView()}</div>
+        : !isPlan && A.renderView ? <div className="ik-view">{A.renderView(sel)}</div>
           : aside ? <div className="ik-split"><div className="ik-split__plan"><IkCanvas ctx={A.ctx} room={A.room} objects={shownObjects} background={A.background} requests={A.requests} selected={sel?.id} zones={zones} view={view}
             cross={mode.kind !== 'idle' ? cross : null} ghost={ghost} drag={drag} overlay={A.overlay} svgRef={svgRef} label={A.def.tab} onPointer={onPointer} /></div><div className="ik-aside">{aside}</div></div>
             : <IkCanvas ctx={A.ctx} room={A.room} objects={shownObjects} background={A.background} requests={A.requests} selected={sel?.id} zones={zones} view={view}

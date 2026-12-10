@@ -74,7 +74,9 @@ export default function FurnishingEditor(props: EditorProps) {
     // a real product is placed as a space of its type, sized to the product, with the product in it (swap it later)
     if (!isGeneric(c.key)) {
       const type = typeFor(c), t = a.catalog.find(x => x.key === type);
-      run('furnishing.place', { id, product: type, room: s.room, ...(s.host ? { host: s.host } : { at: s.at }), size: c.size, fill: c.key }, `Place ${c.name.en}`);
+      run('furnishing.place', { id, product: type, room: s.room, ...(s.host ? { host: s.host } : { at: s.at }), size: c.size, fill: c.key,
+        // the product's own mounting height, free space and connections, where they differ from its type's
+        ...(t && t.z !== c.z ? { z: c.z } : {}), ...(t && JSON.stringify(t.clearance) !== JSON.stringify(c.clearance) ? { clearance: c.clearance } : {}), ...(t && JSON.stringify(t.services) !== JSON.stringify(c.services) ? { services: c.services } : {}) }, `Place ${c.name.en}`);
       return ok(`${c.name.en} placed in a ${t?.name.en.toLowerCase() ?? 'space'} of its size in ${s.room} – swap the product any time.`, id);
     }
     // feature 8: a stretchable item dropped against a wall fills the free run of the wall at once (same undo step)
@@ -140,7 +142,7 @@ export default function FurnishingEditor(props: EditorProps) {
       const step = (d: number) => { const i = rm.walls.indexOf(wall); const w = rm.walls[(i + d + rm.walls.length) % rm.walls.length]; setWallPick({ sel: sel?.id ?? '', room: rm.id, wall: w.id }); };
       return <WallElevation a={a} room={rm} wall={wall} look={look} {...(sel ? { selected: sel.id } : {})} onPrev={() => step(-1)} onNext={() => step(1)} />;
     },
-    renderView: () => <Suspense fallback={<StateView kind="loading" compact text="Loading the 3D view…" />}><View3D a={a} rooms={room ? [room] : a.ctx.rooms} look={look} {...(part.settings.style ? { style: part.settings.style } : {})} /></Suspense>,
+    renderView: s3 => <Suspense fallback={<StateView kind="loading" compact text="Loading the 3D view…" />}><View3D a={a} rooms={room ? [room] : a.ctx.rooms} look={look} {...(s3 ? { selected: s3.id } : {})} {...(part.settings.style ? { style: part.settings.style } : {})} /></Suspense>,
     partSubtitle: 'Furniture and fixtures of this part',
     facts: [{ id: 'price', text: priceChip(priceTotal(a, room?.id, styleById(part.settings.style)?.priceFactor)) }, { id: 'items', text: `${part.items.length} elements` }, { id: 'requests', text: `${a.resolved.reduce((n, r) => n + (r.placed ? r.cat.services.length : 0), 0)} connection requests`, pro: true }],
     summary: `Furniture plan: ${a.ctx.rooms.length} rooms, ${part.items.length} elements, ${a.findings.filter(f => f.severity !== 'info').length} remarks.`,
