@@ -31,6 +31,19 @@ describe('brief parser', () => {
     expect(d.style).toBe('japandi');
     expect(d.notes).toContain('room.brief.noSize');
   });
+  it('half-typed or odd numbers never throw; units belong to their own number', () => {
+    for (const b of ['pokój 400 x 35', 'sypialnia 4x3 wysokość 25', 'pokój 3 x 0', 'x', '4 x']) expect(() => parseBrief(b, 'bedroom'), b).not.toThrow();
+    expect(parseBrief('pokój 400 x 35', 'bedroom').notes).toContain('room.brief.badSize');
+    const d = parseBrief('pokój 4 x 350 cm', 'bedroom');
+    expect([d.width, d.length]).toEqual([4000, 3500]);
+  });
+  it('a bed size is not the room size; a bedside or coffee table is not a dining table', () => {
+    const d = parseBrief('Sypialnia z łóżkiem 160x200, pokój 4 x 3,5 m', 'bedroom');
+    expect([d.width, d.length]).toEqual([4000, 3500]);
+    expect(parseBrief('bed with a bedside table, 4 x 3.5 m', 'bedroom').items.map(x => x.item)).not.toContain('table');
+    expect(parseBrief('living room 5 x 4 m, sofa and a coffee table', 'living').items.map(x => x.item)).not.toContain('table');
+    expect(parseBrief('jadalnia ze stołem', 'dining').items.map(x => x.item)).toContain('table');
+  });
   it('the schema refuses unknown items and sizes out of range (the AI writes the same draft)', () => {
     expect(DraftSchema.safeParse({ items: [{ item: 'piano' }] }).success).toBe(false);
     expect(DraftSchema.safeParse({ width: 50 }).success).toBe(false);
@@ -47,7 +60,7 @@ async function setup() {
   return { rt, registry, ws };
 }
 
-const cases: [RoomKindId, string][] = [
+const cases: [RoomKindId, string, string[]?][] = [
   ['bedroom', 'sypialnia 4 x 3,5 skandynawska, szafa wnękowa, łóżko i szafki nocne'],
   ['living', 'living room 5.5 x 4.5 m japandi with a sofa, a TV wall and a picture'],
   ['office', 'gabinet 3,5x3 industrialny z biurkiem i regałem'],
@@ -55,9 +68,13 @@ const cases: [RoomKindId, string][] = [
   ['kitchen', 'kuchnia 3,6 x 3 nowoczesna na dwóch ścianach'],
   ['kitchen', 'kitchen 3.6 x 3 L-shaped classic'],
   ['kitchen', 'kuchnia 3 x 2,4 jednorzędowa'],
+  ['kitchen', 'kuchnia 3 x 3 narożna'],
+  ['bedroom', 'Sypialnia 4,5 x 4 m, łóżko z szafkami nocnymi, szafa i biurko'],
+  ['living', 'living 5 x 4, sofa, tv, picture, desk'],
+  ['bedroom', 'Sypialnia 4 x 3,5 m, łóżko z szafkami nocnymi, szafa i biurko', ['desk']],   // too tight: left out, said so
 ];
 describe('brief → room through the runtime', () => {
-  for (const [kindId, text] of cases) it(`${kindId}: "${text}"`, async () => {
+  for (const [kindId, text, left = []] of cases) it(`${kindId}: "${text}"`, async () => {
     const { rt, registry, ws } = await setup();
     const kind = roomKind(kindId)!;
     const p = planNewRoom(rt.getSnapshot().current!, registry, kind, { room: kindId, walls: '{room} · walls', label: 'New {room}' });
@@ -65,7 +82,7 @@ describe('brief → room through the runtime', () => {
     const lc = rt.getSnapshot().current!.components[p.tool];
     const draft = parseBrief(text, kindId);
     const { room, spec, skipped } = draftRoom(draft, { name: kindId, kind: kindId, size: kind.size, sizes });
-    expect(skipped, 'everything placed').toEqual([]);
+    expect(skipped, 'everything placed').toEqual(left);
     expect(draftLines(room, spec).length).toBeGreaterThan(1);
     rt.transact('Brief', inspirationCommands(room, { ws, plan: p.plan, tool: p.tool, toolType: kind.tool, name: kindId, settings: roomSettingsOf(lc.component.settings)!, sizes, lock: false }) as never);
     await rt.idle();

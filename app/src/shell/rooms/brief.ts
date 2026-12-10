@@ -47,7 +47,7 @@ const ITEM_WORDS: [Draft['items'][number]['item'], RegExp, number?][] = [
   ['bed-90', /(łóżk|lozk)\S* (pojedyncz|90)|single bed|bed 90/],
   ['bed-160', /(łóżk|lozk|bed\b|double bed|łoże)/],
   ['bedside', /szafk\S* nocn|stolik\S* nocn|bedside|nightstand/, 2],
-  ['sofa', /sof|kanap|couch/], ['table', /\bst[oó]ł|stol(em|u)?\b|dining table|\btable\b/],
+  ['sofa', /sof|kanap|couch/], ['table', /\bst[oó]ł\b|\bsto(łem|łu|lem|lu)\b|dining table|(?<!(bedside|night|coffee|dressing|side|tv|kitchen) )\btable\b/],
   ['desk', /biurk|desk/], ['builtin-tv-wall', /ścian\S* (tv|telewiz)|scian\S* tv|tv wall|media wall/],
   ['tv', /\btv\b|telewiz/], ['builtin-bookcase', /rega[lł]|bookcase|bookshel/], ['shelf', /p[oó][lł]k|shelf|shelves/],
   ['picture', /obraz|plakat|picture|poster|artwork/], ['builtin-pantry', /spi[zż]ar|pantry/], ['slat-panel', /lamel|slat/],
@@ -57,8 +57,12 @@ const ITEM_WORDS: [Draft['items'][number]['item'], RegExp, number?][] = [
 export function parseBrief(text: string, kind?: RoomKindId): Draft {
   const s = ` ${text.toLowerCase().replace(/\s+/g, ' ')} `;
   const d: Draft = { shape: 'rect', items: [], notes: [] };
-  const m = s.match(/(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\s*(?:x|×|\*|na|by)\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?/);
-  if (m) { const u = m[2] ?? m[4]; d.width = toMm(num(m[1]), u); d.length = toMm(num(m[3]), m[4] ?? u); }
+  // the room size: the first "A x B" that is not a bed or mattress size (160x200 is how beds are written)
+  const BED = /^(80|90|100|120|140|160|180|200)$/;
+  const m = [...s.matchAll(/(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\s*(?:x|×|\*|na|by)\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?/g)]
+    .find(x => !(BED.test(x[1]) && /^(190|200|210)$/.test(x[3]) && x[4] !== 'm'));
+  // a unit belongs to its own number; a unit only after the second number counts for the first too ("4 x 3,5 m")
+  if (m) { d.width = toMm(num(m[1]), m[2] ?? (m[4] === 'm' ? 'm' : undefined)); d.length = toMm(num(m[3]), m[4] ?? m[2]); }
   const h = s.match(/(?:wysoko\S*|sufit\S*|height|ceiling)\D{0,12}(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?/);
   if (h) d.ceiling = toMm(num(h[1]), h[2]);
   if (has(s, /\bl[- ]?(shape|kształt)|kształcie l\b|w kształcie litery l|\bna l\b|\bl-?shaped/)) { d.shape = 'L'; if (kind === 'kitchen') d.kitchen = 'L'; }
@@ -76,7 +80,12 @@ export function parseBrief(text: string, kind?: RoomKindId): Draft {
   if (d.items.some(x => x.item === 'bedside') && !d.items.some(x => x.item.startsWith('bed-'))) d.items.unshift({ item: 'bed-160' });
   if (!d.items.length && kind !== 'kitchen') d.items = (DEFAULT_SET[kind ?? ''] ?? []).map(item => ({ item }));
   if (!m) d.notes.push('room.brief.noSize');
-  return DraftSchema.parse(d);
+  // numbers out of range (often half-typed, "400 x 35") are dropped with a note, never thrown while typing
+  for (const f of ['width', 'length', 'ceiling'] as const) {
+    if (d[f] !== undefined && !DraftSchema.shape[f].safeParse(d[f]).success) { delete d[f]; if (!d.notes.includes('room.brief.badSize')) d.notes.push('room.brief.badSize'); }
+  }
+  const ok = DraftSchema.safeParse(d);
+  return ok.success ? ok.data : { shape: 'rect', items: [], notes: ['room.brief.badSize'] };
 }
 const DEFAULT_SET: Record<string, Draft['items'][number]['item'][]> = {
   bedroom: ['bed-160', 'bedside', 'bedside', 'wardrobe'], guest: ['bed-160', 'bedside', 'wardrobe'], living: ['sofa', 'tv', 'picture'],
@@ -118,7 +127,8 @@ export function draftRoom(draft: Draft, o: { name: string; kind?: RoomKindId; si
       used.push(x.i);
     }
     // units by priority into the runs (alternating while both have room), then each run in working order
-    const room = used.map(i => walls[i].len - 100 - (draft.kitchen === 'L' && used.length > 1 ? 300 : 0));
+    // in an L the second run starts clear of the first one's depth (650), so only it gives up that length
+    const room = used.map((i, j) => walls[i].len - 100 - (draft.kitchen === 'L' && j === 1 ? 650 : 0));
     const picked: [UnitT, number][][] = used.map(() => []);
     let k = 0;
     for (const u of KITCHEN_BASE) {
@@ -146,26 +156,45 @@ export function draftRoom(draft: Draft, o: { name: string; kind?: RoomKindId; si
     const bed = list.find(x => x.item.startsWith('bed-'));
     // built-ins first (they want a whole free wall), then the bed, then the rest
     list.sort((a, b) => Number(FIT.has(b.item)) - Number(FIT.has(a.item)) || Number(b === bed) - Number(a === bed));
-    let bedWall: number | undefined;
+    // each wall gets a row of blocks (the bed with its bedside tables is one block), centred on the wall with a gap
+    const rows = new Map<number, { key: string; width: number; bed?: boolean }[]>();
+    let bedWall: number | undefined, bedsides = 0;
+    const reserve = new Map<number, { start: number; end: number }>();
+    /** Whatever stands on a wall reaches into the room by its depth (a bed by its length): the two neighbouring walls
+     *  keep that much clear at the shared corner, so nothing there blocks or is blocked. Conservative on purpose. */
+    const keepCorners = (wall: number, key: string) => {
+      const D = (o.sizes[key]?.d ?? 600) + GAP, n0 = walls.length;
+      for (const [a, end] of [[(wall + 1) % n0, false], [(wall + n0 - 1) % n0, true]] as const) {
+        const r = reserve.get(a) ?? { start: 0, end: 0 }, was = end ? r.end : r.start;
+        if (D <= was) continue;
+        reserve.set(a, end ? { ...r, end: D } : { ...r, start: D });
+        free.set(a, Math.max(0, free.get(a)! - (D - was)));
+      }
+    };
+    const GAP = 100;
     for (const it of list) {
       const key = `generic:${it.item}`;
       if (!o.sizes[key]) { skipped.push(it.item); continue; }
       if (it.item === 'table') { items.push({ key, centre: true }); continue; }
-      if (it.item === 'bedside') {
-        if (bedWall === undefined) { skipped.push(it.item); continue; }
-        const side = items.filter(x => x.key === 'generic:bedside').length;
-        if (side > 1) { skipped.push(it.item); continue; }   // room for both was kept with the bed
-        items.push({ key, wall: bedWall, off: (side ? 1 : -1) * Math.round(w(bed!.item) / 2 + w('bedside') / 2 + 25) });
-        continue;
-      }
-      if (FIT.has(it.item)) { const wall = take(0, it.wall, true) ?? take(1200, it.wall); if (wall === undefined) skipped.push(it.item); else items.push({ key, wall, fit: true }); continue; }
-      const need = w(it.item) + (it === bed ? 2 * w('bedside') + 50 : 0);
-      const wall = take(need, it.wall);
+      if (it.item === 'bedside') { if (bedWall === undefined || bedsides > 1) skipped.push(it.item); else bedsides++; continue; }
+      if (FIT.has(it.item)) { const wall = take(0, it.wall, true); if (wall === undefined) skipped.push(it.item); else { items.push({ key, wall, fit: true }); keepCorners(wall, key); } continue; }
+      const width = w(it.item) + (it === bed ? 2 * w('bedside') + 50 : 0);
+      const wall = take(width + GAP, it.wall);
       if (wall === undefined) { skipped.push(it.item); continue; }
       if (it === bed) bedWall = wall;
-      // a second item on the same wall goes beside the first, not on top of it
-      const before = items.filter(x => x.wall === wall && !x.fit && x.key !== 'generic:bedside').length;
-      items.push({ key, wall, ...(before ? { off: (before % 2 ? 1 : -1) * Math.round(walls[wall].len / 4) } : {}) });
+      keepCorners(wall, key);
+      rows.set(wall, [...(rows.get(wall) ?? []), { key, width, bed: it === bed }]);
+    }
+    for (const [wall, row] of rows) {
+      const total = row.reduce((t, b) => t + b.width, 0) + GAP * (row.length - 1);
+      const r = reserve.get(wall) ?? { start: 0, end: 0 }, len = walls[wall].len;
+      let at = (r.start + len - r.end) / 2 - len / 2 - total / 2;   // centred on the part of the wall that is left
+      for (const b of row) {
+        const off = Math.round(at + b.width / 2);
+        items.push({ key: b.key, wall, ...(off ? { off } : {}) });
+        if (b.bed) for (let i = 0; i < bedsides; i++) items.push({ key: 'generic:bedside', wall, off: off + (i ? 1 : -1) * Math.round(w(bed!.item) / 2 + w('bedside') / 2 + 25) });
+        at += b.width + GAP;
+      }
     }
   }
   const room: Inspiration = { id: 'brief', kind: o.kind ?? 'bedroom', name: { pl: o.name, en: o.name }, lead: { pl: '', en: '' }, style: draft.style,

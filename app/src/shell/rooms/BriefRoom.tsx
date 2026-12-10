@@ -24,12 +24,12 @@ export function BriefRoom({ name, kind, size, busy, onBuild }: { name: string; k
   const [key, setKey] = useState(aiKey);
   const [showKey, setShowKey] = useState(false);
   const k = kind as RoomKindId | undefined;
-  const draft = ai ?? (text.trim() ? parseBrief(text, k) : null);
+  const draft = useMemo(() => ai ?? (text.trim() ? parseBrief(text, k) : null), [ai, text, k]);
   const built = useMemo(() => (draft ? draftRoom(draft, { name, kind: k, size, sizes }) : null), [draft, name, k, size]);
   const itemName = (key: string) => FURNITURE.find(c => c.key === key)?.name[locale] ?? key;
   const ask = async () => {
     setAsking(true); setErr('');
-    try { const { aiDraft } = await import('./assistantAi'); setAi(await aiDraft(text, { kind: k, size })); }
+    try { const { aiDraft } = await import('./assistantAi'); setAi(await aiDraft(text, { kind: k, size, key })); }
     catch (e) { const m = (e as Error).message; setErr(m.startsWith('room.') ? tt(m) : t('room.brief.aiFailed', { why: m })); }
     finally { setAsking(false); }
   };
@@ -59,7 +59,7 @@ export function BriefRoom({ name, kind, size, busy, onBuild }: { name: string; k
               <li key={i}>{tt(l.key, { ...l.vars, ...(l.vars.item ? { item: itemName(String(l.vars.item)) } : {}), ...(l.vars.style ? { style: styleById(String(l.vars.style))?.name[locale] ?? l.vars.style } : {}), ...(l.vars.shape ? { shape: tt(`room.shape.${l.vars.shape}`) } : {}) })}</li>
             ))}
           </ul>
-          {built.skipped.length > 0 && <p className="ds-hint">{t('room.brief.skipped', { items: built.skipped.map(s => itemName(`generic:${s}`)).join(', ') })}</p>}
+          {built.skipped.length > 0 && <p className="ds-hint">{t('room.brief.skipped', { items: built.skipped.map(s => (kind === 'kitchen' ? tt(`room.brief.unit.${s}`) : itemName(`generic:${s}`))).join(', ') })}</p>}
           {draft.notes.map((n, i) => <p key={i} className="ds-hint">{n.startsWith('room.') ? tt(n) : n}</p>)}
           <Button variant="primary" loading={busy} onClick={() => onBuild(built.room)} data-testid="room-brief-build">{t('room.brief.build')}</Button>
         </div>
