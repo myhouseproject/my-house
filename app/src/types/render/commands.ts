@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
 import { outputShot } from './compute';
-import { ImageRef, NOTES, RENDER, RenderPart, Shot, type ImageRef as ImageRefT, type Shot as ShotT } from './model';
+import { AiImage, ImageRef, NOTES, RENDER, RenderPart, Shot, type AiImage as AiImageT, type ImageRef as ImageRefT, type Shot as ShotT } from './model';
 
 const part = (parts: Readonly<Parts>): RenderPart => RenderPart.parse(readPart<RenderPart>(parts, RENDER) ?? {});
 const put = (parts: Readonly<Parts>, p: RenderPart): Parts => withPart(parts, RENDER, p);
@@ -16,15 +16,15 @@ function keepIfDropped(m: RenderPart, old: ShotT | undefined, stillHasImage: boo
   return current?.id === old.id ? { name: old.name, image: old.image } : m.kept;
 }
 
-type ShotIn = Omit<ShotT, 'image' | 'options' | 'tier'> & { options?: Record<string, string>; tier?: 'desktop' | 'phone' };
+type ShotIn = Omit<ShotT, 'image' | 'ai' | 'options' | 'tier'> & { options?: Record<string, string>; tier?: 'desktop' | 'phone' };
 export const putShot = defineCommand<ShotIn>({
   type: 'render.putShot',
-  schema: Shot.omit({ image: true }).extend({ options: z.record(z.string()).optional(), tier: z.enum(['desktop', 'phone']).optional() }) as unknown as z.ZodType<ShotIn>,
+  schema: Shot.omit({ image: true, ai: true }).extend({ options: z.record(z.string()).optional(), tier: z.enum(['desktop', 'phone']).optional() }) as unknown as z.ZodType<ShotIn>,
   update: (_ctx, parts, p) => {
     const m = part(parts), old = m.shots.find(s => s.id === p.id);
     // a different camera, size or option invalidates the old image
     const same = old && old.camera === p.camera && old.width === p.width && old.height === p.height && JSON.stringify(old.options) === JSON.stringify(p.options ?? {}) && old.tier === (p.tier ?? 'desktop');
-    const shot: ShotT = { id: p.id, name: p.name, camera: p.camera, width: p.width, height: p.height, options: p.options ?? {}, tier: p.tier ?? 'desktop', ...(same && old?.image ? { image: old.image } : {}) };
+    const shot: ShotT = { id: p.id, name: p.name, camera: p.camera, width: p.width, height: p.height, options: p.options ?? {}, tier: p.tier ?? 'desktop', ...(same && old?.image ? { image: old.image } : {}), ...(same && old?.ai ? { ai: old.ai } : {}) };
     const shots = old ? m.shots.map(s => (s.id === p.id ? shot : s)) : [...m.shots, shot];
     return put(parts, { ...m, shots, kept: keepIfDropped(m, old, !!shot.image) });
   },
@@ -63,6 +63,22 @@ export const setImage = defineCommand<{ shot: string; image: ImageRefT; publish?
   },
 });
 
+export const setAiImage = defineCommand<{ shot: string; ai: AiImageT | null }>({
+  type: 'render.setAiImage',
+  schema: z.object({ shot: Id, ai: AiImage.nullable() }),
+  update: (_ctx, parts, p) => {
+    const m = part(parts);
+    if (!m.shots.some(s => s.id === p.shot)) throw new Error(`render.setAiImage: no shot ${p.shot}`);
+    return put(parts, { ...m, shots: m.shots.map(s => { if (s.id !== p.shot) return s; const { ai: _old, ...rest } = s; return p.ai ? { ...rest, ai: p.ai } : rest; }) });
+  },
+  touches: p => [p.shot],
+  describe: (p, l) => (p.ai ? (l === 'pl' ? `Obraz AI ujęcia ${p.shot}` : `AI image of shot ${p.shot}`) : l === 'pl' ? `Usuń obraz AI ujęcia ${p.shot}` : `Remove the AI image of shot ${p.shot}`),
+  examples: parts => {
+    const r = RenderPart.safeParse(parts[RENDER]);
+    return r.success ? r.data.shots.slice(0, 1).map(s => ({ shot: s.id, ai: { blob: `blobs/demo/ai-${s.id}.png`, width_px: s.width, height_px: s.height, at: '2026-12-10T10:00:00Z', provider: 'fal.ai flux-pro/v1/canny', style: 'scandinavian', prompt: 'Photo-real Scandinavian room' } })) : [];
+  },
+});
+
 export const publish = defineCommand<{ shot: string | null }>({
   type: 'render.publish',
   schema: z.object({ shot: Id.nullable() }),
@@ -83,4 +99,4 @@ export const setNotes = defineCommand<{ notes: string }>({
   examples: () => [{ notes: 'Ujęcia dla tablicy decyzji.' }],
 });
 
-export const commands = [putShot, removeShot, setImage, publish, setNotes];
+export const commands = [putShot, removeShot, setImage, setAiImage, publish, setNotes];
