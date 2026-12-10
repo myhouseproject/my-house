@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import type { Parts } from '../../sdk';
 import { defineCommand, readPart, withPart } from '../../sdk';
-import { CIRCUIT_DEFAULT, Circuit, Host, LightingPart, POINT_KINDS, type Point, type PointKind, PREFIX, Status, circuitKindFor, nextId } from './model';
+import { CIRCUIT_DEFAULT, Circuit, FIXTURES, Host, LightingPart, POINT_KINDS, type Point, type PointKind, PREFIX, Status, circuitKindFor, nextId } from './model';
 
 const read = (parts: Readonly<Parts>) => readPart<LightingPart>(parts, 'lighting.yaml');
 const write = (parts: Readonly<Parts>, p: LightingPart): Parts => withPart(parts, 'lighting.yaml', LightingPart.parse(p));
@@ -27,7 +27,9 @@ export const AddPoint = z.object({
   host: Host.optional(), at: Pt.optional(), height: z.number().finite().nonnegative().optional(),
   label: z.string().max(80).optional(), product: z.string().optional(), watts: z.number().finite().nonnegative().optional(), count: z.number().int().min(1).max(4).optional(),
   circuit: z.string().optional(), resolves: z.string().optional(), status: Status.optional(),
-}).refine(p => !!p.host || !!p.at, 'host or at is required');
+  fixture: z.enum(FIXTURES).optional(), drop: z.number().finite().nonnegative().optional(), length: z.number().finite().positive().optional(),
+  dir: z.number().finite().optional(), spots: z.number().int().min(0).max(60).optional(), wPerM: z.number().finite().nonnegative().optional(),
+}).refine(p => !!p.host || !!p.at, 'host or at is required').refine(p => !p.fixture || p.kind === 'light', 'fixtures are ceiling lights');
 export type AddPoint = z.infer<typeof AddPoint>;
 
 function addPointTo(p: LightingPart, x: AddPoint): LightingPart {
@@ -38,7 +40,10 @@ function addPointTo(p: LightingPart, x: AddPoint): LightingPart {
     id, kind: x.kind, room: x.room, ...(x.host ? { host: { ...x.host, u: q(x.host.u) } } : { at: [q(x.at![0]), q(x.at![1])] as [number, number] }),
     ...(x.height !== undefined ? { height: q(x.height) } : {}), ...(x.label ? { label: x.label } : {}), ...(x.product ? { product: x.product } : {}),
     ...(x.watts !== undefined ? { watts: x.watts } : {}), ...(x.count ? { count: x.count } : {}), ...(x.circuit ? { circuit: x.circuit } : {}),
-    ...(x.resolves ? { resolves: x.resolves } : {}), status: x.status ?? 'project',
+    ...(x.resolves ? { resolves: x.resolves } : {}),
+    ...(x.fixture ? { fixture: x.fixture } : {}), ...(x.drop !== undefined ? { drop: q(x.drop) } : {}), ...(x.length !== undefined ? { length: q(x.length) } : {}),
+    ...(x.dir !== undefined ? { dir: q(x.dir) } : {}), ...(x.spots !== undefined ? { spots: x.spots } : {}), ...(x.wPerM !== undefined ? { wPerM: x.wPerM } : {}),
+    status: x.status ?? 'project',
   };
   const r = withCircuit(p, pt);
   return { ...r.part, points: [...r.part.points, r.point] };
@@ -52,13 +57,15 @@ export const addPoint = defineCommand({
     { kind: 'light' as const, room: 'R01', at: [1300, 1500] as [number, number] },
     { kind: 'switch' as const, room: 'R01', host: { wall: 'S1', u: 1300, from: 'start' as const }, height: 1100 },
     { kind: 'socket' as const, room: 'R02', host: { wall: 'S2', u: 600, from: 'start' as const }, count: 2 },
+    { kind: 'light' as const, room: 'R02', at: [2000, 1500] as [number, number], fixture: 'track' as const, length: 3000, spots: 5, dir: 90 },
+    { kind: 'light' as const, room: 'R01', at: [1200, 1200] as [number, number], fixture: 'pendant' as const, drop: 800 },
   ],
   fuzz: (_parts, rng) => [{ kind: rng.pick(POINT_KINDS), room: rng.pick(['R01', 'R02']), ...(rng.bool() ? { at: [rng.int(200, 5800), rng.int(200, 2800)] as [number, number] } : { host: { wall: rng.pick(['S1', 'S2', 'S3', 'S4']), u: rng.int(0, 2500), from: rng.pick(['start', 'end'] as const) }, height: rng.int(0, 2400) }) }],
 });
 
 /** Resolve a furniture service request by placing a real point (E20-F01-S05, E22-F01-S04). */
 export const resolveRequest = defineCommand({
-  type: 'lighting.resolveRequest', schema: AddPoint.innerType().extend({ resolves: z.string().min(1) }),
+  type: 'lighting.resolveRequest', schema: AddPoint.innerType().innerType().extend({ resolves: z.string().min(1) }),
   describe: (p, l) => (l === 'pl' ? `Rozwiąż zapotrzebowanie ${p.resolves.split('#').pop()}` : `Resolve request ${p.resolves.split('#').pop()}`),
   update: (_c, parts, p) => write(parts, addPointTo(read(parts), p)),
   examples: () => [{ kind: 'socket' as const, room: 'R02', host: { wall: 'S2', u: 400, from: 'start' as const }, height: 1100, resolves: 'demo/furniture#F5.req.socket', label: 'Pralka' }],
@@ -83,14 +90,16 @@ export const setPoint = defineCommand({
     id: z.string(), height: z.number().finite().nonnegative().nullable().optional(), label: z.string().max(80).nullable().optional(), product: z.string().nullable().optional(),
     watts: z.number().finite().nonnegative().nullable().optional(), count: z.number().int().min(1).max(4).nullable().optional(), ip: z.string().regex(/^IP\d{2}$/).nullable().optional(),
     letter: z.string().max(2).nullable().optional(), status: Status.optional(), u: z.number().finite().nonnegative().optional(), from: z.enum(['start', 'end']).optional(),
+    drop: z.number().finite().nonnegative().nullable().optional(), length: z.number().finite().positive().nullable().optional(), dir: z.number().finite().nullable().optional(),
+    spots: z.number().int().min(0).max(60).nullable().optional(), wPerM: z.number().finite().nonnegative().nullable().optional(),
   }),
   describe: (p, l) => (l === 'pl' ? `Właściwości ${p.id}` : `Properties ${p.id}`),
   update(_c, parts, p) {
     const part = read(parts); const x = need(part, p.id);
     const next: Record<string, unknown> = { ...x };
-    for (const k of ['height', 'label', 'product', 'watts', 'count', 'ip', 'letter'] as const) {
+    for (const k of ['height', 'label', 'product', 'watts', 'count', 'ip', 'letter', 'drop', 'length', 'dir', 'spots', 'wPerM'] as const) {
       const v = p[k]; if (v === undefined) continue;
-      if (v === null || v === '') delete next[k]; else next[k] = typeof v === 'number' && k === 'height' ? q(v) : v;
+      if (v === null || v === '') delete next[k]; else next[k] = typeof v === 'number' && ['height', 'drop', 'length', 'dir'].includes(k) ? q(v) : v;
     }
     if (p.status) next.status = p.status;
     if ((p.u !== undefined || p.from) && x.host) next.host = { ...x.host, ...(p.u !== undefined ? { u: q(p.u) } : {}), ...(p.from ? { from: p.from } : {}) };
@@ -98,7 +107,7 @@ export const setPoint = defineCommand({
   },
   touches: p => [p.id],
   examples: parts => (first(parts) ? [{ id: first(parts)!, height: 1200, label: 'Lustro' }, { id: first(parts)!, watts: 12 }] : []),
-  fuzz: (parts, rng) => read(parts).points.slice(0, 2).map(x => ({ id: x.id, height: rng.bool(0.2) ? null : rng.int(0, 2600), watts: rng.int(0, 60) })),
+  fuzz: (parts, rng) => read(parts).points.slice(0, 2).map(x => ({ id: x.id, height: rng.bool(0.2) ? null : rng.int(0, 2600), watts: rng.int(0, 60), ...(rng.bool(0.3) ? { length: rng.int(300, 6000), dir: rng.pick([0, 90, 45]), spots: rng.int(0, 10) } : {}) })),
 });
 
 export const removePoint = defineCommand({

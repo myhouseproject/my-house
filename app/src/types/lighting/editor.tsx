@@ -7,9 +7,9 @@ import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { Button, Checkbox, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, POINT_CAPS, fail, ok, pointOps, roomLabel } from '../../sdk/ui/interiors';
-import { type RPoint, analyze, symbolFor } from './compute';
-import { type Pt, dist, lastSeg } from './kit';
-import { DEFAULT_HEIGHT, KIND_LABEL, type LightingPart, PART, POINT_KINDS, PREFIX, type PointKind, type PlacementLoose, nextId } from './model';
+import { type RPoint, analyze, kindName, symbolFor } from './compute';
+import { type Pt, dist, lastSeg, roomAt } from './kit';
+import { DEFAULT_HEIGHT, FIXTURE_DEFAULT, FIXTURE_LABEL, FIXTURES, type Fixture, KIND_LABEL, type LightingPart, PART, POINT_KINDS, PREFIX, type PointKind, type PlacementLoose, isLinear, nextId } from './model';
 import { type Shape, arcPath } from './symbols';
 
 const WALL_KINDS: PointKind[] = ['wall_light', 'socket', 'switch', 'data', 'tv'];
@@ -17,7 +17,8 @@ const CHIP: Record<PointKind, string> = { light: 'lights', wall_light: 'lights',
 const CHIPS = [{ value: 'lights', label: 'Lights' }, { value: 'sockets', label: 'Sockets' }, { value: 'switches', label: 'Switches' }];
 const GROUP: Record<PointKind, string> = { light: 'Lights', wall_light: 'Lights', socket: 'Sockets and outlets', data: 'Sockets and outlets', tv: 'Sockets and outlets', switch: 'Switches' };
 const fmt = (v: number) => String(Math.round(v));
-const label = (k: string) => KIND_LABEL[k as PointKind]?.en ?? k;
+const label = (k: string) => KIND_LABEL[k as PointKind]?.en ?? FIXTURE_LABEL[k as Fixture]?.en ?? k;
+const FIXTURE_SUB: Record<Fixture, string> = { pendant: `on the ceiling, cord ${FIXTURE_DEFAULT.drop} mm`, track: `on the ceiling, ${FIXTURE_DEFAULT.length / 1000} m with ${FIXTURE_DEFAULT.spots} spots`, strip: `on the ceiling, ${FIXTURE_DEFAULT.length / 1000} m at ${FIXTURE_DEFAULT.wPerM} W/m` };
 
 export function Shapes({ shapes, px }: { shapes: Shape[]; px(n: number): number }) {
   return (
@@ -52,7 +53,7 @@ export default function LightingEditor(props: EditorProps) {
   const objects = useMemo((): IkObject[] => a.points.filter(x => x.placed).map(x => {
     const bad = a.findings.find(f => f.item === x.p.id && f.severity !== 'info');
     return {
-      id: x.p.id, urn: urn(x.p.id), label: `${label(x.p.kind)} ${x.p.id}`, group: GROUP[x.p.kind], at: x.pos, wall: !!x.wall,
+      id: x.p.id, urn: urn(x.p.id), label: `${kindName(x.p)} ${x.p.id}`, group: GROUP[x.p.kind], at: x.pos, wall: !!x.wall,
       ...(bad ? { tone: bad.severity === 'error' ? 'err' as const : 'warn' as const } : {}),
       glyph: (_at: Pt, px: (n: number) => number) => <Shapes shapes={symbolFor(x)} px={px} />,
       value: x.wall ? `h ${fmt(x.height)}` : x.room?.id, caps: POINT_CAPS,
@@ -84,12 +85,19 @@ export default function LightingEditor(props: EditorProps) {
     rooms: [{ value: '*', label: 'All rooms' }, ...a.ctx.rooms.map(r => ({ value: r.id, label: roomLabel(r) }))], setRoom: setRoomId,
     objects,
     background: placements.filter(p => p.footprint).map(p => ({ id: p.urn, footprint: p.footprint! })),
-    catalog: { chips: CHIPS, entries: POINT_KINDS.map(k => ({ id: k, title: label(k), subtitle: WALL_KINDS.includes(k) ? `on a wall, h ${DEFAULT_HEIGHT[k]} mm` : 'on the ceiling', chip: CHIP[k] })) },
+    catalog: { chips: CHIPS, entries: [...POINT_KINDS.map(k => ({ id: k, title: label(k), subtitle: WALL_KINDS.includes(k) ? `on a wall, h ${DEFAULT_HEIGHT[k]} mm` : 'on the ceiling', chip: CHIP[k] })), ...FIXTURES.map(f => ({ id: f, title: FIXTURE_LABEL[f].en, subtitle: FIXTURE_SUB[f], chip: 'lights' }))] },
     canPlace: a.ctx.rooms.length ? true : 'There is no room yet – connect a floor plan or a building model.',
     ...(a.ctx.rooms.length ? {} : { notice: <StateView kind="empty" text="No rooms yet. Connect a floor plan (or a building model) to this part – then place lights, sockets and switches in its rooms." /> }),
     requests: openReq.map(q => ({ id: q.r.urn, at: q.wall && q.host ? [q.wall.a[0] + q.wall.dir[0] * q.host.u + q.wall.n[0] * 150, q.wall.a[1] + q.wall.dir[1] * q.host.u + q.wall.n[1] * 150] : q.r.position, label: `${q.r.label ?? q.r.kind} · h ${fmt(q.r.height_mm)}` })),
     resolve,
-    place: ops.place, move, nudge: ops.nudge,
+    place: (k, at) => {
+      if (!(FIXTURES as readonly string[]).includes(k)) return ops.place(k, at);
+      const r = roomAt(a.ctx, at); if (!r) return fail('Click inside a room – lights stay inside the room outline.');
+      const f = k as Fixture, id = nextId(part.points.map(p => p.id), PREFIX.light);
+      run('lighting.addPoint', { id, kind: 'light', room: r.id, at: [Math.round(at[0]), Math.round(at[1])], fixture: f, ...(f === 'pendant' ? { drop: FIXTURE_DEFAULT.drop } : { length: FIXTURE_DEFAULT.length, dir: 0, ...(f === 'track' ? { spots: FIXTURE_DEFAULT.spots } : { wPerM: FIXTURE_DEFAULT.wPerM }) }) }, `Place ${FIXTURE_LABEL[f].en}`);
+      return ok(`${FIXTURE_LABEL[f].en} ${id} placed in ${r.id}.`, id);
+    },
+    move, nudge: ops.nudge,
     rotate: () => fail(POINT_CAPS.rotate as string), mirror: () => fail(POINT_CAPS.mirror as string),
     replace: ops.replace, replaceChip: id => { const x = byId(id); return x ? CHIP[x.p.kind] : undefined; },
     remove: ops.remove, duplicate: ops.duplicate,
@@ -115,15 +123,22 @@ function PointProps({ x, a, part, readOnly, mode, run }: { x: RPoint; a: ReturnT
   return <>
     <PropsSection tier="main">
       {p.host && x.wall && <FocusMark><NumberField label={`From corner ${x.corner} (wall ${x.wall.id})`} value={p.host.u} min={0} max={x.wall.length} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, u: v }, 'From corner')} /></FocusMark>}
-      <NumberField label="Height above the floor" value={x.height} min={0} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, height: v }, 'Height')} />
-      {p.kind !== 'switch' && p.kind !== 'data' && <NumberField label="Power" kind="number" unit="W" value={p.watts ?? 0} min={0} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, watts: v }, 'Power')} />}
+      {p.fixture === 'pendant' ? <NumberField label="Cord length below the ceiling" value={p.drop ?? FIXTURE_DEFAULT.drop} min={0} max={x.room?.clearHeight} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, drop: v, height: null }, 'Cord length')} />
+        : !isLinear(p) && <NumberField label="Height above the floor" value={x.height} min={0} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, height: v }, 'Height')} />}
+      {isLinear(p) && <>
+        <NumberField label="Length" value={p.length ?? FIXTURE_DEFAULT.length} min={100} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, length: v }, 'Length')} />
+        <Select label="Direction" value={String(((Math.round(p.dir ?? 0) % 180) + 180) % 180)} disabled={readOnly} options={[{ value: '0', label: 'Across the plan (→)' }, { value: '90', label: 'Up and down the plan (↓)' }, { value: '45', label: 'Diagonal (↘)' }, { value: '135', label: 'Diagonal (↙)' }].concat([0, 45, 90, 135].includes(((Math.round(p.dir ?? 0) % 180) + 180) % 180) ? [] : [{ value: String(((Math.round(p.dir ?? 0) % 180) + 180) % 180), label: `${Math.round(p.dir ?? 0)}°` }])} onChange={v => run('lighting.setPoint', { id, dir: Number(v) }, 'Direction')} />
+        {p.fixture === 'track' ? <NumberField label="Spots" kind="number" value={p.spots ?? FIXTURE_DEFAULT.spots} min={0} max={60} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, spots: Math.max(0, Math.min(60, Math.round(v))) }, 'Spots')} />
+          : <NumberField label="Power per metre" kind="number" unit="W/m" value={p.wPerM ?? FIXTURE_DEFAULT.wPerM} min={0} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, wPerM: v }, 'Power per metre')} />}
+      </>}
+      {p.kind !== 'switch' && p.kind !== 'data' && !isLinear(p) && <NumberField label="Power" kind="number" unit="W" value={p.watts ?? 0} min={0} disabled={readOnly} onCommit={v => run('lighting.setPoint', { id, watts: v }, 'Power')} />}
       {(p.kind === 'socket' || p.kind === 'switch') && <Select label="Gangs" value={String(p.count ?? 1)} disabled={readOnly} options={[1, 2, 3, 4].map(k => ({ value: String(k), label: String(k) }))} onChange={v => run('lighting.setPoint', { id, count: Number(v) }, 'Gangs')} />}
       <Select label="Circuit" value={p.circuit ?? ''} disabled={readOnly} placeholder="None" options={part.circuits.map(c => ({ value: c.id, label: `${c.id} ${c.name}` }))} onChange={v => run('lighting.assignCircuit', { points: [id], circuit: v || null }, 'Circuit')} />
     </PropsSection>
     <PropsSection tier="more" kind="lighting-point" marked={!!p.ip || !!p.controls?.length}>
       <Select label="Protection (IP)" value={p.ip ?? ''} disabled={readOnly} placeholder="None" options={['IP20', 'IP44', 'IP65', 'IP67'].map(k => ({ value: k, label: k }))} onChange={v => run('lighting.setPoint', { id, ip: v || null }, 'Protection')} />
       {p.kind === 'switch' && <fieldset className="ik-pane"><legend>Switches these lights</legend>
-        {lights.map(l => <Checkbox key={l.p.id} label={`${label(l.p.kind)} ${l.p.id}`} disabled={readOnly} checked={p.controls?.includes(l.p.id) ?? false} onChange={on => run('lighting.connectSwitch', { switch: id, light: l.p.id, on }, 'Switching')} />)}
+        {lights.map(l => <Checkbox key={l.p.id} label={`${kindName(l.p)} ${l.p.id}`} disabled={readOnly} checked={p.controls?.includes(l.p.id) ?? false} onChange={on => run('lighting.connectSwitch', { switch: id, light: l.p.id, on }, 'Switching')} />)}
         {!lights.length && <p className="ik-muted">No lights in this room yet.</p>}
       </fieldset>}
     </PropsSection>

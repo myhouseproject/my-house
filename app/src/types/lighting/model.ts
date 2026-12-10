@@ -7,6 +7,16 @@ export const ICON = 'M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM10 21h4';
 
 export const POINT_KINDS = ['light', 'wall_light', 'socket', 'switch', 'data', 'tv'] as const;
 export type PointKind = typeof POINT_KINDS[number];
+/** Ceiling light fixtures beyond a plain point: a pendant on a cord, a track with spots, an LED strip (Interior 3). */
+export const FIXTURES = ['pendant', 'track', 'strip'] as const;
+export type Fixture = typeof FIXTURES[number];
+export const FIXTURE_LABEL: Record<Fixture, { pl: string; en: string }> = {
+  pendant: { pl: 'Lampa wisząca', en: 'Pendant' }, track: { pl: 'Szynoprzewód z reflektorami', en: 'Track light' }, strip: { pl: 'Taśma LED', en: 'LED strip' },
+};
+/** Defaults: pendant cord 700 mm; track 2 m with 4 spots of 7 W; strip 2 m at 10 W/m. */
+export const FIXTURE_DEFAULT = { drop: 700, length: 2000, spots: 4, spotW: 7, wPerM: 10 } as const;
+export const isLinear = (p: { fixture?: Fixture }) => p.fixture === 'track' || p.fixture === 'strip';
+
 export const CIRCUIT_KINDS = ['lighting', 'sockets', 'dedicated'] as const;
 
 const nonneg = z.number().finite().nonnegative();
@@ -32,6 +42,13 @@ export const Point = z.object({
   controls: z.array(z.string()).optional(),       // switch → light ids it switches
   letter: z.string().max(2).optional(),           // switching group letter (a, b…)
   resolves: z.string().optional(),                // URN of the furniture service request this point fulfils
+  // ceiling light fixtures (kind 'light' only): pendant / track / strip
+  fixture: z.enum(FIXTURES).optional(),
+  drop: nonneg.optional(),                        // pendant: cord length below the ceiling (mm)
+  length: z.number().finite().positive().optional(), // track / strip: length (mm), centred on the point
+  dir: z.number().finite().optional(),            // track / strip: direction on the plan (deg, 0 = along x)
+  spots: z.number().int().min(0).max(60).optional(), // track: number of spots
+  wPerM: nonneg.optional(),                       // strip: power per metre (W/m)
   status: Status,
 });
 export type Point = z.infer<typeof Point>;

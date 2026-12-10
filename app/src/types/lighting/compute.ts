@@ -4,7 +4,7 @@ import { readPart } from '../../sdk';
 import { productsOf } from '../../contracts/r2b';
 import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, bbox, lastSeg, onWall, polygonArea, r1, readRooms, roomById, wallOf, hostWall, wallRot } from './kit';
 import {
-  type Circuit, DEFAULT_HEIGHT, DEFAULT_WATTS, KIND_LABEL, type LightingPart, PART, type Point, type PointKind,
+  type Circuit, DEFAULT_HEIGHT, DEFAULT_WATTS, FIXTURE_DEFAULT, FIXTURE_LABEL, KIND_LABEL, type LightingPart, PART, type Point, type PointKind, isLinear,
   type ProductLoose, type RequestLoose,
 } from './model';
 import { LEGEND, type Shape, placeShapes, symbolShapes } from './symbols';
@@ -20,7 +20,8 @@ export const ELECTRIC_KINDS = ['socket', 'data', 'switch', 'light'];
 export function resolvePoint(p: Point, ctx: RoomContext): RPoint {
   const room = roomById(ctx, p.room);
   const defH = DEFAULT_HEIGHT[p.kind];
-  const height = p.height ?? defH ?? room?.clearHeight ?? ctx.ceiling ?? 2600;
+  const ceiling = room?.clearHeight ?? ctx.ceiling ?? 2600;
+  const height = p.height ?? defH ?? (p.kind === 'light' && p.fixture === 'pendant' ? Math.max(0, ceiling - (p.drop ?? FIXTURE_DEFAULT.drop)) : ceiling);
   if (p.host) {
     const wall = hostWall(room, p.host.wall, p.host.onWall);
     if (wall) {
@@ -36,7 +37,23 @@ const productWatts = (inputs: ResolvedInputs | undefined, urn?: string) => {
   if (!urn) return undefined;
   return (inputs?.products ?? []).flatMap(x => productsOf(x.payload as never) as unknown as ProductLoose['product'][]).find(x => x?.urn === urn || x?.urn?.split('#').pop() === urn)?.watts;
 };
-export const wattsOf = (rp: RPoint, inputs?: ResolvedInputs) => (rp.p.watts ?? productWatts(inputs, rp.p.product) ?? DEFAULT_WATTS[rp.p.kind]);
+export const wattsOf = (rp: RPoint, inputs?: ResolvedInputs) => (rp.p.watts ?? productWatts(inputs, rp.p.product) ?? fixtureWatts(rp.p) ?? DEFAULT_WATTS[rp.p.kind]);
+/** Default power of a track (spots × 7 W) or strip (length × W/m); undefined for other points. */
+export const fixtureWatts = (p: Point): number | undefined => (p.kind !== 'light' ? undefined
+  : p.fixture === 'track' ? (p.spots ?? FIXTURE_DEFAULT.spots) * FIXTURE_DEFAULT.spotW
+    : p.fixture === 'strip' ? r1(((p.length ?? FIXTURE_DEFAULT.length) / 1000) * (p.wPerM ?? FIXTURE_DEFAULT.wPerM)) : undefined);
+/** Ends of a track or strip on the plan (centred on the point, along `dir`). */
+export function linearEnds(x: RPoint): [Pt, Pt] {
+  const L = x.p.length ?? FIXTURE_DEFAULT.length, a = ((x.p.dir ?? 0) * Math.PI) / 180, d: Pt = [Math.cos(a) * L / 2, Math.sin(a) * L / 2];
+  return [[r1(x.pos[0] - d[0]), r1(x.pos[1] - d[1])], [r1(x.pos[0] + d[0]), r1(x.pos[1] + d[1])]];
+}
+/** Spot positions along a track (evenly spaced, half a gap from each end). */
+export function spotsOf(x: RPoint): Pt[] {
+  const n = x.p.spots ?? FIXTURE_DEFAULT.spots, [a, b] = linearEnds(x);
+  return Array.from({ length: n }, (_, i) => { const t = (i + 0.5) / n; return [r1(a[0] + (b[0] - a[0]) * t), r1(a[1] + (b[1] - a[1]) * t)] as Pt; });
+}
+/** Display name of a point's kind (fixture-aware). */
+export const kindName = (p: Point, l: 'pl' | 'en' = 'en') => (p.kind === 'light' && p.fixture ? FIXTURE_LABEL[p.fixture][l] : KIND_LABEL[p.kind][l]);
 
 const LUX_TARGET: [RegExp, number][] = [[/kuch|kitchen/i, 300], [/łazien|bath|wc/i, 200], [/sypial|bed/i, 150], [/salon|dzien|living/i, 150], [/hol|korytarz|hall/i, 100], [/gabinet|biur|office/i, 500]];
 const luxTarget = (name: string) => LUX_TARGET.find(([r]) => r.test(name))?.[1] ?? 200;
@@ -86,6 +103,13 @@ const part = (parts: Parts) => readPart<LightingPart>(parts, PART);
 const DEPS = { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'levelDefs', 'requests', 'products', 'placements'] };
 
 export function symbolFor(x: RPoint): Shape[] {
+  if (x.p.kind === 'light' && isLinear(x.p)) {
+    const L = x.p.length ?? FIXTURE_DEFAULT.length, out: Shape[] = [{ k: 'line', a: [-L / 2, -25], b: [L / 2, -25] }, { k: 'line', a: [-L / 2, 25], b: [L / 2, 25] }, { k: 'line', a: [-L / 2, -25], b: [-L / 2, 25] }, { k: 'line', a: [L / 2, -25], b: [L / 2, 25] }];
+    if (x.p.fixture === 'track') { const n = x.p.spots ?? FIXTURE_DEFAULT.spots; for (let i = 0; i < n; i++) out.push({ k: 'circle', c: [-L / 2 + (L * (i + 0.5)) / n, 0], r: 55, fill: true }); }
+    else for (let v = -L / 2 + 100; v < L / 2; v += 200) out.push({ k: 'line', a: [v, -25], b: [Math.min(v + 100, L / 2), 25] });   // strip: hatched band
+    return placeShapes(out, x.pos, x.p.dir ?? 0);
+  }
+  if (x.p.kind === 'light' && x.p.fixture === 'pendant') return placeShapes([...symbolShapes('light'), { k: 'circle', c: [0, 0], r: 35, fill: true }], x.pos, 0);
   return placeShapes(symbolShapes(x.p.kind, { count: x.p.count, ...(x.p.letter ? { letter: x.p.letter } : {}), ...(x.p.ip ? { ip: x.p.ip } : {}) }), x.pos, x.wall ? x.rot : 0);
 }
 
@@ -103,7 +127,7 @@ export function electricalPlan(ctx: ComputeContext, a: Analysis, locale: 'pl' | 
   for (const x of a.points.filter(p => p.placed)) {
     draw(symbolFor(x), 'symbols', urnOf(ctx, x.p.id));
     if (x.wall) d.add('labels', 'text', [onWall(x.wall, x.u!, 330)], { text: `${x.p.id}${x.p.kind === 'light' ? '' : ` h${Math.round(x.height)}`}` });
-    else d.add('labels', 'text', [[x.pos[0] + 150, x.pos[1] - 150]], { text: x.p.id });
+    else d.add('labels', 'text', [[x.pos[0] + 150, x.pos[1] - 150]], { text: x.p.fixture === 'pendant' ? `${x.p.id} h${Math.round(x.height)}` : isLinear(x.p) ? `${x.p.id} ${((x.p.length ?? FIXTURE_DEFAULT.length) / 1000).toFixed(2)} m` : x.p.id });
   }
   for (const s of a.points.filter(p => p.p.kind === 'switch' && p.placed)) for (const lid of s.p.controls ?? []) {
     const l = a.points.find(p => p.p.id === lid && p.placed); if (!l) continue;
@@ -133,7 +157,7 @@ export const outputs: Record<string, OutputDef> = {
         urn: urnOf(ctx, x.p.id), kind: KIND_OUT[x.p.kind], room: x.room?.urn ?? x.p.room, ...(x.wall ? { surface: x.wall.surface } : {}),
         position: x.pos, height_mm: r1(x.height), ...(x.p.circuit ? { circuit: x.p.circuit } : {}), status: x.placed ? x.p.status : 'to_verify' as const,
         // additive (requested ServicePointSet 1.1, D-R2-03)
-        id: x.p.id, subtype: x.p.kind, label: x.p.label ?? KIND_LABEL[x.p.kind].en, ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}),
+        id: x.p.id, subtype: x.p.kind === 'light' && x.p.fixture ? x.p.fixture : x.p.kind, label: x.p.label ?? kindName(x.p), ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}),
         ...(x.p.resolves ? { resolves: x.p.resolves } : {}), ...(x.p.controls ? { controls: x.p.controls.map(c => urnOf(ctx, c)) } : {}), ...(x.p.count ? { count: x.p.count } : {}),
       }));
       return { points, status: points.some(p => p.status === 'to_verify') ? 'to_verify' : 'project' };
@@ -160,11 +184,20 @@ export const outputs: Record<string, OutputDef> = {
     dependsOn: { parts: [PART] },
     compute(ctx, parts) {
       const p = part(parts); const by = new Map<string, Point[]>();
-      for (const x of p.points) { const k = `${x.kind}${x.count && x.count > 1 ? `x${x.count}` : ''}${x.product ? `:${x.product}` : ''}`; by.set(k, [...(by.get(k) ?? []), x]); }
-      const lines = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, xs]) => ({
-        id: `el.${k.replace(/[^A-Za-z0-9]+/g, '-')}`, item: `${KIND_LABEL[xs[0].kind].pl}${xs[0].count && xs[0].count > 1 ? ` ${xs[0].count}-krotne` : ''}`, ...(xs[0].product ? { product: xs[0].product } : {}),
+      const linear = p.points.filter(x => x.kind === 'light' && isLinear(x));
+      for (const x of p.points) { if (linear.includes(x)) continue; const k = `${x.kind}${x.kind === 'light' && x.fixture ? `-${x.fixture}` : ''}${x.count && x.count > 1 ? `x${x.count}` : ''}${x.product ? `:${x.product}` : ''}`; by.set(k, [...(by.get(k) ?? []), x]); }
+      const lines: { id: string; item: string; product?: string; unit: 'pcs' | 'm'; qty: number; scope: string[]; status: 'project'; derivation: string }[] = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, xs]) => ({
+        id: `el.${k.replace(/[^A-Za-z0-9]+/g, '-')}`, item: `${kindName(xs[0], 'pl')}${xs[0].count && xs[0].count > 1 ? ` ${xs[0].count}-krotne` : ''}`, ...(xs[0].product ? { product: xs[0].product } : {}),
         unit: 'pcs' as const, qty: xs.length, scope: xs.map(x => urnOf(ctx, x.id)), status: 'project' as const, derivation: `${xs.length} szt.`,
       }));
+      // tracks and strips: metres per fixture kind (and product), plus the spots of the tracks
+      const lin = new Map<string, Point[]>();
+      for (const x of linear) { const k = `${x.fixture}${x.product ? `:${x.product}` : ''}`; lin.set(k, [...(lin.get(k) ?? []), x]); }
+      for (const [k, xs] of [...lin.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+        const len = xs.map(x => (x.length ?? FIXTURE_DEFAULT.length) / 1000), scope = xs.map(x => urnOf(ctx, x.id));
+        lines.push({ id: `el.${k.replace(/[^A-Za-z0-9]+/g, '-')}`, item: FIXTURE_LABEL[xs[0].fixture!].pl, ...(xs[0].product ? { product: xs[0].product } : {}), unit: 'm', qty: r1(len.reduce((a, b) => a + b, 0) * 100) / 100, scope, status: 'project', derivation: len.map(v => `${v.toFixed(2)} m`).join(' + ') });
+        if (xs[0].fixture === 'track') { const sp = xs.map(x => x.spots ?? FIXTURE_DEFAULT.spots); lines.push({ id: `el.${k.replace(/[^A-Za-z0-9]+/g, '-')}-spots`, item: 'Reflektory na szynoprzewód', unit: 'pcs', qty: sp.reduce((a, b) => a + b, 0), scope, status: 'project', derivation: sp.map(v => `${v} szt.`).join(' + ') }); }
+      }
       return { lines, status: 'project' };
     },
   },
@@ -173,11 +206,20 @@ export const outputs: Record<string, OutputDef> = {
     dependsOn: DEPS,
     compute(ctx, parts, inputs) {
       const a = analyze(part(parts), inputs); const m = (v: number) => Math.round(v) / 1000;
-      const nodes = a.points.filter(x => x.placed).map(x => {
+      const ext = (x: RPoint, id: string, outline: Pt[], z0: number, z1: number) => ({ id, name: `${x.p.id} ${kindName(x.p, 'pl')}`, layer: 'electrical', geometry: { kind: 'extrusion' as const, outline: outline.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(z0), z1: m(z1) }, material: 'el-light', pick: urnOf(ctx, x.p.id), element: urnOf(ctx, x.p.id), owner: ctx.componentId, level: x.room?.level, kind: 'other' as const, status: x.p.status });
+      const sq = (c: Pt, h: number): Pt[] => [[c[0] - h, c[1] - h], [c[0] + h, c[1] - h], [c[0] + h, c[1] + h], [c[0] - h, c[1] + h]];
+      const fixtureNodes = a.points.filter(x => x.placed && x.p.kind === 'light' && x.p.fixture).flatMap(x => {
+        const el = x.room?.elevation ?? 0, ceil = el + (x.room?.clearHeight ?? a.ctx.ceiling ?? 2600);
+        if (x.p.fixture === 'pendant') return [ext(x, `el-${x.p.id}~cord`, sq(x.pos, 5), el + x.height + 200, ceil), ext(x, `el-${x.p.id}~shade`, sq(x.pos, 150), el + x.height, el + x.height + 200)];
+        const [p0, p1] = linearEnds(x), L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, n: Pt = [-(p1[1] - p0[1]) / L, (p1[0] - p0[0]) / L], w = x.p.fixture === 'track' ? 20 : 8;
+        const band: Pt[] = [[p0[0] + n[0] * w, p0[1] + n[1] * w], [p1[0] + n[0] * w, p1[1] + n[1] * w], [p1[0] - n[0] * w, p1[1] - n[1] * w], [p0[0] - n[0] * w, p0[1] - n[1] * w]];
+        return [ext(x, `el-${x.p.id}~line`, band, ceil - (x.p.fixture === 'track' ? 40 : 10), ceil), ...(x.p.fixture === 'track' ? spotsOf(x).map((c, i) => ext(x, `el-${x.p.id}~spot${i + 1}`, sq(c, 40), ceil - 160, ceil - 40)) : [])];
+      });
+      const nodes = [...fixtureNodes, ...a.points.filter(x => x.placed && !(x.p.kind === 'light' && x.p.fixture)).map(x => {
         const z = (x.room?.elevation ?? 0) + x.height, s = x.p.kind === 'light' ? 60 : 40;
         const off: Pt = x.wall ? [x.wall.n[0] * 10, x.wall.n[1] * 10] : [0, 0];
         return { id: `el-${x.p.id}`, name: `${x.p.id} ${KIND_LABEL[x.p.kind].pl}`, layer: 'electrical', geometry: { kind: 'box' as const, min: [m(x.pos[0] + off[0] - s), m(x.pos[1] + off[1] - s), m(z - (x.p.kind === 'light' ? 20 : s))] as [number, number, number], max: [m(x.pos[0] + off[0] + s), m(x.pos[1] + off[1] + s), m(z + (x.p.kind === 'light' ? 0 : s))] as [number, number, number] }, material: `el-${KIND_OUT[x.p.kind]}`, pick: urnOf(ctx, x.p.id), element: urnOf(ctx, x.p.id), owner: ctx.componentId, level: x.room?.level, kind: 'other' as const, status: x.p.status };
-      });
+      })];
       return { units: 'm', nodes, materials: [{ id: 'el-light', color: '#FDE68A' }, { id: 'el-socket', color: '#F9FAFB' }, { id: 'el-switch', color: '#E5E7EB' }, { id: 'el-data', color: '#BFDBFE' }], status: 'project' };
     },
   },
