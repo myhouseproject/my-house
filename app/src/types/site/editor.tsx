@@ -152,22 +152,35 @@ export default function SiteEditor(props: EditorProps) {
   const gardenIds = useMemo(() => new Set(((sib.garden ? (props.project?.components[sib.garden]?.parts[GARDEN_PART] as { features?: { id: string }[] } | undefined)?.features : undefined) ?? []).map(f => f.id)), [props.project, sib.garden]);
   /** Write a Plot command where its data lives: the open item (dispatch) or another Land item (one transact step that
    *  also creates and connects the item when it is missing). */
+  const routed = useRef<{ base: unknown; project: typeof props.project; sib: typeof sib } | null>(null);
   const run = (type: string, payload: unknown, label?: string): boolean => {
     if (ro) { warn(READ_ONLY_TEXT); return false; }
     const owner = type.startsWith('site.') ? ownerOf(type, payload, id => gardenIds.has(id)) : kind;
     if (owner === kind) { dispatch(itemCommand(kind, type) ?? type, payload as Json, label ? { label } : undefined); return true; }
     if (!props.transact) { warn(`Open the ${LAND_NAME[owner]} to change this.`); return false; }
-    const r = routeToItem(props.project, sib, owner, type, payload as Json, { folder: component.component.folder });
+    // a second routed write in the same handler (a file import: objects, then terrain) sees the item the first one added
+    const at = routed.current?.base === props.project ? routed.current : { base: props.project, project: props.project, sib };
+    const r = routeToItem(at.project, at.sib, owner, type, payload as Json, { folder: component.component.folder });
     if (!r.commands.length) { warn(`Add a ${LAND_NAME[owner]} item first.`); return false; }
     props.transact(label ?? LAND_NAME[owner], r.commands);
+    if (r.created && r.after) routed.current = { base: props.project, project: r.after, sib: { ...at.sib, [owner]: r.created } };
     if (r.created) report(`${LAND_NAME[owner]} added to the workspace and connected.`);
     return true;
   };
+  /** Writes to another item that are not the open one's: a run of key repeats or slider ticks is sent once it settles
+   *  (one undo step, like a grouped write on the open item). */
+  const settle = useRef<{ group: string; timer: ReturnType<typeof setTimeout>; send: () => void } | null>(null);
+  useEffect(() => () => { const p = settle.current; if (p) { clearTimeout(p.timer); p.send(); } }, []);
   /** Grouped writes (one undo step for a run of keys or a slider) on the open item; elsewhere a plain write. */
   const writeGrouped = (type: string, payload: Json, group: string, opts?: { label?: string }) => {
     const owner = ownerOf(type, payload, id => gardenIds.has(id));
     if (owner === kind && frame?.dispatchGrouped) { if (ro) { warn(READ_ONLY_TEXT); return; } frame.dispatchGrouped(itemCommand(kind, type) ?? type, payload, group, opts); }
-    else run(type, payload, opts?.label);
+    else {
+      const prev = settle.current;
+      if (prev) { clearTimeout(prev.timer); if (prev.group !== group) prev.send(); }
+      const send = () => { settle.current = null; run(type, payload, opts?.label); };
+      settle.current = { group, send, timer: setTimeout(send, 450) };
+    }
   };
   const guard = async (what: string, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { warn((e as Error).message); } finally { setBusy(''); } };
   const openPane = (p: 'props' | 'check' | 'list') => frame?.openPane?.(p);
@@ -277,8 +290,11 @@ export default function SiteEditor(props: EditorProps) {
    *  height lookup held the placement back while map services answered slowly). A first placement then asks the terrain
    *  source for the ground height (≤ 4 s) and, if the building has not been moved meanwhile, sets ±0.00 = ground + 0.30 m
    *  in the SAME undo step (frame.dispatchGrouped). */
+  /** The building is placed, moved and turned in the Plot (it follows the floor plan's north there); other items show it. */
+  const notPlot = () => { if (kind === 'plot') return false; warn('Open the Plot to place, move or turn the building.'); return true; };
   const placeAt = (p: XY) => {
     if (ro) { warn(READ_ONLY_TEXT); return; }
+    if (notPlot()) return;
     const first = !part.geo;
     // keep a bearing already set; a first placement follows the plan's north arrow (one project north)
     const rot = part.geo?.rotationDeg ?? rotationForNorth(crs, p, planNorth ?? 0);
@@ -409,6 +425,7 @@ export default function SiteEditor(props: EditorProps) {
   };
   /** Keyboard / button moves and turns: consecutive ones merge into ONE undo step. */
   const nudge = (de: number, dn: number, grouped = false) => {
+    if (notPlot()) return;
     if (!partRef.current.geo) return;
     flushTurn();
     if (ro) { warn(READ_ONLY_TEXT); return; }
@@ -418,6 +435,7 @@ export default function SiteEditor(props: EditorProps) {
   };
   // every rotation pivots on the footprint centre (the house turns in place instead of swinging round its insertion point)
   const rotate = (d: number, grouped = false) => {
+    if (notPlot()) return;
     const g = partRef.current.geo;
     if (!g) return;
     if (ro) { warn(READ_ONLY_TEXT); return; }
@@ -440,6 +458,7 @@ export default function SiteEditor(props: EditorProps) {
   /** Turn the building. With a floor plan connected its north arrow IS the project north, so the turn is written to the
    *  plan's north setting (every connected storey) together with the placement, in one undo step. */
   const turnTo = (next: GeoPart, label: string, grouped = false) => {
+    if (notPlot()) return;
     if (ro) { warn(READ_ONLY_TEXT); return; }
     if (planNorth !== null) {
       if (!planSources.length || !props.transact) { warn('North comes from the floor plan here – set Plan north in the floor plan.'); return; }

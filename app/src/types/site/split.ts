@@ -10,9 +10,13 @@ import { gardenKindOf, ITEM_PART, LAND, SITE, SitePartSchema, landKindOf, type L
 
 export interface Cmd { type: string; target: string; payload: Json }
 type Item = Exclude<LandKind, 'plot'>;
+const ITEMS: Item[] = ['map', 'terrain', 'surroundings', 'garden'];
 
 const live = (state: Pick<ProjectState, 'components'>) => Object.values(state.components).filter(c => !c.component.lifecycle.deleted);
-const srcId = (k: Connector) => String(k.source.component).replace(/^[^/]+\//, '');
+/** A connector's source id within this workspace; another workspace's ref stays whole (never matches a local id). */
+const srcId = (k: Connector, ws: string) => { const r = String(k.source.component); return r.startsWith(`${ws}/`) ? r.slice(ws.length + 1) : r; };
+/** The inputs each item declares (a leftover connector on another port, e.g. from the old planned Garden, is dropped). */
+const ITEM_INPUTS: Record<Item, string[]> = { map: ['site'], terrain: ['site', 'features'], surroundings: ['site', 'terrain'], garden: ['site', 'terrain'] };
 const NAME: Record<Item, string> = { map: 'Map', terrain: 'Terrain', surroundings: 'Surroundings', garden: 'Garden' };
 /** Old Plot output → the item that publishes it now. */
 const MOVED: Record<string, { kind: Item; port: string }> = {
@@ -41,22 +45,25 @@ function uniqueId(base: string, taken: Set<string>): string {
 class Plan {
   cmds: Cmd[] = [];
   ids: Set<string>;
-  comps = new Map<string, { type: string; connectors: { id: string; port: string; src: string; srcPort: string }[] }>();
+  comps = new Map<string, { type: string; connectors: { id: string; port: string; src: string; srcPort: string; k?: Connector }[] }>();
   constructor(readonly state: ProjectState) {
     this.ids = new Set(Object.keys(state.components));
-    for (const c of live(state)) this.comps.set(c.component.id, { type: c.component.type.id, connectors: c.component.connectors.map(k => ({ id: k.id, port: k.target.port, src: srcId(k), srcPort: k.source.port })) });
+    for (const c of live(state)) this.comps.set(c.component.id, { type: c.component.type.id, connectors: c.component.connectors.map(k => ({ id: k.id, port: k.target.port, src: srcId(k, state.workspace.id), srcPort: k.source.port, k })) });
   }
   get ws() { return this.state.workspace.id; }
   of(kind: LandKind) { return [...this.comps].filter(([, c]) => c.type === LAND[kind]).map(([id]) => id); }
   has(target: string, port: string, src: string, srcPort: string) { return !!this.comps.get(target)?.connectors.some(k => k.port === port && k.src === src && k.srcPort === srcPort); }
   taken(target: string, port: string) { return !!this.comps.get(target)?.connectors.some(k => k.port === port); }
-  connect(target: string, port: string, src: string, srcPort: string) {
+  /** `like` – the connector this one replaces: its refresh policy and element filter carry over (a pinned one becomes
+   *  'review': the new source has no accepted output yet, so the owner sees it and accepts it). */
+  connect(target: string, port: string, src: string, srcPort: string, like?: Connector) {
     const c = this.comps.get(target);
     if (!c || this.has(target, port, src, srcPort)) return;
     const used = new Set(c.connectors.map(k => k.id));
     const id = uniqueId(`c-${port}`, used);
+    const policy = like ? (like.policy === 'pinned' ? 'review' : like.policy) : 'live';
     c.connectors.push({ id, port, src, srcPort });
-    this.cmds.push({ type: 'core.connect', target: `${this.ws}/${target}`, payload: { connector: { id, target: { port }, source: { component: src, port: srcPort }, policy: 'live' } } as unknown as Json });
+    this.cmds.push({ type: 'core.connect', target: `${this.ws}/${target}`, payload: { connector: { id, target: { port }, source: { component: src, port: srcPort }, policy, ...(like?.filter ? { filter: like.filter } : {}) } } as unknown as Json });
   }
   disconnect(target: string, id: string) {
     const c = this.comps.get(target);
@@ -64,6 +71,7 @@ class Plan {
     c.connectors = c.connectors.filter(k => k.id !== id);
     this.cmds.push({ type: 'core.disconnect', target: `${this.ws}/${target}`, payload: { connectorId: id } });
   }
+  replace(target: string, path: string, value: Json) { this.cmds.push({ type: 'core.replacePart', target: `${this.ws}/${target}`, payload: { path, value } }); }
   create(kind: Item, near: LoadedComponent, part: Record<string, Json>): string {
     const id = uniqueId(`${near.component.id}-${kind}`, this.ids);
     this.comps.set(id, { type: LAND[kind], connectors: [] });
@@ -109,27 +117,68 @@ function wire(pl: Plan) {
 }
 const LAND_IDS = (pl: Plan) => [...pl.comps].filter(([, c]) => landKindOf(c.type)).map(([id]) => id);
 
-/** The split of every Plot that still holds item data, plus the wiring. null when there is nothing to do. */
+type Row = { id?: string } & Record<string, Json>;
+/** Two lists by id: the existing rows, then the moved ones whose id is new. */
+const byId = (a: unknown, b: unknown): Json => {
+  const xs = (Array.isArray(a) ? a : []) as Row[], seen = new Set(xs.map(x => x.id));
+  return [...xs, ...((Array.isArray(b) ? b : []) as Row[]).filter(x => !seen.has(x.id))] as Json;
+};
+/** The moved data merged into an item that already exists (its own values win). */
+function mergeInto(kind: Item, existing: unknown, moved: Record<string, Json>): Record<string, Json> {
+  const e = (existing && typeof existing === 'object' ? existing : {}) as Record<string, Json>;
+  const out: Record<string, Json> = {};
+  for (const f of ITEM_PART[kind].fields) out[f] = f === 'terrain' ? (e.terrain ?? moved.terrain ?? null) : byId(e[f], moved[f]);
+  return out;
+}
+
+/** The split of every Plot that still holds item data or still feeds readers of its old ports, plus the wiring.
+ *  null when there is nothing to do. */
 export function splitPlan(state: ProjectState): { label: string; commands: Cmd[] } | null {
   const pl = new Plan(state);
+  const plots = live(state).filter(x => x.component.type.id === LAND.plot);
+  // with one Plot, an item of that kind already in the workspace (e.g. the old planned Garden) receives the data
+  const existing = (k: Item) => { const xs = plots.length === 1 ? pl.of(k) : []; return xs.length === 1 ? xs[0] : undefined; };
   let moved = false;
-  for (const c of live(state).filter(x => x.component.type.id === LAND.plot)) {
+  for (const c of plots) {
+    const plotId = c.component.id;
     let p: SitePart;
     try { p = SitePartSchema.parse(c.parts[SITE] ?? {}); } catch { continue; }
     const legacy = legacyOf(p);
-    if (!Object.values(legacy).some(Boolean)) continue;
+    const readers = [...pl.comps].flatMap(([id, comp]) => comp.connectors.filter(k => k.src === plotId && MOVED[k.srcPort]).map(k => ({ id, k })));
+    if (!Object.values(legacy).some(Boolean) && !readers.length) continue;
     moved = true;
     const made: Partial<Record<Item, string>> = {};
-    for (const k of ['map', 'terrain', 'surroundings', 'garden'] as const) if (legacy[k]) made[k] = pl.create(k, c, legacy[k]!);
-    const { features: _f, terrain: _t, layers: _l, pads: _p, ...rest } = c.parts[SITE] as Record<string, Json>;
-    pl.cmds.push({ type: 'core.replacePart', target: `${pl.ws}/${c.component.id}`, payload: { path: SITE, value: { ...rest, features: [], terrain: null, layers: [] } } });
+    for (const k of ITEMS) {
+      const have = existing(k);
+      // a reader of the old terrain keeps its ground: an empty Terrain publishes the flat ground the Plot used to
+      const need = legacy[k] ?? (k === 'terrain' && readers.some(r => r.k.srcPort === 'terrain') && !have ? { terrain: null, pads: [] } : null);
+      if (have) {
+        made[k] = have;
+        if (legacy[k]) pl.replace(have, ITEM_PART[k].path, mergeInto(k, state.components[have]?.parts[ITEM_PART[k].path], legacy[k]!) as unknown as Json);
+        for (const x of [...pl.comps.get(have)!.connectors]) if (!ITEM_INPUTS[k].includes(x.port)) pl.disconnect(have, x.id);
+      } else if (need) made[k] = pl.create(k, c, need);
+    }
+    if (Object.values(legacy).some(Boolean)) {
+      const { features: _f, terrain: _t, layers: _l, pads: _p, ...rest } = c.parts[SITE] as Record<string, Json>;
+      pl.replace(plotId, SITE, { ...rest, features: [], terrain: null, layers: [] });
+    }
     // readers of the Plot's old ports read the items now (a port with no item to read is simply disconnected)
-    for (const [id, comp] of pl.comps) for (const k of [...comp.connectors]) {
-      if (k.src !== c.component.id || !MOVED[k.srcPort]) continue;
+    for (const { id, k } of readers) {
       const to = MOVED[k.srcPort], item = made[to.kind] ?? (to.kind === 'surroundings' ? made.garden : undefined);
       pl.disconnect(id, k.id);
-      if (item) pl.connect(id, k.port, item, to.port);
-      if (k.srcPort === 'features' && made.garden && item !== made.garden) pl.connect(id, k.port, made.garden, 'features');
+      if (item) pl.connect(id, k.port, item, to.port, k.k);
+      if (k.srcPort === 'features' && made.garden && item !== made.garden) pl.connect(id, k.port, made.garden, 'features', k.k);
+    }
+    // the items of THIS Plot, connected to it and to each other (also when the workspace has several Plots)
+    for (const k of ITEMS) { const id = made[k]; if (id && !pl.taken(id, 'site')) pl.connect(id, 'site', plotId, 'site'); }
+    for (const id of [made.surroundings, made.garden]) {
+      if (!id) continue;
+      pl.connect(plotId, 'features', id, 'features');
+      if (made.terrain && !pl.taken(id, 'terrain')) pl.connect(id, 'terrain', made.terrain, 'terrain');
+    }
+    if (made.terrain) {
+      if (made.garden) pl.connect(made.terrain, 'features', made.garden, 'features');
+      if (!pl.taken(plotId, 'terrain')) pl.connect(plotId, 'terrain', made.terrain, 'terrain');
     }
   }
   if (!moved) return null;

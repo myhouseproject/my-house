@@ -129,3 +129,65 @@ describe('Land split into layer items', () => {
     expect(wiring).toBeNull();
   });
 });
+
+describe('Land split – the less tidy workspaces', () => {
+  const plot = registry.get('myhouse.site')!;
+  const upgrade = async (s: ProjectState) => (await plot.upgrade!(s)) as TypeUpgrade | null;
+  const PARCELS_ONLY = { geo: OLD_PLOT.geo, parcels: OLD_PLOT.parcels, features: [], terrain: null, layers: [], setbacks: [], zoning: [], limits: {}, sun: OLD_PLOT.sun };
+  const srcOf = (st: ProjectState, id: string, port: string) => st.components[id].component.connectors.filter(k => k.target.port === port)
+    .map(k => `${st.components[String(k.source.component)]?.component.type.id ?? String(k.source.component)}.${k.source.port}`).sort();
+
+  it('a Plot with only its parcels: readers of the old ports are moved, the model keeps its flat ground', async () => {
+    const st0 = oldState();
+    st0.components.site = comp('site', 'myhouse.site', { 'site.yaml': PARCELS_ONLY }, [['plan', 'plan', 'level']]);
+    const plan = (await upgrade(st0))!;
+    const st = run(st0, plan.commands);
+    expect(srcOf(st, 'model', 'terrain')).toEqual(['myhouse.terrain.terrain']);
+    expect(srcOf(st, 'model', 'background')).toEqual([]);
+    expect(srcOf(st, 'plan', 'siteFeatures')).toEqual([]);
+    const t = Object.values(st.components).find(c => c.component.type.id === 'myhouse.terrain')!;
+    expect((evaluate(st, t.component.id, 'terrain') as { z_mm: unknown[] }).z_mm.length).toBeGreaterThan(0);
+    expect(await upgrade(st)).toBeNull();
+  });
+
+  it('a Plot with nothing to move and no readers is left alone', async () => {
+    const st0 = oldState();
+    st0.components.site = comp('site', 'myhouse.site', { 'site.yaml': PARCELS_ONLY }, [['plan', 'plan', 'level']]);
+    st0.components.model.component.connectors = st0.components.model.component.connectors.filter(k => k.target.port === 'site');
+    st0.components.plan.component.connectors = st0.components.plan.component.connectors.filter(k => k.target.port === 'site');
+    expect(await upgrade(st0)).toBeNull();
+  });
+
+  it('two Plots: each one gets its own items, connected to it', async () => {
+    const st0 = oldState();
+    st0.components.site2 = comp('site2', 'myhouse.site', { 'site.yaml': { ...OLD_PLOT, layers: [] } });
+    const st = run(st0, (await upgrade(st0))!.commands);
+    for (const [plotId, n] of [['site', 4], ['site2', 3]] as const) {
+      const items = Object.values(st.components).filter(c => c.component.id.startsWith(`${plotId}-`));
+      expect(items).toHaveLength(n);
+      for (const it of items) expect(it.component.connectors.find(k => k.target.port === 'site')?.source.component).toBe(plotId);
+      expect(srcOf(st, plotId, 'features')).toEqual(['myhouse.garden.features', 'myhouse.surroundings.features']);
+    }
+  });
+
+  it('an old planned Garden placeholder receives the garden instead of a second Garden', async () => {
+    const st0 = oldState();
+    st0.components.garden = comp('garden', 'myhouse.garden', { 'notes.yaml': { text: '' } }, [['building', 'model', 'semantic']]);
+    const st = run(st0, (await upgrade(st0))!.commands);
+    const gardens = Object.values(st.components).filter(c => c.component.type.id === 'myhouse.garden');
+    expect(gardens.map(g => g.component.id)).toEqual(['garden']);
+    expect((st.components.garden.parts['garden.yaml'] as { features: { id: string }[] }).features.map(f => f.id)).toEqual(['terrace1', 'lawn1']);
+    expect(st.components.garden.component.connectors.map(k => k.target.port).sort()).toEqual(['site', 'terrain']);
+  });
+
+  it('keeps a pinned reader under review and leaves another workspace\'s Plot alone', async () => {
+    const st0 = oldState();
+    const m = st0.components.model.component;
+    m.connectors = m.connectors.map(k => k.target.port === 'terrain' ? { ...k, policy: 'pinned' as const, pin: { outputHash: 'h', at: stamp.at } }
+      : k.target.port === 'background' ? { ...k, source: { component: 'other/site' as never, port: 'background' } } : k);
+    const st = run(st0, (await upgrade(st0))!.commands);
+    const ks = st.components.model.component.connectors;
+    expect(ks.find(k => k.target.port === 'terrain')?.policy).toBe('review');
+    expect(ks.filter(k => k.target.port === 'background').map(k => String(k.source.component))).toContain('other/site');
+  });
+});

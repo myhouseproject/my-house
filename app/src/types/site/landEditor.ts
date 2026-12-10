@@ -3,7 +3,7 @@
 // Surroundings and the Garden – read from the items of the same workspace, and edits go to the item that owns the
 // data: the open item through `dispatch`, another one through one `transact` step (a missing item is created and
 // connected in that same step, so "Fetch terrain heights" in the Plot simply adds a Terrain item).
-import type { Json, ProjectState } from '../../core/model';
+import type { Connector, Json, ProjectState } from '../../core/model';
 import type { SitePlacement } from '../../contracts/site';
 import { ITEM_COMMANDS } from './items';
 import { geoOfSite } from './land';
@@ -61,8 +61,23 @@ export function ownerOf(siteType: string, payload: unknown, isGardenId: (id: str
   return ITEM_COMMANDS.garden.some(c => c.type === siteType) ? 'garden' : 'plot';
 }
 
-/** The changeset that writes a Plot command into another item – creating and connecting that item when it is missing. */
-export function routeToItem(state: ProjectState, sib: Partial<Record<LandKind, string>>, owner: LandKind, siteType: string, payload: Json, near?: { folder?: string }): { commands: Cmd[]; created?: string } {
+/** The state as it will be after `cmds`, as far as the Land wiring needs it: the created components and new connectors. */
+function fold(state: ProjectState, cmds: Cmd[]): ProjectState {
+  const components = { ...state.components };
+  for (const c of cmds) {
+    const id = c.target.split('/')[1];
+    if (c.type === 'core.connect' && components[id]) {
+      const k = (c.payload as unknown as { connector: Connector }).connector;
+      components[id] = { ...components[id], component: { ...components[id].component, connectors: [...components[id].component.connectors, k] } };
+    }
+  }
+  return { ...state, components };
+}
+
+/** The changeset that writes a Plot command into another item – creating and connecting that item when it is missing.
+ *  `after` – the state as it will be (with the new item and its connectors), for a second routed write in the same
+ *  handler, before the editor sees the new project. */
+export function routeToItem(state: ProjectState, sib: Partial<Record<LandKind, string>>, owner: LandKind, siteType: string, payload: Json, near?: { folder?: string }): { commands: Cmd[]; created?: string; after?: ProjectState } {
   const type = owner === 'plot' ? siteType : `${owner}.${siteType.slice(5)}`;
   const ws = state.workspace.id;
   const have = sib[owner];
@@ -73,9 +88,13 @@ export function routeToItem(state: ProjectState, sib: Partial<Record<LandKind, s
   const part = Object.fromEntries(ITEM_PART[owner].fields.map(f => [f, f === 'terrain' ? null : []])) as Record<string, Json>;
   const create: Cmd = { type: 'core.createComponent', target: `${ws}/`, payload: { id, type: LAND[owner], name: NAME[owner], ...(near?.folder ? { folder: near.folder } : {}), parts: { [ITEM_PART[owner].path]: part } } as unknown as Json };
   // the wiring as it will be once the item exists
-  const after: ProjectState = { ...state, components: { ...state.components, [id]: {
+  const made: ProjectState = { ...state, components: { ...state.components, [id]: {
     component: { schema: 'myhouse.component/1', id, workspace: ws, type: { id: LAND[owner], version: '1.0.0' }, name: NAME[owner], parts: [], settings: {}, connectors: [], lifecycle: { created: { at: '', by: '' }, modified: { at: '', by: '' } } },
     parts: { [ITEM_PART[owner].path]: part },
   } } };
-  return { commands: [create, ...landWiring(after), { type, target: `${ws}/${id}`, payload }], created: id };
+  const wiring = landWiring(made);
+  // several Plots: landWiring leaves them to the owner, but the item added from a Plot's editor belongs to that Plot
+  if (sib.plot && !wiring.some(c => c.target === `${ws}/${id}` && (c.payload as { connector?: { target?: { port?: string } } }).connector?.target?.port === 'site'))
+    wiring.push({ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-site', target: { port: 'site' }, source: { component: sib.plot, port: 'site' }, policy: 'live' } } as unknown as Json });
+  return { commands: [create, ...wiring, { type, target: `${ws}/${id}`, payload }], created: id, after: fold(made, wiring) };
 }
