@@ -288,6 +288,7 @@ export const outputs: Record<string, OutputDef> = {
         id: r.item.id, label: r.item.label ?? r.cat.name.en, category: r.cat.category, mount: r.cat.mount, size_mm: r.cat.size, footprint: r.footprint,
         ...(r.item.host ? { host: { surface: r.wall?.surface ?? `${r.item.room}.${r.item.host.wall}`, u_mm: r.item.host.u, from: r.item.host.from, gap_mm: r.item.host.gap } } : {}),
         ...(r.cat.services.length ? { services: r.cat.services.map(s => s.kind) } : {}),
+        ...(r.cat.builtin ? { sections: builtinSections(r).filter(x => x.w >= 1).map(x => ({ kind: x.kind, x0_mm: x.x0, w_mm: x.w })) } : {}),   // PlacementSet 1.3
       }));
       return { placements, status: placements.some(p => p.status === 'to_verify') ? 'to_verify' : 'project' };
     },
