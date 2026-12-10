@@ -14,6 +14,8 @@ const r0 = (v: number) => Math.round(v);
 /** Price of one placed item (undefined = no price known). `factor` scales generic prices (style price level, §3). */
 export function itemPrice(r: Resolved, entry: { price?: number; size: { w: number } } | undefined, factor = 1): number | undefined {
   if (entry?.price === undefined) return undefined;
+  // a real product filling the space is priced as it is (its own size), never stretched
+  if (r.item.fill && (entry as { key?: string }).key === r.item.fill) return r0(entry.price);
   const generic = r.item.product.startsWith('generic:') ? factor : 1;
   const k = stretch(r.cat) && entry.size.w > 0 ? r.cat.size.w / entry.size.w : 1;
   return r0(entry.price * k * generic);
@@ -24,8 +26,9 @@ export function priceTotal(a: Analysis, room?: string, factor = 1): PriceTotal {
   const lines: PriceLine[] = [];
   for (const r of a.resolved) {
     if (!r.placed || (room && r.room?.id !== room)) continue;
-    const price = itemPrice(r, a.catalog.find(c => c.key === r.item.product), factor);
-    lines.push({ id: r.item.id, name: r.item.label ?? r.cat.name.en, product: r.item.product, category: r.cat.category, ...(r.room ? { room: r.room.id } : {}), ...(price !== undefined ? { price } : {}) });
+    const key = r.fill ? r.fill.key : r.item.product;
+    const price = itemPrice(r, a.catalog.find(c => c.key === key), factor);
+    lines.push({ id: r.item.id, name: r.item.label ?? (r.fill ?? r.cat).name.en, product: key, category: r.cat.category, ...(r.room ? { room: r.room.id } : {}), ...(price !== undefined ? { price } : {}) });
   }
   const cats = new Map<Category, { total: number; count: number }>();
   for (const l of lines) { const c = cats.get(l.category) ?? { total: 0, count: 0 }; c.count++; c.total += l.price ?? 0; cats.set(l.category, c); }

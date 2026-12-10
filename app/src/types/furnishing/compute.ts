@@ -7,7 +7,8 @@ import {
   type Pt, type RoomContext, type RoomGeo, type WallGeo, add, bbox, convexOverlap, dot, doorSwing, mul, normDeg, onWall,
   openingZone, polygonInside, polygonsTouch, r1, readRooms, rectPoly, rot, roomById, sub, wallOf, hostWall, wallRot,
 } from './kit';
-import { type Builtin, type CatalogItem, type FurnishingPart, type Item, type SectionKind, type ServiceNeed, PART, SERVICE_LABEL, catalogue } from './model';
+import { type Builtin, type CatalogItem, type FurnishingPart, type Item, type Look, type SectionKind, type ServiceNeed, PART, SERVICE_LABEL, catalogue } from './model';
+import { type Part, productBox, shapeParts } from './shapes';
 
 export interface Resolved {
   item: Item;
@@ -21,6 +22,7 @@ export interface Resolved {
   z0: number; z1: number;
   zone?: Pt[];                    // clearance zone in front (when the item needs one)
   uCenter?: number;               // hosted: axis position along the wall from its start corner
+  fill?: CatalogItem;             // the real product assigned into the space (block), when it is in the catalogue
 }
 
 export interface Finding {
@@ -146,8 +148,27 @@ export const doorCode = (o: { id: string; label: string }) => (/^[A-Z]{1,4}\d+[A
 export function analyze(part: FurnishingPart, inputs: ResolvedInputs | undefined): Analysis {
   const ctx = readRooms(inputs);
   const catalog = catalogue(part, inputs);
-  const resolved = part.items.map(it => resolveItem(it, effectiveCat(it, catalog), ctx));
+  const resolved = part.items.map(it => {
+    const r = resolveItem(it, effectiveCat(it, catalog), ctx);
+    const fill = it.fill ? catalog.find(c => c.key === it.fill) : undefined;
+    return fill ? { ...r, fill } : r;
+  });
   const findings: Finding[] = [];
+  // space block → real product: the product must fit the reserved space (the block stays the fact)
+  for (const r of resolved) {
+    if (!r.item.fill) continue;
+    if (!r.fill) { findings.push({ code: 'product-missing', severity: 'info', item: r.item.id, room: r.item.room, message: { pl: `${name(r, 'pl')}: produktu ${r.item.fill} nie ma w katalogu`, en: `${name(r, 'en')}: product ${r.item.fill} is not in the catalogue` } }); continue; }
+    const b = productBox(r.cat.size, r.fill.size);
+    if (b.fits) continue;
+    const too = (['w', 'd', 'h'] as const).filter(k => b.over[k] >= 0.5);
+    const word = { w: ['szerszy', 'wider'], d: ['głębszy', 'deeper'], h: ['wyższy', 'taller'] } as const;
+    const stored = effectiveCat(r.item, catalog).size;
+    findings.push({ code: 'product-fit', severity: 'warning', item: r.item.id, room: r.item.room, value_mm: Math.max(b.over.w, b.over.d, b.over.h),
+      fix: { label: 'Grow the space to fit', type: 'furnishing.setSize', payload: { id: r.item.id, size: { w: Math.max(stored.w, r.fill.size.w), d: Math.max(stored.d, r.fill.size.d), h: Math.max(stored.h, r.fill.size.h) } } },
+      message: {
+        pl: `${r.fill.name.pl} nie mieści się w miejscu ${name(r, 'pl')}: ${too.map(k => `${fmt(b.over[k])} mm ${word[k][0]}`).join(', ')}`,
+        en: `${r.fill.name.en} does not fit the space of ${name(r, 'en')}: ${too.map(k => `${fmt(b.over[k])} mm ${word[k][1]}`).join(', ')}` } });
+  }
   const doorZone = part.settings.doorZone_mm;
   for (const r of resolved) {
     if (!r.placed) {
@@ -273,7 +294,7 @@ const local = (r: Resolved, x: number, y: number): Pt => {
   const ax = rot([1, 0], r.rot), w = r.cat.size.w, d = r.cat.size.d;
   return add(r.center, add(mul(ax, x - w / 2), mul(r.front, y - d / 2)));
 };
-const box = (r: Resolved, x0: number, x1: number, y0: number, y1: number): Pt[] => [local(r, x0, y0), local(r, x1, y0), local(r, x1, y1), local(r, x0, y1)].map(p => [r1(p[0]), r1(p[1])] as Pt);
+export const box = (r: Resolved, x0: number, x1: number, y0: number, y1: number): Pt[] => [local(r, x0, y0), local(r, x1, y0), local(r, x1, y1), local(r, x0, y1)].map(p => [r1(p[0]), r1(p[1])] as Pt);
 
 /** 3D boxes of a built-in: plinth, then one box per section (an open niche keeps only its back panel). */
 export function builtinNodes(r: Resolved): { id: string; outline: Pt[]; z0: number; z1: number; material: string }[] {
@@ -284,6 +305,25 @@ export function builtinNodes(r: Resolved): { id: string; outline: Pt[]; z0: numb
     out.push({ id: `s${i + 1}`, outline: box(r, s.x0 + g, s.x0 + s.w - g, 0, depth), z0: r.z0 + plinth, z1: r.z1, material: FRONTED.has(s.kind) ? 'furn-fronts' : 'furn-carcass' });
   });
   return out;
+}
+
+/** The 3D boxes of an item in a look: the block (one box), its generic shape (a few boxes, built-ins by section), or
+ *  the real product (its own size inside the block; the shape when no product is assigned yet). */
+export function lookNodes(r: Resolved, look: Look): { id: string; outline: Pt[]; z0: number; z1: number; material: string }[] {
+  const cat = `furn-${r.cat.category}`;
+  if (look === 'block') return [{ id: 'block', outline: r.footprint, z0: r.z0, z1: r.z1, material: cat }];
+  if (look === 'product' && r.fill) {
+    const b = productBox(r.cat.size, r.fill.size);
+    return shapeParts(r.fill, r.item.shape).map(p => ({ id: `product-${p.id}`, outline: box(r, b.x0 + p.x0, b.x0 + p.x1, b.y0 + p.y0, b.y0 + p.y1), z0: r.z0 + p.z0, z1: r.z0 + p.z1, material: p.kind === 'front' ? 'furn-fronts' : cat }));
+  }
+  if (r.cat.builtin) return builtinNodes(r);
+  return partsOf(r).map(p => ({ id: p.id, outline: box(r, p.x0, p.x1, p.y0, p.y1), z0: r.z0 + p.z0, z1: r.z0 + p.z1, material: p.kind === 'front' ? 'furn-fronts' : cat }));
+}
+
+/** The generic shape of a resolved item in its own frame (mirrored items flip left/right). */
+export function partsOf(r: Resolved): Part[] {
+  const ps = shapeParts(r.cat, r.item.shape), w = r.cat.size.w;
+  return r.item.mirror ? ps.map(p => ({ ...p, x0: r1(w - p.x1), x1: r1(w - p.x0) })) : ps;
 }
 
 /** Material name → id fragment: case, diacritics and separators folded, so 'Biały mat' and 'biały-mat' are one line. */
@@ -313,13 +353,16 @@ function builtinLines(ctx: ComputeContext, items: Item[], catalog: CatalogItem[]
 
 const MAT: Record<string, string> = { fronts: '#3F3F46', carcass: '#C9A46A', sanitary: '#F8FAFC', kitchen: '#D6C7A1', storage: '#C9B48A', bed: '#B8C4D6', seating: '#94A3B8', table: '#A47D55', appliance: '#E5E7EB', decor: '#BE185D', other: '#9CA3AF' };
 
+/** Colour of a scene material id ('furn-seating', 'furn-fronts') in a style (the 3D view uses the scene's colours). */
+export const materialColour = (id: string, style?: string) => styleColour(styleById(style), id.slice(5)) ?? MAT[id.slice(5)] ?? '#9CA3AF';
+
 export const outputs: Record<string, OutputDef> = {
   placements: {
     dependsOn: { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'levelDefs', 'products'] },
     compute(ctx, parts, inputs) {
       const a = analysisOf(parts, inputs);
       const placements = a.resolved.map(r => ({
-        urn: urnOf(ctx, r.item.id), product: r.item.product, room: roomUrn(r),
+        urn: urnOf(ctx, r.item.id), product: r.fill?.key ?? r.item.product, room: roomUrn(r),
         transform: { x_mm: r.center[0], y_mm: r.center[1], z_mm: r.z0, rotDeg: r.rot },
         ...(r.cat.clearance.front > 0 ? { clearance_mm: r.cat.clearance.front } : {}),
         status: status(r),
@@ -328,6 +371,7 @@ export const outputs: Record<string, OutputDef> = {
         ...(r.item.host ? { host: { surface: r.wall?.surface ?? `${r.item.room}.${r.item.host.wall}`, u_mm: r.item.host.u, from: r.item.host.from, gap_mm: r.item.host.gap } } : {}),
         ...(r.cat.services.length ? { services: r.cat.services.map(s => s.kind) } : {}),
         ...(r.cat.builtin ? { sections: builtinSections(r).filter(x => x.w >= 1).map(x => ({ kind: x.kind, x0_mm: x.x0, w_mm: x.w })) } : {}),   // PlacementSet 1.3
+        ...(r.fill ? { type: r.item.product, fill_mm: r.fill.size } : {}),   // PlacementSet 1.4: the space type a real product fills
       }));
       return { placements, status: placements.some(p => p.status === 'to_verify') ? 'to_verify' : 'project' };
     },
@@ -342,8 +386,10 @@ export const outputs: Record<string, OutputDef> = {
       const part = readPart<FurnishingPart>(parts, PART);
       const catalog = catalogue(part, inputs);
       const by = new Map<string, Item[]>();
-      for (const it of part.items) by.set(it.product, [...(by.get(it.product) ?? []), it]);
-      const builtins = part.items.filter(it => effectiveCat(it, catalog).builtin);
+      // a space filled with a real product counts as that product (what gets bought); an empty space as its type
+      const keyOf = (it: Item) => (it.fill && catalog.some(c => c.key === it.fill) ? it.fill : it.product);
+      for (const it of part.items) by.set(keyOf(it), [...(by.get(keyOf(it)) ?? []), it]);
+      const builtins = part.items.filter(it => effectiveCat(it, catalog).builtin && keyOf(it) === it.product);
       const builtinIds = new Set(builtins.map(it => it.id));
       for (const [k, items] of [...by.entries()]) { const rest = items.filter(i => !builtinIds.has(i.id)); if (rest.length) by.set(k, rest); else by.delete(k); }
       const lines = [...by.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([key, items]) => {
@@ -361,15 +407,17 @@ export const outputs: Record<string, OutputDef> = {
     dependsOn: { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'levelDefs', 'products'] },
     compute(ctx, parts, inputs) {
       const a = analysisOf(parts, inputs);
-      const style = styleById(readPart<FurnishingPart>(parts, PART).settings.style);
+      const settings = readPart<FurnishingPart>(parts, PART).settings, style = styleById(settings.style);
       const m = (v: number) => Math.round(v) / 1000;
       const node = (r: Resolved, id: string, outline: Pt[], z0: number, z1: number, material: string) => ({
         id, name: r.item.label ?? r.cat.name.pl, layer: 'furniture',
         geometry: { kind: 'extrusion' as const, outline: outline.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(r.room!.elevation + z0), z1: m(r.room!.elevation + z1) },
         material, pick: urnOf(ctx, r.item.id), element: urnOf(ctx, r.item.id), owner: ctx.componentId, level: r.room!.level, kind: 'other' as const,
-        status: r.item.status, product: r.item.product,
+        status: r.item.status, product: r.fill?.key ?? r.item.product,
       });
-      const nodes = a.resolved.filter(r => r.placed).flatMap(r => (r.cat.builtin ? builtinNodes(r).map(b => node(r, `furn-${r.item.id}~${b.id}`, b.outline, b.z0, b.z1, b.material)) : [node(r, `furn-${r.item.id}`, r.footprint, r.z0, r.z1, `furn-${r.cat.category}`)]));
+      // the scene follows a look only when one was chosen: parts saved before keep their one box per item
+      const look: Look = settings.look ?? 'block';
+      const nodes = a.resolved.filter(r => r.placed).flatMap(r => { const ns = lookNodes(r, look); return ns.length === 1 && !r.cat.builtin && !(look === 'product' && r.fill) ? [node(r, `furn-${r.item.id}`, r.footprint, r.z0, r.z1, ns[0].material)] : ns.map(b => node(r, `furn-${r.item.id}~${b.id}`, b.outline, b.z0, b.z1, b.material)); });
       const used = [...new Set(nodes.map(n => n.material.slice(5)))].sort();
       const pts = a.resolved.filter(r => r.placed).flatMap(r => r.footprint);
       const zs = a.resolved.filter(r => r.placed).flatMap(r => [r.room!.elevation + r.z0, r.room!.elevation + r.z1]);

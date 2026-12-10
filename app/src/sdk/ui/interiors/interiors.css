@@ -49,3 +49,12 @@
 /* acceptance-5 minor 10: legend of the open-request bubbles */
 .ik-legend{position:absolute;right:12px;bottom:12px;max-width:min(420px,calc(100% - 24px));display:flex;gap:8px;align-items:center;padding:6px 10px;background:#fff;border:1px solid #8A94A6;border-radius:6px;font-size:12px;line-height:16px;color:#1F2937;pointer-events:none}
 .ik-legend__q{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px dashed #6D28D9;color:#6D28D9;font-weight:700}
+.ik-split{position:absolute;inset:0;display:flex;flex-direction:row}
+.ik-split__plan{position:relative;flex:1 1 60%;min-width:0}
+.ik-aside{flex:0 0 40%;min-width:0;overflow:auto;border-left:1px solid var(--line);background:var(--surface)}
+/* furnishing: Plan + wall (wall elevation) and the 3D view */
+.fu-elev{display:flex;flex-direction:column;height:100%;padding:6px 12px;box-sizing:border-box}
+.fu-elev__bar{display:flex;align-items:center;gap:8px;font-size:0.8125rem;color:var(--ink-2)}
+.fu-elev__nav{min-width:1.75rem;min-height:1.75rem;border:1px solid var(--control-border);border-radius:var(--radius-control);background:var(--surface);cursor:pointer}
+.fu-elev svg{flex:1 1 auto;min-height:0;width:100%}
+.fu-3d,.fu-3d__host{position:absolute;inset:0}
