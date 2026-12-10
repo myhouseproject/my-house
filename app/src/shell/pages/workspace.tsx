@@ -66,7 +66,7 @@ function ProjectHeader({ summary }: { summary: ProjectSummary }) {
   const { t, locale, navigate, runtime } = useShell();
   const ws = summary.state.workspace;
   const when = lastChanged(summary.live);
-  const kind = ws.kind === 'library' ? t('proj.kind.library') : t(`proj.kind.${summary.starting}` as StringKey);
+  const kind = ws.kind === 'library' ? t('proj.kind.library') : !summary.live.length ? t('proj.kind.empty') : t(`proj.kind.${summary.starting}` as StringKey);
   return (
     <header className="pj-head">
       <div className="ds-grow pj-head__title">
