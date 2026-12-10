@@ -60,6 +60,19 @@ export const CatalogItem = z.object({
 });
 export type CatalogItem = z.infer<typeof CatalogItem>;
 
+/** Generic shape options (level 2 of an interior object: the grey low-poly look of its type). Cabinets: doors or
+ *  drawers across the front; sofas: seats. Left out = a default from the width (compute/shapes.ts). */
+export const Shape = z.object({
+  doors: z.number().int().min(0).max(8).optional(),
+  drawers: z.number().int().min(0).max(8).optional(),
+  seats: z.number().int().min(1).max(8).optional(),
+});
+export type Shape = z.infer<typeof Shape>;
+/** How the objects are drawn (one object, three looks): the reserved space as a plain box, the grey generic shape of
+ *  its type, or the real product that fills it. Display only – the block (type + size) stays the fact. */
+export const LOOKS = ['block', 'shape', 'product'] as const;
+export type Look = typeof LOOKS[number];
+
 export const Host = z.object({
   wall: z.string().min(1),                        // wall surface id in the room ('S2')
   u: nonneg,                                      // distance of the item axis from the corner (mm)
@@ -86,6 +99,10 @@ export const Item = z.object({
   source: z.string().optional(),                  // e.g. 'legacy:bathroom' for imported items
   builtin: Builtin.optional(),                    // built-in joinery: sections and materials (overrides the catalogue's)
   fit: z.literal('wall').optional(),              // kept fitted to the free run of its wall (a remark when that run changes)
+  // Space block → real product (1.2, additive): `product` is the TYPE of the reserved space (its size the block's
+  // size); `fill` the real product assigned into it. Price, shopping list and quantities use `fill` when set.
+  fill: z.string().min(1).optional(),
+  shape: Shape.optional(),                        // generic shape options (doors, drawers, seats)
 });
 export type Item = z.infer<typeof Item>;
 
@@ -98,6 +115,8 @@ export const Settings = z.object({
   autoFit: z.boolean().default(true),
   /** Interior style (feature 3, kernel/interiors/styles.ts): 3D colours, built-in materials, generic price level. */
   style: z.string().max(40).optional(),
+  /** How objects are drawn in the plan, the wall elevation and 3D (block · shape · product). Default 'shape'. */
+  look: z.enum(LOOKS).optional(),
 });
 
 export const FurnishingPart = z.object({
@@ -152,8 +171,28 @@ export const BUILTIN: CatalogItem[] = [
   B('builtin-tv-wall', 'Ściana TV', 'TV wall', { w: 3000, d: 400, h: 2400 }, 600, ['doors', 'niche', 'doors'], 80, 6000),
   B('builtin-pantry', 'Regały spiżarni', 'Pantry shelving', { w: 1800, d: 400, h: 2400 }, 700, ['shelves', 'shelves', 'drawers'], 0, 2500),
   B('builtin-hall', 'Zabudowa wiatrołapu', 'Hall wardrobe', { w: 1600, d: 600, h: 2600 }, 800, ['doors', 'shelves', 'doors'], 80, 4500),
+  C('block', 'Blok przestrzeni', 'Space block', 'other', { w: 1000, d: 600, h: 900 }, 'floor', 0, 0, [], 'box'),
   { ...B('slat-panel', 'Lamele ścienne', 'Slat wall panel', { w: 1200, d: 30, h: 2600 }, 0, ['slats'], 0, 900), mount: 'wall' as const, category: 'decor' as const, symbol: 'art' as const },
 ];
+/** A small set of SAMPLE products (synthetic names, sizes and prices – not real offers) to try "fill a space with a
+ *  real product" before the catalogue sources are connected. Real products come from the Library input. */
+const P = (key: string, name: string, base: string, size: Size, price: number): CatalogItem => {
+  const { fit: _f, builtin: _b, ...t } = BUILTIN.find(b => b.key === `generic:${base}`)!;
+  return { ...t, key: `sample:${key}`, name: { pl: name, en: name }, supplier: 'Sample product', price, size };
+};
+export const SAMPLES: CatalogItem[] = [
+  P('sofa-lund-3', 'Sofa Lund 3-seat (sample)', 'sofa', { w: 2140, d: 880, h: 820 }, 3900),
+  P('sofa-mora-3', 'Sofa Mora 3-seat XL (sample)', 'sofa', { w: 2380, d: 960, h: 860 }, 5200),
+  P('sofa-tova-2', 'Sofa Tova 2-seat (sample)', 'sofa', { w: 1720, d: 850, h: 800 }, 2600),
+  P('bed-aska-160', 'Bed Aska 160×200 (sample)', 'bed-160', { w: 1680, d: 2120, h: 420 }, 3400),
+  P('table-ek-160', 'Table Ek 160 oak (sample)', 'table', { w: 1600, d: 900, h: 740 }, 2900),
+  P('table-ek-200', 'Table Ek 200 oak (sample)', 'table', { w: 2000, d: 950, h: 740 }, 3800),
+  P('wardrobe-rio-200', 'Wardrobe Rio 200 (sample)', 'wardrobe', { w: 2000, d: 580, h: 2360 }, 3600),
+  P('base-ola-60', 'Base cabinet Ola 60 (sample)', 'base-600', { w: 600, d: 580, h: 860 }, 690),
+  P('desk-vik-120', 'Desk Vik 120 (sample)', 'desk', { w: 1200, d: 650, h: 740 }, 990),
+  P('bedside-sol', 'Bedside table Sol (sample)', 'bedside', { w: 420, d: 380, h: 480 }, 340),
+];
+export const isGeneric = (key: string) => key.startsWith('generic:');
 export const isBuiltin = (c: { builtin?: Builtin }) => !!c.builtin;
 
 // ---------- consumed contract shapes (private) ----------
@@ -169,6 +208,7 @@ export interface ProductRefLoose {
     mount?: 'floor' | 'wall'; mountHeight_mm?: number;
     clearance_mm?: { front: number; side?: number };
     services?: { kind: string; h: number; dx?: number }[];
+    shape?: { kind?: string; options?: Record<string, unknown> };   // generic shape of the product (Library, planned)
   };
 }
 
@@ -212,15 +252,17 @@ export function catalogFromProductRecord(x: ProductRefLoose['product'] | undefin
     key: x.urn, name: { pl: x.name, en: x.name }, category, ...(x.supplier ? { supplier: x.supplier } : {}), ...(price !== undefined ? { price } : {}),
     size, mount: x.mount ?? generic?.mount ?? 'floor', z: x.mountHeight_mm ?? generic?.z ?? 0,
     clearance: x.clearance_mm ? { front: x.clearance_mm.front, side: x.clearance_mm.side ?? 0 } : generic?.clearance ?? { front: 0, side: 0 },
-    services: x.services ? services : generic?.services ?? [], symbol: symbolFor(category, x.name),
+    services: x.services ? services : generic?.services ?? [],
+    symbol: (SYMBOLS as readonly string[]).includes(x.shape?.kind ?? '') ? x.shape!.kind as CatalogItem['symbol'] : symbolFor(category, x.name),
   };
 }
 
-/** The full catalogue: Library products (input) first, then project products (part), then built-in type defaults. */
+/** The full catalogue: Library products (input) first, then project products (part), then built-in type defaults,
+ *  then the sample products. */
 export function catalogue(part: FurnishingPart, inputs: ResolvedInputs | undefined): CatalogItem[] {
   const lib = (inputs?.products ?? []).flatMap(x => productsOf(x.payload as never) as unknown as ProductRefLoose['product'][]).map(catalogFromProductRecord).filter((x): x is CatalogItem => !!x);
   const seen = new Set<string>(); const out: CatalogItem[] = [];
-  for (const c of [...lib, ...part.products, ...BUILTIN]) if (!seen.has(c.key)) { seen.add(c.key); out.push(c); }
+  for (const c of [...lib, ...part.products, ...BUILTIN, ...SAMPLES]) if (!seen.has(c.key)) { seen.add(c.key); out.push(c); }
   return out;
 }
 
@@ -228,6 +270,14 @@ export const SERVICE_LABEL: Record<ServiceKind, { pl: string; en: string }> = {
   socket: { pl: 'gniazdo', en: 'socket' }, data: { pl: 'gniazdo danych', en: 'data outlet' }, water_cold: { pl: 'woda zimna', en: 'cold water' },
   water_hot: { pl: 'woda ciepła', en: 'hot water' }, waste: { pl: 'odpływ', en: 'drain' },
 };
+
+/** The space type a real product fills when it is placed: the generic type of the same symbol and category (a
+ *  sofa product → 'Sofa 3-seat'), else the plain space block. */
+export function typeFor(c: CatalogItem): string {
+  if (isGeneric(c.key)) return c.key;
+  const same = (b: CatalogItem) => b.symbol === c.symbol && b.category === c.category && b.mount === c.mount;
+  return (BUILTIN.find(b => same(b) && !b.builtin && !b.fit) ?? BUILTIN.find(same))?.key ?? 'generic:block';
+}
 
 /** Next free item id with a prefix ('F' → F1, F2…). Deterministic from the data. */
 export function nextId(items: { id: string }[], prefix = 'F'): string {

@@ -11,18 +11,19 @@ import { ROOM_SETTINGS, type RoomSettings } from './plan';
 export { lockedTo, unlockCommand } from './plan';
 import { defaultSpec, outline, specCommands, wallsOf, type Cmd, type RoomSpec, type ShapeId } from './shapes';
 
-type UnitT = 'base' | 'drawers' | 'sink' | 'hob' | 'oven' | 'dishwasher' | 'fridge' | 'tall' | 'filler' | 'wall' | 'hood';
-interface ItemDef { key: string; wall?: number; off?: number; fit?: true; centre?: true }
-interface RunDef { wall: number; base: [UnitT, number][]; upper: [UnitT, number][] }
+export type UnitT = 'base' | 'drawers' | 'sink' | 'hob' | 'oven' | 'dishwasher' | 'fridge' | 'tall' | 'filler' | 'wall' | 'hood';
+export interface ItemDef { key: string; wall?: number; off?: number; fit?: true; centre?: true }
+export interface RunDef { wall: number; /** mm from the wall's start; left out: centred */ start?: number; base: [UnitT, number][]; upper: [UnitT, number][] }
 
 export interface Inspiration {
   id: string;
   kind: RoomKindId;
   name: { pl: string; en: string };
   lead: { pl: string; en: string };
-  style: string;
+  style?: string;
   shape: ShapeId; size: [number, number]; ceiling?: number;
-  door: { wall: number; width: number }; window: { wall: number; width: number; sill: number };
+  /** Left out: the default door and window of the shape (defaultSpec). */
+  door?: { wall: number; width: number }; window?: { wall: number; width: number; sill: number };
   items?: ItemDef[];
   runs?: RunDef[];
 }
@@ -56,15 +57,16 @@ export const inspirationsFor = (kind: string | undefined) => INSPIRATIONS.filter
 
 /** The room spec of an inspiration (named after the room). */
 export function inspirationSpec(x: Inspiration, name: string): RoomSpec {
-  return { ...defaultSpec(name, x.shape, x.size, x.ceiling ?? 2600), door: x.door, window: x.window };
+  const d = defaultSpec(name, x.shape, x.size, x.ceiling ?? 2600);
+  return { ...d, door: x.door ?? d.door, window: x.window ?? d.window };
 }
 
 /** Item sizes of the generic catalogue the layouts need (width only: for centring and fitting). */
-type Sizes = Record<string, { w: number; d: number; h: number }>;
+export type Sizes = Record<string, { w: number; d: number; h: number }>;
 
 /** Commands that build the inspiration: walls on the own floor plan, the tool's content, the style and the lock.
  *  `sizes` = the tool's catalogue sizes (Furniture's generic catalogue); unknown keys are skipped. */
-export function inspirationCommands(x: Inspiration, o: { ws: string; plan: string; tool: string; toolType: string; name: string; settings: RoomSettings; sizes: Sizes; taken?: string[] }): Cmd[] {
+export function inspirationCommands(x: Inspiration, o: { ws: string; plan: string; tool: string; toolType: string; name: string; settings: RoomSettings; sizes: Sizes; taken?: string[]; lock?: boolean }): Cmd[] {
   const used = new Set(o.taken ?? []);
   const uid = (prefix: string) => { let i = 1; while (used.has(`${prefix}${i}`)) i++; used.add(`${prefix}${i}`); return `${prefix}${i}`; };
   const spec = inspirationSpec(x, o.name);
@@ -73,7 +75,7 @@ export function inspirationCommands(x: Inspiration, o: { ws: string; plan: strin
   const walls = wallsOf(spec);
   const host = (wall: number, u: number) => ({ wall: `W${wall + 1}`, onWall: `W${wall + 1}`, u: Math.round(u), from: 'start', gap: 0 });
   if (o.toolType === 'myhouse.furnishing' && x.items) {
-    cmds.push({ type: 'furnishing.setSettings', target, payload: { style: x.style } });
+    if (x.style) cmds.push({ type: 'furnishing.setSettings', target, payload: { style: x.style } });
     for (const it of x.items) {
       const size = o.sizes[it.key]; if (!size) continue;
       const id = uid('F');
@@ -88,14 +90,14 @@ export function inspirationCommands(x: Inspiration, o: { ws: string; plan: strin
     }
   }
   if (o.toolType === 'myhouse.kitchen' && x.runs) {
-    cmds.push({ type: 'kitchen.setSettings', target, payload: { style: x.style } });
+    if (x.style) cmds.push({ type: 'kitchen.setSettings', target, payload: { style: x.style } });
     x.runs.forEach(r => {
       const run = uid('C'), len = walls[r.wall].length, total = r.base.reduce((s, [, w]) => s + w, 0);
-      cmds.push({ type: 'kitchen.addRun', target, payload: { id: run, room: 'R01', wall: `W${r.wall + 1}`, onWall: `W${r.wall + 1}`, start: Math.max(0, Math.round((len - total) / 2)) } });
+      cmds.push({ type: 'kitchen.addRun', target, payload: { id: run, room: 'R01', wall: `W${r.wall + 1}`, onWall: `W${r.wall + 1}`, start: r.start ?? Math.max(0, Math.round((len - total) / 2)) } });
       for (const [type, width] of r.base) cmds.push({ type: 'kitchen.insertUnit', target, payload: { run, type, width, id: uid('D'), row: 'base' } });
       for (const [type, width] of r.upper) cmds.push({ type: 'kitchen.insertUnit', target, payload: { run, type, width, id: uid('G'), row: 'upper' } });
     });
   }
-  cmds.push({ type: 'core.updateSettings', target, payload: { settings: { [ROOM_SETTINGS]: { ...o.settings, locked: x.id, lockedName: x.name } as unknown as Json } } });
+  if (o.lock !== false) cmds.push({ type: 'core.updateSettings', target, payload: { settings: { [ROOM_SETTINGS]: { ...o.settings, locked: x.id, lockedName: x.name } as unknown as Json } } });
   return cmds;
 }

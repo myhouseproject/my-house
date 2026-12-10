@@ -21,6 +21,22 @@ export const PlacementSetV1_3 = defineContract({
   description: 'Placed products with transform, size, footprint, host offset, services, classification and built-in sections.',
 });
 
+// ---------- PlacementSet@1.4.0 (space block → real product) ----------
+//   placements[].type     the space type (generic catalogue key) when a real product fills the space; `product` is
+//                         then the real product and `size_mm` stays the size of the reserved space (the fact)
+//   placements[].fill_mm  the real product's own size { w, d, h }
+const Size3 = z.object({ w: z.number().finite().positive(), d: z.number().finite().positive(), h: z.number().finite().positive() });
+export const PlacementSetSchemaV1_4 = PlacementSetSchemaV1_3.extend({
+  placements: z.array(el(PlacementSetSchemaV1_3.shape.placements).extend({ type: z.string().optional(), fill_mm: Size3.optional() })),
+});
+export const PlacementSetV1_4 = defineContract({
+  id: 'PlacementSet', version: '1.4.0', schema: PlacementSetSchemaV1_4, collection: 'placements', key: keyBy('urn'), statusOf: statusOfCollection('placements'),
+  description: 'Placed products with transform, size, footprint, host offset, services, classification, built-in sections and the space type a real product fills.',
+});
+
 export const I2_CHANGELOG: Record<string, { version: string; note: string }> = {
   PlacementSet: { version: '1.3.0', note: "Additive (Interior 2, furnishing owner): optional `sections` [{ kind, x0_mm, w_mm }] on built-in joinery placements (left to right as seen from the front), drawn in room sheet wall unfoldings." },
+};
+export const BLOCKS_CHANGELOG: Record<string, { version: string; note: string }> = {
+  PlacementSet: { version: '1.4.0', note: 'Additive (space block → real product, furnishing owner): optional `type` (the space type a real product fills; `product` is then the real product, `size_mm` the reserved space) and `fill_mm` (the product\'s own size).' },
 };

@@ -10,8 +10,10 @@ import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } f
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, hostExtras, readPart } from '../../sdk';
 import { useEditorChrome } from '../../sdk/frame';
-import { FieldList, Input, ListRows, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
-import { RENDER, RenderPart, type Shot } from './model';
+import { Button, FieldList, Input, ListRows, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
+import { RENDER, RenderPart, type AiImage, type Shot } from './model';
+import { STYLES } from '../../kernel/interiors/styles';
+const AI_STYLE_NAMES: Record<string, Record<Locale, string>> = Object.fromEntries(STYLES.map(s => [s.id, s.name]));
 import { PRESETS } from './presets';
 import { defaultOptions, normaliseScene } from './scene/shared/adapter';
 import type { StillResult } from './scene/shared/still';
@@ -61,7 +63,7 @@ export default function RenderEditor(props: EditorProps) {
   useEffect(() => () => { if (result) URL.revokeObjectURL(result.url); }, [result]);
   const keyOf = (s: Shot) => JSON.stringify([s.camera, s.width, s.height, s.options, s.tier]);
 
-  const put = (s: Shot, label: string) => { if (ro) return; const { image: _i, ...rest } = s; dispatch('render.putShot', rest as unknown as Json, { label }); };
+  const put = (s: Shot, label: string) => { if (ro) return; const { image: _i, ai: _a, ...rest } = s; dispatch('render.putShot', rest as unknown as Json, { label }); };
   const newShot = (cameraId: string) => {
     const cam = cameras.find(c => c.id === cameraId); if (!cam || ro) return;
     const id = `S${(part.shots.reduce((m, s) => Math.max(m, Number(s.id.replace(/\D/g, '')) || 0), 0) + 1)}`;
@@ -104,9 +106,38 @@ export default function RenderEditor(props: EditorProps) {
       frame?.report?.(t('published'), { undo: true });
     } catch (e) { console.error(e); frame?.notify?.(t('storeFailed'), 'warning'); } finally { setBusy(false); }
   };
+  const stored = sel?.image ? (() => { try { return props.blobUrl(sel.image!.blob); } catch { return ''; } })() : '';
+  // feature 10: AI image from the shot's picture (the fresh render, else the stored one)
+  const [aiFresh, setAiFresh] = useState<{ url: string; blob: Blob; shot: string; key: string; style: string; path?: string } | null>(null);
+  useEffect(() => () => { if (aiFresh) URL.revokeObjectURL(aiFresh.url); }, [aiFresh]);
+  const pictureBlob = async (): Promise<Blob | null> => {
+    if (fresh) return result!.blob;
+    if (!stored) return null;
+    try { return await (await fetch(stored)).blob(); } catch { return null; }
+  };
+  const makeAi = async (prompt: string, style: string, key: string) => {
+    if (!sel) return;
+    const pic = await pictureBlob(); if (!pic) { frame?.notify?.(t('aiNeedPic'), 'warning'); return; }
+    setBusy(true); frame?.report?.(t('aiMaking'));
+    try {
+      const { aiRender, AI_PROVIDER } = await import('./ai');
+      const r = await aiRender(pic, { prompt, width: sel.width, height: sel.height, key });
+      const staged = !ro && host.stageFile ? await host.stageFile(new File([r.blob], `ai-${fileName(sel)}`, { type: r.blob.type || 'image/png' })) : null;
+      setAiFresh(old => { if (old) URL.revokeObjectURL(old.url); return { url: URL.createObjectURL(r.blob), blob: r.blob, shot: sel.id, key: keyOf(sel), style, ...(staged ? { path: staged.path } : {}) }; });
+      if (staged) {
+        const ai: AiImage = { blob: staged.path, width_px: r.width, height_px: r.height, at: new Date().toISOString(), provider: AI_PROVIDER, style, prompt };
+        dispatch('render.setAiImage', { shot: sel.id, ai } as unknown as Json, { label: t('aiLabel', { name: sel.name }) });
+        frame?.report?.(t('aiDone'), { undo: true });
+      } else frame?.report?.(t('aiDoneLocal'));
+    } catch (e) { const m = (e as Error).message; frame?.notify?.(m === 'aiNoKey' ? t('aiNoKey') : t('aiFailed', { why: m }), 'warning'); }
+    finally { setBusy(false); }
+  };
+  // the fresh AI picture counts only while it is still the shot's stored one (or, not stored, while the shot is unchanged)
+  const aiOwn = !!sel && !!aiFresh && aiFresh.shot === sel.id && (aiFresh.path ? sel.ai?.blob === aiFresh.path : aiFresh.key === keyOf(sel));
+  const aiUrl = sel ? (aiOwn ? aiFresh!.url : sel.ai ? (() => { try { return props.blobUrl(sel.ai!.blob); } catch { return ''; } })() : '') : '';
+  const aiStyle = aiOwn ? aiFresh!.style : sel?.ai?.style;
   const remove = () => { if (!sel || ro) return; dispatch('render.removeShot', { id: sel.id }); setSelId(null); frame?.report?.(t('deleted', { name: sel.name }), { undo: true }); };
 
-  const stored = sel?.image ? (() => { try { return props.blobUrl(sel.image!.blob); } catch { return ''; } })() : '';
   const noShot = !sel ? { reason: t('whyNoShot') } : undefined;
   const noPic = noShot ?? (!fresh ? { reason: t('whyNoPic') } : undefined);
   const renderWhy = noShot ?? (busy ? { reason: t('rendering') } : sel && !cameras.some(c => c.id === sel.camera) ? { reason: t('whyCam') } : undefined);
@@ -127,7 +158,9 @@ export default function RenderEditor(props: EditorProps) {
     viewBar: sources.length > 1 ? { items: [{ type: 'select', id: 'scene', label: t('scene'), value: String(src), options: sources.map((_, i) => ({ value: String(i), label: t('sceneN', { n: i + 1 }) })), onChange: v => setSrc(Number(v)) }] } : undefined,
     panes: {
       props: { subtitle: sel ? t('subShot', { name: sel.name }) : t('subNone'), render: c => sel
-        ? <ShotProps t={t} L={L} shot={sel} shots={part.shots} cameras={cameras} options={scene.options} readOnly={ro || c.readOnly} mode={c.mode} put={put} choose={setSelId} published={part.published === sel.id} />
+        ? <><ShotProps t={t} L={L} shot={sel} shots={part.shots} cameras={cameras} options={scene.options} readOnly={ro || c.readOnly} mode={c.mode} put={put} choose={setSelId} published={part.published === sel.id} />
+          <AiSection t={t} L={L} shot={sel} busy={busy} hasPicture={fresh || !!stored} aiUrl={aiUrl} readOnly={ro || c.readOnly} make={(p, st, k) => { void makeAi(p, st, k); }} picture={pictureBlob} name={fileName(sel)}
+            report={m => frame?.report?.(m)} removeAi={() => { setAiFresh(null); dispatch('render.setAiImage', { shot: sel.id, ai: null } as unknown as Json, { label: t('aiRemove') }); }} key={sel.id} /></>
         : <StateView kind="nothing-selected" compact text={t(cameras.length ? 'addShot' : 'noCams')} /> },
       list: { subtitle: t('listSub'), render: () => <ListRows label={t('shots')} selected={sel?.id ?? null} onSelect={id => setSelId(id)}
         empty={<p className="ds-hint">{t('noShots')}</p>}
@@ -145,6 +178,7 @@ export default function RenderEditor(props: EditorProps) {
     {!sel ? <StateView kind="empty" text={t(cameras.length ? 'emptyShots' : 'emptyCams')} />
       : <Picture url={fresh ? result!.url : stored} busy={busy} t={t} alt={t('region', { name: sel.name })}
         caption={fresh ? t('capNew', { w: result!.width, h: result!.height }) : sel.image ? t('capStored', { w: sel.image.width_px, h: sel.image.height_px, at: sel.image.at.slice(0, 16).replace('T', ' ') }) + (part.published === sel.id ? t('vPublished') : '') : undefined} />}
+    {sel && aiUrl && <Picture url={aiUrl} busy={false} t={t} alt={t('aiTitle')} caption={t('aiCaption', { style: (aiStyle && AI_STYLE_NAMES[aiStyle]?.[L]) || aiStyle || '–' })} />}
   </div>;
 }
 
@@ -182,4 +216,38 @@ function ShotProps({ t, L, shot, shots, cameras, options, readOnly, mode, put, c
       <FieldList className="ds-flist" rows={[[t('tShotId'), shot.id], [t('tCamId'), shot.camera], [t('tStored'), shot.image ? `${shot.image.width_px}×${shot.image.height_px}, ${shot.image.at.slice(0, 16).replace('T', ' ')}` : '—'], [t('tPublished'), t(published ? 'yes' : 'no')]]} />
     </PropsSection>
   </div>;
+}
+
+/** AI image (feature 10): style + own words → prompt; with the owner's fal.ai key the picture is redrawn photo-like,
+ *  without one the prompt, the picture and its outline are offered for any tool. Keys stay in this browser. */
+function AiSection({ t, L, shot, busy, hasPicture, aiUrl, readOnly, make, picture, name, report, removeAi }: { t: T; L: Locale; shot: Shot; busy: boolean; hasPicture: boolean; aiUrl: string; readOnly: boolean; make(prompt: string, style: string, key: string): void; picture(): Promise<Blob | null>; name: string; report(m: string): void; removeAi(): void }) {
+  const [ai, setAi] = useState<typeof import('./ai') | null>(null);
+  useEffect(() => { let on = true; void import('./ai').then(m => { if (on) setAi(m); }); return () => { on = false; }; }, []);
+  const [style, setStyle] = useState(shot.ai?.style ?? 'scandinavian');
+  const [extra, setExtra] = useState('');
+  const [key, setKey] = useState('');            // saved key (enables the button)
+  const [typed, setTyped] = useState('');
+  const [editKey, setEditKey] = useState(false);
+  useEffect(() => { if (ai) { setKey(ai.falKey()); setTyped(ai.falKey()); } }, [ai]);
+  if (!ai) return null;
+  const prompt = ai.aiPrompt(style, extra);
+  const save = (b: Blob, file: string) => { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+  return <PropsSection tier="more" kind="render-ai" title={t('aiTitle')} marked={!!shot.ai}>
+    <Select label={t('aiStyle')} value={style} onChange={setStyle} options={ai.AI_STYLES.map(s => ({ value: s.id, label: s.name[L] }))} />
+    <Input label={t('aiExtra')} value={extra} placeholder={t('aiExtraPh')} maxLength={300} onChange={e => setExtra(e.target.value)} />
+    <p className="ds-hint" title={prompt}>{t('aiPrompt')}: {prompt.slice(0, 160)}{prompt.length > 160 ? '…' : ''}</p>
+    <div className="rd-ai-row">
+      <Button size="sm" variant="primary" loading={busy} disabled={!key || !hasPicture || readOnly} onClick={() => make(prompt, style, key)}>{t('aiMake')}</Button>
+      <Button size="sm" onClick={() => { void navigator.clipboard?.writeText(prompt).then(() => report(t('aiCopied'))); }}>{t('aiCopy')}</Button>
+      <Button size="sm" disabled={!hasPicture} onClick={() => { void picture().then(async b => { if (b) save(await ai.outlineOf(b), `outline-${name}`); }); }}>{t('aiOutline')}</Button>
+      {aiUrl && <Button size="sm" onClick={() => { void fetch(aiUrl).then(r => r.blob()).then(b => save(b, `ai-${name}`)); }}>{t('aiDownload')}</Button>}
+      {shot.ai && !readOnly && <Button size="sm" variant="ghost" onClick={removeAi}>{t('aiRemove')}</Button>}
+    </div>
+    <Button size="sm" variant="ghost" onClick={() => setEditKey(!editKey)}>{key ? t('aiKeySet') : t('aiKeyAdd')}</Button>
+    {editKey && <div className="rd-ai-row">
+      <Input label={t('aiKey')} type="password" autoComplete="off" value={typed} onChange={e => setTyped(e.target.value)} />
+      <Button size="sm" onClick={() => { ai.setFalKey(typed); setKey(typed.trim()); setEditKey(false); }}>{t('save')}</Button>
+    </div>}
+    <p className="ds-hint">{key ? t('aiKeyHint') : t('aiNoKeyHint')}</p>
+  </PropsSection>;
 }
