@@ -3,7 +3,7 @@
 // and from the finished floor) and the point list (Table).
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
-import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, bbox, lastSeg, onWall, r1, readRooms, roomById, wallOf } from './kit';
+import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, bbox, lastSeg, onWall, r1, readRooms, roomById, wallOf, hostWall } from './kit';
 import { CONTRACT_KIND, DEFAULTS, KIND_LABEL, PART, TAG_LEGEND, tagOf, type PlumbingPart, type Point, type PointKind, type RequestLoose } from './model';
 
 export interface RPoint { p: Point; room?: RoomGeo; wall?: WallGeo; pos: Pt; height: number; placed: boolean; u?: number; corner?: string }
@@ -18,7 +18,7 @@ export function resolvePoint(p: Point, ctx: RoomContext): RPoint {
   const room = roomById(ctx, p.room);
   const height = p.height ?? DEFAULTS[p.kind].h;
   if (p.host) {
-    const wall = wallOf(room, p.host.wall);
+    const wall = hostWall(room, p.host.wall, p.host.onWall);
     if (wall) { const u = p.host.from === 'end' ? wall.length - p.host.u : p.host.u; return { p, room, wall, pos: onWall(wall, u), height, placed: true, u: r1(u), corner: p.host.from === 'end' ? wall.corners[1] : wall.corners[0] }; }
     return { p, ...(room ? { room } : {}), pos: room?.polygon[0] ?? [0, 0], height, placed: false };
   }

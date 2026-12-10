@@ -143,7 +143,7 @@ export default function BathroomEditor(props: EditorProps) {
     const back = rotDeg === undefined ? c : add(c, mul(rot([0, 1], rotDeg), -d / 2));
     const nw = nearestWall(room, back)!, len = nw.wall.length;
     const u = len >= w ? Math.min(len - w / 2, Math.max(w / 2, nw.u)) : len / 2;
-    return { wall: nw.wall.id, u: Math.round(u), from: 'start' as const, gap: 0 };
+    return { wall: nw.wall.id, u: Math.round(u), from: 'start' as const, gap: 0, ...(nw.wall.host ? { onWall: nw.wall.host } : {}) };
   };
 
   const place = (entry: string, at: Pt) => {
@@ -167,7 +167,7 @@ export default function BathroomEditor(props: EditorProps) {
     const role: MemberRole = kind === 'plumb' ? 'plumbing' : 'lighting';
     if (!members[role]) return fail(needs(role) as string);
     const nw = nearestWall(room, at)!;
-    send(role, role === 'plumbing' ? CMD.plumbing.add : CMD.lighting.add, { ...(role === 'plumbing' ? { id: plumbId(spec.kind) } : {}), kind: spec.kind, room: room.id, ...(spec.wall ? { host: { wall: nw.wall.id, u: Math.round(nw.u), from: 'start' } } : { at: [Math.round(at[0]), Math.round(at[1])] }) }, `Place ${spec.en}`);
+    send(role, role === 'plumbing' ? CMD.plumbing.add : CMD.lighting.add, { ...(role === 'plumbing' ? { id: plumbId(spec.kind) } : {}), kind: spec.kind, room: room.id, ...(spec.wall ? { host: { wall: nw.wall.id, u: Math.round(nw.u), from: 'start', ...(nw.wall.host ? { onWall: nw.wall.host } : {}) } } : { at: [Math.round(at[0]), Math.round(at[1])] }) }, `Place ${spec.en}`);
     return ok(`${spec.en} placed${spec.wall ? ` on wall ${nw.wall.id}` : ''}.`);
   };
   const move = (id: string, to: Pt) => {
@@ -182,7 +182,7 @@ export default function BathroomEditor(props: EditorProps) {
     const pt = ptOf(id); if (!pt) return fail('That element is gone.');
     const role = roleOfUrn(pt.urn); if (!role) return fail('This point belongs to a part outside the set.');
     const nw = nearestWall(room, to)!;
-    send(role, role === 'plumbing' ? CMD.plumbing.move : CMD.lighting.move, pt.surface ? { id: eid(id), room: room.id, host: { wall: nw.wall.id, u: Math.round(nw.u), from: 'start' } } : { id: eid(id), room: room.id, at: [Math.round(to[0]), Math.round(to[1])] }, `Move ${nameOf(id)}`);
+    send(role, role === 'plumbing' ? CMD.plumbing.move : CMD.lighting.move, pt.surface ? { id: eid(id), room: room.id, host: { wall: nw.wall.id, u: Math.round(nw.u), from: 'start', ...(nw.wall.host ? { onWall: nw.wall.host } : {}) } } : { id: eid(id), room: room.id, at: [Math.round(to[0]), Math.round(to[1])] }, `Move ${nameOf(id)}`);
     return ok(`${nameOf(id)} moved.`);
   };
   /** Summed arrow nudges (sent once after a pause): keeps wall, corner, gap, free position and rotation. */
@@ -211,7 +211,7 @@ export default function BathroomEditor(props: EditorProps) {
     if (!members[role]) return fail(needs(role) as string);
     const kind = role === 'lighting' ? (r.kind === 'data' ? 'data' : 'socket') : r.kind === 'water_cold' ? 'cold' : r.kind === 'water_hot' ? 'hot' : /wc/i.test(r.label ?? '') ? 'wc' : 'drain';
     const w = wallOf(room, r.surface ? lastSeg(r.surface).split('.').pop() : undefined);
-    send(role, role === 'lighting' ? CMD.lighting.resolve : CMD.plumbing.resolve, { ...(role === 'plumbing' ? { id: plumbId(kind) } : {}), kind, room: room.id, ...(w && r.u_mm !== undefined ? { host: { wall: w.id, u: r.u_mm, from: 'start' } } : { at: r.position }), height: r.height_mm, resolves: r.urn }, 'Place a point for a request');
+    send(role, role === 'lighting' ? CMD.lighting.resolve : CMD.plumbing.resolve, { ...(role === 'plumbing' ? { id: plumbId(kind) } : {}), kind, room: room.id, ...(w && r.u_mm !== undefined ? { host: { wall: w.id, u: r.u_mm, from: 'start', ...(w.host ? { onWall: w.host } : {}) } } : { at: r.position }), height: r.height_mm, resolves: r.urn }, 'Place a point for a request');
     return ok(`Placed for “${r.label ?? r.kind}”.`);
   };
 
@@ -261,7 +261,7 @@ export default function BathroomEditor(props: EditorProps) {
       const w = room ? wallOf(room, pt.surface ? lastSeg(pt.surface).split('.').pop() : undefined) : undefined;
       sendMany(`Replace ${nameOf(id)}`, [
         { role, type: role === 'plumbing' ? CMD.plumbing.remove : CMD.lighting.remove, payload: { id: eid(id) } },
-        { role, type: role === 'plumbing' ? CMD.plumbing.add : CMD.lighting.add, payload: { kind: spec.kind, room: room!.id, ...(w && pt.u_mm !== undefined && spec.wall ? { host: { wall: w.id, u: pt.u_mm, from: 'start' } } : { at: pt.position }) } },
+        { role, type: role === 'plumbing' ? CMD.plumbing.add : CMD.lighting.add, payload: { kind: spec.kind, room: room!.id, ...(w && pt.u_mm !== undefined && spec.wall ? { host: { wall: w.id, u: pt.u_mm, from: 'start', ...(w.host ? { onWall: w.host } : {}) } } : { at: pt.position }) } },
       ]);
       return ok(`${nameOf(id)} replaced by ${spec.en}.`);
     },
@@ -279,7 +279,7 @@ export default function BathroomEditor(props: EditorProps) {
         if (!w) return fail('The wall of this fixture is not in the room.');
         const width = pl.size_mm?.w ?? 600, u0 = pl.host.from === 'end' ? w.length - pl.host.u_mm : pl.host.u_mm;
         const u = Math.min(w.length - width / 2, u0 + width);
-        if (!sendUrn(id, CMD.furnishing.place, { id: nid, product: pl.product, room: room.id, host: { wall: w.id, u: Math.round(u), from: 'start', gap: pl.host.gap_mm ?? 0 } }, `Duplicate ${nameOf(id)}`)) return fail('This fixture belongs to a part outside the set.');
+        if (!sendUrn(id, CMD.furnishing.place, { id: nid, product: pl.product, room: room.id, host: { wall: w.id, u: Math.round(u), from: 'start', gap: pl.host.gap_mm ?? 0, ...(w.host ? { onWall: w.host } : {}) } }, `Duplicate ${nameOf(id)}`)) return fail('This fixture belongs to a part outside the set.');
         return ok(`${nameOf(id)} duplicated.`, `${pl.urn.split('#')[0]}#${nid}`);
       }
       return fail('Duplicate works for fixtures on a wall – place another point from the Catalog.');

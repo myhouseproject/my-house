@@ -17,7 +17,7 @@ const Id = z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/);
 export const Unit = z.object({ id: Id, type: z.enum(UNIT_TYPES), width: pos, height: pos.optional(), depth: pos.optional(), label: z.string().max(60).optional() });
 export type Unit = z.infer<typeof Unit>;
 export const Run = z.object({
-  id: Id, room: z.string().min(1), wall: z.string().min(1),
+  id: Id, room: z.string().min(1), wall: z.string().min(1), onWall: z.string().min(1).optional(),   // onWall: the floor plan wall (stable); wall: its label
   start: nonneg,                                   // from the wall surface start corner to the first unit (mm)
   base: z.array(Unit), upper: z.array(Unit),
   label: z.string().max(60).optional(),

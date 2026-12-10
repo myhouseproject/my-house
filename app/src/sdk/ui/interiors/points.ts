@@ -6,7 +6,7 @@ import { type Pt, type RoomContext, type RoomGeo, type WallGeo, dot, nearestWall
 import type { IkResult } from './InteriorsEditor';
 import { fail, ok } from './helpers';
 
-export interface PtRec { id: string; kind: string; room: string; host?: { wall: string; u: number; from: 'start' | 'end' }; at?: [number, number] }
+export interface PtRec { id: string; kind: string; room: string; host?: { wall: string; u: number; from: 'start' | 'end'; onWall?: string }; at?: [number, number] }
 export interface PtResolved { p: PtRec; room?: RoomGeo; wall?: WallGeo; pos: Pt; placed: boolean; u?: number }
 
 export interface PointOpsDeps {
@@ -27,10 +27,10 @@ const r = (v: number) => Math.round(v);
 export function pointOps(d: PointOpsDeps) {
   const byId = (id: string) => d.points.find(x => x.p.id === id);
   const nameOf = (x: PtResolved) => `${d.kindLabel(x.p.kind)} ${x.p.id}`;
-  const where = (kind: string, at: Pt, roomHint?: string): { room: RoomGeo; host?: { wall: string; u: number; from: 'start' }; at?: [number, number] } | undefined => {
+  const where = (kind: string, at: Pt, roomHint?: string): { room: RoomGeo; host?: { wall: string; u: number; from: 'start'; onWall?: string }; at?: [number, number] } | undefined => {
     const room = roomAt(d.ctx, at) ?? d.ctx.rooms.find(x => x.id === roomHint);
     if (!room) return undefined;
-    if (d.wallKinds.includes(kind)) { const nw = nearestWall(room, at)!; return { room, host: { wall: nw.wall.id, u: r(Math.max(0, Math.min(nw.wall.length, nw.u))), from: 'start' } }; }
+    if (d.wallKinds.includes(kind)) { const nw = nearestWall(room, at)!; return { room, host: { wall: nw.wall.id, u: r(Math.max(0, Math.min(nw.wall.length, nw.u))), from: 'start', ...(nw.wall.host ? { onWall: nw.wall.host } : {}) } }; }
     return pointInPolygon(at, room.polygon) ? { room, at: [r(at[0]), r(at[1])] } : undefined;
   };
   const add = (kind: string, at: Pt, label: string, group?: string, roomHint?: string): IkResult => {

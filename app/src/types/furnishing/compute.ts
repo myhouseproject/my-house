@@ -4,7 +4,7 @@ import { problemFix, readPart } from '../../sdk';
 import { pushInside, wallPenetration } from '../../kernel/interiors/fit';
 import {
   type Pt, type RoomContext, type RoomGeo, type WallGeo, add, bbox, convexOverlap, dot, doorSwing, mul, normDeg, onWall,
-  openingZone, polygonInside, polygonsTouch, r1, readRooms, rectPoly, rot, roomById, sub, wallOf, wallRot,
+  openingZone, polygonInside, polygonsTouch, r1, readRooms, rectPoly, rot, roomById, sub, wallOf, hostWall, wallRot,
 } from './kit';
 import { type CatalogItem, type FurnishingPart, type Item, type ServiceNeed, PART, SERVICE_LABEL, catalogue } from './model';
 
@@ -48,7 +48,7 @@ export function resolveItem(item: Item, cat: CatalogItem, ctx: RoomContext): Res
   const z0 = item.z ?? cat.z, z1 = z0 + h;
   let center: Pt = item.at ?? [0, 0], angle = normDeg(item.rot), wall: WallGeo | undefined, uCenter: number | undefined, placed = !!room;
   if (item.host) {
-    wall = wallOf(room, item.host.wall);
+    wall = hostWall(room, item.host.wall, item.host.onWall);
     if (wall) {
       uCenter = item.host.from === 'end' ? wall.length - item.host.u : item.host.u;
       center = onWall(wall, uCenter, item.host.gap + d / 2);

@@ -270,6 +270,16 @@ function readRoomsUncached(inputs: ResolvedInputs | undefined): RoomContext {
 }
 
 export const wallOf = (room: RoomGeo | undefined, id: string | undefined) => room?.walls.find(w => w.id === id || w.surface === id);
+/** Building item 5 (stable references, the IFC pattern): a hosted item names the floor plan wall it sits on (`onWall`,
+ *  e.g. 'Z03'); the room-local surface label ('S2') is only a label that can shift when a wall gets a jog. The wall id
+ *  wins when this room has a face of that wall (the label picks between two faces of one wall); otherwise the label. */
+export function hostWall(room: RoomGeo | undefined, label: string | undefined, onWall?: string): WallGeo | undefined {
+  if (onWall && room) {
+    const faces = room.walls.filter(w => w.host === onWall);
+    if (faces.length) return faces.find(w => w.id === label || w.surface === label) ?? faces[0];
+  }
+  return wallOf(room, label);
+}
 /** Plan point on a wall surface: `u` along from its start corner, `off` into the room. */
 export const onWall = (w: WallGeo, u: number, off = 0): Pt => { const p = add(add(w.a, mul(w.dir, u)), mul(w.n, off)); return [r1(p[0]), r1(p[1])]; };
 /** Rotation (deg) of an item standing with its back to the wall: local +y (front) = the wall's inward normal. */

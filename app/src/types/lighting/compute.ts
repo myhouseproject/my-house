@@ -2,7 +2,7 @@
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
 import { productsOf } from '../../contracts/r2b';
-import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, bbox, lastSeg, onWall, polygonArea, r1, readRooms, roomById, wallOf, wallRot } from './kit';
+import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, bbox, lastSeg, onWall, polygonArea, r1, readRooms, roomById, wallOf, hostWall, wallRot } from './kit';
 import {
   type Circuit, DEFAULT_HEIGHT, DEFAULT_WATTS, KIND_LABEL, type LightingPart, PART, type Point, type PointKind,
   type ProductLoose, type RequestLoose,
@@ -22,7 +22,7 @@ export function resolvePoint(p: Point, ctx: RoomContext): RPoint {
   const defH = DEFAULT_HEIGHT[p.kind];
   const height = p.height ?? defH ?? room?.clearHeight ?? ctx.ceiling ?? 2600;
   if (p.host) {
-    const wall = wallOf(room, p.host.wall);
+    const wall = hostWall(room, p.host.wall, p.host.onWall);
     if (wall) {
       const u = p.host.from === 'end' ? wall.length - p.host.u : p.host.u;
       return { p, room, wall, pos: onWall(wall, u), rot: wallRot(wall), height, placed: true, u: r1(u), corner: p.host.from === 'end' ? wall.corners[1] : wall.corners[0] };

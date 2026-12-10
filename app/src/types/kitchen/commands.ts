@@ -13,23 +13,25 @@ const firstRun = (parts: Readonly<Parts>) => read(parts).runs[0];
 const findUnit = (p: KitchenPart, run: string, unit: string) => { const r = runOf(p, run); const row = r.base.some(u => u.id === unit) ? 'base' as const : r.upper.some(u => u.id === unit) ? 'upper' as const : undefined; if (!row) throw new Error(`Unknown unit ${unit}`); return { r, row }; };
 
 export const addRun = defineCommand({
-  type: 'kitchen.addRun', schema: z.object({ id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/).optional(), room: z.string().min(1), wall: z.string().min(1), start: z.number().finite().nonnegative().optional(), label: z.string().max(60).optional() }),
+  type: 'kitchen.addRun', schema: z.object({ id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/).optional(), room: z.string().min(1), wall: z.string().min(1), onWall: z.string().min(1).optional(), start: z.number().finite().nonnegative().optional(), label: z.string().max(60).optional() }),
   describe: (p, l) => (l === 'pl' ? `Ciąg szafek na ścianie ${p.room}.${p.wall}` : `Cabinet run on wall ${p.room}.${p.wall}`),
   update(_c, parts, p) {
     const part = read(parts); const id = p.id ?? nextId(allIds(part), 'C');
     if (allIds(part).includes(id)) throw new Error(`Id ${id} exists`);
-    return write(parts, { ...part, runs: [...part.runs, { id, room: p.room, wall: p.wall, start: q(p.start ?? 0), base: [], upper: [], ...(p.label ? { label: p.label } : {}) }] });
+    return write(parts, { ...part, runs: [...part.runs, { id, room: p.room, wall: p.wall, ...(p.onWall ? { onWall: p.onWall } : {}), start: q(p.start ?? 0), base: [], upper: [], ...(p.label ? { label: p.label } : {}) }] });
   },
   examples: () => [{ room: 'R02', wall: 'S2', start: 0 }],
   fuzz: (_p, rng) => [{ room: rng.pick(['R01', 'R02']), wall: rng.pick(['S1', 'S2', 'S3', 'S4']), start: rng.int(0, 1500) }],
 });
 
 export const setRunProps = defineCommand({
-  type: 'kitchen.setRun', schema: z.object({ id: z.string(), start: z.number().finite().nonnegative().optional(), wall: z.string().min(1).optional(), room: z.string().min(1).optional(), label: z.string().max(60).nullable().optional() }),
+  type: 'kitchen.setRun', schema: z.object({ id: z.string(), start: z.number().finite().nonnegative().optional(), wall: z.string().min(1).optional(), onWall: z.string().min(1).optional(), room: z.string().min(1).optional(), label: z.string().max(60).nullable().optional() }),
   describe: (p, l) => (l === 'pl' ? `Ciąg ${p.id}` : `Run ${p.id}`),
   update(_c, parts, p) {
     const part = read(parts); const r = runOf(part, p.id);
     const n: Run = { ...r, ...(p.start !== undefined ? { start: q(p.start) } : {}), ...(p.wall ? { wall: p.wall } : {}), ...(p.room ? { room: p.room } : {}) };
+    // a new wall label without its wall id drops the old wall id (it named the old wall)
+    if (p.onWall) n.onWall = p.onWall; else if (p.wall || p.room) delete n.onWall;
     if (p.label === null) delete n.label; else if (p.label) n.label = p.label;
     return write(parts, setRun(part, n));
   },
