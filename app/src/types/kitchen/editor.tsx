@@ -163,7 +163,7 @@ function KitchenPriceSection({ part, a, readOnly, run }: { part: KitchenPart; a:
   return <>
     <PropsSection tier="main" title={`Price estimate: ${money(p.total)}`}>
       {p.byType.length ? <ul>{p.byType.map(x => <li key={x.key}><span>{rateLabel(x.key)}{x.count ? ` (${x.count})` : ''}</span><span>{money(x.total)}</span></li>)}</ul> : <p className="ik-muted">No units yet.</p>}
-      <p className="ik-muted">Carcasses, fronts and worktop at mid-range rates, without appliances. Set your own rates in More.</p>
+      <p className="ik-muted">Carcasses, fronts, appliance housings and worktop at mid-range rates, not the appliances themselves. Set your own rates in More.</p>
     </PropsSection>
     <PropsSection tier="more" kind="kitchen-prices" title="Own rates (PLN per metre)" marked={!!part.settings.prices}>
       {RATE_KEYS.map(k => <NumberField key={k} label={rateLabel(k)} value={part.settings.prices?.[k] ?? DEFAULT_RATES[k]} min={0} disabled={readOnly} onCommit={v => run('kitchen.setSettings', { prices: { ...(part.settings.prices ?? {}), [k]: v } }, `Rate: ${rateLabel(k)}`)} />)}

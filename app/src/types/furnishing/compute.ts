@@ -105,8 +105,8 @@ export function fitTo(a: Analysis, r: Resolved): { u: number; w: number } | { re
   const span = freeSpan(a, r);
   if (!span) return { reason: 'There is no free run of wall around it.' };
   const run = span.u1 - span.u0;
-  if (run + 0.5 < range.min) return { reason: `The free run of the wall (${fmt(run)} mm) is shorter than its smallest width (${fmt(range.min)} mm).` };
   const w = r1(Math.min(range.max, Math.floor((run + 1e-6) / range.step) * range.step));
+  if (w < range.min) return { reason: `The free run of the wall (${fmt(run)} mm) is shorter than its smallest width (${fmt(range.min)} mm).` };
   const c = Math.max(span.u0 + w / 2, Math.min(span.u1 - w / 2, w >= run - 0.5 ? (span.u0 + span.u1) / 2 : r.uCenter ?? (span.u0 + span.u1) / 2));
   return { u: r1(r.item.host.from === 'end' ? r.wall.length - c : c), w };
 }

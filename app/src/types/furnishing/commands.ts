@@ -53,7 +53,7 @@ export const move = defineCommand({
   update: (_c, parts, p) => patch(parts, p.id, it => {
     // moved off its wall: no longer "fitted to the wall" (feature 8)
     const { host: _h, at: _a, fit, ...rest } = it;
-    return { ...rest, ...(fit && p.host && it.host && p.host.wall === it.host.wall ? { fit } : {}), ...(p.room ? { room: p.room } : {}), ...(p.host ? { host: p.host } : { at: [q(p.at![0]), q(p.at![1])] as [number, number] }), ...(p.rot !== undefined ? { rot: q(p.rot) } : {}) };
+    return { ...rest, ...(fit && p.host && it.host && p.host.wall === it.host.wall && (p.room ?? it.room) === it.room ? { fit } : {}), ...(p.room ? { room: p.room } : {}), ...(p.host ? { host: p.host } : { at: [q(p.at![0]), q(p.at![1])] as [number, number] }), ...(p.rot !== undefined ? { rot: q(p.rot) } : {}) };
   }),
   touches: p => [p.id],
   examples: parts => (first(parts) ? [{ id: first(parts)!, host: { wall: 'S2', u: 900, from: 'start' as const, gap: 0 } }, { id: first(parts)!, at: [1200, 1500] as [number, number] }] : []),

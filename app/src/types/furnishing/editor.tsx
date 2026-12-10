@@ -171,7 +171,7 @@ function PartProps({ part, a, room, readOnly, run, placeMany }: { part: Furnishi
 }
 
 /** Live price (feature 6): total by category for the room (or all rooms) and a price field for each product that has
- *  none (stored as a project product with that price – the Shopping list picks it up too). */
+ *  none (stored as a project product with that price, used by this total). */
 function PriceSection({ a, room, readOnly, run }: { a: Analysis; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
   const t = priceTotal(a, room?.id);
   if (!t.lines.length) return null;
@@ -179,7 +179,7 @@ function PriceSection({ a, room, readOnly, run }: { a: Analysis; room?: RoomGeo;
   return <PropsSection tier="main" title={`Price${room ? ` – ${roomLabel(room)}` : ''}: ${money(t.total)}`}>
     <ul>{t.byCategory.map(c => <li key={c.category}><span>{CATEGORY_LABEL[c.category].en} ({c.count})</span><span>{money(c.total)}</span></li>)}</ul>
     {missing.map(l => { const c = a.catalog.find(x => x.key === l.product); return c && <NumberField key={l.product} label={`Price of ${c.name.en} (PLN per piece)`} value={0} min={0} disabled={readOnly} onCommit={v => { if (v > 0) run('furnishing.defineProduct', { ...c, price: v }, `Price of ${c.name.en}`); }} />; })}
-    <p className="ik-muted">Prices of generic items are rough guides. Shops, links and amounts to buy are in the Shopping list schedule.</p>
+    <p className="ik-muted">Prices of generic items are rough guides; stretched items are priced by width. The Shopping list schedule prices Library products with shops and links.</p>
   </PropsSection>;
 }
 

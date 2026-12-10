@@ -1,7 +1,7 @@
 // Live price total while furnishing (feature 6): the cost of what is placed in this part, from the catalogue prices
 // (PLN per piece). A stretchable item (built-in, panel, shelf…) is priced by its width: the catalogue price is for the
-// catalogue width. Items without a price are counted and listed, never guessed. Same rule as the Shopping list
-// schedule (Interior 4), which stays the place for shops, links and quantities to buy.
+// catalogue width. Items without a price are counted and listed, never guessed. A planning guide only: the Shopping
+// list schedule (Interior 4) prices Library products and stays the place for shops, links and quantities to buy.
 import type { Analysis, Resolved } from './compute';
 import { stretch } from './compute';
 import type { Category } from './model';

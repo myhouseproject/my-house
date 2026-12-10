@@ -81,3 +81,15 @@ describe('magnetic points', () => {
     expect(s.host!.u).toBeCloseTo(wall.length / 2, 0);
   });
 });
+
+describe('review fixes', () => {
+  it('never returns a width below the minimum or zero (large step)', () => {
+    const p: FurnishingPart = { ...partWith(panel({ product: 'custom:s' })), products: [{ ...cat('panel'), key: 'custom:s', fit: { min: 300, max: 9000, step: 5000 } }] };
+    const a = analyze(p, inputs);
+    expect('reason' in fitTo(a, a.resolved[0])).toBe(true);
+  });
+  it('moving to the same wall id in another room ends "fitted"', () => {
+    const parts = applyCommand(plugin, lc(partWith(panel({ fit: 'wall' }))), 'furnishing.move', { id: 'P1', room: 'R01', host: { wall: 'S4', u: 500, from: 'start', gap: 0 } });
+    expect((parts[PART] as FurnishingPart).items[0].fit).toBeUndefined();
+  });
+});
