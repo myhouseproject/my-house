@@ -16,8 +16,7 @@ import kitchen from '../types/kitchen';
 import bathroom from '../types/bathroom';
 import lighting from '../types/lighting';
 import plumbing from '../types/plumbing';
-import site from '../types/site';
-import garden from '../types/garden';
+import site, { garden, map, surroundings, terrain } from '../types/site';
 import schedule from '../types/schedule';
 import costs from '../types/costs';
 import sheet from '../types/sheet';
@@ -33,7 +32,7 @@ export const BUILTIN_TYPES: ComponentTypePlugin[] = [
   floorplan, model, section,
   room, cladding, furnishing, kitchen, bathroom,
   lighting, plumbing,
-  site, garden,
+  site, map, terrain, surroundings, garden,
   costs,
   schedule, sheet, decision, render,
   assistant, library,

@@ -83,10 +83,11 @@ export function tilesBackdrop(layers: MapLayer[] | undefined, geo: GeoReference 
 }
 
 /** Prefix the Site component's Scene3D so it can be merged with the building scene; nodes go to the 'site' layer. */
-export function contextScene(raw: unknown): SiteContext['scene'] {
+export function contextScene(raw: unknown, n = 0): SiteContext['scene'] {
   const s = raw as { nodes?: unknown; materials?: unknown; status?: unknown } | null;
   if (!s || !Array.isArray(s.nodes)) return null;
-  const pre = (id: unknown) => `site:${String(id)}`;
+  // several Land items publish a context scene (Plot, Surroundings, Garden): the second and later keep their ids apart
+  const pre = (id: unknown) => (n ? `site${n}:${String(id)}` : `site:${String(id)}`);
   // group nodes (no geometry) are dropped – the viewer draws a flat list, the site layer is the grouping
   const nodes = (s.nodes as Record<string, unknown>[]).filter(n => n && typeof n.id === 'string' && n.geometry).map(({ parent: _p, ...n }) => ({
     ...n, id: pre(n.id),
@@ -95,6 +96,16 @@ export function contextScene(raw: unknown): SiteContext['scene'] {
   }));
   const materials = (Array.isArray(s.materials) ? s.materials as Record<string, unknown>[] : []).filter(m => m && typeof m.id === 'string').map(m => ({ ...m, id: pre(m.id) }));
   return nodes.length ? { units: 'm', nodes, materials, status: typeof s.status === 'string' ? s.status : 'assumed' } : null;
+}
+
+/** The context scenes of the Land items as one (materials of the same look are kept once). */
+export function mergeScenes(list: SiteContext['scene'][]): SiteContext['scene'] {
+  const xs = list.filter((x): x is NonNullable<SiteContext['scene']> => !!x);
+  if (xs.length <= 1) return xs[0] ?? null;
+  const mats = new Map<string, Record<string, unknown>>();
+  for (const x of xs) for (const m of x.materials as Record<string, unknown>[]) { const k = String(m.id).replace(/^site\d*:/, 'site:'); if (!mats.has(k)) mats.set(k, { ...m, id: k }); }
+  const fix = (n: Record<string, unknown>) => (typeof n.material === 'string' ? { ...n, material: n.material.replace(/^site\d*:/, 'site:') } : n);
+  return { ...xs[0], nodes: xs.flatMap(x => (x.nodes as Record<string, unknown>[]).map(fix)) as never, materials: [...mats.values()] as never };
 }
 
 /** Merge the context scene into the building scene (building first; no-op without context). */
@@ -110,7 +121,7 @@ export function siteContextFromInputs(inputs: ResolvedInputs, footprints: P2[][]
   const site = first<{ geo?: GeoReference; parcels?: { id: string; outline: P2[]; role?: string; source?: { attribution?: string } }[] }>(inputs, 'site');
   const terrain = first<Terrain>(inputs, 'terrain');
   const bg = first<{ layers?: MapLayer[]; geo?: GeoReference }>(inputs, 'background');
-  const scene = contextScene(first<unknown>(inputs, 'context'));
+  const scene = mergeScenes((inputs.context ?? []).map((x, i) => contextScene(x.payload, i)));
   const geo = site?.geo ?? bg?.geo ?? null;
   const parcels = (site?.parcels ?? []).filter(p => Array.isArray(p.outline) && p.outline.length >= 3 && p.outline.every(isPt))
     .map(p => ({ id: p.id, outline: p.outline.map(q => [q[0] / 1000, q[1] / 1000] as P2), own: (p.role ?? 'own') === 'own' }));

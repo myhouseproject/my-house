@@ -102,6 +102,13 @@ and merge). Read this together with `AGENTS.md`,
 - **Data contracts:**
   - Additive changes bump the minor version and keep the old version registered (AGENTS.md rule 3).
   - Display-only changes must not alter output payloads, because that would mark every pinned consumer as changed.
+- **Land is a family of separate items (owner, 2026-12-10):** Plot (`myhouse.site`: parcels, rules, building
+  placement), Map (`myhouse.map`: base maps), Terrain (`myhouse.terrain`: ground and pads), Surroundings
+  (`myhouse.surroundings`: neighbour buildings, trees, utilities, ONE item with sub-layers for now) and Garden
+  (`myhouse.garden`). Any of them can be added alone. All live in `types/site/` (one folder, several plugins) and get
+  their geo frame from the Plot's `site` output. Older workspaces split automatically on open (`types/site/split.ts`
+  via `ComponentTypePlugin.upgrade`, one undoable changeset). Stored map copies only from open data (geoportal, OSM);
+  Google is live view only (terms of service).
 - **Regulations:**
   - WT 2026 paragraph numbers are only partly verified. Keep the "verify" markers until they are checked against the
     official text.

@@ -30,7 +30,7 @@ describe('part states (E04-F02-S01: v1 freshness → plain v2 states)', () => {
     for (const p of BUILTIN_TYPES) {
       const name = p.manifest.name.en;
       const short = railLabel(p.manifest.id, name);
-      expect(short.length, `${p.manifest.id}: ${short}`).toBeLessThanOrEqual(11);
+      expect(short.length, `${p.manifest.id}: ${short}`).toBeLessThanOrEqual(12);   // 12: "Surroundings" (Land split)
       expect(name.toLowerCase().includes(short.toLowerCase()), `${p.manifest.id}: "${short}" from "${name}"`).toBe(true);
     }
     expect(railLabel('myhouse.site', 'Site context')).toBe('Site');

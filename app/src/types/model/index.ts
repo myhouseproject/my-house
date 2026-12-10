@@ -20,7 +20,7 @@ const plugin = definePlugin({
         // stays the building's; consumers that want the context connect the Site component themselves)
         input('site', 'SitePlacement', '0..1', { pl: 'Położenie na działce', en: 'Placement on the plot' }),
         input('terrain', 'Terrain', '0..1', { pl: 'Teren', en: 'Terrain' }),
-        input('context', 'Scene3D', '0..1', { pl: 'Otoczenie (sąsiednie budynki)', en: 'Surroundings (neighbouring buildings)' }),
+        input('context', 'Scene3D', '0..n', { pl: 'Otoczenie (działka, sąsiednie budynki, ogród)', en: 'Surroundings (plot, neighbouring buildings, garden)' }),
         input('background', 'MapBackground', '0..1', { pl: 'Podkład 3D (Google)', en: '3D backdrop (Google)' }),
       ],
       outputs: [
@@ -39,9 +39,9 @@ const plugin = definePlugin({
       { port: 'placements', fromType: 'myhouse.furnishing', fromPort: 'placements' },
       { port: 'products', fromType: 'myhouse.library', fromPort: 'products' },
       { port: 'site', fromType: 'myhouse.site', fromPort: 'site' },
-      { port: 'terrain', fromType: 'myhouse.site', fromPort: 'terrain' },
+      { port: 'terrain', fromType: 'myhouse.terrain', fromPort: 'terrain' },
       { port: 'context', fromType: 'myhouse.site', fromPort: 'scene' },
-      { port: 'background', fromType: 'myhouse.site', fromPort: 'background' },
+      { port: 'background', fromType: 'myhouse.map', fromPort: 'background' },
     ],
     capabilities: ['editor3d', 'compute'], maturity: 'basic',
   },

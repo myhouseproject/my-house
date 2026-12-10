@@ -1,6 +1,6 @@
 // Mount points for agent H's workflows (INTERFACE_REQUESTS "R2 – H workflows", H-01). The new-workspace dialog with the
 // flow picker loads lazily (only when opened); the workspace page / canvas / row menu use shell/flows directly.
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { useShell } from './context';
 import { ext } from './rt';
 import { amendCreateCommands } from '../flows/assign';
@@ -43,5 +43,36 @@ export function StartingPointRecorder() {
     if (!add) return;
     return add((state, cmds) => startingPointAmender(state, cmds as never) as never);
   }, [runtime]);
+  return null;
+}
+
+/**
+ * Type upgrades (Land split, 2026-12-10): when a workspace opens, every type may bring it up to date across components
+ * (ComponentTypePlugin.upgrade – e.g. the Plot hands its terrain, surroundings, garden and base maps to new Land items).
+ * Runs once per workspace and session, as ONE changeset with an Undo toast; never on a library or while loading.
+ */
+export function TypeUpgrades() {
+  const { runtime, registry, snap } = useShell();
+  const done = useRef(new Set<string>());
+  const state = snap.current, ws = state?.workspace.id;
+  useEffect(() => {
+    if (!state || !ws || snap.loading || done.current.has(ws) || state.workspace.kind === 'library') return;
+    done.current.add(ws);
+    void (async () => {
+      for (const pl of registry.list()) {
+        if (!pl.upgrade) continue;
+        try {
+          const now = runtime.getSnapshot().current;   // the upgrade may load lazily: plan on the state as it is now
+          if (!now || now.workspace.id !== ws) return;
+          const plan = await pl.upgrade(now);
+          const after = runtime.getSnapshot().current;
+          if (!plan?.commands.length || after?.workspace.id !== ws) continue;
+          runtime.transact(plan.label, plan.commands as never);
+        } catch (e) {
+          console.warn(`Could not bring ${pl.manifest.id} up to date in this workspace`, e);   // never blocks opening it
+        }
+      }
+    })();
+  }, [ws, snap.loading]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }

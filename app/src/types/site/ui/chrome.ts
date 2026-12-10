@@ -12,7 +12,7 @@ import type { Urn } from '../../../core/model';
 
 export type SiteTool = 'pan' | 'move' | 'place' | 'parcel' | 'info' | 'draw' | 'garden';
 export type GardenTool = 'driveway' | 'path' | 'terrace' | 'lawn' | 'planting' | 'fence' | 'tree';
-export type Topic = 'plot' | 'layers' | 'context' | 'terrain' | 'sun' | 'files';
+export type Topic = 'plot' | 'layers' | 'context' | 'terrain' | 'sun' | 'files' | 'garden';
 
 export const ICON = {
   move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
@@ -51,6 +51,10 @@ export const ICON = {
 const READ_ONLY = { reason: 'This is a past version – it cannot be changed.' } as const;
 
 export interface SiteChromeState {
+  /** Which Land item is open (2026-12-10: Land split into layer items) – its own tab comes first. */
+  kind?: 'plot' | 'map' | 'terrain' | 'surroundings' | 'garden';
+  /** The other Land items: open or add. */
+  items?: { kind: string; name: string; open?(): void; add?(): void }[];
   tool: SiteTool;
   /** Armed garden element when tool = 'garden'. */
   garden?: GardenTool;
@@ -138,13 +142,34 @@ export function buildSiteChrome(s: SiteChromeState, a: SiteChromeActions): Edito
     ...(s.sunTime ? [{ type: 'toggle' as const, id: 'shadow', label: `Shadow at ${s.sunTime}`, on: s.view.shadows, onChange: a.toggleShadows }] : []),
   ];
 
+  const kind = s.kind ?? 'plot';
+  const itemsMenu: ChromeCommand[] = (s.items ?? []).length ? [{ id: 'site.landItems', label: 'Land items', icon: ICON.map, kind: 'menu', groupStart: true,
+    items: (s.items ?? []).map(it => it.open ? act(`open.${it.kind}`, `Open ${it.name}`, ICON.map, it.open) : ro(act(`add.${it.kind}`, `Add ${it.name}`, ICON.map, it.add ?? (() => undefined)))) }] : [];
+  const own: Record<string, { id: string; label: string; commands: ChromeCommand[] }> = {
+    plot: { id: 'draw', label: 'Plot', commands: [...draw, ...itemsMenu] },
+    // the Garden tab is full: the other Land items go into its More menu
+    garden: { id: 'garden', label: 'Garden', commands: garden.map(c => (c.id === 'site.gardenMore' && itemsMenu[0] ? { ...c, items: [...(c.items ?? []), ...(itemsMenu[0].items ?? []).map((x, i) => (i === 0 ? { ...x, groupStart: true } : x))] } : c)) },
+    terrain: { id: 'terrain', label: 'Terrain', commands: [
+      act('terrain', 'Terrain heights', ICON.terrain, () => a.topic('terrain'), { keywords: ['contours', 'slope', 'elevation model'] }),
+      act('levelGround', 'Level the ground', ICON.terrain, () => a.topic('terrain', 'pads'), { keywords: ['pad', 'earthworks', 'cut and fill'] }),
+      ro(act('file', 'From file', ICON.file, a.pickFile, s.noSources ? { disabled: { reason: s.noSources } } : { groupStart: true, keywords: ['DEM', 'survey', 'XYZ', 'ASC'] })),
+      ...itemsMenu] },
+    surroundings: { id: 'surroundings', label: 'Surroundings', commands: [
+      act('neighbours', 'Neighbouring buildings', ICON.neighbours, () => a.topic('context'), { keywords: ['roads', 'trees', 'utilities', 'context'] }),
+      tool('info', 'Place info', ICON.info, s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['local plan', 'utilities', 'water', 'power', 'gas'] }),
+      ro(act('file', 'From file', ICON.file, a.pickFile, s.noSources ? { disabled: { reason: s.noSources } } : { groupStart: true, keywords: ['KML', 'GML', 'DXF', 'GeoJSON', 'SHP'] })),
+      ...itemsMenu] },
+    map: { id: 'map', label: 'Map', commands: [
+      ro(act('background', 'Base map', ICON.map, a.background, s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['orthophoto', 'aerial', 'OpenStreetMap', 'layers'] })),
+      act('layers', 'Map layers', ICON.map, () => a.topic('layers')),
+      act('myLocation', 'My location', ICON.locate, a.myLocation, { groupStart: true }),
+      act('export', 'Google Earth (KMZ)', ICON.earth, a.exportKmz, { groupStart: true, ...(!s.placed ? { disabled: notPlaced } : s.noSources ? { disabled: { reason: s.noSources } } : { keywords: ['export', 'KML'] }) }),
+      ...itemsMenu] },
+  };
+  const tabs = [own[kind], ...(kind === 'plot' || kind === 'garden' ? [{ id: 'check', label: 'Check', commands: check }] : [])];
   return {
-    tabs: [
-      { id: 'draw', label: 'Plot', commands: draw },
-      { id: 'garden', label: 'Garden', commands: garden },
-      { id: 'check', label: 'Check', commands: check },
-    ],
-    activeTab: s.tool === 'garden' ? 'garden' : s.tool !== 'pan' && s.tool !== 'info' ? 'draw' : undefined,
+    tabs,
+    activeTab: kind !== 'plot' ? undefined : s.tool !== 'pan' && s.tool !== 'info' ? 'draw' : undefined,
     objectToolbar: s.objectToolbar,
     viewBar: { items, ...(s.zoomPercent !== null && s.mode === '2d' ? { zoom: { percent: s.zoomPercent, zoomIn: a.zoomIn, zoomOut: a.zoomOut, fit: a.fit } } : {}) },
     panes: s.panes,

@@ -52,3 +52,26 @@ export const fixtures = (plugin: ComponentTypePlugin) => async (): Promise<Fixtu
     { name: 'raw canvas (not geo-referenced)', component: siteComponent(plugin, 'site-empty', SitePartSchema.parse({}), false), inputs: {} },
   ],
 });
+
+// ---------- Land items (2026-12-10): the same synthetic site, split into its items ----------
+export async function itemFixtures(plugin: ComponentTypePlugin, kind: 'map' | 'terrain' | 'surroundings' | 'garden'): Promise<FixtureSet> {
+  const { ITEM_PART, gardenKindOf } = await import('./model');
+  const { sitePlacement } = await import('./compute');
+  const site = sitePlacement(SAMPLE, 'demo', 'site', [PLAN]);
+  const part = {
+    map: { layers: SAMPLE.layers }, terrain: { terrain: SAMPLE.terrain, pads: SAMPLE.pads ?? [] },
+    surroundings: { features: SAMPLE.features.filter(f => !gardenKindOf(f)) }, garden: { features: SAMPLE.features.filter(f => gardenKindOf(f)) },
+  }[kind];
+  const comp = (id: string, parts: Record<string, unknown>, connectors: { port: string; from: string }[]): LoadedComponent => ({
+    component: {
+      schema: 'myhouse.component/1', id, workspace: 'demo', type: { id: plugin.manifest.id, version: plugin.manifest.version }, name: plugin.manifest.name.en,
+      parts: partRefs(plugin), settings: {}, connectors: connectors.map(k => ({ id: `c-${k.port}`, target: { port: k.port }, source: { component: k.from, port: k.port }, policy: 'live' as const })),
+      lifecycle: { created: { at: '2026-12-10T10:00:00Z', by: 'owner' }, modified: { at: '2026-12-10T10:00:00Z', by: 'owner' } },
+    },
+    parts: { [ITEM_PART[kind].path]: parts as unknown as Json },
+  });
+  return { cases: [
+    { name: `${kind} of the synthetic site, placed by the Plot`, component: comp(kind, part, [{ port: 'site', from: 'site' }]), inputs: { site: [{ connectorId: 'c-site', payload: site as unknown as Json }] } },
+    { name: `${kind} on its own (no Plot yet)`, component: comp(`${kind}-alone`, part, []), inputs: {} },
+  ] };
+}

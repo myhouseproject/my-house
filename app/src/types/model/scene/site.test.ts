@@ -27,7 +27,7 @@ describe('site context inputs of the building model (G-06)', () => {
   it('declares the optional site inputs, none required', () => {
     const ins = plugin.manifest.ports.inputs;
     for (const [name, contract] of [['site', 'SitePlacement@^1'], ['terrain', 'Terrain@^1'], ['context', 'Scene3D@^1'], ['background', 'MapBackground@^1']])
-      expect(ins.find(i => i.name === name)).toMatchObject({ contract, cardinality: '0..1', required: false });
+      expect(ins.find(i => i.name === name)).toMatchObject({ contract, cardinality: name === 'context' ? '0..n' : '0..1', required: false });   // context: Plot, Surroundings and Garden (Land split)
   });
   it('the published scene does not depend on the site inputs (building-only output)', () => {
     expect(plugin.outputs.scene.dependsOn.inputs).not.toContain('terrain');

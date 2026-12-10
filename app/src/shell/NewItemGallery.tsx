@@ -21,7 +21,7 @@ export const ITEM_GROUPS = [
 ] as const;
 export type ItemGroupId = typeof ITEM_GROUPS[number]['id'];
 /** Preferred order inside a group (the most used first); types not listed follow by name. */
-const ORDER = ['site', 'floorplan', 'model', 'section', 'room', 'furnishing', 'kitchen', 'bathroom', 'cladding', 'lighting', 'plumbing',
+const ORDER = ['site', 'map', 'terrain', 'surroundings', 'garden', 'floorplan', 'model', 'section', 'room', 'furnishing', 'kitchen', 'bathroom', 'cladding', 'lighting', 'plumbing',
   'schedule', 'costs', 'sheet', 'render', 'documents', 'underlay', 'survey', 'photos', 'library'];
 const short = (typeId: string) => typeId.replace(/^myhouse\./, '');
 

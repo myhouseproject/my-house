@@ -175,6 +175,9 @@ export interface ComponentTypePlugin {
   /** Optional: is the component still empty (the shell then offers the authoring modes strip)? Default: parts equal
    *  what create() makes AND – when it has connections – its outputs carry no content (shell/editor/ModesStrip.tsx). */
   isEmpty?(parts: Readonly<Parts>, outputs: Readonly<Record<string, unknown>>): boolean;
+  /** Optional (2026-12-10, Land split): commands that bring an older workspace up to date across components (new
+   *  items, moved data, connectors). The shell runs it once when a workspace opens, as one undoable step; null = nothing. */
+  upgrade?(state: ProjectState): TypeUpgrade | null | Promise<TypeUpgrade | null>;
 }
 
 /** Registry: the only way the shell and engine reach plugins. */
@@ -185,3 +188,6 @@ export interface TypeRegistry {
 }
 
 export type { Patch, CommandEnvelope };
+
+/** What ComponentTypePlugin.upgrade returns: one undoable changeset that brings older workspaces up to date. */
+export interface TypeUpgrade { label: string; commands: { type: string; target: string; payload: Json }[] }

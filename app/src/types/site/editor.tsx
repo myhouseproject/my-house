@@ -17,10 +17,13 @@ import { externalSources, type FeatureInfo, type ImportedFile, type SourceInfo }
 import {
   CRS_LABEL, convergenceDeg, fromLonLat, gridToProject, isGridCrs, pl2000For, pointInPolygon, projectToGrid, toLonLat, transform, type GridCrs, type XY,
 } from '../../contracts/geo';
-import { terrainHeightAt } from '../../contracts/site';
+import { terrainHeightAt, type SitePlacement } from '../../contracts/site';
 import { buildingOf, featuresOut, frameOf as siteFrame, geoReference, shapedTerrain, siteInForce, sitePart, sitePlacement } from './compute';
 import { buildingUrn, parcelUrn } from './checks';
 import type { LevelInput, SitePart } from './model';
+import { GARDEN_PART, landKindOf, type LandKind } from './model';
+import { itemCommand } from './items';
+import { LAND_NAME, landSiblings, mergedLand, ownerOf, routeToItem } from './landEditor';
 import { GARDEN, gardenKindOf, MAX_PADS, newParcelId, plotLabel, type GardenKind } from './model';
 import { MapView, type LayerIssue, type MapData, type View } from './MapView';
 import { View3D } from './View3D';
@@ -64,12 +67,18 @@ export default function SiteEditor(props: EditorProps) {
   // a turn made here is shown at once (and held while keys repeat) until the plan's new north comes back through its
   // output – otherwise the building would snap back for a frame and fast repeats would start from the old bearing
   const [pendingTurn, setPendingTurn] = useState<{ geo: GeoPart; northDeg: number; committed: boolean } | null>(null);
+  // Land split (2026-12-10): every Land item opens this canvas; it shows the whole Land and edits the open item's layer
+  const kind: LandKind = landKindOf(component.component.type.id) ?? 'plot';
+  const sib = useMemo(() => landSiblings(props.project, { id: compId, kind }), [props.project, compId, kind]);
+  // an item reads the Plot's placement in force (its output follows the floor plan's north)
+  const placed = kind === 'plot' ? null : (inputPayloads<SitePlacement>(inputs, 'site')[0] ?? (sib.plot ? props.outputOf?.(sib.plot, 'site') as SitePlacement | undefined : undefined) ?? null);
   const part: SitePart = useMemo(() => {
+    if (kind !== 'plot') return mergedLand(props.project, sib, { kind }, placed);
     let p: SitePart; try { p = sitePart(component.parts); } catch { p = sitePart({}); }
-    return pendingTurn ? { ...p, geo: pendingTurn.geo } : siteInForce(p, levels);
-  }, [component.parts, levels, pendingTurn]);
+    return mergedLand(props.project, sib, { kind, plot: pendingTurn ? { ...p, geo: pendingTurn.geo } : siteInForce(p, levels) });
+  }, [component.parts, levels, pendingTurn, kind, sib, props.project, placed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const partRef = useRef(part); partRef.current = part;
-  const building = useMemo(() => buildingOf(levels), [levels]);
+  const building = useMemo(() => buildingOf(levels) ?? (Array.isArray(placed?.footprint) && placed!.footprint.length >= 3 ? { outline: placed!.footprint as XY[], height_mm: 6000, walls: [] as XY[][] } : null), [levels, placed]);
   const planNorth = planNorthOf(levels);
   // plans this editor can write the north to (a plan from another workspace cannot be changed from here)
   const planSources = component.component.connectors.filter(k => k.target.port === 'plan' && typeof k.source.component === 'string' && !k.source.component.includes('/')).map(k => k.source.component as string);
@@ -107,7 +116,8 @@ export default function SiteEditor(props: EditorProps) {
   const [size, setSize] = useState<[number, number]>([800, 600]);
   const [tool, setTool] = useState<SiteTool>('pan');
   const [mode, setMode] = useState<'2d' | '3d'>('2d');
-  const [topic, setTopicState] = useState<Topic>('plot');
+  const HOME: Record<LandKind, Topic> = { plot: 'plot', map: 'layers', terrain: 'terrain', surroundings: 'context', garden: 'garden' };
+  const [topic, setTopicState] = useState<Topic>(() => HOME[landKindOf(props.component.component.type.id) ?? 'plot']);
   const [busy, setBusy] = useState('');
   const [cursor, setCursor] = useState<XY | null>(null);
   const [marker, setMarker] = useState<XY | undefined>();
@@ -139,7 +149,26 @@ export default function SiteEditor(props: EditorProps) {
   // messages: results → status bar (frame.report), problems → the host's single message; never check results
   const report = (text: string, undo = false) => { frame?.report?.(text, { undo }); };
   const warn = (text: string) => { frame?.notify(text, 'warning'); };
-  const run = (type: string, payload: unknown, label?: string): boolean => { if (ro) { warn(READ_ONLY_TEXT); return false; } dispatch(type, payload as Json, label ? { label } : undefined); return true; };
+  const gardenIds = useMemo(() => new Set(((sib.garden ? (props.project?.components[sib.garden]?.parts[GARDEN_PART] as { features?: { id: string }[] } | undefined)?.features : undefined) ?? []).map(f => f.id)), [props.project, sib.garden]);
+  /** Write a Plot command where its data lives: the open item (dispatch) or another Land item (one transact step that
+   *  also creates and connects the item when it is missing). */
+  const run = (type: string, payload: unknown, label?: string): boolean => {
+    if (ro) { warn(READ_ONLY_TEXT); return false; }
+    const owner = type.startsWith('site.') ? ownerOf(type, payload, id => gardenIds.has(id)) : kind;
+    if (owner === kind) { dispatch(itemCommand(kind, type) ?? type, payload as Json, label ? { label } : undefined); return true; }
+    if (!props.transact) { warn(`Open the ${LAND_NAME[owner]} to change this.`); return false; }
+    const r = routeToItem(props.project, sib, owner, type, payload as Json, { folder: component.component.folder });
+    if (!r.commands.length) { warn(`Add a ${LAND_NAME[owner]} item first.`); return false; }
+    props.transact(label ?? LAND_NAME[owner], r.commands);
+    if (r.created) report(`${LAND_NAME[owner]} added to the workspace and connected.`);
+    return true;
+  };
+  /** Grouped writes (one undo step for a run of keys or a slider) on the open item; elsewhere a plain write. */
+  const writeGrouped = (type: string, payload: Json, group: string, opts?: { label?: string }) => {
+    const owner = ownerOf(type, payload, id => gardenIds.has(id));
+    if (owner === kind && frame?.dispatchGrouped) { if (ro) { warn(READ_ONLY_TEXT); return; } frame.dispatchGrouped(itemCommand(kind, type) ?? type, payload, group, opts); }
+    else run(type, payload, opts?.label);
+  };
   const guard = async (what: string, fn: () => Promise<void>) => { setBusy(what); try { await fn(); } catch (e) { warn((e as Error).message); } finally { setBusy(''); } };
   const openPane = (p: 'props' | 'check' | 'list') => frame?.openPane?.(p);
   /** Properties section + optional field to focus (scoped to this editor's frame). */
@@ -158,7 +187,7 @@ export default function SiteEditor(props: EditorProps) {
 
   // ---------- derived ----------
   const site = useMemo(() => sitePlacement(part, ws, compId, levels), [part, ws, compId, levels]);
-  const shaped = useMemo(() => shapedTerrain(part, levels), [part, levels]);
+  const shaped = useMemo(() => shapedTerrain(part, building?.outline ?? null), [part, building]);
   const terrain = shaped.terrain;
   const feats = useMemo(() => featuresOut(part, ws, compId), [part, ws, compId]);
   const geoRef = part.geo ? geoReference(part.geo) : null;
@@ -256,7 +285,7 @@ export default function SiteEditor(props: EditorProps) {
     const h = part.geo?.origin.h ?? 100;
     const next = { ...placeCentred(crs, p, rot, pivot, h), source: part.geo?.source ?? 'map click' };
     const group = `site:place:${Date.now()}`;
-    if (frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', next as unknown as Json, group, { label: 'Place the building' });
+    if (frame?.dispatchGrouped) writeGrouped('site.setGeo', next as unknown as Json, group, { label: 'Place the building' });
     else run('site.setGeo', next, 'Place the building');
     partRef.current = { ...partRef.current, geo: next };
     setTool('move');
@@ -270,7 +299,7 @@ export default function SiteEditor(props: EditorProps) {
       const cur = partRef.current.geo;
       if (g === null || !cur || Math.abs(cur.origin.e - next.origin.e) > 0.01 || Math.abs(cur.origin.n - next.origin.n) > 0.01 || Math.abs(angleDiff(cur.rotationDeg, next.rotationDeg)) > 0.01) return;
       const withH = { ...cur, origin: { ...cur.origin, h: Math.round((g + 0.3) * 100) / 100 }, source: 'terrain height + 0.30 m (verify with the site plan)' };
-      if (frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', withH as unknown as Json, group, { label: 'Place the building' });
+      if (frame?.dispatchGrouped) writeGrouped('site.setGeo', withH as unknown as Json, group, { label: 'Place the building' });
       else run('site.setGeo', withH, 'Place the building');
     });
   };
@@ -384,7 +413,7 @@ export default function SiteEditor(props: EditorProps) {
     flushTurn();
     if (ro) { warn(READ_ONLY_TEXT); return; }
     const payload = { de: Math.round(de * 1000) / 1000, dn: Math.round(dn * 1000) / 1000 };
-    if (grouped && frame?.dispatchGrouped) frame.dispatchGrouped('site.nudgeGeo', payload, 'site:move-building', { label: 'Move building' });
+    if (grouped && frame?.dispatchGrouped) writeGrouped('site.nudgeGeo', payload, 'site:move-building', { label: 'Move building' });
     else run('site.nudgeGeo', payload, 'Move building');
   };
   // every rotation pivots on the footprint centre (the house turns in place instead of swinging round its insertion point)
@@ -402,7 +431,7 @@ export default function SiteEditor(props: EditorProps) {
     const q = turnQueue.current; turnQueue.current = null;
     if (!q || !props.transact) return;
     const tid = props.transact(q.label, [
-      { type: 'site.setGeo', target: compId, payload: q.geo as unknown as Json },
+      { type: 'site.setGeo', target: sib.plot ?? compId, payload: q.geo as unknown as Json },
       ...planSources.map(id => ({ type: 'core.updateSettings', target: id, payload: { settings: { northDeg: q.northDeg } } })),
     ]);
     setPendingTurn(tid ? { geo: q.geo, northDeg: q.northDeg, committed: true } : null);
@@ -425,7 +454,7 @@ export default function SiteEditor(props: EditorProps) {
       return;
     }
     partRef.current = { ...partRef.current, geo: next };
-    if (grouped && frame?.dispatchGrouped) frame.dispatchGrouped('site.setGeo', next as unknown as Json, 'site:rotate-building', { label: 'Rotate building' });
+    if (grouped && frame?.dispatchGrouped) writeGrouped('site.setGeo', next as unknown as Json, 'site:rotate-building', { label: 'Rotate building' });
     else run('site.setGeo', next, label);
   };
   const onMoveHouse = useStableFn((d: XY) => nudge(d[0], d[1]));
@@ -612,7 +641,26 @@ export default function SiteEditor(props: EditorProps) {
     setGeoForm({});
   };
   const tminutes = Number(part.sun.time.slice(0, 2)) * 60 + Number(part.sun.time.slice(3));
+  // ---------- Land items: open the others, or add a missing one (created and connected in one undo step) ----------
+  const ITEM_TEXT: Record<LandKind, string> = {
+    plot: 'the parcels and where the house stands', map: 'base maps: aerial photo, OpenStreetMap, land registry',
+    terrain: 'the real shape of the ground', surroundings: 'neighbouring buildings, roads, trees, utilities', garden: 'driveway, terrace, lawn, planting',
+  };
+  const addItem = (k: LandKind) => {
+    if (ro || !props.transact || k === 'plot') return;
+    const r = routeToItem(props.project, sib, k, 'site.addLayer', null as never, { folder: component.component.folder });
+    const cmds = r.commands.slice(0, -1);   // the item and its connectors, without a write
+    if (!cmds.length) return;
+    props.transact(`Add ${LAND_NAME[k]}`, cmds);
+    if (r.created) props.openComponent?.(r.created);
+  };
+  const landItems = (['plot', 'map', 'terrain', 'surroundings', 'garden'] as LandKind[]).map(k => ({
+    kind: k, name: LAND_NAME[k], text: ITEM_TEXT[k], self: k === kind,
+    ...(sib[k] && k !== kind && props.openComponent ? { open: () => props.openComponent!(sib[k]!) } : {}),
+    ...(!sib[k] && k !== 'plot' ? { add: () => addItem(k) } : {}),
+  }));
   const model: SitePaneModel = {
+    home: HOME[kind], items: landItems,
     part, mode: frame?.mode ?? 'basic', readOnly: ro, topic, setTopic: t => setTopicState(t), tool, setTool: switchTool, hasBuilding: !!building, busy, noSvc, sources,
     balance: plotBalance(ownPcsRing, building?.outline ?? null, check.edges, plotNumbers(part), part.limits ?? {}), edges: check.edges, outside: check.outside,
     limits: { builtUpMax_pct: part.limits?.builtUpMax_pct ?? null, greenMin_pct: part.limits?.greenMin_pct ?? null, set: (k, v) => run('site.setLimits', { [k]: v }, k === 'builtUpMax_pct' ? 'Built-up limit' : 'Green area minimum') },
@@ -659,7 +707,7 @@ export default function SiteEditor(props: EditorProps) {
       options: by('raster').flatMap(s => (s.layers?.length ? s.layers.map(l => ({ s, l: l.id, title: `${s.name} – ${l.title}` })) : [{ s, l: '', title: s.name }])).map(o => ({ value: `${o.s.id}|${o.l}`, label: o.s.ready ? o.title : `${o.title} (no key)`, disabled: !o.s.ready })),
       add: () => { const [sid, l] = layerPick.split('|'); const s = sources.find(x => x.id === sid); if (s) addLayer(s, l || undefined); setLayerPick(''); },
       toggle: (id, on) => run('site.updateLayer', { id, visible: on }),
-      opacity: (id, v) => (frame ? frame.dispatchGrouped('site.updateLayer', { id, opacity: v }, `op-${id}`) : run('site.updateLayer', { id, opacity: v })),
+      opacity: (id, v) => (frame ? writeGrouped('site.updateLayer', { id, opacity: v }, `op-${id}`) : run('site.updateLayer', { id, opacity: v })),
       move: (id, to) => run('site.updateLayer', { id, order: to }), remove: id => run('site.removeLayer', { id }),
       missing: id => { const l = part.layers.find(x => x.id === id); return !!l?.sourceId && !sources.some(s => s.id === l.sourceId); },
       ...(svc?.openManager ? { manage: () => svc.openManager!() } : {}),
@@ -699,7 +747,7 @@ export default function SiteEditor(props: EditorProps) {
     },
     sun: geoRef && sun ? {
       date: part.sun.date, time: part.sun.time, minutes: tminutes, set: (date, time) => run('site.setSun', { date, time }),
-      slide: m => { const tt = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (frame) frame.dispatchGrouped('site.setSun', { date: part.sun.date, time: tt }, 'sun-time'); else run('site.setSun', { date: part.sun.date, time: tt }); },
+      slide: m => { const tt = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (frame) writeGrouped('site.setSun', { date: part.sun.date, time: tt }, 'sun-time'); else run('site.setSun', { date: part.sun.date, time: tt }); },
       azimuth: `${n2(sun.azimuth, 1)}° / ${n2(sun.elevation, 1)}°`, sunrise: `${times.sunrise ?? '—'} – ${times.sunset ?? '—'}`, shadows: showShadows, setShadows: setShowShadows,
     } : null,
     files: {
@@ -778,6 +826,7 @@ export default function SiteEditor(props: EditorProps) {
   const sourceReason = noSvc ? 'Map data sources are not available here.' : null;
 
   useEditorChrome(props, () => buildSiteChrome({
+    kind, items: landItems.filter(it => !it.self && (it.open || it.add)),
     tool, garden: gardenKind, mode, readOnly: ro, placed: !!part.geo, hasBuilding: !!building,
     noSources: sourceReason,
     noParcelSource: sourceReason ?? (firstReady('parcels') ? null : 'No parcel source is set up – add one in Settings › Data sources.'),
@@ -799,7 +848,7 @@ export default function SiteEditor(props: EditorProps) {
     elementLabel,
   }, {
     tool: t => { if (t === 'draw') startDraw(); else switchTool(t); root.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus(); },
-    garden: k => { startGarden(k); setTopic('plot'); root.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus(); },
+    garden: k => { startGarden(k); setTopic(kind === 'garden' ? 'garden' : 'plot'); root.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus(); },
     topic: (t, f) => setTopic(t, f),
     openPane: p => frame?.openPane?.(p),
     background: () => (part.layers.length ? setTopic('layers') : quickStart()),
@@ -840,7 +889,7 @@ export default function SiteEditor(props: EditorProps) {
         <span>{attributionText}</span>
       </div>}
       {busy && <div className="st-busy" role="status">{busy}</div>}
-      {mode === '2d' && !part.layers.length && !ro && tool === 'pan' && !part.parcels.length && (
+      {kind === 'plot' && mode === '2d' && !part.layers.length && !ro && tool === 'pan' && !part.parcels.length && (
         <div className="st-start" role="note" data-testid="st-start">
           <strong>Start with the plot</strong>
           <span>Draw it in metres, find it on the map, or add a background map. A map is optional.</span>

@@ -32,7 +32,9 @@ export interface PlotView { items: DItem[]; box: [number, number, number, number
 
 /** Display items (bottom to top: surfaces, neighbour plots, own plot, building lines, trees) and the snap edges. */
 export function plotView(inputs: ResolvedInputs): PlotView {
-  const site = first(inputs, 'site'), feats = first(inputs, 'siteFeatures');
+  const site = first(inputs, 'site');
+  // the Surroundings and the Garden each publish their features (Land split, 2026-12-10)
+  const feats = { features: (inputs.siteFeatures ?? []).flatMap(x => { const f = (x.payload as { features?: unknown[] } | null)?.features; return Array.isArray(f) ? f : []; }) };
   const surfaces: DItem[] = [], lines: DItem[] = [], top: DItem[] = [], edges: [Pt, Pt][] = [];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (r: Ring) => { for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } };
@@ -79,18 +81,22 @@ export function planInputs(inputs: ResolvedInputs): ResolvedInputs {
 /** The Land part of the project that can feed this plan, and the connectors to add for the ports still empty. */
 export function plotConnectors(project: { components: Record<string, { component: { id: string; type: { id: string }; lifecycle: { deleted?: unknown } } }> } | undefined,
   connectors: { id: string; target: { port: string }; source?: { component?: string } }[]): { source: string; add: { id: string; target: { port: string }; source: { component: string; port: string }; policy: 'live' }[] } | null {
-  // follow the Land part one plot port already reads; otherwise the first one in the project
-  const wired = (connectors as { target: { port: string }; source?: { component?: string } }[]).find(k => (PLOT_PORTS as readonly string[]).includes(k.target.port) && k.source?.component)?.source?.component;
-  const land = wired ?? Object.values(project?.components ?? {}).find(c => c.component.type.id === 'myhouse.site' && !c.component.lifecycle.deleted)?.component.id;
+  // the Plot this plan already reads; otherwise the first one in the project. Since the Land split (2026-12-10) the
+  // surroundings and the garden are their own items: every live one feeds 'siteFeatures'.
+  const live = Object.values(project?.components ?? {}).filter(c => !c.component.lifecycle.deleted);
+  const wired = (connectors as { target: { port: string }; source?: { component?: string } }[]).find(k => k.target.port === 'site' && k.source?.component)?.source?.component;
+  const land = wired ?? live.find(c => c.component.type.id === 'myhouse.site')?.component.id;
   if (!land) return null;
   const taken = new Set(connectors.map(k => k.id));
-  const add = ([['site', 'site'], ['siteFeatures', 'features']] as const)
-    .filter(([port]) => !connectors.some(k => k.target.port === port))
-    .map(([port, from]) => {
+  const want: [string, string, string][] = [['site', land, 'site'],
+    ...live.filter(c => c.component.type.id === 'myhouse.surroundings' || c.component.type.id === 'myhouse.garden').map(c => ['siteFeatures', c.component.id, 'features'] as [string, string, string])];
+  const add = want
+    .filter(([port, src]) => !connectors.some(k => k.target.port === port && (port === 'site' || k.source?.component === src)))
+    .map(([port, src, from]) => {
       let id = `c-${port}`, n = 2;
       while (taken.has(id)) id = `c-${port}-${n++}`;
       taken.add(id);
-      return { id, target: { port }, source: { component: land, port: from }, policy: 'live' as const };
+      return { id, target: { port }, source: { component: src, port: from }, policy: 'live' as const };
     });
   return { source: land, add };
 }

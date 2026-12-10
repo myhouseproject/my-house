@@ -192,7 +192,8 @@ export const setPad = defineCommand<{ id?: string; on: string; z_mm: number; mar
   type: 'site.setPad', schema: PadPart.extend({ id: PadPart.shape.id.optional(), margin_mm: z.number().min(0).max(20000).optional(), slope: z.number().min(0.1).max(3).optional() }) as unknown as z.ZodType<{ id?: string; on: string; z_mm: number; margin_mm?: number; slope?: number }>,
   update: (_c, parts, a) => {
     const p = ok(parts), pads = p.pads ?? [];
-    if (a.on.startsWith('feature:') && !p.features.some(f => f.id === a.on.slice(8) && f.geometry.type === 'polygon')) throw new Error(`No surface ${a.on.slice(8)} to level`);
+    // the Terrain item cannot see the Garden's surfaces: a pad on an unknown surface simply has no ring to level
+    if (a.on.startsWith('feature:') && p.features.length && !p.features.some(f => f.id === a.on.slice(8) && f.geometry.type === 'polygon')) throw new Error(`No surface ${a.on.slice(8)} to level`);
     const prev = pads.find(d => (a.id ? d.id === a.id : d.on === a.on));
     if (!prev && pads.length >= MAX_PADS) throw new Error(`At most ${MAX_PADS} level areas`);
     const pad = PadPart.parse({ id: prev?.id ?? a.id ?? nextId('pad', pads), on: a.on, z_mm: Math.round(a.z_mm), margin_mm: a.margin_mm ?? prev?.margin_mm ?? (a.on === 'building' ? 1000 : 0), slope: a.slope ?? prev?.slope ?? 0.5 });

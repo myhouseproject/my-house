@@ -13,7 +13,10 @@ const SURFACE_FILL: Record<string, string> = { driveway: '#E2E0DB', paved: '#E2E
 
 const centre = (pts: XY[]): XY => [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
 
-export function siteDrawing(p: SitePart, levels: LevelInput[], ws: string, comp: string, scale = 500): Drawing {
+/** A context feature already in project coordinates – from the Surroundings and Garden items (SiteFeatures). */
+export interface PcsFeature { urn: string; kind: string; geometry: { type: 'polygon' | 'line' | 'point'; coords: unknown }; attrs?: Record<string, string>; source?: { policy?: string; connector?: string } }
+
+export function siteDrawing(p: SitePart, levels: LevelInput[], ws: string, comp: string, scale = 500, context: PcsFeature[] = []): Drawing {
   const b = new DrawingBuilder('pz'), S = scale, pm = (mm: number) => mm * S;
   b.layer('plots', 'Plots').layer('context', 'Surroundings').layer('building', 'Building').layer('dims', 'Dimensions').layer('symbols', 'Symbols');
   const urn = (id: string) => `${ws}/${comp}#${id}`, plotUrn = (id: string) => urn(`parcel-${id}`);
@@ -22,13 +25,18 @@ export function siteDrawing(p: SitePart, levels: LevelInput[], ws: string, comp:
   const parcels = ownParcelsPcs(p), house = buildingOf(levels);
   const pts: XY[] = [];
   // neighbour features first (under the plots and the house)
-  for (const f of p.features) {
-    const g = geomPcs(p.geo, f);
-    if (f.kind === 'building' && g.type === 'polygon') { b.polygon('context', g.coords as P[], { pen: 'thin', fill: '#D9D6D0', pick: urn(f.id), cat: 'structure' }); pts.push(...g.coords); }
-    else if (g.type === 'polygon' && gardenKindOf(f) && SURFACE_FILL[gardenKindOf(f)!]) b.polygon('context', g.coords as P[], { pen: 'thin', fill: SURFACE_FILL[gardenKindOf(f)!], pick: urn(f.id) });   // garden (Land 2)
-    else if ((f.kind === 'road' || f.kind === 'fence') && g.type === 'line') b.polyline('context', g.coords as P[], f.kind === 'fence' ? 'thin' : 'beyond', { pick: urn(f.id) });
-    else if (f.kind === 'road' && g.type === 'polygon') b.polygon('context', g.coords as P[], { pen: 'beyond', pick: urn(f.id) });
-    else if (f.kind === 'tree' && g.type === 'point') b.circle('context', g.coords as P, 2000, { pen: 'thin', pick: urn(f.id) });
+  // the Plot's own features (a project not split into Land items yet), then the connected Surroundings and Garden
+  const feats: { pick: string; kind: string; g: { type: string; coords: unknown }; surface: string | null }[] = [
+    ...p.features.map(f => ({ pick: urn(f.id), kind: f.kind, g: geomPcs(p.geo!, f), surface: gardenKindOf(f) })),
+    ...context.filter(f => f && f.geometry && typeof f.urn === 'string').map(f => ({ pick: f.urn, kind: f.kind, g: f.geometry, surface: gardenKindOf(f) })),
+  ];
+  for (const { pick, kind, g, surface } of feats) {
+    const cs = g.coords as P[];
+    if (kind === 'building' && g.type === 'polygon') { b.polygon('context', cs, { pen: 'thin', fill: '#D9D6D0', pick, cat: 'structure' }); pts.push(...cs); }
+    else if (g.type === 'polygon' && surface && SURFACE_FILL[surface]) b.polygon('context', cs, { pen: 'thin', fill: SURFACE_FILL[surface], pick });   // garden (Land 2)
+    else if ((kind === 'road' || kind === 'fence') && g.type === 'line') b.polyline('context', cs, kind === 'fence' ? 'thin' : 'beyond', { pick });
+    else if (kind === 'road' && g.type === 'polygon') b.polygon('context', cs, { pen: 'beyond', pick });
+    else if (kind === 'tree' && g.type === 'point') b.circle('context', g.coords as P, 2000, { pen: 'thin', pick });
   }
   for (const { x, outline } of parcels) {
     if (outline.length < 3) continue;

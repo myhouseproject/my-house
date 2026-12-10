@@ -21,14 +21,14 @@ const plugin = definePlugin({
         // Land decision 1 (2026-12-09): the plot under the walls – shown by the editor only; no output depends on these,
         // so the Land part can read the plan while the plan shows the plot (no cycle)
         input('site', 'SitePlacement', '0..1', { pl: 'Działka', en: 'Plot' }),
-        input('siteFeatures', 'SiteFeatures', '0..1', { pl: 'Otoczenie działki', en: 'Surroundings' }),
+        input('siteFeatures', 'SiteFeatures', '0..n', { pl: 'Otoczenie i ogród', en: 'Surroundings and garden' }),
         // Building item 4: the stairs of the building model, drawn on the plan (editor and the 'drawing' output only;
         // the model reads 'level', which does not depend on this port, so there is no cycle)
         input('building', 'Geometry.Building', '0..1', { pl: 'Budynek (schody)', en: 'Building (stairs)' }),
       ],
       outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Walls and openings' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }), output('drawing', 'Drawing2D', { pl: 'Rzut – rysunek', en: 'Plan – drawing' })],
     },
-    suggestedSources: [{ port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }, { port: 'underlay', fromType: 'myhouse.underlay', fromPort: 'underlay' }, { port: 'site', fromType: 'myhouse.site', fromPort: 'site' }, { port: 'siteFeatures', fromType: 'myhouse.site', fromPort: 'features' }, { port: 'building', fromType: 'myhouse.model', fromPort: 'building' }],
+    suggestedSources: [{ port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }, { port: 'underlay', fromType: 'myhouse.underlay', fromPort: 'underlay' }, { port: 'site', fromType: 'myhouse.site', fromPort: 'site' }, { port: 'siteFeatures', fromType: 'myhouse.surroundings', fromPort: 'features' }, { port: 'building', fromType: 'myhouse.model', fromPort: 'building' }],
     capabilities: ['editor2d', 'compute'], maturity: 'basic',
   },
   definition: {
