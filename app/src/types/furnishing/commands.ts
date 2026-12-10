@@ -21,13 +21,13 @@ export const PlacePayload = z.object({
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/).optional(),
   product: z.string().min(1), room: z.string().min(1), label: z.string().optional(),
   host: Host.optional(), at: Pt.optional(), rot: z.number().finite().optional(), z: z.number().finite().nonnegative().optional(),
-  size: Size.optional(), status: Status.optional(),
+  size: Size.optional(), status: Status.optional(), fit: z.literal('wall').optional(),
 }).refine(p => !!p.host || !!p.at, 'host or at is required');
 export type PlacePayload = z.infer<typeof PlacePayload>;
 
 const toItem = (p: PlacePayload, id: string): Item => Item.parse({
   id, product: p.product, room: p.room, ...(p.label ? { label: p.label } : {}), ...(p.host ? { host: p.host } : {}), ...(p.at && !p.host ? { at: [q(p.at[0]), q(p.at[1])] } : {}),
-  rot: p.rot ?? 0, ...(p.z !== undefined ? { z: q(p.z) } : {}), ...(p.size ? { size: p.size } : {}), status: p.status ?? 'project',
+  rot: p.rot ?? 0, ...(p.z !== undefined ? { z: q(p.z) } : {}), ...(p.size ? { size: p.size } : {}), status: p.status ?? 'project', ...(p.fit && p.host ? { fit: p.fit } : {}),
 });
 
 export const place = defineCommand({
@@ -51,8 +51,9 @@ export const move = defineCommand({
   schema: z.object({ id: z.string(), room: z.string().min(1).optional(), host: Host.optional(), at: Pt.optional(), rot: z.number().finite().optional() }).refine(p => !!p.host || !!p.at, 'host or at is required'),
   describe: (p, l) => (l === 'pl' ? `Przesuń ${p.id}` : `Move ${p.id}`),
   update: (_c, parts, p) => patch(parts, p.id, it => {
-    const { host: _h, at: _a, ...rest } = it;
-    return { ...rest, ...(p.room ? { room: p.room } : {}), ...(p.host ? { host: p.host } : { at: [q(p.at![0]), q(p.at![1])] as [number, number] }), ...(p.rot !== undefined ? { rot: q(p.rot) } : {}) };
+    // moved off its wall: no longer "fitted to the wall" (feature 8)
+    const { host: _h, at: _a, fit, ...rest } = it;
+    return { ...rest, ...(fit && p.host && it.host && p.host.wall === it.host.wall ? { fit } : {}), ...(p.room ? { room: p.room } : {}), ...(p.host ? { host: p.host } : { at: [q(p.at![0]), q(p.at![1])] as [number, number] }), ...(p.rot !== undefined ? { rot: q(p.rot) } : {}) };
   }),
   touches: p => [p.id],
   examples: parts => (first(parts) ? [{ id: first(parts)!, host: { wall: 'S2', u: 900, from: 'start' as const, gap: 0 } }, { id: first(parts)!, at: [1200, 1500] as [number, number] }] : []),
@@ -102,7 +103,8 @@ export const setHeight = defineCommand({
 export const setSize = defineCommand({
   type: 'furnishing.setSize', schema: z.object({ id: z.string(), size: Size.nullable() }),
   describe: (p, l) => (l === 'pl' ? `Wymiary ${p.id}` : `Size ${p.id}`),
-  update: (_c, parts, p) => patch(parts, p.id, it => { const { size: _s, ...rest } = it; return p.size === null ? rest : { ...rest, size: { w: q(p.size.w), d: q(p.size.d), h: q(p.size.h) } }; }),
+  // a width typed by hand ends "kept fitted to the wall" (feature 8)
+  update: (_c, parts, p) => patch(parts, p.id, it => { const { size: _s, fit: _f, ...rest } = it; return p.size === null ? rest : { ...rest, size: { w: q(p.size.w), d: q(p.size.d), h: q(p.size.h) } }; }),
   touches: p => [p.id],
   examples: parts => (first(parts) ? [{ id: first(parts)!, size: { w: 1000, d: 600, h: 2900 } }] : []),
   fuzz: (parts, rng) => ids(parts).slice(0, 2).map(id => ({ id, size: rng.bool(0.2) ? null : { w: rng.int(200, 2000), d: rng.int(20, 900), h: rng.int(100, 3000) } })),
@@ -190,7 +192,7 @@ export const importItems = defineCommand({
 });
 
 export const setSettings = defineCommand({
-  type: 'furnishing.setSettings', schema: z.object({ doorZone_mm: z.number().finite().nonnegative().optional(), swingChecks: z.boolean().optional() }),
+  type: 'furnishing.setSettings', schema: z.object({ doorZone_mm: z.number().finite().nonnegative().optional(), swingChecks: z.boolean().optional(), autoFit: z.boolean().optional() }),
   describe: { pl: 'Ustawienia kontroli', en: 'Check settings' },
   update(_c, parts, p) { const part = read(parts); return write(parts, { ...part, settings: { ...part.settings, ...p } }); },
   examples: () => [{ doorZone_mm: 300 }, { swingChecks: false }],
@@ -200,12 +202,14 @@ export const setSettings = defineCommand({
  *  axis from the start corner and the new width – as one undo step. */
 export const fit = defineCommand({
   type: 'furnishing.fit',
-  schema: z.object({ id: z.string(), u: z.number().finite().nonnegative(), w: z.number().finite().positive(), d: z.number().finite().positive(), h: z.number().finite().positive() }),
+  // keep (default true): the item stays "fitted to the wall" – a remark offers to fit it again when the run changes
+  schema: z.object({ id: z.string(), u: z.number().finite().nonnegative(), w: z.number().finite().positive(), d: z.number().finite().positive(), h: z.number().finite().positive(), keep: z.boolean().optional() }),
   describe: (p, l) => (l === 'pl' ? `Dopasuj ${p.id} do ściany (${Math.round(p.w)} mm)` : `Fit ${p.id} to the wall (${Math.round(p.w)} mm)`),
   // u: the axis from the corner the item is measured from; d, h: used only when the item has no size of its own
   update: (_c, parts, p) => patch(parts, p.id, it => {
     if (!it.host) throw new Error(`${p.id} is not placed on a wall`);
-    return { ...it, host: { ...it.host, u: q(p.u) }, size: { w: q(p.w), d: it.size?.d ?? q(p.d), h: it.size?.h ?? q(p.h) } };
+    const { fit: _f, ...rest } = it;
+    return { ...rest, host: { ...it.host, u: q(p.u) }, size: { w: q(p.w), d: it.size?.d ?? q(p.d), h: it.size?.h ?? q(p.h) }, ...(p.keep === false ? {} : { fit: 'wall' as const }) };
   }),
   touches: p => [p.id],
   examples: parts => { const it = read(parts).items.find(i => i.host); return it ? [{ id: it.id, u: 1200, w: 2400, d: 600, h: 2600 }] : []; },

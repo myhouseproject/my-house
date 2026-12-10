@@ -5,7 +5,7 @@ import { extentAlong, pushInside, slideAlong, wallPenetration } from '../../kern
 import type { Resolved } from './compute';
 import type { CatalogItem, Host } from './model';
 
-export interface SnapResult { room: string; host?: Host; at?: Pt; snapped: 'wall' | 'edge' | 'corner' | 'free'; guide?: [Pt, Pt] }
+export interface SnapResult { room: string; host?: Host; at?: Pt; snapped: 'wall' | 'edge' | 'corner' | 'centre' | 'free'; guide?: [Pt, Pt] }
 
 export const WALL_SNAP = 350;   // mm: back within this distance of a wall face → back-to-wall
 export const EDGE_SNAP = 120;   // mm: edges closer than this → edge-to-edge / into the corner
@@ -52,6 +52,8 @@ export function snapPlacement(ctx: RoomContext, cat: Pick<CatalogItem, 'size' | 
   // corners
   if (Math.abs(u - w / 2) < EDGE_SNAP) { u = w / 2; snapped = 'corner'; }
   else if (Math.abs(wall.length - w / 2 - u) < EDGE_SNAP) { u = wall.length - w / 2; snapped = 'corner'; }
+  // the middle of the wall (feature 8: magnetic points – corner, centre, next to the neighbour)
+  else if (Math.abs(wall.length / 2 - u) < EDGE_SNAP) { u = wall.length / 2; snapped = 'centre'; }
   // neighbours on the same wall
   for (const r of opts.resolved ?? []) {
     if (r.item.id === opts.self || r.wall?.surface !== wall.surface || r.uCenter === undefined) continue;

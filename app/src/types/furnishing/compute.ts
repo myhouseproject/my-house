@@ -86,6 +86,31 @@ export function freeSpan(a: Analysis, r: Resolved): { u0: number; u1: number } |
   return u1 - u0 > 1 ? { u0: r1(Math.max(0, u0)), u1: r1(Math.min(w.length, u1)) } : undefined;
 }
 
+/** Width range of a stretchable item (feature 8): the catalogue's `fit`, or, for built-ins, 50 mm per section up to
+ *  12 m. Undefined = fixed width (snaps only). */
+export function stretch(cat: Pick<CatalogItem, 'fit' | 'builtin'>): { min: number; max: number; step: number } | undefined {
+  if (cat.fit) return { min: cat.fit.min, max: Math.max(cat.fit.min, cat.fit.max), step: cat.fit.step ?? 1 };
+  if (cat.builtin) return { min: 50 * cat.builtin.sections.length, max: 12000, step: 1 };
+  return undefined;
+}
+
+/** "Fit to wall" for any stretchable item: the width fills the free run of the wall (clamped to the item's range,
+ *  rounded down to its step) and the axis sits in the middle of the run – or, when the item cannot grow that far, as
+ *  near its current place as the run allows. `u` is measured from the item's own corner (host.from). */
+export function fitTo(a: Analysis, r: Resolved): { u: number; w: number } | { reason: string } {
+  const range = stretch(r.cat);
+  if (!range) return { reason: 'This item has a fixed width.' };
+  if (!r.item.host || !r.wall) return { reason: 'Put it with its back to a wall first.' };
+  if (!alongWall(r)) return { reason: 'Turn it back to the wall first (rotation 0°).' };
+  const span = freeSpan(a, r);
+  if (!span) return { reason: 'There is no free run of wall around it.' };
+  const run = span.u1 - span.u0;
+  if (run + 0.5 < range.min) return { reason: `The free run of the wall (${fmt(run)} mm) is shorter than its smallest width (${fmt(range.min)} mm).` };
+  const w = r1(Math.min(range.max, Math.floor((run + 1e-6) / range.step) * range.step));
+  const c = Math.max(span.u0 + w / 2, Math.min(span.u1 - w / 2, w >= run - 0.5 ? (span.u0 + span.u1) / 2 : r.uCenter ?? (span.u0 + span.u1) / 2));
+  return { u: r1(r.item.host.from === 'end' ? r.wall.length - c : c), w };
+}
+
 export function resolveItem(item: Item, cat: CatalogItem, ctx: RoomContext): Resolved {
   const room = roomById(ctx, item.room);
   const z0 = item.z ?? cat.z;
@@ -163,6 +188,19 @@ export function analyze(part: FurnishingPart, inputs: ResolvedInputs | undefined
         }
       }
     }
+  }
+  // feature 8: an item kept fitted to its wall no longer fills the free run (the wall, an opening or a neighbour changed)
+  const partial: Analysis = { ctx, resolved, findings, catalog };
+  for (const r of resolved) {
+    if (!r.placed || r.item.fit !== 'wall' || !r.item.host) continue;
+    const f = fitTo(partial, r);
+    if ('reason' in f) continue;
+    const cur = r.item.host.u;
+    if (Math.abs(f.w - r.cat.size.w) < 1 && Math.abs(f.u - cur) < 1) continue;
+    const { d, h } = effectiveCat(r.item, catalog).size;
+    findings.push({ code: 'fit-wall', severity: 'warning', item: r.item.id, room: r.room!.id, value_mm: r1(f.w - r.cat.size.w),
+      fix: { label: 'Fit again', type: 'furnishing.fit', payload: { id: r.item.id, u: f.u, w: f.w, d, h } },
+      message: { pl: `${name(r, 'pl')} nie wypełnia już wolnego odcinka ściany (${fmt(f.w)} mm zamiast ${fmt(r.cat.size.w)} mm)`, en: `${name(r, 'en')} no longer fills the free run of its wall (${fmt(f.w)} mm instead of ${fmt(r.cat.size.w)} mm)` } });
   }
   // pairwise: clashes and clearance zones
   for (let i = 0; i < resolved.length; i++) for (let j = 0; j < resolved.length; j++) {
