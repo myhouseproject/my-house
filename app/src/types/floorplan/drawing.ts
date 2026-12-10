@@ -16,6 +16,7 @@ import { outerEdges, type PlanSolution, type SolvedOpening, type SolvedWall } fr
 import { planParts } from './plan-model';
 import { doorStrokes } from './doorSymbol';
 import { doorOperation } from '../../kernel/doors';
+import { arrowHead, type StairPlan } from './stairs';
 
 export type Role = 'dimension-chain' | 'room-tag' | 'opening-tag' | 'level-mark' | 'section-mark' | 'north-arrow' | 'scale-bar' | 'legend';
 export interface PlanItem extends DItem { group?: string; role?: Role }
@@ -28,6 +29,8 @@ export interface PlanDrawingOptions {
   northDeg?: number;
   /** storey levels to list (name, elevation); default: the plan's own levels. */
   levels?: { name: string; elevation_mm: number }[];
+  /** stairs of this storey from the building model (./stairs.ts) */
+  stairs?: StairPlan[];
 }
 
 const sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1]];
@@ -259,6 +262,19 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
         const g = `chain:${sd.id}:${lv}`, off = sd.sign * (4 + 6 * lv);
         for (let i = 0; i + 1 < pts.length; i++) tag(b.dim('dims', pt(pts[i]), pt(pts[i + 1]), off, 'cm'), g, 'dimension-chain');
       }
+    }
+  }
+
+  // ───── stairs (from the building model): treads, cut line, walking line with the arrow up ─────
+  for (const st of o.stairs ?? []) {
+    for (const t of st.solid) tag(b.polygon('symbols', t, { pen: 'outline', pick: st.urn, cat: 'structure' }), `stair:${st.urn}`);
+    for (const t of st.hidden) tag(b.polygon('symbols', t, { pen: 'hidden', pick: st.urn, cat: 'structure' }), `stair:${st.urn}`);
+    if (st.cut) tag(b.line('symbols', st.cut[0], st.cut[1], 'outline', { pick: st.urn, cat: 'structure' }), `stair:${st.urn}`);
+    if (st.walk.length >= 2) {
+      tag(b.polyline('symbols', st.walk, 'thin', { pick: st.urn, cat: 'annotation' }), `stair:${st.urn}`);
+      tag(b.circle('symbols', st.walk[0], pm(0.8), { pen: 'thin', fill: '#000', pick: st.urn, cat: 'annotation' }), `stair:${st.urn}`);
+      const h = arrowHead(st.walk, pm(3));
+      if (h) tag(b.polyline('symbols', h, 'thin', { pick: st.urn, cat: 'annotation' }), `stair:${st.urn}`);
     }
   }
 

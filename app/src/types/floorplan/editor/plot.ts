@@ -7,6 +7,8 @@ import type { ResolvedInputs } from '../../../sdk';
 import type { DItem, Pt } from '../../../sdk/ui';
 
 export const PLOT_PORTS = ['site', 'siteFeatures'] as const;
+/** Ports drawn by the editor only, never fed to the plan's solver: the plot and the building model (stairs). */
+const VIEW_PORTS: readonly string[] = [...PLOT_PORTS, 'building'];
 type Ring = Pt[];
 const ring = (v: unknown): v is Ring => Array.isArray(v) && v.length >= 2 && v.every(p => Array.isArray(p) && p.length >= 2 && p.every(n => typeof n === 'number' && Number.isFinite(n)));
 const first = (inputs: ResolvedInputs, port: string) => inputs[port]?.[0]?.payload as Record<string, unknown> | undefined;
@@ -70,7 +72,7 @@ export function plotView(inputs: ResolvedInputs): PlotView {
 /** Inputs the plan's own solve reads (the plot ports are left out so a change on the plot never re-solves the plan). */
 export function planInputs(inputs: ResolvedInputs): ResolvedInputs {
   const out: ResolvedInputs = {};
-  for (const [k, v] of Object.entries(inputs)) if (!(PLOT_PORTS as readonly string[]).includes(k)) out[k] = v;
+  for (const [k, v] of Object.entries(inputs)) if (!VIEW_PORTS.includes(k)) out[k] = v;
   return out;
 }
 
@@ -91,4 +93,17 @@ export function plotConnectors(project: { components: Record<string, { component
       return { id, target: { port }, source: { component: land, port: from }, policy: 'live' as const };
     });
   return { source: land, add };
+}
+
+/** The connector that brings the building model's stairs to this plan: from the model part that reads this plan's
+ *  storey (so the plan and the model agree on the level ids), when the 'building' port is still empty. */
+export function stairConnector(project: { components: Record<string, { component: { id: string; type: { id: string }; lifecycle: { deleted?: unknown }; connectors?: { source?: { component?: string } }[] } }> } | undefined,
+  plan: string, connectors: { id: string; target: { port: string } }[]): { id: string; target: { port: string }; source: { component: string; port: string }; policy: 'live' } | null {
+  if (connectors.some(k => k.target.port === 'building')) return null;
+  const model = Object.values(project?.components ?? {}).find(c => c.component.type.id === 'myhouse.model' && !c.component.lifecycle.deleted && (c.component.connectors ?? []).some(k => k.source?.component === plan));
+  if (!model) return null;
+  const taken = new Set(connectors.map(k => k.id));
+  let id = 'c-building', n = 2;
+  while (taken.has(id)) id = `c-building-${n++}`;
+  return { id, target: { port: 'building' }, source: { component: model.component.id, port: 'building' }, policy: 'live' };
 }

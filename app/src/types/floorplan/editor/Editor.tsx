@@ -33,7 +33,9 @@ import { heightColor, heightItems } from './heights';
 import { heightReadings, roomHeights } from '../roomHeights';
 import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './levels';
 import { buildOverlay, shapeOf } from './overlay';
-import { planInputs, plotConnectors, plotView } from './plot';
+import { planInputs, plotConnectors, plotView, stairConnector } from './plot';
+import { stairsOf } from '../stairs';
+import { stairItems } from './stairs';
 import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
@@ -164,6 +166,18 @@ export default function FloorplanEditor(props: EditorProps) {
     }
     setPlotOn(v => { try { globalThis.localStorage?.setItem('myhouse.floorplan.plot', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
   };
+  // Building item 4: a plan the building model reads shows the model's stairs – connected once, on the first open
+  // (remembered per browser, so an Undo of the connection is not fought)
+  const stairLink = useMemo(() => stairConnector(props.project, compId, component.component.connectors), [props.project, compId, component.component.connectors]);
+  const stairsAsked = useRef(false);
+  useEffect(() => {
+    if (!stairLink || readOnly || !props.transact) return;
+    if (stairsAsked.current) return;
+    stairsAsked.current = true;
+    const key = `myhouse.floorplan.stairs.${ws}/${compId}`;
+    try { if (globalThis.localStorage?.getItem(key)) return; globalThis.localStorage?.setItem(key, '1'); } catch { /* ignore */ }
+    props.transact('Show the stairs', [{ type: 'core.connect', payload: { connector: stairLink } as unknown as Json, label: 'Show the stairs' }]);
+  }, [stairLink, readOnly, ws, compId]); // eslint-disable-line react-hooks/exhaustive-deps
   const tolerance = useMemo(() => { const k = component.component.connectors.find(c => c.target.port === 'measurements'); const v = k?.options?.tolerance_mm; return typeof v === 'number' ? v : 5; }, [component.component.connectors]);
   const mlines = useMemo(() => measureLines(inputs, sol), [inputs, sol]);
   const hReadings = useMemo(() => heightReadings(inputs), [inputs]);
@@ -184,12 +198,14 @@ export default function FloorplanEditor(props: EditorProps) {
   const view = useRef<View>({ x: 0, y: 0, k: 0.1 });
   const [viewTick, setViewTick] = useState(0);
   const kBucket = 2 ** (Math.round(Math.log2(view.current.k) * 4) / 4);
+  // Building item 4: the model's stairs on this storey (read-only here; edited in the building model)
+  const stairs = useMemo(() => stairItems(stairsOf(props.inputs, sol.level.id), view.current.k), [props.inputs.building?.[0]?.payload, sol.level.id, kBucket]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => buildPlanDisplay(sol, {
-    urn, locale, k: kBucket, ghost, plot: plotShown ? plot.items : undefined, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
+    urn, locale, k: kBucket, ghost, plot: plotShown ? plot.items : undefined, stairs, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),
     ...(heightsMode ? { roomFill: (id: string) => { const h = heights.find(x => x.room === id); return h ? heightColor(h.value, h.levelDefault) : undefined; } } : {}),
     heights: placed => heightItems(sol, heights, { mode: heightsMode, locale, k: kBucket, placed }),
-  }), [sol, urn, locale, ghost, plotShown, plot, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode]);
+  }), [sol, urn, locale, ghost, plotShown, plot, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode, stairs]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
   const traceLines = useMemo(() => mergeCollinear([...underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b }))), ...(plotShown ? plot.edges.map(([a, b]) => ({ a, b })) : [])]), [pages, plotShown, plot]);

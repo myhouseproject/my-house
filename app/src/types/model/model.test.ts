@@ -104,6 +104,11 @@ describe('building model – two storeys, roof, stair (E16-F01-S01)', async () =
   it('Geometry.Building: roofs, stairs, voids; kernel problems surface through the check', () => {
     const b = out('building') as { roofs: unknown[]; stairs: { risers: number }[]; voids: unknown[]; problems: KProblem[] };
     expect(b.roofs).toHaveLength(1); expect(b.stairs[0].risers).toBe(16); expect(b.voids).toHaveLength(1);
+    // 1.3.0: what the floor plan needs to draw the stair
+    const st = b.stairs[0] as unknown as { treads: unknown[]; treadTops_mm: number[]; walk: unknown[]; riser_mm: number };
+    expect(st.treads.length).toBeGreaterThan(10); expect(st.walk.length).toBeGreaterThanOrEqual(2); expect(st.riser_mm).toBeGreaterThan(150);
+    expect(st.treadTops_mm).toHaveLength(st.treads.length); expect(st.treadTops_mm[0]).toBeCloseTo(st.riser_mm, 0);
+    expect(contracts.get('Geometry.Building', '1.3.0')?.schema.safeParse(b).success).toBe(true);
     const narrow = applyCommand(model, c.component, 'model.putStair', { id: 'ST1', from: 'L0', to: 'L1', kind: 'straight', path: [[700, 900], [700, 2000]], width_mm: 700, going_mm: 260 });
     const b2 = computeOutput(model, { ...c.component, parts: narrow }, 'building', c.inputs) as { problems: KProblem[] };
     const ps = model.checks![0].run({ typeVersion: '1', componentId: 'model', workspace: 'demo', settings: {}, log: () => undefined }, narrow, { building: b2 });

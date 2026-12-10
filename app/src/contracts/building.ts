@@ -1,6 +1,6 @@
 // Building contracts: levels, level/building geometry, rooms, surfaces, semantic model.
 import { z } from 'zod';
-import { Localized, PayloadStatus, Polygon, Pt3, ReadingStatusSchema, type ReadingStatus, Urn, defineContract, keyBy, statusOfCollection, statusOfPayload, weakest } from './common';
+import { Localized, PayloadStatus, Polygon, Pt2, Pt3, ReadingStatusSchema, type ReadingStatus, Urn, defineContract, keyBy, statusOfCollection, statusOfPayload, weakest } from './common';
 
 const Rect4 = z.tuple([z.number(), z.number(), z.number(), z.number()]);   // minx, miny, maxx, maxy (mm)
 
@@ -117,10 +117,22 @@ export const GeometryBuildingSchemaV1_2 = GeometryBuildingSchemaV1_1.extend({
     buildup_mm: z.number().nonnegative().optional(), parapet_mm: z.number().nonnegative().optional(), parapetThickness_mm: z.number().positive().optional(),
   })).default([]),
 });
-export type GeometryBuilding = z.infer<typeof GeometryBuildingSchemaV1_2>;
-export const GeometryBuilding = defineContract({
+/** Geometry.Building@1.2.0 – kept registered for producers that declare the exact 1.2.0 version. */
+export const GeometryBuildingV1_2 = defineContract({
   id: 'Geometry.Building', version: '1.2.0', schema: GeometryBuildingSchemaV1_2, collection: 'levels', key: buildingKey, statusOf: buildingStatus,
   description: 'All storeys + roofs (kind, ridge direction, eave height, planes, flat-roof build-up and parapet) + stairs + voids in project coordinates.',
+});
+// 1.3.0 (additive, Building item 4): what a floor plan needs to draw a stair – the tread outlines bottom → top with
+// each tread's top above the storey's floor (mm, same order), the landings, the walking line (bottom → top) and the riser height (mm). All optional: without them a consumer draws the outline.
+export const GeometryBuildingSchemaV1_3 = GeometryBuildingSchemaV1_2.extend({
+  stairs: z.array(GeometryBuildingSchema.shape.stairs.removeDefault().element.extend({
+    treads: z.array(Polygon).optional(), treadTops_mm: z.array(z.number()).optional(), landings: z.array(Polygon).optional(), walk: z.array(Pt2).min(2).optional(), riser_mm: z.number().positive().optional(),
+  })).default([]),
+});
+export type GeometryBuilding = z.infer<typeof GeometryBuildingSchemaV1_3>;
+export const GeometryBuilding = defineContract({
+  id: 'Geometry.Building', version: '1.3.0', schema: GeometryBuildingSchemaV1_3, collection: 'levels', key: buildingKey, statusOf: buildingStatus,
+  description: 'All storeys + roofs (kind, ridge direction, eave height, planes, flat-roof build-up and parapet) + stairs (treads, landings, walking line) + voids in project coordinates.',
 });
 
 // ---------- RoomSet@1 ----------
