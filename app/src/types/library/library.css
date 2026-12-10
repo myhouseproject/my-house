@@ -89,3 +89,7 @@
 .lib-add__links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .lib-add__credit { margin-top: 4px; }
 .lib-source:has(+ .lib-licence) { border-bottom: 0; padding-bottom: 0; }
+.lib-tiles { display: flex; flex-direction: column; gap: 8px; }
+.lib-tiles__table { width: 100%; border-collapse: collapse; }
+.lib-tiles__table th { text-align: left; color: var(--ink-2); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.lib-tiles__table td { padding: 4px 6px; border-bottom: 1px solid var(--line-subtle); vertical-align: middle; }

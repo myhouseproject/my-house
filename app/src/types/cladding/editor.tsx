@@ -15,11 +15,11 @@ import { Button, StateView } from '../../sdk/ui/kit';
 import type { P, Piece } from '../../kernel/tiles';
 import { BUILTIN_PATTERNS, bboxOf, inShape } from '../../kernel/tiles';
 import type { SurfaceRec } from './engine';
-import { bandSpec, layoutAll, layoutOf, pointsOn, sameSurface, seedOf } from './engine';
+import { bandSpec, findProduct, fixturesOn, jointsNearFixtures, layoutAll, layoutOf, pointsOn, sameSurface, seedOf } from './engine';
 import { partsOf } from './compute';
 import type { BandDesign } from './model';
 import { CLADDING, FINISHES, OPTIONS } from './model';
-import { W, buildOverlay, buildScene, fromW, surfaceSnaps } from './scene';
+import { boxFor, buildOverlay, buildScene, fromWFor, surfaceSnaps, wFor } from './scene';
 import { optimiseReport, optimiseStart, planOptimiseAll } from './optimise';
 import { buildClChrome, type ClView } from './editor/chrome';
 import { ClProps, FOCUS_ATTR, propsSubtitle } from './editor/PropsPane';
@@ -42,6 +42,44 @@ function useStableFn<A extends unknown[], R>(fn: (...a: A) => R): (...a: A) => R
   const r = useRef(fn); r.current = fn;
   return useCallback((...a: A) => r.current(...a), []);
 }
+
+/** One surface drawn in every variant next to each other: same scale, same fixtures, the joints and cuts of each
+ *  variant (owner request 2026-12-10: compare 2–3 tile models and sizes for the floor and the walls at a glance). */
+function CompareBoard({ layouts, surface, surfaces, onSurface, products, inputs }: {
+  layouts: ReturnType<typeof layoutAll>['layouts']; surface: string; surfaces: { urn: string; name: string }[]; onSurface(urn: string): void;
+  products: Parameters<typeof buildScene>[3]['products']; inputs: EditorProps['inputs'];
+}) {
+  const cards = useMemo(() => layouts.map(l => {
+    const s = l.surfaces.find(x => x.rec.urn === surface);
+    if (!s) return null;
+    const fixtures = fixturesOn(s.rec, inputs), near = jointsNearFixtures(s.layout, fixtures, 40, s.rec.outline);
+    const pieces = s.layout?.bands.flatMap(b => b.pieces) ?? [];
+    const tile = s.design?.bands.map(b => findProduct(products, b.product)).find(Boolean);
+    const list = buildScene(s.rec, s.design, s.layout, { labels: false, products, fixtures, near });
+    return { l, s, list, near, pieces, tile, box: boxFor(s.rec, [350, 350, 350, 350]) };
+  }).filter(Boolean) as { l: (typeof layouts)[number]; s: (typeof layouts)[number]['surfaces'][number]; list: ReturnType<typeof buildScene>; near: ReturnType<typeof jointsNearFixtures>; pieces: Piece[]; tile?: { name: string }; box: [number, number, number, number] }[], [layouts, surface, products, inputs]);
+  const picks = surfaces.some(s => s.urn === surface) ? surfaces : [...surfaces, { urn: surface, name: layouts.flatMap(l => l.surfaces).find(x => x.rec.urn === surface)?.rec.name ?? surface }];
+  return <section className="cl-compare" aria-label="Variants side by side" data-testid="cl-compare">
+    <div className="cl-compare__head">
+      <h3 className="cl-view__title">Side by side</h3>
+      <label className="cl-compare__pick">Surface{' '}
+        <select value={surface} onChange={e => onSurface(e.target.value)} data-testid="cl-compare-surface">
+          {picks.map(s => <option key={s.urn} value={s.urn}>{s.name}</option>)}
+        </select>
+      </label>
+    </div>
+    <div className="cl-compare__grid" style={{ gridTemplateColumns: `repeat(${Math.min(cards.length, 3)}, minmax(0, 1fr))` }}>
+      {cards.map(c => <figure key={c.l.option.id} className="cl-compare__card" data-variant={c.l.option.id}>
+        <figcaption><b>{c.l.option.name !== c.l.option.id ? c.l.option.name : `Variant ${c.l.option.id}`}</b>
+          <span className="ds-hint">{c.tile ? `${c.tile.name} · ` : ''}{c.pieces.length} tiles · {c.pieces.filter(p => !p.full).length} cut · {c.pieces.filter(p => p.small).length} too narrow{c.near.length ? ` · ${c.near.length} joints close to fixtures` : ''}</span></figcaption>
+        <div className="cl-compare__canvas">
+          <CanvasView list={c.list} overlay={EMPTY_LIST} initialBox={c.box} refit="box" label={`Variant ${c.l.option.id}: ${c.s.rec.name}`} background={BG} />
+        </div>
+      </figure>)}
+    </div>
+  </section>;
+}
+const EMPTY_LIST = { layers: [] };
 
 export default function CladdingEditor(props: EditorProps) {
   const { component, inputs, dispatch } = props;
@@ -85,6 +123,7 @@ export default function CladdingEditor(props: EditorProps) {
   // service points and fixture axes projected on the surface (start point snaps)
   const surfacePoints = useMemo(() => (sel ? pointsOn(sel.rec, inputs) : []), [sel, inputs]);
   const snaps = useMemo(() => (sel ? surfaceSnaps(sel.rec, inputs) : { u: [], v: [] }), [sel, inputs]);
+  const fixtures = useMemo(() => (sel ? fixturesOn(sel.rec, inputs) : []), [sel, inputs]);
 
   // review: connected surfaces whose geometry changed since it was remembered
   const changed = useMemo(() => ctx.surfaces.filter(s => !s.free).map(s => ({ s, acc: part.accepted.find(a => a.urn === s.urn) })).filter(x => x.acc && x.acc.hash !== surfaceHash(x.s)), [ctx.surfaces, part.accepted]);
@@ -97,9 +136,10 @@ export default function CladdingEditor(props: EditorProps) {
     return { pieces: old.bands.flatMap(b => b.pieces), outline: acc.outline as SurfaceRec['outline'], label: 'before the change' };
   }, [showReview, sel, part.accepted, ctx]);
 
-  const list = useMemo(() => (sel ? buildScene(sel.rec, shownDesign, shownLayout, { labels, products: ctx.products, points: surfacePoints, ...(band ? { selectedBand: band.id } : {}), ...(hover ? { hover: hover.id } : {}), ...(ghost ? { ghost } : {}) }) : { layers: [] }), [sel, shownDesign, shownLayout, labels, ctx.products, band, hover, ghost, surfacePoints]);
+  const near = useMemo(() => jointsNearFixtures(shownLayout, fixtures, 40, sel?.rec.outline), [shownLayout, fixtures, sel?.rec.outline]);
+  const list = useMemo(() => (sel ? buildScene(sel.rec, shownDesign, shownLayout, { labels, products: ctx.products, points: surfacePoints, fixtures, near, ...(band ? { selectedBand: band.id } : {}), ...(hover ? { hover: hover.id } : {}), ...(ghost ? { ghost } : {}) }) : { layers: [] }), [sel, shownDesign, shownLayout, labels, ctx.products, band, hover, ghost, surfacePoints, fixtures, near]);
   const overlay = useMemo(() => (sel ? buildOverlay(sel.rec, pieceBand ? shownDesign?.bands.find(b => b.id === band?.id) : undefined, { guides: drag?.guides ?? [], dragging: !!drag, locale: 'en' }) : { layers: [] }), [sel, shownDesign, band, pieceBand, drag]);
-  const box = useMemo(() => { if (!sel) return null; const b = bboxOf(sel.rec.outline); return [b[0] - 450, -b[3] - 300, b[2] + 450, -b[1] + 450] as [number, number, number, number]; }, [sel?.rec.urn, sel?.rec.outline]); // eslint-disable-line react-hooks/exhaustive-deps
+  const box = useMemo(() => (sel ? boxFor(sel.rec) : null), [sel?.rec.urn, sel?.rec.outline]); // eslint-disable-line react-hooks/exhaustive-deps
   const fit = useStableFn(() => { if (box) { api.current?.fitBox(box); touched.current = false; } });
   useEffect(() => { setHover(undefined); }, [sel?.rec.urn, band?.id, options.active]);
   // arrival fit (architect m6): fit the surface to the VISIBLE canvas whenever the canvas area changes size (pane
@@ -194,7 +234,7 @@ export default function CladdingEditor(props: EditorProps) {
   // ───────── canvas pointer: start point drag with snaps, hover info, band pick ─────────
   const tolMm = () => 12 / (api.current?.view().k ?? 0.1);
   const snapTo = (w: P, shift: boolean): { origin: P; guides: { a: P; b: P; label?: string }[] } => {
-    const raw = fromW(w), tol = tolMm(), b = sel ? bboxOf(sel.rec.outline) : [0, 0, 0, 0];
+    const raw = fromWFor(sel?.rec ?? { kind: 'wall' })(w), tol = tolMm(), b = sel ? bboxOf(sel.rec.outline) : [0, 0, 0, 0];
     if (shift) return { origin: [r1(raw[0]), r1(raw[1])], guides: [] };
     const guides: { a: P; b: P; label?: string }[] = [];
     let u = raw[0], v = raw[1];
@@ -208,12 +248,12 @@ export default function CladdingEditor(props: EditorProps) {
     if (sv) { v = sv.at; guides.push({ a: [b[0] - 200, sv.at], b: [b[2] + 200, sv.at], label: sv.label }); }
     return { origin: [r1(u), r1(v)], guides };
   };
-  const onHandle = (p: CanvasPointer) => { if (!band || !pieceBand || !api.current) return false; const s = api.current.toScreen(W(band.origin)); return Math.hypot(s[0] - p.screen[0], s[1] - p.screen[1]) <= (p.touch ? 24 : 14); };
+  const onHandle = (p: CanvasPointer) => { if (!band || !pieceBand || !api.current) return false; const s = api.current.toScreen(wFor(sel?.rec ?? { kind: 'wall' })(band.origin)); return Math.hypot(s[0] - p.screen[0], s[1] - p.screen[1]) <= (p.touch ? 24 : 14); };
   const onPointer = useStableFn((kind: 'down' | 'move' | 'up' | 'cancel' | 'hover', p: CanvasPointer) => {
     if (!sel) return;
     if (kind === 'down') {
       if (!readOnly && onHandle(p)) { frame?.beginInteraction(); setDrag({ origin: band!.origin, guides: [] }); return; }
-      const v = fromW(p.world)[1], hit = sel.design?.bands.find(b => b.from_mm <= v && b.to_mm > v);
+      const v = fromWFor(sel.rec)(p.world)[1], hit = sel.design?.bands.find(b => b.from_mm <= v && b.to_mm > v);
       if (hit) setBandId(hit.id);
       if (!selected) props.select([sel.rec.urn]);
       return;
@@ -226,7 +266,7 @@ export default function CladdingEditor(props: EditorProps) {
     }
     if (kind === 'hover') {
       if (Number.isNaN(p.world[0])) { setHover(undefined); return; }
-      const w = fromW(p.world);
+      const w = fromWFor(sel?.rec ?? { kind: 'wall' })(p.world);
       const pc = shownLayout?.bands.flatMap(b => b.pieces).find(x => inShape(w, x.shape));
       if (pc?.id !== hover?.id) setHover(pc);
     }
@@ -251,7 +291,7 @@ export default function CladdingEditor(props: EditorProps) {
     const area = root.current?.closest('.ev2-canvas') as HTMLElement | null, el = root.current;
     let a: { x: number; y: number; width: number; height: number } | null = null;
     if (area && el && api.current && sel && selected && view === 'drawing' && !drag) {
-      const pts = sel.rec.outline.map(p => api.current!.toScreen(W(p)));
+      const pts = sel.rec.outline.map(p => api.current!.toScreen(wFor(sel.rec)(p)));
       const off = el.getBoundingClientRect(), ar = area.getBoundingClientRect();
       const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
       const x0 = Math.max(0, Math.min(...xs)), y0 = Math.max(0, Math.min(...ys)), x1 = Math.min(off.width, Math.max(...xs)), y1 = Math.min(off.height, Math.max(...ys));
@@ -336,6 +376,8 @@ export default function CladdingEditor(props: EditorProps) {
   </div>;
   let body;
   if (view === 'variants') body = <VariantsView layouts={layouts} active={options.active} readOnly={readOnly} maxed={options.options.length >= MAX_OPTIONS} next={nextVariant}
+    compare={layouts.length > 1 && sel ? <CompareBoard layouts={layouts} surface={sel.rec.urn} surfaces={active?.surfaces.filter(s => s.design).map(s => ({ urn: s.rec.urn, name: s.rec.name })) ?? []}
+      onSurface={urn => selectSurface(urn)} products={ctx.products} inputs={inputs} /> : undefined}
     onActivate={activate} onDuplicate={duplicate} onRename={(id, name) => run('cladding.option.rename', { id, name }, `Rename variant ${id}`)}
     onDelete={id => { run('cladding.option.delete', { id }, `Delete variant ${id}`); report(`Variant ${id} deleted.`); }} />;
   else if (view === 'quantities') body = <QuantitiesView layout={active} />;
@@ -347,7 +389,9 @@ export default function CladdingEditor(props: EditorProps) {
       cursor={drag ? 'grabbing' : 'default'} panOnDrag={panOnDrag} />
     <div className="cl-legend" aria-hidden="true">
       <span><i className="full" />full tile</span><span><i className="cut" />cut tile</span><span><i className="hatch" />too narrow</span><span><i className="ring" />start point</span>
+      {fixtures.length > 0 && <span><i className="fixture" />fixture</span>}{near.length > 0 && <span><i className="near" />joint close to an edge</span>}
     </div>
+    {near.length > 0 && <div className="cl-near" role="note" data-testid="cl-near"><b>Joints close to fixture edges:</b> {near.map(j => `${j.label} ${j.edge} ${j.gap_mm} mm`).join(' · ')}. Move the start point so the joint meets the edge or clears it.</div>}
     {!sel.design && <div className="cl-hint">{sel.rec.name} has no finish yet – lay tiles in Properties or pick a product in the Catalog.</div>}
   </>;
   const counts = sel?.layout ? sel.layout.bands.flatMap(b => b.pieces) : [];

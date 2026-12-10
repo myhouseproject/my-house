@@ -12,6 +12,9 @@
 .cl-root .cl-legend i.cut{background:#F5D9A6}
 .cl-root .cl-legend i.hatch{background:repeating-linear-gradient(45deg,#F3B4AA 0 3px,#B42318 3px 4px)}
 .cl-root .cl-legend i.ring{width:10px;height:10px;border-radius:50%;background:#1E4E8C;border-color:#1E4E8C}
+.cl-root .cl-legend i.fixture{background:var(--info-bg);border-color:var(--info-fg)}
+.cl-root .cl-legend i.near{background:var(--warning-fg);border-color:var(--warning-fg)}
+.cl-root .cl-near{position:absolute;left:10px;right:10px;bottom:64px;background:var(--warning-bg);border:1px solid var(--warning-line);color:var(--warning-fg);border-radius:var(--radius-control);padding:6px 10px}
 .cl-root .cl-hint{position:absolute;top:56px;left:50%;transform:translateX(-50%);max-width:80%;background:var(--surface, #fff);color:var(--ink, #111827);border:1px solid var(--line-strong, #9CA3AF);border-radius:6px;padding:6px 10px;font-size:13px;pointer-events:none}
 .cl-view{padding:16px 20px;display:flex;flex-direction:column;gap:12px;max-width:1040px}
 .cl-view__title{margin:0;font-size:16px;font-weight:600}
@@ -42,3 +45,12 @@
 .cl-props .cl-facts{margin:8px var(--s-5, 24px)}
 .cl-props .cl-facts .ds-props__title{margin:0 0 6px;font-size:13px}
 .cl-props > .ds-state{margin:12px}
+.cl-compare{margin:16px 0 20px}
+.cl-compare__head{display:flex;align-items:baseline;gap:16px;margin-bottom:8px}
+.cl-compare__pick{color:var(--ink-2)}
+.cl-compare__pick select{font:inherit;padding:3px 6px;border:1px solid var(--control-border);border-radius:var(--radius-control);background:var(--surface)}
+.cl-compare__grid{display:grid;gap:12px}
+.cl-compare__card{margin:0;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);overflow:hidden;display:flex;flex-direction:column}
+.cl-compare__card figcaption{padding:8px 10px;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line)}
+.cl-compare__canvas{position:relative;aspect-ratio:4/3}
+.cl-compare__canvas > *{position:absolute;inset:0}

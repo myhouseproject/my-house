@@ -39,7 +39,7 @@ export function sheetFacts(text: string, fileName = ''): SheetFacts {
 }
 
 export interface IfcFacts { name?: string; manufacturer?: string; sku?: string; ifcClass?: string; size_mm?: { w?: number; d?: number; h?: number }; lengthUnit: number }
-const IFC_CLASSES = /^IFC(FURNITURE|FURNISHINGELEMENT|SANITARYTERMINAL|ELECTRICAPPLIANCE|LIGHTFIXTURE|DOOR|WINDOW|BUILDINGELEMENTPROXY|SYSTEMFURNITUREELEMENT|FLOWTERMINAL)$/;
+const IFC_CLASSES = /^IFC(COVERING|PLATE|FURNITURE|FURNISHINGELEMENT|SANITARYTERMINAL|ELECTRICAPPLIANCE|LIGHTFIXTURE|DOOR|WINDOW|BUILDINGELEMENTPROXY|SYSTEMFURNITUREELEMENT|FLOWTERMINAL)$/;
 const unq = (s: string | undefined) => (s && s !== '$' ? s.replace(/^'|'$/g, '').replace(/\\X2\\([0-9A-F]+)\\X0\\/gi, (_m, h: string) => String.fromCharCode(...(h.match(/.{4}/g) ?? []).map(x => parseInt(x, 16)))).replace(/''/g, "'") : undefined);
 /** Name, maker, code and overall sizes from an IFC (STEP) file of one product – as BIM portals hand them out. Reads
  *  the first furnishing / sanitary / appliance element, the length unit, quantities (Width, Depth, Height, Length)
@@ -58,7 +58,7 @@ export function ifcFacts(step: string): IfcFacts {
   const sizes: { w?: number; d?: number; h?: number } = {};
   const put = (k: string, v: number | undefined) => {
     if (v === undefined || !(v > 0)) return;
-    const mm = Math.round(v * lengthUnit), key = /^(overall)?width$/i.test(k) ? 'w' : /^(overall)?depth$/i.test(k) ? 'd' : /^(overall)?height$/i.test(k) ? 'h' : /^length$/i.test(k) ? 'w' : undefined;
+    const mm = Math.round(v * lengthUnit), key = /^(overall)?width$/i.test(k) ? 'w' : /^(overall)?depth$/i.test(k) ? 'd' : /^(overall)?height$/i.test(k) ? 'h' : /^length$/i.test(k) ? (sizes.w ? (sizes.d ? undefined : 'd') : 'w') : undefined;
     if (key && !sizes[key as 'w']) sizes[key as 'w'] = mm;
   };
   for (const e of ents.values()) {
@@ -97,4 +97,41 @@ export function uploadProduct(o: {
       ? { kind: 'external', provider: o.portal ?? 'BIM portal', channel: 'bim', licence: { ...LICENCES.bim }, fetchedAt: new Date().toISOString().slice(0, 10) }
       : { kind: 'local', channel: 'upload', licence: { ...LICENCES.file } },
   } as Product;
+}
+
+/** Tile size from a file name, as tile makers and shops name their downloads: "Calacatta_120x120.jpg",
+ *  "60 x 120 cm.ifc", "59,8x119,8", "1197x597_mm.zip". Without a unit: decimals or both ≤ 200 → cm, else mm. */
+export function tileSizeFromName(name: string): { w: number; h: number } | undefined {
+  const base = name.replace(/\.[a-z0-9]{2,5}$/i, '');
+  const m = /(?<![\d.,])(\d{1,4}(?:[.,]\d{1,2})?)\s*[x×X*]\s*(\d{1,4}(?:[.,]\d{1,2})?)(?![\d])(?:\s*[x×X*]\s*\d{1,2}(?:[.,]\d{1,2})?)?\s*(mm|cm)?/i.exec(base);
+  if (!m) return undefined;
+  const a = Number(m[1].replace(',', '.')), b = Number(m[2].replace(',', '.'));
+  const unit = m[3]?.toLowerCase() ?? (/[.,]/.test(m[1] + m[2]) || (a <= 200 && b <= 200) ? 'cm' : 'mm');
+  const f = unit === 'cm' ? 10 : 1, w = Math.round(a * f), h = Math.round(b * f);
+  return w >= 20 && h >= 20 && w <= 4000 && h <= 4000 ? { w, h } : undefined;
+}
+
+/** Tile face size from sheet / IFC sizes: the two largest of width, depth, height (the smallest is the thickness). */
+export function tileFromSizes(s: { w?: number; d?: number; h?: number } | undefined): { w: number; h: number } | undefined {
+  const v = [s?.w, s?.d, s?.h].filter((x): x is number => !!x && x > 0).sort((a, b) => b - a);
+  return v.length >= 2 && v[1] >= 20 ? { w: v[1], h: v[0] } : undefined;
+}
+
+/** One tile model from the files that share a name stem (a photo and its IFC / PDF sheet), size from the name first. */
+export interface TileDraft { key: string; name: string; files: { name: string; kind: UploadKind }[]; tile?: { w: number; h: number }; manufacturer?: string; sku?: string }
+export const fileStem = (name: string) => name.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+export function tileDrafts(files: readonly { name: string; facts?: SheetFacts | IfcFacts }[]): TileDraft[] {
+  const by = new Map<string, TileDraft>();
+  for (const f of files) {
+    const kind = uploadKind(f.name);
+    if (kind === 'unknown' || kind === 'gltf' || kind === 'obj') continue;
+    const key = fileStem(f.name);
+    const d = by.get(key) ?? { key, name: f.name.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').trim(), files: [] };
+    d.files.push({ name: f.name, kind });
+    d.tile ??= tileSizeFromName(f.name) ?? tileFromSizes(f.facts?.size_mm);
+    if (f.facts?.manufacturer) d.manufacturer ??= f.facts.manufacturer;
+    if (f.facts?.sku) d.sku ??= f.facts.sku;
+    by.set(key, d);
+  }
+  return [...by.values()];
 }

@@ -3,7 +3,7 @@
 //                    rename, delete – replaces the host's old options bar;
 //   QuantitiesView   what to order for the active variant: quantity with unit, waste %, packs, cost;
 //   CutsView         the cut list of the surface on the drawing (narrow cuts first) – "Check cuts".
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Piece } from '../../../kernel/tiles';
 import { Button, CatalogGrid, Input, ListRows, Select, type ListGroup } from '../../../sdk/ui/kit';
 import type { OptionLayout, ProductRec } from '../engine';
@@ -15,8 +15,10 @@ const fmt = (x: number, d = 2) => x.toLocaleString('en-GB', { maximumFractionDig
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const pln = (x: number) => `${Math.round(x).toLocaleString('en-GB')} PLN`;
 
-export function VariantsView({ layouts, active, readOnly, maxed, next, onActivate, onDuplicate, onRename, onDelete }: {
+export function VariantsView({ layouts, active, readOnly, maxed, next, onActivate, onDuplicate, onRename, onDelete, compare }: {
   layouts: OptionLayout[]; active: string; readOnly: boolean; maxed: boolean; next: string;
+  /** Drawings of one surface in every variant, side by side (owner request 2026-12-10). */
+  compare?: ReactNode;
   onActivate(id: string): void; onDuplicate(): void; onRename(id: string, name: string): void; onDelete(id: string): void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -47,6 +49,7 @@ export function VariantsView({ layouts, active, readOnly, maxed, next, onActivat
         </button>;
       })}
     </div>
+    {compare}
     <div className="cl-acts">
       <Button size="sm" disabled={readOnly || maxed} title={maxed ? 'A part holds at most 8 variants.' : undefined} data-testid="variant-duplicate" onClick={onDuplicate}>Duplicate variant {active} as {next}</Button>
       <RenameVariant key={cur.option.id} id={cur.option.id} name={cur.option.name} readOnly={readOnly} onRename={onRename} />
