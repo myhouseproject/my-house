@@ -76,10 +76,10 @@ export const TEMPLATES: TemplateDef[] = [
     edges: [['docs', 'site']],
   },
   {
-    id: 'one-room', focus: 'room',
+    id: 'one-room', focus: 'plan',   // usability round 2: open the drawing ("Room by size" waits on the empty plan), not an empty room sheet
     title: { pl: 'Tylko jedno pomieszczenie', en: 'One room only' },
     lead: { pl: 'Remontujesz jedno pomieszczenie – pomiar i karta pomieszczenia.', en: 'Renovating one room – survey and a room sheet.' },
-    next: { pl: 'Następny krok: zmierz ściany w „Inwentaryzacji pomieszczenia”.', en: 'Next step: measure the walls in “Room survey”.' },
+    next: { pl: 'Następny krok: wpisz wymiary pomieszczenia (szerokość × długość w świetle) albo narysuj ściany.', en: 'Next step: type the room’s inside size (width × length) or draw the walls.' },
     nodes: [
       { key: 'survey', type: 'myhouse.survey', name: { pl: 'Inwentaryzacja pomieszczenia', en: 'Room survey' } },
       { key: 'plan', type: 'myhouse.floorplan', name: { pl: 'Rzut pomieszczenia', en: 'Room plan' } },

@@ -21,6 +21,14 @@ export function bindUndo(rt: ProjectRuntime, t: T): () => void {
   return () => { if (id) stepChangeset(rt, t, 'undo', id); };
 }
 
+/** Undo for a step made of several changesets (create an item, connect it, add the Catalog): undoes, newest first,
+ *  every changeset recorded since the undo stack had `from` entries. */
+export function bindUndoSince(rt: ProjectRuntime, t: T, from: number): () => void {
+  const undo = rt.getSnapshot().undo;
+  const ids = (undo.length > from ? undo.slice(from) : undo.slice(-1)).map(c => c.id).reverse();
+  return () => { for (const id of ids) stepChangeset(rt, t, 'undo', id); };
+}
+
 /** Ctrl K / keyboard Undo-Redo for a route: per part in an editor, project-wide elsewhere. */
 export function stepRoute(rt: ProjectRuntime, t: T, route: { page: string; ws?: string; id?: string }, dir: 'undo' | 'redo'): void {
   say(t, scopedStep(rt as never, route, dir, partNamer(rt, t('undo.projectPart' as never))));

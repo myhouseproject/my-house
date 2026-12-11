@@ -21,7 +21,7 @@ const contractId = (c: string) => c.split('@')[0];
 export interface NewRoomPlan { commands: Cmd[]; tool: ComponentId; plan: ComponentId; name: string; label: string }
 
 /** Create a room of a kind: unique name ("Kitchen", "Kitchen 2"…), folder, own floor plan, tool, connectors. */
-export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: RoomKind, names: { room: string; walls: string; label: string }): NewRoomPlan {
+export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: RoomKind, names: { room: string; walls: string; label: string; catalog?: string }): NewRoomPlan {
   const ws = state.workspace.id;
   const live = Object.values(state.components).filter(c => !c.component.lifecycle.deleted);
   const takenNames = new Set([...live.map(c => c.component.name), ...state.workspace.folders.map(f => f.name)]);
@@ -44,8 +44,38 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: R
     const connector: Connector = { id: `c-${inp.name}`, target: { port: inp.name }, source: { component: plan, port: out.name }, policy: 'live' };
     commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: connector as unknown as Json } });
   }
+  commands.push(...catalogWiring(state, registry, tool, kind.tool, names.catalog ?? 'Catalog', ids));
   return { commands, tool, plan, name, label: names.label.replace('{room}', name) };
 }
+
+/** Usability round 2: tiles, fixtures and units come from the workspace's Catalog. First-time testers met an empty
+ *  tile list ("Nothing matches") because a new workspace has no Catalog until someone finds "Start with the basic
+ *  catalog" on another page. A new item that takes products is wired to the workspace's Catalog, and the Catalog is
+ *  created (with the basic products) when there is none. Pure: commands for the same changeset. */
+export function catalogWiring(state: ProjectState, registry: TypeRegistry, item: ComponentId, itemType: string, catalogName: string, taken?: Set<string>): Cmd[] {
+  const ws = state.workspace.id;
+  const libOut = registry.get(LIBRARY)?.manifest.ports.outputs ?? [];
+  // products only: wall types and patterns have built-in defaults, and a floor plan should not change under the person
+  const inputs = (registry.get(itemType)?.manifest.ports.inputs ?? []).filter(i => libOut.some(o => o.name === 'products' && contractId(o.contract) === contractId(i.contract)));
+  if (!inputs.length || itemType === LIBRARY) return [];
+  const commands: Cmd[] = [];
+  let lib = Object.values(state.components).find(c => !c.component.lifecycle.deleted && c.component.type.id === LIBRARY)?.component.id;
+  if (!lib) {
+    const ids = taken ?? new Set(Object.keys(state.components));
+    let id = slug(catalogName); for (let i = 2; ids.has(id); i++) id = `${slug(catalogName)}-${i}`; ids.add(id);
+    lib = id;
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type: LIBRARY, name: catalogName } });
+  }
+  const used = new Set(state.components[item]?.component.connectors.map(k => k.target.port) ?? []);
+  for (const inp of inputs) {
+    if (used.has(inp.name)) continue;
+    const out = libOut.find(o => contractId(o.contract) === contractId(inp.contract))!;
+    const connector: Connector = { id: `c-${inp.name}`, target: { port: inp.name }, source: { component: lib, port: out.name }, policy: inp.defaultPolicy ?? 'live' };   // the input's own refresh (kitchen, costs… pin prices)
+    commands.push({ type: 'core.connect', target: `${ws}/${item}`, payload: { connector: connector as unknown as Json } });
+  }
+  return commands;
+}
+const LIBRARY = 'myhouse.library';
 
 /** Does the room's own floor plan have anything drawn yet? */
 export function planIsEmpty(state: ProjectState, plan: ComponentId): boolean {

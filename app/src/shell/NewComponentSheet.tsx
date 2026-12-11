@@ -1,6 +1,6 @@
 // New component: 3-step sheet Type → Inputs → Details (ux.md §4.6, E01-F04-S03). Every step except Type is
 // skippable; the Inputs step preselects the single obvious source per port by contract compatibility.
-import { bindUndo } from './undoBind';
+import { bindUndo, bindUndoSince } from './undoBind';
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
 import { connectReason } from '../core/runtime';
@@ -18,7 +18,7 @@ import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
-import { planNewRoom } from './rooms/plan';
+import { catalogWiring, planNewRoom } from './rooms/plan';
 import type { StringKey } from './i18n';
 
 type Choice = Record<string, string>; // port → 'componentId::port' | ''
@@ -53,7 +53,7 @@ export function NewComponentSheet() {
       if (preset?.ws && state0?.workspace.id !== preset.ws) await runtime.openWorkspace(preset.ws);
       const state = runtime.getSnapshot().current;
       if (!state) throw new Error(t('new.workspaceFirst'));
-      const p = planNewRoom(state, registry, kind, { room: t(`room.k.${kind.id}` as StringKey), walls: t('room.wallsItem', { room: '{room}' }), label: t('room.created', { room: '{room}' }) });
+      const p = planNewRoom(state, registry, kind, { room: t(`room.k.${kind.id}` as StringKey), walls: t('room.wallsItem', { room: '{room}' }), label: t('room.created', { room: '{room}' }), catalog: t('cat.title') });
       runtime.transact(p.label, p.commands as never);
       rememberRecentItem(cardId);
       toast({ text: p.label, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
@@ -110,6 +110,7 @@ export function NewComponentSheet() {
     setBusy(true);
     try {
       if (preset.ws && ws?.id !== preset.ws) await runtime.openWorkspace(preset.ws);
+      const undoFrom = runtime.getSnapshot().undo.length;
       const id: ComponentId = runtime.createComponent({ type, name: name.trim(), folder: folder || undefined });
       for (const [port, v] of Object.entries(choice)) {
         if (!v) continue;
@@ -119,6 +120,12 @@ export function NewComponentSheet() {
         if (chk.ok) runtime.connect(req);
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
+      // usability round 2: when the workspace has no Catalog yet, an item that takes products gets one (with the basic
+      // products) and uses it. With a Catalog present, the source picker above already offered it (and "None" stays None).
+      { const st = runtime.getSnapshot().current;
+        const hasLib = !!st && Object.values(st.components).some(c => !c.component.lifecycle.deleted && c.component.type.id === 'myhouse.library');
+        if (st && !hasLib) { const cmds = catalogWiring(st, registry, id, type, t('cat.title')).filter(c => c.type !== 'core.connect' || !choice[((c.payload as { connector: { target: { port: string } } }).connector.target.port)]);
+          if (cmds.length) runtime.transact(t('cat.created'), cmds as never); } }
       if (preset.consumer) {
         const out = plugin.manifest.ports.outputs.find(o => contractsCompatible(o.contract, preset.consumer!.contract));
         const req = { target: { component: preset.consumer.component, port: preset.consumer.port }, source: { component: id, port: out?.name ?? '' } };
@@ -127,7 +134,7 @@ export function NewComponentSheet() {
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
       rememberRecentItem(type);
-      toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
+      toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: bindUndoSince(runtime, t, undoFrom) } });
       preset.onCreated?.(id);
       close();
       const wsId = preset.ws ?? runtime.getSnapshot().current?.workspace.id;
