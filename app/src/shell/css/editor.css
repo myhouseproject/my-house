@@ -212,10 +212,11 @@
    labels stay as accessible names (visually hidden) and as tooltips. The shell sets .is-editor on .sh-app (S1b's rail
    markup is unchanged; logged in INTERFACE_REQUESTS "host-canvas"). Phones have their own shell. ---- */
 .sh-app.is-editor { --rail-w: var(--rail-w-editor); }
-.sh-app.is-editor .sh-rail { padding: 6px 4px; }
-.sh-app.is-editor .sh-rail__item { padding: 10px 0; min-height: 40px; justify-content: center; }
-.sh-app.is-editor .sh-rail__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.sh-app.is-editor .sh-rail__group { margin-top: 4px; padding-top: 6px; }
+.sh-app.is-editor .sh-rail:not(.is-peek) { padding: 6px 4px; }
+.sh-app.is-editor .sh-rail:not(.is-peek) .sh-rail__item { justify-content: center; padding: 10px 0; min-height: 40px; }
+.sh-app.is-editor .sh-rail:not(.is-peek) .sh-rail__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sh-app.is-editor .sh-rail__expand { display: flex; }
+.sh-app.is-editor .sh-rail:not(.is-peek) .sh-rail__group { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 4px 0; padding: 4px 0; }
 /* the empty-part strip floats over the empty canvas (never takes canvas height) */
 .ev2-notice { position: absolute; top: var(--s-3); left: var(--s-3); right: var(--s-3); z-index: 14; display: flex; justify-content: center; pointer-events: none; }
 .ev2-notice > * { pointer-events: auto; max-width: 100%; box-sizing: border-box; border: 1px solid var(--accent-line); border-radius: var(--radius-card); box-shadow: var(--float-shadow); }

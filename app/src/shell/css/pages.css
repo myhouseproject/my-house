@@ -417,3 +417,12 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-rs-brief { display: grid; gap: 8px; }
 .sh-rs-brief__draft { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line-subtle); border-radius: var(--radius-card); }
 .sh-rs-brief__draft ul { margin: 0; padding-left: 1.2em; }
+
+/* Help page (usability round 1) */
+.sh-help__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sh-help__list li { display: flex; gap: 12px; align-items: flex-start; }
+.sh-help__list p { margin: 2px 0 0; }
+.sh-help__icon { flex: none; display: grid; place-items: center; width: 32px; aspect-ratio: 1; border-radius: var(--radius-control); background: var(--accent-tint); color: var(--accent-strong); }
+.sh-help__jobs { margin: 0; display: grid; gap: 10px; }
+.sh-help__jobs dt { font-weight: 600; }
+.sh-help__jobs dd { margin: 2px 0 0; color: var(--ink-2); }

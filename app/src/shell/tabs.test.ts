@@ -3,7 +3,7 @@ import { MAX_PER_PROJECT, MAX_TABS, activateTab, openParts, closeTab, emptyTabs,
 
 const tab = (i: number, ws = 'a') => ({ ws, id: `c${i}`, name: `C${i}`, type: 'myhouse.survey' });
 describe('component tabs (E01-F01-S03)', () => {
-  it('max 5 per project: the 6th evicts that project\'s least recently used unpinned part', () => {
+  it('past MAX_PER_PROJECT the next one evicts that project\'s least recently used unpinned part', () => {
     let s = emptyTabs();
     for (let i = 0; i < MAX_PER_PROJECT; i++) s = openTab(s, tab(i), i).state;
     s = openTab(s, tab(0, 'b'), 50).state;                 // another project is untouched
@@ -14,8 +14,9 @@ describe('component tabs (E01-F01-S03)', () => {
     expect(r.state.tabs.filter(x => x.ws === 'a')).toHaveLength(MAX_PER_PROJECT);
     expect(r.state.tabs.some(x => x.ws === 'b')).toBe(true);
     // stable order: the order of opening, the newcomer last
-    expect(openParts(r.state, 'a').map(x => x.id)).toEqual(['c0', 'c2', 'c3', 'c4', 'c99']);
-    expect(openParts(activateTab(r.state, 'a/c0', 300), 'a').map(x => x.id)).toEqual(['c0', 'c2', 'c3', 'c4', 'c99']);
+    const order = ['c0', ...Array.from({ length: MAX_PER_PROJECT - 2 }, (_, i) => `c${i + 2}`), 'c99'];
+    expect(openParts(r.state, 'a').map(x => x.id)).toEqual(order);
+    expect(openParts(activateTab(r.state, 'a/c0', 300), 'a').map(x => x.id)).toEqual(order);
   });
   it('never evicts a part with unfinished work; refuses when every candidate has some', () => {
     let s = emptyTabs();
@@ -29,16 +30,16 @@ describe('component tabs (E01-F01-S03)', () => {
     expect(all.state.tabs.some(x => x.id === 'c51')).toBe(false);
     expect(all.state.tabs).toHaveLength(MAX_PER_PROJECT);
   });
-  it('max 12 overall: the 13th evicts the least recently used unpinned tab', () => {
+  it('past MAX_TABS overall the next one evicts the least recently used unpinned tab', () => {
     let s = emptyTabs();
-    for (let i = 0; i < MAX_TABS; i++) s = openTab(s, tab(i % 4, 'w' + Math.floor(i / 4)), i).state;
+    for (let i = 0; i < MAX_TABS; i++) s = openTab(s, tab(i % 4, 'w' + Math.floor(i / 4)), i).state;   // 4 per workspace
     expect(s.tabs).toHaveLength(MAX_TABS);
     s = togglePinTab(s, 'w0/c0');
     s = activateTab(s, 'w0/c2', 100);
-    const r = openTab(s, tab(0, 'w9'), 200);
+    const r = openTab(s, tab(0, 'wnew'), 200);
     expect(r.evicted && tabKey(r.evicted)).toBe('w0/c1');   // w0/c0 pinned, w0/c1 oldest
     expect(r.state.tabs).toHaveLength(MAX_TABS);
-    expect(r.state.active).toBe('w9/c0');
+    expect(r.state.active).toBe('wnew/c0');
   });
   it('legacy overall check', () => {
     let s = emptyTabs();

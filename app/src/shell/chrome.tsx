@@ -13,10 +13,9 @@ import { ext } from './rt';
 import { CommandSearch, shellActions } from './overlays';
 import { NotificationsMenu } from './notify/NotificationsMenu';
 import { notify, saveStatus } from './notify/notify';
-import { PART_GROUPS, partGroup, railLabel, partState, PART_STATE_GLYPH, type PartStateInfo } from './parts';
-import { openParts, tabKey, type Tab } from './tabs';
+import { PART_GROUPS, partGroup, partState, PART_STATE_GLYPH, type PartStateInfo } from './parts';
 import { useOpenParts, useSwitchPart } from './TabBar';
-import { TAB_MIME } from './editor/SplitHost';
+import type { Component } from '../core/model';
 import { localeTag } from './format';
 import type { StringKey } from './i18n';
 
@@ -110,84 +109,102 @@ function MenuButton({ label, groups, className, children, ariaLabel, testid, ali
 export function stateLabel(t: ReturnType<typeof useShell>['t'], s: PartStateInfo): string {
   return s.state === 'to-fix' ? t('state.toFix', { n: s.n }) : t(`state.${s.state}` as StringKey);
 }
-function shortLabel(typeName: (id: string) => string, typeId: string): string {
-  return railLabel(typeId, typeName(typeId));
-}
 
 // ---------- left rail ----------
+/** The sidebar's one rule (usability round 1, 2026-12-11): it shows WHAT you work on – Home, Workspaces and, beneath
+ *  Workspaces, the open workspace with ALL its items by name, in a stable order. It never adds, drops or reorders items
+ *  by itself (the old "5 recently opened parts" list did, and first-time testers lost track). What you DO with an item
+ *  lives in the editor's toolbar; properties of the selection live in the right panel. On pages the sidebar is wide and
+ *  labelled; while an editor is open it is a 48 px icon strip (the canvas needs the room, host-canvas gate) whose
+ *  first button opens the same labelled sidebar over the canvas. */
+export function railItems(cur: { components: Record<string, { component: Component }> } | null | undefined): Component[] {
+  if (!cur) return [];
+  const order = (typeId: string) => PART_GROUPS.indexOf(partGroup(typeId));
+  return Object.values(cur.components).map(c => c.component).filter(c => !c.lifecycle.deleted)
+    .sort((a, b) => order(a.type.id) - order(b.type.id) || a.name.localeCompare(b.name));
+}
+
 export function Rail() {
-  const { t, route, snap, prefsState, navigate, typeName } = useShell();
+  const { t, route, snap, navigate } = useShell();
   const active = railKey(route);
   const cur = snap.current;
-  const parts = cur ? openParts(prefsState.tabs, cur.workspace.id).filter(p => cur.components[p.id] && !cur.components[p.id].component.lifecycle.deleted) : [];
-  const { go, close, promptEl } = useOpenParts();
-  const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number; el: HTMLElement } | null>(null);
+  const items = railItems(cur);
+  const { switchTo, promptEl } = useOpenParts();
+  const [ctx, setCtx] = useState<{ id: string; name: string; x: number; y: number; el: HTMLElement } | null>(null);
+  const [peek, setPeek] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  const go = (id: string) => { if (cur) switchTo(cur.workspace.id, id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {}); };
 
-  // Alt 1…5 switches between the open parts; Ctrl W closes the current one (where the browser lets us)
+  // the over-the-canvas sidebar closes on navigation, Escape and a click outside
+  useEffect(() => { setPeek(false); }, [route.page, route.page === 'component' ? route.id : '', route.page === 'workspace' ? route.ws : '']); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!peek) return;
+    const out = (e: MouseEvent) => { if (!navRef.current?.contains(e.target as Node)) setPeek(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPeek(false); navRef.current?.querySelector<HTMLElement>('[data-testid="rail-expand"]')?.focus(); } };
+    addEventListener('mousedown', out); addEventListener('keydown', key);
+    return () => { removeEventListener('mousedown', out); removeEventListener('keydown', key); };
+  }, [peek]);
+
+  // Alt 1…5 opens the first five items of the open workspace
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^[1-5]$/.test(e.key)) {
-        const tab = parts[Number(e.key) - 1];
-        if (tab) { e.preventDefault(); go(tab); }
-      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'w' && route.page === 'component') {
-        const tab = parts.find(p => p.id === route.id);
-        if (tab) { e.preventDefault(); close(tab); }
+        const it = items[Number(e.key) - 1];
+        if (it) { e.preventDefault(); go(it.id); }
       }
     };
     addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey);
   });
 
-  const item = (key: string, icon: string, label: string, to: string, testid: string) => (
-    <a key={key} href={to} className={cx('sh-rail__item', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} title={label}>
-      <span className="sh-rail__icon"><Icon d={icon} size={20} /></span>
+  const item = (key: string, icon: ReactNode, label: string, to: string, testid: string, extra?: { sub?: boolean; onClick?: (e: React.MouseEvent) => void; onContextMenu?: (e: React.MouseEvent<HTMLAnchorElement>) => void; badge?: ReactNode; sr?: string }) => (
+    <a key={key} href={to} className={cx('sh-rail__item', extra?.sub && 'sh-rail__sub', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} title={label}
+      onClick={extra?.onClick} onContextMenu={extra?.onContextMenu}>
+      <span className="sh-rail__icon">{icon}{extra?.badge}</span>
       <span className="sh-rail__label">{label}</span>
+      {extra?.sr && <span className="sh-sr">{extra.sr}</span>}
     </a>
   );
+  const plain = (e: React.MouseEvent) => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey;
   return (
-    <nav className="sh-rail" aria-label={t('rail.main')} data-f6-region="rail">
-      {item('home', I.home, t('shell.home'), href(R.home()), 'rail-home')}
-      {item('projects', I.browse, t('shell.projects'), href(R.projects()), 'rail-projects')}
-      {item('catalog', I.library, t('shell.catalog'), href(R.catalog()), 'rail-catalog')}
+    <nav ref={navRef} className={cx('sh-rail', peek && 'is-peek')} aria-label={t('rail.main')} data-f6-region="rail">
+      <button type="button" className="sh-rail__item sh-rail__expand" data-testid="rail-expand" aria-expanded={peek}
+        title={peek ? t('rail.hideNames') : t('rail.showNames')} onClick={() => setPeek(p => !p)}>
+        <span className="sh-rail__icon"><Icon d={peek ? I.chevronLeft : I.list} size={20} /></span>
+        <span className="sh-rail__label">{peek ? t('rail.hideNames') : t('rail.showNames')}</span>
+      </button>
+      {item('home', <Icon d={I.home} size={20} />, t('shell.home'), href(R.home()), 'rail-home')}
+      {item('projects', <Icon d={I.browse} size={20} />, t('shell.projects'), href(R.projects()), 'rail-projects')}
       {cur && (
         <div role="group" aria-label={t('rail.openProject', { name: cur.workspace.name })} className="sh-rail__group" data-testid="rail-project-group">
-          {item('project', I.workspaces, t('rail.project'), href(R.ws(cur.workspace.id)), 'rail-project')}
-          {parts.map((p, i) => {
-            const c = cur.components[p.id].component;
-            const key = 'part:' + p.id;
-            const st = partState(snap.statuses[p.id], snap.problems, p.id);
-            const short = shortLabel(typeName, c.type.id);
-            return (
-              <a key={key} href={href(R.component(cur.workspace.id, p.id))} draggable
-                className={cx('sh-rail__item sh-rail__part', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined}
-                title={`${c.name} (Alt ${i + 1})`} aria-keyshortcuts={`Alt+${i + 1}`} data-testid={`rail-part-${p.id}`}
-                onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); go(p); } }}
-                onAuxClick={e => { if (e.button === 1) { e.preventDefault(); close(p); } }}
-                onDragStart={e => { e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData(TAB_MIME, tabKey(p)); }}
-                onContextMenu={e => {
-                  e.preventDefault();
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setCtx({ tab: p, x: e.clientX || r.right, y: e.clientY || r.top, el: e.currentTarget });
-                }}>
-                <span className="sh-rail__icon"><TypeIcon typeId={c.type.id} size={20} />
-                  {st.state === 'to-fix' && <span className="ds-badge" aria-hidden="true">{st.n}</span>}</span>
-                <span className="sh-rail__label">{short}</span>
-                <span className="sh-sr">{`, ${c.name}${st.state === 'to-fix' ? ', ' + stateLabel(t, st) : ''}`}</span>
-              </a>
-            );
+          {item('project', <Icon d={I.workspaces} size={20} />, cur.workspace.name, href(R.ws(cur.workspace.id)), 'rail-project', { sr: `, ${t('rail.project')}` })}
+          {items.map(c => {
+            const key = 'part:' + c.id;
+            const st = partState(snap.statuses[c.id], snap.problems, c.id);
+            return item(key, <TypeIcon typeId={c.type.id} size={20} />, c.name, href(R.component(cur.workspace.id, c.id)), `rail-part-${c.id}`, {
+              sub: true,
+              badge: st.state === 'to-fix' ? <span className="ds-badge" aria-hidden="true">{st.n}</span> : undefined,
+              sr: st.state === 'to-fix' ? `, ${stateLabel(t, st)}` : undefined,
+              onClick: e => { if (plain(e)) { e.preventDefault(); go(c.id); } },
+              onContextMenu: e => {
+                e.preventDefault();
+                const r = e.currentTarget.getBoundingClientRect();
+                setCtx({ id: c.id, name: c.name, x: e.clientX || r.right, y: e.clientY || r.top, el: e.currentTarget });
+              },
+            });
           })}
+          {item('new-item', <Icon d={I.create} size={20} />, t('rail.newItem'), href(R.create(cur.workspace.id)), 'rail-new-item', { sub: true })}
         </div>
       )}
+      {item('catalog', <Icon d={I.library} size={20} />, t('shell.catalog'), href(R.catalog()), 'rail-catalog')}
       <span className="ds-grow" />
-      {item('help', I.help, t('shell.help'), href(R.help()), 'rail-help')}
-      {item('settings', I.settings, t('shell.settings'), href(R.settings()), 'rail-settings')}
-      {ctx && cur && <PopupMenu label={t('rail.partMenu', { name: cur.components[ctx.tab.id]?.component.name ?? ctx.tab.name })} at={{ x: ctx.x, y: ctx.y }} testid="rail-ctx"
+      {item('help', <Icon d={I.help} size={20} />, t('shell.help'), href(R.help()), 'rail-help')}
+      {item('settings', <Icon d={I.settings} size={20} />, t('shell.settings'), href(R.settings()), 'rail-settings')}
+      {ctx && cur && <PopupMenu label={t('rail.partMenu', { name: ctx.name })} at={{ x: ctx.x, y: ctx.y }} testid="rail-ctx"
         onClose={back => { const el = ctx.el; setCtx(null); if (back) el.focus(); }}
         groups={[{ items: [
-          { id: 'part-open', label: t('rail.openPart'), onSelect: () => go(ctx.tab) },
-          ...(route.page === 'component' && route.ws === ctx.tab.ws && route.id !== ctx.tab.id
-            ? [{ id: 'part-beside', label: t('rail.openBeside'), onSelect: () => { if (route.page === 'component') navigate(R.component(route.ws, route.id, { ...route.params, split: ctx.tab.id })); } }] : []),
-          { id: 'part-close', label: t('rail.closePart'), hint: route.page === 'component' && route.id === ctx.tab.id ? 'Ctrl W' : undefined, onSelect: () => close(ctx.tab) },
-          { id: 'part-close-others', label: t('rail.closeOthers'), disabled: parts.length < 2, onSelect: () => parts.filter(x => x.id !== ctx.tab.id && !x.pinned).forEach(close) },
+          { id: 'part-open', label: t('rail.openPart'), onSelect: () => go(ctx.id) },
+          ...(route.page === 'component' && route.ws === cur.workspace.id && route.id !== ctx.id
+            ? [{ id: 'part-beside', label: t('rail.openBeside'), onSelect: () => { if (route.page === 'component') navigate(R.component(route.ws, route.id, { ...route.params, split: ctx.id })); } }] : []),
         ] }]} />}
       {promptEl}
     </nav>
@@ -329,14 +346,10 @@ function ShareButton() {
 
 /** Account (spec §3.1 item 7): settings, language, the Basic/Pro default. No sign-out until accounts exist. */
 function AccountMenu() {
-  const { t, prefs, prefsState, locale, navigate } = useShell();
+  const { t, prefs, prefsState, navigate } = useShell();
   return (
     <MenuButton className="sh-avatar" label={t('account.label')} ariaLabel={t('account.label')} testid="top-account" alignEnd groups={() => [
       { items: [{ id: 'acc-settings', label: t('account.settings'), onSelect: () => navigate(R.settings()) }] },
-      { label: t('account.language'), items: [
-        { id: 'lang-en', label: 'English', checked: locale === 'en', onSelect: () => prefs.setLocale('en') },
-        { id: 'lang-pl', label: 'Polski', checked: locale === 'pl', onSelect: () => prefs.setLocale('pl') },
-      ] },
       { label: t('account.density'), items: [
         { id: 'mode-basic', label: t('mode.basic'), checked: prefsState.mode === 'basic', onSelect: () => prefs.setMode('basic') },
         { id: 'mode-pro', label: t('mode.pro'), checked: prefsState.mode === 'pro', onSelect: () => prefs.setMode('pro') },

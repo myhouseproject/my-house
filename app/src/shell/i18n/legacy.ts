@@ -252,6 +252,7 @@ export const LEGACY = {
   // settings
   'set.title': ['Ustawienia', 'Settings'],
   'set.language': ['Język', 'Language'],
+  'set.languagePartial': ['Polskie tłumaczenie jest dopiero częściowe: wiele ekranów zostaje po angielsku.', 'The Polish translation is partial: many screens stay in English.'],
   'set.personal': ['Osobiste', 'Personal'],
   'set.ds': ['System projektowy', 'Design system'],
   'set.dsLead': ['Galeria kontrolek zohelo ze stanami – do przeglądu wyglądu.', 'Gallery of zohelo components with states – for visual review.'],

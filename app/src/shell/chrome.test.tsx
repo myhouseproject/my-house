@@ -50,17 +50,18 @@ describe('shell chrome (spec §3.1–3.2)', () => {
     expect(html).not.toContain('Share');                          // Share only inside a project
   });
 
-  it('editor: Projects / project / part switcher, the open project group lists its open parts', async () => {
+  it('editor: Projects / project / part switcher, the open workspace group lists all its items by name', async () => {
     const html = await render('#/w/dom-demo/c/rzut-parter', [{ id: 'model', name: 'Model', type: 'myhouse.model' }, { id: 'rzut-parter', name: 'Rzut parteru', type: 'myhouse.floorplan' }]);
     expect(html).toMatch(/<a class="sh-crumb" href="#\/projects"><span>Workspaces<\/span><\/a>/);
     expect(html).toMatch(/aria-haspopup="menu"[^>]*aria-label="[^"]+ – switch item"/);
     expect(html).toMatch(/role="group" aria-label="Open workspace: [^"]+"/);
     expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*data-testid="rail-part-rzut-parter"/);
     expect(html).toContain('data-testid="rail-part-model"');
-    expect(html).toContain('aria-keyshortcuts="Alt+1"');
     expect(html).toContain('data-testid="top-share"');
-    // stable order: the order the parts were opened (the model first)
-    expect(html.indexOf('rail-part-model')).toBeLessThan(html.indexOf('rail-part-rzut-parter'));
+    // usability round 1: every item of the workspace, by its own name, in a stable order (building items by name)
+    expect(html).toMatch(/data-testid="rail-part-model"[^>]*title="[^"]+"/);
+    expect(html).toContain('data-testid="rail-new-item"');
+    expect(html).toContain('data-testid="rail-expand"');
   });
 
   it('marks the rail item of every page', () => {

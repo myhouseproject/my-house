@@ -90,7 +90,7 @@
      (E02-F01-S02): one 40 px ribbon row, pane ≤ 320 px (20.5 % of the window, ≥ 260, resizable to 640), 72 px switcher,
      24 px status bar, 48 px icon rail while an editor is open. */
   --topbar-h: 48px;
-  --rail-w: 72px;
+  --rail-w: 208px;
   --rail-w-editor: 48px;
   --ribbon-tabs-h: 36px;
   --ribbon-h: 40px;

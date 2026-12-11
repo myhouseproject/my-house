@@ -6,16 +6,6 @@ import { formatDisplayLength } from '../../sdk/frame';
 import { R } from '../router';
 import { downloadBundle } from '../overlays';
 
-export function PlaceholderPage({ title, text, icon }: { title: string; text: string; icon: string }) {
-  const { t } = useShell();
-  return (
-    <div className="sh-page">
-      <header className="sh-pagehead"><h1 className="ds-h1">{title}</h1></header>
-      <EmptyState icon={icon} text={text} secondary={<span className="ds-hint">{t('c.placeholderPage')}</span>} />
-    </div>
-  );
-}
-
 const CatalogLazy = lazy(() => import('./catalog/CatalogPage'));
 /** Rail "Catalog" (#/catalog, ux-v2 S6e): the Catalog page – products, wall types, doors and windows of the open
  *  project's catalog part, loaded lazily (shell/pages/catalog/). */
@@ -46,6 +36,7 @@ export function SettingsPage({ section }: { section?: string }) {
         <section className="ds-card sh-section">
           <h2 className="ds-h3" id="set-h-language">{t('set.language')}</h2>
           <Segmented label={t('set.language')} value={locale} onChange={l => prefs.setLocale(l)} options={[{ value: 'pl', label: 'Polski' }, { value: 'en', label: 'English' }]} />
+          <p className="ds-hint" style={{ margin: 0 }}>{t('set.languagePartial')}</p>
         </section>
         <PersonalDisplay />
         <section className="ds-card sh-section">

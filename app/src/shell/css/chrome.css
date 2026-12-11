@@ -7,7 +7,7 @@
 .sh-top { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 0; background: var(--surface); border-bottom: 1px solid var(--line); z-index: 20; min-width: 0; font-size: 14px; }
 .sh-brand { display: grid; place-items: center; width: var(--rail-w, 72px); height: var(--topbar-h, 48px); flex: none; color: var(--ink); text-decoration: none; }
 .sh-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 8px; }
-.sh-top .sh-brand { width: var(--rail-w, 72px); }            /* beats the v1 narrow-screen rule in pages.css */
+.sh-top .sh-brand { width: var(--rail-w, 72px); justify-items: start; padding-left: 14px; box-sizing: border-box; }            /* beats the v1 narrow-screen rule in pages.css */
 .sh-top .sh-brand > .sh-logo { display: grid; }
 .sh-top .sh-search { width: auto; }
 .sh-logo { width: 30px; height: 30px; border-radius: 6px; background: var(--accent); color: #fff; display: grid; place-items: center; }
@@ -70,16 +70,26 @@
 .is-phone .sh-message-region { left: 12px; bottom: 80px; width: calc(100vw - 24px); }
 
 /* ---------- rail (spec §3.2) ---------- */
-.sh-rail { grid-area: rail; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 4px; background: var(--surface); border-right: 1px solid var(--line); z-index: 15; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
-.sh-rail__item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); text-decoration: none; cursor: pointer; width: 100%; box-sizing: border-box; font-size: 12px; line-height: 16px; text-align: center; }
+.sh-rail { grid-area: rail; display: flex; flex-direction: column; align-items: stretch; gap: 1px; padding: 8px; background: var(--surface); border-right: 1px solid var(--line); z-index: 15; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; box-sizing: border-box; }
+/* usability round 1: one labelled sidebar – icon + name in a row; the open workspace's items are indented beneath it */
+.sh-rail__item { position: relative; display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: var(--control-h); padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); text-decoration: none; cursor: pointer; width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; line-height: 18px; text-align: left; }
 .sh-rail__item:hover { background: var(--canvas); color: var(--ink); }
 .sh-rail__item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sh-rail__item.is-active { color: var(--accent-strong); background: var(--accent-tint); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
-.sh-rail__icon { position: relative; display: inline-flex; }
+.sh-rail__icon { position: relative; display: inline-flex; flex: none; }
 .sh-rail__icon .ds-badge { top: -6px; right: -10px; }
 .sh-rail__icon .sh-ticon { width: 20px; height: 20px; color: inherit; }
-.sh-rail__label { font-size: 11px; letter-spacing: -0.2px; line-height: 16px; max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-rail__group { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
+.sh-rail__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-rail__group { display: flex; flex-direction: column; gap: 1px; }
+.sh-rail__group > .sh-rail__item:first-child { font-weight: 600; color: var(--ink); }
+.sh-rail__group > .sh-rail__item:first-child.is-active { color: var(--accent-strong); }
+.sh-rail__sub { padding: 4px 10px 4px 28px; min-height: 0; font-size: 13px; }
+.sh-rail__sub .sh-rail__icon { transform: scale(.8); }
+.sh-rail__expand { display: none; }
+/* narrow windows and open editors: a 48 px icon strip; "Show names" opens the same labelled sidebar over the content */
+@media (max-width: 1023px) { .sh-app { --rail-w: var(--rail-w-editor); } }
+@media (max-width: 1023px) { .sh-rail:not(.is-peek) { padding: 6px 4px; } .sh-rail:not(.is-peek) .sh-rail__item { justify-content: center; padding: 10px 0; } .sh-rail:not(.is-peek) .sh-rail__label { display: none; }   /* the link's title stays its accessible name */ .sh-rail__expand { display: flex; } }
+.sh-rail.is-peek { position: fixed; top: var(--topbar-h, 48px); left: 0; bottom: 0; width: 240px; z-index: 60; box-shadow: var(--float-shadow); }
 
 /* ---------- Ctrl K: dropdown of the top-bar field; dialog on the phone ---------- */
 .sh-pal { width: min(640px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-card); box-shadow: var(--float-shadow); display: flex; flex-direction: column; max-height: 70vh; overflow: hidden; }
