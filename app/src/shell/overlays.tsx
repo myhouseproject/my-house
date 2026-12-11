@@ -10,6 +10,7 @@ import { R, parseUrn, type EditorParams, type Route } from './router';
 import { useSwitchPart } from './TabBar';
 import { ext } from './rt';
 import { activeCommands, globalCommands } from './commandRegistry';
+import { typesForWords } from './searchWords';
 import { examplesOf } from '../sdk/define';
 import { fmtDateTime } from './format';
 import { fixCommand } from '../sdk/problems';
@@ -111,12 +112,24 @@ function buildItems(s: ShellCtx, q: string, close: () => void, switchTo: (ws: st
   const kinds = registry.list().filter(p => L(p.manifest.name).toLowerCase().includes(query) || p.manifest.id.includes(query)).slice(0, 5)
     .map<PalItem>(p => ({ id: `t:${p.manifest.id}`, group: G.catalog, label: t('pal2.newPartOf', { kind: L(p.manifest.name) }), icon: <TypeIcon typeId={p.manifest.id} size={16} tinted />, disabled: ws ? undefined : t('pal2.needProject'), run: () => { close(); overlays.openNew({ ws, type: p.manifest.id }); } }));
   const placesHit = places.filter(c => has(c, query));
+  // usability round 1: trade words ("3D", "roof", "bathtub", "tiles", "print", "area") lead to the item that does it –
+  // the existing one first, otherwise "New item: …" of that kind
+  const live = Object.values(snap.current?.components ?? {}).filter(lc => !lc.component.lifecycle.deleted);
+  const trade: PalItem[] = typesForWords(query).flatMap(type => {
+    const have = live.filter(lc => lc.component.type.id === type);
+    if (have.length) return have.slice(0, 3).map<PalItem>(lc => ({ id: `k:${lc.component.id}`, group: G.parts, label: lc.component.name, hint: s.typeName(type), icon: <TypeIcon typeId={type} size={16} />, run: () => { close(); if (ws) openPart(ws, lc.component.id); } }));
+    const p = registry.list().find(x => x.manifest.id === type);
+    return p ? [{ id: `t:${type}`, group: G.catalog, label: t('pal2.newPartOf', { kind: L(p.manifest.name) }), icon: <TypeIcon typeId={type} size={16} tinted />, disabled: ws ? undefined : t('pal2.needProject'), run: () => { close(); overlays.openNew({ ws, type }); } }] : [];
+  }).slice(0, 5);
+  const uniq = (xs: PalItem[]) => xs.filter((x, i) => xs.findIndex(y => y.id === x.id) === i);
   // minor 8 (acceptance-5): the exact name of an existing part opens that part first – never "New part" of its kind
   const exact = Object.values(snap.current?.components ?? {}).filter(lc => !lc.component.lifecycle.deleted && lc.component.name.trim().toLowerCase() === query)
     .map<PalItem>(lc => ({ id: `k:${lc.component.id}`, group: G.parts, label: lc.component.name, hint: s.typeName(lc.component.type.id), icon: <TypeIcon typeId={lc.component.type.id} size={16} />, run: () => { close(); if (ws) openPart(ws, lc.component.id); } }));
-  if (exact.length) return [...exact, ...editorCmds.filter(c => has(c, query)), ...comps.filter(c => !exact.some(x => x.id === c.id)), ...els, ...wss, ...kinds, ...placesHit, ...commands.filter(c => has(c, query))];
-  return [...editorCmds.filter(c => has(c, query)), ...comps, ...els, ...wss, ...kinds, ...placesHit.filter(p => p.group !== G.help && p.group !== G.go),
-    ...placesHit.filter(p => p.group === G.help), ...commands.filter(c => has(c, query)), ...placesHit.filter(p => p.group === G.go)];
+  if (exact.length) return uniq([...exact, ...trade.filter(x => x.id.startsWith('k:')), ...editorCmds.filter(c => has(c, query)), ...comps.filter(c => !exact.some(x => x.id === c.id)), ...els, ...wss, ...kinds, ...placesHit, ...commands.filter(c => has(c, query))]);
+  // an existing item always comes before "New item" (acceptance-5 minor 8)
+  const tradeOpen = trade.filter(x => x.id.startsWith('k:')), tradeNew = trade.filter(x => !x.id.startsWith('k:'));
+  return uniq([...editorCmds.filter(c => has(c, query)), ...tradeOpen, ...comps, ...tradeNew, ...els, ...wss, ...kinds, ...placesHit.filter(p => p.group !== G.help && p.group !== G.go),
+    ...placesHit.filter(p => p.group === G.help), ...commands.filter(c => has(c, query)), ...placesHit.filter(p => p.group === G.go)]);
 }
 
 /** Move focus to the page (after a navigating command; the editor may take it from there). */

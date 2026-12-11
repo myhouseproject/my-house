@@ -103,11 +103,17 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 }
 export function Input({ label, hint, error, suffix, hideLabel, id, className, ...rest }: InputProps) {
   const auto = useId(); const iid = id ?? auto;
+  // usability round 1: clicking into a short text field selects its text, so typing replaces it ("Room" + "Kitchen"
+  // became "RoomKitchen" for three first-time testers). The mouseup that follows the focus must not drop the selection.
+  const fresh = useRef(false);
+  const selects = !rest.type || rest.type === 'text';
+  const onFocus = (e: React.FocusEvent<HTMLInputElement>) => { if (selects && !rest.readOnly) { e.currentTarget.select(); fresh.current = true; } rest.onFocus?.(e); };
+  const onMouseUp = (e: React.MouseEvent<HTMLInputElement>) => { if (fresh.current) { fresh.current = false; e.preventDefault(); } rest.onMouseUp?.(e); };
   return (
     <div className={cx('ds-field', error && 'has-error', className)}>
       {label && <label htmlFor={iid} className={cx('ds-label', hideLabel && 'ds-sr')}>{label}</label>}
       <div className="ds-input">
-        <input id={iid} aria-invalid={!!error || undefined} aria-describedby={error || hint ? iid + '-msg' : undefined} {...rest} />
+        <input id={iid} aria-invalid={!!error || undefined} aria-describedby={error || hint ? iid + '-msg' : undefined} {...rest} onFocus={onFocus} onMouseUp={onMouseUp} />
         {suffix && <span className="ds-input__suffix">{suffix}</span>}
       </div>
       {(error || hint) && <div id={iid + '-msg'} className={error ? 'ds-error' : 'ds-hint'}>{error ?? hint}</div>}

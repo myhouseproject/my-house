@@ -19,7 +19,11 @@
 //   errors {}                  → page errors and console errors collected since start
 //   viewport {width,height,mobile?}
 // Env: PUPPETEER_CORE (default /tmp/pt/node_modules/puppeteer-core), CHROME (default /usr/bin/google-chrome),
-//      MH_STATE (default /tmp/mh-browser.json), MH_SHOTS (default /tmp/mh-shots), MH_PROFILE (default /tmp/mh-profile).
+//      MH_STATE (default /tmp/mh-browser.json), MH_SHOTS (default /tmp/mh-shots), MH_PROFILE (default /tmp/mh-profile),
+//      MH_NO_EVAL=1 refuses `eval` (first-time-user testers see only the screen).
+// Headless Chrome draws native <select> lists outside the page, where a scripted mouse can't click them; the driver
+// draws the same list inside the page (agents/select-shim.js) so a click on an option works as it does for a person.
+// A `viewport` stays set across `do` calls.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -105,9 +109,9 @@ async function run(page, act, errs) {
     case 'shot': { const p = join(SHOTS, `${act.name ?? Date.now()}.png`); await page.screenshot({ path: p, fullPage: !!act.full }); return { shot: p }; }
     case 'find': return { hits: await page.evaluate(findJs(act.text)) };
     case 'text': return { text: (await page.evaluate(() => document.body.innerText)).replace(/\n{3,}/g, '\n\n').slice(0, act.max ?? 6000) };
-    case 'eval': return { value: await page.evaluate(act.js) };
+    case 'eval': if (process.env.MH_NO_EVAL) throw new Error('eval is not available to this tester'); return { value: await page.evaluate(act.js) };
     case 'errors': return { errors: errs };
-    case 'viewport': await page.setViewport({ width: act.width, height: act.height, isMobile: !!act.mobile, hasTouch: !!act.mobile, deviceScaleFactor: act.mobile ? 2 : 1 }); return { viewport: [act.width, act.height] };
+    case 'viewport': { const vp = { width: act.width, height: act.height, isMobile: !!act.mobile, hasTouch: !!act.mobile, deviceScaleFactor: act.mobile ? 2 : 1 }; await page.setViewport(vp); const st = JSON.parse(readFileSync(STATE, 'utf8')); writeFileSync(STATE, JSON.stringify({ ...st, vp })); } return { viewport: [act.width, act.height] };
     default: throw new Error(`unknown action ${act.a}`);
   }
 }
@@ -115,12 +119,16 @@ async function run(page, act, errs) {
 async function doActions() {
   const acts = [].concat(JSON.parse(arg1));
   const { browser, page } = await connect();
+  const SHIM = readFileSync(new URL('./select-shim.js', import.meta.url), 'utf8');
+  const shim = () => page.evaluate(SHIM).catch(() => undefined);
+  { const st = JSON.parse(readFileSync(STATE, 'utf8')); if (st.vp) { const v = page.viewport(); if (!v || v.width !== st.vp.width || v.height !== st.vp.height || !!v.isMobile !== st.vp.isMobile) await page.setViewport(st.vp); } }
+  await shim();
   const errs = [];
   page.on('pageerror', e => errs.push(`pageerror: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error') errs.push(`console: ${m.text().slice(0, 300)}`); });
   const results = [];
   for (const act of acts) {
-    try { results.push({ a: act.a, ...(await run(page, act, errs)) }); }
+    try { results.push({ a: act.a, ...(await run(page, act, errs)) }); await shim(); }
     catch (e) { results.push({ a: act.a, error: e.message }); break; }
   }
   browser.disconnect();

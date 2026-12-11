@@ -9,7 +9,7 @@ import './css/pages.css';
 import './css/editor.css';
 import type { ProjectRuntime } from '../core/runtime';
 import type { TypeRegistry } from '../sdk/plugin';
-import { I, ToastProvider, useMediaQuery } from '../sdk/ui/kit';
+import { ToastProvider, useMediaQuery } from '../sdk/ui/kit';
 import { stepRoute } from './undoBind';
 import { ShellProvider, useShell } from './context';
 import { VerbsProvider } from './common';
@@ -24,7 +24,7 @@ import type { Route } from './router';
 import { ext } from './rt';
 import { NewComponentSheet } from './NewComponentSheet';
 import { CreatePage, HomePage, ProjectsPage } from './pages/hubs';   // S5: the Projects page
-import { LibraryPage, NotFoundPage, PlaceholderPage, SettingsPage } from './pages/misc';
+import { LibraryPage, NotFoundPage, SettingsPage } from './pages/misc';
 import { SplitHost } from './editor/SplitHost';
 import { registerMappingDialog } from './editor/mappingSlot';
 import { EnginePanelHost } from './dev/EnginePanelHost';
@@ -39,6 +39,7 @@ import { lazy, Suspense, createElement } from 'react';
 const CapturePage = lazy(() => import('./phone/MeasurePage').then(m => ({ default: m.MeasurePage })));   // S6p
 // S6p: below 768 px the phone shell (Project · Measure · 3D walkthrough · Comments) replaces the desktop layout
 const PhoneShell = lazy(() => import('./phone/PhoneShell'));
+const HelpPage = lazy(() => import('./pages/help'));   // usability round 1
 const PhoneDestination = lazy(() => import('./phone/screens').then(m => ({ default: m.DesktopDestination })));
 // G-01: "Źródła danych" – the page and the external sources service load in their own chunks (boot budget)
 const OwnerHouseHost = lazy(() => import('./owner/OwnerHouse').then(m => ({ default: m.OwnerHouseHost })));
@@ -81,7 +82,7 @@ export const PAGES: { [P in Route['page']]: PageEntry<P> } = {
   catalog: () => ({ el: <LibraryPage /> }),                            // the product library until the Catalog page (E01-F08-S01)
   create: () => ({ el: <CreatePage /> }),                              // S5: redirects to the project page with the New part sheet
   capture: r => ({ el: lazyPage(<CapturePage type={r.type} />) }),
-  help: (_r, { t }) => ({ el: <PlaceholderPage title={t('shell.help')} text={t('help.lead')} icon={I.help} /> }),
+  help: () => ({ el: lazyPage(<HelpPage />) }),
   settings: (r, { locale }) => ({ el: r.section === 'sources' ? lazyPage(<div className="sh-page"><SourcesPage locale={locale} /></div>) : <SettingsPage section={r.section} /> }),
   workspace: r => ({ el: lazyPage(<WorkspacePage route={r} />), full: r.tab === 'connections' }),
   // the editor host mounts the part's PartBanner itself (ux-v2 S2)

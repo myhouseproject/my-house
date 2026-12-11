@@ -3,9 +3,10 @@
 // more closes the least recently used UNPINNED, non-active part of that project (the caller tells the user once).
 import type { ComponentId, WorkspaceId } from '../core/model';
 
-export const MAX_TABS = 12;
-/** Open parts kept per project – the rail shows them all (spec §3.2). */
-export const MAX_PER_PROJECT = 5;
+export const MAX_TABS = 100;
+/** Open parts kept per project for Alt-switching and editor lifecycles. The sidebar no longer shows this list (it
+ *  lists every item of the workspace, usability round 1), so the cap is high enough never to close a part on its own. */
+export const MAX_PER_PROJECT = 50;
 export interface Tab { ws: WorkspaceId; id: ComponentId; name: string; type: string; pinned?: boolean; lastActive: number }
 export interface TabsState { tabs: Tab[]; active?: string }
 

@@ -10,15 +10,6 @@ import { activateTab, closeTab, openTab, pruneTabs, tabKey, type Tab } from './t
 import { lifecycles } from './editor/lifecycle';
 import { notify } from './notify/notify';
 
-/** The LRU eviction is explained once per browser session; after that parts close silently. */
-let evictionTold = false;
-export function firstEvictionThisSession(): boolean {
-  if (evictionTold) return false;
-  evictionTold = true;
-  try { if (sessionStorage.getItem('myhouseTabEvictionTold')) return false; sessionStorage.setItem('myhouseTabEvictionTold', '1'); } catch { /* no storage */ }
-  return true;
-}
-
 /** Keeps the open-parts list in sync with the route (opening an editor opens/activates its entry). */
 export function useTabSync() {
   const { route, snap, prefs, t } = useShell();
@@ -29,7 +20,7 @@ export function useTabSync() {
     const r = openTab(prefs.get().tabs, { ws: route.ws, id: comp.id, name: comp.name, type: comp.type.id }, Date.now(), k => lifecycles.needsPrompt(k));
     prefs.setTabs(r.state);
     if (r.refused) notify({ kind: 'transient', text: t('rail.refused', { name: comp.name }) });
-    if (r.evicted) { lifecycles.forget(tabKey(r.evicted)); if (firstEvictionThisSession()) notify({ kind: 'transient', text: t('rail.evicted', { name: r.evicted.name }) }); }
+    if (r.evicted) lifecycles.forget(tabKey(r.evicted));   // only past MAX_PER_PROJECT, which the sidebar never shows
   }, [route.page === 'component' ? `${route.ws}/${route.id}` : '', comp?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   // drop parts that were deleted
   useEffect(() => {
