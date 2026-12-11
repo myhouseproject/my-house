@@ -11,7 +11,7 @@ import { MemoryStore } from '../../store/versioned';
 import { createRuntime } from '../../runtime/runtime';
 import { ROOM_KINDS, roomKind } from './kinds';
 import { SHAPES, area_m2, defaultSpec, docToSpec, specCommands, specToDoc, validateSpec, wallsOf, axisOutline, outline } from './shapes';
-import { planIsEmpty, planNewRoom, planUseRoom, roomSettingsOf } from './plan';
+import { catalogWiring, planIsEmpty, planNewRoom, planUseRoom, roomSettingsOf } from './plan';
 import { roomsOf } from '../typeTemplates';
 
 const NAMES = { room: 'Kitchen', walls: '{room} · walls', label: 'New room “{room}”' };
@@ -55,6 +55,19 @@ describe('shapes', () => {
 });
 
 describe('a room on its own floor (real runtime)', () => {
+  it('a second room shares the one Catalog; an item that takes no products gets none', async () => {
+    const { rt, registry } = await setup();
+    const a = planNewRoom(rt.getSnapshot().current!, registry, roomKind('kitchen')!, NAMES);
+    rt.transact(a.label, a.commands as never);
+    await rt.idle();
+    const b = planNewRoom(rt.getSnapshot().current!, registry, roomKind('kitchen')!, { ...NAMES, room: 'Utility' });
+    rt.transact(b.label, b.commands as never);
+    await rt.idle();
+    const st = rt.getSnapshot().current!;
+    expect(Object.values(st.components).filter(c => c.component.type.id === 'myhouse.library').length).toBe(1);
+    expect(st.components[b.tool].component.connectors.some(k => k.source.component === 'catalog')).toBe(true);
+    expect(catalogWiring(st, registry, b.plan, 'myhouse.floorplan', 'Catalog')).toEqual([]);
+  });
   it('a room card creates folder, own floor plan and the tool, connected; nothing drawn yet', async () => {
     const { rt, registry, ws } = await setup();
     const p = planNewRoom(rt.getSnapshot().current!, registry, roomKind('kitchen')!, NAMES);
@@ -62,7 +75,9 @@ describe('a room on its own floor (real runtime)', () => {
     await rt.idle();
     const st = rt.getSnapshot().current!;
     expect(st.components[p.tool].component.type.id).toBe('myhouse.kitchen');
-    expect(st.components[p.tool].component.connectors.map(k => `${k.target.port}<-${k.source.component}.${k.source.port}`).sort()).toEqual([`level<-${p.plan}.level`, `rooms<-${p.plan}.rooms`]);
+    expect(st.components[p.tool].component.connectors.map(k => `${k.target.port}<-${k.source.component}.${k.source.port}`).sort()).toEqual([`level<-${p.plan}.level`, 'products<-catalog.products', `rooms<-${p.plan}.rooms`]);
+    // usability round 2: the room gets the workspace Catalog with the basic products, so tiles and units are there
+    expect(st.components.catalog.component.type.id).toBe('myhouse.library');
     expect(st.components[p.plan].component.name).toBe('Kitchen · walls');
     expect(st.workspace.folders.map(f => f.name)).toEqual(['Kitchen']);
     expect(roomSettingsOf(st.components[p.tool].component.settings)).toEqual({ kind: 'kitchen', plan: p.plan });
@@ -127,7 +142,7 @@ describe('a room on its own floor (real runtime)', () => {
     await rt.idle();
     const st = rt.getSnapshot().current!;
     expect(st.components[p.plan].component.lifecycle.deleted).toBeTruthy();
-    expect(st.components[p.tool].component.connectors.every(k => k.source.component === 'house')).toBe(true);
+    expect(st.components[p.tool].component.connectors.filter(k => k.source.component !== 'catalog').every(k => k.source.component === 'house')).toBe(true);
     expect(((rt.getSnapshot().outputs as unknown as Out)[p.tool].room.room as { name: string }).name).toBe('Living room');
     // a second pick (the room already uses another item) replaces the source instead of doing nothing
     rt.transact('Other', [{ type: 'core.createComponent', target: `${ws}/`, payload: { id: 'upper', type: 'myhouse.floorplan', name: 'First floor' } }]);
@@ -136,7 +151,7 @@ describe('a room on its own floor (real runtime)', () => {
     const study = (rt.getSnapshot().outputs as unknown as Out).upper.rooms.rooms[0] as { urn: string; id: string };
     rt.transact('Use 2', planUseRoom(rt.getSnapshot().current!, registry, p.tool, { component: 'upper', port: 'rooms', urn: study.urn, id: study.id }) as never);
     await rt.idle();
-    expect(rt.getSnapshot().current!.components[p.tool].component.connectors.map(k => k.source.component)).toEqual(['upper', 'upper']);
+    expect(rt.getSnapshot().current!.components[p.tool].component.connectors.map(k => k.source.component).filter(c => c !== 'catalog')).toEqual(['upper', 'upper']);
     expect(((rt.getSnapshot().outputs as unknown as Out)[p.tool].room.room as { name: string }).name).toBe('Study');
   });
 });

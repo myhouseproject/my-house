@@ -19,6 +19,7 @@
 //                  works; Comments shows Share; 3D walkthrough opens the 3D model;
 //   phone-view     (ux-v2 S6p, phone only) a room selected on the plan opens the bottom sheet with its properties and
 //                  the comments placeholder; closing it clears the selection;
+//   room-by-size   (usability round 2) "One room" lands on the empty plan → Room by size 2.4 × 3 → a 7.20 m² room;
 //   r07-replay     "One room" start card → open the floor plan → select a room → the inspector shows its area
 //                  and the why button opens the chain (R07-like single-room replay on synthetic data);
 //   option-switch  (ux-v2 S6b) a Finishes part (the type with variants, sdk/options): Check › Compare variants →
@@ -29,7 +30,7 @@
 //                  selects one (the panel names it), "Open …" opens the editor (E05-F01-S03, retargeted in ux-v2 S5);
 //   deps-review    draw a room on the plan → Dependencies shows the last change and its effect on each dependent part
 //                  → "Undo this change everywhere" removes the room (ux-v2 S5, E09-F02-S01/S02).
-//   catalog-browse (ux-v2 S6e) rail Catalog → start the basic catalog → search "tile" → a product's properties and
+//   catalog-browse (ux-v2 S6e) rail Catalog (already holding the basic catalog) → search "tile" → a product's properties and
 //                  "Used in this project" → Add product → Finishes uses the catalog → the product laid from the Finishes
 //                  Catalog pane → the Catalog lists the product as used in Finishes.
 //   shell-nav      ux-v2 S1b: Home → Projects (rail) → project → part via the rail → switch part via the breadcrumb →
@@ -354,6 +355,20 @@ const FLOWS = {
 
   // Owner feedback R2: heights. Draw a room, give it 2880 mm through the on-plan height box (click the room tag), and
   // verify the plan, the Heights view and the downstream room sheet (KPI + wall areas) reflect it; undo restores.
+  // usability round 2: the "One room" start lands on the empty plan; typing the room's INSIDE size (2.40 × 3.00 m)
+  // gives a closed room of exactly that floor area (first-time testers got 2.40 × 3.00 drawn on the wall centre lines)
+  async 'room-by-size'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'drawing is a desktop flow' };
+    const ws = await startTemplate(page, base, 'one-room');
+    await page.waitForSelector('[data-testid="fp-room-by-size"]', { timeout: 20000 }).catch(() => { throw new Error('"One room" did not land on the plan with "Room by size"'); });
+    await page.click('[data-testid="fp-roomsize-w"]'); await page.keyboard.type('2.4');
+    await page.click('[data-testid="fp-roomsize-l"]'); await page.keyboard.type('3');
+    await page.click('[data-testid="fp-roomsize-create"]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="fp-room-by-size"]'), { timeout: 10000 }).catch(() => { throw new Error('"Create room" left the plan empty'); });
+    await page.waitForFunction(() => /7[.,]20? ?m²/.test(document.body.innerText), { timeout: 10000 }).catch(() => { throw new Error('the created room is not reported as 7.2 m²'); });
+    return { ws };
+  },
+
   async 'room-height'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'drawing walls is covered on desktop' };
     const ws = await startTemplate(page, base, 'one-room');
@@ -490,9 +505,10 @@ const FLOWS = {
     await page.click('[data-testid="rail-catalog"]');
     await page.waitForFunction(() => location.hash === '#/catalog', { timeout: 5000 });
     await page.waitForSelector('[data-testid="rail-catalog"][aria-current="page"]', { timeout: 5000 }).catch(() => { throw new Error('the rail does not mark Catalog as current'); });
-    await page.waitForSelector('[data-testid="cat-start-basic"]', { timeout: 10000 }).catch(() => { throw new Error('a project without a catalog part does not offer "Start with the basic catalog"'); });
-    await page.click('[data-testid="cat-start-basic"]');
-    await page.waitForSelector('[data-testid^="cat-card-"]', { timeout: 15000 });
+    // usability round 2: a new Finishes item brings the workspace Catalog with the basic products, so there is no
+    // "Start with the basic catalog" step any more
+    await page.waitForSelector('[data-testid^="cat-card-"]', { timeout: 15000 }).catch(() => { throw new Error('a new Finishes item did not bring the basic catalog'); });
+    if (await page.$('[data-testid="cat-start-basic"]')) throw new Error('the Catalog page still asks to start the basic catalog');
     const total = await page.$$eval('[data-testid^="cat-card-"]', els => els.length);
     // search "tile"
     await page.click('.cat-search input'); await page.keyboard.type('tile');
@@ -524,17 +540,9 @@ const FLOWS = {
     const card = await page.$('[data-testid="cat-card-product-test-tile-30-60"]');
     if (!card) throw new Error('the added product has no card (id test-tile-30-60)');
     // let the Finishes part use the catalog, then lay the product from its Catalog pane
-    const connect = `[data-testid="cat-connect-${fin}"]`;
-    await page.waitForSelector(connect, { timeout: 5000 }).catch(() => { throw new Error('the Finishes part is not offered "Use this catalog"'); });
-    await page.click(connect);
+    // the Finishes item already uses the workspace Catalog (wired when it was created)
     const openPaneSel = `[data-testid="cat-open-pane-${fin}"]`;
-    await page.waitForSelector(openPaneSel, { timeout: 5000 }).catch(() => { throw new Error('after "Use this catalog" the Finishes part is not marked as using it'); });
-    // the Undo of "… uses this catalog" removes the connection in one step (connect + pin = one changeset)
-    await sleep(600);
-    await page.evaluate(() => document.querySelector('[data-testid="notice-message"] .sh-message__action')?.click());
-    await page.waitForSelector(connect, { timeout: 5000 }).catch(() => { throw new Error('Undo after "Use this catalog" did not remove the connection'); });
-    await page.click(connect);
-    await page.waitForSelector(openPaneSel, { timeout: 5000 }).catch(() => { throw new Error('connecting again failed'); });
+    await page.waitForSelector(openPaneSel, { timeout: 5000 }).catch(() => { throw new Error('the new Finishes item is not marked as using the Catalog'); });
     await page.click(openPaneSel);
     await page.waitForSelector('.cl-root', { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector('[data-testid="pane-catalog"]')?.getAttribute('aria-expanded') === 'true', { timeout: 5000 })

@@ -8,7 +8,7 @@
 .fp-editor:focus-visible::after{content:"";position:absolute;inset:0;border:3px solid var(--accent,#1E4E8C);box-shadow:inset 0 0 0 2px #fff;pointer-events:none;z-index:6}
 .mh-editor .fp-canvas{position:relative;flex:1 1 auto;min-width:0;min-height:300px;overflow:hidden;background:#FBFCFC}
 .mh-editor .fp-canvas .mh-canvas{position:absolute;inset:0;outline:none;width:auto;height:auto;min-height:0}
-.mh-editor .fp-empty{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 32px));background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgba(17,24,39,.08);z-index:5}
+.mh-editor .fp-empty{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 32px));background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgba(17,24,39,.08);z-index:5}
 .mh-editor .fp-chips{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--accent);border-radius:999px;padding:4px 6px 4px 12px;font-size:12px;z-index:21;white-space:nowrap}
 .mh-editor .fp-chips button{height:32px;border:1px solid var(--control-border);border-radius:999px;background:var(--surface);padding:0 10px;font-size:12px}
 .mh-editor .fp-chips button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
@@ -43,3 +43,10 @@
 .mh-editor.fp-props .fp-claims{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .mh-editor.fp-props .fp-height{margin:4px 0 0}
 .fp-list{display:flex;flex-direction:column;gap:8px}
+
+/* Room by size on the empty plan (usability round 2) */
+.mh-editor .fp-roomsize{margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--line);text-align:left}
+.mh-editor .fp-roomsize__lead{margin:0 0 var(--s-2);color:var(--ink-2)}
+.mh-editor .fp-roomsize__row{display:flex;align-items:flex-end;gap:var(--s-2)}
+.mh-editor .fp-roomsize__row .ds-field{flex:1;min-width:0}
+.mh-editor .fp-roomsize__x{padding-bottom:var(--s-2);color:var(--ink-3)}

@@ -20,7 +20,7 @@ import {
   keyOf, loadScheme, saveScheme, scaleLabel, escapeStep, applyFilter, zoomAt,
   type CanvasPointer, type CanvasViewApi, type CanvasViewProps, type ContextItem, type Emitted, type FilterKind, type PointerInfo, type ResistDecision, type SchemeId, type Snap, type SnapKind, type Tool, type View,
 } from '../../../sdk/ui';
-import { StateView } from '../../../sdk/ui/kit';
+import { Button, Input, StateView } from '../../../sdk/ui/kit';
 import { useEditorChrome } from '../../../sdk/frame';
 import type { Urn } from '../../../core/model';
 import { commands as planCommands } from '../commands';
@@ -51,6 +51,7 @@ import { TraceTool } from './tools/trace';
 import { SeparatorTool } from './tools/separator';
 import { mergeCollinear } from './trace';
 import { defaultWallType } from './walldraw';
+import { roomBySizeCommands } from './roomsize';
 import type { GeometryLevel } from '../model';
 import { planNorthDeg } from '../compute';
 import { frameOf } from '../../../sdk/frame';
@@ -688,7 +689,18 @@ export default function FloorplanEditor(props: EditorProps) {
           <div className="fp-empty">
             <StateView kind="empty" compact text="The plan is empty. Draw the first wall, or start from a file."
               primary={readOnly ? undefined : { label: 'Draw walls', onClick: () => { activate('wall'); refocus(); }, testId: 'fp-empty-draw' }}
-              secondary={opener('myhouse.underlay') || opener('myhouse.documents') ? { label: 'Upload a plan', onClick: (opener('myhouse.underlay') ?? opener('myhouse.documents'))! } : undefined} />
+              secondary={opener('myhouse.underlay') || opener('myhouse.documents') ? { label: 'Upload a plan', onClick: (opener('myhouse.underlay') ?? opener('myhouse.documents'))! } : undefined}>
+              {!readOnly && <RoomBySizeForm onCreate={(width, length) => {
+                // the inside is exactly width × length (finish faces), with the tool's current wall type
+                const cmds = roomBySizeCommands(base, { width, length, name: 'Room', wallType: opts.wallType });
+                const msg = `Room ${fmtNum(width / 1000, 'en', 2)} × ${fmtNum(length / 1000, 'en', 2)} m inside, ${fmtNum(width * length / 1e6, 'en', 2)} m².`;
+                // one undo step for the walls and the room
+                if (props.transact) props.transact('Room by size', cmds.map(c => ({ ...(c as Emitted), label: 'Room by size' })) as never);
+                else for (const c of cmds) emit(c as Emitted);
+                if (frame?.report) frame.report(msg, { undo: true }); else say(msg, 'neutral');
+                requestAnimationFrame(() => api.current?.fitBox([-800, -800, width + 800, length + 800], 0.15));
+              }} />}
+            </StateView>
           </div>)}
         {showBox && (
           <FloatingValueBox key={box!.key} fields={fields} at={cursor.current?.screen ?? (size ? [size.width / 2, size.height / 2] : null)} bounds={size} locale={locale} seed={box!.seed} initialField={box!.field} resetKey={box!.key}
@@ -723,3 +735,21 @@ export default function FloorplanEditor(props: EditorProps) {
 
 /** Labels of the tools for tests / docs (Door and Window share the opening tool). */
 export const toolLabels = TOOL_LABEL;
+
+/** "Room by size" on the empty plan (usability round 2): type the inside size you measured, get four walls and the room. */
+function RoomBySizeForm({ onCreate }: { onCreate(width: number, length: number): void }) {
+  const [w, setW] = useState(''), [l, setL] = useState('');
+  const mm = (v: string) => { const n = Number(v.replace(',', '.')); return Number.isFinite(n) && n > 0 ? (n < 50 ? n * 1000 : n) : NaN; };   // 2.4 = metres, 2400 = mm
+  const W = mm(w), L = mm(l), ok = W >= 500 && L >= 500 && W <= 50000 && L <= 50000;
+  return (
+    <form className="fp-roomsize" data-testid="fp-room-by-size" onSubmit={e => { e.preventDefault(); if (ok) onCreate(Math.round(W), Math.round(L)); }}>
+      <p className="fp-roomsize__lead">Or type the room's inside size, as measured:</p>
+      <div className="fp-roomsize__row">
+        <Input label="Width" value={w} onChange={e => setW(e.target.value)} placeholder="2400" suffix="mm" inputMode="decimal" data-testid="fp-roomsize-w" />
+        <span className="fp-roomsize__x" aria-hidden="true">×</span>
+        <Input label="Length" value={l} onChange={e => setL(e.target.value)} placeholder="3000" suffix="mm" inputMode="decimal" data-testid="fp-roomsize-l" />
+        <Button type="submit" disabled={!ok} data-testid="fp-roomsize-create">Create room</Button>
+      </div>
+    </form>
+  );
+}

@@ -67,7 +67,8 @@ export const STAGE_SETS: Record<StartingPoint, StageSet> = {
 const ROOM_KEY = 'myhouse.room';
 /** Every live part sits in a folder that holds a room's tool (a room on its own floor), and there is at least one. */
 export function roomsOnly(state: Pick<ProjectState, 'workspace' | 'components'> | null | undefined): boolean {
-  const live = Object.values(state?.components ?? {}).filter(c => !c.component.lifecycle.deleted);
+  // the workspace Catalog sits beside the rooms and feeds them all, so it does not make this a house
+  const live = Object.values(state?.components ?? {}).filter(c => !c.component.lifecycle.deleted && c.component.type.id !== 'myhouse.library');
   const roomFolders = new Set(live.filter(c => c.component.settings?.[ROOM_KEY] !== undefined).map(c => c.component.folder ?? ''));
   return roomFolders.size > 0 && !roomFolders.has('') && live.every(c => roomFolders.has(c.component.folder ?? ''));
 }
