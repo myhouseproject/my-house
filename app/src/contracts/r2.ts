@@ -96,6 +96,9 @@ export const SurfaceFinishSchemaV1_1 = SurfaceFinishSchema.extend({
   finishedLevel_mm: z.number().optional(),
   expansionGap_mm: z.number().nonnegative().optional(),
   trims: z.array(FinishTrimSchema).optional(),
+  // what stands on the floor or against the wall (furnishing placements seen on this surface, surface frame): the
+  // tiler sheets draw and dimension them so the cuts and joints can be checked against the vanity, WC, tub, …
+  fixtures: z.array(z.object({ urn: z.string(), label: z.string(), u0: z.number(), u1: z.number(), v0: z.number(), v1: z.number(), hung: z.boolean(), outline: Polygon.optional() })).optional(),
 });
 export type SurfaceFinishV1_1 = z.infer<typeof SurfaceFinishSchemaV1_1>;
 export const FinishLayoutSchemaV1_1 = FinishLayoutSchema.extend({ finishes: z.array(SurfaceFinishSchemaV1_1) });
@@ -105,4 +108,4 @@ export const FinishLayoutV1_1 = defineContract({
   key: (r: unknown) => { const f = r as SurfaceFinish; return `${f.surface}|${f.option}`; }, statusOf: statusOfCollection('finishes'),
   description: 'Finishes per surface and option (floors, walls, ceilings): bands of any finish kind with build-up, colour, module and ceiling system, clipped pieces with cut analysis, trims, quantities (surface frame, mm).',
 });
-export const FINISH_LAYOUT_CHANGELOG = { version: '1.1.0', note: 'Additive (R2, agent A, approved by the tech lead): band kinds wallpaper/slats/carpet/resin/ceiling/veneer, band finish/colour/module/ceiling/layers, finish finishedLevel_mm/expansionGap_mm/trims[] – the Finishes component covers floors, walls, ceilings and trims.' };
+export const FINISH_LAYOUT_CHANGELOG = { version: '1.1.0', note: 'Additive (R2, agent A, approved by the tech lead): band kinds wallpaper/slats/carpet/resin/ceiling/veneer, band finish/colour/module/ceiling/layers, finish finishedLevel_mm/expansionGap_mm/trims[]/fixtures[] – the Finishes component covers floors, walls, ceilings and trims.' };

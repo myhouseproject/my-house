@@ -25,7 +25,7 @@ export interface SurfaceInput {
   datum?: 'core' | 'finished';
 }
 
-export interface SurfaceItem { urn?: string; label?: string; u0: number; u1: number; v0: number; v1: number; hung?: boolean; sections?: { kind: string; u0: number; u1: number }[] }
+export interface SurfaceItem { urn?: string; label?: string; u0: number; u1: number; v0: number; v1: number; hung?: boolean; sections?: { kind: string; u0: number; u1: number }[]; /** true outline (a floor footprint turned at an angle); the box otherwise. */ outline?: P[] }
 
 export interface CutPiece { no: number; id: string; w: number; h: number; kind: string; small: boolean; reuseOf?: string; part?: number; minDim: number; product: string; center: P }
 
@@ -38,6 +38,9 @@ export interface SurfaceDrawOpts {
   productName?: (id: string) => string;
   /** dimension the openings (default true). */
   dims?: boolean;
+  /** a floor drawn as seen from above, like the floor plan (v down on paper); default false keeps v up (unfoldings
+   *  place the drawing themselves). */
+  asPlan?: boolean;
 }
 
 const SERVICE_SYMBOL: Record<string, string> = { socket: 'G', switch: 'W', light: 'L', data: 'D', water_cold: 'ZW', water_hot: 'CW', waste: 'K', gas: 'Gaz', heating: 'CO', other: '•' };
@@ -87,6 +90,8 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
   const [x0, y0, x1, y1] = bbox(s.outline);
   const W = x1 - x0;
   const small = detail === 'overview';
+  const plan = !!o.asPlan && s.kind === 'floor';
+  const fl = plan ? -1 : 1;   // v down on paper: dimension offsets flip so they stay outside the outline
 
   // finish bands: every kind hatched per the finish catalogue (finishes.ts); tile pieces drawn on top
   const piecesShown = !!f && f.pieces.length > 0 && (detail === 'tiler' || detail === 'overview');
@@ -150,7 +155,7 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
   // what stands or hangs against the wall: outline, built-in sections with their fronts, name
   for (const it of s.items ?? []) {
     const o2 = { cat: 'furniture' as const, ...(it.urn ? { pick: it.urn } : {}) };
-    b.polygon('furniture', [[it.u0, it.v0], [it.u1, it.v0], [it.u1, it.v1], [it.u0, it.v1]], { pen: 'outline', ...o2 });
+    b.polygon('furniture', it.outline && it.outline.length >= 3 ? it.outline : [[it.u0, it.v0], [it.u1, it.v0], [it.u1, it.v1], [it.u0, it.v1]], { pen: 'outline', ...o2 });
     for (const sec of it.sections ?? []) {
       if (sec.u0 > it.u0 + 0.5) b.line('furniture', [sec.u0, it.v0], [sec.u0, it.v1], 'thin', o2);
       const h = it.v1 - it.v0, w = sec.u1 - sec.u0;
@@ -159,7 +164,7 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
       else if (sec.kind === 'slats') { const n = Math.min(80, Math.floor(w / 60)); for (let k = 1; k < n; k++) b.line('furniture', [sec.u0 + (w * k) / n, it.v0], [sec.u0 + (w * k) / n, it.v1], 'thin', o2); }
       else if (sec.kind === 'doors' && !small) b.polyline('furniture', [[sec.u1, it.v1], [sec.u0, (it.v0 + it.v1) / 2], [sec.u1, it.v0]], 'hidden', o2);   // opening mark (hinge side not known: shown on the left)
     }
-    if (!small && it.label) b.text('furniture', [(it.u0 + it.u1) / 2, it.v0 + Math.min(150, (it.v1 - it.v0) / 2)], it.label, { size: 1.8, baseline: 'bottom', cat: 'furniture' });
+    if (!small && it.label) b.text('furniture', [(it.u0 + it.u1) / 2, s.kind === 'floor' ? (it.v0 + it.v1) / 2 : it.v0 + Math.min(150, (it.v1 - it.v0) / 2)], it.label, { size: 1.8, baseline: 'bottom', cat: 'furniture' });
   }
 
   // service points
@@ -174,7 +179,7 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
     b.text('corners', [x0, y0], s.corners[0], { size: small ? 2.5 : 3, bold: true, anchor: 'end', baseline: 'top' });
     b.text('corners', [x1, y0], s.corners[1], { size: small ? 2.5 : 3, bold: true, anchor: 'start', baseline: 'top' });
   }
-  b.text('title', [x0 + W / 2, y1 + Math.max(60, (y1 - y0) * 0.03)], `${s.label}${s.corners ? ` (${s.corners[0]}–${s.corners[1]})` : ''}`, { size: small ? 3 : 3.5, bold: true, baseline: 'bottom' });
+  b.text('title', [x0 + W / 2, y1 + Math.max(60, (y1 - y0) * 0.03)], `${s.label}${s.corners ? ` (${s.corners[0]}–${s.corners[1]})` : ''}`, { size: small ? 3 : 3.5, bold: true, baseline: plan ? 'top' : 'bottom' });   // a plan: under the drawing, clear of the dimensions above it
 
   // dimensions
   if (o.dims !== false && !small) {
@@ -184,21 +189,36 @@ export function surfaceDrawing(s: SurfaceInput, o: SurfaceDrawOpts = {}): Drawin
     const items = (s.items ?? []).filter(it => it.u1 > x0 + 0.5 && it.u0 < x1 - 0.5);
     const iu = new Set<number>([x0, x1]);
     for (const it of items) { iu.add(Math.max(x0, it.u0)); iu.add(Math.min(x1, it.u1)); }
-    if (items.length) b.chain('dims', [...iu].sort((a, c) => a - c).map(u => [u, y0] as P), -6, unit);   // item widths along the wall
+    if (items.length) b.chain('dims', thin([...iu], x0, x1).map(u => [u, y0] as P), -6 * fl, unit);   // item widths along the wall
+    if (items.length && s.kind === 'floor') {   // a floor seen from above: where each fixture stands across the room too
+      const iv = new Set<number>([y0, y1]);
+      for (const it of items) { iv.add(Math.max(y0, it.v0)); iv.add(Math.min(y1, it.v1)); }
+      b.chain('dims', thin([...iv], y0, y1).map(v => [x0, v] as P), 6 * fl, unit);
+    }
     const hungAt = new Map<number, number>();                                                              // stagger dims that share a u
-    for (const it of items) if (it.hung && it.v0 > y0 + 0.5) { const k = Math.round(it.u0); const n = hungAt.get(k) ?? 0; hungAt.set(k, n + 1); b.dim('dims', [it.u0, y0], [it.u0, it.v0], 4 + 4 * n, unit); }   // height of a hung item above the floor
-    const su = [...us].sort((a, c) => a - c), sv = [...vs].sort((a, c) => a - c);
-    b.chain('dims', su.map(u => [u, y0] as P), -12, unit, -20);
-    b.chain('dims', sv.map(v => [x0, v] as P), 12, unit, 20);
+    if (s.kind !== 'floor') for (const it of items) if (it.hung && it.v0 > y0 + 0.5) { const k = Math.round(it.u0); const n = hungAt.get(k) ?? 0; hungAt.set(k, n + 1); b.dim('dims', [it.u0, y0], [it.u0, it.v0], 4 + 4 * n, unit); }   // height of a hung item above the floor
+    if (s.kind === 'wall') for (const it of items) if (it.v1 < y1 - 0.5) vs.add(it.v1);   // tops in the height chain (a hung bottom has its own dimension)
+    const su = [...us].sort((a, c) => a - c), sv = items.length ? thin([...vs], y0, y1, 30) : [...vs].sort((a, c) => a - c);
+    b.chain('dims', su.map(u => [u, y0] as P), -12 * fl, unit, -20 * fl);
+    b.chain('dims', sv.map(v => [x0, v] as P), 12 * fl, unit, 20 * fl);
     for (const h of s.holes) {
       const hb = bbox(h.outline);
       if (hb[1] > y0 + 0.5) b.dim('dims', [hb[2], y0], [hb[2], hb[1]], -4, unit);   // sill height next to the opening
     }
   } else if (small && o.dims !== false) {
-    b.dim('dims', [x0, y0], [x1, y0], -6, unit);
-    b.dim('dims', [x0, y0], [x0, y1], 6, unit);
+    b.dim('dims', [x0, y0], [x1, y0], -6 * fl, unit);
+    b.dim('dims', [x0, y0], [x0, y1], 6 * fl, unit);
   }
-  return b.drawing({ yUp: true, title: s.label, datum: s.corners?.[0], status: (s.status as Drawing['status']) ?? undefined, bounds: [x0, y0, x1, y1] });
+  return b.drawing({ yUp: !plan, title: s.label, datum: s.corners?.[0], status: (s.status as Drawing['status']) ?? undefined, bounds: [x0, y0, x1, y1] });
+}
+
+/** Chain stations sorted, without the ones closer than `min` mm (10 cm) to a kept one (many fixtures with nearly the same
+ *  edge would print 1–2 cm segments nobody can read); the two ends always stay. */
+export function thin(vals: number[], lo: number, hi: number, min = 100): number[] {
+  const out: number[] = [lo];
+  for (const v of [...vals].sort((a, c) => a - c)) if (v - out[out.length - 1] >= min && hi - v >= min) out.push(v);
+  out.push(hi);
+  return out;
 }
 
 /** Net area of an outline with holes (m²). */

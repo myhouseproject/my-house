@@ -1,7 +1,7 @@
 // Sheet page rendering (pure): the rendered Pages (paper mm) feed the on-screen preview (SVG) and the vector PDF – the
 // same primitives. Only the sheet editor (and the PDF export it starts) renders pages, so this module stays out of
 // the boot chunk (docs/dev/editor-contract.md "Boot budget"); planning (ids, titles, sizes) lives in pages.ts.
-import type { SurfaceFinish } from '../../contracts/r2';
+import type { SurfaceFinish, SurfaceFinishV1_1 } from '../../contracts/r2';
 import { P_, bbox, declutterTexts, finishKind, finishLegend, composeView, fitScale, fmtArea, fmtLen, frameOf, numberCuts, paperSize, placeItems, startPiece, surfaceDrawing, templateOf, wrapText, type Drawing, type DItem, type P, type Page, type Prim, type SurfaceInput, type TableCol, type TableRow } from '../../sdk/drawing';
 import { framePrims, legendPrims, paginateRows, scaleBarPrims, tablePrims, titleBlockPrims } from '../../sdk/drawing/sheetPrims';
 import { viewportFrame } from './layout';
@@ -65,7 +65,10 @@ export function surfaceInputOf(f: SurfaceFinish, s: Sources): SurfaceInput {
     const start = f.startCorner && f.startCorner !== 'N1' ? f.startCorner : `N${k}`;
     corners = [start, n ? `N${(k % n) + 1}` : '…'];
   }
-  return { urn: f.surface, label, kind: m ? 'wall' : label === 'F' ? 'floor' : label === 'C' ? 'ceiling' : 'wall', outline: f.outline as P[], holes, ...(corners ? { corners } : {}), status: f.status, datum: 'finished' };
+  // FinishLayout 1.1 fixtures: the vanity, WC, tub, … drawn and dimensioned on the tiler sheets
+  const fx = (f as SurfaceFinishV1_1).fixtures ?? [];
+  const items = fx.map(x => ({ urn: x.urn, label: x.label, u0: x.u0, u1: x.u1, v0: x.v0, v1: x.v1, hung: x.hung, ...(x.outline && x.outline.length >= 3 ? { outline: x.outline as P[] } : {}) }));
+  return { urn: f.surface, label, kind: m ? 'wall' : label === 'F' ? 'floor' : label === 'C' ? 'ceiling' : 'wall', outline: f.outline as P[], holes, ...(corners ? { corners } : {}), ...(items.length ? { items } : {}), status: f.status, datum: 'finished' };
 }
 
 export function renderSheet(p: PlannedSheet, index: number, total: number, part: SheetSetPart, s: Sources, ctx: RenderCtx): Page {
@@ -170,11 +173,11 @@ function tilerSurfacePage(p: PlannedSheet, index: number, total: number, part: S
   const l = ctx.locale, unit = part.units;
   const f = s.finishes.find(x => x.f.surface === p.surface && (x.f.option ?? 'A') === tilerOption(part, s))!.f;
   const si = surfaceInputOf(f, s);
-  const d = surfaceDrawing(si, { unit, detail: 'tiler', finish: f, locale: l, productName: productName(s) });
+  const d = surfaceDrawing(si, { unit, detail: 'tiler', finish: f, locale: l, productName: productName(s), asPlan: true });   // the floor as seen from above, like the plan
   const [w, h] = paperSize(p.size, p.orientation);
   const fr = frameOf(w, h);
   const vx0 = fr.inner[0] + 2, vx1 = fr.inner[2] - PANEL_W - 4, vy0 = fr.inner[1] + 2, vy1 = fr.inner[3] - 2;
-  const scale = p.cutPage ? 0 : fitScale(d, vx1 - vx0, vy1 - vy0, 18, [5, 10, 20, 25, 50, 100]);
+  const scale = p.cutPage ? 0 : fitScale(d, vx1 - vx0, vy1 - vy0, 8, [5, 10, 20, 25, 50, 100]);   // a small margin: a 4.25 m wall still fits A3 at 1:25
   const F = furniture(p, part, ctx, index, total, scale ? `1:${scale}` : '—');
   const prims: Prim[] = [...F.prims];
   const px = fr.inner[2] - PANEL_W, cuts = numberCuts(f);
@@ -190,14 +193,14 @@ function tilerSurfacePage(p: PlannedSheet, index: number, total: number, part: S
     prims.push(...scaleBarPrims(vx0 + 4, vy1 - 6, scale, l));
     line(`${roomLabel(f.room)} · ${T(l, 'powierzchnia', 'surface')} ${si.label}${si.corners ? ` (${si.corners[0]}–${si.corners[1]})` : ''}`, 4, true);
     y += 1;
-    line(T(l, `Wymiary w ${unit} od lica wykończenia. Punkt odniesienia: narożnik ${si.corners?.[0] ?? f.startCorner ?? 'N1'} (lewy dolny róg widoku), poziom posadzki wykończonej.`, `Dimensions in ${unit} from the finished faces. Datum: corner ${si.corners?.[0] ?? f.startCorner ?? 'N1'} (bottom-left of the view), finished floor level.`), 2.4);
+    line(T(l, `Wymiary w ${unit} od lica wykończenia. Punkt odniesienia: narożnik ${si.corners?.[0] ?? f.startCorner ?? 'N1'} (${d.yUp === false ? 'lewy górny róg widoku – podłoga widziana z góry, jak na rzucie' : 'lewy dolny róg widoku'}), poziom posadzki wykończonej.`, `Dimensions in ${unit} from the finished faces. Datum: corner ${si.corners?.[0] ?? f.startCorner ?? 'N1'} (${d.yUp === false ? 'top-left of the view – the floor seen from above, as on the plan' : 'bottom-left of the view'}), finished floor level.`), 2.4);
     y += 1.5;
     if (band) {
       line(`${T(l, 'Produkt', 'Product')}: ${prod?.name ?? band.product ?? '—'}${prod?.sku ? `  (SKU ${prod.sku})` : ''}`, 2.6, true);
       const fmtTxt = prod?.actual_mm ? `${fmtLen(prod.actual_mm.w, unit)}×${fmtLen(prod.actual_mm.h, unit)} ${unit}` : prod?.nominal ?? '';
       line(`${T(l, 'Format', 'Format')}: ${fmtTxt || '—'}   ${T(l, 'Fuga', 'Joint')}: ${band.joint ? `${band.joint.width_mm} mm` : '—'}   ${T(l, 'Układ', 'Pattern')}: ${band.pattern ?? 'grid'}${band.rotationDeg ? ` ${band.rotationDeg}°` : ''}`, 2.4);
       const st = startPiece(f);
-      if (st) line(`${T(l, 'Płytka startowa (zielona)', 'Start tile (green)')}: ${T(l, 'od narożnika', 'from corner')} ${si.corners?.[0] ?? f.startCorner ?? 'N1'} ${fmtLen(st.origin[0] - bbox(si.outline)[0], unit)} ${unit}, ${T(l, 'od dołu', 'from bottom')} ${fmtLen(st.origin[1] - bbox(si.outline)[1], unit)} ${unit}`, 2.4, false, '#0B7A3E');
+      if (st) line(`${T(l, 'Płytka startowa (zielona)', 'Start tile (green)')}: ${T(l, 'od narożnika', 'from corner')} ${si.corners?.[0] ?? f.startCorner ?? 'N1'} ${fmtLen(st.origin[0] - bbox(si.outline)[0], unit)} ${unit}, ${d.yUp === false ? T(l, 'od góry', 'from top') : T(l, 'od dołu', 'from bottom')} ${fmtLen(st.origin[1] - bbox(si.outline)[1], unit)} ${unit}`, 2.4, false, '#0B7A3E');
       for (const b of f.bands) if (b !== band && b.kind !== 'none') line(`${b.id}: ${b.kind}${b.product ? ` ${productName(s)(b.product)}` : ''} ${fmtLen(Math.max(b.from_mm, bbox(si.outline)[1]), unit)}–${fmtLen(Math.min(b.to_mm, bbox(si.outline)[3]), unit)} ${unit}`, 2.3);
     }
     const q = f.quantities[0];
@@ -242,9 +245,10 @@ function tilerOverviewPage(p: PlannedSheet, index: number, total: number, part: 
   const gap = 900;
   for (const f of list) {
     const si = surfaceInputOf(f, s);
-    const d = surfaceDrawing(si, { unit: part.units, detail: 'overview', finish: f, locale: l, productName: productName(s) });
+    const d = surfaceDrawing(si, { unit: part.units, detail: 'overview', finish: f, locale: l, productName: productName(s), asPlan: true });
     const b = bbox(si.outline), dx = x - b[0];
-    items.push(...placeItems(d.items, ([u, v]) => [u + dx, v], true, true, `${si.label}/`));
+    // a floor comes seen from above (v down): turned upright in the strip, so it reads like the plan
+    items.push(...(d.yUp ? placeItems(d.items, ([u, v]) => [u + dx, v], true, true, `${si.label}/`) : placeItems(d.items, ([u, v]) => [u + dx, b[1] + b[3] - v], false, true, `${si.label}/`)));
     x += b[2] - b[0] + gap; top = Math.max(top, b[3] - b[1]);
   }
   const d: Drawing = { units: 'mm', layers: [...new Set(items.map(i => i.layer))].map(id => ({ id, name: id, visible: true })), items, yUp: true, bounds: [-300, -700, Math.max(1, x - gap) + 300, top + 600] };
