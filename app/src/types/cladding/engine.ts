@@ -620,7 +620,15 @@ export function trimsOf(c: EvalContext, rec: SurfaceRec, d: SurfaceDesign): NonN
   return out;
 }
 
-export function finishLayout(ctx: EvalContext, layouts: OptionLayout[]): FinishLayout {
+/** FinishLayout 1.1 `fixtures`: the furnishing placements seen on a surface, rounded for the published payload. */
+function fixturesOf(rec: SurfaceRec, inputs: ResolvedInputs | undefined): { fixtures?: { urn: string; label: string; u0: number; u1: number; v0: number; v1: number; hung: boolean; outline: [number, number][] }[] } {
+  // on the floor plan only what stands on it or is hung low (vanity, WC); mirrors, lamps and showers above stay off
+  const pls = (inputs?.placements ?? []).flatMap(x => ((x.payload as { placements?: LoosePlacement[] } | undefined)?.placements ?? []));
+  const z0 = new Map(pls.map(p => [p.urn, p.transform.z_mm ?? 0]));
+  const fx = fixturesOn(rec, inputs).filter(x => rec.kind !== 'floor' || (z0.get(x.urn) ?? 0) <= 900);
+  return fx.length ? { fixtures: fx.map(x => ({ urn: x.urn, label: x.label, u0: r1(x.u0), u1: r1(x.u1), v0: r1(x.v0), v1: r1(x.v1), hung: x.hung, outline: x.outline.map(q => [r1(q[0]), r1(q[1])] as [number, number]) })) } : {};
+}
+export function finishLayout(ctx: EvalContext, layouts: OptionLayout[], inputs?: ResolvedInputs): FinishLayout {
   const finishes: SurfaceFinish[] = [];
   for (const ol of layouts) for (const s of ol.surfaces) {
     if (!s.design || !s.layout) continue;
@@ -654,6 +662,7 @@ export function finishLayout(ctx: EvalContext, layouts: OptionLayout[]): FinishL
       ...(s.rec.kind === 'floor' && s.design.bands.some(b => b.layers?.length) ? { finishedLevel_mm: finishedLevelOf(s.design, ctx.products) } : {}),
       ...(s.design.expansionGap_mm !== undefined ? { expansionGap_mm: s.design.expansionGap_mm } : {}),
       ...(trimsOf(ctx, s.rec, s.design).length ? { trims: trimsOf(ctx, s.rec, s.design) } : {}),
+      ...fixturesOf(s.rec, inputs),
       pieces, startCorner: 'N1', quantities, status: weakest([s.rec.status, ...prodStatus]),
     });
   }

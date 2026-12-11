@@ -26,7 +26,7 @@ import { canRoute, ownerParamStatus, routeCommand, routeExplanation, type ModelC
 import { risersFor, stairFromModel, stairPath, stairPayload, stairPreview, type StairDraft } from '../scene/stair';
 import { railingGhost } from '../scene/railghost';
 import { fovOfLens, lensOfFov, type SavedView } from '../scene/views';
-import { ModelViewer, deviceTier, prefersReducedMotion, type Tier } from '../scene/viewer';
+import { ModelViewer, deviceTier, isPhone, prefersReducedMotion, type Tier } from '../scene/viewer';
 import { SitePanel, useTilesBackdrop } from './SitePanel';
 import { DEFAULT_UNDULATION_M, hasSiteContext, siteContextFromInputs, withContext } from '../scene/site';
 import { PostPanel, RailingPanel, SectionPanel, SlabPanel, StairPanel, ViewsPanel, type PostDraft, type RailingDraft } from './Panels';
@@ -128,11 +128,15 @@ export default function ModelEditor(props: EditorProps) {
   // ---------- lighting tier (E16-F02-S04): auto by device, overridable (kept in this browser) ----------
   const [tierPref, setTierPref] = useState<TierPref>(readTier);
   const tier: Tier = tierPref === 'auto' ? deviceTier() : tierPref;
+  const phone = isPhone();   // Speed info and the 'slow quality' warning: phones only (they cover the canvas corner on desktops)
   // lite drawing (pixel ratio 1, no image-based light): on by default on phones, remembered per device
-  const [lite, setLite] = useState(() => { try { const v = localStorage.getItem('mh.3d.lite'); return v === null ? tier === 'low' : v === '1'; } catch { return tier === 'low'; } });
+  // only a choice made in the Speed info panel is remembered; otherwise it follows the tier (phone quality → lite)
+  const [liteChoice, setLiteChoice] = useState<boolean | null>(() => { try { const v = localStorage.getItem('myhouse.model.lite'); return v === null ? null : v === '1'; } catch { return null; } });
+  const lite = liteChoice ?? tier === 'low';
+  const setLite = (on: boolean) => { setLiteChoice(on); try { localStorage.setItem('myhouse.model.lite', on ? '1' : '0'); } catch { /* private mode */ } };
   const [perfOpen, setPerfOpen] = useState(false);
   const [perf, setPerf] = useState<ReturnType<ModelViewer['renderInfo']> | null>(null);
-  useEffect(() => { viewer.current?.setLite(lite); try { localStorage.setItem('mh.3d.lite', lite ? '1' : '0'); } catch { /* private mode */ } }, [lite, glTry, tier]);
+  useEffect(() => { viewer.current?.setLite(lite); }, [lite, glTry, tier]);
   useEffect(() => {
     if (!perfOpen) return;
     const tick = () => setPerf(viewer.current?.renderInfo() ?? null); tick();
@@ -865,13 +869,18 @@ export default function ModelEditor(props: EditorProps) {
               title={d.override ? 'Clear height – this room only' : 'Clear height – level default'}>
               {(heightDrag !== null && sel?.room?.urn === d.key ? heightDrag : d.h).toLocaleString(locale === 'pl' ? 'pl-PL' : 'en-GB')}
             </span>))}
-          {tier === 'low' && <button type="button" className="me-perf-btn" aria-expanded={perfOpen} onClick={() => setPerfOpen(o => !o)} data-testid="me-perf">Speed info</button>}
-          {perfOpen && tier === 'low' && <div className="me-perf" role="status" data-testid="me-perf-panel">
+          {phone && tier === 'high' && !perfOpen && <div className="me-banner me-banner--action" role="status" data-testid="me-heavy">
+            3D quality is set to shadows and ambient light, which is slow on a phone.
+            <button type="button" className="ds-btn ds-btn--primary ds-btn--sm" onClick={() => { chooseTier('auto'); setLiteChoice(null); try { localStorage.removeItem('myhouse.model.lite'); } catch { /* private mode */ } }} data-testid="me-heavy-fix">Use phone quality</button>
+          </div>}
+          {phone && <button type="button" className="me-perf-btn" aria-expanded={perfOpen} onClick={() => setPerfOpen(o => !o)} data-testid="me-perf">Speed info</button>}
+          {perfOpen && phone && <div className="me-perf" role="status" data-testid="me-perf-panel">
             <b>3D speed</b>
             <span>{perf?.fps ? `${perf.fps} frames/s while turning` : 'Turn the model to measure'}</span>
             <span>Graphics: {perf?.gpu ?? '…'}</span>
             <span>Resolution {perf?.canvas ?? '…'} · ×{perf?.dpr ?? '…'} · {perf?.calls ?? 0} draws · {perf?.triangles ?? 0} triangles</span>
-            <span>{perf?.tier === 'low' ? 'Phone' : 'Computer'} mode · build {__BUILD__}</span>
+            <span>{perf?.tier === 'low' ? 'Phone' : 'Computer'} mode · build {__BUILD__}{tierPref !== 'auto' ? ` · quality set by hand (${tierPref === 'high' ? 'shadows' : 'light'})` : ''}</span>
+            {tier === 'high' && <button type="button" className="ds-btn ds-btn--sm" onClick={() => { chooseTier('auto'); setLiteChoice(null); try { localStorage.removeItem('myhouse.model.lite'); } catch { /* private mode */ } }} data-testid="me-perf-auto">Use phone quality</button>}
             <label><input type="checkbox" checked={lite} onChange={e => setLite(e.target.checked)} data-testid="me-lite" /> Lite drawing (faster, a bit flatter)</label>
           </div>}
           <LiveViewCube store={dirStore} locale="en" onView={d => viewer.current?.view(d)} onHome={home} />

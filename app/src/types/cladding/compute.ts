@@ -11,6 +11,7 @@ import { finishLayout, layoutAll, optionLayoutCached, pointsInPieces, pointsOn, 
 import { CLADDING, FINISHES, FREE_PREFIX, OPTIONS, freeUrn } from './model';
 
 const deps = { parts: [CLADDING, FINISHES, OPTIONS], settings: true, inputs: ['surfaces', 'products', 'patterns'] };
+const layoutDeps = { parts: [CLADDING, FINISHES, OPTIONS], settings: true, inputs: ['surfaces', 'products', 'patterns', 'placements'] };   // fixtures on the surfaces
 const cutDeps = { parts: [CLADDING, FINISHES, OPTIONS], settings: true, inputs: ['surfaces', 'products', 'patterns', 'points'] };
 export const partsOf = (parts: Readonly<Parts>, settings?: Readonly<Record<string, Json>>) => readCladding(parts, settings);
 const all = (parts: Parts, inputs: ResolvedInputs, settings: Readonly<Record<string, Json>>) => { const p = partsOf(parts, settings); return layoutAll(p.part, p.options, inputs, [parts[CLADDING], parts[FINISHES], parts[OPTIONS], p.options.active]); };
@@ -137,7 +138,7 @@ export function variantPayload(layouts: OptionLayout[], componentId: string): Va
 }
 
 export const outputs: Record<string, OutputDef> = {
-  layout: { dependsOn: deps, compute: (_c: ComputeContext, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return finishLayout(ctx, layouts) satisfies FinishLayout; } },
+  layout: { dependsOn: layoutDeps, compute: (_c: ComputeContext, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return finishLayout(ctx, layouts, inputs) satisfies FinishLayout; } },
   quantities: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return quantitiesPayload(activeOf(layouts, ctx.options.active)); } },
   view: { dependsOn: deps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return drawingPayload(activeOf(layouts, ctx.options.active)); } },
   cuts: { dependsOn: cutDeps, compute: (_c, parts, inputs) => { const { ctx, layouts } = all(parts, inputs, _c.settings); return cutTable(activeOf(layouts, ctx.options.active), inputs); } },

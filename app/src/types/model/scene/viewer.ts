@@ -610,9 +610,16 @@ export class ModelViewer {
   }
 }
 
-export const deviceTier = (): Tier => {
-  if (typeof window === 'undefined') return 'high';
-  const coarse = window.matchMedia?.('(pointer: coarse)').matches, small = Math.min(window.innerWidth, window.innerHeight) < 600;
-  return coarse && small ? 'low' : 'high';
-};
+export const deviceTier = (): Tier => (isPhone() ? 'low' : 'high');
+/** A phone: a touch screen whose short side is under 600 CSS px. The screen size is read too, not only the window:
+ *  Chrome's "Desktop site" widens the window to 980 px on a phone, which must not switch on shadows and SSAO there;
+ *  a phone browser that says it is mobile counts as well. */
+export function isPhone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const coarse = !!window.matchMedia?.('(pointer: coarse)').matches;
+  const scr = typeof screen !== 'undefined' && screen.width > 0 ? Math.min(screen.width, screen.height) : Infinity;
+  const small = Math.min(window.innerWidth, window.innerHeight, scr) < 600;
+  const mobile = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile === true || /Android.+Mobile|iPhone|iPod/.test(navigator.userAgent ?? '');
+  return (coarse && small) || mobile;
+}
 export const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
