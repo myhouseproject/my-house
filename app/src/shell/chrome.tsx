@@ -133,16 +133,19 @@ export function Rail() {
   const [ctx, setCtx] = useState<{ id: string; name: string; x: number; y: number; el: HTMLElement } | null>(null);
   const [peek, setPeek] = useState(false);
   const navRef = useRef<HTMLElement>(null);
-  const go = (id: string) => { if (cur) switchTo(cur.workspace.id, id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {}); };
+  const go = (id: string) => { setPeek(false); if (cur) switchTo(cur.workspace.id, id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {}); };
 
   // the over-the-canvas sidebar closes on navigation, Escape and a click outside
   useEffect(() => { setPeek(false); }, [route.page, route.page === 'component' ? route.id : '', route.page === 'workspace' ? route.ws : '']); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!peek) return;
-    const out = (e: MouseEvent) => { if (!navRef.current?.contains(e.target as Node)) setPeek(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPeek(false); navRef.current?.querySelector<HTMLElement>('[data-testid="rail-expand"]')?.focus(); } };
-    addEventListener('mousedown', out); addEventListener('keydown', key);
-    return () => { removeEventListener('mousedown', out); removeEventListener('keydown', key); };
+    // a click outside only closes the sidebar (it must not also place a wall point on the canvas); menus portaled
+    // to the body (the item context menu) count as inside
+    const inside = (n: Node) => !!navRef.current?.contains(n) || !!(n as Element).closest?.('.sh-popmenu');
+    const out = (e: MouseEvent) => { if (!inside(e.target as Node)) { e.preventDefault(); e.stopPropagation(); setPeek(false); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setPeek(false); navRef.current?.querySelector<HTMLElement>('[data-testid="rail-expand"]')?.focus(); } };
+    addEventListener('pointerdown', out, true); addEventListener('mousedown', out, true); addEventListener('keydown', key, true);
+    return () => { removeEventListener('pointerdown', out, true); removeEventListener('mousedown', out, true); removeEventListener('keydown', key, true); };
   }, [peek]);
 
   // Alt 1…5 opens the first five items of the open workspace
@@ -156,8 +159,8 @@ export function Rail() {
     addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey);
   });
 
-  const item = (key: string, icon: ReactNode, label: string, to: string, testid: string, extra?: { sub?: boolean; onClick?: (e: React.MouseEvent) => void; onContextMenu?: (e: React.MouseEvent<HTMLAnchorElement>) => void; badge?: ReactNode; sr?: string }) => (
-    <a key={key} href={to} className={cx('sh-rail__item', extra?.sub && 'sh-rail__sub', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} title={label}
+  const item = (key: string, icon: ReactNode, label: string, to: string, testid: string, extra?: { sub?: boolean; keys?: string; onClick?: (e: React.MouseEvent) => void; onContextMenu?: (e: React.MouseEvent<HTMLAnchorElement>) => void; badge?: ReactNode; sr?: string }) => (
+    <a key={key} href={to} className={cx('sh-rail__item', extra?.sub && 'sh-rail__sub', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} title={extra?.keys ? `${label} (${extra.keys.replace('+', ' ')})` : label} aria-keyshortcuts={extra?.keys}
       onClick={extra?.onClick} onContextMenu={extra?.onContextMenu}>
       <span className="sh-rail__icon">{icon}{extra?.badge}</span>
       <span className="sh-rail__label">{label}</span>
@@ -180,7 +183,9 @@ export function Rail() {
           {items.map(c => {
             const key = 'part:' + c.id;
             const st = partState(snap.statuses[c.id], snap.problems, c.id);
+            const n = items.indexOf(c) + 1;
             return item(key, <TypeIcon typeId={c.type.id} size={20} />, c.name, href(R.component(cur.workspace.id, c.id)), `rail-part-${c.id}`, {
+              keys: n <= 5 ? `Alt+${n}` : undefined,
               sub: true,
               badge: st.state === 'to-fix' ? <span className="ds-badge" aria-hidden="true">{st.n}</span> : undefined,
               sr: st.state === 'to-fix' ? `, ${stateLabel(t, st)}` : undefined,

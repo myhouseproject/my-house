@@ -88,7 +88,7 @@
 .sh-rail__expand { display: none; }
 /* narrow windows and open editors: a 48 px icon strip; "Show names" opens the same labelled sidebar over the content */
 @media (max-width: 1023px) { .sh-app { --rail-w: var(--rail-w-editor); } }
-@media (max-width: 1023px) { .sh-rail:not(.is-peek) { padding: 6px 4px; } .sh-rail:not(.is-peek) .sh-rail__item { justify-content: center; padding: 10px 0; } .sh-rail:not(.is-peek) .sh-rail__label { display: none; }   /* the link's title stays its accessible name */ .sh-rail__expand { display: flex; } }
+@media (max-width: 1023px) { .sh-rail:not(.is-peek) { padding: 6px 4px; } .sh-rail:not(.is-peek) .sh-rail__item { justify-content: center; padding: 10px 0; } .sh-rail:not(.is-peek) .sh-rail__label { position: absolute; inset: 0 auto auto 0; width: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* stays the accessible name */ .sh-rail__expand { display: flex; } }
 .sh-rail.is-peek { position: fixed; top: var(--topbar-h, 48px); left: 0; bottom: 0; width: 240px; z-index: 60; box-shadow: var(--float-shadow); }
 
 /* ---------- Ctrl K: dropdown of the top-bar field; dialog on the phone ---------- */

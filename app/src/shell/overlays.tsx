@@ -125,8 +125,10 @@ function buildItems(s: ShellCtx, q: string, close: () => void, switchTo: (ws: st
   // minor 8 (acceptance-5): the exact name of an existing part opens that part first – never "New part" of its kind
   const exact = Object.values(snap.current?.components ?? {}).filter(lc => !lc.component.lifecycle.deleted && lc.component.name.trim().toLowerCase() === query)
     .map<PalItem>(lc => ({ id: `k:${lc.component.id}`, group: G.parts, label: lc.component.name, hint: s.typeName(lc.component.type.id), icon: <TypeIcon typeId={lc.component.type.id} size={16} />, run: () => { close(); if (ws) openPart(ws, lc.component.id); } }));
-  if (exact.length) return uniq([...exact, ...trade, ...editorCmds.filter(c => has(c, query)), ...comps.filter(c => !exact.some(x => x.id === c.id)), ...els, ...wss, ...kinds, ...placesHit, ...commands.filter(c => has(c, query))]);
-  return uniq([...editorCmds.filter(c => has(c, query)), ...trade, ...comps, ...els, ...wss, ...kinds, ...placesHit.filter(p => p.group !== G.help && p.group !== G.go),
+  if (exact.length) return uniq([...exact, ...trade.filter(x => x.id.startsWith('k:')), ...editorCmds.filter(c => has(c, query)), ...comps.filter(c => !exact.some(x => x.id === c.id)), ...els, ...wss, ...kinds, ...placesHit, ...commands.filter(c => has(c, query))]);
+  // an existing item always comes before "New item" (acceptance-5 minor 8)
+  const tradeOpen = trade.filter(x => x.id.startsWith('k:')), tradeNew = trade.filter(x => !x.id.startsWith('k:'));
+  return uniq([...editorCmds.filter(c => has(c, query)), ...tradeOpen, ...comps, ...tradeNew, ...els, ...wss, ...kinds, ...placesHit.filter(p => p.group !== G.help && p.group !== G.go),
     ...placesHit.filter(p => p.group === G.help), ...commands.filter(c => has(c, query)), ...placesHit.filter(p => p.group === G.go)]);
 }
 

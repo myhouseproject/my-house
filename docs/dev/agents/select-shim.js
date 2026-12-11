@@ -25,5 +25,5 @@
     open = box;
   }, true);
   addEventListener('keydown', e => { if (e.key === 'Escape') close(); }, true);
-  addEventListener('scroll', close, true);
+  addEventListener('scroll', e => { if (!open?.contains(e.target)) close(); }, true);
 })();

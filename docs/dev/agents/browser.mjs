@@ -121,7 +121,7 @@ async function doActions() {
   const { browser, page } = await connect();
   const SHIM = readFileSync(new URL('./select-shim.js', import.meta.url), 'utf8');
   const shim = () => page.evaluate(SHIM).catch(() => undefined);
-  { const st = JSON.parse(readFileSync(STATE, 'utf8')); if (st.vp) await page.setViewport(st.vp); }
+  { const st = JSON.parse(readFileSync(STATE, 'utf8')); if (st.vp) { const v = page.viewport(); if (!v || v.width !== st.vp.width || v.height !== st.vp.height || !!v.isMobile !== st.vp.isMobile) await page.setViewport(st.vp); } }
   await shim();
   const errs = [];
   page.on('pageerror', e => errs.push(`pageerror: ${e.message}`));
