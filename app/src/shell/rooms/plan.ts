@@ -258,3 +258,22 @@ export function houseHasRooms(state: ProjectState, outputs: Record<string, Recor
     && c.component.id !== own && !owns.has(c.component.id)
     && ((outputs[c.component.id]?.rooms as { rooms?: unknown[] } | undefined)?.rooms?.length ?? 0) > 0);
 }
+/** Furniture, units or fixtures of an item made from "New item" show on the floor plan(s) its room comes from
+ *  (the plan itself, or every floor plan behind the 3D model it reads rooms from; placements on another storey are
+ *  skipped by the plan). Without it a kitchen read from the building model never appeared on the house plan. */
+export function placementsWiring(state: ProjectState, registry: TypeRegistry, item: ComponentId, itemType: string): Cmd[] {
+  const ri = roomInputOf(registry, itemType);
+  if (!ri) return [];
+  const src = state.components[item]?.component.connectors.find(k => k.target.port === ri.name)?.source.component;
+  if (!src) return [];
+  const isPlan = (cid: ComponentId) => state.components[cid]?.component.type.id === 'myhouse.floorplan';
+  const plans = isPlan(src) ? [src] : [...new Set((state.components[src]?.component.connectors ?? [])
+    .filter(k => isPlan(k.source.component) && outputsOf(state, registry, k.source.component).some(o => o.name === k.source.port && contractId(o.contract) === 'Geometry.Level'))
+    .map(k => k.source.component))];
+  return plans.flatMap(p => placementsOnPlan(state, registry, itemType, item, p));
+}
+/** Another room's tool (kitchen, furniture, tiles…): its outputs belong to its own room, so a new room item never
+ *  picks them up by default (a bathroom made in a house took "Fixtures from: Kitchen" and its set then failed). */
+export function isRoomTool(state: ProjectState, registry: TypeRegistry, cid: ComponentId): boolean {
+  return !!roomInputOf(registry, state.components[cid]?.component.type.id ?? '');
+}

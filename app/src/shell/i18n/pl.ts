@@ -123,6 +123,7 @@ export const PL: Readonly<Record<string, string>> = {
   'new.roomOwnFloor': 'Nowe pomieszczenie na osobnym rzucie',
   'new.houseModel': 'Widok 3D',
   'new.surfacesLinked': 'Okładziny połączone ze ścianami',
+  'new.onPlan': 'Widoczne na rzucie',
   'new.pickRoom': 'Wybierz pomieszczenie, do którego trafi ten element.',
   'room.join.done': "„{room}” dołączone do domu: korzysta teraz z {source}",
   'room.join.lead': "To pomieszczenie ma własne ściany. Wybierz to samo pomieszczenie w domu: wszystko, co tu ustawiono, przejdzie na nie, a własne ściany trafią do kosza.",

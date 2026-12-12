@@ -268,6 +268,7 @@ export const SHELL = {
   'new.roomOwnFloor': 'A new room on its own floor',
   'new.houseModel': '3D view',
   'new.surfacesLinked': 'Tiles linked to the walls',
+  'new.onPlan': 'Shown on the floor plan',
   'new.pickRoom': 'Pick the room this item goes into.',
   'room.join.done': "“{room}” joined the house: it now uses {source}",
   'room.join.lead': "This room has walls of its own. Pick the same room in the house: everything placed here moves onto it, and the room’s own walls go to the recycle bin.",

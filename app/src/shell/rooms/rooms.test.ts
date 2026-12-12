@@ -11,7 +11,7 @@ import { MemoryStore } from '../../store/versioned';
 import { createRuntime } from '../../runtime/runtime';
 import { ROOM_KINDS, roomKind } from './kinds';
 import { SHAPES, area_m2, defaultSpec, docToSpec, specCommands, specToDoc, validateSpec, wallsOf, axisOutline, outline } from './shapes';
-import { catalogWiring, hasRoomFor, kindForTool, planIsEmpty, planNewRoom, planUseRoom, roomInputOf, roomSettingsOf, surfacesWiring } from './plan';
+import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, placementsWiring, planIsEmpty, planNewRoom, planUseRoom, roomInputOf, roomSettingsOf, surfacesWiring } from './plan';
 import { roomsOf } from '../typeTemplates';
 
 const NAMES = { room: 'Kitchen', walls: '{room} · walls', label: 'New room “{room}”' };
@@ -218,5 +218,28 @@ describe('a room on its own floor (real runtime)', () => {
     expect(surfacesWiring(st, registry, 'tiles', 'myhouse.furnishing', '3D view')).toEqual([]);
     // a print sheet also reads surfaces, but it does not stand in a room: no model is made for it
     expect(surfacesWiring(st, registry, 'tiles', 'myhouse.sheet', '3D view')).toEqual([]);
+  });
+
+  it('a kitchen made from New item in a house shows on every floor plan behind its model; other room tools are not default sources', async () => {
+    const { rt, registry, ws } = await setup();
+    rt.transact('Plans', [
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'gf', type: 'myhouse.floorplan', name: 'Ground floor' } },
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'ff', type: 'myhouse.floorplan', name: 'First floor' } },
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'tiles', type: 'myhouse.cladding', name: 'Tiles' } },
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'kit', type: 'myhouse.kitchen', name: 'Kitchen' } },
+    ]);
+    rt.transact('Model', surfacesWiring(rt.getSnapshot().current!, registry, 'tiles', 'myhouse.cladding', '3D view') as never);
+    rt.connect({ target: { component: 'kit', port: 'rooms' }, source: { component: '3d-view', port: 'rooms' } });
+    const cmds = placementsWiring(rt.getSnapshot().current!, registry, 'kit', 'myhouse.kitchen');
+    expect(cmds.map(c => c.target).sort()).toEqual([`${ws}/ff`, `${ws}/gf`]);
+    rt.transact('On plan', cmds as never);
+    const st = rt.getSnapshot().current!;
+    for (const p of ['gf', 'ff']) expect(st.components[p].component.connectors.some(k => k.target.port === 'placements' && k.source.component === 'kit')).toBe(true);
+    expect(placementsWiring(st, registry, 'kit', 'myhouse.kitchen')).toEqual([]);   // once
+    expect(placementsWiring(st, registry, 'tiles', 'myhouse.cladding')).toEqual([]); // tiles place nothing
+    expect(isRoomTool(st, registry, 'kit')).toBe(true);
+    expect(isRoomTool(st, registry, 'tiles')).toBe(true);
+    expect(isRoomTool(st, registry, 'gf')).toBe(false);
+    expect(isRoomTool(st, registry, '3d-view')).toBe(false);
   });
 });
