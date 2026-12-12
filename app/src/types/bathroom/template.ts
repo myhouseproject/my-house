@@ -6,6 +6,7 @@
 import type { ComponentId, Connector, Json, ProjectState } from '../../core/model';
 import type { TypeRegistry } from '../../sdk';
 import { MEMBER_TYPE, type MemberRole, TYPE_ID } from './model';
+import { LAYER_OF } from '../../sdk';
 
 export interface Source { component: ComponentId; port: string }
 export interface FitOutOptions {
@@ -62,8 +63,16 @@ export function planBathroomFitOut(state: ProjectState, opts: FitOutOptions, reg
   const taken = new Set(Object.keys(state.components));
   const commands: FitOutPlan['commands'] = [];
   const created: FitOutPlan['created'] = {}, reused: FitOutPlan['reused'] = {};
+  // one room = one item (owner rule 2026-12-12): every part the set adds is a LAYER of the bathroom – named after it
+  // ("Bathroom · Tiles") and marked with LAYER_OF, so the sidebar and the item list show one bathroom with its layers
+  const bathName = opts.bathroom ? state.components[opts.bathroom]?.component.name ?? (L ? 'Łazienka' : 'Bathroom') : `${L ? 'Łazienka' : 'Bathroom'} ${R}`;
+  const LAYER: Partial<Record<MemberRole | 'model', string>> = L
+    ? { cladding: 'Płytki', furnishing: 'Wyposażenie', plumbing: 'Wod-kan', lighting: 'Elektryka', room: 'Karta pomieszczenia', model: 'Widok 3D' }
+    : { cladding: 'Tiles', furnishing: 'Fixtures', plumbing: 'Plumbing', lighting: 'Lighting', room: 'Room sheet', model: '3D view' };
+  const layers: { index: number; role: MemberRole | 'model' }[] = [];
   const make = (role: MemberRole | 'bathroom' | 'model' | 'catalog', type: string, name: string, plain = false): ComponentId => {
     const full = plain ? name : `${name} ${R}`;
+    if (role !== 'bathroom' && role !== 'catalog') layers.push({ index: commands.length, role });
     let id = slug(plain ? name : `${name}-${R}`); for (let i = 2; taken.has(id); i++) id = `${slug(`${name}-${R}`)}-${i}`;
     taken.add(id); created[role] = id;
     const planned = registry ? !registry.get(type) : false;
@@ -95,6 +104,7 @@ export function planBathroomFitOut(state: ProjectState, opts: FitOutOptions, reg
     let id = opts.bathroom ? `${opts.bathroom}-3d` : slug(`3d-model-${R}`);
     for (let i = 2; taken.has(id); i++) id = opts.bathroom ? `${opts.bathroom}-3d-${i}` : `${slug(`3d-model-${R}`)}-${i}`;
     taken.add(id); created.model = model = id;
+    layers.push({ index: commands.length, role: 'model' });
     commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.model', name: L ? 'Widok 3D' : '3D view', ...(opts.folder ? { folder: opts.folder } : {}) } });
     connect(id, 'myhouse.model', 'Geometry.Level', opts.level, { prefer: 'levels' });
     surfaces = { component: id, port: 'surfaces' };
@@ -117,6 +127,8 @@ export function planBathroomFitOut(state: ProjectState, opts: FitOutOptions, reg
   connect(cl, MEMBER_TYPE.cladding, 'PlacementSet', { component: fu, port: 'placements' }, { prefer: 'placements' });
   // usability round 3: the fixtures show on the floor plan they stand in (and on its printed sheet)
   if (opts.level) connect(opts.level.component, 'myhouse.floorplan', 'PlacementSet', { component: fu, port: 'placements' }, { prefer: 'placements' });
+  // …and the floor tiles too (the plan draws the laid floor of the active option)
+  if (opts.level) connect(opts.level.component, 'myhouse.floorplan', 'FinishLayout', { component: cl, port: 'layout' }, { prefer: 'finishes' });
   const services = (role: 'plumbing' | 'lighting', name: string) => {
     const id = make(role, MEMBER_TYPE[role], name);
     connect(id, MEMBER_TYPE[role], 'RoomSet', opts.rooms, { filter });
@@ -137,5 +149,10 @@ export function planBathroomFitOut(state: ProjectState, opts: FitOutOptions, reg
   connect(ba, TYPE_ID, 'ServicePointSet', { component: fu, port: 'requests' }, { prefer: 'requests' });
   connect(ba, TYPE_ID, 'FinishLayout', { component: cl, port: 'layout' }, { prefer: 'layout' });
   commands.push({ type: 'bathroom.setScope', target: `${ws}/${ba}`, payload: { room: R, members: { furnishing: fu, plumbing: pl, lighting: li, cladding: cl, room } } });
+  for (const { index, role } of layers) {
+    const p = commands[index].payload as Record<string, Json>;
+    p.name = `${bathName} · ${LAYER[role] ?? p.name}`;
+    p.settings = { ...(p.settings as Record<string, Json> | undefined), [LAYER_OF]: ba };
+  }
   return { label: L ? `Szablon „Łazienka – wykończenie” ${R}` : `Template “Bathroom fit-out” ${R}`, commands, created, reused, focus: ba };
 }

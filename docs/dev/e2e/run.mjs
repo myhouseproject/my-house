@@ -311,6 +311,33 @@ const FLOWS = {
     return { house, own, nodes: nodes.length, plans };
   },
 
+  async 'bathroom-one-item'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'creating items is computer work' };
+    // one room = one item: a bathroom with its set reads as ONE item with layers (sidebar and item list)
+    const ws = await startTemplate(page, base, 'blank-plot');
+    await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="type-room:bathroom"]', { timeout: 15000 });
+    await page.evaluate(() => document.querySelector('[data-testid="type-room:bathroom"]')?.click());
+    await page.waitForSelector('[data-testid="room-opt-shape"]', { timeout: 15000 }); await page.click('[data-testid="room-opt-shape"]');
+    await page.waitForSelector('[data-testid="room-shape-rect"]', { timeout: 5000 }); await page.click('[data-testid="room-shape-rect"]');
+    await page.waitForSelector('[data-testid="room-build"]', { timeout: 5000 }); await page.click('[data-testid="room-build"]');
+    await sleep(1500);
+    const hash = await page.evaluate(() => location.hash.split('?')[0]);
+    await page.goto(`${base}${hash}`, { waitUntil: 'domcontentloaded' }); await sleep(1200);
+    const fit = await page.waitForSelector('[data-testid="ba-fitout"]', { timeout: 15000 }).catch(() => null);
+    if (fit) { await fit.click(); await sleep(2000); }
+    const report = await page.evaluate(() => [...document.querySelectorAll('[role=status],[role=alert],.ds-toast')].map(x => x.textContent).join(' | '));
+    if (process.env.E2E_DEBUG) { console.log('REPORT', report); await page.screenshot({ path: '/tmp/e2e-bath-1.png' }); }
+    // the item list: the bathroom once, its layers on a line beneath it
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' }); await sleep(1500);
+    const rows = await page.$$eval('.pj-parts tbody th a.pj-partlink', as => as.map(a => a.textContent.trim()));
+    const layers = await page.$$eval('[data-testid^="layers-"]', ds => ds.map(d => d.textContent.trim()));
+    if (process.env.E2E_DEBUG) { console.log('ROWS', rows, 'LAYERS', layers); await page.screenshot({ path: '/tmp/e2e-bath-2.png' }); }
+    if (rows.some(r => /· (Tiles|Fixtures|Plumbing|Lighting|3D view|Room sheet)|walls/i.test(r))) throw new Error(`layers listed as items: ${rows.join(' | ')}`);
+    if (!layers.some(l => /Tiles/.test(l) && /Fixtures/.test(l))) throw new Error(`no layers line under the bathroom: ${layers.join(' | ')}`);
+    return { ws, rows: rows.length, layers: layers[0] };
+  },
+
   async 'pdf-start'(page, base, vp) {
     const ws = await startTemplate(page, base, 'existing-pdf');
     const landed = await page.evaluate(() => decodeURIComponent(location.hash));

@@ -4,6 +4,7 @@
 // room's own empty floor plan to the recycle bin. Pure: returns commands for runtime.transact.
 import type { ComponentId, Connector, Json, ProjectState } from '../../core/model';
 import type { InputPortDecl, TypeRegistry } from '../../sdk/plugin';
+import { LAYER_OF } from '../../sdk/layers';
 
 /** Settings key on the room's tool: the kind of room and the id of its own floor plan. */
 export const ROOM_SETTINGS = 'myhouse.room';
@@ -100,7 +101,8 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: {
   const walls = names.walls.replace('{room}', name);
   const commands: Cmd[] = [
     { type: 'core.createFolder', target: `${ws}/`, payload: { id: folder, name } },
-    { type: 'core.createComponent', target: `${ws}/`, payload: { id: plan, type: 'myhouse.floorplan', name: walls, folder, settings: { levelName: name } } },
+    // the room's own walls (and its 3D view below) are layers of the room item (sdk/layers.ts)
+    { type: 'core.createComponent', target: `${ws}/`, payload: { id: plan, type: 'myhouse.floorplan', name: walls, folder, settings: { levelName: name, [LAYER_OF]: tool } } },
     { type: 'core.createComponent', target: `${ws}/`, payload: { id: tool, type: kind.tool, name, folder, settings: { [ROOM_SETTINGS]: { kind: kind.id, plan } } } },
   ];
   // a tool that sees the room only through its surfaces (tiles) gets the room's 3D model, fed by the same walls
@@ -108,7 +110,7 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: {
   const surf = tIn.find(i => contractId(i.contract) === 'SurfaceSet');
   if (surf && !tIn.some(i => contractId(i.contract) === 'RoomSet')) {
     const model = uid(`${name}-3d`);
-    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id: model, type: 'myhouse.model', name: (names.model ?? '{room} · 3D').replace('{room}', name), folder } });
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id: model, type: 'myhouse.model', name: (names.model ?? '{room} · 3D').replace('{room}', name), folder, settings: { [LAYER_OF]: tool } } });
     const lv = registry.get('myhouse.model')?.manifest.ports.inputs.find(i => contractId(i.contract) === 'Geometry.Level');
     if (lv) commands.push({ type: 'core.connect', target: `${ws}/${model}`, payload: { connector: { id: `c-${lv.name}`, target: { port: lv.name }, source: { component: plan, port: 'level' }, policy: 'live' } as unknown as Json } });
     commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: { id: `c-${surf.name}`, target: { port: surf.name }, source: { component: model, port: 'surfaces' }, policy: surf.defaultPolicy ?? 'live' } as unknown as Json } });

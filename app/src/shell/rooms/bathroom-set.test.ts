@@ -41,5 +41,25 @@ describe('bathroom set on a room of its own', () => {
     expect(snap.undo.at(-1)!.commands.filter(c => c.type === 'core.pin').length).toBeGreaterThan(0);
     expect(snap.current!.components[p.plan].component.connectors.some(k => k.target.port === 'placements' && k.source.component === plan.created.furnishing)).toBe(true);
     expect(snap.problems.filter(q => q.component === p.plan && q.severity === 'error')).toEqual([]);
+    // one room = one item: every part the set added is a layer of the bathroom
+    for (const id of [cl, plan.created.furnishing!, plan.created.model!, p.plan]) expect(snap.current!.components[id].component.settings?.['myhouse.layerOf']).toBe(p.tool);
+    expect(snap.current!.components[cl].component.name).toMatch(/· Tiles$/);
+    // floor tiles show on the floor plan, inside the room (the floor surface lies in the plan frame)
+    const floor = (surf.surfaces as { urn: string; kind: string }[]).find(x => x.kind === 'floor')!;
+    const lib = Object.values(snap.current!.components).find(c => c.component.type.id === 'myhouse.library')!.component.id;
+    const prods = (snap.outputs as Record<string, Record<string, { products?: { urn: string; category?: string }[] }>>)[lib].products.products!;
+    const tile = prods.find(x => /tile/i.test(String(x.category)))!;
+    await registry.get('myhouse.cladding')!.loadCommands?.();
+    rt.transact('floor tile', [{ type: 'cladding.assignProduct', target: `${ws}/${cl}`, payload: { surface: floor.urn, product: tile.urn } }] as never);
+    await rt.idle();
+    const dr = (rt.getSnapshot().outputs as Record<string, Record<string, { items?: { cat?: string; points?: [number, number][] }[] }>>)[p.plan].drawing;
+    const tiles = (dr.items ?? []).filter(i => i.cat === 'tiles');
+    expect(tiles.length).toBeGreaterThan(4);
+    const xs = tiles.flatMap(i => i.points ?? []).map(q => q[0]), ys = tiles.flatMap(i => i.points ?? []).map(q => q[1]);
+    const poly = (rt.getSnapshot().outputs as Record<string, Record<string, { rooms: { polygon: [number, number][] }[] }>>)[p.plan].rooms.rooms[0].polygon;
+    const bx = [Math.min(...poly.map(q => q[0])), Math.max(...poly.map(q => q[0])), Math.min(...poly.map(q => q[1])), Math.max(...poly.map(q => q[1]))];
+    expect(xs.length).toBeGreaterThan(10);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(bx[0] - 1); expect(Math.max(...xs)).toBeLessThanOrEqual(bx[1] + 1);
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(bx[2] - 1); expect(Math.max(...ys)).toBeLessThanOrEqual(bx[3] + 1);
   });
 });
