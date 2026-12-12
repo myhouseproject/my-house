@@ -18,7 +18,8 @@ export interface ViewTemplate {
 export const VIEW_TEMPLATES: Record<TemplateId, ViewTemplate> = {
   permit: { id: 'permit', name: { pl: 'Pozwolenie na budowę', en: 'Permit' }, hidden: ['tiles', 'services', 'furniture', 'finishes'], weight: 1, scale: 100, unit: 'cm', hatches: true },
   electrical: { id: 'electrical', name: { pl: 'Elektryka', en: 'Electrical' }, hidden: ['tiles', 'finishes', 'furniture'], weight: 0.9, scale: 50, unit: 'cm', hatches: false },
-  tiling: { id: 'tiling', name: { pl: 'Glazurnik', en: 'Tiling' }, hidden: ['furniture'], weight: 1, scale: 20, unit: 'cm', hatches: true },
+  tiling: { id: 'tiling', name: { pl: 'Glazurnik', en: 'Tiling' }, hidden: [],   // usability round 3: the tiler needs where the WC, basin and tray stand
+  weight: 1, scale: 20, unit: 'cm', hatches: true },
   client: { id: 'client', name: { pl: 'Dla klienta', en: 'Client' }, hidden: ['dimensions', 'grid'], weight: 0.8, scale: 50, unit: 'cm', hatches: true },
 };
 export const templateOf = (id: string | undefined): ViewTemplate => VIEW_TEMPLATES[(id as TemplateId) ?? 'tiling'] ?? VIEW_TEMPLATES.tiling;
