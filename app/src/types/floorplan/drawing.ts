@@ -18,6 +18,7 @@ import { doorStrokes } from './doorSymbol';
 import { doorOperation } from '../../kernel/doors';
 import { arrowHead, type StairPlan } from './stairs';
 import type { FurniturePlan } from './furniture';
+import type { FloorTiles } from './finishes';
 
 export type Role = 'dimension-chain' | 'room-tag' | 'opening-tag' | 'level-mark' | 'section-mark' | 'north-arrow' | 'scale-bar' | 'legend';
 export interface PlanItem extends DItem { group?: string; role?: Role }
@@ -34,6 +35,8 @@ export interface PlanDrawingOptions {
   stairs?: StairPlan[];
   /** furniture, fixtures and kitchen units placed in the fit-out items (./furniture.ts) */
   furniture?: FurniturePlan[];
+  /** floor tiles laid in the Finishes item (./finishes.ts) */
+  floorTiles?: FloorTiles[];
 }
 
 const sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1]];
@@ -280,6 +283,9 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
       if (h) tag(b.polyline('symbols', h, 'thin', { pick: st.urn, cat: 'annotation' }), `stair:${st.urn}`);
     }
   }
+
+  // ───── floor tiles (from the Finishes item): the laid pieces, under the furniture ─────
+  for (const f of o.floorTiles ?? []) for (const pc of f.pieces) tag(b.polygon('symbols', pc, { pen: 'tile', cat: 'tiles' }), `tiles:${f.surface}`);
 
   // ───── furniture and fixtures (from the fit-out items): thin outlines ─────
   for (const f of o.furniture ?? []) {

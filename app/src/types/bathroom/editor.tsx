@@ -5,7 +5,7 @@
 // has no fixtures part yet, the canvas offers the "Bathroom fit-out" set (E21-F01-S01) through the host's transact.
 import { useMemo } from 'react';
 import type { EditorProps, Json } from '../../sdk';
-import { frameOf, readPart } from '../../sdk';
+import { LAYER_OF, frameOf, readPart } from '../../sdk';
 import { Button, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { ALL_CAPS, FocusMark, IK_ICON, type IkAdapter, type IkCaps, type IkObject, InteriorsEditor, POINT_CAPS, fail, ok, roomLabel } from '../../sdk/ui/interiors';
 import { bathroomFindings, view, zoneOf } from './compute';
@@ -85,9 +85,10 @@ export default function BathroomEditor(props: EditorProps) {
     const plan = planBathroomFitOut(project, { room: room.id, roomUrn: room.urn, rooms, level, surfaces, ...(surfaceUrns?.length ? { surfaceUrns } : {}), products: firstOfType('myhouse.library', 'products'), locale: 'en', bathroom: component.component.id, ...(folder ? { folder } : {}) });
     // a failed change is shown by the host; never also claim the set was made (round 8 tester saw both)
     if (!transact(plan.label, plan.commands)) return;
-    // usability round 3: name every item the set added (testers asked for 3 items and found 11)
-    const made = plan.commands.filter(c => c.type === 'core.createComponent').map(c => (c.payload as { name?: string }).name).filter(Boolean);
-    frame?.report?.(`Bathroom set created – ${made.length} items added: ${made.join(', ')}.`, { undo: true });
+    // one room = one item: what the set adds are layers of this bathroom (they fold under it in the sidebar)
+    const own = `${component.component.name} · `;
+    const made = plan.commands.filter(c => c.type === 'core.createComponent').map(c => String((c.payload as { name?: string }).name ?? '')).filter(n => n.startsWith(own)).map(n => n.slice(own.length).toLowerCase());
+    frame?.report?.(`The bathroom is ready. Its layers: ${made.join(', ')} – switch them with Fixtures, Plumbing, Lighting points and Tiles.`, { undo: true });
   };
   const chooseRoom = (id: string) => { if (!readOnly) dispatch('bathroom.setScope', { room: id }, { label: `Bathroom: room ${id}` }); };
 
@@ -250,7 +251,7 @@ export default function BathroomEditor(props: EditorProps) {
     // prices of tiles, adhesive and grout come from the catalogue the set reads its products from
     const prodSrc = srcs.map(x => project.components[x]?.component.connectors.find(k => k.target.port === 'products')?.source).find(x => !!x);
     transact('Order list for the bathroom', [
-      { type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.schedule', name: 'Bathroom order list', ...(folder ? { folder } : {}) } as Json, label: 'Order list' },
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.schedule', name: `${component.component.name} · Order list`, ...(folder ? { folder } : {}), settings: { [LAYER_OF]: component.component.id } } as Json, label: 'Order list' },
       ...srcs.map(src => ({ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: `c-quantities-${src}`, target: { port: 'quantities' }, source: { component: src, port: 'quantities' }, policy: 'live' } } as unknown as Json, label: 'Order list' })),
       ...(prodSrc ? [{ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-products', target: { port: 'products' }, source: prodSrc, policy: 'pinned' } } as unknown as Json, label: 'Order list' }] : []),
       ...(members.furnishing ? [{ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-placements', target: { port: 'placements' }, source: { component: members.furnishing, port: 'placements' }, policy: 'live' } } as unknown as Json, label: 'Order list' }] : []),

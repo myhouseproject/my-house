@@ -20,7 +20,7 @@ import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
-import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, sameRoomTool, placementsWiring, planNewRoom, roomInputOf, surfacesWiring, type RoomSource } from './rooms/plan';
+import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, sameRoomTool, placementsWiring, planNewRoom, roomInputOf, roomSettingsOf, surfacesWiring, type RoomSource } from './rooms/plan';
 import { roomsOf } from './typeTemplates';
 import type { StringKey } from './i18n';
 
@@ -344,7 +344,9 @@ const ALL_PLANS = '*all-floor-plans';
 type Snap = RuntimeSnapshotEx;
 export function nextStorey(snap: Snap, name: string): Record<string, string | number> {
   const st = snap.current; if (!st) return {};
-  const levels = Object.values(st.components).filter(c => !c.component.lifecycle.deleted && c.component.type.id === 'myhouse.floorplan')
+  // a room's own walls (a one-room workspace) are not a storey: the first house plan there is the ground floor
+  const own = new Set(Object.values(st.components).map(c => roomSettingsOf(c.component.settings)?.plan).filter(Boolean));
+  const levels = Object.values(st.components).filter(c => !c.component.lifecycle.deleted && c.component.type.id === 'myhouse.floorplan' && !own.has(c.component.id))
     .map(c => (snap.outputs?.[c.component.id] as { level?: { level?: { id?: string; elevation_mm?: number; wall_top_mm?: number } } } | undefined)?.level?.level
       ?? { id: typeof c.component.settings?.level === 'string' ? c.component.settings.level : 'L0', elevation_mm: typeof c.component.settings?.elevation === 'number' ? c.component.settings.elevation : 0 });
   if (!levels.length) return {};   // the first plan keeps the 'Ground floor' default

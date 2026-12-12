@@ -25,3 +25,4 @@ export { msg, type Text } from './i18n';
 export { CHROME_LIMITS, defineChrome, chromeCommands, chromeCommandIds, chromeProblems, chromeSignature, trampolined } from './chrome';
 export type { EditorChrome, ChromeCommand, ChromeTab, ChromePanes, ChromeStatus, StatusTone, ObjectToolbar, ObjectAnchor, ViewBar, ViewItem, ViewOption, PaneId, PaneContext, PaneSlot } from './chrome';
 export * from './storeys';
+export * from './layers';

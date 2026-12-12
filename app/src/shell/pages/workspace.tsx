@@ -17,6 +17,7 @@ import { ChangesPanel } from '../editor/ChangesPanel';
 import { notify } from '../notify/notify';
 import { ext } from '../rt';
 import { PART_GROUPS, isSourcePart, partGroup } from '../parts';
+import { railMembers } from '../chrome';
 import { FactValue, NewPartMenu, NextStepBanner, PartStatePill, StageStrip, ToFixValue, lastChanged, useFactFormat, useKindLabel, useNextStepView, useProjectSummary, type ProjectSummary } from './project';
 import type { StringKey } from '../i18n';
 
@@ -124,7 +125,7 @@ function ProjectTabs({ summary, tab }: { summary: ProjectSummary; tab: ProjectTa
   const { t } = useShell();
   const ws = summary.state.workspace.id;
   const items: { id: ProjectTab; label: string; href: string }[] = [
-    { id: 'components', label: t('proj.tab.parts', { n: summary.live.length }), href: `#/w/${encodeURIComponent(ws)}` },
+    { id: 'components', label: t('proj.tab.parts', { n: summary.live.length - new Set([...railMembers(summary.state as never).values()].flat()).size }), href: `#/w/${encodeURIComponent(ws)}` },
     { id: 'deps', label: t('proj.tab.deps'), href: `#/w/${encodeURIComponent(ws)}/deps` },
     { id: 'variants', label: t('proj.tab.variants'), href: `#/w/${encodeURIComponent(ws)}/variants` },
     { id: 'history', label: t('proj.tab.history'), href: `#/w/${encodeURIComponent(ws)}/history` },
@@ -137,6 +138,9 @@ function ProjectTabs({ summary, tab }: { summary: ProjectSummary; tab: ProjectTa
 }
 
 // ---------- Parts ----------
+/** "Bathroom · Tiles" under "Bathroom" reads "Tiles". */
+const layerName = (name: string, owner: string) => (name.startsWith(`${owner} · `) ? name.slice(owner.length + 3) : name);
+
 function PartsTab({ summary }: { summary: ProjectSummary }) {
   const { t, locale, overlays } = useShell();
   const verbs = useVerbs();
@@ -145,7 +149,12 @@ function PartsTab({ summary }: { summary: ProjectSummary }) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const ws = summary.state.workspace;
   const stage = filter ? summary.stages.find(s => s.stage.id === filter) : undefined;
-  const shown = summary.live.filter(lc => !stage || stage.stage.types.includes(lc.component.type.id));
+  // one room = one item: layers of a room item (its walls, 3D view, tiles, fixtures…) are listed under it, not as rows
+  const layers = railMembers(summary.state as never), layerIds = new Set([...layers.values()].flat());
+  const inStage = summary.live.filter(lc => !stage || stage.stage.types.includes(lc.component.type.id));
+  // a layer whose room item is filtered out (stage filter) stays a row of its own, so nothing goes missing
+  const ownerShown = (id: string) => [...layers.entries()].some(([o, ms]) => ms.includes(id) && inStage.some(x => x.component.id === o));
+  const shown = inStage.filter(lc => !layerIds.has(lc.component.id) || !ownerShown(lc.component.id));
   if (!summary.live.length) {
     return <EmptyState icon={I.workspaces} text={t('proj.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('newpart.button')}</Button>} />;
   }
@@ -160,7 +169,9 @@ function PartsTab({ summary }: { summary: ProjectSummary }) {
     const c = lc.component;
     return (
       <tr key={c.id}>
-        <th scope="row"><a className="pj-partlink" href={`#/w/${encodeURIComponent(ws.id)}/c/${encodeURIComponent(c.id)}`}><TypeIcon typeId={c.type.id} size={18} /><span>{c.name}{c.folder && <span className="pj-folder"> · {folderPath(ws.folders, c.folder)}</span>}</span></a></th>
+        <th scope="row"><a className="pj-partlink" href={`#/w/${encodeURIComponent(ws.id)}/c/${encodeURIComponent(c.id)}`}><TypeIcon typeId={c.type.id} size={18} /><span>{c.name}{c.folder && <span className="pj-folder"> · {folderPath(ws.folders, c.folder)}</span>}</span></a>
+          {!!layers.get(c.id)?.length && <div className="pj-layers sh-dim" data-testid={`layers-${c.id}`}>{t('parts.layers')}{' '}
+            {layers.get(c.id)!.map((m, i) => { const mc = summary.state.components[m]?.component; return mc ? <span key={m}>{i ? ', ' : ''}<a href={`#/w/${encodeURIComponent(ws.id)}/c/${encodeURIComponent(m)}`}>{layerName(mc.name, c.name)}</a></span> : null; })}</div>}</th>
         <td className="pj-dim pj-col-kind">{kind(c.type.id)}</td>
         <td><PartStatePill state={summary.partStates[c.id]} /></td>
         <td className="pj-dim ds-num pj-col-changed">{fmtRelative(c.lifecycle.modified?.at, locale)}</td>

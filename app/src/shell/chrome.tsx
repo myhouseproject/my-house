@@ -16,6 +16,7 @@ import { notify, saveStatus } from './notify/notify';
 import { PART_GROUPS, partGroup, partState, PART_STATE_GLYPH, type PartStateInfo } from './parts';
 import { useOpenParts, useSwitchPart } from './TabBar';
 import type { Component } from '../core/model';
+import { layerOf } from '../sdk/layers';
 import { localeTag } from './format';
 import type { StringKey } from './i18n';
 
@@ -163,6 +164,12 @@ export function railMembers(cur: { components: Record<string, { component: Compo
       if (ids.length) out.set(c.id, [...new Set([...(out.get(c.id) ?? []), ...ids])]);
     }
   }
+  // one room = one item: a layer (sdk/layers.ts) folds under the room item it belongs to
+  for (const { component: c } of Object.values(cur.components)) {
+    const owner = layerOf(c.settings);
+    if (c.lifecycle.deleted || !owner || owner === c.id || !cur.components[owner] || cur.components[owner].component.lifecycle.deleted) continue;
+    out.set(owner, [...new Set([...(out.get(owner) ?? []), c.id])]);
+  }
   // a member listed by two sets (two fit-outs sharing a room sheet) belongs to the first set only
   const taken = new Set<string>();
   for (const id of [...out.keys()].sort()) {
@@ -233,7 +240,10 @@ export function Rail() {
             const ms = members.get(c.id);
             const st = partState(snap.statuses[c.id], snap.problems, c.id);
             const n = visible.indexOf(c) + 1;
-            const link = item(key, <TypeIcon typeId={c.type.id} size={20} />, c.name, href(R.component(cur.workspace.id, c.id)), `rail-part-${c.id}`, {
+            // a layer under its room item reads "Tiles", not "Bathroom · Tiles"
+            const owner = setOf ? cur.components[setOf]?.component.name : undefined;
+            const label = owner && c.name.startsWith(`${owner} · `) ? c.name.slice(owner.length + 3) : c.name;
+            const link = item(key, <TypeIcon typeId={c.type.id} size={20} />, label, href(R.component(cur.workspace.id, c.id)), `rail-part-${c.id}`, {
               keys: n <= 5 ? `Alt+${n}` : undefined,
               sub: true,
               member: !!setOf,

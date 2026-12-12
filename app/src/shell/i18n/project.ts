@@ -127,6 +127,7 @@ export const PROJECT = {
   'proj.notFound': 'This workspace does not exist on this device.',
   'proj.empty': 'This workspace is empty. Add your first item: a plot, a floor plan, a room, a list and more.',
   'parts.caption': 'Items of the workspace {name}',
+  'parts.layers': 'Layers:',
   'parts.name': 'Name',
   'parts.kind': 'Kind',
   'parts.state': 'State',

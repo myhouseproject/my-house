@@ -140,7 +140,7 @@ export const PL: Readonly<Record<string, string>> = {
   'room.join.banner': 'To pomieszczenie ma własne ściany. Jeśli dom ma to samo pomieszczenie, dołącz je, aby ściany były zapisane tylko raz.',
   'room.join.height': 'Wysokość {to} mm przejęta z pomieszczenia (dom miał {from}).',
   'room.join.errWalls': 'Część ścian lub okien tego pomieszczenia nie ma odpowiednika w pomieszczeniu domu, więc rzeczy na nich trafiłyby na złą ścianę. Najpierw uzgodnij oba pomieszczenia.',
-  'room.wallsItem': '{room} · ściany',
+  'room.wallsItem': '{room} · Ściany',
   'room.created': 'Nowe pomieszczenie „{room}”',
   'room.start.title': 'Zacznij pomieszczenie: {room}',
   'room.start.lead': 'Jak chcesz zacząć? Pomieszczenie ma własną podłogę, więc dom nie jest potrzebny. Wszystko zmienisz później.',

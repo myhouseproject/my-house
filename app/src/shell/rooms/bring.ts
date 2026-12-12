@@ -9,6 +9,7 @@ import type { ProjectRuntime } from '../../core/runtime';
 import type { TypeRegistry as Registry } from '../../sdk/plugin';
 import { roomsOf } from '../typeTemplates';
 import { ROOM_SETTINGS, roomSettingsOf } from './plan';
+import { LAYER_OF, layerOf } from '../../sdk/layers';
 
 type Cmd = { type: string; target: string; payload: Json };
 export interface BringPlan { commands: Cmd[]; tool: ComponentId; brought: ComponentId[] }
@@ -80,6 +81,8 @@ export function planBringRoom(src: ProjectState, target: ProjectState, tool: Com
     const settings = rewrite(lc.component.settings) as Record<string, Json>;
     const rs = roomSettingsOf(lc.component.settings);
     if (rs?.plan) settings[ROOM_SETTINGS] = { ...(settings[ROOM_SETTINGS] as Record<string, Json>), plan: map.get(rs.plan) ?? rs.plan };
+    const lay = layerOf(lc.component.settings);
+    if (lay) { if (map.has(lay)) settings[LAYER_OF] = map.get(lay)!; else delete settings[LAYER_OF]; }
     create.push({ type: 'core.createComponent', target: `${tws}/`, payload: { id: nid, type: lc.component.type.id, name: lc.component.name, folder, settings, parts: rewrite(lc.parts) } as Json });
     for (const k of lc.component.connectors) {
       const s = idOf(k.source.component), ns = map.get(s) ?? libMap.get(s);

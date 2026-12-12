@@ -4,6 +4,7 @@
 // room's own empty floor plan to the recycle bin. Pure: returns commands for runtime.transact.
 import type { ComponentId, Connector, Json, ProjectState } from '../../core/model';
 import type { InputPortDecl, TypeRegistry } from '../../sdk/plugin';
+import { LAYER_OF } from '../../sdk/layers';
 
 /** Settings key on the room's tool: the kind of room and the id of its own floor plan. */
 export const ROOM_SETTINGS = 'myhouse.room';
@@ -21,12 +22,18 @@ export interface NewRoomPlan { commands: Cmd[]; tool: ComponentId; plan: Compone
 
 /** The furniture or units of a tool show on a floor plan (plan.placements ← tool.placements), once. */
 export function placementsOnPlan(state: ProjectState, registry: TypeRegistry, toolType: string, tool: ComponentId, plan: ComponentId): Cmd[] {
-  if (!registry.get(toolType)?.manifest.ports.outputs.some(o => o.name === 'placements' && contractId(o.contract) === 'PlacementSet')) return [];
-  if (!registry.get('myhouse.floorplan')?.manifest.ports.inputs.some(i => i.name === 'placements')) return [];
-  const id = `c-placements-${tool}`;
-  if (state.components[plan]?.component.connectors.some(k => k.id === id)) return [];
-  const connector: Connector = { id, target: { port: 'placements' }, source: { component: tool, port: 'placements' }, policy: 'live' };
-  return [{ type: 'core.connect', target: `${state.workspace.id}/${plan}`, payload: { connector: connector as unknown as Json } }];
+  // furniture/fixtures (PlacementSet) and floor tiles (FinishLayout) are drawn on the plan of their room
+  const outs = registry.get(toolType)?.manifest.ports.outputs ?? [], ins = registry.get('myhouse.floorplan')?.manifest.ports.inputs ?? [];
+  const cmds: Cmd[] = [];
+  for (const [contract, port] of [['PlacementSet', 'placements'], ['FinishLayout', 'finishes']] as const) {
+    const out = outs.find(o => contractId(o.contract) === contract);
+    if (!out || !ins.some(i => i.name === port)) continue;
+    const id = `c-${port}-${tool}`;
+    if (state.components[plan]?.component.connectors.some(k => k.id === id || (k.target.port === port && k.source.component === tool))) continue;
+    const connector: Connector = { id, target: { port }, source: { component: tool, port: out.name }, policy: 'live' };
+    cmds.push({ type: 'core.connect', target: `${state.workspace.id}/${plan}`, payload: { connector: connector as unknown as Json } });
+  }
+  return cmds;
 }
 
 const outputsOf = (state: ProjectState, registry: TypeRegistry, cid: ComponentId) => registry.get(state.components[cid]?.component.type.id ?? '')?.manifest.ports.outputs ?? [];
@@ -94,7 +101,8 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: {
   const walls = names.walls.replace('{room}', name);
   const commands: Cmd[] = [
     { type: 'core.createFolder', target: `${ws}/`, payload: { id: folder, name } },
-    { type: 'core.createComponent', target: `${ws}/`, payload: { id: plan, type: 'myhouse.floorplan', name: walls, folder, settings: { levelName: name } } },
+    // the room's own walls (and its 3D view below) are layers of the room item (sdk/layers.ts)
+    { type: 'core.createComponent', target: `${ws}/`, payload: { id: plan, type: 'myhouse.floorplan', name: walls, folder, settings: { levelName: name, [LAYER_OF]: tool } } },
     { type: 'core.createComponent', target: `${ws}/`, payload: { id: tool, type: kind.tool, name, folder, settings: { [ROOM_SETTINGS]: { kind: kind.id, plan } } } },
   ];
   // a tool that sees the room only through its surfaces (tiles) gets the room's 3D model, fed by the same walls
@@ -102,7 +110,7 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: {
   const surf = tIn.find(i => contractId(i.contract) === 'SurfaceSet');
   if (surf && !tIn.some(i => contractId(i.contract) === 'RoomSet')) {
     const model = uid(`${name}-3d`);
-    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id: model, type: 'myhouse.model', name: (names.model ?? '{room} · 3D').replace('{room}', name), folder } });
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id: model, type: 'myhouse.model', name: (names.model ?? '{room} · 3D').replace('{room}', name), folder, settings: { [LAYER_OF]: tool } } });
     const lv = registry.get('myhouse.model')?.manifest.ports.inputs.find(i => contractId(i.contract) === 'Geometry.Level');
     if (lv) commands.push({ type: 'core.connect', target: `${ws}/${model}`, payload: { connector: { id: `c-${lv.name}`, target: { port: lv.name }, source: { component: plan, port: 'level' }, policy: 'live' } as unknown as Json } });
     commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: { id: `c-${surf.name}`, target: { port: surf.name }, source: { component: model, port: 'surfaces' }, policy: surf.defaultPolicy ?? 'live' } as unknown as Json } });

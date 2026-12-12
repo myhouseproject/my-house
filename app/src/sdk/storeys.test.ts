@@ -47,4 +47,12 @@ describe('a new storey joins the room tables and 3D models (usability round 5)',
     expect((c.payload as { connector: { source: { component: string } } }).connector.source.component).toBe('g');
     expect(storeyLinkCommands({ components: { bp: comp('bp', 'myhouse.floorplan'), bath: own } } as never, 'myhouse.floorplan', 'n', 'w')).toEqual([]);
   });
+
+  it("a room's own walls are not a storey: the room's 3D view does not take the house plan, no wall types from them", () => {
+    const own = { ...comp('room-walls', 'myhouse.floorplan') };
+    const tool = { ...comp('room', 'myhouse.furnishing'), component: { ...comp('room', 'myhouse.furnishing').component, settings: { 'myhouse.room': { kind: 'room', plan: 'room-walls' } } } };
+    const project = { components: { 'room-walls': own, room: tool, f: comp('f', 'myhouse.floorplan'),
+      m: comp('m', 'myhouse.model', [k('c-levels', 'levels', 'room-walls', 'level')]) } } as never;
+    expect(storeyLinkCommands(project, 'myhouse.floorplan', 'f', 'w')).toEqual([]);
+  });
 });

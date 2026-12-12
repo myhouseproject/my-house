@@ -36,6 +36,7 @@ import { buildOverlay, shapeOf } from './overlay';
 import { planInputs, plotConnectors, plotView, stairConnector } from './plot';
 import { stairsOf } from '../stairs';
 import { furnitureConnectors, furnitureOf } from '../furniture';
+import { floorTilesOf } from '../finishes';
 import { stairItems } from './stairs';
 import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
@@ -211,9 +212,11 @@ export default function FloorplanEditor(props: EditorProps) {
   // Building item 4: the model's stairs on this storey (read-only here; edited in the building model)
   const stairs = useMemo(() => [...stairItems(stairsOf(props.inputs, sol.level.id), view.current.k),
     // furniture and fixtures from the fit-out items: thin outlines, read-only (moved in their own item)
+    // floor tiles laid in the Finishes item: hairlines under the furniture
+    ...floorTilesOf(props.inputs, `${ws}/${compId}`, sol.surfaces).flatMap(f => f.pieces.map(pts => ({ k: 'path' as const, pts, closed: true, style: { stroke: '#B8C0CC', width: 0.5 } }))),
     ...furnitureOf(props.inputs, undefined, `${ws}/${compId}`).flatMap(f => [{ k: 'path' as const, pts: f.outline, closed: true, style: { fill: 'rgba(255,255,255,0.6)', stroke: '#6B7280', width: 1 } },
       ...(f.labelAt ? [{ k: 'text' as const, at: f.labelAt, text: f.label, size: 10, sizeMm: 90, anchor: 'middle' as const, baseline: 'middle' as const, color: '#4B5563' }] : [])])],
-  [props.inputs.building?.[0]?.payload, props.inputs.placements, sol.level.id, kBucket]); // eslint-disable-line react-hooks/exhaustive-deps
+  [props.inputs.building?.[0]?.payload, props.inputs.placements, props.inputs.finishes, sol, kBucket]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => buildPlanDisplay(sol, {
     urn, locale, k: kBucket, ghost, plot: plotShown ? plot.items : undefined, stairs, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),
