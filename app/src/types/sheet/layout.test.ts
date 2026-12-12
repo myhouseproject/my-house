@@ -40,14 +40,15 @@ describe('placing drawings on sheets', () => {
     const r = part.sheets[0].viewports.map(occupied);
     expect(r[0].x1 <= r[1].x0 || r[1].x1 <= r[0].x0 || r[0].y1 <= r[1].y0).toBe(true);
     // 1:50 ≈ 252 × 192 mm: no room left on A3 – round 8: the sheet on screen grows to A2 and keeps both views
-    const p3 = placeOn(part, part.sheets[0], d, 50);
+    const p3 = placeOn(part, part.sheets[0], d, 50, { canGrow: true });
+    expect(placeOn(part, part.sheets[0], d, 50).newSheet).toBe('A02');   // not the sheet on screen: never grown
     expect(p3.sheet).toBe('A01'); expect(p3.resize).toBe('A2'); expect(p3.scale).toBe(50);
     part = run(part, 'sheet.updateSheet', { id: 'A01', size: 'A2' });
     part = run(part, 'sheet.placeView', { sheet: 'A01', connector: 'c-plan3', x: p3.x, y: p3.y, w: p3.w, h: p3.h, scale: p3.scale });
     const r3 = part.sheets[0].viewports.map(occupied);
     expect(r3.slice(0, 2).every(o => o.x1 <= r3[2].x0 || r3[2].x1 <= o.x0 || o.y1 <= r3[2].y0 || r3[2].y1 <= o.y0)).toBe(true);
     // the largest paper full: the drawing goes to a new sheet of its own
-    const p4 = placeOn(part, part.sheets[0], d, 20);
+    const p4 = placeOn(part, part.sheets[0], d, 20, { canGrow: true });
     expect(p4.sheet).toBeUndefined(); expect(p4.newSheet).toBe('A02');
   });
 

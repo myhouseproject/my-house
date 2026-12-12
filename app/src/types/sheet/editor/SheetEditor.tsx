@@ -182,12 +182,12 @@ export default function SheetEditor(props: EditorProps) {
     }
     const dr = d.payload as Drawing | undefined;
     const title = d.name;
-    const pl = placeOn(part, target, dr, d.scale ?? tpl.scale);
+    const pl = placeOn(part, target, dr, d.scale ?? tpl.scale, { canGrow: !!sheet && !!props.transact });
     const payload = pl.sheet
       ? { sheet: pl.sheet, connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) }
       : { newSheet: true, sheetTitle: title, ...(pl.size ? { sheetSize: pl.size } : {}), connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) };
     const where = pl.sheet ?? pl.newSheet!;
-    const grow: EditorCommand[] = pl.sheet && pl.resize ? [{ type: 'sheet.updateSheet', payload: { id: pl.sheet, size: pl.resize } }] : [];
+    const grow: EditorCommand[] = pl.sheet && pl.resize ? [{ type: 'sheet.updateSheet', payload: { id: pl.sheet, size: pl.resize === part.size ? null : pl.resize } }] : [];
     if (run(`Add ${title}`, [...(d.prepare ?? []), ...commands, ...grow, { type: 'sheet.placeView', payload: payload as Json }])) {
       setCurId(where);
       report(pl.sheet ? `${title} placed on sheet ${sheetNo(where)} at 1:${pl.scale}${pl.resize ? `; the sheet is now ${pl.resize}` : ''}.` : `${title} placed on a new sheet ${sheetNo(where)} at 1:${pl.scale}${pl.size ? ` (${pl.size})` : ''}.`, true);
