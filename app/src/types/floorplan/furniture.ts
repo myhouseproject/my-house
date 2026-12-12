@@ -10,14 +10,17 @@ export interface FurniturePlan { urn: string; label: string; outline: P[]; /** w
 
 const pt = (v: unknown): v is P => Array.isArray(v) && v.length >= 2 && typeof v[0] === 'number' && typeof v[1] === 'number' && Number.isFinite(v[0]) && Number.isFinite(v[1]);
 
-/** Footprints of everything placed on this storey (placements without a footprint or on another level are skipped). */
-export function furnitureOf(inputs: ResolvedInputs | undefined, level?: string): FurniturePlan[] {
+/** Footprints of everything placed on this storey (placements without a footprint, on another level or in a room of
+ *  another floor plan are skipped: a kitchen that reads the whole house through the 3D model is wired to every
+ *  storey's plan and shows only on its own). `self` is this plan's urn ('ws/plan'). */
+export function furnitureOf(inputs: ResolvedInputs | undefined, level?: string, self?: string): FurniturePlan[] {
   const out: FurniturePlan[] = [];
   for (const inp of inputs?.placements ?? []) {
     const list = (inp?.payload as { placements?: unknown[] } | undefined)?.placements;
     if (!Array.isArray(list)) continue;
-    for (const p of list as { urn?: unknown; label?: unknown; footprint?: unknown; level?: unknown }[]) {
+    for (const p of list as { urn?: unknown; label?: unknown; footprint?: unknown; level?: unknown; room?: unknown }[]) {
       if (typeof p.urn !== 'string' || !Array.isArray(p.footprint) || p.footprint.length < 3 || !p.footprint.every(pt)) continue;
+      if (self && typeof p.room === 'string' && p.room.includes('#') && p.room.slice(0, p.room.indexOf('#')) !== self) continue;
       if (level && typeof p.level === 'string' && p.level && p.level !== level && !p.level.endsWith(`#${level}`)) continue;
       const fp = p.footprint as P[], label = typeof p.label === 'string' ? p.label : '';
       const c: P = [fp.reduce((a, q) => a + q[0], 0) / fp.length, fp.reduce((a, q) => a + q[1], 0) / fp.length];

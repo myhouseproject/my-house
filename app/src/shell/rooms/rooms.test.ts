@@ -11,7 +11,7 @@ import { MemoryStore } from '../../store/versioned';
 import { createRuntime } from '../../runtime/runtime';
 import { ROOM_KINDS, roomKind } from './kinds';
 import { SHAPES, area_m2, defaultSpec, docToSpec, specCommands, specToDoc, validateSpec, wallsOf, axisOutline, outline } from './shapes';
-import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, placementsWiring, planIsEmpty, planNewRoom, planUseRoom, roomInputOf, roomSettingsOf, surfacesWiring } from './plan';
+import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, placementsWiring, sameRoomTool, planIsEmpty, planNewRoom, planUseRoom, roomInputOf, roomSettingsOf, surfacesWiring } from './plan';
 import { roomsOf } from '../typeTemplates';
 
 const NAMES = { room: 'Kitchen', walls: '{room} · walls', label: 'New room “{room}”' };
@@ -241,5 +241,17 @@ describe('a room on its own floor (real runtime)', () => {
     expect(isRoomTool(st, registry, 'tiles')).toBe(true);
     expect(isRoomTool(st, registry, 'gf')).toBe(false);
     expect(isRoomTool(st, registry, '3d-view')).toBe(false);
+  });
+
+  it('another room tool is a default source only when it reads the same one-room source', async () => {
+    const { rt, registry, ws } = await setup();
+    const p = planNewRoom(rt.getSnapshot().current!, registry, roomKind('kitchen')!, NAMES);
+    rt.transact('room', p.commands as never);
+    rt.transact('walls', specCommands(defaultSpec('Kitchen', 'rect', [3000, 3000]), `${ws}/${p.plan}`) as never);
+    await rt.idle();
+    const snap = rt.getSnapshot();
+    expect(sameRoomTool(snap.current!, registry, snap.outputs as never, p.tool, p.plan)).toBe(true);
+    expect(sameRoomTool(snap.current!, registry, snap.outputs as never, p.tool, 'other')).toBe(false);
+    expect(sameRoomTool(snap.current!, registry, { [p.plan]: { rooms: { rooms: [{}, {}] } } }, p.tool, p.plan)).toBe(false);
   });
 });

@@ -20,7 +20,7 @@ import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
-import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, placementsWiring, planNewRoom, roomInputOf, surfacesWiring, type RoomSource } from './rooms/plan';
+import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, sameRoomTool, placementsWiring, planNewRoom, roomInputOf, surfacesWiring, type RoomSource } from './rooms/plan';
 import { roomsOf } from './typeTemplates';
 import type { StringKey } from './i18n';
 
@@ -85,12 +85,14 @@ export function NewComponentSheet() {
     setType(id);
     setStartMode(pl.manifest.capabilities.some(c => c === 'editor2d' || c === 'editor3d') ? 'draw' : 'form');
     const ch: Choice = {};
-    const inRoom = !!roomInputOf(registry, id);
+    const ri = roomInputOf(registry, id), inRoom = !!ri;
     let usedSource = false;
     for (const p of pl.manifest.ports.inputs) {
       if (preset?.source && !usedSource && contractsCompatible(preset.source.contract, p.contract)) { ch[p.name] = `${preset.source.component}::${preset.source.port}`; usedSource = true; continue; }
       // an item that stands in a room never reads another room's tool by default (Pro can still pick one)
-      const cs = candidates(p).filter(c => !inRoom || !snap.current || !isRoomTool(snap.current, registry, c.comp));
+      const roomsFrom = ri && ch[ri.name] ? ch[ri.name].split('::')[0] : undefined;
+      const cs = candidates(p).filter(c => !inRoom || !snap.current || !isRoomTool(snap.current, registry, c.comp)
+        || sameRoomTool(snap.current, registry, snap.outputs as never, c.comp, roomsFrom));
       const suggested = pl.manifest.suggestedSources?.find(x => x.port === p.name);
       const bySuggestion = suggested ? cs.filter(c => live.find(l => l.component.id === c.comp)?.component.type.id === suggested.fromType && c.value.endsWith('::' + suggested.fromPort)) : [];
       ch[p.name] = bySuggestion.length === 1 ? bySuggestion[0].value : cs.length === 1 ? cs[0].value : '';

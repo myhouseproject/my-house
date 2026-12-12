@@ -259,8 +259,8 @@ export function houseHasRooms(state: ProjectState, outputs: Record<string, Recor
     && ((outputs[c.component.id]?.rooms as { rooms?: unknown[] } | undefined)?.rooms?.length ?? 0) > 0);
 }
 /** Furniture, units or fixtures of an item made from "New item" show on the floor plan(s) its room comes from
- *  (the plan itself, or every floor plan behind the 3D model it reads rooms from; placements on another storey are
- *  skipped by the plan). Without it a kitchen read from the building model never appeared on the house plan. */
+ *  (the plan itself, or every floor plan behind the 3D model it reads rooms from). Each plan draws only the placements
+ *  in its own rooms. Without it a kitchen read from the building model never appeared on the house plan. */
 export function placementsWiring(state: ProjectState, registry: TypeRegistry, item: ComponentId, itemType: string): Cmd[] {
   const ri = roomInputOf(registry, itemType);
   if (!ri) return [];
@@ -276,4 +276,14 @@ export function placementsWiring(state: ProjectState, registry: TypeRegistry, it
  *  picks them up by default (a bathroom made in a house took "Fixtures from: Kitchen" and its set then failed). */
 export function isRoomTool(state: ProjectState, registry: TypeRegistry, cid: ComponentId): boolean {
   return !!roomInputOf(registry, state.components[cid]?.component.type.id ?? '');
+}
+/** Another room tool is a fitting default source only when it reads the same source and that source holds a single
+ *  room (a one-room flat: plumbing reads the furniture's requests). With several rooms a bathroom must never pick up
+ *  the kitchen's fixtures. */
+export function sameRoomTool(state: ProjectState, registry: TypeRegistry, outputs: Record<string, Record<string, unknown> | undefined>, cid: ComponentId, roomsSource: ComponentId | undefined): boolean {
+  const ri = roomInputOf(registry, state.components[cid]?.component.type.id ?? '');
+  const src = ri && state.components[cid]?.component.connectors.find(x => x.target.port === ri.name)?.source.component;
+  if (!src || src !== roomsSource) return false;
+  const rooms = (outputs[src]?.rooms as { rooms?: unknown[] } | undefined)?.rooms;
+  return Array.isArray(rooms) && rooms.length === 1;
 }
