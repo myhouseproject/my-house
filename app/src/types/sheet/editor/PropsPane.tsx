@@ -168,6 +168,8 @@ function SetProps(p: SheetPropsInput) {
       <DraftInput label="Set title" value={part.title} readOnly={readOnly} onCommit={v => set({ title: v })} />
       <Select label="Stage on the title block" value={p.shownStage} disabled={readOnly} options={STAGES.map(s => ({ value: s, label: STAGE_EN[s] ?? STAGE_LABEL[s].en }))} onChange={v => set({ stage: v })} />
       <div {...{ [FOCUS_ATTR]: 'project' }}><DraftInput label="Project name" value={part.project} placeholder={p.wsName} readOnly={readOnly} allowEmpty onCommit={v => set({ project: v })} /></div>
+      <DraftInput label="Address" value={part.address} readOnly={readOnly} allowEmpty onCommit={v => set({ address: v })} />
+      <DraftInput label="Client (investor)" value={part.client} readOnly={readOnly} allowEmpty onCommit={v => set({ client: v })} />
       <DraftInput label="Designer" value={part.author} readOnly={readOnly} allowEmpty onCommit={v => set({ author: v })} />
       <DraftInput label="Room (title block)" value={part.room} readOnly={readOnly} allowEmpty onCommit={v => set({ room: v })} />
       <Checkbox label="Mark as a preliminary drawing (stamp)" checked={part.preliminary} disabled={readOnly} onChange={v => set({ preliminary: v })} />

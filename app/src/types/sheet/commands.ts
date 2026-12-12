@@ -20,9 +20,9 @@ export function sheetOf(s: SheetSetPart, id: string): SheetPart {
 export const mapSheet = (s: SheetSetPart, id: string, f: (sh: SheetPart) => SheetPart): SheetSetPart => { sheetOf(s, id); return { ...s, sheets: s.sheets.map(x => (x.id === id ? f(x) : x)) }; };
 export const Size = z.enum(['A4', 'A3', 'A2']), Orientation = z.enum(['landscape', 'portrait']);
 
-export const setProps = defineCommand<{ title?: string; project?: string; room?: string; author?: string; stage?: Stage; preliminary?: boolean; template?: typeof TEMPLATES[number]; units?: 'cm' | 'mm'; size?: 'A4' | 'A3' | 'A2'; orientation?: 'landscape' | 'portrait' }>({
+export const setProps = defineCommand<{ title?: string; project?: string; room?: string; address?: string; client?: string; author?: string; stage?: Stage; preliminary?: boolean; template?: typeof TEMPLATES[number]; units?: 'cm' | 'mm'; size?: 'A4' | 'A3' | 'A2'; orientation?: 'landscape' | 'portrait' }>({
   type: 'sheet.setProps',
-  schema: z.object({ title: z.string().min(1).optional(), project: z.string().optional(), room: z.string().optional(), author: z.string().optional(), stage: z.enum(STAGES).optional(), preliminary: z.boolean().optional(), template: z.enum(TEMPLATES).optional(), units: z.enum(['cm', 'mm']).optional(), size: Size.optional(), orientation: Orientation.optional() }),
+  schema: z.object({ title: z.string().min(1).optional(), project: z.string().optional(), room: z.string().optional(), address: z.string().max(200).optional(), client: z.string().max(120).optional(), author: z.string().optional(), stage: z.enum(STAGES).optional(), preliminary: z.boolean().optional(), template: z.enum(TEMPLATES).optional(), units: z.enum(['cm', 'mm']).optional(), size: Size.optional(), orientation: Orientation.optional() }),
   apply: bodies.apply('sheet.setProps'),
   describe: { pl: 'Ustawienia zestawu arkuszy', en: 'Sheet set settings' },
   examples: () => [{ title: 'Plan dla glazurnika' }, { template: 'permit', units: 'mm' }, { size: 'A4', orientation: 'portrait' }, { stage: 'survey' as const, preliminary: true }],

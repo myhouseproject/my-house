@@ -265,7 +265,11 @@ export default function SheetEditor(props: EditorProps) {
     try {
       const rev = m === 'issue' ? nextRev : issued ? `${issued.id}+` : draftLabel;
       const ctx = ctxFor(rev, provisional);
-      const pages = planned.map((q, i) => renderSheet(q, i, planned.length, part, src, ctx));
+      // round 7: an empty sheet (no drawing, no table) went into the PDF as a blank page – it is left out and named
+      const blank = (q: typeof planned[number]) => q.kind === 'views' && !!q.sheet && !q.tableCont && !q.sheet.viewports.length && !q.sheet.tables.length;
+      const printed = planned.some(q => !blank(q)) ? planned.filter(q => !blank(q)) : planned;
+      const skipped = planned.filter(q => !printed.includes(q)).map(q => sheetNo(q.sheet!.id));
+      const pages = printed.map((q, i) => renderSheet(q, i, printed.length, part, src, ctx));
       const bytes = await pdfBytes(pages, { title: part.title, author: part.author || undefined, subject: part.room || undefined, creationDate: new Date().toISOString(), keywords: provisional ? 'provisional' : undefined });
       const name = fileName(part.title, rev);
       download(bytes, name);
@@ -280,8 +284,8 @@ export default function SheetEditor(props: EditorProps) {
         }
         dispatch('sheet.issue', { note, provisional, sources: summarizeSources(inputs) as unknown as Json, pdf } as Json, { label: `Issue revision ${rev}` });
         setNote('');
-        report(`Revision ${rev} issued: ${pages.length} sheet${pages.length === 1 ? '' : 's'} in ${name}.`, true);
-      } else report(`PDF ready: ${pages.length} sheet${pages.length === 1 ? '' : 's'} in ${name}.`);
+        report(`Revision ${rev} issued: ${pages.length} sheet${pages.length === 1 ? '' : 's'} in ${name}.${skipped.length ? ` Left out the empty sheet${skipped.length === 1 ? '' : 's'} ${skipped.join(', ')}.` : ''}`, true);
+      } else report(`PDF ready: ${pages.length} sheet${pages.length === 1 ? '' : 's'} in ${name}.${skipped.length ? ` Left out the empty sheet${skipped.length === 1 ? '' : 's'} ${skipped.join(', ')}.` : ''}`);
     } catch (e) {
       console.error('sheet export', e);   // technical details stay in the console (spec §8: no raw error on the surface)
       frame?.notify('The PDF could not be made. Your sheets are safe – try again.', 'danger');
@@ -378,7 +382,10 @@ export default function SheetEditor(props: EditorProps) {
       const scope: ParentNode = root.current?.closest('.sh-editor') ?? document;
       const el = scope.querySelector<HTMLElement>(`[${FOCUS_ATTR}="${f}"]`);
       const target = el && (el.matches('input,select,textarea') ? el : el.querySelector<HTMLElement>('input,select,textarea'));
-      if (target) { target.focus(); (target as HTMLInputElement).select?.(); return; }
+      // round 7: "Title block" did nothing visible – its fields sit under the closed "Title block and set" disclosure
+      const closed = target?.closest<HTMLElement>('.ds-disclosure__body[hidden]');
+      if (closed) { closed.parentElement?.querySelector<HTMLButtonElement>('.ds-disclosure__btn')?.click(); if (++tries < 12) requestAnimationFrame(go); return; }
+      if (target) { target.scrollIntoView?.({ block: 'center' }); target.focus(); (target as HTMLInputElement).select?.(); return; }
       if (++tries < 12) requestAnimationFrame(go);
     };
     requestAnimationFrame(go);

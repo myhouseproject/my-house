@@ -5,6 +5,8 @@ import { fitText, wrapText } from './metrics';
 import { PAPER, type PaperSize } from './types';
 
 export interface TitleBlock {
+  /** investor / client (round 7: the site manager could not find where to enter it); shown when there is no room. */
+  client?: string;
   project: string;            // workspace name
   title: string;              // drawing title
   room?: string;

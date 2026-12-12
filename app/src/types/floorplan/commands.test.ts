@@ -59,6 +59,18 @@ describe('floor plan commands (full catalogue)', () => {
     c = run(c, 'floorplan.setWallType', { wall: 'P1', type: 'X' });
     expect(planParts(c.parts).walls.walls.find(w => w.id === 'P1')!.type).toBe('X');
     expect(() => run(c, 'floorplan.setWallType', { wall: 'P1', type: 'NOPE' })).toThrow();
+    // round 7: a saved own type is usable mirrored too (walls keep their mirroring)
+    const t0 = sol(c).walls.find(w => w.id === 'P1')!.thickness.v;
+    c = run(c, 'floorplan.setWallType', { wall: 'P1', type: 'X~' });
+    expect(planParts(c.parts).walls.walls.find(w => w.id === 'P1')).toMatchObject({ type: 'X~' });
+    expect(sol(c).walls.find(w => w.id === 'P1')!.thickness.v).toBe(t0);
+    expect(sol(c).problems.filter(p => p.elements.includes('P1') && /type/.test(p.code))).toEqual([]);
+  });
+  it('sized(): a typed window size renames the armed preset (round 7)', async () => {
+    const { sized } = await import('./editor/PropsPane');
+    const w = sized({ id: 'OKNO-900x1500', name: { pl: 'x', en: 'x' }, kind: 'window', width: 900, sill: 850, head: 2350 }, { width: 1800, height: 1550 });
+    expect(w).toMatchObject({ id: 'OKNO-900x1500', width: 1800, sill: 850, head: 2400, name: { en: 'Window 180 × 155', pl: 'Okno 180 × 155' } });
+    expect(sized(w, { sill: 900 })).toMatchObject({ sill: 900, head: 2450 });
   });
   it('openings: add, from corner, flip, depth', () => {
     let c = run(base(), 'floorplan.addOpening', { host: 'N', kind: 'niche', along: 1000, width: 600, sill: 900, head: 1500 });
