@@ -833,7 +833,10 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
   await page.waitForSelector('.sh-editor[data-chrome="v2"] [data-testid="rtab-draw"]', { timeout: 20000 })
     .catch(() => { throw new Error('the floor plan does not declare its v2 chrome (Draw tab)'); });
   if (!(await has('.ev2-ribbon [data-testid="rcmd-wall"]'))) throw new Error('floor plan Wall command is not in the Draw tab');
-  if (!(await has('[data-testid="view-bar"] [data-testid="vcmd-view-options"]'))) throw new Error('floor plan View options missing in the view bar');
+  // since 2026-12-12 View options sit in the ribbon's View tab (same place for every item)
+  await page.click('[data-testid="rtab-view"]'); await sleep(150);
+  if (!(await has('.ev2-ribbon [data-testid="rcmd-options"]'))) throw new Error('floor plan View options missing in the View tab');
+  await page.click('[data-testid="rtab-draw"]'); await sleep(150);
   await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-node]', { timeout: 15000 });
   for (const id of await componentIds(page)) {
@@ -848,7 +851,9 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
   await page.goto(`${base}shell-demo.html#/w/dom-demo/c/model`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.sh-editor[data-chrome="v2"]', { timeout: 15000 });
   const tabs = await page.$$eval('.ev2-ribbon [role=tab]', ts => ts.map(t => t.textContent));
-  if (!tabs.length || tabs.length > 3) throw new Error(`ribbon tabs: ${tabs.join(', ')}`);
+  // one layout for every item (2026-12-12): Home, Insert, ≤ 2 more own tabs, then Review, View, Item
+  const fixed = ['Home', 'Insert', 'Review', 'View', 'Item'];
+  if (tabs[0] !== 'Home' || tabs[1] !== 'Insert' || tabs.slice(-3).join() !== 'Review,View,Item' || tabs.length > 7 || !fixed.every(f => tabs.includes(f))) throw new Error(`ribbon tabs: ${tabs.join(', ')}`);
   const unlabelled = await page.$$eval('.ev2-ribbon [role=toolbar] button', bs => bs.filter(b => !b.textContent.trim()).length);
   if (unlabelled) throw new Error(`${unlabelled} ribbon commands without a visible label`);
   // one pane at a time; clicking the open pane collapses it
@@ -886,12 +891,13 @@ FLOWS['editor-contract'] = async (page, base, vp) => {
   if (!(await has('.sh-editor[data-chrome="v2"] [data-testid="rtab-edit"]'))) throw new Error('switching to a second part of the same type lost the ribbon');
   // Basic | Pro: same commands, preference survives a reload
   const ids = () => page.$$eval('.ev2-ribbon [data-testid^="rcmd-"]', bs => bs.map(b => b.getAttribute('data-testid')).join());
+  await page.click('[data-testid="rtab-view"]'); await sleep(150);               // Basic | Pro live in the View tab
   const basicIds = await ids();
-  await page.click('.ev2-ribbon [role=radio]:nth-child(2)'); await sleep(200);
+  await page.click('[data-testid="rcmd-mode-pro"]'); await sleep(200);
   if (basicIds !== await ids()) throw new Error('Basic and Pro show different ribbon commands');
   await page.reload({ waitUntil: 'networkidle0' }); await page.waitForSelector('.sh-editor[data-mode]', { timeout: 15000 });
   if ((await page.$eval('.sh-editor', e => e.getAttribute('data-mode'))) !== 'pro') throw new Error('Pro was not remembered');
-  await page.click('.ev2-ribbon [role=radio]:nth-child(1)');
+  await page.click('[data-testid="rtab-view"]'); await sleep(150); await page.click('[data-testid="rcmd-mode-basic"]');
   return { tabs: tabs.length, ws };
 };
 
@@ -1413,7 +1419,8 @@ FLOWS['source-underlay'] = async (page, base, vp) => {
   });
   const drawn = await until(async () => { const v = await ink(); return v > 0.05 && v; }, 'the underlay drawn on the floor plan canvas', 20000);
   if (await page.$('.fp-empty')) throw new Error('the empty-plan card still covers the shown underlay');
-  const menus = await page.$$('[data-testid="view-bar"] [aria-haspopup="menu"]');
+  await page.click('[data-testid="rtab-view"]'); await sleep(150);              // View options: the ribbon's View tab
+  const menus = await page.$$('.ev2-ribbon [aria-haspopup="menu"]');
   let toggled = false;
   for (const m of menus) {
     await m.click(); await sleep(250);
