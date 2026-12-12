@@ -4,7 +4,7 @@
 // Slope area = Σ plan area / cos(pitch) – exact for any footprint because every plane has the same pitch.
 import type { KProblem, KRoof, Loop, PlanSolution, SolvedRoof } from '../api';
 import { cell, problem, weakestStatus } from './cells';
-import { area, bbox, ccw, clipConvex, clipHalfPlane, isConvex, offset, q, rect, round, simplify } from './geom';
+import { area, bbox, ccw, clipConvex, clipHalfPlane, filledOutline, isConvex, offset, q, rect, round, simplify } from './geom';
 import { storeyOutline } from './slab';
 
 export type P3 = [number, number, number];
@@ -53,14 +53,21 @@ export function solveRoof(roof: KRoof, plan: PlanSolution, opts: { base?: number
   const thk = outerWalls.length ? outerWalls[Math.floor(outerWalls.length / 2)] : 250;
   // outer walls drawn higher than the finished roof already are its parapet: the roof stops at their inner face too
   const wallsUp = kind === 'flat' && !roof.footprint && plan.walls.some(w => w.kind === 'exterior' && plan.level.elevation.v + w.top.v > base + buildup + 1);
-  const inner = (parH > 0 || wallsUp) && W.length >= 3 ? offset(W, -thk) : [];
+  let inner = (parH > 0 || wallsUp) && W.length >= 3 ? offset(W, -thk) : [];
   // an inset folds over itself where the outline is narrower than two parapets (a bay, a small footprint): an edge of
   // the inset then runs against its outer edge – no parapet then, and a problem says why
   const Wn = ccw(simplify(W));
-  const folded = inner.length !== Wn.length || inner.some((a, i) => {
+  let folded = inner.length !== Wn.length || inner.some((a, i) => {
     const b = inner[(i + 1) % inner.length], c = Wn[i], d = Wn[(i + 1) % Wn.length];
     return (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) <= 0;
   });
+  // round 8: a stepped outline with 58 cm walls (Porotherm 30 + EPS 26) folded the inset at every short step, so the
+  // parapet vanished. The inner face of the outer walls is known from the plan itself: the rooms and the inner walls
+  // fill exactly the inside of the outer walls – their outline is the parapet's inner edge.
+  if (folded && inner.length && !roof.footprint) {
+    const fill = filledOutline([...plan.rooms.map(r => r.polygon), ...plan.walls.filter(w => w.kind != 'exterior').map(w => w.outline)]).loops[0], a = fill ? area(fill) / area(Wn) : 0;
+    if (a > 0.5 && a < 1) inner = fill, folded = false;
+  }
   if (parH > 0 && inner.length && folded) problems.push(problem('roof-parapet', 'warning', `Roof ${roof.id}: the outline is too narrow in places for a ${Math.round(thk)} mm parapet – drawn without it`, `Dach ${roof.id}: obrys miejscami za wąski na attykę ${Math.round(thk)} mm – narysowano bez niej`, [roof.id]));
   const insetOk = !folded && inner.length >= 3 && area(inner) > 1;
   const parapet = insetOk && parH > 0 ? { outer: W, inner, top: q(base + buildup + parH), thickness: thk } : undefined;

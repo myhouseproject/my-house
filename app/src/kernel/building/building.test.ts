@@ -3,7 +3,7 @@ import type { KRoof, PlanSolution, Pt } from '../api';
 import { assemble } from './index';
 import { assembleBuilding } from './assemble';
 import { AUTHORED, GROUND_SPEC, attic, groundFloor, twoStoreys } from './fixtures';
-import { area, filledOutline, offset, rect } from './geom';
+import { area, bbox, filledOutline, offset, rect } from './geom';
 import { planFromRects } from './plan';
 import { FLAT_BUILDUP, solveRoof, type SolvedRoofEx } from './roof';
 import { solveSlab, storeyOutline } from './slab';
@@ -246,5 +246,20 @@ describe('ceiling slab over the top storey (strop nad parterem – architect rev
     expect(assembleBuilding([groundFloor()], { autoSlabs: false }).levels[0].slabs).toEqual([]);
     const own = assembleBuilding([groundFloor()], { slabs: [{ id: 'SL9', level: 'L0', over: true, thickness: { value: 220, status: 'project' }, boundary: { follow: 'outer-core' } }] });
     expect(own.levels[0].slabs.map(s => [s.id, s.top.v])).toEqual([['SL9', 2600 + 220], ['SL-L0', 0]]);   // the floor slab is still automatic
+  });
+});
+
+describe('flat roof parapet on a stepped outline (round 8)', () => {
+  it('a short step in the outer walls keeps the parapet: its inner edge is the inner face of the outer walls', () => {
+    const top = attic();
+    const ext = top.walls.find(w => w.kind === 'exterior')!;
+    const [x0, y0] = bbox(storeyOutline(top, 'outer-finish').loop);
+    // a 300 mm deep, 1 m wide bump in front of the outer wall – shorter than the wall is thick
+    const bumped = { ...top, walls: [...top.walls, { ...ext, id: 'L1.BUMP', outline: rect(x0 + 3000, y0 - 300, x0 + 4000, y0) }] };
+    const res = solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600 }), bumped);
+    expect(res.problems.map(p => p.code)).not.toContain('roof-parapet');
+    expect(res.roof.parapet).toBeDefined();
+    const plain = solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600 }), top).roof;
+    expect(Math.abs(area(res.roof.parapet!.inner) / area(plain.parapet!.inner) - 1)).toBeLessThan(0.005);
   });
 });

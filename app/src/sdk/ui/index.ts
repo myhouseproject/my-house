@@ -26,7 +26,6 @@ export * from './snaps';
 export * from './tools';
 export { parseLength as parseLengthExpr, parseNumber, type ParseLengthResult } from './length';
 export * from './keyboard';
-export { revealInPane } from './reveal';
 export { CanvasView, type CanvasViewApi, type CanvasViewProps, type CanvasPointer } from './CanvasView';
 export { FloatingValueBox, type FloatingValueBoxProps } from './FloatingValueBox';
 export { BottomSheet, ContextMenu, PhoneViewerContext, ShortcutSheet, useIsPhone, type ContextItem } from './Overlays';

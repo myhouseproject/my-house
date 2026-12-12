@@ -16,6 +16,9 @@ import { fmtNum, frameOf, hostExtras, inputPayloads, readPart, useEditorChrome }
 import type { ChromeCommand, EditorChrome } from '../../sdk/chrome';
 import { Button, Checkbox, FieldList, Input, ListRows, NumberField, PropsSection, Select, StateView, detailsText } from '../../sdk/ui/kit';
 import { MM_PER_PT, paperOf, payloadOf, solve } from './calibrate';
+
+/** Scales drawings are printed at (a measured scale near one of them is probably that one). */
+const USUAL_SCALES = [10, 20, 25, 50, 75, 100, 200, 250, 500, 1000];
 import { pagesOf } from './compute';
 import { UNDERLAY, type Calibration, type FileSet, type PdfPageSet, type Pt, type ScaledUnderlayOut, type UnderlayPage, type UnderlayPart } from './model';
 import { tileClient } from './render/client';
@@ -184,7 +187,14 @@ export default function UnderlayEditor(props: EditorProps) {
     const cal: Calibration = { mode, pair: { a, b, distance_mm: mm, ...(expression ? { expression } : {}) }, ...(page.calibration?.check ? { check: page.calibration.check } : {}) };
     if (run([{ type: 'underlay.calibrate', payload: { page: page.id, calibration: cal } }], `Set the scale of ${page.name}`)) {
       const s = solve({ ...page, calibration: cal });
-      report(`Scale set: ${s.measuredScale !== undefined ? `1:${n1(s.measuredScale)}` : `${n1(s.mmPerPx, 3)} mm/px`}. The page is locked; unlock it in Properties to change it.`);
+      // round 8: two clicks a little off the dimension line gave 1:51.5 on a 1:50 drawing – walls traced on it came out
+      // 3 % too big and nothing said so until later. A measured scale near a usual one is pointed out at once.
+      const m = s.measuredScale, usual = m !== undefined ? USUAL_SCALES.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a)) : undefined;
+      const off = m !== undefined && usual !== undefined ? Math.abs(m - usual) / usual * 100 : 0;
+      const hint = usual !== undefined && off >= 0.5 && off <= 8 && page.declaredScale === undefined
+        ? ` ${n1(off)} % off 1:${usual}: if the drawing says 1:${usual}, pick the two points again before tracing.`
+        : '';
+      report(`Scale set: ${m !== undefined ? `1:${n1(m)}` : `${n1(s.mmPerPx, 3)} mm/px`}.${hint} The page is locked; unlock it in Properties to change it.`);
       setDraft(d => ({ ...d, a: undefined, b: undefined }));
     }
   };
