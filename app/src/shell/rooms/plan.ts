@@ -21,12 +21,18 @@ export interface NewRoomPlan { commands: Cmd[]; tool: ComponentId; plan: Compone
 
 /** The furniture or units of a tool show on a floor plan (plan.placements ← tool.placements), once. */
 export function placementsOnPlan(state: ProjectState, registry: TypeRegistry, toolType: string, tool: ComponentId, plan: ComponentId): Cmd[] {
-  if (!registry.get(toolType)?.manifest.ports.outputs.some(o => o.name === 'placements' && contractId(o.contract) === 'PlacementSet')) return [];
-  if (!registry.get('myhouse.floorplan')?.manifest.ports.inputs.some(i => i.name === 'placements')) return [];
-  const id = `c-placements-${tool}`;
-  if (state.components[plan]?.component.connectors.some(k => k.id === id)) return [];
-  const connector: Connector = { id, target: { port: 'placements' }, source: { component: tool, port: 'placements' }, policy: 'live' };
-  return [{ type: 'core.connect', target: `${state.workspace.id}/${plan}`, payload: { connector: connector as unknown as Json } }];
+  // furniture/fixtures (PlacementSet) and floor tiles (FinishLayout) are drawn on the plan of their room
+  const outs = registry.get(toolType)?.manifest.ports.outputs ?? [], ins = registry.get('myhouse.floorplan')?.manifest.ports.inputs ?? [];
+  const cmds: Cmd[] = [];
+  for (const [contract, port] of [['PlacementSet', 'placements'], ['FinishLayout', 'finishes']] as const) {
+    const out = outs.find(o => contractId(o.contract) === contract);
+    if (!out || !ins.some(i => i.name === port)) continue;
+    const id = `c-${port}-${tool}`;
+    if (state.components[plan]?.component.connectors.some(k => k.id === id || (k.target.port === port && k.source.component === tool))) continue;
+    const connector: Connector = { id, target: { port }, source: { component: tool, port: out.name }, policy: 'live' };
+    cmds.push({ type: 'core.connect', target: `${state.workspace.id}/${plan}`, payload: { connector: connector as unknown as Json } });
+  }
+  return cmds;
 }
 
 const outputsOf = (state: ProjectState, registry: TypeRegistry, cid: ComponentId) => registry.get(state.components[cid]?.component.type.id ?? '')?.manifest.ports.outputs ?? [];

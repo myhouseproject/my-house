@@ -236,7 +236,12 @@ describe('a room on its own floor (real runtime)', () => {
     const st = rt.getSnapshot().current!;
     for (const p of ['gf', 'ff']) expect(st.components[p].component.connectors.some(k => k.target.port === 'placements' && k.source.component === 'kit')).toBe(true);
     expect(placementsWiring(st, registry, 'kit', 'myhouse.kitchen')).toEqual([]);   // once
-    expect(placementsWiring(st, registry, 'tiles', 'myhouse.cladding')).toEqual([]); // tiles place nothing
+    // tiles place nothing, but their floor layout is drawn on every plan behind the model
+    const tl = placementsWiring(st, registry, 'tiles', 'myhouse.cladding');
+    expect(tl.map(c => `${c.target}:${(c.payload as { connector: { target: { port: string }; source: { port: string } } }).connector.target.port}<-${(c.payload as { connector: { source: { port: string } } }).connector.source.port}`).sort())
+      .toEqual([`${ws}/ff:finishes<-layout`, `${ws}/gf:finishes<-layout`]);
+    rt.transact('Tiles on plan', tl as never);
+    expect(placementsWiring(rt.getSnapshot().current!, registry, 'tiles', 'myhouse.cladding')).toEqual([]);   // once
     expect(isRoomTool(st, registry, 'kit')).toBe(true);
     expect(isRoomTool(st, registry, 'tiles')).toBe(true);
     expect(isRoomTool(st, registry, 'gf')).toBe(false);

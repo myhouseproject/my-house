@@ -27,6 +27,8 @@ const plugin = definePlugin({
         input('building', 'Geometry.Building', '0..1', { pl: 'Budynek (schody)', en: 'Building (stairs)' }),
         // usability round 3: furniture, fixtures and kitchen units drawn on the plan (editor and 'drawing' only, no cycle)
         input('placements', 'PlacementSet', '0..n', { pl: 'Wyposażenie', en: 'Furniture and fixtures' }),
+        // floor tiles laid in the Finishes item (editor and 'drawing' only, no cycle)
+        input('finishes', 'FinishLayout', '0..n', { pl: 'Płytki podłogowe', en: 'Floor tiles' }),
       ],
       outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Walls and openings' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }), output('types', 'TypeLibrary', { pl: 'Typy ścian', en: 'Wall types' }), output('drawing', 'Drawing2D', { pl: 'Rzut – rysunek', en: 'Plan – drawing' })],
     },

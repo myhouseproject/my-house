@@ -10,6 +10,7 @@ import { typeLibrary } from './library';
 import { planDrawing } from './drawing';
 import { stairsOf } from './stairs';
 import { furnitureOf } from './furniture';
+import { floorTilesOf } from './finishes';
 import { doorOperation } from '../../kernel/doors';
 import { U_MAX_EXTERIOR_WALL, wallU } from '../../kernel/thermal';
 import { ANNOTATIONS, LEVELS, OPENINGS, ROOMS, WALLS, type GeometryLevel, type P2, type Rect, type RoomSet } from './model';
@@ -105,9 +106,9 @@ export const outputs: Record<string, OutputDef> = {
   } },
   rooms: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: (ctx, parts, inputs) => roomSet(level(ctx, parts, inputs)) },
   // B4: annotated plan for documentation (Drawing2D@1.2) – settings drawingScale (100 | 50) and northDeg are optional
-  drawing: { dependsOn: { parts: ALL, settings: true, inputs: [...INPUTS, 'building', 'placements'] }, compute: (ctx, parts, inputs) => {
+  drawing: { dependsOn: { parts: ALL, settings: true, inputs: [...INPUTS, 'building', 'placements', 'finishes'] }, compute: (ctx, parts, inputs) => {
     const st = ctx.settings ?? {}, scale = Number(st.drawingScale) === 50 ? 50 : 100;
-    return planDrawing(parts, solved(ctx, parts, inputs).solution, { ws: ctx.workspace, comp: ctx.componentId, scale, northDeg: planNorthDeg(st), stairs: stairsOf(inputs, levelOf(ctx, parts)), furniture: furnitureOf(inputs, undefined, `${ctx.workspace}/${ctx.componentId}`) });
+    return planDrawing(parts, solved(ctx, parts, inputs).solution, { ws: ctx.workspace, comp: ctx.componentId, scale, northDeg: planNorthDeg(st), stairs: stairsOf(inputs, levelOf(ctx, parts)), furniture: furnitureOf(inputs, undefined, `${ctx.workspace}/${ctx.componentId}`), floorTiles: floorTilesOf(inputs, `${ctx.workspace}/${ctx.componentId}`) });
   } },
 };
 
