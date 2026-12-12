@@ -168,7 +168,9 @@ export function roomTags(sol: PlanSolution, o: Pick<PlanDisplayOptions, 'locale'
     const prev = o.areaBefore?.get(r.id), diff = prev !== undefined ? r.area_m2.v - prev : 0, changed = Math.abs(diff) > 0.0005;
     const area = `${glyphOf(r.area_m2.status)} ${fmtNum(r.area_m2.v, o.locale, 2)} m²` + (changed ? ` (${diff > 0 ? '+' : ''}${fmtNum(diff, o.locale, 2)})` : '');
     // small rooms keep the name (not only the number) as long as it fits: number · name, name, number
-    const variants: [string, string | null][] = r.name ? [[`${r.id} · ${r.name}`, area], [r.name, area], [r.name, null], [r.id, area], [r.id, null]] : [[r.id, area], [r.id, null]];
+    // round 7: the tag follows the room NUMBER the user set (7 → R07), not the internal id the room was created with
+    const no = /^R\d+$/.test(r.id) && Number.isInteger(r.number) && r.number > 0 ? `R${String(r.number).padStart(2, '0')}` : r.id;
+    const variants: [string, string | null][] = r.name ? [[`${no} · ${r.name}`, area], [r.name, area], [r.name, null], [no, area], [no, null]] : [[no, area], [no, null]];
     // M3: the full tag at the pole, else moved off a door swing / another label (up, down, left, right), and only
     // then shortened
     tag: for (const [l1, l2] of variants) {

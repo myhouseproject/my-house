@@ -413,7 +413,7 @@ function ToolSettings(p: PlanPropsInput & { tool: NonNullable<PlanPropsInput['to
   }
   return <PropsSection tier="main" title="Room tool">
     <Input label="Name of the new room" value={o.roomName} placeholder="Room" onChange={e => tool.set({ roomName: e.target.value })} />
-    <p className="ds-hint">Click inside a closed outline to place the room.</p>
+    <p className="ds-hint">Click inside a closed outline to place the room. A room of a typed size: More tools › Add a room by size.</p>
   </PropsSection>;
 }
 

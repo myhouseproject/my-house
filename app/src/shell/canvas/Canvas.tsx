@@ -13,7 +13,7 @@ import {
 } from '../../sdk/ui/kit';
 import { useShell } from '../context';
 import { connectOneStep } from '../connect';
-import { PortLabel, TypeIcon } from '../common';
+import { problemLine, PortLabel, TypeIcon } from '../common';
 import { R, type CanvasMode } from '../router';
 import { fmtRelative } from '../format';
 import { ext } from '../rt';
@@ -716,7 +716,7 @@ export function ConnectorPane({ edge, graph, onClose }: { edge: GraphEdge; graph
       {!impact ? <Skeleton rows={2} height={20} /> : !impact.items.length && !impact.problemsAdded.length ? <p className="ds-hint">{t('k.impactNone')}</p> : (
         <ul className="sh-impact">
           {impact.items.map(i => <li key={i.component + (i.port ?? '')}><Pill tone={i.change === 'blocked' ? 'danger' : i.change === 'recomputed' ? 'accent' : i.change === 'unchanged' ? 'neutral' : 'warning'}>{t(`k.change.${i.change}` as 'k.change.blocked')}</Pill><span>{graph.nodes.find(n => n.id === i.component)?.name ?? i.component}</span></li>)}
-          {impact.problemsAdded.map(p => <li key={p.id}><Pill tone="warning" glyph="⚠">{t('k.newProblem')}</Pill><span>{p.message}</span></li>)}
+          {impact.problemsAdded.map(p => <li key={p.id}><Pill tone="warning" glyph="⚠">{t('k.newProblem')}</Pill><span>{problemLine(p, locale)}</span></li>)}
         </ul>
       )}
     </div>

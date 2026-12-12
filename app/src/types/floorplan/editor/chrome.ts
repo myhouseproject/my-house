@@ -87,7 +87,7 @@ export interface PlanChromeState {
   };
   zoomPercent: number;
   /** Parts of the project this plan can open (shown only when present). */
-  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void; kitchen?(): void; bathroom?(): void; storey?(): void };
+  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void; kitchen?(): void; bathroom?(): void; storey?(): void; roomBySize?(): void };
   hasSelection: boolean;
   status: ChromeStatus;
   summary: string;
@@ -129,6 +129,7 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
       tool('separator', { keywords: ['split room', 'divide room', 'kitchen', 'open plan', 'room separation line', 'zone boundary'] }),
       tool('move', { groupStart: true }), tool('copy'), tool('rotate'), tool('mirror'), tool('array'), tool('match'),
       ...(s.hasTrace ? [tool('trace')] : []),
+      ...(s.links.roomBySize ? [action('roomBySize', 'Add a room by size', ICON.ghost, s.links.roomBySize, { keywords: ['room size', 'type room', 'another room', 'second room', 'inside size', 'measured room'] })] : []),
       ...(s.links.storey ? [action('storey', 'Add a storey above', ICON.ghost, s.links.storey, { groupStart: true, keywords: ['level', 'floor', 'first floor', 'add storey', 'new level', 'upstairs'] })] : []),
     ] },
   ];

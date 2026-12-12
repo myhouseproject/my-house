@@ -94,3 +94,12 @@ export function folderPath(folders: { id: string; name: string; parent?: string 
   while (cur && guard++ < 12) { out.unshift(cur.name); cur = folders.find(f => f.id === cur!.parent); }
   return out.join(' / ');
 }
+
+/** One line of a problem in the UI language (round 7: workspace overview, problem list and impact lists showed the
+ *  Polish legacy `message` on an English screen; `text` is the localisable one). */
+export function problemLine(p: { message: string; text?: string | { en: string; pl?: string } }, locale: 'pl' | 'en'): string {
+  if (p.text === undefined) return p.message;
+  const s = typeof p.text === 'string' ? p.text : locale === 'pl' ? p.text.pl ?? p.text.en : p.text.en;
+  const i = s.indexOf('\n');
+  return i > 0 ? `${s.slice(0, i).trim()} – ${s.slice(i + 1).trim()}` : s;
+}
