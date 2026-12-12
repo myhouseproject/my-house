@@ -44,7 +44,7 @@ const plugin = definePlugin({
     create: (_ctx, settings) => ({
       [WALLS]: { types: defaultTypes(), nodes: [], walls: [], frozen_walls: [], dimensions: [] }, [OPENINGS]: { openings: [] }, [ROOMS]: { rooms: [], separators: [] }, [ISSUES]: { issues: [] },
       [ANNOTATIONS]: { annotations: [] },
-      [LEVELS]: { levels: [{ id: typeof settings.level === 'string' ? settings.level : 'L0', name: typeof settings.levelName === 'string' ? settings.levelName : 'Ground floor', elevation_mm: 0, ceiling_mm: 2700, wall_top_mm: 2950, slab_thickness_mm: 250 }] },
+      [LEVELS]: { levels: [{ id: typeof settings.level === 'string' ? settings.level : 'L0', name: typeof settings.levelName === 'string' ? settings.levelName : 'Ground floor', elevation_mm: typeof settings.elevation === 'number' && Number.isFinite(settings.elevation) ? settings.elevation : 0, ceiling_mm: 2700, wall_top_mm: 2950, slab_thickness_mm: 250 }] },
     }),
     validate,
   },

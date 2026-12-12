@@ -52,6 +52,6 @@ export interface FloorplanCommands {
   'floorplan.upsertStair': { stair: { id: string; to: string; kind: 'straight' | 'L' | 'U'; path: Pt[]; width: number; going: number; risers?: number } };
   // annotations (not geometry; stored in annotations.yaml)
   'floorplan.addAnnotation': { id?: string; kind: 'text' | 'dimension' | 'leader'; at: Pt; to?: Pt; text?: string };
-  'floorplan.setLevel': { elevation?: number; ceiling?: number; wallTop?: number; slab?: number };
+  'floorplan.setLevel': { name?: string; elevation?: number; ceiling?: number; wallTop?: number; slab?: number };
 }
 export type FloorplanCommandType = keyof FloorplanCommands;

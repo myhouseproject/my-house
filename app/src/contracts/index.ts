@@ -7,6 +7,7 @@ import { GeometryBuilding, GeometryBuildingV1_0, GeometryBuildingV1_1, GeometryB
 import { PatternLibrary, ProductRef, TypeLibrary } from './library';
 import { PlacementSet, ServicePointSet } from './interiors';
 import { Budget, Quantities } from './money';
+import { QuantitiesV1_1, RoomSetV1_3, U4_CHANGELOG } from './u4';
 import { Decision, Drawing2D, Drawing2DV1_1, Drawing2DV1_2, RoomSheet, Scene3D, Scene3DV1_0, Table, TableV1_0, VariantSet } from './deliverables';
 import { GeometryLevelV1_2, R1_STAGED_CHANGELOG, Scene3DV1_2, SemanticModelV1_1 } from './r1';
 import { FINISH_LAYOUT_CHANGELOG, FinishLayout, FinishLayoutV1_1 } from './r2';
@@ -38,6 +39,7 @@ export * from './b5';
 export * from './catalog';
 export * from './s6c';
 export * from './i2';
+export * from './u4';
 
 export interface ContractRegistry {
   /** Latest registered version of a contract id, or the exact version when given. */
@@ -82,8 +84,8 @@ export function createContractRegistry(initial: DataContract[] = []): ContractRe
 
 /** The v1 catalogue (latest version of each contract), in the order of system-design.md §1.5, plus RoomSheet (§1.4). */
 export const CATALOGUE_V1: DataContract[] = [
-  FileSetV1_1, PdfPageSet, MeasurementsV1_1, ScaledUnderlayV1_2, LevelDefs, GeometryLevelV1_4, GeometryBuilding, RoomSetV1_2, SurfaceSetV1_2,
-  SemanticModelV1_1, ProductRefV1_3, TypeLibraryV1_1, PatternLibrary, PlacementSetV1_4, ServicePointSetV1_2, Quantities, Budget,
+  FileSetV1_1, PdfPageSet, MeasurementsV1_1, ScaledUnderlayV1_2, LevelDefs, GeometryLevelV1_4, GeometryBuilding, RoomSetV1_3, SurfaceSetV1_2,
+  SemanticModelV1_1, ProductRefV1_3, TypeLibraryV1_1, PatternLibrary, PlacementSetV1_4, ServicePointSetV1_2, QuantitiesV1_1, Budget,
   Drawing2DV1_2, TableV1_2, Scene3DV1_4, VariantSet, Decision, Image, PdfDocument, RoomSheet, FinishLayoutV1_1, PhotoSet,
   SitePlacement, Terrain, MapBackground, SiteFeatures,
 ] as DataContract[];
@@ -91,7 +93,7 @@ export const CATALOGUE_V1: DataContract[] = [
 /** Earlier 1.x versions that stay registered, so a producer declaring the exact older version still validates. */
 export const SUPERSEDED_V1: DataContract[] = [GeometryLevelV1_0, GeometryLevel, RoomSetV1_0, SurfaceSetV1_0, SemanticModel, TableV1_0, Scene3DV1_0, Scene3D,
   Table, Scene3DV1_2, FileSet, ScaledUnderlay, ProductRef, TypeLibrary, PlacementSet, ServicePointSet, Drawing2D, Drawing2DV1_1, FinishLayout,
-  GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3, GeometryLevelV1_3, SitePlacementV1_0, GeometryBuildingV1_0, ProductRefV1_1, Measurements, ScaledUnderlayV1_1, GeometryBuildingV1_1, GeometryBuildingV1_2, PlacementSetV1_2, PlacementSetV1_3, ProductRefV1_2] as DataContract[];
+  GeometryLevelV1_2, RoomSet, SurfaceSet, PlacementSetV1_1, ServicePointSetV1_1, Scene3DV1_3, GeometryLevelV1_3, SitePlacementV1_0, GeometryBuildingV1_0, ProductRefV1_1, Measurements, ScaledUnderlayV1_1, GeometryBuildingV1_1, GeometryBuildingV1_2, PlacementSetV1_2, PlacementSetV1_3, ProductRefV1_2, RoomSetV1_2, Quantities] as DataContract[];
 
 /** Default registry with the full v1 catalogue. */
 export const contracts: ContractRegistry = createContractRegistry([...CATALOGUE_V1, ...SUPERSEDED_V1]);
@@ -167,5 +169,9 @@ for (const [id, entry] of Object.entries(I2_CHANGELOG)) {
 }
 // Space block → real product (furnishing owner): PlacementSet@1.4.0 – `type` and `fill_mm`.
 for (const [id, entry] of Object.entries(BLOCKS_CHANGELOG)) {
+  CHANGELOG[id] = [...(CHANGELOG[id] ?? [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]), entry];
+}
+// Usability round 4: RoomSet@1.3.0 (storey name per room), Quantities@1.1.0 (unit price per line).
+for (const [id, entry] of Object.entries(U4_CHANGELOG)) {
   CHANGELOG[id] = [...(CHANGELOG[id] ?? [{ version: '1.0.0', note: `${INITIAL} ${STATUS_NOTE}` }]), entry];
 }

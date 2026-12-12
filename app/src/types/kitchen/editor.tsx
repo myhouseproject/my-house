@@ -86,7 +86,17 @@ export default function KitchenEditor(props: EditorProps) {
       return ok(`${UNIT_LABEL[type].en} ${width} added to run ${lr.run.id}.`, id);
     }
     const rid = nextId(ids, 'C'), g = `place:${rid}`;
-    const start = Math.max(0, Math.min(nw.wall.length - width, Math.round(nw.u - width / 2)));
+    // usability round 4: a new run snaps to the corner or tight against the leg on the next wall (testers got a
+    // 25 cm gap at the corner and L-legs that did not meet). Units already standing in front of this wall block it.
+    const W = nw.wall, depth = rowOf(type) === 'base' ? 600 : 350;
+    const blocked: [number, number][] = a.runs.filter(r => r.placed && r.room?.id === rm.id && r.wall?.id !== W.id).flatMap(r => r.units.filter(x => x.row === 'base' || rowOf(type) === 'upper').map(x => {
+      const us = x.footprint.map(q => ({ u: dot(sub(q, W.a), W.dir), d: dot(sub(q, W.a), W.n) }));
+      return Math.min(...us.map(q => q.d)) < depth - 1 && Math.max(...us.map(q => q.d)) > 1 ? [Math.min(...us.map(q => q.u)), Math.max(...us.map(q => q.u))] as [number, number] : null;
+    }).filter((v): v is [number, number] => !!v));
+    const free = (st: number) => st >= -0.5 && st + width <= W.length + 0.5 && blocked.every(([b0, b1]) => st + width <= b0 + 0.5 || st >= b1 - 0.5);
+    const want = nw.u - width / 2;
+    const snaps = [0, W.length - width, ...blocked.flatMap(([b0, b1]) => [b1, b0 - width])].filter(free).filter(c => Math.abs(c - want) <= Math.max(400, width * 0.75));
+    const start = Math.max(0, Math.min(W.length - width, Math.round(snaps.length ? snaps.reduce((b, c) => (Math.abs(c - want) < Math.abs(b - want) ? c : b)) : want)));
     grouped('kitchen.addRun', { id: rid, room: rm.id, wall: nw.wall.id, ...(nw.wall.host ? { onWall: nw.wall.host } : {}), start }, g, `Insert ${UNIT_LABEL[type].en}`);
     grouped('kitchen.insertUnit', { run: rid, type, width, id }, g, `Insert ${UNIT_LABEL[type].en}`);
     return ok(`New run ${rid} on wall ${nw.wall.id} with ${UNIT_LABEL[type].en} ${width}.`, id);
@@ -117,12 +127,31 @@ export default function KitchenEditor(props: EditorProps) {
     return ok(`${nameOf(u.x)} replaced by ${UNIT_LABEL[type].en} ${w}.`, nid);
   };
   const focusWorktop = () => { props.select([]); frame?.openPane?.('props'); };
+  // usability round 4: the order list was only reachable through search › Schedule › Template › Shopping list
+  const orderList = () => {
+    const ws = component.component.workspace, me = component.component.id;
+    const live = Object.values(props.project?.components ?? {}).filter(c => !c.component.lifecycle.deleted);
+    const mine = live.find(c => c.component.type.id === 'myhouse.schedule' && c.component.connectors.some(k => k.target.port === 'quantities' && k.source.component === me));
+    if (mine) { props.openComponent?.(mine.component.id); return; }
+    if (readOnly || !props.transact) return;
+    const taken = new Set(Object.keys(props.project?.components ?? {}));
+    let id = `order-list-${me}`.slice(0, 40); for (let i = 2; taken.has(id); i++) id = `order-list-${me}-${i}`.slice(0, 44);
+    const folder = component.component.folder;
+    props.transact('Order list for the kitchen', [
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.schedule', name: 'Kitchen order list', ...(folder ? { folder } : {}) } as Json, label: 'Order list' },
+      { type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-quantities', target: { port: 'quantities' }, source: { component: me, port: 'quantities' }, policy: 'live' } } as unknown as Json, label: 'Order list' },
+      { type: 'schedule.setTemplate', target: `${ws}/${id}`, payload: { template: 'shopping' } as Json, label: 'Order list' },
+    ] as never);
+    frame?.report?.('Kitchen order list created – units, worktop and plinth with prices.', { undo: true });
+    props.openComponent?.(id);
+  };
 
   const adapter: IkAdapter = {
     def: {
       key: 'kitchen', tab: 'Kitchen', noun: 'unit',
       shortcuts: [{ chip: 'cabinets', label: 'Cabinets', icon: IK_ICON.cabinet, keywords: ['base unit', 'wall unit', 'sink'] }, { chip: 'appliances', label: 'Appliances', icon: IK_ICON.appliance, keywords: ['hob', 'oven', 'fridge', 'dishwasher'] }],
-      extra: [{ id: 'kitchen.worktop', label: 'Worktop', icon: IK_ICON.worktop, run: focusWorktop, keywords: ['thickness', 'system dimensions'] }],
+      extra: [{ id: 'kitchen.worktop', label: 'Worktop', icon: IK_ICON.worktop, run: focusWorktop, keywords: ['thickness', 'system dimensions'] },
+        { id: 'kitchen.orderList', label: 'Order list', icon: IK_ICON.sheet, run: orderList, keywords: ['shopping list', 'parts list', 'order', 'bill of materials', 'price'] }],
       checkExtra: [{ id: 'kitchen.fronts', label: 'Fronts', icon: IK_ICON.sheet, active: view === 'fronts', run: () => setView(view === 'fronts' ? 'plan' : 'fronts'), keywords: ['elevation', 'ceiling'] }],
     },
     ctx: a.ctx, ...(room ? { room } : {}),

@@ -479,7 +479,25 @@ export const impl = {
       id: e.fresh(p.id, PREFIX[p.kind]), kind: p.kind, level: e.levelId(), host: p.host, along: newP(p.along, ctx), width: newP(p.width, ctx), sill: newP(p.sill, ctx), head: newP(p.head, ctx),
       ...(p.kind === 'niche' ? { depth: newP(250, ctx) } : {}), ...(p.swing ? { swing: p.swing } : {}), ...(p.side ? { side: p.side } : {}), ...(p.label ? { label: p.label } : {}), provenance: prov(ctx),
     };
+    // usability round 4: a room numbers its walls from the entrance door, so its first door renumbered every wall
+    // (S1 moved and fixtures, tiles and earlier messages pointed at the wrong wall). Rooms on this wall that have no
+    // door yet keep the numbering they have now.
+    let touched = false;
+    if (p.kind === 'door' || p.kind === 'passage') {
+      const sol = solveParts(e.parts, ctx.component.settings).solution;
+      const doorIds = new Set(e.pp.openings.openings.filter(x => x.kind === 'door' || x.kind === 'passage').map(x => x.id));
+      for (const r of e.pp.rooms.rooms) {
+        if (r.s1) continue;
+        const sr = sol.rooms.find(x => x.id === r.id);
+        if (!sr || sr.openings.some(id => doorIds.has(id.split('#').pop()!.split('.').pop()!) || doorIds.has(id))) continue;
+        const faces = sol.surfaces.filter(x => x.room === r.id && x.kind === 'wall' && x.face);
+        if (!faces.some(x => x.face!.wall === p.host)) continue;
+        const first = faces.find(x => x.urn === `${r.id}.S1`)?.face;
+        if (first) { r.s1 = { ...first }; touched = true; }
+      }
+    }
     e.pp.openings.openings.push(o);
+    if (touched) e.touch('rooms');
     return e.touch('openings').done();
   } }),
   'floorplan.setOpeningFromCorner': body<C['floorplan.setOpeningFromCorner']>({ update: (ctx, parts, p) => {
@@ -562,6 +580,7 @@ export const impl = {
     const oldTop = lv.wall_top_mm;
     // the wall top follows clear height + slab while it is the derived value (never set to anything else)
     const follows = p.wallTop === undefined && Math.abs(lv.wall_top_mm - derivedWallTop(lv)) < 0.5;
+    if (p.name !== undefined && p.name.trim()) lv.name = p.name.trim();
     if (p.elevation !== undefined) lv.elevation_mm = r1(p.elevation);
     if (p.ceiling !== undefined) lv.ceiling_mm = r1(p.ceiling);
     if (p.wallTop !== undefined) lv.wall_top_mm = r1(p.wallTop);

@@ -34,7 +34,8 @@ export function RoomsPlan({ ctx, px, activeRoom, showWalls = true }: { ctx: Room
         </g>))}
       {ctx.rooms.map(r => {
         const b = bbox(r.polygon);
-        return <text key={'l' + r.id} x={(b[0] + b[2]) / 2} y={b[1] + px(18)} fontSize={px(12)} className="ik-room-label" textAnchor="middle">{roomLabel(r)}</text>;
+        // usability round 4: the room name sat on the S1 wall label; the middle of the room is free more often
+        return <text key={'l' + r.id} x={(b[0] + b[2]) / 2} y={(b[1] + b[3]) / 2} dominantBaseline="middle" opacity={0.7} fontSize={px(12)} className="ik-room-label" textAnchor="middle">{roomLabel(r)}</text>;
       })}
     </g>);
 }

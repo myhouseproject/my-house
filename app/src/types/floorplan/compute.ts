@@ -72,7 +72,7 @@ export function geometryLevel(parts: Readonly<Parts>, s: PlanSolution, ws: strin
 
 export function roomSet(g: GeometryLevel): RoomSet {
   const rooms = g.rooms.map(r => ({
-    urn: r.urn, id: r.id, number: r.number, name: r.name, level: g.level.id, polygon: r.polygon, area_m2: r.area_m2,
+    urn: r.urn, id: r.id, number: r.number, name: r.name, level: g.level.id, levelName: g.level.name, levelElevation_mm: g.level.elevation_mm, polygon: r.polygon, area_m2: r.area_m2,
     perimeter_mm: r.perimeter_mm, clearHeight_mm: r.clearHeight_mm, ...(r.reported_area_m2 !== undefined ? { reported_area_m2: r.reported_area_m2 } : {}),
     ...((r as { why?: unknown }).why ? { why: (r as { why?: unknown }).why } : {}),
     openings: g.openings.filter(o => o.rooms.includes(r.number)).map(o => ({ urn: o.urn, id: o.id, type: o.type, width_mm: o.width_mm, height_mm: Math.round((o.head_mm - o.sill_mm) * 10) / 10, sill_mm: o.sill_mm, ...(o.classification ? { classification: o.classification } : {}) })),

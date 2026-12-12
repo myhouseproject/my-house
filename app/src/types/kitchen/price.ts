@@ -15,9 +15,11 @@ export const rateLabel = (k: UnitType | 'worktop') => (k === 'worktop' ? 'Workto
 
 export interface KitchenPrice { total: number; units: number; worktop_m: number; byType: { key: UnitType | 'worktop'; total: number; count: number }[] }
 
+/** PLN per metre for a unit type (or the worktop): the person's own rate, else the default scaled by the style. */
+export const rateOf = (a: Pick<Analysis, 's'>) => { const f = styleById(a.s.style)?.priceFactor ?? 1; return (k: UnitType | 'worktop') => a.s.prices?.[k] ?? DEFAULT_RATES[k] * f; };
+
 export function kitchenPrice(a: Analysis, room?: string): KitchenPrice {
-  const f = styleById(a.s.style)?.priceFactor ?? 1;
-  const rate = (k: UnitType | 'worktop') => a.s.prices?.[k] ?? DEFAULT_RATES[k] * f;
+  const rate = rateOf(a);
   const by = new Map<UnitType | 'worktop', { total: number; count: number }>();
   const add = (k: UnitType | 'worktop', v: number, n = 1) => { const c = by.get(k) ?? { total: 0, count: 0 }; c.total += v; c.count += n; by.set(k, c); };
   let units = 0, worktop = 0;

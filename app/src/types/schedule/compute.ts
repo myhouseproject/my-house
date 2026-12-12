@@ -182,6 +182,13 @@ export function displayNames(tables: Record<string, Record<string, unknown>[]>) 
 const round = (v: number, d = 4) => { const r = Math.round(v * 10 ** d) / 10 ** d; return Object.is(r, -0) ? 0 : r; };
 
 /** RoomSet → minimal semantic tables (Rooms, Openings, one net wall surface per room) so templates work the same. */
+type LevelInfo = { levelName?: string; levelElevation_mm?: number };
+/** Storeys of a room set: name and elevation as the floor plan reported them (the id when it did not). */
+function levelsOf(rs: RoomSet): Record<string, unknown>[] {
+  const m = new Map<string, { id: string; name: string; elevation_mm: number; status: 'derived' }>();
+  for (const r of rs.rooms) if (!m.has(r.level)) { const i = r as LevelInfo; m.set(r.level, { id: r.level, name: i.levelName || r.level, elevation_mm: i.levelElevation_mm ?? 0, status: 'derived' }); }
+  return [...m.values()].sort((a, b) => a.elevation_mm - b.elevation_mm);
+}
 export function tablesFromRoomSet(rs: RoomSet): Record<string, Record<string, unknown>[]> {
   const openings = new Map<string, Record<string, unknown>>();
   const Rooms = rs.rooms.map(r => ({ urn: r.urn, id: r.id, number: r.number, name: r.name, level: r.level, area_m2: r.area_m2, perimeter_m: round(r.perimeter_mm / 1000), clearHeight_mm: r.clearHeight_mm, volume_m3: round((r.area_m2 * r.clearHeight_mm) / 1000, 3), area_h220_m2: r.clearHeight_mm >= 2200 ? r.area_m2 : 0, area_h140_220_m2: r.clearHeight_mm >= 1400 && r.clearHeight_mm < 2200 ? r.area_m2 : 0, area_h0_140_m2: r.clearHeight_mm < 1400 ? r.area_m2 : 0, status: r.status }));
@@ -195,7 +202,7 @@ export function tablesFromRoomSet(rs: RoomSet): Record<string, Record<string, un
     if (prev) { (prev.rooms as string[]).push(r.urn); continue; }
     openings.set(o.urn, { urn: o.urn, id: o.id ?? o.urn.split('#').pop(), kind: o.type ?? 'window', level: r.level, width_mm: o.width_mm, height_mm: h, sill_mm: o.sill_mm ?? 0, area_m2: round((o.width_mm * h) / 1e6), rooms: [r.urn], status: r.status });
   }
-  return { Rooms, Openings: [...openings.values()], Surfaces, Levels: [...new Set(rs.rooms.map(r => r.level))].map(id => ({ id, name: id, elevation_mm: 0, status: 'derived' })) };
+  return { Rooms, Openings: [...openings.values()], Surfaces, Levels: levelsOf(rs) };
 }
 
 /** Floor finish per room (architect finding m5): the finish layout's floor surfaces of the room – finish kind and
@@ -256,8 +263,14 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
   const mergedRooms = (ins: typeof inputs): RoomSet | undefined => {
     const all = inputPayloads<RoomSet>(ins, 'rooms');
     if (all.length <= 1) return all[0];
-    const seen = new Set<string>();
-    return { ...all[0], rooms: all.flatMap(r => r.rooms ?? []).filter(r => !seen.has(r.urn) && !!seen.add(r.urn)) };
+    const seen = new Set<string>(), storey = new Map<string, string>();
+    // two plans that share a storey id but are different storeys (older workspaces made every plan "L0") stay apart
+    const rooms = all.flatMap((set, k) => (set.rooms ?? []).map(r => {
+      const sig = `${(r as LevelInfo).levelName ?? ''}|${(r as LevelInfo).levelElevation_mm ?? ''}`, was = storey.get(r.level);
+      if (was === undefined) storey.set(r.level, sig);
+      return was === undefined || was === sig ? r : { ...r, level: `${r.level}-${k + 1}` };
+    }));
+    return { ...all[0], rooms: rooms.filter(r => !seen.has(r.urn) && !!seen.add(r.urn)) };
   };
   const def = normalizeDef(defIn);
   const tpl = TEMPLATE_DEFS[def.template] ?? TEMPLATE_DEFS.rooms;

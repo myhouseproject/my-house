@@ -6,6 +6,8 @@
    "number": 1,
    "name": "Pokój dzienny",
    "level": "L0",
+   "levelName": "Parter",
+   "levelElevation_mm": 0,
    "polygon": [
     [
      150,
@@ -97,6 +99,8 @@
    "number": 2,
    "name": "Sypialnia",
    "level": "L0",
+   "levelName": "Parter",
+   "levelElevation_mm": 0,
    "polygon": [
     [
      5060,

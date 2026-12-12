@@ -48,5 +48,7 @@
 .mh-editor .fp-roomsize{margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--line);text-align:left}
 .mh-editor .fp-roomsize__lead{margin:0 0 var(--s-2);color:var(--ink-2)}
 .mh-editor .fp-roomsize__row{display:flex;align-items:flex-end;gap:var(--s-2)}
-.mh-editor .fp-roomsize__row .ds-field{flex:1;min-width:0}
+.mh-editor .fp-roomsize__row .ds-field{flex:1 1 0;min-width:0;max-width:10rem}
+.mh-editor .fp-roomsize__row .ds-field input,.mh-editor .fp-roomsize__row .ds-input{min-width:0;width:100%}
+.mh-editor .fp-roomsize__row > button{flex:none}
 .mh-editor .fp-roomsize__x{padding-bottom:var(--s-2);color:var(--ink-3)}

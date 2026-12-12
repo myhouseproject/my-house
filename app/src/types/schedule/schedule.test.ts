@@ -273,4 +273,20 @@ describe('rooms from several floor plans (usability round 3)', () => {
     const two = run(emptySchedule(), { rooms: [{ connectorId: 'a', payload: rooms }, { connectorId: 'b', payload: other }] }).table;
     expect(two.rows.length).toBe(one.rows.length * 2);
   });
+  it('keeps two storeys apart by name, also when both plans call their storey L0 (older workspaces)', async () => {
+    const rooms = (await import('./fixture-rooms.json')).default as { rooms: { urn: string; level: string }[] };
+    const tag = (set: typeof rooms, name: string, elev: number, prefix: string) => ({ ...set, rooms: set.rooms.map(r => ({ ...r, urn: r.urn.replace(/^[^#]*/, prefix), levelName: name, levelElevation_mm: elev })) });
+    const def = { ...emptySchedule(), groupBy: ['level'] };
+    const t = run(def as never, { rooms: [{ connectorId: 'a', payload: tag(rooms, 'Ground floor', 0, 'demo/g') }, { connectorId: 'b', payload: tag(rooms, 'First floor', 3000, 'demo/f') }] }).table;
+    expect([...new Set(t.rows.map(r => (r as { group?: string }).group))].sort()).toEqual(['First floor', 'Ground floor']);
+  });
 });
+
+describe('Shopping list uses a producer unit price when no product price is known (usability round 4)', () => {
+  it('prices and costs the line', async () => {
+    const { shoppingRows } = await import('./shopping');
+    const rows = shoppingRows([{ lines: [{ id: 'kit.base-600', item: 'Base unit 600', unit: 'pcs', qty: 3, scope: [], status: 'project', derivation: '3 pcs', unitPrice: { amount: 900, currency: 'PLN' } }] } as never], [], []);
+    expect(rows[0]).toMatchObject({ price: 900, cost: 2700 });
+  });
+});
+
