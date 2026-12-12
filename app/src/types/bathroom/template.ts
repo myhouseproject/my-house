@@ -24,7 +24,7 @@ export interface FitOutOptions {
 export interface FitOutPlan {
   label: string;
   commands: { type: string; target: string; payload: Json }[];
-  created: Partial<Record<MemberRole | 'bathroom', ComponentId>>;
+  created: Partial<Record<MemberRole | 'bathroom' | 'model' | 'catalog', ComponentId>>;
   reused: Partial<Record<MemberRole | 'bathroom', ComponentId>>;
   focus: ComponentId;
 }
@@ -62,11 +62,12 @@ export function planBathroomFitOut(state: ProjectState, opts: FitOutOptions, reg
   const taken = new Set(Object.keys(state.components));
   const commands: FitOutPlan['commands'] = [];
   const created: FitOutPlan['created'] = {}, reused: FitOutPlan['reused'] = {};
-  const make = (role: MemberRole | 'bathroom', type: string, name: string): ComponentId => {
-    let id = slug(`${name}-${R}`); for (let i = 2; taken.has(id); i++) id = `${slug(`${name}-${R}`)}-${i}`;
+  const make = (role: MemberRole | 'bathroom' | 'model' | 'catalog', type: string, name: string, plain = false): ComponentId => {
+    const full = plain ? name : `${name} ${R}`;
+    let id = slug(plain ? name : `${name}-${R}`); for (let i = 2; taken.has(id); i++) id = `${slug(`${name}-${R}`)}-${i}`;
     taken.add(id); created[role] = id;
     const planned = registry ? !registry.get(type) : false;
-    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type, name: `${name} ${R}`, ...(opts.folder ? { folder: opts.folder } : {}), ...(planned ? { planned: true } : {}) } });
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type, name: full, ...(opts.folder ? { folder: opts.folder } : {}), ...(planned ? { planned: true } : {}) } });
     return id;
   };
   const used = new Map<string, Set<string>>();
@@ -84,13 +85,34 @@ export function planBathroomFitOut(state: ProjectState, opts: FitOutOptions, reg
   const room = existingRoom ?? make('room', MEMBER_TYPE.room, L ? 'Karta pomieszczenia' : 'Room sheet');
   if (existingRoom) reused.room = existingRoom; else connect(room, MEMBER_TYPE.room, 'RoomSet', opts.rooms, { filter });
 
+  // usability round 3: a room on its own floor has no building model, so the tiles part had no surfaces ("no surfaces
+  // yet", then an invented 2.4 × 1.8 m room). Make the room's 3D model from its floor plan, and the workspace Catalog
+  // (basic products) when there is none, in the same changeset, so the tiles see the walls and floor that were drawn.
+  let surfaces = opts.surfaces, products = opts.products;
+  let model: ComponentId | undefined;
+  if (!surfaces && opts.level) {
+    // same id and folder as the room's "View in 3D" step (shell/rooms/steps.ts planRoomView), so that step finds it
+    let id = opts.bathroom ? `${opts.bathroom}-3d` : slug(`3d-model-${R}`);
+    for (let i = 2; taken.has(id); i++) id = opts.bathroom ? `${opts.bathroom}-3d-${i}` : `${slug(`3d-model-${R}`)}-${i}`;
+    taken.add(id); created.model = model = id;
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.model', name: L ? 'Widok 3D' : '3D view', ...(opts.folder ? { folder: opts.folder } : {}) } });
+    connect(id, 'myhouse.model', 'Geometry.Level', opts.level, { prefer: 'levels' });
+    surfaces = { component: id, port: 'surfaces' };
+  }
+  if (!products) {
+    products = { component: make('catalog', 'myhouse.library', L ? 'Katalog' : 'Catalog', true), port: 'products' };
+    delete (commands.at(-1)!.payload as { folder?: string }).folder;   // the workspace Catalog serves every room: top level
+  }
   const cl = make('cladding', MEMBER_TYPE.cladding, L ? 'Okładziny' : 'Cladding');
-  connect(cl, MEMBER_TYPE.cladding, 'SurfaceSet', opts.surfaces, { policy: 'review', ...(opts.surfaceUrns?.length ? { filter: { kind: 'elements', urns: opts.surfaceUrns } } : {}) });
-  connect(cl, MEMBER_TYPE.cladding, 'ProductRef', opts.products, { policy: 'pinned' });
+  connect(cl, MEMBER_TYPE.cladding, 'SurfaceSet', surfaces, { policy: 'review', ...(opts.surfaceUrns?.length ? { filter: { kind: 'elements', urns: opts.surfaceUrns } } : {}) });
+  connect(cl, MEMBER_TYPE.cladding, 'ProductRef', products, { policy: 'pinned' });
   const fu = make('furnishing', MEMBER_TYPE.furnishing, L ? 'Wyposażenie' : 'Furniture');
   connect(fu, MEMBER_TYPE.furnishing, 'RoomSet', opts.rooms, { filter });
   connect(fu, MEMBER_TYPE.furnishing, 'Geometry.Level', opts.level);
-  connect(fu, MEMBER_TYPE.furnishing, 'ProductRef', opts.products, { policy: 'pinned' });
+  connect(fu, MEMBER_TYPE.furnishing, 'ProductRef', products, { policy: 'pinned' });
+  if (model) connect(model, 'myhouse.model', 'PlacementSet', { component: fu, port: 'placements' }, { prefer: 'placements' });
+  // usability round 3: the fixtures show on the floor plan they stand in (and on its printed sheet)
+  if (opts.level) connect(opts.level.component, 'myhouse.floorplan', 'PlacementSet', { component: fu, port: 'placements' }, { prefer: 'placements' });
   const services = (role: 'plumbing' | 'lighting', name: string) => {
     const id = make(role, MEMBER_TYPE[role], name);
     connect(id, MEMBER_TYPE[role], 'RoomSet', opts.rooms, { filter });

@@ -17,6 +17,7 @@ import { planParts } from './plan-model';
 import { doorStrokes } from './doorSymbol';
 import { doorOperation } from '../../kernel/doors';
 import { arrowHead, type StairPlan } from './stairs';
+import type { FurniturePlan } from './furniture';
 
 export type Role = 'dimension-chain' | 'room-tag' | 'opening-tag' | 'level-mark' | 'section-mark' | 'north-arrow' | 'scale-bar' | 'legend';
 export interface PlanItem extends DItem { group?: string; role?: Role }
@@ -31,6 +32,8 @@ export interface PlanDrawingOptions {
   levels?: { name: string; elevation_mm: number }[];
   /** stairs of this storey from the building model (./stairs.ts) */
   stairs?: StairPlan[];
+  /** furniture, fixtures and kitchen units placed in the fit-out items (./furniture.ts) */
+  furniture?: FurniturePlan[];
 }
 
 const sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1]];
@@ -277,6 +280,9 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
       if (h) tag(b.polyline('symbols', h, 'thin', { pick: st.urn, cat: 'annotation' }), `stair:${st.urn}`);
     }
   }
+
+  // ───── furniture and fixtures (from the fit-out items): thin outlines ─────
+  for (const f of o.furniture ?? []) tag(b.polygon('symbols', f.outline, { pen: 'thin', pick: f.urn, cat: 'furniture' }), `furniture:${f.urn}`);
 
   // ───── storey levels, north arrow, scale bar ─────
   const [X0, Y0, X1, Y1] = bx ?? [0, 0, 10000, 10000];

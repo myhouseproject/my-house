@@ -68,17 +68,21 @@ export default function BathroomEditor(props: EditorProps) {
   const needs = (role: MemberRole) => (members[role] ? true : `This bathroom has no ${ROLE_LABEL[role].toLowerCase()} part yet – create the bathroom set first.`);
 
   function firstOfType(type: string, port: string) {
-    const id = Object.keys(project.components).find(k => project.components[k]?.component.type.id === type);
+    const id = Object.keys(project.components).find(k => project.components[k]?.component.type.id === type && !project.components[k]?.component.lifecycle.deleted);
     return id ? { component: id, port } : undefined;
   }
   const fitOut = () => {
     if (!transact || !room) return;
     const src = (port: string) => { const c = component.component.connectors.find(k => k.target.port === port); return c ? { component: typeof c.source.component === 'string' ? c.source.component : (c.source.component as { id: string }).id, port: c.source.port } : undefined; };
     const rooms = src('rooms'); if (!rooms) return;
-    const surfaces = src('surfaces') ?? firstOfType('myhouse.model', 'surfaces');
+    // a model that reads this bathroom's own floor plan (never another room's: every room plan has an R01)
+    const level = src('level');
+    const modelId = level && Object.keys(project.components).find(k => { const c = project.components[k]?.component; return c?.type.id === 'myhouse.model' && !c.lifecycle.deleted && c.connectors.some(x => x.source.component === level.component); });
+    const surfaces = src('surfaces') ?? (modelId ? { component: modelId, port: 'surfaces' } : undefined);
     const surfacePayload = (surfaces && props.outputOf?.(surfaces.component, surfaces.port)) as { surfaces?: { urn: string; room: string }[] } | undefined;
-    const surfaceUrns = surfacePayload?.surfaces?.filter(x => lastSeg(x.room) === room.id || x.room === room.urn).map(x => x.urn);
-    const plan = planBathroomFitOut(project, { room: room.id, roomUrn: room.urn, rooms, level: src('level'), surfaces, ...(surfaceUrns?.length ? { surfaceUrns } : {}), products: firstOfType('myhouse.library', 'products'), locale: 'en', bathroom: component.component.id });
+    const surfaceUrns = surfacePayload?.surfaces?.filter(x => x.room === room.urn || (!!level && lastSeg(x.room) === room.id && x.room.includes(`/${level.component}`))).map(x => x.urn);
+    const folder = component.component.folder;
+    const plan = planBathroomFitOut(project, { room: room.id, roomUrn: room.urn, rooms, level, surfaces, ...(surfaceUrns?.length ? { surfaceUrns } : {}), products: firstOfType('myhouse.library', 'products'), locale: 'en', bathroom: component.component.id, ...(folder ? { folder } : {}) });
     transact(plan.label, plan.commands);
     frame?.report?.('Bathroom set created: fixtures, plumbing, electrics and tiles of this room.', { undo: true });
   };
