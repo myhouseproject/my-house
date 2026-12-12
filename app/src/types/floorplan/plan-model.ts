@@ -93,6 +93,7 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
     start: end(w, w.start, 'start'), end: end(w, w.end, 'end'),
     base: P(w.base, `walls/${w.id}/base`, w.id), top: P(w.top, `walls/${w.id}/top`, w.id),
     ...(w.classification?.length ? { classification: w.classification } : {}),
+    ...(w.stage ? { stage: w.stage } : {}), ...(w.layerStages && Object.keys(w.layerStages).length ? { layerStages: w.layerStages } : {}),
     ...(w.layers && Object.keys(w.layers).length ? { layerOverrides: Object.fromEntries(Object.entries(w.layers).map(([k, v]) => [k, P(v, `walls/${w.id}/layers/${k}`, w.id)])) } : {}),
   }));
   const nodes = pp.walls.nodes.map(n => ({ id: n.id, at: [P(n.at[0], `nodes/${n.id}/x`, n.id), P(n.at[1], `nodes/${n.id}/y`, n.id)] as [PValue, PValue] }));
@@ -125,6 +126,7 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
       ...(o.depth ? { depth: P(o.depth, `openings/${o.id}/depth`, o.id) } : {}),
       ...(o.swing ? { swing: o.swing } : {}), ...(o.side ? { side: o.side } : {}), ...(o.label ? { label: o.label } : {}), ...(o.product ? { product: o.product } : {}),
       ...(o.classification?.length ? { classification: o.classification } : {}),
+      ...(o.stage ? { stage: o.stage } : {}),
     };
   });
   const model: PlanModel = {

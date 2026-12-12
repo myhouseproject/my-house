@@ -31,6 +31,9 @@ export interface FloorplanCommands {
   'floorplan.addOpening': { id?: string; host: string; kind: 'window' | 'door' | 'passage' | 'niche'; along: number; width: number; sill: number; head: number; swing?: 'L' | 'R' | 'none'; side?: -1 | 1; label?: string };
   'floorplan.setOpeningFromCorner': { opening: string; corner: string; offset: number; expression?: string };   // 'R07.N1', 750
   'floorplan.flipOpening': { opening: string; swing?: 'L' | 'R' | 'none'; side?: -1 | 1 };
+  /** Construction stages (additive): set (or reset with null) the stage of walls and openings – of a wall's core, or
+   *  with `layer` ('<fn>:<side>', e.g. 'insulation:1') of that layer of each wall. */
+  'floorplan.setStage': { ids: string[]; layer?: string; stage: 'land' | 'raw-open' | 'raw-closed' | 'developer' | 'interior' | null };
   // rooms
   'floorplan.addRoom': { id?: string; number: number; name: string; seed: Pt };
   'floorplan.setRoom': { room: string; name?: string; number?: number; seed?: Pt; clearHeight?: number; s1?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' };

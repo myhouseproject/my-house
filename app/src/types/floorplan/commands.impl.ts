@@ -216,6 +216,7 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
       if (!flipped.has(w.id)) continue;
       if (w.reference !== 'axis') w.reference = flipKey(w.reference) as Wall2['reference'];
       if (w.layers) w.layers = Object.fromEntries(Object.entries(w.layers).map(([k, v]) => [flipKey(k), v]));
+      if (w.layerStages) w.layerStages = Object.fromEntries(Object.entries(w.layerStages).map(([k, v]) => [flipKey(k), v]));
       const t = e.pp.walls.types.find(x => x.id === w.type);
       const sym = !!t && t.layers.every((l, i) => { const m = t.layers[t.layers.length - 1 - i]; return m.fn === l.fn && m.material === l.material && Math.abs(m.thickness.value - l.thickness.value) < 0.05; });
       if (!sym) { const id = w.type.endsWith('~') ? w.type.slice(0, -1) : `${w.type}~`; e.ensureType(id); w.type = id; }
@@ -388,6 +389,19 @@ export const impl = {
       }
       w.layers = next;
     }
+    // layer stage tags follow their layer the same way; a tag of a layer the new type lacks is dropped
+    if (w.layerStages) {
+      const zones = e.typeZones(p.type), has = (fn: string, side: -1 | 1) => zones.some(z => z.fn === fn && z.zone === side);
+      const next: Record<string, NonNullable<typeof w.stage>> = {};
+      for (const [k, v] of Object.entries(w.layerStages)) {
+        const m = /^(finish|insulation|membrane|air):(-1|1)$/.exec(k);
+        if (!m) continue;
+        const fn = m[1], side = Number(m[2]) as -1 | 1;
+        if (has(fn, side)) next[k] = next[k] ?? v;
+        else if (has(fn, -side as -1 | 1) && !w.layerStages[`${fn}:${-side}`]) next[`${fn}:${-side}`] = v;
+      }
+      if (Object.keys(next).length) w.layerStages = next; else delete w.layerStages;
+    }
     return e.touch('walls').done();
   } }),
   'floorplan.setLayer': body<C['floorplan.setLayer']>({ update: (ctx, parts, p) => { const e = new Edit(ctx, parts), w = e.wall(p.wall); w.layers = { ...(w.layers ?? {}), [p.key]: setP(w.layers?.[p.key], p.value, ctx, p.expression) }; return e.touch('walls').done(); } }),
@@ -517,6 +531,20 @@ export const impl = {
     if (p.swing !== undefined) o.swing = p.swing;
     if (p.side !== undefined) o.side = p.side;
     return e.touch('openings').done();
+  } }),
+  'floorplan.setStage': body<C['floorplan.setStage']>({ update: (ctx, parts, p) => {
+    const e = new Edit(ctx, parts), walls = new Set(e.pp.walls.walls.map(w => w.id));
+    for (const id of new Set(p.ids)) {
+      const x: { stage?: string; layerStages?: Record<string, string> } = walls.has(id) ? e.wall(id) : e.opening(id);
+      if (p.layer) {
+        if (!walls.has(id)) continue;   // layers belong to walls; an opening in a mixed selection keeps its stage
+        const ls = { ...(x.layerStages ?? {}) };
+        if (p.stage) ls[p.layer] = p.stage; else delete ls[p.layer];
+        if (Object.keys(ls).length) x.layerStages = ls; else delete x.layerStages;
+      } else if (p.stage) x.stage = p.stage; else delete x.stage;
+      e.touch(walls.has(id) ? 'walls' : 'openings');
+    }
+    return e.done();
   } }),
   'floorplan.addRoom': body<C['floorplan.addRoom']>({ update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts);
