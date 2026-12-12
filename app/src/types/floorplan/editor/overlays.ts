@@ -13,7 +13,7 @@ import { fmtNum } from '../../../sdk';
 import { faceOffset, frame, wallOf } from './plan';
 import { mmSegments, type Seg } from './trace';
 
-type Affine = [number, number, number, number, number, number];
+export type Affine = [number, number, number, number, number, number];
 export interface UnderlayPage { src: string; width: number; height: number; transform: Affine; opacity: number; crop?: [number, number, number, number]; vectors: Pt[][]; segments?: Seg[]; label: string; connectorId: string }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -53,6 +53,19 @@ export function underlayPages(inputs: ResolvedInputs): UnderlayPage[] {
     });
   }
   return out;
+}
+
+/** Round 8: correcting an underlay's scale left the walls traced on it at the old size. From the page's placement
+ *  before (a) and after (b): the factor and the fixed point that take the traced walls to the drawing again – null
+ *  when the scale did not change (< 0.1 %) or the page was also turned. */
+export function rescaleOf(a: Affine, b: Affine): { factor: number; about: Pt } | null {
+  const ka = Math.hypot(a[0], a[1]), kb = Math.hypot(b[0], b[1]), k = kb / ka;
+  if (!(ka > 0) || !(kb > 0) || Math.abs(k - 1) < 1e-3) return null;
+  // outside what one command may scale (×0.2 … ×5): a first calibration, not a correction – no offer
+  if (k < 0.2 || k > 5) return null;
+  if (Math.abs(Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0])) > 1e-3) return null;
+  // q' = k·q + (e_b − k·e_a): its fixed point
+  return { factor: Math.round(k * 1e6) / 1e6, about: [Math.round(((b[4] - k * a[4]) / (1 - k)) * 10) / 10, Math.round(((b[5] - k * a[5]) / (1 - k)) * 10) / 10] };
 }
 
 export function underlayItems(pages: UnderlayPage[]): DItem[] {

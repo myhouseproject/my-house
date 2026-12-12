@@ -45,7 +45,7 @@ export interface FloorplanCommands {
   'floorplan.addDimension': { id?: string; a: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; b: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; axis: 'x' | 'y'; target: number; expression?: string; drives?: string };
   'floorplan.setDimension': { dimension: string; target?: number; expression?: string; drives?: string };
   // transforms on a selection (walls+openings+rooms)
-  'floorplan.transform': { ids: string[]; op: 'move' | 'copy' | 'rotate' | 'mirror' | 'array'; dx?: number; dy?: number; angleDeg?: number; about?: Pt; axis?: { a: Pt; b: Pt }; count?: number };
+  'floorplan.transform': { ids: string[]; op: 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'scale'; dx?: number; dy?: number; angleDeg?: number; about?: Pt; axis?: { a: Pt; b: Pt }; count?: number; factor?: number };
   // slabs, roofs, stairs
   'floorplan.upsertSlab': { slab: { id: string; thickness: number; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Pt[] }; holes?: Pt[][] } };
   'floorplan.upsertRoof': { roof: { id: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] } };
