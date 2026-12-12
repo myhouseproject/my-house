@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { optionVisible, type Category, type MaterialDef, type NormalisedScene, type SceneItem } from './adapter';
 import { buildGeometry, toViewer, type V3 } from './geometry';
 import { ModelAssets } from './assets';
+import { FINISHES, furnitureShape, type Finish } from './furniture';
 import { buildRichGeometry } from './finishmesh';
 import { MaterialFactory, isRichMaterial, type Resolve } from './materials';
 
@@ -25,6 +26,7 @@ interface Entry {
   item: SceneItem; geo: THREE.BufferGeometry; edges: Float32Array; box: THREE.Box3; batch: Batch | null; geomId: number; instId: number;
   mesh?: THREE.Mesh; state?: string;                          // rich finish mesh (own material variant per state)
   model?: THREE.Object3D;                                     // product GLB replacing the box placeholder
+  shape?: boolean;                                            // `model` is a drawn furniture shape (furniture.ts)
 }
 interface Batch { key: string; material: string; mesh: THREE.BatchedMesh; maxVerts: number; maxInst: number; usedVerts: number; liveVerts: number; byInst: Map<number, Entry> }
 
@@ -59,6 +61,7 @@ export class SceneComposer {
   private edgeLines: THREE.LineSegments;
   private shadows: boolean;
   private matrix = new THREE.Matrix4();
+  private shapeMats = new Map<string, THREE.MeshStandardMaterial>();
 
   constructor(opts: { clippingPlanes?: THREE.Plane[]; shadows?: boolean; resolve?: Resolve; onChange?: () => void } = {}) {
     this.clippingPlanes = opts.clippingPlanes ?? [];
@@ -92,6 +95,7 @@ export class SceneComposer {
     }
     for (const [id, e] of [...this.entries]) if (!next.has(id)) { this.remove(e); this.entries.delete(id); res.removed.push(id); }
     this.gcMaterials();
+    if (this.shapeMats.size && ![...this.entries.values()].some(e => e.shape)) this.dropShapeMats();
     this.refreshAll();
     this.stats.items = this.entries.size; this.stats.batches = this.batches.size;
     return res;
@@ -152,6 +156,7 @@ export class SceneComposer {
     this.place(e);
     this.edgesDirty = true;
     if (item.model) this.loadModel(e);
+    else if (item.category === 'furniture') this.addShape(e);
     return true;
   }
 
@@ -177,6 +182,36 @@ export class SceneComposer {
     this.entries.set(item.id, e);
     return true;
   }
+
+  /** A furniture box without a product model drawn as its shape (WC, basin, bath, units, bed…); the box comes back
+   *  while the item is selected, hovered or moved, so selection reads as before. */
+  private addShape(e: Entry) {
+    const def = this.defs.get(e.item.material), g = e.item.geometry, t = e.item.transform;
+    // a box, or a rectangular plan footprint (PlacementSet 1.1) – an L-shaped counter keeps its extrusion
+    const r = g.kind === 'box' ? { min: g.min, max: g.max } : g.kind === 'extrusion' && g.outline.length === 4 && g.outline.every(p => g.outline.filter(q => Math.abs(q[0] - p[0]) < 1e-6 || Math.abs(q[1] - p[1]) < 1e-6).length === 3)
+      ? { min: [Math.min(...g.outline.map(p => p[0])), Math.min(...g.outline.map(p => p[1])), g.z0], max: [Math.max(...g.outline.map(p => p[0])), Math.max(...g.outline.map(p => p[1])), g.z1] } : null;
+    if (!r || !t) return;
+    const mat = (f: Finish) => {
+      const key = f === 'body' ? `body:${def?.color ?? '#c4c7cc'}` : f;
+      let m = this.shapeMats.get(key);
+      if (!m) {
+        const fx = f === 'body' ? { color: def?.color ?? '#c4c7cc', roughness: def?.roughness ?? 0.5, metalness: 0 } : FINISHES[f];
+        m = new THREE.MeshStandardMaterial({ color: fx.color, roughness: fx.roughness, metalness: fx.metalness, clippingPlanes: this.clippingPlanes, ...(fx.opacity !== undefined ? { transparent: true, opacity: fx.opacity, depthWrite: false } : {}) });
+        this.shapeMats.set(key, m); this.stats.materialsCreated++;
+      }
+      return m;
+    };
+    const o = furnitureShape(`${def?.productName ?? ''} ${e.item.id}`, [r.max[0] - r.min[0], r.max[2] - r.min[2], r.max[1] - r.min[1]], mat);
+    if (!o) return;
+    const cx = (r.min[0] + r.max[0]) / 2, cy = (r.min[1] + r.max[1]) / 2;
+    o.position.set(...toViewer([t[12] + t[0] * cx + t[4] * cy, t[13] + t[1] * cx + t[5] * cy, t[14] + r.min[2]]));
+    o.rotation.y = -Math.atan2(t[1], t[0]);
+    o.traverse(x => { if (x instanceof THREE.Mesh) { x.castShadow = this.shadows; x.receiveShadow = true; x.userData.entryId = e.item.id; } });
+    e.model = o; e.shape = true; this.root.add(o);
+    this.refresh(e);
+  }
+
+  private dropShapeMats() { for (const m of this.shapeMats.values()) { m.dispose(); this.stats.materialsDisposed++; } this.shapeMats.clear(); }
 
   private loadModel(e: Entry) {
     const url = e.item.model ? this.resolve?.(e.item.model) : null;
@@ -309,9 +344,10 @@ export class SceneComposer {
       e.mesh.matrixWorldNeedsUpdate = true;
       return;
     }
-    if (e.model) e.model.visible = vis;
+    const box = !!e.shape && (this.selected.has(e.item.pick) || this.hover === e.item.pick || this.highlighted.has(e.item.pick) || !!this.preview?.picks.has(e.item.pick));
+    if (e.model) e.model.visible = vis && !box;
     const b = e.batch; if (!b) return;
-    b.mesh.setVisibleAt(e.instId, vis && !e.model);
+    b.mesh.setVisibleAt(e.instId, vis && (!e.model || box));
     const c = this.selected.has(e.item.pick) ? SELECTED : this.highlighted.has(e.item.pick) ? HIGHLIGHT : this.hover === e.item.pick ? HOVER : WHITE;
     b.mesh.setColorAt(e.instId, c);
     if (this.preview && this.preview.picks.has(e.item.pick)) this.matrix.makeTranslation(this.preview.offset);
@@ -389,6 +425,7 @@ export class SceneComposer {
     this.edgeLines.geometry.dispose();
     (this.edgeLines.material as THREE.Material).dispose();
     this.factory.dispose(); this.assets.dispose();
+    this.dropShapeMats();
     this.root.clear();
     this.stats.items = 0; this.stats.batches = 0;
   }
