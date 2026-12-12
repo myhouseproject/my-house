@@ -4,6 +4,7 @@ import { bindUndo, bindUndoSince } from './undoBind';
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
 import type { RuntimeSnapshotEx } from '../runtime/runtime';
+import { storeyLinkCommands } from '../sdk/storeys';
 import { connectReason } from '../core/runtime';
 import type { ComponentTypePlugin, InputPortDecl } from '../sdk/plugin';
 import { Banner, Button, Dialog, I, Input, Pill, Select, cx, useToast } from '../sdk/ui/kit';
@@ -152,6 +153,11 @@ export function NewComponentSheet() {
         const chk = out ? runtime.canConnect(req) : { ok: false, reason: t('new.noCompatibleOutput') };
         if (chk.ok) runtime.connect(req);
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
+      }
+      // a new storey joins the room tables and 3D models that already read the other floor plans (round 5)
+      if (type === 'myhouse.floorplan') {
+        const st = runtime.getSnapshot().current, links = st ? storeyLinkCommands(st as never, type, id, st.workspace.id) : [];
+        if (links.length) runtime.transact(t('new.storeyLinked'), links as never);
       }
       rememberRecentItem(type);
       // usability round 3: say which helper items came along (testers found a Catalog they never asked for)

@@ -21,6 +21,8 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   match: 'Match properties', text: 'Text', dimension: 'Dimension', trace: 'Wall from underlay', separator: 'Room separator',
 };
 
+/** Value of the storey switcher's "Add a storey above" entry. */
+export const ADD_STOREY = '__add-storey';
 /** 24×24 stroke icons (path data). */
 export const ICON = {
   select: 'M5 3l12 9-6 1-3 6z',
@@ -85,7 +87,7 @@ export interface PlanChromeState {
   };
   zoomPercent: number;
   /** Parts of the project this plan can open (shown only when present). */
-  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void; kitchen?(): void; bathroom?(): void };
+  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void; kitchen?(): void; bathroom?(): void; storey?(): void };
   hasSelection: boolean;
   status: ChromeStatus;
   summary: string;
@@ -127,6 +129,7 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
       tool('separator', { keywords: ['split room', 'divide room', 'kitchen', 'open plan', 'room separation line', 'zone boundary'] }),
       tool('move', { groupStart: true }), tool('copy'), tool('rotate'), tool('mirror'), tool('array'), tool('match'),
       ...(s.hasTrace ? [tool('trace')] : []),
+      ...(s.links.storey ? [action('storey', 'Add a storey above', ICON.ghost, s.links.storey, { groupStart: true, keywords: ['level', 'floor', 'first floor', 'add storey', 'new level', 'upstairs'] })] : []),
     ] },
   ];
   const insert: ChromeCommand[] = [
@@ -161,7 +164,8 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
     action('shortcuts', 'Keyboard shortcuts', ICON.help, a.help),
   ];
   const items: ViewItem[] = [
-    ...(s.levels.length > 1 ? [{ type: 'select' as const, id: 'level', label: 'Level', value: s.level, options: s.levels, onChange: a.openLevel }] : []),
+    // usability round 5: the storey switcher also adds a storey (testers looked for "add storey" here, like ArchiCAD)
+    ...(s.levels.length > 1 || s.links.storey ? [{ type: 'select' as const, id: 'level', label: 'Level', value: s.level, options: [...s.levels, ...(s.links.storey ? [{ value: ADD_STOREY, label: '+ Add a storey above' }] : [])], onChange: (v: string) => (v === ADD_STOREY ? s.links.storey?.() : a.openLevel(v)) }] : []),
     { type: 'menu', id: 'view-options', label: 'View options', commands: viewOptions },
   ];
 

@@ -279,6 +279,8 @@ describe('rooms from several floor plans (usability round 3)', () => {
     const def = { ...emptySchedule(), groupBy: ['level'] };
     const t = run(def as never, { rooms: [{ connectorId: 'a', payload: tag(rooms, 'Ground floor', 0, 'demo/g') }, { connectorId: 'b', payload: tag(rooms, 'First floor', 3000, 'demo/f') }] }).table;
     expect([...new Set(t.rows.map(r => (r as { group?: string }).group))].sort()).toEqual(['First floor', 'Ground floor']);
+    const d = run(emptySchedule(), { rooms: [{ connectorId: 'a', payload: tag(rooms, 'Ground floor', 0, 'demo/g') }, { connectorId: 'b', payload: tag(rooms, 'First floor', 3000, 'demo/f') }] }).table;
+    expect(String((d.rows[0] as { group?: string }).group)).toMatch(/Ground floor|First floor/);   // the default table groups by storey too
   });
 });
 

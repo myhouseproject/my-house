@@ -3,6 +3,7 @@
 export const SHELL = {
   'new.alsoAdded': 'Also added: {names}.',
   'new.allPlans': 'All floor plans (every storey)',
+  'new.storeyLinked': 'Add the storey to the room tables and 3D models',
   // shell places (spec §2 "Shell")
   'shell.home': 'Home',
   'shell.projects': 'Workspaces',

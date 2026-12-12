@@ -48,7 +48,7 @@ export interface TemplateDef {
 }
 export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
   rooms: {
-    table: 'Rooms', grain: 'room', groupBy: ['class'],
+    table: 'Rooms', grain: 'room', groupBy: ['level', 'class'],
     // acceptance-5: the room schedule opens with 7 columns (the others are one tick away in Properties › More fields)
     hidden: ['level', 'perimeter_m', 'netWall_m2', 'openings', 'skirting_m', 'windowFloor_pct', 'daylight', 'volume_m3'], label: { pl: 'Pomieszczenia', en: 'Rooms' }, title: { pl: 'Zestawienie powierzchni', en: 'Room schedule' },
     columns: [
@@ -383,12 +383,14 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
   }).filter(r => def.filters.every(f => passes(f, r.cells[f.column]) || (f.column in r.raw && passes(f, r.raw[f.column]))));
 
   // ---- sort (groups first) ----
-  const groupBy = def.groupBy.filter(g => all.some(c => c.id === g));
+  // usability round 5: rooms group by storey first (the default); with a single storey that level is dropped
+  const oneStorey = new Set(rows.map(r => r.raw.level ?? r.cells.level)).size <= 1;
+  const groupBy = def.groupBy.filter(g => all.some(c => c.id === g) && !(g === 'level' && oneStorey && def.template === 'rooms'));
   const sortCol = def.sort?.column ?? 'number', dir = def.sort?.dir === 'desc' ? -1 : 1;
   const keyOf = (x: (typeof rows)[number]): Cell | undefined => (sortCol === 'number' ? x.sortNumber : x.cells[sortCol]);
   const cmp = (p: Cell | undefined, q: Cell | undefined) => (typeof p === 'number' && typeof q === 'number' ? p - q : String(p ?? '').localeCompare(String(q ?? ''), 'pl', { numeric: true }));
   rows.sort((a, b) => {
-    for (const g of groupBy) { const c = cmp(a.cells[g], b.cells[g]); if (c) return c; }
+    for (const g of groupBy) { const c = g === 'level' ? cmp(a.raw.level ?? a.cells[g], b.raw.level ?? b.cells[g]) : cmp(a.cells[g], b.cells[g]); if (c) return c; }   // storeys bottom-up (L0, L1 …), not by name
     return cmp(keyOf(a), keyOf(b)) * dir || (a.sortNumber ?? 0) - (b.sortNumber ?? 0) || a.id.localeCompare(b.id);
   });
 
