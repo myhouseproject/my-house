@@ -95,7 +95,11 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
   let T: (q: V2, k?: number) => V2;
   let mirror = false;
   if (p.op === 'move' || p.op === 'copy' || p.op === 'array') T = (q, k = 1) => [r1(q[0] + dx * k), r1(q[1] + dy * k)];
-  else if (p.op === 'rotate') {
+  else if (p.op === 'scale') {
+    // a corrected underlay scale: everything traced on it grows or shrinks about the page's fixed point
+    const k = p.factor ?? 1, o = p.about ?? [0, 0];
+    T = q => [r1(o[0] + (q[0] - o[0]) * k), r1(o[1] + (q[1] - o[1]) * k)];
+  } else if (p.op === 'rotate') {
     const a = ((p.angleDeg ?? 90) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), o = p.about ?? [0, 0];
     const snap = (v: number) => (Math.abs(v) < 1e-12 ? 0 : Math.abs(Math.abs(v) - 1) < 1e-12 ? Math.sign(v) : v);
     const cc = snap(c), ss = snap(s);
@@ -238,7 +242,11 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
     for (const a of e.pp.annotations.annotations) if ((!a.a || inSet(a.a.wall)) && (!a.b || inSet(a.b.wall))) { if (a.a) a.a = flipSide(a.a); if (a.b) a.b = flipSide(a.b); }
     for (const o of e.pp.openings.openings) if (inSet(o.host)) {
       cornerToAlong(o);
-      relAlong(o);
+      // scale: the opening's centre keeps its place on the drawing – exact for a position in plan coordinates
+      if (p.op === 'scale' && o.along) {
+        const k = p.factor ?? 1, f = fr.get(o.host), ax = f && Math.abs(f.d[0]) >= Math.abs(f.d[1]) ? 0 : 1, c = (p.about ?? [0, 0])[ax], h = o.width.value / 2;
+        o.along = setP(o.along, o.along.datum === 'world' ? c + (o.along.value + h - c) * k - h : (o.along.value + h) * k - h, ctx);
+      } else relAlong(o);
       if (o.side && flipped.has(o.host)) o.side = -o.side as -1 | 1;
     }
     for (const r of rooms) { r.seed = T(r.seed); delete r.s1; }

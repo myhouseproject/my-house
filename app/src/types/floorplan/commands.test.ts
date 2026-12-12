@@ -160,6 +160,16 @@ describe('floor plan commands (full catalogue)', () => {
     expect(s1.openings.map(o => o.id).sort()).toEqual(s0.openings.map(o => o.id).sort());
     for (const o of s0.openings) expect(s1.openings.find(x => x.id === o.id)!.along.v).toBe(o.along.v);
   });
+  it('scale (a corrected underlay scale): walls about a point, door centres keep their place on the drawing', () => {
+    const b = base(), s0 = sol(b), ids = [...s0.walls.map(w => w.id), ...s0.rooms.map(r => r.id)];
+    const s1 = sol(run(b, 'floorplan.transform', { ids, op: 'scale', factor: 1.1, about: [0, 0] }, { status: 'measured', intent: 'correction' }));
+    expect(s1.walls.find(w => w.id === 'P1')!.a[0]).toBeCloseTo(5500, 0);
+    expect(s1.walls.find(w => w.id === 'E')!.a[0]).toBeCloseTo(9900, 0);
+    const d0 = s0.openings.find(o => o.id === 'D1')!, d1 = s1.openings.find(o => o.id === 'D1')!;
+    const mid = (o: typeof d0, w: string, s: typeof s0) => s.walls.find(x => x.id === w)!.a[1] + o.along.v + o.width.v / 2;
+    expect(mid(d1, 'P1', s1)).toBeCloseTo(mid(d0, 'P1', s0) * 1.1, 0);
+    expect(s1.rooms.length).toBe(s0.rooms.length);
+  });
   it('annotations and level', () => {
     let c = run(base(), 'floorplan.addAnnotation', { kind: 'text', at: [100, 100], text: 'Uwaga' });
     expect(planParts(c.parts).annotations.annotations[0].id).toBe('A1');

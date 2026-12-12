@@ -209,12 +209,12 @@ export const setDimension = defineCommand<C['floorplan.setDimension']>({
 });
 export const transform = defineCommand<C['floorplan.transform']>({
   type: 'floorplan.transform',
-  schema: z.object({ ids: z.array(z.string()).min(1), op: z.enum(['move', 'copy', 'rotate', 'mirror', 'array']), dx: len.optional(), dy: len.optional(), angleDeg: len.optional(), about: Pt.optional(), axis: z.object({ a: Pt, b: Pt }).optional(), count: z.number().int().positive().max(100).optional() }),
+  schema: z.object({ ids: z.array(z.string()).min(1), op: z.enum(['move', 'copy', 'rotate', 'mirror', 'array', 'scale']), dx: len.optional(), dy: len.optional(), angleDeg: len.optional(), about: Pt.optional(), axis: z.object({ a: Pt, b: Pt }).optional(), count: z.number().int().positive().max(100).optional(), factor: z.number().min(0.2).max(5).optional() }),
   apply: bodies.apply('floorplan.transform'),
   describe: (p, l) => {
     const what = p.ids.join(', ');
-    const op = { move: ['Przesuń', 'Move'], copy: ['Kopiuj', 'Copy'], rotate: ['Obróć', 'Rotate'], mirror: ['Odbij', 'Mirror'], array: ['Powiel', 'Array'] }[p.op];
-    return `${L(l, op[0], op[1])} ${what}` + (p.dx || p.dy ? ` (${p.dx ?? 0}, ${p.dy ?? 0}) mm` : '') + (p.angleDeg ? ` ${p.angleDeg}°` : '') + (p.count ? ` ×${p.count}` : '');
+    const op = { move: ['Przesuń', 'Move'], copy: ['Kopiuj', 'Copy'], rotate: ['Obróć', 'Rotate'], mirror: ['Odbij', 'Mirror'], array: ['Powiel', 'Array'], scale: ['Skaluj', 'Scale'] }[p.op];
+    return `${L(l, op[0], op[1])} ${what}` + (p.dx || p.dy ? ` (${p.dx ?? 0}, ${p.dy ?? 0}) mm` : '') + (p.angleDeg ? ` ${p.angleDeg}°` : '') + (p.count ? ` ×${p.count}` : '') + (p.factor ? ` ×${p.factor}` : '');
   },
   examples: parts => firstWall(parts).map(w => ({ ids: [w.id], op: 'copy' as const, dx: 0, dy: 500 })),
 });
