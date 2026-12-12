@@ -70,6 +70,9 @@ export const SheetSetSchema = z.object({
   /** project name in the title block (empty = the workspace name). */
   project: z.string().default(''),
   room: z.string().default(''),
+  /** round 7 (additive): site address (after the project name) and the investor / client on the title block. */
+  address: z.string().default(''),
+  client: z.string().default(''),
   author: z.string().default(''),
   /** design stage; unset = Projekt budowlany (old sets keep working). */
   stage: z.enum(STAGES).optional(),

@@ -2,7 +2,7 @@
 // the view does not fit, one drawing per sheet or a grid over as few sheets as needed. Only the sheet editor places
 // views, so this stays out of layout.ts, which compute (boot chunk) imports for scales and frames.
 import type { Drawing } from '../../sdk/drawing';
-import { SIZES, isStandardScale, type SheetPart, type SheetSetPart, type ViewportPart } from './model';
+import { FIT_SCALES, SIZES, isStandardScale, type SheetPart, type SheetSetPart, type ViewportPart } from './model';
 import { nextId } from './commands';
 import { GAP, LABEL, chooseScale, fits, occupied, sheetArea, usableArea, viewSize, type Rect } from './layout';
 
@@ -37,13 +37,22 @@ export function takenOn(sh: SheetPart, tableHeight: (connector: string) => numbe
 export interface Placement { sheet?: string; newSheet?: string; size?: SheetSetPart['size']; x: number; y: number; w: number; h: number; scale: number }
 
 /** Where "Add drawing" puts a drawing: the first free slot on the target sheet at the preferred standard scale (the
- *  scale is never reduced to squeeze it in), else a new sheet of its own sized by fitPaper. */
+ *  scale is not reduced to squeeze it next to other drawings), an EMPTY target sheet at the next scale that fits,
+ *  else a new sheet of its own sized by fitPaper. */
 export function placeOn(part: SheetSetPart, target: SheetPart | undefined, d: Drawing | undefined, preferred: number): Placement {
   const pref = isStandardScale(preferred) ? preferred : 100;
   if (target) {
     const area = sheetArea(part, target), { w, h } = viewSize(d, pref);
     const slot = findSlot(takenOn(target), area, w, h);
     if (slot) return { sheet: target.id, ...slot, w, h, scale: pref };
+    // usability round 7: "New sheet" then "Add drawing" put the drawing on yet another sheet and left the new one
+    // empty in the PDF. An empty sheet on screen takes the drawing at the next standard scale that fits it.
+    if (!target.viewports.length && !target.tables.length) {
+      for (const sc of FIT_SCALES.filter(x => x > pref)) {
+        const z = viewSize(d, sc), at = findSlot([], area, z.w, z.h);
+        if (at) return { sheet: target.id, ...at, w: z.w, h: z.h, scale: sc };
+      }
+    }
   }
   const fp = fitPaper(d, part.size, part.orientation, pref);
   const fresh = usableArea(fp.size, part.orientation), z = viewSize(d, fp.scale);

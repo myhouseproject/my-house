@@ -644,6 +644,12 @@ export default function FloorplanEditor(props: EditorProps) {
   const propsInput = {
     wallTypes,
     sol, params, selection, locale, units, readOnly, emit, send: sendChecked, select, heights, sourceOf,
+    // several commands as ONE undo step (round 7 "Save as a wall type"); without a host changeset they go one by one
+    group: (label: string, cmds: Emitted[]) => {
+      if (readOnly) return;
+      if (props.transact) props.transact(label, cmds.map(c => ({ type: c.type, target: `${ws}/${compId}`, payload: c.payload as Json, label })) as never);
+      else cmds.forEach(c => emit(c));
+    },
     roomMeta: (id: string) => roomMeta(parts, id),
     explain: props.explain ? (id: string, field?: string) => props.explain!(urn(id), field) : undefined,
     north: { deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) },

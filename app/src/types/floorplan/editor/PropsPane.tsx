@@ -26,6 +26,8 @@ import { classifyRoom, ROOM_USE_LABEL, ROOM_USES } from '../../../kernel/rules/c
 import type { LocationLine, OpeningPreset, ToolOptions, WallTypePreset } from './tools/context';
 
 export interface PlanPropsInput {
+  /** Several commands as one undo step. */
+  group?(label: string, cmds: Emitted[]): void;
   sol: PlanSolution;
   params: Map<string, Record<string, Param>>;
   selection: string[];
@@ -197,12 +199,46 @@ function WallProps(p: PlanPropsInput & { id: string }) {
         ['Openings', openings.length ? <Links ids={openings.map(x => x.id)} select={p.select} /> : '—'],
       ]} />
       {layerRows.filter(l => l.fn !== 'insulation').map(l => layerField(p, w.id, l, ps))}
+      {!p.readOnly && <SaveWallType p={p} w={w} types={types} />}
     </PropsSection>
     <PropsSection tier="technical" mode={p.mode}>
       <FieldList className="ds-flist" rows={[['Element', w.id], ['Dimension source', STATUS_WORD[w.status] ?? w.status], ['Layers', w.layers.map(l => `${l.fn} ${fmtNum(l.thickness.v, locale)}`).join(' · ') || '—']]} />
       <ClaimRows locale={locale} rows={[['Axis position', line], ['Core thickness', core]]} />
     </PropsSection>
   </>;
+}
+
+/** Usability round 7: the permit wall (Porotherm 30 + EPS 26) was not in the list, so every exterior wall raised a
+ *  U-value warning. Set the layers on one wall, name the core material, then save them as a wall type used by every
+ *  wall of the same type in this plan. */
+function SaveWallType({ p, w, types }: { p: PlanPropsInput; w: NonNullable<ReturnType<typeof wallOf>>; types: readonly WallTypePreset[] }) {
+  const coreLayer = w.layers.find(l => l.fn === 'core'), ins = w.layers.filter(l => l.fn === 'insulation');
+  const cm = (v: number) => fmtNum(v / 10, p.locale);
+  const draft = useRef({ material: coreLayer?.material ?? '', name: '' });
+  const [, redraw] = useReducer((x: number) => x + 1, 0);
+  const material = draft.current.material.trim() || coreLayer?.material || 'masonry';
+  const auto = `${material} ${cm(coreLayer?.thickness.v ?? 0)} cm${ins.length ? ` + ${ins[0].material} ${cm(ins.reduce((a, l) => a + l.thickness.v, 0))} cm` : ''}`;
+  const name = draft.current.name.trim() || auto;
+  const base = baseTypeId(w.type), same = p.sol.walls.filter(x => baseTypeId(x.type) === base);
+  const save = () => {
+    const slug = name.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toUpperCase().slice(0, 40) || 'WALL';
+    const priority = types.find(t => t.id === base)?.priority ?? (w.kind === 'exterior' ? 30 : w.kind === 'partition' ? 10 : 20);
+    // a mirrored wall ('~') shows its layers reversed: save them in the type's own order, keep each wall's mirroring
+    const ordered = w.type.endsWith('~') ? [...w.layers].reverse() : w.layers;
+    const layers = ordered.map(l => ({ name: l.fn === 'core' ? material : l.material, material: l.fn === 'core' ? material : l.material, thickness: l.thickness.v, fn: l.fn }));
+    // never overwrite another saved type (or its stored mirrored copy): a name already in use gets a number
+    const taken = new Set([...types.map(t => baseTypeId(t.id)), ...p.sol.walls.map(x => baseTypeId(x.type))]);
+    let id = `USER-${slug}`; for (let i = 2; taken.has(id); i++) id = `USER-${slug}-${i}`;
+    const typeDef = { id, name, priority, layers };
+    const cmds: Emitted[] = [{ type: 'floorplan.upsertWallType', payload: { type: typeDef } },
+      ...same.map(x => ({ type: 'floorplan.setWallType', payload: { wall: x.id, type: x.type.endsWith('~') ? `${id}~` : id, typeDef } }))];
+    if (p.group) p.group(`Wall type ${name}`, cmds); else cmds.forEach(c => p.emit(c));
+  };
+  return <div className="fp-savetype" data-testid="fp-save-walltype">
+    <Input label="Core material" value={draft.current.material} onChange={e => { draft.current.material = e.target.value; redraw(); }} placeholder={coreLayer?.material} />
+    <Input label="Name of the wall type" value={draft.current.name} placeholder={auto} maxLength={80} onChange={e => { draft.current.name = e.target.value; redraw(); }} />
+    <Button size="sm" onClick={save}>{same.length > 1 ? `Save as a wall type for all ${same.length} walls of this type` : 'Save as a wall type'}</Button>
+  </div>;
 }
 
 /** Non-core layers a wall can change on its own (floorplan.setLayer '<fn>:<side>' = the outermost layer of that
@@ -364,7 +400,15 @@ function ToolSettings(p: PlanPropsInput & { tool: NonNullable<PlanPropsInput['to
     return <PropsSection tier="main" title={o.opening.kind === 'window' ? 'Window tool' : o.opening.kind === 'door' ? 'Door tool' : 'Opening tool'}>
       <Select label="Type" value={o.opening.id} options={(same.length ? same : OPENING_PRESETS).map((x: OpeningPreset) => ({ value: x.id, label: x.name.en }))}
         onChange={v => tool.set({ opening: OPENING_PRESETS.find(x => x.id === v)! })} />
-      <p className="ds-hint">Hover a wall and click, or type the offset from the corner ⏎.</p>
+      {/* usability round 7: the permit plan had 180 × 155 windows and a 500 cm garage door; the tool offered only a
+          short list. Any size can be typed here before placing; the type keeps its symbol and swing. */}
+      <NumberField label="Width" value={o.opening.width} unit={p.units} locale={p.locale} min={100}
+        onCommit={v => tool.set({ opening: sized(o.opening, { width: v }) })} />
+      <NumberField label="Height" value={o.opening.head - o.opening.sill} unit={p.units} locale={p.locale} min={100}
+        onCommit={v => tool.set({ opening: sized(o.opening, { height: v }) })} />
+      {o.opening.kind !== 'door' && o.opening.kind !== 'passage' && <NumberField label="Sill" value={o.opening.sill} unit={p.units} locale={p.locale} min={0}
+        onCommit={v => tool.set({ opening: sized(o.opening, { sill: v }) })} />}
+      <p className="ds-hint">Point at a wall and click, or point at it and type the distance from the corner ⏎.</p>
     </PropsSection>;
   }
   return <PropsSection tier="main" title="Room tool">
@@ -374,6 +418,15 @@ function ToolSettings(p: PlanPropsInput & { tool: NonNullable<PlanPropsInput['to
 }
 
 // ---------- helpers ----------
+const KIND_WORD = { door: ['Drzwi', 'Door'], window: ['Okno', 'Window'], passage: ['Przejście', 'Passage'], niche: ['Wnęka', 'Niche'] } as const;
+/** The armed opening with a typed size; its name says the size ("Window 180 × 155") so lists show what was placed. */
+export function sized(o: OpeningPreset, ch: { width?: number; height?: number; sill?: number }): OpeningPreset {
+  const width = ch.width ?? o.width, sill = ch.sill ?? o.sill, height = ch.height ?? o.head - o.sill;
+  const cm = (v: number) => String(Math.round(v / 10 * 10) / 10);
+  const [pl, en] = KIND_WORD[o.kind] ?? KIND_WORD.window;
+  return { ...o, width, sill, head: sill + height, name: { pl: `${pl} ${cm(width)} × ${cm(height)}`, en: `${en} ${cm(width)} × ${cm(height)}` } };
+}
+
 function Links({ ids, select }: { ids: string[]; select(ids: string[]): void }) {
   return <span className="fp-links">{ids.map((x, i) => <span key={x}>{i > 0 && <span aria-hidden="true"> · </span>}<button type="button" className="fp-link" onClick={() => select([x])}>{x}</button></span>)}</span>;
 }

@@ -35,7 +35,7 @@ function furniture(p: PlannedSheet, part: SheetSetPart, ctx: RenderCtx, index: n
   const status = `${stage}${ctx.provisional ? ` · ${T(l, 'WSTĘPNY', 'PROVISIONAL')}` : draft ? ` · ${T(l, 'ROBOCZY', 'DRAFT')}` : ''}`;
   const no = p.kind === 'views' && p.sheet && !p.tableCont ? `${sheetNo(p.sheet.id)}  (${index + 1}/${total})` : `${index + 1} / ${total}`;
   const prims = [...framePrims(f), ...titleBlockPrims(f, {
-    project: part.project || ctx.project, title: p.title, room: room || '—', scale, revision: ctx.revision, date: ctx.date,
+    project: [part.project || ctx.project, part.address].filter(Boolean).join(', '), ...(part.client ? { client: part.client } : {}), title: p.title, room: room || '—', scale, revision: ctx.revision, date: ctx.date,
     status, statusLabel: T(l, 'Etap', 'Stage'),
     author: part.author || '—', sheet: no, units: part.units === 'mm' ? T(l, 'Wymiary w mm', 'Dimensions in mm') : T(l, 'Wymiary w cm', 'Dimensions in cm'),
     stamp: ctx.stamp, provisional: ctx.provisional, ...(ctx.provisional && !ctx.assumed ? { stampText: T(l, 'WSTĘPNY', 'PROVISIONAL') } : {}),

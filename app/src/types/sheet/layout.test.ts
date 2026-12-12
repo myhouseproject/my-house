@@ -46,6 +46,13 @@ describe('placing drawings on sheets', () => {
     expect(part.sheets[1].title).toBe('Rzut 1:50');
   });
 
+  it('an empty sheet on screen takes a drawing too large for it at the next scale that fits (round 7)', () => {
+    const part = run(SheetSetSchema.parse({ title: 'T', size: 'A4' }), 'sheet.addSheet', {});
+    const p = placeOn(part, part.sheets[0], planDrawing(), 20);
+    expect(p.sheet).toBe('A01'); expect(p.newSheet).toBeUndefined();
+    expect(p.scale).toBeGreaterThan(20);
+  });
+
   it('a drawing too large for the preferred scale gets the largest scale that fits', () => {
     const part = SheetSetSchema.parse({ title: 'T', size: 'A4' });
     const p = placeOn(part, undefined, planDrawing(), 20);
