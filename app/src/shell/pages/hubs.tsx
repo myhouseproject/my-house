@@ -146,7 +146,13 @@ function useStart() {
     try {
       const cur = snap.current;
       let ws = cur && cur.workspace.kind !== 'library' && !Object.values(cur.components).some(c => !c.component.lifecycle.deleted) ? cur.workspace.id : undefined;
-      if (!ws) ws = await runtime.createWorkspace({ name: t(id === 'new-house' ? 'start.name.new-house' : id === 'one-room' ? 'start.name.renovation' : 'start.name.default') });
+      // usability round 7: four "One room" starts gave four workspaces all called "Renovation" – number repeats
+      if (!ws) {
+        const base = t(id === 'new-house' ? 'start.name.new-house' : id === 'one-room' ? 'start.name.renovation' : 'start.name.default');
+        const taken = new Set(snap.workspaces.map(w => w.name));
+        let name = base; for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
+        ws = await runtime.createWorkspace({ name });
+      }
       if (runtime.getSnapshot().current?.workspace.id !== ws) await runtime.openWorkspace(ws);
       const plan = planTemplate(id, runtime.getSnapshot().current!, registry, locale);
       runtime.transact(plan.label, plan.commands as never);

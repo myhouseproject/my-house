@@ -173,6 +173,9 @@ export function NumberField({ label, value, onCommit, kind = 'length', unit = ki
       if (next !== value) onCommit(next, { expression: String(next), relative: false });
     }
   };
+  // Usability round 7: three testers typed into a number field and got the new value glued onto the old one
+  // ("48004700"). A click into the field selects its whole value, like a spreadsheet cell; a second click places the caret.
+  const justFocused = useRef(false);
   const auto = useId(); const fid = id ?? auto;
   return (
     <Field label={label} hint={hint} error={own || error} hideLabel={hideLabel} layout={layout} id={fid} className={className} alertError={!!own}>
@@ -181,7 +184,10 @@ export function NumberField({ label, value, onCommit, kind = 'length', unit = ki
           <input {...rest} {...p} aria-describedby={[p['aria-describedby'], unitText ? `${fid}-unit` : ''].filter(Boolean).join(' ') || undefined}
             type="text" inputMode="decimal" autoComplete="off" spellCheck={false} value={text} placeholder={value === null ? emptyText : undefined}
             disabled={disabled} readOnly={readOnly}
-            onChange={e => { setEditing(true); setText(e.target.value); if (own) setOwn(''); }} onBlur={() => { if (editing) commit(); }} onKeyDown={onKey} />
+            onChange={e => { setEditing(true); setText(e.target.value); if (own) setOwn(''); }} onBlur={() => { if (editing) commit(); }} onKeyDown={onKey}
+            onMouseDown={e => { justFocused.current = !readOnly && document.activeElement !== e.currentTarget; rest.onMouseDown?.(e); }}
+            onFocus={e => { if (!readOnly) e.currentTarget.select(); rest.onFocus?.(e); }}
+            onMouseUp={e => { if (justFocused.current) { justFocused.current = false; e.preventDefault(); e.currentTarget.select(); } rest.onMouseUp?.(e); }} />
           {unitText && <span id={`${fid}-unit`} className="ds-input__suffix">{unitText}</span>}
         </div>
       )}

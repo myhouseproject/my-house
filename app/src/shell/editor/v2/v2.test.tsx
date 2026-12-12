@@ -13,7 +13,7 @@ import { clampPaneWidth, defaultPaneWidth } from './EditorFrameV2';
 import { createPrefs } from '../../format';
 import { RibbonV2 } from './RibbonV2';
 import { StatusBar } from './StatusBar';
-import { placeToolbar } from './ObjectToolbarLayer';
+import { dockToolbar, placeToolbar } from './ObjectToolbarLayer';
 import { CheckPane, groupRemarks, remarkText } from './panes/CheckPane';
 import { createToolKeys, toolKeyTarget, ariaKeys, displayKey } from './toolKeys';
 import { createChromeSlot } from './chromeSlot';
@@ -153,6 +153,12 @@ describe('status bar', () => {
 
 describe('on-object toolbar placement and tool letters', () => {
   it('centres above the selection, flips below at the top edge and stays inside the canvas box', () => {
+    // round 7: docked at the top edge, centred over the selection; bottom edge when the selection is under the top one
+    expect(dockToolbar({ x: 400, y: 300, width: 100, height: 50 }, 200, 40, 1000, 800)).toEqual({ left: 350, top: 8, flipped: false });
+    expect(dockToolbar({ x: 400, y: 0, width: 100, height: 50 }, 200, 40, 1000, 800)).toEqual({ left: 350, top: 752, flipped: true });
+    // selection under the top-left edge: the bar stays on the top edge, shifted clear of it (right of the zoom bar line)
+    expect(dockToolbar({ x: 0, y: 0, width: 100, height: 50 }, 200, 40, 1000, 800, [{ x: 16, y: 740, width: 300, height: 44 }])).toEqual({ left: 324, top: 8, flipped: false });
+    expect(dockToolbar({ x: 980, y: 300, width: 10, height: 10 }, 200, 40, 1000, 800).left).toBe(792);
     expect(placeToolbar({ x: 400, y: 300, width: 100, height: 50 }, 200, 40, 1000, 800)).toEqual({ left: 350, top: 252, flipped: false });
     expect(placeToolbar({ x: 400, y: 10, width: 100, height: 50 }, 200, 40, 1000, 800)).toMatchObject({ top: 68, flipped: true });
     expect(placeToolbar({ x: 980, y: 300, width: 10, height: 10 }, 200, 40, 1000, 800).left).toBe(792);

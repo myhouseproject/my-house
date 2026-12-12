@@ -1,4 +1,4 @@
-// Inline remarks of the selection at the top of the Properties pane (ux-v2 spec §6: "An inline To fix card appears
+// Inline remarks of the selection at the bottom of the Properties pane, below the element's fields (ux-v2 spec §6: "An inline To fix card appears
 // when the selection has a remark, with its one-click fix"). Host-owned – the same data and fix path as the Check
 // pane – so every migrated editor gets it without reading problems itself (added in S3, logged in
 // INTERFACE_REQUESTS "UXV2-S3 API changes").
@@ -35,7 +35,7 @@ export function SelectionRemarks({ problems, component, selection, locale, readO
     if (!el || crowded) return;
     // the pane body that scrolls: if the remarks plus the slot content below them overflow it, collapse
     const pane = el.closest<HTMLElement>('.ev2-pane__body');
-    const own = el.nextElementSibling as HTMLElement | null;
+    const own = el.previousElementSibling as HTMLElement | null; // the element's own fields sit above the remarks
     if (pane && pane.clientHeight > 0 && el.offsetHeight + (own?.offsetHeight ?? 0) > pane.clientHeight) setCrowded(true);
   }, [key, crowded]);
   useEffect(() => setCrowded(false), [key]);

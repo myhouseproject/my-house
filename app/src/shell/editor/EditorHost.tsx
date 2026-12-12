@@ -469,10 +469,12 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     { id: 'props', label: t('ed2.pane.props'), title: t('ed2.pane.props'),
       subtitle: propsSlot?.subtitle !== undefined ? msg(locale, propsSlot.subtitle) : selection.length ? t('ed2.props.subSel') : t('ed2.props.sub'),
       render: () => (propsSlot ? <>
-        {/* S3: inline remarks of the selection (host data, same fix path as the Check pane) */}
+        <SlotPane slot={slot} render={() => propsSlot.render(ctx)} />
+        {/* S3: inline remarks of the selection (host data, same fix path as the Check pane). Usability round 7: below
+            the fields, not above – a remark that appears after a commit pushed the fields down, so the next typed
+            number went into the wrong box. */}
         <SelectionRemarks problems={snap.problems} component={c.id} selection={selection} locale={locale} readOnly={readOnly} onFix={fix} toolArmed={toolArmed}
           labels={{ practice: t('ed2.check.practice'), toFix: t('ed2.remark.toFix'), toConsider: t('ed2.remark.toConsider'), expand: t('ed2.remark.expand') }} />
-        <SlotPane slot={slot} render={() => propsSlot.render(ctx)} />
       </> : <PartProps lc={lc} owners={owners} readOnly={readOnly} mode={mode} selected={selection.length} />) },
     { id: 'check', label: remarks.fix.length ? t('ed2.pane.checkN', { n: remarks.fix.length }) : t('ed2.pane.check'), title: t('ed2.pane.check'),
       subtitle: remarks.fix.length || remarks.consider.length ? t('ed2.check.subCount', { fix: remarks.fix.length, consider: remarks.consider.length }) : t('ed2.check.sub'),

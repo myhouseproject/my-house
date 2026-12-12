@@ -231,6 +231,10 @@ function layerField(p: PlanPropsInput, wall: string, l: LayerRow, ps: Record<str
     hint={l.material} onCommit={(v, i) => p.emit({ type: 'floorplan.setLayer', payload: { wall, key: l.key, value: v, expression: i.expression } }, typedStatus(pr))} />;
 }
 
+/** Thickness of a wall's core layers (the whole wall when it has no layers): what floorplan.setThickness sets. */
+const coreOf = (w: { thickness: { v: number }; layers: readonly { fn: string; thickness: { v: number } }[] }) =>
+  w.layers.filter(l => l.fn === 'core').reduce((a, l) => a + l.thickness.v, 0) || w.thickness.v;
+
 // ---------- opening ----------
 function OpeningProps(p: PlanPropsInput & { id: string }) {
   const { locale } = p, o = openingOf(p.sol, p.id)!, ps = p.params.get(o.id) ?? {};
@@ -277,8 +281,14 @@ function MultiProps(p: PlanPropsInput) {
         <Select label="Wall type" value={baseTypeId(type)} disabled={p.readOnly} placeholder={type ? undefined : '— mixed —'}
           options={wallTypeOptions(p.wallTypes ?? WALL_TYPES, type)}
           onChange={v => { if (v) walls.filter(w => baseTypeId(w.type) !== v).forEach(w => p.emit({ type: 'floorplan.setWallType', payload: { wall: w.id, type: v, ...typeDefOf((p.wallTypes ?? WALL_TYPES).find(x => x.id === v)) } })); }} />
-        <NumberField label="Thickness" value={thick} emptyText="— mixed —" unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
-          onCommit={(v, i) => walls.forEach(w => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(w.thickness)))} />
+        {/* usability round 7: this box showed the TOTAL thickness but set the core, so 575 typed became 795. It now
+            sets the total: each wall's core takes the typed total minus its own finishes and insulation. */}
+        <NumberField label="Total thickness" value={thick} emptyText="— mixed —" unit={p.units} locale={locale} min={Math.max(1, ...walls.map(w => w.thickness.v - coreOf(w) + 1))} readOnly={p.readOnly}
+          hint="Masonry core changes; insulation and finishes stay."
+          onCommit={(v, i) => walls.forEach(w => {
+            const rest = w.thickness.v - coreOf(w);
+            p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v - rest, expression: rest ? String(v - rest) : i.expression } }, typedStatus(w.thickness));
+          })} />
       </>}
       {ops.length > 0 && (['width', 'sill', 'head'] as const).map(k => (
         <NumberField key={k} label={{ width: 'Opening width', sill: 'Sill', head: 'Head' }[k]} value={common(ops.map(o => o[k].v))} emptyText="— mixed —" unit={p.units} locale={locale} readOnly={p.readOnly}

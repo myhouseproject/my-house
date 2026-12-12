@@ -18,4 +18,22 @@ describe('a new storey joins the room tables and 3D models (usability round 5)',
       'w/bm:{"id":"c-levels-f","target":{"port":"levels"},"source":{"component":"f","port":"level"},"policy":"live"}',
     ]);
   });
+
+  it('a plot, room table or 3D model made before the first floor plan takes it (usability round 7)', () => {
+    const project = { components: {
+      f: comp('f', 'myhouse.floorplan'),
+      site: comp('site', 'myhouse.site', [k('c-files', 'files', 'docs', 'files')]),
+      rs: comp('rs', 'myhouse.schedule'),
+      qs: comp('qs', 'myhouse.schedule', [k('c-sem', 'semantic', 'bm', 'semantic')]),
+      bm: comp('bm', 'myhouse.model'),
+    } } as never;
+    const cmds = storeyLinkCommands(project, 'myhouse.floorplan', 'f', 'w');
+    expect(cmds.map(c => `${c.target}:${(c.payload as { connector: { target: { port: string }; source: { port: string } } }).connector.target.port}<-${(c.payload as { connector: { source: { port: string } } }).connector.source.port}`))
+      .toEqual(['w/site:plan<-level', 'w/rs:rooms<-rooms', 'w/bm:levels<-level']);
+  });
+
+  it('…but not when the house already has a floor plan (adding a storey above)', () => {
+    const project = { components: { g: comp('g', 'myhouse.floorplan'), f: comp('f', 'myhouse.floorplan'), site: comp('site', 'myhouse.site') } } as never;
+    expect(storeyLinkCommands(project, 'myhouse.floorplan', 'f', 'w')).toEqual([]);
+  });
 });

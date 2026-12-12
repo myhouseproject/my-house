@@ -1,5 +1,5 @@
-// On-object toolbar (ux-v2 spec §4.3): floats above the selection (flips below when there is no room), stays inside
-// the canvas box, ≤ 4 actions + "More". role="toolbar" labelled "Actions for: {element}". Hidden while the user drags
+// On-object toolbar (ux-v2 spec §4.3): docked at the top edge of the canvas box over the selection (bottom edge when
+// the selection is under it; see dockToolbar), ≤ 4 actions + "More". role="toolbar" labelled "Actions for: {element}". Hidden while the user drags
 // (frame.beginInteraction … endInteraction) or when the editor clears it (nothing selected / a tool is drawing).
 // Alt F10 focuses it (EditorFrameV2); Esc returns focus to the canvas.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -35,6 +35,28 @@ export function placeToolbar(anchor: ObjectAnchor, w: number, h: number, W: numb
   return { left: best.left, top: best.top, flipped: best.flipped };
 }
 
+/** Usability round 7: a bar floating next to the selection covered the neighbouring room or door, and two testers
+ *  clicked "Add window" / "Rename" when they meant the element underneath (stray windows, a wrong rename). The bar
+ *  now docks at the top edge of the drawing, centred over the selection where it can, like a context bar in CAD:
+ *  it moves only along that edge, and goes to the bottom edge only when the selection itself sits under the top one.
+ *  Exported for tests. */
+export function dockToolbar(anchor: ObjectAnchor, w: number, h: number, W: number, H: number, obstacles: readonly Box[] = []): { left: number; top: number; flipped: boolean } {
+  const cx = anchor.x + anchor.width / 2;
+  const left = Math.max(GAP, Math.min(cx - w / 2, Math.max(GAP, W - w - GAP)));
+  const clampX = (x: number) => Math.max(GAP, Math.min(x, Math.max(GAP, W - w - GAP)));
+  // along each edge: centred over the selection, then just right of each obstacle (the view / zoom bar)
+  const lefts = [left, ...obstacles.map(o => clampX(o.x + o.width + GAP))];
+  const cands = [GAP, Math.max(GAP, H - h - GAP)].flatMap((top, i) => lefts.map(l => ({ left: l, top, flipped: i === 1 })));
+  let best = cands[0], bestCost = Infinity;
+  for (const c of cands) {
+    const r = { x: c.left, y: c.top, width: w, height: h };
+    const cost = overlap(r, anchor) * 4 + obstacles.reduce((t, o) => t + overlap(r, o) * 2, 0);
+    if (cost < bestCost - 1e-6) { best = c; bestCost = cost; }
+    if (cost === 0) break;
+  }
+  return best;
+}
+
 export interface AnchorSource { subscribe(f: () => void): () => void; get(): ObjectAnchor | null }
 const NO_ANCHOR: AnchorSource = { subscribe: () => () => undefined, get: () => null };
 
@@ -58,7 +80,7 @@ function PlacedToolbar({ toolbar, anchor: a, locale, moreLabel, onEscape }: { to
     // obstacles: the view / zoom bar (and any other floating bar of the canvas box)
     const br = box.getBoundingClientRect();
     const obstacles = [...box.querySelectorAll<HTMLElement>('[data-canvas-obstacle]')].map(o => { const r = o.getBoundingClientRect(); return { x: r.left - br.left, y: r.top - br.top, width: r.width, height: r.height }; });
-    const p = placeToolbar(a, el.offsetWidth, el.offsetHeight, box.clientWidth, box.clientHeight, obstacles);
+    const p = dockToolbar(a, el.offsetWidth, el.offsetHeight, box.clientWidth, box.clientHeight, obstacles);
     setPos({ left: p.left, top: p.top });
   }, [a.x, a.y, a.width, a.height, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
