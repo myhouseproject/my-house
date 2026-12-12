@@ -488,13 +488,15 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   // ---- ribbon: the same layout for every item type (./v2/ribbonLayout) ----
   const ITEM_TAB: [string, string][] = [['part.rename', t('ed2.item.rename')], ['part.details', t('ed2.item.details')], ['part.deps', t('ed2.item.deps')],
-    ['part.history', t('ed2.item.history')], ['part.compare', t('ed2.item.compare')], ['part.text', t('ed2.item.text')], ['part.import', t('ed2.item.import')]];
+    ['part.history', t('ed2.item.history')], ['part.compare', t('ed2.item.compare')], ['part.text', t('ed2.item.text')]];
   const { chrome: ribbon, homeTab } = layoutRibbon(chrome, {
-    labels: { home: t('ed2.tab.home'), review: t('ed2.tab.review'), view: t('ed2.view'), item: t('ed2.tab.item'), issues: t('ed2.pane.check'), comments: t('ed2.pane.comments'),
+    labels: { home: t('ed2.tab.home'), insert: t('ed2.tab.insert'), noPane: t('ed2.noPane'), noViewOptions: t('ed2.noViewOptions'),
+      list: t('ed2.pane.list'), catalog: t('ed2.pane.catalog'), review: t('ed2.tab.review'), view: t('ed2.view'), item: t('ed2.tab.item'), issues: t('ed2.pane.check'), comments: t('ed2.pane.comments'),
       basic: t('ed2.basic'), pro: t('ed2.pro'), fullScreen: t('ed2.cmd.focus'), more: t('ed2.moreTools'), viewOptions: t('ed2.viewOptions') },
     panes: panes.map(x => ({ id: x.id, label: x.label })), pane, onPane: openPane, mode, onMode: setMode,
     focusMode, onFocusMode: () => setFocusMode(f => !f),
     // short labels on the Item tab (the tab says whose); Ctrl K keeps the long ones
+    insert: hostOnly ? [] : hostMore.filter(x => x.id === 'part.import').map(x => ({ ...x, label: t('ed2.item.import') })),
     item: hostOnly ? [] : ITEM_TAB.flatMap(([id, label]) => hostMore.filter(x => x.id === id).map(x => ({ ...x, label }))),
   });
   // the user's click holds until the editor changes its activeTab (sdk/chrome.ts)
@@ -626,7 +628,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         panes={panes} pane={pane} onPane={openPane} paneWidth={paneWidth} onPaneWidth={w => prefs.setPane(typeId, { width: w ?? undefined })}
         anchors={anchors}
         status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
-        interacting={interacting} focusMode={focusMode} readOnly={readOnly} overlayPane={overlayPane}
+        interacting={interacting} focusMode={focusMode} onExitFocus={() => setFocusMode(false)} readOnly={readOnly} overlayPane={overlayPane}
         secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} hostOnly={hostOnly}
       />
       <Dialog open={dialog === 'rename'} onClose={() => setDialog(null)} title={t('ed2.dlg.rename')} closeLabel={t('c.close')}>

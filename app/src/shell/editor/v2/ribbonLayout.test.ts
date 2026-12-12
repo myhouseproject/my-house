@@ -4,10 +4,10 @@ import { layoutRibbon, type RibbonContext } from './ribbonLayout';
 
 const icon = 'M4 4h16v16H4z';
 const ctx = (o: Partial<RibbonContext> = {}): RibbonContext => ({
-  labels: { home: 'Home', review: 'Review', view: 'View', item: 'Item', issues: 'Issues', comments: 'Comments', basic: 'Basic', pro: 'Pro', fullScreen: 'Full screen', more: 'More tools', viewOptions: 'View options' },
+  labels: { home: 'Home', insert: 'Insert', noPane: 'None here.', noViewOptions: 'No view options.', list: 'List', catalog: 'Catalog', review: 'Review', view: 'View', item: 'Item', issues: 'Issues', comments: 'Comments', basic: 'Basic', pro: 'Pro', fullScreen: 'Full screen', more: 'More tools', viewOptions: 'View options' },
   panes: [{ id: 'props', label: 'Properties' }, { id: 'check', label: 'Issues' }, { id: 'list', label: 'List' }, { id: 'catalog', label: 'Catalog' }, { id: 'comments', label: 'Comments' }],
   pane: null, onPane: () => undefined, mode: 'basic', onMode: () => undefined, focusMode: false, onFocusMode: () => undefined,
-  item: [{ id: 'part.rename', label: 'Rename item…', icon }], ...o,
+  item: [{ id: 'part.rename', label: 'Rename item…', icon }], insert: [{ id: 'part.import', label: 'Import a file', icon }], ...o,
 });
 
 describe('one ribbon layout for every item', () => {
@@ -63,6 +63,13 @@ describe('one ribbon layout for every item', () => {
     view.find(x => x.label === 'Pro')!.run?.();
     expect(onMode).toHaveBeenCalledWith('pro');
     expect(c.viewBar?.items.map(v => v.id)).toEqual(['level']);
+  });
+  it('every item shows the same tabs: Insert is added when the item has none; panels it lacks are greyed', () => {
+    const { chrome: c } = layoutRibbon({ ...chrome(), tabs: [chrome().tabs[0]], viewBar: undefined }, ctx({ panes: [{ id: 'props', label: 'Properties' }, { id: 'check', label: 'Issues' }, { id: 'comments', label: 'Comments' }] }));
+    expect(c.tabs.map(t => t.label)).toEqual(['Home', 'Insert', 'Review', 'View', 'Item']);
+    expect(c.tabs[1].commands.map(x => x.label)).toEqual(['Import a file']);
+    const view = c.tabs.find(t => t.id === 'view')!.commands;
+    expect(view.filter(x => x.disabled).map(x => x.label)).toEqual(['List', 'Catalog', 'View options']);
   });
   it('an editor asking for its Check tab lands on Review', () => {
     expect(layoutRibbon({ ...chrome(), activeTab: 'check' }, ctx()).chrome.activeTab).toBe('review');

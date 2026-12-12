@@ -19,6 +19,11 @@ export const EDITOR = {
   // legacy adapter tab names
   'ed2.tab.insert': 'Insert',
   'ed2.tab.home': 'Home',
+  'ed2.ribbonCollapse': 'Collapse the ribbon',
+  'ed2.ribbonExpand': 'Show the ribbon',
+  'ed2.noPane': 'This item has nothing to show in this panel.',
+  'ed2.noViewOptions': 'This item has no view options.',
+  'ed2.exitFull': 'Exit full screen (Esc)',
   'ed2.tab.review': 'Review',
   'ed2.tab.item': 'Item',
   'ed2.viewOptions': 'View options',

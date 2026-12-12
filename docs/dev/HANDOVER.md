@@ -54,7 +54,8 @@ and merge). Read this together with `AGENTS.md`,
   - `bundle-size.mjs` (boot ≤ 310 KB gz, each `types/*` folder ≤ 28 KB, shell ≤ 300 KB);
   - e2e on desktop and on phone;
   - the a11y audit with zero violations;
-  - the `host-canvas` e2e (canvas share ≥ 60 % with the pane open, ≥ 80 % with it closed, at 1440×900).
+  - the `host-canvas` e2e (canvas share ≥ 58 % with the pane open, ≥ 76 % with it closed, at 1440×900; lowered from
+    60 / 80 % on 2026-12-12 for the two-row Office / Fabric ribbon).
 - **After the gates:**
   1. A code review agent checks the work. Every review so far has found real bugs; fix them before merging.
   2. After each wave, the home-architect agent tests the deployed build hands-on.

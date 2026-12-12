@@ -3,10 +3,12 @@
 // tabs, view bar, panes); the host arranges the ribbon the same way for every item:
 //
 //   Home      the item's own main tools (the editor's first tab, whatever it called it: Draw, Bathroom, Layout …)
-//   …         the item's further own tabs (Insert, Roof, Present …), unchanged
+//   Insert    always second: the item's own Insert tab, then Import a file
+//   …         the item's further own tabs (Roof, Present …), unchanged
 //   Review    Issues (the Check pane) and Comments, then the item's own checks (clearance zones, cut list …)
 //   View      Panels (Properties · List · Catalog) │ the item's view options ▾ │ Basic · Pro · Full screen
-//   Item      Rename · Details · Connections · History · Compare variants · Edit as text · Import (same for all items)
+//   Item      Rename · Details · Dependencies · History · Compare variants · Edit as text (same for all items)
+// Panels and View options an item does not have stay in View, greyed with a reason, so every item shows the same tabs.
 //
 // Rules applied on the way:
 //   · no "Select" button: nothing is armed by default; clicking the armed tool again (or Esc) puts it down. The
@@ -20,7 +22,7 @@ import { withMoreTools } from './chromeLimits';
 import { tidOf } from './common';
 
 export interface RibbonLabels {
-  home: string; review: string; view: string; item: string;
+  home: string; insert: string; review: string; view: string; item: string; noPane: string; noViewOptions: string; list: string; catalog: string;
   issues: string; comments: string; basic: string; pro: string; fullScreen: string; more: string; viewOptions: string;
 }
 export interface RibbonContext {
@@ -35,6 +37,8 @@ export interface RibbonContext {
   onFocusMode(): void;
   /** Host commands shown on the Item tab (already labelled). */
   item: ChromeCommand[];
+  /** Host commands added at the end of Insert (Import a file). */
+  insert: ChromeCommand[];
 }
 
 const ICON = {
@@ -66,12 +70,26 @@ export function layoutRibbon(c: EditorChrome, x: RibbonContext): RibbonLayout {
     const out = cmds.filter(cm => !isSelect(cm)).map(cm => (cm.items ? { ...cm, items: cm.items.filter(i => !isSelect(i)).map(putDown) } : putDown(cm)));
     return out.map((cm, i) => (i === 0 && cm.groupStart ? { ...cm, groupStart: undefined } : cm));
   };
-  const ownTabs: ChromeTab[] = own.map((t, i) => ({ ...t, label: i === 0 ? x.labels.home : t.label, commands: tidy(t.commands) }));
+  const tidied: ChromeTab[] = own.map((t, i) => ({ ...t, label: i === 0 ? x.labels.home : t.label, commands: tidy(t.commands) }));
+  // Insert is always the second tab (Office): the item's own Insert tab, or a host one; Import a file ends it
+  const insertAt = tidied.findIndex((t, i) => i > 0 && t.id === 'insert');
+  const insertOwn = insertAt > 0 ? tidied[insertAt].commands : [];
+  const insertCmds: ChromeCommand[] = [
+    ...insertOwn,
+    ...x.insert.map((cm, i) => (i === 0 ? { ...cm, groupStart: true } : cm)),
+  ];
+  const ownTabs: ChromeTab[] = [
+    ...tidied.slice(0, 1),
+    ...(insertCmds.length ? [{ id: 'insert', label: x.labels.insert, commands: withMoreTools('insert', insertCmds.map((cm, i) => (i === 0 ? { ...cm, groupStart: undefined } : cm)), x.labels.more) }] : []),
+    ...tidied.slice(1).filter((_, i) => i + 1 !== insertAt),
+  ];
 
   const has = (p: PaneId) => x.panes.find(q => q.id === p);
-  const paneCmd = (p: PaneId, icon: string, label?: string, extra: Partial<ChromeCommand> = {}): ChromeCommand[] => {
+  const paneCmd = (p: PaneId, icon: string, label?: string, extra: Partial<ChromeCommand> = {}, fallback?: string): ChromeCommand[] => {
     const e = has(p);
-    return e ? [{ id: `view.pane-${p}`, label: label ?? e.label, icon, active: x.pane === p, run: () => x.onPane(x.pane === p ? null : p), ...extra }] : [];
+    // a panel this item has no use for stays visible, greyed, with the reason (the tabs look the same everywhere)
+    if (!e) return fallback ? [{ id: `view.pane-${p}`, label: fallback, icon, disabled: { reason: x.labels.noPane }, ...extra }] : [];
+    return [{ id: `view.pane-${p}`, label: label ?? e.label, icon, active: x.pane === p, run: () => x.onPane(x.pane === p ? null : p), ...extra }];
   };
 
   const review: ChromeCommand[] = [
@@ -84,10 +102,12 @@ export function layoutRibbon(c: EditorChrome, x: RibbonContext): RibbonLayout {
   const viewOptions = viewMenus.flatMap(v => (v.type === 'menu' ? v.commands : []));
   const view: ChromeCommand[] = [
     ...paneCmd('props', ICON.props),
-    ...paneCmd('list', ICON.list),
-    ...paneCmd('catalog', ICON.catalog),
+    ...paneCmd('list', ICON.list, undefined, {}, x.labels.list),
+    ...paneCmd('catalog', ICON.catalog, undefined, {}, x.labels.catalog),
     // the item's view options stay ONE menu (a floor plan has a dozen), so Basic / Pro and Full screen stay visible
-    ...(viewOptions.length ? [{ id: 'view.options', label: viewMenus.length === 1 && viewMenus[0].type === 'menu' ? viewMenus[0].label : x.labels.viewOptions, icon: ICON.options, kind: 'menu' as const, groupStart: true, items: viewOptions.map(cm => ({ ...cm, groupStart: undefined })), keywords: ['show', 'hide', 'layers'] }] : []),
+    viewOptions.length
+      ? { id: 'view.options', label: x.labels.viewOptions, icon: ICON.options, kind: 'menu' as const, groupStart: true, items: viewOptions.map(cm => ({ ...cm, groupStart: undefined })), keywords: ['show', 'hide', 'layers'] }
+      : { id: 'view.options', label: x.labels.viewOptions, icon: ICON.options, groupStart: true, disabled: { reason: x.labels.noViewOptions } },
     { id: 'view.mode-basic', label: x.labels.basic, icon: ICON.basic, active: x.mode === 'basic', run: () => x.onMode('basic'), groupStart: true, keywords: ['simple', 'density'] },
     { id: 'view.mode-pro', label: x.labels.pro, icon: ICON.pro, active: x.mode === 'pro', run: () => x.onMode('pro'), keywords: ['technical', 'details', 'density'] },
     { id: 'view.fullscreen', label: x.labels.fullScreen, icon: ICON.full, active: x.focusMode, run: x.onFocusMode, shortcut: 'F', keywords: ['focus mode', 'hide toolbars'] },

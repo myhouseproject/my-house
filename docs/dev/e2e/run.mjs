@@ -62,8 +62,8 @@
 //                  → the Underlay: S, crosshair by arrows + Enter for A and B, the distance typed (9.45 m) → measured
 //                  scale in Properties / List → the floor plan DRAWS the page (raster; canvas pixels) and View options › Underlay hides it → Ctrl Z restores "Not calibrated".
 //   host-canvas    (E02-F01-S02 / E02-F06-S05) canvas share = editor canvas region area / window area at 1440×900 for the
-//                  floor plan, massing and roof, plot, finishes and sheets, Basic and Pro: ≥ 60 % with the pane open and
-//                  ≥ 80 % with it closed (fails below); one ribbon row; the pane splitter resizes by keyboard (End,
+//                  floor plan, massing and roof, plot, finishes and sheets, Basic and Pro: ≥ 58 % with the pane open and
+//                  ≥ 76 % with it closed (fails below; two-row ribbon since 2026-12-12); the pane splitter resizes by keyboard (End,
 //                  Enter = default) and the width survives a reload.
 //   editor-contract (ux-v2 S2) the demo editor (shell-demo.html, declares its chrome with useEditorChrome): ribbon
 //                  tablist ≤ 3 tabs, one pane at a time (switcher collapses), on-object toolbar for the selection
@@ -200,9 +200,9 @@ async function openPane(page, pane) {
   if ((await page.$eval(sw, e => e.getAttribute('aria-expanded'))) !== 'true') await page.click(sw);
   await sleep(300);
 }
-/** Check tab → "Compare variants" → the Variants view. */
+/** Review tab → "Compare variants" → the Variants view. */
 async function openVariants(page) {
-  await page.click('[data-testid="rtab-check"]');
+  await page.click('[data-testid="rtab-review"]');
   await page.waitForSelector('[data-testid="rcmd-compare"]', { timeout: 5000 });
   await page.click('[data-testid="rcmd-compare"]');
   await page.waitForSelector('[data-testid="cl-variants"]', { timeout: 5000 });
@@ -948,8 +948,8 @@ FLOWS['plan-keyboard'] = async (page, base, vp) => {
   // (opening / closing the pane resizes the canvas – a layout change, measured separately below)
   const steps = {};
   const step = async (name, fn) => { const a = await page.evaluate(() => window.__mhCount.fpCanvas); await fn(); await sleep(250); steps[name] = (await page.evaluate(() => window.__mhCount.fpCanvas)) - a; };
-  await step('tabs', async () => { await page.click('[data-testid="rtab-insert"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); });
-  await step('mode', async () => { await page.click('.ev2-ribbon [role=radio]:nth-child(2)'); await sleep(250); await page.click('.ev2-ribbon [role=radio]:nth-child(1)'); });
+  await step('tabs', async () => { await page.click('[data-testid="rtab-insert"]'); await sleep(150); await page.click('[data-testid="rtab-review"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); });
+  await step('mode', async () => { await page.click('[data-testid="rtab-view"]'); await sleep(150); await page.click('[data-testid="rcmd-mode-pro"]'); await sleep(250); await page.click('[data-testid="rcmd-mode-basic"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); });
   await step('panes', async () => { await page.click('[data-testid="pane-props"]'); await sleep(250); await page.click('[data-testid="pane-list"]'); });
   const after = await page.evaluate(() => window.__mhCount.fpCanvas);
   if (after !== before) throw new Error(`pane / tab / mode changes re-rendered the canvas: ${JSON.stringify(steps)} (changed: ${await page.evaluate(() => (window.__mhCount.fpChanged ?? []).join(','))})`);
@@ -1044,7 +1044,7 @@ FLOWS['site-plot'] = async (page, base, vp) => {
   await page.evaluate(() => { window.__mhCount = { stCanvas: 0 }; });
   await page.mouse.move(5, 5); await sleep(4500);   // settle hover state and the autosave of the last change first (as plan-keyboard)
   const before = await page.evaluate(() => window.__mhCount.stCanvas);
-  await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); await sleep(150);
+  await page.click('[data-testid="rtab-review"]'); await sleep(150); await page.click('[data-testid="rtab-draw"]'); await sleep(150);
   await page.click('[data-testid="pane-list"]'); await sleep(300); await page.click('[data-testid="pane-props"]'); await sleep(300);
   const after = await page.evaluate(() => window.__mhCount.stCanvas);
   if (after !== before) throw new Error(`tab / pane changes re-rendered the map ${after - before}×`);
@@ -1108,7 +1108,7 @@ FLOWS['model-roof'] = async (page, base, vp) => {
   if ((await pitchVal()) !== '38') throw new Error(`the second Ctrl Z did not restore 38°: ${await pitchVal()}`);
   // 7. chrome updates never re-render the 3D canvas
   await page.evaluate(() => { window.__mhCount = { meCanvas: 0 }; });
-  await page.click('[data-testid="rtab-present"]'); await sleep(150); await page.click('[data-testid="rtab-check"]'); await sleep(150); await page.click('[data-testid="rtab-roof"]'); await sleep(150);
+  await page.click('[data-testid="rtab-present"]'); await sleep(150); await page.click('[data-testid="rtab-review"]'); await sleep(150); await page.click('[data-testid="rtab-roof"]'); await sleep(150);
   await page.click('[data-testid="pane-list"]'); await sleep(300); await page.click('[data-testid="pane-props"]'); await sleep(300);
   const renders = await page.evaluate(() => window.__mhCount.meCanvas);
   if (renders) throw new Error(`tab / pane changes re-rendered the 3D canvas ${renders} times`);
@@ -1528,7 +1528,8 @@ FLOWS['door-swing'] = async (page, base, vp) => {
 
 FLOWS['host-canvas'] = async function hostCanvas(page, base, vp) {
   if (vp === 'phone') return { skipped: 'phones show parts read-only without the desktop frame (no ribbon, pane or rail)' };
-  const MIN_OPEN = 0.6, MIN_CLOSED = 0.8;
+  // owner decision 2026-12-12 (Office / Fabric two-row ribbon: tabs over commands): 58 % / 76 % (was 60 / 80 with one row)
+  const MIN_OPEN = 0.58, MIN_CLOSED = 0.76;
   const ws = await startTemplate(page, base, 'new-house');
   await page.waitForSelector('.ev2-canvas', { timeout: 20000 }); await sleep(1000);
   const plan = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));

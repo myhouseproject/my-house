@@ -113,13 +113,15 @@ export function stateLabel(t: ReturnType<typeof useShell>['t'], s: PartStateInfo
 // ---------- left rail ----------
 const RAIL_KEY = 'myhouse.railOpen';
 const railSubs = new Set<() => void>();
-const readRail = (): boolean => { try { return localStorage.getItem(RAIL_KEY) === '1'; } catch { return false; } };
-let railOpen = readRail();
-const setRailOpen = (v: boolean) => { railOpen = v; try { localStorage.setItem(RAIL_KEY, v ? '1' : '0'); } catch { /* private mode */ } railSubs.forEach(f => f()); };
-/** Sidebar expanded (docked, labelled) or collapsed to icons – one state for the whole app, kept on this device. */
-export function useRailOpen(): [boolean, (v: boolean) => void] {
-  const v = useSyncExternalStore(f => { railSubs.add(f); return () => railSubs.delete(f); }, () => railOpen, () => false);
-  return [v, setRailOpen];
+type RailPref = boolean | null;
+const readRail = (): RailPref => { try { const v = localStorage.getItem(RAIL_KEY); return v === '1' ? true : v === '0' ? false : null; } catch { return null; } };
+let railPref = readRail();
+const setRailPref = (v: boolean) => { railPref = v; try { localStorage.setItem(RAIL_KEY, v ? '1' : '0'); } catch { /* private mode */ } railSubs.forEach(f => f()); };
+/** Sidebar expanded (labelled) or collapsed to icons. Until the user picks, pages show it expanded and editors
+ *  collapsed (the canvas needs the room); once picked, the choice holds everywhere, kept on this device. */
+export function useRailOpen(editor: boolean): [boolean, (v: boolean) => void] {
+  const v = useSyncExternalStore(f => { railSubs.add(f); return () => railSubs.delete(f); }, () => railPref, () => null);
+  return [v === null ? !editor : v, setRailPref];
 }
 /** The sidebar's one rule (usability round 1, 2026-12-11): it shows WHAT you work on – Home, Workspaces and, beneath
  *  Workspaces, the open workspace with ALL its items by name, in a stable order. It never adds, drops or reorders items
@@ -174,7 +176,7 @@ export function Rail() {
   const openSets = new Set([...members.entries()].filter(([id, ms]) => folded[id] === false || (folded[id] === undefined && (ms.includes(openId))) ).map(([id]) => id));
   const { switchTo, promptEl } = useOpenParts();
   const [ctx, setCtx] = useState<{ id: string; name: string; x: number; y: number; el: HTMLElement } | null>(null);
-  const [peek, setPeek] = useRailOpen();
+  const [peek, setPeek] = useRailOpen(route.page === 'component');
   const navRef = useRef<HTMLElement>(null);
   const go = (id: string) => { if (cur) switchTo(cur.workspace.id, id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {}); };
 

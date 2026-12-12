@@ -96,7 +96,7 @@ export const PAGES: { [P in Route['page']]: PageEntry<P> } = {
 function Shell() {
   const s = useShell();
   const { route, isPhone, overlays, runtime, snap, t, locale } = s;
-  const [railOpen] = useRailOpen();
+  const [railOpen] = useRailOpen(route.page === 'component');
   const [assistant, setAssistant] = useState(false);
   useTabSync();
   useAutosave();
@@ -156,7 +156,7 @@ function Shell() {
   }
 
   return (
-    <div className={'ds-root sh-app' + (full ? ' is-full' : '') + (route.page === 'component' ? ' is-editor' : '') + (railOpen ? ' is-rail-open' : '')}>
+    <div className={'ds-root sh-app' + (full ? ' is-full' : '') + (route.page === 'component' ? ' is-editor' : '') + (railOpen ? ' is-rail-open' : ' is-rail-compact')}>
       <a className="sh-skip" href="#sh-main">{t('shell.skip')}</a>
       <TopBar />
       <EnginePanelHost />

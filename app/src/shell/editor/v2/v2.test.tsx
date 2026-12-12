@@ -96,7 +96,7 @@ describe('ribbon', () => {
   const props = (o: Partial<Parameters<typeof RibbonV2>[0]> = {}) => ({
     tabs, activeTab: 'draw', onTab: () => undefined, locale: 'en' as const,
     undo: { run: () => undefined }, redo: { run: () => undefined, reason: 'Nothing to redo in this part.' },
-    labels: { ribbon: 'Ribbon', tabs: 'Ribbon tabs', undo: 'Undo', redo: 'Redo', undoRedo: 'Undo and redo' }, ...o,
+    labels: { ribbon: 'Ribbon', tabs: 'Ribbon tabs', undo: 'Undo', redo: 'Redo', undoRedo: 'Undo and redo', collapse: 'Collapse the ribbon', expand: 'Show the ribbon' }, ...o,
   });
   it('tablist + tabpanel + labelled toolbar; tools pressed with letters; Undo / Redo (Basic | Pro lives in the View tab)', () => {
     const h = html(<RibbonV2 {...props()} />);
@@ -108,13 +108,13 @@ describe('ribbon', () => {
     expect(h).toMatch(/data-testid="rcmd-redo"[^>]*aria-disabled="true"/); expect(h).toContain('Nothing to redo in this part.');
     expect(h).not.toContain('role="radiogroup"');
   });
-  it('Office / Fabric layout: a tab row (tabs … Undo / Redo) over ONE command row', () => {
+  it('Office / Fabric layout: a tab row (Undo / Redo, then the tabs) over ONE command row', () => {
     const h = html(<RibbonV2 {...props()} />);
     expect(h.match(/class="ev2-ribbon__tabs"/g)).toHaveLength(1);
     expect(h.match(/class="ev2-ribbon__bar"/g)).toHaveLength(1);
     const at = (needle: string) => { const i = h.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i; };
-    expect(at('role="tablist"')).toBeLessThan(at('data-testid="rcmd-undo"'));
-    expect(at('data-testid="rcmd-undo"')).toBeLessThan(at('role="tabpanel"'));
+    expect(at('data-testid="rcmd-undo"')).toBeLessThan(at('role="tablist"'));
+    expect(at('role="tablist"')).toBeLessThan(at('role="tabpanel"'));
   });
   it('no tabs and no trailing command → only the tab row with Undo / Redo, no empty command band', () => {
     const h = html(<RibbonV2 {...props({ tabs: [] })} />);
