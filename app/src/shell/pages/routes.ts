@@ -5,6 +5,7 @@
 //   #/w/{ws}/deps?view=diagram|table|edit&sel=&mode=&canvas=   Dependencies (Diagram default; edit = "Edit connections")
 //   #/w/{ws}/history                                History (changes, versions, project file, recycle bin)
 //   #/w/{ws}/workflows                              Custom workflows (reachable through Ctrl K only)
+//   #/w/{ws}/stages                                 Construction stages overview (2026-12-12)
 // Redirects: #/w/{ws}/connections?focus=X → #/w/{ws}/deps?sel=X (Diagram); #/w/{ws}/changes|recycle → history.
 import type { ComponentId, WorkspaceId } from '../../core/model';
 
@@ -12,7 +13,8 @@ export type DepsView = 'diagram' | 'table' | 'edit';
 export type S5Route =
   | { page: 'workspace'; ws: WorkspaceId; tab: 'deps'; view?: DepsView; sel?: ComponentId; mode?: 'lineage' | 'wire'; canvas?: string }
   | { page: 'workspace'; ws: WorkspaceId; tab: 'history' }
-  | { page: 'workspace'; ws: WorkspaceId; tab: 'workflows' };
+  | { page: 'workspace'; ws: WorkspaceId; tab: 'workflows' }
+  | { page: 'workspace'; ws: WorkspaceId; tab: 'stages' };
 
 const enc = encodeURIComponent;
 const opt = (v: string | null) => (v === null || v === '' ? undefined : v);
@@ -29,7 +31,7 @@ export function parseS5Route(parts: string[], q: URLSearchParams): { route: S5Ro
     const v = q.get('view'), m = q.get('mode');
     return { route: { page: 'workspace', ws: b, tab: 'deps', view: v === 'table' || v === 'edit' || v === 'diagram' ? v : undefined, sel: opt(q.get('sel')), mode: m === 'wire' || m === 'lineage' ? m : undefined, canvas: opt(q.get('canvas')) } };
   }
-  if ((c === 'history' || c === 'workflows') && parts.length === 3) return { route: { page: 'workspace', ws: b, tab: c } };
+  if ((c === 'history' || c === 'workflows' || c === 'stages') && parts.length === 3) return { route: { page: 'workspace', ws: b, tab: c } };
   if (c === 'connections' && parts.length === 3) {
     const route: S5Route = { page: 'workspace', ws: b, tab: 'deps', sel: opt(q.get('focus')) };
     return { route, redirect: formatS5Route(route) };
@@ -49,7 +51,7 @@ export function formatS5Route(r: { page: string; ws?: WorkspaceId; tab?: string 
     const d = r as Extract<S5Route, { tab: 'deps' }>;
     return `${base}/deps` + qs([['view', d.view], ['sel', d.sel], ['mode', d.mode], ['canvas', d.canvas]]);
   }
-  if (r.tab === 'history' || r.tab === 'workflows') return `${base}/${r.tab}`;
+  if (r.tab === 'history' || r.tab === 'workflows' || r.tab === 'stages') return `${base}/${r.tab}`;
   return undefined;
 }
 
@@ -60,4 +62,6 @@ export const RP = {
   deps: (ws: WorkspaceId, o: { view?: DepsView; sel?: ComponentId; mode?: 'lineage' | 'wire'; canvas?: string } = {}): S5Route => ({ page: 'workspace', ws, tab: 'deps', ...o }),
   history: (ws: WorkspaceId): S5Route => ({ page: 'workspace', ws, tab: 'history' }),
   workflows: (ws: WorkspaceId): S5Route => ({ page: 'workspace', ws, tab: 'workflows' }),
+  /** Construction stages overview (2026-12-12). */
+  stages: (ws: WorkspaceId): S5Route => ({ page: 'workspace', ws, tab: 'stages' }),
 };
