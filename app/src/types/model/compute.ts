@@ -48,10 +48,13 @@ export interface Assembly {
 
 const settings = (parts: Parts): ModelPart => readPart<ModelPart>(parts, MODEL);
 
-export function authored(part: ModelPart): AuthoredBuilding {
+/** A slab on a room reads the room's outline from the floor plan now (one owner of the outline); a room that is gone
+ *  leaves an empty outline (area 0) until the slab is pointed at another room. */
+export function authored(part: ModelPart, levels: readonly GeometryLevel[] = []): AuthoredBuilding {
+  const roomLoop = (urn: string) => levels.flatMap(g => g.rooms).find(r => r.urn === urn)?.polygon.map(p => [p[0], p[1]] as [number, number]) ?? [];
   return {
     autoSlabs: part.autoSlabs !== false,
-    slabs: (part.slabs ?? []).map(s => ({ id: s.id, level: s.level, thickness: s.thickness_mm, boundary: s.boundary, holes: s.holes, ...(s.over ? { over: true } : {}) })),
+    slabs: (part.slabs ?? []).map(s => ({ id: s.id, level: s.level, thickness: s.thickness_mm, boundary: 'room' in s.boundary ? { loop: roomLoop(s.boundary.room) } : s.boundary, holes: s.holes, ...(s.over ? { over: true } : {}) })),
     roofs: (part.roofs ?? []).map(r => roofKernelOf(r)),
     stairs: (part.stairs ?? []).map(s => ({ id: s.id, from: s.from, to: s.to, kind: s.kind, path: s.path, width: s.width_mm, going: s.going_mm, ...(s.risers ? { risers: s.risers } : {}) })),
   };
@@ -61,7 +64,7 @@ export function assembly(ctx: Pick<ComputeContext, 'workspace' | 'componentId'>,
   const part = settings(parts), own = new Map((part.levels ?? []).map(l => [l.id, l]));
   const levels = levelsOf(inputs);
   const prefixes = new Map(levels.map(g => [g.level.id, urnPrefixOf(g)]));
-  const building = assembleBuilding(levels.map(g => planOf(g, own.get(g.level.id))), authored(part));
+  const building = assembleBuilding(levels.map(g => planOf(g, own.get(g.level.id))), authored(part, levels));
   const owned = new Set([...(part.slabs ?? []).map(s => s.id), ...(part.roofs ?? []).flatMap(r => [r.id, ...(r.windows ?? []).map(w => w.id)]), ...(part.stairs ?? []).map(s => s.id), ...(part.railings ?? []).map(r => r.id), ...(part.columns ?? []).map(c => c.id), ...building.levels.flatMap(l => [`SL-${l.level.id}`, `SL-${l.level.id}-top`])]);
   const modelPrefix = `${ctx.workspace}/${ctx.componentId}`;
   const urn = (levelId: string, el: string) => `${owned.has(el) ? modelPrefix : prefixes.get(levelId) ?? `level-${levelId}`}#${el}`;

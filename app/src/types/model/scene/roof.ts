@@ -117,6 +117,8 @@ export function slabPayload(d: SlabDraft, roomPolygon?: Pt[]): { ok: true; slab:
   if (!(d.thickness > 0 && d.thickness <= 1000)) return { ok: false, reason: 'thickness' };
   const holes = { ...(d.holes?.length ? { holes: d.holes } : {}), ...(d.over ? { over: true } : {}) };
   if (d.boundary === 'room') {
+    // a chosen room is referenced (its outline stays the floor plan's); only an own outline is stored as a loop
+    if (d.room) return { ok: true, slab: { id: d.id, level: d.level, thickness_mm: d.thickness, room: d.room, ...holes } };
     if (!roomPolygon || roomPolygon.length < 3) return { ok: false, reason: 'no-room' };
     return { ok: true, slab: { id: d.id, level: d.level, thickness_mm: d.thickness, loop: roomPolygon.map(p => [p[0], p[1]] as Pt), ...holes } };
   }
@@ -124,8 +126,8 @@ export function slabPayload(d: SlabDraft, roomPolygon?: Pt[]): { ok: true; slab:
 }
 
 /** A stored model slab → draft (a custom loop is kept as `room` boundary without a room – shown as "own outline"). */
-export const slabFromModel = (s: { id: string; level: string; thickness_mm: { value: number }; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Pt[] }; holes?: Pt[][]; over?: boolean }): SlabDraft & { loop?: Pt[] } =>
-  ({ id: s.id, level: s.level, thickness: s.thickness_mm.value, boundary: 'follow' in s.boundary ? s.boundary.follow : 'room', ...('loop' in s.boundary ? { loop: s.boundary.loop } : {}), ...(s.holes?.length ? { holes: s.holes } : {}), ...(s.over ? { over: true } : {}) });
+export const slabFromModel = (s: { id: string; level: string; thickness_mm: { value: number }; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Pt[] } | { room: string }; holes?: Pt[][]; over?: boolean }): SlabDraft & { loop?: Pt[] } =>
+  ({ id: s.id, level: s.level, thickness: s.thickness_mm.value, boundary: 'follow' in s.boundary ? s.boundary.follow : 'room', ...('loop' in s.boundary ? { loop: s.boundary.loop } : {}), ...('room' in s.boundary ? { room: s.boundary.room } : {}), ...(s.holes?.length ? { holes: s.holes } : {}), ...(s.over ? { over: true } : {}) });
 
 /** Next free id with a prefix ('RF1', 'SL2'). */
 export function nextId(prefix: string, taken: Iterable<string>): string {

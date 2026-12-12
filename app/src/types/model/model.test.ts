@@ -36,6 +36,17 @@ describe('building model – one level', async () => {
     // S wall (9.3 m, window O1 1.2 m) → 2 full-height segments + below + above + glass
     expect(scene.nodes.filter(n => n.element === 'demo/plan-l0#S').map(n => n.id)).toEqual(['demo/plan-l0#S:s0', 'demo/plan-l0#O1:below', 'demo/plan-l0#O1:above', 'demo/plan-l0#S:s1']);
   });
+  it('a slab on a room reads the room outline from the floor plan (not a copy); a room that is gone leaves no outline', async () => {
+    const { roomUrn, poly } = (() => { const lv = (c.inputs.levels as { payload: { rooms: { urn: string; polygon: number[][] }[] } }[])[0].payload.rooms[0]; return { roomUrn: lv.urn, poly: lv.polygon }; })();
+    const lvl = (c.inputs.levels as { payload: { level: { id: string } } }[])[0].payload.level.id;
+    const withSlab = applyCommand(model, c.component, 'model.putSlab', { id: 'SLR', level: lvl, thickness_mm: 120, room: roomUrn } as never);
+    expect(JSON.stringify(withSlab)).not.toContain('"loop"');
+    const b = computeOutput(model, { ...c.component, parts: withSlab }, 'building', c.inputs) as { levels: { slabs: { urn: string; outline: number[][] }[] }[] };
+    expect(b.levels[0].slabs.find(x => x.urn.endsWith('#SLR'))!.outline).toEqual(poly);
+    const gone = { ...c.inputs, levels: (c.inputs.levels as { payload: { rooms: unknown[] } }[]).map(x => ({ ...x, payload: { ...x.payload, rooms: [] } })) };
+    const b2 = computeOutput(model, { ...c.component, parts: withSlab }, 'building', gone as never) as { levels: { slabs: { urn: string; outline: number[][] }[] }[] };
+    expect(b2.levels[0].slabs.find(x => x.urn.endsWith('#SLR'))?.outline ?? []).toEqual([]);
+  });
   it('Geometry.Building carries the model slabs in their storey: floor slab and the ceiling slab over it', () => {
     const b = computeOutput(model, c.component, 'building', c.inputs) as { levels: { slabs: { urn: string; top_mm: number; thickness_mm: number }[] }[] };
     expect(b.levels[0].slabs.map(s => [s.urn, s.top_mm, s.thickness_mm])).toEqual([['demo/model#SL-L0', 0, 250], ['demo/model#SL-L0-top', 2850, 250]]);

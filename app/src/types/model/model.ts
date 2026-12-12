@@ -23,7 +23,8 @@ export const ModelLevel = z.object({
 export type ModelLevel = z.infer<typeof ModelLevel>;
 export const ModelSlab = z.object({
   id: Id, level: Id, thickness_mm: PV,
-  boundary: z.union([z.object({ follow: z.enum(['outer-core', 'outer-finish']) }), z.object({ loop: LoopS })]),
+  // `room`: the outline of a room of the floor plan (its urn), read live – the room's polygon is not copied here
+  boundary: z.union([z.object({ follow: z.enum(['outer-core', 'outer-finish']) }), z.object({ loop: LoopS }), z.object({ room: z.string().min(1).max(300) })]),
   holes: z.array(LoopS).default([]),
   /** The slab above the storey (strop nad kondygnacją, under the roof) instead of the one under its floor. */
   over: z.boolean().optional(),

@@ -5,7 +5,7 @@ import { ICON, MODEL, ModelPart, emptyModel, migrateModelPart } from './model';
 
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.model', version: '1.2.0',
+    id: 'myhouse.model', version: '1.3.0',
     name: { pl: 'Model budynku', en: 'Building model' },
     description: { pl: 'Bryła 3D z kondygnacji: stropy, dach, schody, pomieszczenia, powierzchnie ścian, podłóg i sufitów oraz model semantyczny dla zestawień i kosztów.', en: '3D building from levels: slabs, roof, stairs, rooms, wall/floor/ceiling surfaces and the quantities for schedules and costs.' },
     category: 'building', icon: ICON,

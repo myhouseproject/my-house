@@ -19,7 +19,7 @@ export type PlanCommandType = keyof PlanCommands;
 /** The model's own commands (types/model/commands.ts, agent B) used by the Slab/Roof/Stair tools – plain dispatch:
  *  slabs, roofs and stairs are owned by the building model (tech lead decision, E16-F01-S01). */
 export interface ModelCommands {
-  'model.putSlab': { id: string; level: string; thickness_mm: number; follow?: 'outer-core' | 'outer-finish'; loop?: Pt[]; holes?: Pt[][] };
+  'model.putSlab': { id: string; level: string; thickness_mm: number; follow?: 'outer-core' | 'outer-finish'; loop?: Pt[]; room?: string; holes?: Pt[][] };
   'model.putRoof': { id: string; level: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang_mm: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[]; edges?: { side: 'N' | 'E' | 'S' | 'W'; slope: boolean; pitchDeg: number; overhang_mm: number }[]; buildup_mm?: number; parapet_mm?: number };
   'model.putStair': { id: string; from: string; to: string; kind: 'straight' | 'L' | 'U'; path: Pt[]; width_mm: number; going_mm: number; risers?: number; railing?: 'auto' | 'both' | 'left' | 'right' | 'none' };
   'model.putRailing': { id: string; level: string; path: Pt[]; height_mm: number; infill: 'bars' | 'glass' | 'panel' };
