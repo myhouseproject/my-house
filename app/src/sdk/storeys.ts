@@ -6,11 +6,14 @@ import type { Json, ProjectState } from '../core/model';
 /** Types that read every storey (inputs taking many floor plans). */
 export const STOREY_CONSUMERS = ['myhouse.schedule', 'myhouse.model'];
 
+const ownPlans = (comps: ProjectState['components']) => new Set(Object.values(comps).map(c => (c.component.settings?.['myhouse.room'] as { plan?: string } | undefined)?.plan).filter(Boolean));
 const idOf = (c: unknown) => (typeof c === 'string' ? c : (c as { id?: string })?.id ?? '');
 
 export function storeyLinkCommands(project: ProjectState | undefined, planType: string, newPlan: string, ws: string): { type: string; target: string; payload: Json; label: string }[] {
   const comps = project?.components ?? {};
-  const isPlan = (id: string) => { const c = comps[id]?.component; return !!c && !c.lifecycle.deleted && c.type.id === planType; };
+  // a room's own walls (one-room workspace) are not a storey of the house: consumers of them never take the new plan
+  const own = ownPlans(comps);
+  const isPlan = (id: string) => { const c = comps[id]?.component; return !!c && !c.lifecycle.deleted && c.type.id === planType && !own.has(id); };
   const out: { type: string; target: string; payload: Json; label: string }[] = [];
   for (const [cid, lc] of Object.entries(comps)) {
     const c = lc.component;
@@ -50,7 +53,7 @@ export function storeyLinkCommands(project: ProjectState | undefined, planType: 
 /** One owner of the wall types (owner rule 2026-12-12): a new storey reads them from the lowest floor plan of the house
  *  (a room's own floor plan never counts), so a wall type is defined once and edited in one place. */
 function sharedWallTypes(comps: ProjectState['components'], isPlan: (id: string) => boolean, newPlan: string, ws: string) {
-  const own = new Set(Object.values(comps).map(c => (c.component.settings?.['myhouse.room'] as { plan?: string } | undefined)?.plan).filter(Boolean));
+  const own = ownPlans(comps);
   const elev = (id: string) => { const e = comps[id]?.component.settings?.elevation; return typeof e === 'number' ? e : 0; };
   const plans = Object.keys(comps).filter(id => id !== newPlan && isPlan(id) && !own.has(id)).sort((a, b) => elev(a) - elev(b) || a.localeCompare(b));
   if (!plans.length || own.has(newPlan) || comps[newPlan]?.component.connectors.some(k => k.target.port === 'wallTypes')) return [];
