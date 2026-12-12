@@ -34,6 +34,7 @@ import { WhyDialogHost } from './editor/whyHost';
 import { ObjectExplorerHost } from './explorerHost';
 import { ImportHost } from './import/importHost';
 import { SourceBindingHost, registerExternalBindings } from './editor/sourceBridge';
+import { editMode, hasUnsaved } from './editMode';
 registerExternalBindings();   // G-01: "Nowy składnik → ze źródła" through F's source slot
 import { lazy, Suspense, createElement } from 'react';
 const CapturePage = lazy(() => import('./phone/MeasurePage').then(m => ({ default: m.MeasurePage })));   // S6p
@@ -116,6 +117,11 @@ function Shell() {
   }, [s.prefsState.display, s.prefsState.mode]);
 
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  // closing the browser tab with unsaved changes in Edit mode: the browser's own "Leave site?" question
+  useEffect(() => {
+    const h = (e: BeforeUnloadEvent) => { if (hasUnsaved(runtime)) { e.preventDefault(); e.returnValue = ''; } };
+    addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h);
+  }, [runtime]);
   // a page error belongs to the page it happened on: it never follows the user to Projects, Settings or another part
   const pageKey = route.page === 'component' ? `${route.page}:${route.ws}/${route.id}` : route.page === 'workspace' ? `${route.page}:${route.ws}` : route.page;
   const shownPage = useRef(pageKey);
@@ -125,11 +131,14 @@ function Shell() {
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]');
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); overlays.setPalette(!overlays.palette); return; }
-      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (runtime.getSnapshot().current) overlays.setSave(true); return; }
+      // Ctrl S: Save in an item's Edit mode (./editMode); elsewhere it names a version
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (editMode.saveHandler) editMode.saveHandler(); else if (runtime.getSnapshot().current) overlays.setSave(true); return; }
       if (mod && e.key === 'j') { e.preventDefault(); setAssistant(a => !a); return; }
       if (typing) return;
       // S6p: parts are view-only on the phone – no undo/redo from the keyboard there (the viewer offers none either)
       if (isPhone && route.page === 'component' && mod && /^[zy]$/i.test(e.key)) { e.preventDefault(); return; }
+      // an item in View mode changes nothing, Undo included
+      if (route.page === 'component' && !editMode.isEditing(route.ws, route.id) && mod && /^[zy]$/i.test(e.key)) { e.preventDefault(); return; }
       const step = (dir: 'undo' | 'redo') => stepRoute(runtime, t, route as never, dir);
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey ? 'redo' : 'undo'); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); step('redo'); return; }

@@ -5,7 +5,7 @@
 // always show icon + label; tools show their letter (aria-keyshortcuts). When the row is too narrow it wraps (reflow);
 // below 1360 px of ribbon width the tool letters and the Undo / Redo words are hidden first (they stay in the tooltip
 // and in the accessible name / aria-keyshortcuts).
-import { useId, useRef, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useId, useRef, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { ChromeCommand, ChromeTab } from '../../../sdk/chrome';
 import { Icon, I, cx, rovingIndex } from '../../../sdk/ui/kit';
 import { CommandButton, tx, useRoving, type Locale } from './common';
@@ -15,6 +15,8 @@ export interface RibbonV2Props {
   activeTab: string;
   onTab(id: string): void;
   trailing?: ChromeCommand[];
+  /** View / Edit mode buttons, right end of the tab row (Power BI's Edit / Save / Reading view). */
+  actions?: ReactNode;
   locale: Locale;
   undo: { run(): void; reason?: string };
   redo: { run(): void; reason?: string };
@@ -46,7 +48,7 @@ const subscribe = (f: () => void) => {
   return () => { subs.delete(f); if (!subs.size && typeof removeEventListener === 'function') removeEventListener('keydown', onCtrlF1); };
 };
 
-export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, undo, redo, labels }: RibbonV2Props) {
+export function RibbonV2({ tabs, activeTab, onTab, trailing, actions, locale, undo, redo, labels }: RibbonV2Props) {
   const uid = useId();
   // Office's "Collapse the ribbon" (Ctrl F1): only the tab row stays; a click on a tab brings the commands back
   const collapsed = useSyncExternalStore(subscribe, () => collapsedNow, () => false);
@@ -91,6 +93,7 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, undo, redo,
           </div>
         )}
         <span className="ds-grow" />
+        {actions && <div className="ev2-modes" data-testid="item-mode">{actions}</div>}
         {tabs.length > 0 && (
           <button type="button" className="ds-tbtn ev2-collapse" data-testid="ribbon-collapse" aria-expanded={!collapsed}
             aria-label={collapsed ? labels.expand : labels.collapse} title={`${collapsed ? labels.expand : labels.collapse} (Ctrl F1)`} aria-keyshortcuts="Control+F1"

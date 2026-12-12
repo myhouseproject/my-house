@@ -13,6 +13,7 @@ import { ext } from './rt';
 import { CommandSearch, shellActions } from './overlays';
 import { NotificationsMenu } from './notify/NotificationsMenu';
 import { notify, saveStatus } from './notify/notify';
+import { editMode, hasUnsaved } from './editMode';
 import { PART_GROUPS, partGroup, partState, PART_STATE_GLYPH, type PartStateInfo } from './parts';
 import { useOpenParts, useSwitchPart } from './TabBar';
 import type { Component } from '../core/model';
@@ -372,6 +373,7 @@ function Breadcrumb() {
 export function SaveState({ compact }: { compact?: boolean }) {
   const { t, snap, runtime, locale } = useShell();
   const save = useSyncExternalStore(saveStatus.subscribe, saveStatus.get, saveStatus.get);
+  const editing = !!useSyncExternalStore(editMode.subscribe, editMode.get, editMode.get) && hasUnsaved(runtime);
   let text = '', glyph = '', tone = 'ok';
   if (snap.loading) { text = t('save2.loading'); glyph = '◌'; tone = 'busy'; }
   else if (snap.current) {
@@ -379,6 +381,7 @@ export function SaveState({ compact }: { compact?: boolean }) {
     const time = save.savedAt ? new Intl.DateTimeFormat(localeTag(locale), { hour: '2-digit', minute: '2-digit' }).format(new Date(save.savedAt)) : '';
     if (conflicts) { text = t('save.conflicts', { n: conflicts }); glyph = '⚠'; tone = 'warn'; }
     else if (save.failures) { text = t('save2.retrying'); glyph = '⚠'; tone = 'warn'; }
+    else if (editing) { text = t('save2.unsaved'); glyph = '●'; tone = 'warn'; }   // Edit mode: saved on Save
     else if (snap.dirty) { text = t('save2.saving'); glyph = '◌'; tone = 'busy'; }
     else { text = time ? t('save2.savedAt', { time }) : t('save2.saved'); glyph = '✓'; }
   }

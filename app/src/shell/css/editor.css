@@ -207,6 +207,7 @@
 
 .ev2.is-focus .ev2-body { background: var(--surface); }
 .ev2-collapse { width: var(--command-h); padding: 0; justify-content: center; }
+.ev2-modes { display: flex; align-items: center; gap: var(--s-2); margin-inline: var(--s-2); }
 .ev2-exitfull { position: absolute; top: var(--s-3); right: var(--s-3); z-index: 14; gap: var(--s-1); box-shadow: var(--float-shadow); }
 @media (max-width: 1023px) { .ev2-status__fact:not(:last-child) { display: none; } }
 .ev2-status .is-warning { color: var(--warning-fg); } .ev2-status .is-danger { color: var(--danger-fg); } .ev2-status .is-success { color: var(--success-fg); }

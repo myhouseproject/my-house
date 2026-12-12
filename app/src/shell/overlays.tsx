@@ -17,6 +17,7 @@ import { fixCommand } from '../sdk/problems';
 import { explorer } from './explorerHost';
 import { notifier, notify, saveStatus } from './notify/notify';
 import { createAutosaver } from './notify/autosave';
+import { editMode, hasUnsaved } from './editMode';
 
 interface PalItem { id: string; group: string; label: string; hint?: string; icon?: React.ReactNode; run(): void; disabled?: string }
 
@@ -338,7 +339,8 @@ export function useAutosave() {
     save: () => ext(runtime).save(undefined, { auto: true }),
     canSave: () => {
       const sn = runtime.getSnapshot();
-      return sn.dirty && !!sn.current && !sn.loading && !(ext(runtime).conflicts?.() ?? []).length;
+      // an item in Edit mode keeps the user's changes in the draft until Save / Don't save (./editMode)
+      return sn.dirty && !!sn.current && !sn.loading && !hasUnsaved(runtime) && !(ext(runtime).conflicts?.() ?? []).length;
     },
     status: saveStatus,
     onPersistentFailure: () => {
@@ -350,7 +352,9 @@ export function useAutosave() {
     });
     saverRef.current = saver;
     if (runtime.getSnapshot().dirty) saver.edited();
-    return () => { saver.dispose(); if (saverRef.current === saver) saverRef.current = null; };
+    // an edit session ended (Edit → View, an item left): what is still unsaved is saved as before
+    const off = editMode.subscribe(() => { if (!hasUnsaved(runtime) && runtime.getSnapshot().dirty) saver.edited(); });
+    return () => { off(); saver.dispose(); if (saverRef.current === saver) saverRef.current = null; };
   }, [runtime]);
   useEffect(() => {
     if (!snap.dirty || !snap.current || snap.loading) return;

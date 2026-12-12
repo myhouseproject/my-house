@@ -16,7 +16,8 @@ import { decidePart } from './v2/partDecision';
 import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { ComponentId, Json, LoadedComponent, Problem, ProjectState, Urn } from '../../core/model';
-import type { EditorProps, ResolvedInputs } from '../../sdk/plugin';
+import type { EditorProps, ResolvedInputs, TypeRegistry } from '../../sdk/plugin';
+import type { RuntimeSnapshot } from '../../core/runtime';
 import type { EditorFrame, EditorLifecycle } from '../../sdk/frame';
 import type { ObjectAnchor } from '../../sdk/chrome';
 import type { ChromeCommand, EditorChrome, PaneId } from '../../sdk/chrome';
@@ -50,6 +51,7 @@ import { createToolKeys, toolKeyTarget } from './v2/toolKeys';
 import { SelectionRemarks } from './v2/panes/SelectionRemarks';
 import { CheckPane, groupRemarks } from './v2/panes/CheckPane';
 import { PartProps } from './v2/panes/PartProps';
+import { useEditMode } from './useEditMode';
 import type { StatusReport } from './v2/StatusBar';
 // S6p: the phone part viewer loads with the phone shell chunk
 const PartViewer = lazy(() => import('../phone/PartViewer'));
@@ -85,6 +87,14 @@ function SlotPane({ slot, render }: { slot: ChromeSlot; render(): ReactNode }) {
   return <>{render()}</>;
 }
 
+/** Nothing in the item yet (a new item; a room on its own floor with nothing drawn): it opens in Edit (./useEditMode). */
+function isEmptyItem(lc: LoadedComponent, plugin: ReturnType<TypeRegistry['get']>, snap: RuntimeSnapshot): boolean {
+  const roomPlan = roomSettingsOf(lc.component.settings)?.plan;
+  if (roomPlan && snap.current && planIsEmpty(snap.current, roomPlan)) return true;
+  if (!plugin || plugin.manifest.maturity === 'planned' || lc.component.lifecycle.planned) return false;
+  return isEmptyComponent(plugin, lc, (snap.outputs[lc.component.id] ?? {}) as Record<string, unknown>);
+}
+
 /** E01-F01-S05: the right pane of a split editor area – its own view state, selection shared with the primary. */
 export interface SecondaryPane { primaryId: ComponentId; primaryParams: EditorParams; onClose(): void }
 
@@ -113,7 +123,13 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const lockedName = lockTool ? lockedTo(lockTool.component.settings) : undefined;
   // feature 9: a view-only shared copy opens read-only until "Make it my own"
   const shared = snap.current?.workspace.id === ws ? sharedOf(snap.current.workspace.settings as Record<string, unknown> | undefined) : undefined;
-  const readOnly = pastView || isPhone || !!lockedName || !!shared?.readOnly;
+  const lockedRO = pastView || isPhone || !!lockedName || !!shared?.readOnly;
+  // View / Edit mode (./useEditMode): an item opens in View; changes only in Edit
+  const startsEmpty = !!current && !pastView && isEmptyItem(current, registry.get(current.component.type.id), snap);
+  const modes = useEditMode({ ws, id, name: current?.component.name ?? id, enabled: !secondary && !lockedRO, startsEmpty,
+    report: text => notify({ kind: 'result', text }) });
+  const viewMode = !lockedRO && !modes.editing;
+  const readOnly = lockedRO || viewMode;
   const typeId = lc?.component.type.id ?? current?.component.type.id ?? '';
   // below 1024 px the pane overlays the canvas (never pinned) and starts closed
   const overlayPane = useMediaQuery('(max-width: 1023px)') && !isPhone;
@@ -342,14 +358,14 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   handlers.current = {
     dispatch: (type: string, payload: Json, opts) => {
-      if (readOnly) { stable.routeNotify(t(pastView ? 'past.readOnly' : 'ph.viewer.readOnly'), 'warning'); return; }
+      if (readOnly) { stable.routeNotify(t(viewMode ? 'edm.viewReason' : pastView ? 'past.readOnly' : 'ph.viewer.readOnly'), 'warning'); return; }
       guard(() => drawn(() => runtime.dispatch({ type, target: `${ws}/${c.id}`, payload, label: opts?.label, claim: opts?.claim })));
     },
     select: (urns: Urn[]) => setParams({ sel: urns.length ? urns : undefined }),
     blobUrl: path => runtime.blobUrl(path),
     // E07-F01-S03: routed edit to the owning (upstream) component – same bus, same undo stack
     dispatchTo: (component: string, type: string, payload: Json, opts) => {
-      if (readOnly) { stable.routeNotify(t(pastView ? 'past.readOnly' : 'ph.viewer.readOnly'), 'warning'); return; }
+      if (readOnly) { stable.routeNotify(t(viewMode ? 'edm.viewReason' : pastView ? 'past.readOnly' : 'ph.viewer.readOnly'), 'warning'); return; }
       const st = runtime.getSnapshot().current;
       if (!st) throw new Error('dispatchTo: no workspace is open');
       const r = checkRoute(st, c.id, component);
@@ -403,7 +419,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   });
 
   // ---- host commands (Ctrl K): everything the old header and common tabs offered ----
-  const roReason = readOnly ? { reason: t('ed2.readOnlyReason') } : false as const;
+  const roReason = readOnly ? { reason: t(viewMode ? 'edm.viewReason' : 'ed2.readOnlyReason') } : false as const;
   const hc = (cid: string, label: string, icon: string, run: () => void, extra: Partial<ChromeCommand> = {}): ChromeCommand => ({ id: `part.${cid}`, label, icon, run, ...extra });
   const hostMore: ChromeCommand[] = [
     hc('rename', t('ed2.cmd.rename'), I.edit, () => setDialog('rename'), { disabled: roReason }),
@@ -460,7 +476,10 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const chrome = enforceLimits(baseChrome, t('ed2.moreTools'), t('ed2.viewOptions'));
 
   // publish every command for Ctrl K (E01-F03-S01: every ribbon command is reachable from search) – after commit
-  paletteRef.current = secondary ? null : chromeToActive(chrome, locale, { more: t('ed2.cmd.group'), object: t('ed2.more'), view: t('ed2.view'), check: t('ed2.pane.check') });
+  // Ctrl K: in View mode only what View offers, and Edit itself
+  const paletteChrome = viewMode ? { ...chrome, tabs: [], trailing: undefined, objectToolbar: undefined,
+    more: [...(chrome.more ?? []), ...(modes.enter ? [hc('mode-edit', t('edm.edit'), I.edit, modes.enter, { keywords: ['edit mode', 'change', 'edytuj'] })] : [])] } : chrome;
+  paletteRef.current = secondary ? null : chromeToActive(paletteChrome, locale, { more: t('ed2.cmd.group'), object: t('ed2.more'), view: t('ed2.view'), check: t('ed2.pane.check') });
 
   // ---- panes ----
   const ctx = { mode, readOnly, locale };
@@ -504,7 +523,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   // ---- ribbon: the same layout for every item type (./v2/ribbonLayout) ----
   const ITEM_TAB: [string, string][] = [['part.rename', t('ed2.item.rename')], ['part.details', t('ed2.item.details')], ['part.deps', t('ed2.item.deps')],
     ['part.history', t('ed2.item.history')], ['part.compare', t('ed2.item.compare')], ['part.text', t('ed2.item.text')]];
-  const { chrome: ribbon, homeTab } = layoutRibbon(chrome, {
+  const { chrome: laidOut, homeTab: ownHome } = layoutRibbon(chrome, {
     labels: { home: t('ed2.tab.home'), insert: t('ed2.tab.insert'), noPane: t('ed2.noPane'), noViewOptions: t('ed2.noViewOptions'),
       list: t('ed2.pane.list'), catalog: t('ed2.pane.catalog'), review: t('ed2.tab.review'), view: t('ed2.view'), item: t('ed2.tab.item'), issues: t('ed2.pane.check'), comments: t('ed2.pane.comments'),
       basic: t('ed2.basic'), pro: t('ed2.pro'), fullScreen: t('ed2.cmd.focus'), more: t('ed2.moreTools'), viewOptions: t('ed2.viewOptions') },
@@ -514,6 +533,11 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     insert: hostOnly ? [] : hostMore.filter(x => x.id === 'part.import').map(x => ({ ...x, label: t('ed2.item.import') })),
     item: hostOnly ? [] : ITEM_TAB.flatMap(([id, label]) => hostMore.filter(x => x.id === id).map(x => ({ ...x, label }))),
   });
+  // View mode: no editing tools – only Review, View and Item (the item's own tabs come back with Edit)
+  const VIEW_TABS = ['review', 'view', 'item'];
+  const ribbon = viewMode ? { ...laidOut, tabs: laidOut.tabs.filter(tb => VIEW_TABS.includes(tb.id)), activeTab: VIEW_TABS.includes(laidOut.activeTab ?? '') ? laidOut.activeTab : undefined,
+    trailing: undefined, objectToolbar: undefined } : laidOut;
+  const homeTab = viewMode ? 'view' : ownHome;
   // the user's click holds until the editor changes its activeTab (sdk/chrome.ts)
   const has = (x?: string) => !!x && ribbon.tabs.some(tb => tb.id === x);
   const activeTab = ribbonTab.forActive === ribbon.activeTab && has(ribbonTab.id) ? ribbonTab.id : has(ribbon.activeTab) ? ribbon.activeTab! : homeTab;
@@ -549,7 +573,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   // per-part undo: the reason says what to undo first when a multi-part change waits for another part
   const stepReason = (dir: 'undo' | 'redo') => {
-    if (readOnly) return t('ed2.readOnlyReason');
+    if (readOnly) return t(viewMode ? 'edm.viewReason' : 'ed2.readOnlyReason');
     const issue = issueOf(checkStep(runtime as never, dir, { part: c.id }), dir, c.id, stable.nameOf);
     return issue ? t(issue.key as never, issue.params as never) : undefined;
   };
@@ -648,9 +672,10 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         panes={panes} pane={pane} onPane={openPane} paneWidth={paneWidth} onPaneWidth={w => prefs.setPane(typeId, { width: w ?? undefined })}
         anchors={anchors}
         status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
-        interacting={interacting} focusMode={focusMode} onExitFocus={() => setFocusMode(false)} readOnly={readOnly} overlayPane={overlayPane}
+        interacting={interacting} focusMode={focusMode} onExitFocus={() => setFocusMode(false)} readOnly={lockedRO} overlayPane={overlayPane} modeActions={modes.actions}
         secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} hostOnly={hostOnly}
       />
+      {modes.dialog}
       <Dialog open={dialog === 'rename'} onClose={() => setDialog(null)} title={t('ed2.dlg.rename')} closeLabel={t('c.close')}>
         {dialog === 'rename' && <RenameForm name={c.name} labels={{ name: t('ed2.dlg.name'), save: t('ed2.dlg.save'), cancel: t('ed2.dlg.cancel') }}
           onCancel={() => setDialog(null)} onSave={v => { if (v && v !== c.name) guard(() => runtime.renameComponent(c.id, v)); setDialog(null); }} />}
