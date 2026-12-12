@@ -669,7 +669,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     const draft = open?.ws === wsId ? undefined : await drafts.load(wsId, branch).catch(() => undefined);
     if (open?.ws === wsId) st = open.state;
     else if (draft?.changesets.length) { await loadCommandBodies(registry); st = replayDraft(st, head, draft, bus).state; }
-    const result = await extEngine.evaluate(st, registry);
+    // an engine of its own: evaluate() aborts the run in progress on its engine, and extEngine loads the open workspace's sources
+    const result = await createEngine({ purityCheck: false }).evaluate(st, registry);
     return { state: st, outputs: result.outputs as Record<string, Record<string, unknown>> };
   }
 

@@ -429,9 +429,8 @@ function OtherHouses({ tool, onDone }: { tool: string; onDone(): void }) {
     if (!ws) { setFound(null); return; }
     let live = true;
     void runtime.readWorkspace(ws).then(r => {
-      const owns = new Set(Object.values(r.state.components).map(c => roomSettingsOf(c.component.settings)?.plan).filter(Boolean));
-      if (live) setFound({ ws, rooms: roomsOf(r.state, r.outputs as never, registry).filter(x => !owns.has(x.urn.split('#')[0].split('/').pop()) && !roomSettingsOf(r.state.components[x.component]?.component.settings)) });
-    }).catch(e => toast({ text: (e as Error).message, tone: 'danger' }));
+      if (live) void import('./bring').then(m => { if (live) setFound({ ws, rooms: m.houseRoomsOf(r.state, r.outputs, registry) }); });
+    }).catch(e => { if (live && (e as Error).name !== 'AbortError') toast({ text: (e as Error).message, tone: 'danger' }); });
     return () => { live = false; };
   }, [ws]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!others.length) return <p className="ds-hint" data-testid="room-use-none">{t('room.useNone')}</p>;
@@ -440,21 +439,28 @@ function OtherHouses({ tool, onDone }: { tool: string; onDone(): void }) {
     try {
       const from = src.workspace.name, room = src.components[tool]?.component.name ?? tool;
       const { planBringRoom } = await import('./bring');
+      let broughtTool = tool;
       await runtime.openWorkspace(ws);
-      const target = runtime.getSnapshot().current!;
-      for (const c of [...Object.values(src.components), ...Object.values(target.components)]) await registry.get(c.component.type.id)?.loadCommands?.();
-      const bring = planBringRoom(src, target, tool);
-      runtime.transact(t('room.join.bring', { room, from }), bring.commands as never);
-      await runtime.idle();
-      let join: ReturnType<typeof planJoinHouse>;
-      // a refused join takes the brought copy back out: no room is ever kept in two workspaces' walls
-      try { join = planJoinHouse(runtime.getSnapshot().current!, runtime.getSnapshot().outputs as never, registry, bring.tool, { component: r.component, port: r.port, urn: r.urn, id: r.id }); }
-      catch (e) { runtime.undo(); await runtime.idle(); await runtime.openWorkspace(src.workspace.id); throw e; }
+      let bringId = '';
+      try {
+        const target = runtime.getSnapshot().current!;
+        for (const c of [...Object.values(src.components), ...Object.values(target.components)]) await registry.get(c.component.type.id)?.loadCommands?.();
+        const bring = planBringRoom(src, target, tool);
+        bringId = runtime.transact(t('room.join.bring', { room, from }), bring.commands as never);
+        await runtime.idle();
+        const join = planJoinHouse(runtime.getSnapshot().current!, runtime.getSnapshot().outputs as never, registry, bring.tool, { component: r.component, port: r.port, urn: r.urn, id: r.id });
+        runtime.transact(t('room.join.done', { room, source: r.name }), join.commands as never);
+        broughtTool = bring.tool;
+      } catch (e) {
+        // anything refused after the switch takes the copy back out and returns to the room: nothing is kept twice
+        if (bringId && runtime.getSnapshot().undo.at(-1)?.id === bringId) { runtime.undo(); await runtime.idle(); }
+        await runtime.openWorkspace(src.workspace.id);
+        throw e;
+      }
       const text = t('room.join.done', { room, source: r.name });
-      runtime.transact(text, join.commands as never);
       toast({ text: `${text}. ${t('room.join.oldWs', { from })}` });
       onDone();
-      navigate(R.component(ws, bring.tool));
+      navigate(R.component(ws, broughtTool));
     } catch (e) { const m = (e as Error).message; toast({ text: m.startsWith('room.join.') ? t(m as StringKey) : m, tone: 'danger' }); }
     finally { setBusy(false); }
   };

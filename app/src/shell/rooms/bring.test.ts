@@ -40,7 +40,15 @@ describe('bring a room from another workspace into the house', () => {
     await rt.idle();
     const src = await rt.readWorkspace(room);
     expect(roomItems(src.state, p.tool)).toEqual(expect.arrayContaining([p.tool, p.plan]));
+    // the house Catalog keeps its own entries: only what it lacks comes from the room
+    const libPart = (st: { components: Record<string, { parts: Record<string, unknown> }> }, id: string) => Object.values(st.components[id].parts)[0] as { products: { id: string; name?: string }[] };
+    const srcLib = Object.values(src.state.components).find(c => c.component.type.id === 'myhouse.library')!;
+    const shared = libPart(src.state as never, srcLib.component.id).products[0];
+    rt.transact('House product', [{ type: 'library.import', target: `${house}/catalog`, payload: { library: { products: [{ ...shared, name: 'House own name' }] }, mode: 'merge' } }] as never);
+    await rt.idle();
     const bring = planBringRoom(src.state, rt.getSnapshot().current!, p.tool);
+    const imported = (bring.commands.find(c => c.type === 'library.import')?.payload as { library: { products: { id: string }[] } }).library.products;
+    expect(imported.some(x => x.id === shared.id)).toBe(false);
     expect(bring.commands.filter(c => c.type === 'core.createComponent' && (c.payload as { type: string }).type === 'myhouse.library')).toEqual([]);   // one Catalog
     rt.transact('Bring', bring.commands as never);
     await rt.idle();

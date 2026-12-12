@@ -5,17 +5,23 @@
 // house" (join.ts), which moves everything onto the house room and bins the room's own walls. The room's old workspace
 // is left untouched (nothing is deleted without the person); the dialog says it can be deleted afterwards.
 import type { ComponentId, Json, ProjectState } from '../../core/model';
+import type { ProjectRuntime } from '../../core/runtime';
+import type { TypeRegistry as Registry } from '../../sdk/plugin';
+import { roomsOf } from '../typeTemplates';
 import { ROOM_SETTINGS, roomSettingsOf } from './plan';
 
 type Cmd = { type: string; target: string; payload: Json };
 export interface BringPlan { commands: Cmd[]; tool: ComponentId; brought: ComponentId[] }
 
-const idOf = (c: unknown) => (typeof c === 'string' ? c.split('/').pop()! : (c as { id?: string })?.id ?? '');
+const refOf = (c: unknown) => (typeof c === 'string' ? c : (c as { id?: string })?.id ?? '');
+/** A connector source as a local item id; a source in another workspace is never part of the room (''). */
+const localId = (ws: string) => (c: unknown) => { const r = refOf(c); return !r.includes('/') ? r : r.startsWith(`${ws}/`) ? r.slice(ws.length + 1) : ''; };
 const live = (s: ProjectState) => Object.values(s.components).filter(c => !c.component.lifecycle.deleted);
 
 /** Which items of `src` belong to the room of `tool`: the tool, its own floor plan, the items in its folder, and every
  *  item that reads only from those (its 3D views). Catalogs are not brought when the house has one. */
 export function roomItems(src: ProjectState, tool: ComponentId): ComponentId[] {
+  const idOf = localId(src.workspace.id);
   const lc = src.components[tool]?.component;
   if (!lc) return [];
   const own = roomSettingsOf(lc.settings)?.plan;
@@ -33,7 +39,7 @@ export function roomItems(src: ProjectState, tool: ComponentId): ComponentId[] {
 }
 
 export function planBringRoom(src: ProjectState, target: ProjectState, tool: ComponentId): BringPlan {
-  const items = roomItems(src, tool);
+  const items = roomItems(src, tool), idOf = localId(src.workspace.id);
   if (!items.length) throw new Error('room.join.errNoOwn');
   const sws = src.workspace.id, tws = target.workspace.id;
   const taken = new Set(Object.keys(target.components));
@@ -47,8 +53,12 @@ export function planBringRoom(src: ProjectState, target: ProjectState, tool: Com
   for (const l of srcLibs) {
     if (tgtLib) {
       libMap.set(l.component.id, tgtLib);
-      const lib = Object.values(l.parts)[0];
-      if (lib) commands.push({ type: 'library.import', target: `${tws}/${tgtLib}`, payload: { library: lib as Json, mode: 'merge' } as Json });
+      // only what the house Catalog lacks: the house's own entries (prices, edits) are never overwritten
+      const lib = Object.values(l.parts)[0] as Record<string, unknown> | undefined;
+      const have = (Object.values(target.components[tgtLib].parts)[0] ?? {}) as Record<string, unknown>;
+      const missing = lib && Object.fromEntries(Object.entries(lib).map(([k, v]) => [k, Array.isArray(v) && Array.isArray(have[k])
+        ? v.filter(x => !(have[k] as { id?: string }[]).some(h => h?.id === (x as { id?: string })?.id)) : v]));
+      if (missing) commands.push({ type: 'library.import', target: `${tws}/${tgtLib}`, payload: { library: missing as Json, mode: 'merge' } as Json });
     } else {
       let n = l.component.id; for (let i = 2; taken.has(n); i++) n = `${l.component.id}-${i}`; taken.add(n);
       map.set(l.component.id, n); libMap.set(l.component.id, n); items.push(l.component.id);
@@ -80,4 +90,20 @@ export function planBringRoom(src: ProjectState, target: ProjectState, tool: Com
   }
   // folder, then the Catalog merge (before items that read it), then the items and their connections
   return { commands: [...commands, ...create, ...connect], tool: map.get(tool)!, brought: items.map(i => map.get(i)!) };
+}
+
+/** House rooms of a workspace a room can join: rooms on its floor plans, not another room's own walls. */
+export function houseRoomsOf(state: ProjectState, outputs: Record<string, Record<string, unknown>>, registry: Registry) {
+  const owns = new Set(Object.values(state.components).map(c => roomSettingsOf(c.component.settings)?.plan).filter(Boolean));
+  return roomsOf(state, outputs as never, registry).filter(x => !owns.has(x.urn.split('#')[0].split('/').pop()) && !roomSettingsOf(state.components[x.component]?.component.settings));
+}
+
+/** Does any of these workspaces hold a house room to join? (offer "Join the house" only then; read once per workspace) */
+const seen = new Map<string, Promise<boolean>>();
+export async function anyHouseRooms(runtime: ProjectRuntime, registry: Registry, ws: string[]): Promise<boolean> {
+  for (const id of ws) {
+    if (!seen.has(id)) seen.set(id, runtime.readWorkspace(id).then(r => houseRoomsOf(r.state, r.outputs, registry).length > 0, () => false));
+    if (await seen.get(id)) return true;
+  }
+  return false;
 }

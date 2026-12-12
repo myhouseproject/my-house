@@ -212,6 +212,17 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const pane: PaneId | null = paneOpen ? lastPane : null;
   useEffect(() => { if (params.pane) openPane(params.pane); }, [params.pane]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (params.dialog) setDialog(params.dialog); }, [params.dialog]);
+  /** "Join the house" across workspaces: offered only when another workspace really has a house room (read lazily). */
+  const [otherHouse, setOtherHouse] = useState(false);
+  const otherWs = snap.workspaces.filter(w => w.id !== ws && w.kind === 'house').map(w => w.id).join(',');
+  const ownPlan = roomSettingsOf(lc?.component.settings)?.plan;
+  useEffect(() => {
+    setOtherHouse(false);
+    if (!ownPlan || !otherWs) return;
+    let live = true;
+    void import('../rooms/bring').then(m => m.anyHouseRooms(runtime, registry, otherWs.split(','))).then(v => { if (live) setOtherHouse(v); }, () => undefined);
+    return () => { live = false; };
+  }, [ws, id, ownPlan, otherWs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- keyboard: F focus mode, Esc leaves it (F6, Ctrl ., Alt F10 live in the frame) ----
   useEffect(() => {
@@ -323,7 +334,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   /** …and with walls drawn, while the house has rooms of its own: offer "Join the house" (no walls kept twice). */
   const roomJoin = !roomStart && !!roomPlan && !lockedTo(c.settings) && !!snap.current && snap.current.workspace.id === ws && !!snap.current.components[roomPlan] && !snap.current.components[roomPlan].component.lifecycle.deleted
     && (houseHasRooms(snap.current, snap.outputs as Record<string, Record<string, unknown> | undefined>, roomPlan)
-      || snap.workspaces.some(w => w.id !== ws && w.kind === 'house'));   // …or the house is in another workspace
+      || otherHouse);   // …or the house is in another workspace
   const plugin = registry.get(c.type.id);
   const status = params.at ? past?.result.statuses[c.id] : snap.statuses[c.id];
   const planned = !plugin || plugin.manifest.maturity === 'planned' || !!c.lifecycle.planned;
