@@ -115,7 +115,15 @@ export function nextId(sol: PlanSolution, prefix: string, taken: Iterable<string
   const used = new Set([...sol.walls.map(w => w.id), ...sol.openings.map(o => o.id), ...sol.rooms.map(r => r.id), ...sol.frozen.map(f => f.id), ...taken]);
   for (let i = 1; ; i++) { const id = prefix + (prefix === 'R' ? String(i).padStart(2, '0') : i); if (!used.has(id)) return id; }
 }
-export const nextRoomNumber = (sol: PlanSolution) => sol.rooms.reduce((m, r) => Math.max(m, r.number), 0) + 1;
+/** Usability round 6: rooms are numbered per storey – 1, 2 … on the ground floor, 101, 102 … on L1, 201 … on L2. */
+export const storeyBase = (levelId: string | undefined) => { const n = Number(/^L(\d+)$/.exec(levelId ?? '')?.[1] ?? 0); return n >= 1 ? n * 100 : 0; };
+export const nextRoomNumber = (sol: PlanSolution) => sol.rooms.reduce((m, r) => Math.max(m, r.number), storeyBase(sol.level.id)) + 1;
+/** Room id that matches its number (R01, R101) when free, else the next free R-id. */
+export const roomIdFor = (sol: PlanSolution, number: number, taken: Iterable<string> = []) => {
+  const used = new Set([...sol.rooms.map(r => r.id), ...taken]), id = `R${String(number).padStart(2, '0')}`;
+  if (!used.has(id)) return id;
+  let k = number + 1; while (used.has(`R${String(k).padStart(2, '0')}`)) k++; return `R${String(k).padStart(2, '0')}`;
+};
 
 export function faceRefFor(w: SolvedWall, side: -1 | 1, face: 'core' | 'finish' | 'axis' = 'core'): FaceRef { return { wall: w.id, side, face }; }
 

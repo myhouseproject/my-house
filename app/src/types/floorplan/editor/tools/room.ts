@@ -5,7 +5,7 @@ import type { DItem, PointerInfo, Pt, Tool, ValueField } from '../../../../sdk/u
 import { parseNumber, pointInPolygon, rpt } from '../../../../sdk/ui';
 import { fmtNum } from '../../../../sdk';
 import { regionAt, type Region } from '../loops';
-import { nextId, nextRoomNumber } from '../plan';
+import { nextRoomNumber, roomIdFor } from '../plan';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
 
@@ -36,8 +36,8 @@ export class RoomTool implements Tool {
     const h = this.hover!;
     if (h.inside) { this.ctx.select([h.inside]); return; }
     if (!h.region?.closed) { this.ctx.notify(T(this.ctx)('Kliknij wewnątrz obszaru zamkniętego ścianami.', 'Click inside an area closed by walls.')); return; }
-    const s = this.ctx.sol(), id = nextId(s, 'R', this.created), number = Math.max(nextRoomNumber(s), ...this.created.map(c => Number(c.slice(1)) + 1));
-    const name = this.ctx.options().roomName || T(this.ctx)('Pomieszczenie', 'Room');
+    const s = this.ctx.sol(), number = Math.max(nextRoomNumber(s), ...this.created.map(c => Number(c.slice(1)) + 1)), id = roomIdFor(s, number, this.created);
+    const name = this.ctx.options().roomName || 'Room';
     this.created.push(id);
     this.ctx.emit({ type: 'floorplan.addRoom', payload: { id, number, name, seed: rpt(p.world) } });
     this.last = { id, number, name };
