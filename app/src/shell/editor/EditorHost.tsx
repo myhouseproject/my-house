@@ -11,7 +11,7 @@ import { check as checkStep, issueOf, scopedStep } from '../undoScope';
 import { notifier, notify } from '../notify/notify';
 import { PartBanner } from '../notify/PartBanner';
 import { ownCopyCommand, sharedOf } from '../share/mark';
-import { lockedName as lockedNameOf, lockedTo, planIsEmpty, roomSettingsOf, unlockCommand } from '../rooms/plan';
+import { lockedName as lockedNameOf, lockedTo, houseHasRooms, planIsEmpty, roomSettingsOf, unlockCommand } from '../rooms/plan';
 import { decidePart } from './v2/partDecision';
 import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -320,6 +320,9 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   /** A room on its own floor with nothing drawn yet: offer its start view (shell/rooms). */
   const roomPlan = roomSettingsOf(c.settings)?.plan;
   const roomStart = !!roomPlan && !!snap.current && snap.current.workspace.id === ws && planIsEmpty(snap.current, roomPlan);
+  /** …and with walls drawn, while the house has rooms of its own: offer "Join the house" (no walls kept twice). */
+  const roomJoin = !roomStart && !!roomPlan && !lockedTo(c.settings) && !!snap.current && snap.current.workspace.id === ws && !!snap.current.components[roomPlan] && !snap.current.components[roomPlan].component.lifecycle.deleted
+    && houseHasRooms(snap.current, snap.outputs as Record<string, Record<string, unknown> | undefined>, roomPlan);
   const plugin = registry.get(c.type.id);
   const status = params.at ? past?.result.statuses[c.id] : snap.statuses[c.id];
   const planned = !plugin || plugin.manifest.maturity === 'planned' || !!c.lifecycle.planned;
@@ -575,6 +578,11 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     {!readOnly && !secondary && roomStart && dialog !== 'room' && (
       <div className="ev2-banner" role="note" data-testid="room-start-banner">
         <Banner tone="accent" glyph="▭" action={<Button size="sm" variant="primary" onClick={() => setDialog('room')}>{t('room.bannerBtn')}</Button>}>{t('room.banner')}</Banner>
+      </div>
+    )}
+    {!readOnly && !secondary && roomJoin && dialog !== 'room' && (
+      <div className="ev2-banner" role="note" data-testid="room-join-banner">
+        <Banner tone="accent" glyph="⌂" action={<Button size="sm" variant="primary" data-testid="room-join-open" onClick={() => setDialog('room')}>{t('room.join.btn')}</Button>}>{t('room.join.banner')}</Banner>
       </div>
     )}
     {!readOnly && missing.length > 0 && !planned && !roomStart && (
