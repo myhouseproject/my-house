@@ -83,7 +83,8 @@ export default function BathroomEditor(props: EditorProps) {
     const surfaceUrns = surfacePayload?.surfaces?.filter(x => x.room === room.urn || (!!level && lastSeg(x.room) === room.id && x.room.includes(`/${level.component}`))).map(x => x.urn);
     const folder = component.component.folder;
     const plan = planBathroomFitOut(project, { room: room.id, roomUrn: room.urn, rooms, level, surfaces, ...(surfaceUrns?.length ? { surfaceUrns } : {}), products: firstOfType('myhouse.library', 'products'), locale: 'en', bathroom: component.component.id, ...(folder ? { folder } : {}) });
-    transact(plan.label, plan.commands);
+    // a failed change is shown by the host; never also claim the set was made (round 8 tester saw both)
+    if (!transact(plan.label, plan.commands)) return;
     // usability round 3: name every item the set added (testers asked for 3 items and found 11)
     const made = plan.commands.filter(c => c.type === 'core.createComponent').map(c => (c.payload as { name?: string }).name).filter(Boolean);
     frame?.report?.(`Bathroom set created – ${made.length} items added: ${made.join(', ')}.`, { undo: true });

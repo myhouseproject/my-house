@@ -20,7 +20,7 @@ import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
-import { catalogWiring, hasRoomFor, kindForTool, planNewRoom, roomInputOf, surfacesWiring, type RoomSource } from './rooms/plan';
+import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, sameRoomTool, placementsWiring, planNewRoom, roomInputOf, surfacesWiring, type RoomSource } from './rooms/plan';
 import { roomsOf } from './typeTemplates';
 import type { StringKey } from './i18n';
 
@@ -85,10 +85,14 @@ export function NewComponentSheet() {
     setType(id);
     setStartMode(pl.manifest.capabilities.some(c => c === 'editor2d' || c === 'editor3d') ? 'draw' : 'form');
     const ch: Choice = {};
+    const ri = roomInputOf(registry, id), inRoom = !!ri;
     let usedSource = false;
     for (const p of pl.manifest.ports.inputs) {
       if (preset?.source && !usedSource && contractsCompatible(preset.source.contract, p.contract)) { ch[p.name] = `${preset.source.component}::${preset.source.port}`; usedSource = true; continue; }
-      const cs = candidates(p);
+      // an item that stands in a room never reads another room's tool by default (Pro can still pick one)
+      const roomsFrom = ri && ch[ri.name] ? ch[ri.name].split('::')[0] : undefined;
+      const cs = candidates(p).filter(c => !inRoom || !snap.current || !isRoomTool(snap.current, registry, c.comp)
+        || sameRoomTool(snap.current, registry, snap.outputs as never, c.comp, roomsFrom));
       const suggested = pl.manifest.suggestedSources?.find(x => x.port === p.name);
       const bySuggestion = suggested ? cs.filter(c => live.find(l => l.component.id === c.comp)?.component.type.id === suggested.fromType && c.value.endsWith('::' + suggested.fromPort)) : [];
       ch[p.name] = bySuggestion.length === 1 ? bySuggestion[0].value : cs.length === 1 ? cs[0].value : '';
@@ -169,6 +173,9 @@ export function NewComponentSheet() {
       // tiles lie on the drawn walls: a 3D model of the floor plans gives them the surfaces (no room typed twice)
       { const st = runtime.getSnapshot().current, cmds = st ? surfacesWiring(st, registry, id, type, t('new.houseModel')) : [];
         if (cmds.length) runtime.transact(t('new.surfacesLinked'), cmds as never); }
+      // what it places shows on the floor plan of its room (the house plan, not only the item's own view)
+      { const st = runtime.getSnapshot().current, cmds = st ? placementsWiring(st, registry, id, type) : [];
+        if (cmds.length) runtime.transact(t('new.onPlan'), cmds as never); }
       if (preset.consumer) {
         const out = plugin.manifest.ports.outputs.find(o => contractsCompatible(o.contract, preset.consumer!.contract));
         const req = { target: { component: preset.consumer.component, port: preset.consumer.port }, source: { component: id, port: out?.name ?? '' } };
