@@ -1,12 +1,12 @@
-// Ribbon (ux-v2 spec §4.2, mockup Plan.dc.html): ONE 40 px row (host-canvas density, E02-F01-S02 – like the Office
-// simplified ribbon / the Fabric command bar): the tablist of ≤ 3 task tabs, then the active tab's commands as one
-// toolbar (roving tabindex, the tabpanel), the trailing command, Undo / Redo and Basic | Pro on the right. Commands
+// Ribbon (ux-v2 spec §4.2; owner feedback 2026-12-12): like the Office simplified ribbon / the Fabric command bar –
+// a row of tabs (Home · the item's own tabs · Review · View · Item, see ./ribbonLayout) with Undo / Redo on the right,
+// and under it the active tab's commands as one toolbar (roving tabindex, the tabpanel) and the trailing command. Commands
 // always show icon + label; tools show their letter (aria-keyshortcuts). When the row is too narrow it wraps (reflow);
 // below 1360 px of ribbon width the tool letters and the Undo / Redo words are hidden first (they stay in the tooltip
 // and in the accessible name / aria-keyshortcuts).
 import { useId, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ChromeCommand, ChromeTab } from '../../../sdk/chrome';
-import { Icon, I, Segmented, cx, rovingIndex } from '../../../sdk/ui/kit';
+import { Icon, I, cx, rovingIndex } from '../../../sdk/ui/kit';
 import { CommandButton, tx, useRoving, type Locale } from './common';
 
 export interface RibbonV2Props {
@@ -15,11 +15,9 @@ export interface RibbonV2Props {
   onTab(id: string): void;
   trailing?: ChromeCommand[];
   locale: Locale;
-  mode: 'basic' | 'pro';
-  onMode(m: 'basic' | 'pro'): void;
   undo: { run(): void; reason?: string };
   redo: { run(): void; reason?: string };
-  labels: { ribbon: string; tabs: string; mode: string; basic: string; pro: string; undo: string; redo: string; undoRedo: string };
+  labels: { ribbon: string; tabs: string; undo: string; redo: string; undoRedo: string };
 }
 
 export function CommandRow({ commands, label, locale, className }: { commands: ChromeCommand[]; label: string; locale: Locale; className?: string }) {
@@ -35,7 +33,7 @@ export function CommandRow({ commands, label, locale, className }: { commands: C
   );
 }
 
-export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMode, undo, redo, labels }: RibbonV2Props) {
+export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, undo, redo, labels }: RibbonV2Props) {
   const uid = useId();
   const T = tx(locale);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -62,22 +60,11 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
       ))}
     </div>
   );
-  // nothing to show on the command band (no tabs, no trailing command): one slim row – Undo / Redo stay at the
-  // ribbon's right next to Basic | Pro, no empty band (m-n)
-  if (!tabs.length && !(trailing && trailing.length)) {
-    return (
-      <div className="ev2-ribbon is-slim" role="region" aria-label={labels.ribbon} data-f6-region="ribbon">
-        <div className="ev2-ribbon__bar">
-          <span className="ds-grow" />
-          {histBar}
-          <Segmented size="sm" label={labels.mode} value={mode} onChange={onMode} options={[{ value: 'basic', label: labels.basic }, { value: 'pro', label: labels.pro }]} />
-        </div>
-      </div>
-    );
-  }
+  // owner feedback 2026-12-12 (Office / Fabric): two rows – the tabs (with Undo / Redo at their right, like Office's
+  // quick access) on top, the active tab's commands below. Basic | Pro lives in the View tab (host, ./ribbonLayout).
   return (
     <div className="ev2-ribbon" role="region" aria-label={labels.ribbon} data-f6-region="ribbon">
-      <div className="ev2-ribbon__bar">
+      <div className="ev2-ribbon__tabs">
         {tabs.length > 0 && (
           <div ref={tabsRef} role="tablist" aria-label={labels.tabs} className="ev2-tablist" onKeyDown={onTabKey}>
             {tabs.map(t => (
@@ -88,14 +75,18 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, mode, onMod
             ))}
           </div>
         )}
-        <div className="ev2-ribbon__row" {...(cur ? { id: panelId, role: 'tabpanel', 'aria-labelledby': `${uid}-tab-${cur.id}` } : {})}>
-          {cur && <CommandRow commands={cur.commands} label={T(cur.label)} locale={locale} />}
-          <span className="ds-grow" />
-          {trailing && trailing.length > 0 && <CommandRow commands={trailing} label={T(trailing[0].label)} locale={locale} className="ev2-trailing" />}
-          {histBar}
-        </div>
-        <Segmented size="sm" label={labels.mode} value={mode} onChange={onMode} options={[{ value: 'basic', label: labels.basic }, { value: 'pro', label: labels.pro }]} />
+        <span className="ds-grow" />
+        {histBar}
       </div>
+      {(cur || (trailing && trailing.length > 0)) && (
+        <div className="ev2-ribbon__bar">
+          <div className="ev2-ribbon__row" {...(cur ? { id: panelId, role: 'tabpanel', 'aria-labelledby': `${uid}-tab-${cur.id}` } : {})}>
+            {cur && <CommandRow commands={cur.commands} label={T(cur.label)} locale={locale} />}
+            <span className="ds-grow" />
+            {trailing && trailing.length > 0 && <CommandRow commands={trailing} label={T(trailing[0].label)} locale={locale} className="ev2-trailing" />}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -170,8 +170,8 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
           if (e.defaultPrevented) focusCanvas();
         }}>
         <RibbonV2 tabs={chrome.tabs} activeTab={p.activeTab} onTab={p.onTab} trailing={chrome.trailing} locale={locale}
-          mode={p.mode} onMode={p.onMode} undo={p.undo} redo={p.redo}
-          labels={{ ribbon: t('ed2.ribbon'), tabs: t('ed2.ribbonTabs'), mode: t('ed2.mode'), basic: t('ed2.basic'), pro: t('ed2.pro'), undo: t('ed2.undo'), redo: t('ed2.redo'), undoRedo: t('ed2.undoRedo') }} />
+          undo={p.undo} redo={p.redo}
+          labels={{ ribbon: t('ed2.ribbon'), tabs: t('ed2.ribbonTabs'), undo: t('ed2.undo'), redo: t('ed2.redo'), undoRedo: t('ed2.undoRedo') }} />
         </div>
       )}
       {p.banners}

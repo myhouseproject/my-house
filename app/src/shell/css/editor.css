@@ -121,13 +121,13 @@
    shell's top bar / rail. Mockup: Plan.dc.html.
    ===================================================================================================================== */
 .ev2 { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--canvas); }
-/* ribbon: ONE row (host-canvas density, E02-F01-S02): tabs | commands … trailing · Undo Redo · Basic|Pro.
-   It wraps (reflow, 320 px) when it does not fit; the tool letters and the Undo / Redo words give way first. */
+/* ribbon (Office simplified ribbon / Fabric command bar): a tab row (tabs … Undo Redo) over a command row.
+   The command row wraps (reflow, 320 px) when it does not fit; the tool letters and the Undo / Redo words give way first. */
 .ev2-ribbon { flex: none; background: var(--surface); border-bottom: 1px solid var(--line); container: ev2-ribbon / inline-size; }
 .ev2-ribbon__bar { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--s-2); min-height: calc(var(--ribbon-h) - 1px); padding: 0 var(--s-2) 0 var(--s-1); }
-.ev2-tablist { display: flex; align-self: stretch; gap: 0; }
-.ev2-tablist::after { content: ''; width: 1px; margin: 10px 0 10px var(--s-1); background: var(--line-strong); }
-.ev2-tab { min-height: calc(var(--ribbon-h) - 1px); padding: 0 12px; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink-2); cursor: pointer; border-radius: var(--radius-control); }
+.ev2-ribbon__tabs { display: flex; align-items: center; gap: 0 var(--s-2); min-height: var(--ribbon-tabs-h); padding: 0 var(--s-2) 0 var(--s-1); border-bottom: 1px solid var(--line-subtle, var(--line)); flex-wrap: wrap; }
+.ev2-tablist { display: flex; align-self: stretch; gap: 0; flex-wrap: wrap; }
+.ev2-tab { min-height: var(--ribbon-tabs-h); padding: 0 12px; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink-2); cursor: pointer; border-radius: var(--radius-control); }
 .ev2-tab:hover { background: var(--surface-muted); }
 .ev2-tab.is-active { color: var(--accent-strong); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); border-radius: var(--radius-control) var(--radius-control) 0 0; }
 .ev2-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
@@ -205,7 +205,6 @@
 
 .ev2.is-focus .ev2-body { background: var(--surface); }
 @media (max-width: 1023px) { .ev2-status__fact:not(:last-child) { display: none; } }
-@media (max-width: 767px) { .ev2-ribbon__bar .ds-seg { margin-left: auto; } }
 .ev2-status .is-warning { color: var(--warning-fg); } .ev2-status .is-danger { color: var(--danger-fg); } .ev2-status .is-success { color: var(--success-fg); }
 
 /* ---- host-canvas density (E02-F01-S02 / E02-F06-S05): while an editor is open the rail shows icons only (48 px);
