@@ -34,7 +34,7 @@ export function shoppingRows(quantities: QuantitiesIn[], located: Located[], pro
   for (const l of located) if (l.room.includes('#')) { const k = short(l.room), v = fullRooms.get(k) ?? []; if (!v.includes(l.room)) fullRooms.set(k, [...v, l.room]); }
   const norm = (room: string) => (room && !room.includes('#') && fullRooms.get(room)?.length === 1 ? fullRooms.get(room)![0] : room);
   const placed = new Map(located.map(l => [l.urn, norm(l.room)]));
-  const roomOf = { get: (u: string) => placed.get(u) ?? rooms.find(r => short(u).startsWith(`${short(r)}.`) || short(u) === short(r)) ?? (rooms.length === 1 ? rooms[0] : undefined) };
+  const roomOf = { get: (u: string) => placed.get(u) ?? rooms.find(r => { const b = u.includes('#') ? r : short(r); return u === b || u.startsWith(`${b}.`); }) ?? (rooms.length === 1 ? rooms[0] : undefined) };
   const find = (id?: string) => (id ? products.find(p => p.urn === id || p.id === id || p.urn.endsWith(`#${id}`) || p.urn.endsWith(`/${id}`)) : undefined);
   const rows: Row[] = [];
   quantities.forEach((q, qi) => {
