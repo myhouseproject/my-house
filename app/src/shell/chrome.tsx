@@ -121,7 +121,9 @@ const setRailPref = (v: boolean) => { railPref = v; try { localStorage.setItem(R
  *  collapsed (the canvas needs the room); once picked, the choice holds everywhere, kept on this device. */
 export function useRailOpen(editor: boolean): [boolean, (v: boolean) => void] {
   const v = useSyncExternalStore(f => { railSubs.add(f); return () => railSubs.delete(f); }, () => railPref, () => null);
-  return [v === null ? !editor : v, setRailPref];
+  // no choice yet: expanded on pages of a wide window (below 1024 px the compact rail as before), collapsed in editors
+  const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 1024px)').matches : true;
+  return [v === null ? !editor && wide : v, setRailPref];
 }
 /** The sidebar's one rule (usability round 1, 2026-12-11): it shows WHAT you work on – Home, Workspaces and, beneath
  *  Workspaces, the open workspace with ALL its items by name, in a stable order. It never adds, drops or reorders items
@@ -141,7 +143,7 @@ export function railItems(cur: { components: Record<string, { component: Compone
   for (const c of sorted) {
     if (memberIds.has(c.id)) continue;
     out.push(c);
-    for (const m of own.get(c.id) ?? []) { const mc = sorted.find(x => x.id === m); if (mc) out.push(mc); }
+    for (const m of own.get(c.id) ?? []) { const mc = sorted.find(x => x.id === m); if (mc && !out.includes(mc)) out.push(mc); }
   }
   return out.concat(sorted.filter(c => !out.includes(c)));
 }
@@ -161,6 +163,13 @@ export function railMembers(cur: { components: Record<string, { component: Compo
       if (ids.length) out.set(c.id, [...new Set([...(out.get(c.id) ?? []), ...ids])]);
     }
   }
+  // a member listed by two sets (two fit-outs sharing a room sheet) belongs to the first set only
+  const taken = new Set<string>();
+  for (const id of [...out.keys()].sort()) {
+    const ms = out.get(id)!.filter(m => !taken.has(m) && !out.has(m));
+    ms.forEach(m => taken.add(m));
+    if (ms.length) out.set(id, ms); else out.delete(id);
+  }
   return out;
 }
 
@@ -174,6 +183,9 @@ export function Rail() {
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const openId = route.page === 'component' ? route.id : '';
   const openSets = new Set([...members.entries()].filter(([id, ms]) => folded[id] === false || (folded[id] === undefined && (ms.includes(openId))) ).map(([id]) => id));
+  const ownerOf = (id: string) => [...members.entries()].find(([, ms]) => ms.includes(id))?.[0];
+  // the rows on screen (folded members left out): Alt 1…5 and their hints count these
+  const visible = items.filter(c => { const o = ownerOf(c.id); return !o || openSets.has(o); });
   const { switchTo, promptEl } = useOpenParts();
   const [ctx, setCtx] = useState<{ id: string; name: string; x: number; y: number; el: HTMLElement } | null>(null);
   const [peek, setPeek] = useRailOpen(route.page === 'component');
@@ -186,7 +198,7 @@ export function Rail() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^[1-5]$/.test(e.key)) {
-        const it = items[Number(e.key) - 1];
+        const it = visible[Number(e.key) - 1];
         if (it) { e.preventDefault(); go(it.id); }
       }
     };
@@ -216,11 +228,11 @@ export function Rail() {
           {item('project', <Icon d={I.workspaces} size={20} />, cur.workspace.name, href(R.ws(cur.workspace.id)), 'rail-project', { sr: `, ${t('rail.project')}` })}
           {items.map(c => {
             const key = 'part:' + c.id;
-            const setOf = [...members.entries()].find(([, ms]) => ms.includes(c.id))?.[0];
+            const setOf = ownerOf(c.id);
             if (setOf && !openSets.has(setOf)) return null;
             const ms = members.get(c.id);
             const st = partState(snap.statuses[c.id], snap.problems, c.id);
-            const n = items.indexOf(c) + 1;
+            const n = visible.indexOf(c) + 1;
             const link = item(key, <TypeIcon typeId={c.type.id} size={20} />, c.name, href(R.component(cur.workspace.id, c.id)), `rail-part-${c.id}`, {
               keys: n <= 5 ? `Alt+${n}` : undefined,
               sub: true,

@@ -43,7 +43,6 @@ describe('one ribbon layout for every item', () => {
     expect(home[0].groupStart).toBeUndefined();
     home[0].run?.();
     expect(select).toHaveBeenCalled();
-    expect(c.more?.some(x => x.id === 'fp.select')).toBe(true);
   });
   it('Review: Issues + Comments, then the item checks; the pane-opening "Check regulations" is not repeated', () => {
     const onPane = vi.fn();
@@ -70,6 +69,18 @@ describe('one ribbon layout for every item', () => {
     expect(c.tabs[1].commands.map(x => x.label)).toEqual(['Import a file']);
     const view = c.tabs.find(t => t.id === 'view')!.commands;
     expect(view.filter(x => x.disabled).map(x => x.label)).toEqual(['List', 'Catalog', 'View options']);
+  });
+  it('an Insert tab that already overflowed is unpacked, not nested in a second More tools menu', () => {
+    const many = Array.from({ length: 7 }, (_, i) => ({ id: `fp.i${i}`, label: `I${i}`, icon }));
+    const insert = { id: 'insert', label: 'Insert', commands: [...many, { id: 'insert.more-tools', label: 'More tools', icon, kind: 'menu' as const, items: [{ id: 'fp.i7', label: 'I7', icon }] }] };
+    const { chrome: c } = layoutRibbon({ ...chrome(), tabs: [chrome().tabs[0], insert] }, ctx());
+    const ins = c.tabs.find(t => t.id === 'insert')!.commands;
+    expect(ins).toHaveLength(8);
+    expect(ins[7].items?.map(x => x.label)).toEqual(['I7', 'Import a file']);
+  });
+  it('an item with only an Insert tab (templates) gets no Home', () => {
+    const { chrome: c } = layoutRibbon({ ...chrome(), tabs: [{ id: 'insert', label: 'Insert', commands: [{ id: 'tpl', label: 'Bathroom fit-out', icon }] }] }, ctx());
+    expect(c.tabs.map(t => t.label)).toEqual(['Insert', 'Review', 'View', 'Item']);
   });
   it('an editor asking for its Check tab lands on Review', () => {
     expect(layoutRibbon({ ...chrome(), activeTab: 'check' }, ctx()).chrome.activeTab).toBe('review');

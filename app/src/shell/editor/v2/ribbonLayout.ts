@@ -12,7 +12,7 @@
 //
 // Rules applied on the way:
 //   · no "Select" button: nothing is armed by default; clicking the armed tool again (or Esc) puts it down. The
-//     editor's own select command stays in Ctrl K and runs on that second click;
+//     editor's own select command (still in Ctrl K and on its key) runs on that second click;
 //   · commands that only opened a pane ("Check regulations", "Show remarks", "List everything") are not repeated –
 //     Review › Issues and View › Panels open them, the same everywhere;
 //   · the view bar's "View options ▾" moves into View as one menu (the view bar keeps level / room / view switches and zoom).
@@ -55,6 +55,11 @@ const ICON = {
 
 /** Commands of an editor's Check tab that only open a pane – Review › Issues and View › Panels replace them. */
 const PANE_OPENERS = new Set(['check', 'remarks', 'list', 'checkCalibration', 'checkDistances']);
+/** An overflow menu the host already made (enforceLimits) is opened back up before limits are applied again. */
+const unpack = (cmds: ChromeCommand[]): ChromeCommand[] => {
+  const last = cmds.at(-1);
+  return last?.kind === 'menu' && last.id.endsWith('.more-tools') ? [...cmds.slice(0, -1), ...(last.items ?? []).map(c => ({ ...c, groupStart: undefined }))] : cmds;
+};
 const isSelect = (c: ChromeCommand) => c.kind === 'tool' && (c.action === 'tool.select' || tidOf(c.id) === 'select');
 
 export interface RibbonLayout { chrome: EditorChrome; homeTab: string }
@@ -70,18 +75,20 @@ export function layoutRibbon(c: EditorChrome, x: RibbonContext): RibbonLayout {
     const out = cmds.filter(cm => !isSelect(cm)).map(cm => (cm.items ? { ...cm, items: cm.items.filter(i => !isSelect(i)).map(putDown) } : putDown(cm)));
     return out.map((cm, i) => (i === 0 && cm.groupStart ? { ...cm, groupStart: undefined } : cm));
   };
-  const tidied: ChromeTab[] = own.map((t, i) => ({ ...t, label: i === 0 ? x.labels.home : t.label, commands: tidy(t.commands) }));
-  // Insert is always the second tab (Office): the item's own Insert tab, or a host one; Import a file ends it
-  const insertAt = tidied.findIndex((t, i) => i > 0 && t.id === 'insert');
-  const insertOwn = insertAt > 0 ? tidied[insertAt].commands : [];
+  const tidied: ChromeTab[] = own.map((t, i) => ({ ...t, label: i === 0 && t.id !== 'insert' ? x.labels.home : t.label, commands: tidy(t.commands) }));
+  // Insert is always the second tab (Office): the item's own Insert tab, or a host one; Import a file ends it. An item
+  // whose only tab is Insert (planned types: the room templates) gets no Home.
+  const insertAt = tidied.findIndex(t => t.id === 'insert');
+  const insertOwn = insertAt >= 0 ? unpack(tidied[insertAt].commands) : [];
   const insertCmds: ChromeCommand[] = [
     ...insertOwn,
     ...x.insert.map((cm, i) => (i === 0 ? { ...cm, groupStart: true } : cm)),
   ];
+  const first = tidied.slice(0, 1).filter(t => t.id !== 'insert');
   const ownTabs: ChromeTab[] = [
-    ...tidied.slice(0, 1),
+    ...first,
     ...(insertCmds.length ? [{ id: 'insert', label: x.labels.insert, commands: withMoreTools('insert', insertCmds.map((cm, i) => (i === 0 ? { ...cm, groupStart: undefined } : cm)), x.labels.more) }] : []),
-    ...tidied.slice(1).filter((_, i) => i + 1 !== insertAt),
+    ...tidied.slice(1).filter(t => t.id !== 'insert'),
   ];
 
   const has = (p: PaneId) => x.panes.find(q => q.id === p);
@@ -95,7 +102,7 @@ export function layoutRibbon(c: EditorChrome, x: RibbonContext): RibbonLayout {
   const review: ChromeCommand[] = [
     ...paneCmd('check', ICON.issues, has('check')?.label, { id: 'review.issues', keywords: ['check', 'regulations', 'remarks', 'to fix', 'to consider', 'problems', 'warnings'] }),
     ...paneCmd('comments', ICON.comments, x.labels.comments, { id: 'review.comments' }),
-    ...(checkTab?.commands ?? []).filter(cm => !PANE_OPENERS.has(tidOf(cm.id))).map((cm, i) => (i === 0 ? { ...cm, groupStart: true } : cm)),
+    ...unpack(checkTab?.commands ?? []).filter(cm => !PANE_OPENERS.has(tidOf(cm.id))).map((cm, i) => (i === 0 ? { ...cm, groupStart: true } : cm)),
   ];
 
   const viewMenus = (c.viewBar?.items ?? []).filter(v => v.type === 'menu');
@@ -124,7 +131,7 @@ export function layoutRibbon(c: EditorChrome, x: RibbonContext): RibbonLayout {
   // an editor that asks for its Check tab (cladding's cut list) gets Review
   const activeTab = c.activeTab === 'check' ? 'review' : c.activeTab;
   return {
-    chrome: { ...c, tabs, viewBar, activeTab, more: [...(select ? [select] : []), ...(c.more ?? [])] },
+    chrome: { ...c, tabs, viewBar, activeTab },
     homeTab: ownTabs[0]?.id ?? tabs[0].id,
   };
 }

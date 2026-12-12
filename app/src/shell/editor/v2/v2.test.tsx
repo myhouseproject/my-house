@@ -31,6 +31,7 @@ function shallow<P>(C: (p: P) => ReactNode, props: P) {
     useRef: <T,>(v: T) => slot(() => ({ current: v }))[1], useId: () => slot(() => `:s${i}:`)[1],
     useMemo: <T,>(f: () => T) => f(), useCallback: <T,>(f: T) => f, useEffect: () => undefined, useLayoutEffect: () => undefined,
     useContext: (c: { _currentValue: unknown }) => c._currentValue,
+    useSyncExternalStore: <T,>(_s: unknown, get: () => T) => get(),
   };
   function render() { i = 0; const prev = internals.ReactCurrentDispatcher.current; internals.ReactCurrentDispatcher.current = dispatcher; try { tree = C(current); } finally { internals.ReactCurrentDispatcher.current = prev; } }
   render();

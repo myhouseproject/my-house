@@ -5,7 +5,7 @@
 // always show icon + label; tools show their letter (aria-keyshortcuts). When the row is too narrow it wraps (reflow);
 // below 1360 px of ribbon width the tool letters and the Undo / Redo words are hidden first (they stay in the tooltip
 // and in the accessible name / aria-keyshortcuts).
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useId, useRef, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ChromeCommand, ChromeTab } from '../../../sdk/chrome';
 import { Icon, I, cx, rovingIndex } from '../../../sdk/ui/kit';
 import { CommandButton, tx, useRoving, type Locale } from './common';
@@ -35,18 +35,21 @@ export function CommandRow({ commands, label, locale, className }: { commands: C
 }
 
 const COLLAPSE_KEY = 'myhouse.ribbonCollapsed';
-const readCollapsed = () => { try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; } };
+const subs = new Set<() => void>();
+let collapsedNow = (() => { try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; } })();
+const setCollapsed = (v: boolean) => { collapsedNow = v; try { localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0'); } catch { /* private mode */ } subs.forEach(f => f()); };
+// one Ctrl F1 handler for every ribbon (a split view shows two; they collapse together)
+const onCtrlF1 = (e: KeyboardEvent) => { if (e.key === 'F1' && (e.ctrlKey || e.metaKey) && !e.repeat && !e.defaultPrevented) { e.preventDefault(); setCollapsed(!collapsedNow); } };
+const subscribe = (f: () => void) => {
+  if (!subs.size && typeof addEventListener === 'function') addEventListener('keydown', onCtrlF1);
+  subs.add(f);
+  return () => { subs.delete(f); if (!subs.size && typeof removeEventListener === 'function') removeEventListener('keydown', onCtrlF1); };
+};
 
 export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, undo, redo, labels }: RibbonV2Props) {
   const uid = useId();
   // Office's "Collapse the ribbon" (Ctrl F1): only the tab row stays; a click on a tab brings the commands back
-  const [collapsed, setCollapsedState] = useState(readCollapsed);
-  const setCollapsed = (v: boolean) => { setCollapsedState(v); try { localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0'); } catch { /* private mode */ } };
-  const live = useRef(collapsed); live.current = collapsed;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'F1' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setCollapsed(!live.current); } };
-    addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey);
-  }, []);
+  const collapsed = useSyncExternalStore(subscribe, () => collapsedNow, () => false);
   const T = tx(locale);
   const tabsRef = useRef<HTMLDivElement>(null);
   const cur = tabs.find(t => t.id === activeTab) ?? tabs[0];
@@ -80,7 +83,7 @@ export function RibbonV2({ tabs, activeTab, onTab, trailing, locale, undo, redo,
         {tabs.length > 0 && (
           <div ref={tabsRef} role="tablist" aria-label={labels.tabs} className="ev2-tablist" onKeyDown={onTabKey}>
             {tabs.map(t => (
-              <button key={t.id} id={`${uid}-tab-${t.id}`} type="button" role="tab" aria-selected={t.id === cur?.id} aria-controls={panelId}
+              <button key={t.id} id={`${uid}-tab-${t.id}`} type="button" role="tab" aria-selected={t.id === cur?.id} aria-controls={collapsed ? undefined : panelId}
                 tabIndex={t.id === cur?.id ? 0 : -1} data-testid={`rtab-${t.id}`} className={cx('ev2-tab', t.id === cur?.id && 'is-active')} onClick={() => { onTab(t.id); if (collapsed) setCollapsed(false); }}>
                 {T(t.label)}
               </button>
