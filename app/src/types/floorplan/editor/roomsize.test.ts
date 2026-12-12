@@ -42,3 +42,12 @@ describe('wall numbering stays put when the first door goes in (usability round 
     expect(faces()).toEqual(before);
   });
 });
+
+describe('rooms are numbered per storey (usability round 6)', () => {
+  it('the first room on storey L1 is 101 / R101', () => {
+    const c = empty();
+    const sol = solveParts(c.parts, { level: 'L1' }).solution;
+    const cmds = roomBySizeCommands({ ...sol, level: { ...sol.level, id: 'L1' } }, { width: 3000, length: 3000, name: 'Bedroom', wallType: WALL_TYPES.find(t => t.kind === 'partition')! });
+    expect(cmds.at(-1)!.payload).toMatchObject({ id: 'R101', number: 101 });
+  });
+});

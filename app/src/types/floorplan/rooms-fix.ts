@@ -11,7 +11,7 @@ import { solveParts } from './plan-model';
 import { ROOMS, type Room2, type RoomsPart2 } from './model';
 
 type P = [number, number];
-const NEW_ROOM_NAME = 'Pomieszczenie';
+const NEW_ROOM_NAME = 'Room';   // English-first UI (usability round 6: testers got the Polish default in English screens)
 
 function inside(p: readonly number[], poly: readonly (readonly number[])[]): boolean {
   let c = false;
@@ -75,7 +75,8 @@ export function splitRooms(e: Edit, before: Readonly<Parts>): void {
   }
   const s2 = solveParts(withPart(mid, ROOMS, tmp), settings, undefined, { preview: true }).solution;
   const areaOf = (id: string) => s2.rooms.find(r => r.id === id)?.area_m2.v ?? 0;
-  let next = Math.max(0, ...e.pp.rooms.rooms.map(r => r.number)) + 1;
+  const lv = Number(/^L(\d+)$/.exec(e.levelId())?.[1] ?? 0);
+  let next = Math.max(lv >= 1 ? lv * 100 : 0, ...e.pp.rooms.rooms.map(r => r.number)) + 1;   // per storey (101 … on L1)
   for (const c of cands) {
     const room = e.room(c.room), oldSeed: P = [room.seed[0], room.seed[1]];
     const parts = c.pts.map(p => ({ p, area: areaOf(tmpId.get(p)!), self: false }));

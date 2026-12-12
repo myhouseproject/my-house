@@ -16,7 +16,7 @@ import type { ClaimInput, Param } from '../../../sdk';
 import { fmtNum } from '../../../sdk';
 import { ParamRow, ProvenanceGlyph, WhyButton, type Emitted } from '../../../sdk/ui';
 import { Button, FieldHeader, FieldList, FieldRow, Input, NumberField, PropsSection, RemarkCard, Select, StateView, type LengthUnit } from '../../../sdk/ui/kit';
-import { frame, kindIndex, openingOf, roomOf, wallOf } from './plan';
+import { frame, kindIndex, nextRoomNumber, openingOf, roomOf, wallOf } from './plan';
 import { OPENING_PRESETS, WALL_TYPES, typeDefOf } from './presets';
 import { U_MAX_EXTERIOR_WALL, wallU } from '../../../kernel/thermal';
 import { RoomHeightPanel, setHeightCommand } from './RoomHeight';
@@ -234,11 +234,12 @@ function layerField(p: PlanPropsInput, wall: string, l: LayerRow, ps: Record<str
 // ---------- opening ----------
 function OpeningProps(p: PlanPropsInput & { id: string }) {
   const { locale } = p, o = openingOf(p.sol, p.id)!, ps = p.params.get(o.id) ?? {};
-  const label = { along: 'Start along the wall', width: 'Width', sill: 'Sill', head: 'Head' } as const;
+  const label = { along: 'Start along the wall', width: 'Wall opening width', sill: 'Sill', head: 'Head' } as const;
   const field = (k: 'along' | 'width' | 'sill' | 'head') => {
     const pr = ps[k] ?? asParam(o[k]), src = p.sourceOf?.(o.id, k);
     return <NumberField key={k} label={label[k]} value={pr.value} unit={p.units} locale={locale} allowRelative={k === 'along'} readOnly={p.readOnly || !!src}
-      hint={src ? `From ${src.label}` : undefined} {...(k === 'width' ? { [FOCUS_ATTR]: 'main' } : {})}
+      // usability round 6: an "Interior door 80" showed width 900 with no word why – it is the hole in the wall
+      hint={src ? `From ${src.label}` : k === 'width' && o.kind === 'door' ? `The hole in the wall – the door itself is ${fmtNum(Math.max(0, pr.value - 100) / 10, locale)} cm (a door 80 needs a 90 opening).` : undefined} {...(k === 'width' ? { [FOCUS_ATTR]: 'main' } : {})}
       onCommit={(v, i) => p.emit(i.relative && k === 'along' ? { type: 'floorplan.moveOpening', payload: { opening: o.id, delta: v, expression: i.expression } } : { type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: i.expression } }, typedStatus(pr))} />;
   };
   return <>
@@ -303,7 +304,7 @@ function PartProps(p: PlanPropsInput) {
   const placeRoom = (q: (typeof free)[number]) => {
     const at = q.params?.map(String).find(s => s.startsWith('at/'))?.slice(3).split(',').map(Number);
     if (!at || at.length !== 2 || !at.every(Number.isFinite)) return undefined;
-    return () => emit({ type: 'floorplan.addRoom', payload: { number: Math.max(0, ...sol.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1, name: 'Room', seed: [at[0], at[1]] } });
+    return () => emit({ type: 'floorplan.addRoom', payload: { number: nextRoomNumber(sol), name: 'Room', seed: [at[0], at[1]] } });
   };
   return <>
     <StateView kind="nothing-selected" compact />

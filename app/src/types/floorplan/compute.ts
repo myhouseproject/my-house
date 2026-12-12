@@ -118,7 +118,8 @@ export function planProblems(ctx: Pick<ComputeContext, 'componentId' | 'workspac
   // Polish legacy line. Drawing-consistency remarks carry no `basis` (they are not regulations or good practice).
   const EN_PARAM: Record<string, string> = { 'oś': 'axis', 'grubość': 'thickness' };
   const enParam = (n: string) => EN_PARAM[n] ?? n.replace(/^warstwa /, 'layer ');
-  const nextNumber = Math.max(0, ...s.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1;
+  const lvN = Number(/^L(\d+)$/.exec(s.level.id)?.[1] ?? 0);   // rooms are numbered per storey (101 … on L1)
+  const nextNumber = Math.max(lvN >= 1 ? lvN * 100 : 0, ...s.rooms.map(r => Number((r as { number?: number }).number) || 0)) + 1;
   s.problems.forEach((p, i) => {
     const res = p.residual_mm !== undefined ? ` [${p.params?.join(', ')}]` : '';
     // two rooms in one outline: quick fix = delete the higher-numbered room (floorplan.deleteElements, undoable)

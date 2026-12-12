@@ -39,7 +39,7 @@ describe('rooms follow wall commands (same command → one undo)', () => {
     expect(sol(c0).rooms.find(r => r.id === 'R01')!.area_m2.v).toBeGreaterThan(50);
     const c = run(c0, 'floorplan.addWall', { kind: 'partition', type: 'DZ-12', a: [4000, 0], b: [4000, 8000] });   // the seed lies on the new wall
     const rooms = planParts(c.parts).rooms.rooms;
-    expect(rooms.map(r => [r.id, r.number, r.name])).toEqual([['R01', 1, 'Salon'], ['R02', 2, 'Pomieszczenie']]);
+    expect(rooms.map(r => [r.id, r.number, r.name])).toEqual([['R01', 1, 'Salon'], ['R02', 2, 'Room']]);
     expect(rooms[0].seed[0]).toBeGreaterThan(4060);                      // moved off the wall into the larger (east) part
     expect(rooms[1].seed[0]).toBeLessThan(3940);
     expect(codes(c)).not.toContain('room-no-face');
