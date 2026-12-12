@@ -94,6 +94,13 @@ describe('one owner of a product: "New product" goes into the Catalog', () => {
       expect(list.map(p => p.kind), kind).toEqual([kind]);
       if (['tile', 'stone', 'laminate', 'vinyl'].includes(kind)) expect([list[0].length_mm, list[0].width_mm], kind).toEqual([600, 300]);
     }
+    // a name that looks like another family does not change the kind (tags first)
+    for (const [kind, name] of [['primer', 'Grunt pod gips'], ['laminate', 'Lamele dąb']]) {
+      const cat = toCatalogProduct({ id: 'x', name, kind })!;
+      const list = productsOf({ minCut: { fraction: 1 / 3, mm: 200 }, kerf_mm: 3, products: [], surfaces: [], patterns: [], accepted: [] } as never,
+        { products: [{ connectorId: 'c', payload: { products: [{ ...cat, urn: 'w/lib#x' }] } }] });
+      expect(list[0].kind, name).toBe(kind);
+    }
     expect(kept.sort()).toEqual(['acoustic', 'cornice', 'layer', 'profile', 'veneer']);
   });
 });

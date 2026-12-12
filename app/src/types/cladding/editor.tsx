@@ -115,10 +115,13 @@ export default function CladdingEditor(props: EditorProps) {
   const addProduct = (p: Record<string, unknown>) => {
     if (readOnly) return;
     const label = `New product ${String(p.name)}`;
-    const lib = component.component.connectors.find(k => k.target.port === 'products' && props.project?.components[k.source.component]?.component.type.id === 'myhouse.library')?.source.component;
+    const k = component.component.connectors.find(x => x.target.port === 'products' && props.project?.components[x.source.component]?.component.type.id === 'myhouse.library');
+    const lib = k?.source.component;
     const cat = lib && props.dispatchTo ? toCatalogProduct(p as never) : undefined;
     if (!lib || !cat) { run('cladding.addProduct', p, label); return; }
-    const taken = new Set(ctx.products.map(x => x.id.split('#').pop()));
+    // every product of the Catalog (also furniture and ones a filter hides): putProduct replaces a product of the same id
+    const all = (props.outputOf?.(lib, k!.source.port) as { products?: { urn?: string; id?: string }[] } | undefined)?.products ?? [];
+    const taken = new Set([...ctx.products.map(x => x.id), ...all.map(x => x.urn ?? x.id ?? '')].map(x => x.split('#').pop()));
     let id = String(cat.id), n = 2; while (taken.has(id)) id = `${cat.id}-${n++}`;
     props.dispatchTo!(lib, 'library.putProduct', { ...cat, id }, { label });
   };
