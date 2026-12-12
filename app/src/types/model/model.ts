@@ -169,6 +169,8 @@ export interface SceneNode {
   id: string; pick: string; layer: 'structure' | 'openings' | 'finishes' | 'roof' | 'furniture'; material: string; geometry: SceneGeometry;
   element?: string; owner?: string; level?: string; kind?: SceneKind; materials?: string[]; status?: Status; transform?: number[];
   /** R2 additive (Scene3D@1.3 proposal): option membership (cladding option A/B/C of one option group). */
+  /** Additive (Scene3D@1.5.0): construction stage of the element; absent = the default of the node kind. */
+  stage?: string;
   option?: { group: string; id: string };
   /** R2 additive: product GLB (blob path) replacing the box placeholder; placeholder size (m, w/d/h). */
   model?: string; size?: P3;

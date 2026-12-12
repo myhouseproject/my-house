@@ -10,6 +10,8 @@
 // Performance: the declaration is rebuilt every render, but the host re-renders its chrome only when the visible
 // shape changes, and the canvas (<PlanCanvas>, memoised with stable callbacks) re-renders only when its display
 // lists, cursor or initial box change – never for a pane, tab, mode or status change.
+import { elementStage, inStage } from '../../../contracts/stages';
+import { useStageFilter } from '../../../sdk/stageFilter';
 import { libraryWallTypes } from '../plan-model';
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { PlanSolution, Status } from '../../../kernel/api';
@@ -237,19 +239,33 @@ export default function FloorplanEditor(props: EditorProps) {
   const [viewTick, setViewTick] = useState(0);
   const kBucket = 2 ** (Math.round(Math.log2(view.current.k) * 4) / 4);
   // Building item 4: the model's stairs on this storey (read-only here; edited in the building model)
+  // the stage slicer (top bar): elements outside the chosen construction stage are drawn faded; tiles and furniture
+  // (interior) only when the interior is shown
+  const stageF = useStageFilter();
+  const outOfStage = useMemo(() => {
+    if (!stageF) return undefined;
+    const hostKind = new Map(sol.walls.map(w => [w.id, w.kind]));
+    return new Set([...sol.walls.filter(w => !inStage(stageF, elementStage(w.kind, w.stage))).map(w => w.id),
+      ...sol.frozen.filter(f => !inStage(stageF, elementStage(f.kind))).map(f => f.id),
+      ...sol.openings.filter(o => !inStage(stageF, elementStage(o.kind, o.stage, hostKind.get(o.host)))).map(o => o.id)]);
+  }, [sol, stageF]);
+  // what the slicer fades cannot stay selected (Delete or a nudge would act on elements the user cannot see)
+  useEffect(() => { if (outOfStage?.size && selection.some(id => outOfStage.has(id))) select(selection.filter(id => !outOfStage.has(id))); }, [outOfStage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const interiorShown = inStage(stageF, 'interior');
   const stairs = useMemo(() => [...stairItems(stairsOf(props.inputs, sol.level.id), view.current.k),
+    ...(!interiorShown ? [] : [
     // furniture and fixtures from the fit-out items: thin outlines, read-only (moved in their own item)
     // floor tiles laid in the Finishes item: hairlines under the furniture
     ...floorTilesOf(props.inputs, `${ws}/${compId}`, sol.surfaces).flatMap(f => f.pieces.map(pts => ({ k: 'path' as const, pts, closed: true, style: { stroke: '#B8C0CC', width: 0.5 } }))),
     ...furnitureOf(props.inputs, undefined, `${ws}/${compId}`).flatMap(f => [{ k: 'path' as const, pts: f.outline, closed: true, style: { fill: 'rgba(255,255,255,0.6)', stroke: '#6B7280', width: 1 } },
-      ...(f.labelAt ? [{ k: 'text' as const, at: f.labelAt, text: f.label, size: 10, sizeMm: 90, anchor: 'middle' as const, baseline: 'middle' as const, color: '#4B5563' }] : [])])],
-  [props.inputs.building?.[0]?.payload, props.inputs.placements, props.inputs.finishes, sol, kBucket]); // eslint-disable-line react-hooks/exhaustive-deps
+      ...(f.labelAt ? [{ k: 'text' as const, at: f.labelAt, text: f.label, size: 10, sizeMm: 90, anchor: 'middle' as const, baseline: 'middle' as const, color: '#4B5563' }] : [])])])],
+  [props.inputs.building?.[0]?.payload, props.inputs.placements, props.inputs.finishes, sol, kBucket, interiorShown]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => buildPlanDisplay(sol, {
-    urn, locale, k: kBucket, ghost, plot: plotShown ? plot.items : undefined, stairs, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
+    urn, locale, k: kBucket, ghost, outOfStage, plot: plotShown ? plot.items : undefined, stairs, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),
     ...(heightsMode ? { roomFill: (id: string) => { const h = heights.find(x => x.room === id); return h ? heightColor(h.value, h.levelDefault) : undefined; } } : {}),
     heights: placed => heightItems(sol, heights, { mode: heightsMode, locale, k: kBucket, placed }),
-  }), [sol, urn, locale, ghost, plotShown, plot, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode, stairs]);
+  }), [sol, urn, locale, ghost, outOfStage, plotShown, plot, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode, stairs]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
   const traceLines = useMemo(() => mergeCollinear([...underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b }))), ...(plotShown ? plot.edges.map(([a, b]) => ({ a, b })) : [])]), [pages, plotShown, plot]);
@@ -472,7 +488,7 @@ export default function FloorplanEditor(props: EditorProps) {
     return [...base.rooms.map(r => r.id), ...base.walls.map(w => w.id), ...base.openings.map(o => o.id)].filter(id => filter.has(kindOf(id) as FilterKind))
       .map(id => ({ id, p: at(id) })).sort((a, b) => Math.floor(a.p[1] / 1000) - Math.floor(b.p[1] / 1000) || a.p[0] - b.p[0]).map(x => x.id);
   };
-  const selectAll = () => select([...base.walls.map(w => w.id), ...base.openings.map(o => o.id), ...base.rooms.map(r => r.id)].filter(id => filter.has(kindOf(id) as FilterKind)));
+  const selectAll = () => select([...base.walls.map(w => w.id), ...base.openings.map(o => o.id), ...base.rooms.map(r => r.id)].filter(id => filter.has(kindOf(id) as FilterKind) && !outOfStage?.has(id)));
   const toggleGhost = () => setGhostOn(g => { saveGhost(compId, !g); return !g; });
   const runAction = (a: string) => {
     if (a === 'tool.opening') { activate('opening', 'door'); return; }

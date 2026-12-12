@@ -5,6 +5,9 @@
 // Everything outside the canvas is declared through useEditorChrome (./chrome.ts): ribbon Roof / Present / Check,
 // view bar Outside | Top + level + View options, on-object toolbar (./objectActions.ts), Properties (./PropsPane.tsx),
 // List (./ListPane.tsx). The editor renders only the canvas.
+import { inStage } from '../../../contracts/stages';
+import { useStageFilter } from '../../../sdk/stageFilter';
+import { sceneItemStage } from './stage';
 import './model.css';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
 import type { ClaimInput, EditorProps, Json } from '../../../sdk';
@@ -91,7 +94,12 @@ export default function ModelEditor(props: EditorProps) {
     const hole: [number, number][][] = ext ? [[[ext[0], ext[1]], [ext[2], ext[1]], [ext[2], ext[3]], [ext[0], ext[3]]]] : [];
     return siteContextFromInputs(inputs, hole, undulation);
   }, [inputs, levels, undulation]);
-  const scene = useMemo(() => normaliseScene(withContext(outputs.scene, siteCtx.scene), bands), [outputs.scene, siteCtx.scene, bands]);
+  // the stage slicer (top bar): the building as it stands up to / at a construction stage
+  const stageF = useStageFilter();
+  const scene = useMemo(() => {
+    const s = normaliseScene(withContext(outputs.scene, siteCtx.scene), bands);
+    return stageF ? { ...s, items: s.items.filter(i => inStage(stageF, sceneItemStage(i))) } : s;
+  }, [outputs.scene, siteCtx.scene, bands, stageF]);
 
   // ---------- view state ----------
   const [layout, setLayout] = useState<Layout>('3d');      // the 3D view fills the editor; the plan alongside is a View option
@@ -250,6 +258,12 @@ export default function ModelEditor(props: EditorProps) {
   useEffect(() => { const v = viewer.current; if (!v) return; v.setScene(scene); if (lastPose.current) { v.setPose(lastPose.current, false); lastPose.current = null; } }, [scene, gen]);
   useEffect(() => { viewer.current?.setOptions(chosen); }, [chosen, scene, gen]);
   useEffect(() => { viewer.current?.setLens(fovOfLens(lens)); }, [lens, gen]);
+  // the stage slicer hid what was selected: it leaves the selection (no edits on elements the user cannot see)
+  useEffect(() => {
+    if (!stageF || !selection.length) return;
+    const shown = new Set(scene.items.map(i => i.pick)), keep = selection.filter(p => shown.has(p));
+    if (keep.length !== selection.length) select(keep);
+  }, [stageF, scene]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { viewer.current?.setSelection(selection); }, [selection, scene, gen]);
   useEffect(() => {
     const ai = activeLevel ? levelIndex.get(activeLevel) ?? Infinity : Infinity;

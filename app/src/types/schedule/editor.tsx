@@ -7,6 +7,8 @@
 //   Trailing  Export ▾ (CSV, Excel XLSX – the XLSX writer loads only when used)
 //   Panes     Properties (template, title, grouping, totals; columns, filters and calculated fields under More settings;
 //             the expressions behind the columns in Technical data)
+import { useStageFilter } from '../../sdk/stageFilter';
+import { sliceTable, stagesOf } from './stage';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import './commands.impl';   // command bodies (lazy chunk): an open editor always has them
 import type { EditorProps } from '../../sdk';
@@ -170,7 +172,12 @@ export default function ScheduleEditor(props: EditorProps) {
   const ro = !!frame?.readOnly;
   const def = normalizeDef(readPart<SchedulePart>(component.parts, SCHEDULE));
   const tpl = TEMPLATE_DEFS[def.template];
-  const table = outputs.table as Table | undefined;
+  // the stage slicer (top bar): only the rows of the chosen construction stage, summed again (a view; the output stays)
+  const stageF = useStageFilter();
+  const semanticIn = props.inputs?.semantic?.[0]?.payload;
+  const stageOfRow = useMemo(() => (stageF ? stagesOf(semanticIn) : new Map()), [stageF, semanticIn]);
+  const fullTable = outputs.table as Table | undefined;
+  const table = useMemo(() => fullTable && sliceTable(fullTable, stageF, def.template, stageOfRow), [fullTable, stageF, def.template, stageOfRow]);
   const title = displayTitle(def.title);
   const [activeCol, setActiveCol] = useState<string | null>(null);
   const run = (type: string, payload: unknown) => { if (!ro) dispatch(type, payload as never); };
