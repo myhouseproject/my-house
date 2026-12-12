@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Problem } from '../core/model';
 import { Banner, Button, Dialog, EmptyState, I, Icon, Input, Pane, Pill, Segmented, Select, SEVERITY, cx } from '../sdk/ui/kit';
 import { useShell, type ShellCtx } from './context';
-import { TypeIcon, WsChip } from './common';
+import { problemLine, TypeIcon, WsChip } from './common';
 import { R, parseUrn, type EditorParams, type Route } from './router';
 import { useSwitchPart } from './TabBar';
 import { ext } from './rt';
@@ -268,7 +268,7 @@ export function ProblemsPanel() {
                 <button type="button" className="sh-link" onClick={show}>
                   {name}{el ? ` · ${el}` : ''}
                 </button>
-                <p><button type="button" className="sh-problem__msg" onClick={show}>{p.message}</button></p>
+                <p><button type="button" className="sh-problem__msg" onClick={show}>{problemLine(p, locale)}</button></p>
                 {p.hint && <p className="ds-hint" data-problem-hint style={{ margin: 0 }}>{p.hint}</p>}
                 {p.source && <p className="ds-hint" data-problem-source title={p.source.rule} style={{ margin: 0, fontSize: '0.75rem' }}>{locale === 'pl' ? 'Podstawa: ' : 'Source: '}{p.source.label}</p>}
                 <div className="ds-row">

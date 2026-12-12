@@ -1,6 +1,7 @@
 // Changes panel (E08-F02-S01) per component (editor pane) and per workspace (Changes tab): unsaved changes, then
 // saved versions grouped by day; each entry expands to the element-level diff, the propagation (impact trailer) and
 // attribution; actions: open the component at that version (?at=, read-only) and restore it as a new change.
+import { problemLine } from '../common';
 import { bindUndo } from '../undoBind';
 import { Fragment, useEffect, useState } from 'react';
 import type { ComponentId } from '../../core/model';
@@ -78,7 +79,7 @@ export function ChangesPanel({ id, onShowAt }: { id?: ComponentId; onShowAt?(ver
                           <ul className="sh-plainlist">
                             {m.impact.items.slice(0, 12).map((i, k) => <li key={k}>↳ <span className="sh-strong">{i.name ?? i.component}</span>{i.port ? ` · ${i.port}` : ''} – {i.summary}</li>)}
                             {m.impact.measures.map((x, k) => <li key={`m${k}`}>Σ {x.label}: {x.before ?? '—'} → {x.after ?? '—'} {x.unit}</li>)}
-                            {m.impact.problemsAdded.map((p, k) => <li key={`p${k}`}><Pill tone="warning" glyph="⚠">{p.severity}</Pill> {p.message}</li>)}
+                            {m.impact.problemsAdded.map((p, k) => <li key={`p${k}`}><Pill tone="warning" glyph="⚠">{p.severity}</Pill> {problemLine(p, locale)}</li>)}
                           </ul>
                         </div>
                       )}

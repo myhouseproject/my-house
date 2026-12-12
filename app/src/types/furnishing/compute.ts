@@ -395,9 +395,11 @@ export const outputs: Record<string, OutputDef> = {
       const lines = [...by.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([key, items]) => {
         const c = catalog.find(x => x.key === key);
         return {
-          id: `furn.${key.replace(/[^A-Za-z0-9]+/g, '-')}`, item: c?.name.pl ?? key, ...(key.startsWith('generic:') ? {} : { product: key }), unit: 'pcs' as const, qty: items.length,
+          id: `furn.${key.replace(/[^A-Za-z0-9]+/g, '-')}`, item: c?.name.en || c?.name.pl || key, ...(key.startsWith('generic:') ? {} : { product: key }), unit: 'pcs' as const, qty: items.length,
           scope: items.map(i => urnOf(ctx, i.id)), status: items.every(i => i.status === 'ordered') ? 'ordered' as const : 'project' as const,
           derivation: c?.price !== undefined ? `${items.length} szt. × ${c.price} zł = ${items.length * c.price} zł` : `${items.length} szt.`,
+          // round 7: the bathroom order list showed 0.00 while the furniture total said 7600 zł – the catalogue price goes along
+          ...(c?.price !== undefined ? { unitPrice: { amount: c.price, currency: 'PLN' as const, source: 'catalogue' } } : {}),
         };
       });
       return { lines: [...lines, ...builtinLines(ctx, builtins, catalog, analysisOf(parts, inputs))], status: 'project' };

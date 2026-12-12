@@ -1,6 +1,7 @@
 // Project building blocks shared by Home and the project page (Main.dc.html, Project.dc.html): the project summary
 // (stages, next step, facts, part states), the part state pill, the facts row, the stage strip, the Next step banner
 // and the "New part" menu. Stages are guidance only (flows/stages.ts) – nothing here disables a part.
+import { problemLine } from '../common';
 import { useEffect, useMemo } from 'react';
 import type { ComponentId, LoadedComponent, ProjectState } from '../../core/model';
 import { Button, I, Icon, cx } from '../../sdk/ui/kit';
@@ -215,7 +216,7 @@ export function StageBars({ index, total, states }: { index: number; total: numb
 export interface NextStepView { text: string; primary?: { label: string; run(): void; testId: string }; secondary?: { label: string; run(): void } }
 
 export function useNextStepView(summary: ProjectSummary | null): NextStepView | null {
-  const { t, navigate, overlays, runtime } = useShell();
+  const { t, navigate, overlays, runtime, locale } = useShell();
   const kind = useKindLabel();
   if (!summary) return null;
   const ws = summary.state.workspace.id;
@@ -224,7 +225,7 @@ export function useNextStepView(summary: ProjectSummary | null): NextStepView | 
   const stage = (s: StageStatus) => t(stageLabelKey(summary.starting, s.stage.id));
   switch (n.kind) {
     case 'fix': return {
-      text: t('next.fix', { part: name(n.component), message: remarkText(n.problem) }),
+      text: t('next.fix', { part: name(n.component), message: remarkText(n.problem, locale) }),
       primary: { label: t('next.fixBtn', { part: name(n.component) }), testId: 'next-primary', run: () => navigate(R.component(ws, n.component, { sel: n.problem.urn ? [n.problem.urn] : undefined })) },
       secondary: { label: n.remarks === 2 ? t('next.showBoth') : t('next.showAll', { n: n.remarks }), run: () => navigate(R.component(ws, n.component, { pane: 'check' })) },
     };
@@ -238,10 +239,10 @@ export function useNextStepView(summary: ProjectSummary | null): NextStepView | 
 }
 
 /** Plain remark text: the rule's hint when the message is a technical engine line ("x › y: compute failed: …"). */
-export function remarkText(p: { message: string; hint?: string }): string {
+export function remarkText(p: { message: string; hint?: string; text?: string | { en: string; pl?: string } }, locale: 'pl' | 'en' = 'en'): string {
   const technical = /compute failed|›|^[a-z]+\.[a-z]/i.test(p.message);
   if (technical && p.hint) return p.hint;
-  return technical ? p.message.replace(/^.*compute failed:\s*/i, '') : p.message;
+  return technical ? p.message.replace(/^.*compute failed:\s*/i, '') : problemLine(p, locale);
 }
 
 export function NextStepBanner({ view }: { view: NextStepView }) {
