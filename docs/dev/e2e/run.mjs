@@ -369,6 +369,9 @@ const FLOWS = {
       await page.setViewport({ width: 1440, height: 900 });
       const { ws } = await drawRoom(page, base);
       await page.setViewport(PHONE_VP);
+      // the phone viewport reloads the page: wait for the app (and its open project) before going to Measure, or the
+      // capture flow mounts before the project is open and asks which project (a race, not a product path)
+      await page.waitForSelector('[data-testid="phone-nav-measure"]', { timeout: 20000 }); await sleep(800);
       await page.goto(`${base}#/capture`, { waitUntil: 'networkidle0' });
       await page.waitForSelector('[data-testid="phone-nav-measure"][aria-current="page"]', { timeout: 15000 });
       await page.setOfflineMode(true);
