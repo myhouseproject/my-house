@@ -7,6 +7,7 @@ import type { SolvedRoofEx } from '../building/roof';
 import type { SolvedStairEx } from '../building/stair';
 import type { SemanticTablesEx } from './schema';
 import { openSpaceKeys } from '../rules/building';
+import { elementStage, wallLayerStages } from '../../contracts/stages';
 
 /** PN-ISO 9836 attic rule thresholds (mm): ≥ 2.20 m counts fully, 1.40–2.20 m by half, < 1.40 m not at all. */
 export const ATTIC = { full: 2200, half: 1400 } as const;
@@ -62,13 +63,14 @@ export function semanticEx(building: BuildingSolution, urnPrefix: (levelId: stri
       const height = Math.max(0, w.top.v - w.base.v), len = w.length.v, holes = openingArea(w, L);
       const gross = (len * height) / 1e6, net = Math.max(0, len * height - holes) / 1e6;
       let vol = 0;
+      const stages = wallLayerStages(w);
       w.layers.forEach((ly, i) => {
         const v = (net * ly.thickness.v) / 1000;
         vol += v;
-        t.WallLayers.push({ urn: u(`${w.id}.L${i + 1}`), wall: u(w.id), level: id, name: ly.name, material: ly.material, fn: ly.fn, thickness_mm: ly.thickness.v, length_m: round(len / 1000), height_m: round(height / 1000), area_m2: round(net, 4), volume_m3: round(v, 4), status: weakestStatus([w.status, ly.thickness.status]) });
+        t.WallLayers.push({ urn: u(`${w.id}.L${i + 1}`), wall: u(w.id), level: id, name: ly.name, material: ly.material, fn: ly.fn, thickness_mm: ly.thickness.v, length_m: round(len / 1000), height_m: round(height / 1000), area_m2: round(net, 4), volume_m3: round(v, 4), stage: stages[i], status: weakestStatus([w.status, ly.thickness.status]) });
       });
       if (!w.layers.length) vol = (net * w.thickness.v) / 1000;
-      t.Walls.push({ urn: u(w.id), id: w.id, group: w.group, level: id, type: w.type, kind: w.kind, length_m: round(len / 1000), height_m: round(height / 1000), thickness_mm: w.thickness.v, grossArea_m2: round(gross, 4), netArea_m2: round(net, 4), volume_m3: round(vol, 4), status: weakestStatus([w.status, w.length.status, w.thickness.status]) });
+      t.Walls.push({ urn: u(w.id), id: w.id, group: w.group, level: id, type: w.type, kind: w.kind, length_m: round(len / 1000), height_m: round(height / 1000), thickness_mm: w.thickness.v, grossArea_m2: round(gross, 4), netArea_m2: round(net, 4), volume_m3: round(vol, 4), stage: elementStage(w.kind, w.stage), status: weakestStatus([w.status, w.length.status, w.thickness.status]) });
     }
     for (const s of L.surfaces) {
       t.Surfaces.push({
@@ -76,18 +78,19 @@ export function semanticEx(building: BuildingSolution, urnPrefix: (levelId: stri
         grossArea_m2: s.grossArea_m2.v, netArea_m2: s.netArea_m2.v, openingsArea_m2: s.openingsArea_m2.v, perimeter_m: s.perimeter_m.v, width_mm: s.width.v, height_mm: s.height.v, status: s.status,
       });
     }
+    const hostKind = new Map(L.walls.map(w => [w.id, w.kind]));
     for (const o of L.openings) {
       const h = Math.max(0, o.head.v - o.sill.v);
-      t.Openings.push({ urn: u(o.id), id: o.id, kind: o.kind, host: u(o.host), level: id, label: '', width_mm: o.width.v, height_mm: round(h, 1), sill_mm: o.sill.v, head_mm: o.head.v, area_m2: round((o.width.v * h) / 1e6, 4), rooms: o.rooms.map(u), status: o.status });
+      t.Openings.push({ urn: u(o.id), id: o.id, kind: o.kind, host: u(o.host), level: id, label: '', width_mm: o.width.v, height_mm: round(h, 1), sill_mm: o.sill.v, head_mm: o.head.v, area_m2: round((o.width.v * h) / 1e6, 4), rooms: o.rooms.map(u), stage: elementStage(o.kind, o.stage, hostKind.get(o.host)), status: o.status });
     }
-    for (const s of L.slabs) t.Slabs.push({ urn: u(s.id), id: s.id, level: id, thickness_mm: s.thickness.v, holes: s.holes.length, area_m2: s.area_m2.v, volume_m3: s.volume_m3.v, status: s.status });
+    for (const s of L.slabs) t.Slabs.push({ urn: u(s.id), id: s.id, level: id, thickness_mm: s.thickness.v, holes: s.holes.length, area_m2: s.area_m2.v, volume_m3: s.volume_m3.v, stage: elementStage('slab', (s as { stage?: string }).stage), status: s.status });
     for (const r of L.roofs) {
       const planArea = ((r as SolvedRoofEx).planes ?? []).reduce((a, p) => a + area((p as Plane).plan ?? p.outline3d.map(v => [v[0], v[1]])), 0);
-      t.Roofs.push({ urn: u(r.id), id: r.id, level: id, kind: (r as SolvedRoofEx).kind ?? '', area_m2: round(planArea / 1e6), slopeArea_m2: r.slopeArea_m2.v, pitchDeg: r.pitchDeg.v, ridge_mm: r.ridge.v, status: r.status });
+      t.Roofs.push({ urn: u(r.id), id: r.id, level: id, kind: (r as SolvedRoofEx).kind ?? '', area_m2: round(planArea / 1e6), slopeArea_m2: r.slopeArea_m2.v, pitchDeg: r.pitchDeg.v, ridge_mm: r.ridge.v, stage: elementStage('roof', (r as { stage?: string }).stage), status: r.status });
     }
     for (const s of L.stairs) {
       const x = s as SolvedStairEx;
-      t.Stairs.push({ urn: u(s.id), id: s.id, level: id, to: x.to ?? '', kind: x.kind ?? '', risers: s.risers, riser_mm: s.riser.v, going_mm: s.going.v, width_mm: x.width ?? 0, status: s.status });
+      t.Stairs.push({ urn: u(s.id), id: s.id, level: id, to: x.to ?? '', kind: x.kind ?? '', risers: s.risers, riser_mm: s.riser.v, going_mm: s.going.v, width_mm: x.width ?? 0, stage: elementStage('stair', (s as { stage?: string }).stage), status: s.status });
     }
   }
   return t;

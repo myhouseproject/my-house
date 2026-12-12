@@ -8,6 +8,7 @@
 //   Panes     Properties (template, title, grouping, totals; columns, filters and calculated fields under More settings;
 //             the expressions behind the columns in Technical data)
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react';
+import './commands.impl';   // command bodies (lazy chunk): an open editor always has them
 import type { EditorProps } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { useEditorChrome } from '../../sdk/frame';

@@ -518,6 +518,20 @@ export const impl = {
     if (p.side !== undefined) o.side = p.side;
     return e.touch('openings').done();
   } }),
+  'floorplan.setStage': body<C['floorplan.setStage']>({ update: (ctx, parts, p) => {
+    const e = new Edit(ctx, parts), walls = new Set(e.pp.walls.walls.map(w => w.id));
+    for (const id of new Set(p.ids)) {
+      const x: { stage?: string; layerStages?: Record<string, string> } = walls.has(id) ? e.wall(id) : e.opening(id);
+      if (p.layer) {
+        if (!walls.has(id)) continue;   // layers belong to walls; an opening in a mixed selection keeps its stage
+        const ls = { ...(x.layerStages ?? {}) };
+        if (p.stage) ls[p.layer] = p.stage; else delete ls[p.layer];
+        if (Object.keys(ls).length) x.layerStages = ls; else delete x.layerStages;
+      } else if (p.stage) x.stage = p.stage; else delete x.stage;
+      e.touch(walls.has(id) ? 'walls' : 'openings');
+    }
+    return e.done();
+  } }),
   'floorplan.addRoom': body<C['floorplan.addRoom']>({ update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts);
     const id = e.fresh(p.id ?? (e.ids().has(`R${String(p.number).padStart(2, '0')}`) ? undefined : `R${String(p.number).padStart(2, '0')}`), 'R');

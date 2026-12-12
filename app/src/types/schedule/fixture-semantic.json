@@ -57,6 +57,7 @@
     "grossArea_m2": 25.11,
     "netArea_m2": 25.11,
     "volume_m3": 7.533,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -72,6 +73,7 @@
     "grossArea_m2": 25.11,
     "netArea_m2": 21.63,
     "volume_m3": 6.489,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -87,6 +89,7 @@
     "grossArea_m2": 15.39,
     "netArea_m2": 15.39,
     "volume_m3": 4.617,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -102,6 +105,7 @@
     "grossArea_m2": 15.39,
     "netArea_m2": 12.63,
     "volume_m3": 3.789,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -117,6 +121,7 @@
     "grossArea_m2": 15.39,
     "netArea_m2": 13.545,
     "volume_m3": 1.6254,
+    "stage": "raw-open",
     "status": "project"
    }
   ],
@@ -529,6 +534,7 @@
      "demo/plan-l0#R01",
      "demo/plan-l0#R02"
     ],
+    "stage": "interior",
     "status": "project"
    },
    {
@@ -546,6 +552,7 @@
     "rooms": [
      "demo/plan-l0#R01"
     ],
+    "stage": "raw-closed",
     "status": "project"
    },
    {
@@ -563,6 +570,7 @@
     "rooms": [
      "demo/plan-l0#R02"
     ],
+    "stage": "raw-closed",
     "status": "project"
    }
   ],
@@ -575,6 +583,7 @@
     "holes": 0,
     "area_m2": 58.59,
     "volume_m3": 14.648,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -585,6 +594,7 @@
     "holes": 0,
     "area_m2": 58.59,
     "volume_m3": 14.648,
+    "stage": "raw-open",
     "status": "project"
    }
   ],
@@ -602,6 +612,7 @@
     "height_m": 2.7,
     "area_m2": 25.11,
     "volume_m3": 7.533,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -616,6 +627,7 @@
     "height_m": 2.7,
     "area_m2": 21.63,
     "volume_m3": 6.489,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -630,6 +642,7 @@
     "height_m": 2.7,
     "area_m2": 15.39,
     "volume_m3": 4.617,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -644,6 +657,7 @@
     "height_m": 2.7,
     "area_m2": 12.63,
     "volume_m3": 3.789,
+    "stage": "raw-open",
     "status": "project"
    },
    {
@@ -658,6 +672,7 @@
     "height_m": 2.7,
     "area_m2": 13.545,
     "volume_m3": 1.6254,
+    "stage": "raw-open",
     "status": "project"
    }
   ],

@@ -15,6 +15,21 @@ const sol = (c: LoadedComponent): PlanSolution => solveParts(c.parts, c.componen
 const roomArea = (c: LoadedComponent, id: string) => sol(c).rooms.find(r => r.id === id)!.area_m2.v;
 
 describe('floor plan commands (full catalogue)', () => {
+  it('setStage tags walls, wall layers and openings; null goes back to the default; the solution carries it', () => {
+    let c = run(base(), 'floorplan.setStage', { ids: ['P1', 'O1'], stage: 'developer' });
+    c = run(c, 'floorplan.setStage', { ids: ['N', 'O1'], layer: 'insulation:1', stage: 'raw-closed' });
+    const pp = planParts(c.parts);
+    expect(pp.walls.walls.find(w => w.id === 'P1')!.stage).toBe('developer');
+    expect(pp.walls.walls.find(w => w.id === 'N')!.layerStages).toEqual({ 'insulation:1': 'raw-closed' });
+    expect(pp.openings.openings.find(o => o.id === 'O1')).toMatchObject({ stage: 'developer' });
+    expect(pp.openings.openings.find(o => o.id === 'O1')).not.toHaveProperty('layerStages');
+    expect(sol(c).walls.find(w => w.id === 'P1')!.stage).toBe('developer');
+    expect(sol(c).openings.find(o => o.id === 'O1')!.stage).toBe('developer');
+    c = run(c, 'floorplan.setStage', { ids: ['P1'], stage: null });
+    c = run(c, 'floorplan.setStage', { ids: ['N'], layer: 'insulation:1', stage: null });
+    expect(planParts(c.parts).walls.walls.find(w => w.id === 'P1')).not.toHaveProperty('stage');
+    expect(planParts(c.parts).walls.walls.find(w => w.id === 'N')).not.toHaveProperty('layerStages');
+  });
   it('addWall (axis, snapped) splits a room; addRoom fills the new face', () => {
     let c = run(base(), 'floorplan.addWall', { kind: 'partition', type: 'DZ-12', a: [5060, 3000], b: [8850, 3000], snapA: { wall: 'P1', side: 1, face: 'core' }, snapB: { wall: 'E', side: -1, face: 'core' } });
     const w = planParts(c.parts).walls.walls.at(-1)!;

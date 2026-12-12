@@ -23,6 +23,7 @@ import { RoomHeightPanel, setHeightCommand } from './RoomHeight';
 import { heightWhy } from '../heights';
 import type { RoomHeight } from '../roomHeights';
 import { classifyRoom, ROOM_USE_LABEL, ROOM_USES } from '../../../kernel/rules/classify';
+import { OpeningStage, SelectionStage, WallStages } from './StageProps';
 import type { LocationLine, OpeningPreset, ToolOptions, WallTypePreset } from './tools/context';
 
 export interface PlanPropsInput {
@@ -199,6 +200,7 @@ function WallProps(p: PlanPropsInput & { id: string }) {
         ['Openings', openings.length ? <Links ids={openings.map(x => x.id)} select={p.select} /> : '—'],
       ]} />
       {layerRows.filter(l => l.fn !== 'insulation').map(l => layerField(p, w.id, l, ps))}
+      <WallStages w={w} rows={layerRows} emit={c => p.emit(c)} readOnly={p.readOnly} />
       {!p.readOnly && <SaveWallType p={p} w={w} types={types} />}
     </PropsSection>
     <PropsSection tier="technical" mode={p.mode}>
@@ -292,6 +294,7 @@ function OpeningProps(p: PlanPropsInput & { id: string }) {
         ['Opening height', `${fmtNum(o.head.v - o.sill.v, locale)} mm`],
         ...(o.kind === 'door' ? [['Hinge', o.swing === 'R' ? 'Right' : o.swing === 'none' ? 'None' : 'Left'] as [string, string]] : []),
       ]} />
+      <OpeningStage o={o} hostKind={wallOf(p.sol, o.host)?.kind} emit={c => p.emit(c)} readOnly={p.readOnly} />
     </PropsSection>
     <PropsSection tier="technical" mode={p.mode}>
       <FieldList className="ds-flist" rows={[['Element', o.id], ['Dimension source', STATUS_WORD[o.status] ?? o.status]]} />
@@ -330,6 +333,9 @@ function MultiProps(p: PlanPropsInput) {
         <NumberField key={k} label={{ width: 'Opening width', sill: 'Sill', head: 'Head' }[k]} value={common(ops.map(o => o[k].v))} emptyText="— mixed —" unit={p.units} locale={locale} readOnly={p.readOnly}
           onCommit={(v, i) => ops.forEach(o => p.emit({ type: 'floorplan.setOpeningParam', payload: { opening: o.id, param: k, value: v, expression: i.expression } }, typedStatus(o[k])))} />))}
     </PropsSection>
+    {walls.length + ops.length > 0 && <PropsSection tier="more" kind="stage">
+      <SelectionStage items={[...walls, ...ops]} emit={c => p.emit(c)} readOnly={p.readOnly} />
+    </PropsSection>}
     {rooms.length > 0 && <PropsSection tier="more" kind="rooms">
       <RoomHeightPanel sol={sol} rooms={rooms} heights={p.heights} params={p.params} locale={p.locale} readOnly={p.readOnly} emit={p.emit} send={p.send} explain={p.explain} />
     </PropsSection>}

@@ -15,13 +15,13 @@ type Row<T> = T & { status: Status };
 export interface SemanticTablesEx {
   Levels: (SemanticTables['Levels'][number] & { ceiling_mm: number; wallTop_mm: number; slab_mm: number })[];
   Rooms: (SemanticTables['Rooms'][number] & { area_h220_m2: number; area_h140_220_m2: number; area_h0_140_m2: number })[];
-  Walls: (SemanticTables['Walls'][number] & { group: string; volume_m3: number })[];
+  Walls: (SemanticTables['Walls'][number] & { group: string; volume_m3: number; stage: string })[];
   Surfaces: (SemanticTables['Surfaces'][number] & { level: string; wall: string; side: number })[];
-  Openings: (SemanticTables['Openings'][number] & { level: string; head_mm: number; label: string })[];
-  Slabs: (SemanticTables['Slabs'][number] & { id: string; thickness_mm: number; holes: number })[];
-  Roofs: (SemanticTables['Roofs'][number] & { id: string; level: string; kind: string; area_m2: number; ridge_mm: number })[];
-  WallLayers: Row<{ urn: string; wall: string; level: string; name: string; material: string; fn: string; thickness_mm: number; length_m: number; height_m: number; area_m2: number; volume_m3: number }>[];
-  Stairs: Row<{ urn: string; id: string; level: string; to: string; kind: string; risers: number; riser_mm: number; going_mm: number; width_mm: number }>[];
+  Openings: (SemanticTables['Openings'][number] & { level: string; head_mm: number; label: string; stage: string })[];
+  Slabs: (SemanticTables['Slabs'][number] & { id: string; thickness_mm: number; holes: number; stage: string })[];
+  Roofs: (SemanticTables['Roofs'][number] & { id: string; level: string; kind: string; area_m2: number; ridge_mm: number; stage: string })[];
+  WallLayers: Row<{ urn: string; wall: string; level: string; name: string; material: string; fn: string; thickness_mm: number; length_m: number; height_m: number; area_m2: number; volume_m3: number; stage: string }>[];
+  Stairs: Row<{ urn: string; id: string; level: string; to: string; kind: string; risers: number; riser_mm: number; going_mm: number; width_mm: number; stage: string }>[];
 }
 export type TableNameEx = keyof SemanticTablesEx;
 
@@ -29,13 +29,13 @@ const n = 'number' as const, s = 'string' as const, l = 'list' as const, st = 's
 export const TABLES: Record<TableNameEx, TableSchema> = {
   Levels: { key: 'id', label: { en: 'Levels', pl: 'Kondygnacje' }, columns: { id: s, name: s, elevation_mm: n, ceiling_mm: n, wallTop_mm: n, slab_mm: n, status: st } },
   Rooms: { key: 'urn', label: { en: 'Rooms', pl: 'Pomieszczenia' }, columns: { urn: s, id: s, number: n, name: s, level: s, area_m2: n, perimeter_m: n, clearHeight_mm: n, volume_m3: n, area_h220_m2: n, area_h140_220_m2: n, area_h0_140_m2: n, status: st } },
-  Walls: { key: 'urn', label: { en: 'Walls', pl: 'Ściany' }, columns: { urn: s, id: s, group: s, level: s, type: s, kind: s, length_m: n, height_m: n, thickness_mm: n, grossArea_m2: n, netArea_m2: n, volume_m3: n, status: st } },
+  Walls: { key: 'urn', label: { en: 'Walls', pl: 'Ściany' }, columns: { urn: s, id: s, group: s, level: s, type: s, kind: s, length_m: n, height_m: n, thickness_mm: n, grossArea_m2: n, netArea_m2: n, volume_m3: n, stage: s, status: st } },
   Surfaces: { key: 'urn', label: { en: 'Surfaces', pl: 'Powierzchnie' }, columns: { urn: s, room: s, level: s, kind: s, wall: s, side: n, grossArea_m2: n, netArea_m2: n, openingsArea_m2: n, perimeter_m: n, width_mm: n, height_mm: n, status: st } },
-  Openings: { key: 'urn', label: { en: 'Openings', pl: 'Otwory' }, columns: { urn: s, id: s, kind: s, host: s, level: s, label: s, width_mm: n, height_mm: n, sill_mm: n, head_mm: n, area_m2: n, rooms: l, status: st } },
-  Slabs: { key: 'urn', label: { en: 'Slabs', pl: 'Stropy' }, columns: { urn: s, id: s, level: s, thickness_mm: n, holes: n, area_m2: n, volume_m3: n, status: st } },
-  Roofs: { key: 'urn', label: { en: 'Roofs', pl: 'Dachy' }, columns: { urn: s, id: s, level: s, kind: s, area_m2: n, slopeArea_m2: n, pitchDeg: n, ridge_mm: n, status: st } },
-  WallLayers: { key: 'urn', label: { en: 'Wall layers', pl: 'Warstwy ścian' }, columns: { urn: s, wall: s, level: s, name: s, material: s, fn: s, thickness_mm: n, length_m: n, height_m: n, area_m2: n, volume_m3: n, status: st } },
-  Stairs: { key: 'urn', label: { en: 'Stairs', pl: 'Schody' }, columns: { urn: s, id: s, level: s, to: s, kind: s, risers: n, riser_mm: n, going_mm: n, width_mm: n, status: st } },
+  Openings: { key: 'urn', label: { en: 'Openings', pl: 'Otwory' }, columns: { urn: s, id: s, kind: s, host: s, level: s, label: s, width_mm: n, height_mm: n, sill_mm: n, head_mm: n, area_m2: n, rooms: l, stage: s, status: st } },
+  Slabs: { key: 'urn', label: { en: 'Slabs', pl: 'Stropy' }, columns: { urn: s, id: s, level: s, thickness_mm: n, holes: n, area_m2: n, volume_m3: n, stage: s, status: st } },
+  Roofs: { key: 'urn', label: { en: 'Roofs', pl: 'Dachy' }, columns: { urn: s, id: s, level: s, kind: s, area_m2: n, slopeArea_m2: n, pitchDeg: n, ridge_mm: n, stage: s, status: st } },
+  WallLayers: { key: 'urn', label: { en: 'Wall layers', pl: 'Warstwy ścian' }, columns: { urn: s, wall: s, level: s, name: s, material: s, fn: s, thickness_mm: n, length_m: n, height_m: n, area_m2: n, volume_m3: n, stage: s, status: st } },
+  Stairs: { key: 'urn', label: { en: 'Stairs', pl: 'Schody' }, columns: { urn: s, id: s, level: s, to: s, kind: s, risers: n, riser_mm: n, going_mm: n, width_mm: n, stage: s, status: st } },
 };
 
 const rel = (name: string, from: TableNameEx, to: TableNameEx, fromColumn: string, toColumn: string, cardinality: Relationship['cardinality']): Relationship =>

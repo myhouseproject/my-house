@@ -10,6 +10,7 @@ import type * as Contract from '../../contracts';
 import { ParamSchema, ProvenanceSchema } from '../../sdk';
 import { ClassificationSchema, type Classification } from '../../contracts/classification';
 import { RoomVentilationSchema, type RoomVentilation } from '../../contracts/b5';
+import { BuildStageSchema } from '../../contracts/stages';
 import type { ReadingStatus, Status } from '../../sdk';
 
 export const WALLS = 'walls.yaml', OPENINGS = 'openings.yaml', ROOMS = 'rooms.yaml', LEVELS = 'levels.yaml', ISSUES = 'issues.yaml';
@@ -55,6 +56,9 @@ export const Wall2 = z.object({
   base: ParamSchema, top: ParamSchema,
   layers: z.record(ParamSchema).optional(),      // measured per-side overrides: 'finish:-1', 'core', …
   classification: ClassificationSchema.optional(), // R2: authored override of the kind's default (IFC/Uniclass/Uniformat)
+  /** Construction stage of the wall (its core) and of its layers ('<fn>:<side>'); absent = the default of the kind. */
+  stage: BuildStageSchema.optional(),
+  layerStages: z.record(BuildStageSchema).optional(),
   provenance: ProvenanceSchema,
 });
 export type Wall2 = z.infer<typeof Wall2>;
@@ -89,6 +93,7 @@ export const Opening2 = z.object({
   axis: z.enum(['x', 'y']).optional(),            // document/2: opening runs along another axis than its host
   cross_mm: Pt.optional(),                       // document/2 evidence: cross-section not following the host
   classification: ClassificationSchema.optional(),
+  stage: BuildStageSchema.optional(),              // construction stage; absent = window/external door raw closed, else interior
   provenance: ProvenanceSchema,
 });
 export type Opening2 = z.infer<typeof Opening2>;

@@ -115,7 +115,7 @@ export function semantic(a: Assembly, part?: ModelPart): SemanticModel {
     const L = solved.get(w.level)!, ffl = L.level.elevation.v;
     const room = L.rooms.find(r => r.polygon.length >= 3 && insidePlan(w.centre, r.polygon as P2[]));
     return { urn: roofUrn(w.id), id: w.id, kind: 'window', host: roofUrn(w.roof), level: w.level, label: 'Roof window', width_mm: w.width_mm, height_mm: w.height_mm,
-      sill_mm: r1(w.zMin - ffl), head_mm: r1(w.zMax - ffl), area_m2: round((w.width_mm * w.height_mm) / 1e6, 4), rooms: room ? [`${prefixes.get(w.level)}#${room.id}`] : [], status: 'project' as Status };
+      sill_mm: r1(w.zMin - ffl), head_mm: r1(w.zMax - ffl), area_m2: round((w.width_mm * w.height_mm) / 1e6, 4), rooms: room ? [`${prefixes.get(w.level)}#${room.id}`] : [], stage: 'raw-closed', status: 'project' as Status };
   });
   const tables = { ...t, Openings: [...t.Openings, ...rw], Slabs: fix(t.Slabs), Roofs: fix(t.Roofs), Stairs: fix(t.Stairs) };
   const s = weakest(Object.values(tables).flatMap(rows => (rows as { status: Status }[]).map(r => r.status)));

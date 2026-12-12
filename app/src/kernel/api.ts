@@ -64,6 +64,9 @@ export interface KWall {
   layerOverrides?: Record<string, PValue>;
   /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
   classification?: Classification;
+  /** Additive (construction stages): authored stage of the element / of its layers ('<fn>:<side>'); absent → the
+   *  default of the kind (contracts/stages.ts), resolved by the consumers. */
+  stage?: string; layerStages?: Record<string, string>;
 }
 
 export interface KOpening {
@@ -79,6 +82,8 @@ export interface KOpening {
   label?: string; product?: string;
   /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
   classification?: Classification;
+  /** Additive (construction stages): authored stage; absent → the default of the kind (contracts/stages.ts). */
+  stage?: string;
 }
 
 export interface RoomTag {
@@ -152,6 +157,9 @@ export interface SolvedWall {
   status: Status;
   /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
   classification?: Classification;
+  /** Additive (construction stages): authored stage of the element / of its layers ('<fn>:<side>'); absent → the
+   *  default of the kind (contracts/stages.ts), resolved by the consumers. */
+  stage?: string; layerStages?: Record<string, string>;
 }
 export interface SolvedOpening {
   id: string; host: string; kind: KOpening['kind'];
@@ -165,6 +173,8 @@ export interface SolvedOpening {
   label?: string;
   /** Additive (R2 tech lead): element classification; absent → the solver fills the default for the element kind (contracts/classification.ts). */
   classification?: Classification;
+  /** Additive (construction stages): authored stage; absent → the default of the kind (contracts/stages.ts). */
+  stage?: string;
 }
 export interface SolvedSurface {
   urn: string;                                 // element part: 'R07.S2', 'R07.F', 'R07.C', 'R07.W05.reveal.left'
