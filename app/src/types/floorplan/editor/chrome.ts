@@ -45,6 +45,8 @@ export const ICON = {
   underlay: 'M6 3h9l4 4v14H6zM9 13h6M9 17h4',
   survey: 'M3 17L17 3l4 4L7 21H3zM12 8l2 2M9 11l1 1M15 5l2 2',
   furniture: 'M5 11h14v6H5zM7 17v3M17 17v3',
+  kitchen: 'M4 10h16v10H4zM4 14h16M9 10v10M15 10v10M7 6h2M15 6h2',
+  bathroom: 'M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM6 12V6a2 2 0 0 1 4 0',
   check: 'M5 12l5 5 9-10',
   schedule: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
@@ -83,7 +85,7 @@ export interface PlanChromeState {
   };
   zoomPercent: number;
   /** Parts of the project this plan can open (shown only when present). */
-  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void };
+  links: { land?(): void; underlay?(): void; survey?(): void; furniture?(): void; schedule?(): void; kitchen?(): void; bathroom?(): void };
   hasSelection: boolean;
   status: ChromeStatus;
   summary: string;
@@ -133,7 +135,10 @@ export function buildPlanChrome(s: PlanChromeState, a: PlanChromeActions): Edito
     ...(s.links.land ? [action('land', 'Plot and surroundings', ICON.plot, s.links.land, { keywords: ['land', 'site', 'map', 'garden'] })] : []),
     ...(s.links.underlay ? [action('underlay', 'PDF or DWG underlay', ICON.underlay, s.links.underlay)] : []),
     ...(s.links.survey ? [action('survey', 'Phone measurement', ICON.survey, s.links.survey)] : []),
-    ...(s.links.furniture ? [action('furniture', 'Furniture', ICON.furniture, s.links.furniture)] : []),
+    // usability round 3: furniture, kitchen units and bathroom fixtures from the drawing (testers only found them via search)
+    ...(s.links.furniture ? [action('furniture', 'Furniture', ICON.furniture, s.links.furniture, { groupStart: true, keywords: ['bed', 'sofa', 'wardrobe', 'table', 'chair', 'desk'] })] : []),
+    ...(s.links.kitchen ? [action('kitchen', 'Kitchen units', ICON.kitchen, s.links.kitchen, { keywords: ['cabinet', 'sink', 'hob', 'fridge', 'worktop', 'oven'] })] : []),
+    ...(s.links.bathroom ? [action('bathroom', 'Bathroom fixtures', ICON.bathroom, s.links.bathroom, { keywords: ['toilet', 'wc', 'basin', 'shower', 'bath', 'tiles'] })] : []),
   ];
   if (insert.length > 2) insert[2] = { ...insert[2], groupStart: true };
   const check: ChromeCommand[] = [

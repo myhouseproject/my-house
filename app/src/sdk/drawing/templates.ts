@@ -4,7 +4,7 @@
 import type { Category } from './types';
 import type { DrawUnit } from './units';
 
-export type TemplateId = 'permit' | 'electrical' | 'tiling' | 'client';
+export type TemplateId = 'working' | 'permit' | 'electrical' | 'tiling' | 'client';
 export interface ViewTemplate {
   id: TemplateId;
   name: { pl: string; en: string };
@@ -16,6 +16,9 @@ export interface ViewTemplate {
 }
 
 export const VIEW_TEMPLATES: Record<TemplateId, ViewTemplate> = {
+  // usability round 3 (default for new sheet sets, owner can change): everything drawn – walls, furniture, fixtures,
+  // kitchen units, tiles and services – the plan you hand to the client and the trades. Permit stays one pick away.
+  working: { id: 'working', name: { pl: 'Dla wykonawców', en: 'For contractors and client' }, hidden: [], weight: 1, scale: 100, unit: 'cm', hatches: true },
   permit: { id: 'permit', name: { pl: 'Pozwolenie na budowę', en: 'Permit' }, hidden: ['tiles', 'services', 'furniture', 'finishes'], weight: 1, scale: 100, unit: 'cm', hatches: true },
   electrical: { id: 'electrical', name: { pl: 'Elektryka', en: 'Electrical' }, hidden: ['tiles', 'finishes', 'furniture'], weight: 0.9, scale: 50, unit: 'cm', hatches: false },
   tiling: { id: 'tiling', name: { pl: 'Glazurnik', en: 'Tiling' }, hidden: [],   // usability round 3: the tiler needs where the WC, basin and tray stand
