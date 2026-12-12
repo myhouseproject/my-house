@@ -31,7 +31,7 @@ export function NewWorkspaceDialog({ onClose }: { onClose(): void }) {
         // the template writes the starting point over these settings, so it starts from them (the workflow is kept)
         const state = { ...cur, workspace: { ...cur.workspace, settings } };
         const plan = wf.template ? planTemplate(wf.template, state, registry, locale) : null;
-        runtime.transact(wf.label, [{ type: 'core.updateWorkspace', target: `${ws}/`, payload: { patch: { settings } } }, ...(plan?.commands ?? [])] as never);
+        runtime.transact(t(`nws.flow.${wf.id}` as never), [{ type: 'core.updateWorkspace', target: `${ws}/`, payload: { patch: { settings } } }, ...(plan?.commands ?? [])] as never);
         focus = plan?.focus;
       }
       onClose();
@@ -46,10 +46,10 @@ export function NewWorkspaceDialog({ onClose }: { onClose(): void }) {
         <Input label={t('nws.name')} value={name} placeholder={t('nws.namePh')} onChange={e => setName(e.target.value)} data-autofocus data-testid="nws-name" />
         <Input label={t('nws.desc')} value={desc} onChange={e => setDesc(e.target.value)} />
         <fieldset className="sh-nws-flows" data-testid="nws-flows">
-          <legend className="ds-label">What are you working on?</legend>
+          <legend className="ds-label">{t('nws.flows')}</legend>
           {WORKFLOWS.map(w => <label key={w.id} className="sh-nws-flow">
             <input type="radio" name="nws-flow" value={w.id} checked={flow === w.id} onChange={() => setFlow(w.id)} data-testid={`nws-flow-${w.id}`} />
-            <span><strong>{w.label}</strong><span className="ds-hint">{w.lead}</span></span>
+            <span><strong>{t(`nws.flow.${w.id}` as never)}</strong><span className="ds-hint">{t(`nws.flow.${w.id}.lead` as never)}</span></span>
           </label>)}
         </fieldset>
         <button type="submit" hidden />
