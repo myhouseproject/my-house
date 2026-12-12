@@ -1,7 +1,7 @@
 import type { ComponentTypePlugin } from '../../sdk';
 import { definePart, definePlugin, input, output } from '../../sdk';
 import type { CaptureHook } from '../../sdk/capture';
-import { commands } from './commands';
+import { bodies, commands } from './commands';
 import { checks, measures, outputs } from './compute';
 import { ICON, READINGS, ReadingsPart, migrateV1 } from './model';
 
@@ -30,6 +30,7 @@ const plugin = definePlugin({
   },
   outputs,
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   checks,
   measures,
   ui,

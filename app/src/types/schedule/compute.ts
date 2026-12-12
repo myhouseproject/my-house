@@ -294,7 +294,8 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
       ...inputPayloads<{ points?: { urn: string; room: string }[] }>(inputs, 'points').flatMap(p => p.points ?? []),
     ];
     // room tables only for the room names (number + name) of the Room column
-    tables = { ...(sm?.tables ? { Rooms: sm.tables.Rooms ?? [] } : rs ? { Rooms: tablesFromRoomSet(rs).Rooms ?? [] } : {}), Shopping: shoppingRows(inputPayloads<QuantitiesIn>(inputs, 'quantities'), located, products() as ShopProduct[], connectors.filter(k => k.port === 'quantities').map(k => k.component)) };
+    const Rooms = sm?.tables ? sm.tables.Rooms ?? [] : rs ? tablesFromRoomSet(rs).Rooms ?? [] : null;
+    tables = { ...(Rooms ? { Rooms } : {}), Shopping: shoppingRows(inputPayloads<QuantitiesIn>(inputs, 'quantities'), located, products() as ShopProduct[], connectors.filter(k => k.port === 'quantities').map(k => k.component), (Rooms ?? []).map(r => String(r.urn))) };
     fallback = srcComponent('quantities');
   } else {
     const fl = inputPayloads<FinishLayoutIn>(inputs, 'finishes')[0];

@@ -6,11 +6,12 @@ import type { PlanSolution, SolvedWall } from '../../../../kernel/api';
 import type { DItem, Emitted, PointerInfo, Pt, Tool, ValueField } from '../../../../sdk/ui';
 import { add, boxModeOf, boxSelect, clickSelect, dist, dot, mul, parseLengthExpr, sub } from '../../../../sdk/ui';
 import { fmtNum } from '../../../../sdk';
-import { alongDelta, faceOffset, frame, KIND_PRIORITY, neighbours, openingOf, wallOf, LEGACY_ALONG, legacyAlong, cornersOnWall, alongUnit } from '../plan';
+import { alongDelta, faceOffset, frame, KIND_PRIORITY, neighbours, openingOf, roomOf, wallOf, LEGACY_ALONG, legacyAlong, cornersOnWall, alongUnit } from '../plan';
 import type { FaceData } from '../snapsource';
 import { wallHits } from '../walldraw';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
+import { withRoomWalls } from './transform';
 
 type Drag = { kind: 'wall' | 'opening'; id: string; start: Pt; delta: number; moved: boolean };
 type Band = { start: Pt; cur: Pt };
@@ -25,6 +26,8 @@ export class SelectTool implements Tool {
   readonly id = 'select';
   private press: { at: Pt; hit: string | null; shift: boolean; ctrl: boolean } | null = null;
   private drag: Drag | null = null;
+  /** Dragging a room: its walls go with it (round 8: a kitchen could not be put next to the bathroom). */
+  private roomDrag: { id: string; start: Pt; v: Pt; moved: boolean; ids: string[] } | null = null;
   private band: Band | null = null;
   private endDrag: EndDrag | null = null;
   private last: { kind: 'wall' | 'opening'; id: string; delta: number } | null = null;
@@ -39,7 +42,7 @@ export class SelectTool implements Tool {
     if (this.drag) return t('Przeciągnij · wpisz przesunięcie ⏎ · Shift = 1 mm · Esc anuluje', 'Drag · type the offset ⏎ · Shift = 1 mm · Esc cancels');
     return t('Kliknij element · Shift/Ctrl dodaje · przeciągnij w prawo = okno, w lewo = przecięcie · Tab – następny pod kursorem', 'Click an element · Shift/Ctrl adds · drag right = window, left = crossing · Tab – next under cursor');
   }
-  busy() { return !!(this.drag?.moved || this.band || this.dim || this.endDrag?.moved); }
+  busy() { return !!(this.drag?.moved || this.roomDrag?.moved || this.band || this.dim || this.endDrag?.moved); }
   snaps() { return !!this.endDrag; }
   anchor() { return this.endDrag?.fixed; }
 
@@ -61,6 +64,7 @@ export class SelectTool implements Tool {
     }
     const k = p.hit ? this.kindOf(p.hit) : null;
     if (p.hit && (k === 'wall' || k === 'opening') && !p.shift && !p.ctrl && !this.ctx.readOnly?.()) this.drag = { kind: k, id: p.hit, start: p.world, delta: 0, moved: false };
+    else if (p.hit && roomOf(this.ctx.sol(), p.hit) && !p.shift && !p.ctrl && !p.touch && !this.ctx.readOnly?.()) this.roomDrag = { id: p.hit, start: p.world, v: [0, 0], moved: false, ids: [] };
     else if (!p.hit && !p.touch) this.band = { start: p.world, cur: p.world };
   }
 
@@ -72,6 +76,18 @@ export class SelectTool implements Tool {
       d.moved = true;
       Object.assign(d, endTarget(this.ctx.sol(), d, p, tol));
       this.ctx.preview(this.endCmd(d));
+      return;
+    }
+    if (this.roomDrag) {
+      const d = this.roomDrag, v = sub(p.world, d.start);
+      if (!d.moved && Math.hypot(v[0], v[1]) < tol) return;
+      if (!d.moved) {
+        const sel = this.ctx.selection().includes(d.id) ? this.ctx.selection() : [d.id], w = withRoomWalls(this.ctx.sol(), sel);
+        if (w.shared.length) { this.roomDrag = null; this.ctx.notify(T(this.ctx)(`Pomieszczenie ma wspólną ścianę z ${w.shared.join(', ')} – zaznacz oba pomieszczenia (Shift) i użyj Przesuń`, `The room shares a wall with ${w.shared.join(', ')} – select both rooms (Shift) and use Move`)); return; }
+        d.moved = true; d.ids = w.ids; this.ctx.select(sel);
+      }
+      d.v = snapGroupDelta(this.ctx.sol(), d.ids, v, !!p.shift, tol);
+      this.ctx.preview(this.roomCmd(d));
       return;
     }
     if (this.drag) {
@@ -91,6 +107,13 @@ export class SelectTool implements Tool {
       if (d.moved && dist(d.at, d.fixed) >= 10) this.ctx.emit(this.endCmd(d));
       return;
     }
+    if (this.roomDrag?.moved) {
+      const d = this.roomDrag; this.roomDrag = null;
+      this.ctx.preview(null);
+      if (d.v[0] || d.v[1]) this.ctx.emit(this.roomCmd(d));
+      return;
+    }
+    this.roomDrag = null;
     if (this.drag?.moved) {
       const d = this.drag; this.drag = null;
       this.ctx.preview(null);
@@ -112,6 +135,10 @@ export class SelectTool implements Tool {
     this.ctx.select(clickSelect(this.ctx.selection(), hit, { shift: press?.shift ?? p.shift, ctrl: press?.ctrl ?? p.ctrl }));
   }
 
+  private roomCmd(d: { ids: string[]; v: Pt }): Emitted {
+    return { type: 'floorplan.transform', payload: { ids: d.ids, op: 'move', dx: r1(d.v[0]), dy: r1(d.v[1]) } };
+  }
+
   private endCmd(d: EndDrag): Emitted {
     return { type: 'floorplan.setWallEnd', payload: { wall: d.id, end: d.end, at: [r1(d.at[0]), r1(d.at[1])], ...(d.snap ? { snap: d.snap } : {}) } };
   }
@@ -119,6 +146,7 @@ export class SelectTool implements Tool {
   cancel() {
     if (this.endDrag) { const moved = this.endDrag.moved; this.endDrag = null; this.ctx.preview(null); if (moved) return true; }
     if (this.drag?.moved) { this.drag = null; this.ctx.preview(null); return true; }
+    if (this.roomDrag) { const m = this.roomDrag.moved; this.roomDrag = null; this.ctx.preview(null); if (m) return true; }
     if (this.band) { this.band = null; return true; }
     if (this.dim) { this.dim = null; return true; }
     this.drag = null; this.last = null;
@@ -267,6 +295,21 @@ export class SelectTool implements Tool {
 const r1 = (v: number) => (Math.round(v * 10) / 10) + 0;
 /** The typed expression travels with the command; the editor moves it into the claim where the payload has no slot. */
 export const withExpr = (c: Emitted, expression: string): Emitted => ({ ...c, payload: { ...c.payload, expression } });
+
+/** Offset of a dragged group of walls: 10 mm grid (Shift 1 mm), and its outer faces snap onto the faces of the
+ *  other walls within the pick tolerance, so a room can be set right against another one. */
+export function snapGroupDelta(sol: PlanSolution, ids: string[], v: Pt, fine: boolean, tol: number): Pt {
+  const own = new Set(ids), box = (ws: SolvedWall[]) => ws.flatMap(w => w.outline);
+  const mine = box(sol.walls.filter(w => own.has(w.id))), rest = sol.walls.filter(w => !own.has(w.id)).flatMap(w => [w.outline.map(p => p[0]), w.outline.map(p => p[1])]);
+  if (!mine.length) return [round(v[0], fine), round(v[1], fine)];
+  return [0, 1].map(k => {
+    const lo = Math.min(...mine.map(p => p[k])) + v[k], hi = Math.max(...mine.map(p => p[k])) + v[k];
+    let best = tol, d = round(v[k], fine) - v[k];
+    for (const xs of rest.filter((_, i) => i % 2 === k)) for (const x of [Math.min(...xs), Math.max(...xs)]) for (const e of [lo, hi]) if (Math.abs(x - e) < best) best = Math.abs(x - e), d = x - e;
+    return r1(v[k] + d);
+  }) as Pt;
+}
+const round = (v: number, fine: boolean) => (fine ? Math.round(v) : Math.round(v / 10) * 10);
 
 export function rawWallDelta(sol: PlanSolution, id: string, v: Pt): number { const w = wallOf(sol, id); return w ? dot(v, frame(w).n) : 0; }
 

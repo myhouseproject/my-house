@@ -250,10 +250,13 @@ export default function BathroomEditor(props: EditorProps) {
     const folder = component.component.folder;
     // prices of tiles, adhesive and grout come from the catalogue the set reads its products from
     const prodSrc = srcs.map(x => project.components[x]?.component.connectors.find(k => k.target.port === 'products')?.source).find(x => !!x);
+    // round 8: every row said "whole house" – the list reads this bathroom's room, so its rows carry the room
+    const roomsIn = component.component.connectors.find(k => k.target.port === 'rooms');
     transact('Order list for the bathroom', [
       { type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.schedule', name: `${component.component.name} · Order list`, ...(folder ? { folder } : {}), settings: { [LAYER_OF]: component.component.id } } as Json, label: 'Order list' },
       ...srcs.map(src => ({ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: `c-quantities-${src}`, target: { port: 'quantities' }, source: { component: src, port: 'quantities' }, policy: 'live' } } as unknown as Json, label: 'Order list' })),
       ...(prodSrc ? [{ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-products', target: { port: 'products' }, source: prodSrc, policy: 'pinned' } } as unknown as Json, label: 'Order list' }] : []),
+      ...(roomsIn ? [{ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-rooms', target: { port: 'rooms' }, source: roomsIn.source, policy: 'live', ...(roomsIn.filter ? { filter: roomsIn.filter } : {}) } } as unknown as Json, label: 'Order list' }] : []),
       ...(members.furnishing ? [{ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-placements', target: { port: 'placements' }, source: { component: members.furnishing, port: 'placements' }, policy: 'live' } } as unknown as Json, label: 'Order list' }] : []),
       { type: 'schedule.setTemplate', target: `${ws}/${id}`, payload: { template: 'shopping' } as Json, label: 'Order list' },
     ]);

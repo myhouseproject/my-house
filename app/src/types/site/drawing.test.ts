@@ -20,4 +20,13 @@ describe('site plan drawing (rebuild bug 3)', () => {
     expect(dims).toEqual(['10.00', '18.00', '21.00', '5.00'].sort());
     expect(d.items.some(i => i.kind === 'text' && i.text === 'N')).toBe(true);
   });
+  it('is drawn north-up whatever the bearing of the house (round 8: north pointed left on the sheet)', () => {
+    const turned = { ...SAMPLE, geo: { ...SAMPLE.geo!, rotationDeg: 174 } };
+    const t = computeOutput(site, siteComponent(site, 'site', turned), 'drawing', { plan: [{ connectorId: 'c-plan', payload: PLAN }] }) as Drawing;
+    const n = t.items.find(i => i.kind === 'text' && i.text === 'N')!, c = t.items.find(i => i.layer === 'symbols' && i.kind === 'circle')!;
+    expect(n.points![0][0]).toBeCloseTo(c.points![0][0], 3);
+    expect(n.points![0][1]).toBeLessThan(c.points![0][1]);
+    // the same distances to the boundaries as before turning
+    expect(t.items.filter(i => i.kind === 'dimension').length).toBe(d.items.filter(i => i.kind === 'dimension').length);
+  });
 });

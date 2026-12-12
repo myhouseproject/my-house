@@ -26,12 +26,15 @@ function sourceFor(scope: string[], fallback?: string): { component: string; ele
 }
 
 /** `sources[i]` is the component behind `quantities[i]` (for rows whose lines name no element). */
-export function shoppingRows(quantities: QuantitiesIn[], located: Located[], products: ShopProduct[], sources: (string | undefined)[] = []): Row[] {
+/** `rooms`: URNs of the rooms in the connected room table – a line on a room's surface ('…#R01.S2') belongs to that
+ *  room, and in a one-room workspace every line does (round 8: the bathroom's tiles and fixtures said "whole house"). */
+export function shoppingRows(quantities: QuantitiesIn[], located: Located[], products: ShopProduct[], sources: (string | undefined)[] = [], rooms: string[] = []): Row[] {
   // rooms: full URN where we know one (a short 'R01' from a point is mapped to the one full URN ending in '#R01')
   const fullRooms = new Map<string, string[]>();
   for (const l of located) if (l.room.includes('#')) { const k = short(l.room), v = fullRooms.get(k) ?? []; if (!v.includes(l.room)) fullRooms.set(k, [...v, l.room]); }
   const norm = (room: string) => (room && !room.includes('#') && fullRooms.get(room)?.length === 1 ? fullRooms.get(room)![0] : room);
-  const roomOf = new Map(located.map(l => [l.urn, norm(l.room)]));
+  const placed = new Map(located.map(l => [l.urn, norm(l.room)]));
+  const roomOf = { get: (u: string) => placed.get(u) ?? rooms.find(r => short(u).startsWith(`${short(r)}.`) || short(u) === short(r)) ?? (rooms.length === 1 ? rooms[0] : undefined) };
   const find = (id?: string) => (id ? products.find(p => p.urn === id || p.id === id || p.urn.endsWith(`#${id}`) || p.urn.endsWith(`/${id}`)) : undefined);
   const rows: Row[] = [];
   quantities.forEach((q, qi) => {
