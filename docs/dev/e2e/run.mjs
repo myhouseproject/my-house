@@ -256,6 +256,61 @@ const FLOWS = {
     return { ws, nodes: nodes.length };
   },
 
+  async 'join-other-house'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'joining a room is computer work' };
+    // the house: a one-room project with its walls drawn and a room placed on them
+    const house = await startTemplate(page, base, 'one-room');
+    await openParts(page, base, house, 'connections');
+    const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
+    await page.goto(`${base}#/w/${encodeURIComponent(house)}/c/${encodeURIComponent(plan)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 }); await sleep(1000);
+    await page.keyboard.press('Escape');
+    const box = await (await page.$('.mh-editor canvas, .mh-editor svg')).boundingBox();
+    const wallBtn = await page.$('[data-testid="rcmd-wall"], [data-testid="fp-tool-wall"]');
+    if (wallBtn) await wallBtn.click(); else await page.keyboard.press('w');
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3); await sleep(150);
+    for (const [len, ang] of [['4000', '0'], ['3500', '90'], ['4000', '180'], ['3500', '270']]) {
+      await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60);
+      await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+      await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250);
+    }
+    await page.keyboard.press('Escape'); await sleep(800);
+    const place = await placeRoomButton(page);
+    if (!place) throw new Error('the house room could not be placed');
+    await place.evaluate(b => b.click()); await sleep(1200);
+    // a second project: a bathroom drawn on its own walls
+    const own = await startTemplate(page, base, 'blank-plot');
+    await page.goto(`${base}#/create?ws=${encodeURIComponent(own)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="type-myhouse.furnishing"]', { timeout: 15000 });
+    await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.furnishing"]')?.click());
+    await page.waitForSelector('[data-testid="new-create-room-walls"]', { timeout: 5000 }); await page.click('[data-testid="new-create-room-walls"]');
+    await page.waitForSelector('[data-testid="room-opt-shape"]', { timeout: 15000 }); await page.click('[data-testid="room-opt-shape"]');
+    await page.waitForSelector('[data-testid="room-shape-rect"]', { timeout: 5000 }); await page.click('[data-testid="room-shape-rect"]');
+    await page.waitForSelector('[data-testid="room-build"]', { timeout: 5000 }); await page.click('[data-testid="room-build"]');
+    await sleep(1500);
+    const toolHash = await page.evaluate(() => location.hash);
+    if (process.env.E2E_DEBUG) { console.log('after build', toolHash, house, own, await page.evaluate(() => [...document.querySelectorAll('a[href*="#/w/"]')].map(a => a.getAttribute('href')).filter((v, i, x) => x.indexOf(v) === i).slice(0, 12).join(' '))); await page.screenshot({ path: '/tmp/e2e-join-1.png' }); }
+    await page.goto(`${base}${toolHash.split('?')[0]}`, { waitUntil: 'domcontentloaded' }); await sleep(1200);
+    await page.waitForSelector('[data-testid="room-join-banner"]', { timeout: 10000 }).catch(() => { throw new Error(`no "Join the house" offer on the room with its own walls (${toolHash})`); });
+    await page.click('[data-testid="room-join-open"]');
+    await page.waitForSelector('[data-testid="room-join-other"]', { timeout: 10000 }).catch(() => { throw new Error('the join dialog does not offer the other project'); });
+    const sel = await page.$('[data-testid="room-join-other"] ~ * select, .ds-dialog select');
+    if (!sel) throw new Error('no project picker');
+    await sel.select(house); await sleep(1500);
+    if (process.env.E2E_DEBUG) await page.screenshot({ path: '/tmp/e2e-join-2.png' });
+    const room = await page.waitForSelector('[data-testid^="room-join-other-"]:not([data-testid="room-join-other"])', { timeout: 10000 }).catch(() => null);
+    if (!room) throw new Error('the house room is not listed');
+    await room.click();
+    await page.waitForFunction(h => location.hash.includes(`/w/${encodeURIComponent(h)}/`) || location.hash.includes(`/w/${h}/`), { timeout: 15000 }, house).catch(async () => { await page.screenshot({ path: '/tmp/e2e-join-x.png' }); throw new Error(`did not land in the house project: ${await page.evaluate(() => location.hash + ' | ' + [...document.querySelectorAll('[role=status],[role=alert],.ds-toast')].map(x => x.textContent).join(' | '))}`); });
+    await sleep(1500);
+    if (process.env.E2E_DEBUG) await page.screenshot({ path: '/tmp/e2e-join-3.png' });
+    await openParts(page, base, house, 'connections');
+    const nodes = await componentIds(page);
+    const plans = nodes.filter(n => /plan|rzut|walls|ścian/i.test(n));
+    if (await page.$('[data-testid="room-join-banner"]')) throw new Error('still asked to join after joining');
+    return { house, own, nodes: nodes.length, plans };
+  },
+
   async 'pdf-start'(page, base, vp) {
     const ws = await startTemplate(page, base, 'existing-pdf');
     const landed = await page.evaluate(() => decodeURIComponent(location.hash));
