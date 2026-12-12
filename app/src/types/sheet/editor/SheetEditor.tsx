@@ -190,7 +190,7 @@ export default function SheetEditor(props: EditorProps) {
     const grow: EditorCommand[] = pl.sheet && pl.resize ? [{ type: 'sheet.updateSheet', payload: { id: pl.sheet, size: pl.resize === part.size ? null : pl.resize } }] : [];
     if (run(`Add ${title}`, [...(d.prepare ?? []), ...commands, ...grow, { type: 'sheet.placeView', payload: payload as Json }])) {
       setCurId(where);
-      report(pl.sheet ? `${title} placed on sheet ${sheetNo(where)} at 1:${pl.scale}${pl.resize ? `; the sheet is now ${pl.resize}` : ''}.` : `${title} placed on a new sheet ${sheetNo(where)} at 1:${pl.scale}${pl.size ? ` (${pl.size})` : ''}.`, true);
+      report(pl.sheet ? `${title} placed on sheet ${sheetNo(where)} at 1:${pl.scale}${pl.resize ? ` (now ${pl.resize})` : ''}.` : `${title} placed on a new sheet ${sheetNo(where)} at 1:${pl.scale}${pl.size ? ` (${pl.size})` : ''}.`, true);
     }
   });
   const placeByCmd = useStableFn((cmd: string) => { const d = drawings.find(x => x.cmd === cmd); if (d) place(d); });
