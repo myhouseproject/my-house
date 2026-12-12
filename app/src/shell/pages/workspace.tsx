@@ -24,7 +24,9 @@ import type { StringKey } from '../i18n';
 const DependenciesTab = lazy(() => import('./Dependencies').then(m => ({ default: m.DependenciesTab })));
 const WorkflowView = lazy(() => import('../flows').then(m => ({ default: m.WorkflowView })));
 
-type ProjectTab = 'components' | 'deps' | 'variants' | 'history';
+const StagesTab = lazy(() => import('../stages/StagesPage').then(m => ({ default: m.StagesTab })));
+
+type ProjectTab = 'components' | 'deps' | 'stages' | 'variants' | 'history';
 
 export function WorkspacePage({ route }: { route: Extract<Route, { page: 'workspace' }> }) {
   const { t, snap, navigate, runtime } = useShell();
@@ -44,9 +46,9 @@ export function WorkspacePage({ route }: { route: Extract<Route, { page: 'worksp
     );
   }
   if (!ws || ws.id !== route.ws || snap.loading || !summary) return <div className="sh-page pj-page"><Skeleton rows={6} /></div>;
-  const tab: ProjectTab | 'members' | 'settings' | 'workflows' = route.tab === 'components' || route.tab === 'deps' || route.tab === 'variants' || route.tab === 'history' ? route.tab
+  const tab: ProjectTab | 'members' | 'settings' | 'workflows' = route.tab === 'components' || route.tab === 'deps' || route.tab === 'stages' || route.tab === 'variants' || route.tab === 'history' ? route.tab
     : route.tab === 'members' || route.tab === 'settings' || route.tab === 'workflows' ? route.tab : 'components';
-  const tabbed = tab === 'components' || tab === 'deps' || tab === 'variants' || tab === 'history';
+  const tabbed = tab === 'components' || tab === 'deps' || tab === 'stages' || tab === 'variants' || tab === 'history';
   return (
     <div className="sh-page pj-page">
       <ProjectHeader summary={summary} />
@@ -54,6 +56,7 @@ export function WorkspacePage({ route }: { route: Extract<Route, { page: 'worksp
       {tabbed ? <ProjectTabs summary={summary} tab={tab} /> : <a className="pj-back" href={`#/w/${encodeURIComponent(ws.id)}`}><Icon d={I.chevronLeft} size={16} /> {t('proj.back')}</a>}
       {tab === 'components' && <PartsTab summary={summary} />}
       {tab === 'deps' && route.tab === 'deps' && <Suspense fallback={<Skeleton rows={5} height={60} />}><DependenciesTab summary={summary} view={route.view} sel={route.sel} mode={route.mode} canvas={route.canvas} /></Suspense>}
+      {tab === 'stages' && <Suspense fallback={<Skeleton rows={5} height={60} />}><StagesTab summary={summary} /></Suspense>}
       {tab === 'variants' && <EmptyState icon={I.variants} title={t('proj.tab.variants')} text={t('var.lead2')} />}
       {tab === 'history' && <HistoryTab />}
       {tab === 'members' && <MembersTab />}
@@ -127,6 +130,7 @@ function ProjectTabs({ summary, tab }: { summary: ProjectSummary; tab: ProjectTa
   const items: { id: ProjectTab; label: string; href: string }[] = [
     { id: 'components', label: t('proj.tab.parts', { n: summary.live.length - new Set([...railMembers(summary.state as never).values()].flat()).size }), href: `#/w/${encodeURIComponent(ws)}` },
     { id: 'deps', label: t('proj.tab.deps'), href: `#/w/${encodeURIComponent(ws)}/deps` },
+    { id: 'stages', label: t('proj.tab.stages'), href: `#/w/${encodeURIComponent(ws)}/stages` },
     { id: 'variants', label: t('proj.tab.variants'), href: `#/w/${encodeURIComponent(ws)}/variants` },
     { id: 'history', label: t('proj.tab.history'), href: `#/w/${encodeURIComponent(ws)}/history` },
   ];
