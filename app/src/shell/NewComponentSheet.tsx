@@ -86,7 +86,11 @@ export function NewComponentSheet() {
     for (const p of pl.manifest.ports.inputs) {
       if (ch[p.name] || !/n$/.test(p.cardinality ?? '') || (p.name !== 'rooms' && p.name !== 'levels')) continue;
       if (p.name === 'rooms' && ch.semantic) continue;
-      if (planSources(p).length > 1) ch[p.name] = ALL_PLANS;
+      // round 7: with a second 3D model (or a model plus a plan) in the workspace the room table had no single
+      // candidate and stayed empty ("Connect the building model in Dependencies"); the floor plans are the obvious source
+      const plans = planSources(p);
+      if (plans.length > 1) ch[p.name] = ALL_PLANS;
+      else if (plans.length === 1) ch[p.name] = plans[0].value;
     }
     setChoice(ch);
     const base = L(pl.manifest.name);

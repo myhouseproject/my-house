@@ -34,6 +34,9 @@ export interface WCtx {
   joins: [string, string];            // join kind at start/end (for diagnostics)
 }
 
+/** A free wall end this close in front of another wall's face joins it (round 7). */
+export const TEE_GAP_MM = 50;
+
 const FN: LayerFunction[] = ['core', 'finish', 'insulation', 'membrane', 'air'];
 
 /** Resolve a wall type plus per-wall overrides into layers with offsets from the reference line. */
@@ -250,7 +253,26 @@ export function computeJoins(ws: WallSet, probs: Problems): void {
       const dd = distToSegment(e.p, h.a0, h.b0);
       if (dd * Q <= JOIN_Q && dd < bd && dist(e.p, h.a0) * Q > JOIN_Q && dist(e.p, h.b0) * Q > JOIN_Q) { bd = dd; best = h; }
     }
-    if (best) { const side = sgn(dot(best.n, e.away)); if (side) { tee(e.c, e.which, best, side, e.p); e.c.joins[e.which] = `T:${best.w.id}`; } }
+    if (best) { const side = sgn(dot(best.n, e.away)); if (side) { tee(e.c, e.which, best, side, e.p); e.c.joins[e.which] = `T:${best.w.id}`; } continue; }
+    // Usability round 7: a partition drawn by typed length often ends inside the other wall or a few millimetres short
+    // of its face (clear dimensions from the permit drawing, walls drawn on their axis). The end then did not join, the
+    // room leaked through the gap, and the architect tester's living room swallowed the corridor. A free end of a
+    // roughly perpendicular wall that lies within another wall's thickness, or at most TEE_GAP_MM in front of the face
+    // it points at, tees onto it.
+    let near: WCtx | null = null, nd = Infinity;
+    for (const h of live) {
+      if (h === e.c || !h.ok || Math.abs(dot(e.c.d, h.n)) < 0.7) continue;
+      const rel = sub(e.p, h.a0), t = dot(rel, h.d), off = dot(rel, h.n);
+      if (t * Q <= JOIN_Q || (h.len - t) * Q <= JOIN_Q) continue;
+      const lo = Math.min(...h.type.layers.map(l => l.o0)), hi = Math.max(...h.type.layers.map(l => l.o1));
+      const side = sgn(dot(h.n, e.away));                                  // the side of h the stem comes from
+      const inBand = off >= lo && off <= hi;
+      const gap = side > 0 ? off - hi : side < 0 ? lo - off : Infinity;     // distance in front of the facing face
+      if (!inBand && !(gap > 0 && gap <= TEE_GAP_MM)) continue;
+      const d = inBand ? 0 : gap;
+      if (d < nd) { nd = d; near = h; }
+    }
+    if (near) { const side = sgn(dot(near.n, e.away)); if (side) { tee(e.c, e.which, near, side, e.p); e.c.joins[e.which] = `T:${near.w.id}`; } }
   }
   for (const c of live) {
     // reference end points after joins: intersection of the reference line with the core cut
