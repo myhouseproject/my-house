@@ -28,3 +28,17 @@ describe('Room by size', () => {
     });
   }
 });
+
+describe('wall numbering stays put when the first door goes in (usability round 4)', () => {
+  it('S1 is the same wall face before and after adding a door to another wall', () => {
+    let c = empty();
+    const wallType = WALL_TYPES.find(t => t.kind === 'partition')!;
+    for (const x of roomBySizeCommands(solveParts(c.parts, {}).solution, { width: 2400, length: 1800, name: 'Bathroom', wallType })) c = { ...c, parts: applyCommand(floorplan, c, x.type, x.payload as never) };
+    const faces = () => Object.fromEntries(solveParts(c.parts, {}).solution.surfaces.filter(s => s.kind === 'wall').map(s => [s.urn, `${s.face!.wall}:${s.face!.side}`]));
+    const before = faces();
+    const s1wall = before['R01.S1'].split(':')[0];
+    const other = solveParts(c.parts, {}).solution.walls.map(w => w.id).find(id => id !== s1wall)!;
+    c = { ...c, parts: applyCommand(floorplan, c, 'floorplan.addOpening', { kind: 'door', host: other, along: 900, width: 800, sill: 0, head: 2050 } as never) };
+    expect(faces()).toEqual(before);
+  });
+});

@@ -67,13 +67,13 @@ export function NewItemGallery({ types, onPick, extra, roomCards }: {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const desc = (pl: ComponentTypePlugin) => itemDescription(t, L, pl);
   const qq = q.trim().toLowerCase();
-  const shown = useMemo(() => types.filter(pl => (view === 'all' || fav.includes(pl.manifest.id))
+  const shown = useMemo(() => types.filter(pl => (view === 'all' || !!qq || fav.includes(pl.manifest.id))   // a typed keyword searches every kind (round 4)
     && (!qq || [typeName(pl.manifest.id), desc(pl), L(pl.manifest.description), t(`item.g.${groupOf(pl)}` as StringKey)].some(s => s.toLowerCase().includes(qq)))),
   [types, view, fav, qq]); // eslint-disable-line react-hooks/exhaustive-deps
   // room cards (owner request 2026-12-10): one per kind of room, at the top of Interior; offered when its tool is
   const roomName = (k: RoomKind) => t(`room.k.${k.id}` as StringKey), roomDesc = (k: RoomKind) => t(`room.d.${k.id}` as StringKey);
   const rooms = roomCards !== false ? ROOM_KINDS.filter(k => types.some(p => p.manifest.id === k.tool && p.manifest.maturity !== 'planned')
-    && (view === 'all' || fav.includes(roomCardId(k.id)))
+    && (view === 'all' || !!qq || fav.includes(roomCardId(k.id)))
     && (!qq || [roomName(k), roomDesc(k), t('item.g.interior'), t('room.cards')].some(s => s.toLowerCase().includes(qq)))) : [];
   const groups = groupTypes(shown);
   if (rooms.length && !groups.some(g => g.id === 'interior')) {

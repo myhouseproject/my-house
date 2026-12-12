@@ -2,7 +2,8 @@
 // clearance) and outputs: placements, front elevation (Drawing2D), quantities, service requests, scene.
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
 import { readPart } from '../../sdk';
-import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, onWall, polygonInside, r1, readRooms, roomById, hostWall } from './kit';
+import { D2, type Pt, type RoomContext, type RoomGeo, type WallGeo, onWall, dot, sub, polygonInside, r1, readRooms, roomById, hostWall } from './kit';
+import { rateOf } from './price';
 import { type KitchenPart, PART, type Run, type Settings, UNIT_LABEL, UNIT_SERVICES, type Unit, isTall } from './model';
 
 export interface LUnit { run: Run; unit: Unit; row: 'base' | 'upper'; u0: number; u1: number; z0: number; z1: number; depth: number; footprint: Pt[] }
@@ -67,6 +68,32 @@ export function analyze(part: KitchenPart, inputs: ResolvedInputs | undefined): 
       }
     }
     if (lr.zone && !polygonInside(lr.zone, room.polygon, 2)) findings.push({ code: 'clearance', severity: 'warning', item: lr.run.id, value_mm: part.settings.clearanceFront, message: { pl: `Przed ciągiem ${lr.run.id} brak ${part.settings.clearanceFront} mm wolnej przestrzeni`, en: `Less than ${part.settings.clearanceFront} mm free in front of run ${lr.run.id}` } });
+  }
+  // usability round 4: a base unit whose front is blocked by the leg on the next wall (blind corner) – testers got
+  // "No remarks" for a corner door that could not open
+  const placed = runs.filter(r => r.placed), pairs = new Set<string>();
+  for (const lr of placed) for (const x of lr.units.filter(u => u.row === 'base' && u.unit.type !== 'filler')) {
+    const w = lr.wall!;
+    for (const other of placed) {
+      if (other === lr || other.room?.id !== lr.room?.id) continue;
+      for (const y of other.units.filter(u => u.row === 'base' && u.unit.type !== 'filler')) {
+        const us = y.footprint.map(q => [dot(sub(q, w.a), w.dir), dot(sub(q, w.a), w.n)] as const);
+        const uo = Math.min(Math.max(...us.map(q => q[0])), x.u1) - Math.max(Math.min(...us.map(q => q[0])), x.u0);
+        const d0 = Math.min(...us.map(q => q[1])), d1 = Math.max(...us.map(q => q[1]));
+        if (uo <= 50) continue;
+        const key = [x.unit.id, y.unit.id].sort().join('|');
+        if (d0 < x.depth - 2 && d1 > 2) {
+          if (!pairs.has(key)) { pairs.add(key); findings.push({ code: 'units-overlap', severity: 'error', item: x.unit.id, message: {
+            pl: `${nm(x, 'pl')} i ${nm(y, 'pl')} zachodzą na siebie w narożniku – przesuń jeden z ciągów`,
+            en: `${nm(x, 'en')} and ${nm(y, 'en')} overlap in the corner – move one of the runs` } }); }
+        } else if (d0 < x.depth + 300 && d1 > x.depth + 2 && !pairs.has(key) && !pairs.has(`${x.unit.id}>`)) {
+          pairs.add(`${x.unit.id}>`);
+          findings.push({ code: 'corner-blocked', severity: 'warning', item: x.unit.id, message: {
+            pl: `${nm(x, 'pl')} stoi w narożniku za ${nm(y, 'pl')}: drzwi się nie otworzą – zostaw ją pustą (narożnik ślepy) albo przesuń ciąg`,
+            en: `${nm(x, 'en')} sits in the corner behind ${nm(y, 'en')}: its door can't open – keep it as a blind corner or move the run` } });
+        }
+      }
+    }
   }
   return { ctx, runs, findings, s };
 }
@@ -133,9 +160,11 @@ export const outputs: Record<string, OutputDef> = {
     compute(ctx, parts, inputs) {
       const a = analyze(part(parts), inputs); const by = new Map<string, LUnit[]>();
       for (const x of a.runs.flatMap(r => r.units.filter(solid))) { const k = `${x.unit.type}-${Math.round(x.unit.width)}`; by.set(k, [...(by.get(k) ?? []), x]); }
-      const lines = [...by.entries()].sort((p, q) => p[0].localeCompare(q[0])).map(([k, xs]) => ({ id: `kit.${k}`, item: `${UNIT_LABEL[xs[0].unit.type].en} ${Math.round(xs[0].unit.width)}`, unit: 'pcs' as 'pcs' | 'm', qty: xs.length, scope: xs.map(x => urnOf(ctx, x.unit.id)), status: 'project' as const, derivation: `${xs.length} pcs` }));
+      // usability round 4: the Shopping list showed 0.00 while the kitchen said "About 9 520 zł" – lines carry the same rate
+      const rate = rateOf(a), pln = (v: number) => ({ unitPrice: { amount: Math.round(v), currency: 'PLN' as const, source: 'kitchen estimate' } });
+      const lines: { id: string; item: string; unit: 'pcs' | 'm'; qty: number; scope: string[]; status: 'project'; derivation: string; unitPrice?: { amount: number; currency: 'PLN'; source: string } }[] = [...by.entries()].sort((p, q) => p[0].localeCompare(q[0])).map(([k, xs]) => ({ id: `kit.${k}`, item: `${UNIT_LABEL[xs[0].unit.type].en} ${Math.round(xs[0].unit.width)}`, unit: 'pcs' as 'pcs' | 'm', qty: xs.length, scope: xs.map(x => urnOf(ctx, x.unit.id)), status: 'project' as const, derivation: `${xs.length} pcs`, ...pln((xs[0].unit.width / 1000) * rate(xs[0].unit.type)) }));
       const wt = a.runs.flatMap(r => r.worktops.map(w => w.u1 - w.u0)); const plinth = a.runs.flatMap(r => r.units.filter(x => x.row === 'base')).reduce((s, x) => s + x.unit.width, 0);
-      if (wt.length) lines.push({ id: 'kit.worktop', item: `Blat ${a.s.worktop} mm`, unit: 'm' as const, qty: r1(wt.reduce((s, v) => s + v, 0) / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: wt.map(v => `${Math.round(v)} mm`).join(' + ') });
+      if (wt.length) lines.push({ id: 'kit.worktop', item: `Worktop ${a.s.worktop} mm`, unit: 'm' as const, ...pln(rate('worktop')), qty: r1(wt.reduce((s, v) => s + v, 0) / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: wt.map(v => `${Math.round(v)} mm`).join(' + ') });
       if (plinth) lines.push({ id: 'kit.plinth', item: `Plinth ${a.s.plinth} mm`, unit: 'm' as const, qty: r1(plinth / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: `total width of base units ${Math.round(plinth)} mm` });
       return { lines, status: 'project' };
     },

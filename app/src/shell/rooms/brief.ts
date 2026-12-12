@@ -127,8 +127,9 @@ export function draftRoom(draft: Draft, o: { name: string; kind?: RoomKindId; si
       used.push(x.i);
     }
     // units by priority into the runs (alternating while both have room), then each run in working order
-    // in an L the second run starts clear of the first one's depth (650), so only it gives up that length
-    const room = used.map((i, j) => walls[i].len - 100 - (draft.kitchen === 'L' && j === 1 ? 650 : 0));
+    // in an L the corner square stays free (650 on each leg): a unit there would sit blind behind the other leg
+    // (usability round 4: the corner check flags its door)
+    const room = used.map(i => walls[i].len - 100 - (draft.kitchen === 'L' && used.length > 1 ? 650 : 0));
     const picked: [UnitT, number][][] = used.map(() => []);
     let k = 0;
     for (const u of KITCHEN_BASE) {
@@ -145,7 +146,7 @@ export function draftRoom(draft: Draft, o: { name: string; kind?: RoomKindId; si
       let start: number | undefined;
       if (draft.kitchen === 'L' && used.length > 1) {
         const other = used[1 - j], next = (wall + 1) % n0 === other;
-        start = j === 0 ? (next ? len - total : 0) : (next ? Math.max(0, len - total - 650) : 650);
+        start = next ? Math.max(0, len - total - 650) : 650;
       }
       // no wall units on a window wall (the window stays clear; base units run under it)
       const upper: [UnitT, number][] = walls[wall].win ? [] : base.map(([t, wd]) => [t === 'hob' ? 'hood' : t === 'fridge' || t === 'oven' ? 'filler' : 'wall', wd] as [UnitT, number]);

@@ -221,9 +221,9 @@ export const addAnnotation = defineCommand<C['floorplan.addAnnotation'] & { a?: 
 /** Wall top implied by the level: clear height + ceiling slab thickness (relative to the FFL). */
 export const derivedWallTop = (lv: { ceiling_mm: number; slab_thickness_mm: number }) => lv.ceiling_mm + lv.slab_thickness_mm;
 export const setLevel = defineCommand<C['floorplan.setLevel']>({
-  type: 'floorplan.setLevel', schema: z.object({ elevation: len.optional(), ceiling: pos.optional(), wallTop: pos.optional(), slab: z.number().finite().nonnegative().optional() }),
+  type: 'floorplan.setLevel', schema: z.object({ name: z.string().trim().min(1).max(60).optional(), elevation: len.optional(), ceiling: pos.optional(), wallTop: pos.optional(), slab: z.number().finite().nonnegative().optional() }),
   apply: bodies.apply('floorplan.setLevel'),
-  describe: (p, l) => L(l, 'Parametry kondygnacji', 'Level parameters') + ` (${Object.entries(p).map(([k, v]) => `${k} ${v}`).join(', ')})`,
+  describe: (p, l) => p.name !== undefined && Object.keys(p).length === 1 ? L(l, `Kondygnacja: ${p.name}`, `Storey name: ${p.name}`) : L(l, 'Parametry kondygnacji', 'Level parameters') + ` (${Object.entries(p).map(([k, v]) => `${k} ${v}`).join(', ')})`,
   examples: () => [{ ceiling: 2650 }],
 });
 

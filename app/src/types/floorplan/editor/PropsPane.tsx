@@ -309,8 +309,12 @@ function PartProps(p: PlanPropsInput) {
     <StateView kind="nothing-selected" compact />
     {free.map((q, i) => { const fix = readOnly ? undefined : placeRoom(q); return (
       <RemarkCard key={i} kind="fix" title="Closed area without a room" fix={fix ? { label: 'Place a room', onClick: fix, testId: 'fp-place-room' } : undefined}>{q.message.en}</RemarkCard>); })}
-    <FieldHeader title={lv.name || 'Level'} kind="Level" />
+    <FieldHeader title={lv.name || 'Level'} kind="Storey" />
     <PropsSection tier="main">
+      {/* usability round 4: testers could not name a storey ("First floor" showed as a second Ground floor) */}
+      <Input key={lv.name} label="Storey name" defaultValue={lv.name} maxLength={60} readOnly={readOnly} data-testid="fp-storey-name"
+        onBlur={e => { const n = e.target.value.trim(); if (n && n !== lv.name) emit({ type: 'floorplan.setLevel', payload: { name: n }, label: `Storey name: ${n}` }); }}
+        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       {level('Clear height (default)', lv.ceiling, 'ceiling', false, overrides ? `${sol.rooms.length - overrides} of ${sol.rooms.length} rooms inherit it; ${overrides} have their own.` : 'All rooms inherit this value.')}
       {level('Floor level (FFL)', lv.elevation, 'elevation', true)}
       {level('Slab thickness', lv.slab, 'slab', true)}

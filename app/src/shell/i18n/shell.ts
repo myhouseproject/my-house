@@ -2,6 +2,7 @@
 // Polish comes in the translation phase; t() falls back to English (see ./index.ts).
 export const SHELL = {
   'new.alsoAdded': 'Also added: {names}.',
+  'new.allPlans': 'All floor plans (every storey)',
   // shell places (spec §2 "Shell")
   'shell.home': 'Home',
   'shell.projects': 'Workspaces',

@@ -3,6 +3,7 @@
 import { bindUndo, bindUndoSince } from './undoBind';
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
+import type { RuntimeSnapshotEx } from '../runtime/runtime';
 import { connectReason } from '../core/runtime';
 import type { ComponentTypePlugin, InputPortDecl } from '../sdk/plugin';
 import { Banner, Button, Dialog, I, Input, Pill, Select, cx, useToast } from '../sdk/ui/kit';
@@ -40,6 +41,7 @@ export function NewComponentSheet() {
   const plugin = type ? registry.get(type) : undefined;
   const live = s.liveComponents();
 
+  const planSources = (p: InputPortDecl) => candidates(p).filter(c => live.find(l => l.component.id === c.comp)?.component.type.id === 'myhouse.floorplan');
   const candidates = (p: InputPortDecl) => live.flatMap(lc => (registry.get(lc.component.type.id)?.manifest.ports.outputs ?? [])
     .filter(o => contractsCompatible(o.contract, p.contract))
     .map(o => ({ value: `${lc.component.id}::${o.name}`, label: `${lc.component.name} · ${L(o.label)}`, comp: lc.component.id })));
@@ -77,6 +79,14 @@ export function NewComponentSheet() {
       const bySuggestion = suggested ? cs.filter(c => live.find(l => l.component.id === c.comp)?.component.type.id === suggested.fromType && c.value.endsWith('::' + suggested.fromPort)) : [];
       ch[p.name] = bySuggestion.length === 1 ? bySuggestion[0].value : cs.length === 1 ? cs[0].value : '';
     }
+    // usability round 4: an input that takes several storeys (levels, rooms) reads every floor plan by default, so a
+    // 3D model or a room table covers the whole house instead of one storey (a room table fed by the building model
+    // keeps that source)
+    for (const p of pl.manifest.ports.inputs) {
+      if (ch[p.name] || !/n$/.test(p.cardinality ?? '') || (p.name !== 'rooms' && p.name !== 'levels')) continue;
+      if (p.name === 'rooms' && ch.semantic) continue;
+      if (planSources(p).length > 1) ch[p.name] = ALL_PLANS;
+    }
     setChoice(ch);
     const base = L(pl.manifest.name);
     const taken = new Set(live.map(l => l.component.name));
@@ -112,23 +122,20 @@ export function NewComponentSheet() {
       if (preset.ws && ws?.id !== preset.ws) await runtime.openWorkspace(preset.ws);
       const undoFrom = runtime.getSnapshot().undo.length;
       const before = new Set(Object.keys(runtime.getSnapshot().current?.components ?? {}));
-      const id: ComponentId = runtime.createComponent({ type, name: name.trim(), folder: folder || undefined });
+      const id: ComponentId = runtime.createComponent({ type, name: name.trim(), folder: folder || undefined, ...(type === 'myhouse.floorplan' ? { settings: nextStorey(runtime.getSnapshot(), name.trim()) } : {}) });
       for (const [port, v] of Object.entries(choice)) {
-        if (!v) continue;
+        if (!v || v === ALL_PLANS) continue;
         const [component, srcPort] = v.split('::');
         const req = { target: { component: id, port }, source: { component, port: srcPort } };
         const chk = runtime.canConnect(req);
         if (chk.ok) runtime.connect(req);
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
-      // usability round 3: an input that takes many sources and was left empty (a room table with several floor plans,
-      // none obvious) reads them all, so "Rooms and areas" lists every room instead of none
+      // "All floor plans": one connector per storey
       for (const p of plugin.manifest.ports.inputs) {
-        if (choice[p.name] || !/n$/.test(p.cardinality ?? '') || p.name !== 'rooms') continue;
-        if (plugin.manifest.ports.inputs.some(q => q.name === 'semantic') && choice.semantic) continue;
-        for (const c of candidates(p)) {
+        if (choice[p.name] !== ALL_PLANS) continue;
+        for (const c of planSources(p)) {
           const [component, srcPort] = c.value.split('::');
-          if (live.find(l => l.component.id === component)?.component.type.id !== 'myhouse.floorplan') continue;
           const req = { target: { component: id, port: p.name }, source: { component, port: srcPort } };
           if (runtime.canConnect(req).ok) runtime.connect(req);
         }
@@ -226,7 +233,7 @@ export function NewComponentSheet() {
                   <Pill tone={p.required ? 'warning' : 'neutral'}>{p.required ? t('new.required') : t('new.optional')}</Pill>
                 </div>
                 {cs.length ? (
-                  <Select label={L(p.label)} hideLabel value={choice[p.name] ?? ''} onChange={v => setChoice({ ...choice, [p.name]: v })} placeholder={t('c.none')} options={cs.map(c => ({ value: c.value, label: c.label }))} />
+                  <Select label={L(p.label)} hideLabel value={choice[p.name] ?? ''} onChange={v => setChoice({ ...choice, [p.name]: v })} placeholder={t('c.none')} options={[...(/n$/.test(p.cardinality ?? '') && planSources(p).length > 1 ? [{ value: ALL_PLANS, label: t('new.allPlans') }] : []), ...cs.map(c => ({ value: c.value, label: c.label }))]} />
                 ) : <p className="ds-hint" style={{ margin: 0 }}>{t('new.noneYet')}</p>}
               </div>
             );
@@ -252,10 +259,28 @@ export function NewComponentSheet() {
           <div className="ds-row">{Object.entries(choice).filter(([, v]) => v).map(([port, v]) => {
             const decl = plugin.manifest.ports.inputs.find(p => p.name === port)!;
             const src = live.find(l => l.component.id === v.split('::')[0]);
-            return <Pill key={port} tone="accent" glyph="→">{L(decl.label)} {t('new.from', { name: src?.component.name ?? v })}</Pill>;
+            return <Pill key={port} tone="accent" glyph="→">{L(decl.label)} {t('new.from', { name: v === ALL_PLANS ? t('new.allPlans') : src?.component.name ?? v })}</Pill>;
           })}</div>
         )}
       </>}
     </Dialog>
   );
+}
+
+/** Usability round 4: a second floor plan is the next storey up (its own id, its name, above the highest one),
+ *  not another "Ground floor" at 0 m that the room table and the 3D model merge with the first. */
+const ALL_PLANS = '*all-floor-plans';
+type Snap = RuntimeSnapshotEx;
+export function nextStorey(snap: Snap, name: string): Record<string, string | number> {
+  const st = snap.current; if (!st) return {};
+  const levels = Object.values(st.components).filter(c => !c.component.lifecycle.deleted && c.component.type.id === 'myhouse.floorplan')
+    .map(c => (snap.outputs?.[c.component.id] as { level?: { level?: { id?: string; elevation_mm?: number; wall_top_mm?: number } } } | undefined)?.level?.level
+      ?? { id: typeof c.component.settings?.level === 'string' ? c.component.settings.level : 'L0', elevation_mm: typeof c.component.settings?.elevation === 'number' ? c.component.settings.elevation : 0 });
+  if (!levels.length) return {};   // the first plan keeps the 'Ground floor' default
+  const ids = new Set(levels.map(l => l.id));
+  let n = levels.length; while (ids.has(`L${n}`)) n++;
+  const top = Math.max(...levels.map(l => (l.elevation_mm ?? 0) + (l.wall_top_mm ?? 2950)));
+  // a name the user typed names the storey; the generated "Floor plan 2" does not
+  const typed = !/^floor plan( \d+)?$/i.test(name.trim());
+  return { level: `L${n}`, levelName: typed ? name : `Floor ${n}`, elevation: Math.round(top) };
 }
