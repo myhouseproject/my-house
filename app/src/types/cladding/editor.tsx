@@ -17,6 +17,7 @@ import { BUILTIN_PATTERNS, bboxOf, inShape } from '../../kernel/tiles';
 import type { SurfaceRec } from './engine';
 import { bandSpec, findProduct, fixturesOn, jointsNearFixtures, layoutAll, layoutOf, pointsOn, sameSurface, seedOf } from './engine';
 import { partsOf } from './compute';
+import { toCatalogProduct } from './catalogProduct';
 import type { BandDesign } from './model';
 import { CLADDING, FINISHES, OPTIONS } from './model';
 import { boxFor, buildOverlay, buildScene, fromWFor, surfaceSnaps, wFor } from './scene';
@@ -109,6 +110,18 @@ export default function CladdingEditor(props: EditorProps) {
   const touched = useRef(false);
   const k100 = useRef<number | null>(null);
   const run = (type: string, payload: unknown, label?: string) => { if (!readOnly) dispatch(type, payload as Json, label ? { label } : undefined); };
+  /** A new finish goes into the Catalog this item reads (one owner of a product); only with no Catalog, or a kind the
+   *  Catalog cannot hold, does it stay in this item. */
+  const addProduct = (p: Record<string, unknown>) => {
+    if (readOnly) return;
+    const label = `New product ${String(p.name)}`;
+    const lib = component.component.connectors.find(k => k.target.port === 'products' && props.project?.components[k.source.component]?.component.type.id === 'myhouse.library')?.source.component;
+    const cat = lib && props.dispatchTo ? toCatalogProduct(p as never) : undefined;
+    if (!lib || !cat) { run('cladding.addProduct', p, label); return; }
+    const taken = new Set(ctx.products.map(x => x.id.split('#').pop()));
+    let id = String(cat.id), n = 2; while (taken.has(id)) id = `${cat.id}-${n++}`;
+    props.dispatchTo!(lib, 'library.putProduct', { ...cat, id }, { label });
+  };
   const report = (text: string, undo = true) => frame?.report?.(text, { undo });
   const selectSurface = useStableFn((urn: string) => { setLocalUrn(urn); setBandId(undefined); props.select([urn]); });
 
@@ -343,7 +356,7 @@ export default function CladdingEditor(props: EditorProps) {
       list: { subtitle: 'Every surface of this layout', render: () => <SurfaceList groups={listGroups(active, ctx.products)} selected={sel?.rec.urn} readOnly={readOnly}
         onSelect={urn => { selectSurface(urn); setView('drawing'); }} onAddRoom={addRoom} /> },
       catalog: { subtitle: sel ? `Products to lay on ${sel.rec.name}` : 'Products', render: () => <ProductCatalog products={ctx.products} surface={sel?.rec.name} readOnly={readOnly}
-        onPick={assignProduct} onAdd={p => run('cladding.addProduct', p, `New product ${String(p.name)}`)} /> },
+        onPick={assignProduct} onAdd={addProduct} /> },
     },
     status: {
       hint,

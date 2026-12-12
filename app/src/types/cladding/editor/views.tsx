@@ -145,6 +145,6 @@ export function ProductCatalog({ products, surface, readOnly, onPick, onAdd }: {
       <Input label="Length (mm)" inputMode="decimal" value={form.L} onChange={e => setForm({ ...form, L: e.target.value })} />
       <Input label="Width (mm)" inputMode="decimal" value={form.W} onChange={e => setForm({ ...form, W: e.target.value })} />
       <div className="cl-acts"><Button size="sm" type="button" onClick={() => setForm(null)}>Cancel</Button><Button size="sm" variant="primary" type="submit">Add product</Button></div>
-    </form> : <Button size="sm" onClick={() => setForm({ name: '', kind: 'tile', L: '600', W: '300' })}>New product for this part…</Button>)}
+    </form> : <Button size="sm" onClick={() => setForm({ name: '', kind: 'tile', L: '600', W: '300' })}>New product…</Button>)}
   </div>;
 }
