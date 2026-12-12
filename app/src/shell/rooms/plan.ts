@@ -44,6 +44,12 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: R
     const connector: Connector = { id: `c-${inp.name}`, target: { port: inp.name }, source: { component: plan, port: out.name }, policy: 'live' };
     commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: connector as unknown as Json } });
   }
+  // usability round 3: the furniture or kitchen units of the room show on its own floor plan
+  if (registry.get(kind.tool)?.manifest.ports.outputs.some(o => o.name === 'placements' && contractId(o.contract) === 'PlacementSet')
+    && registry.get('myhouse.floorplan')?.manifest.ports.inputs.some(i => i.name === 'placements')) {
+    const connector: Connector = { id: `c-placements-${tool}`, target: { port: 'placements' }, source: { component: tool, port: 'placements' }, policy: 'live' };
+    commands.push({ type: 'core.connect', target: `${ws}/${plan}`, payload: { connector: connector as unknown as Json } });
+  }
   commands.push(...catalogWiring(state, registry, tool, kind.tool, names.catalog ?? 'Catalog', ids));
   return { commands, tool, plan, name, label: names.label.replace('{room}', name) };
 }

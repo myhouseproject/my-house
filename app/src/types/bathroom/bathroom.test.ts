@@ -43,14 +43,14 @@ describe('bathroom fit-out template', () => {
   it('creates room sheet, cladding, furniture, plumbing, lighting and the façade, wired in one changeset', () => {
     const plan = planBathroomFitOut(state(), opts, registry);
     const created = plan.commands.filter(c => c.type === 'core.createComponent').map(c => (c.payload as { type: string }).type);
-    expect(created).toEqual(['myhouse.room', 'myhouse.cladding', 'myhouse.furnishing', 'myhouse.plumbing', 'myhouse.lighting', 'myhouse.bathroom']);
+    expect(created).toEqual(['myhouse.room', 'myhouse.library', 'myhouse.cladding', 'myhouse.furnishing', 'myhouse.plumbing', 'myhouse.lighting', 'myhouse.bathroom']);
     const connects = plan.commands.filter(c => c.type === 'core.connect');
     // every connector targets a real input port whose contract the source output satisfies
     const typeOf = (id: string) => (plan.commands.find(c => c.type === 'core.createComponent' && (c.payload as { id: string }).id === id)?.payload as { type: string } | undefined)?.type;
     const outContract: Record<string, string> = { 'model:rooms': 'RoomSet@1.1.0', 'model:surfaces': 'SurfaceSet@1.1.0', 'plan-l0:level': 'Geometry.Level@1.2.0' };
     for (const c of connects) {
       const target = c.target.split('/')[1], k = (c.payload as { connector: { target: { port: string }; source: { component: string; port: string } } }).connector;
-      const inp = registry.get(typeOf(target)!)!.manifest.ports.inputs.find(i => i.name === k.target.port);
+      const inp = registry.get(typeOf(target) ?? (target === 'plan-l0' ? 'myhouse.floorplan' : ''))!.manifest.ports.inputs.find(i => i.name === k.target.port);
       expect(inp, `${target}.${k.target.port}`).toBeDefined();
       const srcType = typeOf(k.source.component);
       const out = srcType ? registry.get(srcType)!.manifest.ports.outputs.find(o => o.name === k.source.port)!.contract : outContract[`${k.source.component}:${k.source.port}`];

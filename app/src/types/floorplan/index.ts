@@ -25,6 +25,8 @@ const plugin = definePlugin({
         // Building item 4: the stairs of the building model, drawn on the plan (editor and the 'drawing' output only;
         // the model reads 'level', which does not depend on this port, so there is no cycle)
         input('building', 'Geometry.Building', '0..1', { pl: 'Budynek (schody)', en: 'Building (stairs)' }),
+        // usability round 3: furniture, fixtures and kitchen units drawn on the plan (editor and 'drawing' only, no cycle)
+        input('placements', 'PlacementSet', '0..n', { pl: 'Wyposażenie', en: 'Furniture and fixtures' }),
       ],
       outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Walls and openings' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }), output('drawing', 'Drawing2D', { pl: 'Rzut – rysunek', en: 'Plan – drawing' })],
     },

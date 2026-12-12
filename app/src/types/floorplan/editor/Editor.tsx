@@ -35,6 +35,7 @@ import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './lev
 import { buildOverlay, shapeOf } from './overlay';
 import { planInputs, plotConnectors, plotView, stairConnector } from './plot';
 import { stairsOf } from '../stairs';
+import { furnitureConnectors, furnitureOf } from '../furniture';
 import { stairItems } from './stairs';
 import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
@@ -179,6 +180,14 @@ export default function FloorplanEditor(props: EditorProps) {
     try { if (globalThis.localStorage?.getItem(key)) return; globalThis.localStorage?.setItem(key, '1'); } catch { /* ignore */ }
     props.transact('Show the stairs', [{ type: 'core.connect', payload: { connector: stairLink } as unknown as Json, label: 'Show the stairs' }]);
   }, [stairLink, readOnly, ws, compId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // usability round 3: furniture, fixtures and kitchen units of the items that use this plan's rooms, shown on the plan.
+  // Connected when the plan opens; each link once per browser, so an Undo of it is not fought.
+  const furnLinks = useMemo(() => furnitureConnectors(props.project as never, compId, component.component.connectors as never), [props.project, compId, component.component.connectors]);
+  useEffect(() => {
+    if (!furnLinks.length || readOnly || !props.transact) return;
+    const fresh = furnLinks.filter(k => { const key = `myhouse.floorplan.furniture.${ws}/${compId}/${k.source.component}`; try { if (globalThis.localStorage?.getItem(key)) return false; globalThis.localStorage?.setItem(key, '1'); } catch { /* ignore */ } return true; });
+    if (fresh.length) props.transact('Show the furniture', fresh.map(k => ({ type: 'core.connect', payload: { connector: k } as unknown as Json, label: 'Show the furniture' })));
+  }, [furnLinks, readOnly, ws, compId]); // eslint-disable-line react-hooks/exhaustive-deps
   const tolerance = useMemo(() => { const k = component.component.connectors.find(c => c.target.port === 'measurements'); const v = k?.options?.tolerance_mm; return typeof v === 'number' ? v : 5; }, [component.component.connectors]);
   const mlines = useMemo(() => measureLines(inputs, sol), [inputs, sol]);
   const hReadings = useMemo(() => heightReadings(inputs), [inputs]);
@@ -200,7 +209,10 @@ export default function FloorplanEditor(props: EditorProps) {
   const [viewTick, setViewTick] = useState(0);
   const kBucket = 2 ** (Math.round(Math.log2(view.current.k) * 4) / 4);
   // Building item 4: the model's stairs on this storey (read-only here; edited in the building model)
-  const stairs = useMemo(() => stairItems(stairsOf(props.inputs, sol.level.id), view.current.k), [props.inputs.building?.[0]?.payload, sol.level.id, kBucket]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stairs = useMemo(() => [...stairItems(stairsOf(props.inputs, sol.level.id), view.current.k),
+    // furniture and fixtures from the fit-out items: thin outlines, read-only (moved in their own item)
+    ...furnitureOf(props.inputs).map(f => ({ k: 'path' as const, pts: f.outline, closed: true, style: { fill: 'rgba(255,255,255,0.6)', stroke: '#6B7280', width: 1 } }))],
+  [props.inputs.building?.[0]?.payload, props.inputs.placements, sol.level.id, kBucket]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => buildPlanDisplay(sol, {
     urn, locale, k: kBucket, ghost, plot: plotShown ? plot.items : undefined, stairs, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),

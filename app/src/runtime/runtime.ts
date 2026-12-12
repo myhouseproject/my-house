@@ -365,13 +365,18 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   function commitApplied(a: Applied, state: ProjectState) {
     const o = need();
+    // a changeset that creates pinned connectors gets a group, so their pins merge into it (one undo step)
+    if (!a.group && pendingPins(a.changeset.commands).length) a = { ...a, group: `pin:${a.changeset.id}` };
     o.state = state; o.undo = [...o.undo, a]; o.redo = clearRedoFor(o.redo, a);
     changed();
-    pinPending(a.changeset.commands);
+    pinPending(a.changeset.commands, a.group);
+  }
+  function pendingPins(cmds: readonly { type: string; target: string; payload: unknown }[]) {
+    return cmds.filter(c => { const k = c.type === 'core.connect' ? (c.payload as { connector?: Connector } | undefined)?.connector : undefined; return !!k && k.policy === 'pinned' && !k.pin; });
   }
   /** Connectors created 'pinned' without a pin (pin pending, see core checkConnect) get pinned at the source's current
    *  output right after their changeset commits – the same follow-up runtime.connect has always done. */
-  function pinPending(cmds: readonly { type: string; target: string; payload: unknown }[]) {
+  function pinPending(cmds: readonly { type: string; target: string; payload: unknown }[], group?: string) {
     for (const c of cmds) {
       if (c.type !== 'core.connect') continue;
       const k = (c.payload as { connector?: Connector } | undefined)?.connector;
@@ -379,7 +384,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const id = c.target.slice(c.target.indexOf('/') + 1);
       const ref = String(k.source.component);
       if (ref.includes('/') && !ref.startsWith(need().ws + '/')) continue;
-      try { pin(id, k.id); } catch { /* stays pin-pending (engine uses the current output); the user can pin from the connection */ }
+      try { pin(id, k.id, undefined, group); } catch { /* stays pin-pending (engine uses the current output); the user can pin from the connection */ }
     }
   }
 
@@ -495,7 +500,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     }
     const e = env.envelope(cmd);
     const last = o.undo.length > o.savedAt ? o.undo.at(-1) : undefined;   // never merge into a saved changeset
-    if (opts?.group && last?.group === opts.group) {
+    if (opts?.group && last?.group === opts.group && !(savesInFlight > 0 && opts.group.startsWith('pin:'))) {
       // merge into the previous changeset (continuous drags = one undo step)
       const before = undoApplied(o.state, last);
       const after = applyCommand(o.state, e, bus);
@@ -722,10 +727,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     withHashes(id, ks, accepted => dispatch({ type: 'core.refresh', target: target(id), payload: { accepted } }));
   }
 
-  function pin(id: ComponentId, connectorId: string, label?: string) {
+  function pin(id: ComponentId, connectorId: string, label?: string, group?: string) {
     const o = need(), k = o.state.components[id]?.component.connectors.find(x => x.id === connectorId);
     if (!k) throw new Error(`${id}: connector ${connectorId} does not exist`);
-    withHashes(id, [k], h => dispatch({ type: 'core.pin', target: target(id), payload: { connectorId, outputHash: h[connectorId], commit: o.baseCommit, ...(label ? { label } : {}) } }));
+    withHashes(id, [k], h => dispatch({ type: 'core.pin', target: target(id), payload: { connectorId, outputHash: h[connectorId], commit: o.baseCommit, ...(label ? { label } : {}) } }, group ? { group } : undefined));
   }
 
   // ---------- save / history / bundles ----------
@@ -755,6 +760,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   /** Engine result at the last saved version (measure deltas for the impact trailer). */
   let baseEval: EvalResult | null = null;
   let saving: Promise<unknown> = Promise.resolve();
+  let savesInFlight = 0;   // a pin that arrives during a save is its own step (a merge would hide it from the draft)
 
   async function measureDeltas(state: ProjectState, beforeOutputs?: EngineResult['outputs']): Promise<ImpactSummary['measures']> {
     const out: ImpactSummary['measures'] = [];
@@ -776,7 +782,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   /** Save = one version in the project store. Keeps undo/redo (autosave must not cut the undo history). */
   function save(message?: string, opts: SaveOptions = {}): Promise<{ version: string }> {
-    const run = saving.then(() => doSave(message, opts));
+    savesInFlight++;
+    const run = saving.then(() => doSave(message, opts)).finally(() => { savesInFlight--; });
     saving = run.catch(() => undefined);
     return run;
   }
