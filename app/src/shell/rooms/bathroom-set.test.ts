@@ -36,7 +36,7 @@ describe('bathroom set on a room of its own', () => {
     const surf = (snap.outputs as Record<string, Record<string, { surfaces?: unknown[] }>>)[plan.created.model!].surfaces;
     expect(surf.surfaces!.length).toBeGreaterThanOrEqual(5);   // 4 walls + floor (+ ceiling)
     expect(snap.problems.filter(q => q.component === cl && q.severity === 'error')).toEqual([]);
-    expect(snap.current!.components[cl].component.connectors.map(k => k.target.port).sort()).toEqual(expect.arrayContaining(['products', 'surfaces']));
+    expect(snap.current!.components[cl].component.connectors.map(k => k.target.port).sort()).toEqual(expect.arrayContaining(['placements', 'products', 'surfaces']));
     // one undo step, pins included; the fixtures show on the plan
     expect(snap.undo.at(-1)!.commands.filter(c => c.type === 'core.pin').length).toBeGreaterThan(0);
     expect(snap.current!.components[p.plan].component.connectors.some(k => k.target.port === 'placements' && k.source.component === plan.created.furnishing)).toBe(true);

@@ -111,6 +111,8 @@ export function planBathroomFitOut(state: ProjectState, opts: FitOutOptions, reg
   connect(fu, MEMBER_TYPE.furnishing, 'Geometry.Level', opts.level);
   connect(fu, MEMBER_TYPE.furnishing, 'ProductRef', products, { policy: 'pinned' });
   if (model) connect(model, 'myhouse.model', 'PlacementSet', { component: fu, port: 'placements' }, { prefer: 'placements' });
+  // usability round 3: the tiler's sheets show where the WC, basin and tray stand (the floor under the tray is not tiled)
+  connect(cl, MEMBER_TYPE.cladding, 'PlacementSet', { component: fu, port: 'placements' }, { prefer: 'placements' });
   // usability round 3: the fixtures show on the floor plan they stand in (and on its printed sheet)
   if (opts.level) connect(opts.level.component, 'myhouse.floorplan', 'PlacementSet', { component: fu, port: 'placements' }, { prefer: 'placements' });
   const services = (role: 'plumbing' | 'lighting', name: string) => {
