@@ -14,7 +14,7 @@ import { libraryWallTypes } from '../plan-model';
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { PlanSolution, Status } from '../../../kernel/api';
 import type { ClaimInput, EditorProps, Json, Parts } from '../../../sdk';
-import { claimForIntent, elementOf, fmtNum, parseUrn, urnOf } from '../../../sdk';
+import { claimForIntent, elementOf, fmtNum, parseUrn, storeyLinkCommands, urnOf } from '../../../sdk';
 import {
   CanvasView, ContextMenu, DecisionBar, FloatingValueBox, KeyMatcher, PickCycler, ShortcutSheet, SnapEngine, SpatialIndex,
   keyOf, loadScheme, saveScheme, scaleLabel, escapeStep, applyFilter, zoomAt,
@@ -39,7 +39,7 @@ import { furnitureConnectors, furnitureOf } from '../furniture';
 import { stairItems } from './stairs';
 import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
-import { OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
+import { DEFAULT_DOOR, OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
 import { planSnapSources, underlaySnapSources, type FaceData } from './snapsource';
 import type { PlanToolCtx, ToolOptions } from './tools/context';
 import { DimensionTool, TextTool } from './tools/annotate';
@@ -252,7 +252,7 @@ export default function FloorplanEditor(props: EditorProps) {
   // Catalog types keep `catalog` after their first use, so every command that uses one carries its definition (per-part
   // undo replays a later wall without the earlier copy). Mirrored '~' plan types are left out: the tools mirror by side.
   const wallTypes = useMemo(() => { const cat = libraryWallTypes(inputs), inCat = new Set(cat.map(t => t.id)); const own = planTypes(parts).filter(t => !t.id.endsWith('~')).map(t => ({ ...presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) }), ...(inCat.has(t.id) ? { catalog: true } : {}) })); const lib = cat.filter(t => !own.some(o => o.id === t.id)).map(t => ({ ...presetOf(t), catalog: true })); const mine = [...own, ...lib]; return [...mine, ...WALL_TYPES.filter(w => !mine.some(o => o.id === w.id))]; }, [parts, inputs]);
-  const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: 'axis', opening: OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0], roomName: '' }));
+  const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: 'axis', opening: DEFAULT_DOOR, roomName: '' }));
   // default wall type: exterior in an empty plan / while the outline is open, partition inside a closed outline –
   // until the owner picks a type (the selector always wins)
   const typeChosen = useRef(false);
@@ -313,8 +313,8 @@ export default function FloorplanEditor(props: EditorProps) {
   const [box, setBox] = useState<{ seed: string; key: number; field?: number } | null>(null);
   const activate = useStableFn((id: ToolId, preset?: 'door' | 'window') => {
     if (readOnly && id !== 'select') { say(READ_ONLY_TEXT); return; }
-    if (preset) setOpts(o => (o.opening.kind === preset ? o : { ...o, opening: OPENING_PRESETS.find(x => x.kind === preset) ?? o.opening }));
-    else if (id === 'opening') setOpts(o => (o.opening.kind === 'door' ? o : { ...o, opening: OPENING_PRESETS.find(x => x.kind === 'door') ?? o.opening }));
+    if (preset) setOpts(o => (o.opening.kind === preset ? o : { ...o, opening: (preset === 'door' ? DEFAULT_DOOR : OPENING_PRESETS.find(x => x.kind === preset)) ?? o.opening }));
+    else if (id === 'opening') setOpts(o => (o.opening.kind === 'door' ? o : { ...o, opening: DEFAULT_DOOR }));
     tool.cancel(); setPreviewCmd(null); setBox(null); setToolId(id); kb.current.reset();
     if (splitting.current && id !== 'wall') { splitting.current = false; typeChosen.current = false; }
   });
@@ -600,6 +600,24 @@ export default function FloorplanEditor(props: EditorProps) {
       props.openComponent!(id);
     };
   };
+  // usability round 5: "Add storey" – the next floor plan up, wired into the room tables and 3D models of the house
+  const addStorey = !readOnly && props.transact && props.openComponent ? () => {
+    const comps = props.project?.components ?? {};
+    const taken = new Set(Object.keys(comps));
+    const used = new Set(Object.values(comps).filter(c => c.component.type.id === component.component.type.id).map(c => String(c.component.settings?.level ?? 'L0')));
+    let n = levels.length; while (used.has(`L${n}`)) n++;
+    let id = `floor-${n}`; for (let i = 2; taken.has(id); i++) id = `floor-${n}-${i}`;
+    const top = levels.length ? levels[levels.length - 1] : undefined;
+    const elevation = Math.round((top?.elevation ?? 0) + sol.level.wallTop.v);   // this storey's wall top as the storey height
+    const name = n === 1 ? 'First floor' : n === 2 ? 'Second floor' : `Floor ${n}`;
+    const folder = component.component.folder;
+    props.transact!(`Add storey ${name}`, [
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id, type: component.component.type.id, name, ...(folder ? { folder } : {}), settings: { level: `L${n}`, levelName: name, elevation } } as unknown as Json, label: 'Add storey' },
+      ...storeyLinkCommands(props.project, component.component.type.id, id, ws),
+    ] as never);
+    frame?.report?.(`${name} added at ${fmtNum(elevation / 1000, locale, 2)} m – the room tables and 3D models now include it.`, { undo: true });
+    props.openComponent!(id);
+  } : undefined;
   const sourceOf = (id: string, param: string) => {
     const path = `${kindOf(id) === 'wall' ? 'walls' : 'openings'}/${id}/${param}`;
     for (const [port, list] of Object.entries(inputs)) for (const { connectorId, payload } of list) {
@@ -647,7 +665,7 @@ export default function FloorplanEditor(props: EditorProps) {
     levels: levels.map(l => ({ value: l.component, label: `${l.level} (${fmtNum(l.elevation / 1000, locale, 2)} m)` })), level: compId,
     view: { heights: heightsMode, ghost: ghostOn, ghostAvailable: !!below, snaps: snapsOn, underlay: pages.length ? { on: underlayOn, trace } : null, plot: plot.items.length ? { on: plotOn } : plotLink?.add.length && !readOnly && props.transact ? { on: false, connect: true } : null, filter, snapKinds },
     zoomPercent: pct,
-    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: fitOut('myhouse.furnishing', 'Furniture'), kitchen: fitOut('myhouse.kitchen', 'Kitchen'), bathroom: fitOut('myhouse.bathroom', 'Bathroom'), schedule: opener('myhouse.schedule') },
+    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: fitOut('myhouse.furnishing', 'Furniture'), kitchen: fitOut('myhouse.kitchen', 'Kitchen'), bathroom: fitOut('myhouse.bathroom', 'Bathroom'), schedule: opener('myhouse.schedule'), ...(addStorey ? { storey: addStorey } : {}) },
     hasSelection: selection.length > 0,
     status: {
       hint,

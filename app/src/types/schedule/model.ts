@@ -55,7 +55,7 @@ export const migrateSchedulePart = {
   /** v2 → v3: field-list configuration (empty). */
   2: (old: unknown) => { const o = old as Record<string, unknown> & { template?: string; hidden?: string[] }; return { ...o, hidden: o.template === 'rooms' || !o.template ? [...new Set([...(o.hidden ?? []), 'level'])].sort() : o.hidden ?? [], groupBy: [], filters: [], order: [] }; },
 };
-export const emptySchedule = (): SchedulePart => ({ title: 'Room schedule', template: 'rooms', sort: { column: 'number', dir: 'asc' }, filter: '', columns: [], hidden: ['level'], totals: true, groupBy: ['class'], filters: [], order: [] });
+export const emptySchedule = (): SchedulePart => ({ title: 'Room schedule', template: 'rooms', sort: { column: 'number', dir: 'asc' }, filter: '', columns: [], hidden: ['level'], totals: true, groupBy: ['level', 'class'], filters: [], order: [] });
 
 export interface RoomSet {
   rooms: { urn: string; id: string; number: number; name: string; level: string; area_m2: number; perimeter_mm: number; clearHeight_mm: number;

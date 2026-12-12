@@ -43,3 +43,5 @@ export const OPENING_PRESETS: OpeningPreset[] = [
   { id: 'passage-90', name: { pl: 'Przejście 90 cm', en: 'Passage 90 cm' }, kind: 'passage', width: 900, sill: 0, head: 2100 },
   { id: 'niche-60', name: { pl: 'Wnęka 60 cm', en: 'Niche 60 cm' }, kind: 'niche', width: 600, sill: 900, head: 2000 },
 ];
+/** Usability round 5: the default door is 80 – the 70 failed the app's own minimum door width check for rooms. */
+export const DEFAULT_DOOR: OpeningPreset = OPENING_PRESETS.find(o => o.id === 'DRZWI-80') ?? OPENING_PRESETS.find(o => o.kind === 'door') ?? OPENING_PRESETS[0];
