@@ -38,6 +38,8 @@ export interface PlanDisplayOptions {
   areaBefore?: Map<string, number>;
   /** Current zoom (px per mm) – labels are sized and decluttered for it. */
   k?: number;
+  /** Stage slicer: walls and openings outside the chosen construction stage – drawn faded, not pickable. */
+  outOfStage?: ReadonlySet<string>;
   /** Element ids hidden from the static layer (being previewed in the overlay). */
   hide?: ReadonlySet<string>;
   /** R2 Wysokości view: room fill by clear height (falls back to the plain room fill). */
@@ -49,7 +51,8 @@ export interface PlanDisplayOptions {
 
 export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): DisplayList {
   const layers: Layer[] = [];
-  const hide = o.hide ?? new Set<string>();
+  const out = o.outOfStage;
+  const hide = out?.size ? new Set([...(o.hide ?? []), ...out]) : o.hide ?? new Set<string>();
   if (o.plot?.length) layers.push({ id: 'plot', items: o.plot, opacity: 0.9, pickable: false });
   if (o.underlay?.length) layers.push({ id: 'underlay', items: o.underlay, opacity: o.underlayOpacity ?? 0.4, pickable: false });
   if (o.ghost) layers.push({ id: 'ghost', opacity: 0.15, pickable: false, items: wallItems(o.ghost, () => undefined, new Set()) });
@@ -57,6 +60,10 @@ export function buildPlanDisplay(sol: PlanSolution, o: PlanDisplayOptions): Disp
   const rooms: DItem[] = sol.rooms.filter(r => !hide.has(r.id)).map(r => ({ k: 'path', id: o.urn(r.id), pts: r.polygon, closed: true, style: { fill: o.roomFill?.(r.id) ?? ROOM_FILL, stroke: ROOM_STROKE, width: 1 } }));
   layers.push({ id: 'rooms', items: rooms });
   if (o.stairs?.length) layers.push({ id: 'stairs', items: o.stairs, pickable: false });
+  if (out?.size) {
+    const notOut = new Set([...sol.walls, ...sol.openings, ...sol.frozen].map(e => e.id).filter(id => !out.has(id) || o.hide?.has(id)));
+    layers.push({ id: 'out-of-stage', opacity: 0.2, pickable: false, items: [...wallItems(sol, () => undefined, notOut), ...openingItems(sol, () => '', notOut)] });
+  }
   layers.push({ id: 'walls', items: wallItems(sol, o.urn, hide) });
   layers.push({ id: 'openings', items: openingItems(sol, o.urn, hide) });
   const seps = (o.separators ?? []).filter(s => !hide.has(s.id));

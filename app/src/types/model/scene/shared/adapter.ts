@@ -23,6 +23,7 @@ export interface SceneItem {
   key: string;                    // content key: geometry + material + category (changes ⇒ update)
   option: { group: string; id: string } | null;   // R2: cladding option membership (A/B/C)
   model: string | null;           // R2: product GLB blob path (furniture)
+  stage: string | null;           // Scene3D@1.5: construction stage of the element (null = the default of the kind)
 }
 
 /** Display material: Scene3D material + the R2 additive fields (lengths in metres). */
@@ -152,6 +153,7 @@ export function normaliseScene(raw: unknown, levels: LevelBand[] = []): Normalis
       kind: typeof n.kind === 'string' ? n.kind : null,
       option: optionOf(n.option),
       model: typeof n.model === 'string' && n.model ? n.model : null,
+      stage: typeof n.stage === 'string' ? n.stage : null,
       key: `${category}|${material}|${geometryKey(geometry)}${transform ? '|t' + transform.map(v => Math.round(v * 1e6)).join(',') : ''}${typeof n.model === 'string' ? '|m' + n.model : ''}`,
     });
   }

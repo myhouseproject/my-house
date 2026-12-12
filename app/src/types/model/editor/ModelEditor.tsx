@@ -5,6 +5,9 @@
 // Everything outside the canvas is declared through useEditorChrome (./chrome.ts): ribbon Roof / Present / Check,
 // view bar Outside | Top + level + View options, on-object toolbar (./objectActions.ts), Properties (./PropsPane.tsx),
 // List (./ListPane.tsx). The editor renders only the canvas.
+import { inStage } from '../../../contracts/stages';
+import { useStageFilter } from '../../../sdk/stageFilter';
+import { sceneItemStage } from './stage';
 import './model.css';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
 import type { ClaimInput, EditorProps, Json } from '../../../sdk';
@@ -91,7 +94,12 @@ export default function ModelEditor(props: EditorProps) {
     const hole: [number, number][][] = ext ? [[[ext[0], ext[1]], [ext[2], ext[1]], [ext[2], ext[3]], [ext[0], ext[3]]]] : [];
     return siteContextFromInputs(inputs, hole, undulation);
   }, [inputs, levels, undulation]);
-  const scene = useMemo(() => normaliseScene(withContext(outputs.scene, siteCtx.scene), bands), [outputs.scene, siteCtx.scene, bands]);
+  // the stage slicer (top bar): the building as it stands up to / at a construction stage
+  const stageF = useStageFilter();
+  const scene = useMemo(() => {
+    const s = normaliseScene(withContext(outputs.scene, siteCtx.scene), bands);
+    return stageF ? { ...s, items: s.items.filter(i => inStage(stageF, sceneItemStage(i))) } : s;
+  }, [outputs.scene, siteCtx.scene, bands, stageF]);
 
   // ---------- view state ----------
   const [layout, setLayout] = useState<Layout>('3d');      // the 3D view fills the editor; the plan alongside is a View option

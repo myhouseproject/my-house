@@ -10,6 +10,7 @@ import type { ModelColumn, ModelRailing, ModelRoof, ModelStair, P2, P3, Scene3D,
 import { edgeRoof } from './roofedges';
 import { BAR_PITCH_MM, drawnRailRun, stairRailRuns, type RailRun } from './railings';
 import { placeRoofWindows, roofPlanesOf, type PlacedRoofWindow } from './roofwindows';
+import { elementStage } from '../../contracts/stages';
 
 /** Scene materials by node material id; unknown ids fall back to grey. */
 export const SCENE_MATERIALS: Record<string, Omit<SceneMaterial, 'id'>> = {
@@ -121,7 +122,7 @@ export function buildScene({ building, urn, cut, roofs = [], stairs = [], railin
     const z = L.level.elevation.v, lid = L.level.id;
     for (const w of L.walls) {
       const el = urn(lid, w.id), mats = [...new Set(w.layers.map(l => l.material))], mat = SCENE_MATERIALS[w.type] ? w.type : w.kind;
-      const zb = z + w.base.v, zt = z + w.top.v, common = { layer: 'structure' as const, material: mat, ...meta(L, el, 'wall', w.status, mats) };
+      const zb = z + w.base.v, zt = z + w.top.v, common = { layer: 'structure' as const, material: mat, ...meta(L, el, 'wall', w.status, mats), ...(w.stage ? { stage: w.stage } : {}) };
       const hosted = L.openings.filter(o => o.host === w.id && o.kind !== 'niche' && o.gap.length >= 3);   // a niche is a recess, not a hole
       const rect = isRect(w.outline);
       // wall frame: s along the wall, t across it (rectangles: plan axes; other outlines: the reference line a→b)
@@ -156,7 +157,7 @@ export function buildScene({ building, urn, cut, roofs = [], stairs = [], railin
         if (z0 > zb + 0.5) add({ id: `${oel}:below`, ...common, ...piece(g.a, g.b, zb, z0) });
         if (z1 < zt - 0.5) add({ id: `${oel}:above`, ...common, ...piece(g.a, g.b, z1, zt) });
         if (z1 - z0 > 1) for (const d of openingInfill(g.o.kind, g.o.width.v, g.o.label, g.a, g.b, g.t0 > g.t1 ? tLo : g.t0, g.t0 > g.t1 ? tHi : g.t1, z0, z1)) {
-          add({ id: `${oel}:${d.id}`, layer: 'openings', material: d.material, ...meta(L, oel, d.material === 'glass' ? 'glass' : 'opening', g.o.status), ...prism(f, d.s0, d.s1, d.t0, d.t1, d.z0, d.z1) });
+          add({ id: `${oel}:${d.id}`, layer: 'openings', material: d.material, ...meta(L, oel, d.material === 'glass' ? 'glass' : 'opening', g.o.status), stage: elementStage(g.o.kind, g.o.stage, w.kind), ...prism(f, d.s0, d.s1, d.t0, d.t1, d.z0, d.z1) });
         }
         cur = Math.max(cur, g.b);
       }
