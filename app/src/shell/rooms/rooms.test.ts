@@ -172,7 +172,8 @@ describe('a room on its own floor (real runtime)', () => {
       const ks = st.components[p.tool].component.connectors.filter(c => c.source.component !== 'catalog');
       expect(ks.map(c => `${c.target.port}<-${c.source.component}.${c.source.port}`).sort()).toEqual(['level<-house.level', 'rooms<-house.rooms']);
       // the bathroom takes one room: filtered to it
-      if (k === 'bathroom') expect(ks.find(c => c.target.port === 'rooms')?.filter).toEqual({ kind: 'elements', urns: [room.urn] });
+      // the tool takes the chosen room only (not the whole floor)
+      expect(ks.find(c => c.target.port === 'rooms')?.filter).toEqual({ kind: 'elements', urns: [room.urn] });
       // the house plan shows the furniture the room adds
       if (k === 'bedroom') expect(st.components.house.component.connectors.some(c => c.source.component === p.tool && c.target.port === 'placements')).toBe(true);
     }
@@ -215,5 +216,7 @@ describe('a room on its own floor (real runtime)', () => {
     // once wired, nothing more; furniture (rooms input) is never given a model
     expect(surfacesWiring(st, registry, 'tiles', 'myhouse.cladding', '3D view')).toEqual([]);
     expect(surfacesWiring(st, registry, 'tiles', 'myhouse.furnishing', '3D view')).toEqual([]);
+    // a print sheet also reads surfaces, but it does not stand in a room: no model is made for it
+    expect(surfacesWiring(st, registry, 'tiles', 'myhouse.sheet', '3D view')).toEqual([]);
   });
 });

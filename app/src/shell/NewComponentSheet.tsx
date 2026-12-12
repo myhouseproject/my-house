@@ -20,7 +20,7 @@ import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
-import { catalogWiring, hasRoomFor, kindForTool, planNewRoom, surfacesWiring, type RoomSource } from './rooms/plan';
+import { catalogWiring, hasRoomFor, kindForTool, planNewRoom, roomInputOf, surfacesWiring, type RoomSource } from './rooms/plan';
 import { roomsOf } from './typeTemplates';
 import type { StringKey } from './i18n';
 
@@ -57,7 +57,7 @@ export function NewComponentSheet() {
   const createRoom = async (cardId: string, src?: RoomSource & { name: string }, own = false) => {
     const kind = kindOfCardId(cardId) ?? (registry.get(cardId) ? kindForTool(cardId) : undefined), state0 = snap.current;
     if (!kind || busy) return;
-    const roomName = kindOfCardId(cardId) ? t(`room.k.${kind.id}` as StringKey) : t('new.roomName');
+    const roomName = kind.id !== 'room' ? t(`room.k.${kind.id}` as StringKey) : t('new.roomName');
     // the workspace already has rooms: ask which one first (or a new room on its own floor)
     if (!src && !own && houseRooms.length && (!preset?.ws || state0?.workspace.id === preset.ws)) { setRoomPick(cardId); return; }
     setBusy(true);
@@ -65,7 +65,7 @@ export function NewComponentSheet() {
       if (preset?.ws && state0?.workspace.id !== preset.ws) await runtime.openWorkspace(preset.ws);
       const state = runtime.getSnapshot().current;
       if (!state) throw new Error(t('new.workspaceFirst'));
-      const p = planNewRoom(state, registry, kind, { room: src?.name ?? roomName, walls: t('room.wallsItem', { room: '{room}' }), label: t('room.created', { room: '{room}' }), catalog: t('cat.title'), model: t('new.roomModel', { room: '{room}' }) }, { source: src });
+      const p = planNewRoom(state, registry, kind, { room: src?.name ?? roomName, walls: t('room.wallsItem', { room: '{room}' }), label: t('room.created', { room: '{room}' }), catalog: t('cat.title'), model: t('new.roomModel', { room: '{room}' }) }, { source: src, consumer: preset?.consumer });
       runtime.transact(p.label, p.commands as never);
       rememberRecentItem(cardId);
       toast({ text: p.label, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
@@ -80,7 +80,8 @@ export function NewComponentSheet() {
     if (kindOfCardId(id)) { void createRoom(id); return; }
     const pl = registry.get(id); if (!pl) return;
     // an item that stands in a room, with no room anywhere in the workspace, is not created loose
-    if (snap.current && !hasRoomFor(snap.current, registry, id)) { setNoRoom(id); return; }
+    // (only against the workspace the item goes into; create() checks again after opening another one)
+    if (snap.current && (!preset?.ws || preset.ws === snap.current.workspace.id) && !hasRoomFor(snap.current, registry, id)) { setNoRoom(id); return; }
     setType(id);
     setStartMode(pl.manifest.capabilities.some(c => c === 'editor2d' || c === 'editor3d') ? 'draw' : 'form');
     const ch: Choice = {};
@@ -137,6 +138,8 @@ export function NewComponentSheet() {
     setBusy(true);
     try {
       if (preset.ws && ws?.id !== preset.ws) await runtime.openWorkspace(preset.ws);
+      { const st = runtime.getSnapshot().current;
+        if (st && !hasRoomFor(st, registry, type)) { setNoRoom(type); setStep(1); setBusy(false); return; } }
       const undoFrom = runtime.getSnapshot().undo.length;
       const before = new Set(Object.keys(runtime.getSnapshot().current?.components ?? {}));
       const id: ComponentId = runtime.createComponent({ type, name: name.trim(), folder: folder || undefined, ...(type === 'myhouse.floorplan' ? { settings: nextStorey(runtime.getSnapshot(), name.trim()) } : {}) });
@@ -197,6 +200,9 @@ export function NewComponentSheet() {
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
 
+  // an item that stands in a room is never created without one: with several rooms to choose from, a choice is needed
+  const ri = plugin ? roomInputOf(registry, type) : undefined;
+  const roomMissing = !!ri && ri.contract.startsWith('RoomSet') && !choice[ri.name];
   const steps: [1 | 2 | 3, string][] = [[1, t('new.step.type')], [2, t('new.step.inputs')], [3, t('new.step.details')]];
   const noWs = !ws && !preset.ws;
   const footer = (
@@ -205,8 +211,8 @@ export function NewComponentSheet() {
       <span className="ds-grow" />
       {!isPhone && <Button onClick={close}>{t('c.cancel')}</Button>}
       {step === 2 && <Button onClick={() => setStep(3)}>{t('c.next')}</Button>}
-      {!isPhone && step >= 2 && <Button disabled={!name.trim() || busy || noWs} onClick={() => create(false)}>{t('new.create')}</Button>}
-      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs} data-testid="new-create-open" onClick={() => create(true)}>{t('new.createOpen')}</Button>}
+      {!isPhone && step >= 2 && <Button disabled={!name.trim() || busy || noWs || roomMissing} onClick={() => create(false)}>{t('new.create')}</Button>}
+      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs || roomMissing} data-testid="new-create-open" onClick={() => create(true)}>{t('new.createOpen')}</Button>}
     </>
   );
 
@@ -297,6 +303,7 @@ export function NewComponentSheet() {
           })}
         </div>
         {s.prefsState.mode !== 'pro' && plugin.manifest.ports.inputs.some(p => !p.required && !choice[p.name]) && <p className="ds-hint" data-testid="new-more-inputs">{t('new.moreInPro', { n: plugin.manifest.ports.inputs.filter(p => !p.required && !choice[p.name]).length })}</p>}
+        {roomMissing && <p className="ds-hint" data-testid="new-pick-room">{t('new.pickRoom')}</p>}
         {Object.values(choice).some(Boolean) && <p className="ds-hint">✓ {t('new.suggested')}</p>}
       </>}
 

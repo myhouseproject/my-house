@@ -46,14 +46,24 @@ function roomConnectors(state: ProjectState, registry: TypeRegistry, inputs: Inp
     if (!from?.out) continue;
     let id = `c-${inp.name}`; for (let i = 2; used.has(id); i++) id = `c-${inp.name}-${i}`;
     used.add(id);
-    const filter = c === 'RoomSet' && inp.filter === 'elements' ? { kind: 'elements' as const, urns: [src.urn] } : undefined;
+    // the chosen room only (review: kitchen and furniture took the whole floor and lost the pick)
+    const filter = c === 'RoomSet' ? { kind: 'elements' as const, urns: [src.urn] } : undefined;
     out.push({ id, target: { port: inp.name }, source: { component: from.cid, port: from.out.name }, policy: 'live', ...(filter ? { filter } : {}) });
   }
   return out;
 }
 
+/** The item that asked for this one ("Create source" on an input) reads it. */
+function consumerWiring(state: ProjectState, registry: TypeRegistry, toolType: string, tool: ComponentId, consumer?: { component: ComponentId; port: string; contract: string }): Cmd[] {
+  if (!consumer) return [];
+  const out = registry.get(toolType)?.manifest.ports.outputs.find(o => contractId(o.contract) === contractId(consumer.contract));
+  if (!out) return [];
+  const connector: Connector = { id: `c-${consumer.port}-${tool}`, target: { port: consumer.port }, source: { component: tool, port: out.name }, policy: 'live' };
+  return [{ type: 'core.connect', target: `${state.workspace.id}/${consumer.component}`, payload: { connector: connector as unknown as Json } }];
+}
+
 /** Create a room of a kind: unique name ("Kitchen", "Kitchen 2"…), folder, own floor plan, tool, connectors. */
-export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: { id: string; tool: string }, names: { room: string; walls: string; label: string; catalog?: string; model?: string }, opts: { source?: RoomSource } = {}): NewRoomPlan {
+export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: { id: string; tool: string }, names: { room: string; walls: string; label: string; catalog?: string; model?: string }, opts: { source?: RoomSource; consumer?: { component: ComponentId; port: string; contract: string } } = {}): NewRoomPlan {
   const ws = state.workspace.id;
   const live = Object.values(state.components).filter(c => !c.component.lifecycle.deleted);
   const takenNames = new Set([...live.map(c => c.component.name), ...state.workspace.folders.map(f => f.name)]);
@@ -77,6 +87,7 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: {
     if (plan) commands.push(...placementsOnPlan(state, registry, kind.tool, tool, plan));
     if (kind.tool === 'myhouse.room') commands.push({ type: 'room.selectRoom', target: `${ws}/${tool}`, payload: { room: src.urn } });
     commands.push(...catalogWiring(state, registry, tool, kind.tool, names.catalog ?? 'Catalog', ids));
+    commands.push(...consumerWiring(state, registry, kind.tool, tool, opts.consumer));
     return { commands, tool, plan: '', name, label: names.label.replace('{room}', name) };
   }
   const folder = uid(`${name}-room`), plan = uid(`${name}-walls`), tool = uid(name);
@@ -107,6 +118,7 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: {
   // usability round 3: the furniture or kitchen units of the room show on its own floor plan
   commands.push(...placementsOnPlan(state, registry, kind.tool, tool, plan));
   commands.push(...catalogWiring(state, registry, tool, kind.tool, names.catalog ?? 'Catalog', ids));
+  commands.push(...consumerWiring(state, registry, kind.tool, tool, opts.consumer));
   return { commands, tool, plan, name, label: names.label.replace('{room}', name) };
 }
 
@@ -215,7 +227,7 @@ export function surfacesWiring(state: ProjectState, registry: TypeRegistry, item
   const ws = state.workspace.id;
   const inputs = registry.get(itemType)?.manifest.ports.inputs ?? [];
   const surf = inputs.find(i => contractId(i.contract) === 'SurfaceSet');
-  if (!surf || inputs.some(i => contractId(i.contract) === 'RoomSet')) return [];
+  if (!roomInputOf(registry, itemType) || !surf || inputs.some(i => contractId(i.contract) === 'RoomSet')) return [];
   if (state.components[item]?.component.connectors.some(k => k.target.port === surf.name)) return [];
   const live = Object.values(state.components).filter(c => !c.component.lifecycle.deleted);
   const commands: Cmd[] = [];

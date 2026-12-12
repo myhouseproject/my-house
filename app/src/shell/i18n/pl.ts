@@ -123,6 +123,7 @@ export const PL: Readonly<Record<string, string>> = {
   'new.roomOwnFloor': 'Nowe pomieszczenie na osobnym rzucie',
   'new.houseModel': 'Widok 3D',
   'new.surfacesLinked': 'Okładziny połączone ze ścianami',
+  'new.pickRoom': 'Wybierz pomieszczenie, do którego trafi ten element.',
   'room.wallsItem': '{room} · ściany',
   'room.created': 'Nowe pomieszczenie „{room}”',
   'room.start.title': 'Zacznij pomieszczenie: {room}',

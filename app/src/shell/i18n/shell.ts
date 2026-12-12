@@ -266,6 +266,7 @@ export const SHELL = {
   'new.roomOwnFloor': 'A new room on its own floor',
   'new.houseModel': '3D view',
   'new.surfacesLinked': 'Tiles linked to the walls',
+  'new.pickRoom': 'Pick the room this item goes into.',
   'room.wallsItem': '{room} · walls',
   'room.created': 'New room “{room}”',
   'room.start.title': 'Start your room: {room}',
