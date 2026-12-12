@@ -34,12 +34,12 @@ export function takenOn(sh: SheetPart, tableHeight: (connector: string) => numbe
   return [...sh.viewports.map(occupied), ...sh.tables.map(t => ({ x0: t.x, y0: t.y, x1: t.x + t.w, y1: t.y + tableHeight(t.connector) }))];
 }
 
-export interface Placement { sheet?: string; newSheet?: string; size?: SheetSetPart['size']; x: number; y: number; w: number; h: number; scale: number }
+export interface Placement { sheet?: string; newSheet?: string; size?: SheetSetPart['size']; /** the target sheet grows to this paper size to take the drawing */ resize?: SheetSetPart['size']; x: number; y: number; w: number; h: number; scale: number }
 
 /** Where "Add drawing" puts a drawing: the first free slot on the target sheet at the preferred standard scale (the
  *  scale is not reduced to squeeze it next to other drawings), an EMPTY target sheet at the next scale that fits,
  *  else a new sheet of its own sized by fitPaper. */
-export function placeOn(part: SheetSetPart, target: SheetPart | undefined, d: Drawing | undefined, preferred: number): Placement {
+export function placeOn(part: SheetSetPart, target: SheetPart | undefined, d: Drawing | undefined, preferred: number, opts: { canGrow?: boolean } = {}): Placement {
   const pref = isStandardScale(preferred) ? preferred : 100;
   if (target) {
     const area = sheetArea(part, target), { w, h } = viewSize(d, pref);
@@ -53,7 +53,20 @@ export function placeOn(part: SheetSetPart, target: SheetPart | undefined, d: Dr
         if (at) return { sheet: target.id, ...at, w: z.w, h: z.h, scale: sc };
       }
     }
+    // round 8: "Add" elevations to the section's sheet made a new sheet A-08. The sheet the user is on grows to the
+    // next larger paper (A3 → A2) at the same scale before the drawing goes elsewhere; drawings keep their place.
+    // Only the sheet on screen (canGrow) – never a sheet the user is not looking at.
+    if (opts.canGrow) for (const bigger of grow(part, target)) {
+      const at = findSlot(takenOn(target), usableArea(bigger, target.orientation ?? part.orientation), w, h);
+      if (at) return { sheet: target.id, resize: bigger, ...at, w, h, scale: pref };
+    }
   }
+  return elsewhere(part, d, pref);
+}
+
+const grow = (part: SheetSetPart, target: SheetPart) => SIZES.slice(SIZES.indexOf(target.size ?? part.size) + 1);
+
+function elsewhere(part: SheetSetPart, d: Drawing | undefined, pref: number): Placement {
   const fp = fitPaper(d, part.size, part.orientation, pref);
   const fresh = usableArea(fp.size, part.orientation), z = viewSize(d, fp.scale);
   return { newSheet: nextId('A', part.sheets.map(s => s.id)), ...(fp.size !== part.size ? { size: fp.size } : {}), x: Math.round((fresh.x0 + fresh.x1) / 2), y: Math.round((fresh.y0 + fresh.y1 - LABEL) / 2), w: z.w, h: z.h, scale: fp.scale };

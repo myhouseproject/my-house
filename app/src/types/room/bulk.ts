@@ -2,6 +2,7 @@
 // with an element-filtered `rooms` connector to the same source; rooms that already have a sheet are skipped.
 // Pure planner; the editor applies it through the optional `transact` host extra (INTERFACE_REQUESTS, R2 – C).
 import type { Component, Json, ProjectState } from '../../core/model';
+import { roomCode } from '../../sdk/roomCode';
 
 export interface CommandInputLike { type: string; target: string; payload: Json; label?: string }
 export interface TransactHost {
@@ -26,7 +27,7 @@ export function planRoomSheets(project: ProjectState, self: Component, locale: '
   const taken = new Set(Object.keys(project.components));
   const create: { id: string; name: string; room: string }[] = [], skipped: string[] = [];
   for (const r of list) {
-    const id0 = r.id ?? frag(r.urn);
+    const id0 = roomCode(r) ?? frag(r.urn);
     if (existing.has(frag(r.urn))) { skipped.push(id0); continue; }
     let id = `karta-${slug(id0)}`, i = 2;
     while (taken.has(id)) id = `karta-${slug(id0)}-${i++}`;

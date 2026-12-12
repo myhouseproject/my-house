@@ -714,12 +714,14 @@ export default function FloorplanEditor(props: EditorProps) {
   }, {
     tool: (id, preset) => { activate(id, preset); refocus(); },
     openPane: p => frame?.openPane?.(p),
-    toggle: v => { if (v === 'heights') toggleHeights(); else if (v === 'ghost') toggleGhost(); else if (v === 'underlay') setUnderlayOn(u => !u); else if (v === 'trace') setTrace(x => !x); else if (v === 'plot') togglePlot(); else setSnapsOn(x => !x); },
+    toggle: v => { refocus(); if (v === 'heights') toggleHeights(); else if (v === 'ghost') toggleGhost(); else if (v === 'underlay') setUnderlayOn(u => !u); else if (v === 'trace') setTrace(x => !x); else if (v === 'plot') togglePlot(); else setSnapsOn(x => !x); },
     filter: k => setFilter(f => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; }),
     snapKind: k => setSnapKinds(m => ({ ...m, [k]: m[k] === false })),
     openLevel,
-    zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(0.8), fit: fitAll, fitSelection: fitSel,
-    selectAll, help: () => setHelp(true),
+    // round 8: after Fit all / zoom the keyboard stayed on the button, and typed lengths then landed in a dropdown
+    // of the tool settings – view commands hand the keys back to the drawing
+    zoomIn: () => { zoomBy(1.25); refocus(); }, zoomOut: () => { zoomBy(0.8); refocus(); }, fit: () => { fitAll(); refocus(); }, fitSelection: () => { fitSel(); refocus(); },
+    selectAll: () => { selectAll(); refocus(); }, help: () => setHelp(true),
   }));
 
   // on-object toolbar position: the selection's screen box, relative to the host's canvas area (own channel – no

@@ -27,7 +27,9 @@ export function titleBlockPrims(f: SheetFrame, t: TitleBlock, locale: 'pl' | 'en
   const split = x0 + w * 0.62;
   out.push(P_.line(split, y0, split, r1, thin));
   const lab = (x: number, y: number, s: string) => P_.text(x + 1.2, y + 2.6, s, { size: 1.8, color: '#555' });
-  const val = (x: number, y: number, s: string, max: number, size = 3, bold = false) => P_.text(x + 1.2, y, fitText(s, size, max - 2.4, bold), { size, bold });
+  // round 8: a long bold project name ran into the client cell – the PDF/screen fonts are wider than the metrics, so
+  // values keep a 10 % margin
+  const val = (x: number, y: number, s: string, max: number, size = 3, bold = false) => P_.text(x + 1.2, y, fitText(s, size, (max - 2.4) * 0.9, bold), { size, bold });
   out.push(lab(x0, y0, L('Projekt / inwestycja', 'Project')), val(x0, r1 - 1.3, t.project, split - x0, 3.2, true));
   const showClient = !!t.client && (!t.room || t.room === '—');
   out.push(lab(split, y0, showClient ? L('Inwestor', 'Client') : L('Pomieszczenie', 'Room')), val(split, r1 - 1.3, showClient ? t.client! : t.room ?? '—', x1 - split, 3.2, true));

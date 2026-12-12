@@ -6,6 +6,7 @@ import { elementOf, inputPayloads, readPart, weakest } from '../../sdk';
 import { DrawingBuilder, bbox, fmtArea, fmtLen, unfoldRoom, type Drawing, type P, type PlacedSurface, type SurfaceItem } from '../../sdk/drawing';
 import type { SurfaceFinish } from '../../contracts/r2';
 import { ROOM, type FinishLayoutIn, type Measurements, type PhotoSetIn, type PlacementSetIn, type RoomPart, type RoomSet, type RoomSheet, type ServicePointSetIn, type SheetSurface, type SurfaceSetIn } from './model';
+import { roomCode } from '../../sdk/roomCode';
 
 const round = (v: number, d = 4) => Math.round(v * 10 ** d) / 10 ** d;
 /** Short element id: RoomSet@1.1 `id`, else the URN fragment. */
@@ -205,10 +206,10 @@ export function roomPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
     else b.circle('fixtures', at, 1.2, { paper: true, pen: 'thin', pick: f.urn, cat: 'furniture' });
     b.text('fixtures', at, (f as { label?: string }).label ?? productName(f.product), { size: 1.8, cat: 'furniture' });
   }
-  b.text('tag', c, r.name || (r.id ?? frag(r.urn)), { size: 3.5, bold: true, baseline: 'bottom' });
+  b.text('tag', c, r.name || (roomCode(r) ?? frag(r.urn)), { size: 3.5, bold: true, baseline: 'bottom' });
   b.text('tag', c, `${fmtArea(r.area_m2)} m²${r.clearHeight_mm ? ` · h = ${fmtLen(r.clearHeight_mm, unit)}` : ''}`, { size: 2.5, baseline: 'top' });
-  if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: `${r.name || (r.id ?? frag(r.urn))}: room outline`, status: r.status });
-  return b.drawing({ title: `${r.name || (r.id ?? frag(r.urn))} – plan`, datum: 'finished faces, corners N1…', status: r.status, scale: 50, ...(assumed.length ? { assumed } : {}) });
+  if (r.status === 'assumed' || r.status === 'to_verify') assumed.push({ urn: r.urn, label: `${r.name || (roomCode(r) ?? frag(r.urn))}: room outline`, status: r.status });
+  return b.drawing({ title: `${r.name || (roomCode(r) ?? frag(r.urn))} – plan`, datum: 'finished faces, corners N1…', status: r.status, scale: 50, ...(assumed.length ? { assumed } : {}) });
 }
 
 /** Wall unfolding (cross or strip). */
@@ -222,13 +223,13 @@ export function roomUnfolding(part: RoomPart, inputs: ResolvedInputs): Drawing {
     const b = new DrawingBuilder('uf');
     b.polygon('room', r.polygon as P[], { pen: 'outline' });
     b.text('note', r.polygon[0] as P, 'Connect the room surfaces of a building model to unfold the walls.', { size: 3, anchor: 'start' });
-    return b.drawing({ title: `${r.id ?? frag(r.urn)} – wall unfolding`, status: r.status });
+    return b.drawing({ title: `${roomCode(r) ?? frag(r.urn)} – wall unfolding`, status: r.status });
   }
-  const d = unfoldRoom({ urn: r.urn, label: r.id ?? frag(r.urn), name: r.name, floor: r.polygon as P[], walls, ...(floor ? { floorSurface: floor } : {}), ...(ceiling ? { ceiling } : {}) },
+  const d = unfoldRoom({ urn: r.urn, label: roomCode(r) ?? frag(r.urn), name: r.name, floor: r.polygon as P[], walls, ...(floor ? { floorSurface: floor } : {}), ...(ceiling ? { ceiling } : {}) },
     { layout: u.layout, start: u.start, direction: u.direction, unit: part.units ?? 'cm', detail: u.layout === 'strip' ? 'room' : 'overview' });
   const st = weakest([r.status, ...walls.map(w => w.status as never)]);
-  const assumed = walls.filter(w => w.status === 'assumed' || w.status === 'to_verify').map(w => ({ urn: w.urn, label: `${r.id ?? frag(r.urn)} ${w.label}: wall dimensions`, status: w.status! }));
-  return { ...d, title: `${r.id ?? frag(r.urn)} ${r.name} – wall unfolding (${u.layout === 'cross' ? 'cross' : 'strip'})`, datum: 'finished faces, corners N1…', ...(st ? { status: st } : {}), scale: 50, ...(assumed.length ? { assumed } : {}) };
+  const assumed = walls.filter(w => w.status === 'assumed' || w.status === 'to_verify').map(w => ({ urn: w.urn, label: `${roomCode(r) ?? frag(r.urn)} ${w.label}: wall dimensions`, status: w.status! }));
+  return { ...d, title: `${roomCode(r) ?? frag(r.urn)} ${r.name} – wall unfolding (${u.layout === 'cross' ? 'cross' : 'strip'})`, datum: 'finished faces, corners N1…', ...(st ? { status: st } : {}), scale: 50, ...(assumed.length ? { assumed } : {}) };
 }
 
 const deps = ['rooms', 'measurements', 'surfaces', 'finishes', 'services', 'placements', 'photos'];

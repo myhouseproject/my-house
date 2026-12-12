@@ -54,14 +54,23 @@ const areas = (sol: PlanSolution) => sol.rooms.map(r => +r.area_m2.v.toFixed(3))
 const bbox = (pts: Pt[]) => [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
 
 describe('typed wall positions are kept', () => {
-  it('a typed length that stops 240 mm short of a wall ends where it was typed (was: moved onto the wall)', () => {
+  it('a typed length that stops well short of a wall ends where it was typed (was: moved onto the wall)', () => {
     const { s, t } = outline();
     t.up(pi([4000, 460], { wall: 'W1', side: 1 }));
     t.move(pi([4000, 3000]));
-    expect(t.submit({ length: '8000' }, 'en')).toBeNull();           // inner face of W3 is at 8540
+    expect(t.submit({ length: '7700' }, 'en')).toBeNull();           // inner face of W3 is at 8540: 380 mm short
     const w = s.sol().walls.at(-1)!;
-    expect(Math.max(w.a[1], w.b[1])).toBe(8460);
+    expect(Math.max(w.a[1], w.b[1])).toBe(8160);
     expect('attach' in s.pp().walls.walls.at(-1)!.end).toBe(false);
+  });
+  it('a typed length a few centimetres short keeps the typed end but closes the room (round 8, TEE_GAP_MM)', () => {
+    const { s, t } = outline();
+    t.up(pi([4000, 460], { wall: 'W1', side: 1 }));
+    t.move(pi([4000, 3000]));
+    expect(t.submit({ length: '8000' }, 'en')).toBeNull();           // 80 mm short of the plaster face
+    expect('attach' in s.pp().walls.walls.at(-1)!.end).toBe(false);
+    const w = s.sol().walls.at(-1)!;
+    expect(Math.max(w.a[1], w.b[1])).toBeGreaterThan(8460);           // solved: tees onto W3
   });
   it('a typed length that reaches the plaster face attaches to the wall', () => {
     const { s, t } = outline();

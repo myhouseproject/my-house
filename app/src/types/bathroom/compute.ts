@@ -5,6 +5,7 @@ import { readPart } from '../../sdk';
 import { D2, type Pt, type RoomContext, type RoomGeo, add, convexOverlap, doorSwing, dot, lastSeg, mul, r1, readRooms, rectPoly, rot, roomById } from './kit';
 import { roomForPurpose } from './rooms';
 import { type BathroomPart, type FinishLayoutLoose, type FinishLoose, PART, activeFinishes, type PlacementLoose, type PointLoose } from './model';
+import { roomCode } from '../../sdk/roomCode';
 
 export interface View { ctx: RoomContext; room?: RoomGeo; /** room picked by name (or the only one) – not chosen by the user */ guessed?: boolean; placements: PlacementLoose[]; points: PointLoose[]; requests: PointLoose[]; openRequests: PointLoose[]; layout?: FinishLayoutLoose; /** finished surfaces of the active option in this room */ finishes: FinishLoose[] }
 
@@ -29,7 +30,7 @@ export function view(part: BathroomPart, inputs: ResolvedInputs | undefined): Vi
 }
 
 /** Number and name of the room as a person reads it (the id only when it has neither). */
-const roomName = (r: View['room']) => (r ? [r.number ? String(r.number) : '', r.name].filter(Boolean).join(' ') || r.id : '');
+const roomName = (r: View['room']) => (r ? [roomCode(r) ?? (r.number ? String(r.number) : ''), r.name].filter(Boolean).join(' · ') || r.id : '');
 const part = (parts: Parts) => readPart<BathroomPart>(parts, PART);
 const DEPS = { parts: [PART], inputs: ['rooms', 'level', 'surfaces', 'placements', 'points', 'requests', 'layout'] };
 

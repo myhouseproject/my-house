@@ -11,6 +11,9 @@ html:has(> body > #root > .sh-app) > body { margin: 0; }
 .sh-mainwrap { grid-area: main; display: flex; min-width: 0; min-height: 0; }
 .sh-main { flex: 1; min-width: 0; overflow: auto; outline: none; display: flex; flex-direction: column; }
 .sh-app.is-full .sh-main { overflow: hidden; }
+/* round 8: an item page never scrolls as a whole – the wheel over a sheet (or a focus jump) slid the ribbon off the top;
+   the editor's own panes scroll instead */
+.sh-main:has(.sh-editor) { overflow: hidden; }
 .sh-errbanner { margin: 12px 24px 0; padding: 10px 14px; border-radius: 8px; background: var(--danger-bg); color: var(--danger-fg); font-size: 13px; }
 .sh-strong { font-weight: 600; color: var(--ink); }
 .sh-dim { color: var(--ink-2); font-size: 13px; }
