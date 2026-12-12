@@ -222,6 +222,8 @@ export default function FloorplanEditor(props: EditorProps) {
       ...sol.frozen.filter(f => !inStage(stageF, elementStage(f.kind))).map(f => f.id),
       ...sol.openings.filter(o => !inStage(stageF, elementStage(o.kind, o.stage, hostKind.get(o.host)))).map(o => o.id)]);
   }, [sol, stageF]);
+  // what the slicer fades cannot stay selected (Delete or a nudge would act on elements the user cannot see)
+  useEffect(() => { if (outOfStage?.size && selection.some(id => outOfStage.has(id))) select(selection.filter(id => !outOfStage.has(id))); }, [outOfStage]); // eslint-disable-line react-hooks/exhaustive-deps
   const interiorShown = inStage(stageF, 'interior');
   const stairs = useMemo(() => [...stairItems(stairsOf(props.inputs, sol.level.id), view.current.k),
     ...(!interiorShown ? [] : [
@@ -444,7 +446,7 @@ export default function FloorplanEditor(props: EditorProps) {
     return [...base.rooms.map(r => r.id), ...base.walls.map(w => w.id), ...base.openings.map(o => o.id)].filter(id => filter.has(kindOf(id) as FilterKind))
       .map(id => ({ id, p: at(id) })).sort((a, b) => Math.floor(a.p[1] / 1000) - Math.floor(b.p[1] / 1000) || a.p[0] - b.p[0]).map(x => x.id);
   };
-  const selectAll = () => select([...base.walls.map(w => w.id), ...base.openings.map(o => o.id), ...base.rooms.map(r => r.id)].filter(id => filter.has(kindOf(id) as FilterKind)));
+  const selectAll = () => select([...base.walls.map(w => w.id), ...base.openings.map(o => o.id), ...base.rooms.map(r => r.id)].filter(id => filter.has(kindOf(id) as FilterKind) && !outOfStage?.has(id)));
   const toggleGhost = () => setGhostOn(g => { saveGhost(compId, !g); return !g; });
   const runAction = (a: string) => {
     if (a === 'tool.opening') { activate('opening', 'door'); return; }

@@ -258,6 +258,12 @@ export default function ModelEditor(props: EditorProps) {
   useEffect(() => { const v = viewer.current; if (!v) return; v.setScene(scene); if (lastPose.current) { v.setPose(lastPose.current, false); lastPose.current = null; } }, [scene, gen]);
   useEffect(() => { viewer.current?.setOptions(chosen); }, [chosen, scene, gen]);
   useEffect(() => { viewer.current?.setLens(fovOfLens(lens)); }, [lens, gen]);
+  // the stage slicer hid what was selected: it leaves the selection (no edits on elements the user cannot see)
+  useEffect(() => {
+    if (!stageF || !selection.length) return;
+    const shown = new Set(scene.items.map(i => i.pick)), keep = selection.filter(p => shown.has(p));
+    if (keep.length !== selection.length) select(keep);
+  }, [stageF, scene]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { viewer.current?.setSelection(selection); }, [selection, scene, gen]);
   useEffect(() => {
     const ai = activeLevel ? levelIndex.get(activeLevel) ?? Infinity : Infinity;
