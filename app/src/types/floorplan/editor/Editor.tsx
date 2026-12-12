@@ -234,10 +234,15 @@ export default function FloorplanEditor(props: EditorProps) {
   const frameRef = useRef(frame); frameRef.current = frame;
   const previewing = useRef(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  // one owner of wall types: a storey that reads them from another floor plan sends a new or changed type there
+  const typesOwner = component.component.connectors.find(k => k.target.port === 'wallTypes' && props.project?.components[k.source.component]?.component.type.id === component.component.type.id)?.source.component;
   const send = useCallback((cmd: Emitted, claim: ClaimInput) => {
-    try { dispatch(cmd.type, cmd.payload as Json, { claim, ...(cmd.label ? { label: cmd.label } : {}) }); }
+    try {
+      if (cmd.type === 'floorplan.upsertWallType' && typesOwner && props.dispatchTo) props.dispatchTo(typesOwner, cmd.type, cmd.payload as Json, { claim, ...(cmd.label ? { label: cmd.label } : {}) });
+      else dispatch(cmd.type, cmd.payload as Json, { claim, ...(cmd.label ? { label: cmd.label } : {}) });
+    }
     catch (e) { say(`That did not work: ${e instanceof Error ? e.message : String(e)}`, 'danger'); }
-  }, [dispatch, say]);
+  }, [dispatch, say, typesOwner]);
   const emit = useCallback((raw: Emitted, status?: Status) => {
     if (readOnlyRef.current) { say(READ_ONLY_TEXT); return; }
     const { cmd, claim, expression } = prepare(raw, status), payload = cmd.payload;
@@ -251,7 +256,8 @@ export default function FloorplanEditor(props: EditorProps) {
   // ───────── tools ─────────
   // Catalog types keep `catalog` after their first use, so every command that uses one carries its definition (per-part
   // undo replays a later wall without the earlier copy). Mirrored '~' plan types are left out: the tools mirror by side.
-  const wallTypes = useMemo(() => { const cat = libraryWallTypes(inputs), inCat = new Set(cat.map(t => t.id)); const own = planTypes(parts).filter(t => !t.id.endsWith('~')).map(t => ({ ...presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) }), ...(inCat.has(t.id) ? { catalog: true } : {}) })); const lib = cat.filter(t => !own.some(o => o.id === t.id)).map(t => ({ ...presetOf(t), catalog: true })); const mine = [...own, ...lib]; return [...mine, ...WALL_TYPES.filter(w => !mine.some(o => o.id === w.id))]; }, [parts, inputs]);
+  // A connected TypeLibrary owns its types: its version wins over this plan's copy, as in the solver.
+  const wallTypes = useMemo(() => { const cat = libraryWallTypes(inputs), inCat = new Set(cat.map(t => t.id)); const own = planTypes(parts).filter(t => !t.id.endsWith('~') && !inCat.has(t.id)).map(t => ({ ...presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) }), ...(inCat.has(t.id) ? { catalog: true } : {}) })); const lib = cat.map(t => ({ ...presetOf(t), catalog: true })); const mine = [...own, ...lib]; return [...mine, ...WALL_TYPES.filter(w => !mine.some(o => o.id === w.id))]; }, [parts, inputs]);
   const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: 'axis', opening: DEFAULT_DOOR, roomName: '' }));
   // default wall type: exterior in an empty plan / while the outline is open, partition inside a closed outline –
   // until the owner picks a type (the selector always wins)
@@ -651,7 +657,6 @@ export default function FloorplanEditor(props: EditorProps) {
     group: (label: string, cmds: Emitted[]) => {
       if (readOnly) return;
       // a new wall type goes to the floor plan that owns the wall types of the house (this storey reads them from there)
-      const typesOwner = component.component.connectors.find(k => k.target.port === 'wallTypes' && props.project?.components[k.source.component]?.component.type.id === component.component.type.id)?.source.component;
       if (props.transact) props.transact(label, cmds.map(c => ({ type: c.type, target: `${ws}/${c.type === 'floorplan.upsertWallType' && typesOwner ? typesOwner : compId}`, payload: c.payload as Json, label })) as never);
       else cmds.forEach(c => emit(c));
     },
