@@ -225,6 +225,28 @@ describe('opening, room, transform, match, annotate tools', () => {
       { ids: ['P1', 'D1'], op: 'array', dx: 1200, dy: 0, count: 4 },
     ]);
   });
+  it('a room moves with its walls (round 8); a wall shared with another room asks for both rooms', () => {
+    const f = fakeCtx(), notes: string[] = []; f.ctx.notify = m => { notes.push(m); };
+    f.setSel(['R01']);
+    const mv = new TransformTool(f.ctx, 'move');
+    drive(mv, [['up', [0, 0]]]);
+    expect(notes[0]).toMatch(/shares a wall with R02/); expect(f.sent).toEqual([]);
+    f.setSel(['R01', 'R02']);
+    drive(mv, [['up', [0, 0]], ['up', [2000, 0]]]);
+    const ids = f.sent[0].payload.ids as string[];
+    expect(ids.slice(0, 2)).toEqual(['R01', 'R02']);
+    expect(ids).toEqual(expect.arrayContaining(['P1', ...sol().walls.filter(w => w.kind === 'exterior').map(w => w.id)]));
+    // drag: press on a room, move, release – one transform with the walls, on the 10 mm grid
+    const g = fakeCtx(), t = new SelectTool(g.ctx); g.setSel(['R01', 'R02']);
+    drive(t, [['down', [2000, 3000], { hit: 'R01' }], ['move', [4003, 3004], { hit: 'R01' }], ['up', [4003, 3004], { hit: 'R01' }]]);
+    expect(g.sent).toHaveLength(1);
+    expect(g.sent[0]).toMatchObject({ type: 'floorplan.transform', payload: { op: 'move', dx: 2000, dy: 0 } });
+    expect(g.sent[0].payload.ids).toEqual(ids);
+    // a click on a room still only selects it
+    const h = fakeCtx(), c = new SelectTool(h.ctx);
+    drive(c, [['down', [2000, 3000], { hit: 'R01' }], ['up', [2000, 3000], { hit: 'R01' }]]);
+    expect(h.sent).toEqual([]); expect(h.sel()).toEqual(['R01']);
+  });
   it('match properties copies type/thickness between walls and sizes between openings', () => {
     const f = fakeCtx(); const t = new MatchTool(f.ctx);
     drive(t, [['up', [0, 0], { hit: 'N' }], ['up', [5000, 0], { hit: 'P1' }], ['up', [0, 0], { hit: 'O1' }]]);

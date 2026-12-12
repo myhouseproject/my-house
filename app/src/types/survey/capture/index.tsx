@@ -16,6 +16,7 @@ import {
 import { GuidedRoom, type SaveState } from './guided';
 import { ct } from './strings';
 import './capture.css';
+import '../commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 
 const SURVEY = 'myhouse.survey';
 type Step = 'ws' | 'survey' | 'room' | 'measure';

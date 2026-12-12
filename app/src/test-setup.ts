@@ -9,3 +9,4 @@ import './types/library/commands.impl';
 import './types/sheet/commands.impl';
 import './types/lighting/commands.impl';
 import './types/furnishing/commands.impl';
+import './types/survey/commands.impl';

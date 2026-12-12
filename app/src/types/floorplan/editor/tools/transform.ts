@@ -5,6 +5,7 @@ import type { DItem, PointerInfo, Pt, Tool, ValueField } from '../../../../sdk/u
 import { add, dist, fromScreenAngle, mirror, mul, norm, parseLengthExpr, parseNumber, rotate, rpt, screenAngle, sub } from '../../../../sdk/ui';
 import { fmtNum } from '../../../../sdk';
 import { openingOf, roomOf, wallOf } from '../plan';
+import type { PlanSolution } from '../../../../kernel/api';
 import type { PlanToolCtx } from './context';
 import { T } from './context';
 import { axisDir } from '../walldraw';
@@ -36,6 +37,7 @@ export class TransformTool implements Tool {
 
   up(p: PointerInfo) {
     if (!this.ctx.selection().length) { if (p.hit) this.ctx.select([p.hit]); return; }
+    if (!this.pts.length && this.blocked()) return;
     this.pts.push(rpt(p.at));
     const [a, b, c] = this.pts;
     if ((this.op === 'move' || this.op === 'copy' || this.op === 'array') && b) this.commitMove(sub(b, a));
@@ -47,7 +49,17 @@ export class TransformTool implements Tool {
     else this.emit({ op: this.op, dx: r1(d[0]), dy: r1(d[1]) });
     this.pts = [];
   }
-  private emit(extra: Record<string, unknown>) { this.ctx.emit({ type: 'floorplan.transform', payload: { ids: this.ctx.selection(), ...extra } }); }
+  /** A selected room takes its walls along (round 8: "Move does nothing" – only the room's label point moved). A wall
+   *  shared with another room is not pulled from under it: the tool asks to select both rooms. */
+  private blocked() {
+    const { shared } = withRoomWalls(this.ctx.sol(), this.ctx.selection());
+    if (!shared.length || this.op === 'copy' || this.op === 'array') return false;
+    this.ctx.notify(T(this.ctx)(`Pomieszczenie ma wspólną ścianę z ${shared.join(', ')} – zaznacz oba pomieszczenia albo przesuń same ściany`, `The room shares a wall with ${shared.join(', ')} – select both rooms, or move the walls themselves`));
+    return true;
+  }
+  private emit(extra: Record<string, unknown>) {
+    if (!this.blocked()) this.ctx.emit({ type: 'floorplan.transform', payload: { ids: withRoomWalls(this.ctx.sol(), this.ctx.selection()).ids, ...extra } });
+  }
   cancel() { if (this.pts.length) { this.pts = []; return true; } return false; }
 
   fields(): ValueField[] {
@@ -88,7 +100,7 @@ export class TransformTool implements Tool {
     };
     const out: DItem[] = [];
     const reps = this.op === 'array' ? this.count : 1;
-    for (const id of this.ctx.selection()) {
+    for (const id of withRoomWalls(this.ctx.sol(), this.ctx.selection()).ids) {
       const shape = shapeOf(this.ctx, id); if (!shape) continue;
       for (let k = 1; k <= reps; k++) {
         const m = (p: Pt) => this.op === 'array' ? add(p, mul(sub(cur, a), k)) : map(p);
@@ -129,4 +141,13 @@ export class MatchTool implements Tool {
   cancel() { if (this.source) { this.source = null; return true; } return false; }
   fields(): ValueField[] { return []; }
   overlay(): DItem[] { return []; }
+}
+
+/** A selection with each selected room's own walls added (a room is drawn by its walls: moving it moves them), and
+ *  the unselected rooms that share one of those walls (moving the walls would reshape them). */
+export function withRoomWalls(sol: PlanSolution, ids: string[]): { ids: string[]; shared: string[] } {
+  const sel = new Set(ids), walls = new Set<string>(), shared = new Set<string>();
+  for (const s of sol.surfaces) if (s.kind === 'wall' && s.face && sel.has(s.room)) walls.add(s.face.wall);
+  for (const s of sol.surfaces) if (s.kind === 'wall' && s.face && walls.has(s.face.wall) && !sel.has(s.room)) shared.add(s.room);
+  return { ids: [...new Set([...ids, ...walls])], shared: [...shared] };
 }

@@ -1,6 +1,7 @@
 // Site plan (rebuild bug 3): the plot drawn for a sheet – own plot boundaries (bold) with their numbers and areas,
 // neighbouring plots, neighbour buildings and roads, the house footprint hatched, its distances to the boundaries of
-// the plot it stands on, and a north arrow. Plan coordinates (mm, y down), like the floor plan; 1:500 by default.
+// the plot it stands on, and a north arrow. Plan coordinates (mm, y down) turned so that north points up – the way a
+// site plan is drawn (round 8: the house turned on its plot put north to the left of the sheet); 1:500 by default.
 import type { Drawing, P } from '../../sdk/drawing';
 import { DrawingBuilder } from '../../sdk/drawing';
 import { polygonArea, trueNorthOnPlanDeg, type XY } from '../../contracts/geo';
@@ -22,7 +23,10 @@ export function siteDrawing(p: SitePart, levels: LevelInput[], ws: string, comp:
   const urn = (id: string) => `${ws}/${comp}#${id}`, plotUrn = (id: string) => urn(`parcel-${id}`);
   // a site not placed on the map has nothing to show beyond the floor plan itself
   if (!p.geo) return b.drawing({ title: 'Site plan', scale: S });
-  const parcels = ownParcelsPcs(p), house = buildingOf(levels);
+  // north up: plan points turn counter-clockwise by the plan bearing of true north
+  const north = trueNorthOnPlanDeg(frameOf(p.geo)), a = (-north * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+  const R = (q: readonly number[]): P => [q[0] * ca - q[1] * sa, q[0] * sa + q[1] * ca], Rs = (qs: readonly (readonly number[])[]) => qs.map(R);
+  const parcels = ownParcelsPcs(p).map(x => ({ ...x, outline: Rs(x.outline) })), house0 = buildingOf(levels), house = house0 && { outline: Rs(house0.outline) };
   const pts: XY[] = [];
   // neighbour features first (under the plots and the house)
   // the Plot's own features (a project not split into Land items yet), then the connected Surroundings and Garden
@@ -30,7 +34,8 @@ export function siteDrawing(p: SitePart, levels: LevelInput[], ws: string, comp:
     ...p.features.map(f => ({ pick: urn(f.id), kind: f.kind, g: geomPcs(p.geo!, f), surface: gardenKindOf(f) })),
     ...context.filter(f => f && f.geometry && typeof f.urn === 'string').map(f => ({ pick: f.urn, kind: f.kind, g: f.geometry, surface: gardenKindOf(f) })),
   ];
-  for (const { pick, kind, g, surface } of feats) {
+  for (const { pick, kind, g: g0, surface } of feats) {
+    const g = { type: g0.type, coords: g0.type === 'point' ? R(g0.coords as P) : Rs(g0.coords as P[]) };
     const cs = g.coords as P[];
     if (kind === 'building' && g.type === 'polygon') { b.polygon('context', cs, { pen: 'thin', fill: '#D9D6D0', pick, cat: 'structure' }); pts.push(...cs); }
     else if (g.type === 'polygon' && surface && SURFACE_FILL[surface]) b.polygon('context', cs, { pen: 'thin', fill: SURFACE_FILL[surface], pick });   // garden (Land 2)
@@ -51,16 +56,16 @@ export function siteDrawing(p: SitePart, levels: LevelInput[], ws: string, comp:
     b.polygon('building', house.outline as P[], { pen: 'cut', hatch: 'masonry', pick: `${ws}/${comp}#building`, cat: 'structure' });
     pts.push(...house.outline);
     // distance to each side of the plot it stands on: the same plot, closest points and figures as the placement check
-    for (const e of placementCheck(p, house.outline).edges) {
+    for (const e of placementCheck(p, house0!.outline).edges) {
       if (e.distance_mm < 100 || e.distance_mm > 60000) continue;
-      b.dim('dims', e.near[0] as P, e.near[1] as P, 0, 'm', { text: fmtDist(e.distance_mm) });
+      b.dim('dims', R(e.near[0]), R(e.near[1]), 0, 'm', { text: fmtDist(e.distance_mm) });
     }
   }
-  // north arrow beside the drawing (plan bearing of true north: clockwise from plan up)
+  // north arrow beside the drawing, pointing up (the drawing is turned north-up)
   if (pts.length) {
     const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
     const nc: P = [Math.max(...xs) + pm(15), Math.min(...ys) + pm(10)];
-    b.northArrow('symbols', nc, trueNorthOnPlanDeg(frameOf(p.geo)), pm);
+    b.northArrow('symbols', nc, 0, pm);
   }
   return b.drawing({ title: 'Site plan', scale: S });
 }

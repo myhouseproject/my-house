@@ -134,6 +134,17 @@ describe('floor plan commands (full catalogue)', () => {
     const mir = run(b, 'floorplan.transform', { ids: ['P1', 'R01'], op: 'mirror', axis: { a: [4500, 0], b: [4500, 6000] } });
     expect(planParts(mir.parts).walls.walls.find(w => w.id === 'P1')!.line!.value).toBe(4000);
   });
+  it('a room moved with its walls keeps its size and openings (round 8)', () => {
+    const b = base(), s0 = sol(b), ids = ['R01', 'R02', ...s0.walls.map(w => w.id)];
+    const s1 = sol(run(b, 'floorplan.transform', { ids, op: 'move', dx: 7000, dy: -500 }, { status: 'measured', intent: 'correction' }));
+    for (const r of s0.rooms) {
+      const m = s1.rooms.find(x => x.id === r.id)!;
+      expect(m.area_m2.v).toBe(r.area_m2.v);
+      expect(m.polygon[0]).toEqual([r.polygon[0][0] + 7000, r.polygon[0][1] - 500]);
+    }
+    expect(s1.openings.map(o => o.id).sort()).toEqual(s0.openings.map(o => o.id).sort());
+    for (const o of s0.openings) expect(s1.openings.find(x => x.id === o.id)!.along.v).toBe(o.along.v);
+  });
   it('annotations and level', () => {
     let c = run(base(), 'floorplan.addAnnotation', { kind: 'text', at: [100, 100], text: 'Uwaga' });
     expect(planParts(c.parts).annotations.annotations[0].id).toBe('A1');

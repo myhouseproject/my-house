@@ -19,6 +19,7 @@ import { READINGS, type FileSet, type Method, type Reading, type ReadingsPart } 
 import { DATUM_LABEL, METHOD_LABEL } from './labels';
 import { isPlanLevel, roomsOf, type PlanLevelLike, type RoomGeom } from './plan';
 import './survey.css';
+import './commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 
 const isImg = (p: string) => /\.(jpe?g|png|webp|gif|heic)$/i.test(p);
 type Extras = { outputOf?(component: string, port: string): unknown };

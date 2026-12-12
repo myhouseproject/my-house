@@ -54,6 +54,13 @@ describe('shopping rows – review fixes', () => {
     expect(rows.map(r => r.room)).toEqual(['ws/plan#R05', HOUSE]);
     expect(rows[1]._source).toEqual({ component: 'furn-b', element: 'ws/furn-b#C9' });
   });
+  it('a line on a room surface belongs to that room; in a one-room workspace every line does (round 8)', () => {
+    const tiles = { lines: [{ id: 't', item: 'Tile', unit: 'm2', qty: 5, scope: ['ws/plan#R02.S1', 'ws/plan#R02.F'], status: 'project', derivation: '' }, { id: 'b', item: 'Bath', unit: 'pcs', qty: 1, scope: ['ws/bath#F1'], status: 'project', derivation: '' }] };
+    expect(shoppingRows([tiles as never], [], [], [], ['ws/plan#R01', 'ws/plan#R02']).map(r => r.room)).toEqual(['ws/plan#R02', HOUSE]);
+    expect(shoppingRows([tiles as never], [], [], [], ['ws/plan#R02']).map(r => r.room)).toEqual(['ws/plan#R02', 'ws/plan#R02']);
+    // the same room number on another floor plan is another room
+    expect(shoppingRows([tiles as never], [], [], [], ['ws/plan-l1#R02', 'ws/plan#R02'])[0].room).toBe('ws/plan#R02');
+  });
   it('a short room id from a point joins the full room URN', () => {
     const l = { lines: [{ id: 'el.s', item: 'Socket', unit: 'pcs', qty: 2, scope: ['ws/l#P1', 'ws/f#C1'], status: 'project', derivation: '' }] };
     expect(shoppingRows([l as never], [{ urn: 'ws/l#P1', room: 'R01' }, { urn: 'ws/f#C1', room: 'ws/plan#R01' }], []).map(r => [r.room, r.qty])).toEqual([['ws/plan#R01', 2]]);

@@ -157,8 +157,13 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
     }
     for (const o of opens) if (!walls.some(w => w.id === o.host)) {
       const f = fr.get(o.host);
-      if (f) { const t = dx * f.d[0] + dy * f.d[1]; if (o.corner) o.corner.offset = setP(o.corner.offset, o.corner.offset.value + t, ctx); else o.along = setP(o.along, (o.along?.value ?? 0) + t, ctx); }
+      if (f) { const t = o.along?.datum === 'world' && !o.corner ? (Math.abs(f.d[0]) >= Math.abs(f.d[1]) ? dx : dy) : dx * f.d[0] + dy * f.d[1]; if (o.corner) o.corner.offset = setP(o.corner.offset, o.corner.offset.value + t, ctx); else o.along = setP(o.along, (o.along?.value ?? 0) + t, ctx); }
     }
+    // an opening placed in plan coordinates ('world') on a moved wall goes with it, like one measured along the wall
+    for (const o of e.pp.openings.openings) if (o.along?.datum === 'world' && walls.some(w => w.id === o.host)) {
+      const f = fr.get(o.host); if (f) o.along = setP(o.along, o.along.value + (Math.abs(f.d[0]) >= Math.abs(f.d[1]) ? dx : dy), ctx);
+    }
+    e.touch('openings');
     for (const r of rooms) r.seed = T(r.seed);
     for (const s of seps) { s.a = T(s.a); s.b = T(s.b); }
   } else if (p.op === 'copy' || p.op === 'array') {
