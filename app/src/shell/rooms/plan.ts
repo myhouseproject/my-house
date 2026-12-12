@@ -20,7 +20,7 @@ const contractId = (c: string) => c.split('@')[0];
 export interface NewRoomPlan { commands: Cmd[]; tool: ComponentId; plan: ComponentId; name: string; label: string }
 
 /** The furniture or units of a tool show on a floor plan (plan.placements ← tool.placements), once. */
-function placementsOnPlan(state: ProjectState, registry: TypeRegistry, toolType: string, tool: ComponentId, plan: ComponentId): Cmd[] {
+export function placementsOnPlan(state: ProjectState, registry: TypeRegistry, toolType: string, tool: ComponentId, plan: ComponentId): Cmd[] {
   if (!registry.get(toolType)?.manifest.ports.outputs.some(o => o.name === 'placements' && contractId(o.contract) === 'PlacementSet')) return [];
   if (!registry.get('myhouse.floorplan')?.manifest.ports.inputs.some(i => i.name === 'placements')) return [];
   const id = `c-placements-${tool}`;

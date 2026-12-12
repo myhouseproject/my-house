@@ -11,7 +11,7 @@
 import type { ComponentId, Json, ProjectState } from '../../core/model';
 import type { ResolvedInputs, TypeRegistry } from '../../sdk/plugin';
 import { readRooms, type RoomGeo, type WallGeo, bbox, dot, polygonArea, sub, rot as rotPt } from '../../kernel/interiors/kit';
-import { ROOM_SETTINGS, roomSettingsOf, type RoomSource } from './plan';
+import { ROOM_SETTINGS, placementsOnPlan, roomSettingsOf, type RoomSource } from './plan';
 
 type Cmd = { type: string; target: string; payload: Json };
 type Pt = [number, number];
@@ -212,10 +212,9 @@ export function planJoinHouse(state: ProjectState, outputs: Outputs, registry: T
       const next = rewritePart(value as Json, ctx);
       if (JSON.stringify(next) !== JSON.stringify(value)) commands.push({ type: 'core.replacePart', target: `${ws}/${cid}`, payload: { path, value: next } });
     }
-    // its furniture shows on the house plan (the own plan showed it)
-    const fp = state.components[own].component.connectors.find(k => k.source.component === cid && k.target.port === 'placements');
-    if (fp && !state.components[house].component.connectors.some(k => k.source.component === cid && k.target.port === 'placements'))
-      commands.push({ type: 'core.connect', target: `${ws}/${house}`, payload: { connector: { ...fp, id: `c-placements-${cid}` } as unknown as Json } });
+    // its furniture shows on the house plan (part of the house now)
+    if (!state.components[house].component.connectors.some(k => k.source.component === cid && k.target.port === 'placements'))
+      commands.push(...placementsOnPlan(state, registry, c.component.type.id, cid, house));
     // the room tool no longer has walls of its own
     const rs = roomSettingsOf(c.component.settings);
     if (rs?.plan === own) commands.push({ type: 'core.updateSettings', target: `${ws}/${cid}`, payload: { settings: { [ROOM_SETTINGS]: { ...(c.component.settings[ROOM_SETTINGS] as Record<string, Json>), plan: '' } } } });
