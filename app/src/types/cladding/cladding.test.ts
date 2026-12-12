@@ -79,3 +79,28 @@ describe('cladding surface list area (UX batch 3)', () => {
     expect(surfaceArea_m2({ rec: { outline: [[0, 0], [2400, 0], [2400, 2100], [0, 2100]], holes: [] } })).toBeCloseTo(5.04, 6);
   });
 });
+
+describe('one owner of a product: "New product" goes into the Catalog', () => {
+  it('every kind it maps is read back from the Catalog as the same kind and size', async () => {
+    const { productsOf } = await import('./engine');
+    const { toCatalogProduct } = await import('./catalogProduct');
+    const { ProductKind } = await import('./model');
+    const kept: string[] = [];
+    for (const kind of ProductKind.options) {
+      const cat = toCatalogProduct({ id: `p-${kind}`, name: `My ${kind}`, kind, length_mm: 600, width_mm: 300 });
+      if (!cat) { kept.push(kind); continue; }
+      const list = productsOf({ minCut: { fraction: 1 / 3, mm: 200 }, kerf_mm: 3, products: [], surfaces: [], patterns: [], accepted: [] } as never,
+        { products: [{ connectorId: 'c', payload: { products: [{ ...cat, urn: `w/lib#${cat.id}` }] } }] });
+      expect(list.map(p => p.kind), kind).toEqual([kind]);
+      if (['tile', 'stone', 'laminate', 'vinyl'].includes(kind)) expect([list[0].length_mm, list[0].width_mm], kind).toEqual([600, 300]);
+    }
+    // a name that looks like another family does not change the kind (tags first)
+    for (const [kind, name] of [['primer', 'Grunt pod gips'], ['laminate', 'Lamele dąb']]) {
+      const cat = toCatalogProduct({ id: 'x', name, kind })!;
+      const list = productsOf({ minCut: { fraction: 1 / 3, mm: 200 }, kerf_mm: 3, products: [], surfaces: [], patterns: [], accepted: [] } as never,
+        { products: [{ connectorId: 'c', payload: { products: [{ ...cat, urn: 'w/lib#x' }] } }] });
+      expect(list[0].kind, name).toBe(kind);
+    }
+    expect(kept.sort()).toEqual(['acoustic', 'cornice', 'layer', 'profile', 'veneer']);
+  });
+});

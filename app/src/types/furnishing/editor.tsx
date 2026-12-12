@@ -39,6 +39,17 @@ export default function FurnishingEditor(props: EditorProps) {
   const room = a.ctx.rooms.find(r => r.id === roomId);
   const urn = (id: string) => `${component.component.workspace}/${component.component.id}#${id}`;
   const run = (type: string, payload: unknown, label?: string) => { if (!readOnly) dispatch(type, payload as Json, label ? { label } : undefined); };
+  /** One owner of a price (owner rule 2026-12-12): a Catalog product's price goes into the Catalog; only a product
+   *  this item owns itself (generic, project-made) keeps its price here. Before, a Catalog product's price was copied
+   *  into this item, where the Catalog's own entry hid it. */
+  const setPrice = (c: CatalogItem, v: number) => {
+    if (readOnly) return;
+    const label = `Price of ${c.name.en}`;
+    const m = c.key.match(/^[^/#]+\/([^/#]+)#(.+)$/);
+    const lib = m && component.component.connectors.some(k => k.target.port === 'products' && k.source.component === m[1]) ? m[1] : undefined;
+    if (lib && m && props.dispatchTo) props.dispatchTo(lib, 'library.addPrice', { id: m[2], price: { amount: v, currency: 'PLN', unit: 'pcs', date: new Date().toISOString().slice(0, 10), source: 'my-house' } }, { label });
+    else run('furnishing.defineProduct', { ...c, price: v }, label);
+  };
   const grouped = (type: string, payload: unknown, group: string, label: string) => { if (readOnly) return; if (frame) frame.dispatchGrouped(type, payload as Json, group, { label }); else dispatch(type, payload as Json); };
   // several places as ONE changeset / undo step (host transact); without it, one grouped step per place
   const placeMany = (label: string, places: unknown[]): boolean => {
@@ -129,7 +140,7 @@ export default function FurnishingEditor(props: EditorProps) {
     replaceChip: id => { const r = byId(id); return r ? chipOf(r.cat.category) : undefined; },
     remove: id => { const r = byId(id); if (!r) return fail('That element is gone.'); run('furnishing.remove', { id }, `Delete ${nameOf(r)}`); return ok(`${nameOf(r)} deleted.`); },
     duplicate: id => { const r = byId(id); if (!r) return fail('That element is gone.'); const nid = nextId(part.items); run('furnishing.duplicate', { id, shift: r.cat.size.w }, `Duplicate ${nameOf(r)}`); return ok(`${nameOf(r)} duplicated.`, nid); },
-    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} look={look} /> : <PartProps part={part} a={a} room={room} readOnly={ctx.readOnly} run={run} placeMany={placeMany} many={many} look={look} />,
+    props: (o, ctx) => o ? <ItemProps r={byId(o.id)!} a={a} catalog={a.catalog} readOnly={ctx.readOnly} mode={ctx.mode} run={run} look={look} /> : <PartProps part={part} a={a} room={room} readOnly={ctx.readOnly} run={run} placeMany={placeMany} many={many} look={look} setPrice={setPrice} />,
     views: VIEWS, view, setView, planViews: ['split'],
     aside: sel => {
       if (view !== 'split') return null;
@@ -196,7 +207,7 @@ function ItemProps({ r, a, catalog, readOnly, mode, run, look }: { r: Resolved; 
   </>;
 }
 
-function PartProps({ part, a, room, readOnly, run, placeMany, many, look }: { part: FurnishingPart; a: ReturnType<typeof analyze>; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void; placeMany(label: string, places: unknown[]): boolean; many(label: string, cmds: { type: string; payload: unknown }[]): void; look: Look }) {
+function PartProps({ part, a, room, readOnly, run, placeMany, many, look, setPrice }: { part: FurnishingPart; a: ReturnType<typeof analyze>; room?: RoomGeo; readOnly: boolean; run(type: string, p: unknown, label?: string): void; placeMany(label: string, places: unknown[]): boolean; many(label: string, cmds: { type: string; payload: unknown }[]): void; look: Look; setPrice(c: CatalogItem, v: number): void }) {
   const filled = part.items.filter(i => i.fill).length;
   return <>
     <StateView kind="nothing-selected" compact />
@@ -207,7 +218,7 @@ function PartProps({ part, a, room, readOnly, run, placeMany, many, look }: { pa
     </PropsSection>
     {room && <FurnishRoom key={room.id} part={part} a={a} room={room} readOnly={readOnly} placeMany={placeMany} />}
     <StylePicker part={part} a={a} readOnly={readOnly} many={many} />
-    <PriceSection a={a} room={room} factor={styleById(part.settings.style)?.priceFactor} readOnly={readOnly} run={run} />
+    <PriceSection a={a} room={room} factor={styleById(part.settings.style)?.priceFactor} readOnly={readOnly} setPrice={setPrice} />
     <PropsSection tier="main" title="Checks">
       <Checkbox label="Check door swings" checked={part.settings.swingChecks} disabled={readOnly} onChange={v => run('furnishing.setSettings', { swingChecks: v }, 'Door swing checks')} />
       <NumberField label="Keep clear in front of doors" value={part.settings.doorZone_mm} min={0} disabled={readOnly} onCommit={v => run('furnishing.setSettings', { doorZone_mm: v }, 'Door zone')} />
@@ -244,13 +255,13 @@ function StylePicker({ part, a, readOnly, many }: { part: FurnishingPart; a: Ana
 
 /** Live price (feature 6): total by category for the room (or all rooms) and a price field for each product that has
  *  none (stored as a project product with that price, used by this total). */
-function PriceSection({ a, room, factor, readOnly, run }: { a: Analysis; room?: RoomGeo; factor?: number; readOnly: boolean; run(type: string, p: unknown, label?: string): void }) {
+function PriceSection({ a, room, factor, readOnly, setPrice }: { a: Analysis; room?: RoomGeo; factor?: number; readOnly: boolean; setPrice(c: CatalogItem, v: number): void }) {
   const t = priceTotal(a, room?.id, factor);
   if (!t.lines.length) return null;
   const missing = [...new Map(t.unpriced.map(l => [l.product, l])).values()];
   return <PropsSection tier="main" title={`Price${room ? ` – ${roomLabel(room)}` : ''}: ${money(t.total)}`}>
     <ul>{t.byCategory.map(c => <li key={c.category}><span>{CATEGORY_LABEL[c.category].en} ({c.count})</span><span>{money(c.total)}</span></li>)}</ul>
-    {missing.map(l => { const c = a.catalog.find(x => x.key === l.product); return c && <NumberField key={l.product} label={`Price of ${c.name.en} (PLN per piece)`} value={0} min={0} disabled={readOnly} onCommit={v => { if (v > 0) run('furnishing.defineProduct', { ...c, price: v }, `Price of ${c.name.en}`); }} />; })}
+    {missing.map(l => { const c = a.catalog.find(x => x.key === l.product); return c && <NumberField key={l.product} label={`Price of ${c.name.en} (PLN per piece)`} value={0} min={0} disabled={readOnly} onCommit={v => { if (v > 0) setPrice(c, v); }} />; })}
     <p className="ik-muted">Prices of generic items are rough guides; stretched items are priced by width. The Shopping list schedule prices Library products with shops and links.</p>
   </PropsSection>;
 }

@@ -110,7 +110,9 @@ function latestPrice(prices: readonly { amount: number; unit: string; date?: str
 /** Library product (ProductRef 1.1 + B-12 finish spec groups) → finish product: family, module size, coverage, pack,
  *  colour and roll come from the spec group of its category; tags/name refine board/material/other. */
 function fromLibrary(p: LibProduct, payloadStatus: Status | undefined): ProductRec | undefined {
-  const tagKind = TAG_KIND.find(([re]) => re.test([...(p.tags ?? []), p.name, p.collection ?? ''].join(' ')))?.[1];
+  // the product's own tags first, the name only as a fallback ('Grunt pod gips' tagged primer stays a primer)
+  const tagOf = (text: string) => TAG_KIND.find(([re]) => re.test(text))?.[1];
+  const tagKind = tagOf((p.tags ?? []).join(' ')) ?? tagOf([p.name, p.collection ?? ''].join(' '));
   const cat = p.category;
   let kind: string | undefined =
     cat === 'trim' ? (/sufit|cornice|gzyms/i.test(`${p.name} ${p.trim?.profile ?? ''}`) ? 'cornice' : /próg|prog|transition|krawęd|edge|narożn/i.test(`${p.name} ${p.trim?.profile ?? ''}`) ? 'profile' : 'skirting')
