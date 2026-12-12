@@ -5,7 +5,8 @@ import { heightWhy } from './heights';
 import type { CheckDef, ComputeContext, MeasureDef, OutputDef, Parts, Problem, ResolvedInputs, Status } from '../../sdk';
 import { problemFix, urnOf, weakest } from '../../sdk';
 import type { PlanSolution } from '../../kernel';
-import { planParts, solveParts } from './plan-model';
+import { libraryWallTypes, planParts, solveParts } from './plan-model';
+import { typeLibrary } from './library';
 import { planDrawing } from './drawing';
 import { stairsOf } from './stairs';
 import { furnitureOf } from './furniture';
@@ -94,6 +95,14 @@ const INPUTS = ['measurements', 'wallTypes'];   // + 'levelDefs' once the port i
 
 export const outputs: Record<string, OutputDef> = {
   level: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: level },
+  /** The wall types this plan owns (its own, not mirrored copies) plus the ones it reads: the storeys above read them,
+   *  so every storey uses one definition of a wall type (owner rule "nothing is duplicated"). */
+  types: { dependsOn: { parts: [WALLS], inputs: ['wallTypes'] }, compute: (_ctx, parts, inputs) => {
+    const fromInput = libraryWallTypes(inputs), owned = new Set(fromInput.map(t => t.id));
+    const own = planParts(parts).walls.types.filter(t => !t.id.endsWith('~') && !owned.has(t.id));
+    const lib = typeLibrary([...fromInput.map(t => ({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value, status: 'project' as const } })) })), ...own] as never);
+    return { ...lib, status: 'project' };
+  } },
   rooms: { dependsOn: { parts: ALL, settings: true, inputs: INPUTS }, compute: (ctx, parts, inputs) => roomSet(level(ctx, parts, inputs)) },
   // B4: annotated plan for documentation (Drawing2D@1.2) – settings drawingScale (100 | 50) and northDeg are optional
   drawing: { dependsOn: { parts: ALL, settings: true, inputs: [...INPUTS, 'building', 'placements'] }, compute: (ctx, parts, inputs) => {

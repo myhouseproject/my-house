@@ -650,7 +650,9 @@ export default function FloorplanEditor(props: EditorProps) {
     // several commands as ONE undo step (round 7 "Save as a wall type"); without a host changeset they go one by one
     group: (label: string, cmds: Emitted[]) => {
       if (readOnly) return;
-      if (props.transact) props.transact(label, cmds.map(c => ({ type: c.type, target: `${ws}/${compId}`, payload: c.payload as Json, label })) as never);
+      // a new wall type goes to the floor plan that owns the wall types of the house (this storey reads them from there)
+      const typesOwner = component.component.connectors.find(k => k.target.port === 'wallTypes' && props.project?.components[k.source.component]?.component.type.id === component.component.type.id)?.source.component;
+      if (props.transact) props.transact(label, cmds.map(c => ({ type: c.type, target: `${ws}/${c.type === 'floorplan.upsertWallType' && typesOwner ? typesOwner : compId}`, payload: c.payload as Json, label })) as never);
       else cmds.forEach(c => emit(c));
     },
     roomMeta: (id: string) => roomMeta(parts, id),

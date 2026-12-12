@@ -3,6 +3,7 @@
 // nudge / rotation becomes a furnishing.* command. Snaps: back-to-wall, edge-to-edge, corners (./snap.ts); nothing
 // reaches through a wall face (kernel/interiors/fit.ts). Every write is a command; nudges merge into one undo step.
 import { Suspense, lazy, useMemo, useState } from 'react';
+import './commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';

@@ -71,10 +71,14 @@ export function buildModel(parts: Readonly<Parts>, settings: Record<string, unkn
     wallTop: { value: lv.wall_top_mm, status: 'project', ref: 'level/wallTop' },
     slab: ext ? { value: ext.slab_mm, status: extSt, ref: 'inputs/levelDefs/slab' } : { value: lv.slab_thickness_mm, status: 'project', ref: 'level/slab' },
   };
-  // types: plan library first, then a connected TypeLibrary, then the default Polish library
+  // types: a connected TypeLibrary owns its types (the floor plan below, or the Catalog: one owner shared by every
+  // storey); this plan's copies of them (kept so commands can read layers) and their mirrored copies give way.
+  // Then the plan's own types, then the default Polish library.
   const types = new Map<string, WallType>();
-  for (const t of pp.walls.types) types.set(t.id, { id: t.id, name: t.name, priority: t.priority, layers: t.layers.map((l, i) => ({ name: l.name, material: l.material, fn: l.fn, thickness: P(l.thickness, `types/${t.id}/layers/${i}`, t.id) })) });
-  for (const t of libraryWallTypes(inputs)) if (!types.has(t.id)) types.set(t.id, t);
+  const fromInput = libraryWallTypes(inputs), owned = new Set(fromInput.map(t => t.id));
+  for (const t of fromInput) types.set(t.id, t);
+  for (const t of pp.walls.types) if (!owned.has(t.id) && !(t.id.endsWith('~') && owned.has(t.id.slice(0, -1))))
+    types.set(t.id, { id: t.id, name: t.name, priority: t.priority, layers: t.layers.map((l, i) => ({ name: l.name, material: l.material, fn: l.fn, thickness: P(l.thickness, `types/${t.id}/layers/${i}`, t.id) })) });
   for (const t of DEFAULT_WALL_TYPES) if (!types.has(t.id)) types.set(t.id, t);
 
   const end = (w: Wall2, e: Wall2['start'], which: 'start' | 'end'): KWall['start'] => {
@@ -168,9 +172,9 @@ export function solveParts(parts: Readonly<Parts>, settings: Record<string, unkn
 
 /** Wall types published by a connected TypeLibrary (Biblioteka → "Typy przegród"), as plan wall types. */
 export function libraryWallTypes(inputs: unknown): WallType[] {
-  const lib = (inputs as { wallTypes?: { payload?: unknown }[] } | undefined)?.wallTypes?.[0]?.payload as { wallTypes?: { id: string; name: string; layers: { material: string; thickness_mm: number; function?: string }[] }[] } | undefined;
+  const lib = (inputs as { wallTypes?: { payload?: unknown }[] } | undefined)?.wallTypes?.[0]?.payload as { wallTypes?: { id: string; name: string; priority?: number; layers: { material: string; thickness_mm: number; function?: string; name?: string }[] }[] } | undefined;
   return (lib?.wallTypes ?? []).map(t => ({
-    id: t.id, name: t.name, priority: /zewn|ext/i.test(t.id + t.name) ? 30 : /dział|partition/i.test(t.name) ? 10 : 20,
-    layers: t.layers.map(l => ({ name: l.material, material: l.material, thickness: { value: l.thickness_mm, status: 'project' as const }, fn: (l.function === 'structure' ? 'core' : l.function === 'insulation' ? 'insulation' : l.function === 'membrane' ? 'membrane' : l.function === 'finish' ? 'finish' : 'air') as WallType['layers'][number]['fn'] })),
+    id: t.id, name: t.name, priority: t.priority ?? (/zewn|ext/i.test(t.id + t.name) ? 30 : /dział|partition/i.test(t.name) ? 10 : 20),
+    layers: t.layers.map(l => ({ name: l.name ?? l.material, material: l.material, thickness: { value: l.thickness_mm, status: 'project' as const }, fn: (l.function === 'structure' ? 'core' : l.function === 'insulation' ? 'insulation' : l.function === 'membrane' ? 'membrane' : l.function === 'finish' ? 'finish' : 'air') as WallType['layers'][number]['fn'] })),
   }));
 }
