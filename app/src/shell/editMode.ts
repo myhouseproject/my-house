@@ -89,6 +89,9 @@ export function revertSession(rt: SaveRuntime, s: EditSession | null = session):
     rt.redo();
     if (rt.getSnapshot().redo.length >= before) { rt.discardDraft(); return false; }
   }
-  if (guard <= 0) { rt.discardDraft(); return false; }
+  // a new change in the session can drop a saved change it had undone from the redo list (runtime clearRedoFor):
+  // only an undo list equal to the one at the start is "back where the session began"
+  const now = rt.getSnapshot().undo.map(c => c.id);
+  if (guard <= 0 || now.length !== s.entry.size || now.some(id => !s.entry.has(id))) { rt.discardDraft(); return false; }
   return true;
 }

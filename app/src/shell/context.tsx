@@ -71,7 +71,7 @@ export function ShellProvider({ runtime, registry, children, isPhone, prefs: pre
   const navigate = useCallback((r: Route | string, opts?: { replace?: boolean }) => {
     const h = typeof r === 'string' ? r : formatRoute(r);
     if (opts?.replace) { if (blocked(h)) return; history.replaceState(null, '', h); setHash(h); }
-    else if (h !== location.hash) location.hash = h;
+    else if (h !== location.hash) { if (blocked(h)) return; location.hash = h; }   // asked before the address changes
   }, []);
 
   const locale = prefsState.locale;

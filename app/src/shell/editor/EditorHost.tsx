@@ -52,6 +52,7 @@ import { SelectionRemarks } from './v2/panes/SelectionRemarks';
 import { CheckPane, groupRemarks } from './v2/panes/CheckPane';
 import { PartProps } from './v2/panes/PartProps';
 import { useEditMode } from './useEditMode';
+import { editMode } from '../editMode';
 import type { StatusReport } from './v2/StatusBar';
 // S6p: the phone part viewer loads with the phone shell chunk
 const PartViewer = lazy(() => import('../phone/PartViewer'));
@@ -87,8 +88,12 @@ function SlotPane({ slot, render }: { slot: ChromeSlot; render(): ReactNode }) {
   return <>{render()}</>;
 }
 
-/** Nothing in the item yet (a new item; a room on its own floor with nothing drawn): it opens in Edit (./useEditMode). */
+/** A new item (created in the last two minutes) or nothing in it yet (a room on its own floor with nothing drawn):
+ *  it opens in Edit, like a new report in Power BI (./useEditMode). */
 function isEmptyItem(lc: LoadedComponent, plugin: ReturnType<TypeRegistry['get']>, snap: RuntimeSnapshot): boolean {
+  // created in the last two minutes (the New item gallery, a template, Use in a new item …)
+  const created = Date.parse(lc.component.lifecycle.created?.at ?? '');
+  if (Number.isFinite(created) && Date.now() - created < 120_000) return true;
   const roomPlan = roomSettingsOf(lc.component.settings)?.plan;
   if (roomPlan && snap.current && planIsEmpty(snap.current, roomPlan)) return true;
   if (!plugin || plugin.manifest.maturity === 'planned' || lc.component.lifecycle.planned) return false;
@@ -128,7 +133,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const startsEmpty = !!current && !pastView && isEmptyItem(current, registry.get(current.component.type.id), snap);
   const modes = useEditMode({ ws, id, name: current?.component.name ?? id, enabled: !secondary && !lockedRO, startsEmpty,
     report: text => notify({ kind: 'result', text }) });
-  const viewMode = !lockedRO && !modes.editing;
+  // a split's second pane follows the primary item's mode
+  const viewMode = !lockedRO && !(modes.editing || (!!secondary && editMode.isEditing(ws, secondary.primaryId)));
   const readOnly = lockedRO || viewMode;
   const typeId = lc?.component.type.id ?? current?.component.type.id ?? '';
   // below 1024 px the pane overlays the canvas (never pinned) and starts closed
@@ -687,7 +693,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         {dialog === 'text' && plugin && <Suspense fallback={<Skeleton rows={4} />}><YamlPanel lc={lc} plugin={plugin} readOnly={readOnly} /></Suspense>}
       </Dialog>
       <Dialog open={dialog === 'history'} onClose={() => setDialog(null)} width={720} title={t('ed2.cmd.history')} closeLabel={t('c.close')}>
-        {dialog === 'history' && <ChangesPanel id={c.id} onShowAt={v => { setDialog(null); setParams({ at: v }); }} />}
+        {dialog === 'history' && <ChangesPanel id={c.id} readOnly={readOnly} onShowAt={v => { setDialog(null); setParams({ at: v }); }} />}
       </Dialog>
       {dialog === 'room' && snap.current && !readOnly && <Suspense fallback={null}><RoomStart tool={c.id} onClose={() => { setDialog(null); if (params.dialog) setParams({ dialog: undefined }); }} /></Suspense>}
       <Dialog open={showWhat} onClose={() => setShowWhat(false)} width={720} title={t('imp.showWhat')} closeLabel={t('c.close')} footer={<Button onClick={() => setShowWhat(false)}>{t('c.close')}</Button>}>

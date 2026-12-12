@@ -14,7 +14,7 @@ import type { HistoryEntry } from '../../runtime/runtime';
 import type { ElementChange } from '../../runtime/history';
 import { attribution } from '../../runtime/history';
 
-export function ChangesPanel({ id, onShowAt }: { id?: ComponentId; onShowAt?(version: string): void }) {
+export function ChangesPanel({ id, onShowAt, readOnly }: { id?: ComponentId; onShowAt?(version: string): void; /** View mode: no Restore */ readOnly?: boolean }) {
   const { t, snap, locale, runtime, navigate } = useShell();
   const rx = ext(runtime);
   const ws = snap.current!.workspace.id;
@@ -87,7 +87,7 @@ export function ChangesPanel({ id, onShowAt }: { id?: ComponentId; onShowAt?(ver
                       {id && (
                         <div className="ds-row" style={{ gap: 8, flexWrap: 'wrap' }}>
                           <Button size="sm" icon={I.history} onClick={() => (onShowAt ? onShowAt(v.id) : navigate(R.component(ws, id, { at: v.id })))}>{t('chg.showAt')}</Button>
-                          {rx.restoreFrom && <Button size="sm" variant="ghost" icon={I.restore} onClick={() => { void rx.restoreFrom!(v.id, id).then(() => toast({ text: t('chg.restored'), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }), e => toast({ text: (e as Error).message, tone: 'danger' })); }}>{t('chg.restore')}</Button>}
+                          {rx.restoreFrom && !readOnly && <Button size="sm" variant="ghost" icon={I.restore} onClick={() => { void rx.restoreFrom!(v.id, id).then(() => toast({ text: t('chg.restored'), action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } }), e => toast({ text: (e as Error).message, tone: 'danger' })); }}>{t('chg.restore')}</Button>}
                         </div>
                       )}
                     </div>

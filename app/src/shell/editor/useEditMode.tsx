@@ -38,22 +38,25 @@ export function useEditMode({ ws, id, name, enabled, startsEmpty, report }: Edit
   const { runtime, snap, t, navigate } = useShell();
   const rx = ext(runtime);
   const session = useSyncExternalStore(editMode.subscribe, editMode.get, editMode.get);
+  const [entering, setEntering] = useState(false);
   // a new or empty item opens in Edit; automation can ask for Edit everywhere (editMode.ITEM_MODE_KEY). The editor's
   // first render already gets Edit (some editors set themselves up once, on mount); the session begins right after.
   const autoFor = useRef('');
   const loaded = !!snap.current && snap.current.workspace.id === ws && !!snap.current.components[id];
   const wantsAuto = enabled && loaded && autoFor.current !== `${ws}/${id}` && (opensInEdit() || startsEmpty);
-  const editing = enabled && ((!!session && session.ws === ws && session.id === id) || wantsAuto);
+  const editing = enabled && ((!!session && session.ws === ws && session.id === id) || wantsAuto || entering);
   /** What to do after the question is answered with Save or Don't save (null = no question open). */
   const [pending, setPending] = useState<null | (() => void)>(null);
   const [busy, setBusy] = useState(false);
   const live = useRef({ report, t }); live.current = { report, t };
 
   const undoIds = () => runtime.getSnapshot().undo.map(c => c.id);
+  /** Entering Edit: an unsaved draft from before (another page, a crash, a new item's setup) is saved FIRST, so no
+   *  edit of the session can slip into that commit; the item counts as editing meanwhile (no flicker). */
   const enter = () => {
-    editMode.begin(ws, id, undoIds());
-    // an unsaved draft from before (another page, a crash) is saved first: the session holds only its own changes
-    if (runtime.getSnapshot().dirty) void rx.save(undefined, { auto: true }).catch(() => undefined);
+    if (!runtime.getSnapshot().dirty) { editMode.begin(ws, id, undoIds()); return; }
+    setEntering(true);
+    void rx.save(undefined, { auto: true }).catch(() => undefined).finally(() => { setEntering(false); editMode.begin(ws, id, undoIds()); });
   };
   const save = async (): Promise<boolean> => {
     setBusy(true);
@@ -97,7 +100,7 @@ export function useEditMode({ ws, id, name, enabled, startsEmpty, report }: Edit
     return () => { editMode.saveHandler = null; editMode.leaveGuard = null; };
   }, [editing, ws, id]); // eslint-disable-line react-hooks/exhaustive-deps
   // the item closes (another item, another page): its session ends; anything still unsaved is autosaved as before
-  useEffect(() => () => { if (editMode.isEditing(ws, id)) editMode.end(); }, [ws, id]);
+  useEffect(() => () => { autoFor.current = ''; if (editMode.isEditing(ws, id)) editMode.end(); }, [ws, id]);
 
   const dirty = editing && snap.dirty && hasUnsaved(runtime);
   const actions: ReactNode = !enabled ? null : editing ? <>

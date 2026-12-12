@@ -43,12 +43,19 @@ describe('edit sessions (View / Edit mode)', () => {
   it("Don't save brings back a saved change the session undid", () => {
     const rt = fakeRuntime(['a', 'b']);
     editMode.begin('ws', 'plan', rt.ids);
-    rt.undo();             // b undone in the session
-    rt.edit('c');          // then a new change (clears redo in a real runtime – here b stays redoable only without it)
-    rt.undo();             // c undone too: redo = [b, c]
-    revertSession(rt as never);
-    expect(rt.ids[0]).toBe('a');
-    expect(rt.discarded).toBe(false);
+    rt.undo();             // b undone in the session, nothing new
+    expect(revertSession(rt as never)).toBe(true);
+    expect(rt.ids).toEqual(['a', 'b']);
+  });
+
+  it("Don't save falls back to the saved version when a new change dropped an undone saved one from redo", () => {
+    const rt = fakeRuntime(['a', 'b']);
+    editMode.begin('ws', 'plan', rt.ids);
+    rt.undo();             // b undone…
+    rt.edit('c');          // …and a new change clears redo: b cannot be redone step by step
+    expect(revertSession(rt as never)).toBe(false);
+    expect(rt.discarded).toBe(true);
+    expect(rt.ids).toEqual(['a', 'b']);
   });
 
   it('falls back to discarding the draft when a step is refused', () => {
