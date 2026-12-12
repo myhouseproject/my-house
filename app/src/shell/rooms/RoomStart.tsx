@@ -372,11 +372,13 @@ function UseRoom({ tool, own, onDone }: { tool: string; own?: string; onDone(): 
   const { t, snap, runtime, registry } = useShell();
   const toast = useToast();
   const state = snap.current!;
-  const rooms = useMemo(() => roomsOf(state, snap.outputs, registry).filter(r => r.component !== own && r.component !== tool), [state, snap.outputs, registry, own, tool]);
-  if (!rooms.length) return <p className="ds-hint" data-testid="room-use-none">{t('room.useNone')}</p>;
-  // the room already has walls of its own: "Join the house" moves its things onto the chosen room and bins the own
-  // walls (owner rule 2026-12-12: nothing is drawn twice)
   const join = !!own && !planIsEmpty(state, own);
+  // joining goes onto the house, never onto another room's own walls
+  const owns = useMemo(() => new Set(Object.values(state.components).map(c => roomSettingsOf(c.component.settings)?.plan).filter(Boolean)), [state]);
+  const rooms = useMemo(() => roomsOf(state, snap.outputs, registry).filter(r => r.component !== own && r.component !== tool && (!join || !owns.has(r.urn.split('#')[0].split('/').pop()))), [state, snap.outputs, registry, own, tool, join, owns]);
+  if (!rooms.length) return <p className="ds-hint" data-testid="room-use-none">{t('room.useNone')}</p>;
+  // the room already has walls of its own (join, above): "Join the house" moves its things onto the chosen room and
+  // bins the own walls (owner rule 2026-12-12: nothing is drawn twice)
   const pick = async (r: (typeof rooms)[number]) => {
     try {
       const item = state.components[r.component]?.component.name ?? r.component;

@@ -84,7 +84,7 @@ export function mapWalls(own: RoomGeo, house: RoomGeo, f: JoinFit): Map<string, 
 }
 
 /** Rewrite one item's data for the house room. Unknown shapes pass through untouched. */
-export function rewritePart(v: Json, ctx: { ownRoom: string; houseRoom: string; ownPrefix: string; housePrefix: string; walls: Map<string, WallMap>; fit: JoinFit }): Json {
+export function rewritePart(v: Json, ctx: { ownRoom: string; houseRoom: string; ownPrefix: string; housePrefix: string; walls: Map<string, WallMap>; fit: JoinFit; misses?: Set<string>; ownWalls?: Set<string> }): Json {
   const elem = (e: string) => {
     // 'R01' → 'R07'; 'R01.S2' → 'R07.S5'; 'R01.F' → 'R07.F'
     if (e === ctx.ownRoom) return ctx.houseRoom;
@@ -92,6 +92,8 @@ export function rewritePart(v: Json, ctx: { ownRoom: string; houseRoom: string; 
     const rest = e.slice(ctx.ownRoom.length + 1), m = ctx.walls.get(rest);
     if (m) return `${ctx.houseRoom}.${m.label}`;
     const [head, ...tail] = rest.split('.'), op = ctx.walls.get(`#op:${head}`);
+    // a wall or opening the fit could not match would name another element of the house room: refuse instead
+    if (!op && head !== 'F' && head !== 'C') ctx.misses?.add(head);
     return `${ctx.houseRoom}.${[op ? op.label : head, ...tail].join('.')}`;
   };
   const str = (s: string) => s.startsWith(ctx.ownPrefix) ? ctx.housePrefix + elem(s.slice(ctx.ownPrefix.length)) : s;
@@ -103,6 +105,10 @@ export function rewritePart(v: Json, ctx: { ownRoom: string; houseRoom: string; 
     for (const [k, val] of Object.entries(o)) out[k] = walk(val);
     if (typeof o.room === 'string' && o.room === ctx.ownRoom) out.room = ctx.houseRoom;
     // a position along a wall surface: new label, its floor plan wall, the same place on the (maybe longer) wall
+    if (o.room === ctx.ownRoom) {
+      const hw = (o.host as { wall?: unknown } | undefined)?.wall ?? o.wall;
+      if (typeof hw === 'string' && !ctx.walls.has(hw)) ctx.misses?.add(hw);
+    }
     if (typeof o.wall === 'string' && ctx.walls.has(o.wall)) {
       const m = ctx.walls.get(o.wall)!;
       out.wall = m.label;
@@ -112,12 +118,15 @@ export function rewritePart(v: Json, ctx: { ownRoom: string; houseRoom: string; 
         const ns = m.du + fromStart;
         out.u = Math.max(0, Math.round((o.from === 'end' ? m.hostLen - ns : ns) * 10) / 10);
       }
+      // a kitchen run: its first unit from the wall surface start
+      if (typeof o.start === 'number' && typeof o.room === 'string') out.start = Math.max(0, Math.round((o.start + m.du) * 10) / 10);
     } else if (typeof o.onWall === 'string' && ctx.walls.has(`#host:${o.onWall}`)) {
       const m = ctx.walls.get(`#host:${o.onWall}`)!;
       if (m.host) out.onWall = m.host; else delete out.onWall;
     }
-    // a free position in the room: moves and turns with it
-    if (Array.isArray(o.at) && o.at.length === 2 && o.at.every(n => typeof n === 'number')) {
+    // a free position in the room (furniture, points – they name their room): moves and turns with it. Other
+    // positions (a tile inside a laying pattern) are in their own frame and stay.
+    if (typeof o.room === 'string' && Array.isArray(o.at) && o.at.length === 2 && o.at.every(n => typeof n === 'number')) {
       out.at = place(ctx.fit, o.at as Pt) as unknown as Json;
       if (typeof o.rot === 'number' && !o.host) out.rot = Math.round(((o.rot + ctx.fit.turn) % 360) * 10) / 10;
     }
@@ -132,8 +141,10 @@ export function planJoinHouse(state: ProjectState, outputs: Outputs, registry: T
   const lc = state.components[tool];
   const own = roomSettingsOf(lc?.component.settings)?.plan;
   if (!lc || !own || !state.components[own] || state.components[own].component.lifecycle.deleted) throw new Error('room.join.errNoOwn');
+  // the floor plan that owns the room: from the room's URN (<ws>/<plan>#R07), also when it was picked in a 3D model
+  const fromUrn = target.urn.split('#')[0].split('/').pop();
   const house = state.components[target.component]?.component.type.id === 'myhouse.floorplan' ? target.component
-    : state.components[target.component]?.component.connectors.find(k => k.source.port === 'level')?.source.component;
+    : fromUrn && state.components[fromUrn]?.component.type.id === 'myhouse.floorplan' ? fromUrn : undefined;
   if (!house || house === own) throw new Error('room.join.errTarget');
   const ownRooms = geoOf(outputs, own), houseRooms = geoOf(outputs, house);
   if (ownRooms.length !== 1) throw new Error('room.join.errOwnRooms');
@@ -147,17 +158,28 @@ export function planJoinHouse(state: ProjectState, outputs: Outputs, registry: T
   const { score: _s, ...fit } = ok.map(c => ({ c, n: opsMatched(c) })).sort((x, y) => y.n - x.n || x.c.score - y.c.score)[0].c;
   if (fit.sizeDiff > 500 || Math.abs(polygonArea(ownRoom.polygon as Pt[]) - polygonArea(houseRoom.polygon as Pt[])) > 2e6) throw new Error('room.join.errSize');
   const walls = mapWalls(ownRoom, houseRoom, fit);
-  const ctx = { ownRoom: ownRoom.id, houseRoom: houseRoom.id, ownPrefix: `${ws}/${own}#`, housePrefix: `${ws}/${house}#`, walls, fit };
+  const misses = new Set<string>();
+  const ctx = { ownRoom: ownRoom.id, houseRoom: houseRoom.id, ownPrefix: `${ws}/${own}#`, housePrefix: `${ws}/${house}#`, walls, fit, misses };
 
   const live = Object.values(state.components).filter(c => !c.component.lifecycle.deleted);
   // the room's own 3D models (fed by the own walls) and the house's model of the same floor, if there is one
-  const ownModels = live.filter(c => c.component.type.id === 'myhouse.model' && c.component.connectors.some(k => k.source.component === own)).map(c => c.component.id);
+  const levelSources = (cid: ComponentId) => state.components[cid].component.connectors.filter(k => state.components[k.source.component]?.component.type.id === 'myhouse.floorplan');
+  // the room's OWN model reads only the own walls; a model of several plans (house + this room) only loses the own one
+  const ownModels = live.filter(c => c.component.type.id === 'myhouse.model' && levelSources(c.component.id).length > 0 && levelSources(c.component.id).every(k => k.source.component === own)).map(c => c.component.id);
+  const sharedModels = live.filter(c => c.component.type.id === 'myhouse.model' && !ownModels.includes(c.component.id) && c.component.connectors.some(k => k.source.component === own)).map(c => c.component.id);
   const houseModel = live.find(c => c.component.type.id === 'myhouse.model' && !ownModels.includes(c.component.id) && c.component.connectors.some(k => k.source.component === house))?.component.id;
   const reads = (cid: ComponentId) => state.components[cid].component.connectors.filter(k => k.source.component === own || ownModels.includes(k.source.component));
-  const consumers = live.filter(c => c.component.id !== own && c.component.id !== house && reads(c.component.id).length).map(c => c.component.id);
+  const consumers = live.filter(c => c.component.id !== own && c.component.id !== house && !sharedModels.includes(c.component.id) && reads(c.component.id).length).map(c => c.component.id);
 
   const commands: Cmd[] = [];
   const binned: ComponentId[] = [own];
+  for (const cid of sharedModels) {
+    const ks = state.components[cid].component.connectors;
+    for (const k of ks.filter(k => k.source.component === own)) {
+      commands.push({ type: 'core.disconnect', target: `${ws}/${cid}`, payload: { connectorId: k.id } });
+      if (!ks.some(x => x.source.component === house && x.target.port === k.target.port)) commands.push({ type: 'core.connect', target: `${ws}/${cid}`, payload: { connector: { ...k, source: { component: house, port: k.source.port } } as unknown as Json } });
+    }
+  }
   const moved: ComponentId[] = [];
   for (const cid of consumers) {
     const c = state.components[cid];
@@ -179,7 +201,7 @@ export function planJoinHouse(state: ProjectState, outputs: Outputs, registry: T
       const isRooms = out && contractId(out.contract) === 'RoomSet';
       // a filter on the own room or its surfaces follows the room
       // (surfaces the house room does not have – a reveal head on a window up to the ceiling – drop out)
-      const have = (outputs[src]?.[k.source.port] as { surfaces?: { urn: string }[] } | undefined)?.surfaces?.map(x => x.urn);
+      const have = src === k.source.component ? undefined : (outputs[src]?.[k.source.port] as { surfaces?: { urn: string }[] } | undefined)?.surfaces?.map(x => x.urn);
       const urns = k.filter?.kind === 'elements' ? k.filter.urns.map(u => rewritePart(u, ctx) as string).filter(u => !have || have.includes(u)) : [];
       const filter = k.filter?.kind === 'elements' ? { kind: 'elements', urns } : isRooms ? { kind: 'elements', urns: [houseRoom.urn] } : undefined;
       commands.push({ type: 'core.disconnect', target: `${ws}/${cid}`, payload: { connectorId: k.id } });
@@ -201,13 +223,24 @@ export function planJoinHouse(state: ProjectState, outputs: Outputs, registry: T
   // the own room's facts that the house room lacks or has otherwise: its clear height moves onto the house room
   // (it was typed or measured for this very room); kept once, on the house plan
   let height: JoinPlan['height'];
-  const oh = (outputs[own]?.rooms as { rooms?: { clearHeight_mm?: number }[] } | undefined)?.rooms?.[0]?.clearHeight_mm;
+  // only a height typed or measured for the room (rooms.yaml clear_height), not the own floor's default ceiling
+  const typed = ((state.components[own].parts['rooms.yaml'] as { rooms?: { id?: string; clear_height?: { value?: number } }[] } | undefined)?.rooms ?? []).find(r => r.id === ownRoom.id)?.clear_height?.value;
+  const oh = typeof typed === 'number' ? typed : undefined;
   const hh = ((outputs[house]?.rooms as { rooms?: { urn: string; clearHeight_mm?: number }[] } | undefined)?.rooms ?? []).find(r => r.urn === houseRoom.urn)?.clearHeight_mm;
   if (oh && oh !== hh) {
     height = { from: hh, to: oh };
     commands.push({ type: 'floorplan.setRoom', target: `${ws}/${house}`, payload: { room: houseRoom.id, clearHeight: oh } });
   }
-  if (houseModel) binned.push(...ownModels);
+  if (houseModel) {
+    binned.push(...ownModels);
+    // what else the own model showed (fixtures, tiles) now shows in the house model
+    const hk = state.components[houseModel].component.connectors;
+    for (const m of ownModels) for (const k of state.components[m].component.connectors) {
+      if (k.source.component === own || hk.some(x => x.source.component === k.source.component && x.source.port === k.source.port && x.target.port === k.target.port)) continue;
+      commands.push({ type: 'core.connect', target: `${ws}/${houseModel}`, payload: { connector: { ...k, id: `${k.id}-${k.source.component}` } as unknown as Json } });
+    }
+  }
+  if (misses.size) throw new Error('room.join.errWalls');
   for (const cid of binned) commands.push({ type: 'core.deleteComponent', target: `${ws}/${cid}`, payload: {} });
   return { commands, fit, moved, binned, ...(height ? { height } : {}) };
 }

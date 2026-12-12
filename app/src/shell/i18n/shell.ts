@@ -278,6 +278,7 @@ export const SHELL = {
   'room.join.btn': 'Join the house',
   'room.join.banner': 'This room has walls of its own. If the house has the same room, join it so the walls are kept once.',
   'room.join.height': 'Ceiling height {to} mm taken from the room (the house had {from}).',
+  'room.join.errWalls': 'Some walls or windows of this room have no match in the house room, so things placed on them would land on the wrong wall. Make the two rooms match first.',
   'room.wallsItem': '{room} · walls',
   'room.created': 'New room “{room}”',
   'room.start.title': 'Start your room: {room}',

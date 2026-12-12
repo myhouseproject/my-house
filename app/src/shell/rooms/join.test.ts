@@ -10,7 +10,7 @@ import { createRuntime } from '../../runtime/runtime';
 import { roomKind } from './kinds';
 import { defaultSpec, specCommands } from './shapes';
 import { planNewRoom } from './plan';
-import { fitRoom, planJoinHouse } from './join';
+import { fitRoom, planJoinHouse, rewritePart } from './join';
 
 type Out = Record<string, Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 async function setup() {
@@ -30,6 +30,29 @@ describe('fitRoom', () => {
     expect(f.turn === 90 || f.turn === 270).toBe(true);
     expect(f.sizeDiff).toBe(0);
     expect(fitRoom(a, a)).toEqual({ turn: 0, move: [0, 0], sizeDiff: 0 });
+  });
+});
+
+describe('rewritePart', () => {
+  const walls = new Map([['S1', { label: 'S3', host: 'Z09', du: 100, len: 2000, hostLen: 2200 }], ['#op:D1', { label: 'D4', du: 0, len: 0, hostLen: 0 }]]);
+  const ctx = { ownRoom: 'R01', houseRoom: 'R07', ownPrefix: 'w/own#', housePrefix: 'w/house#', walls, fit: { turn: 0 as const, move: [1000, 500] as [number, number], sizeDiff: 0 } };
+  it('moves room things, keeps pattern tiles, maps walls, openings and kitchen runs', () => {
+    const misses = new Set<string>();
+    const out = rewritePart({
+      items: [{ id: 'A', room: 'R01', at: [10, 20], rot: 5 }, { id: 'B', room: 'R01', host: { wall: 'S1', u: 300, from: 'end', gap: 0, onWall: 'W3' }, rot: 0 }],
+      patterns: [{ unit: { tiles: [{ at: [0, 300], rot: 90 }] } }],
+      runs: [{ id: 'K', room: 'R01', wall: 'S1', start: 50, base: [], upper: [] }],
+      surface: 'w/own#R01.D1.reveal.left',
+    }, { ...ctx, misses }) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(out.items[0]).toMatchObject({ room: 'R07', at: [1010, 520], rot: 5 });
+    // 300 from the end of a 2000 wall = 1700 from its start, +100 on the house wall, = 400 from the end of 2200
+    expect(out.items[1].host).toEqual({ wall: 'S3', u: 400, from: 'end', gap: 0, onWall: 'Z09' });
+    expect(out.patterns[0].unit.tiles[0]).toEqual({ at: [0, 300], rot: 90 });
+    expect(out.runs[0]).toMatchObject({ wall: 'S3', start: 150 });
+    expect(out.surface).toBe('w/house#R07.D4.reveal.left');
+    expect(misses.size).toBe(0);
+    rewritePart({ items: [{ id: 'C', room: 'R01', host: { wall: 'S9', u: 0, from: 'start', gap: 0 } }], s: 'w/own#R01.O7.reveal.head' }, { ...ctx, misses });
+    expect([...misses].sort()).toEqual(['O7', 'S9']);
   });
 });
 
