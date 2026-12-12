@@ -133,6 +133,8 @@ export interface Runtime extends ProjectRuntime {
   lastImpact(): Promise<LastImpact | null>;
   /** E04-F03-S01: components of other workspaces consuming a component of the open workspace. */
   externalConsumers(component: ComponentId): Promise<{ workspace: WorkspaceId; component: ComponentId; name: string; port: string; policy: string }[]>;
+  /** Another workspace as last saved, with its computed outputs (read only: e.g. a room brought into the house). */
+  readWorkspace(id: WorkspaceId): Promise<{ state: ProjectState; outputs: Record<string, Record<string, unknown>> }>;
   /** E04-F03-S01: pinned cross-workspace references whose source moved (Update available …, affects N). */
   externalUpdates(): { component: ComponentId; connectorId: string; source: string; port: string; from?: string; to: string; affects: ComponentId[]; outputHash: string }[];
   /** Loaded cross-workspace sources: name, type, commit and current output hashes (ghost cards, pickers). */
@@ -658,6 +660,17 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         if (String(k.source.component) === `${o.ws}/${component}`) out.push({ workspace: wsId, component: c.component.id, name: c.component.name, port: k.target.port, policy: k.policy });
     }
     return out;
+  }
+
+  async function readWorkspace(wsId: WorkspaceId): Promise<{ state: ProjectState; outputs: Record<string, Record<string, unknown>> }> {
+    const head = await store.head(branch);
+    let st = upgradeState(deserializeState(wsId, await readWorkspaceFiles(head, wsId)));
+    // the unsaved work counts too (a workspace edited but not saved has its rooms only in the draft)
+    const draft = open?.ws === wsId ? undefined : await drafts.load(wsId, branch).catch(() => undefined);
+    if (open?.ws === wsId) st = open.state;
+    else if (draft?.changesets.length) { await loadCommandBodies(registry); st = replayDraft(st, head, draft, bus).state; }
+    const result = await extEngine.evaluate(st, registry);
+    return { state: st, outputs: result.outputs as Record<string, Record<string, unknown>> };
   }
 
   /** Pinned cross-workspace connectors whose source moved: 'Update available …, affects N components'. */
@@ -1244,7 +1257,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       return ws;
     },
     engineJobs: () => jobs.map(j => ({ ...j })),
-    externalConsumers, externalUpdates,
+    externalConsumers, externalUpdates, readWorkspace,
     externalComponents: () => [...extWs.entries()].flatMap(([w, e]) => ('error' in e || !e.readable ? [] : Object.values(e.state.components).filter(c => !c.component.lifecycle.deleted).map(c => ({
       ref: `${w}/${c.component.id}`, workspace: w, workspaceName: e.state.workspace.name, id: c.component.id, name: c.component.name, typeId: c.component.type.id, commit: e.commit, label: e.label,
       hashes: e.hashes[c.component.id]?.outputs ?? {} })))),

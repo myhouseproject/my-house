@@ -285,6 +285,8 @@ export function createFakeRuntime(registry: TypeRegistry, opts: FakeRuntimeOptio
       } else Object.assign(p.workspace, patch);
       emit();
     },
+    async readWorkspace(id) { const st = projects[id]; if (!st) throw new Error(`No workspace ${id}`); return { state: st, outputs: {} }; },
+    async idle() { /* the fake computes synchronously */ },
     async deleteWorkspace(id) { delete projects[id]; if (currentId === id) { currentId = null; undo = []; redo = []; dirty = false; } emit(); },
 
     dispatch(cmd) { const e = env(cmd); return record(cmd.label ?? cmd.type, [e]); },

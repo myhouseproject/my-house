@@ -322,7 +322,8 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const roomStart = !!roomPlan && !!snap.current && snap.current.workspace.id === ws && planIsEmpty(snap.current, roomPlan);
   /** …and with walls drawn, while the house has rooms of its own: offer "Join the house" (no walls kept twice). */
   const roomJoin = !roomStart && !!roomPlan && !lockedTo(c.settings) && !!snap.current && snap.current.workspace.id === ws && !!snap.current.components[roomPlan] && !snap.current.components[roomPlan].component.lifecycle.deleted
-    && houseHasRooms(snap.current, snap.outputs as Record<string, Record<string, unknown> | undefined>, roomPlan);
+    && (houseHasRooms(snap.current, snap.outputs as Record<string, Record<string, unknown> | undefined>, roomPlan)
+      || snap.workspaces.some(w => w.id !== ws && w.kind === 'house'));   // …or the house is in another workspace
   const plugin = registry.get(c.type.id);
   const status = params.at ? past?.result.statuses[c.id] : snap.statuses[c.id];
   const planned = !plugin || plugin.manifest.maturity === 'planned' || !!c.lifecycle.planned;

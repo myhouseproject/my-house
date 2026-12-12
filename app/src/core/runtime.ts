@@ -54,6 +54,10 @@ export interface ProjectRuntime {
   createWorkspace(input: { name: string; kind?: Workspace['kind']; description?: string }): Promise<WorkspaceId>;
   updateWorkspace(id: WorkspaceId, patch: Partial<Pick<Workspace, 'name' | 'description' | 'folders' | 'stage'>>): void;
   deleteWorkspace(id: WorkspaceId): Promise<void>;
+  /** Another workspace as last saved, with its computed outputs (read only). */
+  readWorkspace(id: WorkspaceId): Promise<{ state: ProjectState; outputs: Record<string, Record<string, unknown>> }>;
+  /** Resolves when every queued computation has finished. */
+  idle(): Promise<void>;
 
   /** Generic command entry (platform 'core.*' and plugin commands). Returns the changeset id. */
   dispatch(cmd: Omit<CommandEnvelope, 'id' | 'at' | 'author'> & { author?: Author }, opts?: { group?: string }): string;

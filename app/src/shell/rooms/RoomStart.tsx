@@ -376,7 +376,7 @@ function UseRoom({ tool, own, onDone }: { tool: string; own?: string; onDone(): 
   // joining goes onto the house, never onto another room's own walls
   const owns = useMemo(() => new Set(Object.values(state.components).map(c => roomSettingsOf(c.component.settings)?.plan).filter(Boolean)), [state]);
   const rooms = useMemo(() => roomsOf(state, snap.outputs, registry).filter(r => r.component !== own && r.component !== tool && (!join || !owns.has(r.urn.split('#')[0].split('/').pop()))), [state, snap.outputs, registry, own, tool, join, owns]);
-  if (!rooms.length) return <p className="ds-hint" data-testid="room-use-none">{t('room.useNone')}</p>;
+  if (!rooms.length) return join ? <OtherHouses tool={tool} onDone={onDone} /> : <p className="ds-hint" data-testid="room-use-none">{t('room.useNone')}</p>;
   // the room already has walls of its own (join, above): "Join the house" moves its things onto the chosen room and
   // bins the own walls (owner rule 2026-12-12: nothing is drawn twice)
   const pick = async (r: (typeof rooms)[number]) => {
@@ -413,3 +413,65 @@ function UseRoom({ tool, own, onDone }: { tool: string; own?: string; onDone(): 
     </div>
   </>);
 }
+
+// ---------- the house is in another workspace ----------
+/** A room started in a workspace of its own joins a house kept in another workspace: its items are copied there
+ *  (bring.ts), then joined onto the house room; this workspace is left as it is (the toast says it can be deleted). */
+function OtherHouses({ tool, onDone }: { tool: string; onDone(): void }) {
+  const { t, snap, runtime, registry, navigate } = useShell();
+  const toast = useToast();
+  const src = snap.current!;
+  const [ws, setWs] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<{ ws: string; rooms: ReturnType<typeof roomsOf> } | null>(null);
+  const others = snap.workspaces.filter(w => w.id !== src.workspace.id && w.kind === 'house');
+  useEffect(() => {
+    if (!ws) { setFound(null); return; }
+    let live = true;
+    void runtime.readWorkspace(ws).then(r => {
+      const owns = new Set(Object.values(r.state.components).map(c => roomSettingsOf(c.component.settings)?.plan).filter(Boolean));
+      if (live) setFound({ ws, rooms: roomsOf(r.state, r.outputs as never, registry).filter(x => !owns.has(x.urn.split('#')[0].split('/').pop()) && !roomSettingsOf(r.state.components[x.component]?.component.settings)) });
+    }).catch(e => toast({ text: (e as Error).message, tone: 'danger' }));
+    return () => { live = false; };
+  }, [ws]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!others.length) return <p className="ds-hint" data-testid="room-use-none">{t('room.useNone')}</p>;
+  const pick = async (r: ReturnType<typeof roomsOf>[number]) => {
+    setBusy(true);
+    try {
+      const from = src.workspace.name, room = src.components[tool]?.component.name ?? tool;
+      const { planBringRoom } = await import('./bring');
+      await runtime.openWorkspace(ws);
+      const target = runtime.getSnapshot().current!;
+      for (const c of [...Object.values(src.components), ...Object.values(target.components)]) await registry.get(c.component.type.id)?.loadCommands?.();
+      const bring = planBringRoom(src, target, tool);
+      runtime.transact(t('room.join.bring', { room, from }), bring.commands as never);
+      await runtime.idle();
+      let join: ReturnType<typeof planJoinHouse>;
+      // a refused join takes the brought copy back out: no room is ever kept in two workspaces' walls
+      try { join = planJoinHouse(runtime.getSnapshot().current!, runtime.getSnapshot().outputs as never, registry, bring.tool, { component: r.component, port: r.port, urn: r.urn, id: r.id }); }
+      catch (e) { runtime.undo(); await runtime.idle(); await runtime.openWorkspace(src.workspace.id); throw e; }
+      const text = t('room.join.done', { room, source: r.name });
+      runtime.transact(text, join.commands as never);
+      toast({ text: `${text}. ${t('room.join.oldWs', { from })}` });
+      onDone();
+      navigate(R.component(ws, bring.tool));
+    } catch (e) { const m = (e as Error).message; toast({ text: m.startsWith('room.join.') ? t(m as StringKey) : m, tone: 'danger' }); }
+    finally { setBusy(false); }
+  };
+  return (<>
+    <p className="ds-hint" data-testid="room-join-other">{t('room.join.otherLead')}</p>
+    <Select label={t('room.join.otherWs')} value={ws} onChange={setWs} placeholder="—" options={others.map(w => ({ value: w.id, label: w.name }))} />
+    {found?.ws === ws && !found.rooms.length && <p className="ds-hint" data-testid="room-join-other-none">{t('room.join.otherNone')}</p>}
+    {found?.ws === ws && <div className="sh-rs-use" role="list">
+      {found.rooms.map(r => (
+        <div key={`${r.component}:${r.id}`} role="listitem">
+          <button type="button" className="sh-rs-use__room" disabled={busy} data-testid={`room-join-other-${r.id}`} onClick={() => { void pick(r); }}>
+            <Icon d="M4 4h16v16H4z" size={18} />
+            <span><strong>{r.name}</strong> <span className="ds-muted">{r.id}</span></span>
+          </button>
+        </div>
+      ))}
+    </div>}
+  </>);
+}
+
