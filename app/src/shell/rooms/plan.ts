@@ -251,3 +251,10 @@ export function hasRoomFor(state: ProjectState, registry: TypeRegistry, itemType
   return Object.values(state.components).some(c => !c.component.lifecycle.deleted
     && (registry.get(c.component.type.id)?.manifest.ports.outputs ?? []).some(o => ['RoomSet', 'SurfaceSet'].includes(contractId(o.contract))));
 }
+/** Does a floor plan other than the room's own (and not another room's own) have rooms? Then "Join the house" helps. */
+export function houseHasRooms(state: ProjectState, outputs: Record<string, Record<string, unknown> | undefined>, own: ComponentId): boolean {
+  const owns = new Set(Object.values(state.components).map(c => roomSettingsOf(c.component.settings)?.plan).filter(Boolean));
+  return Object.values(state.components).some(c => !c.component.lifecycle.deleted && c.component.type.id === 'myhouse.floorplan'
+    && c.component.id !== own && !owns.has(c.component.id)
+    && ((outputs[c.component.id]?.rooms as { rooms?: unknown[] } | undefined)?.rooms?.length ?? 0) > 0);
+}

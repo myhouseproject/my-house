@@ -13,6 +13,7 @@ import { roomsOf } from '../typeTemplates';
 import type { StringKey } from '../i18n';
 import { roomKind } from './kinds';
 import { lockedTo, planIsEmpty, planUseRoom, roomSettingsOf } from './plan';
+import { planJoinHouse } from './join';
 import { specFromRoomPlan, specFromTrace } from './fromsource';
 import { BriefRoom } from './BriefRoom';
 import { inspirationCommands, inspirationSpec, inspirationsFor, type Inspiration } from './inspirations';
@@ -31,7 +32,8 @@ export function RoomStart({ tool, onClose }: { tool: string; onClose(): void }) 
   const kind = roomKind(settings?.kind ?? '');
   const name = lc?.component.name ?? '';
   const size: [number, number] = kind?.size ?? [4000, 3500];
-  const [step, setStep] = useState<Step>('choose');
+  // a room with walls of its own opens on "Join the house" (shapes and sizes only build on an empty floor)
+  const [step, setStep] = useState<Step>(() => settings?.plan && !lockedTo(lc?.component.settings) && !planIsEmpty(state, settings.plan) ? 'use' : 'choose');
   const [spec, setSpec] = useState<RoomSpec>(() => defaultSpec(name, 'rect', size));
   const [busy, setBusy] = useState(false);
   const ws = state.workspace.id;
@@ -372,25 +374,40 @@ function UseRoom({ tool, own, onDone }: { tool: string; own?: string; onDone(): 
   const state = snap.current!;
   const rooms = useMemo(() => roomsOf(state, snap.outputs, registry).filter(r => r.component !== own && r.component !== tool), [state, snap.outputs, registry, own, tool]);
   if (!rooms.length) return <p className="ds-hint" data-testid="room-use-none">{t('room.useNone')}</p>;
-  const pick = (r: (typeof rooms)[number]) => {
+  // the room already has walls of its own: "Join the house" moves its things onto the chosen room and bins the own
+  // walls (owner rule 2026-12-12: nothing is drawn twice)
+  const join = !!own && !planIsEmpty(state, own);
+  const pick = async (r: (typeof rooms)[number]) => {
     try {
       const item = state.components[r.component]?.component.name ?? r.component;
-      const text = t('room.linked', { room: state.components[tool]?.component.name ?? tool, source: `${r.name} (${item})` });
-      runtime.transact(text, planUseRoom(state, registry, tool, { component: r.component, port: r.port, urn: r.urn, id: r.id }) as never);
+      const room = state.components[tool]?.component.name ?? tool;
+      const src = { component: r.component, port: r.port, urn: r.urn, id: r.id };
+      if (join) {
+        for (const c of Object.values(state.components)) await registry.get(c.component.type.id)?.loadCommands?.();
+        const plan = planJoinHouse(state, snap.outputs as never, registry, tool, src);
+        const text = t('room.join.done', { room, source: `${r.name} (${item})` }) + (plan.height ? ` ${t('room.join.height', { to: plan.height.to, from: plan.height.from ?? '–' })}` : '');
+        runtime.transact(text, plan.commands as never);
+        toast({ text, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
+        onDone();
+        return;
+      }
+      const text = t('room.linked', { room, source: `${r.name} (${item})` });
+      runtime.transact(text, planUseRoom(state, registry, tool, src) as never);
       toast({ text, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
       onDone();
-    } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); }
+    } catch (e) { const m = (e as Error).message; toast({ text: m.startsWith('room.join.') ? t(m as StringKey) : m, tone: 'danger' }); }
   };
-  return (
+  return (<>
+    {join && <p className="ds-hint" data-testid="room-join-lead">{t('room.join.lead')}</p>}
     <div className="sh-rs-use" role="list">
       {rooms.map(r => (
         <div key={`${r.component}:${r.id}`} role="listitem">
-          <button type="button" className="sh-rs-use__room" data-testid={`room-use-${r.id}`} onClick={() => pick(r)}>
+          <button type="button" className="sh-rs-use__room" data-testid={`room-use-${r.id}`} onClick={() => { void pick(r); }}>
             <Icon d="M4 4h16v16H4z" size={18} />
             <span><strong>{r.name}</strong> <span className="ds-muted">{r.id} · {t('room.useIn', { item: state.components[r.component]?.component.name ?? r.component })}</span></span>
           </button>
         </div>
       ))}
     </div>
-  );
+  </>);
 }
