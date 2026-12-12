@@ -34,8 +34,9 @@ export interface WCtx {
   joins: [string, string];            // join kind at start/end (for diagnostics)
 }
 
-/** A free wall end this close in front of another wall's face joins it (round 7). */
-export const TEE_GAP_MM = 50;
+/** A free wall end this close in front of another wall's face joins it (round 7: 50 mm; round 8: a partition typed
+ *  ~100 mm short still left three bedrooms merged, so 150 mm – well under any door or passage width). */
+export const TEE_GAP_MM = 150;
 
 const FN: LayerFunction[] = ['core', 'finish', 'insulation', 'membrane', 'air'];
 

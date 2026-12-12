@@ -10,6 +10,7 @@ import type { StoredAnnotation } from './fromLegacy';
 import { faceLine, faceOffset, frame, openingSpan } from './plan';
 import { doorStrokes, type DoorStroke } from '../doorSymbol';
 import { doorOperation } from '../../../kernel/doors';
+import { roomCode } from '../../../sdk/roomCode';
 
 export const PLAN_BG = '#FBFCFC';
 const WALL_FILL: Record<string, string> = { exterior: '#2F3A3F', structural: '#3A474C', partition: '#6D7A7F', column: '#2F3A3F' };
@@ -169,7 +170,7 @@ export function roomTags(sol: PlanSolution, o: Pick<PlanDisplayOptions, 'locale'
     const area = `${glyphOf(r.area_m2.status)} ${fmtNum(r.area_m2.v, o.locale, 2)} m²` + (changed ? ` (${diff > 0 ? '+' : ''}${fmtNum(diff, o.locale, 2)})` : '');
     // small rooms keep the name (not only the number) as long as it fits: number · name, name, number
     // round 7: the tag follows the room NUMBER the user set (7 → R07), not the internal id the room was created with
-    const no = /^R\d+$/.test(r.id) && Number.isInteger(r.number) && r.number > 0 ? `R${String(r.number).padStart(2, '0')}` : r.id;
+    const no = roomCode(r) ?? r.id;
     const variants: [string, string | null][] = r.name ? [[`${no} · ${r.name}`, area], [r.name, area], [r.name, null], [no, area], [no, null]] : [[no, area], [no, null]];
     // M3: the full tag at the pole, else moved off a door swing / another label (up, down, left, right), and only
     // then shortened

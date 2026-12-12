@@ -14,6 +14,7 @@ import type { EditorProps, Json } from '../../../sdk';
 import { hostExtras, parseUrn, readPart, urnOf } from '../../../sdk';
 import { frameOf, useEditorChrome } from '../../../sdk/frame';
 import { Dialog, Button, PageStrip, StateView, useElementSize, type LengthUnit } from '../../../sdk/ui/kit';
+import { revealInPane } from '../../../sdk/ui/reveal';
 import { pageToSvg, templateOf, type Drawing } from '../../../sdk/drawing';
 import type { Text } from '../../../sdk/i18n';
 import type { Urn } from '../../../core/model';
@@ -186,9 +187,10 @@ export default function SheetEditor(props: EditorProps) {
       ? { sheet: pl.sheet, connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) }
       : { newSheet: true, sheetTitle: title, ...(pl.size ? { sheetSize: pl.size } : {}), connector, x: pl.x, y: pl.y, w: pl.w, h: pl.h, scale: pl.scale, title, ...(seen ? { seen: { [connector]: seen } } : {}) };
     const where = pl.sheet ?? pl.newSheet!;
-    if (run(`Add ${title}`, [...(d.prepare ?? []), ...commands, { type: 'sheet.placeView', payload: payload as Json }])) {
+    const grow: EditorCommand[] = pl.sheet && pl.resize ? [{ type: 'sheet.updateSheet', payload: { id: pl.sheet, size: pl.resize } }] : [];
+    if (run(`Add ${title}`, [...(d.prepare ?? []), ...commands, ...grow, { type: 'sheet.placeView', payload: payload as Json }])) {
       setCurId(where);
-      report(pl.sheet ? `${title} placed on sheet ${sheetNo(where)} at 1:${pl.scale}.` : `${title} placed on a new sheet ${sheetNo(where)} at 1:${pl.scale}${pl.size ? ` (${pl.size})` : ''}.`, true);
+      report(pl.sheet ? `${title} placed on sheet ${sheetNo(where)} at 1:${pl.scale}${pl.resize ? `; the sheet is now ${pl.resize}` : ''}.` : `${title} placed on a new sheet ${sheetNo(where)} at 1:${pl.scale}${pl.size ? ` (${pl.size})` : ''}.`, true);
     }
   });
   const placeByCmd = useStableFn((cmd: string) => { const d = drawings.find(x => x.cmd === cmd); if (d) place(d); });
@@ -385,7 +387,7 @@ export default function SheetEditor(props: EditorProps) {
       // round 7: "Title block" did nothing visible – its fields sit under the closed "Title block and set" disclosure
       const closed = target?.closest<HTMLElement>('.ds-disclosure__body[hidden]');
       if (closed) { closed.parentElement?.querySelector<HTMLButtonElement>('.ds-disclosure__btn')?.click(); if (++tries < 12) requestAnimationFrame(go); return; }
-      if (target) { target.scrollIntoView?.({ block: 'center' }); target.focus(); (target as HTMLInputElement).select?.(); return; }
+      if (target) { revealInPane(target, { block: 'center' }); (target as HTMLInputElement).select?.(); return; }
       if (++tries < 12) requestAnimationFrame(go);
     };
     requestAnimationFrame(go);
@@ -398,7 +400,7 @@ export default function SheetEditor(props: EditorProps) {
     const go = () => {
       const scope: ParentNode = root.current?.closest('.sh-editor') ?? document;
       const el = scope.querySelector<HTMLElement>('[data-testid^="sh-add-"]:not([disabled])');
-      if (el) { el.scrollIntoView?.({ block: 'nearest' }); el.focus(); return; }
+      if (el) { revealInPane(el, { block: 'nearest' }); return; }
       if (++tries < 12) requestAnimationFrame(go);
     };
     requestAnimationFrame(go);

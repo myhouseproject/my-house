@@ -34,7 +34,7 @@ export function takenOn(sh: SheetPart, tableHeight: (connector: string) => numbe
   return [...sh.viewports.map(occupied), ...sh.tables.map(t => ({ x0: t.x, y0: t.y, x1: t.x + t.w, y1: t.y + tableHeight(t.connector) }))];
 }
 
-export interface Placement { sheet?: string; newSheet?: string; size?: SheetSetPart['size']; x: number; y: number; w: number; h: number; scale: number }
+export interface Placement { sheet?: string; newSheet?: string; size?: SheetSetPart['size']; /** the target sheet grows to this paper size to take the drawing */ resize?: SheetSetPart['size']; x: number; y: number; w: number; h: number; scale: number }
 
 /** Where "Add drawing" puts a drawing: the first free slot on the target sheet at the preferred standard scale (the
  *  scale is not reduced to squeeze it next to other drawings), an EMPTY target sheet at the next scale that fits,
@@ -52,6 +52,13 @@ export function placeOn(part: SheetSetPart, target: SheetPart | undefined, d: Dr
         const z = viewSize(d, sc), at = findSlot([], area, z.w, z.h);
         if (at) return { sheet: target.id, ...at, w: z.w, h: z.h, scale: sc };
       }
+    }
+    // round 8: "Add" elevations to the section's sheet made a new sheet A-08. The sheet the user is on grows to the
+    // next larger paper (A3 → A2) at the same scale before the drawing goes elsewhere; drawings keep their place.
+    const size = target.size ?? part.size, orientation = target.orientation ?? part.orientation;
+    for (const bigger of SIZES.slice(SIZES.indexOf(size) + 1)) {
+      const at = findSlot(takenOn(target), usableArea(bigger, orientation), w, h);
+      if (at) return { sheet: target.id, resize: bigger, ...at, w, h, scale: pref };
     }
   }
   const fp = fitPaper(d, part.size, part.orientation, pref);
