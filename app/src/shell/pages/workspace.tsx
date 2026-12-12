@@ -151,7 +151,10 @@ function PartsTab({ summary }: { summary: ProjectSummary }) {
   const stage = filter ? summary.stages.find(s => s.stage.id === filter) : undefined;
   // one room = one item: layers of a room item (its walls, 3D view, tiles, fixtures…) are listed under it, not as rows
   const layers = railMembers(summary.state as never), layerIds = new Set([...layers.values()].flat());
-  const shown = summary.live.filter(lc => (!stage || stage.stage.types.includes(lc.component.type.id)) && !layerIds.has(lc.component.id));
+  const inStage = summary.live.filter(lc => !stage || stage.stage.types.includes(lc.component.type.id));
+  // a layer whose room item is filtered out (stage filter) stays a row of its own, so nothing goes missing
+  const ownerShown = (id: string) => [...layers.entries()].some(([o, ms]) => ms.includes(id) && inStage.some(x => x.component.id === o));
+  const shown = inStage.filter(lc => !layerIds.has(lc.component.id) || !ownerShown(lc.component.id));
   if (!summary.live.length) {
     return <EmptyState icon={I.workspaces} text={t('proj.empty')} primary={<Button variant="primary" icon={I.create} onClick={() => overlays.openNew({ ws: ws.id })}>{t('newpart.button')}</Button>} />;
   }

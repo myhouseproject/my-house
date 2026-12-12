@@ -15,4 +15,11 @@ describe('floor tiles on the floor plan', () => {
     expect(t.map(x => x.surface)).toEqual(['w/plan#R1.F']);
     expect(t[0].pieces).toHaveLength(2);
   });
+
+  it("moves the pieces from the floor's own frame (origin at N1) into the plan", () => {
+    const inputs = { finishes: [{ payload: { finishes: [layout('w/plan#R1', 'w/plan#R1.F')] } }] } as never;
+    const t = floorTilesOf(inputs, 'w/plan', [{ urn: 'R1.F', frame: { origin: [4940, 150, 0] } }]);
+    expect(t[0].pieces[0][0]).toEqual([4940, 150]);
+    expect(floorTilesOf(inputs, 'w/plan', [{ urn: 'R2.F', frame: { origin: [0, 0, 0] } }])).toEqual([]);   // not on this plan
+  });
 });
