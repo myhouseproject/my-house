@@ -11,7 +11,7 @@ import { MemoryStore } from '../../store/versioned';
 import { createRuntime } from '../../runtime/runtime';
 import { ROOM_KINDS, roomKind } from './kinds';
 import { SHAPES, area_m2, defaultSpec, docToSpec, specCommands, specToDoc, validateSpec, wallsOf, axisOutline, outline } from './shapes';
-import { catalogWiring, planIsEmpty, planNewRoom, planUseRoom, roomSettingsOf } from './plan';
+import { catalogWiring, hasRoomFor, kindForTool, planIsEmpty, planNewRoom, planUseRoom, roomInputOf, roomSettingsOf, surfacesWiring } from './plan';
 import { roomsOf } from '../typeTemplates';
 
 const NAMES = { room: 'Kitchen', walls: '{room} · walls', label: 'New room “{room}”' };
@@ -153,5 +153,70 @@ describe('a room on its own floor (real runtime)', () => {
     await rt.idle();
     expect(rt.getSnapshot().current!.components[p.tool].component.connectors.map(k => k.source.component).filter(c => c !== 'catalog')).toEqual(['upper', 'upper']);
     expect(((rt.getSnapshot().outputs as unknown as Out)[p.tool].room.room as { name: string }).name).toBe('Study');
+  });
+
+  it('no duplication: a room card on a house room makes no walls of its own and reads the house room', async () => {
+    const { rt, registry, ws } = await setup();
+    rt.transact('House', [{ type: 'core.createComponent', target: `${ws}/`, payload: { id: 'house', type: 'myhouse.floorplan', name: 'Ground floor' } }]);
+    rt.transact('Walls', specCommands(defaultSpec('Bathroom', 'rect', [2500, 2200]), `${ws}/house`) as never);
+    await rt.idle();
+    const room = (rt.getSnapshot().outputs as unknown as Out).house.rooms.rooms[0] as { urn: string; id: string; name: string };
+    const plansBefore = Object.values(rt.getSnapshot().current!.components).filter(c => c.component.type.id === 'myhouse.floorplan').length;
+    for (const k of ['bathroom', 'bedroom'] as const) {
+      const p = planNewRoom(rt.getSnapshot().current!, registry, roomKind(k)!, { ...NAMES, room: room.name }, { source: { component: 'house', port: 'rooms', urn: room.urn, id: room.id } });
+      rt.transact(p.label, p.commands as never);
+      await rt.idle();
+      const st = rt.getSnapshot().current!;
+      expect(p.plan).toBe('');
+      expect(Object.values(st.components).filter(c => c.component.type.id === 'myhouse.floorplan').length).toBe(plansBefore);
+      const ks = st.components[p.tool].component.connectors.filter(c => c.source.component !== 'catalog');
+      expect(ks.map(c => `${c.target.port}<-${c.source.component}.${c.source.port}`).sort()).toEqual(['level<-house.level', 'rooms<-house.rooms']);
+      // the bathroom takes one room: filtered to it
+      // the tool takes the chosen room only (not the whole floor)
+      expect(ks.find(c => c.target.port === 'rooms')?.filter).toEqual({ kind: 'elements', urns: [room.urn] });
+      // the house plan shows the furniture the room adds
+      if (k === 'bedroom') expect(st.components.house.component.connectors.some(c => c.source.component === p.tool && c.target.port === 'placements')).toBe(true);
+    }
+  });
+
+  it('no item without a room: interior and services items have a room input; tiles get a 3D model of the new walls', async () => {
+    const { rt, registry } = await setup();
+    for (const t of ['myhouse.furnishing', 'myhouse.kitchen', 'myhouse.bathroom', 'myhouse.lighting', 'myhouse.plumbing', 'myhouse.room']) expect(roomInputOf(registry, t)?.contract, t).toMatch(/^RoomSet/);
+    expect(roomInputOf(registry, 'myhouse.cladding')?.contract).toMatch(/^SurfaceSet/);
+    for (const t of ['myhouse.floorplan', 'myhouse.model', 'myhouse.library', 'myhouse.site']) expect(roomInputOf(registry, t), t).toBeUndefined();
+    await registry.get('myhouse.cladding')!.loadCommands?.();
+    const p = planNewRoom(rt.getSnapshot().current!, registry, kindForTool('myhouse.cladding'), { ...NAMES, room: 'Room' });
+    rt.transact(p.label, p.commands as never);
+    await rt.idle();
+    const st = rt.getSnapshot().current!;
+    const surf = st.components[p.tool].component.connectors.find(k => k.target.port === 'surfaces')!;
+    expect(st.components[surf.source.component].component.type.id).toBe('myhouse.model');
+    expect(st.components[surf.source.component].component.connectors.map(k => k.source.component)).toEqual([p.plan]);
+  });
+
+  it('tiles next to floor plans with no 3D model get one model of all the plans; with no plan at all they wait for walls', async () => {
+    const { rt, registry, ws } = await setup();
+    expect(hasRoomFor(rt.getSnapshot().current!, registry, 'myhouse.cladding')).toBe(false);
+    expect(hasRoomFor(rt.getSnapshot().current!, registry, 'myhouse.furnishing')).toBe(false);
+    expect(hasRoomFor(rt.getSnapshot().current!, registry, 'myhouse.floorplan')).toBe(true);
+    rt.transact('Plans', [
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'gf', type: 'myhouse.floorplan', name: 'Ground floor' } },
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'ff', type: 'myhouse.floorplan', name: 'First floor' } },
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'tiles', type: 'myhouse.cladding', name: 'Tiles' } },
+    ]);
+    expect(hasRoomFor(rt.getSnapshot().current!, registry, 'myhouse.cladding')).toBe(true);
+    const cmds = surfacesWiring(rt.getSnapshot().current!, registry, 'tiles', 'myhouse.cladding', '3D view');
+    rt.transact('Wire', cmds as never);
+    await rt.idle();
+    const st = rt.getSnapshot().current!;
+    const model = st.components['3d-view'];
+    expect(model.component.type.id).toBe('myhouse.model');
+    expect(model.component.connectors.map(k => k.source.component).sort()).toEqual(['ff', 'gf']);
+    expect(st.components.tiles.component.connectors.find(k => k.target.port === 'surfaces')?.source.component).toBe('3d-view');
+    // once wired, nothing more; furniture (rooms input) is never given a model
+    expect(surfacesWiring(st, registry, 'tiles', 'myhouse.cladding', '3D view')).toEqual([]);
+    expect(surfacesWiring(st, registry, 'tiles', 'myhouse.furnishing', '3D view')).toEqual([]);
+    // a print sheet also reads surfaces, but it does not stand in a room: no model is made for it
+    expect(surfacesWiring(st, registry, 'tiles', 'myhouse.sheet', '3D view')).toEqual([]);
   });
 });

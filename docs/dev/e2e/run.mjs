@@ -224,6 +224,38 @@ const FLOWS = {
     return { ws, opened: hash.split('/c/')[1], nodes: nodes.length };
   },
 
+  // no-duplication rule (owner 2026-12-12): an item that stands in a room is not created without walls – the sheet
+  // offers "Create room walls"; once the workspace has a room, a room card asks which room and draws no new walls.
+  async 'no-loose-items'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'creating items is computer work' };
+    const ws = await startTemplate(page, base, 'blank-plot');
+    const pick = async id => {
+      await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector(`[data-testid="${id}"]`, { timeout: 15000 });
+      await page.evaluate(sel => document.querySelector(sel)?.click(), `[data-testid="${id}"]`);
+    };
+    await pick('type-myhouse.furnishing');
+    await page.waitForSelector('[data-testid="new-no-room"]', { timeout: 5000 }).catch(() => { throw new Error('furniture was offered without any room walls'); });
+    if (await page.$('[data-testid="new-create-open"]')) throw new Error('the sheet still offers to create a loose furniture item');
+    await page.click('[data-testid="new-create-room-walls"]');
+    await page.waitForSelector('[data-testid="room-opt-shape"]', { timeout: 15000 }).catch(() => { throw new Error('"Create room walls" did not open the room start'); });
+    await page.click('[data-testid="room-opt-shape"]');
+    await page.waitForSelector('[data-testid="room-shape-rect"]', { timeout: 5000 }); await page.click('[data-testid="room-shape-rect"]');
+    await page.waitForSelector('[data-testid="room-build"]', { timeout: 5000 }); await page.click('[data-testid="room-build"]');
+    await sleep(1500);
+    await pick('type-room:bathroom');
+    await page.waitForSelector('[data-testid="new-room-pick"]', { timeout: 5000 }).catch(() => { throw new Error('the bathroom card did not ask which room'); });
+    const btn = await page.$('[data-testid^="new-room-R"]');
+    if (!btn) throw new Error('the room drawn first is not offered');
+    await btn.click();
+    await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 10000 });
+    await openParts(page, base, ws, 'connections');
+    const nodes = await componentIds(page);
+    const walls = nodes.filter(n => /walls/.test(n));
+    if (walls.length !== 1) throw new Error(`expected one walls item, got ${walls.join(', ')}`);
+    return { ws, nodes: nodes.length };
+  },
+
   async 'pdf-start'(page, base, vp) {
     const ws = await startTemplate(page, base, 'existing-pdf');
     const landed = await page.evaluate(() => decodeURIComponent(location.hash));

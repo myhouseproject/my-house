@@ -3,8 +3,7 @@
 // "Use a room you already have" rewires the tool to a room of another item (floor plan or 3D model) and moves the
 // room's own empty floor plan to the recycle bin. Pure: returns commands for runtime.transact.
 import type { ComponentId, Connector, Json, ProjectState } from '../../core/model';
-import type { TypeRegistry } from '../../sdk/plugin';
-import type { RoomKind } from './kinds';
+import type { InputPortDecl, TypeRegistry } from '../../sdk/plugin';
 
 /** Settings key on the room's tool: the kind of room and the id of its own floor plan. */
 export const ROOM_SETTINGS = 'myhouse.room';
@@ -20,8 +19,51 @@ const contractId = (c: string) => c.split('@')[0];
 
 export interface NewRoomPlan { commands: Cmd[]; tool: ComponentId; plan: ComponentId; name: string; label: string }
 
+/** The furniture or units of a tool show on a floor plan (plan.placements ← tool.placements), once. */
+function placementsOnPlan(state: ProjectState, registry: TypeRegistry, toolType: string, tool: ComponentId, plan: ComponentId): Cmd[] {
+  if (!registry.get(toolType)?.manifest.ports.outputs.some(o => o.name === 'placements' && contractId(o.contract) === 'PlacementSet')) return [];
+  if (!registry.get('myhouse.floorplan')?.manifest.ports.inputs.some(i => i.name === 'placements')) return [];
+  const id = `c-placements-${tool}`;
+  if (state.components[plan]?.component.connectors.some(k => k.id === id)) return [];
+  const connector: Connector = { id, target: { port: 'placements' }, source: { component: tool, port: 'placements' }, policy: 'live' };
+  return [{ type: 'core.connect', target: `${state.workspace.id}/${plan}`, payload: { connector: connector as unknown as Json } }];
+}
+
+const outputsOf = (state: ProjectState, registry: TypeRegistry, cid: ComponentId) => registry.get(state.components[cid]?.component.type.id ?? '')?.manifest.ports.outputs ?? [];
+/** The floor plan that feeds an item's level (for a room that comes from the 3D model). */
+function feederPlan(state: ProjectState, registry: TypeRegistry, cid: ComponentId): ComponentId | undefined {
+  return state.components[cid]?.component.connectors.find(k => outputsOf(state, registry, k.source.component).some(o => o.name === k.source.port && contractId(o.contract) === 'Geometry.Level'))?.source.component;
+}
+/** Connectors that make the given inputs read a chosen room: the room set from the chosen item (filtered to the room
+ *  where the input allows it), other contracts (the level) from that item or the floor plan behind it. */
+function roomConnectors(state: ProjectState, registry: TypeRegistry, inputs: InputPortDecl[], src: RoomSource, used: Set<string>): Connector[] {
+  const out: Connector[] = [];
+  for (const inp of inputs) {
+    const c = contractId(inp.contract);
+    const from = [src.component, feederPlan(state, registry, src.component)].filter((x): x is ComponentId => !!x)
+      .map(cid => ({ cid, out: outputsOf(state, registry, cid).find(o => (cid === src.component && c === 'RoomSet' ? o.name === src.port : contractId(o.contract) === c)) }))
+      .find(x => x.out);
+    if (!from?.out) continue;
+    let id = `c-${inp.name}`; for (let i = 2; used.has(id); i++) id = `c-${inp.name}-${i}`;
+    used.add(id);
+    // the chosen room only (review: kitchen and furniture took the whole floor and lost the pick)
+    const filter = c === 'RoomSet' ? { kind: 'elements' as const, urns: [src.urn] } : undefined;
+    out.push({ id, target: { port: inp.name }, source: { component: from.cid, port: from.out.name }, policy: 'live', ...(filter ? { filter } : {}) });
+  }
+  return out;
+}
+
+/** The item that asked for this one ("Create source" on an input) reads it. */
+function consumerWiring(state: ProjectState, registry: TypeRegistry, toolType: string, tool: ComponentId, consumer?: { component: ComponentId; port: string; contract: string }): Cmd[] {
+  if (!consumer) return [];
+  const out = registry.get(toolType)?.manifest.ports.outputs.find(o => contractId(o.contract) === contractId(consumer.contract));
+  if (!out) return [];
+  const connector: Connector = { id: `c-${consumer.port}-${tool}`, target: { port: consumer.port }, source: { component: tool, port: out.name }, policy: 'live' };
+  return [{ type: 'core.connect', target: `${state.workspace.id}/${consumer.component}`, payload: { connector: connector as unknown as Json } }];
+}
+
 /** Create a room of a kind: unique name ("Kitchen", "Kitchen 2"…), folder, own floor plan, tool, connectors. */
-export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: RoomKind, names: { room: string; walls: string; label: string; catalog?: string }): NewRoomPlan {
+export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: { id: string; tool: string }, names: { room: string; walls: string; label: string; catalog?: string; model?: string }, opts: { source?: RoomSource; consumer?: { component: ComponentId; port: string; contract: string } } = {}): NewRoomPlan {
   const ws = state.workspace.id;
   const live = Object.values(state.components).filter(c => !c.component.lifecycle.deleted);
   const takenNames = new Set([...live.map(c => c.component.name), ...state.workspace.folders.map(f => f.name)]);
@@ -29,6 +71,25 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: R
   for (let i = 2; takenNames.has(name); i++) name = `${names.room} ${i}`;
   const ids = new Set([...Object.keys(state.components), ...state.workspace.folders.map(f => f.id)]);
   const uid = (base: string) => { let id = slug(base); for (let i = 2; ids.has(id); i++) id = `${slug(base)}-${i}`; ids.add(id); return id; };
+  // no-duplication rule (owner 2026-12-12): a room of the house is referenced, never drawn a second time – the tool
+  // reads the chosen room and no own floor plan is made
+  if (opts.source) {
+    const src = opts.source;
+    const folder = uid(`${name}-room`), tool = uid(name);
+    const commands: Cmd[] = [
+      { type: 'core.createFolder', target: `${ws}/`, payload: { id: folder, name } },
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id: tool, type: kind.tool, name, folder, settings: { [ROOM_SETTINGS]: { kind: kind.id, plan: '' } } } },
+    ];
+    const inputs = (registry.get(kind.tool)?.manifest.ports.inputs ?? []).filter(i => ['RoomSet', 'Geometry.Level'].includes(contractId(i.contract)));
+    for (const k of roomConnectors(state, registry, inputs, src, new Set())) commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: k as unknown as Json } });
+    // the house floor plan shows the room's furniture (it owns the walls, the tool owns the furniture)
+    const plan = state.components[src.component]?.component.type.id === 'myhouse.floorplan' ? src.component : feederPlan(state, registry, src.component);
+    if (plan) commands.push(...placementsOnPlan(state, registry, kind.tool, tool, plan));
+    if (kind.tool === 'myhouse.room') commands.push({ type: 'room.selectRoom', target: `${ws}/${tool}`, payload: { room: src.urn } });
+    commands.push(...catalogWiring(state, registry, tool, kind.tool, names.catalog ?? 'Catalog', ids));
+    commands.push(...consumerWiring(state, registry, kind.tool, tool, opts.consumer));
+    return { commands, tool, plan: '', name, label: names.label.replace('{room}', name) };
+  }
   const folder = uid(`${name}-room`), plan = uid(`${name}-walls`), tool = uid(name);
   const walls = names.walls.replace('{room}', name);
   const commands: Cmd[] = [
@@ -36,6 +97,16 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: R
     { type: 'core.createComponent', target: `${ws}/`, payload: { id: plan, type: 'myhouse.floorplan', name: walls, folder, settings: { levelName: name } } },
     { type: 'core.createComponent', target: `${ws}/`, payload: { id: tool, type: kind.tool, name, folder, settings: { [ROOM_SETTINGS]: { kind: kind.id, plan } } } },
   ];
+  // a tool that sees the room only through its surfaces (tiles) gets the room's 3D model, fed by the same walls
+  const tIn = registry.get(kind.tool)?.manifest.ports.inputs ?? [];
+  const surf = tIn.find(i => contractId(i.contract) === 'SurfaceSet');
+  if (surf && !tIn.some(i => contractId(i.contract) === 'RoomSet')) {
+    const model = uid(`${name}-3d`);
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id: model, type: 'myhouse.model', name: (names.model ?? '{room} · 3D').replace('{room}', name), folder } });
+    const lv = registry.get('myhouse.model')?.manifest.ports.inputs.find(i => contractId(i.contract) === 'Geometry.Level');
+    if (lv) commands.push({ type: 'core.connect', target: `${ws}/${model}`, payload: { connector: { id: `c-${lv.name}`, target: { port: lv.name }, source: { component: plan, port: 'level' }, policy: 'live' } as unknown as Json } });
+    commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: { id: `c-${surf.name}`, target: { port: surf.name }, source: { component: model, port: 'surfaces' }, policy: surf.defaultPolicy ?? 'live' } as unknown as Json } });
+  }
   // wire every input of the tool that the floor plan can feed (rooms, level)
   const fp = registry.get('myhouse.floorplan')?.manifest, tm = registry.get(kind.tool)?.manifest;
   for (const inp of tm?.ports.inputs ?? []) {
@@ -45,12 +116,9 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: R
     commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: connector as unknown as Json } });
   }
   // usability round 3: the furniture or kitchen units of the room show on its own floor plan
-  if (registry.get(kind.tool)?.manifest.ports.outputs.some(o => o.name === 'placements' && contractId(o.contract) === 'PlacementSet')
-    && registry.get('myhouse.floorplan')?.manifest.ports.inputs.some(i => i.name === 'placements')) {
-    const connector: Connector = { id: `c-placements-${tool}`, target: { port: 'placements' }, source: { component: tool, port: 'placements' }, policy: 'live' };
-    commands.push({ type: 'core.connect', target: `${ws}/${plan}`, payload: { connector: connector as unknown as Json } });
-  }
+  commands.push(...placementsOnPlan(state, registry, kind.tool, tool, plan));
   commands.push(...catalogWiring(state, registry, tool, kind.tool, names.catalog ?? 'Catalog', ids));
+  commands.push(...consumerWiring(state, registry, kind.tool, tool, opts.consumer));
   return { commands, tool, plan, name, label: names.label.replace('{room}', name) };
 }
 
@@ -103,9 +171,6 @@ export function planUseRoom(state: ProjectState, registry: TypeRegistry, tool: C
   const own = roomSettingsOf(lc.component.settings)?.plan;
   const tm = registry.get(lc.component.type.id)?.manifest;
   const commands: Cmd[] = [];
-  const outputsOf = (cid: ComponentId) => registry.get(state.components[cid]?.component.type.id ?? '')?.manifest.ports.outputs ?? [];
-  // the floor plan that feeds a model (for the level when the room comes from the 3D model)
-  const feeder = (cid: ComponentId) => state.components[cid]?.component.connectors.find(k => outputsOf(k.source.component).some(o => o.name === k.source.port && contractId(o.contract) === 'Geometry.Level'))?.source.component;
   // replace what the own floor plan fed; once the room already uses another item (no own plan), replace its room and level
   const replaced = new Set<string>();
   const levelPorts = new Set((tm?.ports.inputs ?? []).filter(i => contractId(i.contract) === 'Geometry.Level').map(i => i.name));
@@ -115,20 +180,9 @@ export function planUseRoom(state: ProjectState, registry: TypeRegistry, tool: C
     replaced.add(k.target.port);
   }
   const used = new Set(lc.component.connectors.map(k => k.id));
-  for (const inp of tm?.ports.inputs ?? []) {
-    if (!replaced.has(inp.name) && inp.name !== 'rooms') continue;
-    if (lc.component.connectors.some(k => k.target.port === inp.name && !replaced.has(k.target.port))) continue;
-    const c = contractId(inp.contract);
-    const from = [src.component, feeder(src.component)].filter((x): x is ComponentId => !!x)
-      .map(cid => ({ cid, out: outputsOf(cid).find(o => (cid === src.component && c === 'RoomSet' ? o.name === src.port : contractId(o.contract) === c)) }))
-      .find(x => x.out);
-    if (!from?.out) continue;
-    let id = `c-${inp.name}`; for (let i = 2; used.has(id); i++) id = `c-${inp.name}-${i}`;
-    used.add(id);
-    const filter = c === 'RoomSet' && inp.filter === 'elements' ? { kind: 'elements' as const, urns: [src.urn] } : undefined;
-    const connector: Connector = { id, target: { port: inp.name }, source: { component: from.cid, port: from.out.name }, policy: 'live', ...(filter ? { filter } : {}) };
-    commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: connector as unknown as Json } });
-  }
+  const inputs = (tm?.ports.inputs ?? []).filter(inp => (replaced.has(inp.name) || inp.name === 'rooms')
+    && !lc.component.connectors.some(k => k.target.port === inp.name && !replaced.has(k.target.port)));
+  for (const connector of roomConnectors(state, registry, inputs, src, used)) commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: connector as unknown as Json } });
   // room sheets keep the choice in room.yaml too (an input without an element filter shows every room)
   if (lc.component.type.id === 'myhouse.room') commands.push({ type: 'room.selectRoom', target: `${ws}/${tool}`, payload: { room: src.urn } });
   if (own && planIsEmpty(state, own)) commands.push({ type: 'core.deleteComponent', target: `${ws}/${own}`, payload: {} });
@@ -152,4 +206,48 @@ export function lockedName(settings: Record<string, Json> | undefined, locale: '
 export function unlockCommand(ws: string, tool: string, settings: Record<string, Json> | undefined): { type: string; target: string; payload: Json } {
   const { locked: _l, lockedName: _n, ...rest } = (settings?.[ROOM_SETTINGS] ?? {}) as Record<string, Json>;
   return { type: 'core.updateSettings', target: `${ws}/${tool}`, payload: { settings: { [ROOM_SETTINGS]: rest } } };
+}
+
+// ---------- no item without a room (owner 2026-12-12: "it should not let me create it, give me a button") ----------
+/** The input through which an interior or services item stands in a room: its room set, or (tiles) its surfaces.
+ *  Undefined for items that do not live in a room (plans, plot, documents, catalog…). */
+export function roomInputOf(registry: TypeRegistry, type: string): InputPortDecl | undefined {
+  const m = registry.get(type)?.manifest;
+  if (!m || (m.category !== 'interiors' && m.category !== 'services')) return undefined;
+  return m.ports.inputs.find(i => contractId(i.contract) === 'RoomSet') ?? m.ports.inputs.find(i => contractId(i.contract) === 'SurfaceSet');
+}
+/** The room kind an item starts with when "Create room walls" makes its room (sizes and inspirations follow it). */
+export function kindForTool(type: string): { id: string; tool: string } {
+  return { id: type === 'myhouse.kitchen' ? 'kitchen' : type === 'myhouse.bathroom' ? 'bathroom' : 'room', tool: type };
+}
+/** A tiles item sees rooms through a 3D model's surfaces. Created next to floor plans that have no model yet, it gets
+ *  one model fed by every floor plan, so the tiles lie on the drawn walls instead of a room typed a second time.
+ *  An existing model is used as it is. Pure: commands for runtime.transact. */
+export function surfacesWiring(state: ProjectState, registry: TypeRegistry, item: ComponentId, itemType: string, modelName: string): Cmd[] {
+  const ws = state.workspace.id;
+  const inputs = registry.get(itemType)?.manifest.ports.inputs ?? [];
+  const surf = inputs.find(i => contractId(i.contract) === 'SurfaceSet');
+  if (!roomInputOf(registry, itemType) || !surf || inputs.some(i => contractId(i.contract) === 'RoomSet')) return [];
+  if (state.components[item]?.component.connectors.some(k => k.target.port === surf.name)) return [];
+  const live = Object.values(state.components).filter(c => !c.component.lifecycle.deleted);
+  const commands: Cmd[] = [];
+  let model = live.find(c => c.component.type.id === 'myhouse.model')?.component.id;
+  if (!model) {
+    const plans = live.filter(c => c.component.type.id === 'myhouse.floorplan').map(c => c.component.id);
+    if (!plans.length) return [];
+    const ids = new Set(Object.keys(state.components));
+    let id = slug(modelName); for (let i = 2; ids.has(id); i++) id = `${slug(modelName)}-${i}`;
+    model = id;
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.model', name: modelName } });
+    const lv = registry.get('myhouse.model')?.manifest.ports.inputs.find(i => contractId(i.contract) === 'Geometry.Level');
+    if (lv) plans.forEach((p, i) => commands.push({ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: i ? `c-${lv.name}-${i + 1}` : `c-${lv.name}`, target: { port: lv.name }, source: { component: p, port: 'level' }, policy: 'live' } as unknown as Json } }));
+  }
+  commands.push({ type: 'core.connect', target: `${ws}/${item}`, payload: { connector: { id: `c-${surf.name}`, target: { port: surf.name }, source: { component: model, port: 'surfaces' }, policy: surf.defaultPolicy ?? 'live' } as unknown as Json } });
+  return commands;
+}
+/** Is there a room (or surfaces) in the workspace that an item of this type could stand in? */
+export function hasRoomFor(state: ProjectState, registry: TypeRegistry, itemType: string): boolean {
+  if (!roomInputOf(registry, itemType)) return true;
+  return Object.values(state.components).some(c => !c.component.lifecycle.deleted
+    && (registry.get(c.component.type.id)?.manifest.ports.outputs ?? []).some(o => ['RoomSet', 'SurfaceSet'].includes(contractId(o.contract))));
 }

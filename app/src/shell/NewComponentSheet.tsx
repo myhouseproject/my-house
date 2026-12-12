@@ -20,7 +20,8 @@ import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
-import { catalogWiring, planNewRoom } from './rooms/plan';
+import { catalogWiring, hasRoomFor, kindForTool, planNewRoom, roomInputOf, surfacesWiring, type RoomSource } from './rooms/plan';
+import { roomsOf } from './typeTemplates';
 import type { StringKey } from './i18n';
 
 type Choice = Record<string, string>; // port → 'componentId::port' | ''
@@ -38,6 +39,10 @@ export function NewComponentSheet() {
   const [showAll, setShowAll] = useState(false);
   /** AUTHORING-MODES rule 3: how the new component is started (z pliku / z YAML / rysuj / formularz / ze źródła). */
   const [startMode, setStartMode] = useState<AuthoringMode>('draw');
+  /** No-duplication rule (owner 2026-12-12): a room card in a workspace that already has rooms asks which room it is
+   *  (the house's walls are used, not drawn again); an interior item with no room anywhere offers "Create room walls". */
+  const [roomPick, setRoomPick] = useState<string | null>(null);
+  const [noRoom, setNoRoom] = useState<string>('');
   const toast = useToast();
   const plugin = type ? registry.get(type) : undefined;
   const live = s.liveComponents();
@@ -48,27 +53,35 @@ export function NewComponentSheet() {
     .map(o => ({ value: `${lc.component.id}::${o.name}`, label: `${lc.component.name} · ${L(o.label)}`, comp: lc.component.id })));
 
   /** A room card: the room on its own floor (own floor plan + tool, one undo step), then its start view. */
-  const createRoom = async (cardId: string) => {
-    const kind = kindOfCardId(cardId), state0 = snap.current;
+  const houseRooms = useMemo(() => roomsOf(snap.current, snap.outputs, registry), [snap.current, snap.outputs, registry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const createRoom = async (cardId: string, src?: RoomSource & { name: string }, own = false) => {
+    const kind = kindOfCardId(cardId) ?? (registry.get(cardId) ? kindForTool(cardId) : undefined), state0 = snap.current;
     if (!kind || busy) return;
+    const roomName = kind.id !== 'room' ? t(`room.k.${kind.id}` as StringKey) : t('new.roomName');
+    // the workspace already has rooms: ask which one first (or a new room on its own floor)
+    if (!src && !own && houseRooms.length && (!preset?.ws || state0?.workspace.id === preset.ws)) { setRoomPick(cardId); return; }
     setBusy(true);
     try {
       if (preset?.ws && state0?.workspace.id !== preset.ws) await runtime.openWorkspace(preset.ws);
       const state = runtime.getSnapshot().current;
       if (!state) throw new Error(t('new.workspaceFirst'));
-      const p = planNewRoom(state, registry, kind, { room: t(`room.k.${kind.id}` as StringKey), walls: t('room.wallsItem', { room: '{room}' }), label: t('room.created', { room: '{room}' }), catalog: t('cat.title') });
+      const p = planNewRoom(state, registry, kind, { room: src?.name ?? roomName, walls: t('room.wallsItem', { room: '{room}' }), label: t('room.created', { room: '{room}' }), catalog: t('cat.title'), model: t('new.roomModel', { room: '{room}' }) }, { source: src, consumer: preset?.consumer });
       runtime.transact(p.label, p.commands as never);
       rememberRecentItem(cardId);
       toast({ text: p.label, action: { label: t('c.undo'), onClick: bindUndo(runtime, t) } });
       preset?.onCreated?.(p.tool);
       overlays.closeNew();
-      navigate(R.component(state.workspace.id, p.tool, { dialog: 'room' }));
+      setRoomPick(null); setNoRoom(''); setBusy(false);
+      navigate(R.component(state.workspace.id, p.tool, src ? undefined : { dialog: 'room' }));
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
 
   const pickType = (id: string) => {
     if (kindOfCardId(id)) { void createRoom(id); return; }
     const pl = registry.get(id); if (!pl) return;
+    // an item that stands in a room, with no room anywhere in the workspace, is not created loose
+    // (only against the workspace the item goes into; create() checks again after opening another one)
+    if (snap.current && (!preset?.ws || preset.ws === snap.current.workspace.id) && !hasRoomFor(snap.current, registry, id)) { setNoRoom(id); return; }
     setType(id);
     setStartMode(pl.manifest.capabilities.some(c => c === 'editor2d' || c === 'editor3d') ? 'draw' : 'form');
     const ch: Choice = {};
@@ -105,7 +118,7 @@ export function NewComponentSheet() {
 
   useEffect(() => {
     if (!preset) return;
-    setShowAll(false); setFolder(preset.folder ?? ''); setBusy(false); setType(''); setChoice({}); setStep(1);
+    setShowAll(false); setFolder(preset.folder ?? ''); setBusy(false); setType(''); setChoice({}); setStep(1); setRoomPick(null); setNoRoom('');
     if (preset.type) pickType(preset.type);
   }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -125,6 +138,8 @@ export function NewComponentSheet() {
     setBusy(true);
     try {
       if (preset.ws && ws?.id !== preset.ws) await runtime.openWorkspace(preset.ws);
+      { const st = runtime.getSnapshot().current;
+        if (st && !hasRoomFor(st, registry, type)) { setNoRoom(type); setStep(1); setBusy(false); return; } }
       const undoFrom = runtime.getSnapshot().undo.length;
       const before = new Set(Object.keys(runtime.getSnapshot().current?.components ?? {}));
       const id: ComponentId = runtime.createComponent({ type, name: name.trim(), folder: folder || undefined, ...(type === 'myhouse.floorplan' ? { settings: nextStorey(runtime.getSnapshot(), name.trim()) } : {}) });
@@ -151,6 +166,9 @@ export function NewComponentSheet() {
         const hasLib = !!st && Object.values(st.components).some(c => !c.component.lifecycle.deleted && c.component.type.id === 'myhouse.library');
         if (st && !hasLib) { const cmds = catalogWiring(st, registry, id, type, t('cat.title')).filter(c => c.type !== 'core.connect' || !choice[((c.payload as { connector: { target: { port: string } } }).connector.target.port)]);
           if (cmds.length) runtime.transact(t('cat.created'), cmds as never); } }
+      // tiles lie on the drawn walls: a 3D model of the floor plans gives them the surfaces (no room typed twice)
+      { const st = runtime.getSnapshot().current, cmds = st ? surfacesWiring(st, registry, id, type, t('new.houseModel')) : [];
+        if (cmds.length) runtime.transact(t('new.surfacesLinked'), cmds as never); }
       if (preset.consumer) {
         const out = plugin.manifest.ports.outputs.find(o => contractsCompatible(o.contract, preset.consumer!.contract));
         const req = { target: { component: preset.consumer.component, port: preset.consumer.port }, source: { component: id, port: out?.name ?? '' } };
@@ -182,6 +200,9 @@ export function NewComponentSheet() {
     } catch (e) { toast({ text: (e as Error).message, tone: 'danger' }); setBusy(false); }
   };
 
+  // an item that stands in a room is never created without one: with several rooms to choose from, a choice is needed
+  const ri = plugin ? roomInputOf(registry, type) : undefined;
+  const roomMissing = !!ri && ri.contract.startsWith('RoomSet') && !choice[ri.name];
   const steps: [1 | 2 | 3, string][] = [[1, t('new.step.type')], [2, t('new.step.inputs')], [3, t('new.step.details')]];
   const noWs = !ws && !preset.ws;
   const footer = (
@@ -190,8 +211,8 @@ export function NewComponentSheet() {
       <span className="ds-grow" />
       {!isPhone && <Button onClick={close}>{t('c.cancel')}</Button>}
       {step === 2 && <Button onClick={() => setStep(3)}>{t('c.next')}</Button>}
-      {!isPhone && step >= 2 && <Button disabled={!name.trim() || busy || noWs} onClick={() => create(false)}>{t('new.create')}</Button>}
-      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs} data-testid="new-create-open" onClick={() => create(true)}>{t('new.createOpen')}</Button>}
+      {!isPhone && step >= 2 && <Button disabled={!name.trim() || busy || noWs || roomMissing} onClick={() => create(false)}>{t('new.create')}</Button>}
+      {step >= 2 && <Button variant="primary" iconRight={I.chevronRight} loading={busy} disabled={!name.trim() || noWs || roomMissing} data-testid="new-create-open" onClick={() => create(true)}>{t('new.createOpen')}</Button>}
     </>
   );
 
@@ -205,7 +226,39 @@ export function NewComponentSheet() {
       {noWs && <Banner tone="warning" glyph="⚠">{t('new.workspaceFirst')}</Banner>}
       {preset.source && <Banner tone="accent" glyph="→">{t('cv.quickAdd', { port: preset.source.port })}</Banner>}
 
-      {step === 1 && <>
+      {step === 1 && noRoom && (() => {
+        const pl = registry.get(noRoom);
+        return (
+          <div className="sh-noroom" data-testid="new-no-room">
+            <Banner tone="warning" glyph="⚠">{t('new.noRoom', { item: pl ? L(pl.manifest.name) : noRoom })}</Banner>
+            <div className="ds-row">
+              <Button variant="primary" loading={busy} data-testid="new-create-room-walls" onClick={() => void createRoom(noRoom, undefined, true)}>{t('new.createRoomWalls')}</Button>
+              <Button variant="ghost" onClick={() => setNoRoom('')}>{t('c.back')}</Button>
+            </div>
+          </div>
+        );
+      })()}
+      {step === 1 && !noRoom && roomPick && (
+        <div className="sh-roompick" data-testid="new-room-pick">
+          <p className="ds-caps">{t('new.whichRoom')}</p>
+          <p className="ds-hint">{t('new.whichRoomD')}</p>
+          <div className="sh-rs-use" role="list">
+            {houseRooms.map(r => (
+              <div key={r.urn} role="listitem">
+                <button type="button" className="sh-rs-use__room" data-testid={`new-room-${r.id}`} disabled={busy}
+                  onClick={() => void createRoom(roomPick, { component: r.component, port: r.port, urn: r.urn, id: r.id, name: r.name })}>
+                  <strong>{r.name}</strong> <span className="ds-muted">{r.id} · {t('room.useIn', { item: snap.current?.components[r.component]?.component.name ?? r.component })}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="ds-row">
+            <Button data-testid="new-room-own" loading={busy} onClick={() => void createRoom(roomPick, undefined, true)}>{t('new.roomOwnFloor')}</Button>
+            <Button variant="ghost" onClick={() => setRoomPick(null)}>{t('c.back')}</Button>
+          </div>
+        </div>
+      )}
+      {step === 1 && !noRoom && !roomPick && <>
         {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
         <NewItemGallery types={types} onPick={pickType} roomCards={preset.source || preset.consumer ? false : undefined} extra={!preset.source && !preset.consumer ? (
           <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={async (e, opts) => {
@@ -250,6 +303,7 @@ export function NewComponentSheet() {
           })}
         </div>
         {s.prefsState.mode !== 'pro' && plugin.manifest.ports.inputs.some(p => !p.required && !choice[p.name]) && <p className="ds-hint" data-testid="new-more-inputs">{t('new.moreInPro', { n: plugin.manifest.ports.inputs.filter(p => !p.required && !choice[p.name]).length })}</p>}
+        {roomMissing && <p className="ds-hint" data-testid="new-pick-room">{t('new.pickRoom')}</p>}
         {Object.values(choice).some(Boolean) && <p className="ds-hint">✓ {t('new.suggested')}</p>}
       </>}
 
