@@ -47,7 +47,7 @@ describe('tiler sheet set (E28-F01-S04)', () => {
     expect(svg).toContain('Docinki');
     expect(svg).toContain('Dom przykładowy');
     expect(svg).toContain('DEMO-6030-W');
-    expect(svg).toContain('Wymiary w cm od lica wykończenia');
+    expect(svg).toContain('Wymiary w cm od lica ściany przed okładziną');
   });
 });
 

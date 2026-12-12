@@ -1,5 +1,5 @@
 // One finishable surface as a contractor elevation (E18-F01-S03/S04, E28-F01-S04): drawn in its own frame
-// (mm, u right, v up, origin at the start corner), dimensioned in cm from the finished faces and the named corner,
+// (mm, u right, v up, origin at the start corner), dimensioned in cm from the surface (the wall face the cladding goes on) and the named corner,
 // with openings, service points, finish bands and – when a FinishLayout record is given – every tile/board piece,
 // the start tile and numbered cut pieces. Pure; used by the room sheet (unfoldings) and the sheet set (tiler pages).
 import type { SurfaceFinish } from '../../contracts/r2';
