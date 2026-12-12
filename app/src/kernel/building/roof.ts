@@ -4,7 +4,7 @@
 // Slope area = Σ plan area / cos(pitch) – exact for any footprint because every plane has the same pitch.
 import type { KProblem, KRoof, Loop, PlanSolution, SolvedRoof } from '../api';
 import { cell, problem, weakestStatus } from './cells';
-import { area, bbox, ccw, clipConvex, clipHalfPlane, filledOutline, isConvex, offset, q, rect, round, simplify } from './geom';
+import { area, bbox, ccw, clipConvex, clipHalfPlane, filledOutline, isConvex, offset, perimeter, q, rect, round, simplify } from './geom';
 import { storeyOutline } from './slab';
 
 export type P3 = [number, number, number];
@@ -65,8 +65,10 @@ export function solveRoof(roof: KRoof, plan: PlanSolution, opts: { base?: number
   // parapet vanished. The inner face of the outer walls is known from the plan itself: the rooms and the inner walls
   // fill exactly the inside of the outer walls – their outline is the parapet's inner edge.
   if (folded && inner.length && !roof.footprint) {
-    const fill = filledOutline([...plan.rooms.map(r => r.polygon), ...plan.walls.filter(w => w.kind != 'exterior').map(w => w.outline)]).loops[0], a = fill ? area(fill) / area(Wn) : 0;
-    if (a > 0.5 && a < 1) inner = fill, folded = false;
+    // accepted only as a ring as wide as the outer walls (a room past the walls, a missing room or an outer wall of
+    // another kind gives no parapet, as before)
+    const fill = filledOutline([...plan.rooms.map(r => r.polygon), ...plan.walls.filter(w => w.kind != 'exterior').map(w => w.outline)]).loops[0];
+    if (fill && Math.abs((area(Wn) - area(fill)) / perimeter(Wn) / thk - 1) < 0.2) inner = fill, folded = false;
   }
   if (parH > 0 && inner.length && folded) problems.push(problem('roof-parapet', 'warning', `Roof ${roof.id}: the outline is too narrow in places for a ${Math.round(thk)} mm parapet – drawn without it`, `Dach ${roof.id}: obrys miejscami za wąski na attykę ${Math.round(thk)} mm – narysowano bez niej`, [roof.id]));
   const insetOk = !folded && inner.length >= 3 && area(inner) > 1;

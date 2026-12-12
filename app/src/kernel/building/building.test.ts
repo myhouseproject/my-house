@@ -254,8 +254,11 @@ describe('flat roof parapet on a stepped outline (round 8)', () => {
     const top = attic();
     const ext = top.walls.find(w => w.kind === 'exterior')!;
     const [x0, y0] = bbox(storeyOutline(top, 'outer-finish').loop);
-    // a 300 mm deep, 1 m wide bump in front of the outer wall – shorter than the wall is thick
-    const bumped = { ...top, walls: [...top.walls, { ...ext, id: 'L1.BUMP', outline: rect(x0 + 3000, y0 - 300, x0 + 4000, y0) }] };
+    // a 300 mm deep, 600 mm wide bump in front of the outer wall – narrower than two walls: the plain inset folds
+    const bumped = { ...top, walls: [...top.walls, { ...ext, id: 'L1.BUMP', outline: rect(x0 + 3000, y0 - 300, x0 + 3600, y0) }] };
+    const W = storeyOutline(bumped, 'outer-finish').loop;
+    const I = offset(W, -400), Wc = offset(W, 0);                          // the case the fallback is for: the inset folds
+    expect(I.length !== Wc.length || I.some((a, i) => { const b = I[(i + 1) % I.length], c = Wc[i], d = Wc[(i + 1) % Wc.length]; return (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) <= 0; })).toBe(true);
     const res = solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600 }), bumped);
     expect(res.problems.map(p => p.code)).not.toContain('roof-parapet');
     expect(res.roof.parapet).toBeDefined();
@@ -263,3 +266,19 @@ describe('flat roof parapet on a stepped outline (round 8)', () => {
     expect(Math.abs(area(res.roof.parapet!.inner) / area(plain.parapet!.inner) - 1)).toBeLessThan(0.005);
   });
 });
+
+describe('flat roof parapet fallback refuses a ring that is not the outer walls (round 8 review)', () => {
+  const top = attic(), ext = top.walls.find(w => w.kind === 'exterior')!;
+  const [x0, y0] = bbox(storeyOutline(top, 'outer-finish').loop);
+  const bump = (t: PlanSolution): PlanSolution => ({ ...t, walls: [...t.walls, { ...ext, id: 'L1.BUMP', outline: rect(x0 + 3000, y0 - 300, x0 + 3600, y0) }] });
+  const codes = (t: PlanSolution) => solveRoof(roof('flat', 0, 0, { buildup: 300, parapet: 600 }), t).problems.map(p => p.code);
+  it('a room drawn past the outer walls', () => {
+    const t = bump(top);
+    expect(codes({ ...t, rooms: [...t.rooms, { ...t.rooms[0], id: 'RX', polygon: rect(x0 - 600, y0 + 400, x0 + 2000, y0 + 3000) }] })).toContain('roof-parapet');
+  });
+  it('a room missing (a large gap)', () => {
+    const t = bump(top);
+    expect(codes({ ...t, rooms: t.rooms.slice(1) })).toContain('roof-parapet');
+  });
+});
+
