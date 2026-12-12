@@ -5,9 +5,10 @@ import { Pill, StatusPill } from '../sdk/ui/kit';
 import { useShell } from './context';
 import { useEffect, useState } from 'react';
 import { ext } from './rt';
+import { problemLine } from './common';
 
 export function ImpactSummaryView({ summary }: { summary: ImpactSummary }) {
-  const { t, snap } = useShell();
+  const { t, snap, locale } = useShell();
   const name = (id: string) => snap.current?.components[id]?.component.name ?? id;
   if (!summary.items.length && !summary.measures.length && !summary.problemsAdded.length) return <p className="ds-hint">{t('imp.none')}</p>;
   return (
@@ -21,7 +22,7 @@ export function ImpactSummaryView({ summary }: { summary: ImpactSummary }) {
         </table>
       )}
       {summary.measures.length > 0 && <ul className="sh-plainlist">{summary.measures.map((m, k) => <li key={k}>Σ {m.label} ({name(m.component)}): {m.before ?? '—'} → {m.after ?? '—'} {m.unit}</li>)}</ul>}
-      {summary.problemsAdded.length > 0 && <ul className="sh-plainlist">{summary.problemsAdded.map((p, k) => <li key={k}><Pill tone={p.severity === 'error' ? 'danger' : 'warning'} glyph="⚠">{name(p.component)}</Pill> {p.message}</li>)}</ul>}
+      {summary.problemsAdded.length > 0 && <ul className="sh-plainlist">{summary.problemsAdded.map((p, k) => <li key={k}><Pill tone={p.severity === 'error' ? 'danger' : 'warning'} glyph="⚠">{name(p.component)}</Pill> {problemLine(p, locale)}</li>)}</ul>}
       {summary.problemsRemoved > 0 && <p className="ds-hint">{t('imp.resolved', { n: summary.problemsRemoved })}</p>}
     </div>
   );
@@ -40,7 +41,7 @@ export function ImpactReportView({ report }: { report: ImpactReport }) {
             <td><StatusPill compact locale={locale} freshness={i.change === 'needs-update' ? 'stale' : i.change === 'pinned-behind' ? 'pinned-behind' : i.change === 'blocked' ? 'blocked' : 'fresh'} /> {t(`k.change.${i.change}` as 'k.change.recomputed')}</td><td>{i.summary}</td></tr>
         ))}</tbody>
       </table>
-      {report.problemsAdded.length > 0 && <ul className="sh-plainlist">{report.problemsAdded.map((p, k) => <li key={k}><Pill tone="warning" glyph="⚠">{p.severity}</Pill> {p.message}</li>)}</ul>}
+      {report.problemsAdded.length > 0 && <ul className="sh-plainlist">{report.problemsAdded.map((p, k) => <li key={k}><Pill tone="warning" glyph="⚠">{p.severity}</Pill> {problemLine(p, locale)}</li>)}</ul>}
     </div>
   );
 }

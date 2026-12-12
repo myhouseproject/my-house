@@ -601,6 +601,9 @@ export default function FloorplanEditor(props: EditorProps) {
     };
   };
   // usability round 5: "Add storey" – the next floor plan up, wired into the room tables and 3D models of the house
+  // usability round 7: a second room in a one-room workspace needed drawing walls – "Add a room by size" puts the
+  // typed room 1 m to the right of what is drawn (a room of its own; move it into place afterwards)
+  const [sizeForm, setSizeForm] = useState(false);
   const addStorey = !readOnly && props.transact && props.openComponent ? () => {
     const comps = props.project?.components ?? {};
     const taken = new Set(Object.keys(comps));
@@ -671,7 +674,7 @@ export default function FloorplanEditor(props: EditorProps) {
     levels: levels.map(l => ({ value: l.component, label: `${l.level} (${fmtNum(l.elevation / 1000, locale, 2)} m)` })), level: compId,
     view: { heights: heightsMode, ghost: ghostOn, ghostAvailable: !!below, snaps: snapsOn, underlay: pages.length ? { on: underlayOn, trace } : null, plot: plot.items.length ? { on: plotOn } : plotLink?.add.length && !readOnly && props.transact ? { on: false, connect: true } : null, filter, snapKinds },
     zoomPercent: pct,
-    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: fitOut('myhouse.furnishing', 'Furniture'), kitchen: fitOut('myhouse.kitchen', 'Kitchen'), bathroom: fitOut('myhouse.bathroom', 'Bathroom'), schedule: opener('myhouse.schedule'), ...(addStorey ? { storey: addStorey } : {}) },
+    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: fitOut('myhouse.furnishing', 'Furniture'), kitchen: fitOut('myhouse.kitchen', 'Kitchen'), bathroom: fitOut('myhouse.bathroom', 'Bathroom'), schedule: opener('myhouse.schedule'), ...(addStorey ? { storey: addStorey } : {}), ...(!readOnly && base.walls.length ? { roomBySize: () => setSizeForm(true) } : {}) },
     hasSelection: selection.length > 0,
     status: {
       hint,
@@ -751,6 +754,26 @@ export default function FloorplanEditor(props: EditorProps) {
         {/* plain counts for tests and assistive tech (the host shows the canvas summary) */}
         <div className="ds-sr" data-fp-counts="">Walls: <span data-testid="fp-count-walls">{base.walls.length}</span>, rooms: <span data-testid="fp-count-rooms">{base.rooms.length}</span>.
           {' '}<span data-testid="fp-doors">{doorFacts(base).join('; ')}</span></div>
+        {sizeForm && !readOnly && base.walls.length > 0 && (
+          <div className="fp-empty fp-empty--more" data-testid="fp-more-room-by-size">
+            <StateView kind="empty" compact text="Add another room by its inside size. It appears next to the plan; move it into place after."
+              secondary={{ label: 'Cancel', onClick: () => { setSizeForm(false); refocus(); } }}>
+              <RoomBySizeForm onCreate={(width, length) => {
+                // the walls' full footprints (a/b are reference lines, which can be a face); the new room's own walls
+                // are built outside its inside size, so the gap leaves room for them too
+                const xs = base.walls.flatMap(w => w.outline.map(q => q[0])), ys = base.walls.flatMap(w => w.outline.map(q => q[1]));
+                const own = opts.wallType.thickness;
+                const origin: [number, number] = [Math.round(Math.max(...xs) + 1000 + own), Math.round(Math.min(...ys) + own)];
+                const cmds = roomBySizeCommands(base, { width, length, name: 'Room', wallType: opts.wallType, origin });
+                if (props.transact) props.transact('Room by size', cmds.map(c => ({ ...(c as Emitted), label: 'Room by size' })) as never);
+                else for (const c of cmds) emit(c as Emitted);
+                const msg = `Room ${fmtNum(width / 1000, 'en', 2)} × ${fmtNum(length / 1000, 'en', 2)} m inside, ${fmtNum(width * length / 1e6, 'en', 2)} m², placed right of the plan.`;
+                if (frame?.report) frame.report(msg, { undo: true }); else say(msg, 'neutral');
+                setSizeForm(false);
+                requestAnimationFrame(() => api.current?.fitBox([Math.min(...xs) - 800, Math.min(...ys) - 800, origin[0] + width + 1500, Math.max(Math.max(...ys), origin[1] + length) + 1500], 0.1));
+              }} />
+            </StateView>
+          </div>)}
         {!base.walls.length && !tool.busy() && toolId === 'select' && !(underlayOn && pages.length > 0) && (
           <div className="fp-empty">
             <StateView kind="empty" compact text="The plan is empty. Draw the first wall, or start from a file."

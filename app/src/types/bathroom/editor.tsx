@@ -234,11 +234,36 @@ export default function BathroomEditor(props: EditorProps) {
     text="Create the bathroom set: fixtures, plumbing, electrics and tiles of this room, connected in one step."
     primary={transact && !readOnly ? { label: 'Create the bathroom set', onClick: fitOut, testId: 'ba-fitout' } : undefined} /> : undefined;
 
+  // usability round 7: tiles (with waste and packs) were in Tiles › Quantities and the fixtures in a separate list
+  // with 0.00 – one order list reads both
+  const orderList = () => {
+    const me = component.component.id, ws = component.component.workspace;
+    const srcs = (['furnishing', 'cladding'] as MemberRole[]).map(r => members[r]).filter((x): x is string => !!x);
+    const live = Object.values(project.components).filter(c => !c.component.lifecycle.deleted);
+    const mine = live.find(c => c.component.type.id === 'myhouse.schedule' && srcs.length > 0 && srcs.some(s => c.component.connectors.some(k => k.target.port === 'quantities' && k.source.component === s)));
+    if (mine) { props.openComponent?.(mine.component.id); return; }
+    if (readOnly || !transact || !srcs.length) return;
+    const taken = new Set(Object.keys(project.components));
+    let id = `order-list-${me}`.slice(0, 40); for (let i = 2; taken.has(id); i++) id = `order-list-${me}-${i}`.slice(0, 44);
+    const folder = component.component.folder;
+    // prices of tiles, adhesive and grout come from the catalogue the set reads its products from
+    const prodSrc = srcs.map(x => project.components[x]?.component.connectors.find(k => k.target.port === 'products')?.source).find(x => !!x);
+    transact('Order list for the bathroom', [
+      { type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.schedule', name: 'Bathroom order list', ...(folder ? { folder } : {}) } as Json, label: 'Order list' },
+      ...srcs.map(src => ({ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: `c-quantities-${src}`, target: { port: 'quantities' }, source: { component: src, port: 'quantities' }, policy: 'live' } } as unknown as Json, label: 'Order list' })),
+      ...(prodSrc ? [{ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-products', target: { port: 'products' }, source: prodSrc, policy: 'pinned' } } as unknown as Json, label: 'Order list' }] : []),
+      ...(members.furnishing ? [{ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: 'c-placements', target: { port: 'placements' }, source: { component: members.furnishing, port: 'placements' }, policy: 'live' } } as unknown as Json, label: 'Order list' }] : []),
+      { type: 'schedule.setTemplate', target: `${ws}/${id}`, payload: { template: 'shopping' } as Json, label: 'Order list' },
+    ]);
+    frame?.report?.('Bathroom order list created – tiles, adhesive and grout with fixtures, with prices where the catalogue has them.', { undo: true });
+    props.openComponent?.(id);
+  };
+
   const adapter: IkAdapter = {
     def: {
       key: 'bathroom', tab: 'Bathroom', noun: 'element',
       shortcuts: [{ chip: 'fixtures', label: 'Fixtures', icon: IK_ICON.fixture, keywords: ['WC', 'basin', 'bath', 'shower'] }, { chip: 'tiles', label: 'Tiles', icon: IK_ICON.tiles, keywords: ['cladding', 'finish'] }, { chip: 'lighting', label: 'Lighting points', icon: IK_ICON.light, keywords: ['socket', 'switch'] }],
-      more: [{ id: 'bathroom.fitOut', label: 'Create the bathroom set', icon: IK_ICON.set, run: fitOut, ...(readOnly ? { disabled: { reason: 'This is a past version – it cannot be changed.' } } : !transact || !room ? { disabled: { reason: 'Choose the bathroom room first.' } } : missing.length ? {} : { disabled: { reason: 'The set is complete.' } }) }],
+      more: [{ id: 'bathroom.orderList', label: 'Order list', icon: IK_ICON.sheet, run: orderList, keywords: ['shopping list', 'order', 'bill of materials', 'price', 'tiles to buy'], ...(!members.furnishing && !members.cladding ? { disabled: { reason: 'Create the bathroom set first.' } } : {}) }, { id: 'bathroom.fitOut', label: 'Create the bathroom set', icon: IK_ICON.set, run: fitOut, ...(readOnly ? { disabled: { reason: 'This is a past version – it cannot be changed.' } } : !transact || !room ? { disabled: { reason: 'Choose the bathroom room first.' } } : missing.length ? {} : { disabled: { reason: 'The set is complete.' } }) }],
     },
     ctx: v.ctx, ...(room ? { room } : {}),
     rooms: roomsByPurpose(v.ctx.rooms, 'bathroom').map(r => ({ value: r.id, label: roomLabel(r) })), setRoom: chooseRoom,
