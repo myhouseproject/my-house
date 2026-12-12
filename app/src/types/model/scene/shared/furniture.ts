@@ -17,13 +17,14 @@ export type MaterialOf = (f: Finish) => THREE.Material;
 export type ShapeKind = 'wc' | 'basin' | 'vanity' | 'bath' | 'shower' | 'washer' | 'fridge' | 'mirror' | 'radiator' | 'base' | 'wall' | 'tall' | 'worktop' | 'bed' | 'sofa' | 'table' | 'chair' | 'wardrobe';
 
 const KINDS: [RegExp, ShapeKind][] = [
-  [/\bwc\b|toilet|toalet|miska/i, 'wc'], [/vanity|z szafk|umywalk.*szafk/i, 'vanity'], [/basin|sink|umyw|zlew/i, 'basin'],
-  [/bath|wann/i, 'bath'], [/shower|prysznic|brodzik/i, 'shower'], [/wash|pralk|dishwasher|zmywark/i, 'washer'],
+  [/sink unit|with sink|szafka zlew|zlewozmyw|\bhob\b|płyt\w* (grzew|indukc|gaz)|drawer|szuflad|corner unit|narożn|base unit|szafka dolna/i, 'base'],
+  [/wall unit|szafka wisząca|szafka górna|\bhood\b|okap/i, 'wall'],
+  [/\bwc\b|toilet|toalet|miska/i, 'wc'], [/vanity|szafk\w* (z|pod) ?umyw|podumyw|umywalk\w* (z|na) szafk/i, 'vanity'], [/basin|umyw/i, 'basin'],
+  [/bath|wann/i, 'bath'], [/shower|prysznic|brodzik/i, 'shower'], [/washer|washing|pralk|dishwasher|zmywark/i, 'washer'],
   [/fridge|lodówk|freezer|zamrażar/i, 'fridge'], [/mirror|lustr/i, 'mirror'], [/radiator|grzejnik|drabink/i, 'radiator'],
-  [/tall|słup|oven|piekarn/i, 'tall'], [/wall unit|szafka wisząca|górn|hood|okap/i, 'wall'],
-  [/base unit|drawer|szafka dolna|dolna|hob|płyt|corner unit|narożn|sink unit/i, 'base'], [/worktop|blat/i, 'worktop'],
-  [/\bbed\b|łóżk/i, 'bed'], [/sofa|kanap|couch/i, 'sofa'], [/chair|krzes|stool|hoker/i, 'chair'], [/table|stół|stolik|desk|biurk/i, 'table'],
-  [/wardrobe|szaf/i, 'wardrobe'],
+  [/\btall\b|słupek|oven|piekarn/i, 'tall'], [/worktop|\bblat/i, 'worktop'],
+  [/\bbed\b|łóżk/i, 'bed'], [/sofa|kanap|couch/i, 'sofa'], [/chair|krzes|stool|hoker/i, 'chair'], [/table|stół|stolik|desk|biurk|szafka nocna|nightstand/i, 'table'],
+  [/wardrobe|\bszafa\b/i, 'wardrobe'],
 ];
 export const shapeKind = (name: string): ShapeKind | null => KINDS.find(([re]) => re.test(name))?.[1] ?? null;
 
@@ -63,8 +64,9 @@ export function furnitureShape(name: string, size: [number, number, number], mat
       break;
     }
     case 'vanity': case 'basin': {
-      const top = kind === 'vanity' ? Math.min(0.85, h || 0.85) : Math.max(0.82, Math.min(0.9, h + 0.65));
-      if (kind === 'vanity') { box(x0 + 0.01, x1 - 0.01, 0.15, top - 0.04, z0, z1 - 0.02); doors(0.15, top - 0.05, z1 - 0.02); }
+      // the box top is the rim (a wall-hung basin's box already starts at its mounting height)
+      const top = h || 0.85, lo = top > 0.7 ? 0.15 : 0;
+      if (kind === 'vanity') { box(x0 + 0.01, x1 - 0.01, lo, top - 0.04, z0, z1 - 0.02); doors(lo, top - 0.05, z1 - 0.02); }
       box(x0, x1, top - 0.04, top, z0, z1, 'ceramic');                                                   // counter / rim
       cyl(0, z0 + d * 0.55, w * 0.32, d * 0.3, top - 0.035, top + 0.002, 'hollow');                     // the bowl, seen as its hollow
       cyl(0, z0 + 0.06, 0.018, 0.018, top, top + 0.18, 'chrome');                                       // tap

@@ -81,6 +81,7 @@ export class SceneComposer {
     this.defs = scene.materials;
     for (const [id, m] of this.materials) { const d = this.defs.get(id); if (d && JSON.stringify(d) !== JSON.stringify(m.def)) { m.def = d; this.applyMaterial(m.mat, d); } }
     for (const [key, r] of this.richMats) { const d = this.defs.get(key.split('§')[0]); if (d && JSON.stringify(d) !== r.def) { r.def = JSON.stringify(d); this.applyRich(r.mat, d, key.split('§')[1]); } }
+    for (const [key, m] of this.shapeMats) this.applyShapeMat(key, m);
     const next = new Set<string>();
     for (const item of scene.items) {
       next.add(item.id);
@@ -192,23 +193,29 @@ export class SceneComposer {
       ? { min: [Math.min(...g.outline.map(p => p[0])), Math.min(...g.outline.map(p => p[1])), g.z0], max: [Math.max(...g.outline.map(p => p[0])), Math.max(...g.outline.map(p => p[1])), g.z1] } : null;
     if (!r || !t) return;
     const mat = (f: Finish) => {
-      const key = f === 'body' ? `body:${def?.color ?? '#c4c7cc'}` : f;
+      const key = f === 'body' ? `body:${e.item.material}` : f;
       let m = this.shapeMats.get(key);
-      if (!m) {
-        const fx = f === 'body' ? { color: def?.color ?? '#c4c7cc', roughness: def?.roughness ?? 0.5, metalness: 0 } : FINISHES[f];
-        m = new THREE.MeshStandardMaterial({ color: fx.color, roughness: fx.roughness, metalness: fx.metalness, clippingPlanes: this.clippingPlanes, ...(fx.opacity !== undefined ? { transparent: true, opacity: fx.opacity, depthWrite: false } : {}) });
-        this.shapeMats.set(key, m); this.stats.materialsCreated++;
-      }
+      if (!m) { m = new THREE.MeshStandardMaterial({ clippingPlanes: this.clippingPlanes }); this.shapeMats.set(key, m); this.applyShapeMat(key, m); this.stats.materialsCreated++; }
       return m;
     };
-    const o = furnitureShape(`${def?.productName ?? ''} ${e.item.id}`, [r.max[0] - r.min[0], r.max[2] - r.min[2], r.max[1] - r.min[1]], mat);
+    const o = furnitureShape(def?.productName ?? '', [r.max[0] - r.min[0], r.max[2] - r.min[2], r.max[1] - r.min[1]], mat);
     if (!o) return;
     const cx = (r.min[0] + r.max[0]) / 2, cy = (r.min[1] + r.max[1]) / 2;
     o.position.set(...toViewer([t[12] + t[0] * cx + t[4] * cy, t[13] + t[1] * cx + t[5] * cy, t[14] + r.min[2]]));
     o.rotation.y = -Math.atan2(t[1], t[0]);
-    o.traverse(x => { if (x instanceof THREE.Mesh) { x.castShadow = this.shadows; x.receiveShadow = true; x.userData.entryId = e.item.id; } });
+    o.traverse(x => { if (x instanceof THREE.Mesh) { x.castShadow = this.shadows && !this.xray; x.receiveShadow = true; x.userData.entryId = e.item.id; } });
     e.model = o; e.shape = true; this.root.add(o);
     this.refresh(e);
+  }
+
+  /** Colour, roughness and opacity of a shape material – body materials follow their product material (colour edits),
+   *  and x-ray makes them see-through like the boxes. */
+  private applyShapeMat(key: string, m: THREE.MeshStandardMaterial) {
+    const d = key.startsWith('body:') ? this.defs.get(key.slice(5)) : undefined;
+    const fx = key.startsWith('body:') ? { color: d?.color ?? '#c4c7cc', roughness: d?.roughness ?? 0.5, metalness: 0, opacity: d?.opacity } : FINISHES[key as Exclude<Finish, 'body'>];
+    const op = Math.min(fx.opacity ?? 1, this.xray ? 0.22 : 1);
+    m.color.set(fx.color); m.roughness = fx.roughness; m.metalness = fx.metalness;
+    m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 1; m.needsUpdate = true;
   }
 
   private dropShapeMats() { for (const m of this.shapeMats.values()) { m.dispose(); this.stats.materialsDisposed++; } this.shapeMats.clear(); }
@@ -324,6 +331,8 @@ export class SceneComposer {
     for (const m of this.materials.values()) this.applyMaterial(m.mat, m.def);
     for (const [key, r] of this.richMats) { const d = this.defs.get(key.split('§')[0]); if (d) this.applyRich(r.mat, d, key.split('§')[1]); }
     for (const b of this.batches.values()) b.mesh.castShadow = !on && b.key.endsWith('|s');
+    for (const [key, m] of this.shapeMats) this.applyShapeMat(key, m);
+    for (const e of this.entries.values()) if (e.shape) e.model?.traverse(x => { if (x instanceof THREE.Mesh) x.castShadow = !on && this.shadows; });
   }
   setEdges(on: boolean) { this.edgesOn = on; this.edgeLines.visible = on; this.edgesDirty = true; }
   get xrayOn() { return this.xray; }
