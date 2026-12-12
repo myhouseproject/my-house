@@ -3,7 +3,7 @@
 // no data is split by stage – every element and layer carries a stage, the default of its kind unless the user set
 // one. Phases are then filters and views: the stage slicer, quantities and costs per stage, the Stages overview.
 // Pure and small on purpose: it sits in boot (the semantic model's `stage` column) – labels and descriptions for the
-// UI live in shell/stages/.
+// UI live in contracts/stageLabels.ts.
 import { z } from 'zod';
 
 /** In build order. 'land' = everything on the ground where no building is needed (plot, terrain, garden…). */

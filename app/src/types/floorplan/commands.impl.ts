@@ -216,6 +216,7 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
       if (!flipped.has(w.id)) continue;
       if (w.reference !== 'axis') w.reference = flipKey(w.reference) as Wall2['reference'];
       if (w.layers) w.layers = Object.fromEntries(Object.entries(w.layers).map(([k, v]) => [flipKey(k), v]));
+      if (w.layerStages) w.layerStages = Object.fromEntries(Object.entries(w.layerStages).map(([k, v]) => [flipKey(k), v]));
       const t = e.pp.walls.types.find(x => x.id === w.type);
       const sym = !!t && t.layers.every((l, i) => { const m = t.layers[t.layers.length - 1 - i]; return m.fn === l.fn && m.material === l.material && Math.abs(m.thickness.value - l.thickness.value) < 0.05; });
       if (!sym) { const id = w.type.endsWith('~') ? w.type.slice(0, -1) : `${w.type}~`; e.ensureType(id); w.type = id; }
@@ -387,6 +388,19 @@ export const impl = {
         else if (fn === 'finish') next[k] = v;          // a measured plaster stays (the kernel adds the finish layer)
       }
       w.layers = next;
+    }
+    // layer stage tags follow their layer the same way; a tag of a layer the new type lacks is dropped
+    if (w.layerStages) {
+      const zones = e.typeZones(p.type), has = (fn: string, side: -1 | 1) => zones.some(z => z.fn === fn && z.zone === side);
+      const next: Record<string, NonNullable<typeof w.stage>> = {};
+      for (const [k, v] of Object.entries(w.layerStages)) {
+        const m = /^(finish|insulation|membrane|air):(-1|1)$/.exec(k);
+        if (!m) continue;
+        const fn = m[1], side = Number(m[2]) as -1 | 1;
+        if (has(fn, side)) next[k] = next[k] ?? v;
+        else if (has(fn, -side as -1 | 1) && !w.layerStages[`${fn}:${-side}`]) next[`${fn}:${-side}`] = v;
+      }
+      if (Object.keys(next).length) w.layerStages = next; else delete w.layerStages;
     }
     return e.touch('walls').done();
   } }),

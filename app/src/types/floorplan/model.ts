@@ -93,7 +93,7 @@ export const Opening2 = z.object({
   axis: z.enum(['x', 'y']).optional(),            // document/2: opening runs along another axis than its host
   cross_mm: Pt.optional(),                       // document/2 evidence: cross-section not following the host
   classification: ClassificationSchema.optional(),
-  stage: BuildStageSchema.optional(),              // construction stage; absent = window/external door raw closed, else interior
+  stage: BuildStageSchema.optional(),              // construction stage; absent = window/external door raw closed, internal door interior, passage/niche raw open
   provenance: ProvenanceSchema,
 });
 export type Opening2 = z.infer<typeof Opening2>;
