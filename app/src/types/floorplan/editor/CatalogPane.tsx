@@ -28,7 +28,7 @@ export function PlanCatalog({ wallTypes, locale, selected, onPick, readOnly }: {
   const [q, setQ] = useState('');
   return <CatalogGrid label="Catalog" query={q} onQuery={setQ} chip={chip} onChip={v => setChip(v as CatalogChip)}
     chips={[{ value: 'windows', label: 'Windows' }, { value: 'doors', label: 'Doors' }, { value: 'walls', label: 'Walls' }]}
-    hint={readOnly ? 'This is a past version – products cannot be placed.' : 'Click a product, then a place on the drawing.'}
+    hint={readOnly ? 'This is a past version – products cannot be placed.' : 'Click a product, then a place on the drawing. Furniture, kitchen units and bathroom fixtures: Insert › Furniture, Kitchen units or Bathroom fixtures.'}
     items={catalogItems(chip, q, wallTypes, locale)} selected={selected}
     onPick={id => {
       if (readOnly) return;

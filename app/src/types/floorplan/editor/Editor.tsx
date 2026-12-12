@@ -570,6 +570,35 @@ export default function FloorplanEditor(props: EditorProps) {
   };
   const partOf = (type: string) => Object.values(props.project?.components ?? {}).find(c => c.component.type.id === type && !c.component.lifecycle.deleted)?.component.id;
   const opener = (type: string) => { const id = partOf(type); return id && props.openComponent ? () => props.openComponent!(id) : undefined; };
+  // usability round 3: Insert › Furniture / Kitchen units / Bathroom fixtures. Opens the item that already reads this
+  // plan's rooms, else creates it beside the plan (same folder), wired to the plan's rooms and walls, with the workspace
+  // Catalog (created when there is none) – one undo step – and opens it.
+  const fitOut = (type: string, name: string) => {
+    const comps = Object.values(props.project?.components ?? {}).filter(c => !c.component.lifecycle.deleted);
+    const mine = comps.find(c => c.component.type.id === type && c.component.connectors.some(k => k.source.component === compId && k.target.port === 'rooms'));
+    if (!props.openComponent) return undefined;
+    if (mine) return () => props.openComponent!(mine.component.id);
+    if (readOnly || !props.transact) return opener(type);
+    return () => {
+      const taken = new Set(Object.keys(props.project?.components ?? {}));
+      const uid = (base: string) => { let id = base; for (let i = 2; taken.has(id); i++) id = `${base}-${i}`; taken.add(id); return id; };
+      const base = name.toLowerCase(), id = uid(`${base}-${compId}`.slice(0, 40));
+      const folder = component.component.folder;
+      const k = (cid: string, port: string, from: string, out: string, policy: 'live' | 'pinned' = 'live') => ({ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: cid, target: { port }, source: { component: from, port: out }, policy } } as unknown as Json });
+      const cmds: { type: string; target?: string; payload: Json }[] = [
+        { type: 'core.createComponent', target: `${ws}/`, payload: { id, type, name, ...(folder ? { folder } : {}) } },
+        k('c-rooms', 'rooms', compId, 'rooms'), k('c-level', 'level', compId, 'level'),
+      ];
+      if (type !== 'myhouse.bathroom') {
+        let lib = comps.find(c => c.component.type.id === 'myhouse.library')?.component.id;
+        if (!lib) { lib = uid('catalog'); cmds.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id: lib, type: 'myhouse.library', name: 'Catalog' } }); }
+        cmds.push(k('c-products', 'products', lib, 'products', 'pinned'));
+        cmds.push({ type: 'core.connect', target: `${ws}/${compId}`, payload: { connector: { id: `c-placements-${id}`, target: { port: 'placements' }, source: { component: id, port: 'placements' }, policy: 'live' } } as unknown as Json });
+      }
+      props.transact!(`New ${name.toLowerCase()} for this plan`, cmds.map(c => ({ ...c, label: `New ${name.toLowerCase()}` })) as never);
+      props.openComponent!(id);
+    };
+  };
   const sourceOf = (id: string, param: string) => {
     const path = `${kindOf(id) === 'wall' ? 'walls' : 'openings'}/${id}/${param}`;
     for (const [port, list] of Object.entries(inputs)) for (const { connectorId, payload } of list) {
@@ -617,7 +646,7 @@ export default function FloorplanEditor(props: EditorProps) {
     levels: levels.map(l => ({ value: l.component, label: `${l.level} (${fmtNum(l.elevation / 1000, locale, 2)} m)` })), level: compId,
     view: { heights: heightsMode, ghost: ghostOn, ghostAvailable: !!below, snaps: snapsOn, underlay: pages.length ? { on: underlayOn, trace } : null, plot: plot.items.length ? { on: plotOn } : plotLink?.add.length && !readOnly && props.transact ? { on: false, connect: true } : null, filter, snapKinds },
     zoomPercent: pct,
-    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: opener('myhouse.furnishing'), schedule: opener('myhouse.schedule') },
+    links: { land: opener('myhouse.site'), underlay: opener('myhouse.underlay'), survey: opener('myhouse.survey'), furniture: fitOut('myhouse.furnishing', 'Furniture'), kitchen: fitOut('myhouse.kitchen', 'Kitchen'), bathroom: fitOut('myhouse.bathroom', 'Bathroom'), schedule: opener('myhouse.schedule') },
     hasSelection: selection.length > 0,
     status: {
       hint,
