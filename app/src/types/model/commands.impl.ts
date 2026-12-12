@@ -20,7 +20,7 @@ const impl = {
     return put(parts, { ...m, levels: upsert(m.levels, lvl).sort((a, b) => a.elevation_mm.value - b.elevation_mm.value || a.id.localeCompare(b.id)) });
   } }),
   'model.putSlab': body<P<'putSlab'>>({ update: (ctx, parts, p) => {
-    const slab: ModelSlab = { id: p.id, level: p.level, thickness_mm: pv(ctx, p.thickness_mm), boundary: p.loop ? { loop: p.loop } : { follow: p.follow ?? 'outer-core' }, holes: p.holes ?? [], ...(p.over ? { over: true } : {}) };
+    const slab: ModelSlab = { id: p.id, level: p.level, thickness_mm: pv(ctx, p.thickness_mm), boundary: p.room ? { room: p.room } : p.loop ? { loop: p.loop } : { follow: p.follow ?? 'outer-core' }, holes: p.holes ?? [], ...(p.over ? { over: true } : {}) };
     const m = part(parts);
     return put(parts, { ...m, slabs: upsert(m.slabs, slab) });
   } }),

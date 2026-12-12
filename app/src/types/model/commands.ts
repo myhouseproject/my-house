@@ -54,11 +54,11 @@ export const putLevel = defineCommand<LevelIn>({
   examples: () => [{ id: 'L0', name: 'Parter', elevation_mm: 0, ceiling_mm: 2600, wallTop_mm: 2700, slab_mm: 250 }, { id: 'L1', name: 'Poddasze', elevation_mm: 2950, ceiling_mm: 2500, wallTop_mm: 1200 }],
 });
 
-type SlabIn = { id: string; level: string; thickness_mm: number; follow?: 'outer-core' | 'outer-finish'; loop?: [number, number][]; holes?: [number, number][][]; over?: boolean };
+type SlabIn = { id: string; level: string; thickness_mm: number; follow?: 'outer-core' | 'outer-finish'; loop?: [number, number][]; room?: string; holes?: [number, number][][]; over?: boolean };
 export const putSlab = defineCommand<SlabIn>({
   type: 'model.putSlab',
-  schema: z.object({ id: Id, level: Id, thickness_mm: Pos.max(2000), follow: z.enum(['outer-core', 'outer-finish']).optional(), loop: Loop.optional(), holes: z.array(Loop).max(50).optional(), over: z.boolean().optional() })
-    .refine(p => !(p.follow && p.loop), { message: 'follow or loop, not both' }),
+  schema: z.object({ id: Id, level: Id, thickness_mm: Pos.max(2000), follow: z.enum(['outer-core', 'outer-finish']).optional(), loop: Loop.optional(), room: z.string().min(1).max(300).optional(), holes: z.array(Loop).max(50).optional(), over: z.boolean().optional() })
+    .refine(p => [p.follow, p.loop, p.room].filter(Boolean).length <= 1, { message: 'one of follow, loop or room' }),
   apply: bodies.apply('model.putSlab'),
   touches: p => [p.id],
   describe: (p, l) => (l === 'pl' ? `Strop ${p.id} (${p.level}), grubość ${fmtMm(p.thickness_mm, l)}` : `Slab ${p.id} (${p.level}), ${fmtMm(p.thickness_mm, l)} thick`),
