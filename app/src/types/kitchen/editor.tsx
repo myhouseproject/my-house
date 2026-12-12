@@ -63,9 +63,26 @@ export default function KitchenEditor(props: EditorProps) {
     const nw = nearestWall(rm, at)!;
     const row = rowOf(type), ids = allIds(part);
     const id = nextId(ids, row === 'base' ? 'D' : 'G');
-    const lr = a.runs.find(r => r.room?.id === rm.id && r.wall?.id === nw.wall.id);
+    // usability round 3: a click just past the end of a run (in a corner the other wall is nearer) still extends it
+    const near = (r: LRun) => { if (!r.wall || r.room?.id !== rm.id) return false; const u = dot(sub(at, r.wall.a), r.wall.dir), d = dot(sub(at, r.wall.a), r.wall.n);
+      const len = r.wall.length, u0 = r.run.start, u1 = r.end; if (d < -50 || d > 650) return false;
+      return (u > u1 && u <= u1 + width + 150 && u1 + width <= len + 0.5) || (u < u0 && u >= u0 - width - 150 && u0 - width >= 0); };
+    const lr = a.runs.find(r => r.room?.id === rm.id && r.wall?.id === nw.wall.id) ?? a.runs.find(near);
     if (lr) {
-      run('kitchen.insertUnit', { run: lr.run.id, type, width, id, index: indexAt(lr, row, at) }, `Insert ${UNIT_LABEL[type].en}`);
+      const index = indexAt(lr, row, at);
+      // a unit put before the first one takes the free wall there: the run grows to the left and the units already
+      // placed (the sink under the window) stay where they are. Testers saw the whole row slide right.
+      const first = lr.units.filter(x => x.row === row);
+      const before = index === 0 && first.length > 0 && lr.units.every(x => x.row === row) && lr.wall ?   // both rows share the start: only when the other row is empty
+        dot(sub(at, lr.wall.a), lr.wall.dir) < first[0].u0 : false;
+      const g = `place:${id}`;
+      if (before) {
+        const start = Math.max(0, Math.round(lr.run.start - width));
+        grouped('kitchen.setRun', { id: lr.run.id, start }, g, `Insert ${UNIT_LABEL[type].en}`);
+        grouped('kitchen.insertUnit', { run: lr.run.id, type, width, id, index }, g, `Insert ${UNIT_LABEL[type].en}`);
+        return ok(lr.run.start - width < 0 ? `${UNIT_LABEL[type].en} ${width} added at the start of run ${lr.run.id} – the wall ends there, so the row moved ${fmt(width - lr.run.start)} mm.` : `${UNIT_LABEL[type].en} ${width} added at the start of run ${lr.run.id}; the other units stay where they are.`, id);
+      }
+      run('kitchen.insertUnit', { run: lr.run.id, type, width, id, index }, `Insert ${UNIT_LABEL[type].en}`);
       return ok(`${UNIT_LABEL[type].en} ${width} added to run ${lr.run.id}.`, id);
     }
     const rid = nextId(ids, 'C'), g = `place:${rid}`;

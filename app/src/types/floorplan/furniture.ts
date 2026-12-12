@@ -6,7 +6,7 @@
 import type { ResolvedInputs } from '../../sdk';
 
 type P = [number, number];
-export interface FurniturePlan { urn: string; label: string; outline: P[] }
+export interface FurniturePlan { urn: string; label: string; outline: P[]; /** where the name goes (none for worktops) */ labelAt?: P }
 
 const pt = (v: unknown): v is P => Array.isArray(v) && v.length >= 2 && typeof v[0] === 'number' && typeof v[1] === 'number' && Number.isFinite(v[0]) && Number.isFinite(v[1]);
 
@@ -19,7 +19,10 @@ export function furnitureOf(inputs: ResolvedInputs | undefined, level?: string):
     for (const p of list as { urn?: unknown; label?: unknown; footprint?: unknown; level?: unknown }[]) {
       if (typeof p.urn !== 'string' || !Array.isArray(p.footprint) || p.footprint.length < 3 || !p.footprint.every(pt)) continue;
       if (level && typeof p.level === 'string' && p.level && p.level !== level && !p.level.endsWith(`#${level}`)) continue;
-      out.push({ urn: p.urn, label: typeof p.label === 'string' ? p.label : '', outline: p.footprint as P[] });
+      const fp = p.footprint as P[], label = typeof p.label === 'string' ? p.label : '';
+      const c: P = [fp.reduce((a, q) => a + q[0], 0) / fp.length, fp.reduce((a, q) => a + q[1], 0) / fp.length];
+      // usability round 3: testers saw blank boxes – each piece carries its name (worktops stay unlabelled)
+      out.push({ urn: p.urn, label, outline: fp, ...(label && !/worktop/i.test(p.urn + label) ? { labelAt: c } : {}) });
     }
   }
   return out;

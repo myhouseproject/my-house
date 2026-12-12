@@ -12,7 +12,7 @@ const plugin = definePlugin({
     ports: {
       inputs: [
         input('semantic', 'SemanticModel', '0..1', { pl: 'Model semantyczny', en: 'Quantities from the building model' }),
-        input('rooms', 'RoomSet', '0..1', { pl: 'Pomieszczenia', en: 'Rooms' }),
+        input('rooms', 'RoomSet', '0..n', { pl: 'Pomieszczenia', en: 'Rooms' }),
         input('finishes', 'FinishLayout', '0..1', { pl: 'Układ wykończeń (okładziny)', en: 'Finishes' }),
         input('products', 'ProductRef', '0..n', { pl: 'Produkty (nazwy, ceny)', en: 'Products (names, prices)' }),
         // shopping list: quantities of the interior parts, and where their items stand (for the Room column)

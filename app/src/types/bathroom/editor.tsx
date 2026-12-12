@@ -84,7 +84,9 @@ export default function BathroomEditor(props: EditorProps) {
     const folder = component.component.folder;
     const plan = planBathroomFitOut(project, { room: room.id, roomUrn: room.urn, rooms, level, surfaces, ...(surfaceUrns?.length ? { surfaceUrns } : {}), products: firstOfType('myhouse.library', 'products'), locale: 'en', bathroom: component.component.id, ...(folder ? { folder } : {}) });
     transact(plan.label, plan.commands);
-    frame?.report?.('Bathroom set created: fixtures, plumbing, electrics and tiles of this room.', { undo: true });
+    // usability round 3: name every item the set added (testers asked for 3 items and found 11)
+    const made = plan.commands.filter(c => c.type === 'core.createComponent').map(c => (c.payload as { name?: string }).name).filter(Boolean);
+    frame?.report?.(`Bathroom set created – ${made.length} items added: ${made.join(', ')}.`, { undo: true });
   };
   const chooseRoom = (id: string) => { if (!readOnly) dispatch('bathroom.setScope', { room: id }, { label: `Bathroom: room ${id}` }); };
 
