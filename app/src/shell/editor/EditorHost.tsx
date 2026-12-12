@@ -10,7 +10,6 @@
 import { check as checkStep, issueOf, scopedStep } from '../undoScope';
 import { notifier, notify } from '../notify/notify';
 import { PartBanner } from '../notify/PartBanner';
-import { RoomStepsBar } from '../rooms/RoomStepsBar';
 import { ownCopyCommand, sharedOf } from '../share/mark';
 import { lockedName as lockedNameOf, lockedTo, planIsEmpty, roomSettingsOf, unlockCommand } from '../rooms/plan';
 import { decidePart } from './v2/partDecision';
@@ -43,6 +42,7 @@ import { pickAndImport } from '../import/importHost';
 import { ModesStrip, isEmptyComponent } from './ModesStrip';
 import { consumerCandidates, planCreateConsumer } from '../../flows/assign';
 import { EditorFrameV2, type FramePane } from './v2/EditorFrameV2';
+import { layoutRibbon } from './v2/ribbonLayout';
 import { enforceLimits, withMoreTools } from './v2/chromeLimits';
 import { useLastPane } from './v2/editorPrefs';
 import { createChromeSlot, type ChromeSlot } from './v2/chromeSlot';
@@ -443,10 +443,6 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       more: hostMore,
     };
   const chrome = enforceLimits(baseChrome, t('ed2.moreTools'), t('ed2.viewOptions'));
-  // the user's click holds until the editor changes its activeTab (sdk/chrome.ts)
-  const has = (x?: string) => !!x && chrome.tabs.some(tb => tb.id === x);
-  const activeTab = ribbonTab.forActive === chrome.activeTab && has(ribbonTab.id) ? ribbonTab.id : has(chrome.activeTab) ? chrome.activeTab! : chrome.tabs[0]?.id ?? '';
-  const pickTab = (tabId: string) => setRibbonTab({ id: tabId, forActive: chrome.activeTab });
 
   // publish every command for Ctrl K (E01-F03-S01: every ribbon command is reachable from search) – after commit
   paletteRef.current = secondary ? null : chromeToActive(chrome, locale, { more: t('ed2.cmd.group'), object: t('ed2.more'), view: t('ed2.view'), check: t('ed2.pane.check') });
@@ -489,6 +485,24 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
       render: () => <StateView kind="empty" icon="M4 5h16v11H9l-5 4z" title={t('ed2.comments.none')} text={t('ed2.comments.text')}
         primary={{ label: t('ed2.comments.share'), icon: I.members, onClick: () => navigate(R.wsTab(ws, 'members')), testId: 'comments-share' }} /> },
   ];
+
+  // ---- ribbon: the same layout for every item type (./v2/ribbonLayout) ----
+  const ITEM_TAB: [string, string][] = [['part.rename', t('ed2.item.rename')], ['part.details', t('ed2.item.details')], ['part.deps', t('ed2.item.deps')],
+    ['part.history', t('ed2.item.history')], ['part.compare', t('ed2.item.compare')], ['part.text', t('ed2.item.text')]];
+  const { chrome: ribbon, homeTab } = layoutRibbon(chrome, {
+    labels: { home: t('ed2.tab.home'), insert: t('ed2.tab.insert'), noPane: t('ed2.noPane'), noViewOptions: t('ed2.noViewOptions'),
+      list: t('ed2.pane.list'), catalog: t('ed2.pane.catalog'), review: t('ed2.tab.review'), view: t('ed2.view'), item: t('ed2.tab.item'), issues: t('ed2.pane.check'), comments: t('ed2.pane.comments'),
+      basic: t('ed2.basic'), pro: t('ed2.pro'), fullScreen: t('ed2.cmd.focus'), more: t('ed2.moreTools'), viewOptions: t('ed2.viewOptions') },
+    panes: panes.map(x => ({ id: x.id, label: x.label })), pane, onPane: openPane, mode, onMode: setMode,
+    focusMode, onFocusMode: () => setFocusMode(f => !f),
+    // short labels on the Item tab (the tab says whose); Ctrl K keeps the long ones
+    insert: hostOnly ? [] : hostMore.filter(x => x.id === 'part.import').map(x => ({ ...x, label: t('ed2.item.import') })),
+    item: hostOnly ? [] : ITEM_TAB.flatMap(([id, label]) => hostMore.filter(x => x.id === id).map(x => ({ ...x, label }))),
+  });
+  // the user's click holds until the editor changes its activeTab (sdk/chrome.ts)
+  const has = (x?: string) => !!x && ribbon.tabs.some(tb => tb.id === x);
+  const activeTab = ribbonTab.forActive === ribbon.activeTab && has(ribbonTab.id) ? ribbonTab.id : has(ribbon.activeTab) ? ribbon.activeTab! : homeTab;
+  const pickTab = (tabId: string) => setRibbonTab({ id: tabId, forActive: ribbon.activeTab });
 
   // ---- status bar ----
   // E06-F03-S02: a change that touched pinned / locked parts or a large cost → a decision (Notifications + part banner)
@@ -534,7 +548,6 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   };
 
   const banners = <>
-    {!secondary && !pastView && !isPhone && <RoomStepsBar id={c.id} canCreate={!pastView && !isPhone} />}
     {!secondary && <PartBanner part={c.id} />}
     {pastView && (
       <div className="sh-pastbar" role="status">
@@ -609,13 +622,13 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   return (
     <>
       <EditorFrameV2
-        chrome={chrome} locale={locale} t={t} mode={mode} onMode={setMode} activeTab={activeTab} onTab={pickTab}
+        chrome={ribbon} locale={locale} t={t} mode={mode} onMode={setMode} activeTab={activeTab} onTab={pickTab}
         undo={undo} redo={redo} banners={banners} canvasNotice={canvasNotice}
         canvas={canvas} canvasLabel={`${t('ed2.canvas')}: ${c.name}`} canvasSummary={msg(locale, chrome.canvasSummary)} onCanvasKeyDown={onCanvasKeyDown}
         panes={panes} pane={pane} onPane={openPane} paneWidth={paneWidth} onPaneWidth={w => prefs.setPane(typeId, { width: w ?? undefined })}
         anchors={anchors}
         status={{ hint: msg(locale, chrome.status.hint), hintTone: chrome.status.tone, report, impact: impactNode, facts, units: t(`units.${prefsState.display.units}` as 'units.mm') }}
-        interacting={interacting} focusMode={focusMode} readOnly={readOnly} overlayPane={overlayPane}
+        interacting={interacting} focusMode={focusMode} onExitFocus={() => setFocusMode(false)} readOnly={readOnly} overlayPane={overlayPane}
         secondary={secondary ? { title: c.name, onClose: secondary.onClose } : undefined} splitKey={key} hostOnly={hostOnly}
       />
       <Dialog open={dialog === 'rename'} onClose={() => setDialog(null)} title={t('ed2.dlg.rename')} closeLabel={t('c.close')}>

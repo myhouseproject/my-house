@@ -31,6 +31,7 @@ function shallow<P>(C: (p: P) => ReactNode, props: P) {
     useRef: <T,>(v: T) => slot(() => ({ current: v }))[1], useId: () => slot(() => `:s${i}:`)[1],
     useMemo: <T,>(f: () => T) => f(), useCallback: <T,>(f: T) => f, useEffect: () => undefined, useLayoutEffect: () => undefined,
     useContext: (c: { _currentValue: unknown }) => c._currentValue,
+    useSyncExternalStore: <T,>(_s: unknown, get: () => T) => get(),
   };
   function render() { i = 0; const prev = internals.ReactCurrentDispatcher.current; internals.ReactCurrentDispatcher.current = dispatcher; try { tree = C(current); } finally { internals.ReactCurrentDispatcher.current = prev; } }
   render();
@@ -94,11 +95,11 @@ describe('ribbon', () => {
     { id: 'check', label: 'Check', commands: [{ id: 'fp.rules', label: 'Check regulations', icon, disabled: { reason: 'Draw a room first.' } }] },
   ];
   const props = (o: Partial<Parameters<typeof RibbonV2>[0]> = {}) => ({
-    tabs, activeTab: 'draw', onTab: () => undefined, locale: 'en' as const, mode: 'basic' as const, onMode: () => undefined,
+    tabs, activeTab: 'draw', onTab: () => undefined, locale: 'en' as const,
     undo: { run: () => undefined }, redo: { run: () => undefined, reason: 'Nothing to redo in this part.' },
-    labels: { ribbon: 'Ribbon', tabs: 'Ribbon tabs', mode: 'Working mode', basic: 'Basic', pro: 'Pro', undo: 'Undo', redo: 'Redo', undoRedo: 'Undo and redo' }, ...o,
+    labels: { ribbon: 'Ribbon', tabs: 'Ribbon tabs', undo: 'Undo', redo: 'Redo', undoRedo: 'Undo and redo', collapse: 'Collapse the ribbon', expand: 'Show the ribbon' }, ...o,
   });
-  it('tablist + tabpanel + labelled toolbar; tools pressed with letters; Undo / Redo; Basic | Pro radiogroup', () => {
+  it('tablist + tabpanel + labelled toolbar; tools pressed with letters; Undo / Redo (Basic | Pro lives in the View tab)', () => {
     const h = html(<RibbonV2 {...props()} />);
     expect(h).toContain('role="tablist"'); expect(h).toContain('aria-label="Ribbon tabs"');
     expect(h).toMatch(/role="tab" aria-selected="true"[^>]*>Draw</);
@@ -106,23 +107,20 @@ describe('ribbon', () => {
     expect(h).toMatch(/data-testid="rcmd-select"[^>]*aria-pressed="true"[^>]*aria-keyshortcuts="V"/);
     expect(h).toContain('data-testid="rcmd-more"'); expect(h).toContain('aria-haspopup="menu"');
     expect(h).toMatch(/data-testid="rcmd-redo"[^>]*aria-disabled="true"/); expect(h).toContain('Nothing to redo in this part.');
-    expect(h).toContain('role="radiogroup"'); expect(h).toMatch(/role="radio" aria-checked="true"[^>]*>Basic/);
+    expect(h).not.toContain('role="radiogroup"');
   });
-  it('host-canvas density: tabs, commands, Undo / Redo and Basic | Pro share ONE ribbon row (tablist before its tabpanel)', () => {
+  it('Office / Fabric layout: a tab row (Undo / Redo, then the tabs) over ONE command row', () => {
     const h = html(<RibbonV2 {...props()} />);
+    expect(h.match(/class="ev2-ribbon__tabs"/g)).toHaveLength(1);
     expect(h.match(/class="ev2-ribbon__bar"/g)).toHaveLength(1);
-    const bar = h.slice(h.indexOf('ev2-ribbon__bar'));
-    const at = (needle: string) => { const i = bar.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i; };
+    const at = (needle: string) => { const i = h.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i; };
+    expect(at('data-testid="rcmd-undo"')).toBeLessThan(at('role="tablist"'));
     expect(at('role="tablist"')).toBeLessThan(at('role="tabpanel"'));
-    expect(at('role="tabpanel"')).toBeLessThan(at('data-testid="rcmd-undo"'));
-    expect(at('data-testid="rcmd-undo"')).toBeLessThan(at('role="radiogroup"'));
-    expect(h).not.toContain('ev2-ribbon__tabs');
   });
-  it('m-n: no tabs and no trailing command → one slim row (Undo / Redo + Basic | Pro), no empty command band', () => {
+  it('no tabs and no trailing command → only the tab row with Undo / Redo, no empty command band', () => {
     const h = html(<RibbonV2 {...props({ tabs: [] })} />);
-    expect(h).toContain('is-slim');
     expect(h).not.toContain('ev2-ribbon__row');
-    expect(h).toContain('data-testid="rcmd-undo"'); expect(h).toContain('role="radiogroup"');
+    expect(h).toContain('data-testid="rcmd-undo"');
   });
   it('a disabled command keeps focus and carries its reason (tooltip + description)', () => {
     const h = html(<RibbonV2 {...props({ activeTab: 'check' })} />);

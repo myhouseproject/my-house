@@ -9,7 +9,7 @@
 // drawing area (the canvas region outside the on-object toolbar and the view bar).
 import { useEffect, useId, useRef, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { EditorChrome, PaneId, StatusTone } from '../../../sdk/chrome';
-import { IconButton, I, LAYOUT, cx } from '../../../sdk/ui/kit';
+import { Icon, IconButton, I, LAYOUT, cx } from '../../../sdk/ui/kit';
 import type { T } from '../../i18n';
 import { RibbonV2 } from './RibbonV2';
 import { ObjectToolbarLayer, type AnchorSource } from './ObjectToolbarLayer';
@@ -51,6 +51,8 @@ export interface EditorFrameV2Props {
   /** True between frame.beginInteraction and endInteraction: the on-object toolbar hides. */
   interacting: boolean;
   focusMode: boolean;
+  /** Full screen: a visible way back (Esc does the same). */
+  onExitFocus?(): void;
   readOnly: boolean;
   /** Below 1024 px the pane overlays the canvas. */
   overlayPane: boolean;
@@ -170,8 +172,8 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
           if (e.defaultPrevented) focusCanvas();
         }}>
         <RibbonV2 tabs={chrome.tabs} activeTab={p.activeTab} onTab={p.onTab} trailing={chrome.trailing} locale={locale}
-          mode={p.mode} onMode={p.onMode} undo={p.undo} redo={p.redo}
-          labels={{ ribbon: t('ed2.ribbon'), tabs: t('ed2.ribbonTabs'), mode: t('ed2.mode'), basic: t('ed2.basic'), pro: t('ed2.pro'), undo: t('ed2.undo'), redo: t('ed2.redo'), undoRedo: t('ed2.undoRedo') }} />
+          undo={p.undo} redo={p.redo}
+          labels={{ ribbon: t('ed2.ribbon'), tabs: t('ed2.ribbonTabs'), undo: t('ed2.undo'), redo: t('ed2.redo'), undoRedo: t('ed2.undoRedo'), collapse: t('ed2.ribbonCollapse'), expand: t('ed2.ribbonExpand') }} />
         </div>
       )}
       {p.banners}
@@ -188,6 +190,7 @@ export function EditorFrameV2(p: EditorFrameV2Props) {
           <span id={summaryId} className="ds-sr">{p.canvasSummary}</span>
           {p.canvas}
           {p.canvasNotice && !p.focusMode && <div className="ev2-notice">{p.canvasNotice}</div>}
+          {p.focusMode && p.onExitFocus && <button type="button" className="ds-btn ev2-exitfull" data-testid="exit-full" onClick={p.onExitFocus}><Icon d={I.close} size={16} />{t('ed2.exitFull')}</button>}
           {chrome.objectToolbar && !p.interacting && (
             <ObjectToolbarLayer toolbar={chrome.objectToolbar} anchors={p.anchors} locale={locale} moreLabel={t('ed2.more')} onEscape={focusCanvas} />
           )}

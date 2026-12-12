@@ -111,6 +111,20 @@ export function stateLabel(t: ReturnType<typeof useShell>['t'], s: PartStateInfo
 }
 
 // ---------- left rail ----------
+const RAIL_KEY = 'myhouse.railOpen';
+const railSubs = new Set<() => void>();
+type RailPref = boolean | null;
+const readRail = (): RailPref => { try { const v = localStorage.getItem(RAIL_KEY); return v === '1' ? true : v === '0' ? false : null; } catch { return null; } };
+let railPref = readRail();
+const setRailPref = (v: boolean) => { railPref = v; try { localStorage.setItem(RAIL_KEY, v ? '1' : '0'); } catch { /* private mode */ } railSubs.forEach(f => f()); };
+/** Sidebar expanded (labelled) or collapsed to icons. Until the user picks, pages show it expanded and editors
+ *  collapsed (the canvas needs the room); once picked, the choice holds everywhere, kept on this device. */
+export function useRailOpen(editor: boolean): [boolean, (v: boolean) => void] {
+  const v = useSyncExternalStore(f => { railSubs.add(f); return () => railSubs.delete(f); }, () => railPref, () => null);
+  // no choice yet: expanded on pages of a wide window (below 1024 px the compact rail as before), collapsed in editors
+  const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 1024px)').matches : true;
+  return [v === null ? !editor && wide : v, setRailPref];
+}
 /** The sidebar's one rule (usability round 1, 2026-12-11): it shows WHAT you work on – Home, Workspaces and, beneath
  *  Workspaces, the open workspace with ALL its items by name, in a stable order. It never adds, drops or reorders items
  *  by itself (the old "5 recently opened parts" list did, and first-time testers lost track). What you DO with an item
@@ -120,8 +134,43 @@ export function stateLabel(t: ReturnType<typeof useShell>['t'], s: PartStateInfo
 export function railItems(cur: { components: Record<string, { component: Component }> } | null | undefined): Component[] {
   if (!cur) return [];
   const order = (typeId: string) => PART_GROUPS.indexOf(partGroup(typeId));
-  return Object.values(cur.components).map(c => c.component).filter(c => !c.lifecycle.deleted)
+  const sorted = Object.values(cur.components).map(c => c.component).filter(c => !c.lifecycle.deleted)
     .sort((a, b) => order(a.type.id) - order(b.type.id) || a.name.localeCompare(b.name));
+  // members of a set (a bathroom set's tiles, furniture, lighting, plumbing) follow their set
+  const own = railMembers(cur);
+  const memberIds = new Set([...own.values()].flat());
+  const out: Component[] = [];
+  for (const c of sorted) {
+    if (memberIds.has(c.id)) continue;
+    out.push(c);
+    for (const m of own.get(c.id) ?? []) { const mc = sorted.find(x => x.id === m); if (mc && !out.includes(mc)) out.push(mc); }
+  }
+  return out.concat(sorted.filter(c => !out.includes(c)));
+}
+
+/** Owner feedback 2026-12-12 ("several items show the same drawing"): an item whose data lists `members` (the
+ *  bathroom set: tiles, furniture, lighting, plumbing – each its own item) is a SET. The sidebar shows its members
+ *  folded beneath it, so the workspace reads as one bathroom set, not five near-identical plans. Generic: any part
+ *  file with a `members` map of item ids. Returns set id → member ids (existing, not deleted, not the set itself). */
+export function railMembers(cur: { components: Record<string, { component: Component; parts?: Record<string, unknown> }> }): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { component: c, parts } of Object.values(cur.components)) {
+    if (c.lifecycle.deleted || !parts) continue;
+    for (const p of Object.values(parts)) {
+      const m = (p as { members?: unknown } | null)?.members;
+      if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+      const ids = Object.values(m as Record<string, unknown>).filter((x): x is string => typeof x === 'string' && x !== c.id && !!cur.components[x] && !cur.components[x].component.lifecycle.deleted);
+      if (ids.length) out.set(c.id, [...new Set([...(out.get(c.id) ?? []), ...ids])]);
+    }
+  }
+  // a member listed by two sets (two fit-outs sharing a room sheet) belongs to the first set only
+  const taken = new Set<string>();
+  for (const id of [...out.keys()].sort()) {
+    const ms = out.get(id)!.filter(m => !taken.has(m) && !out.has(m));
+    ms.forEach(m => taken.add(m));
+    if (ms.length) out.set(id, ms); else out.delete(id);
+  }
+  return out;
 }
 
 export function Rail() {
@@ -129,38 +178,35 @@ export function Rail() {
   const active = railKey(route);
   const cur = snap.current;
   const items = railItems(cur);
+  const members = cur ? railMembers(cur) : new Map<string, string[]>();
+  // a set's members are folded; they unfold while one of them is open, and the fold button toggles them
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const openId = route.page === 'component' ? route.id : '';
+  const openSets = new Set([...members.entries()].filter(([id, ms]) => folded[id] === false || (folded[id] === undefined && (ms.includes(openId))) ).map(([id]) => id));
+  const ownerOf = (id: string) => [...members.entries()].find(([, ms]) => ms.includes(id))?.[0];
+  // the rows on screen (folded members left out): Alt 1…5 and their hints count these
+  const visible = items.filter(c => { const o = ownerOf(c.id); return !o || openSets.has(o); });
   const { switchTo, promptEl } = useOpenParts();
   const [ctx, setCtx] = useState<{ id: string; name: string; x: number; y: number; el: HTMLElement } | null>(null);
-  const [peek, setPeek] = useState(false);
+  const [peek, setPeek] = useRailOpen(route.page === 'component');
   const navRef = useRef<HTMLElement>(null);
-  const go = (id: string) => { setPeek(false); if (cur) switchTo(cur.workspace.id, id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {}); };
+  const go = (id: string) => { if (cur) switchTo(cur.workspace.id, id, route.page === 'component' && route.params.pane ? { pane: route.params.pane } : {}); };
 
-  // the over-the-canvas sidebar closes on navigation, Escape and a click outside
-  useEffect(() => { setPeek(false); }, [route.page, route.page === 'component' ? route.id : '', route.page === 'workspace' ? route.ws : '']); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!peek) return;
-    // a click outside only closes the sidebar (it must not also place a wall point on the canvas); menus portaled
-    // to the body (the item context menu) count as inside
-    const inside = (n: Node) => !!navRef.current?.contains(n) || !!(n as Element).closest?.('.sh-popmenu');
-    const out = (e: MouseEvent) => { if (!inside(e.target as Node)) { e.preventDefault(); e.stopPropagation(); setPeek(false); } };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setPeek(false); navRef.current?.querySelector<HTMLElement>('[data-testid="rail-expand"]')?.focus(); } };
-    addEventListener('pointerdown', out, true); addEventListener('mousedown', out, true); addEventListener('keydown', key, true);
-    return () => { removeEventListener('pointerdown', out, true); removeEventListener('mousedown', out, true); removeEventListener('keydown', key, true); };
-  }, [peek]);
-
+  // owner feedback 2026-12-12: the expanded sidebar STAYS expanded (it is docked beside the canvas, not over it) until
+  // the collapse button is pressed – clicking an item, the canvas or navigating keeps it open. Kept on this device.
   // Alt 1…5 opens the first five items of the open workspace
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^[1-5]$/.test(e.key)) {
-        const it = items[Number(e.key) - 1];
+        const it = visible[Number(e.key) - 1];
         if (it) { e.preventDefault(); go(it.id); }
       }
     };
     addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey);
   });
 
-  const item = (key: string, icon: ReactNode, label: string, to: string, testid: string, extra?: { sub?: boolean; keys?: string; onClick?: (e: React.MouseEvent) => void; onContextMenu?: (e: React.MouseEvent<HTMLAnchorElement>) => void; badge?: ReactNode; sr?: string }) => (
-    <a key={key} href={to} className={cx('sh-rail__item', extra?.sub && 'sh-rail__sub', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} title={extra?.keys ? `${label} (${extra.keys.replace('+', ' ')})` : label} aria-keyshortcuts={extra?.keys}
+  const item = (key: string, icon: ReactNode, label: string, to: string, testid: string, extra?: { sub?: boolean; member?: boolean; keys?: string; onClick?: (e: React.MouseEvent) => void; onContextMenu?: (e: React.MouseEvent<HTMLAnchorElement>) => void; badge?: ReactNode; sr?: string }) => (
+    <a key={key} href={to} className={cx('sh-rail__item', extra?.sub && 'sh-rail__sub', extra?.member && 'sh-rail__member', active === key && 'is-active')} aria-current={active === key ? 'page' : undefined} data-testid={testid} title={extra?.keys ? `${label} (${extra.keys.replace('+', ' ')})` : label} aria-keyshortcuts={extra?.keys}
       onClick={extra?.onClick} onContextMenu={extra?.onContextMenu}>
       <span className="sh-rail__icon">{icon}{extra?.badge}</span>
       <span className="sh-rail__label">{label}</span>
@@ -170,10 +216,10 @@ export function Rail() {
   const plain = (e: React.MouseEvent) => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey;
   return (
     <nav ref={navRef} className={cx('sh-rail', peek && 'is-peek')} aria-label={t('rail.main')} data-f6-region="rail">
+      {/* an icon only (Fabric / Office style «), the words stay as the accessible name and tooltip */}
       <button type="button" className="sh-rail__item sh-rail__expand" data-testid="rail-expand" aria-expanded={peek}
-        title={peek ? t('rail.hideNames') : t('rail.showNames')} onClick={() => setPeek(p => !p)}>
+        aria-label={peek ? t('rail.hideNames') : t('rail.showNames')} title={peek ? t('rail.hideNames') : t('rail.showNames')} onClick={() => setPeek(!peek)}>
         <span className="sh-rail__icon"><Icon d={peek ? I.chevronLeft : I.list} size={20} /></span>
-        <span className="sh-rail__label">{peek ? t('rail.hideNames') : t('rail.showNames')}</span>
       </button>
       {item('home', <Icon d={I.home} size={20} />, t('shell.home'), href(R.home()), 'rail-home')}
       {item('projects', <Icon d={I.browse} size={20} />, t('shell.projects'), href(R.projects()), 'rail-projects')}
@@ -182,11 +228,15 @@ export function Rail() {
           {item('project', <Icon d={I.workspaces} size={20} />, cur.workspace.name, href(R.ws(cur.workspace.id)), 'rail-project', { sr: `, ${t('rail.project')}` })}
           {items.map(c => {
             const key = 'part:' + c.id;
+            const setOf = ownerOf(c.id);
+            if (setOf && !openSets.has(setOf)) return null;
+            const ms = members.get(c.id);
             const st = partState(snap.statuses[c.id], snap.problems, c.id);
-            const n = items.indexOf(c) + 1;
-            return item(key, <TypeIcon typeId={c.type.id} size={20} />, c.name, href(R.component(cur.workspace.id, c.id)), `rail-part-${c.id}`, {
+            const n = visible.indexOf(c) + 1;
+            const link = item(key, <TypeIcon typeId={c.type.id} size={20} />, c.name, href(R.component(cur.workspace.id, c.id)), `rail-part-${c.id}`, {
               keys: n <= 5 ? `Alt+${n}` : undefined,
               sub: true,
+              member: !!setOf,
               badge: st.state === 'to-fix' ? <span className="ds-badge" aria-hidden="true">{st.n}</span> : undefined,
               sr: st.state === 'to-fix' ? `, ${stateLabel(t, st)}` : undefined,
               onClick: e => { if (plain(e)) { e.preventDefault(); go(c.id); } },
@@ -196,6 +246,18 @@ export function Rail() {
                 setCtx({ id: c.id, name: c.name, x: e.clientX || r.right, y: e.clientY || r.top, el: e.currentTarget });
               },
             });
+            if (!ms) return link;
+            const open = openSets.has(c.id);
+            return (
+              <div key={key} className="sh-rail__set">
+                {link}
+                <button type="button" className="sh-rail__fold" data-testid={`rail-fold-${c.id}`} aria-expanded={open}
+                  aria-label={t(open ? 'rail.hideParts' : 'rail.showParts', { name: c.name, n: ms.length })} title={t(open ? 'rail.hideParts' : 'rail.showParts', { name: c.name, n: ms.length })}
+                  onClick={() => setFolded(f => ({ ...f, [c.id]: open }))}>
+                  <Icon d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} size={14} />
+                </button>
+              </div>
+            );
           })}
           {item('new-item', <Icon d={I.create} size={20} />, t('rail.newItem'), href(R.create(cur.workspace.id)), 'rail-new-item', { sub: true })}
         </div>
