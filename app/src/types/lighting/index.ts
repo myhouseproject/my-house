@@ -3,7 +3,7 @@
 // circuits with load; electrical plan with PN-EN 60617-style symbols and a generated legend; furniture service
 // requests shown as hollow "?" and resolved by placing a real point.
 import { definePart, definePlugin, input, output } from '../../sdk';
-import { commands } from './commands';
+import { bodies, commands } from './commands';
 import { checks, measures, outputs } from './compute';
 import { ICON, LightingPart, PART, TYPE_ID, emptyPart } from './model';
 
@@ -37,6 +37,7 @@ const plugin = definePlugin({
   },
   definition: { parts: { [PART]: definePart(LightingPart, 1) }, create: () => ({ [PART]: emptyPart() }) },
   outputs, commands, checks, measures,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });

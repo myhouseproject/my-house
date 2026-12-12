@@ -16,6 +16,7 @@ describe('a new storey joins the room tables and 3D models (usability round 5)',
     expect(cmds.map(c => `${c.target}:${JSON.stringify((c.payload as { connector: unknown }).connector)}`)).toEqual([
       'w/rs:{"id":"c-rooms-f","target":{"port":"rooms"},"source":{"component":"f","port":"rooms"},"policy":"live"}',
       'w/bm:{"id":"c-levels-f","target":{"port":"levels"},"source":{"component":"f","port":"level"},"policy":"live"}',
+      'w/f:{"id":"c-wallTypes-g","target":{"port":"wallTypes"},"source":{"component":"g","port":"types"},"policy":"live"}',
     ]);
   });
 
@@ -34,6 +35,16 @@ describe('a new storey joins the room tables and 3D models (usability round 5)',
 
   it('…but not when the house already has a floor plan (adding a storey above)', () => {
     const project = { components: { g: comp('g', 'myhouse.floorplan'), f: comp('f', 'myhouse.floorplan'), site: comp('site', 'myhouse.site') } } as never;
-    expect(storeyLinkCommands(project, 'myhouse.floorplan', 'f', 'w')).toEqual([]);
+    // only the wall types: the new storey reads them from the floor plan below (one owner)
+    expect(storeyLinkCommands(project, 'myhouse.floorplan', 'f', 'w').map(c => c.target + ':' + (c.payload as { connector: { target: { port: string } } }).connector.target.port)).toEqual(['w/f:wallTypes']);
+  });
+
+  it('wall types come from the lowest house plan, never from a room\'s own floor plan', () => {
+    const own = { ...comp('bath', 'myhouse.bathroom'), component: { ...comp('bath', 'myhouse.bathroom').component, settings: { 'myhouse.room': { kind: 'bathroom', plan: 'bp' } } } };
+    const up = (id: string, e: number) => ({ ...comp(id, 'myhouse.floorplan'), component: { ...comp(id, 'myhouse.floorplan').component, settings: { elevation: e } } });
+    const project = { components: { bp: comp('bp', 'myhouse.floorplan'), bath: own, f1: up('f1', 3000), g: up('g', 0), f2: up('f2', 6000) } } as never;
+    const c = storeyLinkCommands(project, 'myhouse.floorplan', 'f2', 'w').find(x => x.label === 'Share the wall types')!;
+    expect((c.payload as { connector: { source: { component: string } } }).connector.source.component).toBe('g');
+    expect(storeyLinkCommands({ components: { bp: comp('bp', 'myhouse.floorplan'), bath: own } } as never, 'myhouse.floorplan', 'n', 'w')).toEqual([]);
   });
 });

@@ -43,7 +43,21 @@ export function storeyLinkCommands(project: ProjectState | undefined, planType: 
       out.push({ type: 'core.connect', target: `${ws}/${cid}`, label: 'Use the floor plan', payload: { connector: { id, target: { port }, source: { component: newPlan, port: srcPort }, policy: 'live' } } as unknown as Json });
     }
   }
+  out.push(...sharedWallTypes(comps, isPlan, newPlan, ws));
   return out;
+}
+
+/** One owner of the wall types (owner rule 2026-12-12): a new storey reads them from the lowest floor plan of the house
+ *  (a room's own floor plan never counts), so a wall type is defined once and edited in one place. */
+function sharedWallTypes(comps: ProjectState['components'], isPlan: (id: string) => boolean, newPlan: string, ws: string) {
+  const own = new Set(Object.values(comps).map(c => (c.component.settings?.['myhouse.room'] as { plan?: string } | undefined)?.plan).filter(Boolean));
+  const elev = (id: string) => { const e = comps[id]?.component.settings?.elevation; return typeof e === 'number' ? e : 0; };
+  const plans = Object.keys(comps).filter(id => id !== newPlan && isPlan(id) && !own.has(id)).sort((a, b) => elev(a) - elev(b) || a.localeCompare(b));
+  if (!plans.length || own.has(newPlan) || comps[newPlan]?.component.connectors.some(k => k.target.port === 'wallTypes')) return [];
+  // the root: the lowest plan, or the plan it already reads its wall types from
+  const fed = comps[plans[0]]?.component.connectors.find(k => k.target.port === 'wallTypes' && isPlan(idOf(k.source.component)));
+  const root = fed ? idOf(fed.source.component) : plans[0];
+  return [{ type: 'core.connect', target: `${ws}/${newPlan}`, label: 'Share the wall types', payload: { connector: { id: `c-wallTypes-${root}`, target: { port: 'wallTypes' }, source: { component: root, port: 'types' }, policy: 'live' } } as unknown as Json }];
 }
 
 /** Consumer type → [input port, floor plan output port, skip when this other port is already fed]. */

@@ -2,7 +2,7 @@
 // typed offset from a named corner, mounting height), clearance zones, checks (D-CEILING, D-ART-*, door swings,
 // clashes) and service requests consumed by Lighting and Plumbing.
 import { definePart, definePlugin, input, output } from '../../sdk';
-import { commands } from './commands';
+import { bodies, commands } from './commands';
 import { checks, outputs } from './compute';
 import { FurnishingPart, ICON, PART, TYPE_ID, emptyPart } from './model';
 
@@ -37,6 +37,7 @@ const plugin = definePlugin({
     create: () => ({ [PART]: emptyPart() }),
   },
   outputs, commands, checks,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts), loaded with the editor or right after a workspace opens
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });

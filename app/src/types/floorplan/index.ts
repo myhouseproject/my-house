@@ -7,7 +7,7 @@ import { defaultTypes } from './library';
 
 const plugin = definePlugin({
   manifest: {
-    id: 'myhouse.floorplan', version: '1.0.0',
+    id: 'myhouse.floorplan', version: '1.1.0',
     name: { pl: 'Rzut kondygnacji', en: 'Floor plan' },
     description: { pl: 'Ściany (typy warstwowe), otwory, pomieszczenia, wymiary sterujące, stropy, dach i schody jednej kondygnacji. Edycja przeciąganiem albo wpisaniem wymiaru; wartości zmierzone stawiają opór.', en: 'Walls (layered types), openings, rooms, driving dimensions and annotations of one level. Edit by dragging or typing a dimension; measured values resist.' },
     category: 'building', icon: ICON,
@@ -28,7 +28,7 @@ const plugin = definePlugin({
         // usability round 3: furniture, fixtures and kitchen units drawn on the plan (editor and 'drawing' only, no cycle)
         input('placements', 'PlacementSet', '0..n', { pl: 'Wyposażenie', en: 'Furniture and fixtures' }),
       ],
-      outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Walls and openings' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }), output('drawing', 'Drawing2D', { pl: 'Rzut – rysunek', en: 'Plan – drawing' })],
+      outputs: [output('level', 'Geometry.Level', { pl: 'Geometria kondygnacji', en: 'Walls and openings' }), output('rooms', 'RoomSet', { pl: 'Pomieszczenia', en: 'Rooms' }), output('types', 'TypeLibrary', { pl: 'Typy ścian', en: 'Wall types' }), output('drawing', 'Drawing2D', { pl: 'Rzut – rysunek', en: 'Plan – drawing' })],
     },
     suggestedSources: [{ port: 'measurements', fromType: 'myhouse.survey', fromPort: 'measurements' }, { port: 'underlay', fromType: 'myhouse.underlay', fromPort: 'underlay' }, { port: 'site', fromType: 'myhouse.site', fromPort: 'site' }, { port: 'siteFeatures', fromType: 'myhouse.surroundings', fromPort: 'features' }, { port: 'building', fromType: 'myhouse.model', fromPort: 'building' }],
     capabilities: ['editor2d', 'compute'], maturity: 'basic',

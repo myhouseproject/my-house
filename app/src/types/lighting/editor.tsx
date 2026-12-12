@@ -3,6 +3,7 @@
 // canvas / Catalog / List / Properties of the interiors kit. Dropping a switch onto a light links them; the
 // keyboard alternative is the "Switches these lights" checkboxes in Properties.
 import { useMemo, useState } from 'react';
+import './commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
 import { Button, Checkbox, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';

@@ -15,7 +15,7 @@ const FN: Record<string, 'structure' | 'insulation' | 'finish' | 'membrane' | 'o
 /** TypeLibrary@1 payload of the default library (+ nominal/structural sizes as additive fields). */
 export function typeLibrary(wallTypes: WallTypeP[] = defaultTypes() as unknown as WallTypeP[]) {
   return {
-    wallTypes: wallTypes.map(t => ({ id: t.id, name: t.name, layers: t.layers.filter(l => l.thickness.value > 0).map(l => ({ material: l.material, thickness_mm: l.thickness.value, function: FN[l.fn] })) })),
+    wallTypes: wallTypes.map(t => ({ id: t.id, name: t.name, priority: t.priority, layers: t.layers.filter(l => l.thickness.value > 0).map(l => ({ material: l.material, thickness_mm: l.thickness.value, function: FN[l.fn] })) })),
     slabTypes: DEFAULT_SLAB_TYPES.map(t => ({ id: t.id, name: t.name, layers: t.layers.map(l => ({ material: l.material, thickness_mm: l.thickness_mm, function: FN[l.fn] })) })),
     openingTypes: DEFAULT_OPENING_TYPES.map(o => ({ id: o.id, kind: o.kind, width_mm: o.structural.width_mm, height_mm: o.structural.height_mm, nominal: o.nominal, structural: o.structural, name: o.name })),
   };

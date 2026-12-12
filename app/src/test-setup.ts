@@ -7,3 +7,5 @@ import './types/model/commands.impl';
 import './types/underlay/commands.impl';
 import './types/library/commands.impl';
 import './types/sheet/commands.impl';
+import './types/lighting/commands.impl';
+import './types/furnishing/commands.impl';
