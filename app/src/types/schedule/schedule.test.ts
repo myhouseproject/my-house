@@ -264,3 +264,13 @@ describe('open-plan spaces (rebuild bug 6 follow-up)', () => {
     expect(k.has('R3')).toBe(false);
   });
 });
+
+describe('rooms from several floor plans (usability round 3)', () => {
+  it('lists the rooms of every connected plan in one table, total included', async () => {
+    const rooms = (await import('./fixture-rooms.json')).default as { rooms: { urn: string }[] };
+    const other = { ...rooms, rooms: rooms.rooms.map(r => ({ ...r, urn: r.urn.replace(/^[^#]*/, 'demo/bath-walls') })) };
+    const one = run(emptySchedule(), { rooms: [{ connectorId: 'a', payload: rooms }] }).table;
+    const two = run(emptySchedule(), { rooms: [{ connectorId: 'a', payload: rooms }, { connectorId: 'b', payload: other }] }).table;
+    expect(two.rows.length).toBe(one.rows.length * 2);
+  });
+});

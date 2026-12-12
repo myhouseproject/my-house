@@ -120,9 +120,9 @@ export const outputs: Record<string, OutputDef> = {
         ...lr.units.filter(solid).map(x => {
           const c = onWall(lr.wall!, (x.u0 + x.u1) / 2, x.depth / 2);
           return { urn: urnOf(ctx, x.unit.id), product: `kitchen:${x.unit.type}-${Math.round(x.unit.width)}`, room: lr.room!.urn, transform: { x_mm: c[0], y_mm: c[1], z_mm: x.z0, rotDeg: r1(((Math.atan2(lr.wall!.n[1], lr.wall!.n[0]) * 180) / Math.PI - 90 + 360) % 360) }, ...(x.row === 'base' ? { clearance_mm: a.s.clearanceFront } : {}), status: 'project' as const,
-            id: x.unit.id, label: x.unit.label ?? UNIT_LABEL[x.unit.type].pl, category: 'kitchen', mount: x.row === 'upper' ? 'wall' : 'floor', size_mm: { w: x.unit.width, d: x.depth, h: r1(x.z1 - x.z0) }, footprint: x.footprint, host: { surface: lr.wall!.surface, u_mm: r1((x.u0 + x.u1) / 2), from: 'start', gap_mm: 0 } };
+            id: x.unit.id, label: x.unit.label ?? UNIT_LABEL[x.unit.type].en, category: 'kitchen', mount: x.row === 'upper' ? 'wall' : 'floor', size_mm: { w: x.unit.width, d: x.depth, h: r1(x.z1 - x.z0) }, footprint: x.footprint, host: { surface: lr.wall!.surface, u_mm: r1((x.u0 + x.u1) / 2), from: 'start', gap_mm: 0 } };
         }),
-        ...lr.worktops.map((wt, i) => { const c = onWall(lr.wall!, (wt.u0 + wt.u1) / 2, 300); return { urn: urnOf(ctx, `${lr.run.id}.worktop${i + 1}`), product: 'kitchen:worktop', room: lr.room!.urn, transform: { x_mm: c[0], y_mm: c[1], z_mm: a.s.plinth + a.s.body, rotDeg: 0 }, status: 'project' as const, id: `${lr.run.id}.worktop${i + 1}`, label: 'Blat', category: 'kitchen', mount: 'floor', size_mm: { w: r1(wt.u1 - wt.u0), d: 600, h: a.s.worktop }, footprint: wt.footprint }; }),
+        ...lr.worktops.map((wt, i) => { const c = onWall(lr.wall!, (wt.u0 + wt.u1) / 2, 300); return { urn: urnOf(ctx, `${lr.run.id}.worktop${i + 1}`), product: 'kitchen:worktop', room: lr.room!.urn, transform: { x_mm: c[0], y_mm: c[1], z_mm: a.s.plinth + a.s.body, rotDeg: 0 }, status: 'project' as const, id: `${lr.run.id}.worktop${i + 1}`, label: 'Worktop', category: 'kitchen', mount: 'floor', size_mm: { w: r1(wt.u1 - wt.u0), d: 600, h: a.s.worktop }, footprint: wt.footprint }; }),
       ]);
       return { placements, status: 'project' };
     },
@@ -133,10 +133,10 @@ export const outputs: Record<string, OutputDef> = {
     compute(ctx, parts, inputs) {
       const a = analyze(part(parts), inputs); const by = new Map<string, LUnit[]>();
       for (const x of a.runs.flatMap(r => r.units.filter(solid))) { const k = `${x.unit.type}-${Math.round(x.unit.width)}`; by.set(k, [...(by.get(k) ?? []), x]); }
-      const lines = [...by.entries()].sort((p, q) => p[0].localeCompare(q[0])).map(([k, xs]) => ({ id: `kit.${k}`, item: `${UNIT_LABEL[xs[0].unit.type].pl} ${Math.round(xs[0].unit.width)}`, unit: 'pcs' as 'pcs' | 'm', qty: xs.length, scope: xs.map(x => urnOf(ctx, x.unit.id)), status: 'project' as const, derivation: `${xs.length} szt.` }));
+      const lines = [...by.entries()].sort((p, q) => p[0].localeCompare(q[0])).map(([k, xs]) => ({ id: `kit.${k}`, item: `${UNIT_LABEL[xs[0].unit.type].en} ${Math.round(xs[0].unit.width)}`, unit: 'pcs' as 'pcs' | 'm', qty: xs.length, scope: xs.map(x => urnOf(ctx, x.unit.id)), status: 'project' as const, derivation: `${xs.length} pcs` }));
       const wt = a.runs.flatMap(r => r.worktops.map(w => w.u1 - w.u0)); const plinth = a.runs.flatMap(r => r.units.filter(x => x.row === 'base')).reduce((s, x) => s + x.unit.width, 0);
       if (wt.length) lines.push({ id: 'kit.worktop', item: `Blat ${a.s.worktop} mm`, unit: 'm' as const, qty: r1(wt.reduce((s, v) => s + v, 0) / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: wt.map(v => `${Math.round(v)} mm`).join(' + ') });
-      if (plinth) lines.push({ id: 'kit.plinth', item: `Cokół ${a.s.plinth} mm`, unit: 'm' as const, qty: r1(plinth / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: `suma szerokości szafek dolnych ${Math.round(plinth)} mm` });
+      if (plinth) lines.push({ id: 'kit.plinth', item: `Plinth ${a.s.plinth} mm`, unit: 'm' as const, qty: r1(plinth / 1000), scope: a.runs.map(r => urnOf(ctx, r.run.id)), status: 'project' as const, derivation: `total width of base units ${Math.round(plinth)} mm` });
       return { lines, status: 'project' };
     },
   },
@@ -168,8 +168,8 @@ export const outputs: Record<string, OutputDef> = {
     compute(ctx, parts, inputs) {
       const a = analyze(part(parts), inputs); const m = (v: number) => Math.round(v) / 1000;
       const nodes = a.runs.filter(r => r.placed).flatMap(lr => [
-        ...lr.units.filter(solid).map(x => ({ id: `kit-${x.unit.id}`, name: `${x.unit.id} ${UNIT_LABEL[x.unit.type].pl}`, layer: 'furniture', geometry: { kind: 'extrusion' as const, outline: x.footprint.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(lr.room!.elevation + x.z0), z1: m(lr.room!.elevation + x.z1) }, material: x.row === 'upper' ? 'kit-upper' : 'kit-base', pick: urnOf(ctx, x.unit.id), element: urnOf(ctx, x.unit.id), owner: ctx.componentId, level: lr.room!.level, kind: 'other' as const, status: 'project' as const })),
-        ...lr.worktops.map((wt, i) => ({ id: `kit-${lr.run.id}-wt${i + 1}`, name: 'Blat', layer: 'furniture', geometry: { kind: 'extrusion' as const, outline: wt.footprint.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(lr.room!.elevation + a.s.plinth + a.s.body), z1: m(lr.room!.elevation + a.s.plinth + a.s.body + a.s.worktop) }, material: 'kit-worktop', pick: urnOf(ctx, lr.run.id), owner: ctx.componentId, level: lr.room!.level, kind: 'other' as const })),
+        ...lr.units.filter(solid).map(x => ({ id: `kit-${x.unit.id}`, name: `${x.unit.id} ${UNIT_LABEL[x.unit.type].en}`, layer: 'furniture', geometry: { kind: 'extrusion' as const, outline: x.footprint.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(lr.room!.elevation + x.z0), z1: m(lr.room!.elevation + x.z1) }, material: x.row === 'upper' ? 'kit-upper' : 'kit-base', pick: urnOf(ctx, x.unit.id), element: urnOf(ctx, x.unit.id), owner: ctx.componentId, level: lr.room!.level, kind: 'other' as const, status: 'project' as const })),
+        ...lr.worktops.map((wt, i) => ({ id: `kit-${lr.run.id}-wt${i + 1}`, name: 'Worktop', layer: 'furniture', geometry: { kind: 'extrusion' as const, outline: wt.footprint.map(p => [m(p[0]), m(p[1])] as [number, number]), z0: m(lr.room!.elevation + a.s.plinth + a.s.body), z1: m(lr.room!.elevation + a.s.plinth + a.s.body + a.s.worktop) }, material: 'kit-worktop', pick: urnOf(ctx, lr.run.id), owner: ctx.componentId, level: lr.room!.level, kind: 'other' as const })),
       ]);
       return { units: 'm', nodes, materials: [{ id: 'kit-base', color: '#E7E5E4' }, { id: 'kit-upper', color: '#F5F5F4' }, { id: 'kit-worktop', color: '#A8A29E' }], status: 'project' };
     },

@@ -111,6 +111,7 @@ export function NewComponentSheet() {
     try {
       if (preset.ws && ws?.id !== preset.ws) await runtime.openWorkspace(preset.ws);
       const undoFrom = runtime.getSnapshot().undo.length;
+      const before = new Set(Object.keys(runtime.getSnapshot().current?.components ?? {}));
       const id: ComponentId = runtime.createComponent({ type, name: name.trim(), folder: folder || undefined });
       for (const [port, v] of Object.entries(choice)) {
         if (!v) continue;
@@ -119,6 +120,18 @@ export function NewComponentSheet() {
         const chk = runtime.canConnect(req);
         if (chk.ok) runtime.connect(req);
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
+      }
+      // usability round 3: an input that takes many sources and was left empty (a room table with several floor plans,
+      // none obvious) reads them all, so "Rooms and areas" lists every room instead of none
+      for (const p of plugin.manifest.ports.inputs) {
+        if (choice[p.name] || !/n$/.test(p.cardinality ?? '') || p.name !== 'rooms') continue;
+        if (plugin.manifest.ports.inputs.some(q => q.name === 'semantic') && choice.semantic) continue;
+        for (const c of candidates(p)) {
+          const [component, srcPort] = c.value.split('::');
+          if (live.find(l => l.component.id === component)?.component.type.id !== 'myhouse.floorplan') continue;
+          const req = { target: { component: id, port: p.name }, source: { component, port: srcPort } };
+          if (runtime.canConnect(req).ok) runtime.connect(req);
+        }
       }
       // usability round 2: when the workspace has no Catalog yet, an item that takes products gets one (with the basic
       // products) and uses it. With a Catalog present, the source picker above already offered it (and "None" stays None).
@@ -134,7 +147,10 @@ export function NewComponentSheet() {
         else toast({ text: `${t('new.notConnected')} ${connectReason(chk, locale)}`.trim(), tone: 'danger' });
       }
       rememberRecentItem(type);
-      toast({ text: t('new.created', { name: name.trim() }), action: { label: t('c.undo'), onClick: bindUndoSince(runtime, t, undoFrom) } });
+      // usability round 3: say which helper items came along (testers found a Catalog they never asked for)
+      const extra = Object.values(runtime.getSnapshot().current?.components ?? {})
+        .filter(c => c.component.id !== id && !before.has(c.component.id) && !c.component.lifecycle.deleted).map(c => c.component.name);
+      toast({ text: t('new.created', { name: name.trim() }) + (extra.length ? ` ${t('new.alsoAdded', { names: extra.join(', ') })}` : ''), action: { label: t('c.undo'), onClick: bindUndoSince(runtime, t, undoFrom) } });
       preset.onCreated?.(id);
       close();
       const wsId = preset.ws ?? runtime.getSnapshot().current?.workspace.id;

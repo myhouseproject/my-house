@@ -252,6 +252,13 @@ export function normalizeDef(raw: unknown): SchedulePart {
 }
 
 export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors: { port: string; component: string }[] = []): ScheduleResult {
+  // usability round 3: every connected floor plan's rooms (a flat plan plus a bathroom drawn on its own) – one table
+  const mergedRooms = (ins: typeof inputs): RoomSet | undefined => {
+    const all = inputPayloads<RoomSet>(ins, 'rooms');
+    if (all.length <= 1) return all[0];
+    const seen = new Set<string>();
+    return { ...all[0], rooms: all.flatMap(r => r.rooms ?? []).filter(r => !seen.has(r.urn) && !!seen.add(r.urn)) };
+  };
   const def = normalizeDef(defIn);
   const tpl = TEMPLATE_DEFS[def.template] ?? TEMPLATE_DEFS.rooms;
   const src = tpl.source ?? 'semantic';
@@ -263,12 +270,12 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
   let fallback: string | undefined;
   const products = () => inputPayloads<{ product?: ProductIn; products?: ProductIn[] }>(inputs, 'products').flatMap(p => productsOf(p as never) as unknown as ProductIn[]);
   if (src === 'semantic' || src === 'joinery') {
-    const sm = inputPayloads<SemanticModel>(inputs, 'semantic')[0], rs = inputPayloads<RoomSet>(inputs, 'rooms')[0];
+    const sm = inputPayloads<SemanticModel>(inputs, 'semantic')[0], rs = mergedRooms(inputs);
     tables = sm?.tables ?? (rs ? tablesFromRoomSet(rs) : {});
     fallback = sm ? srcComponent('semantic') : srcComponent('rooms');
     if (src === 'joinery') tables = { ...tables, Joinery: joineryRows(tables) };
   } else if (src === 'shopping') {
-    const sm = inputPayloads<SemanticModel>(inputs, 'semantic')[0], rs = inputPayloads<RoomSet>(inputs, 'rooms')[0];
+    const sm = inputPayloads<SemanticModel>(inputs, 'semantic')[0], rs = mergedRooms(inputs);
     const located = [
       ...inputPayloads<{ placements?: { urn: string; room: string }[] }>(inputs, 'placements').flatMap(p => p.placements ?? []),
       ...inputPayloads<{ points?: { urn: string; room: string }[] }>(inputs, 'points').flatMap(p => p.points ?? []),

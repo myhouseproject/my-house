@@ -282,7 +282,10 @@ export function planDrawing(parts: Readonly<Parts>, s: PlanSolution, o: PlanDraw
   }
 
   // ───── furniture and fixtures (from the fit-out items): thin outlines ─────
-  for (const f of o.furniture ?? []) tag(b.polygon('symbols', f.outline, { pen: 'thin', pick: f.urn, cat: 'furniture' }), `furniture:${f.urn}`);
+  for (const f of o.furniture ?? []) {
+    tag(b.polygon('symbols', f.outline, { pen: 'thin', pick: f.urn, cat: 'furniture' }), `furniture:${f.urn}`);
+    if (f.labelAt) tag(b.text('notes', f.labelAt, f.label, { size: 1.8, pick: f.urn, cat: 'furniture' }), `furniture:${f.urn}`);
+  }
 
   // ───── storey levels, north arrow, scale bar ─────
   const [X0, Y0, X1, Y1] = bx ?? [0, 0, 10000, 10000];
