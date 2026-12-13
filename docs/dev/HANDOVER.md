@@ -117,6 +117,8 @@ and merge). Read this together with `AGENTS.md`,
 
 ## How work is organised
 
+- **The backlog drives the work (owner decision 2026-12-13):** GitHub Issues, feature map #184, rules in AGENTS.md rule 8.
+  `docs/design/backlog-v2.csv` is frozen history.
 - **Stages and briefs:**
   - Each stage owns files (see the plan's ownership table); anything outside them is logged in
     `docs/dev/INTERFACE_REQUESTS.md`.
