@@ -9,13 +9,13 @@ import { ICON, LightingPart, PART, TYPE_ID, emptyPart } from './model';
 
 const plugin = definePlugin({
   manifest: {
-    id: TYPE_ID, version: '2.0.0',
+    id: TYPE_ID, version: '2.1.0',
     name: { pl: 'Światło i elektryka', en: 'Lighting & electrics' },
     description: { pl: 'Punkty świetlne, łączniki, gniazda, gniazda RTV i teleinformatyczne na ścianach z wysokościami od narożników; łączenia, obwody z mocą; rzut instalacji z legendą.', en: 'Light points, switches, sockets, TV and data outlets on walls with heights from named corners; switching, circuits with load; installation plan with legend.' },
     category: 'services', icon: ICON,
     ports: {
       inputs: [
-        input('rooms', 'RoomSet', '1', { pl: 'Pomieszczenia', en: 'Rooms' }),
+        input('rooms', 'RoomSet', '0..1', { pl: 'Pomieszczenia', en: 'Rooms' }),   // optional since 2.1.0: the electrical scheme works with no walls
         input('level', 'Geometry.Level', '0..1', { pl: 'Rzut kondygnacji', en: 'Floor plan level' }),
         input('surfaces', 'SurfaceSet', '0..1', { pl: 'Powierzchnie', en: 'Surfaces' }),
         input('levelDefs', 'LevelDefs', '0..1', { pl: 'Kondygnacje', en: 'Levels' }),

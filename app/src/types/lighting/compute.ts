@@ -83,7 +83,8 @@ export function analyze(part: LightingPart, inputs: ResolvedInputs | undefined):
   const findings: Finding[] = [];
   for (const x of points) {
     const name = `${KIND_LABEL[x.p.kind].pl} ${x.p.id}`, nameEn = `${KIND_LABEL[x.p.kind].en} ${x.p.id}`;
-    if (!x.placed) findings.push({ code: 'unplaced', severity: 'info', item: x.p.id, message: { pl: `${name}: brak pomieszczenia/ściany na wejściu`, en: `${nameEn}: room/wall not in the inputs` } });
+    if (!x.p.room) findings.push({ code: 'scheme-only', severity: 'info', item: x.p.id, message: { pl: `${name}: tylko na schemacie`, en: `${nameEn}: on the scheme only` } });
+    else if (!x.placed) findings.push({ code: 'unplaced', severity: 'info', item: x.p.id, message: { pl: `${name}: brak pomieszczenia/ściany na wejściu`, en: `${nameEn}: room/wall not in the inputs` } });
     if ((x.p.kind === 'light' || x.p.kind === 'wall_light') && !points.some(s => s.p.kind === 'switch' && s.p.controls?.includes(x.p.id)))
       findings.push({ code: 'not-switched', severity: 'warning', item: x.p.id, message: { pl: `${name} nie ma łącznika`, en: `${nameEn} has no switch` } });
     if (x.p.kind === 'switch' && !x.p.controls?.length) findings.push({ code: 'switch-idle', severity: 'info', item: x.p.id, message: { pl: `${name} niczego nie łączy – przeciągnij go na oprawę`, en: `${nameEn} switches nothing – drag it onto a light` } });
@@ -155,8 +156,9 @@ export const outputs: Record<string, OutputDef> = {
     dependsOn: DEPS,
     compute(ctx, parts, inputs) {
       const a = analyze(part(parts), inputs);
-      const points = a.points.map(x => ({
-        urn: urnOf(ctx, x.p.id), kind: KIND_OUT[x.p.kind], room: x.room?.urn ?? x.p.room, ...(x.wall ? { surface: x.wall.surface } : {}),
+      // a scheme-only point (no room yet) is on the electrical scheme, not in a room: it is not a service point
+      const points = a.points.filter(x => x.p.room).map(x => ({
+        urn: urnOf(ctx, x.p.id), kind: KIND_OUT[x.p.kind], room: x.room?.urn ?? x.p.room!, ...(x.wall ? { surface: x.wall.surface } : {}),
         position: x.pos, height_mm: r1(x.height), ...(x.p.circuit ? { circuit: x.p.circuit } : {}), status: x.placed ? x.p.status : 'to_verify' as const,
         // additive (requested ServicePointSet 1.1, D-R2-03)
         id: x.p.id, subtype: x.p.kind === 'light' && x.p.fixture ? x.p.fixture : x.p.kind, label: x.p.label ?? kindName(x.p), ...(x.u !== undefined ? { u_mm: x.u, corner: x.corner } : {}),

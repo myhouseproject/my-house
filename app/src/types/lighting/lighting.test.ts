@@ -4,6 +4,7 @@ import { formatReport, runConformance } from '../../sdk/conformance';
 import { formatFuzzReport, runFuzz } from '../../sdk/fuzz';
 import plugin from './index';
 import { analyze } from './compute';
+import { insidePoint, pointOps } from '../../sdk/ui/interiors';
 import { lightingInputs, lightingPart } from './fixtures';
 import { type LightingPart, PART } from './model';
 
@@ -62,6 +63,42 @@ describe('lighting', () => {
     expect(it.filter(i => i.layer === 'switching').length).toBe(2);
     expect(it.filter(i => i.layer === 'requests' && i.text === '?').length).toBe(2);
     expect(it.some(i => i.layer === 'legend' && i.text?.startsWith('Gniazdo wtyczkowe'))).toBe(true);
+  });
+  it('electrical scheme: board, circuits and points with no walls, placed in a room later', () => {
+    let parts = plugin.definition.create({} as never, {});
+    parts = applyCommand(plugin, lc(P(parts)), 'lighting.setBoard', { name: 'RG', main_A: 25 });
+    parts = applyCommand(plugin, lc(P(parts)), 'lighting.addSchemePoint', { kind: 'socket' });
+    parts = applyCommand(plugin, lc(P(parts)), 'lighting.addSchemePoint', { kind: 'light' });
+    const p = P(parts);
+    expect(p.board).toEqual({ name: 'RG', main_A: 25 });
+    expect(p.points.map(x => [x.id, x.room, x.circuit])).toEqual([['G1', undefined, 'G1'], ['L1', undefined, 'L1']]);
+    // no rooms at all: the scheme still analyses, the points are on the scheme only and are not service points
+    const out = computeAll(plugin, lc(p), {});
+    expect((out.points as { points: unknown[] }).points).toEqual([]);
+    expect((out.circuits as { rows: { cells: { points: number } }[] }).rows.map(r => r.cells.points)).toEqual([1, 1]);
+    expect(analyze(p, {}).findings.find(f => f.item === 'G1')?.code).toBe('scheme-only');
+    expect(() => applyCommand(plugin, lc(p), 'lighting.movePoint', { id: 'G1', at: [0, 0] })).toThrow(/not in a room/);
+    parts = applyCommand(plugin, lc(p), 'lighting.movePoint', { id: 'G1', room: 'R01', at: [1000, 1000] });
+    expect(P(parts).points.find(x => x.id === 'G1')!.room).toBe('R01');
+    parts = applyCommand(plugin, lc(P(parts)), 'lighting.setBoard', { main_A: null });
+    expect(P(parts).board).toEqual({ name: 'RG' });
+  });
+  it('scheme: removing a circuit keeps the board; "Place in" puts a socket on a wall, a light inside the room', () => {
+    let parts = applyCommand(plugin, lc(lightingPart()), 'lighting.setBoard', { name: 'RG' });
+    parts = applyCommand(plugin, lc(P(parts)), 'lighting.removeCircuit', { id: P(parts).circuits[0].id });
+    expect(P(parts).board).toEqual({ name: 'RG' });
+    parts = applyCommand(plugin, lc(P(parts)), 'lighting.addSchemePoint', { id: 'GX', kind: 'socket' });
+    parts = applyCommand(plugin, lc(P(parts)), 'lighting.addSchemePoint', { id: 'LX', kind: 'light' });
+    const inputs = lightingInputs(), a2 = analyze(P(parts), inputs), sent: [string, Record<string, unknown>][] = [];
+    const ops = pointOps({ ns: 'lighting', ctx: a2.ctx, points: a2.points, wallKinds: ['socket'], kindLabel: k => k, nextId: () => 'N', run: (t, p) => sent.push([t, p as never]), grouped: () => {} });
+    const room = a2.ctx.rooms[0].id;
+    expect(ops.placeIn('GX', room).ok).toBe(true);
+    expect(ops.placeIn('LX', room).ok).toBe(true);
+    expect(sent[0][1]).toMatchObject({ id: 'GX', room, host: { from: 'start' } });
+    expect(sent[1][1]).toMatchObject({ id: 'LX', room }); expect(sent[1][1].at).toBeDefined();
+    // an L-shaped room: the vertex average is outside, the point found is inside
+    const L: [number, number][] = [[0, 0], [4000, 0], [4000, 1000], [1000, 1000], [1000, 4000], [0, 4000]];
+    const c = insidePoint(L)!; expect(c[0] < 1000 || c[1] < 1000).toBe(true);
   });
   it('conformance', { timeout: 60_000 }, async () => { const r = await runConformance(plugin); expect(r.ok, formatReport(r)).toBe(true); });
   it('300-step fuzz', { timeout: 120_000 }, async () => {

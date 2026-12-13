@@ -253,9 +253,12 @@ export function surfacesWiring(state: ProjectState, registry: TypeRegistry, item
   commands.push({ type: 'core.connect', target: `${ws}/${item}`, payload: { connector: { id: `c-${surf.name}`, target: { port: surf.name }, source: { component: model, port: 'surfaces' }, policy: surf.defaultPolicy ?? 'live' } as unknown as Json } });
   return commands;
 }
+/** Logical items (2026-12-12): they work with no walls – the electrical scheme (board, circuits, points) is drawn up
+ *  before any plan, and its points are placed in rooms later. They are not blocked by the "no room" guard. */
+export const LOGICAL_ITEMS = new Set(['myhouse.lighting']);
 /** Is there a room (or surfaces) in the workspace that an item of this type could stand in? */
 export function hasRoomFor(state: ProjectState, registry: TypeRegistry, itemType: string): boolean {
-  if (!roomInputOf(registry, itemType)) return true;
+  if (!roomInputOf(registry, itemType) || LOGICAL_ITEMS.has(itemType)) return true;
   return Object.values(state.components).some(c => !c.component.lifecycle.deleted
     && (registry.get(c.component.type.id)?.manifest.ports.outputs ?? []).some(o => ['RoomSet', 'SurfaceSet'].includes(contractId(o.contract))));
 }

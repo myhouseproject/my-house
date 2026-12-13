@@ -1,18 +1,61 @@
 // Lighting commands – bodies (update) of the commands in commands.ts (the catalogue). A lazy chunk (boot budget): the
 // editor imports it statically, the runtime loads it right after a workspace opens.
 import { body } from '../../sdk';
-import { type Point, nextId } from './model';
-import { bodies, addPointTo, need, q, read, withCircuit, write } from './commands';
+import { CIRCUIT_DEFAULT, type LightingPart, type Point, PREFIX, circuitKindFor, nextId } from './model';
+import { bodies, need, q, read, write, type AddPoint } from './commands';
 import type * as C from './commands';
 
 /** The payload type of a catalogue entry. */
 type P<K extends keyof typeof C> = (typeof C)[K] extends { apply: (c: never, p: never, payload: infer X) => unknown } ? X : never;
 
+/** Assign a circuit of the right kind, creating the default one (L1 / G1) when none exists. */
+function withCircuit(p: LightingPart, pt: Point): { part: LightingPart; point: Point } {
+  if (pt.circuit) return { part: p, point: pt };
+  const kind = circuitKindFor(pt.kind); if (!kind) return { part: p, point: pt };
+  const c = p.circuits.find(x => x.kind === kind);
+  if (c) return { part: p, point: { ...pt, circuit: c.id } };
+  const d = CIRCUIT_DEFAULT[kind];
+  let id = d.id; if (p.circuits.some(x => x.id === id)) id = nextId(p.circuits.map(x => x.id), id[0]);
+  return { part: { ...p, circuits: [...p.circuits, { id, name: d.name, kind: d.kind, breaker_A: d.breaker_A }] }, point: { ...pt, circuit: id } };
+}
+
+function addPointTo(p: LightingPart, x: AddPoint): LightingPart {
+  const id = x.id ?? nextId(p.points.map(i => i.id), PREFIX[x.kind]);
+  if (p.points.some(i => i.id === id)) throw new Error(`Point ${id} exists`);
+  if (x.resolves && p.points.some(i => i.resolves === x.resolves)) throw new Error(`Request ${x.resolves} is already resolved`);
+  const pt: Point = {
+    id, kind: x.kind, room: x.room, ...(x.host ? { host: { ...x.host, u: q(x.host.u) } } : { at: [q(x.at![0]), q(x.at![1])] as [number, number] }),
+    ...(x.height !== undefined ? { height: q(x.height) } : {}), ...(x.label ? { label: x.label } : {}), ...(x.product ? { product: x.product } : {}),
+    ...(x.watts !== undefined ? { watts: x.watts } : {}), ...(x.count ? { count: x.count } : {}), ...(x.circuit ? { circuit: x.circuit } : {}),
+    ...(x.resolves ? { resolves: x.resolves } : {}),
+    ...(x.fixture ? { fixture: x.fixture } : {}), ...(x.drop !== undefined ? { drop: q(x.drop) } : {}), ...(x.length !== undefined ? { length: q(x.length) } : {}),
+    ...(x.dir !== undefined ? { dir: q(x.dir) } : {}), ...(x.spots !== undefined ? { spots: x.spots } : {}), ...(x.wPerM !== undefined ? { wPerM: x.wPerM } : {}),
+    status: x.status ?? 'project',
+  };
+  const r = withCircuit(p, pt);
+  return { ...r.part, points: [...r.part.points, r.point] };
+}
+
 const impl = {
   'lighting.addPoint': body<P<'addPoint'>>({ update: (_c, parts, p) => write(parts, addPointTo(read(parts), p)) }),
   'lighting.resolveRequest': body<P<'resolveRequest'>>({ update: (_c, parts, p) => write(parts, addPointTo(read(parts), p)) }),
+  'lighting.addSchemePoint': body<P<'addSchemePoint'>>({ update: (_c, parts, p) => {
+    const part = read(parts);
+    const id = p.id ?? nextId(part.points.map(i => i.id), PREFIX[p.kind]);
+    if (part.points.some(i => i.id === id)) throw new Error(`Point ${id} exists`);
+    if (p.circuit && !part.circuits.some(c => c.id === p.circuit)) throw new Error(`Unknown circuit ${p.circuit}`);
+    const pt: Point = { id, kind: p.kind, ...(p.circuit ? { circuit: p.circuit } : {}), status: 'project' };
+    const r = p.circuit ? { part, point: pt } : withCircuit(part, pt);
+    return write(parts, { ...r.part, points: [...r.part.points, r.point] });
+  } }),
+  'lighting.setBoard': body<P<'setBoard'>>({ update: (_c, parts, p) => {
+    const part = read(parts), b = { name: p.name ?? part.board?.name ?? 'Main board', ...(part.board?.main_A ? { main_A: part.board.main_A } : {}) };
+    if (p.main_A === null) delete (b as { main_A?: number }).main_A; else if (p.main_A !== undefined) (b as { main_A?: number }).main_A = p.main_A;
+    return write(parts, { ...part, board: b });
+  } }),
   'lighting.movePoint': body<P<'movePoint'>>({ update: (_c, parts, p) => {
-    const part = read(parts); need(part, p.id);
+    const part = read(parts); const x0 = need(part, p.id);
+    if (!x0.room && !p.room) throw new Error(`${p.id} is not in a room yet – say which room to place it in`);
     return write(parts, { ...part, points: part.points.map(x => { if (x.id !== p.id) return x; const { host: _h, at: _a, ...rest } = x; return { ...rest, ...(p.room ? { room: p.room } : {}), ...(p.host ? { host: { ...p.host, u: q(p.host.u) } } : { at: [q(p.at![0]), q(p.at![1])] as [number, number] }) }; }) });
   } }),
   'lighting.setPoint': body<P<'setPoint'>>({ update: (_c, parts, p) => {
@@ -58,7 +101,7 @@ const impl = {
   } }),
   'lighting.removeCircuit': body<P<'removeCircuit'>>({ update: (_c, parts, p) => {
     const part = read(parts); if (!part.circuits.some(c => c.id === p.id)) throw new Error(`Unknown circuit ${p.id}`);
-    return write(parts, { circuits: part.circuits.filter(c => c.id !== p.id), points: part.points.map(x => { if (x.circuit !== p.id) return x; const { circuit: _c, ...rest } = x; return rest; }) });
+    return write(parts, { ...part, circuits: part.circuits.filter(c => c.id !== p.id), points: part.points.map(x => { if (x.circuit !== p.id) return x; const { circuit: _c, ...rest } = x; return rest; }) });
   } }),
   'lighting.assignCircuit': body<P<'assignCircuit'>>({ update: (_c, parts, p) => {
     const part = read(parts);

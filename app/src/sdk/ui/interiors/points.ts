@@ -6,7 +6,7 @@ import { type Pt, type RoomContext, type RoomGeo, type WallGeo, dot, nearestWall
 import type { IkResult } from './InteriorsEditor';
 import { fail, ok } from './helpers';
 
-export interface PtRec { id: string; kind: string; room: string; host?: { wall: string; u: number; from: 'start' | 'end'; onWall?: string }; at?: [number, number] }
+export interface PtRec { id: string; kind: string; room?: string; host?: { wall: string; u: number; from: 'start' | 'end'; onWall?: string }; at?: [number, number] }
 export interface PtResolved { p: PtRec; room?: RoomGeo; wall?: WallGeo; pos: Pt; placed: boolean; u?: number }
 
 export interface PointOpsDeps {
@@ -23,6 +23,16 @@ export interface PointOpsDeps {
 }
 
 const r = (v: number) => Math.round(v);
+
+/** A point inside the polygon: the vertex average when it is inside (convex rooms), else the first fan-triangle centre
+ *  that is (L-shaped and other concave rooms). */
+export function insidePoint(poly: Pt[]): Pt | undefined {
+  const n = poly.length; if (n < 3) return undefined;
+  const c: Pt = [poly.reduce((s, p) => s + p[0], 0) / n, poly.reduce((s, p) => s + p[1], 0) / n];
+  if (pointInPolygon(c, poly)) return c;
+  for (let i = 1; i < n - 1; i++) { const t: Pt = [(poly[0][0] + poly[i][0] + poly[i + 1][0]) / 3, (poly[0][1] + poly[i][1] + poly[i + 1][1]) / 3]; if (pointInPolygon(t, poly)) return t; }
+  return undefined;
+}
 
 export function pointOps(d: PointOpsDeps) {
   const byId = (id: string) => d.points.find(x => x.p.id === id);
@@ -50,6 +60,14 @@ export function pointOps(d: PointOpsDeps) {
       if (!w) return fail('Outside the rooms – the point stays where it was.');
       d.run(`${d.ns}.movePoint`, { id, room: w.room.id, ...(w.host ? { host: w.host } : { at: w.at }) }, `Move ${nameOf(x)}`);
       return ok(w.host ? `${nameOf(x)} on wall ${w.host.wall}.` : `${nameOf(x)} moved.`);
+    },
+    /** Put a point that is in no room yet (an electrical scheme point) into a room: wall kinds on the nearest wall. */
+    placeIn(id: string, roomId: string): IkResult {
+      const x = byId(id), room = d.ctx.rooms.find(q => q.id === roomId); if (!x || !room) return fail('That point or room is gone.');
+      const at = insidePoint(room.polygon), w = at && where(x.p.kind, at, room.id);
+      if (!w || w.room.id !== room.id) return fail(`No place found in ${room.id}.`);
+      d.run(`${d.ns}.movePoint`, { id, room: room.id, ...(w.host ? { host: w.host } : { at: w.at }) }, `Place ${nameOf(x)}`);
+      return ok(`${nameOf(x)} placed in ${room.id}${w.host ? ` on wall ${w.host.wall}` : ''} – drag it where it belongs.`);
     },
     nudge(id: string, delta: Pt, group: string): IkResult {
       const x = byId(id); if (!x) return fail('That point is gone.');
