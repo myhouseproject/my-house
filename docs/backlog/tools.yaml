@@ -2,18 +2,18 @@ module: Tools
 prefix: TLS
 order: 7
 scope: >
-  New item types that are not tied to one module: the sketch canvas and the data notebook. Both were raised by Radek on
-  2026-12-13. Everything here is planned; the suggestions are Claude's (coordinator) and are not decisions.
+  New item types that are not tied to one module. The sketch notebook (Radek 2026-12-13: a paper-notebook simulation,
+  "sketch canvas" and "notebook" are the same tool) is the only one so far. Everything here is planned; suggestions
+  are Claude's and are not decisions.
 areas:
-  SKETCH: Sketch canvas
-  NOTE: Data notebook
+  SKETCH: Sketch notebook
 items:
   # ───────────── Sketch canvas ─────────────
   - id: TLS-SKETCH-001
     area: SKETCH
-    title: Sketch is an item type
+    title: Sketch notebook is an item type
     status: planned
-    behaviour: New item offers "Sketch"; it creates a sketch item in the workspace that opens a drawing canvas.
+    behaviour: New item offers "Sketch notebook"; it creates a sketch item in the workspace that opens a drawing canvas.
     acceptance:
       - New item lists a Sketch card; choosing it creates an item and opens its canvas in Edit mode.
       - The sketch is saved, has History and Undo like every other item.
@@ -152,75 +152,3 @@ items:
       - A sheet viewport can show a sketch page.
     depends: [TLS-SKETCH-011]
     sources: [Claude]
-
-  # ───────────── Data notebook ─────────────
-  - id: TLS-NOTE-001
-    area: NOTE
-    title: Data notebook item
-    status: planned
-    behaviour: A notebook item with text and code cells that run in the browser.
-    acceptance:
-      - New item lists a Notebook card; the item opens with one empty cell.
-      - Cells run in order and keep their output after a reload.
-    open:
-      - Radek said the coding notebook was "just an example" (2026-12-13). Whether a notebook item is wanted at all is open.
-    suggestions:
-      - 'Scope it to the house model: query walls, rooms, quantities and costs as tables, like a lakehouse. Generic Spark would be a gimmick here (coordinator).'
-    sources: [Radek 2026-12-13 project chat]
-  - id: TLS-NOTE-002
-    area: NOTE
-    title: The house model as tables
-    status: planned
-    behaviour: The model is exposed as read-only tables (walls, openings, rooms, layers, quantities, costs, products) for notebook queries.
-    acceptance:
-      - Each table has documented columns and one row per element.
-      - Table values equal what the schedules show for the same workspace.
-    depends: [TLS-NOTE-001]
-    suggestions:
-      - Reuse the semantic layer the schedules already read (rooms, areas, quantities).
-    sources: [coordinator suggestion 2026-12-13]
-  - id: TLS-NOTE-003
-    area: NOTE
-    title: SQL cells
-    status: planned
-    behaviour: A SQL cell queries the model tables and shows the result as a table.
-    acceptance:
-      - SELECT over the rooms table returns the same areas as the room schedule.
-    depends: [TLS-NOTE-002]
-    suggestions:
-      - DuckDB-WASM runs SQL in the browser without a server (coordinator).
-    sources: [coordinator suggestion 2026-12-13]
-  - id: TLS-NOTE-004
-    area: NOTE
-    title: Python cells with libraries
-    status: planned
-    behaviour: A Python cell runs in the browser and can install pure-Python libraries.
-    acceptance:
-      - A cell can read the model tables as data frames.
-      - Installing a library works without a server.
-    depends: [TLS-NOTE-002]
-    suggestions:
-      - Pyodide (with micropip) runs Python in the browser (coordinator).
-    open:
-      - R support was mentioned in Radek's example; whether R is needed is open.
-    sources: [Radek 2026-12-13 project chat, coordinator suggestion]
-  - id: TLS-NOTE-005
-    area: NOTE
-    title: Charts from cell results
-    status: planned
-    behaviour: A cell result can be shown as a chart.
-    acceptance:
-      - Bar and line charts from a result table.
-    depends: [TLS-NOTE-003]
-    sources: [Claude]
-  - id: TLS-NOTE-006
-    area: NOTE
-    title: A notebook never changes the model directly
-    status: planned
-    behaviour: Notebook cells read the model; any change goes through the normal commands.
-    acceptance:
-      - A cell cannot write to the model tables.
-    depends: [TLS-NOTE-002]
-    open:
-      - Should a notebook be allowed to propose changes (run commands) at all?
-    sources: [AGENTS.md rule 4]
