@@ -10,6 +10,7 @@
 // Results of the user's actions go to the status bar (frame.report); upload / read failures are shown inline in the
 // canvas and the pane (StateView error with Details), never as a toast. "What is it?" after an upload suggests the
 // kind and the use from MIME, name and the first bytes.
+import './commands.impl';   // the command bodies (lazy chunk) are always there while the editor is open
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { EditorProps, Json, Urn } from '../../sdk';
 import { frameOf, hostExtras, readPart, useEditorChrome } from '../../sdk';

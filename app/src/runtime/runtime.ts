@@ -1197,8 +1197,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const hasMeasures = Object.values(o.state.components).some(c => registry.get(c.component.type.id)?.measures?.length);
       const beforeEval = hasMeasures ? await engine.evaluate(before, registry).catch(() => undefined) : undefined;
       const measures = hasMeasures ? await measureDeltas(o.state, beforeEval?.outputs ?? {}).catch(() => []) : [];
-      // cost delta: measures in PLN / zł, before → after this changeset
-      const costDelta = measures.filter(m => /PLN|zł/i.test(m.unit)).reduce((s, m) => s + ((m.after ?? 0) - (m.before ?? 0)), 0);
+      // cost delta: measures in PLN / zł, before → after this changeset – of items it did not edit itself (typing a
+      // price into the cost estimate is the change you meant, not a consequence)
+      const costDelta = measures.filter(m => /PLN|zł/i.test(m.unit) && !touched.has(m.component)).reduce((s, m) => s + ((m.after ?? 0) - (m.before ?? 0)), 0);
       return { changeset: a.changeset, report, summary: summarizeImpact(report, o.state, measures), pinnedDependents, lockedChanged, costDelta };
     },
     async exportWorkspaceZip() {

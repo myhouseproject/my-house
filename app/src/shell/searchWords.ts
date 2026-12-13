@@ -13,10 +13,10 @@ const WORDS: Record<string, string[]> = {
   'myhouse.kitchen': ['kitchen', 'cabinet', 'cabinets', 'worktop', 'hob', 'oven', 'fridge', 'kuchnia', 'szafki', 'blat', 'lodówka', 'płyta'],
   'myhouse.cladding': ['tile', 'tiles', 'tiling', 'finish', 'finishes', 'paint', 'flooring', 'płytki', 'płytka', 'glazura', 'terakota', 'farba', 'wykończenie'],
   'myhouse.sheet': ['print', 'pdf', 'drawing', 'drawings', 'sheet', 'sheets', 'export drawings', 'tiler', 'wydruk', 'drukuj', 'rysunek', 'rysunki', 'arkusz'],
-  // round 9: price words lead to schedules (order list, shopping list, priced quantities) – "Quantities & costs" is
-  // still a planned item with no editor, and offering it was a dead end for two testers
   'myhouse.schedule': ['area', 'areas', 'm2', 'm²', 'floor area', 'schedule', 'room list', 'quantities', 'powierzchnia', 'metraż', 'zestawienie',
-    'cost', 'costs', 'price', 'prices', 'budget', 'estimate', 'shopping list', 'order list', 'bill of materials', 'koszt', 'koszty', 'cena', 'budżet', 'kosztorys', 'lista zakupów', 'zamówienie'],
+    'shopping list', 'order list', 'bill of materials', 'lista zakupów', 'zamówienie'],
+  // round 9: two testers looked for a priced estimate; the Cost estimate item answers price words
+  'myhouse.costs': ['cost', 'costs', 'price', 'prices', 'budget', 'estimate', 'cost estimate', 'vat', 'koszt', 'koszty', 'cena', 'ceny', 'budżet', 'kosztorys', 'wycena'],
   'myhouse.site': ['plot', 'site', 'boundary', 'parcel', 'map', 'distance', 'setback', 'działka', 'granica', 'mapa'],
   'myhouse.garden': ['garden', 'tree', 'trees', 'hedge', 'lawn', 'terrace', 'driveway', 'ogród', 'drzewo', 'żywopłot', 'trawnik', 'taras', 'podjazd'],
   'myhouse.lighting': ['light', 'lights', 'lighting', 'lamp', 'socket', 'switch', 'oświetlenie', 'lampa', 'gniazdko', 'włącznik'],

@@ -8,6 +8,7 @@
 // Every upload is stored WITHOUT the camera location (photo-clean.ts): JPEG GPS data is emptied in place, other formats
 // are re-encoded; a photo that cannot be cleaned is refused inline. Two-click placements have a keyboard path: arrows
 // move a crosshair on the photo / plan, Enter places the point; pins can also be typed (X, Y, direction).
+import './commands.impl';   // the command bodies (lazy chunk) are always there while the editor is open
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { EditorProps, Json, Urn } from '../../sdk';
 import { frameOf, hostExtras, inputPayloads, readPart, useEditorChrome } from '../../sdk';

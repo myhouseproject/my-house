@@ -17,6 +17,7 @@ export interface ImportRequest { file: File; target?: { component: string } | { 
 export async function evidenceCommands(runtime: ProjectRuntime, registry: TypeRegistry, file: File): Promise<{ type: string; target: string; payload: never }[]> {
   const st = runtime.getSnapshot().current;
   if (!st || !registry.get('myhouse.documents')) return [];
+  await registry.get('myhouse.documents')?.loadCommands?.();   // lazy command bodies (boot budget)
   const existing = Object.values(st.components).find(c => c.component.type.id === 'myhouse.documents' && !c.component.lifecycle.deleted)?.component.id;
   const ws = st.workspace.id, cmds: { type: string; target: string; payload: never }[] = [];
   let docs = existing;

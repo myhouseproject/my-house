@@ -2,6 +2,7 @@
 // risers on the one canvas / Catalog / List / Properties of the interiors kit (wall kinds snap to the nearest
 // finished face, offset from a named corner, height above the finished floor), furniture requests as "?" placed in
 // one step, and the plumber's sheet as a second view (view bar Plan | Plumber's sheet).
+import './commands.impl';   // the command bodies (lazy chunk) are always there while the editor is open
 import { useMemo, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';

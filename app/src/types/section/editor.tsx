@@ -6,6 +6,7 @@
 //   View bar  Show ▾ (Section / Elevations / Plan with the line) · Scale ▾
 //   Panes     Properties (kind, name, template, depth; terrain, foundations, roof build-up and the line's coordinates
 //             under More settings; north and scale in Technical data)
+import './commands.impl';   // the command bodies (lazy chunk) are always there while the editor is open
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { EditorProps } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';

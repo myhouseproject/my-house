@@ -1,7 +1,7 @@
 // Render (Wizualizacja) – R2 real type: still images from the saved cameras of a Scene3D (building model), desktop
 // lighting tier, chosen resolution, option per group; downloadable PNG; one shot published as Image@1.
 import { definePart, definePlugin, input, output, NotesPart } from '../../sdk';
-import { commands } from './commands';
+import { bodies, commands } from './commands';
 import { outputs } from './compute';
 import { ICON, NOTES, RENDER, RenderPart, emptyRender } from './model';
 
@@ -24,6 +24,7 @@ const plugin = definePlugin({
   },
   outputs,
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts)
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the shell bundle
 });
