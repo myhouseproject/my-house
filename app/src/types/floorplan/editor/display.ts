@@ -178,11 +178,22 @@ export function roomTags(sol: PlanSolution, o: Pick<PlanDisplayOptions, 'locale'
     // small rooms keep the name (not only the number) as long as it fits: number · name, name, number
     // round 7: the tag follows the room NUMBER the user set (7 → R07), not the internal id the room was created with
     const no = roomCode(r) ?? r.id;
-    const variants: [string, string | null][] = r.name ? [[`${no} · ${r.name}`, area], [r.name, area], [r.name, null], [no, area], [no, null]] : [[no, area], [no, null]];
+    // round 9: long names ("Hol wejściowy", "Pokój dziecięcy") fell back to the bare number in small rooms – try the
+    // name on two lines and in a smaller size before giving it up
+    const words = r.name?.split(/\s+/) ?? [], half = Math.ceil(words.length / 2);
+    const wrap = words.length > 1 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] as const : null;
+    type V = { l1: string; l2: string | null; name2?: boolean; s?: number };
+    const variants: V[] = r.name ? [
+      { l1: `${no} · ${r.name}`, l2: area }, { l1: r.name, l2: area }, { l1: r.name, l2: null },
+      ...(wrap ? [{ l1: wrap[0], l2: wrap[1], name2: true }] : []),
+      { l1: r.name, l2: null, s: 0.8 }, ...(wrap ? [{ l1: wrap[0], l2: wrap[1], name2: true, s: 0.8 }] : []),
+      { l1: no, l2: area }, { l1: no, l2: null },
+    ] : [{ l1: no, l2: area }, { l1: no, l2: null }];
     // M3: the full tag at the pole, else moved off a door swing / another label (up, down, left, right), and only
     // then shortened
-    tag: for (const [l1, l2] of variants) {
-      const wPx = Math.max(textWidthPx(l1, p1, 600), l2 ? textWidthPx(l2, p2) : 0) + 6, hPx = lh1 + (l2 ? lh2 : 0) + 2;
+    tag: for (const { l1, l2, name2, s: sc = 1 } of variants) {
+      const q1 = p1 * sc, q2 = name2 ? q1 : p2 * sc, m1 = lh1 * sc, m2 = name2 ? m1 : lh2 * sc;
+      const wPx = Math.max(textWidthPx(l1, q1, 600), l2 ? textWidthPx(l2, q2, name2 ? 600 : 400) : 0) + 6, hPx = m1 + (l2 ? m2 : 0) + 2;
       const w = wPx / k, h = hPx / k;
       for (const [dx, dy] of [[0, 0], [0, -h], [0, h], [-w / 2, 0], [w / 2, 0]]) {
         const x = c[0] + dx, y = c[1] + dy;
@@ -190,8 +201,8 @@ export function roomTags(sol: PlanSolution, o: Pick<PlanDisplayOptions, 'locale'
         if (!boxInPolygon(box, r.polygon) || !placed.fits(box)) continue;
         placed.add(box);
         const top = y - h / 2 + (1 / k);
-        out.push({ k: 'text', at: [x, top + lh1 / 2 / k], text: l1, size: p1, weight: 600, color: '#3F4D53', halo: ROOM_FILL });
-        if (l2) out.push({ k: 'text', at: [x, top + (lh1 + lh2 / 2) / k], text: l2, size: p2, color: changed ? '#B3261E' : '#5B6B71', weight: changed ? 700 : 400, halo: ROOM_FILL });
+        out.push({ k: 'text', at: [x, top + m1 / 2 / k], text: l1, size: q1, weight: 600, color: '#3F4D53', halo: ROOM_FILL });
+        if (l2) out.push({ k: 'text', at: [x, top + (m1 + m2 / 2) / k], text: l2, size: q2, ...(name2 ? { weight: 600, color: '#3F4D53' } : { color: changed ? '#B3261E' : '#5B6B71', weight: changed ? 700 : 400 }), halo: ROOM_FILL });
         break tag;
       }
     }
