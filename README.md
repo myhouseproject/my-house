@@ -1,6 +1,6 @@
 # my-house
 
-A home design platform modelled on Power BI Service / Microsoft Fabric. You create **workspaces**, add **components** of any type in any order (floor plan, survey, 3D model, schedule, room sheet, documents and more), and link them with typed **connections**. Each component has its own full-screen editor.
+A home design platform modelled on Power BI Service / Microsoft Fabric. You create **workspaces**, add **items** of any type in any order (floor plan, survey, 3D model, schedule, room sheet, documents and more), and link them with typed **dependencies**. Each item has its own full-screen editor. (In code, items are still called components, and dependencies are connectors.)
 
 This repository contains **only code**. Project data (plans, measurements, photos, PDFs) lives in the user's browser and travels as a `.myhouse.json` bundle that you import from the home page.
 
@@ -25,6 +25,6 @@ npm run cli -- validate --root <dir>   # validate | compute | impact | migrate |
 - `app/src/contracts`: versioned data contracts between component types
 - `app/src/sdk`: plugin SDK, type registry, conformance kit
 - `app/src/types/*`: component types (plugins)
-- `app/src/shell`, `app/src/ds`: application shell and design system
-- `docs/design`: product, system and UX design and the backlog
+- `app/src/shell`: application shell
+- `docs/design`: product, system and UX design (the backlog is GitHub Issues, feature map #184)
 - `docs/dev`: engineering notes

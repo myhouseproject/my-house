@@ -1,10 +1,10 @@
 # Handover — how this project is run (for a coordinator or a new session)
 
-State as of 2026-12-08, main at or after PR #97; S7 cleanup on branch `v2/s7-cleanup` (pushed, waiting for review
-and merge). Read this together with `AGENTS.md`,
-`docs/design/ux-v2.md`, `docs/design/ux-v2-plan.md`, `docs/design/backlog-v2.csv` and `docs/dev/editor-contract.md`.
+Read this together with `AGENTS.md`, `docs/design/system-design.md`, `docs/design/ux-v2.md` and
+`docs/dev/editor-contract.md`. The current status is the backlog (feature map #184): open issues are planned or in
+progress, closed issues describe what the app does.
 
-## Where we are
+## State on 2026-12-08 (history)
 
 - **V2 rework, waves 1–4: done.** S0, S1a, S1b, S2, S3, S4a–c, S5, S6a–e and S6p are merged. Every editor runs on the frozen
   editor contract (`sdk/chrome.ts` v1.0).
@@ -47,8 +47,10 @@ and merge). Read this together with `AGENTS.md`,
   (Owner decision 2026-12-10: "Project" / "Project part" became "Workspace" / "Item", modelled on Fabric / Power BI:
   New workspace → empty workspace → New item gallery with categories Land, Building, Interior, Drawings and lists,
   Files and measurements, Library. Code identifiers keep their old names.)
-- **Merging:** merge PRs once CI is green, without asking the owner. Push with `git -c push.negotiate=true push`;
-  create and merge PRs with `gh api`.
+- **Merging (owner, 2026-12-13):** merge without asking the owner. A PR that changes app behaviour waits for Muse's
+  review comment or 30 minutes after CI is green, whichever comes first; docs-only PRs merge on green CI. Muse
+  findings on a merged PR become issues. Push with `git -c push.negotiate=true push`; create and merge PRs with
+  `gh api`.
 - **Every stage must pass all the gates:**
   - typecheck, vitest and build (vitest includes the S7 guards: `src/deadcode.test.ts`, `src/sdk/ui/css-lint.test.ts`);
   - `bundle-size.mjs` (boot ≤ 310 KB gz, each `types/*` folder ≤ 28 KB, shell ≤ 300 KB);
@@ -59,7 +61,7 @@ and merge). Read this together with `AGENTS.md`,
 - **After the gates:**
   1. A code review agent checks the work. Every review so far has found real bugs; fix them before merging.
   2. After each wave, the home-architect agent tests the deployed build hands-on.
-- **Pace:** two agents at a time. Four in parallel used up the weekly usage limit in about five days.
+- **Pace:** up to five threads at a time (owner, 2026-12-10).
 - **Ask the owner one question at a time, and keep updates short.**
 
 ## Product decisions already taken (don't reopen without the owner)
@@ -117,8 +119,6 @@ and merge). Read this together with `AGENTS.md`,
 
 ## How work is organised
 
-- **The backlog drives the work (owner decision 2026-12-13):** GitHub Issues, feature map #184, rules in AGENTS.md rule 8.
-  `docs/design/backlog-v2.csv` is frozen history.
 - **Stages and briefs:**
   - Each stage owns files (see the plan's ownership table); anything outside them is logged in
     `docs/dev/INTERFACE_REQUESTS.md`.
@@ -133,3 +133,48 @@ and merge). Read this together with `AGENTS.md`,
   Re-run once. If one fails twice, look into it.
 - **Reviews and acceptance runs are reported as messages, not files.** Keep a short findings file outside the repo
   for the next round when a run is large.
+
+## Backlog and Muse
+
+**Backlog (owner, 2026-12-13).** AGENTS.md rule 8 is the short form.
+
+- GitHub Issues only. Issue #184 is the feature map: app → module → feature → atomic item, linked as sub-issues.
+  `docs/design/backlog*.csv` and `backlog*-summary.md` are frozen history.
+- Every new ask becomes issues first: behaviour, testable acceptance criteria, suggestions, open questions.
+- Open questions about the owner's own product decisions are answered by him and never filled in by an AI; such
+  issues carry `needs decision`.
+- `ready` means no open questions and everything in "Depends on" closed. Owner priority labels (P1–P3) go first.
+- The PR says `Closes #n`. A done item is closed with its evidence (test or file) in the body, so closed issues
+  document what the app does.
+
+**Muse (owner, 2026-12-13).** Working agreement: #744. Framework discussion and its outcome: #747.
+
+- Muse is the real-life tester and reviewer: it runs agents on real cases and reports what fails. It opens issues
+  and comments on issues and PRs only; it does not push code, open PRs or merge.
+- Claude triages each Muse issue into a backlog item under the right feature issue (with acceptance criteria), a
+  bug, or closes it with a reason, and answers in the same thread.
+- Muse findings do not need the owner's approval. Once triaged with clear acceptance criteria they get `ready` and
+  are built. Where a finding raises a question, Claude picks a sensible default, records it under "Decided
+  (default, owner can change)" and proceeds.
+- New-feature items that Muse files from the owner's consultations with it are treated the same way.
+- Defaults are only for questions raised by Muse's issues. Questions the owner raised himself stay `needs decision`,
+  even when Muse comments on them.
+- Muse's proposals about process, rules or tools are input. Claude reviews them critically and brings real changes
+  to the owner as a short question with a recommendation.
+- The owner reviews the backlog as a whole, proposes new items and sometimes tests as a stakeholder.
+
+**Working habits agreed with Muse in #747** (how Claude and Muse work, not owner rules):
+
+- A bug report has the live URL, the item type and the steps from an empty workspace; expected vs actual with
+  concrete values; evidence (screenshot or console error, plus the commit or deploy time); and the backlog item it
+  touches, if known.
+- Repro `.myhouse.json` files are synthetic cases built by Muse's agents, never derived from the owner's house. They
+  are attached to the issue and never committed.
+- Order of work without an owner priority: data loss or corruption (including access) > wrong numbers > a task that
+  can't be finished > friction > cosmetic; oldest first within a group.
+- Before building an issue, Claude posts a short plan/tasks checklist on it. Muse reviews issues Claude wrote before
+  they are built, when it can.
+- After the deploy, Muse checks the fix on the live site and comments `[Muse] verified` or says what still fails;
+  Claude then reopens the issue. There is no "verified" label.
+- Disagreements: one evidence-backed reply each. Then Claude puts it to the owner with both positions and a
+  recommendation; until he answers, the existing rule or code stays.
