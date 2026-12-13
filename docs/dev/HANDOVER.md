@@ -52,7 +52,8 @@ progress, closed issues describe what the app does.
   findings on a merged PR become issues. Push with `git -c push.negotiate=true push`; create and merge PRs with
   `gh api`.
   - Defaults (Claude, 2026-12-13, owner can change): "docs-only" means the PR changes only Markdown files; code,
-    tests, CI and config changes wait. Muse's review is advisory, not a veto: a defect Muse reports with a repro
+    tests, CI and config changes wait. "Green" means every CI check that ran has passed. A new push turns CI green
+    again later, so the 30 minutes count from the last green run. Only Claude merges. Muse's review is advisory, not a veto: a defect Muse reports with a repro
     inside the window is fixed in the PR before merging; if Claude disagrees, it replies once with evidence, merges,
     and the point goes to the owner as a disagreement.
 - **Every stage must pass all the gates:**
