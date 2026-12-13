@@ -309,6 +309,17 @@ describe('room label decluttering', () => {
     expect(far.every(t => !t.includes('·'))).toBe(true);
     expect(roomTags(s, { locale: 'pl', k: 0.001 })).toEqual([]);
   });
+  it('a long name keeps showing (two lines or smaller) where "number · name" no longer fits (round 9)', () => {
+    const s = sol();
+    for (const k of [0.012, 0.016, 0.02, 0.03]) {
+      const texts = roomTags(s, { locale: 'pl', k }).map(i => (i as { text: string }).text);
+      const wordsShown = texts.some(t => /Pokój|dzienny/.test(t));
+      const onlyNumber = texts.some(t => /^R01$/.test(t));
+      if (onlyNumber) expect(wordsShown, `k=${k}`).toBe(false);
+    }
+    const mid = roomTags(s, { locale: 'pl', k: 0.016 }).map(i => (i as { text: string }).text);
+    expect(mid.some(t => /Pokój|dzienny/.test(t))).toBe(true);
+  });
 });
 
 describe('underlay from ScaledUnderlay 1.2 (S6c review)', () => {

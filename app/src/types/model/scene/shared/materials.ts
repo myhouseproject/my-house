@@ -141,10 +141,14 @@ if (uPattern > 0.5) {
   q.x += fract(row * uOffset) * pitch.x;
   vec2 cell = floor(q / pitch), f = q - cell * pitch;
   vec2 w = max(fwidth(q), vec2(1e-5));
-  vec2 inside = smoothstep(vec2(0.0), w, f) * (1.0 - smoothstep(uTile - w, uTile, f));
+  // round 9: 2 mm joints were thinner than a pixel and light grey on light tiles – the tiles read as plain wall. A joint
+  // is drawn at least ~1 px wide, and a joint colour too close to the tile is darkened so the grid shows.
+  vec2 jw = max(vec2(uJoint), w * 1.1), edge = pitch - jw;
+  vec2 inside = smoothstep(vec2(0.0), w * 0.5, f) * (1.0 - smoothstep(edge - w * 0.5, edge, f));
   float tileMask = inside.x * inside.y;
   float v = 1.0 + (mhHash(cell) - 0.5) * 2.0 * uVar;
-  diffuseColor.rgb = mix(uJointColor, diffuseColor.rgb * v, tileMask);
+  vec3 jc = abs(dot(uJointColor - diffuseColor.rgb, vec3(0.299, 0.587, 0.114))) < 0.12 ? diffuseColor.rgb * 0.6 : uJointColor;
+  diffuseColor.rgb = mix(jc, diffuseColor.rgb * v, tileMask);
 }`);
   };
 }
