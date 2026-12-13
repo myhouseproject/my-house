@@ -8,9 +8,11 @@ These rules apply to every change. Read with: `README.md` (run, code layout), `d
 2. Component types never import each other. They talk through versioned data contracts (`app/src/contracts`). `sdk/boundaries.test.ts` enforces this.
 3. Contract changes are versioned: additive changes bump the minor version, breaking changes bump the major version and need a migration.
 4. Every change to a component goes through commands, so undo/redo and history keep working.
-5. **Nothing is stored twice** (owner, 2026-12-12). Every fact has one owner item; other items reference it. Floor plans own walls, openings and rooms; areas, quantities and schedules are derived from them.
+5. Units: definitions store millimetres; runtime scenes use metres.
 6. UI is English-first (translation comes later; strings stay keyed in the i18n catalog). Plain vocabulary, no data-platform jargon: Workspace, Item, Element, Dependency, "To fix" (regulation) / "To consider" (good practice), Comments (`docs/design/ux-v2.md`).
-7. Before a PR: `cd app && npm run typecheck && npm test && npm run build`. CI also runs bundle size (boot ≤ 310 KB gz), e2e on desktop and phone, a11y and `host-canvas` (limits in HANDOVER).
+7. **Nothing is stored twice** (owner, 2026-12-12). Every fact has one owner item; other items reference it. Floor plans own walls, openings and rooms; areas, quantities and schedules are derived from them.
+
+Before a PR: `cd app && npm run typecheck && npm test && npm run build`. CI also runs bundle size (boot ≤ 310 KB gz), e2e on desktop and phone, a11y and `host-canvas` (limits in HANDOVER).
 
 ## Work
 
