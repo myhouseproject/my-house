@@ -314,7 +314,7 @@ export const WORKFLOW_GROUPS: { id: string; label: Localized }[] = [
 ];
 
 // ---------- R1 workspace templates as flows with starter components ----------
-type TemplateKey = 'new-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room';
+type TemplateKey = 'new-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room' | 'installations';
 const STARTERS: Record<TemplateKey, { flow: string; starters: NonNullable<WorkflowDefinition['starters']> }> = {
   // a new house: the full house workflow with the three components to start drawing (the plan opens first)
   'new-house': { flow: 'pelny-projekt', starters: [
@@ -343,6 +343,10 @@ const STARTERS: Record<TemplateKey, { flow: string; starters: NonNullable<Workfl
     { key: 'survey', task: 'stan', type: T('survey'), name: L('Inwentaryzacja pomieszczenia', 'Room survey') },
     { key: 'plan', task: 'rzut', type: T('floorplan'), name: L('Rzut pomieszczenia', 'Room plan') },
     { key: 'room', task: 'zmiany', type: T('room'), name: L('Pomieszczenie', 'Room') },
+  ] },
+  // installations only: the electrical scheme, a logical item that needs no walls (the plan can come later)
+  installations: { flow: 'elektryka', starters: [
+    { key: 'scheme', task: 'punkty', type: T('lighting'), name: L('Schemat elektryczny', 'Electrical scheme') },
   ] },
 };
 

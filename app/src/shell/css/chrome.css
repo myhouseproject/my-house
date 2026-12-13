@@ -152,3 +152,7 @@
 .sh-stageslicer { display: inline-flex; align-items: center; flex: none; }
 .sh-stageslicer select { height: 2rem; max-width: 190px; padding: 0 8px; border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); font: inherit; font-size: 0.8125rem; color: var(--ink); cursor: pointer; }
 .sh-stageslicer select.is-on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* New workspace: workflow presets */
+.sh-nws-flows { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sh-nws-flow { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.sh-nws-flow > span { display: flex; flex-direction: column; }
