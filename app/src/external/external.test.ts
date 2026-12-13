@@ -278,3 +278,12 @@ describe('registry and cache policy', () => {
     await expect(blocked.text({ url: 'https://uldk.gugik.gov.pl/?x', fallback: 'Użyj pliku.' })).rejects.toThrow(/CORS[\s\S]*Użyj pliku/);
   });
 });
+
+describe('WMS GetMap always sends STYLES (round 9: Geoportal orthophoto refuses a request without it)', () => {
+  it('writes an empty STYLES= by default and the given style otherwise', async () => {
+    const { wmsGetMapUrl } = await import('./ogc');
+    const base = { url: 'https://example.test/wms', layers: 'Raster', crs: 'EPSG:2180' as const, bbox: [0, 0, 10, 10] as [number, number, number, number], width: 10, height: 10 };
+    expect(new URL(wmsGetMapUrl(base)).searchParams.get('STYLES')).toBe('');
+    expect(new URL(wmsGetMapUrl({ ...base, styles: 'default' })).searchParams.get('STYLES')).toBe('default');
+  });
+});

@@ -40,6 +40,14 @@ export interface PlotSearchResult {
   ok: boolean;
 }
 
+/** "Floriańska 1, Kraków" → "Kraków, Floriańska 1" (a house number before the comma, none after it); else null. */
+export function townFirst(q: string): string | null {
+  const i = q.lastIndexOf(',');
+  if (i < 0) return null;
+  const a = q.slice(0, i).trim(), b = q.slice(i + 1).trim().replace(/^\d{2}-\d{3}\s+/, '');   // drop a postcode
+  return /\d/.test(a) && b && !/\d/.test(b) ? `${b}, ${a}` : null;
+}
+
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 160);
 
 export async function findPlot(text: string, L: PlotLookups): Promise<PlotSearchResult> {
@@ -68,7 +76,12 @@ export async function findPlot(text: string, L: PlotLookups): Promise<PlotSearch
   // address / place name → point → parcel at that point
   if (!L.geocode) { tried.push('wyszukiwarka adresów: brak źródła (dodaj „Geoportal – wyszukiwarka adresów (UUG)” w Źródłach danych)'); return fail(); }
   let hits: GeocodeResult[];
-  try { hits = await L.geocode(q); }
+  try {
+    hits = await L.geocode(q);
+    // round 9: the geocoder wants "Town, street number"; people type "street number, town" – try that order too
+    const alt = townFirst(q);
+    if (!hits.length && alt) hits = await L.geocode(alt);
+  }
   catch (e) { tried.push(`wyszukiwarka adresów (UUG): błąd – ${errText(e)}`); return fail(' Możesz też wskazać działkę na mapie (narzędzie „Wskaż działkę”).'); }
   if (!hits.length) { tried.push('wyszukiwarka adresów (UUG): brak wyników'); return fail(' Spróbuj w formie „Miejscowość, ulica numer” albo wskaż działkę na mapie.'); }
   const hit = hits[0];

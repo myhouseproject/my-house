@@ -13,12 +13,14 @@ const WORDS: Record<string, string[]> = {
   'myhouse.kitchen': ['kitchen', 'cabinet', 'cabinets', 'worktop', 'hob', 'oven', 'fridge', 'kuchnia', 'szafki', 'blat', 'lodówka', 'płyta'],
   'myhouse.cladding': ['tile', 'tiles', 'tiling', 'finish', 'finishes', 'paint', 'flooring', 'płytki', 'płytka', 'glazura', 'terakota', 'farba', 'wykończenie'],
   'myhouse.sheet': ['print', 'pdf', 'drawing', 'drawings', 'sheet', 'sheets', 'export drawings', 'tiler', 'wydruk', 'drukuj', 'rysunek', 'rysunki', 'arkusz'],
-  'myhouse.schedule': ['area', 'areas', 'm2', 'm²', 'floor area', 'schedule', 'room list', 'quantities', 'powierzchnia', 'metraż', 'zestawienie'],
+  // round 9: price words lead to schedules (order list, shopping list, priced quantities) – "Quantities & costs" is
+  // still a planned item with no editor, and offering it was a dead end for two testers
+  'myhouse.schedule': ['area', 'areas', 'm2', 'm²', 'floor area', 'schedule', 'room list', 'quantities', 'powierzchnia', 'metraż', 'zestawienie',
+    'cost', 'costs', 'price', 'prices', 'budget', 'estimate', 'shopping list', 'order list', 'bill of materials', 'koszt', 'koszty', 'cena', 'budżet', 'kosztorys', 'lista zakupów', 'zamówienie'],
   'myhouse.site': ['plot', 'site', 'boundary', 'parcel', 'map', 'distance', 'setback', 'działka', 'granica', 'mapa'],
   'myhouse.garden': ['garden', 'tree', 'trees', 'hedge', 'lawn', 'terrace', 'driveway', 'ogród', 'drzewo', 'żywopłot', 'trawnik', 'taras', 'podjazd'],
   'myhouse.lighting': ['light', 'lights', 'lighting', 'lamp', 'socket', 'switch', 'oświetlenie', 'lampa', 'gniazdko', 'włącznik'],
   'myhouse.plumbing': ['plumbing', 'pipe', 'pipes', 'water', 'drain', 'hydraulika', 'rury', 'odpływ'],
-  'myhouse.costs': ['cost', 'costs', 'price', 'prices', 'budget', 'estimate', 'shopping list', 'koszt', 'koszty', 'cena', 'budżet', 'kosztorys'],
 };
 
 /** Item types whose trade words match the query, best match first (whole word before prefix). Queries shorter than two

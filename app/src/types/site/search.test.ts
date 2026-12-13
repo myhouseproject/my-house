@@ -60,3 +60,14 @@ describe('plot search: paths and fallbacks', () => {
     expect((await findPlot('  ', base({}))).ok).toBe(false);
   });
 });
+
+describe('address order (round 9)', () => {
+  it('turns "street number, town" into the geocoder\'s "town, street number"', async () => {
+    const { townFirst } = await import('./search');
+    expect(townFirst('Floriańska 1, Kraków')).toBe('Kraków, Floriańska 1');
+    expect(townFirst('Floriańska 1, 31-019 Kraków')).toBe('Kraków, Floriańska 1');
+    expect(townFirst('Kraków, Floriańska 1')).toBeNull();
+    expect(townFirst('Kraków')).toBeNull();
+  });
+});
+
