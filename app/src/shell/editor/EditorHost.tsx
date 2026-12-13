@@ -88,12 +88,12 @@ function SlotPane({ slot, render }: { slot: ChromeSlot; render(): ReactNode }) {
   return <>{render()}</>;
 }
 
-/** A new item (created in the last two minutes) or nothing in it yet (a room on its own floor with nothing drawn):
+/** A new item (created in the last two minutes, first opening) or nothing in it yet (a room on its own floor with nothing drawn):
  *  it opens in Edit, like a new report in Power BI (./useEditMode). */
 function isEmptyItem(lc: LoadedComponent, plugin: ReturnType<TypeRegistry['get']>, snap: RuntimeSnapshot): boolean {
-  // created in the last two minutes (the New item gallery, a template, Use in a new item …)
+  // created in the last two minutes (the New item gallery, a template, Use in a new item …), on its first opening
   const created = Date.parse(lc.component.lifecycle.created?.at ?? '');
-  if (Number.isFinite(created) && Date.now() - created < 120_000) return true;
+  if (Number.isFinite(created) && Date.now() - created < 120_000 && !editMode.opened.has(`${snap.current?.workspace.id}/${lc.component.id}`)) return true;
   const roomPlan = roomSettingsOf(lc.component.settings)?.plan;
   if (roomPlan && snap.current && planIsEmpty(snap.current, roomPlan)) return true;
   if (!plugin || plugin.manifest.maturity === 'planned' || lc.component.lifecycle.planned) return false;

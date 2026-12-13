@@ -83,6 +83,7 @@ export function useEditMode({ ws, id, name, enabled, startsEmpty, report }: Edit
   useEffect(() => {
     if (!enabled || !loaded || autoFor.current === `${ws}/${id}`) return;
     autoFor.current = `${ws}/${id}`;
+    editMode.opened.add(`${ws}/${id}`);
     if (wantsAuto && !editMode.isEditing(ws, id)) enter();
   }, [enabled, loaded, ws, id]); // eslint-disable-line react-hooks/exhaustive-deps
 

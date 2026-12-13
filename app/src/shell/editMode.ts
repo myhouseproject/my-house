@@ -58,6 +58,8 @@ export const editMode = {
   /** Set by the item being edited while it has unsaved changes: called with the hash the user is going to; false =
    *  stay (the item asks Save / Don't save / Cancel and navigates itself afterwards). context.tsx calls it. */
   leaveGuard: null as null | ((toHash: string) => boolean),
+  /** Items (ws/id) already opened in this page: a just-created item opens in Edit only the first time. */
+  opened: new Set<string>(),
   /** Ctrl S while editing: the open item's Save (set by EditorHost). */
   saveHandler: null as null | (() => void),
 };
