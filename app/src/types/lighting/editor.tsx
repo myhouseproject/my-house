@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import './commands.impl';   // installs the command bodies (lazy chunk) – an open editor always has them
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
-import { Button, Checkbox, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
+import { Button, Checkbox, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { FocusMark, IK_ICON, type IkAdapter, type IkObject, InteriorsEditor, POINT_CAPS, fail, ok, pointOps, roomLabel } from '../../sdk/ui/interiors';
 import { type RPoint, analyze, kindName, symbolFor } from './compute';
 import { type Pt, dist, lastSeg, roomAt } from './kit';
@@ -89,7 +89,7 @@ export default function LightingEditor(props: EditorProps) {
     background: placements.filter(p => p.footprint).map(p => ({ id: p.urn, footprint: p.footprint! })),
     catalog: { chips: CHIPS, entries: [...POINT_KINDS.map(k => ({ id: k, title: label(k), subtitle: WALL_KINDS.includes(k) ? `on a wall, h ${DEFAULT_HEIGHT[k]} mm` : 'on the ceiling', chip: CHIP[k] })), ...FIXTURES.map(f => ({ id: f, title: FIXTURE_LABEL[f].en, subtitle: FIXTURE_SUB[f], chip: 'lights' }))] },
     canPlace: a.ctx.rooms.length ? true : 'There is no room yet – connect a floor plan or a building model.',
-    ...(a.ctx.rooms.length ? {} : { notice: <StateView kind="empty" text="No rooms yet. Connect a floor plan (or a building model) to this part – then place lights, sockets and switches in its rooms." /> }),
+    ...(a.ctx.rooms.length ? {} : { notice: <StateView kind="empty" text="No rooms yet. You can still draw up the electrical scheme – board, circuits and points – in Properties. Connect a floor plan (or a building model) later to place the points in rooms." /> }),
     requests: openReq.map(q => ({ id: q.r.urn, at: q.wall && q.host ? [q.wall.a[0] + q.wall.dir[0] * q.host.u + q.wall.n[0] * 150, q.wall.a[1] + q.wall.dir[1] * q.host.u + q.wall.n[1] * 150] : q.r.position, label: `${q.r.label ?? q.r.kind} · h ${fmt(q.r.height_mm)}` })),
     resolve,
     place: (k, at) => {
@@ -123,7 +123,7 @@ export default function LightingEditor(props: EditorProps) {
       run('lighting.addPoint', { ...rest, id: nid, room: x.room.id, at: [Math.round(at[0]), Math.round(at[1])] }, `Duplicate ${kindName(x.p)} ${id}`);
       return ok(`${kindName(x.p)} ${id} duplicated as ${nid}.`, nid);
     },
-    props: (o, ctx) => (o && byId(o.id) ? <PointProps x={byId(o.id)!} a={a} part={part} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps a={a} readOnly={ctx.readOnly} run={run} openReq={openReq.length} />),
+    props: (o, ctx) => (o && byId(o.id) ? <PointProps x={byId(o.id)!} a={a} part={part} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps a={a} part={part} readOnly={ctx.readOnly} run={run} openReq={openReq.length} />),
     partSubtitle: 'Lights, sockets, switches and circuits',
     facts: [{ id: 'points', text: `${part.points.length} points` }, ...a.circuits.map(c => ({ id: 'c' + c.c.id, text: `${c.c.id} ${fmt(c.watts)} W`, pro: true }))],
     summary: `Electrical plan: ${part.points.length} points, ${a.circuits.length} circuits, ${openReq.length} open requests.`,
@@ -170,9 +170,10 @@ function PointProps({ x, a, part, readOnly, mode, run }: { x: RPoint; a: ReturnT
   </>;
 }
 
-function PartProps({ a, readOnly, run, openReq }: { a: ReturnType<typeof analyze>; readOnly: boolean; run(type: string, p: unknown, l?: string): void; openReq: number }) {
+function PartProps({ a, part, readOnly, run, openReq }: { a: ReturnType<typeof analyze>; part: LightingPart; readOnly: boolean; run(type: string, p: unknown, l?: string): void; openReq: number }) {
   return <>
     <StateView kind="nothing-selected" compact />
+    <SchemePanel a={a} part={part} readOnly={readOnly} run={run} />
     <PropsSection tier="main" title="Circuits">
       <ul>{a.circuits.map(c => <li key={c.c.id}><span>{c.c.id} {c.c.name}</span><span>{fmt(c.watts)} / {fmt(c.capacity)} W</span></li>)}</ul>
       {!a.circuits.length && <p className="ik-muted">Circuit L1 is created with the first light or switch.</p>}
@@ -183,4 +184,34 @@ function PartProps({ a, readOnly, run, openReq }: { a: ReturnType<typeof analyze
       <p className="ik-muted">{openReq} open requests from furniture – select them in the List to place an outlet.</p>
     </PropsSection>
   </>;
+}
+
+/** The electrical scheme (logical item, 2026-12-12): board, circuits and their points, with no walls needed. A point
+ *  added here has no room; "Place in" puts it in a room later (lighting.movePoint), then it is drawn on the plan. */
+export function SchemePanel({ a, part, readOnly, run }: { a: ReturnType<typeof analyze>; part: LightingPart; readOnly: boolean; run(type: string, p: unknown, l?: string): void }) {
+  const [kind, setKind] = useState<PointKind>('socket');
+  const [circuit, setCircuit] = useState('');
+  const scheme = a.points.filter(x => !x.p.room);
+  const centre = (id: string): Pt => { const r = a.ctx.rooms.find(x => x.id === id)!; const n = r.polygon.length || 1; return [Math.round(r.polygon.reduce((s, p) => s + p[0], 0) / n), Math.round(r.polygon.reduce((s, p) => s + p[1], 0) / n)]; };
+  const loose = part.points.filter(p => !p.circuit);
+  const row = (x: RPoint) => <li key={x.p.id} data-scheme-point={x.p.id}>
+    <span>{kindName(x.p)} {x.p.id}{x.p.label ? ` · ${x.p.label}` : ''}{x.p.room ? ` · ${x.p.room}` : ' · on the scheme only'}</span>
+    {!x.p.room && a.ctx.rooms.length > 0 && <Select label={`Place ${x.p.id} in`} hideLabel value="" placeholder="Place in…" disabled={readOnly}
+      options={a.ctx.rooms.map(r => ({ value: r.id, label: roomLabel(r) }))} onChange={v => v && run('lighting.movePoint', { id: x.p.id, room: v, at: centre(v) }, `Place ${x.p.id}`)} />}
+  </li>;
+  return <PropsSection tier="main" title="Electrical scheme">
+    <Input label="Board" defaultValue={part.board?.name ?? ''} placeholder="Main board" disabled={readOnly} key={'b' + (part.board?.name ?? '')}
+      onBlur={e => { const v = e.currentTarget.value.trim(); if (v && v !== part.board?.name) run('lighting.setBoard', { name: v }, 'Board'); }} />
+    <NumberField label="Main breaker" kind="number" unit="A" value={part.board?.main_A ?? null} min={1} disabled={readOnly} onCommit={v => run('lighting.setBoard', { main_A: v > 0 ? v : null }, 'Main breaker')} />
+    {a.circuits.map(c => <fieldset key={c.c.id} className="ik-pane" data-scheme-circuit={c.c.id}><legend>{c.c.id} {c.c.name}{c.c.breaker_A ? ` · ${c.c.breaker_A} A` : ''}</legend>
+      <ul>{c.points.map(row)}</ul>{!c.points.length && <p className="ik-muted">No points on this circuit yet.</p>}
+    </fieldset>)}
+    {loose.length > 0 && <fieldset className="ik-pane"><legend>Not on a circuit</legend><ul>{a.points.filter(x => !x.p.circuit).map(row)}</ul></fieldset>}
+    <fieldset className="ik-pane"><legend>Add a point to the scheme</legend>
+      <Select label="Kind" value={kind} disabled={readOnly} options={POINT_KINDS.map(k => ({ value: k, label: label(k) }))} onChange={v => setKind(v as PointKind)} />
+      <Select label="On circuit" value={circuit} disabled={readOnly} placeholder="Pick automatically" options={part.circuits.map(c => ({ value: c.id, label: `${c.id} ${c.name}` }))} onChange={setCircuit} />
+      <Button size="sm" disabled={readOnly} onClick={() => run('lighting.addSchemePoint', { kind, ...(circuit ? { circuit } : {}) }, `Add ${label(kind)} to the scheme`)}>Add to the scheme</Button>
+    </fieldset>
+    {scheme.length > 0 && <p className="ik-muted">{scheme.length} point{scheme.length === 1 ? '' : 's'} on the scheme only – place them in a room when the plan is ready.</p>}
+  </PropsSection>;
 }

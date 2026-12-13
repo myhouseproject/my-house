@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import type { Parts } from '../../sdk';
 import { defineCommand, lazyCommandBodies, readPart, withPart } from '../../sdk';
-import { CIRCUIT_DEFAULT, Circuit, FIXTURES, Host, LightingPart, POINT_KINDS, type Point, type PointKind, PREFIX, Status, circuitKindFor, nextId } from './model';
+import { Circuit, FIXTURES, Host, LightingPart, POINT_KINDS, type PointKind, Status } from './model';
 
 /** The bodies (update) live in commands.impl.ts, a lazy chunk loaded with the editor or right after a workspace opens
  *  (boot budget); this module keeps the catalogue: type, schema, describe, examples. */
@@ -15,17 +15,6 @@ export const q = (v: number) => Math.round(v * 10) / 10;
 const Pt = z.tuple([z.number().finite(), z.number().finite()]);
 const first = (parts: Readonly<Parts>, kind?: PointKind) => read(parts).points.find(p => !kind || p.kind === kind)?.id;
 
-/** Assign a circuit of the right kind, creating the default one (L1 / G1) when none exists. */
-export function withCircuit(p: LightingPart, pt: Point): { part: LightingPart; point: Point } {
-  if (pt.circuit) return { part: p, point: pt };
-  const kind = circuitKindFor(pt.kind); if (!kind) return { part: p, point: pt };
-  const c = p.circuits.find(x => x.kind === kind);
-  if (c) return { part: p, point: { ...pt, circuit: c.id } };
-  const d = CIRCUIT_DEFAULT[kind];
-  let id = d.id; if (p.circuits.some(x => x.id === id)) id = nextId(p.circuits.map(x => x.id), id[0]);
-  return { part: { ...p, circuits: [...p.circuits, { id, name: d.name, kind: d.kind, breaker_A: d.breaker_A }] }, point: { ...pt, circuit: id } };
-}
-
 export const AddPoint = z.object({
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/).optional(), kind: z.enum(POINT_KINDS), room: z.string().min(1),
   host: Host.optional(), at: Pt.optional(), height: z.number().finite().nonnegative().optional(),
@@ -35,23 +24,6 @@ export const AddPoint = z.object({
   dir: z.number().finite().optional(), spots: z.number().int().min(0).max(60).optional(), wPerM: z.number().finite().nonnegative().optional(),
 }).refine(p => !!p.host || !!p.at, 'host or at is required').refine(p => !p.fixture || p.kind === 'light', 'fixtures are ceiling lights');
 export type AddPoint = z.infer<typeof AddPoint>;
-
-export function addPointTo(p: LightingPart, x: AddPoint): LightingPart {
-  const id = x.id ?? nextId(p.points.map(i => i.id), PREFIX[x.kind]);
-  if (p.points.some(i => i.id === id)) throw new Error(`Point ${id} exists`);
-  if (x.resolves && p.points.some(i => i.resolves === x.resolves)) throw new Error(`Request ${x.resolves} is already resolved`);
-  const pt: Point = {
-    id, kind: x.kind, room: x.room, ...(x.host ? { host: { ...x.host, u: q(x.host.u) } } : { at: [q(x.at![0]), q(x.at![1])] as [number, number] }),
-    ...(x.height !== undefined ? { height: q(x.height) } : {}), ...(x.label ? { label: x.label } : {}), ...(x.product ? { product: x.product } : {}),
-    ...(x.watts !== undefined ? { watts: x.watts } : {}), ...(x.count ? { count: x.count } : {}), ...(x.circuit ? { circuit: x.circuit } : {}),
-    ...(x.resolves ? { resolves: x.resolves } : {}),
-    ...(x.fixture ? { fixture: x.fixture } : {}), ...(x.drop !== undefined ? { drop: q(x.drop) } : {}), ...(x.length !== undefined ? { length: q(x.length) } : {}),
-    ...(x.dir !== undefined ? { dir: q(x.dir) } : {}), ...(x.spots !== undefined ? { spots: x.spots } : {}), ...(x.wPerM !== undefined ? { wPerM: x.wPerM } : {}),
-    status: x.status ?? 'project',
-  };
-  const r = withCircuit(p, pt);
-  return { ...r.part, points: [...r.part.points, r.point] };
-}
 
 export const addPoint = defineCommand({
   type: 'lighting.addPoint', schema: AddPoint,
@@ -75,6 +47,24 @@ export const resolveRequest = defineCommand({
   describe: (p, l) => (l === 'pl' ? `Rozwiąż zapotrzebowanie ${p.resolves.split('#').pop()}` : `Resolve request ${p.resolves.split('#').pop()}`),
   apply: bodies.apply('lighting.resolveRequest'),
   examples: () => [{ kind: 'socket' as const, room: 'R02', host: { wall: 'S2', u: 400, from: 'start' as const }, height: 1100, resolves: 'demo/furniture#F5.req.socket', label: 'Pralka' }],
+});
+
+/** Electrical scheme (logical item, 2026-12-12): a point on a circuit with no room and no position yet – an
+ *  electrician's scheme needs no walls. `lighting.movePoint` with a room places it later. */
+export const AddSchemePoint = z.object({
+  id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/).optional(), kind: z.enum(POINT_KINDS), circuit: z.string().optional(),
+});   // gangs, power and a label are set afterwards with lighting.setPoint
+export const addSchemePoint = defineCommand({
+  type: 'lighting.addSchemePoint', schema: AddSchemePoint,
+  describe: (p, l) => (l === 'pl' ? `Punkt ${p.kind} na schemacie` : `Add ${p.kind} to the scheme`),
+  apply: bodies.apply('lighting.addSchemePoint'),
+  examples: () => [{ kind: 'socket' as const }],
+});
+export const setBoard = defineCommand({
+  type: 'lighting.setBoard', schema: z.object({ name: z.string().min(1).max(60).optional(), main_A: z.number().positive().nullable().optional() }),
+  describe: (p, l) => `${l === 'pl' ? 'Rozdzielnica' : 'Board'} ${p.name ?? ''}`,
+  apply: bodies.apply('lighting.setBoard'),
+  examples: () => [{ name: 'RG', main_A: 25 }],
 });
 
 export const movePoint = defineCommand({
@@ -149,4 +139,4 @@ export const assignCircuit = defineCommand({
   examples: parts => { const p = read(parts); return p.points[0] && p.circuits[0] ? [{ points: [p.points[0].id], circuit: p.circuits[0].id }] : []; },
 });
 
-export const commands = [addPoint, resolveRequest, movePoint, setPoint, removePoint, connectSwitch, addCircuit, setCircuit, removeCircuit, assignCircuit];
+export const commands = [addPoint, addSchemePoint, setBoard, resolveRequest, movePoint, setPoint, removePoint, connectSwitch, addCircuit, setCircuit, removeCircuit, assignCircuit];

@@ -29,7 +29,8 @@ const Id = z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]*$/);
 export const Point = z.object({
   id: Id,
   kind: z.enum(POINT_KINDS),
-  room: z.string().min(1),
+  /** Absent = a point of the electrical scheme only (2026-12-12, logical item): on a circuit, not yet placed in a room. */
+  room: z.string().min(1).optional(),
   host: Host.optional(),                          // wall points: offset along the wall surface from a named corner
   at: z.tuple([z.number().finite(), z.number().finite()]).optional(), // ceiling / free points: plan position
   height: nonneg.optional(),                      // mm from finished floor; omitted for ceiling lights = clear height
@@ -56,7 +57,12 @@ export type Point = z.infer<typeof Point>;
 export const Circuit = z.object({ id: Id, name: z.string().max(60), kind: z.enum(CIRCUIT_KINDS), breaker_A: z.number().positive().optional() });
 export type Circuit = z.infer<typeof Circuit>;
 
+/** The distribution board of the scheme (2026-12-12): its name and main breaker. */
+export const Board = z.object({ name: z.string().max(60), main_A: z.number().positive().optional() });
+export type Board = z.infer<typeof Board>;
+
 export const LightingPart = z.object({
+  board: Board.optional(),
   points: z.array(Point),
   circuits: z.array(Circuit),
 }).superRefine((p, ctx) => {

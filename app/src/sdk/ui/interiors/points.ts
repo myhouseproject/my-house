@@ -6,7 +6,7 @@ import { type Pt, type RoomContext, type RoomGeo, type WallGeo, dot, nearestWall
 import type { IkResult } from './InteriorsEditor';
 import { fail, ok } from './helpers';
 
-export interface PtRec { id: string; kind: string; room: string; host?: { wall: string; u: number; from: 'start' | 'end'; onWall?: string }; at?: [number, number] }
+export interface PtRec { id: string; kind: string; room?: string; host?: { wall: string; u: number; from: 'start' | 'end'; onWall?: string }; at?: [number, number] }
 export interface PtResolved { p: PtRec; room?: RoomGeo; wall?: WallGeo; pos: Pt; placed: boolean; u?: number }
 
 export interface PointOpsDeps {

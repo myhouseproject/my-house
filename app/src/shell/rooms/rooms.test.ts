@@ -199,6 +199,7 @@ describe('a room on its own floor (real runtime)', () => {
     expect(hasRoomFor(rt.getSnapshot().current!, registry, 'myhouse.cladding')).toBe(false);
     expect(hasRoomFor(rt.getSnapshot().current!, registry, 'myhouse.furnishing')).toBe(false);
     expect(hasRoomFor(rt.getSnapshot().current!, registry, 'myhouse.floorplan')).toBe(true);
+    expect(hasRoomFor(rt.getSnapshot().current!, registry, 'myhouse.lighting')).toBe(true);   // logical item: the electrical scheme needs no walls
     rt.transact('Plans', [
       { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'gf', type: 'myhouse.floorplan', name: 'Ground floor' } },
       { type: 'core.createComponent', target: `${ws}/`, payload: { id: 'ff', type: 'myhouse.floorplan', name: 'First floor' } },
