@@ -279,6 +279,8 @@ export interface PartInput extends Common {
   canEditLevel(l: LevelInfo): boolean;
   setCeiling(l: LevelInfo, v: number, expr: string): void;
   addRoof?(): void;
+  /** a room's own 3D view: no roof banner */
+  roomView?: boolean;
   editRoof?(): void;
   pending: { reason: string } | null;
   decide(c: ResistDecision): void;
@@ -294,7 +296,7 @@ export function PartProps(p: PartInput) {
       ? <p className="ds-hint">The model is built from the floor plans. Connect a floor plan in Dependencies to see the building in 3D.</p>
       : p.roof
         ? <Banner tone="neutral" action={p.editRoof && <Button size="sm" onClick={p.editRoof} data-testid="me-edit-roof">Edit the roof</Button>}>{p.roof.label}. The roof is made from the wall outline – change only what you want to change.</Banner>
-        : <Banner tone="neutral" action={p.addRoof && <Button size="sm" variant="primary" onClick={p.addRoof} data-testid="me-add-roof">Add the roof</Button>}>There is no roof yet. It is made from the wall outline and follows the walls.</Banner>}
+        : !p.roomView && <Banner tone="neutral" action={p.addRoof && <Button size="sm" variant="primary" onClick={p.addRoof} data-testid="me-add-roof">Add the roof</Button>}>There is no roof yet. It is made from the wall outline and follows the walls.</Banner>}
     {p.pending && <div className="mh-editor"><DecisionBar reason={p.pending.reason} locale={locale} onDecide={p.decide} /></div>}
     {p.levels.length > 0 && <PropsSection tier="main" title="Clear height of the levels">
       {p.levels.slice(0, 6).map(l => (

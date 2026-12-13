@@ -105,7 +105,9 @@ export function planBathroomFitOut(state: ProjectState, opts: FitOutOptions, reg
     for (let i = 2; taken.has(id); i++) id = opts.bathroom ? `${opts.bathroom}-3d-${i}` : `${slug(`3d-model-${R}`)}-${i}`;
     taken.add(id); created.model = model = id;
     layers.push({ index: commands.length, role: 'model' });
-    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.model', name: L ? 'Widok 3D' : '3D view', ...(opts.folder ? { folder: opts.folder } : {}) } });
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.model', name: L ? 'Widok 3D' : '3D view', settings: { roomView: true }, ...(opts.folder ? { folder: opts.folder } : {}) } });
+    // usability round 9: a room's 3D view opened as a closed box (fixtures hidden until "Cutaway") – it opens cut at 1.6 m
+    commands.push({ type: 'model.setCut', target: `${ws}/${id}`, payload: { cut_mm: 1600 } });
     connect(id, 'myhouse.model', 'Geometry.Level', opts.level, { prefer: 'levels' });
     surfaces = { component: id, port: 'surfaces' };
   }

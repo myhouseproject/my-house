@@ -110,7 +110,8 @@ export function planNewRoom(state: ProjectState, registry: TypeRegistry, kind: {
   const surf = tIn.find(i => contractId(i.contract) === 'SurfaceSet');
   if (surf && !tIn.some(i => contractId(i.contract) === 'RoomSet')) {
     const model = uid(`${name}-3d`);
-    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id: model, type: 'myhouse.model', name: (names.model ?? '{room} · 3D').replace('{room}', name), folder, settings: { [LAYER_OF]: tool } } });
+    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id: model, type: 'myhouse.model', name: (names.model ?? '{room} · 3D').replace('{room}', name), folder, settings: { [LAYER_OF]: tool, roomView: true } } });
+    commands.push({ type: 'model.setCut', target: `${ws}/${model}`, payload: { cut_mm: 1600 } });   // round 9: open with the inside visible
     const lv = registry.get('myhouse.model')?.manifest.ports.inputs.find(i => contractId(i.contract) === 'Geometry.Level');
     if (lv) commands.push({ type: 'core.connect', target: `${ws}/${model}`, payload: { connector: { id: `c-${lv.name}`, target: { port: lv.name }, source: { component: plan, port: 'level' }, policy: 'live' } as unknown as Json } });
     commands.push({ type: 'core.connect', target: `${ws}/${tool}`, payload: { connector: { id: `c-${surf.name}`, target: { port: surf.name }, source: { component: model, port: 'surfaces' }, policy: surf.defaultPolicy ?? 'live' } as unknown as Json } });

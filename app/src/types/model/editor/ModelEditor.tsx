@@ -325,10 +325,13 @@ export default function ModelEditor(props: EditorProps) {
     request(l.owner, 'floorplan.setLevel', { ceiling: value }, { ...(expression ? { expression } : {}), label: `Clear height of ${l.name}: ${value} mm` });
   };
 
+  // a room's own 3D view (bathroom, room on its own floor): no roof offer – it is an interior, not a building
+  const roomView = props.component.component.settings?.roomView === true;
   // height labels: always for the selected / hovered room; for every room of the shown level only with "Room heights"
   // or the cutaway / section box – decluttered in screen space (larger rooms first, overlaps and slivers dropped).
   const hoverRoom = hover && !sel?.room ? levels.flatMap(l => l.rooms.map(r => ({ l, r }))).find(x => x.r.urn === hover.pick) ?? null : null;
-  const allHeights = heightsOn || cut !== null || sectionOn;
+  // (not in a room's own 3D view: its cutaway is on from the start, and a height arrow stood in the middle of the room)
+  const allHeights = heightsOn || ((cut !== null || sectionOn) && !roomView);
   const dims = useMemo(() => {
     const list: { key: string; at: P3; a: P3; b: P3; h: number; override: boolean; pinned: boolean; corners: P3[] }[] = [];
     const seen = new Set<string>();
@@ -505,7 +508,7 @@ export default function ModelEditor(props: EditorProps) {
   });
   /** "Roof shape": the roof made from the outline of the top level's walls (one undo step), then its Shape field. */
   const addRoof = () => {
-    if (readOnly || !topLevel) return;
+    if (readOnly || !topLevel || roomView) return;
     const id = nextId('RF', ownIds);
     // ridge along the longer side – the same default the kernel and the sections use (D1)
     putRoof({ id, kind: 'gable', pitchDeg: 38, overhang: 500, ridgeAxis: defaultRidgeAxis(levelExtent(topLevel)) }, topLevel.id, `Roof ${id} added`);
@@ -735,7 +738,7 @@ export default function ModelEditor(props: EditorProps) {
       return <PartProps {...c} levels={levels} elementCount={scene.items.length}
         roof={r ? { id: r.id, label: `Roof ${r.id}: ${roofWords(r)}` } : null}
         canEditLevel={l => (c.readOnly ? false : canRoute(props, l.owner).ok)} setCeiling={(l, v, e) => setLevelCeiling(l, v, e)}
-        addRoof={c.readOnly || !topLevel ? undefined : addRoof} editRoof={r ? () => { select([ownUrn(r.id)]); focusField(effRoof(r).kind === 'flat' ? 'shape' : 'pitch'); } : undefined}
+        roomView={roomView} addRoof={c.readOnly || !topLevel || roomView ? undefined : addRoof} editRoof={r ? () => { select([ownUrn(r.id)]); focusField(effRoof(r).kind === 'flat' ? 'shape' : 'pitch'); } : undefined}
         pending={pending ? { reason: pending.reason } : null} decide={decide}
         autoSlabs={own?.autoSlabs ?? true} onAutoSlabs={c.readOnly ? undefined : on => put('model.setAutoSlabs', { on }, on ? 'Automatic slabs on' : 'Automatic slabs off')}
         site={hasSiteContext(siteCtx) ? <div className="mh-editor me-props"><SitePanel t={t} locale={locale} ctx={siteCtx} visible={cats.has('site')} tilesOn={tilesOn} onTiles={setTilesOn} undulation={undulation} onUndulation={setUndulation} tiles={tilesState} /></div> : undefined} />;
@@ -801,6 +804,7 @@ export default function ModelEditor(props: EditorProps) {
   useEditorChrome(props, () => buildModelChrome({
     tool, readOnly, hasLevels: levels.length > 0, hasBounds: !!scene.bounds, hasRoof: roofCount > 0, sectionOn, layout, camera,
     levels: levelOpts, level: activeLevel ?? '',
+    roomView,
     view: { cut: !!cut, edges, xray, heights: heightsOn, tier: tierPref, autoTier: deviceTier(), tiles: siteCtx.tiles ? tilesOn : null },
     categories: CATEGORIES.map(c => ({ id: c, label: CAT_LABEL[c], on: cats.has(c) })),
     namedViews: (Object.keys(NAMED_VIEWS) as NamedView[]).map(k => ({ id: k, label: VIEW_LABEL[k] })),
@@ -819,7 +823,7 @@ export default function ModelEditor(props: EditorProps) {
     objectToolbar: showToolbar ? obj.toolbar : null,
     panes: {
       props: { subtitle: propsSubtitle, render: ctx => <div className="mh-editor me-paneprops">{renderProps(ctx)}</div> },
-      list: { subtitle: 'Roofs, slabs, stairs, railings, posts and rooms', render: () => <ModelList {...listItems} selected={selUrn} locale={locale} onAddRoof={readOnly || !topLevel ? undefined : addRoof}
+      list: { subtitle: 'Roofs, slabs, stairs, railings, posts and rooms', render: () => <ModelList {...listItems} selected={selUrn} locale={locale} onAddRoof={readOnly || !topLevel || roomView ? undefined : addRoof}
         onSelect={u => { setTool('select'); select([u]); requestAnimationFrame(() => viewer.current?.frameSelection([u])); }} /> },
     },
     elementLabel: (u: Urn) => elementName(u),

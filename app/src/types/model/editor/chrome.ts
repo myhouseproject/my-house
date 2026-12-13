@@ -62,6 +62,8 @@ export interface ModelChromeState {
   hasLevels: boolean;
   hasBounds: boolean;
   hasRoof: boolean;
+  /** a room's own 3D view (bathroom, room on its own floor): no roof tool */
+  roomView?: boolean;
   sectionOn: boolean;
   layout: Layout;
   camera: CameraView | null;
@@ -106,7 +108,7 @@ export function buildModelChrome(s: ModelChromeState, a: ModelChromeActions): Ed
 
   const roof: ChromeCommand[] = [
     cmd('select', 'Select', ICON.select, () => a.tool('select'), { kind: 'tool', action: 'tool.select', active: s.tool === 'select' }),
-    writes(cmd('roofShape', 'Roof shape', ICON.roof, a.roofShape, { groupStart: true, keywords: ['roof', 'pitch', 'gable', 'hip', 'flat roof'] })),
+    ...(s.roomView ? [] : [writes(cmd('roofShape', 'Roof shape', ICON.roof, a.roofShape, { groupStart: true, keywords: ['roof', 'pitch', 'gable', 'hip', 'flat roof'] }))]),
     { id: 'model.moreTools', label: 'More tools', icon: ICON.more, kind: 'menu', groupStart: true, items: [
       tool('slab', 'Slab', ICON.slab, { keywords: ['floor', 'ceiling'] }),
       tool('stair', 'Stair', ICON.stair, { keywords: ['stairs', 'steps'] }),
