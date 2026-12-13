@@ -1,0 +1,226 @@
+module: Tools
+prefix: TLS
+order: 7
+scope: >
+  New item types that are not tied to one module: the sketch canvas and the data notebook. Both were raised by Radek on
+  2026-12-13. Everything here is planned; the suggestions are Claude's (coordinator) and are not decisions.
+areas:
+  SKETCH: Sketch canvas
+  NOTE: Data notebook
+items:
+  # ───────────── Sketch canvas ─────────────
+  - id: TLS-SKETCH-001
+    area: SKETCH
+    title: Sketch is an item type
+    status: planned
+    behaviour: New item offers "Sketch"; it creates a sketch item in the workspace that opens a drawing canvas.
+    acceptance:
+      - New item lists a Sketch card; choosing it creates an item and opens its canvas in Edit mode.
+      - The sketch is saved, has History and Undo like every other item.
+    suggestions:
+      - Make it one more item type, not a new direction for the whole app (coordinator, 2026-12-13).
+      - A Figma-style canvas for everything would store drawings next to the model and break the "nothing duplicated" rule.
+    open:
+      - Radek described "multiple canvas styles"; it is not settled whether that means paper styles inside one item (TLS-SKETCH-002) or several kinds of canvas item.
+    sources: [Radek 2026-12-13 project chat]
+  - id: TLS-SKETCH-002
+    area: SKETCH
+    title: Paper styles
+    status: planned
+    behaviour: The canvas background can be blank, squared grid, dot grid, lined, or tracing paper.
+    acceptance:
+      - A paper style picker switches the background without changing strokes.
+      - Grid spacing is shown in Properties.
+    depends: [TLS-SKETCH-001]
+    suggestions:
+      - Paper styles grid, dot and tracing paper over a plan (coordinator).
+    open:
+      - Which paper styles are wanted beyond blank, grid, dot and tracing is not decided.
+    sources: [Radek 2026-12-13 project chat]
+  - id: TLS-SKETCH-003
+    area: SKETCH
+    title: Freehand pen with pressure
+    status: planned
+    behaviour: Drawing with a stylus makes a stroke whose width follows pen pressure; mouse and finger draw at a fixed width.
+    acceptance:
+      - A stylus stroke with rising pressure gets wider (pointer event pressure is read).
+      - A mouse stroke has constant width.
+      - One stroke is one undo step.
+    depends: [TLS-SKETCH-001]
+    open:
+      - Should a finger draw or pan when a stylus is in use (palm rejection)?
+      - Phones today only measure and view (HANDOVER decision). Is a tablet allowed to edit sketches, and is a phone?
+    sources: [Radek 2026-12-13 project chat]
+  - id: TLS-SKETCH-004
+    area: SKETCH
+    title: Pen, marker, highlighter and eraser
+    status: planned
+    behaviour: A tool set with pen, marker, highlighter and eraser, each with colour and width.
+    acceptance:
+      - Highlighter strokes are translucent and drawn under pen strokes.
+      - The eraser removes whole strokes it touches.
+    depends: [TLS-SKETCH-003]
+    open:
+      - Eraser removes whole strokes or parts of strokes?
+    sources: [Radek 2026-12-13 project chat]
+  - id: TLS-SKETCH-005
+    area: SKETCH
+    title: Predefined shapes
+    status: planned
+    behaviour: Line, polyline, rectangle, ellipse, arrow and text box can be drawn as editable shapes.
+    acceptance:
+      - Each shape can be moved, resized and deleted after drawing.
+      - Shapes snap to the paper grid when the grid is on.
+    depends: [TLS-SKETCH-001]
+    open:
+      - Which shape library beyond basic geometry (furniture symbols, doors, plants) belongs in the sketch?
+    sources: [Radek 2026-12-13 project chat]
+  - id: TLS-SKETCH-006
+    area: SKETCH
+    title: Images on the canvas
+    status: planned
+    behaviour: Paste or insert an image, then move, scale, rotate and crop it.
+    acceptance:
+      - Paste from the clipboard and file insert both work.
+      - The image file is stored once in the workspace files and referenced by the sketch.
+    depends: [TLS-SKETCH-001]
+    sources: [Radek 2026-12-13 project chat]
+  - id: TLS-SKETCH-007
+    area: SKETCH
+    title: Tracing paper over another item's view
+    status: planned
+    behaviour: The sketch can show a live view of another item (floor plan, 3D, section) under translucent paper to draw over it.
+    acceptance:
+      - Choosing a floor plan as the base shows it under the paper; the plan is read, not copied.
+      - Changing the plan updates the base.
+    depends: [TLS-SKETCH-002]
+    suggestions:
+      - Tracing paper over a plan (coordinator).
+    sources: [coordinator suggestion 2026-12-13]
+  - id: TLS-SKETCH-008
+    area: SKETCH
+    title: Sketch scale
+    status: planned
+    behaviour: A sketch can carry a scale (for example 1:100) so that lengths on paper map to real lengths.
+    acceptance:
+      - With a scale set, a drawn line shows its real length.
+    depends: [TLS-SKETCH-005]
+    sources: [needed by TLS-SKETCH-009]
+  - id: TLS-SKETCH-009
+    area: SKETCH
+    title: Promote a sketch to walls
+    status: planned
+    behaviour: Selected strokes or shapes are turned into floor plan walls, so the drawing feeds the model instead of living beside it.
+    acceptance:
+      - Selecting a closed rectangle and choosing "Make walls" creates four walls in a chosen floor plan at the sketch scale.
+      - Near-straight freehand strokes are straightened first and shown for confirmation.
+      - The result is one undo step in the floor plan.
+    depends: [TLS-SKETCH-008, TLS-SKETCH-005]
+    suggestions:
+      - This is the key feature that makes the sketch part of the model (coordinator).
+    open:
+      - Should the strokes stay on the sketch after promotion, or be replaced by a link to the new walls?
+      - Which wall type is used by default?
+    sources: [coordinator suggestion 2026-12-13]
+  - id: TLS-SKETCH-010
+    area: SKETCH
+    title: Infinite canvas with pan and zoom
+    status: planned
+    behaviour: The canvas pans and zooms without limits.
+    acceptance:
+      - Two-finger pan and pinch zoom on a tablet; wheel zoom and drag pan with a mouse.
+    depends: [TLS-SKETCH-001]
+    open:
+      - Infinite whiteboard or fixed paper pages (A4/A3)? Possibly both.
+    sources: [Radek 2026-12-13 project chat]
+  - id: TLS-SKETCH-011
+    area: SKETCH
+    title: Several pages in one sketch
+    status: planned
+    behaviour: A sketch item holds several pages, like a paper notebook.
+    acceptance:
+      - Add, rename, reorder and delete pages.
+    depends: [TLS-SKETCH-001]
+    sources: [Radek 2026-12-13 project chat ("paper notebook simulation")]
+  - id: TLS-SKETCH-012
+    area: SKETCH
+    title: Export a sketch and put it on a sheet
+    status: planned
+    behaviour: A sketch page exports to PNG/PDF and can be placed on a drawing sheet.
+    acceptance:
+      - Export gives the page at its paper size.
+      - A sheet viewport can show a sketch page.
+    depends: [TLS-SKETCH-011]
+    sources: [Claude]
+
+  # ───────────── Data notebook ─────────────
+  - id: TLS-NOTE-001
+    area: NOTE
+    title: Data notebook item
+    status: planned
+    behaviour: A notebook item with text and code cells that run in the browser.
+    acceptance:
+      - New item lists a Notebook card; the item opens with one empty cell.
+      - Cells run in order and keep their output after a reload.
+    open:
+      - Radek said the coding notebook was "just an example" (2026-12-13). Whether a notebook item is wanted at all is open.
+    suggestions:
+      - 'Scope it to the house model: query walls, rooms, quantities and costs as tables, like a lakehouse. Generic Spark would be a gimmick here (coordinator).'
+    sources: [Radek 2026-12-13 project chat]
+  - id: TLS-NOTE-002
+    area: NOTE
+    title: The house model as tables
+    status: planned
+    behaviour: The model is exposed as read-only tables (walls, openings, rooms, layers, quantities, costs, products) for notebook queries.
+    acceptance:
+      - Each table has documented columns and one row per element.
+      - Table values equal what the schedules show for the same workspace.
+    depends: [TLS-NOTE-001]
+    suggestions:
+      - Reuse the semantic layer the schedules already read (rooms, areas, quantities).
+    sources: [coordinator suggestion 2026-12-13]
+  - id: TLS-NOTE-003
+    area: NOTE
+    title: SQL cells
+    status: planned
+    behaviour: A SQL cell queries the model tables and shows the result as a table.
+    acceptance:
+      - SELECT over the rooms table returns the same areas as the room schedule.
+    depends: [TLS-NOTE-002]
+    suggestions:
+      - DuckDB-WASM runs SQL in the browser without a server (coordinator).
+    sources: [coordinator suggestion 2026-12-13]
+  - id: TLS-NOTE-004
+    area: NOTE
+    title: Python cells with libraries
+    status: planned
+    behaviour: A Python cell runs in the browser and can install pure-Python libraries.
+    acceptance:
+      - A cell can read the model tables as data frames.
+      - Installing a library works without a server.
+    depends: [TLS-NOTE-002]
+    suggestions:
+      - Pyodide (with micropip) runs Python in the browser (coordinator).
+    open:
+      - R support was mentioned in Radek's example; whether R is needed is open.
+    sources: [Radek 2026-12-13 project chat, coordinator suggestion]
+  - id: TLS-NOTE-005
+    area: NOTE
+    title: Charts from cell results
+    status: planned
+    behaviour: A cell result can be shown as a chart.
+    acceptance:
+      - Bar and line charts from a result table.
+    depends: [TLS-NOTE-003]
+    sources: [Claude]
+  - id: TLS-NOTE-006
+    area: NOTE
+    title: A notebook never changes the model directly
+    status: planned
+    behaviour: Notebook cells read the model; any change goes through the normal commands.
+    acceptance:
+      - A cell cannot write to the model tables.
+    depends: [TLS-NOTE-002]
+    open:
+      - Should a notebook be allowed to propose changes (run commands) at all?
+    sources: [AGENTS.md rule 4]

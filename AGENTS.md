@@ -7,3 +7,4 @@
 5. Before a PR: `cd app && npm run typecheck && npm test && npm run build`.
 6. UI is English-first (translation comes later; strings stay keyed in the i18n catalog). Vocabulary is plain language, not data-platform jargon: Workspace, Item, Element, Dependency, "To fix" (regulation) / "To consider" (good practice), Comments. See docs/design/ux-v2.md.
 7. How the project is run (decisions, rules, gates, status): see `docs/dev/HANDOVER.md`.
+8. **Backlog first.** Every feature, change or fix starts as atomic items in `docs/backlog/` (acceptance criteria, dependencies, open questions). Build only items that are *ready* (no open question, dependencies done), first by priority; never fill an open question with an assumption. The PR that builds an item updates its status and evidence. See `docs/backlog/README.md`.

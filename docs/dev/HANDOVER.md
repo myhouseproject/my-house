@@ -2,7 +2,7 @@
 
 State as of 2026-12-08, main at or after PR #97; S7 cleanup on branch `v2/s7-cleanup` (pushed, waiting for review
 and merge). Read this together with `AGENTS.md`,
-`docs/design/ux-v2.md`, `docs/design/ux-v2-plan.md`, `docs/design/backlog-v2.csv` and `docs/dev/editor-contract.md`.
+`docs/design/ux-v2.md`, `docs/design/ux-v2-plan.md`, `docs/backlog/` (the live backlog; `docs/design/backlog-v2.csv` is frozen history) and `docs/dev/editor-contract.md`.
 
 ## Where we are
 
@@ -116,6 +116,12 @@ and merge). Read this together with `AGENTS.md`,
   - Prefer "To consider" when an exception could apply but the data cannot confirm it.
 
 ## How work is organised
+
+- **The backlog drives the work (owner decision 2026-12-13).** `docs/backlog/` holds every feature, done or not, as
+  atomic items. A new ask is first written there (acceptance criteria, `suggestions`, `open` questions) and merged on
+  its own; work starts only from a *ready* item (no open question, dependencies done), first by priority; the PR that
+  builds it updates status and evidence. Open questions go to the owner a few at a time. Rules:
+  `docs/backlog/README.md`; the next ready items: `docs/backlog/OVERVIEW.md` › "Ready to build".
 
 - **Stages and briefs:**
   - Each stage owns files (see the plan's ownership table); anything outside them is logged in

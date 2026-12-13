@@ -1,0 +1,891 @@
+module: Land
+prefix: LND
+order: 1
+scope: >
+  The plot and everything outside the building: parcels, building placement, local-plan rules, base maps, terrain,
+  surroundings and garden. Since 2026-12-10 Land is a family of separate items (Plot, Map, Terrain, Surroundings,
+  Garden) in app/src/types/site/.
+areas:
+  ITEMS: Land items family
+  PLOT: Plot and parcels
+  PLACE: Building placement and north
+  RULES: Plot rules and checks
+  MAP: Map and base layers
+  TERR: Terrain
+  SURR: Surroundings
+  GARD: Garden
+  SUN: Sun and shadow
+  XCH: Land file exchange
+  NBHD: Neighbourhood plan
+items:
+  # ───────────── Land items family ─────────────
+  - id: LND-ITEMS-001
+    area: ITEMS
+    title: Land is five separate items that can be added alone
+    status: done
+    behaviour: Plot, Map, Terrain, Surroundings and Garden are separate items; any one can be added to a workspace without the others.
+    acceptance:
+      - New item › Land lists Plot, Map, Terrain, Surroundings and Garden as separate cards.
+      - Each item can be created in an empty workspace and its editor opens.
+      - Map, Terrain, Surroundings and Garden take their geo frame from a Plot's `site` output when one is connected.
+    evidence:
+      - app/src/types/site/items.ts › export const terrain = definePlugin
+      - docs/dev/HANDOVER.md › Land is a family of separate items
+    sources: [memory:land-split, PR 135]
+  - id: LND-ITEMS-002
+    area: ITEMS
+    title: Older workspaces split their Plot into the new Land items on open
+    status: done
+    behaviour: A workspace saved before the split moves terrain, base maps, surroundings and garden from the Plot into their own items in one undoable step.
+    acceptance:
+      - Every piece moves into its own item and the Plot no longer holds it.
+      - Readers of the old Plot ports are reconnected to the new items; the split runs once.
+      - The published terrain, base map and features are identical before and after.
+      - Plot balance and the green-area check still work through the Garden.
+      - An item the owner deleted is not brought back.
+      - Two Plots each get their own items.
+    evidence:
+      - app/src/migrate/landSplit.test.ts › moves every piece into its own item and empties the Plot of them
+      - 'app/src/migrate/landSplit.test.ts › two Plots: each one gets its own items, connected to it'
+      - app/src/migrate/landSplit.test.ts › does not bring back an item the owner deleted
+    sources: [memory:land-split, PR 135]
+  - id: LND-ITEMS-003
+    area: ITEMS
+    title: All Land items share one map canvas
+    status: partial
+    behaviour: Opening any Land item shows the plot, map, terrain, surroundings and garden together on one canvas, with tabs per item.
+    acceptance:
+      - The ribbon shows Plot, Garden, Terrain, Surroundings, Map and Check tabs in every Land item.
+      - Data of every Land item in the workspace is drawn together.
+      - Two items of the same kind (for example two Gardens) are both drawn and editable.
+    evidence:
+      - app/src/types/site/ui/chrome.ts › site.landItems
+    gaps:
+      - The shared canvas takes only the first item of each kind; a second Garden or Terrain is ignored.
+    sources: [memory:land-split]
+  - id: LND-ITEMS-004
+    area: ITEMS
+    title: A blank-walls workspace can be connected to Land later
+    status: done
+    behaviour: A floor plan drawn without a plot can be connected to a Plot added later; the plot appears under the walls.
+    acceptance:
+      - A floor plan without Land shows no plot and no error.
+      - After a Plot is added, the floor plan offers the missing plot connectors and draws the plot under the walls.
+      - No floor plan output depends on the plot ports (no plan → Land → plan cycle).
+    evidence:
+      - app/src/types/floorplan/editor/plot.test.ts › offers the connectors still missing from the Land part
+      - app/src/types/floorplan/editor/plot.test.ts › no output of the plan depends on the plot ports
+    sources: [memory:land-split, memory:product-modules, PR 112]
+  - id: LND-ITEMS-005
+    area: ITEMS
+    title: A new house workspace starts on the plot
+    status: done
+    behaviour: The "new house" start puts the address in first, then the plot, with "Skip, just draw walls" one click away.
+    acceptance:
+      - The new-house template creates a floor plan, a model and a schedule and opens the floor plan editor.
+      - A "Skip, just draw walls" choice is available at the plot step.
+    evidence:
+      - docs/dev/e2e/run.mjs › async 'new-house'
+    open:
+      - Recorded as a default taken while Radek was away (2026-12-09), changeable. Not confirmed by him.
+    sources: [memory:product-modules]
+  - id: LND-ITEMS-006
+    area: ITEMS
+    title: Several buildings on one Plot
+    status: planned
+    behaviour: A Plot holds N building placements, each linked to its own floor plan/model.
+    acceptance:
+      - A second building can be placed on the same plot and moved and rotated on its own.
+      - Boundary distances and plot balance count every building.
+      - Each placement names the floor plan it comes from.
+    depends: [LND-PLACE-001]
+    open:
+      - How a second building is created (new floor plan item in the same workspace, or another workspace) is not decided.
+    sources: [memory:product-modules, memory:land-split]
+
+  # ───────────── Plot and parcels ─────────────
+  - id: LND-PLOT-001
+    area: PLOT
+    title: Find a parcel by its full id
+    status: done
+    behaviour: Typing a full parcel id (TERYT) fetches the boundary from the national registry (ULDK).
+    acceptance:
+      - A full id queries ULDK by id only.
+      - A miss shows a message naming what was tried and does not fall back to geocoding.
+    evidence:
+      - app/src/types/site/search.test.ts › id → ULDK by id only
+      - app/src/types/site/search.test.ts › id not found → message names what was tried, no geocoding
+    sources: [v2:E13-F01-S01]
+  - id: LND-PLOT-002
+    area: PLOT
+    title: Find a parcel by precinct and number
+    status: done
+    behaviour: Typing "obręb + numer" queries ULDK, and falls back to geocoding the place and picking the parcel at that point.
+    acceptance:
+      - Precinct + number tries ULDK first.
+      - When ULDK returns nothing, the place is geocoded and the parcel at the point is fetched.
+    evidence:
+      - app/src/types/site/search.test.ts › obręb + numer → ULDK first
+      - app/src/types/site/search.test.ts › obręb + numer empty in ULDK → geocode → parcel at the point
+    sources: [v2:E13-F01-S01]
+  - id: LND-PLOT-003
+    area: PLOT
+    title: Find a parcel by address
+    status: done
+    behaviour: An address is geocoded (UUG) and the parcel at that point is fetched; approximate hits are flagged.
+    acceptance:
+      - An address returns the parcel under the geocoded point.
+      - An approximate geocoder hit is marked as approximate in the result.
+      - The order "Town, street number" is retried in swapped order when the first try fails.
+      - Any failure ends in a message listing every step tried.
+    evidence:
+      - app/src/types/site/search.test.ts › address → geocode → parcel; approximate hits are flagged
+      - app/src/types/site/search.test.ts › failures degrade to a message listing every step
+      - app/src/types/site/search.test.ts › address order (round 9)
+    sources: [usability:round9#3, PR 178]
+  - id: LND-PLOT-004
+    area: PLOT
+    title: Parcel search with several hits lets the user pick the own plot
+    status: planned
+    behaviour: When a search returns several parcels, each is listed with its id and area and only the chosen one becomes "Our plot".
+    acceptance:
+      - Three hits show three rows with id and area, none pre-marked as own.
+      - Picking one marks it own; the others are not imported or are imported as neighbours (see open question).
+      - The count message uses correct Polish plural forms (1 działka, 2–4 działki, 5+ działek).
+    depends: [LND-PLOT-001]
+    open:
+      - Should the other hits be dropped or kept as neighbour parcels?
+    sources: [usability:round8b#9]
+  - id: LND-PLOT-005
+    area: PLOT
+    title: Pick a parcel on the map
+    status: done
+    behaviour: The "Pick parcel" tool fetches the parcel under a clicked map point from ULDK.
+    acceptance:
+      - Clicking a point on the map requests ULDK by point (any PL grid converted to EPSG:2180).
+      - The returned polygon is imported with its source and id.
+    evidence:
+      - app/src/external/external.test.ts › ULDK URLs by id, by name+number, by point
+      - app/src/types/site/ui/chrome.ts › Pick parcel
+    sources: [v2:E13-F01-S01]
+  - id: LND-PLOT-006
+    area: PLOT
+    title: Draw a plot boundary by hand
+    status: done
+    behaviour: The "Plot boundary" tool draws a parcel polygon on the canvas.
+    acceptance:
+      - A closed polygon becomes a parcel with an id plot<n>; labels never repeat.
+      - Undo removes the drawn parcel in one step.
+      - An old history that drew a parcel without an id replays without errors.
+    evidence:
+      - app/src/types/site/site.test.ts › acceptance-5 review
+      - app/src/types/site/ui/chrome.ts › Plot boundary
+    sources: [v2:E13-F01-S01]
+  - id: LND-PLOT-007
+    area: PLOT
+    title: Make a plot by typed sides or as a rectangle
+    status: done
+    behaviour: The "Plot by size" tool builds a parcel from typed side lengths (metres, decimal commas, optional direction) or a width × depth rectangle centred on the house.
+    acceptance:
+      - Lengths like "25,5" and "30 m N" are parsed.
+      - The rectangle form is centred on the house with the width along x.
+    evidence:
+      - app/src/types/site/manual.test.ts › parses lengths in metres, decimal commas and an optional direction
+      - 'app/src/types/site/manual.test.ts › rectangle form: centred on the house, width along x'
+    sources: [v2:E13-F01-S01]
+  - id: LND-PLOT-008
+    area: PLOT
+    title: Warn about an implausibly large plot
+    status: done
+    behaviour: A residential plot over 5 ha asks for confirmation when made, and a saved own parcel over 5 ha raises a site warning.
+    acceptance:
+      - Making a ~100 × 130 km plot asks for confirmation; a normal plot does not.
+      - A saved own parcel over 5 ha shows a warning in Check.
+    evidence:
+      - app/src/types/site/manual.test.ts › asks for confirmation
+      - app/src/types/site/manual.test.ts › a saved own parcel over 5 ha is a site warning
+    sources: [acceptance run 5]
+  - id: LND-PLOT-009
+    area: PLOT
+    title: Mark a parcel as own or neighbour
+    status: done
+    behaviour: Each parcel has a role (own / neighbour) that the user can change.
+    acceptance:
+      - '"`site.setParcelRole` switches the role and is undoable."'
+      - Plot balance and boundary checks use only own parcels.
+    evidence:
+      - app/src/types/site/commands.ts › site.setParcelRole
+      - app/src/types/site/garden.test.ts › the balance divides by all own plots
+    sources: [v2:E13-F01-S01]
+  - id: LND-PLOT-010
+    area: PLOT
+    title: Mark each plot side as neighbour or road
+    status: done
+    behaviour: Every edge of a parcel can be tagged as a neighbouring-plot side or a road side; the boundary check uses the role.
+    acceptance:
+      - '"`site.setEdgeRole` sets one edge''s role."'
+      - A road side has no WT minimum distance but its setback line still counts.
+    evidence:
+      - app/src/types/site/boundary.test.ts › a road side has no WT minimum; its setback line still counts
+    sources: [HANDOVER boundary distances]
+  - id: LND-PLOT-011
+    area: PLOT
+    title: Replace and remove imported parcels
+    status: done
+    behaviour: Re-importing a parcel with the same id replaces it; removing a parcel drops its orphan setbacks.
+    acceptance:
+      - Imported parcels keep their provenance (source, date).
+      - Same id replaces, not duplicates.
+      - Removing a parcel removes setbacks that reference it.
+    evidence:
+      - app/src/types/site/site.test.ts › imports parcels with provenance, replaces by id, drops orphan setbacks on removal
+    sources: [v2:E13-F01-S01]
+  - id: LND-PLOT-012
+    area: PLOT
+    title: Plot from PDF, GeoJSON, SHP or DXF
+    status: partial
+    behaviour: A parcel boundary can come from a file the user has (surveyor GeoJSON/SHP/DXF/GML, or a PDF map extract).
+    acceptance:
+      - GeoJSON, KML/KMZ, GML, DXF and SHP polygons import as parcels in the site CRS; unknown CRS is refused with a message.
+      - A PDF map extract can be traced to a parcel boundary.
+    evidence:
+      - app/src/types/site/plan.test.ts › imported file → parcels, features, terrain in the site CRS; unknown CRS refused
+      - app/src/external/external.test.ts › GML 3.2 (northing first) and GML 2 coordinates; DXF entities; SHP polygon
+    gaps:
+      - No path from a PDF extract to a parcel boundary in the Plot item (PDF tracing exists only in the floor plan).
+    sources: [memory:product-modules (Plot sources draw/type/PDF/GeoJSON/SHP/DXF/ULDK), v2:E24-F05-S01]
+
+  # ───────────── Building placement and north ─────────────
+  - id: LND-PLACE-001
+    area: PLACE
+    title: Place the building on the map by click
+    status: done
+    behaviour: The "Place building" tool puts the footprint centre of the connected floor plan on the clicked map point.
+    acceptance:
+      - The footprint centre lands on the clicked point.
+      - The footprint follows the real outline (L-shape notch), falling back to the convex hull when walls do not close.
+    evidence:
+      - app/src/types/site/placement.test.ts › placing by click puts the footprint centre on the clicked point
+      - app/src/types/site/site.test.ts › follows the notch of an L-shaped house instead of its convex hull
+    sources: [v2:E13-F01-S03]
+  - id: LND-PLACE-002
+    area: PLACE
+    title: Default building bearing follows the parcel's long axis
+    status: done
+    behaviour: Without a stored bearing, the house's long axis is aligned with the parcel's long axis.
+    acceptance:
+      - A narrow N–S parcel puts the house long axis N–S.
+      - A wide E–W parcel gives bearing 90°; no parcel gives 0°.
+    evidence:
+      - app/src/types/site/placement.test.ts › wide E–W parcel → bearing 90; tilted parcel → its bearing; no parcel → 0
+    sources: [v2:E13-F01-S03]
+  - id: LND-PLACE-003
+    area: PLACE
+    title: Move and rotate the placed building
+    status: done
+    behaviour: With the building selected, the on-object toolbar offers Move, Rotate ±1°, and a typed rotation; rotation pivots on the footprint centre.
+    acceptance:
+      - Rotate left/right turns by 1° about the footprint centre, which stays put on the map.
+      - Typing an absolute bearing keeps the centre in place.
+      - Remove placement is under More.
+    evidence:
+      - 'app/src/types/site/ui/chrome.test.tsx › building selected: on-object toolbar Move, Rotate left/right 1°'
+      - app/src/types/site/placement.test.ts › ±deg and an absolute bearing keep the centre in place on the map
+    sources: [v2:E13-F01-S03]
+  - id: LND-PLACE-004
+    area: PLACE
+    title: Place the building by a typed distance to a boundary
+    status: planned
+    behaviour: The user types the distance from a chosen wall to a chosen plot side and the building moves to meet it.
+    acceptance:
+      - Picking a wall and a plot side and typing 4.00 m moves the building so that the measured distance reads 4.00 m.
+      - The move is one undo step.
+    depends: [LND-PLACE-003, LND-RULES-003]
+    sources: [usability:round8b#9]
+  - id: LND-PLACE-005
+    area: PLACE
+    title: One project north shared by floor plan and plot
+    status: done
+    behaviour: The floor plan's north arrow is the single project north; the site placement follows it, and turning the building on the plot writes the plan north.
+    acceptance:
+      - The site publishes a geo-reference whose true north is the plan north whatever bearing was stored.
+      - Changing the plan north keeps the house centre in place on the map.
+      - Without a connected floor plan the stored bearing is kept.
+    evidence:
+      - app/src/types/site/north.test.ts › publishes a geo-reference whose true north is the plan north
+      - app/src/types/site/north.test.ts › keeps the house centre where it was on the map when the plan north changes
+    sources: [memory:product-modules, PR 110]
+  - id: LND-PLACE-006
+    area: PLACE
+    title: The plot is drawn under the walls in the floor plan
+    status: done
+    behaviour: A floor plan connected to Land draws plot surfaces, parcels, building lines and trees under the walls and snaps to them.
+    acceptance:
+      - Plots, building lines, surfaces and trees are drawn; the view fits the own plot.
+      - Drawing snaps to plot, building line and fence edges.
+      - Without a connected Land item nothing is drawn and junk payloads are tolerated.
+    evidence:
+      - app/src/types/floorplan/editor/plot.test.ts › draws surfaces, plots, building lines and trees; fits the own plot; snaps to plot, building line and fence edges
+    sources: [PR 112]
+  - id: LND-PLACE-007
+    area: PLACE
+    title: Building level on the plot
+    status: done
+    behaviour: The placement stores the building's ±0.00 level in the national height system, shown in Properties next to rotation.
+    acceptance:
+      - The on-object toolbar offers "Rotation and level".
+      - Terrain heights are published relative to ±0.00.
+    evidence:
+      - app/src/types/site/ui/chrome.test.tsx › Rotation and level
+      - 'app/src/types/site/site.test.ts › Terrain: grid rotated into PCS, heights relative to ±0.00'
+    sources: [v2:E13-F01-S03]
+
+  # ───────────── Plot rules and checks ─────────────
+  - id: LND-RULES-001
+    area: RULES
+    title: Setback (building) lines on selected plot sides
+    status: done
+    behaviour: A setback line offsets chosen edges of a parcel by a distance; non-convex parcels keep their notch.
+    acceptance:
+      - Only the selected edges are offset.
+      - An L-shaped parcel keeps its notch in the setback line.
+      - Moving the house over the line raises a setback warning.
+    evidence:
+      - app/src/types/site/site.test.ts › offsets selected edges only; non-convex L-shape keeps its notch
+      - app/src/types/site/site.test.ts › live distances to each boundary edge; moving the house north triggers the setback warning
+    sources: [v2:E13-F01-S03]
+  - id: LND-RULES-002
+    area: RULES
+    title: Local plan notes on the plot
+    status: done
+    behaviour: The user records local-plan (MPZP) provisions as titled text with attributes, and reads place info from a WMS feature-info click.
+    acceptance:
+      - '"`site.addZoning` stores title, text and attributes; `site.removeZoning` removes them; both undoable."'
+      - Feature info is parsed from HTML table, plain text or XML answers.
+    evidence:
+      - app/src/types/site/commands.ts › site.addZoning
+      - app/src/external/external.test.ts › reads WMS capabilities and feature info (HTML table, plain text, XML)
+    sources: [v2:E13-F01-S02]
+  - id: LND-RULES-003
+    area: RULES
+    title: Live distance from each wall to each plot boundary
+    status: done
+    behaviour: Distances are measured wall by wall to every boundary edge (both ways, including reflex plot corners) and shown live.
+    acceptance:
+      - A reflex plot corner pointing at a wall is measured plot vertex → wall.
+      - Check and Properties round the same way (3.996 m reads 3.99 m).
+    evidence:
+      - app/src/types/site/boundary.test.ts › a reflex plot corner pointing at the middle of a wall is measured
+      - app/src/types/site/boundary.test.ts › 3.996 m reads 3.99 m in the Check title, as in the Properties pane
+    sources: [HANDOVER boundary distances]
+  - id: LND-RULES-004
+    area: RULES
+    title: WT boundary-distance rule with windows (4 m) and blank walls (3 m)
+    status: done
+    behaviour: A wall with windows or doors closer than 4 m to a neighbour side is "To fix"; a blank wall's minimum is 3 m; the worst wall per side is reported.
+    acceptance:
+      - A windowed wall at 3.5 m is reported with its own distance; a blank wall at 3.2 m plus windowed wall at 4.5 m gives no remark.
+      - A window that does not face the side counts as blank for that side.
+      - A narrow window in a thick wall still marks its host wall.
+    evidence:
+      - app/src/types/site/boundary.test.ts › the windowed wall at 3.5 m is reported (worst per side), with its own distance
+      - app/src/types/site/boundary.test.ts › a narrow window in a thick wall (outline wider than long) still marks its host wall
+    sources: [HANDOVER boundary distances]
+  - id: LND-RULES-005
+    area: RULES
+    title: Boundary-distance exceptions (local plan allowance, narrow plot, 16×16 square)
+    status: done
+    behaviour: Blank walls may sit at 1.5 m or on the boundary when the local plan allows it, at 1.5 m on plots up to 16 m wide; the unverified "no 16×16 m square" relaxation gives only "To consider".
+    acceptance:
+      - Local plan allowance on → blank wall at 1.6 m or on the boundary passes, at 1.0 m fails.
+      - Plot ≤ 16 m wide along the road side → blank side wall at 1.5 m allowed; unmarked road → only "To consider".
+      - No 16 × 16 m square on the plot → blank wall at 2 m is "To consider", never "To fix".
+    evidence:
+      - app/src/types/site/boundary.test.ts › local plan allowance
+      - app/src/types/site/boundary.test.ts › plot ≤ 16 m wide along the road side
+      - app/src/types/site/boundary.test.ts › no 16 × 16 m square on the plot
+    open:
+      - The WT 2026 paragraph numbers and the 16×16 m relaxation are marked "verify" until checked against the official text.
+    sources: [HANDOVER boundary distances]
+  - id: LND-RULES-006
+    area: RULES
+    title: '"Move away" fix for a boundary remark'
+    status: done
+    behaviour: A boundary remark offers a "Move away" fix only when a simulated move clears the side without creating a new warning.
+    acceptance:
+      - The fix is simulated first and offered only if it clears the side.
+      - A plot too narrow for both minimum distances offers no fix and says so.
+    evidence:
+      - app/src/types/site/boundary.test.ts › fix offered only when it clears the side without a new warning
+      - 'app/src/types/site/boundary.test.ts › a plot too narrow for both minimum distances: no fix, the remark says so'
+    sources: [HANDOVER boundary distances]
+  - id: LND-RULES-007
+    area: RULES
+    title: Plot balance against local plan limits
+    status: done
+    behaviour: The plot balance shows built-up, paved and green shares of all own plots and compares them with the local plan maximum built-up and minimum green percentages.
+    acceptance:
+      - Built-up above the maximum or green below the minimum gives a remark; no limits or no drawing gives none.
+      - Only drawn surfaces whose centre is on an own plot count.
+      - The balance divides by all own plots.
+      - The balance is published as a Table output and shown in Properties.
+    evidence:
+      - 'app/src/types/site/garden.test.ts › remarks: built-up above the maximum, green below the minimum'
+      - app/src/types/site/garden.test.ts › counts drawn surfaces whose centre is on the own plot
+      - app/src/types/site/ui/chrome.test.tsx › plot balance (Land 4)
+    sources: [v2:E13-F01-S02, memory:product-modules]
+  - id: LND-RULES-008
+    area: RULES
+    title: Technical plot details hidden in Basic
+    status: done
+    behaviour: Properties show plain labels in Basic; CRS, x-axis bearing and height datum appear only in Pro.
+    acceptance:
+      - Technical details are closed in Basic.
+      - CRS, x-axis bearing and EVRF2007 labels appear only in Pro.
+    evidence:
+      - 'app/src/types/site/ui/chrome.test.tsx › Properties: plot balance, plain labels in Basic'
+    sources: [memory:product-modules]
+  - id: LND-RULES-009
+    area: RULES
+    title: Site plan drawing for sheets at 1:500
+    status: done
+    behaviour: The Plot publishes a site plan drawing with the plot, the hatched house and one distance per boundary, north-up.
+    acceptance:
+      - The drawing validates as Drawing2D and is titled for a sheet at 1:500.
+      - Distances match the live distances.
+      - North is up whatever the bearing of the house.
+    evidence:
+      - app/src/types/site/drawing.test.ts › draws the plot, the hatched house and one distance per boundary of its plot, matching the live distances
+      - app/src/types/site/drawing.test.ts › is drawn north-up whatever the bearing of the house
+    sources: [v2:E13-F04-S01, PR 108, PR 168]
+  - id: LND-RULES-010
+    area: RULES
+    title: Site plan drawing shows levels and a legend
+    status: planned
+    behaviour: The site plan drawing adds spot levels (terrain and ±0.00) and a legend of surfaces.
+    acceptance:
+      - The ±0.00 level and at least the plot corner terrain heights are labelled.
+      - A legend lists every surface hatch used on the drawing.
+    depends: [LND-RULES-009, LND-TERR-001]
+    sources: [v2:E13-F04-S01]
+
+  # ───────────── Map ─────────────
+  - id: LND-MAP-001
+    area: MAP
+    title: Map item with live base maps
+    status: done
+    behaviour: The Map item holds base map layers (OSM, Geoportal orthophoto WMS, Google 3D tiles as live view) with visibility, opacity and title.
+    acceptance:
+      - Add, update (visible, opacity, title) and remove a layer, each undoable.
+      - The published map background is a live layer reference with no API keys in it.
+      - WMS GetMap always sends STYLES=.
+    evidence:
+      - 'app/src/types/site/site.test.ts › MapBackground: live layer reference without keys'
+      - app/src/external/external.test.ts › writes an empty STYLES= by default and the given style otherwise
+    sources: [memory:land-split, v2:E13-F03-S01]
+  - id: LND-MAP-002
+    area: MAP
+    title: Stored map copies only from open data
+    status: done
+    behaviour: Map imagery is stored in the project only from open sources (Geoportal, OSM); Google is live view only.
+    acceptance:
+      - Google tiles use a session and are never cached (no-store policy).
+      - API keys stay out of the source store.
+    evidence:
+      - app/src/external/external.test.ts › no-store policy never caches
+      - app/src/external/external.test.ts › seeds keyless sources, keeps API keys out of the source store
+    sources: [memory:land-split, HANDOVER]
+  - id: LND-MAP-003
+    area: MAP
+    title: Map georeferences a hand-drawn plot
+    status: planned
+    behaviour: A plot drawn by hand on a raw canvas can be pinned to the map by matching points, so it gets a real position.
+    acceptance:
+      - Picking two plot corners and their map positions places and rotates the plot on the map.
+      - Distances on the plot do not change (no scaling unless asked).
+      - One undo step reverts the georeference.
+    depends: [LND-MAP-001, LND-PLOT-006]
+    sources: [memory:land-split]
+  - id: LND-MAP-004
+    area: MAP
+    title: Base map switcher
+    status: planned
+    behaviour: One control switches the visible base map between the available layers.
+    acceptance:
+      - The switcher lists every base layer of the Map item; choosing one hides the others.
+    depends: [LND-MAP-001]
+    sources: [memory:land-split]
+  - id: LND-MAP-005
+    area: MAP
+    title: Street view live link
+    status: planned
+    behaviour: From a point on the map, open a live street-level view of that place in a new tab.
+    acceptance:
+      - The link opens at the clicked coordinates; nothing is stored in the project.
+    open:
+      - Which provider (Google Street View vs open alternative) is not decided.
+    sources: [memory:land-split]
+  - id: LND-MAP-006
+    area: MAP
+    title: Go to my location
+    status: done
+    behaviour: '"My location" centres the map on the device position.'
+    acceptance:
+      - The command is offered in the ribbon and centres the view when the browser grants location.
+    evidence:
+      - app/src/types/site/ui/chrome.ts › My location
+    sources: [code]
+
+  # ───────────── Terrain ─────────────
+  - id: LND-TERR-001
+    area: TERR
+    title: Terrain heights from the national elevation model
+    status: done
+    behaviour: '"Terrain heights" fetches a height grid for the plot area plus margin from the GUGiK NMT service within the request budget.'
+    acceptance:
+      - The node grid stays within the service budget (≤ 1681 points; ≤ 400 per request).
+      - The area of interest is the parcels plus a margin.
+      - Nodes with no data (0.0) are kept as missing.
+    evidence:
+      - app/src/types/site/plan.test.ts › plans a node grid within the request budget (NMT service ≤ 1681 points)
+      - app/src/external/external.test.ts › NMT point list
+    sources: [v2:E13-F02-S01]
+  - id: LND-TERR-002
+    area: TERR
+    title: Terrain from a DEM file
+    status: done
+    behaviour: GeoTIFF, ASC and XYZ elevation files become the terrain grid, reprojected between Polish grids when needed.
+    acceptance:
+      - Float32 and LZW-compressed GeoTIFF, ASC and XYZ are read.
+      - A PL-2000 file is reprojected into PL-1992.
+    evidence:
+      - app/src/types/site/plan.test.ts › DEM file → terrain grid
+      - app/src/external/external.test.ts › LZW-compressed float TIFF
+    sources: [v2:E24-F05-S01]
+  - id: LND-TERR-003
+    area: TERR
+    title: Contour lines from the terrain
+    status: done
+    behaviour: The plan shows contour lines derived from the terrain grid.
+    acceptance:
+      - Contours are produced at a fixed interval (0.2 m for the fixture).
+    evidence:
+      - app/src/types/site/plan.test.ts › contours from the fixture terrain every 0.2 m
+    sources: [v2:E13-F02-S01]
+  - id: LND-TERR-004
+    area: TERR
+    title: Terrain in 3D
+    status: done
+    behaviour: The view bar switches between Plan and Terrain 3D; the 3D view drapes the terrain and frames the plot.
+    acceptance:
+      - The camera targets the box centre, keeps everything inside the view cone and looks down about 35°.
+      - Small plots get a minimum framing radius.
+    evidence:
+      - app/src/types/site/scene3d.test.ts › targets the box centre, keeps everything inside the view cone, looks down ~35°
+      - 'app/src/types/site/ui/chrome.test.tsx › view bar: Plan | Terrain 3D'
+    sources: [v2:E13-F02-S01]
+  - id: LND-TERR-005
+    area: TERR
+    title: Level areas (pads) with banks and cut/fill
+    status: done
+    behaviour: '"Level the ground" creates a flat pad that banks to existing ground at a slope and reports cut and fill volumes.'
+    acceptance:
+      - The pad is flat inside its margin; outside it the ground is banked at the given slope.
+      - Cut and fill volumes are reported.
+      - A deep pad cuts a bank around it; no pads leave the terrain unchanged.
+      - The schema limit on the number of pads is enforced.
+    evidence:
+      - app/src/types/site/pads.test.ts › levels the pad, banks the ground at the slope, leaves the rest, and reports cut and fill
+      - app/src/types/site/garden.test.ts › setPad refuses more level areas than the schema allows
+    sources: [v2:E13-F02-S03, v2:E13-F02-S04]
+  - id: LND-TERR-006
+    area: TERR
+    title: Edit terrain with spot heights and break lines
+    status: planned
+    behaviour: The user adds, moves and deletes spot heights and draws break lines; the terrain grid is recomputed from them.
+    acceptance:
+      - Adding a spot height changes the terrain around it and the contours update.
+      - A break line keeps a crisp edge in the surface.
+      - Each edit is one undo step.
+    depends: [LND-TERR-001]
+    sources: [v2:E13-F02-S02, memory:product-modules (no terrain editing)]
+  - id: LND-TERR-007
+    area: TERR
+    title: Terrain from a surveyor's measured points
+    status: planned
+    behaviour: Measured height points from a survey (or typed points) produce the terrain grid.
+    acceptance:
+      - A list of x, y, z points produces a grid covering their extent.
+      - Points outside the plot area of interest are ignored with a message.
+    depends: [LND-TERR-006]
+    sources: [code:Terrain item description (survey / typed points)]
+  - id: LND-TERR-008
+    area: TERR
+    title: Paths and drives follow the terrain with a slope check
+    status: planned
+    behaviour: A drawn path or drive takes its heights from the terrain and warns when its slope exceeds a limit.
+    acceptance:
+      - The path's longitudinal slope is shown.
+      - A slope above the limit raises "To consider".
+    depends: [LND-TERR-001, LND-GARD-001]
+    open:
+      - Which slope limit applies (driveway vs walking path) is not decided.
+    sources: [v2:E13-F02-S05]
+
+  # ───────────── Surroundings ─────────────
+  - id: LND-SURR-001
+    area: SURR
+    title: Neighbouring buildings from OpenStreetMap
+    status: done
+    behaviour: '"Neighbouring buildings" imports OSM buildings around the plot with heights from levels and shows them extruded on the terrain.'
+    acceptance:
+      - The Overpass answer becomes features with heights from building levels.
+      - Neighbours are extruded on the terrain in the 3D scene.
+    evidence:
+      - app/src/external/external.test.ts › Overpass query and JSON → features with heights from levels
+      - 'app/src/types/site/site.test.ts › SiteFeatures and Scene3D: neighbour extrusion on terrain, tree with assumed height'
+    sources: [v2:E13-F03-S01]
+  - id: LND-SURR-002
+    area: SURR
+    title: Set the height of a surrounding object
+    status: done
+    behaviour: The height of an imported building or tree can be typed or cleared.
+    acceptance:
+      - '"`site.setFeatureHeight` sets or clears a height (0–300 m), undoable."'
+    evidence:
+      - app/src/types/site/commands.ts › site.setFeatureHeight
+    sources: [code]
+  - id: LND-SURR-003
+    area: SURR
+    title: Surroundings is one item
+    status: done
+    behaviour: Neighbour buildings, trees and utilities live in one Surroundings item for now.
+    acceptance:
+      - A workspace has one Surroundings item holding all context features.
+    evidence:
+      - app/src/types/site/items.ts › surroundings
+    sources: [memory:land-split (Radek "keep as one for now")]
+  - id: LND-SURR-004
+    area: SURR
+    title: Surroundings sub-layers
+    status: planned
+    behaviour: Surroundings groups its features into sub-layers (buildings, trees, utilities) that can be shown and hidden separately.
+    acceptance:
+      - Each sub-layer has its own visibility toggle.
+      - Imported features land in the right sub-layer by kind.
+    depends: [LND-SURR-003]
+    sources: [memory:land-split]
+  - id: LND-SURR-005
+    area: SURR
+    title: Utilities from GESUT
+    status: planned
+    behaviour: Utility lines (water, sewer, gas, power) near the plot are imported from the national utility register (GESUT).
+    acceptance:
+      - Lines near the plot import with their utility kind.
+      - They show in the Surroundings utilities sub-layer.
+    depends: [LND-SURR-004]
+    open:
+      - Whether GESUT data is reachable from the browser (CORS) or needs a proxy is not checked.
+    sources: [memory:land-split]
+
+  # ───────────── Garden ─────────────
+  - id: LND-GARD-001
+    area: GARD
+    title: Draw garden surfaces (driveway, path, terrace, lawn, planting bed)
+    status: done
+    behaviour: The Garden tab draws paved (driveway, path, terrace) and green (lawn, planting bed) polygons.
+    acceptance:
+      - Each drawn surface gets an id that follows its kind.
+      - Paved and green areas are summed.
+    evidence:
+      - app/src/types/site/garden.test.ts › draws a lawn, a fence and a tree as drawn features with a surface; ids follow the kind
+      - app/src/types/site/garden.test.ts › sums paved and green areas
+    sources: [PR 113]
+  - id: LND-GARD-002
+    area: GARD
+    title: Draw fences and trees
+    status: done
+    behaviour: Fences are drawn as lines and trees as points in the Garden.
+    acceptance:
+      - A fence is a line feature, a tree a point feature.
+      - Clicking picks trees first, then fences, then the smallest surface under the point.
+    evidence:
+      - app/src/types/site/garden.test.ts › picks trees, then fences, then the smallest surface under the point
+    sources: [PR 113]
+  - id: LND-GARD-003
+    area: GARD
+    title: Change a garden surface's kind
+    status: done
+    behaviour: A surface can switch kind within the same geometry (lawn → terrace) but not across geometry (lawn → fence).
+    acceptance:
+      - Lawn → terrace works; lawn → fence is refused.
+    evidence:
+      - app/src/types/site/garden.test.ts › turns a lawn into a terrace, but not into a fence
+    sources: [PR 113]
+  - id: LND-GARD-004
+    area: GARD
+    title: Plants from a plant database
+    status: planned
+    behaviour: Trees, shrubs and hedges are placed from a plant database with light, soil, hardiness zone and season attributes.
+    acceptance:
+      - Picking a plant places it with its mature crown size.
+      - Plant attributes are shown in Properties.
+    open:
+      - Source of the plant database (own list vs open dataset) is not decided.
+    sources: [v2:E14-F01-S01, v2:E14-F01-S02]
+  - id: LND-GARD-005
+    area: GARD
+    title: Plant schedule as a spreadsheet
+    status: planned
+    behaviour: All plants are listed in an editable table (species, count, size) that edits the garden.
+    acceptance:
+      - Editing a count or species in the table updates the garden in one undo step.
+    depends: [LND-GARD-004]
+    sources: [v2:E14-F01-S03]
+  - id: LND-GARD-006
+    area: GARD
+    title: Tree too close to a boundary or building
+    status: planned
+    behaviour: A large tree closer than a limit to a boundary or the house raises "To consider".
+    acceptance:
+      - A tree within the limit gives a remark naming the distance.
+    depends: [LND-GARD-004]
+    open:
+      - The distance limits (by crown size) are not decided.
+    sources: [v2:E14-F01-S04]
+  - id: LND-GARD-007
+    area: GARD
+    title: Paved surfaces with material and edging
+    status: planned
+    behaviour: Driveways, terraces and paths carry a surface material and an edging, counted in quantities.
+    acceptance:
+      - Material and edging are set per surface.
+      - Quantities list m² per material and m of edging.
+    depends: [LND-GARD-001]
+    sources: [v2:E14-F02-S01]
+  - id: LND-GARD-008
+    area: GARD
+    title: Decks and terraces with level, steps and balustrade
+    status: planned
+    behaviour: A terrace has a level relative to ±0.00, optional steps down to the ground and a balustrade.
+    acceptance:
+      - Setting the level shows the steps needed to reach the terrain.
+      - The terrace shows in 3D at its level.
+    depends: [LND-GARD-001, LND-TERR-001]
+    sources: [v2:E14-F02-S02]
+  - id: LND-GARD-009
+    area: GARD
+    title: Fences and gates with type, height and posts
+    status: planned
+    behaviour: A fence has a type, height and post spacing, and gates can be inserted into it.
+    acceptance:
+      - Post count follows from length and spacing.
+      - A gate is placed on the fence with a width.
+    depends: [LND-GARD-002]
+    sources: [v2:E14-F02-S03]
+  - id: LND-GARD-010
+    area: GARD
+    title: Pools and ponds
+    status: planned
+    behaviour: Pools and ponds with shape, depth and coping.
+    acceptance:
+      - Volume and coping length are computed.
+    sources: [v2:E14-F02-S04]
+  - id: LND-GARD-011
+    area: GARD
+    title: Garden structures (pergola, carport, shed, raised beds)
+    status: planned
+    behaviour: Standard garden structures placed as objects with size.
+    acceptance:
+      - Each structure shows in plan and 3D and counts in the plot balance where it is built-up.
+    open:
+      - Whether a carport/shed counts as built-up area in the balance is a rule question not decided.
+    sources: [v2:E14-F02-S05]
+  - id: LND-GARD-012
+    area: GARD
+    title: Outdoor lighting points and circuits
+    status: planned
+    behaviour: Garden light points and circuits, like the interior lighting item.
+    acceptance:
+      - Points are placed on the plot and assigned to circuits.
+    sources: [v2:E14-F03-S01]
+  - id: LND-GARD-013
+    area: GARD
+    title: Irrigation zones
+    status: planned
+    behaviour: Irrigation zones with sprinklers and drip lines.
+    acceptance:
+      - Each zone has a type and an area; heads are placed inside it.
+    sources: [v2:E14-F03-S02]
+  - id: LND-GARD-014
+    area: GARD
+    title: Garden growth preview by season and year
+    status: planned
+    behaviour: Preview the garden by season and after 1, 5 and 10 years.
+    acceptance:
+      - Tree crowns grow with the chosen year.
+    depends: [LND-GARD-004]
+    sources: [v2:E14-F04-S01]
+
+  # ───────────── Sun and shadow ─────────────
+  - id: LND-SUN-001
+    area: SUN
+    title: Sun position for a date and time
+    status: done
+    behaviour: The sun study computes sun elevation and azimuth for a chosen date and local Polish time.
+    acceptance:
+      - Polish civil time offsets (CET/CEST) are applied.
+      - Noon elevation in Warsaw is ≈ 61.2° in June and ≈ 14.3° in December; azimuth ≈ south at solar noon.
+    evidence:
+      - app/src/types/site/site.test.ts › Polish civil time offsets (CET/CEST)
+      - app/src/types/site/site.test.ts › noon elevation at Warsaw
+    sources: [v2:E13-F03-S02]
+  - id: LND-SUN-002
+    area: SUN
+    title: Shadows of house and neighbours on the plot
+    status: done
+    behaviour: The Shadow toggle draws the shadows of the building and neighbours at the study time.
+    acceptance:
+      - The shadow vector points away from the sun; prisms give shadow quads.
+      - The view bar offers Shadow at the study time.
+    evidence:
+      - app/src/types/site/site.test.ts › shadow vector points away from the sun on the plan; prism shadow quads
+    sources: [v2:E13-F03-S02]
+
+  # ───────────── Land file exchange ─────────────
+  - id: LND-XCH-001
+    area: XCH
+    title: Import site data files
+    status: done
+    behaviour: '"From file" imports KML/KMZ, GeoJSON, GeoTIFF/ASC/XYZ, DXF, GML, SHP (also zipped) into parcels, features and terrain.'
+    acceptance:
+      - Every listed format is accepted by the file picker.
+      - Unknown formats are rejected with a Polish message.
+    evidence:
+      - app/src/types/site/editor.tsx › accept=".kml,.kmz,.geojson,.json,.tif,.tiff,.asc,.xyz,.txt,.dxf,.gml,.xml,.shp,.zip"
+      - app/src/external/external.test.ts › rejects unknown formats with a Polish message
+    sources: [v2:E24-F05-S01]
+  - id: LND-XCH-002
+    area: XCH
+    title: Export the site to Google Earth (KML/KMZ) and GeoJSON
+    status: done
+    behaviour: The site exports as KML/KMZ (parcels, extruded building, neighbours, look-at) and as GeoJSON.
+    acceptance:
+      - KML export → import round-trips; KMZ too.
+      - GeoJSON export round-trips.
+    evidence:
+      - 'app/src/types/site/plan.test.ts › KML document: parcels, extruded building, neighbours, look-at the origin'
+      - app/src/external/external.test.ts › KML export → import round trip; KMZ too
+    sources: [code]
+
+  # ───────────── Neighbourhood plan ─────────────
+  - id: LND-NBHD-001
+    area: NBHD
+    title: Optional neighbourhood / spatial plan module
+    status: planned
+    behaviour: An optional module, hidden by default, for the area around several plots (spatial plan context).
+    acceptance:
+      - The module is not shown until switched on.
+    open:
+      - Scope of the module is not defined beyond "optional, hidden, after the core".
+    sources: [memory:product-modules]
