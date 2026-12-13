@@ -5,6 +5,7 @@
 //   Panes     Properties (shot, name, camera, resolution, lighting; size in pixels and finish variants under More
 //             settings; the stored image in Technical data), List (shots)
 // The renderer (three.js, soft shadows + ambient occlusion) is loaded only when the user renders.
+import './commands.impl';   // the command bodies (lazy chunk) are always there while the editor is open
 import './render.css';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';

@@ -2,7 +2,7 @@
 // positioned from named corners on the finished wall face; furniture requests resolved by real outlets; the
 // plumber's sheet (Drawing2D: plan + dimensioned wall elevations) and point list.
 import { definePart, definePlugin, input, output } from '../../sdk';
-import { commands } from './commands';
+import { bodies, commands } from './commands';
 import { checks, measures, outputs } from './compute';
 import { ICON, PART, PlumbingPart, TYPE_ID, emptyPart } from './model';
 
@@ -35,6 +35,7 @@ const plugin = definePlugin({
   },
   definition: { parts: { [PART]: definePart(PlumbingPart, 1) }, create: () => ({ [PART]: emptyPart() }) },
   outputs, commands, checks, measures,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts)
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });

@@ -21,6 +21,7 @@ import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
+import { loadCommandBodies } from '../sdk/define';
 import { LOGICAL_ITEMS, catalogWiring, hasRoomFor, isRoomTool, kindForTool, sameRoomTool, placementsWiring, planNewRoom, roomInputOf, roomSettingsOf, surfacesWiring, type RoomSource } from './rooms/plan';
 import { roomsOf } from './typeTemplates';
 import type { StringKey } from './i18n';
@@ -49,6 +50,10 @@ export function NewComponentSheet() {
   const live = s.liveComponents();
 
   const planSources = (p: InputPortDecl) => candidates(p).filter(c => live.find(l => l.component.id === c.comp)?.component.type.id === 'myhouse.floorplan');
+  /** Quantities: a cost estimate (or list) that takes several reads every item with quantities by default. */
+  const isQty = (p: InputPortDecl) => /n$/.test(p.cardinality ?? '') && p.contract.split('@')[0] === 'Quantities';
+  const allSources = (p: InputPortDecl) => (isQty(p) ? candidates(p) : planSources(p));
+  const allLabel = (p: InputPortDecl) => t(isQty(p) ? 'new.allQuantities' : 'new.allPlans');
   const candidates = (p: InputPortDecl) => live.flatMap(lc => (registry.get(lc.component.type.id)?.manifest.ports.outputs ?? [])
     .filter(o => contractsCompatible(o.contract, p.contract))
     .map(o => ({ value: `${lc.component.id}::${o.name}`, label: `${lc.component.name} · ${L(o.label)}`, comp: lc.component.id })));
@@ -64,6 +69,7 @@ export function NewComponentSheet() {
     setBusy(true);
     try {
       if (preset?.ws && state0?.workspace.id !== preset.ws) await runtime.openWorkspace(preset.ws);
+      await loadCommandBodies(registry);   // the room set writes to several item types (lazy command bodies)
       const state = runtime.getSnapshot().current;
       if (!state) throw new Error(t('new.workspaceFirst'));
       const p = planNewRoom(state, registry, kind, { room: src?.name ?? roomName, walls: t('room.wallsItem', { room: '{room}' }), label: t('room.created', { room: '{room}' }), catalog: t('cat.title'), model: t('new.roomModel', { room: '{room}' }) }, { source: src, consumer: preset?.consumer });
@@ -102,6 +108,7 @@ export function NewComponentSheet() {
     // 3D model or a room table covers the whole house instead of one storey (a room table fed by the building model
     // keeps that source)
     for (const p of pl.manifest.ports.inputs) {
+      if (!ch[p.name] && isQty(p) && candidates(p).length > 1) { ch[p.name] = ALL_PLANS; continue; }
       if (ch[p.name] || !/n$/.test(p.cardinality ?? '') || (p.name !== 'rooms' && p.name !== 'levels')) continue;
       if (p.name === 'rooms' && ch.semantic) continue;
       // round 7: with a second 3D model (or a model plus a plan) in the workspace the room table had no single
@@ -159,7 +166,7 @@ export function NewComponentSheet() {
       // "All floor plans": one connector per storey
       for (const p of plugin.manifest.ports.inputs) {
         if (choice[p.name] !== ALL_PLANS) continue;
-        for (const c of planSources(p)) {
+        for (const c of allSources(p)) {
           const [component, srcPort] = c.value.split('::');
           const req = { target: { component: id, port: p.name }, source: { component, port: srcPort } };
           if (runtime.canConnect(req).ok) runtime.connect(req);
@@ -304,7 +311,7 @@ export function NewComponentSheet() {
                   <Pill tone={p.required ? 'warning' : 'neutral'}>{p.required ? t('new.required') : t('new.optional')}</Pill>
                 </div>
                 {cs.length ? (
-                  <Select label={L(p.label)} hideLabel value={choice[p.name] ?? ''} onChange={v => setChoice({ ...choice, [p.name]: v })} placeholder={t('c.none')} options={[...(/n$/.test(p.cardinality ?? '') && planSources(p).length > 1 ? [{ value: ALL_PLANS, label: t('new.allPlans') }] : []), ...cs.map(c => ({ value: c.value, label: c.label }))]} />
+                  <Select label={L(p.label)} hideLabel value={choice[p.name] ?? ''} onChange={v => setChoice({ ...choice, [p.name]: v })} placeholder={t('c.none')} options={[...(/n$/.test(p.cardinality ?? '') && allSources(p).length > 1 ? [{ value: ALL_PLANS, label: allLabel(p) }] : []), ...cs.map(c => ({ value: c.value, label: c.label }))]} />
                 ) : <p className="ds-hint" style={{ margin: 0 }}>{t('new.noneYet')}</p>}
               </div>
             );
@@ -331,7 +338,7 @@ export function NewComponentSheet() {
           <div className="ds-row">{Object.entries(choice).filter(([, v]) => v).map(([port, v]) => {
             const decl = plugin.manifest.ports.inputs.find(p => p.name === port)!;
             const src = live.find(l => l.component.id === v.split('::')[0]);
-            return <Pill key={port} tone="accent" glyph="→">{L(decl.label)} {t('new.from', { name: v === ALL_PLANS ? t('new.allPlans') : src?.component.name ?? v })}</Pill>;
+            return <Pill key={port} tone="accent" glyph="→">{L(decl.label)} {t('new.from', { name: v === ALL_PLANS ? allLabel(decl) : src?.component.name ?? v })}</Pill>;
           })}</div>
         )}
       </>}

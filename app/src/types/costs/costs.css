@@ -1,0 +1,30 @@
+/* Cost estimate – the priced table is the canvas. */
+.co { height: 100%; min-height: 0; overflow: auto; background: var(--canvas); padding: var(--s-4); box-sizing: border-box; font-family: var(--font-ui); color: var(--ink); outline: none; display: flex; flex-direction: column; gap: var(--s-3); }
+.co:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.co-sum { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.co-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--s-2) var(--s-3); display: flex; flex-direction: column; min-width: 10rem; }
+.co-card span { color: var(--ink-2); font-size: 0.8125rem; }
+.co-card strong { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.co-card.is-main { border-color: var(--accent-line); background: var(--accent-tint); }
+.co-card.is-warn { border-color: var(--warning-line); background: var(--warning-bg); }
+.co-grid { border-collapse: collapse; width: 100%; font-size: 0.8125rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.co-grid th, .co-grid td { border-bottom: 1px solid var(--line); padding: var(--s-1) var(--s-2); text-align: left; white-space: nowrap; }
+.co-grid thead th { position: sticky; top: 0; background: var(--surface); font-weight: 600; z-index: 1; }
+.co-grid .r { text-align: right; }
+.co-grid .num { font-variant-numeric: tabular-nums; }
+.co-grid .co-group th, .co-grid .co-group td { background: var(--surface-muted); font-weight: 600; }
+.co-grid tr.is-out td { color: var(--ink-2); text-decoration: line-through; }
+.co-grid tr.is-out td:first-child { text-decoration: none; }
+.co-grid tr.is-unpriced .co-from { color: var(--warning-fg); }
+.co-grid tfoot th, .co-grid tfoot td { font-weight: 600; }
+.co-grid tfoot tr:first-child th, .co-grid tfoot tr:first-child td { border-top: 2px solid var(--line-strong); }
+.co-grid tfoot tr.is-main th, .co-grid tfoot tr.is-main td { background: var(--accent-tint); }
+.co-price { width: 7.5rem; text-align: right; font: inherit; font-variant-numeric: tabular-nums; border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 2px 6px; background: var(--surface); color: var(--ink); }
+.co-price:hover { border-color: var(--control-border-hover); }
+.co-price:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.co-price.is-bad { border-color: var(--danger-line); }
+.co-price::placeholder { color: var(--ink-3); }
+.co-from { color: var(--ink-2); }
+.co-sup { color: var(--ink-2); }
+.co-note, .co-hint { color: var(--ink-2); margin: 0; font-size: 0.8125rem; }
+@media (max-width: 767px) { .co { padding: var(--s-2); } }

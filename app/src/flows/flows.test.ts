@@ -279,15 +279,15 @@ describe('planned ("wkrótce") types in workflow tasks', () => {
     const r = computeTaskStatuses(inst, { components: {} }, {}, isPlanned);
     expect(r.teren.soon).toBe(false);           // Ogród – a Land item since the Land split (2026-12-10)
     expect(r.warianty.soon).toBe(true);         // Warianty i decyzje
-    expect(r.wycena.soon).toBe(false);          // costs planned, schedule ready
-    expect(r.wycena.plannedTypes).toEqual(['myhouse.costs']);
+    expect(r.wycena.soon).toBe(false);          // costs and schedule ready
+    expect(r.wycena.plannedTypes).toEqual([]);
     expect(r.rzut.soon).toBe(false);
     // only the soon tasks left empty → nextStep never suggests them
     const allButSoon = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.soon ? v : { ...v, state: 'done' as const }]));
     expect(nextStep(inst, allButSoon, {})).toEqual({ kind: 'complete' });
     expect(flowProgress(allButSoon).total).toBe(Object.values(r).filter(v => !v.soon).length);
-    // a mixed task suggests its first READY type
+    // the costs task suggests its first READY type (the Cost estimate since it has an editor)
     const onlyCosts = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'wycena' ? v : v.soon ? v : { ...v, state: 'done' as const }]));
-    expect(nextStep(inst, onlyCosts, {})).toEqual({ kind: 'create', task: 'wycena', type: 'myhouse.schedule' });
+    expect(nextStep(inst, onlyCosts, {})).toEqual({ kind: 'create', task: 'wycena', type: 'myhouse.costs' });
   });
 });

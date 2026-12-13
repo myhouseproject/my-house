@@ -17,7 +17,7 @@ export type CssCounts = Partial<Record<CssRule, number>>;
 
 /** Own prefix classes of each component type's stylesheets (first class of every selector). */
 export const TYPE_PREFIXES: Record<string, string[]> = {
-  cladding: ['cl'], documents: ['docs'], floorplan: ['fp'], library: ['lib'], model: ['me'], photos: ['ph'], render: ['rd'],
+  cladding: ['cl'], costs: ['co'], documents: ['docs'], floorplan: ['fp'], library: ['lib'], model: ['me'], photos: ['ph'], render: ['rd'],
   room: ['rm'], schedule: ['sc'], section: ['se'], sheet: ['mh-sheet2', 'sh2'], site: ['st'], survey: ['sv', 'cap'], underlay: ['ul', 'uv'],
 };
 const SHELL_PREFIX = /^(?:\.(?:sh|ev2|pj|ds)-|\.is-|html\b|:root\b|\*)/;

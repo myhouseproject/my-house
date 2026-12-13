@@ -7,6 +7,7 @@
 //   Panes    Properties (room, use, required finishes, notes, units; checklist and unfolding under More settings),
 //            List (surfaces, openings, points)
 // "Wall finish / Floor finish / Ceiling" open the connected tile layout with exactly that surface selected.
+import './commands.impl';   // the command bodies (lazy chunk) are always there while the editor is open
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { EditorProps } from '../../sdk';
 import { fmtMm, frameOf, hostExtras, inputPayloads, readPart } from '../../sdk';

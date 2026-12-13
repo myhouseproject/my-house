@@ -1,5 +1,5 @@
 import { definePart, definePlugin, input, output } from '../../sdk';
-import { commands } from './commands';
+import { bodies, commands } from './commands';
 import { outputs } from './compute';
 import { finishOutputs } from './finishes';
 import { ICON, ROOM, RoomPart } from './model';
@@ -43,6 +43,8 @@ const plugin = definePlugin({
   },
   outputs: { ...outputs, ...finishOutputs },
   commands,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts)
+  
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });
