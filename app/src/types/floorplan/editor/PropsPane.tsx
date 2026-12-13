@@ -187,6 +187,7 @@ function WallProps(p: PlanPropsInput & { id: string }) {
       <NumberField label="Core thickness" value={core.value} unit={p.units} locale={locale} min={1} readOnly={p.readOnly}
         onCommit={(v, i) => p.emit({ type: 'floorplan.setThickness', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(core))} />
       {layerRows.filter(l => l.fn === 'insulation').map(l => layerField(p, w.id, l, ps))}
+      {!p.readOnly && <LayersDiffer p={p} w={w} types={types} />}
       {line && <NumberField label="Axis position" value={line.value} unit={p.units} locale={locale} allowRelative readOnly={ro}
         hint={p.sourceOf?.(w.id, 'line') ? `From ${p.sourceOf(w.id, 'line')!.label}` : 'Signed entry (+52) moves the wall.'}
         onCommit={(v, i) => p.emit(i.relative ? { type: 'floorplan.moveWall', payload: { wall: w.id, delta: v, expression: i.expression } } : { type: 'floorplan.setWallLine', payload: { wall: w.id, value: v, expression: i.expression } }, typedStatus(line))} />}
@@ -210,32 +211,54 @@ function WallProps(p: PlanPropsInput & { id: string }) {
   </>;
 }
 
+type Wall = NonNullable<ReturnType<typeof wallOf>>;
+const autoTypeName = (w: Wall, material: string, locale: PlanPropsInput['locale']) => {
+  const coreLayer = w.layers.find(l => l.fn === 'core'), ins = w.layers.filter(l => l.fn === 'insulation');
+  const cm = (v: number) => fmtNum(v / 10, locale);
+  return `${material} ${cm(coreLayer?.thickness.v ?? 0)} cm${ins.length ? ` + ${ins[0].material} ${cm(ins.reduce((a, l) => a + l.thickness.v, 0))} cm` : ''}`;
+};
+/** The layers of this wall saved as a wall type that every wall of the same type then uses (one undo step). */
+function saveWallType(p: PlanPropsInput, w: Wall, types: readonly WallTypePreset[], material: string, name: string) {
+  const base = baseTypeId(w.type), same = p.sol.walls.filter(x => baseTypeId(x.type) === base);
+  const slug = name.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toUpperCase().slice(0, 40) || 'WALL';
+  const priority = types.find(t => t.id === base)?.priority ?? (w.kind === 'exterior' ? 30 : w.kind === 'partition' ? 10 : 20);
+  // a mirrored wall ('~') shows its layers reversed: save them in the type's own order, keep each wall's mirroring
+  const ordered = w.type.endsWith('~') ? [...w.layers].reverse() : w.layers;
+  const layers = ordered.map(l => ({ name: l.fn === 'core' ? material : l.material, material: l.fn === 'core' ? material : l.material, thickness: l.thickness.v, fn: l.fn }));
+  // never overwrite another saved type (or its stored mirrored copy): a name already in use gets a number
+  const taken = new Set([...types.map(t => baseTypeId(t.id)), ...p.sol.walls.map(x => baseTypeId(x.type))]);
+  let id = `USER-${slug}`; for (let i = 2; taken.has(id); i++) id = `USER-${slug}-${i}`;
+  const typeDef = { id, name, priority, layers };
+  const cmds: Emitted[] = [{ type: 'floorplan.upsertWallType', payload: { type: typeDef } },
+    ...same.map(x => ({ type: 'floorplan.setWallType', payload: { wall: x.id, type: x.type.endsWith('~') ? `${id}~` : id, typeDef } }))];
+  if (p.group) p.group(`Wall type ${name}`, cmds); else cmds.forEach(c => p.emit(c));
+}
+
+/** Round 9: a changed insulation stayed on the one wall, and "Save as a wall type" sat under More – right below the
+ *  layer field, a wall whose layers differ from its type offers to give them to every wall of that type. */
+function LayersDiffer({ p, w, types }: { p: PlanPropsInput; w: Wall; types: readonly WallTypePreset[] }) {
+  const base = baseTypeId(w.type), def = types.find(t => t.id === base), same = p.sol.walls.filter(x => baseTypeId(x.type) === base);
+  if (!def || same.length < 2) return null;
+  const mine = (w.type.endsWith('~') ? [...w.layers].reverse() : w.layers).map(l => Math.round(l.thickness.v));
+  const theirs = def.layers.map(l => Math.round(l.thickness));
+  if (mine.length === theirs.length && mine.every((v, i) => v === theirs[i])) return null;
+  const material = w.layers.find(l => l.fn === 'core')?.material || 'masonry';
+  return <p className="ds-hint" data-testid="fp-layers-differ">Only this wall has these layers.{' '}
+    <Button size="sm" onClick={() => saveWallType(p, w, types, material, autoTypeName(w, material, p.locale))}>Use them for all {same.length} walls of this type</Button></p>;
+}
+
 /** Usability round 7: the permit wall (Porotherm 30 + EPS 26) was not in the list, so every exterior wall raised a
  *  U-value warning. Set the layers on one wall, name the core material, then save them as a wall type used by every
  *  wall of the same type in this plan. */
-function SaveWallType({ p, w, types }: { p: PlanPropsInput; w: NonNullable<ReturnType<typeof wallOf>>; types: readonly WallTypePreset[] }) {
-  const coreLayer = w.layers.find(l => l.fn === 'core'), ins = w.layers.filter(l => l.fn === 'insulation');
-  const cm = (v: number) => fmtNum(v / 10, p.locale);
+function SaveWallType({ p, w, types }: { p: PlanPropsInput; w: Wall; types: readonly WallTypePreset[] }) {
+  const coreLayer = w.layers.find(l => l.fn === 'core');
   const draft = useRef({ material: coreLayer?.material ?? '', name: '' });
   const [, redraw] = useReducer((x: number) => x + 1, 0);
   const material = draft.current.material.trim() || coreLayer?.material || 'masonry';
-  const auto = `${material} ${cm(coreLayer?.thickness.v ?? 0)} cm${ins.length ? ` + ${ins[0].material} ${cm(ins.reduce((a, l) => a + l.thickness.v, 0))} cm` : ''}`;
+  const auto = autoTypeName(w, material, p.locale);
   const name = draft.current.name.trim() || auto;
-  const base = baseTypeId(w.type), same = p.sol.walls.filter(x => baseTypeId(x.type) === base);
-  const save = () => {
-    const slug = name.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toUpperCase().slice(0, 40) || 'WALL';
-    const priority = types.find(t => t.id === base)?.priority ?? (w.kind === 'exterior' ? 30 : w.kind === 'partition' ? 10 : 20);
-    // a mirrored wall ('~') shows its layers reversed: save them in the type's own order, keep each wall's mirroring
-    const ordered = w.type.endsWith('~') ? [...w.layers].reverse() : w.layers;
-    const layers = ordered.map(l => ({ name: l.fn === 'core' ? material : l.material, material: l.fn === 'core' ? material : l.material, thickness: l.thickness.v, fn: l.fn }));
-    // never overwrite another saved type (or its stored mirrored copy): a name already in use gets a number
-    const taken = new Set([...types.map(t => baseTypeId(t.id)), ...p.sol.walls.map(x => baseTypeId(x.type))]);
-    let id = `USER-${slug}`; for (let i = 2; taken.has(id); i++) id = `USER-${slug}-${i}`;
-    const typeDef = { id, name, priority, layers };
-    const cmds: Emitted[] = [{ type: 'floorplan.upsertWallType', payload: { type: typeDef } },
-      ...same.map(x => ({ type: 'floorplan.setWallType', payload: { wall: x.id, type: x.type.endsWith('~') ? `${id}~` : id, typeDef } }))];
-    if (p.group) p.group(`Wall type ${name}`, cmds); else cmds.forEach(c => p.emit(c));
-  };
+  const same = p.sol.walls.filter(x => baseTypeId(x.type) === baseTypeId(w.type));
+  const save = () => saveWallType(p, w, types, material, name);
   return <div className="fp-savetype" data-testid="fp-save-walltype">
     <Input label="Core material" value={draft.current.material} onChange={e => { draft.current.material = e.target.value; redraw(); }} placeholder={coreLayer?.material} />
     <Input label="Name of the wall type" value={draft.current.name} placeholder={auto} maxLength={80} onChange={e => { draft.current.name = e.target.value; redraw(); }} />

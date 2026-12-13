@@ -70,7 +70,8 @@ export function semanticEx(building: BuildingSolution, urnPrefix: (levelId: stri
         t.WallLayers.push({ urn: u(`${w.id}.L${i + 1}`), wall: u(w.id), level: id, name: ly.name, material: ly.material, fn: ly.fn, thickness_mm: ly.thickness.v, length_m: round(len / 1000), height_m: round(height / 1000), area_m2: round(net, 4), volume_m3: round(v, 4), stage: stages[i], status: weakestStatus([w.status, ly.thickness.status]) });
       });
       if (!w.layers.length) vol = (net * w.thickness.v) / 1000;
-      t.Walls.push({ urn: u(w.id), id: w.id, group: w.group, level: id, type: w.type, kind: w.kind, length_m: round(len / 1000), height_m: round(height / 1000), thickness_mm: w.thickness.v, grossArea_m2: round(gross, 4), netArea_m2: round(net, 4), volume_m3: round(vol, 4), stage: elementStage(w.kind, w.stage), status: weakestStatus([w.status, w.length.status, w.thickness.status]) });
+      // '~' marks a wall with its layers mirrored: still the same wall type in a schedule (round 9: "ZW-CER25-EPS15~")
+      t.Walls.push({ urn: u(w.id), id: w.id, group: w.group, level: id, type: w.type.replace(/~$/, ''), kind: w.kind, length_m: round(len / 1000), height_m: round(height / 1000), thickness_mm: w.thickness.v, grossArea_m2: round(gross, 4), netArea_m2: round(net, 4), volume_m3: round(vol, 4), stage: elementStage(w.kind, w.stage), status: weakestStatus([w.status, w.length.status, w.thickness.status]) });
     }
     for (const s of L.surfaces) {
       t.Surfaces.push({

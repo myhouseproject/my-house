@@ -70,3 +70,14 @@ describe('semantic model (E11-F05-S01)', () => {
     expect(z.h0).toBeCloseTo(0.4, 6); expect(z.h140).toBeCloseTo(0.6, 6); expect(z.h220).toBeCloseTo(0, 6);
   });
 });
+
+describe('wall types in the semantic model (round 9)', () => {
+  it('a wall with mirrored layers ("~") is the same wall type, not a type of its own', () => {
+    const plans = twoStoreys();
+    const g = plans[1] as unknown as { walls: { type: string }[] };
+    g.walls[1] = { ...g.walls[1], type: `${g.walls[1].type}~` };
+    const rows = semanticEx(assembleBuilding(plans, AUTHORED), l => `demo/plan-${l.toLowerCase()}`).Walls;
+    expect(rows.filter(w => w.type.endsWith('~'))).toEqual([]);
+    expect(new Set(rows.filter(w => w.kind === 'exterior').map(w => w.type)).size).toBe(1);
+  });
+});
