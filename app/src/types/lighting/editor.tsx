@@ -123,7 +123,7 @@ export default function LightingEditor(props: EditorProps) {
       run('lighting.addPoint', { ...rest, id: nid, room: x.room.id, at: [Math.round(at[0]), Math.round(at[1])] }, `Duplicate ${kindName(x.p)} ${id}`);
       return ok(`${kindName(x.p)} ${id} duplicated as ${nid}.`, nid);
     },
-    props: (o, ctx) => (o && byId(o.id) ? <PointProps x={byId(o.id)!} a={a} part={part} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps a={a} part={part} readOnly={ctx.readOnly} run={run} openReq={openReq.length} />),
+    props: (o, ctx) => (o && byId(o.id) ? <PointProps x={byId(o.id)!} a={a} part={part} readOnly={ctx.readOnly} mode={ctx.mode} run={run} /> : <PartProps a={a} part={part} readOnly={ctx.readOnly} run={run} openReq={openReq.length} placeIn={(id, r) => { const res = ops.placeIn(id, r); if (res.text) frame?.report?.(res.text); }} />),
     partSubtitle: 'Lights, sockets, switches and circuits',
     facts: [{ id: 'points', text: `${part.points.length} points` }, ...a.circuits.map(c => ({ id: 'c' + c.c.id, text: `${c.c.id} ${fmt(c.watts)} W`, pro: true }))],
     summary: `Electrical plan: ${part.points.length} points, ${a.circuits.length} circuits, ${openReq.length} open requests.`,
@@ -170,10 +170,10 @@ function PointProps({ x, a, part, readOnly, mode, run }: { x: RPoint; a: ReturnT
   </>;
 }
 
-function PartProps({ a, part, readOnly, run, openReq }: { a: ReturnType<typeof analyze>; part: LightingPart; readOnly: boolean; run(type: string, p: unknown, l?: string): void; openReq: number }) {
+function PartProps({ a, part, readOnly, run, openReq, placeIn }: { a: ReturnType<typeof analyze>; part: LightingPart; readOnly: boolean; run(type: string, p: unknown, l?: string): void; openReq: number; placeIn(id: string, room: string): void }) {
   return <>
     <StateView kind="nothing-selected" compact />
-    <SchemePanel a={a} part={part} readOnly={readOnly} run={run} />
+    <SchemePanel a={a} part={part} readOnly={readOnly} run={run} placeIn={placeIn} />
     <PropsSection tier="main" title="Circuits">
       <ul>{a.circuits.map(c => <li key={c.c.id}><span>{c.c.id} {c.c.name}</span><span>{fmt(c.watts)} / {fmt(c.capacity)} W</span></li>)}</ul>
       {!a.circuits.length && <p className="ik-muted">Circuit L1 is created with the first light or switch.</p>}
@@ -188,16 +188,15 @@ function PartProps({ a, part, readOnly, run, openReq }: { a: ReturnType<typeof a
 
 /** The electrical scheme (logical item, 2026-12-12): board, circuits and their points, with no walls needed. A point
  *  added here has no room; "Place in" puts it in a room later (lighting.movePoint), then it is drawn on the plan. */
-export function SchemePanel({ a, part, readOnly, run }: { a: ReturnType<typeof analyze>; part: LightingPart; readOnly: boolean; run(type: string, p: unknown, l?: string): void }) {
+export function SchemePanel({ a, part, readOnly, run, placeIn }: { a: ReturnType<typeof analyze>; part: LightingPart; readOnly: boolean; run(type: string, p: unknown, l?: string): void; placeIn(id: string, room: string): void }) {
   const [kind, setKind] = useState<PointKind>('socket');
   const [circuit, setCircuit] = useState('');
   const scheme = a.points.filter(x => !x.p.room);
-  const centre = (id: string): Pt => { const r = a.ctx.rooms.find(x => x.id === id)!; const n = r.polygon.length || 1; return [Math.round(r.polygon.reduce((s, p) => s + p[0], 0) / n), Math.round(r.polygon.reduce((s, p) => s + p[1], 0) / n)]; };
   const loose = part.points.filter(p => !p.circuit);
   const row = (x: RPoint) => <li key={x.p.id} data-scheme-point={x.p.id}>
     <span>{kindName(x.p)} {x.p.id}{x.p.label ? ` · ${x.p.label}` : ''}{x.p.room ? ` · ${x.p.room}` : ' · on the scheme only'}</span>
     {!x.p.room && a.ctx.rooms.length > 0 && <Select label={`Place ${x.p.id} in`} hideLabel value="" placeholder="Place in…" disabled={readOnly}
-      options={a.ctx.rooms.map(r => ({ value: r.id, label: roomLabel(r) }))} onChange={v => v && run('lighting.movePoint', { id: x.p.id, room: v, at: centre(v) }, `Place ${x.p.id}`)} />}
+      options={a.ctx.rooms.map(r => ({ value: r.id, label: roomLabel(r) }))} onChange={v => v && placeIn(x.p.id, v)} />}
   </li>;
   return <PropsSection tier="main" title="Electrical scheme">
     <Input label="Board" defaultValue={part.board?.name ?? ''} placeholder="Main board" disabled={readOnly} key={'b' + (part.board?.name ?? '')}

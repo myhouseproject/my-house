@@ -21,7 +21,7 @@ import { pickAndImport } from './import/importHost';
 import { sourceBindingsFor } from './editor/sourceSlot';
 import { NewItemGallery, itemDescription, rememberRecentItem } from './NewItemGallery';
 import { kindOfCardId } from './rooms/kinds';
-import { catalogWiring, hasRoomFor, isRoomTool, kindForTool, sameRoomTool, placementsWiring, planNewRoom, roomInputOf, roomSettingsOf, surfacesWiring, type RoomSource } from './rooms/plan';
+import { LOGICAL_ITEMS, catalogWiring, hasRoomFor, isRoomTool, kindForTool, sameRoomTool, placementsWiring, planNewRoom, roomInputOf, roomSettingsOf, surfacesWiring, type RoomSource } from './rooms/plan';
 import { roomsOf } from './typeTemplates';
 import type { StringKey } from './i18n';
 
@@ -210,7 +210,7 @@ export function NewComponentSheet() {
 
   // an item that stands in a room is never created without one: with several rooms to choose from, a choice is needed
   const ri = plugin ? roomInputOf(registry, type) : undefined;
-  const roomMissing = !!ri && ri.contract.startsWith('RoomSet') && !choice[ri.name];
+  const roomMissing = !!ri && ri.contract.startsWith('RoomSet') && !choice[ri.name] && !LOGICAL_ITEMS.has(type);   // the electrical scheme needs no room
   const steps: [1 | 2 | 3, string][] = [[1, t('new.step.type')], [2, t('new.step.inputs')], [3, t('new.step.details')]];
   const noWs = !ws && !preset.ws;
   const footer = (

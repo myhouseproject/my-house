@@ -5,4 +5,4 @@ export { InteriorsEditor, type IkAdapter, type IkEntry, type IkObject, type IkRe
 export { buildIkChrome, IK_ICON, type IkCaps, type IkChromeDef, type IkShortcut } from './chrome';
 export { Drawing2DView, RoomsPlan, planBounds, pts, roomLabel } from './KitView';
 export { ALL_CAPS, POINT_CAPS, FocusMark, ok, fail } from './helpers';
-export { pointOps, type PtRec, type PtResolved } from './points';
+export { insidePoint, pointOps, type PtRec, type PtResolved } from './points';

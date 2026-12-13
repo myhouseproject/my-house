@@ -101,7 +101,7 @@ const impl = {
   } }),
   'lighting.removeCircuit': body<P<'removeCircuit'>>({ update: (_c, parts, p) => {
     const part = read(parts); if (!part.circuits.some(c => c.id === p.id)) throw new Error(`Unknown circuit ${p.id}`);
-    return write(parts, { circuits: part.circuits.filter(c => c.id !== p.id), points: part.points.map(x => { if (x.circuit !== p.id) return x; const { circuit: _c, ...rest } = x; return rest; }) });
+    return write(parts, { ...part, circuits: part.circuits.filter(c => c.id !== p.id), points: part.points.map(x => { if (x.circuit !== p.id) return x; const { circuit: _c, ...rest } = x; return rest; }) });
   } }),
   'lighting.assignCircuit': body<P<'assignCircuit'>>({ update: (_c, parts, p) => {
     const part = read(parts);
