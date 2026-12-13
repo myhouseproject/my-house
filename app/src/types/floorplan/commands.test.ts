@@ -15,6 +15,21 @@ const sol = (c: LoadedComponent): PlanSolution => solveParts(c.parts, c.componen
 const roomArea = (c: LoadedComponent, id: string) => sol(c).rooms.find(r => r.id === id)!.area_m2.v;
 
 describe('floor plan commands (full catalogue)', () => {
+  it('setStage tags walls, wall layers and openings; null goes back to the default; the solution carries it', () => {
+    let c = run(base(), 'floorplan.setStage', { ids: ['P1', 'O1'], stage: 'developer' });
+    c = run(c, 'floorplan.setStage', { ids: ['N', 'O1'], layer: 'insulation:1', stage: 'raw-closed' });
+    const pp = planParts(c.parts);
+    expect(pp.walls.walls.find(w => w.id === 'P1')!.stage).toBe('developer');
+    expect(pp.walls.walls.find(w => w.id === 'N')!.layerStages).toEqual({ 'insulation:1': 'raw-closed' });
+    expect(pp.openings.openings.find(o => o.id === 'O1')).toMatchObject({ stage: 'developer' });
+    expect(pp.openings.openings.find(o => o.id === 'O1')).not.toHaveProperty('layerStages');
+    expect(sol(c).walls.find(w => w.id === 'P1')!.stage).toBe('developer');
+    expect(sol(c).openings.find(o => o.id === 'O1')!.stage).toBe('developer');
+    c = run(c, 'floorplan.setStage', { ids: ['P1'], stage: null });
+    c = run(c, 'floorplan.setStage', { ids: ['N'], layer: 'insulation:1', stage: null });
+    expect(planParts(c.parts).walls.walls.find(w => w.id === 'P1')).not.toHaveProperty('stage');
+    expect(planParts(c.parts).walls.walls.find(w => w.id === 'N')).not.toHaveProperty('layerStages');
+  });
   it('addWall (axis, snapped) splits a room; addRoom fills the new face', () => {
     let c = run(base(), 'floorplan.addWall', { kind: 'partition', type: 'DZ-12', a: [5060, 3000], b: [8850, 3000], snapA: { wall: 'P1', side: 1, face: 'core' }, snapB: { wall: 'E', side: -1, face: 'core' } });
     const w = planParts(c.parts).walls.walls.at(-1)!;
@@ -144,6 +159,16 @@ describe('floor plan commands (full catalogue)', () => {
     }
     expect(s1.openings.map(o => o.id).sort()).toEqual(s0.openings.map(o => o.id).sort());
     for (const o of s0.openings) expect(s1.openings.find(x => x.id === o.id)!.along.v).toBe(o.along.v);
+  });
+  it('scale (a corrected underlay scale): walls about a point, door centres keep their place on the drawing', () => {
+    const b = base(), s0 = sol(b), ids = [...s0.walls.map(w => w.id), ...s0.rooms.map(r => r.id)];
+    const s1 = sol(run(b, 'floorplan.transform', { ids, op: 'scale', factor: 1.1, about: [0, 0] }, { status: 'measured', intent: 'correction' }));
+    expect(s1.walls.find(w => w.id === 'P1')!.a[0]).toBeCloseTo(5500, 0);
+    expect(s1.walls.find(w => w.id === 'E')!.a[0]).toBeCloseTo(9900, 0);
+    const d0 = s0.openings.find(o => o.id === 'D1')!, d1 = s1.openings.find(o => o.id === 'D1')!;
+    const mid = (o: typeof d0, w: string, s: typeof s0) => s.walls.find(x => x.id === w)!.a[1] + o.along.v + o.width.v / 2;
+    expect(mid(d1, 'P1', s1)).toBeCloseTo(mid(d0, 'P1', s0) * 1.1, 0);
+    expect(s1.rooms.length).toBe(s0.rooms.length);
   });
   it('annotations and level', () => {
     let c = run(base(), 'floorplan.addAnnotation', { kind: 'text', at: [100, 100], text: 'Uwaga' });

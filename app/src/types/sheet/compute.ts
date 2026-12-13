@@ -122,7 +122,8 @@ export function viewFits(part: SheetSetPart, inputs: ResolvedInputs): ViewFit[] 
         const z = viewSize(d, sc), fr = viewportFrame({ ...v, ...z, scale: sc }, d);
         // keep the view inside the usable area at the new scale
         const x = Math.round(Math.min(Math.max(v.x, area.x0 + fr.w / 2), area.x1 - fr.w / 2)), y = Math.round(Math.min(Math.max(v.y, area.y0 + fr.h / 2), area.y1 - 8 - fr.h / 2));
-        if (sc !== v.scale || !fits) f.fix = { scale: sc, ...(v.crop ? {} : z), x, y };
+        // offered only when it really fits there (round 8: "does not fit at 1:100 … at 1:100 it fits")
+        if ((sc !== v.scale || !fits) && viewportFits({ ...v, ...(v.crop ? {} : z), scale: sc, x, y }, d, area)) f.fix = { scale: sc, ...(v.crop ? {} : z), x, y };
       }
       out.push(f);
     }
@@ -177,10 +178,12 @@ export function sheetProblems(workspace: string, component: string, out: SheetOu
   const urn = (sheet: string, id?: string) => `${workspace}/${component}#${sheet}${id ? `.${id}` : ''}` as Problem['urn'];
   for (const v of out.views ?? []) {
     const no = sheetNo(v.sheet);
-    const fix = v.fix ? problemFix(`Change ${no} to 1:${v.fix.scale}`, workspace, component, 'sheet.updateViewport', { sheet: v.sheet, id: v.id, patch: v.fix }) : undefined;
+    const moveOnly = !!v.fix && v.fix.scale === v.scale;
+    const fix = v.fix ? problemFix(moveOnly ? `Move it onto ${no}` : `Change ${no} to 1:${v.fix.scale}`, workspace, component, 'sheet.updateViewport', { sheet: v.sheet, id: v.id, patch: v.fix }) : undefined;
     if (!v.fits) {
       // the Check pane puts the element's name in front ("Elevations on A-01: …")
-      const text = `Does not fit on the sheet at 1:${v.scale}\nPart of the drawing would be cut off when printed.${v.fix ? ` At 1:${v.fix.scale} it fits.` : ' Choose a larger sheet or a smaller scale.'}`;
+      const text = moveOnly ? `Partly off the sheet\nPart of the drawing lies outside the printable area. At 1:${v.scale} it fits once moved onto the sheet.`
+        : `Does not fit on the sheet at 1:${v.scale}\nPart of the drawing would be cut off when printed.${v.fix ? ` At 1:${v.fix.scale} it fits.` : ' Choose a larger sheet or a smaller scale.'}`;
       p.push({ id: `fit-${v.sheet}-${v.id}`, severity: 'warning', component, urn: urn(v.sheet, v.id), message: `${no}: ${v.title} – ${text.replace('\n', ' ')}`, text, basis: PRINT, ...(fix ? { fix } : {}) });
     } else if (!v.standard) {
       const text = `1:${v.scale} is not a standard drawing scale\nBuilders measure from drawings at 1:50, 1:100 or 1:200.`;

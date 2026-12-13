@@ -146,8 +146,8 @@ function solve(m: PlanModel, opts: SolveOptions): PlanSolution {
   const L = m.level;
   // R2 classification: authored value or the default of the element kind (docs/design/standards/rules/classification.yaml)
   const wallKindOf = new Map(walls.map(w => [w.id, w.kind]));
-  const kernelWalls = walls.map(w => withClass(w, m.walls.find(x => x.id === w.id)?.classification, wallKind(w.kind)));
-  const kernelOps = ops.map(o => withClass(o.solved, o.o.classification, openingKind(o.solved.kind, wallKindOf.get(o.solved.host))));
+  const kernelWalls = walls.map(w => { const a = m.walls.find(x => x.id === w.id); return withStage(withClass(w, a?.classification, wallKind(w.kind)), a); });
+  const kernelOps = ops.map(o => withStage(withClass(o.solved, o.o.classification, openingKind(o.solved.kind, wallKindOf.get(o.solved.host))), o.o));
   const kernelRooms = rooms.map(r => withClass(r, m.rooms.find(x => x.id === r.id)?.classification, ROOM_KIND));
   const cls = <T extends { id: string }>(xs: T[], authored: { id: string; classification?: Classification }[], kind: string) => xs.map(x => withClass(x, authored.find(a => a.id === x.id)?.classification, kind));
   return {
@@ -156,6 +156,11 @@ function solve(m: PlanModel, opts: SolveOptions): PlanSolution {
     problems: probs.sorted(),
   };
 }
+
+/** Construction stages: the authored stage (and a wall's layer stages) travel with the solved element; defaults are
+ *  resolved by the consumers (contracts/stages.ts). */
+const withStage = <T extends object>(x: T, a?: { stage?: string; layerStages?: Record<string, string> }): T =>
+  (a?.stage || a?.layerStages ? { ...x, ...(a.stage ? { stage: a.stage } : {}), ...(a.layerStages ? { layerStages: a.layerStages } : {}) } : x);
 
 function withClass<T extends object>(x: T, authored: Classification | undefined, kind: string): T & { classification?: Classification } {
   const c = classificationOr(authored, kind);

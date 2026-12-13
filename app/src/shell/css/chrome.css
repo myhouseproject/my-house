@@ -148,3 +148,11 @@
 .sh-rail__fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sh-rail__member { padding-left: 44px; }
 .sh-app.is-rail-compact .sh-rail:not(.is-peek) .sh-rail__fold { position: static; width: auto; height: var(--s-4); }
+/* stage slicer (construction stages): a compact select in the top bar; highlighted while a stage filter is on */
+.sh-stageslicer { display: inline-flex; align-items: center; flex: none; }
+.sh-stageslicer select { height: 2rem; max-width: 190px; padding: 0 8px; border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); font: inherit; font-size: 0.8125rem; color: var(--ink); cursor: pointer; }
+.sh-stageslicer select.is-on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* New workspace: workflow presets */
+.sh-nws-flows { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sh-nws-flow { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.sh-nws-flow > span { display: flex; flex-direction: column; }

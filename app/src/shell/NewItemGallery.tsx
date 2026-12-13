@@ -51,7 +51,9 @@ export function itemDescription(t: (k: StringKey) => string, L: (v: ComponentTyp
   return s === k ? L(pl.manifest.description) : s;
 }
 
-export function NewItemGallery({ types, onPick, extra, roomCards }: {
+export function NewItemGallery({ types, onPick, extra, roomCards, focus }: {
+  /** Workflow preset (shell/workflows.ts): these groups come first and the others start folded. */
+  focus?: readonly ItemGroupId[];
   /** The kinds that may be created here (already filtered by the caller, e.g. "fits this source"). */
   types: ComponentTypePlugin[];
   /** false: no room cards (e.g. a new item for one particular source). onPick gets `room:<kind>` for a room card. */
@@ -64,7 +66,7 @@ export function NewItemGallery({ types, onPick, extra, roomCards }: {
   const [q, setQ] = useState('');
   const [view, setView] = useState<'all' | 'fav'>('all');
   const [fav, setFav] = useState(() => read(FAV_KEY));
-  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [closed, setClosed] = useState<Set<string>>(() => new Set(focus?.length ? [...ITEM_GROUPS.map(g => g.id as string), 'sets'].filter(id => !focus.includes(id as ItemGroupId)) : []));
   const desc = (pl: ComponentTypePlugin) => itemDescription(t, L, pl);
   const qq = q.trim().toLowerCase();
   const shown = useMemo(() => types.filter(pl => (view === 'all' || !!qq || fav.includes(pl.manifest.id))   // a typed keyword searches every kind (round 4)
@@ -76,6 +78,7 @@ export function NewItemGallery({ types, onPick, extra, roomCards }: {
     && (view === 'all' || !!qq || fav.includes(roomCardId(k.id)))
     && (!qq || [roomName(k), roomDesc(k), t('item.g.interior'), t('room.cards')].some(s => s.toLowerCase().includes(qq)))) : [];
   const groups = groupTypes(shown);
+  if (focus?.length) groups.sort((a, b) => Number(!focus.includes(a.id)) - Number(!focus.includes(b.id)));
   if (rooms.length && !groups.some(g => g.id === 'interior')) {
     const at = groups.findIndex(g => ITEM_GROUPS.findIndex(x => x.id === g.id) > ITEM_GROUPS.findIndex(x => x.id === 'interior'));
     groups.splice(at < 0 ? groups.length : at, 0, { id: 'interior', types: [] });

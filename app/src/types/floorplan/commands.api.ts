@@ -31,6 +31,9 @@ export interface FloorplanCommands {
   'floorplan.addOpening': { id?: string; host: string; kind: 'window' | 'door' | 'passage' | 'niche'; along: number; width: number; sill: number; head: number; swing?: 'L' | 'R' | 'none'; side?: -1 | 1; label?: string };
   'floorplan.setOpeningFromCorner': { opening: string; corner: string; offset: number; expression?: string };   // 'R07.N1', 750
   'floorplan.flipOpening': { opening: string; swing?: 'L' | 'R' | 'none'; side?: -1 | 1 };
+  /** Construction stages (additive): set (or reset with null) the stage of walls and openings – of a wall's core, or
+   *  with `layer` ('<fn>:<side>', e.g. 'insulation:1') of that layer of each wall. */
+  'floorplan.setStage': { ids: string[]; layer?: string; stage: 'land' | 'raw-open' | 'raw-closed' | 'developer' | 'interior' | null };
   // rooms
   'floorplan.addRoom': { id?: string; number: number; name: string; seed: Pt };
   'floorplan.setRoom': { room: string; name?: string; number?: number; seed?: Pt; clearHeight?: number; s1?: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' };
@@ -45,7 +48,7 @@ export interface FloorplanCommands {
   'floorplan.addDimension': { id?: string; a: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; b: { wall: string; side: -1 | 1; face: 'core' | 'finish' | 'axis' }; axis: 'x' | 'y'; target: number; expression?: string; drives?: string };
   'floorplan.setDimension': { dimension: string; target?: number; expression?: string; drives?: string };
   // transforms on a selection (walls+openings+rooms)
-  'floorplan.transform': { ids: string[]; op: 'move' | 'copy' | 'rotate' | 'mirror' | 'array'; dx?: number; dy?: number; angleDeg?: number; about?: Pt; axis?: { a: Pt; b: Pt }; count?: number };
+  'floorplan.transform': { ids: string[]; op: 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'scale'; dx?: number; dy?: number; angleDeg?: number; about?: Pt; axis?: { a: Pt; b: Pt }; count?: number; factor?: number };
   // slabs, roofs, stairs
   'floorplan.upsertSlab': { slab: { id: string; thickness: number; boundary: { follow: 'outer-core' | 'outer-finish' } | { loop: Pt[] }; holes?: Pt[][] } };
   'floorplan.upsertRoof': { roof: { id: string; kind: 'gable' | 'hip' | 'mono' | 'flat'; pitchDeg: number; overhang: number; ridgeAxis?: 'x' | 'y'; footprint?: Pt[] } };

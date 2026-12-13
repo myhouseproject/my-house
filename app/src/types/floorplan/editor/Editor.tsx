@@ -10,6 +10,8 @@
 // Performance: the declaration is rebuilt every render, but the host re-renders its chrome only when the visible
 // shape changes, and the canvas (<PlanCanvas>, memoised with stable callbacks) re-renders only when its display
 // lists, cursor or initial box change – never for a pane, tab, mode or status change.
+import { elementStage, inStage } from '../../../contracts/stages';
+import { useStageFilter } from '../../../sdk/stageFilter';
 import { libraryWallTypes } from '../plan-model';
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { PlanSolution, Status } from '../../../kernel/api';
@@ -38,7 +40,7 @@ import { stairsOf } from '../stairs';
 import { furnitureConnectors, furnitureOf } from '../furniture';
 import { floorTilesOf } from '../finishes';
 import { stairItems } from './stairs';
-import { measureLines, measurementItems, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox } from './overlays';
+import { measureLines, measurementItems, rescaleOf, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox, type Affine } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
 import { DEFAULT_DOOR, OPENING_PRESETS, WALL_TYPES, presetOf } from './presets';
 import { planSnapSources, underlaySnapSources, type FaceData } from './snapsource';
@@ -198,6 +200,33 @@ export default function FloorplanEditor(props: EditorProps) {
   const annotations = useMemo(() => storedAnnotations(parts), [parts]);
   const drivingDims = useMemo(() => storedDimensions(parts), [parts]);
   const separators = useMemo(() => storedSeparators(parts), [parts]);
+  // round 8: a corrected underlay scale left the traced walls at the old size – the plan remembers where each page
+  // was when it last saw it and offers to scale the walls with the drawing
+  const pagesKey = `myhouse.floorplan.underlay.${ws}/${compId}`;
+  const [rescale, setRescale] = useState<{ page: string; factor: number; about: [number, number]; to: Affine } | null>(null);
+  // Each page is stored with the traced walls' total length when it was last seen: after an Undo of the walls and
+  // then of the page (or a peer that already scaled them) the walls fit the page again, and no offer is made.
+  type Seen = { t: Affine; len: number };
+  const wallLength = () => sol.walls.reduce((s, w) => s + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), 0);
+  const readSeen = (): Record<string, Seen | Affine> => { try { return JSON.parse(globalThis.localStorage?.getItem(pagesKey) ?? '{}'); } catch { return {}; } };
+  const seenPage = (page: string, t: Affine, len: number) => { try { const m = readSeen(); m[page] = { t, len }; globalThis.localStorage?.setItem(pagesKey, JSON.stringify(m)); } catch { /* ignore */ } };
+  useEffect(() => {
+    const seen = readSeen(), len = wallLength();
+    for (const p of pages) {
+      const id = `${p.connectorId}:${p.label}`, raw = seen[id];
+      const was: Seen | undefined = Array.isArray(raw) ? { t: raw, len: 0 } : raw;
+      const r = was && sol.walls.length && !readOnly ? rescaleOf(was.t, p.transform) : null;
+      const fitsAlready = r && was!.len > 0 && Math.abs(len - was!.len * r.factor) < 1e-3 * len;
+      if (r && !fitsAlready) { setRescale({ page: id, ...r, about: [r.about[0], r.about[1]], to: p.transform }); return; }
+      if (!was || was.t.some((v, i) => v !== p.transform[i])) seenPage(id, p.transform, len);
+    }
+    setRescale(null);
+  }, [pages, pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const applyRescale = (scale: boolean) => {
+    const r = rescale; if (!r) return;
+    seenPage(r.page, r.to, scale ? wallLength() * r.factor : wallLength()); setRescale(null);
+    if (scale) emit({ type: 'floorplan.transform', payload: { ids: [...sol.walls.map(w => w.id), ...sol.rooms.map(x => x.id), ...separators.map(x => x.id)], op: 'scale', factor: r.factor, about: r.about } });
+  };
   const [snapsOn, setSnapsOn] = useState(true);
   const [snapKinds, setSnapKinds] = useState<Partial<Record<SnapKind, boolean>>>({});
   const [filter, setFilter] = useState<Set<FilterKind>>(new Set(FILTER_ALL));
@@ -210,19 +239,33 @@ export default function FloorplanEditor(props: EditorProps) {
   const [viewTick, setViewTick] = useState(0);
   const kBucket = 2 ** (Math.round(Math.log2(view.current.k) * 4) / 4);
   // Building item 4: the model's stairs on this storey (read-only here; edited in the building model)
+  // the stage slicer (top bar): elements outside the chosen construction stage are drawn faded; tiles and furniture
+  // (interior) only when the interior is shown
+  const stageF = useStageFilter();
+  const outOfStage = useMemo(() => {
+    if (!stageF) return undefined;
+    const hostKind = new Map(sol.walls.map(w => [w.id, w.kind]));
+    return new Set([...sol.walls.filter(w => !inStage(stageF, elementStage(w.kind, w.stage))).map(w => w.id),
+      ...sol.frozen.filter(f => !inStage(stageF, elementStage(f.kind))).map(f => f.id),
+      ...sol.openings.filter(o => !inStage(stageF, elementStage(o.kind, o.stage, hostKind.get(o.host)))).map(o => o.id)]);
+  }, [sol, stageF]);
+  // what the slicer fades cannot stay selected (Delete or a nudge would act on elements the user cannot see)
+  useEffect(() => { if (outOfStage?.size && selection.some(id => outOfStage.has(id))) select(selection.filter(id => !outOfStage.has(id))); }, [outOfStage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const interiorShown = inStage(stageF, 'interior');
   const stairs = useMemo(() => [...stairItems(stairsOf(props.inputs, sol.level.id), view.current.k),
+    ...(!interiorShown ? [] : [
     // furniture and fixtures from the fit-out items: thin outlines, read-only (moved in their own item)
     // floor tiles laid in the Finishes item: hairlines under the furniture
     ...floorTilesOf(props.inputs, `${ws}/${compId}`, sol.surfaces).flatMap(f => f.pieces.map(pts => ({ k: 'path' as const, pts, closed: true, style: { stroke: '#B8C0CC', width: 0.5 } }))),
     ...furnitureOf(props.inputs, undefined, `${ws}/${compId}`).flatMap(f => [{ k: 'path' as const, pts: f.outline, closed: true, style: { fill: 'rgba(255,255,255,0.6)', stroke: '#6B7280', width: 1 } },
-      ...(f.labelAt ? [{ k: 'text' as const, at: f.labelAt, text: f.label, size: 10, sizeMm: 90, anchor: 'middle' as const, baseline: 'middle' as const, color: '#4B5563' }] : [])])],
-  [props.inputs.building?.[0]?.payload, props.inputs.placements, props.inputs.finishes, sol, kBucket]); // eslint-disable-line react-hooks/exhaustive-deps
+      ...(f.labelAt ? [{ k: 'text' as const, at: f.labelAt, text: f.label, size: 10, sizeMm: 90, anchor: 'middle' as const, baseline: 'middle' as const, color: '#4B5563' }] : [])])])],
+  [props.inputs.building?.[0]?.payload, props.inputs.placements, props.inputs.finishes, sol, kBucket, interiorShown]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => buildPlanDisplay(sol, {
-    urn, locale, k: kBucket, ghost, plot: plotShown ? plot.items : undefined, stairs, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
+    urn, locale, k: kBucket, ghost, outOfStage, plot: plotShown ? plot.items : undefined, stairs, underlay: underlayOn ? underlayItems(pages) : [], underlayOpacity, annotations, separators, areaBefore, dimensions: drivingDims as never,
     measurements: measurementItems(mlines, urn, tolerance, locale),
     ...(heightsMode ? { roomFill: (id: string) => { const h = heights.find(x => x.room === id); return h ? heightColor(h.value, h.levelDefault) : undefined; } } : {}),
     heights: placed => heightItems(sol, heights, { mode: heightsMode, locale, k: kBucket, placed }),
-  }), [sol, urn, locale, ghost, plotShown, plot, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode, stairs]);
+  }), [sol, urn, locale, ghost, outOfStage, plotShown, plot, underlayOn, pages, underlayOpacity, annotations, separators, areaBefore, mlines, tolerance, drivingDims, kBucket, heights, heightsMode, stairs]);
   const mmPerPx = 1 / view.current.k;
   const index = useMemo(() => SpatialIndex.of(list, mmPerPx), [list, Math.round(Math.log2(mmPerPx) * 2)]); // eslint-disable-line react-hooks/exhaustive-deps
   const traceLines = useMemo(() => mergeCollinear([...underlayVectors(pages).flatMap(l => l.slice(1).map((b, i) => ({ a: l[i], b }))), ...(plotShown ? plot.edges.map(([a, b]) => ({ a, b })) : [])]), [pages, plotShown, plot]);
@@ -261,10 +304,14 @@ export default function FloorplanEditor(props: EditorProps) {
   // undo replays a later wall without the earlier copy). Mirrored '~' plan types are left out: the tools mirror by side.
   // A connected TypeLibrary owns its types: its version wins over this plan's copy, as in the solver.
   const wallTypes = useMemo(() => { const cat = libraryWallTypes(inputs), inCat = new Set(cat.map(t => t.id)); const own = planTypes(parts).filter(t => !t.id.endsWith('~') && !inCat.has(t.id)).map(t => ({ ...presetOf({ ...t, layers: t.layers.map(l => ({ ...l, thickness: { value: l.thickness.value } })) }), ...(inCat.has(t.id) ? { catalog: true } : {}) })); const lib = cat.map(t => ({ ...presetOf(t), catalog: true })); const mine = [...own, ...lib]; return [...mine, ...WALL_TYPES.filter(w => !mine.some(o => o.id === w.id))]; }, [parts, inputs]);
-  const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: 'axis', opening: DEFAULT_DOOR, roomName: '' }));
+  // round 8: the wall tool forgot the wall type and location line each time the plan was opened again – the owner's
+  // last choice is kept per floor plan on this device
+  const toolKey = `myhouse.floorplan.walltool.${ws}/${compId}`;
+  const remembered = useMemo(() => { try { return JSON.parse(globalThis.localStorage?.getItem(toolKey) ?? 'null') as { type?: string; location?: ToolOptions['location'] } | null; } catch { return null; } }, [toolKey]);
+  const [opts, setOpts] = useState<ToolOptions>(() => ({ wallType: wallTypes.find(w => w.id === remembered?.type) ?? defaultWallType(wallTypes, base) ?? WALL_TYPES[0], location: remembered?.location ?? 'axis', opening: DEFAULT_DOOR, roomName: '' }));
   // default wall type: exterior in an empty plan / while the outline is open, partition inside a closed outline –
   // until the owner picks a type (the selector always wins)
-  const typeChosen = useRef(false);
+  const typeChosen = useRef(!!remembered?.type && wallTypes.some(w => w.id === remembered.type));
   /** "Split" a room arms the wall tool with a partition only for that drawing (typeChosen resets afterwards). */
   const splitting = useRef(false);
   const autoWallType = useCallback((start?: [number, number]) => {
@@ -272,6 +319,17 @@ export default function FloorplanEditor(props: EditorProps) {
     const d = defaultWallType(live.current.wallTypes, live.current.base, start);
     if (d) setOpts(o => (o.wallType.id === d.id ? o : { ...o, wallType: d }));
   }, []);
+  // A remembered type from a connected library arrives with the inputs, after the first render.
+  useEffect(() => {
+    if (typeChosen.current || !remembered?.type) return;
+    const t = wallTypes.find(w => w.id === remembered.type);
+    if (t) { typeChosen.current = true; setOpts(o => ({ ...o, wallType: t })); }
+  }, [wallTypes, remembered]);
+  useEffect(() => {
+    if (splitting.current) return;
+    const type = typeChosen.current ? opts.wallType.id : remembered?.type;
+    try { globalThis.localStorage?.setItem(toolKey, JSON.stringify({ ...(type ? { type } : {}), location: opts.location })); } catch { /* ignore */ }
+  }, [opts.wallType.id, opts.location, toolKey]);
   const live = useRef({ sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines, wallTypes });
   live.current = { sol, base, index, opts, emit, select, locale, kindOf, filter, parts, drivingDims, traceLines, wallTypes };
   const [tick, bump] = useReducer((x: number) => x + 1, 0);
@@ -430,7 +488,7 @@ export default function FloorplanEditor(props: EditorProps) {
     return [...base.rooms.map(r => r.id), ...base.walls.map(w => w.id), ...base.openings.map(o => o.id)].filter(id => filter.has(kindOf(id) as FilterKind))
       .map(id => ({ id, p: at(id) })).sort((a, b) => Math.floor(a.p[1] / 1000) - Math.floor(b.p[1] / 1000) || a.p[0] - b.p[0]).map(x => x.id);
   };
-  const selectAll = () => select([...base.walls.map(w => w.id), ...base.openings.map(o => o.id), ...base.rooms.map(r => r.id)].filter(id => filter.has(kindOf(id) as FilterKind)));
+  const selectAll = () => select([...base.walls.map(w => w.id), ...base.openings.map(o => o.id), ...base.rooms.map(r => r.id)].filter(id => filter.has(kindOf(id) as FilterKind) && !outOfStage?.has(id)));
   const toggleGhost = () => setGhostOn(g => { saveGhost(compId, !g); return !g; });
   const runAction = (a: string) => {
     if (a === 'tool.opening') { activate('opening', 'door'); return; }
@@ -817,6 +875,12 @@ export default function FloorplanEditor(props: EditorProps) {
             <button type="button" className={dim.moving === 'a' ? 'on' : ''} aria-pressed={dim.moving === 'a'} onClick={() => { selectTool.setMoving('a'); bump(); }}>{dim.label.split(' ↔ ')[0]}</button>
             {dim.canMoveB && <button type="button" className={dim.moving === 'b' ? 'on' : ''} aria-pressed={dim.moving === 'b'} onClick={() => { selectTool.setMoving('b'); bump(); }}>{dim.label.split(' ↔ ')[1]}</button>}
             {dim.id.startsWith('dim:') && <button type="button" title="Save as a driving dimension – the plan keeps this value" onClick={() => { selectTool.saveDriving(); setBox(null); bump(); refocus(); }}>⨍ Keep dimension</button>}
+          </div>)}
+        {rescale && !dim && (
+          <div className="fp-chips" role="group" aria-label="Underlay scale changed">
+            <span>The drawing's scale changed ({rescale.factor > 1 ? '+' : '−'}{fmtNum(Math.abs(rescale.factor - 1) * 100, locale)} %). The walls traced on it are still at the old size.</span>
+            <button type="button" className="on" onClick={() => applyRescale(true)}>Scale the walls with it</button>
+            <button type="button" onClick={() => applyRescale(false)}>Keep the walls</button>
           </div>)}
         {heightsMode && (
           <div className="fp-hlegend" role="note" aria-label="Height legend">

@@ -7,7 +7,7 @@ import type { TypeRegistry } from '../sdk/plugin';
 import { contractsCompatible } from './canvas/graph';
 import { STARTING_POINT_KEY, startingPointOfTemplate, startingPointSettings, type StartingPoint } from '../flows/stages';
 
-export type TemplateId = 'new-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room';
+export type TemplateId = 'new-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room' | 'installations';
 
 interface Node { key: string; type: string; name: { pl: string; en: string } }
 interface TemplateDef {
@@ -86,6 +86,15 @@ export const TEMPLATES: TemplateDef[] = [
       { key: 'room', type: 'myhouse.room', name: { pl: 'Pomieszczenie', en: 'Room' } },
     ],
     edges: [['survey', 'plan'], ['plan', 'room'], ['survey', 'room']],
+  },
+  {
+    // workflow "Installations only" (2026-12-12): an electrician's scheme needs no walls – board, circuits and points
+    id: 'installations', focus: 'scheme',
+    title: { pl: 'Tylko instalacje', en: 'Installations only' },
+    lead: { pl: 'Schemat elektryczny bez ścian: rozdzielnica, obwody i punkty – w pomieszczeniach umieścisz je później.', en: 'An electrical scheme without walls: board, circuits and points – place them in rooms later.' },
+    next: { pl: 'Następny krok: dodaj obwód i punkty w schemacie.', en: 'Next step: add a circuit and its points to the scheme.' },
+    nodes: [{ key: 'scheme', type: 'myhouse.lighting', name: { pl: 'Schemat elektryczny', en: 'Electrical scheme' } }],
+    edges: [],
   },
 ];
 

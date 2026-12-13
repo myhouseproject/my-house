@@ -418,3 +418,19 @@ section > .ds-caps, section > h2.ds-caps { margin-bottom: 10px; display: flex; a
 .sh-help__jobs { margin: 0; display: grid; gap: 10px; }
 .sh-help__jobs dt { font-weight: 600; }
 .sh-help__jobs dd { margin: 2px 0 0; color: var(--ink-2); }
+/* Stages page (construction stages) */
+.pj-stg { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.pj-stg__lead { margin: 0; color: var(--ink-2); max-width: 70ch; }
+.pj-stg__card { border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.pj-stg__head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.pj-stg__title { margin: 0; font-size: 1rem; }
+.pj-stg__hint { margin: 2px 0 0; color: var(--ink-2); font-size: 0.8125rem; }
+.pj-stg__cost { font-weight: 600; white-space: nowrap; padding-top: 4px; }
+.pj-stg__note { color: var(--ink-2); font-weight: 400; font-size: 0.8125rem; margin: 0; }
+.pj-stg__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; }
+.pj-stg__sub { margin: 0 0 6px; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
+.pj-stg__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }
+.pj-stg__list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pj-stg__item a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.pj-stg__miss li::before { content: '•'; color: var(--warning-fg); margin-right: 6px; }
+.pj-stg__miss li { justify-content: flex-start; }

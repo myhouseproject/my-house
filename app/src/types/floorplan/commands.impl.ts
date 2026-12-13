@@ -95,7 +95,11 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
   let T: (q: V2, k?: number) => V2;
   let mirror = false;
   if (p.op === 'move' || p.op === 'copy' || p.op === 'array') T = (q, k = 1) => [r1(q[0] + dx * k), r1(q[1] + dy * k)];
-  else if (p.op === 'rotate') {
+  else if (p.op === 'scale') {
+    // a corrected underlay scale: everything traced on it grows or shrinks about the page's fixed point
+    const k = p.factor ?? 1, o = p.about ?? [0, 0];
+    T = q => [r1(o[0] + (q[0] - o[0]) * k), r1(o[1] + (q[1] - o[1]) * k)];
+  } else if (p.op === 'rotate') {
     const a = ((p.angleDeg ?? 90) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), o = p.about ?? [0, 0];
     const snap = (v: number) => (Math.abs(v) < 1e-12 ? 0 : Math.abs(Math.abs(v) - 1) < 1e-12 ? Math.sign(v) : v);
     const cc = snap(c), ss = snap(s);
@@ -216,6 +220,7 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
       if (!flipped.has(w.id)) continue;
       if (w.reference !== 'axis') w.reference = flipKey(w.reference) as Wall2['reference'];
       if (w.layers) w.layers = Object.fromEntries(Object.entries(w.layers).map(([k, v]) => [flipKey(k), v]));
+      if (w.layerStages) w.layerStages = Object.fromEntries(Object.entries(w.layerStages).map(([k, v]) => [flipKey(k), v]));
       const t = e.pp.walls.types.find(x => x.id === w.type);
       const sym = !!t && t.layers.every((l, i) => { const m = t.layers[t.layers.length - 1 - i]; return m.fn === l.fn && m.material === l.material && Math.abs(m.thickness.value - l.thickness.value) < 0.05; });
       if (!sym) { const id = w.type.endsWith('~') ? w.type.slice(0, -1) : `${w.type}~`; e.ensureType(id); w.type = id; }
@@ -237,7 +242,11 @@ function applyTransform(e: Edit, p: C['floorplan.transform']): Parts {
     for (const a of e.pp.annotations.annotations) if ((!a.a || inSet(a.a.wall)) && (!a.b || inSet(a.b.wall))) { if (a.a) a.a = flipSide(a.a); if (a.b) a.b = flipSide(a.b); }
     for (const o of e.pp.openings.openings) if (inSet(o.host)) {
       cornerToAlong(o);
-      relAlong(o);
+      // scale: the opening's centre keeps its place on the drawing – exact for a position in plan coordinates
+      if (p.op === 'scale' && o.along) {
+        const k = p.factor ?? 1, f = fr.get(o.host), ax = f && Math.abs(f.d[0]) >= Math.abs(f.d[1]) ? 0 : 1, c = (p.about ?? [0, 0])[ax], h = o.width.value / 2;
+        o.along = setP(o.along, o.along.datum === 'world' ? c + (o.along.value + h - c) * k - h : (o.along.value + h) * k - h, ctx);
+      } else relAlong(o);
       if (o.side && flipped.has(o.host)) o.side = -o.side as -1 | 1;
     }
     for (const r of rooms) { r.seed = T(r.seed); delete r.s1; }
@@ -388,6 +397,19 @@ export const impl = {
       }
       w.layers = next;
     }
+    // layer stage tags follow their layer the same way; a tag of a layer the new type lacks is dropped
+    if (w.layerStages) {
+      const zones = e.typeZones(p.type), has = (fn: string, side: -1 | 1) => zones.some(z => z.fn === fn && z.zone === side);
+      const next: Record<string, NonNullable<typeof w.stage>> = {};
+      for (const [k, v] of Object.entries(w.layerStages)) {
+        const m = /^(finish|insulation|membrane|air):(-1|1)$/.exec(k);
+        if (!m) continue;
+        const fn = m[1], side = Number(m[2]) as -1 | 1;
+        if (has(fn, side)) next[k] = next[k] ?? v;
+        else if (has(fn, -side as -1 | 1) && !w.layerStages[`${fn}:${-side}`]) next[`${fn}:${-side}`] = v;
+      }
+      if (Object.keys(next).length) w.layerStages = next; else delete w.layerStages;
+    }
     return e.touch('walls').done();
   } }),
   'floorplan.setLayer': body<C['floorplan.setLayer']>({ update: (ctx, parts, p) => { const e = new Edit(ctx, parts), w = e.wall(p.wall); w.layers = { ...(w.layers ?? {}), [p.key]: setP(w.layers?.[p.key], p.value, ctx, p.expression) }; return e.touch('walls').done(); } }),
@@ -517,6 +539,20 @@ export const impl = {
     if (p.swing !== undefined) o.swing = p.swing;
     if (p.side !== undefined) o.side = p.side;
     return e.touch('openings').done();
+  } }),
+  'floorplan.setStage': body<C['floorplan.setStage']>({ update: (ctx, parts, p) => {
+    const e = new Edit(ctx, parts), walls = new Set(e.pp.walls.walls.map(w => w.id));
+    for (const id of new Set(p.ids)) {
+      const x: { stage?: string; layerStages?: Record<string, string> } = walls.has(id) ? e.wall(id) : e.opening(id);
+      if (p.layer) {
+        if (!walls.has(id)) continue;   // layers belong to walls; an opening in a mixed selection keeps its stage
+        const ls = { ...(x.layerStages ?? {}) };
+        if (p.stage) ls[p.layer] = p.stage; else delete ls[p.layer];
+        if (Object.keys(ls).length) x.layerStages = ls; else delete x.layerStages;
+      } else if (p.stage) x.stage = p.stage; else delete x.stage;
+      e.touch(walls.has(id) ? 'walls' : 'openings');
+    }
+    return e.done();
   } }),
   'floorplan.addRoom': body<C['floorplan.addRoom']>({ update: (ctx, parts, p) => {
     const e = new Edit(ctx, parts);

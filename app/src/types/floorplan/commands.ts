@@ -6,6 +6,7 @@ import { defineCommand, fmtMm, lazyCommandBodies } from '../../sdk';
 import type { FloorplanCommands as C } from './commands.api';
 import { planParts } from './plan-model';
 import { ROOM_USES } from '../../kernel/rules/classify';
+import { BuildStageSchema } from '../../contracts/stages';
 
 /** 'myhouse.use' code: comma-separated room uses (kernel/rules/classify.ts ROOM_USES), '' = read the use from the name. */
 const USE_ONE = ROOM_USES.join('|'), USE_CODE = new RegExp(`^((${USE_ONE})(,(${USE_ONE}))*)?$`);
@@ -148,6 +149,13 @@ export const flipOpening = defineCommand<C['floorplan.flipOpening']>({
   describe: (p, l) => L(l, `Odwróć ${p.opening}`, `Flip ${p.opening}`),
   examples: parts => firstOpening(parts).map(o => ({ opening: o.id })),
 });
+export const setStage = defineCommand<C['floorplan.setStage']>({
+  type: 'floorplan.setStage', schema: z.object({ ids: z.array(z.string().min(1)).min(1).max(500), layer: z.string().regex(/^(finish|insulation|membrane|air):(-1|1)$/).optional(), stage: BuildStageSchema.nullable() }),
+  apply: bodies.apply('floorplan.setStage'),
+  describe: (p, l) => { const who = p.ids.length > 1 ? `${p.ids.length}` : p.ids[0], what = p.layer ? `${who} ${p.layer}` : who;
+    return p.stage ? L(l, `Etap budowy ${what}: ${p.stage}`, `Construction stage of ${what}: ${p.stage}`) : L(l, `Etap budowy ${what}: domyślny`, `Construction stage of ${what}: default`); },
+  examples: parts => firstWall(parts).map(w => ({ ids: [w.id], stage: 'developer' as const })),
+});
 
 // ───────────── rooms ─────────────
 export const addRoom = defineCommand<C['floorplan.addRoom']>({
@@ -201,12 +209,12 @@ export const setDimension = defineCommand<C['floorplan.setDimension']>({
 });
 export const transform = defineCommand<C['floorplan.transform']>({
   type: 'floorplan.transform',
-  schema: z.object({ ids: z.array(z.string()).min(1), op: z.enum(['move', 'copy', 'rotate', 'mirror', 'array']), dx: len.optional(), dy: len.optional(), angleDeg: len.optional(), about: Pt.optional(), axis: z.object({ a: Pt, b: Pt }).optional(), count: z.number().int().positive().max(100).optional() }),
+  schema: z.object({ ids: z.array(z.string()).min(1), op: z.enum(['move', 'copy', 'rotate', 'mirror', 'array', 'scale']), dx: len.optional(), dy: len.optional(), angleDeg: len.optional(), about: Pt.optional(), axis: z.object({ a: Pt, b: Pt }).optional(), count: z.number().int().positive().max(100).optional(), factor: z.number().min(0.2).max(5).optional() }),
   apply: bodies.apply('floorplan.transform'),
   describe: (p, l) => {
     const what = p.ids.join(', ');
-    const op = { move: ['Przesuń', 'Move'], copy: ['Kopiuj', 'Copy'], rotate: ['Obróć', 'Rotate'], mirror: ['Odbij', 'Mirror'], array: ['Powiel', 'Array'] }[p.op];
-    return `${L(l, op[0], op[1])} ${what}` + (p.dx || p.dy ? ` (${p.dx ?? 0}, ${p.dy ?? 0}) mm` : '') + (p.angleDeg ? ` ${p.angleDeg}°` : '') + (p.count ? ` ×${p.count}` : '');
+    const op = { move: ['Przesuń', 'Move'], copy: ['Kopiuj', 'Copy'], rotate: ['Obróć', 'Rotate'], mirror: ['Odbij', 'Mirror'], array: ['Powiel', 'Array'], scale: ['Skaluj', 'Scale'] }[p.op];
+    return `${L(l, op[0], op[1])} ${what}` + (p.dx || p.dy ? ` (${p.dx ?? 0}, ${p.dy ?? 0}) mm` : '') + (p.angleDeg ? ` ${p.angleDeg}°` : '') + (p.count ? ` ×${p.count}` : '') + (p.factor ? ` ×${p.factor}` : '');
   },
   examples: parts => firstWall(parts).map(w => ({ ids: [w.id], op: 'copy' as const, dx: 0, dy: 500 })),
 });
@@ -230,7 +238,7 @@ export const setLevel = defineCommand<C['floorplan.setLevel']>({
 export const commands = [
   moveWall, setWallLine, setThickness, moveOpening, setOpeningParam,
   addWall, deleteElements, splitWall, setWallType, setLayer, setWallHeights, setWallEnd, upsertWallType,
-  addOpening, setOpeningFromCorner, flipOpening, addRoom, setRoom, addSeparator, addDimension, setDimension,
+  addOpening, setOpeningFromCorner, flipOpening, setStage, addRoom, setRoom, addSeparator, addDimension, setDimension,
   transform, addAnnotation, setLevel, setRoomHeights,
 ];
 

@@ -122,6 +122,7 @@ export const PROJECT = {
   'proj.tabs': 'Workspace views',
   'proj.tab.parts': 'Items ({n})',
   'proj.tab.deps': 'Dependencies',
+  'proj.tab.stages': 'Construction stages',
   'proj.tab.variants': 'Variants',
   'proj.tab.history': 'History',
   'proj.notFound': 'This workspace does not exist on this device.',

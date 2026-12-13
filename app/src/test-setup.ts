@@ -10,3 +10,4 @@ import './types/sheet/commands.impl';
 import './types/lighting/commands.impl';
 import './types/furnishing/commands.impl';
 import './types/survey/commands.impl';
+import './types/schedule/commands.impl';

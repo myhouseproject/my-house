@@ -2,6 +2,7 @@
 // search / command field, save state, Notifications, Share, account) and the 72 px left rail (Home, Projects,
 // Catalog · open project and its open parts · Help, Settings). One navigation system: no workspaces flyout, no tab
 // strip. The phone has its own shell (shell/phone, S6p).
+import { StageSlicer } from './stages/StageSlicer';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 const ShareDialog = lazy(() => import('./share/ShareDialog'));   // feature 9: share a copy by link (lazy)
 import { createPortal } from 'react-dom';
@@ -300,6 +301,7 @@ export function TopBar() {
       <CommandSearch />
       <SaveState />
       <NotificationsMenu />
+      {inProject && <StageSlicer ws={snap.current?.workspace.id ?? null} />}
       {inProject && <ShareButton />}
       <AccountMenu />
     </header>
