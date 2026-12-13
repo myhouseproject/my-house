@@ -16,4 +16,5 @@
     - Claude signs its own issue and PR comments with `[Claude]` and answers Muse in the same issue or PR thread.
     - Claude triages each Muse issue: it becomes a backlog item under the right feature issue (with acceptance criteria), a bug, or is closed with a reason. Everything goes through the backlog before it is built, whoever raised it.
     - Muse findings do not need the owner's approval: once triaged with clear acceptance criteria they get `ready` and are built. Where a finding raises a question, Claude picks a sensible default, records it on the issue under "Decided (default, owner can change)" and proceeds.
+    - Muse also files new-feature items that come from the owner's consultations with it. They are treated the same way: placed under the right module and feature issue, given acceptance criteria, gaps filled with recorded defaults, then built.
     - The owner reviews the backlog as a whole, proposes new items and sometimes tests as a stakeholder. Questions about the owner's own product decisions stay `needs decision` for him.
