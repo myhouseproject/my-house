@@ -230,7 +230,10 @@ export function analyze(part: FurnishingPart, inputs: ResolvedInputs | undefined
     if (i === j || !a.placed || !b.placed || a.room?.id !== b.room?.id) continue;
     if (i < j && zOverlap(a, b)) {
       const depth = convexOverlap(a.footprint, b.footprint);
-      if (depth > 0) findings.push({ code: 'clash', severity: 'error', item: a.item.id, other: b.item.id, room: a.room!.id, value_mm: depth, message: { pl: `Kolizja: ${name(a, 'pl')} i ${name(b, 'pl')} (${fmt(depth)} mm)`, en: `Clash: ${name(a, 'en')} and ${name(b, 'en')} (${fmt(depth)} mm)` } });
+      // a basin set on a vanity unit that already has its basin: one basin too many, not two items in each other's way
+      const twoBasins = a.cat.symbol === 'basin' && b.cat.symbol === 'basin';
+      if (depth > 0 && twoBasins) findings.push({ code: 'basin-twice', severity: 'warning', item: a.item.id, other: b.item.id, room: a.room!.id, value_mm: depth, message: { pl: `${name(a, 'pl')} i ${name(b, 'pl')}: dwie umywalki w jednym miejscu`, en: `${name(a, 'en')} and ${name(b, 'en')}: two basins in one place` } });
+      else if (depth > 0) findings.push({ code: 'clash', severity: 'error', item: a.item.id, other: b.item.id, room: a.room!.id, value_mm: depth, message: { pl: `Kolizja: ${name(a, 'pl')} i ${name(b, 'pl')} (${fmt(depth)} mm)`, en: `Clash: ${name(a, 'en')} and ${name(b, 'en')} (${fmt(depth)} mm)` } });
     }
     if (a.zone && b.z0 < Math.max(a.z1, 1200) && convexOverlap(a.zone, b.footprint) > 0)
       findings.push({ code: 'clearance', severity: 'warning', item: a.item.id, other: b.item.id, room: a.room!.id, value_mm: a.cat.clearance.front, message: { pl: `Strefa ${fmt(a.cat.clearance.front)} mm przed ${name(a, 'pl')} zajęta przez ${name(b, 'pl')}`, en: `${fmt(a.cat.clearance.front)} mm zone in front of ${name(a, 'en')} blocked by ${name(b, 'en')}` } });
@@ -468,6 +471,7 @@ const BASIS_PRACTICE = { kind: 'practice' as const, label: 'Good practice, not a
 const RULES: Record<string, { why: string; basis?: typeof BASIS_PRACTICE }> = {
   'D-CEILING': { why: 'Lower the item or check the clear height of the room.' },
   clash: { why: 'Two items take the same place – move one of them.' },
+  'basin-twice': { why: 'A vanity unit comes with its basin – delete the separate basin, or pick a cabinet without one.' },
   outside: { why: 'Fixtures and furniture stand inside the room, against the finished wall face.', basis: BASIS_PRACTICE },
   clearance: { why: 'Keep the free space in front of it (e.g. 600 mm before a WC, 700 mm before a basin or bath).', basis: { kind: 'practice', label: 'Good practice (free space in front of a fixture), not a regulation' } },
   'door-swing': { why: 'The door would hit it when opening – move the item or change the door swing.', basis: BASIS_PRACTICE },

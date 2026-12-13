@@ -69,6 +69,14 @@ describe('placement and checks', () => {
     expect(f.some(x => x.code === 'clash' && [x.item, x.other].includes('X2'))).toBe(true);
     expect(f.some(x => x.code === 'clearance' && x.item === 'F1' && x.other === 'X2')).toBe(true);
   });
+  it('a basin on a vanity unit is one basin too many, not a clash (round 9)', () => {
+    const p: FurnishingPart = { ...furnishedPart(), items: [...furnishedPart().items,
+      { id: 'V1', product: 'generic:vanity', room: 'R01', at: [1500, 2200], rot: 0, status: 'project' },
+      { id: 'B1', product: 'generic:basin', room: 'R01', at: [1500, 2200], rot: 0, status: 'project' }] };
+    const f = analyze(p, inputs).findings.filter(x => [x.item, x.other].includes('B1'));
+    expect(f.some(x => x.code === 'basin-twice' && x.severity === 'warning')).toBe(true);
+    expect(f.some(x => x.code === 'clash')).toBe(false);
+  });
   it('placements follow their host wall (stored in the surface frame)', () => {
     const narrow = analyze(furnishedPart(), fixtureInputs(2700));
     expect(narrow.findings.find(f => f.code === 'D-CEILING')!.value_mm).toBe(200);

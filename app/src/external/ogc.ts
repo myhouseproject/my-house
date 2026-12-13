@@ -14,11 +14,13 @@ export function wmsGetMapUrl(p: WmsMapParams): string {
   const v = p.version ?? '1.1.1';
   const [a, b, c, d] = p.bbox;
   const bbox = v === '1.3.0' && northingFirst(p.crs) ? [b, a, d, c] : [a, b, c, d];
-  return withQuery(p.url, {
-    SERVICE: 'WMS', VERSION: v, REQUEST: 'GetMap', LAYERS: p.layers, STYLES: p.styles ?? '',
+  // STYLES is required even when empty (round 9: Geoportal's orthophoto now answers an error without it, and withQuery
+  // drops empty values) – so it is always written, default style = ''
+  return `${withQuery(p.url, {
+    SERVICE: 'WMS', VERSION: v, REQUEST: 'GetMap', LAYERS: p.layers,
     [v === '1.3.0' ? 'CRS' : 'SRS']: p.crs, BBOX: bbox.map(n => n.toFixed(3)).join(','),
     WIDTH: Math.round(p.width), HEIGHT: Math.round(p.height), FORMAT: p.format ?? 'image/png', TRANSPARENT: p.transparent === false ? 'FALSE' : 'TRUE',
-  });
+  })}&STYLES=${encodeURIComponent(p.styles ?? '')}`;
 }
 
 /** GetFeatureInfo for the pixel at the centre of a small box around `at` (101×101 px, 1 px ≈ `pixel_m`). */
