@@ -50,6 +50,9 @@
 //                  editor region → "Roof shape" adds the roof and focuses its Shape → Pitch typed and stepped by
 //                  keyboard in Properties → keyboard orbit → opening / closing the pane keeps the camera → Ctrl Z undoes
 //                  the pitch steps → chrome updates never re-render the 3D canvas.
+//   view-edit      (owner 2026-12-12) an empty item opens in Edit; View asks Save / Don't save / Cancel; Don't save
+//                  reverts; View has no editing tabs; Ctrl S saves; leaving asks, Save then navigates; a drawn item
+//                  opens in View; Ctrl Z does nothing in View. Every other flow runs with myhouse.itemMode = 'edit'.
 //   per-part-undo  (owner decision m-c) walls on the floor plan → roof + pitch 45° in the 3D model → back on the plan
 //                  Undo is enabled and removes the plan's last wall; the roof keeps 45°; Ctrl Shift Z on the plan
 //                  brings the wall back.
@@ -366,6 +369,9 @@ const FLOWS = {
       await page.setViewport({ width: 1440, height: 900 });
       const { ws } = await drawRoom(page, base);
       await page.setViewport(PHONE_VP);
+      // the phone viewport reloads the page: wait for the app (and its open project) before going to Measure, or the
+      // capture flow mounts before the project is open and asks which project (a race, not a product path)
+      await page.waitForSelector('[data-testid="phone-nav-measure"]', { timeout: 20000 }); await sleep(800);
       await page.goto(`${base}#/capture`, { waitUntil: 'networkidle0' });
       await page.waitForSelector('[data-testid="phone-nav-measure"][aria-current="page"]', { timeout: 15000 });
       await page.setOfflineMode(true);
@@ -1705,6 +1711,75 @@ FLOWS['host-canvas'] = async function hostCanvas(page, base, vp) {
   return { ws, shares: rows, paneDefault: w0 };
 };
 
+// View / Edit mode (owner request 2026-12-12, Power BI style). Runs WITHOUT the suite's automation switch
+// (myhouse.itemMode = 'edit'), as a person uses the app.
+FLOWS['view-edit'] = async (page, base, vp) => {
+  if (vp === 'phone') return { skipped: 'the phone views items only (S6p): no Edit mode there' };
+  const ws = await startTemplate(page, base, 'new-house');
+  await page.goto(`${base}#/w/${encodeURIComponent(ws)}/deps`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-node]', { timeout: 15000 });
+  const plan = (await componentIds(page)).find(n => /plan|rzut/i.test(n));
+  if (!plan) throw new Error('the new-house template has no floor plan');
+  const planHash = `#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(plan)}`;
+  const ctrl = async k => { await page.keyboard.down('Control'); await page.keyboard.press(k); await page.keyboard.up('Control'); };
+  const has = sel => page.$(sel).then(Boolean);
+  const walls = () => countOf(page, 'fp-count-walls');
+  const draw = async segs => {
+    await page.focus('[data-canvas-focus]'); await page.keyboard.press('w'); await sleep(200);
+    await page.keyboard.press('Enter'); await sleep(200);
+    for (const [len, ang] of segs) { await page.keyboard.type(len); await sleep(120); await page.keyboard.press('Tab'); await sleep(60); await ctrl('a'); await page.keyboard.type(ang); await page.keyboard.press('Enter'); await sleep(250); }
+    await page.keyboard.press('Escape'); await sleep(900);
+  };
+  const ask = () => page.waitForSelector('[data-testid="unsaved-save"]', { timeout: 5000 });
+  const openPlan = async () => {
+    await page.goto(`${base}${planHash}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-canvas-focus]', { timeout: 20000 }); await page.waitForSelector('[data-testid="fp-count-walls"]', { timeout: 10000 }); await sleep(800);
+  };
+  // 1. an empty item opens straight in Edit (a new item)
+  await openPlan();
+  if (!(await has('[data-testid="mode-save"]'))) throw new Error('an empty floor plan did not open in Edit mode');
+  if (await page.$eval('[data-testid="mode-save"]', b => b.getAttribute('aria-disabled')) !== 'true') throw new Error('Save is offered with nothing to save');
+  await draw([['4000', '0'], ['3000', '90']]);
+  const w1 = await walls();
+  if (w1 < 2) throw new Error(`drawing in Edit made ${w1} walls`);
+  if (!/unsaved/i.test(await page.$eval('[data-testid="save-state"]', e => e.textContent))) throw new Error('the save state does not say "Unsaved changes" in Edit');
+  // 2. View with unsaved changes asks; Cancel stays in Edit with the walls
+  await page.click('[data-testid="mode-view"]'); await ask();
+  await page.click('[data-testid="unsaved-cancel"]'); await sleep(300);
+  if (!(await has('[data-testid="mode-save"]')) || (await walls()) !== w1) throw new Error('Cancel did not keep the item in Edit with its changes');
+  // 3. Don't save puts the plan back and switches to View: no editing tabs, the Edit button
+  await page.click('[data-testid="mode-view"]'); await ask();
+  await page.click('[data-testid="unsaved-discard"]'); await sleep(900);
+  if ((await walls()) !== 0) throw new Error(`Don't save kept ${await walls()} walls`);
+  if (!(await has('[data-testid="mode-edit"]'))) throw new Error('no Edit button in View mode');
+  if (await has('[data-testid="rtab-insert"]') || await has('[data-testid="rtab-home"]')) throw new Error('View mode shows editing tabs');
+  // 4. Edit → draw → Ctrl S saves; Undo works inside the session
+  await page.click('[data-testid="mode-edit"]'); await sleep(400);
+  await draw([['5000', '0'], ['4000', '90'], ['5000', '180']]);
+  const w2 = await walls();
+  await page.click('[data-testid="rcmd-undo"]'); await sleep(700);
+  if ((await walls()) !== w2 - 1) throw new Error(`Undo in Edit: ${w2} → ${await walls()} walls`);
+  await page.focus('[data-canvas-focus]'); await ctrl('s'); await sleep(1500);
+  if (/unsaved/i.test(await page.$eval('[data-testid="save-state"]', e => e.textContent))) throw new Error('Ctrl S did not save');
+  const saved = await walls();
+  // 5. leaving with unsaved changes asks; Save then goes where the user was going
+  await draw([['2000', '0']]);
+  await page.evaluate(w => { location.hash = `#/w/${w}/deps`; }, encodeURIComponent(ws)); await ask();
+  if (!decodeURIComponent(await page.evaluate(() => location.hash)).includes(`/c/${plan}`)) throw new Error('the address left the item before the question was answered');
+  await page.click('[data-testid="unsaved-save"]');
+  await page.waitForFunction(() => /\/deps/.test(location.hash), { timeout: 5000 });
+  // 6. back on the plan: it opens in View with every saved wall, also after a reload
+  await openPlan();
+  if (!(await has('[data-testid="mode-edit"]'))) throw new Error('a drawn item did not open in View mode');
+  if ((await walls()) !== saved + 1) throw new Error(`saved walls: ${await walls()} (expected ${saved + 1})`);
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('[data-testid="fp-count-walls"]', { timeout: 20000 }); await sleep(800);
+  if ((await walls()) !== saved + 1) throw new Error(`after a reload: ${await walls()} walls (expected ${saved + 1})`);
+  // 7. View changes nothing: Ctrl Z is ignored, the canvas has no drawing tool
+  await page.focus('[data-canvas-focus]'); await ctrl('z'); await sleep(600);
+  if ((await walls()) !== saved + 1) throw new Error('Ctrl Z changed the item in View mode');
+  return { ws, walls: saved + 1 };
+};
+
 const puppeteer = await loadPuppeteer();
 const srv = await serve(dist);
 const browser = await puppeteer.launch({ executablePath: chromePath(), args: ['--no-sandbox'], headless: 'new' });
@@ -1715,6 +1790,8 @@ try {
     const ctx = await browser.createBrowserContext();         // fresh IndexedDB per flow
     const page = await ctx.newPage();
     await setLocale(page, LOCALE);                            // explicit UI locale (E2E_LOCALE, default 'en')
+    // items open in Edit and autosave as before View / Edit modes (shell/editMode.ts); 'view-edit' runs without it
+    if (name !== 'view-edit') await page.evaluateOnNewDocument(() => { try { localStorage.setItem('myhouse.itemMode', 'edit'); } catch { /* storage blocked */ } });
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message ?? e)));
     if (process.env.E2E_DEBUG) { page.on("console", m => { if (m.type() === "error" || m.type() === "warning") console.log("console:", m.text().slice(0, 300)); }); page.on("pageerror", e => console.log("pageerror:", String(e.message ?? e).slice(0, 300))); }

@@ -1,12 +1,13 @@
 // Shell context: runtime snapshot, registry, routing, locale, preferences and global overlays.
 // The shell's ONLY data API is ProjectRuntime (core/runtime.ts); plugins are reached only through the TypeRegistry.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ComponentId, LoadedComponent, WorkspaceId } from '../core/model';
 import type { ProjectRuntime, RuntimeSnapshot } from '../core/runtime';
 import type { ComponentTypeManifest, Localized, TypeRegistry } from '../sdk/plugin';
 import { makeT, type Locale, type T } from './i18n';
 import { createPrefs, type Prefs, type PrefsStore } from './format';
 import { formatRoute, parseRoute, type Route } from './router';
+import { editMode } from './editMode';
 
 export interface NewComponentPreset {
   ws?: WorkspaceId; type?: string; folder?: string;
@@ -54,8 +55,12 @@ export function ShellProvider({ runtime, registry, children, isPhone, prefs: pre
   const prefs = useMemo(() => prefsIn ?? createPrefs(), [prefsIn]);
   const prefsState = useSyncExternalStore(prefs.subscribe, prefs.get, prefs.get);
   const [hash, setHash] = useState(readHash);
+  const hashRef = useRef(hash); hashRef.current = hash;
+  // an item in Edit mode with unsaved changes may hold the user (Save / Don't save / Cancel, ./editMode): the address
+  // goes back to the item until it lets go
+  const blocked = (h: string) => h !== hashRef.current && !!editMode.leaveGuard && !editMode.leaveGuard(h);
   useEffect(() => {
-    const on = () => setHash(readHash());
+    const on = () => { const h = readHash(); if (blocked(h)) { history.replaceState(null, '', hashRef.current); return; } setHash(h); };
     addEventListener('hashchange', on); return () => removeEventListener('hashchange', on);
   }, []);
   const parsed = useMemo(() => parseRoute(hash, { lastWorkspace: prefsState.lastWs ?? snap.current?.workspace.id }), [hash, prefsState.lastWs, snap.current?.workspace.id]);
@@ -65,8 +70,8 @@ export function ShellProvider({ runtime, registry, children, isPhone, prefs: pre
   const route = parsed.route;
   const navigate = useCallback((r: Route | string, opts?: { replace?: boolean }) => {
     const h = typeof r === 'string' ? r : formatRoute(r);
-    if (opts?.replace) { history.replaceState(null, '', h); setHash(h); }
-    else if (h !== location.hash) location.hash = h;
+    if (opts?.replace) { if (blocked(h)) return; history.replaceState(null, '', h); setHash(h); }
+    else if (h !== location.hash) { if (blocked(h)) return; location.hash = h; }   // asked before the address changes
   }, []);
 
   const locale = prefsState.locale;

@@ -38,6 +38,7 @@ export const SHELL = {
   // save state (spec §2 "Save state"; no toast)
   'save2.loading': 'Loading…',
   'save2.saving': 'Saving…',
+  'save2.unsaved': 'Unsaved changes',
   'save2.saved': 'Saved',
   'save2.savedAt': 'Saved {time}',
   'save2.retrying': 'Not saved – retrying',

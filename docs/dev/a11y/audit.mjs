@@ -168,6 +168,8 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   await setLocale(page, LOCALE);
+  // the audit edits items right away: items open in Edit and autosave (shell/editMode.ts automation switch)
+  await page.evaluateOnNewDocument(() => { try { localStorage.setItem('myhouse.itemMode', 'edit'); } catch { /* storage blocked */ } });
   const ws = await seedSynthetic(page, srv.url);
   const plan = await floorPlanId(page, srv.url, ws);
   // the seeded project's building model (ids are slugs of the localised names – read them from the project's links)
