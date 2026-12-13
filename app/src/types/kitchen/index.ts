@@ -2,7 +2,7 @@
 // (60/40/80…), worktop generated, front elevation (Drawing2D); ceiling-height and clearance rules (a unit taller
 // than the clear height is red), service requests for sink, dishwasher, hob, oven, fridge, hood.
 import { definePart, definePlugin, input, output } from '../../sdk';
-import { commands } from './commands';
+import { bodies, commands } from './commands';
 import { checks, outputs } from './compute';
 import { ICON, KitchenPart, PART, TYPE_ID, emptyPart } from './model';
 
@@ -34,6 +34,7 @@ const plugin = definePlugin({
   },
   definition: { parts: { [PART]: definePart(KitchenPart, 1) }, create: () => ({ [PART]: emptyPart() }) },
   outputs, commands, checks,
+  loadCommands: bodies.load,   // the bodies are a lazy chunk (commands.impl.ts)
   ui: { editor: () => import('./editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });

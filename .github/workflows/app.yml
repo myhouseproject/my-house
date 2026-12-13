@@ -51,6 +51,30 @@ jobs:
           mkdir -p site/app
           cp -r app/dist/. site/
           cp -r app/dist/. site/app/
+      # Round 9: a tab left open across a release asks for the previous release's code files, and GitHub Pages
+      # serves its old index.html for up to 10 minutes. Keep the last 7 days (source maps left out) of hashed files next to the new ones.
+      - name: Restore earlier releases' code files
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: prev-assets
+          key: site-assets-${{ github.run_id }}
+          restore-keys: site-assets-
+      - name: Add them to the site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p prev-assets
+          find prev-assets -type f -mtime +7 -delete
+          cp -rn prev-assets/. site/assets/
+          cp -rn prev-assets/. site/app/assets/
+          rsync -a --exclude='*.map' app/dist/assets/ prev-assets/
+          du -sh prev-assets site
+      - name: Save them for the next release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: prev-assets
+          key: site-assets-${{ github.run_id }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/
