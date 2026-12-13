@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react';
 import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart } from '../../sdk';
+import './commands.impl';   // the command bodies (lazy chunk for boot; an open editor always has them)
 import { Button, Input, NumberField, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { Drawing2DView, FocusMark, IK_ICON, type IkAdapter, type IkCaps, type IkObject, InteriorsEditor, fail, ok, roomLabel } from '../../sdk/ui/interiors';
 import { type Analysis, type LRun, type LUnit, analyze } from './compute';
