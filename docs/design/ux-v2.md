@@ -42,8 +42,8 @@ the repository (design export), at:
 
 ## 2. Vocabulary
 
-One term per concept, in UI, docs, tests and code identifiers for new code. "Old term" is what the code and
-`AGENTS.md` rule 6 use today.
+One term per concept, in UI, docs, tests and code identifiers for new code. "Old term" is what older code and UI
+still use; `AGENTS.md` rule 6 lists the UI terms.
 
 | Concept | UI term (English) | Polish reference (mockups) | Old term in code/UI | Notes |
 |---|---|---|---|---|

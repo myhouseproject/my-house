@@ -51,6 +51,10 @@ progress, closed issues describe what the app does.
   review comment or 30 minutes after CI is green, whichever comes first; docs-only PRs merge on green CI. Muse
   findings on a merged PR become issues. Push with `git -c push.negotiate=true push`; create and merge PRs with
   `gh api`.
+  - Defaults (Claude, 2026-12-13, owner can change): "docs-only" means the PR changes only Markdown files; code,
+    tests, CI and config changes wait. Muse's review is advisory, not a veto: a defect Muse reports with a repro
+    inside the window is fixed in the PR before merging; if Claude disagrees, it replies once with evidence, merges,
+    and the point goes to the owner as a disagreement.
 - **Every stage must pass all the gates:**
   - typecheck, vitest and build (vitest includes the S7 guards: `src/deadcode.test.ts`, `src/sdk/ui/css-lint.test.ts`);
   - `bundle-size.mjs` (boot ≤ 310 KB gz, each `types/*` folder ≤ 28 KB, shell ≤ 300 KB);
