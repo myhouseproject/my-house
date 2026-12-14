@@ -4,7 +4,9 @@
 //   share  they may leave the project: catalogue export, a shared catalogue, a share link.
 // The facts about a product (name, sizes, price, the page link) are always kept and shared; the licence only governs
 // files. When it forbids storing, a picture stays a remote link (`source.image`) that is shown but never copied.
-import type { Product } from '../model';
+import type { ExportParts, Parts } from '../../../sdk';
+import { readPart } from '../../../sdk';
+import { LIBRARY, type LibraryPart, type Product } from '../model';
 
 export type Channel = NonNullable<NonNullable<Product['source']>['channel']>;
 export type Licence = NonNullable<NonNullable<Product['source']>['licence']>;
@@ -54,6 +56,16 @@ export function shareable(p: Product): { product: Product; withheld: number } {
   if (!withheld) return { product: p, withheld: 0 };
   const { texture: _t, geometry: _g, ...rest } = p;
   return { product: { ...rest, assets: [] }, withheld };
+}
+
+/** The Catalog's parts as they leave the project in a full workspace export (ComponentTypePlugin.forExport,
+ *  LIB-SRC-007): every product through `shareable`; null when nothing has to go. */
+export function forExport(parts: Readonly<Parts>): ExportParts | null {
+  const lib = readPart<LibraryPart>(parts, LIBRARY);
+  if (!lib?.products) return null;
+  let withheld = 0;
+  const products = lib.products.map(p => { const r = shareable(p); withheld += r.withheld; return r.product; });
+  return withheld ? { parts: { ...parts, [LIBRARY]: { ...lib, products } as never }, withheld } : null;
 }
 
 /** One line for Properties: where the entry came from and what its licence allows. */

@@ -103,6 +103,14 @@ describe('3 product link', () => {
   it('accepts only public web addresses', () => {
     expect(checkLink('https://shop.example/a#x')).toEqual({ ok: true, url: 'https://shop.example/a' });
     for (const bad of ['ftp://x.example', 'http://localhost:3000', 'http://192.168.1.4/', 'https://u:p@x.example', 'nonsense']) expect(checkLink(bad).ok).toBe(false);
+    // LIB-SRC-003: the same rule as the link reader – local names, single-label hosts, IPv6 literals, shared,
+    // decimal-written and multicast addresses, non-standard ports
+    for (const bad of ['http://router/', 'http://nas.lan/', 'http://printer.home.arpa/', 'http://app.localhost/', 'http://[::1]/', 'http://[fd00::1]/',
+      'http://100.64.0.1/', 'http://2130706433/', 'http://0x7f.0.0.1/', 'http://224.0.0.1/', 'http://172.20.0.1/', 'https://shop.example:8443/a'])
+      expect(checkLink(bad), bad).toMatchObject({ ok: false });
+    expect(checkLink('http://172.32.0.1/').ok).toBe(true);
+    expect(checkLink('https://shop.example:443/a').ok).toBe(true);
+    expect(checkLink('http://10.0.0.1/')).toMatchObject({ reason: expect.stringMatching(/public web addresses/) });
   });
   it('fetchPage goes through the link reader when set, and reports a CORS block as PageBlockedError', async () => {
     const f = vi.fn(async (_u: string, _i?: RequestInit) => new Response('<title>A</title>'));

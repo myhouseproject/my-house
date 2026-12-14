@@ -131,3 +131,13 @@ describe('OUT-COST-007 duplicate-product note names the lines', () => {
     expect(e.repeats).toEqual([{ key: 'tiles#T1.m2', item: 'Floor tile', qty: 12.5, unit: 'm2', of: 'tiles#T1.pack' }]);
   });
 });
+
+describe('LIB-CAT-010: own products show a name', () => {
+  it('a product the catalogue input does not have yet shows a readable name, not its address', () => {
+    const inputs = fixtureInputs();
+    (inputs.quantities![1].payload as { lines: unknown[] }).lines.push({ id: 'N1', item: 'Wall tile', product: 'renovation/catalog#new-product', unit: 'm2', qty: 3, scope: ['demo/tiles#R01.W'], status: 'derived', derivation: '' });
+    const e = estimate(costsPart(), inputs);
+    expect(e.rows.find(r => r.key === 'tiles#N1')!.product).toBe('New product');
+    expect(e.rows.some(r => r.product === 'Grey tile 60×60')).toBe(true);
+  });
+});

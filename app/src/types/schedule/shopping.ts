@@ -5,6 +5,7 @@
 // Quantities are amounts to buy (waste is already in them), so `waste` is not applied again. One product often has
 // several lines (tile area, pieces, packs): only the line in the unit of the product's newest price is costed.
 import type { ReadingStatus } from '../../sdk';
+import { productLabel } from '../../sdk';
 import type { ProductIn, Row } from './virtual';
 import { vt } from './strings';
 
@@ -50,7 +51,7 @@ export function shoppingRows(quantities: QuantitiesIn[], located: Located[], pro
       const price = (line.product && costUnit.get(line.product) === line.unit ? newest(prod, line.unit)?.amount : undefined)
         ?? (line as { unitPrice?: { amount: number } }).unitPrice?.amount;   // producer estimate (kitchen rates)
       const base = {
-        item: line.item, product: line.product ? (prod?.name ?? short(line.product)) : '', supplier: prod?.supplier ?? '', link: prod?.source?.url ?? '',
+        item: line.item, product: line.product ? (prod?.name ?? productLabel(line.product)) : '', supplier: prod?.supplier ?? '', link: prod?.source?.url ?? '',
         unit: line.unit === 'm2' ? 'm²' : line.unit, price: price ?? null, status: line.status, _source: sourceFor(line.scope, sources[qi]),
       };
       const rooms = new Map<string, number>();

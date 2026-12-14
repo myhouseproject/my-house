@@ -40,6 +40,9 @@ const plugin = definePlugin({
     return !(['products', 'assemblies', 'materials', 'openingTypes', 'templates', 'symbols'] as const).some(k => l?.[k]?.length);
   },
   checks,
+  // a full workspace export leaves the project like a catalog file does: files whose licence forbids sharing stay
+  // behind (LIB-SRC-007); lazy, so the licence rules stay out of the boot chunk
+  forExport: async parts => (await import('./sources/licence')).forExport(parts),
   ui: { editor: () => import('./editor/Editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });
