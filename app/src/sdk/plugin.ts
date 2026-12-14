@@ -69,7 +69,10 @@ export interface PartDecl {
   migrate?: Record<number, (old: Json) => Json>; // from version n → n+1
 }
 
-export interface CreateContext { workspace: WorkspaceId; id: ComponentId; at: string; author: Author }
+export interface CreateContext { workspace: WorkspaceId; id: ComponentId; at: string; author: Author;
+  /** Additive (OUT-SECT-006): the parts of the live items of the same type already in the workspace, so a new item can
+   *  pick a free name (a second section is B-B, not A-A again). */
+  siblings?: readonly Readonly<Parts>[] }
 
 /** Resolved inputs for compute: per input port, the payloads of all connected sources (after filter). */
 export type ResolvedInputs = Record<PortName, { connectorId: string; payload: unknown; status?: Status }[]>;

@@ -31,6 +31,17 @@ describe('semantic model (E11-F05-S01)', () => {
     }
     expect(CONTRACT_RELATIONSHIPS.find(r => r.from === 'Rooms' && r.to === 'Surfaces')).toMatchObject({ cardinality: '1:n', fromColumn: 'urn', toColumn: 'room' });
   });
+  it('roof planes (OUT-SCHED-008): one row per plane, sloped areas add up to the roof, pitch as modelled', () => {
+    expect(t.Roofs.length).toBeGreaterThan(0);
+    for (const r of t.Roofs) {
+      const planes = t.RoofPlanes.filter(p => p.roof === r.urn);
+      expect(planes.length, r.id).toBeGreaterThan(1);
+      expect(planes.reduce((a, p) => a + p.slopeArea_m2, 0)).toBeCloseTo(r.slopeArea_m2, 1);
+      expect(planes.reduce((a, p) => a + p.area_m2, 0)).toBeCloseTo(r.area_m2, 2);
+      for (const p of planes) expect(p.pitchDeg).toBeCloseTo(r.pitchDeg, 0);
+      expect(new Set(planes.map(p => p.id)).size).toBe(planes.length);
+    }
+  });
   it('walls: net area and per-layer volumes add up', () => {
     const s = t.Walls.find(w => w.id === 'L0.S')!;
     expect(s.grossArea_m2).toBeCloseTo(10.4 * 2.8, 4);

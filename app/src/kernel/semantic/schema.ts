@@ -20,6 +20,7 @@ export interface SemanticTablesEx {
   Openings: (SemanticTables['Openings'][number] & { level: string; head_mm: number; label: string; stage: string })[];
   Slabs: (SemanticTables['Slabs'][number] & { id: string; thickness_mm: number; holes: number; stage: string })[];
   Roofs: (SemanticTables['Roofs'][number] & { id: string; level: string; kind: string; area_m2: number; ridge_mm: number; stage: string })[];
+  RoofPlanes: Row<{ urn: string; id: string; roof: string; level: string; kind: string; area_m2: number; slopeArea_m2: number; pitchDeg: number; buildup_mm: number; stage: string }>[];
   WallLayers: Row<{ urn: string; wall: string; level: string; name: string; material: string; fn: string; thickness_mm: number; length_m: number; height_m: number; area_m2: number; volume_m3: number; stage: string }>[];
   Stairs: Row<{ urn: string; id: string; level: string; to: string; kind: string; risers: number; riser_mm: number; going_mm: number; width_mm: number; stage: string }>[];
 }
@@ -34,6 +35,7 @@ export const TABLES: Record<TableNameEx, TableSchema> = {
   Openings: { key: 'urn', label: { en: 'Openings', pl: 'Otwory' }, columns: { urn: s, id: s, kind: s, host: s, level: s, label: s, width_mm: n, height_mm: n, sill_mm: n, head_mm: n, area_m2: n, rooms: l, stage: s, status: st } },
   Slabs: { key: 'urn', label: { en: 'Slabs', pl: 'Stropy' }, columns: { urn: s, id: s, level: s, thickness_mm: n, holes: n, area_m2: n, volume_m3: n, stage: s, status: st } },
   Roofs: { key: 'urn', label: { en: 'Roofs', pl: 'Dachy' }, columns: { urn: s, id: s, level: s, kind: s, area_m2: n, slopeArea_m2: n, pitchDeg: n, ridge_mm: n, stage: s, status: st } },
+  RoofPlanes: { key: 'urn', label: { en: 'Roof planes', pl: 'Połacie dachu' }, columns: { urn: s, id: s, roof: s, level: s, kind: s, area_m2: n, slopeArea_m2: n, pitchDeg: n, buildup_mm: n, stage: s, status: st } },
   WallLayers: { key: 'urn', label: { en: 'Wall layers', pl: 'Warstwy ścian' }, columns: { urn: s, wall: s, level: s, name: s, material: s, fn: s, thickness_mm: n, length_m: n, height_m: n, area_m2: n, volume_m3: n, stage: s, status: st } },
   Stairs: { key: 'urn', label: { en: 'Stairs', pl: 'Schody' }, columns: { urn: s, id: s, level: s, to: s, kind: s, risers: n, riser_mm: n, going_mm: n, width_mm: n, stage: s, status: st } },
 };
@@ -54,6 +56,7 @@ export const RELATIONSHIPS: Relationship[] = [
   rel('Level', 'Openings', 'Levels', 'level', 'id', 'n:1'),
   rel('Wall', 'WallLayers', 'Walls', 'wall', 'urn', 'n:1'), rel('Level', 'Slabs', 'Levels', 'level', 'id', 'n:1'),
   rel('Level', 'Roofs', 'Levels', 'level', 'id', 'n:1'), rel('Level', 'Stairs', 'Levels', 'level', 'id', 'n:1'),
+  rel('Planes', 'Roofs', 'RoofPlanes', 'urn', 'roof', '1:n'), rel('Roof', 'RoofPlanes', 'Roofs', 'roof', 'urn', 'n:1'), rel('Level', 'RoofPlanes', 'Levels', 'level', 'id', 'n:1'),
 ];
 
 export const relationship = (from: string, name: string): Relationship | undefined => RELATIONSHIPS.find(r => r.from === from && r.name === name);

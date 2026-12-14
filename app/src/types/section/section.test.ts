@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeOutput } from '../../sdk';
-import { snapCut } from './compute';
+import { snapCut } from './snap';
 import type { Drawing } from '../../sdk/drawing';
 import section from './index';
 import { SectionPart, migrateSectionV1 } from './model';

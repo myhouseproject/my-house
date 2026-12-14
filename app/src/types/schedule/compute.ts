@@ -117,6 +117,14 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
       n('width_mm', 'Szerokość', 'Width', 'width_mm', 'mm', 0, 'none'), n('height_mm', 'Wysokość', 'Height', 'height_mm', 'mm', 0, 'none'), n('sill_mm', 'Parapet', 'Sill', 'sill_mm', 'mm', 0, 'none'),
       n('head_mm', 'Nadproże', 'Head', 'head_mm', 'mm', 0, 'none'), n('area_m2', 'Powierzchnia', 'Area', 'area_m2', 'm²'), n('count', 'Szt.', 'Pcs', '1', undefined, 0)],
   },
+  // OUT-SCHED-008 (usability round 8b): one row per roof plane – pitch, plan and sloped area, build-up where modelled
+  roofs: {
+    table: 'RoofPlanes', groupBy: ['roof'], sort: { column: 'plane', dir: 'asc' },
+    label: { pl: 'Dachy (połacie)', en: 'Roofs (one row per roof plane)' }, title: { pl: 'Zestawienie dachów', en: 'Roof schedule' },
+    columns: [s('plane', 'Połać', 'Roof plane', 'id'), s('roof', 'Dach', 'Roof', 'Roof.id'), s('kind', 'Rodzaj', 'Kind', 'kind'), s('level', 'Kondygnacja', 'Level', 'level'),
+      n('pitchDeg', 'Kąt', 'Pitch', 'pitchDeg', '°', 1, 'none'), n('area_m2', 'Rzut', 'Plan area', 'area_m2', 'm²'), n('slopeArea_m2', 'Połać', 'Sloped area', 'slopeArea_m2', 'm²'),
+      n('buildup_mm', 'Warstwy', 'Build-up', 'buildup_mm', 'mm', 0, 'none')],
+  },
   finishes: {
     table: 'Finishes', source: 'finishes', groupBy: ['room'], sort: { column: 'surface', dir: 'asc' },
     label: { pl: 'Wykończenia (powierzchnie)', en: 'Finishes (surfaces)' }, title: { pl: 'Zestawienie wykończeń', en: 'Finish schedule' },
@@ -143,19 +151,12 @@ export const TEMPLATE_DEFS: Record<Template, TemplateDef> = {
 
 /** English names of the stored codes a person reads in a schedule (ux-v2: English UI; the data keeps the codes). */
 export const KIND_EN: Record<string, string> = {
+  gable: 'gable', hip: 'hip', mono: 'mono-pitch', flat: 'flat',
   door: 'door', window: 'window', passage: 'passage', opening: 'opening', 'french-window': 'French window', skylight: 'roof window',
   exterior: 'exterior', interior: 'interior', partition: 'partition', bearing: 'load-bearing', curtain: 'curtain wall',
   wall: 'wall', floor: 'floor', ceiling: 'ceiling', roof: 'roof',
   tiles: 'tiles', boards: 'boards / laminate', paint: 'paint', plaster: 'plaster', panel: 'panels', veneer: 'stone / brick veneer', resin: 'microcement / resin',
   wallpaper: 'wallpaper', slats: 'slats', carpet: 'carpet', none: 'no finish',
-};
-/** Polish names of the stored codes a person reads in a schedule (the data and the expression filters keep the codes). */
-export const KIND_PL: Record<string, string> = {
-  door: 'drzwi', window: 'okno', passage: 'przejście', opening: 'otwór', 'french-window': 'drzwi balkonowe', skylight: 'okno dachowe',
-  exterior: 'zewnętrzna', interior: 'wewnętrzna', partition: 'działowa', bearing: 'nośna', curtain: 'osłonowa',
-  wall: 'ściana', floor: 'podłoga', ceiling: 'sufit', roof: 'dach',
-  tiles: 'płytki', boards: 'deski / panele', paint: 'farba', plaster: 'tynk', panel: 'panele', veneer: 'kamień / cegła', resin: 'mikrocement / żywica',
-  wallpaper: 'tapeta', slats: 'lamele', carpet: 'wykładzina', none: 'bez wykończenia',
 };
 const DISPLAY_COLS = new Set(['kind', 'kinds', 'level', 'rooms', 'room']);
 /** Display names for codes and ids: kinds in English, level ids → level names, room urns/ids → "number name". */
@@ -423,7 +424,7 @@ export function schedule(defIn: SchedulePart, inputs: ResolvedInputs, connectors
         return { id: r.id, cells: Object.fromEntries(visible.map(c => [c.id, r.cells[c.id] ?? null])), ...(r.status ? { status: r.status } : {}),
           ...(groupBy.length ? { group: groupKey(r, groupBy.length - 1) } : {}), ...(r.source ? { source: r.source } : {}), ...(Object.keys(cs).length ? { cellStatus: cs } : {}) };
       }),
-      totals, ...(groups.length ? { groups } : {}), ...(status ? { status } : {}),
+      totals, ...(def.totalsTop && def.totals !== false ? { totalsAt: 'top' as const } : {}), ...(groups.length ? { groups } : {}), ...(status ? { status } : {}),
     },
     errors,
   };
@@ -440,7 +441,23 @@ export const outputs: Record<string, OutputDef> = {
   // rows whose URN names no component (virtual finish/tile rows) get their 'Edit at source' target in the editor (connectors)
 };
 
+/** What feeds each template's rows (for the "no rows" remark). */
+const SOURCE_TEXT: Record<NonNullable<TemplateDef['source']>, string> = {
+  semantic: 'the building model or the floor plans', joinery: 'the building model or the floor plans',
+  finishes: 'a Finishes item', tiles: 'a Finishes item', shopping: 'furniture, lighting or finishes items',
+};
 export const checks: CheckDef[] = [{
+  // OUT-SCHED-011 (usability round 3): a schedule wired to the wrong sources gave 0 rows and still read "Up to date"
+  id: 'schedule.noRows',
+  run: (ctx, parts, outs) => {
+    const t = outs?.table as Table | undefined;
+    if (!t || t.rows.length) return [];
+    const def = normalizeDef(readPart<SchedulePart>(parts, SCHEDULE));
+    const en = def.filter.trim() || def.filters.length ? 'This schedule has no rows: its filters leave none.\nChange the filters in Properties › More settings.'
+      : `This schedule has no rows: its sources give nothing.\nConnect ${SOURCE_TEXT[(TEMPLATE_DEFS[def.template] ?? TEMPLATE_DEFS.rooms).source ?? 'semantic']} in Dependencies.`;
+    return [{ id: `${ctx.componentId}:noRows`, severity: 'warning', component: ctx.componentId, message: en.split('\n')[0], text: { en } }];
+  },
+}, {
   id: 'schedule.expressions',
   run: (ctx, parts) => schedule(readPart<SchedulePart>(parts, SCHEDULE), {}).errors.map((e, i): Problem => ({
     id: `${ctx.componentId}:expr:${e.column ?? 'filter'}:${i}`, severity: 'error', component: ctx.componentId,

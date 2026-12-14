@@ -3,7 +3,7 @@
 import { definePart, definePlugin, input, output } from '../../sdk';
 import { bodies, commands } from './commands';
 import { outputs } from './compute';
-import { ICON, SECTION, SECTION_PART_VERSION, SectionPart, defaultSection, migrateSectionV1 } from './model';
+import { ICON, SECTION, SECTION_PART_VERSION, SectionPart, defaultSection, migrateSectionV1, nextSectionName } from './model';
 
 const plugin = definePlugin({
   manifest: {
@@ -30,7 +30,9 @@ const plugin = definePlugin({
   },
   definition: {
     parts: { [SECTION]: definePart(SectionPart, SECTION_PART_VERSION, { 1: old => migrateSectionV1(old) as never }) },
-    create: (_ctx, settings) => ({ [SECTION]: { ...defaultSection(), ...(typeof settings.name === 'string' ? { name: settings.name } : {}) } as never }),
+    create: (ctx, settings) => ({ [SECTION]: { ...defaultSection(),
+      // a second section item is B-B, not A-A again
+      name: typeof settings.name === 'string' ? settings.name : nextSectionName((ctx.siblings ?? []).map(p => String((p[SECTION] as { name?: unknown } | undefined)?.name ?? 'A-A'))) } as never }),
   },
   outputs,
   commands,

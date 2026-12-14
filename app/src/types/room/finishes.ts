@@ -8,7 +8,7 @@ import type { SurfaceFinish } from '../../contracts/r2';
 import { productsOf } from '../../contracts/r2b';
 import { finishesFor, pickRoom, roomSurfaces } from './compute';
 import type { RoomPart, RoomSet, ServicePointSetIn, SurfaceSetIn } from './model';
-import { roomCode } from '../../sdk/roomCode';
+import { roomCode, roomTitle } from '../../sdk/roomCode';
 
 const frag = (u: string) => u.split('#').pop() ?? u;
 type Surf = SurfaceSetIn['surfaces'][number];
@@ -101,7 +101,7 @@ export function floorPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
   b.text('title', [(fb[0] + fb[2]) / 2, fb[1] - 18 * scale], `${roomCode(r) ?? frag(r.urn)} ${r.name} – rzut posadzki`, { size: 3.5, bold: true });
   b.text('tag', [(fb[0] + fb[2]) / 2, (fb[1] + fb[3]) / 2], `${fmtArea(r.area_m2)} m²`, { size: 2.5 });
   legend(b, [...kinds, 'skirting'].filter((k, i, a) => a.indexOf(k) === i && (k !== 'skirting' || (floor && (fin.get(frag(floor.urn))?.bands as FinishBand[] | undefined)?.some(x => x.kind === k)))), [fb[2] + 15 * scale, fb[1] + 6 * scale], scale, 'Finishes legend');
-  return b.drawing({ title: `${roomCode(r) ?? frag(r.urn)} – floor finishes plan`, datum: 'finished faces', scale, status: r.status });
+  return b.drawing({ title: `${roomTitle(r) || frag(r.urn)} – floor finishes plan`, datum: 'finished faces', scale, status: r.status });
 }
 
 export function ceilingPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
@@ -127,7 +127,7 @@ export function ceilingPlan(part: RoomPart, inputs: ResolvedInputs): Drawing {
   b.text('title', [(fb[0] + fb[2]) / 2, fb[1] - 18 * scale], `${roomCode(r) ?? frag(r.urn)} ${r.name} – reflected ceiling plan`, { size: 3.5, bold: true });
   legend(b, kinds, [fb[2] + 15 * scale, fb[1] + 6 * scale], scale, 'Legend');
   if (lights) b.text('legend', [fb[2] + 15 * scale, fb[1] + (6 + 5.5 * Math.max(1, finishLegend(kinds).length) + 4) * scale], `⊗ ceiling light point (${lights})`, { size: 2.2, anchor: 'start', cat: 'annotation' });
-  return b.drawing({ title: `${roomCode(r) ?? frag(r.urn)} – reflected ceiling plan`, scale, status: r.status });
+  return b.drawing({ title: `${roomTitle(r) || frag(r.urn)} – reflected ceiling plan`, scale, status: r.status });
 }
 
 /** Finishes schedule of the room as Table@1.1 (also printed on sheets). */

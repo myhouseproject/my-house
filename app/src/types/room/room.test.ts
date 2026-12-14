@@ -110,4 +110,13 @@ describe('room finishes – all kinds (addendum)', () => {
     expect(un.items.some(i => i.hatch === 'f-wallpaper')).toBe(true);
     expect(un.items.some(i => i.hatch === 'f-paint')).toBe(true);
   });
+
+  it('titles carry the room number and name, "R07 Bathroom" (OUT-SHEET-015)', async () => {
+    const [full] = (await room.fixtures!()).cases;
+    const rooms = (full.inputs.rooms[0].payload as { rooms: Record<string, unknown>[] }).rooms;
+    const target = (full.component.parts['room.yaml'] as { room?: string } | undefined)?.room;
+    const renumbered = rooms.map(r => (r.id === target || String(r.urn).endsWith(`#${target}`) || rooms.length === 1 ? { ...r, number: 7, name: 'Bathroom' } : r));
+    const inputs = { ...full.inputs, rooms: [{ ...full.inputs.rooms[0], payload: { rooms: renumbered } }] };
+    for (const port of ['view', 'unfolding', 'floor', 'ceiling']) expect((computeOutput(room, full.component, port, inputs) as Drawing).title, port).toMatch(/^R07 Bathroom – /);
+  });
 });

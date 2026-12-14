@@ -42,7 +42,7 @@ function openingArea(w: SolvedWall, plan: PlanSolution): number {
 }
 
 export function semanticEx(building: BuildingSolution, urnPrefix: (levelId: string) => string): SemanticTablesEx {
-  const t: SemanticTablesEx = { Levels: [], Rooms: [], Walls: [], Surfaces: [], Openings: [], Slabs: [], Roofs: [], WallLayers: [], Stairs: [] };
+  const t: SemanticTablesEx = { Levels: [], Rooms: [], Walls: [], Surfaces: [], Openings: [], Slabs: [], Roofs: [], RoofPlanes: [], WallLayers: [], Stairs: [] };
   const roofPlanes: Plane[] = building.levels.flatMap(l => l.roofs.flatMap(r => ((r as SolvedRoofEx).planes ?? []).filter(p => Array.isArray((p as Plane).eq)) as Plane[]));
   for (const L of building.levels) {
     const lv = L.level, id = lv.id, P = urnPrefix(id), u = (e: string) => `${P}#${e}`;
@@ -88,6 +88,14 @@ export function semanticEx(building: BuildingSolution, urnPrefix: (levelId: stri
     for (const r of L.roofs) {
       const planArea = ((r as SolvedRoofEx).planes ?? []).reduce((a, p) => a + area((p as Plane).plan ?? p.outline3d.map(v => [v[0], v[1]])), 0);
       t.Roofs.push({ urn: u(r.id), id: r.id, level: id, kind: (r as SolvedRoofEx).kind ?? '', area_m2: round(planArea / 1e6), slopeArea_m2: r.slopeArea_m2.v, pitchDeg: r.pitchDeg.v, ridge_mm: r.ridge.v, stage: elementStage('roof', (r as { stage?: string }).stage), status: r.status });
+      // OUT-SCHED-008: one row per roof plane – plan area, sloped area and pitch from the plane equation
+      // (z = a·x + b·y + c: pitch = atan(√(a² + b²)), sloped area = plan area · √(1 + a² + b²)); build-up where modelled
+      const buildup = (r as SolvedRoofEx).buildup;
+      ((r as SolvedRoofEx).planes ?? []).forEach((p, i) => {
+        const eq = (p as Plane).eq ?? [0, 0, 0], g = Math.hypot(eq[0], eq[1]), pa = area((p as Plane).plan ?? p.outline3d.map(v => [v[0], v[1]]));
+        const pid = `${r.id}.P${i + 1}`;
+        t.RoofPlanes.push({ urn: u(pid), id: pid, roof: u(r.id), level: id, kind: (r as SolvedRoofEx).kind ?? '', area_m2: round(pa / 1e6), slopeArea_m2: round((pa * Math.sqrt(1 + g * g)) / 1e6), pitchDeg: round((Math.atan(g) * 180) / Math.PI, 1), buildup_mm: typeof buildup === 'number' ? buildup : 0, stage: elementStage('roof', (r as { stage?: string }).stage), status: r.status });
+      });
     }
     for (const s of L.stairs) {
       const x = s as SolvedStairEx;

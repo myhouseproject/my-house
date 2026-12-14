@@ -6,7 +6,7 @@ import type * as Contract from '../../contracts';
 export const SCHEDULE = 'schedule.yaml';
 export const ICON = 'M4 4h16v16H4zM4 9h16M4 14h16M10 4v16';
 
-export const TEMPLATES = ['rooms', 'openings', 'joinery', 'walls', 'surfaces', 'layers', 'levels', 'doors', 'windows', 'finishes', 'tiles', 'shopping'] as const;
+export const TEMPLATES = ['rooms', 'openings', 'joinery', 'walls', 'surfaces', 'layers', 'levels', 'doors', 'windows', 'finishes', 'tiles', 'shopping', 'roofs'] as const;
 export type Template = typeof TEMPLATES[number];
 
 /** A calculated field: an expression of the measure language evaluated on each row of the template's table
@@ -40,6 +40,8 @@ export const SchedulePart = z.object({
   columns: z.array(ScheduleColumn).max(30).default([]),
   hidden: z.array(z.string()).default([]),
   totals: z.boolean().default(true),
+  /** OUT-SCHED-010: totals and subtotals above the rows they sum (Table@1.3 `totalsAt: 'top'`). */
+  totalsTop: z.boolean().default(false),
   groupBy: z.array(z.string().min(1).max(40)).max(3).default([]),
   filters: z.array(FieldFilter).max(20).default([]),
   order: z.array(z.string().min(1).max(40)).max(60).default([]),
@@ -55,7 +57,7 @@ export const migrateSchedulePart = {
   /** v2 → v3: field-list configuration (empty). */
   2: (old: unknown) => { const o = old as Record<string, unknown> & { template?: string; hidden?: string[] }; return { ...o, hidden: o.template === 'rooms' || !o.template ? [...new Set([...(o.hidden ?? []), 'level'])].sort() : o.hidden ?? [], groupBy: [], filters: [], order: [] }; },
 };
-export const emptySchedule = (): SchedulePart => ({ title: 'Room schedule', template: 'rooms', sort: { column: 'number', dir: 'asc' }, filter: '', columns: [], hidden: ['level'], totals: true, groupBy: ['level', 'class'], filters: [], order: [] });
+export const emptySchedule = (): SchedulePart => ({ title: 'Room schedule', template: 'rooms', sort: { column: 'number', dir: 'asc' }, filter: '', columns: [], hidden: ['level'], totals: true, totalsTop: false, groupBy: ['level', 'class'], filters: [], order: [] });
 
 export interface RoomSet {
   rooms: { urn: string; id: string; number: number; name: string; level: string; area_m2: number; perimeter_mm: number; clearHeight_mm: number;
@@ -71,6 +73,8 @@ export interface Table {
   columns: { id: string; label: { pl: string; en: string }; type: 'string' | 'number'; unit?: string; digits?: number }[];
   rows: { id: string; cells: Record<string, Cell>; status?: ReadingStatus; group?: string; source?: { component: string; element: string }; cellStatus?: Record<string, ReadingStatus> }[];
   totals: Record<string, Cell>;
+  /** Table@1.3: totals above the rows. */
+  totalsAt?: 'top' | 'bottom';
   groups?: { key: string; label: string; depth: number; rows: string[]; totals: Record<string, Cell> }[];
   status?: ReadingStatus;
 }
