@@ -3,7 +3,7 @@
 // Quantities are amounts to buy (waste is already in them). One product often has several lines (tile area, pieces,
 // packs): only the line in the unit of its newest price is costed, the others are left out so nothing counts twice.
 import type { MeasureDef, OutputDef, ReadingStatus, ResolvedInputs } from '../../sdk';
-import { readPart, weakest } from '../../sdk';
+import { productLabel, readPart, weakest } from '../../sdk';
 import { PART, type CostsPart } from './model';
 
 interface QLine { id: string; item: string; product?: string; unit: string; qty: number; scope: string[]; status: ReadingStatus; unitPrice?: { amount: number } }
@@ -16,7 +16,6 @@ export interface CostRow {
 export interface Estimate { rows: CostRow[]; net: number; vat: number; gross: number; unpriced: number; skipped: number }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const short = (u: string) => u.split('#').pop() ?? u;
 const compOf = (scope: string[], fallback: string) => scope[0]?.match(/^[^/#]+\/([^/#]+)#/)?.[1] ?? fallback;
 const newest = (p: Prod | undefined, unit?: string) =>
   (p?.prices ?? []).filter(x => unit === undefined || x.unit === unit).sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
@@ -41,7 +40,7 @@ export function estimate(part: CostsPart, inputs: ResolvedInputs): Estimate {
       const key = keyOf(l), prod = find(l.product), own = part.prices[key], cat = newest(prod, l.unit)?.amount, est = l.unitPrice?.amount;
       const [price, from]: [number | null, PriceFrom] = own !== undefined ? [own, 'yours'] : cat !== undefined ? [cat, 'catalog'] : est !== undefined ? [est, 'estimate'] : [null, 'none'];
       const excluded = part.excluded.includes(key), qty = r2(l.qty);
-      rows.push({ key, item: l.item, product: l.product ? prod?.name ?? short(l.product) : '', supplier: prod?.supplier ?? '', unit: l.unit, qty,
+      rows.push({ key, item: l.item, product: l.product ? prod?.name ?? productLabel(l.product) : '', supplier: prod?.supplier ?? '', unit: l.unit, qty,
         price, from, total: price === null || excluded ? 0 : r2(qty * price), source: compOf(l.scope, q.connectorId), status: l.status, excluded, extra: false });
     }
   }

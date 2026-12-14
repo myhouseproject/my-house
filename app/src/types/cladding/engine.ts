@@ -11,7 +11,7 @@ import {
   pieceOutline, plasterQuantity, primerQuantity, resinQuantity, ringArea, shapesArea, skirtingWithCorners, slatQuantity, tileQuantity, wallpaperQuantity,
 } from '../../kernel/tiles';
 import type { Json, Parts, ResolvedInputs } from '../../sdk';
-import { activeOptionId, optionViews, readOptions } from '../../sdk';
+import { activeOptionId, optionViews, productLabel, readOptions } from '../../sdk';
 import type { BandDesign, CladdingPart, OptionDef, OptionsView, SurfaceDesign } from './model';
 import { CLADDING, CladdingPart as CladdingSchema, FINISHES, FinishesPart, freeUrn } from './model';
 
@@ -405,7 +405,7 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
   for (const [id, uses] of [...by.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const p = findProduct(c.products, id);
     const area = uses.reduce((x, u) => x + u.area, 0), a2 = round2(area / 1e6);
-    const name = p?.name ?? id, status = weakest([...uses.map(u => u.surface.status), p?.status ?? 'assumed']);
+    const name = p?.name ?? productLabel(id), status = weakest([...uses.map(u => u.surface.status), p?.status ?? 'assumed']);
     const scope = [...new Set(uses.map(u => u.surface.urn))];
     const waste = Math.max(...uses.map(u => wasteOf(u.band, c)));
     const kind = uses[0].band.kind;
@@ -500,7 +500,7 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
     }
   }
   for (const [k, e] of trims) {
-    const id = k.split('|').slice(1).join('|'), p = findProduct(c.products, id), name = p?.name ?? id, st = weakest([p?.status ?? 'assumed']);
+    const id = k.split('|').slice(1).join('|'), p = findProduct(c.products, id), name = p?.name ?? productLabel(id), st = weakest([p?.status ?? 'assumed']);
     if (e.kind === 'skirting') {
       const lines = skirtingWithCorners(e.len, e.doors, e.corners, p?.length_mm ?? 2500);
       push(p, { product: id, name, kind: 'skirting', unit: 'm', area_m2: 0, qty: lines[0].qty, length_m: lines[0].qty, wastePct: 10, scope: e.scope, derivation: `${lines[0].derivation} (listwa ${e.h ?? 60} mm); ${lines[1].derivation}; ${lines[2].derivation}`, status: st, boxes: lines[1].qty, extra: [lines[2]] });

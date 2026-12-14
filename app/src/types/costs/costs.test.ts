@@ -36,3 +36,13 @@ describe('cost estimate', () => {
     expect(csv.at(-1)).toBe(`,Total (gross),,,,,,${e.gross.toFixed(2)},`);
   });
 });
+
+describe('LIB-CAT-010: own products show a name', () => {
+  it('a product the catalogue input does not have yet shows a readable name, not its address', () => {
+    const inputs = fixtureInputs();
+    (inputs.quantities![1].payload as { lines: { product?: string }[] }).lines[2].product = 'renovation/catalog#new-product';
+    const e = estimate(costsPart(), inputs);
+    expect(e.rows.find(r => r.key === 'tiles#G1')!.product).toBe('New product');
+    expect(e.rows.find(r => r.key === 'tiles#T1.m2')!.product).toBe('Grey tile 60×60');
+  });
+});

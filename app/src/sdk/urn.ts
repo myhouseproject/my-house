@@ -12,3 +12,11 @@ export function parseUrn(urn: Urn): { workspace?: string; component?: string; el
 
 /** Element id part of a URN (or the string itself when it has no '#'). */
 export const elementOf = (urn: Urn): string => parseUrn(urn).element;
+
+/** Readable stand-in for a product reference whose product is not in the inputs (e.g. a pinned Catalog that is behind,
+ *  LIB-CAT-010): 'renovation/catalog#new-product' → 'New product'. Lists never show the raw address. */
+export function productLabel(ref: string): string {
+  const id = (ref.split('#').pop() ?? ref).split('/').pop() ?? ref;
+  const words = id.replace(/^generic:/, '').replace(/[-_]+/g, ' ').trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : ref;
+}

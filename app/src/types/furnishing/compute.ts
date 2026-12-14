@@ -1,6 +1,6 @@
 // Furniture & fixtures – pure resolution of placements against the room geometry, checks and outputs.
 import type { CheckDef, ComputeContext, OutputDef, Parts, Problem, ResolvedInputs } from '../../sdk';
-import { problemFix, readPart } from '../../sdk';
+import { problemFix, productLabel, readPart } from '../../sdk';
 import { pushInside, wallPenetration } from '../../kernel/interiors/fit';
 import { styleById, styleColour } from '../../kernel/interiors/styles';
 import {
@@ -398,7 +398,7 @@ export const outputs: Record<string, OutputDef> = {
       const lines = [...by.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([key, items]) => {
         const c = catalog.find(x => x.key === key);
         return {
-          id: `furn.${key.replace(/[^A-Za-z0-9]+/g, '-')}`, item: c?.name.en || c?.name.pl || key, ...(key.startsWith('generic:') ? {} : { product: key }), unit: 'pcs' as const, qty: items.length,
+          id: `furn.${key.replace(/[^A-Za-z0-9]+/g, '-')}`, item: c?.name.en || c?.name.pl || productLabel(key), ...(key.startsWith('generic:') ? {} : { product: key }), unit: 'pcs' as const, qty: items.length,
           scope: items.map(i => urnOf(ctx, i.id)), status: items.every(i => i.status === 'ordered') ? 'ordered' as const : 'project' as const,
           derivation: c?.price !== undefined ? `${items.length} szt. × ${c.price} zł = ${items.length * c.price} zł` : `${items.length} szt.`,
           // round 7: the bathroom order list showed 0.00 while the furniture total said 7600 zł – the catalogue price goes along
