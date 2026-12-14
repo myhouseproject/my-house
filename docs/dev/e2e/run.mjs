@@ -193,6 +193,20 @@ async function placeRoomButton(page) {
   return b;
 }
 
+/** New item sheet (#751, #752): nothing is linked unless the user picks it. Pick, for every input the sheet shows,
+ *  the first existing item it offers ("Use …"), as a user who wants it linked would, then Create and open. */
+async function pickInputsAndCreate(page) {
+  await page.evaluate(() => {
+    for (const sel of document.querySelectorAll('[data-testid^="new-input-"] select')) {
+      const opt = [...sel.options].find(o => o.value && !o.value.startsWith('*'));
+      if (!opt) continue;
+      const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      set.call(sel, opt.value); sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+  await sleep(200);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+}
 /** ux-v2 S6b: create a Finishes (tile layout) part in a fresh "one room" project and open its editor. */
 async function createFinishesPart(page, base) {
   const ws = await startTemplate(page, base, 'one-room');
@@ -200,7 +214,7 @@ async function createFinishesPart(page, base) {
   await page.waitForSelector('[data-testid="type-myhouse.cladding"]', { timeout: 15000 });
   await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.cladding"]')?.click());
   await sleep(800);
-  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await pickInputsAndCreate(page);
   await page.waitForSelector('.sh-editor', { timeout: 15000 });
   await page.waitForSelector('.cl-root', { timeout: 15000 });
   const id = await page.evaluate(() => decodeURIComponent((location.hash.split('/c/')[1] ?? '').split('?')[0]));
@@ -267,36 +281,31 @@ const FLOWS = {
     return { ws, items: n };
   },
 
-  // no-duplication rule (owner 2026-12-12): an item that stands in a room is not created without walls – the sheet
-  // offers "Create room walls"; once the workspace has a room, a room card asks which room and draws no new walls.
-  async 'no-loose-items'(page, base, vp) {
+  // item model (owner 2026-12-14): an item that needs a room can always be created (#751) and is never linked on its
+  // own (#752). It starts blank; its first open offers use existing / start blank / build new, and "Build new" opens a
+  // floor plan already linked to it, with the way back.
+  async 'first-open'(page, base, vp) {
     if (vp === 'phone') return { skipped: 'creating items is computer work' };
-    const ws = await startTemplate(page, base, 'blank-plot');
-    const pick = async id => {
-      await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
-      await page.waitForSelector(`[data-testid="${id}"]`, { timeout: 15000 });
-      await page.evaluate(sel => document.querySelector(sel)?.click(), `[data-testid="${id}"]`);
-    };
-    await pick('type-myhouse.furnishing');
-    await page.waitForSelector('[data-testid="new-no-room"]', { timeout: 5000 }).catch(() => { throw new Error('furniture was offered without any room walls'); });
-    if (await page.$('[data-testid="new-create-open"]')) throw new Error('the sheet still offers to create a loose furniture item');
-    await page.click('[data-testid="new-create-room-walls"]');
-    await page.waitForSelector('[data-testid="room-opt-shape"]', { timeout: 15000 }).catch(() => { throw new Error('"Create room walls" did not open the room start'); });
-    await page.click('[data-testid="room-opt-shape"]');
-    await page.waitForSelector('[data-testid="room-shape-rect"]', { timeout: 5000 }); await page.click('[data-testid="room-shape-rect"]');
-    await page.waitForSelector('[data-testid="room-build"]', { timeout: 5000 }); await page.click('[data-testid="room-build"]');
-    await sleep(1500);
-    await pick('type-room:bathroom');
-    await page.waitForSelector('[data-testid="new-room-pick"]', { timeout: 5000 }).catch(() => { throw new Error('the bathroom card did not ask which room'); });
-    const btn = await page.$('[data-testid^="new-room-R"]');
-    if (!btn) throw new Error('the room drawn first is not offered');
-    await btn.click();
-    await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 10000 });
-    await openParts(page, base, ws, 'connections');
-    const nodes = await componentIds(page);
-    const walls = nodes.filter(n => /walls/.test(n));
-    if (walls.length !== 1) throw new Error(`expected one walls item, got ${walls.join(', ')}`);
-    return { ws, nodes: nodes.length };
+    const ws = await startTemplate(page, base, 'blank-plot', undefined, { stay: true });
+    await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="type-myhouse.furnishing"]', { timeout: 15000 });
+    await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.furnishing"]')?.click());
+    await page.waitForSelector('[data-testid="new-input-rooms"] select', { timeout: 5000 }).catch(() => { throw new Error('the sheet does not ask where the rooms come from'); });
+    const opts = await page.$eval('[data-testid="new-input-rooms"] select', s => ({ value: s.value, all: [...s.options].map(o => o.value) }));
+    if (opts.value !== '') throw new Error(`an input was preselected: ${opts.value}`);
+    if (!opts.all.includes('*build-new')) throw new Error(`no "Build new" choice: ${opts.all.join(', ')}`);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+    await page.waitForSelector('[data-testid="first-open"]', { timeout: 15000 }).catch(() => { throw new Error('creating furniture with no room was blocked, or its first open offers no choice'); });
+    for (const id of ['first-use', 'first-blank', 'first-build']) if (!(await page.$(`[data-testid="${id}"]`))) throw new Error(`first open lacks ${id}`);
+    const item = await page.evaluate(() => decodeURIComponent((location.hash.split('/c/')[1] ?? '').split('?')[0]));
+    await page.click('[data-testid="first-build"]');
+    await page.waitForSelector('[data-testid="first-back-btn"]', { timeout: 15000 }).catch(() => { throw new Error('"Build new" did not open the new item with the way back'); });
+    const built = await page.evaluate(() => decodeURIComponent((location.hash.split('/c/')[1] ?? '').split('?')[0]));
+    await page.click('[data-testid="first-back-btn"]');
+    await page.waitForFunction(id => decodeURIComponent(location.hash).includes(`/c/${id}`), { timeout: 10000 }, item);
+    await sleep(800);
+    if (await page.$('[data-testid="first-open"]')) throw new Error('back on the item, the new input is not linked');
+    return { ws, item, built };
   },
 
   async 'join-other-house'(page, base, vp) {
@@ -324,9 +333,9 @@ const FLOWS = {
     // a second project: a bathroom drawn on its own walls
     const own = await startTemplate(page, base, 'blank-plot');
     await page.goto(`${base}#/create?ws=${encodeURIComponent(own)}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('[data-testid="type-myhouse.furnishing"]', { timeout: 15000 });
-    await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.furnishing"]')?.click());
-    await page.waitForSelector('[data-testid="new-create-room-walls"]', { timeout: 5000 }); await page.click('[data-testid="new-create-room-walls"]');
+    // a room on its own floor (#751: the room card brings its own walls)
+    await page.waitForSelector('[data-testid="type-room:bedroom"]', { timeout: 15000 });
+    await page.evaluate(() => document.querySelector('[data-testid="type-room:bedroom"]')?.click());
     await page.waitForSelector('[data-testid="room-opt-shape"]', { timeout: 15000 }); await page.click('[data-testid="room-opt-shape"]');
     await page.waitForSelector('[data-testid="room-shape-rect"]', { timeout: 5000 }); await page.click('[data-testid="room-shape-rect"]');
     await page.waitForSelector('[data-testid="room-build"]', { timeout: 5000 }); await page.click('[data-testid="room-build"]');
@@ -665,10 +674,10 @@ const FLOWS = {
     await page.click('[data-testid="rail-catalog"]');
     await page.waitForFunction(() => location.hash === '#/catalog', { timeout: 5000 });
     await page.waitForSelector('[data-testid="rail-catalog"][aria-current="page"]', { timeout: 5000 }).catch(() => { throw new Error('the rail does not mark Catalog as current'); });
-    // usability round 2: a new Finishes item brings the workspace Catalog with the basic products, so there is no
-    // "Start with the basic catalog" step any more
-    await page.waitForSelector('[data-testid^="cat-card-"]', { timeout: 15000 }).catch(() => { throw new Error('a new Finishes item did not bring the basic catalog'); });
-    if (await page.$('[data-testid="cat-start-basic"]')) throw new Error('the Catalog page still asks to start the basic catalog');
+    // #752: a new Finishes item no longer adds a Catalog on its own – the user starts the basic catalog here
+    await page.waitForSelector('[data-testid="cat-start-basic"], [data-testid^="cat-card-"]', { timeout: 15000 });
+    if (await page.$('[data-testid="cat-start-basic"]')) await page.click('[data-testid="cat-start-basic"]');
+    await page.waitForSelector('[data-testid^="cat-card-"]', { timeout: 15000 }).catch(() => { throw new Error('starting the basic catalog showed no products'); });
     const total = await page.$$eval('[data-testid^="cat-card-"]', els => els.length);
     // search "tile"
     await page.click('.cat-search input'); await page.keyboard.type('tile');
@@ -700,7 +709,8 @@ const FLOWS = {
     const card = await page.$('[data-testid="cat-card-product-test-tile-30-60"]');
     if (!card) throw new Error('the added product has no card (id test-tile-30-60)');
     // let the Finishes part use the catalog, then lay the product from its Catalog pane
-    // the Finishes item already uses the workspace Catalog (wired when it was created)
+    // #752: the user links the Finishes item to the Catalog here ("Use in"); nothing was linked when it was created
+    if (await page.$(`[data-testid="cat-connect-${fin}"]`)) { await page.click(`[data-testid="cat-connect-${fin}"]`); await sleep(600); }
     const openPaneSel = `[data-testid="cat-open-pane-${fin}"]`;
     await page.waitForSelector(openPaneSel, { timeout: 5000 }).catch(() => { throw new Error('the new Finishes item is not marked as using the Catalog'); });
     await page.click(openPaneSel);
@@ -859,7 +869,7 @@ const FLOWS = {
       await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}&type=${type}`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 });
       await sleep(400);
-      await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+      await pickInputsAndCreate(page);
       await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 });
       await page.waitForSelector('.sh-editor', { timeout: 15000 });
       await sleep(1200);
@@ -1167,7 +1177,7 @@ FLOWS['site-plot'] = async (page, base, vp) => {
   await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="type-myhouse.site"]', { timeout: 15000 });
   await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.site"]')?.click()); await sleep(800);
-  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await pickInputsAndCreate(page);
   await page.waitForSelector('.st-map[data-canvas-focus]', { timeout: 20000 }); await sleep(1000);
   // 3. Plot by size 13 × 30 m (Properties), then Place building by keyboard (P, Enter = the middle of our plot);
   //    every step waits for a STATE (test ids), never for the network (map services may answer slowly on CI)
@@ -1353,7 +1363,7 @@ FLOWS['interiors-place'] = async (page, base, vp) => {
   await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="type-myhouse.bathroom"]', { timeout: 15000 });
   await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.bathroom"]')?.click()); await sleep(800);
-  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await pickInputsAndCreate(page);
   await page.waitForSelector('.ik-bathroom[data-canvas-focus]', { timeout: 20000 }); await sleep(800);
   // 2. the set: fixtures, plumbing, electrics and tiles parts in one step
   await until(() => page.$('[data-testid="ba-fitout"]'), 'the "Create the bathroom set" action');
@@ -1439,7 +1449,7 @@ FLOWS['section-elevation'] = async (page, base, vp) => {
   // 3. a Section part, line through the building
   await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}&type=myhouse.section`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 }); await sleep(400);
-  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await pickInputsAndCreate(page);
   await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 });
   await page.waitForSelector('[data-testid="rcmd-auto"]', { timeout: 20000 }); await sleep(1000);
   const section = await page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));
@@ -1514,7 +1524,7 @@ FLOWS['section-elevation'] = async (page, base, vp) => {
     if (process.env.E2E_SHOTS) {
       await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}&type=myhouse.render`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 }); await sleep(400);
-      await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+      await pickInputsAndCreate(page);
       await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 }); await sleep(2000); await shot('render');
     }
     schedule = { heads, cell };
@@ -1668,7 +1678,7 @@ FLOWS['door-swing'] = async (page, base, vp) => {
   await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="type-myhouse.bathroom"]', { timeout: 15000 });
   await page.evaluate(() => document.querySelector('[data-testid="type-myhouse.bathroom"]')?.click()); await sleep(800);
-  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+  await pickInputsAndCreate(page);
   await page.waitForSelector('.ik-bathroom[data-canvas-focus]', { timeout: 20000 }); await sleep(800);
   const fit = await until(() => page.$('[data-testid="ba-fitout"]'), 'the "Create the bathroom set" action');
   await fit.click();
@@ -1703,7 +1713,7 @@ FLOWS['host-canvas'] = async function hostCanvas(page, base, vp) {
   const create = async type => {
     await page.goto(`${base}#/create?ws=${encodeURIComponent(ws)}&type=${type}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid="new-create-open"]', { timeout: 15000 }); await sleep(400);
-    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="new-create-open"]')].filter(x => !x.disabled); b.at(-1)?.click(); });
+    await pickInputsAndCreate(page);
     await page.waitForFunction(() => /\/c\//.test(location.hash), { timeout: 15000 });
     await page.waitForSelector('.ev2-canvas', { timeout: 15000 }); await sleep(800);
     return page.evaluate(() => decodeURIComponent(location.hash.split('/c/')[1].split('?')[0]));

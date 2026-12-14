@@ -13,6 +13,7 @@ import { PartBanner } from '../notify/PartBanner';
 import { ownCopyCommand, sharedOf } from '../share/mark';
 import { lockedName as lockedNameOf, lockedTo, houseHasRooms, planIsEmpty, roomSettingsOf, unlockCommand } from '../rooms/plan';
 import { decidePart } from './v2/partDecision';
+import { builderFor, markStartedBlank, startedBlank } from '../firstOpen';
 import '../../sdk/ui/editors.css';
 import { Component as ReactComponent, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { ComponentId, Json, LoadedComponent, Problem, ProjectState, Urn } from '../../core/model';
@@ -162,6 +163,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   const lastReport = useRef<{ seq: number; cs?: string } | null>(null);
   const [interacting, setInteracting] = useState(false);
   const [dialog, setDialog] = useState<HostDialog>(null);
+  const [blankTick, setBlankTick] = useState(0);   // #751: re-render after "Start blank"
   const revealRef = useRef<((urns: Urn[]) => void) | null>(null);
   const [highlight, setHighlight] = useState<Urn[]>([]);
   const [impact, setImpact] = useState<LastImpact | null>(null);
@@ -411,6 +413,19 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   // ---- E02-F01-S03: a missing required source → one banner with "Choose one" ----
   const missing = (m?.ports.inputs ?? []).filter(p => (p.required || p.cardinality === '1' || p.cardinality === '1..n') && !c.connectors.some(k => k.target.port === p.name));
+  // #751 first open: until a needed input is linked the item offers use existing / start blank / build new; once the
+  // user chose "Start blank" it shows a plain warning (never an error) with the way to link one later
+  const blank = blankTick >= 0 && startedBlank(ws, c.id);
+  const firstBuilder = missing.length ? builderFor(registry, missing[0].contract) : undefined;
+  const buildNew = () => guard(() => {
+    if (!firstBuilder) return;
+    const bpl = registry.get(firstBuilder.type)!;
+    const bid = runtime.createComponent({ type: firstBuilder.type, name: t('first.builtFor', { type: s.L(bpl.manifest.name), item: c.name }) });
+    const req = { target: { component: c.id, port: missing[0].name }, source: { component: bid, port: firstBuilder.port } };
+    if (runtime.canConnect(req).ok) runtime.connect(req);
+    navigate(R.component(ws, bid, { from: c.id }));
+  });
+  const fromItem = params.from ? snap.current?.components[params.from] : undefined;
   const sourcesFor = (contract: string) => registry.list().filter(p => p.manifest.ports.outputs.some(o => o.contract.split('@')[0] === contract.split('@')[0])).map(p => s.L(p.manifest.name));
 
   // ---- "Use in a new part": types whose inputs accept one of this part's outputs ----
@@ -627,10 +642,26 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
         <Banner tone="accent" glyph="⌂" action={<Button size="sm" variant="primary" data-testid="room-join-open" onClick={() => setDialog('room')}>{t('room.join.btn')}</Button>}>{t('room.join.banner')}</Banner>
       </div>
     )}
-    {!readOnly && missing.length > 0 && !planned && !roomStart && (
+    {!readOnly && !secondary && fromItem && !fromItem.component.lifecycle.deleted && (
+      <div className="ev2-banner" role="note" data-testid="first-back">
+        <Banner tone="accent" glyph="←" action={<Button size="sm" variant="primary" data-testid="first-back-btn" onClick={() => navigate(R.component(ws, fromItem.component.id))}>{t('first.back', { item: fromItem.component.name })}</Button>}>{t('first.backLead', { item: fromItem.component.name })}</Banner>
+      </div>
+    )}
+    {!readOnly && missing.length > 0 && !planned && !roomStart && !blank && (
+      <div className="ev2-banner" role="note" data-testid="first-open">
+        <Banner tone="warning" glyph="⚠" action={<span className="ds-row">
+          <Button size="sm" variant="primary" icon={I.link} data-testid="first-use" onClick={() => setDialog('deps')}>{t('first.useBtn')}</Button>
+          <Button size="sm" data-testid="first-blank" onClick={() => { markStartedBlank(ws, c.id); setBlankTick(n => n + 1); }}>{t('first.blankBtn')}</Button>
+          {firstBuilder && <Button size="sm" data-testid="first-build" onClick={buildNew}>{t('first.buildBtn')}</Button>}
+        </span>}>
+          {t('first.lead', { item: c.name, what: missing.map(p => s.L(p.label)).join(t('c.or')) })}
+        </Banner>
+      </div>
+    )}
+    {!readOnly && missing.length > 0 && !planned && !roomStart && blank && (
       <div className="ev2-banner" role="note" data-testid="missing-source">
-        <Banner tone="accent" glyph="⧉" action={<Button size="sm" variant="primary" icon={I.link} onClick={() => setDialog('deps')}>{t('ed2.choose')}</Button>}>
-          {missing.map(p => t('ed2.missing', { what: s.L(p.label), sources: sourcesFor(p.contract).slice(0, 2).join(t('c.or')) || t('ed2.missingAny') })).join(' ')}
+        <Banner tone="warning" glyph="⚠" action={<Button size="sm" icon={I.link} onClick={() => setDialog('deps')}>{t('ed2.choose')}</Button>}>
+          {t('first.missing', { what: missing.map(p => s.L(p.label)).join(t('c.or')) })} {missing.map(p => t('ed2.missing', { what: s.L(p.label), sources: sourcesFor(p.contract).slice(0, 2).join(t('c.or')) || t('ed2.missingAny') })).join(' ')}
         </Banner>
       </div>
     )}

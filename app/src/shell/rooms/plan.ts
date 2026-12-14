@@ -229,40 +229,6 @@ export function roomInputOf(registry: TypeRegistry, type: string): InputPortDecl
 export function kindForTool(type: string): { id: string; tool: string } {
   return { id: type === 'myhouse.kitchen' ? 'kitchen' : type === 'myhouse.bathroom' ? 'bathroom' : 'room', tool: type };
 }
-/** A tiles item sees rooms through a 3D model's surfaces. Created next to floor plans that have no model yet, it gets
- *  one model fed by every floor plan, so the tiles lie on the drawn walls instead of a room typed a second time.
- *  An existing model is used as it is. Pure: commands for runtime.transact. */
-export function surfacesWiring(state: ProjectState, registry: TypeRegistry, item: ComponentId, itemType: string, modelName: string): Cmd[] {
-  const ws = state.workspace.id;
-  const inputs = registry.get(itemType)?.manifest.ports.inputs ?? [];
-  const surf = inputs.find(i => contractId(i.contract) === 'SurfaceSet');
-  if (!roomInputOf(registry, itemType) || !surf || inputs.some(i => contractId(i.contract) === 'RoomSet')) return [];
-  if (state.components[item]?.component.connectors.some(k => k.target.port === surf.name)) return [];
-  const live = Object.values(state.components).filter(c => !c.component.lifecycle.deleted);
-  const commands: Cmd[] = [];
-  let model = live.find(c => c.component.type.id === 'myhouse.model')?.component.id;
-  if (!model) {
-    const plans = live.filter(c => c.component.type.id === 'myhouse.floorplan').map(c => c.component.id);
-    if (!plans.length) return [];
-    const ids = new Set(Object.keys(state.components));
-    let id = slug(modelName); for (let i = 2; ids.has(id); i++) id = `${slug(modelName)}-${i}`;
-    model = id;
-    commands.push({ type: 'core.createComponent', target: `${ws}/`, payload: { id, type: 'myhouse.model', name: modelName } });
-    const lv = registry.get('myhouse.model')?.manifest.ports.inputs.find(i => contractId(i.contract) === 'Geometry.Level');
-    if (lv) plans.forEach((p, i) => commands.push({ type: 'core.connect', target: `${ws}/${id}`, payload: { connector: { id: i ? `c-${lv.name}-${i + 1}` : `c-${lv.name}`, target: { port: lv.name }, source: { component: p, port: 'level' }, policy: 'live' } as unknown as Json } }));
-  }
-  commands.push({ type: 'core.connect', target: `${ws}/${item}`, payload: { connector: { id: `c-${surf.name}`, target: { port: surf.name }, source: { component: model, port: 'surfaces' }, policy: surf.defaultPolicy ?? 'live' } as unknown as Json } });
-  return commands;
-}
-/** Logical items (2026-12-12): they work with no walls – the electrical scheme (board, circuits, points) is drawn up
- *  before any plan, and its points are placed in rooms later. They are not blocked by the "no room" guard. */
-export const LOGICAL_ITEMS = new Set(['myhouse.lighting']);
-/** Is there a room (or surfaces) in the workspace that an item of this type could stand in? */
-export function hasRoomFor(state: ProjectState, registry: TypeRegistry, itemType: string): boolean {
-  if (!roomInputOf(registry, itemType) || LOGICAL_ITEMS.has(itemType)) return true;
-  return Object.values(state.components).some(c => !c.component.lifecycle.deleted
-    && (registry.get(c.component.type.id)?.manifest.ports.outputs ?? []).some(o => ['RoomSet', 'SurfaceSet'].includes(contractId(o.contract))));
-}
 /** Does a floor plan other than the room's own (and not another room's own) have rooms? Then "Join the house" helps. */
 export function houseHasRooms(state: ProjectState, outputs: Record<string, Record<string, unknown> | undefined>, own: ComponentId): boolean {
   const owns = new Set(Object.values(state.components).map(c => roomSettingsOf(c.component.settings)?.plan).filter(Boolean));
@@ -283,19 +249,4 @@ export function placementsWiring(state: ProjectState, registry: TypeRegistry, it
     .filter(k => isPlan(k.source.component) && outputsOf(state, registry, k.source.component).some(o => o.name === k.source.port && contractId(o.contract) === 'Geometry.Level'))
     .map(k => k.source.component))];
   return plans.flatMap(p => placementsOnPlan(state, registry, itemType, item, p));
-}
-/** Another room's tool (kitchen, furniture, tiles…): its outputs belong to its own room, so a new room item never
- *  picks them up by default (a bathroom made in a house took "Fixtures from: Kitchen" and its set then failed). */
-export function isRoomTool(state: ProjectState, registry: TypeRegistry, cid: ComponentId): boolean {
-  return !!roomInputOf(registry, state.components[cid]?.component.type.id ?? '');
-}
-/** Another room tool is a fitting default source only when it reads the same source and that source holds a single
- *  room (a one-room flat: plumbing reads the furniture's requests). With several rooms a bathroom must never pick up
- *  the kitchen's fixtures. */
-export function sameRoomTool(state: ProjectState, registry: TypeRegistry, outputs: Record<string, Record<string, unknown> | undefined>, cid: ComponentId, roomsSource: ComponentId | undefined): boolean {
-  const ri = roomInputOf(registry, state.components[cid]?.component.type.id ?? '');
-  const src = ri && state.components[cid]?.component.connectors.find(x => x.target.port === ri.name)?.source.component;
-  if (!src || src !== roomsSource) return false;
-  const rooms = (outputs[src]?.rooms as { rooms?: unknown[] } | undefined)?.rooms;
-  return Array.isArray(rooms) && rooms.length === 1;
 }
