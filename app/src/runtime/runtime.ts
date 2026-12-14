@@ -16,6 +16,7 @@ import { BlobManifestSchema, SLUG, WorkspaceSchema, type BlobManifest } from '..
 import { parseYaml, toCanonicalYaml } from '../store/yaml';
 import { sha256Hex } from '../store/bytes';
 import { canReadBinary } from '../store/versioned';
+import { shareableBundle } from './exportShare';
 import { exportBundle as exportStoreBundle, importBundle as importStoreBundle, parseBundle, stringifyBundle } from '../store/bundle';
 import {
   applyChangeset, applyCommand, createEnvelopes, describeCommand, undoApplied, type Applied, type BusContext, type CommandInput,
@@ -888,7 +889,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   async function exportBundle(): Promise<Blob> {
     const b = await exportStoreBundle(store, await store.head(branch), clock());
-    return new Blob([stringifyBundle(b)], { type: 'application/json' });
+    // LIB-SRC-007: files whose licence forbids sharing stay behind, as in a catalog export
+    const { bundle } = await shareableBundle(b, registry);
+    return new Blob([stringifyBundle(bundle)], { type: 'application/json' });
   }
 
   async function importBundle(file: File): Promise<{ workspaces: string[] }> {
