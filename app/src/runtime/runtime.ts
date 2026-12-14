@@ -215,7 +215,7 @@ interface Open {
 export const versionsFile = (ws: WorkspaceId) => `versions/${ws}.yaml`;
 
 /** Why a draft changeset conflicts after a rebase: it touches elements that changed between the old base and head. */
-export function upstreamConflict(oldBase: ProjectState, head: ProjectState, cs: Changeset): string | undefined {
+export function upstreamConflict(oldBase: ProjectState, head: ProjectState, cs: Changeset, locale: 'pl' | 'en' = 'pl'): string | undefined {
   for (const cmd of cs.commands) {
     const id = cmd.target.split('/')[1];
     if (!id) continue;
@@ -227,8 +227,11 @@ export function upstreamConflict(oldBase: ProjectState, head: ProjectState, cs: 
     // element ids named in the payload (id, key, wall, host, room …) – plugin `touches` would be more precise
     const walk = (v: unknown) => { if (typeof v === 'string') touched.add(v.split('#').pop()!); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
     walk(p);
-    const hit = [...touched].filter(x => changed.has(x));
-    if (hit.length) return `Zmienione równolegle w zapisanej wersji: ${id} › ${hit.slice(0, 5).join(', ')} – wybierz: zachowaj moje / przyjmij zapisane / edytuj`;
+    // a mirrored wall type is stored as '<code>~': people know it by its code, as in the wall schedule (#843)
+    const hit = [...new Set([...touched].filter(x => changed.has(x)).map(x => x.replace(/~$/, '')))];
+    if (hit.length) return locale === 'en'
+      ? `Changed meanwhile in the saved version: ${id} › ${hit.slice(0, 5).join(', ')} – choose: keep mine / take theirs / edit by hand`
+      : `Zmienione równolegle w zapisanej wersji: ${id} › ${hit.slice(0, 5).join(', ')} – wybierz: zachowaj moje / przyjmij zapisane / edytuj`;
   }
   return undefined;
 }
@@ -419,6 +422,14 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return components ? { ...state, components } : state;
   }
 
+  /** Same files, whatever the key order (#843): the store lists paths sorted, serializeState writes workspace.yaml
+   *  first, so after a save a byte-equal workspace compared unequal and every save after a foreign commit (another
+   *  tab, another workspace) failed with a false "changed elsewhere". */
+  function sameFiles(a: Record<string, string>, b: Record<string, string>) {
+    const ka = Object.keys(a);
+    return ka.length === Object.keys(b).length && ka.every(p => p in b && a[p] === b[p]);
+  }
+
   async function readWorkspaceFiles(commit: CommitId, ws: WorkspaceId) {
     const paths = (await store.list(commit, workspaceDir(ws))).filter(p => p.endsWith('.yaml'));
     return store.read(commit, paths);
@@ -440,7 +451,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         // E07-F03-S02: on a moved head, commands touching elements changed upstream (old base → head) are conflicted
         let oldBase: ProjectState | undefined;
         if (draft.baseVersion !== head) { try { oldBase = deserializeState(id, await readWorkspaceFiles(draft.baseVersion, id)); } catch { oldBase = undefined; } }
-        const r = replayDraft(base, head, draft, bus, { touchedChanged: cs => (oldBase ? upstreamConflict(oldBase, base, cs) : undefined) });
+        const r = replayDraft(base, head, draft, bus, { touchedChanged: cs => (oldBase ? upstreamConflict(oldBase, base, cs, locale) : undefined) });
         state = r.state; mid = r.mid; undo = r.applied; conflicted = r.conflicted;
         if (r.conflicted.length) error = `${r.conflicted.length} unsaved change(s) no longer apply to the saved version: ${r.conflicted.map(c => c.changeset.label).join(', ')}`;
       }
@@ -810,7 +821,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (head !== o.baseCommit) {
       // another workspace (or an import) moved the branch: fine as long as this workspace's files are untouched
       const now = await readWorkspaceFiles(head, o.ws);
-      if (JSON.stringify(now) !== JSON.stringify(o.baseFiles)) throw new Error(`Workspace ${o.ws} was changed elsewhere since it was opened – reopen it to rebase the draft`);
+      if (!sameFiles(now, o.baseFiles)) throw new Error(`Workspace ${o.ws} was changed elsewhere since it was opened – reopen it to rebase the draft`);
       o.baseCommit = head;
     }
     const snapState = o.state, snapUndo = o.undo.length;
