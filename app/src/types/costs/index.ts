@@ -8,7 +8,7 @@ import { CostsPart, ICON, PART, TYPE_ID, emptyPart } from './model';
 
 const plugin = definePlugin({
   manifest: {
-    id: TYPE_ID, version: '1.0.0',
+    id: TYPE_ID, version: '1.1.0',
     name: { pl: 'Kosztorys', en: 'Cost estimate' },
     description: { pl: 'Ilości ze wszystkich elementów z cenami, własne pozycje, VAT i suma.', en: 'Quantities from every item with prices, your own lines, VAT and totals.' },
     category: 'money', icon: ICON,
@@ -17,13 +17,14 @@ const plugin = definePlugin({
         input('quantities', 'Quantities', '0..n', { pl: 'Ilości', en: 'Quantities' }),
         input('products', 'ProductRef', '0..n', { pl: 'Produkty (ceny)', en: 'Products (prices)' }, { policy: 'pinned' }),
         input('quotes', 'FileSet', '0..n', { pl: 'Oferty (pliki)', en: 'Quotes (files)' }),
+        input('semantic', 'SemanticModel', '0..1', { pl: 'Model budynku (podłogi, ściany, drzwi, okna)', en: 'Building model (floors, walls, doors, windows)' }),
       ],
       outputs: [
         output('budget', 'Budget', { pl: 'Budżet', en: 'Budget' }),
         output('table', 'Table', { pl: 'Kosztorys', en: 'Cost estimate' }),
       ],
     },
-    suggestedSources: [{ port: 'products', fromType: 'myhouse.library', fromPort: 'products' }],
+    suggestedSources: [{ port: 'products', fromType: 'myhouse.library', fromPort: 'products' }, { port: 'semantic', fromType: 'myhouse.model', fromPort: 'semantic' }],
     capabilities: ['compute', 'export'], maturity: 'basic',
   },
   definition: { parts: { [PART]: definePart(CostsPart, 1) }, create: () => ({ [PART]: emptyPart() }) },

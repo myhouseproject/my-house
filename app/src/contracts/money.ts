@@ -44,3 +44,20 @@ export const Budget = defineContract({
   statusOf: statusOfCollection('lines'),
   description: 'Priced quantity lines and totals (PLN).',
 });
+
+// ---------- Budget@1.1.0 (cost estimate, OUT-COST-006/008) ----------
+// Additive: per line its VAT rate and amount and the construction stage it is paid in (model and own lines; other
+// lines take the stage of the item they come from); totals carry the VAT amount.
+const budgetLine = (BudgetSchema.shape.lines as unknown as z.ZodArray<z.AnyZodObject>).element;
+export const BudgetSchemaV1_1 = BudgetSchema.extend({
+  lines: z.array(budgetLine.extend({ vatRate: z.number().min(0).max(1).optional(), vat: z.number().nonnegative().optional(), stage: z.string().optional() })),
+  totals: BudgetSchema.shape.totals.extend({ vat: z.number().nonnegative().optional() }),
+});
+export const BudgetV1_1 = defineContract({
+  id: 'Budget', version: '1.1.0', schema: BudgetSchemaV1_1, collection: 'lines', key: keyBy('id'),
+  statusOf: statusOfCollection('lines'),
+  description: 'Priced quantity lines with VAT and construction stage, and totals (PLN).',
+});
+export const COSTS_CHANGELOG: Record<string, { version: string; note: string }> = {
+  Budget: { version: '1.1.0', note: 'Additive (cost estimate): optional line `vatRate`, `vat` and `stage`; optional `totals.vat`.' },
+};

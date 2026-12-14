@@ -1,5 +1,6 @@
-// Cost estimate editor: the priced lines are the canvas (one table grouped by the item they come from); a price is
-// typed straight into its cell. Your own lines (labour, transport…) and the VAT rate live in Properties.
+// Cost estimate editor: the priced lines are the canvas (one table grouped by the item they come from); a price and a
+// line's VAT rate are set straight in their cells. Your own lines (labour, transport…) – typed or following a drawn
+// quantity – and the estimate's VAT rate live in Properties.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './commands.impl';   // the command bodies (lazy chunk) are always there while the editor is open
 import './costs.css';
@@ -7,6 +8,8 @@ import type { EditorProps, Json } from '../../sdk';
 import { frameOf, readPart, useEditorChrome } from '../../sdk';
 import { Button, Input, PropsSection, Select, StateView } from '../../sdk/ui/kit';
 import { estimate, unitText, type CostRow, type PriceFrom } from './compute';
+import { STAGE_LABEL, stageOptions } from '../../contracts/stageLabels';
+import type { BuildStage } from '../../contracts/stages';
 import { CostsPart, PART, UNITS, VAT_RATES, type ExtraLine } from './model';
 
 const ICON = {
@@ -26,14 +29,32 @@ function download(name: string, data: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** CSV for Excel: one row per line, then net, VAT and gross. */
-export function toCsv(rows: CostRow[], nameOf: (id: string) => string, e: { net: number; vat: number; gross: number }, vatRate: number): string {
+const pct = (r: number) => `${Math.round(r * 100)}%`;
+/** CSV for Excel: one row per line (with its VAT rate), then net, VAT per rate and gross. */
+export function toCsv(rows: CostRow[], nameOf: (id: string) => string, e: { net: number; vat: number; gross: number; rates: { rate: number; vat: number }[] }): string {
   const esc = (s: string) => (/[,"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const n = (v: number | null) => (v === null ? '' : v.toFixed(2));
-  const out = ['From,Item,Product,Supplier,Qty,Unit,Unit price (net PLN),Total (net PLN),Price from'];
-  for (const r of rows.filter(x => !x.excluded)) out.push([r.extra ? 'Your lines' : nameOf(r.source), r.item, r.product, r.supplier, n(r.qty), unitText(r.unit), n(r.price), n(r.price === null ? null : r.total), FROM[r.from]].map(x => esc(String(x))).join(','));
-  out.push(`,Total (net),,,,,,${e.net.toFixed(2)},`, `,VAT ${Math.round(vatRate * 100)}%,,,,,,${e.vat.toFixed(2)},`, `,Total (gross),,,,,,${e.gross.toFixed(2)},`);
+  const out = ['From,Item,Product,Supplier,Qty,Unit,Unit price (net PLN),Total (net PLN),VAT,Price from'];
+  for (const r of rows.filter(x => !x.excluded)) out.push([r.extra ? 'Your lines' : nameOf(r.source), r.item, r.product, r.supplier, n(r.qty), unitText(r.unit), n(r.price), n(r.price === null ? null : r.total), pct(r.vatRate), FROM[r.from]].map(x => esc(String(x))).join(','));
+  out.push(`,Total (net),,,,,,${e.net.toFixed(2)},,`, ...e.rates.map(x => `,VAT ${pct(x.rate)},,,,,,${x.vat.toFixed(2)},,`), `,Total (gross),,,,,,${e.gross.toFixed(2)},,`);
   return out.join('\n');
+}
+/** Fingerprint of the drawn quantities (FNV-1a of every item line's key and quantity): your own line keeps the one it
+ *  was typed against, and is out of date once it changes. Editor-only (boot budget): outputs never need it. */
+export function drawingBasis(rows: CostRow[]): string {
+  const s = rows.filter(r => !r.extra).map(r => `${r.key}=${r.qty}`).sort().join(';');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+/** Your lines with a typed quantity whose drawing changed since (by id). */
+export const staleLines = (part: CostsPart, basis: string) => new Set(part.extra.filter(x => !x.link && x.basis && x.basis !== basis).map(x => x.id));
+const rowId = (key: string) => `co-row-${key.replace(/[^\w-]/g, '_')}`;
+/** Scrolls to a line of the table and puts the focus on it. */
+function showRow(key: string) {
+  const el = document.getElementById(rowId(key));
+  el?.scrollIntoView?.({ block: 'center' });
+  el?.focus();
 }
 
 /** A number typed into a cell: Enter or leaving it saves; Esc restores; empty = back to the listed price. */
@@ -63,7 +84,10 @@ export default function CostsEditor(props: EditorProps) {
     return [...m.entries()].sort((a, b) => (a[0] === '' ? 1 : b[0] === '' ? -1 : 0));
   }, [e.rows]);
   const fileName = `${component.component.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase() || 'cost-estimate'}.csv`;
-  const exportCsv = () => { download(fileName, toCsv(e.rows, nameOf, e, part.vat)); frame?.report?.(`Exported ${e.rows.length} lines to ${fileName}`); };
+  const exportCsv = () => { download(fileName, toCsv(e.rows, nameOf, e)); frame?.report?.(`Exported ${e.rows.length} lines to ${fileName}`); };
+  const basis = drawingBasis(e.rows), stales = staleLines(part, basis);
+  const stale = e.rows.filter(r => stales.has(r.key) || r.linkGone).length;
+  const rowOf = (key: string) => e.rows.find(r => r.key === key) ?? e.repeats.find(r => r.key === key);
   const vatPct = Math.round(part.vat * 100);
   const READ_ONLY = { reason: 'This item is open for viewing. Switch to Edit to change it.' };
   const empty = !e.rows.length ? { reason: 'There are no lines to export yet.' } : undefined;
@@ -75,10 +99,11 @@ export default function CostsEditor(props: EditorProps) {
         items: VAT_RATES.map(r => ({ id: `costs.vat-${Math.round(r * 100)}`, label: `${Math.round(r * 100)}%`, icon: ICON.vat, active: r === part.vat, run: () => run('costs.setVat', { rate: r }) })) },
     ] }],
     trailing: [{ id: 'costs.export', label: 'Export to Excel (CSV)', icon: ICON.export, keywords: ['csv', 'excel', 'xlsx', 'download'], run: exportCsv, ...(empty ? { disabled: empty } : {}) }],
-    panes: { props: { subtitle: 'Cost estimate', render: c => <CostsProps part={part} readOnly={ro || c.readOnly} run={run} e={e} /> } },
+    panes: { props: { subtitle: 'Cost estimate', render: c => <CostsProps part={part} readOnly={ro || c.readOnly} run={run} e={e} basis={basis} nameOf={nameOf} /> } },
     status: {
       hint: !e.rows.length ? 'Connect items with quantities, or add your own lines in Properties.' : e.unpriced ? 'Type a unit price into an empty cell to count that line.' : 'Click a price to change it. Leave it empty to use the listed price again.',
-      facts: [{ id: 'net', text: `Net ${money(e.net)} PLN` }, { id: 'gross', text: `Gross ${money(e.gross)} PLN` }, ...(e.unpriced ? [{ id: 'unpriced', text: `${e.unpriced} without a price`, tone: 'warning' as const }] : [])],
+      facts: [{ id: 'net', text: `Net ${money(e.net)} PLN` }, { id: 'gross', text: `Gross ${money(e.gross)} PLN` }, ...(e.unpriced ? [{ id: 'unpriced', text: `${e.unpriced} without a price`, tone: 'warning' as const }] : []),
+        ...(stale ? [{ id: 'stale', text: `${stale} of your lines to check`, tone: 'warning' as const }] : [])],
     },
     canvasSummary: `Cost estimate: ${e.rows.length} lines, net ${money(e.net)} PLN, gross ${money(e.gross)} PLN`,
     elementLabel: urn => e.rows.find(r => r.key === urn)?.item,
@@ -88,23 +113,26 @@ export default function CostsEditor(props: EditorProps) {
     <div className="co" data-canvas-focus="" tabIndex={-1} role="region" aria-label="Cost estimate">
       <div className="co-sum" role="group" aria-label="Totals">
         <div className="co-card"><span>Total (net)</span><strong>{money(e.net)} PLN</strong></div>
-        <div className="co-card"><span>VAT {vatPct}%</span><strong>{money(e.vat)} PLN</strong></div>
+        {(e.rates.length ? e.rates : [{ rate: part.vat, vat: 0 }]).map(x => <div key={x.rate} className="co-card"><span>VAT {pct(x.rate)}</span><strong>{money(x.vat)} PLN</strong></div>)}
         <div className="co-card is-main"><span>Total (gross)</span><strong>{money(e.gross)} PLN</strong></div>
         {e.unpriced > 0 && <div className="co-card is-warn"><span>Without a price</span><strong>{e.unpriced} {e.unpriced === 1 ? 'line' : 'lines'}</strong></div>}
       </div>
       {!e.rows.length
         ? <StateView kind="empty" title="No lines yet" text="This estimate prices the quantities of the items it is connected to: kitchen, furniture, finishes, lights, plumbing. Add one of those to the workspace, or add your own lines (labour, transport) in Properties." />
         : <table className="co-grid">
-          <thead><tr><th scope="col">Count</th><th scope="col">Item</th><th scope="col">Product</th><th scope="col" className="r">Qty</th><th scope="col">Unit</th><th scope="col" className="r">Unit price (net PLN)</th><th scope="col">Price from</th><th scope="col" className="r">Total (net PLN)</th></tr></thead>
+          <thead><tr><th scope="col">Count</th><th scope="col">Item</th><th scope="col">Product</th><th scope="col" className="r">Qty</th><th scope="col">Unit</th><th scope="col" className="r">Unit price (net PLN)</th><th scope="col">Price from</th><th scope="col" className="r">Total (net PLN)</th><th scope="col">VAT</th></tr></thead>
           {groups.map(([src, rows]) => {
             const sub = rows.reduce((a, r) => a + r.total, 0);
             return <tbody key={src || 'own'}>
-              <tr className="co-group"><th scope="rowgroup" colSpan={7}>{src ? nameOf(src) : 'Your lines'}</th><td className="r num">{money(sub)}</td></tr>
-              {rows.map(r => <tr key={r.key} className={r.excluded ? 'is-out' : r.price === null ? 'is-unpriced' : undefined}>
+              <tr className="co-group"><th scope="rowgroup" colSpan={7}>{src ? nameOf(src) : 'Your lines'}</th><td className="r num">{money(sub)}</td><td /></tr>
+              {rows.map(r => <tr key={r.key} id={rowId(r.key)} tabIndex={-1} className={r.excluded ? 'is-out' : r.price === null ? 'is-unpriced' : undefined}>
                 <td>{r.extra
                   ? <Button size="sm" variant="ghost" disabled={ro} onClick={() => run('costs.putLine', { id: r.key, remove: true }, `Remove ${r.item}`)} aria-label={`Remove ${r.item}`}>Remove</Button>
                   : <input type="checkbox" checked={!r.excluded} disabled={ro} aria-label={`Count ${r.item}`} onChange={ev => run('costs.setPrice', { key: r.key, excluded: !ev.target.checked })} />}</td>
-                <td>{r.item}</td>
+                <td>{r.item}{r.extra && r.stage ? <span className="co-sup"> · {STAGE_LABEL[r.stage as BuildStage]?.en ?? r.stage}</span> : null}
+                  {r.link && !r.linkGone ? <span className="co-sup"> · follows <button type="button" className="co-link" onClick={() => showRow(r.link!)}>{rowOf(r.link)?.item ?? r.link}</button></span> : null}
+                  {r.linkGone ? <span className="co-warn"> · the quantity it followed is gone</span> : null}
+                  {r.extra && stales.has(r.key) ? <span className="co-warn"> · the drawing changed since you typed this quantity <Button size="sm" variant="ghost" disabled={ro} onClick={() => run('costs.putLine', { id: r.key, basis }, `Keep ${r.item}`)}>Still right</Button></span> : null}</td>
                 <td>{r.product}{r.supplier ? <span className="co-sup"> · {r.supplier}</span> : null}</td>
                 <td className="r num">{r.qty.toLocaleString('en-GB', { maximumFractionDigits: 2 })}</td>
                 <td>{unitText(r.unit)}</td>
@@ -114,36 +142,54 @@ export default function CostsEditor(props: EditorProps) {
                     onSave={v => run('costs.setPrice', { key: r.key, amount: v }, v === null ? undefined : `Price of ${r.item}`)} />}</td>
                 <td className={`co-from is-${r.from}`}>{r.excluded ? 'Left out' : FROM[r.from]}</td>
                 <td className="r num">{r.price === null || r.excluded ? '–' : money(r.total)}</td>
+                <td><select className="co-vat" aria-label={`VAT of ${r.item}`} value={String(r.vatRate)} disabled={ro || r.excluded} onChange={ev => { const v = Number(ev.target.value); if (r.extra) run('costs.putLine', { id: r.key, vat: v }); else run('costs.setPrice', { key: r.key, vat: v === part.vat ? null : v }); }}>
+                  {[...new Set([...VAT_RATES, r.vatRate])].map(v => <option key={v} value={String(v)}>{pct(v)}</option>)}</select></td>
               </tr>)}
             </tbody>;
           })}
           <tfoot>
-            <tr><th scope="row" colSpan={7}>Total (net)</th><td className="r num">{money(e.net)}</td></tr>
-            <tr><th scope="row" colSpan={7}>VAT {vatPct}%</th><td className="r num">{money(e.vat)}</td></tr>
-            <tr className="is-main"><th scope="row" colSpan={7}>Total (gross)</th><td className="r num">{money(e.gross)}</td></tr>
+            <tr><th scope="row" colSpan={7}>Total (net)</th><td className="r num">{money(e.net)}</td><td /></tr>
+            {e.rates.map(x => <tr key={x.rate}><th scope="row" colSpan={7}>VAT {pct(x.rate)} (on {money(x.net)})</th><td className="r num">{money(x.vat)}</td><td /></tr>)}
+            <tr className="is-main"><th scope="row" colSpan={7}>Total (gross)</th><td className="r num">{money(e.gross)}</td><td /></tr>
           </tfoot>
         </table>}
-      {e.skipped > 0 && <p className="co-note">{e.skipped} {e.skipped === 1 ? 'line repeats' : 'lines repeat'} a product in another unit (for example pieces and boxes of the same tile) and {e.skipped === 1 ? 'is' : 'are'} not counted twice.</p>}
+      {e.skipped > 0 && <div className="co-note" role="note">
+        <p className="co-note">{e.skipped} {e.skipped === 1 ? 'line repeats' : 'lines repeat'} a product in another unit (for example m² and packs of the same tile) and {e.skipped === 1 ? 'is' : 'are'} not counted twice:</p>
+        <ul className="co-reps">{e.repeats.map(x => <li key={x.key}>{nameOf(x.key.split('#')[0])} · {x.item}, {x.qty.toLocaleString('en-GB', { maximumFractionDigits: 2 })} {unitText(x.unit)} – counted as{' '}
+          <button type="button" className="co-link" onClick={() => showRow(x.of)}>{rowOf(x.of)?.item ?? x.of}{(() => { const o = e.rows.find(r => r.key === x.of); return o ? `, ${o.qty.toLocaleString('en-GB', { maximumFractionDigits: 2 })} ${unitText(o.unit)}` : ''; })()}</button></li>)}</ul>
+      </div>}
     </div>);
 }
 
-function CostsProps({ part, readOnly, run, e }: { part: CostsPart; readOnly: boolean; run(type: string, payload: unknown, label?: string): void; e: { rows: CostRow[] } }) {
+function CostsProps({ part, readOnly, run, e, basis, nameOf }: { part: CostsPart; readOnly: boolean; run(type: string, payload: unknown, label?: string): void; e: { rows: CostRow[] }; basis: string; nameOf(id: string): string }) {
   const [item, setItem] = useState(''), [unit, setUnit] = useState<ExtraLine['unit']>('lump'), [qty, setQty] = useState('1'), [price, setPrice] = useState('');
-  const q = parseNum(qty), p = parseNum(price);
+  const [link, setLink] = useState(''), [stage, setStage] = useState('');
+  const linkable = e.rows.filter(r => !r.extra);
+  const linked = linkable.find(r => r.key === link);
+  const q = linked ? linked.qty : parseNum(qty), p = parseNum(price);
   const ok = !!item.trim() && q !== null && !Number.isNaN(q) && p !== null && !Number.isNaN(p);
-  const add = () => { if (!ok) return; run('costs.putLine', { item: item.trim(), unit, qty: q, price: p }, `Add ${item.trim()}`); setItem(''); setPrice(''); setQty('1'); };
+  const add = () => {
+    if (!ok) return;
+    run('costs.putLine', { item: item.trim(), unit: linked ? (UNITS as readonly string[]).includes(linked.unit) ? linked.unit : unit : unit, qty: q, price: p, ...(linked ? { link } : { basis }), ...(stage ? { stage } : {}) }, `Add ${item.trim()}`);
+    setItem(''); setPrice(''); setQty('1'); setLink('');
+  };
   const own = e.rows.filter(r => r.extra).length, yours = Object.keys(part.prices).length;
   return <>
     <PropsSection title="Add a line" tier="main">
       <Input label="What" value={item} placeholder="e.g. Tiling labour" maxLength={120} disabled={readOnly} onChange={ev => setItem(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter') add(); }} />
-      <Input label="Quantity" inputMode="decimal" value={qty} disabled={readOnly} onChange={ev => setQty(ev.target.value)} />
-      <Select label="Unit" value={unit} disabled={readOnly} onChange={v => setUnit(v as ExtraLine['unit'])} options={UNITS.map(u => ({ value: u, label: unitText(u) }))} />
+      <Select label="Quantity from the drawing" value={link} disabled={readOnly} placeholder="None – I type it" onChange={setLink}
+        options={linkable.map(r => ({ value: r.key, label: `${r.item} (${nameOf(r.source)}): ${r.qty.toLocaleString('en-GB', { maximumFractionDigits: 2 })} ${unitText(r.unit)}` }))} />
+      {linked
+        ? <p className="co-hint">The quantity follows {linked.item}: it changes when the drawing changes.</p>
+        : <><Input label="Quantity" inputMode="decimal" value={qty} disabled={readOnly} onChange={ev => setQty(ev.target.value)} />
+          <Select label="Unit" value={unit} disabled={readOnly} onChange={v => setUnit(v as ExtraLine['unit'])} options={UNITS.map(u => ({ value: u, label: unitText(u) }))} /></>}
       <Input label="Unit price (net PLN)" inputMode="decimal" value={price} placeholder="0.00" disabled={readOnly} onChange={ev => setPrice(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter') add(); }} />
+      <Select label="Construction stage" value={stage} disabled={readOnly} onChange={setStage} options={[{ value: '', label: 'None' }, ...stageOptions().filter(o => o.value)]} />
       <Button variant="primary" icon={ICON.add} disabled={readOnly || !ok} onClick={add}>Add line</Button>
     </PropsSection>
-    <PropsSection title="Tax" tier="main">
+    <PropsSection title="Tax" tier="more">
       <Select label="VAT rate" value={String(part.vat)} disabled={readOnly} onChange={v => run('costs.setVat', { rate: Number(v) })} options={VAT_RATES.map(r => ({ value: String(r), label: `${Math.round(r * 100)}%` }))} />
-      <p className="co-hint">In Poland, building work on a home up to 300 m² is usually 8%; materials you buy yourself are 23%.</p>
+      <p className="co-hint">In Poland, building work on a home up to 300 m² is usually 8%; materials you buy yourself are 23%. A line can have its own rate: pick it in the VAT column.</p>
     </PropsSection>
     <PropsSection title="Summary" tier="more">
       <p className="co-hint">{own} of your own {own === 1 ? 'line' : 'lines'}, {yours} {yours === 1 ? 'price' : 'prices'} typed by you. Prices are net, in PLN.</p>
