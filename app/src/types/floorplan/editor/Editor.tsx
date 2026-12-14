@@ -40,6 +40,7 @@ import { stairsOf } from '../stairs';
 import { furnitureOf } from '../furniture';
 import { furnitureConnectors } from './furnitureLinks';
 import { floorTilesOf } from '../finishes';
+import { floorFinishOf } from './floorFinish';
 import { stairItems } from './stairs';
 import { measureLines, measurementItems, rescaleOf, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox, type Affine } from './overlays';
 import { alongUnit, elementIds, frame as wallFrame, kindIndex, openingOf, planBounds, prunedSelection, roomOf, wallOf } from './plan';
@@ -723,6 +724,11 @@ export default function FloorplanEditor(props: EditorProps) {
       else cmds.forEach(c => emit(c));
     },
     roomMeta: (id: string) => roomMeta(parts, id),
+    floorFinish: (id: string) => {
+      const f = floorFinishOf(props.inputs, `${ws}/${compId}`, id);
+      const src = f && component.component.connectors.find(k => k.id === f.connectorId)?.source.component;
+      return { text: f?.text, open: src && props.openComponent ? () => props.openComponent!(src, [`${ws}/${compId}#${id}.F`]) : undefined };
+    },
     explain: props.explain ? (id: string, field?: string) => props.explain!(urn(id), field) : undefined,
     north: { deg: planNorthDeg(settings), ...(readOnly ? {} : { set: setNorth }) },
     tool: drawingTool ? { id: drawingTool, opts, wallTypes, set: (o: Partial<ToolOptions>) => setOpts(x => ({ ...x, ...o })), chooseType: () => { typeChosen.current = true; } } : undefined,
