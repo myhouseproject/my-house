@@ -42,14 +42,7 @@ const plugin = definePlugin({
   checks,
   // a full workspace export leaves the project like a catalog file does: files whose licence forbids sharing stay
   // behind (LIB-SRC-007); lazy, so the licence rules stay out of the boot chunk
-  forExport: async parts => {
-    const { shareable } = await import('./sources/licence');
-    const lib = readPart<LibraryPart>(parts, LIBRARY);
-    if (!lib?.products) return null;
-    let withheld = 0;
-    const products = lib.products.map(p => { const r = shareable(p); withheld += r.withheld; return r.product; });
-    return withheld ? { parts: { ...parts, [LIBRARY]: { ...lib, products } as never }, withheld } : null;
-  },
+  forExport: async parts => (await import('./sources/licence')).forExport(parts),
   ui: { editor: () => import('./editor/Editor') },
   fixtures: async () => (await import('./fixtures')).fixtures(plugin)(),   // lazy: synthetic data stays out of the boot chunk
 });

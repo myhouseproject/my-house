@@ -38,5 +38,13 @@ describe('full workspace export and licences', () => {
     expect(libFile).toContain('bim-chair');          // the product (facts, link) stays
     expect(libFile).not.toContain(bim.path);         // its file does not
     expect(libFile).toContain(mine.path);
+
+    // the workspace ZIP leaves the project too: same rule
+    const { readZip, entryText } = await import('../store/zip');
+    const zip = readZip(new Uint8Array(await (await rt.exportWorkspaceZip!()).arrayBuffer()));
+    const paths = zip.map(e => e.path);
+    expect(paths).toContain(mine.path);
+    expect(paths).not.toContain(bim.path);
+    expect(entryText(zip.find(e => e.path.endsWith(`/${lib}/library.yaml`))!)).not.toContain(bim.path);
   });
 });
