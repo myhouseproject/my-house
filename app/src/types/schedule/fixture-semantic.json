@@ -599,6 +599,7 @@
    }
   ],
   "Roofs": [],
+  "RoofPlanes": [],
   "WallLayers": [
    {
     "urn": "demo/plan-l0#N.L1",
@@ -766,6 +767,14 @@
    "name": "Layers",
    "fromColumn": "urn",
    "toColumn": "wall"
+  },
+  {
+   "from": "Roofs",
+   "to": "RoofPlanes",
+   "cardinality": "1:n",
+   "name": "Planes",
+   "fromColumn": "urn",
+   "toColumn": "roof"
   }
  ],
  "measures": [

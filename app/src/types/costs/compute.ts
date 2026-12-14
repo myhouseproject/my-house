@@ -6,7 +6,7 @@
 // nothing counts twice. Adhesive and grout (kg, l) are materials of their own and are always costed.
 // The building model (SemanticModel) adds floor m² per room, wall surfaces and door and window counts.
 import type { MeasureDef, OutputDef, ReadingStatus, ResolvedInputs } from '../../sdk';
-import { readPart, weakest } from '../../sdk';
+import { productLabel, readPart, weakest } from '../../sdk';
 import { PART, type CostsPart } from './model';
 
 interface QLine { id: string; item: string; product?: string; unit: string; qty: number; scope: string[]; status: ReadingStatus; unitPrice?: { amount: number } }
@@ -31,7 +31,6 @@ export interface Estimate {
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const short = (u: string) => u.split('#').pop() ?? u;
 const compOf = (scope: string[], fallback: string) => scope[0]?.match(/^[^/#]+\/([^/#]+)#/)?.[1] ?? fallback;
 const byDate = <T extends { date?: string }>(xs: T[]) => xs.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -89,7 +88,7 @@ export function estimate(part: CostsPart, inputs: ResolvedInputs): Estimate {
       }
       const [price, from]: [number | null, PriceFrom] = own !== undefined ? [own, 'yours'] : cat !== undefined ? [cat, 'catalog'] : est !== undefined ? [est, 'estimate'] : [null, 'none'];
       const excluded = part.excluded.includes(key), qty = r2(l.qty), total = price === null || excluded ? 0 : r2(qty * price), vatRate = vatOf(key);
-      rows.push({ key, item: l.item, product: g ? prod?.name ?? short(g) : '', supplier: prod?.supplier ?? '', unit: l.unit, qty,
+      rows.push({ key, item: l.item, product: g ? prod?.name ?? productLabel(g) : '', supplier: prod?.supplier ?? '', unit: l.unit, qty,
         price, from, total, source: compOf(l.scope, q.connectorId), status: l.status, excluded, extra: false, vatRate, vat: r2(total * vatRate), ...(l.stage ? { stage: l.stage } : {}) });
     }
   }

@@ -22,6 +22,7 @@ import { displayOpeningName } from '../../kernel/doors';
 import { SCHEDULE, TEMPLATES, type SchedulePart, type FieldFilter, type Table, type Template } from './model';
 import { TEMPLATE_DEFS, columnUnit, normalizeDef } from './compute';
 import { toCsv } from './csv';
+import { nameForTemplate } from './naming';
 import { availableFields } from './fields';
 import { fieldLabel } from './labels';
 import { checkUnits, formatUnit } from './units';
@@ -34,7 +35,7 @@ type T = (k: ScKey, v?: Record<string, string | number>) => string;
 
 const ICON = {
   template: 'M4 4h16v16H4zM4 9h16M10 4v16', sortAsc: 'M7 4v16M7 4l-3 3M7 4l3 3M13 8h7M13 12h5M13 16h3', group: 'M4 5h16M7 10h13M7 15h13M4 5v14',
-  hide: 'M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM4 4l16 16', totals: 'M6 4h12l-7 8 7 8H6', export: 'M12 3v12M7 10l5 5 5-5M5 21h14', check: 'M5 12l5 5 9-10',
+  hide: 'M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM4 4l16 16', totals: 'M6 4h12l-7 8 7 8H6', totalsTop: 'M4 4h16M6 8h12l-7 6 7 6H6', export: 'M12 3v12M7 10l5 5 5-5M5 21h14', check: 'M5 12l5 5 9-10',
   columns: 'M4 4h16v16H4zM9 4v16M15 4v16',
 };
 const STATUS_KEYS = ['measured', 'ordered', 'project', 'assumed', 'to_verify', 'derived'];
@@ -69,26 +70,32 @@ type GridRow =
   | { kind: 'total' };
 
 interface GridProps {
-  t: T; table: Table; title: string; label: string; sort: SchedulePart['sort']; totals: boolean; selected: string | null;
+  t: T; table: Table; title: string; label: string; sort: SchedulePart['sort']; totals: boolean; /** totals above the rows */ top?: boolean; selected: string | null;
   onSort(col: string): void; onSelect(id: string): void; onOpen(id: string): void; onActiveColumn(col: string | null): void; cellTitle(r: Table['rows'][number], col: string): string;
   /** acceptance-5: status dots only in Pro (Basic reads the values; the reason stays in the cell title) */
   marks?: boolean;
 }
 /** WAI-ARIA data grid (https://www.w3.org/WAI/ARIA/apg/patterns/grid/): one tab stop, the active cell moves by keyboard. */
-const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected, onSort, onSelect, onOpen, onActiveColumn, cellTitle, marks }: GridProps) {
+const Grid = memo(function Grid({ t, table, title, label, sort, totals, top = false, selected, onSort, onSelect, onOpen, onActiveColumn, cellTitle, marks }: GridProps) {
   if (typeof window !== 'undefined') { const w = window as unknown as { __mhCount?: Record<string, number> }; if (w.__mhCount) w.__mhCount.scGrid = (w.__mhCount.scGrid ?? 0) + 1; }
   const cols = table.columns;
   const rows = useMemo<GridRow[]>(() => {
     const out: GridRow[] = [{ kind: 'header' }];
     const groups = table.groups ?? [];
+    // OUT-SCHED-010: totals above the rows – the total under the headings, each subtotal under its group heading
+    if (totals && top) out.push({ kind: 'total' });
     for (const r of table.rows) {
-      for (const g of groups.filter(x => x.rows[0] === r.id).sort((a, b) => a.depth - b.depth)) out.push({ kind: 'group', key: g.key, label: g.label, depth: g.depth });
+      for (const g of groups.filter(x => x.rows[0] === r.id).sort((a, b) => a.depth - b.depth)) {
+        out.push({ kind: 'group', key: g.key, label: g.label, depth: g.depth });
+        if (top) out.push({ kind: 'sub', key: g.key, label: g.label, depth: g.depth, totals: g.totals });
+      }
       out.push({ kind: 'row', row: r });
-      for (const g of groups.filter(x => x.rows[x.rows.length - 1] === r.id).sort((a, b) => b.depth - a.depth)) out.push({ kind: 'sub', key: g.key, label: g.label, depth: g.depth, totals: g.totals });
+      if (!top) for (const g of groups.filter(x => x.rows[x.rows.length - 1] === r.id).sort((a, b) => b.depth - a.depth)) out.push({ kind: 'sub', key: g.key, label: g.label, depth: g.depth, totals: g.totals });
     }
-    if (totals) out.push({ kind: 'total' });
+    if (totals && !top) out.push({ kind: 'total' });
     return out;
-  }, [table, totals]);
+  }, [table, totals, top]);
+  const totalAt = rows.findIndex(x => x.kind === 'total');
   const [at, setAt] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
   const ref = useRef<HTMLDivElement>(null);
   const focusInside = useRef(false);
@@ -134,6 +141,8 @@ const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected
     const kind = String(cells.kind ?? cells.type ?? ''), garage = /brama|garage/i.test(t);
     return displayOpeningName({ kind, swing: garage ? 'none' : undefined, width: cells.width_mm, height: cells.height_mm, label: t }, garage ? ['garage'] : []);
   };
+  const totalRow = totalAt < 0 ? null : <tr role="row" aria-rowindex={totalAt + 1} className="sc-total" data-testid="sc-total">{cols.map((col, ci) => <td key={col.id} role="gridcell" className={col.type === 'number' ? 'r num' : ''} {...cellProps(totalAt, ci)}>
+    {typeof table.totals[col.id] === 'number' ? num(table.totals[col.id], col.digits) : ci === 0 ? t('g.total') : ''}</td>)}</tr>;
   return (
     <div ref={ref} className="sc-grid-wrap" onBlur={e => { if (!ref.current?.contains(e.relatedTarget as Node)) focusInside.current = false; }}>
       <div className="sc-grid-title"><span className="sc-title" data-testid="sc-title">{title}</span><span className="ds-hint">{label}</span></div>
@@ -143,6 +152,7 @@ const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected
             aria-sort={sort.column === col.id ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} onClick={() => onSort(col.id)}>
             {col.label.en}{col.unit ? ` [${col.unit}]` : ''}{sort.column === col.id ? <span aria-hidden="true">{sort.dir === 'asc' ? ' ▲' : ' ▼'}</span> : null}
           </th>))}</tr></thead>
+        {totals && top && <tbody className="sc-top">{totalRow}</tbody>}
         <tbody>{rows.map((gr, ri) => {
           if (gr.kind === 'header' || gr.kind === 'total') return null;
           if (gr.kind === 'group') return <tr key={`g${gr.key}`} role="row" aria-rowindex={ri + 1} className={`sc-group d${gr.depth}`}>
@@ -160,8 +170,7 @@ const Grid = memo(function Grid({ t, table, title, label, sort, totals, selected
                 {marks && weak(st) && <span className="sc-dot" aria-label={statusLabel(t, st!)}>●</span>}{value(col, row.cells[col.id], row.cells)}</td>;
             })}</tr>;
         })}</tbody>
-        {totals && <tfoot><tr role="row" aria-rowindex={rows.length} className="sc-total">{cols.map((col, ci) => <td key={col.id} role="gridcell" className={col.type === 'number' ? 'r num' : ''} {...cellProps(rows.length - 1, ci)}>
-          {typeof table.totals[col.id] === 'number' ? num(table.totals[col.id], col.digits) : ci === 0 ? t('g.total') : ''}</td>)}</tr></tfoot>}
+        {totals && !top && <tfoot>{totalRow}</tfoot>}
       </table>
     </div>);
 });
@@ -180,7 +189,13 @@ export default function ScheduleEditor(props: EditorProps) {
   const table = useMemo(() => fullTable && sliceTable(fullTable, stageF, def.template, stageOfRow), [fullTable, stageF, def.template, stageOfRow]);
   const title = displayTitle(def.title);
   const [activeCol, setActiveCol] = useState<string | null>(null);
-  const run = (type: string, payload: unknown) => { if (!ro) dispatch(type, payload as never); };
+  const run = (type: string, payload: unknown) => {
+    if (ro) return;
+    // OUT-SCHED-009: a template switch also renames an item that still has a default name – one changeset, one undo
+    const next = type === 'schedule.setTemplate' ? nameForTemplate(component.component.name, (payload as { template: Template }).template) : null;
+    if (next && props.transact) props.transact(`Schedule template: ${TEMPLATE_DEFS[(payload as { template: Template }).template].label.en}`, [{ type, payload: payload as never }, { type: 'core.renameComponent', payload: { name: next } }]);
+    else dispatch(type, payload as never);
+  };
   const L = (props.locale ?? 'en') as Locale;
   const t = useCallback<T>((k, v) => tr(L, k, v), [L]);
   const READ_ONLY = { reason: t('c.readOnly') };
@@ -226,6 +241,7 @@ export default function ScheduleEditor(props: EditorProps) {
         { id: 'schedule.group', label: t('c.group'), keywords: ['group by this column'], icon: ICON.group, run: () => activeCol && run('schedule.setGroupBy', { columns: [...def.groupBy.filter(g => g !== activeCol), activeCol].slice(-3) }), ...(ro ? { disabled: READ_ONLY } : noCol ? { disabled: noCol } : {}) },
         { id: 'schedule.hide', label: t('c.hide'), keywords: ['hide this column'], icon: ICON.hide, run: () => { if (activeCol) { run('schedule.showColumn', { id: activeCol, visible: false }); frame?.report?.(t('c.hidden', { name: colLabel(activeCol) }), { undo: true }); } }, ...(ro ? { disabled: READ_ONLY } : noCol ? { disabled: noCol } : {}) },
         { id: 'schedule.totals', label: t('c.totals'), icon: ICON.totals, kind: 'tool', active: def.totals, groupStart: true, run: () => run('schedule.setTotals', { on: !def.totals }), ...(ro ? { disabled: READ_ONLY } : {}) },
+        { id: 'schedule.totalsTop', label: t('c.totalsTop'), keywords: ['subtotals at the top', 'totals above', 'summary rows above'], icon: ICON.totalsTop, kind: 'tool', active: def.totalsTop, run: () => run('schedule.setTotalsTop', { top: !def.totalsTop }), ...(ro ? { disabled: READ_ONLY } : !def.totals ? { disabled: { reason: t('c.totalsOff') } } : {}) },
         { id: 'schedule.columns', label: t('c.columns'), icon: ICON.columns, run: () => frame?.openPane?.('props'), keywords: ['columns and filters', 'fields', 'filter', 'calculated field'] },
       ] },
       { id: 'check', label: t('c.tabCheck'), commands: [{ id: 'schedule.check', label: t('c.check'), icon: ICON.check, run: () => frame?.openPane?.('check'), keywords: ['remarks', 'errors'] }] },
@@ -252,7 +268,7 @@ export default function ScheduleEditor(props: EditorProps) {
     <div className="sc" {...regionProps} onFocus={e => { if (e.target === e.currentTarget) e.currentTarget.querySelector<HTMLElement>('[role=grid] [tabindex="0"]')?.focus(); }}>
       {!table || !table.rows.length
         ? <StateView kind="empty" title={title} text={t(tpl.source === 'shopping' ? 'c.emptyShopping' : virtual ? 'c.emptyVirtual' : 'c.emptySemantic')} />
-        : <Grid t={t} table={table} title={title} label={t('g.label', { template: tpl.label[L], rows: rowsTxt(t, table.rows.length) })} sort={def.sort} totals={def.totals}
+        : <Grid t={t} table={table} title={title} label={t('g.label', { template: tpl.label[L], rows: rowsTxt(t, table.rows.length) })} sort={def.sort} totals={def.totals} top={def.totalsTop}
           selected={props.selection[0] ?? null} onSort={onSort} onSelect={onSelect} onOpen={onOpen} onActiveColumn={setActiveCol} cellTitle={cellTitle} marks={frame?.mode === 'pro'} />}
     </div>);
 }
@@ -303,6 +319,7 @@ function ScheduleProps({ t, L, def, readOnly, mode, run }: { t: T; L: Locale; de
       <DraftText label={t('p.title')} stored={displayTitle(def.title)} disabled={readOnly} onSave={v => run('schedule.setTitle', { title: v })} />
       <Select label={t('p.groupBy')} value={def.groupBy[0] ?? ''} disabled={readOnly} onChange={v => run('schedule.setGroupBy', { columns: v ? [v, ...def.groupBy.slice(1).filter(g => g !== v)] : [] })} options={[{ value: '', label: t('p.noGroup') }, ...colOpts]} />
       <Checkbox label={t('p.totals')} checked={def.totals} disabled={readOnly} onChange={v => run('schedule.setTotals', { on: v })} />
+      <Checkbox label={t('p.totalsTop')} checked={def.totalsTop} disabled={readOnly || !def.totals} onChange={v => run('schedule.setTotalsTop', { top: v })} />
       {(tpl.source === 'finishes' || tpl.source === 'tiles') && <DraftText label={t('p.option')} stored={def.option ?? ''} disabled={readOnly} onSave={v => run('schedule.setOption', { option: v || null })} />}
     </PropsSection>
     <PropsSection tier="more" kind="schedule-fields" title={t('p.more')} marked={def.hidden.length > (tpl.hidden?.length ?? 0) || def.filters.length > 0 || !!def.filter || def.columns.length > 0}>

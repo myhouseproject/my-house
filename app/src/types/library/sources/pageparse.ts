@@ -38,14 +38,29 @@ export function bimPortalOf(url: string): BimPortal | undefined {
   return p ? { id: p.id, name: p.name, terms: p.terms } : undefined;
 }
 
-/** A pasted link that the app may fetch: http(s) only, no credentials, no local addresses. */
+/** Not a public web address (LIB-SRC-003): localhost and local names, single-label names, IPv6 literals and private,
+ *  shared, link-local, documentation, benchmark and multicast IPv4 ranges. Same rule as the link reader
+ *  (worker/link-proxy `blockedHost`), so the app turns such a link down before anything is fetched. */
+export function localHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (h === 'localhost' || /\.(localhost|local|internal|lan|home\.arpa)$/.test(h) || (!h.includes('.') && !h.includes(':'))) return true;
+  if (h.includes(':')) return true;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
+    const [a, b, c] = h.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+      || (a === 198 && (b === 18 || b === 19)) || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113);
+  }
+  return false;
+}
+
+/** A pasted link that the app may fetch: http(s) only, no credentials, public addresses on standard ports only. */
 export function checkLink(raw: string): { ok: true; url: string } | { ok: false; reason: string } {
   let u: URL;
   try { u = new URL(raw.trim()); } catch { return { ok: false, reason: 'That is not a web address. Copy the address of the product page from the browser.' }; }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, reason: 'Only web pages (http or https) can be read.' };
   if (u.username || u.password) return { ok: false, reason: 'The address must not contain a user name or password.' };
-  if (/^(localhost|.*\.local|.*\.internal)$/i.test(u.hostname) || /^(127\.|10\.|192\.168\.|169\.254\.|0\.|\[)/.test(u.hostname) || /^172\.(1[6-9]|2\d|3[01])\./.test(u.hostname))
-    return { ok: false, reason: 'Local network addresses cannot be read.' };
+  if (localHost(u.hostname)) return { ok: false, reason: 'Only public web addresses can be read, not local network ones.' };
+  if (u.port && !['80', '443'].includes(u.port)) return { ok: false, reason: 'Only public web pages on the standard ports can be read.' };
   u.hash = '';
   for (const k of [...u.searchParams.keys()]) if (/^(utm_|gclid$|fbclid$|msclkid$|_ga$|yclid$|mc_)/i.test(k)) u.searchParams.delete(k);
   const url = u.toString();

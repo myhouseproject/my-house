@@ -10,7 +10,7 @@ import type { Engine, EngineResult } from '../core/engine';
 import type { TypeRegistry } from '../sdk/plugin';
 import type { BlobStore, CommitId, ProjectStore } from '../store/types';
 import {
-  BLOB_MANIFEST, blobPath, isBlobPath, deserializeState, diffFiles, listWorkspaceIds, referencedBlobs, serializeState, workspaceDir, workspaceFile,
+  BLOB_MANIFEST, blobPath, deserializeState, diffFiles, listWorkspaceIds, referencedBlobs, serializeState, workspaceDir, workspaceFile,
 } from '../store/layout';
 import { BlobManifestSchema, SLUG, WorkspaceSchema, type BlobManifest } from '../store/schema';
 import { parseYaml, toCanonicalYaml } from '../store/yaml';
@@ -23,7 +23,6 @@ import {
 import { checkConnect } from '../commands/core';
 import { checkRoute } from '../commands/route';
 import { diff } from '../commands/patch';
-import type { ZipEntry } from '../store/zip';
 import { MemoryDraftStore, replayDraft, type Draft, type DraftStore } from '../commands/drafts';
 import { applyCommand as busApply } from '../commands/bus';
 import { verifyDependsOn as verifyDeps, type DependsOnMismatch } from '../engine/verify';
@@ -888,7 +887,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   async function exportBundle(): Promise<Blob> {
     const b = await exportStoreBundle(store, await store.head(branch), clock());
-    return new Blob([stringifyBundle(b)], { type: 'application/json' });
+    // LIB-SRC-007: files whose licence forbids sharing stay behind, as in a catalog export
+    const { bundle } = await (await import('./transfer')).shareableBundle(b, registry);   // lazy: off the boot chunk
+    return new Blob([stringifyBundle(bundle)], { type: 'application/json' });
   }
 
   async function importBundle(file: File): Promise<{ workspaces: string[] }> {
@@ -1202,62 +1203,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       const costDelta = measures.filter(m => /PLN|zł/i.test(m.unit) && !touched.has(m.component)).reduce((s, m) => s + ((m.after ?? 0) - (m.before ?? 0)), 0);
       return { changeset: a.changeset, report, summary: summarizeImpact(report, o.state, measures), pinnedDependents, lockedChanged, costDelta };
     },
-    async exportWorkspaceZip() {
-      const o = need();
-      // canonical YAML of the current state WITHOUT the engine cache (Component.state)
-      const clean: ProjectState = { ...o.state, components: Object.fromEntries(Object.entries(o.state.components).map(([id, lc]) => {
-        const { state: _s, ...component } = lc.component;
-        return [id, { ...lc, component: component as Component }];
-      })) };
-      const { textEntry, writeZip } = await import('../store/zip');      // export only: kept out of the boot chunk
-      const entries: ZipEntry[] = Object.entries(serializeState(clean)).map(([p, t]) => textEntry(p, t));
-      const used = referencedBlobs(clean);
-      if (used.length) {
-        const head = await store.head(branch);
-        const manifestText = (await store.read(head, [BLOB_MANIFEST]))[BLOB_MANIFEST];
-        const manifest: BlobManifest = manifestText ? BlobManifestSchema.parse(parseYaml(manifestText)) : { schema: 'myhouse.blobs/1', blobs: [], sources: {} };
-        const sub: BlobManifest = { ...manifest, blobs: manifest.blobs.filter(b => used.includes(b.path)), sources: {} };
-        for (const p of used) {
-          const staged = await blobs.get(p);
-          const bytes = staged ? new Uint8Array(await staged.arrayBuffer()) : canReadBinary(store) ? await store.readBinary(head, p) : undefined;
-          if (!bytes) continue;
-          entries.push({ path: p, bytes });
-          if (!sub.blobs.some(b => b.path === p)) sub.blobs.push({ sha256: p.slice(6), path: p, size: bytes.length, ...(staged?.type ? { mime: staged.type } : {}) });
-        }
-        sub.blobs.sort((a, b) => a.path.localeCompare(b.path));
-        entries.push(textEntry(BLOB_MANIFEST, toCanonicalYaml(sub, { header: 'my-house blob manifest (myhouse.blobs/1) – canonical file written by the app.' })));
-      }
-      return new Blob([writeZip(entries) as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
-    },
-    async importWorkspaceZip(file) {
-      const { entryText, readZip } = await import('../store/zip');
-      const entries = readZip(new Uint8Array(await file.arrayBuffer()));
-      const ids = [...new Set(entries.map(e => e.path.match(/^workspaces\/([^/]+)\/workspace\.yaml$/)?.[1]).filter((x): x is string => !!x))];
-      if (ids.length !== 1) throw new Error(`Plik ZIP powinien zawierać dokładnie jeden obszar roboczy (znaleziono: ${ids.length}).`);
-      const ws = ids[0];
-      const texts: Record<string, string> = {}, files: Record<string, string | Uint8Array | null> = {};
-      for (const e of entries) {
-        if (e.path.startsWith(workspaceDir(ws))) { texts[e.path] = entryText(e); files[e.path] = texts[e.path]; }
-        else if (isBlobPath(e.path)) files[e.path] = e.bytes;
-        else if (e.path !== BLOB_MANIFEST) throw new Error(`Nieoczekiwany plik w archiwum: ${e.path}`);
-      }
-      deserializeState(ws, texts);                       // validates every envelope before anything is written
-      const head = await store.head(branch);
-      const existing = (await store.list(head, workspaceDir(ws))).filter(p => p.endsWith('/component.yaml'));
-      if (existing.length) throw new Error(`Obszar roboczy „${ws}” już istnieje i ma składniki – usuń go albo importuj do pustej instalacji.`);
-      const manifestEntry = entries.find(e => e.path === BLOB_MANIFEST);
-      if (manifestEntry) {
-        const incoming = BlobManifestSchema.parse(parseYaml(entryText(manifestEntry)));
-        const curText = (await store.read(head, [BLOB_MANIFEST]))[BLOB_MANIFEST];
-        const cur: BlobManifest = curText ? BlobManifestSchema.parse(parseYaml(curText)) : { schema: 'myhouse.blobs/1', blobs: [], sources: {} };
-        for (const b of incoming.blobs) if (!cur.blobs.some(x => x.path === b.path)) cur.blobs.push(b);
-        cur.blobs.sort((a, b) => a.path.localeCompare(b.path));
-        files[BLOB_MANIFEST] = toCanonicalYaml(cur, { header: 'my-house blob manifest (myhouse.blobs/1) – canonical file written by the app.' });
-      }
-      await store.commit(branch, head, files, formatCommitMessage({ title: `Import ZIP ${ws}`, body: [], author: user }));
-      await listWorkspaces();
-      return ws;
-    },
+    // ZIP of one workspace: export/import bodies are a lazy chunk (transfer.ts), off the boot chunk
+    exportWorkspaceZip: async () => (await import('./transfer')).workspaceZip(need().state, { store, branch, blobs, registry }),
+    importWorkspaceZip: async file => { const ws = await (await import('./transfer')).importZip(file, { store, branch, user }); await listWorkspaces(); return ws; },
     engineJobs: () => jobs.map(j => ({ ...j })),
     externalConsumers, externalUpdates, readWorkspace,
     externalComponents: () => [...extWs.entries()].flatMap(([w, e]) => ('error' in e || !e.readable ? [] : Object.values(e.state.components).filter(c => !c.component.lifecycle.deleted).map(c => ({

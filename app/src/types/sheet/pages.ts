@@ -168,17 +168,22 @@ export function tableFromContract(t: TableIn, width: number, l: Locale): { cols:
   const total = (vals: Record<string, unknown>, label: string): TableRow => ({ cells: Object.fromEntries(t.columns.map((c, i) => [c.id, vals[c.id] !== undefined && vals[c.id] !== null && vals[c.id] !== '' ? fmt(vals[c.id], c.digits) : i === 0 ? label : ''])), tone: 'total' });
   const groups = (t as TableIn & { groups?: { key: string; label: string; depth: number; rows: string[]; totals?: Record<string, unknown> }[] }).groups ?? [];
   const rows: TableRow[] = [];
+  // Table@1.3 `totalsAt: 'top'` (OUT-SCHED-010): the total under the headings, each subtotal under its group heading
+  const above = t.totalsAt === 'top';
+  if (above && t.totals) rows.push(total(t.totals, T(l, 'Razem', 'Total')));
   if (groups.length) {
     const top = groups.filter(g => g.depth === Math.min(...groups.map(x => x.depth)));
     const inGroup = new Set(top.flatMap(g => g.rows));
     for (const g of top) {
       rows.push({ cells: { [first]: g.label }, tone: 'group' });
+      const sub = g.totals && Object.values(g.totals).some(v => v !== null && v !== undefined && v !== '') ? total(g.totals, T(l, `Razem ${g.label}`, `Subtotal ${g.label}`)) : null;
+      if (above && sub) rows.push(sub);
       for (const id of g.rows) { const r = t.rows.find(x => x.id === id); if (r) rows.push(body(r)); }
-      if (g.totals && Object.values(g.totals).some(v => v !== null && v !== undefined && v !== '')) rows.push(total(g.totals, T(l, `Razem ${g.label}`, `Subtotal ${g.label}`)));
+      if (!above && sub) rows.push(sub);
     }
     for (const r of t.rows) if (!inGroup.has(r.id)) rows.push(body(r));
   } else rows.push(...t.rows.map(body));
-  if (t.totals) rows.push(total(t.totals, T(l, 'Razem', 'Total')));
+  if (!above && t.totals) rows.push(total(t.totals, T(l, 'Razem', 'Total')));
   // widths from content: the longest header word and the widest cell; numbers right-aligned
   const labels = t.columns.map(c => `${lab(c.label)}${c.unit ? ` [${c.unit}]` : ''}`);
   const symbolCol = (id: string) => id === 'symbol' && t.rows.every(r => ['door', 'window', 'gate', 'passage', '', null, undefined].includes(r.cells[id] as string));

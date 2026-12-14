@@ -11,7 +11,7 @@ import {
   pieceOutline, plasterQuantity, primerQuantity, resinQuantity, ringArea, shapesArea, skirtingWithCorners, slatQuantity, tileQuantity, wallpaperQuantity,
 } from '../../kernel/tiles';
 import type { Json, Parts, ResolvedInputs } from '../../sdk';
-import { activeOptionId, optionViews, readOptions } from '../../sdk';
+import { activeOptionId, optionViews, productLabel, readOptions } from '../../sdk';
 import type { BandDesign, CladdingPart, OptionDef, OptionsView, SurfaceDesign } from './model';
 import { CLADDING, CladdingPart as CladdingSchema, FINISHES, FinishesPart, freeUrn } from './model';
 
@@ -239,42 +239,6 @@ const rectFootprint = (c: [number, number], w: number, d: number, deg: number): 
   return ([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]] as [number, number][]).map(([x, y]) => [c[0] + x * co - y * si, c[1] + x * si + y * co]);
 };
 
-/** Grout lines that run close to a fixture edge (a thin sliver of tile or a joint right at the edge looks wrong):
- *  for every vertical / horizontal joint of the layout, the distance to the fixture's side edges and top. */
-export interface JointNear { urn: string; label: string; edge: 'left' | 'right' | 'top' | 'bottom'; gap_mm: number; at: number }
-export function jointsNearFixtures(layout: SurfaceLayout | undefined, fixtures: readonly SurfaceFixture[], within_mm = 40, outline?: Ring): JointNear[] {
-  if (!layout) return [];
-  const sb = outline ? bboxOf(outline) : undefined, edge = 25;
-  const onBorder = (x: number, lo: number | undefined, hi: number | undefined) => lo !== undefined && hi !== undefined && (Math.abs(x - lo) <= edge || Math.abs(x - hi) <= edge);
-  // only axis-aligned rectangles have bbox edges that are real joints (diagonal / herringbone pieces are skipped)
-  const boxes: [number, number, number, number][] = [];
-  for (const band of layout.bands) for (const pc of band.pieces) {
-    const o = pc.shape.outer;
-    if (!pc.full || o.length !== 4 || !o.every((q, i) => { const n = o[(i + 1) % 4]; return Math.abs(q[0] - n[0]) < 0.5 || Math.abs(q[1] - n[1]) < 0.5; })) continue;
-    boxes.push(bboxOf(o) as [number, number, number, number]);
-  }
-  const out: JointNear[] = [];
-  const near = (vals: number[], x: number) => { let best: number | undefined; for (const v of vals) if (best === undefined || Math.abs(v - x) < Math.abs(best - x)) best = v; return best; };
-  for (const fx of fixtures) {
-    // joints of the rows / columns the fixture actually crosses (running bond shifts them row by row)
-    const us: number[] = [], vs: number[] = [];
-    for (const pb of boxes) {
-      if (pb[3] > fx.v0 && pb[1] < fx.v1) for (const x of [pb[0], pb[2]]) if (!onBorder(x, sb?.[0], sb?.[2])) us.push(r1(x));
-      if (pb[2] > fx.u0 && pb[0] < fx.u1) for (const y of [pb[1], pb[3]]) if (!onBorder(y, sb?.[1], sb?.[3])) vs.push(r1(y));
-    }
-    const edges: [JointNear['edge'], number, number[]][] = [['left', fx.u0, us], ['right', fx.u1, us], ['top', fx.v1, vs], ['bottom', fx.v0, vs]];
-    for (const [side, x, vals] of edges) {
-      // an edge that sits against the wall / floor (the 15 mm of tile and adhesive) is not a joint question
-      if (sb && ((side === 'left' || side === 'right') ? onBorder(x, sb[0], sb[2]) : onBorder(x, sb[1], sb[3]))) continue;
-      const j = near(vals, x);
-      if (j === undefined) continue;
-      const gap = Math.abs(j - x);
-      if (gap > 0.5 && gap <= within_mm) out.push({ urn: fx.urn, label: fx.label, edge: side, gap_mm: r1(gap), at: j });
-    }
-  }
-  return out;
-}
-
 /** Pieces with a service point inside (a cut-out or a drilled hole for the tiler). */
 export function pointsInPieces(layout: SurfaceLayout | undefined, pts: readonly SurfacePoint[]): Map<string, SurfacePoint[]> {
   const m = new Map<string, SurfacePoint[]>();
@@ -405,7 +369,7 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
   for (const [id, uses] of [...by.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const p = findProduct(c.products, id);
     const area = uses.reduce((x, u) => x + u.area, 0), a2 = round2(area / 1e6);
-    const name = p?.name ?? id, status = weakest([...uses.map(u => u.surface.status), p?.status ?? 'assumed']);
+    const name = p?.name ?? productLabel(id), status = weakest([...uses.map(u => u.surface.status), p?.status ?? 'assumed']);
     const scope = [...new Set(uses.map(u => u.surface.urn))];
     const waste = Math.max(...uses.map(u => wasteOf(u.band, c)));
     const kind = uses[0].band.kind;
@@ -500,7 +464,7 @@ function quantitiesOf(c: EvalContext, surfaces: OptionLayout['surfaces']): Produ
     }
   }
   for (const [k, e] of trims) {
-    const id = k.split('|').slice(1).join('|'), p = findProduct(c.products, id), name = p?.name ?? id, st = weakest([p?.status ?? 'assumed']);
+    const id = k.split('|').slice(1).join('|'), p = findProduct(c.products, id), name = p?.name ?? productLabel(id), st = weakest([p?.status ?? 'assumed']);
     if (e.kind === 'skirting') {
       const lines = skirtingWithCorners(e.len, e.doors, e.corners, p?.length_mm ?? 2500);
       push(p, { product: id, name, kind: 'skirting', unit: 'm', area_m2: 0, qty: lines[0].qty, length_m: lines[0].qty, wastePct: 10, scope: e.scope, derivation: `${lines[0].derivation} (listwa ${e.h ?? 60} mm); ${lines[1].derivation}; ${lines[2].derivation}`, status: st, boxes: lines[1].qty, extra: [lines[2]] });

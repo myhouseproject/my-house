@@ -209,3 +209,17 @@ describe('migration: pre-sdk/options cladding parts', () => {
     expect((c.parts['options.yaml'] as { list: { parts?: unknown }[] }).list[0].parts).toBeUndefined();
   });
 });
+
+describe('LIB-CAT-010: a product the inputs do not have yet', () => {
+  it('quantity lines name it in words, never by its internal address', () => {
+    const fw = freeWallCase(cladding);
+    let c = fw.component;
+    c = run(c, 'cladding.addFreeSurface', { name: 'Wall B', kind: 'wall', width_mm: 3000, height_mm: 2700 });
+    c = run(c, 'cladding.assignProduct', { surface: 'free:F2', product: 'renovation/catalog#new-product', productKind: 'tile', height_mm: 2700 });
+    const out = computeAll(cladding, c, fw.inputs);
+    const lines = (out.quantities as Quantities).lines.filter(l => l.product === 'renovation/catalog#new-product');
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) expect(l.item).not.toContain('#');
+    expect(lines[0].item).toBe('New product');
+  });
+});

@@ -20,8 +20,8 @@ import type { Text } from '../../../sdk/i18n';
 import type { Urn } from '../../../core/model';
 import { summarizeSources } from '../compute';
 import { nextId } from '../commands';
-import { sheetArea, usableArea, viewSize, viewportFrame } from '../layout';
-import { arrangeViews, findSlot, placeOn, takenOn, type ArrangeItem } from '../arrange';
+import { viewSize, viewportFrame } from '../layout';
+import { arrangeViews, placeOn, placeTable, type ArrangeItem } from '../arrange';
 import { SHEETS, SheetSetSchema, sheetNo, watermarkOf, type SheetOutput, type SheetSetPart, type Stage, type ViewportPart } from '../model';
 import { planSheets, sourcesOf } from '../pages';
 import { renderSheet, type RenderCtx } from '../render';
@@ -171,13 +171,14 @@ export default function SheetEditor(props: EditorProps) {
     const target = sheet ?? [...part.sheets].reverse()[0];
     if (d.kind === 'table') {
       const rows = (d.payload as { rows?: unknown[] } | undefined)?.rows?.length ?? 6, h = 14 + rows * 5, w = 170;
-      const slot = target ? findSlot(takenOn(target), sheetArea(part, target), w, h) : null;
-      const sheetId = slot && target ? target.id : nextId('A', part.sheets.map(s => s.id));
-      const area = usableArea(part.size, part.orientation);
-      const at = slot ? { x: Math.round(slot.x - w / 2), y: Math.round(slot.y - h / 2) } : { x: Math.round(area.x0 + 4), y: Math.round(area.y0 + 4) };
-      const cmds: EditorCommand[] = [...commands, ...(slot ? [] : [{ type: 'sheet.addSheet', payload: { title: d.name } }]), { type: 'sheet.placeTable', payload: { sheet: sheetId, connector, x: at.x, y: at.y, w } }];
+      // OUT-SHEET-013: the sheet on screen takes the schedule whenever a column is free (long tables continue on
+      // "table (cont.)" pages), grows to a larger paper next, and only then does the schedule get a sheet of its own
+      const pl = placeTable(part, target, w, h, { canGrow: !!sheet && !!props.transact });
+      const sheetId = pl.sheet ?? pl.newSheet!;
+      const grow: EditorCommand[] = pl.resize ? [{ type: 'sheet.updateSheet', payload: { id: sheetId, size: pl.resize === part.size ? null : pl.resize } }] : [];
+      const cmds: EditorCommand[] = [...commands, ...(pl.newSheet ? [{ type: 'sheet.addSheet', payload: { title: d.name } }] : []), ...grow, { type: 'sheet.placeTable', payload: { sheet: sheetId, connector, x: pl.x, y: pl.y, w: pl.w } }];
       if (seen) cmds.push({ type: 'sheet.markReviewed', payload: { seen: { [connector]: seen } } });
-      if (run(`Add ${d.name}`, cmds)) { setCurId(sheetId); report(`${d.name} placed on sheet ${sheetNo(sheetId)}.`, true); }
+      if (run(`Add ${d.name}`, cmds)) { setCurId(sheetId); report(pl.newSheet ? `${d.name} placed on a new sheet ${sheetNo(sheetId)}.` : `${d.name} placed on sheet ${sheetNo(sheetId)}${pl.resize ? ` (now ${pl.resize})` : ''}.`, true); }
       return;
     }
     const dr = d.payload as Drawing | undefined;
@@ -273,7 +274,7 @@ export default function SheetEditor(props: EditorProps) {
       const skipped = planned.filter(q => !printed.includes(q)).map(q => sheetNo(q.sheet!.id));
       const pages = printed.map((q, i) => renderSheet(q, i, printed.length, part, src, ctx));
       const bytes = await pdfBytes(pages, { title: part.title, author: part.author || undefined, subject: part.room || undefined, creationDate: new Date().toISOString(), keywords: provisional ? 'provisional' : undefined });
-      const name = fileName(part.title, rev);
+      const name = fileName(part.project || wsName, part.title, rev);
       download(bytes, name);
       if (m === 'issue') {
         let pdf: { blob: string; pages: number; sha256?: string };

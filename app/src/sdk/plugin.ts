@@ -69,7 +69,10 @@ export interface PartDecl {
   migrate?: Record<number, (old: Json) => Json>; // from version n → n+1
 }
 
-export interface CreateContext { workspace: WorkspaceId; id: ComponentId; at: string; author: Author }
+export interface CreateContext { workspace: WorkspaceId; id: ComponentId; at: string; author: Author;
+  /** Additive (OUT-SECT-006): the parts of the live items of the same type already in the workspace, so a new item can
+   *  pick a free name (a second section is B-B, not A-A again). */
+  siblings?: readonly Readonly<Parts>[] }
 
 /** Resolved inputs for compute: per input port, the payloads of all connected sources (after filter). */
 export type ResolvedInputs = Record<PortName, { connectorId: string; payload: unknown; status?: Status }[]>;
@@ -178,7 +181,14 @@ export interface ComponentTypePlugin {
   /** Optional (2026-12-10, Land split): commands that bring an older workspace up to date across components (new
    *  items, moved data, connectors). The shell runs it once when a workspace opens, as one undoable step; null = nothing. */
   upgrade?(state: ProjectState): TypeUpgrade | null | Promise<TypeUpgrade | null>;
+  /** Optional (2026-12-14, LIB-SRC-007): the parts as they may leave the project in a full workspace export
+   *  (.myhouse.json) – references to files whose licence forbids sharing are taken out; the runtime then leaves
+   *  those files out of the bundle. null = export as stored. */
+  forExport?(parts: Readonly<Parts>): ExportParts | null | Promise<ExportParts | null>;
 }
+
+/** What ComponentTypePlugin.forExport returns: the parts to export and how many files were left out. */
+export interface ExportParts { parts: Parts; withheld: number }
 
 /** Registry: the only way the shell and engine reach plugins. */
 export interface TypeRegistry {

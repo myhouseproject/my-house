@@ -5,3 +5,10 @@ export function roomCode(r: { id?: string; number?: number }): string | undefine
   if (r.id && /^R\d+$/.test(r.id) && Number.isInteger(r.number) && r.number! > 0) return `R${String(r.number).padStart(2, '0')}`;
   return r.id;
 }
+
+/** A room's title on sheets and headings (OUT-SHEET-015): its code and name, "R07 Bathroom" – the code alone when it
+ *  has no name, the name alone when it has no code. */
+export function roomTitle(r: { id?: string; number?: number; name?: string }): string {
+  const code = roomCode(r), name = (r.name ?? '').trim();
+  return [code, name && name !== code ? name : ''].filter(Boolean).join(' ');
+}

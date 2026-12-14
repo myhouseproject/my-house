@@ -89,6 +89,15 @@ export const setTotals = defineCommand<{ on: boolean }>({
   examples: () => [{ on: false }, { on: true }],
 });
 
+/** OUT-SCHED-010: totals and subtotals above (top) or below the rows. */
+export const setTotalsTop = defineCommand<{ top: boolean }>({
+  type: 'schedule.setTotalsTop',
+  schema: z.object({ top: z.boolean() }),
+  apply: bodies.apply('schedule.setTotalsTop'),
+  describe: (p, l) => (l === 'pl' ? (p.top ? 'Sumy nad wierszami' : 'Sumy pod wierszami') : p.top ? 'Totals above the rows' : 'Totals below the rows'),
+  examples: () => [{ top: true }, { top: false }],
+});
+
 export const allColumnIds = (m: SchedulePart) => [...TEMPLATE_DEFS[m.template].columns.map(c => c.id), ...m.columns.map(c => c.id)];
 
 /** E26-F01-S03: group by up to three columns (Level ▸ Room); subtotals per group. */
@@ -129,4 +138,4 @@ export const setOption = defineCommand<{ option: string | null }>({
   examples: () => [{ option: 'B' }, { option: null }],
 });
 
-export const commands = [setTitle, setSort, sortBy, setTemplate, setFilter, addColumn, removeColumn, showColumn, setTotals, setGroupBy, setFieldFilters, setOrder, setOption];
+export const commands = [setTitle, setSort, sortBy, setTemplate, setFilter, addColumn, removeColumn, showColumn, setTotals, setTotalsTop, setGroupBy, setFieldFilters, setOrder, setOption];

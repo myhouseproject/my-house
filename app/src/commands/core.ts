@@ -139,7 +139,7 @@ def({
     const plugin = ctx.registry.get(p.type);
     if (!plugin && !p.planned) throw new CommandError(`Unknown component type ${p.type}`, env, 'unknown');
     const settings = p.settings ?? {};
-    const parts: Parts = p.parts ?? (plugin && !p.planned ? plugin.definition.create({ workspace: state.workspace.id, id: p.id, at: env.at, author: env.author }, settings) : {});
+    const parts: Parts = p.parts ?? (plugin && !p.planned ? plugin.definition.create({ workspace: state.workspace.id, id: p.id, at: env.at, author: env.author, siblings: Object.values(state.components).filter(c => c.component.type.id === p.type && !c.component.lifecycle.deleted).map(c => c.parts) }, settings) : {});
     const component: Component = {
       schema: 'myhouse.component/1', id: p.id, workspace: state.workspace.id, type: { id: p.type, version: plugin?.manifest.version ?? '0.0.0' },
       name: p.name, ...(p.description ? { description: p.description } : {}), ...(p.folder ? { folder: p.folder } : {}), ...(p.tags?.length ? { tags: p.tags } : {}),

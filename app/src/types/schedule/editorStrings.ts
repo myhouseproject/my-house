@@ -15,7 +15,7 @@ export const SC = {
   // chrome
   'c.readOnly': 'This is a past version – it cannot be changed.',
   'c.tab': { en: 'Schedule', pl: 'Zestawienie' }, 'c.template': { en: 'Template', pl: 'Szablon' }, 'c.sort': 'Sort', 'c.group': { en: 'Group by', pl: 'Grupuj wg' },
-  'c.hide': 'Hide column', 'c.totals': { en: 'Totals', pl: 'Sumy' }, 'c.columns': { en: 'Columns', pl: 'Kolumny' }, 'c.tabCheck': 'Check', 'c.check': 'Check the schedule',
+  'c.hide': 'Hide column', 'c.totals': { en: 'Totals', pl: 'Sumy' }, 'c.totalsTop': { en: 'Totals at the top', pl: 'Sumy na górze' }, 'c.totalsOff': { en: 'Turn Totals on first.', pl: 'Najpierw włącz sumy.' }, 'c.columns': { en: 'Columns', pl: 'Kolumny' }, 'c.tabCheck': 'Check', 'c.check': 'Check the schedule',
   'c.export': 'Export', 'c.csv': 'CSV (comma separated)', 'c.xlsx': 'Excel (XLSX)',
   'c.noCol': 'Move to a cell of the column first (arrow keys or a click).', 'c.noRows': 'The schedule has no rows yet.',
   'c.hidden': 'Column “{name}” hidden – show it again in Properties › More settings.',
@@ -31,7 +31,7 @@ export const SC = {
   'c.emptySemantic': { en: 'No rows. Connect the building model in Dependencies – or change the filters in Properties.', pl: 'Brak danych. Podłącz model budynku (model semantyczny) albo zestaw pomieszczeń – albo zmień filtr.' },
   // properties
   'p.template': { en: 'Template', pl: 'Szablon' }, 'p.title': 'Title', 'p.groupBy': { en: 'Group by', pl: 'Grupuj wg' }, 'p.noGroup': { en: 'No grouping', pl: 'bez grupowania' },
-  'p.totals': { en: 'Totals', pl: 'Sumy' }, 'p.option': { en: 'Layout variant (empty = the active one)', pl: 'Opcja układu' },
+  'p.totals': { en: 'Totals', pl: 'Sumy' }, 'p.totalsTop': { en: 'Totals and subtotals above the rows', pl: 'Sumy i sumy częściowe nad wierszami' }, 'p.option': { en: 'Layout variant (empty = the active one)', pl: 'Opcja układu' },
   'p.more': 'Columns and filters', 'p.columns': { en: 'Columns', pl: 'Kolumny' }, 'p.calculated': '{name} (calculated)',
   'p.up': { en: 'Move up: {name}', pl: 'Przesuń w górę: {name}' }, 'p.down': { en: 'Move down: {name}', pl: 'Przesuń w dół: {name}' },
   'p.removeCol': { en: 'Remove column {name}', pl: 'Usuń kolumnę {name}' }, 'p.remove': 'Remove',

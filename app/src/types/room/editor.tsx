@@ -12,6 +12,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { EditorProps } from '../../sdk';
 import { fmtMm, frameOf, hostExtras, inputPayloads, readPart } from '../../sdk';
 import { useEditorChrome } from '../../sdk/frame';
+import { roomTitle } from '../../sdk/roomCode';
 import type { ChromeCommand } from '../../sdk/chrome';
 import { ProvenanceGlyph } from '../../sdk/ui';
 import { Button, Checkbox, FieldHeader, FieldList, Input, ListRows, PropsSection, Select, StateView, TextArea } from '../../sdk/ui/kit';
@@ -99,7 +100,7 @@ export default function RoomEditor(props: EditorProps) {
       ...(view !== 'sheet' ? [{ type: 'select' as const, id: 'scale', label: 'Scale', value: String(scale), options: [20, 25, 50, 100].map(s => ({ value: String(s), label: `1:${s}` })), onChange: (v: string) => setScale(Number(v)) }] : []),
     ] },
     panes: {
-      props: { subtitle: x ? `Room ${x.name || x.id}` : 'Choose the room this sheet is for', render: c => <RoomProps part={part} sheet={sheet} rooms={rooms} readOnly={ro || c.readOnly} mode={c.mode} dispatch={dispatch} check={check} setCheck={setCheck} walls={walls} /> },
+      props: { subtitle: x ? `Room ${roomTitle(x)}` : 'Choose the room this sheet is for', render: c => <RoomProps part={part} sheet={sheet} rooms={rooms} readOnly={ro || c.readOnly} mode={c.mode} dispatch={dispatch} check={check} setCheck={setCheck} walls={walls} /> },
       list: { subtitle: 'Surfaces, openings and points of the room', render: () => <ListRows label="Room elements" selected={props.selection[0] ?? null} onSelect={u => props.select([u])}
         empty={<p className="ds-hint">Nothing listed yet – choose the room first.</p>}
         groups={[
@@ -108,9 +109,9 @@ export default function RoomEditor(props: EditorProps) {
           { id: 'points', label: 'Service points', rows: (sheet?.services ?? []).map(s => ({ id: s.urn, label: `${frag(s.urn)} · ${s.kind}`, value: fmtMm(s.height_mm, 'en') })) },
         ]} /> },
     },
-    status: { hint: !x ? 'Choose the room this sheet is for.' : view === 'sheet' ? `${x.name || x.id}: ${n(x.area_m2)} m² floor, ${n(x.netWall_m2, 1)} m² of walls (net).` : `Click a wall or tile to open the tile layout with that surface.`,
+    status: { hint: !x ? 'Choose the room this sheet is for.' : view === 'sheet' ? `${roomTitle(x)}: ${n(x.area_m2)} m² floor, ${n(x.netWall_m2, 1)} m² of walls (net).` : `Click a wall or tile to open the tile layout with that surface.`,
       facts: [{ id: 'dunits', text: `Drawings in ${part.units ?? 'cm'}`, pro: true }, ...(ro ? [{ id: 'ro', text: 'Read-only', tone: 'warning' as const }] : [])] },
-    canvasSummary: x ? `Room sheet ${x.id} ${x.name}: floor ${n(x.area_m2)} m², walls ${n(x.grossWall_m2, 1)} m² gross / ${n(x.netWall_m2, 1)} m² net, perimeter ${n(x.perimeter_m)} m, ${surfaces.length} surfaces, ${sheet?.openings.length ?? 0} openings. Showing: ${VIEW_LABEL[view]}.` : 'Room sheet without a room yet.',
+    canvasSummary: x ? `Room sheet ${roomTitle(x)}: floor ${n(x.area_m2)} m², walls ${n(x.grossWall_m2, 1)} m² gross / ${n(x.netWall_m2, 1)} m² net, perimeter ${n(x.perimeter_m)} m, ${surfaces.length} surfaces, ${sheet?.openings.length ?? 0} openings. Showing: ${VIEW_LABEL[view]}.` : 'Room sheet without a room yet.',
     elementLabel: urn => surfaces.find(s => frag(s.urn) === frag(urn))?.label ?? sheet?.openings.find(o => frag(o.urn) === frag(urn))?.id,
   }));
 
@@ -118,7 +119,7 @@ export default function RoomEditor(props: EditorProps) {
   const regionProps = { 'data-canvas-focus': '', tabIndex: -1, role: 'region', 'aria-label': `Room sheet – ${VIEW_LABEL[view]}` } as const;
   if (!sheet || !x) return <div className="rm" {...regionProps}><div className="rm-empty">{rooms.length
     ? <div className="rm-choose"><StateView kind="empty" compact text="Which room is this sheet for? Choose one." />
-      <div className="rm-pick" role="group" aria-label="Rooms">{rooms.map(r => { const id = r.id ?? frag(r.urn); return <Button key={r.urn} size="sm" disabled={ro} data-testid={`rm-pick-${id}`} onClick={() => dispatch('room.selectRoom', { room: id })}>{id} · {r.name}</Button>; })}</div></div>
+      <div className="rm-pick" role="group" aria-label="Rooms">{rooms.map(r => { const id = r.id ?? frag(r.urn); return <Button key={r.urn} size="sm" disabled={ro} data-testid={`rm-pick-${id}`} onClick={() => dispatch('room.selectRoom', { room: id })}>{roomTitle({ ...r, id })}</Button>; })}</div></div>
     : <StateView kind="empty" text="There is no room yet. Draw a room on the floor plan, or connect a floor plan or building model to this part in Dependencies." />}</div></div>;
   return (
     <div className="rm" {...regionProps}>
@@ -135,16 +136,16 @@ export default function RoomEditor(props: EditorProps) {
         <div className="rm-kpi"><span>Perimeter</span><b>{n(x.perimeter_m)} m</b></div>
         <div className="rm-kpi"><span>Height</span><b>{fmtMm(x.clearHeight_mm, 'en')}</b></div>
       </div>
-      {view === 'plan' && <section className="rm-view"><h2>{x.name || x.id} – plan <span className="ds-hint">1:{scale} · dimensions from finished faces</span></h2>
+      {view === 'plan' && <section className="rm-view"><h2>{roomTitle(x)} – plan <span className="ds-hint">1:{scale} · dimensions from finished faces</span></h2>
         <Preview d={outputs.view as Drawing | undefined} scale={scale} label="Room plan" onPick={urn => props.select([urn])} /></section>}
-      {(view === 'floor' || view === 'ceiling') && <section className="rm-view"><h2>{x.name || x.id} – {view === 'floor' ? 'floor finishes, laying direction, transitions' : 'reflected ceiling: zones, heights, lights'}</h2>
+      {(view === 'floor' || view === 'ceiling') && <section className="rm-view"><h2>{roomTitle(x)} – {view === 'floor' ? 'floor finishes, laying direction, transitions' : 'reflected ceiling: zones, heights, lights'}</h2>
         <Preview d={outputs[view] as Drawing | undefined} scale={scale} label={view === 'floor' ? 'Floor finishes plan' : 'Reflected ceiling plan'} onPick={openFinish} /></section>}
-      {view === 'unfold' && <section className="rm-view"><h2>{x.name || x.id} – wall unfolding</h2>
+      {view === 'unfold' && <section className="rm-view"><h2>{roomTitle(x)} – wall unfolding</h2>
         <p className="ds-hint">Click a tile or a wall to open the tile layout with that surface. The layout of the unfolding is in Properties › More settings.</p>
         <Preview d={outputs.unfolding as Drawing | undefined} scale={scale} label="Wall unfolding" onPick={openFinish} /></section>}
       {view === 'sheet' && <div className="rm-grid">
         <section className="rm-card">
-          <h2>{x.name || x.id} {pro && sheet.status && <ProvenanceGlyph status={sheet.status} locale="en" />}</h2>
+          <h2>{roomTitle(x)} {pro && sheet.status && <ProvenanceGlyph status={sheet.status} locale="en" />}</h2>
           <Preview d={outputs.view as Drawing | undefined} scale={100} label="Room plan" onPick={urn => props.select([urn])} />
         </section>
         <section className="rm-card rm-tables">
@@ -198,10 +199,10 @@ function RoomProps({ part, sheet, rooms, readOnly, mode, dispatch, check, setChe
   const u = part.unfolding ?? { layout: 'cross', start: 0, direction: 'cw' };
   const req = (part.requiredFinishes ?? []).join(', ');
   return <div className="rm-props">
-    {x && <FieldHeader title={x.name || x.id} kind="Room" />}
+    {x && <FieldHeader title={roomTitle(x)} kind="Room" />}
     <PropsSection tier="main">
       {rooms.length > 0 && <Select label="Room" value={x ? (rooms.find(r => r.urn === x.urn || (r.id ?? frag(r.urn)) === x.id)?.id ?? frag(x.urn)) : ''} disabled={readOnly} placeholder={x ? undefined : '— choose —'}
-        onChange={v => v && dispatch('room.selectRoom', { room: v })} options={rooms.map(r => ({ value: r.id ?? frag(r.urn), label: `${r.id ?? frag(r.urn)} · ${r.name}` }))} />}
+        onChange={v => v && dispatch('room.selectRoom', { room: v })} options={rooms.map(r => ({ value: r.id ?? frag(r.urn), label: roomTitle({ ...r, id: r.id ?? frag(r.urn) }) }))} />}
       <DraftField label="Room use" stored={part.function ?? ''} disabled={readOnly} placeholder="e.g. bathroom" onSave={v => dispatch('room.setMeta', { function: v })} />
       <DraftField label="Required finishes (comma separated)" stored={req} disabled={readOnly} placeholder="e.g. tiles to 210 cm, paint above"
         onSave={v => dispatch('room.setMeta', { requiredFinishes: v.split(',').map(t => t.trim()).filter(Boolean) })} />

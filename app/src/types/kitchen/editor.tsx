@@ -13,7 +13,8 @@ import { type Pt, centroid, dot, nearestWall, roomAt, sub } from './kit';
 import { roomForPurpose } from './rooms';
 import { hoodPlan } from './hood';
 import { STYLES, styleById } from '../../kernel/interiors/styles';
-import { RATE_KEYS, DEFAULT_RATES, kitchenChip, kitchenPrice, money, rateLabel } from './price';
+import { DEFAULT_RATES } from './price';
+import { RATE_KEYS, kitchenChip, kitchenPrice, money, rateLabel } from './priceView';
 import { type KitchenPart, MODULE_WIDTHS, PART, UNIT_LABEL, UPPER_TYPES, type UnitType, allIds, nextId } from './model';
 
 const PALETTE: [UnitType, number][] = [['base', 600], ['base', 400], ['base', 800], ['drawers', 600], ['sink', 800], ['tall', 600], ['filler', 150], ['wall', 600], ['wall', 400], ['wall', 800], ['hob', 600], ['dishwasher', 600], ['oven', 600], ['fridge', 600], ['hood', 600]];

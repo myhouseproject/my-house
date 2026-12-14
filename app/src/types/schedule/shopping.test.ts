@@ -91,3 +91,10 @@ describe('shopping rows – kitchen order list (round 10, INT-KITCH-009)', () =>
     expect(r.map(x => x.room)).toEqual(['d/p#R02', 'd/p#R02']);
   });
 });
+
+describe('LIB-CAT-010: order list names own products', () => {
+  it('a product missing from the products input shows a readable name, not its address', () => {
+    const own = { lines: [{ id: 't', item: 'Floor tile – area', product: 'renovation/catalog#new-product', unit: 'm2', qty: 3, scope: ['d/c#S1'], status: 'project', derivation: '' }] };
+    expect(shoppingRows([own as never], [], products)[0]).toMatchObject({ product: 'New product' });
+  });
+});

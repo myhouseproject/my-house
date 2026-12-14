@@ -6,5 +6,5 @@ export type {
 export type {
   ApplyContext, CardProps, Category, CheckDef, CommandDef, ComponentTypeManifest, ComponentTypePlugin, ComputeContext,
   CreateContext, EditorProps, FixtureSet, InputPortDecl, Localized, Maturity, MeasureDef, OutputDef, OutputPortDecl,
-  PartDecl, ResolvedInputs, SuggestedSource, TypeRegistry,
+  ExportParts, PartDecl, ResolvedInputs, SuggestedSource, TypeRegistry,
 } from './plugin';

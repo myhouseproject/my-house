@@ -37,7 +37,8 @@ import { ghostSolution, levelBelow, levelsOf, loadGhost, saveGhost } from './lev
 import { buildOverlay, shapeOf } from './overlay';
 import { planInputs, plotConnectors, plotView, stairConnector } from './plot';
 import { stairsOf } from '../stairs';
-import { furnitureConnectors, furnitureOf } from '../furniture';
+import { furnitureOf } from '../furniture';
+import { furnitureConnectors } from './furnitureLinks';
 import { floorTilesOf } from '../finishes';
 import { stairItems } from './stairs';
 import { measureLines, measurementItems, rescaleOf, underlayBounds, underlayItems, underlayPages, underlayVectors, unionBox, type Affine } from './overlays';
