@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { stageOverview } from './overview';
 import type { LoadedComponent } from '../../core/model';
+import { computeOutput } from '../../sdk';
+import costs from '../../types/costs';
+import { costsPart, fixtureInputs } from '../../types/costs/fixtures';
 
 const comp = (id: string, type: string, settings: Record<string, unknown> = {}) =>
   ({ component: { id, name: id, type: { id: `myhouse.${type}` }, settings, lifecycle: {} } } as unknown as LoadedComponent);
@@ -33,5 +36,28 @@ describe('Stages overview', () => {
     expect(row('raw-closed').missing).toEqual(['No roof', 'No external door']);
     expect(row('developer').missing).toContain('No electrics');
     expect(row('land').missing).toEqual(['No plot yet']);
+  });
+  it('OUT-COST-008: with a cost estimate, stage costs (gross) sum to the estimate total', () => {
+    const withCosts = [...live, comp('costs', 'costs')];
+    const o = stageOverview(withCosts, { ...outputs, costs: { budget: { totals: { net: 1450, vat: 116, gross: 1566 }, lines: [
+      { quantityRef: 'kitchen#U1', total: 1000, vat: 80 },                    // kitchen item → interior
+      { quantityRef: 'model#door:raw-closed', total: 300, vat: 24, stage: 'raw-closed' },
+      { quantityRef: 'X1', total: 100, vat: 8, stage: 'developer' },
+      { quantityRef: 'X2', total: 50, vat: 4 },                               // own line with no stage
+    ] } } });
+    const r = (s: string) => o.stages.find(x => x.stage === s)!;
+    expect(r('interior').cost).toBe(1080);
+    expect(r('raw-closed').cost).toBe(324);
+    expect(r('developer').cost).toBe(108);
+    expect(o.estimate).toEqual({ gross: 1566, unstaged: 54, unstagedLines: 1 });
+    expect(o.stages.reduce((a, x) => a + x.cost, 0) + o.estimate!.unstaged).toBe(1566);
+  });
+  it('OUT-COST-008: the real estimate output adds up by stage, mixed VAT rates included', () => {
+    const part = { ...costsPart(), prices: { 'model#door:interior': 900, 'model#floor:R01': 80 }, vatOf: { 'kitchen#U1': 0.23 } };
+    const budget = computeOutput(costs, { component: { id: 'costs' }, parts: { 'costs.yaml': part } } as never, 'budget', fixtureInputs()) as { totals: { gross: number } };
+    const o = stageOverview([comp('kitchen', 'kitchen'), comp('tiles', 'cladding'), comp('model', 'model'), comp('costs', 'costs')], { costs: { budget } });
+    const sum = o.stages.reduce((a, x) => a + x.cost, 0) + o.estimate!.unstaged;
+    expect(Math.round(sum * 100) / 100).toBe(budget.totals.gross);
+    expect(o.estimate!.unstagedLines).toBe(1);   // the own line "Tiling labour" has no stage
   });
 });
