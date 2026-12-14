@@ -430,6 +430,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     return ka.length === Object.keys(b).length && ka.every(p => p in b && a[p] === b[p]);
   }
 
+  let saving: Promise<unknown> = Promise.resolve();   // the save chain (save() appends; openWorkspace waits for it)
+
   async function readWorkspaceFiles(commit: CommitId, ws: WorkspaceId) {
     const paths = (await store.list(commit, workspaceDir(ws))).filter(p => p.endsWith('.yaml'));
     return store.read(commit, paths);
@@ -438,6 +440,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   async function openWorkspace(id: WorkspaceId, opts: { skipDraft?: boolean } = {}): Promise<void> {
     emit({ loading: true, error: null });
     try {
+      // #843: a save in flight finishes first. Reading the head before its commit lands opened the workspace on the
+      // old version with the saved edits replayed as a draft: the next save then saw its own commit as "changed
+      // elsewhere" and refused, although the data was saved (shown after a reload).
+      await saving;
       const head = await store.head(branch);
       const files = await readWorkspaceFiles(head, id);
       const base = upgradeState(deserializeState(id, files));
@@ -784,7 +790,6 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   /** Engine result at the last saved version (measure deltas for the impact trailer). */
   let baseEval: EvalResult | null = null;
-  let saving: Promise<unknown> = Promise.resolve();
   let savesInFlight = 0;   // a pin that arrives during a save is its own step (a merge would hide it from the draft)
 
   async function measureDeltas(state: ProjectState, beforeOutputs?: EngineResult['outputs']): Promise<ImpactSummary['measures']> {

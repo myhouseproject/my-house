@@ -86,6 +86,20 @@ describe('save after sidebar actions (#843)', () => {
   });
 });
 
+describe('reopening during a save (#843)', () => {
+  it('the workspace opens on the saved version: clean, and the next save works', async () => {
+    const { rt, ws, a } = await setup();
+    rt.dispatch({ type: 'source.setValue', target: `${ws}/${a}`, payload: { key: 'price', value: 2 } });
+    await rt.idle();
+    const saved = rt.save('save'), reopened = rt.openWorkspace(ws);   // e.g. "Save" in the Unsaved changes dialog, then Details
+    await saved; await reopened; await rt.idle();
+    expect(rt.getSnapshot().dirty).toBe(false);
+    rt.dispatch({ type: 'source.setValue', target: `${ws}/${a}`, payload: { key: 'price', value: 3 } });
+    await rt.idle();
+    await expect(rt.save('next')).resolves.toBeTruthy();
+  });
+});
+
 describe('conflict text (#843)', () => {
   const state = (types: string[]): ProjectState => ({
     workspace: { id: 'w' } as ProjectState['workspace'],
