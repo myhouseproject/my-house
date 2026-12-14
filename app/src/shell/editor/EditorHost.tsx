@@ -7,7 +7,7 @@
 // Undo/Redo, Basic | Pro, the pane switcher, Check and Comments panes, the status bar's right side, part commands
 // (rename, edit as text, dependencies, history … → Ctrl K, dialog-sized until S5 gives them a home).
 // Routed edits (dispatchTo, E07-F01-S03), the tab lifecycle (E01-F01-S04) and split view (SplitHost) are wired here.
-import { check as checkStep, issueOf, scopedStep } from '../undoScope';
+import { check as checkStep, doneMessage, issueOf, scopedStep } from '../undoScope';
 import { notifier, notify } from '../notify/notify';
 import { PartBanner } from '../notify/PartBanner';
 import { ownCopyCommand, sharedOf } from '../share/mark';
@@ -100,7 +100,12 @@ function isEmptyItem(lc: LoadedComponent, plugin: ReturnType<TypeRegistry['get']
   return isEmptyComponent(plugin, lc, (snap.outputs[lc.component.id] ?? {}) as Record<string, unknown>);
 }
 
+/** View mode keeps an item's Export (reading, not editing: #707 "Export is on the floor plan ribbon"); its other
+ *  trailing commands are edits and come back with Edit. */
+const viewExports = (tr: ChromeCommand[] | undefined) => { const out = tr?.filter(c => /(^|\.)export$/.test(c.id)); return out?.length ? out : undefined; };
+
 /** E01-F01-S05: the right pane of a split editor area – its own view state, selection shared with the primary. */
+
 export interface SecondaryPane { primaryId: ComponentId; primaryParams: EditorParams; onClose(): void }
 
 export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: string; id: ComponentId; params: EditorParams; secondary?: SecondaryPane }) {
@@ -279,8 +284,10 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
     /** Undo / redo of this part's own changes (per-part undo); `changeset` = exactly that change. A refused step → a
      *  status message saying why (e.g. "Undo first: … in …"); nothing changes. */
     const step = (dir: 'undo' | 'redo', changeset?: string) => {
-      const issue = scopedStep(runtime as never, scope() as never, dir, nameOf, changeset);
-      if (issue) notify({ kind: 'result', text: live.current.t(issue.key as never, issue.params as never) });
+      // SHL-NOTE-004: a step that was taken names itself, replacing the report of the change it undid
+      const say = (m: { key: string; params?: Record<string, string> }) => notify({ kind: 'result', text: live.current.t(m.key as never, m.params as never) });
+      const issue = scopedStep(runtime as never, scope() as never, dir, nameOf, changeset, cs => say(doneMessage(dir, cs)));
+      if (issue) say(issue);
     };
     /** Result of the user's own action → status bar; Undo stays bound to the change it reports. */
     const report = (text: Text, opts?: { undo?: boolean }) => {
@@ -483,7 +490,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
 
   // publish every command for Ctrl K (E01-F03-S01: every ribbon command is reachable from search) – after commit
   // Ctrl K: in View mode only what View offers, and Edit itself
-  const paletteChrome = viewMode ? { ...chrome, tabs: [], trailing: undefined, objectToolbar: undefined,
+  const paletteChrome = viewMode ? { ...chrome, tabs: [], trailing: viewExports(chrome.trailing), objectToolbar: undefined,
     more: [...(chrome.more ?? []), ...(modes.enter ? [hc('mode-edit', t('edm.edit'), I.edit, modes.enter, { keywords: ['edit mode', 'change', 'edytuj'] })] : [])] } : chrome;
   paletteRef.current = secondary ? null : chromeToActive(paletteChrome, locale, { more: t('ed2.cmd.group'), object: t('ed2.more'), view: t('ed2.view'), check: t('ed2.pane.check') });
 
@@ -542,7 +549,7 @@ export function EditorHost({ ws, id, params: routeParams, secondary }: { ws: str
   // View mode: no editing tools – only Review, View and Item (the item's own tabs come back with Edit)
   const VIEW_TABS = ['review', 'view', 'item'];
   const ribbon = viewMode ? { ...laidOut, tabs: laidOut.tabs.filter(tb => VIEW_TABS.includes(tb.id)), activeTab: VIEW_TABS.includes(laidOut.activeTab ?? '') ? laidOut.activeTab : undefined,
-    trailing: undefined, objectToolbar: undefined } : laidOut;
+    trailing: viewExports(laidOut.trailing), objectToolbar: undefined } : laidOut;
   const homeTab = viewMode ? 'view' : ownHome;
   // the user's click holds until the editor changes its activeTab (sdk/chrome.ts)
   const has = (x?: string) => !!x && ribbon.tabs.some(tb => tb.id === x);
