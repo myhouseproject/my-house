@@ -1,6 +1,5 @@
 // New component: 3-step sheet Type → Inputs → Details (ux.md §4.6, E01-F04-S03). Every step except Type is
 // skippable; the Inputs step preselects the single obvious source per port by contract compatibility.
-import { workflowOf } from './workflows';
 import { bindUndo, bindUndoSince } from './undoBind';
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentId } from '../core/model';
@@ -275,7 +274,7 @@ export function NewComponentSheet() {
       )}
       {step === 1 && !noRoom && !roomPick && <>
         {(preset.source || preset.consumer) && <label className="sh-check"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('c.all')}</label>}
-        <NewItemGallery types={types} onPick={pickType} focus={preset.source || preset.consumer ? undefined : workflowOf(snap.current?.workspace.settings)?.focus} roomCards={preset.source || preset.consumer ? false : undefined} extra={!preset.source && !preset.consumer ? (
+        <NewItemGallery types={types} onPick={pickType} roomCards={preset.source || preset.consumer ? false : undefined} extra={!preset.source && !preset.consumer ? (
           <TemplatePicker registry={registry} state={snap.current} outputs={snap.outputs} locale={locale} onRun={async (e, opts) => {
             try {
               const focus = await runTemplate(runtime, registry, e, opts);

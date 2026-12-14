@@ -41,4 +41,13 @@ describe('undo bound to a changeset (toasts, Dependencies, Ctrl K)', () => {
     stepRoute(f.rt, t, { page: 'home' }, 'redo');
     expect(f.calls).toEqual([['undo', { part: 'roof' }], ['redo', {}]]);
   });
+  it('SHL-NOTE-004 (#714): after an undo the status names the undo, not the undone action', () => {
+    const f = fake();
+    notifier.notify({ kind: 'result', text: 'Roof added', undo: () => undefined });
+    bindUndo(f.rt, t)();
+    expect(String(notifier.get().status?.text)).toBe('undo.done {"what":"Roof"}');
+    expect(notifier.get().status?.action).toBeUndefined();          // no stale Undo link left behind
+    stepRoute(f.rt, t, { page: 'home' }, 'redo');
+    expect(String(notifier.get().status?.text)).toBe('redo.done {"what":"Wall"}');
+  });
 });

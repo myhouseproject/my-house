@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EditorChrome } from '../../../sdk/chrome';
 import { layoutRibbon, type RibbonContext } from './ribbonLayout';
+import { buildPlanChrome, type PlanChromeActions, type PlanChromeState } from '../../../types/floorplan/editor/chrome';
 
 const icon = 'M4 4h16v16H4z';
 const ctx = (o: Partial<RibbonContext> = {}): RibbonContext => ({
@@ -84,5 +85,30 @@ describe('one ribbon layout for every item', () => {
   });
   it('an editor asking for its Check tab lands on Review', () => {
     expect(layoutRibbon({ ...chrome(), activeTab: 'check' }, ctx()).chrome.activeTab).toBe('review');
+  });
+});
+
+describe('SHL-RIB-006 (#707): each command lives in one place', () => {
+  const noop = () => undefined;
+  const A = new Proxy({}, { get: () => noop }) as PlanChromeActions;
+  const S: PlanChromeState = {
+    tool: 'select', openingKind: 'door', readOnly: false, hasTrace: true, levels: [], level: 'a',
+    view: { heights: false, ghost: false, ghostAvailable: false, snaps: true, underlay: { on: true, trace: false }, plot: null, filter: new Set(['wall']), snapKinds: {} },
+    zoomPercent: 100, hasSelection: false, status: { hint: '' }, summary: 'Plan', objectToolbar: null, elementLabel: () => undefined,
+    links: { land: noop, underlay: noop, survey: noop, furniture: noop, schedule: noop, kitchen: noop, bathroom: noop, storey: noop, roomBySize: noop, sheet: noop },
+    panes: { props: { render: () => null }, list: { render: () => null }, catalog: { render: () => null } },
+  };
+  const flat = (cmds: { id: string; label: unknown; items?: unknown[] }[]): { id: string; label: string }[] =>
+    cmds.flatMap(c => [{ id: c.id, label: String(c.label) }, ...flat((c.items ?? []) as never)]);
+
+  it('the floor plan ribbon (every tab, menus and Export) names no command twice', () => {
+    const { chrome: c } = layoutRibbon(buildPlanChrome(S, A), ctx());
+    const all = flat([...c.tabs.flatMap(t => t.commands), ...(c.trailing ?? [])] as never);
+    const dup = (k: 'id' | 'label') => all.map(x => x[k].toLowerCase()).filter((v, i, xs) => xs.indexOf(v) !== i);
+    expect(dup('id')).toEqual([]);
+    expect(dup('label')).toEqual([]);
+    expect(all.some(x => /catalog/i.test(x.label) && x.id !== 'view.pane-catalog')).toBe(false);   // the catalog opens from View only
+    expect(c.trailing?.map(t => t.id)).toEqual(['floorplan.export']);
+    expect(c.tabs.flatMap(t => t.commands).some(x => /more-tools|moreTools/.test(x.id))).toBe(false);  // no junk drawer
   });
 });

@@ -133,8 +133,11 @@ function OtherProject({ id }: { id: WorkspaceId }) {
 }
 
 // ---------- Start a new project ----------
-const CARDS: TemplateId[] = ['new-house', 'existing-pdf', 'measure', 'blank-plot'];
-const CARD_ICON: Record<string, string> = { 'new-house': I.layout, 'existing-pdf': I.upload, measure: I.capture, 'blank-plot': I.pin };
+// Task flows (#750, owner 2026-12-14): an OPTIONAL row next to New workspace, like Fabric's predesigned task flows. A
+// task flow only creates a few empty items and opens the workspace page; it never forces an order or a step. A plain
+// New workspace is an empty sandbox (#749).
+const CARDS: TemplateId[] = ['new-house', 'plot-house', 'existing-pdf', 'measure', 'blank-plot', 'installations'];
+const CARD_ICON: Record<string, string> = { 'new-house': I.layout, 'plot-house': I.home, 'existing-pdf': I.upload, measure: I.capture, 'blank-plot': I.pin, installations: I.plug };
 
 /** One creation pipeline for the start cards: a NEW project (unless the open one is still empty), the template's parts
  *  and dependencies plus the starting point in ONE changeset (one undo step), then the first part's editor opens. */
@@ -156,9 +159,11 @@ function useStart() {
       if (runtime.getSnapshot().current?.workspace.id !== ws) await runtime.openWorkspace(ws);
       const plan = planTemplate(id, runtime.getSnapshot().current!, registry, locale);
       runtime.transact(plan.label, plan.commands as never);
-      if (files?.length) handFiles(plan.focus, { files, use: 'underlay' });   // Documents uploads it and uses it as the underlay
-      navigate(R.component(ws, plan.focus));   // the first part's editor – never the dependencies diagram
-      notify({ kind: 'result', text: t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length }), undo: bindUndo(runtime, t) });
+      // "I have a plan": the file the user just chose goes to Documents, which uploads it and uses it as the underlay –
+      // that item opens so the upload happens. Every other task flow opens the workspace page (#750).
+      if (files?.length) { handFiles(plan.focus, { files, use: 'underlay' }); navigate(R.component(ws, plan.focus)); }
+      else navigate(R.ws(ws));
+      notify({ kind: 'result', text: `${t('home2.created', { n: Object.keys(plan.created).length, k: plan.wired.length })} ${plan.next}`, undo: bindUndo(runtime, t) });
     } catch (e) { notify({ kind: 'error', text: t('home2.createFailed'), details: detailsText(e) }); }
     finally { setBusy(null); }
   };

@@ -19,6 +19,11 @@ const activeOf = (layouts: OptionLayout[], active: string) => layouts.find(l => 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
+/** Typical net prices (PLN/kg, 2026) so a cost estimate prices adhesive and grout until you type your own: flexible
+ *  C2TE adhesive ~75 PLN per 25 kg bag, cement grout ~30 PLN per 2 kg. */
+const TYPICAL_KG = { adhesive: 3, grout: 15 };
+const typical = (amount: number) => ({ unitPrice: { amount, currency: 'PLN' as const, source: 'typical price' } });
+
 export function quantitiesPayload(o: OptionLayout): Quantities {
   const lines: Quantities['lines'] = [];
   for (const q of o.quantities) {
@@ -27,8 +32,8 @@ export function quantitiesPayload(o: OptionLayout): Quantities {
       lines.push({ id: `${o.option.id}:${q.product}:m2`, item: `${q.name} – area`, unit: 'm2', qty: q.area_m2, ...base, derivation: `sum of the net band areas with this product (${q.scope.length} surfaces)` });
       lines.push({ id: `${o.option.id}:${q.product}:pcs`, item: `${q.name} – pieces`, unit: 'pcs', qty: q.qty, ...base, derivation: q.derivation + (q.cost !== undefined ? ` · cost ${q.cost.toFixed(2)} PLN` : '') });
       if (q.boxes !== undefined) lines.push({ id: `${o.option.id}:${q.product}:pack`, item: `${q.name} – packs`, unit: 'pack', qty: q.boxes, ...base, derivation: q.derivation.split('; ').find(x => x.startsWith('opakowania')) ?? q.derivation });
-      if (q.tiles.adhesive_kg !== undefined) lines.push({ id: `${o.option.id}:${q.product}:adhesive`, item: `Tile adhesive (${q.name})`, unit: 'kg', qty: q.tiles.adhesive_kg, product: q.product, scope: q.scope, status: q.status, derivation: q.derivation.split('; ').find(x => x.startsWith('klej')) ?? '' });
-      if (q.tiles.grout_kg !== undefined) lines.push({ id: `${o.option.id}:${q.product}:grout`, item: `Grout (${q.name})`, unit: 'kg', qty: q.tiles.grout_kg, product: q.product, scope: q.scope, status: q.status, derivation: q.derivation.split('; ').find(x => x.startsWith('fuga')) ?? '' });
+      if (q.tiles.adhesive_kg !== undefined) lines.push({ id: `${o.option.id}:${q.product}:adhesive`, item: `Tile adhesive (${q.name})`, unit: 'kg', qty: q.tiles.adhesive_kg, product: q.product, scope: q.scope, status: q.status, derivation: q.derivation.split('; ').find(x => x.startsWith('klej')) ?? '', ...typical(TYPICAL_KG.adhesive) });
+      if (q.tiles.grout_kg !== undefined) lines.push({ id: `${o.option.id}:${q.product}:grout`, item: `Grout (${q.name})`, unit: 'kg', qty: q.tiles.grout_kg, product: q.product, scope: q.scope, status: q.status, derivation: q.derivation.split('; ').find(x => x.startsWith('fuga')) ?? '', ...typical(TYPICAL_KG.grout) });
       continue;
     }
     const cost = q.cost !== undefined ? ` · cost ${q.cost.toFixed(2)} PLN` : '';

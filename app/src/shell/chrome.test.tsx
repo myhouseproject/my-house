@@ -59,9 +59,24 @@ describe('shell chrome (spec §3.1–3.2)', () => {
     expect(html).toContain('data-testid="rail-part-model"');
     expect(html).toContain('data-testid="top-share"');
     // usability round 1: every item of the workspace, by its own name, in a stable order (building items by name)
-    expect(html).toMatch(/data-testid="rail-part-model"[^>]*title="[^"]+"/);
+    expect(html).toMatch(/data-testid="rail-part-model"[^>]*data-tip="[^"]+"/);
     expect(html).toContain('data-testid="rail-new-item"');
     expect(html).toContain('data-testid="rail-expand"');
+  });
+
+  it('SHL-NAV-004 (#698): no icon-only rail entry – each has a label tip and a name (visible text or aria-label)', async () => {
+    const html = await render('#/w/dom-demo/c/rzut-parter', [{ id: 'rzut-parter', name: 'Rzut parteru', type: 'myhouse.floorplan' }]);
+    const nav = html.slice(html.indexOf('<nav class="sh-rail'), html.indexOf('</nav>', html.indexOf('<nav class="sh-rail')));
+    const entries = [...nav.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)];
+    expect(entries.length).toBeGreaterThan(5);
+    for (const [, , attrs, inner] of entries) {
+      const tip = attrs.match(/data-tip="([^"]+)"/)?.[1];
+      expect(tip, attrs).toBeTruthy();
+      expect(attrs).not.toMatch(/\stitle=/);                                    // no second, slow native tooltip
+      const label = attrs.match(/aria-label="([^"]+)"/)?.[1] ?? inner.match(/class="sh-rail__label">([^<]+)</)?.[1];
+      expect(label, attrs).toBeTruthy();
+      expect(tip!.startsWith(label!)).toBe(true);                                // the tip says the accessible name
+    }
   });
 
   it('marks the rail item of every page', () => {

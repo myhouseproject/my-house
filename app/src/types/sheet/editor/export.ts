@@ -38,7 +38,7 @@ const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').r
 /** The sheet set's default names: they say nothing, so the file is named after the workspace alone. */
 const DEFAULT_SET = /^(sheets|arkusze)$/i;
 /** PDF file name (OUT-SHEET-008, usability round 9): the workspace (or the title block's project name), the set's own
- *  title when it has one, and the revision – "Dom-Gruszowa-rev-A.pdf", not "Sheets-rev-draft.pdf". */
+ *  title when it has one, and the revision – "Sample-House-rev-A.pdf", not "Sheets-rev-draft.pdf". */
 export const fileName = (project: string, title: string, rev: string) => {
   const parts = [slug(project), DEFAULT_SET.test(title.trim()) ? '' : slug(title)].filter(Boolean);
   const base = [...new Set(parts)].join('-') || 'sheets';

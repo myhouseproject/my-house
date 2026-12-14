@@ -27,4 +27,10 @@
 .co-from { color: var(--ink-2); }
 .co-sup { color: var(--ink-2); }
 .co-note, .co-hint { color: var(--ink-2); margin: 0; font-size: 0.8125rem; }
+.co-link { font: inherit; color: var(--accent-strong); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.co-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.co-warn { color: var(--warning-fg); }
+.co-reps { margin: var(--s-1) 0 0; padding-left: 1.25rem; color: var(--ink-2); font-size: 0.8125rem; }
+.co-vat { font: inherit; border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); padding: 1px 4px; }
+.co-grid tr:focus-visible td { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 @media (max-width: 767px) { .co { padding: var(--s-2); } }

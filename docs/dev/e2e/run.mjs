@@ -104,11 +104,15 @@ function syntheticPlanPdf() {
   return body;
 }
 
-/** Click a start card by template id ('new-house', 'existing-pdf', 'measure', 'blank-plot', 'one-room'). */
-async function startTemplate(page, base, id, file) {
+/** The item each task flow's editor opens on (ids are slugs of the English item names, shell/templates.ts). */
+const FLOW_FOCUS = { 'new-house': 'ground-floor-plan', 'plot-house': 'site', measure: 'survey', 'blank-plot': 'site', 'one-room': 'room-plan', installations: 'electrical-scheme' };
+/** Click a task flow card on Home ('new-house', 'plot-house', 'existing-pdf', 'measure', 'blank-plot', 'one-room',
+ *  'installations'). Task flows open the workspace page (#750); unless `stay` is set, the flow's first item is then
+ *  opened, so the flows below keep starting in its editor. */
+async function startTemplate(page, base, id, file, { stay = false } = {}) {
   // starting a project is computer work (ux-v2 S6p: the phone shows no start cards) – start it at desktop width
   const vp0 = page.viewport();
-  if (vp0 && vp0.width < 768) { await page.setViewport({ width: 1440, height: 900 }); try { return await startTemplate(page, base, id, file); } finally { await page.setViewport(vp0); } }
+  if (vp0 && vp0.width < 768) { await page.setViewport({ width: 1440, height: 900 }); try { return await startTemplate(page, base, id, file, { stay }); } finally { await page.setViewport(vp0); } }
   await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.sh-startcard', { timeout: 15000 });
   const card = await page.$(`.sh-startcard[data-template="${id}"]`);
@@ -120,8 +124,14 @@ async function startTemplate(page, base, id, file) {
     const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 10000 }), card.click()]);
     await chooser.accept([path]);
   } else await card.click();
-  await page.waitForFunction(() => /#\/w\/[^/]+\/(connections|c\/)/.test(location.hash), { timeout: 20000 });
-  return page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
+  if (id === 'existing-pdf') {
+    await page.waitForFunction(() => /#\/w\/[^/]+\/c\//.test(location.hash), { timeout: 20000 });
+    return page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
+  }
+  await page.waitForFunction(() => /^#\/w\/[^/?]+\/?(\?|$)/.test(location.hash), { timeout: 20000 });
+  const ws = await page.evaluate(() => decodeURIComponent(location.hash.split('/')[2].split('?')[0]));
+  if (!stay) await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/${encodeURIComponent(FLOW_FOCUS[id])}`, { waitUntil: 'domcontentloaded' });
+  return ws;
 }
 /** Draw a closed 4 × 3 m room on the plan of a new "one-room" project (desktop viewport). Returns { ws, plan }. */
 async function drawRoom(page, base) {
@@ -215,16 +225,46 @@ async function openVariants(page) {
 const transientCount = page => page.evaluate(() => document.querySelectorAll('.sh-message, .ds-toast').length);
 
 const FLOWS = {
+  // task flows (#750): optional ready sets of EMPTY items; the card opens the workspace page, never an editor or a step
   async 'new-house'(page, base) {
-    const ws = await startTemplate(page, base, 'new-house');
+    const ws = await startTemplate(page, base, 'new-house', undefined, { stay: true });
     const hash = await page.evaluate(() => decodeURIComponent(location.hash));
-    if (!/\/c\//.test(hash)) throw new Error(`expected the floor plan editor, got ${hash}`);
+    if (/\/c\/|connections|deps/.test(hash)) throw new Error(`expected the workspace page, got ${hash}`);
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/c/ground-floor-plan`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.sh-editor, [data-testid="phone-viewer"]', { timeout: 15000 });
     await page.waitForSelector('.mh-editor canvas, .mh-editor svg', { timeout: 20000 });
     await openParts(page, base, ws, 'connections');
     const nodes = await componentIds(page);
     for (const re of [/plan|rzut/i, /model/i, /schedule|zestaw/i]) if (!nodes.some(n => re.test(n))) throw new Error(`missing ${re} in ${nodes.join(', ')}`);
     return { ws, opened: hash.split('/c/')[1], nodes: nodes.length };
+  },
+
+  // "New house on a plot" is one optional task flow (#750): plot, floor plan, model and schedule, all empty
+  async 'plot-house'(page, base) {
+    const ws = await startTemplate(page, base, 'plot-house', undefined, { stay: true });
+    await openParts(page, base, ws, 'connections');
+    const nodes = await componentIds(page);
+    for (const re of [/site/i, /plan/i, /model/i, /schedule/i]) if (!nodes.some(n => re.test(n))) throw new Error(`missing ${re} in ${nodes.join(', ')}`);
+    return { ws, nodes: nodes.length };
+  },
+
+  // New workspace is an empty sandbox (#749): no "What are you working on?" step, no item until the user adds one
+  async 'empty-workspace'(page, base, vp) {
+    if (vp === 'phone') return { skipped: 'creating a workspace is computer work' };
+    await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid="home-new-ws"]', { timeout: 15000 });
+    await page.click('[data-testid="home-new-ws"]');
+    await page.waitForSelector('[data-testid="nws-name"]', { timeout: 5000 });
+    if (await page.$('[data-testid="nws-flows"]')) throw new Error('New workspace still asks what the user is working on');
+    await page.type('[data-testid="nws-name"]', `Sandbox ${Date.now()}`);
+    await page.click('[data-testid="nws-create"]');
+    await page.waitForFunction(() => /^#\/w\/[^/?]+\/?(\?|$)/.test(location.hash), { timeout: 15000 });
+    const ws = await page.evaluate(() => decodeURIComponent(location.hash.split('/')[2].split('?')[0]));
+    await page.goto(`${base}#/w/${encodeURIComponent(ws)}/connections`, { waitUntil: 'domcontentloaded' });
+    await sleep(2000);
+    const n = (await componentIds(page)).length;
+    if (n !== 0) throw new Error(`a new workspace has ${n} items before the user added any`);
+    return { ws, items: n };
   },
 
   // no-duplication rule (owner 2026-12-12): an item that stands in a room is not created without walls – the sheet

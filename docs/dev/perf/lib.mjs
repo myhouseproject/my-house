@@ -44,10 +44,10 @@ export async function seedSynthetic(page, base) {
   await setLocale(page);
   await page.goto(`${base}#/home`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('.sh-startcard');
-  // start cards open their focus editor (#/w/<ws>/c/<id>); pick "measure" by id, not by position
+  // task flow cards open the workspace page (#/w/<ws>, #750); pick "measure" by id, not by position
   await page.click('.sh-startcard[data-template="measure"]');
-  await page.waitForFunction(() => /^#\/w\/[^/]+\/./.test(location.hash), { timeout: 15000 });
-  const ws = await page.evaluate(() => decodeURIComponent(location.hash.split('/')[2]));
+  await page.waitForFunction(() => /^#\/w\/[^/?]+/.test(location.hash), { timeout: 15000 });
+  const ws = await page.evaluate(() => decodeURIComponent(location.hash.split('/')[2].split('?')[0]));
   await new Promise(r => setTimeout(r, 3500));    // autosave
   return ws;
 }

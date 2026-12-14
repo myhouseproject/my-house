@@ -40,7 +40,7 @@ describe('a schedule added to a sheet lands on that sheet (OUT-SHEET-013)', () =
 
 describe('PDF file name (OUT-SHEET-008)', () => {
   it('contains the workspace name and the revision, not "Sheets-rev-draft.pdf"', () => {
-    expect(fileName('Dom – Gruszowa', 'Sheets', 'draft')).toBe('Dom-Gruszowa-rev-draft.pdf');
+    expect(fileName('Sample – House', 'Sheets', 'draft')).toBe('Sample-House-rev-draft.pdf');
     expect(fileName('Łazienka R07', 'Arkusze', 'A')).toBe('Lazienka-R07-rev-A.pdf');
     expect(fileName('My house', 'Permit set', 'B+')).toBe('My-house-Permit-set-rev-B+.pdf');
     expect(fileName('', 'Sheets', 'draft')).toBe('sheets-rev-draft.pdf');
