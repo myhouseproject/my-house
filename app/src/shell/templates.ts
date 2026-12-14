@@ -7,7 +7,7 @@ import type { TypeRegistry } from '../sdk/plugin';
 import { contractsCompatible } from './canvas/graph';
 import { STARTING_POINT_KEY, startingPointOfTemplate, startingPointSettings, type StartingPoint } from '../flows/stages';
 
-export type TemplateId = 'new-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room' | 'installations';
+export type TemplateId = 'new-house' | 'plot-house' | 'existing-pdf' | 'measure' | 'blank-plot' | 'one-room' | 'installations';
 
 interface Node { key: string; type: string; name: { pl: string; en: string } }
 interface TemplateDef {
@@ -36,6 +36,20 @@ export const TEMPLATES: TemplateDef[] = [
       { key: 'schedule', type: 'myhouse.schedule', name: { pl: 'Zestawienie pomieszczeń', en: 'Room schedule' } },
     ],
     edges: [['plan', 'model'], ['model', 'schedule']],
+  },
+  {
+    // task flow "New house on a plot" (#750): the plot-first start, now one optional task flow instead of the default
+    id: 'plot-house', focus: 'site',
+    title: { pl: 'Nowy dom na działce', en: 'New house on a plot' },
+    lead: { pl: 'Działka, rzut parteru, model budynku i zestawienie pomieszczeń – zacznij od działki albo od ścian, w dowolnej kolejności.', en: 'Plot, ground floor plan, building model and room schedule – start with the plot or the walls, in any order.' },
+    next: { pl: 'Utworzono puste elementy. Otwórz dowolny z nich – działkę albo rzut – kolejność należy do Ciebie.', en: 'Empty items created. Open any of them – the plot or the floor plan – the order is up to you.' },
+    nodes: [
+      { key: 'site', type: 'myhouse.site', name: { pl: 'Działka', en: 'Site' } },
+      { key: 'plan', type: 'myhouse.floorplan', name: { pl: 'Rzut parteru', en: 'Ground floor plan' } },
+      { key: 'model', type: 'myhouse.model', name: { pl: 'Model budynku', en: 'Building model' } },
+      { key: 'schedule', type: 'myhouse.schedule', name: { pl: 'Zestawienie pomieszczeń', en: 'Room schedule' } },
+    ],
+    edges: [['plan', 'model'], ['model', 'schedule']],   // the plot is placed over the building by the user (#795), never linked silently
   },
   {
     id: 'existing-pdf', focus: 'docs',
